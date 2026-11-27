@@ -1,3 +1,4 @@
+import { sagaPalette as saga } from '../../packages/content/src/saga-palette';
 import { describe, expect, it } from 'vitest';
 import { Calling, Person, Race, Role } from '../../packages/engine/src/person';
 import { point } from '../../packages/engine/src/geometry';
@@ -11,6 +12,7 @@ import {
 } from '../../packages/native-renderer/src/world-sprites';
 import {
   animateAction,
+  animateCast,
   animateBrood,
   animateGather,
   animateSip,
@@ -130,6 +132,55 @@ describe('the head on its neck', () => {
 });
 
 describe('blows', () => {
+  it.each([[27, -10], [12, 2]])('traces the drawn sword into a target at (%i, %i), including on a skipped frame', (x, y) => {
+    const parts = figure(Calling.Warrior), target = point(x, y), arm = parts.arms[1];
+    const tip = () => {
+      let p = point(arm.wrist.x + 7.6, arm.wrist.y - 13.4);
+      for (const node of [arm.hand!, arm.forearm!, parts.body!]) {
+        const m = node.matrix;
+        p = point(m[0] * p.x + m[1] * p.y + m[2], m[3] * p.x + m[4] * p.y + m[5]);
+      }
+      return p;
+    };
+    showEquipment(parts, 'sword', 'iron', true);
+    animateAction(parts, 'sword', strikePhase - 0.085, 1, target);
+    const earlier = tip();
+    animateAction(parts, 'sword', strikePhase, 1, target);
+    const trail = parts.swordTrail, now = tip(), [tail, edge] = trail.commands;
+    expect(trail.alpha).toBeGreaterThan(0);
+    expect(parts.body!.children).not.toContain(trail);
+    expect(trail.commands.map(c => c[0])).toEqual(['M', 'C', 'L', 'C', 'Z']);
+    if (tail[0] !== 'M' || edge[0] !== 'C') throw new Error('Expected a curved blade trail');
+    expect(Math.hypot(tail[1] - earlier.x, tail[2] - earlier.y)).toBeLessThan(1);
+    expect(Math.hypot(edge[5] - now.x, edge[6] - now.y)).toBeLessThan(1);
+    const first = JSON.stringify(trail.commands);
+    animateAction(parts, 'sword', 0.02, 1, target);
+    expect(trail.alpha).toBe(0);
+    animateAction(parts, 'sword', strikePhase, 1, target);
+    expect(JSON.stringify(trail.commands)).toBe(first);
+  });
+  it('lets a sword whirl leave a trail and clears it on recovery, movement or stowing the blade', () => {
+    const parts = figure(Calling.Warrior), trail = parts.swordTrail;
+    for (const [material, tone] of [['wood', saga.sand], ['embersteel', saga.dawn], ['iron', saga.rime]] as const) {
+      showEquipment(parts, 'sword', material);
+      expect(trail.color).toEqual([...tone, 255]);
+    }
+    animateCast(parts, 'whirl', 'sword', 0.67);
+    expect(trail.alpha).toBeGreaterThan(0);
+    animateCast(parts, 'whirl', 'sword', 0.97);
+    expect(trail.alpha).toBe(0);
+    animateAction(parts, 'sword', strikePhase, 1);
+    stridePose(parts, 1, true);
+    expect(trail.alpha).toBe(0);
+    animateAction(parts, 'sword', strikePhase, 1);
+    showEquipment(parts, null);
+    expect(trail.alpha).toBe(0);
+    animateAction(parts, 'sword', strikePhase, 1);
+    expect(trail.alpha).toBe(0);
+    showEquipment(parts, 'axe');
+    animateAction(parts, 'axe', strikePhase, 1);
+    expect(trail.alpha).toBe(0);
+  });
   it('draws back beside the head and lands on the strike with the body behind it', () => {
     const parts = figure(Calling.Warrior),
       lean = (t: number) => {

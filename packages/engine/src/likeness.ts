@@ -29,7 +29,7 @@ export enum HairCut {
   SideBraid,
   Mane,
 }
-/** The shape of the eyes, which carry the likeness now that faces have no mouth or nose. */
+/** The shape of the eyes in the portrait and on the street. */
 export enum EyeCut {
   /** A tall dark pill. */
   Oval,

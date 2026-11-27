@@ -1,3 +1,4 @@
+import { sagaPalette as saga } from '../../packages/content/src/saga-palette';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
@@ -16,6 +17,7 @@ import {
   sinkRealm,
   stampRealm,
 } from '../../packages/engine/src/realm-layout';
+import { formationAt } from '../../packages/native-renderer/src/first-land-scenery';
 import { WorldRenderer } from '../../packages/native-renderer/src/world-renderer';
 import {
   SceneNode,
@@ -53,6 +55,26 @@ import {
   type Peak,
 } from '../../packages/native-renderer/src/mountain-peaks';
 import { volcanoHeight } from '../../packages/native-renderer/src/volcano-painter';
+
+describe('landforms emerging through the ground', () => {
+  it('places each formation on its own terrain and clears it when the player edits the ground', () => {
+    const map = WorldMap.generate(5);
+    const observed = new Set<string>();
+    const floors = { buried: Terrain.Mountain, limestone: Terrain.Mountain, rib: Terrain.Mountain, ice: Terrain.Ice, vent: Terrain.Lava };
+    for (let y = 0; y < map.height(); y++) for (let x = 0; x < map.width(); x++) {
+      const peak = peakAt(map, x, y), form = formationAt(map, x, y, peak);
+      if (!form || observed.has(form)) continue;
+      const tile = map.at(x, y);
+      expect(tile.terrain).toBe(floors[form]);
+      expect(tile.dungeon).toBeLessThan(0);
+      expect(formationAt(map, x, y, peak)).toBe(form);
+      tile.terrain = Terrain.Grass;
+      expect(formationAt(map, x, y, peak)).toBeUndefined();
+      observed.add(form);
+    }
+    expect([...observed].sort()).toEqual(['buried', 'ice', 'limestone', 'rib', 'vent']);
+  });
+});
 
 class PixelBuffer {
   constructor(
@@ -611,7 +633,7 @@ describe('mountains with mass', () => {
       parts = drawn(summit);
     // Shoulder faces behind the body, the body's two faces and the cap's two.
     expect(parts.length).toBeGreaterThanOrEqual(6);
-    const cap = parts.find((shape) => !shape.gradient && shape.color[0] === 208 && shape.color[1] === 214)!;
+    const cap = parts.find((shape) => !shape.gradient && saga.rime.every((c, i) => shape.color[i] === c))!;
     expect(cap.commands.filter((c) => c[0] === 'L').length).toBeGreaterThanOrEqual(5);
     const low = peaks.find((q) => !q.p.volcanic && !q.p.summit && q.p.height < 120)!.p;
     expect(drawn(low)).toHaveLength(2);
@@ -655,6 +677,15 @@ describe('the land of Midgard', () => {
     const top = shape.gradient!.stops[0].color;
     return [top[0], top[1], top[2]];
   };
+  it('keeps the blood sea apart from blue meltwater and lets the sea ice over in winter', () => {
+    expect(groundColor(Terrain.Sand, 1, calm)).toEqual(saga.sand);
+    expect(groundColor(Terrain.Sea, 1, calm)).toEqual(saga.blood);
+    const fresh = groundColor(Terrain.Water, 1, calm);
+    expect(fresh[2]).toBeGreaterThan(fresh[0]);
+    const frozen = groundColor(Terrain.Sea, 1, { ...calm, frost: 1 });
+    expect(luma(frozen)).toBeGreaterThan(luma(saga.blood));
+    expect(luma(frozen)).toBeLessThan(luma(saga.rime));
+  });
   it('stands fresh green trees clear of the muted ground under them', () => {
     const batch = new TreeBatch(calm);
     batch.add({ kind: TreeKind.Fir, foot: point(10, 10), size: 1, slender: 1, lean: 0, variant: 0.5 });

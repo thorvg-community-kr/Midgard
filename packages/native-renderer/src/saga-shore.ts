@@ -1,4 +1,5 @@
 // The founding shore at dawn and the two who wake on it, shared by the saga's last two beats.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { callingOutfit, founderCast } from '../../engine/src/character-cast';
 import type { Likeness } from '../../engine/src/likeness';
 import { Calling } from '../../engine/src/person';
@@ -10,7 +11,7 @@ import { drawBust } from './calling-bust';
 import { drawHead, expressionOf, portraitFinish, poseFace, type Expression, type FaceRig } from './likeness-head';
 import { alphaOf, backdrop, flat, hazeStreak, lock, sagaWidth, scatter, stroke } from './saga-panel';
 
-export const sand: Rgb = [226, 190, 140];
+export const sand: Rgb = saga.sand;
 /** Where sky meets sea on the dawn shore. */
 export const horizon = 470;
 const tone = (c: { r: number; g: number; b: number }): Rgb => [c.r, c.g, c.b];
@@ -30,8 +31,8 @@ export function dawnShore(sunX = 430): DawnShore {
     glitter = new SceneNode(),
     water = new SceneNode(),
     ground = new SceneNode();
-  sun.add(new ShapeNode().appendCircle(sunX, 0, 84).fill(253, 222, 150));
-  scene.add(backdrop([70, 80, 156], [252, 186, 136], 0, horizon));
+  sun.add(new ShapeNode().appendCircle(sunX, 0, 84).fill(...saga.sun));
+  scene.add(backdrop(saga.sky, saga.dawn, 0, horizon));
   // The light of it lies along the horizon in long streaks of haze, one of them across its face: no rings round it.
   for (const [x, y, w, t, alpha] of [
     [sunX + 180, horizon - 196, 1040, 46, 34],
@@ -48,18 +49,18 @@ export function dawnShore(sunX = 430): DawnShore {
           .curve([-40, horizon - 30], [90, horizon - 24], [200, horizon - 58], [320, horizon - 18], [470, horizon - 30], [640, horizon])
           .close(),
       ],
-      [186, 128, 150],
+      saga.ridge,
     ),
   );
-  scene.add(new ShapeNode().appendRect(-200, horizon - 6, sagaWidth + 400, 400).fill(78, 116, 156));
-  scene.add(new ShapeNode().appendRect(-200, horizon - 6, sagaWidth + 400, 44).fill(66, 100, 146, 150));
+  scene.add(new ShapeNode().appendRect(-200, horizon - 6, sagaWidth + 400, 400).fill(...saga.bay));
+  scene.add(new ShapeNode().appendRect(-200, horizon - 6, sagaWidth + 400, 44).fill(...saga.offshore, 150));
   for (const [dx, y, w] of [
     [-44, horizon + 30, 104],
     [-68, horizon + 60, 150],
     [-34, horizon + 86, 90],
     [-86, horizon + 118, 190],
   ])
-    glitter.add(flat([capsule(sunX + dx, y, sunX + dx + w, y, 3.2)], [252, 226, 160]));
+    glitter.add(flat([capsule(sunX + dx, y, sunX + dx + w, y, 3.2)], saga.reflection));
   scene.add(glitter).add(water);
   // The strand: wet and dark where the water has just left it, pale along its crest.
   scene.add(

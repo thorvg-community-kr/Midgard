@@ -1,11 +1,14 @@
 // The street figure's clothes, one wardrobe per calling; the portrait bust shares its colours.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { Calling, type Person } from '../../engine/src/person';
 import { callingOutfit, likenessOf } from '../../engine/src/character-cast';
+import { HairCut, type Likeness } from '../../engine/src/likeness';
 import { BodyType } from '../../engine/src/person-appearance';
 import { SceneNode, type Rgb } from './paint';
 import { poly, oval, stroke, scale } from './sprite-primitives';
 import { mix } from './vector-paint';
 import { dusk } from './form-paint';
+import { shorePart, type CutoutHinge } from './shore-cutouts';
 
 export interface Garment {
   /** Torso and skirt colour; differs from the cloth when armour covers it. */
@@ -17,31 +20,12 @@ export interface Garment {
   belt: Rgb | null;
   legs: Rgb | null;
 }
-const steel: Rgb = [132, 138, 146],
-  steelLit: Rgb = [170, 176, 182],
+const steel: Rgb = saga.frost,
+  steelLit: Rgb = saga.rime,
   leather: Rgb = [112, 82, 56],
   hose: Rgb = [84, 74, 68];
 const rgb = (c: { r: number; g: number; b: number }): Rgb => [c.r, c.g, c.b];
-const fur: Rgb = [214, 202, 178],
-  wolf: Rgb = [156, 132, 110],
-  bronze: Rgb = [186, 132, 74],
-  gold: Rgb = [214, 178, 96];
-/** A scalloped pelt laid along a line: the northern collar. */
-function pelt(
-  sprite: SceneNode,
-  from: [number, number],
-  to: [number, number],
-  tufts: number,
-  size: number,
-  tone: Rgb = fur,
-): void {
-  for (let i = 0; i < tufts; i++) {
-    const t = tufts === 1 ? 0.5 : i / (tufts - 1),
-      x = from[0] + (to[0] - from[0]) * t,
-      y = from[1] + (to[1] - from[1]) * t + Math.sin(t * Math.PI) * size * 0.5;
-    sprite.add(oval([x, y], size, size * 0.82, x > size ? dusk(tone, 0.26) : tone));
-  }
-}
+const bronze: Rgb = [186, 132, 74], gold: Rgb = saga.ochre;
 /** A ring brooch pinning a cloak. */
 function brooch(sprite: SceneNode, at: [number, number], size: number): void {
   sprite.add(oval(at, size, size, gold));
@@ -59,9 +43,47 @@ export function wardrobeOf(person: Person): Wardrobe {
 }
 const robed = (calling: Calling) => calling === Calling.Mage || calling === Calling.Cleric;
 
-export function garmentOf(body: BodyType, wardrobe: Wardrobe): Garment {
+const wearsWorkSmock = (look: Likeness, calling: Calling): boolean =>
+  calling === Calling.Settler && (!!look.kerchief || look.cut === HairCut.SideBraid);
+
+/** Neck and shoulder pieces use the same pattern for the bust and the full figure. */
+export function collarOf(
+  dress: Wardrobe, x: number, y: number, w: number, h: number, hinges?: CutoutHinge[],
+): SceneNode | null {
+  const { calling, cloth, trim } = dress;
+  switch (calling) {
+    case Calling.Settler:
+      return shorePart('collar', { linen: [215, 193, 168], fleece: [238, 221, 194], fold: [178, 151, 132] }, x, y, w, h);
+    case Calling.Warrior:
+      return shorePart('mantle', { wool: saga.frost, fell: saga.rime, under: saga.steelShade }, x, y, w, h);
+    case Calling.Traveller: {
+      const scarf = shorePart('travelScarf', { cloth: trim, fold: dusk(trim, 0.33), hem: [219, 190, 151] },
+        x - 0.27 * w, y, w * 1.18, h * 1.27);
+      hinges?.push({ paint: scarf, x: x + w * 0.50, y: y + h * 0.12, weight: 0.49 });
+      return scarf;
+    }
+    case Calling.Ranger:
+      return shorePart('rangerCowl', { wool: cloth, fold: dusk(cloth, 0.32), pin: bronze },
+        x - w * 0.10, y, w * 1.20, h * 1.35);
+    case Calling.Mage:
+      return shorePart('seerYoke', { wool: mix(cloth, [108, 81, 130], 0.42), fold: dusk(cloth, 0.31), stripe: [216, 207, 190], pin: trim },
+        x - w * 0.08, y, w * 1.16, h * 1.18);
+    case Calling.Cleric: {
+      const stole = shorePart('stole', { linen: cloth, braid: trim, knot: dusk(trim, 0.30) }, x, y, w, h * 1.65);
+      const seamX = x + w * 0.73, seamY = y + h * 1.28;
+      const ribbon = shorePart('vowRibbon', { wool: trim, fold: dusk(trim, 0.28), mark: [245, 224, 177] },
+        seamX - w * 0.13, seamY, w * 0.27, h * 1.31);
+      hinges?.push({ paint: ribbon, x: seamX, y: seamY + h * 0.06, weight: 1.14 });
+      return stole.add(ribbon);
+    }
+    default:
+      return null;
+  }
+}
+
+export function garmentOf(look: Likeness, wardrobe: Wardrobe): Garment {
   const { calling, cloth, trim } = wardrobe,
-    dress = calling === Calling.Settler && body === BodyType.Female;
+    dress = calling === Calling.Settler && look.body === BodyType.Female && !wearsWorkSmock(look, calling);
   if (robed(calling))
     return {
       body: cloth,
@@ -83,17 +105,10 @@ export function garmentOf(body: BodyType, wardrobe: Wardrobe): Garment {
   };
 }
 
-/** A bard's lyre held across the chest to play: the same instrument as the one slung on the back. */
+const lyreWood = { wood: [208, 156, 80], rim: [157, 99, 56], strings: [244, 220, 171] } as const;
+/** The skald slips the same instrument from its sling into the crook of an arm to play. */
 export function heldLyre(height: number): SceneNode {
-  const wood: Rgb = [156, 112, 66],
-    lyre = new SceneNode(),
-    top = -height + 0.6;
-  lyre.add(oval([1.3, -6.4], 2.1, 2.3, wood));
-  lyre.add(oval([1.9, -6.4], 1.2, 2.2, dusk(wood, 0.3)));
-  for (const x of [-0.2, 2.7]) lyre.add(stroke([x, -7], [x + 0.25, top], 0.75, wood));
-  lyre.add(stroke([-0.4, top], [3.2, top - 0.3], 0.8, dusk(wood, 0.3)));
-  for (const x of [0.6, 1.4, 2.2]) lyre.add(stroke([x, -5.6], [x + 0.2, top - 0.1], 0.22, [232, 222, 198]));
-  return lyre.opacity(0);
+  return shorePart('lyre', lyreWood, -1.5, -height + .8, 6.3, height - 4).opacity(0);
 }
 /** Worn behind the torso: capes, a quiver, a lute. */
 export function garmentBack(
@@ -101,40 +116,19 @@ export function garmentBack(
   wardrobe: Wardrobe,
   height: number,
   width: number,
+  hinges: CutoutHinge[],
 ): { lute: SceneNode | null; cape: SceneNode | null } {
   let cloak: SceneNode | null = null;
-  const { calling, cloth } = wardrobe,
+  const { calling, cloth, trim } = wardrobe,
     top = -height,
     shoulder = width * 0.55;
-  if (calling === Calling.Traveller) {
-    // Pack and bedroll ride high between the shoulders.
-    sprite.add(
-      poly(
-        [
-          [-6.6, top + 1.2],
-          [-2, top + 0.6],
-          [-2, -4.6],
-          [-6.2, -4.2],
-        ],
-        leather,
-      ),
-    );
-    sprite.add(
-      poly(
-        [
-          [-6.6, top + 1.2],
-          [-2, top + 0.6],
-          [-2, top + 2.8],
-          [-6.5, top + 3.2],
-        ],
-        scale(leather, 1.22),
-      ),
-    );
-    sprite.add(stroke([-6.4, top - 0.1], [-2.2, top - 0.6], 1.9, [150, 136, 110]));
-  }
-  if (calling === Calling.Traveller || calling === Calling.Bard || calling === Calling.Mage) {
+  if (calling === Calling.Bard) {
+    cloak = shorePart('cloak', { wool: [73, 58, 120], fold: saga.dusk, pin: trim },
+      -width * 2.3, top, width * 2.55, height - 1.5);
+    sprite.add(cloak);
+  } else if (calling === Calling.Traveller || calling === Calling.Mage) {
     const cape = scale(cloth, calling === Calling.Traveller ? 0.8 : 0.66),
-      reach = calling === Calling.Bard ? 4.6 : calling === Calling.Mage ? 1.6 : 2.2;
+      reach = calling === Calling.Mage ? 1.6 : 2.2;
     cloak = new SceneNode();
     sprite.add(cloak);
     cloak.add(
@@ -160,21 +154,23 @@ export function garmentBack(
       ),
     );
   }
+  if (calling === Calling.Traveller) {
+    const pack = shorePart('travelPack', { hide: leather, seam: dusk(leather, 0.30), roll: [203, 167, 107] },
+      -width * 2.12, top - 3.15, width * 1.49, height * 0.94);
+    sprite.add(pack);
+    hinges.push({ paint: pack, x: -shoulder, y: top + 1, weight: 0.40 });
+  }
   if (calling === Calling.Ranger) {
-    sprite.add(stroke([-3.6, top - 1.4], [-1.4, -5.8], 1.7, leather));
-    for (const x of [-4.3, -3.5])
-      sprite.add(stroke([x, top - 2.6], [x + 0.3, top - 1.2], 0.5, [214, 204, 180]));
+    cloak = shorePart('rangerCape', { wool: dusk(cloth, 0.14), fold: dusk(cloth, 0.42), hem: cloth },
+      -width * 1.98, top + 0.1, width * 2.66, height * 0.82);
+    sprite.add(cloak);
+    const quiver = shorePart('quiver', { hide: leather, seam: dusk(leather, 0.36), strap: trim, feathers: [228, 212, 176] },
+      -width * 0.32, top - 5.45, -width * 1.62, height * 1.11);
+    sprite.add(quiver);
+    hinges.push({ paint: quiver, x: -shoulder, y: top + 1.65, weight: 0.64 });
   }
   if (calling !== Calling.Bard) return { lute: null, cape: cloak };
-  // A skald's lyre: a rounded soundbox, two arms and a yoke.
-  const lute = new SceneNode(),
-    wood: Rgb = [170, 124, 76];
-  lute.add(oval([-4.5, -6], 2.1, 2.3, wood));
-  lute.add(oval([-3.9, -6], 1.2, 2.2, dusk(wood, 0.3)));
-  for (const x of [-6, -3.1]) lute.add(stroke([x, -6.6], [x + 0.25, top - 0.4], 0.75, wood));
-  lute.add(stroke([-6.2, top - 0.4], [-2.6, top - 0.7], 0.8, dusk(wood, 0.3)));
-  for (const x of [-5.1, -4.5, -3.9])
-    lute.add(stroke([x, -5.2], [x + 0.2, top - 0.5], 0.22, [232, 222, 198]));
+  const lute = shorePart('lyre', lyreWood, -7.8, top - .45, 5.8, height - 3.8);
   sprite.add(lute);
   return { lute, cape: cloak };
 }
@@ -182,7 +178,7 @@ export function garmentBack(
 /** Details laid over the torso once the body, belt and collar are drawn. */
 export function garmentFront(
   sprite: SceneNode,
-  body: BodyType,
+  look: Likeness,
   wardrobe: Wardrobe,
   height: number,
   width: number,
@@ -201,7 +197,7 @@ export function garmentFront(
     };
   switch (calling) {
     case Calling.Settler:
-      if (body === BodyType.Female) {
+      if (look.body === BodyType.Female && !wearsWorkSmock(look, calling)) {
         lit(
           [
             [-1.5, waist],
@@ -219,10 +215,6 @@ export function garmentFront(
           );
       }
       break;
-    case Calling.Traveller:
-      sprite.add(oval([0, top + 0.6], shoulder + 0.4, 1.1, dusk(trim, 0.12)));
-      brooch(sprite, [-1.5, top + 1.5], 0.5);
-      break;
     case Calling.Warrior:
       lit(
         [
@@ -238,22 +230,6 @@ export function garmentFront(
         sprite.add(
           oval([side * (shoulder + 0.2), top + 0.9], 1.5, 1.1, side < 0 ? steelLit : dusk(steel, 0.2)),
         );
-      pelt(sprite, [-shoulder - 0.3, top + 0.4], [shoulder + 0.3, top + 0.4], 5, 0.95, wolf);
-      break;
-    case Calling.Ranger:
-      lit(
-        [
-          [-shoulder - 0.9, top + 0.1],
-          [shoulder + 0.9, top + 0.1],
-          [shoulder + 1.2, top + 3.2],
-          [0, top + 4.6],
-          [-shoulder - 1.2, top + 3.2],
-        ],
-        scale(cloth, 0.8),
-      );
-      // The hood lies pushed back in a roll under the chin.
-      sprite.add(oval([0, top + 0.5], shoulder + 0.5, 1.05, cloth));
-      brooch(sprite, [0, top + 2.1], 0.6);
       break;
     case Calling.Mage:
       sprite.add(stroke([0, top + 1.6], [0, hem], 0.7, trim));
@@ -269,32 +245,6 @@ export function garmentFront(
         ),
       );
       for (const x of [-2.6, -1.3, 1.3, 2.6]) sprite.add(oval([x, hem - 0.5], 0.24, 0.24, dusk(cloth, 0.2)));
-      // A seer's white fur collar over a string of glass and amber.
-      pelt(sprite, [-shoulder + 0.2, top + 0.5], [shoulder - 0.2, top + 0.5], 4, 0.85);
-      for (const x of [-1.1, -0.4, 0.4, 1.1])
-        sprite.add(
-          oval(
-            [x, top + 2.2 - Math.abs(x) * 0.35],
-            0.27,
-            0.27,
-            Math.abs(x) > 1 ? [92, 138, 168] : [222, 150, 70],
-          ),
-        );
-      break;
-    case Calling.Cleric:
-      for (const x of [-1.9, 0.8])
-        sprite.add(
-          poly(
-            [
-              [x, top + 0.4],
-              [x + 1.1, top + 0.4],
-              [x + 1.1, hem - 2.4],
-              [x, hem - 2.4],
-            ],
-            x < 0 ? trim : dusk(trim, 0.26),
-          ),
-        );
-      sprite.add(stroke([-1.5, top + 0.5], [1.5, top + 0.5], 0.55, gold));
       break;
     case Calling.Bard:
       sprite.add(

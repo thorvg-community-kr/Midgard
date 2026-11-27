@@ -1,11 +1,11 @@
 // Blows in a fight and at work: a gathered wind-up, a quick strike on the simulation's contact, a settle.
-import { point, type Point } from '../../engine/src/geometry';
+import { lerp, point, type Point } from '../../engine/src/geometry';
 import type { AbilityId } from '../../engine/src/combat-events';
 import { humanoidClips } from './humanoid-rig';
 import { handOf, poseArm, reachArm, type ArmRig } from './person-arm';
 import { clipShift, clipTurn, type RigClip } from './rig-clip';
-import type { Matrix } from './paint';
-import { poseBow, type HeldTool } from './person-equipment';
+import type { Matrix, ShapeNode } from './paint';
+import { poseBow, swordPoint, type HeldTool } from './person-equipment';
 import type { PersonParts } from './world-sprites';
 
 export const strikePhase = 0.52 / 0.7;
@@ -201,6 +201,51 @@ function aimBlow(parts: PersonParts, tool: HeldTool | null, target: Point, weigh
   poseArm(arm, arm.turn.upper + correction, arm.turn.elbow, arm.turn.wrist);
   if (twoHanded(tool) && parts.arms[0].free) reachArm(parts.arms[0], shaft(arm, 2.6), 1, 0, 0);
 }
+
+/** A point on the painted blade, in the figure's frame before it turns to face left or right. */
+function onSword(parts: PersonParts, along: number): Point {
+  const arm = parts.arms[1], at = point(arm.wrist.x + along * swordPoint.x, arm.wrist.y + along * swordPoint.y);
+  return apply(parts.body!.matrix, apply(arm.forearm!.matrix, apply(arm.hand!.matrix, at)));
+}
+
+/** A quadratic through three sampled positions, expressed as a cubic for ThorVG. */
+function throughMiddle(shape: ShapeNode, start: Point, middle: Point, end: Point): void {
+  const control = point(2 * middle.x - (start.x + end.x) / 2, 2 * middle.y - (start.y + end.y) / 2);
+  const a = lerp(start, control, 2 / 3), b = lerp(end, control, 2 / 3);
+  shape.cubicTo(a.x, a.y, b.x, b.y, end.x, end.y);
+}
+
+/** Sample a sliver of the same aimed cut that moves the hand, even when rendering skips frames. */
+function poseBlow(parts: PersonParts, clip: RigClip, tool: HeldTool | null, phase: number, period: number, target?: Point): void {
+  const whirling = clip === humanoidClips.whirl;
+  const poseAt = (at: number) => {
+    poseFromClip(parts, clip, at * clip.frames, tool);
+    if (target) {
+      const weight = whirling ? 1 - Math.abs(at - 0.625) * 3 : 1 - Math.abs(at - strikePhase) / 0.23;
+      aimBlow(parts, tool, target, smooth(Math.max(0, weight)));
+    }
+  };
+  const start = whirling ? 0.32 : strikePhase - 0.22, end = whirling ? 0.86 : strikePhase + 0.12;
+  if (tool !== 'sword' || !parts.sword?.alpha || phase <= start || phase >= end) {
+    poseAt(phase);
+    return;
+  }
+  const from = Math.max(start, phase - Math.min(0.10, 0.085 / period));
+  poseAt(from);
+  const tail = onSword(parts, 0.96);
+  poseAt((from + phase) / 2);
+  const middle = onSword(parts, 0.96), innerMiddle = onSword(parts, 0.86);
+  poseAt(phase);
+  const tip = onSword(parts, 0.96), innerTip = onSword(parts, 0.76);
+  const travel = Math.hypot(tip.x - tail.x, tip.y - tail.y);
+  if (travel < 1) return;
+  const trail = parts.swordTrail.reset().moveTo(tail.x, tail.y);
+  throughMiddle(trail, tail, middle, tip);
+  trail.lineTo(innerTip.x, innerTip.y);
+  throughMiddle(trail, innerTip, innerMiddle, tail);
+  const fade = smooth(Math.min(1, (end - phase) / 0.07));
+  trail.close().opacity(Math.round(164 * Math.min(1, travel / 7) * fade));
+}
 /** Each skill's own pose; the two bow skills are shots, and anything not listed raises a shout. */
 const casts: Partial<Record<AbilityId, RigClip>> = {
   challenge: humanoidClips.shout,
@@ -221,16 +266,25 @@ export function animateCast(
   target?: Point,
 ): void {
   const along = Math.max(0, Math.min(1, progress));
+  parts.clearSwordTrail();
   if (tool === 'bow' && (skill === 'aimed' || skill === 'volley')) {
     // A long draw loosed near the end of the cast; a volley is sent high to fall on its mark.
     shootBow(parts, along * (strikePhase + 0.12), skill === 'volley' ? 0.55 : 0);
     return;
   }
   const clip = casts[skill] ?? humanoidClips.shout;
-  poseFromClip(parts, clip, along * clip.frames, tool);
-  if (skill === 'whirl' && target) aimBlow(parts, tool, target, smooth(Math.max(0, 1 - Math.abs(along - 0.625) * 3)));
+  if (skill === 'whirl') poseBlow(parts, clip, tool, along, 1, target);
+  else poseFromClip(parts, clip, along * clip.frames, tool);
 }
 /** Holding a position: braced over wide feet, weapon forward, breathing. */
+/** The arms and head play the phrase while the existing walk continues beneath them. */
+export function animateLyre(parts: PersonParts, seconds: number): void {
+  const clip = humanoidClips.play, frame = (seconds * 30) % clip.frames;
+  const turn = (bone: string) => clipTurn(clip, bone, frame);
+  poseArm(parts.arms[1], turn('arm.r.1'), turn('arm.r.2'), turn('hand.r'));
+  poseArm(parts.arms[0], turn('arm.l.1'), turn('arm.l.2'), turn('hand.l'));
+  parts.nod = turn('head');
+}
 export function animateBrace(parts: PersonParts, tool: HeldTool | null, seconds: number): void {
   poseFromClip(parts, humanoidClips.brace, seconds * 30, tool);
 }
@@ -243,6 +297,7 @@ export function animateAction(
   target?: Point,
 ): void {
   const phase = (((elapsed % period) + period) % period) / period;
+  parts.clearSwordTrail();
   if (tool === 'bow') {
     shootBow(parts, phase, 0);
     return;
@@ -275,9 +330,7 @@ export function animateAction(
     );
     return;
   }
-  const clip = blowOf(tool);
-  poseFromClip(parts, clip, phase * clip.frames, tool);
-  if (target) aimBlow(parts, tool, target, smooth(Math.max(0, 1 - Math.abs(phase - strikePhase) / 0.23)));
+  poseBlow(parts, blowOf(tool), tool, phase, period, target);
 }
 
 // Work at a tree, a rock face or a frame: the same blow as a fight, without the lunge.

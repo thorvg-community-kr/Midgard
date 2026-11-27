@@ -1,8 +1,10 @@
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { project, add, lerp, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { Layer, Terrain } from '../../engine/src/world-types';
 import { treePosition, type WorldMap } from '../../engine/src/world-map';
 import { ShapeNode, type Rgb } from './paint';
+import { shoreFir } from './shore-cutouts';
 import { appendPolygon, fill, mix, opaque, verticalShade } from './vector-paint';
 import type { Climate } from './render-types';
 const f = Math.fround;
@@ -42,12 +44,12 @@ export function treeAt(map: WorldMap, x: number, y: number, index: number): Tree
   if (tree.kind === TreeKind.SnowySpruce) tree.slender = f(tree.slender + f(0.15));
   return tree;
 }
-const canopyLit: Rgb = [38, 70, 52],
-  canopyShade: Rgb = [24, 46, 37],
-  stem: Rgb = [44, 32, 26],
+const canopyLit: Rgb = mix(saga.leaf, saga.bay, 0.26),
+  canopyShade: Rgb = saga.pine,
+  stem: Rgb = [83, 55, 60],
   deadwood: Rgb = [96, 88, 84],
-  snowLit: Rgb = [214, 222, 232],
-  snowShade: Rgb = [180, 190, 206];
+  snowLit: Rgb = saga.rime,
+  snowShade: Rgb = saga.frost;
 /** Height scale against the old painter: a grown fir stands about three residents tall. */
 const tall = f(2.42);
 /**
@@ -101,36 +103,9 @@ export class TreeBatch {
     return drawn;
   }
   private fir(b: Point, tree: Tree): void {
-    const s = tree.size,
-      { halfWidth: w, height: top } = treeCrown(tree),
-      foot = f(b.y - f(5 * s));
-    this.parts[Stems].appendRect(f(b.x - f(f(1.6) * s)), f(b.y - f(6 * s)), f(f(3.2) * s), f(6 * s));
-    appendPolygon(this.parts[Lit], [
-      { x: f(b.x - w), y: foot },
-      { x: b.x, y: f(foot - f(top * f(0.62))) },
-      { x: b.x, y: f(b.y - f(3 * s)) },
-    ]);
-    appendPolygon(this.parts[Shade], [
-      { x: f(b.x + w), y: foot },
-      { x: b.x, y: f(foot - f(top * f(0.62))) },
-      { x: b.x, y: f(b.y - f(3 * s)) },
-    ]);
-    appendPolygon(this.parts[Lit], [
-      { x: f(b.x - f(w * f(0.74))), y: f(foot - f(top * f(0.36))) },
-      { x: b.x, y: f(foot - top) },
-      { x: b.x, y: f(f(b.y - f(4 * s)) - f(top * f(0.36))) },
-    ]);
-    appendPolygon(this.parts[Shade], [
-      { x: f(b.x + f(w * f(0.74))), y: f(foot - f(top * f(0.36))) },
-      { x: b.x, y: f(foot - top) },
-      { x: b.x, y: f(f(b.y - f(4 * s)) - f(top * f(0.36))) },
-    ]);
-    if (this.snowy)
-      appendPolygon(this.parts[SnowLit], [
-        { x: f(b.x - f(w * f(0.34))), y: f(foot - f(top * f(0.7))) },
-        { x: b.x, y: f(foot - top) },
-        { x: f(b.x + f(w * f(0.34))), y: f(foot - f(top * f(0.7))) },
-      ]);
+    const { halfWidth, height } = treeCrown(tree), root = 5 * tree.size, lean = tree.lean * tree.size;
+    shoreFir(this.parts[Stems], this.parts[Lit], this.parts[Shade], this.snowy ? this.parts[SnowLit] : undefined,
+      b.x, b.y, halfWidth, height + root, root, lean, tree.variant < 0.5);
   }
   private spruce(b: Point, tree: Tree): void {
     const s = tree.size,

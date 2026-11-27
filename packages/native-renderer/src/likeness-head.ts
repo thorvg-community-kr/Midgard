@@ -1,5 +1,8 @@
 // One head design for the portrait and the street figure, in head units (see likeness-hair).
-import { BrowCut, EyeCut, JawCut, type Likeness } from '../../engine/src/likeness';
+import { sagaPalette as saga } from '../../content/src/saga-palette';
+import { BrowCut, EyeCut, HairCut, JawCut, MouthCut, type Likeness } from '../../engine/src/likeness';
+import { Calling } from '../../engine/src/person';
+import { shorePart, type CutoutHinge } from './shore-cutouts';
 import { Whiskers } from '../../engine/src/person-appearance';
 import { Mood } from '../../engine/src/person-look';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
@@ -18,6 +21,13 @@ export interface HeadFinish extends Finish {
 }
 /** A leather cap or an iron helm worn over the hair. */
 export type Headgear = 'cap' | 'helmet' | null;
+/** Height of a calling's tallest headdress above the centre of the face, in head units. */
+export function headdressRise(calling: Calling, gear?: string): number {
+  if (gear === 'helmet' || gear === 'cap') return 1.25;
+  if (calling === Calling.Mage) return 2.02;
+  if (calling === Calling.Bard) return 1.75;
+  return calling === Calling.Traveller ? 1.48 : 0;
+}
 export const portraitFinish: HeadFinish = { ink: 0, rim: 0.075, detail: true, turn: 0 };
 export const streetFinish: HeadFinish = { ink: 0, rim: 0.1, detail: false, turn: 0.15 };
 
@@ -37,6 +47,7 @@ export interface FaceRig {
   turn: number;
   browTone: Rgb;
   cut: BrowCut;
+  hinges: CutoutHinge[];
 }
 export interface HeadDrawing {
   back: SceneNode;
@@ -68,7 +79,7 @@ export function headForm(jaw: JawCut): Form {
 
 /** The face a mood puts on a resident, starting from the look they were cast with. */
 export function expressionOf(look: Likeness, mood: Mood): Expression {
-  // Faces have no mouth or nose: a mood shows in the eyes and brows alone.
+  // Lids and brows carry changes of mood even at street scale.
   const stern = look.brows === BrowCut.Stern ? 0.5 : look.brows === BrowCut.Heavy ? 0.2 : 0,
     plain: Expression = { lids: 1, brow: stern, browShown: false };
   switch (mood) {
@@ -256,6 +267,7 @@ export function drawHead(
   finish: HeadFinish,
   expression: Expression,
   gear: Headgear = null,
+  calling?: Calling,
 ): HeadDrawing {
   const back = new SceneNode(),
     front = new SceneNode(),
@@ -267,7 +279,20 @@ export function drawHead(
     forms = hairForms(look.cut),
     head = headForm(look.jaw),
     turn = finish.turn;
-  const covered = !!look.kerchief || !!gear;
+  const resident = calling !== undefined,
+    founderScarf = calling === Calling.Settler && look.leaf && look.cut === HairCut.SideBraid,
+    scarf: Rgb | null = look.kerchief ? rgb(look.kerchief) : founderScarf ? [168, 58, 64] : null,
+    bardCap = calling === Calling.Bard && !gear,
+    travelHat = calling === Calling.Traveller && !gear,
+    seerCap = calling === Calling.Mage && !gear,
+    circlet = calling === Calling.Cleric && !gear,
+    covered = !!scarf || !!gear || bardCap || travelHat || seerCap,
+    sideBraid = resident && look.cut === HairCut.SideBraid,
+    hinges: FaceRig['hinges'] = [];
+  const hinge = (paint: SceneNode, x: number, y: number, weight: number) => {
+    hinges.push({ paint, x, y, weight });
+    return paint;
+  };
   if (covered) {
     // Nothing piled on the crown shows under a covering.
     const under = new SceneNode();
@@ -341,7 +366,27 @@ export function drawHead(
   front.add(eyes);
   const brows = [new ShapeNode(), new ShapeNode()];
   front.add(brows[0]).add(brows[1]);
-  whiskers(front, look, finish, hair);
+  if (resident) {
+    // The nose turns with the eyes. Jaw and mouth keep the features of the saved likeness.
+    const nose = new ShapeNode().moveTo(turn + .025, .12)
+      .cubicTo(turn + .04, .21, turn + .17, .33, turn + .12, .38)
+      .cubicTo(turn + .07, .43, turn - .035, .41, turn - .06, .375).close();
+    front.add(nose.fill(...dusk(skin, .25)));
+    if (look.whiskers === Whiskers.None || look.whiskers === Whiskers.Stubble) {
+      const width = look.mouth === MouthCut.Small ? .12 : .22,
+        corner = look.mouth === MouthCut.Wry ? .49 : .55,
+        depth = look.mouth === MouthCut.Smile || look.mouth === MouthCut.Wry ? .68 : .59;
+      front.add(new ShapeNode().moveTo(turn - width, .55)
+        .cubicTo(turn - width * .45, depth, turn + width * .55, depth, turn + width, corner)
+        .cubicTo(turn + width * .45, depth + .068, turn - width * .5, depth + .06, turn - width, .55)
+        .close().fill(...mix(skin, [97, 51, 53], .72)));
+    }
+  }
+  if (resident && (look.whiskers === Whiskers.Beard || look.whiskers === Whiskers.LongBeard)) {
+    const beard = shorePart('beard', { hair, locks: dusk(hair, .37), lip: dusk(hair, .19) },
+      turn * .33 - 1.02, .34, 2.04, look.whiskers === Whiskers.LongBeard ? 1.49 : 1.03);
+    front.add(hinge(beard, turn * .33, .41, .55));
+  } else whiskers(front, look, finish, hair);
   if (covered) {
     // Only what falls below the covering still shows.
     const below = new SceneNode();
@@ -377,8 +422,14 @@ export function drawHead(
         .curve([0.7, -0.3], [0, -0.36], [-0.7, -0.3], [-1.12, -0.07])
         .close(),
     ];
+  if (sideBraid) {
+    const root = scarf ? .88 : -.90, width = .55;
+    const braid = shorePart('braid', { hair, locks: dusk(hair, .36), tie: scarf ?? gold },
+      root - width * .45, -.14, width, 2.05);
+    front.add(hinge(braid, root, -.04, 1));
+  }
   if (gear === 'helmet') {
-    const steel: Rgb = [146, 154, 160];
+    const steel = mix(saga.frost, saga.rime, 0.18);
     paintForm(front, moved(dome, 0, -0.05), steel, finish);
     paintForm(
       front,
@@ -408,8 +459,24 @@ export function drawHead(
     paintForm(front, dome, hide, finish);
     paintForm(front, brim, dusk(hide, 0.26), flat);
     front.add(shapeOf([oval(0, -1.2, 0.08, 0.06)]).fill(...dusk(hide, 0.3)));
-  } else if (look.kerchief) {
-    const cloth = rgb(look.kerchief);
+  } else if (travelHat) {
+    front.add(shorePart('travelHat', { felt: [178, 129, 61], fold: [113, 78, 49], band: [222, 194, 146] },
+      -1.52, -1.48, 3.00, 1.42));
+  } else if (seerCap) {
+    const tassel = shorePart('tassel', { yarn: [214, 168, 77], knot: [164, 115, 64], cord: [102, 72, 68] },
+      -1.51, -0.96, 0.39, 0.85);
+    front.add(hinge(tassel, -1.32, -0.92, 1.18));
+    front.add(shorePart('seerCap', { felt: [55, 65, 127], fold: [25, 36, 67], band: [70, 88, 147], pin: gold },
+      -1.51, -2.02, 2.71, 1.88));
+  } else if (bardCap) {
+    front.add(shorePart('cap', { hair, strands: dusk(hair, .30), felt: [104, 54, 95], brim: [69, 40, 75] }, -1.25, -1.67, 2.60, 2.72));
+    const feather = shorePart('feather', { quill: [237, 221, 193], barbs: [171, 152, 173] },
+      .48, -1.75, .81, 1.21);
+    front.add(hinge(feather, .53, -.60, .88));
+  } else if (resident && scarf) {
+    front.add(shorePart('kerchief', { hair, strands: dusk(hair, .28), cloth: scarf, fold: dusk(scarf, .38) }, -1.18, -1.24, 2.85, 1.81));
+  } else if (scarf) {
+    const cloth = scarf;
     paintForm(front, dome, cloth, finish);
     paintForm(
       back,
@@ -418,10 +485,15 @@ export function drawHead(
       flat,
     );
   }
-  if (finish.detail) for (const piece of forms.hang) paintForm(front, piece, hair, finish, hairShade);
-  else paintForm(front, forms.hang.flat(), dusk(hair, 0.12), flat);
-  paintForm(front, forms.ties, gold, flat);
-  if (look.band && !gear) {
+  if (!sideBraid) {
+    if (finish.detail) for (const piece of forms.hang) paintForm(front, piece, hair, finish, hairShade);
+    else paintForm(front, forms.hang.flat(), dusk(hair, 0.12), flat);
+    paintForm(front, forms.ties, gold, flat);
+  }
+  if (circlet) {
+    front.add(shorePart('circlet', { linen: [226, 213, 182], inner: [160, 141, 117], amber: [201, 141, 65] },
+      -1.08, -0.69, 2.16, 0.54));
+  } else if (look.band && !gear && !bardCap && !travelHat && !seerCap) {
     paintForm(
       front,
       [
@@ -443,6 +515,7 @@ export function drawHead(
     turn,
     browTone: look.brows === BrowCut.None ? eyeInk : dusk(hair, 0.55),
     cut: look.brows,
+    hinges,
   };
   poseFace(rig, expression);
   return { back, front, rig };

@@ -1,3 +1,4 @@
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { Season } from '../../engine/src/town-models';
 import { fieldRows, cropStage, CropStage } from '../../engine/src/farm-work';
 import { registerPick } from './world-pick-registry';
@@ -22,78 +23,38 @@ import { drift, Liquid, type Drift } from './water-motion';
 import { paintLava } from './lava-motion';
 const f = Math.fround;
 const seaDrop = f(22 / (2 * tileHalfHeight));
-// Water and Sea rows keep the drifting contour palette.
+// Only the ocean is the giant's blood. Meltwater comes down blue from the northern spring.
+export const openSea: Rgb = saga.deepBlood;
+const coast = {
+  deep: mix(saga.deepBlood, saga.blood, 0.42), offshore: saga.blood, bay: [142, 49, 70],
+  shallows: [166, 69, 85], surf: saga.tideline,
+} as const;
+const freshwater = {
+  deep: mix(saga.offshore, saga.lapis, .28), offshore: saga.offshore, bay: saga.bay,
+  shallows: mix(saga.bay, saga.frost, .27),
+};
 const water = (base: Rgb): readonly Rgb[] => [
-  mix(base, [6, 7, 33], f(0.16)),
-  base,
-  mix(base, [255, 246, 226], f(0.04)),
-  mix(base, [255, 246, 226], f(0.08)),
+  mix(base, saga.lapis, 0.12), base, mix(base, saga.rime, 0.04), mix(base, saga.rime, 0.08),
+];
+// Keep the relief quiet within a tile. Terrain changes carry the larger jumps in colour.
+const earth = (base: Rgb): readonly Rgb[] => [
+  mix(base, saga.dusk, 0.07), base, mix(base, saga.sand, 0.04), mix(base, saga.sand, 0.08),
 ];
 const palette: readonly (readonly Rgb[])[] = [
-  [
-    [36, 50, 40],
-    [40, 55, 42],
-    [44, 59, 45],
-    [48, 63, 47],
-  ],
-  [
-    [50, 62, 42],
-    [54, 66, 44],
-    [58, 70, 46],
-    [62, 74, 48],
-  ],
-  [
-    [28, 40, 33],
-    [31, 43, 35],
-    [34, 46, 37],
-    [37, 49, 39],
-  ],
-  water([11, 44, 50]),
-  [
-    [58, 57, 61],
-    [63, 62, 66],
-    [68, 67, 71],
-    [73, 72, 76],
-  ],
-  [
-    [84, 76, 58],
-    [88, 80, 61],
-    [92, 83, 64],
-    [96, 87, 67],
-  ],
-  water([3, 24, 39]),
-  [
-    [52, 52, 60],
-    [56, 56, 64],
-    [60, 60, 68],
-    [64, 64, 72],
-  ],
-  [
-    [58, 52, 50],
-    [62, 56, 53],
-    [66, 60, 56],
-    [70, 64, 59],
-  ],
-  [
-    [150, 158, 170],
-    [156, 164, 176],
-    [162, 170, 182],
-    [168, 176, 188],
-  ],
-  [
-    [120, 150, 172],
-    [126, 156, 178],
-    [132, 162, 184],
-    [138, 168, 190],
-  ],
-  [
-    [150, 52, 24],
-    [162, 60, 26],
-    [174, 68, 28],
-    [186, 76, 30],
-  ],
+  earth(mix(saga.meadow, saga.pine, 0.37)),
+  earth(saga.meadow),
+  earth(mix(saga.meadow, saga.pine, 0.66)),
+  water(freshwater.shallows),
+  earth([104, 96, 115]),
+  earth(saga.sand),
+  water(coast.offshore),
+  earth([86, 78, 100]),
+  earth(saga.cinder),
+  earth([191, 211, 225]),
+  water(saga.glacier),
+  [[150, 52, 24], [162, 60, 26], [174, 68, 28], [186, 76, 30]],
 ];
-const frozen: Rgb = [87, 104, 124];
+const frozen: Rgb = saga.frost;
 export type Tint = (climate: Climate) => Rgba;
 export interface Tinted {
   shape: ShapeNode;
@@ -118,13 +79,13 @@ function layer(map: TerrainMap, which: Layer): Sample {
 }
 function paintSea(iso: SceneNode, map: TerrainMap, tints: Tinted[], contour: ReturnType<typeof groundContours>): void {
   const land = layer(map, Layer.Land);
-  // Deep to shallow: indigo-blue to a sage teal at the shore. Each band drifts on its own loop.
+  // The tide runs from deep wine to a pale rose on the strand. Each band drifts on its own loop.
   const bands: [number, Rgb, number, number][] = [
-    [0.32, [2, 17, 34], 0.08, 0.24],
-    [0.18, [3, 24, 39], 0.13, 0.2],
-    [0.09, [5, 33, 44], 0.18, 0.17],
-    [0.04, [11, 44, 50], 0.22, 0.14],
-    [0.012, [26, 61, 60], 0.26, 0.11],
+    [0.32, coast.deep, 0.08, 0.24],
+    [0.18, coast.offshore, 0.13, 0.2],
+    [0.09, coast.bay, 0.18, 0.17],
+    [0.04, coast.shallows, 0.22, 0.14],
+    [0.012, coast.surf, 0.26, 0.11],
   ];
   bands.forEach(([depth, color, freezes, reach], index) => {
     const shape = contour(`sea-${depth}`, (i, j) => f(land(i, j) + f(depth)), 2, drop({ x: 0, y: 0 }));
@@ -159,8 +120,8 @@ function paintCliffs(iso: SceneNode, map: TerrainMap, area?: TileRegion): void {
         const color = molten
           ? mix([240, 128, 46], [198, 72, 28], side)
           : ground === Terrain.Sand
-            ? mix([92, 80, 62], [66, 58, 46], side)
-            : mix([50, 44, 44], [30, 27, 31], side);
+            ? mix([179, 134, 112], [124, 92, 104], side)
+            : mix([122, 99, 112], [80, 65, 92], side);
         faces.push({ a, b, depth: f(f(f(f(a.x + b.x) + a.y) + b.y) / 2), color, molten });
       }
     },
@@ -228,7 +189,7 @@ export function groundColor(terrain: Terrain, shade: number, climate: Climate): 
   }
   if (isWater(terrain)) return mix(base, frozen, f(f(0.55) * climate.frost));
   if (terrain === Terrain.Lava) return base;
-  return mix(base, [148, 156, 168], f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
+  return mix(base, saga.rime, f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
 }
 export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion): Tinted[] {
   const tints: Tinted[] = [];
@@ -252,10 +213,13 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     (terrain: Terrain): Tint =>
     (k) =>
       opaque(groundColor(terrain, 1, k));
+  // Low ice shelves weld themselves to the blood shore. The outer faces end before the open water.
+  const heat = layer(map, Layer.Heat);
+  addTint(bounded('shelf-edge', (i, j) => Math.min(.19 - heat(i, j), land(i, j) + .057)), () => opaque(saga.glacier));
+  addTint(bounded('shelf-rime', (i, j) => Math.min(.183 - heat(i, j), land(i, j) + .039)), () => opaque(saga.rime));
   addTint(bounded('land', land), tone(Terrain.Grass));
   addTint(bounded('meadow', onLand((i, j) => f(f(0.38) - moisture(i, j)))), tone(Terrain.Meadow));
   addTint(bounded('forest', onLand((i, j) => f(moisture(i, j) - f(0.54)))), tone(Terrain.Forest));
-  const heat = layer(map, Layer.Heat);
   addTint(bounded('frost', onLand((i, j) => f(f(0.25) - heat(i, j)))), tone(Terrain.Frost));
   addTint(
     bounded('ash', onLand((i, j) => Math.min(f(heat(i, j) - f(0.62)), f(f(0.5) - moisture(i, j))))),
@@ -266,8 +230,20 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     bounded('ice', onLand((i, j) => Math.min(f(f(0.2) - heat(i, j)), f(elevation(i, j) - f(0.55))))),
     tone(Terrain.Ice),
   );
+  // Ice runs in broad ledges, while the warmer ash shows through the cooled basalt around each flow.
+  addTint(bounded('glacier-face', onLand((i, j) => Math.min(.19 - heat(i, j), elevation(i, j) - .64))),
+    () => opaque(saga.frost));
+  addTint(bounded('glacier-crown', onLand((i, j) => Math.min(.175 - heat(i, j), elevation(i, j) - .72))),
+    () => opaque(saga.rime));
   const ridge = layer(map, Layer.Ridge);
   addTint(bounded('mountain', onLand((i, j) => Math.min(ridge(i, j), f(land(i, j) - f(0.1))))), tone(Terrain.Mountain));
+  const limestone = (i: number, j: number) => Math.min(land(i, j) - .1, heat(i, j) - .25, .62 - heat(i, j), ridge(i, j));
+  addTint(bounded('limestone', (i, j) => Math.min(limestone(i, j), ridge(i, j) - .11)),
+    (k) => opaque(mix(saga.boneShade, saga.frost, k.snow * .5)));
+  addTint(bounded('limestone-crest', (i, j) => Math.min(limestone(i, j), ridge(i, j) - .185)),
+    (k) => opaque(mix(saga.bone, saga.rime, k.snow)));
+  addTint(bounded('basalt-bank', onLand((i, j) => Math.min(heat(i, j) - .70, land(i, j) - .045))),
+    (k) => opaque(mix(saga.basalt, saga.frost, k.snow * .16)));
   const lava = (inset: number): Sample =>
     onLand((i, j) => f(lavaLevel(land(i, j), heat(i, j), ridge(i, j)) - f(inset)));
   addTint(bounded('outer-crust', lava(-0.12)), (k) => opaque(mix([46, 40, 39], [148, 156, 168], f(k.snow * f(0.3)))));
@@ -284,6 +260,11 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
   addTint(
     bounded('sand', onLand((i, j) => Math.min(f(f(0.05) - land(i, j)), f(beach(i, j) - f(0.45))))),
     tone(Terrain.Sand),
+  );
+  // Wet sand follows the generated beach as a narrow ribbon at the waterline.
+  addTint(
+    bounded('wet-sand', onLand((i, j) => Math.min(f(.018 - land(i, j)), f(beach(i, j) - .45)))),
+    (k) => opaque(mix(groundColor(Terrain.Sand, 1, k), coast.shallows, .28)),
   );
   for (const level of [0.25, 0.5, 0.75])
     addTint(bounded(`shade-${level}`, onLand((i, j) => f(shade(i, j) - f(level)))), () => [255, 255, 240, 6]);
@@ -317,9 +298,9 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     (k) =>
       opaque(mix(color, frozen, f(f(0.55) * k.frost)));
   const depths: [number, Rgb][] = [
-    [0.03, [5, 33, 44]],
-    [0.08, [3, 24, 39]],
-    [0.14, [2, 17, 34]],
+    [0.03, freshwater.bay],
+    [0.08, freshwater.offshore],
+    [0.14, freshwater.deep],
   ];
   depths.forEach(([depth, color], index) => {
     const shape = bounded(`lake-${depth}`, (i, j) => f(lake(i, j) - f(depth)));

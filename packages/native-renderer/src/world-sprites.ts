@@ -1,10 +1,12 @@
 // Compact world silhouettes with articulated work and combat equipment.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { point, add, sub, mul, lerp, project, type Point } from '../../engine/src/geometry';
-import { f32 } from '../../engine/src/numeric';
+import { clamp, f32 } from '../../engine/src/numeric';
 import { Person, Calling } from '../../engine/src/person';
 import { injuryOf, Injury, Mood } from '../../engine/src/person-look';
 import { BodyType } from '../../engine/src/person-appearance';
 import { likenessOf } from '../../engine/src/character-cast';
+import { shorePart, swingCutouts, type CutoutHinge } from './shore-cutouts';
 import { HairCut, type Likeness } from '../../engine/src/likeness';
 import { Agent, AgentKind } from '../../engine/src/traffic';
 import { DungeonKind, type Dungeon } from '../../engine/src/world-types';
@@ -21,6 +23,7 @@ import { wearableBack, wearableBody } from './person-wearables';
 import { createWorkProps } from './work-motion';
 import type { WorkPiece } from './work-pieces';
 import {
+  collarOf,
   garmentBack,
   garmentFront,
   garmentOf,
@@ -29,7 +32,7 @@ import {
   type Wardrobe,
 } from './calling-garments';
 import { dusk } from './form-paint';
-import { drawHead, expressionOf, streetFinish, type FaceRig } from './likeness-head';
+import { drawHead, expressionOf, headdressRise, streetFinish, type FaceRig } from './likeness-head';
 import { oval as ring, pen, shapeOf } from './outline-form';
 export interface TextBounds {
   x: number;
@@ -42,6 +45,7 @@ export class PersonParts {
   body: SceneNode | null = null;
   shadow: PaintNode | null = null;
   sword: PaintNode | null = null;
+  readonly swordTrail = new ShapeNode().fill(...saga.rime).opacity(0);
   bow: PaintNode | null = null;
   staff: PaintNode | null = null;
   mace: PaintNode | null = null;
@@ -49,7 +53,6 @@ export class PersonParts {
   lute: PaintNode | null = null;
   /** The bard's lyre held in front to play; hidden while it hangs on the back. */
   luteHeld: PaintNode | null = null;
-  /** Cloak hanging from the shoulders at `capeTop`; it trails the walk. */
   /** Eyes and brows, re-posed as the mood changes and the eyes blink. */
   face: FaceRig | null = null;
   look: Likeness | null = null;
@@ -58,6 +61,9 @@ export class PersonParts {
   neck = point();
   /** How far the head bows toward the way the figure faces, in radians; set by each motion. */
   nod = 0;
+  strideSway = 0;
+  clothHinges: CutoutHinge[] = [];
+  /** A cloak hangs from the shoulders at capeTop and trails the walk. */
   cape: PaintNode | null = null;
   capeTop = 0;
   bowString: ShapeNode | null = null;
@@ -97,6 +103,9 @@ export class PersonParts {
   cutStone: PaintNode | null = null;
   arms: [ArmRig, ArmRig] = [new ArmRig(), new ArmRig()];
   feet: (PaintNode | null)[] = [null, null];
+  clearSwordTrail(): void {
+    if (this.swordTrail.alpha) this.swordTrail.opacity(0);
+  }
 }
 export interface LanternLight {
   glow: PaintNode;
@@ -141,6 +150,9 @@ export function seatHead(parts: PersonParts): void {
       1,
     ];
   for (const part of parts.head) part.transform(seat);
+  const sway = clamp(parts.strideSway - turn * 0.38, -0.24, 0.24);
+  if (parts.face) swingCutouts(parts.face.hinges, sway);
+  swingCutouts(parts.clothHinges, clamp(parts.strideSway - lean * 0.52, -0.24, 0.24));
 }
 /** Lays the figure on its back (1) or leaves it standing (0), turning about the feet. */
 export function layDown(parts: PersonParts, amount: number): void {
@@ -209,7 +221,7 @@ function personFigure(
   width: number,
   parts: PersonParts,
 ): void {
-  const garment = garmentOf(look.body, wardrobe),
+  const garment = garmentOf(look, wardrobe),
     skinTone = color(look.skin),
     calling = wardrobe.calling,
     robe = garment.body,
@@ -220,41 +232,15 @@ function personFigure(
       right = f32(left + f32(1.8)),
       shade = i ? f32(0.78) : 1,
       leg = new SceneNode();
-    if (garment.legs)
-      leg.add(
-        poly(
-          [
-            [f32(left + f32(0.15)), -f32(1.5)],
-            [f32(right - f32(0.15)), -f32(1.5)],
-            [f32(right - f32(0.15)), f32(-garment.hem - 1)],
-            [f32(left + f32(0.15)), f32(-garment.hem - 1)],
-          ],
-          opaque(i ? dusk(garment.legs, f32(0.3)) : garment.legs),
-        ),
-      );
-    // Cloth strips wound up the shin.
-    if (garment.legs && calling != Calling.Warrior && calling != Calling.Bard)
-      for (const y of [-f32(2.5), -f32(3.4)])
-        leg.add(
-          stroke(
-            [f32(left + f32(0.2)), y],
-            [f32(right - f32(0.2)), f32(y - f32(0.5))],
-            f32(0.32),
-            [186, 170, 138],
-          ),
-        );
-    leg.add(
-      poly(
-        [
-          [left, 0],
-          [f32(right + f32(0.35)), 0],
-          [f32(right + f32(0.35)), -f32(1)],
-          [right, -f32(1.9)],
-          [left, -f32(1.9)],
-        ],
-        opaque(scale(boot, shade)),
-      ),
-    );
+    if (garment.legs) {
+      const colors = { hose: i ? dusk(garment.legs, .22) : garment.legs,
+        leather: i ? [109, 73, 63] as const : [128, 86, 69] as const, sole: scale(boot, shade) };
+      const h = garment.hem + 1.4, w = 2.45;
+      leg.add(shorePart('boot', colors, (left + right + w) / 2, -h, -w, h));
+    } else {
+      leg.add(poly([[left, 0], [right + .35, 0], [right + .35, -1], [right, -1.9], [left, -1.9]],
+        opaque(scale(boot, shade))));
+    }
     parts.feet[i] = leg;
     sprite.add(leg);
   }
@@ -319,7 +305,9 @@ function personFigure(
   lit.transform([f32(0.86), 0, f32(hold * f32(0.14)), 0, f32(0.96), f32(top * f32(0.04)), 0, 0, 1]);
   sprite.add(torso(-hips).fill(...opaque(dusk(robe))));
   sprite.add(lit);
-  garmentFront(sprite, look.body, wardrobe, height, width, hem);
+  garmentFront(sprite, look, wardrobe, height, width, hem);
+  const collar = collarOf(wardrobe, -shoulder - 1.20, top - .28, shoulder * 2 + 2.4, 3.75, parts.clothHinges);
+  if (collar) sprite.add(collar);
   const halfAt = (y: number) => {
     return y < waist
       ? f32(waistWidth + f32(f32(f32(shoulder - waistWidth) * f32(y - waist)) / f32(top - waist)))
@@ -525,7 +513,8 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   let broad = f32(f32(4.2) * (person.customLook?.bodyWidth ?? 1)),
     height = figureHeight(person);
   parts.shadow = oval([0, 0], broad + 1.3, (broad + 1.3) * 0.42, [0, 0, 0, 110]);
-  root.add(parts.shadow).add(parts.workSurface).add(sprite);
+  // The trail shares the figure's facing and depth. Only the body is registered for picking.
+  root.add(parts.shadow).add(parts.workSurface).add(parts.swordTrail).add(sprite);
   // The portrait's own head, seated on the neck: it never moves apart from the body.
   const gear = equippedItem(person, 'head')?.id,
     head = drawHead(
@@ -533,6 +522,7 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
       streetFinish,
       expressionOf(look, Mood.Content),
       gear === 'cap' || gear === 'helmet' ? gear : null,
+      person.calling,
     ),
     loads = new SceneNode();
   if (person.woundDays > 0) {
@@ -554,7 +544,7 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   parts.look = look;
   seatHead(parts);
   const wardrobe = wardrobeOf(person);
-  const worn = garmentBack(sprite, wardrobe, height, broad);
+  const worn = garmentBack(sprite, wardrobe, height, broad, parts.clothHinges);
   parts.lute = worn.lute;
   parts.cape = worn.cape;
   parts.capeTop = -height;
@@ -565,26 +555,11 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   personFigure(sprite, look, wardrobe, height, broad, parts);
   if (injuryOf(person) == Injury.Bandaged) bandagedWrist(parts.arms[person.look % 2]);
   if (isShield(equippedItem(person, 'offhand'))) {
-    // A round northern shield in the calling's colours, quartered around an iron boss.
-    const shield = new SceneNode(),
-      centre = point(-f32(4.4), -f32(7.2));
-    shield.add(oval(centre, f32(3.5), f32(3.9), opaque([92, 70, 52])));
-    shield.add(oval(centre, f32(3), f32(3.4), opaque(wardrobe.cloth)));
-    const quarter = oval(centre, f32(3), f32(3.4), opaque(dusk(wardrobe.trim, f32(0.2))));
-    quarter.clip(
-      poly(
-        [
-          [centre.x, centre.y],
-          [f32(centre.x + 4), centre.y],
-          [f32(centre.x + 4), f32(centre.y - 5)],
-          [centre.x, f32(centre.y - 5)],
-        ],
-        [0, 0, 0],
-      ),
-    );
-    shield.add(quarter);
-    shield.add(oval(centre, f32(0.95), f32(1.05), opaque([176, 182, 188])));
-    sprite.add(shield);
+    const arm = parts.arms[0], wrist = arm.wrist;
+    const shield = shorePart('shield', {
+      iron: saga.steelShade, ochre: saga.ochre, madder: wardrobe.cloth, boss: saga.frost,
+    }, wrist.x - 3.65, wrist.y - 4.2, 7.3, 7.9);
+    arm.hand!.add(shield);
     parts.shield = shield;
   }
 
@@ -761,14 +736,17 @@ const crownRise = (cut: HairCut): number =>
         ? 1
         : f32(1.25);
 export function personSpeechAnchor(person: Person): Point {
-  const rise = crownRise(likenessOf(person).cut);
+  const gear = equippedItem(person, 'head')?.id,
+    rise = Math.max(crownRise(likenessOf(person).cut), headdressRise(person.calling, gear));
   return point(0, f32(f32(f32(-figureHeight(person) - headLift) - f32(rise * headSize)) - f32(1.5)));
 }
 // Residents' legs are short stubs under the hem: the walk clip's leg angles only say where each foot goes.
 const thigh = f32(2.2),
   shin = f32(2.2);
 export function stridePose(parts: PersonParts, stride: number, walking: boolean): void {
+  parts.clearSwordTrail();
   parts.nod = 0;
+  parts.strideSway = walking ? Math.sin(stride - .65) * .10 : 0;
   if (!walking) {
     for (const arm of parts.arms) poseArm(arm);
     for (const foot of parts.feet) setTransform(foot, [1, 0, 0, 0, 1, 0, 0, 0, 1]);

@@ -416,13 +416,13 @@ it('rejects the empty padded rectangle beside a real small fir and preserves exa
     batch.add({ kind: TreeKind.Fir, foot, size: 0.55, slender: 1, lean: 0, variant: 0 });
     const tree = new SceneNode();
     for (const shape of batch.finish(130)) tree.add(shape);
-    v.add(rectangle(96, 108, 10, 25), { kind: 'building', id: 1 });
+    v.add(rectangle(96, 82, 10, 51), { kind: 'building', id: 1 });
     v.add(tree, { kind: 'tree', id: 2, instanceIndex: 1 }, foot);
     v.draw();
     expect(v.picker.pick(point(100, 122))?.kind).toBe('tree');
-    expect(v.picker.pick(point(104, 111))?.kind).toBe('building');
-    // Inside the fir's box but beside its canopy (taller and wider since the trees grew).
-    expect(v.picker.querySelection({ x: 104.5, y: 110.5, w: 1.5, h: 2 }).map((h) => h.kind)).toEqual(['building']);
+    expect(v.picker.pick(point(105, 88))?.kind).toBe('building');
+    // Inside the traced fir's bounds, in the sky beside its narrow crown.
+    expect(v.picker.querySelection({ x: 104.5, y: 87.5, w: 1.5, h: 2 }).map((h) => h.kind)).toEqual(['building']);
     v.trees(1);
     v.draw();
     expect(v.picker.selectionGeometry({ kind: 'tree', id: 2, instanceIndex: 1 })).toBeNull();

@@ -2,9 +2,10 @@ import { PaintNode, ShapeNode, SceneNode, type Rgb, type Rgba, type Blend } from
 import { add, sub, scale as mul, normalized, type Point } from '../../engine/src/geometry';
 export type { Point } from '../../engine/src/geometry';
 const f = Math.fround;
+// The painted faces already carry their light. A light wash keeps the blues and deep folds visible in daylight.
 export const SUN_PASSES = [
-  { method: 'softLight', color: [255, 246, 228, 255] },
-  { method: 'add', color: [34, 30, 22, 255] },
+  { method: 'softLight', color: [255, 246, 228, 64] },
+  { method: 'add', color: [34, 30, 22, 52] },
 ] as const;
 export const FIGURE_LIGHT = [
   { method: 'multiply', color: [165, 199, 210, 255] },

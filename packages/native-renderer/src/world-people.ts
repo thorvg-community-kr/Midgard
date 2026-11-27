@@ -32,9 +32,6 @@ import { ceremonySeconds } from '../../engine/src/town-devotion';
 import { playing } from '../../engine/src/bard-phrases';
 import { clearMarks, clearTargetPoint } from '../../engine/src/town-clearing';
 import { drinkSeconds, mealSeconds } from '../../engine/src/resident-meals';
-import { humanoidClips } from './humanoid-rig';
-import { clipTurn } from './rig-clip';
-import { poseArm } from './person-arm';
 import { SceneNode, ShapeNode, TextNode, type Rgb } from './paint';
 import { registerPick } from './world-pick-registry';
 import { WorldRendererState } from './world-renderer-state';
@@ -79,6 +76,7 @@ import { materialOf, showEquipment, poseBow } from './person-equipment';
 import {
   animateAction,
   animateBrace,
+  animateLyre,
   animateBrood,
   animateCast,
   animateGather,
@@ -601,7 +599,7 @@ export function moveAgents(
         );
       // Drilling in the training yard: the same blows as a fight, unhurried, at the dummies.
       else if (drilling)
-        animateAction(figure.parts, tool, (town.clock() + person.id * 0.4) / 1.5, 1);
+        animateAction(figure.parts, tool, town.clock() + person.id * 0.4, 1.5);
       else if (trade) animateTrade(figure.parts, trade, town.clock() + person.id * 0.31);
       else if (person.activity === Activity.Tending) animateTend(figure.parts, town.clock() + person.id);
       // What the last blow brought down is stooped for and taken up.
@@ -614,15 +612,7 @@ export function moveAgents(
         } else if (person.holding && tool) animateBrace(figure.parts, tool, town.clock() + person.id * 0.37);
       }
     }
-    if (strumming) {
-      // Only the arms and the head play, so the walk under them goes on.
-      const clip = humanoidClips.play,
-        frame = ((town.clock() - person.phraseAt) * 30) % clip.frames,
-        turn = (bone: string) => clipTurn(clip, bone, frame);
-      poseArm(figure.parts.arms[1], turn('arm.r.1'), turn('arm.r.2'), turn('hand.r'));
-      poseArm(figure.parts.arms[0], turn('arm.l.1'), turn('arm.l.2'), turn('hand.l'));
-      figure.parts.nod = turn('head');
-    }
+    if (strumming) animateLyre(figure.parts, town.clock() - person.phraseAt);
     const job =
         person.activity === Activity.Hauling && person.carrying === 0 ? town.building(person.job) : null,
       carried = job ? job.kind : Structure.Count,

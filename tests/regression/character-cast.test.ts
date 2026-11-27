@@ -13,8 +13,10 @@ import {
 } from '../../packages/engine/src/character-cast';
 import { HairCut } from '../../packages/engine/src/likeness';
 import { foundingPeople } from '../../packages/engine/src/ymir-born';
-import { PersonParts, personSprite, stridePose } from '../../packages/native-renderer/src/world-sprites';
+import { PersonParts, personSprite, seatHead, stridePose } from '../../packages/native-renderer/src/world-sprites';
 import { personPortrait } from '../../packages/native-renderer/src/person-portrait';
+import { poseArm } from '../../packages/native-renderer/src/person-arm';
+import { showEquipment } from '../../packages/native-renderer/src/person-equipment';
 import { portraitBackdrop } from '../../packages/native-renderer/src/portrait-background';
 import { hairForms } from '../../packages/native-renderer/src/likeness-hair';
 import { expressionOf, poseFace } from '../../packages/native-renderer/src/likeness-head';
@@ -133,9 +135,32 @@ describe('one design on portrait and street figure', () => {
     const cloths = callings.map((calling) => fills(callingOutfit(calling, 7).cloth));
     expect(new Set(cloths).size).toBe(callings.length);
   });
+  it('dresses every settler in the workshop linen, including a resident with a plain haircut', () => {
+    const person = resident(1);
+    const linen = '[238,221,194,255]';
+    expect(portraitOf(person)).toContain(linen);
+    expect(figureOf(person)).toContain(linen);
+  });
+  it('uses the same calling hat in the street and portrait, and puts it away under an equipped helmet', () => {
+    for (const [calling, ink] of [
+      [Calling.Traveller, '[178,129,61,255]'],
+      [Calling.Mage, '[55,65,127,255]'],
+      [Calling.Cleric, '[201,141,65,255]'],
+      [Calling.Bard, '[69,40,75,255]'],
+    ] as const) {
+      const person = resident(17, calling);
+      expect(figureOf(person)).toContain(ink);
+      expect(portraitOf(person)).toContain(ink);
+      person.level = 4;
+      person.inventory[0] = { item: 'helmet', quantity: 1 };
+      person.equipment.head = 1;
+      expect(figureOf(person)).not.toContain(ink);
+      expect(portraitOf(person)).not.toContain(ink);
+    }
+  });
   it('shows an equipped helm on both', () => {
     const person = resident(4242, Calling.Warrior),
-      steel = '[146,154,160,255]';
+      steel = '[153,175,213,255]';
     expect(portraitOf(person)).not.toContain(steel);
     person.level = 3;
     person.inventory[0] = { item: 'helmet', quantity: 1 };
@@ -172,6 +197,65 @@ describe('a living face', () => {
 });
 
 describe('walk cycle', () => {
+  it('keeps a swinging beard, braid and feather attached through a stride and back to rest', () => {
+    const founders = foundingPeople.map((founder) => {
+      const person = resident(5);
+      person.name = founder.name;
+      person.past = founder.past;
+      return person;
+    });
+    for (const person of [...founders, resident(17, Calling.Bard)]) {
+      const parts = new PersonParts();
+      personSprite(person, parts);
+      const hinges = parts.face!.hinges;
+      expect(hinges.length).toBeGreaterThan(0);
+      stridePose(parts, Math.PI / 2, true);
+      seatHead(parts);
+      for (const { paint, x, y } of hinges) {
+        const [a, b, tx, c, d, ty] = paint.matrix;
+        expect(c).not.toBe(0);
+        expect(a * x + b * y + tx).toBeCloseTo(x);
+        expect(c * x + d * y + ty).toBeCloseTo(y);
+      }
+      stridePose(parts, 0, false);
+      seatHead(parts);
+      for (const { paint } of hinges) expect(paint.matrix[3]).toBeCloseTo(0);
+    }
+  });
+  it('pins the travel pack, quiver and ceremonial ribbon to the body through a stride', () => {
+    for (const calling of [Calling.Traveller, Calling.Ranger, Calling.Cleric]) {
+      const parts = new PersonParts();
+      personSprite(resident(61, calling), parts);
+      expect(parts.clothHinges.length).toBeGreaterThan(0);
+      stridePose(parts, Math.PI / 2, true);
+      seatHead(parts);
+      for (const { paint, x, y } of parts.clothHinges) {
+        const [a, b, tx, c, d, ty] = paint.matrix;
+        expect(c).not.toBe(0);
+        expect(a * x + b * y + tx).toBeCloseTo(x);
+        expect(c * x + d * y + ty).toBeCloseTo(y);
+      }
+      stridePose(parts, 0, false);
+      seatHead(parts);
+      for (const { paint } of parts.clothHinges) expect(paint.matrix[3]).toBe(0);
+    }
+  });
+  it('carries a readied shield on the moving hand and frees the hand for work', () => {
+    const person = resident(13, Calling.Warrior), parts = new PersonParts();
+    person.level = 4;
+    person.inventory[0] = { item: 'shield', quantity: 1 };
+    person.equipment.offhand = 1;
+    personSprite(person, parts);
+    const arm = parts.arms[0];
+    expect(arm.hand!.children).toContain(parts.shield);
+    showEquipment(parts, 'sword', 'wood', true);
+    poseArm(arm, 0.5, -0.4);
+    expect(parts.shield!.alpha).toBe(255);
+    expect(arm.free).toBe(false);
+    showEquipment(parts, 'axe');
+    expect(parts.shield!.alpha).toBe(0);
+    expect(arm.free).toBe(true);
+  });
   it('swings each arm against the leg on its own side and lifts only the travelling foot', () => {
     const parts = new PersonParts();
     personSprite(resident(4242), parts);

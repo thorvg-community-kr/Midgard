@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { boneRelief, iceShelf, fireSeam, landShift } from '../../packages/engine/src/first-land';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { World, DungeonKind, Terrain } from '../../packages/engine/src/world-types';
 import { WalkGrid } from '../../packages/engine/src/walk-paths';
@@ -11,12 +12,12 @@ import { hash01 } from '../../packages/engine/src/numeric';
 const digest = (map: WorldMap) => createHash('sha256').update(JSON.stringify(map)).digest('hex');
 // Complete maps catch divergence between scheduled generation and immediate new games.
 const worlds = [
-  [5, 64, '5e528db76d072770abe01f4b8f5a5f4ae1d28d49832aa5b18f2e0f443656abfe'],
-  [11, 96, '1c39ae445782fc5534f968f91c705f7792d1dd4c2157865538a6360d8e12ba49'],
-  [5, 176, 'efb7effc05b00a79e97013922bf1c56f27b5b21500aa63b52a30057ea0f153e2'],
-  [4294967295, 64, 'aa5107e985b164ec7a66f120c91ece602796474050bc37ed1103019108da18d1'],
+  [5, 64, '19fc9cf83b839f1ad3dbe226649045bead02a54911c500c72b63544178aa2cb9'],
+  [11, 96, '182fc076b2cbb9b168a186845a71f9aeeed247255526cb0f2a35a55611ed1bda'],
+  [5, 176, '837396c906c19a3dcd584a4eb800f8d247f6180a54ea41895e7d5acc9a8b2528'],
+  [4294967295, 64, 'd2a5a0eaf9ccef0257e17620b3287ba96a8d16cb15aac7473ea826e773a83004'],
   // On this small map the founders can already see the slopes of Fire Mountain.
-  [0, 32, 'dd7e6e2274243c062b2282dcbd2338a16d9128d8cd323425c38a48a876ba099d'],
+  [0, 32, '9e3af9330ca8b5aca797e5eeb79e779c0f5655378a4ef81a816d9ee9b527f6e3'],
 ] as const;
 describe('cooperative world generation', () => {
   it.each(worlds)('preserves every field of seed %s on a %s tile map', (seed, size, expected) => {
@@ -34,6 +35,31 @@ describe('cooperative world generation', () => {
       expect(digest(WorldMap.generate(5, 64, 64))).toBe(worlds[0][2]);
     } finally {
       clearInterval(heartbeat);
+    }
+  });
+});
+
+describe('the land taking shape', () => {
+  it.each([[5, 176, 176], [71, 96, 128]])('raises bone ridges and polar shelves and opens southern lava seams on seed %i', (seed, width, height) => {
+    const map = WorldMap.generate(seed, width, height), shift = landShift(seed);
+    const features = [
+      { strength: boneRelief, terrain: Terrain.Mountain, land: 0, formed: 0 },
+      { strength: iceShelf, terrain: Terrain.Ice, land: 0, formed: 0 },
+      { strength: fireSeam, terrain: Terrain.Lava, land: 0, formed: 0 },
+    ];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const terrain = map.at(x, y).terrain;
+      if (terrain === Terrain.Sea) continue;
+      const u = (x + .5) / width, v = (y + .5) / height;
+      for (const feature of features) {
+        if (feature.strength(u - v, u + v - 1, shift) <= .7) continue;
+        ++feature.land;
+        if (feature.terrain === terrain) ++feature.formed;
+      }
+    }
+    for (const feature of features) {
+      expect(feature.land, Terrain[feature.terrain]).toBeGreaterThan(0);
+      expect(feature.formed, Terrain[feature.terrain]).toBeGreaterThan(feature.land / 2);
     }
   });
 });

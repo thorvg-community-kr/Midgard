@@ -1,3 +1,4 @@
+import { arch } from './flat-forms';
 import { point, type Point } from '../../engine/src/geometry';
 import { f32 } from '../../engine/src/numeric';
 import {
@@ -53,6 +54,8 @@ const crystalRingDirections: readonly (readonly [number, number])[] = [
   [0.30659264326095581, -0.95184081792831421],
   [0.80732887983322144, -0.59010177850723267],
 ];
+// A timber doorway in its wall plane, from the threshold to the crown of the arch.
+const timberDoor = arch(0, 0, 1, 2.8);
 const timberLine: Rgb = [84, 62, 48],
   doorWood: Rgb = [92, 64, 46],
   doorFrame: Rgb = [150, 118, 84],
@@ -443,16 +446,17 @@ function wallFaces(faces: Face[], s: Shell): void {
   if (b.door && (b.doorFacing === 0 || b.doorFacing === 3)) {
     const frontLeft = b.doorFacing === 0,
       span = frontLeft ? f32(b.x1 - b.x0) : f32(b.y1 - b.y0);
-    opening(
-      frontLeft,
-      frontLeft ? f32(0.28) : f32(0.72),
-      Math.min(f32(f32(0.09) / span), f32(0.2)),
-      0,
-      b.wall > 8 ? f32(0.58) : f32(0.9),
-      doorWood,
-      body,
-      doorFrame,
-    );
+    const along = frontLeft ? .28 : .72;
+    if (b.trim === Trim.Timber && roomy(b)) {
+      const half = Math.min(.115 / span, .21);
+      faces.push(face((frame) => {
+        const height = s.motion.wall(b, frame) * .79;
+        return timberDoor.map(([x, y]) => s.wall(frontLeft, along + x * half, b.base - y / 2.8 * height));
+      }, [66, 55, 67], FaceStyle.Outlined, 1.3, body, doorFrame));
+    } else {
+      opening(frontLeft, along, Math.min(f32(f32(0.09) / span), f32(0.2)),
+        0, b.wall > 8 ? f32(0.58) : f32(0.9), doorWood, body, doorFrame);
+    }
   }
 }
 function battlements(faces: Face[], s: Shell): void {

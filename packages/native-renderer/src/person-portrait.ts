@@ -7,7 +7,7 @@ import { f32 } from '../../engine/src/numeric';
 import { SceneNode, ShapeNode } from './paint';
 import { drawBust } from './calling-bust';
 import { wardrobeOf } from './calling-garments';
-import { drawHead, expressionOf, portraitFinish } from './likeness-head';
+import { drawHead, expressionOf, headdressRise, portraitFinish } from './likeness-head';
 import { portraitBackground, type PortraitBackdrop } from './portrait-background';
 export function moodOf(p: Person): Mood {
   if (p.activity === Activity.Sleeping && !p.moving() && !p.crossingDoorway()) return Mood.Asleep;
@@ -43,16 +43,19 @@ export function personPortrait(
       portraitFinish,
       expressionOf(look, mood),
       gear === 'cap' || gear === 'helmet' ? gear : null,
+      person.calling,
     ),
     bust = drawBust(
       look,
       wardrobeOf(person),
       portraitFinish,
       armour === 'leather-armor' || armour === 'mail-armor' ? armour : null,
+      true,
     ),
     figure = new SceneNode().add(bust.back).add(head.back).add(bust.front).add(head.front),
     // The head fills most of the frame; the shoulders carry the calling.
-    scale = Math.min(f32(width * f32(0.335)), f32(height * f32(0.262)));
+    crown = headdressRise(person.calling, gear),
+    scale = Math.min(f32(width * 0.335), f32(height * 0.262), crown > 0 ? height * 0.46 / crown : Infinity);
   figure.transform([scale, 0, f32(width * f32(0.5)), 0, scale, f32(height * f32(0.47)), 0, 0, 1]);
   frame.add(figure);
   const r = f32(Math.min(width, height) * f32(0.035));

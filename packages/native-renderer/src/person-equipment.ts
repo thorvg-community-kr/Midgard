@@ -1,3 +1,4 @@
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { Calling } from '../../engine/src/person';
 import { Structure } from '../../engine/src/building-catalog';
 import type { ItemMaterial, ItemSpec } from '../../engine/src/equipment';
@@ -32,6 +33,7 @@ const woodenHead = { base: 5.8, top: 8.6, half: 3.4 },
   narrowHead = { base: 5.8, top: 8, half: 2.7 };
 /** Dimensions along and across the haft, shared by the drawing and its point of contact. */
 export const hammerHead = (material: ToolMaterial) => (material === 'wood' ? woodenHead : narrowHead);
+export const swordPoint = point(7.6, -13.4);
 
 /** An item's material: its own `material` once the catalogue states one, otherwise read from its id. */
 export function materialOf(item: ItemSpec | null): ToolMaterial {
@@ -66,8 +68,8 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
   const wrist = parts.arms[1].wrist,
     p = (x: number, y: number) => add(wrist, point(x, y)),
     wood = [110, 82, 56] as const,
-    steel = [150, 154, 166] as const,
-    bright = [210, 214, 222] as const,
+    steel = saga.frost,
+    bright = saga.rime,
     // Carved wood is pale and warm with a darker grain; knapped stone is a flat grey lashed on with cord.
     carved = [188, 150, 102] as const,
     grain = [136, 102, 66] as const,
@@ -94,7 +96,7 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
     const made: Partial<Record<ToolMaterial, SceneNode>> = {
       wood: head('wood', carved, grain, grain),
       stone: head('stone', flint, flintDark, flintDark),
-      iron: head('iron', steel, [91, 96, 106], bright),
+      iron: head('iron', steel, saga.steelShade, bright),
     };
     if (['axe', 'pickaxe', 'hammer', 'sword', 'spear', 'mace'].includes(tool))
       made.embersteel = head('iron', [157, 108, 94], [96, 73, 82], [222, 163, 121]);
@@ -164,7 +166,7 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
     scene.add(
       poly(
         [along(base, -half), along(base, half), along(top, half), along(top, -half)],
-        material === 'iron' ? [120, 120, 130] : fill,
+        fill,
       ),
     );
     scene.add(
@@ -182,13 +184,14 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
   sword.add(stroke(p(-0.7, 1), p(1.3, -2), 1.3, [92, 68, 48]));
   heads('sword', sword, (material, fill, shade, edgeColor) => {
     const scene = new SceneNode();
+    const tip = p(swordPoint.x, swordPoint.y + (material === 'iron' ? 0 : 0.5));
     if (material === 'iron') {
-      scene.add(poly([p(0.6, -3), p(7.6, -13.4), p(7.8, -10.5), p(2.2, -1.8)], edgeColor));
-      scene.add(poly([p(1.5, -2.3), p(7.6, -13.4), p(7.8, -10.5), p(2.2, -1.8)], fill));
-      scene.add(stroke(p(-0.5, -3.2), p(3.6, -0.5), 1.2, [174, 142, 83]));
+      scene.add(poly([p(0.6, -3), tip, p(7.8, -10.5), p(2.2, -1.8)], edgeColor));
+      scene.add(poly([p(1.5, -2.3), tip, p(7.8, -10.5), p(2.2, -1.8)], fill));
+      scene.add(stroke(p(-0.5, -3.2), p(3.6, -0.5), 1.2, saga.ochre));
     } else {
       // A practice blade: one thick lath with a rounded point and a plain cross-piece.
-      scene.add(poly([p(0.5, -3), p(6.6, -12.4), p(7.6, -12.9), p(7.9, -11.6), p(2.3, -1.9)], fill));
+      scene.add(poly([p(0.5, -3), p(6.6, -12.4), tip, p(7.9, -11.6), p(2.3, -1.9)], fill));
       scene.add(stroke(p(1.8, -3.2), p(7, -11.6), 0.4, shade));
       scene.add(stroke(p(-0.4, -3.1), p(3.5, -0.6), 1.1, material === 'wood' ? shade : cord));
     }
@@ -371,6 +374,10 @@ export function showEquipment(
   material: ToolMaterial = 'iron',
   shieldReady = false,
 ): void {
+  if (tool === 'sword') {
+    const glint = material === 'embersteel' ? saga.dawn : material === 'wood' ? saga.sand : saga.rime;
+    if (!glint.every((channel, i) => channel === parts.swordTrail.color?.[i])) parts.swordTrail.fill(...glint);
+  } else parts.clearSwordTrail();
   if (parts.shield) {
     parts.shield.opacity(shieldReady ? 255 : 0);
     parts.arms[0].free = !shieldReady;

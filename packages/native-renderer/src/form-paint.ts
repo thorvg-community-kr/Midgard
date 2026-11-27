@@ -1,4 +1,5 @@
 // Flat storybook finish: one base tone, a dusk rim on the side away from the light, an optional ink edge.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { SceneNode, type Rgb } from './paint';
 import { mix } from './vector-paint';
 import { boxOf, moved, shapeOf, type Form } from './outline-form';
@@ -16,7 +17,7 @@ export interface Finish {
 }
 export const inkTone: Rgb = [44, 36, 46];
 /** The unlit side falls toward dusk indigo rather than black, so flat tones stay luminous. */
-export const dusk = (color: Rgb, depth = 0.34): Rgb => mix(color, [46, 44, 84], depth);
+export const dusk = (color: Rgb, depth = 0.34): Rgb => mix(color, saga.dusk, depth);
 export const glint = (color: Rgb, lift = 0.28): Rgb => mix(color, [255, 244, 222], lift);
 
 export function paintForm(

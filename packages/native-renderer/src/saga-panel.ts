@@ -1,4 +1,5 @@
 // Shared drawing kit for the opening saga: flat storybook panels on a fixed 1600 x 900 board.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { SceneNode, ShapeNode, type PictureNode, type Rgb } from './paint';
 import { capsule, pen, shapeOf, type Contour, type Form } from './outline-form';
 import type { Finish } from './form-paint';
@@ -135,8 +136,8 @@ export function snowVeil(): { scene: SceneNode; rise(v: number): void } {
     body: Form = [pen(-200, 60).curve(...over()).line(right, 1500).curve(...under()).close()],
     crest: Form = [pen(-200, 60).curve(...over()).line(right, 150).curve(...swells(right, -200, 150, 5, -40, 73)).close()];
   scene
-    .add(flat(body, [216, 230, 246]))
-    .add(flat(crest, [240, 250, 255]))
+    .add(flat(body, saga.rime))
+    .add(flat(crest, saga.iceGlint))
     .add(flat([pen(-200, 1380).curve(...swells(-200, right, 1380, 7, 48, 74)).line(right, 1500).curve(...under()).close()], [176, 196, 226]));
   return {
     scene,
@@ -221,9 +222,9 @@ export function waves(count: number, top: number, bottom: number, color: Rgb, al
 }
 
 /** The giant's ice: a cold blue body, pale rime, a deep blue for what lies behind, a near-white glint. */
-export const frost: Rgb = [140, 164, 206];
-export const rime: Rgb = [216, 230, 246];
-export const iceGlint: Rgb = [240, 250, 255];
+export const frost: Rgb = saga.frost;
+export const rime: Rgb = saga.rime;
+export const iceGlint: Rgb = saga.iceGlint;
 export const darkEye: Rgb = [30, 28, 44];
 /**
  * A pointed, hooked lock from a root to a tip, all curves: icicles, hair, fingers. `full` is how much of its

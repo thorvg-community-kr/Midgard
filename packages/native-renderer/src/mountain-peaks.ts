@@ -1,3 +1,4 @@
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { lerp, project, unproject, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { Layer, Terrain } from '../../engine/src/world-types';
@@ -358,6 +359,11 @@ export class PeakBatch {
       bend = lerp(apex, front, f(0.45)),
       kink = { x: f(bend.x + f(f(roll(6) - f(0.5)) * f(w * f(0.24)))), y: bend.y },
       flank = (side: number, k: number) => {
+        // The existing outer bend gives a coastal summit its broad, wind-cut shoulder.
+        if (!volcanic) {
+          const edge = b.x + side * w;
+          return { x: f(apex.x + (edge - apex.x) * (0.36 + 0.15 * k)), y: f(apex.y + top * (0.17 - 0.08 * k)) };
+        }
         const p = lerp(apex, { x: f(b.x + f(side * w)), y: b.y }, f(0.55));
         return { x: f(p.x + f(f(side * w) * f(0.05 * k))), y: f(p.y + f(top * f(0.02 * k))) };
       };
@@ -423,11 +429,11 @@ export class PeakBatch {
       [backLit, backShade, backCapLit, backCapShade, lit, shade, capLit, capShade] = this.parts,
       [bBackLit, bBackShade, bLit, bShade] = this.parts.slice(BasaltBackLit);
     for (const part of [backLit, lit])
-      verticalShade(part, [90, 88, 100], f(base - span), f(base + 10), f(1.3), f(0.7));
+      verticalShade(part, [110, 101, 118], f(base - span), f(base + 10), f(1.3), f(0.7));
     for (const part of [backShade, shade])
-      verticalShade(part, [56, 54, 68], f(base - span), f(base + 10), f(1.3), f(0.7));
-    for (const part of [backCapLit, capLit]) fill(part, opaque([208, 214, 226]));
-    for (const part of [backCapShade, capShade]) fill(part, opaque([146, 154, 174]));
+      verticalShade(part, [67, 62, 96], f(base - span), f(base + 10), f(1.3), f(0.7));
+    for (const part of [backCapLit, capLit]) fill(part, opaque(saga.rime));
+    for (const part of [backCapShade, capShade]) fill(part, opaque(saga.frost));
     for (const part of [bBackLit, bLit])
       verticalShade(part, [82, 68, 64], f(base - span), f(base + 10), f(1.25), f(0.75));
     for (const part of [bBackShade, bShade])

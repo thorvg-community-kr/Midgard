@@ -20,16 +20,14 @@ import { appendPolygon, ellipse, fill, opaque } from './vector-paint';
 import { appendRoad, roadStrokes } from './road-painter';
 import { paintHvergelmir } from './hvergelmir-painter';
 import { registerPick } from './world-pick-registry';
-import { paintGround, tintGround } from './terrain-painter';
+import { openSea, paintGround, tintGround } from './terrain-painter';
 import { WorldRendererState, isoLayer, type GroundChunk } from './world-renderer-state';
 import type { TileRegion } from './render-types';
-/** The open sea beyond the deepest contour band: a dusk indigo-blue. */
-const deepSea = [0, 10, 28] as const;
 export function resize(s: WorldRendererState, width: number, height: number): void {
   if (width === s.viewWidth && height === s.viewHeight) return;
   s.viewWidth = width;
   s.viewHeight = height;
-  s.background.reset().appendRect(0, 0, width, height).fill(...deepSea);
+  s.background.reset().appendRect(0, 0, width, height).fill(...openSea);
   s.overcast.reset().appendRect(0, 0, width, height);
   s.vignette.remove();
   const reach = f32(f32(Math.hypot(width, height)) / 2),
@@ -296,7 +294,7 @@ export function updateGroundChunks(
           scene = new SceneNode().transform(projected),
           clip = new ShapeNode().appendRect(x, y, width, height).fill(255, 255, 255).transform(projected);
         scene.clip(clip);
-        if (patches) scene.add(new ShapeNode().appendRect(x, y, width, height).fill(...deepSea));
+        if (patches) scene.add(new ShapeNode().appendRect(x, y, width, height).fill(...openSea));
         const terrain = isoLayer();
         scene.add(terrain);
         group.add(scene);

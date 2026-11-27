@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The founding shore · Midgard art study</title>
+  <style>
+    @font-face { font-family: Alegreya Sans; src: url("../../public/assets/native-fonts/AlegreyaSans-Medium.ttf"); font-weight: 500; }
+    @font-face { font-family: Cinzel; src: url("../../public/assets/native-fonts/Cinzel-Bold.ttf"); font-weight: 700; }
+    :root {
+      color-scheme: light;
+      --paper: #faf5e9; --ink: #352f40; --muted: #665c64; --rule: #d2c7b9;
+      --pine: #4c465d;
+      font: 500 18px/1.42 "Alegreya Sans", sans-serif; color: var(--ink); background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body, figure, h1, h2, h3, p, ul, dl, dd { margin: 0; }
+    body { border-top: 4px solid var(--pine); }
+    .wrap { width: min(1096px, calc(100% - 72px)); margin: 0 auto; }
+    .masthead { display: flex; align-items: center; gap: 15px; padding: 19px 0 17px; border-bottom: 1px solid var(--rule); }
+    .masthead svg { display: block; color: var(--pine); }
+    .wordmark { font: 700 22px/1 Cinzel, Georgia, serif; letter-spacing: .06em; }
+    .section-name { padding-left: 15px; border-left: 1px solid var(--rule); color: var(--muted); }
+    nav { margin-left: auto; display: flex; gap: 24px; }
+    a { color: var(--pine); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+    nav a { color: var(--ink); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--pine); outline-offset: 4px; }
+    h1, h2, h3 { font-family: Cinzel, Georgia, serif; font-weight: 700; }
+    h1 { font-size: clamp(36px, 5.3vw, 65px); line-height: 1.09; letter-spacing: -.052em; }
+    h2 { font-size: clamp(24px, 3vw, 33px); line-height: 1.15; letter-spacing: -.04em; }
+    h3 { font-size: 23px; line-height: 1.15; letter-spacing: -.035em; }
+    .heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 34px 0 20px; }
+    .subtitle { color: var(--muted); margin-top: 8px; font-size: 20px; }
+    .switch { border: 1px solid #ada38e; border-radius: 7px; padding: 3px; display: inline-flex; flex-shrink: 0; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .switch label { cursor: pointer; user-select: none; }
+    .switch label { padding: 6px 15px; border-radius: 4px; font-size: 16px; }
+    .switch input:checked + label { color: #fff9e7; background: var(--pine); }
+    input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 3px; }
+    .frame { overflow: hidden; border: 1px solid #b8a693; border-radius: 8px; }
+    .scene { width: 100%; height: auto; aspect-ratio: 1000/426; display: block; object-fit: cover; background: #efab83; }
+    .scene-window { position: relative; overflow: hidden; }
+    .world { position: absolute; height: 100%; aspect-ratio: 1000/426; top: 0; left: 50%; transform: translateX(-50%); }
+    .ground { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .piece { position: absolute; display: block; }
+    .smoke { background: url("smoke.webp") center / contain no-repeat; transform-origin: 8% 98%; animation: chimney-wind 5s ease-in-out infinite; animation-play-state: paused; }
+    :root[data-playing="true"] .smoke { animation-play-state: running; }
+    @keyframes chimney-wind { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(5deg) scaleY(1.08); } }
+    .original, .runtime { display: none; }
+    .compare:has(#current:checked, #in-game:checked) .proposal { display: none; }
+    .compare:has(#in-game:checked) video.runtime { display: block; }
+    .compare:has(#in-game:checked) span.runtime { display: inline; }
+    .compare:has(#current:checked) #playback { display: none; }
+    .compare:has(#current:checked) img.original { display: block; object-position: 50% 44%; }
+    .compare:has(#current:checked) span.original { display: inline; }
+    figcaption { display: flex; align-items: center; gap: 14px; padding: 9px 15px; background: #f2eadb; border-top: 1px solid #d4c6b5; font-size: 16px; color: #5a5060; }
+    #playback { margin-left: auto; white-space: nowrap; padding: 5px 12px; border: 1px solid #a89789; border-radius: 4px; background: var(--paper); color: var(--ink); cursor: pointer; font: inherit; }
+    #playback:hover { background: #fffaf1; }
+    .palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin: 25px 0 18px; padding: 14px 0; border-block: 1px solid var(--rule); }
+    .colour-frames { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .colour-frames figure { min-width: 0; }
+    .colour-frames img { display: block; width: 100%; height: auto; aspect-ratio: 1.95; object-fit: cover; }
+    .colour-frames figcaption { padding: 6px 8px; }
+    .sword-study video { display: block; width: min(100%, 640px); height: auto; background: var(--paper); }
+    @media (max-width: 560px) { .colour-frames { grid-template-columns: 1fr; } }
+    .palette dt { font: 500 16px/1.3 "Alegreya Sans", sans-serif; }
+    .palette dt::before { content: ""; display: inline-block; width: 21px; height: 14px; margin-right: 6px; background: var(--lit); border-right: 8px solid var(--shade); border-radius: 3px; vertical-align: -2px; }
+    .palette dd { font: 12px/1.45 ui-monospace, monospace; color: var(--muted); }
+    section { scroll-margin-top: 16px; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 15px; margin: 26px 0 14px; }
+    .cast { padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); list-style: none; gap: 16px; }
+    .cast li { display: flex; align-items: center; gap: 12px; padding: 14px 12px; border: 1px solid #d8cbbb; border-radius: 6px; background: var(--stock); min-width: 0; }
+    .sprite { flex: none; width: 100px; aspect-ratio: 1; background: url("resident-poses.webp") var(--column, 0%) var(--row, 0%) / 1600% 600% no-repeat; }
+    .yrsa { --row: var(--yrsa-row, 0%); --column: var(--yrsa-column, 0%); }
+    .ivar { --row: var(--ivar-row, 40%); --column: var(--ivar-column, 0%); }
+    .una { --row: var(--una-row, 80%); --column: var(--una-column, 0%); }
+    .outfit { display: block; flex: none; width: 98px; aspect-ratio: 1; background: url("calling-actions.webp") var(--calling-column, 0%) var(--action-row) / var(--atlas-width) var(--atlas-height) no-repeat; }
+    .scale .outfit { width: 46px; }
+    #residents:has(#silhouette:checked) .outfit { filter: brightness(0); opacity: .82; }
+    #residents:has(#portraits:checked) .large { width: 78px; margin: 0 10px; aspect-ratio: 120/140; border-radius: 4px;
+      background: url("calling-portraits.webp") var(--portrait-column) center / 700% 100% no-repeat; }
+    .work-choice { max-width: 100%; cursor: pointer; font: inherit; font-size: 15px; color: var(--ink); background: #faf4e6; border: 1px solid #b5a88f; border-radius: 4px; }
+    .cast .specimen { min-width: 0; }
+    .calling { color: var(--muted); font-size: 16px; }
+    .scale { display: flex; align-items: end; gap: 7px; margin-top: 7px; font: 500 12px/1.25 "Alegreya Sans", sans-serif; color: #635d66; }
+    #notes { border-top: 1px solid var(--rule); margin-top: 30px; padding: 19px 0 32px; }
+    summary { width: fit-content; cursor: pointer; font-size: 19px; }
+    details[open] > summary { margin-bottom: 16px; }
+    .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 25px; }
+    dt { font: 700 16px/1.5 Cinzel, Georgia, serif; margin-bottom: 3px; }
+    dd, .references { color: var(--muted); font-size: 17px; }
+    .references { max-width: 840px; margin-top: 15px; }
+    .references a { white-space: nowrap; }
+    .parts { margin-top: 18px; }
+    .source { display: inline-block; margin-top: 12px; }
+    .parts summary { font-size: 17px; }
+    .separate { display: grid; grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 8px; max-width: 790px; }
+    .separate figure { min-width: 0; text-align: center; }
+    .cutout { display: block; margin: 0 auto; width: min(100%, 86px); aspect-ratio: 1; background: url("parts.webp") var(--part) center / 700% 100% no-repeat; }
+    .separate figcaption { display: block; border: 0; padding: 2px 0; background: none; font-size: 15px; }
+    @media (max-width: 820px) {
+      .wrap { width: calc(100% - 40px); }
+      .heading { flex-wrap: wrap; gap: 14px; }
+      .cast { gap: 8px; }
+      .cast li { gap: 4px; padding: 11px 7px; }
+      .cast .large { width: 85px; }
+    }
+    @media (max-width: 620px) {
+      .wrap { width: calc(100% - 28px); }
+      .masthead { padding: 13px 0; gap: 8px; }
+      .masthead svg { width: 26px; height: 26px; }
+      .wordmark { font-size: 18px; }
+      .section-name { display: none; }
+      nav { gap: 15px; font-size: 16px; }
+      .heading { padding: 23px 0 12px; gap: 12px; }
+      .subtitle { font-size: 18px; margin-top: 5px; }
+      .scene { aspect-ratio: 1.94; }
+      .switch label { padding: 6px 13px; }
+      figcaption { padding: 8px 10px; gap: 8px; font-size: 15px; }
+      .section-head { margin: 20px 0 10px; }
+      .cast { grid-template-columns: 1fr; gap: 7px; }
+      .cast li { padding: 2px 10px; gap: 8px; }
+      .cast .large { width: clamp(70px, 23vw, 85px); }
+      #residents:has(#portraits:checked) .large { width: clamp(58px, 18vw, 71px); margin-inline: 7px; }
+      .cast .specimen { display: grid; align-items: end; grid-template-columns: minmax(0, 1fr) auto; column-gap: 5px; width: 100%; }
+      .cast h3 { font-size: 21px; }
+      .calling { grid-column: 1; }
+      .scale { display: grid; justify-items: center; grid-column: 2; grid-row: 1/3; align-self: center; gap: 0; margin: 0; }
+      .rules { grid-template-columns: 1fr; gap: 10px; }
+      #notes { margin-top: 19px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="masthead">
+      <svg width="31" height="31" viewBox="0 0 36 36" aria-hidden="true">
+        <rect x="1" y="1" width="34" height="34" rx="8" fill="currentColor"/>
+        <path fill="#f7dfa6" d="M5 24 12 9q1-2 2 0l4 10 5-10q1-2 2 0l6 15-4-1-4-8-5 11-6-11-4 9z"/>
+      </svg>
+      <span class="wordmark">Midgard</span><span class="section-name">Art study</span>
+      <nav aria-label="Page sections"><a href="#residents">Callings</a><a href="#notes">Design notes</a><a href="../first-land/index.html">World map</a></nav>
+    </header>
+    <main>
+      <section class="compare" aria-labelledby="title">
+        <div class="heading">
+          <div><h1 id="title">The founding shore</h1><p class="subtitle">A timber settlement on the firth and the seven callings that give it life.</p></div>
+          <div class="switch" role="group" aria-label="Scene comparison">
+            <input class="visually-hidden" type="radio" name="scene" id="study" checked>
+            <label for="study">Art study</label>
+            <input class="visually-hidden" type="radio" name="scene" id="current">
+            <label for="current">Before</label>
+            <input class="visually-hidden" type="radio" name="scene" id="in-game">
+            <label for="in-game">In game</label>
+          </div>
+        </div>
+        <figure class="frame">
+          <div class="scene scene-window proposal" role="img" aria-label="A sunset over a northern firth. Outside a timber cottage, Yrsa grips her axe, Ivar shifts his shield and Una plucks her lyre.">
+            <div class="world"><img class="ground" src="ground.webp" width="1500" height="639" alt="">
+              <!-- placements -->
+              <i aria-hidden="true" class="piece smoke" style="left:61%;top:22.7700%;width:5.8000%;height:13.6150%"></i>
+              <i aria-hidden="true" class="piece sprite una" style="left:66.8%;top:51.1737%;width:12.7000%;height:29.8122%"></i>
+              <i aria-hidden="true" class="piece sprite yrsa" style="left:24.4%;top:52.1127%;width:13.2000%;height:30.9859%"></i>
+              <i aria-hidden="true" class="piece sprite ivar" style="left:39.1%;top:57.5117%;width:14.8000%;height:34.7418%"></i>
+              <!-- end placements -->
+            </div>
+          </div>
+          <img class="scene original" src="../../public/docs/devlog/trees-and-mountains/trees-after-felling.webp" width="960" height="600" alt="Midgard gameplay capture. Two residents fell trees in tall pointed firs beside an angular cottage and a tent.">
+          <video class="scene runtime" width="1080" height="460" muted playsinline loop preload="none" poster="village-in-game.webp" aria-label="Seven residents outside a timber cottage. A traveller walks, a ranger draws a bow, a mage raises a staff and a cleric bows.">
+            <source src="village-in-game.webm" type="video/webm">
+          </video>
+          <figcaption>
+            <span class="runtime">All seven callings on the shore, staged in the game renderer.</span>
+            <span class="proposal">Yrsa tests her grip. Ivar settles his shield. Una plays three notes.</span>
+            <span class="original">Earlier artwork. Residents at work on the edge of a fir wood.</span>
+            <button id="playback" type="button" hidden>Play motion</button>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section id="residents" aria-labelledby="cast-title">
+        <div class="section-head">
+          <h2 id="cast-title">The seven callings</h2>
+          <div class="switch" role="group" aria-label="Resident view">
+            <input class="visually-hidden" type="radio" name="cast-mode" id="outfits" checked><label for="outfits">Outfits</label>
+            <input class="visually-hidden" type="radio" name="cast-mode" id="silhouette"><label for="silhouette">Silhouettes</label>
+            <input class="visually-hidden" type="radio" name="cast-mode" id="portraits"><label for="portraits">Portraits</label>
+          </div>
+        </div>
+        <ul class="cast" style="--atlas-width:1600%;--atlas-height:1300%">
+          <!-- callings -->
+          <li id="settler" style="--stock:#eee5d2;--action-row:0%;--portrait-column:0%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Settler</h3><select class="work-choice" id="settler-work" aria-label="Settler activity"><option value="0">Felling</option><option value="7">Mining</option><option value="8">Building</option><option value="9">Tilling</option><option value="10">Watering</option><option value="11">Reaping</option></select><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="traveller" style="--stock:#efdfc7;--action-row:8.333333333333334%;--portrait-column:16.666666666666668%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Traveller</h3><p class="calling">Trail walk</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="warrior" style="--stock:#e1e4ed;--action-row:16.666666666666668%;--portrait-column:33.333333333333336%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Warrior</h3><select class="work-choice" id="warrior-cut" aria-label="Warrior activity"><option value="2">Sword cut</option><option value="12">Downward cut</option></select><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="ranger" style="--stock:#dbe7dc;--action-row:25%;--portrait-column:50%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Ranger</h3><p class="calling">Bow draw</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="mage" style="--stock:#e2def0;--action-row:33.333333333333336%;--portrait-column:66.66666666666667%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Mage</h3><p class="calling">Frost casting</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="cleric" style="--stock:#f0e8d1;--action-row:41.666666666666664%;--portrait-column:83.33333333333333%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Cleric</h3><p class="calling">Offering</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="bard" style="--stock:#eee1e4;--action-row:50%;--portrait-column:100%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Bard</h3><p class="calling">Lyre phrase</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <!-- end callings -->
+        </ul>
+      </section>
+
+      <section id="notes" aria-label="Design notes">
+        <details open>
+          <summary>Design notes</summary>
+          <dl class="rules">
+            <div><dt>Residents</dt><dd>The frost giant in Midgard’s opening saga carries expression in the turn of his brow and the sweep of his hair. The traveller’s low brim shades his eyes. The ranger’s quiver rises past one shoulder. When the mage lifts a staff or the cleric bows, the cap’s tassel and the end of the linen stole swing from their seams.</dd></div>
+            <div><dt>Cottage</dt><dd>The timber hall sits low against the sky. A crooked ridge and projecting eaves give it a profile of its own. The roof fits over the walls and the wisp turns about the mouth of a separate chimney.</dd></div>
+            <div><dt>Shore</dt><dd>The opening shore sets dark figures against long bands of dawn light. Here, distant violet ridges open onto still water. A gap in the firs frames the house, and a bend in the path leads the eye to the bard.</dd></div>
+          </dl>
+          <details id="palette" class="parts" open>
+            <summary>Colours on the founding shore</summary>
+            <div class="colour-frames">
+              <figure><img src="opening-shore.webp" width="672" height="378" loading="lazy" alt="Odin and two trees beside the blue bay under a peach sky."><figcaption>Opening dawn</figcaption></figure>
+              <figure><img src="village-in-game.webp" width="1080" height="460" loading="lazy" alt="Seven residents below the cottage, with firs, pale sand and the blood-red bay behind them."><figcaption>In game</figcaption></figure>
+            </div>
+            <details class="parts sword-study">
+              <summary>Sword cuts on the shore</summary>
+              <video controls playsinline muted loop preload="none" poster="sword-contact.webp" width="640" height="320"
+                aria-label="A warrior swings and strikes downward on the opening shore.">
+                <source src="sword-cuts.webm" type="video/webm">
+              </video>
+            </details>
+          </details>
+          <dl class="palette" aria-label="Colours from the opening and the world">
+            <div style="--lit:#FCBA88; --shade:#46509C"><dt>Dawn sky</dt><dd>#FCBA88 / #46509C</dd></div>
+            <div style="--lit:#BA8096; --shade:#4E749C"><dt>Ridge &amp; bay</dt><dd>#BA8096 / #4E749C</dd></div>
+            <div style="--lit:#E2BE8C; --shade:#70243A"><dt>Sand &amp; tide</dt><dd>#E2BE8C / #70243A</dd></div>
+            <div style="--lit:#70243A; --shade:#3E1B31"><dt>Deep sea</dt><dd>#70243A / #3E1B31</dd></div>
+            <div style="--lit:#809C66; --shade:#2C5B57"><dt>Meadow &amp; fir</dt><dd>#809C66 / #2C5B57</dd></div>
+            <div style="--lit:#D8E6F6; --shade:#8CA4CE"><dt>Iron</dt><dd>#D8E6F6 / #8CA4CE</dd></div>
+            <div style="--lit:#A63E42; --shade:#283C79"><dt>Wool dyes</dt><dd>#A63E42 / #283C79</dd></div>
+          </dl>
+          <p class="references">In the original village, a tool in hand tells you who is working among the trees. Sokpop’s <i>Pyramida</i> gives its tiny workers room against open sand. In <i>Stacklands</i>, a few marks carry a face at card size. Here, open space around the hands makes a drawn bow, a raised axe and a plucked lyre readable from across the village. <a href="https://sokpop.itch.io/pyramida">Pyramida</a> · <a href="https://sokpop.itch.io/stacklands">Stacklands</a></p>
+          <details class="parts">
+            <summary>Inspect the parts</summary>
+            <p class="references">GPT Image supplied the shore, cottage, original cast and twelve more pieces of clothing. Aurum traced each material separately. These examples come from Ivar and the cottage.</p>
+            <div class="separate">
+              <figure style="--part:0%"><i class="cutout"></i><figcaption>Face</figcaption></figure>
+              <figure style="--part:16.66667%"><i class="cutout"></i><figcaption>Helmet</figcaption></figure>
+              <figure style="--part:33.33333%"><i class="cutout"></i><figcaption>Beard</figcaption></figure>
+              <figure style="--part:50%"><i class="cutout"></i><figcaption>Shield</figcaption></figure>
+              <figure style="--part:66.66667%"><i class="cutout"></i><figcaption>Walls</figcaption></figure>
+              <figure style="--part:83.33333%"><i class="cutout"></i><figcaption>Roof</figcaption></figure>
+              <figure style="--part:100%"><i class="cutout"></i><figcaption>Chimney</figcaption></figure>
+            </div>
+            <a class="source" href="shore.svg" download="founding-shore.svg">Download the layered SVG</a> · <a class="source" href="calling-wardrobe.svg" download="calling-wardrobe.svg">Wardrobe paths</a>
+          </details>
+        </details>
+      </section>
+    </main>
+  </div>
+  <script id="motion-player">"use strict";(()=>{var m=[{role:"Settler",seed:9,motion:"fell",label:"Felling",stock:"#eee5d2"},{role:"Traveller",seed:37,motion:"walk",label:"Trail walk",stock:"#efdfc7"},{role:"Warrior",seed:5,motion:"sword",label:"Sword cut",stock:"#e1e4ed"},{role:"Ranger",seed:138,motion:"bow",label:"Bow draw",stock:"#dbe7dc"},{role:"Mage",seed:48,motion:"frost",label:"Frost casting",stock:"#e2def0"},{role:"Cleric",seed:61,motion:"prayer",label:"Offering",stock:"#f0e8d1"},{role:"Bard",seed:29,motion:"lyre",label:"Lyre phrase",stock:"#eee1e4"}],r=m[0],S=[{...r,motion:"mine",label:"Mining"},{...r,motion:"build",label:"Building"},{...r,motion:"till",label:"Tilling"},{...r,motion:"water",label:"Watering"},{...r,motion:"reap",label:"Reaping"}],x=[...m,...S,{...m[2],motion:"downstroke",label:"Downward cut"}];var p=["yrsa","ivar","una"];var P={yrsa:{start:0,end:55,joints:{body:[[0,0],[.18,-3,-1,1],[.49,4,1,-1],[.7,2],[1,0]],head:[[0,0],[.19,-7],[.48,6],[.72,3],[1,0]],work:[[0,0],[.18,-10,0,1],[.48,26,1,-1],[.62,29],[.78,19],[1,0]],follow:[[0,0],[.24,5],[.54,-12],[.76,5],[1,0]]}},ivar:{start:49,end:113,joints:{body:[[0,0],[.2,-3,-1,1],[.54,6,3,2],[.76,4,2,1],[1,0]],head:[[0,0],[.24,4],[.55,-7],[.77,-4],[1,0]],work:[[0,0],[.18,6,0,1],[.49,-19,1,-4],[.7,-17,1,-3],[1,0]],follow:[[0,0],[.25,3],[.62,-8],[.8,3],[1,0]]}},una:{start:105,end:167,joints:{body:[[0,0],[.24,-3,-.5,-.8],[.48,3,.6,.6],[.73,-2],[1,0]],head:[[0,0],[.24,-8],[.48,2],[.7,-6],[1,0]],work:[[0,0],[.19,-11],[.29,9,2,0],[.46,-9],[.57,8,2,0],[.74,-7],[.83,6,1,0],[1,0]],follow:[[0,0],[.3,8],[.52,-6],[.77,4],[1,0]],cape:[[0,0],[.3,3],[.57,-4],[.8,2],[1,0]]}}};function f(e,o){let{start:t,end:l}=P[e];if(o<=t||o>=l)return 0;let d=(o-t)/(l-t);return Math.round(d*31)}var c=document.documentElement,g=document.querySelector("#playback"),T=document.querySelector("#in-game"),v=document.querySelector("video.runtime"),w=matchMedia("(prefers-reduced-motion: reduce)"),h,E=0,n,L=0,i=-1;function M(e){if(n===void 0)return;let o=E+e-n,t=Math.floor(o*24/1e3)%168;if(t!==i){let l=Math.floor(o*16/1800)%16;c.style.setProperty("--calling-column",100*l/15+"%");for(let[d,a]of p.entries()){let u=f(a,t);if(i>=0&&u===f(a,i))continue;let R=d*2+Math.floor(u/16);c.style.setProperty("--"+a+"-column",100*(u%16)/15+"%"),c.style.setProperty("--"+a+"-row",100*R/(p.length*2-1)+"%")}i=t}L=requestAnimationFrame(M)}function s(){let e=performance.now();n!==void 0&&(E+=e-n),n=void 0,cancelAnimationFrame(L);let o=h??!w.matches,t=o&&!document.hidden;c.dataset.playing=String(t),g.textContent=o?"Pause motion":"Play motion",t&&T.checked?v.play().catch(()=>{}):v.pause(),t&&(n=e,M(e))}g.addEventListener("click",()=>{h=!(h??!w.matches),s()});new URLSearchParams(location.search).get("view")==="game"&&(T.checked=!0);document.querySelectorAll('input[name="scene"]').forEach(e=>e.addEventListener("change",s));for(let e of document.querySelectorAll(".work-choice"))e.addEventListener("change",()=>{e.closest("li").style.setProperty("--action-row",100*Number(e.value)/(x.length-1)+"%")});w.addEventListener("change",s);document.addEventListener("visibilitychange",s);g.hidden=!1;s();})();</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 // Opening saga, fourth beat: the picture opens like an eye on the dawn shore, Odin gives breath to
 // an ash and an elm, and the two who wake are shown as the game's own portraits.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
 import { pen, trace, type Contour, type Form } from './outline-form';
 import { dusk, glint, paintForm } from './form-paint';
@@ -360,7 +361,7 @@ export function breathPanel(): SagaPanel {
     shore = dawnShore(),
     odin = allfatherStanding(),
     ash = shoreTree(1052, 806, 340, 0.05, ashHabit, [186, 170, 148], [150, 180, 96]),
-    elm = shoreTree(1238, 818, 310, -0.05, elmHabit, [146, 114, 94], [98, 154, 98]),
+    elm = shoreTree(1238, 818, 310, -0.05, elmHabit, [146, 114, 94], saga.leaf),
     trees = [ash, elm],
     behindTrees = new SceneNode(),
     beforeTrees = new SceneNode(),
@@ -386,7 +387,7 @@ export function breathPanel(): SagaPanel {
   shore.ground.add(
     flat(
       [pen(880, 842).curve([1040, 800], [1240, 792], [1460, 804], [1800, 790]).line(1800, 1100).line(760, 1100).close()],
-      [128, 156, 102],
+      saga.meadow,
     ),
   );
   for (let i = 0; i < 9; i++) {
@@ -415,7 +416,7 @@ export function breathPanel(): SagaPanel {
   odin.scene.transform([-0.72, 0, 612, 0, 0.72, 812, 0, 0, 1]);
   for (let i = 0; i < 8; i++) {
     const tree = i % 2,
-      tone: Rgb = tree === 0 ? [150, 180, 96] : [98, 154, 98];
+      tone: Rgb = tree === 0 ? [150, 180, 96] : saga.leaf;
     loose.push({ leaf: flat([trees[tree].leaf()], i % 4 < 2 ? tone : glint(tone, 0.24)), tree });
   }
   stage.add(shore.scene).add(behindTrees);

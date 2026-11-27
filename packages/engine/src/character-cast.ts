@@ -1,3 +1,4 @@
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import type { Rgb } from './building-catalog';
 import { Calling, type Person } from './person';
 import {
@@ -375,18 +376,18 @@ export interface CallingOutfit {
 export const settlerWool: readonly Rgb[] = [
   tone(88, 114, 128),
   tone(106, 124, 90),
-  tone(156, 94, 78),
-  tone(190, 152, 86),
-  tone(136, 112, 92),
+  tone(163, 91, 70),
+  tone(...saga.ochre),
+  tone(130, 101, 88),
 ];
 const outfits: Record<Calling, CallingOutfit> = {
   [Calling.Settler]: { cloth: settlerWool[0], trim: linen },
-  [Calling.Traveller]: { cloth: tone(124, 122, 98), trim: tone(170, 100, 76) },
-  [Calling.Warrior]: { cloth: tone(152, 72, 64), trim: tone(150, 156, 164) },
-  [Calling.Ranger]: { cloth: tone(84, 110, 82), trim: tone(132, 98, 62) },
-  [Calling.Mage]: { cloth: tone(66, 86, 124), trim: tone(204, 168, 96) },
-  [Calling.Cleric]: { cloth: tone(228, 218, 198), trim: tone(202, 164, 88) },
-  [Calling.Bard]: { cloth: tone(142, 84, 110), trim: tone(224, 188, 98) },
+  [Calling.Traveller]: { cloth: tone(154, 114, 69), trim: tone(177, 78, 61) },
+  [Calling.Warrior]: { cloth: tone(...saga.madder), trim: tone(...saga.frost) },
+  [Calling.Ranger]: { cloth: tone(59, 111, 85), trim: tone(169, 117, 66) },
+  [Calling.Mage]: { cloth: tone(...saga.lapis), trim: tone(...saga.ochre) },
+  [Calling.Cleric]: { cloth: tone(239, 224, 198), trim: tone(196, 143, 65) },
+  [Calling.Bard]: { cloth: tone(154, 66, 105), trim: tone(232, 183, 102) },
 };
 export function callingOutfit(calling: Calling, seed: number, wool: Rgb | null = null): CallingOutfit {
   const outfit = outfits[calling] ?? outfits[Calling.Settler];

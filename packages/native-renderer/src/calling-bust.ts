@@ -1,11 +1,12 @@
 // Neck and shoulders under a portrait head, dressed for the calling, in head units (see likeness-hair).
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { Calling } from '../../engine/src/person';
 import { type Likeness } from '../../engine/src/likeness';
 import { BodyType } from '../../engine/src/person-appearance';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
 import { dusk, glint, paintForm, type Finish } from './form-paint';
 import { capsule, oval, paired, pen, shapeOf, type Form } from './outline-form';
-import type { Wardrobe } from './calling-garments';
+import { collarOf, type Wardrobe } from './calling-garments';
 
 export interface BustDrawing {
   /** Cloaks and capes that hang behind the hair. */
@@ -16,10 +17,10 @@ const rgb = (c: { r: number; g: number; b: number }): Rgb => [c.r, c.g, c.b];
 const linen: Rgb = [226, 214, 190],
   fur: Rgb = [214, 202, 178],
   wolf: Rgb = [156, 132, 110],
-  steel: Rgb = [136, 144, 152],
+  steel: Rgb = saga.frost,
   leather: Rgb = [122, 90, 62],
   bronze: Rgb = [186, 132, 74],
-  gold: Rgb = [214, 178, 96],
+  gold: Rgb = saga.ochre,
   amber: Rgb = [222, 150, 70],
   glass: Rgb = [92, 138, 168],
   floor = 2.9;
@@ -95,6 +96,7 @@ export function drawBust(
   wardrobe: Wardrobe,
   finish: Finish & { detail: boolean },
   armour: BodyArmour = null,
+  residentDress = false,
 ): BustDrawing {
   const back = new SceneNode(),
     front = new SceneNode(),
@@ -108,7 +110,12 @@ export function drawBust(
     add(scoop(half + 0.11, depth + 0.13), band, flat);
     add(scoop(half, depth), throat, flat);
   };
-  switch (calling) {
+  const wovenYoke = calling === Calling.Traveller || calling === Calling.Ranger ||
+    calling === Calling.Mage || calling === Calling.Cleric;
+  if (residentDress && wovenYoke) {
+    add(torso(calling === Calling.Traveller || calling === Calling.Mage ? 1.4 : 1.24), cloth);
+    neckline(dusk(cloth, 0.18));
+  } else switch (calling) {
     case Calling.Traveller:
       add(torso(1.42), cloth);
       add(cowl, dusk(trim, 0.12));
@@ -249,6 +256,10 @@ export function drawBust(
             dusk(trim, 0.5),
           );
       }
+  }
+  if (residentDress && !armour) {
+    const collar = collarOf(wardrobe, -1.33, 0.91, 2.66, 0.78);
+    if (collar) front.add(collar);
   }
   if (armour) {
     // Equipped armour shows as a jerkin over the chest, under the head and its hair.

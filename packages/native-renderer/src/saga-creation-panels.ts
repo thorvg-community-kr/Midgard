@@ -1,5 +1,6 @@
 // Opening saga, first half: the void, the slaying of Ymir, and his body shaped into Midgard.
 // Made with the Aurum FX tool from its hit_spark recipe (Heavy), recoloured to ice and exported as Lottie.
+import { sagaPalette as saga } from '../../content/src/saga-palette';
 import giantBlow from './assets/saga/giant-blow.json?raw';
 import { AnimationNode, SceneNode, ShapeNode, type Rgb } from './paint';
 import { oval, pen, type Form } from './outline-form';
@@ -431,7 +432,7 @@ export function shapingPanel(art?: SagaArt): SagaPanel {
     fallen = new SceneNode(),
     // The real world of the game, photographed with its own renderer; open sea shows until it has loaded.
     picture = new SceneNode(),
-    midgard = new SceneNode().add(backdrop([30, 62, 96], [26, 54, 88])).add(picture),
+    midgard = new SceneNode().add(backdrop(saga.blood, saga.deepBlood)).add(picture),
     map = boardPicture(art?.world, picture),
     surf = waves(30, 710, 800, [226, 214, 224], 100),
     shards = new SceneNode(),
@@ -489,9 +490,9 @@ export function shapingPanel(art?: SagaArt): SagaPanel {
   fallen
     .add(backdrop([14, 12, 44], [128, 50, 96], 0, 640))
     .add(stars(70, 480))
-    .add(new ShapeNode().appendRect(-200, 636, sagaWidth + 400, 500).fill(112, 36, 58))
+    .add(new ShapeNode().appendRect(-200, 636, sagaWidth + 400, 500).fill(...saga.blood))
     .add(ymir.scene)
-    .add(new ShapeNode().appendRect(-200, 716, sagaWidth + 400, 400).fill(112, 36, 58))
+    .add(new ShapeNode().appendRect(-200, 716, sagaWidth + 400, 400).fill(...saga.blood))
     .add(shards)
     .add(surf)
     .add(shore);
@@ -507,7 +508,8 @@ export function shapingPanel(art?: SagaArt): SagaPanel {
       surf.translate(18 * Math.sin(seconds * 0.5), 0);
       // His body melts into the land, and the camera only draws slowly back from it.
       midgard.opacity(alphaOf(span(at, 4.9, 7.2)));
-      about(midgard, 800, 450, 1.4 - 0.26 * span(at, 4.9, 13.9));
+      // Both the frozen brow and the molten heel enter the frame as the land is named.
+      about(midgard, 800, 450, 1.32 - 0.28 * span(at, 4.9, 11.8));
       map();
       dark.opacity(alphaOf(ramp(at, 13.15, 13.8)));
     },

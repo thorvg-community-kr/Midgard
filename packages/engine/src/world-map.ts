@@ -1,6 +1,7 @@
 import { add, sub, scale, point, length, distance, normalized, rotated, lerp, segmentDistance, cubic, type Point } from './geometry';
 import { clamp, f32 as toFloat32, hash01, lround, remainder, u32 } from './numeric';
 import { DungeonKind, Giant, Layer, Region, Terrain, Volcano, World, unsafeGround, isStone, isWater, lavaFloor, lavaLevel, makeTile, volcanicCrest, volcanoFoot, type Dungeon, type River, type Sight, type Tile, type TileCoord } from './world-types';
+import { boneRelief, fireSeam, iceShelf, landShift } from './first-land';
 import { placeDungeons } from './dungeon-sites';
 import { copyNative } from './native-copy';
 // Keep this intrinsic local in the generation loops, including in development module builds.
@@ -93,6 +94,44 @@ const bolt = (() => {
         bay.push(fromLogo(p));
     return { outline: coastlineEdges(outline), bay: coastlineEdges(bay) };
 })();
+// Working chart coordinates follow the same fixed spring, volcano and founding inlet as the named regions.
+const firstCoast = (() => {
+    const tip = point(164.743, 10.156), outline = [fromLogo(tip)];
+    let last = tip;
+    const curve = (ax: number, ay: number, bx: number, by: number, x: number, y: number, steps = 5) => {
+        const a = point(ax, ay), b = point(bx, by), end = point(x, y);
+        for (let i = 1; i <= steps; i++) outline.push(fromLogo(cubic(last, a, b, end, i / steps)));
+        last = end;
+    };
+    // The inlet below the brow, then the eastern shoulder and two knuckles of the fire coast.
+    curve(144.373, 37.052, 112.597, 52.868, 78.863, 52.909, 8);
+    curve(102, 53, 141, 53, 160.583, 52.909);
+    curve(165, 66, 149, 78, 133, 86);
+    curve(148, 83, 166, 72, 172, 82);
+    curve(176, 93, 146, 98, 133, 108);
+    curve(144, 115, 163, 101, 163, 113);
+    curve(165, 124, 132, 135, 116, 140);
+    curve(133, 149, 141, 162, 127, 175);
+    curve(118, 177, 107, 159, 94, 155);
+    curve(89, 173, 79, 191, 63, 185);
+    // Magma breaks through the heel. The western ribs end in capes separated by long tidal cuts.
+    curve(53, 167, 62, 153, 45, 145);
+    curve(24, 136, 12, 132, 21, 121);
+    curve(38, 121, 52, 137, 67, 114);
+    curve(51, 120, 13, 117, 4, 105);
+    curve(8, 98, 37, 112, 54, 92);
+    curve(36, 98, 3, 93, -8, 79);
+    curve(1, 72, 31, 86, 52, 69);
+    curve(27, 73, 0, 67, -10, 55);
+    // The frozen head is a wide, tilted shelf. Three uneven bays break its crown.
+    curve(-12, 47, 7, 44, 13, 38);
+    curve(-6, 32, -13, 17, -1, 8);
+    curve(8, 1, 26, 5, 40, -7);
+    curve(51, -18, 63, -16, 73, -8);
+    curve(89, -13, 98, -15, 110, -5);
+    curve(131, -10, 151, -1, tip.x, tip.y);
+    return coastlineEdges(outline);
+})();
 function signedDistance(p: Point, edges: ReturnType<typeof coastlineEdges>): number {
     let nearest = 3.4028234663852886e38, inside = false;
     for (const { a, b, left, right, top, bottom } of edges) {
@@ -115,11 +154,14 @@ const depthOf = (seed: number, s: Point): {
 } => ({ north: f32(border(seed, s.x, true) - s.y), south: f32(s.y - border(seed, s.x, false)) });
 const seam = (depth: number): number => smooth(clamp(f32(f32(depth / f32(.04)) + f32(.5)), 0, 1));
 const within = (gap: number, radius: number, soft: number): number => smooth(clamp(f32((f32(f32(radius + soft) - gap)) / soft), 0, 1));
-function landMask(seed: number, x: number, y: number, width: number, height: number): number {
+function landMask(seed: number, x: number, y: number, width: number, height: number, formation: number): number {
     const s = screenOf(point(x, y), width, height);
     const bent = point(f32(f32(f32(s.x + f32((f32(fractalNoise(u32(seed + 310), f32(f32(s.x * 3) + 10), f32(f32(s.y * 3) + 10)) - f32(.5))) * f32(.08))) + f32((f32(fractalNoise(u32(seed + 312), f32(f32(s.x * 7) + 3), f32(f32(s.y * 7) + 3)) - f32(.5))) * f32(.04))) + f32((f32(fractalNoise(u32(seed + 314), f32(f32(s.x * 14) + 7), f32(f32(s.y * 14) + 7)) - f32(.5))) * f32(.035))), f32(f32(f32(s.y + f32((f32(fractalNoise(u32(seed + 311), f32(f32(s.x * 3) + 40), f32(f32(s.y * 3) + 40)) - f32(.5))) * f32(.08))) + f32((f32(fractalNoise(u32(seed + 313), f32(f32(s.x * 7) + 9), f32(f32(s.y * 7) + 9)) - f32(.5))) * f32(.04))) + f32((f32(fractalNoise(u32(seed + 315), f32(f32(s.x * 14) + 2), f32(f32(s.y * 14) + 2)) - f32(.5))) * f32(.035))));
     const spread = f32(f32(.075) + f32((f32(fractalNoise(u32(seed + 300), f32(f32(s.x * f32(2.5)) + 5), f32(f32(s.y * f32(2.5)) + 5)) - f32(.5))) * f32(.06)));
-    const body = f32(signedDistance(bent, bolt.outline) + spread), open = -signedDistance(lerp(s, bent, f32(.3)), bolt.bay);
+    // The founders keep a sheltered inlet with dry exits as the outer continent rises around them.
+    const inlet = formation < 1 ? signedDistance(bent, bolt.outline) + spread : 0;
+    const coast = formation > 0 ? signedDistance(bent, firstCoast) + spread * .64 : 0;
+    const body = f32(inlet + formation * (coast - inlet)), open = -signedDistance(lerp(s, bent, f32(.3)), bolt.bay);
     const edge = f32((f32(f32(body + open) - f32(Math.sqrt(f32(f32((f32(body - open)) * (f32(body - open))) + f32(.0004)))))) / 2);
     let value = f32(f32(f32(edge * 5) + f32((f32(fractalNoise(u32(seed + 320), f32(x * f32(.06)), f32(y * f32(.06))) - f32(.5))) * f32(.5))) + f32((f32(fractalNoise(u32(seed + 321), f32(x * f32(.15)), f32(y * f32(.15))) - f32(.5))) * f32(.2)));
     value = f32(value + f32(f32(Math.max(0, f32(fractalNoise(u32(seed + 330), f32(x * f32(.13)), f32(y * f32(.13))) - f32(.68))) * 9) * within(-edge, f32(.045), f32(.04))));
@@ -406,6 +448,8 @@ export class WorldMap {
         map.ymir = new Giant({ x: f32(lround(stone.x) - f32(Giant.size / 2)), y: f32(lround(stone.y) - f32(Giant.size / 2)) });
         const heart = map.ymir.center(), spring = mapOf(fromLogo(springLogo), width, height), fire = mapOf(fromLogo(fireLogo), width, height), lake = Math.max(f32(2.5), f32(f32(.045) / tile));
         map.fire = Volcano.around(fire);
+        const formingShift = landShift(seed), haven = add(heart, point(7, 7));
+        const havenRadius = Math.min(width, height) * .18;
         const mereWide = 6, mereFront = f32(5.5), mereBack = clamp(f32((f32(width + height)) * f32(.037)), f32(8.5), 13);
         // Conservative tile boxes contain the complete falloff of the landmark fields.
         // The spring is stretched by 1.45, volcanic heat extends five tiles past its longest tongue,
@@ -430,7 +474,19 @@ export class WorldMap {
                 }
                 elevation = f32(elevation + f32(Math.max(0, f32(ridge + f32(.3))) * f32(.55)));
                 const beach = f32(fractalNoise(u32(seed + 330), f32(x * f32(.1)), f32(y * f32(.1))) - f32((f32(cold + hot)) * f32(.6)));
-                let land = landMask(seed, x, y, width, height);
+                const formation = smooth(clamp((Math.hypot(x - haven.x, y - haven.y) / havenRadius - 1) / .46, 0, 1));
+                let land = landMask(seed, x, y, width, height, formation);
+                if (formation > 0 && land > 0) {
+                    const fold = boneRelief(here.x, here.y, formingShift) * formation;
+                    const shelf = iceShelf(here.x, here.y, formingShift) * formation;
+                    const lava = fireSeam(here.x, here.y, formingShift) * formation;
+                    if (fold > 0) ridge = Math.max(ridge, f32(.35 * fold - .115));
+                    elevation = f32(elevation + Math.max(0, .85 - elevation) * fold);
+                    elevation = f32(elevation + Math.max(0, .79 - elevation) * shelf);
+                    heat = f32(heat - Math.max(0, heat - .12) * shelf);
+                    ridge = f32(ridge + (.025 - ridge) * lava);
+                    heat = f32(heat + Math.max(0, .93 - heat) * lava);
+                }
                 const wobble = (from: Point, salt: number): number => { const angle = f32(Math.atan2(f32(y - from.y), f32(x - from.x))); return f32(f32(.8) + f32(f32(.4) * fractalNoise(u32(seed + salt), f32(f32(f32(Math.cos(angle)) * f32(1.5)) + 5), f32(f32(f32(Math.sin(angle)) * f32(1.5)) + 5)))); };
                 if (Math.abs(x - spring.x) <= springReach && Math.abs(y - spring.y) <= springReach) {
                     const rift = f32(Math.hypot(f32(f32((f32(f32(f32(x - spring.x) - y) + spring.y)) * f32(.7071)) / f32(1.45)), f32((f32(f32(f32(x - spring.x) + y) - spring.y)) * f32(.7071)))), lip = f32(Math.atan2(f32(y - spring.y), f32(x - spring.x)));

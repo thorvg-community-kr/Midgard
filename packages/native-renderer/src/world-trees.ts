@@ -1,5 +1,5 @@
 import { point, project, type Point } from '../../engine/src/geometry';
-import { f32, clamp } from '../../engine/src/numeric';
+import { f32, clamp, hash01 } from '../../engine/src/numeric';
 import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
 import { TreeWorkKind } from '../../engine/src/person';
@@ -12,6 +12,7 @@ import { identity, SceneNode, ShapeNode } from './paint';
 import { depositPaint } from './mining-stone';
 import { TreeBatch, TreeKind, treeAt } from './tree-painter';
 import { registerLeafCrown } from './wind-leaves';
+import { formationAt, limestone, outcropShapes } from './first-land-scenery';
 import { PeakBatch, peakAt } from './mountain-peaks';
 import { WorldRendererState } from './world-renderer-state';
 import { registerDepth, viewRect } from './world-depth';
@@ -108,7 +109,18 @@ export function buildTreeRow(
       });
     }
     const peak = peakAt(map, x, y);
-    if (peak) {
+    const form = formationAt(map, x, y, peak);
+    if (form === 'limestone' && peak) {
+      const west = peak.foot.x / map.width() - peak.foot.y / map.height() > -.06;
+      append(peak.foot, `bed:${x}:${y}`, limestone(peak, west));
+    } else if (form === 'ice' || form === 'vent' || form === 'rib') {
+      const foot = peak?.foot ?? point(x + .5, y + .5);
+      const west = foot.x / map.width() - foot.y / map.height() > -.06;
+      let width = (form === 'vent' ? 68 : form === 'ice' ? 90 : 116) * (.82 + .35 * hash01(map.seed(), x, y, 911));
+      if (form === 'rib' && peak?.summit) width = Math.min(2 * peak.half, peak.height * 1.42);
+      const flip = form === 'rib' ? west : hash01(map.seed(), x, y, 912) < .5;
+      append(foot, `outcrop:${x}:${y}`, outcropShapes(form, foot, width, flip));
+    } else if (peak && form !== 'buried') {
       const batch = new PeakBatch(climate);
       batch.add(peak);
       append(peak.foot, `peak:${x}:${y}`, batch.finish(project(peak.foot.x, peak.foot.y).y));

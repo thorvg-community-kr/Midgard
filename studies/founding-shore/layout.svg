@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="426" viewBox="0 0 1000 426" role="img" aria-labelledby="shore-title shore-description">
+  <title id="shore-title">The founding shore at dawn</title>
+  <desc id="shore-description">Three villagers outside a timber cottage on a northern coast. The landscape, building kit and articulated residents are traced from separate original GPT Image sheets with Aurum.</desc>
+  <defs>
+    <linearGradient id="shore-sky" x1="0" y1="0" x2="0" y2="189" gradientUnits="userSpaceOnUse">
+      <stop offset="0" data-sky-ink="sky" stop-color="#46509c"/>
+      <stop offset="1" data-sky-ink="dawn" stop-color="#fcba88"/>
+    </linearGradient>
+    <!-- Coordinates in a resident's square are shared by the village, the specimen and its small-scale proof. -->
+    <g id="yrsa">
+      <g transform="translate(8 9.55) scale(.90)">
+        <g id="yrsa-left-boot" data-trace="yrsa-left-boot" transform="translate(36 71) scale(.135 .245)"/>
+        <g id="yrsa-right-boot" data-trace="yrsa-right-boot" transform="translate(53 71) scale(.136 .245)"/>
+        <g id="yrsa-hips" data-joint="body" data-pivot="50 73">
+          <g id="yrsa-free-arm" data-trace="yrsa-far-arm" transform="translate(59 42) scale(.12 .28)"/>
+          <g id="yrsa-tunic" data-trace="yrsa-coat" transform="translate(33 38) scale(.34 .39)"/>
+          <g id="yrsa-shoulder" data-joint="work" data-pivot="37.5 45">
+            <g id="yrsa-axe" data-trace="yrsa-prop" transform="translate(1 38) scale(.24 .29)"/>
+            <g id="yrsa-grip" data-trace="yrsa-work-arm" transform="translate(14 42) scale(.275 .20)"/>
+          </g>
+          <g id="yrsa-capelet" data-trace="yrsa-mantle" transform="translate(30 38) scale(.39 .155)"/>
+          <g id="yrsa-neck" data-joint="head" data-pivot="50 40">
+            <g id="yrsa-braid-root" data-joint="follow" data-pivot="66 24">
+              <g id="yrsa-braid" data-trace="yrsa-follow" transform="translate(63 21) scale(.105 .32)"/>
+            </g>
+            <g id="yrsa-face" data-trace="yrsa-face" transform="translate(35 11) scale(.34 .31)"/>
+            <g id="yrsa-kerchief" data-trace="yrsa-headwear" transform="translate(32 5.5) scale(.51 .32)"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="ivar">
+      <g transform="translate(-5 9.55) scale(.90)">
+        <g id="ivar-left-boot" data-trace="ivar-left-boot" transform="translate(34 72) scale(.145 .235)"/>
+        <g id="ivar-right-boot" data-trace="ivar-right-boot" transform="translate(54 72) scale(.145 .235)"/>
+        <g id="ivar-hips" data-joint="body" data-pivot="51 75">
+          <g id="ivar-free-arm" data-trace="ivar-far-arm" transform="translate(23.5 40.5) scale(.16 .33)"/>
+          <g id="ivar-coat" data-trace="ivar-coat" transform="translate(31 39) scale(.40 .405)"/>
+          <g id="ivar-mantle" data-trace="ivar-mantle" transform="translate(24 37) scale(.55 .225)"/>
+          <g id="ivar-neck" data-joint="head" data-pivot="50 42">
+            <g id="ivar-face" data-trace="ivar-face" transform="translate(33.5 13) scale(.355 .32)"/>
+            <g id="ivar-helmet" data-trace="ivar-headwear" transform="translate(31 5) scale(.40 .415)"/>
+            <g id="ivar-beard-root" data-joint="follow" data-pivot="51 37">
+              <g id="ivar-beard" data-trace="ivar-follow" transform="translate(33.5 34) scale(.365 .315)"/>
+            </g>
+          </g>
+          <g id="ivar-shield-arm" data-joint="work" data-pivot="64 46">
+            <g id="ivar-grip" data-trace="ivar-work-arm" transform="translate(59 43) scale(.26 .19)"/>
+            <g id="ivar-shield" data-trace="ivar-prop" transform="translate(63 45) scale(.31 .33)"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="una">
+      <g transform="translate(5 9.55) scale(.90)">
+        <g id="una-left-boot" data-trace="una-left-boot" transform="translate(38.5 71) scale(.12 .245)"/>
+        <g id="una-right-boot" data-trace="una-right-boot" transform="translate(53 71) scale(.118 .245)"/>
+        <g id="una-hips" data-joint="body" data-pivot="50 73">
+          <g id="una-cloak-pin" data-joint="cape" data-pivot="45 46">
+            <g id="una-cloak" data-trace="una-mantle" transform="translate(11 42) scale(.37 .40)"/>
+          </g>
+          <g id="una-holding-arm" data-trace="una-far-arm" transform="translate(53 44) scale(.28 .216)"/>
+          <g id="una-tunic" data-trace="una-coat" transform="translate(35.5 43) scale(.31 .35)"/>
+          <g id="una-neck" data-joint="head" data-pivot="50 45">
+            <g id="una-face" data-trace="una-face" transform="translate(35 18) scale(.29 .295)"/>
+            <g id="una-cap" data-trace="una-headwear" transform="translate(28.5 4) scale(.45 .47)"/>
+            <g id="una-quill-root" data-joint="follow" data-pivot="59 21">
+              <g id="una-quill" data-trace="una-follow" transform="translate(58 1.7) scale(.148 .205)"/>
+            </g>
+          </g>
+          <g id="una-lyre" data-trace="una-prop" transform="translate(59.5 44.7) scale(.245 .32)"/>
+          <g id="una-strumming-arm" data-joint="work" data-pivot="44 52">
+            <g id="una-hand" data-trace="una-work-arm" transform="translate(41 49) scale(.305 .20)"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="cottage">
+      <g id="cottage-walls" data-trace="village-walls" transform="scale(1.92 1.22)"/>
+      <g id="cottage-chimney" data-trace="village-chimney" transform="translate(115 0) scale(.21 .32)"/>
+      <g id="cottage-roof" data-trace="village-roof" transform="matrix(2.08 -.035 0 .92 -4 -7)"/>
+    </g>
+    <g id="fir">
+      <g id="fir-trunk" data-trace="village-trunk" transform="translate(-8 -28) scale(.16 .28)"/>
+      <g id="fir-boughs" data-trace="village-canopy" transform="translate(-37 -133) scale(.74 1.23)"/>
+    </g>
+    <g id="coastal-ledge" data-trace="village-ledge"/>
+    <g id="chimney-wisp" fill="#efc69f">
+      <path d="M8 98 C16 87 3 80 12 71 C19 63 37 69 41 60 C45 49 34 48 39 39 C45 28 59 31 66 21 C65 31 58 37 52 41 C47 46 57 54 51 64 C42 80 20 69 19 80 C18 86 21 94 8 98Z"/>
+      <path d="M66 18 C75 15 75 10 83 9 C89 8 90 4 94 3 C91 12 85 13 81 16 C76 20 72 17 66 19Z"/>
+    </g>
+  </defs>
+  <rect id="dawn-sky" width="1000" height="426" fill="url(#shore-sky)"/>
+  <g id="cloud-banks" data-trace="land-cloud"/>
+  <g id="setting-sun" data-trace="land-sun"/>
+  <g id="far-ridges" data-trace="land-far-ridge"/>
+  <g id="near-ridge" data-trace="land-near-ridge"/>
+  <g id="firth" data-trace="land-water"/>
+  <g id="far-woods" data-trace="land-headland"/>
+  <g id="seaward-bluff" data-trace="land-bluff"/>
+  <g id="sandbank" data-trace="land-sand"/>
+  <g id="meadow" data-trace="land-meadow"/>
+  <g id="walking-path" data-trace="land-track"/>
+  <g id="cut-bank" data-trace="land-earth"/>
+  <g id="cliff-foot" data-trace="land-cliff"/>
+  <g id="water-reflections" data-trace="land-reflection"/>
+  <g id="woods">
+    <use xlink:href="#fir" transform="translate(50 279) scale(.75 .76)"/>
+    <use xlink:href="#fir" transform="translate(119 270) scale(-.73 .70)"/>
+    <use xlink:href="#fir" transform="translate(80 293) scale(1.0 1.07)"/>
+    <use xlink:href="#fir" transform="translate(153 278) scale(.48 .54)"/>
+    <use xlink:href="#fir" transform="translate(858 245) scale(-.48 .54)"/>
+    <use xlink:href="#fir" transform="translate(924 245) scale(-.66 .72)"/>
+    <use xlink:href="#fir" transform="translate(952 243) scale(.47 .55)"/>
+    <use xlink:href="#fir" transform="translate(879 260) scale(.75 .87)"/>
+  </g>
+  <g fill="#607c64">
+    <ellipse cx="586" cy="283" rx="114" ry="15"/>
+    <ellipse cx="314" cy="348" rx="25" ry="4.8"/>
+    <ellipse cx="452" cy="386" rx="27" ry="5.4"/>
+    <ellipse cx="733" cy="339" rx="22" ry="4.5"/>
+  </g>
+  <use xlink:href="#cottage" transform="translate(470 153) scale(1.16)"/>
+  <g data-slot="smoke" transform="translate(610 97) scale(.58)"><use xlink:href="#chimney-wisp"/></g>
+  <g id="rock-outcrops">
+    <use xlink:href="#coastal-ledge" transform="translate(160 254) scale(.73 .22)"/>
+    <use xlink:href="#coastal-ledge" transform="translate(837 362) scale(1.21 .405)"/>
+    <use xlink:href="#coastal-ledge" transform="translate(815 382) scale(.34 .13)"/>
+  </g>
+  <g data-slot="una" transform="translate(668 218) scale(1.27)"><use xlink:href="#una"/></g>
+  <g data-slot="yrsa" transform="translate(244 222) scale(1.32)"><use xlink:href="#yrsa"/></g>
+  <g data-slot="ivar" transform="translate(391 245) scale(1.48)"><use xlink:href="#ivar"/></g>
+</svg>
