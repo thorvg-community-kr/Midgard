@@ -94,7 +94,10 @@ export function itemIcon(c: Context, r: Rect, item: ItemSpec | null, placeholder
     line(0, 10, -7, 4);
     line(-7, 4, -9, -8);
     line(-6, -3, 6, -3, 1);
-    line(0, -6, 0, 7, 1);
+    if (item.material === 'bone') {
+      line(-5, -7, -3, 3, 2.7);
+      line(4, -7, 1, 6, 2.7);
+    } else line(0, -6, 0, 7, 1);
   } else if (item.id === 'cloak') {
     line(-4, -9, 4, -9);
     line(4, -9, 10, 10);
@@ -172,6 +175,7 @@ export function itemIcon(c: Context, r: Rect, item: ItemSpec | null, placeholder
 
 type Rgb = [number, number, number];
 const materials: Record<NonNullable<ItemSpec['material']>, [Rgb, Rgb]> = {
+  bone: [[232, 204, 162], [151, 123, 135]],
   wood: [[220, 176, 117], [157, 111, 75]], stone: [[193, 195, 180], [123, 134, 136]],
   iron: [[207, 216, 219], [131, 148, 164]], embersteel: [[227, 159, 122], [158, 99, 93]],
   frostwood: [[200, 219, 200], [130, 163, 158]],
@@ -198,6 +202,12 @@ export function itemIllustration(c: Context, box: Rect, item: ItemSpec): void {
     switch (kind) {
       case 'sword':
       case 'knife':
+        if (item.material === 'bone') {
+          plane(face, -2, 5, -1.5, -3, 2.1, -9, 5, -14, 4.7, -6, 1.8, 1, 1.3, 5);
+          plane(bevel, 5, -14, 4.7, -6, 1.8, 1, 1.3, 5, -.3, 5);
+          plane(binding, -2.7, 4.9, 2.1, 3.8, 2, 5.1, -2.7, 6.2);
+          break;
+        }
         plane(face, -2.5, 5, -2.5, -8, 0, -14, 2.5, -8, 2.5, 5);
         plane(bevel, 0, -14, 2.5, -8, 2.5, 5, 0, 5);
         plane(binding, -5.5, 6, -5.5, 4, 5.5, 4, 5.5, 6);

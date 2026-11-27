@@ -9,7 +9,7 @@
   },
   {
     "title": "Lay a road",
-    "description": "Drag from the camp to draw a road.",
+    "description": "Drag from the camp to draw a road. A resident with a shovel will lay it.",
     "kind": "Road",
     "building": "Count",
     "residents": 0,
@@ -59,7 +59,10 @@
       "wooden-spear",
       "short-bow",
       "wooden-staff",
-      "shield"
+      "shield",
+      "bone-sword",
+      "bone-shield",
+      "bone-spear"
     ]
   },
   {

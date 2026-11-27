@@ -1,3 +1,4 @@
+import type { HearthFire } from './hearth-fire';
 import type { ThorVGNamespace, Scene } from '@thorvg/webcanvas';
 import { Camera, isoMatrix, point, type Point } from '../../engine/src/geometry';
 import { Preview } from '../../engine/src/game-tools';
@@ -126,8 +127,7 @@ export class WorldRendererState {
   groundCover = new SceneNode();
   farmland = isoLayer();
   /**
-   * The fog of war, flat on the ground under all that stands: the tint on land only remembered and the bank on
-   * land unknown. What stands is told whole from the same fields (`world-depth.ts`), so nothing is cut.
+   * Ground mist closes outside current sight. Standing objects sample the same field at their feet.
    */
   mist = isoLayer();
   roads = isoLayer();
@@ -166,8 +166,7 @@ export class WorldRendererState {
   struck = point();
   nameDirty = true;
   lettering: { text: TextNode; shadow: TextNode; at: Point; box: TextBounds } | null = null;
-  flame: ShapeNode | null = null;
-  flameCore: ShapeNode | null = null;
+  hearths: HearthFire[] = [];
   pulses: PaintNode[] = [];
   wispPaints: PaintNode[] = [];
   ymirGlints: (PaintNode | null)[] = [null, null];
@@ -186,12 +185,11 @@ export class WorldRendererState {
   swaying = false;
   treeKeys: bigint[] = [];
   miningRevision = 0;
-  wisps: { center: Point; color: Rgb; radius: number }[] = [];
+  wisps: { foot: Point; center: Point; color: Rgb; radius: number }[] = [];
   pools: Pool[] = [];
   buildingPools = 0;
   lamps: Point[] = [];
   vision: { center: Point; radius: number }[] = [];
-  exploredVisibility = new VisibilityMap();
   currentVisibility = new VisibilityMap();
   /** Vision has run: the world has a fog of war (the editors and scene views have none). */
   fogged = false;
@@ -211,7 +209,6 @@ export class WorldRendererState {
   /** Whether the warm pass of the day's light is the picture that spares the mist. */
   warmthCut = false;
   /** Landmarks seen so far, by their depth key: the bank keeps off their whole ground from then on. */
-  mistKnown = new Map<string, { center: Point; radius: number }>();
   cloudShapes: SceneNode[] = [];
   mottle: CloudMottle | null = null;
   ornamentLook = -1n;
@@ -237,12 +234,10 @@ export class WorldRendererState {
   lastStep = new Map<number, Point>();
   leftFoot = false;
   printsAt = -1;
-  firePosition = point();
   visuals = new Map<number, Visual>();
   figures = new Map<number, Figure>();
   beasts = new Map<number, Sprite>();
   climateKey = -1;
-  sightCount = 0;
   lastAnimate = -1;
   revision = 0n;
   roadRevision = -1n;

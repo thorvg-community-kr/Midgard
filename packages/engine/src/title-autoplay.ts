@@ -23,6 +23,7 @@ import {
 import { hash01, f32 as f } from './numeric';
 import { sharpAnchor, type RoadPath } from './road-network';
 import { treePosition } from './world-map';
+import { minedProduct, supplies } from './harvest-material';
 import * as mining from './mining';
 import type { AltarStatus } from './town-devotion';
 import type { PlacementMode } from './town-construction';
@@ -65,12 +66,12 @@ export interface TitleTown extends TownState {
   fit(kind: Structure, point: Point, angle: number, mode?: PlacementMode): Placement;
 }
 export function seekTitleMaterials(this: TitleTown, p: Person, product: Product): boolean {
-  if (product !== Product.Wood && product !== Product.Stone) return false;
+  if (product !== Product.Wood && product !== Product.Stone && product !== Product.Bones) return false;
   const deposits: Point[] = [];
   for (let y = 0; y < this.world.height(); ++y)
     for (let x = 0; x < this.world.width(); ++x) {
-      const stone = product === Product.Stone;
-      if (stone ? !mining.deposit(this.world, x, y) : !this.world.at(x, y).trees) continue;
+      const stone = minedProduct(product);
+      if (!supplies(this.world, x, y, product)) continue;
       const foot = stone
         ? mining.position(x, y)
         : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);

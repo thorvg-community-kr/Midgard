@@ -25,6 +25,7 @@ export interface Sight {
   radius: number;
 }
 export interface TerrainMap {
+  camp?(): Point;
   width(): number;
   height(): number;
   layer?(layer: number): Float32Array;

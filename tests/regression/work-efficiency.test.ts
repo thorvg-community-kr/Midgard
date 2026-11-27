@@ -80,7 +80,9 @@ describe('the work-efficiency system', () => {
   });
   it('puts road work on the same scale, and work that cannot be reached at nothing', () => {
     const p = resident();
-    // Ten tiles of road are 78.125 s of bare-handed work: worth exactly 1 on the spot, less after a 10 s walk.
+    expect(ground().efficiency(p, ground().roadwork(p, camp, 10))).toBe(0);
+    p.inventory[0] = { item: 'camp-shovel', quantity: 1 };
+    // The camp shovel lays ten tiles in 78.125 s, worth exactly 1 on the spot.
     expect(ground().efficiency(p, ground().roadwork(p, camp, 10))).toBeCloseTo(1, 6);
     expect(ground().efficiency(p, ground().roadwork(p, point(10, 0.5), 10))).toBeCloseTo(0.8865, 3);
     expect(ground(() => false, false).efficiency(p, ground().roadwork(p, point(10, 0.5), 10))).toBe(0);

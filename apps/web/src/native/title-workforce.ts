@@ -8,6 +8,7 @@ import { distance, type Point } from '../../../../packages/engine/src/geometry';
 import { treePosition } from '../../../../packages/engine/src/world-map';
 import * as mining from '../../../../packages/engine/src/mining';
 import { supplies } from '../../../../packages/engine/src/harvest-material';
+import { roadShovel } from '../../../../packages/engine/src/equipment';
 import { carryLimit, heldAmount } from '../../../../packages/engine/src/carried-resources';
 import { animalSpec } from '../../../../packages/engine/src/wildlife';
 import { cropWater } from '../../../../packages/engine/src/farm-work';
@@ -129,7 +130,7 @@ export function staffSites(ctx: TitleContext): void {
     spare = hands.length ? [] : ctx.free.filter((p) => !ctx.party.has(p.id)),
     pairs: { opening: Opening; p: Person; worth: number; rank: number }[] = [];
   openings.forEach((opening, at) =>
-    (opening.site ? [...hands, ...spare] : hands).forEach((p, turn) =>
+    (opening.site ? [...hands, ...spare] : hands.filter(roadShovel)).forEach((p, turn) =>
       pairs.push({ opening, p, worth: ctx.efficiency.efficiency(p, opening.round(p)), rank: at * 1000 + turn }),
     ),
   );

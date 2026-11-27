@@ -8,7 +8,7 @@ import { Traffic } from '../../packages/engine/src/traffic';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { PictureNode, SceneNode, ShapeNode, StaticShapeLayer } from '../../packages/native-renderer/src/paint';
-import { MistField, mistTones } from '../../packages/native-renderer/src/mist-bands';
+import { MistField, mistRules } from '../../packages/native-renderer/src/mist-bands';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { fitToView } from '../../packages/native-renderer/src/world-ground';
 import { updateVision } from '../../packages/native-renderer/src/world-vision';
@@ -242,7 +242,7 @@ it('keeps the ground mist and its daylight mask over the same tiles through zoom
   state.viewWidth = 1280;
   state.viewHeight = 720;
   try {
-    const views = [[51, 45, 1.4, 1], [51, 45, 0.68, 2], [56, 61, 0.31, 4], [56, 61, 1.4, 1]];
+    const views = [[51, 45, 1.4, 1], [51, 45, 0.68, 2], [56, 61, 0.31, 2], [56, 61, 1.4, 1]];
     for (const [second, [x, y, zoom, cell]] of views.entries()) {
       const at = project(x, y);
       state.view = new Camera(at.x, at.y, zoom);
@@ -361,15 +361,14 @@ describe('what stands in the mist', () => {
     return node;
   }
   /** One resident at (6, 6) seeing 8.5 tiles; the land is known round them only, or everywhere once scouted. */
-  function mist(s: WorldRendererState, scouted: boolean): void {
+  function mist(s: WorldRendererState, scoutPresent: boolean): void {
     const eye = point(6, 6),
       at = project(eye.x, eye.y);
     s.rowTrees = s.rowTrees.length ? s.rowTrees : [new SceneNode()];
     s.fogged = true;
     s.mistField ??= new MistField();
     s.mistField.build({
-      sights: [{ center: eye, radius: 8.5 }],
-      explored: (x, y) => (scouted || Math.hypot(x - eye.x, y - eye.y) < 9 ? 255 : 0),
+      sights: scoutPresent ? [{ center: point(15, 15), radius: 8.5 }] : [{ center: eye, radius: 8.5 }],
       area: { x: -16, y: -16, w: 96, h: 96 },
       view: [at.x - 400, at.y - 300, 800, 600],
       zoom: 1,
@@ -387,28 +386,28 @@ describe('what stands in the mist', () => {
     expect(s.objects.children).toContain(near);
     expect(near.shade).toBeUndefined();
     expect(s.objects.children).not.toContain(far);
-    // A scout walks past: the land is remembered, and the same tree appears, standing in the mist.
+    // The scout moves from one tree to the other.
     mist(s, true);
     sortWorldObjects(s);
     expect(s.objects.children).toContain(far);
-    expect(far.shade).toBeDefined();
-    expect(near.shade).toBeUndefined();
+    expect(far.shade).toBeUndefined();
+    expect(s.objects.children).not.toContain(near);
   });
-  it('stands a thing deep in remembered land in the mist up to its knees, not dimmed whole', () => {
+  it('tints the feet of a tree at the soft inside edge of live sight', () => {
     const { s } = world([]);
-    mist(s, true);
-    // Fourteen tiles from the eye, well past the soft edge of its sight.
-    const deep = standing(s, 20, 10, 'tree:deep');
+    mist(s, false);
+    const tree = standing(s, 13, 6, 'tree:edge');
     sortWorldObjects(s);
-    // As dark as the ground at its foot (y 480) and below; above the mist's height it keeps 70% of the tint.
-    expect(deep.shade).toEqual({ tone: mistTones.veil, strength: 218, rise: { foot: 480, height: 40, top: 153 } });
+    expect(s.objects.children).toContain(tree);
+    expect(tree.shade?.rise?.height).toBe(mistRules.layer);
+    expect(tree.shade?.strength).toBeGreaterThan(tree.shade?.rise?.top ?? 0);
   });
   it('shows everything plain in the editors and when the mist is lifted', () => {
     const { s } = world([]);
-    mist(s, true);
+    mist(s, false);
     const far = standing(s, 15, 15, 'tree:far');
     sortWorldObjects(s);
-    expect(far.shade).toBeDefined();
+    expect(s.objects.children).not.toContain(far);
     s.mistLifted = true;
     sortWorldObjects(s);
     expect(s.objects.children).toContain(far);
@@ -420,10 +419,9 @@ describe('what stands in the mist', () => {
     sortWorldObjects(s);
     expect(s.objects.children).toContain(far);
   });
-  it('takes a landmark for seen only where the mist was drawn, and then keeps the bank off its ground', () => {
+  it('hides a discovered landmark again when the scout leaves', () => {
     const { s } = world([]);
-    // All the land is remembered, so the rim of what was drawn is no bank.
-    mist(s, true);
+    mist(s, false);
     const landmark = (x: number, y: number, key: string) => {
       const node = new SceneNode().add(new ShapeNode().appendRect(-40, -200, 80, 200).fill(150, 150, 150));
       registerDepth(node, new Footprint(point(x, y), 3, 0), key);
@@ -431,15 +429,17 @@ describe('what stands in the mist', () => {
       return node;
     };
     // Far outside the picture: its ground is not in the fields at all.
-    landmark(70, 70, 'landmark:far');
+    const far = landmark(70, 70, 'landmark:far');
     sortWorldObjects(s);
-    expect([...s.mistKnown.keys()]).toEqual([]);
+    expect(s.objects.children).not.toContain(far);
     // Beside the eye, on ground in sight.
-    const near = landmark(8, 8, 'landmark:near');
+    const near = landmark(16, 16, 'landmark:near');
     mist(s, true);
     sortWorldObjects(s);
     expect(s.objects.children).toContain(near);
-    expect([...s.mistKnown.keys()]).toEqual(['landmark:near']);
+    mist(s, false);
+    sortWorldObjects(s);
+    expect(s.objects.children).not.toContain(near);
   });
   it('lies on the ground under all that stands; cloud shadows fall over everything and over the day light', () => {
     const { s } = world([]),

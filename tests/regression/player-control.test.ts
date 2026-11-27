@@ -170,6 +170,7 @@ it('retires queued work on orphaned neutral roads without relying on a surviving
   app.town.clock = () => 1;
   app.town.people = () => people;
   app.town.roadWorkPosition = () => point(12, 12);
+  app.town.person(0)!.inventory[0] = { item: 'camp-shovel', quantity: 1 };
   app.town.orderRoadwork = vi.fn(() => true);
   app.workQueue = [{ activity: Activity.Roadwork, target: road.id, serial: 1n }];
   dispatchWork.call(app, true);

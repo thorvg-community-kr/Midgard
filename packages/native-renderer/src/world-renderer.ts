@@ -149,13 +149,11 @@ export class WorldRenderer extends WorldRendererState {
     this.mist.remove();
     this.cloudMist.opacity(0);
     this.cloudMistPicture.source = undefined;
-    this.mistKnown.clear();
     warmEverywhere(this);
     this.fogged = false;
     this.mistPicture = null;
     this.mistAt = -1;
     this.mistKey = '';
-    this.exploredVisibility = new VisibilityMap();
     this.currentVisibility = new VisibilityMap();
     this.vision = [];
     this.groundSelection.clear();
@@ -168,7 +166,6 @@ export class WorldRenderer extends WorldRendererState {
     this.printsAt = -1;
     this.revision = this.roadRevision = -1n;
     this.climateKey = -1;
-    this.sightCount = -1;
   }
   invalidateTerrain(area: TileRegion): void {
     this.nameDirty = true;
@@ -272,7 +269,6 @@ export class WorldRenderer extends WorldRendererState {
       0,
       1,
     ]);
-    paintMapName(this, town.map(), camera.zoom);
     const climate = town.climate();
     paintStorm(this, seconds, climate.night);
     const key =
@@ -355,6 +351,8 @@ export class WorldRenderer extends WorldRendererState {
       this.reducedMotion,
       camera.zoom,
     );
+    if (!this.editorView) updateVision(this, town, seconds);
+    paintMapName(this, town.map(), camera.zoom);
     updateLava(this, seconds, climate, this.reducedMotion, camera.zoom);
     updateSerpent(this, town, seconds, camera.zoom);
     cullTrees(this);
@@ -387,7 +385,6 @@ export class WorldRenderer extends WorldRendererState {
       warmEverywhere(this);
       if (this.sceneView) moveAgents(this, town, traffic, 0, selected);
     } else {
-      updateVision(this, town, seconds);
       tread(this, town, seconds);
       markDamage(this, town);
       moveAgents(this, town, traffic, seconds, selected);

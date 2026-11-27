@@ -36,6 +36,7 @@ function fixture(angle = 0, complete = true) {
   const road = town.network.list.at(-1)!;
   if (complete) town.completeConstruction();
   const worker = new Person(0, 'Road worker', Role.Resident, Calling.Settler, Race.Human, 5, from);
+  worker.inventory[0] = { item: 'camp-shovel', quantity: 1 };
   worker.home = worker.village = town.camp()!.id;
   worker.autoMode = false;
   worker.food = worker.rest = worker.health = worker.hydration = 1;
@@ -160,7 +161,7 @@ describe('roads remain open between legally placed buildings', () => {
   it('mines and delivers missing stone to complete paving in the same corridor', () => {
     const { town, worker, road, flank, map } = fixture();
     flank();
-    worker.inventory[0] = { item: 'hammer', quantity: 1 }; worker.inventory[1] = { item: 'pickaxe', quantity: 1 };
+    worker.inventory[0] = { item: 'shovel', quantity: 1 }; worker.inventory[1] = { item: 'pickaxe', quantity: 1 };
     worker.equipment.tool1 = 1; worker.equipment.tool2 = 2;
     town.stock().stone = 0;
     for (let y = 22; y <= 26; ++y) for (let x = 22; x <= 28; ++x) map.at(x, y).terrain = Terrain.Rock;
@@ -197,6 +198,7 @@ describe('roads remain open between legally placed buildings', () => {
         6,
         point(from.x + 0.2, from.y),
       );
+      second.inventory[0] = { item: 'camp-shovel', quantity: 1 };
       second.home = second.village = town.camp()!.id;
       second.autoMode = false;
       town.folk.push(second);

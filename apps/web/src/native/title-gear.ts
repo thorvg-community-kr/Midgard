@@ -109,8 +109,8 @@ export function firstWeapon(town: Town, free: readonly Person[]): Omit<GearChoic
     for (const person of unarmed) {
       const shapes = weaponShapes[person.calling] ?? plainShapes;
       for (const shape of shapes) {
-        const item = firstWeapons.find(i => i.visual === shape);
-        if (item && !town.craftReason(person.id, station.id, item.id)) return { person, item, station };
+        const item = firstWeapons.find(i => i.visual === shape && !town.craftReason(person.id, station.id, i.id));
+        if (item) return { person, item, station };
       }
     }
   }

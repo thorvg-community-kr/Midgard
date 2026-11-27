@@ -5,6 +5,8 @@ import { f32, hash01 } from '../../engine/src/numeric';
 import type { WorldMap } from '../../engine/src/world-map';
 import { ShapeNode, type Rgb } from './paint';
 import { appendPolygon } from './vector-paint';
+import { paintOutcrop } from './first-land-scenery';
+import { sagaPalette } from '../../content/src/saga-palette';
 export const stoneLit: Rgb = [114, 115, 121];
 export const stoneShade: Rgb = [69, 70, 81];
 const basaltColors = { lit: [105, 89, 94], shade: [58, 54, 68] } as const;
@@ -13,6 +15,7 @@ const cinderColors = { lit: [91, 73, 84], shade: [60, 52, 65], seam: [207, 109, 
 const stoneColors = { lit: stoneLit, shade: stoneShade };
 export function depositColors(product: Product, basalt: boolean): { lit: Rgb; shade: Rgb; seam?: Rgb } {
   if (basalt) return basaltColors;
+  if (product === Product.Bones) return { lit: sagaPalette.bone, shade: sagaPalette.boneShade };
   if (product === Product.IronOre) return ironColors;
   return product === Product.Stone ? stoneColors : cinderColors;
 }
@@ -66,6 +69,7 @@ function boulder(lit: ShapeNode, shade: ShapeNode, base: Point, size: number, ma
 
 export function depositPaint(product: Product, base: Point, map: WorldMap, x: number, y: number): ShapeNode[] {
   const size = mining.size(map, x, y), basalt = map.basaltCell === y * map.width() + x;
+  if (product === Product.Bones) return paintOutcrop('rib', base, 20 + size, hash01(map.seed(), x, y, 933) < .5);
   const lit = new ShapeNode(), shade = new ShapeNode(), colors = depositColors(product, basalt);
   if (product === Product.Stone && !basalt) {
     boulder(lit, shade, base, size, map, x, y);

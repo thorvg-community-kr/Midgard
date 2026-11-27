@@ -19,8 +19,7 @@ import {
   harvestSeconds,
   huntItem,
   productItem,
-  roadWorkKinds,
-  taskEfficiency,
+  roadShovel,
   workEfficiency,
 } from './equipment';
 import { closestOnSegment, distance, lerp, type Point } from './geometry';
@@ -188,11 +187,11 @@ export class WorkEfficiency {
   /** Laying what is left of a road of `length`. */
   roadwork(person: Person, at: Point, length: number, left = 1): WorkRound {
     const work = (Math.max(1, length) * left) / roadWorkRate.laying;
-    // On a road a shovel serves as well as a hammer.
+    const shovel = roadShovel(person);
     return {
       at,
-      seconds: work / taskEfficiency(person, roadWorkKinds),
-      gain: work / bareHandsRate,
+      seconds: shovel ? work / shovel.rate : 0,
+      gain: shovel ? work / bareHandsRate : 0,
     };
   }
   /** A kill brought to the pantry: `health` and `food` are the animal's. */

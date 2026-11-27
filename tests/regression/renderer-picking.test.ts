@@ -61,7 +61,7 @@ afterAll(() => {
   tvg.term();
   vi.unstubAllGlobals();
 });
-function fixture(dpr = 1) {
+function fixture(dpr = 1, liveSight = false) {
   const surface = new MemoryCanvas(320 * dpr, 240 * dpr);
   const canvas = new tvg.Canvas(surface as any, {
     width: surface.width,
@@ -92,7 +92,7 @@ function fixture(dpr = 1) {
     person: () => ({ health: 1, visibility: () => 1, position: point() }),
     creature: () => ({ health: 1, insideLair: false, position: point() }),
   } as unknown as Town;
-  s.currentVisibility.sample = () => 255;
+  if (!liveSight) s.currentVisibility.sample = () => 255;
   s.view = new Camera(160, 120, 1);
   s.viewWidth = 320;
   s.viewHeight = 240;
@@ -446,6 +446,28 @@ it('can select an actual construction stake before the first building wall appea
       at = v.s.view.toScreen(project(p.x, p.y), 320, 240);
     expect(v.picker.pick(at)).toMatchObject({ kind: 'building', id: 1 });
     expect(v.picker.pick(v.s.view.toScreen(project(3, 3), 320, 240))).toBeNull();
+  } finally {
+    v.dispose();
+  }
+});
+it('drops a discovered road and landmark from selection geometry as sight leaves them', () => {
+  const v = fixture(1, true);
+  try {
+    v.s.fogged = true;
+    v.s.currentVisibility.reset(32, 32);
+    const eye = point(3, 3);
+    v.s.currentVisibility.assign([{ center: eye, radius: 6 }]);
+    const road = new Road(7, [], [point(2, 2), point(4, 4)], 1);
+    v.roads.push(road);
+    v.s.view = new Camera(0, 100, 1);
+    v.add(new ShapeNode().appendRect(-5, 88, 10, 8).fill(140, 110, 110), { kind: 'landmark', id: 0 }, eye);
+    v.draw();
+    for (const ref of [{ kind: 'landmark', id: 0 }, { kind: 'road', id: 7 }] as const)
+      expect(v.picker.selectionGeometry(ref)).not.toBeNull();
+    v.s.currentVisibility.assign([{ center: point(22, 22), radius: 6 }]);
+    v.draw();
+    for (const ref of [{ kind: 'landmark', id: 0 }, { kind: 'road', id: 7 }] as const)
+      expect(v.picker.selectionGeometry(ref)).toBeNull();
   } finally {
     v.dispose();
   }

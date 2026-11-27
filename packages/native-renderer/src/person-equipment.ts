@@ -27,7 +27,7 @@ export const heldTools = [
 export type HeldTool = (typeof heldTools)[number];
 /** What a tool's head or blade is made of; the haft is always wood. */
 export type ToolMaterial = ItemMaterial;
-const materials: readonly ToolMaterial[] = ['wood', 'stone', 'iron', 'embersteel', 'frostwood'];
+const materials: readonly ToolMaterial[] = ['wood', 'bone', 'stone', 'iron', 'embersteel', 'frostwood'];
 const isMaterial = (value: unknown): value is ToolMaterial => materials.some((m) => m === value);
 const woodenHead = { base: 5.8, top: 8.6, half: 3.4 },
   narrowHead = { base: 5.8, top: 8, half: 2.7 };
@@ -100,6 +100,7 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
     };
     if (['axe', 'pickaxe', 'hammer', 'sword', 'spear', 'mace'].includes(tool))
       made.embersteel = head('iron', [157, 108, 94], [96, 73, 82], [222, 163, 121]);
+    if (tool === 'sword' || tool === 'spear') made.bone = head('bone', saga.bone, saga.boneShade, saga.bone);
     for (const material of materials) if (made[material]) paint.add(made[material]!.opacity(material === 'iron' ? 255 : 0));
     parts.toolHeads[tool] = made;
     attach(tool, paint);
@@ -185,7 +186,14 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
   heads('sword', sword, (material, fill, shade, edgeColor) => {
     const scene = new SceneNode();
     const tip = p(swordPoint.x, swordPoint.y + (material === 'iron' ? 0 : 0.5));
-    if (material === 'iron') {
+    if (material === 'bone') {
+      const blade = new ShapeNode().moveTo(wrist.x + .3, wrist.y - 2.8)
+        .cubicTo(wrist.x + 2.8, wrist.y - 5, wrist.x + 6.8, wrist.y - 8.6, tip.x, tip.y)
+        .cubicTo(wrist.x + 9.3, wrist.y - 8.2, wrist.x + 5, wrist.y - 4, wrist.x + 2.1, wrist.y - 1.6);
+      scene.add(blade.close().fill(...fill));
+      scene.add(stroke(p(2.1, -2.6), p(5.4, -6.2), .55, shade));
+      lashing(scene, 1.4);
+    } else if (material === 'iron') {
       scene.add(poly([p(0.6, -3), tip, p(7.8, -10.5), p(2.2, -1.8)], edgeColor));
       scene.add(poly([p(1.5, -2.3), tip, p(7.8, -10.5), p(2.2, -1.8)], fill));
       scene.add(stroke(p(-0.5, -3.2), p(3.6, -0.5), 1.2, saga.ochre));
@@ -319,7 +327,7 @@ export function createEquipment(parts: PersonParts, calling: Calling): void {
     }
     scene.add(poly([along(12.6, 0), along(14, 1.3), along(17.4, 0), along(14, -1.3)], fill));
     scene.add(stroke(along(13.2, 0), along(17, 0), 0.35, edgeColor));
-    if (material === 'stone') lashing(scene, 11.4);
+    if (material === 'stone' || material === 'bone') lashing(scene, 11.4);
     return scene;
   });
   const can = new SceneNode();
@@ -375,7 +383,7 @@ export function showEquipment(
   shieldReady = false,
 ): void {
   if (tool === 'sword') {
-    const glint = material === 'embersteel' ? saga.dawn : material === 'wood' ? saga.sand : saga.rime;
+    const glint = material === 'embersteel' ? saga.dawn : material === 'bone' ? saga.bone : material === 'wood' ? saga.sand : saga.rime;
     if (!glint.every((channel, i) => channel === parts.swordTrail.color?.[i])) parts.swordTrail.fill(...glint);
   } else parts.clearSwordTrail();
   if (parts.shield) {

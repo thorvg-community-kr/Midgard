@@ -112,7 +112,7 @@ const inks: Record<string, number[]> = JSON.parse(await readFile(
   new URL('../../packages/content/assets/saga-palette.json', here), 'utf8'));
 const hex = (name: string) => '#' + Buffer.from(inks[name]).toString('hex').toUpperCase();
 const chips = [
-  ['Dawn sky', 'dawn', 'sky'], ['Ridge &amp; bay', 'ridge', 'bay'], ['Sand &amp; tide', 'sand', 'blood'],
+  ['First breath', 'breath', 'firstDawn'], ['Ridge &amp; bay', 'shoreRidge', 'bay'], ['Sand &amp; tide', 'sand', 'blood'],
   ['Deep sea', 'blood', 'deepBlood'], ['Meadow &amp; fir', 'meadow', 'pine'], ['Iron', 'rime', 'frost'], ['Wool dyes', 'madder', 'lapis'],
 ].map(([label, lit, shade]) => '            <div style="--lit:' + hex(lit) + '; --shade:' + hex(shade) +
   '"><dt>' + label + '</dt><dd>' + hex(lit) + ' / ' + hex(shade) + '</dd></div>');

@@ -37,6 +37,7 @@ export const townPhrases: Phrases = {
   'No road there': '그곳에는 길이 없습니다',
   'Already paved': '이미 포장되었습니다',
   'Lay the road first': '먼저 길을 놓으세요',
+  'Road work needs a resident with a shovel.': '길을 놓으려면 삽을 가진 주민이 필요합니다.',
   'No such road': '없는 길입니다',
 
   // town-construction: fields and demolition

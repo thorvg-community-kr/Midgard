@@ -239,7 +239,7 @@ it('puts tools away in transit and swaps work gear for the equipped weapon and s
     { s, drawGear } = scene(p);
   p.inventory[0] = { item: 'wooden-sword', quantity: 1 };
   p.inventory[1] = { item: 'shield', quantity: 1 };
-  p.inventory[2] = { item: 'wooden-mallet', quantity: 1 };
+  p.inventory[2] = { item: 'wooden-shovel', quantity: 1 };
   p.equipment.weapon = 1;
   p.equipment.offhand = 2;
   p.equipment.tool1 = 3;
@@ -252,7 +252,7 @@ it('puts tools away in transit and swaps work gear for the equipped weapon and s
     p.path = [point(7, 6)];
     expect(drawGear()).toEqual([]);
     p.path = [];
-    expect(drawGear()).toEqual(['hammer']);
+    expect(drawGear()).toEqual(['shovel']);
     const parts = s.figures.get(p.id)!.parts;
     expect(parts.arms[0].free).toBe(true);
     p.activity = Activity.Fighting;

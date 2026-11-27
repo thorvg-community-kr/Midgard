@@ -1,7 +1,7 @@
 // Roads the title settlement lays because they pay: the main street as soon as the camp stands, then a road
 // toward wherever its people walk most, when the walking it saves wins back the work of laying it.
 import { TownState } from '../../../../packages/engine/src/town-state';
-import { bareHandsRate, harvestSeconds, roadWorkKinds, taskEfficiency, workEfficiency } from '../../../../packages/engine/src/equipment';
+import { bareHandsRate, harvestSeconds, roadShovel, workEfficiency } from '../../../../packages/engine/src/equipment';
 import { distance, lerp, type Point } from '../../../../packages/engine/src/geometry';
 import { flatten, type RoadPath } from '../../../../packages/engine/src/road-network';
 import { firstRoad, roadBesideCamp, routedRoad } from './title-placement';
@@ -65,7 +65,8 @@ export function planRoads(ctx: TitleContext): void {
       end.busy += trip.perDay * near.distance;
       ends.set(key, end);
     }
-  const rate = Math.max(bareHandsRate, ...living(town).map((p) => taskEfficiency(p, roadWorkKinds)));
+  const rate = Math.max(0, ...living(town).map(p => roadShovel(p)?.rate ?? 0));
+  if (!rate) return;
   let best: { key: string; path: RoadPath; ratio: number; cost: number } | null = null;
   for (const end of [...ends.values()]
     .sort((a, b) => b.busy - a.busy || (a.key < b.key ? -1 : 1))

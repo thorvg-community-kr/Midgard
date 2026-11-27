@@ -68,6 +68,7 @@ describe('creating a resident at the altar', () => {
       p = town.people()[0];
     const path = [sharpAnchor(point(10, 8.8)), sharpAnchor(point(10, 4))];
     expect(town.buildRoad(path), town.canBuildRoad(path).reason).toBe(true);
+    p.inventory[0] = { item: 'camp-shovel', quantity: 1 };
     expect(town.orderRoadwork([p.id], town.roads().roads()[0].id)).toBe(true);
     town.advance(0.5);
     const worker = copyNative(p),

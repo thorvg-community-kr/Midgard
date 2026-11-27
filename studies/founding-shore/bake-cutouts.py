@@ -4,7 +4,7 @@
 # ///
 """Bake the study's named inks into compact, recolourable paths for the game.
 Run with uv run --script bake-cutouts.py /path/to/logperch/aurum/tools/vectorize.
-Add --landforms to trace the three relief pieces of the forming world.
+Add --landforms to trace the relief pieces of the forming world.
 Add --trace-wardrobe to retrace the editable calling-wardrobe.svg from its original GPT Image sheet.
 """
 import io
@@ -196,15 +196,16 @@ def bake_landforms():
     # The bottom ink fills the whole silhouette. Upper inks keep the holes and openings of the cutout.
     materials = {
         "rib": {"boneShade": "806880", "bone": "ead8c0", "basalt": "746a82"},
-        "ice": {"glacier": "8b8fc1", "rime": "eaf2fa", "offshore": "5273bb"},
+        "ice": {"frozenStone": "8b8fc1", "oldSnow": "eaf2fa", "iceCrevice": "5273bb"},
         "vent": {"basalt": "4e3049", "cinder": "a0483c", "ember": "ea7318", "sun": "ef9827"},
     }
-    master = ET.Element("svg", {"xmlns": svg[1:-1], "viewBox": "0 0 300 100", "role": "img"})
-    ET.SubElement(master, "title").text = "Fossil rib, glacier shelf and molten basalt"
+    materials["skull"] = {"cinder": "77483b", "boneShade": "997568", "deepBlood": "382530", "bone": "d9b78e"}
+    master = ET.Element("svg", {"xmlns": svg[1:-1], "viewBox": "0 0 400 100", "role": "img"})
+    ET.SubElement(master, "title").text = "Fossil rib, glacier shelf, molten basalt and a broken cranium"
     result = {}
     with tempfile.TemporaryDirectory() as temp:
         for column, (form, swatches) in enumerate(materials.items()):
-            cell = sheet.crop((sheet.width * column // 3, 0, sheet.width * (column + 1) // 3, sheet.height))
+            cell = Image.open(directory / "skull.png").convert("RGBA") if form == "skull" else sheet.crop((sheet.width * column // 3, 0, sheet.width * (column + 1) // 3, sheet.height))
             alpha = np.uint8(np.asarray(cell)[:, :, 3] > 168)
             _, labels, stats, _ = cv2.connectedComponentsWithStats(alpha)
             keep = np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= np.max(stats[1:, cv2.CC_STAT_AREA]) * .009) + 1

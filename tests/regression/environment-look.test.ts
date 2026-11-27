@@ -17,7 +17,8 @@ import {
   sinkRealm,
   stampRealm,
 } from '../../packages/engine/src/realm-layout';
-import { formationAt } from '../../packages/native-renderer/src/first-land-scenery';
+import { makeHearth, poseHearth } from '../../packages/native-renderer/src/hearth-fire';
+import { formationAt, skullSite } from '../../packages/native-renderer/src/first-land-scenery';
 import { WorldRenderer } from '../../packages/native-renderer/src/world-renderer';
 import {
   SceneNode,
@@ -57,6 +58,16 @@ import {
 import { volcanoHeight } from '../../packages/native-renderer/src/volcano-painter';
 
 describe('landforms emerging through the ground', () => {
+  it('anchors one cranium in the northern uplands, clear of the founding shore and gates', () => {
+    for (const seed of [5, 12, 49]) {
+      const map = WorldMap.generate(seed), site = skullSite(map)!;
+      expect(skullSite(map)).toEqual(site);
+      expect([Terrain.Mountain, Terrain.Ice]).toContain(map.terrainAt(site));
+      expect(Math.hypot(map.camp().x - site.x, map.camp().y - site.y)).toBeGreaterThan(10);
+      for (const gate of map.dungeons())
+        expect(Math.hypot(gate.origin.x + 1 - site.x, gate.origin.y + 1 - site.y)).toBeGreaterThanOrEqual(10);
+    }
+  });
   it('places each formation on its own terrain and clears it when the player edits the ground', () => {
     const map = WorldMap.generate(5);
     const observed = new Set<string>();
@@ -74,6 +85,22 @@ describe('landforms emerging through the ground', () => {
     }
     expect([...observed].sort()).toEqual(['buried', 'ice', 'limestone', 'rib', 'vent']);
   });
+});
+
+it('animates smoke at each hearth and torch using the same retained wisps', () => {
+  const layer = new SceneNode();
+  const fires = [makeHearth(layer, point(10, 20), true, .2), makeHearth(layer, point(110, 20), true, .7),
+    makeHearth(layer, point(180, 20), false, .4)];
+  for (const fire of fires) {
+    const paths = fire.smoke.map(wisp => wisp.pathVersion);
+    const before = fire.smoke.map(wisp => wisp.matrix);
+    poseHearth(fire, 1.3, .6);
+    expect(fire.smoke.map(wisp => wisp.matrix)).not.toEqual(before);
+    expect(fire.smoke.map(wisp => wisp.pathVersion)).toEqual(paths);
+    expect(fire.smoke.every(wisp => wisp.matrix[5] < fire.at.y && layer.children.includes(wisp))).toBe(true);
+    poseHearth(fire, 0, 0);
+    expect(fire.smoke.map(wisp => wisp.matrix)).toEqual(before);
+  }
 });
 
 class PixelBuffer {
@@ -158,8 +185,8 @@ describe('liquid water', () => {
       nodes = flatten(iso).length,
       paths = drifting.map((t) => t.shape.pathVersion),
       clock = { waterAt: -1, waterStill: false };
-    // Five sea bands, three lake depths and two river channels; lava moves by cell, not with the water.
-    expect(drifting.length).toBe(10);
+    // Five sea bands in three inks, plus the lake and river channels in their two regional inks.
+    expect(drifting).toHaveLength(5 * 3 + 3 * 2 + 2 * 2);
     expect(drifting.filter((t) => t.drift!.liquid === Liquid.Lava).length).toBe(0);
     expect(moveWater(clock, [tints], 1, calm, false)).toBe(true);
     const first = drifting.map((t) => t.shape.matrix);
@@ -677,10 +704,15 @@ describe('the land of Midgard', () => {
     const top = shape.gradient!.stops[0].color;
     return [top[0], top[1], top[2]];
   };
-  it('keeps the blood sea apart from blue meltwater and lets the sea ice over in winter', () => {
-    expect(groundColor(Terrain.Sand, 1, calm)).toEqual(saga.sand);
+  it('keeps blue water on the founding shore and reddens sea and inland water through winter', () => {
+    expect(groundColor(Terrain.Sand, 1, calm, 1)).toEqual(saga.sand);
     expect(groundColor(Terrain.Sea, 1, calm)).toEqual(saga.blood);
-    const fresh = groundColor(Terrain.Water, 1, calm);
+    for (const terrain of [Terrain.Water, Terrain.Sea])
+      for (const frost of [0, .5, 1]) {
+        const [r, , b] = groundColor(terrain, 2, { ...calm, frost });
+        expect(r).toBeGreaterThan(b);
+      }
+    const fresh = groundColor(Terrain.Water, 1, calm, 1);
     expect(fresh[2]).toBeGreaterThan(fresh[0]);
     const frozen = groundColor(Terrain.Sea, 1, { ...calm, frost: 1 });
     expect(luma(frozen)).toBeGreaterThan(luma(saga.blood));
@@ -699,7 +731,7 @@ describe('the land of Midgard', () => {
     for (const terrain of [Terrain.Grass, Terrain.Meadow, Terrain.Forest])
       for (let tone = 0; tone < 4; ++tone)
         expect(luma(canopy), `${Terrain[terrain]} ${tone}`).toBeGreaterThan(
-          luma(groundColor(terrain, tone, calm)) + 12,
+          luma(groundColor(terrain, tone, calm, 1)) + 12,
         );
   });
   it('paints peaks as grey-brown stone under white caps', () => {
@@ -780,7 +812,7 @@ describe('the worlds beyond the gates', () => {
       }
     }
   }, 240000);
-  it('keeps the landmarks of Midgard after a visit, even when a sight seen there reached over the sea square', () => {
+  it('keeps the volcano on a restored map and only draws it when a scout returns', () => {
     const map = town.map(),
       area = findRealmArea(map)!,
       volcano = map.volcano()!.center(),
@@ -816,7 +848,14 @@ describe('the worlds beyond the gates', () => {
         draw(3);
         expect(map.revealed(volcano), World[world]).toBe(true);
         expect(renderer.fireRow, World[world]).toBeGreaterThanOrEqual(0);
+        expect(renderer.objects.children).not.toContain(renderer.volcanoPaint.paint);
+        const scout = town.people()[0], old = scout.position;
+        scout.position = { ...volcano };
+        draw(3.01);
         expect(renderer.objects.children).toContain(renderer.volcanoPaint.paint);
+        scout.position = old;
+        draw(3.02);
+        expect(renderer.objects.children).not.toContain(renderer.volcanoPaint.paint);
       }
     } finally {
       renderer.dispose();

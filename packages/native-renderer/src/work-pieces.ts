@@ -1,5 +1,6 @@
 import { point, type Point } from '../../engine/src/geometry';
 import type { ItemMaterial } from '../../engine/src/equipment';
+import { sagaPalette } from '../../content/src/saga-palette';
 import { handOf } from './person-arm';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
 import { poly, stroke } from './sprite-primitives';
@@ -9,6 +10,7 @@ export type BenchStock = ItemMaterial | 'wicker';
 export type WorkPiece = 'board' | 'paver' | 'roots' | 'bellows' | 'parcel' | BenchStock;
 
 const stockColors: Record<Exclude<ItemMaterial, 'frostwood'>, readonly [Rgb, Rgb]> = {
+  bone: [sagaPalette.boneShade, sagaPalette.bone],
   wood: [
     [147, 97, 57],
     [206, 161, 100],
@@ -45,6 +47,7 @@ function shape(kind: WorkPiece): SceneNode {
         .add(stroke([-1.3, -1.1], [-0.9, 0.95], 0.52, [205, 171, 116]))
         .add(stroke([0.55, -1.1], [0.95, 0.9], 0.52, [205, 171, 116]));
     case 'wood':
+    case 'bone':
     case 'stone':
     case 'iron':
     case 'embersteel': {

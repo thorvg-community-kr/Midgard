@@ -445,6 +445,7 @@ export function craftOffers(this: Town, workshopId: number): CraftOffer[] {
       out.push(offer);
       continue;
     }
+    if (first.material === 'bone') continue;
     const kind = lineOf(first),
       maker = folk.find((p) => {
         const item = ordered(p) ? orderItem(p.craftItem) : null;
@@ -585,7 +586,7 @@ export function missingUpgradeMaterials(this: Town, p: Person, workshop: Buildin
   }
   return missing;
 }
-const harvestable = [Product.Wood, Product.Stone, Product.IronOre, Product.CinderOre, Product.Frostwood];
+const harvestable = [Product.Wood, Product.Stone, Product.Bones, Product.IronOre, Product.CinderOre, Product.Frostwood];
 /** Fetch one missing input, or make a single batch at a local processor. Foundry recipes form a finite tree. */
 function obtainMaterials(town: Town, p: Person, station: Building, missing: Resources): boolean {
   for (const product of harvestable) {

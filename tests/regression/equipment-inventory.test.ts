@@ -381,7 +381,7 @@ describe('owned equipment, personal inventory and crafting', () => {
     const places = fixture(true),
       { town, person, smith, armorer } = places;
     person.level = 7;
-    Object.assign(town.stock(), { hides: 5, ironIngot: 5, embersteel: 5, boundFrostwood: 5 });
+    Object.assign(town.stock(), { hides: 5, bones: 6, ironIngot: 5, embersteel: 5, boundFrostwood: 5 });
     expect(made.length).toBeGreaterThan(15);
     for (const item of made) {
       const workshop = workshopFor(item, places),

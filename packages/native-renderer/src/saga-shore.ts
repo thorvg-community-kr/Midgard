@@ -11,7 +11,8 @@ import { drawBust } from './calling-bust';
 import { drawHead, expressionOf, portraitFinish, poseFace, type Expression, type FaceRig } from './likeness-head';
 import { alphaOf, backdrop, flat, hazeStreak, lock, sagaWidth, scatter, stroke } from './saga-panel';
 
-export const sand: Rgb = saga.sand;
+export const breathLight = saga.breath;
+export const sand: Rgb = [155, 164, 165];
 /** Where sky meets sea on the dawn shore. */
 export const horizon = 470;
 const tone = (c: { r: number; g: number; b: number }): Rgb => [c.r, c.g, c.b];
@@ -31,16 +32,16 @@ export function dawnShore(sunX = 430): DawnShore {
     glitter = new SceneNode(),
     water = new SceneNode(),
     ground = new SceneNode();
-  sun.add(new ShapeNode().appendCircle(sunX, 0, 84).fill(...saga.sun));
-  scene.add(backdrop(saga.sky, saga.dawn, 0, horizon));
+  sun.add(new ShapeNode().appendCircle(sunX, 0, 84).fill(...breathLight));
+  scene.add(backdrop(saga.nightSky, saga.firstDawn, 0, horizon));
   // The light of it lies along the horizon in long streaks of haze, one of them across its face: no rings round it.
   for (const [x, y, w, t, alpha] of [
     [sunX + 180, horizon - 196, 1040, 46, 34],
     [sunX - 60, horizon - 118, 1360, 58, 44],
     [sunX + 260, horizon - 44, 1700, 54, 56],
   ])
-    scene.add(flat([hazeStreak(x, y, w, t)], [255, 198, 152], alpha));
-  scene.add(sun).add(flat([hazeStreak(sunX + 60, horizon - 22, 560, 15)], [255, 206, 164], 150));
+    scene.add(flat([hazeStreak(x, y, w, t)], [170, 212, 226], alpha));
+  scene.add(sun).add(flat([hazeStreak(sunX + 60, horizon - 22, 560, 15)], [198, 229, 236], 150));
   // Far heights across the bay, the sea, a few bars of light on it.
   scene.add(
     flat(
@@ -49,7 +50,7 @@ export function dawnShore(sunX = 430): DawnShore {
           .curve([-40, horizon - 30], [90, horizon - 24], [200, horizon - 58], [320, horizon - 18], [470, horizon - 30], [640, horizon])
           .close(),
       ],
-      saga.ridge,
+      saga.shoreRidge,
     ),
   );
   scene.add(new ShapeNode().appendRect(-200, horizon - 6, sagaWidth + 400, 400).fill(...saga.bay));
@@ -60,7 +61,7 @@ export function dawnShore(sunX = 430): DawnShore {
     [-34, horizon + 86, 90],
     [-86, horizon + 118, 190],
   ])
-    glitter.add(flat([capsule(sunX + dx, y, sunX + dx + w, y, 3.2)], saga.reflection));
+    glitter.add(flat([capsule(sunX + dx, y, sunX + dx + w, y, 3.2)], breathLight));
   scene.add(glitter).add(water);
   // The strand: wet and dark where the water has just left it, pale along its crest.
   scene.add(
@@ -96,7 +97,7 @@ export function dawnShore(sunX = 430): DawnShore {
         [1800, 606],
       ],
       7,
-      [250, 224, 176],
+      [188, 213, 218],
     ),
   );
   // A darker fold of sand toward us, and a few shells and stones.
@@ -117,7 +118,7 @@ export function dawnShore(sunX = 430): DawnShore {
     scene.add(
       flat(
         [pen(x - w, y).curve([x - w * 0.4, y - 3.6], [x + w * 0.5, y - 2.8], [x + w, y]).curve([x + w * 0.2, y + 2.2], [x - w, y]).close()],
-        i % 3 ? dusk(sand, 0.3) : [248, 236, 210],
+        i % 3 ? dusk(sand, 0.3) : [211, 218, 219],
       ),
     );
   }
@@ -148,7 +149,7 @@ export interface FounderPortrait {
 export function founderPortrait(index: 0 | 1): FounderPortrait {
   const look = founderCast[index],
     // An ash is pale and an elm ruddy; the carving keeps the same forms in three tones of one wood.
-    grain: Rgb = index === 0 ? [176, 150, 116] : [158, 118, 90],
+    grain: Rgb = index === 0 ? [129, 161, 173] : [112, 135, 153],
     carved: Likeness = {
       ...look,
       skin: { r: grain[0], g: grain[1], b: grain[2] },
@@ -198,6 +199,8 @@ export function founderPortrait(index: 0 | 1): FounderPortrait {
     scene,
     pose(woken, lids, glance, shed) {
       wood.figure.opacity(alphaOf(1 - woken));
+      const light = Math.round(90 * Math.sin(Math.PI * woken));
+      alive.figure.shaded(light ? { tone: breathLight, strength: light, whole: true } : undefined);
       poseFace(wood.rig, wood.expression, 0, 0);
       poseFace(alive.rig, alive.expression, lids, glance);
       // Each leaf lets go in turn and rocks down past the shoulders.

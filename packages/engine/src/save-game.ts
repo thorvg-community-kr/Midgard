@@ -3,7 +3,7 @@ import { CombatCue, MonsterRank, type Fallen } from './combat-events';
 import { FirstSlam } from './expedition-record';
 import { realmPlan } from './town-realm';
 import { markPassage } from './realm-passage';
-import { coverDeposits, deposit } from './mining';
+import { coverDeposits, coverRoadDeposits, deposit } from './mining';
 import { harvestProduct } from './harvest-material';
 import { harvestDuration, minedSeconds } from './work-timing';
 import { preparePassage } from './realm-layout';
@@ -991,7 +991,12 @@ function townFields(a: SaveArchive, v: SaveTown): void {
         }
       }
     }
-    for (const b of v.placed) coverDeposits(v.world, b.footprint());
+    for (const b of v.placed) {
+      coverDeposits(v.world, b.footprint());
+      coverDeposits(v.world, b.pasture);
+    }
+    for (const field of v.farmland) coverDeposits(v.world, field.outline);
+    for (const road of v.network.list) coverRoadDeposits(v.world, road.line, TownState.roadHalfWidth);
     const obstacles = walkingObstacles(v.placed);
     v.grid.rebuild(v.world, v.network, obstacles);
     if (a.formatVersion < 29) specializeOldRanches(v);

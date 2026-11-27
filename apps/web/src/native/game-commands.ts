@@ -12,7 +12,8 @@ import { treePosition } from '../../../../packages/engine/src/world-map';
 import { canHarvest, harvestNeeds, harvestProduct } from '../../../../packages/engine/src/harvest-material';
 import * as mining from '../../../../packages/engine/src/mining';
 import { cachedWorldHit, struckByAttack } from './world-targets';
-import { isCraftStation } from '../../../../packages/engine/src/equipment';
+import { isCraftStation, roadShovel } from '../../../../packages/engine/src/equipment';
+import { shovelNeeded } from './game-input';
 import { openStation } from './craft-station-hud';
 import {
   canControl,
@@ -277,8 +278,13 @@ export function issueOrder(this: GameCommandApp, order: Order): void {
       else if (place && structureSpec(place.kind).jobs > 0) accepted = this.town.assignJob(unit, place.id);
       else if (hit?.kind === 'road') {
         const road = this.town.roads().road(hit.id);
-        if (road && (road.built < 1 || road.paving >= 0 || road.wear > 0))
+        if (road && (road.built < 1 || road.paving >= 0 || road.wear > 0)) {
+          if (!roadShovel(this.town.person(id)!)) {
+            this.status = shovelNeeded;
+            continue;
+          }
           accepted = this.town.orderRoadwork(unit, hit.id);
+        }
       }
       if (accepted) {
         const task = this.town.person(id)!.task;
@@ -337,7 +343,13 @@ export function dispatchWork(this: GameCommandApp, force = false): void {
     if (where && !assigned)
       for (const p of this.town.people()) {
         const stopped = this.stoppedWork.get(p.id);
-        if (!canControl(p) || p.ordered || (stopped !== undefined && stopped >= work.serial)) continue;
+        if (!canControl(p) || (stopped !== undefined && stopped >= work.serial)) continue;
+        // A new road can be drawn on the very frame its builder finishes the camp.
+        if (clicked && work.activity === Activity.Roadwork && p.ordered && p.task === Activity.Building && roadShovel(p)) {
+          const site = this.town.building(p.taskSite);
+          if (site?.built() && site.health >= 1 && p.activity === Activity.Building) this.town.resumeOrder(p);
+        }
+        if (p.ordered) continue;
         if (!clicked && waitingForAutoWork(p, this.town.time)) continue;
         if (
           (work.activity === Activity.Building || work.activity === Activity.Roadwork) &&

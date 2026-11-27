@@ -3,8 +3,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 const here = new URL('./', import.meta.url), out = new URL('../../artifacts/art-studies/', here);
 let html = await readFile(new URL('index.html', here), 'utf8');
 const files = [
-  ...['world', 'ice', 'rib', 'fire', 'shore'].map(name => [name + '.jpg', 'image/jpeg']),
-  ['fire.webm', 'video/webm'], ['landforms.svg', 'image/svg+xml'],
+  ...['world', 'skull', 'ice', 'rib', 'fire', 'shore', 'hearth'].map(name => [name + '.jpg', 'image/jpeg']),
+  ['fire.webm', 'video/webm'], ['hearth.webm', 'video/webm'], ['landforms.svg', 'image/svg+xml'],
   ...['AlegreyaSans-Medium', 'Cinzel-Bold'].map(name => ['../../public/assets/native-fonts/' + name + '.ttf', 'font/ttf']),
 ];
 for (const [file, type] of files) {

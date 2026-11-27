@@ -1,4 +1,5 @@
-import { point, project, add, mul, rotated } from '../../engine/src/geometry';
+import { makeHearth } from './hearth-fire';
+import { point, project, add, mul, rotated, type Point } from '../../engine/src/geometry';
 import { f32, hash01 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
 import { clearMarkOf } from '../../engine/src/town-clearing';
@@ -138,7 +139,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
   s.fireRow = -1;
   s.wisps = [];
   s.wispPaints = [];
-  s.flame = s.flameCore = null;
+  s.hearths.length = 0;
   const map = town.map(),
     count = f32(f32(map.width() + map.height()) - 1);
   if (!s.rows.length) {
@@ -212,7 +213,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
     if (row === volcanoRow) addVolcano(s, map);
     if (row === springRow) {
       const deep = add(project(spring.x, spring.y), point(0, 30));
-      s.lights.add(glow(deep, 170, 70, [90, 190, 230], 46));
+      s.lights.add(glow(deep, 170, 70, [188, 86, 92], 46));
       addPool(s, pool(deep, 180, 80));
     }
     for (const b of buildingRows[row]) {
@@ -257,23 +258,24 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
         const halo = glow(p, 35, 20, [242, 153, 52], 70),
           flame = ellipse(p, f32(0.65), f32(1.8), [250, 181, 67, 255]);
         s.lights.add(halo);
+        s.hearths.push(makeHearth(here, p, false, hash01(map.seed(), b.id, 0, 902)));
         here.add(flame);
         addPool(s, pool(project(middle.x, middle.y), 44, 25, [160, 94, 32], Flicker.Flame, halo, flame, p));
       }
       if (b.kind === Structure.Camp && b.built()) {
         const ox = b.corner().x,
           oy = b.corner().y;
-        s.firePosition = project(f32(ox + f32(0.62)), f32(oy + f32(0.86)));
-        const fireGlow = glow(s.firePosition, 80, 40, [236, 140, 56], 50);
+        const firePosition = project(f32(ox + f32(0.62)), f32(oy + f32(0.86)));
+        const fireGlow = glow(firePosition, 80, 40, [236, 140, 56], 50);
         s.lights.add(fireGlow);
-        addPool(s, pool(s.firePosition, 120, 60, [160, 96, 40], Flicker.Fire, fireGlow));
+        addPool(s, pool(firePosition, 120, 60, [160, 96, 40], Flicker.Fire, fireGlow));
         for (let i = 0; i < 6; i++) {
           const angle = f32(i * f32(1.047));
           here.add(
             ellipse(
               point(
-                f32(s.firePosition.x + f32(f32(Math.cos(angle)) * 6)),
-                f32(s.firePosition.y + f32(f32(Math.sin(angle)) * 3)),
+                f32(firePosition.x + f32(f32(Math.cos(angle)) * 6)),
+                f32(firePosition.y + f32(f32(Math.sin(angle)) * 3)),
               ),
               2,
               f32(1.4),
@@ -281,9 +283,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
             ),
           );
         }
-        s.flame = new ShapeNode();
-        s.flameCore = new ShapeNode();
-        here.add(s.flame).add(s.flameCore);
+        s.hearths.push(makeHearth(here, firePosition, true, hash01(map.seed(), b.id, 0, 902)));
         s.lastFlicker = -1;
       } else if (!b.built()) continue;
       else if ([Structure.MageTower, Structure.Portal].includes(b.kind)) {
@@ -293,7 +293,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
         addPool(s, pool(project(middle.x, middle.y), 70, 35, [0, 0, 0], Flicker.Magic, aura));
         for (let i = 0; i < 3; i++)
           s.wisps.push({
-            center: project(middle.x, middle.y),
+            foot: middle, center: project(middle.x, middle.y),
             color: tower ? violetWisp : arcaneWisp,
             radius: f32(18 + f32(i * 6)),
           });
@@ -330,7 +330,11 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
         world = map.destination(homeward ? map.dungeons()[town.realmGate] : site);
       s.rowBuildings[row].add(here);
       const dormant = !sealed && !homeward && !gateActive(town, index);
-      const pulse = gateSprite(here, s.lights, { site, world, sealed, dormant, breached: town.sieges[index]?.health === 0 });
+      const fires: Point[] = [];
+      const pulse = gateSprite(here, s.lights, { site, world, sealed, dormant,
+        breached: town.sieges[index]?.health === 0, onFlame: at => fires.push(at) });
+      for (const [i, at] of fires.entries())
+        s.hearths.push(makeHearth(here, at, false, hash01(map.seed(), index, i, 904)));
       registerDepth(
         here,
         point(site.origin.x + 1, site.origin.y + 1),
@@ -350,6 +354,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
       const tint = site.kind === DungeonKind.Return ? warmLight : worldWisp(world);
       for (let i = 0; i < 3; i++)
         s.wisps.push({
+          foot: point(site.origin.x + 1, site.origin.y + 1),
           center: project(f32(site.origin.x + 1), f32(site.origin.y + 1)),
           color: tint,
           radius: f32(30 + f32(i * 10)),

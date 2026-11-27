@@ -25,6 +25,8 @@ export const guidePhrases: Phrases = {
   'The first tree is down': '첫 나무를 베었습니다',
   'The first stone is broken': '첫 돌을 깼습니다',
   'Food from the hunt': '사냥으로 얻은 식량',
+  'Gather exposed ribs or hunt for bones. The smithy makes bone weapons and shields.':
+    '땅에 드러난 갈비뼈를 캐거나 사냥해서 뼈를 모으세요. 대장간에서 뼈 무기와 방패를 만들 수 있습니다.',
   'A heavy load': '무거운 짐',
   'The first piece of gear': '첫 장비',
   'Gear in hand': '손에 든 장비',

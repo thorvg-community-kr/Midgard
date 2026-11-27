@@ -99,6 +99,7 @@ export class PersonParts {
   sack: PaintNode | null = null;
   logs: PaintNode | null = null;
   stone: PaintNode | null = null;
+  bones: PaintNode | null = null;
   planks: PaintNode | null = null;
   cutStone: PaintNode | null = null;
   arms: [ArmRig, ArmRig] = [new ArmRig(), new ArmRig()];
@@ -554,9 +555,12 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   wearableBack(sprite, person, height, broad);
   personFigure(sprite, look, wardrobe, height, broad, parts);
   if (injuryOf(person) == Injury.Bandaged) bandagedWrist(parts.arms[person.look % 2]);
-  if (isShield(equippedItem(person, 'offhand'))) {
+  const offhand = equippedItem(person, 'offhand');
+  if (isShield(offhand)) {
     const arm = parts.arms[0], wrist = arm.wrist;
-    const shield = shorePart('shield', {
+    const shield = shorePart('shield', offhand?.material === 'bone' ? {
+      iron: saga.boneShade, ochre: saga.bone, madder: saga.bone, boss: saga.ochre,
+    } : {
       iron: saga.steelShade, ochre: saga.ochre, madder: wardrobe.cloth, boss: saga.frost,
     }, wrist.x - 3.65, wrist.y - 4.2, 7.3, 7.9);
     arm.hand!.add(shield);
@@ -599,6 +603,18 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   stones.opacity(0);
   loads.add(stones);
   parts.stone = stones;
+  const ribs = new SceneNode();
+  for (const offset of [0, 2.2]) {
+    const rib = new ShapeNode().moveTo(-5.2, -8.6)
+      .cubicTo(-5.9, -11.5, -7.7, -14.8, -10.4, -16.3)
+      .cubicTo(-11.1, -16.8, -11.4, -17.0, -10.9, -17.1)
+      .cubicTo(-8.4, -16.9, -4.6, -13.4, -3.7, -9.3)
+      .cubicTo(-3.5, -8.5, -4.7, -8.0, -5.2, -8.6).close();
+    ribs.add(rib.fill(...(offset ? saga.bone : saga.boneShade)).translate(offset, -offset * .45));
+  }
+  ribs.add(stroke(point(-6.4, -11.2), point(-2.9, -12.8), 1, saga.ochre));
+  loads.add(ribs.opacity(0));
+  parts.bones = ribs;
   const planks = new SceneNode(),
     cutStone = new SceneNode();
   for (let i = 0; i < 3; i++) {

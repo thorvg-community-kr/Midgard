@@ -16,6 +16,7 @@ import {
 import { Layer, Terrain, isWater, isStone, lavaLevel, crestRidge } from '../../engine/src/world-types';
 import { ShapeNode, SceneNode, type Rgb, type Rgba } from './paint';
 import { appendPolygon, fill, mix, opaque, sightDisc } from './vector-paint';
+import { shoreLife } from './founding-ground';
 import { groundContours } from './ground-contours';
 import { eachCell, appendOutline, RESOLUTION, type Sample } from './contours';
 import type { Climate, TerrainMap, TileRegion, River, Sight } from './render-types';
@@ -23,7 +24,7 @@ import { drift, Liquid, type Drift } from './water-motion';
 import { paintLava } from './lava-motion';
 const f = Math.fround;
 const seaDrop = f(22 / (2 * tileHalfHeight));
-// Only the ocean is the giant's blood. Meltwater comes down blue from the northern spring.
+// The same blood and iron stain the open sea, inland pools and the river to its mouth.
 export const openSea: Rgb = saga.deepBlood;
 const coast = {
   deep: mix(saga.deepBlood, saga.blood, 0.42), offshore: saga.blood, bay: [142, 49, 70],
@@ -54,7 +55,16 @@ const palette: readonly (readonly Rgb[])[] = [
   water(saga.glacier),
   [[150, 52, 24], [162, 60, 26], [174, 68, 28], [186, 76, 30]],
 ];
-const frozen: Rgb = saga.frost;
+const wildIce: Rgb = [202, 172, 166];
+const wildPalette = [
+  earth([118, 66, 63]), earth([154, 88, 70]), earth([87, 53, 59]), water(coast.shallows),
+  earth([111, 83, 83]), earth([178, 126, 99]), water(coast.offshore), earth([83, 56, 68]),
+  earth([132, 70, 60]), earth([175, 148, 151]), earth([195, 169, 167]), palette[Terrain.Lava],
+];
+const homeCoast = { ...freshwater, surf: mix(saga.frost, saga.rime, .66) };
+const homeSea = water(homeCoast.offshore);
+type ShoreContour = (name: string, field: Sample, strength: number, shift?: Point) => ShapeNode;
+
 export type Tint = (climate: Climate) => Rgba;
 export interface Tinted {
   shape: ShapeNode;
@@ -77,25 +87,34 @@ function layer(map: TerrainMap, which: Layer): Sample {
     outside = which === Layer.Land ? -1 : 0;
   return (i, j) => i < 0 || i >= stride || j < 0 || j > bottom ? outside : data[j * stride + i];
 }
-function paintSea(iso: SceneNode, map: TerrainMap, tints: Tinted[], contour: ReturnType<typeof groundContours>): void {
+function paintSea(iso: SceneNode, map: TerrainMap, tints: Tinted[], contour: ReturnType<typeof groundContours>, shore: ShoreContour): void {
   const land = layer(map, Layer.Land);
   // The tide runs from deep wine to a pale rose on the strand. Each band drifts on its own loop.
-  const bands: [number, Rgb, number, number][] = [
-    [0.32, coast.deep, 0.08, 0.24],
-    [0.18, coast.offshore, 0.13, 0.2],
-    [0.09, coast.bay, 0.18, 0.17],
-    [0.04, coast.shallows, 0.22, 0.14],
-    [0.012, coast.surf, 0.26, 0.11],
-  ];
-  bands.forEach(([depth, color, freezes, reach], index) => {
-    const shape = contour(`sea-${depth}`, (i, j) => f(land(i, j) + f(depth)), 2, drop({ x: 0, y: 0 }));
-    tints.push({
-      shape,
-      color: (k) => opaque(mix(color, frozen, f(f(freezes) * k.frost))),
-      stroke: false,
-      drift: drift(Liquid.Water, f(reach), f(11 - index), index + 1),
-    });
-    iso.add(shape);
+  // Deep water under the statue shares the inlet's colour even where the shelf falls away.
+  for (const [edge, share] of [[.04, .18], [.23, .42], [.41, .72], [.62, 1]]) {
+    const water = shore('inlet-floor', () => 1, edge, drop({ x: 0, y: 0 }));
+    if (!water.commands.length) continue;
+    const color = mix(openSea, freshwater.deep, share);
+    tints.push({ shape: water, color: k => opaque(mix(color, saga.frost, .08 * k.frost)), stroke: false });
+    iso.add(water);
+  }
+  const bands = [
+    [0.32, 'deep', 0.08, 0.24], [0.18, 'offshore', 0.13, 0.2], [0.09, 'bay', 0.18, 0.17],
+    [0.04, 'shallows', 0.22, 0.14], [0.012, 'surf', 0.26, 0.11],
+  ] as const;
+  bands.forEach(([depth, ink, freezes, reach], index) => {
+    const field = (i: number, j: number) => f(land(i, j) + depth);
+    const shift = drop({ x: 0, y: 0 });
+    for (const [shape, color, frost] of [
+      [contour(`sea-${depth}`, field, 2, shift), coast[ink], wildIce],
+      [shore(`inlet-${depth}`, field, .18 + depth, shift), mix(coast[ink], homeCoast[ink], .45), wildIce],
+      [shore(`bay-${depth}`, field, .42 + depth, shift), homeCoast[ink], saga.frost],
+    ] as const) {
+      if (!shape.commands.length) continue;
+      tints.push({ shape, color: k => opaque(mix(color, frost, freezes * k.frost)), stroke: false,
+        drift: drift(Liquid.Water, f(reach), f(11 - index), index + 1) });
+      iso.add(shape);
+    }
   });
 }
 function paintCliffs(iso: SceneNode, map: TerrainMap, area?: TileRegion): void {
@@ -175,8 +194,9 @@ export function riverRibbon(river: River, half: (i: number) => number): ShapeNod
   }
   return shape;
 }
-export function groundColor(terrain: Terrain, shade: number, climate: Climate): Rgb {
-  let base = palette[terrain][shade];
+export function groundColor(terrain: Terrain, shade: number, climate: Climate, life = 0): Rgb {
+  const home = terrain === Terrain.Sea ? homeSea[shade] : palette[terrain][shade];
+  let base = mix(wildPalette[terrain][shade], home, life);
   const barren =
     terrain === Terrain.Ash ||
     terrain === Terrain.Frost ||
@@ -187,14 +207,24 @@ export function groundColor(terrain: Terrain, shade: number, climate: Climate): 
     base = mix(base, [58, 72, 44], f(f(0.2) * climate.summer));
     base = mix(base, [92, 70, 40], f(f(0.32) * climate.autumn));
   }
-  if (isWater(terrain)) return mix(base, frozen, f(f(0.55) * climate.frost));
+  if (isWater(terrain)) return mix(base, mix(wildIce, saga.frost, life), f(f(0.55) * climate.frost));
   if (terrain === Terrain.Lava) return base;
-  return mix(base, saga.rime, f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
+  return mix(base, mix(wildIce, saga.rime, life), f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
 }
 export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion): Tinted[] {
   const tints: Tinted[] = [];
   const bounded = groundContours(map, area);
-  paintSea(iso, map, tints, bounded);
+  const camp = map.camp?.();
+  const zone = camp && {
+    left: Math.max(Math.floor(camp.x - 24), area?.left ?? -2), right: Math.min(Math.ceil(camp.x + 24), area?.right ?? map.width() + 2),
+    top: Math.max(Math.floor(camp.y - 24), area?.top ?? -2), bottom: Math.min(Math.ceil(camp.y + 24), area?.bottom ?? map.height() + 2),
+  };
+  const shore: ShoreContour = (name, field, strength, shift) =>
+    camp && zone && zone.left < zone.right && zone.top < zone.bottom
+      ? bounded(`${name}:${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
+        shoreLife(camp, i / RESOLUTION, j / RESOLUTION) - strength), 2, shift, zone)
+      : new ShapeNode();
+  paintSea(iso, map, tints, bounded, shore);
   paintCliffs(iso, map, area);
   const land = layer(map, Layer.Land),
     elevation = layer(map, Layer.Elevation),
@@ -202,6 +232,7 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     beach = layer(map, Layer.Beach),
     shade = layer(map, Layer.Shade);
   const addTint = (shape: ShapeNode, color: Tint) => {
+    if (!shape.commands.length) return;
     tints.push({ shape, color, stroke: false });
     iso.add(shape);
   };
@@ -210,16 +241,21 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     (i, j) =>
       Math.min(sample(i, j), land(i, j));
   const tone =
-    (terrain: Terrain): Tint =>
+    (terrain: Terrain, life = 0): Tint =>
     (k) =>
-      opaque(groundColor(terrain, 1, k));
+      opaque(groundColor(terrain, 1, k, life));
   // Low ice shelves weld themselves to the blood shore. The outer faces end before the open water.
   const heat = layer(map, Layer.Heat);
-  addTint(bounded('shelf-edge', (i, j) => Math.min(.19 - heat(i, j), land(i, j) + .057)), () => opaque(saga.glacier));
-  addTint(bounded('shelf-rime', (i, j) => Math.min(.183 - heat(i, j), land(i, j) + .039)), () => opaque(saga.rime));
-  addTint(bounded('land', land), tone(Terrain.Grass));
-  addTint(bounded('meadow', onLand((i, j) => f(f(0.38) - moisture(i, j)))), tone(Terrain.Meadow));
-  addTint(bounded('forest', onLand((i, j) => f(moisture(i, j) - f(0.54)))), tone(Terrain.Forest));
+  addTint(bounded('shelf-edge', (i, j) => Math.min(.19 - heat(i, j), land(i, j) + .057)), () => opaque([133, 109, 121]));
+  addTint(bounded('shelf-rime', (i, j) => Math.min(.183 - heat(i, j), land(i, j) + .039)), () => opaque([207, 189, 181]));
+  const regionalGround = (name: string, field: Sample, terrain: Terrain) => {
+    addTint(bounded(name, field), tone(terrain));
+    for (const [edge, life] of [[.07, .28], [.32, .64], [.59, 1]])
+      addTint(shore(name, field, edge), tone(terrain, life));
+  };
+  regionalGround('land', land, Terrain.Grass);
+  regionalGround('meadow', onLand((i, j) => f(.38 - moisture(i, j))), Terrain.Meadow);
+  regionalGround('forest', onLand((i, j) => f(moisture(i, j) - .54)), Terrain.Forest);
   addTint(bounded('frost', onLand((i, j) => f(f(0.25) - heat(i, j)))), tone(Terrain.Frost));
   addTint(
     bounded('ash', onLand((i, j) => Math.min(f(heat(i, j) - f(0.62)), f(f(0.5) - moisture(i, j))))),
@@ -232,9 +268,9 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
   );
   // Ice runs in broad ledges, while the warmer ash shows through the cooled basalt around each flow.
   addTint(bounded('glacier-face', onLand((i, j) => Math.min(.19 - heat(i, j), elevation(i, j) - .64))),
-    () => opaque(saga.frost));
+    () => opaque([158, 135, 145]));
   addTint(bounded('glacier-crown', onLand((i, j) => Math.min(.175 - heat(i, j), elevation(i, j) - .72))),
-    () => opaque(saga.rime));
+    () => opaque([207, 189, 181]));
   const ridge = layer(map, Layer.Ridge);
   addTint(bounded('mountain', onLand((i, j) => Math.min(ridge(i, j), f(land(i, j) - f(0.1))))), tone(Terrain.Mountain));
   const limestone = (i: number, j: number) => Math.min(land(i, j) - .1, heat(i, j) - .25, .62 - heat(i, j), ridge(i, j));
@@ -257,10 +293,7 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     ),
     tone(Terrain.Mountain),
   );
-  addTint(
-    bounded('sand', onLand((i, j) => Math.min(f(f(0.05) - land(i, j)), f(beach(i, j) - f(0.45))))),
-    tone(Terrain.Sand),
-  );
+  regionalGround('sand', onLand((i, j) => Math.min(.05 - land(i, j), beach(i, j) - .45)), Terrain.Sand);
   // Wet sand follows the generated beach as a narrow ribbon at the waterline.
   addTint(
     bounded('wet-sand', onLand((i, j) => Math.min(f(.018 - land(i, j)), f(beach(i, j) - .45)))),
@@ -292,42 +325,38 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     bounded('lake-bank', (i, j) => f(lake(i, j) + f(0.025))),
     bank,
   );
-  addTint(bounded('lake', lake), water);
+  regionalGround('lake', lake, Terrain.Water);
   const deeper =
-    (color: Rgb): Tint =>
+    (color: Rgb, frost: Rgb): Tint =>
     (k) =>
-      opaque(mix(color, frozen, f(f(0.55) * k.frost)));
-  const depths: [number, Rgb][] = [
-    [0.03, freshwater.bay],
-    [0.08, freshwater.offshore],
-    [0.14, freshwater.deep],
-  ];
-  depths.forEach(([depth, color], index) => {
-    const shape = bounded(`lake-${depth}`, (i, j) => f(lake(i, j) - f(depth)));
-    tints.push({
-      shape,
-      color: deeper(color),
-      stroke: false,
-      drift: drift(Liquid.Water, f(0.07), f(9 + index), 11 + index),
-    });
-    iso.add(shape);
+      opaque(mix(color, frost, f(f(0.55) * k.frost)));
+  const depths = [[.03, 'bay'], [.08, 'offshore'], [.14, 'deep']] as const;
+  depths.forEach(([depth, ink], index) => {
+    const field = (i: number, j: number) => lake(i, j) - depth;
+    for (const [shape, color, frost] of [
+      [bounded(`lake-${depth}`, field), coast[ink], wildIce],
+      [shore(`lake-${depth}`, field, .35), freshwater[ink], saga.frost],
+    ] as const) {
+      if (!shape.commands.length) continue;
+      tints.push({ shape, color: deeper(color, frost), stroke: false, drift: drift(Liquid.Water, .07, 9 + index, 11 + index) });
+      iso.add(shape);
+    }
   });
   addTint(
     bounded('lake-ice', (i, j) => Math.min(lake(i, j), f(f(0.2) - heat(i, j)))),
     tone(Terrain.Ice),
   );
   const river = map.river();
-  for (const [extra, color] of [
-    [f(0.22), bank],
-    [0, water],
-  ] as const) {
-    const ribbon = riverRibbon(river, (i) => f(f(river.width[i] / 2) + extra));
-    tints.push({ shape: ribbon, color, stroke: false });
-    const cut = bounded('land', land);
-    cut.fill(255, 255, 255);
-    ribbon.clip(cut);
-    iso.add(ribbon);
-  }
+  const paintRiver = (half: (i: number) => number, wild: Tint, home: Tint, motion?: Drift) => {
+    for (const [cut, color] of [[bounded('land', land), wild], [shore('river-bank', land, .35), home]] as const) {
+      if (!cut.commands.length) continue;
+      const shape = riverRibbon(river, half);
+      tints.push({ shape, color, stroke: false, drift: motion });
+      iso.add(shape.clip(cut.fill(255, 255, 255)));
+    }
+  };
+  paintRiver(i => river.width[i] / 2 + .22, bank, k => opaque(mix(groundColor(Terrain.Sand, 1, k, 1), freshwater.shallows, .35)));
+  paintRiver(i => river.width[i] / 2, water, tone(Terrain.Water, 1));
   const inland = (p: Point) => {
     const pond = Math.min(f(map.value(Layer.Land, p) - f(0.12)), f(f(0.3) - map.value(Layer.Elevation, p)));
     return f(
@@ -335,14 +364,9 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
         Math.max(0, Math.min(1, f(-pond / f(0.03)))),
     );
   };
-  for (const [share, color, salt] of [
-    [f(0.55), depths[0][1], 15],
-    [f(0.25), depths[1][1], 16],
-  ] as const) {
-    const shape = riverRibbon(river, (i) => f(f(f(river.width[i] / 2) * share) * inland(river.path[i])));
-    tints.push({ shape, color: deeper(color), stroke: false, drift: drift(Liquid.Water, f(0.06), 7, salt) });
-    iso.add(shape);
-  }
+  for (const [share, ink, salt] of [[.55, 'bay', 15], [.25, 'offshore', 16]] as const)
+    paintRiver(i => river.width[i] / 2 * share * inland(river.path[i]), deeper(coast[ink], wildIce),
+      deeper(freshwater[ink], saga.frost), drift(Liquid.Water, .06, 7, salt));
   return tints;
 }
 export function tintGround(tints: Tinted[], climate: Climate): void {

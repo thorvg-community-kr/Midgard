@@ -166,6 +166,8 @@ describe('drawing roads on rocky ground', () => {
     const app = controls(town), path = draw(app, hand(app, route, 0));
     expect(town.canBuildRoad(path)).toMatchObject({ ok: true, reason: '' });
     expect(deposit(map, x, y)).toBe(true);
+    const other = town.people().find(p => !p.inventory.some(slot => slot?.item === 'camp-shovel'))!;
+    other.inventory[0] = { item: 'camp-shovel', quantity: 1 };
     const stone = town.stock().stone;
     expect(town.buildRoad(path)).toBe(true);
     expect(town.stock().stone).toBe(stone);

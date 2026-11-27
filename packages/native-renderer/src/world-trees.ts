@@ -10,9 +10,10 @@ import type { Climate } from '../../engine/src/climate';
 import { Rect } from '../../native-ui/src/types';
 import { identity, SceneNode, ShapeNode } from './paint';
 import { depositPaint } from './mining-stone';
-import { TreeBatch, TreeKind, treeAt } from './tree-painter';
+import { TreeBatch, TreeKind, treeAt, type Tree } from './tree-painter';
+import { mix } from './vector-paint';
 import { registerLeafCrown } from './wind-leaves';
-import { formationAt, limestone, outcropShapes } from './first-land-scenery';
+import { formationAt, limestone, outcropShapes, skullSite } from './first-land-scenery';
 import { PeakBatch, peakAt } from './mountain-peaks';
 import { WorldRendererState } from './world-renderer-state';
 import { registerDepth, viewRect } from './world-depth';
@@ -67,7 +68,7 @@ export function buildTreeRow(
     at: Point,
     key: string,
     shapes: ShapeNode[],
-    kind?: TreeKind,
+    tree?: Tree,
     ref: WorldObjectRef | null = null,
   ) => {
     const scene = new SceneNode(),
@@ -84,32 +85,38 @@ export function buildTreeRow(
       body: [scene],
       foot: { ...at },
       ellipse: ref?.kind === 'rock' ? { rx: body.w * 0.54, ry: body.w * 0.20 }
-        : kind !== undefined ? { rx: 7, ry: 3 } : { rx: 9, ry: 4 },
+        : tree ? { rx: 7, ry: 3 } : { rx: 9, ry: 4 },
     });
     if (ref?.kind === 'tree' || ref?.kind === 'rock')
       registerResourceHit(scene, ref.kind, ref.id, ref.instanceIndex ?? 0, at);
-    if (kind !== undefined) {
+    if (tree) {
       s.rowCanopies[row].push(scene);
       canopyBases.set(scene, project(at.x, at.y).y);
-      if (kind === TreeKind.Fir) registerLeafCrown(scene, at, body);
+      if (tree.kind === TreeKind.Fir) registerLeafCrown(scene, at, body, tree.shoreLife);
     }
   };
+  const skull = skullSite(map);
   for (let x = Math.max(0, row - map.height() + 1); x <= Math.min(row, map.width() - 1); x++) {
     const y = row - x,
       tile = map.at(x, y);
     for (let i = 0; i < tile.trees; i++) {
       if (sprouting(s, y * map.width() + x, i)) continue;
       const tree = treeAt(map, x, y, i),
-        batch = new TreeBatch(climate);
+        batch = new TreeBatch(climate, tree.shoreLife);
       batch.add(tree);
-      append(tree.foot, `tree:${x}:${y}:${i}`, batch.finish(project(tree.foot.x, tree.foot.y).y), tree.kind, {
+      append(tree.foot, `tree:${x}:${y}:${i}`, batch.finish(project(tree.foot.x, tree.foot.y).y), tree, {
         kind: 'tree',
         id: y * map.width() + x,
         instanceIndex: i,
       });
     }
-    const peak = peakAt(map, x, y);
-    const form = formationAt(map, x, y, peak);
+    const base = skull && Math.floor(skull.x) === x && Math.floor(skull.y) === y;
+    const offsetX = skull ? (x - y - skull.x + skull.y) * 32 : 0;
+    const offsetY = skull ? (x + y + 1 - skull.x - skull.y) * 16 : 0;
+    const inCranium = skull && Math.abs(offsetX) < 174 && offsetY > -75 && offsetY < 36;
+    if (base) append(skull, 'fossil:skull', outcropShapes('skull', skull, 425, false));
+    const peak = inCranium ? undefined : peakAt(map, x, y);
+    const form = inCranium ? 'buried' : formationAt(map, x, y, peak);
     if (form === 'limestone' && peak) {
       const west = peak.foot.x / map.width() - peak.foot.y / map.height() > -.06;
       append(peak.foot, `bed:${x}:${y}`, limestone(peak, west));
@@ -227,7 +234,7 @@ export function sprout(
     return;
   const paint = new SceneNode(),
     body = new SceneNode(),
-    batch = new TreeBatch(climate);
+    batch = new TreeBatch(climate, tree.shoreLife);
   batch.add(tree);
   const shapes = batch.finish(foot.y);
   for (const shape of shapes) body.add(shape);
@@ -241,7 +248,7 @@ export function sprout(
       1,
     );
   }
-  leaves.fill(126, 156, 98).opacity(0);
+  leaves.fill(...mix([150, 84, 68], [126, 156, 98], tree.shoreLife ?? 1)).opacity(0);
   paint.add(leaves).add(body);
   // A grown tree is taller than the default culling box.
   registerDepth(paint, tree.foot, `sprout:${x}:${y}:${index}`, shapesBounds(shapes));
@@ -338,7 +345,7 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
       continue;
     const paint = new SceneNode(),
       body = new SceneNode(),
-      batch = new TreeBatch(town.climate());
+      batch = new TreeBatch(town.climate(), tree.shoreLife);
     batch.add(tree);
     const shapes = batch.finish(pivot.y),
       standing = shapesBounds(shapes),

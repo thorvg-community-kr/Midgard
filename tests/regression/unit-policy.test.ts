@@ -58,7 +58,7 @@ function road(town: Town) {
 }
 describe('resident automatic policy', () => {
   it('selects a road before an unfinished building', () => {
-    const town=fixture(), p=town.people()[0], r=road(town);
+    const town=fixture('camp-shovel'), p=town.people()[0], r=road(town);
     const b=new Building(town.nextId++, Structure.Tent, point(32,34),0,0);b.progress=0;town.placed.push(b);
     town.scheduleAutomatic(p);
     expect(p.task).toBe(Activity.Roadwork);expect(p.taskSite).toBe(r.id);
@@ -69,7 +69,7 @@ describe('resident automatic policy', () => {
     expect(p.autoMode).toBe(true);expect(p.ordered).toBe(false);expect(p.task).not.toBe(Activity.Moving);
   });
   it.each([1, 5])('waits at the clicked ground for 1.5 play seconds before taking work at %i×', (speed) => {
-    const town = fixture(), p = town.people()[0], goal = point(36, 34);
+    const town = fixture('camp-shovel'), p = town.people()[0], goal = point(36, 34);
     const site = road(town);
     town.orderMove([p.id], goal);
     expect(p.ordered).toBe(true);
@@ -86,7 +86,7 @@ describe('resident automatic policy', () => {
     expect(p.taskSite).toBe(site.id);
   });
   it('preserves the remaining wait through a save and a speed change', () => {
-    const town = fixture(), p = town.people()[0], site = road(town);
+    const town = fixture('camp-shovel'), p = town.people()[0], site = road(town);
     town.orderMove([p.id], point(36, 34));
     for (let frame = 0; frame < 1200 && p.ordered; ++frame) town.advance(5 / 60, 1 / 60);
     for (let frame = 0; frame < 45; ++frame) town.advance(5 / 60, 1 / 60);
@@ -128,7 +128,7 @@ describe('resident automatic policy', () => {
     expect(p.food).toBeLessThan(.25);
   });
   it('prioritizes a new road over ordinary hunger and thirst', () => {
-    const town=fixture(),p=town.people()[0],r=road(town);p.food=.2;p.hydration=.2;
+    const town=fixture('camp-shovel'),p=town.people()[0],r=road(town);p.food=.2;p.hydration=.2;
     town.scheduleAutomatic(p);expect(p.task).toBe(Activity.Roadwork);expect(p.taskSite).toBe(r.id);
   });
   it('keeps hydration above the thirsty threshold for at least three days', () => {
@@ -198,7 +198,7 @@ describe('resident automatic policy', () => {
     const goal={...p.goal};step(town,5);expect(p.goal).toEqual(goal);expect(farm.workedSeconds).toBeGreaterThan(3);
   });
   it('finishes a connected extension from an unfinished parent, including its reverse half', () => {
-    const town=fixture('hammer'),p=town.people()[0];
+    const town=fixture('shovel','hammer'),p=town.people()[0];
     expect(town.buildRoad([sharpAnchor(point(31.2,30)),sharpAnchor(point(42,30))])).toBe(true);
     const parent=town.roads().roads().at(-1)!;
     expect(town.buildRoad([sharpAnchor(point(38,25)),sharpAnchor(point(38,38))])).toBe(true);
@@ -208,7 +208,7 @@ describe('resident automatic policy', () => {
     expect(parent.built).toBeGreaterThan(.6);expect(child.built,JSON.stringify({activity:Activity[p.activity],target:p.target,position:p.position,front:child.workPoint()})).toBe(1);
   });
   it('fetches distant paving materials beyond Camp reach and finishes the extension', () => {
-    const town=fixture(),p=town.people()[0];
+    const town=fixture('camp-shovel'),p=town.people()[0];
     expect(town.buildRoad([sharpAnchor(point(31.2,30)),sharpAnchor(point(45,30))])).toBe(true);
     const parent=town.roads().roads().at(-1)!;parent.built=1;
     expect(town.buildRoad([sharpAnchor(point(45,30)),sharpAnchor(point(52,30))])).toBe(true);
@@ -219,7 +219,7 @@ describe('resident automatic policy', () => {
     expect(fetched).toBe(true);expect(child.paved,JSON.stringify({activity:Activity[p.activity],position:p.position,material:child.materials})).toBe(true);
   });
   it('mines missing paving stone, returns to the distant road and completes it', () => {
-    const town=fixture(),p=town.people()[0];town.stock().stone=0;
+    const town=fixture('camp-shovel'),p=town.people()[0];town.stock().stone=0;
     expect(town.buildRoad([sharpAnchor(point(31.2,30)),sharpAnchor(point(45,30))])).toBe(true);
     town.roads().roads().at(-1)!.built=1;
     expect(town.buildRoad([sharpAnchor(point(45,30)),sharpAnchor(point(52,30))])).toBe(true);
@@ -257,7 +257,7 @@ describe('resident automatic policy', () => {
     expect(distance(p.position,point(40,37.5))).toBeLessThan(.3);
   });
   it('lets two road workers finish without occupying one identical work position', () => {
-    const town=fixture('hammer'),p=town.people()[0],other=copyNative(p);other.id=1;other.position=add(p.position,point(.5,0));town.folk.push(other);
+    const town=fixture('shovel'),p=town.people()[0],other=copyNative(p);other.id=1;other.position=add(p.position,point(.5,0));town.folk.push(other);
     const r=road(town);town.orderRoadwork([p.id,other.id],r.id);
     let separated=false;
     for(let i=0;i<600&&r.built<1;++i){town.advance(.1);if(p.activity===Activity.Roadwork&&other.activity===Activity.Roadwork)separated ||= distance(p.position,other.position)>.3;}
@@ -322,7 +322,7 @@ describe('resident automatic policy', () => {
     expect(p.job).toBe(mill.id);expect(p.task).toBe(Activity.Working);
   });
   it('returns to a partial bridge front after gathering the next material load', () => {
-    const town=fixture('hammer','axe'),p=town.people()[0];town.stock().wood=town.stock().stone=0;
+    const town=fixture('shovel','axe'),p=town.people()[0];town.stock().wood=town.stock().stone=0;
     town.map().stream={path:[point(38.5,25),point(38.5,35)],width:[3,3]};
     for(let y=25;y<=35;++y)for(let x=37;x<=39;++x)town.map().at(x,y).terrain=Terrain.Water;
     town.map().at(34,32).trees=4;
@@ -337,7 +337,7 @@ describe('resident automatic policy', () => {
     expect(bridge.built,JSON.stringify(states.slice(-12))).toBe(1);
   });
   it('finishes the entire chosen prerequisite road before resuming the building', () => {
-    const town=fixture('hammer'),p=town.people()[0];
+    const town=fixture('shovel','hammer'),p=town.people()[0];
     expect(town.buildRoad([sharpAnchor(point(31.2,30)),sharpAnchor(point(42,30))])).toBe(true);
     const lane=town.roads().roads().at(-1)!,site=new Building(1,Structure.Tent,point(36,31.1),0,0);
     site.progress=0;town.placed.push(site);p.task=Activity.Building;p.taskSite=site.id;p.ordered=false;
@@ -347,7 +347,7 @@ describe('resident automatic policy', () => {
     expect(firstBuildingAt).toBe(1);expect(lane.built).toBe(1);expect(site.built()).toBe(true);
   });
   it('global parent and bridge requests retain their targets through gathering and delivery', () => {
-    const town=fixture('hammer','axe'),p=town.people()[0],other=copyNative(p);other.id=1;other.position=add(p.position,point(.5,0));town.folk.push(other);
+    const town=fixture('shovel','axe'),p=town.people()[0],other=copyNative(p);other.id=1;other.position=add(p.position,point(.5,0));town.folk.push(other);
     town.stock().wood=town.stock().stone=0;
     town.map().stream={path:[point(38.5,25),point(38.5,35)],width:[3,3]};
     for(let y=25;y<=35;++y)for(let x=37;x<=39;++x)town.map().at(x,y).terrain=Terrain.Water;
@@ -411,7 +411,7 @@ describe('resident automatic policy', () => {
   });
   for (const kind of ['lay', 'pave', 'repair'] as const)
     it(`returns to Auto after a direct ${kind} road command issued from Auto OFF`, () => {
-      const town=fixture(),p=town.people()[0],r=road(town);
+      const town=fixture('camp-shovel'),p=town.people()[0],r=road(town);
       if(kind!=='lay'){r.built=1;town.roadChanged();}
       if(kind==='pave')expect(town.pave(r.id)).toBe(true);
       if(kind==='repair')r.wear=.5;

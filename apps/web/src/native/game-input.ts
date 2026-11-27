@@ -25,6 +25,7 @@ import {
 import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
 import type { RoadPath } from '../../../../packages/engine/src/road-network';
 import { Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { roadShovel } from '../../../../packages/engine/src/equipment';
 import type { Check } from '../../../../packages/engine/src/town-models';
 import { buildingUnlock, toolAvailable } from '../../../../packages/engine/src/settlement-progression';
 import { Activity } from '../../../../packages/engine/src/person';
@@ -131,6 +132,16 @@ export function roadDraft(this: GameInputApp): RoadPath {
     toScreen: (world) => this.toScreen(world),
   });
 }
+export const shovelNeeded = 'Road work needs a resident with a shovel.';
+function assignRoadCrew(app: GameInputApp, id: number, crew: number[]): void {
+  if (crew.length) {
+    if (crew.some(worker => roadShovel(app.town.person(worker)!))) app.town.orderRoadwork(crew, id);
+    else app.status = shovelNeeded;
+  } else {
+    app.queueWork(Activity.Roadwork, id);
+    if (!app.town.people().some(p => isPlayerResident(p) && roadShovel(p))) app.status = shovelNeeded;
+  }
+}
 export function finishRoad(this: GameInputApp): void {
   if (!this.roadPress) return;
   const path = this.roadDraft(),
@@ -147,12 +158,10 @@ export function finishRoad(this: GameInputApp): void {
     this.status = check.reason;
     return;
   }
-  const id = this.town.roads().roads().at(-1)!.id;
-  if (controllableIds(this.town, this.crew).length)
-    this.town.orderRoadwork(controllableIds(this.town, this.crew), id);
-  else this.queueWork(Activity.Roadwork, id);
+  const id = this.town.roads().roads().at(-1)!.id, crew = controllableIds(this.town, this.crew);
   this.cue(Cue.Place);
   this.selectTool(Tool.Select);
+  assignRoadCrew(this, id, crew);
 }
 export function plan(this: GameInputApp): Plan {
   const touchPlacement =
@@ -530,9 +539,7 @@ export function press(this: GameInputApp): void {
       const id = this.hoveredRoad(),
         check = this.town.canPave(id);
       if (!this.town.pave(id)) this.status = check.reason;
-      else if (controllableIds(this.town, this.crew).length)
-        this.town.orderRoadwork(controllableIds(this.town, this.crew), id);
-      else this.queueWork(Activity.Roadwork, id);
+      else assignRoadCrew(this, id, controllableIds(this.town, this.crew));
       return;
     }
     case Tool.Farm:

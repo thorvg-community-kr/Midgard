@@ -174,7 +174,7 @@ describe('what each station level makes', () => {
     for (const [i, school] of [Structure.TrainingYard, Structure.Watchtower, Structure.MageTower].entries())
       town.placed.push(new Building(town.nextId++, school, point(24, 18 + 3 * i), 0, 0));
     Object.assign(town.stock(), new Resources(100, 100, 100, 0, 0, 0, 50, 50));
-    Object.assign(town.stock(), { hides: 5, ironIngot: 5, embersteel: 5, boundFrostwood: 5 });
+    Object.assign(town.stock(), { hides: 5, bones: 6, ironIngot: 5, embersteel: 5, boundFrostwood: 5 });
     a.level = 7;
     for (const item of itemCatalog.filter((i) => i.workshop === Structure.Workbench || i.workshop === Structure.Weaponsmith)) {
       const station = item.workshop === Structure.Workbench ? bench : smith,

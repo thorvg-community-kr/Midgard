@@ -102,7 +102,7 @@ function strokeIntersects(line: readonly Point[], halfWidth: number, polygon: re
   }
   return false;
 }
-function visibleSpans(line: readonly Point[], town: Town): Point[][] {
+function visibleSpans(line: readonly Point[], visible: (p: Point) => boolean): Point[][] {
   const spans: Point[][] = [];
   let run: Point[] = [];
   const end = () => {
@@ -115,7 +115,7 @@ function visibleSpans(line: readonly Point[], town: Town): Point[][] {
       steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4));
     for (let n = 0; n <= steps; n++) {
       const p = point(a.x + ((b.x - a.x) * n) / steps, a.y + ((b.y - a.y) * n) / steps);
-      if (!town.map().revealed(p)) end();
+      if (!visible(p)) end();
       else if (!run.length || p.x !== run[run.length - 1].x || p.y !== run[run.length - 1].y) run.push(p);
     }
   }
@@ -174,7 +174,7 @@ export class WorldPicker {
     this.lookup = 'fresh';
     this.buckets.clear();
     this.geometries.clear();
-    this.syncExploration(town);
+    if (!this.liveFog()) this.syncExploration(town);
     let rank = 0;
     const layer = (root: SceneNode) => {
       for (const paint of root.children) {
@@ -371,8 +371,12 @@ export class WorldPicker {
     this.knownFeet.set(source, { x, y, revealed, revision: this.sightRevision });
     return revealed;
   }
+  private liveFog(): boolean {
+    const s = this.state;
+    return s.fogged && !s.mistLifted && !s.sceneView && !s.editorView;
+  }
   private eligible(town: Town, source: PickSource, alpha: number, presenting = false): boolean {
-    if (!alpha) return false;
+    if (!alpha || (this.liveFog() && this.state.currentVisibility.sample(source.foot) < 119)) return false;
     const ref = source.ref;
     if (ref?.kind === 'landmark' && ref.id === 0) return !!town.map().giant();
     if (ref?.kind === 'person') {
@@ -389,9 +393,9 @@ export class WorldPicker {
       return !!p && p.health > 0 && !p.insideLair && this.state.currentVisibility.sample(p.position) >= 119;
     }
     // With zero or one sight, a direct check costs less than a cache lookup.
-    const revealed = presenting && this.sightValues.length > 3
+    const revealed = this.liveFog() || (presenting && this.sightValues.length > 3
       ? this.knownFoot(town, source)
-      : town.map().revealed(source.foot);
+      : town.map().revealed(source.foot));
     if (!revealed) return false;
     if (ref?.kind === 'tree') {
       const x = ref.id % town.map().width(),
@@ -572,13 +576,14 @@ export class WorldPicker {
   }
   private roadSpans(town: Town): RoadSpan[] {
     const revision = town.roadRevision(),
-      sight = this.state.exploredVisibility.revision();
+      sight = this.liveFog() ? this.state.currentVisibility.revision() : -1 - this.sightRevision;
     if (
       this.roadCache?.town === town &&
       this.roadCache.revision === revision &&
       this.roadCache.sight === sight
     )
       return this.roadCache.spans;
+    const visible = this.liveFog() ? (p: Point) => this.state.currentVisibility.sample(p) >= 119 : (p: Point) => town.map().revealed(p);
     const spans: RoadSpan[] = [];
     town
       .roads()
@@ -590,7 +595,7 @@ export class WorldPicker {
         if (road.built <= 0) laid = [];
         const paved = road.paved ? 1 : road.paving >= 0 ? road.paving : 0;
         const append = (line: Point[], width: number, pass: number) => {
-          for (const span of visibleSpans(line, town))
+          for (const span of visibleSpans(line, visible))
             spans.push({ id: road.id, line: span, width, pass, order });
         };
         append(

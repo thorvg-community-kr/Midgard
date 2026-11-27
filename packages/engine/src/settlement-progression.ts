@@ -9,7 +9,7 @@ import { belongsToFaction } from './faction';
 import { f32 } from './numeric';
 import { sealProgress } from './gate-seals';
 import { Activity, Calling, Role, type Person } from './person';
-import { carriedTools, equippedItem, itemSpec, madeFrom, productItem, upgradeCost } from './equipment';
+import { carriedTools, equippedItem, itemSpec, madeFrom, productItem, roadShovel, upgradeCost } from './equipment';
 import { stationLevel } from './craft-stations';
 import { craftOrder, orderItem, orderSeconds } from './craft-orders';
 import type { Building } from './town-models';
@@ -285,6 +285,11 @@ function questReached(town: Town, index: number): boolean {
 const staked = (town: Town, kind: Structure): boolean =>
   town.buildings().some((b) => b.kind === kind && belongsToFaction(b, town.controlFaction));
 function introduction(town: Town, kind: Structure): UnlockRequirement | null {
+  // A shore that lost its only shovel, including an older settlement, can make a replacement.
+  if (kind === Structure.Workbench && completedFacility(town, Structure.Camp)) {
+    const residents = ownResidents(town);
+    if (residents.length && !residents.some(roadShovel)) return null;
+  }
   if (kind === Structure.Well && [Structure.Farm, Structure.ChickenCoop, Structure.Cowshed].some(
     producer => completedFacility(town, producer),
   )) return null;

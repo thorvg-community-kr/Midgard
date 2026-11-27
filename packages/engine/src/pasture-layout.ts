@@ -1,4 +1,5 @@
 import { Structure } from './building-catalog';
+import { coverDeposits } from './mining';
 import { area, selfIntersects, type Outline } from './geometry';
 import { pastureRules, livestockRecipe, roomOnPasture } from './pasture-geometry';
 import { footBlockedBy } from './person-collision';
@@ -41,5 +42,6 @@ export function layPasture(this: Town, kind: Structure, drawn: Outline): boolean
   const { check, house, pasture } = this.pastureLayout(kind, drawn);
   if (!check.ok || !house || !this.place(kind, house.center, house.angle)) return false;
   this.placed[this.placed.length - 1].pasture = pasture;
+  coverDeposits(this.world, pasture);
   return true;
 }

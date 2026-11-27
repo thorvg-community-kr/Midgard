@@ -10,11 +10,6 @@ function scene(zoom = 1, seconds = 0): MistInput {
     h = 720 / zoom;
   return {
     sights: [{ center: eye, radius: 8.5 }],
-    // The explored map's own falloff: whole to seven tenths of the stamp, gone at its rim.
-    explored: (x, y) => {
-      const u = Math.hypot(x - eye.x, y - eye.y) / 9.5;
-      return u <= 0.7 ? 255 : u <= 0.86 ? 255 - ((u - 0.7) * 145) / 0.16 : u < 1 ? 110 - ((u - 0.86) * 110) / 0.14 : 0;
-    },
     area: { x: -16, y: -16, w: 132, h: 132 },
     view: [at.x - w / 2, at.y - h / 2, w, h],
     zoom,
@@ -53,41 +48,33 @@ describe('the mist of the unknown', () => {
       let checked = 0;
       for (let y = 22; y < 58; y += 0.5)
         for (let x = 22; x < 58; x += 0.5) {
-          if (input.explored(x, y) > 0 || !seen(input, x, y)) continue;
+          if (Math.hypot(x - 40, y - 40) < 9.5 || !seen(input, x, y)) continue;
           ++checked;
           expect(bands.covers('bank', x, y), `(${x}, ${y}) at zoom ${zoom}`).toBe(true);
         }
       expect(checked).toBeGreaterThan(100);
     }
   });
-  it('tints land that was seen and is out of sight now, without hiding it', () => {
-    const input = scene(1, 5);
-    // Everything round the eye has been walked over before.
-    input.explored = () => 255;
-    const bands = new MistField();
-    bands.build(input);
-    for (const p of ring(14)) {
-      expect(bands.covers('veil', p.x, p.y)).toBe(true);
-      expect(bands.covers('bank', p.x, p.y)).toBe(false);
-    }
+  it('closes over the previous position as soon as a source moves', () => {
+    const input = scene(), field = new MistField();
+    field.build(input);
+    expect(field.covers('bank', 40, 40)).toBe(false);
+    field.build({ ...input, sights: [{ center: { x: 55, y: 40 }, radius: 8.5 }] });
+    expect(field.depth('bank', 40, 40)).toBe(1);
+    expect(field.covers('bank', 55, 40)).toBe(false);
   });
   it('draws the mist as a soft picture that agrees with what stands in it', () => {
-    // A dot of the picture is a corner of the grid. Its strength there: none in sight, all on unknown land,
-    // the tint's own on land only remembered; and half way where a thing changes from plain to dimmed or gone.
-    const eye = { x: 40, y: 40 };
     for (const zoom of [1.7, 1, 0.5]) {
       const input = scene(zoom, 9),
         field = new MistField();
-      input.explored = (x, y) => (Math.hypot(x - eye.x, y - eye.y) < 21.5 ? 255 : 0);
       field.build(input);
       const { x: left, y: top, columns, rows, cell } = field.frame(),
         strength = (x: number, y: number) =>
           field.pixels[(Math.round((y - top) / cell) * columns + Math.round((x - left) / cell)) * 4 + 3];
       expect(field.pixels).toHaveLength(columns * rows * 4);
-      // The eye's own ground is clear; well out of sight on known land the tint; on unknown land the black.
       expect(strength(40, 40)).toBe(0);
       if (zoom <= 1) {
-        expect(strength(40 + 16, 40)).toBe(218);
+        expect(strength(40 + 16, 40)).toBe(255);
         expect(strength(40 + 26, 40)).toBe(255);
       }
       // The edge is soft: between clear and full the strength climbs over several corners, never in one leap.
@@ -101,25 +88,12 @@ describe('the mist of the unknown', () => {
       expect(field.depth('bank', 400, 400)).toBeNaN();
     }
   });
-  it('keeps the bank off a place known for good', () => {
-    // Fourteen tiles from the eye nothing has been seen: the bank lies there, unless a found gate stands there.
-    const gate = { x: 54, y: 40 },
-      plain = new MistField(),
-      found = new MistField();
-    plain.build(scene(1, 3));
-    found.build({ ...scene(1, 3), known: [{ center: gate, radius: 3 }] });
-    expect(plain.covers('bank', gate.x, gate.y)).toBe(true);
-    expect(found.covers('bank', gate.x, gate.y)).toBe(false);
-    expect(found.depth('bank', gate.x, gate.y)).toBeLessThanOrEqual(0);
-    // It is remembered land there, not daylight.
-    expect(found.covers('veil', gate.x, gate.y)).toBe(true);
-  });
-  it('keeps all visible ground and remembered openings inside the region sent to the GPU', () => {
+  it('keeps all ground seen by either source inside the region sent to the GPU', () => {
     for (const zoom of [1.4, 0.5, 0.3]) {
       const field = new MistField(), input = scene(zoom, 6);
-      field.build({ ...input, sights: [], explored: () => 0 });
+      field.build({ ...input, sights: [] });
       expect(field.clearGround).toBeNull();
-      field.build({ ...input, known: [{ center: { x: 53, y: 40 }, radius: 3 }] });
+      field.build({ ...input, sights: [...input.sights, { center: { x: 53, y: 40 }, radius: 3 }] });
       const box = field.clearGround!;
       let open = 0;
       for (let y = 12; y < 70; y += 0.73)

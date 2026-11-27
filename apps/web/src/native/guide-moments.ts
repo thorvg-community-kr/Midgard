@@ -3,14 +3,15 @@
 import type { Town } from '../../../../packages/engine/src/town';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { centroid } from '../../../../packages/engine/src/geometry';
-import { Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { Product, Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { Calling, TreeWorkKind, type Monster, type Person, type TreeWorkEvent } from '../../../../packages/engine/src/person';
 import { isWater } from '../../../../packages/engine/src/world-types';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../../../packages/engine/src/combat-events';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { Season } from '../../../../packages/engine/src/town-models';
 import { isPlayerBuilding, isPlayerResident } from '../../../../packages/engine/src/faction';
-import { burdenFrom, carriedWeight } from '../../../../packages/engine/src/carried-resources';
+import { harvestProduct } from '../../../../packages/engine/src/harvest-material';
+import { burdenFrom, carriedWeight, heldAmount } from '../../../../packages/engine/src/carried-resources';
 import { carriedTools, equipmentSlots, equippedItem } from '../../../../packages/engine/src/equipment';
 import { gateSealed, sealProgress, sealable } from '../../../../packages/engine/src/gate-seals';
 import { completedFacility, deedCount } from '../../../../packages/engine/src/settlement-progression';
@@ -83,8 +84,13 @@ const gateOf = (index: number): WorldObjectRef => ({ kind: 'dungeon', id: index 
 const beast = (id: number): WorldObjectRef => ({ kind: 'monster', id });
 /** The renderer's landmarks: Odin's statue, Fire Mountain, Hvergelmir, Thor. */
 const landmark = (id: 0 | 1 | 2 | 3): WorldObjectRef => ({ kind: 'landmark', id });
-const felled = (scan: GuideScan, kind: TreeWorkKind) => {
-  const e = scan.trees.find((event) => event.kind === kind && resident(scan.town, event.person));
+const felled = (scan: GuideScan, kind: TreeWorkKind, product?: Product) => {
+  const e = scan.trees.find((event) => {
+    if (event.kind !== kind || !resident(scan.town, event.person)) return false;
+    if (product === undefined) return true;
+    const map = scan.town.map(), x = event.cell % map.width(), y = Math.floor(event.cell / map.width());
+    return map.inside(x, y) && harvestProduct(map, x, y, true) === product;
+  });
   return e ? { at: e.worker } : null;
 };
 const notice = (scan: GuideScan, pattern: RegExp) => scan.notices.find((text) => pattern.test(text));
@@ -134,7 +140,7 @@ const moments: GuideMoment[] = [
   {
     key: 'stone',
     title: 'The first stone is broken',
-    spot: (scan) => felled(scan, TreeWorkKind.Shatter),
+    spot: (scan) => felled(scan, TreeWorkKind.Shatter, Product.Stone),
     met: (town) => town.stock().stone > 0 || completedFacility(town, Structure.Quarry),
   },
   {
@@ -151,8 +157,10 @@ const moments: GuideMoment[] = [
   {
     key: 'bones',
     title: 'Bones',
-    spot: (scan) => (bones(scan.town) > 0 ? { at: null } : null),
-    met: (town) => bones(town) > 0 || town.chronicle.monstersSlain > 0,
+    text: () => ['Gather exposed ribs or hunt for bones. The smithy makes bone weapons and shields.'],
+    spot: (scan) => felled(scan, TreeWorkKind.Shatter, Product.Bones) ?? (bones(scan.town) > 0 ? { at: null } : null),
+    met: (town) => bones(town) > 0 || town.chronicle.monstersSlain > 0 ||
+      residents(town).some(p => heldAmount(p, Product.Bones) > 0),
   },
   {
     key: 'burden',

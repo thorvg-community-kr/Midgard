@@ -17,6 +17,7 @@ import {
 import { Activity, Person, Role, TreeWorkKind } from './person';
 import { footBlockedBy } from './person-collision';
 import { canControl } from './faction';
+import { addInventory, roadShovel } from './equipment';
 import { finishRanchOrder, isRanchHarvest } from './livestock';
 import type { Town } from './town';
 import { canClear, clearNow, clearTargetAt } from './town-clearing';
@@ -452,7 +453,15 @@ export function place(this: ConstructionTown, kind: Structure, center: Point, an
   item.materials.required = spec.cost.clone();
   this.placed.push(item);
   coverDeposits(this.world, item.footprint());
-  if (kind === Structure.Camp) this.foundSettlement(item.id);
+  if (kind === Structure.Camp) {
+    const first = !this.villages.some(v => v.faction === this.controlFaction);
+    this.foundSettlement(item.id);
+    if (first) {
+      const residents = this.folk.filter(p => canControl(p, this.controlFaction))
+        .sort((a, b) => distance(a.position, center) - distance(b.position, center) || a.id - b.id);
+      if (!residents.some(roadShovel)) residents.some(p => addInventory(p, 'camp-shovel'));
+    }
+  }
   this.reserveConstructionMaterials(Activity.Building, item.id);
   this.reveal(center.x, center.y, f32(7 + spec.size));
   ++this.changes;
@@ -670,6 +679,7 @@ export function plantField(this: ConstructionTown, outline: Outline): boolean {
   field.faction = this.controlFaction;
   field.tilled = 0;
   this.farmland.push(field);
+  coverDeposits(this.world, outline);
   ++this.changes;
   return true;
 }

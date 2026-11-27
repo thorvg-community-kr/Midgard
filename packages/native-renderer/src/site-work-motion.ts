@@ -34,27 +34,35 @@ export function scatterSoil(parts: PersonParts, phase: number, x: number, y: num
   });
 }
 
-/** A shovel enters nearly upright, rocks back against the soil, then carries the loosened earth up. */
+// Blade tip in ground space, shaft angle, weight on the front foot.
+const spadeStroke = [
+  [0,     8.2, -2.6, .68, .24],
+  [.26,   7.3, -3.7, .79, .08],
+  [.5,    8.1,   .1, .96, 1],
+  [.71,   8.1,   .1, .73, .83],
+  [.84,   9.7, -2.9, .52, .28],
+  [1,     8.2, -2.6, .68, .24],
+] as const;
+/** The edge stays planted while the handle levers back. Both hands move with the haft on the lift. */
 export function animateSpade(parts: PersonParts, phase: number): void {
-  const push = press(phase),
-    scoop = Math.sin(tau * phase),
-    upper = -0.72 - 0.27 * scoop,
-    elbow = -1.05 + 0.68 * push,
-    wrist = 0.08 + 0.19 * scoop,
-    grip = 3.08,
-    pose = {
-      upper,
-      elbow,
-      direction: toolRestAngle + grip + upper + elbow + wrist,
-      lean: 0.05 + 0.08 * push,
-      forward: 0.35 * push,
-      crouch: 0.035 + 0.07 * push,
-      lift: 0,
-      nod: 0.09 + 0.1 * push,
-    };
-  swing(parts, 'shovel', pose, null, grip);
-  stand(parts, pose, 0.45);
-  scatterSoil(parts, phase, 13, 0);
+  let next = 1;
+  while (next < spadeStroke.length - 1 && phase > spadeStroke[next][0]) ++next;
+  const a = spadeStroke[next - 1], b = spadeStroke[next];
+  const t = ease((phase - a[0]) / (b[0] - a[0]));
+  const at = (i: 1 | 2 | 3 | 4) => a[i] + (b[i] - a[i]) * t;
+  const stature = -parts.neck.y / 11;
+  const x = at(1) * stature, y = at(2) * stature, angle = at(3), weight = at(4);
+  stand(parts, { lean: .025 + .10 * weight, forward: .65 * weight * stature, crouch: .035 + .095 * weight,
+    lift: 0, nod: .05 + .12 * weight }, .65);
+  const body = parts.body!.matrix, dy = Math.sin(angle) / body[4], dx = Math.cos(angle) - body[1] * dy;
+  const tipY = (y - body[5]) / body[4], tipX = x - body[2] - body[1] * tipY;
+  const freeLength = 7.4 * stature, grip = 12.6 - freeLength;
+  const [back, front] = parts.arms;
+  reachArm(front, point(tipX - dx * freeLength, tipY - dy * freeLength), 1, 0, 0);
+  const palm = handOf(front);
+  if (back.free) reachArm(back, point(palm.x - dx * 4.2 * stature, palm.y - dy * 4.2 * stature), 1, 0, 0);
+  gripTool(parts, 'shovel', Math.atan2(dy, dx), grip, Math.hypot(dx, dy));
+  scatterSoil(parts, phase, 8.1 * stature, 0);
 }
 
 /** The free hand gathers the stems. The short blade draws inward below that hand. */
@@ -139,7 +147,12 @@ function tapStock(parts: PersonParts, target: Point, rise: number, material: Ite
     0,
   );
 
-  // Keep the mallet rigid even when the sleeve shortens toward the viewer. The hand stays around the haft.
+  gripTool(parts, 'hammer', angle, grip, scale);
+}
+
+/** Keep the tool rigid as the sleeve foreshortens. Its chosen point on the shaft stays in the palm. */
+function gripTool(parts: PersonParts, tool: 'hammer' | 'shovel', angle: number, grip: number, scale: number): void {
+  const arm = parts.arms[1];
   const m = arm.forearm!.matrix,
     det = m[0] * m[4] - m[1] * m[3],
     turn = angle - toolRestAngle,
@@ -151,7 +164,7 @@ function tapStock(parts: PersonParts, target: Point, rise: number, material: Ite
     e = (m[0] * co + m[3] * si) / det,
     x = arm.wrist.x + 0.6 * grip,
     y = arm.wrist.y - 0.8 * grip;
-  parts.workGrip = parts.hammer!.transform([
+  parts.workGrip = parts[tool]!.transform([
     a,
     b,
     arm.wrist.x - a * x - b * y,
@@ -277,27 +290,7 @@ export function animateClearing(
 }
 
 export function animateRoadwork(parts: PersonParts, tool: HeldTool | null, elapsed: number): void {
-  const phase = sitePhase(elapsed);
-  if (tool === 'shovel') return animateSpade(parts, phase);
-  if (tool === 'hammer') loosen(parts, phase, false);
-  else {
-    // Bed and tamp the paving with the palms, staying low throughout.
-    const set = press(phase);
-    poseArm(parts.arms[1], -0.95 + 0.58 * set, -0.88 + 0.66 * set);
-    if (parts.arms[0].free) poseArm(parts.arms[0], -1.05 + 0.48 * set, -0.85 + 0.62 * set);
-    stand(
-      parts,
-      {
-        lean: 0.1 + 0.06 * set,
-        forward: 0.45 * set,
-        crouch: 0.12 + 0.06 * set,
-        nod: 0.14 + 0.09 * set,
-        lift: 0,
-      },
-      0.4,
-    );
-  }
-  scatterSoil(parts, phase, handOf(parts.arms[1]).x + (tool ? 4 : 1), -0.5);
+  if (tool === 'shovel') animateSpade(parts, sitePhase(elapsed));
 }
 
 /** One hand steadies the strap as the carrier walks. The other arm and both boots keep their stride. */

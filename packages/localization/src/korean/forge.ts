@@ -108,6 +108,8 @@ export const forgePhrases: Phrases = {
   "{0} worn": "{0} 착용",
   "The village stores are full": "마을 창고가 가득 찼습니다",
   "Iron vein": "철 광맥",
+  "Exposed ribs": "드러난 갈비뼈",
+  "Gather the loose bones": "드러난 뼈를 채취하세요",
   "Cinder vein": "잿불 광맥",
   "Frostwood spruce": "서리 가문비나무",
   "Needs a stone pick or better": "돌 곡괭이 이상 필요",

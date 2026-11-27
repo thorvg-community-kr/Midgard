@@ -3,7 +3,8 @@ import { f32, clamp, lround } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
 import { clearMarks } from '../../engine/src/town-clearing';
 import { WorldRendererState } from './world-renderer-state';
-import { Flicker, flare, brightest } from './light-flicker';
+import { poseHearth } from './hearth-fire';
+import { flare, brightest } from './light-flicker';
 import { weather, drift } from './world-weather';
 import { paintSplashes } from './rain-splash';
 export function animate(s: WorldRendererState, town: Town, seconds: number): void {
@@ -43,7 +44,11 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
   weather(s, climate, seconds);
   paintSplashes(s, { terrainAt: (p) => town.map().terrainAt(p), buildingAt: (p) => town.buildingAt(p) }, seconds);
   drift(s, climate, seconds);
-  if (seconds - s.lastFlicker < 1 / 20) return;
+  for (let i = 0; i < s.wisps.length; ++i) {
+    const alpha = !s.fogged || s.mistLifted || s.editorView || s.currentVisibility.sample(s.wisps[i].foot) >= 119 ? 255 : 0;
+    if (s.wispPaints[i].alpha !== alpha) s.wispPaints[i].opacity(alpha);
+  }
+  if (seconds >= s.lastFlicker && seconds - s.lastFlicker < 1 / 20) return;
   s.lastFlicker = seconds;
   const t = f32(seconds);
   for (let i = 0; i < s.pulses.length; i++)
@@ -71,7 +76,10 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
       at = add(pool.center, f.sway),
       reach = f.reach,
       squash = f32(pool.ry / pool.rx);
+    const tile = unproject(pool.center.x, pool.center.y);
+    const found = !s.fogged || s.mistLifted || !s.mistField || s.mistField.depth('bank', tile.x, tile.y) <= 0;
     if (pool.glow) {
+      pool.glow.opacity(found ? 255 : 0);
       const m = pool.glowAt;
       pool.glow.transform([
         f32(m[0] * reach),
@@ -100,9 +108,6 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
       ]);
     }
     if (!pool.hole) continue;
-    // A light nobody has found yet must not show through the mist at night.
-    const tile = unproject(pool.center.x, pool.center.y),
-      found = !s.fogged || s.mistLifted || !s.mistField || s.mistField.depth('bank', tile.x, tile.y) <= 0;
     pool.hole.transform([reach, 0, at.x, 0, f32(reach * squash), at.y, 0, 0, 1]);
     pool.hole.opacity(found ? Math.trunc(f32(f32(255 * f.brightness) / brightest)) : 0);
     if (!pool.tint) continue;
@@ -119,47 +124,5 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     ]);
     pool.tint.opacity(found ? Math.trunc(f32(f32(90 * climate.night) * f.brightness)) : 0);
   }
-  if (!s.flame) return;
-  const p = s.firePosition,
-    fire = flare(Flicker.Fire, p, seconds),
-    lift = f32(f32(fire.brightness - 1) * 20),
-    lean = f32(fire.sway.x * f32(0.8)),
-    a = f32(f32(f32(Math.sin(f32(t * f32(9.1)))) * f32(1.6)) + lean),
-    b = f32(f32(f32(Math.sin(f32(f32(t * f32(13.7)) + 1))) * f32(2.2)) + lean),
-    c = f32(f32(Math.sin(f32(f32(t * f32(7.3)) + 2))) * f32(1.2));
-  s.flame
-    .reset()
-    .moveTo(f32(p.x - 5), p.y)
-    .cubicTo(
-      f32(p.x - 6),
-      f32(p.y - 6),
-      f32(f32(p.x - 2) + a),
-      f32(p.y - 9),
-      f32(f32(p.x - 1) + a),
-      f32(f32(f32(p.y - 15) + c) - lift),
-    )
-    .cubicTo(
-      f32(p.x + 1),
-      f32(p.y - 10),
-      f32(f32(p.x + 3) + b),
-      f32(p.y - 12),
-      f32(f32(p.x + 2) + b),
-      f32(f32(f32(p.y - 18) - c) - lift),
-    )
-    .cubicTo(f32(p.x + 6), f32(p.y - 10), f32(p.x + 7), f32(p.y - 5), f32(p.x + 5), p.y)
-    .close()
-    .fill(226, 104, 40);
-  s.flameCore!.reset()
-    .moveTo(f32(p.x - f32(2.6)), p.y)
-    .cubicTo(
-      f32(p.x - 3),
-      f32(p.y - 4),
-      f32(p.x + f32(a * f32(0.5))),
-      f32(p.y - 6),
-      f32(p.x + f32(a * f32(0.6))),
-      f32(f32(f32(p.y - 10) + c) - f32(lift * f32(0.6))),
-    )
-    .cubicTo(f32(p.x + 2), f32(p.y - 6), f32(p.x + f32(3.4)), f32(p.y - 3), f32(p.x + f32(2.6)), p.y)
-    .close()
-    .fill(255, 200, 96);
+  for (const fire of s.hearths) poseHearth(fire, s.reducedMotion ? 0 : seconds, s.reducedMotion ? 0 : climate.wind);
 }

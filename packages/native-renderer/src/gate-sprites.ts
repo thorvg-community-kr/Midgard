@@ -20,6 +20,7 @@ const stoneLit: Rgb = [81, 76, 75],
   carved: Rgb = [24, 22, 50],
   rime: Rgb = [134, 143, 158];
 export interface GateLook {
+  onFlame?(at: Point): void;
   site: Dungeon;
   world: World;
   sealed: boolean;
@@ -165,7 +166,8 @@ function shutDoor(objects: SceneNode, c: Point, door: Contour, rune: Local, seal
   );
 }
 /** Small things at the foot of a gate that tell which world lies behind it, in that world's own light. */
-function hint(objects: SceneNode, c: Point, world: World, sealed: boolean): void {
+function hint(objects: SceneNode, c: Point, look: GateLook): void {
+  const { world } = look;
   const spots: Local[] = [
       [-46, 14],
       [40, 16],
@@ -194,7 +196,8 @@ function hint(objects: SceneNode, c: Point, world: World, sealed: boolean): void
         break;
       case World.Muspelheim:
         // Small flames, each a soft tongue; a sealed gate has none.
-        if (sealed) break;
+        if (look.sealed || look.dormant) break;
+        look.onFlame?.(point(c.x + x, c.y + y));
         form.push(
           pen(x - 3 * k, y)
             .curve([x - 3.6 * k, y - 5 * k], [x - 0.6 * k, y - 8 * k], [x + 0.4 * k, y - 12.5 * k], [x + 3.2 * k, y - 6 * k], [x + 3 * k, y])
@@ -250,7 +253,7 @@ function cave(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
     [45, 15, 10, 6, -0.05],
     [-45, 19, 12, 7, 0.04],
   ]);
-  hint(objects, c, look.world, look.sealed || !!look.dormant);
+  hint(objects, c, look);
   if (look.sealed || look.dormant) {
     shutDoor(objects, c, opening(1), [-6, 3], look.sealed);
     return null;
@@ -271,7 +274,7 @@ function crypt(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
     [-27, 23, 9, 5, 0],
     [29, 23, 10, 6, 0.05],
   ]);
-  hint(objects, c, look.world, look.sealed || !!look.dormant);
+  hint(objects, c, look);
   if (look.sealed || look.dormant) {
     shutDoor(objects, c, way(0, 21, 21, 35), [0, 6], look.sealed);
     return null;
@@ -312,7 +315,7 @@ function portal(objects: SceneNode, c: Point, look: GateLook, home: boolean): Pa
       turfShade,
       2,
     );
-  else hint(objects, c, look.world, look.sealed || !!look.dormant);
+  else hint(objects, c, look);
   boulders(objects, c, ring(true));
   if (look.sealed || look.dormant) {
     shutDoor(objects, c, way(0, 6, 27, 43), [0, -14], look.sealed);
@@ -375,7 +378,7 @@ function ruin(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
     [x - 31, y + 9, 12, 7, 0.04],
     [x + 18, y + 16, 8, 5, 0],
   ]);
-  hint(objects, c, look.world, look.sealed || !!look.dormant);
+  hint(objects, c, look);
   if (look.sealed || look.dormant) {
     shutDoor(objects, c, way(x - 9, y + 5, 16, 22), [x - 9, y - 5], look.sealed);
     return null;

@@ -10,7 +10,36 @@ import type { Peak } from './mountain-peaks';
 import { ShapeNode } from './paint';
 
 export type Outcrop = keyof typeof contours;
-type Formation = Outcrop | 'limestone' | 'buried';
+type Formation = Exclude<Outcrop, 'skull'> | 'limestone' | 'buried';
+const fossilSites = new WeakMap<WorldMap, Point | null>();
+
+/** The broken cranium rests above the spine, on an existing shelf of stone. */
+export function skullSite(map: WorldMap): Point | null {
+  if (!map.hasRegions()) return null;
+  const cached = fossilSites.get(map);
+  if (cached !== undefined) {
+    if (!cached || !map.inside(cached)) return null;
+    const terrain = map.at(Math.floor(cached.x), Math.floor(cached.y)).terrain;
+    return terrain === Terrain.Mountain || terrain === Terrain.Ice ? cached : null;
+  }
+  const w = map.width(), h = map.height(), shift = landShift(map.seed());
+  let best: Point | null = null, score = Infinity;
+  const landmarks = [map.camp(), map.hvergelmir(), ...map.dungeons().map(d => ({ x: d.origin.x + 1, y: d.origin.y + 1 }))];
+  for (let y = Math.floor(.2 * h); y < .49 * h; y++) for (let x = Math.floor(.1 * w); x < .42 * w; x++) {
+    const tile = map.at(x, y);
+    if (tile.terrain !== Terrain.Mountain && tile.terrain !== Terrain.Ice) continue;
+    const p = { x: x + .5, y: y + .5 };
+    const across = p.x / w - p.y / h, along = p.x / w + p.y / h - 1;
+    const cost = (across + .09 - shift) ** 2 + (along + .426) ** 2 + (tile.terrain === Terrain.Ice ? .0008 : 0);
+    if (cost >= score || landmarks.some(l => Math.hypot(l.x - p.x, l.y - p.y) < 10) ||
+        map.giant()?.covers(p) || map.volcano()?.covers(p) || tile.dungeon >= 0) continue;
+    score = cost;
+    best = p;
+  }
+  fossilSites.set(map, best);
+  return best;
+}
+
 /** A formation belongs to the terrain at its foot. Excavating the tile removes the exposed rock. */
 export function formationAt(map: WorldMap, x: number, y: number, peak?: Peak): Formation | undefined {
   if (!map.hasRegions()) return;
@@ -55,7 +84,10 @@ export function limestone(peak: Peak, west: boolean): ShapeNode[] {
 
 /** Each cutout fits over the relief at its foot and joins the ordinary depth, fog and scenery batches. */
 export function outcropShapes(form: Outcrop, foot: Point, width: number, flipped: boolean): ShapeNode[] {
-  const part = contours[form], at = project(foot.x, foot.y);
+  return paintOutcrop(form, project(foot.x, foot.y), width, flipped);
+}
+export function paintOutcrop(form: Outcrop, at: Point, width: number, flipped: boolean): ShapeNode[] {
+  const part = contours[form];
   const h = width / part.aspect, w = flipped ? -width : width, bottom = at.y + width * .085;
   return (Object.entries(part.inks) as [keyof typeof saga, Contours][]).map(([ink, loops]) => {
     const shape = new ShapeNode().fill(...saga[ink]).fillRule('evenOdd');

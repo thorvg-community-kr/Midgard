@@ -84,7 +84,7 @@ function subject(app: GameHudApp, entry: GuideEntry, width: number, height: numb
     spot = drawn ? null : gate ? { x: gate.origin.x + 1, y: gate.origin.y + 1 } : guideSpot(app.town, entry);
   let box: Box | null = null;
   if (drawn) box = { x: drawn.x, y: drawn.y, w: drawn.w, h: drawn.h };
-  else if (spot && (ref.kind !== 'monster' || app.renderer.visible(spot))) {
+  else if (spot && app.renderer.visible(spot)) {
     const at = app.camera.toScreen(project(spot.x, spot.y), width, height),
       zoom = app.camera.zoom;
     box =

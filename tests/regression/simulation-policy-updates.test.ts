@@ -73,6 +73,7 @@ function appFor(town: Town) {
 describe('local persistent work and replenishment', () => {
     it('does not teleport from a road endpoint to its midpoint when construction completes', () => {
         const { town, p } = fixture(), r = road(town);
+        equip(p, 'shovel');
         r.materials.delivered.add(r.materials.required);
         r.built = .999;
         town.roadChanged();
@@ -90,7 +91,7 @@ describe('local persistent work and replenishment', () => {
     });
     it.each(['reverse', 'middle turn', 'paving'] as const)('moves continuously through %s work completion and the next assignment', kind => {
         const { town, p } = fixture();
-        equip(p, 'hammer');
+        equip(p, 'shovel');
         if (kind === 'middle turn') {
             const parent = road(town);
             parent.built = 1;
@@ -140,7 +141,7 @@ describe('local persistent work and replenishment', () => {
     });
     it('refreshes a newly laid bridge front before walking onto it without teleporting', () => {
         const { town, p } = fixture();
-        equip(p, 'hammer');
+        equip(p, 'shovel');
         town.world.stream = { path: [point(20.5, 6), point(20.5, 18)], width: [3, 3] };
         for (let y = 6; y <= 18; y++)
             for (let x = 19; x <= 21; x++)
@@ -183,6 +184,7 @@ describe('local persistent work and replenishment', () => {
     });
     it('measures a queued road from its current work front instead of its remote endpoint', () => {
         const { town, p } = fixture(), r = road(town, point(13.2, 12), point(35, 12)), app = appFor(town);
+        equip(p, 'shovel');
         expect(distance(p.position, r.along(1))).toBeGreaterThan(20);
         app.queueWork(Activity.Roadwork, r.id);
         expect(p.taskSite).toBe(r.id);
@@ -293,7 +295,7 @@ describe('local persistent work and replenishment', () => {
     });
     it('finishes a committed prerequisite road before switching to its child', () => {
         const { town, p } = fixture(), parent = road(town), child = road(town, point(18, 12), point(18, 20));
-        equip(p, 'hammer');
+        equip(p, 'shovel');
         parent.materials.delivered.add(parent.materials.required);
         child.materials.delivered.add(child.materials.required);
         expect(town.orderRoadwork([p.id], child.id)).toBe(true);

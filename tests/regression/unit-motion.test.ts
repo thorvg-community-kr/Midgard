@@ -307,7 +307,6 @@ const sitePoses: [string, (parts: PersonParts, seconds: number) => void][] = [
   ['lifting paving', (p, t) => animateClearing(p, 'road', null, t)],
   ['breaking paving', (p, t) => animateClearing(p, 'road', 'hammer', t)],
   ['pulling roots', (p, t) => animateClearing(p, 'field', null, t)],
-  ['tamping a road', (p, t) => animateRoadwork(p, null, t)],
   ['shovelling', (p, t) => animateRoadwork(p, 'shovel', t)],
   ['reaping', (p, t) => animateFieldWork(p, false, t, 'sickle')],
   ['watering by hand', (p, t) => animateFieldWork(p, true, t, null)],
@@ -364,6 +363,44 @@ describe('outdoor work and meals', () => {
       expect(footSlip).toBeLessThan(0.001);
     }
   });
+  it('reaches the target on the punch beat, then draws back with the other fist guarding the chin', () => {
+    const parts = figure();
+    const sample = (phase: number) => {
+      animateAction(parts, null, phase, 1, point(16, -10));
+      const m = parts.body!.matrix;
+      const hands = parts.arms.map(arm => {
+        const p = handOf(arm);
+        return point(m[0] * p.x + m[1] * p.y + m[2], m[3] * p.x + m[4] * p.y + m[5]);
+      });
+      return { fist: hands[1], guard: hands[0], feet: parts.feet.map(foot => m[2] + foot!.matrix[2]) };
+    };
+    const gathered = sample(0.55), contact = sample(strikePhase), recovered = sample(0.91);
+    expect(contact.fist.x - gathered.fist.x).toBeGreaterThan(6);
+    expect(Math.abs(contact.fist.y + 10)).toBeLessThan(1);
+    expect(contact.fist.x - recovered.fist.x).toBeGreaterThan(2);
+    for (const pose of [gathered, contact, recovered]) {
+      expect(Math.abs(pose.guard.y - parts.neck.y)).toBeLessThan(2);
+      pose.feet.forEach((x, i) => expect(x).toBeCloseTo(gathered.feet[i], 5));
+    }
+  });
+  it('plants the spade edge at contact, levers on that point, then lifts clear of the soil', () => {
+    const parts = figure(), { impact, period } = hammerTiming;
+    const tip = (time: number) => {
+      animateRoadwork(parts, 'shovel', time);
+      const arm = parts.arms[1];
+      let p = point(arm.wrist.x + 12.6 * 0.6, arm.wrist.y - 12.6 * 0.8);
+      for (const { matrix: m } of [parts.shovel!, arm.hand!, arm.forearm!, parts.body!])
+        p = point(m[0] * p.x + m[1] * p.y + m[2], m[3] * p.x + m[4] * p.y + m[5]);
+      return p;
+    };
+    const raised = tip(impact - period * 0.24), contact = tip(impact);
+    expect(Math.abs(contact.y)).toBeLessThan(0.2);
+    expect(contact.y - raised.y).toBeGreaterThan(3);
+    const levering = tip(impact + period * 0.15);
+    expect(levering.x).toBeCloseTo(contact.x, 4);
+    expect(levering.y).toBeCloseTo(contact.y, 4);
+    expect(tip(impact + period * 0.34).y).toBeLessThan(contact.y - 2);
+  });
   it('makes contact and releases debris on the same beat as the demolition sound', () => {
     const parts = figure(),
       { period, impact } = hammerTiming;
@@ -399,7 +436,7 @@ describe('outdoor work and meals', () => {
     expect(parts.workPieces.roots!.alpha).toBe(255);
     clearWorkProps(parts);
     animateRoadwork(parts, 'shovel', hammerTiming.impact);
-    expect(parts.shovel!.matrix[0]).toBeLessThan(0);
+    expect(parts.shovel!.matrix).not.toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     clearWorkProps(parts);
     expect(parts.workPieces.roots!.alpha).toBe(0);
     expect(parts.shovel!.matrix).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);

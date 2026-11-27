@@ -9,13 +9,16 @@ import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure } from '../../packages/engine/src/building-catalog';
 import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
+import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
+import { addInventory, roadShovel } from '../../packages/engine/src/equipment';
+import { buildingUnlock } from '../../packages/engine/src/settlement-progression';
 import { roadWorkSpot } from '../../packages/engine/src/person-navigation';
 import { Traffic } from '../../packages/engine/src/traffic';
 import { SceneNode } from '../../packages/native-renderer/src/paint';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { moveAgents } from '../../packages/native-renderer/src/world-people';
 
-/** A flat meadow with a camp at (12, 20) and bare-handed founders at its door; `wood` plants trees on tiles. */
+/** A flat meadow with a camp at (12, 20) and founders with camp shovels at its door; `wood` plants trees on tiles. */
 function meadow(founders: number, wood: (x: number, y: number) => number = () => 0): Town {
   const map = WorldMap.generate(5, 48, 40);
   map.ymir = null;
@@ -38,6 +41,7 @@ function meadow(founders: number, wood: (x: number, y: number) => number = () =>
   Object.assign(town.stock(), new Resources(1000, 1000, 1000, 1000, 1000, 1000));
   town.folk = Array.from({ length: founders }, (_, id) => {
     const p = new Person(id, id ? 'Embla' : 'Askr', Role.Resident, Calling.Settler, Race.Human, 0, camp.door());
+    p.inventory[0] = { item: 'camp-shovel', quantity: 1 };
     p.home = p.village = 0;
     p.food = p.rest = p.health = p.hydration = 0.9;
     return p;
@@ -48,7 +52,7 @@ function meadow(founders: number, wood: (x: number, y: number) => number = () =>
   return town;
 }
 /** Everyone lays a road east from the camp: the game seconds it took, the tiles each of them walked, and how many
- * of those led back along the road (a trip home with a full pack left out). */
+ * of those led back along the road (trips to deliver a load left out). */
 function lay(town: Town, tiles: number): { seconds: number; walked: number[]; back: number[] } {
   town.buildRoad([sharpAnchor(point(13.2, 20)), sharpAnchor(point(13.2 + tiles, 20))]);
   const road = town.roads().roads()[0],
@@ -61,7 +65,8 @@ function lay(town: Town, tiles: number): { seconds: number; walked: number[]; ba
     town.advance(0.1);
     folk.forEach((p, k) => {
       walked[k] += Math.hypot(p.position.x - last[k].x, p.position.y - last[k].y);
-      if (p.position.x < last[k].x && p.activity !== Activity.Hauling) back[k] += last[k].x - p.position.x;
+      const delivering = p.activity === Activity.Hauling || (p.activity === Activity.DeliveringMaterials && p.carrying > 0);
+      if (!delivering && p.position.x < last[k].x) back[k] += last[k].x - p.position.x;
       last[k] = { ...p.position };
     });
     if (road.built >= 1) return { seconds: (step + 1) / 10, walked, back };
@@ -70,6 +75,34 @@ function lay(town: Town, tiles: number): { seconds: number; walked: number[]; ba
 }
 
 describe('a crew on one road', () => {
+  it('assigns only shovel carriers in a mixed group and stops a saved order when the shovel has gone', () => {
+    const town = meadow(2), [digger, other] = town.folk;
+    other.inventory[0] = { item: 'hammer', quantity: 1 };
+    town.orderHold([other.id]);
+    expect(town.buildRoad([sharpAnchor(point(13.2, 20)), sharpAnchor(point(23, 20))])).toBe(true);
+    const road = town.roads().roads()[0];
+    expect(town.orderRoadwork([other.id], road.id)).toBe(false);
+    expect(town.orderRoadwork([other.id, digger.id], road.id)).toBe(true);
+    expect(other.holding).toBe(true);
+    for (let i = 0; i < 40 && road.built === 0; i++) town.advance(0.1);
+    expect(road.built).toBeGreaterThan(0);
+    digger.inventory[0] = null;
+    const saved = decodeTown(encodeTown(town), map => new Town(map, 48, false, true));
+    for (const settlement of [town, saved]) {
+      const site = settlement.roads().road(road.id)!, before = site.built, worker = settlement.person(digger.id)!;
+      for (let i = 0; i < 40; i++) settlement.advance(0.1);
+      expect(site.built).toBe(before);
+      expect(worker.task).not.toBe(Activity.Roadwork);
+      expect(buildingUnlock(settlement, Structure.Workbench).available).toBe(true);
+      addInventory(worker, 'wooden-shovel');
+      expect(roadShovel(worker)?.id).toBe('wooden-shovel');
+      expect(settlement.orderRoadwork([worker.id], road.id)).toBe(true);
+      for (let i = 0; i < 80 && site.built === before; i++) settlement.advance(0.1);
+      expect(site.built).toBeGreaterThan(before);
+      expect(settlement.person(other.id)!.task).not.toBe(Activity.Roadwork);
+    }
+  });
+
   it('lays a clear way about twice as fast with two as with one', () => {
     const solo = meadow(1), crew = meadow(2);
     const one = lay(solo, 10), two = lay(crew, 10);

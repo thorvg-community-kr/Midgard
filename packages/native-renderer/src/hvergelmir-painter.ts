@@ -12,23 +12,23 @@ function filled(points: Point[], color: Rgba): ShapeNode {
   return shape;
 }
 const ledges: Rgb[] = [
-    [150, 186, 212],
-    [44, 74, 108],
-    [8, 18, 36],
-    [3, 7, 18],
-    [1, 4, 12],
+    [174, 123, 120],
+    [106, 51, 66],
+    [62, 28, 43],
+    [36, 20, 31],
+    [22, 13, 21],
   ],
   walls: Rgb[] = [
-    [96, 136, 174],
-    [16, 32, 58],
-    [3, 9, 22],
-    [1, 5, 14],
-    [0, 2, 8],
+    [137, 81, 87],
+    [84, 38, 52],
+    [47, 22, 36],
+    [27, 17, 26],
+    [15, 10, 14],
   ];
-const frost: Rgb = [214, 226, 238],
-  cornice: Rgb = [236, 244, 250],
-  icicle: Rgb = [206, 228, 242],
-  mist: Rgb = [226, 236, 244];
+const frost: Rgb = [201, 177, 173],
+  cornice: Rgb = [226, 205, 192],
+  icicle: Rgb = [211, 184, 181],
+  mist: Rgb = [219, 191, 183];
 export function paintHvergelmir(ornaments: SceneNode, map: WorldMap): void {
   const spring = map.hvergelmir(),
     lake = (p: Point) =>
@@ -71,7 +71,7 @@ export function paintHvergelmir(ornaments: SceneNode, map: WorldMap): void {
     shaft.add(filled(ring(f(share - f(0.02)), f(sink + f(tall * f(0.06)))), opaque(walls[step])));
   }
   shaft.add(
-    glow(add(middle, { x: 0, y: f(tall * f(0.5)) }), f(wide * f(0.2)), f(tall * f(0.18)), [70, 190, 220], 60),
+    glow(add(middle, { x: 0, y: f(tall * f(0.5)) }), f(wide * f(0.2)), f(tall * f(0.18)), [192, 78, 70], 60),
   );
   const overhang = new ShapeNode(),
     icicles = new ShapeNode();

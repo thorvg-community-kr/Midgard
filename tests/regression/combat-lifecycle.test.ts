@@ -56,6 +56,7 @@ function enemy(town: Town, p: Person, offset = point(.5, 0)) {
     return foe;
 }
 function road(town: Town) {
+    town.folk[0].inventory[0] = { item: 'camp-shovel', quantity: 1 };
     expect(town.buildRoad([sharpAnchor(point(13.2, 12)), sharpAnchor(point(20, 12))])).toBe(true);
     return town.network.list.at(-1)!;
 }

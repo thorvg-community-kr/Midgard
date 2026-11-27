@@ -95,7 +95,7 @@ function shakenTree(s: WorldRendererState, tree: Tree, climate: Readonly<Climate
   const crown = treeCrown(tree), spruce = tree.kind === TreeKind.SnowySpruce;
   const leaves = Array.from({ length: count }, (_, i) => {
     const node = new SceneNode(), branch = i % 2 ? -side : side;
-    drawLeaf(node, spruce ? 0 : climate.autumn, vary(i, 1));
+    drawLeaf(node, spruce ? 0 : climate.autumn, vary(i, 1), tree.shoreLife);
     paint.add(node);
     const bx = base.x + branch * crown.halfWidth * (0.09 + 0.37 * vary(i, 2));
     const by = base.y - 5 * tree.size - crown.height * (0.27 + 0.40 * vary(i, 3));

@@ -1,3 +1,4 @@
+import { shoreLife } from './founding-ground';
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { project, add, lerp, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
@@ -14,6 +15,7 @@ export enum TreeKind {
   Snag,
 }
 export interface Tree {
+  shoreLife?: number;
   kind: TreeKind;
   foot: Point;
   size: number;
@@ -38,8 +40,9 @@ export function treeAt(map: WorldMap, x: number, y: number, index: number): Tree
   const heat = map.value(Layer.Heat, tree.foot),
     pick = hash01(seed, x, y, 53 + index),
     terrain = map.at(x, y).terrain;
+  const life = tree.shoreLife = shoreLife(map.camp(), tree.foot.x, tree.foot.y);
   if (terrain === Terrain.Frost) tree.kind = TreeKind.SnowySpruce;
-  else if (terrain === Terrain.Ash || pick < ease(f(0.55), f(0.66), heat)) tree.kind = TreeKind.Snag;
+  else if (terrain === Terrain.Ash || pick < .19 * (1 - life) || pick < ease(f(0.55), f(0.66), heat)) tree.kind = TreeKind.Snag;
   else if (pick < ease(f(0.33), f(0.25), heat)) tree.kind = TreeKind.SnowySpruce;
   if (tree.kind === TreeKind.SnowySpruce) tree.slender = f(tree.slender + f(0.15));
   return tree;
@@ -75,7 +78,7 @@ const Dead = 0,
 export class TreeBatch {
   private parts = Array.from({ length: 6 }, () => new ShapeNode());
   private readonly snowy: boolean;
-  constructor(private climate: Climate) {
+  constructor(private climate: Climate, private life = 1) {
     this.snowy = climate.snow > f(0.3);
   }
   add(tree: Tree): void {
@@ -94,10 +97,10 @@ export class TreeBatch {
     // The shading spans grow with the trees, so a tree's tip and foot keep their colours.
     verticalShade(this.parts[Dead], deadwood, f(base - f(80 * tall)), base, f(1.3), f(0.75));
     fill(this.parts[Stems], opaque(stem));
-    verticalShade(this.parts[Lit], canopy(canopyLit), f(base - f(50 * tall)), base, f(1.35), f(0.8));
-    verticalShade(this.parts[Shade], canopy(canopyShade), f(base - f(50 * tall)), base, f(1.3), f(0.75));
-    fill(this.parts[SnowShade], opaque(snowShade));
-    fill(this.parts[SnowLit], opaque(snowLit));
+    verticalShade(this.parts[Lit], canopy(mix([139, 76, 67], canopyLit, this.life)), f(base - f(50 * tall)), base, f(1.35), f(0.8));
+    verticalShade(this.parts[Shade], canopy(mix([70, 47, 57], canopyShade, this.life)), f(base - f(50 * tall)), base, f(1.3), f(0.75));
+    fill(this.parts[SnowShade], opaque(mix([149, 119, 126], snowShade, this.life)));
+    fill(this.parts[SnowLit], opaque(mix([204, 179, 172], snowLit, this.life)));
     const drawn = this.parts.filter((part) => part.commands.length > 0);
     this.parts = [];
     return drawn;

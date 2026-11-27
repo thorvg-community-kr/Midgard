@@ -8,13 +8,14 @@ import { mix } from './vector-paint';
 import type { WorldRendererState } from './world-renderer-state';
 
 interface Crown {
+  life: number;
   tree: SceneNode;
   foot: Point;
   bounds: Rect;
 }
 const crowns = new WeakMap<SceneNode, Crown>();
-export function registerLeafCrown(tree: SceneNode, foot: Point, bounds: Rect): void {
-  crowns.set(tree, { tree, foot, bounds });
+export function registerLeafCrown(tree: SceneNode, foot: Point, bounds: Rect, life = 1): void {
+  crowns.set(tree, { tree, foot, bounds, life });
 }
 
 const inSight = (s: WorldRendererState, at: Point): boolean =>
@@ -54,8 +55,10 @@ interface Leaf extends LeafFlight {
   life: number;
 }
 
-export function drawLeaf(node: SceneNode, autumn: number, tint: number): void {
-  const color = mix(mix([100, 132, 76], [139, 151, 83], tint), [177, 124, 61], autumn);
+export function drawLeaf(node: SceneNode, autumn: number, tint: number, life = 1): void {
+  const green = mix([100, 132, 76], [139, 151, 83], tint);
+  const rust = mix([126, 73, 67], [158, 94, 68], tint);
+  const color = mix(mix(rust, green, life), [177, 124, 61], autumn);
   const face = new ShapeNode().moveTo(-3.5, 0.3)
     .cubicTo(-1.8, -1.7, 0.4, -1.9, 3.6, -0.4)
     .cubicTo(1.4, 0.4, -0.6, 2.3, -3.5, 0.3).close().fill(...color);
@@ -141,7 +144,7 @@ export class WindLeaves {
       const start = { x: m[0] * bx + m[1] * by + m[2], y: m[3] * bx + m[4] * by + m[5] };
       const travel = (38 + 62 * climate.wind) * (0.85 + 0.5 * part(8));
       const slot = new DepthSlot(`leaf:${gust}:${i}`);
-      drawLeaf(slot.node, climate.autumn, part(9));
+      drawLeaf(slot.node, climate.autumn, part(9), crown.life);
       // Downwind is screen-right, along a single ground depth. Keep that place among the standing scenery.
       const midpoint = unproject(start.x + travel * 0.5, groundY);
       slot.place(s, midpoint, new Rect(start.x - 9, start.y - 12, travel + 18, groundY - start.y + 20));

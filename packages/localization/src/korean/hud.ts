@@ -558,6 +558,7 @@ export const hudPhrases: Phrases = {
   'Food +{0} when hunted': '사냥 시 식량 +{0}',
   'Stone deposit': '석재 매장지',
   "Stone +{0}": "석재 +{0}",
+  "Bones +{0}": "뼈 +{0}",
   Tree: '나무',
   Fir: '전나무',
   'Snowy spruce': '눈 덮인 가문비나무',

@@ -1,9 +1,10 @@
 // Translated from src/game/mining.h.
-import { point, segmentDistance, type Footprint, type Point } from './geometry';
+import { contains, Footprint, point, segmentDistance, type Outline, type Point } from './geometry';
 import { hash01, f32 as f } from './numeric';
 import { Terrain, isWater } from './world-types';
 import type { WorldMap } from './world-map';
 import { harvestTiming } from './work-timing';
+import { boneRelief, landShift } from './first-land';
 export const workSeconds = harvestTiming.duration,
   collectSeconds = 0.65,
   stonePerRock = 3;
@@ -11,6 +12,23 @@ export const position = (x: number, y: number): Point => point(f(x + f(0.5)), f(
 export const size = (map: WorldMap, x: number, y: number): number =>
   map.basaltCell === y * map.width() + x ? 20 : f(6 + f(hash01(map.seed(), x, y, 61) * 7));
 const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+/** Loose ribs wash up on the founding shore and surface along the body's folds on walkable ground. */
+export function boneBed(map: WorldMap, x: number, y: number): boolean {
+  const tile = map.at(x, y), giant = map.giant();
+  if (!map.hasRegions() || !giant || tile.wild || tile.trees || tile.dungeon >= 0 ||
+      (tile.terrain !== Terrain.Grass && tile.terrain !== Terrain.Meadow && tile.terrain !== Terrain.Sand)) return false;
+  const start = map.start(), d2 = (x - start.x) ** 2 + (y - start.y) ** 2;
+  if (d2 < 16) return false;
+  const shore = d2 <= 64, spacing = shore ? 5 : 4;
+  const bx = Math.floor(x / spacing), by = Math.floor(y / spacing);
+  const slot = Math.floor(hash01(map.seed(), bx, by, 932) * spacing * spacing);
+  if (slot !== (y % spacing) * spacing + x % spacing) return false;
+  const p = position(x, y);
+  if (giant.covers(p) || map.volcano()?.covers(p)) return false;
+  if (shore) return true;
+  const u = p.x / map.width(), v = p.y / map.height();
+  return boneRelief(u - v, u + v - 1, landShift(map.seed())) > .12;
+}
 /** Exposed rock near a distant peak can carry iron. The founding shore supplies ordinary stone. */
 export function ironBearingRock(map: WorldMap, x: number, y: number): boolean {
   if (map.at(x, y).terrain !== Terrain.Rock || hash01(map.seed(), x, y, 63) >= 0.22) return false;
@@ -27,6 +45,7 @@ export function deposit(map: WorldMap, x: number, y: number): boolean {
   const tile = map.at(x, y);
   if (tile.quarried) return false;
   if (map.basaltCell === y * map.width() + x) return true;
+  if (boneBed(map, x, y)) return true;
   if (tile.terrain === Terrain.Rock) {
     const rank = hash01(map.seed(), x, y, 60);
     if (rank >= f(0.55)) return false;
@@ -52,21 +71,24 @@ export function deposit(map: WorldMap, x: number, y: number): boolean {
   });
 }
 
-/** A staked foundation covers the deposits rooted inside it, including on rotated plots. */
-export function coverDeposits(map: WorldMap, plot: Footprint): void {
-  const corners = plot.corners();
+/** Foundations cover all deposits. Cultivated ground clears the loose bones within its outline. */
+export function coverDeposits(map: WorldMap, plot: Footprint | Outline): void {
+  const corners = plot instanceof Footprint ? plot.corners() : plot;
+  if (!corners.length) return;
   const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
   const right = Math.min(map.width() - 1, Math.floor(Math.max(...xs)));
   const bottom = Math.min(map.height() - 1, Math.floor(Math.max(...ys)));
   for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= bottom; ++y)
-    for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= right; ++x)
-      if (plot.contains(position(x, y)) && deposit(map, x, y)) {
-        map.at(x, y).quarried = true;
-        map.setMiningStage(y * map.width() + x, 0);
-      }
+    for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= right; ++x) {
+      const at = position(x, y);
+      const covered = plot instanceof Footprint ? plot.contains(at) : boneBed(map, x, y) && contains(plot, at);
+      if (!covered || !deposit(map, x, y)) continue;
+      map.at(x, y).quarried = true;
+      map.setMiningStage(y * map.width() + x, 0);
+    }
 }
 
-/** Clear ordinary stone piles rooted within the surveyed road, including bends and end caps. */
+/** Clear surface stone and bones rooted within the surveyed road, including bends and end caps. */
 export function coverRoadDeposits(map: WorldMap, line: readonly Point[], halfWidth: number): void {
   for (let i = 1; i < line.length; ++i) {
     const a = line[i - 1], b = line[i];
@@ -77,7 +99,7 @@ export function coverRoadDeposits(map: WorldMap, line: readonly Point[], halfWid
     for (let y = top; y <= bottom; ++y) {
       for (let x = left; x <= right; ++x) {
         const tile = map.at(x, y);
-        if (tile.terrain === Terrain.Rock && y * map.width() + x !== map.basaltCell &&
+        if ((tile.terrain === Terrain.Rock || boneBed(map, x, y)) && y * map.width() + x !== map.basaltCell &&
             deposit(map, x, y) && segmentDistance(position(x, y), a, b) <= halfWidth) {
           tile.quarried = true;
           map.setMiningStage(y * map.width() + x, 0);

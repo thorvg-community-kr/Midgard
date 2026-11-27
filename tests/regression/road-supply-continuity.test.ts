@@ -34,7 +34,7 @@ function fixture(automatic = false) {
   worker.home = worker.village = town.camp()!.id;
   worker.autoMode = automatic;
   worker.food = worker.hydration = worker.rest = worker.health = 1;
-  worker.inventory[0] = { item: 'hammer', quantity: 1 };
+  worker.inventory[0] = { item: 'shovel', quantity: 1 };
   worker.inventory[1] = { item: 'axe', quantity: 1 };
   worker.equipment.tool1 = 1;
   worker.equipment.tool2 = 2;

@@ -135,7 +135,11 @@ function roadTime(tool: string | null): number {
   expect(town.buildRoad(path)).toBe(true);
   const road = town.roads().roads()[0];
   road.materials.delivered = road.materials.required.clone();
-  expect(town.orderRoadwork([p.id], road.id)).toBe(true);
+  if (!town.orderRoadwork([p.id], road.id)) {
+    town.advance(2);
+    expect(road.built).toBe(0);
+    return Infinity;
+  }
   let worked = 0;
   for (let i = 0; i < 20000 && road.built < 1; ++i) {
     const before = road.built;
@@ -259,7 +263,7 @@ describe('a tool line reads wood, stone, iron', () => {
 });
 
 describe('the shovel lays roads and breaks in fields', () => {
-  it('lays a road at the same efficiency as a hammer of its make', () => {
+  it('requires a shovel on roads and uses its own rate even alongside a better hammer', () => {
     const times = Object.fromEntries(
       [null, 'wooden-mallet', 'wooden-shovel', 'hammer', 'shovel', 'hammer+wooden-shovel'].map((t) => [
         t ?? 'bare',
@@ -267,13 +271,9 @@ describe('the shovel lays roads and breaks in fields', () => {
       ]),
     );
     report('road s', times);
-    expect(times['wooden-shovel']).toBeCloseTo(times['wooden-mallet'], 2);
-    expect(times.shovel).toBeCloseTo(times.hammer, 2);
+    expect([times.bare, times['wooden-mallet'], times.hammer]).toEqual([Infinity, Infinity, Infinity]);
     expect(times.shovel).toBeLessThan(times['wooden-shovel'] * 0.8);
-    // The hammer's road pace is set by its own rate, as before the shovel existed.
-    expect(times.hammer).toBeCloseTo(times.bare / 1.75, 0);
-    // With both in hand the better tool does the work, and nothing gets slower.
-    expect(times['hammer+wooden-shovel']).toBeLessThanOrEqual(times.hammer + 0.1);
+    expect(times['hammer+wooden-shovel']).toBeCloseTo(times['wooden-shovel'], 2);
   });
   it('shows the shovel in hand on the road, not on a building', () => {
     const { town, p } = fixture(32);
@@ -473,14 +473,14 @@ describe('the station lists', () => {
     expect(ids(bench, 'Gear')).toEqual(['pack-basket']);
     expect([...stationRecipes(town, smith).keys()]).toEqual(['Weapons', 'Shields', 'Armor', 'Gear']);
     expect(ids(smith, 'Gear')).toEqual(['boots']);
-    expect(ids(smith, 'Weapons')).toEqual(['wooden-sword', 'wooden-club']);
+    expect(ids(smith, 'Weapons')).toEqual(['wooden-sword', 'wooden-club', 'bone-sword']);
     for (const [i, kind] of [Structure.Watchtower, Structure.TrainingYard, Structure.MageTower].entries()) {
       const school = new Building(town.nextId++, kind, point(28, 12 + 4 * i), 0, 0);
       school.village = 0;
       town.placed.push(school);
     }
-    expect(ids(smith, 'Weapons')).toEqual(['wooden-sword', 'wooden-club', 'short-bow', 'wooden-spear', 'wooden-staff']);
-    expect(ids(smith, 'Shields')).toEqual(['shield']);
+    expect(ids(smith, 'Weapons')).toEqual(['wooden-sword', 'wooden-club', 'short-bow', 'wooden-spear', 'wooden-staff', 'bone-sword', 'bone-spear']);
+    expect(ids(smith, 'Shields')).toEqual(['shield', 'bone-shield']);
     expect(ids(smith, 'Armor')).toEqual(['wooden-armor']);
     // What is carried keeps its row until the station can better it; then the row is the next make.
     addInventory(p, 'wooden-axe');

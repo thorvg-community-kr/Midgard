@@ -14,6 +14,7 @@ import {
   unproject,
   type Point,
 } from '../../engine/src';
+import { shoreLife } from '../../native-renderer/src/founding-ground';
 import { groundColor } from '../../native-renderer/src/terrain-painter';
 import {
   Align,
@@ -318,19 +319,25 @@ export class MapEditor {
     c.paint('map-mini' + this.doc.revision() + JSON.stringify(r), () => {
       const root = new c.tvg.Scene(),
         climate = new Climate();
-      for (let kind = 0; kind < terrainCount; kind++) {
+      const camp = map.camp();
+      const patches = Array.from({ length: terrainCount * 2 }, (_, i) => {
         const shape = new c.tvg.Shape();
-        for (let y = 0; y < map.height(); y += 3)
-          for (let x = 0; x < map.width(); x += 3)
-            if (map.at(x, y).terrain === kind)
-              shape.appendRect(
-                f(r.x + f(f(r.w * x) / map.width())),
-                f(r.y + f(f(r.h * y) / map.height())),
-                f(f(f(r.w * Math.min(3, map.width() - x)) / map.width()) + f(0.1)),
-                f(f(f(r.h * Math.min(3, map.height() - y)) / map.height()) + f(0.1)),
-              );
-        const color = groundColor(kind, 1, climate);
+        const color = groundColor(Math.floor(i / 2), 1, climate, i % 2);
         shape.fill(color[0], color[1], color[2]);
+        return shape;
+      });
+      for (let y = 0; y < map.height(); y += 3) {
+        for (let x = 0; x < map.width(); x += 3) {
+          const home = shoreLife(camp, x + 1, y + 1) >= .35 ? 1 : 0;
+          patches[map.at(x, y).terrain * 2 + home].appendRect(
+            f(r.x + f(f(r.w * x) / map.width())),
+            f(r.y + f(f(r.h * y) / map.height())),
+            f(f(f(r.w * Math.min(3, map.width() - x)) / map.width()) + f(0.1)),
+            f(f(f(r.h * Math.min(3, map.height() - y)) / map.height()) + f(0.1)),
+          );
+        }
+      }
+      for (const shape of patches) {
         root.add(shape);
         shape.dispose();
       }

@@ -2,6 +2,7 @@ import { canLeadAnimal, herdLeader, livestockKind } from '../../../../packages/e
 import { AnimalKind } from '../../../../packages/engine/src/person';
 import { harvestAmount, harvestName, harvestNeeds, harvestProduct } from '../../../../packages/engine/src/harvest-material';
 import { productItem } from '../../../../packages/engine/src/equipment';
+import { Product } from '../../../../packages/engine/src/building-catalog';
 import type { Paint } from '@thorvg/webcanvas';
 import { Rect, ButtonStyle, button, frame as pictureFrame, meter, type Context, type Color } from '../../../../packages/native-ui/src';
 import { Order } from '../../../../packages/engine/src/game-tools';
@@ -174,7 +175,7 @@ export function worldObjectPanel(this: GameHudApp, panel: Rect): void {
       return fitted(c, hudPaint(c, model), portrait, stoneStageScale(stage));
     });
     text(10, harvestName(product, basalt), t.text, 17, true);
-    text(35, harvestNeeds(product, basalt) || 'Stone deposit', t.accent);
+    text(35, harvestNeeds(product, basalt) || (product === Product.Bones ? 'Gather the loose bones' : 'Stone deposit'), t.accent);
     text(58, `${productItem(product)!.name} +${harvestAmount(product)}`, t.muted);
   } else {
     if (!map.at(x, y).trees) return;

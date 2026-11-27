@@ -1,4 +1,5 @@
 import { approachBasalt, roadWorkSpot } from './person-navigation';
+import { roadShovel } from './equipment';
 import type { Road } from './road-network';
 import { TownState } from './town-state';
 import { Building } from './town-models';
@@ -83,7 +84,7 @@ export function resourceNearby(this: HarvestTown, around: Point, reach: number, 
     ) {
       if (!supplies(this.world, x, y, kind)) continue;
       const foot =
-        kind === Product.Stone
+        minedProduct(kind)
           ? mining.position(x, y)
           : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
       if (distance(around, foot) <= reach && this.world.revealed(foot)) return true;
@@ -107,6 +108,9 @@ export function startHarvest(
     village = this.settlementAt(around),
     room = this.capacity(village),
     treasury = this.stock(village);
+  // Idle hands gather for the buildings that use the bones. A direct mining order works from the first day.
+  if (kind === Product.None && this.placed.some(b => (b.kind === Structure.Weaponsmith || b.kind === Structure.Shrine) &&
+      b.built() && b.faction === p.faction && this.settlementOf(b) === village)) products.push(Product.Bones);
   for (let y = y0; y <= y1; ++y)
     for (let x = x0; x <= x1; ++x) {
       const cell = y * this.world.width() + x;
@@ -196,7 +200,7 @@ export function storageFoundation(this: HarvestTown, p: Person): boolean {
 }
 export function layRoadFirst(this: HarvestTown, p: Person, site: number): boolean {
   const road = this.network.road(this.constructionRoad(site));
-  if (!road || !this.walkTo(p, roadWorkSpot(this,p,road))) return false;
+  if (!road || !roadShovel(p) || !this.walkTo(p, roadWorkSpot(this,p,road))) return false;
   if (p.task === Activity.Idle) {
     p.task = Activity.Building;
     p.taskSite = site;

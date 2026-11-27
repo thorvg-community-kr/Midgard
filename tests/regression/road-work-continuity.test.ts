@@ -38,7 +38,7 @@ beforeAll(() => {
   const p = new Person(0, 'Road worker', Role.Resident, Calling.Settler, Race.Human, 0, camp.door());
   p.home = p.village = 0;
   p.food = p.rest = p.health = p.hydration = 1;
-  p.inventory[0] = { item: 'hammer', quantity: 1 };
+  p.inventory[0] = { item: 'shovel', quantity: 1 };
   p.equipment.tool1 = 1;
   base.folk = [p];
   base.nextPerson = 1;

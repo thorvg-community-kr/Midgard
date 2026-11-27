@@ -55,10 +55,8 @@ export interface LavaPatch {
   rested: boolean;
   seenAt: number;
   seen: boolean;
-  /** Whether the outline is cut through the night veil: lava ever explored and on screen. */
+  /** Whether the outline is cut through the night veil: lava in live sight. */
   cut: boolean;
-  knownAt: number;
-  known: boolean;
 }
 const patchesOf = new WeakMap<object, LavaPatch[]>();
 /** The lava cells painted into a ground layer. */
@@ -231,8 +229,6 @@ export function paintLava(
       period: f(f(6) + f(f(2.5) * hash01(seed, cell.left, cell.top, 877))),
       shown: false,
       cut: false,
-      knownAt: -1,
-      known: false,
       rested: true,
       seenAt: -1,
       seen: false,
@@ -303,6 +299,7 @@ export function lightCrater(s: WorldRendererState, lit: SceneNode): void {
 }
 interface Clock {
   at: number;
+  vision: number;
 }
 const clocks = new WeakMap<object, Clock>();
 const seenBy = (s: WorldRendererState, patch: LavaPatch): boolean => {
@@ -330,21 +327,6 @@ function show(
   lights.hole.opacity(on ? 255 : 0);
   if (!on) lights.tint.opacity(0);
 }
-/** Explored lava keeps its own brightness at night, so the night veil never shows a cell's edge across a flow. */
-const explored = (s: WorldRendererState, patch: LavaPatch): boolean => {
-  const revision = s.exploredVisibility.revision();
-  if (patch.knownAt === revision) return patch.known;
-  patch.knownAt = revision;
-  patch.known = false;
-  const { left, top, right, bottom } = patch.area;
-  for (let v = 0; v <= 2 && !patch.known; ++v)
-    for (let u = 0; u <= 2 && !patch.known; ++u)
-      patch.known =
-        s.exploredVisibility.sample(
-          point(f(left + f(f(f(right - left) * u) / 2)), f(top + f(f(f(bottom - top) * v) / 2))),
-        ) > 0;
-  return patch.known;
-};
 /**
  * Moves, breathes and lights the lava the player can see, a few times a second. Lava off screen or
  * not in anyone's sight is left alone: its glow and light are switched off and nothing about it is touched.
@@ -361,18 +343,21 @@ export function updateLava(
     volcano = s.fireRow >= 0 ? s.volcanoLight : null;
   if (!patches.length && !volcano?.cut) return 0;
   let clock = clocks.get(s);
-  if (!clock) clocks.set(s, (clock = { at: -1 }));
+  if (!clock) clocks.set(s, (clock = { at: -1, vision: -2 }));
   const rate = zoom < f(0.5) ? lavaRate / 2 : lavaRate;
-  if (seconds >= clock.at && clock.at >= 0 && f(seconds - clock.at) < f(1 / rate)) return 0;
+  const overview = s.mistLifted || s.editorView;
+  const vision = overview ? -1 : s.currentVisibility.revision();
+  if (vision === clock.vision && seconds >= clock.at && clock.at >= 0 && f(seconds - clock.at) < f(1 / rate)) return 0;
   clock.at = seconds;
+  clock.vision = vision;
   const view = viewRect(s),
     night = climate.night ?? 0;
   let updated = 0;
   for (const patch of patches) {
     const overlap = patch.box.intersect(view),
       inView = overlap.w > 0 && overlap.h > 0,
-      visible = inView && seenBy(s, patch),
-      cut = visible || (inView && night > 0 && explored(s, patch));
+      visible = inView && (overview || seenBy(s, patch)),
+      cut = visible;
     if (cut !== patch.cut) {
       patch.cut = cut;
       patch.lights?.cut.opacity(cut ? 255 : 0);
@@ -404,8 +389,8 @@ export function updateLava(
     const c = volcano.crater,
       overlap = new Rect(f(c.x - 520), f(c.y - 420), 1040, 900).intersect(view),
       inView = overlap.w > 0 && overlap.h > 0,
-      visible = inView && s.currentVisibility.sample(volcano.heart) > 0,
-      cut = visible || (inView && night > 0);
+      visible = inView && (overview || s.currentVisibility.sample(volcano.heart) > 0),
+      cut = visible;
     if (cut !== volcano.cutShown) {
       volcano.cutShown = cut;
       volcano.lights?.cut.opacity(cut ? 255 : 0);

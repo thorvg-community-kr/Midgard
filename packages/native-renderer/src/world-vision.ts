@@ -1,10 +1,8 @@
-import { project, point } from '../../engine/src/geometry';
-import { type Dungeon } from '../../engine/src/world-types';
+import { project } from '../../engine/src/geometry';
 import { f32 } from '../../engine/src/numeric';
 import { currentSights } from '../../engine/src/town-vision';
 import { Town } from '../../engine/src/town';
 import { WorldMap } from '../../engine/src/world-map';
-import { VisibilityRegion } from '../../engine/src/visibility-map';
 import { WorldRendererState } from './world-renderer-state';
 import { PictureNode, SceneNode, ShapeNode, type Matrix } from './paint';
 import { softDisc } from './vector-paint';
@@ -41,7 +39,7 @@ export function buildDarkness(s: WorldRendererState, map: WorldMap): void {
  * Redraws the mist when it is due: at its own slow rate while it flows, and at once when the camera has left
  * what was drawn, so no unknown land ever shows at the edge of the screen.
  */
-function flowMist(s: WorldRendererState, gates: readonly Dungeon[], seconds: number): void {
+function flowMist(s: WorldRendererState, seconds: number): void {
   const picture = s.mistPicture;
   if (!picture || s.viewWidth <= 0) return;
   const halfW = f32(f32(s.viewWidth / 2) / s.view.zoom),
@@ -49,37 +47,21 @@ function flowMist(s: WorldRendererState, gates: readonly Dungeon[], seconds: num
     [x, y, w, h] = s.mistView,
     covered = s.view.x - halfW >= x && s.view.y - halfH >= y && s.view.x + halfW <= x + w && s.view.y + halfH <= y + h,
     rate = s.view.zoom < 0.5 ? mistRules.rate / 2 : mistRules.rate,
-    key = `${s.currentVisibility.revision()}:${s.exploredVisibility.revision()}:${s.mistKnown.size}:${s.fitted.join(',')}`;
+    key = `${s.currentVisibility.revision()}:${s.fitted.join(',')}`;
   // Reduced motion stills the flow: the mist is then redrawn only when sight or the view has changed.
-  if (covered && (s.reducedMotion ? key === s.mistKey : seconds >= s.mistAt && seconds - s.mistAt < 1 / rate)) return;
+  if (covered && key === s.mistKey && (s.reducedMotion || (seconds >= s.mistAt && seconds - s.mistAt < 1 / rate))) return;
   s.mistAt = seconds;
   s.mistTick++;
   s.mistKey = key;
   s.mistView = [...s.fitted];
-  const known = s.exploredVisibility,
-    cover = known.coverage(),
-    cols = known.columns(),
-    lines = known.rows(),
-    area = known.bounds(),
-    kx = cols / area.w,
-    ky = lines / area.h,
-    field = (s.mistField ??= new MistField());
+  const field = (s.mistField ??= new MistField());
   field.build({
-      sights: s.vision,
-      // A gate is found when its nearest corner is seen; it must not then stand on the black.
-      known: [
-        ...gates
-          .filter((gate) => gate.discovered)
-          .map((gate) => ({ center: point(gate.origin.x + 1, gate.origin.y + 1), radius: 2.2 })),
-        ...s.mistKnown.values(),
-      ],
-      explored: (tx, ty) =>
-        cover[Math.min(lines - 1, Math.floor((ty - area.y) * ky)) * cols + Math.min(cols - 1, Math.floor((tx - area.x) * kx))],
-      area,
-      view: [s.fitted[0], s.fitted[1], s.fitted[2], s.fitted[3]],
-      zoom: s.view.zoom,
-      seconds: s.reducedMotion ? 0 : seconds,
-    });
+    sights: s.vision,
+    area: s.currentVisibility.bounds(),
+    view: [s.fitted[0], s.fitted[1], s.fitted[2], s.fitted[3]],
+    zoom: s.view.zoom,
+    seconds: s.reducedMotion ? 0 : seconds,
+  });
   // The frame origin is already in tiles. Center the first pixel on that sample.
   const { x: left, y: top, columns, rows, cell } = field.frame(),
     place: Matrix = [cell, 0, left - cell / 2, 0, cell, top - cell / 2, 0, 0, 1];
@@ -107,19 +89,11 @@ export function warmEverywhere(s: WorldRendererState): void {
   s.sunLayers[1].opacity(255);
   s.warmLayer.opacity(0);
 }
-/**
- * How far the memory of a sight reaches: as far as a day's sight shows the land, so that the bank, whose
- * edge wanders over the outer part of what was seen, never takes land the game counts as found.
- */
-const remembered = (radius: number): number => f32(Math.max(radius + 2, radius * 1.27));
 export function updateVision(s: WorldRendererState, town: Town, seconds = 0): void {
   const map = town.map(),
     first = !s.fogged;
-  let changed = new VisibilityRegion();
   if (first) {
-    s.exploredVisibility.reset(map.width(), map.height());
     s.currentVisibility.reset(map.width(), map.height());
-    s.sightCount = 0;
     s.fogged = true;
     s.mistPicture = new PictureNode(new Uint8Array(4), 1, 1);
     s.mist.add(s.mistPicture);
@@ -128,41 +102,11 @@ export function updateVision(s: WorldRendererState, town: Town, seconds = 0): vo
     s.mistKey = '';
     s.mistView = [0, 0, 0, 0];
     fitToView(s, true);
-    changed = new VisibilityRegion(0, 0, s.exploredVisibility.columns(), s.exploredVisibility.rows());
-  }
-  const history = map.sights();
-  if (history.length < s.sightCount) {
-    if (s.exploredVisibility.clear())
-      changed = new VisibilityRegion(0, 0, s.exploredVisibility.columns(), s.exploredVisibility.rows());
-    s.sightCount = 0;
-  }
-  for (; s.sightCount < history.length; s.sightCount++) {
-    const sight = { ...history[s.sightCount] },
-      giant = map.giant();
-    if (
-      giant &&
-      giant
-        .sights()
-        .some(
-          (old) =>
-            old.center.x === sight.center.x && old.center.y === sight.center.y && old.radius === sight.radius,
-        )
-    )
-      continue;
-    sight.radius = remembered(sight.radius);
-    s.exploredVisibility.stamp(sight, changed);
   }
   s.vision = currentSights(town);
-  const volcano = map.volcano();
-  if (volcano && s.vision.some((sight) => volcano.inSight(sight))) s.vision.push(...volcano.sights());
-  const currentChanged = s.currentVisibility.assign(s.vision, changed);
-  if (first || currentChanged)
-    for (const source of s.vision) {
-      const sight = { ...source, radius: f32(source.radius + 1) };
-      s.exploredVisibility.stamp(sight, changed);
-    }
+  s.currentVisibility.assign(s.vision);
   if (!s.mistLifted) {
-    flowMist(s, map.dungeons(), seconds);
+    flowMist(s, seconds);
     warmThroughMist(s);
   } else warmEverywhere(s);
   // Only on a change: a paint touched every frame is prepared again every frame.

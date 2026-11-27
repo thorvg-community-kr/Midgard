@@ -3,6 +3,7 @@ import { Activity, Role, type Person } from './person';
 import { distance } from './geometry';
 import { Product, structureSpec } from './building-catalog';
 import { unsourcedMaterial } from './settlement-progression';
+import { roadShovel } from './equipment';
 /** Twenty tiles are about ten ordinary two-tile buildings; direct orders have no range limit. */
 export const automaticConstructionRadius = 20;
 const blockedRetrySeconds = 30;
@@ -40,6 +41,7 @@ export function registerAutomaticConstruction(town: Town, person: Person, work: 
         assignments.set(person, key(work, id));
 }
 export function automaticConstructionAllowed(town: Town, person: Person, work: Activity, id: number): boolean {
+    if (work === Activity.Roadwork && !roadShovel(person)) return false;
     if ((blocked.get(person)?.get(key(work, id)) ?? -1) > town.time)
         return false;
     const site = work === Activity.Roadwork ? town.roads().road(id) : town.building(id);

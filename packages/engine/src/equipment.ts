@@ -47,7 +47,7 @@ export type HeldVisual =
   | 'spear';
 /** Every drawn shape: what is held, and the pack basket worn on the back. */
 export type EquipmentVisual = HeldVisual | 'basket';
-export type ItemMaterial = 'wood' | 'stone' | 'iron' | 'embersteel' | 'frostwood';
+export type ItemMaterial = 'wood' | 'bone' | 'stone' | 'iron' | 'embersteel' | 'frostwood';
 export interface ItemSpec {
   id: string;
   name: string;
@@ -83,7 +83,7 @@ export interface ItemSpec {
   walkBonus: number;
   snowGrip: number;
   lavaProof: boolean;
-  /** Make within its kind: 1 wood, 2 stone, 3 iron, 4 regional masterwork; 0 outside the tiers. */
+  /** Make within its kind: 1 wood or bone, 2 stone, 3 iron, 4 regional masterwork; 0 outside the tiers. */
   tier: number;
   /** The level its workshop must have reached to make it. */
   stationLevel: number;
@@ -108,7 +108,7 @@ export const emptyEquipment = (): Equipment => ({
   offhand: -1,
   accessory: -1,
 });
-const tierOf: Record<ItemMaterial, number> = { wood: 1, stone: 2, iron: 3, embersteel: 4, frostwood: 4 };
+const tierOf: Record<ItemMaterial, number> = { wood: 1, bone: 1, stone: 2, iron: 3, embersteel: 4, frostwood: 4 };
 // Long hafts, bows and staves take both hands, as the renderer poses them.
 const twoHandedVisuals: readonly (EquipmentVisual | null)[] = ['axe', 'pickaxe', 'hoe', 'shovel', 'spear', 'bow', 'staff'];
 // Centre-to-centre reach in ground tiles. Across the isometric view one tile spans 45 pixels.
@@ -357,6 +357,11 @@ export const itemCatalog: readonly ItemSpec[] = [
     'Bound wood for winter gear.'),
   refinedMaterial('embersteel', 'Embersteel', Product.Embersteel, Resources.from({ ironIngot: 1, cinderOre: 2, bones: 2 }), 10,
     'Tempered steel.'),
+  entry('camp-shovel', 'Camp shovel', {
+    category: 'tool', maximumStack: 1, slots: ['tool1', 'tool2'], visual: 'shovel',
+    work: ['digging'], material: 'wood', rate: bareHandsRate, tier: 0,
+    description: 'A simple shovel for the first road.',
+  }),
   woodenTool('wooden-axe', 'Wooden axe', 'axe', ['woodcutting'], 1, 3, 0),
   woodenTool('wooden-pick', 'Wooden pick', 'pickaxe', ['mining'], 1, 3, 1),
   woodenTool('wooden-mallet', 'Wooden mallet', 'hammer', ['construction', 'crafting'], 1, 3, 0),
@@ -421,6 +426,12 @@ export const itemCatalog: readonly ItemSpec[] = [
   shield('shield', 'Wooden shield', 'wood', 1, 0.15, 1, new Resources(0, 5)),
   shield('reinforced-shield', 'Reinforced shield', 'stone', 2, 0.24, 1.5, new Resources(0, 3, 4)),
   shield('iron-shield', 'Iron shield', 'iron', 3, 0.32, 2, Resources.from({ gold: 3, wood: 2, ironIngot: 2 })),
+  { ...weapon('bone-sword', 'Bone sword', 'sword', 'bone', 1, swordReach, Resources.from({ bones: 3, wood: 1 })),
+    attackBonus: 2, description: 'A curved blade carved from a rib.' },
+  { ...shield('bone-shield', 'Bone shield', 'bone', 1, 0.2, 1.3, Resources.from({ bones: 4, wood: 1 })),
+    description: 'Overlapping bone plates tied to a wooden grip.' },
+  { ...weapon('bone-spear', 'Bone spear', 'spear', 'bone', 1, spearReach, Resources.from({ bones: 2, wood: 2 })),
+    attackBonus: 2, description: 'A long shaft tipped with carved bone.' },
   bodyArmor('wooden-armor', 'Wooden armor', 'wood', 1, 0.06, 2, new Resources(0, 8)),
   bodyArmor('studded-armor', 'Stone-studded armor', 'stone', 2, 0.12, 3, new Resources(0, 4, 8)),
   { ...bodyArmor('mail-armor', 'Mail armor', 'iron', 3, 0.2, 4, Resources.from({ gold: 6, ironIngot: 3 })), attribute: 'strength' },
@@ -511,10 +522,11 @@ export function toolFor(person: Person, kinds: readonly WorkKind[]): HeldItem | 
 }
 export const taskEfficiency = (person: Person, kinds: readonly WorkKind[]): number =>
   toolFor(person, kinds)?.rate ?? bareHandsRate;
-export const roadWorkKinds: readonly WorkKind[] = ['digging', 'construction'];
-/** The best tool carried for `kind`. On a road a shovel serves as well as a hammer, so it is the one in hand. */
+/** Road builders use the best shovel they carry, including one in their pack. */
+export const roadShovel = (person: Person): HeldItem | null => toolFor(person, ['digging']);
 export function workItem(person: Person, kind: WorkKind): HeldItem | null {
-  return toolFor(person, kind === 'construction' && person.activity === Activity.Roadwork ? roadWorkKinds : [kind]);
+  if (kind === 'construction' && person.activity === Activity.Roadwork) return roadShovel(person);
+  return toolFor(person, [kind]);
 }
 /** The item that adds most to a hunt's food and bones: a carried tool or worn gear, or null. */
 export function huntItem(person: Person): ItemSpec | null {
@@ -570,7 +582,7 @@ export const armorProtection = (person: Person): number =>
     equipmentSlots.reduce((total, slot) => total + (equippedItem(person, slot)?.defense ?? 0), 0),
   );
 export const workEfficiency = (person: Person, kind: WorkKind): number =>
-  workItem(person, kind)?.rate ?? bareHandsRate;
+  workItem(person, kind)?.rate ?? (kind === 'construction' && person.activity === Activity.Roadwork ? 0 : bareHandsRate);
 /** Seconds to fell a tree or break a load of stone at `rate`; matches `harvestDuration`. */
 export const harvestSeconds = (rate: number): number => 6 / rate;
 /** Items of one kind in different makes share a line: a wooden, a flint and an iron sword. */
@@ -622,7 +634,8 @@ export function carriedMake(person: Person, item: ItemSpec): ItemSpec | null {
 export function nextMake(person: Person, first: ItemSpec): ItemSpec | null {
   if (first.category === 'resource') return first;
   const carried = carriedMake(person, first);
-  return carried ? upperTier(carried) : first;
+  // Wood and bone are alternative first makes. Their common upgrade has one row.
+  return carried ? (first.material === 'bone' ? null : upperTier(carried)) : first;
 }
 /** True when `better` is a stronger make of the same kind as `item`. */
 export const betterMake = (better: ItemSpec, item: ItemSpec): boolean => sameLine(better, item) && better.tier > item.tier;

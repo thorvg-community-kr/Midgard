@@ -296,6 +296,7 @@ describe('construction supply', () => {
   it('lays up to each tree on the way and fells it there, never walking back along the road', () => {
     const { town, people } = fixture(),
       p = people[0];
+    p.inventory[0] = { item: 'camp-shovel', quantity: 1 };
     for (const x of [20, 24, 28]) town.map().at(x, 12).trees = 1;
     ++town.changes;
     expect(town.buildRoad([sharpAnchor(point(13.2, 12)), sharpAnchor(point(32, 12))])).toBe(true);

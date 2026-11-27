@@ -223,7 +223,7 @@ function mistShade(veil: number, bank: number, rise?: { foot: number; height: nu
     memory = mistTones.memory / 255,
     fade = b * b * (3 - 2 * b),
     top = 1 - (1 - mistRules.above * memory * v) * (1 - fade),
-    strength = Math.round(255 * Math.max(top, Math.min(1, 0.5 * b + memory * v))),
+    strength = Math.round(255 * (1 - (1 - memory * v) * (1 - fade))),
     upper = Math.round(255 * top);
   if (rise) return { tone: mistTones.veil, strength, rise: { foot: rise.foot, height: rise.height, top: upper } };
   const key = `${veil}:${bank}:${whole}`;
@@ -232,7 +232,7 @@ function mistShade(veil: number, bank: number, rise?: { foot: number; height: nu
   return even;
 }
 /**
- * Tells a thing from the ground it stands on: gone in the bank, standing in the mist over remembered land,
+ * Tells a thing from the ground it stands on: gone in the bank, standing in the mist at the edge of sight,
  * plain in sight. It is told by its foot, so a tree in sight keeps its top against the mist behind it and
  * nothing shows on the black. A landmark is too wide for one foot: it is gone only when the bank has all of its
  * baseline.
@@ -250,10 +250,9 @@ function standInMist(s: WorldRendererState, item: DepthItem, mist: MistField): v
       depth = mist.depth('bank', edge.x, edge.y);
     if (!Number.isNaN(depth) && (Number.isNaN(bank) || depth < bank)) bank = depth;
   }
-  // If every foot lies outside the sampled field, keep the last known appearance.
-  if (Number.isNaN(bank)) return;
+
   const tick = s.mistTick,
-    hidden = bank > 0,
+    hidden = !Number.isFinite(bank) || bank > 0,
     under = hidden ? { veil: 0, bank: 0 } : mist.under(foot.x, foot.y),
     // What comes into view, or out of the bank, is at once as the land round it; the rest moves a few steps
     // a redraw toward the ground under its foot, so the flow of the mist never flickers on it.
@@ -271,9 +270,7 @@ function standInMist(s: WorldRendererState, item: DepthItem, mist: MistField): v
     toward(item.veil, Math.round(under.veil * mistRules.steps)),
     toward(item.bank, Math.round(under.bank * mistRules.steps)),
   );
-  // A landmark once seen is known whole: the bank then keeps off all of its ground, so it never stands on black.
-  if (!hidden && item.feet.length > 1 && !s.mistKnown.has(item.key))
-    s.mistKnown.set(item.key, { center: item.feet[0], radius: distance(item.feet[1], item.feet[2]) / 2 + 0.5 });
+
 }
 function shadeItem(item: DepthItem, veil: number, bank: number): void {
   const paint = item.paint;

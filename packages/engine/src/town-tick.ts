@@ -28,7 +28,7 @@ import type { Town } from './town';
 import { type Building, walkingObstacles } from './town-models';
 import { resourceAmount, resourceBundle } from './construction-materials';
 import { processingRecipe } from './town-production';
-import { equippedItem, workEfficiency } from './equipment';
+import { equippedItem, roadShovel, workEfficiency } from './equipment';
 import { prepareBuildingRepair, restoreBuildingHealth } from './building-repair';
 import { economyRules } from './economy-rules';
 import { healthCap } from './resident-wounds';
@@ -127,6 +127,23 @@ export function tick(this: TickTown, dt: number): void {
     if (p.faction !== this.controlFaction) continue;
     // The downed lie still: no needs, work or fighting until tended or dead.
     if (p.downedAt >= 0) continue;
+    // A transferred shovel or an older save may leave a road order midway through a delivery or a stroke.
+    if ((p.task === Activity.Roadwork || p.activity === Activity.Roadwork) && !roadShovel(p)) {
+      if (p.task === Activity.Roadwork) {
+        p.task = Activity.Idle;
+        p.taskSite = -1;
+        p.ordered = p.approachingOrder = p.aggressive = false;
+        p.autoMode = true;
+      }
+      p.supplyTarget = p.tree = -1;
+      p.supplyRoad = false;
+      if (p.activity !== Activity.Fighting && !p.inside && !p.crossingDoorway()) {
+        p.activity = Activity.Idle;
+        p.target = -1;
+        p.path = [];
+        p.until = this.time;
+      }
+    }
     if (p.activity === Activity.Exploring) {
       p.path = [];
       if (p.inside || p.crossingDoorway()) this.walkTo(p, p.entrance);

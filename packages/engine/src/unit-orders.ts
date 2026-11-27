@@ -8,8 +8,9 @@ import { Point, point, add, distance, segmentDistance } from './geometry';
 import { f32 as f } from './numeric';
 import { treePosition } from './world-map';
 import * as mining from './mining';
-import { canHarvest, harvestProduct } from './harvest-material';
+import { canHarvest, harvestProduct, minedProduct } from './harvest-material';
 import { resourceAmount } from './construction-materials';
+import { roadShovel } from './equipment';
 import { inArea } from './realm-layout';
 import { prepareFarmWork } from './farm-work';
 import { approachBasalt, roadLayReach, roadWorkSpot, buildingWorkSpot, waitsForFront } from './person-navigation';
@@ -220,7 +221,7 @@ export function orderHarvest(this: OrderTown, ids: number[], cell: number, kind:
   if (cell < 0 || cell >= this.world.width() * this.world.height()) return false;
   const x = cell % this.world.width(),
     y = Math.trunc(cell / this.world.width()),
-    stone = kind === Product.Stone;
+    stone = minedProduct(kind);
   if (stone ? !mining.deposit(this.world, x, y) : !this.world.at(x, y).trees) return false;
   const village = this.settlementAt(point(f(x + f(0.5)), f(y + f(0.5)))),
     room = this.capacity(village),
@@ -305,6 +306,7 @@ export function orderRoadwork(this: OrderTown, ids: number[], id: number): boole
   let any = false;
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id)) continue;
+    if (!roadShovel(p)) continue;
     if (!this.walkTo(p, roadWorkSpot(this,p,road))) continue;
     this.setOrder(p, Activity.Roadwork, id);
     p.activity = Activity.Roadwork;
@@ -472,9 +474,9 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
     case Activity.Felling:
     case Activity.Mining: {
       const stone = p.task === Activity.Mining,
-        product = stone ? Product.Stone : Product.Wood,
         x = p.taskSite % this.world.width(),
         y = Math.trunc(p.taskSite / this.world.width()),
+        product = this.world.inside(x, y) ? harvestProduct(this.world, x, y, stone) : stone ? Product.Stone : Product.Wood,
         exists =
           p.taskSite >= 0 &&
           this.world.inside(x, y) &&
@@ -512,6 +514,7 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
       break;
     }
     case Activity.Roadwork: {
+      if (!roadShovel(p)) break;
       const wanted = this.network.road(p.taskSite);
       if (wanted && (wanted.built < 1 || wanted.paving >= 0 || wanted.wear > 0)) {
         const road = this.network.road(this.roadWorkTargetFor(p));

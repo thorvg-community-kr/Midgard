@@ -356,6 +356,8 @@ for (const activity of [Activity.Felling, Activity.Mining, Activity.Building, Ac
       states: WorldRendererState[] = [],
       harvest = activity === Activity.Felling || activity === Activity.Mining,
       timing = harvest ? harvestTiming : hammerTiming,
+      road = activity === Activity.Roadwork,
+      tool = road ? 'shovel' : activity === Activity.Felling ? 'axe' : activity === Activity.Mining ? 'pickaxe' : 'hammer',
       period = timing.period,
       phases = [
         0,
@@ -375,10 +377,7 @@ for (const activity of [Activity.Felling, Activity.Mining, Activity.Building, Ac
         state.rows = Array.from({ length: 64 }, () => new SceneNode());
         state.currentVisibility.sample = () => 255;
         const p = new Person(7, 'Worker', Role.Resident, Calling.Settler, Race.Human, 499096, point(10, 10));
-        equipTool(
-          p,
-          activity === Activity.Felling ? 'axe' : activity === Activity.Mining ? 'pickaxe' : 'hammer',
-        );
+        equipTool(p, tool);
         p.activity = activity;
         p.tree = 11 + 10 * 32;
         p.until = harvestDuration(p, activity === Activity.Mining);
@@ -406,7 +405,7 @@ for (const activity of [Activity.Felling, Activity.Mining, Activity.Building, Ac
           parts = figure.parts;
         bodies.push([...parts.body!.matrix]);
         feet.push(parts.feet.flatMap((foot) => [foot!.matrix[2], foot!.matrix[5]]));
-        wrists.push(parts.arms[1].hand!.matrix[0]);
+        wrists.push(road ? parts.arms[1].turn.elbow : parts.arms[1].hand!.matrix[0]);
         figure.paint.transform([4, 0, 60 + col * 160, 0, 4, 135, 0, 0, 1]);
         view.root.add(figure.paint);
       }
@@ -417,8 +416,8 @@ for (const activity of [Activity.Felling, Activity.Mining, Activity.Building, Ac
         'work must not jump above the grounded shadow',
       ).toBe(0);
       for (const matrix of bodies) {
-        expect(matrix[4], 'work torso compression stays below five percent').toBeGreaterThanOrEqual(0.95);
-        expect(Math.abs(matrix[2]), 'work must not lunge away from its work spot').toBeLessThanOrEqual(0.4);
+        expect(matrix[4]).toBeGreaterThanOrEqual(road ? 0.869 : 0.95);
+        expect(Math.abs(matrix[2]), 'work must not lunge away from its work spot').toBeLessThanOrEqual(road ? 0.85 : 0.4);
       }
       // The torso sways over feet that stay where they stand on the ground.
       feet.forEach((foot, i) => {
@@ -426,14 +425,14 @@ for (const activity of [Activity.Felling, Activity.Mining, Activity.Building, Ac
         expect(foot[2] + bodies[i][2]).toBeCloseTo(feet[0][2] + bodies[0][2], 5);
         expect([foot[1], foot[3]]).toEqual([0, 0]);
       });
-      const tool =
-          activity === Activity.Felling ? 'axe' : activity === Activity.Mining ? 'pickaxe' : 'hammer',
-        contact = workPose(timing.impact, period, timing.impact, tool);
-      expect(bodies[4][4], 'the actual renderer reaches contact at the shared impact time').toBeCloseTo(
-        1 - contact.crouch,
-        6,
-      );
-      expect(bodies[4][2]).toBeCloseTo(contact.forward, 6);
+      if (road) {
+        expect(bodies[4][4]).toBeCloseTo(0.87, 5);
+        expect(bodies[4][2]).toBeGreaterThan(bodies[1][2]);
+      } else {
+        const contact = workPose(timing.impact, period, timing.impact, tool);
+        expect(bodies[4][4]).toBeCloseTo(1 - contact.crouch, 6);
+        expect(bodies[4][2]).toBeCloseTo(contact.forward, 6);
+      }
       expect(Math.max(...wrists) - Math.min(...wrists)).toBeGreaterThan(0.05);
     } finally {
       for (const state of states) state.adapter.dispose();

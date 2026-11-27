@@ -1,9 +1,3 @@
-// The fog of war as mist on the ground: a bank over land nobody has seen and a tint over land seen before.
-// Where each lies is a field that flows like noise on the wind, so neither is a circle round an eye and neither
-// stands still. The mist is drawn as one soft picture, a dot for every corner of the grid, so its edge melts
-// away over a cell to each side instead of ending in a line. It lies under all that stands; what stands is told
-// from the same fields by its foot whether it is gone (`depth`), stands in the mist up to its knees (`under`) or
-// is plain, so nothing is ever cut across by the mist behind it.
 import type { Point } from '../../engine/src/geometry';
 import { noise } from './field-contour';
 import { SUN_PASSES } from './vector-paint';
@@ -29,15 +23,15 @@ export const mistRules = {
   layer: 40,
   /**
    * How much of the ground's tint the part of a thing above the mist keeps. The day's soft light lifts a mid tone
-   * a long way, so less would show remembered land as if in sight.
+   * a long way, so less would show the edge of sight as if in sight.
    */
   above: 0.7,
 };
 /**
- * The tones: the bank over the unknown, and the tint over what is only remembered with its strength. Both lie
+ * The opaque bank and the tint along its inside edge. Both lie
  * on the ground under the day's light. That light is a soft pass, which leaves black black and lifts a dark
  * tone only a little, and a warm pass, which would turn all of it grey: so the warm pass thins out as the mist
- * thickens (`warmth`), and the unknown stays black and the remembered dark, by day as by night.
+ * thickens (`warmth`), and the unknown stays black and its edge dark, by day as by night.
  */
 export const mistTones = {
   bank: [0, 0, 1] as const,
@@ -56,11 +50,7 @@ export interface MistArea {
 }
 export interface MistInput {
   sights: readonly MistSight[];
-  /** Places known for good, like a gate once found: the bank keeps off them, out to their radius at least. */
-  known?: readonly MistSight[];
-  /** How well a tile point is known, 0 to 255, as the explored map has it. */
-  explored(x: number, y: number): number;
-  /** The tiles the explored map covers; beyond them everything is unknown. */
+  /** The bounds of the world in tiles. */
   area: MistArea;
   /** The view in world pixels: left, top, width, height. */
   view: readonly [number, number, number, number];
@@ -69,7 +59,7 @@ export interface MistInput {
   /** Seconds of flow; a fixed value stills the mist. */
   seconds: number;
 }
-/** `veil` dims remembered land and `bank`, over it, hides the unknown. */
+/** `veil` dims the edge of sight and `bank`, over it, hides the unknown. */
 export type MistBand = 'veil' | 'bank';
 const halfWidth = 32,
   halfHeight = 16;
@@ -79,7 +69,7 @@ const flow = (x: number, y: number, seconds: number, scale: number, pace: number
   noise(x * scale - seconds * pace, y * scale + seconds * pace * 0.45, salt);
 
 /**
- * Builds the bands for one moment on a grid over the view: one tile a cell close up, two and four when
+ * Builds the bands for one moment on a grid over the view: one tile a cell close up, two when
  * zoomed out.
  */
 export class MistField {
@@ -98,8 +88,6 @@ export class MistField {
   private level = new Float32Array();
   /** The radius of the sight that sees each corner best, to turn a level back into tiles. */
   private span = new Float32Array();
-  /** Cells from each corner to the nearest place known for good, less its radius. */
-  private open = new Float32Array();
   private veil = new Float32Array();
   /** How strong the bank and the tint are at each corner once their edges are melted, and room to work in. */
   private dark = new Float32Array();
@@ -132,7 +120,7 @@ export class MistField {
   }
   /**
    * How the mist lies on the ground at a tile point, as the picture shows it: the share of the tint over
-   * remembered land, and how far the bank's soft edge has come toward its middle (1 there and beyond). Null
+   * the edge of sight, and how far the bank's soft edge has come toward its middle (1 there and beyond). Null
    * beyond the fields. What stands there is told from these, so it fades with the mist under it.
    */
   under(x: number, y: number): { veil: number; bank: number } | null {
@@ -157,7 +145,8 @@ export class MistField {
   }
   build(input: MistInput): void {
     const [vx, vy, vw, vh] = input.view,
-      cell = input.zoom >= 0.7 ? 1 : input.zoom >= 0.35 ? 2 : 4,
+      // Keep even a night torch several samples wide at the farthest zoom.
+      cell = input.zoom >= 0.7 ? 1 : 2,
       margin = 2,
       // The view is a slanted box in tiles; these are its corners.
       corner = (sx: number, sy: number) => ({ x: (sx / halfWidth + sy / halfHeight) / 2, y: (sy / halfHeight - sx / halfWidth) / 2 }),
@@ -171,14 +160,13 @@ export class MistField {
       stride = nx + 1,
       nodes = stride * (ny + 1);
     if (this.level.length < nodes)
-      for (const name of ['level', 'span', 'open', 'veil', 'bank', 'dark', 'dim', 'spare'] as const)
+      for (const name of ['level', 'span', 'veil', 'bank', 'dark', 'dim', 'spare'] as const)
         this[name] = new Float32Array(nodes);
     this.grid = { i0, j0, nx, ny, cell };
-    const { level, span, open, veil, bank } = this,
+    const { level, span, veil, bank } = this,
       t = input.seconds,
       // A coarse grid cannot carry the small ripples: they would break up into specks.
-      ripple = cell === 1 ? 1 : cell === 2 ? 0.35 : 0,
-      swell = cell === 4 ? 0.5 : 1;
+      ripple = cell === 1 ? 1 : 0.35;
     // 1. How deep in someone's sight each corner lies.
     level.fill(-1, 0, nodes);
     span.fill(0, 0, nodes);
@@ -203,26 +191,7 @@ export class MistField {
         }
       }
     }
-    open.fill(1, 0, nodes);
-    for (const place of input.known ?? []) {
-      const out = place.radius + 1.3 + cell,
-        a0 = Math.max(0, Math.floor((place.center.x - out) / cell) - i0),
-        a1 = Math.min(nx, Math.ceil((place.center.x + out) / cell) - i0),
-        b0 = Math.max(0, Math.floor((place.center.y - out) / cell) - j0),
-        b1 = Math.min(ny, Math.ceil((place.center.y + out) / cell) - j0);
-      for (let j = b0; j <= b1; ++j)
-        for (let i = a0; i <= a1; ++i) {
-          const x = (i0 + i) * cell,
-            y = (j0 + j) * cell,
-            // No ring round the place: the clearing is as uneven as the rest of the bank's edge.
-            reach = place.radius + 1.3 * noise(x * 0.45, y * 0.45, 13),
-            gap = (Math.hypot(x - place.center.x, y - place.center.y) - reach) / cell,
-            at = j * stride + i;
-          if (gap < open[at]) open[at] = gap;
-        }
-    }
-    // 2. The two fields, positive inside. Their edges wander with the flow; neither comes nearer to ground
-    //    in sight than `clear`, and the bank keeps off what is known for good.
+    // The outer bank and its soft inner fringe both travel with the current sources.
     const area = input.area,
       right = area.x + area.w,
       bottom = area.y + area.h;
@@ -237,37 +206,18 @@ export class MistField {
           // Tiles from here to ground in sight, less the margin: negative on that ground.
           room = span[at] > 0 ? ((mistRules.inSight - l) * span[at] - mistRules.clear) / cell : 1,
           inside = x >= area.x && y >= area.y && x < right && y < bottom,
-          known = inside ? input.explored(x, y) : 0,
-          limit = Math.min(room, open[at]);
-        // Noise is in [0, 1], so the bank's threshold is always between 26 and 150.
-        // Only partly explored ground between those clamped extremes needs the moving edge.
-        if (limit <= -1 || known >= 176) bank[at] = -1;
-        else if (known === 0) bank[at] = clamp(limit);
-        else {
-          const tongue = noise(x * 0.11, y * 0.11, 7),
-            edge = 26 + 92 * tongue * Math.sqrt(tongue) + 32 * ripple * flow(x, y, t, 0.3, 0.06, 9);
-          bank[at] = clamp(Math.min((edge - known) / 26, limit));
-        }
+          edge = 0.055 + 0.065 * flow(x, y, t, 0.16, 0.05, 9);
+        bank[at] = !inside || l <= 0 ? 1 : clamp(Math.min(room, (edge - l) * span[at] / cell));
         // Short of full strength the bank's soft edge still lets the ground through.
         if (bank[at] < 1) {
           if (first < 0) first = i;
           last = i;
         }
-        // The tint over remembered land: a slow wide swell, a quicker one on it and a ripple on that.
-        veil[at] =
-          l < -0.55 || room <= -1
-            ? clamp(room)
-            : clamp(
-                Math.min(
-                  (0.1 -
-                    0.2 * flow(x, y, t, 0.055, 0.016, 29) -
-                    0.22 * swell * flow(x, y, t, 0.15, 0.05, 23) -
-                    0.13 * ripple * flow(x, y, t, 0.31, 0.085, 31) -
-                    l) /
-                    0.09,
-                  room,
-                ),
-              );
+        // A shallower tint reaches a little farther inward than the opaque bank.
+        const fringe = .075 + .045 * flow(x, y, t, .15, .05, 23) +
+          .025 * ripple * flow(x, y, t, .31, .085, 31);
+        veil[at] = !inside || !span[at] ? 1 : clamp(Math.min(room, (fringe - l) * span[at] / cell));
+
       }
       if (first >= 0) {
         // Projection is increasing in the column for both axes in this row.
@@ -297,11 +247,12 @@ export class MistField {
     const darkness = this.melted(bank, this.dark, stride, nodes),
       dimness = this.melted(veil, this.dim, stride, nodes);
     for (let at = 0; at < nodes; ++at) {
+      if (bank[at] === 1 && level[at] <= 0) darkness[at] = 1;
       const dark = darkness[at],
         dim = dimness[at],
         // The tint shows only where the bank does not already hide the land.
         tint = dim * memory * (1 - dark),
-        lit = 1 - Math.max(dark, dim),
+        lit = 1 - Math.max(dark + tint, dim),
         dot = at * 4;
       pixels[dot] = Math.round(bankRed * dark + veilRed * tint);
       pixels[dot + 1] = Math.round(bankGreen * dark + veilGreen * tint);

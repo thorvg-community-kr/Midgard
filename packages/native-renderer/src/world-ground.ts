@@ -20,6 +20,7 @@ import { appendPolygon, ellipse, fill, opaque } from './vector-paint';
 import { appendRoad, roadStrokes } from './road-painter';
 import { paintHvergelmir } from './hvergelmir-painter';
 import { registerPick } from './world-pick-registry';
+import { shoreLife } from './founding-ground';
 import { openSea, paintGround, tintGround } from './terrain-painter';
 import { WorldRendererState, isoLayer, type GroundChunk } from './world-renderer-state';
 import type { TileRegion } from './render-types';
@@ -56,7 +57,6 @@ export function fitToView(s: WorldRendererState, force = false): void {
   s.darkVeil?.reset().appendRect(rect[0], rect[1], rect[2], rect[3]);
 }
 export function paintMapName(s: WorldRendererState, map: WorldMap, zoom: number): void {
-  s.mapName.opacity(Math.trunc(f32(clamp(f32(f32(f32(0.9) - zoom) / f32(0.5)), 0, 1) * 255)));
   if (s.nameDirty) {
     s.nameDirty = false;
     s.mapName.remove();
@@ -79,8 +79,10 @@ export function paintMapName(s: WorldRendererState, map: WorldMap, zoom: number)
     s.lettering = { text, shadow, at: project(label.x, label.y), box };
   }
   if (!s.lettering) return;
-  const letter = s.lettering,
-    pixels = clamp(f32(zoom * 60), 11, 20),
+  const letter = s.lettering;
+  const shown = !s.fogged || s.editorView || s.mistLifted || s.currentVisibility.sample(unproject(letter.at.x, letter.at.y)) >= 119;
+  s.mapName.opacity(shown ? Math.trunc(f32(clamp(f32(f32(f32(0.9) - zoom) / f32(0.5)), 0, 1) * 255)) : 0);
+  const pixels = clamp(f32(zoom * 60), 11, 20),
     scale = f32(f32(pixels / Math.max(zoom, f32(0.01))) / 44);
   for (const [text, shift] of [
     [letter.shadow, f32(f32(1.2) / Math.max(zoom, f32(0.01)))],
@@ -101,7 +103,7 @@ export function paintMapName(s: WorldRendererState, map: WorldMap, zoom: number)
 export function paintOrnaments(s: WorldRendererState, map: WorldMap, climate: Readonly<Climate>): void {
   s.groundCover.remove();
   s.ornaments.remove();
-  const snowy = climate.snow > f32(0.3),
+  const camp = map.camp(), snowy = climate.snow > f32(0.3),
     blooms = Array.from({ length: 4 }, () => new ShapeNode()),
     cracks = new ShapeNode(), drifts = new ShapeNode();
   for (let y = 0; y < map.height(); y++)
@@ -142,8 +144,8 @@ export function paintOrnaments(s: WorldRendererState, map: WorldMap, climate: Re
         }
         continue;
       }
-      const lush =
-        (tile.terrain === Terrain.Grass || tile.terrain === Terrain.Meadow) &&
+      const lush = (tile.terrain === Terrain.Grass || tile.terrain === Terrain.Meadow) &&
+        shoreLife(camp, middle.x, middle.y) > .24 &&
         map.value(Layer.Moisture, middle) > f32(0.4) &&
         map.value(Layer.Heat, middle) < f32(0.52) &&
         map.value(Layer.Land, middle) > f32(0.1);
@@ -169,7 +171,7 @@ export function paintOrnaments(s: WorldRendererState, map: WorldMap, climate: Re
         blooms[color].appendCircle(b.x, f32(b.y - 1), f32(1.6), f32(1.1));
       }
     }
-  fill(cracks, [92, 120, 142, 170]);
+  fill(cracks, [117, 96, 106, 170]);
   s.groundCover.add(cracks);
   if (map.deepSnow.size) s.groundCover.add(drifts.fill(224, 233, 229));
   const flowers: Rgb[] = [

@@ -124,7 +124,7 @@ export const progressPhrases: Phrases = {
   'Winter · Food forecast {0} / {1}': '겨울 · 예상 식량 {0} / {1}',
 
   // Quests and building notices
-  "Drag from the camp to draw a road.": "캠프에서 시작해 길을 그리세요.",
+  "Drag from the camp to draw a road. A resident with a shovel will lay it.": "캠프에서 드래그해 길을 그리세요. 삽을 가진 주민이 길을 놓습니다.",
   "Order a tool at the workbench.": "작업대에서 도구를 주문하세요.",
   "Place an order at the smithy.": "대장간에서 주문하세요.",
   "Drag to mark the farmland.": "농장 구역을 끌어 그리세요.",

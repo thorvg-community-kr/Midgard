@@ -22,6 +22,7 @@ import { Product, Structure, structureSpec } from '../../engine/src/building-cat
 import { Weather } from '../../engine/src/climate';
 import { treePosition } from '../../engine/src/world-map';
 import * as mining from '../../engine/src/mining';
+import { minedProduct } from '../../engine/src/harvest-material';
 import * as woodcutting from '../../engine/src/woodcutting';
 import { harvestTiming, harvestDuration, harvestSwingPeriod, hammerTiming, roadCrewStep, workElapsed } from '../../engine/src/work-timing';
 import { roadWorkHeading } from '../../engine/src/person-navigation';
@@ -327,7 +328,7 @@ export function moveAgents(
           ? 0
           : f(Math.sin((Math.floor(seconds * 8) / 8) * 1.6 + person.id * 1.7) * 0.009),
       gatherDuration = ranchWork || (person.activity === Activity.Collecting
-        ? person.carriedProduct === Product.Stone ? mining.collectSeconds : woodcutting.fallSeconds : 0),
+        ? minedProduct(person.carriedProduct) ? mining.collectSeconds : woodcutting.fallSeconds : 0),
       collecting = !s.sceneView && gatherDuration
         ? f(Math.sin(Math.PI * clamp(1 - (person.until - town.clock()) / gatherDuration, 0, 1))) : 0;
     const wound = wounds.get(person.id);
@@ -507,7 +508,7 @@ export function moveAgents(
     figure.parts.arrow?.opacity(0);
     if (!s.sceneView) {
       let contact;
-      if (fighting || casting === 'whirl') {
+      if ((fighting || casting === 'whirl') && (ahead.x || ahead.y)) {
         const aimed = project(ahead.x, ahead.y);
         contact = point(aimed.x * figure.facing, aimed.y - 9);
       }
@@ -621,6 +622,7 @@ export function moveAgents(
     if (carrying && striding) figure.parts.nod = 0.06;
     figure.parts.logs?.opacity(carrying && [Product.Wood, Product.Frostwood].includes(person.carriedProduct) ? 255 : 0);
     figure.parts.stone?.opacity(carrying && [Product.Stone, Product.IronOre, Product.CinderOre].includes(person.carriedProduct) ? 255 : 0);
+    figure.parts.bones?.opacity(carrying && person.carriedProduct === Product.Bones ? 255 : 0);
     figure.parts.planks?.opacity(carrying && person.carriedProduct === Product.Planks ? 255 : 0);
     figure.parts.cutStone?.opacity(carrying && person.carriedProduct === Product.CutStone ? 255 : 0);
     // A downed resident drops onto their back and lies there; revived, they get up as quickly.
@@ -645,7 +647,7 @@ export function moveAgents(
     figure.parts.sack?.opacity(
       (job && carried !== Structure.Lumberyard && carried !== Structure.Quarry) ||
         (carrying &&
-          ![Product.Wood, Product.Frostwood, Product.Stone, Product.IronOre, Product.CinderOre, Product.Planks, Product.CutStone].includes(person.carriedProduct))
+          ![Product.Wood, Product.Frostwood, Product.Stone, Product.IronOre, Product.CinderOre, Product.Planks, Product.CutStone, Product.Bones].includes(person.carriedProduct))
         ? 255
         : 0,
     );

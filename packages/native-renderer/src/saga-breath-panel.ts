@@ -5,7 +5,7 @@ import { SceneNode, ShapeNode, type Rgb } from './paint';
 import { pen, trace, type Contour, type Form } from './outline-form';
 import { dusk, glint, paintForm } from './form-paint';
 import { allfatherStanding } from './saga-fighters';
-import { dawnShore, eyelids, founderPortrait, sand } from './saga-shore';
+import { breathLight, dawnShore, eyelids, founderPortrait, sand } from './saga-shore';
 import {
   about,
   alphaOf,
@@ -56,7 +56,6 @@ const shoreStops: readonly Stop[] = [
   { at: treesAt + 0.0001, x: 1150, y: 636, zoom: 1.9 },
   { at: facesAt, x: 1156, y: 626, zoom: 2 },
 ];
-const breathPale: Rgb = [250, 244, 226];
 
 /** How a tree spreads: each bough's tip from the foot in tree heights, its thickness and its bend. */
 interface Habit {
@@ -239,7 +238,7 @@ function shoreTree(x: number, y: number, h: number, lean: number, habit: Habit, 
       [dusk(leaf, 0.44), dusk(leaf, 0.26), dusk(leaf, 0.08)],
       [dusk(leaf, 0.2), leaf, glint(leaf, 0.24)],
     ],
-    taken: ShapeNode[] = [flat(timber, breathPale)],
+    taken: ShapeNode[] = [flat(timber, breathLight)],
     layer = (front: boolean) => {
       const group = new SceneNode(),
         mine = hung.filter((one) => one.front === front);
@@ -252,7 +251,7 @@ function shoreTree(x: number, y: number, h: number, lean: number, habit: Habit, 
         const shapes = mine.filter((one) => lit(one.at) >= from && lit(one.at) < to).map((one) => one.shape);
         if (shapes.length) group.add(flat(shapes, tones[front ? 1 : 0][tone]));
       }
-      const pale = flat([...stalks[front ? 1 : 0], ...mine.map((one) => one.shape)], breathPale);
+      const pale = flat([...stalks[front ? 1 : 0], ...mine.map((one) => one.shape)], breathLight);
       taken.push(pale);
       return group.add(pale);
     },
@@ -367,9 +366,9 @@ export function breathPanel(): SagaPanel {
     beforeTrees = new SceneNode(),
     strands: Strand[] = (
       [
-        [26, 0, 5, 0, breathPale, 255],
-        [13, 0.7, 9, 1.9, [232, 242, 240], 220],
-        [8, -0.5, 12, 3.7, [255, 252, 240], 190],
+        [30, 0, 5, 0, [86, 168, 207], 230],
+        [13, 0.7, 9, 1.9, breathLight, 248],
+        [8, -0.5, 12, 3.7, [143, 214, 235], 222],
       ] as [number, number, number, number, Rgb, number][]
     ).map(([width, lag, stray, phase, tone, alpha]) => {
       const back = new ShapeNode().fill(...tone, alpha),
@@ -402,7 +401,7 @@ export function breathPanel(): SagaPanel {
     [1052, 806, 300],
     [1238, 818, 280],
   ])
-    shore.ground.add(flat([lock(x, y, x + reach, y + 62, 40, 0.02)], [92, 100, 96], 110));
+    shore.ground.add(flat([lock(x, y, x + reach, y + 62, 40, 0.02)], [66, 86, 110], 110));
   // Grass about the roots.
   const tufts: Form = [];
   for (const [x, y] of [
@@ -426,11 +425,11 @@ export function breathPanel(): SagaPanel {
   shoreShot.add(stage);
   // The two faces, close: the sun between them, sea and strand behind.
   faces
-    .add(backdrop([92, 100, 168], [252, 196, 146], 0, 560))
-    .add(flat([hazeStreak(880, 404, 1500, 60), hazeStreak(700, 486, 1700, 64)], [255, 204, 156], 54))
-    .add(new ShapeNode().appendCircle(800, 560, 124).fill(253, 226, 160))
-    .add(flat([hazeStreak(840, 532, 620, 18)], [255, 212, 170], 150))
-    .add(new ShapeNode().appendRect(-200, 556, sagaWidth + 400, 400).fill(84, 122, 160))
+    .add(backdrop([48, 70, 124], [146, 201, 219], 0, 560))
+    .add(flat([hazeStreak(880, 404, 1500, 60), hazeStreak(700, 486, 1700, 64)], [179, 220, 237], 64))
+    .add(new ShapeNode().appendCircle(800, 560, 124).fill(...breathLight))
+    .add(flat([hazeStreak(840, 532, 620, 18)], [209, 239, 248], 150))
+    .add(new ShapeNode().appendRect(-200, 556, sagaWidth + 400, 400).fill(72, 117, 152))
     .add(
       flat(
         [pen(-200, 700).curve([400, 676], [1200, 684], [1800, 664]).line(1800, 1100).line(-200, 1100).close()],
