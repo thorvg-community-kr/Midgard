@@ -106,6 +106,22 @@ describe('the mist of the unknown', () => {
       expect(open).toBeGreaterThan(30);
     }
   });
+  it('tells what stands by a dark that runs on smoothly as the rim of a sight comes over it', () => {
+    // A resident walks toward a tile nine tiles off, a twentieth of a tile a step, until it is in sight.
+    let before = Number.NaN,
+      leap = 0;
+    for (let step = 0; step <= 16; step++) {
+      const input = scene();
+      input.sights = [{ center: { x: 40, y: 40 + step * 0.05 }, radius: 8.5 }];
+      const bands = new MistField();
+      bands.build(input);
+      const dark = bands.under(40, 49)!.dark;
+      if (step) leap = Math.max(leap, Math.abs(dark - before));
+      before = dark;
+    }
+    // The ground goes black the moment the tile leaves every sight; what stands there must not leap with it.
+    expect(leap).toBeLessThan(0.06);
+  });
   it('thins the warm light out exactly as the mist thickens', () => {
     // The warm pass of the day's light lifts black to grey: under it the unknown would not be black.
     const input = scene(1, 5),

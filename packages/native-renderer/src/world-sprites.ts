@@ -517,13 +517,14 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   // The trail shares the figure's facing and depth. Only the body is registered for picking.
   root.add(parts.shadow).add(parts.workSurface).add(parts.swordTrail).add(sprite);
   // The portrait's own head, seated on the neck: it never moves apart from the body.
-  const gear = equippedItem(person, 'head')?.id,
+  const wardrobe = wardrobeOf(person), gear = equippedItem(person, 'head')?.id,
     head = drawHead(
       look,
       streetFinish,
       expressionOf(look, Mood.Content),
       gear === 'cap' || gear === 'helmet' ? gear : null,
       person.calling,
+      wardrobe.odin,
     ),
     loads = new SceneNode();
   if (person.woundDays > 0) {
@@ -544,7 +545,6 @@ function figureOf(person: Person, parts: PersonParts): SceneNode {
   parts.face = head.rig;
   parts.look = look;
   seatHead(parts);
-  const wardrobe = wardrobeOf(person);
   const worn = garmentBack(sprite, wardrobe, height, broad, parts.clothHinges);
   parts.lute = worn.lute;
   parts.cape = worn.cape;

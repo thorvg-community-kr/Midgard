@@ -87,13 +87,14 @@ export class GameApp extends GameAppState implements GameRuntime {
   mapDecision: boolean | null = null;
   readonly editorServices: EditorServices;
   constructor(
-    seedOrSource: number | GameApp,
+    seedOrSource: number | Town | GameApp,
     private readonly services: GameAppServices,
   ) {
-    const source = typeof seedOrSource === 'number' ? null : seedOrSource,
-      town = source ? copyNative(source.town) : new Town(typeof seedOrSource === 'number' ? seedOrSource : 5);
+    const source = seedOrSource instanceof GameApp ? seedOrSource : null;
+    const town = typeof seedOrSource === 'number' ? new Town(seedOrSource)
+      : seedOrSource instanceof Town ? seedOrSource : copyNative(seedOrSource.town);
     // A new game waits for the player: the founders stand where they woke until the first order.
-    if (!source) town.awaiting = true;
+    if (typeof seedOrSource === 'number') town.awaiting = true;
     super(town, services.createRenderer(), services.createContext());
     this.editorServices = services;
     this.traffic = source ? copyNative(source.traffic) : new Traffic(town.map().seed());
@@ -117,10 +118,7 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.camera = town.map().giant()
         ? new Camera(focus.x, Math.fround(focus.y - 207), Math.fround(0.7))
         : new Camera(focus.x, focus.y, Math.fround(1.4));
-      this.chosen = town
-        .people()
-        .filter(isPlayerResident)
-        .map((person) => person.id);
+      this.chosen = town.odinPiloted ? [] : town.people().filter(isPlayerResident).map((person) => person.id);
     }
   }
   state(): Town {

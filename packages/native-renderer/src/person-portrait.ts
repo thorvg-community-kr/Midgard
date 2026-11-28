@@ -32,10 +32,11 @@ export function personPortrait(
   width: number,
   height: number,
   backdrop: PortraitBackdrop,
+  look = likenessOf(person),
 ): SceneNode {
   const frame = new SceneNode().add(portraitBackground(backdrop, width, height)),
-    look = likenessOf(person),
     // What is really worn shows here as it does on the street figure.
+    dress = wardrobeOf(person),
     gear = equippedItem(person, 'head')?.id,
     armour = equippedItem(person, 'body')?.id,
     head = drawHead(
@@ -44,10 +45,11 @@ export function personPortrait(
       expressionOf(look, mood),
       gear === 'cap' || gear === 'helmet' ? gear : null,
       person.calling,
+      dress.odin,
     ),
     bust = drawBust(
       look,
-      wardrobeOf(person),
+      dress,
       portraitFinish,
       armour === 'leather-armor' || armour === 'mail-armor' ? armour : null,
       true,

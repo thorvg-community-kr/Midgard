@@ -1,3 +1,4 @@
+import { odinOf, firstPeopleDeed } from '../../../../packages/engine/src/odin-identity';
 import { availableRanchHand, orderRanchHarvest, ranchWorker } from '../../../../packages/engine/src/livestock';
 import { livestockRecipe, stockInPen } from '../../../../packages/engine/src/ranch-cycle';
 import { pastureCapacity, produceCapacity } from '../../../../packages/engine/src/pasture-geometry';
@@ -153,14 +154,15 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   noticeToast(this, width, height, guided ? 28 : 0, right);
   const questTop = this.touchMode ? touchHudTop(width, this.timeExpanded) : width < 900 ? 104 : 64;
   const overDock = this.touchMode && height < 500 && this.mobileQuestsExpanded;
-  if (!overDock) this.objectives(width, height, questTop);
+  const hasFounders = !odinOf(this.town) || this.town.told.includes(firstPeopleDeed);
+  if (!overDock && hasFounders) this.objectives(width, height, questTop);
   this.timeControls(width);
   this.campSupplies(width, height);
   this.calendarDetails(width);
   this.taskbar(width, height);
   unitOrderRail(this, width, height);
   if (!this.town.isTitleAutoplay()) groupTabs(this, height);
-  if (overDock) this.objectives(width, height, questTop);
+  if (overDock && hasFounders) this.objectives(width, height, questTop);
   combatOverlays(this, width, height);
   guideHud(this, width, height);
   if (this.prayer) return;

@@ -19,6 +19,10 @@ afterAll(() => {
 });
 
 describe('the opening saga', () => {
+  it('hands the creation of the first people to the player after naming Midgard', () => {
+    expect(sagaBeats.at(-1)?.lines.at(-1)?.text).toBe('They named it... Midgard.');
+    expect(sagaBeats.flatMap(beat => beat.takes.map(take => take.clip))).toEqual(['intro_1', 'intro_2', 'intro_3']);
+  });
   it('tells every phrase of every panel in order, then ends', () => {
     const saga = new IntroSaga(tvg),
       told: string[] = [];

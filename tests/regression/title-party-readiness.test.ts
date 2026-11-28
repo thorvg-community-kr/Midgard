@@ -37,7 +37,7 @@ function expeditionTown() {
 }
 function context(town: Town) {
   return { town, free: [...town.folk], party: new Set<number>(), step: 0, seed: 5, ledger: new OrderLedger(),
-    later: new Map<string, number>(), staffed: new Map<number, number>(), efficiency: new WorkEfficiency(town), traffic: new Traffic() };
+    later: new Map<string, number>(), plotRoads: new Map(), staffed: new Map<number, number>(), efficiency: new WorkEfficiency(town), traffic: new Traffic() };
 }
 it('supplies the first field with water and shares both jobs after a loss', () => {
   const { town, camp } = expeditionTown();

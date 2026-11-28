@@ -18,6 +18,8 @@ function grove(terrain = Terrain.Grass) {
   map.layer(Layer.Ridge).fill(-1);
   Object.assign(map.at(6, 6), { terrain, trees: 1 });
   const climate = new Climate(), s = new WorldRendererState({} as never), wind = new WindLeaves();
+  // The leaves keep to trees in sight when the fog of war is on, which these checks need.
+  s.mistLifted = false;
   climate.wind = 0.9;
   const sceneRows = () => Array.from({ length: 2 * size - 1 }, () => new SceneNode());
   s.rows = sceneRows();

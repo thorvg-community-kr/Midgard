@@ -13,7 +13,7 @@ import { depositPaint } from './mining-stone';
 import { TreeBatch, TreeKind, treeAt, type Tree } from './tree-painter';
 import { mix } from './vector-paint';
 import { registerLeafCrown } from './wind-leaves';
-import { formationAt, limestone, outcropShapes, skullSite } from './first-land-scenery';
+import { formationAt, insideSkullBed, limestone, outcropShapes, skullSite, skullWidth } from './first-land-scenery';
 import { PeakBatch, peakAt } from './mountain-peaks';
 import { WorldRendererState } from './world-renderer-state';
 import { registerDepth, viewRect } from './world-depth';
@@ -113,8 +113,8 @@ export function buildTreeRow(
     const base = skull && Math.floor(skull.x) === x && Math.floor(skull.y) === y;
     const offsetX = skull ? (x - y - skull.x + skull.y) * 32 : 0;
     const offsetY = skull ? (x + y + 1 - skull.x - skull.y) * 16 : 0;
-    const inCranium = skull && Math.abs(offsetX) < 174 && offsetY > -75 && offsetY < 36;
-    if (base) append(skull, 'fossil:skull', outcropShapes('skull', skull, 425, false));
+    const inCranium = skull && insideSkullBed(offsetX, offsetY);
+    if (base) append(skull, 'fossil:skull', outcropShapes('skull', skull, skullWidth, false));
     const peak = inCranium ? undefined : peakAt(map, x, y);
     const form = inCranium ? 'buried' : formationAt(map, x, y, peak);
     if (form === 'limestone' && peak) {

@@ -1,5 +1,4 @@
 // How a monster's rank shows in the world: its size, a guardian's crown, recoil from blows and a rearing wind-up.
-import { project } from '../../engine/src/geometry';
 import { CombatCue, MonsterRank } from '../../engine/src/combat-events';
 import { FirstSlam } from '../../engine/src/expedition-record';
 import { rankRules } from '../../engine/src/monster-ranks';
@@ -10,6 +9,7 @@ import { SceneNode, ShapeNode, type Matrix } from './paint';
 import { cuesOf, tone, unit } from './combat-paint';
 import { monsterKind, monsterTop } from './monster-figures';
 import { monsterParts } from './world-sprites';
+import { hitReaction, recoilSeconds } from './hit-response';
 import type { WorldRendererState } from './world-renderer-state';
 
 /** Width and height scale of each rank. The rig draws a den as its own nest at full size, so only
@@ -137,7 +137,7 @@ function freshBlows(town: Town): RecentHits {
   if (last && last.at === now && last.serial === serial) return last;
   const current: RecentHits = { at: now, serial, byCreature: new Map(), legacy: [] };
   for (const h of hits) {
-    if (h.onPerson || h.blocked || now < h.at || now - h.at >= 0.22) continue;
+    if (h.onPerson || h.blocked || now < h.at || now - h.at >= recoilSeconds) continue;
     if (h.creature === undefined) current.legacy.push(h);
     else if (h.creature >= 0) current.byCreature.set(h.creature, h);
   }
@@ -145,22 +145,11 @@ function freshBlows(town: Town): RecentHits {
   return current;
 }
 /** Recoil from the latest blow on this monster: a quick shove away from the attacker, then back. */
-export function recoilOf(town: Town, beast: Monster): { dx: number; dy: number; squash: number } {
+export function recoilOf(town: Town, beast: Monster) {
   const now = town.clock(), hits = freshBlows(town);
   const best = hits.byCreature.get(beast.id) ?? hits.legacy.find(hit =>
     Math.hypot(hit.to.x - beast.position.x, hit.to.y - beast.position.y) < 0.01);
-  if (!best) return { dx: 0, dy: 0, squash: 0 };
-  const age = now - best.at,
-    push = Math.sin((Math.PI / 2) * unit(age / 0.04)) * (1 - unit((age - 0.04) / 0.18)) ** 2,
-    from = project(best.from.x, best.from.y),
-    to = project(best.to.x, best.to.y),
-    length = Math.hypot(to.x - from.x, to.y - from.y) || 1,
-    reach = (best.crit ? 4 : 2.6) * push;
-  return {
-    dx: ((to.x - from.x) / length) * reach,
-    dy: ((to.y - from.y) / length) * reach * 0.6,
-    squash: push,
-  };
+  return hitReaction(now, best);
 }
 /** Seconds of the current wind-up and how far it has gone (0..1), or null. */
 export function windupOf(town: Town, beast: Monster): number | null {
@@ -175,7 +164,7 @@ export function windupOf(town: Town, beast: Monster): number | null {
 }
 
 /** Poses rank, recoil and wind-up over whatever the body already holds; returns the sprite's own scale and shift. */
-export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined): RankPose {
+export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined, reducedMotion = false): RankPose {
   // A den is a still nest: no size, crown, recoil or rearing of ours.
   if ((beast.animal !== null && beast.animal !== undefined) || beast.rank === MonsterRank.Den) return still;
   const rank = beast.rank ?? MonsterRank.Grunt,
@@ -192,9 +181,10 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
     }
     rigs.set(root, rig);
   }
-  const recoil = recoilOf(town, beast),
+  const recoil = reducedMotion ? hitReaction(town.clock()) : recoilOf(town, beast),
     rear = windupOf(town, beast);
   if (body) {
+    body.shaded(root.shade ? undefined : recoil.tint);
     let pose: Matrix = [1 + recoil.squash * 0.07, 0, 0, 0, 1 - recoil.squash * 0.07, 0, 0, 0, 1];
     if (rear !== null) {
       // Leans back and rises, trembling as the blow is about to fall.

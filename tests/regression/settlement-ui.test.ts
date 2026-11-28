@@ -781,6 +781,32 @@ it('uses the dungeon label plate, bold font and gold ink for world nameplates', 
     ui.dispose();
   }
 });
+it('draws fatigue in the selection and roster only for residents who experience it', () => {
+  const ui = fixture(1280, 800);
+  try {
+    const person = ui.town.folk[0];
+    ui.app.chosen = [person.id];
+    ui.app.rosterTab = 'units';
+    ui.app.rosterSelected = 'units:' + person.id;
+    const panels = [
+      () => personPanel.call(ui.app, personPanelBounds.call(ui.app, 1280, 800, true)),
+      () => rosterPanel.call(ui.app, rosterBounds.call(ui.app, 1280, 800)),
+    ];
+    for (const race of [Race.Human, Race.God, Race.Giant]) {
+      person.race = race;
+      person.stress = 0.4;
+      for (const draw of panels) {
+        ui.draw(draw);
+        const labels = ui.labels.mock.calls.map(([, text]) => text);
+        expect(labels.some(text => text.includes('Water '))).toBe(true);
+        expect(labels.some(text => text.includes('Fatigue '))).toBe(race !== Race.God);
+      }
+    }
+  } finally {
+    ui.dispose();
+  }
+});
+
 it('keeps overwhelmed player residents in Units while excluding defectors and guests', () => {
   const ui = fixture();
   try {

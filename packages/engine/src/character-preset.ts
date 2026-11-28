@@ -166,6 +166,7 @@ export function applyCharacter(person: Person, preset: CharacterPreset): boolean
   if (!validCharacter(preset)) return false;
   person.name = preset.name;
   person.race = preset.race;
+  if (!person.hasFatigue) person.clearFatigue();
   person.calling = preset.calling;
   person.look = preset.seed;
   person.customLook = structuredClone(preset.look);

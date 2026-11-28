@@ -25,6 +25,7 @@ export interface Sight {
   radius: number;
 }
 export interface TerrainMap {
+  purifiedLand?: readonly import('../../engine/src/purified-land').PurifiedRegion[];
   camp?(): Point;
   width(): number;
   height(): number;

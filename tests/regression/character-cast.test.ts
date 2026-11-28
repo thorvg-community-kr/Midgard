@@ -19,6 +19,7 @@ import { poseArm } from '../../packages/native-renderer/src/person-arm';
 import { showEquipment } from '../../packages/native-renderer/src/person-equipment';
 import { portraitBackdrop } from '../../packages/native-renderer/src/portrait-background';
 import { hairForms } from '../../packages/native-renderer/src/likeness-hair';
+import { dusk } from '../../packages/native-renderer/src/form-paint';
 import { expressionOf, poseFace } from '../../packages/native-renderer/src/likeness-head';
 import { serializePaint } from '../../packages/native-renderer/src/paint';
 
@@ -113,6 +114,17 @@ describe('who a person is drawn as', () => {
 });
 
 describe('one design on portrait and street figure', () => {
+  it('leaves the cheeks and nose unmarked on the map and in the portrait', () => {
+    const person = resident(4242);
+    const { skin } = likenessOf(person);
+    const noseTone = dusk([skin.r, skin.g, skin.b], 0.25);
+    for (const drawing of [figureOf(person), portraitOf(person)]) {
+      expect(drawing).toContain(fills(skin));
+      expect(drawing).not.toContain(JSON.stringify([...noseTone, 255]));
+      expect(drawing).not.toMatch(/\[228,124,110,(62|78)\]/);
+    }
+  });
+
   it('paints the same skin, hair and calling cloth on both, following a changed calling', () => {
     for (const seed of [3, 77, 4242, 90210]) {
       const person = resident(seed),

@@ -26,7 +26,7 @@ import {
   hairAssetName,
   legacyHairAsset,
 } from '../../packages/engine/src/character-reference';
-import { characterHair, hairFitAnchors } from '../../packages/native-renderer/src/character-assets';
+import { characterFace, characterHair, hairFitAnchors } from '../../packages/native-renderer/src/character-assets';
 import { Mood, personPortrait } from '../../packages/native-renderer/src/person-portrait';
 import { portraitBackdrop } from '../../packages/native-renderer/src/portrait-background';
 import { serializePaint } from '../../packages/native-renderer/src/paint';
@@ -52,9 +52,12 @@ it('can hand-pick every cast face without losing its features to an approximate 
 it('keeps the original studio file format for legacy looks and reads resident cuts only in new files', () => {
   const person = resident();
   person.customLook = appearanceOf(person);
+  person.customLook.outfitAsset = 13;
   const legacy = encodeCharacter(characterPreset(person));
   expect(legacy.startsWith('hearthold-character 9\n')).toBe(true);
-  expect(encodeCharacter(decodeCharacter(legacy))).toBe(legacy);
+  const loaded = decodeCharacter(legacy);
+  expect(loaded.look.outfitAsset).toBe(13);
+  expect(encodeCharacter(loaded)).toBe(legacy);
   setResidentLikeness(person.customLook, castMember(person.look));
   const modern = encodeCharacter(characterPreset(person));
   expect(modern.startsWith('hearthold-character 10\n')).toBe(true);
@@ -78,6 +81,12 @@ it('shows the closest available reference head throughout the old studio when it
   }
 });
 
+it('draws the same face preview for different legacy nose sizes', () => {
+  const look = appearanceOf(resident());
+  expect(serializePaint(characterFace({ ...look, noseScale: 1.8 })))
+    .toEqual(serializePaint(characterFace({ ...look, noseScale: 0.4 })));
+});
+
 it('stores a complete custom face, both head ornaments and body proportions in an ordinary save', () => {
   const town = new Town(WorldMap.generate(5, 32, 32), 32, false);
   const person = resident();
@@ -98,11 +107,12 @@ it('stores a complete custom face, both head ornaments and body proportions in a
   person.customLook = appearanceOf(person);
   person.customLook.bodyWidth = 1.25;
   person.customLook.bodyHeight = 0.75;
+  person.customLook.noseScale = 0.75;
   setResidentLikeness(person.customLook, look);
   town.folk.push(person);
   const loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, false, true)).person(person.id)!;
   expect(likenessOf(loaded)).toEqual(look);
-  expect(loaded.customLook).toMatchObject({ bodyWidth: 1.25, bodyHeight: 0.75 });
+  expect(loaded.customLook).toMatchObject({ bodyWidth: 1.25, bodyHeight: 0.75, noseScale: 0.75 });
 });
 
 it('draws every facial-hair choice distinctly on both the portrait and the street figure', () => {

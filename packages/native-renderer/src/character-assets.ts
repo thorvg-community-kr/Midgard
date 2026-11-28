@@ -955,8 +955,6 @@ export function characterFace(a: Appearance): SceneNode {
           ellipse(facePoint(a, p), f32(0.035), f32(0.035), opaque(mix(rgb(a.skin), rgb(a.hair), f32(0.65)))),
         );
       }
-  const nose = facePoint(a, point(0, s.noseY));
-  scene.add(line(nose, add(nose, point(0, f32(f32(0.1) * a.noseScale))), f32(0.065), ink));
   const width = f32(f32(clamp(s.mouthWidth, f32(0.18), f32(0.45)) * a.mouthWidth) / 6),
     center = facePoint(a, point(0, s.mouthY)),
     mouth = new ShapeNode().moveTo(f32(center.x - f32(width * f32(0.5))), center.y);

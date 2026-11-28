@@ -7,9 +7,11 @@ import { createCharacterPreview } from '../../../../packages/native-renderer/src
 import { sounds } from '../../../../packages/native-audio/src/sound-library';
 import { BrowserSoundDevice, disposeNativeAudio } from '../../../../packages/native-audio/src/browser-audio';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
+import { newOdinTown } from '../../../../packages/engine/src/odin-player';
+import { Town } from '../../../../packages/engine/src/town';
 import { designedWorldSeed } from '../../../../packages/engine/src/ymir-born';
 import { GameApp } from './game-app';
-import { GameApplication, loadSavedTown, worldSeed } from './game-application';
+import { GameApplication, loadSavedTown, startsWithOdin, worldSeed } from './game-application';
 import { SceneApplication } from './scene-application';
 import { BuildingFiles } from './building-files';
 import { BrowserFiles } from './browser-files';
@@ -43,7 +45,7 @@ export function createNativeServices(
     tvg,
     files,
     loadBuildingAssets: (directory: string) => buildings.loadDirectory(directory || undefined),
-    createGame: (seed: number) => new GameApp(seed, gameServices),
+    createGame: (world: number | Town, withOdin = false) => new GameApp(withOdin && typeof world === 'number' ? newOdinTown(world) : world, gameServices),
     createSound: () => new BrowserSoundDevice(),
     designedWorldSeed,
     randomDevice,
@@ -55,7 +57,7 @@ export function createNativeServices(
       options.titleScreen
         ? new SceneApplication(options, tvg, fonts, services)
         : new GameApplication(options, applicationServices),
-    createPreview: (seed) => new GameApp(seed, gameServices),
+    createPreview: (seed, spread = false) => new GameApp(spread ? new Town(WorldMap.generate(seed,176,176,true)) : seed, gameServices),
     loadPreview(preview, path) {
       if (!(preview instanceof GameApp)) return false;
       try {
@@ -145,7 +147,7 @@ export async function startNativeGame(
     const services = createNativeServices(tvg, fonts, files, () => host),
       launch = { ...defaultLaunchOptions(), titleScreen: true, ...options };
     if (launch.world === 'Random' && launch.seed === undefined) launch.seed = services.randomDevice();
-    await WorldMap.prepare(worldSeed(launch, services));
+    await WorldMap.prepare(worldSeed(launch, services),176,176,startsWithOdin(launch));
     const app = services.createApplication(launch);
     host = new BrowserHost(element, tvg, app, { autoStart });
     let closed = false;

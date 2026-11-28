@@ -1,16 +1,12 @@
 import type { Paint } from '@thorvg/webcanvas';
 import {
-  BodyType,
-  FaceShape,
   Person,
   PortraitEyeForm,
   applyCharacter,
-  appearanceOf,
   baldHairAsset,
   characterAssetGender,
   characterAssetGroup,
   characterAssetReady,
-  characterOutfitReady,
   characterPreset,
   clamp,
   decodeCharacter,
@@ -23,12 +19,9 @@ import {
   hairAssetCount,
   hairAssetName,
   maxPresetBytes,
-  outfitAssetCount,
-  outfitAssetName,
   randomCharacterReference,
   refreshShades,
   resolveCharacterAssets,
-  safeCharacterOutfitAsset,
   useCharacterReference,
   validCharacter,
   type Appearance,
@@ -37,7 +30,9 @@ import {
   type Rgb,
 } from '../../engine/src';
 import { copyNative } from '../../engine/src/native-copy';
-import { Align, ButtonStyle, Context, Icon, Rect, TextInput, rgba, textField } from '../../native-ui/src';
+import { likenessOf, likenessOfAppearance } from '../../engine/src/character-cast';
+import type { Likeness } from '../../engine/src/likeness';
+import { Align, ButtonStyle, Context, EventType, Icon, Rect, TextInput, rgba, textField } from '../../native-ui/src';
 import { characterButton, characterChoice, characterColor, characterSlider } from './character-controls';
 import { utf8Bytes, type DocumentFiles } from './documents';
 
@@ -53,10 +48,7 @@ export interface CharacterPlacement {
 }
 export interface CharacterPreviewRenderer {
   backdrop(): PortraitBackdrop;
-  portrait(person: Person, width: number, height: number, backdrop: PortraitBackdrop): Paint;
-  background(backdrop: PortraitBackdrop, width: number, height: number): Paint;
-  figure(look: Appearance): Paint;
-  figurePlacement(look: Appearance, width: number, height: number): CharacterPlacement;
+  portrait(person: Person, width: number, height: number, backdrop: PortraitBackdrop, look: Likeness): Paint;
   portraitPlacement(look: Appearance, width: number, height: number): CharacterPlacement;
   hairFitAnchors(look: Appearance): readonly { source: Point; target: Point }[];
 }
@@ -65,11 +57,12 @@ type BoolKey = { [K in keyof Appearance]: Appearance[K] extends boolean ? K : ne
 function setFloat<K extends FloatKey>(look: Appearance, member: K, value: Appearance[K]): void {
   look[member] = value;
 }
-const categories = ['Character', 'Face', 'Eyes & mouth', 'Hair', 'Outfit', 'Colors'];
+const categories = ['Character', 'Face', 'Eyes & mouth', 'Hair', 'Colors'];
 
-/** Native authoring UI and state history; no DOM controls or redesigned layouts. */
+/** Native authoring UI and preset history. */
 export class CharacterEditor {
   private readonly original: Person;
+  private readonly originalLookKey: string;
   private preset: CharacterPreset;
   private name: TextInput;
   private path: TextInput;
@@ -82,11 +75,12 @@ export class CharacterEditor {
   private faceRegion = 0;
   private eyeRegion = 0;
   private hairGroup = 0;
-  private referenceGroup = 0;
   private genderFilter = 0;
   private compare = false;
   private failed = false;
   private feedback = '';
+  private compactTab: 'preview' | 'customize' | 'presets' = 'preview';
+  private controlsOffset = 0;
   constructor(
     person: Person,
     private readonly renderer: CharacterPreviewRenderer,
@@ -95,8 +89,9 @@ export class CharacterEditor {
   ) {
     this.original = copyNative(person);
     this.preset = characterPreset(person);
+    this.originalLookKey = JSON.stringify(likenessOfAppearance(this.preset.look));
     this.name = new TextInput(this.preset.name, utf8Bytes(this.preset.name));
-    this.hairGroup = this.referenceGroup = characterAssetGroup(this.preset.look.hairAsset);
+    this.hairGroup = characterAssetGroup(this.preset.look.hairAsset);
     const filename = directory.replace(/\/$/, '') + '/character-' + person.id + '.character';
     this.path = new TextInput(filename, utf8Bytes(filename));
     this.backdrop = renderer.backdrop();
@@ -133,7 +128,7 @@ export class CharacterEditor {
     this.preset = structuredClone(value);
     resolveCharacterAssets(this.preset.look);
     this.name = new TextInput(value.name, utf8Bytes(value.name));
-    this.hairGroup = this.referenceGroup = characterAssetGroup(this.preset.look.hairAsset);
+    this.hairGroup = characterAssetGroup(this.preset.look.hairAsset);
   }
   setPreset(value: CharacterPreset): void {
     if (!validCharacter(value)) return;
@@ -144,7 +139,7 @@ export class CharacterEditor {
     const a = this.preset.look,
       ref = randomCharacterReference(this.preset.seed, a.bodyType);
     useCharacterReference(a, ref);
-    this.hairGroup = this.referenceGroup = characterAssetGroup(ref);
+    this.hairGroup = characterAssetGroup(ref);
     a.seed = this.preset.seed;
   }
   randomize(): void {
@@ -196,49 +191,33 @@ export class CharacterEditor {
       return false;
     }
   }
-  private previews(c: Context, r: Rect): void {
+  private portraitPreview(c: Context, r: Rect, compact = false): void {
     const t = c.theme(),
       person = copyNative(this.original);
     if (!this.compare) applyCharacter(person, this.current());
-    const look = appearanceOf(person),
-      key = encodeCharacter(characterPreset(person)) + JSON.stringify(this.backdrop);
+    const preset = characterPreset(person);
+    const key = encodeCharacter(preset) + JSON.stringify(this.backdrop);
     c.rect(r, t.background, t.radius, t.border);
+    const pad = compact ? 8 : 16, top = pad + 20;
+    const portrait = new Rect(r.x + pad, r.y + top, r.w - 2 * pad, Math.max(1, r.h - top - pad));
     c.text(
-      new Rect(r.x + 16, r.y + 10, r.w - 32, 20),
-      this.compare ? 'ORIGINAL' : 'STATIC PREVIEW',
+      new Rect(portrait.x, r.y + pad, portrait.w, 18),
+      this.compare ? 'ORIGINAL' : 'PORTRAIT',
       t.muted,
       11,
       true,
     );
-    const portraitW = Math.min(300, f(f(r.w - 48) * f(0.5))),
-      portrait = new Rect(r.x + 16, r.y + 56, portraitW, r.h - 106),
-      body = new Rect(portrait.x + portrait.w + 16, portrait.y, r.w - portrait.w - 48, portrait.h);
-    c.text(new Rect(portrait.x, r.y + 33, portrait.w, 18), 'PORTRAIT', t.text, 11, true);
-    c.text(new Rect(body.x, r.y + 33, body.w, 18), 'WHOLE OUTFIT', t.text, 11, true);
     c.paint('studio-portrait' + key + JSON.stringify(portrait), () => {
-      const face = this.renderer.portrait(person, portrait.w, portrait.h, this.backdrop);
+      // A founder has a hand-drawn likeness until the preset changes a visible feature.
+      const draft = likenessOfAppearance(preset.look);
+      const look = !this.compare && JSON.stringify(draft) !== this.originalLookKey ? draft : likenessOf(this.original);
+      const face = this.renderer.portrait(person, portrait.w, portrait.h, this.backdrop, look);
       face.translate(portrait.x, portrait.y);
       return face;
     });
-    c.paint('studio-body' + key + JSON.stringify(body), () => {
-      const frame = new c.tvg.Scene(),
-        background = this.renderer.background(this.backdrop, body.w, body.h);
-      frame.add(background);
-      background.dispose();
-      const figure = this.renderer.figure(look),
-        placement = this.renderer.figurePlacement(look, body.w, body.h);
-      figure.scale(placement.scale).translate(placement.origin.x, placement.origin.y);
-      frame.add(figure);
-      figure.dispose();
-      const clip = new c.tvg.Shape().appendRect(0, 0, body.w, body.h, { rx: 4, ry: 4 });
-      frame.clip(clip);
-      clip.dispose();
-      const holder = new c.tvg.Scene().add(frame).translate(body.x, body.y);
-      frame.dispose();
-      return holder;
-    });
     if (this.showFitGuides) {
-      const placement = this.renderer.portraitPlacement(look, portrait.w, portrait.h),
+      const look = preset.look,
+        placement = this.renderer.portraitPlacement(look, portrait.w, portrait.h),
         scale = placement.scale;
       for (const anchor of this.renderer.hairFitAnchors(look)) {
         const p = anchor.target,
@@ -248,12 +227,6 @@ export class CharacterEditor {
         c.line(x, y - 3, x, y + 3, t.accent, 1);
       }
     }
-    c.text(
-      new Rect(r.x + 16, r.y + r.h - 38, r.w - 32, 26),
-      'Face and hair edits preserve the selected outfit.',
-      t.muted,
-      12,
-    );
   }
   render(c: Context, viewport: Rect, close: (apply: boolean) => void): void {
     if (this.name.value !== this.preset.name) {
@@ -266,10 +239,15 @@ export class CharacterEditor {
     }
     const t = c.theme();
     c.rect(viewport, rgba(t.background.r, t.background.g, t.background.b, 225));
-    c.modal('studio-name', () => close(false));
+    const compact = viewport.w < 920 || viewport.h < 660;
+    c.modal(compact ? 'studio-preview' : 'studio-name', () => close(false));
     c.control('studio-backdrop', viewport, () => {}, true, false);
-    const panel = viewport.inset(16);
+    const panel = viewport.inset(compact ? 6 : 16);
     c.rect(panel, rgba(t.surface.r, t.surface.g, t.surface.b, 255), t.radius, t.border);
+    if (compact) {
+      this.compactStudio(c, panel.inset(8), close);
+      return;
+    }
     c.text(new Rect(panel.x + 20, panel.y + 12, 300, 18), 'MIDGARD  /  CREATOR TOOLS', t.muted, 11, true);
     c.text(new Rect(panel.x + 20, panel.y + 32, 400, 34), 'Character Studio', t.text, 24, true);
     c.text(
@@ -304,7 +282,7 @@ export class CharacterEditor {
     const top = panel.y + 94,
       contentH = panel.h - 226;
     c.text(new Rect(panel.x + 20, top, 120, 20), 'CUSTOMIZE', t.muted, 11, true);
-    for (let i = 0; i < 6; i++)
+    for (let i = 0; i < categories.length; i++)
       characterButton(
         c,
         'studio-tab-' + i,
@@ -348,7 +326,7 @@ export class CharacterEditor {
     );
     c.text(new Rect(panel.x + 20, top + contentH - 26, 120, 18), 'Seed ' + this.preset.seed, t.muted, 11);
     const right = panel.x + panel.w - 324;
-    this.previews(c, new Rect(panel.x + 160, top, right - panel.x - 180, contentH));
+    this.portraitPreview(c, new Rect(panel.x + 160, top, right - panel.x - 180, contentH));
     this.controls(c, new Rect(right, top, 304, contentH));
     const footer = panel.y + panel.h - 112;
     c.line(panel.x, footer - 8, panel.x + panel.w, footer - 8, t.border);
@@ -397,7 +375,7 @@ export class CharacterEditor {
     );
     const message = !validCharacter(this.current())
       ? 'Enter a name of 1 to 96 bytes.'
-      : this.feedback || 'Save keeps this head and outfit. Apply updates the character.';
+      : this.feedback;
     c.text(
       new Rect(panel.x + 20, footer + 67, panel.w - 40, 22),
       c.elideText(message, panel.w - 40, 12),
@@ -405,14 +383,72 @@ export class CharacterEditor {
       12,
     );
   }
-  private controls(c: Context, r: Rect): void {
+  private compactStudio(c: Context, panel: Rect, close: (apply: boolean) => void): void {
+    const t = c.theme(), gap = 6, buttonH = 44,
+      row = (y: number, index: number, count: number) => {
+        const width = (panel.w - gap * (count - 1)) / count;
+        return new Rect(panel.x + index * (width + gap), y, width, buttonH);
+      };
+    c.text(new Rect(panel.x, panel.y, panel.w - 90, buttonH), 'Character Studio', t.text, 20, true);
+    characterButton(c, 'studio-cancel', new Rect(panel.x + panel.w - 82, panel.y, 82, buttonH),
+      'Close', () => close(false), ButtonStyle.Quiet);
+    const tabs = ['preview', 'customize', 'presets'] as const, labels = ['Preview', 'Customize', 'Presets'];
+    tabs.forEach((tab, i) => characterButton(c, 'studio-' + tab, row(panel.y + buttonH + gap, i, tabs.length),
+      labels[i], () => { this.compactTab = tab; }, ButtonStyle.Default, true, Icon.None, this.compactTab === tab));
+    const top = panel.y + 2 * (buttonH + gap), bottom = panel.y + panel.h, footer = bottom - buttonH;
+    if (this.compactTab === 'preview') {
+      this.portraitPreview(c, new Rect(panel.x, top, panel.w, Math.max(1, footer - gap - top)), true);
+      characterButton(c, 'studio-random', row(footer, 0, 3), 'Vary face', () => this.randomize());
+      characterButton(c, 'studio-compare', row(footer, 1, 3), 'Original', () => { this.compare = !this.compare; },
+        ButtonStyle.Default, true, Icon.None, this.compare);
+      characterButton(c, 'studio-undo', row(footer, 2, 3), 'Undo', () => this.undo(), ButtonStyle.Default, !!this.past.length);
+    } else if (this.compactTab === 'presets') {
+      c.text(new Rect(panel.x, top, panel.w, 20), 'PRESET FILE', t.muted, 12, true);
+      textField(c, 'studio-path', new Rect(panel.x, top + 22, panel.w, buttonH), this.path,
+        'characters/my-character.character', true, undefined, Icon.Folder);
+      const y = top + 22 + buttonH + gap, valid = validCharacter(this.current());
+      characterButton(c, 'studio-load', row(y, 0, 3), 'Load', () => { void this.load(); });
+      characterButton(c, 'studio-save', row(y, 1, 3), 'Save', () => { void this.save(); }, ButtonStyle.Default, valid);
+      characterButton(c, 'studio-apply', row(y, 2, 3), 'Apply to game', () => close(true), ButtonStyle.Primary, valid);
+      const feedback = valid ? this.feedback : 'Enter a name of 1 to 96 bytes.';
+      c.text(new Rect(panel.x, y + buttonH + gap, panel.w, 26), c.elideText(feedback, panel.w, 12),
+        this.failed || !valid ? t.danger : t.muted, 12);
+    } else {
+      const changeCategory = (step: number) => {
+        this.category = (this.category + categories.length + step) % categories.length;
+        this.colorTarget = this.controlsOffset = 0;
+      };
+      characterButton(c, 'studio-category-prev', new Rect(panel.x, top, buttonH, buttonH), '',
+        () => changeCategory(-1), ButtonStyle.Default, true, Icon.ChevronLeft);
+      c.text(new Rect(panel.x + buttonH, top, panel.w - 2 * buttonH, buttonH), categories[this.category],
+        t.text, 16, true, Align.Center);
+      characterButton(c, 'studio-category-next', new Rect(panel.x + panel.w - buttonH, top, buttonH, buttonH), '',
+        () => changeCategory(1), ButtonStyle.Default, true, Icon.Chevron);
+      const y = top + buttonH + gap, area = new Rect(panel.x, y, panel.w, Math.max(1, footer - gap - y)),
+        advance = Math.max(1, area.h - 24);
+      let range = 0;
+      const scroll = (step: number) => { this.controlsOffset = clamp(this.controlsOffset + step, 0, range); };
+      c.control('studio-controls-scroll', area, event => {
+        if (event.type === EventType.Scroll) scroll(-event.y * 44);
+      }, true, false, true);
+      c.clip(area, () => {
+        const height = this.controls(c, new Rect(area.x, area.y - this.controlsOffset, area.w, area.h), true);
+        range = Math.max(0, height - area.h);
+      });
+      this.controlsOffset = Math.min(this.controlsOffset, range);
+      characterButton(c, 'studio-controls-prev', row(footer, 0, 2), 'Previous', () => scroll(-advance),
+        ButtonStyle.Quiet, this.controlsOffset > 0);
+      characterButton(c, 'studio-controls-next', row(footer, 1, 2), 'Next', () => scroll(advance),
+        ButtonStyle.Quiet, this.controlsOffset < range);
+    }
+  }
+  private controls(c: Context, r: Rect, scrollable = false): number {
     const t = c.theme(),
       headings = [
         'Character identity',
         'Face & skull',
         'Eyes, brows & mouth',
         'Hair library',
-        'Whole outfit',
         'Head colours',
       ];
     c.text(new Rect(r.x, r.y, r.w, 24), headings[this.category], t.text, 17, true);
@@ -461,23 +497,6 @@ export class CharacterEditor {
       choice(id, label, ['Off', 'On'], Number(a[member]), (v) => {
         this.preset.look[member] = v !== 0;
       });
-    const allGroups = [
-        'Original artwork',
-        'Construction studies',
-        'Earlier colour artwork',
-        'Dot-eye studies',
-        'Flat-lid elf',
-      ],
-      groupIds: number[] = [],
-      groups: string[] = [];
-    for (let g = 0; g < 5; g++)
-      for (let i = 0; i < hairAssetCount; i++)
-        if (characterAssetReady(i) && characterAssetGroup(i) === g) {
-          groupIds.push(g);
-          groups.push(allGroups[g]);
-          break;
-        }
-    const groupPosition = (g: number) => Math.max(0, groupIds.indexOf(g));
     const pool = (group: number, gender: number) => {
       const ids: number[] = [];
       for (let i = 0; i < hairAssetCount; i++)
@@ -537,19 +556,6 @@ export class CharacterEditor {
           this.preset.calling = v;
         },
       );
-      choice(
-        'studio-reference-group',
-        'Reference library',
-        groups,
-        groupPosition(this.referenceGroup),
-        (v) => {
-          this.referenceGroup = groupIds[v];
-        },
-      );
-      assetChoice('studio-reference', 'Reference look', pool(this.referenceGroup, 0), a.hairAsset, (v) => {
-        useCharacterReference(this.preset.look, v);
-        this.hairGroup = this.referenceGroup = characterAssetGroup(v);
-      });
     } else if (this.category === 1) {
       choice(
         'studio-face-region',
@@ -605,7 +611,7 @@ export class CharacterEditor {
         slider('studio-ear-height', 'Ear height', 'earHeight', -0.5, 0.5);
         slider('studio-ear-angle', 'Ear angle', 'earTilt', -0.25, 0.25);
       }
-      if (y + 40 < r.y + r.h)
+      if (scrollable || y + 40 < r.y + r.h) {
         characterButton(
           c,
           'studio-fit-guides',
@@ -616,11 +622,13 @@ export class CharacterEditor {
           },
           ButtonStyle.Quiet,
         );
+        y += 40;
+      }
     } else if (this.category === 2) {
       choice(
         'studio-eye-region',
         'Region',
-        ['Eye shape', 'Eye placement / pupils', 'Eye outlines', 'Eyebrows', 'Mouth / nose'],
+        ['Eye shape', 'Eye placement / pupils', 'Eye outlines', 'Eyebrows', 'Mouth'],
         this.eyeRegion,
         (v) => {
           this.eyeRegion = v;
@@ -688,10 +696,24 @@ export class CharacterEditor {
         slider('studio-mouth-curve', 'Mouth curve', 'mouthCurve', -1, 1);
         slider('studio-mouth-width', 'Mouth width', 'mouthWidth', 3, 10);
         slider('studio-mouth-weight', 'Mouth line weight', 'lipFullness', 0.75, 1.25);
-        slider('studio-nose-size', 'Nose size', 'noseScale', 0.6, 1.6);
       }
     } else if (this.category === 3) {
-      choice('studio-hair-group', 'Asset library', groups, groupPosition(this.hairGroup), (v) => {
+      const allGroups = [
+        'Original artwork',
+        'Construction studies',
+        'Earlier colour artwork',
+        'Dot-eye studies',
+        'Flat-lid elf',
+      ];
+      const groupIds: number[] = [];
+      for (let g = 0; g < allGroups.length; g++)
+        for (let i = 0; i < hairAssetCount; i++)
+          if (characterAssetReady(i) && characterAssetGroup(i) === g) {
+            groupIds.push(g);
+            break;
+          }
+      const groups = groupIds.map(g => allGroups[g]);
+      choice('studio-hair-group', 'Asset library', groups, Math.max(0, groupIds.indexOf(this.hairGroup)), (v) => {
         this.hairGroup = groupIds[v];
       });
       choice(
@@ -716,7 +738,7 @@ export class CharacterEditor {
       );
       slider('studio-hair-length', 'Long hair length', 'hairLength', 0.8, 1.2);
       slider('studio-side-locks', 'Side lock clearance', 'sideLockGap', -0.2, 0.4);
-      if (y + 32 < r.y + r.h)
+      if (scrollable || y + 32 < r.y + r.h) {
         characterButton(
           c,
           'studio-fit-guides',
@@ -727,19 +749,8 @@ export class CharacterEditor {
           },
           ButtonStyle.Quiet,
         );
-    } else if (this.category === 4) {
-      const ids: number[] = [],
-        labels: string[] = [];
-      for (let i = 0; i < outfitAssetCount; i++)
-        if (characterOutfitReady(i)) {
-          ids.push(i);
-          labels.push(outfitAssetName(i));
-        }
-      const found = ids.indexOf(safeCharacterOutfitAsset(a.outfitAsset));
-      choice('studio-outfit-asset', 'Outfit set', labels, found < 0 ? ids.length : found, (v) => {
-        this.preset.look.outfitAsset = ids[v];
-      });
-      c.text(new Rect(r.x, y + 12, r.w, 20), 'Swap the copied outfit as one set.', t.muted, 12);
+        y += 32;
+      }
     } else {
       choice('studio-head-color', 'Colour', ['Skin', 'Hair'], this.colorTarget, (v) => {
         this.colorTarget = v;
@@ -755,6 +766,8 @@ export class CharacterEditor {
           refreshShades(this.preset.look);
         },
       );
+      y += 248;
     }
+    return y - r.y;
   }
 }

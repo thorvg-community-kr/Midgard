@@ -12,7 +12,7 @@ export const rankRules = {
   brutePace: 0.75,
   stalkerHealth: 0.6,
   stalkerPace: 1.4,
-  /** A swarmer falls to a blow or two and bites often, but softly. */
+  /** The smallest body in a brood. A raiding pack also has the endurance of its march. */
   swarmerHealth: 0.17,
   swarmerStrength: 1.4,
   swarmerPace: 1.3,
@@ -62,9 +62,9 @@ export const rankWorth = (beast: Monster): number => worth[beast.rank] ?? 1;
 
 const monsterBalance = { health: 1.3, attack: 0.8 };
 
-/** Scouts fall to one unarmed blow. Older raiders without a saved level can still have a larger health pool. */
-function healthScale(beast: Monster): number {
-  return beast.raider && beast.level === 1 && beast.vigor <= 1 ? 1 : monsterBalance.health;
+/** Small opening scouts used their breed's unscaled health in earlier archives. */
+function healthScale(beast: Monster, vigor = beast.vigor): number {
+  return beast.raider && beast.level === 1 && vigor <= 1 ? 1 : monsterBalance.health;
 }
 
 /** Apply once to the original combat stats, keeping the same fraction of health when wounded. */
@@ -75,9 +75,25 @@ export function applyMonsterBalance(beast: Monster): void {
   beast.strength = f(beast.strength * monsterBalance.attack);
 }
 
-/** Raid gold and experience use the original muster strength. */
+/** Four extra ordinary blows in a scouting pack. Veteran leaders gain up to four more. */
+function raidEndurance(beast: Monster): number {
+  return 4 + (beast.rank === MonsterRank.Swarmer ? 0 : Math.min(4, beast.level - 1));
+}
+
+/** Used at muster and once for old saves. The oldest archives recorded only current health. */
+export function hardenRaider(beast: Monster): void {
+  if (beast.vigor > 0) {
+    const remaining = beast.health / beast.vigor;
+    beast.vigor = f(beast.vigor + raidEndurance(beast));
+    beast.health = f(beast.vigor * remaining);
+  }
+  beast.strength = f(beast.strength * 0.5);
+}
+
+/** The extra blows a raider withstands do not increase its share of the wave's gold and experience. */
 export function raidRewardHealth(beast: Monster): number {
-  return f(beast.vigor / healthScale(beast));
+  const muster = beast.vigor - raidEndurance(beast);
+  return f(muster / healthScale(beast, muster));
 }
 
 /** Sets a new monster's rank and full health; `scale` applies the rank's health and strength. */

@@ -85,7 +85,7 @@ export function cleave(seed: number, targets: readonly Offset[], crit: boolean):
 
 /** A short heavy impact on the target (the anchor, `lift` above its feet): a dark star, dust round the feet,
  * a few chips thrown up. */
-export function crush(seed: number, lift: number, crit: boolean): Piece[] {
+export function crush(seed: number, lift: number, crit: boolean, reducedMotion = false): Piece[] {
   const big = crit ? 1.3 : 1,
     out: Piece[] = [
       piece(appendStar(flat(tone.brown), 8.5 * big, 9, seed), {
@@ -102,6 +102,12 @@ export function crush(seed: number, lift: number, crit: boolean): Piece[] {
         end: 0.3,
       }),
     ];
+  if (!reducedMotion) {
+    const start = jitter(seed, 23) * 0.4;
+    const wave = appendTaperArc(flat(tone.sand), 18, 8.2, start, start + 2.3, 1.7);
+    appendTaperArc(wave, 17.5, 8, start + 3.3, start + 5.7, 1.1);
+    out.push(piece(wave, { y: lift, size: big, wave: true, life: 0.26, reach: 20, alpha: 212, tier: Tier.Ground }));
+  }
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4 + jitter(seed, i + 3) * 0.6,
       c = Math.cos(a),

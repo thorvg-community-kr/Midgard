@@ -50,7 +50,7 @@ export const guidePhrases: Phrases = {
   'Askr and Embla': '아스크와 엠블라',
   Dungeon: '던전',
   'Set up camp.': '캠프를 세우세요.',
-  "Ymir's thoughts linger here. Monsters emerge every night.": "이미르의 사념이 깃든 던전입니다. 밤마다 몬스터가 나옵니다.",
+  'Raiders come from this dungeon. Break its entrance and defeat the guardian and its horde to purify the surrounding land.': '이 던전에서 습격자들이 나옵니다. 입구를 무너뜨린 뒤 수호자와 그 무리를 모두 물리치면 주변 땅이 정화됩니다.',
   "Here Odin gave life to two trees.": "이곳에서 오딘이 두 나무에 생명을 주었습니다.",
   "The thunder god has come to stay.": "천둥의 신이 정착지를 찾아왔습니다.",
   "The world serpent circles Midgard with its tail in its jaws.": "세계의 뱀이 꼬리를 문 채 미드가르드를 감싸고 있습니다.",

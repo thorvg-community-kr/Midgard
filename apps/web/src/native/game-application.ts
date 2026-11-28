@@ -1,3 +1,5 @@
+import { clearOdinInput, odinEvent, pilotingOdin, resumeOdinControls } from './odin-controls';
+import { firstPeopleDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
 // Native application.cpp window/session/input boundary, independent of DOM layout.
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import type { Application, AppEvent, LaunchOptions, NativeSound, Point, Property } from './application-contracts';
@@ -19,6 +21,7 @@ import { armyKeyDown, armyKeyUp } from './army-keys';
 import { guideHotkey } from './game-guide';
 import { hasHudWindow, windowEvent } from './hud-window';
 import { releaseArrivalCamera } from './resident-arrival';
+import { createCombatTown, frameCombat } from './combat-simulator';
 export interface ApplicationFiles {
   readSync(path: string, maxBytes?: number): string;
   stage(path: string, text: string): void;
@@ -27,7 +30,7 @@ export interface GameApplicationServices {
   tvg: ThorVGNamespace;
   files: ApplicationFiles;
   loadBuildingAssets(directory: string): void;
-  createGame(seed: number): GameRuntime;
+  createGame(world: number | Town, withOdin?: boolean): GameRuntime;
   createSound(): NativeSound;
   designedWorldSeed: number;
   randomDevice(): number;
@@ -43,6 +46,9 @@ export interface SceneObject {
   id: string;
   name: string;
   type: string;
+}
+export function startsWithOdin(o: LaunchOptions): boolean {
+  return !(o.mapEditor || o.mapFile || o.studio || o.characterFile || o.buildingStudio || o.buildingFile || o.demo || o.raid || o.combatScenario);
 }
 export function worldSeed(
   options: LaunchOptions,
@@ -141,7 +147,7 @@ export class GameApplication implements Application {
     services.loadBuildingAssets(options.buildingAssets);
     this.root = new services.tvg.Scene();
     this.sound = services.createSound();
-    this.game = services.createGame(worldSeed(options, services));
+    this.game = this.createGame();
     try {
       this.configure();
       this.mount();
@@ -189,7 +195,21 @@ export class GameApplication implements Application {
     this.root.remove();
     this.hud?.remove();
   }
+  private createGame(): GameRuntime {
+    if (this.options.combatScenario) return this.services.createGame(createCombatTown(this.options.combatScenario));
+    const o = this.options;
+    return this.services.createGame(worldSeed(o, this.services), startsWithOdin(o));
+  }
+  combatStatus(): { residents: number; monsters: number; paused: boolean } {
+    const town = this.game.state();
+    return {
+      residents: town.people().filter(person => person.health > 0 && person.downedAt < 0).length,
+      monsters: town.monsters().filter(monster => monster.health > 0).length,
+      paused: this.game.gameSpeed() === 0,
+    };
+  }
   private configure(): void {
+    if (this.options.combatScenario) return;
     const error = { value: '' };
     if (this.options.mapFile && !this.game.loadMapFile(this.options.mapFile, error))
       throw new Error(error.value);
@@ -231,7 +251,7 @@ export class GameApplication implements Application {
     const touchMode = this.game.touchMode;
     this.unmount();
     this.game.dispose();
-    this.game = this.services.createGame(worldSeed(this.options, this.services));
+    this.game = this.createGame();
     this.game.touchMode = touchMode;
     this.configure();
     this.mount();
@@ -250,6 +270,8 @@ export class GameApplication implements Application {
       for (const item of authored) this.property(item.id, item.value);
       this.pendingReset = false;
     }
+    if (this.options.combatScenario && (width !== this.lastWidth || height !== this.lastHeight))
+      frameCombat(this.game, width, height);
     if (this.presentationFrozen && !this.dirty && width === this.lastWidth && height === this.lastHeight) {
       this.lastTime = seconds;
       return;
@@ -306,6 +328,7 @@ export class GameApplication implements Application {
         simulate,
         this.editorAttached ? 2 : 0.25,
         this.services.frameTime(),
+        !!this.options.combatScenario,
       );
     this.needsHitGeometry = true;
     this.sound.setAmbience(this.game.ambience());
@@ -316,14 +339,28 @@ export class GameApplication implements Application {
     this.lastHeight = height;
   }
   event(e: AppEvent): void {
+    if (this.options?.combatScenario) {
+      if (e.pointerType === 'touch' && this.game.handleTouchEvent?.(e)) return;
+      this.dirty = this.game.sceneEvent(e) || this.dirty;
+      return;
+    }
     if (e.type === 'PointerDown' || e.type === 'Wheel' || e.type === 'Gesture' || e.type === 'KeyDown')
       releaseArrivalCamera(this.game);
-    if (this.game.handlePrayerEvent?.(e)) { this.dirty = true; return; }
+    if (this.game.handlePrayerEvent?.(e)) {
+      clearOdinInput(this.game.town);
+      this.dirty = true;
+      return;
+    }
     if (!this.authoringTool() && hasHudWindow(this.game)) {
+      clearOdinInput(this.game.town);
       this.dirty = true;
       this.keys.clear();
       this.game.setPan(0, 0);
       if (this.game.context.inModal?.()) windowEvent(this.game, e);
+      return;
+    }
+    if (this.game.town && !this.authoringTool() && odinEvent(this.game, e)) {
+      this.dirty = true;
       return;
     }
     if (this.editorAttached && this.playback !== Playback.Playing && !this.authoringTool()) {
@@ -449,6 +486,7 @@ export class GameApplication implements Application {
       town.placed.filter((building) => building.built()).length,
       town.days,
       sealProgress(town).sealed,
+      Number(!!odinOf(town) && town.told.includes(firstPeopleDeed)),
     ].join('/');
   }
   properties(): Property[] {
@@ -488,15 +526,19 @@ export class GameApplication implements Application {
     return true;
   }
   command(id: string, argument = ''): boolean {
+    if (this.options.combatScenario && (id === 'session.save' || id === 'session.save-later' || id === 'session.load'))
+      return false;
     if (id === 'session.modal') return hasHudWindow(this.game);
     if (id === 'session.freeze') {
       this.presentationFrozen = argument !== 'off';
+      if (this.presentationFrozen) clearOdinInput(this.game.town);
       return true;
     }
     if (id === 'session.focus-settlement') {
       // A game saved beyond a gate resumes on the party, not on the empty settlement.
       const party = this.game.state().realmParty()[0],
-        p = party?.position ?? this.game.state().camp()?.center ?? this.game.state().map().camp(),
+        hero = pilotingOdin(this.game) ? odinOf(this.game.state()) : null,
+        p = party?.position ?? hero?.position ?? this.game.state().camp()?.center ?? this.game.state().map().camp(),
         at = project(p.x, p.y);
       this.game.setView(new Camera(at.x, f(at.y - (party ? 0 : 32)), f(1.4)));
       this.dirty = true;
@@ -504,6 +546,7 @@ export class GameApplication implements Application {
     }
     if (id === 'session.suspend') {
       this.sound.fadeOut();
+      clearOdinInput(this.game.town);
       this.keys.clear();
       this.game.setPan(0, 0);
       this.lastTime = -1;
@@ -555,9 +598,11 @@ export class GameApplication implements Application {
       try {
         const loaded = loadSavedTown(this.services.files.readSync(argument));
         this.game.town = loaded;
+        resumeOdinControls(this.game);
         this.game.pendingSimulationTicks = 0;
         this.resumeFrame = true;
-        const p = loaded.realmParty()[0]?.position ?? loaded.map().camp(),
+        const hero = pilotingOdin(this.game) ? odinOf(loaded) : null;
+        const p = loaded.realmParty()[0]?.position ?? hero?.position ?? loaded.camp()?.center ?? loaded.map().camp(),
           at = project(p.x, p.y);
         this.game.setView(new Camera(at.x, at.y, 1));
         this.milestones = this.milestoneMark();

@@ -2,6 +2,7 @@
 // decisions a second. Each step runs small behaviours in order of urgency; each takes the residents it orders.
 import { currentGoal, GoalBranch, GoalKind, settlementGoals } from '../../../../packages/engine/src/settlement-progression';
 import type { Town } from '../../../../packages/engine/src/town';
+import type { Structure } from '../../../../packages/engine/src/building-catalog';
 import { WorkEfficiency } from '../../../../packages/engine/src/work-efficiency';
 import { OrderLedger } from './title-orders';
 import { Traffic } from './title-traffic';
@@ -29,6 +30,7 @@ export class TitlePlayer {
   private gearShort: Shortfall = { wood: 0, stone: 0 };
   private nextAt = -1;
   private later = new Map<string, number>();
+  private plotRoads = new Map<Structure, number>();
   private staffed = new Map<number, number>();
   private efficiency: WorkEfficiency | null = null;
   private town: Town | null = null;
@@ -45,7 +47,10 @@ export class TitlePlayer {
     this.decide(town);
   }
   decide(town: Town): void {
-    if (this.town !== town) [this.town, this.efficiency] = [town, new WorkEfficiency(town)];
+    if (this.town !== town) {
+      [this.town, this.efficiency] = [town, new WorkEfficiency(town)];
+      this.plotRoads.clear();
+    }
     const efficiency = this.efficiency!;
     efficiency.beginStep();
     const ctx: TitleContext = {
@@ -56,6 +61,7 @@ export class TitlePlayer {
       party: new Set(),
       step: ++this.steps,
       later: this.later,
+      plotRoads: this.plotRoads,
       staffed: this.staffed,
       efficiency,
       traffic: this.traffic,

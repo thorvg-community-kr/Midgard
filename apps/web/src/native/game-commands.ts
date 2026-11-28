@@ -2,6 +2,7 @@ import { canLeadAnimal, isRanchHarvest, livestockKind, workWithLivestock } from 
 // Direct translation of native game_commands.cpp.
 import type { GameInputApp } from './game-input';
 import { Tool, Order } from '../../../../packages/engine/src/game-tools';
+import { isOdin, odinInputActive } from '../../../../packages/engine/src/odin-identity';
 import { type Point, point, distance, centroid } from '../../../../packages/engine/src/geometry';
 import { f32 as f } from '../../../../packages/engine/src/numeric';
 import { Activity, type Person } from '../../../../packages/engine/src/person';
@@ -186,10 +187,10 @@ export function wakeEveryone(this: GameCommandApp): void {
 export function command(this: GameCommandApp): void {
   this.issueOrder(Order.Work);
 }
-export function issueOrder(this: GameCommandApp, order: Order): void {
-  const ids = controllableIds(this.town, this.chosen);
+export function issueOrder(this: GameCommandApp, order: Order, people: readonly number[] = this.chosen): void {
+  const ids = controllableIds(this.town, people);
   if (!ids.length) {
-    this.status = selectionControlReason(this.town, this.chosen);
+    this.status = selectionControlReason(this.town, people);
     return;
   }
   this.status = '';
@@ -344,6 +345,7 @@ export function dispatchWork(this: GameCommandApp, force = false): void {
       for (const p of this.town.people()) {
         const stopped = this.stoppedWork.get(p.id);
         if (!canControl(p) || (stopped !== undefined && stopped >= work.serial)) continue;
+        if (isOdin(p) && (p.holding || odinInputActive(this.town))) continue;
         // A new road can be drawn on the very frame its builder finishes the camp.
         if (clicked && work.activity === Activity.Roadwork && p.ordered && p.task === Activity.Building && roadShovel(p)) {
           const site = this.town.building(p.taskSite);

@@ -24,7 +24,7 @@ beforeAll(() => {
   doc.paint(point(32,32), 45, Terrain.Grass);
   doc.clearTrees(point(32,32),45);
   const world=doc.gameMap();
-  world.ymir=null; world.fire=null; world.stream={path:[],width:[]};
+  world.ymir=null; world.fire=null; world.stream={path:[],width:[]}; world.sites=[];
   for (const layer of world.layers) layer.fill(.4);
   world.layer(Layer.Land).fill(1); world.layer(Layer.Ridge).fill(-1);
   // Policy fixtures remove unrelated map obstacles; real designed-map road tests

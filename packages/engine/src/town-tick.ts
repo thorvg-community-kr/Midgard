@@ -1,3 +1,5 @@
+import { isOdin } from './odin-identity';
+import { stepOdin } from './odin-player';
 // Fixed-step activity execution. Resident priorities are selected by unit-scheduler.
 import { PeopleTown } from './town-people';
 import { TownState } from './town-state';
@@ -125,6 +127,8 @@ export function tick(this: TickTown, dt: number): void {
   for (let i = 0; i < this.folk.length; ++i) {
     const p = this.folk[i];
     if (p.faction !== this.controlFaction) continue;
+    const odin = isOdin(p);
+    if (odin && stepOdin(this as Town, p, dt)) continue;
     // The downed lie still: no needs, work or fighting until tended or dead.
     if (p.downedAt >= 0) continue;
     // A transferred shovel or an older save may leave a road order midway through a delivery or a stroke.
@@ -216,6 +220,10 @@ export function tick(this: TickTown, dt: number): void {
     if (p.health > healthCap(p)) p.health = healthCap(p);
     if (p.health <= 0 && p.activity !== Activity.Leaving) {
       const starved = p.food < f(0.05);
+      if (isOdin(p)) {
+        this.strikeDown(p, starved ? 'Starved' : 'Died of the cold');
+        continue;
+      }
       this.killResident(p, starved ? 'Starved' : 'Died of the cold', p.name + (starved ? ' starved to death' : ' died of the cold'));
     }
     if (p.health < f(-0.5)) continue;
@@ -247,7 +255,7 @@ export function tick(this: TickTown, dt: number): void {
     if (p.task === Activity.Herding) { advanceHerding(this as Town, p, dt); continue; }
     if (
       p.role === Role.Resident &&
-      (!p.autoMode || this.awaiting) &&
+      (!p.autoMode || (this.awaiting && !odin)) &&
       p.task === Activity.Idle &&
       !p.ordered &&
       p.activity !== Activity.Leaving &&

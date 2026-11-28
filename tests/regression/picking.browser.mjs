@@ -152,6 +152,7 @@ try {
           town.placed = [];
           town.folk = [];
           town.neutralSettlements = [];
+          town.world.sites = [];
           town.world.ymir = null;
           town.world.fire = null;
           for (const tile of town.world.tiles)

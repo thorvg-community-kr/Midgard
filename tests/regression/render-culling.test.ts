@@ -239,6 +239,7 @@ describe('people outside the picture', () => {
 
 it('keeps the ground mist and its daylight mask over the same tiles through zoom and travel', () => {
   const state = new WorldRendererState(tvg), town = new Town(WorldMap.generate(5, 64, 64));
+  state.mistLifted = false;
   state.viewWidth = 1280;
   state.viewHeight = 720;
   try {
@@ -301,10 +302,33 @@ it('prepares cloud puffs within reach of the camera and restores their pose when
   }
 });
 
+it('draws the whole map with no fog of war: what stands far from every sight is plain and in sight', () => {
+  const state = new WorldRendererState(tvg),
+    town = new Town(WorldMap.generate(5, 64, 64)),
+    far = point(50, 50),
+    at = project(far.x, far.y);
+  state.viewWidth = 1280;
+  state.viewHeight = 720;
+  state.view = new Camera(at.x, at.y, 1);
+  try {
+    const tree = new SceneNode().add(new ShapeNode().appendRect(at.x - 6, at.y - 30, 12, 30).fill(20, 90, 40));
+    registerDepth(tree, far, 'tree:far', new Rect(at.x - 8, at.y - 32, 16, 34));
+    state.rowTrees = [new SceneNode().add(tree)];
+    updateVision(state, town);
+    sortWorldObjects(state);
+    expect(state.currentVisibility.sample(far)).toBe(255);
+    expect(state.objects.children).toContain(tree);
+    expect(tree.shade).toBeUndefined();
+    expect(state.mist.alpha).toBe(0);
+  } finally {
+    state.dispose();
+  }
+});
 it('masks cloud shadows with the drawn mist through zoom and fog changes', () => {
   const state = new WorldRendererState(tvg),
     town = new Town(WorldMap.generate(5, 64, 64)),
     at = project(51, 45);
+  state.mistLifted = false;
   state.viewWidth = 1280;
   state.viewHeight = 720;
   try {
@@ -366,6 +390,8 @@ describe('what stands in the mist', () => {
       at = project(eye.x, eye.y);
     s.rowTrees = s.rowTrees.length ? s.rowTrees : [new SceneNode()];
     s.fogged = true;
+    // The game has no fog of war; its machinery is switched on to be checked.
+    s.mistLifted = false;
     s.mistField ??= new MistField();
     s.mistField.build({
       sights: scoutPresent ? [{ center: point(15, 15), radius: 8.5 }] : [{ center: eye, radius: 8.5 }],
@@ -401,6 +427,26 @@ describe('what stands in the mist', () => {
     expect(s.objects.children).toContain(tree);
     expect(tree.shade?.rise?.height).toBe(mistRules.layer);
     expect(tree.shade?.strength).toBeGreaterThan(tree.shade?.rise?.top ?? 0);
+  });
+  it('keeps a thing whose ground the bank has darkened, and one just past the black edge, and takes it away farther off', () => {
+    const { s } = world([]);
+    mist(s, false);
+    // 8.1 tiles from the eye the bank has darkened the ground by two thirds; 9.3 tiles off it is black, just past
+    // the rim of sight; twelve tiles off the thing has faded out.
+    const sinking = standing(s, 6, 14.1, 'tree:sinking'),
+      past = standing(s, 6, 15.3, 'tree:past'),
+      gone = standing(s, 6, 18, 'tree:gone');
+    sortWorldObjects(s);
+    expect(s.objects.children).toContain(sinking);
+    expect(s.objects.children).toContain(past);
+    expect(s.objects.children).not.toContain(gone);
+    // Dark from its foot, lighter above the mist, like the ground round it.
+    expect(sinking.shade!.strength).toBeGreaterThan(200);
+    expect(sinking.shade!.rise!.top).toBeLessThan(sinking.shade!.strength);
+    // Past the black edge its foot is all but black and the rest of it dim, not yet black.
+    expect(past.shade!.strength).toBeGreaterThan(240);
+    expect(past.shade!.rise!.top).toBeGreaterThan(100);
+    expect(past.shade!.rise!.top).toBeLessThan(230);
   });
   it('shows everything plain in the editors and when the mist is lifted', () => {
     const { s } = world([]);

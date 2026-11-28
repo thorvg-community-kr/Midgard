@@ -162,16 +162,17 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
       paintPastureFence(s.rowBuildings, b);
     }
   }
+  // Without fog of war what stands on the map is drawn from the start, found or not yet found.
   for (const site of map.dungeons())
-    if (site.discovered)
+    if (site.discovered || s.mistLifted)
       dungeonRows[Math.min(f32(count - 1), f32(f32(site.origin.x + site.origin.y) + 2))].push(site);
   const giant = map.giant(),
     giantRow = giant ? rowOf(giantFootprint(giant), count) : -1,
     volcano = map.volcano(),
-    volcanoRow = volcano && map.revealed(volcano.center()) ? rowOf(volcanoFootprint(volcano), count) : -1,
+    volcanoRow = volcano && (s.mistLifted || map.revealed(volcano.center())) ? rowOf(volcanoFootprint(volcano), count) : -1,
     spring = map.hvergelmir(),
     springRow =
-      map.revealed(spring) && isWater(map.terrainAt(spring))
+      (s.mistLifted || map.revealed(spring)) && isWater(map.terrainAt(spring))
         ? Math.min(f32(count - 1), f32(Math.trunc(spring.x) + Math.trunc(spring.y)))
         : -1;
   const snowy = climate.snow > f32(0.3),

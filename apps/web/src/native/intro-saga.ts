@@ -1,4 +1,4 @@
-// The opening saga shown before a new game: five narrated beats, cut from one to the next.
+// The opening saga shown before a new game: three narrated beats, cut from one to the next.
 import type { Paint, ThorVGNamespace } from '@thorvg/webcanvas';
 import { PictureNode, SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
 import { WebCanvasAdapter } from '../../../../packages/native-renderer/src/webcanvas-adapter';
@@ -14,8 +14,6 @@ import {
   slayingPanel,
   voidPanel,
 } from '../../../../packages/native-renderer/src/saga-creation-panels';
-import { breathPanel } from '../../../../packages/native-renderer/src/saga-breath-panel';
-import { malicePanel } from '../../../../packages/native-renderer/src/saga-malice-panel';
 
 /** One caption phrase and the seconds of its beat it is on screen. */
 export interface SagaLine {
@@ -62,29 +60,6 @@ export const sagaBeats: SagaBeat[] = [
     ],
     takes: [{ clip: 'intro_3', at: 0.7 }],
     length: 13.9,
-  },
-  {
-    panel: breathPanel,
-    lines: [
-      line('One day, Odin walked along the shore.', 0.9, 4.25),
-      line('He found two trees, and gave them life.', 4.5, 8),
-      line('Askr and Embla.', 10, 12.9),
-    ],
-    takes: [
-      { clip: 'saga_people_a', at: 0.3 },
-      { clip: 'saga_names', at: 9.8 },
-    ],
-    length: 13.3,
-  },
-  {
-    panel: malicePanel,
-    lines: [
-      line("But the giant's hatred did not die with him...", 0.7, 3.9),
-      line('It rises still...', 4.3, 6.2),
-      line('to destroy all that the gods have made.', 6.4, 9.8),
-    ],
-    takes: [{ clip: 'saga_malice', at: 0.3 }],
-    length: 11.2,
   },
 ];
 const fadeIn = 0.9;

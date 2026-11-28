@@ -12,6 +12,13 @@ import { ShapeNode } from './paint';
 export type Outcrop = keyof typeof contours;
 type Formation = Exclude<Outcrop, 'skull'> | 'limestone' | 'buried';
 const fossilSites = new WeakMap<WorldMap, Point | null>();
+export const skullWidth = 672;
+
+/** Leave the brow, sockets and broken teeth clear of peaks that would rise in front of them. */
+export function insideSkullBed(offsetX: number, offsetY: number): boolean {
+  const x = offsetX / (.56 * skullWidth), y = offsetY / ((offsetY < 0 ? .21 : .19) * skullWidth);
+  return x * x + y * y <= 1;
+}
 
 /** The broken cranium rests above the spine, on an existing shelf of stone. */
 export function skullSite(map: WorldMap): Point | null {
@@ -31,7 +38,11 @@ export function skullSite(map: WorldMap): Point | null {
     const p = { x: x + .5, y: y + .5 };
     const across = p.x / w - p.y / h, along = p.x / w + p.y / h - 1;
     const cost = (across + .09 - shift) ** 2 + (along + .426) ** 2 + (tile.terrain === Terrain.Ice ? .0008 : 0);
-    if (cost >= score || landmarks.some(l => Math.hypot(l.x - p.x, l.y - p.y) < 10) ||
+    if (cost >= score || landmarks.some(l => {
+      const gap = project(l.x - p.x, l.y - p.y);
+      return Math.hypot(l.x - p.x, l.y - p.y) < 10 || (Math.abs(gap.x) < skullWidth / 2 + 82 &&
+        gap.y > skullWidth * (.085 - 1 / contours.skull.aspect) - 22 && gap.y < skullWidth * .085 + 125);
+    }) ||
         map.giant()?.covers(p) || map.volcano()?.covers(p) || tile.dungeon >= 0) continue;
     score = cost;
     best = p;

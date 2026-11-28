@@ -7,7 +7,7 @@ import { clamp, hash01 } from '../../engine/src/numeric';
 import { TreeWorkKind, type TreeWorkEvent } from '../../engine/src/person';
 import type { WorldMap } from '../../engine/src/world-map';
 import { depositColors, stoneStageScale } from './mining-stone';
-import { SceneNode, ShapeNode, type Matrix } from './paint';
+import { SceneNode, ShapeNode, type Matrix, type Rgb } from './paint';
 import { treeCrown, treeAt, TreeKind, type Tree } from './tree-painter';
 import { mix } from './vector-paint';
 import { drawLeaf, flutterLeaf } from './wind-leaves';
@@ -20,19 +20,27 @@ export interface HarvestDebris {
 }
 type Variation = (piece: number, salt: number) => number;
 
-export const dustSeconds = 0.48;
-/** A short wedge of earth rolls out of the joint while two flecks drop to the ground. */
-export function buildingDust(at: Point, side: number, seed: number, event: TreeWorkEvent): HarvestDebris {
+export const dustSeconds = 0.52;
+/** A shovel fans earth along the ground. A mallet kicks a taller, lighter puff out of the wall. */
+export function constructionDust(at: Point, side: number, seed: number, event: TreeWorkEvent): HarvestDebris {
   const paint = new SceneNode();
   paint.transform([side, 0, at.x, 0, 1, at.y, 0, 0, 1]);
+  const shade: Rgb = event.road ? [139, 102, 82] : [157, 122, 99],
+    sun: Rgb = event.road ? [214, 175, 127] : [235, 204, 159];
   const plume = new SceneNode();
-  plume.add(new ShapeNode().moveTo(-4.6, 0.6).cubicTo(-5.0, -0.7, -3.8, -1.4, -2.5, -1.5)
-    .cubicTo(-2.6, -3.2, -0.2, -4.1, 1.2, -2.6).cubicTo(3.2, -2.4, 2.9, -1.0, 4.6, -0.5)
-    .cubicTo(4.2, 1.1, -0.8, 1.8, -4.6, 0.6).close().fill(141, 112, 87));
-  plume.add(new ShapeNode().moveTo(-3.9, -0.5).cubicTo(-3.5, -1.8, -2.3, -1.0, -1.6, -2.6)
-    .cubicTo(-0.7, -3.6, 0.8, -3.1, 1.2, -2.6).cubicTo(2.0, -1.4, 3.2, -1.4, 3.7, -0.8)
-    .cubicTo(1.0, -1.0, -0.3, 0.8, -3.9, -0.5).close().fill(201, 173, 134));
+  plume.add(new ShapeNode().moveTo(7.4, 0.2).cubicTo(3.2, 0.4, 3.7, -4.1, 0.5, -4)
+    .cubicTo(-1.2, -7, -6.1, -5.9, -6, -3.1).cubicTo(-9.4, -2.7, -8.7, 0.7, -5.9, 1.1)
+    .cubicTo(-2.6, 2.2, -0.6, 0.7, 2.2, 1.1).cubicTo(4.3, 1.5, 6.4, 1, 7.4, 0.2)
+    .close().fill(...shade));
+  plume.add(new ShapeNode().moveTo(-7.3, -1.9).cubicTo(-5.6, -2.6, -6.7, -4.7, -3.9, -5.2)
+    .cubicTo(-1.1, -6, -0.4, -3.4, 1.2, -3.8).cubicTo(2.9, -3.2, 2.9, -1.5, 4.3, -0.9)
+    .cubicTo(1, -2.1, -0.8, -1.7, -2.8, -2.1).cubicTo(-5, -2.6, -5.7, -1.4, -7.3, -1.9)
+    .close().fill(...sun));
   paint.add(plume);
+  const wisp = new ShapeNode().moveTo(-3.3, 0.2).cubicTo(-2.4, -0.7, -1.8, -2.2, -0.4, -1.7)
+    .cubicTo(0.8, -1.9, 1.2, -0.4, 3.1, -0.3).cubicTo(1.5, 0.8, -1.3, 1.1, -3.3, 0.2)
+    .close().fill(...sun);
+  paint.add(wisp);
   const chips = new SceneNode();
   for (const color of [[181, 145, 106], [123, 96, 73]] as const)
     chips.add(new ShapeNode().moveTo(-0.9, -0.25).lineTo(0.2, -0.7).lineTo(1, 0.1).lineTo(-0.4, 0.7).close()
@@ -40,9 +48,13 @@ export function buildingDust(at: Point, side: number, seed: number, event: TreeW
   paint.add(chips);
   const drift = 2 + 2.5 * hash01(seed, event.cell, Number(BigInt.asUintN(32, event.serial)), 0);
   return { paint, life: dustSeconds, draw(age) {
-    const t = age / dustSeconds, out = 1 - (1 - t) ** 2;
-    plume.transform([0.36 + out, 0, -drift * out, 0, 0.38 + 0.65 * out, -3.1 * out, 0, 0, 1])
-      .opacity(200 * (1 - t * t));
+    const t = age / dustSeconds, out = 1 - (1 - t) ** 3;
+    const wide = 0.33 + out * (event.road ? 1.12 : 0.81), high = 0.36 + out * (event.road ? 0.6 : 1.06);
+    plume.transform([wide, 0, -drift * out, 0, high, -(event.road ? 1.6 : 4.4) * out, 0, 0, 1])
+      .opacity(235 * (1 - t * t));
+    const curl = clamp((t - 0.14) / 0.86, 0, 1);
+    wisp.transform([0.3 + curl, 0, (event.road ? 7 : -6) * out, 0, 0.3 + curl, -1 - 3.8 * curl, 0, 0, 1])
+      .opacity(195 * Math.sin(Math.PI * curl));
     chips.children.forEach((chip, i) => chip.translate((i ? 3 : -5) * out, 5 * t * t - (i ? 2 : 1) * Math.sin(Math.PI * t)));
     chips.opacity(235 * (1 - t));
   } };

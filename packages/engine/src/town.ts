@@ -1,3 +1,4 @@
+import { countsAsResident, isOdin } from './odin-identity';
 // Town keeps native storage and method names. Implementations are split along native translation units.
 import { TownState } from './town-state';
 import { WorldMap } from './world-map';
@@ -62,18 +63,30 @@ export class Town extends TownState {
     if (preview) return;
     this.grid.rebuild(this.world, this.network, []);
     if (!founders) return;
-    const start = this.world.camp(), gathered = [point(), point(.8, .4)];
-    for (let i = 0; i < gathered.length; ++i) { const founder = this.makePerson(Role.Resident, Calling.Settler, add(start, gathered[i])); founder.name = foundingPeople[i].name; founder.race = Race.Human; founder.past = foundingPeople[i].past; founder.customLook = founderAppearance(founder, foundingPeople[i].bodyType); this.folk.push(founder); }
+    const start = this.world.camp();
+    this.placeFounders([start, add(start, point(.8, .4))]);
+  }
+  placeFounders(positions: readonly [Point, Point]): void {
+    for (const [i, position] of positions.entries()) {
+      const story = foundingPeople[i];
+      const founder = this.makePerson(Role.Resident, Calling.Settler, { ...position });
+      founder.name = story.name;
+      founder.race = Race.Human;
+      founder.past = story.past;
+      founder.customLook = founderAppearance(founder, story.bodyType);
+      this.folk.push(founder);
+    }
   }
   camp(id?: number): Building | null { return id === undefined ? this.placed.find(item => isSeat(item.kind) && item.faction === this.controlFaction) ?? null : settlements.campById.call(this, id); }
-  population(id?: number): number { return id === undefined ? this.folk.filter(p => p.role === Role.Resident && p.faction === this.controlFaction).length : scopedPopulation.call(this, id); }
-  guests(id?: number): number { return id === undefined ? this.folk.filter(p => p.role === Role.Guest && p.faction === this.controlFaction).length : scopedGuests.call(this, id); }
+  population(id?: number): number { return id === undefined ? this.folk.filter(p => countsAsResident(p) && p.faction === this.controlFaction).length : scopedPopulation.call(this, id); }
+  guests(id?: number): number { return id === undefined ? this.folk.filter(p => p.role === Role.Guest && !isOdin(p) && p.faction === this.controlFaction).length : scopedGuests.call(this, id); }
   housing(id?: number): number { return id === undefined ? this.placed.reduce((n, b) => n + (b.built() && b.faction === this.controlFaction ? structureSpec(b.kind).residents : 0), 0) : scopedHousing.call(this, id); }
   guestBeds(id?: number): number { return id === undefined ? this.placed.reduce((n, b) => n + (b.built() && b.faction === this.controlFaction ? structureSpec(b.kind).beds : 0), 0) : scopedGuestBeds.call(this, id); }
   fieldAcres(id?: number): number { return id === undefined ? this.farmland.reduce((n, field) => n + (field.faction === this.controlFaction ? field.acres() : 0), 0) : scopedFields.call(this, id); }
   tendedFieldAcres(id?: number): number { return id === undefined ? totalTended.call(this) : scopedTended.call(this, id); }
   roadSettlement(path: Parameters<typeof scopedRoadSettlement>[0], ignore = -1): number { return scopedRoadSettlement.call(this, path, ignore); }
-  gold(): number { return this.stock().gold; } wood(): number { return this.stock().wood; } idle(): number { return this.population() - this.employed(); }
+  gold(): number { return this.stock().gold; } wood(): number { return this.stock().wood; }
+  idle(): number { return this.folk.filter(p => p.role === Role.Resident && p.faction === this.controlFaction).length - this.employed(); }
   editHour(hour: number): boolean { if (!Number.isFinite(hour) || hour < 0 || hour >= 24) return false; this.time = this.days * TownState.secondsPerDay + hour / 24 * TownState.secondsPerDay; this.sky.previewTime(this.yearFraction(), this.dayFraction()); return true; }
   scout(x: number, y: number, radius: number): void { this.reveal(f32(x), f32(y), f32(radius)); ++this.changes; }
 }

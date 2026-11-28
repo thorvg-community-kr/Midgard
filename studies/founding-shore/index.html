@@ -143,9 +143,31 @@
       <nav aria-label="Page sections"><a href="#residents">Callings</a><a href="#notes">Design notes</a><a href="../first-land/index.html">World map</a></nav>
     </header>
     <main>
+      <section id="residents" aria-labelledby="cast-title">
+        <div class="section-head">
+          <h1 id="cast-title">The seven callings</h1>
+          <div class="switch" role="group" aria-label="Resident view">
+            <input class="visually-hidden" type="radio" name="cast-mode" id="outfits"><label for="outfits">Outfits</label>
+            <input class="visually-hidden" type="radio" name="cast-mode" id="silhouette"><label for="silhouette">Silhouettes</label>
+            <input class="visually-hidden" type="radio" name="cast-mode" id="portraits" checked><label for="portraits">Portraits</label>
+          </div>
+        </div>
+        <ul class="cast" style="--atlas-width:1600%;--atlas-height:1300%">
+          <!-- callings -->
+          <li id="settler" style="--stock:#eee5d2;--action-row:0%;--portrait-column:0%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Settler</h3><select class="work-choice" id="settler-work" aria-label="Settler activity"><option value="0">Felling</option><option value="7">Mining</option><option value="8">Building</option><option value="9">Tilling</option><option value="10">Watering</option><option value="11">Reaping</option></select><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="traveller" style="--stock:#efdfc7;--action-row:8.333333333333334%;--portrait-column:16.666666666666668%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Traveller</h3><p class="calling">Trail walk</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="warrior" style="--stock:#e1e4ed;--action-row:16.666666666666668%;--portrait-column:33.333333333333336%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Warrior</h3><select class="work-choice" id="warrior-cut" aria-label="Warrior activity"><option value="2">Sword cut</option><option value="12">Downward cut</option></select><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="ranger" style="--stock:#dbe7dc;--action-row:25%;--portrait-column:50%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Ranger</h3><p class="calling">Bow draw</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="mage" style="--stock:#e2def0;--action-row:33.333333333333336%;--portrait-column:66.66666666666667%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Mage</h3><p class="calling">Frost casting</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="cleric" style="--stock:#f0e8d1;--action-row:41.666666666666664%;--portrait-column:83.33333333333333%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Cleric</h3><p class="calling">Offering</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <li id="bard" style="--stock:#eee1e4;--action-row:50%;--portrait-column:100%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Bard</h3><p class="calling">Lyre phrase</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
+          <!-- end callings -->
+        </ul>
+      </section>
+
       <section class="compare" aria-labelledby="title">
         <div class="heading">
-          <div><h1 id="title">The founding shore</h1><p class="subtitle">A timber settlement on the firth and the seven callings that give it life.</p></div>
+          <div><h2 id="title">The founding shore</h2><p class="subtitle">A timber settlement on the firth and the seven callings that give it life.</p></div>
           <div class="switch" role="group" aria-label="Scene comparison">
             <input class="visually-hidden" type="radio" name="scene" id="study" checked>
             <label for="study">Art study</label>
@@ -179,28 +201,6 @@
         </figure>
       </section>
 
-      <section id="residents" aria-labelledby="cast-title">
-        <div class="section-head">
-          <h2 id="cast-title">The seven callings</h2>
-          <div class="switch" role="group" aria-label="Resident view">
-            <input class="visually-hidden" type="radio" name="cast-mode" id="outfits" checked><label for="outfits">Outfits</label>
-            <input class="visually-hidden" type="radio" name="cast-mode" id="silhouette"><label for="silhouette">Silhouettes</label>
-            <input class="visually-hidden" type="radio" name="cast-mode" id="portraits"><label for="portraits">Portraits</label>
-          </div>
-        </div>
-        <ul class="cast" style="--atlas-width:1600%;--atlas-height:1300%">
-          <!-- callings -->
-          <li id="settler" style="--stock:#eee5d2;--action-row:0%;--portrait-column:0%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Settler</h3><select class="work-choice" id="settler-work" aria-label="Settler activity"><option value="0">Felling</option><option value="7">Mining</option><option value="8">Building</option><option value="9">Tilling</option><option value="10">Watering</option><option value="11">Reaping</option></select><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <li id="traveller" style="--stock:#efdfc7;--action-row:8.333333333333334%;--portrait-column:16.666666666666668%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Traveller</h3><p class="calling">Trail walk</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <li id="warrior" style="--stock:#e1e4ed;--action-row:16.666666666666668%;--portrait-column:33.333333333333336%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Warrior</h3><select class="work-choice" id="warrior-cut" aria-label="Warrior activity"><option value="2">Sword cut</option><option value="12">Downward cut</option></select><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <li id="ranger" style="--stock:#dbe7dc;--action-row:25%;--portrait-column:50%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Ranger</h3><p class="calling">Bow draw</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <li id="mage" style="--stock:#e2def0;--action-row:33.333333333333336%;--portrait-column:66.66666666666667%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Mage</h3><p class="calling">Frost casting</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <li id="cleric" style="--stock:#f0e8d1;--action-row:41.666666666666664%;--portrait-column:83.33333333333333%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Cleric</h3><p class="calling">Offering</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <li id="bard" style="--stock:#eee1e4;--action-row:50%;--portrait-column:100%"><span class="outfit large" aria-hidden="true"></span><div class="specimen"><h3>Bard</h3><p class="calling">Lyre phrase</p><div class="scale"><span class="outfit" aria-hidden="true"></span>Village scale</div></div></li>
-          <!-- end callings -->
-        </ul>
-      </section>
-
       <section id="notes" aria-label="Design notes">
         <details open>
           <summary>Design notes</summary>
@@ -209,6 +209,14 @@
             <div><dt>Cottage</dt><dd>The timber hall sits low against the sky. A crooked ridge and projecting eaves give it a profile of its own. The roof fits over the walls and the wisp turns about the mouth of a separate chimney.</dd></div>
             <div><dt>Shore</dt><dd>The opening shore sets dark figures against long bands of dawn light. Here, distant violet ridges open onto still water. A gap in the firs frames the house, and a bend in the path leads the eye to the bard.</dd></div>
           </dl>
+          <details id="contact" class="parts sword-study">
+            <summary>Building, digging and striking</summary>
+            <video controls playsinline muted loop preload="none" poster="work-and-combat.webp" width="608" height="380"
+              aria-label="Residents raise a shelter, lay a road with a shovel and meet a cave wolf in combat.">
+              <source src="work-and-combat.webm" type="video/webm">
+            </video>
+            <p class="references">The shovel throws dust along the road. A hand against the shelter lifts a lighter puff. The fist holds briefly on contact and the wolf recoils along the blow. <a href="https://game.bobthief.com/game-juice">Interacting with hit stop, recoil and shockwaves</a></p>
+          </details>
           <details id="palette" class="parts" open>
             <summary>Colours on the founding shore</summary>
             <div class="colour-frames">
@@ -251,6 +259,6 @@
       </section>
     </main>
   </div>
-  <script id="motion-player">"use strict";(()=>{var m=[{role:"Settler",seed:9,motion:"fell",label:"Felling",stock:"#eee5d2"},{role:"Traveller",seed:37,motion:"walk",label:"Trail walk",stock:"#efdfc7"},{role:"Warrior",seed:5,motion:"sword",label:"Sword cut",stock:"#e1e4ed"},{role:"Ranger",seed:138,motion:"bow",label:"Bow draw",stock:"#dbe7dc"},{role:"Mage",seed:48,motion:"frost",label:"Frost casting",stock:"#e2def0"},{role:"Cleric",seed:61,motion:"prayer",label:"Offering",stock:"#f0e8d1"},{role:"Bard",seed:29,motion:"lyre",label:"Lyre phrase",stock:"#eee1e4"}],r=m[0],S=[{...r,motion:"mine",label:"Mining"},{...r,motion:"build",label:"Building"},{...r,motion:"till",label:"Tilling"},{...r,motion:"water",label:"Watering"},{...r,motion:"reap",label:"Reaping"}],x=[...m,...S,{...m[2],motion:"downstroke",label:"Downward cut"}];var p=["yrsa","ivar","una"];var P={yrsa:{start:0,end:55,joints:{body:[[0,0],[.18,-3,-1,1],[.49,4,1,-1],[.7,2],[1,0]],head:[[0,0],[.19,-7],[.48,6],[.72,3],[1,0]],work:[[0,0],[.18,-10,0,1],[.48,26,1,-1],[.62,29],[.78,19],[1,0]],follow:[[0,0],[.24,5],[.54,-12],[.76,5],[1,0]]}},ivar:{start:49,end:113,joints:{body:[[0,0],[.2,-3,-1,1],[.54,6,3,2],[.76,4,2,1],[1,0]],head:[[0,0],[.24,4],[.55,-7],[.77,-4],[1,0]],work:[[0,0],[.18,6,0,1],[.49,-19,1,-4],[.7,-17,1,-3],[1,0]],follow:[[0,0],[.25,3],[.62,-8],[.8,3],[1,0]]}},una:{start:105,end:167,joints:{body:[[0,0],[.24,-3,-.5,-.8],[.48,3,.6,.6],[.73,-2],[1,0]],head:[[0,0],[.24,-8],[.48,2],[.7,-6],[1,0]],work:[[0,0],[.19,-11],[.29,9,2,0],[.46,-9],[.57,8,2,0],[.74,-7],[.83,6,1,0],[1,0]],follow:[[0,0],[.3,8],[.52,-6],[.77,4],[1,0]],cape:[[0,0],[.3,3],[.57,-4],[.8,2],[1,0]]}}};function f(e,o){let{start:t,end:l}=P[e];if(o<=t||o>=l)return 0;let d=(o-t)/(l-t);return Math.round(d*31)}var c=document.documentElement,g=document.querySelector("#playback"),T=document.querySelector("#in-game"),v=document.querySelector("video.runtime"),w=matchMedia("(prefers-reduced-motion: reduce)"),h,E=0,n,L=0,i=-1;function M(e){if(n===void 0)return;let o=E+e-n,t=Math.floor(o*24/1e3)%168;if(t!==i){let l=Math.floor(o*16/1800)%16;c.style.setProperty("--calling-column",100*l/15+"%");for(let[d,a]of p.entries()){let u=f(a,t);if(i>=0&&u===f(a,i))continue;let R=d*2+Math.floor(u/16);c.style.setProperty("--"+a+"-column",100*(u%16)/15+"%"),c.style.setProperty("--"+a+"-row",100*R/(p.length*2-1)+"%")}i=t}L=requestAnimationFrame(M)}function s(){let e=performance.now();n!==void 0&&(E+=e-n),n=void 0,cancelAnimationFrame(L);let o=h??!w.matches,t=o&&!document.hidden;c.dataset.playing=String(t),g.textContent=o?"Pause motion":"Play motion",t&&T.checked?v.play().catch(()=>{}):v.pause(),t&&(n=e,M(e))}g.addEventListener("click",()=>{h=!(h??!w.matches),s()});new URLSearchParams(location.search).get("view")==="game"&&(T.checked=!0);document.querySelectorAll('input[name="scene"]').forEach(e=>e.addEventListener("change",s));for(let e of document.querySelectorAll(".work-choice"))e.addEventListener("change",()=>{e.closest("li").style.setProperty("--action-row",100*Number(e.value)/(x.length-1)+"%")});w.addEventListener("change",s);document.addEventListener("visibilitychange",s);g.hidden=!1;s();})();</script>
+  <script id="motion-player">"use strict";(()=>{var m=[{role:"Settler",seed:9,motion:"fell",label:"Felling",stock:"#eee5d2"},{role:"Traveller",seed:37,motion:"walk",label:"Trail walk",stock:"#efdfc7"},{role:"Warrior",seed:5,motion:"sword",label:"Sword cut",stock:"#e1e4ed"},{role:"Ranger",seed:138,motion:"bow",label:"Bow draw",stock:"#dbe7dc"},{role:"Mage",seed:48,motion:"frost",label:"Frost casting",stock:"#e2def0"},{role:"Cleric",seed:61,motion:"prayer",label:"Offering",stock:"#f0e8d1"},{role:"Bard",seed:29,motion:"lyre",label:"Lyre phrase",stock:"#eee1e4"}],r=m[0],S=[{...r,motion:"mine",label:"Mining"},{...r,motion:"build",label:"Building"},{...r,motion:"till",label:"Tilling"},{...r,motion:"water",label:"Watering"},{...r,motion:"reap",label:"Reaping"}],k=[...m,...S,{...m[2],motion:"downstroke",label:"Downward cut"}];var p=["yrsa","ivar","una"];var P={yrsa:{start:0,end:55,joints:{body:[[0,0],[.18,-3,-1,1],[.49,4,1,-1],[.7,2],[1,0]],head:[[0,0],[.19,-7],[.48,6],[.72,3],[1,0]],work:[[0,0],[.18,-10,0,1],[.48,26,1,-1],[.62,29],[.78,19],[1,0]],follow:[[0,0],[.24,5],[.54,-12],[.76,5],[1,0]]}},ivar:{start:49,end:113,joints:{body:[[0,0],[.2,-3,-1,1],[.54,6,3,2],[.76,4,2,1],[1,0]],head:[[0,0],[.24,4],[.55,-7],[.77,-4],[1,0]],work:[[0,0],[.18,6,0,1],[.49,-19,1,-4],[.7,-17,1,-3],[1,0]],follow:[[0,0],[.25,3],[.62,-8],[.8,3],[1,0]]}},una:{start:105,end:167,joints:{body:[[0,0],[.24,-3,-.5,-.8],[.48,3,.6,.6],[.73,-2],[1,0]],head:[[0,0],[.24,-8],[.48,2],[.7,-6],[1,0]],work:[[0,0],[.19,-11],[.29,9,2,0],[.46,-9],[.57,8,2,0],[.74,-7],[.83,6,1,0],[1,0]],follow:[[0,0],[.3,8],[.52,-6],[.77,4],[1,0]],cape:[[0,0],[.3,3],[.57,-4],[.8,2],[1,0]]}}};function f(e,o){let{start:t,end:l}=P[e];if(o<=t||o>=l)return 0;let d=(o-t)/(l-t);return Math.round(d*31)}var i=document.documentElement,g=document.querySelector("#playback"),h=document.querySelector("#in-game"),T=document.querySelector("video.runtime"),x=matchMedia("(prefers-reduced-motion: reduce)"),w,E=0,n,L=0,c=-1;function M(e){if(n===void 0)return;let o=E+e-n,t=Math.floor(o*24/1e3)%168;if(t!==c){let l=Math.floor(o*16/1800)%16;i.style.setProperty("--calling-column",100*l/15+"%");for(let[d,a]of p.entries()){let u=f(a,t);if(c>=0&&u===f(a,c))continue;let R=d*2+Math.floor(u/16);i.style.setProperty("--"+a+"-column",100*(u%16)/15+"%"),i.style.setProperty("--"+a+"-row",100*R/(p.length*2-1)+"%")}c=t}L=requestAnimationFrame(M)}function s(){let e=performance.now();n!==void 0&&(E+=e-n),n=void 0,cancelAnimationFrame(L);let o=w??!x.matches,t=o&&!document.hidden;i.dataset.playing=String(t),g.textContent=o?"Pause motion":"Play motion",t&&h.checked?T.play().catch(()=>{}):T.pause(),t&&(n=e,M(e))}g.addEventListener("click",()=>{w=!(w??!x.matches),s()});new URLSearchParams(location.search).get("view")==="game"&&(h.checked=!0,h.closest("section")?.scrollIntoView());document.querySelectorAll('input[name="scene"]').forEach(e=>e.addEventListener("change",s));for(let e of document.querySelectorAll(".work-choice"))e.addEventListener("change",()=>{e.closest("li").style.setProperty("--action-row",100*Number(e.value)/(k.length-1)+"%")});x.addEventListener("change",s);document.addEventListener("visibilitychange",s);g.hidden=!1;s();})();</script>
 </body>
 </html>

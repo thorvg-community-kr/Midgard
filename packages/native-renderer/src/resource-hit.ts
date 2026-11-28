@@ -5,7 +5,7 @@ import * as mining from '../../engine/src/mining';
 import { treePosition } from '../../engine/src/world-map';
 import { SceneNode, identity, type Matrix } from './paint';
 import { inFront } from './combat-depth';
-import { buildingDust, dustSeconds, harvestDebris, type HarvestDebris } from './harvest-debris';
+import { constructionDust, dustSeconds, harvestDebris, type HarvestDebris } from './harvest-debris';
 import { registerDepth, standingRow } from './world-depth';
 import { buildingContact } from './work-motion';
 import type { WorldRendererState } from './world-renderer-state';
@@ -101,22 +101,24 @@ export function updateResourceHits(state: WorldRendererState, town: Town): void 
     poses = new Map<SceneNode, { resource: Resource; event: TreeWorkEvent; side: number }>();
   for (const event of events) {
     const wall = event.kind === TreeWorkKind.Hammer ? event.wall : undefined;
-    if (!wall && event.kind !== TreeWorkKind.Chop && event.kind !== TreeWorkKind.Mine) continue;
+    const road = event.kind === TreeWorkKind.Hammer && event.road;
+    if (!wall && !road && event.kind !== TreeWorkKind.Chop && event.kind !== TreeWorkKind.Mine) continue;
     const age = now - event.at;
     if (age < 0) continue;
     const fresh = event.serial > current.lastSerial;
     if (fresh) current.lastSerial = event.serial;
     const showDebris = fresh && !state.reducedMotion && current.hits.size < 64;
-    if (wall) {
+    if (wall || road) {
       if (!showDebris || age >= dustSeconds || !inView(state, event.worker)) continue;
       const foot = event.worker, row = standingRow(town, foot, state.rows.length);
       if (!state.rows[row]) continue;
       const figure = state.figures.get(event.person),
-        side = figure?.facing ?? (project(wall.x - foot.x, wall.y - foot.y).x >= 0 ? 1 : -1),
+        side = figure?.facing ?? (wall && project(wall.x - foot.x, wall.y - foot.y).x < 0 ? -1 : 1),
         base = project(foot.x, foot.y),
-        grip = figure && !figure.striding ? buildingContact(figure.parts) : { x: 8, y: -6 },
+        grip = road ? { x: 8.1 * (figure ? -figure.parts.neck.y / 11 : 1), y: 0 }
+          : figure && !figure.striding ? buildingContact(figure.parts) : { x: 8, y: -6 },
         at = { x: base.x + side * grip.x, y: base.y + grip.y };
-      addDebris(state, current, event, foot, row, buildingDust(at, side, map.seed(), event));
+      addDebris(state, current, event, foot, row, constructionDust(at, side, map.seed(), event));
       continue;
     }
     const kind = event.kind === TreeWorkKind.Chop ? 'tree' : 'rock';

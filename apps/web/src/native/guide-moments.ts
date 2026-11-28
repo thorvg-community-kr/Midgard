@@ -1,6 +1,7 @@
 // Every first-time moment of the guide in one table: its key, title and text, how it is spotted,
 // where the camera looks, the thing it introduces if any, and what an older save counts as already met.
 import type { Town } from '../../../../packages/engine/src/town';
+import { firstPeopleDeed, isOdin } from '../../../../packages/engine/src/odin-identity';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { centroid } from '../../../../packages/engine/src/geometry';
 import { Product, Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
@@ -122,12 +123,17 @@ const craftedNotice = /^(.+) crafted (.+)$/,
   raidNotice = / will raid Camp #(\d+) tonight$/;
 
 const moments: GuideMoment[] = [
+  { key: firstPeopleDeed, title: 'Askr and Embla', text: () => ['Askr and Embla have joined you.'],
+    spot: () => null, met: town => town.told.includes(firstPeopleDeed) },
   {
     key: 'opening',
     title: 'Askr and Embla',
     card: true,
     text: () => ['Set up camp.'],
-    spot: (scan) => (scan.town.awaiting ? { at: null, about: residents(scan.town).map((p) => who(p.id)) } : null),
+    spot: (scan) => {
+      const founders = residents(scan.town).filter(p => !isOdin(p));
+      return scan.town.awaiting && founders.length ? { at: null, about: founders.map((p) => who(p.id)) } : null;
+    },
     met: () => true,
   },
   // Gathering
@@ -222,7 +228,7 @@ const moments: GuideMoment[] = [
     key: 'gate',
     title: 'Dungeon',
     card: true,
-    text: () => ["Ymir's thoughts linger here. Monsters emerge every night."],
+    text: () => ['Raiders come from this dungeon. Break its entrance and defeat the guardian and its horde to purify the surrounding land.'],
     spot: (scan) => {
       for (const { site, index } of sealableGates(scan.town)) {
         const at = gateFront(scan.town, index);

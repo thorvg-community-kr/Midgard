@@ -140,6 +140,7 @@ if (process.argv.includes('--standalone')) {
   const files = [
     'calling-actions.webp', 'calling-portraits.webp', 'calling-wardrobe.svg', 'opening-shore.webp', 'sword-contact.webp', 'sword-cuts.webm',
     'ground.webp', 'smoke.webp', 'resident-poses.webp', 'parts.webp', 'shore.svg', 'village-in-game.webp', 'village-in-game.webm',
+    'work-and-combat.webm', 'work-and-combat.webp',
     '../../public/docs/devlog/trees-and-mountains/trees-after-felling.webp',
     '../../public/assets/native-fonts/AlegreyaSans-Medium.ttf', '../../public/assets/native-fonts/Cinzel-Bold.ttf',
   ];

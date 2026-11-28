@@ -4,7 +4,7 @@ import { Giant, Volcano } from '../../engine/src/world-types';
 import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
 import { structureSpec } from '../../engine/src/building-catalog';
-import { SceneNode, type PaintNode, type Shade } from './paint';
+import { SceneNode, type PaintNode, type Rgb, type Shade } from './paint';
 import type { WorldRendererState } from './world-renderer-state';
 import { mistRules, mistTones, type MistField } from './mist-bands';
 import { Rect } from '../../native-ui/src/types';
@@ -28,12 +28,13 @@ interface DepthItem {
   feet?: Point[];
   /**
    * The redraw of the mist this was last told from, whether the bank hides it, and how deep in the mist it is
-   * drawn: steps of the tint and of the bank's soft edge under its foot.
+   * drawn: steps of the tint and of the bank's dark under its foot, and of how far it has sunk into the dark.
    */
   mistAt?: number;
   hidden?: boolean;
   veil?: number;
   bank?: number;
+  sunk?: number;
 }
 const depthItems = new WeakMap<PaintNode, DepthItem>();
 
@@ -208,34 +209,61 @@ export function cullAround(paint: PaintNode, at: Point): void {
   const item = depthItems.get(paint);
   if (item) item.box = standingBox(groundBaseline(at));
 }
-const evenShades = new Map<string, Shade>();
+const evenShades = new Map<string, Shade>(),
+  blendedTones = new Map<string, Rgb>();
 /**
- * The mist on a thing whose foot stands `veil` steps deep in the tint and `bank` steps into the bank's soft
- * edge. It stands in the mist up to its knees: at its foot as dim as the ground there, and above the mist's
- * height (`rise`) keeping half of the tint. Toward the middle of the bank's edge it goes dark whole, so it is
- * gone before the bank hides it and nothing shows on the black. Without a rise (a Lottie building, a thing
- * turned in its own coordinates) it is laid on evenly, half way between.
+ * The mist on a thing whose foot stands `veil` steps deep in the tint and `bank` steps into the bank's dark, and
+ * that has sunk `sunk` steps into the dark. It stands in the mist up to its knees: at its foot as dark as the
+ * ground there, and above the mist's height (`rise`) keeping 70% of the tint. The dark climbs it as it sinks,
+ * slowly at first: it reaches the black edge still dim and fades out past it, all but black when it is taken
+ * away (`mistRules.gone`), so nothing seems to unload. Its tone is the bank's black as much as the bank makes the
+ * ground's, so the darkest of it matches the black exactly. Without a rise (a Lottie building, a thing turned in
+ * its own coordinates) it is laid on evenly, half way between.
  */
-function mistShade(veil: number, bank: number, rise?: { foot: number; height: number }, whole = false): Shade | undefined {
+function mistShade(
+  veil: number,
+  bank: number,
+  sunk: number,
+  rise?: { foot: number; height: number },
+  whole = false,
+): Shade | undefined {
   if (!veil && !bank) return undefined;
   const v = veil / mistRules.steps,
-    b = bank / mistRules.steps,
-    memory = mistTones.memory / 255,
-    fade = b * b * (3 - 2 * b),
-    top = 1 - (1 - mistRules.above * memory * v) * (1 - fade),
-    strength = Math.round(255 * (1 - (1 - memory * v) * (1 - fade))),
-    upper = Math.round(255 * top);
-  if (rise) return { tone: mistTones.veil, strength, rise: { foot: rise.foot, height: rise.height, top: upper } };
-  const key = `${veil}:${bank}:${whole}`;
+    d = bank / mistRules.steps,
+    u = sunk / mistRules.steps,
+    tint = (mistTones.memory / 255) * v,
+    top = 1 - (1 - mistRules.above * tint) * (1 - u * u),
+    strength = Math.round(255 * Math.min(1, Math.max(d + tint, top))),
+    upper = Math.round(255 * top),
+    tone = !bank ? mistTones.veil : !veil ? mistTones.bank : blendedTone(d, tint);
+  if (rise) return { tone, strength, rise: { foot: rise.foot, height: rise.height, top: upper } };
+  const key = `${veil}:${bank}:${sunk}:${whole}`;
   let even = evenShades.get(key);
-  if (!even) evenShades.set(key, (even = { tone: mistTones.veil, strength: (strength + upper) / 2, whole }));
+  if (!even) evenShades.set(key, (even = { tone, strength: (strength + upper) / 2, whole }));
   return even;
 }
+/** The bank's black and the tint's tone, mixed as much as each darkens the ground. */
+function blendedTone(dark: number, tint: number): Rgb {
+  const key = `${dark}:${tint}`;
+  let tone = blendedTones.get(key);
+  if (!tone) {
+    const mix = (c: number) => Math.round((mistTones.bank[c] * dark + mistTones.veil[c] * tint) / (dark + tint));
+    tone = [mix(0), mix(1), mix(2)];
+    blendedTones.set(key, tone);
+  }
+  return tone;
+}
 /**
- * Tells a thing from the ground it stands on: gone in the bank, standing in the mist at the edge of sight,
- * plain in sight. It is told by its foot, so a tree in sight keeps its top against the mist behind it and
- * nothing shows on the black. A landmark is too wide for one foot: it is gone only when the bank has all of its
- * baseline.
+ * How far a thing whose foot stands on `ground` has sunk into the dark, from none to all: most of the way as the
+ * bank blackens its ground, the rest over the tiles past the rim of sight (`mistRules.beyond`).
+ */
+const sunkIn = (ground: { dark: number; beyond: number }): number =>
+  Math.min(1, 0.8 * ground.dark + 0.2 * Math.min(1, Math.max(0, ground.beyond / mistRules.beyond)));
+/**
+ * Tells a thing from the ground it stands on: plain in sight, standing in the mist at the edge of sight, sinking
+ * into the dark with its ground and a little past it, and taken away only once it has all but sunk. It is told
+ * by its foot, so a tree in sight keeps its top against the mist behind it. A landmark is too wide for one foot:
+ * it is taken away only when all of its baseline has sunk.
  */
 function standInMist(s: WorldRendererState, item: DepthItem, mist: MistField): void {
   if (!item.feet) {
@@ -244,16 +272,18 @@ function standInMist(s: WorldRendererState, item: DepthItem, mist: MistField): v
     if (item.key.startsWith('landmark:')) item.feet.push(unproject(left.x, left.y), unproject(right.x, right.y));
   }
   const foot = item.feet[0];
-  let bank = mist.depth('bank', foot.x, foot.y);
+  // Beyond the fields all is unknown. A landmark is told by the foot of it that has sunk the least.
+  let ground = mist.under(foot.x, foot.y),
+    least = ground ? sunkIn(ground) : 1;
   for (let i = 1; i < item.feet.length; i++) {
-    const edge = item.feet[i],
-      depth = mist.depth('bank', edge.x, edge.y);
-    if (!Number.isNaN(depth) && (Number.isNaN(bank) || depth < bank)) bank = depth;
+    const edge = mist.under(item.feet[i].x, item.feet[i].y),
+      sunk = edge ? sunkIn(edge) : 1;
+    if (edge && sunk < least) [ground, least] = [edge, sunk];
   }
 
   const tick = s.mistTick,
-    hidden = !Number.isFinite(bank) || bank > 0,
-    under = hidden ? { veil: 0, bank: 0 } : mist.under(foot.x, foot.y),
+    hidden = !ground || least >= mistRules.gone,
+    under = hidden || !ground ? { veil: 0, dark: 0, beyond: 0 } : ground,
     // What comes into view, or out of the bank, is at once as the land round it; the rest moves a few steps
     // a redraw toward the ground under its foot, so the flow of the mist never flickers on it.
     sudden = s.reducedMotion || item.hidden !== false || item.mistAt !== tick - 1,
@@ -263,20 +293,21 @@ function standInMist(s: WorldRendererState, item: DepthItem, mist: MistField): v
       return sudden || !gap ? to : at + Math.sign(gap) * Math.max(1, Math.round(Math.abs(gap) / 2));
     };
   item.mistAt = tick;
-  if (!under) return;
   item.hidden = hidden;
   shadeItem(
     item,
     toward(item.veil, Math.round(under.veil * mistRules.steps)),
-    toward(item.bank, Math.round(under.bank * mistRules.steps)),
+    toward(item.bank, Math.round(under.dark * mistRules.steps)),
+    toward(item.sunk, hidden ? 0 : Math.round(sunkIn(under) * mistRules.steps)),
   );
 
 }
-function shadeItem(item: DepthItem, veil: number, bank: number): void {
+function shadeItem(item: DepthItem, veil: number, bank: number, sunk = 0): void {
   const paint = item.paint;
   if (!(paint instanceof SceneNode)) {
     item.veil = veil;
     item.bank = bank;
+    item.sunk = sunk;
     return;
   }
   // The mist's height is told in the thing's own coordinates. A building is a Lottie picture: its colours are not
@@ -284,11 +315,24 @@ function shadeItem(item: DepthItem, veil: number, bank: number): void {
   const m = paint.matrix,
     risen = !item.key.startsWith('building:') && m[3] === 0 && m[4] > 0,
     foot = risen ? Math.round(((item.centerY - m[5]) / m[4]) * 2) / 2 : 0;
-  if (item.veil === veil && item.bank === bank && (!paint.shade?.rise || paint.shade.rise.foot === foot)) return;
+  if (
+    item.veil === veil &&
+    item.bank === bank &&
+    item.sunk === sunk &&
+    (!paint.shade?.rise || paint.shade.rise.foot === foot)
+  )
+    return;
   item.veil = veil;
   item.bank = bank;
+  item.sunk = sunk;
   paint.shaded(
-    mistShade(veil, bank, risen ? { foot, height: mistRules.layer / m[4] } : undefined, item.key.startsWith('building:')),
+    mistShade(
+      veil,
+      bank,
+      sunk,
+      risen ? { foot, height: mistRules.layer / m[4] } : undefined,
+      item.key.startsWith('building:'),
+    ),
   );
 }
 function rowItem(paint: PaintNode, row: number, category: number, order: number): DepthItem {

@@ -23,8 +23,9 @@ import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './expedition-record';
-import { raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth, skillEffects, slowedBy } from './monster-ranks';
+import { hardenRaider, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth, skillEffects, slowedBy } from './monster-ranks';
 import { StrikeKind, strikeOf } from './skill-catalog';
+import { isOdin } from './odin-identity';
 /** The mage tower's ward rite: monster blows near the resident's own seat. */
 const wardRite = { factor: 0.7, reach: 2 * TownState.campReach };
 export interface CombatTown extends TownState {
@@ -156,8 +157,10 @@ export function summonRaid(this: CombatTown, kind = raidKind(this.world.seed(), 
     beast.strength = f(0.25 * pressure.damage * (leader ? shape.damage : 1));
     // The shape already makes leading brutes tough; the rank gives them their gait and look.
     rankMonster(beast, rank, !leader);
+    // Opening scouts share a small base, even when the first raid was delayed until a later week.
     if (level === 1) beast.vigor = beast.health = Math.min(1, beast.health);
     if (rank === MonsterRank.Swarmer) beast.strength = f(beast.strength * raidMuster.swarmBite);
+    hardenRaider(beast);
     this.beasts.push(beast);
     planRaiderApproach(this, beast, source.routes);
   });
@@ -552,7 +555,7 @@ export function releaseMonster(this: CombatTown, at: Point): void {
   this.beasts.push(beast);
 }
 export function hurtGuest(this: CombatTown, p: Person, killed: boolean): void {
-  if (p.role !== Role.Guest) return;
+  if (p.role !== Role.Guest || isOdin(p)) return;
   this.changeRenown(this.settlementOf(p), killed ? -8 : f(-0.4));
   if (killed) this.notify('A guest was killed');
 }

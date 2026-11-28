@@ -1,3 +1,4 @@
+import { purifyDungeon } from './purified-land';
 import type { TownState } from './town-state';
 import { Activity, Calling, experienceForLevels, Monster, Person } from './person';
 import { huntsWildlife } from './wildlife';
@@ -83,17 +84,23 @@ export function targetedDungeon(p: Person): number {
 }
 export function orderAttackDungeon(this: AttackTown, ids: number[], gate: number): boolean {
   if (dungeonAttackProblem(this, gate)) return false;
-  const entrance = this.grid.nearestWalkable(monsterEntrance(this.world.dungeons()[gate]));
   let ordered = false;
   for (const p of this.folk) {
-    if (!ids.includes(p.id) || !canControl(p, this.controlFaction) || !this.walkTo(p, entrance)) continue;
-    this.setOrder(p, Activity.Fighting, -gate - 2);
-    p.goal = entrance;
-    p.activity = Activity.Fighting;
-    ordered = true;
+    if (ids.includes(p.id) && canControl(p, this.controlFaction) && aimAtDungeon(this, p, gate)) ordered = true;
   }
   return ordered;
 }
+export function aimAtDungeon(town: AttackTown, person: Person, gate: number): boolean {
+  if (dungeonAttackProblem(town, gate)) return false;
+  const entrance = town.grid.nearestWalkable(monsterEntrance(town.world.dungeons()[gate]));
+  if (!town.walkTo(person, entrance)) return false;
+  town.setOrder(person, Activity.Fighting, -gate-2);
+  person.holding = false;
+  person.goal = entrance;
+  person.activity = Activity.Fighting;
+  return true;
+}
+
 function pushFrom(town: TownState, unit: Person | Monster, center: Point) {
   const gap = distance(unit.position, center);
   if (gap > siegeRules.blastRadius) return false;
@@ -244,6 +251,7 @@ function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   const site = town.world.dungeons()[gate], world = town.world.destination(site);
   while (town.depth.length <= gate) town.depth.push(0);
   town.depth[gate] = sealFloors;
+  purifyDungeon(town.world, gate);
   const hoard = worldHoard(world, 0, 4);
   hoard.gold += 150;
   hoard.ironOre += 4;
@@ -260,6 +268,7 @@ function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   }
   const { sealed, total } = sealProgress(town);
   town.notify(`${site.name} sealed (${sealed}/${total})`);
+  town.notify(`The land around ${site.name} is purified.`);
 }
 export function advanceSieges(town: RewardTown) {
   for (let gate = 0; gate < town.sieges.length; ++gate) {

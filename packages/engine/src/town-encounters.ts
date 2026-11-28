@@ -13,7 +13,7 @@ import { raidRoom, raidKind, raidWarning, RaidKind } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { clearMuster, gateActive, musteredGates, musterRaid, raidSeat, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
-import { losePrey, planRaiderApproach, pursueResident, separateMonsters } from './monster-navigation';
+import { losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront } from './monster-engagement';
 import { choosePrey, raidRewardHealth, rankPace, slowedBy, tauntedBy } from './monster-ranks';
 export interface EncounterTown extends TownState {
@@ -82,7 +82,7 @@ export function stir(this: EncounterTown, dt: number): void {
   if (night) updateGateOpenings(this);
   const raidOn = this.raiding();
   this.defendSettlement(dt);
-  const front = new MeleeFront(this);
+  const front = new MeleeFront(this), packPaces = raidOn ? raidPackPaces(this) : undefined;
   for (const beast of this.beasts) {
     if (beast.health <= 0 || this.inRealm(beast.home)) continue;
     if (beast.giant() && (beast.insideLair || (!this.giantsAwake() && !beast.angry))) {
@@ -146,7 +146,7 @@ export function stir(this: EncounterTown, dt: number): void {
       beast.path = this.grid.clear(beast.position, at, Infinity, true) ? [at] : this.grid.path(beast.position, at, true).slice(1);
     }
     this.wreck(beast, dt);
-    let step = f((beast.raider ? f(breed.speed * f(0.8) * pace) : f(0.5)) * f(dt));
+    let step = f((beast.raider ? f(breed.speed * f(0.8) * pace * (packPaces?.get(beast) ?? 1)) : f(0.5)) * f(dt));
     while (step > 0 && beast.path.length) {
       const gap = distance(beast.position, beast.path[0]),
         next =

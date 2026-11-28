@@ -2,9 +2,9 @@
 
 # Midgard
 
-**Two settlers. A wild world. Gates to other worlds.**
+**Odin on the first shore**
 
-A Norse settlement game about building a home, raising a few precious people, and leading them against the dungeons that send swarms to your doors.
+Walk the founding shore as Odin, raise a settlement and lead its residents against the dungeons that hold the surrounding land.
 
 **Settlement building · Crafting in the world · Army combat · A living world · Creative tools**
 
@@ -18,7 +18,9 @@ _The frost giant Ymir awakens in the first scene of the opening saga. Shown at 1
 
 ## From a camp to a town
 
-Two founders wake on the shore and wait for your word. Found a camp, put up a workbench and make the first tools, then grow the camp into a town of homes, workshops, farms, markets and halls.
+Odin starts alone on the founding shore. Move him with WASD or click the ground. He can fell trees, mine and build the first camp himself. Press E or choose **Create the first people** to call Askr and Embla to his side. They can work together to put up a workbench and make the first tools. Their roads, farms, workshops, equipment and armies follow the settlement's usual progression.
+
+Hostile dungeons stand across the original world. Lead the residents to the dungeon you choose, break its entrance and defeat the guardian and its horde. Sealing it ends its raids and restores the land around that entrance. Other dungeons keep fighting until their own regions are freed.
 
 ![A grown Midgard settlement with roads, homes, workshops and residents at work](.github/media/midgard-settlement.png)
 
@@ -73,11 +75,11 @@ A settler starts with one point randomly assigned to strength or vitality. Every
 
 ## Few against many
 
-A horseshoe of mountains shelters the founding shore. Its arms turn back toward the sea around the camp and a single hostile cave. Two passes lead inland toward the other dungeons. A giant's coastal dwelling is neutral.
+A small blue lake lies beside the founding camp, inland from the blood-red sea. Two passes lead through the surrounding mountains to the first bone beds and the nearest hostile cave. The other dungeons lie deeper inland. The giant halls on the eastern coast are neutral.
 
 Once the first camp stands, an open dungeon sends raiders from its entrance every night. The daytime warning names the camp they will march toward. A watchtower fires on raiders within reach.
 
-An unarmed settler can fell any member of the first raid with one blow. Later waves grow in number and level. In open country they spread abreast, then bunch together to pass a gap. Point at a raider to see its level.
+An opening scout takes five ordinary hits from a level-one settler with bare hands or a camp shovel. Its own bite is weak. Later waves grow in number and level. Raiders cross open ground in loose packs, close up at narrow passes and spread out again on the far side. Point at a raider to see its level.
 
 When your settlement enters combat, game speeds above 2× drop to 2×. You can still pause or fight at normal speed. Once combat ends, you can turn the speed back up.
 
@@ -182,7 +184,8 @@ _The Building Studio editing the cottage: one block made taller, its roof change
 
 ## Make it your world
 
-- **Character Studio** (`?character-studio`): give your settlers a face of their own, compare with the original, undo, and save a character preset.
+- Open **Character Studio** on the title screen to adjust a settler's appearance, compare it with the original and save a preset. The `?character-studio` shortcut also opens it directly.
+- Open **Combat Simulator** on the title screen to replay a duel, skirmish or horde battle. Pause to inspect a hit, or restart to repeat the same encounter. The simulator has its own settlement and does not write campaign saves.
 - **Building Studio** (`F4` in a game): edit each building's blocks (their size, wall and roof heights, roof shape, windows, door, trim and colours) and variants, preview it still, rising or being upgraded at any angle, then apply it to the running game, save or export it.
 - **Save and continue:** return to your settlement later. The title's autonomous village is a separate simulation and does not change your saved game.
 - **Korean:** choose **KR** under **Settings → Language**, on the title screen or in a game.
@@ -203,6 +206,9 @@ Every picture above is captured from the actual renderer (see [Rebuilding the RE
 **[How it is made](https://thorvg-community-kr.github.io/Midgard/docs.html)** is a presentation page with sound: the opening, the game loop, how ThorVG is used (the paint tree, optimisation, the shared skeleton and clips, weather and combat effects), the placement and road algorithms, and how AI was used. Its source is [`public/docs.html`](public/docs.html), served at `docs.html` beside the game.
 
 ## Controls
+
+Select **Control Odin** or press Shift+O to take control of him. WASD or the arrow keys move him. After one second without steering or a new order, Odin chooses his own work or walks near camp. He finishes an ordered move or job first. Press H or choose **Hold position** to keep him in place. A movement key, a new order or **Resume auto** releases him. Click or tap a tree, a deposit or a worksite to put him to work, even before you call the first people with E. He uses the same tools and pack as a settler and needs a shovel to lay roads. Click another resident or choose **Settlement controls** to give ordinary unit and building orders.
+
 
 | Action                         | Input                                                  |
 | ------------------------------ | ------------------------------------------------------ |
@@ -225,7 +231,7 @@ Every picture above is captured from the actual renderer (see [Rebuilding the RE
 | Save                           | `Ctrl+S` or `Cmd+S`, or the settings menu              |
 | Open Building Studio           | `F4`                                                   |
 
-Continue, Start New Game, Load Game, Map Editor and Settings are on the title screen. Browser sound begins after an interaction.
+The title screen also has Continue, Start New Game, Load Game, Map Editor and Settings. Browser sound begins after an interaction.
 
 The opening splash uses the supplied Powered by ThorVG animation while the world loads. Tap or click once to enable sound. Opening effects are loaded first; music and the voices in use take priority over the remaining audio downloads.
 

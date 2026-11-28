@@ -1,3 +1,4 @@
+import { isOdin } from './odin-identity';
 // Native town_people.cpp resident creation, navigation, housing and guest arrival rules.
 import { equippedItem, isCraftStation } from './equipment';
 import { Terrain } from './world-types';
@@ -226,6 +227,7 @@ export function assignHomes(this: ResidentTown): void {
     );
   };
   for (const p of this.folk) {
+    if (isOdin(p)) continue;
     const slot = p.role === Role.Resident ? 'home' : 'bed',
       current = this.building(p[slot]);
     if (current?.built() && current.health > 0 && sameFaction(current, p) && accepts(current.kind, p.role))

@@ -322,14 +322,17 @@ export class MapEditor {
       const camp = map.camp();
       const patches = Array.from({ length: terrainCount * 2 }, (_, i) => {
         const shape = new c.tvg.Shape();
-        const color = groundColor(Math.floor(i / 2), 1, climate, i % 2);
+        const terrain = Math.floor(i / 2);
+        const color = groundColor(terrain, 1, climate, i % 2, terrain === Terrain.Water && i % 2 === 1);
         shape.fill(color[0], color[1], color[2]);
         return shape;
       });
       for (let y = 0; y < map.height(); y += 3) {
         for (let x = 0; x < map.width(); x += 3) {
-          const home = shoreLife(camp, x + 1, y + 1) >= .35 ? 1 : 0;
-          patches[map.at(x, y).terrain * 2 + home].appendRect(
+          const cx = Math.min(x + 1, map.width() - 1), cy = Math.min(y + 1, map.height() - 1);
+          const p = point(cx + .5, cy + .5), terrain = map.at(cx, cy).terrain;
+          const home = terrain === Terrain.Water ? map.springWaterAt(p) : shoreLife(camp, p.x, p.y) >= .35;
+          patches[terrain * 2 + Number(home)].appendRect(
             f(r.x + f(f(r.w * x) / map.width())),
             f(r.y + f(f(r.h * y) / map.height())),
             f(f(f(r.w * Math.min(3, map.width() - x)) / map.width()) + f(0.1)),

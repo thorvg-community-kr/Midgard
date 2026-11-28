@@ -89,6 +89,11 @@ export function warmEverywhere(s: WorldRendererState): void {
   s.sunLayers[1].opacity(255);
   s.warmLayer.opacity(0);
 }
+/** One sight over all of the map. */
+const wholeMap = (map: ReturnType<Town['map']>) => ({
+  center: { x: map.width() / 2, y: map.height() / 2 },
+  radius: Math.hypot(map.width(), map.height()) / 2 + 2,
+});
 export function updateVision(s: WorldRendererState, town: Town, seconds = 0): void {
   const map = town.map(),
     first = !s.fogged;
@@ -104,7 +109,8 @@ export function updateVision(s: WorldRendererState, town: Town, seconds = 0): vo
     fitToView(s, true);
   }
   s.vision = currentSights(town);
-  s.currentVisibility.assign(s.vision);
+  // With the mist lifted the whole map is in sight: no unit, effect or landmark is hidden by distance.
+  s.currentVisibility.assign(s.mistLifted ? [wholeMap(map)] : s.vision);
   if (!s.mistLifted) {
     flowMist(s, seconds);
     warmThroughMist(s);

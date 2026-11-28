@@ -177,6 +177,7 @@ export class BrowserHost {
         event.key = keys.get(e.key) ?? Key.Unknown;
         event.text = keyText(e.key, e.code, typing);
         event.code = e.code;
+        event.repeat = e.repeat;
         if (e.code) this.heldText.set(e.code, event.text);
         event.shift = e.shiftKey;
         event.control = e.ctrlKey;

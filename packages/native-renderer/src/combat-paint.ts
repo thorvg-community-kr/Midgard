@@ -238,6 +238,8 @@ export interface Piece {
   size: number;
   /** Scale at the end of its life, as a share of `size`. */
   end: number;
+  /** A pressure wave expands from the point of contact throughout its life. */
+  wave?: boolean;
   /** Height kept at the end (1 keeps the shape, smaller thins a slash out). */
   thin: number;
   delay: number;
@@ -308,7 +310,7 @@ export function posePiece(p: Piece, age: number): boolean {
   }
   // A short pull back before the burst, then the drift slows down.
   const travel = ease.out(t) - 0.06 * Math.sin(Math.PI * unit(t / 0.12)),
-    k = p.size * popScale(t) * (1 + (p.end - 1) * unit((t - 0.32) / 0.68)),
+    k = p.size * (p.wave ? 0.22 + 0.78 * ease.out(t) : popScale(t) * (1 + (p.end - 1) * unit((t - 0.32) / 0.68))),
     angle = p.angle + p.spin * t,
     c = Math.cos(angle),
     s = Math.sin(angle),

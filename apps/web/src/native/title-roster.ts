@@ -1,5 +1,6 @@
 // Who the title player can give an order to this step, and the shared state its behaviours decide with.
 import type { Town } from '../../../../packages/engine/src/town';
+import type { Structure } from '../../../../packages/engine/src/building-catalog';
 import { Activity, Role, type Person } from '../../../../packages/engine/src/person';
 import { canControl, isPlayerResident } from '../../../../packages/engine/src/faction';
 import type { WorkEfficiency } from '../../../../packages/engine/src/work-efficiency';
@@ -17,6 +18,8 @@ export interface TitleContext {
   step: number;
   /** Decisions put off until a later step, by key; kept by the player across steps. */
   later: Map<string, number>;
+  /** An off-road building plot is surveyed again when its street finishes or disappears. */
+  plotRoads: Map<Structure, number>;
   /** Staff counts the player last set per workplace; the town may move workers between them on its own. */
   staffed: Map<number, number>;
   /** What each piece of work is worth; the behaviours pick by it. */

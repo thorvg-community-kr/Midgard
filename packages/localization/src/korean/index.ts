@@ -1,5 +1,6 @@
 import { PhraseBook } from '../phrase-book';
 import { catalogPhrases } from './catalog';
+import { odinPhrases } from './odin';
 import { combatPhrases } from './combat';
 import { editorPhrases } from './editors';
 import { siegeEventPhrases } from './siege-events';
@@ -30,5 +31,6 @@ export const koreanPhrases = [
   expeditionResultPhrases,
   hudPhrases,
   settingsPhrases,
+  odinPhrases,
 ];
 export const korean = new PhraseBook(...koreanPhrases);

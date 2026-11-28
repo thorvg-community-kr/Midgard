@@ -86,7 +86,7 @@ describe('dormant gates and raids on settlements', () => {
     expect(town.raids()).toBe(1);
     const scouts = town.beasts.filter(b => b.raider);
     expect(scouts.length).toBeGreaterThan(0);
-    expect(scouts.every(b => b.lair === first && b.level === 1 && b.health <= 1)).toBe(true);
+    expect(scouts.every(b => b.lair === first && b.level === 1 && Math.ceil(b.vigor) === 5)).toBe(true);
     expect(town.notices.filter(n => n.endsWith('has opened'))).toEqual(['Gate 12 has opened']);
   });
 

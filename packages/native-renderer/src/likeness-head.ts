@@ -16,8 +16,6 @@ export interface HeadFinish extends Finish {
   detail: boolean;
   /** How far the features sit toward +x, turning the face a little that way. */
   turn: number;
-  /** Leaves the flush off the cheeks. */
-  pale?: boolean;
 }
 /** A leather cap or an iron helm worn over the hair. */
 export type Headgear = 'cap' | 'helmet' | null;
@@ -268,6 +266,7 @@ export function drawHead(
   expression: Expression,
   gear: Headgear = null,
   calling?: Calling,
+  odin = false,
 ): HeadDrawing {
   const back = new SceneNode(),
     front = new SceneNode(),
@@ -319,9 +318,6 @@ export function drawHead(
     cast.clip(shapeOf(head));
     front.add(cast);
   }
-  if (!finish.pale)
-    for (const side of [-1, 1])
-      front.add(shapeOf([oval(side * 0.6 + turn, 0.4, 0.17, 0.1)]).fill(228, 124, 110, side > 0 ? 62 : 78));
   if (look.freckles && finish.detail)
     for (const side of [-1, 1])
       for (const [x, y] of [
@@ -364,23 +360,21 @@ export function drawHead(
   const eyes = new SceneNode();
   for (const side of [-1, 1]) drawEye(eyes, look, side, side * eyeX + turn);
   front.add(eyes);
+  if (odin) {
+    front.add(new ShapeNode().moveTo(-.92+turn,-.31).lineTo(.67+turn,.31)
+      .strokeFill(54,47,53).strokeWidth(.07));
+    front.add(shapeOf([oval(eyeX+turn,eyeY,.255,.185)]).fill(54,47,53));
+  }
   const brows = [new ShapeNode(), new ShapeNode()];
   front.add(brows[0]).add(brows[1]);
-  if (resident) {
-    // The nose turns with the eyes. Jaw and mouth keep the features of the saved likeness.
-    const nose = new ShapeNode().moveTo(turn + .025, .12)
-      .cubicTo(turn + .04, .21, turn + .17, .33, turn + .12, .38)
-      .cubicTo(turn + .07, .43, turn - .035, .41, turn - .06, .375).close();
-    front.add(nose.fill(...dusk(skin, .25)));
-    if (look.whiskers === Whiskers.None || look.whiskers === Whiskers.Stubble) {
-      const width = look.mouth === MouthCut.Small ? .12 : .22,
-        corner = look.mouth === MouthCut.Wry ? .49 : .55,
-        depth = look.mouth === MouthCut.Smile || look.mouth === MouthCut.Wry ? .68 : .59;
-      front.add(new ShapeNode().moveTo(turn - width, .55)
-        .cubicTo(turn - width * .45, depth, turn + width * .55, depth, turn + width, corner)
-        .cubicTo(turn + width * .45, depth + .068, turn - width * .5, depth + .06, turn - width, .55)
-        .close().fill(...mix(skin, [97, 51, 53], .72)));
-    }
+  if (resident && (look.whiskers === Whiskers.None || look.whiskers === Whiskers.Stubble)) {
+    const width = look.mouth === MouthCut.Small ? .12 : .22,
+      corner = look.mouth === MouthCut.Wry ? .49 : .55,
+      depth = look.mouth === MouthCut.Smile || look.mouth === MouthCut.Wry ? .68 : .59;
+    front.add(new ShapeNode().moveTo(turn - width, .55)
+      .cubicTo(turn - width * .45, depth, turn + width * .55, depth, turn + width, corner)
+      .cubicTo(turn + width * .45, depth + .068, turn - width * .5, depth + .06, turn - width, .55)
+      .close().fill(...mix(skin, [97, 51, 53], .72)));
   }
   if (resident && (look.whiskers === Whiskers.Beard || look.whiskers === Whiskers.LongBeard)) {
     const beard = shorePart('beard', { hair, locks: dusk(hair, .37), lip: dusk(hair, .19) },
@@ -460,7 +454,7 @@ export function drawHead(
     paintForm(front, brim, dusk(hide, 0.26), flat);
     front.add(shapeOf([oval(0, -1.2, 0.08, 0.06)]).fill(...dusk(hide, 0.3)));
   } else if (travelHat) {
-    front.add(shorePart('travelHat', { felt: [178, 129, 61], fold: [113, 78, 49], band: [222, 194, 146] },
+    front.add(shorePart('travelHat', odin ? {felt:[67,86,111],fold:[42,54,76],band:[184,150,100]} : { felt: [178, 129, 61], fold: [113, 78, 49], band: [222, 194, 146] },
       -1.52, -1.48, 3.00, 1.42));
   } else if (seerCap) {
     const tassel = shorePart('tassel', { yarn: [214, 168, 77], knot: [164, 115, 64], cord: [102, 72, 68] },

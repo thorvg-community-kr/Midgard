@@ -1,4 +1,5 @@
 import { dungeonAttackProblem, targetedDungeon } from './dungeon-siege';
+import { isOdin } from './odin-identity';
 // Explicit resident commands. Absolute order timers remain double precision.
 import { TownState } from './town-state';
 import { Building } from './town-models';
@@ -43,7 +44,7 @@ export interface OrderTown extends TownState {
   orderRoadwork(ids: number[], id: number): boolean;
   orderChop(ids: number[], cell: number): boolean;
   orderMine(ids: number[], cell: number): boolean;
-  moveOrder(ids: number[], to: Point, attack: boolean): void;
+  moveOrder(ids: number[], to: Point, attack: boolean): boolean;
   orderStop(ids: number[]): void;
   prepareConstruction(p: Person, work: Activity, id: number): boolean;
   collectConstructionSurplus(p: Person, work: Activity, id: number): boolean;
@@ -60,6 +61,7 @@ export interface OrderTown extends TownState {
 }
 export function setOrder(this: OrderTown, p: Person, task: Activity, site = -1): void {
   this.commanded();
+  if (isOdin(p)) this.odinDirection = undefined;
   // An order that takes a resident out of bed keeps them up; an order to bed ends it.
   if (task === Activity.Sleeping) p.awakeUntil = -1;
   else if (p.activity === Activity.Sleeping) this.keepAwake(p);
@@ -118,7 +120,10 @@ export function orderStop(this: OrderTown, ids: number[]): void {
 export function orderHold(this: OrderTown, ids: number[]): number {
   const chosen = this.folk.filter((p) => canControl(p, this.controlFaction) && !beyondOrders(p) && ids.includes(p.id));
   this.orderStop(chosen.map((p) => p.id));
-  for (const p of chosen) p.holding = true;
+  for (const p of chosen) {
+    p.holding = true;
+    if (isOdin(p)) this.odinDirection = undefined;
+  }
   return chosen.length;
 }
 export function setAuto(this: OrderTown, id: number, enabled: boolean): void {
@@ -149,8 +154,9 @@ export function setAuto(this: OrderTown, id: number, enabled: boolean): void {
   this.staff();
   ++this.changes;
 }
-export function moveOrder(this: OrderTown, ids: number[], to: Point, attack: boolean): void {
+export function moveOrder(this: OrderTown, ids: number[], to: Point, attack: boolean): boolean {
   const destination = this.grid.nearestWalkable(to);
+  let accepted = false;
   for (const p of this.folk) {
     if (!ids.includes(p.id) || !canControl(p, this.controlFaction) || !this.walkTo(p, destination)) continue;
     const disengaging = !attack && (p.activity === Activity.Fighting ||
@@ -161,7 +167,9 @@ export function moveOrder(this: OrderTown, ids: number[], to: Point, attack: boo
     p.goal = { ...destination };
     p.activity = Activity.Moving;
     if (!p.moving()) this.arrive(p);
+    accepted = true;
   }
+  return accepted;
 }
 export function approachOrder(this: OrderTown, ids: number[], to: Point): void {
   for (const p of this.folk) {
@@ -187,7 +195,7 @@ export function orderAttackPerson(this: OrderTown, ids: number[], target: number
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || !ids.includes(p.id) || p.id === target) continue;
     // Companions are never attacked, not even on an explicit order.
-    if (other.role === Role.Resident && sameFaction(other, p)) continue;
+    if ((other.role === Role.Resident || isOdin(other)) && sameFaction(other, p)) continue;
     if (!this.walkTo(p, other.inside ? other.entrance : other.position)) continue;
     this.setOrder(p, Activity.Fighting, target);
     p.attackPerson = target; p.activity = Activity.Fighting; accepted = true;
@@ -396,7 +404,9 @@ export function finishMove(p: Person, now: number): void {
   p.foe = -1;
   p.activity = Activity.Holding;
   p.path = [];
-  p.until = now + 1.5;
+  // Odin's handover is timed from the player's input. Arriving does not start another delay.
+  if (isOdin(p)) p.until = p.scheduleAt = now;
+  else p.until = now + 1.5;
 }
 export function resumeOrder(this: OrderTown, p: Person): boolean {
   if (p.stressRecovery || p.faction !== this.controlFaction) return false;

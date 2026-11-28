@@ -3,13 +3,8 @@ import type {
   CharacterPreviewRenderer,
   PortraitBackdrop as EditorBackdrop,
 } from '../../native-editors/src/character-editor';
-import {
-  characterFigure,
-  characterFigurePlacement,
-  characterPortraitPlacement,
-  hairFitAnchors,
-} from './character-assets';
-import { portraitBackdrop, portraitBackground, type PortraitBackdrop } from './portrait-background';
+import { characterPortraitPlacement, hairFitAnchors } from './character-assets';
+import { portraitBackdrop, type PortraitBackdrop } from './portrait-background';
 import { personPortrait, moodOf } from './person-portrait';
 import { WebCanvasAdapter } from './webcanvas-adapter';
 import type { PaintNode } from './paint';
@@ -40,11 +35,8 @@ export function createCharacterPreview(tvg: ThorVGNamespace): CharacterPreviewRe
         distant: convert(b.distant),
       };
     },
-    portrait: (person, width, height, b) =>
-      owned(personPortrait(person, moodOf(person), width, height, fromEditor(b))),
-    background: (b, width, height) => owned(portraitBackground(fromEditor(b), width, height)),
-    figure: (look) => owned(characterFigure(look)),
-    figurePlacement: characterFigurePlacement,
+    portrait: (person, width, height, b, look) =>
+      owned(personPortrait(person, moodOf(person), width, height, fromEditor(b), look)),
     portraitPlacement: characterPortraitPlacement,
     hairFitAnchors,
   };

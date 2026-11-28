@@ -1,5 +1,6 @@
 import { point } from './geometry';
 import { f32, hash01 } from './numeric';
+import { foundingBasinRadius } from './first-land';
 import { DungeonKind, Giant, Region, World, unsafeGround, isStone, isWater, type Dungeon, type TileCoord } from './world-types';
 import type { WorldMap } from './world-map';
 const titles = [
@@ -65,18 +66,20 @@ function reachable(map: WorldMap, start: TileCoord): Uint8Array {
     }
     return seen;
 }
-export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord): void {
+export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord, spread = false): void {
     const reach = reachable(map, start), span = Math.min(map.width(), map.height());
     const outerDistance = Math.max(18, Math.min(38, span * .32));
+    const basin = foundingBasinRadius(map.width(), map.height()), firstDistance = Math.min(24, span * .37);
     const gates = [[World.Jotunheim, DungeonKind.Cave], [World.Helheim, DungeonKind.Crypt], [World.Niflheim, DungeonKind.Portal], [World.Muspelheim, DungeonKind.Ruin], [World.Asgard, DungeonKind.Ruin], [World.Alfheim, DungeonKind.Portal], [World.Vanaheim, DungeonKind.Portal], [World.Svartalfheim, DungeonKind.Cave]] as const;
     for (let k = 0; k < gates.length; k++) {
         const [world, kind] = gates[k], home = k === 0;
-        const preferredDistance = home ? 9 : Math.min(span * .58, k < 4 ? 48 : 73);
+        const preferredDistance = home ? firstDistance : Math.min(span * .58, k < 4 ? 48 : 73);
         let best = { x: -1, y: -1 }, bestScore = -Infinity;
         for (let y = 2; y < f32(map.height() - 3); y++)
             for (let x = 2; x < f32(map.width() - 3); x++) {
                 const distance = Math.hypot(x + .5 - start.x, y + .5 - start.y);
-                if ((home ? distance < 7 || distance > 11.5 : distance < outerDistance) ||
+                if ((home ? distance < basin || distance > firstDistance + 4 ||
+                    Math.hypot(x + 1 - start.x, y + 2 - start.y) <= basin : distance < outerDistance) ||
                     !reach[(y + 2) * map.width() + x + 1] || !fits(map, x, y, kind, home))
                     continue;
                 if (map.destination({ name: '', kind, origin: { x, y }, discovered: false }) !== world)
@@ -87,6 +90,11 @@ export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord)
                 if (!home && giant && giant.sights().some(s => f32(Math.hypot(f32(f32(s.center.x - x) - 1), f32(f32(s.center.y - y) - 1))) <= f32(s.radius + f32(1.5))))
                     continue;
                 let score = hash01(map.seed(), x, y, 90 + k) - Math.abs(distance - preferredDistance) * .02;
+                // Keep the founding cave in its shelter and spread the outer strongholds between distant clearings.
+                if (spread && !home && sites.length) {
+                    const nearest = Math.min(...sites.map(s => Math.hypot(s.origin.x-x,s.origin.y-y)));
+                    score += .035 * Math.min(nearest,span*.25);
+                }
                 if (home && giant)
                     score = f32(score + f32(f32((f32(f32(f32(f32(f32(x + 1) - giant.center().x) + y) + 1) - giant.center().y)) * f32(.7071)) * f32(.03)));
                 if (score > bestScore) {

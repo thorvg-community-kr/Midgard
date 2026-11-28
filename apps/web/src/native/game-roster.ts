@@ -282,7 +282,8 @@ export function rosterPanel(this: GameHudApp, panel: Rect): void {
       text(
         new Rect(detail.x, detail.y + 47, detail.w, 18),
         controlReason(p) ||
-          `${activityName(p.activity)} · Food ${Math.round(p.food * 100)}% · Water ${Math.round(p.hydration * 100)}% · Fatigue ${Math.round(p.stress * 100)}%`,
+          `${activityName(p.activity)} · Food ${Math.round(p.food * 100)}% · Water ${Math.round(p.hydration * 100)}%` +
+            (p.hasFatigue ? ` · Fatigue ${Math.round(p.stress * 100)}%` : ''),
         canControl(p) ? t.muted : t.danger,
         10,
       );

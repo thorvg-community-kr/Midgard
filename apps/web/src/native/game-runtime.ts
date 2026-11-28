@@ -27,6 +27,7 @@ export interface GameRuntime extends GameEditorsApp {
     simulate?: boolean,
     maxDelta?: number,
     uiSeconds?: number,
+    worldOnly?: boolean,
   ): void;
   sceneEvent(event: AppEvent): boolean;
   pointerDown(x: number, y: number, button: PointerButton): void;

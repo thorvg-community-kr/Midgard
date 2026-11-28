@@ -165,7 +165,12 @@ function blowSounds(app: CombatSoundApp): void {
     if (hit.primary !== false && app.renderer.visible(hit.to)) fresh.push(hit);
   }
   fresh.sort((a, b) => blowWeight(app, b) - blowWeight(app, a));
-  for (const hit of fresh.slice(0, combatSoundRules.blowsPerFrame)) sound(app, blowCue(hit), hit.to, 0.6);
+  for (const hit of fresh.slice(0, combatSoundRules.blowsPerFrame)) {
+    const take = hash01(app.town.map().seed(), Number(hit.serial & 0xffffffffn), hit.attacker ?? hit.person, 347);
+    const weight = hit.crit || hit.strike === StrikeKind.Crush;
+    const pitch = (weight ? 0.88 : 0.97) + take * 0.06;
+    sound(app, blowCue(hit), hit.to, weight ? 0.7 : 0.6, pitch);
+  }
 }
 function monsterDeath(app: CombatSoundApp, e: CombatEvent, now: number, heard: { deaths: number }): void {
   const state = app.combatHud.sound,

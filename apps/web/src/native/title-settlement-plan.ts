@@ -69,6 +69,12 @@ function startBuilding(ctx: TitleContext, kind: Structure): boolean {
   // A few sites at once; more would spread the builders thin.
   if (sites(town).length >= 1 + Math.floor(town.population() / 4)) return false;
   if (waiting(ctx, `plot:${kind}`)) return false;
+  const street = ctx.plotRoads.get(kind);
+  if (street !== undefined) {
+    const road = town.roads().road(street);
+    if (road && road.faction === 0 && road.built < 1 && road.wear < 1) return false;
+    ctx.plotRoads.delete(kind);
+  }
   const serves = ctx.traffic.serves(ctx, kind),
     // A building stands at a road: this is a rule of the village, not a road that has to pay.
     offRoad = (at: Placement) => kind !== Structure.Camp && !town.roads().empty() && !besideRoad(town, kind, at),
@@ -78,6 +84,7 @@ function startBuilding(ctx: TitleContext, kind: Structure): boolean {
       const spur = roadToPlot(town, kind, at);
       if (!spur || !order(ctx, `plot-road:${ctx.step}`, [], () => town.buildRoad(spur))) return false;
       putOff(ctx, 'plot-road', 120);
+      ctx.plotRoads.set(kind, town.roads().roads().at(-1)!.id);
       return true;
     };
   let spot = plotFor(town, kind, ctx.seed, ctx.step, serves);
@@ -94,13 +101,19 @@ function startBuilding(ctx: TitleContext, kind: Structure): boolean {
   }
   // The streets are full: a branch road first, else a spur to the plot, so the village keeps growing along roads.
   if (offRoad(spot)) {
-    if (extendStreets(ctx) || spurFirst(spot)) return false;
+    const branch = extendStreets(ctx);
+    if (branch !== undefined) {
+      ctx.plotRoads.set(kind, branch);
+      return false;
+    }
+    if (spurFirst(spot)) return false;
     // Neither reaches it: the village waits a while for one more street, whatever the count of streets says,
     // before it settles for a plot off the roads.
     const key = `off-road:${kind}`;
     if (!ctx.later.has(key)) putOff(ctx, key, offRoadPatience);
     if (waiting(ctx, key)) {
-      extendStreets(ctx, true);
+      const needed = extendStreets(ctx, true);
+      if (needed !== undefined) ctx.plotRoads.set(kind, needed);
       return false;
     }
     ctx.later.delete(key);
@@ -158,7 +171,7 @@ function plantField(ctx: TitleContext): void {
   else
     order(ctx, `field:${Math.round(outline[0].x * 4)}:${Math.round(outline[0].y * 4)}`, [], () => town.plantField(outline));
 }
-const roadUnderWay = (town: Town) => town.roads().roads().some((r) => r.faction === 0 && r.built < 1);
+const roadUnderWay = (town: Town) => town.roads().roads().find((r) => r.faction === 0 && r.built < 1 && r.wear < 1);
 function layRoad(ctx: TitleContext): void {
   const { town } = ctx,
     seat = town.camp();
@@ -171,16 +184,17 @@ function layRoad(ctx: TitleContext): void {
   if (path) order(ctx, `street:${ctx.step}`, [], () => town.buildRoad(path));
   else putOff(ctx, 'street', 40);
 }
-/** Lays a branch street unless one is still being built; true when one is under way. */
-function extendStreets(ctx: TitleContext, needed = false): boolean {
+/** The street the building crew is laying, including a branch started on this step. */
+function extendStreets(ctx: TitleContext, needed = false): number | undefined {
   const { town } = ctx;
-  if (roadUnderWay(town)) return true;
+  const building = roadUnderWay(town);
+  if (building) return building.id;
   // A village has a street for every few houses, not one per house.
   const streets = town.roads().roads().filter((r) => r.faction === 0).length;
-  if ((!needed && streets > 2 + town.buildings().filter(isPlayerBuilding).length / 3) || waiting(ctx, 'branch')) return false;
+  if ((!needed && streets > 2 + town.buildings().filter(isPlayerBuilding).length / 3) || waiting(ctx, 'branch')) return;
   putOff(ctx, 'branch', 20);
   const path = branchRoad(town, ctx.seed, ctx.step);
-  return !!path && order(ctx, `branch:${ctx.step}`, [], () => town.buildRoad(path));
+  if (path && order(ctx, `branch:${ctx.step}`, [], () => town.buildRoad(path))) return town.roads().roads().at(-1)?.id;
 }
 /** Sends one free resident to the nearest unexplored ground, as the quest's scouting button does. */
 function explore(ctx: TitleContext): void {

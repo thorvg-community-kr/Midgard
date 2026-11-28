@@ -3,6 +3,7 @@ import { Activity, Calling, Person, Race, Role } from './person';
 import { Resources, Structure, isHome, structureSpec } from './building-catalog';
 import { Building } from './town-models';
 import { CampReceipt } from './camp-economy';
+import { isOdin } from './odin-identity';
 import { canControl, sameFaction, belongsToFaction, livingResident } from './faction';
 import { distance, type Point } from './geometry';
 import { defaultOffering, offeringBonus, offeringFood, offeringReason, residentStartingLevel } from './prayer-offering';
@@ -48,7 +49,7 @@ function altar(place: Building | null): place is Building {
 }
 function localResidents(town: DevotionTown, place: Building): number {
   const village = town.settlementOf(place);
-  return town.folk.filter((p) => livingResident(p, place.faction) && town.settlementOf(p) === village).length;
+  return town.folk.filter((p) => livingResident(p, place.faction) && !isOdin(p) && town.settlementOf(p) === village).length;
 }
 function localHousing(town: DevotionTown, place: Building): number {
   const village = town.settlementOf(place);

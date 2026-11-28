@@ -8,13 +8,15 @@ import { Structure } from '../../packages/engine/src/building-catalog';
 import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { RaidKind } from '../../packages/engine/src/raid-progression';
 import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
+import { separateMonsters, walkPath } from '../../packages/engine/src/monster-navigation';
+import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 
 /** Open grass with a camp to the south-east and a long pond in the raider's way: the way round is by its south end. */
-function fixture() {
+function fixture(seed = 5) {
   const size = 48,
     map = new WorldMap();
   map.columns = map.rows = size;
-  map.mapSeed = 5;
+  map.mapSeed = seed;
   map.origin = { x: 40, y: 26 };
   map.tiles = Array.from({ length: size * size }, () => ({ ...makeTile(), terrain: Terrain.Grass, revealed: true }));
   for (let y = 10; y <= 20; ++y) for (const x of [30, 31]) map.tiles[y * size + x].terrain = Terrain.Water;
@@ -34,6 +36,36 @@ function fixture() {
 }
 
 describe('a raider pressed against a blocked cell', () => {
+  it.each([5, 29, 83])('regroups a separated scout and crosses open ground several abreast on seed %s', seed => {
+    const town = fixture(seed);
+    for (const tile of town.world.tiles) tile.terrain = Terrain.Grass;
+    town.world.sites[0].origin = point(5, 23.7); // The cave mouth faces the camp across 34 open tiles.
+    ++town.changes;
+    town.tick(0);
+    town.open[0] = 1;
+    town.summonRaid(RaidKind.Pack, [0]);
+    const pack = town.beasts.filter(m => m.raider), ahead = pack[1], mate = pack[2];
+    expect(pack.length).toBe(10);
+    walkPath(ahead, 4);
+    const lead = () => ahead.position.x - mate.position.x;
+    const earlyLead = lead();
+    expect(earlyLead).toBeGreaterThan(3);
+    const advance = (t: Town) => { t.time += 0.1; t.stir(0.1); };
+    for (let frame = 0; frame < 70; ++frame) advance(town);
+    expect(lead()).toBeLessThan(earlyLead - 0.65);
+    // The next few seconds of formation movement derive entirely from saved ids, feet and waypoints.
+    const resumed = decodeTown(encodeTown(town), map => new Town(map, 48, false, true));
+    for (let frame = 0; frame < 57; ++frame) {
+      advance(town);
+      advance(resumed);
+    }
+    expect(resumed.beasts.filter(m => m.raider).map(m => m.position)).toEqual(pack.map(m => m.position));
+    const x = pack.map(m => m.position.x).sort((a, b) => a - b)[5];
+    const shoulder = pack.filter(m => Math.abs(m.position.x - x) <= 1.2).map(m => m.position.y);
+    expect(x).toBeGreaterThan(21);
+    expect(shoulder.length).toBeGreaterThanOrEqual(7);
+    expect(Math.max(...shoulder) - Math.min(...shoulder)).toBeGreaterThan(3.5);
+  });
   it('marches in a broad front, funnels through a pass, and spreads on the far side', () => {
     const town = fixture();
     for (const tile of town.world.tiles) tile.terrain = Terrain.Grass;
@@ -76,6 +108,24 @@ describe('a raider pressed against a blocked cell', () => {
     expect(widths[2]).toBeGreaterThan(3);
     // Walking the established routes, including the pass, does not demand fresh pathfinding every tick.
     expect(searches - musterSearches).toBeLessThan(pack.length * 2);
+  });
+  it('keeps a walking raider on the same side of its ridge when another brushes past it', () => {
+    const town = fixture();
+    for (const tile of town.world.tiles) tile.terrain = Terrain.Grass;
+    town.world.at(30, 20).terrain = Terrain.Mountain;
+    ++town.changes;
+    town.tick(0);
+    const along = point(31.5, 19.97);
+    const walker = new Monster(town.nextMonster++, 0, point(29.95, 19.97), [along]);
+    walker.rank = MonsterRank.Swarmer;
+    walker.raider = true;
+    walker.prey = town.placed[0].id;
+    const neighbour = new Monster(town.nextMonster++, 0, point(29.95, 19.59));
+    neighbour.rank = MonsterRank.Swarmer;
+    town.beasts.push(walker, neighbour);
+    expect(town.grid.clear(walker.position, along, Infinity, true)).toBe(true);
+    separateMonsters(town, 0.1);
+    expect(town.grid.clear(walker.position, along, Infinity, true)).toBe(true);
   });
   it('takes the last step around a building corner before it can strike the wall', () => {
     const town = fixture(), camp = town.placed[0], half = camp.footprint().half;

@@ -204,8 +204,12 @@ export class WorldRendererState {
   mistTick = 0;
   mistView = [0, 0, 0, 0];
   mistKey = '';
-  /** Shows the land itself, as if all of it were in sight: for pictures and checks of the world. */
-  mistLifted = false;
+  /**
+   * The game has no fog of war: the user had it removed, so the whole map is drawn as if all of it were in sight,
+   * with no mist, nothing dimmed and nothing hidden by distance. The mist's machinery stays for its checks, which
+   * switch it on.
+   */
+  mistLifted = true;
   /** Whether the warm pass of the day's light is the picture that spares the mist. */
   warmthCut = false;
   /** Landmarks seen so far, by their depth key: the bank keeps off their whole ground from then on. */

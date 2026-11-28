@@ -2,22 +2,23 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { boneRelief, iceShelf, fireSeam, landShift } from '../../packages/engine/src/first-land';
 import { WorldMap } from '../../packages/engine/src/world-map';
-import { World, DungeonKind, Terrain } from '../../packages/engine/src/world-types';
+import { World, DungeonKind, Terrain, isWater } from '../../packages/engine/src/world-types';
 import { WalkGrid } from '../../packages/engine/src/walk-paths';
 import { RoadNetwork } from '../../packages/engine/src/road-network';
 import { distance, normalized, point, sub } from '../../packages/engine/src/geometry';
 import { deposit, ironBearingRock, position as boulderFoot } from '../../packages/engine/src/mining';
 import { hash01 } from '../../packages/engine/src/numeric';
+import { MapDocument } from '../../packages/native-editors/src/map-document';
 
 const digest = (map: WorldMap) => createHash('sha256').update(JSON.stringify(map)).digest('hex');
 // Complete maps catch divergence between scheduled generation and immediate new games.
 const worlds = [
-  [5, 64, '19fc9cf83b839f1ad3dbe226649045bead02a54911c500c72b63544178aa2cb9'],
-  [11, 96, '182fc076b2cbb9b168a186845a71f9aeeed247255526cb0f2a35a55611ed1bda'],
-  [5, 176, '837396c906c19a3dcd584a4eb800f8d247f6180a54ea41895e7d5acc9a8b2528'],
-  [4294967295, 64, 'd2a5a0eaf9ccef0257e17620b3287ba96a8d16cb15aac7473ea826e773a83004'],
+  [5, 64, '13dca9d0894867bae09a030bcf5b038e1463a48df208881075c073696cce7cf7'],
+  [11, 96, '5dec0ecff7da44d100e403e7a8b5300d36c670301f1a21b6bc2852fd84d1e602'],
+  [5, 176, 'b2b3bd0c765051c72ee5bade7c350cba0ae944a67bb243c2d3a07253a988ec40'],
+  [4294967295, 64, '0fce5c4fc913fab7d9dc40165893d48eacb45c3a45ba48847d2d881450359168'],
   // On this small map the founders can already see the slopes of Fire Mountain.
-  [0, 32, '9e3af9330ca8b5aca797e5eeb79e779c0f5655378a4ef81a816d9ee9b527f6e3'],
+  [0, 32, '861680629363ac7882e7bb2fd0c25995d2422b042c43cbaf8d1cc98bc1be3836'],
 ] as const;
 describe('cooperative world generation', () => {
   it.each(worlds)('preserves every field of seed %s on a %s tile map', (seed, size, expected) => {
@@ -65,6 +66,47 @@ describe('the land taking shape', () => {
 });
 
 describe('the sheltered founding shore', () => {
+  it('keeps the spring in place when its water is edited and gives a newly drawn pool iron water', () => {
+    const doc = new MapDocument(WorldMap.generate(5, 64, 64)), map = doc.map();
+    const cell = map.tiles.findIndex((_, i) => map.springWaterAt(point(i % 64 + .5, Math.floor(i / 64) + .5)));
+    expect(cell).toBeGreaterThanOrEqual(0);
+    const spring = point(cell % 64 + .5, Math.floor(cell / 64) + .5), inland = map.camp();
+    doc.paint(spring, 1, Terrain.Water);
+    doc.paint(inland, 1, Terrain.Water);
+    expect(map.terrainAt(spring)).toBe(Terrain.Water);
+    expect(map.springWaterAt(spring)).toBe(true);
+    expect(map.terrainAt(inland)).toBe(Terrain.Water);
+    expect(map.springWaterAt(inland)).toBe(false);
+  });
+  it.each([[5, 176, 176, 16], [71, 96, 128, 16], [0, 32, 32, 16], [0, 256, 32, 16],
+    [1364305481, 32, 176, 16], [589751647, 176, 32, 16], [4166667767, 256, 32, 18], [2378209707, 32, 96, 18]])(
+    'has one small, inland blue lake near the camp on seed %i at %ix%i', (seed, w, h, farBank) => {
+    const map = WorldMap.generate(seed, w, h), wet = new Set<number>(), bank = new Set<number>();
+    for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) {
+      const p = point(x + .5, y + .5);
+      if (!map.springWaterAt(p)) continue;
+      wet.add(y * w + x);
+      expect(map.at(x, y).terrain).toBe(Terrain.Water);
+      expect(map.giant()?.covers(p) || map.volcano()?.covers(p)).toBe(false);
+      expect(distance(p, map.camp())).toBeGreaterThan(4);
+      expect(distance(p, map.camp())).toBeLessThan(farBank);
+      for (let j = -1; j <= 1; ++j) for (let i = -1; i <= 1; ++i) {
+        if (map.springWaterAt(point(p.x + i, p.y + j))) continue;
+        expect(isWater(map.at(x + i, y + j).terrain)).toBe(false);
+        bank.add((y + j) * w + x + i);
+      }
+    }
+    expect(wet.size).toBeGreaterThanOrEqual(5);
+    expect(wet.size).toBeLessThan(22);
+    const queue = [[...wet][0]];
+    wet.delete(queue[0]);
+    for (let i = 0; i < queue.length; ++i)
+      for (const offset of [-1, 1, -w, w]) if (wet.delete(queue[i] + offset)) queue.push(queue[i] + offset);
+    expect(wet.size).toBe(0);
+    const grid = new WalkGrid();
+    grid.rebuild(map, new RoadNetwork());
+    expect([...bank].some(cell => grid.path(map.camp(), point(cell % w + .5, Math.floor(cell / w) + .5)).length)).toBe(true);
+  });
   it.each([[5, 96], [11, 176]])('spaces ordinary boulders and preserves walkable starter stone on seed %i at size %i', (seed, size) => {
     const map = WorldMap.generate(seed, size, size), grid = new WalkGrid();
     grid.rebuild(map, new RoadNetwork());
@@ -105,17 +147,17 @@ describe('the sheltered founding shore', () => {
     }
   });
   // Seed 6 has high ground across a pass. On seed 8, a lake runs up against the back of the rim.
-  it.each([1, 5, 6, 8, 11])('leaves passes through the ridges and one nearby hostile cave on seed %i', (seed) => {
+  it.each([1, 5, 6, 8, 11])('leaves passes through the ridges and one hostile cave beyond them on seed %i', (seed) => {
     const map = WorldMap.generate(seed), camp = map.camp(), grid = new WalkGrid();
     grid.rebuild(map, new RoadNetwork());
     const hostile = map.dungeons().filter(site => site.kind !== DungeonKind.GiantHall);
     const halls = map.dungeons().filter(site => site.kind === DungeonKind.GiantHall);
     const range = (site: (typeof hostile)[number]) => distance(camp, point(site.origin.x + 1, site.origin.y + 1));
     expect(hostile).toHaveLength(8);
-    expect(hostile.filter(site => range(site) <= 18)).toEqual([hostile[0]]);
+    expect(hostile.filter(site => range(site) <= 28)).toEqual([hostile[0]]);
     expect(hostile[0].kind).toBe(DungeonKind.Cave);
     expect(map.destination(hostile[0])).toBe(World.Jotunheim);
-    expect(range(hostile[0])).toBeLessThanOrEqual(11.5);
+    expect(range(hostile[0])).toBeGreaterThanOrEqual(20);
     expect(hostile.slice(1).every(site => range(site) >= 38)).toBe(true);
     expect(halls).toHaveLength(2);
     expect(range(halls[1])).toBeGreaterThan(range(halls[0]));
@@ -124,7 +166,7 @@ describe('the sheltered founding shore', () => {
       expect(grid.path(camp, door).length, site.name).toBeGreaterThan(0);
     }
 
-    // The rear crest lies inland of the cave. Both shoulders curve back to the shore.
+    // Both shoulders of the inhabited basin curve back to the shore.
     const inland = normalized(sub(camp, map.giant()!.center()));
     const beside = (side: number, forward: number) =>
       point(camp.x + inland.x * forward - inland.y * side, camp.y + inland.y * forward + inland.x * side);

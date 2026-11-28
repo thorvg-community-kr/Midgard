@@ -1,3 +1,4 @@
+import { countsAsResident, isOdin } from './odin-identity';
 // Translated from src/game/camp_economy.cpp.
 import { TownState } from './town-state';
 import { Building } from './town-models';
@@ -140,11 +141,11 @@ export function reward(this: SettlementTown, prize: Resources, id = this.camp()?
 }
 export function population(this: SettlementTown, id: number): number {
   const faction = this.camp(id)?.faction ?? this.controlFaction;
-  return this.folk.filter((p) => p.role === Role.Resident && p.faction === faction && this.settlementOf(p) === id).length;
+  return this.folk.filter((p) => countsAsResident(p) && p.faction === faction && this.settlementOf(p) === id).length;
 }
 export function guests(this: SettlementTown, id: number): number {
   const faction = this.camp(id)?.faction ?? this.controlFaction;
-  return this.folk.filter((p) => p.role === Role.Guest && p.faction === faction && this.settlementOf(p) === id).length;
+  return this.folk.filter((p) => p.role === Role.Guest && !isOdin(p) && p.faction === faction && this.settlementOf(p) === id).length;
 }
 export function housing(this: SettlementTown, id: number): number {
   let total = 0;

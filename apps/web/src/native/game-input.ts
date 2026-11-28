@@ -40,6 +40,7 @@ import { Key } from '../../../../packages/native-ui/src';
 import type { AppEvent } from './application-contracts';
 import { targetsInBox, hoveredTarget, cachedWorldHit, refreshHoveredTarget, type WorldObjectRef } from './world-targets';
 import { placementMapBounds } from './mobile-layout';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { draftRoad } from './road-stroke';
 import { toolRequirements } from './build-menu-tools';
 import { cancelSkill, currentAim, releaseSkill } from './skill-commands';
@@ -52,7 +53,7 @@ export interface GameInputApp extends GameAppState {
   cueAt(sound: Cue, world: Point): void;
   dismissBuildDrawer(): void;
   queueWork(activity: Activity, target: number): void;
-  issueOrder(order: Order): void;
+  issueOrder(order: Order, people?: readonly number[]): void;
   treeAtScreen(screen: Point): number;
   rockAtScreen(screen: Point): number;
   animalAtScreen(screen: Point): number;
@@ -286,7 +287,8 @@ export function selectTool(this: GameInputApp, value: Tool, useSelection = false
   this.dismissBuildDrawer();
   if (value !== Tool.Select)
     this.selectedTreeInstance = this.selectedTree = this.selectedRock = this.selectedAnimal = -1;
-  this.crew = useSelection ? controllableIds(this.town, this.chosen) : [];
+  const pilot = value !== Tool.Select && this.town.odinPiloted ? odinOf(this.town) : null;
+  this.crew = pilot ? controllableIds(this.town, [pilot.id]) : useSelection ? controllableIds(this.town, this.chosen) : [];
   this.pending = Order.None;
   this.roadStroke = [];
   this.roadPress = null;
@@ -408,7 +410,7 @@ export function layArea(this: GameInputApp, drawn: Outline): void {
   const site = this.town.buildings().at(-1)!,
     crew = controllableIds(this.town, this.crew);
   this.selectTool(Tool.Select);
-  this.selected = site.id;
+  this.selected = this.town.odinPiloted ? -1 : site.id;
   if (crew.length) this.town.orderBuild(crew, site.id);
   else this.queueWork(Activity.Building, site.id);
   this.cueAt(Cue.Place, site.center);
@@ -570,10 +572,10 @@ export function press(this: GameInputApp): void {
     const { spot, check } = this.town.buildingSite(kind, this.cursor, this.freeAngle);
     // The preview reports this plot's refusal for as long as the cursor stays there.
     if (!check.ok || !this.town.place(kind, spot.center, spot.angle)) return;
-    this.selected = this.town.buildings().at(-1)!.id;
-    if (controllableIds(this.town, this.crew).length)
-      this.town.orderBuild(controllableIds(this.town, this.crew), this.selected);
-    else this.queueWork(Activity.Building, this.selected);
+    const site = this.town.buildings().at(-1)!, crew = controllableIds(this.town, this.crew);
+    this.selected = this.town.odinPiloted ? -1 : site.id;
+    if (crew.length) this.town.orderBuild(crew, site.id);
+    else this.queueWork(Activity.Building, site.id);
     this.cueAt(Cue.Place, spot.center);
     this.selectTool(Tool.Select);
     this.card = -1;

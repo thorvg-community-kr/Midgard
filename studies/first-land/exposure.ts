@@ -49,11 +49,11 @@ export async function exposure(width: number, height: number, settled = false) {
   const camp = map.camp(), fire = map.fireMountain(), skull = skullSite(map)!;
   const cameras: Record<Frame, Camera> = {
     world: whole,
-    skull: focus(skull.x, skull.y, 1040, 106),
+    skull: focus(skull.x, skull.y, 1040, 163),
     ice: focus(70, 24, 920, 20),
     rib: focus(72.7, 88.4, 800, 60),
     fire: focus(fire.x, fire.y, 2120, 200),
-    shore: focus(camp.x - 2, camp.y - 2, 970, 40),
+    shore: focus(camp.x - .75, camp.y + 1, 1100, 18),
     hearth: focus(camp.x, camp.y, 196, 20),
   };
   return (name: Frame, seconds: number, warm = false) => {

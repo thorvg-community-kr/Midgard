@@ -1,3 +1,4 @@
+import { isOdin } from './odin-identity';
 import type { TownState } from './town-state';
 import type { Town } from './town';
 import { Activity, Role, type Person } from './person';
@@ -38,7 +39,7 @@ export function bleedOutTotal(this: TownState, p: Person): number {
 export function strikeDown(this: Town, p: Person, cause: string, notice = `${p.name}: ${cause.toLowerCase()}`): void {
   // Callers pass the blow that crossed zero, however deep it went.
   if (p.downedAt >= 0 || dead(p)) return;
-  if (p.role !== Role.Resident || p.faction !== playerFaction) {
+  if ((!isOdin(p) && p.role !== Role.Resident) || p.faction !== playerFaction) {
     this.killResident(p, cause, notice);
     return;
   }

@@ -240,7 +240,7 @@ describe('the notices on screen', () => {
       ui.dispose();
     }
   });
-  const body = (words: unknown[]) => words.map(String).filter((text) => text.startsWith("Ymir's thoughts"));
+  const body = (words: unknown[]) => words.map(String).filter((text) => text.startsWith('Raiders come from'));
   it('opens the log folded, and a press on a title unfolds its body and folds it again', () => {
     const ui = screen();
     try {

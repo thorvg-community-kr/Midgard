@@ -21,6 +21,13 @@ import { belongsToFaction } from './faction';
 import { FirstSlam } from './expedition-record';
 import { ThorVisit } from './thor-visit';
 export class TownState {
+  /** Live movement input for the player. It is released on blur, menus and load. */
+  odinDirection?: Point;
+  odinPointerHeld = false;
+  /** Unpaused player seconds before Odin may choose another action. */
+  odinAutoIn = 0;
+  /** The camera follows Odin and movement keys steer him. */
+  odinPiloted = false;
   /** Scoped settlement planners execute the same rules for their own faction. */
   controlFaction = 0;
   neutralSettlements: NeutralSettlement[] = [];

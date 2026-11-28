@@ -15,6 +15,8 @@ const smooth = (a: number, b: number, x: number): number => {
 const band = (distance: number, width: number) => 1 - smooth(width * .3, width, Math.abs(distance));
 const spine = (y: number) => -.085 + .065 * Math.sin(4.3 * y + .65);
 export const landShift = (seed: number): number => (hash01(seed, 0, 0, 876) - .5) * .042;
+/** The two passes open beyond the inhabited basin. Small maps scale down its outer edge. */
+export const foundingBasinRadius = (width: number, height: number): number => Math.min(20, Math.min(width, height) * .30);
 
 /** The same folded limestone courses decide the raised ground and where its ribs break the surface. */
 export function boneRelief(x: number, y: number, shift: number): number {

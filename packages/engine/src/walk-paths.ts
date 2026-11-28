@@ -116,12 +116,19 @@ export class WalkGrid {
         const x = Math.floor(at.x), y = Math.floor(at.y);
         return x >= 0 && y >= 0 && x < this.columns && y < this.rows && this.cost(x, y) <= 0 && this.groundCost(x, y) > 0;
     }
-    /** Connect the walkable edge of an obstructed cell to the ordinary grid by its laid road. */
-    private roadEntry(at: Point, checkTerrainCorners: boolean, boots: Footing): Point | null {
-        if (!this.rasterGap(at)) return at;
+    /** A walkable foot can share its cell with a wall. Join the grid by a laid road or across a
+     * clear edge to a neighbouring centre. Another side may lead to a different connected region. */
+    private gridEntries(at: Point, boots: Footing): Point[] {
+        if (!this.rasterGap(at)) return [at];
         const snap = this.roadGraph.snap(at), on = snap.point;
-        if (snap.distance >= roadReach || this.cost(Math.floor(on.x), Math.floor(on.y)) <= 0) return null;
-        return this.clear(at, on, Infinity, checkTerrainCorners, boots) ? on : null;
+        const x = Math.floor(at.x), y = Math.floor(at.y);
+        const entries = edgeNeighbours.map(([dx, dy]) => point(x + dx + .5, y + dy + .5))
+            .filter(p => this.walkable(p) && this.cost(Math.floor(p.x), Math.floor(p.y)) > 0 &&
+                this.clear(at, p, Infinity, true, boots))
+            .sort((a, b) => distance(a, at) - distance(b, at));
+        if (snap.distance < roadReach && this.walkable(on) && this.cost(Math.floor(on.x), Math.floor(on.y)) > 0 &&
+            this.clear(at, on, Infinity, true, boots)) entries.unshift(on);
+        return entries;
     }
     private crossesRasterGap(a: Point, b: Point): boolean {
         const steps = Math.max(1, Math.ceil(distance(a, b) / .25));
@@ -348,15 +355,16 @@ export class WalkGrid {
         const index = (x: number, y: number): number => f32(f32(y * this.columns) + x), start = index(sx, sy), goal = index(gx, gy);
         if (this.costs[start] <= 0 || this.costs[goal] <= 0) {
             if (fallback.length) return fallback;
-            // Two streets may meet only by walking over open land. Start that search on a clear road cell.
-            const entry = this.roadEntry(from, checkTerrainCorners, boots), exit = this.roadEntry(to, checkTerrainCorners, boots);
-            if (!entry || !exit) return [];
-            const route = this.path(entry, exit, checkTerrainCorners, boots);
-            if (!route.length) return [];
-            if (!equal(from, entry)) route.unshift(from);
-            if (!equal(origin, from)) route.unshift(origin);
-            if (!equal(to, exit)) route.push(to);
-            return route;
+            const entries = this.gridEntries(from, boots), exits = this.gridEntries(to, boots);
+            for (const entry of entries) for (const exit of exits) {
+                const route = this.path(entry, exit, checkTerrainCorners, boots);
+                if (!route.length) continue;
+                if (!equal(from, entry)) route.unshift(from);
+                if (!equal(origin, from)) route.unshift(origin);
+                if (!equal(to, exit)) route.push(to);
+                return route;
+            }
+            return [];
         }
         if (this.regions[start] !== this.regions[goal])
             return fallback;

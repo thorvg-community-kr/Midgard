@@ -6,6 +6,7 @@ import type { Point } from '../../../../packages/engine/src/geometry';
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { animalSpec } from '../../../../packages/engine/src/wildlife';
 import { isPlayerResident } from '../../../../packages/engine/src/faction';
+import { isOdin } from '../../../../packages/engine/src/odin-identity';
 import type { SelectionBounds } from '../../../../packages/native-renderer/src/selection-marker';
 import {
   worldObjectKey as targetKey,
@@ -136,7 +137,7 @@ export function struckByAttack(app: Pick<GameCommandApp, 'town'>, hit: WorldObje
   if (hit?.kind === 'dungeon') return !dungeonAttackProblem(app.town, hit.id);
   if (hit?.kind === 'person') {
     const person = app.town.person(hit.id);
-    return !!person && !isPlayerResident(person);
+    return !!person && !isPlayerResident(person) && !isOdin(person);
   }
   if (hit?.kind !== 'animal' && hit?.kind !== 'monster') return false;
   const creature = app.town.creature(hit.id);

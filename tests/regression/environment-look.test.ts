@@ -18,7 +18,7 @@ import {
   stampRealm,
 } from '../../packages/engine/src/realm-layout';
 import { makeHearth, poseHearth } from '../../packages/native-renderer/src/hearth-fire';
-import { formationAt, skullSite } from '../../packages/native-renderer/src/first-land-scenery';
+import { formationAt, insideSkullBed, skullSite, skullWidth } from '../../packages/native-renderer/src/first-land-scenery';
 import { WorldRenderer } from '../../packages/native-renderer/src/world-renderer';
 import {
   SceneNode,
@@ -63,6 +63,9 @@ describe('landforms emerging through the ground', () => {
       const map = WorldMap.generate(seed), site = skullSite(map)!;
       expect(skullSite(map)).toEqual(site);
       expect([Terrain.Mountain, Terrain.Ice]).toContain(map.terrainAt(site));
+      expect(skullWidth).toBeGreaterThan(10 * 64);
+      expect(insideSkullBed(235, 65)).toBe(true);
+      expect(insideSkullBed(skullWidth * .66, 0)).toBe(false);
       expect(Math.hypot(map.camp().x - site.x, map.camp().y - site.y)).toBeGreaterThan(10);
       for (const gate of map.dungeons())
         expect(Math.hypot(gate.origin.x + 1 - site.x, gate.origin.y + 1 - site.y)).toBeGreaterThanOrEqual(10);
@@ -185,8 +188,8 @@ describe('liquid water', () => {
       nodes = flatten(iso).length,
       paths = drifting.map((t) => t.shape.pathVersion),
       clock = { waterAt: -1, waterStill: false };
-    // Five sea bands in three inks, plus the lake and river channels in their two regional inks.
-    expect(drifting).toHaveLength(5 * 3 + 3 * 2 + 2 * 2);
+    // Five crimson tide bands, three depths for iron and spring lakes, and two crimson river channels.
+    expect(drifting).toHaveLength(5 + 3 * 2 + 2);
     expect(drifting.filter((t) => t.drift!.liquid === Liquid.Lava).length).toBe(0);
     expect(moveWater(clock, [tints], 1, calm, false)).toBe(true);
     const first = drifting.map((t) => t.shape.matrix);
@@ -358,6 +361,8 @@ describe('molten lava', () => {
       preview = new Preview(),
       c = project(look.x, look.y),
       camera = new Camera(c.x, c.y, 1);
+    // These looks were taken with the fog of war on; it is switched on for them.
+    renderer.mistLifted = false;
     town.editHour(hour);
     for (const p of town.folk) p.position = { x: stand.x, y: stand.y };
     renderer.reducedMotion = still;
@@ -704,16 +709,17 @@ describe('the land of Midgard', () => {
     const top = shape.gradient!.stops[0].color;
     return [top[0], top[1], top[2]];
   };
-  it('keeps blue water on the founding shore and reddens sea and inland water through winter', () => {
+  it('keeps the sea and river red even at the camp and gives only the inland spring blue water through winter', () => {
     expect(groundColor(Terrain.Sand, 1, calm, 1)).toEqual(saga.sand);
     expect(groundColor(Terrain.Sea, 1, calm)).toEqual(saga.blood);
-    for (const terrain of [Terrain.Water, Terrain.Sea])
-      for (const frost of [0, .5, 1]) {
-        const [r, , b] = groundColor(terrain, 2, { ...calm, frost });
+    for (const frost of [0, .5, 1]) {
+      for (const life of [0, .5, 1]) for (const terrain of [Terrain.Water, Terrain.Sea]) {
+        const [r, , b] = groundColor(terrain, 2, { ...calm, frost }, life);
         expect(r).toBeGreaterThan(b);
       }
-    const fresh = groundColor(Terrain.Water, 1, calm, 1);
-    expect(fresh[2]).toBeGreaterThan(fresh[0]);
+      const [r, , b] = groundColor(Terrain.Water, 1, { ...calm, frost }, 1, true);
+      expect(b).toBeGreaterThan(r);
+    }
     const frozen = groundColor(Terrain.Sea, 1, { ...calm, frost: 1 });
     expect(luma(frozen)).toBeGreaterThan(luma(saga.blood));
     expect(luma(frozen)).toBeLessThan(luma(saga.rime));
@@ -836,6 +842,7 @@ describe('the worlds beyond the gates', () => {
           new Preview(),
           [],
         );
+    renderer.mistLifted = false;
     try {
       draw(1);
       expect(renderer.volcanoPaint.paint).toBeDefined();

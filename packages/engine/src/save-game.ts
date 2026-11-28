@@ -1,3 +1,5 @@
+import { purifyDungeon } from './purified-land';
+import { firstPeopleDeed, noteOdinInput, odinOf, odinPast } from './odin-identity';
 // Translated from src/game/save_game.cpp. Browser storage is owned by the host.
 import { CombatCue, MonsterRank, type Fallen } from './combat-events';
 import { FirstSlam } from './expedition-record';
@@ -8,8 +10,8 @@ import { harvestProduct } from './harvest-material';
 import { harvestDuration, minedSeconds } from './work-timing';
 import { preparePassage } from './realm-layout';
 import { migrateSiegeStrength, targetedDungeon, type DungeonSiege } from './dungeon-siege';
-import { gateSealed, sealable } from './gate-seals';
-import { applyMonsterBalance, choosePrey, rankRules } from './monster-ranks';
+import { gateSealed, sealable, sealFloors } from './gate-seals';
+import { applyMonsterBalance, choosePrey, hardenRaider, rankRules } from './monster-ranks';
 import {
   SaveArchive,
   sealSave,
@@ -394,9 +396,9 @@ function personFields(a: SaveArchive, v: Person): void {
     food: f32,
   });
   // Old saves tracked rest and strain separately. Carry forward the more pressing need.
-  const old = archivedRest.get(v), unchanged = old?.combined === v.rest;
+  const old = v.hasFatigue ? archivedRest.get(v) : undefined, unchanged = old?.combined === v.rest;
   const rest = a.value(f32, unchanged ? old.rest : v.rest), strain = a.value(f32, unchanged ? old.strain : v.stress);
-  if (a.reading) {
+  if (a.reading && v.hasFatigue) {
     v.rest = Math.fround(Math.min(rest, 1 - strain));
     archivedRest.set(v, { rest, strain, combined: v.rest });
   }
@@ -534,6 +536,7 @@ const personCodec: Codec<Person> = {
   read(a) {
     const v = new Person(0, '', Role.Resident, Calling.Settler, Race.Human, 0, point());
     personFields(a, v);
+    if (!v.hasFatigue) v.clearFatigue();
     return v;
   },
   write(a, value) {
@@ -636,6 +639,8 @@ function townFields(a: SaveArchive, v: SaveTown): void {
   // In earlier archives its authored health is the only record of the encounter.
   if (a.reading && a.formatVersion < 28)
     for (const beast of v.beasts) if (beast.vigor > 0) applyMonsterBalance(beast);
+  if (a.reading && a.formatVersion < 32)
+    for (const beast of v.beasts) if (beast.raider) hardenRaider(beast);
   a.fields(legacy, { renown: f32, today: ledgerCodec, yesterday: ledgerCodec });
   a.fields(v, {
     blows: vector(hitCodec),
@@ -935,6 +940,18 @@ function townFields(a: SaveArchive, v: SaveTown): void {
       !Number.isFinite(v.time)
     )
       throw new Error('Invalid settlement');
+    // Earlier Odin games represented the player as a visiting god.
+    const odin = odinOf(v);
+    if (odin) {
+      noteOdinInput(v);
+      v.odinPiloted = !v.told.includes(firstPeopleDeed);
+      if (odin.role === Role.Guest) {
+        odin.past = odinPast;
+        odin.role = Role.Resident;
+        odin.calling = Calling.Settler;
+        odin.autoMode = false;
+      }
+    }
     // Older completion branches cleared the order marker before handing back
     // to Auto. Recover only finished construction transactions; explicit Stop
     // has an Idle task and must remain a deliberate hold.
@@ -998,6 +1015,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     for (const field of v.farmland) coverDeposits(v.world, field.outline);
     for (const road of v.network.list) coverRoadDeposits(v.world, road.line, TownState.roadHalfWidth);
     const obstacles = walkingObstacles(v.placed);
+    for (const [gate, depth] of v.depth.entries()) if (depth >= sealFloors) purifyDungeon(v.world,gate);
     v.grid.rebuild(v.world, v.network, obstacles);
     if (a.formatVersion < 29) specializeOldRanches(v);
     if (v.realmGate >= 0 || v.parties.length || v.folk.some(p => p.activity === Activity.Expedition || p.activity === Activity.Exploring))
@@ -1228,7 +1246,9 @@ export function encodeTownPayload(town: SaveTown): Uint8Array {
   const pasture = town.placed.some(b => b.pasture.length) ||
     town.animals.some(m => livestockKind(m.animal) && town.world.regionAt(m.position) !== Region.Middle);
   const partlyMined = town.world.tiles.some(tile => tile.miningStage);
-  a.formatVersion = partlyMined ? 31 : pasture ? 30 : specializedPens || town.farmland.some(field => field.cropProgress > 1) ? 29 : balancedMonsters ? 28 : campaign ? 27 : levelledMonsters ? 26 : siege ? 25 : refining ? 23 : expedition ? 22 : foundry ? 21 : town.folk.some((p) => p.birthStrength !== 0 || p.birthVitality !== 0)
+  // A marching wave carries its retuned strength, even if an early archive lacked its full health.
+  const marchingRaid = town.beasts.some(m => m.raider);
+  a.formatVersion = marchingRaid ? 32 : partlyMined ? 31 : pasture ? 30 : specializedPens || town.farmland.some(field => field.cropProgress > 1) ? 29 : balancedMonsters ? 28 : campaign ? 27 : levelledMonsters ? 26 : siege ? 25 : refining ? 23 : expedition ? 22 : foundry ? 21 : town.folk.some((p) => p.birthStrength !== 0 || p.birthVitality !== 0)
     ? 20
     : stations
     ? 19
@@ -1294,10 +1314,10 @@ export function decodeTown<T extends SaveTown>(encoded: string, create: (map: Wo
     endian = u32.read(a),
     appearanceSize = u32.read(a);
   let climateSize = 0;
-  if (version >= 2 && version <= 31) climateSize = u32.read(a);
+  if (version >= 2 && version <= 32) climateSize = u32.read(a);
   if (
     version < 2 ||
-    version > 31 ||
+    version > 32 ||
     endian !== 0x01020304 ||
     appearanceSize !== nativeAppearanceSize ||
     climateSize !== nativeClimateSize

@@ -44,7 +44,7 @@ const spadeStroke = [
   [1,     8.2, -2.6, .68, .24],
 ] as const;
 /** The edge stays planted while the handle levers back. Both hands move with the haft on the lift. */
-export function animateSpade(parts: PersonParts, phase: number): void {
+export function animateSpade(parts: PersonParts, phase: number, looseSoil = true): void {
   let next = 1;
   while (next < spadeStroke.length - 1 && phase > spadeStroke[next][0]) ++next;
   const a = spadeStroke[next - 1], b = spadeStroke[next];
@@ -62,7 +62,7 @@ export function animateSpade(parts: PersonParts, phase: number): void {
   const palm = handOf(front);
   if (back.free) reachArm(back, point(palm.x - dx * 4.2 * stature, palm.y - dy * 4.2 * stature), 1, 0, 0);
   gripTool(parts, 'shovel', Math.atan2(dy, dx), grip, Math.hypot(dx, dy));
-  scatterSoil(parts, phase, 8.1 * stature, 0);
+  if (looseSoil) scatterSoil(parts, phase, 8.1 * stature, 0);
 }
 
 /** The free hand gathers the stems. The short blade draws inward below that hand. */
@@ -290,7 +290,7 @@ export function animateClearing(
 }
 
 export function animateRoadwork(parts: PersonParts, tool: HeldTool | null, elapsed: number): void {
-  if (tool === 'shovel') animateSpade(parts, sitePhase(elapsed));
+  if (tool === 'shovel') animateSpade(parts, sitePhase(elapsed), false);
 }
 
 /** One hand steadies the strap as the carrier walks. The other arm and both boots keep their stride. */

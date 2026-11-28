@@ -15,7 +15,17 @@ export const mistRules = {
   /** Tiles toward the camera the fields run on past the view, so what stands below it knows its ground. */
   tallest: 5,
   /** Steps of how deep a thing stands in the mist; a redraw moves it a few toward the ground under its foot. */
-  steps: 12,
+  steps: 16,
+  /**
+   * How far a thing must have sunk into the dark before it is taken away: only where it is all but black, so
+   * nothing seems to unload while it or the ground round it still shows.
+   */
+  gone: 0.98,
+  /**
+   * Tiles past the rim of sight over which a thing, its foot already in the black, still shows dimly and fades
+   * out: things are taken away a little farther off than the ground goes black.
+   */
+  beyond: 3,
   /**
    * How thick the mist lies on the ground, in world pixels: about a resident's height. A thing in it is as dim
    * as the ground at its foot and eases out of it up to this height.
@@ -119,11 +129,12 @@ export class MistField {
     );
   }
   /**
-   * How the mist lies on the ground at a tile point, as the picture shows it: the share of the tint over
-   * the edge of sight, and how far the bank's soft edge has come toward its middle (1 there and beyond). Null
-   * beyond the fields. What stands there is told from these, so it fades with the mist under it.
+   * How the mist lies on the ground at a tile point, as the picture shows it: the share of the tint at the edge of
+   * sight, how dark the bank makes the ground, from none to black, and how many tiles the point lies past the rim
+   * of the sight that sees nearest to it (less than nothing inside it). Null beyond the fields, where all is
+   * unknown. What stands there is told from these, so it fades with the mist under it.
    */
-  under(x: number, y: number): { veil: number; bank: number } | null {
+  under(x: number, y: number): { veil: number; dark: number; beyond: number } | null {
     const { i0, j0, nx, ny, cell } = this.grid,
       across = x / cell - i0,
       down = y / cell - j0;
@@ -137,10 +148,13 @@ export class MistField {
       at = j * (nx + 1) + i,
       mix = (field: Float32Array) =>
         (field[at] * (1 - a) + field[at + 1] * a) * (1 - b) + (field[at + nx + 1] * (1 - a) + field[at + nx + 2] * a) * b,
-      dark = mix(this.dark);
+      dark = mix(this.dark),
+      // Out of reach of every sight's level the point is taken to be far off.
+      past = (k: number) => (this.span[k] > 0 ? -this.level[k] * this.span[k] : 99);
     return {
       veil: Math.min(1, Math.max(0, mix(this.dim) * (1 - dark))),
-      bank: Math.min(1, Math.max(0, dark / 0.5)),
+      dark: Math.min(1, Math.max(0, dark)),
+      beyond: (past(at) * (1 - a) + past(at + 1) * a) * (1 - b) + (past(at + nx + 1) * (1 - a) + past(at + nx + 2) * a) * b,
     };
   }
   build(input: MistInput): void {
@@ -247,8 +261,9 @@ export class MistField {
     const darkness = this.melted(bank, this.dark, stride, nodes),
       dimness = this.melted(veil, this.dim, stride, nodes);
     for (let at = 0; at < nodes; ++at) {
-      if (bank[at] === 1 && level[at] <= 0) darkness[at] = 1;
-      const dark = darkness[at],
+      // Out of every sight the ground is black. What stands there is told from the melted dark (`under`), which
+      // runs on smoothly where this black leaps as the rim of a sight crosses a corner, so nothing pops.
+      const dark = bank[at] === 1 && level[at] <= 0 ? 1 : darkness[at],
         dim = dimness[at],
         // The tint shows only where the bank does not already hide the land.
         tint = dim * memory * (1 - dark),

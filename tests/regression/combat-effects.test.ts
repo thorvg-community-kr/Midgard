@@ -34,6 +34,7 @@ import { Camera, project } from '../../packages/engine/src/geometry';
 import type { Effect } from '../../packages/native-renderer/src/combat-effects';
 import { updateCombatPresentation } from '../../packages/native-renderer/src/combat-presentation';
 import { monsterParts as rigOf } from '../../packages/native-renderer/src/world-sprites';
+import { afterContact, hitReaction, recoilSeconds } from '../../packages/native-renderer/src/hit-response';
 
 class Pixels {
   constructor(
@@ -232,6 +233,30 @@ describe('combat text', () => {
 });
 
 describe('contact effects', () => {
+  it('holds a melee contact and briefly inks only the creature struck', () => {
+    const { town, s } = world(), hero = resident(town, point(10, 10)),
+      foe = monster(town, point(10.6, 10)), bystander = monster(town, point(10.2, 10.8));
+    const hit = blow(town, hero.position, foe.position, 1, { person: hero.id, creature: foe.id });
+    const period = 0.8;
+    expect(afterContact(-0.1, period, hit)).toBe(-0.1);
+    expect(afterContact(0.04, period, hit)).toBe(0);
+    expect(afterContact(0.08, period, { ...hit, crit: true })).toBe(0);
+    expect(afterContact(0.08, period, hit)).toBeGreaterThan(0);
+    expect(afterContact(0.04, period, { ...hit, ranged: true })).toBe(0.04);
+    expect(afterContact(period, period, hit)).toBe(period);
+    advance(town, 0.032);
+    moveAgents(s, town, new Traffic(), town.clock(), []);
+    const body = (id: number) => rigOf(s.beasts.get(id)!.paint)!.body;
+    expect(body(foe.id).shade?.strength).toBeGreaterThan(100);
+    expect(body(bystander.id).shade).toBeUndefined();
+    expect(hitReaction(town.clock(), hit).dx).toBeGreaterThan(0);
+    s.reducedMotion = true;
+    moveAgents(s, town, new Traffic(), town.clock(), []);
+    expect(body(foe.id).shade).toBeUndefined();
+    advance(town, recoilSeconds);
+    expect(hitReaction(town.clock(), hit)).toMatchObject({ dx: 0, dy: 0, tint: undefined });
+    s.dispose();
+  });
   it('draws flat shards per kind of contact and leaves no nodes behind', () => {
     const { town, s } = world(),
       hero = resident(town, point(10, 10)),

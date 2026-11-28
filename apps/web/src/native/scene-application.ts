@@ -5,6 +5,7 @@ import {
   ButtonStyle,
   Context,
   EventType,
+  Icon,
   Key,
   Rect,
   Theme,
@@ -42,6 +43,7 @@ import { topBarEndButton, touchTarget } from './mobile-layout';
 import { IntroSaga } from './intro-saga';
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { Activity, activityName } from '../../../../packages/engine/src/person';
+import { combatScenarios, type CombatScenario } from './combat-simulator';
 const f = Math.fround;
 type Intro = 'None' | 'Cover' | 'Saga' | 'Loading' | 'Reveal';
 
@@ -60,6 +62,7 @@ export class SceneApplication implements Application {
   private requested: SceneId | undefined = 'Title';
   private gameSession: Application | undefined;
   private editorSession: Application | undefined;
+  private combatScenario: CombatScenario = 'skirmish';
   private retiring: { app: Application; until: number }[] = [];
   private readonly tvg: ThorVGNamespace;
   private readonly root: Scene;
@@ -120,13 +123,16 @@ export class SceneApplication implements Application {
     fonts: NativeFontMetrics,
     private readonly services: SceneServices,
   ) {
-    this.options = { ...value, titleScreen: false };
+    this.options = { ...value, titleScreen: false, combatScenario: undefined };
     this.tvg = tvg;
     this.root = new tvg.Scene();
     this.overlay = new Context(tvg, fonts);
     this.fonts = fonts;
     this.savePath = value.saveFile || services.preferenceSavePath();
-    if (value.studio || value.characterFile) this.requested = 'CharacterStudio';
+    if (value.combatScenario) {
+      this.combatScenario = value.combatScenario;
+      this.requested = 'CombatSimulator';
+    } else if (value.studio || value.characterFile) this.requested = 'CharacterStudio';
     else if (value.mapEditor) this.requested = 'MapEditor';
     else if (value.demo || value.buildingStudio || value.buildingFile) this.requested = 'Game';
   }
@@ -250,13 +256,23 @@ export class SceneApplication implements Application {
       return;
     }
     if (this.current === 'Title') {
-      const low = this.touchInput && height < 500 && width >= 470,
+      const low = height < 500 && width >= height,
         narrow = width < 680,
         titleCenter = f(width * (low ? 0.28 : narrow ? 0.5 : 0.8)),
-        titleWidth = Math.min(520, low ? width * 0.44 : narrow ? width - 36 : f(width * f(0.36)));
-      drawTitleWordmark(this.overlay, titleCenter, low ? height * 0.34 : f(height * f(0.22)), titleWidth);
+        titleWidth = Math.min(520, low ? width * 0.44 : narrow ? width - 36 : f(width * f(0.36))),
+        top = low
+          ? (height - 248) / 2
+          : Math.min(height * 0.42, height - 300 - (narrow || this.message ? 62 : 14)),
+        // In short landscape views the two tools stack below the wordmark in the left column.
+        toolsTop = low ? height - 60 - 2 * touchTarget : top + 256,
+        titleLimit = low ? toolsTop : top;
+      drawTitleWordmark(
+        this.overlay, titleCenter,
+        Math.max(4, Math.min(height * (low ? 0.34 : 0.22), titleLimit - titleWidth * 0.24 - 8)),
+        titleWidth,
+      );
       const subject = this.titlePlay?.subject();
-      if (subject) {
+      if (subject && !this.message) {
         let activity = activityName(subject.activity);
         if (subject.task === Activity.Building) {
           const site = this.preview?.state().building(subject.taskSite);
@@ -278,21 +294,25 @@ export class SceneApplication implements Application {
       }
       const bw = Math.min(300, low ? width * 0.41 : narrow ? width - 48 : f(width * f(0.32)));
       const left = f((low ? width * 0.75 : titleCenter) - f(bw / 2)),
-        top = low ? (height - 248) / 2 : this.touchInput ? Math.min(height * 0.42, height - 262) : f(height * f(0.42)),
         minorHeight = this.touchInput ? touchTarget : 40;
       let hoveredItem = '';
       // The menu is lettering alone; the item under the pointer is lit and flanked by two studs.
-      const menu = (id: string, bounds: Rect, label: string, activate: () => void, enabled = true) => {
-        const lit = enabled && this.hoveredTitleItem === id,
+      const menu = (
+        id: string, bounds: Rect, label: string, activate: () => void,
+        { enabled = true, secondary = false } = {},
+      ) => {
+        const fontSize = secondary ? 15 : 18,
+          lit = enabled && this.hoveredTitleItem === id,
           state = button(this.overlay, id, bounds, label, activate, ButtonStyle.Quiet, enabled, undefined, false, {
-            fontSize: 18,
-            bold: true,
+            fontSize,
+            bold: !secondary,
             text: lit ? theme.accent : theme.text,
           });
         if (enabled && state.hovered) hoveredItem = id;
         if (enabled && (state.hovered || state.focused || state.pressed)) {
           const color = state.pressed ? { r: 255, g: 245, b: 208, a: 255 } : theme.accent,
-            half = f(this.overlay.textWidth(label, 18, true) / 2 + 20),
+            half = Math.min(bounds.w / 2 - 6,
+              this.overlay.textWidth(label, fontSize, !secondary) / 2 + (secondary ? 10 : 20)),
             middle = f(bounds.y + bounds.h / 2 + (state.lift ?? 0)),
             center = f(bounds.x + bounds.w / 2);
           for (const side of [-1, 1])
@@ -314,16 +334,26 @@ export class SceneApplication implements Application {
         new Rect(left, top, bw, 44),
         'Continue',
         () => this.beginGame(true),
-        !!this.gameSession || saves,
+        { enabled: !!this.gameSession || saves },
       );
       menu('new-game', new Rect(left, f(top + 53), bw, 44), 'Start New Game', () =>
         this.beginGame(false, undefined, true),
       );
-      menu('load', new Rect(left, f(top + 106), bw, minorHeight), 'Load Game', () => this.openSettings('Load'), saves);
+      menu('load', new Rect(left, f(top + 106), bw, minorHeight), 'Load Game',
+        () => this.openSettings('Load'), { enabled: saves });
       menu('map-editor', new Rect(left, f(top + 155), bw, minorHeight), 'Map Editor', () => {
         this.requested = 'MapEditor';
       });
       menu('title-settings', new Rect(left, f(top + 204), bw, minorHeight), 'Settings', () => this.openSettings());
+      const toolWidth = low ? bw : Math.min(176, (width - 28) / 2),
+        toolsLeft = low ? titleCenter - bw / 2
+          : Math.min(titleCenter - toolWidth - 4, width - 2 * toolWidth - 20);
+      menu('character-studio', new Rect(toolsLeft, toolsTop, toolWidth, touchTarget), 'Character Studio',
+        () => this.command('edit.character'), { secondary: true });
+      const combatLeft = low ? toolsLeft : toolsLeft + toolWidth + 8,
+        combatTop = low ? toolsTop + touchTarget : toolsTop;
+      menu('combat-simulator', new Rect(combatLeft, combatTop, toolWidth, touchTarget), 'Combat Simulator',
+        () => this.command('edit.combat'), { secondary: true });
       if (hoveredItem !== this.hoveredTitleItem) {
         if (hoveredItem && this.intro === 'None' && this.titleSound)
           this.titleSound.play(new Sound(Cue.Click, f(0.35), 0));
@@ -332,7 +362,7 @@ export class SceneApplication implements Application {
       if (this.settingsOpen) this.drawSettings(width, height);
       else if (this.message)
         this.overlay.text(
-          new Rect(24, f(top + 258), f(width - 48), 42),
+          new Rect(24, f(height - 52), f((low ? width / 2 : width) - 48), 42),
           this.message,
           theme.danger,
           14,
@@ -343,7 +373,7 @@ export class SceneApplication implements Application {
       const session = this.active();
       if (!session) throw new Error('An active scene must own its application.');
       session.render(width, height, seconds);
-      if (this.current !== 'Game' && !session.command('session.authoring')) {
+      if ((this.current === 'MapEditor' || this.current === 'CharacterStudio') && !session.command('session.authoring')) {
         if (this.current === 'MapEditor') {
           this.retire(this.gameSession);
           this.gameSession = this.editorSession;
@@ -351,7 +381,8 @@ export class SceneApplication implements Application {
           this.requested = 'Game';
         } else this.requested = 'Title';
       }
-      if (this.intro === 'None' && (this.settingsOpen || !session.command('session.modal'))) {
+      if (this.current === 'CombatSimulator') this.drawCombatControls(width, session);
+      else if (this.intro === 'None' && (this.settingsOpen || !session.command('session.modal'))) {
         const bounds = topBarEndButton(width, this.touchInput);
         const state = button(this.overlay, 'settings', bounds, '', () => this.openSettings());
         hudGlyph(
@@ -381,6 +412,32 @@ export class SceneApplication implements Application {
         a: Math.trunc(f(Math.max(0, Math.min(1, this.fog)) * 255)),
       });
     this.overlay.end();
+  }
+
+  private drawCombatControls(width: number, session: Application): void {
+    const status = session.combatStatus?.();
+    if (!status) return;
+    const w = Math.min(456, width - 16), panel = new Rect((width - w) / 2, 8, w, 88);
+    const y = panel.y + 4, inner = panel.w - 16, x = panel.x + 8;
+    const theme = this.overlay.theme();
+    board(this.overlay, panel, { header: 30 });
+    this.overlay.text(new Rect(x + 2, y, inner / 2, 24), 'Combat Simulator', theme.accent, 14, true);
+    this.overlay.text(new Rect(x + inner / 2, y, inner / 2 - 2, 24),
+      `Settlers ${status.residents} · Monsters ${status.monsters}`, theme.text, 12, false, Align.End);
+    const scenarioWidth = Math.min(132, inner * 0.36);
+    const buttonWidth = (inner - scenarioWidth - 12) / 3;
+    const slot = (n: number) => new Rect(
+      n ? x + scenarioWidth + 4 + (n - 1) * (buttonWidth + 4) : x,
+      panel.y + 34, n ? buttonWidth : scenarioWidth, touchTarget,
+    );
+    const scenario = combatScenarios[this.combatScenario];
+    button(this.overlay, 'simulator/scenario', slot(0), scenario.label, () => {
+      this.combatScenario = scenario.next;
+      this.requested = 'CombatSimulator';
+    }, ButtonStyle.Default, true, scenarioWidth >= 116 ? Icon.Chevron : Icon.None);
+    button(this.overlay, 'simulator/pause', slot(1), status.paused ? 'Resume' : 'Pause', () => session.command('pause'));
+    button(this.overlay, 'simulator/restart', slot(2), 'Restart', () => { this.requested = 'CombatSimulator'; });
+    button(this.overlay, 'simulator/back', slot(3), 'Back', () => { this.requested = 'Title'; });
   }
 
   event(event: AppEvent): void {
@@ -435,7 +492,7 @@ export class SceneApplication implements Application {
       this.quickSave();
       return;
     }
-    if (event.type === 'KeyDown' && event.text === 'escape' && this.current !== 'Game') {
+    if (event.type === 'KeyDown' && (event.key === Key.Escape || event.text === 'escape') && this.current !== 'Game') {
       this.requested = 'Title';
       return;
     }
@@ -466,6 +523,13 @@ export class SceneApplication implements Application {
         if (event.text === 'return' && !this.overlay.focused()) this.beginGame(false, undefined, true);
       }
       return;
+    }
+    if (this.current === 'CombatSimulator' && event.type === 'KeyDown') {
+      if (event.key === Key.Space) { this.active()?.command('pause'); return; }
+      if (event.key === Key.Tab || event.key === Key.Enter) {
+        this.overlay.key(event.key, event.shift);
+        return;
+      }
     }
     // F3 opens an authoring tool, which the game scene does not offer; F2 is the game's own (select the army).
     if (this.current === 'Game' && event.type === 'KeyDown' && event.text === 'f3') return;
@@ -499,6 +563,12 @@ export class SceneApplication implements Application {
     if (id === 'session.save')
       return this.save(argument ? this.slotFromArgument(argument) : (this.currentSlot ?? 0));
     if (id === 'session.autosave') return this.save(autoSlot);
+    if (id === 'edit.combat') {
+      if (this.current !== 'Title') return false;
+      this.combatScenario = 'skirmish';
+      this.requested = 'CombatSimulator';
+      return true;
+    }
     if (id === 'edit.character') {
       if (this.current !== 'Title') return false;
       this.requested = 'CharacterStudio';
@@ -944,6 +1014,7 @@ export class SceneApplication implements Application {
         buildingFile: '',
         studio: next === 'CharacterStudio',
         mapEditor: next === 'MapEditor',
+        combatScenario: next === 'CombatSimulator' ? this.combatScenario : undefined,
       };
       if (!launch.studio) launch.characterFile = '';
       this.retire(this.editorSession);
@@ -988,6 +1059,7 @@ export class SceneApplication implements Application {
       this.options.world === 'Designed'
         ? this.services.designedWorldSeed
         : (this.options.seed ?? this.services.randomDevice()),
+      !this.options.mapFile,
     );
     this.previewFromSave = false;
     const latest = this.titleSlot();

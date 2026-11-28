@@ -1,3 +1,4 @@
+import { isOdin } from '../../engine/src/odin-identity';
 import { isRanchHarvest, ranchWorkSeconds } from '../../engine/src/livestock';
 // World agents, articulated action poses, combat feedback and footprints.
 import { Town } from '../../engine/src/town';
@@ -89,6 +90,7 @@ import {
 import { altarArrivals, animatePrayer } from './devotion-effects';
 import { releaseBeast } from './combat-effects';
 import { monsterHeight, poseRank, windupOf } from './monster-rank-look';
+import { afterContact, hitReaction, recoilSeconds } from './hit-response';
 const inSight = (s: WorldRendererState, p: { x: number; y: number }) => s.currentVisibility.sample(p) >= 119;
 /** A smith holds a finished weapon up during the last part of its order. */
 const craftLiftSeconds = 1.3;
@@ -132,7 +134,7 @@ export function moveAgents(
   const strikes = new Map<number, ReturnType<Town['hits']>[number]>();
   const wounds = new Map<number, ReturnType<Town['hits']>[number]>();
   for (const hit of town.hits()) {
-    if (hit.onPerson && hit.person >= 0 && !hit.blocked && town.clock() - hit.at < 0.18) wounds.set(hit.person, hit);
+    if (hit.onPerson && hit.person >= 0 && !hit.blocked && town.clock() - hit.at < recoilSeconds) wounds.set(hit.person, hit);
     const attacker = hit.attacker ?? (!hit.onPerson ? hit.person : -1);
     if (attacker >= 0) strikes.set(attacker, hit);
   }
@@ -319,7 +321,8 @@ export function moveAgents(
     const step = figure.last.x >= 0 ? distance(figure.last, foot) : 0;
     figure.stride = f(figure.stride + f(Math.min(1, step) * f(5.5)));
     figure.last = { ...foot };
-    const striding = !s.sceneView && !rising && (person.moving() || crossing || (!!figure.arrival && step > 0.005)),
+    const steering = !!town.odinDirection && isOdin(person) && person.activity === Activity.Moving;
+    const striding = !s.sceneView && !rising && (person.moving() || steering || crossing || (!!figure.arrival && step > 0.005)),
       bob = striding ? strideBob(figure.stride) : 0,
       // A resting chest rises and settles; each person keeps their own rhythm.
       // It moves in eight steps a second: finer would redraw every idle figure on every frame.
@@ -331,21 +334,14 @@ export function moveAgents(
         ? minedProduct(person.carriedProduct) ? mining.collectSeconds : woodcutting.fallSeconds : 0),
       collecting = !s.sceneView && gatherDuration
         ? f(Math.sin(Math.PI * clamp(1 - (person.until - town.clock()) / gatherDuration, 0, 1))) : 0;
-    const wound = wounds.get(person.id);
-    let dx = 0, dy = 0;
-    if (outdoors && wound) {
-      const away = project(wound.to.x - wound.from.x, wound.to.y - wound.from.y);
-      const age = (town.clock() - wound.at) / 0.18;
-      const push = 2.8 * Math.min(1, age * 5) * (1 - age) ** 2 / (Math.hypot(away.x, away.y) || 1);
-      dx = away.x * push;
-      dy = away.y * push;
-    }
+    const { dx, dy, tint } = hitReaction(town.clock(), outdoors && !s.reducedMotion ? wounds.get(person.id) : undefined);
+    figure.parts.body?.shaded(figure.paint.shade ? undefined : tint);
     figure.paint.transform([figure.facing, 0, screen.x + dx, 0, 1, screen.y + dy, 0, 0, 1]);
     // A blow makes the figure flinch and settle; nothing else squashes it.
     const elapsed = figure.shown === undefined ? 0 : clamp(seconds - figure.shown, 0, 0.1);
     let squish = figure.squish ?? 0,
       speed = figure.squishSpeed ?? 0;
-    if (!s.sceneView && person.health < (figure.shownHealth ?? person.health)) speed -= 1.6;
+    if (!s.sceneView && !s.reducedMotion && person.health < (figure.shownHealth ?? person.health)) speed -= 1.6;
     for (let i = 0; i < 2; ++i) {
       speed += (-260 * squish - 16 * speed) * (elapsed / 2);
       squish = clamp(squish + speed * (elapsed / 2), -0.12, 0.12);
@@ -485,7 +481,7 @@ export function moveAgents(
       // The walk to a gate is still in town. Only those already across it keep their weapons drawn.
       realmReady = handsFree && inArea(town.realmArea, person.position),
       weaponReady =
-        outdoors && !tending && !passing && !praying && (fighting || !!casting || drilling || realmReady),
+        outdoors && !tending && !passing && !praying && (fighting || !!casting || drilling || realmReady || (handsFree && isOdin(person))),
       weapon = weaponReady ? (fighting ? combatItem(person) : equippedItem(person, 'weapon')) : null,
       workTool = made ? (craftLift > 0 ? finished : craftHammer) : jobTool,
       item = passing || praying ? null : weaponReady ? weapon : workTool,
@@ -524,11 +520,12 @@ export function moveAgents(
       else if (fighting && (!striding || followingThrough) && person.ready > town.clock()) {
         // The cycle runs from the last blow's contact to the next one.
         const pause = person.swingAt >= 0 ? Math.max(0.2, person.ready - person.swingAt) : 1;
+        const landed = !s.reducedMotion && strike && Math.abs(strike.at - person.swingAt) < 0.002 ? strike : undefined;
         animateAction(
           figure.parts,
           tool,
           person.swingAt >= 0
-            ? town.clock() - person.swingAt + strikePhase * pause
+            ? afterContact(town.clock() - person.swingAt, pause, landed) + strikePhase * pause
             : town.clock() - person.ready + 1 + strikePhase,
           pause,
           contact,
@@ -759,7 +756,7 @@ export function moveAgents(
       // Rank size, a blow's recoil and a wind-up's rear, over the pose above.
       const rank = s.sceneView
         ? { sx: 1, sy: 1, dx: 0, dy: 0 }
-        : poseRank(town, beast, sprite.paint, rig?.body);
+        : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion);
       sprite.paint.transform([
         facing * rank.sx,
         0,

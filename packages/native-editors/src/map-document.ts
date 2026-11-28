@@ -8,6 +8,7 @@ import {
   isWater,
   isStone,
   unsafeGround,
+  springSaturation,
   lavaFloor,
   makeTile,
   distance,
@@ -397,9 +398,9 @@ export class MapDocument {
         weight = f(f(weight * weight) * f(3 - f(2 * weight)));
         for (let layer = 0; layer < Layer.Count; layer++) {
           if (layer === Layer.Shade) continue;
-          const index = y * stride + x,
-            value = map.layers[layer][index],
-            next = f(value + f(f(target[layer] - value) * weight));
+          const index = y * stride + x, value = map.layers[layer][index];
+          if (terrain === Terrain.Water && layer === Layer.Moisture && value > springSaturation) continue;
+          const next = f(value + f(f(target[layer] - value) * weight));
           if (Math.abs(f(next - value)) > f(0.00001)) {
             map.layers[layer][index] = next;
             changed = true;

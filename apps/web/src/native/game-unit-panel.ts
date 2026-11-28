@@ -172,17 +172,16 @@ export function personPanel(this: GameHudApp, panel: Rect): void {
           : home
             ? 'Home: ' + structureSpec(home.kind).name
             : 'No home assigned';
+    const vitals: [string, number, boolean][] = [
+      ['Health', p.health, true],
+      ['Food', p.food, true],
+      ['Water', p.hydration, true],
+    ];
+    if (p.hasFatigue) vitals.push(['Fatigue', p.stress, false]);
     const y = panel.y + (narrow ? 72 : 91),
       gap = 8,
-      w = (panel.w - 24 - gap * 3) / 4;
-    for (const [index, [label, value, positive]] of (
-      [
-        ['Health', p.health, true],
-        ['Food', p.food, true],
-        ['Water', p.hydration, true],
-        ['Fatigue', p.stress, false],
-      ] as const
-    ).entries()) {
+      w = (panel.w - 24 - gap * (vitals.length - 1)) / vitals.length;
+    for (const [index, [label, value, positive]] of vitals.entries()) {
       const x = panel.x + 12 + index * (w + gap),
         color = (positive ? value : 1 - value) < 0.3 ? t.danger : t.success;
       c.text(new Rect(x, y, w, 16), label + ' ' + Math.round(value * 100) + '%', t.muted, 9);

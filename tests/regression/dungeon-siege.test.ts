@@ -102,7 +102,7 @@ describe('sieges in Midgard', () => {
     expect(hitDungeon(savedAgain, p.id, 1, 1)).toHaveLength(0);
     expect(hitDungeon(savedAgain, p.id, damaged.maxHealth / 4 - 1, 1).length).toBeGreaterThan(0);
   });
-  it('retunes wounded version 27 monsters once while preserving first-raid health and livestock', () => {
+  it('retunes wounded version 27 monsters once while preserving wounds, rewards and livestock', () => {
     // This archive was written before the rebalance with a wounded guardian, two raiders and a cow.
     const archive = gunzipSync(readFileSync(new URL('./fixtures/outdoor-monsters-v27.goldfantasy.gz', import.meta.url))).toString();
     const loaded = decodeTown(archive, map => new Town(map, 64, false, true));
@@ -110,14 +110,14 @@ describe('sieges in Midgard', () => {
     const raider = loaded.creature(24)!, scout = loaded.creature(43)!;
     expect(guardian.vigor).toBeCloseTo(960 * 1.3);
     expect(guardian.health / guardian.vigor).toBeCloseTo(0.6);
-    expect(raider.vigor).toBeCloseTo(8.2656 * 1.3);
+    expect(raider.vigor).toBeCloseTo(8.2656 * 1.3 + 6);
     expect(raider.health / raider.vigor).toBeCloseTo(0.5);
-    expect(raider.strength).toBeCloseTo(0.29 * 0.8);
-    expect(scout).toMatchObject({ level: 1, health: 0.25, vigor: 1 });
-    expect(scout.strength).toBeCloseTo(0.25 * 0.8);
+    expect(raider.strength).toBeCloseTo(0.29 * 0.8 * 0.5);
+    expect(scout).toMatchObject({ level: 1, health: 1.25, vigor: 5 });
+    expect(scout.strength).toBeCloseTo(0.25 * 0.8 * 0.5);
     expect(loaded.animals.find(a => a.id === 44)).toMatchObject({ health: 10, vigor: 12, strength: 1 });
     const saved = encodeTown(loaded);
-    expect(Buffer.from(saved.slice(17), 'hex').readUInt32LE(0)).toBe(28);
+    expect(Buffer.from(saved.slice(17), 'hex').readUInt32LE(0)).toBe(32);
     expect(encodeTown(resume(loaded))).toBe(saved);
 
     // The extra health still earns the same bounty and experience for this third-level raider.
@@ -297,6 +297,7 @@ describe('sieges in Midgard', () => {
     hunter.hunting = true;
     medic.target = members[1].id;
     for (const defender of brood) defender.health = 0;
+    expect(town.world.purifiedLand).toHaveLength(0);
     town.time = town.sieges[0]!.reviveAt;
     members[0].level = 1;
     members[0].experience = 0;
@@ -308,6 +309,7 @@ describe('sieges in Midgard', () => {
     for (const p of [medic, bard]) expect(p).toMatchObject({ level: 6, experience: 0 });
     for (const p of [logger, hunter, idle]) expect(p).toMatchObject({ level: 1, experience: 0 });
     expect(gateSealed(town, 0)).toBe(true);
+    expect(town.world.purifiedLand.map(region => region.gate)).toEqual([0]);
     expect(gateSealed(town, 1)).toBe(false);
     expect(town.chronicle.guardiansSlain).toBe(1);
     expect(town.stock(0).gold).toBeGreaterThanOrEqual(150);

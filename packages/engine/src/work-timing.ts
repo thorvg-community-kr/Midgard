@@ -1,4 +1,4 @@
-import { TreeWorkKind, type Person } from './person';
+import { Activity, TreeWorkKind, type Person } from './person';
 import type { Point } from './geometry';
 import type { TownState } from './town-state';
 import { workEfficiency } from './equipment';
@@ -45,7 +45,7 @@ export function workImpactBetween(
   return current > cycle(before) ? timing.impact + current * timing.period : null;
 }
 
-/** One productive stroke drives its sound and, against a building, the dust at its face. */
+/** One productive stroke drives its sound and the dust where the tool struck. */
 export function hammerContact(town: TownState, p: Person, dt: number, wall?: Point): void {
   const contact = workImpactBetween(workElapsed(town.time - dt, p.id), workElapsed(town.time, p.id), hammerTiming);
   if (contact === null) return;
@@ -53,5 +53,6 @@ export function hammerContact(town: TownState, p: Person, dt: number, wall?: Poi
     serial: town.nextTreeEvent++, kind: TreeWorkKind.Hammer, person: p.id,
     cell: Math.floor(p.position.y) * town.world.width() + Math.floor(p.position.x),
     index: 0, worker: { ...p.position }, at: contact - workElapsed(0, p.id), wall,
+    road: p.activity === Activity.Roadwork || undefined,
   });
 }

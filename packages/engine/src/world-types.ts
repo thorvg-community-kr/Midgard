@@ -15,6 +15,11 @@ export interface TileCoord { x: number; y: number; }
 export enum DungeonKind { Cave, Crypt, Portal, Ruin, GiantHall, /** The way home from the world beyond a gate; exists only while a party is there. */ Return }
 export interface Dungeon { name: string; kind: DungeonKind; origin: TileCoord; discovered: boolean; }
 export enum Layer { Land, Elevation, Moisture, Shade, Beach, Ridge, Heat, Count }
+/** Rain-fed ground reaches unit moisture. Above it, a spring feeds a freshwater basin. */
+export const springSaturation = 1;
+export function springWaterLevel(land: number, elevation: number, moisture: number): number {
+  return Math.min(land - .12, .3 - elevation, moisture - springSaturation);
+}
 export interface River { path: Point[]; width: number[]; }
 export interface Sight { center: Point; radius: number; }
 export enum Region { North, Middle, South, Count }

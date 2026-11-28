@@ -31,7 +31,7 @@ const root = resolve(import.meta.dirname, '../..'),
     {
       key: 'saga',
       title: 'How the opening saga was made',
-      sub: 'Six narrated panels on a 1600 × 900 board, drawn as vector shapes. The fighters were traced from design sheets and have no rig.',
+      sub: 'The opening follows the giant, his fall and the shaping of Midgard in three narrated panels. These production boards show the original six-panel storyboard and the vector artwork.',
       // Steps of the notes that the lead strip already tells.
       skip: [2, 3, 5],
       skipMedia: ['07-slaying-panel.mp4'],

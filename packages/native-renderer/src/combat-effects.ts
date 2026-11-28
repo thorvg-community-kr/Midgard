@@ -3,6 +3,7 @@
 import { distance, project, unproject, type Point } from '../../engine/src/geometry';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../engine/src/combat-events';
 import type { Hit, Monster } from '../../engine/src/person';
+import { combatItem } from '../../engine/src/equipment';
 import { skillSpec, StrikeKind, strikeOf } from '../../engine/src/skill-catalog';
 import type { Town } from '../../engine/src/town';
 import { SceneNode, type Rgb } from './paint';
@@ -11,6 +12,7 @@ import {
   appendChevron,
   appendCloud,
   appendShard,
+  appendStar,
   appendStreak,
   appendWisp,
   combatLayers,
@@ -366,6 +368,14 @@ function slash(seed: number, angle: number, crit: boolean): Piece[] {
     ),
   ];
 }
+function fistImpact(seed: number, angle: number, crit: boolean): Piece[] {
+  const size = crit ? 1.3 : 1;
+  return [
+    piece(appendStar(flat(tone.ink), 4.6, 5, seed, 0.42), { angle, size, life: 0.16, end: 0.12 }),
+    piece(appendStar(flat(tone.peach), 3.5, 5, seed, 0.42), { x: -0.35, y: -0.55, angle, size, life: 0.13, end: 0.16 }),
+    ...shards(seed, crit ? 4 : 2, angle, 1.15, crit ? 11 : 8, [tone.ochre, tone.sand]),
+  ];
+}
 function streak(seed: number, length: number, aimed: boolean, tint: Rgb): Piece[] {
   const width = aimed ? 3.6 : 2.2;
   // Drawn back from the target, so it collapses into the point of impact.
@@ -487,7 +497,7 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
       return;
     }
     case StrikeKind.Crush:
-      add(s, state, EffectKind.Crush, first.at, first.to, lift, crush(seed, lift, crit), -1, bonus);
+      add(s, state, EffectKind.Crush, first.at, first.to, lift, crush(seed, lift, crit, s.reducedMotion), -1, bonus);
       return;
     case StrikeKind.Pierce: {
       let last = first;
@@ -529,7 +539,9 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
     if (effect) for (const p of effect.pieces.slice(0, 2)) p.angle = angle;
     return;
   }
-  add(s, state, EffectKind.Slash, first.at, first.to, lift, slash(seed, angle, crit), -1, bonus);
+  const striker = town.person(by);
+  const contact = striker && !combatItem(striker) ? fistImpact : slash;
+  add(s, state, EffectKind.Slash, first.at, first.to, lift, contact(seed, angle, crit), -1, bonus);
 }
 
 function onSkill(s: WorldRendererState, state: EffectState, event: CombatEvent, seed: number): void {

@@ -22,7 +22,7 @@ import {
 
 /** Updates a second; the swell is slow. Half as often when zoomed far out. */
 export const serpentRate = 6;
-const scales = { body: [40, 78, 72], shade: [28, 58, 56], belly: [132, 162, 128], foam: [222, 232, 224] } as const;
+const scales = { body: [40, 78, 72], shade: [28, 58, 56], belly: [132, 162, 128], foam: [231, 182, 173] } as const;
 interface PartArt {
   part: SerpentPart;
   node: SceneNode;
@@ -129,7 +129,7 @@ function coilArt(art: PartArt): void {
 /** Flat foam where the body cuts the water, with a darker trough round it. */
 function foamAt(cuts: readonly number[], T: number): SceneNode {
   const node = new SceneNode(),
-    trough = fill([18, 40, 52], 70),
+    trough = fill([60, 29, 47], 70),
     foam = fill(scales.foam, 220);
   for (let k = 0; k < cuts.length; k += 2) {
     const mid = (cuts[k] + cuts[k + 1]) / 2,

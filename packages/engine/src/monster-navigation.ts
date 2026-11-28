@@ -32,29 +32,87 @@ function attackPoints(building: Building): Point[] {
     }
   return points;
 }
-/** Neighbours in the muster take alternating sides of the route. The centre stays open for others. */
-function flank(id: number): number {
-  const file = id % 9;
-  return Math.ceil(file / 2) * (file % 2 ? 0.85 : -0.85);
+const packSize = 8;
+
+/** Each pack favours part of the trail. Its members take different shoulders within it. */
+function flank(town: TownState, beast: Monster): number {
+  const pack = Math.floor(beast.id / packSize), seed = town.world.seed();
+  const middle = (variation(pack ^ seed, beast.lair) - 0.5) * 3.2;
+  const shoulder = ((beast.id * 3) % packSize - 3.5) * 0.74;
+  return middle + shoulder + (variation(beast.id, seed) - 0.5) * 0.42;
 }
-/** Fit a broad front to each long stretch of the walk. Gates and narrow passes retain the ordinary route.
- * Called only when planning. Each monster then follows the same saved waypoints as any other march. */
-function spreadMarch(town: TownState, beast: Monster, path: Point[]): Point[] {
-  const side = flank(beast.id);
-  if (!side || path.length < 2) return path;
-  const route = [path[0]];
+
+function marchTrail(path: readonly Point[]): Point[] {
+  if (!path.length) return [];
+  const trail = [path[0]];
   for (let i = 1; i < path.length; ++i) {
     const from = path[i - 1], to = path[i], span = distance(from, to);
-    if (span >= 4) {
-      const offset = Math.sign(side) * Math.min(Math.abs(side), span * 0.21);
-      const lateral = scale(point(from.y - to.y, to.x - from.x), offset / span);
-      const a = add(lerp(from, to, 0.28), lateral), b = add(lerp(from, to, 0.72), lateral);
-      if (town.grid.clear(from, a, Infinity, true) && town.grid.clear(a, b, Infinity, true) &&
-          town.grid.clear(b, to, Infinity, true)) route.push(a, b);
-    }
-    route.push(to);
+    if (span < 0.01) continue;
+    const parts = Math.max(1, Math.ceil((span - 0.01) / 2.5));
+    for (let j = 1; j < parts; ++j) trail.push(lerp(from, to, j / parts));
+    trail.push(to);
   }
+  return trail;
+}
+
+/** Carry a shoulder through bends and short legs. Check a route back to the shared trail at each
+ * sample so the pack can fold into a real pass and fan out as soon as the ground opens again. */
+function spreadMarch(town: TownState, beast: Monster, path: Point[]): Point[] {
+  const trail = marchTrail(path), side = flank(town, beast);
+  if (trail.length < 3) return trail;
+  const route = [trail[0]];
+  for (let i = 1; i < trail.length - 1; ++i) {
+    const at = trail[i], next = trail[i + 1], prev = trail[i - 1];
+    const dx = next.x - prev.x, dy = next.y - prev.y, span = Math.hypot(dx, dy);
+    let foot = at;
+    if (span > 0.01) {
+      for (const width of [1, 0.65, 0.32]) {
+        const offset = side * width / span;
+        const candidate = point(at.x - dy * offset, at.y + dx * offset);
+        if (town.grid.clear(route[route.length - 1], candidate, Infinity, true) &&
+            town.grid.clear(candidate, next, Infinity, true)) {
+          foot = candidate;
+          break;
+        }
+      }
+    }
+    route.push(foot);
+  }
+  route.push(trail[trail.length - 1]);
   return route;
+}
+
+/** A few steps ahead of its neighbours, a raider eases up; a straggler hurries. Each muster band
+ * contains at most eight ids. Other gates, stragglers out of sight and fighters have no pull. */
+export function raidPackPaces(town: TownState): Map<Monster, number> {
+  const bands = new Map<number, Monster[]>(), paces = new Map<Monster, number>();
+  for (const beast of town.beasts) {
+    if (!beast.raider || beast.health <= 0 || beast.prey < 0 || !beast.path.length) continue;
+    const band = Math.floor(beast.id / packSize), members = bands.get(band);
+    if (members) members.push(beast);
+    else bands.set(band, [beast]);
+  }
+  for (const members of bands.values()) {
+    if (members.length < 2) continue;
+    for (const beast of members) {
+      const at = beast.position, aim = beast.path[0], dx = aim.x - at.x, dy = aim.y - at.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+      let lead = 0, count = 0;
+      for (const mate of members) {
+        if (mate === beast || mate.lair !== beast.lair || mate.prey !== beast.prey) continue;
+        const x = at.x - mate.position.x, y = at.y - mate.position.y;
+        if (x * x + y * y > 49) continue;
+        lead += x * dx + y * dy;
+        ++count;
+      }
+      if (count) {
+        const depth = (variation(beast.id, beast.lair) - 0.5) * 1.8;
+        paces.set(beast, Math.max(0.66, Math.min(1.25, 1 + 0.17 * (depth - lead / (len * count)))));
+      }
+    }
+  }
+  return paces;
 }
 /** Join the same wave's route near the mouth and leave it at the camp for an individual attack slot.
  * A wall or a headland between two nearby endpoints may require a short local walk. */
@@ -84,19 +142,22 @@ function approach(town: TownState, beast: Monster, target: Building, routes?: Ma
   candidates.sort((a, b) => a.score - b.score);
   for (const { at } of candidates) {
     if (distance(beast.position, at) < f(0.02)) return [];
-    if (town.grid.clear(beast.position, at, Infinity, true))
-      return spreadMarch(town, beast, [beast.position, at]);
     // A striking foot can be on the apron of a cell whose centre lies inside the wall.
     const entry = pursuitEntry(town, at);
     const end = entry === at ? [] : [at];
     const corridor = routes?.get(target.id);
-    if (corridor) {
+    if (corridor && corridor.length > 1) {
       const joined = joinMarch(town, beast.position, entry, corridor);
       if (joined.length) return spreadMarch(town, beast, [...joined, ...end]);
     }
+    if (town.grid.clear(beast.position, at, Infinity, true)) {
+      const direct = [beast.position, at];
+      if (!corridor) routes?.set(target.id, marchTrail(direct));
+      return spreadMarch(town, beast, direct);
+    }
     const path = town.grid.path(beast.position, entry, true);
     if (path.length) {
-      if (!corridor && path.length >= 2) routes?.set(target.id, path);
+      if (!corridor && path.length >= 2) routes?.set(target.id, marchTrail(path));
       return spreadMarch(town, beast, [...path, ...end]);
     }
   }
@@ -179,7 +240,7 @@ export function pursueResident(town: TownState, beast: Monster, resident: Person
     const remaining = distance(beast.position, goal), axis = sub(goal, beast.home);
     const span = Math.hypot(axis.x, axis.y);
     if (span > 1 && remaining > 1.4) {
-      const width = flank(beast.id) * Math.min(1, (remaining - 1.4) / 5) / span;
+      const width = flank(town, beast) * Math.min(1, (remaining - 1.4) / 5) / span;
       const side = add(goal, point(-axis.y * width, axis.x * width));
       if (grid.walkable(side)) waypoint = side;
     }
@@ -294,6 +355,10 @@ export function separateMonsters(town: TownState, dt: number): void {
     if (contact && distance(at, contact.position) > contactReach) continue;
     const target = beast.raider && !beast.path.length ? town.building(beast.prey) : null;
     if (target && withinWallReach(target.footprint(), beast.position) && !withinWallReach(target.footprint(), at)) continue;
+    // At a narrow mouth a small sideways shove can put the next step behind a wall and send one
+    // raider around an entirely different side of the ridge. Leave its foot in the pass instead.
+    if (beast.raider && beast.prey >= 0 && beast.path.length &&
+        !town.grid.clear(at, beast.path[0], Infinity, true)) continue;
     if (town.grid.clear(beast.position, at, Infinity, true)) beast.position = at;
   }
 }

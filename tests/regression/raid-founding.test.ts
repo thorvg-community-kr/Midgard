@@ -310,7 +310,7 @@ describe('raids against a real new game', () => {
     expect(town.chronicle.raidsRepelled).toBeGreaterThanOrEqual(run.waves.length - 1);
     expect(town.fallen).toHaveLength(0);
     expect(alive.length).toBeGreaterThanOrEqual(4);
-    // The first raid is a broad, fragile wave, with at most one leader among the swarmers.
+    // The first raid is a scouting pack, with at most one leader among the swarmers.
     expect(run.waves[0]).toMatchObject({ brutes: 0 });
     expect(run.waves[0].grunts).toBeLessThanOrEqual(1);
     expect(run.waves[0].size).toBeGreaterThanOrEqual(10);

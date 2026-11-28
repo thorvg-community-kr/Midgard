@@ -140,9 +140,12 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
   let newDayBegan = false;
   for (let left = seconds; left > 1e-9; left -= step) {
     const dt = Math.min(step, left);
+    const playDt = playSeconds === seconds ? dt : dt * (playSeconds / seconds);
+    if (this.odinAutoIn > 0 && !this.odinDirection && !this.odinPointerHeld)
+      this.odinAutoIn = Math.max(0, this.odinAutoIn - playDt);
     if (playSeconds !== seconds) {
       // The saved deadline keeps the remaining player time even when the simulation changes speed.
-      const extra = dt - dt * (playSeconds / seconds);
+      const extra = dt - playDt;
       for (const p of this.folk)
         if (waitingForAutoWork(p, this.time)) p.until += extra;
     }

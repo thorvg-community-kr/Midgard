@@ -52,7 +52,10 @@ button.addEventListener('click', () => {
   override = !(override ?? !reduced.matches);
   sync();
 });
-if (new URLSearchParams(location.search).get('view') === 'game') gameView.checked = true;
+if (new URLSearchParams(location.search).get('view') === 'game') {
+  gameView.checked = true;
+  gameView.closest('section')?.scrollIntoView();
+}
 document.querySelectorAll<HTMLInputElement>('input[name="scene"]').forEach(input => input.addEventListener('change', sync));
 for (const choice of document.querySelectorAll<HTMLSelectElement>('.work-choice')) {
   choice.addEventListener('change', () => {

@@ -14,9 +14,9 @@ export interface PortraitBackdrop {
   distant: Rgb;
 }
 const defaultClimate: Climate = { summer: 0, autumn: 0, snow: 0, frost: 0, night: 0 };
-function groundTone(terrain: Terrain, shade: number, climate: Climate, life = 0): Rgb {
+function groundTone(terrain: Terrain, shade: number, climate: Climate, life = 0, spring = false): Rgb {
   return mix(
-    groundColor(terrain, shade, climate, life),
+    groundColor(terrain, shade, climate, life, spring),
     [17, 24, 36],
     f32(clamp(climate.night ?? 0, 0, 1) * f32(0.45)),
   );
@@ -44,7 +44,9 @@ export function portraitBackdrop(
     climate = third,
     sample = (p: Point) => {
       const tile = map.cell(p);
-      return groundTone(map.terrainAt(p), tile ? tile.shade : 1, climate, shoreLife(map.camp(), p.x, p.y));
+      const terrain = map.terrainAt(p);
+      return groundTone(terrain, tile ? tile.shade : 1, climate, shoreLife(map.camp(), p.x, p.y),
+        terrain === Terrain.Water && map.springWaterAt(p));
     },
     ground = sample(position),
     center = point(f32(Math.floor(position.x) + f32(0.5)), f32(Math.floor(position.y) + f32(0.5))),

@@ -1,5 +1,6 @@
 import { Resources, resourceKeys } from './building-catalog';
 import { livingResident } from './faction';
+import { isOdin } from './odin-identity';
 import type { TownState } from './town-state';
 
 export const offeringKeys = ['water', 'bones', 'gold', 'food', 'stone'] as const;
@@ -30,7 +31,7 @@ export function offeringReason(offering: Resources): string {
 export function residentStartingLevel(town: Pick<TownState, 'folk' | 'controlFaction'>): number {
   let levels = 0, residents = 0;
   for (const person of town.folk) {
-    if (!livingResident(person, town.controlFaction)) continue;
+    if (!livingResident(person, town.controlFaction) || isOdin(person)) continue;
     levels += person.level;
     ++residents;
   }

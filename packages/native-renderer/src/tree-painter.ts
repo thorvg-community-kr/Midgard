@@ -1,3 +1,4 @@
+import { landRenewal } from '../../engine/src/purified-land';
 import { shoreLife } from './founding-ground';
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { project, add, lerp, type Point } from '../../engine/src/geometry';
@@ -37,10 +38,12 @@ export function treeAt(map: WorldMap, x: number, y: number, index: number): Tree
       lean: f(f(hash01(seed, x, y, 52 + index) - f(0.5)) * 3),
       variant: hash01(seed, x, y, 55 + index),
     };
-  const heat = map.value(Layer.Heat, tree.foot),
+  const renewal = landRenewal(map.purifiedLand, tree.foot.x, tree.foot.y);
+  const originalHeat = map.value(Layer.Heat, tree.foot);
+  const heat = originalHeat + (.44 - originalHeat) * renewal,
     pick = hash01(seed, x, y, 53 + index),
     terrain = map.at(x, y).terrain;
-  const life = tree.shoreLife = shoreLife(map.camp(), tree.foot.x, tree.foot.y);
+  const life = tree.shoreLife = Math.max(shoreLife(map.camp(), tree.foot.x, tree.foot.y), renewal);
   if (terrain === Terrain.Frost) tree.kind = TreeKind.SnowySpruce;
   else if (terrain === Terrain.Ash || pick < .19 * (1 - life) || pick < ease(f(0.55), f(0.66), heat)) tree.kind = TreeKind.Snag;
   else if (pick < ease(f(0.33), f(0.25), heat)) tree.kind = TreeKind.SnowySpruce;

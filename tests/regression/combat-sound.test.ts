@@ -29,6 +29,7 @@ function fakeApp() {
     monsters: Monster[] = [],
     town = {
       hits: () => hits,
+      map: () => ({ seed: () => 5 }),
       monsters: () => monsters,
       person: () => null,
       fallen: [],
@@ -94,6 +95,21 @@ function fakeApp() {
 const cuesOf = (sounds: Sound[]) => sounds.map((s) => s.cue);
 
 describe('combat sound: blows by weapon shape', () => {
+  it('varies the pitch at contact and gives a heavy blow a lower register', () => {
+    const play = () => {
+      const { hit, frame } = fakeApp();
+      hit({ damage: 1 });
+      hit({ damage: 1 });
+      const [a, b] = frame();
+      hit({ damage: 1, crit: true });
+      const [heavy] = frame();
+      expect(a.pitch).not.toBe(b.pitch);
+      expect(heavy.pitch).toBeLessThan(Math.min(a.pitch, b.pitch));
+      expect(heavy.gain).toBeGreaterThan(a.gain);
+      return [a.pitch, b.pitch, heavy.pitch];
+    };
+    expect(play()).toEqual(play());
+  });
   it('maps each strike to its own cue and keeps the existing single-target cues', () => {
     const { hit, frame } = fakeApp();
     hit({ strike: StrikeKind.Cleave });

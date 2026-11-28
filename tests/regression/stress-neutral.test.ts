@@ -10,7 +10,9 @@ import { point, distance } from '../../packages/engine/src/geometry';
 import { updateStress, stressPolicy } from '../../packages/engine/src/stress-control';
 import { defect } from '../../packages/engine/src/neutral-settlements';
 import { canControl } from '../../packages/engine/src/faction';
-import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
+import { encodeTown, encodeTownPayload, decodeTown } from '../../packages/engine/src/save-game';
+import { sealSave } from '../../packages/engine/src/save-archive';
+import { applyCharacter, characterPreset } from '../../packages/engine/src/character-preset';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 
 function fixture(withDungeons = true) {
@@ -75,6 +77,70 @@ function abandonedSettlement() {
 }
 
 describe('stress recovery and independent settlements', () => {
+  it('keeps gods free of fatigue during a shift and after a death in their settlement', () => {
+    const { town, p, camp } = fixture(false);
+    const god = town.makePerson(Role.Resident, Calling.Settler, camp.door(), Race.God);
+    const giant = town.makePerson(Role.Resident, Calling.Settler, camp.door(), Race.Giant);
+    town.folk.push(god, giant);
+    town.orderStop(town.folk.map(person => person.id));
+    expect(god.stress).toBe(0);
+    god.stress = 1;
+    god.rest = 0;
+    giant.stress = p.stress = 0;
+    town.advance(5);
+    expect(god.rest).toBe(1);
+    expect(god.hydration).toBeLessThan(1);
+    expect(p.stress).toBeGreaterThan(0);
+    const before = giant.stress;
+    town.killResident(p, 'Fell in battle');
+    expect(giant.stress).toBeGreaterThan(before);
+    expect(god.stress).toBe(0);
+    expect(town.updateStress(god, 1)).toBe(false);
+    expect(canControl(god)).toBe(true);
+  });
+  it('restores a god who was on an involuntary fatigue break in an older save', () => {
+    const { town, p, camp } = fixture(false);
+    const destination = point(14, 14);
+    town.orderMove([p.id], destination);
+    p.path = [];
+    p.stress = 0.9;
+    p.stressRecovery = p.recoveringRest = true;
+    p.lastBreakdownAt = town.time;
+    p.breaking = 0.5;
+    p.activity = Activity.Sleeping;
+    p.target = camp.id;
+    const bytes = Buffer.from(encodeTownPayload(town));
+    // The old record has the same layout. Change only the race after the name, role and calling.
+    const key = Buffer.concat([Buffer.from(p.name), Buffer.from([p.role, p.calling, Race.Human])]);
+    const offset = bytes.indexOf(key);
+    expect(offset).toBeGreaterThan(-1);
+    bytes[offset + key.length - 1] = Race.God;
+    const load = (data: string) => decodeTown(data, map => new Town(map, 96, false, true));
+    const loaded = load(sealSave(bytes)), god = loaded.person(p.id)!;
+    expect(god).toMatchObject({
+      race: Race.God, rest: 1, stress: 0, stressRecovery: false, recoveringRest: false,
+      lastBreakdownAt: -1, breaking: 0, activity: Activity.Idle, task: Activity.Moving,
+    });
+    for (let i = 0; i < 120 && distance(god.position, destination) > 0.05; i++) loaded.advance(0.1);
+    expect(distance(god.position, destination)).toBeLessThanOrEqual(0.05);
+    loaded.orderMove([god.id], camp.door());
+    expect(load(encodeTown(loaded)).person(god.id)).toMatchObject({ stress: 0, task: Activity.Moving });
+  });
+  it('clears fatigue when a resident becomes a god while preserving recovery from an injury', () => {
+    const { p } = fixture(false);
+    p.stress = 0.9;
+    p.stressRecovery = p.recoveringHealth = true;
+    p.health = 0.3;
+    p.activity = Activity.Sleeping;
+    expect(applyCharacter(p, { ...characterPreset(p), race: Race.God })).toBe(true);
+    expect(p).toMatchObject({
+      health: 0.3, stress: 0, stressRecovery: false, recoveringHealth: true, activity: Activity.Sleeping,
+    });
+    expect(applyCharacter(p, { ...characterPreset(p), race: Race.Human })).toBe(true);
+    expect(p.stress).toBe(0);
+    p.stress = 0.4;
+    expect(p.stress).toBeCloseTo(0.4);
+  });
   it('founds an independent camp on a map without dungeons', () => {
     const { town, p, camp } = fixture(false);
     defect.call(town, p);

@@ -159,8 +159,7 @@ export function founderPortrait(index: 0 | 1): FounderPortrait {
     },
     build = (who: Likeness): { figure: SceneNode; rig: FaceRig; expression: Expression } => {
       const expression = expressionOf(who, Mood.Content),
-        // No flush on the cheeks here: the two have only just drawn breath.
-        head = drawHead(who, { ...portraitFinish, pale: true }, expression),
+        head = drawHead(who, portraitFinish, expression),
         outfit = callingOutfit(Calling.Settler, 0, who.wool ?? null),
         bust = drawBust(
           who,

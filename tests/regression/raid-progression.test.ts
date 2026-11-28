@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { dungeonThreat, raidMight, raidMuster, raidShape, RaidKind, seatVolley, siegeMonsterLevel, threatWeeks } from '../../packages/engine/src/raid-progression';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
-import { applyMonsterBalance, raidRewardHealth, rankRules } from '../../packages/engine/src/monster-ranks';
+import { applyMonsterBalance, hardenRaider, raidRewardHealth, rankRules } from '../../packages/engine/src/monster-ranks';
 import { Calling, Monster, Role } from '../../packages/engine/src/person';
 import { monsterBite } from '../../packages/engine/src/town-monsters';
+import { combatItem } from '../../packages/engine/src/equipment';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { point } from '../../packages/engine/src/geometry';
@@ -116,24 +117,58 @@ describe('weekly dungeon pressure', () => {
     fighter.calling = Calling.Bard;
     expect(blow()).toBeCloseTo(plainBlow);
   });
-  it('lets an unarmed founder defeat even the leader of a delayed first raid with one ordinary blow', () => {
-    const town = new Town(5, 32, false), seat = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
-    seat.village = 0;
-    town.placed.push(seat);
+  it.each([5, 29, 83])('gives an opening scout five ordinary hits against both founder loadouts (seed %s)', seed => {
+    const town = new Town(seed, 48);
+    expect(town.place(Structure.Camp, town.map().camp(), 0)).toBe(true);
+    town.completeConstruction();
+    const camp = town.camp()!;
+    const gate = town.map().dungeons().findIndex(d => d.kind === DungeonKind.Cave);
+    town.map().dungeons()[gate].discovered = true;
+    town.open[gate] = 1;
+    town.summonRaid(RaidKind.Pack, [gate]);
+    town.roll = () => 0.99; // Resolve successful ordinary blows without crits or active skills.
+    const scouts = town.beasts.filter(m => m.raider);
+    for (const [index, item] of [null, 'camp-shovel'].entries()) {
+      const founder = town.people().find(p => p.role === Role.Resident && (combatItem(p)?.id ?? null) === item)!;
+      expect(founder.level).toBe(1);
+      const scout = scouts[index];
+      expect(scout).toMatchObject({ rank: MonsterRank.Swarmer, level: 1 });
+      const full = scout.health;
+      for (let hit = 1; hit < 5; ++hit) {
+        town.strike(founder, scout);
+        expect(scout.health).toBeCloseTo(full - hit);
+        expect(scout.health).toBeGreaterThan(0);
+      }
+      town.strike(founder, scout);
+      expect(scout.health).toBeLessThanOrEqual(0);
+    }
+    const scout = scouts[2], breed = breedOf(town.world.dungeons()[gate].kind);
+    const oldBite = breed.bite * 0.2 * rankRules.swarmerStrength * raidMuster.swarmBite;
+    const founder = town.people().find(p => p.role === Role.Resident && !combatItem(p))!;
+    const before = founder.health;
+    monsterBite(town, scout, founder, breed);
+    expect(before - founder.health).toBeCloseTo(oldBite / 2, 7);
+    scout.ready = 0;
+    scout.prey = camp.id;
+    scout.position = camp.footprint().closestPoint(scout.position);
+    town.wreck(scout, 0);
+    expect(1 - camp.health).toBeCloseTo(oldBite / 8, 7);
+  });
+  it('keeps the first muster at scouting strength even when a brute raid was delayed to day 45', () => {
+    const town = new Town(5, 32, false), camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
+    camp.village = 0;
+    town.placed.push(camp);
     town.foundSettlement(0);
     const gate = town.map().dungeons().findIndex(d => d.kind !== DungeonKind.GiantHall);
     town.map().dungeons()[gate].discovered = true;
     town.open[gate] = 1;
     town.days = 45;
     town.summonRaid(RaidKind.Brutes, [gate]);
-    const founder = town.makePerson(Role.Resident, Calling.Settler, seat.door());
     const raiders = town.beasts.filter(m => m.raider);
     expect(raiders.some(m => m.rank === MonsterRank.Brute)).toBe(true);
     for (const m of raiders) {
       expect(m.level).toBe(1);
-      expect(m.health).toBeLessThanOrEqual(town.blowStrength(founder));
-      town.strike(founder, m);
-      expect(m.health).toBeLessThanOrEqual(0);
+      expect(Math.ceil(m.vigor)).toBe(5);
     }
   });
   it('recognises a wounded raider from before levels were saved by its full health', () => {
@@ -144,6 +179,8 @@ describe('weekly dungeon pressure', () => {
     applyMonsterBalance(raider);
     expect(raider.vigor).toBeCloseTo(10.4);
     expect(raider.health).toBeCloseTo(1.04);
+    hardenRaider(raider);
+    expect(raider.health / raider.vigor).toBeCloseTo(0.1);
     expect(raidRewardHealth(raider)).toBeCloseTo(8);
   });
   it('applies the weekly increase to actual spawned dungeon raiders', () => {
@@ -162,12 +199,6 @@ describe('weekly dungeon pressure', () => {
     const opening = town.monsters().length,
       scout = town.monsters()[0];
     expect(scout.level).toBe(1);
-    const settler = town.makePerson(Role.Resident, Calling.Settler, scout.position);
-    expect(town.blowStrength(settler)).toBe(1);
-    for (const raider of town.monsters()) {
-      town.strike(settler, raider);
-      expect(raider.health).toBeLessThanOrEqual(0);
-    }
     town.beasts = [];
     town.days = 7;
     town.summonRaid(RaidKind.Pack);
@@ -177,8 +208,8 @@ describe('weekly dungeon pressure', () => {
     const swarmer = town.monsters()[0];
     expect(swarmer.rank).toBe(MonsterRank.Swarmer);
     expect(swarmer.level).toBe(2);
-    expect(swarmer.strength).toBeCloseTo(0.2 * 1.08 * rankRules.swarmerStrength * raidMuster.swarmBite, 4);
-    expect(swarmer.health).toBeCloseTo(breedOf(lair.kind).health * 0.312 * 1.32 * rankRules.swarmerHealth, 3);
+    expect(swarmer.strength).toBeCloseTo(0.1 * 1.08 * rankRules.swarmerStrength * raidMuster.swarmBite, 4);
+    expect(swarmer.health).toBeCloseTo(4 + breedOf(lair.kind).health * 0.312 * 1.32 * rankRules.swarmerHealth, 3);
     swarmer.health = Math.fround(swarmer.vigor * 0.4);
     town.days = 35;
     const saved = decodeTown(encodeTown(town), map => new Town(map, 32, false, true));

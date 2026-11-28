@@ -1,6 +1,7 @@
+import { landRenewal, type PurifiedRegion } from './purified-land';
 import { add, sub, scale, point, length, distance, normalized, rotated, lerp, segmentDistance, cubic, type Point } from './geometry';
 import { clamp, f32 as toFloat32, hash01, lround, remainder, u32 } from './numeric';
-import { DungeonKind, Giant, Layer, Region, Terrain, Volcano, World, unsafeGround, isStone, isWater, lavaFloor, lavaLevel, makeTile, volcanicCrest, volcanoFoot, type Dungeon, type River, type Sight, type Tile, type TileCoord } from './world-types';
+import { DungeonKind, Giant, Layer, Region, Terrain, Volcano, World, unsafeGround, isStone, isWater, lavaFloor, lavaLevel, makeTile, springSaturation, springWaterLevel, volcanicCrest, volcanoFoot, type Dungeon, type River, type Sight, type Tile, type TileCoord } from './world-types';
 import { boneRelief, fireSeam, iceShelf, landShift } from './first-land';
 import { placeDungeons } from './dungeon-sites';
 import { copyNative } from './native-copy';
@@ -225,7 +226,8 @@ export function wildTrees(map: WorldMap, x: number, y: number): number {
 }
 export function treePosition(map: WorldMap, x: number, y: number, index: number): Point { return point(f32(f32(x + f32(.2)) + f32(hash01(map.seed(), x, y, 30 + index) * f32(.6))), f32(f32(y + f32(.2)) + f32(hash01(map.seed(), x, y, 40 + index) * f32(.6)))); }
 export const worldName = (world: World): string => ['Asgard', 'Vanaheim', 'Alfheim', 'Jotunheim', 'Svartalfheim', 'Niflheim', 'Muspelheim', 'Helheim'][world] || '';
-let lastGenerated: { seed: number; width: number; height: number; map: WorldMap } | undefined;
+let lastGenerated: { seed: number; width: number; height: number; spread: boolean; map: WorldMap } | undefined;
+const untouchedLand: readonly PurifiedRegion[] = [];
 const noDrifts: ReadonlySet<number> = new Set();
 // Faction views share terrain tiles, including changes to individual boulders.
 const miningChanges = new WeakMap<Tile[], { revision: number; rows: number[] }>();
@@ -235,6 +237,9 @@ export class WorldMap {
     columns = 0;
     rows = 0;
     mapSeed = 0;
+    /** Rebuilt from sealed dungeons when a town is loaded. */
+    restoredSoil?: readonly PurifiedRegion[];
+    get purifiedLand(): readonly PurifiedRegion[] { return this.restoredSoil ?? untouchedLand; }
     origin: TileCoord = { x: 0, y: 0 };
     tiles: Tile[] = [];
     get miningRevision(): number { return miningChanges.get(this.tiles)?.revision ?? 0; }
@@ -285,6 +290,10 @@ export class WorldMap {
         const a = this.sample(layer, i, j), b = this.sample(layer, f32(i + 1), j), c = this.sample(layer, i, f32(j + 1)), d = this.sample(layer, f32(i + 1), f32(j + 1));
         return f32(f32((f32(a + f32((f32(b - a)) * fx))) * (f32(1 - fy))) + f32((f32(c + f32((f32(d - c)) * fx))) * fy));
     }
+    springWaterAt(p: Point): boolean {
+        const moisture = this.value(Layer.Moisture, p);
+        return moisture > springSaturation && springWaterLevel(this.value(Layer.Land, p), this.value(Layer.Elevation, p), moisture) > 0;
+    }
     terrainAt(p: Point): Terrain {
         if (this.ymir?.covers(p) || this.fire?.covers(p))
             return Terrain.Mountain;
@@ -311,9 +320,9 @@ export class WorldMap {
         if (elevation > f32(.7))
             return Terrain.Rock;
         if (heat > f32(.62) && moisture < f32(.5))
-            return Terrain.Ash;
+            return this.purifiedLand.length && landRenewal(this.purifiedLand,p.x,p.y)>.22 ? Terrain.Meadow : Terrain.Ash;
         if (heat < f32(.25))
-            return Terrain.Frost;
+            return this.purifiedLand.length && landRenewal(this.purifiedLand,p.x,p.y)>.22 ? Terrain.Meadow : Terrain.Frost;
         if (moisture > f32(.54))
             return Terrain.Forest;
         return moisture < f32(.38) ? Terrain.Meadow : Terrain.Grass;
@@ -395,19 +404,19 @@ export class WorldMap {
         if (site.discovered)
             found.push(i);
     } return found; }
-    static generate(seed: number, width = 176, height = 176): WorldMap {
+    static generate(seed: number, width = 176, height = 176, spread = false): WorldMap {
         // The title, a new game and the map editor each ask for the launch seed's world.
-        if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height)
+        if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height && lastGenerated.spread === spread)
             return copyNative(lastGenerated.map);
-        const map = WorldMap.generateFresh(seed, width, height);
-        lastGenerated = { seed, width, height, map: copyNative(map) };
+        const map = WorldMap.generateFresh(seed, width, height, spread);
+        lastGenerated = { seed, width, height, spread, map: copyNative(map) };
         return map;
     }
     /** Warm the ordinary generation cache without holding the browser's main thread for seconds. */
-    static async prepare(seed: number, width = 176, height = 176): Promise<void> {
-        if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height)
+    static async prepare(seed: number, width = 176, height = 176, spread = false): Promise<void> {
+        if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height && lastGenerated.spread === spread)
             return;
-        const generation = WorldMap.generateMap(seed, width, height), lattices = new Map<number, NoiseLattice>();
+        const generation = WorldMap.generateMap(seed, width, height, spread), lattices = new Map<number, NoiseLattice>();
         let step: IteratorResult<void, WorldMap>;
         do {
             const until = performance.now() + 8, previous = generationNoiseLattices;
@@ -421,13 +430,13 @@ export class WorldMap {
             if (!step.done) await new Promise<void>((resolve) => setTimeout(resolve, 0));
         } while (!step.done);
         // The prepared map is private; callers receive independent value copies through generate().
-        lastGenerated = { seed, width, height, map: step.value };
+        lastGenerated = { seed, width, height, spread, map: step.value };
     }
-    private static generateFresh(seed: number, width: number, height: number): WorldMap {
+    private static generateFresh(seed: number, width: number, height: number, spread: boolean): WorldMap {
         const previous = generationNoiseLattices;
         generationNoiseLattices = new Map();
         try {
-            const generation = WorldMap.generateMap(seed, width, height);
+            const generation = WorldMap.generateMap(seed, width, height, spread);
             let step = generation.next();
             while (!step.done) step = generation.next();
             return step.value;
@@ -435,7 +444,7 @@ export class WorldMap {
             generationNoiseLattices = previous;
         }
     }
-    private static *generateMap(seed: number, width: number, height: number): Generator<void, WorldMap> {
+    private static *generateMap(seed: number, width: number, height: number, spread: boolean): Generator<void, WorldMap> {
         const map = new WorldMap();
         map.columns = width;
         map.rows = height;
@@ -541,7 +550,7 @@ export class WorldMap {
         yield;
         map.carveLava();
         yield;
-        yield* map.finishGeneration();
+        yield* map.finishGeneration(spread);
         return map;
     }
     private carveLava(): void {
@@ -612,7 +621,7 @@ export class WorldMap {
         }
     }
     /** A horseshoe rises inland of the founding shore. Its arms turn back to the water on either side. */
-    private raiseFoundingRidges(): void {
+    private raiseFoundingRidges(): Point[] {
         const camp = this.camp(), fromShore = normalized(sub(camp, this.ymir!.center()));
         // Where the shore bends, aim the rear of the bowl at the mainland so both passes come out on land.
         let inland = fromShore, leastWater = Infinity;
@@ -695,8 +704,76 @@ export class WorldMap {
                 }
             }
         }
+        return [[leftWidth, leftPass], [rightWidth, rightPass]].map(([width, angle]) =>
+            add(camp, add(scale(inland, 1.5 * depth * Math.cos(angle)), scale(across, 1.5 * width * Math.sin(angle)))));
     }
-    private *finishGeneration(): Generator<void> {
+    /** A spring fills a small hollow beside the founders. Its dry bank keeps the blood tide and river outside. */
+    private carveFoundingLake(exits: Point[]): void {
+        const camp = this.camp(), inland = normalized(sub(camp, this.ymir!.center()));
+        const compact = Math.min(this.columns, this.rows) < 64;
+        const long = compact ? 1.8 : 2.6, short = compact ? 1.25 : 1.75;
+        let margin = Math.ceil(long * 1.45), bank = false, best: Point | undefined, lowest = Infinity;
+        // A thin peninsula may have no dry clearing wide enough. Widen its nearest dry shoulder just enough for a bank.
+        for (const [widen, reach] of [[false, 13], [true, 13], [true, 16]] as const) {
+            if (widen) margin = Math.ceil(long + 2.45);
+            for (let dy = -reach; dy <= reach; ++dy) for (let dx = -reach; dx <= reach; ++dx) {
+                const range = Math.hypot(dx, dy);
+                if (range < 7 || range > reach) continue;
+                const x = this.origin.x + dx, y = this.origin.y + dy;
+                if (!this.inside(x - margin, y - margin) || !this.inside(x + margin, y + margin)) continue;
+                const center = point(x + .5, y + .5);
+                if (exits.some(exit => segmentDistance(center, camp, exit) < long + 2.3)) continue;
+                if (widen && (isWater(this.at(x, y).terrain) || unsafeGround(this.at(x, y).terrain) ||
+                    this.stream.path.some((p, k) => k > 0 && this.stream.width[k] > 0 && this.stream.width[k - 1] > 0 &&
+                        segmentDistance(center, this.stream.path[k - 1], p) < margin + this.stream.width[k] / 2))) continue;
+                // Prefer the two flanks. Leave the camp's building plots and the inland road clear.
+                let cost = Math.abs(range - 8) + .8 * Math.abs(dx * inland.x + dy * inland.y - 1);
+                for (let j = -margin; j <= margin && cost < lowest; ++j) for (let i = -margin; i <= margin; ++i) {
+                    if (Math.hypot(i, j) > (widen ? margin + .5 : long + 1.15)) continue;
+                    const p = point(x + i + .5, y + j + .5), tile = this.at(x + i, y + j);
+                    if ((!widen && isWater(tile.terrain)) || this.ymir!.covers(p) || this.fire?.covers(p)) { cost = Infinity; break; }
+                    if (isWater(tile.terrain)) cost += 40;
+                    else if (unsafeGround(tile.terrain) || this.value(Layer.Land, p) < .15) cost += 12;
+                    else if (tile.terrain === Terrain.Rock) cost += 4;
+                    else if (tile.trees) cost += .7;
+                }
+                if (cost < lowest) { lowest = cost; best = center; }
+            }
+            if (best) { bank = widen; break; }
+        }
+        if (!best) return;
+        const stride = this.columns * 2 + 1, left = Math.floor(best.x) - margin, top = Math.floor(best.y) - margin;
+        const right = left + 2 * margin + 1, bottom = top + 2 * margin + 1;
+        for (let j = top * 2; j <= bottom * 2; ++j) for (let i = left * 2; i <= right * 2; ++i) {
+            const dx = i / 2 - best.x, dy = j / 2 - best.y;
+            const at = j * stride + i;
+            if (bank) {
+                const lip = smooth(clamp((long + 2.45 - Math.hypot(dx, dy)) / .7, 0, 1));
+                const land = this.layers[Layer.Land], height = this.layers[Layer.Elevation];
+                land[at] += Math.max(.28 - land[at], 0) * lip;
+                height[at] += Math.max(.42 - height[at], 0) * lip;
+            }
+            const along = (dx - dy) * Math.SQRT1_2 / long, across = (dx + dy) * Math.SQRT1_2 / short;
+            const radius = Math.hypot(along, across + .19 * along * along) + .05 * along;
+            if (radius >= 1.45) continue;
+            const fill = smooth(clamp((1.45 - radius) / .42, 0, 1));
+            const blend = (layer: Layer, target: number) => {
+                const data = this.layers[layer];
+                data[at] += (target - data[at]) * fill;
+            };
+            blend(Layer.Land, Math.max(.42, this.layers[Layer.Land][at]));
+            blend(Layer.Elevation, .085 + .215 * radius * radius);
+            blend(Layer.Moisture, springSaturation + .4);
+            blend(Layer.Ridge, -.2);
+            blend(Layer.Heat, .43);
+        }
+        for (let y = top; y < bottom; ++y) for (let x = left; x < right; ++x) {
+            const tile = this.at(x, y);
+            tile.terrain = this.terrainAt(point(x + .5, y + .5));
+            tile.wild = tile.trees = wildTrees(this, x, y);
+        }
+    }
+    private *finishGeneration(spread: boolean): Generator<void> {
         const width = this.columns, height = this.rows, seed = this.mapSeed, heart = this.ymir!.center();
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
@@ -753,7 +830,7 @@ export class WorldMap {
                 found = nearest < 3.4028234663852886e38;
             }
         this.origin = best;
-        this.raiseFoundingRidges();
+        this.carveFoundingLake(this.raiseFoundingRidges());
         for (let y = f32(best.y - 2); y <= f32(best.y + 2); y++)
             for (let x = f32(best.x - 2); x <= f32(best.x + 2); x++)
                 if (this.inside(x, y))
@@ -763,7 +840,7 @@ export class WorldMap {
             for (let x = f32(origin.x - 3); x < f32(f32(origin.x + Giant.size) + 3); x++)
                 if (this.inside(x, y))
                     this.at(x, y).trees = this.at(x, y).wild = 0;
-        placeDungeons(this, this.sites, best);
+        placeDungeons(this, this.sites, best, spread);
         this.revealStart();
         if (this.sites.length)
             this.sites[0].discovered = true;

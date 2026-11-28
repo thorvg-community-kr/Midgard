@@ -2,6 +2,7 @@ import type { Scene } from '@thorvg/webcanvas';
 import { Key } from '../../../../packages/native-ui/src/types';
 import type { Activity, Person } from '../../../../packages/engine/src/person';
 import type { Building } from '../../../../packages/engine/src/town-models';
+import type { CombatScenario } from './combat-simulator';
 import type { Sound, Ambience } from '../../../../packages/native-audio/src/sound-types';
 export type { Sound, Ambience } from '../../../../packages/native-audio/src/sound-types';
 
@@ -12,7 +13,7 @@ export interface Point {
 export interface Camera extends Point {
   zoom: number;
 }
-export type SceneId = 'Title' | 'Game' | 'CharacterStudio' | 'MapEditor';
+export type SceneId = 'Title' | 'Game' | 'CharacterStudio' | 'MapEditor' | 'CombatSimulator';
 export type AppEventType =
   'PointerDown' | 'PointerUp' | 'PointerMove' | 'Wheel' | 'KeyDown' | 'KeyUp' | 'Text' | 'PointerCancel' | 'Gesture';
 export interface AppEvent {
@@ -31,6 +32,7 @@ export interface AppEvent {
   gesture?: { dx: number; dy: number; scale: number };
   /** The physical key of a key event (`KeyboardEvent.code`), the same on every keyboard layout. */
   code?: string;
+  repeat?: boolean;
 }
 export interface Property {
   id: string;
@@ -57,6 +59,7 @@ export interface Application {
   setTouchInput?(enabled: boolean): void;
   /** Whether an editable control owns text input. A point also has to hit that control. */
   takesTyping?(at?: Point): boolean;
+  combatStatus?(): { residents: number; monsters: number; paused: boolean };
   event(event: AppEvent): void;
   properties(): Property[];
   property(id: string, value: number): boolean;
@@ -74,6 +77,7 @@ export interface LaunchOptions {
   saveFile: string;
   mapEditor: boolean;
   studio: boolean;
+  combatScenario?: CombatScenario;
   buildingStudio: boolean;
   demo: boolean;
   raid: boolean;
@@ -131,7 +135,7 @@ export interface Preview {
 }
 export interface SceneServices {
   createApplication(options: LaunchOptions): Application;
-  createPreview(seed: number): Preview;
+  createPreview(seed: number, spreadDungeons?: boolean): Preview;
   loadPreview(preview: Preview, path: string): boolean;
   createSound(): NativeSound;
   exists(path: string): boolean;

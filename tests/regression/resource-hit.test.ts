@@ -181,11 +181,12 @@ function expectGrounded(paint: SceneNode, pivot: { x: number; y: number }) {
   expect(m[4]).toBe(1);
 }
 
-it('draws building dust from a productive stroke and releases it after the puff has dispersed', () => {
+it.each(['wall', 'road'] as const)('draws dust at a productive %s contact and clears it when dispersed', (surface) => {
   const v = fixture(true);
   try {
     const event = v.contact(TreeWorkKind.Hammer);
-    event.wall = v.foot;
+    if (surface === 'road') event.road = true;
+    else event.wall = v.foot;
     v.town.timberEvents.push(event);
     const before = v.draw(0.99, 0, 0);
     expect(v.draw(1.10, 0, 0)).not.toBe(before);
@@ -193,7 +194,7 @@ it('draws building dust from a productive stroke and releases it after the puff 
     expect(v.draw(1.55, 0, 0)).toBe(before);
     expect(hasResourceHits(v.state)).toBe(false);
     v.state.reducedMotion = true;
-    v.town.timberEvents.push({ ...v.contact(TreeWorkKind.Hammer, 2), wall: v.foot });
+    v.town.timberEvents.push({ ...event, ...v.contact(TreeWorkKind.Hammer, 2) });
     expect(v.draw(2.10, 0, 0)).toBe(before);
   } finally {
     v.dispose();
@@ -313,6 +314,7 @@ it('keeps distant remembered foliage at rest and resumes its wind when seen or a
     const s = v.state, remembered = v.target();
     const visible = s.rowCanopies[v.row].find((tree) => tree !== remembered)!;
     s.fogged = true;
+    s.mistLifted = false;
     s.view.zoom = 0.5;
     swayTrees(s, 0.8, 1);
     expect(remembered.matrix).not.toEqual(identity);

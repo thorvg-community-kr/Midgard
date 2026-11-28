@@ -63,6 +63,7 @@ const intersects = (a: TileRegion, b: TileRegion) =>
 
 const terrainSettle = 0.15;
 export class WorldRenderer extends WorldRendererState {
+  private purifiedCount = 0;
   private groundViewport?: GroundViewport;
   private framesSinceCollection = 0;
   private readonly picker = new WorldPicker(this);
@@ -251,6 +252,9 @@ export class WorldRenderer extends WorldRendererState {
     preview: Preview,
     selected: readonly number[] = [],
   ): void {
+    const count = town.world.purifiedLand.length;
+    if (count !== this.purifiedCount || (count > 0 && this.pickedTown !== town)) this.invalidateMap();
+    this.purifiedCount = count;
     this.picker.beginFrame();
     this.pickedTown = town;
     resize(this, width, height);

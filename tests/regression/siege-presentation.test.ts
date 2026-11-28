@@ -154,7 +154,9 @@ function harness(town: Town, options: { reduced?: boolean; width?: number; heigh
 describe('outdoor siege presentation', () => {
   it('keeps the view on the battlefield when the dungeon falls and shows the guardian there', () => {
     const { town, gate } = attackers([Calling.Warrior, Calling.Ranger, Calling.Mage], 12);
-    const h = harness(town), camera = [h.app.camera.x, h.app.camera.y];
+    const h = harness(town), campView = h.app.camera;
+    const gateCenter = lairOf(town.map().dungeons()[gate]), battlefield = project(gateCenter.x, gateCenter.y);
+    h.app.camera = new Camera(battlefield.x, battlefield.y, campView.zoom);
     try {
       for (let step = 0; step < 200 && !town.sieges[gate]; step++) h.frame();
       expect(town.sieges[gate]?.health).toBeGreaterThan(0);
@@ -164,7 +166,11 @@ describe('outdoor siege presentation', () => {
       expect(h.ids()).toContain('guardian-status');
       expect(h.ids()).not.toContain('expedition-result-panel');
       expect(town.realmActive()).toBe(false);
-      expect([h.app.camera.x, h.app.camera.y]).toEqual(camera);
+      expect([h.app.camera.x, h.app.camera.y]).toEqual([battlefield.x, battlefield.y]);
+      h.app.camera = campView;
+      h.draw();
+      expect(h.ids()).not.toContain('guardian-status');
+      expect(h.ids()).toContain('auto-pause');
     } finally { h.dispose(); }
   });
   it('pairs the on-screen guardian with its own countdown and warns about both simultaneous summons', () => {

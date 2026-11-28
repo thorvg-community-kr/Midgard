@@ -1,6 +1,6 @@
 import type { Point } from '../../engine/src/geometry';
 
-/** The last living inlet follows two folds of ground along the founding shore. */
+/** Living grass follows two folds of ground along the founding shore. */
 export function shoreLife(camp: Point, x: number, y: number): number {
   const dx = x - camp.x, dy = y - camp.y;
   const along = (dx - dy) * .7071, inland = (dx + dy) * .7071;

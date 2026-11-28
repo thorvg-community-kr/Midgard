@@ -454,6 +454,7 @@ it('drops a discovered road and landmark from selection geometry as sight leaves
   const v = fixture(1, true);
   try {
     v.s.fogged = true;
+    v.s.mistLifted = false;
     v.s.currentVisibility.reset(32, 32);
     const eye = point(3, 3);
     v.s.currentVisibility.assign([{ center: eye, radius: 6 }]);

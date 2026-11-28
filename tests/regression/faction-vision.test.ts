@@ -11,6 +11,8 @@ import type { Town } from '../../packages/engine/src/town';
 it('neutral residents, camps and torches do not reveal player fog, while player sight can still reveal them', () => {
   const state = new WorldRendererState(),
     map = new WorldMap();
+  // The game has no fog of war; its machinery is switched on to be checked.
+  state.mistLifted = false;
   map.columns = map.rows = 100;
   const player = new Person(0, 'Player', Role.Resident, Calling.Settler, Race.Human, 5, point(10, 10));
   const neutral = new Person(1, 'Neutral', Role.Resident, Calling.Settler, Race.Human, 7, point(80, 80));
@@ -50,6 +52,7 @@ it('shows the map lettering only while its ground is visible at overview zoom', 
   const map = WorldMap.generate(5), at = map.nameLabel()!, state = new WorldRendererState();
   state.measureText = () => ({ x: 0, y: 0, w: 210, h: 42 });
   state.fogged = true;
+  state.mistLifted = false;
   state.currentVisibility.reset(map.width(), map.height());
   state.currentVisibility.assign([{ center: at, radius: 8.5 }]);
   paintMapName(state, map, .45);

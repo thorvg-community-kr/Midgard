@@ -1,3 +1,4 @@
+import { isOdin } from '../../engine/src/odin-identity';
 // The street figure's clothes, one wardrobe per calling; the portrait bust shares its colours.
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { Calling, type Person } from '../../engine/src/person';
@@ -33,11 +34,14 @@ function brooch(sprite: SceneNode, at: [number, number], size: number): void {
 }
 /** The wardrobe follows the calling a person holds now, never a colour saved with a look. */
 export interface Wardrobe {
+  odin?: boolean;
   calling: Calling;
   cloth: Rgb;
   trim: Rgb;
 }
 export function wardrobeOf(person: Person): Wardrobe {
+  if (isOdin(person))
+    return {calling:person.calling, cloth:[61,87,121], trim:[212,176,105], odin:true};
   const outfit = callingOutfit(person.calling, person.look, likenessOf(person).wool);
   return { calling: person.calling, cloth: rgb(outfit.cloth), trim: rgb(outfit.trim) };
 }
@@ -122,7 +126,10 @@ export function garmentBack(
   const { calling, cloth, trim } = wardrobe,
     top = -height,
     shoulder = width * 0.55;
-  if (calling === Calling.Bard) {
+  if (wardrobe.odin) {
+    cloak = shorePart('cloak', {wool:cloth,fold:[38,55,82],pin:trim}, -width*2.3, top, width*3.05, height);
+    sprite.add(cloak);
+  } else if (calling === Calling.Bard) {
     cloak = shorePart('cloak', { wool: [73, 58, 120], fold: saga.dusk, pin: trim },
       -width * 2.3, top, width * 2.55, height - 1.5);
     sprite.add(cloak);

@@ -102,13 +102,33 @@ export class Person {
   attackPerson = -1;
   workField = -1;
   activity = Activity.Idle; target = -1; until = 0; inside = false; ordered = false; task = Activity.Idle; taskSite = -1;
-  food = f32(.8); rest = f32(.9); health = 1; home = -1; job = -1; bed = -1; autoMode = true;
+  food = f32(.8); health = 1; home = -1; job = -1; bed = -1; autoMode = true;
   ready = 0; foe = -1; tree = -1; carrying = 0; carriedProduct = Product.Wood; aggressive = false; approachingOrder = false; goal = point(); days = 0; loot = 0;
   relaxedAt = -1e9; prayedAt = -1e9; load = 0; breaking = 0; gear = 0; level = 1; experience = 0; purse = 0; worked = 0; unpaid = false; sleptOutside = false;
   customLook: Appearance | null = null; lookRevision = 0n; entrance = point(); threshold = point(); doorway = 0; faith = Faith.Dawn; past = ''; village = -1; supplyTarget = -1; supplyRoad = false; scheduleAt = 0;
-  /** Physical tiredness and strain use one reserve. Legacy callers express it from the tired end. */
+  /** Rest and stress are opposite readings of the same reserve. Gods are always rested. */
+  private restReserve = f32(.9);
+  get hasFatigue(): boolean { return this.race !== Race.God; }
+  get rest(): number { return this.hasFatigue ? this.restReserve : 1; }
+  set rest(value: number) { this.restReserve = this.hasFatigue ? value : 1; }
   get stress(): number { return 1 - this.rest; }
   set stress(value: number) { this.rest = f32(clamp(1 - value, 0, 1)); }
+  /** Release a fatigue break carried over from a former race or an older save. */
+  clearFatigue(): void {
+    const fatigueSleep =
+      this.activity === Activity.Sleeping && !this.recoveringHealth && this.task !== Activity.Sleeping;
+    if (fatigueSleep || this.activity === Activity.Brooding) {
+      this.activity = Activity.Idle;
+      this.target = -1;
+      this.path = [];
+      this.inside = false;
+      this.until = this.scheduleAt = 0;
+    }
+    this.rest = 1;
+    this.stressRecovery = this.recoveringRest = false;
+    this.breaking = 0;
+    this.lastBreakdownAt = -1;
+  }
   constructor(public id: number, public name: string, public role: Role, public calling: Calling, public race: Race, public look: number, public position: Point, public path: Point[] = []) {}
   experienceToNextLevel(): number { return experienceForLevel(this.level); }
   /** Experience improves endurance. Weapons and their attribute scaling determine attack. */
@@ -143,4 +163,4 @@ export function experienceForLevels(start: number, count: number): number {
 export const adventurer = (p: Person): boolean => p.calling === Calling.Warrior || p.calling === Calling.Ranger || p.calling === Calling.Mage || p.calling === Calling.Cleric;
 export interface AnimalCall { serial: bigint; kind: AnimalKind; position: Point; at: number; }
 export enum TreeWorkKind { Chop, Fall, Mine, Shatter, Regrow, Produced, Hammer }
-export interface TreeWorkEvent { serial: bigint; kind: TreeWorkKind; person: number; cell: number; index: number; worker: Point; at: number; wall?: Point; stoneStage?: number; }
+export interface TreeWorkEvent { serial: bigint; kind: TreeWorkKind; person: number; cell: number; index: number; worker: Point; at: number; wall?: Point; road?: boolean; stoneStage?: number; }

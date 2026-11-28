@@ -11,10 +11,10 @@ import { controllableIds, selectionControlReason } from './game-control';
 import type { GameAppState } from './game-app-state';
 
 /** H: the selection stands where it is, strikes what comes into reach and never chases. */
-export function holdPosition(app: GameAppState): boolean {
-  const ids = controllableIds(app.town, app.chosen);
+export function holdPosition(app: GameAppState, people: readonly number[] = app.chosen): boolean {
+  const ids = controllableIds(app.town, people);
   if (!ids.length) {
-    app.status = selectionControlReason(app.town, app.chosen);
+    app.status = selectionControlReason(app.town, people);
     return false;
   }
   const held = app.town.orderHold(ids);

@@ -29,6 +29,7 @@ import { applyBuildingAsset } from '../../../../packages/native-renderer/src/bui
 import type { BuildingFiles } from './building-files';
 import { portraitBackdrop } from '../../../../packages/native-renderer/src/portrait-background';
 import { noticeDue, showNotice } from './notice-toast';
+import { followOdin, odinHud, pilotingOdin } from './odin-controls';
 import { guideFrame } from './game-guide';
 export interface RenderWorld extends WorldRenderer {
   update(
@@ -203,11 +204,12 @@ export function render(
     }
   }
   if (simulate && !editing && !this.prayer) advanceSettlement(this, elapsed);
+  if (!editing && !worldOnly) followOdin(this);
   if (this.residentArrival && !editing)
     stepResidentArrival(this, presentationTime, this.personPanelBounds(width, height, true).y, this.theme.reducedMotion);
   this.chosen = this.chosen.filter((id) => !!this.town.person(id));
   for (const id of this.speakers.keys()) if (!this.town.person(id)) this.speakers.delete(id);
-  if (simulate && !editing && !this.prayer) guideFrame(this);
+  if (simulate && !worldOnly && !editing && !this.prayer && !pilotingOdin(this)) guideFrame(this);
   if (simulate || this.town.isTitleAutoplay()) {
     // The feed is drawn on the interface clock, so it is timed on it: the two clocks start apart.
     const feedNow = uiSeconds >= 0 ? uiSeconds : seconds;
@@ -298,6 +300,7 @@ export function render(
   }
   if (!editing) this.speechBubbles(width, height);
   this.hud(width, height);
+  if (!editing && !this.context.inModal()) odinHud(this,width,height);
   const arrival = this.residentArrival;
   if (arrival?.placed) this.context.deferOverlay((_, controls) => measureArrivalHud(arrival, controls));
   if (!editing && !this.context.inModal()) this.commandOverlay();

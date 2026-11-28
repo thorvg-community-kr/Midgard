@@ -1,10 +1,10 @@
 // Translated from src/game/mining.h.
 import { contains, Footprint, point, segmentDistance, type Outline, type Point } from './geometry';
 import { hash01, f32 as f } from './numeric';
-import { Terrain, isWater } from './world-types';
+import { DungeonKind, Terrain, isWater, unsafeGround } from './world-types';
 import type { WorldMap } from './world-map';
 import { harvestTiming } from './work-timing';
-import { boneRelief, landShift } from './first-land';
+import { boneRelief, foundingBasinRadius, landShift } from './first-land';
 export const workSeconds = harvestTiming.duration,
   collectSeconds = 0.65,
   stonePerRock = 3;
@@ -12,20 +12,38 @@ export const position = (x: number, y: number): Point => point(f(x + f(0.5)), f(
 export const size = (map: WorldMap, x: number, y: number): number =>
   map.basaltCell === y * map.width() + x ? 20 : f(6 + f(hash01(map.seed(), x, y, 61) * 7));
 const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
-/** Loose ribs wash up on the founding shore and surface along the body's folds on walkable ground. */
+/** On small islands the outer folds can fall entirely in the sea. One rib lies in the cave's open approach. */
+function caveRib(map: WorldMap, x: number, y: number, basin: number): boolean {
+  const cave = map.dungeons()[0];
+  if (cave?.kind !== DungeonKind.Cave) return false;
+  const doorX = cave.origin.x + 1, doorY = cave.origin.y + 2;
+  if (Math.abs(doorX - x) > 1 || y < doorY || y > doorY + 1) return false;
+  const home = map.start();
+  // Each of the first three sites shares an edge with the reachable doorstep. Leave the entrance clear when possible.
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, 0]]) {
+    const tx = doorX + dx, ty = doorY + dy;
+    if (!map.inside(tx, ty) || Math.hypot(tx - home.x, ty - home.y) <= basin) continue;
+    const tile = map.at(tx, ty);
+    if (!isWater(tile.terrain) && !unsafeGround(tile.terrain) && tile.dungeon < 0) return tx === x && ty === y;
+  }
+  return false;
+}
+/** Loose ribs first surface beyond the founding ridges, then follow the body's exposed folds. */
 export function boneBed(map: WorldMap, x: number, y: number): boolean {
   const tile = map.at(x, y), giant = map.giant();
-  if (!map.hasRegions() || !giant || tile.wild || tile.trees || tile.dungeon >= 0 ||
-      (tile.terrain !== Terrain.Grass && tile.terrain !== Terrain.Meadow && tile.terrain !== Terrain.Sand)) return false;
+  if (!map.hasRegions() || !giant || tile.wild || tile.trees || tile.miningStage || tile.dungeon >= 0) return false;
   const start = map.start(), d2 = (x - start.x) ** 2 + (y - start.y) ** 2;
-  if (d2 < 16) return false;
-  const shore = d2 <= 64, spacing = shore ? 5 : 4;
+  const basin = foundingBasinRadius(map.width(), map.height());
+  if (d2 <= basin * basin) return false;
+  if (Math.min(map.width(), map.height()) < 96 && caveRib(map, x, y, basin)) return true;
+  if (tile.terrain !== Terrain.Grass && tile.terrain !== Terrain.Meadow && tile.terrain !== Terrain.Sand) return false;
+  const outskirts = d2 <= (basin + 9) ** 2, spacing = outskirts ? 6 : 4;
   const bx = Math.floor(x / spacing), by = Math.floor(y / spacing);
   const slot = Math.floor(hash01(map.seed(), bx, by, 932) * spacing * spacing);
   if (slot !== (y % spacing) * spacing + x % spacing) return false;
   const p = position(x, y);
   if (giant.covers(p) || map.volcano()?.covers(p)) return false;
-  if (shore) return true;
+  if (outskirts) return true;
   const u = p.x / map.width(), v = p.y / map.height();
   return boneRelief(u - v, u + v - 1, landShift(map.seed())) > .12;
 }

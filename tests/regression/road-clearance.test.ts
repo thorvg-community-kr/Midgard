@@ -289,6 +289,36 @@ describe('roads remain open between legally placed buildings', () => {
     expect(town.grid.sharesLand(doorstep, destination)).toBe(false);
     expect(town.grid.path(doorstep, destination, true)).toEqual([]);
   });
+  it('walks from one building apron to another around a wall without a road', () => {
+    const { town, map } = fixture(), roads = new RoadNetwork();
+    const a = point(8.4, 10.15), b = point(21.4, 17.15);
+    const walls = [new Footprint(point(8.5, 10.75), 0.4, 0), new Footprint(point(14.5, 13.65), 1, 0),
+      new Footprint(point(21.5, 17.75), 0.4, 0)];
+    town.grid.rebuild(map, roads, walls);
+    expect(town.grid.clear(a, b, Infinity, true)).toBe(false);
+    for (const [from, to] of [[a, b], [b, a]]) {
+      expect(town.grid.walkable(from)).toBe(true);
+      expect(town.grid.cost(Math.floor(from.x), Math.floor(from.y))).toBe(0);
+      const path = town.grid.path(from, to, true);
+      expect(path[0]).toEqual(from);
+      expect(path.at(-1)).toEqual(to);
+      for (let i = 1; i < path.length; ++i) expect(town.grid.clear(path[i - 1], path[i], Infinity, true)).toBe(true);
+    }
+    for (let y = 0; y < map.height(); ++y) map.at(15, y).terrain = Terrain.Water;
+    town.grid.rebuild(map, roads, walls);
+    expect(town.grid.path(a, b, true)).toEqual([]);
+    expect(town.grid.path(a, point(-0.1, 10), true)).toEqual([]);
+  });
+  it('does not join a partial border cell to land that touches only at a corner', () => {
+    const { town, map } = fixture(), shore = point(0.85, 0.85), inland = point(2.5, 1.4);
+    for (const tile of map.tiles) tile.terrain = Terrain.Water;
+    for (const [x, y] of [[0, 0], [1, 1], [2, 1]]) map.at(x, y).terrain = Terrain.Grass;
+    town.grid.rebuild(map, new RoadNetwork(), [new Footprint(point(0.25, 0.25), 0.32, 0)]);
+    expect(town.grid.walkable(shore)).toBe(true);
+    expect(town.grid.cost(0, 0)).toBe(0);
+    for (const [from, to] of [[shore, inland], [inland, shore]])
+      expect(town.grid.path(from, to, true)).toEqual([]);
+  });
   it('keeps a completed bridge route available when a shorter planned bridge crosses impassable water', () => {
     const { town, map } = fixture(),
       roads = new RoadNetwork();
