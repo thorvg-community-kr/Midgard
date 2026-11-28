@@ -154,7 +154,6 @@ try {
         gates[gate].discovered = true;
         const focus = project(origin.x, origin.y);
         game.camera = new Camera(focus.x, focus.y, 2.2);
-        game.chosen = [];
         canvas.add(game.worldScene()).add(game.hudScene());
         window.probe = {
           game,
@@ -176,9 +175,8 @@ try {
           },
           clear() {
             game.selectTool(0);
-            game.chosen = [];
-            game.selected = game.selectedDungeon = -1;
-            game.globalCard = game.card = -1;
+                game.selected = -1;
+            game.globalCard = -1;
             game.drawerPinned = false;
           },
           controls() {

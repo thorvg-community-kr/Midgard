@@ -1,3 +1,4 @@
+import { palette } from '../../content/src/midgard-palette';
 import { point, type Point } from '../../engine/src/geometry';
 import { identity, SceneNode, type Matrix } from './paint';
 import { poly, oval, stroke } from './sprite-primitives';
@@ -11,7 +12,10 @@ import type { PersonParts } from './world-sprites';
 import { animateReap, animateSpade, liftFromGround, scatterSoil } from './site-work-motion';
 import { workHand, workPiece } from './work-pieces';
 
-export function createWorkProps(root: SceneNode, parts: PersonParts): void {
+/** Builds the props of field and workshop jobs the first time a person does one. */
+export function ensureWorkProps(parts: PersonParts): void {
+  if (parts.waterDrops) return;
+  const root = parts.workSurface;
   const drops = new SceneNode(),
     dust = new SceneNode(),
     log = new SceneNode(),
@@ -111,6 +115,13 @@ export function createWorkProps(root: SceneNode, parts: PersonParts): void {
     paint.opacity(0);
     root.add(paint);
   }
+  // Gripped across the far palm, the chisel points down at the stone.
+  const left = parts.arms[0].wrist,
+    chisel = new SceneNode();
+  chisel.add(stroke([left.x, left.y], [left.x - 0.4, left.y + 5.8], 0.9, [...palette.iron.lit]));
+  chisel.add(stroke([left.x + 0.08, left.y - 1.15], [left.x - 0.08, left.y + 1.15], 1.6, [...palette.wood.lit]));
+  parts.arms[0].hand!.add(chisel.opacity(0));
+  parts.chisel = chisel;
 }
 export function clearWorkProps(parts: PersonParts): void {
   if (parts.activePiece) {
@@ -146,7 +157,7 @@ const handPoint = (parts: PersonParts, p: Point): Point =>
 /** Point where the working hand or the face of its mallet meets the frame, relative to the boots. */
 export function buildingContact(parts: PersonParts): Point {
   if (!parts.hammer?.alpha) return workHand(parts);
-  const { base, top, half } = hammerHead(parts.toolHeads.hammer?.wood?.alpha ? 'wood' : 'iron'),
+  const { base, top, half } = hammerHead(parts.propKey === 'hammer:wood' ? 'wood' : 'iron'),
     shaft = (base + top) / 2,
     wrist = parts.arms[1].wrist;
   return handPoint(parts, point(wrist.x + 0.6 * shaft + 0.8 * half, wrist.y - 0.8 * shaft + 0.6 * half));
@@ -198,6 +209,7 @@ export function animateFieldWork(
   seconds: number,
   tool: HeldTool | null = 'hoe',
 ): void {
+  ensureWorkProps(parts);
   const phase = (seconds % 1.25) / 1.25;
   if (watering) {
     if (!tool) {
@@ -255,6 +267,7 @@ export function animateProcessingWork(
   seconds: number,
   tooled = true,
 ): void {
+  ensureWorkProps(parts);
   const beat = Math.sin(seconds * 6),
     shoulder = parts.arms[1].shoulder.y;
   if (!tooled) {

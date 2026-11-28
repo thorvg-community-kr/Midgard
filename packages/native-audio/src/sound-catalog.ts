@@ -8,7 +8,6 @@ export const cueClips: Partial<Record<Cue, string[]>> = {
   [Cue.Notice]: ['ui/notify_'],
   [Cue.Alarm]: ['sfx/horn_'],
   [Cue.Order]: ['ui/confirm_'],
-  [Cue.Clash]: ['sfx/clash_', 'sfx/block_', 'sfx/swing_'],
   [Cue.Complete]: ['ui/complete_'],
   [Cue.Chop]: ['sfx/chop_'],
   [Cue.TreeFall]: ['sfx/tree_fall_'],
@@ -30,14 +29,39 @@ export const cueClips: Partial<Record<Cue, string[]>> = {
   [Cue.Wolf]: ['wildlife/wolf_'],
   [Cue.Dog]: ['wildlife/dog_'],
   [Cue.Cat]: ['wildlife/cat_'],
-  [Cue.Parry]: ['sfx/block_'],
   [Cue.Swing]: ['sfx/swing_'],
   [Cue.Slam]: ['sfx/collapse_'],
   [Cue.Fall]: ['sfx/stone_door_'],
-  [Cue.Cleave]: ['sfx/combat/cleave_'],
-  [Cue.Crush]: ['sfx/combat/crush_'],
-  [Cue.Pierce]: ['sfx/combat/pierce_'],
-  [Cue.Splash]: ['sfx/combat/splash_'],
+  [Cue.EdgeRime]: ['sfx/combat/edge_rime_'],
+  [Cue.PointRime]: ['sfx/combat/point_rime_'],
+  [Cue.BluntRime]: ['sfx/combat/blunt_rime_'],
+  [Cue.ArrowRime]: ['sfx/combat/arrow_rime_'],
+  [Cue.BoltRime]: ['sfx/combat/bolt_rime_'],
+  [Cue.EdgeFlesh]: ['sfx/combat/edge_flesh_'],
+  [Cue.BluntFlesh]: ['sfx/combat/blunt_flesh_'],
+  [Cue.ArrowFlesh]: ['sfx/combat/arrow_flesh_'],
+  [Cue.ClawFlesh]: ['sfx/combat/claw_flesh_'],
+  [Cue.Shield]: ['sfx/combat/shield_'],
+  [Cue.ClawWood]: ['sfx/combat/claw_wood_'],
+  [Cue.EdgeStone]: ['sfx/combat/edge_stone_'],
+  [Cue.BluntStone]: ['sfx/combat/blunt_stone_'],
+  [Cue.ArrowStone]: ['sfx/combat/arrow_stone_'],
+  [Cue.Whoosh]: ['sfx/combat/whoosh_'],
+  [Cue.LifeRise]: ['sfx/sprout/life_rise_'],
+  [Cue.LifeFold]: ['sfx/sprout/life_fold_'],
+  [Cue.SproutPop]: ['sfx/sprout/pop_'],
+  [Cue.GungnirThrow]: ['sfx/odin/gungnir_throw_'],
+  [Cue.SpearKnock]: ['sfx/odin/spear_knock_'],
+  [Cue.GungnirCatch]: ['sfx/odin/gungnir_catch_'],
+  [Cue.CallGround]: ['sfx/odin/call_ground_'],
+  [Cue.RootsBurst]: ['sfx/odin/roots_burst_'],
+  [Cue.RootsCreak]: ['sfx/odin/roots_creak_'],
+  [Cue.RootsSink]: ['sfx/odin/roots_sink_'],
+  [Cue.GearClack]: ['sfx/stock/gear_clack_'],
+  [Cue.StockOpen]: ['sfx/stock/stock_open_'],
+  [Cue.StockClose]: ['sfx/stock/stock_close_'],
+  [Cue.StockArrive]: ['sfx/stock/stock_arrive_'],
+  [Cue.DuskHorn]: ['sfx/combat/dusk_horn_'],
   [Cue.Challenge]: ['sfx/combat/challenge_'],
   [Cue.Whirl]: ['sfx/combat/whirl_'],
   [Cue.AimedShot]: ['sfx/combat/aimed_'],
@@ -63,6 +87,10 @@ export const cueClips: Partial<Record<Cue, string[]>> = {
   [Cue.OfferAccepted]: [offeringBank],
 };
 /** The loop under a large pack nearby: skitter, breath and a low growl, seamless end to start. */
+/** Seconds from the start of a pre-swing to the contact it leads to. */
+export const whooshLead = 0.13;
+/** Seconds of living wood rising before a tree wakes: the lead-in is started this long ahead. */
+export const lifeRiseSeconds = 1;
 export const swarmBedPrefix = 'sfx/combat/swarm_bed_';
 interface ClipWindow {
   source: string;

@@ -26,5 +26,5 @@ export function altarCap(town: TownState): number {
   return altarBaseCap + altarFloorBonus * floors + altarSealBonus * seals;
 }
 
-export const altarCapReason = 'Seal a dungeon to make room for more residents.';
+export const altarCapReason = 'Purify a dungeon to make room for more residents.';
 export const altarCapLine = (cap: number): string => `Your settlement can now grow to ${cap} residents.`;

@@ -1,6 +1,6 @@
 import { point, type Point } from '../../engine/src/geometry';
 import { f32, lround, remainder } from '../../engine/src/numeric';
-import type { Rgb } from './paint';
+import type { MaterialName } from '../../content/src/midgard-palette';
 export enum RoofShape {
   Flat,
   GableX,
@@ -26,18 +26,16 @@ export interface Block {
   wall: number;
   roof: number;
   shape: RoofShape;
-  wallLit: Rgb;
-  wallShade: Rgb;
-  roofLit: Rgb;
-  roofShade: Rgb;
+  /** Named materials of the one palette: each gives the lit and the shade tone of its faces. */
+  wallMaterial: MaterialName;
+  roofMaterial: MaterialName;
   base: number;
   delay: number;
   windows: number;
   door: boolean;
   trim: Trim;
-  glass: Rgb;
   ornament: Ornament;
-  accent: Rgb;
+  accentMaterial: MaterialName;
   doorFacing: number;
 }
 export interface Patch {
@@ -45,9 +43,9 @@ export interface Patch {
   y0: number;
   x1: number;
   y1: number;
-  color: Rgb;
+  /** The ground is the material's lit tone, its furrows the shade tone. */
+  material: MaterialName;
   furrows: number;
-  furrow: Rgb;
   delay: number;
 }
 export interface Model {

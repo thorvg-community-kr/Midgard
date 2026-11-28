@@ -1,0 +1,249 @@
+// The sounds of the tree children: Give life (the wood rising, the tree folding down, a pop for each one that stands
+// up), their small voices, the band's answer to a rally, and the budget that keeps a hundred of them a handful of
+// voices. Their voices are tones in the mixer's effect slots (`Cue.SproutVoice`), never a resident's speech.
+import type { Point } from '../../../../packages/engine/src/geometry';
+import { distance } from '../../../../packages/engine/src/geometry';
+import { hash01 } from '../../../../packages/engine/src/numeric';
+import { Activity, TreeWorkKind, type Person } from '../../../../packages/engine/src/person';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
+import { givingLife, isSprout, sproutStyle } from '../../../../packages/engine/src/sprouts';
+import type { Town } from '../../../../packages/engine/src/town';
+import { treePosition } from '../../../../packages/engine/src/world-map';
+import {
+  Cue,
+  Sound,
+  VoiceLine,
+  sproutSeed,
+  toneDuration,
+  toneLead,
+  voiceSeed,
+  voiceVolume,
+} from '../../../../packages/native-audio/src';
+
+/** The budget of a crowd, and the timing of what a tree child is heard doing. */
+export const sproutSoundRules = {
+  /** Tree-child voices that may begin in any one second, whatever they say. */
+  voicesPerSecond: 6,
+  /** The end of a tree child: seconds between two peeps, and the most peeps in any one second. */
+  goneGap: 0.11,
+  gonePerSecond: 4,
+  /** Give life: the tree folds, then one pop a unit, this far apart; this many of the new ones also speak. */
+  foldToPop: 0.14,
+  popGap: 0.11,
+  madeVoices: 3,
+  /** The band's answer: this many voices at most, this long after Odin's call began, this far apart. */
+  answerVoices: 4,
+  answerAfter: 0.8,
+  answerSpread: 0.07,
+  /** The Allfather's Call: this many glad voices at most, each as the call's front passes it, a little after. */
+  cheerVoices: 4,
+  cheerAfter: 0.05,
+  cheerLevel: 0.85,
+  /** An alarm is a few voices, and no second one for this long. */
+  alarmVoices: 3,
+  alarmEvery: 10,
+  /** One tree child at work is heard about this often, in seconds: the shortest and the longest wait. */
+  workEvery: [7, 12],
+  /** Levels against a resident's line. */
+  madeLevel: 0.75,
+  answerLevel: 0.9,
+  workLevel: 0.5,
+  alarmLevel: 0.9,
+  goneLevel: 0.7,
+  popLevel: 0.8,
+  riseLevel: 0.9,
+  foldLevel: 0.8,
+};
+export interface SproutSoundApp {
+  town: Town;
+  cues: Sound[];
+  renderer: { visible(at: Point): boolean };
+  spatial(cue: Cue, at: Point): Sound;
+}
+interface Known {
+  at: Point;
+  seed: number;
+}
+class SproutSoundState {
+  heardTree = 0n;
+  /** The tree children alive at the last frame: where each stood and its voice. */
+  alive = new Map<number, Known>();
+  /** When the recent voices began, and the recent peeps among them. */
+  began: number[] = [];
+  gone: number[] = [];
+  /** Sounds that wait for their moment: a pop for each unit, the answer after the call. */
+  waiting: { at: number; sound: Sound; voice: boolean }[] = [];
+  nextAlarm = -1;
+  nextWork = -1;
+  /** The tree Odin holds his spear to, once its rising wood has been started; -1 with none. */
+  rising = -1;
+  constructor(readonly town: Town) {}
+}
+const states = new WeakMap<SproutSoundApp, SproutSoundState>();
+// A voice is a little apart by the tree its child came from: four colours of one small chorus.
+const seedOf = (person: Person): number => sproutSeed(voiceSeed(person.look, person.id), sproutStyle(person));
+const standing = (person: Person): boolean => isSprout(person) && person.health > 0 && person.downedAt < 0;
+
+function placed(app: SproutSoundApp, cue: Cue, at: Point, level: number): Sound | null {
+  const sound = app.spatial(cue, at);
+  sound.gain = Math.fround(Math.min(1, sound.gain * level));
+  return sound.gain > 0.03 ? sound : null;
+}
+/** One line in a tree child's own voice, or null where it would not be heard. */
+function line(app: SproutSoundApp, which: VoiceLine, seed: number, at: Point, level: number): Sound | null {
+  const sound = placed(app, Cue.SproutVoice, at, level * voiceVolume());
+  if (!sound) return null;
+  sound.line = which;
+  sound.seed = seed;
+  sound.duration = Math.fround(toneLead + toneDuration(which, seed, 0) + 0.08);
+  return sound;
+}
+/** True when one more voice fits the crowd's budget now; it is then counted. */
+function admit(state: SproutSoundState, now: number, peep = false): boolean {
+  const rules = sproutSoundRules;
+  state.began = state.began.filter((t) => now - t < 1 && t <= now + 2);
+  state.gone = state.gone.filter((t) => now - t < 1 && t <= now);
+  if (state.began.filter((t) => t <= now).length >= rules.voicesPerSecond) return false;
+  if (peep && (state.gone.length >= rules.gonePerSecond || now - (state.gone.at(-1) ?? -1) < rules.goneGap)) return false;
+  state.began.push(now);
+  if (peep) state.gone.push(now);
+  return true;
+}
+function push(app: SproutSoundApp, sound: Sound | null): void {
+  if (sound && app.cues.length < 32) app.cues.push(sound);
+}
+function stateOf(app: SproutSoundApp): SproutSoundState {
+  let state = states.get(app);
+  if (!state || state.town !== app.town) {
+    state = new SproutSoundState(app.town);
+    // A town that is opened is not a town being made: its people and its past events are not heard.
+    for (const event of app.town.treeEvents()) if (event.serial >= state.heardTree) state.heardTree = event.serial + 1n;
+    for (const person of app.town.people()) if (standing(person)) state.alive.set(person.id, { at: { ...person.position }, seed: seedOf(person) });
+    states.set(app, state);
+  }
+  return state;
+}
+/** Odin has set his spear to a tree: living wood rises for about a second before the tree wakes. */
+export function beginGiveLife(app: SproutSoundApp, tree: Point): void {
+  push(app, placed(app, Cue.LifeRise, tree, sproutSoundRules.riseLevel));
+}
+/** Enemies near the base: a few tree children cry out together, once in a while. */
+export function sproutAlarm(app: SproutSoundApp, seconds: number): void {
+  const state = stateOf(app),
+    rules = sproutSoundRules;
+  if (seconds < state.nextAlarm) return;
+  const criers = app.town
+    .people()
+    .filter((p) => standing(p) && app.renderer.visible(p.position))
+    .map((p) => ({ p, roll: hash01(p.id, Math.trunc(seconds), 0, 0xa1a2) }))
+    .sort((a, b) => a.roll - b.roll)
+    .slice(0, rules.alarmVoices);
+  if (!criers.length) return;
+  state.nextAlarm = seconds + rules.alarmEvery;
+  criers.forEach(({ p }, i) => {
+    const sound = line(app, VoiceLine.SproutAlarm, seedOf(p), p.position, rules.alarmLevel);
+    if (sound) state.waiting.push({ at: seconds + i * 0.06, sound, voice: true });
+  });
+}
+/** The band's answer to Odin's call: a few of the tree children who come, as one short chorus, once. */
+function answer(app: SproutSoundApp, state: SproutSoundState, seconds: number): void {
+  const rules = sproutSoundRules,
+    odin = odinOf(app.town),
+    members = new Set(app.town.band?.members ?? []),
+    band = app.town.people().filter((p) => standing(p) && members.has(p.id));
+  if (!odin || !band.length) return;
+  band
+    .sort((a, b) => distance(a.position, odin.position) - distance(b.position, odin.position) || a.id - b.id)
+    .slice(0, rules.answerVoices)
+    .forEach((p, i) => {
+      // Heard from where Odin stands: the chorus is the band's, not one far unit's.
+      const sound = line(app, VoiceLine.SproutAnswer, seedOf(p), odin.position, rules.answerLevel);
+      if (sound) state.waiting.push({ at: seconds + rules.answerAfter + i * rules.answerSpread, sound, voice: true });
+    });
+}
+/**
+ * The Allfather's Call reaching the tree children: a few of them, spread from the nearest to the farthest, are glad
+ * as its front passes them, so the chorus travels outward. `reached` is how many seconds from now the front passes
+ * each one; the crowd's budget still holds.
+ */
+export function sproutCheer(app: SproutSoundApp, seconds: number, heartened: readonly { person: Person; reached: number }[]): void {
+  const state = stateOf(app),
+    rules = sproutSoundRules,
+    heard = heartened.filter(({ person }) => standing(person) && app.renderer.visible(person.position)).sort((a, b) => a.reached - b.reached || a.person.id - b.person.id),
+    voices = Math.min(rules.cheerVoices, heard.length);
+  for (let k = 0; k < voices; ++k) {
+    const { person, reached } = heard[voices === 1 ? 0 : Math.round((k * (heard.length - 1)) / (voices - 1))],
+      sound = line(app, VoiceLine.SproutCheer, seedOf(person), person.position, rules.cheerLevel);
+    if (sound) state.waiting.push({ at: seconds + Math.max(0, reached) + rules.cheerAfter, sound, voice: true });
+  }
+}
+/** Hears what became of the tree children this frame. `seconds` is the presentation clock. */
+export function sproutSounds(app: SproutSoundApp, seconds: number): void {
+  const state = stateOf(app),
+    rules = sproutSoundRules,
+    town = app.town;
+  // Give life begins: the wood rises while Odin holds his spear to the trunk.
+  const giving = givingLife(town),
+    rising = giving && giving.progress >= 0 ? giving.cell * 8 + giving.index : -1;
+  if (giving && rising >= 0 && rising !== state.rising && app.renderer.visible(giving.at)) beginGiveLife(app, giving.at);
+  state.rising = rising;
+  // Give life: the tree folds down, then each unit stands up with its pop.
+  for (const event of town.treeEvents()) {
+    if (event.serial < state.heardTree) continue;
+    state.heardTree = event.serial + 1n;
+    if (event.kind !== TreeWorkKind.Wake) continue;
+    const width = town.map().width(),
+      at = treePosition(town.map(), event.cell % width, Math.trunc(event.cell / width), event.index);
+    if (!app.renderer.visible(at)) continue;
+    push(app, placed(app, Cue.LifeFold, at, rules.foldLevel));
+    for (let unit = 0; unit < Math.max(1, event.units ?? 1); ++unit) {
+      const sound = placed(app, Cue.SproutPop, at, rules.popLevel);
+      if (sound) state.waiting.push({ at: seconds + rules.foldToPop + unit * rules.popGap, sound, voice: false });
+    }
+  }
+  // Who is new and who is gone since the last frame.
+  const now = new Map<number, Known>();
+  let fresh = 0;
+  for (const person of town.people()) {
+    if (!standing(person)) continue;
+    const known = state.alive.get(person.id) ?? { at: { ...person.position }, seed: seedOf(person) };
+    if (!state.alive.has(person.id) && fresh < rules.madeVoices && app.renderer.visible(person.position)) {
+      // Made: a glad little rise, just after its own pop.
+      const sound = line(app, VoiceLine.SproutMade, known.seed, person.position, rules.madeLevel);
+      if (sound) state.waiting.push({ at: seconds + rules.foldToPop + fresh * rules.popGap + 0.05, sound, voice: true });
+      ++fresh;
+    }
+    known.at.x = person.position.x;
+    known.at.y = person.position.y;
+    now.set(person.id, known);
+  }
+  for (const [id, known] of state.alive) {
+    if (now.has(id) || !app.renderer.visible(known.at)) continue;
+    // Its end: one tiny falling peep. Many ends in a moment are a few peeps; the rest go unheard.
+    if (admit(state, seconds, true)) push(app, line(app, VoiceLine.SproutGone, known.seed, known.at, rules.goneLevel));
+  }
+  state.alive = now;
+  if (app.cues.some((sound) => sound.cue === Cue.RallyCall)) answer(app, state, seconds);
+  // Now and then one of them at work is heard.
+  if (state.nextWork < 0) state.nextWork = seconds + rules.workEvery[0];
+  if (seconds >= state.nextWork) {
+    const roll = hash01(town.map().seed(), Math.trunc(seconds), 0, 0x50f7);
+    state.nextWork = seconds + rules.workEvery[0] + (rules.workEvery[1] - rules.workEvery[0]) * roll;
+    const workers = town
+      .people()
+      .filter(
+        (p) =>
+          standing(p) &&
+          [Activity.Building, Activity.Roadwork, Activity.Working].includes(p.activity) &&
+          app.renderer.visible(p.position),
+      );
+    const one = workers[Math.trunc(roll * workers.length) % Math.max(1, workers.length)];
+    if (one && admit(state, seconds)) push(app, line(app, VoiceLine.SproutWork, seedOf(one), one.position, rules.workLevel));
+  }
+  // What waited for its moment.
+  state.waiting = state.waiting.filter((item) => {
+    if (item.at > seconds) return item.at - seconds < 5;
+    if (!item.voice || admit(state, seconds)) push(app, item.sound);
+    return false;
+  });
+}

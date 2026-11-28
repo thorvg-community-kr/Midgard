@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 
 // Walks crafting at a workbench in the real app: found the camp, build the bench, fell wood by hand,
 // open the bench from the quest, craft a wooden axe there, see it go to the pack and work from there, queue a
-// second crafter, open the smithy's list and the unit window's way to the bench; then fell again, faster.
+// second crafter, open the smithy's list and the unit window's Craft tab; then fell again, faster.
 const output = 'artifacts/regression/workbench';
 const width = 1280,
   height = 800;
@@ -204,7 +204,6 @@ try {
           }
           const started = town.clock();
           if (show) {
-            game.selectPeople([p.id]);
             const at = project(p.position.x, p.position.y);
             game.camera.x = at.x;
             game.camera.y = at.y;
@@ -272,7 +271,6 @@ try {
   await page.evaluate((id) => {
     probe.look(id);
     probe.town.notices.splice(0);
-    probe.game.selectPeople([]);
   }, bench);
   await frames(30);
   assert.equal((await quest()).title, 'Craft a wooden tool');
@@ -285,7 +283,6 @@ try {
   for (let i = 0; i < 3 && (await page.evaluate((id) => probe.wood(id), felling)) < 3; ++i)
     await page.evaluate((id) => probe.fell(id), felling);
   await page.evaluate(() => {
-    probe.game.selectPeople([]);
     probe.frames(6);
   });
 
@@ -328,7 +325,6 @@ try {
   assert.equal(busy.working, crafter, 'the first crafter works the bench');
   assert.deepEqual(busy.waiting, [second], 'the second waits their turn');
   await shot('04-working-and-waiting');
-  await page.evaluate(() => probe.game.selectPeople([]));
   await frames(4);
   await shot('05-world-progress');
 
@@ -356,17 +352,15 @@ try {
   }, second);
   assert.equal(later.held.includes('wooden-hoe'), true, JSON.stringify(later));
 
-  // 7. The shortcut opens this resident's orders without moving the camera or changing selection.
-  await page.evaluate((id) => {
-    probe.game.selectPeople([id]);
+  // 7. The unit window's Craft tab lists what this resident can make.
+  const unitWindow = id => page.evaluate(async id => {
+    const { openUnitWindow } = await import('/apps/web/src/native/unit-window.ts');
+    openUnitWindow(probe.game, probe.town.person(id));
     probe.frames(8);
-  }, second);
-  await shot('07-unit-window-button');
-  const camera = () => page.evaluate(() => [probe.game.camera.x, probe.game.camera.y]);
-  const before = await camera();
-  await click('unit-workbench');
+  }, id);
+  await unitWindow(second);
+  await click('equipment-workbench');
   assert.deepEqual(await page.evaluate(() => [probe.game.rosterOpen, probe.game.equipmentTab, probe.game.rosterSelected]), [true, 'craft', `units:${second}`]);
-  assert.deepEqual(await camera(), before);
   assert((await controls()).some(c => c.id === 'resident-choice-wooden-axe'));
   await shot('07-resident-crafting');
   await page.evaluate(() => probe.language('KR'));
@@ -381,7 +375,6 @@ try {
   });
   assert(smith >= 0, 'a smithy stands');
   await page.evaluate((id) => {
-    probe.game.selectPeople([]);
     probe.game.selectBuilding(id);
     probe.look(id);
   }, smith);
@@ -393,9 +386,8 @@ try {
   );
   await shot('08-smithy-recipes');
 
-  await page.evaluate(id => probe.game.selectPeople([id]), second);
-  await frames(8);
-  await click('unit-workbench');
+  await unitWindow(second);
+  await click('equipment-workbench');
   await click('resident-choice-wooden-sword');
   await away();
   await page.evaluate(() => probe.language('KR'));
@@ -456,7 +448,7 @@ try {
     game.guide.card = null;
     game.noticeFeed = []; town.notices.length = 0;
     town.editHour(12);
-    game.selectPeople([]); game.selectBuilding(id); probe.look(id);
+    game.selectBuilding(id); probe.look(id);
     game.camera.zoom = 3.1; game.camera.y += 16;
     probe.frames(4);
   }, id);

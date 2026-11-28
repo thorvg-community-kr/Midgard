@@ -1,3 +1,6 @@
+import { placeName } from './thought-names';
+import { firstPeopleDeed, odinOf } from './odin-identity';
+import { sproutRules } from './sprout-rules';
 import { purifyDungeon } from './purified-land';
 import type { TownState } from './town-state';
 import { Activity, Calling, experienceForLevels, Monster, Person } from './person';
@@ -5,6 +8,7 @@ import { huntsWildlife } from './wildlife';
 import { canControl, isPlayerResident } from './faction';
 import { gateCenter, gateOrder, raidSeat } from './gate-progression';
 import { gateSealed, sealable, sealFloors, sealProgress } from './gate-seals';
+import { noteSpray } from './world-tree-bough';
 import { Footprint, add, contains, distance, normalized, point, rotated, scale, sub, type Point } from './geometry';
 import { pastureOutline } from './pasture-geometry';
 import { f32 } from './numeric';
@@ -15,6 +19,7 @@ import { worldHoard } from './realm-layout';
 import { StrikeKind } from './skill-catalog';
 import { type Resources } from './building-catalog';
 import { World } from './world-types';
+import { besieged } from './raid-progression';
 
 export interface DungeonSiege {
   health: number;
@@ -43,17 +48,48 @@ interface RewardTown extends TownState {
   changeRenown(village: number, amount: number): void;
   rewardExperience(p: Person, amount: number, includeDowned?: boolean): void;
 }
-/** Distance from the founding shore orders the campaign. Days, survivors and later camps cannot move a tier. */
-export function dungeonChallenge(town: TownState, gate: number) {
+/** A place against the tree children, who have no levels: it is told in how many of them it asks, and answers
+ * with numbers and ranks. */
+export const siegeHordes = {
+  /** Tree children the nearest place asks for, and how many more each place farther out. */
+  children: 40,
+  childrenPerTier: 15,
+  /** What the structure withstands for each child it asks. */
+  healthPerChild: 24,
+  /** What its waves are counted from: as many as the children asked at the nearest place, growing more slowly
+   * than they do farther out, since a larger battle favours the swarm. */
+  hordePerTier: 9,
+  /** The four waves as shares of that number; the last comes with the guardian. Two and a half times the number in all. */
+  waves: [0.35, 0.5, 0.7, 0.95],
+  /** From the second wave, one of every so many is a brute. */
+  bruteEvery: 8,
+  /** Defenders of one place alive at once. */
+  mostDefenders: 200,
+  /** Each tier makes its creatures this much tougher and fiercer; no wave is weaker than `leastPower` of the last. */
+  perTier: 0.05,
+  leastPower: 0.5,
+  swarmer: { health: 1.8, bite: 0.004 },
+  brute: { health: 9, bite: 0.02 },
+  guardian: { healthPerChild: 6, bite: 0.05 },
+  /** Seconds to clear a horde this large before the place rises again. */
+  reviveSeconds: 110,
+};
+/** Distance from the founding shore orders the campaign. Days, survivors and later camps cannot move a tier.
+ * `children` is how many tree children the place asks for in the besieged game, where `level` is only its tier. */
+export function dungeonChallenge(town: TownState, gate: number): { tier: number; level: number; partySize: number; children?: number; horde?: number } {
   const tier = gateOrder(town).indexOf(gate) + 1;
+  if (besieged(town)) {
+    const children = tier ? siegeHordes.children + siegeHordes.childrenPerTier * (tier - 1) : 0;
+    return { tier, level: tier, partySize: children, children, horde: tier ? siegeHordes.children + siegeHordes.hordePerTier * (tier - 1) : 0 };
+  }
   return { tier, level: Math.min(Person.maximumLevel, tier * dungeonLevelsPerTier), partySize: tier ? 9 + tier : 0 };
 }
 export function dungeonWeaponTier(tier: number): 'stone' | 'iron' | 'regional' {
   return tier <= 2 ? 'stone' : tier <= 4 ? 'iron' : 'regional';
 }
 type DungeonChallenge = ReturnType<typeof dungeonChallenge>;
-function gateHealth({ partySize, level }: DungeonChallenge): number {
-  return Math.round(partySize * (48 + 2.4 * level));
+function gateHealth({ partySize, level, children }: DungeonChallenge): number {
+  return children ? children * siegeHordes.healthPerChild : Math.round(partySize * (48 + 2.4 * level));
 }
 /** Early defenders lead themselves until they join the guardian's brood. Raiders have no brood. */
 export function siegeDefender(beast: Monster, gate: number, guardian: number): boolean {
@@ -74,7 +110,7 @@ export function dungeonAttackProblem(town: TownState, gate: number): string {
   const site = town.world.dungeons()[gate];
   if (!site?.discovered) return 'No known dungeon there';
   if (!sealable(site)) return 'A neutral giant dwelling';
-  if (gateSealed(town, gate)) return 'This dungeon is sealed.';
+  if (gateSealed(town, gate)) return 'This dungeon is purified.';
   if (town.sieges[gate]?.health === 0) return 'Defeat the guardian and its horde.';
   return '';
 }
@@ -119,7 +155,7 @@ function pushFrom(town: TownState, unit: Person | Monster, center: Point) {
 function collapse(town: AttackTown, gate: number, siege: DungeonSiege) {
   const site = town.world.dungeons()[gate], center = monsterEntrance(site);
   siege.summonAt = town.time + siegeRules.summonSeconds;
-  siege.reviveAt = siege.summonAt + siegeRules.reviveSeconds;
+  siege.reviveAt = siege.summonAt + (besieged(town) ? siegeHordes.reviveSeconds : siegeRules.reviveSeconds);
   let fighters = 0;
   for (const p of town.folk) {
     const wasAttacking = targetedDungeon(p) === gate;
@@ -141,7 +177,7 @@ function collapse(town: AttackTown, gate: number, siege: DungeonSiege) {
   ++town.chronicle.partiesLed;
   town.chronicle.largestParty = Math.max(town.chronicle.largestParty, fighters);
   town.emit(CombatCue.Slam, center, { gate, radius: siegeRules.blastRadius });
-  town.notify(`${site.name} has collapsed.`);
+  town.notify(`${placeName(town, gate)} has collapsed.`);
   ++town.changes;
 }
 export function attackDungeon(town: AttackTown, p: Person, gate: number, dt: number): void {
@@ -162,17 +198,22 @@ export function attackDungeon(town: AttackTown, p: Person, gate: number, dt: num
     return;
   }
   p.path = [];
+  if (town.time < p.ready) return town.engage(p);
+  p.ready = town.time + 1;
+  p.swingAt = town.time;
+  strikeDungeon(town, p, gate, town.blowStrength(p), wall, shoots(p));
+}
+/** One blow of `damage` on a hostile dungeon's structure at `wall`: its waves and its collapse follow from it. */
+export function strikeDungeon(town: AttackTown, p: Person, gate: number, damage: number, wall: Point, ranged: boolean, strike = StrikeKind.Single): void {
+  if (dungeonAttackProblem(town, gate)) return;
   town.engage(p);
-  if (town.time < p.ready) return;
   const challenge = dungeonChallenge(town, gate), maxHealth = gateHealth(challenge);
   const siege = town.sieges[gate] ??= { health: maxHealth, summonAt: -1, reviveAt: -1, guardian: -1, village: town.settlementOf(p) };
   if (!town.opened(gate)) town.open[gate] = 1;
-  const damage = town.blowStrength(p), before = siege.health;
+  const before = siege.health;
   siege.health = Math.max(0, f32(before - damage));
-  p.ready = town.time + 1;
-  p.swingAt = town.time;
   town.blows.push({ serial: town.nextBlow++, from: { ...p.position }, to: wall, creature: -1, damage: Math.round(damage * 10),
-    ranged: shoots(p), onPerson: false, person: p.id, attacker: p.id, at: town.time, strike: StrikeKind.Single, primary: true });
+    ranged, onPerson: false, person: p.id, attacker: p.id, at: town.time, strike, primary: true });
   for (let wave = 1; wave < finalWave; ++wave) {
     const threshold = maxHealth * (finalWave - wave) / finalWave;
     if (before > threshold && siege.health <= threshold) summon(town, gate, siege, challenge, wave);
@@ -181,8 +222,19 @@ export function attackDungeon(town: AttackTown, p: Person, gate: number, dt: num
 }
 /** The guardian can weather the opening volley. Most of its brood fall to a single armed blow. */
 function prepareDefender(town: TownState, monster: Monster, rank: MonsterRank, challenge: DungeonChallenge, wave: number) {
-  const { tier, level, partySize } = challenge;
+  const { tier, level, partySize, children, horde } = challenge;
   const guardian = rank === MonsterRank.Guardian, brute = rank === MonsterRank.Brute;
+  if (children) {
+    // Against units without levels a creature has the strength of its rank, its place's tier and its wave.
+    const power = (1 + siegeHordes.perTier * (tier - 1)) * (guardian ? 1 : Math.max(siegeHordes.leastPower, wave / finalWave)),
+      make = guardian ? siegeHordes.guardian : brute ? siegeHordes.brute : siegeHordes.swarmer;
+    monster.level = tier;
+    monster.health = f32(power * (guardian ? horde! * siegeHordes.guardian.healthPerChild : (make as typeof siegeHordes.brute).health));
+    // The same harm a second whatever the breed's bite and pause.
+    const breed = breedOf(town.world.dungeons()[monster.lair].kind);
+    monster.strength = f32(power * make.bite * breed.pause / breed.bite);
+    return rankMonster(monster, rank, false);
+  }
   const power = wave / finalWave;
   monster.level = Math.max(1, Math.round((guardian || brute ? level : level - 2) * power));
   const bite = guardian ? 0.035 + level * 0.013 : (brute ? 0.026 : 0.010) * (1 + level * 0.08);
@@ -208,18 +260,24 @@ export function migrateSiegeStrength(town: TownState, gate: number, siege: Dunge
 function summon(town: TownState, gate: number, siege: DungeonSiege, challenge: DungeonChallenge, wave: number) {
   const site = town.world.dungeons()[gate], at = town.grid.nearestWalkable(monsterEntrance(site));
   const last = wave === finalWave;
-  const hordeSize = Math.ceil((challenge.partySize + challenge.tier) * 2 * wave / finalWave);
-  const count = last ? hordeSize + 1 : hordeSize;
+  const flat = !!challenge.children;
+  const hordeSize = flat ? Math.ceil(challenge.horde! * siegeHordes.waves[wave - 1])
+    : Math.ceil((challenge.partySize + challenge.tier) * 2 * wave / finalWave);
+  // The guardian always comes; its horde is cut to the room the place has left.
+  const room = flat ? Math.max(0, siegeHordes.mostDefenders - town.beasts.reduce((n, b) => n + Number(b.health > 0 && b.lair === gate && !b.raider), 0)) : Infinity;
+  const count = Math.min(hordeSize, room) + Number(last);
   if (last) {
     siege.guardian = town.nextMonster;
     for (const beast of town.beasts)
       if (siegeDefender(beast, gate, -1)) beast.brood = siege.guardian;
   }
   for (let i = 0; i < count; ++i) {
-    const slot = add(at, rotated(point(0.65 + (i % 4) * 0.34, 0), (i + wave) * 2.39996));
+    // A large horde fills rings round the mouth instead of standing in one heap.
+    const slot = add(at, rotated(point(0.65 + (i % 4) * 0.34 + (flat ? 0.3 * Math.floor(i / 24) : 0), 0), (i + wave) * 2.39996));
     const position = i && town.grid.walkable(slot) && town.grid.clear(at, slot, Infinity) ? slot : { ...at };
     const monster = new Monster(town.nextMonster++, gate, position);
-    const brute = wave >= finalWave - 1 && i > 0 && i % (last ? 10 : 15) === 0;
+    const brute = flat ? wave >= 2 && i > 0 && i % siegeHordes.bruteEvery === 0
+      : wave >= finalWave - 1 && i > 0 && i % (last ? 10 : 15) === 0;
     const rank = last && i === 0 ? MonsterRank.Guardian : brute ? MonsterRank.Brute : MonsterRank.Swarmer;
     monster.brood = last ? siege.guardian : monster.id;
     monster.home = { ...at };
@@ -229,9 +287,9 @@ function summon(town: TownState, gate: number, siege: DungeonSiege, challenge: D
   }
   if (last) {
     town.emit(CombatCue.SiegeHorde, at, { gate, creature: siege.guardian, amount: count });
-    town.notify(`A guardian has emerged from ${site.name}.`);
+    town.notify(`A guardian has emerged from ${placeName(town, gate)}.`);
   } else {
-    town.notify(`Defenders pour out of ${site.name}.`);
+    town.notify(`Defenders pour out of ${placeName(town, gate)}.`);
   }
   ++town.changes;
 }
@@ -262,13 +320,18 @@ function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   town.changeRenown(village, 15);
   const at = monsterEntrance(site);
   const { level } = dungeonChallenge(town, gate);
-  for (const p of town.folk) {
-    if (!isPlayerResident(p) || p.inside || distance(p.position, at) > 12 || !helpsSeal(town, p, at, siege.summonAt)) continue;
-    town.rewardExperience(p, experienceForLevels(Math.min(p.level, level), 5), true);
-  }
+  // Among the tree-born only Odin learns, and a place purified is a large step for him wherever he stands.
+  const odin = odinOf(town), flat = !!odin && !town.told.includes(firstPeopleDeed);
+  if (flat) town.rewardExperience(odin!, experienceForLevels(odin!.level, sproutRules.purifiedLevels) - odin!.experience, true);
+  else
+    for (const p of town.folk) {
+      if (!isPlayerResident(p) || p.inside || distance(p.position, at) > 12 || !helpsSeal(town, p, at, siege.summonAt)) continue;
+      town.rewardExperience(p, experienceForLevels(Math.min(p.level, level), 5), true);
+    }
   const { sealed, total } = sealProgress(town);
-  town.notify(`${site.name} sealed (${sealed}/${total})`);
-  town.notify(`The land around ${site.name} is purified.`);
+  town.notify(`${placeName(town, gate)} purified (${sealed}/${total})`);
+  town.notify(`The land around ${placeName(town, gate)} is purified.`);
+  noteSpray(town, sealed, total);
 }
 export function advanceSieges(town: RewardTown) {
   for (let gate = 0; gate < town.sieges.length; ++gate) {
@@ -287,7 +350,7 @@ export function advanceSieges(town: RewardTown) {
         town.combatState.forgetCreature(b.id);
         return false;
       });
-      town.notify(`${town.world.dungeons()[gate].name} has risen again.`);
+      town.notify(`${placeName(town, gate)} has risen again.`);
     }
     town.sieges[gate] = null;
     ++town.changes;

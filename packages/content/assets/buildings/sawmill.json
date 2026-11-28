@@ -1,223 +1,107 @@
 {
+  "footprint": 1.399999976158142,
   "format": "building-asset",
-  "version": 1,
   "id": "sawmill",
   "name": "Sawmill",
-  "footprint": 1.4,
   "variants": [
     {
       "blocks": [
         {
-          "bounds": [
-            0.1,
-            0.08,
-            0.6,
-            0.72
-          ],
-          "wall": 17,
-          "roof": 12,
-          "shape": "gable-y",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
+          "bounds": [
+            0.10000000149011612,
+            0.07999999821186066,
+            0.6000000238418579,
+            0.7200000286102295
+          ],
           "delay": 0,
-          "windows": 0,
           "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 12,
+          "roofMaterial": "thatch",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 17,
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 0,
           "bounds": [
-            0.66,
-            0.14,
-            0.92,
-            0.82
+            0.6600000262260437,
+            0.14000000059604645,
+            0.9200000166893005,
+            0.8199999928474426
           ],
+          "delay": 0,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
           "wall": 10,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            200,
-            166,
-            120
-          ],
-          "roofShade": [
-            153,
-            129,
-            109
-          ],
-          "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 0,
           "bounds": [
-            0.12,
-            0.78,
-            0.58,
-            0.9
+            0.11999999731779099,
+            0.7799999713897705,
+            0.5799999833106995,
+            0.8999999761581421
           ],
+          "delay": 0,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
           "wall": 5,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            200,
-            166,
-            120
-          ],
-          "roofShade": [
-            153,
-            129,
-            109
-          ],
-          "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
-          "bounds": [
-            0.7,
-            0.83,
-            0.92,
-            0.91
-          ],
-          "wall": 3,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            200,
-            166,
-            120
-          ],
-          "roofShade": [
-            153,
-            129,
-            109
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.699999988079071,
+            0.8299999833106995,
+            0.9200000166893005,
+            0.9100000262260437
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 3,
+          "wallMaterial": "wood",
+          "windows": 0
         }
       ],
       "patches": [
         {
           "bounds": [
-            0.05,
-            0.05,
-            0.95,
-            0.95
+            0.05000000074505806,
+            0.05000000074505806,
+            0.949999988079071,
+            0.949999988079071
           ],
-          "color": [
-            154,
-            131,
-            85
-          ],
+          "delay": 0,
           "furrows": 0,
-          "furrow": [
-            175,
-            143,
-            86
-          ],
-          "delay": 0
+          "material": "soil"
         }
       ]
     }
-  ]
+  ],
+  "version": 2
 }
+

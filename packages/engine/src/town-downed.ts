@@ -1,7 +1,10 @@
 import { isOdin } from './odin-identity';
 import type { TownState } from './town-state';
 import type { Town } from './town';
-import { Activity, Role, type Person } from './person';
+import { Activity, Race, Role, type Person } from './person';
+import { dismissBand } from './odin-band';
+import { returnGear } from './odin-stock';
+import { sproutStyle } from './sprouts';
 import { CombatCue, combatRules } from './combat-events';
 import { add, distance, normalized, scale, sub } from './geometry';
 import { f32 as f } from './numeric';
@@ -25,8 +28,20 @@ const dead = (p: Person): boolean => p.activity === Activity.Leaving && p.health
 
 /** Residents lying downed, bleeding out until tended or dead. */
 export function downedResidents(this: TownState): Person[] {
-  return this.folk.filter((p) => downed(p) && p.activity === Activity.Downed);
+  return this.folk.filter((p) => downed(p) && p.activity === Activity.Downed && !isOdin(p));
 }
+/** A tree child struck down is gone at once: nothing is said, remembered or grieved. */
+function loseSprout(town: Town, p: Person, cause: string): void {
+  if (dead(p)) return;
+  p.health = -1;
+  p.downedAt = -1;
+  p.activity = Activity.Leaving;
+  p.path = [];
+  town.emit(CombatCue.SproutLost, p.position, { person: p.id, amount: sproutStyle(p), text: cause });
+  // What it held goes back to Odin's stock.
+  returnGear(town, p);
+}
+export const odinFallsNotice = 'Odin has fallen. He will stand again at the camp.';
 /** Seconds a downed resident has left; 0 when not downed. */
 export function bleedOutLeft(this: TownState, p: Person): number {
   return p.downedAt < 0 ? 0 : Math.max(0, p.downedAt + bleedSeconds(this, p) - this.time);
@@ -39,6 +54,7 @@ export function bleedOutTotal(this: TownState, p: Person): number {
 export function strikeDown(this: Town, p: Person, cause: string, notice = `${p.name}: ${cause.toLowerCase()}`): void {
   // Callers pass the blow that crossed zero, however deep it went.
   if (p.downedAt >= 0 || dead(p)) return;
+  if (p.race === Race.TreeBorn) return loseSprout(this, p, cause);
   if ((!isOdin(p) && p.role !== Role.Resident) || p.faction !== playerFaction) {
     this.killResident(p, cause, notice);
     return;
@@ -51,12 +67,21 @@ export function strikeDown(this: Town, p: Person, cause: string, notice = `${p.n
   p.hunting = false;
   p.approachingOrder = false;
   this.combatState.downedBy.set(p.id, cause);
+  if (isOdin(p)) {
+    // Odin cannot die: he lies a moment and stands again at the seat. The band goes back to work meanwhile, and
+    // the same share follows him again when he stands.
+    dismissBand(this, true);
+    this.giving = null;
+    this.notify(odinFallsNotice);
+    return;
+  }
   this.emit(CombatCue.Downed, p.position, { person: p.id, duration: bleedSeconds(this, p), text: cause });
   this.notify(`${p.name} is down and bleeding out`);
 }
 /** Death. A resident of the player is remembered, and the settlement grieves. */
 export function killResident(this: Town, p: Person, cause: string, notice = `${p.name} has died`): void {
   if (dead(p)) return;
+  if (p.race === Race.TreeBorn) return loseSprout(this, p, cause);
   const remembered = p.role === Role.Resident && p.faction === playerFaction,
     village = remembered ? this.settlementOf(p) : -1,
     at = { ...p.position },
@@ -210,7 +235,7 @@ function helperFor(town: Town, hurt: Person): Person | null {
 /** Bleeds the downed out and sends idle allies to tend those no monster stands over. */
 export function advanceDowned(this: Town): void {
   for (const p of this.folk) {
-    if (!downed(p)) continue;
+    if (!downed(p) || isOdin(p)) continue;
     p.activity = Activity.Downed;
     if (this.bleedOutLeft(p) <= 0) {
       this.killResident(p, this.combatState.downedBy.get(p.id) ?? 'Died of wounds', `${p.name} has died of their wounds`);

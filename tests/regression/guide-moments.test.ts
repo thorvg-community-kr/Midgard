@@ -8,15 +8,14 @@ import { Structure } from '../../packages/engine/src/building-catalog';
 import { Activity, Calling, Person, Race, Role, TreeWorkKind } from '../../packages/engine/src/person';
 import { CombatCue } from '../../packages/engine/src/combat-events';
 import { Camera, point, project, type Point } from '../../packages/engine/src/geometry';
-import { Order, Tool } from '../../packages/engine/src/game-tools';
+import { Tool } from '../../packages/engine/src/game-tools';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import { Cue, Sound } from '../../packages/native-audio/src/sound-types';
 import { hasHangul, setLocale, translate } from '../../packages/localization/src/index';
 import { guidePhrases } from '../../packages/localization/src/korean/guide';
 import { CombatHudState } from '../../apps/web/src/native/game-combat-hud';
 import { ArmyState } from '../../apps/web/src/native/army-state';
-import { GuideState, guideFrame, guideRules, guideShow, guideUnread, dismissGuideCard, type GuideApp } from '../../apps/web/src/native/game-guide';
-import type { WorldObjectRef } from '../../packages/native-renderer/src/world-picking-types';
+import { GuideState, guideFrame, guideRules, guideShow, guideSubject, guideUnread, dismissGuideCard, type GuideApp } from '../../apps/web/src/native/game-guide';
 import { fill, guideMoments } from '../../apps/web/src/native/guide-moments';
 import { guidePreferences, reloadGuidePreferences, setGuidePreference } from '../../apps/web/src/native/guide-preferences';
 
@@ -58,36 +57,18 @@ function harness(town: Town) {
     renderer: { visible: () => true, invalidatePresentation: () => {} },
     context: { time: () => now },
     tool: Tool.Select,
-    pending: Order.None,
-    panFrom: null,
-    boxFrom: null,
     fieldFrom: null,
     roadPress: null,
     roadStroke: [],
     touchGesture: null,
     sceneDragAt: null,
-    pan: point(),
     cues: [],
     combatHud: new CombatHudState(),
     army: new ArmyState(),
     prayer: null,
     hoveredWorldTarget: null,
     guide: new GuideState(),
-    chosen: [] as number[],
     selected: -1,
-    selectedDungeon: -1,
-    selectedObjects: [] as WorldObjectRef[],
-    selectPeople(ids: number[]) {
-      this.chosen = [...ids];
-      this.selected = this.selectedDungeon = -1;
-      this.selectedObjects = [];
-    },
-    selectObject(ref: WorldObjectRef) {
-      this.chosen = ref.kind === 'person' ? [ref.id] : [];
-      this.selected = ref.kind === 'building' ? ref.id : -1;
-      this.selectedDungeon = ref.kind === 'dungeon' ? ref.id : -1;
-      this.selectedObjects = ['person', 'building', 'dungeon'].includes(ref.kind) ? [] : [ref];
-    },
   };
   const game = app as unknown as GuideApp;
   return {
@@ -104,11 +85,13 @@ function harness(town: Town) {
     keys: () => game.guide.log.map((e) => e.key),
   };
 }
-/** A new game: the first frame is taken while the founders wait, then the wait ends. */
+/** A new settlement of residents before anything is staked. */
 function newGame() {
   const world = settlement(),
     h = harness(world.town);
-  world.town.awaiting = true;
+  world.town.unfounded = true;
+  // This settlement's first dungeon opened long ago: its card is not news here.
+  world.town.told.push('thought');
   h.step();
   return { ...world, h };
 }
@@ -123,20 +106,23 @@ afterEach(() => {
 });
 
 describe('first-time moments', () => {
-  it('open a new game with the wait for the first order, without moving the camera', () => {
+  it('says the goal when the first dungeon opens, at the edge and without taking the camera', () => {
     const { town, h } = newGame();
-    expect(h.game.guide.card?.entry.key).toBe('opening');
-    expect([h.game.camera.x, h.game.camera.y]).toEqual([0, 0]);
-    // The gate the map starts with is out of view: it is no news yet.
-    expect(h.keys().slice(0, 2)).toEqual(['opening', 'built:Camp']);
-    town.awaiting = false;
+    town.unfounded = false;
+    town.told.splice(town.told.indexOf('thought'), 1);
+    h.game.guide.card = null;
+    h.game.guide.queue = [];
+    town.notify('The Howling Cleft has opened');
     h.step();
-    expect(h.game.guide.card).toBeNull();
+    expect(h.game.guide.card?.entry.key).toBe('thought');
+    expect(h.game.guide.card?.entry.at).toBeNull();
+    expect([h.game.camera.x, h.game.camera.y]).toEqual([0, 0]);
+    expect(count(town, 'gate')).toBe(0);
   });
   it('tells of a gate only when it first stands in view, and leaves the camera where the player put it', () => {
     const { town, h } = newGame(),
       front = project(39, 40.3);
-    town.awaiting = false;
+    town.unfounded = false;
     h.run(1);
     expect(count(town, 'gate')).toBe(0);
     // In view but still under fog does not count either.
@@ -180,7 +166,7 @@ describe('first-time moments', () => {
   });
   it('leaves the raid warning in the feed without opening a combat tutorial', () => {
     const { town, h } = newGame();
-    town.awaiting = false;
+    town.unfounded = false;
     const warning = raidWarning(RaidKind.Pack, 'The Howling Cleft', 0);
     town.notify(warning);
     h.step();
@@ -228,7 +214,7 @@ describe('first-time moments', () => {
     const old = decodeTown(save, (map) => new Town(map, 48, false, true)),
       h = harness(old);
     h.step();
-    for (const key of ['opening', 'gate', 'built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
+    for (const key of ['gate', 'built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
       expect(old.told, key).toContain(key);
     for (const key of ['death', 'built:Guild', 'sealed', 'craft']) expect(old.told, key).not.toContain(key);
     expect(h.game.guide.card).toBeNull();
@@ -247,7 +233,7 @@ describe('the camera', () => {
   /** A new game past its opening, with a new farm far from the view. */
   function builtFarm(busy: (h: ReturnType<typeof harness>, people: Person[]) => void) {
     const { town, people, h } = newGame();
-    town.awaiting = false;
+    town.unfounded = false;
     h.game.guide.queue = [];
     h.game.guide.card = null;
     busy(h, people);
@@ -266,10 +252,8 @@ describe('the camera', () => {
     expect([h.game.camera.x, h.game.camera.y]).toEqual([aim.x, aim.y]);
   });
   it.each<[string, (h: ReturnType<typeof harness>, people: Person[]) => void]>([
-    ['dragging the view', (h) => (h.game.panFrom = point(10, 10))],
     ['placing a building', (h) => (h.game.tool = Tool.Farm)],
     ['drawing a road', (h) => (h.game.tool = Tool.Road)],
-    ['choosing an order target', (h) => (h.game.pending = Order.Attack)],
     ['having just given an order', (h) => h.game.cues.push(new Sound(Cue.Order))],
     ['having just moved the camera', (h) => (h.step(), (h.game.camera.x = 50), h.step())],
     [
@@ -300,28 +284,17 @@ describe('the camera', () => {
   });
 });
 
-describe('the selection', () => {
-  /** A new game past its opening with nothing selected. */
+describe('the subject of a card', () => {
+  /** A new game past its opening. */
   function settled() {
     const world = newGame();
-    world.town.awaiting = false;
+    world.town.unfounded = false;
     world.h.game.guide.queue = [];
     world.h.game.guide.card = null;
-    world.h.app.selectPeople([]);
     return world;
   }
-  const farm = (town: Town) => town.placed.push(new Building(town.nextId++, Structure.Farm, point(20, 14), 0, 0));
   const down = (town: Town, p: Person, at: Point = p.position) => town.emit(CombatCue.Downed, at, { person: p.id });
-  it('selects the waiting founders and leaves them selected when the camp is recorded', () => {
-    const { town, h } = newGame();
-    expect(h.app.chosen).toEqual([0, 1]);
-    town.awaiting = false;
-    h.step();
-    expect(h.game.guide.card).toBeNull();
-    expect(h.app.selected).toBe(-1);
-    expect(h.app.chosen).toEqual([0, 1]);
-  });
-  it('is left alone by a first deed, which introduces no thing', () => {
+  it('is none for a first deed, which introduces no thing', () => {
     const { town, people, h } = settled();
     for (const [key, deed] of [
       ['wood', () => fell(town, people[0], TreeWorkKind.Fall, people[0].position)],
@@ -334,73 +307,28 @@ describe('the selection', () => {
       expect(h.game.guide.log.find((e) => e.key === key)?.about, key).toEqual([]);
     }
     expect(h.game.guide.card).toBeNull();
-    expect(h.app.chosen).toEqual([]);
-    expect(h.app.selected).toBe(-1);
   });
-  it('is not narrowed when it already holds the one the note is about', () => {
+  it('follows Look: the camera goes to where the one it is about stands now, and they are ringed', () => {
     const { town, people, h } = settled();
-    h.app.selectPeople([0, 1]);
-    h.run(guideRules.handSeconds + 1);
-    down(town, people[0]);
-    h.step();
-    expect(h.game.guide.card?.entry.key).toBe('downed');
-    expect(h.app.chosen).toEqual([0, 1]);
-  });
-  it.each<[string, (h: ReturnType<typeof harness>, town: Town) => void]>([
-    ['choosing an order target', (h) => (h.game.pending = Order.Attack)],
-    ['having just given an order', (h) => h.game.cues.push(new Sound(Cue.Order))],
-    ['leading a party beyond a gate', (_, town) => (town.realmActive = () => true)],
-  ])('stays with the player while %s', (_, busy) => {
-    const { town, h } = settled();
-    h.app.selectPeople([1]);
-    // Long enough that the pick itself no longer counts.
-    h.run(guideRules.handSeconds + 1);
-    busy(h, town);
-    farm(town);
-    h.step();
-    expect(h.game.guide.card?.entry.key).toBe('built:Farm');
-    expect(h.app.chosen).toEqual([1]);
-    expect(h.app.selected).toBe(-1);
-  });
-  it('leaves residents the player picked or commanded a moment ago in their hand, and takes an idle selection', () => {
-    const { town, people, h } = settled();
-    h.app.selectPeople([1]);
-    h.run(guideRules.busySeconds + 1);
-    farm(town);
-    h.step();
-    expect(h.game.guide.card?.entry.key).toBe('built:Farm');
-    expect(h.app.chosen).toEqual([1]);
-    // Left alone for a while, the same selection is free for the next note.
-    dismissGuideCard(h.game);
-    h.run(guideRules.handSeconds + 1);
-    down(town, people[0]);
-    h.step();
-    expect(h.game.guide.card?.entry.key).toBe('downed');
-    expect(h.app.chosen).toEqual([0]);
-  });
-  it('follows Look: the camera goes to where the one it is about stands now and the selection is laid on them', () => {
-    const { town, people, h } = settled();
-    h.game.pending = Order.Attack;
+    h.game.cues.push(new Sound(Cue.Order));
     down(town, people[0], point(30, 20));
     h.step();
     const card = h.game.guide.card;
     expect(card?.entry.key).toBe('downed');
     expect(card?.looked).toBe(false);
-    expect(h.app.chosen).toEqual([]);
-    h.game.pending = Order.None;
     people[0].position = point(34, 22);
     guideShow(h.game, card!.entry);
     h.run(1);
     const there = project(34, 22);
     expect([h.game.camera.x, h.game.camera.y]).toEqual([there.x, there.y]);
-    expect(h.app.chosen).toEqual([0]);
+    expect(guideSubject(h.game)).toEqual({ kind: 'person', id: 0 });
   });
 });
 
 describe('cards and the log', () => {
   it('records routine milestones without queuing cards or taking attention from a new farm', () => {
     const { town, people, h } = newGame();
-    town.awaiting = false;
+    town.unfounded = false;
     h.step();
     h.game.guide.queue = [];
     dismissGuideCard(h.game);
@@ -424,7 +352,7 @@ describe('cards and the log', () => {
   });
   it('lets a card go after its time, and holds the next while the downed banner speaks', () => {
     const { town, people, h } = newGame();
-    town.awaiting = false;
+    town.unfounded = false;
     h.step();
     h.game.guide.queue = [];
     dismissGuideCard(h.game);
@@ -446,6 +374,11 @@ describe('cards and the log', () => {
     fell(town, people[0]);
     h.step();
     expect(h.keys()).toContain('wood');
+    expect(h.game.guide.card).toBeNull();
+    expect(guideUnread(h.game.guide)).toBe(0);
+    // An explanation that would have been a card lights the badge instead.
+    town.emit(CombatCue.Downed, people[0].position, { person: people[0].id });
+    h.step();
     expect(h.game.guide.card).toBeNull();
     expect(guideUnread(h.game.guide)).toBe(1);
     expect(h.game.guide.log.find(e => e.key === 'wood')?.seen).toBe(true);

@@ -182,7 +182,6 @@ export function offerAtAltar(
   )) return { born: null };
   const place = this.building(id)!;
   this.stock(this.settlementOf(place)).subtract(offering);
-  this.commanded();
   return { born: createResident(this, place, offeringBonus(offering), identity) };
 }
 

@@ -51,9 +51,6 @@ function controls(town: Town): GameCommandApp {
     workQueue: [],
     workSerial: 0n,
     lastDispatch: -1,
-    stoppedWork: new Map(),
-    chosen: [],
-    crew: [],
   } as unknown as GameCommandApp;
   app.dispatchWork = dispatchWork.bind(app);
   app.queueWork = queueWork.bind(app);
@@ -288,16 +285,6 @@ describe('an admitted road remains a construction transaction', () => {
     expect(p.task, JSON.stringify(trace)).toBe(Activity.Roadwork);
     expect(p.taskSite).toBe(road.id);
     expect(road.built).toBeGreaterThan(before);
-  });
-  it('keeps an explicit Stop above a previous queued road', () => {
-    const { town, app, p, road } = started('global'),
-      before = road.built;
-    town.orderStop([p.id]);
-    app.stoppedWork.set(p.id, app.workSerial);
-    step(app, 3);
-    expect(p.activity).toBe(Activity.Holding);
-    expect(p.task).toBe(Activity.Idle);
-    expect(road.built).toBe(before);
   });
   it('accepts a new explicit player Move instead of forcing the previous road', () => {
     const { town, app, p } = started();

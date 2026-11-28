@@ -18,7 +18,7 @@ _The frost giant Ymir awakens in the first scene of the opening saga. Shown at 1
 
 ## From a camp to a town
 
-Odin starts alone on the founding shore. Move him with WASD or click the ground. He can fell trees, mine and build the first camp himself. Press E or choose **Create the first people** to call Askr and Embla to his side. They can work together to put up a workbench and make the first tools. Their roads, farms, workshops, equipment and armies follow the settlement's usual progression.
+Odin starts alone on the founding shore. Move him with WASD or click the ground. He can fell trees, mine and build the first camp himself. Press E by the two trees to give them life: Askr and Embla join him. They can work together to put up a workbench and make the first tools. Their roads, farms, workshops, equipment and armies follow the settlement's usual progression.
 
 Hostile dungeons stand across the original world. Lead the residents to the dungeon you choose, break its entrance and defeat the guardian and its horde. Sealing it ends its raids and restores the land around that entrance. Other dungeons keep fighting until their own regions are freed.
 
@@ -26,7 +26,7 @@ Hostile dungeons stand across the original world. Lead the residents to the dung
 
 _A grown settlement, prepared for photography: the buildings are placed by the game's own placement rules and finished at once; the residents live their own day._
 
-A completed camp opens the chicken coop and the cowshed. Draw a pasture the way you draw a field. The preview shows how many hens or cows it can hold. When the shelter is built, use its worker **+** button or select a settler and right-click the pasture. The keeper leads wild animals into the enclosure, where they can walk and graze. Hens need feed and water to lay eggs each day. Cows need more of both and give a larger return in milk. A settler collects the eggs or milk for the camp. Wild pigs provide meat through hunting.
+A completed camp opens the chicken coop and the cowshed. Draw a pasture the way you draw a field. The preview shows how many hens or cows it can hold. When the shelter is built, residents take up the work by themselves; its worker **+** and **-** buttons set how many. The keeper leads wild animals into the enclosure, where they can walk and graze. Hens need feed and water to lay eggs each day. Cows need more of both and give a larger return in milk. A settler collects the eggs or milk for the camp. Wild pigs provide meat through hunting.
 
 At the farmhouse, settlers till, sow, water, tend and harvest each plot in order. Water comes from the local stores and grain enters those stores when the harvest finishes. One farmer working a field takes about a game week for a crop. Winter pauses field work.
 
@@ -38,7 +38,7 @@ _The two founders build the first camp from nothing. Real simulation as a time-l
 
 ## Tools are made, not bought
 
-Open a resident’s Craft tab to order their own equipment. Their Guild tab lists the callings they can train for. For a settlement-wide order, select the workbench or smithy. Upgrades send the crafter to gather and process the materials they lack. When assigned to a workbench, they walk there, work at the bench, and the finished item goes straight into their pack. Nothing is paid until the item is done. A tool makes one kind of work faster, in tiers from bare hands to wood, stone and iron, and it works from the pack without taking a slot. The smithy forges weapons, shields and armour; the workbench and the smithy are each raised to higher levels for better recipes. A shield turns some blows aside when its bearer fights one-handed, and armour soaks some damage.
+Open a resident’s Craft tab to order their own equipment. Their Guild tab lists the callings they can train for. For a settlement-wide order, have Odin act on the workbench or smithy. Upgrades send the crafter to gather and process the materials they lack. When assigned to a workbench, they walk there, work at the bench, and the finished item goes straight into their pack. Nothing is paid until the item is done. A tool makes one kind of work faster, in tiers from bare hands to wood, stone and iron, and it works from the pack without taking a slot. The smithy forges weapons, shields and armour; the workbench and the smithy are each raised to higher levels for better recipes. A shield turns some blows aside when its bearer fights one-handed, and armour soaks some damage.
 
 <table>
   <tr>
@@ -85,7 +85,7 @@ When your settlement enters combat, game speeds above 2× drop to 2×. You can s
 
 A settler in the open can be attacked from five sides. A rock face or a building cuts off the sides it covers. Once a monster reaches its place, it stays facing that settler to strike. An enemy that finds the front full looks for another settler it can reach. A raider that gets past the whole line continues toward the settlement, while a dungeon defender waits for an opening. A warrior’s Challenge can hold the rear ranks back from the camp.
 
-Click a dungeon and press **Attack** to send the group you selected. With no group selected, fighters and settlers with an equipped weapon go first. If none can reach the dungeon, other available settlers go.
+Rally the fighters, walk Odin to the dungeon and act on it: he and every follower strike it together. The quest panel's button can also send the settlement: fighters and settlers with an equipped weapon go first, and if none can reach the dungeon, other available settlers go.
 
 As your settlers damage the dungeon, three waves of defenders emerge. Each wave is larger and stronger than the last. When the dungeon collapses, the impact knocks nearby units back and a summoning circle calls its guardian and the largest horde. Its brood makes room for the guardian to strike. Step out of the marked circle, then use the guardian’s brief recovery to regroup. Defeat the guardian and every surviving defender before the dungeon rises again. A sealed dungeon pays its hoard and stops sending raids.
 
@@ -93,7 +93,7 @@ The standard map has eight hostile dungeons. The first is tuned for ten level-10
 
 ![A summoning circle appears around the collapsed Howling Cleft](public/docs/dungeon-siege.png)
 
-Click the ground to move a group. Everyone heads for the same point and settles into open space around it. On the way, settlers with bows or staves stop to fire at enemies in range, then continue when their path is clear. Melee settlers keep walking. Use attack-move when you want the whole group to fight along the way. Hold keeps settlers in place. You can assign control groups and fire each calling's two skills by hand or leave them on auto.
+Rally the fighters to Odin and they follow him, fighting what comes near. Post them and they hold their ground. Act on a monster or a dungeon and Odin and his followers strike it together. Each calling's two skills are on auto and can be fired by hand.
 
 Physical attacks damage one enemy at a time, including a warrior's Whirl and a ranger's Volley. A mace can stagger its target. A mage's staff and Rune Burst can damage a cluster of enemies. Challenge, Frost Ring and the cleric's and bard's support skills can still affect a group.
 
@@ -189,7 +189,7 @@ _The Building Studio editing the cottage: one block made taller, its roof change
 - **Building Studio** (`F4` in a game): edit each building's blocks (their size, wall and roof heights, roof shape, windows, door, trim and colours) and variants, preview it still, rising or being upgraded at any angle, then apply it to the running game, save or export it.
 - **Save and continue:** return to your settlement later. The title's autonomous village is a separate simulation and does not change your saved game.
 - **Korean:** choose **KR** under **Settings → Language**, on the title screen or in a game.
-- **Touch screens:** tap to select and give orders, drag to pan and pinch to zoom; buildings are placed with an on-screen reticle.
+- **Touch screens:** tap to walk or act, drag to lead Odin and pinch to zoom; buildings are placed with an on-screen reticle.
 
 ![The workbench's recipe list and the settlement in Korean](.github/media/midgard-korean.png)
 
@@ -207,33 +207,33 @@ Every picture above is captured from the actual renderer (see [Rebuilding the RE
 
 ## Controls
 
-Select **Control Odin** or press Shift+O to take control of him. WASD or the arrow keys move him. After one second without steering or a new order, Odin chooses his own work or walks near camp. He finishes an ordered move or job first. Press H or choose **Hold position** to keep him in place. A movement key, a new order or **Resume auto** releases him. Click or tap a tree, a deposit or a worksite to put him to work, even before you call the first people with E. He uses the same tools and pack as a settler and needs a shovel to lay roads. Click another resident or choose **Settlement controls** to give ordinary unit and building orders.
+You are always Odin. There is no selection, no orders by right click and no second way of playing. Odin never acts on his own: he stands until you move him or have him act. Residents work by themselves: you decide what is built, what is made at a station, who is called at the altar and where the fighters stand.
 
+| Action | Mouse and keys | Touch |
+| --- | --- | --- |
+| Walk | `WASD` or the arrow keys; click open ground to walk there; hold the left button to lead him | Tap to walk there; drag to lead him |
+| Act on what is in front of him | `E` (the paper tag beside Odin names the act and its recipient is ringed); a click on a thing walks him to it and acts | The large Act button, worded with the act; a tap on a thing |
+| Build | `B` opens the build menu; place with the pointer within Odin's reach, `R` or the wheel turns the ghost | **Build**, then the placement reticle |
+| Rally the fighters | `F` (twice quickly: every fighter of the settlement) | **Rally** |
+| Post the band | `G` | **Post** |
+| Send the band back to work | Hold `G` | Hold **Post** |
+| Fire the band's skills | `1` / `2`, at the pointer | The skill tiles |
+| Put down a tool, close a panel | `Esc` or right click | The panel's close button |
+| Zoom | Mouse wheel | Pinch |
+| Pause / change speed | `Space` / `Tab` | The clock |
+| Log | `F1` | The book button |
+| Save | `Ctrl+S` or `Cmd+S`, or the settings menu | The settings menu |
+| Open Building Studio | `F4` | |
 
-| Action                         | Input                                                  |
-| ------------------------------ | ------------------------------------------------------ |
-| Select a unit or object        | Left click                                             |
-| Select a group                 | Left-button drag                                       |
-| Move or work with the selection | Right click a destination or target                   |
-| Attack-move                    | `A`, then choose a destination or an enemy             |
-| Hold position (also stops)     | `H`                                                    |
-| Skills of the selection        | `Q` / `W` (ground skills: hold to aim, release to cast) |
-| Next calling on the skill card | `Tab` while residents of several callings are selected |
-| Control groups                 | `Ctrl+1-9` make, `Shift+1-9` add, `1-9` select, twice to look |
-| Select the fighters            | `F2` or `` ` ``                                         |
-| Build with the selection       | `B`                                                    |
-| Pick a building to place       | Its letter key (any letter not on the command card); `R` rotates |
-| Pan the camera                 | Arrow keys or right-button drag                        |
-| Zoom                           | Mouse wheel                                            |
-| Pause / change speed           | `Space` / `Tab`                                        |
-| Cancel                         | `Esc`                                                  |
-| Log                            | `F1`                                                   |
-| Save                           | `Ctrl+S` or `Cmd+S`, or the settings menu              |
-| Open Building Studio           | `F4`                                                   |
+What Act does depends on what is nearest in front of Odin, in this order: a fallen resident is raised (by the nearest follower of the band, or by Odin himself when he stands beside them or has no band); a monster or a hostile dungeon is attacked, by Odin and every follower together; a building site is joined; the two trees are given life; a finished building opens its panel; a resident is met (the unit window); a tree, a rock, a bone bed or an animal is worked by Odin himself, one job a press. While `E` is held the act can be turned to the thing under the pointer; an act whose recipient is gone is cancelled.
+
+A building is staked where Odin is: its nearest edge must be within seven tiles of him, shown as a ring on the ground while a tool is in hand. A road and a field must begin within that reach. Residents bring the goods and build; Odin joins a site only when he acts on it.
+
+Rallied fighters follow Odin in a loose ring, fight what comes near and never stray beyond nine tiles from him. Posted fighters hold their ground, marked by a standard, even when Odin strikes a target. A second press of either key repeats it and undoes nothing. The view always follows Odin.
 
 The title screen also has Continue, Start New Game, Load Game, Map Editor and Settings. Browser sound begins after an interaction.
 
-The opening splash uses the supplied Powered by ThorVG animation while the world loads. Tap or click once to enable sound. Opening effects are loaded first; music and the voices in use take priority over the remaining audio downloads.
+The opening splash uses the supplied Powered by ThorVG animation while the world loads. Tap or click once to enable sound. Opening effects are loaded first; music takes priority over the remaining audio downloads. Voices are synthesised and need no download.
 
 ## Play locally
 
@@ -317,7 +317,7 @@ This rebuilds every image and GIF in `.github/media/` from the running game in a
 | Cinzel (figures from Alegreya)                           | Titles, title lettering and combat numbers                                |
 | Noto Sans KR / Noto Serif KR                             | Korean in-game text and titles                                            |
 | DejaVu Sans / DejaVu Sans Bold                           | Creative tools' labels and fallback characters                            |
-| Loach-generated audio                                    | Procedural music, ambience, effects and generated voice banks             |
+| Loach-generated audio                                    | Procedural music, ambience, effects and the saga's narration; people's voices are synthesised in the game |
 
 Midgard continues the GoldFantasy project and its original game artwork and rules.
 

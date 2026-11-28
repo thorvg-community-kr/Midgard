@@ -1,22 +1,11 @@
-// The crypt draugr: the restless dead of an old barrow, all bone under rags, still gripping its arms.
+// The dead warrior of rime and bone: upright, the cleft brow worn like a helm, one fused rib bib and a broken blade.
 import { MonsterRank } from '../../engine/src/combat-events';
-import { ShapeNode, type Rgb } from './paint';
-import { dusk } from './form-paint';
 import { humanoidClips, humanoidFigure } from './humanoid-rig';
 import { PoseBank } from './rig-pose-bank';
-import { capsules, discs, fills, RigSkin } from './rig-skin';
-import { grippedWeapon, type HeldWeapon } from './held-weapon-art';
+import { RigSkin } from './rig-skin';
 import { monsterTrait, type MonsterKind } from './monster-look';
+import { crest, limb, thought, traced } from './thought-parts';
 
-const bone: Rgb = [228, 218, 192],
-  /** Bone on the side away from the light. */
-  farBone: Rgb = dusk(bone, 0.3),
-  ink: Rgb = [34, 30, 42];
-const ragTones: readonly Rgb[] = [
-  [62, 86, 92],
-  [88, 72, 96],
-  [96, 78, 62],
-];
 let kind: MonsterKind | undefined;
 export function draugrKind(): MonsterKind {
   if (kind) return kind;
@@ -32,13 +21,6 @@ export function draugrKind(): MonsterKind {
     knee: 3,
     ankle: 0.8,
   });
-  /** A long bone with a knob at each joint named in `knobs` and a small foot or fist at its end. */
-  const limb = (color: Rgb, x: number, from: number, to: number, knobs: readonly number[], foot = 0) => {
-    const shape = capsules(0.85, color, [x, from, x, to]).fill(...color);
-    for (const y of knobs) shape.appendCircle(x, y, 0.28, 0.28);
-    if (foot) shape.moveTo(x, to + 0.05).lineTo(x + foot, to + 0.05);
-    return shape;
-  };
   kind = {
     bank: new PoseBank(figure),
     top: 17,
@@ -50,100 +32,32 @@ export function draugrKind(): MonsterKind {
     pace: 21,
     dress(id, rank) {
       const skin = new RigSkin(figure.skeleton),
-        rags = ragTones[Math.floor(monsterTrait(id, 1) * ragTones.length)],
-        // A swarm is drawn with the fewest paints that still read as the walking dead, and claws bare-handed.
+        // A swarm is the bare dead: no bib, no blade.
         swarm = rank === MonsterRank.Swarmer,
-        plain = swarm || rank === MonsterRank.Stalker || rank === MonsterRank.Spitter,
-        helmed = !plain && monsterTrait(id, 4) < 0.55,
-        shielded = !plain && monsterTrait(id, 5) < 0.4,
+        armed = !swarm && rank !== MonsterRank.Spitter,
         pick = monsterTrait(id, 2),
-        weapon: HeldWeapon | null =
-          swarm || rank === MonsterRank.Spitter
-            ? null
-            : rank === MonsterRank.Brute
-              ? 'axe'
-              : rank === MonsterRank.Stalker
-                ? 'spear'
-                : pick < 0.45
-                  ? 'blade'
-                  : pick < 0.75
-                    ? 'axe'
-                    : 'spear';
-      if (shielded) {
-        // What is left of a round shield, carried on the far arm.
-        const board: Rgb = [128, 100, 72];
-        skin.piece(
-          'arm.l.1',
-          limb(bone, -2.6, -9.8, -4, [-9.8, -7, -4]),
-          discs(dusk(board, 0.3), [-3.5, -6.4, 3, 3.2]),
-          discs(board, [-3.7, -6.5, 2.5, 2.7]),
-          discs([150, 152, 160], [-3.7, -6.5, 0.8, 0.85]),
-        );
-      } else if (!swarm) skin.piece('arm.l.1', limb(bone, -2.6, -9.8, -4, [-9.8, -7, -4]));
-      skin.piece('leg.l.1', limb(bone, -1.2, -5.2, -0.5, [-5.2, -3], 1.3));
-      skin.piece('leg.r.1', limb(farBone, 1.2, -5.2, -0.5, [-5.2, -3], 1.3));
-      skin.piece(
-        'spine',
-        // Rags hang from the shoulders; the dark of the ribcage shows the bones against it.
-        fills(rags, [
-          [-3, -10.1],
-          [2.7, -10.1],
-          [3.1, -4.2],
-          [1.7, -5.1],
-          [0.5, -3.6],
-          [-0.9, -4.9],
-          [-2.2, -3.5],
-          [-3.5, -4.9],
-        ]),
-        fills(ink, [
-          [-2, -9.6],
-          [2, -9.6],
-          [1.7, -6.7],
-          [-1.7, -6.7],
-        ]),
-        capsules(
-          0.6,
-          bone,
-          [0, -10.2, 0, -5.4],
-          [-2.5, -9.8, 2.5, -9.8],
-          [-1.7, -8.9, 1.7, -8.9],
-          [-1.6, -8, 1.6, -8],
-          [-1.3, -7.1, 1.3, -7.1],
-          [-1.4, -5.4, 1.4, -5.4],
-        ),
-      );
-      const skull = new ShapeNode().fill(...bone).appendCircle(0.3, -13.5, 3.2, 3.1);
-      // Jaw.
-      skull.moveTo(-1.3, -11.3).lineTo(2.5, -11.3).lineTo(2.2, -9.7).lineTo(-0.9, -9.7).close();
-      const face = discs(ink, [0.9, -13.2, 0.85, 1], [2.85, -13.1, 0.75, 0.95]);
-      face.moveTo(1.75, -11.9).lineTo(2.25, -11.9).lineTo(2, -12.5).close();
-      const head = swarm
-        ? [skull, face]
-        : [
-            discs(farBone, [-0.1, -13.3, 3.3, 3.15]),
-            skull,
-            face,
-            discs([150, 226, 212], [1.05, -13.1, 0.26, 0.3], [2.95, -13, 0.24, 0.28]),
-          ];
-      if (helmed) {
-        const iron: Rgb = [98, 102, 112],
-          cap = new ShapeNode().fill(...iron);
-        cap.moveTo(-3.1, -14.3).cubicTo(-3, -17.6, 3.5, -17.6, 3.6, -14.3).close();
-        // Nasal bar.
-        cap.moveTo(1.6, -14.3).lineTo(2.3, -14.3).lineTo(2.1, -12.6).lineTo(1.8, -12.6).close();
-        head.push(cap, capsules(0.6, [164, 96, 60], [-3.1, -14.3, 3.6, -14.3]));
-      }
-      skin.piece('head', ...head);
-      skin.piece('arm.r.1', limb(farBone, 2.6, -9.8, -7, [-9.8]));
-      if (weapon) skin.piece('hand.r', grippedWeapon(weapon, 2.6, -4));
-      skin.piece('arm.r.2', limb(farBone, 2.6, -7, -4, [-7, -4]));
+        // The traced blade is as long as the sheet draws it against a creature of this height; a brute's is longer.
+        long = rank === MonsterRank.Brute ? 21 : rank === MonsterRank.Stalker ? 20 : 17 + monsterTrait(id, 5) * 2;
+      if (!swarm) skin.piece('arm.l.1', limb(thought.deep, 1.9, [-2.6, -9.6], [-2.7, -4.4]));
+      skin.piece('leg.l.1', limb(thought.deep, 2.1, [-1.3, -4.6], [-1.3, -0.9], [0.5, -0.9]));
+      skin.piece('leg.r.1', limb(thought.body, 2.1, [1.3, -4.6], [1.3, -0.9], [3.1, -0.9]));
+      // Head and torso are one traced mass; the rib bib lies on it, fused.
+      const torso = [traced('warrior', 'body', 17, 0.2)];
+      if (!swarm) torso.push(traced('warrior', 'bib', 17, 0.2), traced('warrior', 'ribs', 17, 0.2));
+      skin.piece('spine', ...torso);
+      const face = [traced('warrior', 'brow', 17, 0.2), traced('warrior', 'rime', 17, 0.2)];
+      if (rank === MonsterRank.Brute) face.push(crest(-0.8, -16.2, 2.8));
+      skin.piece('head', ...face);
+      skin.piece('arm.r.1', limb(thought.body, 1.9, [2.6, -9.6], [2.6, -7]));
+      if (armed) skin.piece('hand.r', traced('warrior', 'blade', long, 2.6, -4));
+      if (!swarm) skin.piece('arm.r.2', limb(thought.body, 1.9, [2.6, -7], [2.6, -4]));
       return {
         skin,
-        attack: !weapon
+        attack: !armed
           ? humanoidClips.claw
-          : weapon === 'spear'
+          : rank === MonsterRank.Stalker || (rank !== MonsterRank.Brute && pick >= 0.7)
             ? humanoidClips.thrust
-            : weapon === 'axe'
+            : rank === MonsterRank.Brute || pick < 0.3
               ? humanoidClips.chop
               : humanoidClips.slash,
       };

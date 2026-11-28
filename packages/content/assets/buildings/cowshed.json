@@ -1,108 +1,55 @@
 {
+  "footprint": 2,
   "format": "building-asset",
-  "version": 1,
   "id": "cowshed",
   "name": "Cowshed",
-  "footprint": 2,
   "variants": [
     {
-      "patches": [],
       "blocks": [
         {
-          "bounds": [
-            0.12,
-            0.12,
-            1.74,
-            0.91
-          ],
-          "wall": 22,
-          "roof": 11,
-          "shape": "gable-x",
-          "wallLit": [
-            167,
-            113,
-            85
-          ],
-          "wallShade": [
-            128,
-            91,
-            85
-          ],
-          "roofLit": [
-            82,
-            110,
-            98
-          ],
-          "roofShade": [
-            70,
-            89,
-            94
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 1,
-          "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.11999999731779099,
+            0.11999999731779099,
+            1.7400000095367432,
+            0.9100000262260437
           ],
+          "delay": 0,
+          "door": true,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 11,
+          "roofMaterial": "thatch",
+          "shape": "gable-x",
+          "trim": "none",
+          "wall": 22,
+          "wallMaterial": "wood",
+          "windows": 1
         },
         {
-          "bounds": [
-            1.57,
-            1.16,
-            1.82,
-            1.67
-          ],
-          "wall": 4,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            121,
-            93,
-            71
-          ],
-          "wallShade": [
-            97,
-            77,
-            75
-          ],
-          "roofLit": [
-            91,
-            134,
-            142
-          ],
-          "roofShade": [
-            77,
-            105,
-            123
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            1.5700000524520874,
+            1.159999966621399,
+            1.8200000524520874,
+            1.6699999570846558
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "water",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
         }
-      ]
+      ],
+      "patches": []
     }
-  ]
+  ],
+  "version": 2
 }
+

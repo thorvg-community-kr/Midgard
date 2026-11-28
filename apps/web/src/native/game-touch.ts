@@ -39,7 +39,7 @@ export function keepTouchPlacementVisible(this: GameAppState): void {
   this.renderer.invalidatePresentation();
   this.hoveredWorldTarget = null;
 }
-/** Taps select/target; drags pan. Drawing tools explicitly own one-finger strokes. */
+/** With a tool in hand, and in a town that is only watched: a drag looks around, tools own one-finger strokes. */
 export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
   if (event.pointerType !== 'touch') return false;
   const at = point(event.x, event.y);
@@ -98,10 +98,7 @@ export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
     this.touchGesture = null;
     if (gesture.mode === 'ui') this.pointerUp(at.x, at.y, PointerButton.Primary);
     else if (!this.context.controlAt(at.x, at.y)) {
-      if (gesture.mode === 'tap') {
-        this.pointerDown(at.x, at.y, PointerButton.Primary);
-        this.pointerUp(at.x, at.y, PointerButton.Primary);
-      } else if (gesture.mode === 'draw') this.pointerUp(at.x, at.y, PointerButton.Primary);
+      if (gesture.mode === 'draw') this.pointerUp(at.x, at.y, PointerButton.Primary);
     } else if (gesture.mode === 'draw') this.cancelPointer();
     // Touch has no hover: do not leave a tooltip or calendar on top of the map.
     this.context.setPointerPosition(-1, -1);

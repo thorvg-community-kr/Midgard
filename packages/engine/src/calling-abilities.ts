@@ -1,12 +1,13 @@
 import { bareReach, combatItem } from './equipment';
 import type { Town } from './town';
-import { Activity, Role, type Monster, type Person } from './person';
+import { Activity, Race, Role, type Monster, type Person } from './person';
 import { distance, type Point } from './geometry';
 import { f32 as f, lround } from './numeric';
 import { CombatCue, type AbilityId, type AbilityState } from './combat-events';
 import type { PendingSkill } from './combat-state';
 import { canControl, playerFaction } from './faction';
 import { healthCap } from './resident-wounds';
+import { isSprout } from './sprouts';
 import { SkillAim, StrikeKind, skillOfCalling, skillPower, skillSpec, type SkillSpec } from './skill-catalog';
 
 /** Seconds between two looks a resident on auto takes at whether a skill would help. */
@@ -117,6 +118,8 @@ function skillBlow(town: Town, from: Point, m: Monster, raw: number, by: Person 
   });
   town.hurtCreature(m, damage, by);
 }
+/** True while the player's own skill order is carried out: its cues say so, and its name is shown large. */
+let byHand = false;
 function fire(town: Town, p: Person, spec: SkillSpec, target?: Point): boolean {
   const time = town.time,
     state = town.combatState,
@@ -128,6 +131,7 @@ function fire(town: Town, p: Person, spec: SkillSpec, target?: Point): boolean {
         skill: spec.id,
         radius: spec.radius,
         duration: spec.duration || spec.delay,
+        ...(byHand ? { byHand } : {}),
       }),
     land = (skill: PendingSkill['skill'], at: Point, damage: number, mark?: number) => {
       state.bursts.push({ by: p.id, skill, at: { ...at }, lands: time + spec.delay, damage, radius: spec.radius, mark });
@@ -219,7 +223,8 @@ function fire(town: Town, p: Person, spec: SkillSpec, target?: Point): boolean {
 }
 function use(town: Town, p: Person, slot: number, target?: Point): boolean {
   const spec = skillOfCalling(p.calling, slot);
-  if (!spec || locked(p, spec) || town.time < readyAt(p, slot) || !standing(p) || p.inside) return false;
+  // The tree-born have no skills of their own.
+  if (!spec || p.race === Race.TreeBorn || locked(p, spec) || town.time < readyAt(p, slot) || !standing(p) || p.inside) return false;
   if (!fire(town, p, spec, target)) return false;
   if (slot) p.abilityReadyAt2 = town.time + spec.cooldown;
   else p.abilityReadyAt = town.time + spec.cooldown;
@@ -300,8 +305,13 @@ export function skillsOf(this: Town, p: Person): AbilityState[] {
 /** Fires the skill in `slot` of every chosen resident who has it ready; returns how many did. */
 export function useSkill(this: Town, ids: number[], slot: number, target?: Point): number {
   let used = 0;
-  for (const p of this.folk)
-    if (ids.includes(p.id) && canControl(p, this.controlFaction) && use(this, p, slot, target)) ++used;
+  byHand = true;
+  try {
+    for (const p of this.folk)
+      if (ids.includes(p.id) && canControl(p, this.controlFaction) && use(this, p, slot, target)) ++used;
+  } finally {
+    byHand = false;
+  }
   return used;
 }
 /** Turns auto-use of the skill in `slot` on or off for the chosen residents; returns how many changed. */
@@ -384,7 +394,7 @@ export function advanceAbilities(this: Town, dt = 0): void {
     }
   for (const p of this.folk) {
     if (p.cast && this.time >= p.castUntil) p.cast = '';
-    if (p.faction !== playerFaction || p.role !== Role.Resident || !standing(p) || p.inside) continue;
+    if (p.faction !== playerFaction || p.role !== Role.Resident || p.race === Race.TreeBorn || !standing(p) || p.inside) continue;
     if (p.stressRecovery || p.crossingDoorway() || p.activity === Activity.Expedition) continue;
     if (this.time < (state.skillCheckAt.get(p.id) ?? -1)) continue;
     let waiting = false;

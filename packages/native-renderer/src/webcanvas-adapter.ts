@@ -47,6 +47,10 @@ interface Entry {
   /** The shade its colours were last sent with, and the one laid over it whole. */
   shade?: Shade;
   effect?: Shade;
+  /** A banded scene's native band scenes, in order; each holds its run of the painter's list. */
+  bands?: Entry[];
+  /** True for a band scene: not in `entries`, owned by its banded scene. */
+  band?: boolean;
 }
 const toned = (color: Rgba, shade?: Shade): Rgba => {
   if (!shade) return color;
@@ -136,11 +140,7 @@ export class WebCanvasAdapter {
       // before replacing it, so its clip/mask targets can be rebound safely.
       const replacement = this.rawPicture(node);
       const parent = this.parents.get(entry.paint);
-      if (parent) {
-        (parent.paint as Scene).remove(entry.paint);
-        parent.children = undefined;
-        this.parents.delete(entry.paint);
-      }
+      if (parent) this.detachFrom(parent, entry.paint);
       entry.paint.dispose();
       entry.paint = replacement;
       entry.dataVersion = node.dataVersion;
@@ -152,7 +152,10 @@ export class WebCanvasAdapter {
       entry.masking = undefined;
       entry.maskMethod = undefined;
     }
-    if (node instanceof SceneNode) {
+    if (node instanceof SceneNode && node.bands?.of.length === node.children.length && entry.paint instanceof this.tvg.Scene)
+      this.syncBands(node, entry, shade);
+    else if (node instanceof SceneNode) {
+      if (entry.bands) this.unband(entry);
       // Detached children invalidate entry.children. A changed shade must reach the vector fills.
       if (node instanceof StaticShapeLayer && entry.children && entry.version === node.version &&
           entry.shade === shade && !node.clipper && !node.masking)
@@ -201,10 +204,7 @@ export class WebCanvasAdapter {
           // Native detach happens immediately; the retained TS tree reconciles at
           // frame end. Detach a reused figure from its previous native row first.
           const previous = this.parents.get(child);
-          if (previous && previous !== entry) {
-            (previous.paint as Scene).remove(child);
-            previous.children = undefined;
-          }
+          if (previous && previous !== entry) this.detachFrom(previous, child);
           entry.paint.add(child);
           this.parents.set(child, entry);
         }
@@ -265,6 +265,128 @@ export class WebCanvasAdapter {
     }
     entry.version = node.version;
     return entry.paint;
+  }
+  private detachFrom(parent: Entry, child: Paint): void {
+    (parent.paint as Scene).remove(child);
+    this.parents.delete(child);
+    if (!parent.band) {
+      parent.children = undefined;
+      return;
+    }
+    const at = parent.childPaints!.indexOf(child);
+    if (at >= 0) {
+      parent.childPaints!.splice(at, 1);
+      parent.children!.splice(at, 1);
+    }
+  }
+  /** Drops a band's natives from `keep` on. */
+  private cutBand(band: Entry, keep: number): void {
+    const paints = band.childPaints!;
+    for (let i = keep; i < paints.length; i++)
+      if (this.parents.get(paints[i]) === band) {
+        (band.paint as Scene).remove(paints[i]);
+        this.parents.delete(paints[i]);
+      }
+    paints.length = keep;
+    band.children!.length = keep;
+  }
+  /**
+   * A banded scene: every child is synced as in any scene, but a band's native scene is touched only from the
+   * first child whose place in it changed. The paint order is the same: the bands hang in order, each holding its
+   * run of the list.
+   */
+  private syncBands(node: SceneNode, entry: Entry, shade?: Shade): void {
+    const scene = entry.paint as Scene,
+      { count, of } = node.bands!,
+      below = node.shade ? (node.shade.whole ? undefined : node.shade) : shade;
+    if (!entry.bands) {
+      for (const previous of entry.childPaints ?? [])
+        if (this.parents.get(previous) === entry) this.parents.delete(previous);
+      scene.clear();
+      entry.childPaints = [];
+      entry.children = undefined;
+      entry.bands = [];
+    }
+    const bands = entry.bands;
+    while (bands.length < count) {
+      const band: Entry = { paint: new this.tvg.Scene(), version: 0, children: [], childPaints: [], band: true };
+      scene.add(band.paint);
+      bands.push(band);
+    }
+    const syncChild = (child: PaintNode) =>
+      this.sync(child, child instanceof SceneNode ? shadeWithin(below, child.matrix) : below);
+    let reordered = !entry.children,
+      visible = 0;
+    for (const child of node.children)
+      if (child.alpha !== 0) {
+        if (child !== entry.children?.[visible]) reordered = true;
+        visible++;
+      }
+    if (visible !== entry.children?.length) reordered = true;
+    if (!reordered) {
+      // Only poses changed. A child whose native paint was replaced has left its band: lay the bands again.
+      let replaced = false;
+      for (const child of entry.children!) {
+        const paint = syncChild(child);
+        if (!this.parents.has(paint)) replaced = true;
+      }
+      if (!replaced) return;
+    }
+    const shown: PaintNode[] = [],
+      bandOf: number[] = [];
+    let last = 0;
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i];
+      if (child.alpha === 0) continue;
+      last = Math.min(count - 1, Math.max(last, of[i]));
+      shown.push(child);
+      bandOf.push(last);
+    }
+    // Each band keeps what still stands in its place from its start. The rest leaves BEFORE the children are synced
+    // (see the trap noted in `sync`).
+    const starts = new Array<number>(bands.length + 1).fill(shown.length);
+    for (let i = shown.length - 1; i >= 0; i--) starts[bandOf[i]] = i;
+    for (let b = bands.length - 1; b >= 0; b--) starts[b] = Math.min(starts[b], starts[b + 1]);
+    for (let b = 0; b < bands.length; b++) {
+      const band = bands[b],
+        from = starts[b],
+        length = starts[b + 1] - from,
+        old = band.children!;
+      let keep = 0;
+      while (keep < old.length && keep < length && old[keep] === shown[from + keep]) keep++;
+      if (keep < old.length) this.cutBand(band, keep);
+    }
+    const paints = shown.map(syncChild);
+    for (let b = 0; b < bands.length; b++) {
+      const band = bands[b],
+        from = starts[b],
+        length = starts[b + 1] - from;
+      let keep = 0;
+      while (keep < band.childPaints!.length && keep < length && band.childPaints![keep] === paints[from + keep]) keep++;
+      if (keep < band.childPaints!.length) this.cutBand(band, keep);
+      for (let k = keep; k < length; k++) {
+        const paint = paints[from + k],
+          previous = this.parents.get(paint);
+        if (previous && previous !== band) this.detachFrom(previous, paint);
+        (band.paint as Scene).add(paint);
+        this.parents.set(paint, band);
+        band.childPaints!.push(paint);
+        band.children!.push(shown[from + k]);
+      }
+    }
+    entry.children = shown;
+  }
+  /** Back to a plain list: the band scenes are emptied and taken away. */
+  private unband(entry: Entry): void {
+    const scene = entry.paint as Scene;
+    for (const band of entry.bands ?? []) {
+      this.cutBand(band, 0);
+      scene.remove(band.paint);
+      band.paint.dispose();
+    }
+    entry.bands = undefined;
+    entry.children = undefined;
+    entry.childPaints = [];
   }
   get retainedPaintCount(): number {
     return this.entries.size;
@@ -337,6 +459,10 @@ export class WebCanvasAdapter {
     this.entries.clear();
   }
   private release(entry: Entry): void {
+    for (const band of entry.bands ?? []) {
+      for (const child of band.childPaints ?? []) if (this.parents.get(child) === band) this.parents.delete(child);
+      band.paint.dispose();
+    }
     for (const child of entry.childPaints ?? [])
       if (this.parents.get(child) === entry) this.parents.delete(child);
     if (entry.animation) entry.animation.dispose();
@@ -387,6 +513,50 @@ export class WebCanvasAdapter {
       corners === pairs.length ? pairs : pairs.slice(0, corners),
     );
   }
+  /** Points as the [x, y] pairs WebCanvas reads, from a pool kept between calls. */
+  private pairsOf(points: ArrayLike<number>, count: number): number[][] {
+    const pairs = this.ringPairs;
+    while (pairs.length < count) pairs.push([0, 0]);
+    for (let i = 0; i < count; i++) {
+      const pair = pairs[i];
+      pair[0] = points[i * 2];
+      pair[1] = points[i * 2 + 1];
+    }
+    return count === pairs.length ? pairs : pairs.slice(0, count);
+  }
+  /** A path of moves, lines, curves and closes in one call; false when it holds anything else. */
+  private plainPath(paint: Shape, commands: ShapeNode['commands']): boolean {
+    let points = 0;
+    for (const command of commands) {
+      const kind = command[0];
+      if (kind === 'C') points += 3;
+      else if (kind === 'M' || kind === 'L') points += 1;
+      else if (kind !== 'Z') return false;
+    }
+    const codes = new Uint8Array(commands.length),
+      coordinates = this.pathPoints.length >= points * 2 ? this.pathPoints : (this.pathPoints = new Float32Array(points * 2));
+    let p = 0;
+    const { MoveTo, LineTo, CubicTo, Close } = this.tvg.PathCommand;
+    commands.forEach((command, i) => {
+      switch (command[0]) {
+        case 'M':
+        case 'L':
+          codes[i] = command[0] === 'M' ? MoveTo : LineTo;
+          coordinates[p++] = command[1];
+          coordinates[p++] = command[2];
+          break;
+        case 'C':
+          codes[i] = CubicTo;
+          for (let k = 1; k <= 6; k++) coordinates[p++] = command[k] as number;
+          break;
+        default:
+          codes[i] = Close;
+      }
+    });
+    paint.appendPath(codes as unknown as Parameters<Shape['appendPath']>[0], this.pairsOf(coordinates, points));
+    return true;
+  }
+  private pathPoints = new Float32Array(256);
   private shape(
     paint: Shape,
     node: ShapeNode,
@@ -397,6 +567,7 @@ export class WebCanvasAdapter {
   ): void {
     if (rebuildPath) {
       paint.reset();
+      if (node.commands.length && !this.plainPath(paint, node.commands))
       for (const command of node.commands) {
         switch (command[0]) {
           case 'M':

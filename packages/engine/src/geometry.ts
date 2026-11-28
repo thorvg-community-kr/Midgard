@@ -5,7 +5,8 @@ export const point = (x = 0, y = 0): Point => ({ x: f32(x), y: f32(y) });
 export const add = (a: Point, b: Point): Point => point(f32(a.x + b.x), f32(a.y + b.y));
 export const sub = (a: Point, b: Point): Point => point(f32(a.x - b.x), f32(a.y - b.y));
 export const scale = (a: Point, k: number): Point => point(f32(a.x * k), f32(a.y * k));
-export const length = (p: Point): number => f32(Math.hypot(p.x, p.y));
+// Not Math.hypot: it is many times slower, and every distance in the game comes through here.
+export const length = (p: Point): number => f32(Math.sqrt(p.x * p.x + p.y * p.y));
 export const distance = (a: Point, b: Point): number => length(sub(a, b));
 export const normalized = (p: Point): Point => { const l = length(p); return l > f32(1e-6) ? scale(p, f32(1 / l)) : point(1, 0); };
 export const lerp = (a: Point, b: Point, t: number): Point => add(a, scale(sub(b, a), t));

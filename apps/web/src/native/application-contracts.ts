@@ -126,8 +126,9 @@ export interface Preview {
   render(width: number, height: number, seconds: number, hud: false): void;
   /** The title displays only the world, without preparing an invisible game HUD. */
   renderTitle?(width: number, height: number, seconds: number): void;
-  selectPeople(ids: number[]): void;
-  selectedPeople(): readonly number[];
+  /** The resident the title's view is on, or -1. */
+  scenePerson(): number;
+  pickScenePerson(id: number): void;
   ambience(): Ambience;
   takeCues(): Sound[];
   loadMapFile(path: string): boolean;

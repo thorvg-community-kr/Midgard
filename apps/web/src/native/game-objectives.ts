@@ -2,7 +2,8 @@ import { translate } from '../../../../packages/localization/src/index';
 import { Rect, Align, ButtonStyle, EventType, board, button, meter, slab } from '../../../../packages/native-ui/src';
 import { lerpFloat } from '../../../../packages/native-ui/src/numeric';
 import {
-  settlementGoals,
+  everyGoal,
+  goalOfGame,
   goalComplete,
   goalProgress,
   currentGoal,
@@ -11,7 +12,7 @@ import {
   GoalKind,
   unsourcedMaterial,
 } from '../../../../packages/engine/src/settlement-progression';
-import { Tool, Order } from '../../../../packages/engine/src/game-tools';
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import { compactViewport } from './mobile-layout';
 import { f32, clamp } from '../../../../packages/engine/src/numeric';
 import { describe, Product, Structure } from '../../../../packages/engine/src/building-catalog';
@@ -29,17 +30,18 @@ import { showNotice } from './notice-toast';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { hudGlyph } from './hud-glyphs';
 import { craftBars } from './craft-station-hud';
-import { orderRail } from './unit-orders-card';
 /** Seconds the "Quest complete" ribbon covers the panel's head, and how long the next quest is marked as new. */
 export const questRules = { ribbon: 2.6, fresh: 8 };
 export function objectives(this: GameHudApp, width: number, height: number, top: number): void {
   // Work at a crafting station shows over it in the world.
   craftBars(this, width, height);
   const compact = this.touchMode && compactViewport(width, height);
-  if (compact && (this.tool !== Tool.Select || this.pending !== Order.None)) return;
-  const goals = settlementGoals();
+  if (compact && this.tool !== Tool.Select) return;
+  const goals = everyGoal(),
+    // Only the quests of this kind of game are counted.
+    mine = goals.filter(goalOfGame(this.town));
   let completed = 0;
-  for (const goal of goals) if (goalComplete(this.town, goal)) ++completed;
+  for (const goal of mine) if (goalComplete(this.town, goal)) ++completed;
   // The founding chain is ordered; afterwards the player picks which branch to follow.
   const branches = [GoalBranch.Trade, GoalBranch.Arms, GoalBranch.Faith, GoalBranch.Saga],
     core = currentGoal(this.town, GoalBranch.Core),
@@ -80,9 +82,7 @@ export function objectives(this: GameHudApp, width: number, height: number, top:
     unusedStatusHeight = measured && !measured.label && !locked ? 32 : 0,
     collapsed = compact ? !this.mobileQuestsExpanded : this.objectivesCollapsed,
     header = this.touchMode ? 44 : 38,
-    // Opened on a small touch screen it keeps left of the order rail.
-    rail = compact ? orderRail(this, width, height) : null,
-    w = Math.min(compact && collapsed ? 164 : 292, f32(width - (compact ? 76 : 24)), rail && !rail.beside ? f32(rail.bounds.x - 20) : Infinity),
+    w = Math.min(compact && collapsed ? 164 : 292, f32(width - (compact ? 76 : 24))),
     y = Math.min(top, f32(height - 60)),
     branchShift = this.touchMode && core < 0 ? 26 : 0,
     preferred = 210 + branchShift - unusedHintHeight - unusedStatusHeight,
@@ -154,7 +154,7 @@ export function objectives(this: GameHudApp, width: number, height: number, top:
   } else
     c.text(
       new Rect(f32(bounds.x + 38), f32(y + 7), f32(w - (compact && collapsed ? 50 : 196)), 24),
-      compact && collapsed ? `Quests ${completed}/${goals.length}` : goal || !folded ? 'Quests' : 'Quests complete',
+      compact && collapsed ? `Quests ${completed}/${mine.length}` : goal || !folded ? 'Quests' : 'Quests complete',
       t.text,
       13,
       true,
@@ -163,14 +163,14 @@ export function objectives(this: GameHudApp, width: number, height: number, top:
     const counter = new Rect(f32(f32(bounds.x + w) - 172), f32(y + 9), 128, 20);
     c.text(
       counter,
-      (seals.total ? `Gates ${seals.sealed}/${seals.total}   ` : '') + completed + ' / ' + goals.length,
+      (seals.total ? `Purified ${seals.sealed}/${seals.total}   ` : '') + completed + ' / ' + mine.length,
       t.muted,
       10,
       false,
       Align.End,
     );
-    // Sealed worlds' boons are listed on hover or focus of the counter.
-    if (seals.sealed && !this.touchMode) {
+    // What is counted, and the boons of the purified places, are told on hover or focus of the counter.
+    if (seals.total && !this.touchMode) {
       const state = c.control('quest-boons', counter, undefined, true, true);
       if (state.hovered || state.focused) boonTip(this, counter);
     }

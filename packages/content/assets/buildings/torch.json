@@ -1,155 +1,75 @@
 {
+  "footprint": 0.25,
   "format": "building-asset",
-  "version": 1,
   "id": "torch",
   "name": "Torch",
-  "footprint": 0.25,
   "variants": [
     {
-      "patches": [],
       "blocks": [
         {
-          "bounds": [
-            0.119,
-            0.119,
-            0.131,
-            0.131
-          ],
-          "wall": 18,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            104,
-            72,
-            50
-          ],
-          "wallShade": [
-            104,
-            72,
-            50
-          ],
-          "roofLit": [
-            111,
-            77,
-            53
-          ],
-          "roofShade": [
-            111,
-            77,
-            53
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.11900000274181366,
+            0.11900000274181366,
+            0.13099999725818634,
+            0.13099999725818634
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "beam",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 18,
+          "wallMaterial": "beam",
+          "windows": 0
         },
         {
-          "bounds": [
-            0.115,
-            0.115,
-            0.135,
-            0.135
-          ],
-          "wall": 1.2,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            74,
-            64,
-            60
-          ],
-          "wallShade": [
-            74,
-            64,
-            60
-          ],
-          "roofLit": [
-            79,
-            68,
-            64
-          ],
-          "roofShade": [
-            79,
-            68,
-            64
-          ],
+          "accentMaterial": "bannerRed",
           "base": 17.5,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.11500000208616257,
+            0.11500000208616257,
+            0.13500000536441803,
+            0.13500000536441803
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "ash",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 1.2000000476837158,
+          "wallMaterial": "ash",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 18.700000762939453,
           "bounds": [
-            0.1175,
-            0.1175,
-            0.1325,
-            0.1325
+            0.11749999970197678,
+            0.11749999970197678,
+            0.13249999284744263,
+            0.13249999284744263
           ],
-          "wall": 3,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            248,
-            176,
-            78
-          ],
-          "wallShade": [
-            248,
-            176,
-            78
-          ],
-          "roofLit": [
-            255,
-            188,
-            83
-          ],
-          "roofShade": [
-            255,
-            188,
-            83
-          ],
-          "base": 18.7,
           "delay": 0,
-          "windows": 0,
           "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 3,
+          "wallMaterial": "fire",
+          "windows": 0
         }
-      ]
+      ],
+      "patches": []
     }
-  ]
+  ],
+  "version": 2
 }
+

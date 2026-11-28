@@ -110,12 +110,13 @@ export async function captureBuildingVideos(session) {
       };
       // Which colour role a face plays, matched against its block's own colours.
       const role = (face) => {
+        const tones = (b) => faces.blockTones(b);
         for (const b of base.m.blocks) {
           const same = (c) => c && face.color && c[0] === face.color[0] && c[1] === face.color[1] && c[2] === face.color[2];
-          if (same(b.wallLit)) return 'wall lit';
-          if (same(b.wallShade)) return 'wall shade';
-          if (same(b.roofLit)) return 'roof lit';
-          if (same(b.roofShade)) return 'roof shade';
+          if (same(tones(b).wallLit)) return 'wall lit';
+          if (same(tones(b).wallShade)) return 'wall shade';
+          if (same(tones(b).roofLit)) return 'roof lit';
+          if (same(tones(b).roofShade)) return 'roof shade';
         }
         return 'detail';
       };

@@ -11,7 +11,7 @@ import { treePosition } from './world-map';
 import * as mining from './mining';
 import { canHarvest, harvestProduct, minedProduct } from './harvest-material';
 import { resourceAmount } from './construction-materials';
-import { roadShovel } from './equipment';
+import { digsRoads } from './equipment';
 import { inArea } from './realm-layout';
 import { prepareFarmWork } from './farm-work';
 import { approachBasalt, roadLayReach, roadWorkSpot, buildingWorkSpot, waitsForFront } from './person-navigation';
@@ -60,7 +60,6 @@ export interface OrderTown extends TownState {
   tend(p: Person): void;
 }
 export function setOrder(this: OrderTown, p: Person, task: Activity, site = -1): void {
-  this.commanded();
   if (isOdin(p)) this.odinDirection = undefined;
   // An order that takes a resident out of bed keeps them up; an order to bed ends it.
   if (task === Activity.Sleeping) p.awakeUntil = -1;
@@ -87,7 +86,6 @@ export function setOrder(this: OrderTown, p: Person, task: Activity, site = -1):
   p.holding = false;
 }
 export function orderStop(this: OrderTown, ids: number[]): void {
-  this.commanded();
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id)) continue;
     p.approachingOrder = false;
@@ -127,7 +125,6 @@ export function orderHold(this: OrderTown, ids: number[]): number {
   return chosen.length;
 }
 export function setAuto(this: OrderTown, id: number, enabled: boolean): void {
-  this.commanded();
   for (const p of this.folk) {
     if (p.id !== id || !canControl(p, this.controlFaction) || beyondOrders(p)) continue;
     p.autoMode = enabled;
@@ -314,7 +311,7 @@ export function orderRoadwork(this: OrderTown, ids: number[], id: number): boole
   let any = false;
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id)) continue;
-    if (!roadShovel(p)) continue;
+    if (!digsRoads(p)) continue;
     if (!this.walkTo(p, roadWorkSpot(this,p,road))) continue;
     this.setOrder(p, Activity.Roadwork, id);
     p.activity = Activity.Roadwork;
@@ -396,7 +393,7 @@ export function orderRelax(this: OrderTown, ids: number[], id: number): boolean 
 }
 /** Complete the walking order after reaching the click or the free ground beside it. */
 export function finishMove(p: Person, now: number): void {
-  if (p.task !== Activity.Holding) p.autoMode = true;
+  if (p.task !== Activity.Holding) p.autoMode = !isOdin(p);
   p.trainingCalling = -1;
   p.task = Activity.Idle;
   p.taskSite = -1;
@@ -404,9 +401,7 @@ export function finishMove(p: Person, now: number): void {
   p.foe = -1;
   p.activity = Activity.Holding;
   p.path = [];
-  // Odin's handover is timed from the player's input. Arriving does not start another delay.
-  if (isOdin(p)) p.until = p.scheduleAt = now;
-  else p.until = now + 1.5;
+  p.until = now + 1.5;
 }
 export function resumeOrder(this: OrderTown, p: Person): boolean {
   if (p.stressRecovery || p.faction !== this.controlFaction) return false;
@@ -524,7 +519,7 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
       break;
     }
     case Activity.Roadwork: {
-      if (!roadShovel(p)) break;
+      if (!digsRoads(p)) break;
       const wanted = this.network.road(p.taskSite);
       if (wanted && (wanted.built < 1 || wanted.paving >= 0 || wanted.wear > 0)) {
         const road = this.network.road(this.roadWorkTargetFor(p));

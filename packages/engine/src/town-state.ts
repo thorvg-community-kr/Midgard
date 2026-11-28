@@ -20,14 +20,34 @@ import { CombatState } from './combat-state';
 import { belongsToFaction } from './faction';
 import { FirstSlam } from './expedition-record';
 import { ThorVisit } from './thor-visit';
+import { Band } from './odin-band-state';
+const indexes = new WeakMap<readonly unknown[], { size: number; at: Map<number, number> }>();
+/**
+ * Finds by id through an index of the list. The lists are replaced, cut and spliced all over the engine, so the
+ * index is trusted only for an entry that still holds that id; anything else is looked for in the list itself.
+ */
+function lookup<T extends { id: number }>(list: readonly T[], id: number): T | null {
+  if (id < 0) return null;
+  let index = indexes.get(list);
+  if (!index) indexes.set(list, (index = { size: -1, at: new Map() }));
+  if (index.size !== list.length) {
+    index.size = list.length;
+    index.at.clear();
+    for (let i = list.length - 1; i >= 0; --i) index.at.set(list[i].id, i);
+  }
+  const at = index.at.get(id),
+    known = at === undefined ? undefined : list[at];
+  if (known && known.id === id) return known;
+  const found = list.findIndex((item) => item.id === id);
+  if (found < 0) return null;
+  index.at.set(id, found);
+  return list[found];
+}
 export class TownState {
   /** Live movement input for the player. It is released on blur, menus and load. */
   odinDirection?: Point;
-  odinPointerHeld = false;
-  /** Unpaused player seconds before Odin may choose another action. */
-  odinAutoIn = 0;
-  /** The camera follows Odin and movement keys steer him. */
-  odinPiloted = false;
+  /** The fighters who follow Odin or stand where he posted them. Not saved: a load rebuilds it from who holds. */
+  band = new Band();
   /** Scoped settlement planners execute the same rules for their own faction. */
   controlFaction = 0;
   neutralSettlements: NeutralSettlement[] = [];
@@ -46,8 +66,10 @@ export class TownState {
   fallen: Fallen[] = [];
   chronicle = new Chronicle();
   firstExpedition = { departureSeconds: -1, withdrew: false, slam: FirstSlam.Unseen };
-  /** A new game waits for the player: residents stand where they woke until the first order. Not saved. */
-  awaiting = false;
+  /** The tree Odin is giving life: its cell and tree, and the clock time his spear came to it (-1 while he walks up). Not saved. */
+  giving: { cell: number; index: number; since: number } | null = null;
+  /** A new game in which nothing has been staked yet: the guide's opening still stands. Nobody waits for it. Not saved. */
+  unfounded = false;
   /** Keys of the first-time explanations the player has already been given; never shown twice in one game. */
   told: string[] = [];
   /** Clock time until which the mage tower's ward softens monster blows in the settlement. */
@@ -67,7 +89,7 @@ export class TownState {
   static readonly startingTime = TownState.secondsPerDay * .3;
   constructor(public world: WorldMap) { this.sky = new Sky(world.seed()); this.dice = (Math.imul(world.seed(), 2246822519) + 7) >>> 0; this.open = new Uint8Array(world.dungeons().length); this.time = TownState.startingTime; }
   map(): WorldMap { return this.world; } roads(): RoadNetwork { return this.network; } walking(): WalkGrid { return this.grid; } buildings(): readonly Building[] { return this.placed; } fields(): readonly Field[] { return this.farmland; } people(): readonly Person[] { return this.folk; }
-  building(id: number): Building | null { return this.placed.find(b => b.id === id) ?? null; } person(id: number): Person | null { return this.folk.find(p => p.id === id) ?? null; }
+  building(id: number): Building | null { return lookup(this.placed, id); } person(id: number): Person | null { return lookup(this.folk, id); }
   opened(dungeon: number): boolean { return dungeon >= 0 && dungeon < this.open.length && !!this.open[dungeon]; }
   settlements(): readonly CampEconomy[] { return this.villages; } receipts(): readonly CampReceipt[] { return this.deliveries; } monsters(): readonly Monster[] { return this.beasts; } wildlife(): readonly Monster[] { return this.animals; } wildlifeCalls(): readonly AnimalCall[] { return this.animalCalls; } hits(): readonly Hit[] { return this.blows; } treeEvents(): readonly TreeWorkEvent[] { return this.timberEvents; } expeditions(): readonly Expedition[] { return this.parties; }
   raids(): number { return this.raidCount; } clock(): number { return this.time; } climate() { return this.sky.now(); } weather(): Sky { return this.sky; } isTitleAutoplay(): boolean { return this.titleAutoplay || this.titleShowcase; } titleAutoplaySubject(): Person | null { return this.person(this.titleBuilder); }
@@ -77,7 +99,7 @@ export class TownState {
   roadChanged(onlyRoad = true): void { ++this.changes; ++this.roadChanges; if (onlyRoad) ++this.roadOnlyChanges; }
   notify(text: string): void { this.notices.push(text); }
   /** The player has acted: residents may go about their work. Other factions' doings do not count. */
-  commanded(): void { if (this.controlFaction === 0) this.awaiting = false; }
+
   combatEvents(): readonly CombatEvent[] { return this.events; }
   /** A resident or building of the player's settlement has made contact with an enemy. */
   engage(participant: Pick<Person, 'faction'>): void {

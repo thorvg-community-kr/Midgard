@@ -1,0 +1,62 @@
+import { distance, type Point } from './geometry';
+import { Activity, type Person } from './person';
+
+/** The share a game begins with: a quarter, so the first tree children build the camp before anyone follows. */
+export const startingShare = 0.25;
+/** Those who follow Odin, or stand where he posted them. */
+export class Band {
+  members: number[] = [];
+  /** Posted: they hold where he left them. Otherwise they follow. */
+  posted = false;
+  /** Fighters still on their way to Odin after a rally: until they reach him they do not stop to fight. */
+  called: number[] = [];
+  calledAt = 0;
+  /** When the line was posted. */
+  postedAt = 0;
+  /** Where the band last formed up; it forms again only when Odin has moved on. */
+  formedAt: Point | null = null;
+  nextAt = 0;
+  /** The share of the tree children that follows Odin, in a game that has them. Not saved. */
+  share = startingShare;
+  /** True in a game with tree children: the band is kept at the share by itself and nobody is rallied by hand. */
+  shared = false;
+  /** How many tree children there are to share out. */
+  pool = 0;
+  /** Where Odin has walked, oldest first: the way the crowd comes after him. */
+  trail: Point[] = [];
+  /** The side the band's fighters stand toward. */
+  front: Point = { x: 0, y: 1 };
+  frontAt = -Infinity;
+  /** When Odin last moved; the crowd bunches round him once he has stood a moment. */
+  movedAt = -Infinity;
+  /** True while the crowd trails Odin; false while it stands bunched round him. */
+  streaming = false;
+  /** The order of the trailing crowd, nearest Odin first: kept while he walks. */
+  column: number[] = [];
+  /** Each member's own place, by id. */
+  places = new Map<number, Point>();
+  /** When a member cut off from the way may next look for a way of their own. */
+  searchAt = new Map<number, number>();
+  private known: number[] | null = null;
+  private size = -1;
+  private ids = new Set<number>();
+  has(id: number): boolean {
+    // The list is replaced and cut from outside: the set is rebuilt whenever it is another list or another length.
+    if (this.known !== this.members || this.size !== this.members.length) {
+      this.known = this.members;
+      this.size = this.members.length;
+      this.ids = new Set(this.members);
+    }
+    return this.ids.has(id);
+  }
+  follows(id: number): boolean {
+    return !this.posted && this.has(id);
+  }
+}
+/** A follower left behind runs, up to this many times their pace, so the crowd keeps up with Odin. */
+const hurry = 2.2;
+/** How much faster than their pace a follower walks who is behind their place in the crowd. */
+export function followerHurry(band: Band, p: Person): number {
+  if (!p.ordered || p.task !== Activity.Moving || p.activity !== Activity.Moving || !band.follows(p.id)) return 1;
+  return 1 + (hurry - 1) * Math.max(0, Math.min(1, (distance(p.position, p.goal) - 0.1) / 0.5));
+}

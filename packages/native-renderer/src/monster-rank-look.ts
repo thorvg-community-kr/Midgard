@@ -29,79 +29,30 @@ export function rankScale(rank: MonsterRank, giant = false): readonly [number, n
   }
 }
 /** Unscaled height of the lair's art above its feet, from the rig that draws it. */
-export function artHeight(lair: DungeonKind, body?: SceneNode): number {
-  return body ? monsterTop(body) : monsterKind(lair).top;
+export function artHeight(lair: DungeonKind, body?: SceneNode, rank?: MonsterRank): number {
+  return body ? monsterTop(body) : monsterKind(lair, rank).top;
 }
 /** Drawn height above the feet, for bars and floating text. Pass the renderer to read the posed figure. */
 export function monsterHeight(town: Town, beast: Monster, s?: WorldRendererState): number {
   const lair = town.map().dungeons()[beast.lair]?.kind ?? DungeonKind.Ruin,
     sprite = s?.beasts.get(beast.id),
     body = sprite ? monsterParts(sprite.paint)?.body : undefined;
-  return artHeight(lair, body) * rankScale(beast.rank ?? MonsterRank.Grunt, beast.giant())[1];
+  return artHeight(lair, body, beast.rank) * rankScale(beast.rank ?? MonsterRank.Grunt, beast.giant())[1];
 }
 
-/** A crown of bone horns with a dark companion behind each, set on the art's head. */
-export function guardianCrown(top: number): SceneNode {
-  const crown = new SceneNode(),
-    back = new ShapeNode(),
-    front = new ShapeNode(),
-    band = new ShapeNode(),
-    accent = new ShapeNode();
-  const horns = [-2, -1, 0, 1, 2];
-  for (const i of horns) {
-    const x = i * 2.6,
-      tall = 5.5 - Math.abs(i) * 0.9,
-      lean = i * 0.9;
-    back
-      .moveTo(x - 1.6, top + 1)
-      .lineTo(x + lean * 1.25 - 0.4, top - tall - 1.1)
-      .lineTo(x + 1.7, top + 1)
-      .close();
-    front
-      .moveTo(x - 1.1, top + 0.6)
-      .lineTo(x + lean, top - tall)
-      .lineTo(x + 1.1, top + 0.6)
-      .close();
-  }
-  band.appendRect(-7.2, top - 0.2, 14.4, 2.2, 0.6, 0.6);
-  // Small warm shards fixed in the band.
-  for (const x of [-4.2, 0, 4.2])
-    accent
-      .moveTo(x, top - 0.6)
-      .lineTo(x + 1, top + 0.9)
-      .lineTo(x - 1, top + 0.9)
-      .close();
-  back.fill(...tone.ink);
-  front.fill(...tone.sand);
-  band.fill(...tone.dusk);
-  accent.fill(...tone.ochre);
-  return crown.add(back).add(front).add(band).add(accent);
-}
-/** Shards fanned on the guardian's back like a torn banner. */
-function guardianBanner(top: number): SceneNode {
-  const banner = new SceneNode(),
-    dark = new ShapeNode(),
-    light = new ShapeNode();
-  for (let i = 0; i < 3; i++) {
-    dark
-      .moveTo(-3 - i * 2.2, top * 0.55)
-      .lineTo(-9 - i * 2.4, top * 0.55 - 7 + i * 2)
-      .lineTo(-5 - i * 1.6, top * 0.55 + 2)
-      .close();
-    light
-      .moveTo(-3.6 - i * 2.2, top * 0.55 - 0.4)
-      .lineTo(-8 - i * 2.4, top * 0.55 - 6 + i * 2)
-      .lineTo(-5 - i * 1.6, top * 0.55 + 0.6)
-      .close();
-  }
-  dark.fill(...tone.ink);
-  light.fill(...tone.rust);
-  return banner.add(dark).add(light);
+/**
+ * How far a blow carries the whole figure along its facing, as a share of its reach: it draws back before the
+ * contact, darts forward on it and settles. `blow` is the share of the pause since the last contact, or negative.
+ */
+export function lunge(blow: number): number {
+  if (blow < 0) return 0;
+  if (blow > 0.72) return -0.4 * Math.sin(((blow - 0.72) / 0.28) * (Math.PI / 2));
+  if (blow < 0.07) return 1;
+  return blow < 0.34 ? 1 - (blow - 0.07) / 0.27 : 0;
 }
 
 interface RankRig {
   rank: MonsterRank;
-  adornment?: SceneNode;
 }
 const rigs = new WeakMap<SceneNode, RankRig>();
 const multiply = (a: Matrix, b: Matrix): Matrix => [
@@ -172,13 +123,7 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
     [sx, sy] = rankScale(rank, beast.giant());
   let rig = rigs.get(root);
   if (!rig || rig.rank !== rank) {
-    if (rig?.adornment) root.remove(rig.adornment);
     rig = { rank };
-    if (rank === MonsterRank.Guardian) {
-      const top = -artHeight(lair, body);
-      rig.adornment = new SceneNode().add(guardianBanner(top)).add(guardianCrown(top + 1.5));
-      root.add(rig.adornment);
-    }
     rigs.set(root, rig);
   }
   const recoil = reducedMotion ? hitReaction(town.clock()) : recoilOf(town, beast),
@@ -187,13 +132,12 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
     body.shaded(root.shade ? undefined : recoil.tint);
     let pose: Matrix = [1 + recoil.squash * 0.07, 0, 0, 0, 1 - recoil.squash * 0.07, 0, 0, 0, 1];
     if (rear !== null) {
-      // Leans back and rises, trembling as the blow is about to fall.
-      const p = Math.sin((Math.PI / 2) * rear),
+      // Rises to its full height and holds there, trembling, until the blow falls.
+      const p = Math.sin((Math.PI / 2) * Math.min(1, rear * 1.8)),
         tremble = rear > 0.7 ? Math.sin(town.clock() * 70) * 0.025 * (rear - 0.7) * 3 : 0;
-      pose = multiply(pose, [1 - 0.04 * p, 0.3 * p + tremble, 0, 0, 1 + 0.14 * p, 0, 0, 0, 1]);
+      pose = multiply(pose, [1 - 0.05 * p, 0.22 * p + tremble, 0, 0, 1 + 0.24 * p, 0, 0, 0, 1]);
     }
     if (rear !== null || recoil.squash > 0) body.transform(multiply(body.matrix, pose));
-    rig.adornment?.transform(body.matrix);
   }
   return { sx, sy, dx: recoil.dx, dy: recoil.dy };
 }

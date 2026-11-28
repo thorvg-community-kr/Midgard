@@ -58,6 +58,9 @@ import {
 import { broodBreak, denCollapse, killBurst, spawnPuff } from './swarm-effects';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
+import { crowdBlow } from './crowd-blows';
+import { odinOf } from '../../engine/src/odin-identity';
+import { treeBornGame } from '../../engine/src/sprouts';
 
 export enum EffectKind {
   Slash,
@@ -192,7 +195,12 @@ interface EffectState {
   aiming: Map<number, number>;
   /** Names depth keys uniquely. */
   serial: number;
+  /** A fight between crowds: Odin's id where his people are tree children, else -1. Told once a frame. */
+  crowdOdin: number;
 }
+/** What Odin's own blows weigh above anything of the crowd, so his effects are the last to give way. */
+const odinBonus = 6;
+const ofOnePerson = new Set([CombatCue.Death, CombatCue.Downed, CombatCue.Revived, CombatCue.Heal, CombatCue.LevelUp]);
 export const maxEffects = 40;
 /** Live pieces across every effect; a crowd's blows give way before this is passed. */
 export const maxPieces = 480;
@@ -221,6 +229,7 @@ function stateOf(s: WorldRendererState, town: Town): EffectState {
       ranks: new Map(),
       aiming: new Map(),
       serial: 0,
+      crowdOdin: -1,
     };
     states.set(s, state);
   }
@@ -467,9 +476,15 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
     foe = first.onPerson ? undefined : struckCreature(first, monsters),
     lift = bodyHeight(s, town, foe, first.onPerson),
     crit = swing.some((h) => h.crit),
+    own = state.crowdOdin >= 0 && (first.onPerson ? first.person : (first.attacker ?? first.person)) === state.crowdOdin,
     // Crits and blows on a resident matter more; a swarmer's blows matter least.
-    bonus = (crit ? 2 : 0) - (swarm(foe?.rank) ? 1 : 0);
+    bonus = (crit ? 2 : 0) - (swarm(foe?.rank) ? 1 : 0) + (own ? odinBonus : 0);
   if ((first.onPerson && first.person < 0) || !onView(s, first.to)) return;
+  if (state.crowdOdin >= 0) {
+    // Among tree children only Odin's own blows are drawn large; the crowd's are chips, and the spear has its own picture.
+    if (!own) return swing.forEach((hit) => crowdBlow(s, town, hit, monsters));
+    if (!first.onPerson && first.strike === StrikeKind.Pierce) return;
+  }
   if (first.blocked) {
     add(s, state, EffectKind.Block, first.at, first.to, lift, block(seed, angle), -1, bonus);
     return;
@@ -587,6 +602,8 @@ function onSkill(s: WorldRendererState, state: EffectState, event: CombatEvent, 
 }
 function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): void {
   const seed = Number(event.serial % 100000n);
+  // What befalls one tree child (its end is the figure's own small puff) is not told by an effect of its own.
+  if (state.crowdOdin >= 0 && event.person >= 0 && event.person !== state.crowdOdin && ofOnePerson.has(event.cue)) return;
   switch (event.cue) {
     case CombatCue.Death:
       add(s, state, EffectKind.Wisp, event.at, event.position, 4, wisp(seed));
@@ -640,7 +657,8 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
       ]);
       break;
     case CombatCue.Ability:
-      onSkill(s, state, event, seed);
+      // Odin's skills have their own pictures (`odin-skill-effects.ts`).
+      if (event.person !== state.crowdOdin) onSkill(s, state, event, seed);
       break;
     case CombatCue.Kill: {
       const rank = state.ranks.get(event.creature);
@@ -701,6 +719,7 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
   const state = stateOf(s, town),
     now = town.clock(),
     monsters = town.monsters();
+  state.crowdOdin = treeBornGame(town) ? (odinOf(town)?.id ?? -1) : -1;
   for (const m of monsters) state.ranks.set(m.id, m.rank);
   if (state.ranks.size > monsters.length + 256) {
     const live = new Set(monsters.map((m) => m.id));

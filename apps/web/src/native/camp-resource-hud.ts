@@ -2,6 +2,7 @@ import type { Animation } from '@thorvg/webcanvas';
 import { Context, Theme, Rect, Align, board, rgba, setTransform } from '../../../../packages/native-ui/src';
 import { craftMaterialKeys, resourceName, structureSpec, type Resources } from '../../../../packages/engine/src/building-catalog';
 import type { Town } from '../../../../packages/engine/src/town';
+import { sproutCount, sproutRoom, treeBornGame } from '../../../../packages/engine/src/sprouts';
 import { Season } from '../../../../packages/engine/src/town-models';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
@@ -297,7 +298,8 @@ export class CampResourceHud {
     const seat = town.camp(camp);
     if (!seat) return;
 
-    const stock = town.stock(camp),
+    const treeBorn = treeBornGame(town),
+      stock = town.stock(camp),
       capacity = town.capacity(camp),
       values = [
         stock.gold,
@@ -307,7 +309,8 @@ export class CampResourceHud {
         stock.water,
         stock.mana,
         town.renown(camp),
-        town.population(camp),
+        // Tree children are counted for the whole settlement, against the room it has for them.
+        treeBorn ? sproutCount(town) : town.population(camp),
         town.guests(camp),
         stock.planks,
         stock.cutStone,
@@ -321,7 +324,7 @@ export class CampResourceHud {
         capacity.water,
         0,
         100,
-        town.housing(camp),
+        treeBorn ? sproutRoom(town) : town.housing(camp),
         town.guestBeds(camp),
         capacity.planks,
         capacity.cutStone,
@@ -356,7 +359,7 @@ export class CampResourceHud {
       this.tipIcons[i].draw(context, i, new Rect(box.x + 2, f(box.y + f(f(row - size) / 2)), size, size));
       const textX = f(f(box.x + size) + 6),
         textWidth = f(f(f(box.x + cell) - textX) - 4);
-      context.text(new Rect(textX, box.y + (row < 40 ? 1 : 5), textWidth, 14), names[i], theme.muted, 9);
+      context.text(new Rect(textX, box.y + (row < 40 ? 1 : 5), textWidth, 14), treeBorn && i === 7 ? 'Tree children' : names[i], theme.muted, 9);
       let value = amount(values[i]);
       if (limits[i] || (i > 0 && i < 5) || i >= 7) value += ' / ' + amount(limits[i]);
       context.text(

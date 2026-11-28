@@ -35,6 +35,5 @@ export const expeditionResultPhrases: Phrases = {
   'Down: an ally must kneel beside them': '쓰러짐: 동료가 곁에서 일으켜야 합니다',
   'Fallen: {0}': '전사: {0}',
   '+{0} more': '+{0}명 더',
-  'Return to Midgard': '미드가르드로 돌아가기',
   'Return to Midgard (Enter)': '미드가르드로 돌아가기 (엔터)',
 };

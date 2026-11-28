@@ -35,6 +35,9 @@ import type { Effect } from '../../packages/native-renderer/src/combat-effects';
 import { updateCombatPresentation } from '../../packages/native-renderer/src/combat-presentation';
 import { monsterParts as rigOf } from '../../packages/native-renderer/src/world-sprites';
 import { afterContact, hitReaction, recoilSeconds } from '../../packages/native-renderer/src/hit-response';
+import { crowdChipsOf } from '../../packages/native-renderer/src/crowd-blows';
+import { odinPast } from '../../packages/engine/src/odin-identity';
+import { Race } from '../../packages/engine/src/person';
 
 class Pixels {
   constructor(
@@ -155,6 +158,23 @@ describe('combat text', () => {
       second.front.matrix[5] - textStyles[TextKind.Dealt].size * 0.8,
     );
   });
+  it('names Gungnir over Odin only the first three times it is thrown, and the call every time', () => {
+    const { town, s } = world(),
+      hero = resident(town, point(10, 10)),
+      named = (name: string) => combatTextOf(s).filter((f) => f.kind === TextKind.Ability && f.words === name).length;
+    let spears = 0,
+      calls = 0;
+    for (let i = 0; i < 5; ++i) {
+      town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: 'Gungnir', byHand: true });
+      town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: "The Allfather's Call", byHand: true });
+      frame(s, town);
+      spears += named('Gungnir');
+      calls += named("The Allfather's Call");
+      advance(town, 3);
+      frame(s, town);
+    }
+    expect([spears, calls]).toEqual([3, 5]);
+  });
   it('styles every kind from the palette with a dark outline behind the fill', () => {
     const { town, s } = world(),
       hero = resident(town, point(10, 10)),
@@ -164,7 +184,7 @@ describe('combat text', () => {
     town.emit(CombatCue.Heal, hero.position, { person: hero.id, amount: 35 });
     town.emit(CombatCue.LevelUp, hero.position, { person: hero.id, amount: 5 });
     town.emit(CombatCue.Downed, point(12, 12), { person: 99 });
-    town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: 'Challenge' });
+    town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: 'Challenge', byHand: true });
     frame(s, town);
     advance(town, 0.2);
     blow(town, foe.position, hero.position, 0, { onPerson: true, person: hero.id, blocked: true });
@@ -496,7 +516,7 @@ describe('ground telegraphs', () => {
 });
 
 describe('monster rank', () => {
-  it('scales by rank, crowns the guardian, recoils from blows and rears in a wind-up', () => {
+  it('scales by rank, recoils from blows and rears in a wind-up', () => {
     const { town, s } = world(),
       hero = resident(town, point(9.5, 10)),
       grunt = monster(town, point(10, 10)),
@@ -511,7 +531,8 @@ describe('monster rank', () => {
     expect(width(guardian)).toBeGreaterThan(1.4);
     const guardianPaint = s.beasts.get(guardian.id)!.paint,
       gruntPaint = s.beasts.get(grunt.id)!.paint;
-    expect(guardianPaint.children.length).toBe(gruntPaint.children.length + 1);
+    // Rank is in the figure's own silhouette: nothing is set on top of it.
+    expect(guardianPaint.children.length).toBe(gruntPaint.children.length);
     // Recoil: pushed away from the attacker for a moment.
     const before = gruntPaint.matrix[2];
     const bystander = monster(town, point(grunt.position.x + 0.09, grunt.position.y));
@@ -681,6 +702,17 @@ describe('skills', () => {
     const totals = combatTextOf(s).filter((f) => f.kind === TextKind.Skill);
     expect(totals).toHaveLength(1);
     expect(totals[0].value).toBe(75);
+    // Fired by itself the skill is not named and its total is as small as a blow's; fired by hand both are large.
+    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Ability)).toHaveLength(0);
+    expect(textStyles[TextKind.Skill].size).toBeLessThan(textStyles[TextKind.Called].size);
+    advance(town, 2);
+    town.emit(CombatCue.Ability, point(12.4, 12), { person: mage.id, skill: 'burst', text: 'Rune Burst', radius: 2, duration: 0.8, byHand: true });
+    frame(s, town);
+    advance(town, skillSpec('burst').delay);
+    for (const foe of foes) blow(town, point(12.4, 12), foe.position, 25, { ranged: true, person: mage.id, attacker: mage.id });
+    frame(s, town);
+    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Ability).map((f) => f.text)).toEqual(['Rune Burst']);
+    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Called)).toHaveLength(1);
     expect(combatTextOf(s).filter((f) => f.kind === TextKind.Dealt)).toHaveLength(0);
     expect(kinds(s).filter((k) => k === EffectKind.Streak || k === EffectKind.Slash)).toHaveLength(0);
   });
@@ -1019,5 +1051,42 @@ describe('draw order', () => {
     advance(town, 2);
     frame(s, town);
     expect(s.rows.every((row) => row.children.length === 0)).toBe(true);
+  });
+});
+
+describe('a fight between crowds', () => {
+  /** Odin and tree children, no human resident: the town is a tree-born game. */
+  function crowd() {
+    const { town, s } = world(),
+      odin = town.makePerson(Role.Resident, Calling.Settler, point(10, 10), Race.God),
+      child = town.makePerson(Role.Resident, Calling.Settler, point(10.4, 10.4), Race.TreeBorn);
+    odin.past = odinPast;
+    town.folk.push(odin, child);
+    return { town, s, odin, child, foe: monster(town, point(11, 10)) };
+  }
+  it("shows a tree child's blow and a blow on one as a few chips and never a number", () => {
+    const { town, s, child, foe } = crowd();
+    blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
+    frame(s, town);
+    expect(combatTextOf(s)).toHaveLength(0);
+    expect(combatEffectsOf(s)).toHaveLength(0);
+    expect(crowdChipsOf(s)).toBe(4);
+    blow(town, foe.position, child.position, 3, { person: child.id, onPerson: true });
+    frame(s, town);
+    expect(combatTextOf(s)).toHaveLength(0);
+    expect(combatEffectsOf(s)).toHaveLength(0);
+    expect(crowdChipsOf(s)).toBe(6);
+    advance(town, 0.3);
+    frame(s, town);
+    expect(crowdChipsOf(s)).toBe(0);
+  });
+  it("keeps the number and the effect of Odin's own blow, however many blows the crowd lands", () => {
+    const { town, s, odin, child, foe } = crowd();
+    for (let i = 0; i < 200; i++) blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
+    blow(town, odin.position, foe.position, 40, { person: odin.id, attacker: odin.id, creature: foe.id });
+    frame(s, town);
+    expect(crowdChipsOf(s)).toBe(120);
+    expect(combatEffectsOf(s)).toHaveLength(1);
+    expect(combatTextOf(s).map((item) => item.text)).toEqual(['4']);
   });
 });

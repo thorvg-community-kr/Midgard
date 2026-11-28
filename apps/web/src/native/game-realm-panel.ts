@@ -125,7 +125,7 @@ export function realmPanel(this: GameHudApp, width: number, height: number): voi
   });
 }
 const rowHeight = 22;
-/** One party member: click selects, a quick second click also brings the view to them. */
+/** One party member: a click brings the view to them. */
 function partyFrame(app: GameHudApp, p: Person, r: Rect): void {
   const c = app.context,
     t = app.theme,
@@ -133,7 +133,7 @@ function partyFrame(app: GameHudApp, p: Person, r: Rect): void {
     id = `realm-member-${p.id}`,
     downed = p.downedAt >= 0,
     skills = town.skillsOf(p),
-    state = button(c, id, r, '', () => pickPartyMember(app, p.id), ButtonStyle.Quiet, true, undefined, app.chosen.includes(p.id), {
+    state = button(c, id, r, '', () => pickPartyMember(app, p.id), ButtonStyle.Quiet, true, undefined, false, {
       fill: { r: 0, g: 0, b: 0, a: 0 },
     }),
     x = f32(r.x + 4),
@@ -264,14 +264,14 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
   board(c, bounds, { trim: won ? t.success : t.danger, trimWidth: 2 });
   c.text(
     new Rect(bounds.x, f32(bounds.y + 18), w, 28),
-    won ? 'Midgard is safe' : 'The settlement has fallen',
+    won ? 'Ymir’s thought is at rest. Midgard is whole.' : 'The settlement has fallen',
     won ? t.success : t.danger,
     20,
     true,
     Align.Center,
   );
   c.text(new Rect(bounds.x, bounds.y + 58, w, 18),
-    `Day ${this.town.days + 1} · Dungeons sealed ${seals.sealed} / ${seals.total}`, t.text, 12, false, Align.Center);
+    `Day ${this.town.days + 1} · Places purified ${seals.sealed} / ${seals.total}`, t.text, 12, false, Align.Center);
   button(
     c,
     'saga-continue',

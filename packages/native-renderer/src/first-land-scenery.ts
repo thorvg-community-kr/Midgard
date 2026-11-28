@@ -8,6 +8,8 @@ import contours from './assets/first-land.json';
 import { appendInk, type Contours } from './cutout-ink';
 import type { Peak } from './mountain-peaks';
 import { ShapeNode } from './paint';
+import { lit as material, shade as materialShade } from '../../content/src/midgard-palette';
+import { lump, type Knot } from './thought-parts';
 
 export type Outcrop = keyof typeof contours;
 type Formation = Exclude<Outcrop, 'skull'> | 'limestone' | 'buried';
@@ -71,8 +73,9 @@ export function formationAt(map: WorldMap, x: number, y: number, peak?: Peak): F
   if (fold <= .28) return;
   const heat = map.value(Layer.Heat, p);
   if (heat < .22 || heat >= .62) return;
-  if (peak?.summit && fold > .58 && hash01(seed, x, y, 914) > .32) return 'rib';
-  if (scattered && fold > .45) return 'rib';
+  // A third of the ribs that once broke the surface still do; the folds they stood on stay as landforms.
+  if (peak?.summit && fold > .58 && hash01(seed, x, y, 914) > .77) return 'rib';
+  if (scattered && fold > .45 && hash01(seed, x, y, 916) < .34) return 'rib';
   if (!peak) return;
   // Between the crests, the continuous limestone painted into the ground shows through.
   return peak.summit || hash01(seed, x, y, 915) < .24 ? 'limestone' : 'buried';
@@ -97,7 +100,24 @@ export function limestone(peak: Peak, west: boolean): ShapeNode[] {
 export function outcropShapes(form: Outcrop, foot: Point, width: number, flipped: boolean): ShapeNode[] {
   return paintOutcrop(form, project(foot.x, foot.y), width, flipped);
 }
+/**
+ * The skull hill: half buried, found rather than announced. A long dome with one brow ridge across it, a single
+ * dark socket under the ridge and moss on its crown.
+ */
+function skullHill(at: Point, width: number): ShapeNode[] {
+  const bottom = at.y + width * .085,
+    on = (knots: readonly Knot[]): Knot[] => knots.map(([u, v, corner]) => [at.x + u * width / 2, bottom - v * width, corner]);
+  return [
+    lump(saga.boneShade, on([[-1, 0], [-.84, .15], [-.46, .29], [0, .335], [.5, .285], [.86, .13], [1, 0], [.5, -.05], [-.5, -.05]])),
+    lump(saga.bone, on([[-.88, .11], [-.46, .29], [0, .335], [.44, .3], [.12, .245], [-.3, .2], [-.62, .1]])),
+    lump(materialShade('turf'), on([[-.42, .29], [0, .338], [.5, .286], [.34, .262], [.08, .29], [-.16, .262]])),
+    lump(material('turf'), on([[-.42, .29], [0, .338], [.3, .31], [.04, .305], [-.2, .275]])),
+    lump(saga.deepBlood, on([[-.36, .112], [-.13, .13], [.03, .082], [-.03, .012], [-.27, 0], [-.4, .048]])),
+    lump(saga.bone, on([[-.66, .112], [-.3, .185], [.1, .198], [.5, .145], [.6, .092], [.22, .128], [-.25, .118], [-.52, .07]])),
+  ];
+}
 export function paintOutcrop(form: Outcrop, at: Point, width: number, flipped: boolean): ShapeNode[] {
+  if (form === 'skull') return skullHill(at, width);
   const part = contours[form];
   const h = width / part.aspect, w = flipped ? -width : width, bottom = at.y + width * .085;
   return (Object.entries(part.inks) as [keyof typeof saga, Contours][]).map(([ink, loops]) => {

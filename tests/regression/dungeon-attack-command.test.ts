@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { attackDungeon } from '../../apps/web/src/native/dungeon-attack';
 import { targetedDungeon } from '../../packages/engine/src/dungeon-siege';
 import { point } from '../../packages/engine/src/geometry';
@@ -33,9 +33,7 @@ function fixture(...callings: Calling[]) {
     return person;
   });
   const app = {
-    town, chosen: [] as number[], selectedDungeon: -1, dungeonAttackers: [] as number[],
-    cues: [] as Sound[], status: '', paused: false,
-    selectPeople: vi.fn((ids: readonly number[]) => { app.chosen = [...ids]; }),
+    town, cues: [] as Sound[], status: '', paused: false,
   };
   const marching = (gate: number) => folk.filter(p => targetedDungeon(p) === gate).map(p => p.id);
   return { app, town, folk, marching };
@@ -50,7 +48,6 @@ describe('the dungeon attack command', () => {
     expect(attackDungeon(app, 0)).toBe(true);
     const attackers = folk.slice(0, 3).map(p => p.id);
     expect(marching(0)).toEqual(attackers);
-    expect(app.chosen).toEqual(attackers);
     expect(app.cues.map(sound => sound.cue)).toEqual([Cue.Order]);
     expect(app.paused).toBe(false);
   });
@@ -60,7 +57,6 @@ describe('the dungeon attack command', () => {
     folk[0].position = point(27, 10);
     expect(attackDungeon(app, 0)).toBe(true);
     expect(marching(0)).toEqual([folk[1].id, folk[2].id]);
-    expect(app.chosen).toEqual(marching(0));
   });
 
   it('leaves the injured, recovering, downed, visiting and independently settled out of an automatic attack', () => {
@@ -77,33 +73,6 @@ describe('the dungeon attack command', () => {
     expect(attackDungeon(app, 0)).toBe(true);
     expect(marching(0)).toEqual([folk[0].id]);
     expect(marching(1)).toEqual([folk[6].id]);
-  });
-
-  it('respects a selected group, a paused game and subsequent move orders', () => {
-    const { app, town, folk, marching } = fixture(Calling.Warrior, Calling.Settler, Calling.Warrior);
-    app.chosen = [folk[1].id, folk[2].id];
-    folk[2].position = point(27, 10);
-    app.paused = true;
-    expect(attackDungeon(app, 0)).toBe(true);
-    expect(marching(0)).toEqual([folk[1].id]);
-    expect(app.chosen).toEqual([folk[1].id]);
-    expect(app.paused).toBe(true);
-    town.orderMove(app.chosen, point(5, 8));
-    expect(marching(0)).toEqual([]);
-  });
-
-  it('reports a failed explicit order without drafting someone else', () => {
-    const { app, folk, marching } = fixture(Calling.Settler, Calling.Warrior);
-    app.chosen = [folk[0].id];
-    folk[0].position = point(27, 10);
-    expect(attackDungeon(app, 0)).toBe(false);
-    expect(app.status).toBe('No path to the dungeon');
-    folk[0].stressRecovery = true;
-    expect(attackDungeon(app, 0)).toBe(false);
-    expect(app.status).toBe('No settler is available to attack.');
-    expect(marching(0)).toEqual([]);
-    expect(app.chosen).toEqual([folk[0].id]);
-    expect(app.cues).toEqual([]);
   });
 
   it('accepts dormant dungeons and refuses sealed, undiscovered, breached and neutral sites', () => {

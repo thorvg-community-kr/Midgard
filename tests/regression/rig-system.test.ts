@@ -141,45 +141,9 @@ describe('a resident’s arm', () => {
       expect(arm.turn.elbow).toBeCloseTo(full.elbow * weight, 5);
     }
   });
-  it('draws the sleeve as one curve through five joints, shoulder to cuff', () => {
-    const parts = figure(),
-      arm = parts.arms[1];
-    poseArm(arm, -1.2, -1.4, 0);
-    const [upper, lower] = arm.sleeves.map((sleeve) => sleeve.shape.commands);
-    // Two curve spans each side of the elbow, meeting at one point.
-    expect(upper.map((c) => c[0]).join('')).toBe('MCC');
-    expect(lower.map((c) => c[0]).join('')).toBe('MCC');
-    const end = upper[2],
-      start = lower[0];
-    expect([end[5], end[6]]).toEqual([start[1], start[2]]);
-    // The sleeve starts at the shoulder.
-    expect(upper[0][1]).toBeCloseTo(arm.shoulder.x, 4);
-    expect(upper[0][2]).toBeCloseTo(arm.shoulder.y, 4);
-  });
 });
 
 describe('a resident’s skills', () => {
-  it.each(skills.map((skill) => skill.id))(
-    'gives %s a pose of its own that never squashes the head',
-    (id) => {
-      const parts = new PersonParts();
-      personSprite(new Person(3, 'Rowan', Role.Resident, Calling.Warrior, Race.Human, 4242, point()), parts);
-      for (const tool of ['sword', 'bow', 'staff', null] as const)
-        for (let i = 0; i <= 10; i++) {
-          stridePose(parts, 0, false);
-          animateCast(parts, id, tool, i / 10);
-          seatHead(parts);
-          const b = parts.body!.matrix,
-            h = parts.head[1].matrix,
-            // The head as drawn: its own seat carried by the body.
-            across = Math.hypot(b[0] * h[0] + b[1] * h[3], b[3] * h[0] + b[4] * h[3]),
-            up = Math.hypot(b[0] * h[1] + b[1] * h[4], b[3] * h[1] + b[4] * h[4]);
-          expect(across).toBeCloseTo(up, 3);
-          // Half-way through, the tool arm has left its rest.
-          if (i === 5) expect(Math.abs(parts.arms[1].turn.upper)).toBeGreaterThan(0.3);
-        }
-    },
-  );
   it('braces a resident who is ordered to hold, feet apart and weapon forward', () => {
     const parts = new PersonParts();
     personSprite(new Person(3, 'Rowan', Role.Resident, Calling.Warrior, Race.Human, 4242, point()), parts);

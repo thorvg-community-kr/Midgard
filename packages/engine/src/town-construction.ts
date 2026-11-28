@@ -1,3 +1,5 @@
+import { isOdin } from './odin-identity';
+import { treeBornGame } from './sprouts';
 // Native town.cpp placement, construction, staffing and land rules. No tutorial policy is added here.
 import { levelVariant, topLevel } from './craft-stations';
 import { livestockRecipe } from './pasture-geometry';
@@ -283,7 +285,7 @@ export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint)
   for (const p of points) {
     const tile = this.world.cell(p);
     if (!tile || !this.world.revealed(p)) return 'Unexplored land';
-    if (this.world.giant()?.covers(p)) return "Odin's statue";
+    if (this.world.giant()?.covers(p)) return 'The World Tree';
     if (inArea(this.realmArea, p)) return 'Another world';
     const terrain = this.world.terrainAt(plot instanceof Footprint ? lerp(plot.center, p, terrainScale) : p);
     if (isWater(terrain)) return 'Water';
@@ -441,8 +443,8 @@ export function canPlace(this: ConstructionTown, kind: Structure, center: Point,
   return check;
 }
 export function place(this: ConstructionTown, kind: Structure, center: Point, angle: number): boolean {
+  this.unfounded = false;
   if (!this.canPlace(kind, center, angle).ok) return false;
-  this.commanded();
   const spec = structureSpec(kind),
     village = this.settlementAt(center);
   const variant = placementVariant(this.world, kind, center),
@@ -458,8 +460,10 @@ export function place(this: ConstructionTown, kind: Structure, center: Point, an
     this.foundSettlement(item.id);
     if (first) {
       const residents = this.folk.filter(p => canControl(p, this.controlFaction))
-        .sort((a, b) => distance(a.position, center) - distance(b.position, center) || a.id - b.id);
-      if (!residents.some(roadShovel)) residents.some(p => addInventory(p, 'camp-shovel'));
+        // Residents lay the roads: the shovel is Odin's only while he is alone.
+        .sort((a, b) => Number(isOdin(a)) - Number(isOdin(b)) || distance(a.position, center) - distance(b.position, center) || a.id - b.id);
+      // The tree children dig with what Odin's stock holds; the camp's own shovel stays in his pack.
+      if (!residents.some(roadShovel)) (treeBornGame(this) ? residents.filter(isOdin) : residents).some(p => addInventory(p, 'camp-shovel'));
     }
   }
   this.reserveConstructionMaterials(Activity.Building, item.id);
@@ -566,9 +570,9 @@ export function canBuildRoad(this: ConstructionTown, path: RoadPath): Check {
   return this.checkRoad(path, -1);
 }
 export function buildRoad(this: ConstructionTown, path: RoadPath): boolean {
+  this.unfounded = false;
   const check = this.canBuildRoad(path);
   if (!check.ok) return false;
-  this.commanded();
   const village = this.roadSettlement(path);
   const id = this.network.add(path),
     road = this.network.road(id)!;
@@ -669,8 +673,8 @@ export function canPlantField(this: ConstructionTown, outline: Outline, house?: 
   return check;
 }
 export function plantField(this: ConstructionTown, outline: Outline): boolean {
+  this.unfounded = false;
   if (!this.canPlantField(outline).ok) return false;
-  this.commanded();
   const center = centroid(outline);
   const farm = this.placed.filter(b => b.kind === Structure.Farm && b.faction === this.controlFaction)
     .sort((a, b) => distance(a.center, center) - distance(b.center, center) || a.id - b.id)[0];
@@ -778,7 +782,7 @@ export function setWorkers(this: ConstructionTown, id: number, workers: number):
     if ((ranch || item.kind === Structure.Farm) && item.built() && item.workers < item.wanted) {
       // A click on the worker control is an order for free hands, including a settler the player had stopped.
       const village = this.settlementOf(item), door = item.door();
-      const hands = this.folk.filter(p => canControl(p, this.controlFaction) && p.job < 0 && !p.ordered && !p.moving() &&
+      const hands = this.folk.filter(p => canControl(p, this.controlFaction) && !isOdin(p) && p.job < 0 && !p.ordered && !p.moving() &&
         p.task === Activity.Idle && (p.activity === Activity.Idle || p.activity === Activity.Holding) && this.settlementOf(p) === village)
         .sort((a, b) => distance(a.position, door) - distance(b.position, door) || a.id - b.id)
         .slice(0, item.wanted - item.workers);

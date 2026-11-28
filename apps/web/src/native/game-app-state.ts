@@ -4,7 +4,7 @@ import { Town } from '../../../../packages/engine/src/town';
 import { Camera, point, type Outline, type Point } from '../../../../packages/engine/src/geometry';
 import { Resources, type Structure } from '../../../../packages/engine/src/building-catalog';
 import { Activity, Calling } from '../../../../packages/engine/src/person';
-import { Tool, Order, Preview } from '../../../../packages/engine/src/game-tools';
+import { Tool, Preview } from '../../../../packages/engine/src/game-tools';
 import { Context, Rect } from '../../../../packages/native-ui/src';
 import { Sound } from '../../../../packages/native-audio/src/sound-types';
 import type { Strike } from '../../../../packages/engine/src/thunderstorm';
@@ -48,11 +48,8 @@ export interface WorldRenderer {
 export enum DockView {
   Handle,
   Build,
-  Unit,
   Inspector,
-  Resource,
   Placement,
-  Menu,
 }
 export class Plan {
   preview = new Preview();
@@ -67,7 +64,9 @@ export interface QueuedWork {
 /** State shared by direct translations of the native GameApp translation units. */
 export class GameAppState {
   static readonly maxSpeed = 5;
-  static readonly maxZoom = 6;
+  /** The view never draws back far enough to take in the whole land, and closes in far enough to see one small unit well. */
+  static readonly minZoom = 0.6;
+  static readonly maxZoom = 12;
   theme = gameTheme();
   camera = new Camera();
   touchMode = false;
@@ -77,22 +76,15 @@ export class GameAppState {
   tool = Tool.Select;
   mouse = point(-1, -1);
   cursor = point(-1, -1);
-  pan = point();
   roadStroke: Point[] = [];
   roadPress: Point | null = null;
   roadMoved = false;
   outline: Outline = [];
   freeAngle = 0;
-  panFrom: Point | null = null;
-  pressAt: Point | null = null;
-  panMoved = false;
-  boxFrom: Point | null = null;
   fieldFrom: Point | null = null;
-  chosen: number[] = [];
-  selectedObjects: WorldObjectRef[] = [];
-  selectedTreeInstance = -1;
+  /** The resident the developer's scene tool has in hand; play has no selection. */
+  scenePick = -1;
   hoveredWorldTarget: { screen: Point; hit: WorldHit | null } | null = null;
-  objectPage = 0;
   equipmentTab: 'profile' | 'equipment' | 'craft' | 'guild' = 'equipment';
   inventorySelected = -1;
   craftPage = 0;
@@ -101,7 +93,6 @@ export class GameAppState {
   paused = false;
   prayer: PrayerDialog | null = null;
   residentArrival: ResidentArrival | null = null;
-  card = -1;
   globalCard = -1;
   drawerOpen = false;
   drawerPinned = false;
@@ -120,7 +111,6 @@ export class GameAppState {
   dockDuration = Math.fround(0.24);
   dockContent: Paint | null = null;
   dockGhost: Paint | null = null;
-  dockPortraits = new Map<number, { key: string; paint: Paint }>();
   residentPage = 0;
   inspectorPerson = -1;
   inspectorCalling = Calling.Warrior;
@@ -134,10 +124,7 @@ export class GameAppState {
     drag: null as { y: number; offset: number; moved: boolean } | null,
   };
   campResources = new CampResourceHud();
-  pending = Order.None;
-  crew: number[] = [];
   cues: Sound[] = [];
-  heardChosen: number[] = [];
   heardSelected = -1;
   heardStatus = '';
   wasDark = false;
@@ -153,14 +140,7 @@ export class GameAppState {
   heardFinished = false;
   hudPointer = false;
   selected = -1;
-  selectedDungeon = -1;
-  /** Residents selected immediately before inspecting this dungeon. */
-  dungeonAttackers: number[] = [];
-  selectedTree = -1;
-  selectedRock = -1;
-  selectedAnimal = -1;
   workQueue: QueuedWork[] = [];
-  stoppedWork = new Map<number, bigint>();
   workSerial = 0n;
   lastDispatch = -1;
   viewWidth = 1;

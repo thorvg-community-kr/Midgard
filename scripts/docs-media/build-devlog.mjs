@@ -635,8 +635,8 @@ const topics = [
         text: 'Low, dry and short, so many can play at once in a big fight.',
         cols: 3,
         items: [
-          { audio: 'sfx/combat/cleave_01.ogg', caption: 'Sword cleave: a short low sweep, then a dull thwack.' },
-          { audio: 'sfx/combat/crush_01.ogg', caption: 'Mace crush: one heavy low thud with a small crack on top.' },
+          { audio: 'sfx/combat/edge_rime_01.ogg', caption: 'A blade on a monster: a short bite with a dry crack of rime.' },
+          { audio: 'sfx/combat/blunt_rime_01.ogg', caption: 'A mace on a monster: a knock with weight and splinters after it.' },
           { audio: 'sfx/combat/volley_01.ogg', caption: 'Volley: three strings loosed together, then arrows landing in earth.' },
           { audio: 'sfx/combat/frost_01.ogg', caption: 'Frost ring: a dry crackle of ice over a low groan.' },
           { audio: 'sfx/combat/swarm_death_01.ogg', caption: 'Swarm death: a very short flop, made to be heard many times a second.' },

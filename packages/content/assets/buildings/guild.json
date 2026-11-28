@@ -1,176 +1,87 @@
 {
+  "footprint": 2,
   "format": "building-asset",
-  "version": 1,
   "id": "guild",
   "name": "Adventurers' guild",
-  "footprint": 2,
   "variants": [
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            0.20000000298023224,
+            0.25,
+            1.7999999523162842,
+            1.350000023841858
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "none",
+          "roof": 24,
+          "roofMaterial": "roofSlate",
+          "shape": "gable-x",
+          "trim": "none",
+          "wall": 26,
+          "wallMaterial": "stone",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            0.30000001192092896,
+            1.5,
+            0.8999999761581421,
+            1.75
+          ],
+          "delay": 12,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "wood",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 7,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.25,
+            1.25,
+            1.850000023841858,
+            1.850000023841858
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "banner",
+          "roof": 26,
+          "roofMaterial": "roofSlate",
+          "shape": "pyramid",
+          "trim": "none",
+          "wall": 52,
+          "wallMaterial": "stone",
+          "windows": 1
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            0.100000001,
-            1.39999998,
-            1.20000005,
-            1.95000005
+            0.10000000149011612,
+            1.399999976158142,
+            1.2000000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            146,
-            132,
-            119
-          ],
+          "delay": 2,
           "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 2
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.200000003,
-            0.25,
-            1.79999995,
-            1.35000002
-          ],
-          "wall": 26,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.300000012,
-            1.5,
-            0.899999976,
-            1.75
-          ],
-          "wall": 7,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            156,
-            119,
-            89
-          ],
-          "roofShade": [
-            156,
-            119,
-            89
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.25,
-            1.25,
-            1.85000002,
-            1.85000002
-          ],
-          "wall": 52,
-          "roof": 26,
-          "shape": "pyramid",
-          "wallLit": [
-            122,
-            126,
-            136
-          ],
-          "wallShade": [
-            97,
-            99,
-            119
-          ],
-          "roofLit": [
-            88,
-            104,
-            138
-          ],
-          "roofShade": [
-            75,
-            86,
-            121
-          ],
-          "base": 0,
-          "delay": 8,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "material": "stone"
         }
       ]
     }
-  ]
+  ],
+  "version": 2
 }
+

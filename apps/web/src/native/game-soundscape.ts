@@ -1,6 +1,5 @@
 // Native soundscape timing with recorded environmental reactions.
 import { type GameSpeechApp, speakerState } from './game-speech';
-import { appearanceOf } from '../../../../packages/engine/src/person-look';
 import { distance, unproject } from '../../../../packages/engine/src/geometry';
 import { f32 as f, clamp, hash01 } from '../../../../packages/engine/src/numeric';
 import { Weather } from '../../../../packages/engine/src/climate';
@@ -8,6 +7,10 @@ import { Thunderstorm, type Strike } from '../../../../packages/engine/src/thund
 import { Town } from '../../../../packages/engine/src/town';
 import { AnimalKind, type Monster } from '../../../../packages/engine/src/person';
 import { updateWeatherReactions } from './weather-reactions';
+import { sproutAlarm, sproutSounds } from './sprout-sound';
+import { odinSkillSounds } from './odin-skill-sound';
+import { stockSounds } from './stock-sound';
+import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { realmMusic, realmMusicPlaying } from './realm-music';
 import { bardLyre } from './bard-lyre';
 import { thorThunder } from './god-sounds';
@@ -16,8 +19,7 @@ import {
   Cue,
   Sound,
   VoiceLine,
-  characterVoicePitch,
-  voiceKind,
+  voiceSeed,
   Moment,
   MusicDirector,
 } from '../../../../packages/native-audio/src';
@@ -31,14 +33,8 @@ export interface GameSoundApp extends GameSpeechApp {
 }
 export function sayLine(this: GameSoundApp, id: number, line: VoiceLine): boolean {
   const person = this.town.person(id);
-  if (!person) return false;
-  const voice = voiceKind(appearanceOf(person).bodyType, person.look, person.id);
-  return speakerState(this, id).speech.say(
-    line,
-    Math.max(0, this.last),
-    characterVoicePitch(person.look, person.id),
-    voice,
-  );
+  // A tree child never speaks in a resident's voice: its own small lines are `sprout-sound.ts`.
+  return !!person && !isSprout(person) && speakerState(this, id).speech.say(line, Math.max(0, this.last), voiceSeed(person.look, person.id));
 }
 export function playMoment(this: GameSoundApp, moment: Moment, seconds: number): void {
   if (realmMusicPlaying(this)) return;
@@ -50,7 +46,7 @@ export function playMoment(this: GameSoundApp, moment: Moment, seconds: number):
 }
 export function raiseAlarm(this: GameSoundApp, seconds: number): void {
   this.playMoment(Moment.Battle, seconds);
-  let crier = this.chosen[0] ?? -1;
+  let crier = this.scenePick;
   if (crier < 0) {
     const middle = unproject(this.camera.x, this.camera.y);
     let best = f(1e9);
@@ -63,12 +59,16 @@ export function raiseAlarm(this: GameSoundApp, seconds: number): void {
     }
   }
   if (crier >= 0) this.sayLine(crier, VoiceLine.Alarm);
+  sproutAlarm(this, seconds);
 }
 export function grunt(this: GameSoundApp, id: number): void {
   if (this.speakers.get(id)?.speech.playing(this.last)) return;
   this.sayLine(id, VoiceLine.Hut);
 }
 export function soundscape(this: GameSoundApp, seconds: number): void {
+  odinSkillSounds(this, seconds);
+  stockSounds(this, seconds);
+  sproutSounds(this, seconds);
   realmMusic(this);
   // Beyond a gate the world's loop holds the music: the lyre would sit in another key.
   bardLyre(this, realmMusicPlaying(this));
@@ -76,24 +76,15 @@ export function soundscape(this: GameSoundApp, seconds: number): void {
     dark = sky.night > f(0.5),
     roll = (salt: number) => hash01(this.town.map().seed(), Math.trunc(seconds * 10), salt, 0x4a7e);
   if (this.soundscaping) {
-    const fresh = this.chosen.find((id) => !this.heardChosen.includes(id));
-    if (fresh !== undefined && !this.town.isTitleAutoplay()) this.sayLine(fresh, VoiceLine.Select);
-    const ordered = this.cues.some((sound) => sound.cue === Cue.Order);
-    if (ordered && !this.status && this.chosen.length)
-      this.sayLine(
-        this.chosen[Math.trunc(f(roll(1) * this.chosen.length)) % this.chosen.length],
-        VoiceLine.Ack,
-      );
     const shown =
-        this.selected >= 0 ? this.selected : this.selectedDungeon >= 0 ? 1000000 + this.selectedDungeon : -1,
+        this.selected,
       placed = this.cues.some((sound) => sound.cue === Cue.Place);
     if (shown !== this.heardSelected && shown >= 0 && !placed) this.cues.push(new Sound(Cue.Open, 0.55));
     if (this.status !== this.heardStatus && this.status) this.cue(Cue.Refuse);
     if (dark !== this.wasDark) this.playMoment(dark ? Moment.Dusk : Moment.Dawn, seconds);
   }
-  this.heardChosen = [...this.chosen];
   this.heardSelected =
-    this.selected >= 0 ? this.selected : this.selectedDungeon >= 0 ? 1000000 + this.selectedDungeon : -1;
+    this.selected;
   this.heardStatus = this.status;
   this.wasDark = dark;
   const wet = sky.weather === Weather.Rain || sky.weather === Weather.Storm;

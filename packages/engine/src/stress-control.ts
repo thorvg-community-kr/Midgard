@@ -30,7 +30,8 @@ export function updateStress(this: Town, p: Person, dt: number): boolean {
   if (!p.stressRecovery && (hasUnfinishedRoadwork(this, p) || this.stayingUp(p) || p.recoveringRest || p.activity === Activity.Sleeping)) return false;
   if (!p.stressRecovery && p.stress >= f32(stressPolicy.breakdown)) {
     // The breakdown waits for the end of the fight: nobody walks indoors with a foe about.
-    if (this.fightOn(p)) return false;
+    // It also waits while they are of the band: nobody lies down on the march or in the line and is left at a dungeon's mouth.
+    if (this.fightOn(p) || this.band.has(p.id)) return false;
     const elapsed = this.time - p.lastBreakdownAt;
     if (
       !isOdin(p) && (p.unpaid || p.food < 0.15) && p.lastBreakdownAt >= 0 &&

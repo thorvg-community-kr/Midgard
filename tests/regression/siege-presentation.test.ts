@@ -17,7 +17,6 @@ import { sealable } from '../../packages/engine/src/gate-seals';
 import { realmRules } from '../../packages/engine/src/town-realm';
 import { ExpeditionEnd, FirstSlam, MemberState, type ExpeditionResult } from '../../packages/engine/src/expedition-record';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
-import { Order } from '../../packages/engine/src/game-tools';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { combatFrame, combatOverlays, type CombatFrameApp } from '../../apps/web/src/native/game-combat-hud';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
@@ -109,9 +108,6 @@ function harness(town: Town, options: { reduced?: boolean; width?: number; heigh
   app.camera = new Camera(camp.x, camp.y, 1.4);
   app.skyBounds = new Rect((width - 356) / 2, 14, 356, 32);
   app.dockBounds = new Rect(0, height - 160, width, 150);
-  app.selectPeople = vi.fn((ids: readonly number[]) => {
-    app.chosen = [...ids];
-  });
   app.gameSpeed = () => (app.paused ? 0 : app.speed);
   app.reducedMotion = () => !!options.reduced;
   app.spatial = (cue) => new Sound(cue, 0.8);

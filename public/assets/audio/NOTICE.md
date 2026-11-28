@@ -8,22 +8,19 @@ the files; it needs neither Loach nor any model, recording or network service.
   (https://creativecommons.org/publicdomain/zero/1.0/legalcode).
 - `ui/`, the other `sfx/` and `wildlife/raven_02` come from the Norse game pack's procedural sounds (modal
   resonance, filtered noise and formant synthesis; no recordings or models).
-- `narration/en/` holds the opening saga, told in English by one designed storyteller voice:
-  takes generated with Qwen3-TTS (Apache-2.0) through Loach's `tools/voice-qwen`, then given a hall echo and
-  levelled with ffmpeg. `intro_1` to `intro_3` are the first three beats; the `saga_*` files are the later lines,
-  taken in the same voice and given the same pass by `scripts/audio/saga_narration.py`.
 - `sfx/saga/giant_fall` is the giant's fall in the opening saga: Loach's `acc_troll_grumble`, `nif_frost_giant`,
   `wx_thunder_rolling` and `wx_rockfall` (procedural, no recordings), slowed, layered and
   given a long echo with ffmpeg.
 - `sfx/saga/breath` is built by `scripts/audio/saga_effects.py`: Loach's `wx_wind_gust` softened, with
   `sfx_bush_rustle` under its tail (procedural, no recordings).
-- `voice/<kind>/` holds the Norse pack's villager and combat voice banks, one folder per voice: takes
-  generated with Qwen3-TTS (Apache-2.0), trimmed and levelled by Loach.
-- Three reference speakers of the weather speech bank (huntress, veteran, young), the voices its lines are
-  spoken in, are themselves synthetic: generated with Dia 1.6B (`nari-labs/Dia-1.6B-0626`, Apache-2.0). Model revisions, seeds
-  and settings are recorded in `packages/native-audio/src/data/audio-sources.json`.
+- `narration/en/` holds the opening saga, told in English by one designed storyteller voice:
+  takes generated with Qwen3-TTS (Apache-2.0) through Loach's `tools/voice-qwen`, then given a hall echo and
+  levelled with ffmpeg. `intro_1` to `intro_3` are the first three beats; the `saga_*` files are the later lines,
+  taken in the same voice and given the same pass by `scripts/audio/saga_narration.py`.
+- There are no voice files for people: they speak in tone voices synthesised in the game
+  (`packages/native-audio/src/tone-voice.ts`), with no recordings and no models.
 
-Sounds not dedicated to CC0 above (the Norse pack's procedural sounds, the generated voices and narration, and
+Sounds not dedicated to CC0 above (the Norse pack's procedural sounds, the generated narration and
 the mixed `sfx/saga/` and `sfx/combat/` cues) are original works made for this project with Loach and are
 distributed under the project license.
 
@@ -36,7 +33,7 @@ Middle-region wildlife uses Loach's `beast_cow`, `beast_boar`, `bird_hens`, `bir
 the local pack. This newly generated call is also dedicated to CC0. Its raw WAV and Loach
 provenance sidecar are reproducibly written under `.temp/wildlife-audio-source/`.
 
-`sfx/combat/` (weapon blows, calling skills, swarm deaths, dens, the brood, raid waves and the pack bed) is built by
+`sfx/combat/` (the hit matrix of weapon shape by what is struck, the pre-swing, calling skills, swarm deaths, dens, the brood, raid waves and the pack bed) is built by
 `scripts/audio/combat_audio.py`: Loach recipe layers (`loach synth --recipe`, procedural, no recordings or models)
 mixed with slices of the Norse packs above (`sfx_weapon_swing`, `sfx_shield_block`, `sfx_war_horn`, `wx_rockfall`,
 `wx_thunder_rolling`, `wx_ice_boom`, `acc_troll_grumble`, `acc_draugr_breath`), then trimmed, levelled and encoded
@@ -56,3 +53,7 @@ of its seed, mode, tempo and score counts to its work directory.
 filtered, levelled and encoded like the other one-shots, with no recordings, SoundFonts or models. They are original
 works made for this project with Loach and are distributed under the project license. Seeds are fixed per phrase
 (4100 + its index), so the script rebuilds every clip bit for bit with the same Loach, NumPy and ffmpeg.
+
+`sfx/sprout/` (living wood rising, a tree folding down and the pop of a tree child standing up) is built by the same
+`scripts/audio/combat_audio.py` from Loach recipe layers alone (procedural, no recordings or models), and is an
+original work made for this project like the `sfx/combat/` cues.

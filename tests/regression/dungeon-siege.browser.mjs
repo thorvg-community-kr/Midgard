@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 
-// Outdoor dungeon inspection, mouse and touch attacks, victory and revival in the real WebGL game.
+// Odin rallies a band and attacks a dungeon with the mouse and on touch; victory and revival in the real WebGL game.
 const output = 'artifacts/regression/dungeon-siege';
 const report = { errors: [], passed: false, shots: [] };
 let server, browser, deadline;
@@ -12,19 +12,22 @@ const setup = async (page, width, height, touch) =>
     async ([width, height, touch]) => {
       const [
         { initializeWebCanvas },
-        { loadNativeFonts, loadKoreanFont },
+        { loadNativeFonts },
         { BrowserFiles },
         { createNativeServices },
         { BrowserHost },
         { defaultLaunchOptions },
         { Calling, Role },
-        { project, distance },
+        { distance },
         { gateOrder },
         { monsterEntrance },
         { Building },
         { Structure },
         { isShield, itemCatalog },
-        localization,
+        { isOdin },
+        { targetedDungeon },
+        { actInReach },
+        { walkOdin },
       ] = await Promise.all([
         import('/apps/web/src/native/startup-canvas.ts'),
         import('/packages/native-ui/src/index.ts'),
@@ -39,7 +42,10 @@ const setup = async (page, width, height, touch) =>
         import('/packages/engine/src/town-models.ts'),
         import('/packages/engine/src/building-catalog.ts'),
         import('/packages/engine/src/equipment.ts'),
-        import('/packages/localization/src/index.ts'),
+        import('/packages/engine/src/odin-identity.ts'),
+        import('/packages/engine/src/dungeon-siege.ts'),
+        import('/packages/engine/src/odin-act.ts'),
+        import('/packages/engine/src/odin-player.ts'),
       ]);
       const { setGuidePreference } = await import('/apps/web/src/native/guide-preferences.ts');
       setGuidePreference('cards', false);
@@ -50,7 +56,6 @@ const setup = async (page, width, height, touch) =>
       element.style.cssText = `display:block;width:${width}px;height:${height}px`;
       document.body.append(element);
       const fonts = await loadNativeFonts(tvg);
-      await loadKoreanFont(tvg, fonts);
       const files = await BrowserFiles.open('dungeon-siege-validation'),
         services = createNativeServices(tvg, fonts, files),
         app = services.createApplication({ ...defaultLaunchOptions(), world: 'Random', seed: 5 }),
@@ -61,7 +66,6 @@ const setup = async (page, width, height, touch) =>
         site = town.map().dungeons()[gate];
       if (touch) app.setTouchInput?.(true);
       game.touchMode = touch;
-      town.awaiting = false;
       site.discovered = true;
       const camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
       camp.village = 0;
@@ -75,7 +79,10 @@ const setup = async (page, width, height, touch) =>
         // A returning scout reaches a dungeon already weakened by the previous assault.
         town.sieges[gate] = { health: 8, summonAt: -1, reviveAt: -1, guardian: -1, village: camp.id };
       }
-      town.folk = [];
+      // Odin stays; the fighters are the band he can rally.
+      town.folk = town.folk.filter(isOdin);
+      const odin = town.folk[0];
+      if (!odin) throw new Error('The launched game has no Odin');
       const shape = (c) => (c === Calling.Warrior ? 'sword' : c === Calling.Ranger ? 'bow' : c === Calling.Mage ? 'staff' : 'mace');
       const near = monsterEntrance(site);
       const party = touch ? [Calling.Warrior, Calling.Warrior] : [
@@ -101,25 +108,16 @@ const setup = async (page, width, height, touch) =>
         if (touch) p.abilityAuto = 0;
         town.folk.push(p);
       });
+      odin.position = town.grid.nearestWalkable({ x: near.x + 1.6, y: near.y + 2.4 });
+      town.beasts = town.beasts.filter(m => m.insideLair);
       window.probe = {
         app,
         host,
         game,
         gate,
-        localization,
         now: 1,
-        visibleLabels() {
-          const labels = [];
-          const c = game.context, text = c.text;
-          c.text = function(bounds, value, ...rest) {
-            if (bounds.w > 0 && bounds.h > 0) labels.push(value);
-            return text.call(this, bounds, value, ...rest);
-          };
-          try { this.frames(1, 0.001); } finally { c.text = text; }
-          return labels;
-        },
         retreat() {
-          const scout = town.folk[0];
+          const scout = town.folk[1];
           // Pick a reachable refuge beyond the guardian's territory, leaving room for a full retreat.
           const refuge = town.map().dungeons().filter(other => other !== site)
             .map(other => town.grid.nearestWalkable(monsterEntrance(other)))
@@ -127,7 +125,7 @@ const setup = async (page, width, height, touch) =>
             .find(at => distance(near, at) > 24 && town.grid.path(scout.position, at).length > 0);
           if (!refuge) throw new Error('The scout needs a route out of the valley');
           town.orderMove([scout.id], refuge);
-          if (!scout.moving() || scout.aggressive) throw new Error('The scout did not start retreating');
+          if (!walkOdin(town, refuge) || !scout.moving()) throw new Error('Odin and the scout did not start retreating');
         },
         frames(count, dt = 0.05) {
           for (let i = 0; i < count; ++i) {
@@ -136,36 +134,37 @@ const setup = async (page, width, height, touch) =>
             host.render(this.now);
           }
         },
+        /** The view follows Odin; only its zoom is the walk's to set. */
         look(zoom = touch ? 1.1 : 1.3) {
-          const at = project(near.x, near.y);
-          game.camera.x = at.x;
-          game.camera.y = at.y;
           game.camera.zoom = zoom;
           game.invalidatePresentation();
         },
-        targetScreen(kind) {
-          const scout = town.folk[0], o = site.origin;
-          const id = kind === 'person' ? scout.id : gate;
-          const foot = game.toScreen(kind === 'person' ? scout.position : { x: o.x + 1, y: o.y + 1 });
+        /** A screen point where a press strikes the dungeon itself. */
+        gateScreen() {
+          const o = site.origin, foot = game.toScreen({ x: o.x + 1, y: o.y + 1 });
           for (let dy = 0; dy >= -90; dy -= 6) {
             for (let dx = -42; dx <= 42; dx += 6) {
               const at = { x: foot.x + dx, y: foot.y + dy };
               const hit = game.renderer.pick(at);
-              if (!game.context.controlAt(at.x, at.y) && hit?.kind === kind && hit.id === id) return at;
+              if (!game.context.controlAt(at.x, at.y) && hit?.kind === 'dungeon' && hit.id === gate) return at;
             }
           }
           return null;
         },
         snapshot() {
           return {
-            selected: [...game.chosen],
+            odin: odin.id,
+            fighters: town.folk.slice(1).map(p => p.id),
+            band: [...town.band.members],
+            sieging: town.folk.filter(p => targetedDungeon(p) === gate).map(p => p.id),
+            act: actInReach(town)?.kind ?? null,
             paused: game.paused,
             controls: game.context.controls.map((c) => ({ id: c.id, bounds: { ...c.bounds }, enabled: c.enabled })),
           };
         },
       };
       probe.look();
-      probe.frames(8);
+      probe.frames(14);
       element.focus();
     },
     [width, height, touch],
@@ -216,32 +215,32 @@ try {
       assert(found?.enabled, `Missing control ${id}`);
       await activate(found.bounds.x + found.bounds.w / 2, found.bounds.y + found.bounds.h / 2);
     };
-    if (touch) {
-      const scout = await page.evaluate(() => ({ at: probe.targetScreen('person'), id: probe.game.town.folk[0].id }));
-      assert(scout.at, 'The scout beside the dungeon can be tapped');
-      await activate(scout.at.x, scout.at.y);
-      assert.deepEqual(await page.evaluate(() => probe.game.chosen), [scout.id]);
+    const before = await page.evaluate(() => probe.snapshot());
+    assert.deepEqual(before.band, [], 'Nobody follows before the rally');
+    assert.deepEqual(before.sieging, []);
+    // Rally: F with a keyboard, the dock tile on touch. Only fighters in earshot answer.
+    if (touch) await control('odin/rally');
+    else {
+      await page.keyboard.press('f');
+      await frame();
     }
-    const gate = await page.evaluate(() => probe.targetScreen('dungeon'));
-    if (!gate) {
-      const state = await page.evaluate(() => ({ controls: probe.game.context.controls.map(c => c.id), camera: probe.game.camera }));
-      throw new Error(`No exposed dungeon body on ${width}×${height}: ${JSON.stringify(state)}`);
+    const rallied = await page.evaluate(() => probe.snapshot());
+    assert.deepEqual(rallied.band, touch ? before.fighters.slice(0, 1) : before.fighters,
+      touch ? 'The scout answers; the warrior at the camp is out of earshot' : 'Every fighter at the dungeon answers');
+    assert.equal(rallied.act, 'siege', 'At its mouth the dungeon is what Act would strike');
+    // Attack: a click on the dungeon itself with a mouse, the large Act button on touch.
+    if (touch) await control('odin/act');
+    else {
+      const gate = await page.evaluate(() => probe.gateScreen());
+      if (!gate) {
+        const state = await page.evaluate(() => ({ controls: probe.game.context.controls.map(c => c.id), camera: probe.game.camera }));
+        throw new Error(`No exposed dungeon body on ${width}×${height}: ${JSON.stringify(state)}`);
+      }
+      await activate(gate.x, gate.y);
     }
-    await activate(gate.x, gate.y);
-    const picked = await page.evaluate(at => ({ selected: probe.game.selectedDungeon, gate: probe.gate, hit: probe.game.renderer.pick(at)?.kind,
-      covered: probe.game.context.controlAt(at.x, at.y), paused: probe.game.paused }), gate);
-    assert.equal(picked.selected, picked.gate, JSON.stringify({ touch, gate, picked }));
-    assert.deepEqual(await page.evaluate(() => probe.snapshot().selected), []);
-    const inspection = await page.evaluate(() => probe.visibleLabels());
-    assert(!inspection.some(text => text.includes('Recommended:')));
-    assert(!inspection.some(text => text.includes('Dungeon health')));
-    assert(inspection.includes('Attack'), 'The dungeon inspector shows an Attack button');
-    await control('gate-attack');
     const issued = await page.evaluate(() => probe.snapshot());
-    assert.equal(issued.paused, picked.paused);
-    const expected = await page.evaluate(touch => (touch ? probe.game.town.folk.slice(0, 1) : probe.game.town.folk).map(p => p.id), touch);
-    assert.deepEqual(issued.selected, expected);
-    assert(!issued.controls.some(c => c.id.startsWith('expedition-')), 'A single attack press issues the order in the world');
+    assert.equal(issued.paused, rallied.paused);
+    assert.deepEqual(issued.sieging, [issued.odin, ...rallied.band], 'One press sends Odin and his band against the dungeon');
     const battle = await page.evaluate(async touch => {
       const { dungeonStatus } = await import('/packages/engine/src/dungeon-siege.ts');
       const { MonsterRank } = await import('/packages/engine/src/combat-events.ts');
@@ -280,10 +279,9 @@ try {
       }
     });
     assert(battle.outdoors && !battle.marching);
-    assert.equal(battle.partySize, touch ? 1 : 10);
+    assert.equal(battle.partySize, issued.sieging.length, 'Odin and his band are the party that broke it');
     if (!touch) {
       await page.evaluate(() => {
-        probe.game.selectPeople([]);
         probe.look(2.7);
         probe.frames(2, 0.01);
       });

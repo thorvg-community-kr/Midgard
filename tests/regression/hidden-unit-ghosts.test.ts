@@ -16,7 +16,7 @@ import { DungeonKind } from '../../packages/engine/src/world-types';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { animateAction } from '../../packages/native-renderer/src/action-motion';
 import { showEquipment } from '../../packages/native-renderer/src/person-equipment';
-import { seatHead } from '../../packages/native-renderer/src/world-sprites';
+import { settle as seatHead } from '../../packages/native-renderer/src/world-sprites';
 import { Draft } from '../../packages/native-renderer/src/ghost-trace';
 import { traceResident } from '../../packages/native-renderer/src/ghost-figures';
 
@@ -272,7 +272,8 @@ describe('units hidden behind trees and peaks', () => {
       const lying = v.ghosts().find((g) => g.ref.id === resident.id);
       expect(lying?.lying).toBe(true);
       const box = lying!.areas.find((a) => a.box)!;
-      expect(box.rx).toBeGreaterThan(box.ry * 1.5);
+      // The kit's body is a broad bell, so a lying figure is wider than tall by less than the old slim one was.
+      expect(box.rx).toBeGreaterThan(box.ry);
       resident.downedAt = -1;
     } finally {
       resident.downedAt = -1;

@@ -1,21 +1,14 @@
-import { Rect, Align, board, setTransform } from '../../../../packages/native-ui/src';
-import { Tool, Order } from '../../../../packages/engine/src/game-tools';
+import { odinDockBounds, playingOdin } from './odin-controls';
+import { Rect, board, setTransform } from '../../../../packages/native-ui/src';
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import { f32 as f, clamp } from '../../../../packages/engine/src/numeric';
 import { DockView } from './game-app-state';
 import { reducedMotionPreferred } from './game-theme';
 import type { GameHudApp } from './game-hud-contract';
-import { actionButton } from './hud-actions';
-import { freshMark } from './game-progress-hud';
-import { objectClearHeight, objectClearTarget } from './clear-order-hud';
 import { isSeat } from '../../../../packages/engine/src/building-catalog';
 import { isCraftStation } from '../../../../packages/engine/src/equipment';
 import { inspectorHeightLimit } from './mobile-layout';
-import { aimFolded } from './game-unit-panel';
 const copy = (r: Rect) => new Rect(r.x, r.y, r.w, r.h);
-const padded = (r: Rect, amount: number) =>
-  r.w <= 0 || r.h <= 0
-    ? new Rect()
-    : new Rect(f(r.x - amount), f(r.y - amount), f(r.w + f(2 * amount)), f(r.h + f(2 * amount)));
 const ease = (t: number) => f(1 - f(f(f(1 - t) * f(1 - t)) * f(1 - t)));
 const lerp = (a: number, b: number, t: number) => {
   if ((a <= 0 && b >= 0) || (a >= 0 && b <= 0)) return f(f(t * b) + f(f(1 - t) * a));
@@ -28,7 +21,7 @@ export function reducedMotion(): boolean {
 }
 export function dismissBuildDrawer(this: GameHudApp): void {
   this.rosterOpen = false;
-  this.card = this.globalCard = -1;
+  this.globalCard = -1;
   this.drawerOpen = this.drawerPinned = false;
   this.drawerSuppressed = true;
   this.drawerBridge = new Rect();
@@ -48,81 +41,41 @@ export function updateContextDock(this: GameHudApp, width: number, height: numbe
       this.dockBounds.y = lerp(this.dockFrom.y, this.dockTarget.y, t);
     };
   if (this.dockKey) advance();
-  const handle = new Rect(f((width - 128) / 2), height - 40, 128, 28),
-    covered = this.rosterOpen || this.prayer || (this.touchMode && this.guide.logOpen),
-    atHandle = covered ? this.dockView === DockView.Menu : handle.contains(this.mouse.x, this.mouse.y);
-  if (!atHandle) this.drawerSuppressed = false;
-  const eligible =
-    this.pending === Order.None && !this.roadPress && !this.boxFrom && !this.fieldFrom && !this.panFrom;
+  const covered = this.rosterOpen || this.prayer || (this.touchMode && this.guide.logOpen);
+  this.drawerSuppressed = false;
+  const eligible = !this.roadPress && !this.fieldFrom;
   if (!eligible) {
-    this.card = this.globalCard = -1;
+    this.globalCard = -1;
     this.drawerOpen = this.drawerPinned = false;
   }
-  const menu = this.buildMenuBounds(width, height, true),
-    inMenu =
-      padded(this.dockBounds, 8).contains(this.mouse.x, this.mouse.y) ||
-      (!covered && this.drawerOpen &&
-        (padded(menu, 8).contains(this.mouse.x, this.mouse.y) ||
-          padded(this.drawerBridge, 8).contains(this.mouse.x, this.mouse.y)));
+  const menu = this.buildMenuBounds(width, height);
   if (!covered && this.drawerOpen && this.dockProgress === 1 && menu.contains(this.mouse.x, this.mouse.y)) {
     this.drawerPinned = false;
     this.drawerBridge = new Rect();
   }
   const global = eligible && this.globalCard >= 0;
   let next = DockView.Handle;
-  if (eligible && ((this.chosen.length > 0 && this.card >= 0) || global)) next = DockView.Build;
-  else if (this.chosen.length) next = DockView.Unit;
-  else if (this.selected >= 0 || this.selectedDungeon >= 0) next = DockView.Inspector;
-  else if (
-    this.selectedTree >= 0 ||
-    this.selectedRock >= 0 ||
-    this.selectedAnimal >= 0 ||
-    this.selectedObjects.length
-  )
-    next = DockView.Resource;
+  if (global) next = DockView.Build;
   else if (this.tool !== Tool.Select) next = DockView.Placement;
-  else if (
-    eligible &&
-    (this.touchMode || (!this.drawerSuppressed && (atHandle || (this.dockView === DockView.Menu && inMenu))))
-  )
-    next = DockView.Menu;
-  // With a mouse an aimed order folds a selection's panel to its title row, where the order is lit.
-  const folded = aimFolded(this) && this.chosen.length > 0;
-  if (folded) next = DockView.Unit;
-  else if (this.pending !== Order.None) next = DockView.Handle;
-  else if (this.tool !== Tool.Select && next !== DockView.Build)
-    next = DockView.Placement;
+  else if (this.selected >= 0) next = DockView.Inspector;
   let target = new Rect(f((width - 128) / 2), height - 28, 128, 16),
     key = String(next);
-  if (this.touchMode && this.pending !== Order.None) {
-    target.w = 236;
-    target.h = 60;
-    key += ':' + this.pending;
-  }
-  if (next === DockView.Menu) {
-    target.w = 236;
-    target.h = this.touchMode ? 76 : 52;
+  if (next === DockView.Handle && playingOdin(this)) {
+    // Odin's dock: Build, Rally, Post and the Act prompt.
+    const dock = odinDockBounds(this, width, height);
+    target.w = dock.w;
+    target.h = dock.h;
   }
   if (next === DockView.Build) {
-    const shared = !this.chosen.length;
-    target = this.buildMenuBounds(width, height, shared);
-    key += ':' + (shared ? this.globalCard : this.card);
-    for (const id of this.chosen) key += ':' + id;
-  } else if (next === DockView.Unit) {
-    target = this.personPanelBounds(width, height, this.residentSelection());
-    for (const id of this.chosen) key += ':' + id;
-    if (folded) key += ':aim';
+    target = this.buildMenuBounds(width, height);
+    key += ':' + this.globalCard;
   } else if (next === DockView.Inspector) {
     const building = this.town.building(this.selected),
       stores = this.touchMode && building?.built() && isSeat(building.kind),
       crafting = !!building?.built() && isCraftStation(building.kind);
     target.w = Math.min(stores ? 420 : 620, f(width - 24));
-    target.h = Math.min(this.inspector(new Rect(0, 0, target.w, 0), false), inspectorHeightLimit(height, crafting || this.selectedDungeon >= 0));
-    key += ':' + this.selected + ':' + this.selectedDungeon + ':' + this.residentPage;
-  } else if (next === DockView.Resource) {
-    target.w = Math.min(420, f(width - 24));
-    target.h = objectClearTarget(this) ? objectClearHeight(this.touchMode) : 148;
-    key += ':' + this.selectedTree + ':' + this.selectedRock + ':' + this.selectedAnimal;
+    target.h = Math.min(this.inspector(new Rect(0, 0, target.w, 0), false), inspectorHeightLimit(height, crafting));
+    key += ':' + this.selected + ':' + this.residentPage;
   } else if (next === DockView.Placement) {
     target = this.placementPanelBounds(width, height);
     key += ':' + this.tool;
@@ -174,83 +127,17 @@ export function updateContextDock(this: GameHudApp, width: number, height: numbe
   }
 }
 export function renderDockContent(this: GameHudApp, panel: Rect): void {
-  const c = this.context,
-    t = this.theme;
   switch (this.dockView) {
     case DockView.Handle:
-      if (this.touchMode && this.pending !== Order.None) {
-        const label =
-          this.pending === Order.Move ? 'Move' : this.pending === Order.Attack ? 'Attack' : 'Work';
-        c.text(new Rect(panel.x + 16, panel.y + 8, panel.w - 80, 44), label, t.accent, 14, true);
-        actionButton(
-          c,
-          'command-cancel',
-          new Rect(panel.x + panel.w - 54, panel.y + 8, 44, 44),
-          'close',
-          'Cancel order',
-          () => {
-            this.pending = Order.None;
-          },
-          false,
-          true,
-          false,
-        );
-      }
-      break;
-    case DockView.Menu:
-      actionButton(
-        c,
-        'build-handle',
-        new Rect(panel.x + 12, panel.y + 7, 100, this.touchMode ? 44 : 38),
-        'build',
-        'Build',
-        () => {
-          this.selectTool(Tool.Select, true);
-          this.selected =
-            this.selectedDungeon =
-            this.selectedTree =
-            this.selectedTreeInstance =
-            this.selectedRock =
-            this.selectedAnimal =
-              -1;
-          this.selectedObjects = [];
-          this.card = this.chosen.length ? 0 : -1;
-          this.globalCard = this.chosen.length ? -1 : 0;
-          this.drawerPinned = true;
-          this.drawerSuppressed = false;
-        },
-      );
-      if (this.unlockFresh.size) freshMark(this, new Rect(panel.x + 12, panel.y + 7, 100, this.touchMode ? 44 : 38), true);
-      actionButton(
-        c,
-        'unit-roster',
-        new Rect(panel.x + 124, panel.y + 7, 100, this.touchMode ? 44 : 38),
-        'unit',
-        'Units',
-        () => {
-          this.selectTool(Tool.Select, true);
-          this.rosterOpen = true;
-        },
-      );
-      if (this.touchMode) {
-        c.text(new Rect(panel.x + 12, panel.y + 51, 100, 18), 'Build', t.text, 10, false, Align.Center);
-        c.text(new Rect(panel.x + 124, panel.y + 51, 100, 18), 'Units', t.text, 10, false, Align.Center);
-      }
       break;
     case DockView.Build:
-      this.commandCard(panel, 1, !this.chosen.length, true);
-      break;
-    case DockView.Unit:
-      this.personPanel(panel);
+      this.commandCard(panel);
       break;
     case DockView.Inspector:
       this.inspector(panel);
       break;
     case DockView.Placement:
       this.placementPanel(panel);
-      break;
-    case DockView.Resource:
-      this.worldObjectPanel(panel);
       break;
   }
 }
@@ -294,19 +181,5 @@ export function taskbar(this: GameHudApp, width: number, height: number): void {
   // previous-frame snapshot for the same transition instead of retaining a borrowed wrapper.
   this.dockContent?.dispose();
   this.dockContent = layer?.duplicate() ?? null;
-  if (this.dockView === DockView.Handle && !(this.touchMode && this.pending !== Order.None)) {
-    const r = this.dockBounds;
-    c.rect(new Rect(r.x + r.w * 0.25, r.y + r.h / 2 - 1, r.w * 0.5, 2), this.theme.accent, 1);
-    // Something new waits in the build menu.
-    if (this.unlockFresh.size) freshMark(this, new Rect(r.x, f(r.y - 9), r.w, r.h), true);
-    c.control(
-      'dock-handle',
-      r,
-      () => {
-        this.drawerSuppressed = false;
-      },
-      true,
-      false,
-    );
-  }
+
 }

@@ -4,14 +4,15 @@ import type { GameCommandApp } from './game-commands';
 import { GameAppState, type Plan, type WorldRenderer } from './game-app-state';
 import type { Traffic } from '../../../../packages/engine/src/traffic';
 import type { Town } from '../../../../packages/engine/src/town';
-import { Tool, Preview } from '../../../../packages/engine/src/game-tools';
-import { Camera, distance, project, unproject, type Point } from '../../../../packages/engine/src/geometry';
+import { Preview } from '../../../../packages/engine/src/game-tools';
+import { Camera, type Point } from '../../../../packages/engine/src/geometry';
 import { Activity } from '../../../../packages/engine/src/person';
+import { besieged } from '../../../../packages/engine/src/raid-progression';
+import { fightAtHand } from '../../../../packages/engine/src/nearby-units';
 import { clamp, f32 as f } from '../../../../packages/engine/src/numeric';
 import { Cue, Sound, SpeechChannel, VoiceLine, noticeCue } from '../../../../packages/native-audio/src/sound-types';
 import { combatFrame } from './game-combat-hud';
 import { bannerNotice } from './swarm-hud';
-import { commandGroundMarks } from './command-ground-marks';
 import { Moment } from '../../../../packages/native-audio/src/music-director';
 import { Rect } from '../../../../packages/native-ui/src';
 import { queueWorkSounds } from './work-audio';
@@ -29,7 +30,8 @@ import { applyBuildingAsset } from '../../../../packages/native-renderer/src/bui
 import type { BuildingFiles } from './building-files';
 import { portraitBackdrop } from '../../../../packages/native-renderer/src/portrait-background';
 import { noticeDue, showNotice } from './notice-toast';
-import { followOdin, odinHud, pilotingOdin } from './odin-controls';
+import { odinFrame, odinHud } from './odin-controls';
+import { odinGroundMarks } from './odin-ground-marks';
 import { guideFrame } from './game-guide';
 export interface RenderWorld extends WorldRenderer {
   update(
@@ -72,10 +74,7 @@ export interface GameRenderApp extends GameCommandApp {
   playMoment(moment: Moment, seconds: number): void;
   soundscape(seconds: number): void;
   updateSpeech(seconds: number): void;
-  speechBubbles(width: number, height: number): void;
   hud(width: number, height: number): void;
-  personPanelBounds(width: number, height: number, commands: boolean): Rect;
-  commandOverlay(): void;
   animatingUi(): boolean;
   reducedMotion(): boolean;
 }
@@ -104,7 +103,7 @@ export function renderScene(this: GameRenderApp, width: number, height: number):
   this.renderer.setSceneView(true);
   const preview = new Preview();
   preview.zoom = this.camera.zoom;
-  this.renderer.update(this.town, this.traffic, this.camera, width, height, 0, preview, this.chosen);
+  this.renderer.update(this.town, this.traffic, this.camera, width, height, 0, preview, this.scenePick >= 0 ? [this.scenePick] : []);
   this.context.begin(this.theme, new Rect(0, 0, width, height), 0);
   this.context.end();
 }
@@ -190,26 +189,13 @@ export function render(
   if (resized) keepTouchPlacementVisible.call(this);
   const elapsed = !simulate || this.last < 0 ? 0 : clamp(seconds - this.last, 0, maxDelta);
   this.last = seconds;
-  if (!editing && !this.prayer && (this.pan.x !== 0 || this.pan.y !== 0)) {
-    const speed = f(f(620 / this.camera.zoom) * f(elapsed));
-    this.camera.x = f(this.camera.x + f(this.pan.x * speed));
-    this.camera.y = f(this.camera.y + f(this.pan.y * speed));
-    this.hoveredWorldTarget = null;
-    this.renderer.invalidatePresentation();
-    if (this.mouse.x >= 0) {
-      const projected = this.camera.toWorld(this.mouse, width, height);
-      this.cursor = unproject(projected.x, projected.y);
-      this.context.pointerMove(this.mouse.x, this.mouse.y);
-      this.sampleRoad();
-    }
-  }
   if (simulate && !editing && !this.prayer) advanceSettlement(this, elapsed);
-  if (!editing && !worldOnly) followOdin(this);
+  if (!editing && !worldOnly) odinFrame(this);
   if (this.residentArrival && !editing)
-    stepResidentArrival(this, presentationTime, this.personPanelBounds(width, height, true).y, this.theme.reducedMotion);
-  this.chosen = this.chosen.filter((id) => !!this.town.person(id));
+    stepResidentArrival(this, presentationTime, this.dockBounds.y, this.theme.reducedMotion);
+  if (!this.town.person(this.scenePick)) this.scenePick = -1;
   for (const id of this.speakers.keys()) if (!this.town.person(id)) this.speakers.delete(id);
-  if (simulate && !worldOnly && !editing && !this.prayer && !pilotingOdin(this)) guideFrame(this);
+  if (simulate && !worldOnly && !editing && !this.prayer) guideFrame(this);
   if (simulate || this.town.isTitleAutoplay()) {
     // The feed is drawn on the interface clock, so it is timed on it: the two clocks start apart.
     const feedNow = uiSeconds >= 0 ? uiSeconds : seconds;
@@ -222,19 +208,14 @@ export function render(
         this.cue(noticeCue(text));
       }
     }
-    if (this.town.raids() !== this.heardRaids && this.town.raiding()) {
+    // Besieged, the night's wave is heard as it sets out, long before it is near.
+    if (this.town.raids() !== this.heardRaids && (this.town.raiding() || (besieged(this.town) && this.town.monsters().length))) {
       const howl = this.spatial(Cue.Howl, this.town.monsters().at(-1)!.position);
       howl.gain = Math.max(howl.gain, f(0.45));
       if (this.cues.length < 32) this.cues.push(howl);
       this.raiseAlarm(seconds);
     }
     this.heardRaids = this.town.raids();
-    // The blow itself is heard through combatSounds, which knows the weapon's shape.
-    for (const hit of this.town.hits()) {
-      if (hit.serial < this.heardBlow) continue;
-      this.heardBlow = hit.serial + 1n;
-      if (this.chosen.includes(hit.person) && hit.onPerson && this.renderer.visible(hit.to)) this.grunt(hit.person);
-    }
     combatFrame(this, seconds);
     queueWorkSounds(this);
     let completed = false;
@@ -250,7 +231,7 @@ export function render(
   }
   if (this.selected >= 0 && !this.town.building(this.selected)) this.selected = -1;
   this.current = this.plan();
-  commandGroundMarks(this);
+  odinGroundMarks(this);
   this.renderer.update(
     this.town,
     this.traffic,
@@ -259,11 +240,11 @@ export function render(
     height,
     seconds,
     this.current.preview,
-    this.chosen,
+    this.scenePick >= 0 ? [this.scenePick] : [],
   );
   if (simulate || this.town.isTitleAutoplay()) this.updateSpeech(seconds);
   if (worldOnly) {
-    this.renderer.setGroundSelection(this.chosen.map((id) => ({ key: `person:${id}`, kind: 'person', hover: false })));
+    this.renderer.setGroundSelection(this.scenePick >= 0 ? [{ key: `person:${this.scenePick}`, kind: 'person', hover: false }] : []);
     return;
   }
   this.context.begin(this.theme, new Rect(0, 0, width, height), uiSeconds >= 0 ? uiSeconds : seconds);
@@ -275,35 +256,10 @@ export function render(
   }
   if (!editing) objectSelectionOverlay(this);
   else this.renderer.setGroundSelection([]);
-  if (
-    !editing &&
-    this.tool === Tool.Select &&
-    this.boxFrom &&
-    !this.hudPointer &&
-    !this.panFrom &&
-    distance(this.boxFrom, this.mouse) > 6
-  ) {
-    const fill = { ...this.theme.success, a: 90 },
-      border = { ...this.theme.success, a: 230 };
-    this.context.rect(
-      new Rect(
-        Math.min(this.boxFrom.x, this.mouse.x),
-        Math.min(this.boxFrom.y, this.mouse.y),
-        Math.abs(f(this.mouse.x - this.boxFrom.x)),
-        Math.abs(f(this.mouse.y - this.boxFrom.y)),
-      ),
-      fill,
-      0,
-      border,
-      f(1.5),
-    );
-  }
-  if (!editing) this.speechBubbles(width, height);
   this.hud(width, height);
   if (!editing && !this.context.inModal()) odinHud(this,width,height);
   const arrival = this.residentArrival;
   if (arrival?.placed) this.context.deferOverlay((_, controls) => measureArrivalHud(arrival, controls));
-  if (!editing && !this.context.inModal()) this.commandOverlay();
   if (this.editor) {
     const person = this.town.person(this.editor.personId());
     if (person) this.editor.setBackdrop(backdrop(this.town, person.position));
@@ -324,10 +280,10 @@ export function takeCues(this: GameRenderApp): Sound[] {
       sound.cue !== Cue.Speech ||
       sound.speaker < 0 ||
       sound.speechChannel ===
-        (this.chosen.includes(sound.speaker) ? SpeechChannel.Selected : SpeechChannel.Nearby),
+        (sound.speaker === this.scenePick ? SpeechChannel.Selected : SpeechChannel.Nearby),
   );
   for (const [id, state] of this.speakers) {
-    const channel = this.chosen.includes(id) ? SpeechChannel.Selected : SpeechChannel.Nearby;
+    const channel = id === this.scenePick ? SpeechChannel.Selected : SpeechChannel.Nearby;
     if (!state.heard || state.heardChannel === channel) continue;
     const stop = new Sound(Cue.SpeechStop);
     stop.speaker = id;
@@ -343,9 +299,9 @@ export function nextFrameDelay(this: GameRenderApp): number {
   if (this.buildings) return this.buildings.animating() ? 1 / 60 : 0.1;
   if (this.atlas) return this.atlas.dragging() ? 1 / 60 : 0.1;
   if (this.editor) return 0.1;
-  if (this.pan.x !== 0 || this.pan.y !== 0 || this.panFrom || this.touchGesture) return 1 / 60;
+  if (this.touchGesture) return 1 / 60;
   if (this.renderer.animating() || this.town.people().some(
-    p => p.activity === Activity.Fighting || (p.moving() && this.chosen.includes(p.id)),
+    p => p.activity === Activity.Fighting || (p.moving() && p.id === this.scenePick),
   )) return 1 / 60;
   return 1 / 30;
 }
@@ -368,12 +324,15 @@ export function hudScene(this: GameRenderApp): Scene {
 }
 export function speedLimit(this: GameRenderApp): number {
   if (this.town.realmActive()) return 1;
-  return this.town.inCombat() ? 2 : GameAppState.maxSpeed;
+  // Besieged, raids never stop: only a fight near Odin or at a seat slows the clock.
+  return (besieged(this.town) ? fightAtHand(this.town) : this.town.inCombat()) ? 2 : GameAppState.maxSpeed;
 }
 export function gameSpeed(this: GameRenderApp): number {
   const limit = this.speedLimit();
   // Legacy realms temporarily hold 1x. A battle in Midgard changes the chosen speed itself.
   if (limit === 1) return this.paused ? 0 : 1;
+  // Besieged, the clock is only held while the fight lasts and takes up the chosen speed again by itself.
+  if (besieged(this.town)) return this.paused ? 0 : Math.min(this.speed, limit);
   if (this.speed > limit) this.speed = limit;
   return this.paused ? 0 : this.speed;
 }

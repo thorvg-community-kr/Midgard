@@ -1,5 +1,5 @@
 // Flat storybook finish: one base tone, a dusk rim on the side away from the light, an optional ink edge.
-import { sagaPalette as saga } from '../../content/src/saga-palette';
+import { palette, shadeOf } from '../../content/src/midgard-palette';
 import { SceneNode, type Rgb } from './paint';
 import { mix } from './vector-paint';
 import { boxOf, moved, shapeOf, type Form } from './outline-form';
@@ -15,10 +15,13 @@ export interface Finish {
    */
   inset?: boolean;
 }
-export const inkTone: Rgb = [44, 36, 46];
-/** The unlit side falls toward dusk indigo rather than black, so flat tones stay luminous. */
-export const dusk = (color: Rgb, depth = 0.34): Rgb => mix(color, saga.dusk, depth);
-export const glint = (color: Rgb, lift = 0.28): Rgb => mix(color, [255, 244, 222], lift);
+export const inkTone: Rgb = palette.ink.lit;
+/**
+ * The one shade rule (`shadeOf`): a material's lit tone takes the material's shade, any other colour falls
+ * toward dusk indigo rather than black, so flat tones stay luminous. A given `depth` always mixes.
+ */
+export const dusk = (color: Rgb, depth?: number): Rgb => shadeOf(color, depth);
+export const glint = (color: Rgb, lift = 0.28): Rgb => mix(color, palette.limewash.lit, lift);
 
 export function paintForm(
   scene: SceneNode,

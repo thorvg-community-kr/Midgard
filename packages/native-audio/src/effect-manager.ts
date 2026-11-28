@@ -1,5 +1,5 @@
-// Translated from src/game/effect_manager.cpp; capacities and rejection order are unchanged.
-import { Cue, Sound, SpeechChannel, isOfferingCue, type VoiceKind, type VoiceLine } from './sound-types';
+// Which sounds get a mixer slot: priorities, intervals and the limits that keep a crowd legible.
+import { Cue, Sound, SpeechChannel, isHitCue, isOfferingCue } from './sound-types';
 export interface EffectStatistics {
   effects: number;
   speech: number;
@@ -27,8 +27,11 @@ const statistics = (): EffectStatistics => ({
 });
 function priority(cue: Cue): number {
   if (isOfferingCue(cue)) return cue === Cue.OfferAccepted ? 9 : 8;
+  if (isHitCue(cue)) return 3;
   switch (cue) {
     case Cue.Alarm:
+    case Cue.RallyCall:
+    case Cue.OdinCall:
       return 10;
     // A resident's own fall cuts through any crowd.
     case Cue.Downed:
@@ -45,14 +48,29 @@ function priority(cue: Cue): number {
     case Cue.Sanctuary:
     case Cue.Rally:
     case Cue.Dirge:
+    // Odin's skills stand with the callings' skills; his spear's knocks over the crowd's blows.
+    case Cue.GungnirThrow:
+    case Cue.CallGround:
+    case Cue.RootsBurst:
       return 7;
+    case Cue.GungnirCatch:
+    case Cue.RootsSink:
+      return 5;
+    case Cue.SpearKnock:
+    case Cue.RootsCreak:
+      return 4;
     case Cue.DenFall:
     case Cue.WaveHorn:
       return 6;
-    case Cue.Cleave:
-    case Cue.Crush:
-    case Cue.Pierce:
-    case Cue.Splash:
+    case Cue.GearClack:
+      return 2;
+    case Cue.Whoosh:
+    case Cue.SproutVoice:
+      return 2;
+    case Cue.LifeRise:
+      return 5;
+    case Cue.LifeFold:
+    case Cue.SproutPop:
       return 3;
     case Cue.Spawn:
     // A bard's tune gives way to anything else that needs the slot.
@@ -62,7 +80,11 @@ function priority(cue: Cue): number {
     case Cue.Order:
     case Cue.Refuse:
     case Cue.Open:
+    case Cue.StockOpen:
+    case Cue.StockClose:
       return 8;
+    case Cue.StockArrive:
+    case Cue.DuskHorn:
     case Cue.Notice:
     case Cue.Complete:
     case Cue.Growth:
@@ -88,7 +110,40 @@ function priority(cue: Cue): number {
   }
 }
 function interval(cue: Cue): number {
+  if (isHitCue(cue)) return 0.05;
   switch (cue) {
+    case Cue.RallyCall:
+    case Cue.OdinCall:
+    case Cue.CallGround:
+      return 0.5;
+    case Cue.SpearKnock:
+      return 0.05;
+    case Cue.GungnirThrow:
+    case Cue.GungnirCatch:
+    case Cue.RootsBurst:
+    case Cue.RootsSink:
+      return 0.15;
+    case Cue.RootsCreak:
+      return 0.3;
+    case Cue.GearClack:
+      return 0.12;
+    case Cue.StockOpen:
+    case Cue.StockClose:
+      return 0.08;
+    case Cue.StockArrive:
+      return 0.3;
+    case Cue.DuskHorn:
+      return 4;
+    case Cue.Whoosh:
+      return 0.08;
+    // A chorus is several voices in one instant; the page spaces them, the mixer only counts them.
+    case Cue.SproutVoice:
+      return 0;
+    case Cue.SproutPop:
+      return 0.03;
+    case Cue.LifeRise:
+    case Cue.LifeFold:
+      return 0.15;
     case Cue.Click:
       return 0.04;
     case Cue.Order:
@@ -119,11 +174,6 @@ function interval(cue: Cue): number {
       return 0.4;
     case Cue.Fall:
       return 1;
-    case Cue.Cleave:
-    case Cue.Crush:
-    case Cue.Pierce:
-    case Cue.Splash:
-      return 0.06;
     case Cue.SwarmDeath:
       return 0.08;
     case Cue.Spawn:
@@ -167,34 +217,36 @@ function interval(cue: Cue): number {
   }
 }
 const interaction = (cue: Cue): boolean =>
-  isOfferingCue(cue) || cue === Cue.Click || cue === Cue.Order || cue === Cue.Place || cue === Cue.Refuse || cue === Cue.Open;
+  isOfferingCue(cue) ||
+  cue === Cue.Click ||
+  cue === Cue.Order ||
+  cue === Cue.Place ||
+  cue === Cue.Refuse ||
+  cue === Cue.Open ||
+  cue === Cue.StockOpen ||
+  cue === Cue.StockClose;
 const thunder = (cue: Cue): boolean => cue >= Cue.ThunderCrack && cue <= Cue.ThunderRumble;
 /** The many small sounds of a melee; together they never hold more than `maxCrowd` slots. */
 export const crowdCue = (cue: Cue): boolean =>
-  cue === Cue.Clash ||
-  cue === Cue.Bite ||
-  cue === Cue.Arrow ||
-  cue === Cue.Parry ||
-  (cue >= Cue.Cleave && cue <= Cue.Splash) ||
-  cue === Cue.SwarmDeath ||
-  cue === Cue.Spawn;
+  isHitCue(cue) || cue === Cue.Whoosh || cue === Cue.SwarmDeath || cue === Cue.Spawn;
 export class EffectManager {
   static readonly maxEffects = 8;
   static readonly maxSelectedSpeech = 1;
   static readonly maxNearbySpeech = 2;
   static readonly maxSpeech = 3;
   static readonly maxConcurrent = 11;
-  static readonly maxCrowd = 4;
+  static readonly maxCrowd = 6;
+  /** Voices of one hit cue at once; a clip is short, so three is a flurry and not a smear. */
+  static readonly maxPerHit = 3;
+  /** Tree-child voices at once, and pops at once: a hundred units are a handful of voices. */
+  static readonly maxSprout = 4;
   private slots: Slot[] = Array.from({ length: EffectManager.maxConcurrent }, slot);
   private nextAllowed = new Float64Array(256);
   private nextSpeechAllowed = new Float64Array(EffectManager.maxSpeech);
   private now = 0;
   private serial = 1n;
   private totals = statistics();
-  constructor(private readonly voiceFrames: (line: VoiceLine, voice: VoiceKind, take: number) => number) {}
   request(sound: Sound): bigint {
-    // Prefetch requests belong to the browser host, never to an audible mixer slot.
-    if (sound.cue === Cue.PrepareSpeech) return 0n;
     if (sound.cue === Cue.SpeechStop) {
       this.stopSpeech(sound.speaker);
       return 0n;
@@ -217,9 +269,6 @@ export class EffectManager {
     if (sound.cue === Cue.Speech) {
       if (
         sound.speaker < -1 ||
-        !this.voiceFrames(sound.line, sound.voice, sound.take) ||
-        !Number.isFinite(sound.pitch) ||
-        sound.pitch <= 0 ||
         !Number.isFinite(sound.duration) ||
         sound.duration <= 0 ||
         !Number.isFinite(sound.offset) ||
@@ -287,9 +336,18 @@ export class EffectManager {
         sound.cue === Cue.DenFall ||
         // One lyre at a time: two bards never sound over each other.
         sound.cue === Cue.Lyre ||
+        sound.cue === Cue.RallyCall ||
+        sound.cue === Cue.OdinCall ||
+        sound.cue === Cue.CallGround ||
+        sound.cue === Cue.DuskHorn ||
+        sound.cue === Cue.StockArrive ||
         thunder(sound.cue)
           ? 1
-          : 2;
+          : isHitCue(sound.cue) || sound.cue === Cue.SpearKnock
+            ? EffectManager.maxPerHit
+            : sound.cue === Cue.SproutVoice || sound.cue === Cue.SproutPop
+              ? EffectManager.maxSprout
+              : 2;
       if (same >= limit) {
         if (!interaction(sound.cue)) return reject();
         chosen = oldest;

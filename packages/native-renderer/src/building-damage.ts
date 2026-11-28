@@ -1,3 +1,4 @@
+import { palette } from '../../content/src/midgard-palette';
 import { point, project, contains, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { Building } from '../../engine/src/town-models';
@@ -107,7 +108,7 @@ function rebuild(entry: DamageVisual, building: Building, level: number): void {
             [center.x + r, center.y + r * 0.3],
             [center.x + r * 0.3, center.y + r],
           ],
-          [31, 28, 27],
+          palette.void.shade,
         ),
       );
       mark.add(
@@ -115,7 +116,7 @@ function rebuild(entry: DamageVisual, building: Building, level: number): void {
           [center.x - r, center.y + 0.3],
           [center.x + r * 0.3, center.y + r + 0.3],
           0.65,
-          [184, 153, 107],
+          palette.thatch.lit,
         ),
       );
     }
@@ -141,7 +142,7 @@ function rebuild(entry: DamageVisual, building: Building, level: number): void {
             [x + r, y + 0.5],
             [x, y + r * 0.4],
           ],
-          i % 2 ? [103, 95, 82] : [143, 124, 96],
+          i % 2 ? palette.shingle.shade : palette.shingle.lit,
         ),
       );
     }

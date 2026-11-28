@@ -1,16 +1,14 @@
-// A resident's arm: posed by joint angles, drawn as one sleeve curving through several joints.
+// A person's arm: posed by joint angles from the hanging rest, drawn as a sleeve, a forearm and a mitten.
 import { point, type Point } from '../../engine/src/geometry';
 import { f32 } from '../../engine/src/numeric';
-import { SceneNode, ShapeNode, type Matrix, type Rgb } from './paint';
-import { appendPolygon, fill, opaque } from './vector-paint';
-import { limbJoints, threadCurve } from './rig-limb-path';
+import type { PaintNode, SceneNode, Matrix } from './paint';
 
 export class ArmRig {
-  /** Sleeve from the shoulder to the elbow; it sits under the head. */
-  upper: SceneNode | null = null;
-  /** Everything from the elbow down, over the head: the rest of the sleeve, then `forearm`. */
+  /** The sleeve from the shoulder to the elbow, drawn at rest and carried by the upper arm. */
+  upper: PaintNode | null = null;
+  /** Everything from the elbow down: the same node as `forearm`. */
   lower: SceneNode | null = null;
-  /** The forearm's own frame: bindings, cuffs and the hand ride in it, drawn in the rest pose. */
+  /** The forearm's own frame: the mitten and whatever it holds ride in it, drawn in the rest pose. */
   forearm: SceneNode | null = null;
   hand: SceneNode | null = null;
   /** Joints at rest, in the body's space. */
@@ -18,13 +16,6 @@ export class ArmRig {
   elbow = point();
   wrist = point();
   free = true;
-  shoulderLink: ShapeNode | null = null;
-  shoulderRadius = 0;
-  shoulderLift = 0;
-  /** Sleeve strokes, each an edge under a cloth stroke when the arm is outlined; redrawn on every pose. */
-  sleeves: { shape: ShapeNode; lower: boolean }[] = [];
-  /** Where the sleeve ends on the forearm, at rest. */
-  cuff = point();
   /** The pose last set: turns in radians from the hanging rest (negative swings ahead and up). */
   turn = { upper: 0, elbow: 0, wrist: 0 };
 }
@@ -32,70 +23,11 @@ const pi = Math.PI;
 const wrap = (angle: number) => angle - 2 * pi * Math.round(angle / (2 * pi));
 const direction = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from.x);
 
-function shoulderJoin(arm: ArmRig, lift: number): void {
-  const radius = arm.shoulderRadius,
-    side = arm.shoulder.x < 0 || Object.is(arm.shoulder.x, -0) ? -1 : 1,
-    anchor = point(f32(arm.shoulder.x - side * radius * 1.25), arm.shoulder.y),
-    moved = point(arm.shoulder.x, f32(arm.shoulder.y + lift)),
-    dx = moved.x - anchor.x,
-    dy = moved.y - anchor.y,
-    length = Math.max(0.0001, Math.hypot(dx, dy)),
-    normal = point(f32((-dy * radius) / length), f32((dx * radius) / length));
-  arm
-    .shoulderLink!.reset()
-    .appendCircle(anchor.x, anchor.y, radius, radius)
-    .appendCircle(moved.x, moved.y, radius, radius);
-  appendPolygon(arm.shoulderLink!, [
-    point(anchor.x + normal.x, anchor.y + normal.y),
-    point(anchor.x - normal.x, anchor.y - normal.y),
-    point(moved.x - normal.x, moved.y - normal.y),
-    point(moved.x + normal.x, moved.y + normal.y),
-  ]);
-}
-/**
- * Gives an arm its sleeve. `arm.upper`, `arm.forearm` and `arm.hand` are the caller's; this adds the
- * shoulder join to `root`, builds `arm.lower` round the forearm and draws the sleeve at rest.
- */
-export function connectArm(
-  arm: ArmRig,
-  root: SceneNode,
-  cloth: Rgb,
-  width: number,
-  cuffInset: number,
-  edge: Rgb = [0, 0, 0],
-  edgeWidth = 0,
-): void {
-  arm.shoulderRadius = f32(width * 0.5);
-  arm.shoulderLift = 0;
-  arm.shoulderLink = new ShapeNode();
-  fill(arm.shoulderLink, opaque(cloth));
-  shoulderJoin(arm, 0);
-  root.add(arm.shoulderLink);
-  const reach = Math.max(0.0001, Math.hypot(arm.wrist.x - arm.elbow.x, arm.wrist.y - arm.elbow.y)),
-    back = cuffInset / reach;
-  arm.cuff = point(
-    arm.wrist.x - (arm.wrist.x - arm.elbow.x) * back,
-    arm.wrist.y - (arm.wrist.y - arm.elbow.y) * back,
-  );
-  arm.lower = new SceneNode();
-  arm.sleeves = [];
-  const stroke = (color: Rgb, weight: number) => {
-    for (const lower of [false, true]) {
-      const shape = new ShapeNode()
-        .strokeFill(...color)
-        .strokeWidth(weight)
-        .strokeCap('round')
-        .strokeJoin('round');
-      (lower ? arm.lower! : arm.upper!).add(shape);
-      arm.sleeves.push({ shape, lower });
-    }
-  };
-  if (edgeWidth > 0) stroke(edge, f32(width + edgeWidth * 2));
-  stroke(cloth, width);
-  arm.lower.add(arm.forearm!);
+/** Sets the arm at rest once its nodes and joints are given. */
+export function connectArm(arm: ArmRig): void {
+  arm.lower = arm.forearm;
   placeArm(arm, 0, 0, 0, 0, 1, 1);
 }
-const joints: number[] = [];
 /**
  * Poses the arm from joint angles. `squash` shortens the whole arm toward the eye; `upperReach` and
  * `foreReach` shorten one bone along its own length, as when it points at the viewer.
@@ -111,10 +43,6 @@ function placeArm(
   foreReach = 1,
 ): void {
   if (!rig.upper || !rig.forearm || !rig.hand) return;
-  if (rig.shoulderLink && rig.shoulderLift !== lift) {
-    shoulderJoin(rig, lift);
-    rig.shoulderLift = lift;
-  }
   rig.turn = { upper, elbow, wrist };
   const c = Math.cos(upper),
     s = Math.sin(upper),
@@ -153,19 +81,24 @@ function placeArm(
       1,
     ];
   rig.forearm.transform(frame);
-  // One curve from shoulder to cuff: the elbow is a bend in the cloth, not a hinge between two sticks.
-  limbJoints(
-    rig.shoulder.x,
-    rig.shoulder.y + lift,
-    elbowX,
-    elbowY,
-    frame[0] * rig.cuff.x + frame[1] * rig.cuff.y + frame[2],
-    frame[3] * rig.cuff.x + frame[4] * rig.cuff.y + frame[5],
-    0.6,
-    joints,
-  );
-  for (const sleeve of rig.sleeves)
-    threadCurve(sleeve.shape.reset(), joints, sleeve.lower ? 2 : 0, sleeve.lower ? 4 : 2);
+  // The sleeve is carried whole from the shoulder to wherever the elbow went.
+  const length = Math.max(0.0001, Math.hypot(rig.elbow.x - rig.shoulder.x, rig.elbow.y - rig.shoulder.y)),
+    bx = (elbowX - rig.shoulder.x) / length,
+    by = (elbowY - rig.shoulder.y - lift) / length,
+    reach = Math.max(0.0001, Math.hypot(bx, by)),
+    ax = by / reach,
+    ay = -bx / reach;
+  rig.upper.transform([
+    f32(ax),
+    f32(bx),
+    f32(rig.shoulder.x - ax * rig.shoulder.x - bx * rig.shoulder.y),
+    f32(ay),
+    f32(by),
+    f32(rig.shoulder.y + lift - ay * rig.shoulder.x - by * rig.shoulder.y),
+    0,
+    0,
+    1,
+  ]);
   const cw = Math.cos(wrist),
     sw = Math.sin(wrist);
   rig.hand.transform([

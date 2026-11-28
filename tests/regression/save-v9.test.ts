@@ -78,7 +78,7 @@ describe('new simulation state save compatibility', () => {
     expect(loaded.placed[0].materials.required).toEqual(required);
     expect(loaded.stock()).toEqual(stock);
   });
-  it('recovers the old completed-construction stall while preserving an explicit Stop', () => {
+  it('recovers the old completed-construction stall and puts a stopped resident back to work', () => {
     const town = decodeTown(original, factory),
       person = town.folk[0],
       site = town.placed[0];
@@ -91,6 +91,6 @@ describe('new simulation state save compatibility', () => {
     expect(decodeTown(saved, factory).folk[0].autoMode).toBe(true);
     person.task = Activity.Idle;
     person.taskSite = -1;
-    expect(decodeTown(encodeTown(town), factory).folk[0].autoMode).toBe(false);
+    expect(decodeTown(encodeTown(town), factory).folk[0].autoMode).toBe(true);
   });
 });

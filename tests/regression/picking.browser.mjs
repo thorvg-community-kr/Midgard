@@ -109,15 +109,12 @@ try {
         );
         const game = runtime.app.game;
         const { point, project, Camera } = geometry;
-        const text = game.context.text.bind(game.context),
-          paint = game.context.paint.bind(game.context);
+        const paint = game.context.paint.bind(game.context);
         const probe = (window.picking = {
           runtime,
           game,
           frames: 0,
-          draws: [],
           events: [],
-          calls: [],
           hudGroundPaints: [],
           ...people,
           ...geometry,
@@ -125,10 +122,6 @@ try {
           ...roads,
           ...trees,
         });
-        game.context.text = (...args) => {
-          probe.draws.push({ bounds: args[0], text: args[1] });
-          return text(...args);
-        };
         game.context.paint = (key, make) => {
           if (key.startsWith('["selection-ground",')) probe.hudGroundPaints.push(key);
           return paint(key, make);
@@ -139,7 +132,6 @@ try {
             .addEventListener(type, (event) => probe.events.push({ type, trusted: event.isTrusted }));
         probe.frame = (count = 1) => {
           for (let i = 0; i < count; ++i) {
-            probe.draws = [];
             probe.hudGroundPaints = [];
             runtime.app.dirty = true;
             runtime.host.render(++probe.frames / 60);
@@ -230,44 +222,24 @@ try {
             );
             addPerson(10, point(12, 17));
             data = { road: id, filled: point(16, 13), gap: point(16, 16) };
-          } else if (kind === 'marquee') {
+          } else if (kind === 'zoom') {
             addPerson(10, point(15, 15));
-            addPerson(11, point(16, 15)).stressRecovery = true;
-            addPerson(12, point(15, 16), people.Role.Guest);
-            addPerson(13, point(16, 16), people.Role.Resident, 1);
-            data = { friends: [10, 11], others: [12, 13] };
           }
           game.town = town;
           game.traffic = new Traffic(5);
           game.paused = true;
-          game.selected =
-            game.selectedTree =
-            game.selectedRock =
-            game.selectedDungeon =
-            game.selectedAnimal =
-              -1;
-          game.chosen = [];
-          game.selectedObjects = [];
-          game.selectedTreeInstance = -1;
+          game.selected = -1;
           game.rosterOpen = false;
           game.objectivesCollapsed = true;
           game.dockView = 0;
           game.dockAmount = 0;
-          game.card = game.globalCard = -1;
+          game.globalCard = -1;
           const center = project(focus.x, focus.y);
           game.setView(new Camera(center.x, center.y, 2));
           town.scout(focus.x, focus.y, 20);
           town.changes++;
           game.renderer.invalidateMap();
           game.invalidatePresentation();
-          probe.calls = [];
-          for (const name of ['orderChop', 'orderMove', 'orderBuild', 'orderAttack', 'orderRoadwork']) {
-            const original = town[name].bind(town);
-            town[name] = (...args) => {
-              probe.calls.push({ name, args: structuredClone(args) });
-              return original(...args);
-            };
-          }
           probe.frame(1);
           if (kind === 'building') {
             const visual = game.renderer.visuals.get(data.building);
@@ -279,15 +251,7 @@ try {
           return data;
         };
         probe.pick = (at) => game.renderer.pick(at);
-        probe.selected = () => ({
-          people: game.chosen,
-          building: game.selected,
-          tree: game.selectedTree,
-          rock: game.selectedRock,
-          treeInstance: game.selectedTreeInstance,
-          objects: game.selectedObjects,
-        });
-        probe.ringState = () => {
+        probe.ringState = (id) => {
           const renderer = game.renderer,
             ellipses = renderer.selection.children.flatMap((marker) =>
               marker.children.flatMap((shape) => shape.commands.filter((command) => command[0] === 'E')),
@@ -295,8 +259,7 @@ try {
             a = renderer.world.matrix,
             b = renderer.selection.matrix;
           return {
-            selected: [...game.chosen],
-            geometry: renderer.selectionGeometry({ kind: 'person', id: game.chosen[0] }),
+            geometry: renderer.selectionGeometry({ kind: 'person', id }),
             ellipses,
             markerCount: renderer.selection.children.length,
             groundIndex: renderer.world.children.indexOf(renderer.selection),
@@ -313,13 +276,13 @@ try {
             ],
           };
         };
-        probe.ringPixels = () => {
+        probe.ringPixels = (own) => {
           const renderer = game.renderer,
             element = document.querySelector('#world'),
             ratio = runtime.host.pixelRatio,
-            state = probe.ringState(),
+            state = probe.ringState(own),
             ellipse = state.ellipses[0];
-          if (!ellipse) throw Error('Selected resident has no native ground ellipse');
+          if (!ellipse) throw Error('Hovered resident has no native ground ellipse');
           const [, cx, cy, rx, ry] = ellipse,
             left = Math.max(0, Math.floor((cx - rx - 4) * ratio)),
             top = Math.max(0, Math.floor((cy - ry - 4) * ratio)),
@@ -357,8 +320,7 @@ try {
             renderer.scene();
             runtime.host.canvas.update().render();
           }
-          const own = game.chosen[0],
-            other = game.town.people().find((person) => person.id !== own)?.id;
+          const other = game.town.people().find((person) => person.id !== own)?.id;
           if (other === undefined) throw Error('Occlusion fixture needs an overlapping actor');
           // Intersections include antialiased boundary pixels. Only the actual
           // actor-only raster can identify pixels that are completely opaque.
@@ -516,34 +478,17 @@ try {
       const frame = (n = 1) => page.evaluate((n) => picking.frame(n), n);
       const reset = (kind) => page.evaluate((kind) => picking.reset(kind), kind);
       const hover = async (at) => {
+        // Away and back, so a pointer already resting there still reports a move.
+        await page.mouse.move(at.x - 6, at.y - 6);
         await page.mouse.move(at.x, at.y);
         await frame();
         return page.evaluate(() => picking.game.hoveredWorldTarget?.hit ?? null);
       };
-      const click = async (at, button = 'left') => {
-        // Single clicks use the browser UI clock, independently of the fixture's simulation time.
-        if (button === 'left') {
-          await page.waitForFunction(() => performance.now() / 1000 - picking.game.army.lastPick.at >= 0.4);
-          await frame();
-        }
-        await page.mouse.click(at.x, at.y, { button });
-        await frame();
-        return page.evaluate(() => picking.selected());
-      };
       const find = (ref, behind) =>
         page.evaluate(({ ref, behind }) => picking.find(ref, behind), { ref, behind });
-      const control = async (id) => {
-        const b = await page.evaluate((id) => {
-          const c = picking.game.context.controls.find((c) => c.id === id && c.enabled);
-          if (!c) throw Error(`Missing enabled control ${id}`);
-          return c.bounds;
-        }, id);
-        return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-      };
       const checkRing = async (person) => {
-        const state = await page.evaluate(() => picking.ringState());
-        assert.deepEqual(state.selected, [person]);
-        assert(state.geometry, 'The selected actor must have current presented geometry');
+        const state = await page.evaluate((person) => picking.ringState(person), person);
+        assert(state.geometry, 'The ringed actor must have current presented geometry');
         assert(
           state.groundIndex >= 0 && state.groundIndex < state.objectsIndex,
           'Native selection must be in the world before all actor artwork',
@@ -590,10 +535,10 @@ try {
         { kind: 'person', id: persons.back },
       );
       assert.equal((await hover(frontPoint))?.id, persons.front);
-      assert.deepEqual((await click(frontPoint)).people, [persons.front]);
-      row.checks.push('front painted resident wins hover and click');
-      const originalRingFoot = await checkRing(persons.front);
-      row.ringPixels = await page.evaluate(() => picking.ringPixels());
+      row.checks.push('front painted resident wins the pointer');
+      await frame();
+      await checkRing(persons.front);
+      row.ringPixels = await page.evaluate((own) => picking.ringPixels(own), persons.front);
       await page.screenshot({ path: `${output}/${name}-ring-occlusion.png` });
       assert(
         row.ringPixels.ownTransparent > 0 && row.ringPixels.otherTransparent > 0,
@@ -603,83 +548,38 @@ try {
       assert(row.ringPixels.visible > 8, 'Ground ring must remain visible outside actor artwork');
       assert(row.ringPixels.ownCovered > 0, 'The ring must cross opaque pixels of its own actor');
       assert(row.ringPixels.otherCovered > 0, 'The overlapping actor must cover part of the ring');
-      assert.equal(row.ringPixels.ownLeaks, 0, 'Selection must never paint over its own opaque actor');
-      assert.equal(
-        row.ringPixels.otherLeaks,
-        0,
-        'Selection must never paint over an overlapping opaque actor',
-      );
+      assert.equal(row.ringPixels.ownLeaks, 0, 'The ring must never paint over its own opaque actor');
+      assert.equal(row.ringPixels.otherLeaks, 0, 'The ring must never paint over an overlapping opaque actor');
       row.checks.push(
-        'native ground ring is visible outside artwork but occluded by its own and overlapping actors',
+        'the ground ring of the hovered resident is visible outside artwork but occluded by its own and overlapping actors',
       );
       await page.evaluate(() => {
         const p = picking.game.town.person(picking.data.front);
         p.position = picking.point(20, 12);
         picking.frame();
       });
-      const relocatedRingFoot = await checkRing(persons.front);
-      assert(
-        Math.hypot(relocatedRingFoot.x - originalRingFoot.x, relocatedRingFoot.y - originalRingFoot.y) > 20,
-        'Selected actor relocation must move the ground ring in the same presentation',
-      );
       assert.equal((await hover(frontPoint))?.id, persons.back);
-      assert.deepEqual((await click(frontPoint)).people, [persons.back]);
-      row.checks.push('moving front resident exposes the rear silhouette');
+      await frame();
+      await checkRing(persons.back);
+      row.checks.push('moving front resident exposes the rear silhouette, and the ring goes to it');
 
       const tree = await reset('tree');
       // A resident covered by the canopy is drawn as an outline on top and wins the pick there.
       const hiddenPoint = await find({ kind: 'person', id: tree.person });
       assert.equal((await hover(hiddenPoint))?.id, tree.person);
-      assert.deepEqual((await click(hiddenPoint)).people, [tree.person]);
       row.checks.push('a resident hidden behind a tree is picked through its outline');
       const treePoint = await find({ kind: 'tree', id: tree.cell, instanceIndex: 0 });
       const treeHover = await hover(treePoint);
       assert.equal(treeHover?.kind, 'tree');
       assert.equal(treeHover.id, tree.cell);
       assert.equal(treeHover.instanceIndex, 0);
-      const treeSelection = await click(treePoint);
-      assert.equal(treeSelection.tree, tree.cell);
-      assert.equal(treeSelection.treeInstance, 0);
       const ground = await page.evaluate(() => {
         const { game, data, point } = picking;
-        game.town.person(11).autoMode = true;
-        game.selectPeople([11]);
         const { x, y } = data.tree.foot;
         return game.toScreen(point(x + 2, y + 1));
       });
-      await frame();
-      assert.equal(await hover(ground), null);
-      await click(ground, 'right');
-      assert.equal(await page.evaluate(() => picking.calls.at(-1)?.name), 'orderMove');
-      const speed = dpr === 1 ? 1 : 5;
-      const earlyDeparture = await page.evaluate((speed) => {
-        const game = picking.game, resident = game.town.person(11), destination = { ...resident.goal };
-        if (!resident.moving()) throw Error('Ground click must start a walk');
-        game.setSpeed(speed);
-        if (game.gameSpeed() !== speed) throw Error('Could not set the simulation speed');
-        const start = picking.frames;
-        while (resident.moving() && picking.frames - start < 600) picking.frame();
-        for (let tick = 0; tick < 72; tick++) {
-          if (resident.moving() || picking.distance(resident.position, destination) >= .2 ||
-              ![picking.Activity.Idle, picking.Activity.Holding].includes(resident.activity))
-            return { elapsed: tick / 60, activity: picking.Activity[resident.activity], destination, at: resident.position };
-          picking.frame();
-        }
-        return null;
-      }, speed);
-      assert.equal(earlyDeparture, null, 'Resident must wait at the clicked ground before taking up work');
-      assert.deepEqual((await click(treePoint, 'right')).people, [11]);
-      assert.equal(await page.evaluate(() => picking.calls.at(-1)?.name), 'orderChop');
-      assert.equal(await page.evaluate(() => picking.calls.at(-1)?.args[1]), tree.cell);
-      assert.ok(await page.evaluate(() => {
-        const resident = picking.game.town.person(11);
-        return resident.ordered && resident.task === picking.Activity.Felling && resident.taskSite === picking.data.cell;
-      }), 'A tree clicked during the wait must be assigned immediately');
-      row.checks.push(`a ground order waits at arrival at ${speed}x and a new tree order takes effect immediately`);
-      await page.evaluate(() => { picking.game.paused = true; });
-      row.checks.push('small tree hover, click and contextual right-click share one painted winner');
-      await page.evaluate(() => picking.game.selectPeople([]));
-      await frame();
+      assert.equal(await hover(ground), null, 'Bare ground must not hit');
+      row.checks.push('a small tree is hit on its painted shape, bare ground beside it is not');
       const gap = await page.evaluate(() => {
         const g = picking.game.renderer.selectionGeometry({
           kind: 'tree',
@@ -689,21 +589,16 @@ try {
         return { x: g.bounds.x + 1, y: g.bounds.y + 1 };
       });
       assert.equal(await hover(gap), null, 'Transparent canopy bounding-box corner must not hit');
-      assert.equal((await click(gap)).tree, -1);
-      row.checks.push('transparent small-tree bounding-box corner does not select');
+      row.checks.push('transparent small-tree bounding-box corner does not hit');
 
       const rock = await reset('rock'), ref = { kind: 'rock', id: rock.cell };
-      const rockPoint = await find(ref);
-      assert.equal((await click(rockPoint)).rock, rock.cell);
-      await page.evaluate((rock) => picking.game.selectPeople([rock.person]), rock);
-      await frame();
-      await click(rockPoint, 'right');
+      assert.equal((await hover(await find(ref)))?.id, rock.cell);
       const sizes = [];
       for (let stage = 0; stage <= 4; ++stage) {
         const shape = await page.evaluate(({ stage, rock }) => {
           const { game } = picking, town = game.town, tile = town.world.tiles[rock.cell];
           const readStage = () => tile.quarried ? 4 : tile.miningStage ?? 0;
-          if (stage === 0 && town.person(rock.person).task !== picking.Activity.Mining) throw Error('Mining order was lost');
+          if (stage === 0 && !town.orderMine([rock.person], rock.cell)) throw Error('Mining order was refused');
           for (let i = 0; i < 800 && readStage() < stage; ++i) town.advance(1 / 60);
           if (readStage() !== stage) throw Error(`Boulder did not reach stage ${stage}`);
           picking.frame();
@@ -712,7 +607,7 @@ try {
           return { width: geometry.bounds.w, height: geometry.bounds.h, ring: geometry.ellipse.rx, foot: geometry.foot };
         }, { stage, rock });
         if (stage === 4) {
-          assert.equal(shape, null, 'The shattered rock must leave no selectable outline');
+          assert.equal(shape, null, 'The shattered rock must leave no outline to hit');
         } else {
           assert.ok(shape);
           if (sizes.length) {
@@ -724,7 +619,7 @@ try {
           assert.equal((await hover(await find(ref)))?.id, rock.cell);
         }
       }
-      row.checks.push('mining breaks one boulder down in three steps, shrinking its painted and selectable outline');
+      row.checks.push('mining breaks one boulder down in three steps, shrinking its painted and pickable outline');
 
       const building = await reset('building');
       const buildingPoint = await find(
@@ -732,7 +627,6 @@ try {
         { kind: 'person', id: building.person },
       );
       assert.equal((await hover(buildingPoint))?.kind, 'building');
-      assert.equal((await click(buildingPoint)).building, building.building);
       await page.screenshot({ path: `${output}/${name}-building.png` });
       await page.evaluate(() => {
         const town = picking.game.town;
@@ -741,7 +635,6 @@ try {
         picking.frame();
       });
       assert.equal((await hover(buildingPoint))?.id, building.person);
-      assert.deepEqual((await click(buildingPoint)).people, [building.person]);
       row.checks.push(
         'front building artwork wins over an overlapping resident, then removal exposes that resident',
       );
@@ -752,124 +645,30 @@ try {
         gap: picking.game.toScreen(picking.data.gap),
       }));
       assert.equal(await hover(roadPoints.gap), null, 'Empty bent-road bounding-box interior must not hit');
-      assert.equal((await click(roadPoints.gap)).objects.length, 0);
-      assert.equal((await hover(roadPoints.path))?.kind, 'road');
-      assert.deepEqual(
-        (await click(roadPoints.path)).objects.map(({ kind, id }) => ({ kind, id })),
-        [{ kind: 'road', id: road.road }],
-      );
+      const roadHover = await hover(roadPoints.path);
+      assert.equal(roadHover?.kind, 'road');
+      assert.equal(roadHover.id, road.road);
       row.checks.push('bent road picks its painted path, never the empty enclosing box');
 
-      const crew = await reset('marquee');
-      const box = await page.evaluate(() => {
-        const boxes = picking.game.town
-          .people()
-          .map((p) => picking.game.renderer.selectionGeometry({ kind: 'person', id: p.id }).bounds);
-        return {
-          x: Math.min(...boxes.map((b) => b.x)) - 12,
-          y: Math.min(...boxes.map((b) => b.y)) - 12,
-          r: Math.max(...boxes.map((b) => b.x + b.w)) + 12,
-          b: Math.max(...boxes.map((b) => b.y + b.h)) + 12,
-        };
-      });
-      await page.mouse.move(box.x, box.y);
-      await page.mouse.down();
-      await page.mouse.move(box.r, box.b, { steps: 8 });
-      await page.mouse.up();
-      await frame();
-      assert.deepEqual(
-        (await page.evaluate(() => picking.game.chosen)).sort((a, b) => a - b),
-        crew.friends,
-      );
-      row.checks.push('trusted marquee selects only friendly residents, including overwhelmed residents');
-
+      await reset('zoom');
       const personPoint = await find({ kind: 'person', id: 10 });
-      await click(personPoint);
-      const before = await page.evaluate(() => ({
-        x: picking.game.camera.x,
-        y: picking.game.camera.y,
-        zoom: picking.game.camera.zoom,
-      }));
-      await page.mouse.move(800, 400);
-      await page.mouse.down({ button: 'middle' });
-      await page.mouse.move(840, 420, { steps: 4 });
-      await page.mouse.up({ button: 'middle' });
+      assert.equal((await hover(personPoint))?.id, 10);
+      const zoom = await page.evaluate(() => picking.game.camera.zoom);
+      await page.mouse.wheel(0, -100);
       assert.equal(
         await page.evaluate((at) => picking.pick(at), personPoint),
         null,
         'Camera changes must invalidate old native hit geometry until the next presentation',
       );
       await frame();
-      await checkRing(10);
-      const panned = await page.evaluate(() => ({ x: picking.game.camera.x, y: picking.game.camera.y }));
-      assert.notDeepEqual(panned, { x: before.x, y: before.y });
-      await page.mouse.wheel(0, -100);
+      assert.notEqual(await page.evaluate(() => picking.game.camera.zoom), zoom);
+      const movedPoint = await find({ kind: 'person', id: 10 });
+      assert.equal((await hover(movedPoint))?.id, 10);
       await frame();
       await checkRing(10);
-      assert.notEqual(await page.evaluate(() => picking.game.camera.zoom), before.zoom);
-      const movedPoint = await find({ kind: 'person', id: 10 });
-      assert.notDeepEqual(movedPoint, personPoint);
-      assert.equal((await hover(movedPoint))?.id, 10);
-      assert.deepEqual((await click(movedPoint)).people, [10]);
-      row.checks.push('post-present picking follows trusted camera pan and zoom');
+      row.checks.push('post-present picking follows a trusted zoom');
       row.checks.push(
-        'one native ground ring tracks the current actor foot through movement, pan and zoom without a HUD duplicate',
-      );
-
-      await page.setViewportSize({ width: 390, height: 844 });
-      await frame(1);
-      const bottom = await page.evaluate(() => ({
-        bounds: picking.game.dockBounds,
-        inventory: picking.game.context.controls.filter((c) => c.id.startsWith('inventory-slot-')).length,
-      }));
-      assert(bottom.bounds.y > 844 / 2);
-      assert.equal(bottom.inventory, 0);
-      const management = await control('unit-management');
-      await hover(management);
-      const tooltip = await page.evaluate(() => {
-        const text = picking.draws.findLast((draw) => draw.text === 'Unit equipment and inventory');
-        return {
-          text,
-          controls: picking.game.context.controls
-            .filter((c) => c.focusable)
-            .map((c) => ({ id: c.id, bounds: c.bounds })),
-        };
-      });
-      assert(tooltip.text, 'Management tooltip must remain visible above the completed UI');
-      for (const c of tooltip.controls) {
-        const a = tooltip.text.bounds,
-          b = c.bounds;
-        assert(
-          !(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y),
-          `Tooltip covers ${c.id}`,
-        );
-      }
-      await page.screenshot({ path: `${output}/${name}-bottom-tooltip.png` });
-      await click(management);
-      await frame(1);
-      const center = await page.evaluate(() => ({
-        open: picking.game.rosterOpen,
-        reducedMotion: picking.game.reducedMotion(),
-        dockStarted: picking.game.dockStarted,
-        dock: picking.game.dockBounds,
-        bounds: picking.game.context.controls.find(c => c.id === 'roster-panel')?.bounds,
-        inventory: picking.game.context.controls.filter((c) => c.id.startsWith('inventory-slot-')).length,
-        chosen: picking.game.chosen,
-      }));
-      assert.equal(center.open, true);
-      // Reduced motion settles this layout immediately, rather than after an
-      // arbitrary number of full-resolution raster frames.
-      assert.equal(center.reducedMotion, true);
-      assert.equal(center.dockStarted, -1);
-      assert.equal(center.inventory, 16);
-      assert.deepEqual(center.chosen, [10]);
-      assert.deepEqual(center.dock, bottom.bounds);
-      assert(center.bounds);
-      assert(Math.abs(center.bounds.x + center.bounds.w / 2 - 390 / 2) < 2);
-      assert(Math.abs(center.bounds.y + center.bounds.h / 2 - 844 / 2) < 2);
-      await page.screenshot({ path: `${output}/${name}-unit-center.png` });
-      row.checks.push(
-        'portrait selection stays compact at bottom; explicit Unit action opens centered gear; tooltips clear icons',
+        'one native ground ring tracks the hovered actor foot through movement and zoom without a HUD duplicate',
       );
       assert.equal(await page.evaluate(() => picking.events.every((event) => event.trusted)), true);
       await page.evaluate(() => picking.runtime.dispose());
@@ -886,7 +685,6 @@ try {
           hovered: picking.game.hoveredWorldTarget,
           camera: picking.game.camera,
           time: picking.game.town.clock(),
-          selected: picking.selected(),
         }))
         .catch(() => null);
       await page.screenshot({ path: `${output}/${name}-failure.png` }).catch(() => {});

@@ -1,8 +1,11 @@
-// One frame of combat presentation, in drawing order: ground marks and fields, bars, contact effects, text.
+// One frame of combat presentation, in drawing order: ground marks and fields, bars, contact effects, the
+// crowd's chips, Odin's skills, text.
 import type { Town } from '../../engine/src/town';
 import { updateCombatEffects } from './combat-effects';
 import { combatLayers } from './combat-paint';
 import { updateCombatText } from './combat-text';
+import { updateCrowdBlows } from './crowd-blows';
+import { updateOdinSkillEffects } from './odin-skill-effects';
 import { updateGroundTelegraphs } from './ground-telegraphs';
 import { updateSkillFields } from './skill-fields';
 import { updateUnitBars } from './unit-bars';
@@ -20,5 +23,7 @@ export function updateCombatPresentation(
   updateSkillFields(s, town);
   updateUnitBars(s, town, selected);
   updateCombatEffects(s, town);
+  updateCrowdBlows(s, town);
+  updateOdinSkillEffects(s, town);
   updateCombatText(s, town);
 }

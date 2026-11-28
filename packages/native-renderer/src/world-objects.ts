@@ -22,12 +22,14 @@ import { worldGlimpse } from './realm-palette';
 import { buildingAppearanceRevision, riseAnimation } from './building-assets';
 import { WorldRendererState, pool, type Pool, type Landmark, type Visual } from './world-renderer-state';
 import { rowOf, drawRow, giantFootprint, volcanoFootprint, registerDepth } from './world-depth';
-import { lightYmir, paintYmir } from './ymir-statue';
+import { boughLeaves } from './world-tree-bough';
+import { paintWorldTree } from './world-tree';
+import { boughGrowth } from '../../engine/src/world-tree-bough';
 import { lightVolcano, paintVolcano, paintSteam } from './volcano-painter';
 import { Flicker } from './light-flicker';
 import { gateSprite, gateBody, gateBounds } from './gate-sprites';
 import { gateSealed } from '../../engine/src/gate-seals';
-import { gateActive } from '../../engine/src/gate-progression';
+import { gateActive, gateOrder } from '../../engine/src/gate-progression';
 import { registerPick } from './world-pick-registry';
 import { paintOrnaments } from './world-ground';
 import { sprout, buildTreeRow } from './world-trees';
@@ -134,8 +136,8 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
   s.effects.remove();
   s.pools = [];
   s.pulses = [];
-  s.ymirGlints = [null, null];
-  s.ymirRow = -1;
+  s.worldTree = null;
+  s.worldTreeRow = -1;
   s.fireRow = -1;
   s.wisps = [];
   s.wispPaints = [];
@@ -189,27 +191,30 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
     const here = s.rowBuildings[row];
     if (row === giantRow) {
       const heart = giant!.center(),
-        inWater = isWater(map.terrainAt(point(f32(heart.x + f32(4.6)), f32(heart.y + f32(4.6))))),
+        growth = boughGrowth(town),
+        leaves = boughLeaves(growth),
         key =
-          BigInt(snowy) |
-          (BigInt(inWater) << 1n) |
+          BigInt(leaves) |
+          (BigInt(growth.leaf) << 5n) |
           (BigInt(giant!.origin.x >>> 0) << 8n) |
-          (BigInt(giant!.origin.y >>> 0) << 32n);
-      if (renew(s.ymirPaint, key))
-        s.ymirLight = paintYmir(s.ymirPaint.paint!, project(heart.x, heart.y), climate, inWater);
-      registerDepth(s.ymirPaint.paint!, giantFootprint(giant!), 'landmark:ymir');
-      registerPick(s.ymirPaint.paint!, {
+          (BigInt(giant!.origin.y >>> 0) << 32n),
+        place = key >> 8n;
+      // Leaves that come while the player watches this map open slowly; a loaded game shows them grown.
+      const shown = s.boughShown.place === place ? Math.min(s.boughShown.leaves, leaves) : -1;
+      if (renew(s.worldTreePaint, key)) {
+        s.worldTreeGrown = paintWorldTree(s.worldTreePaint.paint!, project(heart.x, heart.y), growth, shown, Math.max(0, s.lastAnimate));
+        s.boughShown = { place, leaves };
+      }
+      s.worldTree = s.worldTreeGrown;
+      registerDepth(s.worldTreePaint.paint!, giantFootprint(giant!), 'landmark:world-tree');
+      registerPick(s.worldTreePaint.paint!, {
         ref: { kind: 'landmark', id: 0 },
-        body: [s.ymirPaint.paint!],
+        body: s.worldTree!.solid,
         foot: heart,
         groundOutline: giantFootprint(giant!).corners(),
       });
-      here.add(s.ymirPaint.paint!);
-      lightYmir(s.lights, project(heart.x, heart.y));
-      addPool(s, pool(s.ymirLight!.dais, 190, 95));
-      for (const eye of s.ymirLight!.eyes) addPool(s, pool(eye, 9, 6));
-      s.ymirGlints = [s.ymirLight!.glints[0], s.ymirLight!.glints[1]];
-      s.ymirRow = row;
+      here.add(s.worldTreePaint.paint!);
+      s.worldTreeRow = row;
     }
     if (row === volcanoRow) addVolcano(s, map);
     if (row === springRow) {
@@ -332,7 +337,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
       s.rowBuildings[row].add(here);
       const dormant = !sealed && !homeward && !gateActive(town, index);
       const fires: Point[] = [];
-      const pulse = gateSprite(here, s.lights, { site, world, sealed, dormant,
+      const pulse = gateSprite(here, s.lights, { site, world, sealed, dormant, last: gateOrder(town).at(-1) === index,
         breached: town.sieges[index]?.health === 0, onFlame: at => fires.push(at) });
       for (const [i, at] of fires.entries())
         s.hearths.push(makeHearth(here, at, false, hash01(map.seed(), index, i, 904)));
@@ -361,18 +366,17 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
           radius: f32(30 + f32(i * 10)),
         });
     }
+    // Both passes over the row read the tiles straight: they run over the whole map on every rebuild.
+    const tiles = map.tiles,
+      width = map.width();
     for (
       let x = Math.max(0, f32(f32(row - map.height()) + 1));
       x <= Math.min(row, f32(map.width() - 1));
       x++
     ) {
-      const y = f32(row - x);
-      if (
-        map.at(x, y).terrain !== Terrain.Sea ||
-        !map.at(x, y).revealed ||
-        hash01(map.seed(), x, y, 851) > f32(0.5)
-      )
-        continue;
+      const y = f32(row - x),
+        tile = tiles[y * width + x];
+      if (tile.terrain !== Terrain.Sea || !tile.revealed || hash01(map.seed(), x, y, 851) > f32(0.5)) continue;
       const pours = (lx: number, ly: number) =>
         lx >= 0 &&
         ly >= 0 &&
@@ -385,15 +389,20 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
           (map.seed() ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0,
         );
     }
-    let key = look;
+    // Two 32-bit lanes of the row's trees and quarries over the look: a BigInt a tile cost milliseconds a rebuild.
+    let low = Number(look & 0xffffffffn) | 0,
+      high = Number(look >> 32n) | 0;
     for (
       let x = Math.max(0, f32(f32(row - map.height()) + 1));
       x <= Math.min(row, f32(map.width() - 1));
       x++
     ) {
-      const tile = map.at(x, f32(row - x));
-      key = BigInt.asUintN(64, key * 1099511628211n) ^ (BigInt(tile.trees) | (BigInt(tile.quarried) << 8n));
+      const tile = tiles[(row - x) * width + x],
+        value = tile.trees | (Number(tile.quarried) << 8);
+      low = Math.imul(low ^ value, 0x01000193);
+      high = Math.imul(high ^ value ^ (low >>> 16), 0x85ebca6b) + x;
     }
+    const key = (BigInt(high >>> 0) << 32n) | BigInt(low >>> 0);
     if (key === s.treeKeys[row] && (map.miningRowRevision[row] ?? 0) <= s.miningRevision) continue;
     const fresh = s.treeKeys[row] === -1n;
     s.treeKeys[row] = key;

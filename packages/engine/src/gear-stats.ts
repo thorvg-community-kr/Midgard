@@ -32,7 +32,8 @@ export interface GearField {
 export const gearFieldText = ({ label, value }: GearField): string => value === undefined ? label : `${label} ${value}`;
 
 /** Item bonuses, traits, then the optional resident's actual attack, in display order. */
-export function gearFields(item: ItemSpec, person?: Person | null): GearField[] {
+/** `flat` leaves out what means nothing for a tree child: attribute scaling and attribute points. */
+export function gearFields(item: ItemSpec, person?: Person | null, flat = false): GearField[] {
   if (item.category === 'resource') return [];
   const out: GearField[] = [],
     stat = (label: string, amount: number) => {
@@ -45,9 +46,9 @@ export function gearFields(item: ItemSpec, person?: Person | null): GearField[] 
   stat(attack, item.attackBonus);
   for (const key of Object.keys(attributeNames) as AttackAttribute[]) {
     const grade = item.scaling?.[key];
-    if (grade) stat(`${attributeNames[key]} scaling`, gradeWeight[grade]);
+    if (grade && !flat) stat(`${attributeNames[key]} scaling`, gradeWeight[grade]);
   }
-  if (item.attribute) stat(attributeNames[item.attribute], 1);
+  if (item.attribute && !flat) stat(attributeNames[item.attribute], 1);
   stat('Reach', item.reach - bareReach);
   stat('Defence', modifierPoints(item.defense));
   stat('Shield block', modifierPoints(item.block));
@@ -79,8 +80,8 @@ export function attackPreview(person: Person, item: ItemSpec): string {
   const preview = gearFields(item, person).find(field => field.change !== undefined);
   return preview ? gearFieldText(preview) : '';
 }
-export const gearStats = (item: ItemSpec, person?: Person): string[] => gearFields(item, person).map(gearFieldText);
+export const gearStats = (item: ItemSpec, person?: Person, flat = false): string[] => gearFields(item, person, flat).map(gearFieldText);
 /** The stats of gear on one line; a refined material says what it is for. */
-export function gearEffect(item: ItemSpec): string {
-  return item.workshop === Structure.Foundry ? item.description : gearStats(item).join(' · ');
+export function gearEffect(item: ItemSpec, flat = false): string {
+  return item.workshop === Structure.Foundry ? item.description : gearStats(item, undefined, flat).join(' · ');
 }

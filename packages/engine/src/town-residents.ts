@@ -1,8 +1,12 @@
+import { odinPace } from './odin-pace';
+import { followerHurry } from './odin-band-state';
+import { callPace } from './odin-skills';
 import { isOdin } from './odin-identity';
 // Native town_people.cpp resident creation, navigation, housing and guest arrival rules.
 import { equippedItem, isCraftStation } from './equipment';
 import { Terrain } from './world-types';
 import { burdenPace } from './carried-resources';
+import { sproutStats } from './sprout-rules';
 import { TownState } from './town-state';
 import { Building } from './town-models';
 import { Person, Role, Race, Calling, Activity, adventurer, callingName } from './person';
@@ -109,7 +113,7 @@ export function nearest(this: ResidentTown, from: Point, match: (b: Building) =>
   return best;
 }
 export function site(this: ResidentTown, id: number): Building | null {
-  return this.placed.find((item) => item.id === id) ?? null;
+  return this.building(id);
 }
 /** Tiles within which a clear straight line beats a planned route. */
 const shortHop = 1.5;
@@ -121,7 +125,8 @@ export function walkTo(this: ResidentTown, p: Person, to: Point): boolean {
     direct =
       !p.inside &&
       p.doorway <= 0 &&
-      distance(from, to) <= shortHop &&
+      // Nobody of the band keeps to the lanes: they go straight wherever the way is open.
+      (distance(from, to) <= shortHop || this.band.has(p.id)) &&
       this.grid.walkable(from) &&
       this.grid.walkable(to) &&
       this.grid.clear(from, to, Infinity, true);
@@ -168,6 +173,11 @@ export function walkingSpeed(this: ResidentTown, p: Person): number {
   if (boots?.walkBonus) speed = f(speed * (1 + boots.walkBonus));
   if (p.health < f(0.4)) speed = f(speed * f(0.7));
   if (this.rallied(p)) speed = f(speed * f(1.2));
+  speed = f(speed * callPace(this, p));
+  if (isOdin(p)) speed = f(speed * odinPace);
+  else if (this.band.members.length) speed = f(speed * followerHurry(this.band, p));
+  const sprout = sproutStats(p);
+  if (sprout) speed = f(speed * sprout.pace);
   return f(speed * burdenPace(p));
 }
 export function walk(this: ResidentTown, p: Person, dt: number): void {
@@ -176,6 +186,8 @@ export function walk(this: ResidentTown, p: Person, dt: number): void {
     let next = p.path[0];
     if (this.controlFaction === playerFaction && p.path.length === 1 &&
       p.task === Activity.Moving && p.activity === Activity.Moving && p.ordered &&
+      // A follower has a place of their own in the crowd: nobody else is sent to it.
+      !this.band.follows(p.id) &&
       distance(p.position, next) <= arrivalApproach + step) {
       next = arrivalSpot(this, p, next);
       p.path[0] = next;
@@ -227,7 +239,8 @@ export function assignHomes(this: ResidentTown): void {
     );
   };
   for (const p of this.folk) {
-    if (isOdin(p)) continue;
+    // Nobody assigns a tree child to a home: homes are room for all of them.
+    if (isOdin(p) || p.race === Race.TreeBorn) continue;
     const slot = p.role === Role.Resident ? 'home' : 'bed',
       current = this.building(p[slot]);
     if (current?.built() && current.health > 0 && sameFaction(current, p) && accepts(current.kind, p.role))

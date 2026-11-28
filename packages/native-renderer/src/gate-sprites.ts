@@ -1,5 +1,7 @@
-// The gates to the other worlds: caves, barrows and standing gates of weathered stone, drawn flat in two tones
-// with every outline a curve; each hints at the world behind it.
+// The places where Ymir's thought lingers: caves, barrows and standing gates of weathered stone, drawn flat in two
+// tones with every outline a curve. A hostile mouth carries the family's sign, the cleft brow over a dark opening;
+// its state is told by tone and shape alone: dormant (brow dim and low), open (brow pale, opening wide), breached
+// (the brow broken on the rubble), purified (a slab, moss and a sapling, no brow).
 import { point, project, type Point } from '../../engine/src/geometry';
 import { DungeonKind, World, type Dungeon } from '../../engine/src/world-types';
 import { PaintNode, SceneNode, ShapeNode, type Rgb } from './paint';
@@ -9,6 +11,8 @@ import { moved, pen, shapeOf, type Contour, type Form } from './outline-form';
 import { paintForm } from './form-paint';
 import { worldGlimpse } from './realm-palette';
 import { Rect } from '../../native-ui/src/types';
+import { lit as material, shade as materialShade } from '../../content/src/midgard-palette';
+import { brow, browRime, lump, thought, type Knot } from './thought-parts';
 const f = Math.fround;
 const stoneLit: Rgb = [81, 76, 75],
   stoneShade: Rgb = [40, 40, 60],
@@ -26,6 +30,8 @@ export interface GateLook {
   sealed: boolean;
   dormant?: boolean;
   breached?: boolean;
+  /** The last place of the campaign, the thought itself: the largest brow. */
+  last?: boolean;
 }
 const gateBodies = new WeakMap<SceneNode, readonly PaintNode[]>(),
   gateBoxes = new WeakMap<SceneNode, Rect>();
@@ -222,6 +228,50 @@ function hint(objects: SceneNode, c: Point, look: GateLook): void {
   if (form.length) tone(objects, c, form, glimpse, dim, 1.6);
   else objects.add(lit).add(shade);
 }
+const about = (c: Point, knots: readonly Knot[]): Knot[] => knots.map(([x, y, corner]) => [f(c.x + x), f(c.y + y), corner]);
+/** The sign over a mouth: the cleft brow, `w` half its length and `h` its height about (`x`, `y`). */
+function sign(objects: SceneNode, c: Point, x: number, y: number, w: number, h: number, dim: boolean): void {
+  // The dark of the opening stands in the cleft.
+  objects.add(lump(thought.body, about(c, [[x - 0.5 * w, y - 1.02 * h, 1], [x + 0.04 * w, y - 1.06 * h, 1], [x + 0.32 * w, y - 0.02 * h, 1]])));
+  objects.add(brow(c.x + x, c.y + y, w, h, dim ? mix(thought.browShade, stoneShade, f(0.3)) : thought.brow));
+  if (!dim) objects.add(browRime(c.x + x, c.y + y, w, h));
+}
+interface Mouth {
+  /** The opening as it stands, and as it gapes when the place is awake. */
+  door: Contour;
+  wide: Contour;
+  rune: Local;
+  /** Where the brow sits, half its length and its height. */
+  brow: readonly [x: number, y: number, w: number, h: number];
+  /** Moss over the closed door and where the sapling stands, once the place is purified. */
+  moss: readonly Knot[];
+  sapling: Local;
+}
+/** What tells the state of a hostile mouth. Nothing here glows or pulses. */
+function mouthState(objects: SceneNode, c: Point, look: GateLook, at: Mouth): null {
+  const k = look.last ? 1.35 : 1,
+    [x, y, w, h] = at.brow;
+  if (look.sealed) {
+    shutDoor(objects, c, at.door, at.rune, false);
+    objects.add(lump(material('turf'), about(c, at.moss)));
+    const [sx, sy] = at.sapling;
+    objects.add(
+      new ShapeNode()
+        .moveTo(f(c.x + sx), f(c.y + sy))
+        .cubicTo(f(c.x + sx - 1), f(c.y + sy - 8), f(c.x + sx + 2), f(c.y + sy - 12), f(c.x + sx + 1), f(c.y + sy - 19))
+        .strokeWidth(2.4)
+        .strokeCap('round')
+        .strokeFill(...materialShade('thatch'), 255),
+    );
+    objects.add(lump(materialShade('turf'), about(c, [[sx - 9, sy - 20], [sx - 5, sy - 31], [sx + 4, sy - 34], [sx + 11, sy - 25], [sx + 8, sy - 16], [sx - 3, sy - 14]])));
+    objects.add(lump(material('turf'), about(c, [[sx - 9, sy - 21], [sx - 5, sy - 31], [sx + 3, sy - 34], [sx + 4, sy - 26], [sx - 3, sy - 19]])));
+  } else if (look.dormant) sign(objects, c, x, y + h * 0.42, w * 0.82, h * 0.58, true);
+  else {
+    objects.add(plain(c, [at.wide], mouth));
+    sign(objects, c, x, y - (k * 1.15 - 1) * h * 0.5, w * k * 1.15, h * k * 1.15, false);
+  }
+  return null;
+}
 /** A cave: a hump of bare rock with moss on its back and a low mouth worn round by the weather. */
 function cave(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
   tone(
@@ -245,22 +295,21 @@ function cave(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
       .curve([-23 - grow, 2], [-16 - grow * 0.6, -12 - grow], [-6, -17 - grow], [5 + grow * 0.6, -12 - grow], [11 + grow, 2], [10 + grow, 20])
       .close();
   objects.add(plain(c, [opening(0)], mouth));
-  // In the giants' world rime lies along the lip of the mouth.
-  if (look.world === World.Jotunheim)
-    objects.add(plain(c, [pen(-20, -7).curve([-13, -17], [-6, -20], [3, -16], [9, -7], [3, -12], [-6, -15], [-14, -12], [-20, -7]).close()], rime));
   boulders(objects, c, [
     [32, 21, 15, 9, 0.05],
     [45, 15, 10, 6, -0.05],
     [-45, 19, 12, 7, 0.04],
   ]);
   hint(objects, c, look);
-  if (look.sealed || look.dormant) {
-    shutDoor(objects, c, opening(1), [-6, 3], look.sealed);
-    return null;
-  }
-  const pulse = plain(c, [pen(-16, 20).curve([-17, 6], [-12, -6], [-6, -10], [1, -6], [5, 6], [4, 20]).close()], worldGlimpse(look.world));
-  objects.add(pulse);
-  return pulse;
+  return mouthState(objects, c, look, {
+    door: opening(1),
+    wide: opening(5),
+    rune: [-6, 3],
+    brow: [-5, -18, 30, 14],
+    // Moss follows the lip of the cave down one side.
+    moss: [[-27, -4], [-16, -19], [0, -21], [13, -10], [8, -3], [-2, -11], [-12, -6], [-17, 9], [-25, 12]],
+    sapling: [34, 12],
+  });
 }
 /** A barrow: a turfed mound with a doorway of three great stones, and a rune stone on either hand. */
 function crypt(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
@@ -275,13 +324,15 @@ function crypt(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
     [29, 23, 10, 6, 0.05],
   ]);
   hint(objects, c, look);
-  if (look.sealed || look.dormant) {
-    shutDoor(objects, c, way(0, 21, 21, 35), [0, 6], look.sealed);
-    return null;
-  }
-  const pulse = plain(c, [way(0, 21, 12, 25)], worldGlimpse(look.world));
-  objects.add(pulse);
-  return pulse;
+  return mouthState(objects, c, look, {
+    door: way(0, 21, 21, 35),
+    wide: way(0, 21, 27, 38),
+    rune: [0, 6],
+    brow: [1, -17, 30, 14],
+    // Moss settles across the mound's doorway.
+    moss: [[-22, -12], [-8, -22], [10, -21], [23, -12], [15, -5], [6, -11], [-3, -4], [-10, -10], [-18, -3]],
+    sapling: [-58, 15],
+  });
 }
 /** A gate standing free in a ring of low stones: two tall slabs and the one laid across them. */
 function portal(objects: SceneNode, c: Point, look: GateLook, home: boolean): PaintNode | null {
@@ -317,10 +368,16 @@ function portal(objects: SceneNode, c: Point, look: GateLook, home: boolean): Pa
     );
   else hint(objects, c, look);
   boulders(objects, c, ring(true));
-  if (look.sealed || look.dormant) {
-    shutDoor(objects, c, way(0, 6, 27, 43), [0, -14], look.sealed);
-    return null;
-  }
+  if (!home)
+    return mouthState(objects, c, look, {
+      door: way(0, 6, 27, 43),
+      wide: way(0, 6, 31, 45),
+      rune: [0, -14],
+      brow: [1, -40, 33, 15],
+      // Moss climbs one gatepost and hangs from the lintel.
+      moss: [[-24, 4], [-25, -30], [-12, -41], [8, -39], [12, -30], [2, -33], [-8, -27], [-12, -8], [-16, 6]],
+      sapling: [44, 12],
+    });
   const glimpse: Rgb = home ? [150, 108, 54] : worldGlimpse(look.world),
     swirl = new SceneNode()
       .add(blob(point(), [[-9, 0], [-8, -14], [0, -22], [8, -14], [9, 0], [0, 4]], glimpse))
@@ -379,13 +436,15 @@ function ruin(objects: SceneNode, c: Point, look: GateLook): PaintNode | null {
     [x + 18, y + 16, 8, 5, 0],
   ]);
   hint(objects, c, look);
-  if (look.sealed || look.dormant) {
-    shutDoor(objects, c, way(x - 9, y + 5, 16, 22), [x - 9, y - 5], look.sealed);
-    return null;
-  }
-  const pulse = plain(c, [way(x - 9, y + 5, 9.5, 16)], glimpse);
-  objects.add(pulse);
-  return pulse;
+  return mouthState(objects, c, look, {
+    door: way(x - 9, y + 5, 16, 22),
+    wide: way(x - 9, y + 5, 21, 25),
+    rune: [x - 9, y - 5],
+    brow: [x - 7, y - 19, 26, 12],
+    // Moss runs down the broken wall beside the door.
+    moss: [[x - 20, y - 6], [x - 16, y - 20], [x - 4, y - 24], [x + 6, y - 14], [x - 1, y - 9], [x - 8, y - 15], [x - 13, y + 2]],
+    sapling: [x + 34, y + 2],
+  });
 }
 /** The giants' hall: a long low wall under a heavy back of turf, and a door tall enough for them. */
 function giantHall(objects: SceneNode, c: Point): PaintNode | null {
@@ -431,10 +490,16 @@ export function gateSprite(objects: SceneNode, lights: SceneNode, look: GateLook
     shadow = blob(c, [[-58, 10], [0, -14], [58, 10], [0, 30]], duskShade, 70);
   objects.add(shadow);
   let pulse: PaintNode | null;
-  if (look.breached || look.sealed) {
-    // The lintel has fallen into the mouth. After victory its seal is cut into the largest stone.
+  if (look.breached && !look.sealed) {
+    // The lintel has fallen into the mouth and the brow lies broken on the stones.
     boulders(objects, c, [[-34, 4, 34, 21, 0.1], [12, 5, 64, 17, -0.14], [-13, 17, 43, 13, 0.1], [38, 16, 22, 11, 0]]);
-    if (look.sealed) shutDoor(objects, c, boulder(9, 6, 30, 19), [9, -3], true);
+    objects.add(
+      lump(
+        thought.brow,
+        about(c, [[-40, -6, 1], [-30, -17], [-14, -15, 1], [-20, -6, 1], [-12, 1, 1], [-32, 3]]),
+        about(c, [[2, -9, 1], [18, -16], [36, -8], [30, 0, 1], [10, 0, 1]]),
+      ),
+    );
     pulse = null;
   } else switch (look.site.kind) {
     case DungeonKind.Cave:
@@ -452,13 +517,13 @@ export function gateSprite(objects: SceneNode, lights: SceneNode, look: GateLook
     default:
       pulse = portal(objects, c, look, look.site.kind === DungeonKind.Return);
   }
-  if (pulse) lights.add(glow(point(c.x, f(c.y - 8)), 64, 32, look.site.kind === DungeonKind.Return ? [240, 170, 90] : worldGlimpse(look.world), 60));
+  if (pulse && look.site.kind === DungeonKind.Return) lights.add(glow(point(c.x, f(c.y - 8)), 64, 32, [240, 170, 90], 60));
   gateBodies.set(
     objects,
     objects.children.filter((paint) => paint !== pulse && paint !== shadow),
   );
   // No name is drawn here: hovering or selecting a gate shows it, like any other target.
-  gateBoxes.set(objects, look.breached || look.sealed
+  gateBoxes.set(objects, look.breached && !look.sealed
     ? new Rect(c.x - 65, c.y - 23, 130, 56)
     : new Rect(f(c.x - 72), f(c.y - 90), 144, 132));
   return pulse;

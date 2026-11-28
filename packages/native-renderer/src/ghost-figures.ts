@@ -20,6 +20,7 @@ import { PoseBank } from './rig-pose-bank';
 import { SkinnedPath, type OutlinePoint } from './rig-skinned-path';
 import type { Figure } from './world-renderer-state';
 import type { PersonParts } from './world-sprites';
+import { personBuild } from './figure-kit';
 
 /** A piece of a ghost's hit area in world pixels: an ellipse, or a box when `box` is set. */
 export interface GhostArea {
@@ -79,34 +80,44 @@ const limb: number[] = [];
 /** Traces a resident as posed this frame; null when the figure has no body to read. */
 export function traceResident(draft: Draft, figure: Figure): GhostArea[] | null {
   const parts = figure.parts;
+  if (parts.odin) {
+    draft.begin();
+    const head = parts.odin.ghost(draft, affineOf(figure.paint.matrix));
+    return areasOf(draft, head.x, head.y, head.r);
+  }
   if (!parts.body) return null;
-  const body = times(affineOf(figure.paint.matrix), affineOf(parts.body.matrix)),
-    legX = Math.max(0.9, Math.abs(parts.arms[1].shoulder.x) * 0.5);
+  // The figure's own space (feet at the origin) on the screen, then the chest's frame within it.
+  const scaled = figure.paint.children[0],
+    base = times(
+      times(affineOf(figure.paint.matrix), scaled ? affineOf(scaled.matrix) : [1, 0, 0, 0, 1, 0]),
+      parts.figure ? affineOf(parts.figure.matrix) : [1, 0, 0, 0, 1, 0],
+    ),
+    body = times(base, affineOf(parts.body.matrix));
   draft.begin();
   draft.trace(torsoOf(parts), body);
-  parts.feet.forEach((foot, i) => {
-    const step: Affine = foot ? affineOf(foot.matrix) : [1, 0, 0, 0, 1, 0],
-      x = i ? legX : -legX;
-    limb[0] = x;
-    limb[1] = hem + 0.4;
-    apply(step, x, -0.6, limb, 2);
-    apply(step, x + 1.3, -0.6, limb, 4);
-    draft.stroke(body, limb, 3);
+  parts.legs.forEach(([upper, boot], i) => {
+    const x = (i ? 1 : -1) * personBuild.stance,
+      shin = affineOf(boot.matrix);
+    apply(affineOf(upper.matrix), x, -personBuild.hip, limb, 0);
+    apply(shin, x, -personBuild.knee, limb, 2);
+    apply(shin, x + 0.9, -personBuild.ankle, limb, 4);
+    draft.stroke(base, limb, 3);
   });
   for (const arm of parts.arms) {
     if (!arm.forearm) continue;
     const fore = affineOf(arm.forearm.matrix);
     limb[0] = arm.shoulder.x;
-    limb[1] = arm.shoulder.y + arm.shoulderLift;
+    limb[1] = arm.shoulder.y;
     apply(fore, arm.elbow.x, arm.elbow.y, limb, 2);
     apply(fore, arm.wrist.x, arm.wrist.y, limb, 4);
     draft.stroke(body, limb, 3);
   }
+  // The face trace is two units wide round its own centre: set it on the kit head.
   const seat = parts.head[0],
-    head = seat ? times(body, affineOf(seat.matrix)) : null,
+    head = seat ? times(times(body, affineOf(seat.matrix)), [4.3, 0, 0.4, 0, 4.3, -15.3]) : null,
     areas = head ? areasOf(draft, head[2], head[5], Math.hypot(head[0], head[3])) : areasOf(draft);
   if (head) draft.trace(faceTrace, head, 0);
-  const tool = heldTools.find((name) => (parts[name]?.alpha ?? 0) > 0),
+  const tool = heldTools.find((name) => !!parts[name]),
     hand = parts.arms[1];
   if (tool && hand.forearm && hand.hand)
     draft.trace(
@@ -293,7 +304,7 @@ const girth = (lair: DungeonKind): number => {
 export function monsterMotion(town: Town, beast: Monster): MonsterMotion {
   const lair = town.map().dungeons()[beast.lair]?.kind ?? DungeonKind.Ruin,
     rank = beast.rank ?? MonsterRank.Grunt,
-    kind = monsterKind(lair),
+    kind = monsterKind(lair, rank),
     attack = rank === MonsterRank.Den ? humanoidClips.claw : kind.dress(beast.id, rank).attack,
     shape = quadrupedSet.has(kind.idle) ? quadrupedBody() : humanoidBody();
   return {
@@ -315,7 +326,7 @@ export function monsterMotion(town: Town, beast: Monster): MonsterMotion {
 }
 /** The clip and frame the monster's rig is playing now, worked out as `poseMonster` does. */
 function playing(town: Town, beast: Monster, motion: MonsterMotion): { clip: RigClip; frame: number } {
-  const kind = monsterKind(motion.lair),
+  const kind = monsterKind(motion.lair, motion.rank),
     clock = town.clock(),
     { attack } = motion,
     moved = Math.hypot(beast.position.x - motion.last.x, beast.position.y - motion.last.y);
@@ -397,7 +408,7 @@ export function traceMonster(
     draft.trace(mound, times(place, [top, 0, 0, 0, top, 0]));
     return areasOf(draft);
   }
-  const kind = monsterKind(motion.lair),
+  const kind = monsterKind(motion.lair, motion.rank),
     { clip, frame } = playing(town, beast, motion),
     shape = quadrupedSet.has(kind.idle) ? quadrupedBody() : humanoidBody(),
     pose = bake(shape, shape.bank.pose(clip, frame, 1), motion.weapon),

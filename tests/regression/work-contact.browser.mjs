@@ -174,7 +174,6 @@ try {
           town.tick(0);
           game.town = town;
           game.traffic = new Traffic(town.map().seed());
-          game.chosen = [];
           game.objectivesCollapsed = true;
           game.paused = false;
           game.speed = 1;
@@ -229,7 +228,8 @@ try {
               wall,
               time: town.clock(),
               activity: p.activity,
-              bodyY: figure?.parts.body?.matrix[4],
+              // The trunk rides the skeleton: a blow sinks it, so its drop marks the visible contact.
+              bodyDrop: figure?.parts.body?.matrix[5],
               fallCos: falling?.body.matrix[0],
             });
             if (falling && groundWall === null && Math.abs(falling.body.matrix[0] - Math.cos(1.46)) < 1e-5)
@@ -294,10 +294,17 @@ try {
                   audioPeak = peak(expected - 0.002, expected + 0.025),
                   nearby = frames.filter((f) => Math.abs(f.wall - expected) <= 0.035),
                   visual = nearby.reduce(
-                    (best, f) => ((f.bodyY ?? 1) < (best.bodyY ?? 1) ? f : best),
+                    (best, f) => ((f.bodyDrop ?? -Infinity) > (best.bodyDrop ?? -Infinity) ? f : best),
                     nearby[0],
-                  );
-                return { expected, audioPeak, visual, errorFromVisibleContact: audioPeak.time - visual.wall };
+                  ),
+                  raised = Math.min(...frames.filter((f) => f.activity === visual.activity).map((f) => f.bodyDrop));
+                return {
+                  expected,
+                  audioPeak,
+                  visual,
+                  sunk: visual.bodyDrop - raised,
+                  errorFromVisibleContact: audioPeak.time - visual.wall,
+                };
               });
           }
           return result;
@@ -315,7 +322,7 @@ try {
       } else {
         assert.ok(row.contacts.length >= 3);
         for (const contact of row.contacts) {
-          assert.ok(Number.isFinite(contact.visual.bodyY) && contact.visual.bodyY < 0.98);
+          assert.ok(contact.sunk > 0, 'The body is sunk into the blow at the contact');
           assert.ok(contact.audioPeak.value !== 0);
           assert.ok(Math.abs(contact.errorFromVisibleContact) <= maximumContactSkew, JSON.stringify(contact));
         }
@@ -327,6 +334,7 @@ try {
           mode,
           error: row.errorFromVisibleGround,
           contacts: row.contacts?.map((c) => c.errorFromVisibleContact),
+          sunk: row.contacts?.map((c) => c.sunk),
         }),
       );
     }

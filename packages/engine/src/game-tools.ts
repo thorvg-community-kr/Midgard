@@ -46,12 +46,6 @@ export enum PointerButton {
   Primary,
   Secondary,
 }
-export enum Order {
-  None,
-  Move,
-  Attack,
-  Work,
-}
 export enum PreviewKind {
   None,
   Footprint,

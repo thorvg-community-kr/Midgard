@@ -4,7 +4,7 @@ import type { Town } from '../../engine/src/town';
 import { SceneNode, ShapeNode } from './paint';
 import { DepthSlot, boxAt, inFront } from './combat-depth';
 import { reachArm } from './person-arm';
-import type { PersonParts } from './world-sprites';
+import { plant, type PersonParts } from './person-figure';
 import type { Figure, WorldRendererState } from './world-renderer-state';
 import { arrivalFoot, arrivalSeconds, emergedAt, interruptsArrival, riseAt, riseTime } from './arrival-pose';
 
@@ -22,10 +22,10 @@ export function animatePrayer(parts: PersonParts, elapsed: number, duration: num
   reachArm(parts.arms[0], { x: -0.35, y: chest }, bow, 0, 0);
   reachArm(parts.arms[1], { x: 0.35, y: chest }, bow, 0, 0);
   // The worshipper bows from the waist and lowers the head; nothing is squashed.
-  parts.body?.transform([1, -0.06 * bow, 0.3 * bow, 0, 1 - 0.07 * bow + breath, 0, 0, 0, 1]);
   parts.nod = 0.3 * bow;
-  parts.feet[0]?.translate(0, 0);
-  parts.feet[1]?.translate(0, 0);
+  plant(parts, { lean: 0.14 * bow + breath, forward: 0.3 * bow, sink: 0.25 * bow, lift: 0, feet: [0, 0] });
+  reachArm(parts.arms[0], { x: -0.35, y: chest }, bow, 0, 0);
+  reachArm(parts.arms[1], { x: 0.35, y: chest }, bow, 0, 0);
   parts.shadow?.transform([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 }
 
@@ -133,16 +133,17 @@ class Arrival {
   }
 
   private reveal(figure: Figure, rise: number): void {
-    const body = figure.parts.body;
-    if (!body) return;
-    if (this.root !== figure.paint) {
+    const body = figure.parts.figure,
+      host = figure.paint.children[0];
+    if (!body || !(host instanceof SceneNode)) return;
+    if (this.root !== host) {
       this.unclip();
-      const index = figure.paint.children.indexOf(body);
+      const index = host.children.indexOf(body);
       if (index < 0) return;
       this.opening.add(body);
-      figure.paint.children[index] = this.opening;
-      ++figure.paint.version;
-      this.root = figure.paint;
+      host.children[index] = this.opening;
+      ++host.version;
+      this.root = host;
     }
     // The horizontal clip stays at the fixed ground line while the actual posed body rises through it.
     const m = body.matrix;

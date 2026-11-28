@@ -12,6 +12,7 @@ import { CombatCue, MonsterRank } from './combat-events';
 import { choosePrey, rankMonster, rankPace, rankRules, rankWorth, slowedBy, tauntedBy } from './monster-ranks';
 import { huntStep, walkPath } from './monster-navigation';
 import { gateSealed, sealFloors, sealProgress, sealable } from './gate-seals';
+import { noteSpray } from './world-tree-bough';
 import { gateActive } from './gate-progression';
 import { altarCap, altarCapLine } from './altar-cap';
 import { ExpeditionEnd, FirstSlam, beginRecord, finishRecord, joinRecord, type ExpeditionRecord } from './expedition-record';
@@ -157,7 +158,7 @@ export function expeditionProblem(this: TownState, dungeon: number, floor: numbe
   if (!sealable(site)) return site.kind === DungeonKind.Return ? '' : 'A neutral giant dwelling';
   // Reinforcements may follow a party through the same gate while its guardian lives.
   if (this.realmGate === dungeon) return this.realmCleared ? 'This floor is already cleared' : '';
-  if (gateSealed(this, dungeon)) return 'Sealed: no raid leaves this gate and no party goes through it';
+  if (gateSealed(this, dungeon)) return 'Purified: no raid leaves this place and no party goes through it';
   if (!gateActive(this, dungeon)) return 'Dormant gate';
   if (!floorOpen.call(this, dungeon, floor)) return 'Clear the floor above first';
   if (this.realmGate >= 0) return 'A party is already beyond another gate';
@@ -587,9 +588,10 @@ export function realmKill(this: RealmTown, beast: Monster): void {
     }
     if (party.length) this.changeRenown(this.settlementOf(party[0]), 15);
     const { sealed, total } = sealProgress(this);
-    lines.push(`${site.name} sealed (${sealed}/${total})`);
+    lines.push(`${site.name} purified (${sealed}/${total})`);
     lines.push(`Every survivor gains ${realmRules.sealLevels} levels.`);
-    this.notify(`${site.name} sealed (${sealed}/${total})`);
+    this.notify(`${site.name} purified (${sealed}/${total})`);
+    noteSpray(this, sealed, total);
   } else {
     if (first) lines.push(`Floor ${floor + 2} of ${site.name} is now open.`);
     this.notify(`${site.name}: the guardian of floor ${floor + 1} has fallen`);
@@ -599,7 +601,7 @@ export function realmKill(this: RealmTown, beast: Monster): void {
   this.realmLoot.add(prize);
   lines.push('Hoard: ' + describe(prize) + '.');
   this.realmReward = {
-    title: first && last ? `${worldName(world)} is sealed` : `Floor ${floor + 1} cleared`,
+    title: first && last ? `${worldName(world)} is purified` : `Floor ${floor + 1} cleared`,
     lines: lines.filter(Boolean),
     sealed: first && last,
   };

@@ -314,6 +314,13 @@ export class Context {
   controlAt(x: number, y: number): boolean {
     return this.controls.some((control) => control.bounds.contains(x, y));
   }
+  /** True when `r` meets any control laid down so far this frame: a tag pinned to the world keeps off panels. */
+  overlapsControl(r: Rect): boolean {
+    return this.controls.some((control) => {
+      const meet = control.bounds.intersect(r);
+      return meet.w > 0 && meet.h > 0;
+    });
+  }
   control(
     id: string,
     bounds: Rect,
@@ -371,6 +378,10 @@ export class Context {
       const handler = target.handler;
       handler(value);
     }
+  }
+  /** Where the pointer or the finger last was. */
+  pointer(): { x: number; y: number } {
+    return { x: this.pointerX, y: this.pointerY };
   }
   setPointerPosition(x: number, y: number): void {
     this.pointerX = x;

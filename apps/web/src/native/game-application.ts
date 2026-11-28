@@ -1,13 +1,14 @@
-import { clearOdinInput, odinEvent, pilotingOdin, resumeOdinControls } from './odin-controls';
-import { firstPeopleDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
+import { ensureOdin } from '../../../../packages/engine/src/odin-player';
+import { clearOdinInput, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
+import { firstPeopleDeed, firstSproutDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
 // Native application.cpp window/session/input boundary, independent of DOM layout.
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import type { Application, AppEvent, LaunchOptions, NativeSound, Point, Property } from './application-contracts';
 import type { GameRuntime } from './game-runtime';
-import { Tool, Order, PointerButton } from '../../../../packages/engine/src/game-tools';
+import { PointerButton } from '../../../../packages/engine/src/game-tools';
 import { Town } from '../../../../packages/engine/src/town';
 import { spotVolcano } from '../../../../packages/engine/src/town-vision';
-import { Camera, project, point } from '../../../../packages/engine/src/geometry';
+import { Camera, project } from '../../../../packages/engine/src/geometry';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { encodeTown, encodeTownPayload, decodeTown } from '../../../../packages/engine/src/save-game';
 import { sealSaveInBackground } from './background-save-seal';
@@ -17,11 +18,11 @@ import { structureSpec } from '../../../../packages/engine/src/building-catalog'
 import { clamp, f32 as f } from '../../../../packages/engine/src/numeric';
 import { applyBuildingAsset } from '../../../../packages/native-renderer/src/building-assets';
 import { combatHotkey } from './game-combat-hud';
-import { armyKeyDown, armyKeyUp } from './army-keys';
 import { guideHotkey } from './game-guide';
 import { hasHudWindow, windowEvent } from './hud-window';
 import { releaseArrivalCamera } from './resident-arrival';
 import { createCombatTown, frameCombat } from './combat-simulator';
+import { GameAppState } from './game-app-state';
 export interface ApplicationFiles {
   readSync(path: string, maxBytes?: number): string;
   stage(path: string, text: string): void;
@@ -47,6 +48,7 @@ export interface SceneObject {
   name: string;
   type: string;
 }
+/** A new game on the founding shore, where Odin makes the first people. The other launches get him on their own map. */
 export function startsWithOdin(o: LaunchOptions): boolean {
   return !(o.mapEditor || o.mapFile || o.studio || o.characterFile || o.buildingStudio || o.buildingFile || o.demo || o.raid || o.combatScenario);
 }
@@ -61,6 +63,8 @@ export function worldSeed(
 export function loadSavedTown(encoded: string): Town {
   const town = decodeTown(encoded, (map) => new Town(map, 176, false, true));
   spotVolcano(town, town.map().sights());
+  // An old save must not fall back into the old game: the player is Odin there too.
+  ensureOdin(town);
   return town;
 }
 function objectId(object: string, prefix: string): number | undefined {
@@ -70,30 +74,6 @@ function objectId(object: string, prefix: string): number | undefined {
   const value = Number(suffix);
   return value >= 0 && value <= 2147483647 ? value : undefined;
 }
-/** Building keys; in the Command state the command card's own letters win (see `army-keys.ts`). */
-const shortcuts = new Map<string, Tool>([
-  ['q', Tool.Select],
-  ['d', Tool.Road],
-  ['p', Tool.Pave],
-  ['c', Tool.Camp],
-  ['t', Tool.Tent],
-  ['f', Tool.Farm],
-  ['l', Tool.Lumberyard],
-  ['z', Tool.Quarry],
-  ['w', Tool.Well],
-  ['j', Tool.Storehouse],
-  ['m', Tool.Market],
-  ['y', Tool.Tavern],
-  ['i', Tool.Inn],
-  ['u', Tool.Guild],
-  ['h', Tool.Shrine],
-  ['k', Tool.MageTower],
-  ['v', Tool.Portal],
-  ['g', Tool.Chapel],
-  ['b', Tool.Weaponsmith],
-  ['o', Tool.Apothecary],
-  ['x', Tool.Demolish],
-]);
 const property = (
   id: string,
   label: string,
@@ -111,7 +91,6 @@ export class GameApplication implements Application {
   private authoredGame: GameRuntime | null = null;
   private retiredGames: GameRuntime[] = [];
   private readonly sound: NativeSound;
-  private keys = new Set<string>();
   private lastTime = -1;
   private pendingReset = false;
   private resumeFrame = false;
@@ -215,6 +194,8 @@ export class GameApplication implements Application {
       throw new Error(error.value);
     if (this.options.demo) this.services.buildDemo(this.game, this.options.days);
     if (this.options.raid) this.game.state().summonRaid();
+    // Every town a player can be in has Odin; only the Combat Simulator and the title's village are watched.
+    ensureOdin(this.game.state());
     if (this.options.weather) {
       const kind =
         this.options.weather === 'snow'
@@ -244,7 +225,6 @@ export class GameApplication implements Application {
       }
     }
     this.dirty = true;
-    this.keys.clear();
     this.lastTime = -1;
   }
   private reset(): void {
@@ -354,13 +334,7 @@ export class GameApplication implements Application {
     if (!this.authoringTool() && hasHudWindow(this.game)) {
       clearOdinInput(this.game.town);
       this.dirty = true;
-      this.keys.clear();
-      this.game.setPan(0, 0);
       if (this.game.context.inModal?.()) windowEvent(this.game, e);
-      return;
-    }
-    if (this.game.town && !this.authoringTool() && odinEvent(this.game, e)) {
-      this.dirty = true;
       return;
     }
     if (this.editorAttached && this.playback !== Playback.Playing && !this.authoringTool()) {
@@ -372,12 +346,16 @@ export class GameApplication implements Application {
             this.inspected =
               this.game.selectedBuilding() >= 0
                 ? 'building:' + this.game.selectedBuilding()
-                : this.game.selectedPeople().length === 1
-                  ? 'unit:' + this.game.selectedPeople()[0]
+                : this.game.scenePerson() >= 0
+                  ? 'unit:' + this.game.scenePerson()
                   : 'world';
         }
         return;
       }
+    }
+    if (this.game.town && !this.authoringTool() && odinEvent(this.game, e)) {
+      this.dirty = true;
+      return;
     }
     this.dirty = true;
     const button = e.button === 1 ? PointerButton.Primary : PointerButton.Secondary;
@@ -391,18 +369,9 @@ export class GameApplication implements Application {
     }
     // F1 opens the guide log; Escape closes it before it reaches any other meaning.
     if (e.type === 'KeyDown' && !this.authoringTool() && guideHotkey(this.game, e.text)) return;
-    // Army keys come before a focused HUD button can take them; a focused text field keeps its typing.
     if ((e.type === 'KeyDown' || e.type === 'Text') && !this.authoringTool() && this.game.context.textFocused()) {
       if (e.type === 'Text') this.game.context.textInput(e.text);
       else this.game.context.key(e.key, e.shift);
-      return;
-    }
-    if (e.type === 'KeyDown' && !this.authoringTool() && armyKeyDown(this.game, e)) {
-      this.keys.add(e.text);
-      return;
-    }
-    if (e.type === 'KeyUp' && !this.authoringTool() && armyKeyUp(this.game, e)) {
-      this.keys.delete(e.text);
       return;
     }
     if (!this.authoringTool() && this.game.handleTouchEvent?.(e)) return;
@@ -454,26 +423,15 @@ export class GameApplication implements Application {
       }
       if (e.text === 'f2' || e.text === 'f3') return;
       if (e.control || e.meta || e.alt) return;
-      // The command card's keys were taken above in the Command state; what reaches here is a building or game key.
       if (e.text === 'space') this.game.togglePause();
-      // R recall and ` party beyond a gate; otherwise these keys keep their usual meaning.
-      else if (['r', '`'].includes(e.text) && combatHotkey(this.game, e.text)) this.dirty = true;
+      // R recalls a party beyond a gate; otherwise it turns the building in hand.
+      else if (e.text === 'r' && combatHotkey(this.game, e.text)) this.dirty = true;
       else if (e.text === 'tab') this.game.cycleSpeed();
       else if (e.text === 'escape') this.game.cancel();
       else if (e.text === 'return') this.game.finish();
       else if (e.text === 'backspace') this.game.undoPoint();
       else if (e.text === 'r') this.game.rotate(f((e.shift ? -1 : 1) * f(0.2618)));
-      else if (e.text === 'a') this.game.prepare(Order.Attack);
-      else {
-        const tool = shortcuts.get(e.text);
-        if (tool !== undefined) this.game.selectTool(tool, this.game.selectedPeople().length > 0);
-      }
-      this.keys.add(e.text);
-    } else if (e.type === 'KeyUp') this.keys.delete(e.text);
-    this.game.setPan(
-      Number(this.keys.has('right')) - Number(this.keys.has('left')),
-      Number(this.keys.has('down')) - Number(this.keys.has('up')),
-    );
+    }
   }
   takesTyping(at?: Point): boolean {
     return this.game.context.textFocused(at);
@@ -486,13 +444,13 @@ export class GameApplication implements Application {
       town.placed.filter((building) => building.built()).length,
       town.days,
       sealProgress(town).sealed,
-      Number(!!odinOf(town) && town.told.includes(firstPeopleDeed)),
+      Number(!!odinOf(town) && (town.told.includes(firstPeopleDeed) || town.told.includes(firstSproutDeed))),
     ].join('/');
   }
   properties(): Property[] {
     return [
       property('speed', 'Simulation speed', this.game.gameSpeed(), 0, this.game.speedLimit(), 1),
-      property('zoom', 'Camera zoom', this.game.view().zoom, 0.1, 6, 0.1),
+      property('zoom', 'Camera zoom', this.game.view().zoom, GameAppState.minZoom, GameAppState.maxZoom, 0.1),
       property('camera.x', 'Camera X', this.game.view().x, -20000, 20000, 10),
       property('camera.y', 'Camera Y', this.game.view().y, -20000, 20000, 10),
       property('world.clock', 'World clock (s)', this.game.state().clock(), 0, 1e12, 1, true),
@@ -519,7 +477,7 @@ export class GameApplication implements Application {
       if (!speed) {
         if (this.game.gameSpeed()) this.game.togglePause();
       } else this.game.setSpeed(speed);
-    } else if (id === 'zoom') this.game.view().zoom = f(clamp(value, 0.1, 6));
+    } else if (id === 'zoom') this.game.view().zoom = f(clamp(value, GameAppState.minZoom, GameAppState.maxZoom));
     else if (id === 'camera.x') this.game.view().x = f(clamp(value, -20000, 20000));
     else if (id === 'camera.y') this.game.view().y = f(clamp(value, -20000, 20000));
     else return false;
@@ -537,7 +495,7 @@ export class GameApplication implements Application {
     if (id === 'session.focus-settlement') {
       // A game saved beyond a gate resumes on the party, not on the empty settlement.
       const party = this.game.state().realmParty()[0],
-        hero = pilotingOdin(this.game) ? odinOf(this.game.state()) : null,
+        hero = playingOdin(this.game) ? odinOf(this.game.state()) : null,
         p = party?.position ?? hero?.position ?? this.game.state().camp()?.center ?? this.game.state().map().camp(),
         at = project(p.x, p.y);
       this.game.setView(new Camera(at.x, f(at.y - (party ? 0 : 32)), f(1.4)));
@@ -547,8 +505,6 @@ export class GameApplication implements Application {
     if (id === 'session.suspend') {
       this.sound.fadeOut();
       clearOdinInput(this.game.town);
-      this.keys.clear();
-      this.game.setPan(0, 0);
       this.lastTime = -1;
       return true;
     }
@@ -601,7 +557,7 @@ export class GameApplication implements Application {
         resumeOdinControls(this.game);
         this.game.pendingSimulationTicks = 0;
         this.resumeFrame = true;
-        const hero = pilotingOdin(this.game) ? odinOf(loaded) : null;
+        const hero = playingOdin(this.game) ? odinOf(loaded) : null;
         const p = loaded.realmParty()[0]?.position ?? hero?.position ?? loaded.camp()?.center ?? loaded.map().camp(),
           at = project(p.x, p.y);
         this.game.setView(new Camera(at.x, at.y, 1));
@@ -620,7 +576,7 @@ export class GameApplication implements Application {
       return reached;
     }
     if (id === 'session.authoring') return this.authoringTool();
-    if (id === 'ui.cursor') return argument === 'crosshair' && this.game.targetingCursor();
+    if (id === 'ui.cursor') return false;
     if (id === 'ui.text-input') return argument === 'off' && !this.takesTyping();
     if (id === 'runtime.step') {
       if (!this.editorAttached || this.playback !== Playback.Paused) return false;
@@ -630,7 +586,7 @@ export class GameApplication implements Application {
     if (id === 'runtime.playback') {
       if (!['playing', 'paused', 'stopped'].includes(argument)) return false;
       if (!this.editorAttached) {
-        this.game.selectPeople([]);
+        this.game.pickScenePerson(-1);
         this.editorAttached = true;
       }
       if (argument !== 'stopped' && !this.authoredGame) {
@@ -655,8 +611,6 @@ export class GameApplication implements Application {
           : argument === 'paused'
             ? Playback.Paused
             : Playback.Stopped;
-      this.keys.clear();
-      this.game.setPan(0, 0);
       this.game.cancelPointer();
       this.dirty = true;
       if (argument === 'playing') this.sound.fadeIn();
@@ -687,8 +641,6 @@ export class GameApplication implements Application {
     }
     if (id === 'asset.available') return true;
     if (['edit.building', 'asset.editor', 'asset.open', 'asset.save', 'asset.export'].includes(id)) {
-      this.keys.clear();
-      this.game.setPan(0, 0);
       return this.game.buildingCommand(id === 'edit.building' ? 'asset.editor' : id, argument);
     }
     if (id === 'edit.map') {
@@ -730,9 +682,9 @@ export class GameApplication implements Application {
       unit = objectId(id, 'unit:'),
       building = objectId(id, 'building:');
     if (id === 'world') {
-      if (editing) this.game.selectPeople([]);
+      if (editing) this.game.pickScenePerson(-1);
     } else if (unit !== undefined && this.game.state().person(unit)) {
-      if (editing) this.game.selectPeople([unit]);
+      if (editing) this.game.pickScenePerson(unit);
     } else if (building !== undefined && this.game.state().building(building)) {
       if (editing) this.game.selectBuilding(building);
     } else return false;

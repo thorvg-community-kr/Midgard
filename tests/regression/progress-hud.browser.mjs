@@ -156,7 +156,6 @@ try {
         gates[gate].discovered = true;
         const focus = project(origin.x, origin.y);
         game.camera = new Camera(focus.x, focus.y, 2.2);
-        game.chosen = [];
         canvas.add(game.worldScene()).add(game.hudScene());
         window.probe = {
           game,
@@ -178,9 +177,8 @@ try {
           },
           clear() {
             game.selectTool(0);
-            game.chosen = [];
-            game.selected = game.selectedDungeon = -1;
-            game.globalCard = game.card = -1;
+                game.selected = -1;
+            game.globalCard = -1;
             game.drawerPinned = false;
           },
           controls() {
@@ -298,27 +296,20 @@ try {
   assert(!(await shown('global/card-pick-Tower')), 'the locked watchtower is not listed');
   await shot('build-menu-open-only');
 
-  // Completing the guild opens the training yard: a card of its own and a "new" mark, no line in the feed.
+  // Completing the guild opens the training yard: a "new" mark, no line in the feed.
   await page.mouse.move(5, 300);
   await page.evaluate(() => {
     probe.game.globalCard = 0;
     probe.finishGuild();
   });
   await frames(6);
-  const announced = await page.evaluate(() => {
-    const guide = probe.game.guide;
-    return {
-      cards: [guide.card?.entry.key ?? '', ...guide.queue.map((entry) => entry.key)],
-      yard: 'unlock:' + probe.yard,
-      fresh: probe.game.unlockFresh.has(probe.yard),
-      notice: probe.game.notice,
-    };
-  });
-  assert(announced.cards.includes(announced.yard), 'the training yard has a card waiting: ' + announced.cards.join(', '));
+  const announced = await page.evaluate(() => ({
+    fresh: probe.game.unlockFresh.has(probe.yard),
+    notice: probe.game.notice,
+  }));
   assert(announced.fresh, 'the training yard is marked new');
   assert.doesNotMatch(announced.notice, /^Unlocked/);
   await shot('build-menu-new');
-  // The guide selects the finished guild. Reopen the build menu before choosing the yard.
   await page.evaluate(() => {
     probe.clear();
     probe.game.globalCard = 0;
@@ -356,12 +347,6 @@ try {
     }
     await shot(name);
   }
-  await page.evaluate(() => {
-    probe.clear();
-    probe.game.selectedDungeon = probe.gate;
-  });
-  await frames(10);
-  await shot('gate');
 
   // Winter outlook in autumn, short of food: on the calendar and on the camp's stores.
   await page.evaluate(() => {

@@ -75,7 +75,7 @@ function arrivalFocus(stage: ResidentArrival, width: number, height: number, doc
   return target;
 }
 
-/** Keep the face in open play space above the selected unit's dock, including on a short phone. */
+/** Keep the face in open play space above the dock, including on a short phone. */
 export function stepResidentArrival(app: GameAppState, now: number, dockTop: number, reduced: boolean): void {
   const stage = app.residentArrival;
   if (!stage) return;
@@ -89,8 +89,7 @@ export function stepResidentArrival(app: GameAppState, now: number, dockTop: num
   }
   if (reduced && !stage.panels && stage.placed) return;
   const camera = app.camera, placed = stage.placed;
-  if (placed && camera.x === placed.x && camera.y === placed.y && camera.zoom === placed.zoom &&
-      !app.pan.x && !app.pan.y && app.chosen.length === 1 && app.chosen[0] === person.id) {
+  if (placed && camera.x === placed.x && camera.y === placed.y && camera.zoom === placed.zoom) {
     const w = app.viewWidth, h = app.viewHeight;
     const into = reduced ? 1 : cameraEase(clamp(age / arrive, 0, 1));
     const out = reduced ? 1 : cameraEase(clamp((age - release) / (finish - release), 0, 1));

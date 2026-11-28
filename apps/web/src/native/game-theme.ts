@@ -1,33 +1,36 @@
 import { FrameStyle, Theme, rgba } from '../../../../packages/native-ui/src';
 import { reducedMotionPreferred } from './motion-preference';
+import { palette, mixTone } from '../../../../packages/content/src/midgard-palette';
 export { reducedMotionPreferred } from './motion-preference';
 
 /**
  * The interface is cut from the same flat planes as the world: dusk-indigo boards with a thickness, lit from
- * above, ochre paint for trim and what matters, limewash for writing. No outline, gradient or glow.
+ * above, gilt for trim and what matters, limewash for writing, all from the one palette. No outline, gradient or glow.
  */
 export function gameTheme(): Theme {
-  const t = Theme.dark();
-  t.background = rgba(24, 23, 38);
-  t.surface = rgba(44, 42, 64);
-  t.raised = rgba(64, 60, 90);
-  t.well = rgba(28, 27, 44);
-  t.border = rgba(170, 134, 78, 150);
-  t.text = rgba(242, 232, 210);
-  t.muted = rgba(170, 164, 174);
-  t.accent = rgba(226, 180, 98);
-  t.accentText = rgba(46, 32, 28);
-  t.selection = rgba(84, 72, 104);
-  t.danger = rgba(232, 118, 92);
-  t.success = rgba(152, 196, 134);
-  t.light = rgba(255, 240, 210);
-  t.dusk = rgba(14, 12, 28);
-  t.shadow = rgba(18, 15, 36, 96);
-  t.paper = rgba(238, 227, 200);
-  t.ink = rgba(50, 40, 48);
-  t.inkMuted = rgba(112, 98, 98);
-  t.inkAccent = rgba(158, 84, 44);
-  t.inkDanger = rgba(172, 50, 38);
+  const t = Theme.dark(),
+    tone = (color: readonly [number, number, number], alpha = 255) => rgba(color[0], color[1], color[2], alpha),
+    { hudBoard, hudWell, hudPaper, ink, gilt, limewash } = palette;
+  t.background = tone(hudWell.shade);
+  t.surface = tone(hudBoard.shade);
+  t.raised = tone(hudBoard.lit);
+  t.well = tone(hudWell.lit);
+  t.border = tone(gilt.shade, 150);
+  t.text = tone(limewash.lit);
+  t.muted = tone(limewash.shade);
+  t.accent = tone(gilt.lit);
+  t.accentText = tone(ink.lit);
+  t.selection = tone(mixTone(hudBoard.lit, palette.heather.shade, 0.5));
+  t.danger = tone(mixTone(palette.madder.lit, palette.fire.lit, 0.5));
+  t.success = tone(mixTone(palette.moss.lit, palette.land.lit, 0.5));
+  t.light = tone(mixTone(limewash.lit, [255, 255, 255], 0.3));
+  t.dusk = tone(hudWell.shade);
+  t.shadow = tone(hudWell.shade, 96);
+  t.paper = tone(hudPaper.lit);
+  t.ink = tone(ink.lit);
+  t.inkMuted = tone(ink.shade);
+  t.inkAccent = tone(mixTone(palette.madder.shade, palette.bronze.shade, 0.5));
+  t.inkDanger = tone(palette.bannerRed.shade);
   t.radius = 3;
   t.font = 'AlegreyaSans-Medium';
   t.boldFont = 'AlegreyaSans-ExtraBold';

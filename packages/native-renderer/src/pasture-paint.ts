@@ -1,3 +1,4 @@
+import { palette } from '../../content/src/midgard-palette';
 import { centroid, distance, lerp, point, project, type Outline, type Point } from '../../engine/src/geometry';
 import { Structure } from '../../engine/src/building-catalog';
 import { pastureOutline } from '../../engine/src/pasture-geometry';
@@ -52,7 +53,7 @@ function buildRails(pen: Building): StandingRail[] {
   const yard = pastureOutline(pen), height = pen.kind === Structure.Cowshed ? 10 : 7.5;
   for (const [i, span] of pastureRails(yard, pen.door()).entries()) {
     const a = project(span.start.x, span.start.y), b = project(span.end.x, span.end.y);
-    const face = new ShapeNode().fill(163, 126, 84), shade = new ShapeNode().fill(103, 80, 65);
+    const face = new ShapeNode().fill(...palette.wood.lit), shade = new ShapeNode().fill(...palette.wood.shade);
     for (const y of [height * .31, height * .76]) {
       appendPolygon(shade, [point(a.x, a.y - y), point(b.x, b.y - y), point(b.x, b.y - y + 2.1), point(a.x, a.y - y + 2.1)]);
       appendPolygon(face, [point(a.x, a.y - y - .6), point(b.x, b.y - y - .6), point(b.x, b.y - y + .5), point(a.x, a.y - y + .5)]);

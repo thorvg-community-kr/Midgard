@@ -2,6 +2,8 @@ import { parseJson, stringifyJson, type JsonValue } from '../../engine/src/nativ
 import { f32 } from '../../engine/src/numeric';
 import { RoofShape, Trim, Ornament, type Model, type Block, type Patch } from './building-model';
 import type { Rgb } from './paint';
+import { isMaterial, type MaterialName } from '../../content/src/midgard-palette';
+import { blockMaterials, groundMaterial } from './building-materials';
 export interface BuildingAsset {
   id: string;
   name: string;
@@ -80,6 +82,11 @@ function rgb(
   });
   return [channels[0], channels[1], channels[2]];
 }
+function material(parent: Record<string, unknown>, key: string, path: string, initial?: MaterialName): MaterialName {
+  if (!(key in parent) && initial) return initial;
+  const name = parent[key];
+  return isMaterial(name) ? name : fail(path + '.' + key, 'unknown material');
+}
 function rectangle(
   parent: Record<string, unknown>,
   path: string,
@@ -137,6 +144,7 @@ export function validateBuildingAsset(asset: BuildingAsset): void {
       bounds(p, at + '.bounds');
       if (!between(p.delay, 0, 120)) fail(at + '.delay', 'expected a finite number in [0,120]');
       if (p.furrows < 0 || p.furrows > 32) fail(at + '.furrows', 'expected an integer in [0,32]');
+      if (!isMaterial(p.material)) fail(at + '.material', 'unknown material');
       faces += 1 + p.furrows;
     }
     for (let i = 0; i < model.blocks.length; i++) {
@@ -148,6 +156,8 @@ export function validateBuildingAsset(asset: BuildingAsset): void {
       if (f32(f32(b.base + b.wall) + b.roof) > 512) fail(at, 'combined height exceeds 512');
       if (!between(b.delay, 0, 120)) fail(at + '.delay', 'expected a finite number in [0,120]');
       if (b.windows < 0 || b.windows > 8) fail(at + '.windows', 'expected an integer in [0,8]');
+      for (const key of ['wallMaterial', 'roofMaterial', 'accentMaterial'] as const)
+        if (!isMaterial(b[key])) fail(at + '.' + key, 'unknown material');
       if (b.shape >>> 0 > RoofShape.Pyramid) fail(at + '.shape', 'unknown enum value');
       if (b.trim >>> 0 > Trim.Stakes) fail(at + '.trim', 'unknown enum value');
       if (b.ornament >>> 0 > Ornament.Crystal) fail(at + '.ornament', 'unknown enum value');
@@ -179,7 +189,9 @@ export function decodeBuildingAsset(source: string): BuildingAsset {
     'variants',
   ]);
   if (root.format !== 'building-asset') fail('format', 'expected building-asset');
-  if (root.version !== 1) fail('version', 'expected integer 1');
+  // Version 1 wrote literal colours; it is still read, each colour as its nearest material.
+  if (root.version !== 1 && root.version !== 2) fail('version', 'expected integer 1 or 2');
+  const literal = root.version === 1;
   const asset: BuildingAsset = {
       id: text(root, 'id'),
       name: text(root, 'name'),
@@ -201,11 +213,10 @@ export function decodeBuildingAsset(source: string): BuildingAsset {
     const model: Model = { patches: [], blocks: [] };
     for (let i = 0; i < patches.length; i++) {
       const at = path + `.patches[${i}]`,
-        value = fields(patches[i], at, ['bounds', 'color', 'furrows', 'furrow', 'delay']),
+        value = fields(patches[i], at, literal ? ['bounds', 'color', 'furrows', 'furrow', 'delay'] : ['bounds', 'material', 'furrows', 'delay']),
         p: Patch = {
           ...rectangle(value, at),
-          color: rgb(value, 'color', at, [0, 0, 0], true),
-          furrow: rgb(value, 'furrow', at),
+          material: literal ? groundMaterial(rgb(value, 'color', at, [0, 0, 0], true)) : material(value, 'material', at),
           furrows: integer(value, 'furrows', at, 0, 0, 32),
           delay: scalar(value, 'delay', at),
         };
@@ -218,19 +229,44 @@ export function decodeBuildingAsset(source: string): BuildingAsset {
           'wall',
           'roof',
           'shape',
-          'wallLit',
-          'wallShade',
-          'roofLit',
-          'roofShade',
           'base',
           'delay',
           'windows',
           'door',
           'trim',
-          'glass',
           'ornament',
-          'accent',
+          ...(literal
+            ? ['wallLit', 'wallShade', 'roofLit', 'roofShade', 'glass', 'accent']
+            : ['wallMaterial', 'roofMaterial', 'accentMaterial']),
         ]);
+      const shape = enumeration(value, 'shape', at, shapes, 0, true),
+        trim = enumeration(value, 'trim', at, trims);
+      let named: { wall: MaterialName; roof: MaterialName; accent: MaterialName };
+      if (literal) {
+        // Every old channel is still checked, so a broken file fails as it always did.
+        rgb(value, 'wallShade', at, [0, 0, 0], true);
+        rgb(value, 'roofShade', at, [0, 0, 0], true);
+        rgb(value, 'glass', at);
+        const span = rectangle(value, at),
+          roofHeight = scalar(value, 'roof', at, 0, true);
+        named = blockMaterials(asset.id, {
+          flat: shape === RoofShape.Flat,
+          room:
+            integer(value, 'windows', at, 0, 0, 8) > 0 ||
+            value.door === true ||
+            (shape !== RoofShape.Flat && roofHeight >= 6 && Math.min(span.x1 - span.x0, span.y1 - span.y0) >= 0.26),
+          crenels: trim === Trim.Crenels,
+          wallLit: rgb(value, 'wallLit', at, [0, 0, 0], true),
+          roofLit: rgb(value, 'roofLit', at, [0, 0, 0], true),
+          accent: rgb(value, 'accent', at, [156, 40, 46]),
+          crystal: value.ornament === 'crystal',
+        });
+      } else
+        named = {
+          wall: material(value, 'wallMaterial', at),
+          roof: material(value, 'roofMaterial', at),
+          accent: material(value, 'accentMaterial', at, 'bannerRed'),
+        };
       const b: Block = {
         ...rectangle(value, at),
         wall: scalar(value, 'wall', at, 0, true),
@@ -238,15 +274,12 @@ export function decodeBuildingAsset(source: string): BuildingAsset {
         base: scalar(value, 'base', at),
         delay: scalar(value, 'delay', at),
         windows: integer(value, 'windows', at, 0, 0, 8),
-        shape: enumeration(value, 'shape', at, shapes, 0, true),
-        trim: enumeration(value, 'trim', at, trims),
+        shape,
+        trim,
         ornament: enumeration(value, 'ornament', at, ornaments),
-        wallLit: rgb(value, 'wallLit', at, [0, 0, 0], true),
-        wallShade: rgb(value, 'wallShade', at, [0, 0, 0], true),
-        roofLit: rgb(value, 'roofLit', at, [0, 0, 0], true),
-        roofShade: rgb(value, 'roofShade', at, [0, 0, 0], true),
-        glass: rgb(value, 'glass', at, [232, 162, 72]),
-        accent: rgb(value, 'accent', at, [156, 40, 46]),
+        wallMaterial: named.wall,
+        roofMaterial: named.roof,
+        accentMaterial: named.accent,
         door: false,
         doorFacing: 0,
       };
@@ -274,30 +307,26 @@ export function encodeBuildingAsset(asset: BuildingAsset): string {
       wall: b.wall,
       roof: b.roof,
       shape: shapes[b.shape],
-      wallLit: b.wallLit,
-      wallShade: b.wallShade,
-      roofLit: b.roofLit,
-      roofShade: b.roofShade,
+      wallMaterial: b.wallMaterial,
+      roofMaterial: b.roofMaterial,
       base: b.base,
       delay: b.delay,
       windows: b.windows,
       door: b.door,
       trim: trims[b.trim],
-      glass: b.glass,
       ornament: ornaments[b.ornament],
-      accent: b.accent,
+      accentMaterial: b.accentMaterial,
     })),
     patches: model.patches.map((p) => ({
       bounds: [p.x0, p.y0, p.x1, p.y1],
-      color: p.color,
+      material: p.material,
       furrows: p.furrows,
-      furrow: p.furrow,
       delay: p.delay,
     })),
   }));
   return stringifyJson({
     format: 'building-asset',
-    version: 1,
+    version: 2,
     id: asset.id,
     name: asset.name,
     footprint: asset.footprint,

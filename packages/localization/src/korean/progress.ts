@@ -98,9 +98,7 @@ export const progressPhrases: Phrases = {
   'Hearth: {0}': '온기: {0}',
   'Ember: {0}': '불씨: {0}',
   'Barrow: {0}': '무덤: {0}',
-  'Boons of the sealed worlds': '봉인한 세계의 축복',
   'Boon held: {0}': '받은 축복: {0}',
-  'Sealing grants the boon of {0}': '봉인하면 {0}의 축복을 받습니다',
   'Also held: {0}': '함께 받은 축복: {0}',
 
   // The memorial stone

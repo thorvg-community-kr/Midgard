@@ -1,1293 +1,472 @@
 {
+  "footprint": 2,
   "format": "building-asset",
-  "version": 1,
   "id": "manor",
   "name": "Manor",
-  "footprint": 2,
   "variants": [
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerBlue",
+          "base": 0,
+          "bounds": [
+            0.15000000596046448,
+            0.2199999988079071,
+            1.850000023841858,
+            1.0499999523162842
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "banner",
+          "roof": 22,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "timber",
+          "wall": 16,
+          "wallMaterial": "wood",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.25,
+            1.350000023841858,
+            1.850000023841858,
+            1.7999999523162842
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "none",
+          "roof": 10,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "none",
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.0499999523162842,
+            1.5,
+            1.2000000476837158,
+            1.7999999523162842
+          ],
+          "delay": 14,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            1.10000002,
-            1.10000002,
-            1.95000005,
-            1.95000005
+            0.15000000596046448,
+            1.0999999046325684,
+            1.9500000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            133,
-            154,
-            102
-          ],
-          "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 4
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.150000006,
-            0.150000006,
-            1.85000002,
-            1.04999995
-          ],
-          "wall": 24,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            158,
-            84,
-            68
-          ],
-          "roofShade": [
-            124,
-            72,
-            72
-          ],
-          "base": 0,
           "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.5,
-            0.300000012,
-            0.620000005,
-            0.420000017
-          ],
-          "wall": 11,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            160,
-            162,
-            164
-          ],
-          "roofShade": [
-            160,
-            162,
-            164
-          ],
-          "base": 24,
-          "delay": 18,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.150000006,
-            1.04999995,
-            1.04999995,
-            1.85000002
-          ],
-          "wall": 22,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            158,
-            84,
-            68
-          ],
-          "roofShade": [
-            124,
-            72,
-            72
-          ],
-          "base": 0,
-          "delay": 6,
-          "windows": 2,
-          "door": false,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.20000005,
-            1.20000005,
-            1.82000005,
-            1.82000005
-          ],
-          "wall": 46,
-          "roof": 24,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            84,
-            112,
-            176
-          ]
+          "furrows": 0,
+          "material": "soil"
         }
       ]
     },
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            0.15000000596046448,
+            0.2199999988079071,
+            1.850000023841858,
+            1.0499999523162842
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "banner",
+          "roof": 22,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "timber",
+          "wall": 16,
+          "wallMaterial": "wood",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.2999999523162842,
+            1.2999999523162842,
+            1.7999999523162842,
+            1.7999999523162842
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "none",
+          "roof": 10,
+          "roofMaterial": "turf",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.0499999523162842,
+            1.5,
+            1.2000000476837158,
+            1.7999999523162842
+          ],
+          "delay": 14,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            1.10000002,
-            1.10000002,
-            1.95000005,
-            1.95000005
+            0.15000000596046448,
+            1.0999999046325684,
+            1.9500000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            133,
-            154,
-            102
-          ],
-          "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 4
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.150000006,
-            0.150000006,
-            1.85000002,
-            1.04999995
-          ],
-          "wall": 24,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
-          "base": 0,
           "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.5,
-            0.300000012,
-            0.620000005,
-            0.420000017
-          ],
-          "wall": 11,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            160,
-            162,
-            164
-          ],
-          "roofShade": [
-            160,
-            162,
-            164
-          ],
-          "base": 24,
-          "delay": 18,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.150000006,
-            1.04999995,
-            1.04999995,
-            1.85000002
-          ],
-          "wall": 22,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
-          "base": 0,
-          "delay": 6,
-          "windows": 2,
-          "door": false,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.20000005,
-            1.20000005,
-            1.82000005,
-            1.82000005
-          ],
-          "wall": 46,
-          "roof": 24,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "furrows": 0,
+          "material": "soil"
         }
       ]
     },
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerBlue",
+          "base": 0,
+          "bounds": [
+            0.15000000596046448,
+            0.2199999988079071,
+            1.850000023841858,
+            1.0499999523162842
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "banner",
+          "roof": 22,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "timber",
+          "wall": 16,
+          "wallMaterial": "wood",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.25,
+            1.350000023841858,
+            1.850000023841858,
+            1.7999999523162842
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "none",
+          "roof": 10,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "none",
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.0499999523162842,
+            1.5,
+            1.2000000476837158,
+            1.7999999523162842
+          ],
+          "delay": 14,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            1.10000002,
-            1.10000002,
-            1.95000005,
-            1.95000005
+            0.15000000596046448,
+            1.0999999046325684,
+            1.9500000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            133,
-            154,
-            102
-          ],
-          "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 4
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.150000006,
-            0.150000006,
-            1.85000002,
-            1.04999995
-          ],
-          "wall": 24,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
           "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.5,
-            0.300000012,
-            0.620000005,
-            0.420000017
-          ],
-          "wall": 11,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            160,
-            162,
-            164
-          ],
-          "roofShade": [
-            160,
-            162,
-            164
-          ],
-          "base": 24,
-          "delay": 18,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.150000006,
-            1.04999995,
-            1.04999995,
-            1.85000002
-          ],
-          "wall": 22,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 6,
-          "windows": 2,
-          "door": false,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.20000005,
-            1.20000005,
-            1.82000005,
-            1.82000005
-          ],
-          "wall": 46,
-          "roof": 24,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            84,
-            112,
-            176
-          ]
+          "furrows": 0,
+          "material": "soil"
         }
       ]
     },
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            0.15000000596046448,
+            0.2199999988079071,
+            1.850000023841858,
+            1.0499999523162842
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "banner",
+          "roof": 22,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "timber",
+          "wall": 16,
+          "wallMaterial": "wood",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.2999999523162842,
+            1.2999999523162842,
+            1.7999999523162842,
+            1.7999999523162842
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "none",
+          "roof": 10,
+          "roofMaterial": "turf",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.0499999523162842,
+            1.5,
+            1.2000000476837158,
+            1.7999999523162842
+          ],
+          "delay": 14,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            1.10000002,
-            1.10000002,
-            1.95000005,
-            1.95000005
+            0.15000000596046448,
+            1.0999999046325684,
+            1.9500000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            133,
-            154,
-            102
-          ],
-          "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 4
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.150000006,
-            0.150000006,
-            1.85000002,
-            1.04999995
-          ],
-          "wall": 24,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            158,
-            84,
-            68
-          ],
-          "roofShade": [
-            124,
-            72,
-            72
-          ],
-          "base": 0,
           "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.5,
-            0.300000012,
-            0.620000005,
-            0.420000017
-          ],
-          "wall": 11,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            160,
-            162,
-            164
-          ],
-          "roofShade": [
-            160,
-            162,
-            164
-          ],
-          "base": 24,
-          "delay": 18,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.150000006,
-            1.04999995,
-            1.04999995,
-            1.85000002
-          ],
-          "wall": 22,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            158,
-            84,
-            68
-          ],
-          "roofShade": [
-            124,
-            72,
-            72
-          ],
-          "base": 0,
-          "delay": 6,
-          "windows": 2,
-          "door": false,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.20000005,
-            1.20000005,
-            1.82000005,
-            1.82000005
-          ],
-          "wall": 46,
-          "roof": 24,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "furrows": 0,
+          "material": "soil"
         }
       ]
     },
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerBlue",
+          "base": 0,
+          "bounds": [
+            0.15000000596046448,
+            0.2199999988079071,
+            1.850000023841858,
+            1.0499999523162842
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "banner",
+          "roof": 22,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "timber",
+          "wall": 16,
+          "wallMaterial": "wood",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.25,
+            1.350000023841858,
+            1.850000023841858,
+            1.7999999523162842
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "none",
+          "roof": 10,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "none",
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.0499999523162842,
+            1.5,
+            1.2000000476837158,
+            1.7999999523162842
+          ],
+          "delay": 14,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            1.10000002,
-            1.10000002,
-            1.95000005,
-            1.95000005
+            0.15000000596046448,
+            1.0999999046325684,
+            1.9500000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            133,
-            154,
-            102
-          ],
-          "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 4
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.150000006,
-            0.150000006,
-            1.85000002,
-            1.04999995
-          ],
-          "wall": 24,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
-          "base": 0,
           "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.5,
-            0.300000012,
-            0.620000005,
-            0.420000017
-          ],
-          "wall": 11,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            160,
-            162,
-            164
-          ],
-          "roofShade": [
-            160,
-            162,
-            164
-          ],
-          "base": 24,
-          "delay": 18,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.150000006,
-            1.04999995,
-            1.04999995,
-            1.85000002
-          ],
-          "wall": 22,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
-          "base": 0,
-          "delay": 6,
-          "windows": 2,
-          "door": false,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.20000005,
-            1.20000005,
-            1.82000005,
-            1.82000005
-          ],
-          "wall": 46,
-          "roof": 24,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            84,
-            112,
-            176
-          ]
+          "furrows": 0,
+          "material": "soil"
         }
       ]
     },
     {
+      "blocks": [
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            0.15000000596046448,
+            0.2199999988079071,
+            1.850000023841858,
+            1.0499999523162842
+          ],
+          "delay": 0,
+          "door": true,
+          "ornament": "banner",
+          "roof": 22,
+          "roofMaterial": "turf",
+          "shape": "gable-x",
+          "trim": "timber",
+          "wall": 16,
+          "wallMaterial": "wood",
+          "windows": 3
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.2999999523162842,
+            1.2999999523162842,
+            1.7999999523162842,
+            1.7999999523162842
+          ],
+          "delay": 8,
+          "door": false,
+          "ornament": "none",
+          "roof": 10,
+          "roofMaterial": "turf",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            1.0499999523162842,
+            1.5,
+            1.2000000476837158,
+            1.7999999523162842
+          ],
+          "delay": 14,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
       "patches": [
         {
           "bounds": [
-            1.10000002,
-            1.10000002,
-            1.95000005,
-            1.95000005
+            0.15000000596046448,
+            1.0999999046325684,
+            1.9500000476837158,
+            1.9500000476837158
           ],
-          "color": [
-            133,
-            154,
-            102
-          ],
-          "furrows": 0,
-          "furrow": [
-            0,
-            0,
-            0
-          ],
-          "delay": 4
-        }
-      ],
-      "blocks": [
-        {
-          "bounds": [
-            0.150000006,
-            0.150000006,
-            1.85000002,
-            1.04999995
-          ],
-          "wall": 24,
-          "roof": 24,
-          "shape": "gable-x",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
           "delay": 0,
-          "windows": 3,
-          "door": true,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.5,
-            0.300000012,
-            0.620000005,
-            0.420000017
-          ],
-          "wall": 11,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            160,
-            162,
-            164
-          ],
-          "roofShade": [
-            160,
-            162,
-            164
-          ],
-          "base": 24,
-          "delay": 18,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            0.150000006,
-            1.04999995,
-            1.04999995,
-            1.85000002
-          ],
-          "wall": 22,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            220,
-            206,
-            178
-          ],
-          "wallShade": [
-            164,
-            154,
-            147
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 6,
-          "windows": 2,
-          "door": false,
-          "trim": "timber",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
-        },
-        {
-          "bounds": [
-            1.20000005,
-            1.20000005,
-            1.82000005,
-            1.82000005
-          ],
-          "wall": 46,
-          "roof": 24,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            98,
-            114,
-            138
-          ],
-          "roofShade": [
-            82,
-            93,
-            121
-          ],
-          "base": 0,
-          "delay": 12,
-          "windows": 1,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "banner",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "furrows": 0,
+          "material": "soil"
         }
       ]
     }
-  ]
+  ],
+  "version": 2
 }
+

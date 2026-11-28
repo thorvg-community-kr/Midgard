@@ -1,4 +1,4 @@
-// Settlers show a delayed chip when hurt and a bleed-out ring when downed.
+// Settlers show a delayed chip when hurt and a bleed-out ring when downed; a tree child a small bar while hurt.
 import { project } from '../../engine/src/geometry';
 import { combatRules } from '../../engine/src/combat-events';
 import { Role, type Person } from '../../engine/src/person';
@@ -6,6 +6,10 @@ import type { Town } from '../../engine/src/town';
 import { ShapeNode } from './paint';
 import { appendArc, combatLayers, tone } from './combat-paint';
 import type { WorldRendererState } from './world-renderer-state';
+import { isSprout } from '../../engine/src/sprouts';
+import { sproutHeight } from './sprout-figure';
+import { isOdin } from '../../engine/src/odin-identity';
+import { odinHeight } from './odin-figure';
 
 /** How long the chip holds after a blow before it starts to catch up, and its catch-up speed. */
 export const chipHold = 0.4;
@@ -30,6 +34,8 @@ interface Shapes {
 interface BarState {
   town: Town;
   tracks: Map<string, BarTrack>;
+  /** The tree children with a bar to draw or settle: one at full health is not tracked at all. */
+  small: Set<number>;
   shapes: Shapes;
 }
 const states = new WeakMap<WorldRendererState, BarState>();
@@ -85,7 +91,7 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
       ringUrgent: new ShapeNode().fill(...tone.rust),
     };
     if (state) for (const shape of Object.values(state.shapes)) combatLayers(s).bars.remove(shape);
-    state = { town, tracks: new Map(), shapes };
+    state = { town, tracks: new Map(), small: new Set(), shapes };
     states.set(s, state);
   }
   const { shapes } = state,
@@ -102,6 +108,24 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
     const arrival = s.figures.get(p.id)?.arrival, at = arrival?.foot ?? p.position;
     if (!player(p) || arrival?.rising || p.inside || p.visibility() < 0.5 || s.currentVisibility.sample(at) < 119)
       continue;
+    // A tree child shows a small bar only while it is hurt, and gives way to everyone else's.
+    const small = isSprout(p);
+    if (small) {
+      if (p.downedAt >= 0 || p.health <= 0) continue;
+      if (p.health >= 0.995 && !state.small.has(p.id)) continue;
+      const key = `p${p.id}`,
+        fraction = Math.max(0, Math.min(1, p.health)),
+        t = track(state, key, fraction, now);
+      if (fraction >= 0.995 && t.chip <= t.shown) {
+        state.small.delete(p.id);
+        continue;
+      }
+      state.small.add(p.id);
+      seen.add(key);
+      const foot = project(at.x, at.y);
+      wanted.push({ priority: 40 + (1 - fraction) * 10, draw: () => bar(shapes, foot.x, foot.y - sproutHeight - 3, 8, 1.6, t) });
+      continue;
+    }
     const foot = project(at.x, at.y);
     if (p.downedAt >= 0) {
       const left = town.bleedOutLeft?.(p) ?? Math.max(0, p.downedAt + combatRules.bleedOut - now),
@@ -120,7 +144,8 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
     if (fraction >= 0.995 && !chosen.has(p.id) && t.chip <= t.shown) continue;
     wanted.push({
       priority: (chosen.has(p.id) ? 85 : 70) + (1 - fraction) * 10,
-      draw: () => bar(shapes, foot.x, foot.y - 31, 14, 2.2, t),
+      // Odin stands taller than a resident: his bar clears the hat.
+      draw: () => bar(shapes, foot.x, foot.y - (isOdin(p) ? odinHeight + 3 : 31), 14, 2.2, t),
     });
   }
   if (wanted.length > maxBars) wanted.sort((a, b) => b.priority - a.priority);

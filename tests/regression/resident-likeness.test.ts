@@ -115,7 +115,7 @@ it('stores a complete custom face, both head ornaments and body proportions in a
   expect(loaded.customLook).toMatchObject({ bodyWidth: 1.25, bodyHeight: 0.75, noseScale: 0.75 });
 });
 
-it('draws every facial-hair choice distinctly on both the portrait and the street figure', () => {
+it('draws a bare chin, a chin beard, a short beard and a long beard apart on both the portrait and the figure', () => {
   const person = resident();
   person.customLook = appearanceOf(person);
   const portraits = new Set<string>(),
@@ -126,6 +126,7 @@ it('draws every facial-hair choice distinctly on both the portrait and the stree
     portraits.add(JSON.stringify(serializePaint(portrait)));
     figures.add(JSON.stringify(serializePaint(personSprite(person, new PersonParts()))));
   }
-  expect(portraits.size).toBe(5);
-  expect(figures.size).toBe(5);
+  // Stubble and a moustache alone are too small for a figure: both become the small chin beard.
+  expect(portraits.size).toBe(4);
+  expect(figures.size).toBe(4);
 });

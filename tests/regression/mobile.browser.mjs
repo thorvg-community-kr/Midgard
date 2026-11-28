@@ -1,4 +1,4 @@
-/** Real touch input through BrowserHost; no visible windows or shared profiles. */
+/** Real touch input as Odin through BrowserHost; no visible windows or shared profiles. */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -73,7 +73,7 @@ try {
           (await import('/packages/localization/src/index.ts')).storeLocale('KR');
         // Guide cards are covered by guide.browser.mjs; here they would sit under the gestures.
         (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
-        const [{ startNativeGame }, { Tool }, { Terrain, Layer }, { WorldMap }, { Town }, { project, Camera }] =
+        const [{ startNativeGame }, { Tool }, { Terrain, Layer }, { WorldMap }, { Town }, { project, Camera }, { ensureOdin }] =
           await Promise.all([
             import('/apps/web/src/native/bootstrap.ts'),
             import('/packages/engine/src/game-tools.ts'),
@@ -81,6 +81,7 @@ try {
             import('/packages/engine/src/world-map.ts'),
             import('/packages/engine/src/town.ts'),
             import('/packages/engine/src/geometry.ts'),
+            import('/packages/engine/src/odin-player.ts'),
           ]);
         const runtime = await startNativeGame(
           document.querySelector('#world'),
@@ -106,17 +107,18 @@ try {
         game.town = new Town(map);
         game.town.scout(start.x, start.y, 100);
         game.town.editHour(12);
-        game.chosen = game.town.people().map((p) => p.id);
-        for (const p of game.town.people()) p.position = { x: start.x, y: start.y };
+        // The player is Odin; the two residents stand a few steps off, clear of his first taps.
+        const odin = ensureOdin(game.town);
+        odin.position = { x: start.x, y: start.y };
+        for (const p of game.town.people()) if (p !== odin) p.position = { x: start.x + 3, y: start.y + 3 };
         const center = project(start.x, start.y);
         game.setView(new Camera(center.x, center.y, 1.4));
         game.renderer.invalidateMap();
-        window.mobile = { runtime, game, Tool, frame: 0, labels: [], hud: {}, orders: [] };
+        window.mobile = { runtime, game, odin, Tool, frame: 0, labels: [], hud: {} };
         // Drive the real UI clock with the replay clock, including dock morphs.
         runtime.app.services.frameTime = () => window.mobile.frame / 60;
         const text = game.context.text.bind(game.context),
-          control = game.context.control.bind(game.context),
-          move = game.town.orderMove.bind(game.town);
+          control = game.context.control.bind(game.context);
         game.context.control = (...args) => {
           window.mobile.hud[args[0]] = { ...args[1] };
           return control(...args);
@@ -125,34 +127,32 @@ try {
           window.mobile.labels.push({ bounds: args[0], text: args[1], size: args[3] });
           return text(...args);
         };
-        game.town.orderMove = (...args) => {
-          window.mobile.orders.push(structuredClone(args));
-          return move(...args);
-        };
       }, renderer);
       await frames();
       check(
-        'The touch fixture contains a real selected resident group',
-        await page.evaluate(() => window.mobile.game.chosen.length >= 2),
+        'The touch fixture is played as Odin beside two residents',
+        await page.evaluate(() => window.mobile.game.town.people().length === 3 && !!window.mobile.odin),
       );
       await page.screenshot({ path: `${output}/${width}x${height}-initial.png` });
-      const before = await page.evaluate(() => ({
-        ...window.mobile.game.camera,
-        chosen: [...window.mobile.game.chosen],
-      }));
       const y = Math.round(height * 0.46);
+      await page.touchscreen.tap(width * 0.4, y);
+      await frames();
+      check('A tap on open ground sends Odin walking', await page.evaluate(() => window.mobile.odin.moving()));
+      const before = await page.evaluate(() => {
+        const { game: g, odin } = window.mobile;
+        g.town.orderStop([odin.id]);
+        return { ...g.camera };
+      });
       await touch('touchStart', [[width * 0.4, y]]);
       await touch('touchMove', [[width * 0.4 + 64, y + 24]]);
       await touch('touchEnd', []);
       await frames();
-      const after = await page.evaluate(() => ({
-        ...window.mobile.game.camera,
-        chosen: [...window.mobile.game.chosen],
-      }));
+      const after = await page.evaluate(() => ({ ...window.mobile.game.camera }));
       check(
-        'One finger pans the map without changing selection',
-        Math.abs(after.x - before.x) > 20 && JSON.stringify(after.chosen) === JSON.stringify(before.chosen),
+        'One finger never pans the map: the view stays on Odin',
+        Math.abs(after.x - before.x) < 0.5 && Math.abs(after.y - before.y) < 0.5,
       );
+      await page.evaluate(() => window.mobile.game.town.orderStop([window.mobile.odin.id]));
       await touch('touchStart', [
         [width * 0.35, y, 0],
         [width * 0.65, y, 1],
@@ -163,13 +163,7 @@ try {
       ]);
       await touch('touchEnd', []);
       await frames();
-      check(
-        'Two fingers zoom without clearing selected units',
-        await page.evaluate((chosen) => {
-          const g = window.mobile.game;
-          return g.camera.zoom > 1.4 && JSON.stringify(g.chosen) === JSON.stringify(chosen);
-        }, before.chosen),
-      );
+      check('Two fingers zoom the view', await page.evaluate(() => window.mobile.game.camera.zoom > 1.4));
       const button = async (id) =>
         page.evaluate((id) => {
           const c = window.mobile.game.context.controls.find((c) => c.id === id);
@@ -223,17 +217,29 @@ try {
       await page.screenshot({ path: `${output}/${width}x${height}-clock.png`, scale: 'css' });
       const underlying = () => page.evaluate(() => {
         const { game: g, hud } = window.mobile;
-        return { dock: hud['context-dock'], quests: hud['objectives-panel'], rail: hud['unit/orders'], clock: hud['speed-toggle'],
-          camera: { x: g.camera.x, y: g.camera.y, zoom: g.camera.zoom }, units: [...g.chosen], speed: g.timeExpanded, orders: g.pending };
+        return { dock: hud['context-dock'], quests: hud['objectives-panel'], clock: hud['speed-toggle'],
+          camera: { x: g.camera.x, y: g.camera.y, zoom: g.camera.zoom }, speed: g.timeExpanded, tool: g.tool, card: g.globalCard };
       });
+      // A resident stands within Odin's reach: Act on them opens the unit window.
+      await page.evaluate(() => {
+        const { game: g, odin } = window.mobile,
+          other = g.town.people().find((p) => p !== odin);
+        g.town.orderStop([odin.id]);
+        other.position = g.town.grid.nearestWalkable({ x: odin.position.x + 0.7, y: odin.position.y + 0.3 });
+      });
+      await frames(40);
       const background = await underlying();
-      await tapControl('unit-management');
-      check('Opening Unit management leaves the clock, selection, orders and expanded HUD in place',
+      await tapControl('odin/act');
+      check('Act on a resident opens the unit window on them', await page.evaluate(() => {
+        const { game: g, odin } = window.mobile;
+        return g.rosterOpen && g.rosterSelected === 'units:' + g.town.people().find((p) => p !== odin).id;
+      }));
+      check('Opening the unit window leaves the clock, the view and the expanded HUD in place',
         JSON.stringify(await underlying()) === JSON.stringify(background));
       check('Only the centered window can receive input', await page.evaluate(() => {
         const c = window.mobile.game.context, r = c.controls.find(k => k.id === 'roster-panel')?.bounds;
         return r && r.x + r.w / 2 === innerWidth / 2 && r.y + r.h / 2 === innerHeight / 2 &&
-          c.inModal() && !c.controls.some(k => ['speed-toggle', 'guide-log-button', 'objectives-toggle', 'unit-management'].includes(k.id));
+          c.inModal() && !c.controls.some(k => ['speed-toggle', 'guide-log-button', 'objectives-toggle', 'odin/build', 'odin/act'].includes(k.id));
       }));
       for (const id of ['roster-close', 'roster-tab-units', 'roster-tab-guests', 'equipment-tab-equipment', 'equipment-workbench', 'equipment-tab-guild', 'inventory-slot-0']) {
         const r = await button(id);
@@ -241,12 +247,12 @@ try {
       }
       await page.screenshot({ path: `${output}/${width}x${height}-hall.png`, scale: 'css' });
       await page.keyboard.press('b');
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('e');
       await touch('touchStart', [[width * .35, y, 0], [width * .65, y, 1]]);
       await touch('touchMove', [[width * .25, y, 0], [width * .75, y, 1]]);
       await touch('touchEnd', []);
       await frames();
-      check('Pinching and army keys inside the window leave the world alone',
+      check('Pinching and the keys of Odin inside the window leave the world alone',
         JSON.stringify(await underlying()) === JSON.stringify(background));
       const scroll = await page.evaluate(() => {
         const s = window.mobile.game.rosterScroll;
@@ -293,7 +299,7 @@ try {
       await tapControl('roster-tab-guests');
       await tapControl('roster-close');
       check('The close button restores the same expanded HUD', JSON.stringify(await underlying()) === JSON.stringify(background));
-      await tapControl('unit-management');
+      await tapControl('odin/act');
       await page.touchscreen.tap(3, 3);
       await frames();
       check('An outside tap closes only the window', await page.evaluate(() => !window.mobile.game.rosterOpen) &&
@@ -315,58 +321,20 @@ try {
         await frames();
       }
       if (Math.min(width, height) === 320) continue;
-      await tapControl('unit/card-move');
-      await touch('touchStart', [[width * 0.4, y]]);
-      await touch('touchMove', [[width * 0.4 + 40, y + 12]]);
-      await touch('touchEnd', []);
-      await frames(4);
-      check(
-        'Panning with Move armed keeps the order pending and does not issue a destination',
-        await page.evaluate(() => window.mobile.game.pending !== 0 && window.mobile.orders.length === 0),
-      );
-      await tapControl('command-cancel');
-      check(
-        'Cancel dismisses an armed order without losing the group',
-        await page.evaluate(
-          () =>
-            window.mobile.game.pending === 0 &&
-            window.mobile.game.chosen.length >= 2 &&
-            window.mobile.orders.length === 0,
-        ),
-      );
-      await tapControl('unit/card-move');
-      await page.touchscreen.tap(width * 0.52, height * 0.4);
-      await frames(8);
-      check(
-        'Tapping a destination gives the selected group one common goal',
-        await page.evaluate(() => {
-          const { game, orders } = window.mobile;
-          if (orders.length !== 1 || game.chosen.length < 2) return false;
-          const point = game.town.grid.nearestWalkable(orders[0][1]);
-          return game.chosen.every(id => {
-            const goal = game.town.person(id).goal;
-            return Math.hypot(goal.x - point.x, goal.y - point.y) < 0.001;
-          });
-        }),
-      );
-      // Use the actual on-canvas Build flow, including its touch-accessible menu.
       await page.evaluate(() => {
-        const g = window.mobile.game;
-        g.chosen = [];
-        g.setView({
-          ...g.camera,
-          x: (g.town.map().camp().x - g.town.map().camp().y) * 32,
-          y: (g.town.map().camp().x + g.town.map().camp().y) * 16,
-          zoom: 1.4,
-        });
+        const { game: g, odin } = window.mobile,
+          start = g.town.map().camp();
+        g.town.orderStop([odin.id]);
+        odin.position = { x: start.x, y: start.y };
+        g.camera.zoom = 1.4;
       });
-      await frames(16);
-      check(
-        'Build and Units are available without hovering',
-        (await button('build-handle')).h >= 44 && (await button('unit-roster')).h >= 44,
-      );
+      await frames(40);
+      for (const id of ['odin/build', 'odin/rally', 'odin/post', 'odin/act']) {
+        const r = await button(id);
+        check(id + ' is a finger-sized control inside the view', r.w >= 44 && r.h >= 44 && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y + r.h / 2 <= height);
+      }
       // A new settlement can place a camp and nothing else, so the menu opens on it at once.
-      await tapControl('build-handle');
+      await tapControl('odin/build');
       await tapControl('global/card-pick-Camp');
       check(
         'A building starts as a visible preview, with no construction placed',
@@ -375,6 +343,23 @@ try {
           return !!g.touchPlacement && g.current.preview.valid && g.town.buildings().length === 0;
         }),
       );
+      await page.evaluate(() => {
+        const { game: g, odin } = window.mobile;
+        window.mobile.stood = { ...odin.position };
+        odin.position = g.town.grid.nearestWalkable({ x: odin.position.x + 11, y: odin.position.y });
+      });
+      await frames(4);
+      check(
+        'A site beyond the reach of Odin cannot be placed',
+        await page.evaluate(() => {
+          const g = window.mobile.game;
+          return !g.current.preview.valid && !g.context.controls.find((c) => c.id === 'placement-confirm').enabled;
+        }),
+      );
+      await page.evaluate(() => {
+        window.mobile.odin.position = window.mobile.stood;
+      });
+      await frames(4);
       check(
         'Placement controls are at least 44 pixels and stay inside the viewport',
         await page.evaluate(() => {
@@ -485,12 +470,17 @@ try {
         }, chosen),
       );
       await page.evaluate(() => {
-        const g = window.mobile.game;
-        g.town.camp().progress = 1;
+        const g = window.mobile.game,
+          camp = g.town.camp();
+        camp.progress = 1;
+        window.mobile.odin.position = g.town.grid.nearestWalkable(camp.door());
       });
-      await frames(16);
+      await frames(40);
+      check('Nothing is opened by placing: the finished camp waits for Odin', await page.evaluate(() => window.mobile.game.selected === -1));
+      // Act beside the finished camp opens it.
+      await tapControl('odin/act');
       check(
-        'A completed Camp shows supplies in the bottom inspector on touch',
+        'Act beside a completed Camp shows its supplies in the bottom inspector on touch',
         await page.evaluate(() => {
           const g = window.mobile.game;
           return (
@@ -504,7 +494,7 @@ try {
       await page.evaluate(() => {
         const g = window.mobile.game;
         g.selected = -1;
-        g.chosen = [];
+        g.camera.zoom = 1.2;
         g.selectTool(window.mobile.Tool.Road);
       });
       await frames(16);
@@ -532,17 +522,26 @@ try {
         }, roadsBefore),
       );
       const line = await page.evaluate(async () => {
-        const { point, project, add, rotated } = await import('/packages/engine/src/geometry.ts');
+        const { point, add, rotated } = await import('/packages/engine/src/geometry.ts');
         const { sharpAnchor } = await import('/packages/engine/src/road-network.ts');
+        const { inStakeReach } = await import('/packages/engine/src/odin-band.ts');
+        const { placementMapBounds } = await import('/apps/web/src/native/mobile-layout.ts');
         const g = window.mobile.game,
           camp = g.town.camp(),
-          a = add(camp.center, rotated(point(1, 0), camp.angle)),
-          b = add(camp.center, rotated(point(5, 0), camp.angle)),
-          focus = project((a.x + b.x) / 2, (a.y + b.y) / 2);
-        const check = g.town.canBuildRoad([sharpAnchor(a), sharpAnchor(b)]);
-        if (!check.ok) throw Error(check.reason);
-        g.setView({ x: focus.x, y: focus.y + 45, zoom: 1.2 });
-        return { a: g.toScreen(a), b: g.toScreen(b) };
+          area = placementMapBounds(g.viewWidth, g.viewHeight);
+        const free = (p) =>
+          p.x > area.x + 8 && p.x < area.x + area.w - 8 && p.y > area.y + 8 && p.y < area.y + area.h - 8 && !g.context.controlAt(p.x, p.y);
+        // A road out of the camp whose first stake is within the reach of Odin and whose stroke is clear of the HUD.
+        for (const length of [4, 3, 2.2])
+          for (let turn = 0; turn < 8; ++turn) {
+            const way = rotated(point(1, 0), camp.angle + (turn * Math.PI) / 4),
+              a = add(camp.center, point(way.x * 1.2, way.y * 1.2)),
+              b = add(camp.center, point(way.x * (1.2 + length), way.y * (1.2 + length))),
+              screen = { a: g.toScreen(a), b: g.toScreen(b) };
+            if (inStakeReach(g.town, a) && free(screen.a) && free(screen.b) && g.town.canBuildRoad([sharpAnchor(a), sharpAnchor(b)]).ok)
+              return screen;
+          }
+        throw Error('No road out of the camp can be drawn clear of the HUD');
       });
       await frames(16);
       await touch('touchStart', [[line.a.x, line.a.y]]);
@@ -583,28 +582,32 @@ try {
           '#world{left:20px;top:16px;width:calc(100vw - 40px)!important;height:calc(100dvh - 32px)!important}',
       });
       await frames(8);
-      const inset = await page.evaluate(() => {
+      const inset = await page.evaluate(async () => {
+        const { unproject } = await import('/packages/engine/src/geometry.ts');
         const g = window.mobile.game,
+          odin = window.mobile.odin,
           r = document.querySelector('#world').getBoundingClientRect();
-        return {
-          x: g.camera.x,
-          zoom: g.camera.zoom,
-          left: r.left,
-          top: r.top,
-          width: r.width,
-          height: r.height,
-        };
+        g.town.orderStop([odin.id]);
+        // Open ground in the canvas's own coordinates: no control and nothing to act on.
+        for (const [fx, fy] of [[0.4, 0.3], [0.6, 0.3], [0.3, 0.4], [0.7, 0.4], [0.5, 0.22], [0.25, 0.3], [0.75, 0.3]]) {
+          const at = { x: Math.round(r.width * fx), y: Math.round(r.height * fy) };
+          if (g.context.controlAt(at.x, at.y) || g.renderer.pick(at)) continue;
+          const flat = g.camera.toWorld(at, g.viewWidth, g.viewHeight);
+          return { tap: { x: r.left + at.x, y: r.top + at.y }, world: unproject(flat.x, flat.y), width: r.width, height: r.height };
+        }
+        throw Error('No open ground to tap in the inset canvas');
       });
-      await touch('touchStart', [[inset.left + inset.width * 0.4, inset.top + inset.height * 0.46]]);
-      await touch('touchMove', [[inset.left + inset.width * 0.4 + 50, inset.top + inset.height * 0.46]]);
-      await touch('touchEnd', []);
+      await page.touchscreen.tap(inset.tap.x, inset.tap.y);
       await frames(4);
       check(
-        'Inset canvas coordinates pan correctly and match the logical game viewport',
+        'A tap on an inset canvas sends Odin to the ground under the finger, in the logical game viewport',
         await page.evaluate((before) => {
-          const g = window.mobile.game;
+          const g = window.mobile.game,
+            odin = window.mobile.odin,
+            to = g.town.grid.nearestWalkable(before.world);
           return (
-            Math.abs(g.camera.x - (before.x - 50 / before.zoom)) < 0.01 &&
+            odin.moving() &&
+            Math.hypot(odin.goal.x - to.x, odin.goal.y - to.y) < 0.01 &&
             g.viewWidth === before.width &&
             g.viewHeight === before.height
           );
@@ -757,13 +760,15 @@ try {
     await tap('settings/close');
     await page.setViewportSize({ width: 390, height: 844 });
     await paint(4);
-    await page.evaluate(() => {
-      const g = shell.app.gameSession.game;
-      g.selectPeople(g.town.people().map(p => p.id));
+    await page.evaluate(async () => {
+      // A new game begins with Odin alone; the two he gives life stand within his reach.
+      const { createFirstPeople } = await import('/packages/engine/src/odin-player.ts');
+      if (!createFirstPeople(shell.app.gameSession.game.town)) throw Error('The first two could not be given life');
     });
     await paint(6);
     await page.screenshot({ path: output + '/settlement-portrait-ko.png', scale: 'css' });
-    await tap('unit-management', true);
+    // Act on the resident beside Odin opens the unit window.
+    await tap('odin/act', true);
     assert.ok(await page.evaluate(() => shell.app.gameSession.game.context.inModal() &&
       !shell.app.overlay.controls.some(k => k.id === 'settings')), 'The global Settings button cannot cover a game window');
     await page.setViewportSize({ width: 568, height: 320 });

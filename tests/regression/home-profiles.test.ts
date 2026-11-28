@@ -94,10 +94,6 @@ function hud(width = 1024, height = 768) {
   const focus = project(20, 20);
   app.camera = new Camera(focus.x, focus.y, 1.6);
   app.reducedMotion = () => true;
-  app.selectPeople = (ids) => {
-    app.chosen = [...ids];
-    app.selected = -1;
-  };
   const controls = vi.spyOn(context, 'control'),
     labels = vi.spyOn(context, 'text');
   canvas.add(context.scene());
@@ -117,7 +113,6 @@ function hud(width = 1024, height = 768) {
       canvas.update().render();
     },
     building: () => inspector.call(app, panel),
-    objects: () => worldObjectPanel.call(app, panel),
     click(id: string) {
       const found = controls.mock.calls.find((call) => call[0] === id);
       if (!found) throw new Error(`Missing control ${id}`);
@@ -157,10 +152,9 @@ describe('who lives here, in the inspector', () => {
       expect(ui.text().some((t) => t.includes('Clear it'))).toBe(true);
       // The clear button stays below the profiles.
       expect(ui.control('clear-target')![1].y).toBeGreaterThan(ui.control('home-profile-1')![1].y);
-      const before = { x: app.camera.x, y: app.camera.y };
+      // A profile opens that resident's unit window.
       ui.click('home-profile-0');
-      expect(app.chosen).toEqual([a.id]);
-      expect({ x: app.camera.x, y: app.camera.y }).not.toEqual(before);
+      expect([app.rosterOpen, app.rosterSelected]).toEqual([true, `units:${a.id}`]);
     } finally {
       ui.dispose();
     }

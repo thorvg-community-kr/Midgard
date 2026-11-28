@@ -21,6 +21,7 @@ import { swarmBanner, swarmFrame, waveWarning } from './swarm-hud';
 import { hudPaint } from './hud-paint';
 import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
+import { playingOdin, raiseFallen } from './odin-controls';
 
 interface AutoPause {
   title: string;
@@ -42,7 +43,6 @@ export class CombatHudState {
   autoPause: AutoPause | null = null;
   portraits = new Map<string, { key: string; paint: Paint }>();
   drawn = new Set<string>();
-  lastClick = { id: '', at: -1 };
   sound = new CombatSoundState();
   dispose(): void {
     for (const entry of this.portraits.values()) entry.paint.dispose();
@@ -54,15 +54,6 @@ export interface CombatFrameApp extends GameAppState {
   sayLine(id: number, line: VoiceLine): boolean;
   gameSpeed(): number;
 }
-export interface CombatKeyApp extends GameAppState {
-  selectPeople(ids: readonly number[]): void;
-}
-export const combatHints = [
-  'Q / W skills  ·  H hold or stop  ·  R recall',
-  'Right-click move  ·  A attack-move  ·  ` party',
-  'Ctrl+1-9 make a group, 1-9 select it',
-  'Right-click a downed ally to revive  ·  Space pause',
-];
 
 // ---------------------------------------------------------------- shared bits
 
@@ -168,20 +159,14 @@ export function memorialLines(fallen: Fallen): string[] {
 
 // ---------------------------------------------------------------- keys
 
-const isCombatKeyApp = (game: object): game is CombatKeyApp =>
-  'combatHud' in game && 'selectPeople' in game && 'town' in game;
-/** R recall and ` party beyond a gate; false leaves the key to its ordinary meaning. */
+const isCombatKeyApp = (game: object): game is GameAppState => 'combatHud' in game && 'town' in game;
+/** R recalls a party beyond a gate; false leaves the key to its ordinary meaning. */
 export function combatHotkey(game: object, key: string): boolean {
   if (!isCombatKeyApp(game)) return false;
   const town = game.town;
   if (key === 'r') {
     if (!town.realmActive() || toolStructure(game.tool) !== undefined) return false;
     recallParty(game);
-    return true;
-  }
-  if (key === '`') {
-    if (!town.realmActive()) return false;
-    selectParty(game);
     return true;
   }
   return false;
@@ -193,30 +178,11 @@ export function recallParty(app: GameAppState): void {
   centreOn(app, plan.entry);
   if (app.cues.length < 32) app.cues.push(new Sound(Cue.Order));
 }
-export function selectParty(app: CombatKeyApp): void {
-  const party = app.town.realmParty();
-  if (!party.length) return;
-  app.selectPeople(party.map((p) => p.id));
-  const standing = party.filter((p) => p.downedAt < 0),
-    group = standing.length ? standing : party,
-    at = { x: 0, y: 0 };
-  for (const p of group) {
-    at.x += p.position.x / group.length;
-    at.y += p.position.y / group.length;
-  }
-  centreOn(app, at);
-}
-/** Click selects a party member; a second click soon after also brings the view to them. */
+/** A click on a party member brings the view to them. */
 export function pickPartyMember(app: GameHudApp, id: number): void {
   const p = app.town.person(id);
   if (!p) return;
-  const state = app.combatHud,
-    key = 'member-' + id,
-    now = app.context.time(),
-    twice = state.lastClick.id === key && now - state.lastClick.at < 0.45;
-  state.lastClick = { id: key, at: twice ? -1 : now };
-  app.selectPeople([id]);
-  if (twice) centreOn(app, p.position);
+  centreOn(app, p.position);
 }
 /** The nearest standing resident of the player on the same side of a gate who could kneel by `hurt`. */
 export function nearestHelper(town: Town, hurt: Person): Person | null {
@@ -238,12 +204,13 @@ export function nearestHelper(town: Town, hurt: Person): Person | null {
   );
 }
 export function goToDowned(app: GameHudApp, hurt: Person): void {
+  // As Odin nobody is selected and the view stays on him: the nearest fighter of the band is sent, or he goes.
+  if (playingOdin(app)) {
+    if (raiseFallen(app, hurt.id) && app.cues.length < 32) app.cues.push(new Sound(Cue.Order));
+    return;
+  }
   centreOn(app, hurt.position);
-  const helper = nearestHelper(app.town, hurt);
-  if (helper) {
-    app.selectPeople([helper.id]);
-    app.status = '';
-  } else app.status = `No one can reach ${hurt.name}`;
+  app.status = nearestHelper(app.town, hurt) ? '' : `No one can reach ${hurt.name}`;
 }
 
 // ---------------------------------------------------------------- per frame: events, sound, auto-pause
@@ -326,7 +293,7 @@ export function combatFrame(app: CombatFrameApp, seconds: number): void {
     const first = downed[0];
     state.autoPause = {
       title: downedTitle(downed.map((p) => p.name)),
-      detail: `Send an ally to help ${first.name}.`,
+      detail: playingOdin(app) ? `Have ${first.name} raised before they bleed out.` : `Send an ally to help ${first.name}.`,
       at: { ...first.position },
       person: first.id,
       creature: -1,
@@ -435,19 +402,31 @@ function autoPauseBanner(app: GameHudApp, width: number, y: number): number {
   board(c, r, { trim: downed ? t.danger : t.accent, trimWidth: 2 });
   c.text(new Rect(f32(x + 12), f32(y + 6), f32(w - 24), 20), c.elideText(pause.title, f32(w - 24), 14, true), downed ? t.danger : t.accent, 14, true);
   detail.forEach((row, i) => c.text(new Rect(f32(x + 12), f32(y + 28 + i * 15), f32(w - 24), 15), row, t.text, 11));
+  const odin = playingOdin(app),
+    resume = () => {
+      app.paused = false;
+      app.combatHud.autoPause = null;
+    };
+  // As Odin the view is his: a roused guardian only asks to go on.
+  if (odin && !downed) {
+    button(c, 'auto-pause-resume', new Rect(f32(x + 12), f32(y + h - bh - 8), f32(w - 24), bh), app.touchMode ? 'Resume' : 'Resume (Space)', resume, ButtonStyle.Primary, true, undefined, false, { fontSize: 12 });
+    return f32(y + h + 6);
+  }
   const half = f32(f32(w - 32) / 2),
     target = downed ? app.town.person(pause.person) : app.town.creature(pause.creature);
   button(
     c,
     'auto-pause-look',
     new Rect(f32(x + 12), f32(y + h - bh - 8), half, bh),
-    downed ? 'Go to them' : 'Go to it',
+    odin ? 'Raise' : downed ? 'Go to them' : 'Go to it',
     () => {
       const hurt = downed ? app.town.person(pause.person) : null;
       if (hurt && hurt.downedAt >= 0) goToDowned(app, hurt);
       else centreOn(app, target?.position ?? pause.at);
+      // The order is given: the game goes on at once.
+      if (odin) resume();
     },
-    ButtonStyle.Default,
+    odin ? ButtonStyle.Primary : ButtonStyle.Default,
     true,
     undefined,
     false,
@@ -458,11 +437,8 @@ function autoPauseBanner(app: GameHudApp, width: number, y: number): number {
     'auto-pause-resume',
     new Rect(f32(x + 20 + half), f32(y + h - bh - 8), half, bh),
     app.touchMode ? 'Resume' : 'Resume (Space)',
-    () => {
-      app.paused = false;
-      app.combatHud.autoPause = null;
-    },
-    ButtonStyle.Primary,
+    resume,
+    odin ? ButtonStyle.Default : ButtonStyle.Primary,
     true,
     undefined,
     false,
@@ -543,7 +519,7 @@ function downedAlerts(app: GameHudApp, width: number, y: number): void {
     meter(c, bar, left / total, t.danger);
     tooltip(c, id, s.hovered, [
       `${p.name} is bleeding out`,
-      'Select a rescuer.',
+      'Act beside them to raise them.',
     ]);
   });
   if (hurt.length > shown.length)

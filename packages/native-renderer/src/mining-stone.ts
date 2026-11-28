@@ -1,3 +1,4 @@
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { Product } from '../../engine/src/building-catalog';
 import { point, type Point } from '../../engine/src/geometry';
 import * as mining from '../../engine/src/mining';
@@ -6,16 +7,15 @@ import type { WorldMap } from '../../engine/src/world-map';
 import { ShapeNode, type Rgb } from './paint';
 import { appendPolygon } from './vector-paint';
 import { paintOutcrop } from './first-land-scenery';
-import { sagaPalette } from '../../content/src/saga-palette';
-export const stoneLit: Rgb = [114, 115, 121];
-export const stoneShade: Rgb = [69, 70, 81];
-const basaltColors = { lit: [105, 89, 94], shade: [58, 54, 68] } as const;
-const ironColors = { lit: [153, 111, 85], shade: [100, 79, 78], seam: [220, 176, 120] } as const;
-const cinderColors = { lit: [91, 73, 84], shade: [60, 52, 65], seam: [207, 109, 77] } as const;
+export const stoneLit: Rgb = mixTone(palette.stone.lit, palette.stone.shade, 0.3);
+export const stoneShade: Rgb = mixTone(palette.stone.shade, palette.void.lit, 0.3);
+const basaltColors = { lit: palette.ash.lit, shade: palette.ash.shade } as const;
+const ironColors = { lit: palette.leather.lit, shade: palette.leather.shade, seam: palette.bronze.lit } as const;
+const cinderColors = { lit: mixTone(palette.ash.lit, palette.sea.lit, 0.3), shade: palette.ash.shade, seam: palette.fire.lit } as const;
 const stoneColors = { lit: stoneLit, shade: stoneShade };
 export function depositColors(product: Product, basalt: boolean): { lit: Rgb; shade: Rgb; seam?: Rgb } {
   if (basalt) return basaltColors;
-  if (product === Product.Bones) return { lit: sagaPalette.bone, shade: sagaPalette.boneShade };
+  if (product === Product.Bones) return { lit: palette.bone.lit, shade: palette.bone.shade };
   if (product === Product.IronOre) return ironColors;
   return product === Product.Stone ? stoneColors : cinderColors;
 }

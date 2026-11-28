@@ -80,7 +80,7 @@ export interface PrayerDialog extends ResidentCreationView {
   adapter: WebCanvasAdapter;
 }
 
-type AltarApp = GameAppState & { selectPeople(ids: number[]): void };
+type AltarApp = GameAppState;
 
 export function openPrayer(this: GameAppState, altar: number): void {
   const place = this.town.building(altar);
@@ -106,14 +106,10 @@ export function openPrayer(this: GameAppState, altar: number): void {
       offeringKeys.map((key) => [key, new TextInput(offering[key] ? String(offering[key]) : '')]),
     ) as Record<OfferingKey, TextInput>,
     draft: new ResidentDraft(this.town, place.center),
-    appearanceTab: 'hair',
-    mixedColor: null,
-    stylePicker: null,
     scene: new OfferingScene(),
     adapter: new WebCanvasAdapter(this.context.tvg),
   };
   this.paused = true;
-  this.pan.x = this.pan.y = 0;
   this.context.cancelPointer();
 }
 
@@ -207,9 +203,6 @@ function createResident(app: AltarApp, state: PrayerDialog): void {
     return;
   }
   closePrayer.call(app);
-  app.selectPeople([born.id]);
-  // The altar introduces this resident; their selection voice belongs to a later player click.
-  app.heardChosen = [born.id];
   beginResidentArrival(app, born);
   // One sound per material in the paid offering, with time for each impact before the rune rings.
   let delay = 0;
@@ -343,8 +336,6 @@ export function renderPrayer(this: AltarApp, width: number, height: number): voi
   const switchEditor = (editing: boolean) => {
     if (this.prayer !== state) return;
     state.editing = editing;
-    state.mixedColor = null;
-    state.stylePicker = null;
     c.focus(editing ? 'prayer-look-random' : 'prayer-customize');
   };
   const depart = () => {
@@ -360,12 +351,6 @@ export function renderPrayer(this: AltarApp, width: number, height: number): voi
       return;
     }
     if (state.editing) {
-      if (state.mixedColor || state.stylePicker) {
-        c.focus(state.mixedColor ? 'prayer-' + state.mixedColor + '-mix' : 'prayer-' + state.stylePicker!.id + '-pick');
-        state.mixedColor = null;
-        state.stylePicker = null;
-        return;
-      }
       switchEditor(false);
       return;
     }

@@ -110,7 +110,7 @@ function play(world: number, seed: number, days: number, stopAfterExpedition = t
     view = spyOn(town, calls, deep),
     director = new TitleDirector(),
     badFrames: string[] = [];
-  town.awaiting = true;
+  town.unfounded = true;
   town.titleShowcase = true;
   const run: Run = {
     seed, world, days: 0, coreDay: -1, population: 0, cap: 0, fighters: [], raids: 0, sentDay: -1, endedDay: -1,

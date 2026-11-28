@@ -1,6 +1,7 @@
 // Dens: the nests monsters climb out of. They never move, so they are plain art, one per lair.
 import { DungeonKind } from '../../engine/src/world-types';
-import { SceneNode, type Rgb } from './paint';
+import { SceneNode, ShapeNode, type Rgb } from './paint';
+import { thought } from './thought-parts';
 import { dusk } from './form-paint';
 import { capsules, discs, fills } from './rig-skin';
 
@@ -11,7 +12,26 @@ export interface Den {
   top: number;
   shadow: readonly [number, number];
 }
+/** The retired realm's nests in the family's colours: dark for void, mid tones for its far side, light for rime. */
+function inFamily(node: SceneNode): void {
+  for (const child of node.children) {
+    if (child instanceof SceneNode) inFamily(child);
+    else if (child instanceof ShapeNode) {
+      const tone = (c: readonly number[]): Rgb => {
+        const light = (c[0] + c[1] + c[2]) / 3;
+        return light < 60 ? thought.body : light < 135 ? thought.deep : light < 185 ? thought.browShade : thought.brow;
+      };
+      if (child.color) child.fill(...tone(child.color), child.color[3]);
+      if (child.strokeColor) child.strokeFill(...tone(child.strokeColor), child.strokeColor[3]);
+    }
+  }
+}
 export function denArt(lair: DungeonKind): Den {
+  const den = nest(lair);
+  inFamily(den.art);
+  return den;
+}
+function nest(lair: DungeonKind): Den {
   const art = new SceneNode();
   switch (lair) {
     case DungeonKind.Cave: {

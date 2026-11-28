@@ -1,3 +1,4 @@
+import { placeName } from '../../packages/engine/src/thought-names';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
@@ -71,7 +72,7 @@ function assault(map: WorldMap, tier: number, gear: Gear, size?: number, level?:
     }
     if (status.phase === 'sealed' || (breachAt >= 0 && status.phase === 'standing')) break;
   }
-  const defenderWaves = town.notices.filter(line => line === `Defenders pour out of ${site.name}.`).length;
+  const defenderWaves = town.notices.filter(line => line === `Defenders pour out of ${placeName(town, gate)}.`).length;
   return { town, gate, challenge, seconds, breachAt, defenderWaves, finalWave, members, structureHealth, guardianHealth, summonedAt, warned };
 }
 

@@ -1,0 +1,354 @@
+{
+ "size": [
+  1640,
+  852
+ ],
+ "sourceCropOn07": [
+  12,
+  15,
+  378,
+  652
+ ],
+ "inkCountIncludingGround": 10,
+ "paths": 75,
+ "anchors": 849,
+ "standingPaths": 45,
+ "standingAnchors": 468,
+ "restSilhouetteIoU": 0.99543,
+ "standingSourcePixelDifference": 0,
+ "parts": [
+  {
+   "slot": "standing",
+   "box": [
+    37,
+    75,
+    383,
+    694
+   ],
+   "pathIds": [
+    "fill-1-s0",
+    "fill-2-s0",
+    "fill-3-s0",
+    "fill-4-s1",
+    "fill-5-s0",
+    "fill-6-s1",
+    "fill-7-s1",
+    "fill-8-s0",
+    "fill-9-s1",
+    "fill-10-s0",
+    "fill-11-s1",
+    "fill-12-s0",
+    "fill-13-s0",
+    "fill-14-s2",
+    "fill-15-s1",
+    "fill-16-s3",
+    "fill-17-s7",
+    "fill-18-s0",
+    "fill-19-s0",
+    "fill-20-s7",
+    "fill-21-s2",
+    "fill-22-s2",
+    "fill-23-s4",
+    "fill-24-s4",
+    "fill-25-s4",
+    "fill-26-s0",
+    "fill-27-s2",
+    "fill-28-s4",
+    "fill-29-s1",
+    "fill-30-s0",
+    "fill-31-s0",
+    "fill-32-s0",
+    "fill-33-s2",
+    "fill-34-s5",
+    "fill-35-s4",
+    "fill-36-s6",
+    "fill-37-s2",
+    "fill-38-s5",
+    "fill-39-s5",
+    "fill-40-s6",
+    "fill-41-s2",
+    "fill-42-s4",
+    "fill-43-s6",
+    "fill-44-s2",
+    "fill-45-s3"
+   ],
+   "group": "standing"
+  },
+  {
+   "slot": "head",
+   "box": [
+    458,
+    71,
+    573,
+    202
+   ],
+   "pathIds": [
+    "fill-46-s3",
+    "fill-47-s0"
+   ],
+   "group": "piece-head",
+   "standingFitBoxOn07": [
+    155,
+    184,
+    270,
+    315
+   ]
+  },
+  {
+   "slot": "hair",
+   "box": [
+    654,
+    91,
+    813,
+    183
+   ],
+   "pathIds": [
+    "fill-48-s2",
+    "fill-49-s4",
+    "fill-50-s4"
+   ],
+   "group": "piece-hair",
+   "standingFitBoxOn07": [
+    112,
+    226,
+    271,
+    318
+   ]
+  },
+  {
+   "slot": "beard",
+   "box": [
+    894,
+    61,
+    1027,
+    212
+   ],
+   "pathIds": [
+    "fill-51-s2",
+    "fill-52-s4"
+   ],
+   "group": "piece-beard",
+   "standingFitBoxOn07": [
+    169,
+    281,
+    302,
+    432
+   ]
+  },
+  {
+   "slot": "hat",
+   "box": [
+    1108,
+    39,
+    1444,
+    234
+   ],
+   "pathIds": [
+    "fill-53-s1",
+    "fill-54-s0",
+    "fill-55-s0"
+   ],
+   "group": "piece-hat",
+   "standingFitBoxOn07": [
+    31,
+    111,
+    367,
+    306
+   ]
+  },
+  {
+   "slot": "body",
+   "box": [
+    458,
+    284,
+    650,
+    568
+   ],
+   "pathIds": [
+    "fill-56-s0"
+   ],
+   "group": "piece-body",
+   "upperSocketInPart": [
+    106,
+    23
+   ],
+   "standingFitBoxOn07": [
+    120,
+    319,
+    312,
+    603
+   ]
+  },
+  {
+   "slot": "cloak",
+   "box": [
+    758,
+    270,
+    1044,
+    581
+   ],
+   "pathIds": [
+    "fill-57-s1",
+    "fill-58-s0",
+    "fill-59-s1"
+   ],
+   "group": "piece-cloak",
+   "standingFitBoxOn07": [
+    23,
+    297,
+    309,
+    608
+   ]
+  },
+  {
+   "slot": "near_arm",
+   "box": [
+    1152,
+    337,
+    1239,
+    514
+   ],
+   "pathIds": [
+    "fill-60-s1",
+    "fill-61-s3",
+    "fill-62-s0"
+   ],
+   "group": "piece-near_arm",
+   "upperSocketInPart": [
+    54,
+    14
+   ],
+   "gripInPart": [
+    26.7,
+    149.6
+   ],
+   "standingFitBoxOn07": [
+    118,
+    342,
+    174,
+    510
+   ]
+  },
+  {
+   "slot": "far_arm",
+   "box": [
+    1347,
+    337,
+    1444,
+    514
+   ],
+   "pathIds": [
+    "fill-63-s1",
+    "fill-64-s0",
+    "fill-65-s3"
+   ],
+   "group": "piece-far_arm",
+   "upperSocketInPart": [
+    34,
+    14
+   ],
+   "gripInPart": [
+    69.6,
+    149.4
+   ],
+   "standingFitBoxOn07": [
+    255,
+    313,
+    349,
+    419
+   ]
+  },
+  {
+   "slot": "near_leg",
+   "box": [
+    458,
+    639,
+    532,
+    786
+   ],
+   "pathIds": [
+    "fill-66-s0"
+   ],
+   "group": "piece-near_leg",
+   "upperSocketInPart": [
+    28,
+    12
+   ],
+   "standingFitBoxOn07": [
+    109,
+    497,
+    183,
+    644
+   ]
+  },
+  {
+   "slot": "far_leg",
+   "box": [
+    652,
+    637,
+    742,
+    789
+   ],
+   "pathIds": [
+    "fill-67-s0"
+   ],
+   "group": "piece-far_leg",
+   "upperSocketInPart": [
+    30,
+    12
+   ],
+   "standingFitBoxOn07": [
+    196,
+    487,
+    286,
+    639
+   ]
+  },
+  {
+   "slot": "spear",
+   "box": [
+    1506,
+    81,
+    1574,
+    694
+   ],
+   "pathIds": [
+    "fill-68-s5",
+    "fill-69-s6",
+    "fill-70-s4",
+    "fill-71-s2",
+    "fill-72-s2",
+    "fill-73-s2",
+    "fill-74-s2",
+    "fill-75-s4"
+   ],
+   "group": "piece-spear",
+   "standingFitBoxOn07": [
+    285,
+    25,
+    353,
+    638
+   ]
+  }
+ ],
+ "standingDrawOrder": [
+  "far_leg",
+  "near_leg",
+  "body",
+  "far_arm",
+  "near_arm",
+  "cloak",
+  "head",
+  "hair",
+  "beard",
+  "hat",
+  "spear",
+  "far_hand"
+ ],
+ "referenceBaseline": 694,
+ "neutralArmHeight": 177,
+ "meanRGBErrorAt23": 0.635,
+ "meanRGBErrorVsRawAt23": 3.69,
+ "meanRGBErrorAt33": 0.716,
+ "meanRGBErrorVsRawAt33": 3.806
+}

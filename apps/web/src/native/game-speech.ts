@@ -1,16 +1,17 @@
-// Direct translation of game_speech.cpp.
+// Who voices a line when, and where it is heard. Lines are tones; nothing is captioned and nothing has a tail.
 import { GameAppState } from './game-app-state';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { point } from '../../../../packages/engine/src/geometry';
 import { f32 as f, clamp } from '../../../../packages/engine/src/numeric';
 import { appearanceOf } from '../../../../packages/engine/src/person-look';
 import type { Person } from '../../../../packages/engine/src/person';
+import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { Mood, moodOf } from '../../../../packages/native-renderer/src/person-portrait';
 import { personSpeechAnchor } from '../../../../packages/native-renderer/src/world-sprites';
 import {
   PersonSpeech,
-  characterVoicePitch,
-  voiceKind,
+  voiceSeed,
+  voiceVolume,
   Cue,
   Sound,
   VoiceLine,
@@ -19,6 +20,8 @@ import {
 } from '../../../../packages/native-audio/src';
 import { Align, Rect } from '../../../../packages/native-ui/src';
 import { translate } from '../../../../packages/localization/src/index';
+/** Seconds between the end of one person's line and another's answer. */
+const answerGap = 0.12;
 export class SpeakerState {
   speech = new PersonSpeech();
   heard = 0n;
@@ -46,28 +49,9 @@ export function speakerState(app: GameSpeechApp, id: number): SpeakerState {
   }
   return state;
 }
-/**
- * A bubble fills in as the line is spoken. The part spoken so far is not a phrase any language
- * table knows, so the whole line is translated and the same share of it is shown.
- */
-export function captionShown(spoken: string, line: string): string {
-  if (!spoken || !line) return spoken;
-  const told = translate(line);
-  if (told === line) return spoken;
-  const letters = [...told];
-  return letters.slice(0, Math.max(1, Math.ceil((letters.length * spoken.length) / line.length))).join('');
-}
 export function sayPerson(this: GameSpeechApp, id: number, text: string): boolean {
   const person = this.town.person(id);
-  return (
-    !!person &&
-    speakerState(this, id).speech.say(
-      text,
-      Math.max(0, this.last),
-      characterVoicePitch(person.look, person.id),
-      voiceKind(appearanceOf(person).bodyType, person.look, person.id),
-    )
-  );
+  return !!person && speakerState(this, id).speech.say(text, Math.max(0, this.last), voiceSeed(person.look, person.id));
 }
 export function personSpeech(this: GameSpeechApp, id: number): PersonSpeech | null {
   return this.speakers.get(id)?.speech ?? null;
@@ -86,14 +70,17 @@ export function updateSpeech(this: GameSpeechApp, seconds: number): void {
       this.renderer.visible(person.position)
     );
   };
+  // People answer each other: a line of its own accord waits until the one before it has ended.
   const talking = [0, 0];
   for (const person of this.town.people()) {
     const found = this.speakers.get(person.id);
     if (!found || !found.speech.playing(seconds) || !audible(person)) continue;
-    ++talking[this.chosen.includes(person.id) ? 0 : 1];
+    ++talking[person.id === this.scenePick ? 0 : 1];
   }
   for (const person of this.town.people()) {
-    const selected = this.chosen.includes(person.id),
+    // Tree children have their own small voices and their own budget.
+    if (isSprout(person)) continue;
+    const selected = person.id === this.scenePick,
       heardHere = audible(person);
     if (!heardHere && !this.speakers.has(person.id)) continue;
     const state = speakerState(this, person.id),
@@ -108,15 +95,16 @@ export function updateSpeech(this: GameSpeechApp, seconds: number): void {
     state.heardChannel = channel;
     const group = selected ? 0 : 1,
       limit = selected ? EffectManager.maxSelectedSpeech : EffectManager.maxNearbySpeech,
-      automatic = heardHere && talking[group] < limit && seconds >= this.nextSpeechAt[group],
+      automatic =
+        heardHere && talking[0] + talking[1] === 0 && talking[group] < limit && seconds >= this.nextSpeechAt[group],
       before = speech.sequence();
     speech.update(person, moodOf(person) as Mood, seconds, automatic);
     if (speech.sequence() !== before) {
       ++talking[group];
-      this.nextSpeechAt[group] = seconds + (selected ? 0.85 : 0.35);
+      this.nextSpeechAt[0] = this.nextSpeechAt[1] = seconds + speech.duration() + answerGap;
     }
     const placement = this.spatial(Cue.Speech, person.position);
-    placement.gain = f(placement.gain * f(0.6));
+    placement.gain = f(placement.gain * f(0.6) * voiceVolume());
     placement.speechChannel = channel;
     this.speechAudio(speech, person.id, placement, seconds, state, heardHere);
   }
@@ -146,17 +134,17 @@ export function speechAudio(
     stop();
     return;
   }
-  const offset = Math.max(0, seconds - speech.startedAt() - 0.16);
-  if (offset >= speech.voiceDuration() || placement.gain < f(0.03)) return;
+  const offset = Math.max(0, seconds - speech.startedAt()),
+    length = speech.duration() + 0.1;
+  if (offset >= length || placement.gain < f(0.03)) return;
   placement.cue = Cue.Speech;
   placement.line = speech.voice();
-  placement.voice = speech.voiceKind();
+  placement.seed = speech.voiceSeed();
   placement.take = speech.voiceTake();
-  placement.pitch = speech.voicePitch();
   placement.speaker = speaker;
-  placement.delay = f(Math.max(0, speech.startedAt() + 0.16 - seconds));
+  placement.delay = 0;
   placement.offset = f(offset);
-  placement.duration = f(speech.voiceDuration());
+  placement.duration = f(length);
   const count = this.cues.filter(
       (sound) => sound.cue === Cue.Speech && sound.speechChannel === placement.speechChannel,
     ).length,
@@ -165,92 +153,4 @@ export function speechAudio(
         ? EffectManager.maxSelectedSpeech
         : EffectManager.maxNearbySpeech;
   if (count < limit) this.cues.push(placement);
-}
-export function speechBubbles(this: GameSpeechApp, width: number, height: number): void {
-  width = f(width);
-  height = f(height);
-  if (width < 96 || height < 96) return;
-  const bubbles: { anchor: Point; box: Rect; text: string; alpha: number }[] = [];
-  for (const person of this.town.people()) {
-    const found = this.speakers.get(person.id);
-    if (!found || person.visibility() <= 0 || !this.renderer.visible(person.position)) continue;
-    const spoken = found.speech.caption(this.context.time()),
-      caption = captionShown(spoken, found.speech.text()),
-      opacity = f(found.speech.captionOpacity(this.context.time()) * person.visibility());
-    if (!caption || opacity <= 0) continue;
-    const feet = this.toScreen(person.position),
-      head = personSpeechAnchor(person),
-      anchor = point(f(feet.x + f(head.x * this.camera.zoom)), f(feet.y + f(head.y * this.camera.zoom)));
-    if (
-      feet.x < -24 ||
-      feet.x > f(width + 24) ||
-      feet.y < 0 ||
-      feet.y > f(height + 24) ||
-      anchor.y < 8 ||
-      anchor.y > f(height - 48)
-    )
-      continue;
-    const w = clamp(f(this.context.textWidth(caption, 13) + 20), 54, Math.min(200, f(width - 16))),
-      box = new Rect(
-        clamp(f(anchor.x - f(w / 2)), 8, f(f(width - w) - 8)),
-        Math.max(8, f(f(anchor.y - 38) - f(f(1 - opacity) * 4))),
-        w,
-        30,
-      );
-    for (const other of bubbles)
-      if (
-        box.x < f(f(other.box.x + other.box.w) + 4) &&
-        f(f(box.x + box.w) + 4) > other.box.x &&
-        box.y < f(f(other.box.y + other.box.h) + 5) &&
-        f(f(box.y + box.h) + 5) > other.box.y
-      )
-        box.y = Math.max(8, f(f(other.box.y - box.h) - 7));
-    bubbles.push({ anchor, box, text: caption, alpha: opacity });
-  }
-  for (const bubble of bubbles) {
-    const surface = { ...this.theme.raised },
-      border = { ...this.theme.border },
-      ink = { ...this.theme.text };
-    surface.a = border.a = ink.a = Math.trunc(f(255 * clamp(bubble.alpha, 0, 1)));
-    const box = bubble.box,
-      stem = clamp(bubble.anchor.x, f(box.x + 14), f(f(box.x + box.w) - 14));
-    // One outline for body and tail, so no border crosses where they meet.
-    this.context.paint(JSON.stringify(['b', box, bubble.anchor, surface, border]), () => {
-      const r = Math.min(this.theme.radius, f(box.h / 2), f(box.w / 2)),
-        k = f(r * 0.5523),
-        left = box.x,
-        top = box.y,
-        right = f(box.x + box.w),
-        bottom = f(box.y + box.h),
-        half = Math.min(6, f(box.w / 2 - r)),
-        tip = bubble.anchor;
-      return new this.context.tvg.Shape()
-        .moveTo(f(left + r), top)
-        .lineTo(f(right - r), top)
-        .cubicTo(f(right - r + k), top, right, f(top + r - k), right, f(top + r))
-        .lineTo(right, f(bottom - r))
-        .cubicTo(right, f(bottom - r + k), f(right - r + k), bottom, f(right - r), bottom)
-        .lineTo(f(stem + half), bottom)
-        // The tail swells out of the body and narrows to its point.
-        .cubicTo(f(stem + half * 0.45), bottom, f(tip.x + 1.5), f(bottom + (tip.y - bottom) * 0.55), tip.x, tip.y)
-        .cubicTo(f(tip.x - 1.5), f(bottom + (tip.y - bottom) * 0.55), f(stem - half * 0.45), bottom, f(stem - half), bottom)
-        .lineTo(f(left + r), bottom)
-        .cubicTo(f(left + r - k), bottom, left, f(bottom - r + k), left, f(bottom - r))
-        .lineTo(left, f(top + r))
-        .cubicTo(left, f(top + r - k), f(left + r - k), top, f(left + r), top)
-        .close()
-        .fill(surface.r, surface.g, surface.b, surface.a)
-        .stroke({ width: 1, color: [border.r, border.g, border.b, border.a] });
-    });
-    const text = this.context.elideText(bubble.text, f(box.w - 16), 13);
-    this.context.text(
-      new Rect(f(box.x + 8), f(box.y + 3), f(box.w - 16), f(box.h - 6)),
-      text,
-      ink,
-      13,
-      false,
-      Align.Center,
-    );
-    this.context.requestAnimationFrame();
-  }
 }

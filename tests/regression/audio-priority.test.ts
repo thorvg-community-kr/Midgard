@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setImmediate } from 'node:timers/promises';
 import manifest from '../../packages/native-audio/src/data/audio-manifest.json';
+import { cueSignature } from '../../packages/native-audio/src/cue-signature';
 
 const settle = async (condition: () => boolean) => {
   for (let i = 0; i < 100 && !condition(); ++i) await setImmediate();
@@ -11,7 +12,9 @@ let blocked: Set<string>,
   pending: Map<string, { resolve: () => void; reject: (e: unknown) => void }>,
   nodes: NodeStub[],
   contexts: ContextStub[],
-  warnings: unknown[][];
+  warnings: unknown[][],
+  /** What the stubbed mixer says it was built from. */
+  mixerSignature: string | undefined;
 class DocumentStub extends EventTarget {}
 class ContextStub {
   state = 'suspended';
@@ -37,7 +40,7 @@ class NodeStub {
     onmessage: null as ((e: { data: any }) => void) | null,
     postMessage: (data: any) => {
       this.messages.push(data);
-      if (data.kind === 'init') queueMicrotask(() => this.port.onmessage?.({ data: { kind: 'ready' } }));
+      if (data.kind === 'init') queueMicrotask(() => this.port.onmessage?.({ data: { kind: 'ready', signature: mixerSignature } }));
     },
     close() {},
   };
@@ -70,6 +73,7 @@ class DecoderStub {
 beforeEach(() => {
   vi.resetModules();
   blocked = new Set();
+  mixerSignature = cueSignature;
   requests = [];
   pending = new Map();
   nodes = [];
@@ -103,13 +107,26 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 describe('audio startup priorities', () => {
-  it('starts the title mixer before a noncritical voice finishes loading', async () => {
-    blocked.add('voice/berserker/ack_01');
+  it('refuses a mixer built from another list of cues instead of playing the wrong sound for each number', async () => {
+    // A stale bundle in public/vendor: it answers, but it was built before the cues were renumbered.
+    mixerSignature = undefined;
+    const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
+    const { Cue, Sound } = await import('../../packages/native-audio/src/sound-types');
+    const device = new BrowserSoundDevice();
+    await device.ready;
+    device.play(new Sound(Cue.Complete));
+    expect(nodes[0].connected).toBe(false);
+    expect(nodes[0].messages.filter((m) => m.kind === 'play')).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(String(warnings[0][1])).toContain('prepare-audio-worklet');
+  });
+  it('starts the title mixer before a noncritical clip finishes loading', async () => {
+    blocked.add('weather/rumble_01');
     const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
     const device = new BrowserSoundDevice();
     let ready = false;
     void device.ready.then(() => (ready = true));
-    await settle(() => pending.has('voice/berserker/ack_01'));
+    await settle(() => pending.has('weather/rumble_01'));
     expect(ready).toBe(true);
     expect(nodes[0].connected).toBe(true);
     expect(nodes[0].messages[0].clips.some((c: any) => c.name === 'sfx/hammer_01')).toBe(true);
@@ -198,16 +215,16 @@ describe('incremental audio loading', () => {
   });
 
   it('installs background clips in the running device and keeps cached clips', async () => {
-    blocked.add('voice/berserker/ack_01');
+    blocked.add('weather/rumble_01');
     const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
     const device = new BrowserSoundDevice();
     await device.ready;
     const initialHammer = nodes[0].messages[0].clips.find((c: any) => c.name === 'sfx/hammer_01');
-    await settle(() => pending.has('voice/berserker/ack_01'));
-    pending.get('voice/berserker/ack_01')!.resolve();
+    await settle(() => pending.has('weather/rumble_01'));
+    pending.get('weather/rumble_01')!.resolve();
     await settle(() =>
       nodes[0].messages.some(
-        (m) => m.kind === 'clips' && m.clips.some((c: any) => c.name === 'voice/berserker/ack_01'),
+        (m) => m.kind === 'clips' && m.clips.some((c: any) => c.name === 'weather/rumble_01'),
       ),
     );
     expect(nodes[0].messages.filter((m) => m.kind === 'init')).toHaveLength(1);
@@ -274,79 +291,38 @@ describe('incremental audio loading', () => {
     expect(board.clock).toBeGreaterThan(clock);
   });
 
-  it('keeps initial audio usable if a background clip fails and retries that clip on demand', async () => {
-    blocked.add('voice/berserker/ack_01');
+  it('keeps initial audio usable if a background clip fails', async () => {
+    blocked.add('weather/rumble_01');
     const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
     const device = new BrowserSoundDevice();
     await device.ready;
-    await settle(() => pending.has('voice/berserker/ack_01'));
-    pending.get('voice/berserker/ack_01')!.reject(new Error('controlled background request failure'));
+    await settle(() => pending.has('weather/rumble_01'));
+    pending.get('weather/rumble_01')!.reject(new Error('controlled background request failure'));
     await settle(() => warnings.length === 1);
-    const sound = new Sound(Cue.Speech);
-    sound.voice = VoiceKind.Berserker;
-    sound.line = VoiceLine.Ack;
-    sound.speaker = 0;
-    sound.duration = 10;
-    blocked.delete('voice/berserker/ack_01');
-    device.play(sound);
-    await settle(() => nodes[0].messages.some((m) => m.kind === 'play' && m.sound.cue === Cue.Speech));
-    expect(requests.filter((n) => n === 'voice/berserker/ack_01')).toHaveLength(2);
     expect(nodes[0].connected).toBe(true);
   });
 
-  it('discards pending speech after stop or expiry instead of replaying an old utterance', async () => {
-    blocked.add('voice/huntress/select_01');
-    blocked.add('voice/huntress/ack_01');
+  it('sends a voiced line at once, with no file behind it, and not at all while playback is held', async () => {
+    const { SoundLibrary } = await import('../../packages/native-audio/src/sound-library');
+    vi.spyOn(SoundLibrary.prototype, 'loadEffects').mockResolvedValue();
     const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
+    const { Cue, Sound, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
     const device = new BrowserSoundDevice();
     await device.ready;
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    requests.length = 0;
     const sound = new Sound(Cue.Speech);
-    sound.voice = VoiceKind.Huntress;
     sound.line = VoiceLine.Select;
+    sound.seed = 4711;
     sound.duration = 1;
     sound.speaker = 1;
     device.play(sound);
-    await settle(() => pending.has('voice/huntress/select_01'));
-    const stop = new Sound(Cue.SpeechStop);
-    stop.speaker = 1;
-    device.play(stop);
-    pending.get('voice/huntress/select_01')!.resolve();
-    await setImmediate();
-    const second = { ...sound, line: VoiceLine.Ack };
-    device.play(second);
-    await settle(() => pending.has('voice/huntress/ack_01'));
-    now = 2000;
-    pending.get('voice/huntress/ack_01')!.resolve();
-    await setImmediate();
-    expect(nodes[0].messages.filter((m) => m.kind === 'play' && m.sound.cue === Cue.Speech)).toHaveLength(0);
-  });
-
-  it('keeps late speech aligned with its original caption rather than restarting it', async () => {
-    blocked.add('voice/huntress/select_01');
-    const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
-    const device = new BrowserSoundDevice();
-    await device.ready;
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    const sound = new Sound(Cue.Speech);
-    sound.voice = VoiceKind.Huntress;
-    sound.line = VoiceLine.Select;
-    sound.duration = 2;
-    sound.speaker = 1;
-    sound.delay = 0.1;
+    const spoken = () => nodes[0].messages.filter((m) => m.kind === 'play' && m.sound.cue === Cue.Speech);
+    expect(spoken()).toHaveLength(1);
+    expect(spoken()[0].sound.seed).toBe(4711);
+    expect(requests).toEqual([]);
+    device.fadeOut();
     device.play(sound);
-    await settle(() => pending.has('voice/huntress/select_01'));
-    now = 350;
-    pending.get('voice/huntress/select_01')!.resolve();
-    await settle(() => nodes[0].messages.some((m) => m.kind === 'play' && m.sound.cue === Cue.Speech));
-    const played = nodes[0].messages.find((m) => m.kind === 'play' && m.sound.cue === Cue.Speech).sound;
-    expect(played.offset).toBeCloseTo(0.25);
-    expect(played.delay).toBe(0);
+    expect(spoken()).toHaveLength(1);
   });
 
   it('unlocks on an early touch release, retries later suspension and removes listeners on disposal', async () => {
@@ -468,128 +444,5 @@ describe('audio priority lifecycle boundaries', () => {
     const controls = nodes[0].messages.filter((m) => m.kind !== 'init' && m.kind !== 'clips');
     expect(controls.map((m) => m.kind)).toEqual(['fadeIn', 'ambience', 'fadeOut']);
     expect(controls[1].ambience.wind).toBe(0.999);
-  });
-});
-
-describe('weather speech preparation', () => {
-  const weatherNames = (family: string, line: string) =>
-    manifest.filter((entry) => entry.name.startsWith(`voice/${family}/${line}_`)).map((entry) => entry.name);
-
-  it('warms only the requested weather takes without delaying the initial mixer or playing them', async () => {
-    const { SoundLibrary } = await import('../../packages/native-audio/src/sound-library');
-    vi.spyOn(SoundLibrary.prototype, 'loadEffects').mockResolvedValue();
-    const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
-    const device = new BrowserSoundDevice();
-    await device.ready;
-    requests.length = 0;
-    const request = new Sound(Cue.PrepareSpeech);
-    request.voice = VoiceKind.Huntress;
-    request.line = VoiceLine.Thunder;
-    device.play(request);
-    const expected = weatherNames('huntress', 'thunder');
-    expect(expected).toHaveLength(3);
-    await settle(
-      () => nodes[0].messages.filter((message) => message.kind === 'clips').length === expected.length,
-    );
-    expect(requests.sort()).toEqual(expected.sort());
-    expect(nodes[0].messages.some((message) => message.kind === 'play')).toBe(false);
-    expect(nodes[0].messages.filter((message) => message.kind === 'init')).toHaveLength(1);
-  });
-
-  it('does not cancel pending speech when a later weather reaction is prepared', async () => {
-    const { SoundLibrary } = await import('../../packages/native-audio/src/sound-library');
-    vi.spyOn(SoundLibrary.prototype, 'loadEffects').mockResolvedValue();
-    const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
-    blocked.add('voice/huntress/select_01');
-    const device = new BrowserSoundDevice();
-    await device.ready;
-    requests.length = 0;
-    const selected = new Sound(Cue.Speech);
-    selected.voice = VoiceKind.Huntress;
-    selected.line = VoiceLine.Select;
-    selected.speaker = 9;
-    selected.duration = 10;
-    device.play(selected);
-    await settle(() => pending.has('voice/huntress/select_01'));
-    await setImmediate();
-    expect(requests.some((name) => /\/(rain|snow|thunder)_/.test(name))).toBe(false);
-    const prepare = { ...selected, cue: Cue.PrepareSpeech, line: VoiceLine.Rain };
-    device.play(prepare);
-    await settle(() => weatherNames('huntress', 'rain').every((name) => requests.includes(name)));
-    pending.get('voice/huntress/select_01')!.resolve();
-    await settle(() => nodes[0].messages.some((message) => message.kind === 'play'));
-    const played = nodes[0].messages.filter((message) => message.kind === 'play');
-    expect(played).toHaveLength(1);
-    expect(played[0].sound.line).toBe(VoiceLine.Select);
-    expect(played[0].sound.speaker).toBe(9);
-    expect(requests.some((name) => /\/(snow|thunder)_/.test(name))).toBe(false);
-  });
-
-  it('promotes a requested weather line without warming other rare weather lines', async () => {
-    const { SoundLibrary } = await import('../../packages/native-audio/src/sound-library');
-    vi.spyOn(SoundLibrary.prototype, 'loadEffects').mockResolvedValue();
-    const { BrowserSoundDevice } = await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
-    const device = new BrowserSoundDevice();
-    await device.ready;
-    requests.length = 0;
-    const sound = new Sound(Cue.Speech);
-    sound.voice = VoiceKind.Berserker;
-    sound.line = VoiceLine.Snow;
-    sound.duration = 10;
-    sound.speaker = 2;
-    device.play(sound);
-    await settle(() => weatherNames('berserker', 'snow').every((name) => requests.includes(name)));
-    await setImmediate();
-    expect(weatherNames('berserker', 'snow')).toHaveLength(2);
-    expect(requests.some((name) => /\/(rain|thunder)_/.test(name))).toBe(false);
-    expect(
-      nodes[0].messages.some((message) => message.kind === 'play' && message.sound.line === VoiceLine.Snow),
-    ).toBe(true);
-  });
-
-  it('ignores preparation in the mixer without consuming slots or speech limits', async () => {
-    const { EffectManager } = await import('../../packages/native-audio/src/effect-manager');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
-    const effects = new EffectManager(() => 22050),
-      before = effects.statistics(),
-      sound = new Sound(Cue.PrepareSpeech);
-    sound.voice = VoiceKind.Young;
-    sound.line = VoiceLine.Thunder;
-    for (let i = 0; i < 100; i++) expect(effects.request(sound)).toBe(0n);
-    expect(effects.statistics()).toEqual(before);
-    sound.cue = Cue.Speech;
-    sound.speaker = 0;
-    sound.duration = 1;
-    expect(effects.request(sound)).not.toBe(0n);
-    expect(effects.statistics().speech).toBe(1);
-  });
-
-  it('discards in-flight preparation on disposal without installing clips or playing a late line', async () => {
-    const { SoundLibrary } = await import('../../packages/native-audio/src/sound-library');
-    vi.spyOn(SoundLibrary.prototype, 'loadEffects').mockResolvedValue();
-    const { BrowserSoundDevice, disposeNativeAudio } =
-      await import('../../packages/native-audio/src/browser-audio');
-    const { Cue, Sound, VoiceKind, VoiceLine } = await import('../../packages/native-audio/src/sound-types');
-    const names = weatherNames('huntress', 'rain');
-    expect(names).toHaveLength(2);
-    names.forEach((name) => blocked.add(name));
-    const device = new BrowserSoundDevice();
-    await device.ready;
-    const sound = new Sound(Cue.PrepareSpeech);
-    sound.voice = VoiceKind.Huntress;
-    sound.line = VoiceLine.Rain;
-    device.play(sound);
-    await settle(() => names.every((name) => pending.has(name)));
-    await disposeNativeAudio();
-    for (const name of names) pending.get(name)!.resolve();
-    await setImmediate();
-    expect(nodes[0].messages.some((message) => message.kind === 'play' || message.kind === 'clips')).toBe(
-      false,
-    );
-    expect(nodes[0].connected).toBe(false);
-    expect(warnings).toHaveLength(0);
   });
 });

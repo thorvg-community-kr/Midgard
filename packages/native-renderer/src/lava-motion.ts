@@ -1,4 +1,5 @@
 // Molten lava: bands that crawl, cores that breathe, and light that reaches only lava the player can see.
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { project, point, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { Rect } from '../../native-ui/src/types';
@@ -18,8 +19,8 @@ const f = Math.fround;
 export const lavaCell = 8;
 /** Updates a second; lava crawls, so fewer than the water's twelve still read as smooth. */
 export const lavaRate = 6;
-const hot: Rgb = [252, 180, 84],
-  warmth: Rgb = [200, 82, 30];
+const hot: Rgb = mixTone(palette.lava.lit, palette.sand.lit, 0.35),
+  warmth: Rgb = palette.lava.shade;
 /** Light reach round a lava cell, in screen pixels. */
 export const lavaLight = { rx: 230, ry: 115 };
 interface Band {
@@ -183,8 +184,8 @@ export function paintLava(
     for (const [k, [inset, color, reach, period, salt]] of (
       [
         [0, base, 0.04, 34, 31],
-        [0.05, (): Rgba => opaque([204, 92, 34]), 0.07, 29, 32],
-        [0.13, (): Rgba => opaque([240, 150, 56]), 0.09, 24, 33],
+        [0.05, (): Rgba => opaque(mixTone(palette.lava.shade, palette.lava.lit, 0.3)), 0.07, 29, 32],
+        [0.13, (): Rgba => opaque(palette.lava.lit), 0.09, 24, 33],
       ] as const
     ).entries()) {
       const shape = outline(inset);

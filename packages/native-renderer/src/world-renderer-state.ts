@@ -15,7 +15,7 @@ import type { RiseAnimation } from './building-animation';
 import { PersonParts, type TextBounds } from './world-sprites';
 import type { Tinted } from './terrain-painter';
 import type { TileRegion } from './render-types';
-import type { YmirLight } from './ymir-statue';
+import type { WorldTree } from './world-tree';
 import type { VolcanoLight } from './volcano-painter';
 import type { CloudMottle } from './cloud-mottle';
 import type { MistField } from './mist-bands';
@@ -31,6 +31,7 @@ export interface Visual {
   start: number;
   frame: number;
 }
+import type { SproutSprite } from './world-sprouts';
 export interface Sprite {
   paint: SceneNode;
   row: number;
@@ -169,12 +170,17 @@ export class WorldRendererState {
   hearths: HearthFire[] = [];
   pulses: PaintNode[] = [];
   wispPaints: PaintNode[] = [];
-  ymirGlints: (PaintNode | null)[] = [null, null];
-  ymirRow = -1;
+  /** The World Tree that stands in the scene, for the wind and its drifting leaves. */
+  worldTree: WorldTree | null = null;
+  worldTreeGrown: WorldTree | null = null;
+  /** How many leaves the player has seen on the boughs of which map. */
+  boughShown = { place: -1n, leaves: 0 };
+  /** What the standing tree's boughs were painted from. */
+  boughGrowth = -1;
+  worldTreeRow = -1;
   fireRow = -1;
-  ymirPaint: Landmark = { key: -1n };
+  worldTreePaint: Landmark = { key: -1n };
   volcanoPaint: Landmark = { key: -1n };
-  ymirLight: YmirLight | null = null;
   volcanoLight: VolcanoLight | null = null;
   rows: SceneNode[] = [];
   rowBuildings: SceneNode[] = [];
@@ -241,6 +247,8 @@ export class WorldRendererState {
   visuals = new Map<number, Visual>();
   figures = new Map<number, Figure>();
   beasts = new Map<number, Sprite>();
+  /** The tree children, drawn by their own small figure (world-sprouts.ts). */
+  sprouts = new Map<number, SproutSprite>();
   climateKey = -1;
   lastAnimate = -1;
   revision = 0n;

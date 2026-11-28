@@ -11,7 +11,7 @@ import { registerPick } from './world-pick-registry';
 import type { WorldRendererState } from './world-renderer-state';
 import { flyingHammer, poseThor, thorHands, thorParts, ThorPose, type ThorParts } from './thor-figure';
 
-/** Pick id of Thor among the landmarks (0 Odin's statue, 1 Fire Mountain, 2 Hvergelmir). */
+/** Pick id of Thor among the landmarks (0 the World Tree, 1 Fire Mountain, 2 Hvergelmir). */
 export const thorLandmark = 3;
 /** His figure is drawn this much larger than the rig's units, half again a resident's height. */
 const thorScale = 1.3,

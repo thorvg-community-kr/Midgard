@@ -4,23 +4,19 @@ export interface BuildingBlock {
   roof: number;
   base: number;
   shape: string;
-  wallLit: number[];
-  wallShade: number[];
-  roofLit: number[];
-  roofShade: number[];
+  wallMaterial: string;
+  roofMaterial: string;
   delay: number;
   windows: number;
   door: boolean;
   trim: string;
-  glass: number[];
   ornament: string;
-  accent: number[];
+  accentMaterial: string;
 }
 export interface BuildingPatch {
   bounds: number[];
-  color: number[];
+  material: string;
   furrows: number;
-  furrow: number[];
   delay: number;
 }
 export interface BuildingVariant {

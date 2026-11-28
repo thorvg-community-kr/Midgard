@@ -14,7 +14,7 @@ import {
   priceOf,
   describe,
 } from './building-catalog';
-import { Activity, Role, type Person } from './person';
+import { Activity, Race, Role, type Person } from './person';
 import { Ledger, type CampEconomy } from './camp-economy';
 import { Terrain, type Tile } from './world-types';
 import { add, sub, scale, point, rotated, distance, type Point } from './geometry';
@@ -25,6 +25,9 @@ import { expectedCrops } from './farm-work';
 import { economyRules, swornCalling } from './economy-rules';
 import { coverDeposits } from './mining';
 import { waitingForAutoWork } from './automatic-work';
+import { advanceGiveLife, noteMarch, treeBornGame } from './sprouts';
+import { marchBand } from './settlement-progression';
+import type { Town } from './town';
 export interface Reason {
   value: string;
 }
@@ -141,8 +144,6 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
   for (let left = seconds; left > 1e-9; left -= step) {
     const dt = Math.min(step, left);
     const playDt = playSeconds === seconds ? dt : dt * (playSeconds / seconds);
-    if (this.odinAutoIn > 0 && !this.odinDirection && !this.odinPointerHeld)
-      this.odinAutoIn = Math.max(0, this.odinAutoIn - playDt);
     if (playSeconds !== seconds) {
       // The saved deadline keeps the remaining player time even when the simulation changes speed.
       const extra = dt - playDt;
@@ -150,6 +151,8 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
         if (waitingForAutoWork(p, this.time)) p.until += extra;
     }
     this.time += dt;
+    if (this.giving) advanceGiveLife(this as unknown as Town);
+    noteMarch(this, marchBand());
     if (this.titleSky) this.sky.advance(0, TownState.secondsPerDay, this.titleSky.year, this.titleSky.day);
     else this.sky.advance(dt, TownState.secondsPerDay, this.yearFraction(), this.dayFraction());
     this.tick(dt);
@@ -292,7 +295,7 @@ export function forecast(this: EconomyTown, village = this.camp()?.id ?? -1): Fo
   const day = new Forecast();
   const faction = this.camp(village)?.faction ?? this.controlFaction;
   for (const p of this.folk) {
-    if (p.role !== Role.Resident || p.faction !== faction || this.settlementOf(p) !== village) continue;
+    if (p.role !== Role.Resident || p.race === Race.TreeBorn || p.faction !== faction || this.settlementOf(p) !== village) continue;
     const paid = (task: Activity) =>
       task === Activity.Building ||
       task === Activity.Roadwork ||
@@ -335,7 +338,8 @@ export function forecast(this: EconomyTown, village = this.camp()?.id ?? -1): Fo
 export function settleAccounts(this: EconomyTown): void {
   const shift = TownState.paidWorkSeconds;
   for (const p of this.folk) {
-    if (p.role !== Role.Resident) continue;
+    // A tree child is paid nothing and rents nothing.
+    if (p.role !== Role.Resident || p.race === Race.TreeBorn) continue;
     const village = this.settlementOf(p);
     // Travelling or orphaned neutral residents have private supplies, not the
     // player's unassigned stockpile. Their new Camp resumes normal accounting.
@@ -399,6 +403,11 @@ export function needMet(this: EconomyTown, item: Building, reason: Reason = { va
       reason.value = `In a town of ${spec.needAmount}, merges with 3 mature townhouses huddled beside it`;
       return residents >= spec.needAmount;
     case GrowthNeed.Occupancy: {
+      // Nobody is assigned a home among the tree-born: a home there grows with the settlement alone.
+      if (treeBornGame(this)) {
+        reason.value = `Needs ${spec.needAmount} tree children`;
+        return residents >= spec.needAmount;
+      }
       const living = this.folk.filter((p) => p.role === Role.Resident && p.home === item.id).length;
       reason.value = `Needs a full house (${living}/${spec.residents}) in a town of ${spec.needAmount}`;
       return living >= spec.residents && residents >= spec.needAmount;

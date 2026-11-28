@@ -1,17 +1,16 @@
 import { Activity, Role, type Person } from '../../../../packages/engine/src/person';
 import { Weather } from '../../../../packages/engine/src/climate';
-import { appearanceOf } from '../../../../packages/engine/src/person-look';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import type { Strike } from '../../../../packages/engine/src/thunderstorm';
 import {
   Cue,
   Sound,
   VoiceLine,
-  VoiceKind,
-  characterVoicePitch,
-  voiceKind,
+  isHitCue,
+  voiceSeed,
 } from '../../../../packages/native-audio/src';
 import { speakerState, type GameSpeechApp } from './game-speech';
+import { isSprout } from '../../../../packages/engine/src/sprouts';
 
 export interface WeatherReactionApp extends GameSpeechApp {
   gameSpeed(): number;
@@ -22,7 +21,6 @@ interface PendingReaction {
   serial: number;
   due: number;
   expires: number;
-  warmed: Set<VoiceKind>;
 }
 interface ReactionState {
   town: WeatherReactionApp['town'];
@@ -93,7 +91,6 @@ function enqueue(state: ReactionState, kind: Reaction, due: number): void {
     serial: ++state.serial,
     due,
     expires: due + weatherReactionTiming.expiry,
-    warmed: new Set(),
   });
 }
 function visibleOutdoor(app: WeatherReactionApp, p: Person): boolean {
@@ -118,6 +115,7 @@ function visibleOutdoor(app: WeatherReactionApp, p: Person): boolean {
 function eligible(app: WeatherReactionApp, p: Person): boolean {
   return (
     visibleOutdoor(app, p) &&
+    !isSprout(p) &&
     ![Activity.Fighting, Activity.Sleeping, Activity.Expedition, Activity.Leaving].includes(p.activity)
   );
 }
@@ -135,17 +133,6 @@ function candidates(
     .sort((a, b) => b.score - a.score || a.p.id - b.p.id)
     .map((item) => item.p);
 }
-function warm(app: WeatherReactionApp, event: PendingReaction, person: Person): void {
-  const voice = voiceKind(appearanceOf(person).bodyType, person.look, person.id);
-  if (event.warmed.has(voice)) return;
-  event.warmed.add(voice);
-  const cue = new Sound(Cue.PrepareSpeech);
-  cue.line = lineOf(event.kind);
-  cue.voice = voice;
-  cue.speaker = person.id;
-  app.cues.push(cue);
-}
-
 /** Invoke after command acknowledgements, passing only a newly emitted thunder strike.
  * Speech starts only after the audible thunder arrives; future-start speech would
  * be consumed prematurely by the existing speechAudio sequence bookkeeping.
@@ -188,7 +175,6 @@ export function updateWeatherReactions(app: WeatherReactionApp, seconds: number,
   for (const event of pending) {
     const people = candidates(app, state, event, seconds);
     available.set(event, people);
-    if (people[0]) warm(app, event, people[0]);
   }
   // Weather is background conversation: never replace another utterance or
   // compete with a command/alarm/combat cue. No selection-dependent channels.
@@ -199,17 +185,15 @@ export function updateWeatherReactions(app: WeatherReactionApp, seconds: number,
       .some((person) => person.activity === Activity.Fighting && visibleOutdoor(app, person)) ||
     [...app.speakers.values()].some((s) => s.speech.playing(seconds)) ||
     app.cues.some((cue) =>
-      [Cue.Order, Cue.Alarm, Cue.Howl, Cue.Clash, Cue.Bite, Cue.Arrow, Cue.Speech].includes(cue.cue),
+      [Cue.Order, Cue.Alarm, Cue.Howl, Cue.RallyCall, Cue.Speech].includes(cue.cue) || isHitCue(cue.cue),
     )
   )
     return;
   for (const event of pending) {
     if (seconds < event.due) continue;
     for (const person of available.get(event) ?? []) {
-      const voice = voiceKind(appearanceOf(person).bodyType, person.look, person.id),
-        speech = speakerState(app, person.id).speech;
-      if (!speech.say(lineOf(event.kind), seconds, characterVoicePitch(person.look, person.id), voice))
-        continue;
+      const speech = speakerState(app, person.id).speech;
+      if (!speech.say(lineOf(event.kind), seconds, voiceSeed(person.look, person.id))) continue;
       state.nextAllowed = seconds + weatherReactionTiming.quiet;
       state.speakers.set(person.id, seconds + weatherReactionTiming.speakerQuiet);
       state.pending = state.pending.filter((item) => item !== event);

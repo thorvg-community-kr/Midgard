@@ -7,12 +7,15 @@ import type { RigClip } from './rig-clip';
 import { denArt } from './monster-dens';
 import { draugrKind } from './monster-draugr';
 import { goblinKind } from './monster-goblin';
+import { guardianKind } from './monster-guardian';
 import { impKind } from './monster-imp';
 import { jotunnKind } from './monster-jotunn';
 import { wargKind } from './monster-warg';
 import type { MonsterKind } from './monster-look';
 
-export function monsterKind(lair: DungeonKind): MonsterKind {
+/** A guardian is a fragment of the giant whatever its lair; the giants' hall keeps its own. */
+export function monsterKind(lair: DungeonKind, rank?: MonsterRank): MonsterKind {
+  if (rank === MonsterRank.Guardian && lair !== DungeonKind.GiantHall) return guardianKind();
   switch (lair) {
     case DungeonKind.Cave:
       return wargKind();
@@ -46,15 +49,15 @@ const posed = new WeakMap<SceneNode, Posed>(),
 export const fallSeconds = 0.55,
   emergeSeconds = 0.5;
 /** Builds a monster (or, for a den, its nest) under `body` and returns its ground shadow. */
-export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank: MonsterRank): PaintNode {
+export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank: MonsterRank, whole = false): PaintNode {
   if (rank === MonsterRank.Den) {
     const den = denArt(lair);
     body.add(den.art);
     tops.set(body, den.top);
     return oval([0, 0], den.shadow[0], den.shadow[1], [0, 0, 0, 70]);
   }
-  const kind = monsterKind(lair),
-    dress = kind.dress(id, rank),
+  const kind = monsterKind(lair, rank),
+    dress = kind.dress(id, rank, whole),
     state: Posed = {
       kind,
       skin: dress.skin,

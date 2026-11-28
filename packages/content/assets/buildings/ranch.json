@@ -1,61 +1,35 @@
 {
+  "footprint": 2,
   "format": "building-asset",
-  "version": 1,
   "id": "ranch",
   "name": "Chicken coop",
-  "footprint": 2,
   "variants": [
     {
-      "patches": [],
       "blocks": [
         {
-          "bounds": [
-            0.18,
-            0.14,
-            1.16,
-            0.76
-          ],
-          "wall": 13,
-          "roof": 10,
-          "shape": "gable-x",
-          "wallLit": [
-            145,
-            107,
-            72
-          ],
-          "wallShade": [
-            113,
-            87,
-            76
-          ],
-          "roofLit": [
-            151,
-            105,
-            72
-          ],
-          "roofShade": [
-            117,
-            85,
-            76
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.18000000715255737,
+            0.14000000059604645,
+            1.159999966621399,
+            0.7599999904632568
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 10,
+          "roofMaterial": "thatch",
+          "shape": "gable-x",
+          "trim": "none",
+          "wall": 13,
+          "wallMaterial": "wood",
+          "windows": 0
         }
-      ]
+      ],
+      "patches": []
     }
-  ]
+  ],
+  "version": 2
 }
+

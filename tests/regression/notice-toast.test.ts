@@ -247,7 +247,7 @@ describe('the notices on screen', () => {
       ui.app.guide.log.push(told('gate', true));
       toggleGuideLog(ui.app);
       ui.drawLog(1);
-      expect(ui.words()).toContain('Dungeon');
+      expect(ui.words()).toContain('Ymir’s thought lingers here');
       expect(body(ui.words())).toHaveLength(0);
       expect(ui.folds()).toHaveLength(1);
       ui.press(ui.folds()[0][1]);
@@ -282,7 +282,7 @@ describe('the notices on screen', () => {
   it('makes a control only of a notice too long for its row, which unfolds to all of its words', () => {
     const ui = screen();
     try {
-      const long = 'Askr and Embla wake before the statue of Odin, an ash and an elm he gave breath, and look out over the shore of Midgard';
+      const long = 'Askr and Embla wake before the world tree, an ash and an elm he gave breath, and look out over the shore of Midgard';
       showNotice(ui.app, 'Tent is finished', 1);
       toggleGuideLog(ui.app);
       ui.drawLog(1);

@@ -26,7 +26,10 @@ export type HudGlyph =
   | 'faith'
   | 'quest'
   | 'wake'
-  | 'cog';
+  | 'cog'
+  | 'spear'
+  | 'horn'
+  | 'roots';
 
 /** Draws inside a 24 px box centred on the origin; the caller places and tints it. */
 class Pen {
@@ -82,7 +85,37 @@ function sword(pen: Pen, side: number): void {
   pen.poly(...at(-9.5, -1.1), ...at(-5.2, -1.1), ...at(-5.2, 1.1), ...at(-9.5, 1.1));
   pen.poly(...at(-11.6, -1.7), ...at(-9.5, -1.7), ...at(-9.5, 1.7), ...at(-11.6, 1.7));
 }
+/** One root: up out of the ground at `x`, bending to its tip at (`tx`, `ty`). */
+function root(pen: Pen, x: number, tx: number, ty: number, thick: number): void {
+  pen.shape
+    .moveTo(x - thick, 8)
+    .cubicTo(x - thick, 2, tx - 2, ty + 5, tx, ty)
+    .cubicTo(tx + 1.5, ty + 6, x + thick, 3, x + thick, 8)
+    .close();
+}
 const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> = {
+  // Gungnir: a shaft thrown up and to the right, with a broad leaf head.
+  spear: (pen) => {
+    pen.bar(-9.5, 9.5, 4, -4, 1.3);
+    pen.poly(10.5, -10.5, 8, -1.5, 3.2, -3.2, 1.5, -8);
+  },
+  // The call: a horn, its bell to the right.
+  horn: (pen) => {
+    pen.shape
+      .moveTo(-10, -7)
+      .cubicTo(-10.5, 3.5, -3, 9.5, 6, 7.5)
+      .lineTo(10.5, 0.5)
+      .lineTo(4, -2.5)
+      .cubicTo(0.5, 2.5, -5.5, 1, -7, -7)
+      .close();
+  },
+  // Roots: three coming up out of one line of earth.
+  roots: (pen) => {
+    root(pen, -6.5, -9, -6, 1.7);
+    root(pen, 0, 2.5, -10, 2);
+    root(pen, 6.5, 10, -4, 1.7);
+    pen.box(-10.5, 7.5, 21, 2.6);
+  },
   build: (pen) => hammer(pen),
   // An axe: what felling, mining and tending have in common is a tool swung at something.
   work: (pen) => {

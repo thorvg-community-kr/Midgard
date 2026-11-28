@@ -1,9 +1,12 @@
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
+import { stepBand } from './odin-band';
+import { stepOdinSkills } from './odin-skills';
 // Fixed-step activity execution. Resident priorities are selected by unit-scheduler.
 import { PeopleTown } from './town-people';
 import { TownState } from './town-state';
-import { Person, Activity, Role, TreeWorkKind } from './person';
+import { Person, Activity, Race, Role, TreeWorkKind } from './person';
+import { targetedDungeon } from './dungeon-siege';
 import {
   Structure,
   Product,
@@ -25,12 +28,14 @@ import { takeHeld } from './carried-resources';
 import { advanceHerding, advanceRanchHarvest, herdLeader, isRanchHarvest } from './livestock';
 import { animalSpec } from './wildlife';
 import { clearingField, prepareFarmWork, fieldEfficiency, workCrop } from './farm-work';
+import { unitsMoved } from './nearby-units';
 import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront } from './person-navigation';
 import type { Town } from './town';
 import { type Building, walkingObstacles } from './town-models';
 import { resourceAmount, resourceBundle } from './construction-materials';
 import { processingRecipe } from './town-production';
-import { equippedItem, roadShovel, workEfficiency } from './equipment';
+import { digsRoads, equippedItem, workEfficiency } from './equipment';
+import { noteGearNeed } from './odin-stock';
 import { prepareBuildingRepair, restoreBuildingHealth } from './building-repair';
 import { economyRules } from './economy-rules';
 import { healthCap } from './resident-wounds';
@@ -101,7 +106,11 @@ export function dangerNear(town: TickTown, p: Person): boolean {
   };
   return town.monsters().some(dangerous) || town.wildlife().some(dangerous);
 }
+/** A measuring script may listen for the laps of a tick; nothing in the game does. */
+export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null };
 export function tick(this: TickTown, dt: number): void {
+  tickProbe.lap?.('start');
+  unitsMoved(this);
   this.timberEvents = this.timberEvents.filter((event) => this.time - event.at <= 2);
   if (this.walkRevision !== this.changes) {
     this.walkRevision = this.changes;
@@ -124,6 +133,19 @@ export function tick(this: TickTown, dt: number): void {
     days = f(dt / TownState.secondsPerDay),
     raining = sky.weather === Weather.Rain || sky.weather === Weather.Storm || sky.weather === Weather.Snow,
     healers = this.staffed(Structure.Apothecary);
+  tickProbe.lap?.('monsters and upkeep');
+  stepBand(this as Town);
+  tickProbe.lap?.('band');
+  stepOdinSkills(this as Town);
+  const seat = this.camp()?.id ?? -1;
+  // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
+  const abroad: Point[] = [];
+  for (const m of this.beasts) if (m.health > 0 && !m.insideLair) abroad.push(m.position);
+  for (const m of this.animals) if (m.angry && m.health > 0) abroad.push(m.position);
+  const foeNear = (at: Point): boolean => {
+    for (const foe of abroad) if (Math.abs(foe.x - at.x) <= 10 && Math.abs(foe.y - at.y) <= 10) return true;
+    return false;
+  };
   for (let i = 0; i < this.folk.length; ++i) {
     const p = this.folk[i];
     if (p.faction !== this.controlFaction) continue;
@@ -132,7 +154,8 @@ export function tick(this: TickTown, dt: number): void {
     // The downed lie still: no needs, work or fighting until tended or dead.
     if (p.downedAt >= 0) continue;
     // A transferred shovel or an older save may leave a road order midway through a delivery or a stroke.
-    if ((p.task === Activity.Roadwork || p.activity === Activity.Roadwork) && !roadShovel(p)) {
+    if (p.race === Race.TreeBorn) noteGearNeed(this, p);
+    if ((p.task === Activity.Roadwork || p.activity === Activity.Roadwork) && !digsRoads(p)) {
       if (p.task === Activity.Roadwork) {
         p.task = Activity.Idle;
         p.taskSite = -1;
@@ -158,6 +181,12 @@ export function tick(this: TickTown, dt: number): void {
     }
     const storageCamp = this.settlementAt(p.position),
       treasury = this.stock(storageCamp);
+    // A tree child has no needs: no meters, shelter, stress, or anything that follows from them.
+    const sprout = p.race === Race.TreeBorn;
+    // Every tree child belongs to the seat, wherever it stands.
+    if (sprout && p.village !== seat) p.village = seat;
+    let stressHandled = false;
+    if (!sprout) {
     this.enforceGuestLodging(p);
     this.refreshShelter(p);
     const asleep = p.activity === Activity.Sleeping && !p.moving() && !p.crossingDoorway(),
@@ -227,8 +256,9 @@ export function tick(this: TickTown, dt: number): void {
       this.killResident(p, starved ? 'Starved' : 'Died of the cold', p.name + (starved ? ' starved to death' : ' died of the cold'));
     }
     if (p.health < f(-0.5)) continue;
-    const stressHandled = this.updateStress(p, dt);
+    stressHandled = this.updateStress(p, dt);
     if (p.faction !== this.controlFaction) continue;
+    }
     if (p.crossingDoorway()) {
       const length = distance(p.entrance, p.threshold),
         step = f(f(this.walkingSpeed(p) * f(dt)) / Math.max(f(0.001), length));
@@ -249,13 +279,18 @@ export function tick(this: TickTown, dt: number): void {
         p.path = [];
       }
     }
-    this.fight(p, dt);
+    // With no foe near, a tree child at work need not look for one.
+    if (
+      !sprout || p.activity === Activity.Fighting || p.task === Activity.Fighting || p.hunting ||
+      targetedDungeon(p) >= 0 || foeNear(p.position)
+    )
+      this.fight(p, dt);
     if (p.activity === Activity.Fighting || p.crossingDoorway()) continue;
     if (isRanchHarvest(p.task)) { advanceRanchHarvest(this as Town, p, dt); continue; }
     if (p.task === Activity.Herding) { advanceHerding(this as Town, p, dt); continue; }
     if (
       p.role === Role.Resident &&
-      (!p.autoMode || (this.awaiting && !odin)) &&
+      (!p.autoMode || this.band.has(p.id)) &&
       p.task === Activity.Idle &&
       !p.ordered &&
       p.activity !== Activity.Leaving &&
@@ -267,13 +302,17 @@ export function tick(this: TickTown, dt: number): void {
       p.activity = p.autoMode ? Activity.Idle : Activity.Holding;
       continue;
     }
-    if (p.role === Role.Resident && p.autoMode && this.time >= p.scheduleAt) {
+    if (p.role === Role.Resident && p.autoMode && !odin && !this.band.has(p.id) && this.time >= p.scheduleAt) {
       p.scheduleAt = this.time + 0.5;
       this.scheduleAutomatic(p);
+      // A tree child that found nothing to do looks again less often, each at its own beat: a hundred idle
+      // ones must not search the land round them every half second.
+      if (sprout && p.task === Activity.Idle && p.activity === Activity.Idle) p.scheduleAt = this.time + 2 + (p.id % 8) * 0.125;
     }
     if (Number(p.activity) === Activity.Fighting || p.crossingDoorway()) continue;
     if (
       !p.moving() &&
+      !sprout &&
       [Activity.Building, Activity.Roadwork, Activity.Working, Activity.Felling, Activity.Mining].includes(
         p.activity,
       ) &&
@@ -285,6 +324,7 @@ export function tick(this: TickTown, dt: number): void {
     if (p.moving()) {
       if (
         !this.titleAutoplay &&
+        !sprout &&
         p.role === Role.Resident &&
         p.autoMode &&
         p.job < 0 &&
@@ -729,16 +769,20 @@ export function tick(this: TickTown, dt: number): void {
         break;
     }
   }
+  tickProbe.lap?.('people');
   if (this.controlFaction === 0) this.advanceNeutralSettlements(dt);
   separatePeople(this, dt);
+  tickProbe.lap?.('separate people');
   if (this.controlFaction === playerFaction) spotVolcano(this);
   if (this.timberEvents.length > 512) this.timberEvents.splice(0, this.timberEvents.length - 512);
   const before = this.folk.length;
-  this.folk = this.folk.filter((p) => p.health >= f(-0.5));
+  let housed = false;
+  this.folk = this.folk.filter((p) => p.health >= f(-0.5) || ((housed ||= p.race !== Race.TreeBorn), false));
   if (this.folk.length !== before) {
     for (const item of this.placed) if (item.owner >= 0 && !this.person(item.owner)) item.owner = -1;
     this.recount();
     this.assignHomes();
-    ++this.changes;
+    // A tree child that is gone owned and lived in nothing: the map, its walk grid and its objects are as they were.
+    if (housed) ++this.changes;
   }
 }

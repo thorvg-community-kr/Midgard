@@ -33,7 +33,6 @@ import { pickSource } from '../../packages/native-renderer/src/world-pick-regist
 import { SceneNode, type PaintNode } from '../../packages/native-renderer/src/paint';
 import { hasHangul, setLocale, translate } from '../../packages/localization/src/index';
 import { godsPhrases } from '../../packages/localization/src/korean/gods';
-import { landmarkDescription } from '../../apps/web/src/native/world-targets';
 
 const day = Town.secondsPerDay;
 /** An open grass settlement with a camp; `altar` adds a finished Altar of Odin, `folk` residents. */
@@ -479,7 +478,7 @@ describe('the gods in Korean', () => {
   it('has Korean for every notice, name and line, in syllables the font carries', () => {
     setLocale('KR');
     try {
-      for (const text of ['Thor', 'Jormungandr', 'Thor has come to Midgard', 'Thor leaves Midgard', landmarkDescription(3)]) {
+      for (const text of ['Thor', 'Jormungandr', 'Thor has come to Midgard', 'Thor leaves Midgard']) {
         expect(hasHangul(translate(text)), text).toBe(true);
         expect(translate(text).match(/[A-Za-z]{2,}/g) ?? [], text).toEqual([]);
       }

@@ -68,16 +68,12 @@ if (wants('assets')) {
   await mkdir(resolve(docsFolder, 'audio'), { recursive: true });
   // AAC plays in every browser; long tracks are cut to a sample with a short fade.
   for (const [from, to, seconds] of [
-    ['sfx/clash_01.ogg', 'clash', 0],
+    ['sfx/combat/edge_rime_01.ogg', 'clash', 0],
     ['sfx/combat/frost_01.ogg', 'frost', 0],
     ['sfx/coins_01.ogg', 'coins', 0],
     ['sfx/saga/giant_fall.ogg', 'giant-fall', 0],
     ['music/dawn/saga_world_tree.ogg', 'world-tree', 40],
     ['music/realm/niflheim_1.ogg', 'niflheim-1', 40],
-    ['voice/maiden/ack_01.ogg', 'maiden', 0],
-    ['voice/huntress/alarm_01.ogg', 'huntress', 0],
-    ['voice/veteran/thanks_01.ogg', 'veteran', 0],
-    ['narration/en/intro_1.ogg', 'narration', 0],
   ])
     ffmpeg([
       '-i',

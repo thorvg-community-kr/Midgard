@@ -6,7 +6,6 @@ import { BuildingProjection, orientModel, splitAngle, type Model } from './build
 import { validateBuildingAsset } from './building-asset';
 import {
   buildingFaces,
-  duskTone,
   FaceStyle,
   Motion,
   softEdge,
@@ -292,17 +291,12 @@ function animation(
       top = Math.min(top, p.y);
       bottom = Math.max(bottom, p.y);
     }
-    const shaded = f32(bottom - top) > 2,
+    // One flat tone a face: both stops of the fill are the face's own colour.
+    const shaded = false,
       color = face.color,
-      channel = (c: number, scale: number) => Math.min(1, f32(f32(c * scale) / 255));
-    // Lit at the top, settling into dusk toward the ground: one soft tone per face.
-    const foot = shaded ? duskTone(color, f32(0.2)) : color,
-      gradient =
-        '[0,' +
-        color.map((c) => fixed(channel(c, shaded ? f32(1.08) : 1))).join(',') +
-        ',1,' +
-        foot.map((c) => fixed(channel(c, 1))).join(',') +
-        ']';
+      channel = (c: number) => Math.min(1, f32(c / 255)),
+      stop = color.map((c) => fixed(channel(c))).join(','),
+      gradient = '[0,' + stop + ',1,' + stop + ']';
     const stroke = face.style === FaceStyle.Outlined ? softEdge(face) : color;
     return {
       gradient,

@@ -1,5 +1,6 @@
-// Opening saga, first half: the void, the slaying of Ymir, and his body shaped into Midgard.
+// Opening saga: the void, the slaying of Ymir, and the giant lying in the sea while his body is told into Midgard.
 // Made with the Aurum FX tool from its hit_spark recipe (Heavy), recoloured to ice and exported as Lottie.
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import giantBlow from './assets/saga/giant-blow.json?raw';
 import { AnimationNode, SceneNode, ShapeNode, type Rgb } from './paint';
@@ -15,8 +16,6 @@ import {
   cloud,
   ease,
   easeIn,
-  boardPicture,
-  easeOut,
   flat,
   frost,
   iceGlint,
@@ -30,12 +29,16 @@ import {
   span,
   stars,
   turn,
-  waves,
-  type SagaArt,
   type SagaPanel,
+  easeOut,
+  waves,
 } from './saga-panel';
 
-const night: Rgb = [18, 18, 40];
+// The void is the palette's void, and the wine red of the sea to come already shows at its edge.
+const abyss = palette.void,
+  wine = palette.sea,
+  night: Rgb = abyss.shade,
+  voidEdge: Rgb = mixTone(abyss.lit, wine.shade, 0.6);
 
 /** Ymir asleep between the frost and the fire, before anything else was. */
 export function voidPanel(): SagaPanel {
@@ -44,7 +47,7 @@ export function voidPanel(): SagaPanel {
     frostBank = new SceneNode(),
     fireBank = new SceneNode(),
     embers = new SceneNode();
-  far.add(backdrop([18, 14, 50], [46, 32, 86])).add(stars(60, 560));
+  far.add(backdrop(abyss.shade, voidEdge)).add(stars(60, 560));
   // Three stars that flicker; everything else holds still. Four long rays and four short ones between them.
   const rays = pen(0, -13);
   for (let k = 1; k < 16; k++) {
@@ -58,7 +61,7 @@ export function voidPanel(): SagaPanel {
       [1320, 110],
       [1130, 300],
     ].map(([x, y]) => {
-      const star = flat([ray], [236, 232, 250]);
+      const star = flat([ray], palette.snow.lit);
       far.add(star);
       return { star, x, y };
     });
@@ -74,7 +77,7 @@ export function voidPanel(): SagaPanel {
           .curve([800, 1100], [-200, 1100])
           .close(),
       ],
-      [56, 40, 92],
+      mixTone(abyss.lit, wine.shade, 0.4),
     ),
   );
   for (const [x, y, w, alpha] of [
@@ -82,7 +85,7 @@ export function voidPanel(): SagaPanel {
     [-320, 740, 760, 190],
     [-200, 840, 560, 230],
   ])
-    frostBank.add(flat(cloud(x, y, w, 150, 5), [78, 74, 132], alpha));
+    frostBank.add(flat(cloud(x, y, w, 150, 5), mixTone(abyss.lit, palette.rimeCrest.shade, 0.35), alpha));
   for (let i = 0; i < 5; i++) {
     const x = 20 + i * 54;
     frostBank.add(flat([lock(x, 960, x + 16, 640 + 130 * scatter(i, 8), 60, -0.03)], rime, 110));
@@ -92,10 +95,10 @@ export function voidPanel(): SagaPanel {
     [1160, 740, 760, 190],
     [1280, 840, 560, 230],
   ])
-    fireBank.add(flat(cloud(x, y, w, 150, 5), [112, 52, 88], alpha));
+    fireBank.add(flat(cloud(x, y, w, 150, 5), mixTone(wine.shade, wine.lit, 0.5), alpha));
   const sparks: ShapeNode[] = [];
   for (let i = 0; i < 12; i++) {
-    const spark = new ShapeNode().appendCircle(0, 0, 2 + 3 * scatter(i, 11)).fill(238, 150, 84, 210);
+    const spark = new ShapeNode().appendCircle(0, 0, 2 + 3 * scatter(i, 11)).fill(...palette.fire.lit, 210);
     sparks.push(spark);
     embers.add(spark);
   }
@@ -144,7 +147,7 @@ export function slayingPanel(): SagaPanel {
     birds = [raven(), raven()].map((bird) =>
       new SceneNode().add(bird.transform([1.6, 0, 0, 0, 1.6, 0, 0, 0, 1])),
     );
-  const sky = new SceneNode().add(backdrop([18, 14, 50], [64, 38, 96])).add(stars(34, 400));
+  const sky = new SceneNode().add(backdrop(abyss.shade, wine.shade)).add(stars(34, 400));
   // Low plum silhouettes behind the fight, and a few embers far to the right.
   sky.add(
     flat(
@@ -156,7 +159,7 @@ export function slayingPanel(): SagaPanel {
           .curve([800, 1100], [-200, 1100])
           .close(),
       ],
-      [70, 44, 100],
+      mixTone(abyss.lit, wine.shade, 0.5),
     ),
   );
   for (const [x, y, w, alpha] of [
@@ -164,10 +167,10 @@ export function slayingPanel(): SagaPanel {
     [180, 640, 600, 170],
     [-300, 700, 700, 210],
   ])
-    sky.add(flat(cloud(x, y, w, 130, 5), [96, 58, 112], alpha));
+    sky.add(flat(cloud(x, y, w, 130, 5), mixTone(wine.shade, wine.lit, 0.3), alpha));
   const sparks: ShapeNode[] = [];
   for (let i = 0; i < 8; i++) {
-    const spark = new ShapeNode().appendCircle(0, 0, 2 + 3 * scatter(i, 61)).fill(238, 150, 84, 200);
+    const spark = new ShapeNode().appendCircle(0, 0, 2 + 3 * scatter(i, 61)).fill(...palette.fire.lit, 200);
     sparks.push(spark);
     sky.add(spark);
   }
@@ -179,7 +182,7 @@ export function slayingPanel(): SagaPanel {
   ymir.scene.remove();
   giant.add(new SceneNode().add(ymir.body).transform(seat));
   // Where the spear goes in, the ice of him splits: wide at the heart of it, kinked, forked.
-  const fissure: Rgb = [50, 56, 104],
+  const fissure: Rgb = abyss.lit,
     cracks: Form = [],
     plates: Form = [];
   for (const [angle, length, kink] of [
@@ -426,20 +429,17 @@ export function slayingPanel(): SagaPanel {
   };
 }
 
-/** The giant lies in the red sea; then the land that was made of him. */
-export function shapingPanel(art?: SagaArt): SagaPanel {
+/**
+ * The giant lies in the red sea while the narrator tells what was made of him. The picture stays on him to the
+ * naming of Midgard: the land itself is shown by the game, which opens out of this picture.
+ */
+export function shapingPanel(): SagaPanel {
   const scene = new SceneNode(),
     fallen = new SceneNode(),
-    // The real world of the game, photographed with its own renderer; open sea shows until it has loaded.
-    picture = new SceneNode(),
-    midgard = new SceneNode().add(backdrop(saga.blood, saga.deepBlood)).add(picture),
-    map = boardPicture(art?.world, picture),
     surf = waves(30, 710, 800, [226, 214, 224], 100),
     shards = new SceneNode(),
     shore = new SceneNode(),
     veil = snowVeil(),
-    // The picture goes dark at the end: the next beat opens like an eye.
-    dark = new ShapeNode().appendRect(-200, -200, 2000, 1300).fill(8, 8, 14),
     ymir = giantHead(),
     tilt = -0.5,
     k = 1.75;
@@ -496,7 +496,7 @@ export function shapingPanel(art?: SagaArt): SagaPanel {
     .add(shards)
     .add(surf)
     .add(shore);
-  scene.add(fallen).add(midgard).add(veil.scene).add(dark);
+  scene.add(fallen).add(veil.scene);
   return {
     scene,
     pose(beat, seconds, at) {
@@ -506,12 +506,6 @@ export function shapingPanel(art?: SagaArt): SagaPanel {
       ymir.sway(seconds, 0.5);
       trio.sway(seconds);
       surf.translate(18 * Math.sin(seconds * 0.5), 0);
-      // His body melts into the land, and the camera only draws slowly back from it.
-      midgard.opacity(alphaOf(span(at, 4.9, 7.2)));
-      // Both the frozen brow and the molten heel enter the frame as the land is named.
-      about(midgard, 800, 450, 1.32 - 0.28 * span(at, 4.9, 11.8));
-      map();
-      dark.opacity(alphaOf(ramp(at, 13.15, 13.8)));
     },
   };
 }

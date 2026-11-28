@@ -419,10 +419,32 @@ export function sortWorldObjects(s: WorldRendererState): void {
   const order = unchanged ? cached.order : orderedPaints(entries);
   if (!unchanged) orderCache.set(s, { entries, order });
   const next = mist ? batchScenery(order, s.view.zoom) : order;
-  if (next.length !== s.objects.children.length || next.some((paint, i) => s.objects.children[i] !== paint)) {
+  if (
+    !s.objects.bands ||
+    next.length !== s.objects.children.length ||
+    next.some((paint, i) => s.objects.children[i] !== paint)
+  ) {
     s.objects.children = next;
+    s.objects.bands = depthBands(s, next);
     s.objects.version++;
   }
+}
+/** World pixels of depth a band of the painter's list holds: two rows of tiles. */
+const bandDepth = 32;
+/**
+ * The band of each object in painter's order, by the depth of its foot and never less than the one before it, so
+ * the bands laid end to end are the order itself. A fight reorders only the bands it stands in.
+ */
+function depthBands(s: WorldRendererState, order: readonly PaintNode[]): { count: number; of: number[] } {
+  const count = Math.ceil(((s.rows.length + 2) * 16) / bandDepth) + 1,
+    of = new Array<number>(order.length);
+  let band = 0;
+  for (let i = 0; i < order.length; i++) {
+    const item = depthItems.get(order[i]);
+    if (item) band = Math.max(band, Math.min(count - 1, Math.floor(item.centerY / bandDepth)));
+    of[i] = band;
+  }
+  return { count, of };
 }
 export const giantFootprint = (g: Giant): Footprint => new Footprint(g.center(), f32(Giant.size / 2), 0);
 export const volcanoFootprint = (v: Volcano): Footprint =>

@@ -190,9 +190,7 @@ export class BrowserHost {
         // editable bridge owns committed text, including dead keys and IMEs.
         if (
           (!editable && !e.metaKey && !e.ctrlKey) ||
-          ((e.metaKey || e.ctrlKey) && ['s', 'o', 'z', 'y'].includes(event.text)) ||
-          // Ctrl/Cmd+1..9 makes a control group; left alone, the browser would switch tabs.
-          ((e.metaKey || e.ctrlKey) && /^Digit[1-9]$/.test(e.code))
+          ((e.metaKey || e.ctrlKey) && ['s', 'o', 'z', 'y'].includes(event.text))
         )
           e.preventDefault();
       },

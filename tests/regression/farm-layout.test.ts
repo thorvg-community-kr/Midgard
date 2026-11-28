@@ -5,7 +5,7 @@ import { Layer, Region, Terrain, makeTile } from '../../packages/engine/src/worl
 import { Activity, AnimalKind, Monster, Person, Role, Calling, Race } from '../../packages/engine/src/person';
 import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure } from '../../packages/engine/src/building-catalog';
-import { area, centroid, contains, distance, overlaps, point } from '../../packages/engine/src/geometry';
+import { Footprint, area, centroid, contains, distance, overlaps, point } from '../../packages/engine/src/geometry';
 import { pastureCapacity, produceCapacity } from '../../packages/engine/src/pasture-geometry';
 import { pastureGate } from '../../packages/engine/src/pasture-roaming';
 import { encodeTown, encodeTownPayload, decodeTown } from '../../packages/engine/src/save-game';
@@ -165,7 +165,11 @@ describe('drawing a livestock pasture', () => {
     expect(route).toHaveBeenCalledTimes(2);
     for (let i = 0; i < 3; ++i) expect(town.pastureLayout(kind, draw).check.ok).toBe(true);
     expect(route).toHaveBeenCalledTimes(2);
+    // Rebuilt from the same ground, the grid is the same and so are its routes.
     town.grid.rebuild(town.world, town.network, town.placed.map(b => b.footprint()));
+    expect(town.pastureLayout(kind, draw).check.ok).toBe(true);
+    expect(route).toHaveBeenCalledTimes(2);
+    town.grid.rebuild(town.world, town.network, [...town.placed.map(b => b.footprint()), new Footprint(point(4.5, 4.5), 0.5, 0)]);
     expect(town.pastureLayout(kind, draw).check.ok).toBe(true);
     expect(route).toHaveBeenCalledTimes(4);
   });

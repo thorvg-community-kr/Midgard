@@ -53,6 +53,8 @@ export enum CombatCue {
   Wave,
   /** A breached dungeon summons its guardian and defenders at its mouth. */
   SiegeHorde,
+  /** A tree child was struck down and is gone. `person` is its id, `amount` its style (`TreeSpecies`), `text` the cause. */
+  SproutLost,
 }
 export interface CombatEvent {
   serial: bigint;
@@ -74,6 +76,8 @@ export interface CombatEvent {
   text: string;
   /** The skill an `Ability` cue is for, else ''. */
   skill: AbilityId | '';
+  /** An `Ability` cue of a skill the player fired by hand; automatic uses leave it out. */
+  byHand?: boolean;
 }
 export enum MonsterRank {
   Grunt,

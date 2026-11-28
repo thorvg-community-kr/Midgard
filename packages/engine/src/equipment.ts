@@ -1,5 +1,7 @@
 import { Product, Resources, Structure, resourceKeys } from './building-catalog';
+import { isOdin } from './odin-identity';
 import { Activity, type Person } from './person';
+import { isTreeBorn, sproutStats } from './sprout-rules';
 import { naturalAttributes, scalingBonus, weaponGrades, type AttackAttribute, type Attributes, type Scaling, type WeaponShape } from './weapon-scaling';
 
 export const inventoryColumns = 4,
@@ -474,6 +476,11 @@ export type HandSlot = 'weapon' | 'tool1' | 'tool2';
 export type HeldItem = ItemSpec & { visual: HeldVisual | null };
 const isHeld = (item: ItemSpec): item is HeldItem => item.visual !== 'basket';
 const handSlot = (slot: EquipmentSlot): slot is HandSlot => slot === 'weapon' || slot === 'tool1' || slot === 'tool2';
+/** The pack's own slots: what lies past them in Odin's inventory is his stock, which nobody carries. */
+export const pack = (person: Person): (ItemStack | null)[] =>
+  person.inventory.length > backpackSize ? person.inventory.slice(0, backpackSize) : person.inventory;
+/** A tree child has no level: whatever it is handed, it can use. */
+const usable = (person: Person, item: ItemSpec): boolean => isTreeBorn(person) || item.minimumLevel <= person.level;
 export function equippedItem(person: Person, slot: HandSlot): HeldItem | null;
 export function equippedItem(person: Person, slot: EquipmentSlot): ItemSpec | null;
 export function equippedItem(person: Person, slot: EquipmentSlot): ItemSpec | null {
@@ -482,7 +489,7 @@ export function equippedItem(person: Person, slot: EquipmentSlot): ItemSpec | nu
   const item = stack ? itemSpec(stack.item) : null;
   return item &&
     stack?.quantity === 1 &&
-    item.minimumLevel <= person.level &&
+    usable(person, item) &&
     item.slots.includes(slot) &&
     (!handSlot(slot) || isHeld(item))
     ? item
@@ -491,10 +498,11 @@ export function equippedItem(person: Person, slot: EquipmentSlot): ItemSpec | nu
 /** Tools a resident carries, equipped or anywhere in the pack, that they are of a level to use. */
 export function carriedTools(person: Person): HeldItem[] {
   const out: HeldItem[] = [];
-  for (const stack of person.inventory) {
-    const item = stack?.quantity === 1 ? itemSpec(stack.item) : null;
-    if (item?.category === 'tool' && item.minimumLevel <= person.level && isHeld(item) && !out.includes(item))
-      out.push(item);
+  // Only the pack: what lies beyond it is Odin's stock, which nobody carries.
+  for (let slot = 0; slot < backpackSize; ++slot) {
+    const stack = person.inventory[slot],
+      item = stack?.quantity === 1 ? itemSpec(stack.item) : null;
+    if (item?.category === 'tool' && usable(person, item) && isHeld(item) && !out.includes(item)) out.push(item);
   }
   return out;
 }
@@ -503,7 +511,7 @@ export function combatItem(person: Person, extraTool?: ItemSpec): HeldItem | nul
   const weapon = equippedItem(person, 'weapon');
   if (weapon) return weapon;
   const tools = carriedTools(person);
-  if (extraTool?.category === 'tool' && extraTool.minimumLevel <= person.level && isHeld(extraTool)) tools.push(extraTool);
+  if (extraTool?.category === 'tool' && usable(person, extraTool) && isHeld(extraTool)) tools.push(extraTool);
   return tools.sort((a, b) => b.attackBonus - a.attackBonus || a.id.localeCompare(b.id))[0] ?? null;
 }
 /** The best tool carried for any of `kinds`, equipped or in the pack; with none, the work goes at `bareHandsRate`. */
@@ -521,9 +529,11 @@ export function toolFor(person: Person, kinds: readonly WorkKind[]): HeldItem | 
   return best;
 }
 export const taskEfficiency = (person: Person, kinds: readonly WorkKind[]): number =>
-  toolFor(person, kinds)?.rate ?? bareHandsRate;
+  sproutRate(person, toolFor(person, kinds)) ?? toolFor(person, kinds)?.rate ?? bareHandsRate;
 /** Road builders use the best shovel they carry, including one in their pack. */
 export const roadShovel = (person: Person): HeldItem | null => toolFor(person, ['digging']);
+/** Whether this one can work on a road at all: a resident needs a shovel, a tree child digs with bare hands if it must. */
+export const digsRoads = (person: Person): boolean => isTreeBorn(person) || !!roadShovel(person);
 export function workItem(person: Person, kind: WorkKind): HeldItem | null {
   if (kind === 'construction' && person.activity === Activity.Roadwork) return roadShovel(person);
   return toolFor(person, [kind]);
@@ -541,7 +551,7 @@ export const carryBonus = (person: Person): number =>
 /** The resident carries this item, or a make of the same kind: 'held' equipped, 'owned' in the pack, 'better' a stronger make. */
 export function ownedMake(person: Person, item: ItemSpec): 'held' | 'owned' | 'better' | '' {
   let found: 'held' | 'owned' | 'better' | '' = '';
-  person.inventory.forEach((stack, index) => {
+  pack(person).forEach((stack, index) => {
     const other = stack ? itemSpec(stack.item) : null;
     if (!other) return;
     if (other.id === item.id) {
@@ -554,7 +564,7 @@ export function ownedMake(person: Person, item: ItemSpec): 'held' | 'owned' | 'b
 }
 /** True when the resident carries nothing of this item's kind, of any make. */
 export const lacksKind = (person: Person, item: ItemSpec): boolean =>
-  !person.inventory.some((stack) => {
+  !pack(person).some((stack) => {
     const other = stack ? itemSpec(stack.item) : null;
     return !!other && (other.id === item.id || (other.tier > 0 && item.tier > 0 && lineOf(other) === lineOf(item)));
   });
@@ -573,6 +583,9 @@ export function combatAttributes(person: Person): Attributes {
 }
 /** Omitting the item uses the same weapon or fallback tool as a real strike. Passing one previews a loadout. */
 export function attackDamage(person: Person, item: ItemSpec | null = combatItem(person)): number {
+  const sprout = sproutStats(person);
+  // A tree child's blow is its own plus the number of what it holds: no level, attribute or scaling.
+  if (sprout) return sprout.blow + (item?.attackBonus ?? 0);
   return baseAttack + (item?.attackBonus ?? 0) + (item?.scaling ? scalingBonus(combatAttributes(person), item.scaling) : 0);
 }
 export const attackReach = (person: Person): number => combatItem(person)?.reach ?? bareReach;
@@ -581,7 +594,13 @@ export const armorProtection = (person: Person): number =>
     0.7,
     equipmentSlots.reduce((total, slot) => total + (equippedItem(person, slot)?.defense ?? 0), 0),
   );
+/** A tree child works at its own bare rate plus what the tool for the work adds over a resident's bare hands. */
+function sproutRate(person: Person, tool: ItemSpec | null): number | null {
+  const sprout = sproutStats(person);
+  return sprout && sprout.work + (tool ? Math.max(0, tool.rate - bareHandsRate) : 0);
+}
 export const workEfficiency = (person: Person, kind: WorkKind): number =>
+  sproutRate(person, workItem(person, kind)) ??
   workItem(person, kind)?.rate ?? (kind === 'construction' && person.activity === Activity.Roadwork ? 0 : bareHandsRate);
 /** Seconds to fell a tree or break a load of stone at `rate`; matches `harvestDuration`. */
 export const harvestSeconds = (rate: number): number => 6 / rate;
@@ -624,7 +643,7 @@ export const stationKinds = (kind: Structure): ItemSpec[] => itemCatalog.filter(
 /** The best make of `item`'s kind in the pack, or null. */
 export function carriedMake(person: Person, item: ItemSpec): ItemSpec | null {
   let best: ItemSpec | null = null;
-  for (const stack of person.inventory) {
+  for (const stack of pack(person)) {
     const other = stack ? itemSpec(stack.item) : null;
     if (other && (other.id === item.id || sameLine(other, item)) && (!best || other.tier > best.tier)) best = other;
   }
@@ -673,7 +692,7 @@ export function inventorySlots(person: Person): readonly InventorySlot[] {
       equipped: [],
       cargo: true,
     },
-    ...person.inventory.map((stack, index) => ({
+    ...person.inventory.slice(0, backpackSize).map((stack, index) => ({
       slot: index + 1,
       item: stack ? itemSpec(stack.item) : null,
       quantity: stack?.quantity ?? 0,
@@ -685,7 +704,7 @@ export function inventorySlots(person: Person): readonly InventorySlot[] {
 export function inventoryRoom(person: Person, id: string): number {
   const item = itemSpec(id);
   return item
-    ? person.inventory.reduce(
+    ? person.inventory.slice(0, backpackSize).reduce(
         (room, stack) =>
           room + (!stack ? item.maximumStack : stack.item === id ? item.maximumStack - stack.quantity : 0),
         0,
@@ -696,7 +715,7 @@ export function addInventory(person: Person, id: string, quantity = 1): boolean 
   const item = itemSpec(id);
   if (!item || !Number.isSafeInteger(quantity) || quantity <= 0 || inventoryRoom(person, id) < quantity)
     return false;
-  for (const stack of person.inventory)
+  for (const stack of person.inventory.slice(0, backpackSize))
     if (stack?.item === id) {
       const added = Math.min(quantity, item.maximumStack - stack.quantity);
       stack.quantity += added;
@@ -711,7 +730,11 @@ export function addInventory(person: Person, id: string, quantity = 1): boolean 
   return true;
 }
 export function validInventory(person: Person): boolean {
-  if (!Array.isArray(person.inventory) || person.inventory.length !== backpackSize) return false;
+  if (!Array.isArray(person.inventory) || person.inventory.length < backpackSize) return false;
+  // Past the pack lies Odin's stock: gear only, counted by item.
+  if (person.inventory.length > backpackSize && !isOdin(person)) return false;
+  for (const stack of person.inventory.slice(backpackSize))
+    if (!stack || itemSpec(stack.item)?.maximumStack !== 1 || !Number.isInteger(stack.quantity) || stack.quantity < 1) return false;
   if (
     !person.equipment ||
     equipmentSlots.some(
@@ -723,7 +746,7 @@ export function validInventory(person: Person): boolean {
     )
   )
     return false;
-  for (const stack of person.inventory) {
+  for (const stack of person.inventory.slice(0, backpackSize)) {
     if (stack === null) continue;
     const item = stack && typeof stack.item === 'string' ? itemSpec(stack.item) : null;
     if (

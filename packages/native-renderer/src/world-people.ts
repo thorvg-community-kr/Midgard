@@ -1,4 +1,9 @@
+import { MonsterRank } from '../../engine/src/combat-events';
 import { isOdin } from '../../engine/src/odin-identity';
+import { isSprout } from '../../engine/src/sprouts';
+import { beginSprouts, endSprouts, moveSprout } from './world-sprouts';
+import { poseOdin } from './world-odin';
+import { odinRest } from './odin-figure';
 import { isRanchHarvest, ranchWorkSeconds } from '../../engine/src/livestock';
 // World agents, articulated action poses, combat feedback and footprints.
 import { Town } from '../../engine/src/town';
@@ -44,8 +49,11 @@ import {
   PersonParts,
   stridePose,
   strideBob,
-  seatHead,
+  settle,
   layDown,
+  showLoad,
+  mark,
+  carriesProp,
   monsterParts,
 } from './world-sprites';
 import { animalBody, animalSprite, poseAnimal } from './wildlife-sprites';
@@ -53,7 +61,6 @@ import { fallSeconds, poseFallenMonster, poseMonster } from './monster-figures';
 import { CombatCue } from '../../engine/src/combat-events';
 import { moodOf } from './person-portrait';
 import { canIdleGesture, idleGesture, animateGesture, IdleGesture } from './idle-gesture';
-import { expressionOf, poseFace } from './likeness-head';
 import { line, opaque } from './vector-paint';
 import { updateBuildingDamage } from './building-damage';
 import {
@@ -89,8 +96,10 @@ import {
 } from './action-motion';
 import { altarArrivals, animatePrayer } from './devotion-effects';
 import { releaseBeast } from './combat-effects';
-import { monsterHeight, poseRank, windupOf } from './monster-rank-look';
+import { lunge, monsterHeight, poseRank, windupOf } from './monster-rank-look';
+import { gateOrder } from '../../engine/src/gate-progression';
 import { afterContact, hitReaction, recoilSeconds } from './hit-response';
+import { worldPhases } from './world-phases';
 const inSight = (s: WorldRendererState, p: { x: number; y: number }) => s.currentVisibility.sample(p) >= 119;
 /** A smith holds a finished weapon up during the last part of its order. */
 const craftLiftSeconds = 1.3;
@@ -142,7 +151,13 @@ export function moveAgents(
   const arrivalTime = s.arrivalSeconds ?? seconds;
   const arrivals = s.sceneView ? undefined : altarArrivals(s, town, arrivalTime);
   for (const figure of s.figures.values()) figure.seen = false;
+  beginSprouts(s);
   for (const person of town.people()) {
+    // A tree child has its own small figure: no look to compare, no kit to pose.
+    if (isSprout(person)) {
+      moveSprout(s, town, person, seconds, view, count, strikes.get(person.id), s.reducedMotion ? undefined : wounds.get(person.id));
+      continue;
+    }
     let figure = s.figures.get(person.id);
     const key = JSON.stringify([
       person.look,
@@ -335,7 +350,7 @@ export function moveAgents(
       collecting = !s.sceneView && gatherDuration
         ? f(Math.sin(Math.PI * clamp(1 - (person.until - town.clock()) / gatherDuration, 0, 1))) : 0;
     const { dx, dy, tint } = hitReaction(town.clock(), outdoors && !s.reducedMotion ? wounds.get(person.id) : undefined);
-    figure.parts.body?.shaded(figure.paint.shade ? undefined : tint);
+    figure.parts.figure?.shaded(figure.paint.shade ? undefined : tint);
     figure.paint.transform([figure.facing, 0, screen.x + dx, 0, 1, screen.y + dy, 0, 0, 1]);
     // A blow makes the figure flinch and settle; nothing else squashes it.
     const elapsed = figure.shown === undefined ? 0 : clamp(seconds - figure.shown, 0, 0.1);
@@ -350,40 +365,8 @@ export function moveAgents(
     figure.squishSpeed = s.sceneView ? 0 : speed;
     figure.shown = seconds;
     figure.shownHealth = person.health;
-    figure.parts.body?.transform([
-      f(1 - figure.squish * 0.6),
-      striding ? f(-0.03) : 0,
-      0,
-      0,
-      f(1 + breath + figure.squish),
-      bob,
-      0,
-      0,
-      1,
-    ]);
-    const sway = s.sceneView
-      ? 0
-      : striding
-        ? -(0.07 + 0.03 * Math.sin(2 * figure.stride - 1))
-        : -0.012 * Math.sin(seconds * 1.1 + person.id);
-    figure.parts.cape?.transform([1, f(sway), f(-sway * figure.parts.capeTop), 0, 1, 0, 0, 0, 1]);
-    if (figure.parts.face && figure.parts.look) {
-      // The face lives: it wears the mood, blinks on its own rhythm and glances aside now and then.
-      const beat = (person.id * 0.618 + (person.look % 97) * 0.013) % 1,
-        every = 3.1 + beat * 2.7,
-        since = (seconds + beat * 9) % every,
-        blink = s.sceneView || since > 0.14 ? 1 : Math.abs(since / 0.07 - 1),
-        gaze = (seconds * 0.5 + beat * 20) % 9,
-        glance = s.sceneView || striding || gaze > 1.3 ? 0 : (beat > 0.5 ? 1 : -1) * 0.035;
-      poseFace(
-        figure.parts.face,
-        (figure.lying ?? 0) > 0.5
-          ? { lids: 0, brow: -0.7, browShown: true }
-          : expressionOf(figure.parts.look, moodOf(person)),
-        blink,
-        glance,
-      );
-    }
+    // A blow rocks the trunk back on its hips and lets it settle.
+    figure.parts.flinch = figure.squish * 1.6;
     figure.parts.shadow?.transform([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     figure.striding = striding;
     figure.paint.opacity(
@@ -391,17 +374,31 @@ export function moveAgents(
     );
     registerPick(figure.paint, {
       ref: { kind: 'person', id: person.id },
-      body: figure.parts.body ? [figure.parts.body] : [],
+      body: figure.parts.figure ? [figure.parts.figure] : [],
       foot: { ...foot },
       ellipse: { rx: 6, ry: 2.6 },
       // Up to the health bar, or the bleed-out ring over a downed body.
-      stand: { above: person.downedAt >= 0 ? 26 : 31, below: 2.6, half: 6 },
+      stand: { above: person.downedAt >= 0 ? 26 : figure.parts.odin ? 38 : 31, below: 2.6, half: figure.parts.odin ? 9 : 6 },
     });
-    figure.parts.alert?.opacity(
-      !person.stressRecovery && (person.stress > f(0.7) || person.food < f(0.15)) ? 255 : 0,
-    );
-    figure.parts.stressRecovery?.opacity(person.stressRecovery ? 255 : 0);
-    figure.parts.affiliation?.opacity(person.faction > 0 ? 255 : 0);
+    if (figure.parts.odin) {
+      // Odin is his own doll: posed here from the same facts, with none of the residents' motions.
+      const down = !s.sceneView && (person.downedAt ?? -1) >= 0,
+        lying = clamp((figure.lying ?? (down ? 1 : 0)) + (down ? 1 : -1) * elapsed * 2.6, 0, 1),
+        foe = person.foe >= 0 ? town.creatureTarget(person.foe) : person.attackPerson >= 0 ? town.person(person.attackPerson) : null;
+      figure.lying = lying;
+      const turn = poseOdin(town, person, figure, figure.parts.odin, {
+        seconds, striding, fighting: fighting && !s.sceneView, strike: s.sceneView ? undefined : strike,
+        aim: foe ? foe.position : strike ? strike.to : null, lying: lying * lying,
+      });
+      if (turn && turn !== figure.facing) {
+        figure.facing = turn;
+        figure.paint.transform([turn, 0, screen.x + dx, 0, 1, screen.y + dy, 0, 0, 1]);
+      }
+      continue;
+    }
+    mark(figure.parts, 'alert', !person.stressRecovery && (person.stress > f(0.7) || person.food < f(0.15)));
+    mark(figure.parts, 'stressRecovery', person.stressRecovery);
+    mark(figure.parts, 'affiliation', person.faction > 0);
     const hammering =
       working && (person.activity === Activity.Building || person.activity === Activity.Roadwork);
     const fittingFrame = buildSite && buildSite.progress >= 1 / 3 && buildSite.progress < 2 / 3;
@@ -488,18 +485,16 @@ export function moveAgents(
       tool = item?.visual === 'basket' ? null : (item?.visual ?? null),
       // A bard plays a phrase standing or strolling, whenever the hands are free.
       strumming =
-        outdoors && handsFree && !weaponReady && !!figure.parts.luteHeld && playing(person, town.clock());
-    showEquipment(figure.parts, tool, materialOf(item), weaponReady && (weapon?.hands ?? 1) === 1);
+        outdoors && handsFree && !weaponReady && figure.parts.look?.prop === 'lyre' && playing(person, town.clock());
+    showEquipment(figure.parts, tool, materialOf(item), weaponReady && (weapon?.hands ?? 1) === 1, handsFree);
     stridePose(figure.parts, figure.stride, striding);
-    if (!striding)
+    if (!striding && !carriesProp(figure.parts))
       animateGesture(
         figure.parts.arms,
         outdoors && handsFree && !weaponReady && canIdleGesture(person)
           ? idleGesture((person.look ^ Math.imul(person.id, 7919)) >>> 0, moodOf(person), seconds)
           : { kind: IdleGesture.None, phase: 0, mirrored: false },
       );
-    figure.parts.lute?.opacity(weaponReady || occupied || strumming ? 0 : 255);
-    figure.parts.luteHeld?.opacity(strumming ? 255 : 0);
     if (tool === 'bow') poseBow(figure.parts, 0);
     figure.parts.arrow?.opacity(0);
     if (!s.sceneView) {
@@ -617,11 +612,22 @@ export function moveAgents(
       carrying = person.carrying > 0 && person.activity !== Activity.Collecting;
     // A loaded back bends the head forward a little.
     if (carrying && striding) figure.parts.nod = 0.06;
-    figure.parts.logs?.opacity(carrying && [Product.Wood, Product.Frostwood].includes(person.carriedProduct) ? 255 : 0);
-    figure.parts.stone?.opacity(carrying && [Product.Stone, Product.IronOre, Product.CinderOre].includes(person.carriedProduct) ? 255 : 0);
-    figure.parts.bones?.opacity(carrying && person.carriedProduct === Product.Bones ? 255 : 0);
-    figure.parts.planks?.opacity(carrying && person.carriedProduct === Product.Planks ? 255 : 0);
-    figure.parts.cutStone?.opacity(carrying && person.carriedProduct === Product.CutStone ? 255 : 0);
+    const borne = person.carriedProduct,
+      sack = job && carried !== Structure.Lumberyard && carried !== Structure.Quarry;
+    showLoad(
+      figure.parts,
+      !carrying
+        ? sack ? 'sack' : null
+        : borne === Product.Wood || borne === Product.Frostwood
+          ? 'logs'
+          : borne === Product.Stone || borne === Product.IronOre || borne === Product.CinderOre
+            ? 'stone'
+            : borne === Product.Bones
+              ? 'bones'
+              : borne === Product.Planks
+                ? 'planks'
+                : borne === Product.CutStone ? 'cutStone' : 'sack',
+    );
     // A downed resident drops onto their back and lies there; revived, they get up as quickly.
     // So does anyone sleeping in the open, only more gently.
     const down = !s.sceneView && (person.downedAt ?? -1) >= 0,
@@ -639,33 +645,34 @@ export function moveAgents(
       showEquipment(figure.parts, null);
       layDown(figure.parts, down ? lying * lying : lying * lying * (3 - 2 * lying));
     }
-    // Every motion above has set the body; now the head takes its place on the neck.
-    seatHead(figure.parts);
-    figure.parts.sack?.opacity(
-      (job && carried !== Structure.Lumberyard && carried !== Structure.Quarry) ||
-        (carrying &&
-          ![Product.Wood, Product.Frostwood, Product.Stone, Product.IronOre, Product.CinderOre, Product.Planks, Product.CutStone, Product.Bones].includes(person.carriedProduct))
-        ? 255
-        : 0,
-    );
+    // Every motion above has posed the figure; now its bones are solved and its parts set.
+    settle(figure.parts);
   }
+  endSprouts(s, town);
   for (const [id, figure] of s.figures) {
     if (figure.seen) continue;
     // The dead lie where they fell for a breath, then fade from the field.
     const record = town.fallen?.find((fallen) => fallen.id === id),
       age = record ? town.clock() - record.at : -1;
+    if (age >= 0 && age < 2.4 && figure.parts.odin) {
+      figure.lying = Math.max(figure.lying ?? 0, clamp(age / 0.4, 0, 1));
+      figure.parts.odin.pose({ ...odinRest(), lie: figure.lying * figure.lying });
+      figure.paint.opacity(lround(f(255 * clamp((2.4 - age) / 0.9, 0, 1))));
+      continue;
+    }
     if (age >= 0 && age < 2.4) {
       clearWorkProps(figure.parts);
       figure.lying = Math.max(figure.lying ?? 0, clamp(age / 0.4, 0, 1));
       showEquipment(figure.parts, null);
       layDown(figure.parts, figure.lying * figure.lying);
-      seatHead(figure.parts);
+      settle(figure.parts);
       figure.paint.opacity(lround(f(255 * clamp((2.4 - age) / 0.9, 0, 1))));
       continue;
     }
     if (figure.row >= 0) s.rows[figure.row].remove(figure.paint);
     s.figures.delete(id);
   }
+  worldPhases.mark?.('people');
   for (const sprite of s.beasts.values()) sprite.seen = false;
   // A horde is posed on fewer frames a second, so its size never sets the frame rate.
   const horde = town.monsters().length,
@@ -680,7 +687,8 @@ export function moveAgents(
           paint:
             beast.animal !== null && beast.animal !== undefined
               ? animalSprite(beast.animal)
-              : agentSprite(look, town.map().dungeons()[beast.lair].kind, beast.rank),
+              : agentSprite(look, town.map().dungeons()[beast.lair].kind, beast.rank,
+                  beast.rank === MonsterRank.Guardian && gateOrder(town).at(-1) === beast.lair),
           row: -1,
           seen: false,
         };
@@ -708,8 +716,8 @@ export function moveAgents(
         walking = beast.path.length > 0 || Math.hypot(moved.x, moved.y) > 0.0001;
       let ahead = beast.path.length ? sub(beast.path[0], beast.position) : moved;
       let facingThreshold = 0.0001;
+      let blow = -1;
       if (rig) {
-        let blow = -1;
         rig.body.transform([1, 0, 0, 0, 1, 0, 0, 0, 1]);
         const period = beast.swingAt >= 0 ? Math.max(0.2, beast.ready - beast.swingAt)
           : breedOf(town.map().dungeons()[beast.lair].kind).pause;
@@ -757,10 +765,11 @@ export function moveAgents(
       const rank = s.sceneView
         ? { sx: 1, sy: 1, dx: 0, dy: 0 }
         : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion);
+      const reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * (beast.giant() ? 7 : 5);
       sprite.paint.transform([
         facing * rank.sx,
         0,
-        screen.x + rank.dx,
+        screen.x + rank.dx + facing * reach,
         0,
         lying * rank.sy,
         screen.y + rank.dy,

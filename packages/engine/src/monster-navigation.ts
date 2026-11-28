@@ -7,7 +7,7 @@ import { MonsterRank } from './combat-events';
 import { contactReach, contactRing, meleeContact, withinWallReach } from './monster-engagement';
 import type { Building } from './town-models';
 import { Structure, isSeat } from './building-catalog';
-import { inRaidedVillage, raidSeat } from './gate-progression';
+import { canFall, inRaidedVillage, raidSeat } from './gate-progression';
 import { add, distance, lerp, point, rotated, scale, sub, type Point } from './geometry';
 import { f32 as f } from './numeric';
 
@@ -163,8 +163,8 @@ function approach(town: TownState, beast: Monster, target: Building, routes?: Ma
   }
   return null;
 }
-function useful(target: Building): boolean {
-  return target.kind !== Structure.Torch && (!isSeat(target.kind) || target.health > f(0.1));
+function useful(town: TownState, target: Building): boolean {
+  return target.kind !== Structure.Torch && (!isSeat(target.kind) || target.health > (canFall(town, target) ? 0 : f(0.1)));
 }
 
 const stalledRaiders = new WeakMap<Monster, { revision: bigint; retry: number }>();
@@ -187,14 +187,14 @@ export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?:
   if (chosen) {
     // The Camp's existing minimum health still applies. Once reached, prefer
     // other damageable buildings, retaining the Camp if none can be reached.
-    const seekAnother = !useful(chosen) && town.time >= beast.ready &&
-      town.placed.some(building => building.id !== chosen.id && useful(building) && inVillage(building));
+    const seekAnother = !useful(town, chosen) && town.time >= beast.ready &&
+      town.placed.some(building => building.id !== chosen.id && useful(town, building) && inVillage(building));
     if (!seekAnother && valid) return;
   }
   const candidates = town.placed.filter(inVillage).sort((a, b) => {
-    if (a.id === chosen?.id && useful(a)) return -1;
-    if (b.id === chosen?.id && useful(b)) return 1;
-    return Number(useful(b)) - Number(useful(a)) || Number(b === seat) - Number(a === seat) ||
+    if (a.id === chosen?.id && useful(town, a)) return -1;
+    if (b.id === chosen?.id && useful(town, b)) return 1;
+    return Number(useful(town, b)) - Number(useful(town, a)) || Number(b === seat) - Number(a === seat) ||
       distance(a.center, beast.position) - distance(b.center, beast.position) || a.id - b.id;
   });
   for (const target of candidates) {

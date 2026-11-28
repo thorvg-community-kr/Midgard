@@ -242,7 +242,6 @@ async function open(width, height, mobile) {
           p.activity = Activity.Fighting;
           p.ready = town.clock() + 0.6;
           this.look(p.position, 6);
-          game.selectPeople([]);
           this.frames(12, 0.05, false);
         },
         Activity,
@@ -303,7 +302,6 @@ try {
   const [a, b] = await page.evaluate(() => probe.founders());
   await page.evaluate(
     ([bench, a]) => {
-      probe.game.selectPeople([a]);
       probe.game.selectBuilding(bench);
       probe.lookBuilding(bench);
     },
@@ -341,7 +339,6 @@ try {
   });
   await page.evaluate(
     ([bench, id]) => {
-      probe.game.selectPeople([id]);
       probe.game.selectBuilding(bench);
     },
     [bench, axeMaker],
@@ -349,7 +346,7 @@ try {
   await frames(6);
   await shot('01-bench-upgrade-offered');
   await click('station-upgrade-stone-axe');
-  // The upgrade goes to the nearest resident with a wooden axe, whoever was selected.
+  // The upgrade goes to the nearest resident with a wooden axe.
   const upgrader = await page.evaluate(
     (bench) => probe.town.people().find((p) => p.craftItem && p.craftWorkshop === bench)?.id ?? -1,
     bench,
@@ -362,9 +359,28 @@ try {
   // 3. A wooden spear from the smithy's Weapons tab.
   const smith = await page.evaluate(() => probe.smithy());
   assert(smith >= 0, 'a smithy stands');
+  // A spear is made once its school stands.
+  await page.evaluate(async () => {
+    const { weaponSchool } = await import('/packages/engine/src/progression-rules.ts');
+    const { itemSpec } = await import('/packages/engine/src/equipment.ts');
+    const t = probe.town,
+      camp = t.camp().center,
+      kind = weaponSchool(itemSpec('wooden-spear'));
+    for (let r = 3; r < 12; r += 0.5)
+      for (let a = 0; a < 24; ++a) {
+        const at = { x: camp.x + r * Math.cos((a * Math.PI) / 12), y: camp.y + r * Math.sin((a * Math.PI) / 12) };
+        if (!t.canPlace(kind, at, 0).ok || !t.place(kind, at, 0)) continue;
+        const school = t.buildings().at(-1);
+        school.progress = 1;
+        school.materials.delivered = school.materials.required.clone();
+        t.changes++;
+        probe.advance(1);
+        return;
+      }
+    throw new Error('No plot for the spear school');
+  });
   await page.evaluate(
     ([smith, b]) => {
-      probe.game.selectPeople([b]);
       probe.game.selectBuilding(smith);
       probe.lookBuilding(smith);
     },
@@ -410,7 +426,6 @@ try {
   const before = await page.evaluate(
     ([bench, b]) => {
       const t = probe.town;
-      probe.game.selectPeople([b]);
       t.orderCraft(b, bench, 'pack-basket');
       probe.advance(60, () => t.person(b).craftProgress > 3);
       return { wood: t.stock().wood, stone: t.stock().stone, held: probe.held(b) };
@@ -453,7 +468,6 @@ try {
   assert.equal(await page.evaluate((id) => probe.fell(id), axeMaker), 1, 'felling with the stone axe');
   await page.evaluate((id) => {
     const p = probe.town.person(id);
-    probe.game.selectPeople([]);
     probe.look(p.position, 6);
     probe.frames(30, 0.05, true);
   }, axeMaker);
@@ -528,7 +542,6 @@ try {
     const t = probe.town;
     probe.equip(id, ['pack-basket']);
     t.person(id).activity = probe.Activity.Idle;
-    probe.game.selectPeople([id]);
     probe.game.rosterOpen = true;
     probe.game.rosterTab = 'units';
     probe.game.rosterSelected = 'units:' + id;

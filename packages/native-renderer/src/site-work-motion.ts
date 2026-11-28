@@ -6,7 +6,8 @@ import { hammerTiming } from '../../engine/src/work-timing';
 import { stand, swing, toolRestAngle } from './action-motion';
 import { handOf, poseArm, reachArm } from './person-arm';
 import { hammerHead, type HeldTool } from './person-equipment';
-import type { PersonParts } from './world-sprites';
+import { intoBody, type PersonParts } from './person-figure';
+import { ensureWorkProps } from './work-motion';
 import { removePiece, workHand, workPiece, type BenchStock } from './work-pieces';
 
 const tau = Math.PI * 2;
@@ -23,6 +24,7 @@ export const sitePhase = (elapsed: number): number => {
 
 /** Dust starts at the contact, travels briefly in an arc, then settles. */
 export function scatterSoil(parts: PersonParts, phase: number, x: number, y: number): void {
+  ensureWorkProps(parts);
   const dust = parts.soilDust,
     t = (phase - 0.5) / 0.36;
   if (!dust) return;
@@ -54,8 +56,8 @@ export function animateSpade(parts: PersonParts, phase: number, looseSoil = true
   const x = at(1) * stature, y = at(2) * stature, angle = at(3), weight = at(4);
   stand(parts, { lean: .025 + .10 * weight, forward: .65 * weight * stature, crouch: .035 + .095 * weight,
     lift: 0, nod: .05 + .12 * weight }, .65);
-  const body = parts.body!.matrix, dy = Math.sin(angle) / body[4], dx = Math.cos(angle) - body[1] * dy;
-  const tipY = (y - body[5]) / body[4], tipX = x - body[2] - body[1] * tipY;
+  const { x: dx, y: dy } = intoBody(parts, point(Math.cos(angle), Math.sin(angle)), true);
+  const { x: tipX, y: tipY } = intoBody(parts, point(x, y));
   const freeLength = 7.4 * stature, grip = 12.6 - freeLength;
   const [back, front] = parts.arms;
   reachArm(front, point(tipX - dx * freeLength, tipY - dy * freeLength), 1, 0, 0);
@@ -219,11 +221,8 @@ export function animateBenchCraft(
     .opacity(255);
 
   // The stock rests on the bench. Reach back from that fixed surface as the worker leans over it.
-  const body = parts.body!.matrix;
-  const atStock = (along: number, above: number): Point => {
-    const y = (holdY + s * along * span - c * above - body[5]) / body[4];
-    return point(holdX + c * along * span + s * above - body[2] - body[1] * y, y);
-  };
+  const atStock = (along: number, above: number): Point =>
+    intoBody(parts, point(holdX + c * along * span + s * above, holdY + s * along * span - c * above));
   if (left.free) reachArm(left, atStock(0.25, 0.35), 1, 0, 0);
   if (hammer) tapStock(parts, atStock(4.9, 1), 1 - load, hammer);
   else reachArm(right, atStock(3.65 + 0.55 * roll, 1.2 + 2 * (1 - load)), 1, 0.12 * roll, 0);

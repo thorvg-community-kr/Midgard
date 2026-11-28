@@ -21,7 +21,7 @@ try {
     response.setHeader('Content-Type', 'text/html');
     response.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><button style="width:200px;height:100px">Enable sound</button><script type="module">
       import { BrowserSoundDevice, prepareNativeAudio, disposeNativeAudio } from '/packages/native-audio/src/browser-audio.ts';
-      import { Ambience, Cue, Sound, VoiceKind, VoiceLine } from '/packages/native-audio/src/sound-types.ts';
+      import { Ambience, Cue, Sound, VoiceLine } from '/packages/native-audio/src/sound-types.ts';
       window.probe={ready:false,events:[],dispose:disposeNativeAudio};
       const device=new BrowserSoundDevice(); probe.device=device;
       const ambience=new Ambience(); ambience.wind=.6; ambience.birds=.5; ambience.woods=.5; ambience.hammering=.4;
@@ -32,7 +32,7 @@ try {
       node.port.postMessage=(message,...rest)=>{probe.events.push(message.kind); return post(message,...rest);};
       const analyser=device.session.context.createAnalyser(); analyser.fftSize=2048; node.connect(analyser); probe.analyser=analyser;
       probe.sample=()=>{const pcm=new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(pcm); return Math.sqrt(pcm.reduce((sum,x)=>sum+x*x,0)/pcm.length);};
-      probe.speak=()=>{const s=new Sound(Cue.Speech); s.voice=VoiceKind.Berserker; s.line=VoiceLine.Ack; s.speaker=0; s.duration=10; device.play(s);};
+      probe.speak=()=>{const s=new Sound(Cue.Speech); s.seed=4711; s.line=VoiceLine.Ack; s.speaker=0; s.duration=10; device.play(s);};
       probe.resume=()=>device.session.context.suspend();
     </script>`);
   };
@@ -68,7 +68,7 @@ try {
     await hammerGate;
     if (!closed) await route.continue();
   });
-  await page.route('**/assets/audio/voice/berserker/ack_01.ogg', async (route) => {
+  await page.route('**/assets/audio/weather/rumble_01.ogg', async (route) => {
     await voiceGate;
     if (!closed) await route.continue();
   });
@@ -107,12 +107,14 @@ try {
   releaseHammer();
   await until('probe.ready');
   await until('probe.sample() > .0001');
-  assert.equal(await read('probe.device.session.library.hasClip("voice/berserker/ack_01")'), false);
+  assert.equal(await read('probe.device.session.library.hasClip("weather/rumble_01")'), false);
   assert.ok(await read(`probe.device.session.library.snapshot().clips.length < ${effectCount}`));
+  // A voiced line is a tone the mixer makes: it plays while a background clip is still on its way.
   await read('probe.speak()');
+  await until('probe.events.includes("play")');
   releaseVoice();
-  await until('probe.device.session.library.hasClip("voice/berserker/ack_01")');
-  await until('probe.events.includes("clips") && probe.events.includes("play")');
+  await until('probe.device.session.library.hasClip("weather/rumble_01")');
+  await until('probe.events.includes("clips")');
   await read('probe.resume()');
   assert.equal(await read('probe.device.session.context.state'), 'suspended');
   await page.touchscreen.tap(70, 50);

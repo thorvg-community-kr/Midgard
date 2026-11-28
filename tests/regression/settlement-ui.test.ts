@@ -41,19 +41,14 @@ import { objectives } from '../../apps/web/src/native/game-objectives';
 import { skyMural } from '../../apps/web/src/native/game-sky-hud';
 import { wakeEveryone, type GameCommandApp } from '../../apps/web/src/native/game-commands';
 import * as input from '../../apps/web/src/native/game-input';
-import { PointerButton, Tool, Order } from '../../packages/engine/src/game-tools';
+import { PointerButton, Tool } from '../../packages/engine/src/game-tools';
 import { actionButton } from '../../apps/web/src/native/hud-actions';
 import {
   worldNameplateBounds,
   paintWorldNameplate,
   worldNameplateStyle,
 } from '../../apps/web/src/native/world-nameplate';
-import {
-  personPanel,
-  personPanelBounds,
-  residentSelection,
-} from '../../apps/web/src/native/game-unit-panel';
-import { unitOrderRail } from '../../apps/web/src/native/unit-orders-card';
+import { openUnitWindow } from '../../apps/web/src/native/unit-window';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 class Pixels {
   constructor(
@@ -111,10 +106,6 @@ function fixture(width = 880, height = 600) {
   const context = new Context(tvg, metrics),
     town = new Town(5, 32),
     app = new GameAppState(town, {} as any, context) as GameHudApp;
-  app.selectPeople = vi.fn();
-  app.toggleAuto = vi.fn();
-  app.commandCard = vi.fn();
-  app.residentSelection = residentSelection.bind(app);
   const controls = vi.spyOn(context, 'control'),
     labels = vi.spyOn(context, 'text');
   canvas.add(context.scene());
@@ -144,7 +135,6 @@ function fixture(width = 880, height = 600) {
       canvas.remove();
       context.dispose();
       app.campResources.dispose();
-      for (const entry of app.dockPortraits.values()) entry.paint.dispose();
       canvas.destroy();
     },
   };
@@ -153,7 +143,7 @@ it.each([
   [360, 740],
   [390, 844],
   [844, 390],
-])('keeps mobile placement and unit actions tappable at %ix%i', (width, height) => {
+])('keeps mobile placement actions tappable at %ix%i', (width, height) => {
   const ui = fixture(width, height);
   try {
     ui.app.touchMode = true;
@@ -181,46 +171,6 @@ it.each([
     ui.context.pointerDown(confirm.x + 10, confirm.y + 10);
     ui.context.pointerUp(confirm.x + 10, confirm.y + 10);
     expect(ui.app.confirmTouchPlacement).toHaveBeenCalledOnce();
-    ui.app.chosen = [ui.town.folk[0].id];
-    ui.app.personPanelBounds = personPanelBounds.bind(ui.app);
-    ui.app.tool = Tool.Select;
-    ui.app.dockView = DockView.Unit;
-    const selected = personPanelBounds.call(ui.app, width, height, true);
-    ui.draw(() => {
-      personPanel.call(ui.app, selected);
-      unitOrderRail(ui.app, width, height);
-    });
-    expect(selected.y + selected.h).toBe(height - 12);
-    const actions = ui.controls.mock.calls.filter(([id]) => id.startsWith('unit/card-'));
-    // Build, and since a finger has no right button: Move, Attack, Hold, Work, in a rail on the right edge.
-    expect(actions.map(([id]) => id)).toEqual([
-      'unit/card-build',
-      'unit/card-move',
-      'unit/card-attack',
-      'unit/card-hold',
-      'unit/card-work',
-    ]);
-    for (const [id, r] of actions) {
-      expect(r.w, id).toBeGreaterThanOrEqual(44);
-      expect(r.h, id).toBeGreaterThanOrEqual(44);
-      expect(r.x, id).toBeGreaterThan(width / 2);
-      expect(r.x + r.w, id).toBeLessThanOrEqual(width - 12);
-      expect(r.y, id).toBeGreaterThanOrEqual(64);
-      expect(r.y + r.h, id).toBeLessThanOrEqual(height - 12);
-      // Above the panel in an upright view, beside it in a low one: never on it.
-      if (height >= 500) expect(r.y + r.h, id).toBeLessThanOrEqual(selected.y);
-      else expect(r.x, id).toBeGreaterThanOrEqual(selected.x + selected.w);
-    }
-    if (width === 390) expect(actions.map(([, r]) => [r.x, r.y])).toEqual([424, 478, 532, 586, 640].map((y) => [320, y]));
-    if (width === 844) expect(actions.map(([, r]) => [r.x, r.y])).toEqual([108, 162, 216, 270, 324].map((y) => [774, y]));
-    // The lit order of an aim stays in the rail while the panel has given way to the cancel dock.
-    ui.app.pending = Order.Attack;
-    ui.app.dockView = DockView.Handle;
-    ui.draw(() => unitOrderRail(ui.app, width, height));
-    const aimed = ui.controls.mock.calls.filter(([id]) => id.startsWith('unit/card-'));
-    expect(aimed.map(([, r]) => [r.x, r.y])).toEqual(actions.map(([, r]) => [r.x, r.y]));
-    expect(ui.labels.mock.calls.find((call) => call[1] === 'Attack')![2]).toEqual(ui.app.theme.accentText);
-    expect(ui.labels.mock.calls.find((call) => call[1] === 'Hold')![2]).toEqual(ui.app.theme.text);
   } finally {
     ui.dispose();
   }
@@ -245,30 +195,6 @@ it('shows village supplies in the bottom Camp inspector without requiring hover 
       expect(r.y).toBeGreaterThanOrEqual(panel.y);
       expect(r.y + r.h).toBeLessThanOrEqual(panel.y + panel.h);
     }
-  } finally {
-    ui.dispose();
-  }
-});
-it('provides a touch-sized Cancel action while a world order is armed', () => {
-  const ui = fixture(390, 844);
-  try {
-    ui.app.touchMode = true;
-    ui.app.pending = Order.Move;
-    ui.app.reducedMotion = () => true;
-    ui.app.animatingUi = () => false;
-    ui.app.buildMenuBounds = buildMenuBounds.bind(ui.app);
-    ui.app.renderDockContent = renderDockContent.bind(ui.app);
-    ui.draw(() => {
-      updateContextDock.call(ui.app, 390, 844);
-      taskbar.call(ui.app, 390, 844);
-    });
-    const cancel = ui.controls.mock.calls.find(([id]) => id === 'command-cancel')![1];
-    expect(cancel.w).toBe(44);
-    expect(cancel.h).toBe(44);
-    expect(ui.context.controlAt(cancel.x + 12, cancel.y + 12)).toBe(true);
-    ui.context.pointerDown(cancel.x + 12, cancel.y + 12);
-    ui.context.pointerUp(cancel.x + 12, cancel.y + 12);
-    expect(ui.app.pending).toBe(Order.None);
   } finally {
     ui.dispose();
   }
@@ -325,7 +251,7 @@ it.each([
     ui.dispose();
   }
 });
-it('keeps mobile quests collapsed and removes their hit shield during placement or commands', () => {
+it('keeps mobile quests collapsed and removes their hit shield during placement', () => {
   const ui = fixture(390, 844);
   try {
     ui.app.touchMode = true;
@@ -339,10 +265,6 @@ it('keeps mobile quests collapsed and removes their hit shield during placement 
     expect(toggle.h).toBe(44);
     expect(ui.labels.mock.calls.some(([, text]) => text.startsWith('Quests '))).toBe(true);
     ui.app.tool = Tool.Camp;
-    ui.draw(() => objectives.call(ui.app, 390, 844, 64));
-    expect(ui.controls.mock.calls.some(([id]) => id === 'objectives-panel')).toBe(false);
-    ui.app.tool = Tool.Select;
-    ui.app.pending = Order.Move;
     ui.draw(() => objectives.call(ui.app, 390, 844, 64));
     expect(ui.controls.mock.calls.some(([id]) => id === 'objectives-panel')).toBe(false);
   } finally {
@@ -389,7 +311,7 @@ it('lists actual lodging visitors without fabricated recruitment offers or a Hir
   }
 });
 
-it('keeps Unit management open while equipping its selected resident without selecting the world', () => {
+it('keeps Unit management open while equipping its selected resident', () => {
   const ui = fixture();
   try {
     const p = ui.town.folk[0];
@@ -399,7 +321,6 @@ it('keeps Unit management open while equipping its selected resident without sel
     addInventory(p, 'shield');
     ui.app.rosterOpen = true;
     ui.app.rosterSelected = `units:${p.id}`;
-    ui.app.chosen = [ui.town.folk[1].id];
     const draw = () => ui.draw(() => rosterPanel.call(ui.app, rosterBounds.call(ui.app, 880, 600)));
     const click = (id: string) => {
       const bounds = ui.controls.mock.calls.find(([key]) => key === id)![1];
@@ -419,8 +340,6 @@ it('keeps Unit management open while equipping its selected resident without sel
     expect(ui.app.equipmentTab).toBe('equipment');
     expect(ui.app.rosterSelected).toBe(`units:${ui.town.folk[1].id}`);
     expect(p.equipment.offhand).toBe(1);
-    expect(ui.app.chosen).toEqual([ui.town.folk[1].id]);
-    expect(ui.app.selectPeople).not.toHaveBeenCalled();
     const worker = ui.town.folk[1], camp = new Building(0, Structure.Camp, point(8, 8), 0, 0);
     const smith = new Building(1, Structure.Weaponsmith, point(14, 12), 0, 0);
     const guild = new Building(2, Structure.Guild, point(18, 12), 0, 0);
@@ -645,7 +564,7 @@ it.each([
       ui.app.dismissBuildDrawer = dismissBuildDrawer.bind(ui.app);
       const draw = () =>
         ui.draw(() =>
-          commandCard.call(ui.app, buildMenuBounds.call(ui.app, width, height, true), 1, true, true),
+          commandCard.call(ui.app, buildMenuBounds.call(ui.app, width, height), 1),
         );
       draw();
       const groups = buildGroups(ui.town);
@@ -687,49 +606,41 @@ it.each([
   },
 );
 
-it.each(['build', 'selection'] as const)(
-  'dismisses the %s panel on an empty-world click without redundant close controls',
-  (kind) => {
-    const ui = fixture(390, 844);
-    try {
-      const app = Object.assign(ui.app, {
-        pointerMove: input.pointerMove.bind(ui.app as any),
-        cancelStroke: input.cancelStroke.bind(ui.app as any),
-        sampleRoad: input.sampleRoad.bind(ui.app as any),
-        press: input.press.bind(ui.app as any),
-        select: input.select.bind(ui.app as any),
-        dismissBuildDrawer: dismissBuildDrawer.bind(ui.app),
-        renderDockContent: renderDockContent.bind(ui.app),
-        commandCard: commandCard.bind(ui.app),
-        rosterPanel: rosterPanel.bind(ui.app),
-        personPanel: personPanel.bind(ui.app),
-      });
-      app.renderer.pick = () => null;
-      app.viewWidth = 390;
-      app.viewHeight = 844;
-      app.dockProgress = 1;
-      app.dockBounds = app.dockTarget = new Rect(12, 480, 366, 352);
-      app.chosen = kind === 'selection' ? [ui.town.folk[0].id] : [];
-      app.rosterOpen = false;
-      app.globalCard = kind === 'build' ? 0 : -1;
-      app.dockView = kind === 'build' ? DockView.Build : DockView.Unit;
-      ui.draw(() => taskbar.call(app, 390, 844));
-      expect(ui.controls.mock.calls.map(([id]) => id)).not.toContain('dock-close');
-      expect(ui.controls.mock.calls.map(([id]) => id)).not.toContain('roster-close');
-      input.pointerDown.call(app as any, 100, 200, PointerButton.Primary);
-      input.pointerUp.call(app as any, 100, 200, PointerButton.Primary);
-      expect(app.rosterOpen).toBe(false);
-      expect(app.card).toBe(-1);
-      expect(app.globalCard).toBe(-1);
-      expect(app.chosen).toEqual([]);
-      expect(app.selected).toBe(-1);
-    } finally {
-      ui.app.dockContent?.dispose();
-      ui.app.dockContent = null;
-      ui.dispose();
-    }
-  },
-);
+it('dismisses the build panel on an empty-world click without redundant close controls', () => {
+  const ui = fixture(390, 844);
+  try {
+    const app = Object.assign(ui.app, {
+      pointerMove: input.pointerMove.bind(ui.app as any),
+      cancelStroke: input.cancelStroke.bind(ui.app as any),
+      sampleRoad: input.sampleRoad.bind(ui.app as any),
+      press: input.press.bind(ui.app as any),
+      dismissBuildDrawer: dismissBuildDrawer.bind(ui.app),
+      renderDockContent: renderDockContent.bind(ui.app),
+      commandCard: commandCard.bind(ui.app),
+      rosterPanel: rosterPanel.bind(ui.app),
+    });
+    app.renderer.pick = () => null;
+    app.viewWidth = 390;
+    app.viewHeight = 844;
+    app.dockProgress = 1;
+    app.dockBounds = app.dockTarget = new Rect(12, 480, 366, 352);
+    app.rosterOpen = false;
+    app.globalCard = 0;
+    app.dockView = DockView.Build;
+    ui.draw(() => taskbar.call(app, 390, 844));
+    expect(ui.controls.mock.calls.map(([id]) => id)).not.toContain('dock-close');
+    expect(ui.controls.mock.calls.map(([id]) => id)).not.toContain('roster-close');
+    input.pointerDown.call(app as any, 100, 200, PointerButton.Primary);
+    input.pointerUp.call(app as any, 100, 200, PointerButton.Primary);
+    expect(app.rosterOpen).toBe(false);
+    expect(app.globalCard).toBe(-1);
+    expect(app.selected).toBe(-1);
+  } finally {
+    ui.app.dockContent?.dispose();
+    ui.app.dockContent = null;
+    ui.dispose();
+  }
+});
 
 it('shows one viewport-clamped pointer tooltip instead of a competing focused tooltip', () => {
   const ui = fixture(390, 844);
@@ -781,26 +692,19 @@ it('uses the dungeon label plate, bold font and gold ink for world nameplates', 
     ui.dispose();
   }
 });
-it('draws fatigue in the selection and roster only for residents who experience it', () => {
+it('draws fatigue in the roster only for residents who experience it', () => {
   const ui = fixture(1280, 800);
   try {
     const person = ui.town.folk[0];
-    ui.app.chosen = [person.id];
     ui.app.rosterTab = 'units';
     ui.app.rosterSelected = 'units:' + person.id;
-    const panels = [
-      () => personPanel.call(ui.app, personPanelBounds.call(ui.app, 1280, 800, true)),
-      () => rosterPanel.call(ui.app, rosterBounds.call(ui.app, 1280, 800)),
-    ];
     for (const race of [Race.Human, Race.God, Race.Giant]) {
       person.race = race;
       person.stress = 0.4;
-      for (const draw of panels) {
-        ui.draw(draw);
-        const labels = ui.labels.mock.calls.map(([, text]) => text);
-        expect(labels.some(text => text.includes('Water '))).toBe(true);
-        expect(labels.some(text => text.includes('Fatigue '))).toBe(race !== Race.God);
-      }
+      ui.draw(() => rosterPanel.call(ui.app, rosterBounds.call(ui.app, 1280, 800)));
+      const labels = ui.labels.mock.calls.map(([, text]) => text);
+      expect(labels.some(text => text.includes('Water '))).toBe(true);
+      expect(labels.some(text => text.includes('Fatigue '))).toBe(race !== Race.God);
     }
   } finally {
     ui.dispose();
@@ -818,11 +722,6 @@ it('keeps overwhelmed player residents in Units while excluding defectors and gu
     expect(
       ui.controls.mock.calls.filter((call) => call[0].startsWith('roster-person-')).map((call) => call[0]),
     ).toEqual([`roster-person-units:${player.id}`]);
-    expect(ui.labels.mock.calls.some((call) => String(call[1]).includes('Exhausted'))).toBe(true);
-    ui.app.chosen = [player.id];
-    ui.draw(() => personPanel.call(ui.app, personPanelBounds.call(ui.app, 880, 600, false)));
-    expect(ui.controls.mock.calls.some((call) => call[0] === 'unit-auto')).toBe(false);
-    expect(ui.app.commandCard).not.toHaveBeenCalled();
     expect(ui.labels.mock.calls.some((call) => String(call[1]).includes('Exhausted'))).toBe(true);
   } finally {
     ui.dispose();
@@ -938,12 +837,10 @@ it('keeps an altar draft across editor visits and applies it once with the final
     draw();
     click('prayer-look-random');
     draw();
-    click('prayer-tab-face');
+    // The picker has no tabs: a part and a dye are each one click on a tile.
+    click('prayer-hair-braid');
     draw();
-    click('prayer-eyes-next');
-    click('prayer-tab-clothing');
-    draw();
-    click('prayer-cloth-tone-3');
+    click('prayer-cloth-moss');
     click('prayer-name');
     const draft = ui.app.prayer!.draft;
     draft.name.value = '';
@@ -968,8 +865,6 @@ it('keeps an altar draft across editor visits and applies it once with the final
     expect(stock.food).toBe(before - 8);
     expect(born).toMatchObject({ name, calling: Calling.Settler, level: 4, customLook: draft.identity().look });
     expect(born.birthStrength + born.birthVitality).toBe(2);
-    expect(ui.app.selectPeople).toHaveBeenCalledWith([born.id]);
-    expect(ui.app.heardChosen).toEqual([born.id]);
     expect(ui.app.prayer).toBeNull();
     expect(ui.app.residentArrival?.person).toBe(born.id);
     expect(ui.town.notices.at(-1)).toBe('Runa joins the settlement');
@@ -1110,7 +1005,7 @@ it('equips the selected real inventory stack through the centered gear grid with
   }
 });
 
-it('opens the centered Unit window from the handle without moving the dock and captures outside taps', () => {
+it('opens the centered Unit window without moving the dock and captures outside taps', () => {
   const ui = fixture();
   try {
     const app = ui.app;
@@ -1118,26 +1013,13 @@ it('opens the centered Unit window from the handle without moving the dock and c
     app.animatingUi = () => false;
     app.buildMenuBounds = () => new Rect(100, 200, 600, 250);
     app.rosterBounds = rosterBounds.bind(app);
-    app.personPanelBounds = personPanelBounds.bind(app);
-    app.selectTool = vi.fn();
     app.viewHeight = 600;
     app.viewWidth = 880;
     app.mouse = point(-1, -1);
     ui.draw(() => updateContextDock.call(app, 880, 600));
     expect(app.dockView).toBe(DockView.Handle);
-    app.mouse = point(440, 579);
-    ui.draw(() => {
-      updateContextDock.call(app, 880, 600);
-      renderDockContent.call(app, app.dockTarget);
-    });
-    expect(app.dockView).toBe(DockView.Menu);
-    expect(ui.controls.mock.calls.map((call) => call[0])).toEqual(
-      expect.arrayContaining(['build-handle', 'unit-roster']),
-    );
-    const r = ui.controls.mock.calls.find((call) => call[0] === 'unit-roster')![1];
-    ui.context.pointerDown(r.x + 10, r.y + 10);
-    ui.context.pointerUp(r.x + 10, r.y + 10);
     const original = { ...app.dockTarget };
+    openUnitWindow(app, ui.town.folk[0]);
     ui.draw(() => {
       updateContextDock.call(app, 880, 600);
       renderDockContent.call(app, app.dockTarget);
@@ -1148,8 +1030,8 @@ it('opens the centered Unit window from the handle without moving the dock and c
     expect(panel.y + panel.h / 2).toBe(300);
     expect(ui.context.inModal()).toBe(true);
     expect(ui.context.focused()).toBe('roster-tab-units');
-    ui.context.pointerDown(r.x + 10, 2);
-    ui.context.pointerUp(r.x + 10, 2);
+    ui.context.pointerDown(450, 2);
+    ui.context.pointerUp(450, 2);
     expect(app.rosterOpen).toBe(false);
   } finally {
     ui.dispose();
@@ -1185,113 +1067,7 @@ it.each([
   }
 });
 
-it('keeps a fixed-size object panel on screen when only viewport height changes', () => {
-  const ui = fixture();
-  try {
-    const app = ui.app;
-    app.reducedMotion = () => true;
-    app.animatingUi = () => false;
-    app.buildMenuBounds = () => new Rect();
-    app.selectedTree = 1;
-    ui.draw(() => updateContextDock.call(app, 880, 800));
-    expect(app.dockTarget.y).toBe(640);
-    ui.draw(() => updateContextDock.call(app, 880, 500));
-    expect(app.dockTarget.y).toBe(340);
-    expect(app.dockBounds.y).toBe(340);
-  } finally {
-    ui.dispose();
-  }
-});
-
-it.each([
-  [1, false],
-  [1, true],
-  [2, false],
-  [2, true],
-] as const)(
-  'sets the orders of a mouse in the title row for %s selected residents, sheltered=%s',
-  (count, sheltered) => {
-    const ui = fixture(1280, 720);
-    try {
-      ui.app.chosen = ui.town.folk.slice(0, count).map((p) => p.id);
-      ui.town.folk[0].inside = sheltered;
-      const panel = personPanelBounds.call(ui.app, 1280, 720, true);
-      ui.draw(() => personPanel.call(ui.app, panel));
-      const byX = (ids: (id: string) => boolean) =>
-          ui.controls.mock.calls.filter(([id]) => ids(id)).sort((a, b) => a[1].x - b[1].x),
-        commands = byX((id) => id.startsWith('unit/card-')),
-        row = byX((id) => id.startsWith('unit/card-') || id === 'unit-workbench' || id === 'unit-management');
-      // With a mouse the right button moves and works: Build, Attack and Hold, indoors or out, and no order row.
-      expect(commands.map(([id]) => id)).toEqual(['unit/card-build', 'unit/card-attack', 'unit/card-hold']);
-      expect(row.map(([id]) => id)).toEqual([
-        'unit/card-build',
-        'unit/card-attack',
-        'unit/card-hold',
-        ...(count === 1 ? ['unit-workbench'] : []),
-        'unit-management',
-      ]);
-      // One line, right-aligned to the panel's margin, with no hole where an opener is missing.
-      for (const [id, bounds] of row) {
-        expect(bounds.y, id).toBe(panel.y + 6);
-        expect(bounds.h, id).toBe(28);
-      }
-      const last = row.at(-1)![1];
-      expect(last.x + last.w).toBe(panel.x + panel.w - 12);
-      const gaps = row.slice(1).map(([, bounds], i) => Math.round(bounds.x - row[i][1].x - row[i][1].w));
-      expect(gaps).toEqual(count === 1 ? [4, 4, 13, 4] : [4, 4, 13]);
-      const content = ui.controls.mock.calls.filter(
-        ([id]) => id.startsWith('pick-person-') || id.startsWith('ability-') || id.startsWith('skill-'),
-      );
-      for (const [id, bounds] of content) expect(bounds.y, id).toBeGreaterThanOrEqual(panel.y + 6 + 27);
-      expect(panel.h).toBe(count === 1 ? 144 : 102);
-    } finally {
-      ui.dispose();
-    }
-  },
-);
-it('folds the panel of a mouse to its title row while an attack is aimed, with the order lit', () => {
-  const ui = fixture(1280, 720);
-  try {
-    const app = ui.app;
-    app.reducedMotion = () => true;
-    app.animatingUi = () => false;
-    app.buildMenuBounds = () => new Rect(100, 200, 600, 250);
-    app.personPanelBounds = personPanelBounds.bind(app);
-    app.personPanel = personPanel.bind(app);
-    app.mouse = point(-1, -1);
-    app.chosen = ui.town.folk.slice(0, 2).map((p) => p.id);
-    app.pending = Order.Attack;
-    ui.draw(() => {
-      updateContextDock.call(app, 1280, 720);
-      app.personPanel(app.dockTarget);
-    });
-    expect(app.dockView).toBe(DockView.Unit);
-    expect([app.dockTarget.x, app.dockTarget.y, app.dockTarget.w, app.dockTarget.h]).toEqual([280, 668, 720, 40]);
-    const attack = ui.controls.mock.calls.find(([id]) => id === 'unit/card-attack')![1];
-    expect(attack.y).toBe(674);
-    expect(attack.y + attack.h).toBeLessThanOrEqual(708);
-    expect(ui.labels.mock.calls.find((call) => call[1] === 'Attack')![2]).toEqual(app.theme.accentText);
-    expect(ui.labels.mock.calls.find((call) => call[1] === 'Build')![2]).toEqual(app.theme.text);
-    expect(ui.controls.mock.calls.some(([id]) => id.startsWith('pick-person-'))).toBe(false);
-    // A selection that takes no orders has no legend, and its aim folds nothing.
-    app.pending = Order.None;
-    ui.town.folk[0].faction = 8;
-    app.chosen = [ui.town.folk[0].id];
-    ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1280, 720, false)));
-    expect(ui.controls.mock.calls.filter(([id]) => /^unit[-/]/.test(id)).map(([id]) => id)).toEqual(['unit-management']);
-  } finally {
-    ui.dispose();
-  }
-});
-
-it.each([
-  [Structure.Weaponsmith, 'none'],
-  [Structure.Weaponsmith, 'foreign'],
-  [Structure.Weaponsmith, 'local'],
-  [Structure.Workbench, 'none'],
-  [Structure.Workbench, 'foreign'],
-  [Structure.Workbench, 'local'],
-] as const)('gives a workshop %s item to a resident of its own camp with %s selection', (kind, selected) => {
+it.each([Structure.Weaponsmith, Structure.Workbench] as const)('gives a workshop %s item to a resident of its own camp', (kind) => {
   const ui = fixture();
   try {
     const first = new Building(0, Structure.Camp, point(5, 5), 0, 0),
@@ -1321,8 +1097,7 @@ it.each([
     expect(ui.town.settlementOf(local)).toBe(10);
     expect(ui.town.settlementOf(smith)).toBe(10);
     ui.app.selected = smith.id;
-    ui.app.chosen = selected === 'none' ? [] : [selected === 'local' ? preferred.id : foreign.id];
-    // The station gives to the nearest of its own camp, whoever is selected and whoever stands at its door.
+    // The station gives to the nearest of its own camp, whoever stands at its door.
     const made = kind === Structure.Weaponsmith ? 'wooden-sword' : 'wooden-axe';
     expect(ui.town.craftOffers(smith.id).find((offer) => offer.item.id === made)).toMatchObject({ who: local, reason: '' });
     ui.draw(() => inspector.call(ui.app, new Rect(100, 100, 620, 420), true));

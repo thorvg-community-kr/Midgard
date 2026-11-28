@@ -31,9 +31,9 @@ export interface NoticeFeed {
   town?: { days: number; isTitleAutoplay(): boolean };
 }
 const trouble =
-  /(is down and bleeding out|was killed| has died|starved to death|died of the cold|destroyed|wrecked|tore up|No one returned|casts the fallen party|is overwhelmed|no harvest|leaves, unhappy|turned the offering away|will come |will raid Camp #|^Defenders pour out of |needs food for winter|^A guardian has emerged|stores are full|in sight for the|^Raid)/,
+  /(is down and bleeding out|was killed| has died|starved to death|died of the cold|destroyed|wrecked|tore up|No one returned|casts the fallen party|is overwhelmed|no harvest|leaves, unhappy|turned the offering away|will come |will raid Camp #|tonight\.$|^The night’s wave sets out|^Defenders pour out of |needs food for winter|^A guardian has emerged|stores are full|in sight for the|^Raid)/,
   welcome =
-    /( is finished$| is repaired$| crafted |joins the settlement|reached level |beaten off|is slain|has fallen$| sealed \(\d+\/\d+\)$|^Unlocked|^Quest complete|grew into|merged into|back on their feet|has taken the oath|raised the |upgraded the |is laid$|paved with stone$|is mended$|ready for sowing|feels ready)/;
+    /( is finished$| is repaired$| crafted |joins the settlement|reached level |beaten off|is slain|has fallen$| purified \(\d+\/\d+\)$|^Unlocked|^Quest complete|grew into|merged into|back on their feet|has taken the oath|raised the |upgraded the |is laid$|paved with stone$|is mended$|ready for sowing|feels ready)/;
 export const noticeKind = (text: string): NoticeKind =>
   trouble.test(text) ? 'danger' : welcome.test(text) ? 'good' : 'info';
 const live = (feed: NoticeFeed, now: number): Notice[] => feed.noticeFeed.filter((n) => now < n.until);
@@ -94,6 +94,7 @@ export function noticeToast(
   height: number,
   lift = 0,
   right = width - 12,
+  ceiling = 0,
 ): void {
   const c = app.context,
     t = app.theme,
@@ -105,7 +106,10 @@ export function noticeToast(
   shown.forEach((notice, index) => {
     const fromNewest = shown.length - 1 - index,
       w = Math.min(560, f32(right - 12), Math.max(280, f32(c.textWidth(notice.text, 13, true) + 62))),
-      rest = f32(base - (fromNewest + 1) * stripHeight - fromNewest * gap),
+      rest = f32(base - (fromNewest + 1) * stripHeight - fromNewest * gap);
+    // Over a tall panel the older strips would reach the top bar: they wait in the Log instead.
+    if (rest < ceiling) return;
+    const
       // A new strip rises into place; the ones above make room.
       y = c.animate(`notice/y/${notice.id}`, rest, 0.18),
       age = now - notice.from,

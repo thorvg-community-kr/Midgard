@@ -15,8 +15,6 @@ import { Tool } from '../../packages/engine/src/game-tools';
 import { advanceClearing, canClear, clearMarkOf, keepClear, markClear } from '../../packages/engine/src/town-clearing';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { inspector } from '../../apps/web/src/native/game-hud';
-import { worldObjectPanel } from '../../apps/web/src/native/game-selection-panel';
-import { rememberCrew } from '../../apps/web/src/native/clear-order-hud';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { press } from '../../apps/web/src/native/game-input';
 import { Traffic } from '../../packages/engine/src/traffic';
@@ -267,18 +265,18 @@ describe('activities as seen in the world', () => {
     addInventory(p, 'wooden-mallet');
     const mark = markClear(town, 'building', site.id, [p.id]).mark!;
     expect(p.moving()).toBe(true);
-    expect(see().parts.hammer!.alpha).toBe(0);
+    expect(see().parts.hammer).toBeNull();
     for (let i = 0; i < 400 && mark.done === 0; i++) town.advance(0.05);
     expect(mark.done).toBeGreaterThan(0);
     const worker = see();
-    expect(worker.parts.hammer!.alpha).toBe(255);
-    expect(worker.parts.toolHeads.hammer!.wood.alpha).toBe(255);
+    expect(worker.parts.hammer).not.toBeNull();
+    expect(worker.parts.propKey).toBe('hammer:wood');
     const before = worker.parts.arms[1].turn.elbow;
     town.advance(0.25);
     expect(see().parts.arms[1].turn.elbow).not.toBeCloseTo(before, 3);
     keepClear(town, 'building', site.id);
-    expect(see().parts.hammer!.alpha).toBe(0);
-    expect(worker.parts.soilDust!.alpha).toBe(0);
+    expect(see().parts.hammer).toBeNull();
+    expect(worker.parts.soilDust?.alpha ?? 0).toBe(0);
   });
   it('serves food at the door and water at the well, with empty hands on approach and indoors', () => {
     const town = world(),
@@ -292,30 +290,29 @@ describe('activities as seen in the world', () => {
     p.food = 0.1;
     const eaten = town.economy(p.village).today.eaten;
     expect(town.eat(p)).toBe(true);
-    expect(see().parts.bread!.alpha).toBe(0);
+    expect(see().parts.bread?.alpha ?? 0).toBe(0);
     for (let i = 0; i < 400 && p.food < 0.9; ++i) town.advance(0.05);
     const diner = see().parts;
     expect(diner.bread!.alpha).toBe(255);
-    expect(diner.sword!.alpha).toBe(0);
+    expect(diner.sword).toBeNull();
     expect(town.economy(p.village).today.eaten).toBe(eaten + 1);
     p.hydration = 0.1;
     expect(town.drink(p)).toBe(true);
-    expect(see().parts.bread!.alpha).toBe(0);
-    expect(diner.cup!.alpha).toBe(0);
+    expect(see().parts.bread?.alpha ?? 0).toBe(0);
+    expect(diner.cup?.alpha ?? 0).toBe(0);
     for (let i = 0; i < 400 && p.hydration < 0.9; ++i) town.advance(0.05);
-    expect(see().parts.cup!.alpha).toBe(255);
-    expect(diner.sword!.alpha).toBe(0);
-    expect(diner.luteHeld!.alpha).toBe(0);
+    expect(see().parts.cup?.alpha ?? 0).toBe(255);
+    expect(diner.sword).toBeNull();
     p.inside = true;
     for (const doorway of [0.4, 1]) {
       p.doorway = doorway;
-      expect(see().parts.cup!.alpha).toBe(0);
+      expect(see().parts.cup?.alpha ?? 0).toBe(0);
       expect(diner.bread!.alpha).toBe(0);
     }
     p.inside = false;
     p.doorway = 0;
     town.orderMove([p.id], point(20, 24));
-    expect(see().parts.cup!.alpha).toBe(0);
+    expect(see().parts.cup?.alpha ?? 0).toBe(0);
   });
 });
 type TestApp = GameHudApp & GameAppState;
@@ -358,7 +355,6 @@ function hud(width = 1024, height = 768) {
       canvas.update().render();
     },
     building: () => inspector.call(app, panel),
-    objects: () => worldObjectPanel.call(app, panel),
     click(id: string) {
       const found = controls.mock.calls.find((call) => call[0] === id);
       if (!found) throw new Error(`Missing control ${id}`);
@@ -381,9 +377,8 @@ describe('the Clear button in the inspector', () => {
     const ui = hud();
     try {
       const { app, town } = ui,
-        a = resident(town, 0),
+        a = resident(town, 0, point(22, 23), true),
         b = tent(town);
-      rememberCrew(app, [a.id]);
       app.selected = b.id;
       ui.draw(ui.building);
       expect(ui.text()).toContain('Clear it');
@@ -431,31 +426,6 @@ describe('the Clear button in the inspector', () => {
       ui.dispose();
     }
   });
-  it('fields and roads show it in the object panel', () => {
-    const ui = hud();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0);
-      const outline = [point(14, 24), point(17, 24), point(17, 27), point(14, 27)];
-      const field = plot(town, outline);
-      app.selectedObjects = [{ kind: 'field', id: field.id }];
-      app.renderer.selectionGeometry = () => ({ bounds: { x: 0, y: 0, w: 10, h: 10 } }) as never;
-      rememberCrew(app, [a.id]);
-      ui.draw(ui.objects);
-      ui.click('clear-target');
-      ui.draw(ui.objects);
-      ui.click('clear-target');
-      expect(clearMarkOf(town, 'field', field.id)!.crew).toEqual([a.id]);
-      const path = [sharpAnchor(point(21.2, 20)), sharpAnchor(point(24.4, 20))];
-      expect(town.buildRoad(path)).toBe(true);
-      const road = town.network.list.at(-1)!;
-      app.selectedObjects = [{ kind: 'road', id: road.id }];
-      ui.draw(ui.objects);
-      expect(ui.control('clear-target')).toBeDefined();
-    } finally {
-      ui.dispose();
-    }
-  });
   it('touch: a full-size target at 390 wide', () => {
     const ui = hud(390, 844);
     try {
@@ -475,10 +445,9 @@ describe('the Clear button in the inspector', () => {
     const ui = hud();
     try {
       const { app, town } = ui,
-        a = resident(town, 0),
+        a = resident(town, 0, point(22, 23), true),
         b = tent(town);
       app.tool = Tool.Demolish;
-      app.crew = [a.id];
       app.cursor = { ...b.center };
       const game = app as unknown as Parameters<typeof press>[0] & { cueAt: () => void };
       game.cueAt = vi.fn();

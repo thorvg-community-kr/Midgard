@@ -26,7 +26,8 @@ export interface MonsterKind {
   pace: number;
   /** Frames a standing pose is held (default 3). Slow breathing needs few poses; beating wings need every one. */
   idleHold?: number;
-  dress(id: number, rank: MonsterRank): MonsterDress;
+  /** `whole` is the guardian of the last place, the thought itself: the fullest profile. */
+  dress(id: number, rank: MonsterRank, whole?: boolean): MonsterDress;
 }
 /** A stable 0..1 number per creature, so a pack is not a row of twins. */
 export function monsterTrait(id: number, salt: number): number {

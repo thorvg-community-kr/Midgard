@@ -1,7 +1,7 @@
 import { availableRanchHand, leadLivestock, orderRanchHarvest } from './livestock';
 import { canControl } from './faction';
 import type { Town } from './town';
-import { Person, Role, Activity } from './person';
+import { Person, Race, Role, Activity } from './person';
 import { Building } from './town-models';
 import { Structure } from './building-catalog';
 import { add, distance, normalized, point, rotated, scale, sub } from './geometry';
@@ -9,10 +9,10 @@ import { f32 as f } from './numeric';
 import { healthCap } from './resident-wounds';
 import type { Road } from './road-network';
 import { dangerNear } from './town-tick';
+import { outScouting, scoutForSites } from './sprout-scouting';
 import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, waitingForAutoWork } from './automatic-work';
 
 export function orderAutomatic(this: Town, ids: number[]): void {
-  this.commanded();
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
     p.autoMode = true;
@@ -90,7 +90,8 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   if (p.hydration < f(.1) && (directWork || p.recoveringHealth || p.recoveringRest || p.health < f(.4)) &&
       this.placed.some(b => b.built() && b.kind === Structure.Well && this.settlementOf(b) === this.settlementOf(p)) &&
       this.drink(p)) return true;
-  if (p.health < f(.4)) p.recoveringHealth = true;
+  // A tree child never withdraws to mend: it has no bed and no wounds.
+  if (p.health < f(.4) && p.race !== Race.TreeBorn) p.recoveringHealth = true;
   if (p.rest < f(.2) && !awake) p.recoveringRest = true;
   // Nobody sets out for bed while a raid is on or a foe is near; the wounded still withdraw.
   const abed = p.activity === Activity.Sleeping && p.inside,
@@ -178,12 +179,17 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     return this.resumeOrder(p);
   }
   if (p.task !== Activity.Idle) { p.task = Activity.Idle; p.taskSite = -1; p.tree = -1; p.path = []; p.activity = Activity.Idle; }
+  if (outScouting(this, p)) return true;
   if (!this.titleAutoplay && p.rest >= f(.2) && this.startHarvest(p, p.position, 5)) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
   // Keep an existing wander route until its destination; reevaluation never
   // creates a fresh random waypoint every half second.
   if (p.moving() || this.time < p.until) return true;
+  if (p.race === Race.TreeBorn && scoutForSites(this, p)) {
+    p.activity = Activity.Idle;
+    return true;
+  }
   const home = this.building(p.home), seat = this.camp(this.settlementOf(p)),
     anchor = home?.door() ?? seat?.door() ?? this.world.camp();
   p.activity = Activity.Idle; p.until = this.time + 3;

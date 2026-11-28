@@ -7,6 +7,20 @@ import { workEfficiency } from './equipment';
 export const harvestTiming = { duration: 6, period: 0.9, impact: 0.6 } as const;
 export const harvestDuration = (person: Person, stone = false): number =>
   harvestTiming.duration / workEfficiency(person, stone ? 'mining' : 'woodcutting');
+/** The length of the felling or mining under way, or 0. */
+export function activeHarvestDuration(person: Person): number {
+  return !person.moving() &&
+    !person.crossingDoorway() &&
+    (person.activity === Activity.Felling || person.activity === Activity.Mining)
+    ? harvestDuration(person, person.activity === Activity.Mining)
+    : 0;
+}
+export function retimeHarvest(person: Person, time: number, before: number): void {
+  if (!before) return;
+  // Gear changes the rate of the unfinished work, not how much was completed.
+  person.until = time + (Math.max(0, person.until - time) * activeHarvestDuration(person)) / before;
+}
+
 /** Keep the first contact at the usual time and fit whole swings up to the instant the tree or rock gives way. */
 export function harvestSwingPeriod(duration: number): number {
   const span = duration - harvestTiming.impact;

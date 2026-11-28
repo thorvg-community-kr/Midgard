@@ -1,9 +1,9 @@
-// Native SoundBoard mixer, with SDL device ownership moved to the browser host.
+// The game's mixer. It runs on the audio thread; the browser host only feeds it.
 import { f32 as f, clamp } from '../../engine/src/numeric';
-import { Ambience, Cue, Sound, isOfferingCue } from './sound-types';
+import { Ambience, Cue, Sound, VoiceLine, isOfferingCue } from './sound-types';
 import { Clip, MusicStream, SoundLibrary, sounds, onsets } from './sound-library';
-import { voiceSample } from './spoken-voice';
-import { EffectManager } from './effect-manager';
+import { EffectManager, crowdCue } from './effect-manager';
+import { ToneState, odinCall, rallyCall, rallyVoice, tonePhrase, voiceOfLine } from './tone-voice';
 import { Score } from './music-score';
 import { animalCallWindows, workClipWindows, offeringClipWindows, cueClips, swarmBedPrefix } from './sound-catalog';
 import { ambient, voice, clipEnd, effectDuration, type Voice, type Stereo } from './sound-synthesis';
@@ -24,14 +24,49 @@ const rate = 44100,
   stingDuck = f(0.45),
   stingSeconds = 2.5,
   duckFall = f(1 / f(rate * f(0.3))),
-  duckRise = f(1 / f(rate * f(1.5)));
-const stingCue = (cue: Cue) => cue === Cue.DenFall || cue === Cue.BroodBreak || cue === Cue.WaveHorn || cue === Cue.Fall,
+  duckRise = f(1 / f(rate * f(1.5))),
+  // The blows share one bus. It gives way to a rally call and to the cry of someone falling, and it is rounded
+  // off softly where a flurry would pass its ceiling.
+  hushTo = 0.4,
+  hushFall = 1 / (rate * 0.03),
+  hushRise = 1 / (rate * 0.4),
+  busKnee = 0.5,
+  busCeiling = 0.8,
+  masterKnee = 0.85;
+/** `x` unchanged up to `knee`, then eased toward `ceiling`, which it never passes. */
+export function softLimit(x: number, knee: number, ceiling: number): number {
+  const size = Math.abs(x);
+  if (size <= knee) return x;
+  const room = ceiling - knee;
+  return Math.sign(x) * (knee + room * Math.tanh((size - knee) / room));
+}
+/** The sounds that must come through a fight: the rally call and someone going down or dying. */
+const carries = (sound: Sound): boolean =>
+  sound.cue === Cue.RallyCall ||
+  sound.cue === Cue.OdinCall ||
+  sound.cue === Cue.Downed ||
+  (sound.cue === Cue.Speech && (sound.line === VoiceLine.Fall || sound.line === VoiceLine.Death));
+const stingCue = (cue: Cue) =>
+    cue === Cue.DenFall || cue === Cue.BroodBreak || cue === Cue.WaveHorn || cue === Cue.DuskHorn || cue === Cue.Fall,
   interfaceCue = (cue: Cue) =>
-    isOfferingCue(cue) || [Cue.Click, Cue.Order, Cue.Place, Cue.Refuse, Cue.Open, Cue.Notice].includes(cue),
+    isOfferingCue(cue) ||
+    [Cue.Click, Cue.Order, Cue.Place, Cue.Refuse, Cue.Open, Cue.Notice, Cue.StockOpen, Cue.StockClose].includes(cue),
   thunderCue = (cue: Cue) => cue >= Cue.ThunderCrack && cue <= Cue.ThunderRumble;
 function makeVoice(sound: Sound, age = 0, token = 0n): Voice {
   const angle = f(f(clamp(sound.pan, -1, 1) + 1) * f(0.7853982));
   return {
+    tone:
+      sound.cue === Cue.Speech || sound.cue === Cue.SproutVoice
+        ? {
+            state: new ToneState(sound.seed),
+            voice: voiceOfLine(sound.line, sound.seed),
+            notes: tonePhrase(sound.line, sound.seed, sound.take),
+          }
+        : sound.cue === Cue.RallyCall
+          ? { state: new ToneState(7), voice: rallyVoice, notes: rallyCall }
+          : sound.cue === Cue.OdinCall
+            ? { state: new ToneState(11), voice: rallyVoice, notes: odinCall }
+            : undefined,
     sound: { ...sound },
     age: f(age),
     token,
@@ -55,7 +90,8 @@ export class SoundBoard {
   private fadeSamples = 48510;
   private voices: Voice[] = [];
   private active: Voice[] = [];
-  private effects = new EffectManager((line, voice, take) => voiceSample(line, voice, take).frames);
+  private effects = new EffectManager();
+  private hush = 1;
   private pending: MusicStream | null = null;
   private music: MusicStream | null = null;
   private fading: MusicStream | null = null;
@@ -141,8 +177,6 @@ export class SoundBoard {
     this.voices.push(v);
   }
   private pick(sound: Sound): { clip: Clip; rate: number } {
-    if (sound.cue === Cue.Speech)
-      return { clip: voiceSample(sound.line, sound.voice, sound.take), rate: sound.pitch };
     const groups = cueClips[sound.cue];
     if (!groups?.length) return { clip: new Clip(), rate: 1 };
     const next = () => {
@@ -299,6 +333,7 @@ export class SoundBoard {
         if (track && got < count) this[key] = null;
         return ending;
       };
+      const hushing = this.active.some((v) => v.age >= 0 && carries(v.sound));
       const ending = decode('music', this.tune),
         fadingEnding = decode('fading', this.tuneFading);
       for (let i = first; i < first + count; ++i) {
@@ -323,7 +358,8 @@ export class SoundBoard {
         );
         ease('chopPan');
         this.level.music = f(this.level.music + f(f(goal.music - this.level.music) * swell));
-        const frame: Stereo = { left: 0, right: 0 };
+        const frame: Stereo = { left: 0, right: 0 },
+          blows: Stereo = { left: 0, right: 0 };
         ambient.call(this, frame);
         if (goal.music > 0 || this.level.music > f(0.001)) {
           const tune: Stereo = { left: 0, right: 0 };
@@ -379,12 +415,14 @@ export class SoundBoard {
                   ? 1
                   : clamp(f(f(f(1.6) - v.age) / f(0.01)), 0, 1),
             sample = tail > 0 ? f(f(f(voice.call(this, v) * tail) * v.sound.gain) * release) : 0;
-          frame.left = f(frame.left + f(sample * v.left));
-          frame.right = f(frame.right + f(sample * v.right));
+          const bus = crowdCue(v.sound.cue) ? blows : frame;
+          bus.left = f(bus.left + f(sample * v.left));
+          bus.right = f(bus.right + f(sample * v.right));
           v.age = f(v.age + f(1 / rate));
         }
-        out[2 * i] = clamp(frame.left, -1, 1);
-        out[2 * i + 1] = clamp(frame.right, -1, 1);
+        this.hush += (hushing ? hushTo - this.hush : 1 - this.hush) * 4 * (hushing ? hushFall : hushRise);
+        out[2 * i] = softLimit(frame.left + softLimit(blows.left * this.hush, busKnee, busCeiling), masterKnee, 1);
+        out[2 * i + 1] = softLimit(frame.right + softLimit(blows.right * this.hush, busKnee, busCeiling), masterKnee, 1);
         this.clock += 1 / rate;
       }
       if (this.fading && this.fadingLevel <= 0) this.fading = null;
@@ -402,7 +440,7 @@ export class SoundBoard {
       if (!this.effects.active(v.token)) return false;
       const ended =
         v.weatherRelease >= thunderReleaseFrames ||
-        (v.sound.cue === Cue.Speech
+        (v.sound.cue === Cue.Speech || v.sound.cue === Cue.SproutVoice
           ? v.age >= v.sound.duration
           : v.clip.frames
             ? v.age >= clipEnd(v.sound.cue, v.clip, v.rate)

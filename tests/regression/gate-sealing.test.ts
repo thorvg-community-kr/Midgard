@@ -102,7 +102,7 @@ describe('branching progression', () => {
     expect(goals[currentGoal(town, GoalBranch.Saga)].title).toBe('Lead a party of three');
     town.chronicle.largestParty = 3;
     expect(goals[currentGoal(town, GoalBranch.Saga)].title).toBe('Slay a dungeon guardian');
-    expect(goals.at(-1)!.title).toBe('Seal every gate');
+    expect(goals.at(-1)!.title).toBe("Lay Ymir's thought to rest");
   });
 });
 

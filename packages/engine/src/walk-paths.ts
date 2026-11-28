@@ -175,8 +175,38 @@ export class WalkGrid {
         }
         return candidate;
     }
+    /** What the last rebuild read: the tiles' walking ground, the passage cells and the roads. */
+    private ground = { tiles: null as unknown[] | null, low: 0, high: 0, passage: null as unknown, drifts: -1, roads: '' };
+    /** True when a rebuild would read exactly what the last one read: most changes to a town move nothing walkable. */
+    private unchanged(map: WorldMap, roads: RoadNetwork, sameWalls: boolean): boolean {
+        let low = 0x811c9dc5 | 0,
+            high = 0x2545f491 | 0;
+        const tiles = map.tiles;
+        for (let i = 0; i < tiles.length; ++i) {
+            const tile = tiles[i], value = tile.terrain | (tile.trees ? 256 : 0) | (tile.quarried ? 512 : 0);
+            low = Math.imul(low ^ value, 0x01000193);
+            high = Math.imul(high ^ value ^ (low >>> 13), 0x85ebca6b);
+        }
+        const passage = map.passageCells;
+        if (passage) {
+            for (const cell of passage.deepSnow) low = Math.imul(low ^ (cell + 1024), 0x01000193);
+            high = Math.imul(high ^ passage.basaltCell, 0x85ebca6b);
+        }
+        let road = '';
+        for (const segment of roads.segments()) {
+            const r = roads.road(segment.road);
+            road += `${segment.road}:${segment.a.x},${segment.a.y},${segment.b.x},${segment.b.y},${r?.built ?? -1},${r?.wear ?? -1},${r?.paved ? 1 : 0};`;
+        }
+        for (const segment of roads.builtSegments()) road += `${segment.road}:${segment.a.x},${segment.a.y},${segment.b.x},${segment.b.y}|`;
+        const last = this.ground,
+            same = sameWalls && last.tiles === tiles && last.low === low && last.high === high && last.passage === passage &&
+                last.drifts === (passage?.deepSnow.size ?? -1) && last.roads === road;
+        this.ground = { tiles, low, high, passage, drifts: passage?.deepSnow.size ?? -1, roads: road };
+        return same;
+    }
     rebuild(map: WorldMap, roads: RoadNetwork, buildings: readonly Footprint[] = []): void {
         const sameShape = this.columns === map.width() && this.rows === map.height(), sameWalls = sameShape && this.obstacles.length === buildings.length && this.obstacles.every((f, i) => equal(f.center, buildings[i].center) && f.half === buildings[i].half && f.angle === buildings[i].angle);
+        if (this.unchanged(map, roads, sameWalls)) return;
         if (!sameWalls) this.obstacles = buildings.map(b => new Footprint({ ...b.center }, b.half, b.angle));
         this.columns = map.width();
         this.rows = map.height();

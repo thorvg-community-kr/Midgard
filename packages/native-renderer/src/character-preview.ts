@@ -5,7 +5,7 @@ import type {
 } from '../../native-editors/src/character-editor';
 import { characterPortraitPlacement, hairFitAnchors } from './character-assets';
 import { portraitBackdrop, type PortraitBackdrop } from './portrait-background';
-import { personPortrait, moodOf } from './person-portrait';
+import { figureView, personPortrait, moodOf } from './person-portrait';
 import { WebCanvasAdapter } from './webcanvas-adapter';
 import type { PaintNode } from './paint';
 const fromEditor = (b: EditorBackdrop): PortraitBackdrop => ({
@@ -37,6 +37,7 @@ export function createCharacterPreview(tvg: ThorVGNamespace): CharacterPreviewRe
     },
     portrait: (person, width, height, b, look) =>
       owned(personPortrait(person, moodOf(person), width, height, fromEditor(b), look)),
+    figure: (person, look, width, height, view) => owned(figureView(person, look, width, height, view)),
     portraitPlacement: characterPortraitPlacement,
     hairFitAnchors,
   };

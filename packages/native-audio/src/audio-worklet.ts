@@ -2,6 +2,7 @@
 import { SoundBoard, Playback } from './sound-board';
 import { sounds, type MusicTrack, type LoadedClip } from './sound-library';
 import type { Sound, Ambience } from './sound-types';
+import { cueSignature } from './cue-signature';
 declare class AudioWorkletProcessor {
   readonly port: MessagePort;
   constructor();
@@ -31,7 +32,7 @@ class NativeMixer extends AudioWorkletProcessor {
         for (const clip of data.clips) sounds.setClip(clip.name, clip.pcm, clip.rate);
         for (const row of data.tracks) sounds.setMusic(row.name, row.track);
         this.board = new SoundBoard();
-        this.port.postMessage({ kind: 'ready' });
+        this.port.postMessage({ kind: 'ready', signature: cueSignature });
         return;
       }
       if (data.kind === 'clips') {

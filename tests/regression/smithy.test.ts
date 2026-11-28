@@ -234,7 +234,7 @@ describe('what each station level makes', () => {
     expect(town.stationNeeds(smith.id).map((r) => r.text)).toEqual([
       'Complete Sawmill',
       'Complete Stoneworks',
-      'Seal a dungeon',
+      'Purify a dungeon',
       'Needs 8 residents',
     ]);
     // The bench's iron level waits for a smithy that works stone.
@@ -406,6 +406,8 @@ describe('saving station levels', () => {
     holdIn(town, a, 'wooden-club', 'weapon');
     expect(town.orderCraft(a.id, smith.id, 'mace')).toBe(true);
     for (let i = 0; i < 2000 && a.craftProgress < 1; ++i) step(town);
+    // A load puts anyone who was left stopped back to work; the round trip is of a town where nobody is.
+    for (const p of town.folk) if (!p.ordered) p.autoMode = true;
     const encoded = encodeTown(town),
       loaded = decodeTown(encoded, (map) => new Town(map, 32, false, true));
     expect(encoded.startsWith('GoldFantasy-save\n13000000')).toBe(true);
@@ -498,7 +500,6 @@ function panel(town: Town, width = 1024, height = 900) {
   const app = new GameAppState(town, {} as never, context) as GameHudApp;
   app.selectTool = vi.fn();
   app.selectBuilding = vi.fn();
-  app.selectPeople = vi.fn();
   app.reducedMotion = () => true;
   const controls = vi.spyOn(context, 'control'),
     labels = vi.spyOn(context, 'text');
@@ -534,12 +535,11 @@ function panel(town: Town, width = 1024, height = 900) {
 }
 describe('the station panel', () => {
   it('shows the level, what the next one makes and costs and the upgrade button, and lists nothing a higher level makes', () => {
-    const { town, bench, a, c } = fixture(),
+    const { town, bench, a } = fixture(),
       ui = panel(town);
     try {
       Object.assign(town.stock(), new Resources(0, 30, 30));
-      // The nearest free resident does the upgrade, not the selected one.
-      ui.app.chosen = [c.id];
+      // The nearest free resident does the upgrade.
       ui.draw(bench);
       expect(ui.words()).toEqual(
         expect.arrayContaining([
@@ -606,7 +606,7 @@ describe('the station panel', () => {
       ui.dispose();
     }
   });
-  it('names who gets each item whatever is selected, fades a kind everyone carries, and never lists a make that waits', () => {
+  it('names who gets each item, fades a kind everyone carries, and never lists a make that waits', () => {
     const { town, smith, a, b, c } = fixture(),
       ui = panel(town);
     try {
@@ -614,8 +614,7 @@ describe('the station panel', () => {
       Object.assign(town.stock(), new Resources(0, 30, 30));
       for (const p of [a, b, c]) addInventory(p, 'wooden-sword');
       addInventory(c, 'wooden-club');
-      // The smithy stands nearest Dag, then Bryn, then Asa: selecting Asa changes nothing.
-      ui.app.chosen = [a.id];
+      // The smithy stands nearest Dag, then Bryn, then Asa.
       ui.draw(smith);
       expect(recipeOffer(town, smith, itemSpec('wooden-sword')!)).toMatchObject({ action: 'none', mark: 'Everyone has one' });
       expect(recipeOffer(town, smith, itemSpec('wooden-club')!)).toMatchObject({ action: 'craft', who: b, reason: '' });
@@ -635,7 +634,6 @@ describe('the station panel', () => {
       expect(ui.control('station-cancel-wooden-club')?.[3]).toBe(true);
       // The level-2 smithy lists nothing of iron, for anyone.
       smith.variant = levelVariant(2);
-      ui.app.chosen = [];
       ui.draw(smith);
       for (const hidden of ['Needs a level 3 smithy', 'Iron sword', 'Mail armor', 'Iron helmet'])
         expect(ui.words(), hidden).not.toContain(hidden);

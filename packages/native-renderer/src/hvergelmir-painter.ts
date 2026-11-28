@@ -1,3 +1,4 @@
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { add, sub, scale, lerp, project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { Layer } from '../../engine/src/world-types';
@@ -11,24 +12,21 @@ function filled(points: Point[], color: Rgba): ShapeNode {
   fill(shape, color);
   return shape;
 }
-const ledges: Rgb[] = [
-    [174, 123, 120],
-    [106, 51, 66],
-    [62, 28, 43],
-    [36, 20, 31],
-    [22, 13, 21],
-  ],
+// The spring's throat steps down from the surf of the blood sea into the void.
+const { sea, surf, snow, wild } = palette,
+  pit = palette.void;
+const ledges: Rgb[] = [surf.lit, sea.lit, sea.shade, mixTone(sea.shade, pit.shade, 0.5), pit.shade],
   walls: Rgb[] = [
-    [137, 81, 87],
-    [84, 38, 52],
-    [47, 22, 36],
-    [27, 17, 26],
-    [15, 10, 14],
+    mixTone(surf.lit, sea.lit, 0.5),
+    mixTone(sea.lit, sea.shade, 0.5),
+    mixTone(sea.shade, pit.shade, 0.3),
+    mixTone(sea.shade, pit.shade, 0.75),
+    pit.shade,
   ];
-const frost: Rgb = [201, 177, 173],
-  cornice: Rgb = [226, 205, 192],
-  icicle: Rgb = [211, 184, 181],
-  mist: Rgb = [219, 191, 183];
+const frost: Rgb = mixTone(snow.lit, wild.lit, 0.45),
+  cornice: Rgb = mixTone(snow.lit, wild.lit, 0.2),
+  icicle: Rgb = mixTone(snow.lit, wild.lit, 0.35),
+  mist: Rgb = mixTone(snow.lit, wild.lit, 0.3);
 export function paintHvergelmir(ornaments: SceneNode, map: WorldMap): void {
   const spring = map.hvergelmir(),
     lake = (p: Point) =>
@@ -71,7 +69,7 @@ export function paintHvergelmir(ornaments: SceneNode, map: WorldMap): void {
     shaft.add(filled(ring(f(share - f(0.02)), f(sink + f(tall * f(0.06)))), opaque(walls[step])));
   }
   shaft.add(
-    glow(add(middle, { x: 0, y: f(tall * f(0.5)) }), f(wide * f(0.2)), f(tall * f(0.18)), [192, 78, 70], 60),
+    glow(add(middle, { x: 0, y: f(tall * f(0.5)) }), f(wide * f(0.2)), f(tall * f(0.18)), sea.lit, 60),
   );
   const overhang = new ShapeNode(),
     icicles = new ShapeNode();

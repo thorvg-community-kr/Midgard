@@ -2,12 +2,13 @@ import { Person, Activity } from '../../engine/src/person';
 import { Mood } from '../../engine/src/person-look';
 export { Mood } from '../../engine/src/person-look';
 import { likenessOf } from '../../engine/src/character-cast';
-import { equippedItem } from '../../engine/src/equipment';
 import { f32 } from '../../engine/src/numeric';
 import { SceneNode, ShapeNode } from './paint';
-import { drawBust } from './calling-bust';
-import { wardrobeOf } from './calling-garments';
-import { drawHead, expressionOf, headdressRise, portraitFinish } from './likeness-head';
+import { PersonParts, personSprite } from './person-figure';
+import { palette } from '../../content/src/midgard-palette';
+import type { Likeness } from '../../engine/src/likeness';
+/** The camera's zoom when a game opens on a desktop. */
+export const usualZoom = 1.4;
 import { portraitBackground, type PortraitBackdrop } from './portrait-background';
 export function moodOf(p: Person): Mood {
   if (p.activity === Activity.Sleeping && !p.moving() && !p.crossingDoorway()) return Mood.Asleep;
@@ -26,41 +27,63 @@ export function moodName(mood: Mood): string {
     ''
   );
 }
+/** A person's portrait: the same kit figure as in the world, drawn large and framed on the head and shoulders. */
 export function personPortrait(
   person: Person,
-  mood: Mood,
+  _mood: Mood,
   width: number,
   height: number,
   backdrop: PortraitBackdrop,
   look = likenessOf(person),
 ): SceneNode {
   const frame = new SceneNode().add(portraitBackground(backdrop, width, height)),
-    // What is really worn shows here as it does on the street figure.
-    dress = wardrobeOf(person),
-    gear = equippedItem(person, 'head')?.id,
-    armour = equippedItem(person, 'body')?.id,
-    head = drawHead(
-      look,
-      portraitFinish,
-      expressionOf(look, mood),
-      gear === 'cap' || gear === 'helmet' ? gear : null,
-      person.calling,
-      dress.odin,
-    ),
-    bust = drawBust(
-      look,
-      dress,
-      portraitFinish,
-      armour === 'leather-armor' || armour === 'mail-armor' ? armour : null,
-      true,
-    ),
-    figure = new SceneNode().add(bust.back).add(head.back).add(bust.front).add(head.front),
-    // The head fills most of the frame; the shoulders carry the calling.
-    crown = headdressRise(person.calling, gear),
-    scale = Math.min(f32(width * 0.335), f32(height * 0.262), crown > 0 ? height * 0.46 / crown : Infinity);
-  figure.transform([scale, 0, f32(width * f32(0.5)), 0, scale, f32(height * f32(0.47)), 0, 0, 1]);
+    parts = new PersonParts(),
+    figure = personSprite(person, parts, look),
+    wear = parts.look!.headgear,
+    // The widest thing on the head sets the scale: Odin's brim, a hood, or the bare head.
+    span = wear === 'hat' ? 23 : wear === 'hood' || wear === 'seerCap' ? 17.5 : 15.5,
+    tall = wear === 'seerCap' ? 19 : wear === 'hat' ? 18 : 15.5,
+    scale = Math.min(width / span, height / tall) / parts.look!.stature,
+    eye = (wear === 'seerCap' ? -17.4 : wear === 'hat' ? -16.6 : -15.2) * parts.look!.stature;
+  // Nothing of the ground belongs in a portrait.
+  parts.shadow?.opacity(0);
+  if (parts.odin) {
+    // Odin's doll is in world units: the brim is 22 wide and his eye stands 25 above his feet.
+    const fit = Math.min(width / 24, height / 21);
+    figure.transform([fit, 0, f32(width * 0.5 - 1.5 * fit), 0, fit, f32(height * 0.52 + 25 * fit), 0, 0, 1]);
+  } else
+  figure.transform([scale, 0, f32(width * 0.5 - 0.6 * scale), 0, scale, f32(height * 0.5 - eye * scale), 0, 0, 1]);
   frame.add(figure);
   const r = f32(Math.min(width, height) * f32(0.035));
   frame.clip(new ShapeNode().appendRect(0, 0, width, height, r, r));
+  return new SceneNode().add(frame);
+}
+
+/**
+ * The kit figure for a look being chosen: `head` frames the head alone for a slot tile, `whole` fits the whole
+ * figure, `world` stands it on grass at the usual zoom so a choice is judged at the size it is played at.
+ */
+export function figureView(
+  person: Person,
+  look: Likeness,
+  width: number,
+  height: number,
+  view: 'head' | 'whole' | 'world',
+): SceneNode {
+  const frame = new SceneNode(),
+    parts = new PersonParts(),
+    figure = personSprite(person, parts, look),
+    k = parts.look!.stature;
+  if (view === 'head') {
+    const scale = Math.min(width, height) / 15 / k;
+    parts.shadow?.opacity(0);
+    figure.transform([scale, 0, f32(width / 2 - 0.3 * scale * k), 0, scale, f32(height * 0.52 + 15.6 * scale * k), 0, 0, 1]);
+  } else {
+    const scale = view === 'world' ? usualZoom : Math.min(height / 30, width / 26) / k;
+    if (view === 'world') frame.add(new ShapeNode().appendRect(0, 0, width, height).fill(...palette.land.lit));
+    figure.transform([scale, 0, f32(width * 0.46), 0, scale, f32(height * (view === 'world' ? 0.8 : 0.9)), 0, 0, 1]);
+  }
+  frame.add(figure);
+  frame.clip(new ShapeNode().appendRect(0, 0, width, height, 3, 3));
   return new SceneNode().add(frame);
 }

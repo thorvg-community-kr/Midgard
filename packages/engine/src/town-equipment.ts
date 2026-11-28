@@ -6,13 +6,16 @@ import { canControl } from './faction';
 import { add, distance, normalized, point, rotated, scale, sub, type Point } from './geometry';
 import type { Building } from './town-models';
 import { resourceAmount, resourceBundle } from './construction-materials';
-import { harvestDuration } from './work-timing';
+import { activeHarvestDuration, retimeHarvest } from './work-timing';
 import { TownState } from './town-state';
 import { Boon, boon, boonRules } from './gate-boons';
 import { levelVariant, stationLevel, stationStep } from './craft-stations';
 import { craftOrder, orderCost, orderItem, orderSeconds, stationOrder, upgradeOrder, type CraftOrder } from './craft-orders';
 import { completedFacility, deedCount, type UnlockRequirement } from './settlement-progression';
 import { weaponSchool } from './progression-rules';
+import { addStock, heldGear, madeToolDeed, madeWeaponDeed, restock, stockCount, stockRows, takeStock } from './odin-stock';
+import { isTreeBorn } from './sprout-rules';
+import { treeBornGame } from './sprouts';
 import {
   addInventory,
   aMake,
@@ -24,10 +27,12 @@ import {
   isCraftStation,
   isShield,
   inventoryRoom,
+  itemCatalog,
   itemSpec,
   lineOf,
   madeFrom,
   nextMake,
+  pack,
   productItem,
   stationKinds,
   upgradeCost,
@@ -36,19 +41,6 @@ import {
   type EquipmentSlot,
   type ItemSpec,
 } from './equipment';
-
-function activeHarvestDuration(person: Person): number {
-  return !person.moving() &&
-    !person.crossingDoorway() &&
-    (person.activity === Activity.Felling || person.activity === Activity.Mining)
-    ? harvestDuration(person, person.activity === Activity.Mining)
-    : 0;
-}
-function retimeHarvest(person: Person, time: number, before: number): void {
-  if (!before) return;
-  // Gear changes the rate of the unfinished work, not how much was completed.
-  person.until = time + (Math.max(0, person.until - time) * activeHarvestDuration(person)) / before;
-}
 
 export function equipItem(
   this: Town,
@@ -286,9 +278,9 @@ export function stationNeeds(this: Town, stationId: number): UnlockRequirement[]
       text: levelReason(next.station.kind, next.station.level),
       done: this.stationLevelIn(next.station.kind, village) >= next.station.level,
     });
-  if (next.floors) out.push({ text: 'Seal a dungeon', done: deedCount(this, 'floors') >= next.floors });
+  if (next.floors) out.push({ text: 'Purify a dungeon', done: deedCount(this, 'floors') >= next.floors });
   if (next.residents)
-    out.push({ text: 'Needs ' + next.residents + ' residents', done: this.population() >= next.residents });
+    out.push({ text: 'Needs ' + next.residents + (treeBornGame(this) ? ' tree children' : ' residents'), done: this.population() >= next.residents });
   return out;
 }
 /** Why `personId` cannot take an order at the station now, before materials; '' when they can. */
@@ -341,7 +333,7 @@ function missingWeaponSchool(town: Town, item: ItemSpec): Structure | undefined 
 /** The pack slot (1-based) holding the make this resident would turn into `target`, the equipped one first; 0 with none. */
 export function upgradeSource(p: Person, target: ItemSpec): number {
   let found = 0;
-  p.inventory.forEach((stack, index) => {
+  pack(p).forEach((stack, index) => {
     const item = stack ? itemSpec(stack.item) : null;
     if (!item || upperTier(item)?.id !== target.id) return;
     const worn = equipmentSlots.some((slot) => p.equipment[slot] === index + 1);
@@ -460,6 +452,105 @@ export function craftOffers(this: Town, workshopId: number): CraftOffer[] {
   }
   return out;
 }
+/** Tools of work the tree children do not do: nothing of theirs is made for the stock. */
+const residentsWork = new Set(['farming', 'watering', 'reaping']);
+const forStock = (item: ItemSpec): boolean =>
+  item.category !== 'resource' && item.huntBonus <= 0 && !item.work.some((kind) => residentsWork.has(kind));
+/** Tree children of the station's settlement who work (they do not follow Odin), nearest the station first. */
+function stockMakers(town: Town, workshop: Building, withOrdered = false): Person[] {
+  return town.stationFolk(workshop).filter((p) => isTreeBorn(p) && !town.band.has(p.id) && (withOrdered || !ordered(p)));
+}
+/** One item of a make that `target` is made from: from the stock first, else out of a tree child's hands. */
+export function stockSource(town: Town, target: ItemSpec): { item: ItemSpec; holder: Person | null } | null {
+  const below = itemCatalog.filter((item) => upperTier(item)?.id === target.id);
+  for (const item of below) if (stockCount(town, item.id) > 0) return { item, holder: null };
+  for (const p of town.folk) {
+    if (!isTreeBorn(p) || p.health <= 0) continue;
+    const item = heldGear(p).find((held) => below.includes(held));
+    if (item) return { item, holder: p };
+  }
+  return null;
+}
+/** What one order at a station gives Odin's stock. */
+export interface StockOffer {
+  item: ItemSpec;
+  /** The make it is made from; null for a first make, which is made new. */
+  from: ItemSpec | null;
+  /** How many of it the settlement has: lying in the stock, and in hands. */
+  stock: number;
+  hands: number;
+  /** Orders of it under way at this station. */
+  making: number;
+  /** The tree child who would make it; null with nobody free. */
+  who: Person | null;
+  /** Why it cannot be ordered now; '' when it can. */
+  reason: string;
+}
+/** What a crafter cannot gather, mine, saw, cut or smelt for an order: it must lie in the stores. */
+const ungathered = ['gold', 'food', 'mana', 'water', 'hides'] as const;
+/**
+ * A tree-born game's station: one row a make it can make now, for Odin's stock. Only the first make of a kind is
+ * made new; every better make is one item of the make below it, made better.
+ */
+export function stockOffers(this: Town, workshopId: number): StockOffer[] {
+  const workshop = this.building(workshopId);
+  if (!workshop || !workshop.built() || !isCraftStation(workshop.kind)) return [];
+  const level = stationLevel(workshop),
+    rows = stockRows(this),
+    makers = stockMakers(this, workshop),
+    busy = stockMakers(this, workshop, true).filter((p) => ordered(p) && p.craftWorkshop === workshopId),
+    treasury = this.stock(this.settlementOf(workshop)),
+    out: StockOffer[] = [];
+  for (const first of stationKinds(workshop.kind)) {
+    if (!forStock(first)) continue;
+    for (let item: ItemSpec | null = first; item && item.stationLevel <= level; item = first.material === 'bone' ? null : upperTier(item)) {
+      const from = madeFrom(item),
+        row = rows.find((r) => r.item.id === item!.id),
+        who = makers[0] ?? null,
+        cost = from ? upgradeCost(item) : item.cost;
+      out.push({
+        item,
+        from,
+        stock: row?.stock ?? 0,
+        hands: row?.hands ?? 0,
+        making: busy.filter((p) => orderItem(p.craftItem)?.id === item!.id).length,
+        who,
+        reason:
+          from && !stockSource(this, item)
+            ? `Needs one ${from.name}`
+            : !who
+              ? nobodyFree
+              : from
+                ? // A make made better gathers, mines and smelts what it lacks, as a resident's does; only what
+                  // cannot be gathered must lie in the stores.
+                  ungathered.some((key) => treasury[key] < cost[key])
+                  ? 'Not enough settlement materials'
+                  : ''
+                : !craftCovered(treasury, who, cost, this.craftHelpers(who, workshop))
+                  ? 'Not enough settlement materials'
+                  : '',
+      });
+    }
+  }
+  return out;
+}
+/** Orders one item for Odin's stock: the nearest free tree child walks to the station and makes it. */
+export function orderStockCraft(this: Town, workshopId: number, itemId: string): boolean {
+  const offer = this.stockOffers(workshopId).find((o) => o.item.id === itemId),
+    workshop = this.building(workshopId);
+  if (!offer?.who || offer.reason || !workshop) return false;
+  return placeOrder(this, offer.who, workshop, offer.from ? upgradeOrder(itemId) : itemId);
+}
+/** Drops the newest order of an item at a station. Nothing was paid. */
+export function cancelStockCraft(this: Town, workshopId: number, itemId: string): boolean {
+  const workshop = this.building(workshopId),
+    maker = workshop
+      ? stockMakers(this, workshop, true)
+          .filter((p) => ordered(p) && p.craftWorkshop === workshopId && orderItem(p.craftItem)?.id === itemId)
+          .sort((a, b) => a.craftProgress - b.craftProgress)[0]
+      : null;
+  return !!maker && this.cancelCraft(maker.id);
+}
 /** Orders `itemId` for the settlement: whoever `craftOffers` names walks to the station and makes it. */
 export function orderSettlementCraft(this: Town, workshopId: number, itemId: string): boolean {
   const offer = this.craftOffers(workshopId).find((o) => o.open && o.item.id === itemId);
@@ -469,7 +560,7 @@ export function orderSettlementCraft(this: Town, workshopId: number, itemId: str
 export function stationUpgrader(this: Town, workshopId: number): Person | null {
   const workshop = this.building(workshopId);
   if (!workshop || !isCraftStation(workshop.kind)) return null;
-  const folk = this.stationFolk(workshop),
+  const folk = treeBornGame(this) ? stockMakers(this, workshop, true) : this.stationFolk(workshop),
     free = folk.filter((p) => !ordered(p));
   return (
     folk.find((p) => ordered(p) && p.craftWorkshop === workshopId && craftOrder(p.craftItem)?.kind === 'station') ??
@@ -553,9 +644,8 @@ export function cancelCraft(this: Town, personId: number): boolean {
   if (!p || p.health <= 0 || !canControl(p, this.controlFaction) || p.task !== Activity.Crafting || !p.craftItem)
     return false;
   const name = this.orderName(p);
-  this.commanded();
   this.finishCraftOrder(p);
-  if (name) this.notify(`${p.name} stopped making the ${name}`);
+  if (name) this.notify(isTreeBorn(p) ? `Order dropped: ${name}` : `${p.name} stopped making the ${name}`);
   ++this.changes;
   return true;
 }
@@ -574,7 +664,7 @@ function orderValid(town: Town, p: Person, workshop: Building | null, order: Cra
     craftsAt(order.item, workshop.kind) &&
     missingWeaponSchool(town, order.item) === undefined &&
     stationLevel(workshop) >= order.item.stationLevel &&
-    (order.kind === 'make' || upgradeSource(p, order.item) > 0)
+    (order.kind === 'make' || (isTreeBorn(p) ? !!stockSource(town, order.item) : upgradeSource(p, order.item) > 0))
   );
 }
 /** Missing goods are calculated again after every trip. Another resident can supply them in the meantime. */
@@ -723,7 +813,7 @@ export function advanceCrafting(this: Town, p: Person, dt: number): void {
   const stock = this.stock(this.settlementOf(workshop)),
     cost = orderCost(order, workshop.kind)!,
     helpers = this.craftHelpers(p, workshop);
-  if (!craftCovered(stock, p, cost, helpers) || (order.kind === 'make' && !outputFits(this, p, workshop, order.item))) {
+  if (!craftCovered(stock, p, cost, helpers) || (order.kind === 'make' && !isTreeBorn(p) && !outputFits(this, p, workshop, order.item))) {
     if (!supplyUpgrade(this, p, workshop, order)) p.until = this.time + 1;
     return;
   }
@@ -734,12 +824,34 @@ export function advanceCrafting(this: Town, p: Person, dt: number): void {
   if (order.kind === 'station') {
     payCraft(stock, p, cost, helpers);
     raiseStation(this, workshop, order.level);
-    this.notify(`${p.name} raised the ${stationName(workshop.kind)} to level ${order.level}`);
+    this.notify(isTreeBorn(p) ? `The ${stationName(workshop.kind)} is now level ${order.level}` : `${p.name} raised the ${stationName(workshop.kind)} to level ${order.level}`);
     ++this.changes;
     this.finishCraftOrder(p);
     return;
   }
   const item = order.item;
+  if (isTreeBorn(p) && item.category !== 'resource') {
+    // Made for Odin's stock and handed out at once. A better make is one of the make below it, made better.
+    const source = order.kind === 'upgrade' ? stockSource(this, item) : null;
+    payCraft(stock, p, cost, helpers);
+    if (source?.holder) {
+      const index = source.holder.inventory.findIndex((stack, i) => i < backpackSize && stack?.item === source.item.id);
+      source.holder.inventory[index] = { item: item.id, quantity: 1 };
+      source.holder.gearedAt = this.time;
+      ++source.holder.lookRevision;
+    } else {
+      if (source) takeStock(this, source.item.id);
+      addStock(this, item.id);
+    }
+    const deed = item.category === 'tool' ? madeToolDeed : item.category === 'weapon' || isShield(item) ? madeWeaponDeed : '';
+    if (deed && !this.told.includes(deed)) this.told.push(deed);
+    this.notify(source ? `${source.item.name} made into ${item.name}` : `${item.name} made for Odin's stock`);
+    if (item.category === 'weapon' && item.tier >= 3) ++this.chronicle.weaponsForged;
+    ++this.changes;
+    this.finishCraftOrder(p);
+    restock(this);
+    return;
+  }
   if (item.category === 'resource') {
     payCraft(stock, p, cost, helpers);
     this.store(resourceBundle(item.product, 1), this.settlementOf(workshop));

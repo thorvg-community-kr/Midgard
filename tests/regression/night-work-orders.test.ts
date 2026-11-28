@@ -9,9 +9,6 @@ import { point, add } from '../../packages/engine/src/geometry';
 import { copyNative } from '../../packages/engine/src/native-copy';
 import { enter } from '../../packages/engine/src/town-residents';
 import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
-import { issueOrder, type GameCommandApp } from '../../apps/web/src/native/game-commands';
-import { Order } from '../../packages/engine/src/game-tools';
-import { presentedHit } from './fixtures/presented-hit';
 
 let base: Town;
 beforeAll(() => {
@@ -110,22 +107,14 @@ function advance(v: Fixture, seconds: number) {
   }
   return trace;
 }
-function rightClickJob(v: Fixture) {
-  const app = {
-    town: v.town,
-    chosen: [v.p.id],
-    mouse: point(),
-    cursor: v.job.door(),
-    hoveredWorldTarget: { screen: point(), hit: presentedHit('building', v.job.id) },
-    context: { controlAt: () => false },
-    cue() {},
-  } as unknown as GameCommandApp;
-  issueOrder.call(app, Order.Work);
+function orderJob(v: Fixture) {
+  expect(v.town.assignJob([v.p.id], v.job.id)).toBe(true);
+  v.town.approachOrder([v.p.id], v.job.door());
   expect(v.p.job).toBe(v.job.id);
   expect(v.p.ordered).toBe(true);
 }
 function working(v: Fixture) {
-  rightClickJob(v);
+  orderJob(v);
   for (let i = 0; i < 200 && v.job.workedSeconds < 0.2; ++i) advance(v, 0.1);
   expect(v.job.workedSeconds, JSON.stringify(snapshot(v))).toBeGreaterThan(0.1);
 }
@@ -134,7 +123,7 @@ describe('work and recovery after dark', () => {
   it.each([0.1, 0.3, 0.49])('honors a single command independently of scheduler phase (%s)', (offset) => {
     const v = fixture(Structure.Well, true);
     v.p.scheduleAt = v.town.clock() + offset;
-    rightClickJob(v);
+    orderJob(v);
     const trace = advance(v, 20),
       diagnostic = JSON.stringify({ trace, final: snapshot(v) });
     expect(
@@ -146,9 +135,9 @@ describe('work and recovery after dark', () => {
   });
   for (const kind of [Structure.Well, Structure.Sawmill, Structure.Farm])
     for (const asleep of [false, true])
-      it(`${Structure[kind]} starts and continues from ${asleep ? 'inside automatic sleep' : 'outdoor Auto'} after one right click`, () => {
+      it(`${Structure[kind]} starts and continues from ${asleep ? 'inside automatic sleep' : 'outdoor Auto'} after one order`, () => {
         const v = fixture(kind, asleep);
-        rightClickJob(v);
+        orderJob(v);
         const trace = advance(v, 20),
           diagnostic = JSON.stringify({ trace, final: snapshot(v) });
         expect(

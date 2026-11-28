@@ -1,223 +1,107 @@
 {
+  "footprint": 1.399999976158142,
   "format": "building-asset",
-  "version": 1,
   "id": "stoneworks",
   "name": "Stoneworks",
-  "footprint": 1.4,
   "variants": [
     {
       "blocks": [
         {
-          "bounds": [
-            0.1,
-            0.08,
-            0.64,
-            0.7
-          ],
-          "wall": 18,
-          "roof": 10,
-          "shape": "gable-y",
-          "wallLit": [
-            202,
-            198,
-            182
-          ],
-          "wallShade": [
-            152,
-            148,
-            150
-          ],
-          "roofLit": [
-            176,
-            170,
-            152
-          ],
-          "roofShade": [
-            137,
-            132,
-            131
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
+          "bounds": [
+            0.10000000149011612,
+            0.07999999821186066,
+            0.6399999856948853,
+            0.699999988079071
+          ],
           "delay": 0,
-          "windows": 0,
           "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 10,
+          "roofMaterial": "thatch",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 18,
+          "wallMaterial": "stone",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 0,
           "bounds": [
-            0.7,
-            0.12,
-            0.93,
-            0.48
+            0.699999988079071,
+            0.11999999731779099,
+            0.9300000071525574,
+            0.47999998927116394
           ],
+          "delay": 0,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "stone",
+          "shape": "flat",
+          "trim": "none",
           "wall": 5,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            202,
-            198,
-            182
-          ],
-          "wallShade": [
-            152,
-            148,
-            150
-          ],
-          "roofLit": [
-            176,
-            170,
-            152
-          ],
-          "roofShade": [
-            137,
-            132,
-            131
-          ],
-          "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "wallMaterial": "stone",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 0,
           "bounds": [
-            0.14,
-            0.78,
-            0.45,
-            0.91
+            0.14000000059604645,
+            0.7799999713897705,
+            0.44999998807907104,
+            0.9100000262260437
           ],
+          "delay": 0,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "stone",
+          "shape": "flat",
+          "trim": "none",
           "wall": 4,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            202,
-            198,
-            182
-          ],
-          "wallShade": [
-            152,
-            148,
-            150
-          ],
-          "roofLit": [
-            176,
-            170,
-            152
-          ],
-          "roofShade": [
-            137,
-            132,
-            131
-          ],
-          "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "wallMaterial": "stone",
+          "windows": 0
         },
         {
-          "bounds": [
-            0.61,
-            0.71,
-            0.91,
-            0.9
-          ],
-          "wall": 7,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            202,
-            198,
-            182
-          ],
-          "wallShade": [
-            152,
-            148,
-            150
-          ],
-          "roofLit": [
-            176,
-            170,
-            152
-          ],
-          "roofShade": [
-            137,
-            132,
-            131
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.6100000143051147,
+            0.7099999785423279,
+            0.9100000262260437,
+            0.8999999761581421
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "stone",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 7,
+          "wallMaterial": "stone",
+          "windows": 0
         }
       ],
       "patches": [
         {
           "bounds": [
-            0.05,
-            0.05,
-            0.95,
-            0.95
+            0.05000000074505806,
+            0.05000000074505806,
+            0.949999988079071,
+            0.949999988079071
           ],
-          "color": [
-            182,
-            167,
-            132
-          ],
+          "delay": 0,
           "furrows": 0,
-          "furrow": [
-            175,
-            143,
-            86
-          ],
-          "delay": 0
+          "material": "soil"
         }
       ]
     }
-  ]
+  ],
+  "version": 2
 }
+

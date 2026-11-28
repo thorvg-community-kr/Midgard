@@ -4,8 +4,6 @@ import type { Phrases } from '../phrases';
 export const combatPhrases: Phrases = {
   // Army keys and the fighters at hand
   'No fighters available.': '대기 중인 전투원이 없습니다.',
-  'No one selected can hold here': '선택한 정착민 중 이곳을 사수할 수 있는 이가 없습니다',
-  'Select a resident first.': '먼저 정착민을 선택하세요.',
   'No one can reach {0}': '{0}에게 갈 수 있는 이가 없습니다',
 
   // Control groups
@@ -18,24 +16,42 @@ export const combatPhrases: Phrases = {
   'Make group {0}': '{0}번 부대 지정',
 
   // Key hints beyond a gate
-  'Q / W skills  ·  H hold or stop  ·  R recall': 'Q / W 기술  ·  H 사수·정지  ·  R 소집',
-  'Right-click move  ·  A attack-move  ·  ` party': '우클릭 이동  ·  A 공격 이동  ·  ` 파티',
-  'Ctrl+1-9 make a group, 1-9 select it': 'Ctrl+1-9 부대 지정, 1-9 부대 선택',
-  'Right-click a downed ally to revive  ·  Space pause': '쓰러진 동료 우클릭: 일으키기  ·  Space 일시 정지',
 
   // The orders card
-  "Choose a destination.": "목적지를 고르세요.",
-  "Choose a building.": "지을 건물을 고르세요.",
-  'Attack-move': '공격 이동',
-  "Fight on the way to the destination.": "목적지로 가며 적과 싸웁니다.",
   Hold: '사수',
   'Hold position': '위치 사수',
-  "Defend this spot.": "이 자리를 지킵니다.",
-  "Choose a work site.": "일할 곳을 고르세요.",
   'Wake everyone': '모두 깨우기',
   '{0}  ({1})': '{0}  ({1})',
-  'No farm stands close enough to work this field': '이 밭을 돌볼 만큼 가까운 농장이 없습니다',
-  'The farm by this field has no room for more workers': '이 밭의 농장에는 일꾼 자리가 더 없습니다',
+
+  // Odin's own skills: names, the dock, the notices and the first-time cards
+  Gungnir: '궁니르',
+  "The Allfather's Call": '만물의 아버지의 부름',
+  Call: '부름',
+  Roots: '뿌리',
+  'Odin throws his spear in a straight line. It strikes every enemy on its way and comes back to his hand.':
+    '오딘이 창을 곧게 던집니다. 지나는 길의 모든 적을 꿰뚫고 손으로 돌아옵니다.',
+  'For a short while the tree children near Odin strike harder and quicker, and stragglers of his band run to him.':
+    '잠시 동안 오딘 곁의 나무 아이들이 더 세고 빠르게 공격하고, 뒤처진 무리가 달려옵니다.',
+  'Roots come out of the ground and hold a cluster of enemies where it stands for a few seconds.':
+    '땅에서 뿌리가 솟아 모여 있는 적을 잠시 그 자리에 붙잡습니다.',
+  'Odin can now throw Gungnir.': '이제 오딘이 궁니르를 던질 수 있습니다.',
+  "Odin can now give the Allfather's Call.": '이제 오딘이 만물의 아버지의 부름을 외칠 수 있습니다.',
+  'Odin can now call roots out of the ground.': '이제 오딘이 땅에서 뿌리를 불러낼 수 있습니다.',
+  'Gungnir: no enemy in reach': '궁니르: 닿는 곳에 적이 없습니다',
+  'Roots: no enemy in reach': '뿌리: 닿는 곳에 적이 없습니다',
+  'Opens when Odin reaches level {0}': '오딘이 레벨 {0}이 되면 열립니다',
+  'Odin can now throw his spear. It flies straight, strikes every enemy on its way and comes back to his hand.':
+    '이제 오딘이 창을 던질 수 있습니다. 창은 곧게 날아 지나는 길의 모든 적을 꿰뚫고 손으로 돌아옵니다.',
+  'Press 1, or its tile on the dock, and point where it should fly. Line the enemies up first.':
+    '1을 누르거나 아래 칸을 누르고, 날아갈 곳을 가리키세요. 먼저 적을 한 줄로 세우세요.',
+  'Odin can now call to the tree children near him. For a short while they strike harder and quicker, and those of his band who fell behind run to him.':
+    '이제 오딘이 곁의 나무 아이들을 부를 수 있습니다. 잠시 동안 더 세고 빠르게 공격하고, 뒤처진 무리가 달려옵니다.',
+  'Press 2, or its tile on the dock, when the fight is joined. It takes long to come back.':
+    '싸움이 붙었을 때 2를 누르거나 아래 칸을 누르세요. 다시 쓰려면 오래 기다려야 합니다.',
+  'Odin can now call roots out of the ground. They hold a cluster of enemies where it stands for a few seconds; it can still bite whoever stands beside it.':
+    '이제 오딘이 땅에서 뿌리를 불러낼 수 있습니다. 모여 있는 적을 잠시 그 자리에 붙잡지만, 곁에 선 이는 여전히 물 수 있습니다.',
+  'Press 3, or its tile on the dock, and point at the cluster. A guardian breaks free sooner.':
+    '3을 누르거나 아래 칸을 누르고, 적이 모인 곳을 가리키세요. 수호자는 더 빨리 풀려납니다.',
 
   // Skill names
   Challenge: '도발',
@@ -54,14 +70,6 @@ export const combatPhrases: Phrases = {
   'W  {0}': 'W  {0}',
   Active: '발동',
   Ready: '준비됨',
-  'Auto on': '자동 켬',
-  'Auto off': '자동 끔',
-  "Turn off auto-use": "자동 사용 끄기",
-  "Turn on auto-use": "자동 사용 켜기",
-  'Comes at level {0}.': '레벨 {0}에 배웁니다.',
-  'Comes at level {0}. {1}': '레벨 {0}에 배웁니다. {1}',
-  "Tap the ground to aim.": "지면을 눌러 조준하세요.",
-  "Hold {0} to aim, release to cast.": "{0} 키를 눌러 조준하고 떼서 시전하세요.",
   '{0} comes at level {1}': '{0}: 레벨 {1}에 배웁니다',
   '{0} ×{1}': '{0} ×{1}',
   '{0}: {1}/{2} ready': '{0}: {1}/{2} 준비됨',
@@ -74,9 +82,6 @@ export const combatPhrases: Phrases = {
   '{0} is ready in {1} s': '{0}: {1}초 뒤 준비됩니다',
   'Next skill in {0} s': '{0}초 뒤 기술 사용 가능',
   '{0}: no one in reach': '{0}: 닿는 곳에 아무도 없습니다',
-  '{0}: release {1} over the ground to cast': '{0}: 땅 위에서 {1} 키를 떼면 시전합니다',
-  'Tap the ground for {0}': '{0}: 땅을 탭하세요',
-  '{0}: click a spot': '{0}: 위치를 클릭하세요',
   'the skill': '기술',
   'Volley and Frost Ring': '화살비, 서리 고리',
   'Frost Ring and Volley': '서리 고리, 화살비',
@@ -111,10 +116,7 @@ export const combatPhrases: Phrases = {
   // The expedition forecast
   'too few to stand against a swarm': '몬스터 떼를 막기에는 수가 너무 적습니다',
   'likely to lose this floor': '이 층에서 질 가능성이 큽니다',
-  'a hard fight': '힘든 싸움이 됩니다',
   ready: '준비되었습니다',
-  'Selected: {0} at level {1} on average, {2}.': '선택: {0}명, 평균 레벨 {1}. {2}.',
-  'Your fighters: {0} at level {1} on average, {2}.': '전투원: {0}명, 평균 레벨 {1}. {2}.',
 
   // The guardian
   'Select a rescuer.': '구조할 정착민 선택',

@@ -125,7 +125,6 @@ try {
           }
         },
         takeCues() {},
-        selectPeople() {},
         worldScene: () => renderer.scene(),
       },
       map = town.map(),
@@ -176,7 +175,6 @@ try {
       look(x, y, zoom) {
         const at = project(x, y);
         game.camera = new Camera(at.x, at.y, zoom);
-        game.selectPeople([]);
       },
       weather({ hour = 11, snow = 0, frost = 0, autumn = 0 } = {}) {
         town.editHour(hour);

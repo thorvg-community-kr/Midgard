@@ -1,9 +1,9 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Activity, Calling, Person, Race, Role } from '../../packages/engine/src/person';
 import { Climate, Weather } from '../../packages/engine/src/climate';
 import { point } from '../../packages/engine/src/geometry';
 import { Reach, type Strike } from '../../packages/engine/src/thunderstorm';
-import { Cue, Sound, VoiceLine, Clip, sounds } from '../../packages/native-audio/src';
+import { Cue, Sound, VoiceLine } from '../../packages/native-audio/src';
 import { speakerState, speechAudio, updateSpeech } from '../../apps/web/src/native/game-speech';
 import {
   updateWeatherReactions,
@@ -12,25 +12,6 @@ import {
   type WeatherReactionApp,
 } from '../../apps/web/src/native/weather-reactions';
 
-// Fixed clip metadata exercises the real PersonSpeech timing/sequence bridge
-// without decoding or playing audio. Catalog/asset tests cover recorded takes.
-const weatherPrefix = (prefix: string) => /\/(rain|snow|thunder)_$/.test(prefix);
-const count = sounds.count.bind(sounds),
-  name = sounds.name.bind(sounds),
-  caption = sounds.caption.bind(sounds),
-  clip = sounds.clip.bind(sounds);
-beforeEach(() => {
-  vi.spyOn(sounds, 'count').mockImplementation((prefix) => (weatherPrefix(prefix) ? 1 : count(prefix)));
-  vi.spyOn(sounds, 'name').mockImplementation((prefix, index) =>
-    weatherPrefix(prefix) ? prefix + '01' : name(prefix, index),
-  );
-  vi.spyOn(sounds, 'caption').mockImplementation((key) =>
-    /\/(rain|snow|thunder)_01$/.test(key) ? 'Weather is changing.' : caption(key),
-  );
-  vi.spyOn(sounds, 'clip').mockImplementation((prefix, index) =>
-    weatherPrefix(prefix) ? new Clip(null, 44100, 22050) : clip(prefix, index),
-  );
-});
 afterEach(() => vi.restoreAllMocks());
 function fixture(weather = Weather.Clear) {
   const people = [0, 1].map(
@@ -64,7 +45,6 @@ function fixture(weather = Weather.Clear) {
     editor: null,
     speakers: new Map(),
     cues: [],
-    chosen: [],
     last: 0,
     nextSpeechAt: [0, 0],
     viewWidth: 800,
@@ -107,21 +87,19 @@ const sequence = (app: WeatherReactionApp) =>
   speaking(app).reduce((n, [, state]) => n + Number(state.speech.sequence()), 0);
 
 describe('weather reaction scheduling', () => {
-  it('prefetches a visible voice without starting speech, then uses the existing speechAudio bridge', () => {
+  it('waits for its moment, then speaks through the ordinary speech bridge with no file to fetch', () => {
     const { app, tick } = fixture(Weather.Rain);
     tick(10);
-    expect(app.cues).toHaveLength(1);
-    expect(app.cues[0].cue).toBe(Cue.PrepareSpeech);
-    expect(app.cues[0].line).toBe(VoiceLine.Rain);
+    expect(app.cues).toHaveLength(0);
     expect(sequence(app)).toBe(0);
     tick(10.4);
-    expect(app.cues).toHaveLength(1);
+    expect(app.cues).toHaveLength(0);
     tick(10 + timing.entryDelay);
     expect(sequence(app)).toBe(1);
     updateSpeech.call(app, 10 + timing.entryDelay);
     const audible = app.cues.find((c) => c.cue === Cue.Speech)!;
     expect(audible.line).toBe(VoiceLine.Rain);
-    expect(audible.delay).toBeCloseTo(0.16);
+    expect(audible.delay).toBe(0);
     expect(audible.duration).toBeGreaterThan(0);
   });
   it('reacts to rain and snow transitions, not each Rain/Storm toggle', () => {
@@ -182,10 +160,9 @@ describe('weather reaction scheduling', () => {
     tick(20);
     expect(sequence(app)).toBe(1);
   });
-  it('chooses the same speaker without any selection and in a title preview', () => {
+  it('chooses the same speaker in a game and in a title preview', () => {
     const a = fixture(Weather.Snow),
       b = fixture(Weather.Snow);
-    b.app.chosen = [0, 1];
     b.app.town.isTitleAutoplay = () => true;
     a.tick(0);
     b.tick(0);
@@ -243,7 +220,7 @@ describe('weather reaction scheduling', () => {
     app.cues.push(new Sound(Cue.Order));
     tick(1);
     expect(sequence(app)).toBe(0);
-    app.cues = [new Sound(Cue.Clash)];
+    app.cues = [new Sound(Cue.EdgeRime)];
     tick(2);
     expect(sequence(app)).toBe(0);
     app.cues = [];
@@ -312,7 +289,7 @@ describe('weather reaction scheduling', () => {
   });
 });
 
-it('routes recorded weather lines through PersonSpeech and the normal audio cue bridge', () => {
+it('routes weather lines through PersonSpeech and the normal audio cue bridge', () => {
   vi.restoreAllMocks();
   for (const [weather, line] of [
     [Weather.Rain, VoiceLine.Rain],
@@ -326,8 +303,6 @@ it('routes recorded weather lines through PersonSpeech and the normal audio cue 
     const cue = app.cues.find((sound) => sound.cue === Cue.Speech);
     expect(cue?.line).toBe(line);
     expect(cue?.duration).toBeGreaterThan(0.1);
-    const speech = app.speakers.get(cue!.speaker)!.speech;
-    expect(speech.text()).not.toBe('');
-    expect(speech.text()).not.toBe('Weather is changing.');
+    expect(app.speakers.get(cue!.speaker)!.speech.voice()).toBe(line);
   }
 });

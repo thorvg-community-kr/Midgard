@@ -21,6 +21,9 @@ interface Candidate {
   hit: WorldHit | null;
   bounds: PickBounds;
   rank: number;
+  /** A drawn object's metadata: its hit is made only when something asks for it. */
+  source?: PickSource;
+  alpha?: number;
   body?: readonly PaintNode[];
   batch?: SceneryBatch;
   scenery?: PickSource;
@@ -139,6 +142,8 @@ export class WorldPicker {
   private lookup: 'fresh' | 'scanned' | 'indexed' = 'fresh';
   private buckets = new Map<string, number[]>();
   private geometries = new Map<string, WorldHit>();
+  /** The last drawn object of each key, found when first asked for in a frame. */
+  private drawn: Map<string, Candidate> | null = null;
   private view = new Camera();
   private width = 0;
   private height = 0;
@@ -158,6 +163,7 @@ export class WorldPicker {
     this.lookup = 'fresh';
     this.buckets.clear();
     this.geometries.clear();
+    this.drawn = null;
     this.sightMap = undefined;
     this.sightValues.length = 0;
     this.knownFeet = new WeakMap();
@@ -174,6 +180,7 @@ export class WorldPicker {
     this.lookup = 'fresh';
     this.buckets.clear();
     this.geometries.clear();
+    this.drawn = null;
     if (!this.liveFog()) this.syncExploration(town);
     let rank = 0;
     const layer = (root: SceneNode) => {
@@ -209,13 +216,14 @@ export class WorldPicker {
     this.ready = true;
   }
   selectionGeometry(ref: WorldObjectRef): SelectionGeometry | null {
-    const exact = this.geometries.get(worldObjectKey(ref));
+    const exact = this.known(worldObjectKey(ref));
     if (exact) return exact.geometry;
     // Legacy cell selections have no instance. An explicit missing tree instance
     // must disappear instead of jumping to the last tree remaining in that cell.
     if (ref.kind === 'tree' || ref.kind === 'rock') {
       for (let i = this.candidates.length - 1; i >= 0; --i) {
-        const candidate = this.candidates[i], object = candidate.scenery?.ref ?? candidate.hit;
+        const candidate = this.candidates[i],
+          object = candidate.scenery?.ref ?? candidate.source?.ref ?? candidate.hit;
         if (
           object?.kind === ref.kind && object.id === ref.id &&
           (ref.instanceIndex === undefined || ref.instanceIndex === object.instanceIndex)
@@ -275,7 +283,7 @@ export class WorldPicker {
         continue;
       }
       const id = Number(marker.key.slice(marker.key.indexOf(':') + 1)),
-        paint = (marker.kind === 'person' ? s.figures : s.beasts).get(id)?.paint;
+        paint = (marker.kind === 'person' ? (s.figures.get(id) ?? s.sprouts.get(id)) : s.beasts.get(id))?.paint;
       if (!paint) scan = true;
       if (paint && s.objects.children.includes(paint)) resolve(paint);
     }
@@ -322,6 +330,7 @@ export class WorldPicker {
     if (!this.ready || region.w <= 0 || region.h <= 0) return [];
     const hits = new Map<string, WorldHit>();
     for (const candidate of this.query(region)) {
+      if (candidate.source) this.hitOf(candidate);
       if (!candidate.hit && !candidate.scenery?.ref) continue;
       if (candidate.hit && hits.has(candidate.hit.key)) continue;
       if (this.intersects(candidate, region)) {
@@ -427,15 +436,29 @@ export class WorldPicker {
       h: bounds.h / this.dpr,
     };
     if (!overlap(screen, { x: 0, y: 0, w: this.width, h: this.height })) return;
-    this.candidates.push({ hit: this.makeHit(source, screen, rank, paint.alpha), bounds: screen, rank, body });
+    this.candidates.push({ hit: null, bounds: screen, rank, body, source, alpha: paint.alpha });
   }
-  /** Distant scenery is immutable. Only a queried member needs its full selection geometry. */
+  /** Only a queried candidate needs its full selection geometry: distant scenery, and every drawn object. */
   private hitOf(candidate: Candidate): WorldHit | null {
-    if (!candidate.hit && candidate.scenery)
+    if (!candidate.hit && candidate.source)
+      candidate.hit = this.makeHit(candidate.source, candidate.bounds, candidate.rank, candidate.alpha!, false);
+    else if (!candidate.hit && candidate.scenery)
       candidate.hit = this.makeHit(candidate.scenery, candidate.bounds, candidate.rank, 255);
     return candidate.hit;
   }
-  private makeHit(source: PickSource, screen: PickBounds, rank: number, alpha: number): WorldHit | null {
+  /** The hit a key stands for this frame: a road, ghost or queried scenery first, else the last drawn object of it. */
+  private known(key: string): WorldHit | undefined {
+    const recorded = this.geometries.get(key);
+    if (recorded) return recorded;
+    if (!this.drawn) {
+      this.drawn = new Map();
+      for (const candidate of this.candidates)
+        if (candidate.source?.ref) this.drawn.set(worldObjectKey(candidate.source.ref), candidate);
+    }
+    const candidate = this.drawn.get(key);
+    return candidate ? (this.hitOf(candidate) ?? undefined) : undefined;
+  }
+  private makeHit(source: PickSource, screen: PickBounds, rank: number, alpha: number, record = true): WorldHit | null {
     if (!source.ref) return null;
     const geometry: SelectionGeometry = {
       foot: this.project(source.foot),
@@ -449,7 +472,7 @@ export class WorldPicker {
     };
     if (source.stand) geometry.stand = this.standBox(geometry.foot, source.stand);
     const hit = { ...source.ref, key: worldObjectKey(source.ref), drawRank: rank, frameId: this.frame, geometry };
-    this.geometries.set(hit.key, hit);
+    if (record) this.geometries.set(hit.key, hit);
     return hit;
   }
   /** A unit hidden behind a tree or peak is picked by its ghost, above everything it stands behind. */
@@ -464,7 +487,7 @@ export class WorldPicker {
         bounds = combine(parts)!,
         key = worldObjectKey(ghost.ref),
         foot = this.project(ghost.foot),
-        hit = this.geometries.get(key) ?? {
+        hit = this.known(key) ?? {
           ...ghost.ref,
           key,
           drawRank: rank,

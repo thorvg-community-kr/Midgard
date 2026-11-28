@@ -2,7 +2,7 @@ import { isSeat, Structure } from './building-catalog';
 import { isPlayerBuilding, isPlayerResident } from './faction';
 import { gateSealed, sealable } from './gate-seals';
 import { distance, point, type Point } from './geometry';
-import { RaidKind } from './raid-progression';
+import { RaidKind, besieged, siegeRaids } from './raid-progression';
 import type { Building } from './town-models';
 import type { TownState } from './town-state';
 import type { Dungeon } from './world-types';
@@ -19,6 +19,9 @@ export function gateActive(town: TownState, gate: number): boolean {
     town.parties.some(party => party.dungeon === gate && party.members.length > 0));
 }
 
+/** A place that has woken and not yet sent a night wave. Besieged, its packs wait for that first wave. */
+export const awaitsFirstWave = (town: TownState, gate: number): boolean => !!(town.open[gate] & awaitingRaid);
+
 /** A new outpost or a temporary return gate must never change another gate's milestone. */
 export function gateOrder(town: TownState): number[] {
   const sites = town.world.dungeons(), home = town.world.camp();
@@ -31,9 +34,12 @@ export function updateGateOpenings(town: TownState): void {
   if (!sites.some((site, i) => sealable(site) && !town.opened(i) && !gateSealed(town, i))) return;
   const owned = town.placed.filter(b => isPlayerBuilding(b) && b.built());
   if (!owned.some(b => isSeat(b.kind))) return;
-  const residents = town.folk.filter(isPlayerResident), gates = gateOrder(town);
+  const siege = besieged(town), residents = siege ? [] : town.folk.filter(isPlayerResident), gates = gateOrder(town);
   const sealed = gates.filter(gate => gateSealed(town, gate)).length;
-  const met = [
+  // Besieged, the places wake by the calendar: the nearest after the quiet days, each farther one some days
+  // later, and the next one at once when a place is purified, so the pressure ends only with the last.
+  const met = siege ? gates.map((_, rank) =>
+    town.days >= siegeRaids.graceDays + rank * siegeRaids.daysBetweenPlaces || (rank > 0 && sealed >= rank)) : [
     true,
     residents.length >= 4 && owned.some(b => b.kind === Structure.Weaponsmith),
     residents.some(p => p.level >= 4) && gates.some(gate => (town.depth[gate] ?? 0) > 0),
@@ -62,6 +68,22 @@ export function nearestRaidSeat(town: TownState, origin: Point): Building | null
     }
   }
   return nearest;
+}
+/** The first camp and what it grows into: the oldest seat the player holds. */
+export function foundingSeat(town: TownState): Building | null {
+  let first: Building | null = null;
+  for (const seat of town.placed)
+    if (isSeat(seat.kind) && isPlayerBuilding(seat) && seat.built() && (!first || seat.id < first.id)) first = seat;
+  return first;
+}
+/** Besieged, the founding seat can be brought down; every other seat keeps a last tenth of its strength. */
+export const canFall = (town: TownState, seat: Building): boolean =>
+  isSeat(seat.kind) && besieged(town) && foundingSeat(town) === seat;
+/** The founding seat has fallen to a raid: the besieged game is lost. */
+export function seatFallen(town: TownState): boolean {
+  if (!besieged(town)) return false;
+  const seat = foundingSeat(town);
+  return !!seat && seat.health <= 0;
 }
 export function raidSeat(town: TownState, gate: number): Building | null {
   const site = town.world.dungeons()[gate];

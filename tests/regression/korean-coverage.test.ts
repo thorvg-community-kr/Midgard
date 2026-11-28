@@ -13,36 +13,19 @@ import { expeditionResultPhrases } from '../../packages/localization/src/korean/
 import { Town } from '../../packages/engine/src/town';
 import { Activity, Calling, Monster, Person, Race, Role, callingName } from '../../packages/engine/src/person';
 import { CombatCue, MonsterRank, type Fallen } from '../../packages/engine/src/combat-events';
-import { Camera, distance, point, project } from '../../packages/engine/src/geometry';
+import { Camera, point, project } from '../../packages/engine/src/geometry';
 import { Building, Check } from '../../packages/engine/src/town-models';
 import { Product, Resources, Structure, structureSpec } from '../../packages/engine/src/building-catalog';
-import { WorldMap } from '../../packages/engine/src/world-map';
-import { lairOf, monsterEntrance } from '../../packages/engine/src/town-monsters';
-import { skills } from '../../packages/engine/src/skill-catalog';
 import { Boon, boonName, boonText } from '../../packages/engine/src/gate-boons';
-import { sealFloors, sealable } from '../../packages/engine/src/gate-seals';
-import { DungeonKind } from '../../packages/engine/src/world-types';
+import { sealable } from '../../packages/engine/src/gate-seals';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { commandCard, inspector } from '../../apps/web/src/native/game-hud';
-import {
-  personPanel,
-  personPanelBounds,
-  residentSelection,
-} from '../../apps/web/src/native/game-unit-panel';
-import { recallGroup, setGroup, groupTabs } from '../../apps/web/src/native/control-groups';
 import { controlReason } from '../../packages/engine/src/faction';
-import { holdPosition } from '../../apps/web/src/native/army-orders';
-import { selectFighters } from '../../apps/web/src/native/army-keys';
-import { aimPrompt, beginSkill, callingSkills, fireSkill } from '../../apps/web/src/native/skill-commands';
-import { skillTooltip } from '../../apps/web/src/native/skill-card';
-import { unitOrders } from '../../apps/web/src/native/unit-orders-card';
-import { floorForecast } from '../../apps/web/src/native/swarm-hud';
 import { realmPanel } from '../../apps/web/src/native/game-realm-panel';
 import { winterOutlookLine } from '../../apps/web/src/native/camp-resource-hud';
 import {
   combatFrame,
-  combatHints,
   combatOverlays,
   farewell,
   memorialLines,
@@ -141,9 +124,6 @@ function fixture(town = new Town(5, 32), width = 1024, height = 768) {
   app.camera = new Camera(focus.x, focus.y, 1.6);
   app.skyBounds = new Rect((width - 356) / 2, 14, 356, 32);
   app.dockBounds = new Rect(0, height - 160, width, 150);
-  app.selectPeople = vi.fn((ids: readonly number[]) => {
-    app.chosen = [...ids];
-  });
   app.selectTool = vi.fn();
   app.selectBuilding = vi.fn();
   app.dismissBuildDrawer = vi.fn();
@@ -154,7 +134,6 @@ function fixture(town = new Town(5, 32), width = 1024, height = 768) {
   app.sayLine = vi.fn(() => true);
   app.toScreen = toScreen.bind(app);
   app.cue = vi.fn();
-  app.residentSelection = residentSelection.bind(app);
   app.commandCard = commandCard.bind(app);
   const controls = vi.spyOn(context, 'control'),
     labels = vi.spyOn(context, 'text');
@@ -189,7 +168,6 @@ function fixture(town = new Town(5, 32), width = 1024, height = 768) {
     },
     dispose() {
       app.combatHud.dispose();
-      for (const entry of app.dockPortraits.values()) entry.paint.dispose();
       canvas.remove();
       context.dispose();
       app.campResources.dispose();
@@ -253,128 +231,8 @@ describe('Korean tables', () => {
   });
 });
 
-describe('the army in Korean', () => {
-  it('orders card, skill card and control groups, with every tooltip, for pointer and touch', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        warrior = resident(town, 0, 'Askr', Calling.Warrior, point(16, 16), 4),
-        mage = resident(town, 1, 'Embla', Calling.Mage, point(17, 16)),
-        mage2 = resident(town, 2, 'Geir', Calling.Mage, point(17, 17), 4),
-        cleric = resident(town, 3, 'Sigrun', Calling.Cleric, point(18, 16)),
-        settler = resident(town, 4, 'Hild', Calling.Settler, point(18, 17));
-      mage2.abilityReadyAt = town.clock() + 5;
-      const panel = () => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)),
-        tipped = (id: string) => /^(ability-|skill-auto-|skill-calling-|unit\/card-|group-)/.test(id);
-      // One resident, then a mixed selection with calling tabs, then a whole calling.
-      for (const chosen of [[cleric.id], [warrior.id, mage.id, mage2.id, cleric.id], [mage.id, mage2.id]]) {
-        app.chosen = chosen;
-        ui.hoverAll(panel, tipped);
-        app.army.focus = Calling.Mage;
-        ui.hoverAll(panel, tipped);
-        app.army.focus = Calling.Warrior;
-      }
-      warrior.holding = true;
-      app.chosen = [warrior.id];
-      ui.draw(panel);
-      // Groups: the tabs, their tooltips and the + tab.
-      app.chosen = [warrior.id, mage.id, cleric.id];
-      setGroup(app, 1, false);
-      mage.downedAt = town.clock();
-      app.dockBounds = new Rect(262, 600, 500, 156);
-      app.chosen = [mage2.id];
-      ui.hoverAll(() => groupTabs(app, 768), (id) => id.startsWith('group-'));
-      mage.downedAt = -1;
-      // Touch: the same panel and tabs at finger size.
-      app.touchMode = true;
-      for (const chosen of [[cleric.id], [warrior.id, mage.id, cleric.id]]) {
-        app.chosen = chosen;
-        ui.draw(panel);
-        ui.draw(() => groupTabs(app, 768));
-      }
-      app.touchMode = false;
-      const statuses: string[] = [];
-      const status = (fn: () => unknown) => {
-        app.status = '';
-        fn();
-        statuses.push(app.status);
-      };
-      app.chosen = [];
-      status(() => setGroup(app, 2, false));
-      status(() => recallGroup(app, 3));
-      status(() => holdPosition(app));
-      app.chosen = [settler.id];
-      status(() => fireSkill(app, app.chosen, 0));
-      status(() => fireSkill(app, app.chosen, 1));
-      app.chosen = [mage.id];
-      status(() => fireSkill(app, app.chosen, 1));
-      app.chosen = [mage.id, cleric.id];
-      status(() => fireSkill(app, app.chosen, 1));
-      app.chosen = [mage2.id];
-      status(() => fireSkill(app, app.chosen, 0));
-      mage.abilityReadyAt = town.clock() + 4;
-      app.chosen = [mage.id, mage2.id];
-      status(() => fireSkill(app, app.chosen, 0));
-      app.chosen = [warrior.id];
-      status(() => fireSkill(app, app.chosen, 0));
-      status(() => fireSkill(app, app.chosen, 1));
-      app.chosen = [cleric.id];
-      status(() => fireSkill(app, app.chosen, 0));
-      status(() => fireSkill(app, app.chosen, 1));
-      status(() => fireSkill(app, [mage2.id], 1, point(30, 30)));
-      town.folk = town.folk.filter((p) => p !== warrior);
-      for (const p of town.folk) p.inside = true;
-      status(() => selectFighters(app));
-      for (const p of town.folk) p.inside = false;
-      town.folk.push(warrior);
-      // The prompt while a ground skill waits for its point, by key, pointer and touch.
-      const prompts: string[] = [];
-      mage2.abilityReadyAt = mage2.abilityReadyAt2 = -1;
-      mage2.level = 4;
-      for (const via of ['key', 'pointer'] as const) {
-        app.chosen = [mage2.id];
-        beginSkill(app, app.chosen, 1, via);
-        prompts.push(aimPrompt(app));
-        app.touchMode = via === 'pointer';
-        prompts.push(aimPrompt(app));
-        app.touchMode = false;
-        app.army.aim = null;
-      }
-      // Both pointer and touch tooltips of every slot of every calling with skills.
-      const tips: string[] = [];
-      for (const calling of [Calling.Warrior, Calling.Ranger, Calling.Mage, Calling.Cleric, Calling.Bard]) {
-        const a = resident(town, 20 + calling * 2, 'Ulf', calling, point(10, 10), 4),
-          b = resident(town, 21 + calling * 2, 'Ulf', calling, point(10, 11), 1);
-        for (const group of callingSkills(town, [a.id, b.id]))
-          for (const slot of [0, 1])
-            for (const touch of [false, true]) tips.push(...skillTooltip(group.slots[slot], slot, touch));
-        for (const group of callingSkills(town, [b.id]))
-          for (const touch of [false, true]) tips.push(...skillTooltip(group.slots[1], 1, touch));
-      }
-      // With a mouse and on touch, where Move and Work stay on the card.
-      const orders = [false, true].flatMap((touch) => {
-        app.touchMode = touch;
-        return unitOrders(app).flatMap((order) => [order.label, ...order.lines]);
-      });
-      app.touchMode = false;
-      const names = [...namesOf(town), 'Ulf'];
-      expectKorean(ui.seen, names);
-      expectKorean(statuses.filter(Boolean), names);
-      expectKorean(prompts, names);
-      expectKorean(tips, names);
-      expectKorean(orders, names);
-      expectKorean(combatHints);
-      expectKorean(skills.flatMap((spec) => [spec.name, spec.description]));
-      expect(statuses.filter(Boolean).length).toBeGreaterThan(10);
-      expect(prompts.filter(Boolean)).toHaveLength(4);
-    } finally {
-      ui.dispose();
-    }
-  });
-});
-
 describe('a fight beyond a gate in Korean', () => {
-  it('the swarm banners, the guardian, the party panel, the downed and the forecast', () => {
+  it('the swarm banners, the guardian, the party panel and the downed', () => {
     const ui = fixture();
     try {
       const { app, town } = ui,
@@ -463,22 +321,7 @@ describe('a fight beyond a gate in Korean', () => {
       ui.draw(() => combatOverlays(app, 390, 844));
       ui.draw(() => realmPanel.call(app, 390, 844));
       app.touchMode = false;
-      // What a floor holds, for every verdict.
-      vi.mocked(town.realmActive).mockReturnValue(false);
-      const forecast: string[] = [];
-      for (const [count, level] of [[3, 1], [5, 1], [5, 3], [5, 4], [5, 9]]) {
-        town.folk = [];
-        const party = Array.from({ length: count }, (_, i) =>
-          resident(town, 40 + i, 'Ulf', Calling.Warrior, point(16, 16), level),
-        );
-        app.chosen = [];
-        for (const floor of [0, 1, 2]) forecast.push(...floorForecast(app, town.realmGate, floor));
-        app.chosen = party.map((p) => p.id);
-        forecast.push(...floorForecast(app, town.realmGate, 0));
-      }
-      expect(forecast.some((line) => line.startsWith('Selected:'))).toBe(true);
       expectKorean(ui.seen, ['Askr', 'Embla', 'Geir', 'Ulf']);
-      expectKorean(forecast, ['Ulf']);
     } finally {
       ui.dispose();
     }
@@ -536,7 +379,6 @@ describe('the settlement in Korean', () => {
       stalls = facility(town, Structure.MarketStalls, 1),
       inspect = () => {
         ui.app.selected = stalls.id;
-        ui.app.selectedDungeon = -1;
         ui.hoverAll(
           () => inspector.call(ui.app, new Rect(100, 100, 620, 560), true),
           (id) => id.startsWith('market-'),
@@ -582,9 +424,8 @@ describe('the settlement in Korean', () => {
       stone = facility(town, Structure.Runestone),
       watch = facility(town, Structure.Watchtower, 1),
       yard = facility(town, Structure.TrainingYard, 1),
-      inspect = (building: Building | null, gate = -1) => {
+      inspect = (building: Building | null) => {
         ui.app.selected = building?.id ?? -1;
-        ui.app.selectedDungeon = gate;
         ui.draw(() => inspector.call(ui.app, new Rect(100, 100, 620, 560), true));
       };
     try {
@@ -639,14 +480,6 @@ describe('the settlement in Korean', () => {
       }
       yard.attendance = 0.5;
       inspect(yard);
-      // Every boon: a gate's boon to win, then held with the others.
-      const sites = town.map().dungeons();
-      for (let i = sites.length; i < 8; ++i)
-        sites.push({ name: 'The Mist Gate', kind: DungeonKind.Cave, origin: { x: 2 * i, y: 20 }, discovered: true });
-      const gate = sites.findIndex(sealable);
-      inspect(null, gate);
-      town.depth = sites.map(() => sealFloors);
-      inspect(null, gate);
       inspect(watch);
       const boons = Array.from({ length: Boon.Barrow + 1 }, (_, b) => [
         boonName(b),
@@ -704,22 +537,5 @@ describe('the settlement in Korean', () => {
     // The calling and the build card share the word; the calling must not read as the tower.
     expect(translate(callingName(Calling.Mage))).not.toBe(translate(structureSpec(Structure.MageTower).name));
     expect(korean.translate('Valor, Plenty')).not.toBe('Valor, Plenty');
-  });
-});
-
-describe('outdoor dungeon combat in Korean', () => {
-  it('explains how to break the dungeon, finish its defenders, and recognize its return', () => {
-    const name = 'The Howling Cleft';
-    expectKorean([
-      'Raiders pour out of this dungeon and march on the camp. Press Attack to send your fighters.',
-      'No settler is available to attack.',
-      `Defenders pour out of ${name}.`,
-      'The falling stones push everyone back. The guardian and its brood will rise from the marked ground.',
-      `${name} has collapsed.`,
-      `A guardian has emerged from ${name}.`,
-      `${name} has risen again.`,
-      `${name} sealed (1/8)`,
-      'Dungeon tier 3', 'Hostile · Strength 1.5', 'Defenders left: 4', 'Dungeon rises in 37s', 'Attack dungeon',
-    ], new Set([name]));
   });
 });

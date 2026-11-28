@@ -15,6 +15,8 @@ import {
   type Model,
 } from '../../native-renderer/src/building-model';
 import { TextInput } from '../../native-ui/src';
+import type { MaterialName } from '../../content/src/midgard-palette';
+import { accentMaterials, groundMaterials, roofMaterials, wallMaterials } from '../../native-renderer/src/building-materials';
 
 export interface BuildingDocumentFiles {
   exists(path: string): boolean;
@@ -104,18 +106,15 @@ const defaultBlock = (): Block => ({
   wall: 28,
   roof: 18,
   shape: RoofShape.GableX,
-  wallLit: [190, 165, 120],
-  wallShade: [145, 120, 85],
-  roofLit: [125, 75, 55],
-  roofShade: [90, 50, 40],
+  wallMaterial: 'wood',
+  roofMaterial: 'thatch',
   base: 0,
   delay: 0,
   windows: 0,
   door: false,
   trim: Trim.None,
-  glass: [232, 162, 72],
   ornament: Ornament.None,
-  accent: [156, 40, 46],
+  accentMaterial: 'bannerRed',
   doorFacing: 0,
 });
 const defaultPatch = (): Patch => ({
@@ -123,9 +122,8 @@ const defaultPatch = (): Patch => ({
   y0: 0,
   x1: 1,
   y1: 1,
-  color: [105, 120, 75],
+  material: 'soil',
   furrows: 0,
-  furrow: [0, 0, 0],
   delay: 0,
 });
 const readable = (text: string): string => text.replace(/^\ufeff/, '');
@@ -365,20 +363,10 @@ export class BuildingDocument {
         }
         return false;
       };
-      const color = (
-        name: string,
-        rgb: readonly [number, number, number],
-        set: (value: readonly [number, number, number]) => void,
-      ): boolean => {
-        if (!key.startsWith(name + '.')) return false;
-        if (value < 0 || value > 255 || Math.floor(value) !== value) {
-          known = false;
-          return true;
-        }
-        const channel = key.slice(name.length + 1);
-        if (channel === 'r') set([value, rgb[1], rgb[2]]);
-        else if (channel === 'g') set([rgb[0], value, rgb[2]]);
-        else if (channel === 'b') set([rgb[0], rgb[1], value]);
+      // A material is picked from its list of swatches by position.
+      const material = (name: string, list: readonly MaterialName[], set: (value: MaterialName) => void): boolean => {
+        if (key !== name) return false;
+        if (value >= 0 && value < list.length && Math.floor(value) === value) set(list[value]);
         else known = false;
         return true;
       };
@@ -388,15 +376,7 @@ export class BuildingDocument {
         if (key === 'furrows') {
           if (value >= 0 && value <= 32 && value === Math.floor(value)) item.furrows = value;
           else known = false;
-        } else if (
-          !color('color', item.color, (value) => {
-            item.color = value;
-          }) &&
-          !color('furrow', item.furrow, (value) => {
-            item.furrow = value;
-          })
-        )
-          known = false;
+        } else if (!material('material', groundMaterials, (value) => (item.material = value))) known = false;
       } else {
         const item = model.blocks[this.selected];
         if (assign(item)) return;
@@ -417,24 +397,9 @@ export class BuildingDocument {
           if (value >= 0 && value <= 2 && value === Math.floor(value)) item.ornament = value;
           else known = false;
         } else if (
-          !color('wallLit', item.wallLit, (value) => {
-            item.wallLit = value;
-          }) &&
-          !color('wallShade', item.wallShade, (value) => {
-            item.wallShade = value;
-          }) &&
-          !color('roofLit', item.roofLit, (value) => {
-            item.roofLit = value;
-          }) &&
-          !color('roofShade', item.roofShade, (value) => {
-            item.roofShade = value;
-          }) &&
-          !color('glass', item.glass, (value) => {
-            item.glass = value;
-          }) &&
-          !color('accent', item.accent, (value) => {
-            item.accent = value;
-          })
+          !material('wallMaterial', wallMaterials, (value) => (item.wallMaterial = value)) &&
+          !material('roofMaterial', item.shape === RoofShape.Flat ? wallMaterials : roofMaterials, (value) => (item.roofMaterial = value)) &&
+          !material('accentMaterial', accentMaterials, (value) => (item.accentMaterial = value))
         )
           known = false;
       }

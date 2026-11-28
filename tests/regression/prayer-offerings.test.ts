@@ -128,12 +128,10 @@ describe('creating a resident at the altar', () => {
   });
   it.each([0, 0.999])('guarantees one resident for the basic food cost at roll %s', (roll) => {
     const town = fixture(), before = town.stock().food;
-    town.awaiting = true;
     vi.spyOn(town, 'roll').mockReturnValue(roll);
     const born = town.offerAtAltar(1, defaultOffering()).born!;
     expect([born.birthStrength, born.birthVitality]).toEqual(roll ? [0, 1] : [1, 0]);
     expect(town.stock().food).toBe(before - 4);
-    expect(town.awaiting).toBe(false);
   });
   for (const invalid of [0, -1, 0.5, NaN, Infinity, 10000])
     it(`rejects invalid or empty amounts (${invalid}) without payment or RNG changes`, () => {
@@ -322,7 +320,7 @@ describe('the altar cap', () => {
     expect(town.stock()).toEqual(stock);
     expect(town.population()).toBe(people);
     expect(rolls).not.toHaveBeenCalled();
-    expect(altarCapReason).toBe('Seal a dungeon to make room for more residents.');
+    expect(altarCapReason).toBe('Purify a dungeon to make room for more residents.');
     town.depth = [1];
     // Leave one bed free: the fixture's homes hold fewer than the base cap.
     while (town.population() > town.housing() - 1) town.folk.pop();

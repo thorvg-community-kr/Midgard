@@ -1,6 +1,6 @@
 // First-time moments: watches the world each frame, records what the player has been told, queues the
-// cards, and when the player is not busy eases the camera to the place and lays the selection on the thing
-// a card introduces.
+// cards, and when the player is not busy eases the camera to the place of the thing a card introduces.
+import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { project, type Point } from '../../../../packages/engine/src/geometry';
 import type { Town } from '../../../../packages/engine/src/town';
 import { Activity, type Person } from '../../../../packages/engine/src/person';
@@ -8,14 +8,16 @@ import { equipmentSlots, equippedItem, carriedTools } from '../../../../packages
 import { isPlayerBuilding, isPlayerResident } from '../../../../packages/engine/src/faction';
 import type { Structure } from '../../../../packages/engine/src/building-catalog';
 import type { Building } from '../../../../packages/engine/src/town-models';
-import { Order, Tool } from '../../../../packages/engine/src/game-tools';
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import { Cue } from '../../../../packages/native-audio/src/sound-types';
 import type { WorldObjectRef } from '../../../../packages/native-renderer/src/world-picking-types';
 import type { GameAppState } from './game-app-state';
-import { rememberCrew } from './clear-order-hud';
 import { glideTo, inView, stepGlide, type CameraGlide } from './camera-glide';
 import { guidePreferences } from './guide-preferences';
-import type { NoticeRecord } from './notice-toast';
+import { noticesKept, type NoticeRecord } from './notice-toast';
+
+/** As long as the quest ribbon lies on the panel (`questRules.ribbon`). */
+const questRibbonSeconds = 2.6;
 import { guideMoment, guideMoments, type GuideMoment, type GuideScan, type GuideSpot } from './guide-moments';
 
 export const guideRules = {
@@ -25,15 +27,13 @@ export const guideRules = {
   queue: 3,
   /** The camera is the player's for this long after they move it or give an order. */
   busySeconds: 2,
-  /** Residents the player picked or gave an order to stay in their hand for this long. */
-  handSeconds: 10,
 };
 export interface GuideEntry {
   key: string;
   /** Day of the game it happened, from 1; null for entries rebuilt from a save. */
   day: number | null;
   at: Point | null;
-  /** The thing it introduces, while this game runs: selected, or ringed, when its card is shown; none for a first deed. */
+  /** The thing it introduces, while this game runs: ringed when its card is shown; none for a first deed. */
   about: readonly WorldObjectRef[];
   detail: string[];
   /** Shown as a card or read in the open log; the log button counts the rest. */
@@ -69,32 +69,29 @@ export class GuideState {
   camera = { x: Number.NaN, y: Number.NaN, zoom: Number.NaN };
   cameraMovedAt = -Infinity;
   orderedAt = -Infinity;
-  /** The residents selected last frame, and when the player last changed them. */
-  hand = '';
-  pickedAt = -Infinity;
   glide: CameraGlide | null = null;
   /** UI time the card was last drawn and of the last frame, so a card's time only runs while it is on screen. */
   drawnAt = -1;
+  /** Interface time until which no card opens. */
+  quietUntil = -1;
   frameAt = -1;
 }
 export type GuideApp = Pick<
   GameAppState,
   | 'town'
+  | 'questDone'
+  | 'questPulseAt'
   | 'camera'
   | 'viewWidth'
   | 'viewHeight'
   | 'renderer'
   | 'context'
   | 'tool'
-  | 'pending'
-  | 'panFrom'
-  | 'boxFrom'
   | 'fieldFrom'
   | 'roadPress'
   | 'roadStroke'
   | 'touchGesture'
   | 'sceneDragAt'
-  | 'pan'
   | 'cues'
   | 'combatHud'
   | 'army'
@@ -103,14 +100,8 @@ export type GuideApp = Pick<
   | 'residentArrival'
   | 'hoveredWorldTarget'
   | 'guide'
-  | 'chosen'
   | 'selected'
-  | 'selectedDungeon'
-  | 'selectedObjects'
-> & {
-  selectPeople(ids: number[]): void;
-  selectObject(ref: WorldObjectRef): void;
-};
+>;
 
 const nextSerial = (serials: Iterable<bigint>): bigint => {
   let next = 0n;
@@ -120,7 +111,8 @@ const nextSerial = (serials: Iterable<bigint>): bigint => {
 function gearSignature(town: Town): Map<number, string> {
   const out = new Map<number, string>();
   for (const p of town.people())
-    if (isPlayerResident(p))
+    // A tree child holds nothing the player manages.
+    if (isPlayerResident(p) && !isSprout(p))
       out.set(p.id, [...equipmentSlots.map((slot) => equippedItem(p, slot)?.id ?? ''), ...carriedTools(p).map((item) => item.id)].join('|'));
   return out;
 }
@@ -155,7 +147,7 @@ function attach(app: GuideApp): void {
   s.animals = new Set(town.wildlife().map((a) => a.id));
   s.gear = new Map();
   // A new game waits for the player and has met nothing; a loaded game never waits.
-  if (!town.told.length && !town.awaiting)
+  if (!town.told.length && !town.unfounded)
     for (const moment of guideMoments) if (moment.met(town)) town.told.push(moment.key);
   s.log = [];
   s.notices = [];
@@ -217,13 +209,12 @@ export function guideFightInView(app: Pick<GuideApp, 'town' | 'camera' | 'viewWi
     return at.x >= 0 && at.y >= 0 && at.x <= w && at.y <= h;
   });
 }
-/** The player is steering: the camera and the selection stay theirs. */
+/** The player is busy: the camera stays theirs. */
 export function guideBusy(app: GuideApp, now: number): boolean {
   const s = app.guide;
   if (now - s.cameraMovedAt < guideRules.busySeconds || now - s.orderedAt < guideRules.busySeconds) return true;
-  if (app.panFrom || app.boxFrom || app.fieldFrom || app.roadPress || app.roadStroke.length) return true;
-  if (app.touchGesture || app.sceneDragAt || app.pan.x !== 0 || app.pan.y !== 0) return true;
-  if (app.tool !== Tool.Select || app.pending !== Order.None || app.army.aim || app.prayer || app.rosterOpen) return true;
+  if (app.fieldFrom || app.roadPress || app.roadStroke.length || app.touchGesture || app.sceneDragAt) return true;
+  if (app.tool !== Tool.Select || app.prayer || app.rosterOpen) return true;
   return guideFightInView(app);
 }
 function standing(town: Town, ref: WorldObjectRef): boolean {
@@ -262,37 +253,15 @@ function present(app: GuideApp, entry: GuideEntry, now: number): boolean {
   guideLook(app, at);
   return true;
 }
-const holds = (app: GuideApp, ref: WorldObjectRef): boolean =>
-  ref.kind === 'person'
-    ? app.chosen.includes(ref.id)
-    : ref.kind === 'building'
-      ? app.selected === ref.id
-      : ref.kind === 'dungeon'
-        ? app.selectedDungeon === ref.id
-        : app.selectedObjects.some((other) => other.kind === ref.kind && other.id === ref.id);
-/** Lays the selection on what an entry is about, unless it already holds it. */
-function pointAt(app: GuideApp, entry: GuideEntry): void {
-  const about = guideAbout(app.town, entry),
-    first = about[0];
-  if (!first || holds(app, first)) return;
-  rememberCrew(app, app.chosen);
-  if (about.every((ref) => ref.kind === 'person')) app.selectPeople(about.map((ref) => ref.id));
-  else app.selectObject(first);
-}
-/** The player holds residents they picked or commanded a moment ago: that selection is not taken from them. */
-const handHeld = (app: GuideApp, now: number): boolean =>
-  app.chosen.length > 0 &&
-  (now - app.guide.pickedAt < guideRules.handSeconds || now - app.guide.orderedAt < guideRules.handSeconds);
 /** The thing the card on screen introduces, to ring it in the world; null without a card or with a first deed's. */
 export function guideSubject(app: Pick<GuideApp, 'guide' | 'town'>): WorldObjectRef | null {
   const card = app.guide.card;
   return card && !app.guide.logOpen ? (guideAbout(app.town, card.entry)[0] ?? null) : null;
 }
-/** The player asked to be shown: the camera goes there and the selection is laid on it. */
+/** The player asked to be shown: the camera goes there. */
 export function guideShow(app: GuideApp, entry: GuideEntry): void {
   const at = placeOf(app.town, entry);
   if (at) guideLook(app, at);
-  pointAt(app, entry);
 }
 function fire(app: GuideApp, moment: GuideMoment, spot: GuideSpot, now: number): void {
   const s = app.guide,
@@ -328,11 +297,6 @@ export function guideFrame(app: GuideApp): void {
     s.glide = null;
   }
   if (app.cues.some((sound) => sound.cue === Cue.Order)) s.orderedAt = now;
-  const hand = app.chosen.join();
-  if (hand !== s.hand) {
-    s.hand = hand;
-    s.pickedAt = now;
-  }
   if (s.glide) {
     if (!stepGlide(camera, s.glide, now)) s.glide = null;
     app.hoveredWorldTarget = null;
@@ -346,23 +310,22 @@ export function guideFrame(app: GuideApp): void {
     if (spot) fire(app, moment, spot, now);
   }
   settle(app, scan);
-  // The wait the opening card speaks of is over.
-  if (!town.awaiting) {
-    if (s.card?.entry.key === 'opening') s.card = null;
-    s.queue = s.queue.filter((entry) => entry.key !== 'opening');
-  }
   if (s.card && s.drawnAt < s.frameAt) s.card.until += now - s.frameAt;
   if (s.card && now >= s.card.until) s.card = null;
-  const next = !s.card && guidePreferences().cards && !held(app) ? s.queue.shift() : undefined;
+  // A fulfilled quest has the screen to itself while its ribbon lies on the panel.
+  if (app.questDone && app.questPulseAt >= 0 && now - app.questPulseAt < questRibbonSeconds + 0.4) {
+    s.quietUntil = app.questPulseAt + questRibbonSeconds + 0.4;
+    // A card the same moment opened a breath earlier steps back behind the ribbon.
+    if (s.card && now - (s.card.until - guideRules.cardSeconds) < 1.5) {
+      s.queue.unshift(s.card.entry);
+      s.card = null;
+    }
+  }
+  const next = !s.card && now >= s.quietUntil && guidePreferences().cards && !held(app) ? s.queue.shift() : undefined;
   if (next) {
     next.seen = true;
     const looked = present(app, next, now);
     s.card = { entry: next, until: now + guideRules.cardSeconds, looked, edged: false };
-    // The hand is left alone like the camera: only a free one is laid on the thing, and never beyond a gate.
-    if (looked && !town.realmActive() && !guideBusy(app, now) && !handHeld(app, now)) {
-      pointAt(app, next);
-      s.hand = app.chosen.join();
-    }
     s.drawnAt = now;
   }
   // The first of a burst shows at once; of the rest only the newest few wait for a card.
@@ -379,17 +342,16 @@ export function unlockOf(entry: GuideEntry): Tool | null {
   return entry.key.startsWith(unlockPrefix) ? Number(entry.key.slice(unlockPrefix.length)) : null;
 }
 /**
- * A building has just come into the build menu: it gets a card of its own, one at a time behind whatever is
- * already waiting. It is no record (not logged, not saved). False when cards are switched off.
+ * A building has just come into the build menu: the Log keeps a line of it and the menu marks it New, so the
+ * screen stays with the quest that brought it. False when cards are switched off: a notice names it then.
  */
-export function announceUnlock(app: Pick<GuideApp, 'guide' | 'town'>, tool: Tool): boolean {
+export function announceUnlock(app: Pick<GuideApp, 'guide' | 'town'>, tool: Tool, name: string): boolean {
   if (!guidePreferences().cards) return false;
   // The road quest opens with the camp and gives the drawing instruction.
   if (tool === Tool.Road) return true;
-  const s = app.guide,
-    key = unlockPrefix + tool;
-  if (s.card?.entry.key !== key && !s.queue.some((entry) => entry.key === key))
-    s.queue.push({ key, day: app.town.days + 1, at: null, about: [], detail: [], seen: true });
+  const s = app.guide;
+  s.notices.push({ text: `Unlocked: ${name}`, kind: 'good', day: app.town.days + 1, after: s.log.length });
+  if (s.notices.length > noticesKept) s.notices.splice(0, s.notices.length - noticesKept);
   return true;
 }
 export function toggleGuideLog(app: Pick<GuideApp, 'guide'>): void {

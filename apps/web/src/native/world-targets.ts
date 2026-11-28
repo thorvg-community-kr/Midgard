@@ -1,12 +1,11 @@
-import { MonsterRank } from '../../../../packages/engine/src/combat-events';
-import { dungeonAttackProblem } from '../../../../packages/engine/src/dungeon-siege';
+import { heldInHand } from '../../../../packages/engine/src/odin-stock';
+import { isSprout } from '../../../../packages/engine/src/sprouts';
+import { placeNameOn, thoughtName } from '../../../../packages/engine/src/thought-names';
 import { harvestName, harvestProduct } from '../../../../packages/engine/src/harvest-material';
 import type { GameCommandApp } from './game-commands';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { animalSpec } from '../../../../packages/engine/src/wildlife';
-import { isPlayerResident } from '../../../../packages/engine/src/faction';
-import { isOdin } from '../../../../packages/engine/src/odin-identity';
 import type { SelectionBounds } from '../../../../packages/native-renderer/src/selection-marker';
 import {
   worldObjectKey as targetKey,
@@ -58,14 +57,6 @@ export function refreshHoveredTarget(app: GameCommandApp): void {
   };
 }
 
-export const landmarkDescription = (id: number): string =>
-  [
-    'A statue of the Allfather.',
-    'Smoke rises from the crater.',
-    'The northern source of the rivers.',
-    'God of thunder.',
-  ][id] ?? '';
-
 export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarget | null {
   const geometry = app.renderer.selectionGeometry(ref);
   if (!geometry) return null;
@@ -74,6 +65,12 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
   switch (ref.kind) {
     case 'person':
       name = town.person(ref.id)?.name;
+      // A tree child is told by what it holds.
+      {
+        const p = town.person(ref.id),
+          held = p && isSprout(p) ? heldInHand(p) : null;
+        if (held) name = `${name}: ${held.name}`;
+      }
       break;
     case 'building': {
       const building = town.building(ref.id);
@@ -88,7 +85,7 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
     case 'monster': {
       const monster = town.creature(ref.id);
       if (monster) {
-        const kind = monster.rank === MonsterRank.Guardian ? 'Guardian' : monster.giant() ? 'Giant' : monster.raider ? 'Raider' : 'Monster';
+        const kind = thoughtName(town.map().dungeons(), monster);
         name = monster.giant() && !monster.angry ? kind : `${kind} · Level ${monster.level}`;
       }
       break;
@@ -100,7 +97,7 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
       break;
     }
     case 'dungeon':
-      name = town.map().dungeons()[ref.id]?.name;
+      name = placeNameOn(town.map(), ref.id) || undefined;
       break;
     case 'road': {
       const road = town.roads().road(ref.id);
@@ -111,35 +108,13 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
       if (town.field(ref.id)) name = 'Field';
       break;
     case 'landmark':
-      name = ['Odin', 'Fire Mountain', 'Hvergelmir', 'Thor'][ref.id];
+      name = ['The World Tree', 'Fire Mountain', 'Hvergelmir', 'Thor'][ref.id];
       break;
   }
   return name ? { ...ref, key: targetKey(ref), name, bounds: geometry.bounds, geometry } : null;
 }
 
-/** Only player residents form command groups; other visible objects remain individually inspectable. */
-export function targetsInBox(app: GameCommandApp, box: SelectionBounds): WorldObjectRef[] {
-  const selected = new Set<number>();
-  const result: WorldObjectRef[] = [];
-  for (const hit of app.renderer.querySelection(box)) {
-    if (hit.kind !== 'person' || selected.has(hit.id) || !isPlayerResident(app.town.person(hit.id))) continue;
-    selected.add(hit.id);
-    result.push({ kind: 'person', id: hit.id });
-  }
-  return result;
-}
 export function hoveredTarget(app: GameCommandApp): WorldObjectRef | null {
   const hit = cachedWorldHit(app);
   return hit ? reference(hit) : null;
-}
-/** Whether an Attack click on this hit strikes it: a creature, or a person who is no companion. */
-export function struckByAttack(app: Pick<GameCommandApp, 'town'>, hit: WorldObjectRef | null): boolean {
-  if (hit?.kind === 'dungeon') return !dungeonAttackProblem(app.town, hit.id);
-  if (hit?.kind === 'person') {
-    const person = app.town.person(hit.id);
-    return !!person && !isPlayerResident(person) && !isOdin(person);
-  }
-  if (hit?.kind !== 'animal' && hit?.kind !== 'monster') return false;
-  const creature = app.town.creature(hit.id);
-  return !!creature && !(creature.pen >= 0);
 }

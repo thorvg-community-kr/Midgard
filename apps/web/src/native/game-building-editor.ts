@@ -1,6 +1,5 @@
 import type { GameEditorsApp } from './game-editors';
 import { Structure } from '../../../../packages/engine/src/building-catalog';
-import { point } from '../../../../packages/engine/src/geometry';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { BuildingEditor } from '../../../../packages/native-editors/src';
 import type { Key } from '../../../../packages/native-ui/src';
@@ -22,7 +21,6 @@ export function openBuildingEditor(this: GameEditorsApp, path = ''): boolean {
     return false;
   }
   this.cancelPointer();
-  this.pan = point();
   for (const state of this.speakers.values()) {
     state.speech.stop();
     state.heard = 0n;

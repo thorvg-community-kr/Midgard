@@ -1,8 +1,8 @@
+import { actRecipient } from './odin-controls';
 import { Rect, rgba } from '../../../../packages/native-ui/src';
 import type { GameCommandApp } from './game-commands';
-import { selectionReferences } from './selection-targets';
-import { hoveredTarget, struckByAttack, worldTarget, targetKey } from './world-targets';
-import { Tool, Order } from '../../../../packages/engine/src/game-tools';
+import { hoveredTarget, worldTarget, targetKey } from './world-targets';
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import type {
   WorldObjectRef,
   GroundSelectionMarker,
@@ -12,27 +12,23 @@ import { guideSubject } from './game-guide';
 
 /** Ground feedback belongs beneath world objects; only nameplates are drawn in the HUD. */
 export function objectSelectionOverlay(app: GameCommandApp): void {
-  const selected = selectionReferences(app);
+  // A building's open panel rings it; with a mouse the thing under the pointer is ringed and named.
+  const selected: WorldObjectRef[] = app.town.building(app.selected) ? [{ kind: 'building', id: app.selected }] : [];
   const refs = selected.length
     ? selected
-    : !app.touchMode && app.tool === Tool.Select && !app.boxFrom && !app.panFrom
+    : !app.touchMode && app.tool === Tool.Select
       ? [hoveredTarget(app)].filter((ref): ref is WorldObjectRef => !!ref)
       : [];
   const occupied: Rect[] = [],
     markers: GroundSelectionMarker[] = [],
-    // What the guide's note is about is ringed like a hovered thing, unless the selection is already on it.
+    // What the guide's note is about is ringed like a hovered thing.
     told = guideSubject(app),
-    marked = refs.map((ref) => ({ ref, hover: selected.length === 0 })),
-    // An aimed attack marks the unit a click would strike, as a hovered one.
-    aimed =
-      selected.length && app.pending === Order.Attack && !app.touchMode && !app.boxFrom && app.targetingCursor()
-        ? hoveredTarget(app)
-        : null;
-  if (aimed && struckByAttack(app, aimed) && !refs.some((ref) => ref.kind === aimed.kind && ref.id === aimed.id)) {
-    marked.push({ ref: aimed, hover: true });
-    refs.push(aimed);
-  }
+    marked = refs.map((ref) => ({ ref, hover: selected.length === 0 }));
   if (told && !refs.some((ref) => ref.kind === told.kind && ref.id === told.id)) marked.push({ ref: told, hover: true });
+  // The verb on the prompt and the ring on its recipient always show together.
+  const recipient = actRecipient(app);
+  if (recipient && !marked.some(({ ref }) => ref.kind === recipient.kind && ref.id === recipient.id))
+    marked.push({ ref: recipient, hover: true });
   for (const { ref, hover } of marked) {
     const target = worldTarget(app, ref);
     // Ground feedback resolves current model positions even before a new frame is presented.

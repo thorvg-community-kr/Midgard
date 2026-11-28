@@ -1,61 +1,35 @@
 {
+  "footprint": 1,
   "format": "building-asset",
-  "version": 1,
   "id": "camp",
   "name": "Camp",
-  "footprint": 1,
   "variants": [
     {
-      "patches": [],
       "blocks": [
         {
-          "bounds": [
-            0.219999999,
-            0.140000001,
-            0.779999971,
-            0.620000005
-          ],
-          "wall": 4,
-          "roof": 22,
-          "shape": "gable-y",
-          "wallLit": [
-            204,
-            182,
-            142
-          ],
-          "wallShade": [
-            153,
-            137,
-            123
-          ],
-          "roofLit": [
-            206,
-            184,
-            144
-          ],
-          "roofShade": [
-            158,
-            142,
-            126
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.2199999988079071,
+            0.14000000059604645,
+            0.7799999713897705,
+            0.6200000047683716
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 22,
+          "roofMaterial": "canvas",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "canvas",
+          "windows": 0
         }
-      ]
+      ],
+      "patches": []
     }
-  ]
+  ],
+  "version": 2
 }
+

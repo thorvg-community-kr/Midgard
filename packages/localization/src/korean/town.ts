@@ -3,7 +3,6 @@ import type { Phrases } from '../phrases';
 export const townPhrases: Phrases = {
   // town-construction: ground and placement reasons
   'Unexplored land': '미탐험 지역',
-  "Odin's statue": '오딘의 석상',
   'Another world': '다른 세계',
   Water: '물',
   Mountains: '산',
@@ -228,8 +227,6 @@ export const townPhrases: Phrases = {
   '{0}: the guardian of floor {1} has fallen': '{0}: {1}층의 수호자가 쓰러졌습니다',
 
   // town-realm: reward panel
-  '{0} sealed ({1}/{2})': '{0} 봉인 ({1}/{2})',
-  '{0} is sealed': '{0} 봉인 완료',
   'Floor {0} cleared': '{0}층 정리 완료',
   'Every survivor gains {0} levels.': '생존자 전원의 레벨이 {0} 오릅니다.',
   'Floor {0} of {1} is now open.': '{1}의 {0}층이 열렸습니다.',

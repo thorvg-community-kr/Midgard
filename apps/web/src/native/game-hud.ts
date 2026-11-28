@@ -1,8 +1,10 @@
-import { odinOf, firstPeopleDeed } from '../../../../packages/engine/src/odin-identity';
+import { stockPanel } from './stock-panel';
+import { playingOdin } from './odin-controls';
 import { availableRanchHand, orderRanchHarvest, ranchWorker } from '../../../../packages/engine/src/livestock';
 import { livestockRecipe, stockInPen } from '../../../../packages/engine/src/ranch-cycle';
 import { pastureCapacity, produceCapacity } from '../../../../packages/engine/src/pasture-geometry';
 import { Activity, AnimalKind } from '../../../../packages/engine/src/person';
+import { raidAlarm } from '../../../../packages/engine/src/town-monsters';
 import {
   Rect,
   Align,
@@ -15,7 +17,7 @@ import {
   type Color,
   type Context,
 } from '../../../../packages/native-ui/src';
-import { Tool, Order, drawsArea, toolStructure } from '../../../../packages/engine/src/game-tools';
+import { Tool, drawsArea, toolStructure } from '../../../../packages/engine/src/game-tools';
 import { servesField } from '../../../../packages/engine/src/farm-work';
 import { fieldStatus } from './field-status';
 import { noticeToast } from './notice-toast';
@@ -24,7 +26,6 @@ import { toolAvailable } from '../../../../packages/engine/src/settlement-progre
 import {
   Structure,
   Product,
-  Faith,
   structureSpec,
   isSeat,
   isLodging,
@@ -32,7 +33,6 @@ import {
   faithName,
   describe,
 } from '../../../../packages/engine/src/building-catalog';
-import { DungeonKind } from '../../../../packages/engine/src/world-types';
 import { isCraftStation } from '../../../../packages/engine/src/equipment';
 import { point, project, distance } from '../../../../packages/engine/src/geometry';
 import { f32, clamp } from '../../../../packages/engine/src/numeric';
@@ -58,15 +58,11 @@ import {
   type InspectorRows,
 } from './game-progress-hud';
 import { clearRows } from './clear-order-hud';
-import { inspectorHeightLimit, touchHudTop, touchPlacementHeight } from './mobile-layout';
+import { inspectorHeightLimit, topBarSize, touchHudTop, touchPlacementHeight } from './mobile-layout';
 import { combatOverlays } from './game-combat-hud';
 import { guideHud } from './game-guide-panel';
-import { orderRail, unitOrderRail } from './unit-orders-card';
-import { groupTabs } from './control-groups';
-import { aimPrompt, currentAim } from './skill-commands';
-import { attackDungeon, gateKindName } from './dungeon-attack';
-import { dungeonChallenge, dungeonStatus } from '../../../../packages/engine/src/dungeon-siege';
-import { gateActive } from '../../../../packages/engine/src/gate-progression';
+import { treeBornChip } from './tree-born-hud';
+import { roomOfHome, treeBornGame } from '../../../../packages/engine/src/sprouts';
 const tools = toolInfo;
 /** Every group, in page order: a group's page number never changes while the settlement grows. */
 export function buildGroups(_town: Town): BuildGroup[] {
@@ -92,7 +88,6 @@ export function openGroups(town: Town): { group: BuildGroup; page: number }[] {
     .map((group, index) => ({ group, page: index + 1 }))
     .filter(({ group }) => openTools(town, group).length > 0);
 }
-const dungeonKind = gateKindName;
 const wrap = wrapText;
 /** A line of guidance on a strip of paper, so it reads over any ground. */
 function strip(c: Context, text: string, area: Rect, ink: Color, size: number, centred = true): void {
@@ -102,69 +97,49 @@ function strip(c: Context, text: string, area: Rect, ink: Color, size: number, c
   tag(c, r, { cut: 4 });
   c.text(new Rect(f32(r.x + 10), r.y, f32(r.w - 20), r.h), c.elideText(text, f32(r.w - 20), size, true), ink, size, true, Align.Center);
 }
+/** "Raid!" under the top bar, in the first place there that no panel, chip or quest list covers. */
+function raidStrip(app: GameHudApp, width: number): void {
+  const c = app.context,
+    text = 'Raid! Defend the settlement',
+    w = Math.min(f32(c.textWidth(text, 12, true) + 28), width - 24),
+    r = new Rect(f32((width - w) / 2), f32(app.skyBounds.y + app.skyBounds.h + 9), w, 20);
+  for (let i = 0; i < 12 && c.overlapsControl(r); ++i) r.y = f32(r.y + 26);
+  strip(c, text, r, app.theme.inkDanger, 12);
+}
 export function hud(this: GameHudApp, width: number, height: number): void {
   this.updateContextDock(width, height);
   trackUnlocks(this);
   const c = this.context,
     t = this.theme;
   this.skyMural(width);
-  if (this.town.raiding())
-    strip(
-      c,
-      'Raid! Defend the settlement',
-      new Rect(
-        (width - Math.min(320, width - 24)) / 2,
-        f32(f32(this.skyBounds.y + this.skyBounds.h) + 9),
-        Math.min(320, width - 24),
-        20,
-      ),
-      t.inkDanger,
-      12,
-    );
   // One line of guidance stands right above the dock; the notice feed stacks above it.
   const warning =
       (this.status || this.current.problem) && !(this.touchMode && this.toolStructure() !== undefined)
         ? this.status || this.current.problem
         : '',
-    guided = !!warning || this.pending !== Order.None || !!currentAim(this),
-    // What stands right above the dock keeps left of the order rail of a touch player.
-    rail = orderRail(this, width, height),
-    right = rail && !rail.beside && this.dockBounds.y - 130 < rail.bounds.y + rail.bounds.h ? f32(rail.bounds.x - 8) : width - 12,
+    guided = !!warning,
+    // On touch Odin's Act button stands by the right thumb: notices keep left of it too.
+    right = this.touchMode && playingOdin(this) ? width - 104 : width - 12,
     line = new Rect(12, f32(this.dockBounds.y - 32), f32(right - 12), 22);
   if (warning) strip(c, warning, line, !this.status && drawsArea(this.tool) && this.current.preview.valid ? t.ink : t.inkDanger, 13);
-  else if (this.pending !== Order.None)
-    strip(
-      c,
-      this.touchMode
-        ? this.pending === Order.Move
-          ? 'Tap a destination'
-          : this.pending === Order.Work
-            ? 'Tap a resource, building or road'
-            : 'Tap a target or destination'
-        : this.pending === Order.Move
-          ? 'Move: choose a destination'
-          : this.pending === Order.Work
-            ? 'Work: choose a resource, building or road'
-            : 'Attack: choose an enemy, resource or destination',
-      line,
-      t.ink,
-      13,
-    );
-  else if (currentAim(this)) strip(c, aimPrompt(this), line, t.ink, 13);
-  noticeToast(this, width, height, guided ? 28 : 0, right);
+  // The feed stops under the top bar, and on touch under the quests and the chip below it.
+  const ceiling = this.touchMode
+    ? touchHudTop(width, this.timeExpanded) + topBarSize(true) + 8
+    : f32(this.skyBounds.y + this.skyBounds.h + 8);
+  noticeToast(this, width, height, guided ? 28 : 0, right, ceiling);
   const questTop = this.touchMode ? touchHudTop(width, this.timeExpanded) : width < 900 ? 104 : 64;
   const overDock = this.touchMode && height < 500 && this.mobileQuestsExpanded;
-  const hasFounders = !odinOf(this.town) || this.town.told.includes(firstPeopleDeed);
-  if (!overDock && hasFounders) this.objectives(width, height, questTop);
+  if (!overDock) this.objectives(width, height, questTop);
   this.timeControls(width);
   this.campSupplies(width, height);
   this.calendarDetails(width);
   this.taskbar(width, height);
-  unitOrderRail(this, width, height);
-  if (!this.town.isTitleAutoplay()) groupTabs(this, height);
-  if (overDock && hasFounders) this.objectives(width, height, questTop);
+  if (overDock) this.objectives(width, height, questTop);
   combatOverlays(this, width, height);
+  treeBornChip(this);
+  if (raidAlarm(this.town)) raidStrip(this, width);
   guideHud(this, width, height);
+  stockPanel(this, width, height);
   if (this.prayer) return;
   if (this.rosterOpen) this.rosterPanel(this.rosterBounds(width, height));
   else if (!c.inModal()) this.sagaBanner(width, height);
@@ -185,9 +160,6 @@ export function campSupplies(this: GameHudApp, width: number, height: number): v
   if (
     !this.touchMode &&
     this.tool === Tool.Select &&
-    this.pending === Order.None &&
-    !this.panFrom &&
-    !this.boxFrom &&
     !this.context.controlAt(this.mouse.x, this.mouse.y) &&
     this.personAt(this.mouse) < 0
   ) {
@@ -214,11 +186,11 @@ export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
   const c = this.context,
     t = this.theme,
     building = this.selected >= 0 ? this.town.building(this.selected) : null;
-  if (!building && this.selectedDungeon < 0) return 0;
+  if (!building) return 0;
   if (this.touchMode && building?.built() && isSeat(building.kind)) {
     const stores = 180 + materialRowsHeight(this.town.stock(building.id)) + (winterOutlookLine(this.town, building.id) ? winterLineHeight : 0),
       width = f32(panel.w - 16),
-      profiles = profilesHeight(this, building, width);
+      profiles = treeBornGame(this.town) ? 0 : profilesHeight(this, building, width);
     if (draw) drawProfiles(this, building, f32(panel.x + 8), f32(panel.y + stores + 12), width);
     if (draw)
       this.campResources.drawStores(
@@ -278,11 +250,14 @@ export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
       textRow('On site: ' + describe(building.materials.delivered), t.text, 12);
       textRow('Required: ' + describe(building.materials.required), t.muted, 12);
     }
-    if (spec.residents) textRow(`Homes ${spec.residents} people`, t.text);
+    // Among the tree-born a home is room for all of them; nobody lives in one.
+    const treeBorn = treeBornGame(this.town);
+    if (treeBorn && roomOfHome(building.kind)) textRow(`Room for ${roomOfHome(building.kind)} tree children`, t.text);
+    else if (spec.residents && !treeBorn) textRow(`Homes ${spec.residents} people`, t.text);
     const owner = this.town.person(building.owner);
     if (owner) textRow(`Owned by ${owner.name}`, t.accent, 12);
     if (spec.beds) textRow(`Beds for ${spec.beds} guests`, t.text);
-    if (hasProfiles(building)) {
+    if (hasProfiles(building) && !treeBorn) {
       y = f32(y + 4);
       const profiles: InspectorRows = { rows, left, inner, top, y };
       profileRows(this, building, profiles);
@@ -441,50 +416,6 @@ export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
     footer.top = f32(top + y);
     rows.push(...footer.rows);
     y = f32(y + footer.y);
-  } else {
-    const site = this.town.map().dungeons()[this.selectedDungeon];
-    textRow(site.name, t.text, 16, true);
-    const challenge = site.kind === DungeonKind.Return || site.kind === DungeonKind.GiantHall
-      ? null : dungeonChallenge(this.town, this.selectedDungeon);
-    const kind = dungeonKind(site.kind);
-    textRow(challenge ? `${kind} · Dungeon tier ${challenge.tier}` : kind, t.accent, 13);
-    if (site.kind === DungeonKind.Return) {
-      for (const line of wrap(
-        c,
-        'Return to Midgard.',
-        inner,
-        12,
-      ))
-        textRow(line, t.muted, 12);
-    } else if (site.kind === DungeonKind.GiantHall) {
-      for (const line of wrap(
-        c,
-        'Home of the stone giants.',
-        inner,
-        12,
-      ))
-        textRow(line, t.muted, 12);
-    } else {
-      const gate = this.selectedDungeon;
-      const { phase, remaining, creatures } = dungeonStatus(this.town, gate);
-      if (phase === 'standing') {
-        if (!gateActive(this.town, gate)) textRow('Dormant gate', t.muted, 12);
-        const at = y;
-        rows.push(() => button(c, 'gate-attack', new Rect(left, top + at + 2, Math.min(inner, 220), this.touchMode ? 44 : 28),
-          'Attack', () => attackDungeon(this, gate), ButtonStyle.Primary));
-        y += this.touchMode ? 52 : 36;
-      } else if (phase === 'sealed') {
-        textRow('Sealed', t.success, 12, true);
-      } else if (phase === 'summoning') {
-        textRow('The guardian is rising', t.danger, 13, true);
-      } else {
-        textRow(`Defenders left: ${creatures}`, t.text, 13, true);
-        textRow(`Dungeon rises in ${Math.ceil(remaining)}s`, t.danger, 12);
-      }
-    }
-    const progress: InspectorRows = { rows, left, inner, top, y };
-    progressInspector(this, null, this.selectedDungeon, progress);
-    y = progress.y;
   }
   const h = Math.max(126, f32(y + 10));
   if (!draw) return h;
@@ -507,9 +438,9 @@ export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
   for (const row of rows) row();
   return h;
 }
-export function buildMenuBounds(this: GameHudApp, width: number, height: number, global: boolean): Rect {
+export function buildMenuBounds(this: GameHudApp, width: number, height: number): Rect {
   const groups = buildGroups(this.town),
-    page = shownPage(this.town, clamp(global ? this.globalCard : this.card, 0, groups.length)),
+    page = shownPage(this.town, clamp(this.globalCard, 0, groups.length)),
     count = Math.max(1, page === 0 ? openGroups(this.town).length : openTools(this.town, groups[f32(page - 1)]).length),
     cell = page === 0 ? groupCell(count) : 86,
     available = Math.max(160, f32(width - 24)),
@@ -528,8 +459,6 @@ export function commandCard(
   this: GameHudApp,
   area: Rect,
   scale = 1,
-  global = false,
-  buildMenu = false,
 ): void {
   const c = this.context,
     t = this.theme,
@@ -545,7 +474,7 @@ export function commandCard(
     ) => {
       button(
         c,
-        `${global ? 'global/' : 'unit/'}${id}`,
+        `global/${id}`,
         bounds,
         label,
         activate,
@@ -556,22 +485,20 @@ export function commandCard(
         { ...appearance, ...look },
       );
     };
-  if (!buildMenu) return;
   const groups = buildGroups(this.town),
-    chosen = clamp(global ? this.globalCard : this.card, 0, groups.length),
+    chosen = clamp(this.globalCard, 0, groups.length),
     page = shownPage(this.town, chosen),
     setPage = (next: number) => {
       const d = this.dockBounds;
       this.drawerBridge = new Rect(d.x, d.y, d.w, d.h);
-      if (global) this.globalCard = next;
-      else this.card = next;
+      this.globalCard = next;
     },
     shown = openGroups(this.town),
     open = page === 0 ? [] : openTools(this.town, groups[f32(page - 1)]);
   noteBuildPage(this, open);
   actionButton(
     c,
-    `${global ? 'global/' : 'unit/'}card-back`,
+    'global/card-back',
     new Rect(f32(area.x + 10), f32(area.y + 5), this.touchMode ? 44 : 34, this.touchMode ? 44 : 32),
     'back',
     'Back',
@@ -584,11 +511,7 @@ export function commandCard(
     true,
     false,
   );
-  let title = page === 0 ? 'Build' : groups[f32(page - 1)].name;
-  if (!global && this.chosen.length === 1) {
-    const p = this.town.person(this.chosen[0]);
-    if (p) title = `${title} · ${p.name}`;
-  }
+  const title = page === 0 ? 'Build' : groups[f32(page - 1)].name;
   c.text(
     new Rect(f32(area.x + 64), f32(area.y + 10), f32(area.w - 76), 22),
     c.elideText(title, f32(area.w - 76), 13, true),
@@ -612,7 +535,7 @@ export function commandCard(
     for (let i = 0; i < count; i++) {
       const { name, glyph, tools: members } = shown[i].group,
         to = shown[i].page;
-      actionButton(c, `${global ? 'global/' : 'unit/'}card-group-${name}`, cell(i), glyph, name, () => setPage(to), false, true, true, w >= 150);
+      actionButton(c, `global/card-group-${name}`, cell(i), glyph, name, () => setPage(to), false, true, true, w >= 150);
       if (freshGroup(this, members)) freshMark(this, cell(i), false);
     }
     return;
@@ -630,7 +553,7 @@ export function commandCard(
       'card-pick-' + tools[id].label,
       bounds,
       hasIcon ? '' : tools[id].label,
-      () => this.selectTool(id, !global),
+      () => this.selectTool(id),
       this.tool === id ? ButtonStyle.Primary : ButtonStyle.Default,
       true,
       fresh ? { border: { ...t.accent, a: Math.round(255 * beat) }, borderWidth: 2 } : {},
@@ -700,7 +623,6 @@ export function placementPanel(this: GameHudApp, panel: Rect): void {
     );
     actionButton(c, 'placement-build', new Rect(panel.x + 10, y, 44, 44), 'build', 'Buildings', () => {
       this.globalCard = 0;
-      this.card = -1;
       this.drawerPinned = true;
       this.drawerSuppressed = false;
     });
@@ -777,7 +699,6 @@ export function placementPanel(this: GameHudApp, panel: Rect): void {
     'Build',
     () => {
       this.globalCard = 0;
-      this.card = -1;
       this.drawerPinned = true;
       this.drawerSuppressed = false;
     },

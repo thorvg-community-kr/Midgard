@@ -1,176 +1,87 @@
 {
+  "footprint": 1.2000000476837158,
   "format": "building-asset",
-  "version": 1,
   "id": "wood-store",
   "name": "Timber store",
-  "footprint": 1.2,
   "variants": [
     {
       "blocks": [
         {
-          "bounds": [
-            0.1,
-            0.1,
-            0.71,
-            0.72
-          ],
-          "wall": 15,
-          "roof": 12,
-          "shape": "gable-y",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
+          "bounds": [
+            0.10000000149011612,
+            0.10000000149011612,
+            0.7099999785423279,
+            0.7200000286102295
+          ],
           "delay": 0,
-          "windows": 0,
           "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 12,
+          "roofMaterial": "shingle",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 15,
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 0,
           "bounds": [
-            0.12,
-            0.78,
-            0.68,
-            0.91
+            0.11999999731779099,
+            0.7799999713897705,
+            0.6800000071525574,
+            0.9100000262260437
           ],
+          "delay": 0,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
           "wall": 7,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            200,
-            166,
-            120
-          ],
-          "roofShade": [
-            153,
-            129,
-            109
-          ],
-          "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
-          "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
-          "bounds": [
-            0.78,
-            0.16,
-            0.91,
-            0.81
-          ],
-          "wall": 10,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            200,
-            166,
-            120
-          ],
-          "roofShade": [
-            153,
-            129,
-            109
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.7799999713897705,
+            0.1599999964237213,
+            0.9100000262260437,
+            0.8100000023841858
           ],
+          "delay": 0,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "thatch",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 10,
+          "wallMaterial": "wood",
+          "windows": 0
         }
       ],
       "patches": [
         {
           "bounds": [
-            0.05,
-            0.05,
-            0.95,
-            0.95
+            0.05000000074505806,
+            0.05000000074505806,
+            0.949999988079071,
+            0.949999988079071
           ],
-          "color": [
-            156,
-            127,
-            78
-          ],
+          "delay": 0,
           "furrows": 0,
-          "furrow": [
-            175,
-            143,
-            86
-          ],
-          "delay": 0
+          "material": "soil"
         }
       ]
     }
-  ]
+  ],
+  "version": 2
 }
+

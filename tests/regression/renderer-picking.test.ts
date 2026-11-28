@@ -20,7 +20,7 @@ import { mistTones } from '../../packages/native-renderer/src/mist-bands';
 import { registerPick } from '../../packages/native-renderer/src/world-pick-registry';
 import { registerDepth, sortWorldObjects } from '../../packages/native-renderer/src/world-depth';
 import { TreeBatch, TreeKind } from '../../packages/native-renderer/src/tree-painter';
-import { paintYmir } from '../../packages/native-renderer/src/ymir-statue';
+import { paintWorldTree, stirWorldTree } from '../../packages/native-renderer/src/world-tree';
 import { paintVolcano } from '../../packages/native-renderer/src/volcano-painter';
 import { paintHvergelmir } from '../../packages/native-renderer/src/hvergelmir-painter';
 import type { WorldObjectRef } from '../../packages/native-renderer/src/world-picking-types';
@@ -115,10 +115,11 @@ function fixture(dpr = 1, liveSight = false) {
       body: SceneNode | ShapeNode | AnimationNode | SvgPictureNode,
       ref: WorldObjectRef,
       foot = unproject(50, 60),
+      parts: readonly SceneNode[] = [body as SceneNode],
     ) {
       const root = new SceneNode().add(body);
       s.objects.add(root);
-      registerPick(root, { ref, body: [body], foot, ellipse: { rx: 6, ry: 3 } });
+      registerPick(root, { ref, body: parts, foot, ellipse: { rx: 6, ry: 3 } });
       return root;
     },
     draw() {
@@ -561,25 +562,31 @@ it('publishes frame snapshots only after rendering and clears native/index refer
     v.dispose();
   }
 });
-it('targets the actual high Ymir body while unrevealed volcano and spring stay uninspectable', () => {
+it('targets the World Tree high up its trunk and not the air beside it, while unrevealed volcano and spring stay uninspectable', () => {
   const v = fixture();
   try {
-    const ymir = new SceneNode();
-    paintYmir(ymir, point(), { snow: 0 } as any, false);
-    v.s.view = new Camera(0, -220, 0.4);
-    v.add(ymir, { kind: 'landmark', id: 0 }, point());
+    const tree = new SceneNode();
+    const parts = paintWorldTree(tree, point(), { leaf: true, sprays: 4 });
+    v.s.view = new Camera(0, -700, 0.4);
+    v.add(tree, { kind: 'landmark', id: 0 }, point(), parts.solid);
     v.reveal(false);
     v.draw();
     const geometry = v.picker.selectionGeometry({ kind: 'landmark', id: 0 })!;
     expect(geometry.bounds.y).toBeLessThan(geometry.foot.y - 130);
-    let headHit = false;
-    for (let y = 10; y < 100 && !headHit; y += 2)
-      for (let x = 145; x < 175; x += 2)
-        if (v.picker.pick(point(x, y))?.kind === 'landmark') {
-          headHit = true;
-          break;
-        }
-    expect(headHit).toBe(true);
+    // The trunk fills the middle of the view from top to bottom; beside it, above the boughs, is open air.
+    const screen = (x: number, y: number) => point(160 + x * 0.4, 120 + (y + 700) * 0.4);
+    expect(v.picker.pick(screen(0, -950))?.kind).toBe('landmark');
+    expect(v.picker.pick(screen(0, -500))?.kind).toBe('landmark');
+    expect(v.picker.pick(screen(330, -950))).toBeNull();
+    expect(v.picker.pick(screen(-330, -950))).toBeNull();
+    // With Odin behind it the trunk is a see-through silhouette that cannot be pointed at; the roots still can.
+    stirWorldTree(parts, 0, 0, true, v.s.view, 320, 240, true);
+    v.draw();
+    expect(v.picker.pick(screen(0, -950))).toBeNull();
+    expect(v.picker.pick(screen(0, -500))?.kind).toBe('landmark');
+    stirWorldTree(parts, 0, 1, true, v.s.view, 320, 240, false);
+    v.draw();
+    expect(v.picker.pick(screen(0, -950))?.kind).toBe('landmark');
     const volcano = new SceneNode();
     paintVolcano(volcano, point(), 5);
     v.add(volcano, { kind: 'landmark', id: 1 }, point());

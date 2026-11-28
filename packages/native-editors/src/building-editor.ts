@@ -18,7 +18,9 @@ import {
   type Appearance,
   type Color,
 } from '../../native-ui/src';
-import { BuildingProjection } from '../../native-renderer/src/building-model';
+import { BuildingProjection, RoofShape } from '../../native-renderer/src/building-model';
+import { palette, type MaterialName } from '../../content/src/midgard-palette';
+import { accentMaterials, groundMaterials, materialLabel, roofMaterials, wallMaterials } from '../../native-renderer/src/building-materials';
 import {
   buildingStillAnimation,
   buildingRiseAnimation,
@@ -526,19 +528,28 @@ export class BuildingEditor {
           );
           row = f32(row + 34);
         };
-        const color = (key: string, label: string, rgb: readonly [number, number, number]) => {
-          context.rect(
-            box(f32(inspect.x + 12), f32(row + 6), 16, 16),
-            rgba(rgb[0], rgb[1], rgb[2]),
-            2,
-            theme.border,
-          );
-          context.text(box(f32(inspect.x + 36), row, f32(inspect.w - 48), 28), label, theme.muted, 12, true);
-          row = f32(row + 30);
-          numericField(key + '.r', 'Red', rgb[0]);
-          numericField(key + '.g', 'Green', rgb[1]);
-          numericField(key + '.b', 'Blue', rgb[2]);
-          row = f32(row + 6);
+        // One swatch a material, its lit tone over its shade tone; the chosen one is named beside the label.
+        const swatches = (key: string, label: string, chosen: MaterialName, list: readonly MaterialName[]) => {
+          context.text(box(f32(inspect.x + 12), row, f32(inspect.w / 2 - 12), 24), label, theme.text, 12);
+          context.text(box(f32(inspect.x + inspect.w / 2), row, f32(inspect.w / 2 - 12), 24), materialLabel(chosen), theme.muted, 12);
+          row = f32(row + 26);
+          const size = 26,
+            gap = 6,
+            columns = Math.max(1, Math.floor(f32(inspect.w - 24 + gap) / (size + gap)));
+          list.forEach((name, i) => {
+            const rect = box(
+              f32(f32(inspect.x + 12) + (i % columns) * (size + gap)),
+              f32(row + Math.floor(i / columns) * (size + gap)),
+              size,
+              size,
+            );
+            button('material/' + key + '/' + name, rect, '', () => s.property(key, String(i)), true, name === chosen);
+            const inset = name === chosen ? 4 : 2,
+              tone = palette[name];
+            context.rect(box(f32(rect.x + inset), f32(rect.y + inset), f32(size - inset * 2), f32(size / 2 - inset)), rgba(...tone.lit));
+            context.rect(box(f32(rect.x + inset), f32(rect.y + size / 2), f32(size - inset * 2), f32(size / 2 - inset)), rgba(...tone.shade));
+          });
+          row = f32(row + Math.ceil(list.length / columns) * (size + gap) + 8);
         };
         if (s.tab === 0) {
           field('name', 'Asset name', s.draft.name, true);
@@ -571,16 +582,12 @@ export class BuildingEditor {
           }
         } else if (s.patch) {
           const p = s.model().patches[s.selected];
-          color('color', 'Ground', p.color);
-          color('furrow', 'Furrows', p.furrow);
+          swatches('material', 'Ground', p.material, groundMaterials);
         } else {
           const b = s.model().blocks[s.selected];
-          color('wallLit', 'Wall / light', b.wallLit);
-          color('wallShade', 'Wall / shade', b.wallShade);
-          color('roofLit', 'Roof / light', b.roofLit);
-          color('roofShade', 'Roof / shade', b.roofShade);
-          color('glass', 'Window glass', b.glass);
-          color('accent', 'Accent', b.accent);
+          swatches('wallMaterial', 'Wall', b.wallMaterial, wallMaterials);
+          swatches('roofMaterial', 'Roof', b.roofMaterial, b.shape === RoofShape.Flat ? wallMaterials : roofMaterials);
+          swatches('accentMaterial', 'Banner', b.accentMaterial, accentMaterials);
         }
       });
       s.contentHeight = f32(f32(row + s.scroll) - area.y);

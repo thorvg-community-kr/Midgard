@@ -1,0 +1,24 @@
+{
+  "swatches": [
+    {
+      "index": 0,
+      "name": "Charcoal",
+      "color": "#26283dff"
+    },
+    {
+      "index": 1,
+      "name": "Silver",
+      "color": "#d8ddd4ff"
+    },
+    {
+      "index": 2,
+      "name": "Sky",
+      "color": "#91b2d0ff"
+    },
+    {
+      "index": 3,
+      "name": "Brown",
+      "color": "#ad6937ff"
+    }
+  ]
+}

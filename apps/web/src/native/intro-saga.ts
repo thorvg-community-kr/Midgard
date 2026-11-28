@@ -1,14 +1,11 @@
-// The opening saga shown before a new game: three narrated beats, cut from one to the next.
+// The opening saga shown before a new game, told by one storyteller's voice: the void, the blow, and the giant in
+// the sea while his body is told into Midgard. It ends cleanly on the naming of Midgard; that last picture then
+// thins away over the live world, which is the land itself.
 import type { Paint, ThorVGNamespace } from '@thorvg/webcanvas';
-import { PictureNode, SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
+import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
 import { WebCanvasAdapter } from '../../../../packages/native-renderer/src/webcanvas-adapter';
 import { sharedAudioContext } from '../../../../packages/native-audio/src/browser-audio';
-import {
-  sagaHeight,
-  sagaWidth,
-  type SagaArt,
-  type SagaPanel,
-} from '../../../../packages/native-renderer/src/saga-panel';
+import { sagaHeight, sagaWidth, type SagaPanel } from '../../../../packages/native-renderer/src/saga-panel';
 import {
   shapingPanel,
   slayingPanel,
@@ -21,18 +18,23 @@ export interface SagaLine {
   from: number;
   to: number;
 }
+/** One narration take under `assets/audio/narration/en`. */
+export interface SagaTake {
+  clip: string;
+  /** The second of the beat it starts. */
+  at: number;
+}
 export interface SagaBeat {
-  panel: (art: SagaArt) => SagaPanel;
+  panel: () => SagaPanel;
   lines: SagaLine[];
-  /** Narration takes under `assets/audio/narration/en`, and the second of the beat each starts. */
-  takes: { clip: string; at: number }[];
+  takes: SagaTake[];
   /** Seconds the beat holds the screen; the next one is cut to, never faded. */
   length: number;
 }
 const line = (text: string, from: number, to: number): SagaLine => ({ text, from, to });
 /**
- * Caption times follow the pauses measured in each take, so a phrase appears as it is spoken and
- * the panels can cut on the same words.
+ * Caption times follow the pauses measured in each take, so a phrase appears as it is spoken and the pictures
+ * can turn on the same words.
  */
 export const sagaBeats: SagaBeat[] = [
   {
@@ -63,11 +65,12 @@ export const sagaBeats: SagaBeat[] = [
   },
 ];
 const fadeIn = 0.9;
-const fadeOut = 1.2;
 const bedVolume = 0.3;
 const bedPath = 'music/dawn/saga_world_tree';
-/** Seconds over which the music leaves at the end. */
-const bedLeaves = 3;
+/** Seconds over which the music leaves once play has begun: it carries across the arrival. */
+const bedLeaves = 4;
+/** Seconds of the last beat over which the framed picture opens to the whole screen. */
+const opens = 2.2;
 
 export interface SagaSound {
   /** Under `assets/audio`, without the extension. */
@@ -81,13 +84,12 @@ export interface SagaSound {
 export const sagaSeconds = (): number => sagaBeats.reduce((sum, beat) => sum + beat.length, 0);
 /** Every sound the saga plays and when: the game follows it live, the presentation video mixes it offline. */
 export function sagaSounds(): SagaSound[] {
-  const sounds: SagaSound[] = [{ path: bedPath, at: 0, volume: bedVolume, bed: true }],
-    art: SagaArt = { world: new PictureNode(new Uint8Array(4), 1, 1) };
+  const sounds: SagaSound[] = [{ path: bedPath, at: 0, volume: bedVolume, bed: true }];
   let start = 0;
   for (const beat of sagaBeats) {
     for (const take of beat.takes)
       sounds.push({ path: `narration/en/${take.clip}`, at: start + take.at, volume: 1 });
-    for (const cue of beat.panel(art).cues ?? [])
+    for (const cue of beat.panel().cues ?? [])
       sounds.push({ path: cue.sound, at: start + cue.at * beat.length, volume: cue.volume });
     start += beat.length;
   }
@@ -114,7 +116,7 @@ class SagaClip {
         this.buffer = buffer;
         if (this.wanted) this.play();
       })
-      // The captions carry the story if a take cannot be loaded.
+      // The captions and pictures carry the story if a sound cannot be loaded.
       .catch(() => {});
   }
   play(): void {
@@ -130,9 +132,18 @@ class SagaClip {
     this.source.connect(this.gain);
     this.source.start();
   }
-  level(volume: number): void {
-    this.volume = volume;
-    if (this.gain) this.gain.gain.value = volume;
+  /** Leaves over `seconds` and then stops by itself. */
+  fadeOut(seconds: number): void {
+    if (!this.gain || !this.source || this.stopped) return this.stop();
+    this.stopped = true;
+    const now = this.context.currentTime;
+    this.gain.gain.setValueAtTime(this.volume, now);
+    this.gain.gain.linearRampToValueAtTime(0, now + seconds);
+    try {
+      this.source.stop(now + seconds);
+    } catch {
+      // Already ended.
+    }
   }
   stop(): void {
     this.stopped = true;
@@ -149,22 +160,6 @@ const clip = (path: string, volume: number, loop = false): SagaClip | undefined 
   return context && typeof fetch === 'function' ? new SagaClip(context, path, volume, loop) : undefined;
 };
 
-/** Decodes an image under `assets/` into a picture node; the node stays 1 x 1 if that fails. */
-async function loadPicture(path: string, into: PictureNode): Promise<void> {
-  if (typeof fetch !== 'function' || typeof createImageBitmap !== 'function') return;
-  try {
-    const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}assets/${path}`),
-      bitmap = await createImageBitmap(await response.blob()),
-      context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
-    if (!context) return;
-    context.drawImage(bitmap, 0, 0);
-    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height);
-    into.load(new Uint8Array(pixels.data.buffer), bitmap.width, bitmap.height);
-  } catch {
-    // The drawn map remains.
-  }
-}
-
 export class IntroSaga {
   private readonly adapter: WebCanvasAdapter;
   private readonly root = new SceneNode();
@@ -179,15 +174,15 @@ export class IntroSaga {
   private time = 0;
   private clock = 0;
   private spoken = 0;
+  private skipped = false;
   private effects: SagaClip[] = [];
   private fired = 0;
   private ringing: SagaClip[] = [];
-  private readonly art: SagaArt = { world: new PictureNode(new Uint8Array(4), 1, 1) };
   private done = false;
   private width = -1;
   private height = -1;
+  private opened = -1;
   private posed = false;
-  private posedArt = -1;
   private collectPending = true;
   readonly paint: Paint;
 
@@ -207,15 +202,17 @@ export class IntroSaga {
     this.takes = sagaBeats.map((beat) => beat.takes.map((take) => clip(`narration/en/${take.clip}`, 1)));
     this.bed = clip(bedPath, bedVolume, true);
     this.bed?.play();
-    void loadPicture('saga/midgard.jpg', this.art.world);
     this.turnTo(0);
     this.paint = this.adapter.sync(this.root);
   }
   private length(): number {
     return sagaBeats[this.index].length;
   }
-  private turnTo(index: number): void {
+  private hush(): void {
     for (const take of this.takes[this.index] ?? []) take?.stop();
+  }
+  private turnTo(index: number): void {
+    this.hush();
     if (index >= sagaBeats.length) {
       this.done = true;
       return;
@@ -229,7 +226,7 @@ export class IntroSaga {
     if (this.panel) this.window.remove(this.panel.scene);
     // A long sound, like the giant's fall, rings on under the next panel.
     this.ringing.push(...this.effects);
-    this.panel = sagaBeats[index].panel(this.art);
+    this.panel = sagaBeats[index].panel();
     // Loaded with the panel so each is ready by its moment.
     this.effects = (this.panel.cues ?? []).flatMap((cue) => clip(cue.sound, cue.volume) ?? []);
     this.window.add(this.panel.scene);
@@ -249,36 +246,17 @@ export class IntroSaga {
     const cues = this.panel?.cues ?? [];
     while (this.fired < cues.length && this.time / length >= cues[this.fired].at)
       this.effects[this.fired++]?.play();
-    // Only the first beat rises out of black and only the last sinks into it: the rest are cuts.
-    const shown = Math.min(1, this.index === 0 ? this.time / fadeIn : 1, last ? (length - this.time) / fadeOut : 1),
-      band = Math.max(64, Math.min(128, height * 0.17)),
-      pad = Math.min(36, width * 0.03),
-      k = Math.max(0.01, Math.min((width - pad * 2) / sagaWidth, (height - band - pad) / sagaHeight));
-    if (this.bed && last) this.bed.level(bedVolume * Math.max(0, Math.min(1, (length - this.time) / bedLeaves)));
-    if (width !== this.width || height !== this.height) {
-      this.width = width;
-      this.height = height;
-      this.ground.reset().appendRect(0, 0, width, height).fill(8, 8, 14);
-      this.frame.transform([
-        k,
-        0,
-        (width - sagaWidth * k) / 2,
-        0,
-        k,
-        pad + (height - band - pad - sagaHeight * k) / 2,
-        0,
-        0,
-        1,
-      ]);
-    }
+    // Only the first beat rises out of black; the rest are cuts, and the last opens onto the shore of the game.
+    const shown = Math.min(1, this.index === 0 ? this.time / fadeIn : 1),
+      open = last ? Math.max(0, Math.min(1, 1 - (length - this.time) / opens)) : 0;
+    this.place(width, height, this.skipped ? 1 : open * open * (3 - 2 * open));
     const opacity = Math.round(255 * Math.max(0, shown));
     if (this.frame.alpha !== opacity) this.frame.opacity(opacity);
-    if (!this.still || !this.posed || this.posedArt !== this.art.world.dataVersion) {
+    if (!this.still || !this.posed) {
       // Without motion each beat shows one drawing: the moment most of its story is on screen.
-      if (this.still) this.panel?.pose(0.8, 0, 0.8 * length);
+      if (this.still) this.panel?.pose(last ? 1 : 0.8, 0, (last ? 1 : 0.8) * length);
       else this.panel?.pose(this.time / length, this.clock, this.time);
       this.posed = true;
-      this.posedArt = this.art.world.dataVersion;
     }
     this.adapter.sync(this.root);
     if (this.collectPending) {
@@ -286,6 +264,42 @@ export class IntroSaga {
       this.collectPending = false;
     }
     return true;
+  }
+  /** Sets the framed picture on the screen; at `open` 1 it covers the whole screen, as the game's world will. */
+  private place(width: number, height: number, open: number): void {
+    if (width === this.width && height === this.height && open === this.opened) return;
+    this.width = width;
+    this.height = height;
+    this.opened = open;
+    const band = Math.max(64, Math.min(128, height * 0.17)),
+      pad = Math.min(36, width * 0.03),
+      framed = Math.max(0.01, Math.min((width - pad * 2) / sagaWidth, (height - band - pad) / sagaHeight)),
+      cover = Math.max(width / sagaWidth, height / sagaHeight),
+      k = framed + (cover - framed) * open,
+      top = pad + (height - band - pad - sagaHeight * framed) / 2;
+    this.ground.reset().appendRect(0, 0, width, height).fill(8, 8, 14);
+    this.frame.transform([k, 0, (width - sagaWidth * k) / 2, 0, k, top + ((height - sagaHeight * k) / 2 - top) * open, 0, 0, 1]);
+    this.border.opacity(Math.round(255 * (1 - open)));
+  }
+  /** The last picture, whole and open, for the dissolve into play: also where a skipped saga jumps to. */
+  hold(width: number, height: number): void {
+    this.hush();
+    if (this.index !== sagaBeats.length - 1) {
+      this.done = false;
+      this.turnTo(sagaBeats.length - 1);
+    }
+    this.done = true;
+    const length = sagaBeats[this.index].length;
+    this.frame.opacity(255);
+    this.panel?.pose(1, this.clock, length);
+    this.place(width, height, 1);
+    this.adapter.sync(this.root);
+  }
+  /** Thins the held picture away over the live world: `shown` 1 covers it, 0 is gone. */
+  leave(shown: number, width: number, height: number): void {
+    this.place(width, height, 1);
+    this.root.opacity(Math.round(255 * Math.max(0, Math.min(1, shown))));
+    this.adapter.sync(this.root);
   }
   /** The phrase being spoken and how visible it is, 0..1. */
   caption(): { text: string; shown: number } {
@@ -306,12 +320,13 @@ export class IntroSaga {
     if (!this.done) this.turnTo(this.index + 1);
   }
   skip(): void {
-    for (const take of this.takes[this.index] ?? []) take?.stop();
+    this.hush();
+    this.skipped = true;
     this.done = true;
   }
   dispose(): void {
     for (const take of this.takes.flat()) take?.stop();
-    this.bed?.stop();
+    this.bed?.fadeOut(this.skipped ? 1.5 : bedLeaves);
     for (const effect of [...this.effects, ...this.ringing]) effect.stop();
     this.adapter.dispose();
   }

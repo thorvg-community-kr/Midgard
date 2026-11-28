@@ -4,27 +4,17 @@ import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
 import { Context, Rect } from '../../packages/native-ui/src';
 import { Town } from '../../packages/engine/src/town';
-import { Activity, Calling, Monster, Person, Race, Role } from '../../packages/engine/src/person';
+import { Calling, Monster, Person, Race, Role } from '../../packages/engine/src/person';
 import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
 import { Camera, point, project } from '../../packages/engine/src/geometry';
-import { Building, Check, Field } from '../../packages/engine/src/town-models';
-import { Structure } from '../../packages/engine/src/building-catalog';
-import { Order, PointerButton, Tool } from '../../packages/engine/src/game-tools';
+import { Check } from '../../packages/engine/src/town-models';
+import { Tool } from '../../packages/engine/src/game-tools';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { GameApplication } from '../../apps/web/src/native/game-application';
-import { issueOrder } from '../../apps/web/src/native/game-commands';
-import { pointerDown, pointerUp, select, toScreen } from '../../apps/web/src/native/game-input';
-import { groupTabs, setGroup } from '../../apps/web/src/native/control-groups';
-import { keyState, KeyState } from '../../apps/web/src/native/army-keys';
-import { holdPosition } from '../../apps/web/src/native/army-orders';
-import { commandGroundMarks } from '../../apps/web/src/native/command-ground-marks';
-import { bannerNotice, floorForecast, swarmCount, swarmLine } from '../../apps/web/src/native/swarm-hud';
+import { toScreen } from '../../apps/web/src/native/game-input';
+import { bannerNotice, swarmCount, swarmLine } from '../../apps/web/src/native/swarm-hud';
 import { toolInfo } from '../../apps/web/src/native/build-menu-tools';
-import { SceneNode } from '../../packages/native-renderer/src/paint';
-import { commandCard } from '../../apps/web/src/native/game-hud';
-import { aimPreview, aimPrompt } from '../../apps/web/src/native/skill-commands';
 import { realmPanel } from '../../apps/web/src/native/game-realm-panel';
-import { personPanel, personPanelBounds, residentSelection } from '../../apps/web/src/native/game-unit-panel';
 import {
   combatFrame,
   combatOverlays,
@@ -100,9 +90,6 @@ function fixture(width = 1024, height = 768) {
   app.camera = new Camera(focus.x, focus.y, 1.6);
   app.skyBounds = new Rect((width - 356) / 2, 14, 356, 32);
   app.dockBounds = new Rect(0, height - 160, width, 150);
-  app.selectPeople = vi.fn((ids: readonly number[]) => {
-    app.chosen = [...ids];
-  });
   app.selectTool = vi.fn();
   app.togglePause = () => (app.paused = !app.paused);
   app.gameSpeed = () => (app.paused ? 0 : app.speed);
@@ -111,8 +98,6 @@ function fixture(width = 1024, height = 768) {
   app.sayLine = vi.fn(() => true);
   app.toScreen = toScreen.bind(app);
   app.cue = vi.fn();
-  app.residentSelection = residentSelection.bind(app);
-  app.commandCard = commandCard.bind(app);
   const controls = vi.spyOn(context, 'control'),
     labels = vi.spyOn(context, 'text'),
     rects = vi.spyOn(context, 'rect');
@@ -147,7 +132,6 @@ function fixture(width = 1024, height = 768) {
     },
     dispose() {
       app.combatHud.dispose();
-      for (const entry of app.dockPortraits.values()) entry.paint.dispose();
       canvas.remove();
       context.dispose();
       app.campResources.dispose();
@@ -175,11 +159,7 @@ function keyGame(app: TestApp) {
     buildings: null,
     atlas: null,
     editor: null,
-    selectedPeople: () => app.chosen,
-    setPan: vi.fn(),
     rotate: vi.fn(),
-    prepare: vi.fn(),
-    openUnitBuild: vi.fn(),
     cycleSpeed: vi.fn(),
     cancel: vi.fn(),
   });
@@ -203,398 +183,6 @@ function guardian(health = 60): Monster {
   g.health = health;
   return g;
 }
-
-describe('skills in the player hands', () => {
-  it('Q quick-casts the first skills: a ground skill waits for the release and lands under the cursor', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        warrior = resident(town, 0, 'Askr', Calling.Warrior),
-        mage = resident(town, 1, 'Embla', Calling.Mage, point(17, 16)),
-        settler = resident(town, 2, 'Geir', Calling.Settler);
-      const use = vi.spyOn(town, 'useSkill').mockReturnValue(2),
-        game = keyGame(app);
-      app.chosen = [warrior.id, mage.id];
-      app.mouse = point(400, 300);
-      app.cursor = point(18.5, 15);
-      press(game, 'q');
-      // Held: nothing fires yet, the rune's radius shows under the cursor.
-      expect(use).not.toHaveBeenCalled();
-      expect(aimPreview(app)).toEqual({ at: point(18.5, 15), rings: [{ radius: 2, inReach: true }] });
-      press(game, 'q');
-      expect(use).not.toHaveBeenCalled();
-      release(game, 'q');
-      expect(use).toHaveBeenCalledWith([warrior.id, mage.id], 0, point(18.5, 15));
-      expect(app.army.aim).toBeNull();
-      // Released over the HUD there is no ground point; the engine picks the thickest pack.
-      press(game, 'q');
-      vi.spyOn(app.context, 'controlAt').mockReturnValue(true);
-      release(game, 'q');
-      expect(use).toHaveBeenLastCalledWith([warrior.id, mage.id], 0, undefined);
-      vi.mocked(app.context.controlAt).mockRestore();
-      // A selection without a ground skill fires at the press.
-      app.chosen = [warrior.id];
-      press(game, 'q');
-      expect(use).toHaveBeenLastCalledWith([warrior.id], 0, point(18.5, 15));
-      app.chosen = [settler.id];
-      press(game, 'q');
-      expect(use).toHaveBeenCalledTimes(3);
-      expect(app.status).toBe('No one selected has a skill');
-      expect(app.selectTool).not.toHaveBeenCalled();
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('W fires second skills, and says why nothing fired: locked, on cooldown, or no target in reach', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        warrior = resident(town, 0, 'Askr', Calling.Warrior),
-        game = keyGame(app);
-      app.chosen = [warrior.id];
-      warrior.abilityReadyAt = town.clock() + 6.2;
-      const use = vi.spyOn(town, 'useSkill');
-      press(game, 'q');
-      expect(use).not.toHaveBeenCalled();
-      expect(app.status).toBe('Challenge is ready in 7 s');
-      warrior.abilityReadyAt = -1;
-      press(game, 'q');
-      expect(use).toHaveBeenCalledOnce();
-      expect(app.status).toBe('Challenge: no monster in reach');
-      press(game, 'w');
-      expect(app.status).toBe('Whirl comes at level 4');
-      warrior.level = 4;
-      press(game, 'w');
-      expect(use).toHaveBeenLastCalledWith([warrior.id], 1, undefined);
-      expect(app.status).toBe('Whirl: no enemy in reach');
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('shows both skills large with descriptions for one resident, the locked one with its level, and an auto toggle each', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        cleric = resident(town, 0, 'Sigrun', Calling.Cleric);
-      app.chosen = [cleric.id];
-      const plain = personPanelBounds.call(app, 1024, 768, true);
-      ui.draw(() => personPanel.call(app, plain));
-      expect(ui.ids()).toEqual(
-        expect.arrayContaining(['ability-mend', 'skill-auto-mend', 'ability-sanctuary', 'skill-auto-sanctuary', 'unit/card-hold']),
-      );
-      expect(ui.text()).toEqual(expect.arrayContaining(['Q  Mend', 'Ready', 'Auto on', 'W  Sanctuary', 'Lv 4']));
-      expect(ui.text()).toContain('Heal or revive an ally.');
-      const auto = vi.spyOn(town, 'setSkillAuto');
-      ui.click('skill-auto-mend');
-      expect(auto).toHaveBeenCalledWith([cleric.id], 0, false);
-      // Touch: a full-size target, no key label.
-      app.touchMode = true;
-      ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)));
-      const entry = ui.controls.mock.calls.find((call) => call[0] === 'ability-mend')![1];
-      expect(entry.h).toBeGreaterThanOrEqual(44);
-      expect(ui.text()).toContain('Mend');
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('shows one calling of a mixed selection at a time, with calling tabs that Tab cycles', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Ranger),
-        b = resident(town, 1, 'Embla', Calling.Ranger),
-        c = resident(town, 2, 'Sigrun', Calling.Cleric),
-        game = keyGame(app);
-      b.abilityReadyAt = town.clock() + 5;
-      app.chosen = [a.id, b.id, c.id];
-      ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)));
-      expect(ui.ids()).toEqual(
-        expect.arrayContaining([`skill-calling-${Calling.Ranger}`, `skill-calling-${Calling.Cleric}`, 'ability-aimed', 'ability-volley']),
-      );
-      expect(ui.ids()).not.toContain('ability-mend');
-      expect(ui.text()).toEqual(expect.arrayContaining(['Tab', 'Ranger ×2', 'Q  Aimed Shot', '1/2', 'Lv 4']));
-      const use = vi.spyOn(town, 'useSkill').mockReturnValue(1);
-      ui.click('ability-aimed');
-      expect(use).toHaveBeenCalledWith([a.id], 0, undefined);
-      press(game, 'tab');
-      expect(game.cycleSpeed).not.toHaveBeenCalled();
-      ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)));
-      expect(ui.ids()).toContain('ability-mend');
-      ui.click(`skill-calling-${Calling.Ranger}`);
-      ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)));
-      expect(ui.ids()).toContain('ability-aimed');
-      // One calling: Tab keeps its game meaning.
-      app.chosen = [c.id];
-      press(game, 'tab');
-      expect(game.cycleSpeed).toHaveBeenCalledOnce();
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('a ground skill button waits for a click on the ground; right-click puts it down', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        mage = resident(town, 0, 'Embla', Calling.Mage);
-      app.chosen = [mage.id];
-      const use = vi.spyOn(town, 'useSkill').mockReturnValue(1),
-        input = Object.assign(app, {
-          pointerMove: (x: number, y: number) => {
-            app.mouse = point(x, y);
-            app.cursor = point(18, 17);
-          },
-          dismissBuildDrawer: vi.fn(),
-          cancelStroke: vi.fn(),
-          issueOrder: vi.fn(),
-        });
-      ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)));
-      ui.click('ability-burst');
-      expect(app.army.aim).toEqual({ slot: 0, ids: [mage.id], via: 'pointer' });
-      expect(aimPrompt(app)).toBe('Rune Burst: click a spot');
-      pointerDown.call(input as never, 500, 200, PointerButton.Secondary);
-      expect(app.army.aim).toBeNull();
-      ui.click('ability-burst');
-      pointerDown.call(input as never, 500, 200, PointerButton.Primary);
-      expect(app.boxFrom).toBeNull();
-      pointerUp.call(input as never, 500, 200, PointerButton.Primary);
-      expect(use).toHaveBeenCalledWith([mage.id], 0, point(18, 17));
-      expect(input.issueOrder).not.toHaveBeenCalled();
-    } finally {
-      ui.dispose();
-    }
-  });
-});
-
-describe('commanding a few residents', () => {
-  it('Ctrl+digit makes a group, Shift+digit adds to it, the digit selects it and twice looks at it', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Warrior, point(20, 20)),
-        b = resident(town, 1, 'Embla', Calling.Mage, point(22, 20)),
-        c = resident(town, 2, 'Sigrun', Calling.Cleric, point(30, 30)),
-        game = keyGame(app);
-      app.chosen = [a.id, b.id];
-      press(game, '1', false, true);
-      app.chosen = [c.id];
-      press(game, '2', false, true);
-      // Shift turns the digit row into symbols; the digit is what was pressed.
-      press(game, '!', true);
-      expect([...app.army.groups]).toEqual([
-        [1, [a.id, b.id, c.id]],
-        [2, [c.id]],
-      ]);
-      app.chosen = [];
-      const before = { x: app.camera.x, y: app.camera.y };
-      press(game, '2');
-      expect(app.chosen).toEqual([c.id]);
-      expect(app.camera.x).toBe(before.x);
-      press(game, '2');
-      expect(app.camera.x).toBe(project(30, 30).x);
-      expect(app.camera.y).toBe(project(30, 30).y);
-      // A placement tool does not stop a group from being called up.
-      app.tool = Tool.Farm;
-      press(game, '1');
-      expect(app.chosen).toEqual([a.id, b.id, c.id]);
-      expect(game.selectTool).not.toHaveBeenCalled();
-      // The dead leave their groups; an empty group says how to make it.
-      town.killResident(c, 'Killed by monsters');
-      press(game, '2');
-      expect(app.status).toBe('Group 2 is empty');
-      expect(app.army.groups.get(1)).toEqual([a.id, b.id]);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('shows the groups as tabs that select, look on a second click, and + makes one by hand', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Warrior, point(20, 20)),
-        b = resident(town, 1, 'Embla', Calling.Mage, point(22, 20));
-      app.dockBounds = new Rect(262, 600, 500, 156);
-      app.chosen = [a.id, b.id];
-      ui.draw(() => groupTabs(app, 768));
-      expect(ui.ids()).toEqual(['group-new']);
-      expect(ui.text()).toContain('+ 1');
-      ui.click('group-new');
-      expect(app.army.groups.get(1)).toEqual([a.id, b.id]);
-      app.chosen = [];
-      b.health = 0.2;
-      ui.draw(() => groupTabs(app, 768));
-      expect(ui.ids()).toEqual(['group-1']);
-      expect(ui.text()).toEqual(expect.arrayContaining(['1', '·2']));
-      const tab = ui.controls.mock.calls.find((call) => call[0] === 'group-1')![1];
-      expect(tab.x + tab.w).toBeLessThan(app.dockBounds.x);
-      ui.click('group-1');
-      expect(app.chosen).toEqual([a.id, b.id]);
-      ui.click('group-1');
-      expect(app.camera.x).toBe(project(21, 20).x);
-      // Touch: the tabs sit above the panel, at full finger size.
-      app.touchMode = true;
-      ui.draw(() => groupTabs(app, 768));
-      const touch = ui.controls.mock.calls.find((call) => call[0] === 'group-1')![1];
-      expect(touch.h).toBeGreaterThanOrEqual(44);
-      expect(touch.y + touch.h).toBeLessThanOrEqual(app.dockBounds.y);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it.each([[320, 568], [568, 320]])('keeps all nine groups reachable on a %i by %i touch screen', (width, height) => {
-    const ui = fixture(width, height);
-    try {
-      const { app, town } = ui, p = resident(town, 0, 'Askr', Calling.Warrior);
-      app.touchMode = true;
-      app.chosen = [p.id];
-      app.dockBounds = new Rect(width > height ? 84 : 12, height - 136, width > height ? width - 168 : width - 24, 124);
-      for (let digit = 1; digit <= 9; ++digit) setGroup(app, digit, false);
-      const seen = new Set<string>();
-      for (let page = 0; page < 9; ++page) {
-        ui.draw(() => groupTabs(app, height));
-        for (const [id, r] of ui.controls.mock.calls) {
-          expect(r.w).toBeGreaterThanOrEqual(44);
-          expect(r.h).toBeGreaterThanOrEqual(44);
-          expect(r.x + r.w).toBeLessThanOrEqual(width - 12);
-          expect(r.y).toBeGreaterThanOrEqual(64);
-          if (id !== 'group-page') seen.add(id);
-        }
-        ui.click('group-page');
-        if (app.groupPage === 0) break;
-      }
-      expect(seen.size).toBe(9);
-    } finally { ui.dispose(); }
-  });
-  it('one key rule: with residents selected and no tool the card letters command them; other letters pick buildings', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Warrior),
-        game = keyGame(app),
-        hold = vi.spyOn(town, 'orderHold');
-      expect(keyState(app)).toBe(KeyState.Free);
-      press(game, 'm');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Market, false);
-      press(game, 'h');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Shrine, false);
-      press(game, 'd');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Road, false);
-      expect(hold).not.toHaveBeenCalled();
-      app.chosen = [a.id];
-      expect(keyState(app)).toBe(KeyState.Command);
-      vi.mocked(game.selectTool).mockClear();
-      press(game, 'a');
-      expect(game.prepare).toHaveBeenLastCalledWith(Order.Attack);
-      press(game, 'h');
-      expect(hold).toHaveBeenCalledWith([a.id]);
-      expect(a.holding).toBe(true);
-      // Hold is the only stop: S is no order and no building, so it does nothing.
-      press(game, 's');
-      expect(game.prepare).toHaveBeenCalledOnce();
-      expect(game.selectTool).not.toHaveBeenCalled();
-      // B opens the build menu for the selected residents.
-      press(game, 'b');
-      expect(game.openUnitBuild).toHaveBeenCalledOnce();
-      expect(game.selectTool).not.toHaveBeenCalled();
-      // Moving and working are the right button's: M is a building letter again, like every other letter off
-      // the card, for the selected residents to raise. E was the Fields tool's and is nothing now.
-      press(game, 'm');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Market, true);
-      press(game, 'e');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Market, true);
-      expect(game.prepare).toHaveBeenCalledOnce();
-      press(game, 't');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Tent, true);
-      press(game, 'x');
-      expect(game.selectTool).toHaveBeenCalledWith(Tool.Demolish, true);
-      // A tool in hand: building keys again, with the selected residents as the crew.
-      app.tool = Tool.Farm;
-      expect(keyState(app)).toBe(KeyState.Placement);
-      press(game, 'm');
-      expect(game.selectTool).toHaveBeenLastCalledWith(Tool.Market, true);
-      // Every card label matches its key.
-      expect(['Road', 'Tent', 'Farm', 'Wood', 'Quarry', 'Market', 'Tavern', 'Inn', 'Guild'].map(
-        (label) => toolInfo.find((tool) => tool.label === label)!.key,
-      )).toEqual(['D', 'T', 'F', 'L', 'Z', 'M', 'Y', 'I', 'U']);
-      // The Fields tool is gone with its key: E picks nothing in the build menu.
-      expect(toolInfo.some((tool) => tool.key === 'E')).toBe(false);
-      expect(toolInfo.some((tool) => /^[0-9]$/.test(tool.key))).toBe(false);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('F2 and backquote select the fighters at hand; a double click takes a whole calling on screen', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Warrior, point(16, 16)),
-        b = resident(town, 1, 'Embla', Calling.Warrior, point(17, 16)),
-        c = resident(town, 2, 'Sigrun', Calling.Cleric, point(16, 17)),
-        d = resident(town, 3, 'Geir', Calling.Settler, point(17, 17)),
-        far = resident(town, 4, 'Hrafn', Calling.Warrior, point(160, 160)),
-        game = keyGame(app);
-      b.activity = Activity.Felling;
-      far.activity = Activity.Idle;
-      press(game, 'f2');
-      expect(app.chosen).toEqual([a.id, c.id, far.id]);
-      app.chosen = [];
-      press(game, '`');
-      expect(app.chosen).toEqual([a.id, c.id, far.id]);
-      void d;
-      // Double click: the first picks the resident, the second every warrior on screen.
-      const input = Object.assign(app, { selectPeople: (ids: number[]) => (app.chosen = [...ids]) });
-      app.mouse = point(400, 300);
-      app.hoveredWorldTarget = { screen: app.mouse, hit: { kind: 'person', id: a.id } as never };
-      vi.spyOn(app.context, 'time').mockReturnValue(5);
-      select.call(input as never);
-      expect(app.chosen).toEqual([a.id]);
-      app.hoveredWorldTarget = { screen: app.mouse, hit: { kind: 'person', id: a.id } as never };
-      vi.mocked(app.context.time).mockReturnValue(5.2);
-      select.call(input as never);
-      expect(app.chosen).toEqual([a.id, b.id]);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('marks a holding resident and draws one ground mark per shared or separate destination', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Warrior, point(16, 16)),
-        b = resident(town, 1, 'Embla', Calling.Mage, point(17, 16));
-      app.chosen = [a.id];
-      holdPosition(app);
-      ui.draw(() => personPanel.call(app, personPanelBounds.call(app, 1024, 768, true)));
-      expect(ui.text()).toContain('Holding position');
-      const hold = ui.controls.mock.calls.find((call) => call[0] === 'unit/card-hold')!;
-      expect(hold).toBeDefined();
-      const layer = new SceneNode();
-      app.renderer = Object.assign(app.renderer, { combatGround: layer });
-      app.chosen = [a.id, b.id];
-      town.orderAttackMove([a.id, b.id], point(22, 16));
-      commandGroundMarks(app);
-      expect(layer.children).toHaveLength(1);
-      const marks = layer.children[0] as SceneNode,
-        visible = () => marks.children.slice(4).filter((node) => node.alpha > 0);
-      // The group shares one dark disc and brush rim, including while someone stops to fight.
-      expect(visible()).toHaveLength(2);
-      a.activity = b.activity = Activity.Fighting;
-      a.path = b.path = [];
-      commandGroundMarks(app);
-      expect(visible()).toHaveLength(2);
-      town.orderMove([b.id], point(16, 20));
-      commandGroundMarks(app);
-      expect(visible()).toHaveLength(4);
-      // Ground marks lie on the combat ground layer, under the selection rings and every figure.
-      a.path = b.path = [];
-      a.ordered = b.ordered = false;
-      commandGroundMarks(app);
-      expect(marks.alpha).toBe(0);
-      expect(layer.children).toHaveLength(1);
-    } finally {
-      ui.dispose();
-    }
-  });
-});
 
 describe('reading a swarm', () => {
   it('counts dens and monsters, and turns a den falling and the brood breaking into banners instead of notices', () => {
@@ -677,30 +265,10 @@ describe('reading a swarm', () => {
       ui.dispose();
     }
   });
-  it('says what a floor holds and the level it wants before a party is sent', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        party = [0, 1, 2].map((i) => resident(town, i, 'R' + i, Calling.Warrior));
-      for (const p of party) p.level = 3;
-      vi.spyOn(town, 'camp').mockReturnValue(null);
-      const lines = floorForecast(app, 0, 0);
-      expect(lines).toEqual([
-        'Floor 1 holds a swarm and dens that keep breeding more until destroyed.',
-        'Recommended: a small party at level 4, using their skills.',
-        'Your fighters: 3 at level 3 on average, high risk.',
-      ]);
-      app.chosen = party.map((p) => p.id);
-      expect(floorForecast(app, 0, 2)[0]).toBe('Floor 3 holds a great swarm and dens that keep breeding more until destroyed.');
-      expect(floorForecast(app, 0, 0)[2]).toBe('Selected: 3 at level 3 on average, high risk.');
-    } finally {
-      ui.dispose();
-    }
-  });
 });
 
 describe('control beyond a gate', () => {
-  it('R recalls the party unless a building is being placed; backquote selects and centres it', () => {
+  it('R recalls the party unless a building is being placed', () => {
     const ui = fixture();
     try {
       const { app, town } = ui,
@@ -719,65 +287,11 @@ describe('control beyond a gate', () => {
       press(game, 'r');
       expect(recall).toHaveBeenCalledOnce();
       expect(game.rotate).toHaveBeenCalledTimes(2);
-      app.tool = Tool.Select;
-      press(game, '`');
-      expect(app.selectPeople).toHaveBeenLastCalledWith([a.id, b.id]);
-      expect(app.camera.x).toBeCloseTo(project(21, 20).x, 3);
-      expect(app.camera.y).toBeCloseTo(project(21, 20).y, 3);
     } finally {
       ui.dispose();
     }
   });
-  it('right-click on a downed ally sends the selection to revive them, and says why when refused', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        helper = resident(town, 0, 'Askr', Calling.Warrior, point(14, 16)),
-        hurt = resident(town, 1, 'Embla', Calling.Mage, point(18, 16));
-      town.strikeDown(hurt, 'Killed by monsters');
-      expect(town.downedResidents()).toEqual([hurt]);
-      app.chosen = [helper.id];
-      app.mouse = app.toScreen(hurt.position);
-      app.cursor = { ...hurt.position };
-      const tend = vi.spyOn(town, 'orderTend');
-      issueOrder.call(app, Order.Work);
-      expect(tend).toHaveBeenCalledWith([helper.id], hurt.id);
-      expect(helper.task).toBe(Activity.Tending);
-      tend.mockReturnValueOnce(false);
-      vi.spyOn(town, 'inRealm').mockImplementation((p) => p === hurt.position);
-      issueOrder.call(app, Order.Work);
-      expect(app.status).toBe('Embla lies on the other side of the gate');
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('right-click on a field puts the selection to work at the farm that tends it, if it has room', () => {
-    const ui = fixture();
-    try {
-      const { app, town } = ui,
-        a = resident(town, 0, 'Askr', Calling.Settler, point(14, 16)),
-        farm = new Building(40, Structure.Farm, point(16, 12), 0, 0);
-      town.placed.push(farm);
-      town.farmland.push(new Field(7, [point(17.5, 13), point(21.5, 13), point(21.5, 16), point(17.5, 16)], 0));
-      app.chosen = [a.id];
-      app.mouse = point(300, 300);
-      app.cursor = point(19, 14.5);
-      app.hoveredWorldTarget = { screen: app.mouse, hit: { kind: 'field', id: 7 } as never };
-      const assign = vi.spyOn(town, 'assignJob');
-      issueOrder.call(app, Order.Work);
-      expect(assign).toHaveBeenCalledWith([a.id], farm.id);
-      expect(a.job).toBe(farm.id);
-      assign.mockReturnValueOnce(false);
-      issueOrder.call(app, Order.Work);
-      expect(app.status).toBe('The farm by this field has no room for more workers');
-      town.placed = town.placed.filter((b) => b !== farm);
-      issueOrder.call(app, Order.Work);
-      expect(app.status).toBe('No farm stands close enough to work this field');
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('makes each party member a frame that selects, centres on a second click and shows who would be left behind', () => {
+  it('makes each party member a frame that centres the view on them and shows who would be left behind', () => {
     const ui = fixture();
     try {
       const { app, town } = ui,
@@ -794,8 +308,6 @@ describe('control beyond a gate', () => {
       expect(ui.text()).toContain('Go home leaves behind: Embla');
       expect(ui.text()).toContain('45 s');
       expect(ui.text()).toContain('Recall party (R)');
-      ui.click(`realm-member-${b.id}`);
-      expect(app.selectPeople).toHaveBeenLastCalledWith([b.id]);
       const before = app.camera.x;
       ui.click(`realm-member-${b.id}`);
       expect(app.camera.x).not.toBe(before);
@@ -872,20 +384,17 @@ describe('auto-pause, the downed moment and the death moment', () => {
       ui.dispose();
     }
   });
-  it('keeps a draining alert for the downed that jumps to them and selects the nearest ally', () => {
+  it('keeps a draining alert for the downed that jumps to them', () => {
     const ui = fixture();
     try {
       const { app, town } = ui,
-        far = resident(town, 0, 'Askr', Calling.Warrior, point(8, 8)),
-        near = resident(town, 1, 'Geir', Calling.Warrior, point(19, 16)),
         hurt = resident(town, 2, 'Embla', Calling.Mage, point(18, 16));
-      void far;
+      resident(town, 1, 'Geir', Calling.Warrior, point(19, 16));
       town.strikeDown(hurt, 'Killed by monsters');
       app.paused = true;
       ui.draw(() => combatOverlays(app, 1024, 768));
       expect(ui.text()).toEqual(expect.arrayContaining(['Embla', '45 s']));
       ui.click(`downed-${hurt.id}`);
-      expect(app.chosen).toEqual([near.id]);
       expect(app.camera.x).toBe(project(18, 16).x);
     } finally {
       ui.dispose();

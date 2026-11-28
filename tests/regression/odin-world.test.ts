@@ -5,8 +5,8 @@ import {
   odinOf,
   steerOdin,
   walkOdin,
-  orderOdinAttack,
 } from '../../packages/engine/src/odin-player';
+import { bandAttack } from '../../packages/engine/src/odin-band';
 import { firstPeopleDeed } from '../../packages/engine/src/odin-identity';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { Terrain, isWater, unsafeGround, Layer, DungeonKind } from '../../packages/engine/src/world-types';
@@ -25,8 +25,6 @@ import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { Building } from '../../packages/engine/src/town-models';
 import { monsterEntrance } from '../../packages/engine/src/town-monsters';
 import { dungeonStatus, targetedDungeon } from '../../packages/engine/src/dungeon-siege';
-import { struckByAttack } from '../../apps/web/src/native/world-targets';
-import { dispatchWork, queueWork, type GameCommandApp } from '../../apps/web/src/native/game-commands';
 import type { Town } from '../../packages/engine/src/town';
 
 function workUntil(town: Town, complete: () => boolean, seconds = 120): void {
@@ -94,116 +92,7 @@ describe('Odin in the settlement world', () => {
     resumed.folk = resumed.folk.filter((p) => p.id === god.id);
     expect(sagaState(resumed)).toBe(Saga.Defeat);
   });
-  it.each([1, 4])('starts autonomous movement after one player second at %sx speed', (speed) => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      start = { ...odin.position };
-    createFirstPeople(town);
-    const founders = town.folk.slice(1),
-      before = founders.map((p) => ({ ...p.position }));
-    town.advance(speed * 0.99, 0.99);
-    expect(odin.position).toEqual(start);
-    expect(odin.autoMode).toBe(false);
-    town.advance(speed * 0.01, 0.01);
-    expect(odin.autoMode).toBe(true);
-    expect(odin.moving()).toBe(true);
-    town.advance(0.5);
-    expect(distance(odin.position, start)).toBeGreaterThan(0.2);
-    expect(founders.map((p) => p.position)).toEqual(before);
-    expect(town.awaiting).toBe(true);
-  });
-  it('gives a fresh second after the last movement key and preserves an explicit Hold across a save', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    const start = { ...odin.position };
-    steerOdin(town, point(), true);
-    town.advance(1.3);
-    expect(odin.position).toEqual(start);
-    expect(odin.autoMode).toBe(false);
-    steerOdin(town, point(1, 0));
-    town.advance(1.4);
-    expect(odin.autoMode).toBe(false);
-    steerOdin(town, point());
-    town.advance(0.7);
-    steerOdin(town, point(-1, 0));
-    town.advance(0.1);
-    steerOdin(town, point());
-    const released = { ...odin.position };
-    town.advance(0.99);
-    expect(odin.position).toEqual(released);
-    town.advance(0.11);
-    expect(odin.autoMode).toBe(true);
-    expect(distance(odin.position, released)).toBeGreaterThan(0);
-    steerOdin(town, point(1, 0));
-    expect(town.orderHold([odin.id])).toBe(1);
-    const held = { ...odin.position };
-    town.advance(2);
-    expect(odin.position).toEqual(held);
-    expect(odin.holding).toBe(true);
-    const loaded = loadSavedTown(encodeTown(town)),
-      saved = odinOf(loaded)!;
-    loaded.advance(3);
-    expect(saved.position).toEqual(held);
-    expect(saved.holding).toBe(true);
-    steerOdin(loaded, point(1, 0));
-    loaded.advance(0.2);
-    expect(saved.holding).toBe(false);
-    expect(distance(saved.position, held)).toBeGreaterThan(0);
-  });
-  it('finishes a distant click before choosing another action', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    const goal = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y + 2));
-    expect(walkOdin(town, goal)).toBe(true);
-    town.advance(1.1);
-    expect(odin.task).toBe(Activity.Moving);
-    expect(odin.goal).toEqual(goal);
-    workUntil(town, () => !odin.ordered);
-    expect(distance(odin.position, goal)).toBeLessThan(0.25);
-    workUntil(town, () => odin.moving() || odin.activity === Activity.Felling);
-  });
-  it('counts the time after a short click from the input, not from arrival', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      start = { ...odin.position };
-    town.advance(0.7);
-    expect(walkOdin(town, start)).toBe(true);
-    town.advance(0.99);
-    expect(odin.position).toEqual(start);
-    expect(odin.autoMode).toBe(false);
-    town.advance(0.02);
-    expect(odin.autoMode).toBe(true);
-    expect(odin.moving()).toBe(true);
-  });
-  it('keeps queued work from overriding Hold or taking Odin back during the input delay', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    const app = {
-      town,
-      workSerial: 0n,
-      workQueue: [],
-      lastDispatch: -1,
-      stoppedWork: new Map(),
-    } as unknown as GameCommandApp;
-    app.dispatchWork = dispatchWork.bind(app);
-    town.orderHold([odin.id]);
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
-    const site = town.camp()!;
-    queueWork.call(app, Activity.Building, site.id);
-    town.advance(2);
-    app.dispatchWork(true);
-    expect(odin.holding).toBe(true);
-    expect(odin.task).toBe(Activity.Idle);
-    steerOdin(town, point(1, 0));
-    steerOdin(town, point());
-    town.advance(0.9);
-    app.dispatchWork(true);
-    expect(odin.task).toBe(Activity.Idle);
-    town.advance(0.11);
-    expect(odin.taskSite).toBe(site.id);
-    expect(odin.task).toBe(Activity.Building);
-  });
-  it('keeps the playable god out of the guest beds and holds when only the founders get new orders', () => {
+  it('keeps the playable god out of the guest beds and stands when only the founders get new orders', () => {
     const town = newOdinTown(5),
       p = odinOf(town)!;
     createFirstPeople(town);
@@ -220,8 +109,6 @@ describe('Odin in the settlement world', () => {
         p.id,
       ),
     ).toBe(false);
-    expect(struckByAttack({ town }, { kind: 'person', id: p.id })).toBe(false);
-    town.orderHold([p.id]);
     const held = { ...p.position };
     town.orderMove(
       humans.map((p) => p.id),
@@ -230,7 +117,6 @@ describe('Odin in the settlement world', () => {
     expect(humans.every((p) => p.task === Activity.Moving)).toBe(true);
     expect(p.task).toBe(Activity.Idle);
     town.advance(2);
-    expect(p.holding).toBe(true);
     expect(p.position).toEqual(held);
     expect(walkOdin(town, point(-1, -1))).toBe(false);
   });
@@ -330,7 +216,7 @@ describe('Odin in the settlement world', () => {
       site = town.world.sites[0];
     site.discovered = true;
     odin.position = town.grid.nearestWalkable(monsterEntrance(site));
-    expect(orderOdinAttack(town, 'dungeon', 0)).toBe(true);
+    expect(bandAttack(town, 'dungeon', 0)).toBe(true);
     expect(targetedDungeon(odin)).toBe(0);
     const before = dungeonStatus(town, 0).health;
     town.advance(0.25);
@@ -354,7 +240,7 @@ describe('Odin in the settlement world', () => {
     for (const [i, g] of map.sites.entries())
       if (g.kind === DungeonKind.GiantHall) {
         g.discovered = true;
-        expect(orderOdinAttack(t, 'dungeon', i)).toBe(false);
+        expect(bandAttack(t, 'dungeon', i)).toBe(false);
         purifyDungeon(map, i);
       }
     expect(map.purifiedLand).toEqual([]);

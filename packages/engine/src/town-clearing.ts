@@ -205,7 +205,6 @@ export function markClear(town: Town, kind: ClearKind, id: number, ids: readonly
     mark = { kind, id, serial: nextSerial++, done: 0, work: job.work, crew: [], wasAuto: [], callAt: town.time };
     clearMarks(town).push(mark);
   }
-  town.commanded();
   for (const pid of ids) {
     const p = town.person(pid);
     if (p && p.clearing !== mark.serial) {

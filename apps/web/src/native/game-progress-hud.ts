@@ -74,7 +74,7 @@ export function trackUnlocks(app: GameHudApp): void {
       app.unlockKnown.add(tool);
       app.unlockFresh.add(tool);
       ++opened;
-      if (!announceUnlock(app, tool)) told.push(toolName(tool));
+      if (!announceUnlock(app, tool, toolName(tool))) told.push(toolName(tool));
     }
   if (told.length) town.notify('Unlocked: ' + told.join(', '));
   if (opened && app.cues.length < 32) app.cues.push(new Sound(Cue.Discover, 0.5, 0));
@@ -215,13 +215,13 @@ export function jumpToGate(app: GameHudApp): void {
   }
   const site = town.map().dungeons()[best];
   look(app, f32(site.origin.x + 1), f32(site.origin.y + 1));
-  app.selectTool(Tool.Select, true);
+  app.selectTool(Tool.Select);
   attackDungeon(app, best);
 }
 function craftAction(app: GameHudApp, goal: SettlementGoal): QuestAction | null {
   const camp = app.town.camp(),
     // The station that makes the goal's items: the smithy for weapons, shields and armor.
-    kind = goal.kind === GoalKind.Station ? goal.building : (itemSpec(goal.items[0] ?? '')?.workshop ?? Structure.Workbench),
+    kind = goal.kind === GoalKind.Station || goal.kind === GoalKind.Told ? goal.building : (itemSpec(goal.items[0] ?? '')?.workshop ?? Structure.Workbench),
     bench = camp ? nearestStation(app.town, camp.center, kind) : null;
   if (!bench) {
     const site = app.town
@@ -248,7 +248,6 @@ export function scout(app: GameHudApp): void {
     from = camp?.center ?? able[0]?.position;
   if (!from) return;
   const p =
-    able.find((q) => app.chosen.includes(q.id)) ??
     able
       .slice()
       .sort(
@@ -262,7 +261,6 @@ export function scout(app: GameHudApp): void {
     return;
   }
   town.orderMove([p.id], at);
-  app.selectPeople([p.id]);
   look(app, at.x, at.y);
 }
 export function questAction(app: GameHudApp, goal: SettlementGoal): QuestAction | null {
@@ -292,6 +290,9 @@ export function questAction(app: GameHudApp, goal: SettlementGoal): QuestAction 
         ? { label: 'Lay out a farm', run: () => app.selectTool(Tool.Farm) }
         : placeAction(app, Tool.Farm);
     }
+    // A deed done at a station: build it, then open it.
+    case GoalKind.Told:
+      return goal.building === Structure.Count ? null : craftAction(app, goal);
     case GoalKind.Population:
       return populationAction(app);
     case GoalKind.Floor:
@@ -309,14 +310,14 @@ export function questAction(app: GameHudApp, goal: SettlementGoal): QuestAction 
 /** Boons held, for a hover list beside the gates counter. */
 export function boonTip(app: GameHudApp, anchor: Rect): void {
   const held = boonsHeld(app.town);
-  if (!held.length) return;
   const c = app.context,
     t = app.theme;
   c.deferOverlay(
     (area) => {
       const lines = held.map((b) => `${boonName(b)}: ${boonText(b)}`),
         w = Math.min(f32(area.w - 8), 320),
-        h = f32(28 + 17 * lines.length),
+        top = held.length ? 23 : 0,
+        h = f32(28 + top + 17 * lines.length),
         box = new Rect(
           Math.max(f32(area.x + 4), Math.min(f32(anchor.x + anchor.w - w), f32(f32(area.x + area.w) - w - 4))),
           f32(anchor.y + anchor.h + 4),
@@ -324,10 +325,12 @@ export function boonTip(app: GameHudApp, anchor: Rect): void {
           h,
         );
       paperTag(c, box);
-      c.text(new Rect(f32(box.x + 10), f32(box.y + 5), f32(w - 20), 16), 'Boons of the sealed worlds', t.inkAccent, 10, true);
+      c.text(new Rect(f32(box.x + 10), f32(box.y + 6), f32(w - 20), 16), 'Places where Ymir’s thought lingers.', t.ink, 10);
+      if (held.length)
+        c.text(new Rect(f32(box.x + 10), f32(box.y + 5 + top), f32(w - 20), 16), 'Boons of the purified places', t.inkAccent, 10, true);
       lines.forEach((line, i) =>
         c.text(
-          new Rect(f32(box.x + 10), f32(box.y + 23 + 17 * i), f32(w - 20), 16),
+          new Rect(f32(box.x + 10), f32(box.y + 23 + top + 17 * i), f32(w - 20), 16),
           c.elideText(line, f32(w - 20), 10),
           t.ink,
           10,
@@ -569,7 +572,7 @@ function gateRows(app: GameHudApp, gate: number, out: InspectorRows): void {
   textLine(
     app,
     out,
-    held ? `Boon held: ${boonName(gift)}` : `Sealing grants the boon of ${boonName(gift)}`,
+    held ? `Boon held: ${boonName(gift)}` : `Purifying grants the boon of ${boonName(gift)}`,
     held ? t.success : t.accent,
     12,
     true,

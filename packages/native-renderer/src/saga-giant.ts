@@ -1,4 +1,5 @@
 // Ymir for the opening saga: one head and one body for every panel, rigged so mane and beard sway.
+import { palette } from '../../content/src/midgard-palette';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
 import { mirrored, moved, oval, pen, shapeOf, type Contour, type Form } from './outline-form';
 import { dusk, paintForm } from './form-paint';
@@ -27,7 +28,7 @@ export interface Giant {
   readonly body: SceneNode;
   sway(seconds: number, amount?: number): void;
 }
-const deepShade: Rgb = [108, 132, 186];
+const deepShade: Rgb = palette.rimeCrest.shade;
 
 /**
  * A lock of rime in two tones, lit from the upper left like every form here. `make` draws it with its root
@@ -86,7 +87,7 @@ export function giantHead(): GiantHead {
     sagaFinish,
   );
   // Deep-set eyes in shadowed sockets; the brow drawn after them cuts their tops.
-  const navy: Rgb = [34, 40, 78],
+  const navy: Rgb = palette.void.shade,
     eyes: Record<GiantEyes, SceneNode> = {
       shut: new SceneNode(),
       half: new SceneNode(),

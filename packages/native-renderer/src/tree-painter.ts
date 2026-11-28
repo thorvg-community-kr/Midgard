@@ -1,9 +1,9 @@
+import { palette } from '../../content/src/midgard-palette';
 import { landRenewal } from '../../engine/src/purified-land';
+import { TreeSpecies, livingLand, treeSpecies } from '../../engine/src/sprouts';
 import { shoreLife } from './founding-ground';
-import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { project, add, lerp, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
-import { Layer, Terrain } from '../../engine/src/world-types';
 import { treePosition, type WorldMap } from '../../engine/src/world-map';
 import { ShapeNode, type Rgb } from './paint';
 import { shoreFir } from './shore-cutouts';
@@ -17,16 +17,13 @@ export enum TreeKind {
 }
 export interface Tree {
   shoreLife?: number;
+  species?: TreeSpecies;
   kind: TreeKind;
   foot: Point;
   size: number;
   slender: number;
   lean: number;
   variant: number;
-}
-function ease(from: number, to: number, x: number): number {
-  const t = Math.max(0, Math.min(1, f(f(x - from) / f(to - from))));
-  return f(f(t * t) * f(3 - f(2 * t)));
 }
 export function treeAt(map: WorldMap, x: number, y: number, index: number): Tree {
   const seed = map.seed(),
@@ -38,24 +35,34 @@ export function treeAt(map: WorldMap, x: number, y: number, index: number): Tree
       lean: f(f(hash01(seed, x, y, 52 + index) - f(0.5)) * 3),
       variant: hash01(seed, x, y, 55 + index),
     };
-  const renewal = landRenewal(map.purifiedLand, tree.foot.x, tree.foot.y);
-  const originalHeat = map.value(Layer.Heat, tree.foot);
-  const heat = originalHeat + (.44 - originalHeat) * renewal,
-    pick = hash01(seed, x, y, 53 + index),
-    terrain = map.at(x, y).terrain;
-  const life = tree.shoreLife = Math.max(shoreLife(map.camp(), tree.foot.x, tree.foot.y), renewal);
-  if (terrain === Terrain.Frost) tree.kind = TreeKind.SnowySpruce;
-  else if (terrain === Terrain.Ash || pick < .19 * (1 - life) || pick < ease(f(0.55), f(0.66), heat)) tree.kind = TreeKind.Snag;
-  else if (pick < ease(f(0.33), f(0.25), heat)) tree.kind = TreeKind.SnowySpruce;
+  const renewal = landRenewal(map.purifiedLand, tree.foot.x, tree.foot.y),
+    settled = shoreLife(map.camp(), tree.foot.x, tree.foot.y),
+    life = Math.max(settled, renewal),
+    // What a tree looks like is what it gives: the engine tells its species.
+    species = (tree.species = treeSpecies(map, x, y, index));
+  // Freed land grows young trees.
+  if (renewal > 0.3 && renewal > settled) tree.size = f(tree.size * 0.72);
+  tree.kind =
+    species === TreeSpecies.SnowTree ? TreeKind.SnowySpruce : species === TreeSpecies.Snag ? TreeKind.Snag : TreeKind.Fir;
+  // A green fir is plainly green and a russet fir plainly russet, with no fir between the two.
+  tree.shoreLife =
+    species === TreeSpecies.GreenFir
+      ? 0.7 + 0.3 * ((life - livingLand) / (1 - livingLand))
+      : species === TreeSpecies.RussetFir
+        ? 0.3 * (life / livingLand)
+        : life;
   if (tree.kind === TreeKind.SnowySpruce) tree.slender = f(tree.slender + f(0.15));
   return tree;
 }
-const canopyLit: Rgb = mix(saga.leaf, saga.bay, 0.26),
-  canopyShade: Rgb = saga.pine,
-  stem: Rgb = [83, 55, 60],
-  deadwood: Rgb = [96, 88, 84],
-  snowLit: Rgb = saga.rime,
-  snowShade: Rgb = saga.frost;
+const canopyLit: Rgb = palette.pine.lit,
+  canopyShade: Rgb = palette.pine.shade,
+  stem: Rgb = palette.beam.lit,
+  deadwood: Rgb = palette.shingle.shade,
+  snowLit: Rgb = palette.snow.lit,
+  snowShade: Rgb = palette.snow.shade,
+  // A tree the giant's thought still holds is withered to the brown of old leather.
+  witheredLit: Rgb = palette.leather.lit,
+  witheredShade: Rgb = palette.leather.shade;
 /** Height scale against the old painter: a grown fir stands about three residents tall. */
 const tall = f(2.42);
 /**
@@ -93,17 +100,17 @@ export class TreeBatch {
   finish(base: number): ShapeNode[] {
     const canopy = (c: Rgb) =>
       mix(
-        mix(c, [78, 70, 40], f(f(0.22) * this.climate.autumn)),
-        [70, 78, 86],
+        mix(c, palette.soil.shade, f(f(0.22) * this.climate.autumn)),
+        palette.stone.shade,
         f(f(0.3) * this.climate.snow),
       );
     // The shading spans grow with the trees, so a tree's tip and foot keep their colours.
     verticalShade(this.parts[Dead], deadwood, f(base - f(80 * tall)), base, f(1.3), f(0.75));
     fill(this.parts[Stems], opaque(stem));
-    verticalShade(this.parts[Lit], canopy(mix([139, 76, 67], canopyLit, this.life)), f(base - f(50 * tall)), base, f(1.35), f(0.8));
-    verticalShade(this.parts[Shade], canopy(mix([70, 47, 57], canopyShade, this.life)), f(base - f(50 * tall)), base, f(1.3), f(0.75));
-    fill(this.parts[SnowShade], opaque(mix([149, 119, 126], snowShade, this.life)));
-    fill(this.parts[SnowLit], opaque(mix([204, 179, 172], snowLit, this.life)));
+    verticalShade(this.parts[Lit], canopy(mix(witheredLit, canopyLit, this.life)), f(base - f(50 * tall)), base, f(1.35), f(0.8));
+    verticalShade(this.parts[Shade], canopy(mix(witheredShade, canopyShade, this.life)), f(base - f(50 * tall)), base, f(1.3), f(0.75));
+    fill(this.parts[SnowShade], opaque(mix(mix(snowShade, palette.wild.shade, 0.5), snowShade, this.life)));
+    fill(this.parts[SnowLit], opaque(mix(mix(snowLit, palette.wild.lit, 0.45), snowLit, this.life)));
     const drawn = this.parts.filter((part) => part.commands.length > 0);
     this.parts = [];
     return drawn;

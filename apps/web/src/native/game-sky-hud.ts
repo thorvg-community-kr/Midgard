@@ -21,6 +21,7 @@ import { tooltip } from './game-combat-hud';
 import { hudGlyph } from './hud-glyphs';
 import { winterOutlookLine, winterLineHeight } from './camp-resource-hud';
 import { speedColumns, topBarEndButton, topBarGap, topBarInset, topBarSize, touchClockBounds, touchHudTop } from './mobile-layout';
+import { treeBornChipBounds } from './tree-born-hud';
 const revealDuration = f(0.18),
   controlStep = 34,
   panelWidth = 6 * controlStep + 8;
@@ -169,7 +170,8 @@ export function skyMural(this: GameHudApp, width: number): void {
     return;
   }
   const size = topBarSize(false), middle = width / 2,
-    leftEdge = topBarInset + size + topBarGap,
+    chip = treeBornChipBounds(this, width),
+    leftEdge = chip ? chip.x + chip.w + topBarGap : topBarInset + size + topBarGap,
     rightEdge = (below ? this.timeToggleBounds.x : this.timePanelBounds.x) - topBarGap,
     muralWidth = Math.max(1, Math.min(300, 2 * (middle - leftEdge), 2 * (rightEdge - middle)));
   this.skyBounds = new Rect((width - muralWidth) / 2, topBarInset, muralWidth, size);

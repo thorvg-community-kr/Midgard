@@ -7,7 +7,7 @@ import { Town } from '../../../../packages/engine/src/town';
 import { Traffic } from '../../../../packages/engine/src/traffic';
 import { Camera, project, point } from '../../../../packages/engine/src/geometry';
 import { copyNative } from '../../../../packages/engine/src/native-copy';
-import { Order, PointerButton, drawsArea, toolStructure } from '../../../../packages/engine/src/game-tools';
+import { PointerButton, drawsArea, toolStructure } from '../../../../packages/engine/src/game-tools';
 import { Thunderstorm } from '../../../../packages/engine/src/thunderstorm';
 import { MusicDirector, type MusicLibrary } from '../../../../packages/native-audio/src/music-director';
 import { Context } from '../../../../packages/native-ui/src';
@@ -24,16 +24,13 @@ import * as editors from './game-editors';
 import * as buildingEditors from './game-building-editor';
 import * as hud from './game-hud';
 import * as dock from './game-context-dock';
-import * as units from './game-unit-panel';
 import * as roster from './game-roster';
-import * as worldSelection from './game-selection-panel';
 import * as objectives from './game-objectives';
 import * as realmPanel from './game-realm-panel';
 import * as skyHud from './game-sky-hud';
 import * as speech from './game-speech';
 import * as soundscape from './game-soundscape';
 import { refreshHoveredTarget } from './world-targets';
-import { isPlayerResident } from '../../../../packages/engine/src/faction';
 import { openPrayer, closePrayer, handlePrayerEvent } from './game-prayer';
 import * as touch from './game-touch';
 const {
@@ -57,9 +54,7 @@ const methods = {
   ...buildingEditors,
   ...hudMethods,
   ...dock,
-  ...units,
   ...roster,
-  ...worldSelection,
   ...objectives,
   ...realmPanel,
   ...skyHud,
@@ -93,8 +88,7 @@ export class GameApp extends GameAppState implements GameRuntime {
     const source = seedOrSource instanceof GameApp ? seedOrSource : null;
     const town = typeof seedOrSource === 'number' ? new Town(seedOrSource)
       : seedOrSource instanceof Town ? seedOrSource : copyNative(seedOrSource.town);
-    // A new game waits for the player: the founders stand where they woke until the first order.
-    if (typeof seedOrSource === 'number') town.awaiting = true;
+    if (typeof seedOrSource === 'number') town.unfounded = true;
     super(town, services.createRenderer(), services.createContext());
     this.editorServices = services;
     this.traffic = source ? copyNative(source.traffic) : new Traffic(town.map().seed());
@@ -103,14 +97,10 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.touchMode = source.touchMode;
       this.theme = copyNative(source.theme);
       this.camera = copyNative(source.camera);
-      this.chosen =
-        source.chosen.length > 1
-          ? source.chosen.filter((id) => isPlayerResident(town.person(id)))
-          : [...source.chosen];
+      this.scenePick = source.scenePick;
       this.speed = source.speed;
       this.paused = source.prayer?.previousPaused ?? source.paused;
       this.workQueue = copyNative(source.workQueue);
-      this.stoppedWork = new Map(source.stoppedWork);
       this.workSerial = source.workSerial;
       this.last = 0;
     } else {
@@ -118,7 +108,6 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.camera = town.map().giant()
         ? new Camera(focus.x, Math.fround(focus.y - 207), Math.fround(0.7))
         : new Camera(focus.x, focus.y, Math.fround(1.4));
-      this.chosen = town.odinPiloted ? [] : town.people().filter(isPlayerResident).map((person) => person.id);
     }
   }
   state(): Town {
@@ -148,20 +137,12 @@ export class GameApp extends GameAppState implements GameRuntime {
   selectedBuilding(): number {
     return this.selected;
   }
-  selectedPeople(): readonly number[] {
-    return this.chosen;
+  /** The resident the developer's scene tool has in hand, or -1. */
+  scenePerson(): number {
+    return this.scenePick;
   }
-  selectedTreeCell(): number {
-    return this.selectedTree;
-  }
-  selectedRockCell(): number {
-    return this.selectedRock;
-  }
-  pendingOrder(): Order {
-    return this.pending;
-  }
-  selectedAnimalId(): number {
-    return this.selectedAnimal;
+  pickScenePerson(id: number): void {
+    this.scenePick = id;
   }
   /** The building a tool sets down under the cursor; a farm is drawn as an area instead. */
   toolStructure() {
@@ -169,9 +150,6 @@ export class GameApp extends GameAppState implements GameRuntime {
   }
   contextPanelBounds() {
     return this.dockBounds;
-  }
-  setPan(dx: number, dy: number): void {
-    this.pan = point(dx, dy);
   }
   rotate(radians: number): void {
     this.freeAngle = Math.fround(this.freeAngle + Math.fround(radians));
@@ -248,8 +226,6 @@ export class GameApp extends GameAppState implements GameRuntime {
     this.campResources.dispose();
     this.dockContent?.dispose();
     this.dockGhost?.dispose();
-    for (const portrait of this.dockPortraits.values()) portrait.paint.dispose();
-    this.dockPortraits.clear();
     this.combatHud.dispose();
     this.skyArtwork?.dispose();
     this.renderer.dispose();

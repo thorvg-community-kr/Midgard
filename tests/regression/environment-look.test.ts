@@ -268,15 +268,14 @@ describe('gates', () => {
       pulse = gateSprite(objects, lights, { site, world, sealed, dormant });
     return { objects, lights, pulse, body: gateBody(objects) };
   };
-  it('draws every kind with a pick body, and an open gate pulses with the light of its world', () => {
+  it('draws every kind with a pick body, and no hostile mouth pulses or glows', () => {
     for (const kind of kinds) {
       const open = draw(kind, World.Asgard, false);
       expect(open.body.length, DungeonKind[kind]).toBeGreaterThan(2);
-      expect(open.body).not.toContain(open.pulse);
-      if (kind !== DungeonKind.GiantHall) {
-        expect(open.pulse, DungeonKind[kind]).not.toBeNull();
-        expect(open.lights.children.length).toBe(1);
-      }
+      // Only the way home, which is no mouth of the thought, keeps its light.
+      const homeward = kind === DungeonKind.Return;
+      expect(open.pulse !== null, DungeonKind[kind]).toBe(homeward);
+      expect(open.lights.children.length).toBe(homeward ? 1 : 0);
     }
     const hint = (world: World) =>
       JSON.stringify(
@@ -305,21 +304,22 @@ describe('gates', () => {
         expect(drawn.bottom).toBeLessThanOrEqual(bounds.y + bounds.h);
       }
   });
-  it('leaves a low, marked ruin at a sealed dungeon', () => {
+  it('tells dormant, open, breached and purified apart by shape alone', () => {
+    const outline = (objects: SceneNode) =>
+      JSON.stringify(objects.children.map((p) => (p instanceof ShapeNode ? [p.commands, p.color] : null)));
     for (const kind of [DungeonKind.Cave, DungeonKind.Crypt, DungeonKind.Portal, DungeonKind.Ruin]) {
-      const open = draw(kind, World.Helheim, false),
-        sealed = draw(kind, World.Helheim, true),
-        dormant = draw(kind, World.Helheim, false, true);
-      expect(dormant.pulse).toBeNull();
-      expect(dormant.lights.children).toHaveLength(0);
-      expect(gateBounds(sealed.objects)!.h).toBeLessThan(gateBounds(dormant.objects)!.h);
-      expect(sealed.pulse, DungeonKind[kind]).toBeNull();
-      expect(sealed.lights.children.length).toBe(0);
-      expect(
-        JSON.stringify(sealed.objects.children.map((p) => (p instanceof ShapeNode ? p.commands : null))),
-      ).not.toBe(
-        JSON.stringify(open.objects.children.map((p) => (p instanceof ShapeNode ? p.commands : null))),
-      );
+      const site = { name: 'Draugmound', kind, origin: { x: 10, y: 10 }, discovered: true },
+        breached = new SceneNode();
+      gateSprite(breached, new SceneNode(), { site, world: World.Helheim, sealed: false, breached: true });
+      const states = [draw(kind, World.Helheim, false), draw(kind, World.Helheim, true), draw(kind, World.Helheim, false, true)];
+      for (const state of states) {
+        expect(state.pulse, DungeonKind[kind]).toBeNull();
+        expect(state.lights.children).toHaveLength(0);
+      }
+      expect(new Set([...states.map((state) => outline(state.objects)), outline(breached)]).size).toBe(4);
+      // Only a breached mouth lies low; a purified one keeps its landmark.
+      expect(gateBounds(breached)!.h).toBeLessThan(gateBounds(states[1].objects)!.h);
+      expect(gateBounds(states[1].objects)!.h).toBe(gateBounds(states[0].objects)!.h);
     }
   });
 });
@@ -607,7 +607,7 @@ describe('mountains with mass', () => {
     const marks = map.dungeons().map((d) => ({ x: d.origin.x + 1, y: d.origin.y + 1 })),
       giant = map.giant()!.center();
     marks.push({ x: giant.x, y: giant.y });
-    // Edge peaks with no deeper ground near them, away from the gates and the statue they must not hide.
+    // Edge peaks with no deeper ground near them, away from the gates and the World Tree's foot they must not hide.
     const thin = peaks.filter(
       (q) =>
         q.p.depth === 1 &&
@@ -711,7 +711,9 @@ describe('the land of Midgard', () => {
   };
   it('keeps the sea and river red even at the camp and gives only the inland spring blue water through winter', () => {
     expect(groundColor(Terrain.Sand, 1, calm, 1)).toEqual(saga.sand);
-    expect(groundColor(Terrain.Sea, 1, calm)).toEqual(saga.blood);
+    // The open sea is wine red, one notch redder than dusk: between the palette's sea shade and its lit tone.
+    const wine: Rgb = [116, 54, 74];
+    expect(groundColor(Terrain.Sea, 1, calm)).toEqual(wine);
     for (const frost of [0, .5, 1]) {
       for (const life of [0, .5, 1]) for (const terrain of [Terrain.Water, Terrain.Sea]) {
         const [r, , b] = groundColor(terrain, 2, { ...calm, frost }, life);
@@ -721,7 +723,7 @@ describe('the land of Midgard', () => {
       expect(b).toBeGreaterThan(r);
     }
     const frozen = groundColor(Terrain.Sea, 1, { ...calm, frost: 1 });
-    expect(luma(frozen)).toBeGreaterThan(luma(saga.blood));
+    expect(luma(frozen)).toBeGreaterThan(luma(wine));
     expect(luma(frozen)).toBeLessThan(luma(saga.rime));
   });
   it('stands fresh green trees clear of the muted ground under them', () => {

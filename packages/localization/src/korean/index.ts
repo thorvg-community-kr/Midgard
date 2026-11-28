@@ -14,6 +14,14 @@ import { offeringPhrases } from './offering';
 import { progressPhrases } from './progress';
 import { settingsPhrases } from './settings';
 import { townPhrases } from './town';
+import { odinWalkPhrases } from './odin-walk';
+import { firstShorePhrases } from './first-shore';
+import { figurePhrases } from './figures';
+import { thoughtPhrases } from './thought';
+import { materialPhrases } from './materials';
+import { voicePhrases } from './voices';
+import { worldTreePhrases } from './world-tree';
+import { treeBornPhrases } from './tree-born';
 
 // Later tables win, so shared UI terms follow the game HUD's wording.
 export const koreanPhrases = [
@@ -32,5 +40,13 @@ export const koreanPhrases = [
   hudPhrases,
   settingsPhrases,
   odinPhrases,
+  odinWalkPhrases,
+  firstShorePhrases,
+  figurePhrases,
+  thoughtPhrases,
+  materialPhrases,
+  voicePhrases,
+  worldTreePhrases,
+  treeBornPhrases,
 ];
 export const korean = new PhraseBook(...koreanPhrases);

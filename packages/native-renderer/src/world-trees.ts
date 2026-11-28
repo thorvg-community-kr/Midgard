@@ -1,8 +1,10 @@
+import { palette } from '../../content/src/midgard-palette';
 import { point, project, type Point } from '../../engine/src/geometry';
 import { f32, clamp, hash01 } from '../../engine/src/numeric';
 import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
-import { TreeWorkKind } from '../../engine/src/person';
+import { TreeWorkKind, type TreeWorkEvent } from '../../engine/src/person';
+import { makingTiming } from './world-sprouts';
 import { treeFallTiming } from '../../engine/src/work-timing';
 import { harvestProduct } from '../../engine/src/harvest-material';
 import * as mining from '../../engine/src/mining';
@@ -248,7 +250,7 @@ export function sprout(
       1,
     );
   }
-  leaves.fill(...mix([150, 84, 68], [126, 156, 98], tree.shoreLife ?? 1)).opacity(0);
+  leaves.fill(...mix(palette.leather.lit, palette.pine.lit, tree.shoreLife ?? 1)).opacity(0);
   paint.add(leaves).add(body);
   // A grown tree is taller than the default culling box.
   registerDepth(paint, tree.foot, `sprout:${x}:${y}:${index}`, shapesBounds(shapes));
@@ -310,6 +312,115 @@ export function updateGrowth(s: WorldRendererState, town: Town, seconds: number)
     tree.leaves.opacity(Math.trunc(f32(200 * f32(Math.sin(f32(burst * f32(3.14159265)))))));
   }
 }
+// The making of tree children. Odin's spear rests on the trunk: a notch of fresh wood opens there. The tree gives
+// way: it draws down into its own foot while its caps go out to where the children will stand (world-sprouts.ts
+// brings each cap out, stands it up and has it hop), and the bare earth where it stood closes.
+interface WakingTree {
+  paint: SceneNode;
+  body: SceneNode;
+  /** The bare earth at the foot: flat on the ground, under every unit. */
+  earth: ShapeNode;
+  pivot: Point;
+  row: number;
+  at: number;
+}
+interface Making {
+  town: Town;
+  trees: WakingTree[];
+  notch: ShapeNode;
+  notchRow: number;
+}
+const makings = new WeakMap<WorldRendererState, Making>();
+const makingOf = (s: WorldRendererState, town: Town): Making => {
+  let making = makings.get(s);
+  if (!making || making.town !== town) {
+    making = { town, trees: [], notch: new ShapeNode().fill(...palette.glass.shade), notchRow: -1 };
+    makings.set(s, making);
+  }
+  return making;
+};
+/** How high on the trunk the spear rests, in world units above the tree's foot. */
+export const notchHeight = 8;
+function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): void {
+  const now = town.clock(),
+    making = makingOf(s, town),
+    map = town.map();
+  if (now - event.at >= makingTiming.down || making.trees.length >= 16 || s.reducedMotion) return;
+  const x = event.cell % map.width(),
+    y = Math.trunc(event.cell / map.width()),
+    row = clamp(x + y, 0, s.rows.length - 1);
+  if (!map.inside(x, y) || !s.rows[row]) return;
+  const tree = treeAt(map, x, y, event.index),
+    pivot = project(tree.foot.x, tree.foot.y);
+  if (s.currentVisibility.sample(tree.foot) < 119 || !viewRect(s).contains(pivot.x, pivot.y)) return;
+  const paint = new SceneNode(),
+    body = new SceneNode(),
+    batch = new TreeBatch(town.climate(), tree.shoreLife);
+  batch.add(tree);
+  const shapes = batch.finish(pivot.y);
+  for (const shape of shapes) body.add(shape);
+  paint.add(body);
+  registerDepth(paint, tree.foot, `making:${event.serial}`, shapesBounds(shapes));
+  s.rows[row].add(paint);
+  const earth = new ShapeNode().appendCircle(pivot.x, pivot.y, 7.5 * tree.size + 3, 3 * tree.size + 1.3).fill(...palette.soil.shade);
+  s.combatGround.add(earth);
+  making.trees.push({ paint, body, earth, pivot, row, at: event.at });
+}
+function updateMaking(s: WorldRendererState, town: Town): void {
+  const making = makings.get(s)?.town === town ? makings.get(s)! : null,
+    now = town.clock(),
+    giving = (town as unknown as { giving?: { cell: number; index: number; since: number } | null }).giving;
+  if (!making && !giving) return;
+  const state = making ?? makingOf(s, town),
+    whole = makingTiming.down + makingTiming.stand + makingTiming.hop;
+  state.trees = state.trees.filter((tree) => {
+    const age = now - tree.at;
+    if (age >= whole || age < 0 || !s.rows[tree.row]) {
+      s.rows[tree.row]?.remove(tree.paint);
+      s.combatGround.remove(tree.earth);
+      return false;
+    }
+    // The tree draws down into its foot, faster as it goes, and is gone when its caps have landed.
+    const t = clamp(age / makingTiming.down, 0, 1),
+      e = t * t,
+      wide = 1 - 0.62 * e,
+      tall = 1 - 0.94 * e,
+      p = tree.pivot;
+    if (t >= 1) {
+      if (tree.paint.alpha) tree.paint.opacity(0);
+    } else tree.body.transform([wide, 0, p.x * (1 - wide), 0, tall, p.y * (1 - tall), 0, 0, 1]);
+    // The earth it stood in closes while the children stand up and hop.
+    const close = 1 - clamp((age - makingTiming.down) / (whole - makingTiming.down), 0, 1);
+    tree.earth.transform([close, 0, p.x * (1 - close), 0, close, p.y * (1 - close), 0, 0, 1]);
+    return true;
+  });
+  // While the spear rests on the trunk: one small notch of fresh wood at the point, opening as he holds.
+  const map = town.map(),
+    held = giving && giving.since >= 0 && !s.reducedMotion ? clamp((now - giving.since) / 0.5, 0, 1) : 0;
+  let row = -1;
+  if (held > 0 && giving) {
+    const x = giving.cell % map.width(),
+      y = Math.trunc(giving.cell / map.width());
+    if (map.inside(x, y) && giving.index < map.at(x, y).trees) {
+      const tree = treeAt(map, x, y, giving.index),
+        foot = project(tree.foot.x, tree.foot.y),
+        cy = foot.y - notchHeight,
+        // No wider than the trunk it is cut in.
+        w = (0.5 + 0.7 * held) * Math.min(1.3, tree.size + 0.3),
+        h = (1 + 1.3 * held) * Math.min(1.3, tree.size + 0.3);
+      row = clamp(x + y, 0, s.rows.length - 1);
+      state.notch.reset().moveTo(foot.x, cy - h).cubicTo(foot.x + w, cy - h * 0.4, foot.x + w, cy + h * 0.4, foot.x, cy + h)
+        .cubicTo(foot.x - w, cy + h * 0.4, foot.x - w, cy - h * 0.4, foot.x, cy - h).close();
+      // Sorted just in front of its tree.
+      registerDepth(state.notch, { x: tree.foot.x + 0.03, y: tree.foot.y + 0.03 }, 'making:notch');
+    }
+  }
+  if (row !== state.notchRow) {
+    if (state.notchRow >= 0) s.rows[state.notchRow]?.remove(state.notch);
+    if (row >= 0) s.rows[row]?.add(state.notch);
+    state.notchRow = row;
+  }
+}
 export function updateFelling(s: WorldRendererState, town: Town): void {
   const now = town.clock();
   s.fallingTrees = s.fallingTrees.filter((tree) => {
@@ -321,6 +432,10 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
   for (const event of town.treeEvents()) {
     if (event.serial < s.seenTreeEvent) continue;
     s.seenTreeEvent = event.serial + 1n;
+    if (event.kind === TreeWorkKind.Wake) {
+      beginMaking(s, town, event);
+      continue;
+    }
     if (
       event.kind !== TreeWorkKind.Fall ||
       now - event.at >= treeFallTiming.duration ||
@@ -359,7 +474,7 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
         f32(1.2),
         f32(0.65),
       );
-    dust.fill(160, 132, 88).opacity(0);
+    dust.fill(...palette.sand.shade).opacity(0);
     paint.add(body).add(dust);
     const row = clamp(f32(x + y), 0, f32(s.rows.length - 1));
     // The whole arc of the fall: a tree's height to either side of its foot.
@@ -397,5 +512,5 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
       scale = f32(f32(0.4) + f32(f32(1.1) * puff));
     tree.dust.transform([scale, 0, f32(p.x * f32(1 - scale)), 0, scale, f32(p.y * f32(1 - scale)), 0, 0, 1]);
     tree.dust.opacity(Math.trunc(f32(140 * f32(Math.sin(f32(puff * f32(3.14159265)))))));
-  }
+  }  updateMaking(s, town);
 }

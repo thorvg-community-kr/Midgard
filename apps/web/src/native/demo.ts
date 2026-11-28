@@ -16,7 +16,7 @@ import {
 import { sharpAnchor, type RoadPath, type RoadAnchor } from '../../../../packages/engine/src/road-network';
 import { f32 as f } from '../../../../packages/engine/src/numeric';
 export function buildDemo(
-  game: Pick<GameRuntime, 'state' | 'selectPeople'>,
+  game: Pick<GameRuntime, 'state'>,
   days: number,
   diagnostic: (text: string) => void = console.warn,
 ): void {
@@ -119,8 +119,4 @@ export function buildDemo(
     }
   town.completeConstruction();
   town.advance(Town.secondsPerDay * days);
-  let shown = -1;
-  for (const person of town.people())
-    if (!person.inside && (shown < 0 || person.role === Role.Guest)) shown = person.id;
-  if (shown >= 0) game.selectPeople([shown]);
 }

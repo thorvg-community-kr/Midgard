@@ -30,8 +30,10 @@ import {
   GoalBranch,
   GoalKind,
   currentGoal,
-  settlementGoals,
+  everyGoal,
 } from '../../../../packages/engine/src/settlement-progression';
+import { isSprout, treeBornGame } from '../../../../packages/engine/src/sprouts';
+import { stockStationRecipes } from './stock-station-hud';
 import type { GameHudApp } from './game-hud-contract';
 import type { InspectorRows } from './game-progress-hud';
 import { actionButton } from './hud-actions';
@@ -168,7 +170,7 @@ function questItems(town: Town): readonly string[] {
   const out: string[] = [];
   for (const branch of [GoalBranch.Core, GoalBranch.Arms]) {
     const index = currentGoal(town, branch),
-      goal = index >= 0 ? settlementGoals()[index] : null;
+      goal = index >= 0 ? everyGoal()[index] : null;
     if (goal?.kind === GoalKind.Craft) out.push(...goal.items);
   }
   return out;
@@ -241,7 +243,7 @@ export function stationProfile(app: GameHudApp, station: Building, out: Inspecto
     beside = workW >= 82,
     working = built ? town.craftingAt(station.id) : null,
     waiting = built ? town.craftQueue(station.id).length : 0,
-    now = working ? `${working.name} is making ${town.orderName(working)}` : 'Nobody is working here',
+    now = working ? (isSprout(working) ? `Making ${town.orderName(working)}` : `${working.name} is making ${town.orderName(working)}`) : 'Nobody is working here',
     statusWidth = beside ? workW : inner,
     lines = built ? wrapText(c, now, statusWidth, 11, 2) : [],
     statusHeight = (lines.length + (waiting ? 1 : 0)) * 15;
@@ -287,7 +289,7 @@ export function stationRows(app: GameHudApp, station: Building, out: InspectorRo
         'Cancel',
         () => {
           const name = town.orderName(p);
-          if (town.cancelCraft(p.id) && name) app.status = `${p.name} stopped making the ${name}`;
+          if (town.cancelCraft(p.id) && name) app.status = isSprout(p) ? `Order dropped: ${name}` : `${p.name} stopped making the ${name}`;
         },
         ButtonStyle.Default,
         owned,
@@ -322,7 +324,7 @@ export function stationRows(app: GameHudApp, station: Building, out: InspectorRo
             'Upgrade',
             () => {
               if (crafter && town.orderStationUpgrade(crafter.id, station.id))
-                app.status = `${crafter.name} goes to upgrade the ${name.toLowerCase()}`;
+                app.status = isSprout(crafter) ? `A tree child goes to upgrade the ${name.toLowerCase()}` : `${crafter.name} goes to upgrade the ${name.toLowerCase()}`;
             },
             ButtonStyle.Primary,
             owned && !reason,
@@ -337,7 +339,7 @@ export function stationRows(app: GameHudApp, station: Building, out: InspectorRo
   if (working) {
     const at = out.y,
       share = town.craftShare(working),
-      text = `${working.name} is making ${town.orderName(working)} · ${Math.trunc(share * 100)}%`;
+      text = `${isSprout(working) ? 'Making' : `${working.name} is making`} ${town.orderName(working)} · ${Math.trunc(share * 100)}%`;
     out.rows.push(() => {
       const y = f32(top + at),
         w = f32(inner - cancelW - 6);
@@ -356,13 +358,15 @@ export function stationRows(app: GameHudApp, station: Building, out: InspectorRo
         ? ''
         : order.kind === 'station'
           ? town.stationUpgradeReason(working.id, station.id)
-          : town.craftReason(working.id, station.id, order.item.id);
+          : isSprout(working)
+            ? ''
+            : town.craftReason(working.id, station.id, order.item.id);
     if (stuck) line(stuck, t.danger, 11);
   }
   // Each resident in line can be called off on their own; nothing is spent until an item is done.
   for (const p of waiting) {
     const at = out.y,
-      text = `${p.name} waits to make ${town.orderName(p)}`;
+      text = isSprout(p) ? `Waiting: ${town.orderName(p)}` : `${p.name} waits to make ${town.orderName(p)}`;
     out.rows.push(() => {
       const y = f32(top + at),
         w = f32(inner - cancelW - 6);
@@ -378,6 +382,8 @@ export function stationRows(app: GameHudApp, station: Building, out: InspectorRo
 function drawStationRecipes(app: GameHudApp, station: Building, out: InspectorRows, workBottom: number): void {
   const c = app.context, t = app.theme, town = app.town, owned = isPlayerBuilding(station);
   const { left, inner, top } = out, narrow = inner < 430;
+  // A tree-born game orders for Odin's stock: one row a make, nobody is named.
+  if (treeBornGame(town)) return stockStationRecipes(app, station, out);
   const offers = town.craftOffers(station.id), wanted = questItems(town);
   // Recipes come in groups the player switches between; a long group still pages.
   const grouped = stationRecipes(town, station, offers),
@@ -603,6 +609,8 @@ export function craftBars(app: GameHudApp, width: number, height: number): void 
       w = 52,
       r = new Rect(f32(roof.x - w / 2), f32(roof.y - 16), w, 8);
     if (r.x < -w || r.x > width || r.y < 0 || r.y > height) continue;
+    // Pinned to the world, it never lies over a panel or a notice.
+    if (c.overlapsControl(new Rect(f32(r.x - 2), f32(r.y - 2), f32(w + 4), 13))) continue;
     c.rect(new Rect(f32(r.x - 2), f32(r.y - 2), f32(w + 4), 13), { ...t.surface, a: 255 }, 3);
     meter(c, r, share, t.accent);
     c.requestFrameAt(c.time() + 0.25);

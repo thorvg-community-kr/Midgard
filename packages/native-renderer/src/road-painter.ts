@@ -1,3 +1,4 @@
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { add, sub, scale, normalized, distance, lerp, type Point } from '../../engine/src/geometry';
 import { fractalNoise } from '../../engine/src/world-map';
 import { Terrain } from '../../engine/src/world-types';
@@ -24,9 +25,9 @@ export interface RenderRoad {
 export interface RenderRoadNetwork {
   roads(): readonly RenderRoad[];
 }
-const dirt: Rgb = [88, 72, 52],
-  cobble: Rgb = [98, 94, 92],
-  cobbleJoint: Rgb = [66, 62, 62];
+const dirt: Rgb = palette.soil.shade,
+  cobble: Rgb = mixTone(palette.stone.lit, palette.stone.shade, 0.5),
+  cobbleJoint: Rgb = mixTone(palette.stone.shade, palette.void.lit, 0.3);
 export function appendRoad(shape: ShapeNode, path: RoadPath): void {
   if (!path.length) return;
   shape.moveTo(path[0].point.x, path[0].point.y);
@@ -149,9 +150,9 @@ export function paintRoads(
   joints.strokeDash([f(0.07), f(0.1)]);
   style(joints, 0.36, opaque(cobbleJoint));
   torn.strokeDash([f(0.3), f(0.22)]);
-  style(torn, 0.4, [98, 76, 52, 200]);
+  style(torn, 0.4, [...palette.soil.shade, 200]);
   plans.strokeDash([f(0.22), f(0.16)]);
-  style(plans, 0.07, [214, 186, 120, 190]);
+  style(plans, 0.07, [...palette.sand.lit, 190]);
   const shadow = new ShapeNode(),
     deck = new ShapeNode(),
     planks = new ShapeNode(),
@@ -190,11 +191,11 @@ export function paintRoads(
       .strokeFill(...color);
     scene.add(shape);
   };
-  plank(shadow, 0.62, [6, 10, 16, 140]);
-  plank(deck, 0.52, opaque([132, 98, 64]));
+  plank(shadow, 0.62, [...palette.void.shade, 140]);
+  plank(deck, 0.52, opaque(palette.wood.lit));
   planks.strokeDash([f(0.035), f(0.07)]);
-  plank(planks, 0.5, opaque([88, 62, 40]));
-  style(rails, 0.08, opaque([74, 52, 34]));
-  fill(posts, opaque([54, 38, 26]));
+  plank(planks, 0.5, opaque(palette.beam.lit));
+  style(rails, 0.08, opaque(palette.beam.shade));
+  fill(posts, opaque(palette.beam.shade));
   scene.add(posts);
 }

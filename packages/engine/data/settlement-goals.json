@@ -357,7 +357,7 @@
     "branch": "Saga"
   },
   {
-    "title": "Seal a gate",
+    "title": "Purify a dungeon",
     "description": "Defeat the guardian and its brood.",
     "kind": "Seal",
     "building": "Count",
@@ -381,11 +381,191 @@
     "branch": "Saga"
   },
   {
-    "title": "Seal every gate",
-    "description": "",
+    "title": "Lay Ymir's thought to rest",
+    "description": "Purify every place where it lingers.",
     "kind": "Seal",
     "building": "Count",
     "residents": 0,
     "branch": "Saga"
+  },
+  {
+    "title": "Give a tree life",
+    "description": "Stand by a tree and press E.",
+    "kind": "Told",
+    "building": "Count",
+    "residents": 1,
+    "branch": "Core",
+    "game": "TreeBorn",
+    "told": "odin-first-sprout",
+    "done": "A tree child stands"
+  },
+  {
+    "title": "Found a camp",
+    "description": "Your tree children build what you stake out.",
+    "kind": "Building",
+    "building": "Camp",
+    "residents": 0,
+    "branch": "Core",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Lay a road",
+    "description": "Drag from the camp to draw a road. Your tree children lay it.",
+    "kind": "Road",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Core",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build a tent",
+    "description": "A home gives room for more tree children.",
+    "kind": "Building",
+    "building": "Tent",
+    "residents": 0,
+    "branch": "Core",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Make a tool",
+    "description": "Build a workbench and order a tool there. It goes to your stock, and whoever works takes it and works faster.",
+    "kind": "Told",
+    "building": "Workbench",
+    "residents": 1,
+    "branch": "Core",
+    "game": "TreeBorn",
+    "told": "stock-made-tool",
+    "done": "A tool is made"
+  },
+  {
+    "title": "Make a weapon",
+    "description": "Build a smithy and order a weapon or a shield. Whoever follows you fights with it.",
+    "kind": "Told",
+    "building": "Weaponsmith",
+    "residents": 1,
+    "branch": "Core",
+    "game": "TreeBorn",
+    "told": "stock-made-weapon",
+    "done": "A weapon is made"
+  },
+  {
+    "title": "Build a watchtower",
+    "description": "A tower guards the camp while you are away.",
+    "kind": "Building",
+    "building": "Watchtower",
+    "residents": 0,
+    "branch": "Core",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Lead a band to the cave",
+    "description": "Set how many follow you, then walk to the cave.",
+    "kind": "Told",
+    "building": "Count",
+    "residents": 6,
+    "branch": "Core",
+    "game": "TreeBorn",
+    "told": "odin-band-at-cave",
+    "done": "The band stands at the cave"
+  },
+  {
+    "title": "Purify the cave",
+    "description": "Bring down the cave, then defeat its guardian and its brood.",
+    "kind": "Seal",
+    "building": "Count",
+    "residents": 1,
+    "branch": "Core",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build a foundry",
+    "description": "The cave gave up iron ore. A foundry smelts it, and your stations make iron.",
+    "kind": "Building",
+    "building": "Foundry",
+    "residents": 0,
+    "branch": "Core",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build a lumberyard",
+    "description": "Choose a spot near trees.",
+    "kind": "Building",
+    "building": "Lumberyard",
+    "residents": 0,
+    "branch": "Trade",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build a quarry",
+    "description": "Choose a spot near stone.",
+    "kind": "Building",
+    "building": "Quarry",
+    "residents": 0,
+    "branch": "Trade",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build a storehouse",
+    "description": "",
+    "kind": "Building",
+    "building": "Storehouse",
+    "residents": 0,
+    "branch": "Trade",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build a sawmill",
+    "description": "",
+    "kind": "Building",
+    "building": "Sawmill",
+    "residents": 0,
+    "branch": "Trade",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Build stoneworks",
+    "description": "",
+    "kind": "Building",
+    "building": "Stoneworks",
+    "residents": 0,
+    "branch": "Trade",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Beat off a raid",
+    "description": "Defend the camp under attack.",
+    "kind": "Deed",
+    "building": "Count",
+    "residents": 1,
+    "branch": "Arms",
+    "game": "TreeBorn",
+    "deed": "raidsRepelled"
+  },
+  {
+    "title": "Reach 30 tree children",
+    "description": "Homes and purified places give room.",
+    "kind": "Population",
+    "building": "Count",
+    "residents": 30,
+    "branch": "Arms",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Reach 60 tree children",
+    "description": "",
+    "kind": "Population",
+    "building": "Count",
+    "residents": 60,
+    "branch": "Arms",
+    "game": "TreeBorn"
+  },
+  {
+    "title": "Lay Ymir's thought to rest",
+    "description": "Purify every place where it lingers.",
+    "kind": "Seal",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Saga",
+    "game": "TreeBorn"
   }
 ]

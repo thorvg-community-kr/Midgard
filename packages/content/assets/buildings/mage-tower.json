@@ -1,108 +1,95 @@
 {
+  "footprint": 1,
   "format": "building-asset",
-  "version": 1,
   "id": "mage-tower",
   "name": "Mage tower",
-  "footprint": 1,
   "variants": [
     {
-      "patches": [],
       "blocks": [
         {
-          "bounds": [
-            0.180000007,
-            0.180000007,
-            0.819999993,
-            0.819999993
-          ],
-          "wall": 14,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            122,
-            126,
-            136
-          ],
-          "wallShade": [
-            97,
-            99,
-            119
-          ],
-          "roofLit": [
-            130,
-            134,
-            145
-          ],
-          "roofShade": [
-            130,
-            134,
-            145
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 0,
-          "windows": 0,
-          "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.18000000715255737,
+            0.18000000715255737,
+            0.8199999928474426,
+            0.8199999928474426
           ],
+          "delay": 0,
+          "door": true,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 12,
+          "roofMaterial": "shingle",
+          "shape": "pyramid",
+          "trim": "none",
+          "wall": 14,
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
+          "accentMaterial": "bannerRed",
+          "base": 20,
           "bounds": [
-            0.270000011,
-            0.270000011,
-            0.730000019,
-            0.730000019
+            0.25,
+            0.25,
+            0.75,
+            0.75
           ],
-          "wall": 50,
-          "roof": 34,
-          "shape": "pyramid",
-          "wallLit": [
-            150,
-            152,
-            154
-          ],
-          "wallShade": [
-            116,
-            117,
-            131
-          ],
-          "roofLit": [
-            118,
-            96,
-            170
-          ],
-          "roofShade": [
-            96,
-            80,
-            144
-          ],
-          "base": 14,
-          "delay": 6,
-          "windows": 1,
+          "delay": 5,
           "door": false,
+          "ornament": "none",
+          "roof": 11,
+          "roofMaterial": "shingle",
+          "shape": "pyramid",
           "trim": "none",
-          "glass": [
-            196,
-            146,
-            250
+          "wall": 9,
+          "wallMaterial": "wood",
+          "windows": 1
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 36,
+          "bounds": [
+            0.3100000023841858,
+            0.3100000023841858,
+            0.6899999976158142,
+            0.6899999976158142
           ],
+          "delay": 9,
+          "door": false,
+          "ornament": "none",
+          "roof": 11,
+          "roofMaterial": "shingle",
+          "shape": "pyramid",
+          "trim": "none",
+          "wall": 8,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "crystal",
+          "base": 51,
+          "bounds": [
+            0.3700000047683716,
+            0.3700000047683716,
+            0.6299999952316284,
+            0.6299999952316284
+          ],
+          "delay": 12.75,
+          "door": false,
           "ornament": "crystal",
-          "accent": [
-            120,
-            236,
-            220
-          ]
+          "roof": 18,
+          "roofMaterial": "shingle",
+          "shape": "pyramid",
+          "trim": "none",
+          "wall": 7,
+          "wallMaterial": "wood",
+          "windows": 0
         }
-      ]
+      ],
+      "patches": []
     }
-  ]
+  ],
+  "version": 2
 }
+

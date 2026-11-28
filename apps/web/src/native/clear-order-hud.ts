@@ -1,4 +1,4 @@
-// The Clear button in a building, field or road inspector, and the shared way a clear order picks its crew.
+// The Clear button in a building's panel and the Clear tool's order.
 import { Rect, ButtonStyle, button } from '../../../../packages/native-ui/src';
 import { f32 } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -11,34 +11,18 @@ import {
   type ClearResult,
   type ClearTarget,
 } from '../../../../packages/engine/src/town-clearing';
-import { controllableIds } from './game-control';
 import type { GameHudApp } from './game-hud-contract';
 import type { InspectorRows } from './game-progress-hud';
 import { wrapText } from './game-progress-hud';
 
-const lastCrew = new WeakMap<object, number[]>();
 const confirming = new WeakMap<object, { key: string; until: number }>();
 const confirmSeconds = 4;
 
-/** Keeps the residents chosen before the player clicked something else; they are the crew a clear order sends. */
-export function rememberCrew(app: object, ids: readonly number[]): void {
-  if (ids.length) lastCrew.set(app, [...ids]);
+/** One path for the inspector button and the Clear tool: free residents tear it down. */
+export function orderClear(town: Town, target: ClearTarget): ClearResult {
+  return markClear(town, target.kind, target.id, []);
 }
-/** One path for the inspector button and the Clear tool: `ids` if given, else the residents chosen last, else Auto. */
-export function orderClear(app: object, town: Town, target: ClearTarget, ids: readonly number[] = []): ClearResult {
-  const crew = controllableIds(town, ids.length ? ids : (lastCrew.get(app) ?? []));
-  return markClear(town, target.kind, target.id, crew);
-}
-/** The player's field or road on the shown page of the selected objects, if that is what it is. */
-export function objectClearTarget(app: Pick<GameHudApp, 'town' | 'selectedObjects' | 'objectPage'>): ClearTarget | null {
-  const ref = app.selectedObjects[Math.max(0, Math.min(app.selectedObjects.length - 1, app.objectPage))];
-  if (ref?.kind === 'field') return app.town.field(ref.id)?.faction === app.town.controlFaction ? { kind: 'field', id: ref.id } : null;
-  if (ref?.kind === 'road')
-    return app.town.roads().road(ref.id)?.faction === app.town.controlFaction ? { kind: 'road', id: ref.id } : null;
-  return null;
-}
-/** Dock height for a selected field or road with its clear rows. */
-export const objectClearHeight = (touch: boolean): number => (touch ? 272 : 240);
+
 const keyOf =(t: ClearTarget): string => `${t.kind}:${t.id}`;
 /** Needs a second press: a finished building, a field or a road. An empty blueprint goes at once. */
 function needsConfirm(town: Town, t: ClearTarget): boolean {
@@ -93,7 +77,7 @@ export function clearRows(app: GameHudApp, target: ClearTarget, out: InspectorRo
       return;
     }
     confirming.delete(app);
-    orderClear(app, town, target);
+    orderClear(town, target);
   });
   if (armed) line('Residents will tear it down.', t.muted);
 }

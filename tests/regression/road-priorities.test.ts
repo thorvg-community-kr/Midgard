@@ -18,9 +18,6 @@ function controls(town: Town): GameCommandApp {
     workQueue: [],
     workSerial: 0n,
     lastDispatch: -1,
-    stoppedWork: new Map<number, bigint>(),
-    chosen: [],
-    crew: [],
     roadPress: null,
     roadStroke: [],
     roadMoved: false,
@@ -95,9 +92,7 @@ function radial(app: GameCommandApp, direction: Point): RoadPath {
   const origin = app.town.camp()!.center;
   return [sharpAnchor(add(origin, scale(direction, 1.2))), sharpAnchor(add(origin, scale(direction, 6)))];
 }
-function requestRoad(app: GameCommandApp, path: RoadPath, selected: number[] = []) {
-  app.chosen = [...selected];
-  app.crew = [...selected];
+function requestRoad(app: GameCommandApp, path: RoadPath) {
   app.roadPress = path[0].point;
   app.roadStroke = path.map((a) => a.point);
   app.roadMoved = true;
@@ -117,30 +112,26 @@ const directions = [
 ];
 describe('new player road requests after the first Camp', () => {
   for (const direction of directions)
-    for (const selected of [false, true])
-      for (const auto of [false, true])
-        it(`${direction.name}: ${selected ? 'selected crew' : 'global request'}, Auto ${auto ? 'ON' : 'OFF'}`, () => {
-          const app = fixture(),
-            town = app.town;
-          if (!auto) for (const p of town.people()) town.setAuto(p.id, false);
-          const crew = selected ? [town.people()[0].id] : [];
-          const road = requestRoad(app, radial(app, direction.vector), crew);
-          const admitted = town.people().find((p) => p.task === Activity.Roadwork && p.taskSite === road.id);
-          expect(admitted, diagnostics(app)).toBeDefined();
-          if (selected) expect(admitted!.id).toBe(crew[0]);
-          const assigned = admitted!.id;
-          let previous = 0;
-          for (let i = 0; i < 1200 && road.built < 1; ++i) {
-            step(app);
-            expect(road.built).toBeGreaterThanOrEqual(previous);
-            previous = road.built;
-            expect(town.person(assigned)!.taskSite, diagnostics(app)).toBe(road.id);
-            expect(town.person(assigned)!.task, diagnostics(app)).toBe(Activity.Roadwork);
-            if (i === 199) expect(road.built, diagnostics(app)).toBeGreaterThan(0);
-          }
-          expect(road.built, diagnostics(app)).toBe(1);
-          expect(app.chosen).toEqual(crew);
-        });
+    for (const auto of [false, true])
+      it(`${direction.name}: Auto ${auto ? 'ON' : 'OFF'}`, () => {
+        const app = fixture(),
+          town = app.town;
+        if (!auto) for (const p of town.people()) town.setAuto(p.id, false);
+        const road = requestRoad(app, radial(app, direction.vector));
+        const admitted = town.people().find((p) => p.task === Activity.Roadwork && p.taskSite === road.id);
+        expect(admitted, diagnostics(app)).toBeDefined();
+        const assigned = admitted!.id;
+        let previous = 0;
+        for (let i = 0; i < 1200 && road.built < 1; ++i) {
+          step(app);
+          expect(road.built).toBeGreaterThanOrEqual(previous);
+          previous = road.built;
+          expect(town.person(assigned)!.taskSite, diagnostics(app)).toBe(road.id);
+          expect(town.person(assigned)!.task, diagnostics(app)).toBe(Activity.Roadwork);
+          if (i === 199) expect(road.built, diagnostics(app)).toBeGreaterThan(0);
+        }
+        expect(road.built, diagnostics(app)).toBe(1);
+      });
   it('admits a road immediately at the actual first Camp completion boundary', () => {
     const app = fixture(0),
       road = requestRoad(app, radial(app, point(1, 0)));
@@ -186,7 +177,7 @@ describe('new player road requests after the first Camp', () => {
     town.folk = [worker];
     // Use an iron shovel to isolate request priority from tool speed.
     worker.inventory[0] = { item: 'shovel', quantity: 1 }; worker.equipment.tool1 = 1;
-    const first = requestRoad(app, radial(app, point(1, 0)), [worker.id]);
+    const first = requestRoad(app, radial(app, point(1, 0)));
     worker.ordered = false;
     advanceUntil(app, () => first.built >= 0.2, 30);
     const second = requestRoad(app, radial(app, point(0, -1)));
@@ -275,24 +266,6 @@ describe('new player road requests after the first Camp', () => {
     expect(worker.taskSite).toBe(road.id);
     advanceUntil(app, () => road.built === 1, 120);
   });
-  it('does not revive a stopped older request, but accepts a newer player request', () => {
-    const app = fixture(),
-      town = app.town,
-      worker = town.people()[0];
-    town.folk = [worker];
-    const first = requestRoad(app, radial(app, point(1, 0)), [worker.id]);
-    app.queueWork(Activity.Roadwork, first.id);
-    town.orderStop([worker.id]);
-    app.stoppedWork.set(worker.id, app.workSerial);
-    for (let i = 0; i < 20; ++i) step(app);
-    expect(worker.activity).toBe(Activity.Holding);
-    expect(worker.task).toBe(Activity.Idle);
-    expect(first.built).toBe(0);
-    const second = requestRoad(app, radial(app, point(0, -1)));
-    expect(worker.task).toBe(Activity.Roadwork);
-    expect(worker.taskSite).toBe(second.id);
-    advanceUntil(app, () => second.built === 1, 120);
-  });
   it('keeps active automatic combat above a pending road request', () => {
     const app = fixture(),
       town = app.town,
@@ -334,19 +307,5 @@ describe('new player road requests after the first Camp', () => {
     expect(worker.recoveringHealth).toBe(true);
     expect(road.built).toBe(0);
     advanceUntil(app, () => worker.activity === Activity.Sleeping, 2);
-  });
-  it('accepts a new selected road command over the previous unfinished assignment', () => {
-    const app = fixture(),
-      town = app.town,
-      worker = town.people()[0];
-    town.folk = [worker];
-    const first = requestRoad(app, radial(app, point(1, 0)), [worker.id]);
-    advanceUntil(app, () => first.built >= 0.2, 30);
-    const progress = first.built;
-    const second = requestRoad(app, radial(app, point(0, -1)), [worker.id]);
-    expect(worker.task).toBe(Activity.Roadwork);
-    expect(worker.taskSite).toBe(second.id);
-    advanceUntil(app, () => second.built === 1, 120);
-    expect(first.built).toBe(progress);
   });
 });

@@ -1,4 +1,4 @@
-import { dungeonChallenge, targetedDungeon } from '../../packages/engine/src/dungeon-siege';
+import { targetedDungeon } from '../../packages/engine/src/dungeon-siege';
 import { beforeAll, afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
@@ -11,10 +11,9 @@ import { Town } from '../../packages/engine/src/town';
 import { Calling, Role, type Person } from '../../packages/engine/src/person';
 import { point } from '../../packages/engine/src/geometry';
 import { Tool, toolStructure } from '../../packages/engine/src/game-tools';
-import { selectObject, selectTool, type GameInputApp } from '../../apps/web/src/native/game-input';
+import { selectTool, type GameInputApp } from '../../apps/web/src/native/game-input';
 import { GoalBranch, settlementGoals, toolAvailable } from '../../packages/engine/src/settlement-progression';
-import { Boon, boonName, boonOfWorld } from '../../packages/engine/src/gate-boons';
-import { sealFloors, sealable } from '../../packages/engine/src/gate-seals';
+import { sealable } from '../../packages/engine/src/gate-seals';
 import { DungeonKind } from '../../packages/engine/src/world-types';
 import { economyRules } from '../../packages/engine/src/economy-rules';
 import { GameAppState, DockView } from '../../apps/web/src/native/game-app-state';
@@ -134,7 +133,6 @@ function fixture(town: Town, width = 1024, height = 768) {
   const app = new GameAppState(town, { buildingRoof: () => null } as never, context) as GameHudApp & GameInputApp;
   app.selectTool = vi.fn();
   app.selectBuilding = vi.fn();
-  app.selectPeople = vi.fn();
   app.reducedMotion = () => true;
   app.dismissBuildDrawer = vi.fn();
   const controls = vi.spyOn(context, 'control'),
@@ -274,7 +272,6 @@ describe('quest panel', () => {
       ui.click(`quest-action/${goal}`);
       expect(ui.app.selectBuilding).toHaveBeenCalledWith(bench.id);
       // The bench's own list names who gets the item, tags the quest's recipe and starts the work.
-      ui.app.chosen = [carrier.id];
       ui.app.selected = bench.id;
       const inspect = () => ui.draw(() => inspector.call(ui.app, new Rect(100, 60, 620, 700), true));
       inspect();
@@ -349,7 +346,6 @@ describe('quest panel', () => {
       expect(move).toHaveBeenCalledTimes(1);
       expect(move.mock.calls[0][0]).toHaveLength(1);
       expect(town.map().revealed(move.mock.calls[0][1])).toBe(false);
-      expect(ui.app.selectPeople).toHaveBeenCalledWith(move.mock.calls[0][0]);
       ui.app.selected = altar.id;
       ui.draw(() => inspector.call(ui.app, new Rect(100, 100, 620, 560), true));
       expect(ui.words()).toContain('No rock in sight');
@@ -423,7 +419,7 @@ describe('build menu unlocks', () => {
   const page = (ui: ReturnType<typeof fixture>, name: string) => {
     ui.app.globalCard = buildGroups(ui.app.town).findIndex((g) => g.name === name) + 1;
     ui.app.dockView = DockView.Build;
-    ui.draw(() => commandCard.call(ui.app, buildMenuBounds.call(ui.app, 1024, 768, true), 1, true, true));
+    ui.draw(() => commandCard.call(ui.app, buildMenuBounds.call(ui.app, 1024, 768), 1));
   };
   it.each([false, true])('offers the watchtower as a defence after a raid (touch %s)', (touch) => {
     const town = settlement();
@@ -450,7 +446,7 @@ describe('build menu unlocks', () => {
       for (const label of ['Camp', 'Workbench']) expect(ui.control('global/card-pick-' + label)?.[3], label).toBe(true);
       for (const label of ['Tent', 'Smithy']) expect(ui.control('global/card-pick-' + label), label).toBeUndefined();
       ui.click('global/card-pick-Workbench');
-      expect(ui.app.selectTool).toHaveBeenCalledWith(Tool.Workbench, false);
+      expect(ui.app.selectTool).toHaveBeenCalledWith(Tool.Workbench);
       // A group with nothing to build is not offered.
       page(ui, '');
       expect(ui.control('global/card-group-Housing')).toBeDefined();
@@ -491,22 +487,24 @@ describe('build menu unlocks', () => {
       ui.dispose();
     }
   });
-  it('gives each new building a card of its own, marks it new until seen, and stays silent on load', () => {
+  it('writes each new building to the Log, marks it new until seen, and stays silent on load', () => {
     const town = settlement(),
       camp = town.placed[0],
       ui = fixture(town),
-      waiting = () => [ui.app.guide.card?.entry, ...ui.app.guide.queue].flatMap((entry) => (entry ? [unlockOf(entry)] : []));
+      waiting = () => ui.app.guide.notices.map((notice) => notice.text);
     try {
       camp.progress = 0.5;
       trackUnlocks(ui.app);
       expect(waiting()).toEqual([]);
       camp.progress = 1;
       trackUnlocks(ui.app);
-      // Finishing camp opens the early food option alongside the workbench.
-      expect(waiting()).toEqual([Tool.Workbench, Tool.ChickenCoop, Tool.Cowshed]);
+      // Finishing camp opens the early food option alongside the workbench: lines in the Log, no card and no notice.
+      expect(waiting()).toEqual(['Unlocked: Workbench', 'Unlocked: Chicken coop', 'Unlocked: Cowshed']);
+      expect(ui.app.guide.card).toBeNull();
+      expect(ui.app.guide.queue).toEqual([]);
       expect(town.notices).toEqual([]);
       trackUnlocks(ui.app);
-      expect(waiting()).toEqual([Tool.Workbench, Tool.ChickenCoop, Tool.Cowshed]);
+      expect(waiting()).toHaveLength(3);
       const housing = buildGroups(town).find((g) => g.name === 'Housing')!;
       expect(freshGroup(ui.app, housing.tools)).toBe(true);
       page(ui, 'Housing');
@@ -653,9 +651,8 @@ describe('quest changes are hard to miss', () => {
 });
 
 describe('inspectors', () => {
-  const inspect = (ui: ReturnType<typeof fixture>, building: Building | null, dungeon = -1) => {
-    ui.app.selected = building?.id ?? -1;
-    ui.app.selectedDungeon = dungeon;
+  const inspect = (ui: ReturnType<typeof fixture>, building: Building) => {
+    ui.app.selected = building.id;
     ui.draw(() => inspector.call(ui.app, new Rect(100, 100, 620, 560), true));
   };
   it('trades a sensible step at the market and shows why a trade is refused', () => {
@@ -763,50 +760,6 @@ describe('inspectors', () => {
         expect(text).not.toMatch(/opens|Ranger|Warrior|bows|spears/i);
         expect(text).not.toMatch(/assign a worker|Workers [0-9]/i);
       }
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('keeps the rest of the settlement at home if the chosen attacker defects before dungeon inspection', () => {
-    const town = settlement(), ui = fixture(town), index = gate(town);
-    const chosen = resident(town, Calling.Warrior), reserve = resident(town, Calling.Ranger);
-    try {
-      ui.app.chosen = [chosen.id];
-      chosen.faction = 1;
-      selectObject.call(ui.app, { kind: 'dungeon', id: index });
-      ui.draw(() => inspector.call(ui.app, new Rect(100, 100, 620, 560), true));
-      ui.click('gate-attack');
-      expect(ui.app.status).toBe('No settler is available to attack.');
-      expect(targetedDungeon(reserve)).toBe(-1);
-      expect(ui.app.selectPeople).not.toHaveBeenCalled();
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('shows the boon a gate grants and whether it is held', () => {
-    const town = settlement(),
-      ui = fixture(town),
-      index = gate(town),
-      gift = boonOfWorld(town.map().destination(town.map().dungeons()[index]));
-    try {
-      inspect(ui, null, index);
-      const { tier } = dungeonChallenge(town, index);
-      expect(ui.words().join(' ')).toContain(`Dungeon tier ${tier}`);
-      expect(ui.words().join(' ')).not.toMatch(/Recommended:|Bring flint|larger and stronger hordes/);
-      expect(ui.words().join(' ')).not.toContain('Dungeon health');
-      expect(ui.words()).toContain(`Sealing grants the boon of ${boonName(gift)}`);
-      expect(ui.words()).toContain('Attack');
-      expect(ui.control('gate-attack')).toBeDefined();
-      town.depth = town.map().dungeons().map((_, i) => (i === index ? sealFloors : 0));
-      inspect(ui, null, index);
-      expect(ui.words()).toContain(`Boon held: ${boonName(gift)}`);
-      expect(ui.control('gate-attack')).toBeUndefined();
-      const sites = town.map().dungeons();
-      const hall = sites.push({ kind: DungeonKind.GiantHall, name: 'Stone hall', origin: point(24, 8), discovered: true }) - 1;
-      inspect(ui, null, hall);
-      expect(ui.words().join(' ')).not.toMatch(/Recommended:|Dungeon tier|weapons\./);
-      expect(ui.control('gate-attack')).toBeUndefined();
-      expect(gift).toBeGreaterThanOrEqual(Boon.Valor);
     } finally {
       ui.dispose();
     }

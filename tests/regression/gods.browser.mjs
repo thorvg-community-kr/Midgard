@@ -28,7 +28,6 @@ async function boot(page, { width, height }) {
         { ThorDoing, thorRules },
         { serpentRing, serpentParts, partRise, partMiddle, serpentEmergence, weatherSpell, SerpentPartKind },
         { findRealmArea },
-        { emptyEvent },
         { Reach },
         guide,
         localization,
@@ -45,7 +44,6 @@ async function boot(page, { width, height }) {
         import('/packages/engine/src/thor-visit.ts'),
         import('/packages/native-renderer/src/serpent-ring.ts'),
         import('/packages/engine/src/realm-layout.ts'),
-        import('/apps/web/src/native/application-contracts.ts'),
         import('/packages/engine/src/thunderstorm.ts'),
         import('/apps/web/src/native/game-guide.ts'),
         import('/packages/localization/src/index.ts'),
@@ -238,7 +236,6 @@ async function boot(page, { width, height }) {
           else this.pastime(name, at, name === 'Fireside' ? { x: at.x + 2, y: at.y } : null, t);
           const s = project(at.x, at.y);
           game.camera = new Camera(s.x, s.y - 26, 6);
-          game.selectedObjects = [];
           this.frames(4, 0.05);
           return at;
         },
@@ -373,10 +370,8 @@ async function boot(page, { width, height }) {
           return n;
         },
       };
-      const event = (type, e) => ({ ...emptyEvent(type), x: e.clientX, y: e.clientY, button: 1, pointerType: e.pointerType });
-      element.addEventListener('pointermove', (e) => (e.pointerType === 'touch' ? game.handleTouchEvent(event('PointerMove', e)) : game.pointerMove(e.clientX, e.clientY)));
-      element.addEventListener('pointerdown', (e) => (e.pointerType === 'touch' ? game.handleTouchEvent(event('PointerDown', e)) : game.pointerDown(e.clientX, e.clientY, 0)));
-      element.addEventListener('pointerup', (e) => (e.pointerType === 'touch' ? game.handleTouchEvent(event('PointerUp', e)) : game.pointerUp(e.clientX, e.clientY, 0)));
+      // The scene is watched, with no player in it: the pointer only hovers.
+      element.addEventListener('pointermove', (e) => game.pointerMove(e.clientX, e.clientY));
       probe.frames(10);
     },
     { width, height },
@@ -571,20 +566,15 @@ try {
     }
     await ev(page, ([a]) => { probe.look(a, 2.6); probe.pastime('Strolling', a, null, 0); }, [near(sites.origin, -3, -1)]);
     await shot(page, 'thor-09-day-strolling');
-    // Inspector and name plate: hover him, then click.
+    // The name plate: hover him.
     await ev(page, ([a]) => { probe.look(a, 2.6); probe.pastime('Strolling', a, null, 0); probe.frames(4); }, [near(sites.origin, 2, 2)]);
     const s = await ev(page, ([a]) => probe.screen({ x: a.x, y: a.y }), [near(sites.origin, 2, 2)]);
     await page.mouse.move(s.x, s.y - 30);
     await ev(page, () => probe.frames(4));
     await shot(page, 'thor-10-name-plate');
-    await page.mouse.click(s.x, s.y - 30);
-    await ev(page, () => probe.frames(4));
-    await page.mouse.move(640, 760);
-    await ev(page, () => probe.frames(4));
-    await shot(page, 'thor-11-inspector');
     // The night hunt: raiders come in, he throws Mjolnir.
     const rules = await ev(page, () => probe.thorRules());
-    await ev(page, () => { probe.game.selectedObjects = []; probe.dusk(); });
+    await ev(page, () => probe.dusk());
     await ev(page, ([a]) => probe.pastime('Strolling', a, null, 0), [near(sites.origin, 2, 2)]);
     await ev(page, ([d]) => probe.monsters(6, d), [near(sites.origin, 8, 6)]);
     await ev(page, ([a]) => probe.look(a, 2.2), [near(sites.origin, 5, 4.5)]);

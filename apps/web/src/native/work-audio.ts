@@ -36,7 +36,10 @@ export function queueWorkSounds(app: WorkAudioHost): void {
     pending.set(app, state);
   }
   state.clock = now;
-  const unseen = app.town.treeEvents().filter((event) => event.serial >= app.heardTree);
+  // A tree given life is heard by `sprout-sound.ts`: it folds down, it is not felled.
+  const unseen = app.town
+    .treeEvents()
+    .filter((event) => event.serial >= app.heardTree && event.kind !== TreeWorkKind.Wake);
   for (const event of unseen)
     if (event.kind === TreeWorkKind.Fall) {
       state.falls.set(event.serial, event);
@@ -55,7 +58,7 @@ export function queueWorkSounds(app: WorkAudioHost): void {
       ? 0
       : kind === TreeWorkKind.Shatter
         ? 1
-        : kind === TreeWorkKind.Regrow || kind === TreeWorkKind.Produced
+        : kind === TreeWorkKind.Regrow || kind === TreeWorkKind.Produced || kind === TreeWorkKind.Wake
           ? 3
           : 2;
   candidates.sort((a, b) => rank(a.kind) - rank(b.kind) || Number(a.serial - b.serial));
@@ -64,7 +67,8 @@ export function queueWorkSounds(app: WorkAudioHost): void {
     if (heard >= 4 || app.cues.length >= 32) break;
     const fall = event.kind === TreeWorkKind.Fall,
       age = Math.max(0, app.town.clock() - event.at),
-      growth = event.kind === TreeWorkKind.Regrow || event.kind === TreeWorkKind.Produced;
+      // A tree given life sounds as a thing that grows.
+      growth = event.kind === TreeWorkKind.Regrow || event.kind === TreeWorkKind.Produced || event.kind === TreeWorkKind.Wake;
     if (fall ? age > treeFallTiming.duration + 0.25 * speed : age / speed > (growth ? 0.25 : 0.12)) {
       if (fall) state.falls.delete(event.serial);
       continue;

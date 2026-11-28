@@ -1,5 +1,7 @@
+import { restoreSprouts } from './sprouts';
 import { purifyDungeon } from './purified-land';
-import { firstPeopleDeed, noteOdinInput, odinOf, odinPast } from './odin-identity';
+import { isOdin, odinOf, odinPast } from './odin-identity';
+import { restoreBand } from './odin-band';
 // Translated from src/game/save_game.cpp. Browser storage is owned by the host.
 import { CombatCue, MonsterRank, type Fallen } from './combat-events';
 import { FirstSlam } from './expedition-record';
@@ -373,6 +375,8 @@ const wildlifeCodec: Codec<Monster[]> = {
     }
   },
 };
+/** More slots than the catalog has items. */
+const stockSlots = 240;
 const inventoryItemCodec = record<ItemStack>(() => ({ item: '', quantity: 0 }), { item: string, quantity: i32 });
 // Preserve the original two floats when an old save is opened and immediately written back.
 const archivedRest = new WeakMap<Person, { rest: number; strain: number; combined: number }>();
@@ -480,7 +484,8 @@ function personFields(a: SaveArchive, v: Person): void {
       throw new Error('Invalid resident allegiance');
   }
   if (a.formatVersion >= 11) {
-    v.inventory = a.value(vector(optional(inventoryItemCodec), backpackSize), v.inventory);
+    // Past the pack's slots lies Odin's stock, one stack an item: only his inventory is ever longer.
+    v.inventory = a.value(vector(optional(inventoryItemCodec), backpackSize + stockSlots), v.inventory);
     for (const slot of equipmentSlots) v.equipment[slot] = a.value(i32, v.equipment[slot]);
     a.fields(v, { craftItem: optional(string), craftWorkshop: i32, craftProgress: f64 });
     const order = craftOrder(v.craftItem);
@@ -943,8 +948,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     // Earlier Odin games represented the player as a visiting god.
     const odin = odinOf(v);
     if (odin) {
-      noteOdinInput(v);
-      v.odinPiloted = !v.told.includes(firstPeopleDeed);
+      odin.autoMode = false;
       if (odin.role === Role.Guest) {
         odin.past = odinPast;
         odin.role = Role.Resident;
@@ -952,6 +956,10 @@ function townFields(a: SaveArchive, v: SaveTown): void {
         odin.autoMode = false;
       }
     }
+    // Nobody is left stopped: people work by themselves, and whoever holds is a posted fighter.
+    for (const p of v.folk)
+      if (p.role === Role.Resident && !isOdin(p) && !p.autoMode && !p.holding && !p.ordered) p.autoMode = true;
+    restoreBand(v as unknown as Parameters<typeof restoreBand>[0]);
     // Older completion branches cleared the order marker before handing back
     // to Auto. Recover only finished construction transactions; explicit Stop
     // has an Idle task and must remain a deliberate hold.
@@ -1331,6 +1339,7 @@ export function decodeTown<T extends SaveTown>(encoded: string, create: (map: Wo
     const town = create(new WorldMap());
     townFields(archive, town);
     if (archive.remaining()) throw new Error('Unexpected trailing save data');
+    restoreSprouts(town);
     return town;
   };
   try {

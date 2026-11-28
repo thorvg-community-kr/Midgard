@@ -9,7 +9,6 @@ import {
   combatAttributes,
   combatItem,
   armorProtection,
-  workItem,
   itemSpec,
   raisedShield,
   carriedTools,
@@ -18,7 +17,6 @@ import { attributeLine, gearFields, modifierPoints } from '../../../../packages/
 import { itemIcon, itemIllustration } from './item-icon';
 import { itemSheet } from './gear-item-sheet';
 export { itemIcon } from './item-icon';
-import { Activity } from '../../../../packages/engine/src/person';
 import { itemUpgrade, residentServices } from './resident-services';
 import { equipBlock } from '../../../../packages/engine/src/town-equipment';
 import { canControl } from '../../../../packages/engine/src/faction';
@@ -33,23 +31,6 @@ import { touchTarget } from './mobile-layout';
 // The pack uses 0 for cargo and positive indices for stacks. Storage is a transient view of the same panel.
 const storageSelection = -2;
 
-/** The tool doing the work under way, e.g. " · with a Wooden axe". */
-export function workPace(p: Person): string {
-  if (p.moving() || (p.activity !== Activity.Felling && p.activity !== Activity.Mining)) return '';
-  const tool = workItem(p, p.activity === Activity.Felling ? 'woodcutting' : 'mining');
-  return tool ? ` · with a ${tool.name}` : ' · by hand';
-}
-/** The selection shortcut opens this resident's workshop orders inside their profile. */
-export function openWorkbench(app: GameHudApp, p: Person): void {
-  app.rosterOpen = true;
-  app.rosterTab = 'units';
-  app.rosterSelected = `units:${p.id}`;
-  app.equipmentTab = 'craft';
-  app.craftWorkshopFilter = null;
-  app.craftPage = 0;
-  app.inventorySelected = -1;
-}
-export const workbenchTip = () => 'Craft and upgrade gear and tools';
 /** Inventory owns real finite stacks; gear slots reference those same stacks. */
 export function equipmentPanel(app: GameHudApp, p: Person, panel: Rect): void {
   const c = app.context, tabH = app.touchMode ? touchTarget : 27;

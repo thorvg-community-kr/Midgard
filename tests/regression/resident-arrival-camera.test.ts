@@ -14,7 +14,6 @@ function setup(width: number, height: number) {
   const app = new GameAppState(town, renderer, { time: () => start } as Context);
   const at = project(7, 9, 9);
   app.camera = new Camera(at.x + 45, at.y - 10, 1.4);
-  app.chosen = [resident.id];
   app.viewWidth = width;
   app.viewHeight = height;
   app.paused = true;
@@ -49,7 +48,6 @@ describe('the camera on a resident created at an altar', () => {
       expect(app.camera.toScreen(at, width, height).x).toBeCloseTo(width / 2);
       expect(app.residentArrival).toBeNull();
       expect(app.paused).toBe(true);
-      expect(app.chosen).toEqual([resident.id]);
     },
   );
 
@@ -90,17 +88,15 @@ describe('the camera on a resident created at an altar', () => {
     }
   });
 
-  it.each(['command', 'zoom', 'pan', 'selection'])('gives up the rest of the move on %s', (action) => {
+  it.each(['command', 'zoom', 'walk'])('gives up the rest of the move on %s', (action) => {
     const { app, resident } = setup(900, 640);
     beginResidentArrival(app, resident);
     stepResidentArrival(app, start + 0.2, 410, false);
     if (action === 'command') releaseArrivalCamera(app);
     if (action === 'zoom') app.camera.zoom += 0.3;
-    if (action === 'pan') app.pan.x = 1;
-    if (action === 'selection') app.chosen = [97];
+    if (action === 'walk') app.camera.x += 12;
     const pose = { ...app.camera };
     stepResidentArrival(app, start + 0.3, 410, false);
-    app.pan.x = 0;
     stepResidentArrival(app, start + 1, 410, false);
     stepResidentArrival(app, start + 2, 410, false);
     expect({ ...app.camera }).toEqual(pose);

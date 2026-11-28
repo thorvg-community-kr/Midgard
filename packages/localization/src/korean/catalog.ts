@@ -561,7 +561,6 @@ export const catalogPhrases: Phrases = {
   'Step through a gate': '관문 넘어가기',
   "Select a party and right-click a discovered gate to lead it into the world beyond. Kill the floor's guardian and bring the party home.":
     '파티를 선택하고 발견한 관문을 우클릭해 너머의 세계로 보내세요. 그 층의 수호자를 처치하고 파티를 귀환시키세요.',
-  'Seal a gate': '관문 봉인하기',
   'Kill the guardian of the third floor beyond one gate. A sealed gate never raids again and pays a great hoard.':
     '관문 하나 너머의 3층 수호자를 처치하세요. 봉인된 관문에서는 다시 습격이 오지 않으며 큰 보물을 얻습니다.',
   'Maintain homes, food and water for everyone.': '모두를 위한 집과 식량, 물을 유지하세요.',
@@ -604,7 +603,6 @@ export const catalogPhrases: Phrases = {
     '수호자를 처치했거나 정착민이 목숨을 잃은 뒤에 열립니다. 쓰러진 이들의 이름을 돌에 새기세요. 룬석이 서 있는 동안 정착지의 슬픔이 줄어듭니다.',
   'Needs a mage tower, a guild and a sealed gate. Draws more visitors, and for 8 mana pulls a party home from beyond a gate, even mid-fight.':
     '마법탑과 길드, 봉인한 관문이 필요합니다. 방문객이 늘어나며, 마나 8로 관문 너머의 파티를 전투 중에도 귀환시킵니다.',
-  'Seal every gate': '모든 관문 봉인하기',
   'Close every gate to the other worlds to make Midgard safe.':
     '다른 세계로 통하는 모든 관문을 닫아 미드가르드를 안전하게 만드세요.',
 

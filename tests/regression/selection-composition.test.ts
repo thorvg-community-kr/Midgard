@@ -4,9 +4,9 @@ import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { Context, Rect, rgba, Theme } from '../../packages/native-ui/src';
 import { GameAppState, Plan } from '../../apps/web/src/native/game-app-state';
 import { render, type GameRenderApp } from '../../apps/web/src/native/game-render';
-import { commandOverlay } from '../../apps/web/src/native/game-commands';
 import { toScreen } from '../../apps/web/src/native/game-input';
 import { AnimalKind } from '../../packages/engine/src/person';
+import { Structure } from '../../packages/engine/src/building-catalog';
 import { Camera, point, project } from '../../packages/engine/src/geometry';
 import { parseFontMetrics, type NativeFontMetrics } from '../../packages/native-ui/src/fonts';
 import { objectSelectionOverlay } from '../../apps/web/src/native/selection-overlay';
@@ -170,7 +170,7 @@ it('building feedback uses a ground ellipse instead of a footprint box', () => {
   }
 });
 
-it('shows selected feedback without a second hover label and reads cached hover only when selection is empty', () => {
+it('shows the open building without a second hover label and reads cached hover only when no panel is open', () => {
   const width = 280,
     height = 200,
     target = new MemoryCanvas(width, height),
@@ -185,22 +185,23 @@ it('shows selected feedback without a second hover label and reads cached hover 
     opacity: 255,
     ellipse: { rx: 12, ry: 6 },
   });
-  const people = [
-      { id: 1, name: 'Selected', health: 1 },
-      { id: 2, name: 'Hovered', health: 1 },
-    ],
+  const people = [{ id: 2, name: 'Hovered', health: 1 }],
     pick = vi.fn();
-  const town = { person: (id: number) => people.find((p) => p.id === id), map: () => ({}) };
+  const town = {
+    person: (id: number) => people.find((p) => p.id === id),
+    building: (id: number) => (id === 1 ? { id: 1, kind: Structure.Tent } : null),
+    map: () => ({}),
+  };
   const app = new GameAppState(
     town as any,
     {
-      selectionGeometry: (ref: any) => geometry(ref.id === 1 ? 60 : 220),
+      selectionGeometry: (ref: any) => geometry(ref.kind === 'building' ? 60 : 220),
       setGroundSelection: (markers: readonly GroundSelectionMarker[]) => world.setGroundSelection(markers),
       pick,
     } as any,
     context,
   ) as any;
-  app.chosen = [1];
+  app.selected = 1;
   app.mouse = point(220, 150);
   app.viewWidth = width;
   app.viewHeight = height;
@@ -221,7 +222,7 @@ it('shows selected feedback without a second hover label and reads cached hover 
     draw();
     expect(at(72, 150)).not.toEqual([36, 52, 41]);
     expect(at(232, 150)).toEqual([36, 52, 41]);
-    app.chosen = [];
+    app.selected = -1;
     draw();
     expect(at(232, 150)).not.toEqual([36, 52, 41]);
     expect(at(72, 150)).toEqual([36, 52, 41]);
@@ -259,6 +260,7 @@ it('composes ground selection before world objects and keeps labels beneath HUD 
       creature: (id: number) => (id === animal.id ? animal : null),
       map: () => map,
       person: () => null,
+      building: () => null,
       isTitleAutoplay: () => false,
       realmRevision: 0,
       realmGate: -1,
@@ -281,7 +283,11 @@ it('composes ground selection before world objects and keeps labels beneath HUD 
   app.camera = new Camera(center.x, center.y);
   app.viewWidth = width;
   app.viewHeight = height;
-  app.selectedAnimal = animal.id;
+  app.mouse = point(160, 110);
+  const hovered = {
+    screen: { ...app.mouse },
+    hit: { kind: 'animal', id: animal.id, key: 'animal:4', drawRank: 2, frameId: 1, geometry: renderer.selectionGeometry() },
+  } as GameRenderApp['hoveredWorldTarget'];
   app.editor = null;
   app.atlas = null;
   app.buildings = null;
@@ -290,9 +296,6 @@ it('composes ground selection before world objects and keeps labels beneath HUD 
   app.speakers = new Map();
   app.reducedMotion = () => false;
   app.plan = () => new Plan();
-  app.speechBubbles = () => {};
-  app.targetingCursor = () => false;
-  app.commandOverlay = () => commandOverlay.call(app);
   app.toScreen = (at) => toScreen.call(app, at);
   const panel = new Rect(135, 124, 35, 14);
   app.hud = () => context.rect(panel, rgba(50, 80, 120));
@@ -307,15 +310,15 @@ it('composes ground selection before world objects and keeps labels beneath HUD 
   const rgb = (pixels: Uint8ClampedArray, x: number, y: number) =>
     Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 3));
   try {
-    app.selectedAnimal = -1;
+    app.hoveredWorldTarget = null;
     const plain = draw();
-    app.selectedAnimal = animal.id;
+    app.hoveredWorldTarget = hovered;
     const marked = draw();
     expect(rgb(marked, 144, 120), 'uncovered ground still shows the ring').not.toEqual(rgb(plain, 144, 120));
     expect(rgb(marked, 176, 120), 'world artwork covers the ring').toEqual([90, 40, 36]);
     expect(rgb(marked, 160, 126), 'HUD panels cover ground feedback').toEqual([50, 80, 120]);
-    app.selectedAnimal = -1;
-    expect(draw(), 'deselection removes target feedback').toEqual(plain);
+    app.hoveredWorldTarget = null;
+    expect(draw(), 'leaving the target removes its feedback').toEqual(plain);
   } finally {
     canvas.remove();
     context.dispose();

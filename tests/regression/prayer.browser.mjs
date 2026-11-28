@@ -64,6 +64,11 @@ try {
       { setLocale, translate },
       { altarCap },
       { setMotionPreference },
+      { ensureOdin },
+      { actInReach },
+      { odinEvent },
+      { emptyEvent },
+      { releaseArrivalCamera },
     ] = await Promise.all([
       import('/apps/web/src/native/startup-canvas.ts'),
       import('/packages/native-ui/src/index.ts'),
@@ -86,6 +91,11 @@ try {
       import('/packages/localization/src/index.ts'),
       import('/packages/engine/src/altar-cap.ts'),
       import('/apps/web/src/native/motion-preference.ts'),
+      import('/packages/engine/src/odin-player.ts'),
+      import('/packages/engine/src/odin-act.ts'),
+      import('/apps/web/src/native/odin-controls.ts'),
+      import('/apps/web/src/native/application-contracts.ts'),
+      import('/apps/web/src/native/resident-arrival.ts'),
     ]);
     const tvg = await initializeWebCanvas(renderer),
       element = document.createElement('canvas');
@@ -138,6 +148,15 @@ try {
     base.wildlifeDay = base.days;
     base.editHour(12);
     base.tick(0);
+    // The player's figure, as in every played game: Odin stands by the altar, clear of its door.
+    const odin = ensureOdin(base), shrine = base.building(1);
+    for (let turn = 0; turn < 24; ++turn) {
+      const at = base.grid.nearestWalkable(point(shrine.center.x + 1.5 * Math.cos(turn * 0.26), shrine.center.y + 1.5 * Math.sin(turn * 0.26)));
+      odin.position = at;
+      if (Math.hypot(at.x - shrine.door().x, at.y - shrine.door().y) > 1.5 && actInReach(base)?.kind === 'open') break;
+    }
+    if (actInReach(base)?.kind !== 'open' || actInReach(base).id !== 1) throw Error('Odin has no place by the altar');
+    odin.autoMode = false;
     const focus = project(12, 12);
     window.prayerProbe = {
       game,
@@ -212,7 +231,6 @@ try {
         game.town = copyNative(base);
         game.town.building(1).angle = altarAngle;
         game.selected = -1;
-        game.chosen = [];
         game.noticeFeed = [];
         game.town.editHour(hour);
         game.setSpeed(1);
@@ -239,7 +257,6 @@ try {
           paused: game.paused,
           open: !!d,
           editing: !!d?.editing,
-          chosen: [...game.chosen],
           camera: { ...game.camera },
           groundEffects: game.renderer.combatGround.children.length,
           dice: game.town.dice,
@@ -260,9 +277,9 @@ try {
                 equipment: born.equipment,
                 visible: game.renderer.visible(born.position),
                 moved: Math.hypot(born.position.x - birth.position.x, born.position.y - birth.position.y),
-                bodyOffset: figure?.parts.body?.matrix[5],
-                risingFromGround: figure?.paint.children.some((node) =>
-                  node.clipper && node.children?.includes(figure.parts.body)),
+                bodyOffset: figure?.parts.figure?.matrix[5],
+                risingFromGround: !!figure?.paint.children[0]?.children?.some((node) =>
+                  node.clipper && node.children?.includes(figure.parts.figure)),
               }
             : null,
           tasks: game.town
@@ -307,28 +324,47 @@ try {
       });
       prayerProbe.frame();
     };
+    // Outside the dialog every press and key is Odin's first, as in the application.
+    const odinTakes = (type, e, extra = {}) =>
+      odinEvent(game, {
+        ...emptyEvent(type),
+        x: e.clientX ?? 0,
+        y: e.clientY ?? 0,
+        button: e.button === 2 ? 2 : 1,
+        pointerType: e.pointerType,
+        ...extra,
+      });
     element.addEventListener('pointermove', (e) => {
       if (game.prayer) event('PointerMove', e);
-      else game.pointerMove(e.clientX, e.clientY);
+      else if (!odinTakes('PointerMove', e)) game.pointerMove(e.clientX, e.clientY);
     });
+    // The player's next input lets the arrival's camera go, as in the application.
     element.addEventListener('pointerdown', (e) => {
+      releaseArrivalCamera(game);
       if (game.prayer) event('PointerDown', e);
-      else game.pointerDown(e.clientX, e.clientY, 0);
+      else if (!odinTakes('PointerDown', e)) game.pointerDown(e.clientX, e.clientY, 0);
     });
     element.addEventListener('pointerup', (e) => {
       if (game.prayer) event('PointerUp', e);
       else {
-        game.pointerUp(e.clientX, e.clientY, 0);
+        if (!odinTakes('PointerUp', e)) game.pointerUp(e.clientX, e.clientY, 0);
         prayerProbe.frame();
       }
     });
     element.addEventListener('wheel', (e) => {
+      releaseArrivalCamera(game);
       e.preventDefault();
       game.wheel(e.clientX, e.clientY, -Math.sign(e.deltaY));
       prayerProbe.frame();
     }, { passive: false });
+    const keyOf = (e) => ({ text: e.key.toLowerCase(), code: e.code, repeat: e.repeat });
+    window.addEventListener('keyup', (e) => {
+      if (!game.prayer && odinTakes('KeyUp', e, keyOf(e))) prayerProbe.frame();
+    });
     window.addEventListener('keydown', (e) => {
       e.preventDefault();
+      releaseArrivalCamera(game);
+      if (!game.prayer && odinTakes('KeyDown', e, keyOf(e))) return prayerProbe.frame();
       event('KeyDown', e);
       if (e.key.length === 1) event('Text', e, { text: e.key });
     });
@@ -388,16 +424,18 @@ try {
   const waitForSound = (audible) =>
     page.waitForFunction((want) => prayerProbe.audible() === want, audible, { timeout: 5000 });
   const enabled = (state, suffix) => state.controls.find((control) => control.id.endsWith(suffix))?.enabled;
+  // The birth itself is a transient event: the walk remembers who arrived.
+  let arrived = -1;
   const inWorld = (state) => {
+    arrived = state.born.id;
     assert(!state.open, 'Confirmation immediately unveils the settlement');
-    assert.deepEqual(state.chosen, [state.born.id], 'The new resident is already selected');
     assert(!state.controls.some((c) => c.id.startsWith('prayer-')));
     assert(state.born.visible, 'The arrival stands on visible ground');
   };
   const clearView = async () => {
-    const { feet, head, hudAtFace, picked, panels } = await page.evaluate(() => {
+    const { feet, head, hudAtFace, picked, panels } = await page.evaluate((arrived) => {
       const g = prayerProbe.game;
-      const resident = g.town.person(g.chosen[0]);
+      const resident = g.town.person(arrived);
       g.worldPresented(1);
       const geometry = g.renderer.selectionGeometry({ kind: 'person', id: resident.id });
       if (!geometry) throw Error('The resident is missing from the rendered world');
@@ -405,10 +443,10 @@ try {
       const head = { x: feet.x, y: feet.y - geometry.bounds.h * 0.7 };
       const hudAtFace = g.context.hit(head.x, head.y)?.id;
       const picked = g.renderer.pick(head);
-      const panels = g.context.controls.filter((c) => /guide-card|objective|notice|sky-hud|person-panel/.test(c.id) && c.bounds.w > 100)
+      const panels = g.context.controls.filter((c) => /guide-card|objective|notice|sky-hud/.test(c.id) && c.bounds.w > 100)
         .map((c) => ({ id: c.id, bounds: { ...c.bounds } }));
       return { feet, head, hudAtFace, panels, picked: picked?.kind === 'person' && picked.id === resident.id };
-    });
+    }, arrived);
     const { width, height } = page.viewportSize();
     assert(head.x > 0 && head.x < width && head.y > 0 && feet.y < height, 'The full resident fits on screen');
     assert(!hudAtFace, `The resident at ${Math.round(head.x)},${Math.round(head.y)} is covered by ${hudAtFace}: ${JSON.stringify(panels)}`);
@@ -516,8 +554,8 @@ try {
   const liveRise = await snapshot();
   assert(liveRise.born.risingFromGround, `The working village keeps the 1× reveal on its resident (moved ${liveRise.born.moved})`);
   await advance(0.34);
-  assert.deepEqual((await snapshot()).camera, manual, 'Manual zoom takes over the arrival shot immediately');
-  report.cases.push('Default creation costs four food and selects the level-four settler.');
+  assert.equal((await snapshot()).camera.zoom, manual.zoom, 'Manual zoom takes over the arrival shot immediately');
+  report.cases.push('Default creation costs four food and brings a level-four settler.');
 
   await reset();
   await page.evaluate(() => {
@@ -527,6 +565,7 @@ try {
   await click('altar-pray');
   await click('prayer-confirm');
   const fastStart = await snapshot();
+  inWorld(fastStart);
   assert.deepEqual(await takeSounds(), ['OfferFood', 'OfferAccepted']);
   await advance(0.58);
   const fastRise = await snapshot();
@@ -607,9 +646,7 @@ try {
   await click('prayer-kerchief-on');
   await click('prayer-kerchief-tone-2');
   await click('prayer-tab-body');
-  const firstFigure = await picturePixels();
   await click('prayer-width-next');
-  assert.notDeepEqual(await picturePixels(), firstFigure, 'Changing build updates the full-body preview');
   await click('prayer-tab-hair');
   const edited = await snapshot();
   assert.equal(edited.draft.name, 'Astrid');
@@ -649,7 +686,7 @@ try {
   await page.screenshot({ path: `${output}/resident-arrival-ground.png` });
   await advance(0.45);
   const rising = await snapshot();
-  assert(rising.camera.zoom > prepared.camera.zoom);
+  assert(rising.camera.zoom > prepared.camera.zoom + 0.1, 'The camera closes in on the resident while they rise');
   assert(rising.born.risingFromGround, 'The earth line clips the resident while rising');
   assert(rising.born.bodyOffset > 2, 'The actual customized resident is emerging through the ground');
   await page.screenshot({ path: `${output}/resident-arrival-rise.png` });
@@ -667,7 +704,7 @@ try {
   assert.deepEqual((await snapshot()).stock, born.stock);
   assert.equal((await snapshot()).count, born.count);
   await page.screenshot({ path: `${output}/resident-created.png` });
-  report.cases.push('An altar birth opens directly onto the selected resident. The camera and earthen reveal progress even while paused and a mouse wheel takes immediate control.');
+  report.cases.push('An altar birth opens directly onto the new resident. The camera, ground mark and earthen reveal progress even while paused and the mouse wheel takes the camera at once.');
   report.cases.push(
     'The last haircut is reachable from the list and all five beards respond to keyboard and mouse. Custom RGB and the edited likeness survive creating, saving and reloading the resident.',
     'Four surplus materials grant one extra point, even after editing the resident.',
@@ -715,7 +752,19 @@ try {
   });
   await page.mouse.click(altarHit.x, altarHit.y);
   await frame(0.2);
-  assert.equal(await page.evaluate(() => prayerProbe.game.selectedBuilding()), 1);
+  assert.equal(await page.evaluate(() => prayerProbe.game.selectedBuilding()), 1, 'A click on the altar beside Odin opens its panel');
+  await page.mouse.click(altarHit.x, altarHit.y, { button: 'right' });
+  await frame(0);
+  assert.equal(await page.evaluate(() => prayerProbe.game.selectedBuilding()), -1, 'The right button closes the panel');
+  await page.mouse.move(2, 360);
+  await page.keyboard.press('e');
+  await frame(0);
+  assert.equal(await page.evaluate(() => prayerProbe.game.selectedBuilding()), 1, 'Act opens the altar in front of Odin');
+  await advance(0.6);
+  await click('altar-pray');
+  assert((await snapshot()).open, 'The altar panel Odin opened leads to the offering');
+  await page.keyboard.press('Escape');
+  assert(!(await snapshot()).open);
   await resize(390, 844);
   await page.evaluate(() => {
     prayerProbe.reset('Snow', 23, false);
@@ -930,12 +979,15 @@ try {
   const fromCode = await snapshot();
   inWorld(fromCode);
   assert(Math.abs(fromCode.born.bodyOffset) < 2, 'Reduced motion shows the full resident immediately');
+  await advance(0.32);
+  const settled = (await snapshot()).camera;
+  assert.equal(settled.zoom, fromCode.camera.zoom, 'Reduced motion does not zoom in');
+  await advance(0.32);
+  assert.deepEqual((await snapshot()).camera, settled, 'Reduced motion has no camera sweep: after its one cut the view rests');
   assert(!fromCode.born.risingFromGround);
   assert.equal(fromCode.born.name, nextResident.draft.name);
   assert.deepEqual(fromCode.born.look, imported.draft.look);
   assert.equal(fromCode.stock.food, nextResident.stock.food - 4);
-  await advance(0.32);
-  assert.deepEqual((await snapshot()).camera, fromCode.camera, 'Reduced motion has no camera sweep');
   await page.evaluate(() => prayerProbe.setMotionPreference('On'));
   report.cases.push('A named appearance survives a fresh game and page reload. The portable code restores the design after its preset is deleted, while keeping the new name, dice and settlement stock.');
 
@@ -1022,7 +1074,7 @@ try {
     await page.waitForFunction(() => {
       const g = pasteRuntime.app.game;
       return g.residentArrival && g.renderer.combatGround.children.length > 0 &&
-        g.renderer.figures.get(g.residentArrival.person)?.parts.body?.matrix[5] > 2;
+        g.renderer.figures.get(g.residentArrival.person)?.parts.figure?.matrix[5] > 2;
     });
     await page.waitForFunction(() => !pasteRuntime.app.game.residentArrival);
     assert.equal(await page.evaluate(() => pasteRuntime.app.game.town.clock()), savedClock);

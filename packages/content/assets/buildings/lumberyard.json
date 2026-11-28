@@ -1,155 +1,75 @@
 {
+  "footprint": 1,
   "format": "building-asset",
-  "version": 1,
   "id": "lumberyard",
   "name": "Lumberyard",
-  "footprint": 1,
   "variants": [
     {
-      "patches": [],
       "blocks": [
         {
-          "bounds": [
-            0.119999997,
-            0.119999997,
-            0.600000024,
-            0.620000005
-          ],
-          "wall": 14,
-          "roof": 11,
-          "shape": "gable-y",
-          "wallLit": [
-            146,
-            112,
-            84
-          ],
-          "wallShade": [
-            114,
-            90,
-            84
-          ],
-          "roofLit": [
-            118,
-            144,
-            96
-          ],
-          "roofShade": [
-            96,
-            114,
-            92
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
+          "bounds": [
+            0.11999999731779099,
+            0.11999999731779099,
+            0.6000000238418579,
+            0.6200000047683716
+          ],
           "delay": 0,
-          "windows": 0,
           "door": true,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 11,
+          "roofMaterial": "thatch",
+          "shape": "gable-y",
+          "trim": "none",
+          "wall": 14,
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
-          "bounds": [
-            0.239999995,
-            0.699999988,
-            0.379999995,
-            0.839999974
-          ],
-          "wall": 4,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            164,
-            122,
-            84
-          ],
-          "wallShade": [
-            126,
-            97,
-            84
-          ],
-          "roofLit": [
-            175,
-            130,
-            89
-          ],
-          "roofShade": [
-            175,
-            130,
-            89
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
+          "bounds": [
+            0.23999999463558197,
+            0.699999988079071,
+            0.3799999952316284,
+            0.8399999737739563
+          ],
           "delay": 12,
-          "windows": 0,
           "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
-          ],
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "wood",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 4,
+          "wallMaterial": "wood",
+          "windows": 0
         },
         {
-          "bounds": [
-            0.639999986,
-            0.280000001,
-            0.899999976,
-            0.879999995
-          ],
-          "wall": 8,
-          "roof": 0,
-          "shape": "flat",
-          "wallLit": [
-            164,
-            122,
-            84
-          ],
-          "wallShade": [
-            126,
-            97,
-            84
-          ],
-          "roofLit": [
-            175,
-            130,
-            89
-          ],
-          "roofShade": [
-            175,
-            130,
-            89
-          ],
+          "accentMaterial": "bannerRed",
           "base": 0,
-          "delay": 8,
-          "windows": 0,
-          "door": false,
-          "trim": "none",
-          "glass": [
-            250,
-            206,
-            128
+          "bounds": [
+            0.6399999856948853,
+            0.2800000011920929,
+            0.8999999761581421,
+            0.8799999952316284
           ],
+          "delay": 8,
+          "door": false,
           "ornament": "none",
-          "accent": [
-            186,
-            72,
-            62
-          ]
+          "roof": 0,
+          "roofMaterial": "wood",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 8,
+          "wallMaterial": "wood",
+          "windows": 0
         }
-      ]
+      ],
+      "patches": []
     }
-  ]
+  ],
+  "version": 2
 }
+

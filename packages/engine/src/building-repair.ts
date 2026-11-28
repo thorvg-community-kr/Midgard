@@ -18,7 +18,8 @@ export function repairMaterialCost(kind: Structure): Resources {
 
 /** Reserve one shared maintenance batch, then use the normal gather/delivery chain. */
 export function prepareBuildingRepair(town: Town, person: Person, building: Building): boolean {
-  if (!building.built() || building.health >= 1 || building.repairCredit > 0) return false;
+  // A seat at nothing has fallen and is not raised again.
+  if (!building.built() || building.health >= 1 || building.health <= 0 || building.repairCredit > 0) return false;
   if (!building.repairPending) {
     building.materials.required.add(repairMaterialCost(building.kind));
     building.repairPending = true;

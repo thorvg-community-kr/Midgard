@@ -32,14 +32,18 @@ import { buildDarkness, updateVision, warmEverywhere } from './world-vision';
 import { buildTreeRow, cullTrees, swayTrees, updateFelling, updateGrowth } from './world-trees';
 import { WindLeaves } from './wind-leaves';
 import { moveAgents, tread, markDamage } from './world-people';
+import { resetSproutRows } from './world-sprouts';
 import { updateThor } from './world-thor';
 import { updateSerpent } from './world-serpent';
 import { updateHiddenUnitGhosts } from './hidden-unit-ghosts';
 import { updateCombatPresentation, worldShake } from './combat-presentation';
 import { animate } from './world-animation';
 import { paintStorm } from './world-weather';
-import { ymirHeight } from './ymir-statue';
+import { boughLeaves } from './world-tree-bough';
+import { worldTreeHeight } from './world-tree';
+import { boughGrowth } from '../../engine/src/world-tree-bough';
 import { volcanoHeight, volcanoSmoke } from './volcano-painter';
+import { worldPhases } from './world-phases';
 import { sortWorldObjects, footprintBaseline, baselineDepthAt, viewRect } from './world-depth';
 
 const samePoint = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
@@ -61,6 +65,7 @@ const samePreview = (a: Preview, b: Preview): boolean =>
 const intersects = (a: TileRegion, b: TileRegion) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+export { worldPhases };
 const terrainSettle = 0.15;
 export class WorldRenderer extends WorldRendererState {
   private purifiedCount = 0;
@@ -116,7 +121,9 @@ export class WorldRenderer extends WorldRendererState {
     for (const tree of this.growingTrees) this.rows[tree.row]?.remove(tree.paint);
     this.growingTrees = [];
     this.treeCounts = new Uint8Array();
-    for (const landmark of [this.ymirPaint, this.volcanoPaint]) {
+    this.boughShown = { place: -1n, leaves: 0 };
+    this.boughGrowth = -1;
+    for (const landmark of [this.worldTreePaint, this.volcanoPaint]) {
       landmark.paint = undefined;
       landmark.key = -1n;
     }
@@ -137,6 +144,7 @@ export class WorldRenderer extends WorldRendererState {
       figure.last = point(-1, -1);
     }
     for (const beast of this.beasts.values()) beast.row = -1;
+    resetSproutRows(this);
     this.objects.remove();
     this.rows = [];
     this.rowTrees = [];
@@ -289,12 +297,15 @@ export class WorldRenderer extends WorldRendererState {
     const settling = this.editorView && this.terrainEditedAt >= 0 && seconds - this.terrainEditedAt < terrainSettle;
     if (!settling) this.terrainEditedAt = -1;
     const generation = buildingCatalogGeneration(), revision = town.objectRevision(),
+      // The World Tree takes leaf on deeds that move nothing else on the map.
+      growth = boughLeaves(boughGrowth(town)),
       volcanoOnly = !settling && !this.editorView && this.fireRow < 0 && this.rows.length > 0 &&
-        revision === town.volcanoRevision && revision === this.revision + 1n &&
+        revision === town.volcanoRevision && revision === this.revision + 1n && growth === this.boughGrowth &&
         key === this.climateKey && generation === this.appearanceGeneration,
       objectsChanged =
         !settling && !volcanoOnly &&
         (revision !== this.revision ||
+          growth !== this.boughGrowth ||
           key !== this.climateKey ||
           generation !== this.appearanceGeneration);
     const map = town.map(), miningChanged = !settling && map.miningRevision !== this.miningRevision;
@@ -306,6 +317,7 @@ export class WorldRenderer extends WorldRendererState {
     if (objectsChanged) {
       this.appearanceGeneration = generation;
       this.revision = revision;
+      this.boughGrowth = growth;
       syncVisuals(this, town, seconds);
       if (!this.editorView && !this.groundTints.length) {
         this.groundTints = paintGround(this.ground, town.map());
@@ -343,6 +355,7 @@ export class WorldRenderer extends WorldRendererState {
       this.shownPreview = new Preview();
       this.shownPreview.zoom = -1;
     }
+    worldPhases.mark?.('objects');
     if (!samePreview(preview, this.shownPreview)) {
       this.shownPreview = structuredClone(preview);
       buildPreview(this, preview);
@@ -355,6 +368,7 @@ export class WorldRenderer extends WorldRendererState {
       this.reducedMotion,
       camera.zoom,
     );
+    worldPhases.mark?.('ground');
     if (!this.editorView) updateVision(this, town, seconds);
     paintMapName(this, town.map(), camera.zoom);
     updateLava(this, seconds, climate, this.reducedMotion, camera.zoom);
@@ -367,8 +381,8 @@ export class WorldRenderer extends WorldRendererState {
       for (let i = 0; i < this.rows.length; i++) {
         const base = f((i + 1) * tileHalfHeight),
           reach =
-            i === this.ymirRow
-              ? f(ymirHeight + 6 * tileHalfHeight)
+            i === this.worldTreeRow
+              ? f(worldTreeHeight + 6 * tileHalfHeight)
               : i === this.fireRow
                 ? f(f(volcanoHeight + volcanoSmoke) + 12 * tileHalfHeight)
                 : 140;
@@ -389,24 +403,34 @@ export class WorldRenderer extends WorldRendererState {
       warmEverywhere(this);
       if (this.sceneView) moveAgents(this, town, traffic, 0, selected);
     } else {
+      worldPhases.mark?.('vision and trees');
       tread(this, town, seconds);
       markDamage(this, town);
       moveAgents(this, town, traffic, seconds, selected);
+      worldPhases.mark?.('monsters');
       updateThor(this, town);
       updateHiddenUnitGhosts(this, town, seconds);
+      worldPhases.mark?.('ghosts');
       updateCombatPresentation(this, town, selected);
+      worldPhases.mark?.('combat effects');
       updateFelling(this, town);
       updateGrowth(this, town, seconds);
       updateResourceHits(this, town);
       animate(this, town, seconds);
     }
     this.windLeaves.update(this, town.map().seed(), climate, seconds);
+    worldPhases.mark?.('animation');
     this.groundViewport?.update(viewRect(this),
       this.mist.alpha === 255 && this.mistPicture ? this.mistField?.clearGround : undefined, camera.zoom);
     sortWorldObjects(this);
+    worldPhases.mark?.('depth sort');
     this.adapter.sync(this.root);
-    if (++this.framesSinceCollection >= 30 || objectsChanged || roadsChanged || volcanoOnly || this.adapter.needsCollection())
-      this.collectPaints();
+    worldPhases.mark?.('sync');
+    // A rebuild's leftovers are released on the next frame, so the rebuild and the sweep never share one.
+    const rebuilt = objectsChanged || roadsChanged || volcanoOnly;
+    if (rebuilt && this.framesSinceCollection < 29) this.framesSinceCollection = 29;
+    else if (rebuilt || ++this.framesSinceCollection >= 30 || this.adapter.needsCollection()) this.collectPaints();
+    worldPhases.mark?.('collect');
   }
   private collectPaints(): void {
     this.framesSinceCollection = 0;
@@ -414,8 +438,8 @@ export class WorldRenderer extends WorldRendererState {
     this.adapter.collect([
       this.root,
       ...[...this.visuals.values()].map(v => v.picture),
-      ...[...this.figures.values(), ...this.beasts.values()].map((v) => v.paint),
-      ...[this.ymirPaint.paint, this.volcanoPaint.paint].filter((p) => p !== undefined),
+      ...[...this.figures.values(), ...this.beasts.values(), ...this.sprouts.values()].map((v) => v.paint),
+      ...[this.worldTreePaint.paint, this.volcanoPaint.paint].filter((p) => p !== undefined),
     ]);
   }
 }

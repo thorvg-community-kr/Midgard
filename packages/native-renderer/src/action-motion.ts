@@ -6,7 +6,8 @@ import { handOf, poseArm, reachArm, type ArmRig } from './person-arm';
 import { clipShift, clipTurn, type RigClip } from './rig-clip';
 import type { Matrix, ShapeNode } from './paint';
 import { poseBow, swordPoint, type HeldTool } from './person-equipment';
-import type { PersonParts } from './world-sprites';
+import { intoBody, plant, type PersonParts } from './person-figure';
+import { ensureWorkProps } from './work-motion';
 
 export const strikePhase = 0.52 / 0.7;
 export interface ActionPose {
@@ -69,18 +70,24 @@ function shaft(rig: ArmRig, reach: number, gripTurn = 0): Point {
 }
 const twoHanded = (tool: HeldTool | null): boolean =>
   tool === 'axe' || tool === 'pickaxe' || tool === 'hoe' || tool === 'shovel' || tool === 'spear';
-/** Sets the body over feet that stay where they stand, the leading foot stepping into the blow. */
+/** How far a crouch of the old unit height drops the hips. */
+const crouchDrop = 9;
+/** Sets the trunk over feet that stay where they stand, the leading foot stepping into the blow. */
 export function stand(
   parts: PersonParts,
   pose: Pick<ActionPose, 'lean' | 'forward' | 'crouch' | 'lift' | 'nod'> | ActionPose,
   spread: number,
   step = 0,
 ): void {
-  const tall = 1 - pose.crouch;
-  parts.body?.transform([1, -pose.lean, pose.forward, 0, tall, 0 - pose.lift, 0, 0, 1]);
-  parts.feet[0]?.translate(-pose.forward - spread, pose.lift / tall);
-  parts.feet[1]?.translate(-pose.forward + spread + step, pose.lift / tall);
   parts.nod = pose.nod;
+  // The knees fold as the hips drop and the trunk bends at the hip: nothing is sheared or squashed.
+  plant(parts, {
+    lean: pose.lean,
+    forward: pose.forward,
+    sink: pose.crouch * crouchDrop,
+    lift: pose.lift,
+    feet: [-spread, spread + step],
+  });
 }
 /** Swings the held tool along a pose; the other hand takes the shaft when the tool needs two. */
 export function swing(
@@ -99,7 +106,8 @@ export function swing(
       { x, y } = arm.wrist;
     parts.workGrip = parts[tool]!.transform([c, -s, x - c * x + s * y, s, c, y - s * x - c * y, 0, 0, 1]);
   }
-  poseArm(arm, pose.upper, pose.elbow, pose.direction - toolRestAngle - pose.upper - pose.elbow - gripTurn);
+  // The arm turns with the trunk now, so the lean comes off the wrist to keep the tool where the pose aims it.
+  poseArm(arm, pose.upper, pose.elbow, pose.direction - pose.lean - toolRestAngle - pose.upper - pose.elbow - gripTurn);
   if (!other.free) poseArm(other);
   else if (twoHanded(tool)) {
     // The second hand keeps the shaft only below the chin; raised past it, it waits at the chest.
@@ -124,7 +132,6 @@ export function poseFromClip(parts: PersonParts, clip: RigClip, frame: number, t
     lean = turn('spine') + turn('chest'),
     upper = turn('arm.r.1'),
     elbow = turn('arm.r.2'),
-    // The clip aims the tool for a body that turns; a resident's body leans without turning its arms.
     direction = toolRestAngle + lean + upper + elbow + turn('hand.r'),
     pose: ActionPose = {
       upper,
@@ -137,7 +144,9 @@ export function poseFromClip(parts: PersonParts, clip: RigClip, frame: number, t
       nod: turn('head'),
     },
     other = parts.arms[0];
-  poseArm(parts.arms[1], upper, elbow, direction - toolRestAngle - upper - elbow);
+  // Set the trunk first: the arms ride it, and the second hand reaches in its frame.
+  stand(parts, pose, -stepLeft.x, stepRight.x + stepLeft.x);
+  poseArm(parts.arms[1], upper, elbow, turn('hand.r'));
   if (!other.free) poseArm(other);
   else if (twoHanded(tool)) {
     // The second hand keeps the shaft only below the chin; raised past it, it waits at the chest.
@@ -145,7 +154,6 @@ export function poseFromClip(parts: PersonParts, clip: RigClip, frame: number, t
       chest = parts.neck.y + 1.4;
     reachArm(other, grip.y < chest ? point(Math.min(grip.x, 2.4), chest) : grip, 1, 0, 0);
   } else poseArm(other, turn('arm.l.1'), turn('arm.l.2'), turn('hand.l'));
-  stand(parts, pose, -stepLeft.x, stepRight.x + stepLeft.x);
   const shadow = 1 - pose.lift * 0.045;
   parts.shadow?.transform([shadow, 0, 0, 0, shadow, 0, 0, 0, 1]);
 }
@@ -192,8 +200,8 @@ function shootBow(parts: PersonParts, phase: number, raise: number): void {
 function aimBlow(parts: PersonParts, tool: HeldTool | null, target: Point, weight: number): void {
   if (weight <= 0) return;
   const arm = parts.arms[1], body = parts.body!.matrix;
-  const y = (target.y - body[5]) / body[4];
-  const x = (target.x - body[2] - body[1] * y) / body[0];
+  const det = body[0] * body[4] - body[1] * body[3] || 1, tx = target.x - body[2], ty = target.y - body[5];
+  const x = (body[4] * tx - body[1] * ty) / det, y = (body[0] * ty - body[3] * tx) / det;
   const length = tool === 'spear' ? 17 : tool === 'sword' ? 15 : tool ? 9 : 0;
   const tip = shaft(arm, length), shoulder = arm.shoulder;
   const turn = Math.atan2(y - shoulder.y, x - shoulder.x) - Math.atan2(tip.y - shoulder.y, tip.x - shoulder.x);
@@ -435,26 +443,13 @@ export function animateGather(parts: PersonParts, amount: number): void {
 
 /** Down beside someone who has fallen: bent low over them, both hands pressing in a steady rhythm. */
 export function animateTend(parts: PersonParts, seconds: number): void {
-  // Two presses a second: down sharply, up slowly.
+  // Two presses a second: down sharply, up slowly. One knee is on the ground beside the fallen.
   const beat = (seconds * 2) % 1,
-    press = beat < 0.25 ? smooth(beat / 0.25) : 1 - smooth((beat - 0.25) / 0.75),
-    shoulder = parts.arms[1].shoulder.y;
-  reachArm(parts.arms[1], { x: 5.2, y: shoulder + 8.2 + press * 1.3 }, 1, 0, 0);
-  if (parts.arms[0].free) reachArm(parts.arms[0], { x: 3.6, y: shoulder + 8.4 + press * 1.3 }, 1, 0, 0);
-  stand(
-    parts,
-    {
-      upper: 0,
-      elbow: 0,
-      direction: 0,
-      crouch: 0.34 + press * 0.05,
-      lift: 0,
-      lean: 0.2 + press * 0.04,
-      forward: 1.1,
-      nod: 0.3 + press * 0.06,
-    },
-    0.7,
-  );
+    press = beat < 0.25 ? smooth(beat / 0.25) : 1 - smooth((beat - 0.25) / 0.75);
+  parts.nod = 0.22 + press * 0.06;
+  plant(parts, { kneel: 1, lean: 0.4 + press * 0.06, forward: 0.4, sink: 0, lift: 0, feet: [0, 0] });
+  reachArm(parts.arms[1], intoBody(parts, point(6.4, -2.4 + press * 1.1)), 1, 0, 0);
+  if (parts.arms[0].free) reachArm(parts.arms[0], intoBody(parts, point(4.8, -2.2 + press * 1.1)), 1, 0, 0);
 }
 
 /** Raise, hold and lower, with a quiet wrist at either end of the arc. */
@@ -464,6 +459,7 @@ function liftBetween(t: number, start: number, raised: number, leave: number, en
 }
 /** Time since the portion was served. A meal has two bites; a drink tips only after the rim reaches the lips. */
 export function animateSip(parts: PersonParts, seconds: number, drinking: boolean): void {
+  ensureWorkProps(parts);
   const up = drinking
       ? liftBetween(seconds, 0.06, 0.66, 1.38, 1.93)
       : liftBetween(seconds, 0.04, 0.66, 0.9, 1.45) + liftBetween(seconds, 1.48, 2.04, 2.3, 2.92),

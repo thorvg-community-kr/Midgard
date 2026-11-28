@@ -2,7 +2,6 @@ import type { Phrases } from '../phrases';
 
 /** Dungeon sieges and historical expedition messages. */
 export const expeditionPhrases: Phrases = {
-  'Dungeon tier {0}': '던전 등급 {0}',
   'No settler is available to attack.': '지금 공격할 수 있는 정착민이 없습니다.',
   'Attack dungeon': '던전 공격',
   'No path to the dungeon': '던전까지 갈 수 있는 길이 없습니다',
@@ -20,8 +19,6 @@ export const expeditionPhrases: Phrases = {
   'Break the dungeon to summon its guardian. When it prepares a slam, move your residents off the marked ground.': '던전을 부수면 수호자가 소환됩니다. 내려치기를 준비하면 정착민들을 표시된 땅 밖으로 이동시키세요.',
   'Defeat the guardian and its entire brood before the dungeon rises again. Sealing it ends its raids and wins its hoard.': '던전이 부활하기 전에 수호자와 그 무리를 모두 처치하세요. 봉인하면 습격이 멈추고 보물을 얻습니다.',
   'Needs a mage tower, a guild and a sealed gate. Its standing stones draw more visitors to the settlement.': '마법사 탑과 길드, 봉인된 관문이 필요합니다. 선돌이 더 많은 방문객을 마을로 이끕니다.',
-  'Seal a dungeon to make room for more residents.': '던전을 봉인하면 정착민을 더 맞이할 수 있습니다.',
-  'Seal a dungeon': '던전 봉인',
   "Ore for smelting iron.": "철을 제련하는 광석입니다.",
   'Dormant gate': '닫힌 관문',
   '{0} has opened': '관문 개방 · {0}',
@@ -54,7 +51,6 @@ export const expeditionPhrases: Phrases = {
   'Group {0}': '{0}번 부대',
   'A party fights beyond this gate on floor {0}; those you send now join it.':
     '파티가 이 관문 너머 {0}층에서 싸우고 있습니다. 지금 보내는 정착민은 그 파티에 합류합니다.',
-  'Party: {0} at level {1} on average, {2}.': '파티: {0}명, 평균 레벨 {1}. {2}.',
   'Set out': '출발',
   'Set out ({0})': '출발 ({0})',
   'Send to join': '합류시키기',

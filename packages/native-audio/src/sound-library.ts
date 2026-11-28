@@ -109,9 +109,6 @@ export class SoundLibrary {
       ? ''
       : (this.entries.filter((entry) => entry.name.startsWith(prefix))[index]?.name ?? '');
   }
-  caption(name: string): string {
-    return this.entries.find((entry) => entry.name === name)?.caption ?? '';
-  }
   duration(name: string): number | undefined {
     const entry = this.entries.find((entry) => entry.name === name);
     return entry && entry.frames / entry.rate;

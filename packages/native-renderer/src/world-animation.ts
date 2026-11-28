@@ -1,5 +1,5 @@
 import { point, add, project, unproject } from '../../engine/src/geometry';
-import { f32, clamp, lround } from '../../engine/src/numeric';
+import { f32 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
 import { clearMarks } from '../../engine/src/town-clearing';
 import { WorldRendererState } from './world-renderer-state';
@@ -7,11 +7,16 @@ import { poseHearth } from './hearth-fire';
 import { flare, brightest } from './light-flicker';
 import { weather, drift } from './world-weather';
 import { paintSplashes } from './rain-splash';
+import { behindWorldTree, stirWorldTree } from './world-tree';
+import { odinOf } from '../../engine/src/odin-identity';
 export function animate(s: WorldRendererState, town: Town, seconds: number): void {
   const elapsed = s.lastAnimate < 0 ? 0 : f32(seconds - s.lastAnimate);
   s.lastAnimate = seconds;
-  const eyes = lround(f32(255 * clamp(f32(f32(town.climate().night * f32(1.5)) - f32(0.3)), 0, 1)));
-  for (const glint of s.ymirGlints) glint?.opacity(eyes);
+  if (s.worldTree) {
+    const odin = town.titleShowcase ? null : odinOf(town),
+      behind = !!odin && behindWorldTree(s.worldTree.base, project(odin.position.x, odin.position.y));
+    stirWorldTree(s.worldTree, town.climate().wind, seconds, s.reducedMotion, s.view, s.viewWidth, s.viewHeight, behind);
+  }
   const marks = clearMarks(town);
   for (const b of town.buildings()) {
     const item = s.visuals.get(b.id);

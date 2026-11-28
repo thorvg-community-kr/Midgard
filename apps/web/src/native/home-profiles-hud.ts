@@ -1,3 +1,4 @@
+import { openUnitWindow } from './unit-window';
 // Profiles of who lives in a home (camp, tent and their growth stages) or stays at a lodging, in the building inspector.
 import { Rect, Align, ButtonStyle, button, well, type Color } from '../../../../packages/native-ui/src';
 import { Activity, Role, callingName, type Person } from '../../../../packages/engine/src/person';
@@ -5,7 +6,7 @@ import { isHome, isLodging, structureSpec } from '../../../../packages/engine/sr
 import type { Building } from '../../../../packages/engine/src/town-models';
 import { f32 } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
-import { centreOn, tooltip } from './game-combat-hud';
+import { tooltip } from './game-combat-hud';
 import { portrait } from './resident-portrait';
 import type { GameHudApp } from './game-hud-contract';
 import type { InspectorRows } from './game-progress-hud';
@@ -114,14 +115,8 @@ function profile(app: GameHudApp, b: Building, p: Person, r: Rect): void {
     id,
     r,
     '',
-    () => {
-      app.selectPeople([p.id]);
-      centreOn(app, p.position);
-    },
+    () => openUnitWindow(app, p),
     ButtonStyle.Quiet,
-    true,
-    undefined,
-    app.chosen.includes(p.id),
   );
   portrait(app, p, face);
   mark(app, state, p.woundDays > 0, face);

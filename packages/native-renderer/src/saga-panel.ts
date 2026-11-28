@@ -1,17 +1,13 @@
 // Shared drawing kit for the opening saga: flat storybook panels on a fixed 1600 x 900 board.
+import { palette } from '../../content/src/midgard-palette';
 import { sagaPalette as saga } from '../../content/src/saga-palette';
-import { SceneNode, ShapeNode, type PictureNode, type Rgb } from './paint';
+import { SceneNode, ShapeNode, type Rgb } from './paint';
 import { capsule, pen, shapeOf, type Contour, type Form } from './outline-form';
 import type { Finish } from './form-paint';
 
 export const sagaWidth = 1600;
 export const sagaHeight = 900;
 
-/** Pictures a panel may show, loaded by whoever plays the saga. */
-export interface SagaArt {
-  /** The game's world seen from above; 1 x 1 until it has loaded. */
-  world: PictureNode;
-}
 export interface SagaPanel {
   readonly scene: SceneNode;
   /** One-shot sounds under `assets/audio`, each fired as the panel passes `at` (0..1). */
@@ -138,7 +134,7 @@ export function snowVeil(): { scene: SceneNode; rise(v: number): void } {
   scene
     .add(flat(body, saga.rime))
     .add(flat(crest, saga.iceGlint))
-    .add(flat([pen(-200, 1380).curve(...swells(-200, right, 1380, 7, 48, 74)).line(right, 1500).curve(...under()).close()], [176, 196, 226]));
+    .add(flat([pen(-200, 1380).curve(...swells(-200, right, 1380, 7, 48, 74)).line(right, 1500).curve(...under()).close()], palette.snow.shade));
   return {
     scene,
     rise(v) {
@@ -166,34 +162,6 @@ export function glide(stops: readonly Stop[], at: number): { x: number; y: numbe
 /** Frames a scene so that board point (x, y) sits at the centre of the board at `zoom`. */
 export function frame(node: SceneNode, x: number, y: number, zoom: number): void {
   node.transform([zoom, 0, sagaWidth / 2 - x * zoom, 0, zoom, sagaHeight / 2 - y * zoom, 0, 0, 1]);
-}
-/**
- * A panel's own copy of a picture the saga loads once, fitted over the board. Each panel that
- * shows the map draws a duplicate, made once the picture has arrived, so no native picture ever
- * changes hands between panels. Call the returned function every frame; it is false until then.
- */
-export function boardPicture(source: PictureNode | undefined, into: SceneNode): () => boolean {
-  let copy: PictureNode | undefined;
-  return () => {
-    if (!source || source.width <= 1) return false;
-    if (!copy) {
-      copy = source.duplicate();
-      into.add(copy);
-    }
-    return fitPicture(copy);
-  };
-}
-/** Fits a loaded picture over the whole board; false while it is still the 1 x 1 placeholder. */
-export function fitPicture(picture: PictureNode): boolean {
-  if (picture.width <= 1) {
-    picture.opacity(0);
-    return false;
-  }
-  const k = Math.max(sagaWidth / picture.width, sagaHeight / picture.height);
-  picture
-    .transform([k, 0, (sagaWidth - picture.width * k) / 2, 0, k, (sagaHeight - picture.height * k) / 2, 0, 0, 1])
-    .opacity(255);
-  return true;
 }
 /** A long streak of haze or high cloud: thickest a little off its middle and drawn out to nothing at both ends. */
 export const hazeStreak = (x: number, y: number, w: number, t: number): Contour =>
@@ -225,7 +193,7 @@ export function waves(count: number, top: number, bottom: number, color: Rgb, al
 export const frost: Rgb = saga.frost;
 export const rime: Rgb = saga.rime;
 export const iceGlint: Rgb = saga.iceGlint;
-export const darkEye: Rgb = [30, 28, 44];
+export const darkEye: Rgb = palette.void.shade;
 /**
  * A pointed, hooked lock from a root to a tip, all curves: icicles, hair, fingers. `full` is how much of its
  * half width it keeps toward the point: at 0 it trails off in a long hair, a little gives it a clean tip.

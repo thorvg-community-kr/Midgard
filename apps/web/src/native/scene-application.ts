@@ -41,6 +41,9 @@ import { drawTitleWordmark } from './title-wordmark';
 import { hudGlyph } from './hud-glyphs';
 import { topBarEndButton, touchTarget } from './mobile-layout';
 import { IntroSaga } from './intro-saga';
+
+/** The arrival on the shore: how wide the world opens (of the play zoom), and the seconds of its two moves. */
+export const arrivalRules = { wide: 0.57, dissolve: 1.4, settle: 2.8 };
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { Activity, activityName } from '../../../../packages/engine/src/person';
 import { combatScenarios, type CombatScenario } from './combat-simulator';
@@ -95,6 +98,8 @@ export class SceneApplication implements Application {
   private introFrom: Camera = { x: 0, y: 0, zoom: 1 };
   private introTo: Camera = { x: 0, y: 0, zoom: 1 };
   private saga: IntroSaga | undefined;
+  /** The saga's last picture dissolving into the live shore while the camera settles on Odin. */
+  private arrival: { saga: IntroSaga | undefined; time: number; from: number; to: number; set: number } | undefined;
   private sagaWanted = false;
   private previewWidth = 0;
   private previewHeight = 0;
@@ -201,6 +206,7 @@ export class SceneApplication implements Application {
       this.requested = undefined;
     }
     if (this.intro !== 'None') this.advanceIntro(dt, width, height);
+    if (this.arrival) this.advanceArrival(dt, width, height);
     else if (this.current === 'Game' && !this.settingsOpen) {
       this.sinceSave += dt;
       if (this.gameSession?.command('session.milestone')) {
@@ -221,10 +227,7 @@ export class SceneApplication implements Application {
       if (!this.settingsOpen && this.intro === 'None' && this.titlePlay) {
         this.preview.setView(this.titlePlay.camera(width, height, dt, reducedMotionPreferred()));
         const subject = this.titlePlay.subject();
-        if (subject) {
-          const selected = this.preview.selectedPeople();
-          if (selected.length !== 1 || selected[0] !== subject.id) this.preview.selectPeople([subject.id]);
-        }
+        if (subject && this.preview.scenePerson() !== subject.id) this.preview.pickScenePerson(subject.id);
       }
       if (!this.settingsOpen || this.previewDirty || width !== this.previewWidth || height !== this.previewHeight) {
         if (this.preview.renderTitle) this.preview.renderTitle(width, height, seconds);
@@ -1067,7 +1070,7 @@ export class SceneApplication implements Application {
       if (this.services.loadPreview(this.preview, this.slotPath(latest))) this.previewFromSave = true;
       else this.message = 'Could not preview the save. Showing a new world.';
     } else if (this.options.mapFile) this.preview.loadMapFile(this.options.mapFile);
-    this.preview.selectPeople([]);
+    this.preview.pickScenePerson(-1);
     this.titlePlay = startTitlePlay(this.preview, this.services.randomDevice(), this.previewFromSave);
     if (!this.titleSound) this.titleSound = this.services.createSound();
     this.titleSound.fadeIn();
@@ -1131,12 +1134,54 @@ export class SceneApplication implements Application {
     button(this.overlay, 'saga-skip', skip, 'Skip', () => this.saga?.skip(), ButtonStyle.Quiet);
     this.overlay.requestAnimationFrame();
   }
-  private endSaga(): void {
+  /**
+   * The saga is over (or skipped): no black and no frozen second. Its shore picture stays over the live world,
+   * framed as wide as it was drawn, and thins away while the camera settles on Odin; the player can move at once.
+   */
+  private arrive(width: number, height: number): void {
     const saga = this.saga;
-    if (!saga) return;
     this.saga = undefined;
-    this.root.remove(saga.paint);
-    saga.dispose();
+    this.overlay.cancelPointer();
+    this.overlayPointer = false;
+    this.intro = 'None';
+    this.fog = 0;
+    saga?.hold(width, height);
+    this.transition('Game');
+    const session = this.gameSession;
+    if (this.current !== 'Game' || !session) {
+      saga?.dispose();
+      return;
+    }
+    session.command('session.focus-settlement');
+    const to = session.properties().find((property) => property.id === 'zoom')?.value ?? 1.4,
+      from = f(to * arrivalRules.wide);
+    session.property('zoom', from);
+    this.arrival = { saga, time: 0, from, to, set: from };
+    this.stage();
+  }
+  private advanceArrival(dt: number, width: number, height: number): void {
+    const arrival = this.arrival,
+      session = this.gameSession;
+    if (!arrival) return;
+    arrival.time += dt;
+    if (arrival.saga) {
+      const shown = 1 - SceneApplication.ease(f(arrival.time / arrivalRules.dissolve));
+      if (shown > 0 && this.current === 'Game') arrival.saga.leave(shown, width, height);
+      else {
+        this.root.remove(arrival.saga.paint);
+        arrival.saga.dispose();
+        arrival.saga = undefined;
+      }
+    }
+    // A player who takes the zoom keeps it: the settling camera lets go.
+    const zoom = session?.properties().find((property) => property.id === 'zoom')?.value ?? arrival.to,
+      taken = Math.abs(zoom - arrival.set) > 1e-3,
+      t = SceneApplication.ease(f(arrival.time / arrivalRules.settle));
+    if (!taken && session && this.current === 'Game') {
+      arrival.set = f(arrival.from * (arrival.to / arrival.from) ** t);
+      session.property('zoom', arrival.set);
+    }
+    if (!arrival.saga && (taken || arrival.time >= arrivalRules.settle || this.current !== 'Game')) this.arrival = undefined;
   }
   private clearStage(): void {
     this.root.remove();
@@ -1155,6 +1200,8 @@ export class SceneApplication implements Application {
         this.mountedHudSession = session;
       }
       this.root.add(session.scene());
+      // The last saga picture lies over the live world while it thins away.
+      if (this.arrival?.saga) this.root.add(this.arrival.saga.paint);
     } else if (this.preview) this.root.add(this.preview.worldScene());
     (this.hud ?? this.root).add(this.overlay.scene());
   }
@@ -1162,12 +1209,7 @@ export class SceneApplication implements Application {
     this.introTime += dt;
     if (this.intro === 'Saga') {
       if (this.saga?.advance(dt, width, height)) return;
-      this.endSaga();
-      this.overlay.cancelPointer();
-      this.overlayPointer = false;
-      this.intro = 'Loading';
-      this.introTime = 0;
-      this.fog = 1;
+      this.arrive(width, height);
       return;
     }
     if (this.intro === 'Cover') {
@@ -1231,6 +1273,8 @@ export class SceneApplication implements Application {
     this.preview = undefined;
     this.saga?.dispose();
     this.saga = undefined;
+    this.arrival?.saga?.dispose();
+    this.arrival = undefined;
     this.titleSound?.dispose();
     this.titleSound = undefined;
     for (const session of this.retiring) session.app.dispose();

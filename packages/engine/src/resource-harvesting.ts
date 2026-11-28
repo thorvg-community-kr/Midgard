@@ -1,5 +1,5 @@
 import { approachBasalt, roadWorkSpot } from './person-navigation';
-import { roadShovel } from './equipment';
+import { digsRoads } from './equipment';
 import type { Road } from './road-network';
 import { TownState } from './town-state';
 import { Building } from './town-models';
@@ -200,7 +200,7 @@ export function storageFoundation(this: HarvestTown, p: Person): boolean {
 }
 export function layRoadFirst(this: HarvestTown, p: Person, site: number): boolean {
   const road = this.network.road(this.constructionRoad(site));
-  if (!road || !roadShovel(p) || !this.walkTo(p, roadWorkSpot(this,p,road))) return false;
+  if (!road || !digsRoads(p) || !this.walkTo(p, roadWorkSpot(this,p,road))) return false;
   if (p.task === Activity.Idle) {
     p.task = Activity.Building;
     p.taskSite = site;

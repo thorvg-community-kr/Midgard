@@ -60,6 +60,14 @@ export class MeleeFront {
     claims.set(beast, claim);
   }
 
+  /** Whom this monster stands against within reach of a bite, with nothing between them. */
+  contact(beast: Monster): Person | undefined {
+    const claim = claims.get(beast);
+    return claim && distance(beast.position, claim.person.position) <= contactReach &&
+      this.town.grid.sharesLand(beast.position, claim.person.position) && attackFeet(this.town, claim.person)[claim.slot] &&
+      this.town.grid.clear(beast.position, claim.person.position, Infinity, true) ? claim.person : undefined;
+  }
+
   release(beast: Monster): void {
     const claim = claims.get(beast);
     if (!claim) return;

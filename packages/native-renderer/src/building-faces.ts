@@ -11,6 +11,7 @@ import {
   type Model,
 } from './building-model';
 import type { Rgb } from './paint';
+import { palette, shadeOf } from '../../content/src/midgard-palette';
 export interface Vertex {
   x: number;
   y: number;
@@ -32,14 +33,15 @@ export interface Face {
   /** Stroke of an outlined face; without one the face keeps a soft edge in its own tone. */
   edge?: Rgb;
 }
-/** Shade falls toward dusk indigo rather than black, as on the people who live here. */
-export const duskTone = (c: Rgb, depth: number): Rgb => [
-  Math.trunc(c[0] + (46 - c[0]) * depth) & 255,
-  Math.trunc(c[1] + (44 - c[1]) * depth) & 255,
-  Math.trunc(c[2] + (84 - c[2]) * depth) & 255,
-];
-/** The stroke that closes the hairline seams between flat faces without drawing a hard outline. */
-export const softEdge = (face: Face): Rgb => face.edge ?? duskTone(face.color, 0.16);
+/** The stroke that closes the hairline seams between flat faces: the face's own tone, so no outline shows. */
+export const softEdge = (face: Face): Rgb => face.edge ?? face.color;
+/** The four tones of a block: its wall and roof materials, lit and shade. */
+export const blockTones = (b: Block) => ({
+  wallLit: palette[b.wallMaterial].lit,
+  wallShade: palette[b.wallMaterial].shade,
+  roofLit: palette[b.roofMaterial].lit,
+  roofShade: palette[b.roofMaterial].shade,
+});
 // The native crystal uses ten fixed authored angles (i * .628f). These float32
 // directions preserve native cosf/sinf rounding before radius animation and BSP.
 const crystalRingDirections: readonly (readonly [number, number])[] = [
@@ -56,17 +58,13 @@ const crystalRingDirections: readonly (readonly [number, number])[] = [
 ];
 // A timber doorway in its wall plane, from the threshold to the crown of the arch.
 const timberDoor = arch(0, 0, 1, 2.8);
-const timberLine: Rgb = [84, 62, 48],
-  doorWood: Rgb = [92, 64, 46],
-  doorFrame: Rgb = [150, 118, 84],
-  windowFrame: Rgb = [112, 86, 68],
-  footing: Rgb = [156, 152, 142],
-  pole: Rgb = [70, 56, 48];
-const lightened = (c: Rgb, k: number): Rgb => [
-  Math.min(255, Math.trunc(c[0] * k)),
-  Math.min(255, Math.trunc(c[1] * k)),
-  Math.min(255, Math.trunc(c[2] * k)),
-];
+// Trim is the same on every building: dark beams, a darker doorway, footing stones, warm glass.
+const timberLine = palette.beam.lit,
+  doorWood = palette.beam.shade,
+  doorway = palette.void.shade,
+  footing = palette.stone,
+  pole = palette.beam.shade,
+  glass = palette.glass.lit;
 /** Only a real roof on a real room earns eaves, a ridge and crossed gable boards. */
 const roomy = (b: Block): boolean =>
   b.shape !== RoofShape.Flat && b.roof >= 6 && Math.min(b.x1 - b.x0, b.y1 - b.y0) >= 0.26;
@@ -197,19 +195,16 @@ function roofFaces(back: Face[], front: Face[], s: Shell): void {
     into.push(face(shape, color, FaceStyle.Outlined, f32(0.9), body));
   const line = (into: Face[], shape: (frame: number) => Polygon, color: Rgb, width: number) =>
     into.push(face(shape, color, FaceStyle.Line, width, body));
-  const boards: Rgb = [
-      Math.trunc((b.roofShade[0] + timberLine[0]) / 2),
-      Math.trunc((b.roofShade[1] + timberLine[1]) / 2),
-      Math.trunc((b.roofShade[2] + timberLine[2]) / 2),
-    ],
-    cap = lightened(b.roofLit, f32(1.2));
+  const { roofLit, roofShade } = blockTones(b),
+    boards = timberLine,
+    cap = roofShade;
   switch (b.shape) {
     case RoofShape.Flat: {
       const corner = (x: number, y: number) => (frame: number) => at(x, y, s.top(frame));
       add(
         front,
         (f) => [corner(b.x0, b.y0)(f), corner(b.x1, b.y0)(f), corner(b.x1, b.y1)(f), corner(b.x0, b.y1)(f)],
-        b.roofLit,
+        roofLit,
       );
       break;
     }
@@ -222,12 +217,12 @@ function roofFaces(back: Face[], front: Face[], s: Shell): void {
       add(
         back,
         (f) => [at(x0, y0, low(f)), at(x1, y0, low(f)), at(x1, s.ym(), s.peak(f)), at(x0, s.ym(), s.peak(f))],
-        b.roofShade,
+        roofShade,
       );
       add(
         front,
         (f) => [at(x0, y1, low(f)), at(x1, y1, low(f)), at(x1, s.ym(), s.peak(f)), at(x0, s.ym(), s.peak(f))],
-        b.roofLit,
+        roofLit,
       );
       if (roomy(b)) {
         line(front, (f) => [at(x0, s.ym(), s.peak(f)), at(x1, s.ym(), s.peak(f))], cap, f32(1.3));
@@ -257,12 +252,12 @@ function roofFaces(back: Face[], front: Face[], s: Shell): void {
       add(
         back,
         (f) => [at(x0, y0, low(f)), at(x0, y1, low(f)), at(s.xm(), y1, s.peak(f)), at(s.xm(), y0, s.peak(f))],
-        b.roofLit,
+        roofLit,
       );
       add(
         front,
         (f) => [at(x1, y0, low(f)), at(x1, y1, low(f)), at(s.xm(), y1, s.peak(f)), at(s.xm(), y0, s.peak(f))],
-        b.roofShade,
+        roofShade,
       );
       if (roomy(b)) {
         line(front, (f) => [at(s.xm(), y0, s.peak(f)), at(s.xm(), y1, s.peak(f))], cap, f32(1.3));
@@ -289,17 +284,18 @@ function roofFaces(back: Face[], front: Face[], s: Shell): void {
         y0 = f32(b.y0 - e),
         y1 = f32(b.y1 + e),
         apex = (f: number) => at(s.xm(), s.ym(), s.peak(f));
-      add(back, (f) => [at(x0, y0, low(f)), at(x1, y0, low(f)), apex(f)], b.roofShade);
-      add(back, (f) => [at(x0, y0, low(f)), at(x0, y1, low(f)), apex(f)], b.roofLit);
-      add(front, (f) => [at(x0, y1, low(f)), at(x1, y1, low(f)), apex(f)], b.roofLit);
-      add(front, (f) => [at(x1, y1, low(f)), at(x1, y0, low(f)), apex(f)], b.roofShade);
+      add(back, (f) => [at(x0, y0, low(f)), at(x1, y0, low(f)), apex(f)], roofShade);
+      add(back, (f) => [at(x0, y0, low(f)), at(x0, y1, low(f)), apex(f)], roofLit);
+      add(front, (f) => [at(x0, y1, low(f)), at(x1, y1, low(f)), apex(f)], roofLit);
+      add(front, (f) => [at(x1, y1, low(f)), at(x1, y0, low(f)), apex(f)], roofShade);
       break;
     }
   }
 }
 function wallFaces(faces: Face[], s: Shell): void {
   const b = s.b,
-    body = s.motion.body(b.delay);
+    body = s.motion.body(b.delay),
+    { wallLit, wallShade } = blockTones(b);
   for (const frontLeft of [true, false]) {
     const gableEnd = frontLeft ? b.shape === RoofShape.GableY : b.shape === RoofShape.GableX;
     faces.push(
@@ -315,7 +311,7 @@ function wallFaces(faces: Face[], s: Shell): void {
             s.wall(frontLeft, 0, h),
           ];
         },
-        frontLeft ? b.wallLit : b.wallShade,
+        frontLeft ? wallLit : wallShade,
         FaceStyle.Outlined,
         f32(0.9),
         body,
@@ -346,7 +342,7 @@ function wallFaces(faces: Face[], s: Shell): void {
         frontLeft,
         (f) => f32(s.top(f) - Math.min(f32(2.6), f32(s.motion.wall(b, f) * f32(0.2)))),
         (f) => s.top(f),
-        duskTone(frontLeft ? b.wallLit : b.wallShade, f32(0.34)),
+        shadeOf(frontLeft ? wallLit : wallShade, f32(0.34)),
       );
     }
   if (roomy(b) && b.wall >= 12 && b.base === 0 && b.trim !== Trim.Crenels && b.trim !== Trim.Stakes)
@@ -356,7 +352,7 @@ function wallFaces(faces: Face[], s: Shell): void {
         frontLeft,
         () => 0,
         (f) => Math.min(f32(2.4), s.motion.wall(b, f)),
-        frontLeft ? footing : duskTone(footing, f32(0.3)),
+        frontLeft ? footing.lit : footing.shade,
       );
   if (b.trim === Trim.Timber)
     for (const frontLeft of [true, false]) {
@@ -404,7 +400,6 @@ function wallFaces(faces: Face[], s: Shell): void {
     z1: number,
     color: Rgb,
     keys: OpacityKeys,
-    frame: Rgb,
   ) =>
     faces.push(
       face(
@@ -421,7 +416,6 @@ function wallFaces(faces: Face[], s: Shell): void {
         FaceStyle.Outlined,
         f32(1.3),
         keys,
-        frame,
       ),
     );
   for (const frontLeft of [true, false]) {
@@ -437,9 +431,8 @@ function wallFaces(faces: Face[], s: Shell): void {
         half,
         f32(0.42),
         f32(0.72),
-        b.glass,
+        glass,
         s.motion.late(b.delay, f32(28 + f32(i * 2))),
-        windowFrame,
       );
     }
   }
@@ -452,10 +445,10 @@ function wallFaces(faces: Face[], s: Shell): void {
       faces.push(face((frame) => {
         const height = s.motion.wall(b, frame) * .79;
         return timberDoor.map(([x, y]) => s.wall(frontLeft, along + x * half, b.base - y / 2.8 * height));
-      }, [66, 55, 67], FaceStyle.Outlined, 1.3, body, doorFrame));
+      }, doorway, FaceStyle.Outlined, 1.3, body));
     } else {
       opening(frontLeft, along, Math.min(f32(f32(0.09) / span), f32(0.2)),
-        0, b.wall > 8 ? f32(0.58) : f32(0.9), doorWood, body, doorFrame);
+        0, b.wall > 8 ? f32(0.58) : f32(0.9), doorWood, body);
     }
   }
 }
@@ -463,16 +456,17 @@ function battlements(faces: Face[], s: Shell): void {
   const b = s.b,
     body = s.motion.body(b.delay),
     stakes = b.trim === Trim.Stakes,
-    rise = stakes ? 7 : 5;
+    rise = stakes ? 7 : 5,
+    { wallLit, wallShade, roofShade } = blockTones(b);
   const edges: {
     from: Point;
     to: Point;
     color: Rgb;
   }[] = [
-    { from: point(b.x0, b.y0), to: point(b.x1, b.y0), color: b.roofShade },
-    { from: point(b.x0, b.y0), to: point(b.x0, b.y1), color: b.roofShade },
-    { from: point(b.x0, b.y1), to: point(b.x1, b.y1), color: b.wallLit },
-    { from: point(b.x1, b.y0), to: point(b.x1, b.y1), color: b.wallShade },
+    { from: point(b.x0, b.y0), to: point(b.x1, b.y0), color: roofShade },
+    { from: point(b.x0, b.y0), to: point(b.x0, b.y1), color: roofShade },
+    { from: point(b.x0, b.y1), to: point(b.x1, b.y1), color: wallLit },
+    { from: point(b.x1, b.y0), to: point(b.x1, b.y1), color: wallShade },
   ];
   for (const edge of edges) {
     const length = f32(Math.hypot(f32(edge.to.x - edge.from.x), f32(edge.to.y - edge.from.y))),
@@ -519,7 +513,8 @@ function battlements(faces: Face[], s: Shell): void {
 }
 function ornaments(faces: Face[], s: Shell): void {
   const b = s.b,
-    keys = s.motion.late(b.delay, 30);
+    keys = s.motion.late(b.delay, 30),
+    accent = palette[b.accentMaterial];
   if (b.ornament === Ornament.Banner) {
     faces.push(
       face(
@@ -547,7 +542,7 @@ function ornaments(faces: Face[], s: Shell): void {
             { x: a.x, y: f32(a.y - f32(11 * k)), depth: a.depth },
           ];
         },
-        b.accent,
+        accent.lit,
         FaceStyle.Outlined,
         f32(0.9),
         keys,
@@ -572,7 +567,7 @@ function ornaments(faces: Face[], s: Shell): void {
             });
           return ring;
         },
-        b.accent,
+        accent.lit,
         FaceStyle.Filled,
         f32(1.2),
         s.motion.sinking
@@ -596,7 +591,7 @@ function ornaments(faces: Face[], s: Shell): void {
               { x: c.x, y: f32(c.y + f32(8 * k)), depth: c.depth },
             ];
           },
-          left ? b.accent : scaled(b.accent, f32(0.58)),
+          left ? accent.lit : accent.shade,
           FaceStyle.Outlined,
           f32(0.9),
           keys,
@@ -622,7 +617,7 @@ function patchFaces(faces: Face[], patch: Patch, motion: Motion): void {
           at(patch.x0, patch.y1, k),
         ];
       },
-      patch.color,
+      palette[patch.material].lit,
       FaceStyle.Filled,
       f32(1.2),
       keys,
@@ -636,7 +631,7 @@ function patchFaces(faces: Face[], patch: Patch, motion: Motion): void {
           const k = grow(f);
           return [at(f32(patch.x0 + f32(0.05)), y, k), at(f32(patch.x1 - f32(0.05)), y, k)];
         },
-        patch.furrow,
+        palette[patch.material].shade,
         FaceStyle.Line,
         f32(1.4),
         keys,

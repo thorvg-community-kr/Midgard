@@ -1,4 +1,5 @@
 import { Terrain } from './world-types';
+import { walkSpeed } from './walk-paths';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import type { Building } from './town-models';
@@ -69,12 +70,51 @@ export function separatePeople(town: TownState, dt: number): void {
     p.moving() || (!p.ordered && (p.activity === Activity.Idle || p.activity === Activity.Holding));
   const shifts = people.map(() => point()),
     limits = people.map(() => 0.4);
-  for (let i = 0; i < people.length; ++i)
-    for (let j = i + 1; j < people.length; ++j) {
+  // Only neighbours can touch: people are sorted into cells wider than any pair's reach, and each is tried
+  // against the later ones of the cells round it, in the order of the list, as the pair-by-pair loop did.
+  const moves = people.map(movable),
+    // The farthest two can be and still matter: shoulder room on the march, or the next footfalls of the fastest walker.
+    cell = Math.max(standingRoom, walkSpeed.paved * Math.max(0, dt) * 2 + footBounds.halfX * 4) + 0.1,
+    cells = new Map<number, number[]>(),
+    column = people.map((p) => Math.floor(p.position.x / cell)),
+    row = people.map((p) => Math.floor(p.position.y / cell)),
+    key = (x: number, y: number) => x * 65536 + y;
+  for (let i = 0; i < people.length; ++i) {
+    const k = key(column[i], row[i]),
+      list = cells.get(k);
+    if (list) list.push(i);
+    else cells.set(k, [i]);
+  }
+  // A walker's next footfalls and a stander's foot are the same against everyone: worked out once each.
+  const strides: ({ side: Point; ahead: Point } | undefined)[] = [],
+    feet: (Footprint | undefined)[] = [],
+    stride = (mover: Person) => {
+      const forward = mover.path.length ? normalized(sub(mover.path[0], mover.position)) : point(1, 0),
+        reach = Math.max(footBounds.halfX * 2, town.grid.speedAt(mover.position) * Math.max(0, dt) * 2);
+      return { side: point(-forward.y, forward.x), ahead: add(mover.position, scale(forward, reach)) };
+    };
+  const near = new Uint8Array(people.length);
+  for (let i = 0; i < people.length; ++i) {
+    let first = people.length,
+      last = -1;
+    for (let dx = -1; dx <= 1; ++dx)
+      for (let dy = -1; dy <= 1; ++dy) {
+        const list = cells.get(key(column[i] + dx, row[i] + dy));
+        if (list)
+          for (const j of list)
+            if (j > i && (moves[i] || moves[j])) {
+              near[j] = 1;
+              if (j < first) first = j;
+              if (j > last) last = j;
+            }
+      }
+    for (let j = first; j <= last; ++j) {
+      if (!near[j]) continue;
+      near[j] = 0;
       const a = people[i],
         b = people[j],
-        movesA = movable(a),
-        movesB = movable(b);
+        movesA = moves[i],
+        movesB = moves[j];
       if (!movesA && !movesB) continue;
       if (movesA !== movesB) {
         // Predict only the next few footfalls. Body-sized personal space used to
@@ -82,18 +122,15 @@ export function separatePeople(town: TownState, dt: number): void {
         const index = movesA ? i : j,
           mover = people[index],
           anchor = movesA ? b : a,
-          forward = mover.path.length ? normalized(sub(mover.path[0], mover.position)) : point(1, 0),
-          side = point(-forward.y, forward.x),
-          delta = sub(mover.position, anchor.position),
-          reach = Math.max(footBounds.halfX * 2, town.grid.speedAt(mover.position) * Math.max(0, dt) * 2),
-          ahead = add(mover.position, scale(forward, reach)),
+          { side, ahead } = (strides[index] ??= stride(mover)),
           overlap = footBoxesOverlap(mover.position, anchor.position),
           approaching =
             mover.moving() &&
-            footSegmentBlockedBy(mover.position, ahead, new Footprint(anchor.position, footBounds.halfX, 0));
+            footSegmentBlockedBy(mover.position, ahead, (feet[movesA ? j : i] ??= new Footprint(anchor.position, footBounds.halfX, 0)));
         if (!overlap && !approaching) continue;
-        const near = approaching ? closestOnSegment(anchor.position, mover.position, ahead) : mover.position,
-          relative = sub(near, anchor.position),
+        const delta = sub(mover.position, anchor.position),
+          closest = approaching ? closestOnSegment(anchor.position, mover.position, ahead) : mover.position,
+          relative = sub(closest, anchor.position),
           lateral = delta.x * side.x + delta.y * side.y,
           sign = Math.abs(lateral) > 0.001 ? Math.sign(lateral) : mover.id < anchor.id ? 1 : -1,
           direction = scale(side, sign),
@@ -120,6 +157,7 @@ export function separatePeople(town: TownState, dt: number): void {
       shifts[i] = add(shifts[i], push);
       shifts[j] = sub(shifts[j], push);
     }
+  }
   for (let i = 0; i < people.length; ++i) {
     const p = people[i],
       amount = distance(point(), shifts[i]);

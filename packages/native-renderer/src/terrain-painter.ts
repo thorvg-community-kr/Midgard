@@ -1,5 +1,5 @@
 import { regionRenewal } from '../../engine/src/purified-land';
-import { sagaPalette as saga } from '../../content/src/saga-palette';
+import { palette } from '../../content/src/midgard-palette';
 import { Season } from '../../engine/src/town-models';
 import { fieldRows, cropStage, CropStage } from '../../engine/src/farm-work';
 import { registerPick } from './world-pick-registry';
@@ -25,42 +25,46 @@ import { drift, Liquid, type Drift } from './water-motion';
 import { paintLava } from './lava-motion';
 const f = Math.fround;
 const seaDrop = f(22 / (2 * tileHalfHeight));
-// The same blood and iron stain the open sea, inland pools and the river to its mouth.
-export const openSea: Rgb = saga.deepBlood;
+const { sea, water: fresh, land, wild, stone, sand, snow: snowTone, rime, lava: lavaTone, ash, soil: soilTone, turf, thatch, pine } = palette,
+  dusk = palette.void.lit;
+// The giant's blood is one notch redder than dusk in the deep and wine red toward the strand.
+export const openSea: Rgb = sea.shade;
 const coast = {
-  deep: mix(saga.deepBlood, saga.blood, 0.42), offshore: saga.blood, bay: [142, 49, 70],
-  shallows: [166, 69, 85], surf: saga.tideline,
+  deep: mix(sea.shade, sea.lit, 0.22), offshore: mix(sea.shade, sea.lit, 0.55), bay: sea.lit,
+  shallows: mix(sea.lit, palette.surf.lit, 0.35), surf: palette.surf.lit,
 } as const;
 const freshwater = {
-  deep: mix(saga.offshore, saga.lapis, .28), offshore: saga.offshore, bay: saga.bay,
-  shallows: mix(saga.bay, saga.frost, .27),
+  deep: fresh.shade, offshore: mix(fresh.shade, fresh.lit, 0.5), bay: fresh.lit,
+  shallows: mix(fresh.lit, rime.shade, .27),
 };
 const water = (base: Rgb): readonly Rgb[] => [
-  mix(base, saga.lapis, 0.12), base, mix(base, saga.rime, 0.04), mix(base, saga.rime, 0.08),
+  mix(base, dusk, 0.12), base, mix(base, rime.lit, 0.04), mix(base, rime.lit, 0.08),
 ];
 // Keep the relief quiet within a tile. Terrain changes carry the larger jumps in colour.
 const earth = (base: Rgb): readonly Rgb[] => [
-  mix(base, saga.dusk, 0.07), base, mix(base, saga.sand, 0.04), mix(base, saga.sand, 0.08),
+  mix(base, dusk, 0.07), base, mix(base, sand.lit, 0.04), mix(base, sand.lit, 0.08),
 ];
-const palette: readonly (readonly Rgb[])[] = [
-  earth(mix(saga.meadow, saga.pine, 0.37)),
-  earth(saga.meadow),
-  earth(mix(saga.meadow, saga.pine, 0.66)),
+const lavaTones = [0, 0.14, 0.28, 0.42].map((k) => mix(lavaTone.shade, lavaTone.lit, k));
+const ground: readonly (readonly Rgb[])[] = [
+  earth(mix(land.lit, land.shade, 0.45)),
+  earth(land.lit),
+  earth(mix(land.shade, pine.shade, 0.3)),
   water(freshwater.shallows),
-  earth([104, 96, 115]),
-  earth(saga.sand),
+  earth(mix(stone.lit, stone.shade, 0.6)),
+  earth(sand.lit),
   water(coast.offshore),
-  earth([86, 78, 100]),
-  earth(saga.cinder),
-  earth([191, 211, 225]),
-  water(saga.glacier),
-  [[150, 52, 24], [162, 60, 26], [174, 68, 28], [186, 76, 30]],
+  earth(stone.shade),
+  earth(mix(wild.shade, ash.lit, 0.45)),
+  earth(mix(snowTone.lit, snowTone.shade, 0.35)),
+  water(palette.rimeCrest.lit),
+  lavaTones,
 ];
-const wildIce: Rgb = [202, 172, 166];
-const wildPalette = [
-  earth([118, 66, 63]), earth([154, 88, 70]), earth([87, 53, 59]), water(coast.shallows),
-  earth([111, 83, 83]), earth([178, 126, 99]), water(coast.offshore), earth([83, 56, 68]),
-  earth([132, 70, 60]), earth([175, 148, 151]), earth([195, 169, 167]), palette[Terrain.Lava],
+const wildIce: Rgb = mix(snowTone.lit, wild.lit, 0.45);
+// Ground the giant's thought still holds is browned toward dusk; purified, it takes the tones above.
+const wildGround = [
+  earth(wild.shade), earth(wild.lit), earth(mix(wild.shade, dusk, 0.35)), water(coast.shallows),
+  earth(mix(stone.shade, wild.shade, 0.5)), earth(mix(sand.shade, wild.lit, 0.5)), water(coast.offshore), earth(mix(stone.shade, dusk, 0.3)),
+  earth(mix(wild.shade, ash.lit, 0.5)), earth(mix(snowTone.shade, wild.lit, 0.5)), earth(wildIce), ground[Terrain.Lava],
 ];
 type ShoreContour = (name: string, field: Sample, strength: number, shift?: Point) => ShapeNode;
 
@@ -123,10 +127,10 @@ function paintCliffs(iso: SceneNode, map: TerrainMap, area?: TileRegion): void {
         const ground = map.terrainAt(inland),
           molten = ground === Terrain.Lava;
         const color = molten
-          ? mix([240, 128, 46], [198, 72, 28], side)
+          ? mix(lavaTone.lit, lavaTone.shade, side)
           : ground === Terrain.Sand
-            ? mix([179, 134, 112], [124, 92, 104], side)
-            : mix([122, 99, 112], [80, 65, 92], side);
+            ? mix(mix(sand.shade, wild.lit, 0.5), wild.shade, side)
+            : mix(wild.shade, mix(wild.shade, dusk, 0.6), side);
         faces.push({ a, b, depth: f(f(f(f(a.x + b.x) + a.y) + b.y) / 2), color, molten });
       }
     },
@@ -148,7 +152,7 @@ function paintCliffs(iso: SceneNode, map: TerrainMap, area?: TileRegion): void {
   const lip = new ShapeNode();
   for (const face of faces)
     if (!face.molten) appendPolygon(lip, [face.a, face.b, drop(face.b, f(0.18)), drop(face.a, f(0.18))]);
-  fill(lip, [24, 22, 20, 120]);
+  fill(lip, opaque(palette.void.shade, 120));
   iso.add(lip);
 }
 export function riverRibbon(river: River, half: (i: number) => number): ShapeNode {
@@ -183,10 +187,10 @@ export function riverRibbon(river: River, half: (i: number) => number): ShapeNod
 export function groundColor(terrain: Terrain, shade: number, climate: Climate, life = 0, spring = false): Rgb {
   if (isWater(terrain)) {
     const fresh = terrain === Terrain.Water && spring;
-    const color = fresh ? palette[Terrain.Water][shade] : wildPalette[terrain][shade];
-    return mix(color, fresh ? saga.frost : wildIce, f(.55 * climate.frost));
+    const color = fresh ? ground[Terrain.Water][shade] : wildGround[terrain][shade];
+    return mix(color, fresh ? rime.shade : wildIce, f(.55 * climate.frost));
   }
-  let base = mix(wildPalette[terrain][shade], palette[terrain][shade], life);
+  let base = mix(wildGround[terrain][shade], ground[terrain][shade], life);
   const barren =
     terrain === Terrain.Ash ||
     terrain === Terrain.Frost ||
@@ -194,11 +198,11 @@ export function groundColor(terrain: Terrain, shade: number, climate: Climate, l
     terrain === Terrain.Lava;
   const bare = isStone(terrain) || terrain === Terrain.Sand || barren;
   if (!bare) {
-    base = mix(base, [58, 72, 44], f(f(0.2) * climate.summer));
-    base = mix(base, [92, 70, 40], f(f(0.32) * climate.autumn));
+    base = mix(base, pine.shade, f(f(0.2) * climate.summer));
+    base = mix(base, soilTone.shade, f(f(0.32) * climate.autumn));
   }
   if (terrain === Terrain.Lava) return base;
-  return mix(base, mix(wildIce, saga.rime, life), f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
+  return mix(base, mix(wildIce, rime.lit, life), f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
 }
 export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion): Tinted[] {
   const tints: Tinted[] = [];
@@ -235,8 +239,8 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
       opaque(groundColor(terrain, 1, k, life));
   // Low ice shelves weld themselves to the blood shore. The outer faces end before the open water.
   const heat = layer(map, Layer.Heat);
-  addTint(bounded('shelf-edge', (i, j) => Math.min(.19 - heat(i, j), land(i, j) + .057)), () => opaque([133, 109, 121]));
-  addTint(bounded('shelf-rime', (i, j) => Math.min(.183 - heat(i, j), land(i, j) + .039)), () => opaque([207, 189, 181]));
+  addTint(bounded('shelf-edge', (i, j) => Math.min(.19 - heat(i, j), land(i, j) + .057)), () => opaque(mix(snowTone.shade, wild.shade, 0.6)));
+  addTint(bounded('shelf-rime', (i, j) => Math.min(.183 - heat(i, j), land(i, j) + .039)), () => opaque(wildIce));
   const regionalGround = (name: string, field: Sample, terrain: Terrain) => {
     addTint(bounded(name, field), tone(terrain));
     for (const [edge, life] of [[.07, .28], [.32, .64], [.59, 1]])
@@ -274,22 +278,22 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
   );
   // Ice runs in broad ledges, while the warmer ash shows through the cooled basalt around each flow.
   addTint(bounded('glacier-face', onLand((i, j) => Math.min(.19 - heat(i, j), elevation(i, j) - .64))),
-    () => opaque([158, 135, 145]));
+    () => opaque(mix(snowTone.shade, wild.lit, 0.5)));
   addTint(bounded('glacier-crown', onLand((i, j) => Math.min(.175 - heat(i, j), elevation(i, j) - .72))),
-    () => opaque([207, 189, 181]));
+    () => opaque(wildIce));
   const ridge = layer(map, Layer.Ridge);
   addTint(bounded('mountain', onLand((i, j) => Math.min(ridge(i, j), f(land(i, j) - f(0.1))))), tone(Terrain.Mountain));
   const limestone = (i: number, j: number) => Math.min(land(i, j) - .1, heat(i, j) - .25, .62 - heat(i, j), ridge(i, j));
   addTint(bounded('limestone', (i, j) => Math.min(limestone(i, j), ridge(i, j) - .11)),
-    (k) => opaque(mix(saga.boneShade, saga.frost, k.snow * .5)));
+    (k) => opaque(mix(palette.bone.shade, rime.shade, k.snow * .5)));
   addTint(bounded('limestone-crest', (i, j) => Math.min(limestone(i, j), ridge(i, j) - .185)),
-    (k) => opaque(mix(saga.bone, saga.rime, k.snow)));
+    (k) => opaque(mix(palette.bone.lit, rime.lit, k.snow)));
   addTint(bounded('basalt-bank', onLand((i, j) => Math.min(heat(i, j) - .70, land(i, j) - .045))),
-    (k) => opaque(mix(saga.basalt, saga.frost, k.snow * .16)));
+    (k) => opaque(mix(ash.lit, rime.shade, k.snow * .16)));
   const lava = (inset: number): Sample =>
     onLand((i, j) => f(lavaLevel(land(i, j), heat(i, j), ridge(i, j)) - f(inset)));
-  addTint(bounded('outer-crust', lava(-0.12)), (k) => opaque(mix([46, 40, 39], [148, 156, 168], f(k.snow * f(0.3)))));
-  addTint(bounded('inner-crust', lava(-0.03)), () => opaque([30, 24, 24]));
+  addTint(bounded('outer-crust', lava(-0.12)), (k) => opaque(mix(ash.shade, snowTone.shade, f(k.snow * f(0.3)))));
+  addTint(bounded('inner-crust', lava(-0.03)), () => opaque(mix(ash.shade, palette.void.shade, 0.5)));
   paintLava(iso, map, tints, lava, tone(Terrain.Lava), bounded, area);
   addTint(
     bounded('crest',
@@ -299,6 +303,29 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     ),
     tone(Terrain.Mountain),
   );
+  // Freed fire country: the ash and the crust round the flows cool to dark rock and the first green takes hold
+  // on it. What still runs molten stays.
+  for (const region of map.purifiedLand ?? []) {
+    const zone = {
+      left: Math.max(area?.left ?? 0, Math.floor(region.x - region.radius)),
+      top: Math.max(area?.top ?? 0, Math.floor(region.y - region.radius)),
+      right: Math.min(area?.right ?? map.width(), Math.ceil(region.x + region.radius)),
+      bottom: Math.min(area?.bottom ?? map.height(), Math.ceil(region.y + region.radius)),
+    };
+    if (zone.left >= zone.right || zone.top >= zone.bottom) continue;
+    const key = `${region.x}-${region.y}-${region.radius}`,
+      cooled: Sample = (i, j) => Math.min(
+        land(i, j) - .045, heat(i, j) - .62, ridge(i, j) < 0 ? 1 : -1,
+        -lavaLevel(land(i, j), heat(i, j), ridge(i, j)),
+        regionRenewal(region, i / RESOLUTION, j / RESOLUTION) - .25,
+      );
+    addTint(bounded(`cooled-${key}`, cooled, 2, undefined, zone), () => opaque(palette.ash.lit));
+    addTint(bounded(`cooled-green-${key}`, (i, j) => Math.min(
+      cooled(i, j) - .04,
+      regionRenewal(region, i / RESOLUTION, j / RESOLUTION) - .45,
+      Math.sin(i * .21 + j * .13) * Math.sin(j * .17 - i * .09) + .12,
+    ), 2, undefined, zone), tone(Terrain.Meadow, .62));
+  }
   regionalGround('sand', onLand((i, j) => Math.min(.05 - land(i, j), beach(i, j) - .45)), Terrain.Sand);
   // Wet sand follows the generated beach as a narrow ribbon at the waterline.
   addTint(
@@ -345,7 +372,7 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
     const field = (i: number, j: number) => lake(i, j) - depth;
     for (const [shape, color, frost] of [
       [bounded(`lake-${depth}`, field), coast[ink], wildIce],
-      [bounded(`spring-${depth}`, (i, j) => spring(i, j) - depth), freshwater[ink], saga.frost],
+      [bounded(`spring-${depth}`, (i, j) => spring(i, j) - depth), freshwater[ink], rime.shade],
     ] as const) {
       if (!shape.commands.length) continue;
       tints.push({ shape, color: deeper(color, frost), stroke: false, drift: drift(Liquid.Water, .07, 9 + index, 11 + index) });
@@ -392,11 +419,11 @@ export interface FieldTown {
   buildings(): readonly { id?: number; built(): boolean; footprint(): { corners(): Point[] } }[];
 }
 const cropColors: Record<CropStage, { ground: Rgb; furrow: Rgb }> = {
-  [CropStage.Tilling]: { ground: [78, 60, 42], furrow: [56, 42, 30] },
-  [CropStage.Sowing]: { ground: [92, 69, 48], furrow: [61, 45, 31] },
-  [CropStage.Watering]: { ground: [69, 57, 43], furrow: [98, 110, 62] },
-  [CropStage.Tending]: { ground: [66, 81, 47], furrow: [103, 132, 61] },
-  [CropStage.Harvesting]: { ground: [117, 94, 51], furrow: [185, 153, 73] },
+  [CropStage.Tilling]: { ground: soilTone.shade, furrow: mix(soilTone.shade, palette.void.shade, 0.4) },
+  [CropStage.Sowing]: { ground: soilTone.lit, furrow: soilTone.shade },
+  [CropStage.Watering]: { ground: mix(soilTone.shade, dusk, 0.25), furrow: turf.shade },
+  [CropStage.Tending]: { ground: turf.shade, furrow: turf.lit },
+  [CropStage.Harvesting]: { ground: mix(soilTone.lit, thatch.lit, 0.3), furrow: thatch.lit },
 };
 /** Seed marks, paired leaves and ripe ears share one stroke per plot. */
 function plantedRows(rows: ReturnType<typeof fieldRows>, outline: Point[], stage: CropStage, color: Rgb): ShapeNode {
@@ -431,8 +458,8 @@ export function paintFields(iso: SceneNode, town: FieldTown): void {
   const winter = town.calendar().season === Season.Winter, snow = town.climate().snow;
   for (const field of town.fields()) {
     const stage = cropStage(field), colors = cropColors[stage],
-      ground = mix(winter ? [106, 108, 114] : colors.ground, [148, 156, 168], f(snow * f(0.85))),
-      furrow = mix(winter ? [84, 86, 92] : colors.furrow, [128, 136, 148], f(snow * f(0.85)));
+      ground = mix(winter ? stone.shade : colors.ground, snowTone.shade, f(snow * f(0.85))),
+      furrow = mix(winter ? mix(stone.shade, dusk, 0.3) : colors.furrow, mix(snowTone.shade, stone.shade, 0.3), f(snow * f(0.85)));
     const outline = field.outline,
       tilled = field.tilled ?? 1,
       rows = fieldRows(outline),
@@ -443,7 +470,7 @@ export function paintFields(iso: SceneNode, town: FieldTown): void {
       plot.strokeWidth(f(0.06)).strokeJoin('round').strokeFill(46, 34, 26);
     } else {
       // A staked plot: the ground shows through until the hoe has been over it.
-      plot.fill(52, 44, 30, 70);
+      plot.fill(...palette.void.shade, 70);
       plot
         .strokeWidth(f(0.05))
         .strokeDash([f(0.18), f(0.12)])
@@ -469,7 +496,7 @@ export function paintFields(iso: SceneNode, town: FieldTown): void {
       const soil = new ShapeNode(),
         corner = (offset: number, side: number) => add(add(c, scale(across, offset)), scale(along, side * reach));
       appendOutline(soil, [corner(-reach, -1), corner(-reach, 1), corner(front, 1), corner(front, -1)]);
-      fill(soil, opaque(mix([78, 60, 42], [148, 156, 168], f(snow * f(0.85)))));
+      fill(soil, opaque(mix(soilTone.shade, snowTone.shade, f(snow * f(0.85)))));
       iso.add(new SceneNode().add(soil).clip(clip()));
     }
     const furrows = new ShapeNode();
@@ -487,9 +514,9 @@ export function paintFields(iso: SceneNode, town: FieldTown): void {
     if (tilled > 0) {
       const planting = new SceneNode().add(furrows);
       if (!winter && stage > CropStage.Tilling) {
-        const leaves: Rgb = stage === CropStage.Harvesting ? [223, 192, 105]
-          : stage === CropStage.Sowing ? [143, 109, 72] : [128, 153, 81];
-        planting.add(plantedRows(rows, outline, stage, mix(leaves, [148, 156, 168], snow * 0.85)));
+        const leaves: Rgb = stage === CropStage.Harvesting ? thatch.lit
+          : stage === CropStage.Sowing ? soilTone.lit : turf.lit;
+        planting.add(plantedRows(rows, outline, stage, mix(leaves, snowTone.shade, snow * 0.85)));
       }
       iso.add(planting.clip(clip()));
     }
@@ -506,7 +533,7 @@ export function paintFields(iso: SceneNode, town: FieldTown): void {
     iso.add(line);
     const stakes = new ShapeNode();
     for (const p of corners) stakes.appendCircle(p.x, p.y, f(0.07), f(0.07));
-    stakes.fill(120, 90, 60);
+    stakes.fill(...palette.wood.lit);
     if (item.id !== undefined)
       registerPick(line, {
         ref: { kind: 'building', id: item.id },

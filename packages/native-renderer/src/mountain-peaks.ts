@@ -1,4 +1,4 @@
-import { sagaPalette as saga } from '../../content/src/saga-palette';
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { lerp, project, unproject, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { Layer, Terrain } from '../../engine/src/world-types';
@@ -7,6 +7,10 @@ import { ShapeNode } from './paint';
 import { appendPolygon, fill, opaque, verticalShade } from './vector-paint';
 import type { Climate } from './render-types';
 const f = Math.fround;
+const rockLit = mixTone(palette.stone.lit, palette.stone.shade, 0.35),
+  rockShade = mixTone(palette.stone.shade, palette.void.lit, 0.4),
+  basaltLit = palette.ash.lit,
+  basaltShade = palette.ash.shade;
 export interface Peak {
   foot: Point;
   rise: number;
@@ -68,7 +72,7 @@ export function settlePeaks(map: WorldMap, area: { x: number; y: number; size: n
   const layout = layouts.get(map);
   if (layout && (layout.area !== areaKey(map) || layout.print !== terrainPrint(map))) layouts.delete(map);
 }
-/** No taller than the drop from its foot to anything it stands in front of, so it never hides a gate or the statue. */
+/** No taller than the drop from its foot to anything it stands in front of, so it never hides a gate or the World Tree's foot. */
 function ceiling(map: WorldMap, foot: Point, half: number): number {
   const at = project(foot.x, foot.y),
     giant = map.giant(),
@@ -82,7 +86,7 @@ function ceiling(map: WorldMap, foot: Point, half: number): number {
   return most;
 }
 export const volcanicPeak = (map: WorldMap, foot: Point): boolean => map.value(Layer.Heat, foot) > f(0.62);
-/** Mountain ground a peak may stand on: not under the statue or the volcano, whose own art rises there. */
+/** Mountain ground a peak may stand on: not under the World Tree or the volcano, whose own art rises there. */
 function rock(map: WorldMap, x: number, y: number): boolean {
   if (!map.inside(x, y) || map.at(x, y).terrain !== Terrain.Mountain) return false;
   const middle = { x: f(x + f(0.5)), y: f(y + f(0.5)) };
@@ -429,15 +433,15 @@ export class PeakBatch {
       [backLit, backShade, backCapLit, backCapShade, lit, shade, capLit, capShade] = this.parts,
       [bBackLit, bBackShade, bLit, bShade] = this.parts.slice(BasaltBackLit);
     for (const part of [backLit, lit])
-      verticalShade(part, [110, 101, 118], f(base - span), f(base + 10), f(1.3), f(0.7));
+      verticalShade(part, rockLit, f(base - span), f(base + 10), f(1.3), f(0.7));
     for (const part of [backShade, shade])
-      verticalShade(part, [67, 62, 96], f(base - span), f(base + 10), f(1.3), f(0.7));
-    for (const part of [backCapLit, capLit]) fill(part, opaque(saga.rime));
-    for (const part of [backCapShade, capShade]) fill(part, opaque(saga.frost));
+      verticalShade(part, rockShade, f(base - span), f(base + 10), f(1.3), f(0.7));
+    for (const part of [backCapLit, capLit]) fill(part, opaque(palette.rime.lit));
+    for (const part of [backCapShade, capShade]) fill(part, opaque(palette.rime.shade));
     for (const part of [bBackLit, bLit])
-      verticalShade(part, [82, 68, 64], f(base - span), f(base + 10), f(1.25), f(0.75));
+      verticalShade(part, basaltLit, f(base - span), f(base + 10), f(1.25), f(0.75));
     for (const part of [bBackShade, bShade])
-      verticalShade(part, [48, 40, 42], f(base - span), f(base + 10), f(1.25), f(0.75));
+      verticalShade(part, basaltShade, f(base - span), f(base + 10), f(1.25), f(0.75));
     const drawn = this.parts.filter((part) => part.commands.length > 0);
     this.parts = [];
     this.span = 130;

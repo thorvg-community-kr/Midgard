@@ -2,14 +2,9 @@
 // a raid wave with its size and an arrow at the screen edge, and what a floor holds before a party goes in.
 import { Rect, Align, board } from '../../../../packages/native-ui/src';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../../../packages/engine/src/combat-events';
-import { distance, project, sub, type Point } from '../../../../packages/engine/src/geometry';
+import { project, sub, type Point } from '../../../../packages/engine/src/geometry';
 import { f32, clamp } from '../../../../packages/engine/src/numeric';
-import { realmRules } from '../../../../packages/engine/src/town-realm';
-import { lairOf } from '../../../../packages/engine/src/town-monsters';
 import { raidSeat } from '../../../../packages/engine/src/gate-progression';
-import { controllableIds } from './game-control';
-import { canControl } from '../../../../packages/engine/src/faction';
-import { skillOfCalling } from '../../../../packages/engine/src/skill-catalog';
 import { attackDamage } from '../../../../packages/engine/src/equipment';
 import type { Person } from '../../../../packages/engine/src/person';
 import type { GameAppState } from './game-app-state';
@@ -190,47 +185,4 @@ export function partyVerdict(members: readonly Person[], floor: number, levelMar
   if (average < level - 1 || attack < target - 1) return Verdict.Losing;
   return average < level || attack < target - 0.5 ? Verdict.Hard : Verdict.Ready;
 }
-const verdictWords = ['high risk', 'high risk', 'a hard fight', 'ready'];
 export const floorLevel = (floor: number): number => recommendedLevel[Math.min(floor, recommendedLevel.length - 1)];
-/** What the floor a party is sent to holds, in words the player can weigh, and whether the party is up to it.
- * Without `party` the selection is weighed, or every fighter when nobody is selected. */
-export function floorForecast(app: GameAppState, gate: number, floor: number, party?: readonly Person[]): string[] {
-  const town = app.town,
-    site = town.map().dungeons()[gate];
-  if (!site) return [];
-  const fire = town.camp(),
-    far = fire ? distance(lairOf(site), fire.center) : 0,
-    monsters = Math.min(
-      realmRules.mostMonsters,
-      Math.round(realmRules.floorMonsters + realmRules.floorMonstersPerFloor * floor + realmRules.floorMonstersPerTile * far),
-    ),
-    word = monsters < 45 ? 'a large pack' : monsters < 65 ? 'a swarm' : monsters < 80 ? 'a great swarm' : 'a horde',
-    level = floorLevel(floor),
-    lines = [
-      `Floor ${floor + 1} holds ${word} and dens that keep breeding more until destroyed.`,
-      `Recommended: a small party at level ${level}, using their skills.`,
-    ],
-    selected = party
-      ? []
-      : controllableIds(town, app.chosen)
-          .map((id) => town.person(id))
-          .filter((p): p is Person => !!p),
-    // The dialog is open with nobody selected; then every fighter of the settlement is the party to weigh.
-    chosen = party
-      ? party
-      : selected.length
-        ? selected
-        : town.people().filter((p) => canControl(p) && p.downedAt < 0 && !!skillOfCalling(p.calling, 0));
-  if (chosen.length) {
-    const average = partyLevel(chosen),
-      verdict = verdictWords[partyVerdict(chosen, floor)];
-    lines.push(
-      party
-        ? `Party: ${chosen.length} at level ${average} on average, ${verdict}.`
-        : selected.length
-          ? `Selected: ${chosen.length} at level ${average} on average, ${verdict}.`
-          : `Your fighters: ${chosen.length} at level ${average} on average, ${verdict}.`,
-    );
-  }
-  return lines;
-}

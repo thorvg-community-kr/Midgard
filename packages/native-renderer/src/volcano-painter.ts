@@ -1,3 +1,4 @@
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import { point, unproject, type Point, tileHalfWidth } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { lavaBearing } from '../../engine/src/world-map';
@@ -6,15 +7,15 @@ import { ShapeNode, SceneNode, type PaintNode, type Rgb } from './paint';
 import { appendBlob } from './flat-forms';
 import { appendPolygon, appendStrip, fill, opaque, mix, polygon, ellipse, glow } from './vector-paint';
 const f = Math.fround;
-const basaltLit: Rgb = [46, 38, 38],
-  basalt: Rgb = [28, 23, 25],
-  scoria: Rgb = [14, 11, 13],
-  crust: Rgb = [112, 34, 20],
-  lava: Rgb = [214, 76, 30],
-  molten: Rgb = [255, 172, 70],
-  smoke: Rgb = [70, 66, 70],
-  smokeLit: Rgb = [116, 110, 112],
-  swell: Rgb = [255, 196, 96];
+const basaltLit: Rgb = palette.ash.lit,
+  basalt: Rgb = mixTone(palette.ash.lit, palette.ash.shade, 0.6),
+  scoria: Rgb = palette.ash.shade,
+  crust: Rgb = mixTone(palette.lava.shade, palette.ash.shade, 0.45),
+  lava: Rgb = palette.lava.shade,
+  molten: Rgb = palette.lava.lit,
+  smoke: Rgb = palette.stone.shade,
+  smokeLit: Rgb = palette.stone.lit,
+  swell: Rgb = mixTone(palette.lava.lit, palette.sand.lit, 0.35);
 export const volcanoHeight = 560,
   volcanoSmoke = 260;
 export interface VolcanoLight {
@@ -116,7 +117,7 @@ export function paintVolcano(objects: SceneNode, b: Point, seed: number): Volcan
       lit = Math.max(0, Math.min(1, f(dot(n, light3) + grain)));
     return mix(
       mix(basalt, scoria, f(0.5)),
-      mix(basaltLit, [120, 70, 52], warmth),
+      mix(basaltLit, mixTone(palette.ash.lit, palette.lava.shade, 0.4), warmth),
       f(f(0.04) + f(f(0.96) * lit)),
     );
   };

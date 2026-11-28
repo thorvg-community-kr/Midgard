@@ -1,3 +1,4 @@
+import { palette, mixTone, type MaterialName } from '../../../../packages/content/src/midgard-palette';
 import type { Animation } from '@thorvg/webcanvas';
 import { Context, Theme, Rect, Align, board, rgba, setTransform, tag } from '../../../../packages/native-ui/src';
 import type { Resources } from '../../../../packages/engine/src/building-catalog';
@@ -6,17 +7,22 @@ import { resourceIcons, nativeFixed } from './hud-assets';
 const gainDuration = 0.7,
   names = ['Gold', 'Wood', 'Stone', 'Food', 'Water', 'Mana', 'Residents', 'Guests', 'Renown', 'Bones'];
 const artwork = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11];
+// One tone a resource, each a material of the one palette lifted toward limewash so it reads on a dark board.
+const lifted = (name: MaterialName, lift = 0.3) => {
+  const [r, g, b] = mixTone(palette[name].lit, palette.limewash.lit, lift);
+  return rgba(r, g, b);
+};
 const colors = [
-  rgba(247, 198, 92),
-  rgba(214, 155, 98),
-  rgba(184, 199, 216),
-  rgba(239, 189, 116),
-  rgba(108, 200, 238),
-  rgba(200, 161, 255),
-  rgba(162, 215, 179),
-  rgba(244, 177, 117),
-  rgba(244, 198, 103),
-  rgba(233, 225, 198),
+  lifted('gilt', 0),
+  lifted('wood'),
+  lifted('slate'),
+  lifted('thatch'),
+  lifted('water'),
+  lifted('heather'),
+  lifted('moss'),
+  lifted('skin'),
+  lifted('bronze'),
+  lifted('limewash', 0),
 ];
 const signedAmount = (value: number) => (value >= 0 ? '+' : '') + value;
 export function compact(value: number): string {

@@ -1,13 +1,13 @@
+import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import type { BuildingFiles } from './building-files';
 import type { BuildingDocumentFiles } from '../../../../packages/native-editors/src';
 import type { GameRenderApp } from './game-render';
 import { Plan } from './game-app-state';
 import { Town } from '../../../../packages/engine/src/town';
-import { isPlayerResident } from '../../../../packages/engine/src/faction';
 import { Traffic } from '../../../../packages/engine/src/traffic';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
 import { Camera, project, point } from '../../../../packages/engine/src/geometry';
-import { Tool, Order } from '../../../../packages/engine/src/game-tools';
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import { validCharacter } from '../../../../packages/engine/src/character-preset';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { Key } from '../../../../packages/native-ui/src';
@@ -34,14 +34,13 @@ export interface GameEditorsApp extends GameRenderApp {
 }
 export function openCharacterEditor(this: GameEditorsApp): void {
   if (this.editor || this.atlas || this.buildings || !this.town.people().length) return;
-  const person = this.chosen.length ? this.town.person(this.chosen[0]) : this.town.people()[0];
+  const person = this.town.person(this.scenePick) ?? this.town.people()[0];
   if (!person) return;
   for (const state of this.speakers.values()) {
     state.speech.stop();
     state.heard = 0n;
   }
   this.cues.push(new Sound(Cue.SpeechStop));
-  this.pan = point();
   this.cancelPointer();
   this.editor = new CharacterEditor(
     person,
@@ -62,7 +61,6 @@ export function openMapEditor(this: GameEditorsApp): void {
     state.heard = 0n;
   }
   this.cues.push(new Sound(Cue.SpeechStop));
-  this.pan = point();
   this.cancelPointer();
   this.renderer.scene().opacity(0);
   this.atlas = new MapEditor(this.town.map(), this.editorServices.mapPreview(), this.editorServices.files);
@@ -88,34 +86,26 @@ export function startMap(this: GameEditorsApp, map: WorldMap): void {
   this.traffic = new Traffic(seed);
   this.renderer.invalidateMap();
   this.speakers.clear();
-  this.chosen = this.town
-    .people()
-    .filter(isPlayerResident)
-    .map((person) => person.id);
+  ensureOdin(this.town);
+  this.scenePick = -1;
   const at = project(this.town.map().camp().x, this.town.map().camp().y);
   this.camera = new Camera(at.x, at.y, Math.fround(1.4));
   this.dismissBuildDrawer();
   this.tool = Tool.Select;
   this.speed = 1;
   this.paused = false;
-  this.pending = Order.None;
-  this.card = -1;
-  this.selected = this.selectedDungeon = this.selectedTree = this.selectedRock = this.selectedAnimal = -1;
-  this.selectedTreeInstance = -1;
+  this.selected = -1;
   this.hoveredWorldTarget = null;
   this.workQueue = [];
-  this.stoppedWork.clear();
   this.workSerial = 0n;
   this.lastDispatch = -1;
   this.globalCard = -1;
-  this.pan = point();
   this.mouse = point(-1, -1);
   this.cursor = point(-1, -1);
   this.roadStroke = [];
   this.roadPress = null;
   this.roadMoved = false;
   this.outline = [];
-  this.crew = [];
   this.cancelPointer();
   this.notice = this.status = '';
   this.finished = [];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-/** Draw a pasture through the browser, staff it through the inspector and follow an animal inside. */
+/** As Odin: draw a pasture beside him, open its shelter with Act, staff it in the inspector and follow an animal inside. */
 export async function checkPasture(browser, url, output, touch) {
   const width = 1080, height = 760;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: touch });
@@ -11,14 +11,15 @@ export async function checkPasture(browser, url, output, touch) {
     const plot = await page.evaluate(async ({ width, height, touch }) => {
       const [{ initializeWebCanvas }, { loadNativeFonts }, { BrowserFiles }, { createNativeServices },
         { BrowserHost }, { defaultLaunchOptions }, { setGuidePreference }, { Structure }, { Building }, { Tool },
-        { AnimalKind, Monster }, { point, project, centroid, distance, contains }, { pastureGate }] = await Promise.all([
+        { AnimalKind, Monster }, { point, project, centroid, distance, contains }, { pastureGate }, { odinOf, createFirstPeople }, { actInReach }] = await Promise.all([
         import('/apps/web/src/native/startup-canvas.ts'), import('/packages/native-ui/src/index.ts'),
         import('/apps/web/src/native/browser-files.ts'), import('/apps/web/src/native/bootstrap.ts'),
         import('/apps/web/src/native/browser-host.ts'), import('/apps/web/src/native/application-contracts.ts'),
         import('/apps/web/src/native/guide-preferences.ts'), import('/packages/engine/src/building-catalog.ts'),
         import('/packages/engine/src/town-models.ts'), import('/packages/engine/src/game-tools.ts'),
         import('/packages/engine/src/person.ts'), import('/packages/engine/src/geometry.ts'),
-        import('/packages/engine/src/pasture-roaming.ts'),
+        import('/packages/engine/src/pasture-roaming.ts'), import('/packages/engine/src/odin-player.ts'),
+        import('/packages/engine/src/odin-act.ts'),
       ]);
       setGuidePreference('cards', false);
       setGuidePreference('focus', false);
@@ -28,7 +29,16 @@ export async function checkPasture(browser, url, output, touch) {
       const fonts = await loadNativeFonts(tvg), files = await BrowserFiles.open('pasture-validation');
       const app = createNativeServices(tvg, fonts, files).createApplication({ ...defaultLaunchOptions(), world: 'Random', seed: 5 });
       const host = new BrowserHost(element, tvg, app, { autoStart: false, devicePixelRatio: false });
-      const game = app.game, town = game.town, origin = town.map().camp();
+      const game = app.game, town = game.town, origin = town.map().camp(), odin = odinOf(town);
+      // A launched game begins with Odin alone: the rite of the two trees is covered by odin-walk.browser.mjs.
+      if (!odin || !createFirstPeople(town)) throw new Error('The launched game has no Odin to give the first two life');
+      const stand = at => {
+        odin.position = town.grid.nearestWalkable(at);
+        const eye = project(odin.position.x, odin.position.y);
+        // The view rests where it follows Odin, so no frame moves it under the pointer.
+        Object.assign(game.camera, { x: eye.x, y: eye.y - 32, zoom: 1.6 });
+        game.invalidatePresentation();
+      };
       const kind = touch ? Structure.Cowshed : Structure.ChickenCoop;
       const camp = new Building(0, Structure.Camp, origin, 0, 0);
       town.placed.push(camp);
@@ -56,12 +66,21 @@ export async function checkPasture(browser, url, output, touch) {
         if (touch) outline.splice(2, 1, point(x+6,y+2), point(x+4,y+4));
         const layout = town.pastureLayout(kind, outline);
         if (!layout.check.ok) continue;
-        const focus = centroid(outline), at = project(focus.x, focus.y);
-        Object.assign(game.camera, { x: at.x, y: at.y, zoom: 1.6 });
-        game.invalidatePresentation();
+        // The first corner must be within Odin's reach: he stands in the middle of the plot.
+        stand(centroid(outline));
         frame(4);
         window.pasture = {
-          frame, game, town, kind,
+          frame, game, town, kind, odin, stand,
+          /** Odin beside the shelter, where it and not the camp is the nearest thing to act on. */
+          standByPen() {
+            const pen = this.pen(), door = pen.door();
+            for (const radius of [0.8, 1.2, 1.6, 2.2]) for (let turn = 0; turn < 16; turn++) {
+              stand(point(door.x + Math.cos(turn * Math.PI / 8) * radius, door.y + Math.sin(turn * Math.PI / 8) * radius));
+              const act = actInReach(town);
+              if (act?.kind === 'open' && act.id === pen.id && distance(odin.position, door) > 0.4) return;
+            }
+            throw new Error('Nowhere beside the shelter is it the nearest thing to open');
+          },
           pen: () => town.buildings().find(b => b.kind === kind),
           grass() {
             const pen = this.pen();
@@ -88,6 +107,7 @@ export async function checkPasture(browser, url, output, touch) {
               p.position = { ...gate };
               p.food = p.hydration = p.rest = 1;
             }
+            stand(pen.door());
             return town.animals[0].id;
           },
           follow(id) {
@@ -142,11 +162,52 @@ export async function checkPasture(browser, url, output, touch) {
       const id = pasture.stockForTest();
       for (let i = 0; i < 100; ++i) pasture.town.advance(0.1);
       if (pasture.town.creature(id).pen >= 0) throw new Error('An unstaffed pasture took an animal');
-      pasture.game.selectBuilding(pasture.pen().id);
+      // Free hands wait at the door and Odin a step from it: the worker button takes the nearest idle one.
+      const door = pasture.pen().door();
+      for (const p of pasture.town.folk) {
+        if (p === pasture.odin) continue;
+        pasture.town.orderStop([p.id]);
+        p.position = { ...door };
+      }
+      pasture.standByPen();
       pasture.frame(10);
       return id;
     });
-    const button = await page.evaluate(() => pasture.game.context.controls.find(c => c.id === 'workers-more' && c.enabled)?.bounds);
+    const control = id => page.evaluate(id => pasture.game.context.controls.find(c => c.id === id && c.enabled)?.bounds, id);
+    if (touch) {
+      // The dock settles in wall time.
+      let act;
+      for (let i = 0; i < 40 && !(act = await control('odin/act')); i++) {
+        await page.waitForTimeout(100);
+        await frame();
+      }
+      assert(act, 'The Act button is shown beside the finished shelter');
+      await page.touchscreen.tap(act.x + act.w / 2, act.y + act.h / 2);
+    } else {
+      // With the pointer on the interface, Act is for the nearest thing in reach, not for what the pointer is on.
+      const clock = await control('speed-toggle');
+      assert(clock, 'The clock is shown');
+      await page.mouse.move(clock.x + clock.w / 2, clock.y + clock.h / 2);
+      await frame();
+      await page.keyboard.press('e');
+    }
+    await frame();
+    const opened = await page.evaluate(async () => {
+      const { actInReach } = await import('/packages/engine/src/odin-act.ts');
+      const pen = pasture.pen(), act = actInReach(pasture.town);
+      return { open: pasture.game.selected === pen.id, pen: pen.id, act, odin: pasture.odin.position, door: pen.door(), task: pasture.odin.task, roster: pasture.game.rosterOpen };
+    });
+    assert(opened.open, 'Act beside the finished shelter opens its inspector: ' + JSON.stringify(opened));
+    // The inspector unfolds in wall time: its button is pressed where it comes to rest.
+    let button, rest = '';
+    for (let i = 0; i < 60; i++) {
+      button = await control('workers-more');
+      const now = JSON.stringify(button);
+      if (button?.w >= 26 && now === rest) break;
+      rest = now;
+      await page.waitForTimeout(100);
+      await frame();
+    }
     assert(button, 'The shelter inspector has an enabled worker assignment button');
     const x = button.x + button.w / 2, y = button.y + button.h / 2;
     if (touch) await page.touchscreen.tap(x, y);
@@ -156,25 +217,16 @@ export async function checkPasture(browser, url, output, touch) {
     const result = await page.evaluate(id => pasture.follow(id), id);
     assert(result.housed === 3 && result.inside && result.range > 0.5 && result.picked, JSON.stringify(result));
     const grass = await page.evaluate(() => {
-      pasture.game.selectPeople([]);
+      pasture.game.selected = -1;
+      pasture.stand(pasture.pen().door());
       pasture.frame(8);
       return pasture.grass();
     });
     if (touch) await page.touchscreen.tap(grass.x, grass.y);
     else await page.mouse.click(grass.x, grass.y);
     await frame();
-    assert(await page.evaluate(() => pasture.game.selected === pasture.pen().id), 'Selecting grass opens its shelter');
+    assert(await page.evaluate(() => pasture.game.selected === pasture.pen().id), 'A press on the grass is an Act on its shelter: Odin, at its door, opens it');
     await page.screenshot({ path: `${output}/${touch ? 'cowshed' : 'coop'}-pasture.png` });
-    if (!touch) {
-      const spot = await page.evaluate(() => {
-        pasture.game.selectPeople([pasture.town.folk.find(p => p.job < 0).id]);
-        pasture.frame(8);
-        return pasture.grass();
-      });
-      await page.mouse.click(spot.x, spot.y, { button: 'right' });
-      await frame();
-      assert.equal(await page.evaluate(() => pasture.pen().workers), 2, 'A selected settler takes the job from the pasture');
-    }
     assert.deepEqual(errors, []);
     return { capacity: plot.capacity, distance: result.range };
   } finally {

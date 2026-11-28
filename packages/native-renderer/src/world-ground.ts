@@ -1,3 +1,4 @@
+import { palette, mixTone } from '../../content/src/midgard-palette';
 import {
   project,
   unproject,
@@ -171,14 +172,14 @@ export function paintOrnaments(s: WorldRendererState, map: WorldMap, climate: Re
         blooms[color].appendCircle(b.x, f32(b.y - 1), f32(1.6), f32(1.1));
       }
     }
-  fill(cracks, [117, 96, 106, 170]);
+  fill(cracks, opaque(palette.wild.shade, 170));
   s.groundCover.add(cracks);
-  if (map.deepSnow.size) s.groundCover.add(drifts.fill(224, 233, 229));
+  if (map.deepSnow.size) s.groundCover.add(drifts.fill(...palette.snow.lit));
   const flowers: Rgb[] = [
-    [226, 120, 150],
-    [236, 206, 90],
-    [236, 236, 226],
-    [170, 130, 226],
+    palette.heather.lit,
+    palette.bannerGold.lit,
+    palette.limewash.lit,
+    mixTone(palette.heather.lit, palette.woad.lit, 0.5),
   ];
   for (let i = 0; i < 4; i++) {
     fill(blooms[i], opaque(flowers[i]));
@@ -207,14 +208,14 @@ export function buildPreview(s: WorldRendererState, preview: Preview): void {
   if (preview.kind === PreviewKind.None) return;
   const layer = isoLayer();
   s.overlay.add(layer);
-  const tint = preview.valid ? ([120, 210, 140, 90] as const) : ([230, 84, 70, 100] as const),
+  const tint = preview.valid ? ([...palette.moss.lit, 110] as const) : ([...palette.madder.lit, 120] as const),
     k = f32(1 / preview.zoom);
   if (preview.road.length) {
     roadStrokes(
       layer,
       [preview.road],
       preview.kind === PreviewKind.Clear ? 200 : 150,
-      preview.kind === PreviewKind.Clear ? [150, 60, 50] : [88, 72, 52],
+      preview.kind === PreviewKind.Clear ? palette.madder.shade : palette.soil.shade,
     );
     if (preview.kind === PreviewKind.Road) {
       const spine = new ShapeNode();
@@ -240,7 +241,7 @@ export function buildPreview(s: WorldRendererState, preview: Preview): void {
       for (let i = 0; i < preview.outline.length; i++) {
         const p = project(preview.outline[i].x, preview.outline[i].y),
           radius = f32((i === 0 && !preview.closed && preview.active === 0 ? f32(5.5) : f32(3.6)) * k),
-          knob = ellipse(p, radius, radius, [240, 232, 214, 255])
+          knob = ellipse(p, radius, radius, [...palette.limewash.lit, 255])
             .strokeWidth(f32(f32(1.4) * k))
             .strokeFill(20, 16, 12);
         s.overlay.add(knob);

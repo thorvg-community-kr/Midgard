@@ -8,6 +8,7 @@ import rows from '../data/settlement-goals.json';
 import { belongsToFaction } from './faction';
 import { f32 } from './numeric';
 import { sealProgress } from './gate-seals';
+import { treeBornGame } from './sprouts';
 import { Activity, Calling, Role, type Person } from './person';
 import { carriedTools, equippedItem, itemSpec, madeFrom, productItem, roadShovel, upgradeCost } from './equipment';
 import { stationLevel } from './craft-stations';
@@ -46,6 +47,8 @@ export enum GoalKind {
   Equip,
   /** A craft station of kind `building` raised to level `count`. */
   Station,
+  /** A deed of a tree-born game, kept in `town.told` under the goal's `told`. */
+  Told,
 }
 /** Core is one ordered chain; the others advance side by side in any order. */
 export enum GoalBranch {
@@ -89,6 +92,11 @@ export interface SettlementGoal {
   /** Item ids a `GoalKind.Craft` goal accepts; empty for other kinds. */
   items: readonly string[];
   branch: GoalBranch;
+  /** True for the goals of a tree-born game; the others are the goals of a game with residents. */
+  treeBorn: boolean;
+  /** The entry of `town.told` a `GoalKind.Told` goal waits for, and the line shown once it is there. */
+  told: string;
+  done: string;
 }
 const itemIds = (ids: readonly string[] | undefined): string[] =>
   (ids ?? []).map((id) => {
@@ -105,7 +113,17 @@ const goals: SettlementGoal[] = rows.map((row) => ({
   deed: row.deed ? deedKey(row.deed) : '',
   items: itemIds('items' in row ? row.items : undefined),
   branch: GoalBranch[row.branch as keyof typeof GoalBranch],
+  treeBorn: 'game' in row && row.game === 'TreeBorn',
+  told: ('told' in row && row.told) || '',
+  done: ('done' in row && row.done) || '',
 }));
+/** The goals of the kind of game this town is. */
+export const goalOfGame = (town: Town): ((goal: SettlementGoal) => boolean) => {
+  const treeBorn = treeBornGame(town);
+  return (goal) => goal.treeBorn === treeBorn;
+};
+/** How many must stand with Odin at the cave for the quest that leads a band there. */
+export const marchBand = (): number => goals.find((goal) => goal.told === 'odin-band-at-cave')?.count ?? 6;
 const ownResidents = (town: Town): Person[] =>
   town.folk.filter((p) => p.role === Role.Resident && p.faction === town.controlFaction && p.health > 0);
 /** How many of `ids` some living resident owns. */
@@ -144,6 +162,8 @@ export function scoutPoint(town: Town, from: Point): Point | null {
         at = point(from.x + radius * Math.cos(angle), from.y + radius * Math.sin(angle));
       if (!town.map().inside(at) || town.map().revealed(at)) continue;
       const step = town.grid.nearestWalkable(at);
+      // Whoever stands there must see new ground: a spot just inside what is seen opens nothing.
+      if (town.map().revealedWithin(step, 3.5)) continue;
       if (town.grid.path(from, step).length) return step;
     }
   return null;
@@ -191,9 +211,23 @@ interface UnlockRule {
   remembrance: boolean;
 }
 const raidBeaten: [DeedKey, number, string] = ['raidsRepelled', 1, 'Beat off a raid'],
-  floorCleared: [DeedKey, number, string] = ['floors', 1, 'Seal a dungeon'],
-  gateSealed: [DeedKey, number, string] = ['seals', 1, 'Seal a gate'];
-function unlockRule(kind: Structure): UnlockRule {
+  floorCleared: [DeedKey, number, string] = ['floors', 1, 'Purify a dungeon'],
+  gateSealed: [DeedKey, number, string] = ['seals', 1, 'Purify a dungeon'];
+/** What only served individual residents: not offered in a tree-born game, and no quest of it asks for one. */
+const residentsOnly = new Set([
+  // Births, guests and lodging.
+  Structure.Shrine, Structure.Hostel, Structure.Inn, Structure.GrandInn, Structure.MarketStalls, Structure.MarketHall,
+  Structure.Bazaar, Structure.Portal,
+  // Water, drink, faith, healing, training.
+  Structure.Well, Structure.Tavern, Structure.Chapel, Structure.Apothecary, Structure.Guild, Structure.GuildHall,
+  Structure.TrainingYard, Structure.MageTower, Structure.Runestone,
+  // Food: the tree children do not eat.
+  Structure.Farm, Structure.Granary, Structure.ChickenCoop, Structure.Cowshed,
+  // The old armorer makes nothing.
+  Structure.Armorer,
+]);
+export const hiddenFromTreeBorn = (kind: Structure): boolean => residentsOnly.has(kind);
+function unlockRule(kind: Structure, treeBorn = false): UnlockRule {
   const rule: UnlockRule = { after: [Structure.Camp], deeds: [], population: 0, road: false, remembrance: false };
   const set = (after: Structure[], population = 0, deeds: [DeedKey, number, string][] = []): UnlockRule => {
     rule.after = after;
@@ -201,6 +235,29 @@ function unlockRule(kind: Structure): UnlockRule {
     rule.deeds = deeds;
     return rule;
   };
+  // A tree-born game opens one thing a step too: the tent and the tower come with their quests, the yards after them.
+  if (treeBorn)
+    switch (kind) {
+      case Structure.Workbench:
+        return set([Structure.Tent]);
+      case Structure.Weaponsmith:
+        return set([Structure.Workbench]);
+      case Structure.Watchtower:
+        return set([Structure.Tent]);
+      case Structure.Torch:
+        return set([Structure.Tent]);
+      case Structure.Lumberyard:
+        rule.road = true;
+        return set([Structure.Watchtower]);
+      case Structure.Quarry:
+        rule.road = true;
+        return set([Structure.Lumberyard]);
+      case Structure.Storehouse:
+        return set([Structure.Quarry]);
+      // Iron comes with the first place purified: its hoard brings ore, and the foundry smelts it.
+      case Structure.Foundry:
+        return set([Structure.Weaponsmith], 0, [['seals', 1, 'Purify a dungeon']]);
+    }
   switch (kind) {
     case Structure.Camp:
       return set([]);
@@ -269,13 +326,15 @@ function unlockRule(kind: Structure): UnlockRule {
  * The founding quests bring their buildings and tools into the build menu one at a time: each stays out until
  * its quest is the current one. What the settlement already has, built or staked out, is known all the same.
  */
-const introductions = new Map<Structure, number>();
+const introductions = [new Map<Structure, number>(), new Map<Structure, number>()];
 goals.forEach((goal, index) => {
   // A farm is laid out as a field with its farmhouse: that quest brings the farmhouse.
+  // A quest of a deed done at a station names the station: it brings it.
   const brings =
-    goal.kind === GoalKind.Building || (goal.kind === GoalKind.Field && goal.building !== Structure.Count);
-  if (goal.branch === GoalBranch.Core && brings && !introductions.has(goal.building))
-    introductions.set(goal.building, index);
+      goal.kind === GoalKind.Building ||
+      ((goal.kind === GoalKind.Field || goal.kind === GoalKind.Told) && goal.building !== Structure.Count),
+    known = introductions[Number(goal.treeBorn)];
+  if (goal.branch === GoalBranch.Core && brings && !known.has(goal.building)) known.set(goal.building, index);
 });
 function questReached(town: Town, index: number): boolean {
   if (index < 0) return true;
@@ -286,22 +345,24 @@ const staked = (town: Town, kind: Structure): boolean =>
   town.buildings().some((b) => b.kind === kind && belongsToFaction(b, town.controlFaction));
 function introduction(town: Town, kind: Structure): UnlockRequirement | null {
   // A shore that lost its only shovel, including an older settlement, can make a replacement.
-  if (kind === Structure.Workbench && completedFacility(town, Structure.Camp)) {
+  if (kind === Structure.Workbench && completedFacility(town, Structure.Camp) && !treeBornGame(town)) {
     const residents = ownResidents(town);
     if (residents.length && !residents.some(roadShovel)) return null;
   }
   if (kind === Structure.Well && [Structure.Farm, Structure.ChickenCoop, Structure.Cowshed].some(
     producer => completedFacility(town, producer),
   )) return null;
-  const index = introductions.get(kind) ?? -1;
+  const index = introductions[Number(treeBornGame(town))].get(kind) ?? -1;
   if (index < 0 || questReached(town, index) || completedFacility(town, kind) || staked(town, kind)) return null;
   return { text: `Reach the quest "${goals[index].title}"`, done: false };
 }
 /** Every condition for placing `kind`, in the order `buildingUnlock` checks them. */
 export function unlockRequirements(town: Town, kind: Structure): UnlockRequirement[] {
-  const rule = unlockRule(kind),
+  const treeBorn = treeBornGame(town),
+    rule = unlockRule(kind, treeBorn),
     out: UnlockRequirement[] = [];
   if (kind === Structure.Camp) return out;
+  if (treeBorn && residentsOnly.has(kind)) return [{ text: 'Not for the tree children', done: false }];
   const quest = introduction(town, kind);
   if (quest) out.push(quest);
   const facility = (stage: Structure): void => {
@@ -318,7 +379,11 @@ export function unlockRequirements(town: Town, kind: Structure): UnlockRequireme
   if (cost.cutStone) facility(Structure.Stoneworks);
   const population = Math.max(rule.population, structureSpec(kind).requiredPopulation);
   if (population)
-    out.push({ text: 'Needs ' + population + ' residents', done: town.population() >= population, residents: population });
+    out.push({
+      text: 'Needs ' + population + (treeBorn ? ' tree children' : ' residents'),
+      done: town.population() >= population,
+      residents: population,
+    });
   return out;
 }
 export function buildingUnlock(town: Town, kind: Structure): Unlock {
@@ -345,7 +410,11 @@ export function toolAvailable(town: Town, tool: Tool): boolean {
   if (kind !== undefined) return buildingUnlock(town, kind).available;
   return toolNeeds(town, tool).every((need) => need.done);
 }
-export const settlementGoals = (): readonly SettlementGoal[] => goals;
+/** The goals of a game with residents. They stand first in `everyGoal`, so an index into either means the same goal. */
+const residentGoals: readonly SettlementGoal[] = goals.filter((goal) => !goal.treeBorn);
+export const settlementGoals = (): readonly SettlementGoal[] => residentGoals;
+/** The goals of both kinds of game; `currentGoal` gives an index into this list. */
+export const everyGoal = (): readonly SettlementGoal[] => goals;
 export function goalComplete(town: Town, goal: SettlementGoal): boolean {
   switch (goal.kind) {
     case GoalKind.Building:
@@ -370,6 +439,8 @@ export function goalComplete(town: Town, goal: SettlementGoal): boolean {
       return residentsEquipped(town) >= goal.count || lessonPassed(town, goal);
     case GoalKind.Station:
       return stationLevelReached(town, goal.building) >= goal.count;
+    case GoalKind.Told:
+      return town.told.includes(goal.told);
     default:
       return false;
   }
@@ -378,7 +449,7 @@ export function goalComplete(town: Town, goal: SettlementGoal): boolean {
 function lessonPassed(town: Town, goal: SettlementGoal): boolean {
   return goals
     .slice(goals.indexOf(goal) + 1)
-    .some((later) => later.branch === goal.branch && later.kind === GoalKind.Building && completedFacility(town, later.building));
+    .some((later) => later.treeBorn === goal.treeBorn && later.branch === goal.branch && later.kind === GoalKind.Building && completedFacility(town, later.building));
 }
 /** A goal's progress for display: `have` of `need`, and a ready line such as "1 / 3 raids beaten off". */
 export interface GoalProgress {
@@ -407,7 +478,7 @@ const deedLabel = (deed: DeedKey, have: number, need: number): string => {
     case 'floors':
       return `${have} / ${need} floors cleared`;
     case 'seals':
-      return `${have} / ${need} gates sealed`;
+      return `${have} / ${need} places purified`;
   }
 };
 export function goalProgress(town: Town, goal: SettlementGoal): GoalProgress {
@@ -438,7 +509,7 @@ export function goalProgress(town: Town, goal: SettlementGoal): GoalProgress {
     case GoalKind.Population: {
       const current = town.population();
       const have = goal.branch === GoalBranch.Core && lessonPassed(town, goal) ? Math.max(goal.count, current) : current;
-      return { have, need: goal.count, label: `${have} / ${goal.count} residents` };
+      return { have, need: goal.count, label: `${have} / ${goal.count} ${goal.treeBorn ? 'tree children' : 'residents'}` };
     }
     case GoalKind.Floor:
       return progressOfDeed(town, 'floors', goal.count);
@@ -455,6 +526,12 @@ export function goalProgress(town: Town, goal: SettlementGoal): GoalProgress {
     case GoalKind.Equip: {
       const have = lessonPassed(town, goal) ? Math.max(goal.count, residentsEquipped(town)) : residentsEquipped(town);
       return { have, need: goal.count, label: `${have} / ${goal.count} residents with a tool or a weapon` };
+    }
+    case GoalKind.Told: {
+      if (goalComplete(town, goal)) return { have: goal.count, need: goal.count, label: goal.done };
+      // The band that follows Odin is the one count such a deed shows on the way.
+      const band = goal.told === 'odin-band-at-cave' ? Math.min(goal.count, town.band.members.length) : 0;
+      return { have: band, need: goal.count, label: goal.count > 1 ? `${band} / ${goal.count} follow you` : '' };
     }
     case GoalKind.Station: {
       const have = stationLevelReached(town, goal.building),
@@ -512,5 +589,6 @@ function progressOfDeed(town: Town, deed: DeedKey, need: number): GoalProgress {
 }
 /** Index of the first unfinished goal on a branch, or -1 when the branch is done. */
 export function currentGoal(town: Town, branch: GoalBranch): number {
-  return goals.findIndex((goal) => goal.branch === branch && !goalComplete(town, goal));
+  const mine = goalOfGame(town);
+  return goals.findIndex((goal) => goal.branch === branch && mine(goal) && !goalComplete(town, goal));
 }

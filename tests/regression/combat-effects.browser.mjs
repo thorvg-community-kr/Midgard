@@ -78,7 +78,7 @@ try {
       renderer = new WorldRenderer(tvg),
       traffic = new Traffic(),
       preview = new Preview(),
-      game = { camera: new Camera(0, 0, 3), chosen: [] };
+      game = { camera: new Camera(0, 0, 3) };
     // Noon, so the shapes are judged in daylight.
     const day = 600;
     town.time = Math.ceil(town.time / day) * day + day * 0.5;
@@ -200,7 +200,7 @@ try {
         now += dt;
         town.scout?.(base.x, base.y, 12);
         const start = performance.now();
-        renderer.update(town, traffic, game.camera, 1280, 800, now, preview, game.chosen);
+        renderer.update(town, traffic, game.camera, 1280, 800, now, preview, []);
         const mid = performance.now();
         canvas.update().render();
         return { update: mid - start, render: performance.now() - mid };
@@ -263,7 +263,6 @@ try {
       (rank, i) => monster(i * 1.1 - 0.6, -i * 1.1 + 0.6, rank),
     );
     combatProbe.look(1.2, -0.2, 2.2);
-    combatProbe.game.chosen = [hero.id];
     combatProbe.frame();
     for (const [i, m] of ranks.entries()) {
       m.health = 30 * [0.7, 0.5, 0.35, 0.6][i];
@@ -665,7 +664,6 @@ try {
         monster(0.9, -0.6, MonsterRank.Swarmer);
         resident(0.6, 0.9, Calling.Warrior);
         combatProbe.look(0, 0, 3);
-        combatProbe.game.chosen = [mage.id];
         combatProbe.frame();
         combatProbe.cast('burst', combatProbe.at(0.2, 0.1), mage);
         combatProbe.run(0.5);

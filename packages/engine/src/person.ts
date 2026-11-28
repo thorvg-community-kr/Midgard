@@ -5,13 +5,14 @@ import type { Appearance } from './person-appearance';
 import { backpackSize, emptyEquipment, type ItemStack } from './equipment';
 import { MonsterRank, type AbilityId } from './combat-events';
 import type { StrikeKind } from './skill-catalog';
+import { sproutStats } from './sprout-rules';
 export enum Role { Resident, Guest }
 export enum Calling { Settler, Traveller, Warrior, Ranger, Mage, Cleric, Bard }
-export enum Race { Human, God, Giant }
+export enum Race { Human, God, Giant, /** A small unit Odin made from a tree. */ TreeBorn }
 export enum Activity { Idle, Moving, Holding, Building, Roadwork, Working, Eating, Sleeping, Relaxing, Exploring, Brooding, Arriving, Leaving, Guarding, Fighting, Expedition, Praying, Shopping, Hauling, Felling, Collecting, Mining, Treating, FetchingMaterials, DeliveringMaterials, WaitingMaterials, Drinking, Training, Crafting, /** Struck down and bleeding out; lies still until tended or dead. */ Downed, /** Kneeling by a downed resident (`target` is their id). */ Tending, Herding, GatheringEggs, Milking }
 export enum AnimalKind { Cow, Pig, Chicken, Wolf, Dog, Cat, Count }
 export const callingName = (calling: Calling): string => ['Settler', 'Traveller', 'Warrior', 'Ranger', 'Mage', 'Cleric', 'Bard'][calling] || '';
-export const raceName = (race: Race): string => ['Human', 'God', 'Giant'][race] || '';
+export const raceName = (race: Race): string => ['Human', 'God', 'Giant', 'Tree-born'][race] || '';
 export const activityName = (activity: Activity): string => ['Idle', 'Moving on orders', 'Holding position', 'Building', 'Working on a road', 'Working', 'Eating', 'Resting', 'Relaxing at the tavern', 'Delving the dungeon', 'Brooding', 'Arriving', 'Leaving', 'On watch', 'Fighting', 'On an expedition', 'Praying', 'Buying gear', 'Carrying goods', 'Felling a tree', 'Collecting resources', 'Mining stone', 'Receiving treatment', 'Fetching supplies', 'Delivering materials', 'Waiting for materials', 'Drinking water', 'Training at the guild', 'Crafting equipment', 'Downed', 'Tending the fallen', 'Leading livestock', 'Collecting eggs', 'Collecting milk'][activity] || '';
 export class Monster {
   level = 1;
@@ -108,7 +109,13 @@ export class Person {
   customLook: Appearance | null = null; lookRevision = 0n; entrance = point(); threshold = point(); doorway = 0; faith = Faith.Dawn; past = ''; village = -1; supplyTarget = -1; supplyRoad = false; scheduleAt = 0;
   /** Rest and stress are opposite readings of the same reserve. Gods are always rested. */
   private restReserve = f32(.9);
-  get hasFatigue(): boolean { return this.race !== Race.God; }
+  /** Clock time a tree child was last handed or gave back an item, or -1; not saved. For showing the hand-over. */
+  gearedAt = -1;
+  /** What a tree child was last equipped for (`gearNeed`), or -1 when not yet looked at; not saved. */
+  gearedFor = -1;
+  /** Odin, whose stock a tree child is armed from; not saved. */
+  stockOf: Person | null = null;
+  get hasFatigue(): boolean { return this.race !== Race.God && this.race !== Race.TreeBorn; }
   get rest(): number { return this.hasFatigue ? this.restReserve : 1; }
   set rest(value: number) { this.restReserve = this.hasFatigue ? value : 1; }
   get stress(): number { return 1 - this.rest; }
@@ -133,10 +140,16 @@ export class Person {
   experienceToNextLevel(): number { return experienceForLevel(this.level); }
   /** Experience improves endurance. Weapons and their attribute scaling determine attack. */
   static vitalityPerLevel = 0.2;
-  vitalityMultiplier(): number { return f32(1 + f32(f32(Person.vitalityPerLevel) * (this.level - 1)) + this.birthVitality * 0.08); }
+  vitalityMultiplier(): number {
+    const sprout = sproutStats(this);
+    if (sprout) return f32(sprout.health);
+    return f32(1 + f32(f32(Person.vitalityPerLevel) * (this.level - 1)) + this.birthVitality * 0.08);
+  }
   gainExperience(points: number, includeDowned = false): number {
     const downedSurvivor = includeDowned && this.downedAt >= 0 && this.health > -0.5;
     if (points <= 0 || (this.health <= 0 && !downedSurvivor) || this.level >= Person.maximumLevel) return 0;
+    // The tree-born are flat: they have no levels.
+    if (this.race === Race.TreeBorn) return 0;
     let gained = 0, remaining = this.experience + points;
     while (this.level < Person.maximumLevel && remaining >= this.experienceToNextLevel()) {
       remaining -= this.experienceToNextLevel();
@@ -162,5 +175,5 @@ export function experienceForLevels(start: number, count: number): number {
 }
 export const adventurer = (p: Person): boolean => p.calling === Calling.Warrior || p.calling === Calling.Ranger || p.calling === Calling.Mage || p.calling === Calling.Cleric;
 export interface AnimalCall { serial: bigint; kind: AnimalKind; position: Point; at: number; }
-export enum TreeWorkKind { Chop, Fall, Mine, Shatter, Regrow, Produced, Hammer }
-export interface TreeWorkEvent { serial: bigint; kind: TreeWorkKind; person: number; cell: number; index: number; worker: Point; at: number; wall?: Point; road?: boolean; stoneStage?: number; }
+export enum TreeWorkKind { Chop, Fall, Mine, Shatter, Regrow, Produced, Hammer, /** Odin gave the tree life: it is gone and tree-born stand where it stood. */ Wake }
+export interface TreeWorkEvent { serial: bigint; kind: TreeWorkKind; person: number; cell: number; index: number; worker: Point; at: number; wall?: Point; road?: boolean; stoneStage?: number; /** For `Wake`: how many tree-born the tree became and the tree's species; not saved. */ units?: number; species?: number; }

@@ -1,3 +1,4 @@
+import { isMaterial } from '../../packages/content/src/midgard-palette';
 import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { Building, Field } from '../../packages/engine/src/town-models';
@@ -106,11 +107,11 @@ describe('new buildings', () => {
       expect(asset.id).toBe(id);
       expect(asset.footprint).toBe(structureSpec(Structure[key]).size);
       expect(asset.variants).toHaveLength(1);
-      // The building art is lineless: the shaded side is the lit colour pulled toward dusk indigo.
-      for (const block of BUILDING_ASSETS[key].variants[0].blocks)
-        block.wallLit.forEach((lit, i) =>
-          expect(Math.abs(block.wallShade[i] - (lit * 0.68 + [46, 44, 84][i] * 0.32))).toBeLessThanOrEqual(1),
-        );
+      // The building art names materials of the one palette: no colour is written in an asset.
+      for (const block of BUILDING_ASSETS[key].variants[0].blocks) {
+        expect(isMaterial(block.wallMaterial) && isMaterial(block.roofMaterial)).toBe(true);
+        expect(Object.keys(block).some((field) => /Lit|Shade|glass/.test(field))).toBe(false);
+      }
     }
   });
   it('rejects removed and unknown tools and building commands', () => {
@@ -284,7 +285,7 @@ describe('unlocks by deeds', () => {
     for (const kind of [Structure.Sawmill, Structure.Stoneworks]) facility(town, kind);
     const smith = facility(town, Structure.Weaponsmith);
     smith.variant = levelVariant(2);
-    expect(town.stationNeeds(smith.id).find((r) => !r.done)?.text).toBe('Seal a dungeon');
+    expect(town.stationNeeds(smith.id).find((r) => !r.done)?.text).toBe('Purify a dungeon');
     town.depth = town.map().dungeons().map((_, i) => (i === gate ? 1 : 0));
     expect(town.stationNeeds(smith.id).every((r) => r.done)).toBe(true);
     // The armorer is no longer built.
@@ -388,7 +389,7 @@ describe('unlocks by deeds', () => {
     residents(town, 30);
     for (const kind of [Structure.MageTower, Structure.Guild, Structure.Sawmill, Structure.Stoneworks])
       facility(town, kind);
-    expect(buildingUnlock(town, Structure.Portal).reason).toBe('Seal a gate');
+    expect(buildingUnlock(town, Structure.Portal).reason).toBe('Purify a dungeon');
     town.depth = town.map().dungeons().map((_, i) => (i === gate ? sealFloors : 0));
     expect(buildingUnlock(town, Structure.Portal).available).toBe(true);
   });
@@ -636,10 +637,10 @@ describe('quests that follow the combat loop', () => {
       'Slay a dungeon guardian',
       'Revive a downed ally',
       'Raise a runestone',
-      'Seal a gate',
+      'Purify a dungeon',
       'Reach 30 residents',
       'Build a portal',
-      'Seal every gate',
+      "Lay Ymir's thought to rest",
     ]);
     // Every building goal is reachable: its own unlock never needs a goal further down the same branch.
     for (const branch of [GoalBranch.Arms, GoalBranch.Faith, GoalBranch.Saga]) {
@@ -668,7 +669,7 @@ describe('quests that follow the combat loop', () => {
     expect(deedCount(town, 'floors')).toBe(2);
     expect(deedCount(town, 'seals')).toBe(0);
     const every = goals.at(-1)!;
-    expect(goalProgress(town, every).label).toMatch(/^0 \/ \d+ gates sealed$/);
+    expect(goalProgress(town, every).label).toMatch(/^0 \/ \d+ places purified$/);
     const portal = goals.find((g) => g.building === Structure.Portal)!;
     expect(goalProgress(town, portal)).toEqual({ have: 0, need: 1, label: '' });
     facility(town, Structure.Portal).progress = 0.2;

@@ -3,6 +3,8 @@ export * from './effect-manager';
 export * from './music-director';
 export * from './sound-library';
 export * from './spoken-voice';
+export * from './tone-voice';
+export * from './voice-volume';
 export * from './person-speech';
 export * from './music-score';
 export * from './sound-board';

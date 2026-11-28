@@ -35,7 +35,7 @@ describe('discovering Fire Mountain', () => {
   it('lets a founder discover the volcano on foot from the founding shore', () => {
     const town = new Town(world), map = town.map(), heart = map.volcano()!.center(),
       founder = town.people()[0], approach = point(136.5, 114.5);
-    town.awaiting = true;
+    town.unfounded = true;
     expect(map.revealed(heart)).toBe(false);
     expect(town.grid.path(founder.position, heart)).toHaveLength(0);
     town.orderMove([founder.id], approach);
@@ -64,7 +64,7 @@ describe('discovering Fire Mountain', () => {
     const town = new Town(world), map = town.map(), heart = map.volcano()!.center(),
       perch = point(136.35, 109.75);
     expect(town.grid.walkable(perch)).toBe(true);
-    town.awaiting = true;
+    town.unfounded = true;
     town.people()[0].position = perch;
     town.editHour(0);
     town.advance(0.05);

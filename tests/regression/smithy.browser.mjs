@@ -156,11 +156,7 @@ async function open(width, height, { mobile = false, korean = false } = {}) {
           const p = project(at.x, at.y);
           game.camera = new Camera(p.x, p.y, scale);
         },
-        open(stationId, from = null) {
-          if (from !== null) {
-            game.selectPeople([from]);
-            this.frames(2);
-          }
+        open(stationId) {
           game.selectBuilding(stationId);
           this.lookAt(town.building(stationId).center);
           this.frames(8);
@@ -249,17 +245,17 @@ try {
   const [a, b] = await page.evaluate(() => probe.founders());
   const smith = await page.evaluate(() => probe.place('Weaponsmith'));
   assert(smith >= 0, 'a smithy stands');
-  await page.evaluate((id) => probe.open(id, null), smith);
+  await page.evaluate((id) => probe.open(id), smith);
   await shot('01-smithy-level-1', 'A new smithy: level 1 lists the wooden weapons it can make now, and nothing of stone or iron.');
   const listed = (await controls()).map((c) => c.id).filter((id) => /^station-(craft|upgrade)-[a-z]/.test(id));
   assert.deepEqual(
     listed,
-    ['wooden-sword', 'wooden-club'].map((id) => `station-craft-${id}`),
+    ['wooden-sword', 'wooden-club', 'bone-sword'].map((id) => `station-craft-${id}`),
     'a founding smithy lists the weapons available before the training yard, watchtower and mage tower',
   );
 
-  // 2. The station picks who gets an item: selecting a resident first changes nothing it lists.
-  await page.evaluate(([smith, b]) => probe.open(smith, b), [smith, b]);
+  // 2. The station picks who gets an item.
+  await page.evaluate(([smith, b]) => probe.open(smith), [smith, b]);
   const sent = (station) => page.evaluate((station) => probe.sent(station), station);
   assert(!(await controls()).some((c) => c.id.startsWith('station-crafter-')), 'no crafter selector');
   await shot('02-station-names-receiver', 'Each row names who gets the item: the nearest resident who has none. There is no crafter to pick.');
@@ -306,7 +302,7 @@ try {
   await shot('05-bench-level-2', 'Workbench level 2: the sickle and the knife are new on the list; iron is not listed yet.');
 
   // 5. Raise the smithy: it needs a quarry and four residents first.
-  await page.evaluate(([smith, b]) => probe.open(smith, b), [smith, b]);
+  await page.evaluate(([smith, b]) => probe.open(smith), [smith, b]);
   await shot('06-smithy-needs', 'The smithy asks for a quarry and more residents before stone.');
   await page.evaluate(() => {
     const t = probe.town,
@@ -332,7 +328,7 @@ try {
       t.changes++;
     });
   }
-  await page.evaluate(([smith, b]) => probe.open(smith, b), [smith, b]);
+  await page.evaluate(([smith, b]) => probe.open(smith), [smith, b]);
   await click(`station-upgrade-${smith}`);
   const smithRaiser = await sent(smith);
   assert(smithRaiser >= 0, 'someone was sent to raise the smithy');
@@ -344,7 +340,7 @@ try {
   await page.evaluate(() => {
     for (const id of probe.founders()) if (!probe.held(id).includes('wooden-sword')) probe.equip(id, ['wooden-sword']);
   });
-  await page.evaluate(([smith, b]) => probe.open(smith, b), [smith, b]);
+  await page.evaluate(([smith, b]) => probe.open(smith), [smith, b]);
   assert(!(await controls()).some((c) => c.id.endsWith('flint-sword')), 'no flint sword for a level 1 wielder');
   await shot('07-waits-for-level', 'Smithy level 2, wielder level 1: the sword row keeps the wooden sword and says the upgrade comes at level 3.');
   // At level 3 the row becomes the flint sword, marked New, as an upgrade of the one in hand.
@@ -375,7 +371,6 @@ try {
       }
     probe.town.editHour(12);
     probe.town.changes++;
-    probe.game.selectPeople([]);
     probe.game.selected = -1;
     return out;
   }, [bench, smith]);
@@ -398,7 +393,6 @@ try {
     t.person(a).level = 3;
     probe.equip(a, ['wooden-club', 'shield', 'studded-armor']);
     t.person(a).activity = probe.Activity.Idle;
-    probe.game.selectPeople([a]);
     probe.game.rosterOpen = true;
     probe.game.rosterTab = 'units';
     probe.game.rosterSelected = 'units:' + a;
@@ -419,7 +413,7 @@ try {
     const id = probe.place('Weaponsmith');
     const [a] = probe.founders();
     probe.equip(a, ['wooden-sword']);
-    probe.open(id, a);
+    probe.open(id);
     return id;
   });
   assert(koSmith >= 0);
@@ -437,23 +431,23 @@ try {
   const [foundry, worker] = await ko.evaluate(() => {
     const id = probe.place('Foundry'), [resident] = probe.founders();
     Object.assign(probe.town.stock(), { ironOre: 4, frostwood: 2, bones: 3, cinderOre: 2, hides: 2 });
-    probe.open(id, resident);
+    probe.open(id);
     return [id, resident];
   });
   assert(foundry >= 0);
   await shot('10a-korean-foundry', 'The foundry lists each ingredient and the village stock in Korean.', ko);
   for (const [id, product] of [['iron-ingot', 'ironIngot'], ['bound-frostwood', 'boundFrostwood'], ['embersteel', 'embersteel']]) {
     await click(`station-craft-${id}`, ko);
-    // The foundry sends its nearest free resident, whoever was selected.
+    // The foundry sends its nearest free resident.
     assert(await ko.evaluate((f) => probe.sent(f) >= 0 && probe.work(probe.sent(f)), foundry));
     assert.equal(await ko.evaluate((k) => probe.town.stock()[k], product), 1);
-    await ko.evaluate(([f, w]) => probe.open(f, w), [foundry, worker]);
+    await ko.evaluate(([f, w]) => probe.open(f), [foundry, worker]);
   }
   assert.deepEqual(await ko.evaluate(() => {
     const { ironIngot, bones, cinderOre, ironOre } = probe.town.stock();
     return [ironIngot, bones, cinderOre, ironOre];
   }), [0, 0, 0, 2]);
-  await ko.evaluate(([s, w]) => probe.open(s, w), [koSmith, worker]);
+  await ko.evaluate(([s, w]) => probe.open(s), [koSmith, worker]);
   await click(`station-group-gear-${koSmith}`, ko);
   await click('station-craft-boots', ko);
   assert(await ko.evaluate((w) => probe.work(w), worker));
@@ -470,7 +464,7 @@ try {
     const id = probe.place('Weaponsmith');
     const [a] = probe.founders();
     probe.equip(a, ['wooden-sword']);
-    probe.open(id, a);
+    probe.open(id);
     return id;
   });
   const fits = await phone.evaluate(() =>
@@ -482,7 +476,7 @@ try {
   const phoneFoundry = await phone.evaluate(() => {
     const id = probe.place('Foundry'), [worker] = probe.founders();
     probe.town.stock().ironOre = 2;
-    probe.open(id, worker);
+    probe.open(id);
     return id;
   });
   assert(phoneFoundry >= 0);
@@ -514,8 +508,12 @@ try {
   await click(`station-group-shields-${station}`, landscape);
   const shieldResident = await landscape.evaluate(id => probe.town.craftOffers(id).find(o => o.item.id === 'shield').who.id, station);
   await checkKoreanStats(landscape, 'shield', shieldResident);
-  await landscape.evaluate(id => { probe.game.selectPeople([id]); probe.frames(8); }, smithResident);
-  await click('unit-workbench', landscape);
+  await landscape.evaluate(async id => {
+    const { openUnitWindow } = await import('/apps/web/src/native/unit-window.ts');
+    openUnitWindow(probe.game, probe.town.person(id));
+    probe.frames(8);
+  }, smithResident);
+  await click('equipment-workbench', landscape);
   await checkKoreanStats(landscape, 'wooden-sword', smithResident);
   await shot('14-landscape-korean-craft', 'The resident can read every stat and place the order.', landscape);
   await landscape.evaluate(async id => {

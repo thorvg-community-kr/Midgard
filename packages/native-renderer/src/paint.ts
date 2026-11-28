@@ -217,6 +217,12 @@ export class SceneNode extends PaintNode {
   readonly type = 'scene' as const;
   children: PaintNode[] = [];
   shade?: Shade;
+  /**
+   * For a long painter's list whose order changes every frame: the band of each child (non-decreasing, below
+   * `count`). The adapter keeps one native scene a band and sends again only the bands whose order changed, since
+   * ThorVG re-prepares whatever is added to a scene. Set together with `children`.
+   */
+  bands?: { count: number; of: number[] };
   /** Dims everything under this scene toward a tone; with nothing, shows it plain again. */
   shaded(shade?: Shade): this {
     if (shade === this.shade) return this;
@@ -226,11 +232,13 @@ export class SceneNode extends PaintNode {
   }
   add(paint: PaintNode): this {
     this.children.push(paint);
+    this.bands = undefined;
     this.version++;
     return this;
   }
   remove(paint?: PaintNode): this {
     this.children = paint ? this.children.filter((child) => child !== paint) : [];
+    this.bands = undefined;
     this.version++;
     return this;
   }
