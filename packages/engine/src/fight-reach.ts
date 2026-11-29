@@ -85,17 +85,11 @@ export function hostileFoe(m: Monster): boolean {
   return (m.raider || m.angry) && (!m.giant() || m.angry);
 }
 /**
- * The nearest foe the band has met: one within the recognition range of a follower (or of a worker that ran to the
- * band), or one striking one. Not Odin's: what he meets on his own acts is his. Only the ground round `middle` is
- * looked at, through the buckets. Null with none.
+ * The nearest foe the band has met: one within the recognition range of a follower, or one striking one. Not Odin's:
+ * what he meets on his own acts is his. Only the ground round `middle` is looked at, through the buckets. Null with none.
  */
 export function bandFoe(town: TownState, middle: Point, members: readonly Person[], leash: number): Monster | null {
   const ours = new Set<Person>(members);
-  // A worker that ran to the band is among them: a foe on its heels is the band's.
-  for (const id of town.behaviour.flights.keys()) {
-    const p = town.person(id);
-    if (p && distance(p.position, middle) <= leash) ours.add(p);
-  }
   let best: Monster | null = null,
     gap = Infinity;
   for (const m of creaturesNear(town, middle, leash + personNoticeMost())) {

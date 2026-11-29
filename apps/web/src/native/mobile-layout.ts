@@ -15,7 +15,8 @@ export function topBarEndButton(width: number, touch: boolean, slot = 0): Rect {
  */
 export function topBarLayout(width: number, touch: boolean): { clock: Rect; settings: Rect; speed: Rect } {
   const size = topBarSize(touch),
-    clockW = touch ? 104 : 150,
+    // The wolf mural at its own width on a desktop (the user, 2026-11-30: "I like the wolf one"); the time alone on touch.
+    clockW = touch ? 104 : Math.max(150, Math.min(300, width - 2 * (topBarInset + size + topBarGap))),
     clock = new Rect(Math.round((width - clockW) / 2), topBarInset, clockW, size);
   return {
     clock,

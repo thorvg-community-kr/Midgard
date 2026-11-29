@@ -237,27 +237,17 @@ export const hudPhrases: Phrases = {
   'Floor {0} *': '{0}층 *',
 
   // Objectives
-  Quests: '퀘스트',
-  'Quests {0}/{1}': '퀘스트 {0}/{1}',
-  'Settlement saga complete': '정착지 사가 완료',
   'Not started': '시작 전',
   'Place {0}': '{0} 배치',
-  'Building location': '건물 위치',
   'Building {0}%': '건설 중 {0}%',
   'Materials: {0}': '자재: {0}',
   '{0}/{1}': '{0}/{1}',
-  'Draw a road': '길 그리기',
   'Laying road {0}%': '길 놓는 중 {0}%',
   '{0} / {1} floors cleared': '돌파한 층 {0} / {1}',
-  'Build housing': '주거 건설',
   'Open the workbench': '작업대 열기',
-  'Scout for stone': '돌 찾으러 정찰',
-  'Scout for trees': '나무 찾으러 정찰',
-  'Nothing left to explore nearby': '가까이에 더 탐험할 곳이 없습니다',
   'No rock in sight': '보이는 바위가 없음',
   'No trees in sight': '보이는 나무가 없음',
   '{0} / {1} residents': '정착민 {0} / {1}',
-  'Explore to discover a gate': '탐험해 관문을 찾으세요',
 
   // Roster
   Guests: '손님',

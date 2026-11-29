@@ -1,4 +1,5 @@
 // Fighting in the player's eyes and ears.
+import { withKey } from './key-words';
 import { translate } from '../../../../packages/localization/src/index';
 import { Rect, Align, ButtonStyle, board, button, tag, type Context, type Color } from '../../../../packages/native-ui/src';
 import { type Monster } from '../../../../packages/engine/src/person';
@@ -219,7 +220,7 @@ function autoPauseBanner(app: GameHudApp, width: number, y: number): number {
     app.combatHud.autoPause = null;
   };
   // The view is Odin's: a roused guardian only asks to go on.
-  button(c, 'auto-pause-resume', new Rect(f32(x + 12), f32(y + h - bh - 8), f32(w - 24), bh), app.touchMode ? 'Resume' : 'Resume (Space)', resume, ButtonStyle.Primary, true, undefined, false, { fontSize: 12 });
+  button(c, 'auto-pause-resume', new Rect(f32(x + 12), f32(y + h - bh - 8), f32(w - 24), bh), withKey(app, 'Resume', 'Space'), resume, ButtonStyle.Primary, true, undefined, false, { fontSize: 12 });
   return f32(y + h + 6);
 }
 /** Top-centre combat overlays for the guardian, the siege clock and the auto-pause banner. */

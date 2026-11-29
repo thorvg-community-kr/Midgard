@@ -36,7 +36,7 @@ function assault(map: WorldMap, tier: number, gear: Gear, size?: number, level?:
   town.placed.push(camp);
   town.nextId = 1;
   town.foundSettlement(0);
-  const gate = gateOrder(town)[tier - 1], site = town.map().dungeons()[gate];
+  const gate = gateOrder(town).find((g) => dungeonChallenge(town, g).tier === tier)!, site = town.map().dungeons()[gate];
   site.discovered = true;
   const challenge = dungeonChallenge(town, gate), mouth = monsterEntrance(site);
   const members = Array.from({ length: size ?? challenge.partySize }, (_, i) => {
@@ -81,7 +81,8 @@ describe('outdoor dungeon campaign difficulty', () => {
   beforeAll(() => { map = WorldMap.generate(5); }, 120000);
 
   // Mixed parties carry the gear available as the settlement grows. They use ordinary orders and automatic skills.
-  const gearByTier: Gear[] = ['stone', 'stone', 'iron', 'iron', 'regional', 'regional', 'regional', 'regional'];
+  // Three tiers of places: the first, the two of the second tier and the last.
+  const gearByTier: Gear[] = ['stone', 'stone', 'iron'];
   it.each(gearByTier.map((gear, i) => [i + 1, gear] as const))(
     'lets the recommended party seal tier %i using %s equipment', (tier, gear) => {
       const r = assault(map, tier, gear);
@@ -98,12 +99,12 @@ describe('outdoor dungeon campaign difficulty', () => {
   );
 
   it('lets the recommended final party clear the defenders on another approach', () => {
-    const r = assault(WorldMap.generate(3), 8, 'regional');
+    const r = assault(WorldMap.generate(3), 3, 'iron');
     expect(r.defenderWaves).toBe(3);
     expect(dungeonStatus(r.town, r.gate).phase).toBe('sealed');
   }, 120000);
 
-  it.each([[1, 4, 4, 'wood'], [8, 40, 13, 'iron']] as const)(
+  it.each([[1, 4, 4, 'wood'], [3, 15, 8, 'stone']] as const)(
     'lets tier %i revive against an understrength party of level %i', (tier, level, size, gear) => {
       const r = assault(map, tier, gear, size, level);
       expect(r.summonedAt).toBeGreaterThan(0);

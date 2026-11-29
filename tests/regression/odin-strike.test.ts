@@ -15,4 +15,15 @@ describe("Odin's blow", () => {
     town.strike(odin, raider);
     expect(raider.health).toBeLessThanOrEqual(0);
   });
+  it('keeps the same level and rank statistics in the stream after three purifications', () => {
+    const town = newOdinTown(11), gates = gateOrder(town);
+    for (const place of gates.slice(0, 3)) town.depth[place] = 3;
+    town.days = 28;
+    const ranks = [MonsterRank.Grunt, MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Spitter];
+    const group = sendRanks(town, gates[3], ranks);
+    expect(group.map(m => [m.level, +m.health.toFixed(3), +m.strength.toFixed(4)])).toEqual([
+      [1, 2.6, 0.05], [1, 4.68, 0.075], [1, 0.34, 0.0322], [1, 0.6, 0.035],
+    ]);
+  });
+
 });

@@ -1,24 +1,32 @@
 // Odin's controls stand in a gentle arc beside him, where his hand is, instead of a dock at the foot of the screen.
 // The user, 2026-11-29: "remove the buttons. The bottom buttons, the bottom UI. Just make the buttons come up to the
 // right of Odin, like an interface, with their shortcut keys, in a slightly curved arc."
+// The user, then (2026-11-30): "No icons: just unify them as white buttons. And delete the F/G buttons, and replace
+// adjusting the units with a slider. And in the UI, Odin's level stats just as text: text without a background."
 //
-// The arc is a segment of a circle round him, from his upper right to his lower right, Act at its middle at the
-// height of his hand; the kinds of tree child stand on a second, smaller arc outside its upper part. It follows where
-// he is drawn (`shownPosition`) at a fixed size on screen, and swings to his left where the right side has no room or
-// would cover the top bar's panels, a site's needs or the edge of the screen. Panels open beside it (`panelBeside`).
-import { Align, EventType, Rect, tag, tone, litPlane, type Color, type Context, type State } from '../../../../packages/native-ui/src';
+// The arc is a column of white buttons bent along a circle round him, from his upper right to his lower right, Act at
+// the height of his hand, his stats as plain text over its head and the share's slider at its foot; the kinds of tree
+// child stand in a column of their own beside it. It follows where he is drawn (`shownPosition`) at a fixed size on
+// screen, and swings to his left where the right side has no room or would cover the top bar's panels, a site's needs
+// or the edge of the screen. Windows open beside it (`panelBeside`), on touch as a sheet at the foot of the screen.
+import { Align, EventType, Rect, tone, litPlane, type Color, type Context, type State } from '../../../../packages/native-ui/src';
+import { palette } from '../../../../packages/content/src/midgard-palette';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { openTypes } from '../../../../packages/engine/src/odin-perks';
+import { sproutsByDuty } from '../../../../packages/engine/src/sprouts';
 import { clamp } from '../../../../packages/engine/src/numeric';
 import type { GameAppState } from './game-app-state';
 import { shownPosition } from './presented-motion';
 import { siteNeedsRects } from './site-needs-tag';
+import { sheetOf } from './panel-places';
+import { sproutTally } from './tree-born-hud';
 import { topBarInset, topBarSize, touchHudTop } from './mobile-layout';
 
-export type ArcSlot = 'build' | 'inventory' | 'act' | 'call' | 'post' | 'fewer' | 'more';
-/** Top to bottom: what is opened, then what is done, then the band. */
-export const arcSlots: readonly ArcSlot[] = ['build', 'inventory', 'act', 'call', 'post', 'fewer', 'more'];
+export type ArcSlot = 'build' | 'inventory' | 'act';
+/** Top to bottom under the stats: what is opened, then what is done; the share's slider at the foot. */
+export const arcSlots: readonly ArcSlot[] = ['build', 'inventory', 'act'];
+/** A round tile's middle and its size: the joystick's knob. */
 export interface Disc {
   x: number;
   y: number;
@@ -27,46 +35,49 @@ export interface Disc {
 export interface ArcLayout {
   /** 1 on Odin's right, -1 swung to his left. */
   side: 1 | -1;
-  discs: Record<ArcSlot, Disc>;
-  kinds: Disc[];
-  /** Everything the arc covers, its chips and the share's count included. */
+  /** The white buttons, each its word. */
+  tiles: Record<ArcSlot, Rect>;
+  /** The share's slider: its stops along `track`, its words above it in the rest of the rect. */
+  slider: Rect;
+  track: Rect;
+  kinds: Rect[];
+  /** Odin's level, the tree children against their room, who follows and who works: plain text over the arc's head. */
+  stats: Rect;
+  /** On touch: the button that shows and hides the arc, right under Act. */
+  handle: Rect | null;
+  /** Everything the arc covers. */
   box: Rect;
   /** Odin and his mana bar, which the arc never covers. */
   body: Rect;
-  /** Where the share's count stands: outside the fewer and more tiles. */
-  count: Rect;
-  /** Odin's level and the tree children: outside Call and Post, or over the arc's head where that has no room. */
-  chip: Rect;
-  /** On touch: the small tile that shows and hides the arc, outside Act. */
-  handle: Disc | null;
 }
 export type ArcApp = Pick<
   GameAppState,
-  'town' | 'touchMode' | 'viewWidth' | 'viewHeight' | 'camera' | 'questBounds' | 'timeExpanded' | 'timePanelBounds' | 'context' | 'renderer'
+  'town' | 'touchMode' | 'viewWidth' | 'viewHeight' | 'camera' | 'timeExpanded' | 'timePanelBounds' | 'context' | 'renderer'
 > & { toScreen(at: Point): Point };
 
 /**
- * Sizes on screen whatever the zoom. Tiles a finger's size on touch (44 at least, Act 64 at least). The radius keeps
- * the arc gentle where there is height for it: about 70 degrees on a desktop, 90 on a phone held upright; on a phone
- * held sideways it bends more so that its seven tiles fit between the top bar and the foot of the screen.
+ * Sizes on screen whatever the zoom. White pills a finger's height on touch (44; Act taller and at least 64 wide). The
+ * rows stand stacked, each pushed out along a circle round Odin so the column bends gently past him: a long radius
+ * where there is height, a shorter one on a phone held sideways.
  */
 export const arcRules = {
-  desk: { tile: 40, act: 58, kind: 34, gap: 7, radius: 260 },
-  touch: { tile: 48, act: 68, kind: 44, gap: 6, radius: 240 },
-  short: { tile: 44, act: 64, kind: 44, gap: 4, radius: 170 },
+  desk: { tile: 30, act: 44, kind: 28, gap: 6, font: 13, actFont: 15, line: 16, pad: 12, key: 18, radius: 260, slider: 150, track: 26 },
+  touch: { tile: 44, act: 56, kind: 44, gap: 6, font: 14, actFont: 15, line: 17, pad: 14, key: 0, radius: 240, slider: 140, track: 44 },
+  short: { tile: 44, act: 52, kind: 44, gap: 4, font: 14, actFont: 15, line: 16, pad: 14, key: 0, radius: 200, slider: 140, track: 44 },
   /** Between Odin (and his mana bar) and the arc's inner edge. */
   clear: 14,
   /** A pointer this near the arc brings it to full strength; otherwise it stands a little quieter. */
   near: 56,
-  quiet: 0.74,
-  /** The share's count beside its two tiles. */
-  count: { w: 76, h: 22 },
-  /** Odin's level and the tree children, two cells on one small board. */
-  chip: { desk: { w: 176, h: 36 }, touch: { w: 140, h: 44 } },
-  /** The touch handle that shows and hides the arc. */
-  handle: 44,
+  quiet: 0.8,
+  /** The least width of a touch Act. */
+  actWidth: 64,
 };
-const sizes = (app: Pick<GameAppState, 'touchMode' | 'viewHeight'>) =>
+/** Every word Act can show, measured once so its button does not change width as Odin walks. */
+const actWords = ['Act', 'Attack', 'Build', 'Repair', 'Dig', 'Open', 'Give life', 'Fell', 'Mine', 'Gather', 'Hunt'];
+const kindWords = ['worker', 'warrior', 'archer', 'mage', 'breaker'];
+export const arcWords = { build: 'Build', inventory: 'Inventory', handle: 'Menu' } as const;
+export const kindLabel = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+export const arcSize = (app: Pick<GameAppState, 'touchMode' | 'viewHeight'>) =>
   app.touchMode ? (app.viewHeight < 500 ? arcRules.short : arcRules.touch) : arcRules.desk;
 export const discRect = (d: Disc): Rect => new Rect(d.x - d.d / 2, d.y - d.d / 2, d.d, d.d);
 const area = (r: Rect): number => r.w * r.h;
@@ -84,153 +95,174 @@ export function odinBody(app: Pick<GameAppState, 'camera'>, feet: Point): Rect {
     left = Math.max(half, Math.max(12, 9 * zoom) + 10);
   return new Rect(feet.x - left, feet.y - tall * 1.12, left + half, tall * 1.12 + 6);
 }
-/** The band the arc keeps to: under the top bar, above the foot of the screen. */
+/** The band the arc keeps to: under the top bar, above the foot of the screen or the sheet standing there. */
 function band(app: ArcApp): { top: number; bottom: number } {
-  return { top: topBarInset + topBarSize(app.touchMode) + 8, bottom: app.viewHeight - 8 };
+  // On touch a sheet at the foot of the screen is the arc's floor.
+  const sheet = app.touchMode ? sheetOf(app) : null;
+  return { top: topBarInset + topBarSize(app.touchMode) + 8, bottom: (sheet ? sheet.y : app.viewHeight) - 8 };
 }
-/** What the arc keeps off: the quests, the speeds' panel, a fight's banners and the needs of sites near Odin. */
+/** What the arc keeps off: the speeds' panel, a fight's banners, the needs of sites near Odin and, on touch, the sheet. */
 function keepOff(app: ArcApp): Rect[] {
   const out: Rect[] = [];
-  if (app.questBounds.w > 0) out.push(app.questBounds);
   if (app.timeExpanded && app.timePanelBounds.w > 0) out.push(app.timePanelBounds);
   // A fight's banners under the top bar (a roused guardian, the game stopped for it) keep their buttons free.
   out.push(...app.context.controlBounds('auto-pause', 'guardian-status'));
   out.push(...siteNeedsRects(app));
+  // On touch the sheet along the foot of the screen, so Act and the arc stay above it.
+  const sheet = app.touchMode ? sheetOf(app) : null;
+  if (sheet) out.push(sheet);
   return out;
 }
-function place(app: ArcApp, feet: Point, side: 1 | -1, chipAtHead: boolean): ArcLayout {
-  const s = sizes(app),
+/** The three lines of Odin's stats, for measuring and drawing alike. */
+export function statsLines(town: GameAppState['town']): string[] {
+  const odin = odinOf(town),
+    duty = sproutsByDuty(town);
+  return [`Odin · Level ${odin?.level ?? 1}`, `Tree children ${sproutTally(town)}`, `${duty.follow} follow · ${duty.work} work`];
+}
+/** A pill's width for its word: the word, its padding and, with a mouse, its key's chip. */
+function pillWidth(c: Context, words: string[], size: number, s: ReturnType<typeof arcSize>, least = 0): number {
+  return Math.ceil(Math.max(least, ...words.map((word) => c.textWidth(word, size, true))) + 2 * s.pad + s.key);
+}
+/**
+ * The arc about Odin's feet: on `side` of him, its kinds outside it or `kindsAcross` on his other side. `collapsed`
+ * keeps only Act and the touch handle (a sheet is open on touch).
+ */
+function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, collapsed = false): ArcLayout {
+  const s = arcSize(app),
+    c = app.context,
+    touch = app.touchMode,
     body = odinBody(app, feet),
     hand = feet.y - 0.5 * Math.max(24, 34 * app.camera.zoom),
     { top, bottom } = band(app),
-    diameters = arcSlots.map((slot) => (slot === 'act' ? s.act : s.tile)),
-    along: number[] = [];
+    stats = statsLines(app.town),
+    statsW = Math.ceil(Math.max(...stats.map((line) => c.textWidth(line, 13, true)))) + 4,
+    statsH = stats.length * s.line,
+    // The act's verb on its first line and, for Give life, the kind on a second.
+    actW = Math.max(touch ? arcRules.actWidth : 0, pillWidth(c, actWords, s.actFont, s, Math.max(...kindWords.map((k) => c.textWidth(k, s.font, true))))),
+    handleW = touch ? pillWidth(c, [arcWords.handle], s.font, s) : 0,
+    sliderH = s.track + s.line,
+    // Rows from the top: the stats, Build, Inventory, Act, on touch the handle right under Act, the slider.
+    full: { h: number; widths: number[] }[] = [
+      { h: statsH, widths: [statsW] },
+      { h: s.tile, widths: [pillWidth(c, [arcWords.build], s.font, s)] },
+      { h: s.tile, widths: [pillWidth(c, [arcWords.inventory], s.font, s)] },
+      { h: s.act, widths: [actW] },
+      ...(touch ? [{ h: s.tile, widths: [handleW] }] : []),
+      { h: sliderH, widths: [s.slider] },
+    ],
+    // Collapsed, every row but Act's and the handle's takes no room.
+    rows = full.map((row, i) => (collapsed && i !== 3 && i !== 4 ? { h: 0, widths: row.widths.map(() => 0) } : row)),
+    tops: number[] = [];
   let run = 0;
-  for (const d of diameters) {
-    along.push(run + d / 2);
-    run += d + s.gap;
+  for (const row of rows) {
+    tops.push(run);
+    run += row.h + (row.h ? s.gap : 0);
   }
-  // Act stands at the middle of the arc, level with his hand; the rest by their length along it.
-  const angles = along.map((at) => (at - along[2]) / s.radius),
-    lows = angles.map((a, i) => s.radius * Math.sin(a) - diameters[i] / 2),
-    highs = angles.map((a, i) => s.radius * Math.sin(a) + diameters[i] / 2),
-    cy = Math.max(top - Math.min(...lows), Math.min(hand, bottom - Math.max(...highs))),
+  const actMiddle = tops[3] + rows[3].h / 2,
+    height = run - s.gap,
+    // Act level with his hand, the whole kept between the top bar and the foot of the screen.
+    y0 = Math.max(top, Math.min(hand - actMiddle, bottom - height)),
+    cy = y0 + actMiddle,
     edge = side > 0 ? body.x + body.w : body.x,
-    at = (cx: number) =>
-      // Whole pixels: a tile's bounds stay exactly its size once clipped to the screen.
-      angles.map((a, i) => ({ x: Math.round(cx + side * s.radius * Math.cos(a)), y: Math.round(cy + s.radius * Math.sin(a)), d: diameters[i] }));
-  // The circle's middle lies behind him; it moves out until no tile comes nearer him than `clear`.
-  let cx = edge + side * (arcRules.clear + s.act / 2 - s.radius),
-    discs = at(cx);
-  const near = body.inset(-arcRules.clear);
-  for (let k = 0; k < 120 && discs.some((d) => meet(discRect(d), near) > 0); ++k) discs = at((cx += side * 3));
-  const outer = s.radius + s.act / 2 + s.gap + s.kind / 2 + (app.touchMode ? 0 : 6),
-    types = openTypes(app.town).length,
-    kinds: Disc[] = [];
+    lay = (cx: number) =>
+      rows.map((row, i) => {
+        const y = y0 + tops[i],
+          dy = Math.min(s.radius, Math.abs(y + row.h / 2 - cy)),
+          inner = Math.round(cx + side * Math.sqrt(s.radius * s.radius - dy * dy));
+        let at = inner;
+        return row.widths.map((w) => {
+          const r = new Rect(side > 0 ? at : at - w, y, w, row.h);
+          at += side * (w + s.gap);
+          return r;
+        });
+      });
+  // The circle's middle lies behind him; it moves out until no row comes nearer him than `clear`.
+  let cx = edge + side * (arcRules.clear - s.radius),
+    laid = lay(cx);
+  const near = body.inset(-arcRules.clear),
+    real = () => laid.flat().filter((r) => r.w > 0 && r.h > 0);
+  for (let k = 0; k < 160 && real().some((r) => meet(r, near) > 0); ++k) laid = lay((cx += side * 3));
+  const flat = real(),
+    types = collapsed ? 0 : openTypes(app.town).length,
+    kinds: Rect[] = [];
   if (types > 1) {
-    // The lowest kind stands clear above Act's tag (on touch, the handle); the others go up from it.
-    const lowest = Math.asin(clamp(-((app.touchMode ? arcRules.handle / 2 : 14) + s.kind / 2 + 4) / outer, -1, 1));
-    for (let i = 0; i < types; ++i) {
-      const a = lowest - ((types - 1 - i) * (s.kind + s.gap)) / outer;
-      kinds.push({ x: Math.round(cx + side * outer * Math.cos(a)), y: Math.round(cy + outer * Math.sin(a)), d: s.kind });
-    }
+    // The kinds stand in a column of their own, level with the arc's buttons: outside them, or on Odin's other side.
+    const w = pillWidth(c, kindWords.map(kindLabel), s.font, s),
+      tall = types * s.kind + (types - 1) * s.gap,
+      middle = (laid[1][0].y + laid[3][0].y + laid[3][0].h) / 2,
+      y = Math.max(top, Math.min(middle - tall / 2, bottom - tall)),
+      reach = (from: number, to: number) => flat.filter((r) => r.y < to && r.y + r.h > from),
+      x = kindsAcross
+        ? side > 0
+          ? body.x - arcRules.clear - w
+          : body.x + body.w + arcRules.clear
+        : side > 0
+          ? Math.max(...reach(y, y + tall).map((r) => r.x + r.w)) + s.gap * 2
+          : Math.min(...reach(y, y + tall).map((r) => r.x)) - s.gap * 2 - w;
+    for (let i = 0; i < types; ++i) kinds.push(new Rect(Math.round(x), Math.round(y + i * (s.kind + s.gap)), w, s.kind));
   }
-  const fewer = discs[5],
-    more = discs[6],
-    pad = s.tile / 2 + (app.touchMode ? 6 : 14),
-    count = new Rect(
-      side > 0 ? Math.max(fewer.x, more.x) + pad : Math.min(fewer.x, more.x) - pad - arcRules.count.w,
-      (fewer.y + more.y) / 2 - arcRules.count.h / 2,
-      arcRules.count.w,
-      arcRules.count.h,
-    ),
-    act = discs[2],
-    handle = app.touchMode
-      ? { x: act.x + side * (s.act / 2 + 6 + arcRules.handle / 2), y: act.y, d: arcRules.handle }
-      : null,
-    size = app.touchMode ? arcRules.chip.touch : arcRules.chip.desk,
-    call = discs[3],
-    post = discs[4],
-    head = discs[0],
-    chip = chipAtHead
-      ? new Rect(
-          clamp(head.x - size.w / 2 + (side * size.w) / 4, 4, Math.max(4, app.viewWidth - 4 - size.w)),
-          Math.min(head.y - head.d / 2, ...kinds.map((k) => k.y - k.d / 2)) - 8 - size.h,
-          size.w,
-          size.h,
-        )
-      : new Rect(
-          side > 0 ? Math.max(call.x, post.x) + pad : Math.min(call.x, post.x) - pad - size.w,
-          (call.y + post.y) / 2 - size.h / 2,
-          size.w,
-          size.h,
-        ),
-    rects = [...discs.map(discRect), ...kinds.map(discRect), count, chip, ...(handle ? [discRect(handle)] : [])];
+  const slider = laid[rows.length - 1][0],
+    track = new Rect(slider.x, slider.y + s.line, slider.w, s.track);
   return {
     side,
-    discs: Object.fromEntries(arcSlots.map((slot, i) => [slot, discs[i]])) as Record<ArcSlot, Disc>,
+    tiles: { build: laid[1][0], inventory: laid[2][0], act: laid[3][0] },
+    slider,
+    track,
     kinds,
-    box: union(rects).inset(app.touchMode ? -2 : -8),
+    stats: laid[0][0],
+    handle: touch ? laid[4][0] : null,
+    box: union([...flat, ...kinds]).inset(touch ? -2 : -8),
     body,
-    count,
-    chip,
-    handle,
   };
 }
 /** How badly a layout fits: what of it lies off the screen or over what it keeps off. */
 function misfit(app: ArcApp, layout: ArcLayout, avoid: Rect[]): number {
   const screen = new Rect(4, 0, app.viewWidth - 8, app.viewHeight),
-    pieces = [
-      ...Object.values(layout.discs).map(discRect),
-      ...layout.kinds.map(discRect),
-      layout.count,
-      layout.chip,
-      ...(layout.handle ? [discRect(layout.handle)] : []),
-    ];
+    pieces = [...Object.values(layout.tiles), layout.slider, layout.stats, ...layout.kinds, ...(layout.handle ? [layout.handle] : [])].filter(
+      (r) => r.w > 0 && r.h > 0,
+    );
   let sum = 0;
-  // The chip and the count never lie over a tile.
-  for (const own of [layout.chip, layout.count])
-    for (const r of pieces) if (r !== own && r !== layout.chip && r !== layout.count) sum += 2 * meet(own, r);
   for (const r of pieces) {
     sum += 4 * (area(r) - meet(r, screen));
     for (const a of avoid) sum += meet(r, a);
+    sum += 4 * meet(r, layout.body);
   }
   return Math.max(0, sum);
 }
 // The arc as drawn and the arc at rest each keep their own side, so neither unsettles the other.
-const sides = new WeakMap<object, { side: 1 | -1; head: boolean }>(),
-  restSides = new WeakMap<object, { side: 1 | -1; head: boolean }>();
+const sides = new WeakMap<object, { side: 1 | -1; across: boolean }>(),
+  restSides = new WeakMap<object, { side: 1 | -1; across: boolean }>();
 const shown = new WeakMap<object, ArcLayout>();
 /**
- * The arc about Odin's feet at `feet`: as it stood last while that still fits, else the best of its two sides with the
- * level chip beside Call and Post or over its head.
+ * The arc about Odin's feet at `feet`: on his right with the kinds outside it wherever that fits whole; else as it
+ * stood last while that still fits, else the best of its two sides with the kinds outside it or across from it.
  */
-export function arcAt(app: ArcApp, feet: Point, also: Rect[] = [], rest = false): ArcLayout {
-  const memory = rest ? restSides : sides;
-  const avoid = [...keepOff(app), ...also];
-  // At his right wherever it fits whole, the chip beside Call and Post, else over the arc's head.
-  for (const head of [false, true]) {
-    const right = place(app, feet, 1, head);
+export function arcAt(app: ArcApp, feet: Point, also: Rect[] = [], rest = false, collapsed = false): ArcLayout {
+  const memory = rest ? restSides : sides,
+    avoid = [...keepOff(app), ...also];
+  for (const across of [false, true]) {
+    const right = place(app, feet, 1, across, collapsed);
     if (misfit(app, right, avoid) < 1) {
-      memory.set(app.town, { side: 1, head });
+      memory.set(app.town, { side: 1, across });
       return right;
     }
   }
-  const last = memory.get(app.town) ?? { side: 1, head: false },
-    kept = place(app, feet, last.side, last.head),
+  const last = memory.get(app.town) ?? { side: 1, across: false },
+    kept = place(app, feet, last.side, last.across, collapsed),
     keptMisfit = misfit(app, kept, avoid);
   if (keptMisfit < 1) return kept;
   let pick = kept,
-    least = keptMisfit;
+    least = keptMisfit,
+    choice = last;
   for (const side of [1, -1] as const)
-    for (const head of [false, true]) {
-      if (side === last.side && head === last.head) continue;
-      const other = place(app, feet, side, head),
+    for (const across of [false, true]) {
+      if (side === last.side && across === last.across) continue;
+      const other = place(app, feet, side, across, collapsed),
         m = misfit(app, other, avoid);
       // Another way must be clearly better, so the arc does not hop back and forth at the edge of fitting.
-      if (m < least * 0.5) [pick, least] = [other, m];
+      if (m < least * 0.5) [pick, least, choice] = [other, m, { side, across }];
     }
-  memory.set(app.town, { side: pick.side, head: pick.chip.y + pick.chip.h <= pick.discs.build.y });
+  memory.set(app.town, choice);
   return pick;
 }
 /** Odin's feet on screen as drawn, the position the view and his tags follow. */
@@ -249,17 +281,17 @@ export function restFeet(app: Pick<GameAppState, 'camera' | 'viewWidth' | 'viewH
  * This frame's arc as drawn, kept for what points at its tiles (a chosen card, a panel opening from a tile); `also`
  * is more for it to keep off (the joystick under the left thumb).
  */
-export function arcShown(app: ArcApp, also: Rect[] = []): ArcLayout | null {
+export function arcShown(app: ArcApp, also: Rect[] = [], collapsed = false): ArcLayout | null {
   const feet = odinFeet(app);
   if (!feet) return null;
-  const layout = arcAt(app, feet, also);
+  const layout = arcAt(app, feet, also, false, collapsed);
   shown.set(app.town, layout);
   return layout;
 }
 export const lastArc = (app: Pick<GameAppState, 'town'>): ArcLayout | null => shown.get(app.town) ?? null;
 /** A tile of the arc at rest, for a panel to open out of. */
 export function restTile(app: ArcApp, slot: ArcSlot): Rect {
-  return discRect(arcAt(app, restFeet(app), [], true).discs[slot]);
+  return arcAt(app, restFeet(app), [], true).tiles[slot];
 }
 /**
  * A panel of `w` by `h` beside the arc at rest: outside it where there is room, else on Odin's other side, else over
@@ -299,24 +331,28 @@ export function panelBeside(app: ArcApp, w: number, h: number): Rect {
   );
 }
 
+
 // ------------------------------------------------------------------ painting
 
-export interface DiscState extends State {
-  /** How far the face's middle stands from the disc's middle. */
+export interface PillState extends State {
+  /** How far the face's middle stands from the rect's middle. */
   lift: number;
 }
-/** A round raised tile: a face over its shaded thickness, lit along the top; it sinks when pressed. */
-export function discTile(
+/**
+ * A white button: a pill of paper over its shaded thickness, lit along the top; it sinks when pressed. `marked` trims
+ * it in gilt (the kind chosen, a window it opened).
+ */
+export function pillTile(
   c: Context,
   id: string,
-  disc: Disc,
+  r: Rect,
   run: () => void,
-  look: { enabled?: boolean; lit?: boolean } = {},
-): DiscState {
+  look: { enabled?: boolean; marked?: boolean } = {},
+): PillState {
   const enabled = look.enabled ?? true,
     state = c.control(
       id,
-      discRect(disc),
+      r,
       (event) => {
         if (event.type === EventType.Activate) run();
       },
@@ -324,21 +360,59 @@ export function discTile(
     ),
     hover = c.animate(id + '/hover', enabled && (state.hovered || state.focused) ? 1 : 0, 0.12),
     press = c.animate(id + '/press', enabled && state.pressed ? 1 : 0, 0.08);
-  return { ...state, lift: discFace(c, disc, look.lit ?? false, enabled, hover, press) };
+  return { ...state, lift: pillFace(c, r, look.marked ?? false, enabled, hover, press) };
 }
-/** Paints a round raised tile; the face's middle is returned as its offset from the disc's middle. */
-export function discFace(c: Context, disc: Disc, lit: boolean, enabled = true, hover = 0, press = 0): number {
+/** Paints a white pill; the face's middle is returned as its offset from the rect's middle. */
+export function pillFace(c: Context, r: Rect, marked: boolean, enabled = true, hover = 0, press = 0): number {
+  const t = c.theme(),
+    lip = r.h >= 40 ? 4 : 3,
+    sink = press * (lip - 1),
+    radius = (r.h - lip) / 2,
+    paper = enabled ? t.paper : tone(t.paper, t.dusk, 0.28),
+    fill = tone(paper, t.light, hover * 0.35),
+    shine = tone(fill, t.light, 0.45),
+    edge = tone(paper, t.dusk, 0.42),
+    gilt = palette.gilt.lit,
+    face = r.y + sink,
+    bevel = Math.min(1.6, Math.max(0.5, lip - sink));
+  c.paint(JSON.stringify(['pill', r, fill, edge, sink, marked]), () => {
+    const scene = new c.tvg.Scene(),
+      round = (y: number, color: Color) => {
+        const shape = new c.tvg.Shape()
+          .appendRect(r.x, y, r.w, r.h - lip, { rx: radius, ry: radius })
+          .fill(color.r, color.g, color.b, color.a);
+        scene.add(shape);
+        shape.dispose();
+      };
+    round(r.y + lip, edge);
+    round(face, shine);
+    const body = new c.tvg.Shape()
+      .appendRect(r.x, face + bevel, r.w, r.h - lip - bevel, { rx: radius, ry: radius - bevel / 2 })
+      .fill(fill.r, fill.g, fill.b, fill.a);
+    scene.add(body);
+    body.dispose();
+    if (marked) {
+      const ring = new c.tvg.Shape()
+        .appendRect(r.x + 1.5, face + 1.5, r.w - 3, r.h - lip - 3, { rx: radius - 1.5, ry: radius - 1.5 })
+        .fill(0, 0, 0, 0)
+        .stroke({ width: 2.5, color: [gilt[0], gilt[1], gilt[2], 255] });
+      scene.add(ring);
+      ring.dispose();
+    }
+    return scene;
+  });
+  return sink - lip / 2;
+}
+/** Paints a round raised tile, the joystick's knob; the face's middle is returned as its offset from the disc's middle. */
+export function discFace(c: Context, disc: Disc, lit: boolean): number {
   const t = c.theme(),
     lip = disc.d >= 56 ? 4 : 3,
-    sink = press * (lip - 1),
     r = disc.d / 2 - lip / 2,
     base: Color = lit ? t.accent : t.raised,
-    fill = !enabled ? tone(t.surface, t.dusk, 0.12) : tone(base, tone(base, t.light, 0.16), hover),
-    shine = enabled && hover > 0 ? tone(litPlane(t, fill), t.accent, hover * 0.7) : litPlane(t, fill, enabled ? 0.2 : 0.08),
-    edge = tone(fill, t.dusk, 0.46),
-    face = disc.y - lip / 2 + sink,
-    bevel = Math.min(1.6, Math.max(0.5, lip - sink));
-  c.paint(JSON.stringify(['disc', disc, fill, shine, edge, sink]), () => {
+    shine = litPlane(t, base, 0.2),
+    edge = tone(base, t.dusk, 0.46),
+    face = disc.y - lip / 2;
+  c.paint(JSON.stringify(['disc', disc, base]), () => {
     const scene = new c.tvg.Scene(),
       circle = (y: number, radius: number, color: Color) => {
         const shape = new c.tvg.Shape().appendCircle(disc.x, y, radius, radius).fill(color.r, color.g, color.b, color.a);
@@ -347,30 +421,33 @@ export function discFace(c: Context, disc: Disc, lit: boolean, enabled = true, h
       };
     circle(disc.y + lip / 2, r, edge);
     circle(face, r, shine);
-    circle(face + bevel, r - 0.4, fill);
+    circle(face + 1.5, r - 0.4, base);
     return scene;
   });
-  return face - disc.y + bevel / 2;
+  return face - disc.y + 0.75;
 }
-/** A key's letter on a small chip of paper at a tile's rim, down and outward. */
-export function keyChip(c: Context, disc: Disc, side: 1 | -1, key: string): void {
+/** A key's letter on a small dark chip at a white button's outer end. */
+export function keyChip(c: Context, r: Rect, side: 1 | -1, key: string, lift = 0): void {
   const t = c.theme(),
-    reach = disc.d / 2 - 2,
-    x = disc.x + side * reach * 0.72,
-    y = disc.y + reach * 0.72,
-    r = new Rect(Math.round(x - 7), Math.round(y - 7), 14, 14);
-  tag(c, r, { cut: 2, lip: 1 });
-  c.text(r, key, t.ink, 9, true, Align.Center);
+    size = 14,
+    x = side > 0 ? r.x + r.w - 8 - size : r.x + 8,
+    chip = new Rect(Math.round(x), Math.round(r.y + r.h / 2 + lift - size / 2), size, size);
+  c.rect(chip, t.ink, 3);
+  c.text(chip, key, t.paper, 9, true, Align.Center);
 }
-/** A word or two on paper beside a tile, outward; kept on the screen. */
-export function sideTag(c: Context, disc: Disc, side: 1 | -1, text: string, width: number, size = 13, below = 0): Rect {
-  const w = c.textWidth(text, size, true) + 16,
-    h = size + 11,
-    out = disc.d / 2 + 8,
-    x = side > 0 ? disc.x + out : disc.x - out - w,
-    r = new Rect(Math.round(clamp(x, 8, Math.max(8, width - w - 8))), Math.round(disc.y - h / 2 + below), w, h);
-  tag(c, r);
-  c.text(r, text, t(c).ink, size, true, Align.Center);
-  return r;
+/** A button's word, centred on its face beside the key's chip. */
+export function pillWord(c: Context, r: Rect, word: string, size: number, lift: number, keyRoom: number, side: 1 | -1, ink?: Color, dy = 0, h = 0): void {
+  const face = new Rect(side > 0 ? r.x : r.x + keyRoom, r.y + lift + dy, r.w - keyRoom, h || r.h);
+  c.text(face, word, ink ?? c.theme().ink, size, true, Align.Center);
 }
-const t = (c: Context) => c.theme();
+/**
+ * Plain words over any ground with no board behind them: dark ink edged by a one-pixel line of the paper's light, so
+ * they read on grass, sand, snow and the dark alike.
+ */
+export function edgedText(c: Context, r: Rect, text: string, size: number, bold: boolean, align: Align, ink?: Color): void {
+  const t = c.theme(),
+    lit = t.paper;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]])
+    c.text(new Rect(r.x + dx, r.y + dy, r.w, r.h), text, lit, size, bold, align);
+  c.text(r, text, ink ?? t.ink, size, bold, align);
+}

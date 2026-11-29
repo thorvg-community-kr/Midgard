@@ -172,7 +172,8 @@ describe('the band on its ground', () => {
     expect(record.outcome).toBe(Outcome.Won);
     advance(town, 10);
     const band = town.band.members.map((id) => town.person(id)!);
-    expect(band).toHaveLength(12);
+    // Groups now come larger and weaker (the user, 2026-11-30), so the band may lose one or two; those who stand count.
+    expect(band.length).toBeGreaterThanOrEqual(10);
     // The band kept its ground and fought there; it stands spread round it.
     for (const p of band) {
       expect(distance(p.position, town.band.formedAt!)).toBeLessThan(2.5);

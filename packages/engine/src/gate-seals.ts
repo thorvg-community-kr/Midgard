@@ -1,6 +1,7 @@
 import type { TownState } from './town-state';
 import { seatFallen } from './gate-progression';
-import { DungeonKind, type Dungeon } from './world-types';
+import { hostileKind } from './place-order';
+import type { Dungeon } from './world-types';
 
 /** Floors a party must clear, one delve each, before a gate closes for good. */
 export const sealFloors = 3;
@@ -9,8 +10,8 @@ export enum Saga {
   Victory,
   Defeat,
 }
-export const sealable = (site: Dungeon): boolean =>
-  site.kind !== DungeonKind.GiantHall && site.kind !== DungeonKind.Return;
+/** One of the four places of the thought in the game: hostile, and not retired from an older world. */
+export const sealable = (site: Dungeon): boolean => hostileKind(site) && !site.retired;
 export function gateSealed(town: TownState, dungeon: number): boolean {
   const site = town.world.dungeons()[dungeon];
   return !!site && sealable(site) && (town.depth[dungeon] ?? 0) >= sealFloors;

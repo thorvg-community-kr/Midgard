@@ -18,6 +18,15 @@
     "branch": "Core"
   },
   {
+    "title": "Choose Roads",
+    "description": "Finish the camp and choose Roads at the new level.",
+    "kind": "Choice",
+    "building": "Count",
+    "residents": 1,
+    "branch": "Core",
+    "done": "A choice is made"
+  },
+  {
     "title": "Lay a road",
     "description": "Drag from the camp to draw a road. Your tree children lay it.",
     "kind": "Road",
@@ -26,21 +35,21 @@
     "branch": "Core"
   },
   {
+    "title": "Choose how to grow",
+    "description": "Finish your first road. Choose resource yards, another child per tree, or more mana each second.",
+    "kind": "Choice",
+    "building": "Count",
+    "residents": 2,
+    "branch": "Core",
+    "done": "A choice is made"
+  },
+  {
     "title": "Build a campfire",
-    "description": "Stake out a fire near the camp. Your tree children gather round it at night.",
+    "description": "Build a fire near the camp so Odin and wounded tree children can rest and recover.",
     "kind": "Building",
     "building": "Campfire",
     "residents": 0,
     "branch": "Core"
-  },
-  {
-    "title": "Gain a level",
-    "description": "Odin grows with every foe he and his tree children bring down. At a new level, choose what comes.",
-    "kind": "Choice",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Core",
-    "done": "A choice is made"
   },
   {
     "title": "Build a tent",

@@ -1,3 +1,4 @@
+import { finishedCamp, finishedRoad } from './level-up';
 import { isOdin } from './odin-identity';
 // Native town.cpp placement, construction, staffing and land rules. No tutorial policy is added here.
 import { levelVariant, topLevel } from './craft-stations';
@@ -406,14 +407,18 @@ export function place(this: ConstructionTown, kind: Structure, center: Point, an
 }
 export function completeConstruction(this: ConstructionTown): void {
   for (const item of this.placed) {
+    const newCamp = item.kind === Structure.Camp && !item.built();
     for (const product of constructionProducts)
       item.materials.delivered.add(resourceBundle(product, item.materials.missing(product)));
     item.progress = 1;
+    if (newCamp) finishedCamp(this, item);
   }
   for (const road of this.network.list) {
     for (const product of constructionProducts)
       road.materials.delivered.add(resourceBundle(product, road.materials.missing(product)));
+    const wasLaid = road.built >= 1;
     road.built = 1;
+    if (!wasLaid) finishedRoad(this, road);
     if (road.paving >= 0) {
       road.paved = true;
       road.paving = -1;

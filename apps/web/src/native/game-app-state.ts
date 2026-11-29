@@ -1,5 +1,4 @@
 import type { Paint, Scene } from '@thorvg/webcanvas';
-import { GoalBranch } from '../../../../packages/engine/src/settlement-progression';
 import { Town } from '../../../../packages/engine/src/town';
 import { Camera, point, type Outline, type Point } from '../../../../packages/engine/src/geometry';
 import { Resources } from '../../../../packages/engine/src/building-catalog';
@@ -87,7 +86,6 @@ export class GameAppState {
   touchMode = false;
   touchGesture: { start: Point; last: Point; mode: 'tap' | 'pan' | 'place' | 'draw' | 'ui' } | null = null;
   touchPlacement: Point | null = null;
-  mobileQuestsExpanded = false;
   tool = Tool.Select;
   mouse = point(-1, -1);
   cursor = point(-1, -1);
@@ -168,17 +166,7 @@ export class GameAppState {
     if (value <= 0) this.noticeFeed = [];
     else if (this.noticeFeed.length) this.noticeFeed.at(-1)!.until = value;
   }
-  objectivesCollapsed = false;
-  questBranch = GoalBranch.Trade;
   sagaDismissed = false;
-  questsInitialized = false;
-  questsAnimating = false;
-  questsSeen = 0;
-  questPulseAt = -1;
-  /** The goal the quest panel showed last, when a new one took its place, and the title just completed. */
-  questShown = -1;
-  questNewAt = -1;
-  questDone = '';
   /** Build-menu unlocks: the town last read, tools already announced, tools marked new, new tools on the open page. */
   unlockTown: Town | null = null;
   unlockKnown = new Set<Tool>();
@@ -186,8 +174,6 @@ export class GameAppState {
   unlockViewed = new Set<Tool>();
   skyArtwork: Paint | null = null;
   skyBounds = new Rect();
-  /** Where the quests stood last frame; the arc keeps off them. */
-  questBounds = new Rect();
   timeToggleBounds = new Rect();
   timePanelBounds = new Rect();
   skyHovered = false;
@@ -199,7 +185,7 @@ export class GameAppState {
   sceneDragOrigin: Point | null = null;
   /** Combat HUD: heard combat cues and the auto-pause banner. */
   combatHud = new CombatHudState();
-  /** First-time moments: what was told, the card on screen and the guide log. */
+  /** First-time moments: what was told, the card on screen and the Log. */
   guide = new GuideState();
   constructor(
     public town: Town,

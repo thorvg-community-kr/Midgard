@@ -412,7 +412,7 @@ export class WorldMap {
     revealed(p: Point): boolean { return this.seen.some(s => distance(s.center, p) <= s.radius); }
     discover(): number[] { const found: number[] = []; for (let i = 0; i < this.sites.length; i++) {
         const site = this.sites[i];
-        if (site.discovered)
+        if (site.discovered || site.retired)
             continue;
         for (let dy = 0; dy < 2 && !site.discovered; dy++)
             for (let dx = 0; dx < 2; dx++)

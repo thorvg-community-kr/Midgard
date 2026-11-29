@@ -30,7 +30,6 @@ export interface GameHudApp extends GameAppState {
   updateContextDock(width: number, height: number): void;
   renderDockContent(panel: Rect): void;
   taskbar(width: number, height: number): void;
-  objectives(width: number, height: number, top: number): void;
   sagaBanner(width: number, height: number): void;
   skyMural(width: number): void;
   calendarDetails(width: number): void;

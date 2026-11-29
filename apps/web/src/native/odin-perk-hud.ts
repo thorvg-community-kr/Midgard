@@ -7,7 +7,6 @@ import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { lastManaChange, manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
 import {
-  canSwap,
   openTypes,
   pendingPerks,
   perkCount,
@@ -24,14 +23,15 @@ import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { tooltip, wrapText } from './game-combat-hud';
 import type { GameCommandApp } from './game-commands';
-import { hudGlyph, type HudGlyph } from './hud-glyphs';
+import { hudGlyph } from './hud-glyphs';
+import { perkPicture } from './perk-picture';
 import { windowBackdrop } from './hud-window';
 import { clearOdinInput, openBuildOnSet } from './odin-controls';
-import { discRect, discTile, keyChip, lastArc, type Disc } from './odin-arc';
+import { arcSize, keyChip, lastArc, pillTile, pillWord } from './odin-arc';
+import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
 import { shownPosition } from './presented-motion';
 
-const typeGlyphs: Record<UnitType, HudGlyph> = { worker: 'work', warrior: 'warrior', archer: 'bow', mage: 'staff', breaker: 'club' };
 const typeLines: Record<UnitType, string> = {
   worker: 'Works faster than the others and uses tools well.',
   warrior: 'Born with a spear, an axe or a sword.',
@@ -39,19 +39,6 @@ const typeLines: Record<UnitType, string> = {
   mage: 'Born with a staff.',
   breaker: 'Born with a club that knocks foes back.',
 };
-const perkGlyph = (row: PerkSpec): HudGlyph => {
-  if (row.kind === 'type') return typeGlyphs[row.id.slice(5) as UnitType] ?? 'unit';
-  if (row.kind === 'set') return 'build';
-  if (row.kind === 'mana') return 'mana';
-  if (row.kind === 'life') return 'wake';
-  if (row.kind === 'odin') return 'attack';
-  if (row.id === 'units:shields') return 'warrior';
-  if (row.id === 'units:sweeps') return 'attack';
-  if (row.id === 'units:chain') return 'staff';
-  if (row.id === 'units:healing') return 'wake';
-  return row.id === 'units:work' ? 'work' : row.id === 'units:stone' || row.id === 'units:iron' ? 'gear' : 'unit';
-};
-
 // ------------------------------------------------------------------ the unit types
 
 /** Keys 1 to 5: what the next tree is given life as. False when that type is not open. */
@@ -67,28 +54,26 @@ function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: UnitType): voi
   toggleType(app.town, id);
   app.cues.push(new Sound(Cue.Click, 0.7));
 }
-/** The open kinds as round tiles on the arc's outer ring (`odin-arc.ts`), the chosen one lit. Nothing while only workers can be made. */
-export function unitTypeTiles(app: GameCommandApp, kinds: Disc[], side: 1 | -1): void {
+/** The open kinds as white buttons with their names in a column beside the arc (`odin-arc.ts`), the chosen one trimmed
+ * in gilt. Nothing while only workers can be made. */
+export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1): void {
   const town = app.town;
   const types = openTypes(town);
   if (types.length < 2) return;
   const c = app.context,
-    t = app.theme,
-    touch = app.touchMode,
+    s = arcSize(app),
     chosen = toggledType(town);
   types.forEach((id, i) => {
-    const disc = kinds[i];
-    if (!disc) return;
-    const lit = id === chosen,
+    const r = kinds[i];
+    if (!r) return;
+    const marked = id === chosen,
       key = 'odin/type-' + id,
-      s = discTile(c, key, disc, () => chooseType(app, id), { lit }),
+      p = pillTile(c, key, r, () => chooseType(app, id), { marked }),
       name = unitType(id).name;
-    hudGlyph(c, typeGlyphs[id], disc.x, disc.y + s.lift, lit ? t.accentText : t.text, disc.d / 52);
-    if (!touch) {
-      keyChip(c, disc, side, String(i + 1));
-      tooltip(c, key, s.hovered, [`Give life: ${name.toLowerCase()} (${i + 1})`, typeLines[id]]);
-    }
-    litTileRing(app, id, discRect(disc));
+    pillWord(c, r, name, s.font, p.lift, keysShown(app) ? s.key : 0, side);
+    if (keysShown(app)) keyChip(c, r, side, String(i + 1), p.lift);
+    tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id]]);
+    litTileRing(app, id, r);
   });
 }
 
@@ -210,14 +195,12 @@ function finish(app: GameHudApp, view: CardsView): void {
 /** Where a chosen card goes: the Build tile, the new kind's tile, else Odin's level on the chip. */
 function targetOf(app: GameAppState, row: PerkSpec): Rect | null {
   if (row.kind === 'set') {
-    const build = lastArc(app)?.discs.build;
-    return build ? discRect(build) : null;
+    return lastArc(app)?.tiles.build ?? null;
   }
   if (row.kind === 'type') {
     const types = openTypes(app.town),
       at = types.indexOf(row.id.slice(5) as UnitType);
-    const disc = at >= 0 ? lastArc(app)?.kinds[at] : undefined;
-    return disc ? discRect(disc) : null;
+    return (at >= 0 ? lastArc(app)?.kinds[at] : undefined) ?? null;
   }
   const chip = treeBornChipBounds(app);
   return chip ? new Rect(chip.x, chip.y, chip.w / 2, chip.h) : null;
@@ -256,10 +239,10 @@ interface CardsLayout {
 }
 function layout(app: GameHudApp, width: number, height: number, count: number): CardsLayout {
   const touch = app.touchMode,
-    narrow = width < 640,
+    narrow = count > 1 && width < 640 && height > width,
     gap = 12,
-    cardW = narrow ? Math.min(360, width - 48) : Math.min(220, (width - 72 - gap * (count - 1)) / count),
-    cardH = narrow ? (touch ? 128 : 112) : 196,
+    cardW = narrow ? Math.min(396, width - 40) : Math.min(count === 1 ? 304 : 256, (width - 48 - gap * (count - 1)) / count),
+    cardH = narrow ? Math.min(186, Math.floor((height - 104 - gap * (count - 1)) / count)) : Math.min(316, height - 104),
     bh = touch ? 44 : 28,
     innerW = narrow ? cardW : cardW * count + gap * (count - 1),
     innerH = narrow ? cardH * count + gap * (count - 1) : cardH,
@@ -272,25 +255,32 @@ function layout(app: GameHudApp, width: number, height: number, count: number): 
   );
   return { panel, cards, narrow, bh };
 }
-/** The face of a card: paper, its glyph, its name and line. */
-function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, number: number, hovered: boolean): void {
-  const c = app.context,
-    t = app.theme;
+/** The figure stays together beside the words on a phone and above them on a wide card. */
+function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, hovered: boolean): void {
+  const c = app.context, t = app.theme;
   tag(c, face, { cut: 5 });
   if (hovered) c.rect(new Rect(face.x + 4, face.y + face.h - 4, face.w - 8, 2), t.inkAccent, 1);
-  const glyphAt = narrow ? { x: face.x + 30, y: face.y + face.h / 2 } : { x: face.x + face.w / 2, y: face.y + 34 };
-  hudGlyph(c, perkGlyph(row), glyphAt.x, glyphAt.y, t.inkAccent, narrow ? 1.25 : 1.6);
-  const textX = narrow ? face.x + 60 : face.x + 12,
-    textW = narrow ? face.w - 72 : face.w - 24,
-    titleY = narrow ? face.y + 8 : face.y + 66;
-  c.text(new Rect(textX, titleY, textW, 20), c.elideText(row.name, textW, 14, true), t.ink, 14, true, narrow ? Align.Start : Align.Center);
-  wrapText(c, row.line, textW, 11, narrow ? 2 : 5).forEach((line, n) =>
-    c.text(new Rect(textX, titleY + 22 + n * 15, textW, 15), line, t.inkMuted, 11, false, narrow ? Align.Start : Align.Center),
-  );
-  const taken = perkCount(app.town, row.id);
-  if (row.most > 1 && taken > 0)
-    c.text(new Rect(textX, face.y + face.h - 18, textW, 14), `Chosen ${taken} of ${row.most}`, t.inkMuted, 9, true, narrow ? Align.End : Align.Center);
-  if (!app.touchMode && number > 0) c.text(new Rect(face.x + 6, face.y + 4, 14, 14), String(number), t.inkMuted, 10, true);
+  const compact = face.h < 190 || face.w < 180,
+    art = narrow ? new Rect(face.x + 6, face.y + 6, Math.min(104, face.w * 0.29), face.h - 12) :
+      new Rect(face.x + 6, face.y + 6, face.w - 12, Math.min(142, face.h * (compact ? 0.38 : 0.53))),
+    textX = narrow ? art.x + art.w + 10 : face.x + 12,
+    textW = face.x + face.w - 12 - textX,
+    align = narrow ? Align.Start : Align.Center,
+    titleSize = compact ? 14 : 16, bodySize = compact ? 12 : 13,
+    titleH = titleSize + 5, lineH = bodySize + 4,
+    title = wrapText(c, row.name, textW, titleSize, 2, true),
+    top = narrow ? face.y + 6 : art.y + art.h + 8,
+    taken = perkCount(app.town, row.id),
+    counted = row.most > 1 && taken > 0,
+    available = face.y + face.h - (counted ? 22 : 6) - top,
+    lines = wrapText(c, row.line, textW, bodySize, Math.max(1, Math.floor((available - title.length * titleH - 3) / lineH))),
+    y = top + (narrow ? Math.max(0, (available - title.length * titleH - 3 - lines.length * lineH) / 2) : 0);
+  c.rect(art, tone(palette.hudPaper.shade), 4);
+  perkPicture(c, row, art.inset(4));
+  title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
+  lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
+  if (counted)
+    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), `Chosen ${taken} of ${row.most}`, t.inkMuted, 10, true, align);
 }
 /** The back of a card: a dusk board with a gilt leaf. */
 function cardBack(app: GameHudApp, back: Rect): void {
@@ -298,7 +288,7 @@ function cardBack(app: GameHudApp, back: Rect): void {
   if (back.w > 24) hudGlyph(app.context, 'wake', back.x + back.w / 2, back.y + back.h / 2, tone(palette.gilt.lit), Math.min(1.4, back.w / 60));
 }
 /** A card as it is dealt: it slides up into its place and turns face up. `u` runs 0 to 1. */
-function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: Rect, look: CardsLayout, u: number, canSwap: boolean, swapped: boolean): void {
+function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: Rect, look: CardsLayout, u: number, fixed: boolean, canSwap: boolean, swapped: boolean): void {
   if (u <= 0) return;
   const c = app.context,
     id = 'perk-cards/card-' + i,
@@ -319,14 +309,17 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
       }),
       lift = s.pressed ? 2 : 0;
     c.clip(new Rect(narrowed.x, narrowed.y - 4, narrowed.w, faceH + 12), () =>
-      cardFace(app, row, new Rect(at.x, at.y + lift, at.w, faceH), look.narrow, i + 1, s.hovered || s.focused),
+      cardFace(app, row, new Rect(at.x, at.y + lift, at.w, faceH), look.narrow, s.hovered || s.focused),
     );
     if (turn < 1) return;
     // Under each card: take it, or swap it once.
-    const bw = (cr.w - 8) / 2,
-      by = at.y + cr.h - look.bh;
-    button(c, id + '/take', new Rect(at.x, by, bw, look.bh), 'Choose', () => take(app, i), ButtonStyle.Primary, true, undefined, false, { fontSize: 11 });
-    button(c, id + '/swap', new Rect(at.x + bw + 8, by, bw, look.bh), swapped ? 'Swapped' : 'Swap', () => swap(app, i), ButtonStyle.Default, canSwap, undefined, false, { fontSize: 11 });
+    const bw = fixed ? cr.w : (cr.w - 8) / 2,
+      by = at.y + cr.h - look.bh,
+      choose = new Rect(at.x, by, bw, look.bh),
+      style = { fontSize: app.touchMode ? 14 : 13 };
+    button(c, id + '/take', choose, 'Choose', () => take(app, i), ButtonStyle.Primary, true, undefined, false, style);
+    if (keysShown(app) && bw >= 80) keyChip(c, choose, -1, String(i + 1));
+    if (!fixed) button(c, id + '/swap', new Rect(at.x + bw + 8, by, bw, look.bh), swapped ? 'Swapped' : 'Swap', () => swap(app, i), ButtonStyle.Default, canSwap, undefined, false, style);
   }, alpha);
 }
 /** Leaves bursting and rising round Odin and a flat ring spreading from his feet, over the dimmed world. */
@@ -455,18 +448,18 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     if (view.phase === 'in')
       c.text(
         new Rect(look.panel.x + 16, look.panel.y + 38, look.panel.w - 32, 18),
-        waiting > 1 ? `Choose one. ${waiting} choices wait.` : 'Choose one. You may swap one card once.',
+        offer?.fixed ? (offer.cards.length === 1 ? 'Learn to lay a road.' : 'Choose how your settlement grows.') :
+          waiting > 1 ? `Choose one. ${waiting} choices wait.` : 'Choose one. You may swap one card once.',
         tt.muted,
         11,
       );
   }, Math.round(255 * Math.min(dim, rise)));
   if (view.phase === 'in') {
-    const dealAt = view.burst ? rules.deal : 0.05,
-      swappable = canSwap(town);
+    const dealAt = view.burst ? rules.deal : 0.05;
     view.cards.forEach((row, i) => {
       let u = (tin - dealAt - i * rules.dealGap) / rules.dealTime;
       if (view.swap?.card === i) u = Math.min(u, phaseTime(app, { ...view, at: view.swap.at }) / rules.dealTime);
-      dealtCard(app, screen, row, i, look.cards[i], look, clamp01(u), swappable, offer!.swapped === i);
+      dealtCard(app, screen, row, i, look.cards[i], look, clamp01(u), offer!.fixed, offer!.canSwap, offer!.swapped === i);
     });
     if (tin < rules.deal + rules.dealGap * 3 + rules.dealTime + rules.burst || view.swap) c.requestAnimationFrame();
     return;
@@ -480,12 +473,12 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       face = new Rect(cr.x, cr.y, cr.w, faceH);
     if (i !== chosen.card) {
       const fall = k * k;
-      c.layer(screen, () => cardFace(app, row, new Rect(face.x, face.y + fall * 140, face.w, face.h), look.narrow, 0, false), Math.round(255 * (1 - k)));
+      c.layer(screen, () => cardFace(app, row, new Rect(face.x, face.y + fall * 140, face.w, face.h), look.narrow, false), Math.round(255 * (1 - k)));
       return;
     }
     const raised = new Rect(face.x, face.y - 10, face.w, face.h);
     if (k < 0.25) {
-      cardFace(app, row, lerpRect(face, raised, easeOut(k / 0.25)), look.narrow, 0, true);
+      cardFace(app, row, lerpRect(face, raised, easeOut(k / 0.25)), look.narrow, true);
       return;
     }
     const to = chosen.to ?? new Rect(face.x + face.w / 2 - 20, face.y - 80, 40, 40),
@@ -493,7 +486,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       token = lerpRect(raised, to, m);
     c.layer(screen, () => {
       tag(c, token, { cut: 5 });
-      hudGlyph(c, perkGlyph(row), token.x + token.w / 2, token.y + token.h / 2, app.theme.inkAccent, Math.max(0.6, 1.6 - m));
+      perkPicture(c, row, token.inset(3));
     }, Math.round(255 * (m < 0.8 ? 1 : 1 - (m - 0.8) / 0.2)));
   });
   c.requestAnimationFrame();
@@ -506,10 +499,10 @@ function litTileRing(app: GameHudApp | GameCommandApp, id: UnitType, r: Rect): v
   const left = (lit.until - now) / levelMomentRules.lit,
     pulse = 0.5 + 0.5 * Math.cos((1 - left) * Math.PI * 5);
   const ink = tone(palette.gilt.lit, Math.round(255 * Math.min(1, left * 2) * (0.45 + 0.55 * pulse))),
-    ring = r.w / 2 + 3;
+    ring = r.h / 2 + 3;
   app.context.paint(JSON.stringify(['kind-ring', r, ink]), () =>
     new app.context.tvg.Shape()
-      .appendCircle(r.x + r.w / 2, r.y + r.h / 2, ring, ring)
+      .appendRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, { rx: ring, ry: ring })
       .fill(0, 0, 0, 0)
       .stroke({ width: 2.5, color: [ink.r, ink.g, ink.b, ink.a] }),
   );

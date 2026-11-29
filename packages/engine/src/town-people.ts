@@ -1,5 +1,8 @@
 import { itemSpec } from './equipment';
 // Arrivals and idle thought; the settlement's work is chosen in unit-scheduler.
+import { isOdin } from './odin-identity';
+import { ownStand } from './odin-on-his-own';
+import { gapTo } from './odin-act';
 import { TownState } from './town-state';
 import { Person, Activity, Role } from './person';
 import { Building } from './town-models';
@@ -75,8 +78,10 @@ export function arrive(this: PeopleTown, p: Person): void {
       [Activity.Hauling, Activity.Building, Activity.Working].includes(p.activity) ||
       (p.activity === Activity.FetchingMaterials && p.target >= 0) ||
       (p.activity === Activity.DeliveringMaterials && !p.supplyRoad);
-  const arrival = place && (p.activity === Activity.Building || p.activity === Activity.Working)
-    ? buildingWorkSpot(this,p,place) : place?.door();
+  // Odin on his own hands it in from where he stands while the site is within his reach.
+  const stand = place && isOdin(p) && p.activity === Activity.DeliveringMaterials ? ownStand(this, p, 'build', gapTo(place, p.position)) : null;
+  const arrival = stand ?? (place && (p.activity === Activity.Building || p.activity === Activity.Working)
+    ? buildingWorkSpot(this,p,place) : place?.door());
   // Affiliation may change while walking or after loading an interrupted visit.
   if (atBuilding && place && place.faction !== p.faction) {
     p.path = []; p.activity = Activity.Idle; p.inside = false; p.target = -1;

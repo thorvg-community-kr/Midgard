@@ -1,7 +1,8 @@
 import { odinPace, steadyOdinSpeed } from './odin-pace';
 import { walkSpeed } from './walk-paths';
-import { followerHurry, hurry } from './odin-band-state';
+import { followerHurry } from './odin-band-state';
 import { steerFollower, stopSteering } from './follower-steering';
+import { walkChild } from './child-walking';
 import { screenPace } from './screen-pace';
 import { isOdin } from './odin-identity';
 // Native town_people.cpp: making a person, and how everyone walks.
@@ -140,8 +141,16 @@ export function walk(this: ResidentTown, p: Person, dt: number): void {
     onScreen = following || isOdin(p);
   // A follower of Odin's crowd is steered to a place that moves with him.
   if (following) {
-    if (steerFollower(this, p, dt, (speed / followerHurry(this.band, p)) * hurry)) return;
+    if (steerFollower(this, p, dt, speed / followerHurry(this.band, p))) return;
   } else stopSteering(p);
+  if (isTreeBorn(p) && p.path.length) {
+    if (this.controlFaction === playerFaction && p.path.length === 1 && p.ordered &&
+        p.task === Activity.Moving && p.activity === Activity.Moving && !following &&
+        distance(p.position, p.path[0]) <= arrivalApproach + speed * dt)
+      p.path[0] = arrivalSpot(this, p, p.path[0]);
+    walkChild(this.grid, p, speed * (onScreen ? screenPace(sub(p.path[0], p.position)) : 1), dt, this.time);
+    return;
+  }
   let step = f(speed * f(dt));
   while (step > 0 && p.path.length) {
     let next = p.path[0];

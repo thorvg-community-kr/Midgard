@@ -15,6 +15,7 @@ import { harvestDuration, minedSeconds } from './work-timing';
 import { preparePassage } from './realm-layout';
 import { migrateSiegeStrength, targetedDungeon, type DungeonSiege } from './dungeon-siege';
 import { gateSealed, sealable, sealFloors } from './gate-seals';
+import { hostileKind, settlePlaces } from './place-order';
 import { applyMonsterBalance, choosePrey, hardenRaider, rankRules } from './monster-ranks';
 import {
   SaveArchive,
@@ -164,6 +165,7 @@ function worldFields(a: SaveArchive, v: WorldMap): void {
   });
   if (v.tiles.length !== v.columns * v.rows || v.stream.path.length !== v.stream.width.length)
     throw new Error('Invalid world data');
+  if (a.reading) settlePlaces(v);
   for (const layer of v.layers)
     if (layer.length !== (v.columns * 2 + 1) * (v.rows * 2 + 1)) throw new Error('Invalid world layers');
   if (a.formatVersion >= 31) {
@@ -847,11 +849,13 @@ function townFields(a: SaveArchive, v: SaveTown): void {
         const siege: DungeonSiege = v.sieges[gate] ?? { health: 0, summonAt: -1, reviveAt: -1, guardian: -1, village: -1 };
         a.fields(siege, { health: f32, summonAt: f64, reviveAt: f64, guardian: i32, village: i32 });
         if (a.reading) {
-          if (!sealable(v.world.sites[gate]) || gateSealed(v, gate) || siege.guardian < -1 || siege.village < -1 ||
+          if (!hostileKind(v.world.sites[gate]) || gateSealed(v, gate) || siege.guardian < -1 || siege.village < -1 ||
               ![siege.health, siege.summonAt, siege.reviveAt].every(Number.isFinite) || siege.health < 0 ||
               (siege.health === 0 && (siege.summonAt < 0 || siege.reviveAt < siege.summonAt)) ||
               (siege.health > 0 && (siege.summonAt !== -1 || siege.reviveAt !== -1 || siege.guardian !== -1)))
             throw new Error('Invalid dungeon siege');
+          // A place beyond the four of an older world is out of the game, and so is its siege.
+          if (!sealable(v.world.sites[gate])) continue;
           v.sieges[gate] = siege;
           if (a.formatVersion < 27) migrateSiegeStrength(v, gate, siege, a.formatVersion);
           const boss = v.beasts.find(b => b.id === siege.guardian && b.health > 0);
@@ -1025,6 +1029,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     for (const field of v.farmland) coverDeposits(v.world, field.outline);
     for (const road of v.network.list) coverRoadDeposits(v.world, road.line, TownState.roadHalfWidth);
     const obstacles = walkingObstacles(v.placed);
+    retirePlaces(v);
     for (const [gate, depth] of v.depth.entries()) if (depth >= sealFloors) purifyDungeon(v.world,gate);
     v.grid.rebuild(v.world, v.network, obstacles);
     if (a.formatVersion < 29) specializeOldRanches(v);
@@ -1035,6 +1040,11 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     v.roadOnlyChanges = v.sceneryOnlyChanges = 0n;
     v.recount();
   }
+}
+/** The creatures a place beyond the four of an older world sent leave the game with it (`settlePlaces`). */
+function retirePlaces(town: SaveTown): void {
+  const sites = town.world.dungeons();
+  if (sites.some((site) => site.retired)) town.beasts = town.beasts.filter((beast) => !sites[beast.lair]?.retired);
 }
 /** Livestock an older save may keep in a pen, or have brought across a regional boundary. */
 const livestockKind = (kind: AnimalKind | null): boolean => kind === AnimalKind.Cow || kind === AnimalKind.Chicken;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 import { chromium } from '@playwright/test';
 
 // Pictures of Odin's dock and prompts, his band, an outdoor assault and the newer buildings in Korean, to look at
@@ -27,7 +28,7 @@ try {
       },
     ],
   });
-  await server.listen();
+  await listenLocal(server);
   browser = await chromium.launch({
     headless: true,
     // The real GPU: SwiftShader takes most of a second per frame in a full world.
@@ -246,7 +247,7 @@ try {
       await page.waitForTimeout(50);
       await frames(2, 0.05);
     }
-    await hover((await controls()).some((c) => c.id === 'odin/rally') ? 'odin/rally' : 'context-dock');
+    await hover((await controls()).some((c) => c.id === 'odin/build') ? 'odin/build' : 'context-dock');
   };
   const press = async (key) => {
     await page.keyboard.press(key);
@@ -259,7 +260,7 @@ try {
     report.shots.push(path);
   };
 
-  // Odin in the settlement: the arc, the quest, then the build menu under B.
+  // Odin in the settlement: the arc, then the build menu under B.
   await page.evaluate(() => {
     korean.clear();
     korean.game.paused = true;
@@ -434,17 +435,6 @@ try {
     await shot(name);
   }
   assert(panels > 0, 'At least one building panel is shown');
-  // Boons: half the gates sealed and the boons beside the gates counter.
-  await page.evaluate(() => {
-    const t = korean.town;
-    korean.clear();
-    t.depth = t.map().dungeons().map((site, i) => (i % 2 === 0 ? korean.sealFloors : 0));
-  });
-  await frames(10);
-  await hover('quest-boons');
-  await shot('boons');
-  await away();
-
   // Winter outlook in autumn, short of food, on the calendar.
   await page.evaluate(() => {
     korean.clear();

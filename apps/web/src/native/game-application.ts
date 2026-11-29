@@ -1,3 +1,4 @@
+import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { clearOdinInput, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
 import { firstPeopleDeed, firstSproutDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -63,6 +64,7 @@ export function loadSavedTown(encoded: string): Town {
   spotVolcano(town, town.map().sights());
   // An old save must not fall back into the old game: the player is Odin there too.
   ensureOdin(town);
+  settleFoundingLevels(town);
   return town;
 }
 function objectId(object: string, prefix: string): number | undefined {
@@ -366,7 +368,7 @@ export class GameApplication implements Application {
       this.command('edit.building');
       return;
     }
-    // F1 opens the guide log; Escape closes it before it reaches any other meaning.
+    // F1 opens the Log; Escape closes it before it reaches any other meaning.
     if (e.type === 'KeyDown' && !this.authoringTool() && guideHotkey(this.game, e.text)) return;
     if ((e.type === 'KeyDown' || e.type === 'Text') && !this.authoringTool() && this.game.context.textFocused()) {
       if (e.type === 'Text') this.game.context.textInput(e.text);

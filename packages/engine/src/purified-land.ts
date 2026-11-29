@@ -2,6 +2,7 @@
 // within a cap. The saved seals are the source of truth; a region is derived from them and from where the places stand.
 import { Terrain } from './world-types';
 import { sealable } from './gate-seals';
+import { hostileKind } from './place-order';
 import type { Point } from './geometry';
 import type { WorldMap } from './world-map';
 
@@ -36,9 +37,10 @@ export function landRenewal(regions: readonly PurifiedRegion[] | undefined, x: n
   for (const region of regions) life = Math.max(life, regionRenewal(region, x, y));
   return life;
 }
+/** A place an older save purified before it was retired keeps the country it freed. */
 export function purifyDungeon(map: WorldMap, gate: number): void {
   const site = map.sites[gate];
-  if (!site || !sealable(site) || map.purifiedLand.some((r) => r.gate === gate)) return;
+  if (!site || !hostileKind(site) || map.purifiedLand.some((r) => r.gate === gate)) return;
   const x = site.origin.x + 1,
     y = site.origin.y + 1;
   const radius = purifiedReach,

@@ -43,15 +43,36 @@ function drape(path: Cubic, joint: number, seamY: number, freeY: number): Cut {
   return { ...cut(path), drape: { joint, weights } };
 }
 
-const { hem, ...rigidPaths } = art.paths;
+const { hem, 'hem-facing': hemFacing, 'near-leg': nearLegArt, 'far-leg': farLegArt, ...rigidPaths } = art.paths;
+// Both waist edges come from the belt. The slit opens just below it into two short panels.
+const splitHem: Cubic = [
+  ...rigidPaths.belt.slice(0, 14),
+  30, -59, 35, -33, 39, -16,
+  35, -12, 22, -9, 11, -12,
+  8, -25, 7, -49, 5, -60,
+  4.5, -63, 2, -63, 1, -60,
+  -2, -51, -3, -28, -7, -12,
+  -17, -9, -34, -11, -41, -16,
+  -37, -34, -32, -59, -29, -72,
+  ...rigidPaths.belt.slice(-6),
+];
+// The cloth inside the split ends above the opening, so the dark leg is visible only near the toe.
+const splitLining: Cubic = [
+  13, -17,
+  10, -30, 8, -51, 6.5, -62,
+  5.5, -66, 1, -66, -.5, -62,
+  -3, -50, -6, -30, -9, -17,
+  -3, -15, 7, -15, 13, -17,
+];
 export const sproutCapeSeam = rigidPaths['shoulder-cape'].slice(0, 2 + 6 * art.capeSeamCubics);
 const capeSeamY = Math.max(...sproutCapeSeam.filter((_, i) => i % 2 === 1));
 const capeTail = [...sproutCapeSeam, ...art.capeFold, ...sproutCapeSeam.slice(0, 2)];
-const capeJoint = sproutBones.bone('cape'), torsoJoint = sproutBones.bone('torso');
+const capeJoint = sproutBones.bone('cape'), torsoJoint = sproutBones.bone('torso'), hemJoint = sproutBones.bone('hem');
 const cuts = {
   ...Object.fromEntries(Object.entries(rigidPaths).map(([name, path]) => [name, cut(path)])) as
     Record<keyof typeof rigidPaths, Cut>,
-  hem: drape(hem, sproutBones.bone('hem'), -65, -34),
+  'near-leg': legCut('near-leg', false),
+  'far-leg': legCut('far-leg', false),
   'cape-tail': drape(capeTail, capeJoint, capeSeamY, -73),
 };
 
@@ -62,19 +83,20 @@ function compactSleeve(name: 'near-sleeve' | 'far-sleeve', wristY: number): Cut 
   return cut(mapped(rigidPaths[name], (x, y) => [compactSproutTorso(x, y)[0], rootY + (y - shoulderY) * length]));
 }
 
-function compactLeg(name: 'near-leg' | 'far-leg'): Cut {
+function legCut(name: 'near-leg' | 'far-leg', compact: boolean): Cut {
   const x = sproutBones.restX[sproutBones.bone(name)];
-  return cut(mapped(rigidPaths[name], (px, y) => {
-    // Taper what turns under the fitted waist while preserving the footprint.
-    const width = .48 + .52 * Math.max(0, Math.min(1, (y + 49) / 22));
-    return [x + (px - x) * width, y];
+  return cut(mapped(name === 'near-leg' ? nearLegArt : farLegArt, (px, y) => {
+    const width = compact ? .48 + .52 * Math.max(0, Math.min(1, (y + 49) / 22)) : 1;
+    // The leading edge of the same leg contour rounds forward at the sole.
+    const toe = Math.max(0, px - x) * .16 * Math.max(0, Math.min(1, (y + 14) / 8));
+    return [x + (px - x) * width + toe, y];
   }));
 }
 
 const compactCuts = {
   ...cuts,
-  'near-leg': compactLeg('near-leg'),
-  'far-leg': compactLeg('far-leg'),
+  'near-leg': legCut('near-leg', true),
+  'far-leg': legCut('far-leg', true),
   'near-sleeve': compactSleeve('near-sleeve', sproutSockets.near[1]),
   'far-sleeve': compactSleeve('far-sleeve', sproutSockets.far[1]),
   neck: cut(mapped(rigidPaths.neck, compactSproutTorso)),
@@ -95,12 +117,12 @@ const wardrobes: Record<UnitType, { flare: number; cape: boolean }> = {
 };
 export const sproutWearsCape = (look: SproutLook): boolean => wardrobes[look.type ?? 'worker'].cape;
 
-interface SkirtCut { hem: Cut; trim: Cut }
-const standardSkirts = new Map<number, SkirtCut>([[1, { hem: cuts.hem, trim: cuts['hem-facing'] }]]);
-const compactSkirts = new Map<number, SkirtCut>();
-function skirtCut(flare: number, compact: boolean): SkirtCut {
-  const skirts = compact ? compactSkirts : standardSkirts;
-  const cached = skirts.get(flare);
+interface LowerGarment { hem: Cut; trim?: Cut; lining?: Cut }
+const splitHems = new Map<number, LowerGarment>();
+const skirts = new Map<number, LowerGarment>();
+function lowerGarment(flare: number, compact: boolean): LowerGarment {
+  const garments = compact ? skirts : splitHems;
+  const cached = garments.get(flare);
   if (cached) return cached;
   const widen = (x: number, y: number): Point => {
     const belowWaist = Math.max(0, Math.min(1, (y + 65) / 35));
@@ -111,11 +133,12 @@ function skirtCut(flare: number, compact: boolean): SkirtCut {
     const opening = Math.max(0, Math.min(1, (y + 65) / 26));
     return [waist + (width - waist) * opening, fitY];
   };
-  const shape = {
-    hem: drape(mapped(hem, widen), sproutBones.bone('hem'), -65, -34),
-    trim: cut(mapped(art.paths['hem-facing'], widen)),
+  const shape: LowerGarment = {
+    hem: drape(mapped(compact ? hem : splitHem, widen), hemJoint, -65, compact ? -34 : -30),
+    trim: compact ? cut(mapped(hemFacing, widen)) : undefined,
+    lining: compact ? undefined : drape(mapped(splitLining, widen), hemJoint, -65, -30),
   };
-  skirts.set(flare, shape);
+  garments.set(flare, shape);
   return shape;
 }
 
@@ -125,11 +148,14 @@ const portraitCuts = modularHeads.map(({ plain, covered }) => ({
   plain: headCuts(plain), covered: headCuts(covered),
 }));
 
+const weaponBehindTorso = (item: string | null, primary: SproutHand): boolean =>
+  primary === 'left' && item !== null && item !== 'bow';
+
 export function sproutCrowdInks(look: SproutLook, item: string | null, make: SproutMake, primary: SproutHand = gameSproutHand): Rgb[] {
   const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('folkOat', look);
   const dye = sproutInk('cloth.shade', look), tool = sproutInk('work', look, make);
   const board = look.shield ? sproutInk('shield', look) : undefined;
-  const leftWeapon = primary === 'left' && item !== null;
+  const leftWeapon = weaponBehindTorso(item, primary);
   const body = leftWeapon ? [leather, tool, linen, dye] : [leather, linen, dye, item ? tool : board ?? tool];
   const shieldInk = leftWeapon ? board : undefined;
   if (look.person === pilotPortrait)
@@ -237,8 +263,8 @@ export function sproutModules(
   const portrait = pilot ? [] : portraitCuts[look.person][look.head ? 'covered' : 'plain'];
   const skinRank = pilot ? 5 : 4;
   const wardrobe = wardrobes[look.type ?? 'worker'];
-  const dress = skirtCut(wardrobe.flare + (compact ? .05 : 0), compact);
-  const leftWeapon = primary === 'left' && item !== null;
+  const garment = lowerGarment(wardrobe.flare + (compact ? .05 : 0), compact);
+  const leftWeapon = weaponBehindTorso(item, primary);
   const skirtRank = leftWeapon ? 2 : 1, clothRank = leftWeapon ? 3 : 2;
   const supportingHand = item === 'bow' || longGrip(item, !!look.shield);
   const shieldArm = primary === 'left' ? 'near-hand' : 'far-hand';
@@ -263,8 +289,9 @@ export function sproutModules(
     hand('far-hand', 'skin.shade', 0);
     heldGear(1);
   }
-  add('hem', dress.hem, 'torso', 'folkOat', skirtRank);
-  add('hem-facing', dress.trim, 'hem', 'cloth.shade', clothRank);
+  if (garment.lining) add('hem-lining', garment.lining, 'torso', 'folkOat.shade', skirtRank);
+  add('hem', garment.hem, 'torso', 'folkOat', skirtRank);
+  if (garment.trim) add('hem-facing', garment.trim, 'hem', 'cloth.shade', clothRank);
   part('neck', 'torso', 'skin.shade', skinRank);
   part('bodice', 'torso', 'cloth', clothRank);
   if (look.mail) part('mail', 'torso', 'mail', 3);

@@ -79,7 +79,7 @@ function raidEndurance(beast: Monster): number {
   return 4 + (beast.rank === MonsterRank.Swarmer ? 0 : Math.min(4, beast.level - 1));
 }
 
-/** Used at muster and once for old saves. The oldest archives recorded only current health. */
+/** Converts old saves whose raiders predate march endurance. New stream groups use their rank at birth. */
 export function hardenRaider(beast: Monster): void {
   if (beast.vigor > 0) {
     const remaining = beast.health / beast.vigor;
@@ -91,7 +91,7 @@ export function hardenRaider(beast: Monster): void {
 
 /** The extra blows a raider withstands do not increase its share of the wave's gold and experience. */
 export function raidRewardHealth(beast: Monster): number {
-  const muster = beast.vigor - raidEndurance(beast);
+  const muster = Math.max(0, beast.vigor - raidEndurance(beast));
   return f(muster / healthScale(beast, muster));
 }
 

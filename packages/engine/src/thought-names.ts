@@ -1,24 +1,15 @@
 // What the player reads for the creatures of Ymir's thought and for the place where the thought itself lingers.
 import { MonsterRank } from './combat-events';
-import { gateCenter } from './gate-progression';
-import { sealable } from './gate-seals';
-import { distance, type Point } from './geometry';
+import { placeOrder, type PlaceMap } from './place-order';
 import type { Monster } from './person';
 import type { TownState } from './town-state';
 import { DungeonKind, type Dungeon } from './world-types';
 
 export const lastPlaceName = "Ymir's Thought";
-interface Places {
-  dungeons(): readonly Dungeon[];
-  camp(): Point;
-}
-/** The farthest place from the founding shore, the last of the campaign (the end of `gateOrder`). */
-export function lastPlace(map: Places): number {
-  const order = map.dungeons().flatMap((site, index) => (sealable(site) ? [{ index, gap: distance(gateCenter(site), map.camp()) }] : []));
-  return order.sort((a, b) => a.gap - b.gap || a.index - b.index).at(-1)?.index ?? -1;
-}
+/** The place in the snowy mountains, the last of the campaign (the end of `gateOrder`). */
+export const lastPlace = (map: PlaceMap): number => placeOrder(map).at(-1) ?? -1;
 /** The last place is the thought itself; its saved name is kept and only what is shown changes. */
-export function placeNameOn(map: Places, gate: number): string {
+export function placeNameOn(map: PlaceMap, gate: number): string {
   const site = map.dungeons()[gate];
   return !site ? '' : lastPlace(map) === gate ? lastPlaceName : site.name;
 }

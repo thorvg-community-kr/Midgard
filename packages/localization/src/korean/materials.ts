@@ -14,7 +14,7 @@ export const materialPhrases: Phrases = {
   Bone: '뼈',
   Fire: '불',
   Campfire: '모닥불',
-  'A fire to gather round.': '둘러앉는 불.',
+  'Wounded allies sit and recover health near a lit campfire.': '다친 아군은 타오르는 모닥불 곁에 앉아 체력을 회복합니다.',
   'Red banner': '붉은 깃발',
   'Gold banner': '금빛 깃발',
   'Blue banner': '푸른 깃발',

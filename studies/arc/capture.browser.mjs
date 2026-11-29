@@ -10,6 +10,8 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const out = resolve(process.argv[2] ?? 'artifacts/refactor/opus-arc');
 const only = process.argv[3];
+// KR=1 captures in Korean: the files are named <size>-ko-<moment>.png.
+const korean = !!process.env.KR;
 await mkdir(out, { recursive: true });
 const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 let browser;
@@ -52,7 +54,6 @@ const install = async () => {
         own.noteOdinInput(t);
         t.advance(dt);
       }
-      if (game().guide.card) game().guide.card = null;
     },
     zoom(z) {
       game().camera.zoom = z;
@@ -86,6 +87,7 @@ try {
     const size = `${width}x${height}`;
     if (only && only !== size) continue;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
+    if (korean) await context.addInitScript(() => localStorage.setItem('midgard.locale', 'KR'));
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log(size, 'page error', e.message));
     try {
@@ -110,16 +112,17 @@ try {
         else await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
         await frames(2);
       };
-      const shot = (name) => page.screenshot({ path: resolve(out, `${size}-${name}.png`) });
+      // The interface's own animations run on the wall clock: they settle before each picture.
+      const shot = async (name) => {
+        await page.waitForTimeout(400);
+        await frames(2);
+        await page.screenshot({ path: resolve(out, `${size}-${korean ? 'ko-' : ''}${name}.png`) });
+      };
       await frames(4, 0.16);
       await click('new-game', true);
       await frames(8, 0.16);
       await page.keyboard.press('Escape');
       await frames(30, 0.16);
-      for (let i = 0; i < 6; i++) {
-        if (!(await bounds('guide-card/ok'))) break;
-        await click('guide-card/ok');
-      }
       await page.evaluate(install);
       await page.evaluate(() => cap.stage());
       await page.evaluate(() => cap.run(1.5));
@@ -172,11 +175,28 @@ try {
       await frames(20);
       await shot('build-menu');
       await page.evaluate(() => cap.close());
-      // The inventory, by the arc's Inventory tile.
+      await frames(4);
+      // The inventory, by the arc's Inventory button.
       await click('odin/inventory');
       await frames(20);
       await shot('inventory');
-      await click('odin/inventory');
+      if (!touch) {
+        // A window is moved by its header and stays where it was put.
+        const head = await bounds('panel-drag/inventory');
+        if (head) {
+          await page.mouse.move(head.x + 40, head.y + 12);
+          await page.mouse.down();
+          for (let k = 1; k <= 6; ++k) {
+            await page.mouse.move(head.x + 40 - k * 40, head.y + 12 - k * 25);
+            await frames(1);
+          }
+          await page.mouse.up();
+          await frames(6);
+          await shot('inventory-moved');
+        }
+      }
+      // On touch the arc stands collapsed over the sheet: the sheet's own Close shuts it.
+      await click(touch ? 'inventory/close' : 'odin/inventory');
       await frames(8);
       await page.evaluate(() => cap.camp());
       await frames(20);

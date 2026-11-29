@@ -4,21 +4,14 @@
 import { Product } from '../../engine/src/building-catalog';
 import { CombatCue, type CombatEvent } from '../../engine/src/combat-events';
 import { Activity, TreeWorkKind, type Hit, type Person, type TreeWorkEvent } from '../../engine/src/person';
-import { point, project, type Point } from '../../engine/src/geometry';
+import { point, project, tileHalfWidth, tileHalfHeight, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../../engine/src/equipment';
 import type { Town } from '../../engine/src/town';
 import { sproutStyle } from '../../engine/src/sprouts';
 import { unitTypeOf } from '../../engine/src/unit-types';
 import { treePosition } from '../../engine/src/world-map';
-import * as mining from '../../engine/src/mining';
-import {
-  harvestDuration,
-  harvestSwingPeriod,
-  harvestTiming,
-  hammerTiming,
-  workElapsed,
-} from '../../engine/src/work-timing';
+import { activeWorkStroke, workStrokePhase } from '../../engine/src/work-stroke';
 import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
@@ -26,7 +19,7 @@ import type { SceneNode } from './paint';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
 import type { WorldRendererState } from './world-renderer-state';
-import { facingRules, newFacing, walkerFacing, wayAlong, type Facing } from './figure-facing';
+import { newFacing, walkerFacing, wayAlong, type Facing } from './figure-facing';
 import { followerHurry } from '../../engine/src/odin-band-state';
 /** When a walk turns into a run and back: its speed against its walking pace on the ground, and the smoothing. */
 const paceRules = { run: 1.3, walk: 1.12, smooth: 0.15 };
@@ -44,7 +37,10 @@ import {
   type SproutMake,
   type SproutUse,
 } from './sprout-appearance';
-import { changeBlend, copyPose, cueTo, hopSeconds, mixPose, momentBlend, momentSeconds, newPose, sampleClip, type SproutPose } from './sprout-skeleton';
+import {
+  changeBlend, copyPose, cueTo, hopSeconds, isSproutTravel, mixPose, momentBlend, momentSeconds, newPose,
+  sampleClip, sampleTravel, sproutFrameRate, sproutTravelFrames, type SproutPose,
+} from './sprout-skeleton';
 import { ModularSproutFigure } from './sprout-modular-figure';
 
 /** How far a tree child's drawing can reach round its foot: a weapon raised overhead, the hop, a spear held out. */
@@ -63,9 +59,9 @@ export interface SproutSprite {
   worn: (string | undefined)[];
   at: Point;
   facing: Facing;
-  /** Steps walked, two to a cycle of the walk. */
+  /** The playhead of the two authored steps, as a share of the full cycle. */
   stride: number;
-  /** Its speed of late (tiles a second, smoothed), when it was last measured, and whether it runs. */
+  /** Its speed of late (projected world pixels a second, smoothed), when it was last measured, and whether it runs. */
   pace: number;
   paceAt: number;
   running: boolean;
@@ -79,6 +75,9 @@ export interface SproutSprite {
   shown: boolean;
   easeSpan: number;
   resting: string;
+  restingHand?: string;
+  restingCargo: number;
+  restingCape?: boolean;
   wakeAt: number;
   wakeFrom: Point;
   /** The blow whose stroke holds its facing. */
@@ -106,7 +105,7 @@ function stateOf(s: WorldRendererState, town: Town): SproutState {
   return state;
 }
 const makeOf = (item: ItemSpec): SproutMake => sproutMake(item.tier || 1);
-const worn = (person: Person, slot: 'head' | 'body' | 'offhand'): string | undefined =>
+const worn = (person: Person, slot: 'head' | 'body' | 'offhand' | 'weapon' | 'tool1'): string | undefined =>
   person.inventory[person.equipment[slot] - 1]?.item;
 /** A choice of `count` made once for a person from the world's seed: nothing is saved. */
 const chosen = (seed: number, person: Person, salt: number, count: number): number =>
@@ -190,6 +189,7 @@ const clipOf: Record<SproutUse, string> = {
 const takeShare = 0.4;
 /** Seconds of the easing from one clip into the next. */
 const ease = 0.14;
+const sitEase = { down: 0.32, up: 0.22 };
 const nextPose = newPose(),
   moment = newPose();
 
@@ -217,6 +217,7 @@ export function moveSprout(
   const head = worn(person, 'head'),
     body = worn(person, 'body'),
     offhand = worn(person, 'offhand'),
+    cape = !!person.unitStats?.trained,
     same = sprite && sprite.calling === person.calling &&
       sprite.worn[0] === head && sprite.worn[1] === body && sprite.worn[2] === offhand,
     look = same ? sprite!.wears : sproutLook(person, town.map().seed()),
@@ -229,7 +230,7 @@ export function moveSprout(
     sprite = undefined;
   }
   if (!sprite) {
-    const figure = state.pool.get(lookKey)?.pop() ?? new ModularSproutFigure(look, detail),
+    const figure = state.pool.get(lookKey)?.pop() ?? new ModularSproutFigure(look, detail, cape),
       wake = wakeFor(town, foot),
       width = town.map().width(),
       from = wake
@@ -246,7 +247,7 @@ export function moveSprout(
       worn: [head, body, offhand],
       at: { x: NaN, y: NaN },
       facing: newFacing(hash01(town.map().seed(), person.id, 0xface) < 0.5 ? -1 : 1),
-      stride: hash01(town.map().seed(), person.id, 0x57e9) * 2,
+      stride: hash01(town.map().seed(), person.id, 0x57e9),
       pace: 0,
       paceAt: NaN,
       running: false,
@@ -266,6 +267,7 @@ export function moveSprout(
       shown: false,
       easeSpan: ease,
       resting: '',
+      restingCargo: -1,
       wakeAt: wake ? wake.at : -Infinity,
       wakeFrom: project(from.x, from.y),
       swing: -1,
@@ -314,56 +316,58 @@ export function moveSprout(
     sprite.at.y = sprite.pick.foot.y = foot.y;
   }
   const entering = !sprite.shown;
+  const dx = went && !entering && step < 1.2 ? (went.x - went.y) * tileHalfWidth : 0;
+  const dy = went && !entering && step < 1.2 ? (went.x + went.y) * tileHalfHeight : 0;
+  const travel = Math.hypot(dx, dy);
   if (!sprite.shown) {
     sprite.paint.opacity(255);
     sprite.shown = true;
   }
-  // It runs only when it goes clearly faster than it walks on this ground (keeping up with Odin, hurrying to its
-  // place), so a follower drifting along beside him walks.
+  const cargo = sproutLoaded(person) ? person.carriedProduct : -1;
+  if (sprite.resting && same && !entering && !moved && detail === 'crowd' && !person.moving() &&
+      (person.activity === Activity.Idle || person.activity === Activity.Holding) &&
+      !swingShown(person, now) && (!strike || now - strike.at >= .25) &&
+      (!wound || now - wound.at >= momentSeconds.struck) &&
+      (person.gearedAt < 0 || now - person.gearedAt >= momentSeconds.take) && sprite.restingCargo === cargo &&
+      sprite.restingCape === cape && sprite.restingHand === (worn(person, 'weapon') ?? worn(person, 'tool1'))) return;
+  // Compare the displayed movement to this child's own ordinary pace.
   const since = seconds - sprite.paceAt;
-  if (since > 0 && since < 0.5)
-    sprite.pace += (step / since - sprite.pace) * Math.min(1, since / paceRules.smooth);
-  else if (!(since === 0)) sprite.pace = 0;
+  const elapsed = since > 0 && since < 0.5 ? since : 0;
+  if (entering || step >= 1.2 || (!elapsed && since !== 0)) sprite.pace = 0;
+  else if (elapsed > 0) sprite.pace += (travel / elapsed - sprite.pace) * Math.min(1, elapsed / paceRules.smooth);
   sprite.paceAt = seconds;
-  const walkPace = town.walkingSpeed(person) / followerHurry(town.band, person);
+  const walkPace = travel || sprite.running
+    ? town.walkingSpeed(person) / followerHurry(town.band, person) * tileHalfWidth * Math.SQRT2
+    : Infinity;
   if (!sprite.running && sprite.pace > walkPace * paceRules.run) sprite.running = true;
   else if (sprite.running && sprite.pace < walkPace * paceRules.walk) sprite.running = false;
-  // A blow plays from its start to its end where the child stands (`swing.ts`); between blows it stands on guard.
-  const swing = swingShown(person, now),
-    walking = !swing && (person.moving() || step > 0.004),
-    guarding = !swing && person.activity === Activity.Fighting && !walking,
+  // A blow or a tool stroke owns this pose through its recovery keys; a blow plays from its start to its end where the
+  // child stands (`swing.ts`), and between blows it stands on guard.
+  const action = swingShown(person, now),
+    // A ring can start a blow on its last navigation tick. The interpolated root
+    // still owes that step; finish it facing forward, then turn on the wind-up.
+    arriving = action && now - action.start < .035 && (travel > .0001 || (now <= action.start + 1e-6 && person.moving())),
+    swing = arriving ? null : action,
+    work = activeWorkStroke(person, now),
+    fire = !work && !swing && !person.moving() && !person.ordered ? town.building(person.campfireRest) : null,
+    walking = !work && !fire && !swing && (travel > .0001 || (since === 0 && person.moving() && isSproutTravel(sprite.clip))),
+    guarding = !arriving && !work && !swing && person.activity === Activity.Fighting && !walking,
     fighting = !!swing || guarding,
     still = !walking && !person.inside,
-    felling = still && person.activity === Activity.Felling && person.tree >= 0,
-    quarrying = still && person.activity === Activity.Mining && person.tree >= 0,
-    hammering = still && (person.activity === Activity.Building || person.activity === Activity.Roadwork),
     kneeling =
       still &&
       (person.activity === Activity.Collecting ||
         person.activity === Activity.Tending ||
         person.activity === Activity.GatheringEggs ||
         person.activity === Activity.Milking);
-  let aim: Point | null = null;
-  if (fighting || (strike && now - strike.at < 0.25)) {
+  let aim: Point | null = work?.aim ?? fire?.center ?? null;
+  if (!work && (fighting || (strike && now - strike.at < 0.25))) {
     const foe = person.foe >= 0 ? town.creatureTarget(person.foe) : null;
     aim = (swing ? targetPoint(swingTarget(town, swing)) : null) ?? (foe ? foe.position : strike ? strike.to : null);
-  } else if (felling || quarrying) {
-    const width = town.map().width(),
-      x = person.tree % width,
-      y = Math.trunc(person.tree / width);
-    aim = quarrying
-      ? mining.position(x, y)
-      : town.map().at(x, y).trees
-        ? treePosition(town.map(), x, y, town.map().at(x, y).trees - 1)
-        : null;
-  } else if (hammering && person.activity === Activity.Building)
-    aim = town.building(person.target)?.center ?? null;
+  }
   sprite.figure.detail(detail);
-  const held = sproutHand(
-      person,
-      felling ? 'woodcutting' : quarrying ? 'mining' : hammering ? 'construction' : null,
-      fighting || !!aim,
-    ),
+  const capeChanged = sprite.figure.showCape(cape);
+  const held = work ? work.tool : sproutHand(person, null, fighting || (!!aim && !fire)),
     make = held ? makeOf(held) : 'wood',
     item = sproutItem(held?.visual, make),
     use = sproutUse(item),
@@ -393,18 +397,22 @@ export function moveSprout(
     detail === 'crowd' &&
     !walking &&
     !fighting &&
-    !hammering &&
-    !felling &&
-    !quarrying &&
+    !work &&
     !kneeling &&
+    !fire &&
     sinceWake >= risen + makingTiming.hop &&
     taken >= momentSeconds.take &&
     (!wound || now - wound.at >= momentSeconds.struck) &&
     (!strike || now - strike.at >= 0.25) &&
     !moved;
   const rest = settled ? `${item}|${make}|${loaded ? person.carriedProduct : '-'}` : '';
-  if (rest && rest === sprite.resting) return;
+  if (!capeChanged && rest && rest === sprite.resting) return;
   sprite.resting = rest && now - sprite.changedAt >= ease && sprite.clip === 'idle' ? rest : '';
+  if (sprite.resting) {
+    sprite.restingHand = worn(person, 'weapon') ?? worn(person, 'tool1');
+    sprite.restingCargo = cargo;
+    sprite.restingCape = cape;
+  }
   if (sinceWake < risen + makingTiming.hop && !s.sceneView) {
     // Made this moment: it comes from the tree to where it will stand, rises out of the ground, and hops.
     const down = Math.min(1, sinceWake / makingTiming.down),
@@ -419,11 +427,15 @@ export function moveSprout(
   } else {
     sprite.figure.tuck(0);
     if (walking) {
-      const run = sprite.running;
-      clip = loaded ? 'carry' : run ? 'run' : 'walk';
-      // Two steps to a cycle; a step is about a quarter of a tile walking and a third running.
-      sprite.stride = (sprite.stride + Math.min(1, step) * (run ? 3 : 4)) % 2;
-      sampleClip(pose, clip, sprite.stride % 1, true, sprite.stride >= 1);
+      const travelClip = loaded ? 'carry' : sprite.running ? 'run' : 'walk';
+      clip = travelClip;
+      // A queued path chooses the first facing. Once it moves, the visible displacement
+      // wins even at a corner, on the last inch or while yielding to another child.
+      if (Math.abs(dx) > Math.max(.0001, Math.min(.04, since || 0) * .55)) sprite.facing.side = dx < 0 ? -1 : 1;
+      // Speed changes the playhead only. At full pace the cycle takes the same time as the review.
+      const rate = Math.min(1, sprite.pace / Math.max(1, walkPace));
+      sprite.stride = (sprite.stride + elapsed * rate * sproutFrameRate / sproutTravelFrames[travelClip]) % 1;
+      sampleTravel(pose, travelClip, sprite.stride);
     } else if (fighting) {
       // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
       const { phase, contact } = swing ? swingPhase(swing, now, strike) : { phase: 0, contact: 0.5 };
@@ -432,34 +444,18 @@ export function moveSprout(
       untilContact = swing ? Math.max(0, swing.contact - now) : Infinity;
       // A stroke keeps the side it began on: a foe that steps across mid-swing turns it on the next one.
       if (swing) strokeId = swing.start;
-    } else if (felling || quarrying) {
-      const duration = harvestDuration(person, quarrying),
-        period = harvestSwingPeriod(duration),
-        elapsed = now - (person.until - duration);
-      strokeId = person.until - duration + Math.floor(elapsed / period) * period;
-      untilContact = Math.max(0, harvestTiming.impact - (now - strokeId));
-      clip = use && use !== 'shoot' && use !== 'thrust' && use !== 'cast' && use !== 'dig'
-        ? clipOf[use] : quarrying ? 'pick' : 'axe';
-      sampleClip(
-        pose,
-        clip,
-        cueTo(clip, (((elapsed % period) + period) % period) / period, harvestTiming.impact / period),
-      );
-    } else if (hammering && item) {
-      const elapsed = workElapsed(now, person.id);
-      strokeId = Math.floor(elapsed / hammerTiming.period) * hammerTiming.period - workElapsed(0, person.id);
-      untilContact = Math.max(0, hammerTiming.impact - (now - strokeId));
-      clip = use === 'dig' || use === 'axe' || use === 'pick' || use === 'maul' ? clipOf[use] : 'hammer';
-      sampleClip(
-        pose,
-        clip,
-        cueTo(
-          clip,
-          (elapsed % hammerTiming.period) / hammerTiming.period,
-          hammerTiming.impact / hammerTiming.period,
-        ),
-      );
-    } else if (hammering || kneeling) {
+    } else if (work) {
+      const { phase, contact } = workStrokePhase(work, now);
+      const fallback = work.activity === Activity.Mining ? 'pick' : work.activity === Activity.Felling ? 'axe' : 'kneel';
+      clip = use ? clipOf[use] : fallback;
+      strokeId = work.start;
+      untilContact = Math.max(0, work.contact - now);
+      sampleClip(pose, clip, cueTo(clip, phase, contact));
+    } else if (fire) {
+      clip = 'sit';
+      const breath = (seconds / 2.8 + seed) % 1;
+      sampleClip(pose, 'sit', detail === 'crowd' || s.reducedMotion ? 0 : breath);
+    } else if (kneeling) {
       // Low on the ground at work: down on one knee, reaching and tending with both hands.
       clip = 'kneel';
       const t = (seconds * (0.55 + 0.2 * seed) + seed) % 1;
@@ -475,7 +471,7 @@ export function moveSprout(
         detail === 'crowd' ? 0 : detail === 'coarse' ? Math.floor(breath * 4) / 4 : breath,
       );
     }
-    if (item && taken >= 0 && taken < momentSeconds.take && !fighting) {
+    if (!work && item && taken >= 0 && taken < momentSeconds.take && !fighting) {
       // The hand-over: it reaches up with open hands to Odin, takes the item on the share key and settles with it.
       const t = taken / momentSeconds.take;
       sampleClip(moment, 'take', t, false);
@@ -483,12 +479,12 @@ export function moveSprout(
       empty = t < takeShare;
       momentary = true;
     }
-    if (shield && wound?.blocked && now - wound.at < momentSeconds.struck) {
+    if (!work && !swing && shield && wound?.blocked && now - wound.at < momentSeconds.struck) {
       const t = (now - wound.at) / momentSeconds.struck;
       sampleClip(moment, 'brace', Math.min(0.75, t * 1.5), false);
       mixPose(pose, pose, moment, momentBlend('brace', t));
       momentary = true;
-    } else if (wound && !wound.blocked && wound.damage > 0 && now - wound.at < momentSeconds.struck) {
+    } else if (!work && !swing && wound && !wound.blocked && wound.damage > 0 && now - wound.at < momentSeconds.struck) {
       const t = (now - wound.at) / momentSeconds.struck;
       sampleClip(moment, 'struck', t * 0.72, false);
       mixPose(pose, pose, moment, momentBlend('struck', t));
@@ -501,7 +497,8 @@ export function moveSprout(
   if (clip !== sprite.clip) {
     copyPose(sprite.from, sprite.pose);
     sprite.changedAt = sprite.clip ? now : -Infinity;
-    sprite.easeSpan = Math.min(ease, untilContact);
+    const span = clip === 'sit' ? sitEase.down : sprite.clip === 'sit' ? sitEase.up : ease;
+    sprite.easeSpan = s.reducedMotion && (clip === 'sit' || sprite.clip === 'sit') ? 0 : Math.min(span, untilContact);
     sprite.clip = clip;
   }
   const easing = sprite.easeSpan > 0 ? (now - sprite.changedAt) / sprite.easeSpan : 1;
@@ -521,13 +518,12 @@ export function moveSprout(
             : crowd > crowdSize
               ? 2
               : 1;
-  // Facing: toward what it works on or strikes, else its measured displacement, with the path as a fallback; never for a shove, never mid-stroke.
-  const aimX = aim ? project(aim.x, aim.y).x - screen.x : 0,
-    // It faces the way it really goes; its path only tells when it hardly moves; a shove while standing turns nothing.
-    way = person.moving() ? (went && step > facingRules.went ? went : wayAlong(foot, person.path)) : null,
-    facing = walkerFacing(sprite.facing, way, aimX, stroke);
+  // Walking faces the actual step. A waiting path or the target of a stroke supplies the other facings.
+  const aimX = aim ? project(aim.x, aim.y).x - screen.x : 0;
+  const waitingWay = !work && !walking && !swing && person.moving() ? wayAlong(foot, person.path) : null;
+  const facing = walking ? sprite.facing.side : walkerFacing(sprite.facing, waitingWay, aimX, stroke);
   const turned = sprite.figure.face(facing);
-  if (turned || hold === 1 || !walking || momentary || entering || (state.frame + person.id) % hold === 0)
+  if (capeChanged || turned || hold === 1 || !walking || momentary || entering || (state.frame + person.id) % hold === 0)
     sprite.figure.pose(pose);
   y += sprite.figure.rise;
   const m = sprite.paint.matrix;

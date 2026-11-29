@@ -3,6 +3,7 @@ import { isPlayerBuilding, isPlayerResident } from './faction';
 import { isTreeBorn } from './sprout-rules';
 import { gateSealed, sealable } from './gate-seals';
 import { distance, point, type Point } from './geometry';
+import { placeOrder, placeRules, placeTiers } from './place-order';
 import { besieged, siegeRaids } from './raid-progression';
 import type { Building } from './town-models';
 import type { TownState } from './town-state';
@@ -27,13 +28,8 @@ export function firstRaidSent(town: TownState, gate: number): void {
   town.open[gate] = (town.open[gate] & ~awaitingRaid) | 1;
 }
 
-/** A new outpost or a temporary return gate must never change another gate's milestone. */
-export function gateOrder(town: TownState): number[] {
-  const sites = town.world.dungeons(), home = town.world.camp();
-  return sites.flatMap((site, index) => sealable(site) ? [{ index, gap: distance(gateCenter(site), home) }] : [])
-    .sort((a, b) => a.gap - b.gap || a.index - b.index)
-    .map(({ index }) => index);
-}
+/** The places in the game, first to last: the first, the two of the second tier, the last (`placeOrder`). */
+export const gateOrder = (town: TownState): number[] => placeOrder(town.world);
 export function updateGateOpenings(town: TownState): void {
   const sites = town.world.dungeons();
   if (!sites.some((site, i) => sealable(site) && !town.opened(i) && !gateSealed(town, i))) return;
@@ -42,9 +38,13 @@ export function updateGateOpenings(town: TownState): void {
   if (siege ? !town.folk.some(isTreeBorn) : !owned.some(b => isSeat(b.kind))) return;
   const residents = siege ? [] : town.folk.filter(isPlayerResident), gates = gateOrder(town);
   const sealed = gates.filter(gate => gateSealed(town, gate)).length;
-  // Besieged, the nearest place wakes at once, each farther one some days into the game and the next
-  // one at once when a place is purified, so the invasion ends only with the last.
-  const met = siege ? gates.map((_, rank) => town.days >= rank * siegeRaids.daysBetweenPlaces || sealed >= rank) : [
+  // Besieged, the first place wakes at once; the two of the second tier together when it is purified or some days
+  // in, and the last when both of them are purified or later in days, so the invasion ends only with the last.
+  const tiers = placeTiers(town.world), below = (tier: number) => gates.every(gate => (tiers[gate] ?? 0) >= tier || gateSealed(town, gate));
+  const met = siege ? gates.map(gate => {
+    const tier = tiers[gate] ?? 0;
+    return town.days >= placeRules.tierDays[tier] * siegeRaids.daysBetweenPlaces || below(tier);
+  }) : [
     true,
     residents.length >= 4 && owned.some(b => b.kind === Structure.Weaponsmith),
     residents.some(p => p.level >= 4) && gates.some(gate => (town.depth[gate] ?? 0) > 0),

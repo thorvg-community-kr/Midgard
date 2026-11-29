@@ -24,7 +24,7 @@ class Buckets<T extends { position: Point }> {
     }
   }
   /** Everyone who may stand within `reach`, in the order of the list when `ordered`. */
-  near(at: Point, reach: number, ordered: boolean): T[] {
+  near(at: Point, reach: number, ordered: boolean, accepts?: (unit: T) => boolean): T[] {
     const span = reach + slack,
       left = Math.floor((at.x - span) / block),
       right = Math.floor((at.x + span) / block),
@@ -40,7 +40,7 @@ class Buckets<T extends { position: Point }> {
           const p = this.units[index].position,
             dx = p.x - at.x,
             dy = p.y - at.y;
-          if (dx * dx + dy * dy <= limit) found.push(index);
+          if (dx * dx + dy * dy <= limit && (!accepts || accepts(this.units[index]))) found.push(index);
         }
       }
     if (ordered && found.length > 1) found.sort((a, b) => a - b);
@@ -105,10 +105,11 @@ export function creaturesNear(town: TownState, at: Point, reach: number, ordered
   return state.creatures.near(at, reach, ordered);
 }
 /** People that may stand within `reach` of `at`, in the town's own order. */
-export function peopleNear(town: TownState, at: Point, reach: number): Person[] {
+export function peopleNear(town: TownState, at: Point, reach: number, accepts?: (person: Person) => boolean): Person[] {
   const state = current(town);
   state.people ??= new Buckets(town.folk);
-  return state.people.near(at, reach, true);
+  // Only order the people the caller can use. Preserve the town order for ties.
+  return state.people.near(at, reach, true, accepts);
 }
 /** Healing scans the wounded once per tick, then looks only in the mage's vicinity. */
 export function woundedNear(town: TownState, at: Point, reach: number): Person[] {

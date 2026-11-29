@@ -2,7 +2,6 @@ import type { Phrases } from '../phrases';
 
 // Odin's walk: the one way of playing (Act, build, the band).
 export const odinWalkPhrases: Phrases = {
-  'E  {0}': 'E  {0}',
   'E  Act': 'E  행동',
   Act: '행동',
   Fell: '베기',
@@ -32,6 +31,15 @@ export const odinWalkPhrases: Phrases = {
   '{0} hold here': '{0}명이 이곳을 지킵니다',
   '{0} go back to work': '{0}명이 일터로 돌아갑니다',
   Needs: '필요',
+  // The arc's white buttons, Odin's stats over it and the share's slider (2026-11-30).
+  'Odin · Level {0}': '오딘 · 레벨 {0}',
+  'How many follow (Z, X)': '따르는 수 (Z, X)',
+  // On touch no key is named (2026-11-30).
+  'How many follow': '따르는 수',
+  'Walk with your left thumb, or tap where to go.': '왼손 엄지로 걷거나, 갈 곳을 누르세요.',
+  'Stand by a tree and press Act. Odin gives it life.': '나무 곁에 서서 행동을 누르세요. 오딘이 생명을 줍니다.',
+  Menu: '메뉴',
+  'No notices yet.': '아직 알림이 없습니다.',
   // The arc beside Odin: each tile's name and key, shown when the pointer rests on it.
   'Build (B)': '건설 (B)',
   'Inventory (I)': '소지품 (I)',

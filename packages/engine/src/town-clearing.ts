@@ -11,6 +11,8 @@ import { canControl } from './faction';
 import { f32 } from './numeric';
 import { hammerContact } from './work-timing';
 import { waitingForAutoWork } from './automatic-work';
+import { swinging } from './swing';
+import { activeWorkStroke } from './work-stroke';
 
 export type ClearKind = 'building' | 'field' | 'road';
 export interface ClearTarget {
@@ -239,7 +241,8 @@ export function advanceClearing(town: Town, dt: number): void {
         mark.crew = mark.crew.filter((other) => other !== pid);
         continue;
       }
-      if (p.moving() || p.inside || p.crossingDoorway() || p.activity === Activity.Fighting) continue;
+      if (activeWorkStroke(p, town.time) || swinging(p, town.time) || p.moving() || p.inside || p.crossingDoorway() || p.activity === Activity.Fighting)
+        continue;
       const spot = clearingSpot(town, mark, p);
       if (!spot) {
         release(town, mark, pid);

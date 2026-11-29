@@ -2,8 +2,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { Structure } from '../../packages/engine/src/building-catalog';
+import { campfireRules } from '../../packages/engine/src/campfire';
 import { Camera, point, project } from '../../packages/engine/src/geometry';
 import { Preview } from '../../packages/engine/src/game-tools';
+import { ensureOdin, steerOdin } from '../../packages/engine/src/odin-player';
+import { setShare } from '../../packages/engine/src/odin-band';
+import { Monster } from '../../packages/engine/src/person';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import { buildingUnlock } from '../../packages/engine/src/settlement-progression';
 import { Town } from '../../packages/engine/src/town';
@@ -59,6 +63,60 @@ describe('the campfire, a building of its own', () => {
     const loaded = decodeTown(saved, (map) => new Town(map, 32, true));
     expect(loaded.building(id)?.kind).toBe(Structure.Campfire);
     expect(loaded.building(id)?.built()).toBe(true);
+  });
+
+  it('lets wounded Odin and tree children sit by a finished fire and recover to full health', () => {
+    const town = campTown(), odin = ensureOdin(town)!, id = stake(town), fire = town.building(id)!;
+    const at = town.grid.nearestWalkable(point(fire.center.x + 1.5, fire.center.y));
+    const child = makeSprout(town, TreeSpecies.GreenFir, at);
+    setShare(town, 0);
+    child.autoMode = false;
+    odin.position = { ...at };
+    odin.health = child.health = 0.5;
+    town.tick(0.5);
+    expect(odin.campfireRest).toBe(-1);
+    expect(child.campfireRest).toBe(-1);
+    expect(child.health).toBe(0.5);
+
+    town.completeConstruction();
+    const before = odin.health;
+    town.tick(0.5);
+    expect(odin.health - before).toBeCloseTo(campfireRules.healthPerSecond * 0.5, 6);
+    expect(child.health).toBeCloseTo(0.5 + campfireRules.healthPerSecond * 0.5, 6);
+    expect([odin.campfireRest, child.campfireRest]).toEqual([id, id]);
+
+    const loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, true));
+    expect(loaded.person(child.id)?.campfireRest).toBe(-1);
+    expect(loaded.person(child.id)?.health).toBeCloseTo(child.health, 6);
+    for (const p of [odin, child]) p.health = 0.98;
+    town.tick(0.5);
+    expect([odin.health, child.health]).toEqual([1, 1]);
+    town.tick(0.5);
+    expect([odin.campfireRest, child.campfireRest]).toEqual([-1, -1]);
+  });
+
+  it('interrupts recovery for a move order or a nearby hostile', () => {
+    const town = campTown(), odin = ensureOdin(town)!, id = stake(town), fire = town.building(id)!;
+    town.completeConstruction();
+    const at = town.grid.nearestWalkable(point(fire.center.x + 1.5, fire.center.y));
+    const child = makeSprout(town, TreeSpecies.GreenFir, at);
+    setShare(town, 0);
+    child.autoMode = false;
+    odin.position = { ...at };
+    odin.health = child.health = 0.5;
+    town.tick(0.25);
+    expect([odin.campfireRest, child.campfireRest]).toEqual([id, id]);
+    steerOdin(town, point(1, 0));
+    town.tick(0.1);
+    expect([odin.campfireRest, child.campfireRest]).toEqual([-1, id]);
+    steerOdin(town, point());
+    const foe = new Monster(town.nextMonster++, 0, town.grid.nearestWalkable(point(at.x + 2, at.y)));
+    foe.raider = true;
+    town.beasts.push(foe);
+    const before = child.health;
+    town.tick(0.25);
+    expect([odin.campfireRest, child.campfireRest]).toEqual([-1, -1]);
+    expect(child.health).toBeLessThanOrEqual(before);
   });
 });
 

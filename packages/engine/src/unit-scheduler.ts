@@ -1,7 +1,7 @@
 import { canControl } from './faction';
 import type { Town } from './town';
 import { Person, Race, Role, Activity } from './person';
-import { add, distance, normalized, point, rotated, scale, sub } from './geometry';
+import { add, distance, normalized, point, rotated, scale, sub, type Point } from './geometry';
 import { f32 as f } from './numeric';
 import type { Road } from './road-network';
 import { dangerNear } from './town-tick';
@@ -9,6 +9,7 @@ import { outScouting, scoutForSites } from './sprout-scouting';
 import { gleanJob } from './behaviour-jobs';
 import { packTotal } from './carried-resources';
 import { behaviourRules } from './behaviour-state';
+import { homeRules, ownHome } from './own-home';
 import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, startAutomaticConstruction, waitingForAutoWork } from './automatic-work';
 
 export function orderAutomatic(this: Town, ids: number[]): void {
@@ -39,6 +40,11 @@ function roadWorthJoining(town: Town, p: Person, road: Road): boolean {
   if (!crew) return true;
   const remaining = ((1 - road.built) * Math.max(1, road.length())) / (0.32 * 0.7 * crew);
   return remaining > distance(p.position, road.workPoint()) + 2;
+}
+/** The items in order of how near they are to `to`, the nearest first (equals keep their order). */
+function nearestFirst<T>(items: T[], at: (item: T) => Point, to: Point): T[] {
+  if (items.length < 2) return items;
+  return items.map((item, i) => ({ item, i, d: distance(at(item), to) })).sort((a, b) => a.d - b.d || a.i - b.i).map((e) => e.item);
 }
 export function scheduleAutomatic(this: Town, p: Person): boolean {
   if (p.role !== Role.Resident || p.health <= 0 || p.activity === Activity.Leaving) return false;
@@ -82,10 +88,20 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     }
     return accepted;
   };
-  for (const road of this.network.roads())
-    if ((road.built < 1 || road.paving >= 0 || road.wear > 0) && automaticConstructionAllowed(this,p,Activity.Roadwork,road.id) && roadWorthJoining(this, p, road) && automatic(this.orderRoadwork([p.id], road.id))) return true;
-  for (const b of this.placed)
-    if ((!b.built() || b.health < 1) && automaticConstructionAllowed(this,p,Activity.Building,b.id) && automatic(this.orderBuild([p.id], b.id)) && startAutomaticConstruction(this, p)) return true;
+  // A tree child with a home of its own takes the work nearest that home first (the user: "Units should act based on
+  // their own home."); one without takes it in the order it was asked for.
+  const home = ownHome(this, p),
+    door = home?.door() ?? null;
+  let roads = this.network.roads().filter((road) => road.built < 1 || road.paving >= 0 || road.wear > 0),
+    sites = this.placed.filter((b) => !b.built() || b.health < 1);
+  if (door) {
+    roads = nearestFirst(roads, (road) => road.workPoint(), door);
+    sites = nearestFirst(sites, (b) => b.door(), door);
+  }
+  for (const road of roads)
+    if (automaticConstructionAllowed(this,p,Activity.Roadwork,road.id) && roadWorthJoining(this, p, road) && automatic(this.orderRoadwork([p.id], road.id))) return true;
+  for (const b of sites)
+    if (automaticConstructionAllowed(this,p,Activity.Building,b.id) && automatic(this.orderBuild([p.id], b.id)) && startAutomaticConstruction(this, p)) return true;
 
   // The selected resource is a finite transaction: gather, deliver, then reevaluate.
   if (p.task === Activity.Felling || p.task === Activity.Mining) {
@@ -105,6 +121,10 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   // A load lying near is nearer work than a tree: an idle tree child picks it up (`ground-loads.ts`).
   // Not while a foe is near: loads lie where fights were.
   if (p.race === Race.TreeBorn && !p.carrying && !dangerNear(this, p) && gleanJob(this, p, p.position, behaviourRules.gleanReach)) return true;
+  // Round its home first, then where it stands.
+  if (door && this.startHarvest(p, door, homeRules.work)) {
+    p.task = p.activity; p.taskSite = p.tree; p.goal = { ...door }; return true;
+  }
   if (this.startHarvest(p, p.position, 5)) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
@@ -115,13 +135,15 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     p.activity = Activity.Idle;
     return true;
   }
+  // With nothing to do it stays about its own home, walking back to it from afar; one without a home, about the seat.
   const seat = this.camp(this.settlementOf(p)),
-    anchor = seat?.door() ?? this.world.camp();
+    anchor = door ?? seat?.door() ?? this.world.camp(),
+    leash = door ? homeRules.back : 10;
   p.activity = Activity.Idle; p.until = this.time + 3;
   for (let attempt = 0; attempt < 8; ++attempt) {
     const angle = f(this.roll() * f(6.2831853)), radius = f(2 + f(this.roll() * f(2.5)));
     let goal = add(p.position, rotated(point(radius, 0), angle));
-    if (distance(goal, anchor) > 10) goal = add(anchor, scale(normalized(sub(goal, anchor)), 4));
+    if (distance(goal, anchor) > leash) goal = add(anchor, scale(normalized(sub(goal, anchor)), Math.min(4, leash - 1)));
     goal = this.grid.nearestWalkable(goal);
     if (distance(goal, p.position) >= .8 && this.walkTo(p, goal)) break;
   }

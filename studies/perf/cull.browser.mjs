@@ -38,11 +38,10 @@ async function install(far) {
     import('/packages/engine/src/sprouts.ts'),
     import('/packages/engine/src/sprout-gear.ts'),
     import('/packages/engine/src/odin-band.ts'),
-    import('/apps/web/src/native/guide-preferences.ts'),
+    import('/apps/web/src/native/notice-log.ts'),
     import('/packages/engine/src/building-catalog.ts'),
     import('/apps/web/src/native/game-app-state.ts'),
   ]);
-  guide.setGuidePreference('cards', false);
   const depth = await import('/packages/native-renderer/src/world-depth.ts');
   const phases = (await import('/packages/native-renderer/src/world-phases.ts').catch(() => null))?.worldPhases;
   const R = events.MonsterRank,

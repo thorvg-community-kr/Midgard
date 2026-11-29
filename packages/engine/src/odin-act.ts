@@ -49,7 +49,7 @@ export const actOrder: readonly ActKind[] = [
 ];
 const cellOf = (town: Town, x: number, y: number) => y * town.world.width() + x;
 /** How far Odin is from the nearest wall or the door of a building. */
-function gapTo(b: Building, from: Point): number {
+export function gapTo(b: Building, from: Point): number {
   return Math.min(distance(b.door(), from), Math.max(0, distance(b.center, from) - structureSpec(b.kind).size / 2));
 }
 function unfinished(b: Building): boolean {
@@ -204,11 +204,7 @@ export function actOn(town: Town, target: ActTarget, id: number): OdinAct | null
 }
 /** True for the acts that open something for the player to read: the game's windows do those. */
 export const opensWindow = (act: OdinAct): boolean => act.kind === 'open';
-/**
- * The acts Odin takes up by himself when the player leaves him be (the user: "Make things like Odin's E all automatic"),
- * in the order of `actOrder`. Left out is what the player must decide or what opens a window: a hostile place's
- * structure (its fall wakes the horde) and a building's panel.
- */
+/** The kinds `ownActWithin` looks through by default, in the order of `actOrder`: no panel, and no stones (`stonesWithin`). */
 export const ownOrder: readonly ActKind[] = actOrder.filter((kind) => kind !== 'siege' && kind !== 'open');
 /**
  * What Odin takes up by himself: the first kind of `ownOrder` with something within `reach(kind)` tiles of `middle`
@@ -261,7 +257,7 @@ export function doAct(town: Town, act: OdinAct, played: boolean): boolean {
     case 'attack':
       return played ? bandAttack(town, 'monster', act.id) : town.orderAttack([odin.id], act.id);
     case 'siege':
-      return bandAttack(town, 'dungeon', act.id);
+      return played ? bandAttack(town, 'dungeon', act.id) : town.orderAttackDungeon([odin.id], act.id);
     case 'build':
       return town.orderBuild([odin.id], act.id);
     case 'dig':

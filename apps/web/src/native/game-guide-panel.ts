@@ -1,10 +1,9 @@
-// The guide on screen: one card at a time, set beside the thing it introduces as the village stores window is set
-// beside a camp, or else at the edge of the play area, and the log of everything that has happened so far.
+// The guide on screen: one card at a time, standing over Odin's head wherever he is, and the Log of everything that
+// has happened so far.
 import { localeRevision, translate } from '../../../../packages/localization/src/index';
 import { windowBackdrop } from './hud-window';
 import { Align, ButtonStyle, EventType, Rect, board, button, frame, groove, tag } from '../../../../packages/native-ui/src';
 import { clamp, f32 } from '../../../../packages/engine/src/numeric';
-import { project } from '../../../../packages/engine/src/geometry';
 import { toolStructure, type Tool } from '../../../../packages/engine/src/game-tools';
 import { describe, structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { constructionIcon } from '../../../../packages/native-renderer/src/construction-icon';
@@ -15,11 +14,8 @@ import { hudPaint } from './hud-paint';
 import { toolInfo, toolName } from './build-menu-tools';
 import {
   dismissGuideCard,
-  guideAbout,
-  guideFightInView,
   guideRules,
   guideShow,
-  guideSpot,
   guideTimeline,
   toggleGuideLog,
   unlockOf,
@@ -29,16 +25,9 @@ import {
 import { fill, guideMoment, line, type Line } from './guide-moments';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { noticeMark, noticeTone, type NoticeRecord } from './notice-toast';
-
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-/** Panels drawn last frame, so the card can keep clear of them this frame. */
-const blocked = new WeakMap<GameHudApp, Box[]>();
+import { lastArc, odinBody, odinFeet } from './odin-arc';
+import { topBarInset, topBarSize } from './mobile-layout';
+import { keysShown } from './key-words';
 
 const sentence = (value: Line) => translate(fill(value));
 const paragraph = (lines: readonly Line[]) => lines.map(sentence).join(' ');
@@ -48,99 +37,42 @@ function titleOf(entry: GuideEntry): Line {
 // Texts follow from the rules alone, so their wrapping is kept until the language or the width changes.
 const wrapped = new Map<string, string[]>();
 function bodyRows(app: GameHudApp, entry: GuideEntry, width: number, lines: number): string[] {
-  const key = `${entry.key}|${localeRevision()}|${width}|${lines}`;
+  const key = `${entry.key}|${localeRevision()}|${width}|${lines}|${keysShown(app)}`;
   let rows = wrapped.get(key);
   if (!rows) {
     if (wrapped.size > 400) wrapped.clear();
-    rows = wrapText(app.context, paragraph(guideMoment(entry.key)?.text?.(app.town) ?? []), width, 12, lines);
+    rows = wrapText(app.context, paragraph(guideMoment(entry.key)?.text?.(app.town, !keysShown(app)) ?? []), width, 12, lines);
     wrapped.set(key, rows);
   }
   return rows;
 }
-/** The first spot down the right edge, then the left, clear of every panel; null when none fits. */
-function place(boxes: readonly Box[], w: number, h: number, width: number, height: number): Rect | null {
-  const columns = w >= width - 25 ? [12] : [f32(width - 12 - w), 12];
-  for (const x of columns) {
-    let y = 56;
-    for (let guard = 0; guard < 40 && y + h <= height - 8; ++guard) {
-      const spot = { x, y, w, h },
-        hits = boxes.filter((b) => overlaps(b, spot));
-      if (!hits.length) return new Rect(x, y, w, h);
-      y = f32(Math.max(...hits.map((b) => b.y + b.h)) + 8);
-    }
-  }
-  return null;
-}
-/** Where on screen the thing a card introduces is drawn now, cut to the view; null for a card about no thing, or when none of it shows. */
-function subject(app: GameHudApp, entry: GuideEntry, width: number, height: number): Box | null {
-  const ref = guideAbout(app.town, entry)[0];
-  if (!ref) return null;
-  const drawn = app.renderer.selectionGeometry(ref)?.bounds,
-    gate = ref.kind === 'dungeon' ? app.town.map().dungeons()[ref.id] : null,
-    // No outline to go by (the view is moving, or the thing cannot be picked out yet): its place serves.
-    spot = drawn ? null : gate ? { x: gate.origin.x + 1, y: gate.origin.y + 1 } : guideSpot(app.town, entry);
-  let box: Box | null = null;
-  if (drawn) box = { x: drawn.x, y: drawn.y, w: drawn.w, h: drawn.h };
-  else if (spot && app.renderer.visible(spot)) {
-    const at = app.camera.toScreen(project(spot.x, spot.y), width, height),
-      zoom = app.camera.zoom;
-    box =
-      ref.kind === 'person' || ref.kind === 'monster'
-        ? { x: at.x - 9 * zoom, y: at.y - 24 * zoom, w: 18 * zoom, h: 26 * zoom }
-        : gate
-          ? // A gate about its foot, as wide as the ring it stands in.
-            { x: at.x - 56 * zoom, y: at.y - 64 * zoom, w: 112 * zoom, h: 84 * zoom }
-          : // A building, about as it rises from its ground.
-            { x: at.x - 46 * zoom, y: at.y - 78 * zoom, w: 92 * zoom, h: 88 * zoom };
-  }
-  if (!box) return null;
-  const left = Math.max(box.x, 0),
-    top = Math.max(box.y, 0),
-    right = Math.min(box.x + box.w, width),
-    bottom = Math.min(box.y + box.h, height);
-  if (right - left < 4 || bottom - top < 4) return null;
-  // A mountain fills the screen: the card stands by its middle, not outside all of it.
-  const w = Math.min(right - left, 220),
-    h = Math.min(bottom - top, 180);
-  return { x: f32((left + right - w) / 2), y: f32((top + bottom - h) / 2), w, h };
-}
-/** A card set beside its thing keeps that place while it still serves, so the writing holds still. */
-const stood = new WeakMap<GuideCard, Rect>();
 /**
- * A place beside the thing, as the village stores window takes beside a camp: to its right, its top a little
- * above the thing's, else to its left; lifted clear of the panels below it. Null when neither side is free.
+ * Where a card stands: always over Odin's head, following where he is drawn (the user, 2026-11-30: "the guide window
+ * seems necessary after all. Instead, make it always come up above Odin."), kept on the screen and under the top bar,
+ * and clear of his arc: beside it where there is room, else over it.
  */
-function beside(shown: GuideCard, boxes: readonly Box[], target: Box, w: number, h: number, width: number, height: number): Rect | null {
-  const middle = target.x + target.w / 2,
-    sides = [Math.max(middle + 30, target.x + target.w + 12), Math.min(middle - 30, target.x - 12) - w],
-    settle = (x: number): Box | null => {
-      if (x < 8 || x + w > width - 8) return null;
-      const spot = { x: f32(x), y: f32(clamp(target.y - 28, 56, height - h - 8)), w, h };
-      for (let guard = 0; guard < 4; ++guard) {
-        const hits = boxes.filter((b) => overlaps(b, spot));
-        if (!hits.length) return spot;
-        spot.y = f32(Math.min(...hits.map((b) => b.y)) - 8 - h);
-        if (spot.y < 56) return null;
-      }
-      return null;
-    },
-    kept = stood.get(shown),
-    // The side it already stands on comes first, so it does not hop across the thing.
-    order = kept && kept.x < middle ? [sides[1], sides[0]] : sides;
-  let spot: Box | null = null;
-  for (const x of order) if ((spot = settle(x))) break;
-  if (!spot) return null;
-  if (kept && kept.w === w && kept.h === h && Math.abs(kept.x - spot.x) < 40 && Math.abs(kept.y - spot.y) < 40 && !boxes.some((b) => overlaps(b, kept)))
-    return kept;
-  const r = new Rect(spot.x, spot.y, w, h);
-  stood.set(shown, r);
-  return r;
+function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height: number): Rect | null {
+  const feet = odinFeet(app);
+  if (!feet) return null;
+  const body = odinBody(app, feet),
+    top = topBarInset + topBarSize(app.touchMode) + 8,
+    arc = app.arcOpen || app.touchMode ? lastArc(app) : null,
+    room = (x: number) => clamp(x, 8, Math.max(8, width - 8 - w));
+  let r = new Rect(room(body.x + body.w / 2 - w / 2), Math.max(top, body.y - 10 - h), w, h);
+  if (arc && r.intersect(arc.box).w > 0 && r.intersect(arc.box).h > 0) {
+    const x = arc.side > 0 ? arc.box.x - 8 - w : arc.box.x + arc.box.w + 8,
+      across = new Rect(x, r.y, w, h);
+    // Beside the arc on his other side where it fits on the screen, else over the arc's head.
+    if (x >= 8 && x + w <= width - 8) r = across;
+    else r = new Rect(r.x, Math.max(top, Math.min(r.y, arc.box.y - 8 - h)), w, h);
+  }
+  return new Rect(Math.round(r.x), Math.round(Math.min(r.y, Math.max(top, height - 8 - h))), w, h);
 }
 /**
  * A building that has just come into the build menu: its picture, what it is for, what it costs, and a button
  * that goes straight to placing it.
  */
-function unlockCard(app: GameHudApp, shown: GuideCard, tool: Tool, boxes: readonly Box[], width: number, height: number): void {
+function unlockCard(app: GameHudApp, shown: GuideCard, tool: Tool, width: number, height: number): void {
   const c = app.context,
     t = app.theme,
     s = app.guide,
@@ -155,9 +87,10 @@ function unlockCard(app: GameHudApp, shown: GuideCard, tool: Tool, boxes: readon
     bh = touch ? 44 : 28,
     body = Math.max(art, 42 + rows.length * 15 + (cost ? 18 : 0)),
     h = f32(14 + body + 12 + bh + 14),
-    r = place(boxes, w, h, width, height);
+    r = aboveOdin(app, w, h, width, height);
   if (!r) return;
   s.drawnAt = now;
+  c.requestAnimationFrame();
   const state = c.control('guide-card', r, undefined, true, false);
   if (state.hovered) shown.until = Math.max(shown.until, now + 1.5);
   tag(c, r, { cut: 5, lip: 3 });
@@ -211,12 +144,11 @@ function unlockCard(app: GameHudApp, shown: GuideCard, tool: Tool, boxes: readon
 }
 function card(app: GameHudApp, width: number, height: number): void {
   const s = app.guide,
-    shown = s.card,
-    boxes = blocked.get(app);
-  if (!shown || s.logOpen || !boxes) return;
+    shown = s.card;
+  if (!shown || s.logOpen) return;
   const unlocked = unlockOf(shown.entry);
   if (unlocked !== null) {
-    unlockCard(app, shown, unlocked, boxes, width, height);
+    unlockCard(app, shown, unlocked, width, height);
     return;
   }
   const c = app.context,
@@ -229,19 +161,12 @@ function card(app: GameHudApp, width: number, height: number): void {
     rows = bodyRows(app, entry, inner, 9),
     detail = entry.detail.slice(0, 2),
     bh = touch ? 44 : 28,
-    h = f32(14 + 16 + 24 + rows.length * 17 + detail.length * 16 + 10 + bh + 14);
-  // A fight is not covered: the card goes to the edge, and stays there.
-  if (!shown.edged && guideFightInView(app)) shown.edged = true;
-  // The camera is on its way to the thing: the card waits to be set beside it.
-  if (s.glide && !shown.edged && entry.about.length) return;
-  const target = shown.edged ? null : subject(app, entry, width, height),
-    side = target ? beside(shown, boxes, target, w, h, width, height) : null;
-  // One that stood by its thing and lost its place does not go looking for another.
-  if (!side && stood.has(shown)) shown.edged = true;
-  const r = side ?? place(boxes, w, h, width, height);
+    h = f32(14 + 16 + 24 + rows.length * 17 + detail.length * 16 + 10 + bh + 14),
+    r = aboveOdin(app, w, h, width, height);
   if (!r) return;
   s.drawnAt = now;
-  if (side) c.requestAnimationFrame();
+  // It follows Odin as he walks.
+  c.requestAnimationFrame();
   const state = c.control(
     'guide-card',
     r,
@@ -273,7 +198,7 @@ function card(app: GameHudApp, width: number, height: number): void {
   const buttons = f32(r.y + r.h - 14 - bh),
     got = touch ? 104 : 88;
   button(c, 'guide-card/ok', new Rect(f32(r.x + r.w - 14 - got), buttons, got, bh), 'Got it', () => dismissGuideCard(app), ButtonStyle.Primary, true, undefined, false, { fontSize: 12 });
-  if (entry.at && !shown.looked && !side)
+  if (entry.at && !shown.looked)
     button(c, 'guide-card/look', new Rect(f32(r.x + r.w - 22 - got * 2), buttons, got, bh), 'Look', () => {
       shown.looked = true;
       guideShow(app, entry);
@@ -454,15 +379,4 @@ export function guideHud(app: GameHudApp, width: number, height: number): void {
   if (app.guide.logOpen) logPanel(app, width);
   else card(app, width, height);
   if (app.guide.glide) c.requestAnimationFrame();
-  if (app.touchMode && app.guide.logOpen) return;
-  c.deferOverlay(
-    (_, controls) =>
-      blocked.set(
-        app,
-        controls
-          .filter((k) => !k.id.startsWith('guide') && !k.id.startsWith('resource-'))
-          .map((k) => ({ x: k.bounds.x, y: k.bounds.y, w: k.bounds.w, h: k.bounds.h })),
-      ),
-    'guide-measure',
-  );
 }

@@ -82,7 +82,5 @@ export class BehaviourState {
   /** Things Odin could not get to on his own, by act and id, and until when he leaves them be. */
   refused = new Map<string, number>();
   /** Tallies for the player script and the proofs; never read by the game. */
-  /** Tree children at work running from a foe to the band or the seat (`worker-flight.ts`), by id. */
-  flights = new Map<number, { foe: number; arrived: boolean; counted: boolean; planAt: number; to: Point }>();
-  tally = { fled: 0, reached: 0, dropped: 0, gleaned: 0, foraged: 0, ownActs: 0, ownByKind: {} as Partial<Record<ActKind, number>> };
+  tally = { dropped: 0, gleaned: 0, foraged: 0, ownActs: 0, ownByKind: {} as Partial<Record<ActKind, number>> };
 }

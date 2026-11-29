@@ -1,5 +1,7 @@
 import { nativeSort } from './native-sort';
 // Literal construction_work.cpp supply additions; geometry clearing remains in resource-harvesting.ts.
+import { ownStand } from './odin-on-his-own';
+import { gapTo } from './odin-act';
 import type { Town } from './town';
 import { Activity, Person } from './person';
 import { isSeat, Product } from './building-catalog';
@@ -240,8 +242,11 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
   const at = this.constructionPoint(work, id);
   p.supplyTarget = id;
   p.supplyRoad = work === Activity.Roadwork;
+  // Odin on his own puts what he brings into a site within his reach from where he stands.
+  const site = work === Activity.Building ? this.building(id) : null,
+    stand = site && isOdin(p) ? ownStand(this, p, 'build', gapTo(site, p.position)) : null;
   const go = (activity: Activity, target: number, where: Point): boolean => {
-    if (!this.walkTo(p, where)) return false;
+    if (!this.walkTo(p, (activity === Activity.DeliveringMaterials && stand) || where)) return false;
     p.activity = activity;
     p.target = target;
     p.until = this.time;

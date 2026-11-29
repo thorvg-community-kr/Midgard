@@ -75,7 +75,7 @@ function emerge(town: Town) {
   return town.beasts.filter(b => b.lair === 0 && b.brood === state.guardian);
 }
 describe('sieges in Midgard', () => {
-  it('rates hostile dungeons by their distance from the founding shore, independently of the day', () => {
+  it('rates hostile dungeons by their tier from the founding shore, independently of the day', () => {
     const { town } = settlement();
     const cave = town.world.sites[0];
     town.world.sites = [town.world.sites[2], ...Array.from({ length: 9 }, (_, index) =>
@@ -84,7 +84,9 @@ describe('sieges in Midgard', () => {
     expect(dungeonChallenge(town, 9)).toEqual({ tier: 1, level: 10, partySize: 10 });
     town.days = 90;
     town.depth[9] = 3;
-    expect(dungeonChallenge(town, 1)).toEqual({ tier: 9, level: 90, partySize: 18 });
+    // The farthest is the last when none lies in the snow; every other is of the second tier.
+    expect(dungeonChallenge(town, 1)).toEqual({ tier: 3, level: 30, partySize: 12 });
+    expect(dungeonChallenge(town, 5)).toEqual({ tier: 2, level: 20, partySize: 11 });
   });
   it('upgrades the strengths in a version 25 battle without taking away damage already dealt', () => {
     // The second dungeon was half broken. The first had summoned its guardian, with 60% health left.

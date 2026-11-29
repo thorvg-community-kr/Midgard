@@ -8,7 +8,7 @@ import rows from '../data/settlement-goals.json';
 import { belongsToFaction } from './faction';
 import { f32 } from './numeric';
 import { sealProgress } from './gate-seals';
-import { choicesMade, setOf, startingStructures, structureOpen } from './building-sets';
+import { choicesMade, roads, setOpen, setOf, startingStructures, structureOpen } from './building-sets';
 import { odinOf } from './odin-identity';
 import { Calling, Role } from './person';
 import type { Building } from './town-models';
@@ -224,8 +224,9 @@ export function toolNeeds(town: Town, tool: Tool): UnlockRequirement[] {
     done: completedFacility(town, kind),
     facility: kind,
   });
-  // Roads are the settlement's own from the first camp: they are not kept back for their quest.
-  if (tool === Tool.Road) return [facility(Structure.Camp)];
+  if (tool === Tool.Road) return [
+    { text: 'Choose Roads at a new level', done: setOpen(town, roads), set: roads.id }, facility(Structure.Camp),
+  ];
   // Paving is laid in stone, so it waits for a quarry.
   if (tool === Tool.Pave) return [facility(Structure.Quarry)];
   return [];
@@ -361,5 +362,6 @@ export function currentGoal(town: Town, branch: GoalBranch): number {
  * current one, so no quest asks for what cannot be built; it comes back as soon as its set opens.
  */
 export function goalWaits(town: Town, goal: SettlementGoal): boolean {
+  if (goal.kind === GoalKind.Road) return !setOpen(town, roads);
   return goal.building !== Structure.Count && !structureOpen(town, goal.building);
 }

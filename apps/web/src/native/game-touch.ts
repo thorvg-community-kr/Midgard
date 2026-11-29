@@ -68,7 +68,6 @@ export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
     this.touchGesture = { start: at, last: at, mode };
     if (mode === 'ui' || mode === 'draw') this.pointerDown(at.x, at.y, PointerButton.Primary);
     else {
-      this.mobileQuestsExpanded = false;
       this.timeExpanded = false;
       this.pointerMove(at.x, at.y);
       if (mode === 'place') moveTouchPlacement.call(this, point(at.x, at.y - 52));

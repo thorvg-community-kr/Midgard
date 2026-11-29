@@ -7,6 +7,7 @@ import { backpackSize, emptyEquipment, type ItemStack } from './equipment';
 import { MonsterRank } from './combat-events';
 import type { StrikeKind } from './strike-kind';
 import type { Swing } from './swing';
+import type { WorkStroke } from './work-stroke';
 import { sproutStats, type OdinBoost, type SproutStats } from './sprout-rules';
 export enum Role { Resident, Guest }
 export enum Calling { Settler, Traveller, Warrior, Ranger, Mage, Cleric, Bard }
@@ -83,6 +84,8 @@ export class Person {
   swingAt = -1;
   /** The blow under way, from its start through its contact to its end, or the last one (`swing.ts`); not saved. */
   swing: Swing | null = null;
+  /** The tool stroke under way, including its follow-through. Transient. */
+  workStroke: WorkStroke | null = null;
   /** Serial of the clearing job this resident is on, or -1; not saved. Any other order clears it. */
   clearing = -1;
   /** Hold position: stand, strike whatever comes into reach, never chase. Any other order clears it. */
@@ -105,6 +108,8 @@ export class Person {
   /** Clock time a tree child was last handed an item, or -1; not saved. For showing the hand-over; nothing hands
    * anything over now (a unit keeps the gear it is born with), so it stays -1. */
   gearedAt = -1;
+  /** The campfire beside which the unit recovers this tick, or -1. Transient. */
+  campfireRest = -1;
   /** A tree child's own numbers as its type and Odin's choices make them (`odin-perks.ts`); not saved. */
   unitStats: SproutStats | null = null;
   /** What Odin's own choices add to him (`odin-perks.ts`); not saved. */
@@ -176,8 +181,7 @@ export function experienceForLevel(level: number): number {
   return level >= Person.maximumLevel ? 0 : 40 + 30 * n + 3 * n * n;
 }
 /**
- * Odin's curve. The first choice comes about two minutes into a new game and the next few every three or so (the
- * user, 2026-11-29, wants the choices to be the loop's pace); it stays below the residents' curve at every level.
+ * Odin's experience curve. The camp and first road can fill what remains of the first two levels.
  */
 export function odinExperienceForLevel(level: number): number {
   const n = level - 1;

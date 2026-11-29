@@ -5,12 +5,14 @@ export interface OdinDials {
   giveLife: number | undefined;
   perKill: number | undefined;
   most: number | undefined;
+  perSecond: number | undefined;
   levels: number;
 }
 export const odinDialDefaults: Readonly<OdinDials> = Object.freeze({
   giveLife: undefined,
   perKill: undefined,
   most: undefined,
+  perSecond: undefined,
   levels: 1,
 });
 let dials: Readonly<OdinDials> = odinDialDefaults;

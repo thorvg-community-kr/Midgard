@@ -9,6 +9,11 @@ export const rig = source as unknown as {
 };
 export const momentSeconds = { struck: Math.max(0.36, recoilSeconds), take: 0.9 };
 export const hopSeconds = 0.75;
+export const sproutFrameRate = 24;
+export const sproutTravelFrames = { walk: 23, run: 16, carry: 23 } as const;
+export type SproutTravelClip = keyof typeof sproutTravelFrames;
+export const isSproutTravel = (clip: string): clip is SproutTravelClip =>
+  clip === 'walk' || clip === 'run' || clip === 'carry';
 
 export interface Exposure {
   clip: string;
@@ -48,6 +53,13 @@ export function sampleClip(
   out.previous = null;
   out.blend = 1;
   return out;
+}
+
+/** Each reviewed travel cycle has two alternating steps. */
+export function sampleTravel(out: SproutPose, clip: SproutTravelClip, cycle: number): SproutPose {
+  const step = cycle * 2;
+  const opposite = step >= 1;
+  return sampleClip(out, clip, step - Number(opposite), true, opposite);
 }
 export function keyPose(out: SproutPose, name: string): SproutPose {
   return sampleClip(out, clipForKey.get(name)!, rig.keys[name].phase, false);

@@ -20,6 +20,8 @@ export interface SproutStats {
   sweep?: boolean;
   chain?: boolean;
   heal?: boolean;
+  /** Whether Odin has chosen an upgrade for this kind of unit. */
+  trained?: boolean;
 }
 /** What Odin's own choices add to him: each a factor on his own number, but `reach`, tiles added to his own acts. */
 export interface OdinBoost {
@@ -30,7 +32,7 @@ export interface OdinBoost {
   reach: number;
 }
 export const sproutCombatRules = {
-  /** Full health of an opening scout, including its four endurance points. */
+  /** The five-health scout against which the weapons were set. Stream health is in siegeRaids. */
   scoutHealth: 5,
   rangedHits: 3,
   swordHits: 1.5,

@@ -1,9 +1,13 @@
 // Odin when the player leaves him be. The user asked on 2026-11-28: "Odin too: when the user gives no control, he does
 // work nearby by himself (felling trees, or hitting enemies)", then "Make things like Odin's E all automatic", and on
-// 2026-11-30: "Make Odin not move on his own." So left be he does only what lies within his reach from where he stands,
-// by Act's own order (`ownOrder` in `odin-act.ts`): works a tree, rock, site or road there, gives a tree there life,
-// and strikes a foe that comes within his weapon's reach (`stepOdin`, holding his ground). He never takes a step for it;
-// any input from the player ends it at once.
+// 2026-11-30: "Make Odin not move on his own." and "When Odin has no mana: if there are resources around, chop them
+// right away (without moving), or if there is something to build around, help build (road building will probably need
+// movement). If there are enemies around, hit them. Unit creation > enemy > construction > resources, in this order."
+// Then: "Make dungeons attacked automatically too." So left be he works what lies within Act's reach from where he
+// stands, without a step (`ownStand`): Give life first, then a foe within his weapon's reach (struck by `fight`, holding
+// his ground), then a hostile place's stones within it, then a site or a road, then a tree or a rock. A higher kind that
+// comes up takes over from a lower one he took up himself. Only a road's front takes him along. Any input from the
+// player ends it at once.
 import { distance, type Point } from './geometry';
 import { actReach, doAct, ownActWithin, type ActKind, type OdinAct } from './odin-act';
 import { odinOf } from './odin-identity';
@@ -11,6 +15,8 @@ import { Activity, type Person } from './person';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { siteHasWork } from './construction-work';
+import { foeInReach, reachOf } from './town-monsters';
+import { stonesWithin, targetedDungeon } from './dungeon-siege';
 
 export const ownRules = {
   /** Seconds without input before Odin takes something up himself (the user, of automatic work: "just make it 0.1 seconds"). */
@@ -20,17 +26,25 @@ export const ownRules = {
    * his own; the band's far rule (`bandRules.far`) still measures from it.
    */
   chase: 12,
-  /** Tiles his work may lie off where he stands: the work spot of what is in reach, his own feet, not a step more. */
+  /** Tiles an act he took up may take him from where he stands; a road's front alone takes him farther. */
   step: 0.5,
   /** Seconds between his looks round for something to do. */
   look: 0.25,
   /** Seconds a thing he could not do from where he stands is left alone. */
   refused: 10,
 };
-/** What he takes up on his own: work and Give life within Act's own reach, never a foe (he strikes what comes to him) or prey. */
-const ownKinds: readonly ActKind[] = ['build', 'dig', 'wake', 'fell', 'mine'];
-/** How far from where he stands Odin takes up an act of `kind`: Act's own reach. */
+/**
+ * What he takes up on his own, by rank (the user: "Unit creation > enemy > construction > resources"). Rank 1 is a foe
+ * within his weapon's reach, which `fight` strikes; a hostile place's stones come right after it. Never prey or a panel.
+ */
+const ownRanks: readonly (readonly ActKind[])[] = [['wake'], [], ['siege'], ['build', 'dig'], ['fell', 'mine']];
+const rankOf = (kind: ActKind): number => ownRanks.findIndex((kinds) => kinds.includes(kind));
+/** How far from where he stands Odin takes up an act of `kind`, and works it from there: Act's own reach. */
 export const ownReach = (kind: ActKind): number => actReach[kind];
+/** Where Odin works a thing `gap` tiles off: where he stands, while it is his own act and the thing lies within reach. */
+export function ownStand(town: TownState, p: Person, kind: ActKind, gap: number): Point | null {
+  return actingOnHisOwn(town, p) && gap <= ownReach(kind) ? { ...p.position } : null;
+}
 /** Any input from the player: Odin is played again, and what he took up himself is dropped at once. */
 export function noteOdinInput(town: Town): void {
   const behaviour = town.behaviour;
@@ -81,14 +95,16 @@ function keepOwn(town: Town, odin: Person): void {
     endOwn(town);
     return;
   }
-  // Given something else meanwhile (an order not of his own): that is not his own act, and is left to run.
+  // Given something else meanwhile (an order not of his own): that is not his own act, and is left to run. A place's
+  // fall that turns its attackers to its breach is no walk of his.
   if (!onOwn(town, odin, own)) {
+    if (own.kind === 'siege' && odin.ordered) town.orderStop([odin.id]);
     endOwn(town);
     return;
   }
-  // He does not walk on his own: an act that would take him off where he stands is left.
+  // He does not walk on his own: an act that would take him off where he stands is left; a road's front takes him along.
   const going = odin.path.length ? odin.path[odin.path.length - 1] : null;
-  if ((going && distance(going, odin.position) > ownRules.step) || distance(own.from, odin.position) > ownRules.step) {
+  if (own.kind !== 'dig' && ((going && distance(going, odin.position) > ownRules.step) || distance(own.from, odin.position) > ownRules.step)) {
     town.behaviour.refused.set(refusedKey(own), town.time + ownRules.refused);
     town.orderStop([odin.id]);
     endOwn(town);
@@ -99,11 +115,19 @@ function keepOwn(town: Town, odin: Person): void {
     town.behaviour.refused.set(refusedKey(own), town.time + ownRules.refused);
     town.orderStop([odin.id]);
     endOwn(town);
+    return;
   }
+  // A higher kind come up meanwhile takes over; while he strikes a foe only Give life is higher.
+  if (town.time < town.behaviour.lookAt || odinStillFor(town) < ownRules.after) return;
+  const above = odin.activity === Activity.Fighting && own.kind !== 'siege' ? 1 : rankOf(own.kind);
+  if (above <= 0) return;
+  town.behaviour.lookAt = town.time + ownRules.look;
+  takeFirst(town, odin, above, true);
 }
 /** True while what Odin is about is still the act he took up himself. */
 function onOwn(town: Town, odin: Person, own: { kind: ActKind; id: number }): boolean {
   if (own.kind === 'wake') return !!town.giving;
+  if (own.kind === 'siege') return targetedDungeon(odin) === own.id;
   if (own.kind === 'fell' || own.kind === 'mine') return odin.task === Activity.Felling || odin.task === Activity.Mining ? odin.tree === own.id || odin.tree < 0 : !odin.ordered;
   return !odin.ordered || odin.taskSite === own.id;
 }
@@ -134,8 +158,38 @@ export function actOnHisOwn(town: Town, odin: Person): boolean {
     return false;
   if (odinStillFor(town) < ownRules.after || town.time < behaviour.lookAt) return false;
   behaviour.lookAt = town.time + ownRules.look;
-  const act = ownActWithin(town, odin.position, ownReach, (a) => allowed(town, a), ownKinds);
-  return !!act && takeUp(town, odin, act);
+  return takeFirst(town, odin, ownRanks.length, false);
+}
+/**
+ * Takes up the first act ranked above `above` within reach. A foe within his weapon's reach stops the look: `fight`
+ * strikes it. `over`: what he is about on his own is given up for it.
+ */
+function takeFirst(town: Town, odin: Person, above: number, over: boolean): boolean {
+  for (let rank = 0; rank < above; ++rank) {
+    if (!ownRanks[rank].length) {
+      if (!foeInReach(town, odin)) continue;
+      // His stones give way to the foe: `fight` strikes it.
+      if (over && town.behaviour.own?.kind === 'siege') {
+        town.orderStop([odin.id]);
+        endOwn(town);
+      }
+      return false;
+    }
+    const act = ownRanks[rank][0] === 'siege' ? stonesAt(town, odin) : ownActWithin(town, odin.position, ownReach, (a) => allowed(town, a), ownRanks[rank]);
+    if (!act) continue;
+    if (over) {
+      town.orderStop([odin.id]);
+      endOwn(town);
+    }
+    return takeUp(town, odin, act);
+  }
+  return false;
+}
+/** A hostile place whose stones lie within his weapon's reach where he stands. */
+function stonesAt(town: Town, odin: Person): OdinAct | null {
+  const near = stonesWithin(town, odin.position, reachOf(odin)),
+    act: OdinAct | null = near && { kind: 'siege', id: near.gate, at: near.wall, word: 'Attack' };
+  return act && allowed(town, act) ? act : null;
 }
 /** Does `act` as his own. False when he could not: the thing is left alone for a while. */
 function takeUp(town: Town, odin: Person, act: OdinAct): boolean {
@@ -147,9 +201,11 @@ function takeUp(town: Town, odin: Person, act: OdinAct): boolean {
     behaviour.refused.set(refusedKey(act), town.time + ownRules.refused);
     return false;
   }
-  // It must be done from where he stands: an act that sends him walking is left for a while.
+  // He strikes the stones from where he stands: the order's way to the place's mouth is not walked.
+  if (act.kind === 'siege') odin.path = [];
+  // It must be done from where he stands: an act that sends him walking is left for a while; a road's front is not.
   const going = odin.path.length ? odin.path[odin.path.length - 1] : null;
-  if (going && distance(going, odin.position) > ownRules.step) {
+  if (act.kind !== 'dig' && going && distance(going, odin.position) > ownRules.step) {
     behaviour.own = null;
     behaviour.refused.set(refusedKey(act), town.time + ownRules.refused);
     town.orderStop([odin.id]);
@@ -167,6 +223,7 @@ function takeUp(town: Town, odin: Person, act: OdinAct): boolean {
  * and whatever he was about on his own is over, so that he looks for his next act at once.
  */
 export function odinLeavesSite(town: Town, kind: 'build' | 'dig', id: number): void {
+ 
   town.behaviour.refused.set(refusedKey({ kind, id }), town.time + ownRules.refused);
   if (town.behaviour.own) endOwn(town);
 }

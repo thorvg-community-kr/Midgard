@@ -14,8 +14,8 @@ import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, gateActive, gateOrder, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
 import { losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
-import { MeleeFront } from './monster-engagement';
-import { hordeTarget, monsterNotice } from './fight-reach';
+import { MeleeFront, meleeTarget } from './monster-engagement';
+import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
 import { choosePrey, raidRewardHealth, rankPace, rankRules } from './monster-ranks';
 export interface EncounterTown extends TownState {
@@ -181,8 +181,9 @@ export function stir(this: EncounterTown, dt: number): void {
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
     const breed = lairBreed(this.world, beast), pace = rankPace(beast);
-    // A monster notices only whom it can reach (`fight-reach.ts`).
-    const scent = monsterNotice(beast);
+    // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
+    // within the common range, and keeps the one it is on a little farther.
+    const scent = beast.raider ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
     const prey = (p: Person): boolean =>
       !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p)) &&
       (!beast.giant() || (p.id === beast.provokedBy && distance(p.position, beast.home) <= 7)) &&
@@ -190,7 +191,7 @@ export function stir(this: EncounterTown, dt: number): void {
     // A monster already at someone's throat keeps them: it need not look round at everyone else.
     const held = beast.rank === MonsterRank.Guardian ? undefined : front.contact(beast);
     const candidates = held && prey(held) ? [held]
-      : peopleNear(this, beast.position, scent).filter(prey);
+      : peopleNear(this, beast.position, scent, prey);
     // The guardian can strike the ground from behind its own front rank.
     if (beast.rank === MonsterRank.Guardian && guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined)) continue;
     const stepToFight = f(f(breed.speed * f(0.8) * pace) * f(dt));

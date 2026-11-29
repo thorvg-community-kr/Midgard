@@ -1,0 +1,111 @@
+// Stills of the world's drawings in a 120 by 94 illustration. Context owns each assembled picture
+// for the lifetime of its card. Dealing or choosing a card moves the retained paint as one piece.
+import type { Paint, Scene } from '@thorvg/webcanvas';
+import { Product } from '../../../../packages/engine/src/building-catalog';
+import { buildingSets } from '../../../../packages/engine/src/building-sets';
+import { Tool } from '../../../../packages/engine/src/game-tools';
+import type { PerkSpec } from '../../../../packages/engine/src/odin-perks';
+import type { UnitType } from '../../../../packages/engine/src/unit-types';
+import { palette } from '../../../../packages/content/src/midgard-palette';
+import { buildingAppearanceRevision } from '../../../../packages/native-renderer/src/building-assets';
+import { structureIcon } from '../../../../packages/native-renderer/src/building-icon';
+import { constructionIcon } from '../../../../packages/native-renderer/src/construction-icon';
+import { OdinDoll, odinLevel, odinRest, odinStoop, odinStride, odinThrust } from '../../../../packages/native-renderer/src/odin-figure';
+import { SproutFigure, type SproutMake } from '../../../../packages/native-renderer/src/sprout-figure';
+import { newPose, sampleClip } from '../../../../packages/native-renderer/src/sprout-skeleton';
+import { Rect, type Context } from '../../../../packages/native-ui/src';
+import { hudPaint } from './hud-paint';
+import { resourcePicture } from './resource-icon-hud';
+
+const width = 120, height = 94;
+const margin = new Rect(4, 3, 112, 88);
+const cast: Record<UnitType, [person: number, tree: number, item: string, clip: string, phase: number]> = {
+  worker: [9, 0, 'axe', 'idle', 0],
+  warrior: [3, 1, 'sword', 'cut', 0.3],
+  archer: [11, 0, 'bow', 'bow', 0.46],
+  mage: [8, 2, 'staff', 'thrust', 0.18],
+  breaker: [5, 3, 'club', 'maul', 0.26],
+};
+
+function child(c: Context, type: UnitType, make: SproutMake = 'wood', item?: string, shield = false): Paint {
+  const [person, tree, held, clip, phase] = cast[type];
+  const figure = new SproutFigure({ person: item ? 2 : person, tree: item ? 1 : tree, type, shield: shield ? make : null });
+  figure.hold(item ?? held, make);
+  figure.pose(sampleClip(newPose(), item ? 'idle' : clip, phase, false));
+  return hudPaint(c, figure.root);
+}
+
+/** Fit the whole silhouette, including its weapon. Preserve any transform inside the source picture. */
+function fit(c: Context, scene: Scene, source: Paint, box: Rect): void {
+  const holder = new c.tvg.Scene();
+  holder.add(source);
+  source.dispose();
+  const b = holder.bounds(), k = Math.min(box.w / Math.max(1, b.width), box.h / Math.max(1, b.height));
+  holder.transform({ e11: k, e12: 0, e13: box.x + (box.w - k * b.width) / 2 - k * b.x,
+    e21: 0, e22: k, e23: box.y + (box.h - k * b.height) / 2 - k * b.y, e31: 0, e32: 0, e33: 1 });
+  scene.add(holder);
+  holder.dispose();
+}
+function pair(c: Context, scene: Scene, left: Paint, right: Paint): void {
+  fit(c, scene, left, new Rect(0, 8, 60, 72));
+  fit(c, scene, right, new Rect(52, 13, 68, 78));
+}
+function picture(c: Context, row: PerkSpec): Scene {
+  const scene = new c.tvg.Scene(), id = row.id.split(':')[1];
+  if (row.kind === 'set') {
+    const set = buildingSets.find(s => s.id === id)!;
+    if (set.tool === Tool.Road) fit(c, scene, hudPaint(c, constructionIcon(Tool.Road, 120, 94)), margin);
+    else {
+      const members = set.structures, rows = Math.ceil(members.length / 2), h = height / rows;
+      members.forEach((kind, i) => {
+        const box = new Rect((i % 2) * 57 + 1, Math.floor(i / 2) * h + (rows === 1 ? (i ? 10 : -6) : 0), 62, h - 2);
+        fit(c, scene, hudPaint(c, structureIcon(kind, 82, 82)), box);
+      });
+    }
+  } else if (row.kind === 'odin') {
+    const doll = new OdinDoll(), p = odinRest();
+    if (id === 'pace') odinStride(p, 1.8);
+    if (id === 'blow') odinThrust(p, 0.55, 0.55, 340, -44);
+    if (id === 'work') odinStoop(p, 0.9);
+    if (id === 'reach') odinLevel(p, 0.85, 270, -125);
+    doll.pose(p);
+    fit(c, scene, hudPaint(c, doll.root), id === 'pull' ? new Rect(10, 3, 82, 88) : margin);
+    if (id === 'pull') fit(c, scene, resourcePicture(c, Product.Wood), new Rect(83, 46, 29, 22));
+  } else if (row.kind === 'mana') {
+    // Odin's upright crystal meter. The three rows show capacity, a fallen enemy's return and successive drops.
+    const { hudWell, crystal } = palette;
+    const bar = new c.tvg.Shape().appendRect(24, 12, 19, 70, {rx: 5, ry: 5}).fill(...hudWell.lit);
+    scene.add(bar); bar.dispose();
+    const fill = id === 'most' ? 62 : id === 'kill' ? 32 : 46;
+    const water = new c.tvg.Shape().appendRect(28, 78 - fill, 11, fill, {rx: 3, ry: 3}).fill(...crystal.shade);
+    scene.add(water); water.dispose();
+    const crest = new c.tvg.Shape().appendRect(28, 78 - fill, 11, 8, {rx: 3, ry: 3}).fill(...crystal.lit);
+    scene.add(crest); crest.dispose();
+    fit(c, scene, resourcePicture(c, Product.Mana), new Rect(48, 18, 51, 58));
+    if (id === 'flow') fit(c, scene, resourcePicture(c, Product.Mana), new Rect(94, 11, 16, 19));
+    if (id === 'kill') fit(c, scene, resourcePicture(c, Product.Bones), new Rect(83, 61, 29, 24));
+  } else if (row.kind === 'life' || id === 'work') {
+    pair(c, scene, child(c, 'worker'), child(c, 'worker', 'wood', id === 'work' ? 'hammer' : 'pick'));
+  } else if (id === 'blow' || id === 'health') {
+    pair(c, scene, child(c, 'warrior'), child(c, id === 'blow' ? 'archer' : 'worker'));
+  } else if (id === 'stone' || id === 'iron') {
+    fit(c, scene, child(c, 'warrior', id), new Rect(1, 3, 96, 87));
+    fit(c, scene, resourcePicture(c, id === 'stone' ? Product.Stone : Product.IronIngot), new Rect(89, 56, 29, 28));
+  } else if (id === 'healing') {
+    pair(c, scene, child(c, 'mage'), child(c, 'worker'));
+  } else {
+    const type = id === 'shields' || id === 'sweeps' ? 'warrior' : id === 'chain' ? 'mage' : id as UnitType;
+    fit(c, scene, child(c, type, 'wood', undefined, id === 'shields'), margin);
+  }
+  return scene;
+}
+export function perkPicture(c: Context, row: PerkSpec, box: Rect): void {
+  const k = Math.min(box.w / width, box.h / height);
+  if (k <= 0) return;
+  const set = row.kind === 'set' ? buildingSets.find(set => row.id === 'set:' + set.id) : null;
+  const revision = set?.structures.map(buildingAppearanceRevision).join('/') ?? '';
+  c.paint('perk-picture/' + row.id + '/' + revision, () => picture(c, row), {
+    e11: k, e12: 0, e13: box.x + (box.w - width * k) / 2,
+    e21: 0, e22: k, e23: box.y + (box.h - height * k) / 2, e31: 0, e32: 0, e33: 1,
+  });
+}

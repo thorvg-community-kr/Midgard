@@ -87,8 +87,6 @@ function newGame() {
   const world = settlement(),
     h = harness(world.town);
   world.town.unfounded = true;
-  // This settlement's first dungeon opened long ago: its card is not news here.
-  world.town.told.push('thought');
   h.step();
   return { ...world, h };
 }
@@ -103,34 +101,21 @@ afterEach(() => {
 });
 
 describe('first-time moments', () => {
-  it('says the goal when the first dungeon opens, at the edge and without taking the camera', () => {
-    const { town, h } = newGame();
-    town.unfounded = false;
-    town.told.splice(town.told.indexOf('thought'), 1);
-    h.game.guide.card = null;
-    h.game.guide.queue = [];
-    town.notify('The Howling Cleft has opened');
-    h.step();
-    expect(h.game.guide.card?.entry.key).toBe('thought');
-    expect(h.game.guide.card?.entry.at).toBeNull();
-    expect([h.game.camera.x, h.game.camera.y]).toEqual([0, 0]);
-    expect(count(town, 'gate')).toBe(0);
-  });
-  it('tells of a gate only when it first stands in view, and leaves the camera where the player put it', () => {
+  it('tells of a dungeon only when it first stands in view, and leaves the camera where the player put it', () => {
     const { town, h } = newGame(),
       front = project(39, 40.3);
     town.unfounded = false;
     h.run(1);
-    expect(count(town, 'gate')).toBe(0);
+    expect(count(town, 'dungeon')).toBe(0);
     // In view but still under fog does not count either.
     h.game.camera.x = front.x;
     h.game.camera.y = front.y;
     h.app.renderer.visible = () => false;
     h.run(1);
-    expect(count(town, 'gate')).toBe(0);
+    expect(count(town, 'dungeon')).toBe(0);
     h.app.renderer.visible = () => true;
     h.run(1);
-    expect(count(town, 'gate')).toBe(1);
+    expect(count(town, 'dungeon')).toBe(1);
     expect([h.game.camera.x, h.game.camera.y]).toEqual([front.x, front.y]);
   });
   const triggers: [string, (town: Town, p: Person) => void][] = [
@@ -197,7 +182,7 @@ describe('first-time moments', () => {
     const old = decodeTown(save, (map) => new Town(map, 48, true)),
       h = harness(old);
     h.step();
-    for (const key of ['gate', 'built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
+    for (const key of ['dungeon', 'built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
       expect(old.told, key).toContain(key);
     for (const key of ['death', 'built:Guild', 'sealed', 'craft']) expect(old.told, key).not.toContain(key);
     expect(h.game.guide.card).toBeNull();
@@ -356,7 +341,7 @@ describe('words', () => {
       lines = new Set<string>();
     for (const moment of guideMoments) {
       lines.add(fill(moment.title));
-      for (const text of moment.text?.(town) ?? []) lines.add(fill(text));
+      for (const touch of [false, true]) for (const text of moment.text?.(town, touch) ?? []) lines.add(fill(text));
     }
     setLocale('KR');
     for (const text of lines) {
@@ -369,7 +354,6 @@ describe('words', () => {
     for (const text of [
       'Guide',
       'Log',
-      'Log (F1)',
       'Got it',
       'Look',
       'Day 3',

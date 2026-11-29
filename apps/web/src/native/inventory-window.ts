@@ -9,10 +9,11 @@ import { resourceAmount } from '../../../../packages/engine/src/construction-mat
 import { productItem } from '../../../../packages/engine/src/equipment';
 import { poolVillage } from '../../../../packages/engine/src/odin-pouch';
 import type { Town } from '../../../../packages/engine/src/town';
-import type { GameAppState } from './game-app-state';
+import { DockView, type GameAppState } from './game-app-state';
 import { tooltip } from './game-combat-hud';
 import { drawResourceIcon } from './resource-icon-hud';
 import { panelBeside } from './odin-arc';
+import { bottomSheet, forgetPanel, noteSheet, panelHeader, placedPanel } from './panel-places';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { Point } from '../../../../packages/engine/src/geometry';
 
@@ -102,19 +103,34 @@ const footer = (touch: boolean) => (touch ? 58 : 42);
  * and closed only by `openInventory`, `closeInventory` and `toggleInventory`, which every button and key calls.
  */
 export function inventoryWindow(app: GameAppState & { toScreen(at: Point): Point }, width: number, height: number): void {
-  if (!app.inventoryOpen) return;
+  if (!app.inventoryOpen) {
+    // Closed: the next time it opens beside the arc again.
+    forgetPanel(app, 'inventory');
+    if (app.touchMode && app.dockView === DockView.Arc) noteSheet(app, null);
+    return;
+  }
   const c = app.context,
     t = app.theme,
     touch = app.touchMode,
-    w = Math.min(touch ? 440 : 480, width - 24),
+    w = touch ? width - 16 : Math.min(480, width - 24),
     inner = w - 24,
     h = header + inventoryGridHeight(app.town, inner, touch) + 8 + footer(touch),
     beside = !!odinOf(app.town) && !app.town.titleShowcase,
-    r = beside
-      ? panelBeside(app, w, h)
-      : new Rect(Math.round((width - w) / 2), Math.round(Math.max(8, height - 12 - h)), w, h);
+    // On touch a sheet along the foot of the screen; with a mouse a window beside the arc, or where it was moved.
+    r = touch
+      ? bottomSheet(width, height, h)
+      : placedPanel(
+          app,
+          'inventory',
+          beside ? panelBeside(app, w, h) : new Rect(Math.round((width - w) / 2), Math.round(Math.max(8, height - 12 - h)), w, h),
+          width,
+          height,
+        );
+  if (touch) noteSheet(app, r);
   board(c, r, { header: 32 });
   c.control('inventory', r, () => {}, true, false);
+  // Moved by its header (the user, 2026-11-30: "Windows like the inventory should be closable and movable").
+  if (!touch) panelHeader(c, app, 'inventory', r, header);
   const x = r.x + 12;
   c.text(new Rect(x, r.y + 6, inner * 0.55, 22), 'Inventory', t.text, 15, true);
   c.text(new Rect(x + inner * 0.4, r.y + 8, inner * 0.6, 20), "Odin's pouch is the seat's stores", t.muted, 11, false, Align.End);

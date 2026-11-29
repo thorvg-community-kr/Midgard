@@ -25,10 +25,7 @@ import { lairBreed, lairKind } from '../../engine/src/town-monsters';
 import { animalSpec } from '../../engine/src/wildlife';
 import { structureSpec } from '../../engine/src/building-catalog';
 import { Weather } from '../../engine/src/climate';
-import { treePosition } from '../../engine/src/world-map';
-import * as mining from '../../engine/src/mining';
-import { roadCrewStep } from '../../engine/src/work-timing';
-import { roadWorkHeading } from '../../engine/src/person-navigation';
+import { activeWorkStroke } from '../../engine/src/work-stroke';
 import { monsterAim } from '../../engine/src/monster-navigation';
 import { monsterSize } from '../../engine/src/monster-size';
 import { monsterFacing } from './monster-facing';
@@ -92,34 +89,21 @@ function moveOdin(
     return;
   }
   const screen = project(foot.x, foot.y),
-    // His blow plays from its start to its end where he stands (`swing.ts`): a walk given meanwhile waits for it.
+    // A blow or tool stroke keeps his feet and facing until the last key.
     swing = swingShown(person, town.clock()),
+    work = !swing ? activeWorkStroke(person, town.clock()) : null,
     followingThrough = !!swing || (!!strike && town.clock() - strike.at < 0.25),
-    fighting = person.activity === Activity.Fighting || followingThrough;
+    fighting = !work && (person.activity === Activity.Fighting || followingThrough),
+    fire = !work && !fighting && !person.ordered && !person.moving() && !town.odinDirection && !town.giving
+      ? town.building(person.campfireRest) : null;
   let ahead = point();
   if (crossing) ahead = person.inside ? sub(person.threshold, person.entrance) : sub(person.entrance, person.threshold);
   else if (person.moving()) ahead = sub(person.path[0], person.position);
   else if (figure.last.x >= 0) ahead = sub(foot, figure.last);
-  const outdoors = !s.sceneView && !person.inside && !crossing && person.downedAt < 0,
-    working = outdoors && !person.moving(),
-    buildSite = working && person.activity === Activity.Building ? town.building(person.target) : null;
-  if (buildSite) ahead = sub(buildSite.center, person.position);
+  const outdoors = !s.sceneView && !person.inside && !crossing && person.downedAt < 0;
   // He turns to the one he kneels beside.
   const patient = person.activity === Activity.Tending ? town.person(person.target) : null;
   if (patient && !person.moving()) ahead = sub(patient.position, person.position);
-  // At a road's front he faces the way it grows; the small steps that keep him there are not a turn.
-  const front = outdoors && !fighting && person.activity === Activity.Roadwork ? town.roads().road(person.target) : null;
-  figure.laying =
-    !!front &&
-    (!person.moving() ||
-      (!!figure.laying && person.path.length === 1 && distance(person.position, person.path[0]) <= roadCrewStep));
-  if (front && figure.laying) ahead = roadWorkHeading(front) ?? ahead;
-  const width = town.map().width(),
-    x = person.tree % width,
-    y = Math.trunc(person.tree / width);
-  if (working && person.activity === Activity.Mining && person.tree >= 0) ahead = sub(mining.position(x, y), person.position);
-  if (working && person.activity === Activity.Felling && person.tree >= 0 && town.map().inside(x, y) && town.map().at(x, y).trees)
-    ahead = sub(treePosition(town.map(), x, y, town.map().at(x, y).trees - 1), person.position);
   if (fighting && (!person.moving() || followingThrough)) {
     const foe = person.foe >= 0 ? town.creatureTarget(person.foe) : person.attackPerson >= 0 ? town.person(person.attackPerson) : null,
       at = swing ? targetPoint(swingTarget(town, swing)) : null;
@@ -128,23 +112,28 @@ function moveOdin(
     else if (foe) ahead = sub(foe.position, person.position);
     else if (strike) ahead = sub(strike.to, person.position);
   }
+  if (fire) ahead = sub(fire.center, foot);
+  if (work) ahead = sub(work.aim, foot);
+  const driving = !work && !swing;
   figure.facing = odinFacing(
     figure,
-    swing ? null : (wayAlong(person.position, person.path) ?? town.odinDirection ?? null),
-    (person.moving() && !swing) || Math.hypot(ahead.x, ahead.y) < 0.15 ? 0 : f(ahead.x - ahead.y) * tileHalfWidth,
-    fighting && followingThrough,
+    driving ? (wayAlong(person.position, person.path) ?? town.odinDirection ?? null) : null,
+    (driving && person.moving()) || Math.hypot(ahead.x, ahead.y) < 0.15 ? 0 : f(ahead.x - ahead.y) * tileHalfWidth,
+    (fighting && followingThrough) || (!!work && figure.workStarted === work.start),
   );
+  figure.workStarted = work?.start;
   const step = figure.last.x >= 0 ? distance(figure.last, foot) : 0;
   figure.stride = f(figure.stride + f(Math.min(1, step) * f(5.5)));
   figure.last = { ...foot };
   const steering = !!town.odinDirection && person.activity === Activity.Moving,
-    striding = !s.sceneView && !swing && (person.moving() || steering || crossing);
+    striding = !s.sceneView && driving && (person.moving() || steering || crossing);
   const { dx, dy, tint } = hitReaction(town.clock(), outdoors && !s.reducedMotion ? wound : undefined);
   figure.doll.figure.shaded(figure.paint.shade ? undefined : tint);
   figure.paint.transform([figure.facing, 0, screen.x + dx, 0, 1, screen.y + dy, 0, 0, 1]);
   const elapsed = figure.shown === undefined ? 0 : clamp(seconds - figure.shown, 0, 0.1);
   figure.shown = seconds;
   figure.striding = striding;
+  figure.sitting = s.reducedMotion ? Number(!!fire) : clamp((figure.sitting ?? 0) + elapsed * (fire ? 1 / 0.32 : -1 / 0.22), 0, 1);
   figure.paint.opacity(!s.sceneView && !inSight(s, foot) ? 0 : lround(f(255 * person.visibility())));
   registerPick(figure.paint, {
     ref: { kind: 'person', id: person.id },
@@ -166,6 +155,8 @@ function moveOdin(
     strike: s.sceneView ? undefined : strike,
     aim: targetPoint(target) ?? (foe ? foe.position : strike ? strike.to : null),
     lying: lying * lying,
+    sitting: figure.sitting,
+    work,
   });
   if (turn && turn !== figure.facing) {
     figure.facing = turn;

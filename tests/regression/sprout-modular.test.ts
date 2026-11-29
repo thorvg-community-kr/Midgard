@@ -8,6 +8,7 @@ import { Activity } from '../../packages/engine/src/person';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { unitTypes } from '../../packages/engine/src/unit-types';
 import { harvestTiming } from '../../packages/engine/src/work-timing';
+import { beginConstructionStroke } from '../../packages/engine/src/work-stroke';
 import { SceneNode, ShapeNode } from '../../packages/native-renderer/src/paint';
 import { sproutCrowdInks, sproutModules, showSproutModule, sproutModuleMatrix, sproutModulePath, type SproutModule } from '../../packages/native-renderer/src/sprout-modular-art';
 import { distantContour } from '../../packages/native-renderer/src/sprout-curves';
@@ -28,6 +29,12 @@ const footHeights = () => [
   motion.frame.carry(nearLeg, -17, -5).y,
   motion.frame.carry(farLeg, 14, -5).y,
 ];
+const outlineOf = (points: readonly number[]): Point[] => {
+  const outline: Point[] = [];
+  for (let i = 0; i < points.length - 2; i += 2)
+    outline.push({ x: points[i], y: points[i + 1] });
+  return outline;
+};
 
 describe('the modular tree child', () => {
   it('selects a left-hand rig and individual pick body for each type through the world renderer', () => {
@@ -43,6 +50,7 @@ describe('the modular tree child', () => {
       const person = makeSprout(town, 0, at, id);
       person.activity = id === 'worker' ? Activity.Roadwork : Activity.Fighting;
       person.ready = town.clock() + 1;
+      if (id === 'worker') beginConstructionStroke(town, person, 0, at, 'laying');
       moveSprout(state, town, person, 0, view, state.rows.length, undefined);
       const sprite = state.sprouts.get(person.id)!;
       const appearance = sproutLook(person, seed);
@@ -58,6 +66,33 @@ describe('the modular tree child', () => {
       if (id === 'warrior' || id === 'breaker') expect(sprite.wears.shield).toBe('wood');
     }
     expect(portraits.size).toBeGreaterThan(1);
+  });
+
+  it.each([4, 0.8])('mounts the training cape on the standing archer at zoom %s', zoom => {
+    const town = newOdinTown(1), at = town.world.camp();
+    const state = new WorldRendererState({} as ThorVGNamespace);
+    state.sceneView = true;
+    state.view.zoom = zoom;
+    state.rows = Array.from({ length: 256 }, () => new SceneNode());
+    const view = { x: -100, y: -100, w: 200, h: 200 };
+    expect(choosePerk(town, 'type:archer')).toBe(true);
+    const archer = makeSprout(town, TreeSpecies.GreenFir, at, 'archer');
+    const draw = () => moveSprout(state, town, archer, 0, view, state.rows.length, undefined);
+    const outlineCount = (scene: SceneNode): number => scene.children.reduce((sum, node) => {
+      if (node instanceof SceneNode) return sum + outlineCount(node);
+      return sum + (node instanceof ShapeNode ? (node.rings?.count ?? 1) : 0);
+    }, 0);
+
+    draw();
+    draw();
+    const sprite = state.sprouts.get(archer.id)!;
+    if (zoom < 1) expect(sprite.resting).not.toBe('');
+    const before = outlineCount(sprite.paint);
+    expect(choosePerk(town, 'units:archer')).toBe(true);
+    draw();
+    expect(state.sprouts.get(archer.id)).toBe(sprite);
+    expect(outlineCount(sprite.paint)).toBe(before + 2);
+    expect(makeSprout(town, TreeSpecies.SnowTree, at, 'archer').unitStats?.trained).toBe(true);
   });
 
   it('assembles both presentations and the twelve hairstyles on the same waist seam', () => {
@@ -82,7 +117,7 @@ describe('the modular tree child', () => {
     expect(sproutModules({ person: 10, tree: 0 }, null, 'wood', null).some(part => part.name === 'moustache')).toBe(true);
   });
 
-  it('gives the female figure a compact bodice and a full hem within the same path budget', () => {
+  it('gives the female figure a compact bodice and a full hem', () => {
     const [male, female] = [0, 4].map(person => sproutModules({ ...look, person }, null, 'wood', null));
     const width = (parts: SproutModule[], name: string) => {
       const x = parts.find(part => part.name === name)!.contour.filter((_, i) => i % 2 === 0);
@@ -91,7 +126,7 @@ describe('the modular tree child', () => {
     for (const name of ['bodice', 'belt', 'shoulder-cape', 'near-sleeve', 'far-sleeve'])
       expect(width(female, name)).toBeLessThan(width(male, name) * .85);
     expect(width(female, 'hem')).toBeGreaterThanOrEqual(width(male, 'hem'));
-    for (const name of ['bodice', 'belt', 'shoulder-cape', 'cape-tail', 'hem', 'hem-facing', 'near-sleeve', 'far-sleeve'])
+    for (const name of ['bodice', 'belt', 'shoulder-cape', 'cape-tail', 'near-sleeve', 'far-sleeve'])
       expect(female.find(part => part.name === name)!.commands).toHaveLength(male.find(part => part.name === name)!.commands.length);
     const standard = new ModularSproutMotion('left', 'male'), compact = new ModularSproutMotion('left', 'female');
     for (const motion of [standard, compact]) motion.sample(newPose(), null, false);
@@ -100,7 +135,25 @@ describe('the modular tree child', () => {
     expect(compact.frame.joint(nearLeg)).toEqual(standard.frame.joint(nearLeg));
   });
 
-  it('keeps white cloth as the base and pairs the birth tree dye with the shield', () => {
+  it('opens the short male hem below the belt and retains the longer trimmed skirt on female figures', () => {
+    for (const { id: type } of unitTypes) {
+      const [male, female] = [0, 4].map(person => sproutModules({ ...look, type, person }, null, 'wood', null));
+      const hemOf = (parts: SproutModule[]) => outlineOf(parts.find(part => part.name === 'hem')!.contour);
+      const [split, skirt] = [hemOf(male), hemOf(female)];
+      expect(male.some(part => part.name === 'hem-facing')).toBe(false);
+      expect(female.some(part => part.name === 'hem-facing')).toBe(true);
+      const lining = male.find(part => part.name === 'hem-lining')!;
+      expect(contains(outlineOf(lining.contour), { x: 3, y: -52 })).toBe(true);
+      expect(contains(outlineOf(lining.contour), { x: 3, y: -9 })).toBe(false);
+      expect(Math.max(...split.map(point => point.y))).toBeLessThan(Math.max(...skirt.map(point => point.y)) - 5);
+      expect(contains(split, { x: 3, y: -68 })).toBe(true);
+      expect(contains(split, { x: 3, y: -52 })).toBe(false);
+      expect(contains(skirt, { x: 3, y: -52 })).toBe(true);
+      for (const x of [-18, 19]) expect(contains(split, { x, y: -52 })).toBe(true);
+    }
+  });
+
+  it.each([0, 4])('keeps white cloth as the base and pairs the birth tree dye with portrait %i’s shield', person => {
     const dyes = [
       [TreeSpecies.GreenFir, palette.folkGreen],
       [TreeSpecies.RussetFir, palette.folkRusset],
@@ -109,7 +162,7 @@ describe('the modular tree child', () => {
     ] as const;
     for (const [tree, dye] of dyes) {
       for (const { id: type } of unitTypes) {
-        const wears = { ...look, tree, type, shield: type === 'warrior' ? 'wood' as const : null };
+        const wears = { ...look, person, tree, type, shield: type === 'warrior' ? 'wood' as const : null };
         const parts = sproutModules(wears, 'axe', 'wood', null);
         const ink = (name: string) => parts.find(part => part.name === name)?.ink;
         const crowd = sproutCrowdInks(wears, 'axe', 'wood');
@@ -117,10 +170,13 @@ describe('the modular tree child', () => {
         expect(ink('near-sleeve')).toEqual(palette.folkOat.lit);
         expect(ink('far-sleeve')).toEqual(palette.folkOat.shade);
         expect(ink('bodice')).toEqual(dye.lit);
-        expect(ink('hem-facing')).toEqual(dye.shade);
+        const trim = parts.find(part => part.name === 'hem-facing');
+        if (person === 4) {
+          expect(trim?.ink).toEqual(dye.shade);
+          expect(crowd[trim!.rank]).toEqual(dye.shade);
+        }
         if (type !== 'archer') expect(ink('shoulder-cape')).toEqual(dye.shade);
         expect(crowd[parts.find(part => part.name === 'hem')!.rank]).toEqual(palette.folkOat.lit);
-        expect(crowd[parts.find(part => part.name === 'hem-facing')!.rank]).toEqual(dye.shade);
         if (wears.shield) {
           const face = parts.find(part => part.name === 'shield-face' && part.visibility === 'shield')!;
           expect(face.ink).toEqual(mixTone(palette.folkOat.shade, dye.shade, .72));
@@ -305,15 +361,24 @@ describe('the modular tree child', () => {
     for (const y of footHeights()) expect(y).toBeCloseTo(-5, 4);
   });
 
+  it.each(['male', 'female'] as const)('plants both feet as the %s figure sits and breathes', presentation => {
+    const motion = new ModularSproutMotion('left', presentation);
+    const hips = sproutBones.bone('hips');
+    motion.sample(newPose(), 'axe', false);
+    const standing = motion.frame.joint(hips).y;
+    for (const phase of [0, .25, .5, .75, 1]) {
+      motion.sample(sampleClip(newPose(), 'sit', phase), 'axe', true);
+      expect(motion.frame.joint(hips).y - standing).toBeGreaterThan(40);
+      expect(motion.frame.carry(nearLeg, -17, -5).y).toBeCloseTo(-5, 4);
+      expect(motion.frame.carry(farLeg, 14, -5).y).toBeCloseTo(-5, 4);
+      expect(motion.shieldBack).toBe(true);
+    }
+  });
+
   it.each([0, 4])('covers portrait %i’s shoulders and hips throughout travel, jumping, and chopping', person => {
     const look = { person, tree: 0 };
-    const motion = new ModularSproutMotion('left', sproutPortraits[person].presentation);
-    const outlineOf = (points: readonly number[]) => {
-      const outline: Point[] = [];
-      for (let i = 0; i < points.length - 2; i += 2)
-        outline.push({ x: points[i], y: points[i + 1] });
-      return outline;
-    };
+    const presentation = sproutPortraits[person].presentation;
+    const motion = new ModularSproutMotion('left', presentation);
     const modules = new Map(sproutModules(look, 'axe', 'wood', null).map(part =>
       [part.name, { part, outline: outlineOf(part.contour) }]));
     let fittedHem: Point[];
@@ -342,8 +407,13 @@ describe('the modular tree child', () => {
           const cuff = motion.frame.carry(shoulder, ...motion.cuffs[side]), hand = motion.frame.joint(wrists[side]);
           expect(Math.hypot(cuff.x - hand.x, cuff.y - hand.y), at).toBeLessThan(.001);
         }
-        for (const hip of [nearLeg, farLeg])
+        for (const hip of [nearLeg, farLeg]) {
           expect(covers('hem', motion.frame.joint(hip)), at).toBe(true);
+          if (presentation === 'male') {
+            const thigh = motion.frame.carry(hip, sproutBones.restX[hip], -50);
+            expect(covers('hem', thigh), at).toBe(true);
+          }
+        }
       }
     motion.sample(newPose(), null, false);
     fit();
@@ -351,8 +421,9 @@ describe('the modular tree child', () => {
       const exposed = Array.from({ length: 62 }, (_, i) => ({ x, y: i - 62 }))
         .filter(point => covers(leg, point) && !covers('hem', point));
       expect(exposed.length).toBeGreaterThan(0);
-      expect(exposed.every(point => point.y > -8)).toBe(true);
+      expect(exposed.every(point => point.y > (presentation === 'male' ? -15 : -8))).toBe(true);
     }
+    if (presentation === 'male') return;
     // Only the toes can emerge as the skirt lifts during both running steps and the jump.
     for (const clip of ['run', 'hop']) {
       for (let frame = 0; frame < 64; frame++) {
@@ -577,8 +648,13 @@ describe('the modular tree child', () => {
     const modules = sproutModules(look, 'bow', 'wood', null);
     const arrow = modules.find(part => part.name === 'arrow')!;
     const face = modules.findIndex(part => part.name === 'face');
-    for (const name of ['upper string', 'lower string', 'bow-stave'])
-      expect(modules.findIndex(part => part.name === name)).toBeLessThan(face);
+    const cape = modules.find(part => part.name === 'shoulder-cape')!;
+    for (const name of ['upper string', 'lower string', 'bow-stave', 'arrow']) {
+      const index = modules.findIndex(part => part.name === name);
+      expect(index).toBeLessThan(face);
+      expect(index).toBeGreaterThan(modules.indexOf(cape));
+      expect(modules[index].rank).toBeGreaterThan(cape.rank);
+    }
     motion.sample(keyPose(pose, 'bow-draw'), 'bow', false);
     expect(showSproutModule(arrow, motion)).toBe(true);
     motion.sample(keyPose(pose, 'bow-loose'), 'bow', false);

@@ -254,7 +254,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
   }
   // Without fog of war what stands on the map is drawn from the start, found or not yet found.
   for (const site of map.dungeons())
-    if ((site.discovered || s.mistLifted) && builds(s, site.origin.x, site.origin.y))
+    if (!site.retired && (site.discovered || s.mistLifted) && builds(s, site.origin.x, site.origin.y))
       dungeonRows[Math.min(f32(count - 1), f32(f32(site.origin.x + site.origin.y) + 2))].push(site);
   // The World Tree stands where its foot is drawn, a little off the old anchorage toward the founding shore.
   const treeFoot = worldTreeFoot(map),

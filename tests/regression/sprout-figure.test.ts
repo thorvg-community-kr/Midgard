@@ -24,7 +24,7 @@ import type { DrawingPart } from '../../packages/native-renderer/src/sprout-curv
 import { guideAt, intervals } from '../../packages/native-renderer/src/sprout-drawings';
 import { changeDrawing, drawingAt, exposure } from '../../packages/native-renderer/src/sprout-inbetweens';
 import { newFacing, walkerFacing, wayAlong } from '../../packages/native-renderer/src/figure-facing';
-import { OdinDoll, odinLevel, odinRest, odinSpear, odinStride, odinThrust } from '../../packages/native-renderer/src/odin-figure';
+import { OdinDoll, odinLevel, odinRest, odinSeat, odinSpear, odinStride, odinThrust } from '../../packages/native-renderer/src/odin-figure';
 import odinKit from '../../packages/native-renderer/src/assets/odin.json';
 import { batchSprouts, crowdLayers, SproutBatch } from '../../packages/native-renderer/src/sprout-batches';
 import { PictureNode, SceneNode, ShapeNode } from '../../packages/native-renderer/src/paint';
@@ -379,6 +379,7 @@ describe("Odin's doll", () => {
         odinStride(odinRest(), phase * 2 * Math.PI),
         odinLevel(odinRest(), phase, 315, 152),
         odinThrust(odinRest(), phase, strikePhase, 330, 150),
+        odinSeat(odinRest(), phase),
       ]) {
         doll.pose(pose);
         const [, b, x, , d, y] = sleeve.matrix;

@@ -130,6 +130,10 @@ const clips: Record<string, readonly Key[]> = {
     key('kneel-reach', [2, 15, 13], [-27, toe, 19, toe], [-7, -53, 33, -57], [4, .74]),
     key('kneel-tend', [4, 18, 19], [-28, toe, 19, toe], [4, -47, 41, -55], [5, .70]),
   ],
+  sit: [
+    key(0, [-7, 47, 3], [1, toe, 33, toe], [2, -60, 27, -68], [-2, .34, -6], -22),
+    key(.5, [-7, 45, 4], [1, toe, 33, toe], [3, -61, 28, -69], [-2, .36, -5], -24),
+  ],
   axe: [
     key('axe-windup', [-2, 2, -5], stance, [-22, -67, 31, -65], [-1, .98], carryBearing),
     key(.16, [-4, 0, -8], [-18, toe, 15, toe], [-48, -81, 34, -66], [-2, .99, 6], 179),
@@ -315,11 +319,11 @@ function sample(p: Exposure, item: string | null, left: boolean, shield: boolean
     else if (a.at === axeImpact) ease = t * (2 - t);
   }
   let k = t === 0 ? a : blend(a, b, ease);
-  if (left && shield && clip !== 'brace' && item !== 'bow' && !longGrip(item, shield)) {
+  if (left && shield && clip !== 'brace' && clip !== 'sit' && item !== 'bow' && !longGrip(item, shield)) {
     const [x, y, fx, fy] = k.wrists;
     k = { ...k, wrists: [8 + (x - handNear[0]) * .28, -71 + (y - handNear[1]) * .4, fx, fy] };
   }
-  if (working.has(p.clip) || p.clip === 'bow' || !item) return k;
+  if (working.has(p.clip) || p.clip === 'bow' || p.clip === 'sit' || !item) return k;
   const prop = (left ? leftProps : handProps)[item];
   if (prop) {
     const restingAxe = left && item === 'axe' && (clip === 'idle' || clip === 'walk');
@@ -397,7 +401,7 @@ export class ModularSproutMotion {
         fy = lerp(fy, ny - down, support);
       }
     }
-    this.shieldBack = shield && !bracing && (twoHanded || bow);
+    this.shieldBack = shield && !bracing && (twoHanded || bow || p.clip === 'sit');
     this.bowDrawn = bow && p.clip === 'bow' && p.phase < bowRelease;
     pose.shiftX[hips] = x;
     pose.shiftY[hips] = y;

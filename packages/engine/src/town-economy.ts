@@ -1,5 +1,6 @@
 // Translated from src/game/town_economy.cpp.
 import { TownState } from './town-state';
+import { regainMana } from './odin-mana';
 import { Building, Calendar, Forecast, Season, seasonName } from './town-models';
 import { Resources, storedResourceKeys, Product, Structure, GrowthNeed, structureSpec, isHome, isMarket } from './building-catalog';
 import { type Person } from './person';
@@ -116,7 +117,9 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
       for (const p of this.folk)
         if (waitingForAutoWork(p, this.time)) p.until += extra;
     }
+    const was = this.time;
     this.time += dt;
+    regainMana(this as unknown as TownState, was, this.time);
     if (this.giving) advanceGiveLife(this as unknown as Town);
     noteMarch(this, marchBand());
     if (this.titleSky) this.sky.advance(0, TownState.secondsPerDay, this.titleSky.year, this.titleSky.day);

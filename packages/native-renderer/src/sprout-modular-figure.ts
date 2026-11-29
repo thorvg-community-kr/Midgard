@@ -18,10 +18,9 @@ import {
 } from './sprout-modular-art';
 import { gameSproutHand, ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
 import { sproutPortraits } from './sprout-modular-portrait';
-import { newPose, type Exposure, type SproutPose } from './sprout-skeleton';
+import { isSproutTravel, newPose, sampleTravel, sproutFrameRate, sproutTravelFrames, type Exposure, type SproutPose } from './sprout-skeleton';
 
 const unit = sproutHeight / 177;
-const cardClips = new Set(['idle', 'walk', 'run', 'carry']);
 const poseKey = (p: Exposure) => `${p.clip}/${p.phase}/${+p.loop}/${+p.opposite}`;
 interface Packed {
   rank: number;
@@ -125,10 +124,11 @@ export class ModularSproutFigure {
     this.load = load;
     this.modules = undefined;
   }
-  showCape(cape: boolean): void {
-    if (cape === this.cape) return;
+  showCape(cape: boolean): boolean {
+    if (cape === this.cape) return false;
     this.cape = cape;
     this.modules = undefined;
+    return true;
   }
   tuck(amount: number): void {
     this.tucked = amount;
@@ -136,8 +136,12 @@ export class ModularSproutFigure {
   pose(p: SproutPose): void {
     this.rise = this.tucked * sproutHeight * .52;
     const crowd = this.size === 'crowd';
-    const card = crowd && !p.previous && cardClips.has(p.clip);
-    if (card && p.clip !== 'idle') p = { ...p, phase: Math.round(p.phase * 24) / 24 };
+    const card = crowd && !p.previous && (isSproutTravel(p.clip) || p.clip === 'idle' || p.clip === 'sit');
+    if (card && isSproutTravel(p.clip)) {
+      const frames = sproutTravelFrames[p.clip];
+      const cycle = (p.phase + Number(p.opposite)) / 2;
+      p = sampleTravel(newPose(), p.clip, Math.min(frames - 1, Math.floor(cycle * frames + 1e-6)) / frames);
+    } else if (card && p.clip === 'sit') p = { ...p, phase: Math.round(p.phase * sproutFrameRate) / sproutFrameRate };
     const key = poseKey(p) + (p.previous ? `|${poseKey(p.previous)}/${p.blend}` : '');
     if (key === this.last && this.modules) return;
     this.last = key;

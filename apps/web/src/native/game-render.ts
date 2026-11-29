@@ -21,9 +21,9 @@ import { applyBuildingAsset } from '../../../../packages/native-renderer/src/bui
 import type { BuildingFiles } from './building-files';
 import { noticeDue, showNotice } from './notice-toast';
 import { odinFrame } from './odin-controls';
+import { guideFrame } from './game-guide';
 import { odinGroundMarks } from './odin-ground-marks';
 import { groundLoadMarks } from './ground-load-marks';
-import { guideFrame } from './game-guide';
 export interface RenderWorld extends WorldRenderer {
   update(
     town: Town,
@@ -232,7 +232,6 @@ export function animatingUi(this: GameRenderApp): boolean {
     this.dockProgress < 1 ||
     this.campResources.animating() ||
     this.context.motionActive() ||
-    this.questsAnimating ||
     Math.abs(f(this.timeReveal - (this.timeExpanded ? 1 : 0))) > f(0.001)
   );
 }

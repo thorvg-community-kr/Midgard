@@ -87,6 +87,8 @@ export const odinPerkPhrases: Phrases = {
   'Odin draws in resources from farther away.': '오딘이 더 먼 곳의 자원도 끌어당깁니다.',
   'Mana from the fallen': '쓰러진 적의 마나',
   'Every enemy that falls near Odin gives back more mana.': '오딘 곁에서 쓰러지는 적마다 마나를 더 돌려줍니다.',
+  'Welling mana': '샘솟는 마나',
+  'One more mana comes back to Odin every second.': '매초 오딘에게 마나가 하나 더 돌아옵니다.',
   'Warriors can now be born.': '이제 전사가 태어날 수 있습니다.',
   'Archers can now be born.': '이제 궁수가 태어날 수 있습니다.',
   'Mages can now be born.': '이제 마법사가 태어날 수 있습니다.',
@@ -99,6 +101,7 @@ export const odinPerkPhrases: Phrases = {
   Workshops: '공방',
   // The window of a level gained.
   'Odin reached level {0}': '오딘이 레벨 {0}에 올랐습니다',
+  'Odin reached level {0}!': '오딘이 레벨 {0}에 올랐습니다!',
   'Choose one. {0} choices wait.': '하나를 고르세요. 선택 {0}개가 기다립니다.',
   'Choose one. You may swap one card once.': '하나를 고르세요. 카드 하나를 한 번 바꿀 수 있습니다.',
   'Chosen {0} of {1}': '{1}번 중 {0}번 고름',
@@ -111,20 +114,16 @@ export const odinPerkPhrases: Phrases = {
   'Not enough mana': '마나가 모자랍니다',
   // The guide.
   "Odin's mana": '오딘의 마나',
-  'Giving a tree life costs mana. The bar beside Odin shows what is left.':
-    '나무에 생명을 주려면 마나가 듭니다. 오딘 곁의 막대가 남은 마나를 보여 줍니다.',
-  'Mana comes back only when enemies fall near Odin, a little for each.':
-    '마나는 오딘 곁에서 적이 쓰러질 때만, 하나마다 조금씩 돌아옵니다.',
-  'A choice for Odin': '오딘의 선택',
+  'Acts use mana, and it comes back over time.': '행동에 마나가 소모되며, 시간이 지나면 회복합니다.',
   'Each level Odin gains brings a choice: new kinds of tree children, stronger ones, new buildings, or his own strength.':
     '오딘이 레벨을 올릴 때마다 하나를 고릅니다: 새 나무아이, 더 강한 나무아이, 새 건물, 또는 오딘 자신의 힘.',
   'The cards come as soon as he gains the level, and the game waits while you choose.':
     '레벨을 올리는 순간 카드가 나오고, 고르는 동안 게임이 멈춥니다.',
-  'Every tree child is born a worker until Odin learns to make other kinds. Its tree gives it only its look.':
-    '오딘이 다른 종류를 만들 줄 알게 되기 전까지 나무아이는 일꾼으로 태어납니다. 나무는 생김새만 줍니다.',
   // The inventory: the seat's stores, which are Odin's pouch.
   'Inventory': '소지품',
   "Odin's pouch is the seat's stores": '오딘의 주머니는 거점 창고와 같습니다',
   '{0} of {1}': '{1} 중 {0}',
   'Tree children {0}/{1}': '나무아이 {0}/{1}',
+  // Restored with the first-time guide.
+  'A choice for Odin': '오딘의 선택',
 };

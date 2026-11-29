@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sunlight, treeShadow } from '../../packages/native-renderer/src/cast-shadows';
-import { litPolygon } from '../../packages/native-renderer/src/fire-light';
+import { fireShadows } from '../../packages/native-renderer/src/fire-light';
 import { Curves } from '../../packages/native-renderer/src/outline-curves';
 import { TreeKind, type Tree } from '../../packages/native-renderer/src/tree-painter';
 import { project } from '../../packages/engine/src/geometry';
@@ -36,20 +36,23 @@ describe('shadows of what stands', () => {
 });
 
 describe('a fire at night', () => {
-  it('lights the ground up to what stands in its way and all the way round elsewhere', () => {
-    // A block 30 to 40 pixels right of the fire, 10 high on screen; the light reaches 100.
-    const block = { middle: { x: 35, y: 0 }, height: 20, outline: [{ x: 30, y: -5 }, { x: 40, y: -5 }, { x: 40, y: 5 }, { x: 30, y: 5 }] },
-      polygon = litPolygon({ x: 0, y: 0 }, 0.5, 100, [block]),
-      reach = (angle: number) => {
-        let best = Infinity, d = 0;
-        for (let i = 0; i < polygon.length; i += 2) {
-          const off = Math.abs(Math.atan2(polygon[i + 1], polygon[i]) - angle);
-          if (off < best) [best, d] = [off, Math.hypot(polygon[i], polygon[i + 1])];
-        }
-        return d;
-      };
-    expect(reach(0)).toBeCloseTo(30, 3);
-    expect(reach(Math.PI)).toBeCloseTo(100, 3);
-    expect(reach(Math.PI / 2)).toBeCloseTo(100, 3);
+  const block = (height: number) => ({
+    middle: { x: 35, y: 0 },
+    height,
+    outline: [{ x: 30, y: -5 }, { x: 40, y: -5 }, { x: 40, y: 5 }, { x: 30, y: 5 }],
+  });
+  const reach = (shadows: number[][]) => Math.max(...shadows.flatMap((s) => s.filter((_, i) => i % 2 === 0)));
+  it('throws what stands in its light away from it, out of the light when taller than the flame', () => {
+    // A block 30 to 40 pixels right of a flame 20 high whose light reaches 100.
+    const tall = fireShadows({ x: 0, y: 0 }, 0.5, 100, 20, [block(40)]);
+    expect(Math.min(...tall[0].filter((_, i) => i % 2 === 0))).toBeGreaterThanOrEqual(30 - 1e-6);
+    expect(reach(tall)).toBeGreaterThan(100);
+  });
+  it('throws a low thing a short shadow, longer the farther it stands', () => {
+    const low = reach(fireShadows({ x: 0, y: 0 }, 0.5, 100, 20, [block(5)]));
+    expect(low).toBeCloseTo(40 * (1 + 5 / 15), 3);
+  });
+  it('leaves what is out of its reach alone', () => {
+    expect(fireShadows({ x: -200, y: 0 }, 0.5, 100, 20, [block(40)])).toEqual([]);
   });
 });

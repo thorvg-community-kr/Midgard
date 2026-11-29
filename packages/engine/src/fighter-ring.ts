@@ -3,7 +3,7 @@
 // takes the second; whoever finds every place it can strike from taken takes another foe within its own reach, else
 // waits in the next ring. A bow or a staff keeps its range and takes its own place on an arc there. A place once
 // taken is kept while the fight lasts. Nothing is saved: a load seats everyone again.
-import { Footprint, add, distance, point, rotated, type Point } from './geometry';
+import { Footprint, add, distance, point, rotated, segmentsCross, type Point } from './geometry';
 import { meleeContact, contactReach } from './monster-engagement';
 import { creaturesNear, peopleNear } from './nearby-units';
 import { Activity, type Monster, type Person } from './person';
@@ -81,14 +81,21 @@ function standsAt(town: TownState, p: Person, at: Point, besides: (q: Person) =>
       distance(q.position, at) < fighterRingRules.spacing) return true;
   return false;
 }
-/** A free place for `p` round `m` in `ring`, the nearest to where it comes from first; null when the ring is full. */
+/** Enter from this side of the foe. A neighbour already approaching a place
+ * keeps its lane. If the arc is crowded, take the nearest free place with the fewest crossings. */
 function freePlace(town: TownState, p: Person, arm: Arm, m: Monster, ring: number, seats: ReadonlyMap<number, Seat>): number | null {
   const radius = ringRadius(arm, m, ring),
     from = Math.atan2(p.position.y - m.position.y, p.position.x - m.position.x),
     step = (0.7 * fighterRingRules.spacing) / radius,
     tries = Math.min(24, Math.ceil(Math.PI / step)),
-    taken: Point[] = [];
-  for (const s of seats.values()) if (s.person !== p) taken.push(placeOf(m, s));
+    taken: Point[] = [], approaches: { from: Point; to: Point }[] = [];
+  for (const seat of seats.values()) {
+    if (seat.person === p) continue;
+    const to = placeOf(m, seat);
+    taken.push(to);
+    if (!seat.settled) approaches.push({ from: seat.person.position, to });
+  }
+  let best: number | null = null, fewest = Infinity;
   for (let k = 0; k <= tries; ++k)
     for (const sign of k ? [1, -1] : [1]) {
       const angle = from + sign * k * step,
@@ -97,9 +104,14 @@ function freePlace(town: TownState, p: Person, arm: Arm, m: Monster, ring: numbe
       if (!town.grid.walkable(at) || !town.grid.clear(m.position, at, Infinity, true)) continue;
       // Someone standing there, for this foe or another, keeps it.
       if (standsAt(town, p, at, () => true)) continue;
-      return angle;
+      let crossings = 0;
+      for (const path of approaches) if (segmentsCross(p.position, at, path.from, path.to)) crossings++;
+      // A straight chord through the monster would undo an otherwise clear approach.
+      if (Math.abs(k * step) > Math.PI / 2) crossings += approaches.length + 1;
+      if (!crossings) return angle;
+      if (crossings < fewest) { best = angle; fewest = crossings; }
     }
-  return null;
+  return best;
 }
 /** The rings in the order they are tried: a long haft's over the first before the first, then the rings that wait. */
 function ringsFor(arm: Arm, m: Monster): number[] {

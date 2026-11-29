@@ -56,8 +56,10 @@ export interface Figure extends Sprite {
   shown?: number;
   /** 0 standing, 1 flat on the ground: eased toward whichever he is. */
   lying?: number;
-  /** Digging a road at its front: the small steps that keep him there do not turn the figure. */
-  laying?: boolean;
+  /** Eases between standing and sitting at a campfire. */
+  sitting?: number;
+  /** The tool stroke whose pose already set his facing. */
+  workStarted?: number;
 }
 export interface Pool {
   center: Point;
@@ -144,6 +146,8 @@ export class WorldRendererState {
   /** What stands casts its shadow here: on the ground and the water, under every figure and trunk. */
   shadows = new SceneNode();
   castShadows = shadowState(this.shadows);
+  /** The fires' own shadows at night, in the same tone, each faded toward the edge of its light (`fire-light.ts`). */
+  fireShadows = new SceneNode();
   lights = new SceneNode();
   roadLights = new SceneNode();
   objects = new SceneNode();
@@ -305,6 +309,7 @@ export class WorldRendererState {
       this.ornaments,
       this.roads,
       this.shadows,
+      this.fireShadows,
       this.prints,
       this.splashes,
       this.lights,

@@ -17,7 +17,6 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=${seed}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy, undefined, { timeout: 120000 });
   await page.evaluate(async () => {
-    (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
     goldfantasy.host.stop();
     window.clock = Math.max(0, goldfantasy.app.lastFrame || 0);
     window.frames = (n, dt = 0.16) => {

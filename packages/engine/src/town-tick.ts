@@ -7,19 +7,19 @@ import { Person, Activity, Race, TreeWorkKind } from './person';
 import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { landShots, looseShot, stepSwing, withinBlow, type Swing } from './swing';
 import { reachOf } from './town-monsters';
-import { Structure, Product, Resources, structureSpec, buildWork } from './building-catalog';
-import { Point, distance, lerp } from './geometry';
+import { Structure, Product, Resources } from './building-catalog';
+import { Point, add, distance, lerp, scale } from './geometry';
 import { Terrain } from './world-types';
 import { lavaHealthPerSecond } from './walk-paths';
 import { f32 as f, clamp } from './numeric';
 import * as mining from './mining';
 import { canHarvest, harvestAmount, harvestProduct } from './harvest-material';
-import { collectSeconds, hammerContact, harvestTiming, harvestDuration, harvestSwingPeriod, miningStageAtContact, roadCrewStep, roadWorkRate, workImpactBetween } from './work-timing';
+import { collectSeconds, hammerContact, harvestTiming, harvestDuration, harvestSwingPeriod, miningStageAtContact, roadCrewStep, workImpactBetween } from './work-timing';
+import { activeWorkStroke, beginConstructionStroke, beginHarvestStroke, landConstructionStroke, usesWorkStrokes, workBuilding, workRoad } from './work-stroke';
 import { animalSpec } from './wildlife';
 import { unitsMoved } from './nearby-units';
-import { stepFlight } from './worker-flight';
-import { sheltering, stepDefence, stepShelter } from './settlement-defence';
-import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront, roadLayReach } from './person-navigation';
+import { stepDefence } from './settlement-defence';
+import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront, roadLayReach, roadWorkHeading } from './person-navigation';
 import { emptyHanded } from './construction-work';
 import type { Town } from './town';
 import { type Building, walkingObstacles } from './town-models';
@@ -33,10 +33,11 @@ import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-t
 import { isTreeBorn } from './sprout-rules';
 import { landHeal, tryHealing } from './sprout-healing';
 import { treePosition } from './world-map';
-import { prepareBuildingRepair, restoreBuildingHealth } from './building-repair';
+import { prepareBuildingRepair } from './building-repair';
 import { playerFaction } from './faction';
 import { advanceClearing } from './town-clearing';
 import { spotVolcano } from './town-vision';
+import { recoverAtCampfire } from './campfire';
 export interface TickTown extends PeopleTown {
   processProduction(place: Building, dt: number): void;
   prepareConstruction(p: Person, work: Activity, id: number): boolean;
@@ -120,10 +121,21 @@ export function tick(this: TickTown, dt: number): void {
   const land = landing(this);
   for (let i = 0; i < this.folk.length; ++i) {
     const p = this.folk[i];
+    p.campfireRest = -1;
     if (p.faction !== this.controlFaction) continue;
     const odin = isOdin(p);
     // A swing plays to its end: nothing moves, turns or acts the unit meanwhile, the player's walk included.
     if (p.swing && stepSwing(this as unknown as Town, p, land)) continue;
+    if (p.workStroke) {
+      if (p.health > 0 && p.downedAt < 0 && !p.inside) {
+        const work = activeWorkStroke(p, this.time);
+        if (p.workStroke.construction) landConstructionStroke(this as Town, p, p.workStroke);
+        else if (work && p.activity === work.activity && p.tree === work.target && !p.moving())
+          harvestWork(this, p, dt);
+        if (work) continue;
+      }
+      p.workStroke = null;
+    }
     if (odin && stepOdin(this as Town, p, dt)) continue;
     // The downed lie still: no needs, work or fighting until tended or dead.
     if (p.downedAt >= 0) continue;
@@ -144,8 +156,6 @@ export function tick(this: TickTown, dt: number): void {
         p.until = this.time;
       }
     }
-    const storageCamp = this.settlementAt(p.position),
-      treasury = this.stock(storageCamp);
     const sprout = p.race === Race.TreeBorn;
     // Every tree child belongs to the seat, wherever it stands.
     if (sprout && p.village !== seat) p.village = seat;
@@ -173,11 +183,10 @@ export function tick(this: TickTown, dt: number): void {
       this.fight(p, dt);
     // A tree child's state follows the band, the fight and its claim (`unit-behaviour.ts`).
     if (sprout) updateMode(this as Town, p);
-    if (sprout && stepFlight(this as Town, p, dt)) continue;
     // At the base: fighting kinds defend a place struck; workers keep away from a known foe (`settlement-defence.ts`).
     if (sprout && stepDefence(this as Town, p)) continue;
-    if (sprout && (sheltering(this as Town, p) || foeNear(p.position)) && stepShelter(this as Town, p, dt)) continue;
     if (p.activity === Activity.Fighting || p.crossingDoorway()) continue;
+    if (sprout && recoverAtCampfire(this, p, dt)) continue;
     if (sprout && runMode(this as Town, p, true)) continue;
     if (Number(p.activity) === Activity.Fighting || p.crossingDoorway()) continue;
     if (!p.inside && !this.world.revealedWithin(p.position, f(3.5)))
@@ -219,23 +228,13 @@ export function tick(this: TickTown, dt: number): void {
           }
           break;
         }
-        const repairing = place.built(), previousHealth = place.health, previousProgress = place.progress;
-        if (repairing) {
-          if (prepareBuildingRepair(this as Town, p, place)) break;
-          restoreBuildingHealth(place, f(f(2 * f(dt * workEfficiency(p, 'construction'))) / buildWork(place.kind)));
-          if (place.health >= 1) this.notify(structureSpec(place.kind).name + ' is repaired');
-        } else {
-          if (this.prepareConstruction(p, Activity.Building, place.id)) break;
-          place.progress = Math.min(
-            place.materials.limit(),
-            f(place.progress + f(f(dt * workEfficiency(p, 'construction')) / buildWork(place.kind))),
-          );
-        }
-        if (place.health > previousHealth || place.progress > previousProgress) hammerContact(this, p, dt, place.center);
-        if (!repairing && place.built()) {
-          this.notify(structureSpec(place.kind).name + ' is finished');
-          this.staff();
-          ++this.changes;
+        const repairing = place.built();
+        if (repairing ? prepareBuildingRepair(this as Town, p, place) : this.prepareConstruction(p, Activity.Building, place.id)) break;
+        if (usesWorkStrokes(p)) {
+          if (repairing ? place.repairCredit > 0 : place.progress < place.materials.limit())
+            beginConstructionStroke(this as Town, p, place.id, place.center, repairing ? 'repairing' : 'building');
+        } else if (workBuilding(this as Town, place, repairing, f(dt * workEfficiency(p, 'construction')))) {
+          hammerContact(this, p, dt, place.center);
         }
         break;
       }
@@ -268,11 +267,12 @@ export function tick(this: TickTown, dt: number): void {
           p.until = this.time;
           break;
         }
-        const spot = roadWorkSpot(this,p,road),
+        const animated = usesWorkStrokes(p),
+          spot = roadWorkSpot(this,p,road),
           off = distance(p.position, spot);
         if (off > roadLayReach && emptyHanded(this as Town, p, Activity.Roadwork, road.id) && this.prepareConstruction(p, Activity.Roadwork, road.id)) break;
         // A step ahead of the front they lay from where they stand: the front comes to them.
-        if (off > f(0.0001) && !waitsForFront(road, spot, p.position)) {
+        if (off > (animated ? roadCrewStep : f(0.0001)) && !waitsForFront(road, spot, p.position)) {
           if (!this.walkTo(p, spot)) {
             p.activity = Activity.Idle;
             p.until = this.time + 3;
@@ -300,42 +300,19 @@ export function tick(this: TickTown, dt: number): void {
           }
           break;
         }
-        if (paving && road.paving < 0 && road.wear > 0) {
-          const ruined = road.wear >= 1;
-          road.wear = Math.max(0, f(road.wear - f(f(f(dt * workEfficiency(p,'construction')) * f(roadWorkRate.mending)) / Math.max(1, road.length()))));
-          if (ruined && road.wear < 1) this.roadChanged();
-          if (road.wear <= 0) this.notify('A road is mended');
-          hammerContact(this,p,dt);
+        const mode = !paving ? 'laying' : road.paving >= 0 ? 'paving' : 'mending';
+        if (mode !== 'mending' && this.prepareConstruction(p, Activity.Roadwork, road.id)) break;
+        if (animated) {
+          const share = paving ? road.paving : road.built;
+          if (mode === 'mending' || share < road.materials.limit()) {
+            const heading = roadWorkHeading(road);
+            beginConstructionStroke(this as Town, p, road.id, heading ? add(spot, scale(heading, .5)) : spot, mode);
+          }
           break;
         }
-        if (this.prepareConstruction(p, Activity.Roadwork, road.id)) break;
-        const shareKey = paving ? 'paving' : 'built',
-          before = road[shareKey];
-        road[shareKey] = Math.min(
-          road.materials.limit(),
-          f(road[shareKey] + f(f(f(dt * workEfficiency(p,'construction')) * (paving ? f(roadWorkRate.paving) : f(roadWorkRate.laying))) / Math.max(1, road.length()))),
-        );
-        if (road[shareKey] > before) hammerContact(this,p,dt);
-        const turn = f(1 - road.constructionStart);
-        if (!paving && before < turn && road[shareKey] >= turn && turn < 1) {
-          road[shareKey] = turn;
-        }
-        // Progress changes the work front, not the worker's position. Normal
-        // walking handles the next front and the return from a middle join;
-        // completion must never snap an endpoint worker to the road midpoint.
-        if (road[shareKey] >= 1) {
-          if (paving) {
-            road.paved = true;
-            road.paving = -1;
-            this.notify('A road is paved with stone');
-          } else this.notify('A road is laid');
-          this.roadChanged();
-        } else if (Math.trunc(f(road[shareKey] * 20)) !== Math.trunc(f(before * 20))) {
-          // Reaching the building does not finish a prerequisite road. Keep the
-          // selected front until its entire road is laid, then resume the building.
-          this.roadChanged();
-        }
-        if (road[shareKey] < 1 && !waitsForFront(road, roadWorkSpot(this,p,road), p.position)) {
+        if (workRoad(this as Town, road, mode, f(dt * workEfficiency(p, 'construction')))) hammerContact(this, p, dt);
+        const more = mode === 'laying' ? road.built < 1 : mode === 'paving' && road.paving >= 0;
+        if (more && !waitsForFront(road, roadWorkSpot(this,p,road), p.position)) {
           if (this.walkTo(p, roadWorkSpot(this,p,road))) this.walk(p, dt);
           // A bridge can enter a new water cell between the ordinary 5% updates.
           // Publish that newly laid segment before the next walking step; stale
@@ -345,109 +322,9 @@ export function tick(this: TickTown, dt: number): void {
         break;
       }
       case Activity.Felling:
-      case Activity.Mining: {
-        const stone = p.activity === Activity.Mining,
-          x = p.tree % this.world.width(),
-          y = Math.trunc(p.tree / this.world.width()),
-          job = this.building(p.job),
-          exists =
-            p.tree >= 0 &&
-            this.world.inside(x, y) &&
-            (stone ? mining.deposit(this.world, x, y) : this.world.at(x, y).trees > 0),
-          clearing = !stone && (p.task === Activity.Building || p.task === Activity.Roadwork),
-          construction = p.task === Activity.Building || p.task === Activity.Roadwork,
-          product = exists && !clearing ? harvestProduct(this.world, x, y, stone) : Product.Wood,
-          full = storageCamp >= 0 && !construction && !clearing &&
-            resourceAmount(treasury, product) >= resourceAmount(this.capacity(storageCamp), product);
-        if (
-          !exists || !canHarvest(p, product, stone && p.tree === this.world.basaltCell) ||
-          (!clearing &&
-            p.task === Activity.Working &&
-            !p.ordered &&
-            job &&
-            job.kind !== (stone ? Structure.Quarry : Structure.Lumberyard) &&
-            processingRecipe(job.kind)?.input !== (stone ? Product.Stone : Product.Wood)) ||
-          full
-        ) {
-          p.tree = -1;
-          p.activity = Activity.Idle;
-          p.until = this.time;
-          break;
-        }
-        if (place) place.workedSeconds = f(place.workedSeconds + f(dt));
-        const duration = harvestDuration(p, stone), started = p.until - duration,
-          timing = { period: harvestSwingPeriod(duration), impact: harvestTiming.impact },
-          contact = workImpactBetween(this.time - dt - started, Math.min(duration, this.time - started), timing);
-        let fractured = false;
-        if (contact !== null) {
-          let stoneStage: number | undefined;
-          if (stone && product === Product.Stone && contact < duration - 1e-8) {
-            const stage = miningStageAtContact(contact, duration);
-            if (stage > (this.world.tiles[p.tree].miningStage ?? 0)) {
-              this.world.setMiningStage(p.tree, stage);
-              stoneStage = stage;
-              fractured = true;
-            }
-          }
-          this.timberEvents.push({
-            serial: this.nextTreeEvent++, kind: stone ? TreeWorkKind.Mine : TreeWorkKind.Chop,
-            person: p.id, cell: p.tree, index: stone ? 0 : this.world.at(x,y).trees - 1,
-            worker: { ...p.position }, at: Math.abs(contact - duration) < 1e-8 ? p.until : started + contact,
-            stoneStage,
-          });
-        }
-        // A tree child takes one unit a trip: the source stands until its last (`harvest-trips.ts`).
-        if (partTrip(this, p, p.tree, product, clearing)) {
-          // A rock of stone's trip ends at the fracture this stroke made; a tree's, ore's or bones' at its share of the work.
-          const reached = stone && product === Product.Stone ? fractured : this.time >= started + tripShare(this, p.tree, product) * duration;
-          if (!reached) break;
-          takeOne(this, p.tree);
-          p.carriedProduct = product;
-          p.carrying += 1;
-          p.tree = -1;
-          p.activity = Activity.Collecting;
-          p.until = this.time + collectSeconds(stone);
-          break;
-        }
-        if (this.time < p.until) break;
-        const left = harvestAmount(product) - takenFrom(this, p.tree, product);
-        sourceGone(this, p.tree);
-        if (stone) {
-          this.world.at(x, y).quarried = true;
-          this.world.setMiningStage(p.tree, 0);
-          if (p.tree === this.world.basaltCell) {
-            this.combatState.flows.clear();
-            this.notify('The basalt passage is open');
-          }
-        } else --this.world.at(x, y).trees;
-        this.timberEvents.push({
-          serial: this.nextTreeEvent++,
-          kind: stone ? TreeWorkKind.Shatter : TreeWorkKind.Fall,
-          person: p.id,
-          cell: p.tree,
-          index: this.world.at(x, y).trees,
-          worker: { ...p.position },
-          at: p.until,
-        });
-        const foot = stone ? mining.position(x, y) : treePosition(this.world, x, y, this.world.at(x, y).trees);
-        p.carriedProduct = product;
-        if (odin && !construction) {
-          // What Odin fells or mines himself lies at its foot and flies into the stores, his pouch (`odin-pouch.ts`).
-          layLoad(this, foot, product, left);
-        } else if (isTreeBorn(p) && left > 1) {
-          // A tree child clearing a way fells the whole tree, carries its one and leaves the rest at the stump.
-          p.carrying += 1;
-          layLoad(this, foot, product, left - 1);
-        } else p.carrying += left;
-        // A felled tree or a broken rock redraws its row; the basalt passage opens ground and is a change of its own.
-        if (p.tree === this.world.basaltCell) ++this.changes;
-        else this.sceneryChanged(p.tree);
-        p.tree = -1;
-        p.activity = Activity.Collecting;
-        // Odin does not stoop for the load: he moves on at once (what he felled on his own stays on the ground).
-        p.until = this.time + (odin ? 0 : collectSeconds(stone));
+      case Activity.Mining:
+        harvestWork(this, p, dt);
         break;
-      }
       case Activity.Collecting:
         if (this.time >= p.until) {
           p.activity = Activity.Idle;
@@ -533,10 +410,121 @@ export function tick(this: TickTown, dt: number): void {
   if (this.folk.length !== before) this.recount();
 }
 
-/**
- * A builder on its way to a site or a road's front whose delivered material was used up meanwhile, with nothing of
- * what it lacks in hand, sets out for the material from where it is instead of arriving empty. True when it turned.
- */
+function harvestWork(town: TickTown, p: Person, dt: number): void {
+  const odin = isOdin(p), place = town.site(p.target), storageCamp = town.settlementAt(p.position),
+    treasury = town.stock(storageCamp);
+  const stone = p.activity === Activity.Mining,
+    x = p.tree % town.world.width(),
+    y = Math.trunc(p.tree / town.world.width()),
+    job = town.building(p.job),
+    exists =
+      p.tree >= 0 &&
+      town.world.inside(x, y) &&
+      (stone ? mining.deposit(town.world, x, y) : town.world.at(x, y).trees > 0),
+    clearing = !stone && (p.task === Activity.Building || p.task === Activity.Roadwork),
+    construction = p.task === Activity.Building || p.task === Activity.Roadwork,
+    product = exists && !clearing ? harvestProduct(town.world, x, y, stone) : Product.Wood,
+    full = storageCamp >= 0 && !construction && !clearing &&
+      resourceAmount(treasury, product) >= resourceAmount(town.capacity(storageCamp), product);
+  if (
+    !exists || !canHarvest(p, product, stone && p.tree === town.world.basaltCell) ||
+    (!clearing &&
+      p.task === Activity.Working &&
+      !p.ordered &&
+      job &&
+      job.kind !== (stone ? Structure.Quarry : Structure.Lumberyard) &&
+      processingRecipe(job.kind)?.input !== (stone ? Product.Stone : Product.Wood)) ||
+    full
+  ) {
+    p.tree = -1;
+    p.activity = Activity.Idle;
+    p.until = town.time;
+    return;
+  }
+  if (place) place.workedSeconds = f(place.workedSeconds + f(dt));
+  let stroke = activeWorkStroke(p, town.time);
+  const duration = stroke?.harvest?.duration ?? harvestDuration(p, stone),
+    started = stroke?.harvest?.started ?? p.until - duration,
+    timing = { period: harvestSwingPeriod(duration), impact: harvestTiming.impact },
+    contact = workImpactBetween(town.time - dt - started, Math.min(duration, town.time - started), timing);
+  if (!stroke && usesWorkStrokes(p)) {
+    const aim = stone ? mining.position(x, y) : treePosition(town.world, x, y, town.world.at(x, y).trees - 1);
+    stroke = beginHarvestStroke(town as Town, p, aim, started, duration);
+  }
+  const restingAt = Math.max(town.time, stroke?.end ?? town.time);
+  let fractured = false;
+  if (contact !== null) {
+    let stoneStage: number | undefined;
+    if (stone && product === Product.Stone && contact < duration - 1e-8) {
+      const stage = miningStageAtContact(contact, duration);
+      if (stage > (town.world.tiles[p.tree].miningStage ?? 0)) {
+        town.world.setMiningStage(p.tree, stage);
+        stoneStage = stage;
+        fractured = true;
+      }
+    }
+    town.timberEvents.push({
+      serial: town.nextTreeEvent++, kind: stone ? TreeWorkKind.Mine : TreeWorkKind.Chop,
+      person: p.id, cell: p.tree, index: stone ? 0 : town.world.at(x,y).trees - 1,
+      worker: { ...p.position }, at: Math.abs(contact - duration) < 1e-8 ? p.until : started + contact,
+      stoneStage,
+    });
+  }
+  // A tree child takes one unit a trip: the source stands until its last (`harvest-trips.ts`).
+  if (partTrip(town, p, p.tree, product, clearing)) {
+    // A stone trip ends at a fracture. Timber, ore and bones wait for the contact that earns their share of the work.
+    const need = tripShare(town, p.tree, product) * duration;
+    const reached = stone && product === Product.Stone ? fractured
+      : stroke ? contact !== null && contact >= need : town.time >= started + need;
+    if (!reached) return;
+    takeOne(town, p.tree);
+    p.carriedProduct = product;
+    p.carrying += 1;
+    p.tree = -1;
+    p.activity = Activity.Collecting;
+    p.until = restingAt + collectSeconds(stone);
+    return;
+  }
+  if (town.time < p.until) return;
+  const left = harvestAmount(product) - takenFrom(town, p.tree, product);
+  sourceGone(town, p.tree);
+  if (stone) {
+    town.world.at(x, y).quarried = true;
+    town.world.setMiningStage(p.tree, 0);
+    if (p.tree === town.world.basaltCell) {
+      town.combatState.flows.clear();
+      town.notify('The basalt passage is open');
+    }
+  } else --town.world.at(x, y).trees;
+  town.timberEvents.push({
+    serial: town.nextTreeEvent++,
+    kind: stone ? TreeWorkKind.Shatter : TreeWorkKind.Fall,
+    person: p.id,
+    cell: p.tree,
+    index: town.world.at(x, y).trees,
+    worker: { ...p.position },
+    at: p.until,
+  });
+  const foot = stone ? mining.position(x, y) : treePosition(town.world, x, y, town.world.at(x, y).trees);
+  p.carriedProduct = product;
+  if (odin && !construction) {
+    // What Odin fells or mines himself lies at its foot and flies into the stores, his pouch (`odin-pouch.ts`).
+    layLoad(town, foot, product, left);
+  } else if (isTreeBorn(p) && left > 1) {
+    // A tree child clearing a way fells the whole tree, carries its one and leaves the rest at the stump.
+    p.carrying += 1;
+    layLoad(town, foot, product, left - 1);
+  } else p.carrying += left;
+  // A felled tree or a broken rock redraws its row; the basalt passage opens ground and is a change of its own.
+  if (p.tree === town.world.basaltCell) ++town.changes;
+  else town.sceneryChanged(p.tree);
+  p.tree = -1;
+  p.activity = Activity.Collecting;
+  // Odin does not stoop for the load: he moves on at once (what he felled on his own stays on the ground).
+  p.until = restingAt + (odin ? 0 : collectSeconds(stone));
+}
+
+/** A builder on its way with the site short of material turns to fetch it as soon as the need is known. */
 function emptyOnTheWay(town: Town, p: Person): boolean {
   const road = p.task === Activity.Roadwork;
   if (!road && p.task !== Activity.Building) return false;

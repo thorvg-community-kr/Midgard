@@ -1,4 +1,6 @@
 import { approachBasalt, roadWorkSpot } from './person-navigation';
+import { isOdin } from './odin-identity';
+import { ownStand } from './odin-on-his-own';
 import { digsRoads } from './equipment';
 import type { Road } from './road-network';
 import { TownState } from './town-state';
@@ -17,9 +19,6 @@ import { odinNearer, poolRoom, walkToOdin } from './odin-pouch';
 import type { Town } from './town';
 import { itemSpec } from './equipment';
 import { isTreeBorn } from './sprout-rules';
-import { isFighterType } from './unit-types';
-import { raidedAt } from './settlement-defence';
-import { odinOf } from './odin-identity';
 import { resourceAmount } from './construction-materials';
 export interface HarvestTown extends TownState {
   settlementAt(p: Point): number;
@@ -28,13 +27,13 @@ export interface HarvestTown extends TownState {
   capacity(id?: number): Resources;
   walkTo(p: Person, at: Point): boolean;
   arrive(p: Person): void;
-  cargoStorage(at: Point, kind?: Product, avoid?: (depot: Building) => boolean): Building | null;
+  cargoStorage(at: Point, kind?: Product): Building | null;
   storageFoundation(p: Person): boolean;
   harvest(p: Person, cell: number, kind: Product, from?: Point): boolean;
   startHarvest(p: Person, around: Point, reach: number, kind?: Product): boolean;
   constructionRoad(id: number): number;
 }
-export function cargoStorage(this: HarvestTown, from: Point, kind = Product.None, avoid?: (depot: Building) => boolean): Building | null {
+export function cargoStorage(this: HarvestTown, from: Point, kind = Product.None): Building | null {
   const village = this.settlementAt(from),
     stock = this.stock(village),
     room = this.capacity(village);
@@ -47,7 +46,7 @@ export function cargoStorage(this: HarvestTown, from: Point, kind = Product.None
   );
   depots.sort((a, b) => distance(from, a.door()) - distance(from, b.door()));
   for (const depot of depots)
-    if (!avoid?.(depot) && (distance(from, depot.door()) < f(0.05) || this.grid.reaches(from, depot.door()))) return depot;
+    if (distance(from, depot.door()) < f(0.05) || this.grid.reaches(from, depot.door())) return depot;
   return null;
 }
 /** Cargo stays with its carrier unless the settlement lives off it: food feeds
@@ -86,19 +85,9 @@ function depotSpot(town: HarvestTown, depot: Building, p: Person): Point {
  */
 export function haulCargo(this: HarvestTown, p: Person): boolean {
   const product = cargoProduct(p),
-    town = this as unknown as Town,
-    // A worker does not walk its load into raiders (the user: "There are still cases where the units idle; they
-    // stop."): while a store has raiders at it, it brings its one to Odin if he stands clear of them, else to a store
-    // with none, else it keeps it until a delivery is safe.
-    wary = isTreeBorn(p) && !isFighterType(p),
-    raided = (depot: Building) => wary && raidedAt(town, depot.door()),
-    near = this.cargoStorage(p.position, product),
-    depot = near && raided(near) ? this.cargoStorage(p.position, product, raided) : near,
-    odin = odinOf(town),
-    odinClear = !wary || !odin || !raidedAt(town, odin.position);
-  if (isTreeBorn(p) && p.carrying > 0 && poolRoom(town, product) > 0 && odinClear &&
-      (odinNearer(town, p, depot?.door() ?? null) || (!!near && depot !== near)))
-    return walkToOdin(town, p);
+    depot = this.cargoStorage(p.position, product);
+  if (isTreeBorn(p) && p.carrying > 0 && poolRoom(this as unknown as Town, product) > 0 && odinNearer(this as unknown as Town, p, depot?.door() ?? null))
+    return walkToOdin(this as unknown as Town, p);
   if (!depot || !this.walkTo(p, depotSpot(this, depot, p))) return false;
   p.activity = Activity.Hauling;
   p.target = depot.id;
@@ -182,15 +171,6 @@ export function startHarvest(
       }
     }
   candidates.sort((a, b) => a.gap - b.gap);
-  // A worker takes its work away from raiders: a tree or rock with one at it comes after every other (the nearest
-  // few are looked at, as the rest are seldom reached).
-  if (isTreeBorn(p) && !isFighterType(p) && candidates.length > 1) {
-    const raided = new Set<number>(),
-      width = this.world.width();
-    for (const c of candidates.slice(0, 24))
-      if (raidedAt(this, point((c.cell % width) + 0.5, Math.trunc(c.cell / width) + 0.5))) raided.add(c.cell);
-    if (raided.size) candidates.sort((a, b) => Number(raided.has(a.cell)) - Number(raided.has(b.cell)) || a.gap - b.gap);
-  }
   for (const candidate of candidates) if (this.harvest(p, candidate.cell, candidate.product)) return true;
   return false;
 }
@@ -227,7 +207,11 @@ export function harvest(this: HarvestTown, p: Person, cell: number, kind: Produc
     return false;
   const foot = stone ? mining.position(x, y) : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
   if (!this.world.revealed(foot)) return false;
-  if (basalt) {
+  // Odin on his own works it from where he stands when it lies within his reach (`ownStand`).
+  const stand = isOdin(p) ? ownStand(this, p, stone ? 'mine' : 'fell', distance(p.position, foot)) : null;
+  if (stand) {
+    if (!this.walkTo(p, stand)) return false;
+  } else if (basalt) {
     if (!approachBasalt(this, p, foot)) return false;
   } else {
     // A tree of a road's way is felled from the front's side, so that whoever fells it has no way back to walk.

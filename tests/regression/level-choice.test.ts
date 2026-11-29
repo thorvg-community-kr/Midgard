@@ -102,7 +102,9 @@ describe('a level that brings a choice', () => {
     ui.draw();
     ui.draw();
     expect(ui.app.paused).toBe(true);
-    expect(ui.has('perk-cards/card-2/take')).toBe(true);
+    expect(ui.has('perk-cards/card-0/take')).toBe(true);
+    expect(ui.has('perk-cards/card-1/take')).toBe(false);
+    expect(ui.has('perk-cards/card-0/swap')).toBe(false);
     expect(pendingPerks(town)).toBe(1);
     ui.dispose();
   });
@@ -148,7 +150,9 @@ describe('a level that brings a choice', () => {
     camp.village = 0;
     camp.progress = 1;
     town.placed.push(camp);
-    odin.level = 2;
+    choosePerk(town, 'set:roads');
+    choosePerk(town, 'set:yards');
+    odin.level = 4;
     ui.draw();
     expect(perkOffer(town)!.cards[1].id).toBe('set:homes');
     ui.click('perk-cards/card-1/take');

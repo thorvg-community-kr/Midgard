@@ -529,7 +529,7 @@ export class Context {
     }
     this.target.pending.push(paint);
   }
-  paint(key: string, make: () => Paint | null): void {
+  paint(key: string, make: () => Paint | null, transform?: Matrix): void {
     const index = this.target.usedDrawn++,
       entry = this.target.drawn[index];
     if (!entry || entry.key !== key) {
@@ -539,7 +539,9 @@ export class Context {
       if (entry) this.target.retired.push(entry.paint);
       this.target.drawn[index] = { key, paint };
     }
-    this.queue(this.target.drawn[index].paint);
+    const paint = this.target.drawn[index].paint;
+    if (transform && setTransform(paint, transform)) this.paintChanged = true;
+    this.queue(paint);
   }
   rect(bounds: Rect, fill: Color, radius = 0, border = transparent, stroke = 1): void {
     if (bounds.w <= 0 || bounds.h <= 0) return;

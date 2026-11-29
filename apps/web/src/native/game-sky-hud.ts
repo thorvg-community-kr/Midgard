@@ -317,7 +317,6 @@ export function timeControls(this: GameHudApp, width: number): void {
       '',
       () => {
         this.timeExpanded = !this.timeExpanded;
-        if (this.touchMode && this.viewHeight < 500 && this.timeExpanded) this.mobileQuestsExpanded = false;
       },
       this.timeExpanded ? ButtonStyle.Primary : ButtonStyle.Default,
     ),

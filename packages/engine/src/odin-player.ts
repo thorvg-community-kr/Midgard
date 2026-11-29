@@ -11,6 +11,7 @@ import { sproutRules } from './sprout-rules';
 import { screenPace } from './screen-pace';
 import { becomeTreeBorn } from './tree-born-conversion';
 import { actOnHisOwn, keepOdinOwnAct, noteOdinInput, trackOdin } from './odin-on-his-own';
+import { recoverAtCampfire } from './campfire';
 export { odinOf } from './odin-identity';
 
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
@@ -147,12 +148,15 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
       ![Activity.Idle, Activity.Holding, Activity.Moving, Activity.Fighting].includes(p.activity)
     )
       return false;
+    if (!town.giving && recoverAtCampfire(town, p, dt)) return true;
     if (actOnHisOwn(town, p)) return false;
-    // Standing, he strikes back at what comes into reach and never chases.
+    // Standing, he strikes back at what comes into reach and never chases; Give life comes first, his spear on the trunk.
     p.activity = Activity.Idle;
-    p.holding = true;
-    town.fight(p, dt);
-    p.holding = false;
+    if (!town.giving) {
+      p.holding = true;
+      town.fight(p, dt);
+      p.holding = false;
+    }
   }
   if (!town.world.revealedWithin(p.position, 3.5)) town.reveal(p.position.x, p.position.y, 7.5);
   if (Number(p.activity) !== Activity.Fighting) p.health = Math.min(1, p.health + dt * 0.0018);

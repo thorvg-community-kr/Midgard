@@ -1404,7 +1404,7 @@
   },
   {
     "name": "Campfire",
-    "description": "A fire to gather round.",
+    "description": "Wounded allies sit and recover health near a lit campfire.",
     "size": 1,
     "cost": {
       "gold": 0,

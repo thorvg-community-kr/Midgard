@@ -2,15 +2,16 @@
 // where the camera looks, the thing it introduces if any, and what an older save counts as already met.
 import { worldTreeFoot } from '../../../../packages/engine/src/world-tree-bough';
 import type { Town } from '../../../../packages/engine/src/town';
-import { firstSproutDeed, isSprout, sproutRoomLeft } from '../../../../packages/engine/src/sprouts';
-import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
+import { firstSproutDeed, sproutRoomLeft } from '../../../../packages/engine/src/sprouts';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
+import { firstRoadDeed } from '../../../../packages/engine/src/level-up';
+import { earlierSettlement } from '../../../../packages/engine/src/building-sets';
 import { pendingPerks } from '../../../../packages/engine/src/odin-perks';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { centroid } from '../../../../packages/engine/src/geometry';
 import { Product, Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
-import { Activity, TreeWorkKind, type Monster, type Person, type TreeWorkEvent } from '../../../../packages/engine/src/person';
+import { TreeWorkKind, type Monster, type Person, type TreeWorkEvent } from '../../../../packages/engine/src/person';
 import { isWater } from '../../../../packages/engine/src/world-types';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../../../packages/engine/src/combat-events';
 import { Weather } from '../../../../packages/engine/src/climate';
@@ -67,7 +68,8 @@ export interface GuideMoment {
   title: Line;
   /** Opens a guide card. Other milestones are recorded quietly. */
   card?: boolean;
-  text?(town: Town): readonly Line[];
+  /** Its sentences; `touch` when the game is played by touch, where no key is named. */
+  text?(town: Town, touch: boolean): readonly Line[];
   spot(scan: GuideScan): GuideSpot | null;
   /** An older save that never kept this record has plainly met it already. */
   met(town: Town): boolean;
@@ -121,13 +123,9 @@ const bones = (town: Town) =>
   );
 /** A game in which no tree has been given life yet. */
 const unpeopled = (town: Town) => !!odinOf(town) && !town.told.includes(firstSproutDeed);
-/** A living tree child whose hand holds a thing of this category, for the card that is set beside it. */
-const holder = (town: Town, category: 'tool') =>
-  town.people().find((p) => isSprout(p) && p.health > 0 && heldInHand(p)?.category === category) ?? null;
 
 const craftedNotice = /^(.+) crafted (.+)$/,
-  huntedNotice = / hunted \((carrying \d+|\+\d+) food\)$/,
-  openedNotice = / has opened$/;
+  huntedNotice = / hunted \((carrying \d+|\+\d+) food\)$/;
 
 const moments: GuideMoment[] = [
   // The first shore: who the player is, then that trees can be given life, one card at a time.
@@ -135,7 +133,10 @@ const moments: GuideMoment[] = [
     key: 'odin',
     title: 'You are Odin',
     card: true,
-    text: () => ['The land is made, and no one lives in it yet.', 'Walk with W, A, S, D, or click where to go.'],
+    text: (_town, touch) => [
+      'The land is made, and no one lives in it yet.',
+      touch ? 'Walk with your left thumb, or tap where to go.' : 'Walk with W, A, S, D, or click where to go.',
+    ],
     // At the edge of the play area: the shore, the trees and Odin himself stay in plain view.
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
     met: () => true,
@@ -144,7 +145,10 @@ const moments: GuideMoment[] = [
     key: 'give-life',
     title: 'Trees can be given life',
     card: true,
-    text: () => ['Stand by a tree and press E. Odin gives it life.', 'The tree becomes a tree child. Tree children work by themselves.'],
+    text: (_town, touch) => [
+      touch ? 'Stand by a tree and press Act. Odin gives it life.' : 'Stand by a tree and press E. Odin gives it life.',
+      'The tree becomes a tree child. Tree children work by themselves.',
+    ],
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
     met: () => true,
   },
@@ -157,56 +161,12 @@ const moments: GuideMoment[] = [
     spot: (scan) => (!scan.touch && odinOf(scan.town) ? { at: null } : null),
     met: () => false,
   },
-  // The one unit, told beside the first that is made; then the tools it is born with.
-  {
-    key: 'tree-child',
-    title: 'A tree child',
-    card: true,
-    text: () => ['Every tree child is born a worker until Odin learns to make other kinds. Its tree gives it only its look.', 'Alone it is weak at everything. What it holds is what it can do.'],
-    spot: (scan) => {
-      const made = scan.trees.find((event) => event.kind === TreeWorkKind.Wake);
-      if (!made) return null;
-      const one = scan.town.people().find((p) => isSprout(p) && p.health > 0);
-      return { at: one?.position ?? made.worker, about: one ? [who(one.id)] : [] };
-    },
-    met: (town) => town.told.includes(firstSproutDeed),
-  },
-  {
-    key: 'first-tool',
-    title: 'Tools of its own',
-    card: true,
-    text: () => [
-      'Every tree child has wooden tools of its own: an axe, a pick, a mallet and a shovel.',
-      'With them it fells, mines, builds and digs faster than with bare hands.',
-    ],
-    spot: (scan) => {
-      const one = scan.town.told.includes(firstSproutDeed) ? holder(scan.town, 'tool') : null;
-      return one ? { at: one.position, about: [who(one.id)] } : null;
-    },
-    met: () => false,
-  },
-  {
-    key: 'band-works',
-    title: 'Your band works near you',
-    card: true,
-    text: () => [
-      'Where your band has settled, those who follow you work what lies near and keep what they get, while you walk and work nearby.',
-      'Go farther off and they come at once. To fight they put their loads down.',
-    ],
-    spot: (scan) => {
-      const one = scan.town.behaviour.foraging ? scan.town.people().find((p) => scan.town.band.follows(p.id) && (p.activity === Activity.Felling || p.activity === Activity.Mining)) : null;
-      return one ? { at: one.position, about: [who(one.id)] } : null;
-    },
-    met: () => false,
-  },
   {
     key: 'mana',
     title: "Odin's mana",
     card: true,
-    text: () => [
-      'Giving a tree life costs mana. The bar beside Odin shows what is left.',
-      'Mana comes back only when enemies fall near Odin, a little for each.',
-    ],
+    // The user, 2026-11-30: "The mana explanation is too complex. Just: acts use mana, and it comes back over time."
+    text: () => ['Acts use mana, and it comes back over time.'],
     spot: (scan) => (odinOf(scan.town) && odinMana(scan.town) < manaMost(scan.town) ? { at: null } : null),
     met: () => false,
   },
@@ -214,9 +174,12 @@ const moments: GuideMoment[] = [
     key: 'level-choice',
     title: 'A choice for Odin',
     // The cards themselves come at once: the explanation waits in the Log and does not compete with them.
-    text: () => [
+    text: (town) => earlierSettlement(town) ? [
       'Each level Odin gains brings a choice: new kinds of tree children, stronger ones, new buildings, or his own strength.',
       'The cards come as soon as he gains the level, and the game waits while you choose.',
+    ] : [
+      'Finish the camp to earn Roads. Lay your first road for another level.',
+      'Choose resource yards, another child per tree, or more mana each second. Later levels offer new choices.',
     ],
     spot: (scan) => (pendingPerks(scan.town) > 0 ? { at: null } : null),
     met: () => false,
@@ -307,8 +270,10 @@ const moments: GuideMoment[] = [
     },
   },
   {
-    key: 'road',
+    key: firstRoadDeed,
     title: 'The first road',
+    text: (town) => [earlierSettlement(town) ? 'Your tree children can lay roads from the camp.' :
+      'Choose resource yards, another child per tree, or more mana each second. Later levels offer new choices.'],
     spot: (scan) => {
       const road = playerRoad(scan.town);
       return road ? { at: road } : null;
@@ -316,12 +281,13 @@ const moments: GuideMoment[] = [
     met: (town) => !!playerRoad(town),
     where: playerRoad,
   },
-  // The world
+  // The world. A dungeon is told in plain words (the user, 2026-11-30: "Remove phrases like 'holding Ymir's thought'.
+  // Just 'Dungeon: a place where enemies spawn; attack this place to defeat the enemies', phrases like that").
   {
-    key: 'gate',
-    title: 'Ymir’s thought lingers here',
+    key: 'dungeon',
+    title: 'Dungeon',
     card: true,
-    text: () => ['Raiders come from this dungeon.', 'Break it open and defeat what guards it to purify the land around.'],
+    text: () => ['Enemies come out of this place.', 'Attack it to defeat them.'],
     spot: (scan) => {
       for (const { site, index } of sealableGates(scan.town)) {
         const at = gateFront(scan.town, index);
@@ -334,17 +300,6 @@ const moments: GuideMoment[] = [
       const gate = firstGate(town);
       return gate ? gateFront(town, gate.index) : null;
     },
-  },
-  {
-    key: 'thought',
-    title: 'Ymir’s thought wakes',
-    card: true,
-    text: () => ['The slain giant’s thought lingers in the dungeons. Raiders will come from them.', 'Purify every such place to lay it to rest.'],
-    spot: (scan) => {
-      // Said at the edge of the play area: the dungeon gets its own card when it is first seen.
-      return notice(scan, openedNotice) ? { at: null } : null;
-    },
-    met: (town) => town.raids() > 0 || !!firstGate(town),
   },
   {
     key: 'world-tree',

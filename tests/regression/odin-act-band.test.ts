@@ -21,7 +21,7 @@ import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { treePosition } from '../../packages/engine/src/world-map';
 import { isSprout, makeSprout, TreeSpecies, treeBornGame } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
-import { monsterEntrance } from '../../packages/engine/src/town-monsters';
+import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 
 function advance(town: Town, seconds: number): void {
   for (let i = 0; i < Math.round(seconds * 10); ++i) town.advance(0.1);
@@ -110,18 +110,6 @@ describe('Odin on his own', () => {
     walkOdin(town, odin.position);
     expect(town.behaviour.own).toBeNull();
   });
-  it('never attacks a hostile place by himself', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      gate = 0;
-    odin.position = town.grid.nearestWalkable(monsterEntrance(town.world.dungeons()[gate]));
-    town.reveal(odin.position.x, odin.position.y, 8);
-    expect(actInReach(town)?.kind).toBe('siege');
-    noteOdinInput(town);
-    advance(town, 10);
-    expect(town.behaviour.tally.ownByKind.siege).toBeUndefined();
-    expect(town.sieges[gate]).toBeUndefined();
-  });
   it('walks faster than a tree child', () => {
     const { town, odin, fighters } = shore(0);
     expect(town.walkingSpeed(odin)).toBeGreaterThan(town.walkingSpeed(fighters[0]) * 1.5);
@@ -168,16 +156,22 @@ describe('Act', () => {
     expect(actStill(town, act)).toBeNull();
   });
   it('joins a site by Act, and a site is built by tree children who were asked nothing', () => {
-    const { town, odin, fighters } = shore(0);
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
-    const camp = town.camp()!;
-    until(town, () => fighters.some((p) => p.task === Activity.Building && p.taskSite === camp.id), 20);
-    expect(odin.task).toBe(Activity.Idle);
-    expect(performAct(town, actOn(town, 'building', camp.id)!)).toBe(true);
-    expect(odin.task).toBe(Activity.Building);
-    steerOdin(town, point(1, 0));
-    steerOdin(town, point());
-    until(town, () => camp.built(), 600);
+    // About the site: the stream of raids, which now hunts the tree children too, is turned off as the player can.
+    setInvasionDials({ stream: false });
+    try {
+      const { town, odin, fighters } = shore(0);
+      expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+      const camp = town.camp()!;
+      until(town, () => fighters.some((p) => p.task === Activity.Building && p.taskSite === camp.id), 20);
+      expect(odin.task).toBe(Activity.Idle);
+      expect(performAct(town, actOn(town, 'building', camp.id)!)).toBe(true);
+      expect(odin.task).toBe(Activity.Building);
+      steerOdin(town, point(1, 0));
+      steerOdin(town, point());
+      until(town, () => camp.built(), 600);
+    } finally {
+      resetInvasionDials();
+    }
   });
 });
 

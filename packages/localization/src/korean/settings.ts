@@ -13,6 +13,7 @@ export const settingsPhrases: Phrases = {
   Stream: '흐름',
   'Give life costs': '생명 주기 비용',
   'Mana a kill gives': '처치당 마나',
+  'Mana each second': '초당 마나',
   'Mana at most': '최대 마나',
   'Level pace': '레벨 속도',
   '{0} mana': '마나 {0}',

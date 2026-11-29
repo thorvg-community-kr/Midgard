@@ -1,4 +1,5 @@
 import { Tool, toolStructure } from '../../engine/src/game-tools';
+import { palette } from '../../content/src/midgard-palette';
 import { SceneNode, ShapeNode } from './paint';
 import { poly, stroke, oval } from './sprite-primitives';
 import { structureIcon } from './building-icon';
@@ -14,7 +15,7 @@ export function constructionIcon(tool: Tool, width: number, height: number): Sce
     [48, 48],
     [2, 25],
   ] as const;
-  icon.add(poly([...tile], tool === Tool.Field ? [89, 66, 43] : [89, 112, 71]));
+  icon.add(poly([...tile], tool === Tool.Road ? [...palette.land.lit] : tool === Tool.Field ? [89, 66, 43] : [89, 112, 71]));
   icon.add(
     poly(
       [
@@ -25,18 +26,18 @@ export function constructionIcon(tool: Tool, width: number, height: number): Sce
         [48, 54],
         [2, 31],
       ],
-      [62, 72, 46],
+      tool === Tool.Road ? [...palette.land.shade] : [62, 72, 46],
     ),
   );
   if (tool === Tool.Road || tool === Tool.Pave) {
     const path = () =>
       new ShapeNode().moveTo(15, 37).cubicTo(35, 31, 29, 16, 51, 22).cubicTo(67, 27, 73, 16, 81, 12);
-    icon.add(path().strokeWidth(17).strokeCap('round').strokeFill(65, 55, 40));
+    icon.add(path().strokeWidth(17).strokeCap('round').strokeFill(...(tool === Tool.Road ? palette.wood.shade : [65, 55, 40] as const)));
     icon.add(
       path()
         .strokeWidth(13)
         .strokeCap('round')
-        .strokeFill(...((tool === Tool.Pave ? [144, 144, 137] : [164, 129, 80]) as [number, number, number])),
+        .strokeFill(...((tool === Tool.Pave ? [144, 144, 137] : [...palette.sand.shade]) as [number, number, number])),
     );
     if (tool === Tool.Pave) {
       for (const [x, y, angle] of [

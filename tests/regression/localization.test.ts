@@ -117,6 +117,7 @@ describe('Korean tables', () => {
     for (let branch = GoalBranch.Core; goalBranchName(branch); ++branch) known(goalBranchName(branch));
   });
   it('covers composed engine messages', () => {
+    expect(korean.translate('Odin reached level 3!')).toMatch(/3[^!]+!$/);
     for (const text of [
       'Complete Lumberyard',
       'Needs 6 residents',

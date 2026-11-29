@@ -23,7 +23,7 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
   board(c, bounds, { trim: won ? t.success : t.danger, trimWidth: 2 });
   c.text(
     new Rect(bounds.x, f32(bounds.y + 18), w, 28),
-    won ? 'Ymir’s thought is at rest. Midgard is whole.' : 'The settlement has fallen',
+    won ? 'Every dungeon is purified. Midgard is whole.' : 'The settlement has fallen',
     won ? t.success : t.danger,
     20,
     true,

@@ -35,7 +35,7 @@ async function install() {
   const [person, catalog, guide, sprouts, treePainter, peaks, bough] = await Promise.all([
     import('/packages/engine/src/person.ts'),
     import('/packages/engine/src/building-catalog.ts'),
-    import('/apps/web/src/native/guide-preferences.ts'),
+    import('/apps/web/src/native/notice-log.ts'),
     import('/packages/engine/src/sprouts.ts'),
     import('/packages/native-renderer/src/tree-painter.ts'),
     import('/packages/native-renderer/src/mountain-peaks.ts'),
@@ -43,7 +43,6 @@ async function install() {
   ]);
   const depth = await import('/packages/native-renderer/src/world-depth.ts');
   const [identity, seals] = await Promise.all([import('/packages/engine/src/odin-identity.ts'), import('/packages/engine/src/gate-seals.ts')]);
-  guide.setGuidePreference('cards', false);
   const S = catalog.Structure;
   const host = goldfantasy.host,
     game = () => goldfantasy.app.gameSession.game,

@@ -60,18 +60,25 @@ export const siegeRaids = {
   daysBetweenPlaces: 6,
   /** Seconds with no raider afield before the next group sets out whatever the gap: the invasion has no rest. */
   quietMost: 0,
-  /** Seconds between two groups at first; each day takes `gapPerDay` off, never below `gapLeast`. */
-  gapFirst: 10,
+  /**
+   * Seconds between two groups at first; each day takes `gapPerDay` off, never below `gapLeast`. Three seconds from the
+   * start (the user, 2026-11-30: "The live game is too weak now. Make the groups come every 3 seconds.").
+   */
+  gapFirst: 3,
   gapPerDay: 1,
-  gapLeast: 5,
+  gapLeast: 3,
   /** Each open place beyond the first shortens the gap by this share. */
   gapPerPlace: 0.3,
   /** A stronger settlement is visited more often: every `gapMight` of might beyond `mightFree` shortens it a tenth. */
   gapMight: 30,
   /** Share of the gap by which a group leaves early or late. */
   gapUneven: 0.5,
-  /** The ramp, in minutes of the game: groups of one for `rampFirst` minutes, each larger size a minute longer than the one before. */
+  /** The first period lasts this many game minutes. Each later period lasts one minute longer. */
   rampFirst: 6,
+  perPeriod: 2,
+  /** Before rank adjustments. A cave grunt has 2.6 health and deals 0.0112 per unarmoured bite. */
+  health: 2,
+  strength: 0.0625,
   /** Might beyond `mightFree` adds one raider to every group for each `mightPerOne` more. */
   mightFree: 20,
   mightPerOne: 20,
@@ -84,19 +91,17 @@ export const siegeRaids = {
   /** Winter's groups are this much larger. */
   winter: 1.3,
   /** Groups of up to this many are plain fighters; a larger group brings the small, quick swarm in their place. */
-  plainUpTo: 3,
+  plainUpTo: 4,
   /** From this size a group brings a brute for every `bruteEvery` of it. */
-  brutesFrom: 4,
-  bruteEvery: 4,
+  brutesFrom: 6,
+  bruteEvery: 6,
   /** From this size a group brings a spitter, which fights from range, for every `rangedEvery` of it. */
-  rangedFrom: 5,
-  rangedEvery: 3,
+  rangedFrom: 8,
+  rangedEvery: 4,
   /** Raiders alive at once. */
   mostRaiders: 240,
   /** A raider is at the gates within this many tiles of a seat: what the game calls a raid on. */
   alarmReach: 16,
-  /** Levels are for places purified, never for days: the many grow by number and rank. */
-  highestLevel: 5,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
   raiderBite: 8,
   /** How hard a raider's blow on the seat lands against each tier of it; a seat at nothing has fallen. */
@@ -116,7 +121,7 @@ export interface InvasionDials {
   quiet: number;
   /** Scale on the size of a group. */
   size: number;
-  /** Minutes of groups of one, each larger size a minute longer (`rampFirst`). */
+  /** Minutes of the first group size, each later period a minute longer (`rampFirst`). */
   ramp: number;
   /** Groups grow by this share for every hour of play, compounded: 0.2 is "+20% an hour". */
   growth: number;
@@ -146,15 +151,14 @@ export function resetInvasionDials(): void {
   dials = invasionDefaults;
 }
 const winterOf = (days: number): boolean => Math.trunc((Math.trunc(days / TownState.daysPerMonth) % 12) / 3) === Season.Winter;
-/**
- * The size of a group by the ramp alone, `minutes` into the game: ones for three minutes, twos for four, threes for five
- * and so on. Paced by the clock, not by the groups sent: a stream that sends more often does not grow faster.
- */
+/** Two more foes each period. Sending a group early does not advance the clock. */
 export function rampSize(minutes: number): number {
-  let size = 1;
-  const first = dials.ramp;
-  for (let left = Math.max(0, minutes); left >= first + size - 1; ++size) left -= first + size - 1;
-  return size;
+  let period = 0, left = Math.max(0, minutes);
+  while (left >= dials.ramp + period) {
+    left -= dials.ramp + period;
+    ++period;
+  }
+  return siegeRaids.perPeriod * (period + 1);
 }
 /** Minutes of the game so far, by the saved clock. */
 export const gameMinutes = (town: TownState): number => Math.max(0, town.time - TownState.startingTime) / 60;
@@ -186,7 +190,6 @@ export function groupGap(days: number, open: number, might: number, night: boole
   return gap * (night ? siegeRaids.nightGap : 1) * (1 - siegeRaids.gapUneven / 2 + siegeRaids.gapUneven * uneven) /
     (1 + dials.pace) ** (Math.max(0, minutes) / 60);
 }
-export const siegeLevel = (purified: number): number => Math.min(siegeRaids.highestLevel, 1 + purified);
 /** Raiders still on the field share the population limit with the next night's reinforcements. */
 export function raidRoom(town: TownState): number {
   const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0), 0);

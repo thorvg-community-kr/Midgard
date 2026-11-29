@@ -248,7 +248,7 @@ export class SimulatorControls {
         setting > 0 ? () => set({ setting: combatSettings[setting - 1] }) : null,
         setting < combatSettings.length - 1 ? () => set({ setting: combatSettings[setting + 1] }) : null, bh),
       this.choice(c, 'ground', 'Ground', ['Grass', 'Snow'], s.ground === 'snow' ? 1 : 0, (i) => set({ ground: i ? 'snow' : 'grass' })),
-      this.heading(c, "Ymir's thought"),
+      this.heading(c, 'Enemies'),
       this.stepper(c, 'kind', 'Kind', foeKindName(s.kind),
         kind > 0 ? () => set({ kind: foeKinds[kind - 1] }) : null, kind < foeKinds.length - 1 ? () => set({ kind: foeKinds[kind + 1] }) : null, bh),
     ];
@@ -320,7 +320,7 @@ export class SimulatorControls {
       inner = r.w - 28;
     c.control('simulator/results-sheet', r, undefined, true, false);
     board(c, r, { header: 30 });
-    const title = record.outcome === Outcome.Won ? 'The tree children win' : record.outcome === Outcome.Lost ? "Ymir's thought wins"
+    const title = record.outcome === Outcome.Won ? 'The tree children win' : record.outcome === Outcome.Lost ? 'The enemies win'
       : record.outcome === Outcome.Still ? 'The fight has stalled' : 'The fight goes on';
     c.text(new Rect(left, r.y + 4, inner * 0.6, 24), title, record.outcome === Outcome.Lost ? t.danger : t.accent, 15, true);
     c.text(new Rect(left + inner * 0.5, r.y + 4, inner * 0.5, 24), `${clock(status.seconds)} · Seed ${deck.setup.seed}`, t.text, 12, false, Align.End);

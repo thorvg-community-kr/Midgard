@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
@@ -9,27 +9,12 @@ import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { Town } from '../../packages/engine/src/town';
 import { point } from '../../packages/engine/src/geometry';
 import { Tool } from '../../packages/engine/src/game-tools';
-import { selectTool, type GameInputApp } from '../../apps/web/src/native/game-input';
-import { GoalBranch, everyGoal } from '../../packages/engine/src/settlement-progression';
 import { GameAppState, DockView } from '../../apps/web/src/native/game-app-state';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { commandCard, inspector, buildMenuBounds, buildGroups, openGroups } from '../../apps/web/src/native/game-hud';
-import { objectives } from '../../apps/web/src/native/game-objectives';
 import { trackUnlocks, freshGroup } from '../../apps/web/src/native/game-progress-hud';
 import { setGuidePreference } from '../../apps/web/src/native/guide-preferences';
-import { questRules } from '../../apps/web/src/native/game-objectives';
-import { firstSproutDeed } from '../../packages/engine/src/sprouts';
 
-// The quest panel shows the goal `currentGoal` names; tests pick it directly.
-const goalPick = vi.hoisted(() => ({ branch: null as null | ((branch: number) => number) }));
-vi.mock('../../packages/engine/src/settlement-progression', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../packages/engine/src/settlement-progression')>();
-  return {
-    ...actual,
-    currentGoal: (town: Town, branch: GoalBranch) =>
-      goalPick.branch ? goalPick.branch(branch) : actual.currentGoal(town, branch),
-  };
-});
 class Pixels {
   constructor(
     public data: Uint8ClampedArray,
@@ -60,11 +45,6 @@ afterAll(() => {
   tvg.term();
   vi.unstubAllGlobals();
 });
-afterEach(() => {
-  goalPick.branch = null;
-});
-const goalIndex = (title: string, branch?: GoalBranch): number =>
-  everyGoal().findIndex((goal) => goal.title === title && (branch === undefined || goal.branch === branch));
 /** A founded settlement with a finished camp, its first road laid (the second quest) and no founders. */
 function settlement(): Town {
   const town = new Town(5, 32),
@@ -140,53 +120,6 @@ function fixture(town: Town, width = 1024, height = 768) {
     },
   };
 }
-const questPanel = (ui: ReturnType<typeof fixture>) => {
-  ui.app.dockBounds = new Rect(200, 640, 600, 100);
-  ui.draw(() => objectives.call(ui.app, 1024, 768, 64));
-};
-
-describe('quest panel', () => {
-  it('drives a building goal from goalProgress and offers the right tool or site', () => {
-    const town = new Town(5, 32),
-      ui = fixture(town),
-      goal = goalIndex('Found a camp');
-    goalPick.branch = (branch) => (branch === GoalBranch.Core ? goal : -1);
-    try {
-      questPanel(ui);
-      expect(ui.words()).toEqual(expect.arrayContaining(['Found a camp', 'Place Camp']));
-      expect(ui.words()).not.toContain('Not built yet');
-      const pendingHeight = ui.control('objectives-panel')![1].h;
-      ui.click(`quest-action/${goal}`);
-      expect(ui.app.selectTool).toHaveBeenCalledWith(Tool.Camp);
-      const site = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
-      site.progress = 0.4;
-      site.village = 0;
-      town.placed.push(site);
-      questPanel(ui);
-      expect(ui.words()).toEqual(expect.arrayContaining(['Under construction · 40%', 'Building location']));
-      expect(ui.control('objectives-panel')![1].h).toBeGreaterThan(pendingHeight);
-      ui.click(`quest-action/${goal}`);
-      expect(ui.app.selectBuilding).toHaveBeenCalledWith(site.id);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('shows deed goals with their own counts and no button when there is nothing to click', () => {
-    const town = settlement(),
-      ui = fixture(town);
-    try {
-      const goal = goalIndex('Beat off a raid');
-      goalPick.branch = (branch) => (branch === GoalBranch.Arms ? goal : -1);
-      ui.app.questBranch = GoalBranch.Arms;
-      questPanel(ui);
-      expect(ui.words()).toEqual(expect.arrayContaining(['Arms', 'Beat off a raid', '0 / 1 raids beaten off']));
-      expect(ui.control(`quest-action/${goal}`)).toBeUndefined();
-    } finally {
-      ui.dispose();
-    }
-  });
-});
-
 describe('build menu unlocks', () => {
   const page = (ui: ReturnType<typeof fixture>, name: string) => {
     ui.app.globalCard = buildGroups(ui.app.town).findIndex((g) => g.name === name) + 1;
@@ -212,25 +145,27 @@ describe('build menu unlocks', () => {
       ui = fixture(town),
       waiting = () => ui.app.guide.notices.map((notice) => notice.text);
     try {
+      town.network.list.length = 0;
       camp.progress = 0.5;
       trackUnlocks(ui.app);
       expect(waiting()).toEqual([]);
       camp.progress = 1;
       trackUnlocks(ui.app);
-      // Finishing camp opens the campfire and the yards, which are open from the start but wait for the camp: a line
-      // each in the Log, no card and no notice.
-      expect(waiting()).toEqual(['Unlocked: Campfire', 'Unlocked: Lumberyard', 'Unlocked: Quarry']);
+      expect(waiting()).toEqual(['Unlocked: Campfire']);
+      town.told.push('perk:set:roads');
+      trackUnlocks(ui.app);
+      expect(waiting()).toEqual(['Unlocked: Campfire', 'Unlocked: Road']);
       expect(ui.app.guide.card).toBeNull();
       expect(ui.app.guide.queue).toEqual([]);
       expect(town.notices).toEqual([]);
       trackUnlocks(ui.app);
-      expect(waiting()).toHaveLength(3);
+      expect(waiting()).toHaveLength(2);
       const housing = buildGroups(town).find((g) => g.tools.includes(Tool.Campfire))!;
       expect(freshGroup(ui.app, housing.tools)).toBe(true);
       page(ui, housing.name);
       expect(ui.words()).toContain('New');
       // Seen once and left: the mark is gone.
-      ui.app.dockView = DockView.Handle;
+      ui.app.dockView = DockView.Arc;
       trackUnlocks(ui.app);
       expect(freshGroup(ui.app, housing.tools)).toBe(false);
       page(ui, housing.name);
@@ -238,13 +173,14 @@ describe('build menu unlocks', () => {
       // With cards switched off, a notice names what opened instead.
       setGuidePreference('cards', false);
       const other = settlement();
+      other.network.list.length = 0;
       other.placed[0].progress = 0.5;
       ui.app.town = other;
       trackUnlocks(ui.app);
       other.placed[0].progress = 1;
       trackUnlocks(ui.app);
       expect(other.notices).toHaveLength(1);
-      expect(other.notices[0]).toBe('Unlocked: Road, Campfire, Lumberyard, Quarry');
+      expect(other.notices[0]).toBe('Unlocked: Campfire');
       // A loaded game is read silently.
       const loaded = settlement();
       ui.app.town = loaded;
@@ -276,75 +212,12 @@ describe('new mark clearing', () => {
       ui.dispose();
     }
   });
-  it('clears the mark when a quest button picks the tool, leaving other new kinds marked', () => {
-    const { ui } = unlocked(),
-      goal = goalIndex('Build a campfire');
-    try {
-      ui.app.cue = vi.fn();
-      ui.app.selectTool = selectTool;
-      ui.app.unlockFresh.add(Tool.Tent);
-      goalPick.branch = (branch) => (branch === GoalBranch.Core ? goal : -1);
-      questPanel(ui);
-      ui.click(`quest-action/${goal}`);
-      expect(ui.app.tool).toBe(Tool.Campfire);
-      expect(ui.app.unlockFresh.has(Tool.Campfire)).toBe(false);
-      expect(ui.app.unlockFresh.has(Tool.Tent)).toBe(true);
-    } finally {
-      goalPick.branch = () => -1;
-      ui.dispose();
-    }
-  });
   it('clears the mark once a building of that kind exists, however it got there', () => {
     const { town, ui } = unlocked();
     try {
       facility(town, Structure.Campfire);
       trackUnlocks(ui.app);
       expect(ui.app.unlockFresh.has(Tool.Campfire)).toBe(false);
-    } finally {
-      ui.dispose();
-    }
-  });
-});
-
-describe('quest changes are hard to miss', () => {
-  it('lays a ribbon over the panel when a quest is fulfilled, then marks the next one as new', () => {
-    const town = settlement(),
-      ui = fixture(town),
-      at = (seconds: number) => {
-        ui.app.dockBounds = new Rect(200, 640, 600, 100);
-        ui.context.begin(ui.app.theme, new Rect(0, 0, 1024, 768), seconds);
-        ui.controls.mockClear();
-        objectives.call(ui.app, 1024, 768, 64);
-        ui.context.end();
-      };
-    try {
-      at(1);
-      expect(ui.app.questDone).toBe('');
-      town.told.push(firstSproutDeed);
-      at(2);
-      expect(ui.app.questDone).toBe('Give a tree life');
-      expect(ui.app.noticeFeed.map((notice) => notice.text)).toEqual(['Quest complete: Give a tree life']);
-      expect(ui.app.cues).toHaveLength(1);
-      // The ribbon shows for a moment; the quest that follows is then marked as new for a while.
-      expect(ui.app.questsAnimating).toBe(true);
-      at(2 + questRules.ribbon + 0.1);
-      expect(ui.app.questNewAt).toBe(2);
-      // The camp and the road stand already: the next is the campfire.
-      expect(ui.app.questShown).toBe(goalIndex('Build a campfire'));
-      at(2 + questRules.fresh + 0.1);
-      expect(ui.app.questsAnimating).toBe(false);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('still names the quest and its progress when folded away', () => {
-    const town = settlement(),
-      ui = fixture(town);
-    try {
-      ui.app.objectivesCollapsed = true;
-      questPanel(ui);
-      expect(ui.words()).toContain('Give a tree life');
-      expect(ui.words()).not.toContain('Quests');
     } finally {
       ui.dispose();
     }

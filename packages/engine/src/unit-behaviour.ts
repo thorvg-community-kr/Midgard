@@ -2,6 +2,7 @@
 // transitions, and the effects of each edge in one place (`enter`). What a state does is a job (`behaviour-jobs.ts`)
 // or the settlement's scheduler; the work itself runs on the ordinary tick. Residents keep their own scheduler.
 import { gatherJob, gleanJob, jobOf, stepJob } from './behaviour-jobs';
+import { forgetAfterFight, keepWork, stepAfterFight, tidyAfterFight } from './after-fight';
 import { Mode, behaviourRules } from './behaviour-state';
 import { claimOf, putDown, releaseClaim } from './ground-loads';
 import { carriedCount } from './carried-resources';
@@ -11,6 +12,7 @@ import { distance } from './geometry';
 import { bandLeash, bandMiddle, bandRules } from './odin-band';
 import { odinOf } from './odin-identity';
 import { Activity, type Person } from './person';
+import { finishingStride } from './child-walking';
 import type { Town } from './town';
 export { Mode, behaviourRules } from './behaviour-state';
 
@@ -95,11 +97,14 @@ function stopWork(town: Town, p: Person): void {
 /** The one place where an edge between two states has its effect. */
 function enter(town: Town, p: Person, from: Mode, to: Mode): void {
   if (to === Mode.Fight) {
+    // At the base the work it was about is kept for after the fight (`after-fight.ts`).
+    if (from === Mode.Work || from === Mode.Glean) keepWork(town, p);
     releaseClaim(town, p);
     // A follower puts down what it carries to fight; it lies where it stood.
     if (from === Mode.Follow || from === Mode.Forage || from === Mode.Hold) putDown(town, p);
     return;
   }
+  if (to === Mode.Follow || to === Mode.Forage || to === Mode.Hold) forgetAfterFight(town, p);
   if (from === Mode.Forage) stopWork(town, p);
   if (to === Mode.Forage) {
     // The band's move to its place is over: the unit is free for the work at hand.
@@ -151,8 +156,11 @@ export function runMode(town: Town, p: Person, sprout: boolean): boolean {
       if (job) stepJob(town, p, job);
       return !p.moving();
     }
-    default:
-      return work(town, p, sprout);
+    default: {
+      // Out of a fight: recover when hurt, the work it was about, the seat (`after-fight.ts`); then the scheduler.
+      const after = stepAfterFight(town, p);
+      return after ?? work(town, p, sprout);
+    }
   }
 }
 /** At the base: the settlement's scheduler; with nothing to do, a load lying near is picked up. */
@@ -223,7 +231,9 @@ function bring(town: Town, p: Person, odin: Person): boolean {
 /** Walks an idle forager to its place round the band's ground when it stands off it. False when it is there already. */
 function toPlace(town: Town, p: Person): boolean {
   const place = town.band.places.get(p.id);
-  if (!place || distance(p.position, place) <= bandRules.stirred) return false;
+  // A foot already in flight finishes the approach when the band releases its order.
+  // Someone standing inside the same tolerance stays put.
+  if (!place || (distance(p.position, place) <= bandRules.stirred && !finishingStride(p, town.time))) return false;
   if (town.grid.clear(p.position, place, Infinity, true)) p.path = [{ ...place }];
   else if (!town.walkTo(p, place)) return false;
   p.activity = Activity.Moving;
@@ -235,6 +245,7 @@ export function keepsLoadAfield(town: Town, p: Person): boolean {
 }
 /** Forgets the state of units that are gone. */
 export function tidyModes(town: Town): void {
+  tidyAfterFight(town);
   const modes = town.behaviour.modes;
   if (modes.size <= town.folk.length) return;
   for (const id of modes.keys()) if (!town.person(id)) modes.delete(id);

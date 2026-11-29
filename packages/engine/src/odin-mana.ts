@@ -1,5 +1,6 @@
 // Odin's mana. The user, 2026-11-29: "And make Give life consume mana. Whenever mana is used, show a bar beside Odin
-// so it shows how much has been used. Mana recovers when enemies are defeated (set the recovery small)."
+// so it shows how much has been used. Mana recovers when enemies are defeated (set the recovery small)." On 2026-11-30:
+// "And make mana increase over time, and as an upgrade add something like mana +1 per second" ("per second, not per hour").
 // Saved as what he has spent in his own `purse`, which nothing else of his reads (Odin is paid no wages): 0 is full,
 // so a new game and a converted save begin full, and a larger maximum fills what it adds.
 import { odinDials } from './odin-dials';
@@ -15,15 +16,20 @@ export const manaRules = {
   giveLife: 20,
   /** Given back for each enemy Odin kills, or a tree child kills within `sproutRules.odinLearns` of him. */
   perKill: 2,
-  /** What a "Deeper well" choice adds to the maximum, and "Mana from the fallen" to each kill. */
+  /** Given back each second of the game's clock. */
+  perSecond: 1,
+  /** What a "Deeper well" choice adds to the maximum, "Mana from the fallen" to each kill and "Welling mana" to each second. */
   mostPerk: 40,
   killPerk: 1,
+  secondPerk: 1,
 };
 /** The numbers in play: the settings' dials over `manaRules`. */
 export const giveLifeCost = (): number => odinDials().giveLife ?? manaRules.giveLife;
 export const manaPerKill = (): number => odinDials().perKill ?? manaRules.perKill;
 export const manaMost = (town: TownState): number =>
   (odinDials().most ?? manaRules.most) + manaRules.mostPerk * perkCount(town, 'mana:most');
+export const manaPerSecond = (town: TownState): number =>
+  (odinDials().perSecond ?? manaRules.perSecond) + manaRules.secondPerk * perkCount(town, 'mana:flow');
 const spent = (odin: Person): number => Math.max(0, odin.purse);
 /** Odin's mana now. */
 export function odinMana(town: TownState): number {
@@ -38,12 +44,13 @@ export interface ManaChange {
 }
 const changes = new WeakMap<TownState, ManaChange>();
 export const lastManaChange = (town: TownState): ManaChange | null => changes.get(town) ?? null;
-function set(town: TownState, odin: Person, mana: number): void {
+function set(town: TownState, odin: Person, mana: number, shown = true): void {
   const most = manaMost(town),
     before = odinMana(town),
     after = Math.max(0, Math.min(most, Math.round(mana)));
   if (after === before) return;
   odin.purse = most - after;
+  if (!shown) return;
   const last = changes.get(town);
   // Changes close together read as one: the bar keeps where it began.
   changes.set(town, { at: town.time, before: last && town.time - last.at < 1.5 ? last.before : before, after });
@@ -65,4 +72,20 @@ export function refillMana(town: TownState): void {
 export function manaFromKill(town: TownState): void {
   const odin = odinOf(town);
   if (odin) set(town, odin, odinMana(town) + manaPerKill() + manaRules.killPerk * perkCount(town, 'mana:kill'));
+}
+/**
+ * Mana comes back with the game's clock: a whole point each time a `manaPerSecond`th of a second passes between `from`
+ * and `to`, counted from the clock itself so that nothing new is saved. Quiet, so the bar beside Odin does not stand there
+ * all the time; it shows only when another Give life's worth has come back.
+ */
+export function regainMana(town: TownState, from: number, to: number): void {
+  const odin = odinOf(town),
+    rate = manaPerSecond(town);
+  if (!odin || rate <= 0 || spent(odin) <= 0) return;
+  const back = Math.floor(to * rate) - Math.floor(from * rate);
+  if (back <= 0) return;
+  const before = odinMana(town),
+    after = Math.min(manaMost(town), before + back),
+    cost = giveLifeCost();
+  set(town, odin, after, cost > 0 && Math.floor(after / cost) > Math.floor(before / cost));
 }

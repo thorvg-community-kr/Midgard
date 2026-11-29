@@ -51,7 +51,7 @@ import { volcanoHeight, volcanoSmoke } from './volcano-painter';
 import { worldPhases } from './world-phases';
 import { clearShadows } from './cast-shadows';
 import { lightShadows } from './standing-shadows';
-import { occludeFires } from './fire-light';
+import { clearFires, lightFires, occludeFires } from './fire-light';
 import { sortWorldObjects, footprintBaseline, baselineDepthAt, viewRect } from './world-depth';
 
 const samePoint = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
@@ -159,6 +159,7 @@ export class WorldRenderer extends WorldRendererState {
     resetSproutRows(this);
     this.objects.remove();
     clearShadows(this.castShadows);
+    clearFires(this);
     this.rows = [];
     this.rowTrees = [];
     this.rowBuildings = [];
@@ -479,6 +480,7 @@ export class WorldRenderer extends WorldRendererState {
     }
     worldPhases.mark?.('animation');
     lightShadows(this, town);
+    lightFires(this, town.climate().night);
     worldPhases.mark?.('shadows');
     this.groundViewport?.update(viewRect(this),
       this.mist.alpha === 255 && this.mistPicture ? this.mistField?.clearGround : undefined, camera.zoom);

@@ -270,8 +270,6 @@ export function cancelPointer(this: GameInputApp): void {
   this.timeReveal = 0;
   this.timeUiAt = -1;
   this.skyHovered = false;
-  this.questsAnimating = false;
-  this.questPulseAt = -1;
   this.hoveredWorldTarget = null;
   this.context.setPointerPosition(-1, -1);
   this.context.cancelPointer();

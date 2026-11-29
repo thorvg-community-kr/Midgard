@@ -20,7 +20,6 @@ import * as editors from './game-editors';
 import * as buildingEditors from './game-building-editor';
 import * as hud from './game-hud';
 import * as dock from './game-context-dock';
-import * as objectives from './game-objectives';
 import * as sagaBanner from './saga-banner';
 import * as skyHud from './game-sky-hud';
 import * as soundscape from './game-soundscape';
@@ -45,7 +44,6 @@ const methods = {
   ...buildingEditors,
   ...hudMethods,
   ...dock,
-  ...objectives,
   ...sagaBanner,
   ...skyHud,
   ...soundscape,

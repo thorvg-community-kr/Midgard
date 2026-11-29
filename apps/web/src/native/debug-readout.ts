@@ -10,7 +10,7 @@ import { topBarInset, topBarSize, touchHudTop } from './mobile-layout';
 
 export function debugReadout(app: GameHudApp): void {
   const town = app.town;
-  if (!debugMode() || !besieged(town) || town.isTitleAutoplay() || (app.touchMode && app.mobileQuestsExpanded)) return;
+  if (!debugMode() || !besieged(town) || town.isTitleAutoplay()) return;
   const c = app.context,
     t = app.theme,
     outlook = streamOutlook(town),

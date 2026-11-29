@@ -40,11 +40,10 @@ const install = async () => {
     import('/packages/engine/src/sprouts.ts'),
     import('/packages/engine/src/sprout-gear.ts'),
     import('/packages/engine/src/odin-band.ts'),
-    import('/apps/web/src/native/guide-preferences.ts'),
+    import('/apps/web/src/native/notice-log.ts'),
   ]);
   const models = await import('/packages/engine/src/town-models.ts'),
     catalog = await import('/packages/engine/src/building-catalog.ts');
-  guide.setGuidePreference('cards', false);
   const phases = await import('/packages/native-renderer/src/world-phases.ts').catch(() => null);
   const R = events.MonsterRank;
   const host = goldfantasy.host,

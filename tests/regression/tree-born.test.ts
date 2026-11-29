@@ -14,7 +14,7 @@ import { Activity, Calling, Monster, Race, TreeWorkKind, type Person } from '../
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { choosePerk } from '../../packages/engine/src/odin-perks';
-import { GoalBranch, buildingUnlock, currentGoal, everyGoal, goalProgress, toolAvailable } from '../../packages/engine/src/settlement-progression';
+import { GoalBranch, buildingUnlock, currentGoal, everyGoal, toolAvailable } from '../../packages/engine/src/settlement-progression';
 import { structureOpen } from '../../packages/engine/src/building-sets';
 import { buildMenuGroups, toolName } from '../../apps/web/src/native/build-menu-tools';
 import {
@@ -112,7 +112,7 @@ describe('a tree child', () => {
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('musters an opening scout that takes three ranged hits or two wooden sword strikes', () => {
+  it('musters two light grunts and the first takes six blows from a worker', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
@@ -120,16 +120,17 @@ describe('a tree child', () => {
     // The first tree child wakes the nearest place.
     makeSprout(town, TreeSpecies.GreenFir, odin.position);
     updateGateOpenings(town);
-    expect(town.sendPack(gateOrder(town)[0])).toBe(1);
+    expect(town.sendPack(gateOrder(town)[0])).toBe(2);
     const raider = town.beasts.at(-1)!,
       blows = (id: string | null) => {
         const p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
-    expect(raider.health).toBe(5);
+    expect(raider.health).toBeCloseTo(2.6);
+    expect(raider.strength).toBeCloseTo(0.05, 5);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
-    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([12, 3, 3, 2, 1]);
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([6, 2, 2, 1, 1]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);
@@ -326,17 +327,20 @@ describe('the founding chain of a tree-born game', () => {
       if (goal.building !== Structure.Count) expect(structureOpen(town, goal.building), goal.title).toBe(true);
       return [goal.title];
     });
-  it('opens with the road, the seat and the campfire, and a set opens all of its buildings at once', () => {
+  it('opens with the seat and campfire and unlocks roads and resource yards through choices', () => {
     const town = newOdinTown(5);
     expect(menu(town)).toEqual(['Camp']);
     stand(town, Structure.Camp);
+    expect(menu(town)).toEqual(['Camp', 'Campfire']);
+    expect(buildingUnlock(town, Structure.Lumberyard).reason).toBe('Choose Resource yards at a new level');
+    choosePerk(town, 'set:roads');
     expect(menu(town)).toEqual(['Road', 'Camp', 'Campfire']);
+    choosePerk(town, 'set:yards');
     expect(buildingUnlock(town, Structure.Lumberyard).reason).toBe('Complete a road');
     town.told.push('perk:set:homes', 'perk:set:defence');
     expect(menu(town)).toEqual(['Road', 'Torch', 'Camp', 'Tent', 'Campfire', 'Watchtower']);
     expect([Structure.Cottage, Structure.Manor].map((kind) => structureOpen(town, kind))).toEqual([true, true]);
-    // The yards are open from the start but haul along a road, so they wait for one; the workbench and the smithy are
-    // in no set.
+    // The chosen yards still need a finished road.
     town.told.push('perk:set:stores', 'perk:set:workshops');
     expect(buildingUnlock(town, Structure.Quarry).reason).toBe('Complete a road');
     expect(menu(town)).toEqual(['Road', 'Torch', 'Camp', 'Tent', 'Campfire', 'Sawmill', 'Stoneworks', 'Storehouse',
@@ -357,15 +361,14 @@ describe('the founding chain of a tree-born game', () => {
     step();
     const camp = stand(town, Structure.Camp);
     step();
+    choosePerk(town, 'set:roads');
+    step();
     const road = town.roads().add([sharpAnchor(point(at.x, at.y + 2)), sharpAnchor(point(at.x + 4, at.y + 2))], 1);
     town.roads().road(road)!.village = camp.id;
     step();
-    stand(town, Structure.Campfire, point(at.x + 3, at.y - 3));
+    choosePerk(town, 'set:yards');
     step();
-    // A choice of another kind passes the lesson; the tent waits for its set and comes back when it opens.
-    odin.level = 2;
-    expect(goalProgress(town, everyGoal()[currentGoal(town, GoalBranch.Core)]).label).toBe('Choose what comes');
-    town.told.push('perk:odin:speed');
+    stand(town, Structure.Campfire, point(at.x + 3, at.y - 3));
     step();
     const sprouts = Array.from({ length: 4 }, () => makeSprout(town, TreeSpecies.RussetFir, odin.position));
     town.band.members = sprouts.map((p) => p.id);
@@ -384,13 +387,13 @@ describe('the founding chain of a tree-born game', () => {
     step();
     town.depth[0] = 99;
     step();
-    // The yards are open from the start, so the trade branch's first quest is current from the first step.
     expect(steps).toEqual([
-      ['Give a tree life', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Found a camp', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Lay a road', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Give a tree life', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Found a camp', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Choose Roads', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Lay a road', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Choose how to grow', 'Beat off a raid', "Lay Ymir's thought to rest"],
       ['Build a campfire', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Gain a level', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
       ['Grow the band', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
       ['Lead a band to the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
       ['Build a tent', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],

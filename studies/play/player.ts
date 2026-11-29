@@ -18,7 +18,6 @@ import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, cu
 import { gateCenter, gateOrder, foundingSeat, seatFallen } from '../../packages/engine/src/gate-progression';
 import { gateSealed, sealProgress } from '../../packages/engine/src/gate-seals';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
-import { RaidKind } from '../../packages/engine/src/raid-progression';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { settlementMight } from '../../packages/engine/src/town-monsters';
 import { enemyAfield } from '../../packages/engine/src/town-encounters';
@@ -73,8 +72,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const mark = (name: string) => {
     if (!(name in marks)) marks[name] = +((town.time - begun) / 60).toFixed(1);
   };
-  const sendPack = town.sendPack.bind(town),
-    summonRaid = town.summonRaid.bind(town);
+  const sendPack = town.sendPack.bind(town);
   town.sendPack = (gate: number) => {
     const before = town.beasts.length,
       n = sendPack(gate);
@@ -87,14 +85,6 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     }
     return n;
   };
-  town.summonRaid = (kind?: RaidKind, warned?: readonly number[]) => {
-    const before = town.beasts.length;
-    summonRaid(kind, warned);
-    ++tally.waves;
-    tally.inWaves += town.beasts.length - before;
-    tally.waveAt.push(town.time);
-  };
-
   // --- what the player sees and does -------------------------------------------------------------------
   const quest = () => everyGoal()[currentGoal(town, GoalBranch.Core)]?.title ?? '(chain done)';
   const own = (kind: Structure, built = true) =>

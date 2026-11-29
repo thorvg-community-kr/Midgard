@@ -51,7 +51,6 @@ try {
   await page.goto(`${url}/?test&renderer=gl&seed=5`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy || document.querySelector('#startup-error'), undefined, { timeout: 120000 });
   await page.evaluate(async () => {
-    (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
     goldfantasy.host.stop();
     window.clock = Math.max(0, goldfantasy.app.lastFrame || 0);
     window.frames = (n, dt = 0.16) => {
@@ -121,23 +120,28 @@ try {
       placed.push(kind);
       return town.buildings().at(-1);
     };
-    put(Structure.Camp, 0, -3);
+    const camp = put(Structure.Camp, 0, -3);
+    town.completeConstruction();
+    // A road from the camp down and along, finished, with torches along it (a torch needs a finished road).
+    const { sharpAnchor } = await import('/packages/engine/src/road-network.ts');
+    const bend = { x: start.x, y: start.y + 2.4 };
+    if (camp) town.buildRoad([sharpAnchor({ x: camp.center.x, y: camp.center.y + 0.8 }), sharpAnchor(bend)]);
+    town.buildRoad([sharpAnchor({ x: start.x - 5, y: start.y + 2.4 }), sharpAnchor(bend)]);
+    town.buildRoad([sharpAnchor(bend), sharpAnchor({ x: start.x + 5, y: start.y + 2.4 })]);
+    town.completeConstruction();
+    for (const dx of [-4.2, -1.6, 1.4, 4]) {
+      const spot = town.fit(Structure.Torch, { x: start.x + dx, y: start.y + 2.9 }, 0);
+      if (town.place(Structure.Torch, spot.center, spot.angle)) placed.push(Structure.Torch);
+    }
     const tent = put(Structure.Tent, -3.5, 0.5);
     const second = put(Structure.Tent, 3.5, 0);
     const store = put(Structure.Storehouse, 4, -4.5);
     put(Structure.Lumberyard, -4.5, -4.5);
-    put(Structure.Watchtower, 1, 3.5);
-    // Fires close beside the tents and the store, so these stand in their light; torches along a road.
+    put(Structure.Watchtower, 1.5, 4.5);
+    // A campfire among the tents and the trees by the forest's edge, and fires beside the other tent and the store.
     if (tent) put(Structure.Campfire, 1.3, 0.2, tent.center);
     if (second) put(Structure.Campfire, -0.4, 1.4, second.center);
     if (store) put(Structure.Campfire, -0.6, 2.2, store.center);
-    const { sharpAnchor } = await import('/packages/engine/src/road-network.ts');
-    town.buildRoad([sharpAnchor({ x: start.x - 4, y: start.y + 2.4 }), sharpAnchor({ x: start.x + 4, y: start.y + 2.4 })]);
-    town.completeConstruction();
-    for (const dx of [-2.6, 2.2]) {
-      const spot = town.fit(Structure.Torch, { x: start.x + dx, y: start.y + 2.9 }, 0);
-      if (town.place(Structure.Torch, spot.center, spot.angle)) placed.push(Structure.Torch);
-    }
     town.completeConstruction();
     g.paused = true;
     window.place = (p, zoom, hour) => {
@@ -158,7 +162,10 @@ try {
     };
     // Odin stays home: the views are the land's.
     odin.path = [];
-    return { start, forest, ridge, beach, branch, wreath, placed: placed.length };
+    const fire = town.buildings().find((b) => b.kind === Structure.Campfire),
+      torch = town.buildings().filter((b) => b.kind === Structure.Torch)[1];
+    return { start, forest, ridge, beach, branch, wreath, placed: placed.length,
+      fire: fire && { x: fire.center.x, y: fire.center.y - 0.6, free: true }, torch: torch && { x: torch.center.x, y: torch.center.y - 0.6, free: true }, torches: town.buildings().filter((b) => b.kind === Structure.Torch).length };
   });
   report.spots = spots;
   console.log(JSON.stringify(spots));
@@ -169,13 +176,15 @@ try {
     ['branch', spots.branch, [2.455]],
     ['wreath', spots.wreath, [2.455, 6]],
     ['settlement', { x: spots.start.x, y: spots.start.y - 1 }, [2.455, 6]],
+    ['campfire', spots.fire, [2.455, 6]],
+    ['torches', spots.torch, [2.455, 6]],
   ];
   for (const [name, at, zooms] of views) {
     if (!at) continue;
     for (const zoom of zooms)
       for (const [label, hour] of Object.entries(hours)) {
         // At zoom 6 only noon and evening, and the settlement's night.
-        if (zoom > 3 && label !== 'noon' && label !== 'evening' && !(name === 'settlement' && label === 'night')) continue;
+        if (zoom > 3 && label !== 'noon' && label !== 'evening' && !(['settlement', 'campfire', 'torches'].includes(name) && (label === 'night' || label === 'dusk'))) continue;
         const file = `${name}-z${zoom}-${label}`;
         if (!wanted(file)) continue;
         await page.evaluate(([at, zoom, hour]) => place(at, zoom, hour), [at, zoom, hour]);
@@ -239,6 +248,59 @@ try {
       spent.sort((a, b) => a - b);
       return spent.length ? { frames: spent.length, median: +spent[spent.length >> 1].toFixed(3), p95: +spent[Math.floor(spent.length * 0.95)].toFixed(3), worst: +spent.at(-1).toFixed(3) } : null;
     }, [spots.forest]);
+  }
+  // What the fires' own light and shadows cost: at the campfire among the tents and at the torches, at night and at
+  // dusk, zoom 2.46 and 6, standing and walking, with the fires' shadow layer and the sun's gate taken out and put back
+  // in turn in one page (best of 4 batches of 60 frames each way, each frame to the end of the GPU's work).
+  if (wanted('cost-fire')) {
+    for (const [name, at] of [['campfire', spots.fire], ['torches', spots.torch]])
+      for (const zoom of [2.455, 6])
+        for (const [label, hour] of [['night', 1], ['dusk', 19]])
+          report[`cost-fire-${name}-z${zoom}-${label}`] = await page.evaluate(([at, zoom, hour]) => {
+            place(at, zoom, hour);
+            const g = goldfantasy.app.gameSession.game,
+              r = g.renderer,
+              canvas = document.querySelector('canvas'),
+              gl = canvas.getContext('webgl2') || canvas.getContext('webgl'),
+              pixel = new Uint8Array(4),
+              world = r.world;
+            let saved = null;
+            const hide = (off) => {
+              if (off && !saved) {
+                saved = [...world.children];
+                const gate = world.children.find((c) => c !== r.shadows && c.children?.[0] === r.shadows && c.masking);
+                world.children = world.children.filter((c) => c !== r.fireShadows).map((c) => (c === gate ? r.shadows : c));
+              } else if (!off && saved) {
+                world.children = saved;
+                saved = null;
+              }
+            };
+            const batch = (off, walk) => {
+              hide(off);
+              const times = [];
+              for (let i = 0; i < 60; i++) {
+                if (walk) g.camera.x += i % 2 ? 1.5 : -1.5;
+                const t = performance.now();
+                goldfantasy.host.render((window.clock += 1 / 60));
+                gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+                times.push(performance.now() - t);
+              }
+              hide(false);
+              times.sort((a, b) => a - b);
+              return times[30];
+            };
+            const out = {};
+            for (const walk of [false, true]) {
+              const on = [], off = [];
+              batch(false, walk);
+              for (let k = 0; k < 4; k++) {
+                on.push(batch(false, walk));
+                off.push(batch(true, walk));
+              }
+              out[walk ? 'walk' : 'still'] = { with: +Math.min(...on).toFixed(2), without: +Math.min(...off).toFixed(2) };
+            }
+            return out;
+          }, [at, zoom, hour]);
   }
   // A day in a strip of frames: the forest's edge and the branch, every half hour from 5 to 21.
   if (lapse) {

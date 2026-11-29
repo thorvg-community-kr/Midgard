@@ -45,7 +45,7 @@ export function castStanding(s: WorldRendererState, town: Town): void {
     put(b.center, blockShadow(corners, Math.max(8, (back - top) * 0.9)));
   }
   for (const site of map.dungeons()) {
-    if (site.kind === DungeonKind.Return || !(site.discovered || s.mistLifted) || !builds(s, site.origin.x, site.origin.y)) continue;
+    if (site.kind === DungeonKind.Return || site.retired || !(site.discovered || s.mistLifted) || !builds(s, site.origin.x, site.origin.y)) continue;
     const middle = { x: site.origin.x + 1, y: site.origin.y + 1 };
     put(middle, blockShadow(new Footprint(middle, 0.8, 0).corners(), gateHeight));
   }

@@ -13,10 +13,10 @@ import { MapDocument } from '../../packages/native-editors/src/map-document';
 const digest = (map: WorldMap) => createHash('sha256').update(JSON.stringify(map)).digest('hex');
 // Complete maps catch divergence between scheduled generation and immediate new games.
 const worlds = [
-  [5, 64, '13dca9d0894867bae09a030bcf5b038e1463a48df208881075c073696cce7cf7'],
-  [11, 96, '5dec0ecff7da44d100e403e7a8b5300d36c670301f1a21b6bc2852fd84d1e602'],
-  [5, 176, 'b2b3bd0c765051c72ee5bade7c350cba0ae944a67bb243c2d3a07253a988ec40'],
-  [4294967295, 64, '0fce5c4fc913fab7d9dc40165893d48eacb45c3a45ba48847d2d881450359168'],
+  [5, 64, 'd50bba59adca81b5ba833d7c370b0b288f4bfa5b993a3955abf89a0e5709a901'],
+  [11, 96, '5e2b267aa4a1ef646e1af3451ac01da0ad45ab61a61dc1836dcaab6171c67885'],
+  [5, 176, '46b4f7a22b48c1a58c64cda1e5d80f130ee99e32ff4321651999e54fd4f2972b'],
+  [4294967295, 64, 'e060e98d07835c5fa44e46b579ec3313834a33350f23fd9b2b4bf9971586fbe7'],
   // On this small map the founders can already see the slopes of Fire Mountain.
   [0, 32, '861680629363ac7882e7bb2fd0c25995d2422b042c43cbaf8d1cc98bc1be3836'],
 ] as const;
@@ -153,7 +153,8 @@ describe('the sheltered founding shore', () => {
     const hostile = map.dungeons().filter(site => site.kind !== DungeonKind.GiantHall);
     const halls = map.dungeons().filter(site => site.kind === DungeonKind.GiantHall);
     const range = (site: (typeof hostile)[number]) => distance(camp, point(site.origin.x + 1, site.origin.y + 1));
-    expect(hostile).toHaveLength(8);
+    // The four places of the thought (the user, 2026-11-30).
+    expect(hostile).toHaveLength(4);
     expect(hostile.filter(site => range(site) <= 28)).toEqual([hostile[0]]);
     expect(hostile[0].kind).toBe(DungeonKind.Cave);
     expect(map.destination(hostile[0])).toBe(World.Jotunheim);

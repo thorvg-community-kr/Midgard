@@ -6,7 +6,7 @@ import { WorldRendererState, type Pool } from './world-renderer-state';
 import { viewRect } from './world-depth';
 import type { Rect } from '../../native-ui/src/types';
 import { poseHearth, smokeHearths } from './hearth-fire';
-import { flare, brightest } from './light-flicker';
+import { flare, brightest, Flicker } from './light-flicker';
 import { weather, drift } from './world-weather';
 import { paintSplashes } from './rain-splash';
 import { behindWorldTree, driftGoldLeaves, stirWorldTree } from './world-tree';
@@ -121,7 +121,9 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     const tile = unproject(pool.center.x, pool.center.y);
     const found = !s.fogged || s.mistLifted || !s.mistField || s.mistField.depth('bank', tile.x, tile.y) <= 0;
     if (pool.glow) {
-      pool.glow.opacity(found ? 255 : 0);
+      // A fire's glow is part of its light at night: by day a fire changes nothing round it.
+      const fire = pool.flicker === Flicker.Fire || pool.flicker === Flicker.Flame;
+      pool.glow.opacity(found ? (fire ? Math.round(255 * Math.min(1, climate.night * 2)) : 255) : 0);
       const m = pool.glowAt;
       pool.glow.transform([
         f32(m[0] * reach),

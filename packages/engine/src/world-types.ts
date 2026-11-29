@@ -13,7 +13,11 @@ export interface Tile { terrain: Terrain; shade: number; trees: number; wild: nu
 export const makeTile = (): Tile => ({ terrain: Terrain.Grass, shade: 0, trees: 0, wild: 0, revealed: false, dungeon: -1, quarried: false });
 export interface TileCoord { x: number; y: number; }
 export enum DungeonKind { Cave, Crypt, Portal, Ruin, GiantHall, /** The way home from the world beyond a gate; exists only while a party is there. */ Return }
-export interface Dungeon { name: string; kind: DungeonKind; origin: TileCoord; discovered: boolean; }
+export interface Dungeon {
+  name: string; kind: DungeonKind; origin: TileCoord; discovered: boolean;
+  /** A hostile place of an older world beyond the four (`settlePlaces`): derived when the world is read, never saved. */
+  retired?: boolean;
+}
 export enum Layer { Land, Elevation, Moisture, Shade, Beach, Ridge, Heat, Count }
 /** Rain-fed ground reaches unit moisture. Above it, a spring feeds a freshwater basin. */
 export const springSaturation = 1;

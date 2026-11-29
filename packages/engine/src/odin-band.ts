@@ -8,9 +8,13 @@ import { isFighterType, unitTypeOf } from './unit-types';
 import { odinOf } from './odin-identity';
 import { hash01 } from './numeric';
 import { isSprout, sproutRules } from './sprouts';
+import { approachFrom } from './child-walking';
+import { openApproaches, seatRank } from './formation-places';
 import { startingShare } from './odin-band-state';
 import { ownRules } from './odin-on-his-own';
-import { bandFoe } from './fight-reach';
+import { bandFoe, commonNotice, strikingAt } from './fight-reach';
+import { aimAtDungeon, stonesAround, stonesWithin, strikeStonesInReach, targetedDungeon } from './dungeon-siege';
+import { foeInReach } from './town-monsters';
 import type { Town } from './town';
 
 export const bandRules = {
@@ -191,6 +195,8 @@ const crowdReach = (count: number, small = true): number =>
 /** Followers farther from Odin than this come back at once. */
 export const bandLeash = (count: number): number => Math.max(bandRules.leash, crowdReach(count) + 2.5);
 const allSmall = (members: readonly Person[]): boolean => members.every(isSprout);
+const postedRadius = (members: readonly Person[]): number =>
+  Math.max(bandRules.inLine, crowdReach(members.length, allSmall(members)) + bandRules.stirred);
 /** A place near `base` that can be walked to from it: the wished one, else nearer, else the base itself. */
 function settle(town: Town, base: Point, dx: number, dy: number, mirror = false): Point {
   for (const k of mirror ? [1, -1, 0.5, -0.5, 0.25] : [1, 0.5, 0.25]) {
@@ -277,22 +283,68 @@ function setOut(town: Town, odin: Person): Point | null {
   if (d && (d.x || d.y)) return heading(point(0, 0), d);
   return odin.path.length ? heading(odin.position, odin.path[0]) : null;
 }
-/**
- * The order of the trailing crowd. Set when he sets out: whoever stands farthest the way he goes is nearest behind
- * him, so the crowd turns into a stream without anyone crossing it. It stays while he walks; newcomers join at its end.
- */
-function column(town: Town, members: readonly Person[], odin: Person, fresh: boolean): Person[] {
-  const band = town.band,
-    byId = new Map(members.map((p) => [p.id, p]));
-  if (fresh) {
-    const way = band.front,
-      ahead = (p: Person) => (p.position.x - odin.position.x) * way.x + (p.position.y - odin.position.y) * way.y;
-    band.column = [...members].sort((a, b) => ahead(b) - ahead(a) || a.id - b.id).map((p) => p.id);
+function takeRankedPlaces(order: Person[], spots: Point[]): Person[] {
+  const seated: Person[] = [];
+  for (let first = 0; first < order.length;) {
+    const rank = frontRank(order[first]);
+    let end = first + 1;
+    while (end < order.length && frontRank(order[end]) === rank) end++;
+    seated.push(...seatRank(order.slice(first, end), spots.slice(first, end)));
+    first = end;
   }
-  const kept = band.column.filter((id) => byId.has(id)),
-    listed = new Set(kept);
-  band.column = [...kept, ...inFormation(members.filter((p) => !listed.has(p.id))).map((p) => p.id)];
-  return band.column.map((id) => byId.get(id)!);
+  return seated;
+}
+/** A new member joins the appropriate rank without asking its neighbours to trade sides. */
+function joinPlaces(town: Town, order: Person[], spots: Point[], anchor: Point, small: boolean): void {
+  const { places, front } = town.band;
+  const present = new Set(order.map(p => p.id));
+  for (const id of places.keys()) if (!present.has(id)) places.delete(id);
+  const newcomers = order.filter(p => !places.has(p.id));
+  if (!newcomers.length) return;
+
+  const taken = [...places.values()];
+  const free = (at: Point) => taken.every(p => distance(p, at) >= bandRules.room * .5);
+  const depth = (p: Point) => (p.x - anchor.x) * front.x + (p.y - anchor.y) * front.y;
+  for (let first = 0; first < newcomers.length;) {
+    const rank = frontRank(newcomers[first]);
+    let end = first + 1;
+    while (end < newcomers.length && frontRank(newcomers[end]) === rank) end++;
+    const row = newcomers.slice(first, end);
+    let rear = -Infinity, fore = Infinity;
+    for (const member of order) {
+      const at = places.get(member.id);
+      if (!at) continue;
+      const other = frontRank(member);
+      if (other < rank) fore = Math.min(fore, depth(at));
+      if (other > rank) rear = Math.max(rear, depth(at));
+    }
+    const penalty = (at: Point) => Math.max(0, depth(at) - fore, rear - depth(at));
+    const candidates = spots.filter(free);
+    // If the existing line has filled the new rank, open space at the same depth on its flank.
+    let inRank = candidates.filter(at => penalty(at) < .001).length;
+    for (let i = spots.length; inRank < row.length && i < spots.length * 3 + 8; i++) {
+      const at = bandSlot(town, anchor, i, small);
+      if (!free(at)) continue;
+      candidates.push(at);
+      if (penalty(at) < .001) inRank++;
+    }
+    candidates.sort((a, b) => penalty(a) - penalty(b));
+    const seats: Point[] = [];
+    for (const at of candidates) {
+      if (!free(at)) continue;
+      seats.push(at);
+      taken.push(at);
+      if (seats.length === row.length) break;
+    }
+    // On enclosed ground a child's own walkable position is already available to it.
+    while (seats.length < row.length) {
+      const at = { ...row[seats.length].position };
+      seats.push(at);
+      taken.push(at);
+    }
+    seatRank(row, seats).forEach((p, i) => places.set(p.id, seats[i]));
+    first = end;
+  }
 }
 /** The nearest threat to Odin within reach, as a direction from him; null with none. */
 function threatSide(town: Town, odin: Person): Point | null {
@@ -302,6 +354,7 @@ function threatSide(town: Town, odin: Person): Point | null {
     gap = m ? distance(m.position, middle) : 0;
   return m && gap > 0.05 ? point((m.position.x - middle.x) / gap, (m.position.y - middle.y) / gap) : null;
 }
+const lastLayout = new WeakMap<Town, { x: number; y: number; fx: number; fy: number; when: number; trail: boolean }>();
 /**
  * Gives every member their place: bunched round Odin while he stands, trailing him while he walks, and round the ground
  * it settled on (`anchor`) while he moves within it.
@@ -309,22 +362,46 @@ function threatSide(town: Town, odin: Person): Point | null {
 function layOut(town: Town, members: readonly Person[], odin: Person, anchor = odin.position): void {
   town.band.laidAt = town.time;
   const band = town.band,
-    order = !band.posted && band.streaming ? column(town, members, odin, false) : inFormation(members),
+    order = inFormation(members),
     small = allSmall(order),
     spots = band.posted
       ? bunched(town, band.formedAt ?? odin.position, order.length, band.front, small)
       : band.streaming
         ? trailing(town, odin, order.length, small)
         : bunched(town, anchor, order.length, band.front, small);
-  if (band.posted) {
-    // A line that stands is not shuffled: whoever has a place keeps it and a newcomer takes a free one.
-    const taken = new Set([...band.places.values()]),
-      free = spots.filter((spot) => ![...taken].some((t) => distance(t, spot) < 0.05));
-    for (const p of order) if (!band.places.has(p.id)) band.places.set(p.id, free.shift() ?? spots[spots.length - 1]);
+  let seated: Person[];
+  const last = lastLayout.get(town);
+  // Everyone drafted on one tick takes places together. Once they have had a step,
+  // the next arrival fits around them.
+  const sameGround = !band.streaming && last && last.when < town.time && !last.trail && Math.hypot(anchor.x - last.x, anchor.y - last.y) < .05 &&
+    last.fx * band.front.x + last.fy * band.front.y > .98;
+  lastLayout.set(town, { x: anchor.x, y: anchor.y, fx: band.front.x, fy: band.front.y, when: town.time, trail: band.streaming });
+  if ((band.posted || sameGround) && band.places.size) {
+    joinPlaces(town, order, spots, band.posted ? band.formedAt ?? anchor : anchor, small);
     return;
   }
+  if (band.streaming && !band.posted) {
+    const byId = new Map(order.map(p => [p.id, p]));
+    if (!band.column.length) {
+      seated = seatRank(order, spots, order.map(p => approachFrom(p, town.time)));
+    } else {
+      seated = [];
+      for (const id of band.column) {
+        const p = byId.get(id);
+        if (p) { seated.push(p); byId.delete(id); }
+      }
+      seated.push(...seatRank([...byId.values()], spots.slice(seated.length)));
+    }
+    band.column = seated.map(p => p.id);
+  } else {
+    seated = takeRankedPlaces(order, spots);
+  }
+  // On settled ground these are reservations for after work or combat. Fighters'
+  // journeys out to a foe must not pull the home formation out after them.
+  const places = !band.posted && (band.streaming || town.behaviour.foraging) ? spots :
+    openApproaches(town.grid, seated, spots, anchor, band.front, crowdReach(seated.length, small), frontRank);
   band.places.clear();
-  order.forEach((p, i) => band.places.set(p.id, spots[i]));
+  seated.forEach((p, i) => band.places.set(p.id, places[i]));
   if (!band.streaming) band.formedAt = { ...anchor };
 }
 
@@ -427,10 +504,12 @@ export function postBand(town: Town): number {
   band.places.clear();
   face(town, odin);
   layOut(town, members, odin);
+  const lineRadius = postedRadius(members);
   // The line is where Odin stands: whoever is still on the way comes to their place, fighting on the way, then holds.
   for (const p of members) {
     const place = band.places.get(p.id)!;
-    if (distance(p.position, place) <= bandRules.inLine || !sendTo(town, p, place, true)) town.orderHold([p.id]);
+    const inLine = distance(p.position, place) <= bandRules.inLine && distance(p.position, band.formedAt) <= lineRadius;
+    if (inLine || !sendTo(town, p, place, true)) town.orderHold([p.id]);
     else p.holding = false;
   }
   ++town.changes;
@@ -463,6 +542,7 @@ export function bandAttack(town: Town, kind: 'monster' | 'dungeon', id: number):
   const members = standing(town),
     ids = [odin.id, ...(town.band.posted ? [] : members.map((p) => p.id))];
   town.band.called = [];
+  town.band.stones.clear();
   return kind === 'dungeon' ? town.orderAttackDungeon(ids, id) : town.orderAttack(ids, id);
 }
 /** After a load the posted line is found again by its saved hold; followers have gone back to work. */
@@ -609,13 +689,25 @@ export function stepBand(town: Town): void {
   if (!members.length) return;
   if (band.posted) {
     if (members.some((p) => !band.places.has(p.id))) layOut(town, members, odin);
+    const lineRadius = postedRadius(members);
+    const overtime = Math.max(0, town.time - band.postedAt - bandRules.gather);
+    // A detour can put a walker just outside the line when the gathering time ends.
+    // Allow one more neighbour's spacing per second, up to the existing leash.
+    const lateRadius = Math.min(bandRules.leash, lineRadius + overtime * bandRules.room);
     // Arrived at the line, raised from a fall or done kneeling by someone: they hold again.
     for (const p of members) {
-      if (p.holding) continue;
-      const place = band.places.get(p.id),
+      // Holding, they strike a hostile place's stones within their reach where they stand; any foe comes first.
+      if (p.holding) {
+        if (!foeInReach(town, p)) strikeStonesInReach(town, p);
+        continue;
+      }
+      const place = band.places.get(p.id), gap = distance(p.position, band.formedAt!),
         // A place someone else took, one the rock closed, a fight on the way: in time they hold where they are.
-        late = town.time - band.postedAt > bandRules.gather && distance(p.position, band.formedAt!) <= bandRules.leash;
-      if (p.activity === Activity.Fighting ? late : !p.moving() || !place || late || distance(p.position, place) <= bandRules.inLine)
+        late = overtime > 0 && gap <= bandRules.leash;
+      // Being near an outer place is enough only once the walker has reached the line itself.
+      // A fighter in contact and a walker cut off from any route still use their usual hold.
+      const arrived = !p.moving() || !place || (gap <= lineRadius && distance(p.position, place) <= bandRules.inLine);
+      if (p.activity === Activity.Fighting ? late : arrived || (late && gap <= lateRadius))
         town.orderHold([p.id]);
     }
     return;
@@ -632,7 +724,7 @@ export function stepBand(town: Town): void {
     // He sets out: the way he came is forgotten, and the crowd falls in behind him as it stands.
     band.front = setOut(town, odin) ?? band.front;
     band.trail = [{ ...odin.position }];
-    column(town, members, odin, true);
+    band.column = [];
   }
   band.streaming = walking;
   if (!walking) {
@@ -650,13 +742,18 @@ export function stepBand(town: Town): void {
     return !!p && !(settled && reached(p));
   });
   const called = new Set(band.called),
-    way = wayBack(town, odin);
+    way = wayBack(town, odin),
+    stones = stonesNear(town, anchor, leash);
   for (const p of members) {
+    if (goesForStones(town, p, stones, anchor, leash, called)) continue;
     if (isSprout(p) && forages(town, p, odin, leash)) continue;
     const place = band.places.get(p.id)!,
       off = distance(p.position, place),
-      // A plain move breaks off the fight: a call and the leash are stronger than the foe.
-      plain = called.has(p.id) || distance(p.position, anchor) > leash;
+      // A plain move breaks off the fight: a call and the leash are stronger than the foe, but for a foe striking one
+      // of the band from just past the leash (a spitter at the edge): that one is run down, else the band would stand
+      // under its spit, stepping out and back for ever.
+      out = distance(p.position, anchor),
+      plain = called.has(p.id) || (out > leash && !(out <= leash + commonNotice() && runsDown(town, p, odin)));
     if (!plain) {
       if (p.activity === Activity.Fighting || (p.ordered && p.task === Activity.Fighting)) continue;
     } else if (p.ordered && p.task === Activity.Fighting && !called.has(p.id)) continue;
@@ -665,6 +762,34 @@ export function stepBand(town: Town): void {
     if (!breaksOff && (coming ? distance(p.goal, place) < 0.05 && p.aggressive !== plain : off <= (plain ? bandRules.near : bandRules.stirred))) continue;
     steer(town, p, place, !plain, way);
   }
+}
+/** The hostile places whose stones lie within the leash of the band's ground. */
+const stonesNear = (town: Town, anchor: Point, leash: number): number[] => stonesAround(town, anchor, leash).map((s) => s.gate);
+/**
+ * A follower with no foe goes for a hostile place's stones within its recognition range that lie within the leash,
+ * each from its own place round them (`attackDungeon`); the band's ground moving off them ends it. True while it does.
+ */
+function goesForStones(town: Town, p: Person, gates: readonly number[], anchor: Point, leash: number, called: Set<number>): boolean {
+  const band = town.band,
+    gate = targetedDungeon(p);
+  if (gate >= 0) {
+    if (!band.stones.has(p.id) || called.has(p.id)) return false;
+    if (gates.includes(gate)) return true;
+    town.orderStop([p.id]);
+  }
+  band.stones.delete(p.id);
+  if (!gates.length || called.has(p.id) || p.activity === Activity.Fighting || (p.ordered && p.task === Activity.Fighting)) return false;
+  const near = stonesWithin(town, p.position, commonNotice());
+  if (!near || !gates.includes(near.gate) || distance(near.wall, anchor) > leash || !aimAtDungeon(town, p, near.gate)) return false;
+  band.stones.add(p.id);
+  return true;
+}
+/** True when `p` fights a foe that strikes one of the band or Odin. */
+function runsDown(town: Town, p: Person, odin: Person): boolean {
+  if (p.activity !== Activity.Fighting) return false;
+  const foe = town.creature(p.foe),
+    at = foe && foe.health > 0 ? strikingAt(foe) : undefined;
+  return !!at && (at === odin || town.band.has(at.id));
 }
 /** A building is staked where Odin is: its nearest edge within this many tiles of him. */
 export const stakeReach = 7;

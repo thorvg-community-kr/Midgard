@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 import { chromium } from '@playwright/test';
 
 // Odin rallies a band and attacks a dungeon with the mouse and on touch; victory and revival in the real WebGL game.
@@ -176,7 +177,7 @@ try {
       },
     ],
   });
-  await server.listen();
+  await listenLocal(server);
   browser = await chromium.launch({
     headless: true,
     args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'],
@@ -205,12 +206,14 @@ try {
     const before = await page.evaluate(() => probe.snapshot());
     assert.deepEqual(before.band, [], 'Nobody follows before the rally');
     assert.deepEqual(before.sieging, []);
-    // Rally: F twice with a keyboard, the arc's Call twice on touch; called twice over, every tree child follows, the
+    // Rally: F twice with a keyboard, the share's slider to all on touch; called twice over, every tree child follows, the
     // one at the camp too.
     if (touch) {
       await control('odin/arc');
-      await control('odin/rally');
-      await control('odin/rally');
+      // The share's slider at its far end: every tree child follows.
+      const slider = await page.evaluate(() => probe.snapshot().controls.find((c) => c.id === 'odin/share'));
+      assert(slider?.enabled, 'Missing control odin/share');
+      await activate(slider.bounds.x + slider.bounds.w - 8, slider.bounds.y + slider.bounds.h / 2);
     } else {
       await page.keyboard.press('f');
       await page.keyboard.press('f');

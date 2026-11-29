@@ -25,7 +25,6 @@ import {
   placementPanel,
   placementPanelBounds,
 } from '../../apps/web/src/native/game-hud';
-import { objectives } from '../../apps/web/src/native/game-objectives';
 import { skyMural } from '../../apps/web/src/native/game-sky-hud';
 import * as input from '../../apps/web/src/native/game-input';
 import { PointerButton, Tool } from '../../packages/engine/src/game-tools';
@@ -247,26 +246,6 @@ it.each([
     app.touchGesture = { start: point(110, 110), last: point(110, 110), mode: 'ui' };
     handleTouchEvent.call(app as any, { ...emptyEvent('PointerUp'), x: 110, y: 110, pointerType: 'touch' });
     expect(ui.context.focused()).toBe(expected);
-  } finally {
-    ui.dispose();
-  }
-});
-it('keeps mobile quests collapsed and removes their hit shield during placement', () => {
-  const ui = fixture(390, 844);
-  try {
-    ui.app.touchMode = true;
-    ui.app.reducedMotion = () => true;
-    ui.app.dockBounds = new Rect(12, 650, 366, 182);
-    ui.draw(() => objectives.call(ui.app, 390, 844, 64));
-    const panel = ui.controls.mock.calls.find(([id]) => id === 'objectives-panel')![1];
-    const toggle = ui.controls.mock.calls.find(([id]) => id === 'objectives-toggle')![1];
-    expect(panel.h).toBe(44);
-    expect(panel.w).toBeLessThan(200);
-    expect(toggle.h).toBe(44);
-    expect(ui.labels.mock.calls.some(([, text]) => text.startsWith('Quests '))).toBe(true);
-    ui.app.tool = Tool.Camp;
-    ui.draw(() => objectives.call(ui.app, 390, 844, 64));
-    expect(ui.controls.mock.calls.some(([id]) => id === 'objectives-panel')).toBe(false);
   } finally {
     ui.dispose();
   }

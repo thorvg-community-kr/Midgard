@@ -2,6 +2,21 @@ import type { Phrases } from '../phrases';
 
 // The tree-born game's building sets, opened by Odin's choices, and the quests that teach them.
 export const buildingSetPhrases: Phrases = {
+  // The founding choices.
+  'Resource yards': '자원 작업장',
+  'Your tree children can lay roads from the camp.': '나무아이들이 캠프에서 길을 낼 수 있습니다.',
+  'Build a lumberyard for wood and a quarry for stone along a finished road.': '완성된 길가에 벌목장과 채석장을 지어 나무와 돌을 모으세요.',
+  'Choose Roads': '길 선택하기',
+  'Choose how to grow': '성장 방향 고르기',
+  'Finish the camp and choose Roads at the new level.': '캠프를 완성하고 새 레벨에서 길을 고르세요.',
+  'Finish your first road. Choose resource yards, another child per tree, or more mana each second.':
+    '첫 길을 완성하세요. 자원 작업장, 나무마다 나무아이 하나 더, 매초 마나 하나 더 중 하나를 고르세요.',
+  'Finish the camp to earn Roads. Lay your first road for another level.':
+    '캠프를 완성하면 길을 배웁니다. 첫 길을 놓으면 레벨이 한 번 더 오릅니다.',
+  'Choose resource yards, another child per tree, or more mana each second. Later levels offer new choices.':
+    '자원 작업장, 나무마다 나무아이 하나 더, 매초 마나 하나 더 중 하나를 고르세요. 다음 레벨부터는 새로운 선택지가 나옵니다.',
+  'Learn to lay a road.': '길을 놓는 법을 배우세요.',
+  'Choose how your settlement grows.': '정착지를 어떻게 키울지 고르세요.',
   // The sets.
   Homes: '집',
   Stores: '저장고',
@@ -11,8 +26,8 @@ export const buildingSetPhrases: Phrases = {
   'Opened: {0}: {1}': '열림: {0}: {1}',
   // The founding chain.
   'Build a campfire': '모닥불 피우기',
-  'Stake out a fire near the camp. Your tree children gather round it at night.':
-    '캠프 가까이에 모닥불 자리를 잡으세요. 밤이면 나무아이들이 그 곁에 모입니다.',
+  'Build a fire near the camp so Odin and wounded tree children can rest and recover.':
+    '캠프 가까이에 모닥불을 피우세요. 오딘과 다친 나무아이가 앉아서 체력을 회복할 수 있습니다.',
   'Gain a level': '레벨 올리기',
   'Odin grows with every foe he and his tree children bring down. At a new level, choose what comes.':
     '오딘과 나무아이들이 적을 쓰러뜨릴 때마다 오딘이 자랍니다. 새 레벨에서 무엇이 올지 고르세요.',

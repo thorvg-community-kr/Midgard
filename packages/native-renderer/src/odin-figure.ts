@@ -52,6 +52,17 @@ const about = (angle: number, x: number, y: number, dx = 0, dy = 0): Matrix => {
   return [c, -s, x - c * x + s * y + dx, s, c, y - s * x - c * y + dy, 0, 0, 1];
 };
 
+/** Keep the bottom of each boot on the ground as the legs turn forward under the robe. */
+function plantedLeg(angle: number, hip: readonly [number, number], path: readonly Command[], seat: number): Matrix {
+  if (seat === 0) return turned(angle, ...hip);
+  const s = Math.sin(angle), c = Math.cos(angle);
+  let bottom = 0;
+  for (const [, ...points] of path)
+    for (let i = 0; i < points.length; i += 2)
+      bottom = Math.max(bottom, points[i] * s + points[i + 1] * c);
+  return turned(angle, hip[0], hip[1] - (bottom + hip[1]) * seat);
+}
+
 /** Everything a pose sets, in the kit's pixels and radians. All zero is the standing pose. */
 export interface OdinPose {
   /** Each leg's turn about its hip; positive swings the foot back. */
@@ -69,11 +80,13 @@ export interface OdinPose {
   /** Gungnir's turn from upright (positive tips the point forward) and its slide through the hand toward the point. */
   spear: number;
   slide: number;
+  /** 1 folds the lower robe and plants the forward feet for sitting. */
+  seat: number;
   /** 1 lays the whole figure on its back. */
   lie: number;
 }
 export const odinRest = (): OdinPose => ({
-  farLeg: 0, nearLeg: 0, bob: 0, lean: 0, nod: 0, cloak: 0, handX: 0, handY: 0, spear: 0, slide: 0, lie: 0,
+  farLeg: 0, nearLeg: 0, bob: 0, lean: 0, nod: 0, cloak: 0, handX: 0, handY: 0, spear: 0, slide: 0, seat: 0, lie: 0,
 });
 
 export class OdinDoll {
@@ -91,6 +104,7 @@ export class OdinDoll {
   private readonly spear = layer('spear');
   private readonly hand = shape(kit.layers.hand[0]);
   private cloakAngle = 0;
+  private clothLift = 0;
   private levelled: boolean | null = null;
   private last = '';
   constructor() {
@@ -100,7 +114,7 @@ export class OdinDoll {
   }
   /** Sets every joint. A pose equal to the last one touches nothing. */
   pose(p: OdinPose): void {
-    const key = `${p.farLeg}|${p.nearLeg}|${p.bob}|${p.lean}|${p.nod}|${p.cloak}|${p.handX}|${p.handY}|${p.spear}|${p.slide}|${p.lie}`;
+    const key = `${p.farLeg}|${p.nearLeg}|${p.bob}|${p.lean}|${p.nod}|${p.cloak}|${p.handX}|${p.handY}|${p.spear}|${p.slide}|${p.seat}|${p.lie}`;
     if (key === this.last) return;
     this.last = key;
     const { farHip, nearHip, hips, neck, hand, shoulder } = kit.pivots,
@@ -109,11 +123,11 @@ export class OdinDoll {
       unit * Math.cos(lie), -unit * Math.sin(lie), 0, unit * Math.sin(lie), unit * Math.cos(lie), -2.4 * p.lie, 0, 0, 1,
     ]);
     this.shadow.transform([1 + 1.1 * p.lie, 0, -11 * p.lie, 0, 1, 0, 0, 0, 1]);
-    this.legs[0].transform(turned(p.farLeg, farHip[0], farHip[1]));
-    this.legs[1].transform(turned(p.nearLeg, nearHip[0], nearHip[1]));
+    this.legs[0].transform(plantedLeg(p.farLeg, farHip, kit.layers.farLeg[0].commands, p.seat));
+    this.legs[1].transform(plantedLeg(p.nearLeg, nearHip, kit.layers.nearLeg[0].commands, p.seat));
     this.trunk.transform(about(p.lean, hips[0], hips[1], 0, p.bob));
     this.head.transform(about(p.nod, neck[0], neck[1]));
-    this.drape(p.cloak);
+    this.drape(p.cloak, 106 * p.seat);
     const hx = hand[0] + p.handX,
       hy = hand[1] + p.handY,
       level = Math.abs(p.spear) > 0.5;
@@ -136,20 +150,12 @@ export class OdinDoll {
     this.spear.transform([c, -s, hx + s * p.slide, s, c, hy - c * p.slide, 0, 0, 1]);
     this.hand.transform([1, 0, hx, 0, 1, hy, 0, 0, 1]);
   }
-  private drape(angle: number): void {
-    if (angle === this.cloakAngle) return;
+  private drape(angle: number, lift: number): void {
+    if (angle === this.cloakAngle && lift === this.clothLift) return;
+    if (lift !== this.clothLift) this.robe.reset().commands = foldCloth(kit.layers.robe[0].commands, 0, lift);
     this.cloakAngle = angle;
-    const { commands } = kit.layers.cloak[0];
-    const [x, y] = kit.pivots.shoulder;
-    const [a, b, tx, c, d, ty] = about(angle, x - 60, y);
-    this.cloak[0].reset().commands = angle === 0 ? commands : commands.map(([op, ...points]) => {
-      for (let i = 0; i < points.length; i += 2) {
-        const px = points[i], py = points[i + 1], weight = smooth((py - cloakSeam) / (cloakHem - cloakSeam));
-        points[i] += (a * px + b * py + tx - px) * weight;
-        points[i + 1] += (c * px + d * py + ty - py) * weight;
-      }
-      return [op, ...points] as Command;
-    });
+    this.clothLift = lift;
+    this.cloak[0].reset().commands = foldCloth(kit.layers.cloak[0].commands, angle, lift);
   }
   /** How many paint nodes the doll is made of. */
   get nodes(): number {
@@ -163,6 +169,37 @@ const smooth = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 };
+/** The collar keeps the same path while the lower cloth follows the feet into the seated pose. */
+function foldCloth(commands: Command[], angle: number, lift: number): Command[] {
+  if (angle === 0 && lift === 0) return commands;
+  const [x, y] = kit.pivots.shoulder;
+  const [a, b, tx, c, d, ty] = about(angle, x - 60, y);
+  return commands.map(([op, ...points]) => {
+    for (let i = 0; i < points.length; i += 2) {
+      const px = points[i], py = points[i + 1], weight = smooth((py - cloakSeam) / (cloakHem - cloakSeam));
+      points[i] += (a * px + b * py + tx - px) * weight;
+      points[i + 1] += (c * px + d * py + ty - py - lift) * weight;
+    }
+    return [op, ...points] as Command;
+  });
+}
+
+/** Lower Odin to the ground and let Gungnir slide in his grip as its butt stays beside him. */
+export function odinSeat(p: OdinPose, amount: number): OdinPose {
+  const a = smooth(amount);
+  p.seat = a;
+  p.farLeg += (-1.32 - p.farLeg) * a;
+  p.nearLeg += (-1.45 - p.nearLeg) * a;
+  p.bob = p.bob * (1 - .6 * a) + 104 * a;
+  p.lean += (.035 - p.lean) * a;
+  p.nod += (.10 - p.nod) * a;
+  p.cloak += (-.045 - p.cloak) * a;
+  p.handX += (15 - p.handX) * a;
+  p.handY += (22 - p.handY) * a;
+  p.spear += (.12 - p.spear) * a;
+  p.slide += (126 - p.slide) * a;
+  return p;
+}
 /** A resting breath, in eight steps a second so a standing Odin is not redrawn every frame. */
 export function odinIdle(p: OdinPose, seconds: number): OdinPose {
   p.bob = Math.round(Math.sin((Math.floor(seconds * 8) / 8) * 1.6) * 2) * 1.2;

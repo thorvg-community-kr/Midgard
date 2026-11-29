@@ -91,13 +91,12 @@ export async function bootGame(page, { width, height, seed = 5, hud = true }) {
         import('/apps/web/src/native/browser-files.ts'),
         import('/apps/web/src/native/bootstrap.ts'),
         import('/packages/engine/src/index.ts'),
-        import('/apps/web/src/native/game-guide.ts'),
+        import('/apps/web/src/native/notice-log.ts'),
         import('/packages/localization/src/index.ts'),
         import('/packages/engine/src/game-tools.ts'),
         import('/packages/engine/src/carried-resources.ts'),
       ]);
       // The first-time guide is captured on purpose in one clip only.
-      (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
       const tvg = await initializeWebCanvas('gl'),
         element = document.createElement('canvas');
       element.style.cssText = `display:block;width:${width}px;height:${height}px`;

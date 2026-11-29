@@ -38,17 +38,18 @@ function purify(town: Town, places: number): void {
   });
 }
 describe('the leaves of the World Tree', () => {
-  it('is bare at the start, hangs one leaf for the first people and opens a spray a purified place', () => {
+  it('is bare at the start, hangs one leaf for the first people and opens two sprays a purified place', () => {
     const town = newOdinTown(5);
     expect(boughGrowth(town)).toEqual({ leaf: false, sprays: 0 });
     firstTreeChild(town);
     expect(boughGrowth(town)).toEqual({ leaf: true, sprays: 0 });
     expect(town.notices).toContain('A leaf opens on the World Tree.');
+    // Four places: two sprays a place.
     purify(town, 3);
-    expect(boughGrowth(town)).toEqual({ leaf: true, sprays: 3 });
+    expect(boughGrowth(town)).toEqual({ leaf: true, sprays: 6 });
     // Nothing of it is saved: a loaded game tells the same bough from the seals and the deed.
-    expect(boughGrowth(loadSavedTown(encodeTown(town)))).toEqual({ leaf: true, sprays: 3 });
-    purify(town, 8);
+    expect(boughGrowth(loadSavedTown(encodeTown(town)))).toEqual({ leaf: true, sprays: 6 });
+    purify(town, 4);
     expect(boughGrowth(town)).toEqual({ leaf: true, sprays: 8 });
   });
   it('spreads another count of places over the eight sprays and keeps the full crown for the last', () => {

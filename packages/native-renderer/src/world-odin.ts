@@ -3,10 +3,9 @@ import { Activity, TreeWorkKind, type Hit, type Person } from '../../engine/src/
 import { project, type Point } from '../../engine/src/geometry';
 import type { Town } from '../../engine/src/town';
 import { treePosition } from '../../engine/src/world-map';
-import * as mining from '../../engine/src/mining';
-import { harvestDuration, harvestSwingPeriod, harvestTiming, hammerTiming, workElapsed } from '../../engine/src/work-timing';
+import { workStrokePhase, type WorkStroke } from '../../engine/src/work-stroke';
 import { swingPhase, swingShown } from './swing-shown';
-import { odinIdle, odinLevel, odinRest, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
+import { odinIdle, odinLevel, odinRest, odinSeat, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
 import type { Figure } from './world-renderer-state';
 
 /** How long the spear takes to come down to the trunk and to come back up after the tree gave way. */
@@ -57,6 +56,8 @@ export interface OdinMoment {
   aim: Point | null;
   /** 0 standing, 1 flat on the ground. */
   lying: number;
+  sitting: number;
+  work: WorkStroke | null;
 }
 /** Poses the doll for this frame; returns the way he must face for it, or 0 to keep his facing. */
 export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinDoll, m: OdinMoment): number {
@@ -64,14 +65,15 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
     foot = person.position,
     p = Object.assign(pose, odinRest());
   let facing = 0;
-  const reach = m.lying > 0 ? null : odinReach(town, person),
-    still = !m.striding && !person.inside,
-    felling = still && person.activity === Activity.Felling && person.tree >= 0,
-    quarrying = still && person.activity === Activity.Mining && person.tree >= 0,
-    hammering = still && (person.activity === Activity.Building || person.activity === Activity.Roadwork);
+  const reach = m.lying > 0 || m.work ? null : odinReach(town, person),
+    still = !m.striding && !person.inside;
   const swing = m.lying > 0 ? null : swingShown(person, now);
   if (m.lying > 0) p.lie = m.lying;
-  else if (reach) {
+  else if (m.work) {
+    const { phase, contact } = workStrokePhase(m.work, now);
+    const to = fromHand(foot, figure.facing, m.work.aim, m.work.activity === Activity.Roadwork ? 1 : 6);
+    odinThrust(p, phase, contact, Math.min(to.reach, 420), to.drop);
+  } else if (reach) {
     const across = reach.at.x - foot.x - (reach.at.y - foot.y);
     if (Math.abs(across) > 0.0001) facing = across < 0 ? -1 : 1;
     const to = fromHand(foot, facing || figure.facing, reach.at, 8);
@@ -82,22 +84,10 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
     const { phase, contact } = swingPhase(swing, now, m.strike),
       to = fromHand(foot, figure.facing, m.aim, 7);
     odinThrust(p, phase, contact, Math.min(to.reach, 520), to.drop);
-  } else if (felling || quarrying || hammering) {
-    // His own work is done with the spear: a jab on the engine's contact.
-    const width = town.map().width(),
-      x = person.tree % width,
-      y = Math.trunc(person.tree / width),
-      at = hammering
-        ? (town.building(person.target)?.center ?? null)
-        : quarrying ? mining.position(x, y) : town.map().at(x, y).trees ? treePosition(town.map(), x, y, town.map().at(x, y).trees - 1) : null,
-      duration = hammering ? 0 : harvestDuration(person, quarrying),
-      period = hammering ? hammerTiming.period : harvestSwingPeriod(duration),
-      impact = hammering ? hammerTiming.impact : harvestTiming.impact,
-      elapsed = hammering ? workElapsed(now, person.id) : now - (person.until - duration),
-      to = at ? fromHand(foot, figure.facing, at, 6) : { reach: 300, drop: 200 };
-    odinThrust(p, (((elapsed % period) + period) % period) / period, impact / period, Math.min(to.reach, 420), to.drop);
   } else if (person.activity === Activity.Tending && still) odinStoop(p, 1);
   else odinIdle(p, m.seconds + person.id);
+  if (m.sitting > 0 && !m.lying && !reach && !m.fighting && !m.work)
+    odinSeat(p, m.sitting);
   doll.pose(p);
   return facing;
 }

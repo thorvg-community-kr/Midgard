@@ -3,6 +3,7 @@ import { f32, hash01 } from './numeric';
 import { foundingBasinRadius } from './first-land';
 import { DungeonKind, Giant, Region, World, unsafeGround, isStone, isWater, type Dungeon, type TileCoord } from './world-types';
 import type { WorldMap } from './world-map';
+import { chooseFour, coldShare, inSnow, placeRules } from './place-order';
 const titles = [
     ['Tower of Ravens', 'The Broken Hall', "Bifrost's Foot", 'Valgrind'],
     ['The Green Door', 'The Vanir Well', 'The Golden Glade', "Njord's Gate"],
@@ -66,7 +67,65 @@ export function reachableLand(map: WorldMap, start: TileCoord): Uint8Array {
     }
     return seen;
 }
+const markFootprint = (map: WorldMap, at: TileCoord, index: number): void => {
+    for (let dy = 0; dy < 2; dy++)
+        for (let dx = 0; dx < 2; dx++)
+            if (map.inside(f32(at.x + dx), f32(at.y + dy)))
+                map.at(f32(at.x + dx), f32(at.y + dy)).dungeon = index;
+};
+/**
+ * The world's four places of the thought and its giant halls. Eight places are sought as they always were, so the
+ * ones kept stand where they stood; the four are chosen from them by region (`chooseFour`), and when none of them lies
+ * in the snowy mountains the last is set there.
+ */
 export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord, spread = false): void {
+    const found: Dungeon[] = [];
+    seekPlaces(map, found, start, spread);
+    const halls = found.filter(site => site.kind === DungeonKind.GiantHall), candidates = found.filter(site => site.kind !== DungeonKind.GiantHall);
+    for (const tile of map.tiles) tile.dungeon = -1;
+    const order = chooseFour(map, candidates, candidates.map((_, i) => i)), kept = order.map(i => candidates[i]);
+    if (kept.length === placeRules.count && !inSnow(map, kept[kept.length - 1])) {
+        const snow = snowyPlace(map, start, [...kept.slice(0, -1), ...halls]);
+        if (snow) kept[kept.length - 1] = snow;
+    }
+    for (const site of [...kept, ...halls]) {
+        sites.push(site);
+        clearEntrance(map, site.origin, f32(sites.length - 1));
+    }
+}
+/** A place deep in the snowy mountains, reachable overland, its mouth on walkable ground, chosen by the world's seed. */
+function snowyPlace(map: WorldMap, start: TileCoord, others: readonly Dungeon[]): Dungeon | null {
+    const reach = reachableLand(map, start), span = Math.min(map.width(), map.height());
+    const outerDistance = Math.max(18, Math.min(38, span * .32)), giant = map.giant();
+    let best = { x: -1, y: -1 }, bestScore = -Infinity;
+    for (const site of others)
+        markFootprint(map, site.origin, 0);
+    for (let y = 2; y < map.height() - 3; y++)
+        for (let x = 2; x < map.width() - 3; x++) {
+            if (Math.hypot(x + .5 - start.x, y + .5 - start.y) < outerDistance || !reach[(y + 2) * map.width() + x + 1] ||
+                !fits(map, x, y, DungeonKind.Portal, false) || others.some(d => Math.hypot(d.origin.x - x, d.origin.y - y) < 14))
+                continue;
+            if (giant && giant.sights().some(s => Math.hypot(s.center.x - x - 1, s.center.y - y - 1) <= s.radius + 1.5))
+                continue;
+            const middle = point(x + 1, y + 1), share = coldShare(map, middle);
+            if (share < placeRules.coldShare)
+                continue;
+            // Deeper into the cold first, the seed choosing between spots alike.
+            const score = coldShare(map, middle, placeRules.coldRadius * 2) + hash01(map.seed(), x, y, 190) * .05;
+            if (score > bestScore) {
+                bestScore = score;
+                best = { x, y };
+            }
+        }
+    for (const tile of map.tiles) tile.dungeon = -1;
+    if (best.x < 0)
+        return null;
+    const site: Dungeon = { name: '', kind: DungeonKind.Portal, origin: best, discovered: false }, names = titles[map.destination(site)];
+    site.name = names[Math.trunc(hash01(map.seed(), map.destination(site), 3, 95) * names.length) % names.length];
+    return site;
+}
+/** Every place as the world was first laid out: eight of the thought by their worlds, then the giant halls. */
+function seekPlaces(map: WorldMap, sites: Dungeon[], start: TileCoord, spread: boolean): void {
     const reach = reachableLand(map, start), span = Math.min(map.width(), map.height());
     const outerDistance = Math.max(18, Math.min(38, span * .32));
     const basin = foundingBasinRadius(map.width(), map.height()), firstDistance = Math.min(24, span * .37);
@@ -106,7 +165,7 @@ export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord,
             continue;
         const names = titles[world];
         sites.push({ name: names[Math.trunc(f32(hash01(map.seed(), world, 3, 95) * names.length)) % names.length], kind, origin: best, discovered: false });
-        clearEntrance(map, best, f32(sites.length - 1));
+        markFootprint(map, best, f32(sites.length - 1));
     }
     const halls = ['Eastshore Stone Hall', 'The Tideworn Hall'];
     for (let k = 0; k < (map.width() >= 128 ? 2 : 1); k++) {
@@ -132,6 +191,6 @@ export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord,
         if (best.x < 0)
             continue;
         sites.push({ name: halls[k], kind: DungeonKind.GiantHall, origin: best, discovered: false });
-        clearEntrance(map, best, f32(sites.length - 1));
+        markFootprint(map, best, f32(sites.length - 1));
     }
 }

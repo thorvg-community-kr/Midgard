@@ -3,41 +3,26 @@
 // seat is under attack, they move as if hesitating whether to gather resources or attack)."
 //
 // Engaging stays by reach (`fight-reach.ts`); knowing is the settlement's: once a tick one pass over the monsters
-// finds who strikes a building or a unit at work (`pictureOf`). From it the fighting kinds at the base defend the
-// place struck and keep at it until it is quiet, and workers keep away from a known threat instead of walking back
-// into it. Every decision is kept until its goal is reached or clearly gone, with a margin at every edge. Not saved.
-import { add, distance, normalized, point, scale, sub, type Point } from './geometry';
+// finds who strikes a building or a unit at work (`pictureOf`). From it every tree child at the base, workers too,
+// defends the place struck and keeps at it until it is quiet. Every decision is kept until its goal is reached or
+// clearly gone, with a margin at every edge. Not saved.
+import { distance, type Point } from './geometry';
 import { meleeTarget, withinWallReach } from './monster-engagement';
 import { creaturesNear } from './nearby-units';
 import { Activity, type Monster, type Person } from './person';
-import { hostileFoe, monsterNotice, strikingAt } from './fight-reach';
-import { isFighterType } from './unit-types';
+import { commonNotice, hostileFoe, strikingAt } from './fight-reach';
 import { isSprout } from './sprouts';
 import type { Town } from './town';
 import type { TownState } from './town-state';
+import { keepWork } from './after-fight';
 
 export const defenceRules = {
-  /** Tiles from a fighting kind at the base within which a place struck calls it to defend. */
+  /** Tiles from a tree child at the base within which a place struck calls it to defend. */
   answer: 16,
   /** Tiles round a place struck within which its attackers are fought. */
   ground: 5,
   /** Seconds a place must be quiet before its defenders go back to work. */
   quiet: 6,
-  /**
-   * Tiles within which a raider that has picked a worker as its target sends it aside. Only one coming at it: the user
-   * wrote, "There are still cases where the units idle; they stop." A raider passing by, standing near, or busy at a
-   * wall or on someone else does not send a working unit into shelter.
-   */
-  closing: 2.5,
-  /**
-   * Seconds the worker's immediate ground must stay clear before it leaves shelter, and its minimum time in shelter.
-   */
-  calm: 2,
-  least: 2,
-  /** Tiles a worker steps away from the foe: each from where it stands, so that nobody huddles. */
-  away: 4,
-  /** Tiles round a store, or round Odin, within which a raider makes a delivery there unsafe. */
-  raided: 3,
 };
 /** Where a place is struck: a building raiders tear at, or a unit at work a monster strikes. */
 export interface Attack {
@@ -65,7 +50,9 @@ export function pictureOf(town: Town): Picture {
     if (!hostileFoe(m)) continue;
     const prey = m.raider ? town.building(m.prey) : null;
     if (prey && withinWallReach(prey.footprint(), m.position)) note(prey.id, prey.center, m);
-    const struck = strikingAt(m);
+    // Struck, or about to be: a raider on the hunt for a unit at work is an attack on it already.
+    const target = meleeTarget(m),
+      struck = strikingAt(m) ?? (target && distance(target.position, m.position) <= commonNotice() ? target : undefined);
     if (struck && isSprout(struck) && !town.band.has(struck.id)) note(-1 - struck.id, struck.position, m);
   }
   const picture = { time: town.time, attacks: [...byKey.values()] };
@@ -82,25 +69,8 @@ const hostileNear = (town: Town, at: Point, reach: number): Monster | null => {
   }
   return best;
 };
-/** The nearest raider coming at `p`: striking it, or closing on it as its target. Null with none. */
-function comingAt(town: Town, p: Person): Monster | null {
-  let best: Monster | null = null,
-    gap = Infinity;
-  for (const m of creaturesNear(town, p.position, defenceRules.closing)) {
-    if (!hostileFoe(m) || !(m.raider || m.angry)) continue;
-    const d = distance(m.position, p.position);
-    if ((strikingAt(m) === p || (meleeTarget(m) === p && d <= defenceRules.closing)) && d < gap) [best, gap] = [m, d];
-  }
-  return best;
-}
-/** True when a raider stands within `defenceRules.raided` of `at`: a store or Odin there is no safe place to bring a load. */
-export function raidedAt(town: TownState, at: Point): boolean {
-  for (const m of creaturesNear(town, at, defenceRules.raided))
-    if (hostileFoe(m) && (m.raider || m.angry) && distance(m.position, at) <= defenceRules.raided) return true;
-  return false;
-}
-
-// Fighting kinds at the base: defenders.
+// Tree children at the base, workers too: defenders. The user wrote, "Workers: don't just step aside; make them fight,
+// by the same rule." A worker fights with what it holds, its axe or another tool, as a follower without a weapon does.
 
 interface Defence {
   key: number;
@@ -114,9 +84,9 @@ const defenceOf = (town: Town): Map<number, Defence> => {
   return map;
 };
 /** True for a tree child that defends the base: a fighting kind not of the band nor posted. */
-const defends = (town: Town, p: Person): boolean => isFighterType(p) && !town.band.has(p.id) && !p.holding;
+const defends = (town: Town, p: Person): boolean => isSprout(p) && !town.band.has(p.id) && !p.holding;
 /**
- * Once a tick for a fighting kind at the base: answers a place struck within its reach of the base and keeps at it
+ * Once a tick for a tree child at the base: answers a place struck within its reach of the base and keeps at it
  * until the place has been quiet a while. True while it defends, so that it takes up no work.
  */
 export function stepDefence(town: Town, p: Person): boolean {
@@ -148,111 +118,45 @@ export function stepDefence(town: Town, p: Person): boolean {
     if (defence.quietSince === -Infinity) defence.quietSince = town.time;
     if (town.time - defence.quietSince >= defenceRules.quiet) {
       all.delete(p.id);
-      if (p.ordered && p.task === Activity.Fighting) town.orderStop([p.id]);
-      p.scheduleAt = p.until = town.time;
+      endOrder(town, p, true);
       return false;
     }
-    // Quiet a moment: it stands where it is, ready.
-    if (!p.ordered && p.activity !== Activity.Fighting) {
-      p.path = [];
-      p.activity = Activity.Idle;
-    }
-    return true;
+    // Quiet a moment: it stays the place's defender, answering it again at once if it is struck, but does not stand
+    // idle meanwhile: it goes about what follows a fight (`after-fight.ts`).
+    endOrder(town, p, false);
+    return false;
   }
   defence.quietSince = -Infinity;
   const fighting = p.ordered && p.task === Activity.Fighting && targets.some((m) => m.id === p.taskSite);
   if (!fighting && p.activity !== Activity.Fighting) {
     const nearest = targets.reduce((a, b) => (distance(b.position, p.position) < distance(a.position, p.position) ? b : a));
+    keepWork(town, p);
     town.orderAttack([p.id], nearest.id);
   }
   return true;
 }
-export const defending = (town: Town, p: Person): boolean => defenceOf(town).has(p.id);
-
-// Workers: they keep away from a known threat.
-
-interface Shelter {
-  at: Point;
-  from: Point;
-  threat: Monster;
-  since: number;
-  clearSince: number;
-}
-const shelters = new WeakMap<TownState, Map<number, Shelter>>();
-const shelterOf = (town: Town): Map<number, Shelter> => {
-  let map = shelters.get(town);
-  if (!map) shelters.set(town, (map = new Map()));
-  return map;
-};
-/** Who keeps away from a foe rather than meet it: a worker at the base. The one place to say it. */
-export function keepsAway(town: Town, p: Person): boolean {
-  return isSprout(p) && !isFighterType(p) && !town.band.has(p.id) && !p.holding;
-}
-/** A safe place for `p` from `threat`: a few steps straight away from it, from where `p` stands. */
-function safePlace(town: Town, p: Person, threat: Monster): Point {
-  const away = normalized(sub(p.position, threat.position)),
-    to = add(p.position, scale(away.x || away.y ? away : point(1, 0), defenceRules.away));
-  return town.grid.walkable(to) && town.grid.clear(p.position, to, Infinity, true) ? to : town.grid.nearestWalkable(to);
-}
 /**
- * Once a tick for a worker at the base (after its flight, if it runs): a raider coming at it (`comingAt`) sends it a
- * few steps away. It goes back to work once it can return safely. True while it shelters.
+ * Ends the defence's order to attack, leaving the unit on automatic work: its foe has fallen (or, with `always`, the
+ * place has been quiet long enough). A unit still at blows with a foe of its own keeps fighting it.
  */
-export function stepShelter(town: Town, p: Person, dt: number): boolean {
-  const all = shelterOf(town);
-  if (!keepsAway(town, p)) {
-    all.delete(p.id);
-    return false;
-  }
-  const threat = comingAt(town, p);
-  let shelter = all.get(p.id);
-  if (!shelter) {
-    if (!threat) return false;
-    shelter = { at: safePlace(town, p, threat), from: { ...p.position }, threat, since: town.time, clearSince: -Infinity };
-    all.set(p.id, shelter);
-    // What it was about is left; what it carries stays with it.
-    p.task = Activity.Idle;
-    p.tree = p.target = p.taskSite = -1;
-    p.ordered = false;
-    p.path = [];
-  }
-  // The raider may change targets while it can still reach the ground the worker left.
-  if (threat) shelter.threat = threat;
-  const groundThreatened = hostileFoe(shelter.threat) &&
-    distance(shelter.from, shelter.threat.position) <= Math.max(defenceRules.closing, monsterNotice(shelter.threat));
-  if (threat || groundThreatened || hostileNear(town, p.position, defenceRules.closing)) shelter.clearSince = -Infinity;
-  else if (shelter.clearSince === -Infinity) shelter.clearSince = town.time;
-  const calm = shelter.clearSince !== -Infinity && town.time - shelter.clearSince >= defenceRules.calm;
-  if (town.time - shelter.since >= defenceRules.least && calm) {
-    all.delete(p.id);
-    p.path = [];
-    p.activity = Activity.Idle;
-    p.scheduleAt = p.until = town.time;
-    return false;
-  }
-  // Still coming: a few steps on, away from it.
-  if (threat && distance(threat.position, shelter.at) < defenceRules.closing) shelter.at = safePlace(town, p, threat);
-  if (distance(p.position, shelter.at) > 0.6) {
-    if (!p.path.length || distance(p.path[p.path.length - 1], shelter.at) > 0.5) {
-      if (town.grid.clear(p.position, shelter.at, Infinity, true)) p.path = [{ ...shelter.at }];
-      else if (!town.walkTo(p, shelter.at)) p.path = [];
-    }
-    p.activity = p.path.length ? Activity.Moving : Activity.Idle;
-    if (p.path.length) town.walk(p, dt);
-  } else {
-    p.path = [];
-    p.activity = Activity.Idle;
-  }
-  return true;
+function endOrder(town: Town, p: Person, always: boolean): void {
+  if (!p.ordered || p.task !== Activity.Fighting || p.attackPerson >= 0) return;
+  const foe = town.creature(p.taskSite);
+  if (!always && foe && foe.health > 0 && !foe.insideLair) return;
+  p.ordered = p.aggressive = p.approachingOrder = false;
+  p.task = Activity.Idle;
+  p.taskSite = -1;
+  p.autoMode = true;
+  if (p.activity !== Activity.Fighting) p.foe = -1;
+  if (p.activity === Activity.Holding) p.activity = Activity.Idle;
+  p.scheduleAt = p.until = town.time;
 }
-export const sheltering = (town: Town, p: Person): boolean => shelterOf(town).has(p.id);
+export const defending = (town: Town, p: Person): boolean => defenceOf(town).has(p.id);
 
 /** What a tree child is about, in one word: for measuring how steady its decisions are. */
 export function decisionOf(town: Town, p: Person): string {
   if (town.band.has(p.id)) return p.activity === Activity.Fighting ? 'band-fight' : 'band';
-  if (town.behaviour.flights.has(p.id)) return 'flee';
   if (defending(town, p)) return 'defend';
-  if (sheltering(town, p)) return 'shelter';
   if (p.activity === Activity.Fighting) return 'fight';
   return 'work';
 }

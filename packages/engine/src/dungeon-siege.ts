@@ -5,7 +5,8 @@ import { purifyDungeon } from './purified-land';
 import type { TownState } from './town-state';
 import { Activity, Monster, Person } from './person';
 import { canControl } from './faction';
-import { gateCenter, gateOrder, raidSeat } from './gate-progression';
+import { gateCenter, raidSeat } from './gate-progression';
+import { placeTier } from './place-order';
 import { gateSealed, sealable, sealFloors, sealProgress } from './gate-seals';
 import { noteSpray } from './world-tree-bough';
 import { Footprint, add, distance, point, rotated, type Point } from './geometry';
@@ -53,7 +54,7 @@ interface RewardTown extends TownState {
 /** A place against the tree children, who have no levels: it is told in how many of them it asks, and answers
  * with numbers and ranks. */
 export const siegeHordes = {
-  /** Tree children the nearest place asks for, and how many more each place farther out. */
+  /** Tree children the first place asks for, and how many more each tier after it. */
   children: 40,
   childrenPerTier: 15,
   /** What the structure withstands for each child it asks. */
@@ -76,10 +77,11 @@ export const siegeHordes = {
   /** Seconds to clear a horde this large before the place rises again. */
   reviveSeconds: 110,
 };
-/** Distance from the founding shore orders the campaign. Days, survivors and later camps cannot move a tier.
- * `children` is how many tree children the place asks for in the besieged game, where `level` is only its tier. */
+/** The place's tier orders the campaign (`placeTier`): 1 the first, 2 the two of the second tier, 3 the last. Days,
+ * survivors and later camps cannot move a tier. `children` is how many tree children the place asks for in the
+ * besieged game, where `level` is only its tier. */
 export function dungeonChallenge(town: TownState, gate: number): { tier: number; level: number; partySize: number; children?: number; horde?: number } {
-  const tier = gateOrder(town).indexOf(gate) + 1;
+  const tier = (placeTier(town.world, gate) ?? -1) + 1;
   if (besieged(town)) {
     const children = tier ? siegeHordes.children + siegeHordes.childrenPerTier * (tier - 1) : 0;
     return { tier, level: tier, partySize: children, children, horde: tier ? siegeHordes.children + siegeHordes.hordePerTier * (tier - 1) : 0 };
@@ -207,6 +209,29 @@ export function attackDungeon(town: AttackTown, p: Person, gate: number, dt: num
   if (town.time < p.ready) return town.engage(p);
   town.engage(p);
   beginSwing(town, p, { gate }, shoots(p));
+}
+/** The hostile places that may be attacked whose stones lie within `reach` of `at`, nearest first, with the nearest stone. */
+export function stonesAround(town: TownState, at: Point, reach: number): { gate: number; wall: Point }[] {
+  const found: { gate: number; wall: Point; gap: number }[] = [];
+  town.world.dungeons().forEach((site, gate) => {
+    const wall = new Footprint(gateCenter(site), 1).closestPoint(at),
+      gap = distance(wall, at);
+    if (gap <= reach && !dungeonAttackProblem(town, gate)) found.push({ gate, wall, gap });
+  });
+  return found.sort((a, b) => a.gap - b.gap || a.gate - b.gate).map(({ gate, wall }) => ({ gate, wall }));
+}
+/** The nearest of `stonesAround`, or null. */
+export const stonesWithin = (town: TownState, at: Point, reach: number): { gate: number; wall: Point } | null =>
+  stonesAround(town, at, reach)[0] ?? null;
+/** One of a posted line strikes a hostile place's stones within its reach where it stands. True while there are any. */
+export function strikeStonesInReach(town: AttackTown, p: Person): boolean {
+  const near = stonesWithin(town, p.position, reachOf(p));
+  if (!near) return false;
+  if (!p.swing && town.time >= p.ready) {
+    town.engage(p);
+    beginSwing(town, p, { gate: near.gate }, shoots(p));
+  }
+  return true;
 }
 /** A swing at a hostile place's stones lands on its contact if they are still within reach (`swing.ts`). */
 export function landOnDungeon(town: AttackTown, p: Person, gate: number): boolean {

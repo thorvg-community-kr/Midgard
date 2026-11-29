@@ -19,16 +19,21 @@ function field(): { town: Town; children: Person[]; raider: ReturnType<Town['mon
   setShare(town, 0);
   return { town, children, raider };
 }
-const run = (town: Town, seconds: number) => {
-  for (let tick = 0; tick < seconds * 60; ++tick) town.advance(1 / 60, 1 / 60);
+const run = (town: Town, seconds: number, each?: () => void) => {
+  for (let tick = 0; tick < seconds * 60; ++tick) {
+    town.advance(1 / 60, 1 / 60);
+    each?.();
+  }
 };
 
 describe('a tree child recognises a foe within the common range', () => {
   it('keeps to what it does while a raider stands beyond it, and fights one within it', () => {
     const { town, children, raider } = field();
     const unit = children[0];
-    // The common range is 1.25 times the longest bow's reach and a plain foe's body: under five tiles.
-    raider.position = town.grid.nearestWalkable(point(unit.position.x + 6.5, unit.position.y));
+    // The common range is 1.25 times the longest bow's reach and a plain foe's body: under five tiles. The raider
+    // stands six and a half tiles beyond the nearest of them.
+    const east = Math.max(...children.map((p) => p.position.x));
+    raider.position = town.grid.nearestWalkable(point(east + 6.5, unit.position.y));
     raider.path = [];
     run(town, 0.2);
     expect(unit.activity).not.toBe(Activity.Fighting);
@@ -40,17 +45,17 @@ describe('a tree child recognises a foe within the common range', () => {
   });
 });
 
-describe('a monster notices someone only within its bite', () => {
-  it('goes on its way past a tree child a few tiles beside it', () => {
+describe('a raider of the stream', () => {
+  it('takes up a tree child within the common range', () => {
+    // The user: "The problem is that the enemies try to attack only the seat, too much."
     const { town, children, raider } = field();
     const unit = children[0];
     unit.position = town.grid.nearestWalkable(point(raider.position.x, raider.position.y + 2.5));
     unit.path = [];
-    // Held where it stands, the unit goes for nothing; only the monster's own notice is watched.
+    // Held where it stands, the unit goes for nothing; only the raider's own notice is watched.
     unit.holding = true;
-    run(town, 1);
-    expect(distance(raider.position, unit.position)).toBeGreaterThan(2);
-    expect(unit.activity).not.toBe(Activity.Fighting);
+    run(town, 2);
+    expect(distance(raider.position, unit.position)).toBeLessThan(1);
   });
 });
 
@@ -108,18 +113,20 @@ describe('a band in a fight', () => {
 });
 
 describe('a tree child at work', () => {
-  it('struck by a lone raider, runs to the band, which kills it, and lives', () => {
-    const town = createCombatTown({ ...presetSetup('first-one'), children: 8, gear: { 'flint-sword': 6 } }),
-      odin = odinOf(town)!,
-      raider = town.monsters()[0];
-    setShare(town, 0.75);
-    const worker = town.folk.find((p) => isSprout(p) && !town.band.has(p.id))!;
-    worker.position = town.grid.nearestWalkable(point(odin.position.x, odin.position.y + 7));
-    worker.path = [];
-    raider.position = town.grid.nearestWalkable(point(worker.position.x + 0.6, worker.position.y));
+  it('fights a lone raider that comes within the common range with the tool it holds, beside the others', () => {
+    // The user: "Workers: don't just step aside; make them fight, by the same rule."
+    const town = createCombatTown({ ...presetSetup('first-one'), children: 4, gear: {}, odin: false }),
+      raider = town.monsters()[0],
+      workers = town.folk.filter(isSprout);
+    setShare(town, 0);
+    const at = workers[0].position;
+    raider.position = town.grid.nearestWalkable(point(at.x + 3, at.y));
     raider.path = [];
-    run(town, 26);
+    let fought = false;
+    run(town, 30, () => {
+      fought ||= workers.some((p) => p.activity === Activity.Fighting);
+    });
+    expect(fought).toBe(true);
     expect(raider.health).toBeLessThanOrEqual(0);
-    expect(worker.health).toBeGreaterThan(0);
   });
 });

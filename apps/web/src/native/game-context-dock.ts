@@ -1,5 +1,7 @@
 import { playingOdin } from './odin-controls';
 import { panelBeside, restTile, type ArcSlot } from './odin-arc';
+import { bottomSheet, draggingPanel, forgetPanel, noteSheet, panelHeader, placedPanel } from './panel-places';
+import { actionButton } from './hud-actions';
 import { Rect, board, setTransform } from '../../../../packages/native-ui/src';
 import { Tool } from '../../../../packages/engine/src/game-tools';
 import { f32 as f, clamp } from '../../../../packages/engine/src/numeric';
@@ -66,7 +68,7 @@ export function updateContextDock(this: GameHudApp, width: number, height: numbe
   } else if (next === DockView.Inspector) {
     const building = this.town.building(this.selected),
       crafting = !!building?.built() && isCraftStation(building.kind);
-    target.w = Math.min(this.touchMode ? 360 : 460, f(width - 24));
+    target.w = this.touchMode ? f(width - 16) : Math.min(460, f(width - 24));
     target.h = Math.min(this.inspector(new Rect(0, 0, target.w, 0), false), inspectorHeightLimit(height, crafting));
     key += ':' + this.selected;
   } else if (next === DockView.Placement) {
@@ -77,9 +79,12 @@ export function updateContextDock(this: GameHudApp, width: number, height: numbe
     // Nothing open: the last panel folds back into the tile it came from.
     if (odin) target = restTile(this, originSlot(this.dockView));
     else target = new Rect(f(width / 2), height - 12, 0, 0);
+  } else if (odin && this.touchMode && next !== DockView.Placement) {
+    // On touch the build menu and a building's panel are a sheet along the foot of the screen.
+    target = bottomSheet(width, height, target.h);
   } else if (odin) {
-    // A panel opens beside Odin's arc, never at the foot of the screen.
-    const at = panelBeside(this, target.w, target.h);
+    // A panel opens beside Odin's arc, never at the foot of the screen, unless the player has moved it elsewhere.
+    const at = placedPanel(this, movable(next), panelBeside(this, target.w, target.h), width, height);
     target.x = at.x;
     target.y = at.y;
   } else {
@@ -109,6 +114,12 @@ export function updateContextDock(this: GameHudApp, width: number, height: numbe
       this.dockFrom = copy(this.dockBounds);
       this.dockStarted = now;
     } else {
+      this.dockFrom = copy(target);
+      this.dockStarted = -1;
+    }
+    // A window the player closes opens beside the arc again; one being dragged follows the pointer at once.
+    if (key !== this.dockKey && this.dockView !== next) forgetPanel(this, movable(this.dockView));
+    if (draggingPanel(this, movable(next))) {
       this.dockFrom = copy(target);
       this.dockStarted = -1;
     }
@@ -145,13 +156,17 @@ export function renderDockContent(this: GameHudApp, panel: Rect): void {
       break;
   }
 }
+/** The name a window keeps the place the player moved it to under. */
+const movable = (view: DockView): string => `dock/${DockView[view]}`;
 /** The tile of the arc a panel opens out of and folds back into. */
 function originSlot(view: DockView): ArcSlot {
   return view === DockView.Inspector ? 'act' : 'build';
 }
 /** The panel beside the arc while one is open or folding. */
 export function taskbar(this: GameHudApp, _width: number, _height: number): void {
-  const c = this.context;
+  const c = this.context,
+    sheet = this.touchMode && (this.dockView === DockView.Build || this.dockView === DockView.Inspector);
+  noteSheet(this, sheet ? this.dockTarget : null);
   if (this.dockView === DockView.Arc && this.dockProgress === 1) {
     this.dockContent?.dispose();
     this.dockContent = null;
@@ -159,6 +174,9 @@ export function taskbar(this: GameHudApp, _width: number, _height: number): void
   }
   board(c, this.dockBounds);
   c.control('context-dock', this.dockBounds, () => {}, true, false);
+  // The build menu and a building's panel are windows: moved by their header, closed by their mark.
+  const window = this.dockView === DockView.Build || this.dockView === DockView.Inspector;
+  if (window && playingOdin(this) && !this.touchMode) panelHeader(c, this, movable(this.dockView), this.dockBounds, this.touchMode ? 48 : 36);
   const layer = c.layer(this.dockBounds.inset(1), () => {
     if (this.dockGhost && this.dockProgress < f(0.55)) {
       c.add(this.dockGhost);
@@ -196,5 +214,13 @@ export function taskbar(this: GameHudApp, _width: number, _height: number): void
   // previous-frame snapshot for the same transition instead of retaining a borrowed wrapper.
   this.dockContent?.dispose();
   this.dockContent = layer?.duplicate() ?? null;
-
+  if (window) {
+    const size = this.touchMode ? 44 : 28,
+      r = this.dockBounds,
+      mark = new Rect(r.x + r.w - size - 6, r.y + 5, size, size);
+    actionButton(c, 'panel-close', mark, 'close', 'Close', () => {
+      if (this.dockView === DockView.Build) this.dismissBuildDrawer();
+      else this.selected = -1;
+    }, false, true, false);
+  }
 }

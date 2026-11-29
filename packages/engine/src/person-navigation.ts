@@ -1,4 +1,8 @@
+import { makeRoom } from './child-walking';
 import { siteRingSpot } from './site-ring';
+import { isOdin } from './odin-identity';
+import { ownStand } from './odin-on-his-own';
+import { gapTo } from './odin-act';
 import { isTreeBorn } from './sprout-rules';
 import { Terrain } from './world-types';
 import { walkSpeed } from './walk-paths';
@@ -8,6 +12,7 @@ import type { Building } from './town-models';
 import { Activity, type Person } from './person';
 import { footBounds, footBoxesOverlap, footSeparation, footSegmentBlockedBy } from './person-collision';
 import { add, sub, scale, point, normalized, distance, Footprint, closestOnSegment, type Point } from './geometry';
+import { activeWorkStroke } from './work-stroke';
 
 /** A miner can reach a blocked basalt face from either mouth of the pass. */
 export function approachBasalt(town: Pick<Town, 'world' | 'grid' | 'walkTo'>, p: Person, foot: Point): boolean {
@@ -57,8 +62,7 @@ export function arrivalSpot(town: TownState, person: Person, next: Point): Point
   return person.position;
 }
 
-// Apply simultaneous lateral nudges after walking. They do not re-plan paths,
-// reverse forward progress, push through walls, or move a worker off a work target.
+// Reserve a way around neighbours for the next footstep. A child at work or in a swing stays planted.
 export function separatePeople(town: TownState, dt: number): void {
   const people = town.folk.filter(
     (p) =>
@@ -67,16 +71,18 @@ export function separatePeople(town: TownState, dt: number): void {
       !p.crossingDoorway() &&
       p.activity !== Activity.Leaving,
   );
-  // One in the middle of a swing stands its ground: others step round it (`swing.ts`).
+  // Committed swings and tool strokes plant the worker's feet while others walk around them.
   const movable = (p: Person) =>
-    !(p.swing && town.time < p.swing.end - 1e-6) && (p.moving() || (!p.ordered && (p.activity === Activity.Idle || p.activity === Activity.Holding)));
+    !(p.swing && town.time < p.swing.end - 1e-6) && !activeWorkStroke(p, town.time) &&
+    (p.moving() || (!isTreeBorn(p) && !p.ordered && (p.activity === Activity.Idle || p.activity === Activity.Holding)));
+  const moves = people.map(movable);
+  if (!moves.some(Boolean)) return;
   const shifts = people.map(() => point()),
     limits = people.map(() => 0.4);
   // Only neighbours can touch: people are sorted into cells wider than any pair's reach, and each is tried
   // against the later ones of the cells round it, in the order of the list, as the pair-by-pair loop did.
-  const moves = people.map(movable),
-    // The farthest two can be and still matter: shoulder room on the march, or the next footfalls of the fastest walker.
-    cell = Math.max(standingRoom, walkSpeed.paved * Math.max(0, dt) * 2 + footBounds.halfX * 4) + 0.1,
+  // The farthest two can be and still matter: shoulder room on the march, or the next footfalls of the fastest walker.
+  const cell = Math.max(standingRoom, walkSpeed.paved * Math.max(0, dt) * 2 + footBounds.halfX * 4) + 0.1,
     cells = new Map<number, number[]>(),
     column = people.map((p) => Math.floor(p.position.x / cell)),
     row = people.map((p) => Math.floor(p.position.y / cell)),
@@ -173,7 +179,9 @@ export function separatePeople(town: TownState, dt: number): void {
         distance(at, p.path[0]) > distance(p.position, p.path[0]) + 0.03)
     )
       continue;
-    p.position = at;
+    if (isTreeBorn(p)) {
+      if (dt > 0) makeRoom(p, offset.x / dt, offset.y / dt, town.time);
+    } else p.position = at;
   }
 }
 
@@ -292,6 +300,9 @@ export function buildingWorkSpot(
   person: Person,
   building: Building,
 ) {
+  // Odin on his own builds from where he stands while the site lies within his reach.
+  const stand = isOdin(person) ? ownStand(town, person, 'build', gapTo(building, person.position)) : null;
+  if (stand) return stand;
   // Tree children stand round a site's whole outline (`site-ring.ts`).
   if (isTreeBorn(person) && (person.task === Activity.Building || person.activity === Activity.Building) && (!building.built() || building.health < 1)) { const spot = siteRingSpot(town, person, building); if (spot) return spot; }
   const crew = town.folk.filter(

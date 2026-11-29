@@ -57,10 +57,13 @@ export function workImpactBetween(
 export function hammerContact(town: TownState, p: Person, dt: number, wall?: Point): void {
   const contact = workImpactBetween(workElapsed(town.time - dt, p.id), workElapsed(town.time, p.id), hammerTiming);
   if (contact === null) return;
+  emitHammerContact(town, p, contact - workElapsed(0, p.id), p.activity === Activity.Roadwork, wall);
+}
+
+export function emitHammerContact(town: TownState, p: Person, at: number, road: boolean, wall?: Point): void {
   town.timberEvents.push({
     serial: town.nextTreeEvent++, kind: TreeWorkKind.Hammer, person: p.id,
     cell: Math.floor(p.position.y) * town.world.width() + Math.floor(p.position.x),
-    index: 0, worker: { ...p.position }, at: contact - workElapsed(0, p.id), wall,
-    road: p.activity === Activity.Roadwork || undefined,
+    index: 0, worker: { ...p.position }, at, wall, road: road || undefined,
   });
 }

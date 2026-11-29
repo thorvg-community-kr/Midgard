@@ -17,8 +17,7 @@ import { glideTo, inView, stepGlide, type CameraGlide } from './camera-glide';
 import { guidePreferences } from './guide-preferences';
 import { noticesKept, type NoticeRecord } from './notice-toast';
 
-/** As long as the quest ribbon lies on the panel (`questRules.ribbon`). */
-const questRibbonSeconds = 2.6;
+import { firstRoadDeed } from '../../../../packages/engine/src/level-up';
 import { guideMoment, guideMoments, type GuideMoment, type GuideScan, type GuideSpot } from './guide-moments';
 
 export const guideRules = {
@@ -79,8 +78,6 @@ export class GuideState {
 export type GuideApp = Pick<
   GameAppState,
   | 'town'
-  | 'questDone'
-  | 'questPulseAt'
   | 'camera'
   | 'viewWidth'
   | 'viewHeight'
@@ -259,7 +256,7 @@ export function guideShow(app: GuideApp, entry: GuideEntry): void {
 function fire(app: GuideApp, moment: GuideMoment, spot: GuideSpot, now: number): void {
   const s = app.guide,
     town = app.town;
-  town.told.push(moment.key);
+  if (!town.told.includes(moment.key)) town.told.push(moment.key);
   const entry: GuideEntry = {
     key: moment.key,
     day: town.days + 1,
@@ -297,6 +294,8 @@ export function guideFrame(app: GuideApp): void {
   }
   const told = new Set(town.told),
     scan = scanOf(app, told);
+  // The engine records the first laid road immediately, even between interface frames.
+  if (told.has(firstRoadDeed) && !s.log.some(entry => entry.key === firstRoadDeed)) told.delete(firstRoadDeed);
   for (const moment of guideMoments) {
     if (told.has(moment.key)) continue;
     const spot = moment.spot(scan);
@@ -305,15 +304,6 @@ export function guideFrame(app: GuideApp): void {
   settle(app, scan);
   if (s.card && s.drawnAt < s.frameAt) s.card.until += now - s.frameAt;
   if (s.card && now >= s.card.until) s.card = null;
-  // A fulfilled quest has the screen to itself while its ribbon lies on the panel.
-  if (app.questDone && app.questPulseAt >= 0 && now - app.questPulseAt < questRibbonSeconds + 0.4) {
-    s.quietUntil = app.questPulseAt + questRibbonSeconds + 0.4;
-    // A card the same moment opened a breath earlier steps back behind the ribbon.
-    if (s.card && now - (s.card.until - guideRules.cardSeconds) < 1.5) {
-      s.queue.unshift(s.card.entry);
-      s.card = null;
-    }
-  }
   const next = !s.card && now >= s.quietUntil && guidePreferences().cards && !held(app) ? s.queue.shift() : undefined;
   if (next) {
     next.seen = true;
@@ -335,13 +325,11 @@ export function unlockOf(entry: GuideEntry): Tool | null {
   return entry.key.startsWith(unlockPrefix) ? Number(entry.key.slice(unlockPrefix.length)) : null;
 }
 /**
- * A building has just come into the build menu: the Log keeps a line of it and the menu marks it New, so the
- * screen stays with the quest that brought it. False when cards are switched off: a notice names it then.
+ * A building has just come into the build menu: the Log keeps a line of it and the menu marks it New, with no card.
+ * False when cards are switched off: a notice names it then.
  */
 export function announceUnlock(app: Pick<GuideApp, 'guide' | 'town'>, tool: Tool, name: string): boolean {
   if (!guidePreferences().cards) return false;
-  // The road quest opens with the camp and gives the drawing instruction.
-  if (tool === Tool.Road) return true;
   const s = app.guide;
   s.notices.push({ text: `Unlocked: ${name}`, kind: 'good', day: app.town.days + 1, after: s.log.length });
   if (s.notices.length > noticesKept) s.notices.splice(0, s.notices.length - noticesKept);

@@ -1,25 +1,20 @@
 // How a follower of Odin's crowd moves to its place: steered, not stepped. Its place is laid out a few times a
 // second; walked to as a goal, the follower would hurry, arrive, stand, and set off again at the next layout, the
-// stutter of a crowd that follows. Steered, it walks with Odin's own velocity and eases toward where its place is
-// by now, so its speed and heading change smoothly and it never stops while he walks.
+// stutter of a crowd that follows. Steered, it leads by Odin's velocity and eases toward its moving place, within
+// the child's own pace. A follower farther from its place has room to hurry.
 import { distance, point, type Point } from './geometry';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
-import type { Band } from './odin-band-state';
+import { hurryForGap, type Band } from './odin-band-state';
 import type { WalkGrid } from './walk-paths';
+import { approachPace, endStride, stepVelocity, takeRoom } from './child-walking';
 import { screenPace } from './screen-pace';
 
 export const followRules = {
   /** Per second: how quickly a follower closes the gap to its place. */
   gain: 2.2,
-  /** Per second: how quickly a follower's velocity takes up the one it wants (its inertia). */
-  ease: 10,
   /** Tiles a place is carried along with Odin since it was laid out, at most. */
   carry: 1.5,
-  /** A follower that has coasted past its place by less than this as Odin stops stays where it is. */
-  overshoot: 0.45,
-  /** A follower this near its place, with Odin standing, has arrived. */
-  settle: 0.03,
   /** Tiles a second under which Odin stands. */
   still: 0.05,
 };
@@ -34,8 +29,8 @@ interface Leader {
 }
 /** Odin's last place and velocity, for the crowd of each town; not saved. */
 const leaders = new WeakMap<object, Leader>();
-/** Each follower's velocity, in tiles a second; not saved, a load starts everyone at rest. */
-const velocities = new WeakMap<Person, Point>();
+/** Followers whose last waypoint is being carried along with Odin. */
+const steering = new WeakSet<Person>();
 
 interface FollowTown {
   time: number;
@@ -65,19 +60,19 @@ function leaderOf(town: FollowTown, odin: Person, dt: number): Leader {
   return leader;
 }
 
-/** Forgets a follower's velocity: a fight, a search or anything but steering has moved them. */
+/** A fight or a detour has taken over the follower's last waypoint. */
 export function stopSteering(p: Person): void {
-  velocities.delete(p);
+  steering.delete(p);
 }
 
 /**
- * Moves a follower going straight to its place by `dt` seconds, at most `fastest` tiles a second. False when steering
- * does not apply (not a straight way to a place, or the step is not clear); then the follower walks as anyone does.
+ * Moves a follower going straight to its place by `dt` seconds, from a base pace before catching up. False when
+ * steering does not apply (not a straight way to a place, or the step is not clear); then it walks as anyone does.
  */
-export function steerFollower(town: FollowTown, p: Person, dt: number, fastest: number): boolean {
+export function steerFollower(town: FollowTown, p: Person, dt: number, pace: number): boolean {
   // Only the one straight leg to the place is steered; a way round, or a place it is not going to, is walked.
-  if (p.path.length !== 1 || dt <= 0 || (!velocities.has(p) && distance(p.path[0], p.goal) > 0.01)) {
-    velocities.delete(p);
+  if (p.path.length !== 1 || dt <= 0 || (!steering.has(p) && distance(p.path[0], p.goal) > 0.01)) {
+    steering.delete(p);
     return false;
   }
   const odin = odinOf(town);
@@ -91,42 +86,37 @@ export function steerFollower(town: FollowTown, p: Person, dt: number, fastest: 
     // A trailing place was laid out where Odin was a moment ago; it has gone on with him since.
     carried = band.streaming && !band.posted ? point(odin.position.x - leader.anchor.x, odin.position.y - leader.anchor.y) : point(),
     aim = Math.hypot(carried.x, carried.y) < followRules.carry ? point(place.x + carried.x, place.y + carried.y) : { ...place };
-  let want = walking
-    ? point(velocity0.x + (aim.x - p.position.x) * followRules.gain, velocity0.y + (aim.y - p.position.y) * followRules.gain)
-    : point((aim.x - p.position.x) * followRules.gain, (aim.y - p.position.y) * followRules.gain);
-  // As Odin does, a follower goes as fast up and down the screen as across it.
-  const wanted = Math.hypot(want.x, want.y),
-    most = fastest * screenPace(want);
-  if (wanted > most) want = point((want.x * most) / wanted, (want.y * most) / wanted);
-  const was = velocities.get(p) ?? point(),
-    take = Math.min(1, followRules.ease * dt),
-    velocity: Point = point(was.x + (want.x - was.x) * take, was.y + (want.y - was.y) * take),
-    next = point(p.position.x + velocity.x * dt, p.position.y + velocity.y * dt);
-  // Coasting past the place as he stops, a follower stops where it is instead of turning back for a hair.
-  const past = (aim.x - p.position.x) * was.x + (aim.y - p.position.y) * was.y < 0;
-  if (!walking && past && distance(p.position, aim) <= followRules.overshoot) {
-    p.path = [];
-    velocities.delete(p);
-    return true;
-  }
-  if (!walking && distance(next, aim) <= followRules.settle) {
-    // Arrived while he stands: the last hair is a step onto the place.
+  const dx = aim.x - p.position.x, dy = aim.y - p.position.y, gap = Math.hypot(dx, dy);
+  // The gap to the moving place stays continuous between formation layouts.
+  const fastest = pace * hurryForGap(gap);
+  const ceiling = fastest * screenPace(gap ? { x: dx, y: dy } : velocity0);
+  const speed = approachPace(gap, ceiling, dt);
+  const room = takeRoom(p, town.time, dt);
+  let vx = walking ? velocity0.x + dx * followRules.gain : dx * speed / (gap || 1);
+  let vy = walking ? velocity0.y + dy * followRules.gain : dy * speed / (gap || 1);
+  vx += room?.x ?? 0; vy += room?.y ?? 0;
+  const wanted = Math.hypot(vx, vy), most = fastest * screenPace({ x: vx, y: vy });
+  if (wanted > most) { vx *= most / wanted; vy *= most / wanted; }
+  const velocity = stepVelocity(p, vx, vy, most, dt, town.time);
+  const next = point(p.position.x + velocity.x * dt, p.position.y + velocity.y * dt);
+  if (!walking && (gap < .002 || (velocity.x * dx + velocity.y * dy) * dt >= gap * gap)) {
     if (!town.grid.walkable(aim) || !town.grid.clear(p.position, aim, Infinity, true)) return fail(p, place);
     p.position = aim;
     p.path = [];
-    velocities.delete(p);
+    endStride(p);
+    steering.delete(p);
     return true;
   }
   if (!town.grid.walkable(next) || !town.grid.clear(p.position, next, Infinity, true) || !town.grid.clear(next, aim, Infinity, true))
     return fail(p, place);
   p.position = next;
   p.path[0] = aim;
-  velocities.set(p, velocity);
+  steering.add(p);
   return true;
 }
 /** Steering gives up: the follower walks to the place as laid out. */
 function fail(p: Person, place: Point): boolean {
-  velocities.delete(p);
+  steering.delete(p);
   p.path[0] = { ...place };
   return false;
 }

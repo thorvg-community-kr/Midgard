@@ -1133,8 +1133,8 @@ export class SceneApplication implements Application {
     });
   }
   /**
-   * Odin's settings, the other half of the player's difficulty: the mana a Give life costs and a kill gives back, his
-   * mana at most and how fast he gains levels (`setOdinDials`), applied at once.
+   * Odin's settings, the other half of the player's difficulty: the mana a Give life costs, a kill gives back and each
+   * second gives back, his mana at most and how fast he gains levels (`setOdinDials`), applied at once.
    */
   private odinRows(theme: Theme): ((row: Rect) => void)[] {
     const dials = odinDials(),
@@ -1144,12 +1144,15 @@ export class SceneApplication implements Application {
       },
       cost = dials.giveLife ?? manaRules.giveLife,
       perKill = dials.perKill ?? manaRules.perKill,
+      perSecond = dials.perSecond ?? manaRules.perSecond,
       most = dials.most ?? manaRules.most;
     return [
       this.settingStepper(theme, 'odin/give-life', 'Give life costs', odinSteps.giveLife, cost, `${cost} mana`,
         (giveLife) => changed({ giveLife })),
       this.settingStepper(theme, 'odin/kill', 'Mana a kill gives', odinSteps.perKill, perKill, `+${perKill}`,
         (value) => changed({ perKill: value })),
+      this.settingStepper(theme, 'odin/second', 'Mana each second', odinSteps.perSecond, perSecond, `+${perSecond}`,
+        (value) => changed({ perSecond: value })),
       this.settingStepper(theme, 'odin/most', 'Mana at most', odinSteps.most, most, `${most}`, (value) => changed({ most: value })),
       this.settingStepper(theme, 'odin/levels', 'Level pace', odinSteps.levels, dials.levels, `\u00d7${dials.levels}`,
         (levels) => changed({ levels })),
@@ -1174,7 +1177,7 @@ export class SceneApplication implements Application {
         pair(row, 'stream/', ['On', 'Off'], (index) => (index === 0) === dials.stream, (index) => changed({ stream: index === 0 }));
       },
       stepper('gap', 'Between groups', invasionSteps.gap, dials.gap,
-        dials.gap === undefined ? `${siegeRaids.gapFirst} s to ${siegeRaids.gapLeast} s` : `every ${dials.gap} s`, (gap) => changed({ gap })),
+        dials.gap !== undefined ? `every ${dials.gap} s` : siegeRaids.gapFirst === siegeRaids.gapLeast ? `every ${siegeRaids.gapFirst} s` : `${siegeRaids.gapFirst} s to ${siegeRaids.gapLeast} s`, (gap) => changed({ gap })),
       stepper('quiet', 'Longest quiet', invasionSteps.quiet, dials.quiet, dials.quiet ? `at most ${dials.quiet} s` : 'none',
         (quiet) => changed({ quiet })),
       stepper('size', 'Group size', invasionSteps.size, dials.size, `\u00d7${dials.size}`, (size) => changed({ size })),

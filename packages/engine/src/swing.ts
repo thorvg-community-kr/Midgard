@@ -87,7 +87,8 @@ export function swingShape(p: Person): { length: number; contact: number } {
 const swingSpeed = (p: Person): number =>
   isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1;
 export const swingInterval = (p: Person): number => swingRules.interval / swingSpeed(p);
-const ticked = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
+/** Round an authored action offset to the next simulation frame. */
+export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
 const shots = new WeakMap<TownState, Shot[]>();
 const tallies = new WeakMap<TownState, Tally>();
 /** The shots in flight, for the picture. */
@@ -107,8 +108,8 @@ export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate
     start = town.time;
   p.swing = {
     start,
-    contact: start + ticked(length * shape.contact),
-    end: start + ticked(length),
+    contact: start + actionTick(length * shape.contact),
+    end: start + actionTick(length),
     foe: at.foe?.id ?? -1,
     gate: at.gate ?? -1,
     ally: at.ally?.id,
@@ -153,7 +154,7 @@ export function withinBlow(p: Person, foe: Monster | null, reach: number): foe i
 export function looseShot(town: TownState, p: Person, foe: Monster): void {
   let list = shots.get(town);
   if (!list) shots.set(town, (list = []));
-  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, loosed: town.time, lands: town.time + ticked(shotFlight(p.position, foe.position)) });
+  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, loosed: town.time, lands: town.time + actionTick(shotFlight(p.position, foe.position)) });
 }
 /** Lands the shots whose flight is over: on their mark wherever it now stands, while it lives and is out. */
 export function landShots(town: SwingTown): void {

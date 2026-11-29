@@ -1,4 +1,6 @@
 import { dungeonAttackProblem, targetedDungeon } from './dungeon-siege';
+import { ownStand } from './odin-on-his-own';
+import { gapTo } from './odin-act';
 import { isOdin } from './odin-identity';
 // Explicit resident commands. Absolute order timers remain double precision.
 import { TownState } from './town-state';
@@ -234,7 +236,9 @@ export function orderHarvest(this: OrderTown, ids: number[], cell: number, kind:
       )
     )
       continue;
-    const reachable = basalt
+    const reachable = isOdin(p) && ownStand(this, p, stone ? 'mine' : 'fell', distance(p.position, foot))
+      ? true
+      : basalt
       ? approachBasalt(this, p, foot)
       : this.walkTo(p, this.grid.nearestWalkable(add(foot, point(-0.18, 0.18))));
     if (!reachable) continue;
@@ -252,7 +256,9 @@ export function orderBuild(this: OrderTown, ids: number[], id: number): boolean 
   let any = false;
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
-    if (!this.walkTo(p, place.door())) continue;
+    // Odin on his own builds from where he stands when the site lies within his reach.
+    const stand = isOdin(p) ? ownStand(this, p, 'build', gapTo(place, p.position)) : null;
+    if (!this.walkTo(p, stand ?? place.door())) continue;
     this.setOrder(p, Activity.Building, id);
     any = true;
     // Nobody walks to a site with nothing to build with: they set out for what it lacks from where they stand.
@@ -263,7 +269,7 @@ export function orderBuild(this: OrderTown, ids: number[], id: number): boolean 
     }
     // A click first brings the resident to the site. Supply gathering starts
     // only after arrival; it must not silently redirect the initial command.
-    p.goal = place.door(); p.approachingOrder = true; p.activity = Activity.Moving;
+    p.goal = stand ?? place.door(); p.approachingOrder = true; p.activity = Activity.Moving;
     if (!p.moving()) this.arrive(p);
   }
   return any;

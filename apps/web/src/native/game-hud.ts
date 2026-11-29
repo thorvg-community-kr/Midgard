@@ -44,12 +44,12 @@ import {
   type InspectorRows,
 } from './game-progress-hud';
 import { clearRows } from './clear-order-hud';
-import { speedPanelBounds, topBarSize, touchHudTop, touchPlacementHeight } from './mobile-layout';
+import { topBarSize, touchHudTop, touchPlacementHeight } from './mobile-layout';
 import { combatOverlays } from './game-combat-hud';
 import { guideHud } from './game-guide-panel';
 import { debugReadout } from './debug-readout';
 import { roomOfHome } from '../../../../packages/engine/src/sprouts';
-import { buildingSets } from '../../../../packages/engine/src/building-sets';
+import { buildingSets, setForTool } from '../../../../packages/engine/src/building-sets';
 const tools = toolInfo;
 /** Every group, in page order: a group's page number never changes while the settlement grows. */
 export function buildGroups(_town: Town): BuildGroup[] {
@@ -82,9 +82,7 @@ export function openGroups(town: Town): { group: BuildGroup; page: number }[] {
 export function setBuildPage(town: Town, setId: string): { page: number; tool: Tool | null } {
   const set = buildingSets.find((entry) => entry.id === setId);
   if (!set) return { page: 0, tool: null };
-  const tools = set.structures.flatMap((kind) =>
-    buildMenuGroups.flatMap((group) => group.tools.filter((tool) => toolStructure(tool) === kind && toolAvailable(town, tool))),
-  );
+  const tools = buildMenuGroups.flatMap(group => group.tools.filter(tool => setForTool(tool) === set && toolAvailable(town, tool)));
   if (tools.length === 1) return { page: 0, tool: tools[0] };
   const page = openGroups(town).find(({ group }) => tools.length > 0 && group.tools.includes(tools[0]))?.page ?? 0;
   return { page, tool: null };
@@ -118,11 +116,6 @@ export function hud(this: GameHudApp, width: number, height: number): void {
     ? touchHudTop(width, this.timeExpanded) + topBarSize(true) + 8
     : f32(this.skyBounds.y + this.skyBounds.h + 8);
   noticeToast(this, width, height, guided ? 28 : 0, right, ceiling);
-  const questTop = this.touchMode
-    ? touchHudTop(width, this.timeExpanded)
-    : speedPanelBounds(width, false).below ? 104 : 64;
-  const overDock = this.touchMode && height < 500 && this.mobileQuestsExpanded;
-  if (!overDock) this.objectives(width, height, questTop);
   this.timeControls(width);
   this.campSupplies(width, height);
   this.calendarDetails(width);
@@ -132,7 +125,6 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   this.taskbar(width, height);
   // The inventory is a window of its own, over the world, whatever the dock shows (`inventory-window.ts`).
   inventoryWindow(this, width, height);
-  if (overDock) this.objectives(width, height, questTop);
   debugReadout(this);
   guideHud(this, width, height);
   perkCards(this, width, height);
@@ -326,8 +318,9 @@ export function buildMenuBounds(this: GameHudApp, width: number, height: number)
     page = shownPage(this.town, clamp(this.globalCard, 0, groups.length)),
     count = Math.max(1, page === 0 ? openGroups(this.town).length : openTools(this.town, groups[f32(page - 1)]).length),
     cell = page === 0 ? groupCell(count) : 86,
-    // Beside Odin's arc the menu stays narrow: more rows rather than a wide board.
-    available = Math.max(160, Math.min(f32(width - 24), this.touchMode ? 366 : 380)),
+    // Beside Odin's arc the menu stays narrow: more rows rather than a wide board; on touch it is a sheet as wide as
+    // the screen.
+    available = this.touchMode ? Math.max(160, f32(width - 16)) : Math.max(160, Math.min(f32(width - 24), 380)),
     columns = Math.max(1, Math.min(count, Math.trunc(f32(f32(available - 18) / f32(cell + 6))))),
     w = Math.min(available, Math.max(244, f32(f32(f32(columns * cell) + f32(f32(columns - 1) * 6)) + 24))),
     rows = Math.trunc(f32(f32(f32(count + columns) - 1) / columns)),

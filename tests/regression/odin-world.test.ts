@@ -152,7 +152,7 @@ describe('Odin in the settlement world', () => {
       map = t.world,
       base = map.camp();
     const gates = map.sites.filter(sealable);
-    expect(gates.length).toBe(8);
+    expect(gates.length).toBe(4);
     const sectors = new Set(
       gates.map((g) =>
         Math.floor((Math.atan2(g.origin.y - base.y, g.origin.x - base.x) + Math.PI) / (Math.PI / 3)),

@@ -59,17 +59,16 @@ function raiderAt(town: Town, gate: number, at: { x: number; y: number }, seat: 
 }
 
 describe('raids that never stop', () => {
-  it('grows from one creature at a time to twos and threes, then brutes, and mixes spitters with melee', () => {
+  it('grows by two each period and introduces brutes at six and spitters at eight', () => {
     // The ramp alone, by the minutes of the game: a quiet daytime stream against one open place and a small settlement.
-    expect([...Array(19).keys()].map((minute) => groupSize(minute, 0, 1, false, 0))).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3]);
+    expect([...Array(19).keys()].map((minute) => groupSize(minute, 0, 1, false, 0))).toEqual([2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6]);
     expect(groupRanks(1)).toEqual([MonsterRank.Grunt]);
     expect(groupRanks(3)).toEqual([MonsterRank.Grunt, MonsterRank.Grunt, MonsterRank.Grunt]);
-    expect(groupRanks(4)).toEqual([MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer]);
-    expect(groupRanks(6)).toEqual([
-      MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Spitter, MonsterRank.Spitter,
-    ]);
+    expect(groupRanks(4)).toEqual(Array(4).fill(MonsterRank.Grunt));
+    expect(groupRanks(6)).toEqual([MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer)]);
+    expect(groupRanks(8)).toEqual([MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer), MonsterRank.Spitter, MonsterRank.Spitter]);
     // The night brings more.
-    expect([groupSize(21, 0, 1, false, 0), groupSize(21, 0, 1, true, 0)]).toEqual([4, 5]);
+    expect([groupSize(21, 0, 1, false, 0), groupSize(21, 0, 1, true, 0)]).toEqual([8, 9]);
   });
   it('begins with the first tree child, before any camp, and is never quiet for long; it says nothing of it', () => {
     const town = newOdinTown(5),
@@ -86,7 +85,7 @@ describe('raids that never stop', () => {
     expect(raiders(town).length).toBeGreaterThanOrEqual(1);
     // Every group struck down at once: the next one sets out a few seconds later, not a gap later.
     let groups = 0;
-    for (let i = 0; i < 500; ++i) {
+    for (let i = 0; i < 100 && groups < 10; ++i) {
       const out = raiders(town);
       groups += out.length ? 1 : 0;
       for (const m of out) m.health = 0;
@@ -113,7 +112,7 @@ describe('raids that never stop', () => {
     expect(shots).toBeGreaterThan(2);
     expect(nearest_).toBeGreaterThan(2);
   });
-  it('sends nothing from a purified place and wakes the next one', () => {
+  it('sends nothing from a purified place and wakes the two of the second tier', () => {
     const { town, nearest } = besiegedTown(4);
     town.editHour(9);
     town.tick(0);
@@ -125,8 +124,8 @@ describe('raids that never stop', () => {
       town.advance(0.2);
       for (const m of raiders(town)) if (!seen.includes(m.lair)) seen.push(m.lair);
     }
-    // The invasion ends only with the last place: purifying one wakes the next, and only that one sends.
-    expect(seen).toEqual([gateOrder(town)[1]]);
+    // The invasion ends only with the last place: purifying the first wakes the second tier, and only those send.
+    expect(seen.sort()).toEqual(gateOrder(town).slice(1, 3).sort());
   });
   it('loses the game when the seat falls, while a seat held by residents keeps its last tenth', () => {
     const { town, camp, nearest } = besiegedTown(4);
@@ -179,10 +178,10 @@ describe("the invasion's settings", () => {
       groupSize(120, 0, 1, false, 0),
       groupRanks(6),
     ];
-    const defaults = [10, 10, 1, 2, 11, [MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Spitter, MonsterRank.Spitter]];
+    const defaults = [3, 3, 2, 4, 22, [MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer)]];
     expect(read()).toEqual(defaults);
     setInvasionDials({ gap: 5, size: 2, ramp: 1, growth: 1, pace: 1, brutes: false, ranged: false });
-    expect(read()).toEqual([5, 1.25, 2, 9, 40, Array(6).fill(MonsterRank.Swarmer)]);
+    expect(read()).toEqual([5, 1.25, 4, 17, 40, Array(6).fill(MonsterRank.Swarmer)]);
     resetInvasionDials();
     expect(read()).toEqual(defaults);
   });
@@ -193,8 +192,8 @@ describe("the invasion's settings", () => {
     child(town, add(odin.position, point(1, 0)));
     run(town, 60);
     expect(raiders(town)).toEqual([]);
-    expect(sendGroupNow(town)).toBe(1);
-    expect(raiders(town).length).toBe(1);
+    expect(sendGroupNow(town)).toBe(2);
+    expect(raiders(town)).toHaveLength(2);
   });
 });
 

@@ -41,6 +41,8 @@ export class Band {
   places = new Map<number, Point>();
   /** When the places were last laid out. */
   laidAt = -Infinity;
+  /** Followers who went for a hostile place's stones of themselves, not by Act's focus. Not saved. */
+  stones = new Set<number>();
   /** When a member cut off from the way may next look for a way of their own. */
   searchAt = new Map<number, number>();
   private known: number[] | null = null;
@@ -61,8 +63,9 @@ export class Band {
 }
 /** A follower left behind runs, up to this many times their pace, so the crowd keeps up with Odin. */
 export const hurry = 2.2;
+export const hurryForGap = (gap: number): number => 1 + (hurry - 1) * Math.max(0, Math.min(1, (gap - 0.1) / 0.5));
 /** How much faster than their pace a follower walks who is behind their place in the crowd. */
 export function followerHurry(band: Band, p: Person): number {
   if (!p.ordered || p.task !== Activity.Moving || p.activity !== Activity.Moving || !band.follows(p.id)) return 1;
-  return 1 + (hurry - 1) * Math.max(0, Math.min(1, (distance(p.position, p.goal) - 0.1) / 0.5));
+  return hurryForGap(distance(p.position, p.goal));
 }

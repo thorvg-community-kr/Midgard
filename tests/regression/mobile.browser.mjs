@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 import { chromium } from '@playwright/test';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -30,7 +31,7 @@ try {
       },
     ],
   });
-  await server.listen();
+  await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
   for (const [width, height, density] of [
     [390, 844, 3], [844, 390, 1], [360, 740, 2.625], [320, 568, 2], [568, 320, 1],
@@ -63,7 +64,10 @@ try {
           window.mobile.runtime.app.dirty = true;
           window.mobile.labels = [];
           window.mobile.hud = {};
-          window.mobile.runtime.host.render(++window.mobile.frame / 60);
+          const { app, host } = window.mobile.runtime, seconds = ++window.mobile.frame / 60;
+          // Advance every UI and simulation frame. Present the last two for hit geometry and the observed image.
+          if (i >= count - 2) host.render(seconds);
+          else app.render(host.width, host.height, seconds);
         }
       }, count);
     try {
@@ -112,7 +116,7 @@ try {
         const odin = ensureOdin(game.town);
         odin.position = { x: start.x, y: start.y };
         for (let i = 0; i < 2; i++) makeSprout(game.town, treeSpecies(map, Math.floor(start.x) + 3, Math.floor(start.y) + 3, 0), { x: start.x + 3 + i * 0.6, y: start.y + 3 });
-        // As if Odin had given a tree life: the quest is now the camp's, with its action.
+        // As if Odin had given a tree life.
         game.town.told.push(firstSproutDeed);
         const center = project(start.x, start.y);
         game.setView(new Camera(center.x, center.y, 1.4));
@@ -210,11 +214,8 @@ try {
           face.x === view.x && face.y === view.y && face.width === view.width && face.height === view.height &&
           getComputedStyle(hud).pointerEvents === 'none' && hud.getAttribute('aria-hidden') === 'true';
       }));
-      await tapControl('objectives-toggle');
-      check('An expanded quest offers its full-size action even on short screens', await page.evaluate(() => {
-        const action = window.mobile.game.context.controls.find(k => k.id.startsWith('quest-action/'));
-        return action?.bounds.h >= 44 && action.bounds.y + action.bounds.h <= innerHeight;
-      }));
+      check('No quest stands on the screen', await page.evaluate(() =>
+        !window.mobile.game.context.controls.some((k) => /^(objectives|quest)/.test(k.id))));
       await tapControl('speed-toggle');
       await tapControl('speed-2x');
       check('The clock changes the live game speed', await page.evaluate(() => window.mobile.game.gameSpeed() === 2));
@@ -229,7 +230,6 @@ try {
       check('The mobile Log is centered above the HUD', journal.x === width / 2 && journal.y === height / 2);
       await page.keyboard.press('Escape');
       await frames();
-      if (await page.evaluate(() => window.mobile.game.mobileQuestsExpanded)) await tapControl('objectives-toggle');
       if (await page.evaluate(() => window.mobile.game.timeExpanded)) await tapControl('speed-toggle');
       if (width === 390) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, mobile: true, deviceScaleFactor: 1 });
@@ -254,10 +254,19 @@ try {
         return ids.includes('odin/act') && ids.includes('odin/arc') && !ids.includes('odin/build');
       }));
       await tapControl('odin/arc');
-      for (const id of ['odin/build', 'odin/inventory', 'odin/rally', 'odin/post', 'odin/share-fewer', 'odin/share-more', 'odin/act', 'odin/arc']) {
+      for (const id of ['odin/build', 'odin/inventory', 'odin/share', 'odin/act', 'odin/arc']) {
+        // Every button a finger's height; Act at least 64 wide as well.
         const r = await button(id), least = id === 'odin/act' ? 64 : 44;
-        check(id + ' is a finger-sized control inside the view', r.w >= least && r.h >= least && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= height);
+        check(id + ' is a finger-sized control inside the view', r.w >= least && r.h >= 44 && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= height);
       }
+      check('On touch no key is shown: no chip, no key in a word, none in the guide', await page.evaluate(async () => {
+        const { guideMoment } = await import('/apps/web/src/native/guide-moments.ts');
+        const { fill } = await import('/apps/web/src/native/guide-moments.ts');
+        const keyed = /^([A-Z]|[1-5]|Q|F1)$|\((?:[A-Z]|[1-5]|F\d|Space|Z, X)\)|WASD|W, A, S, D|press [EQ]\b|^[EQ]  /;
+        const shown = window.mobile.labels.map((l) => String(l.text));
+        const told = ['odin', 'give-life'].flatMap((key) => guideMoment(key).text(window.mobile.game.town, true).map((line) => fill(line)));
+        return ![...shown, ...told].some((text) => keyed.test(text));
+      }));
       check('The arc covers neither Odin nor the top bar', await page.evaluate(async () => {
         const { lastArc, odinBody, odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
         const g = window.mobile.game, arc = lastArc(g), body = odinBody(g, odinFeet(g));
@@ -285,7 +294,9 @@ try {
       check('A thumb pushed on the left half steers Odin that way, faster the farther it is pushed',
         !!half.way && half.push > 0 && half.push < 1 && !!full.way && full.push === undefined && full.way.x > 0);
       const shareBefore = await page.evaluate(() => window.mobile.game.town.band.share);
-      const more = await button('odin/share-more');
+      // The share's slider, pressed toward its far end: more follow.
+      const slider = await button('odin/share'),
+        more = { x: Math.round(slider.x + slider.w / 2 - 6), y: Math.round(slider.y) };
       await touch('touchStart', [[pad.x + 80, pad.y, 0], [more.x, more.y, 1]]);
       // The second thumb is lifted; the joystick's stays down.
       await touch('touchEnd', [[more.x, more.y, 1]]);
@@ -352,12 +363,6 @@ try {
                 r.y + r.h <= innerHeight,
             );
         }),
-      );
-      check(
-        'Quests do not cover building placement',
-        await page.evaluate(
-          () => !window.mobile.game.context.controls.some((c) => c.id === 'objectives-panel'),
-        ),
       );
       await page.screenshot({ path: `${output}/${width}x${height}-placement.png` });
       const candidateBefore = await page.evaluate(() => ({ ...window.mobile.game.touchPlacement }));
@@ -458,24 +463,32 @@ try {
       await page.evaluate(() => {
         const g = window.mobile.game,
           camp = g.town.camp();
-        camp.progress = 1;
+        g.town.completeConstruction();
         window.mobile.odin.position = g.town.grid.nearestWalkable(camp.door());
       });
-      await frames(40);
+      await frames(90);
+      check('Finishing the camp offers only Roads on touch', await page.evaluate(async () => {
+        const { perkOffer } = await import('/packages/engine/src/odin-perks.ts');
+        return perkOffer(window.mobile.game.town)?.cards.map(row => row.id).join(',') === 'set:roads';
+      }));
+      await tapControl('perk-cards/card-0/take');
+      await frames(45);
+      check('Choosing Roads puts the road in hand', await page.evaluate(() => window.mobile.game.tool === window.mobile.Tool.Road));
+      await page.evaluate(() => window.mobile.game.selectTool(window.mobile.Tool.Select));
+      await frames(8);
       check('Nothing is opened by placing: the finished camp waits for Odin', await page.evaluate(() => window.mobile.game.selected === -1));
       // Act beside the finished camp opens it.
       await tapControl('odin/act');
       check(
-        'Act beside a completed Camp opens its panel beside the arc, on the screen and clear of Act, with its Inventory button',
+        'Act beside a completed Camp opens its panel as a sheet along the foot of the screen, with its Inventory button and a close control',
         await page.evaluate(() => {
           const g = window.mobile.game,
-            d = g.dockBounds,
-            act = g.context.controls.find((c) => c.id === 'odin/act').bounds,
-            meet = d.intersect(act);
+            d = g.dockTarget,
+            close = g.context.controls.find((c) => c.id === 'panel-close')?.bounds;
           return (
             g.context.controls.some((k) => k.enabled && k.id === 'seat/inventory') &&
-            d.x >= 0 && d.y >= 0 && d.x + d.w <= g.viewWidth && d.y + d.h <= g.viewHeight - 12 &&
-            meet.w * meet.h < act.w * act.h * 0.25
+            d.x >= 0 && d.w >= g.viewWidth - 17 && Math.abs(d.y + d.h - (g.viewHeight - 8)) < 1 &&
+            !!close && close.w >= 44 && close.h >= 44
           );
         }),
       );
@@ -483,16 +496,19 @@ try {
       await tapControl('seat/inventory');
       await frames(8);
       check(
-        'The seat panel\'s Inventory button opens the inventory on touch, beside the arc and inside the screen',
+        'The seat panel\'s Inventory button opens the inventory on touch as a sheet along the foot of the screen, clear of Act',
         await page.evaluate(() => {
           const g = window.mobile.game,
             slots = g.context.controls.filter((k) => k.enabled && /^inventory\/\d+$/.test(k.id)),
-            board = g.context.controls.find((k) => k.id === 'inventory').bounds;
+            board = g.context.controls.find((k) => k.id === 'inventory').bounds,
+            act = g.context.controls.find((k) => k.id === 'odin/act')?.bounds,
+            meet = act ? board.intersect(act) : null;
           return (
             g.inventoryOpen &&
             slots.length >= 2 &&
             slots.every((k) => k.bounds.x >= 0 && k.bounds.y >= 0 && k.bounds.x + k.bounds.w <= g.viewWidth && k.bounds.y + k.bounds.h <= g.viewHeight) &&
-            board.y + board.h <= g.viewHeight - 12
+            Math.abs(board.y + board.h - (g.viewHeight - 8)) < 1 && board.w >= g.viewWidth - 17 &&
+            (!meet || meet.w * meet.h === 0)
           );
         }),
       );
@@ -790,7 +806,8 @@ try {
           app.settingsTab = part;
           for (let offset = 0; offset <= 600; offset += 13) {
             app.settingsScroll.offset = offset;
-            shell.host.render(window.stamp += .1);
+            // These samples inspect logical control bounds across the scroll range.
+            app.render(shell.host.width, shell.host.height, window.stamp += .1);
             for (const { id, bounds: r } of app.overlay.controls) {
               if (!id.startsWith('settings/') || ['settings/backdrop', 'settings/panel', 'settings/scroll'].includes(id)) continue;
               const fits = r.w >= 44 && r.h >= 44 && r.x >= 0 && r.y >= 0 && r.x + r.w <= innerWidth && r.y + r.h <= innerHeight;
@@ -800,6 +817,7 @@ try {
         }
         app.settingsTab = 'General';
         app.settingsScroll.offset = 0;
+        shell.host.render(window.stamp += .1);
         return Object.keys(best).filter((id) => !best[id]);
       });
       assert.deepEqual(small, [], `Every settings control is finger-sized inside ${w}x${h}`);

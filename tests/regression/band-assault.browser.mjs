@@ -96,11 +96,11 @@ const install = async () => {
       for (; left > 0 && !game().paused; --left) {
         window.holdOdin?.(t);
         t.advance(0.1);
-        if (left % 3 === 0) goldfantasy.host.render((window.walkClock += 0.001));
+        // Advance the live scene and its pause checks between observations. Submit the final frame to WebGL.
+        if (left % 3 === 0) goldfantasy.app.render(game().viewWidth, game().viewHeight, (window.walkClock += 0.001));
         if (until && until(t)) break;
       }
-      for (let i = 0; i < 3; ++i) goldfantasy.host.render((window.walkClock += 0.001));
-      w.settleView();
+      w.frames(3);
       return game().paused ? left / 10 : 0;
     },
     /**
@@ -128,7 +128,9 @@ const install = async () => {
     },
     frames(n) {
       window.holdOdin?.(town());
-      for (let i = 0; i < n; ++i) goldfantasy.host.render((window.walkClock += 0.001));
+      for (let i = 1; i < n; ++i)
+        goldfantasy.app.render(game().viewWidth, game().viewHeight, (window.walkClock += 0.001));
+      goldfantasy.host.render((window.walkClock += 0.001));
       w.settleView();
     },
     screen(world) {
@@ -304,7 +306,9 @@ try {
           ([n, dt]) => {
             const held = goldfantasy.app.gameSession?.game?.town;
             if (held) window.holdOdin?.(held);
-            for (let i = 0; i < n; i++) goldfantasy.host.render((window.walkClock += dt));
+            const {host, app} = goldfantasy;
+            for (let i = 1; i < n; ++i) app.render(host.width, host.height, (window.walkClock += dt));
+            host.render((window.walkClock += dt));
           },
           [n, dt],
         );
@@ -339,15 +343,17 @@ try {
       const run = async (seconds, answering = true) => {
         for (let left = seconds; left > 0; ) {
           left = await page.evaluate((s) => walk.run(s), left);
-          if (left > 0 && !answering) return;
-          if (left > 0) await answer();
+          if (await paused()) {
+            if (!answering) return;
+            await answer();
+          }
         }
       };
       const runUntil = async (seconds, name, answering = true) => {
         for (let left = seconds; ; ) {
           const r = await page.evaluate(([s, name]) => walk.runUntil(s, name), [left, name]);
+          if (answering && await paused()) await answer();
           if (r.done || r.left <= 0 || !answering) return r.done;
-          await answer();
           left = r.left;
         }
       };
@@ -376,27 +382,30 @@ try {
       };
       const shot = async (name, label) => {
         await still(2);
+        // Drawing the last frame can open the level choice after the allotted simulation time.
+        if (await paused() && await choosing()) await answer();
         const file = `${tag}-${name}.png`;
         await page.screenshot({ path: resolve(out, file) });
         shots.push({ file, label, touch });
       };
-      const rally = () => (touch ? press('odin/rally') : key('f'));
+      // F calls the band and G posts it, keys on either device: there are no Call and Post buttons.
+      const rally = () => key('f');
       /** Called twice quickly, every tree child follows. */
       // The two calls go in before any frame is drawn, so they fall within the call window (`odinRules.callAll`, real
       // seconds) however slowly a loaded machine draws.
       const callAll = async () => {
         if (touch) {
-          const r = await control('odin/rally');
-          assert.ok(r, 'Enabled odin/rally');
-          await tapAt(r.x + r.w / 2, r.y + r.h / 2);
-          await tapAt(r.x + r.w / 2, r.y + r.h / 2);
+          // On touch the share's slider at its far end: every tree child follows.
+          const r = await control('odin/share');
+          assert.ok(r, 'Enabled odin/share');
+          await tapAt(r.x + r.w - 8, r.y + r.h / 2);
         } else {
           await page.keyboard.press('f');
           await page.keyboard.press('f');
         }
         await still(2);
       };
-      const post = () => (touch ? press('odin/post') : key('g'));
+      const post = () => key('g');
       const act = () => (touch ? press('odin/act') : key('e'));
       /** Odin walks by clicks or taps on bare ground, a few tiles at a time, until he is within `within` of the goal. */
       const walkTo = async (goal, within = 1.2, limit = 40) => {
