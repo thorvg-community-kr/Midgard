@@ -20,17 +20,17 @@ export const odinPerkPhrases: Phrases = {
   'Give life: mage': '생명 주기: 마법사',
   'Give life: breaker': '생명 주기: 분쇄병',
   'Works faster than the others and uses tools well.': '다른 이들보다 빨리 일하고 도구를 잘 씁니다.',
-  'Born with a spear, an axe or a sword and a shield.': '창, 도끼, 검 중 하나와 방패를 들고 태어납니다.',
+  'Born with a spear, an axe or a sword.': '창, 도끼, 검 중 하나를 들고 태어납니다.',
   'Born with a bow.': '활을 들고 태어납니다.',
   'Born with a staff.': '지팡이를 들고 태어납니다.',
-  'Born with a club that makes foes reel.': '적을 비틀거리게 하는 몽둥이를 들고 태어납니다.',
+  'Born with a club that knocks foes back.': '적을 밀어내는 몽둥이를 들고 태어납니다.',
   // The cards.
   Warriors: '전사',
   Archers: '궁수',
   Mages: '마법사',
   Breakers: '분쇄병',
-  'Tree children can be born as warriors with a spear, an axe or a sword and a shield.':
-    '나무아이가 창, 도끼, 검 중 하나와 방패를 든 전사로 태어날 수 있습니다.',
+  'Tree children can be born as warriors with a spear, an axe or a sword.':
+    '나무아이가 창, 도끼, 검 중 하나를 든 전사로 태어날 수 있습니다.',
   'Tree children can be born as archers with a bow. They shoot from behind the others.':
     '나무아이가 활을 든 궁수로 태어날 수 있습니다. 다른 이들 뒤에서 쏩니다.',
   'Tree children can be born as mages with a staff. Its bolts burst among the foes.':
@@ -53,6 +53,18 @@ export const odinPerkPhrases: Phrases = {
   'Mages take more blows and their bolts strike harder.': '마법사가 더 많은 공격을 버티고 마법이 더 세게 맞습니다.',
   'Stronger breakers': '더 강한 분쇄병',
   'Breakers take more blows and strike harder.': '분쇄병이 더 많은 공격을 버티고 더 세게 칩니다.',
+  'Shield training': '방패 훈련',
+  'Warriors and breakers raise shields that halve damage from hits that get through.':
+    '전사와 분쇄병이 방패를 장착합니다. 방패로 막지 못한 공격도 피해가 절반으로 줄어듭니다.',
+  'Sweeping strikes': '휩쓸기 훈련',
+  'Warriors and breakers reach farther and can hit several enemies in one stroke.':
+    '전사와 분쇄병의 공격이 더 멀리 닿고, 한 번에 적 여럿을 맞힐 수 있습니다.',
+  'Forked bolts': '연쇄 마법',
+  'Mages can send a bolt jumping to two enemies outside the blast.':
+    '마법탄이 폭발 범위 밖의 적에게 최대 두 번 연쇄됩니다.',
+  'Mending light': '치유의 빛',
+  'Mages can heal a wounded ally instead of attacking.':
+    '마법사가 공격 대신 다친 아군을 치유할 수 있습니다.',
   'Stone gear': '돌 장비',
   'Tree children are born with stone weapons and tools, and those living now get them too.':
     '나무아이가 돌 무기와 도구를 들고 태어나고, 지금 있는 나무아이도 받습니다.',

@@ -3,6 +3,7 @@ import type { Monster, Person } from './person';
 import type { TownState } from './town-state';
 import { isSeat } from './building-catalog';
 import { besieged, siegeRaids } from './raid-progression';
+import { sproutCombatRules } from './sprout-rules';
 
 // Who stands near a point, without asking everyone: creatures and people are bucketed by block of tiles once a
 // tick, so a search for a target touches only the blocks within its reach.
@@ -73,6 +74,7 @@ interface Filled {
   creatures: Buckets<Monster> | null;
   byId: Map<number, Monster> | null;
   people: Buckets<Person> | null;
+  wounded: Buckets<Person> | null;
   raid: boolean | null;
 }
 const serials = new WeakMap<TownState, number>(),
@@ -90,7 +92,7 @@ function current(town: TownState): Filled {
     !state || state.serial !== serial || state.beasts !== town.beasts || state.animals !== town.animals ||
     state.folk !== town.folk || state.count !== count
   ) {
-    state = { serial, beasts: town.beasts, animals: town.animals, folk: town.folk, count, creatures: null, byId: null, people: null, raid: null };
+    state = { serial, beasts: town.beasts, animals: town.animals, folk: town.folk, count, creatures: null, byId: null, people: null, wounded: null, raid: null };
     filled.set(town, state);
   }
   return state;
@@ -107,6 +109,12 @@ export function peopleNear(town: TownState, at: Point, reach: number): Person[] 
   const state = current(town);
   state.people ??= new Buckets(town.folk);
   return state.people.near(at, reach, true);
+}
+/** Healing scans the wounded once per tick, then looks only in the mage's vicinity. */
+export function woundedNear(town: TownState, at: Point, reach: number): Person[] {
+  const state = current(town);
+  state.wounded ??= new Buckets(town.folk.filter((p) => p.health > 0 && p.health < sproutCombatRules.heal.below));
+  return state.wounded.near(at, reach, true);
 }
 /** Visits the creatures round `at` from the nearest blocks outward; see `Buckets.outward`. */
 export function creaturesOutward(town: TownState, at: Point, reach: number, visit: (m: Monster) => void, best: () => number): void {

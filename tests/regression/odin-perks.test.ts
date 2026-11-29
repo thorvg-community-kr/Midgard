@@ -44,22 +44,28 @@ function giveLife(town: Town): void {
 const children = (town: Town) => town.folk.filter((p) => isSprout(p) && p.health > 0);
 
 describe('the kinds of tree child', () => {
-  it('gives life as the kind Odin has toggled, and arms a warrior with a shield and a spear, an axe or a sword', () => {
+  it('gives life as the kind Odin has toggled and equips warriors with shields through training', () => {
     const town = newOdinTown(5);
     giveLife(town);
     expect(children(town).map((p) => p.calling)).toEqual([Calling.Settler]);
+    expect(choosePerk(town, 'units:shields')).toBe(false);
     expect(choosePerk(town, 'type:warrior')).toBe(true);
     toggleType(town, 'warrior');
     expect(actOnTree(town).word).toBe('Give life: warrior');
     giveLife(town);
     const warrior = children(town).at(-1)!;
     expect(warrior.calling).toBe(Calling.Warrior);
-    expect(raisedShield(warrior)?.id).toBe('shield');
+    expect(raisedShield(warrior)).toBeNull();
     const arms = [equippedItem(warrior, 'weapon')?.id, equippedItem(warrior, 'tool1')?.id];
     expect(arms.some((id) => ['wooden-spear', 'wooden-axe', 'wooden-sword'].includes(id ?? ''))).toBe(true);
+    expect(choosePerk(town, 'units:shields')).toBe(true);
+    expect(raisedShield(warrior)?.id).toBe('shield');
+    expect(raisedShield(children(town)[0])).toBeNull();
     // Stone gear: the living warrior's arms are made stone at once.
     expect(choosePerk(town, 'units:stone')).toBe(true);
     expect(raisedShield(warrior)?.id).toBe('reinforced-shield');
+    const loaded = loadSavedTown(encodeTown(town));
+    expect(raisedShield(loaded.person(warrior.id)!)?.id).toBe('reinforced-shield');
   });
   it('makes one more tree child from each tree for every "One more from each tree"', () => {
     const town = newOdinTown(5);

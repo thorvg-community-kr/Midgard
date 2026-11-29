@@ -9,6 +9,7 @@ import { combatItem } from './equipment';
 import { distance, project, type Point } from './geometry';
 import { isOdin } from './odin-identity';
 import type { Monster, Person } from './person';
+import { isTreeBorn, sproutCombatRules } from './sprout-rules';
 import type { TownState } from './town-state';
 
 export interface Swing {
@@ -20,6 +21,8 @@ export interface Swing {
   foe: number;
   /** The hostile place whose structure it strikes, or -1. */
   gate: number;
+  /** The ally to heal at the contact, if this is a healing cast. */
+  ally?: number;
   /** A shot: loosed at the contact, it lands a flight later. */
   ranged: boolean;
   /** Undecided until the contact; then whether it landed (or was loosed). */
@@ -81,6 +84,9 @@ export function swingShape(p: Person): { length: number; contact: number } {
   const visual = combatItem(p)?.visual;
   return (visual && swingRules.shapes[visual]) || swingRules.bare;
 }
+const swingSpeed = (p: Person): number =>
+  isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1;
+export const swingInterval = (p: Person): number => swingRules.interval / swingSpeed(p);
 const ticked = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
 const shots = new WeakMap<TownState, Shot[]>();
 const tallies = new WeakMap<TownState, Tally>();
@@ -94,10 +100,10 @@ export function swingTally(town: TownState): Tally {
 }
 /** `p` is in the middle of a swing. */
 export const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
-/** Starts a swing at a creature or at a hostile place's structure; the caller has checked the target is within reach. */
-export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number }, ranged: boolean): void {
-  const shape = swingShape(p),
-    length = Math.min(shape.length, swingRules.interval),
+/** Starts an attack or healing cast at a target the caller has checked is within reach. */
+export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number; ally?: Person }, ranged: boolean): void {
+  const shape = swingShape(p), speed = swingSpeed(p),
+    length = Math.min(shape.length, swingRules.interval) / speed,
     start = town.time;
   p.swing = {
     start,
@@ -105,10 +111,11 @@ export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate
     end: start + ticked(length),
     foe: at.foe?.id ?? -1,
     gate: at.gate ?? -1,
+    ally: at.ally?.id,
     ranged,
     landed: null,
   };
-  p.ready = start + swingRules.interval;
+  p.ready = start + (at.ally ? sproutCombatRules.heal.interval : swingRules.interval / speed);
 }
 /** Seconds a shot flies from `from` to `to`: its way over the drawn ground at the shot's pace. */
 export function shotFlight(from: Point, to: Point): number {

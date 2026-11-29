@@ -31,6 +31,7 @@ import { layLoad, tidyLoads } from './ground-loads';
 import { drawToOdin, stowOdin } from './odin-pouch';
 import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-trips';
 import { isTreeBorn } from './sprout-rules';
+import { landHeal, tryHealing } from './sprout-healing';
 import { treePosition } from './world-map';
 import { prepareBuildingRepair, restoreBuildingHealth } from './building-repair';
 import { playerFaction } from './faction';
@@ -78,6 +79,7 @@ export function dangerNear(town: TickTown, p: Person): boolean {
 export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null };
 /** A swing's contact: the blow lands, or a shot is loosed, only on a target still within reach; else it misses. */
 export function landSwing(town: Town, p: Person, swing: Swing): boolean {
+  if (swing.ally !== undefined) return landHeal(town, p, town.person(swing.ally));
   if (swing.gate >= 0) return landOnDungeon(town, p, swing.gate);
   const foe = town.creatureTarget(swing.foe);
   if (!withinBlow(p, foe, reachOf(p))) return false;
@@ -162,6 +164,7 @@ export function tick(this: TickTown, dt: number): void {
       p.position = lerp(p.entrance, p.threshold, p.doorway);
       continue;
     }
+    if (tryHealing(this, p)) continue;
     // With no foe near, a tree child at work need not look for one.
     if (
       !sprout || p.activity === Activity.Fighting || p.task === Activity.Fighting || p.hunting ||

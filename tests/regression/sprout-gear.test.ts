@@ -1,12 +1,13 @@
 // What a tree child holds: the wooden tools of work it is born with, kept; nothing is crafted or handed out.
 import { describe, expect, it } from 'vitest';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
-import { attackDamage, backpackSize, combatItem, workEfficiency } from '../../packages/engine/src/equipment';
+import { attackDamage, backpackSize, combatItem, raisedShield, workEfficiency } from '../../packages/engine/src/equipment';
 import { setShare } from '../../packages/engine/src/odin-band';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
+import { choosePerk } from '../../packages/engine/src/odin-perks';
 import { Activity, type Person } from '../../packages/engine/src/person';
 import { encodeTown } from '../../packages/engine/src/save-game';
-import { heldGear } from '../../packages/engine/src/sprout-gear';
+import { bear, heldGear } from '../../packages/engine/src/sprout-gear';
 import { TreeSpecies, makeSprout } from '../../packages/engine/src/sprouts';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -53,5 +54,17 @@ describe('saves', () => {
     const loaded = loadSavedTown(encodeTown(town));
     expect(held(loaded.folk[1])).toEqual(['wooden-axe', 'wooden-mallet', 'wooden-pick', 'wooden-shovel']);
     expect(odinOf(loaded)!.inventory.slice(backpackSize)).toEqual([{ item: 'wooden-sword', quantity: 1 }]);
+  });
+  it('keeps a legacy shield in the pack until shield training equips it', () => {
+    const town = newOdinTown(5);
+    choosePerk(town, 'type:warrior');
+    const warrior = makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'warrior');
+    expect(bear(warrior, 'shield', 'offhand')).toBe(true);
+    const loaded = loadSavedTown(encodeTown(town)), p = loaded.person(warrior.id)!;
+    expect(raisedShield(p)).toBeNull();
+    expect(held(p).filter(id => id === 'shield')).toHaveLength(1);
+    expect(choosePerk(loaded, 'units:shields')).toBe(true);
+    expect(raisedShield(p)?.id).toBe('shield');
+    expect(held(p).filter(id => id === 'shield')).toHaveLength(1);
   });
 });

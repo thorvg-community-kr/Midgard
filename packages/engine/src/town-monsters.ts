@@ -8,7 +8,7 @@ import { Building } from './town-models';
 import { Structure, Resources, isSeat, structureSpec } from './building-catalog';
 import { Dungeon, DungeonKind, impassable } from './world-types';
 import { WorldMap } from './world-map';
-import { Point, point, add, sub, rotated, distance } from './geometry';
+import { Point, point, add, sub, rotated, distance, normalized } from './geometry';
 import { f32 as f, lround } from './numeric';
 import { animalSpec, huntsWildlife } from './wildlife';
 import { withinWallReach } from './monster-engagement';
@@ -16,13 +16,13 @@ import { spreadFighter } from './person-navigation';
 import { planRaiderApproach } from './monster-navigation';
 import { besieged, campTier, dungeonThreat, gameMinutes, groupRanks, groupSize, raidMuster, raidRoom, siegeLevel, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { canFall, firstRaidSent, gateActive, gateCenter, inRaidedVillage, raidSeat } from './gate-progression';
-import { attackDamage, attackReach, armorProtection, combatItem, raisedShield } from './equipment';
+import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
 import { hardenRaider, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
-import { StrikeKind, strikeOf } from './strike-kind';
+import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { isOdin, odinOf } from './odin-identity';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { manaFromKill, refillMana } from './odin-mana';
@@ -33,7 +33,9 @@ import { standToFight } from './fighter-ring';
 import { flees } from './worker-flight';
 import { keepsAway } from './settlement-defence';
 import type { Town } from './town';
-import { beginSwing } from './swing';
+import { beginSwing, swingInterval } from './swing';
+import { sproutCombatRules, sproutStats } from './sprout-rules';
+import { pushAway } from './combat-shove';
 export interface CombatTown extends TownState {
   strikeDown(p: Person, cause: string, notice?: string): void;
   blowStrength(p: Person): number;
@@ -230,8 +232,8 @@ export function monsterBite(
   beast.ready = town.time + breed.pause * rankPause(beast);
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
-  const shield = slam ? null : raisedShield(prey);
-  if (shield && town.roll() < shield.block) {
+  const shield = raisedShield(prey);
+  if (!slam && shield && town.roll() < shield.block) {
     town.blows.push({
       serial: town.nextBlow++,
       from: { ...beast.position },
@@ -248,7 +250,7 @@ export function monsterBite(
     town.emit(CombatCue.Block, prey.position, { person: prey.id, creature: beast.id });
     return;
   }
-  const soak = slam ? 1 - armorProtection(prey) / 2 : 1 - armorProtection(prey),
+  const soak = damageTakenMultiplier(prey, slam ? 0.5 : 1, shield),
     bite = f(breed.bite * beast.strength * power * soak);
   prey.health = f(prey.health - f(bite / prey.vitalityMultiplier()));
   town.blows.push({
@@ -359,13 +361,22 @@ export function breakWindup(this: TownState, beast: Monster): void {
   beast.windupUntil = -1;
   this.combatState.slamAt.set(beast.id, this.time + rankRules.slamBroken);
 }
-/** Enemies caught by a staff bolt around its target, nearest first. */
-function splashTargets(town: CombatTown, foe: Monster, spec: ReturnType<typeof strikeOf>): Monster[] {
+const canCatch = (m: Monster): boolean =>
+  m.animal === null && m.health > 0 && !m.insideLair && (!m.giant() || m.angry);
+
+/** Secondary targets beside the impact, or in the narrow lane behind a piercing blow. */
+function nearbyStrikeTargets(town: CombatTown, from: Point, foe: Monster, spec: StrikeSpec): Monster[] {
   const out: { beast: Monster; gap: number }[] = [];
+  const lane = spec.kind === StrikeKind.Pierce ? normalized(sub(foe.position, from)) : null;
   for (const m of creaturesNear(town, foe.position, spec.reach)) {
-    if (m === foe || m.animal !== null || m.health <= 0 || m.insideLair || (m.giant() && !m.angry)) continue;
+    if (m === foe || !canCatch(m)) continue;
     const gap = distance(m.position, foe.position);
     if (gap > spec.reach) continue;
+    if (lane) {
+      const dx = m.position.x - foe.position.x, dy = m.position.y - foe.position.y;
+      if (dx * lane.x + dy * lane.y <= 0 || Math.abs(dx * lane.y - dy * lane.x) > 0.28) continue;
+    }
+    if (spec.kind !== StrikeKind.Splash && !town.grid.clear(foe.position, m.position, Infinity, true)) continue;
     out.push({ beast: m, gap });
   }
   return out
@@ -373,28 +384,53 @@ function splashTargets(town: CombatTown, foe: Monster, spec: ReturnType<typeof s
     .slice(0, spec.most - 1)
     .map((entry) => entry.beast);
 }
+/** A trained mage follows openings beyond the ordinary splash. Each hop starts at the last target. */
+function chainTargets(town: CombatTown, first: Monster, splashReach: number): Monster[] {
+  const targets: Monster[] = [];
+  let from = first;
+  for (let hop = 1; hop < chainStrike.most; ++hop) {
+    let next: Monster | null = null, best = chainStrike.reach;
+    for (const m of creaturesNear(town, from.position, chainStrike.reach)) {
+      if (m === first || targets.includes(m) || !canCatch(m) || distance(first.position, m.position) <= splashReach) continue;
+      const gap = distance(from.position, m.position);
+      if (gap > best || (gap === best && next && next.id < m.id) || !town.grid.clear(from.position, m.position, Infinity, true)) continue;
+      next = m;
+      best = gap;
+    }
+    if (!next) break;
+    targets.push(next);
+    from = next;
+  }
+  return targets;
+}
 /** Resolve a blow on its contact (`swing.ts`), or a shot as it lands; `from` is where a shot was loosed. */
 export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = p.position): void {
   if (foe.health <= 0 || foe.insideLair) return;
-  const critChance =
-      combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0),
-    // A tree child has one plain blow: it never crits.
-    crit = !isSprout(p) && this.roll() < critChance,
-    blow = this.blowAgainst(foe, f(this.blowStrength(p) * (crit ? combatRules.critDamage : 1))),
-    spec = strikeOf(combatItem(p)?.visual),
-    ranged = shoots(p),
-    others = spec.most > 1 ? splashTargets(this, foe, spec) : [];
+  const stats = sproutStats(p), visual = combatItem(p)?.visual;
+  const critChance = stats ? (visual === 'axe' ? sproutCombatRules.axeCritChance : 0)
+    : combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0);
+  const crit = critChance > 0 && this.roll() < critChance;
+  const power = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1));
+  const blow = this.blowAgainst(foe, power), base = strikeOf(visual, stats?.sweep);
+  const around = base.most > 1 ? nearbyStrikeTargets(this, from, foe, base) : [];
+  const chain = stats?.chain && visual === 'staff' ? chainTargets(this, foe, base.reach) : [];
+  const jumping = chain.length > 0 && chain.length >= around.length;
+  const spec = jumping ? chainStrike : base;
+  const ranged = visual === 'bow' || visual === 'staff';
+  const others = jumping ? chain : around;
+  const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);
-  if (spec.stagger > 0 && foe.health > 0) foe.ready = Math.max(foe.ready, this.time) + spec.stagger;
+  if (!stats && spec.stagger > 0 && foe.health > 0) foe.ready = Math.max(foe.ready, this.time) + spec.stagger;
+  let hopFrom = impact;
   for (const other of others) {
-    const share = this.blowAgainst(other, f(this.blowStrength(p) * (crit ? combatRules.critDamage : 1) * spec.share));
+    const share = this.blowAgainst(other, f(power * spec.share));
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
     if (other.giant()) other.provokedBy = p.id;
     this.blows.push({
       serial: this.nextBlow++,
-      from: { ...from },
+      from: { ...(jumping ? hopFrom : from) },
       to: { ...other.position },
       creature: other.id,
       damage: lround(f(share * 10)),
@@ -406,6 +442,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
       strike: spec.kind,
       primary: false,
     });
+    hopFrom = other.position;
   }
   if (foe.animal !== null && (!foe.angry || foe.health <= 0))
     this.animalCalls.push({
@@ -417,10 +454,17 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if ((foe.giant() || foe.animal !== null) && !foe.angry) foe.ready = this.time + 0.15;
   if (!foe.raider) foe.angry = true;
   if (foe.giant() || foe.animal !== null) foe.provokedBy = p.id;
+  if (stats && spec.stagger > 0 && foe.health > 0) {
+    foe.ready = Math.max(foe.ready, this.time + spec.stagger);
+    if (foe.rank !== MonsterRank.Den) {
+      const heavy = foe.giant() || foe.rank === MonsterRank.Guardian || foe.rank === MonsterRank.Brute;
+      pushAway(this, foe, from, sproutCombatRules.clubPush * (heavy ? 0.5 : 1));
+    }
+  }
   this.blows.push({
     serial: this.nextBlow++,
     from: { ...from },
-    to: { ...foe.position },
+    to: impact,
     creature: foe.id,
     damage: lround(f(blow * 10)),
     onPerson: false,
@@ -432,7 +476,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     primary: true,
     ...(crit ? { crit: true } : {}),
   });
-  if (crit) this.emit(CombatCue.Crit, foe.position, { person: p.id, creature: foe.id, amount: lround(f(blow * 10)) });
+  if (crit) this.emit(CombatCue.Crit, impact, { person: p.id, creature: foe.id, amount: lround(f(blow * 10)) });
 }
 /** Range to a visible enemy that can be struck from here. */
 function rangeToFoe(town: CombatTown, p: Person, m: Monster, reach: number): number {
@@ -590,9 +634,9 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   if (foe) beginSwing(this, p, { foe }, shoots(p));
   else {
     this.engage(p);
-    const damage = f(this.blowStrength(p) * .1 * (1 - armorProtection(person!)) / person!.vitalityMultiplier());
+    const damage = f(this.blowStrength(p) * .1 * damageTakenMultiplier(person!) / person!.vitalityMultiplier());
     person!.health = f(person!.health - damage);
-    p.ready = this.time + 1;
+    p.ready = this.time + swingInterval(p);
     p.swingAt = this.time;
     this.blows.push({serial:this.nextBlow++,from:{...p.position},to:{...person!.position},damage:lround(damage*100),onPerson:true,ranged:shoots(p),at:this.time,person:person!.id,attacker:p.id,strike:StrikeKind.Single,primary:true});
     this.hurtGuest(person!,person!.health <= 0);

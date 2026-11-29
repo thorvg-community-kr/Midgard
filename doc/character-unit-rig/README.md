@@ -7,12 +7,12 @@ Every tree child in the game uses the same left-hand WebCanvas rig. A portrait s
 | Type | Garment | Starting equipment shown in the rig |
 | --- | --- | --- |
 | Worker | Straight tunic and short cape | Wooden axe, pick, mallet, and shovel as used |
-| Warrior | Slightly broader hem and short cape | Spear, axe, or sword with a round shield |
+| Warrior | Slightly broader hem and short cape | Spear, axe, or sword |
 | Archer | Straight tunic and an open shoulder line | Bow, string, arrow, and quiver |
 | Mage | Flared robe and short cape | Staff with a crowned head and a casting pose |
 | Breaker | Broadest hem and short cape | Club with a heavier stroke |
 
-The renderer reads the saved calling, the tree species in `Person.loot`, and the inventory slots. Equipment make follows the item tier. The worker draws the tool used for the current job. An equipped shield remains in the free hand beside a warrior's spear, axe, or sword. When both hands work a pick or shovel, the shield sits on the back. [Unit types](../../packages/engine/src/unit-types.ts) · [Birth gear](../../packages/engine/src/sprout-gear.ts)
+The renderer reads the saved calling, the tree species in `Person.loot`, and the inventory slots. Equipment make follows the item tier. The worker draws the tool used for the current job. Shield training equips warriors and breakers with round shields. A raised shield remains in the free hand beside their weapon. When both hands work a pick or shovel, the shield sits on the back. [Unit types](../../packages/engine/src/unit-types.ts) · [Birth gear](../../packages/engine/src/sprout-gear.ts)
 
 Every role uses warm white cloth (`folkOat`) across the skirt and sleeves. Green fir gives a moss-green accent, russet fir a muted red, snow tree a slate blue, and dead snag a warm grey-brown. The dye covers the small bodice, shoulder cape and hem trim. The shield face blends the dye with shaded linen, and its rim follows the shield's material.
 
@@ -47,6 +47,14 @@ The hips parent the two legs, the torso, and the skirt's hem joint. The torso pa
 Work and combat use the simulation's contact clock. The pose time passes through `cueTo` so the axe meets the tree on the felling cue, the blade or hammer lands on the work or attack cue, and the bow and staff reach their release pose at contact. The shovel plants at ground height on its work cue. A large stroke rises on the target side, clears the face on the way down, and retains that clearance when changing actions. The cape lifts with the swing and settles with a delayed return. The renderer reads the simulation's attacks, work rates, and items to select and time these poses.
 
 Anticipation and follow-through use the LottieFiles motion design guidance. The shared anchors and depth draw on Rive's shape and constraint references. [LottieFiles motion design](https://github.com/LottieFiles/motion-design-skill) · [Rive shape binding](https://github.com/BowTiedSwan/rive-skills/blob/main/references/rive-manipulating-shapes.md) · [Rive constraints](https://github.com/BowTiedSwan/rive-skills/blob/main/references/rive-constraints.md)
+
+## Weapon profiles and training
+
+A wood bow or staff takes three direct hits to beat an opening scout with five health. A wooden sword takes two hits, with each blow tuned to about two thirds of the scout's health. Sword swings and their recovery run at 1.5 times the normal cadence. An axe has a 25% chance of a 1.5× critical hit. The spear reaches 1.5 times as far as the sword. A club pushes a surviving scout 0.75 tiles in the open. Brutes, guardians and giants resist half of the push. Gear tiers and unit strength choices scale damage up from these starting values. [Combat rules](../../packages/engine/src/sprout-rules.ts)
+
+Odin can choose shield training or sweeping strikes after warriors or breakers open. Shield training halves damage on blows that get past the block. Sweeping strikes add 20% to melee reach and let blades sweep, spears pierce a lane, and clubs hit foes near the impact. Existing units learn these along with newly born ones. Older shields wait in the pack until training equips them.
+
+After mages open, Forked bolts can jump to two separated enemies. The mage uses its ordinary burst when it catches more foes that way. Mending light lets the mage target a living ally below 70% health and restore up to 20% at the cast contact. The cast and its recovery occupy the mage for the next three seconds of attack time. The destination is checked again at contact. Training uses the existing saved level choices. [Level choices](../../packages/engine/src/odin-perks.ts) · [Healing cast](../../packages/engine/src/sprout-healing.ts)
 
 ## Left-hand rig
 

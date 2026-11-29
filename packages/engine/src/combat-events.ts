@@ -29,6 +29,8 @@ export enum CombatCue {
   SiegeHorde,
   /** A tree child was struck down and is gone. `person` is its id, `amount` its style (`TreeSpecies`), `text` the cause. */
   SproutLost,
+  /** A mage restored an ally's health. `person` is the ally and `amount` is the percentage restored. */
+  SproutHeal,
 }
 export interface CombatEvent {
   serial: bigint;

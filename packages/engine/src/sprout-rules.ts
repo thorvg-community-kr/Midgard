@@ -17,6 +17,9 @@ export interface SproutStats {
   carries: number;
   /** The share of what a tool gives over bare hands that this unit gets from it: a worker uses tools well. */
   tools: number;
+  sweep?: boolean;
+  chain?: boolean;
+  heal?: boolean;
 }
 /** What Odin's own choices add to him: each a factor on his own number, but `reach`, tiles added to his own acts. */
 export interface OdinBoost {
@@ -26,6 +29,21 @@ export interface OdinBoost {
   work: number;
   reach: number;
 }
+export const sproutCombatRules = {
+  /** Full health of an opening scout, including its four endurance points. */
+  scoutHealth: 5,
+  rangedHits: 3,
+  swordHits: 1.5,
+  meleeHits: 3,
+  swordSpeed: 1.5,
+  axeCritChance: 0.25,
+  axeCritDamage: 1.5,
+  spearReach: 1.5,
+  clubPush: 0.5 * 1.5,
+  shieldDamage: 0.5,
+  sweepReach: 1.2,
+  heal: { share: 0.2, below: 0.7, reach: 2.6, interval: 3 },
+};
 export const sproutRules = {
   /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this. */
   mostPerTree: 5,
@@ -48,10 +66,7 @@ export const sproutRules = {
   /** Seconds Odin lies struck down before he stands again at the seat. */
   odinReturns: 6,
   /**
-   * Resident's bare hands 0.4 and blow 1: a tree child is weak at everything until it is handed something. Its blows are
-   * light (the user: "in the first fight it should take four units hitting about three times each to bring down one
-   * enemy"): a first raider (health 5) takes 20 bare-handed blows, 12 with a wooden tool or weapon, 8 with a stone one
-   * and 6 with an iron one.
+   * Workers' tools give them a light fallback blow. Fighters' weapon profiles scale this row for their roles.
    */
   unit: { health: 0.4, blow: 0.25, gear: 0.2, pace: 1, work: 0.2, carries: 15, tools: 1 } as SproutStats,
 };

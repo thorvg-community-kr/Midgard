@@ -5,9 +5,15 @@ import { DungeonKind, Layer, Terrain, makeTile } from '../../packages/engine/src
 import { Activity, AnimalKind, Calling, Monster, Person, Race, Role } from '../../packages/engine/src/person';
 import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure } from '../../packages/engine/src/building-catalog';
-import { point, type Point } from '../../packages/engine/src/geometry';
+import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { StrikeKind, strikeOf } from '../../packages/engine/src/strike-kind';
-import { attackReach, itemCatalog } from '../../packages/engine/src/equipment';
+import { attackDamage, attackReach, itemCatalog, raisedShield } from '../../packages/engine/src/equipment';
+import { choosePerk } from '../../packages/engine/src/odin-perks';
+import { bear } from '../../packages/engine/src/sprout-gear';
+import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
+import { breedOf, monsterBite } from '../../packages/engine/src/town-monsters';
+import { CombatCue } from '../../packages/engine/src/combat-events';
+import type { UnitType } from '../../packages/engine/src/unit-types';
 import { landBlow } from './fixtures/land-blow';
 
 function fixture() {
@@ -60,6 +66,142 @@ function foe(town: Town, at: Point) {
   town.beasts.push(m);
   return m;
 }
+
+function child(town: Town, type: UnitType, weapon?: string, at = point(20, 20)): Person {
+  const p = makeSprout(town, TreeSpecies.GreenFir, at, type);
+  if (weapon === 'wooden-axe') p.equipment.weapon = -1;
+  else if (weapon) expect(bear(p, weapon, 'weapon')).toBe(true);
+  return p;
+}
+
+describe('tree-born weapon profiles and training', () => {
+  it.each([
+    ['archer', 'short-bow', 3], ['mage', 'wooden-staff', 3], ['warrior', 'wooden-sword', 2],
+  ] as const)('drops an opening scout with a %s using %s in %i hits', (type, weapon, hits) => {
+    const town = fixture(), p = child(town, type, weapon), scout = foe(town, point(20.4, 20));
+    scout.health = scout.vigor = 5;
+    for (let i = 1; i <= hits; ++i) {
+      town.strike(p, scout);
+      expect(scout.health > 0, `Hit ${i} with ${weapon}`).toBe(i < hits);
+    }
+  });
+
+  it('cycles the sword one and a half times faster and starts a spear at one and a half sword reaches', () => {
+    const town = fixture(), sword = child(town, 'warrior', 'wooden-sword'),
+      spear = child(town, 'warrior', 'wooden-spear');
+    expect(attackReach(spear)).toBeCloseTo(attackReach(sword) * 1.5, 6);
+    const target = foe(town, point(20.86, 20));
+    town.orderHold([sword.id, spear.id]);
+    town.fight(sword, 0);
+    town.fight(spear, 0);
+    expect(sword.swing).toBeNull();
+    expect(spear.swing?.foe).toBe(target.id);
+    target.position = point(20.5, 20);
+    town.fight(sword, 0);
+    expect(sword.swing?.foe).toBe(target.id);
+    expect(spear.ready - town.time).toBeCloseTo((sword.ready - town.time) * 1.5, 6);
+    expect(sword.swing!.end - sword.swing!.start).toBeLessThan(spear.swing!.end - spear.swing!.start);
+  });
+
+  it('gives an axe a deterministic one-and-a-half damage crit', () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-axe'), target = foe(town, point(20.4, 20));
+    town.strike(p, target);
+    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p), 4);
+    target.health = target.vigor;
+    town.roll = () => 0;
+    town.strike(p, target);
+    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p) * 1.5, 4);
+    expect(town.hits().at(-1)?.crit).toBe(true);
+  });
+
+  it('pushes a surviving foe with a club at contact and keeps the hit at its original spot', () => {
+    const town = fixture(), p = child(town, 'breaker'), target = foe(town, point(20.4, 20));
+    const at = { ...target.position };
+    town.strike(p, target);
+    expect(distance(at, target.position)).toBeCloseTo(0.75, 5);
+    expect(target.position.x).toBeGreaterThan(at.x);
+    expect(town.hits().at(-1)?.to).toEqual(at);
+  });
+
+  it('unlocks shields from breakers alone and halves any bite that gets through', () => {
+    const town = fixture(), p = child(town, 'breaker'), target = foe(town, point(20.4, 20)), breed = breedOf(DungeonKind.Cave);
+    expect(raisedShield(p)).toBeNull();
+    monsterBite(town, target, p, breed);
+    const loss = 1 - p.health;
+    p.health = 1;
+    expect(choosePerk(town, 'type:breaker')).toBe(true);
+    expect(choosePerk(town, 'units:shields')).toBe(true);
+    expect(raisedShield(p)?.id).toBe('shield');
+    monsterBite(town, target, p, breed);
+    expect(1 - p.health).toBeCloseTo(loss / 2, 6);
+    expect(raisedShield(child(town, 'breaker'))?.id).toBe('shield');
+  });
+
+  it('extends a trained spear and pierces the next foe in its lane', () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-spear');
+    const reach = attackReach(p);
+    const target = foe(town, point(20.8, 20)), behind = foe(town, point(21.3, 20.1)), aside = foe(town, point(21.1, 20.4));
+    town.strike(p, target);
+    expect(behind.health).toBe(100);
+    choosePerk(town, 'type:warrior');
+    expect(choosePerk(town, 'units:sweeps')).toBe(true);
+    expect(attackReach(p)).toBeCloseTo(reach * 1.2, 6);
+    town.strike(p, target);
+    expect(town.hits().at(-1)?.strike).toBe(StrikeKind.Pierce);
+    expect(behind.health).toBeLessThan(100);
+    expect(aside.health).toBe(100);
+  });
+
+  it('keeps the staff burst for tight foes and offers a two-hop bolt across wider gaps', () => {
+    const town = fixture(), mage = child(town, 'mage');
+    const target = foe(town, point(21, 20)), close = foe(town, point(21.5, 20));
+    const first = foe(town, point(22.4, 20)), second = foe(town, point(23.7, 20));
+    town.strike(mage, target);
+    expect(close.health).toBeLessThan(100);
+    expect(first.health).toBe(100);
+    expect(choosePerk(town, 'units:chain')).toBe(false);
+    choosePerk(town, 'type:mage');
+    expect(choosePerk(town, 'units:chain')).toBe(true);
+    town.strike(mage, target);
+    expect(second.health).toBeLessThan(100);
+    expect(town.hits().slice(-3)).toMatchObject([
+      { strike: StrikeKind.Chain, from: target.position, creature: first.id },
+      { strike: StrikeKind.Chain, from: first.position, creature: second.id },
+      { strike: StrikeKind.Chain, primary: true, creature: target.id },
+    ]);
+    first.health = second.health = 0;
+    town.strike(mage, target);
+    expect(town.hits().at(-1)?.strike).toBe(StrikeKind.Splash);
+  });
+
+  it('lets a trained mage heal a living ally at the cast contact and checks range again', () => {
+    const town = fixture(), mage = child(town, 'mage');
+    const hurt = child(town, 'worker', undefined, point(20.7, 20));
+    const stranger = child(town, 'worker', undefined, point(21, 20));
+    hurt.health = 0.4;
+    stranger.health = 0.2;
+    stranger.faction = 1;
+    town.tick(0);
+    expect(mage.swing).toBeNull();
+    choosePerk(town, 'type:mage');
+    expect(choosePerk(town, 'units:healing')).toBe(true);
+    town.tick(0);
+    expect(mage.swing?.ally).toBe(hurt.id);
+    expect(hurt.health).toBe(0.4);
+    landBlow(town, mage);
+    expect(hurt.health).toBeCloseTo(0.6, 6);
+    expect(stranger.health).toBe(0.2);
+    expect(town.events.at(-1)).toMatchObject({ cue: CombatCue.SproutHeal, person: hurt.id, amount: 20 });
+    town.time = mage.ready;
+    town.tick(0);
+    expect(mage.swing?.ally).toBe(hurt.id);
+    hurt.position = point(28, 20);
+    landBlow(town, mage);
+    expect(mage.swing?.landed).toBe(false);
+    expect(hurt.health).toBeCloseTo(0.6, 6);
+  });
+});
+
 describe('the weapon in hand shapes the blow', () => {
   it('maps weapon shapes to strikes, and tools or bare hands to one target', () => {
     expect(strikeOf('sword').kind).toBe(StrikeKind.Single);

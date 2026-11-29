@@ -34,10 +34,10 @@ import { shownPosition } from './presented-motion';
 const typeGlyphs: Record<UnitType, HudGlyph> = { worker: 'work', warrior: 'warrior', archer: 'bow', mage: 'staff', breaker: 'club' };
 const typeLines: Record<UnitType, string> = {
   worker: 'Works faster than the others and uses tools well.',
-  warrior: 'Born with a spear, an axe or a sword and a shield.',
+  warrior: 'Born with a spear, an axe or a sword.',
   archer: 'Born with a bow.',
   mage: 'Born with a staff.',
-  breaker: 'Born with a club that makes foes reel.',
+  breaker: 'Born with a club that knocks foes back.',
 };
 const perkGlyph = (row: PerkSpec): HudGlyph => {
   if (row.kind === 'type') return typeGlyphs[row.id.slice(5) as UnitType] ?? 'unit';
@@ -45,6 +45,10 @@ const perkGlyph = (row: PerkSpec): HudGlyph => {
   if (row.kind === 'mana') return 'mana';
   if (row.kind === 'life') return 'wake';
   if (row.kind === 'odin') return 'attack';
+  if (row.id === 'units:shields') return 'warrior';
+  if (row.id === 'units:sweeps') return 'attack';
+  if (row.id === 'units:chain') return 'staff';
+  if (row.id === 'units:healing') return 'wake';
   return row.id === 'units:work' ? 'work' : row.id === 'units:stone' || row.id === 'units:iron' ? 'gear' : 'unit';
 };
 

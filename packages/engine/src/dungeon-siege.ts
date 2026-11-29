@@ -8,8 +8,8 @@ import { canControl } from './faction';
 import { gateCenter, gateOrder, raidSeat } from './gate-progression';
 import { gateSealed, sealable, sealFloors, sealProgress } from './gate-seals';
 import { noteSpray } from './world-tree-bough';
-import { Footprint, add, contains, distance, normalized, point, rotated, scale, sub, type Point } from './geometry';
-import { pastureOutline } from './pasture-geometry';
+import { Footprint, add, distance, point, rotated, type Point } from './geometry';
+import { pushAway } from './combat-shove';
 import { f32 } from './numeric';
 import { CombatCue, MonsterRank } from './combat-events';
 import { rankMonster, rankRules } from './monster-ranks';
@@ -140,18 +140,8 @@ export function aimAtDungeon(town: AttackTown, person: Person, gate: number): bo
 }
 
 function pushFrom(town: TownState, unit: Person | Monster, center: Point) {
-  const gap = distance(unit.position, center);
-  if (gap > siegeRules.blastRadius) return false;
-  const away = gap < 0.01 ? rotated(point(1, 0), unit.id * 2.39996) : normalized(sub(unit.position, center));
-  const start = unit.position, pen = unit instanceof Monster && unit.pen >= 0 ? town.building(unit.pen) : null;
-  const fence = pen && pastureOutline(pen);
-  // Stop at the last clear point so the shock cannot throw a unit through the ridge or into water.
-  for (let step = 1; step <= 8; ++step) {
-    const next = add(start, scale(away, siegeRules.knockback * step / 8));
-    if ((fence && !contains(fence, next)) || !town.grid.walkable(next) || !town.grid.clear(start, next, Infinity)) break;
-    unit.position = next;
-  }
-  unit.path = [];
+  if (distance(unit.position, center) > siegeRules.blastRadius) return false;
+  pushAway(town, unit, center, siegeRules.knockback);
   return true;
 }
 function collapse(town: AttackTown, gate: number, siege: DungeonSiege) {

@@ -7,7 +7,7 @@ import { Region } from './world-types';
 import { Point, point, add, sub, scale, normalized, rotated, distance, lerp } from './geometry';
 import { f32 as f, hash01, clamp, lround } from './numeric';
 import { animalKindCount, animalSpec } from './wildlife';
-import { armorProtection, huntItem } from './equipment';
+import { damageTakenMultiplier, huntItem } from './equipment';
 import { inArea } from './realm-layout';
 import { Season, type Calendar } from './town-models';
 import { Boon, boon, boonRules } from './gate-boons';
@@ -160,7 +160,7 @@ export function stirWildlife(this: WildlifeTown, dt: number): void {
       if (gap <= contactReach && this.time >= animal.ready) {
         this.engage(attacker);
         const bite = f(
-          (animal.animal === AnimalKind.Wolf ? f(0.045) : f(0.028)) * (1 - armorProtection(attacker)) / attacker.vitalityMultiplier(),
+          (animal.animal === AnimalKind.Wolf ? f(0.045) : f(0.028)) * damageTakenMultiplier(attacker) / attacker.vitalityMultiplier(),
         );
         attacker.health = f(attacker.health - bite);
         attacker.stress = Math.min(1, f(attacker.stress + f(0.02)));

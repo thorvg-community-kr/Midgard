@@ -52,6 +52,7 @@ export const combatSoundRules = {
 const strikeCues: Partial<Record<StrikeKind, Cue>> = {
   [StrikeKind.Crush]: Cue.Crush,
   [StrikeKind.Splash]: Cue.Splash,
+  [StrikeKind.Chain]: Cue.Splash,
 };
 /** Sound bookkeeping, owned by the combat HUD state and reset whenever its town is replaced. */
 export class CombatSoundState {

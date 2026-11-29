@@ -64,7 +64,7 @@ describe('one kind of game', () => {
     const held = (id: number) => town.person(id)!.inventory.flatMap((s) => (s && s.item !== 'wood' ? [s.item] : [])).sort();
     expect(held(3)).toEqual(['wooden-axe', 'wooden-mallet', 'wooden-pick', 'wooden-shovel']);
     expect(held(2)).toEqual(['wooden-axe', 'wooden-mallet', 'wooden-pick', 'wooden-shovel', 'wooden-staff']);
-    expect(held(0)).toContain('shield');
+    expect(held(0)).not.toContain('shield');
     expect([town.person(5)!.downedAt, town.person(5)!.health]).toEqual([-1, 1]);
     // It runs as a tree-born game: nobody comes as a guest or is born at an altar.
     town.advance(60);

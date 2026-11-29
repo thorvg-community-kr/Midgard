@@ -9,6 +9,7 @@ import type { TownState } from './town-state';
 // What each kind is born holding is `sproutGearRules.arms` in `sprout-gear.ts`.
 
 export type UnitType = 'worker' | 'warrior' | 'archer' | 'mage' | 'breaker';
+export const meleeUnitTypes: readonly UnitType[] = ['warrior', 'breaker'];
 export interface UnitTypeSpec {
   id: UnitType;
   /** The saved calling that keeps the type. */

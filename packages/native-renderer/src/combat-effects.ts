@@ -507,6 +507,12 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
         { recipe: 'level-leaf', seed, x: 0, y: 6 },
       ], event.person);
       break;
+    case CombatCue.SproutHeal:
+      burstAt(s, state.town, 'hit-burst', {
+        foot: event.position, lift: event.person === state.crowdOdin ? 21 : 9, seed, at: event.at,
+        tones: [toneOf(lit('folkGreen'))], change: { life: 0.18 },
+      });
+      break;
     case CombatCue.Kill: {
       const rank = state.ranks.get(event.creature);
       // A guardian breaks up its own sprite (releaseBeast); a den has its own collapse; animals fall quietly.

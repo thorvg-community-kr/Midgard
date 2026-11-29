@@ -12,8 +12,8 @@ import type { Person } from './person';
 import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
 import { treeBornGame, treeGivesNotice } from './sprouts';
 import type { TownState } from './town-state';
-import { raiseGear } from './sprout-gear';
-import { typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
+import { raiseGear, restoreBirthGear } from './sprout-gear';
+import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
 export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'set';
 export interface PerkSpec {
@@ -26,6 +26,8 @@ export interface PerkSpec {
   most: number;
   /** Other choices it waits for. */
   requires?: readonly string[];
+  /** At least one of these choices must already be taken. */
+  requiresAny?: readonly string[];
 }
 const perk = (id: string, name: string, line: string, most = 1, requires?: readonly string[]): PerkSpec => ({
   id,
@@ -35,9 +37,10 @@ const perk = (id: string, name: string, line: string, most = 1, requires?: reado
   most,
   requires,
 });
+const meleeTraining = meleeUnitTypes.map(type => 'type:' + type);
 /** The rows that do not come from the building sets. */
 export const perkCatalog: readonly PerkSpec[] = [
-  perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a spear, an axe or a sword and a shield.'),
+  perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a spear, an axe or a sword.'),
   perk('type:archer', 'Archers', 'Tree children can be born as archers with a bow. They shoot from behind the others.'),
   perk('type:mage', 'Mages', 'Tree children can be born as mages with a staff. Its bolts burst among the foes.'),
   perk('type:breaker', 'Breakers', 'Tree children can be born as breakers with a club. What it strikes reels.'),
@@ -49,6 +52,10 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', 2, ['type:archer']),
   perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', 2, ['type:mage']),
   perk('units:breaker', 'Stronger breakers', 'Breakers take more blows and strike harder.', 2, ['type:breaker']),
+  { ...perk('units:shields', 'Shield training', 'Warriors and breakers raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
+  { ...perk('units:sweeps', 'Sweeping strikes', 'Warriors and breakers reach farther and can hit several enemies in one stroke.'), requiresAny: meleeTraining },
+  perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
+  perk('units:healing', 'Mending light', 'Mages can heal a wounded ally instead of attacking.', 1, ['type:mage']),
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
   perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
   perk('odin:pace', 'Swift Odin', 'Odin walks faster.', 3),
@@ -105,7 +112,8 @@ export function perkCount(town: TownState, id: string): number {
 export const hasPerk = (town: TownState, id: string): boolean => town.told.includes(mark + id);
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
-  return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id));
+  return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id)) &&
+    (row.requiresAny?.some((id) => hasPerk(town, id)) ?? true);
 }
 const takeable = (town: TownState): PerkSpec[] => perkRows().filter((row) => canTake(town, row));
 /** The unit types Odin can give life to now: workers from the start, the others by a choice. */
@@ -216,6 +224,7 @@ export function choosePerk(town: TownState, id: string): boolean {
   else if (row.kind === 'type') town.notify(`${row.name} can now be born.`);
   if (id === 'units:stone' || id === 'units:iron')
     for (const p of town.folk) if (isTreeBorn(p) && p.health > 0) raiseGear(p, birthMake(town));
+  if (id === 'units:shields') restoreBirthGear(town);
   refreshPerks(town);
   return true;
 }
@@ -232,7 +241,12 @@ export function unitStatsFor(town: TownState, type: UnitType): SproutStats {
     health = 1 + perkRules.unitHealth * perkCount(town, 'units:health') + perkRules.typeHealth * own,
     blow = 1 + perkRules.unitBlow * perkCount(town, 'units:blow') + perkRules.typeBlow * own,
     work = type === 'worker' ? 1 + perkRules.workerWork * perkCount(town, 'units:work') : 1;
-  return { ...stats, health: stats.health * health, blow: stats.blow * blow, gear: stats.gear * blow, work: stats.work * work, tools: stats.tools * work };
+  return {
+    ...stats, health: stats.health * health, blow: stats.blow * blow, gear: stats.gear * blow, work: stats.work * work, tools: stats.tools * work,
+    sweep: meleeUnitTypes.includes(type) && hasPerk(town, 'units:sweeps'),
+    chain: type === 'mage' && hasPerk(town, 'units:chain'),
+    heal: type === 'mage' && hasPerk(town, 'units:healing'),
+  };
 }
 function odinBoost(town: TownState): OdinBoost | null {
   const count = (id: string) => perkCount(town, 'odin:' + id),

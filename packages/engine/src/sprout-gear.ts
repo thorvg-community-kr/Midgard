@@ -1,10 +1,10 @@
-import { backpackSize, isShield, itemCatalog, itemSpec, lineOf, type EquipmentSlot, type ItemSpec } from './equipment';
+import { backpackSize, equippedItem, isShield, itemCatalog, itemSpec, lineOf, type EquipmentSlot, type ItemSpec } from './equipment';
 import { hash01 } from './numeric';
-import { birthMake } from './odin-perks';
+import { birthMake, hasPerk } from './odin-perks';
 import type { Person } from './person';
 import { isTreeBorn } from './sprout-rules';
 import type { TownState } from './town-state';
-import { unitTypeOf, type UnitType } from './unit-types';
+import { meleeUnitTypes, unitTypeOf, type UnitType } from './unit-types';
 
 // What a tree child holds: the gear it is born with, and keeps. Nothing is crafted for it and nothing is handed
 // out: the user, 2026-11-29, "Workbench: delete its function (don't delete the assets). Just have ordinary units
@@ -19,8 +19,7 @@ export const sproutGearRules = {
   tools: ['wooden-axe', 'wooden-pick', 'wooden-mallet', 'wooden-shovel'] as readonly string[],
   /**
    * What each kind of tree child is born holding besides (`unit-types.ts`), as the first make of each line; one of
-   * several is drawn by lot. The user, 2026-11-29: "warriors get a random spear, axe or sword plus a shield". An axe
-   * is a tool and is held as one; the shield goes beside it.
+   * several is drawn by lot. An axe doubles as a tool and a weapon.
    */
   arms: {
     worker: [],
@@ -29,8 +28,8 @@ export const sproutGearRules = {
     mage: ['wooden-staff'],
     breaker: ['wooden-club'],
   } as Record<UnitType, readonly string[]>,
-  /** The kinds born with a shield. */
-  shielded: ['warrior'] as readonly UnitType[],
+  /** The kinds equipped with a shield by the Shield training choice. */
+  shielded: meleeUnitTypes,
 };
 
 /** Puts `id` into a free pack slot and, for a held or worn thing, into its slot. False with no room. */
@@ -59,7 +58,14 @@ export function giveBirthGear(town: TownState, p: Person): void {
       weapon = itemSpec(atMake(pick, make))!;
     bear(p, weapon.id, weapon.category === 'tool' ? 'tool1' : 'weapon');
   }
-  if (sproutGearRules.shielded.includes(type) && !bearsLine(p, 'shield')) bear(p, atMake('shield', make), 'offhand');
+  if (sproutGearRules.shielded.includes(type) && hasPerk(town, 'units:shields') && !isShield(equippedItem(p, 'offhand'))) {
+    const packed = p.inventory.findIndex((stack, i) => i < backpackSize && stack?.quantity === 1 && isShield(itemSpec(stack.item)));
+    if (packed < 0) bear(p, atMake('shield', make), 'offhand');
+    else {
+      p.equipment.offhand = packed + 1;
+      ++p.lookRevision;
+    }
+  }
   for (const id of sproutGearRules.tools) if (!bearsLine(p, id)) bear(p, atMake(id, make));
   if (p.equipment.tool1 < 0 && p.equipment.weapon < 0) {
     const axe = p.inventory.findIndex((stack, i) => i < backpackSize && !!stack && lineOf(itemSpec(stack.item)!) === lineOf(itemSpec(sproutGearRules.tools[0])!));
@@ -108,7 +114,16 @@ export function raiseGear(p: Person, make: number): boolean {
  * Odin's stock (past his pack's slots) stays there untouched: it weighs nothing and nothing reads it.
  */
 export function restoreBirthGear(town: TownState): void {
-  for (const p of town.folk) if (p.health > 0) giveBirthGear(town, p);
+  const trained = hasPerk(town, 'units:shields');
+  for (const p of town.folk) {
+    if (p.health <= 0 || !isTreeBorn(p)) continue;
+    // Before training, keep shields from older saves in the pack for when the unit can equip them.
+    if (!trained && sproutGearRules.shielded.includes(unitTypeOf(p)) && isShield(equippedItem(p, 'offhand'))) {
+      p.equipment.offhand = -1;
+      ++p.lookRevision;
+    }
+    giveBirthGear(town, p);
+  }
 }
 
 /** What a tree child holds and wears: one thing a slot, each in its own pack slot. */

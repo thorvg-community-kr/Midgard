@@ -12,8 +12,9 @@ export function swingShown(p: Person, now: number): Swing | null {
   const s = p.swing;
   return s && now >= s.start - 1e-6 && now <= s.end + 1e-6 ? s : null;
 }
-/** What the swing is aimed at: its creature, or the middle of the hostile place it strikes. */
-export function swingTarget(town: Town, s: Swing): Monster | Point | null {
+/** The creature, structure, or ally at which the swing is aimed. */
+export function swingTarget(town: Town, s: Swing): Monster | Person | Point | null {
+  if (s.ally !== undefined) return town.person(s.ally);
   if (s.foe >= 0) return town.creatureTarget(s.foe);
   const site = s.gate >= 0 ? town.world.dungeons()[s.gate] : undefined;
   return site ? gateCenter(site) : null;

@@ -1,7 +1,7 @@
 import { Product, Resources, Structure, resourceKeys } from './building-catalog';
 import { isOdin } from './odin-identity';
 import { Activity, Calling, type Person } from './person';
-import { isTreeBorn, sproutStats } from './sprout-rules';
+import { isTreeBorn, sproutCombatRules, sproutRules, sproutStats } from './sprout-rules';
 import { naturalAttributes, scalingBonus, weaponGrades, type AttackAttribute, type Attributes, type Scaling, type WeaponShape } from './weapon-scaling';
 
 export const backpackSize = 15;
@@ -558,8 +558,20 @@ export function combatAttributes(person: Person): Attributes {
 /** Omitting the item uses the same weapon or fallback tool as a real strike. Passing one previews a loadout. */
 export function attackDamage(person: Person, item: ItemSpec | null = combatItem(person)): number {
   const sprout = sproutStats(person);
-  // A tree child's blow is its own plus a share of the number of what it holds: no level, attribute or scaling.
-  if (sprout) return sprout.blow + (item?.attackBonus ?? 0) * sprout.gear;
+  if (sprout) {
+    const blow = sprout.blow + (item?.attackBonus ?? 0) * sprout.gear;
+    const { scoutHealth, swordHits, rangedHits, meleeHits } = sproutCombatRules;
+    const visual = item?.visual;
+    // Set the wooden weapon's hit count against a scout. Better makes and unit perks still scale its damage.
+    const hits = visual === 'sword' ? swordHits
+      : visual === 'bow' || visual === 'staff' ? rangedHits
+      : visual === 'spear' || visual === 'mace' || (visual === 'axe' && person.calling === Calling.Warrior) ? meleeHits : 0;
+    if (!hits) return blow;
+    // Round up to 0.01 damage so single-precision health reaches zero on the last planned hit.
+    const reference = Math.ceil(scoutHealth / hits * 100) / 100;
+    const wood = sproutRules.unit.blow + sproutRules.unit.gear;
+    return blow * (reference / wood);
+  }
   const blow =
     (baseAttack + (item?.attackBonus ?? 0) + (item?.scaling ? scalingBonus(combatAttributes(person), item.scaling) : 0)) *
     (isOdin(person) ? odinStrike : 1);
@@ -570,7 +582,12 @@ export function attackDamage(person: Person, item: ItemSpec | null = combatItem(
  * first enemies that come, about one blow."
  */
 export const odinStrike = 3;
-export const attackReach = (person: Person): number => combatItem(person)?.reach ?? bareReach;
+export function attackReach(person: Person): number {
+  const item = combatItem(person), sprout = sproutStats(person);
+  if (!item) return bareReach;
+  const reach = sprout && item.visual === 'spear' ? swordReach * sproutCombatRules.spearReach : item.reach;
+  return sprout?.sweep && item.visual !== 'bow' && item.visual !== 'staff' ? reach * sproutCombatRules.sweepReach : reach;
+}
 export const armorProtection = (person: Person): number =>
   Math.min(
     0.7,
@@ -618,10 +635,15 @@ export const isShield = (item: ItemSpec | null): boolean => !!item && item.block
 /** The shield this resident can raise: one in the off hand while the item in hand leaves that hand free. */
 export function raisedShield(person: Person): ItemSpec | null {
   const shield = equippedItem(person, 'offhand');
-  // A tree child born a warrior holds its spear or axe in one hand beside the shield it was born with.
+  // Tree-born warriors grip a spear or axe in one hand while their other hand raises the shield.
   return isShield(shield) && ((combatItem(person)?.hands ?? 1) === 1 || (isTreeBorn(person) && person.calling === Calling.Warrior))
     ? shield
     : null;
+}
+export function damageTakenMultiplier(person: Person, armorShare = 1, shield?: ItemSpec | null): number {
+  const armor = 1 - armorProtection(person) * armorShare;
+  const covered = isTreeBorn(person) && (shield === undefined ? raisedShield(person) : shield);
+  return covered ? armor * sproutCombatRules.shieldDamage : armor;
 }
 export interface InventorySlot {
   slot: number;

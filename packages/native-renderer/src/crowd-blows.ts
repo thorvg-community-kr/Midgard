@@ -133,7 +133,9 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     crush = hit.strike === StrikeKind.Crush,
     shapes = chipsOf(item?.visual, crush),
     shot = hit.ranged ? shotOf(striker) : null,
-    late = shot && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, 9, height) : 0,
+    late = hit.strike === StrikeKind.Chain && hit.primary === false
+      ? looseLate(s, town, hit, 'bolt', height, height)
+      : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, 9, height) : 0,
     struck = { ...hit, at: hit.at + late };
   if (striker && !hit.ranged && hit.primary !== false) smear(s, town, hit, striker, crush ? 'mace' : item?.visual, seed);
   spark(s, town, struck, crush ? 4 : height, way, seed);

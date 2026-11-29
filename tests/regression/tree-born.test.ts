@@ -101,17 +101,18 @@ describe('a tree child', () => {
       // What it holds does not count against what it gathers.
       expect(carryLimit(p)).toBe(19);
     }
-    // An iron sword asks a resident for level 5 and scales with attributes: a tree child just adds a fifth of its 3.
+    // An iron sword upgrades the wooden sword's damage with its item tier. A tree child uses no levels or attributes.
     dealGear([fighter], { sword: 1, 'iron-shield': 1, 'mail-armor': 1 });
-    expect(attackDamage(fighter)).toBeCloseTo(0.85, 6);
+    const ironBlow = 3.34 * (0.25 + 3 * 0.2) / (0.25 + 0.2);
+    expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect([attackReach(fighter), armorProtection(fighter), raisedShield(fighter)?.block]).toEqual([0.62, 0.2, 0.32]);
     // No level: nothing is learned, and a level would change nothing.
     expect(fighter.gainExperience(10000)).toBe(0);
     fighter.level = 40;
-    expect(attackDamage(fighter)).toBeCloseTo(0.85, 6);
+    expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('strikes light: a first raider takes about twelve blows with a wooden tool or weapon, fewer with better makes', () => {
+  it('musters an opening scout that takes three ranged hits or two wooden sword strikes', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
@@ -126,8 +127,9 @@ describe('a tree child', () => {
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
-    // Born with wooden tools, it strikes with its axe; nobody is bare-handed.
-    expect([null, 'wooden-sword', 'flint-sword', 'sword'].map(blows)).toEqual([12, 12, 8, 6]);
+    expect(raider.health).toBe(5);
+    // The worker's fallback tool stays light. Fighters and better gear do more damage.
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([12, 3, 3, 2, 1]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);

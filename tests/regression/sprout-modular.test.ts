@@ -3,6 +3,7 @@ import type { ThorVGNamespace } from '@thorvg/webcanvas';
 import { mixTone, palette } from '../../packages/content/src/midgard-palette';
 import { contains, overlaps, segmentDistance, type Point } from '../../packages/engine/src/geometry';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
+import { choosePerk } from '../../packages/engine/src/odin-perks';
 import { Activity } from '../../packages/engine/src/person';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { unitTypes } from '../../packages/engine/src/unit-types';
@@ -31,6 +32,8 @@ const footHeights = () => [
 describe('the modular tree child', () => {
   it('selects a left-hand rig and individual pick body for each type through the world renderer', () => {
     const seed = 1, town = newOdinTown(seed), at = town.world.camp();
+    choosePerk(town, 'type:warrior');
+    choosePerk(town, 'units:shields');
     const state = new WorldRendererState({} as ThorVGNamespace);
     state.sceneView = true;
     state.rows = Array.from({ length: 256 }, () => new SceneNode());
@@ -52,7 +55,7 @@ describe('the modular tree child', () => {
       if (id === 'archer') expect(sprite.clip).toBe('bow');
       if (id === 'breaker') expect(sprite.clip).toBe('maul');
       if (id === 'worker') expect(sprite.clip).toBe('dig');
-      if (id === 'warrior') expect(sprite.wears.shield).toBe('wood');
+      if (id === 'warrior' || id === 'breaker') expect(sprite.wears.shield).toBe('wood');
     }
     expect(portraits.size).toBeGreaterThan(1);
   });

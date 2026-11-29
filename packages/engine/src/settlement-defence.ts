@@ -10,7 +10,7 @@ import { add, distance, normalized, point, scale, sub, type Point } from './geom
 import { meleeTarget, withinWallReach } from './monster-engagement';
 import { creaturesNear } from './nearby-units';
 import { Activity, type Monster, type Person } from './person';
-import { hostileFoe, strikingAt } from './fight-reach';
+import { hostileFoe, monsterNotice, strikingAt } from './fight-reach';
 import { isFighterType } from './unit-types';
 import { isSprout } from './sprouts';
 import type { Town } from './town';
@@ -26,12 +26,11 @@ export const defenceRules = {
   /**
    * Tiles within which a raider that has picked a worker as its target sends it aside. Only one coming at it: the user
    * wrote, "There are still cases where the units idle; they stop." A raider passing by, standing near, or busy at a
-   * wall or on someone else does not stop a worker.
+   * wall or on someone else does not send a working unit into shelter.
    */
   closing: 2.5,
   /**
-   * Seconds no raider must have come at it before it goes back to work, and how long it steps aside at the least. A
-   * raider still on it keeps it moving away, however long; one that has turned elsewhere lets it go back at once.
+   * Seconds the worker's immediate ground must stay clear before it leaves shelter, and its minimum time in shelter.
    */
   calm: 2,
   least: 2,
@@ -174,6 +173,8 @@ export const defending = (town: Town, p: Person): boolean => defenceOf(town).has
 
 interface Shelter {
   at: Point;
+  from: Point;
+  threat: Monster;
   since: number;
   clearSince: number;
 }
@@ -195,7 +196,7 @@ function safePlace(town: Town, p: Person, threat: Monster): Point {
 }
 /**
  * Once a tick for a worker at the base (after its flight, if it runs): a raider coming at it (`comingAt`) sends it a
- * few steps away, briefly; it goes back to work as soon as that raider has turned elsewhere. True while it steps aside.
+ * few steps away. It goes back to work once it can return safely. True while it shelters.
  */
 export function stepShelter(town: Town, p: Person, dt: number): boolean {
   const all = shelterOf(town);
@@ -203,11 +204,11 @@ export function stepShelter(town: Town, p: Person, dt: number): boolean {
     all.delete(p.id);
     return false;
   }
+  const threat = comingAt(town, p);
   let shelter = all.get(p.id);
   if (!shelter) {
-    const threat = comingAt(town, p);
     if (!threat) return false;
-    shelter = { at: safePlace(town, p, threat), since: town.time, clearSince: -Infinity };
+    shelter = { at: safePlace(town, p, threat), from: { ...p.position }, threat, since: town.time, clearSince: -Infinity };
     all.set(p.id, shelter);
     // What it was about is left; what it carries stays with it.
     p.task = Activity.Idle;
@@ -215,9 +216,11 @@ export function stepShelter(town: Town, p: Person, dt: number): boolean {
     p.ordered = false;
     p.path = [];
   }
-  // Back to work as soon as no raider has come at it for a moment: the one that did has turned elsewhere.
-  const threat = comingAt(town, p);
-  if (threat) shelter.clearSince = -Infinity;
+  // The raider may change targets while it can still reach the ground the worker left.
+  if (threat) shelter.threat = threat;
+  const groundThreatened = hostileFoe(shelter.threat) &&
+    distance(shelter.from, shelter.threat.position) <= Math.max(defenceRules.closing, monsterNotice(shelter.threat));
+  if (threat || groundThreatened || hostileNear(town, p.position, defenceRules.closing)) shelter.clearSince = -Infinity;
   else if (shelter.clearSince === -Infinity) shelter.clearSince = town.time;
   const calm = shelter.clearSince !== -Infinity && town.time - shelter.clearSince >= defenceRules.calm;
   if (town.time - shelter.since >= defenceRules.least && calm) {
