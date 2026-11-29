@@ -20,6 +20,8 @@
 /scripts/*
 !/scripts/prepare-assets.mjs
 !/scripts/prepare-audio-worklet.mjs
+!/scripts/audio-worklet-build.mjs
+!/scripts/audio-worklet-build.d.mts
 !/scripts/prepare-character-references.mjs
 !/scripts/verify-audio-assets.mjs
 !/scripts/patch-webcanvas.mjs
