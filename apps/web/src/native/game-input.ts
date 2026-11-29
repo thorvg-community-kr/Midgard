@@ -1,30 +1,21 @@
 // Input and placement are translated from game_app.cpp; pixel thresholds are native values.
-import { closeStock } from './stock-panel';
-import { GameAppState, Plan } from './game-app-state';
+import { GameAppState, Plan, widestZoom } from './game-app-state';
 import { Town } from '../../../../packages/engine/src/town';
-import {
-  Tool,
-  PointerButton,
-  PreviewKind,
-  drawsArea,
-  toolStructure,
-} from '../../../../packages/engine/src/game-tools';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
+import { Tool, PointerButton, PreviewKind, toolStructure } from '../../../../packages/engine/src/game-tools';
 import {
   type Point,
-  type Outline,
   point,
   add,
   sub,
   distance,
   project,
   unproject,
-  rotated,
-  area,
   Footprint,
 } from '../../../../packages/engine/src/geometry';
-import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
+import { f32 as f, clamp } from '../../../../packages/engine/src/numeric';
 import type { RoadPath } from '../../../../packages/engine/src/road-network';
-import { Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { digsRoads } from '../../../../packages/engine/src/equipment';
 import type { Check } from '../../../../packages/engine/src/town-models';
 import { buildingUnlock, toolAvailable } from '../../../../packages/engine/src/settlement-progression';
@@ -50,13 +41,10 @@ export interface GameInputApp extends GameAppState {
   cueAt(sound: Cue, world: Point): void;
   dismissBuildDrawer(): void;
   queueWork(activity: Activity, target: number): void;
-  buildingAtScreen(screen: Point): number;
   selectTool(value: Tool): void;
   selectBuilding(id: number): void;
   toScreen(world: Point): Point;
-  nearOnScreen(world: Point, pixels?: number): boolean;
   personAt(screen: Point): number;
-  fieldRectangle(from: Point, to: Point): Outline;
   roadPoint(): Point;
   hoveredRoad(): number;
   sampleRoad(): void;
@@ -65,32 +53,17 @@ export interface GameInputApp extends GameAppState {
   cancelStroke(): void;
   cancelPointer(): void;
   finish(): void;
-  layArea(drawn: Outline): void;
   press(): void;
   pointerMove(x: number, y: number): void;
   zoomBy(factor: number, screen: Point): void;
+  easeZoom(elapsed: number, instant?: boolean): void;
 }
 export function personAt(this: GameInputApp, screen: Point): number {
   const hit = cachedWorldHit(this as import('./game-commands').GameCommandApp, screen);
   return hit?.kind === 'person' ? hit.id : -1;
 }
-export function fieldRectangle(this: GameInputApp, from: Point, to: Point): Outline {
-  const nearest = this.town.roads().distance(from),
-    tangent = nearest.distance > 6 ? point(1, 0) : (nearest.tangent ?? point(1, 0));
-  const angle = f(Math.atan2(tangent.y, tangent.x)),
-    local = rotated(sub(to, from), -angle);
-  return [
-    { ...from },
-    add(from, rotated(point(local.x, 0), angle)),
-    add(from, rotated(local, angle)),
-    add(from, rotated(point(0, local.y), angle)),
-  ];
-}
 export function toScreen(this: GameInputApp, world: Point): Point {
   return this.camera.toScreen(project(world.x, world.y), this.viewWidth, this.viewHeight);
-}
-export function nearOnScreen(this: GameInputApp, world: Point, pixels = 9): boolean {
-  return distance(this.toScreen(world), this.mouse) <= pixels;
 }
 export function roadPoint(this: GameInputApp): Point {
   const nearest = this.town.roads().distance(this.cursor);
@@ -154,7 +127,7 @@ export function finishRoad(this: GameInputApp): void {
 }
 export function plan(this: GameInputApp): Plan {
   const touchPlacement =
-    this.touchMode && toolStructure(this.tool) !== undefined && !drawsArea(this.tool) && this.touchPlacement;
+    this.touchMode && toolStructure(this.tool) !== undefined && this.touchPlacement;
   if (touchPlacement) this.cursor = { ...touchPlacement };
   const result = new Plan(),
     preview = result.preview;
@@ -186,47 +159,6 @@ export function plan(this: GameInputApp): Plan {
         preview.kind = PreviewKind.Road;
         preview.road = road.path;
         take(this.town.canPave(road.id));
-      }
-      return result;
-    }
-    case Tool.Farm:
-    case Tool.Field:
-    case Tool.ChickenCoop:
-    case Tool.Cowshed: {
-      preview.kind = PreviewKind.Field;
-      const kind = toolStructure(this.tool) ?? Structure.Farm;
-      if (!buildingUnlock(this.town, kind).available) return result;
-      const lay = (drawn: Outline) => {
-        const layout = kind === Structure.Farm ? this.town.farmLayout(drawn) : this.town.pastureLayout(kind, drawn);
-        take(layout.check);
-        if (layout.house) {
-          const half = f(structureSpec(kind).size / 2);
-          preview.house = new Footprint(layout.house.center, half, layout.house.angle).corners();
-        }
-        if (!layout.check.ok) return drawn;
-        if ('pasture' in layout) {
-          result.problem = kind === Structure.ChickenCoop ? `Room for ${layout.capacity} hens` : `Room for ${layout.capacity} cows`;
-          return layout.pasture;
-        }
-        result.problem = lround(area(layout.field)) + ' acres';
-        return layout.field;
-      };
-      if (this.fieldFrom && distance(this.toScreen(this.fieldFrom), this.mouse) > 8) {
-        preview.outline = lay(this.fieldRectangle(this.fieldFrom, this.cursor));
-        return result;
-      }
-      preview.outline = this.outline.map((p) => ({ ...p }));
-      preview.closed = false;
-      if (!this.outline.length) {
-        preview.valid = true;
-        return result;
-      }
-      if (this.outline.length >= 3 && this.nearOnScreen(this.outline[0])) {
-        preview.active = 0;
-        lay(this.outline);
-      } else {
-        lay([...this.outline, this.cursor]);
-        if (this.outline.length < 2) result.problem = '';
       }
       return result;
     }
@@ -281,12 +213,12 @@ export function selectTool(this: GameInputApp, value: Tool): void {
   this.roadPress = null;
   this.roadMoved = false;
   this.outline = [];
-  this.fieldFrom = null;
   this.status = '';
   this.touchPlacement = null;
-  if (this.touchMode && toolStructure(value) !== undefined && !drawsArea(value)) {
+  if (this.touchMode && toolStructure(value) !== undefined) {
     const area = placementMapBounds(this.viewWidth, this.viewHeight),
-      screen = point(area.x + area.w / 2, area.y + area.h / 2),
+      // A little above the middle of the view, clear of Odin, who stands at its middle.
+      screen = point(area.x + area.w / 2, Math.max(area.y, Math.min(area.y + area.h / 2, this.viewHeight / 2 - 40))),
       projected = this.camera.toWorld(screen, this.viewWidth, this.viewHeight);
     this.touchPlacement = unproject(projected.x, projected.y);
     this.cursor = { ...this.touchPlacement };
@@ -295,15 +227,8 @@ export function selectTool(this: GameInputApp, value: Tool): void {
 export function selectBuilding(this: GameInputApp, id: number): void {
   this.selectTool(Tool.Select);
   this.selected = id;
-  this.residentPage = 0;
-  this.inspectorPerson = -1;
 }
 export function cancel(this: GameInputApp): void {
-  if (closeStock(this)) return;
-  if (this.rosterOpen) {
-    this.rosterOpen = false;
-    return;
-  }
   if (this.timeExpanded) {
     this.timeExpanded = false;
     return;
@@ -312,45 +237,25 @@ export function cancel(this: GameInputApp): void {
     this.cancelStroke();
     return;
   }
+  if (this.inventoryOpen) {
+    this.inventoryOpen = false;
+    return;
+  }
   if (this.globalCard >= 0) {
     if (this.globalCard > 0) this.globalCard = 0;
     else this.dismissBuildDrawer();
     return;
   }
-  if (this.outline.length || this.fieldFrom) {
-    this.outline = [];
-    this.fieldFrom = null;
-  } else if (this.selected >= 0) this.selected = -1;
+  if (this.outline.length) this.outline = [];
+  else if (this.selected >= 0) this.selected = -1;
   else this.tool = Tool.Select;
   this.status = '';
 }
 export function finish(this: GameInputApp): void {
   this.status = '';
-  if (drawsArea(this.tool) && this.outline.length >= 3) this.layArea(this.outline);
-}
-/** Commits the drawing and gives any new building site to its builders. */
-export function layArea(this: GameInputApp, drawn: Outline): void {
-  const kind = toolStructure(this.tool) ?? Structure.Farm;
-  const before = this.town.buildings().length;
-  const placed = kind === Structure.Farm ? this.town.layFarm(drawn) : this.town.layPasture(kind, drawn);
-  if (!placed) {
-    const layout = kind === Structure.Farm ? this.town.farmLayout(drawn) : this.town.pastureLayout(kind, drawn);
-    this.status = layout.check.reason;
-    return;
-  }
-  this.outline = [];
-  if (this.town.buildings().length === before) {
-    this.cue(Cue.Place);
-    return;
-  }
-  const site = this.town.buildings().at(-1)!;
-  this.selectTool(Tool.Select);
-  this.queueWork(Activity.Building, site.id);
-  this.cueAt(Cue.Place, site.center);
 }
 export function undoPoint(this: GameInputApp): void {
   if (this.tool === Tool.Road && this.roadPress) this.cancelStroke();
-  else if (drawsArea(this.tool) && this.outline.length) this.outline.pop();
 }
 export function cancelStroke(this: GameInputApp): void {
   if (this.roadPress) this.status = 'Road stroke cancelled';
@@ -361,7 +266,6 @@ export function cancelStroke(this: GameInputApp): void {
 export function cancelPointer(this: GameInputApp): void {
   this.touchGesture = null;
   this.cancelStroke();
-  this.fieldFrom = null;
   this.hudPointer = this.timeExpanded = false;
   this.timeReveal = 0;
   this.timeUiAt = -1;
@@ -410,19 +314,6 @@ export function press(this: GameInputApp): void {
       else queueRoad(this, id);
       return;
     }
-    case Tool.Farm:
-    case Tool.Field:
-    case Tool.ChickenCoop:
-    case Tool.Cowshed:
-      if (!buildingUnlock(this.town, toolStructure(this.tool) ?? Structure.Farm).available) return;
-      if (!this.outline.length && !inStakeReach(this.town, this.cursor)) {
-        this.status = tooFarToStake;
-        return;
-      }
-      if (!this.outline.length) this.fieldFrom = { ...this.cursor };
-      else if (this.outline.length >= 3 && this.nearOnScreen(this.outline[0])) this.finish();
-      else this.outline.push({ ...this.cursor });
-      return;
     case Tool.Demolish: {
       const target = this.town.building(this.town.buildingAt(this.cursor, true));
       if (target && !isPlayerBuilding(target)) {
@@ -469,34 +360,65 @@ export function pointerUp(this: GameInputApp, x: number, y: number, button: Poin
     this.hudPointer = false;
     return;
   }
-  if (this.fieldFrom) {
-    const from = this.fieldFrom;
-    this.fieldFrom = null;
-    if (distance(this.toScreen(from), this.mouse) > 8) {
-      this.layArea(this.fieldRectangle(from, this.cursor));
-    } else this.outline.push(from);
-    return;
-  }
   if (this.tool === Tool.Road) this.finishRoad();
 }
 export function wheel(this: GameInputApp, x: number, y: number, amount: number): void {
   // With a building in hand the wheel turns it; the camera zooms otherwise.
-  if (toolStructure(this.tool) !== undefined && !drawsArea(this.tool) && amount) {
+  if (toolStructure(this.tool) !== undefined && amount) {
     this.freeAngle = f(this.freeAngle + f(Math.sign(amount) * (Math.PI / 12)));
     this.pointerMove(x, y);
     return;
   }
-  this.zoomBy(f(Math.pow(f(1.12), f(amount))), point(x, y));
+  this.zoomBy(f(Math.pow(f(GameAppState.zoomStep), f(amount))), point(x, y));
 }
+/** Seconds over which a zoom eases about two thirds of the way to where it was asked to go. */
+export const zoomEase = 0.075;
+/**
+ * The player zooms: the view eases there by the frames' own time, in the zoom's logarithm so a step in and a step out
+ * feel the same (`easeZoom`). The user, 2026-11-29: "When I operate the camera there is shaking (zoom in, zoom out)".
+ * Where the view follows Odin it zooms about its own middle, which the follow keeps on him, so the follow stays quiet;
+ * where it does not follow (a tool on a touch screen) about the point zoomed at. A town only watched zooms at once.
+ */
 export function zoomBy(this: GameInputApp, factor: number, screen: Point): void {
+  if (this.town && !this.town.titleShowcase && odinOf(this.town)) {
+    const from = this.zoomGoal > 0 ? this.zoomGoal : this.camera.zoom;
+    this.zoomGoal = clamp(f(from * factor), widestZoom(this), GameAppState.maxZoom);
+    this.zoomAnchor = this.touchPlacement && this.tool !== Tool.Select ? { ...screen } : null;
+    this.hoveredWorldTarget = null;
+    this.pointerMove(screen.x, screen.y);
+    return;
+  }
   const before = this.camera.toWorld(screen, this.viewWidth, this.viewHeight);
-  this.camera.zoom = clamp(f(this.camera.zoom * factor), f(GameAppState.minZoom), GameAppState.maxZoom);
+  this.camera.zoom = clamp(f(this.camera.zoom * factor), widestZoom(this), GameAppState.maxZoom);
   const after = this.camera.toWorld(screen, this.viewWidth, this.viewHeight);
   this.camera.x = f(this.camera.x + f(before.x - after.x));
   this.camera.y = f(this.camera.y + f(before.y - after.y));
   this.renderer.invalidatePresentation();
   this.hoveredWorldTarget = null;
   this.pointerMove(screen.x, screen.y);
+}
+/** Moves the zoom a frame's way toward its goal: `elapsed` seconds of easing in the zoom's logarithm. */
+export function easeZoom(this: GameInputApp, elapsed: number, instant = false): void {
+  if (this.zoomGoal <= 0) return;
+  const goal = clamp(this.zoomGoal, widestZoom(this), GameAppState.maxZoom),
+    now = this.camera.zoom,
+    gap = Math.log(goal / now),
+    near = instant || Math.abs(gap) < 1e-4,
+    zoom = near ? goal : f(now * Math.exp(gap * (1 - Math.exp(-Math.max(0, elapsed) / zoomEase)))),
+    anchor = this.zoomAnchor,
+    before = anchor && this.camera.toWorld(anchor, this.viewWidth, this.viewHeight);
+  this.camera.zoom = zoom;
+  if (anchor && before) {
+    const after = this.camera.toWorld(anchor, this.viewWidth, this.viewHeight);
+    this.camera.x = f(this.camera.x + f(before.x - after.x));
+    this.camera.y = f(this.camera.y + f(before.y - after.y));
+  }
+  if (near) {
+    this.zoomGoal = -1;
+    this.zoomAnchor = null;
+  }
+  this.renderer.invalidatePresentation();
+  this.hoveredWorldTarget = null;
 }
 /** The developer's scene tool and the Combat Simulator: look around, and pick up a figure or a building to move it. */
 export function sceneEvent(this: GameInputApp, event: AppEvent): boolean {
@@ -560,8 +482,8 @@ export function sceneEvent(this: GameInputApp, event: AppEvent): boolean {
   if (event.type === 'PointerUp') this.scenePanAt = this.sceneDragAt = this.sceneDragOrigin = null;
   if (event.type === 'Wheel') {
     this.camera.zoom = clamp(
-      f(this.camera.zoom * f(Math.pow(f(1.12), event.delta))),
-      f(GameAppState.minZoom),
+      f(this.camera.zoom * f(Math.pow(f(GameAppState.zoomStep), event.delta))),
+      f(GameAppState.sceneMinZoom),
       GameAppState.maxZoom,
     );
     const after = this.camera.toWorld(screen, this.viewWidth, this.viewHeight);

@@ -6,17 +6,12 @@ import { Camera, Footprint, point, project } from '../../packages/engine/src/geo
 import { Traffic } from '../../packages/engine/src/traffic';
 import { Preview } from '../../packages/engine/src/game-tools';
 import { treeAt } from '../../packages/native-renderer/src/tree-painter';
-import {
-  footprintBaseline,
-  groundBaseline,
-  compareBaselines,
-  registerDepth,
-  sortWorldObjects,
-} from '../../packages/native-renderer/src/world-depth';
+import { footprintBaseline, compareBaselines, registerDepth, sortWorldObjects } from '../../packages/native-renderer/src/world-depth';
 import { Terrain, DungeonKind } from '../../packages/engine/src/world-types';
-import { Monster, AnimalKind } from '../../packages/engine/src/person';
+import { Monster, AnimalKind, Calling, Role } from '../../packages/engine/src/person';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { Rect } from '../../packages/native-ui/src/types';
+import { odinPast } from '../../packages/engine/src/odin-identity';
 import { WorldRenderer } from '../../packages/native-renderer/src/world-renderer';
 import { SceneNode, type PaintNode } from '../../packages/native-renderer/src/paint';
 class PixelBuffer {
@@ -59,8 +54,14 @@ const flatten = (p: PaintNode): PaintNode[] => [
   p,
   ...(p instanceof SceneNode ? p.children.flatMap(flatten) : []),
 ];
-it('sorts overlapping residents by continuous ground position even within the same tile row', () => {
-  const town = new Town(5, 64),
+/** A town with two people at its camp: a town has no founders of its own. */
+function peopled(): Town {
+  const town = new Town(5, 64);
+  for (let i = 0; i < 2; ++i) town.folk.push(town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(town.world.camp())));
+  return town;
+}
+it('sorts overlapping figures by continuous ground position even within the same tile row', () => {
+  const town = peopled(),
     target = new MemoryCanvas(640, 480);
   const canvas = new tvg.Canvas(target as any, { width: 640, height: 480, enableDevicePixelRatio: false });
   for (const font of ['DejaVuSans', 'DejaVuSans-Bold'])
@@ -71,6 +72,8 @@ it('sorts overlapping residents by continuous ground position even within the sa
   canvas.add(renderer.scene());
   try {
     const [front, back] = town.folk;
+    // Figures in the world are Odin's doll or a tree child's; two dolls overlap here.
+    front.past = back.past = odinPast;
     front.position = point(14, 14.65);
     back.position = point(14, 14.15);
     for (const p of town.folk) {
@@ -85,7 +88,7 @@ it('sorts overlapping residents by continuous ground position even within the sa
     let order = flatten(renderer.objects),
       a = renderer.figures.get(back.id)!.paint,
       b = renderer.figures.get(front.id)!.paint;
-    expect(order.indexOf(a), 'the rear resident must be painted before the front resident').toBeLessThan(
+    expect(order.indexOf(a), 'the rear figure must be painted before the front figure').toBeLessThan(
       order.indexOf(b),
     );
     back.position = point(14, 14.85);
@@ -122,7 +125,7 @@ it('uses the near-horizontal footprint diagonal at every building orientation', 
   }
 });
 it('interleaves trees, residents, monsters and animals by their foot positions', () => {
-  const town = new Town(5, 64),
+  const town = peopled(),
     target = new MemoryCanvas(640, 480),
     canvas = new tvg.Canvas(target as any, { width: 640, height: 480, enableDevicePixelRatio: false });
   for (const font of ['DejaVuSans', 'DejaVuSans-Bold'])
@@ -141,6 +144,7 @@ it('interleaves trees, residents, monsters and animals by their foot positions',
     town.world.at(14, 14).trees = 1;
     const tree = treeAt(town.world, 14, 14, 0),
       p = town.folk[0];
+    p.past = odinPast;
     town.folk = [p];
     p.position = point(tree.foot.x - 0.06, tree.foot.y - 0.06);
     p.entrance = { ...p.position };

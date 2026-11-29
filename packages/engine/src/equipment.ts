@@ -1,12 +1,10 @@
 import { Product, Resources, Structure, resourceKeys } from './building-catalog';
 import { isOdin } from './odin-identity';
-import { Activity, type Person } from './person';
+import { Activity, Calling, type Person } from './person';
 import { isTreeBorn, sproutStats } from './sprout-rules';
 import { naturalAttributes, scalingBonus, weaponGrades, type AttackAttribute, type Attributes, type Scaling, type WeaponShape } from './weapon-scaling';
 
-export const inventoryColumns = 4,
-  inventoryRows = 4,
-  backpackSize = 15;
+export const backpackSize = 15;
 export const equipmentSlots = [
   'weapon',
   'tool1',
@@ -158,7 +156,6 @@ const entry = (id: string, name: string, data: Partial<ItemSpec>): ItemSpec => {
 export const bareHandsRate = 0.4;
 const workPointsPerBaseRate = 4;
 export const rateAtEfficiency = (points: number): number => bareHandsRate * (1 + points / workPointsPerBaseRate);
-export const efficiencyAtRate = (rate: number): number => (rate / bareHandsRate - 1) * workPointsPerBaseRate;
 export const woodenRate = rateAtEfficiency(1), stoneRate = rateAtEfficiency(2);
 /** An upgrade costs this share of making the better item from scratch, and takes this share of its time. */
 export const upgradeShare = 0.6;
@@ -528,8 +525,6 @@ export function toolFor(person: Person, kinds: readonly WorkKind[]): HeldItem | 
   }
   return best;
 }
-export const taskEfficiency = (person: Person, kinds: readonly WorkKind[]): number =>
-  sproutRate(person, toolFor(person, kinds)) ?? toolFor(person, kinds)?.rate ?? bareHandsRate;
 /** Road builders use the best shovel they carry, including one in their pack. */
 export const roadShovel = (person: Person): HeldItem | null => toolFor(person, ['digging']);
 /** Whether this one can work on a road at all: a resident needs a shovel, a tree child digs with bare hands if it must. */
@@ -548,27 +543,6 @@ export function huntItem(person: Person): ItemSpec | null {
 /** Kilograms the worn gear adds to what a resident carries before slowing and before the pack is full. */
 export const carryBonus = (person: Person): number =>
   equipmentSlots.reduce((total, slot) => total + (equippedItem(person, slot)?.carry ?? 0), 0);
-/** The resident carries this item, or a make of the same kind: 'held' equipped, 'owned' in the pack, 'better' a stronger make. */
-export function ownedMake(person: Person, item: ItemSpec): 'held' | 'owned' | 'better' | '' {
-  let found: 'held' | 'owned' | 'better' | '' = '';
-  pack(person).forEach((stack, index) => {
-    const other = stack ? itemSpec(stack.item) : null;
-    if (!other) return;
-    if (other.id === item.id) {
-      const worn = equipmentSlots.some((slot) => person.equipment[slot] === index + 1);
-      if (worn && item.category !== 'tool') found = 'held';
-      else if (found !== 'held') found = 'owned';
-    } else if (!found && betterMake(other, item)) found = 'better';
-  });
-  return found;
-}
-/** True when the resident carries nothing of this item's kind, of any make. */
-export const lacksKind = (person: Person, item: ItemSpec): boolean =>
-  !pack(person).some((stack) => {
-    const other = stack ? itemSpec(stack.item) : null;
-    return !!other && (other.id === item.id || (other.tier > 0 && item.tier > 0 && lineOf(other) === lineOf(item)));
-  });
-export const craftsAt = (item: ItemSpec, kind: Structure): boolean => item.workshop !== null && kind === item.workshop;
 /** Buildings where residents craft, one at a time, in the open at the door. */
 export const isCraftStation = (kind: Structure): boolean =>
   kind === Structure.Workbench || kind === Structure.Weaponsmith || kind === Structure.Armorer || kind === Structure.Foundry;
@@ -584,10 +558,18 @@ export function combatAttributes(person: Person): Attributes {
 /** Omitting the item uses the same weapon or fallback tool as a real strike. Passing one previews a loadout. */
 export function attackDamage(person: Person, item: ItemSpec | null = combatItem(person)): number {
   const sprout = sproutStats(person);
-  // A tree child's blow is its own plus the number of what it holds: no level, attribute or scaling.
-  if (sprout) return sprout.blow + (item?.attackBonus ?? 0);
-  return baseAttack + (item?.attackBonus ?? 0) + (item?.scaling ? scalingBonus(combatAttributes(person), item.scaling) : 0);
+  // A tree child's blow is its own plus a share of the number of what it holds: no level, attribute or scaling.
+  if (sprout) return sprout.blow + (item?.attackBonus ?? 0) * sprout.gear;
+  const blow =
+    (baseAttack + (item?.attackBonus ?? 0) + (item?.scaling ? scalingBonus(combatAttributes(person), item.scaling) : 0)) *
+    (isOdin(person) ? odinStrike : 1);
+  return person.boost ? blow * person.boost.blow : blow;
 }
+/**
+ * Odin strikes with a god's arm: a first raider falls to one blow of his. The user, 2026-11-29: "Odin's attack: the
+ * first enemies that come, about one blow."
+ */
+export const odinStrike = 3;
 export const attackReach = (person: Person): number => combatItem(person)?.reach ?? bareReach;
 export const armorProtection = (person: Person): number =>
   Math.min(
@@ -597,39 +579,26 @@ export const armorProtection = (person: Person): number =>
 /** A tree child works at its own bare rate plus what the tool for the work adds over a resident's bare hands. */
 function sproutRate(person: Person, tool: ItemSpec | null): number | null {
   const sprout = sproutStats(person);
-  return sprout && sprout.work + (tool ? Math.max(0, tool.rate - bareHandsRate) : 0);
+  return sprout && sprout.work + (tool ? Math.max(0, tool.rate - bareHandsRate) * sprout.tools : 0);
 }
-export const workEfficiency = (person: Person, kind: WorkKind): number =>
-  sproutRate(person, workItem(person, kind)) ??
-  workItem(person, kind)?.rate ?? (kind === 'construction' && person.activity === Activity.Roadwork ? 0 : bareHandsRate);
+/**
+ * Odin works with a god's hands: whatever he holds, he fells, mines, builds and digs at least this fast. Bare-handed
+ * he took fifteen seconds over a tree and read as stalled while he fetched a site's wood (the user, 2026-11-29: "Odin
+ * seems to stop when he builds").
+ */
+export const odinWorkRate = 2;
+export const workEfficiency = (person: Person, kind: WorkKind): number => {
+  const rate =
+    sproutRate(person, workItem(person, kind)) ??
+    workItem(person, kind)?.rate ?? (kind === 'construction' && person.activity === Activity.Roadwork ? 0 : bareHandsRate);
+  return isOdin(person) && kind !== 'crafting' ? Math.max(rate, odinWorkRate) * (person.boost?.work ?? 1) : rate;
+};
 /** Seconds to fell a tree or break a load of stone at `rate`; matches `harvestDuration`. */
 export const harvestSeconds = (rate: number): number => 6 / rate;
 /** Items of one kind in different makes share a line: a wooden, a flint and an iron sword. */
 export const lineOf = (item: ItemSpec): string =>
   `${item.category}|${item.visual ?? item.slots.join()}|${item.work.join()}`;
 const sameLine = (a: ItemSpec, b: ItemSpec): boolean => a.tier > 0 && b.tier > 0 && lineOf(a) === lineOf(b);
-/** The next weaker make of the same kind (stone axe for an iron one), preferring what is still made, or null. */
-export function lowerTier(item: ItemSpec): ItemSpec | null {
-  let best: ItemSpec | null = null;
-  for (const other of itemCatalog)
-    if (
-      sameLine(other, item) &&
-      other.tier < item.tier &&
-      (!best ||
-        other.tier > best.tier ||
-        (other.tier === best.tier && best.workshop === null && other.workshop !== null))
-    )
-      best = other;
-  return best;
-}
-/** The next better make that is still made (a flint sword for a wooden one), or null at the top. */
-export function upperTier(item: ItemSpec): ItemSpec | null {
-  let best: ItemSpec | null = null;
-  for (const other of itemCatalog)
-    if (sameLine(other, item) && other.workshop !== null && other.tier > item.tier && (!best || other.tier < best.tier))
-      best = other;
-  return best;
-}
 /** The make below that is still made, which `item` is upgraded from; null for the first make of its kind, the only one made new. */
 export function madeFrom(item: ItemSpec): ItemSpec | null {
   let best: ItemSpec | null = null;
@@ -638,26 +607,6 @@ export function madeFrom(item: ItemSpec): ItemSpec | null {
       best = other;
   return best;
 }
-/** The first make of every kind a station makes, in catalog order. */
-export const stationKinds = (kind: Structure): ItemSpec[] => itemCatalog.filter((item) => craftsAt(item, kind) && !madeFrom(item));
-/** The best make of `item`'s kind in the pack, or null. */
-export function carriedMake(person: Person, item: ItemSpec): ItemSpec | null {
-  let best: ItemSpec | null = null;
-  for (const stack of pack(person)) {
-    const other = stack ? itemSpec(stack.item) : null;
-    if (other && (other.id === item.id || sameLine(other, item)) && (!best || other.tier > best.tier)) best = other;
-  }
-  return best;
-}
-/** The make of a kind a resident gets next: its first with none in the pack, else the one above the best carried; null at the top. */
-export function nextMake(person: Person, first: ItemSpec): ItemSpec | null {
-  if (first.category === 'resource') return first;
-  const carried = carriedMake(person, first);
-  // Wood and bone are alternative first makes. Their common upgrade has one row.
-  return carried ? (first.material === 'bone' ? null : upperTier(carried)) : first;
-}
-/** True when `better` is a stronger make of the same kind as `item`. */
-export const betterMake = (better: ItemSpec, item: ItemSpec): boolean => sameLine(better, item) && better.tier > item.tier;
 /** What turning a weaker make into `target` costs: a share of making it new, rounded up. */
 export function upgradeCost(target: ItemSpec): Resources {
   const out = new Resources();
@@ -666,15 +615,13 @@ export function upgradeCost(target: ItemSpec): Resources {
 }
 export const upgradeSeconds = (target: ItemSpec): number => Math.round(target.seconds * upgradeShare * 10) / 10;
 export const isShield = (item: ItemSpec | null): boolean => !!item && item.block > 0 && item.slots.includes('offhand');
-export function aMake(item: ItemSpec): string {
-  const name = item.name.toLowerCase();
-  if (item.slots.includes('feet')) return `a pair of ${name}`;
-  return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
-}
 /** The shield this resident can raise: one in the off hand while the item in hand leaves that hand free. */
 export function raisedShield(person: Person): ItemSpec | null {
   const shield = equippedItem(person, 'offhand');
-  return isShield(shield) && (combatItem(person)?.hands ?? 1) === 1 ? shield : null;
+  // A tree child born a warrior holds its spear or axe in one hand beside the shield it was born with.
+  return isShield(shield) && ((combatItem(person)?.hands ?? 1) === 1 || (isTreeBorn(person) && person.calling === Calling.Warrior))
+    ? shield
+    : null;
 }
 export interface InventorySlot {
   slot: number;

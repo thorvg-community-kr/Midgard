@@ -27,7 +27,7 @@ beforeAll(() => {
     for (let x = 0; x < 64; ++x)
       Object.assign(world.at(x, y), { terrain: Terrain.Grass, trees: 0, revealed: true, dungeon: -1 });
   world.reveal(32, 32, 100);
-  base = new Town(world, 64, false);
+  base = new Town(world, 64);
   base.wildlifeDay = 0;
   const home = new Building(0, Structure.Camp, point(30, 30), 0, 0);
   base.placed.push(home);

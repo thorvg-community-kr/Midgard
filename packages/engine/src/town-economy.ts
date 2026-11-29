@@ -1,31 +1,16 @@
 // Translated from src/game/town_economy.cpp.
 import { TownState } from './town-state';
-import { Building, Calendar, Forecast, GrowthStatus, Season, seasonName } from './town-models';
-import {
-  Resources,
-  storedResourceKeys,
-  Product,
-  Structure,
-  GrowthNeed,
-  structureSpec,
-  isHome,
-  isMarket,
-  rentOf,
-  priceOf,
-  describe,
-} from './building-catalog';
-import { Activity, Race, Role, type Person } from './person';
+import { Building, Calendar, Forecast, Season, seasonName } from './town-models';
+import { Resources, storedResourceKeys, Product, Structure, GrowthNeed, structureSpec, isHome, isMarket } from './building-catalog';
+import { type Person } from './person';
 import { Ledger, type CampEconomy } from './camp-economy';
 import { Terrain, type Tile } from './world-types';
 import { add, sub, scale, point, rotated, distance, type Point } from './geometry';
 import { f32 as f, lround, hash01 } from './numeric';
-import { livestockBatches } from './ranch-cycle';
 import { updateGateOpenings } from './gate-progression';
-import { expectedCrops } from './farm-work';
-import { economyRules, swornCalling } from './economy-rules';
 import { coverDeposits } from './mining';
 import { waitingForAutoWork } from './automatic-work';
-import { advanceGiveLife, noteMarch, treeBornGame } from './sprouts';
+import { advanceGiveLife, noteMarch } from './sprouts';
 import { marchBand } from './settlement-progression';
 import type { Town } from './town';
 export interface Reason {
@@ -39,10 +24,7 @@ export interface EconomyTown extends TownState {
   settlement(id: number): CampEconomy;
   settlementOf(item: Building | Person): number;
   population(id?: number): number;
-  guests(id?: number): number;
   nearbyTiles(center: Point, radius: number, predicate: (tile: Tile) => boolean): number;
-  fieldAcres(id?: number): number;
-  tendedFieldAcres(id?: number): number;
   calendar(): Calendar;
   yearFraction(): number;
   dayFraction(): number;
@@ -52,23 +34,17 @@ export interface EconomyTown extends TownState {
   dailyOutput(item: Building): Resources;
   settleAccounts(): void;
   regrow(): void;
-  settleGuests(): void;
-  assignHomes(): void;
   staff(): void;
   grow(): void;
-  processDevotion(): void;
   capacity(village?: number): Resources;
   credit(gain: Resources, village: number): void;
-  wageOf(person: Person): number;
-  winterOutlook(village?: number): WinterOutlook;
   site(id: number): Building | null;
   near(center: Point, radius: number, predicate: (kind: Structure) => boolean, faction?: number): boolean;
   needMet(item: Building, reason?: Reason): boolean;
   roomToGrow(item: Building, kind: Structure): boolean;
   mergeManor(seed: Building): boolean;
 }
-const monthsPerYear = 12,
-  harvestMonth = 9;
+const monthsPerYear = 12;
 export function dayFraction(this: TownState): number {
   return f((this.time % TownState.secondsPerDay) / TownState.secondsPerDay);
 }
@@ -90,16 +66,6 @@ export function calendar(this: TownState): Calendar {
 }
 export function fieldAcres(this: TownState): number {
   return this.farmland.reduce((sum, field) => sum + field.acres(), 0);
-}
-export function tendedFieldAcres(this: EconomyTown): number {
-  let capacity = 0;
-  for (const item of this.placed)
-    if (item.kind === Structure.Farm && item.built())
-      capacity = f(capacity + f(f(item.workers * item.attendance) * structureSpec(item.kind).perWorker));
-  return Math.min(
-    lround(capacity),
-    this.farmland.reduce((sum, field) => sum + field.tilledAcres(), 0),
-  );
 }
 export function dailyOutput(this: EconomyTown, item: Building): Resources {
   const spec = structureSpec(item.kind),
@@ -174,15 +140,6 @@ export function newDay(this: EconomyTown): void {
   }
   for (const item of this.placed)
     if (this.settlementOf(item) >= 0) this.store(this.dailyOutput(item), this.settlementOf(item));
-  for (const { camp, stock } of this.villages) {
-    for (const batch of livestockBatches(this, camp, stock.food, stock.water)) {
-      stock.food -= batch.feed;
-      stock.water -= batch.water;
-      batch.pen.storedProduce += batch.produce;
-    }
-  }
-  // Water is consumed at a water facility by individual thirsty residents.
-  // Daily stock deductions would charge the same drink twice and ignore hydration.
   for (const village of [this.provisions, ...this.villages]) village.parched = false;
   this.settleAccounts();
   for (const person of this.folk) ++person.days;
@@ -190,20 +147,10 @@ export function newDay(this: EconomyTown): void {
     this.notify(
       seasonName(date.season) + (date.season === Season.Spring ? ` of year ${date.year}` : '') + ' begins',
     );
-  if (before.season !== date.season && date.season === Season.Autumn) {
-    for (const village of this.villages) {
-      if (village.faction !== this.controlFaction || !this.population(village.camp)) continue;
-      if (!this.winterOutlook(village.camp).enough)
-        this.notify(`Camp #${village.camp + 1} needs food for winter`);
-    }
-  }
   updateGateOpenings(this);
   this.regrow();
-  this.settleGuests();
-  this.assignHomes();
   this.staff();
   this.grow();
-  this.processDevotion();
   ++this.changes;
 }
 export function capacity(this: EconomyTown, village = this.camp()?.id ?? -1): Resources {
@@ -253,128 +200,18 @@ export function store(this: EconomyTown, gain: Resources, village: number): void
     this.notify('The stores are full');
   }
 }
-/** 3 gold, +1 for every five levels above the first, +1 for a sworn calling. */
-export function wageOf(person: Person): number {
-  return (
-    economyRules.wage +
-    Math.trunc(Math.max(0, person.level - 1) / economyRules.levelsPerRaise) +
-    (swornCalling(person) ? economyRules.swornWage : 0)
-  );
-}
-const daysPerYear = TownState.daysPerMonth * monthsPerYear,
-  winterStartDay = TownState.daysPerMonth * harvestMonth;
-export interface WinterOutlook {
-  /** 0 while winter lasts. */
-  daysToWinter: number;
-  foodStored: number;
-  /** Food from the current crop cycles that can still reach storage before winter. */
-  harvestExpected: number;
-  /** What the settlement eats through the (rest of the) winter at its current size. */
-  foodNeeded: number;
-  /** Stored plus expected food covers the need. */
-  enough: boolean;
-}
-export function winterOutlook(this: EconomyTown, village = this.camp()?.id ?? -1): WinterOutlook {
-  const day = this.days % daysPerYear,
-    winter = day >= winterStartDay,
-    ledger = this.settlement(village),
-    stored = ledger.stock.food,
-    room = Math.max(0, this.capacity(village).food - stored),
-    due = winter ? 0 : Math.min(room, expectedCrops(this, village, winterStartDay - day - this.dayFraction(), ledger.stock.water).food),
-    mouths = this.population(village) + this.guests(village),
-    needed = Math.ceil((mouths * (winter ? daysPerYear - day : daysPerYear - winterStartDay)) / economyRules.daysPerMeal);
-  return {
-    daysToWinter: winter ? 0 : winterStartDay - day,
-    foodStored: stored,
-    harvestExpected: due,
-    foodNeeded: needed,
-    enough: stored + due >= needed,
-  };
-}
+/** What the day brings in: the output of the settlement's buildings. Nobody is paid, eats or drinks. */
 export function forecast(this: EconomyTown, village = this.camp()?.id ?? -1): Forecast {
   const day = new Forecast();
   const faction = this.camp(village)?.faction ?? this.controlFaction;
-  for (const p of this.folk) {
-    if (p.role !== Role.Resident || p.race === Race.TreeBorn || p.faction !== faction || this.settlementOf(p) !== village) continue;
-    const paid = (task: Activity) =>
-      task === Activity.Building ||
-      task === Activity.Roadwork ||
-      task === Activity.Felling ||
-      task === Activity.Mining ||
-      task === Activity.Collecting ||
-      task === Activity.Hauling ||
-      task === Activity.Working;
-    if (p.job >= 0 || paid(p.activity) || paid(p.task) || p.worked >= TownState.paidWorkSeconds)
-      day.wages += this.wageOf(p);
-    const home = this.building(p.home);
-    if (home && home.owner < 0) day.rent += rentOf(home.kind);
-  }
   const yesterday = this.settlement(village).yesterday;
-  day.guests = yesterday.guests;
   day.bounty = yesterday.bounty;
   for (const item of this.placed)
     if (item.faction === faction && this.settlementOf(item) === village) day.made.add(this.dailyOutput(item));
-  const mouths = this.population(village) + this.guests(village);
-  day.used.food = yesterday.eaten || Math.ceil(mouths / economyRules.daysPerMeal);
-  day.used.water = yesterday.drunk || Math.ceil(mouths / economyRules.daysPerDrink);
-  const growingDays = Math.min(1, winterStartDay - this.days % daysPerYear - this.dayFraction());
-  const stock = this.stock(village);
-  const crops = expectedCrops(this, village, growingDays, stock.water);
-  day.used.water += crops.water;
-  day.made.food += Math.min(crops.food, Math.max(0, this.capacity(village).food - stock.food));
-  const availableFood = Math.max(0, stock.food + day.made.food - day.used.food);
-  const availableWater = Math.max(0, stock.water + day.made.water - day.used.water);
-  let room = Math.max(0, this.capacity(village).food - availableFood);
-  for (const batch of livestockBatches(this, village, availableFood, availableWater)) {
-    day.used.food += batch.feed;
-    day.used.water += batch.water;
-    room += batch.feed;
-    const stored = Math.min(room, batch.produce);
-    day.made.food += stored;
-    room -= stored;
-  }
   return day;
 }
+/** The day's ledgers turn over. */
 export function settleAccounts(this: EconomyTown): void {
-  const shift = TownState.paidWorkSeconds;
-  for (const p of this.folk) {
-    // A tree child is paid nothing and rents nothing.
-    if (p.role !== Role.Resident || p.race === Race.TreeBorn) continue;
-    const village = this.settlementOf(p);
-    // Travelling or orphaned neutral residents have private supplies, not the
-    // player's unassigned stockpile. Their new Camp resumes normal accounting.
-    if (village < 0 && p.faction !== this.controlFaction) { p.worked = 0; continue; }
-    const today = this.economy(village).today;
-    p.unpaid = false;
-    if (p.worked >= shift) {
-      const wage = this.wageOf(p),
-        job = this.building(p.job),
-        employer = job ? this.settlementOf(job) : village,
-        pay = this.economy(employer);
-      if (pay.stock.gold >= wage) {
-        pay.stock.gold -= wage;
-        p.purse += wage;
-        pay.today.wages += wage;
-      } else p.unpaid = true;
-    }
-    p.worked = 0;
-    const home = this.site(p.home);
-    if (!home || home.owner >= 0) continue;
-    const rent = rentOf(home.kind);
-    if (p.purse >= rent) {
-      p.purse -= rent;
-      this.credit(new Resources(rent), this.settlementOf(home));
-      today.rent += rent;
-    } else p.unpaid = true;
-    const price = priceOf(home.kind);
-    if (price > 0 && p.purse >= price + 10 && p.stress < f(0.6)) {
-      p.purse -= price;
-      this.credit(new Resources(price), this.settlementOf(home));
-      today.sales += price;
-      home.owner = p.id;
-      this.notify(`${p.name} bought their ${structureSpec(home.kind).name} for ${price} gold`);
-    }
-  }
   this.provisions.yesterday = this.provisions.today;
   this.provisions.today = new Ledger();
   for (const village of this.villages) {
@@ -403,14 +240,9 @@ export function needMet(this: EconomyTown, item: Building, reason: Reason = { va
       reason.value = `In a town of ${spec.needAmount}, merges with 3 mature townhouses huddled beside it`;
       return residents >= spec.needAmount;
     case GrowthNeed.Occupancy: {
-      // Nobody is assigned a home among the tree-born: a home there grows with the settlement alone.
-      if (treeBornGame(this)) {
-        reason.value = `Needs ${spec.needAmount} tree children`;
-        return residents >= spec.needAmount;
-      }
-      const living = this.folk.filter((p) => p.role === Role.Resident && p.home === item.id).length;
-      reason.value = `Needs a full house (${living}/${spec.residents}) in a town of ${spec.needAmount}`;
-      return living >= spec.residents && residents >= spec.needAmount;
+      // Nobody is assigned a home: a home grows with the settlement alone.
+      reason.value = `Needs ${spec.needAmount} tree children`;
+      return residents >= spec.needAmount;
     }
     case GrowthNeed.Income:
       reason.value = `Needs ${spec.needAmount} gold from guests (${item.earned} so far)`;
@@ -422,27 +254,6 @@ export function needMet(this: EconomyTown, item: Building, reason: Reason = { va
       return true;
   }
   return true;
-}
-export function growthStatus(this: EconomyTown, item: Building): GrowthStatus {
-  const spec = structureSpec(item.kind),
-    status = new GrowthStatus();
-  if (spec.next === Structure.Count) return status;
-  status.grows = true;
-  status.next = structureSpec(spec.next).name;
-  status.days = item.growth;
-  status.needed = spec.growthDays;
-  const reason = { value: '' };
-  status.ready = this.needMet(item, reason);
-  status.reason = reason.value;
-  const mature = item.growth >= spec.growthDays;
-  if (status.ready && !this.roomToGrow(item, spec.next)) {
-    status.ready = false;
-    status.reason = 'Needs clear ground around it to grow';
-  } else if (status.ready && mature && !this.stock(this.settlementOf(item)).covers(spec.upgradeCost)) {
-    status.ready = false;
-    status.reason = 'Waiting for ' + describe(spec.upgradeCost);
-  } else if (status.ready && !(mature && spec.need === GrowthNeed.Merge)) status.reason = '';
-  return status;
 }
 export function grow(this: EconomyTown): void {
   const ids = this.placed.map((item) => item.id);
@@ -519,11 +330,8 @@ export function mergeManor(this: EconomyTown, seed: Building): boolean {
   }
   this.placed = this.placed.filter((b) => !ids.includes(b.id));
   for (const person of this.folk) {
-    if (ids.includes(person.home)) person.home = manor.id;
     if (
       (person.inside || person.doorway > 0) &&
-      person.activity !== Activity.Exploring &&
-      person.activity !== Activity.Expedition &&
       ids.includes(person.target)
     )
       person.target = manor.id;

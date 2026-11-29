@@ -27,6 +27,8 @@ export function thoughtName(sites: readonly Dungeon[], beast: Monster): string {
   if (beast.giant()) return 'Giant';
   if (beast.rank === MonsterRank.Guardian) return 'Fragment of Ymir';
   if (beast.rank === MonsterRank.Den) return 'Nest';
+  // The one of the family that fights from range, whatever place it comes from.
+  if (beast.rank === MonsterRank.Spitter) return 'Rime spitter';
   switch (sites[beast.lair]?.kind) {
     case DungeonKind.Cave:
       return 'Rime hound';

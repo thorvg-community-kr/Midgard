@@ -15,11 +15,6 @@ export class TileRegion {
   empty(): boolean {
     return this.left >= this.right || this.top >= this.bottom;
   }
-  intersects(other: TileRegion): boolean {
-    return (
-      this.left < other.right && this.right > other.left && this.top < other.bottom && this.bottom > other.top
-    );
-  }
   include(other: TileRegion): void {
     if (other.empty()) return;
     if (this.empty()) {

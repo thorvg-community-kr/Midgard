@@ -15,7 +15,7 @@ beforeAll(() => {
   for (let y = 0; y < 32; y++)
     for (let x = 0; x < 32; x++)
       Object.assign(map.at(x, y), { terrain: Terrain.Grass, trees: 0, wild: 0, revealed: true });
-  base = new Town(map, 32, false);
+  base = new Town(map, 32);
   base.titleAutoplay = true; // Freeze unrelated wildlife and raids, not resident scheduling.
   const camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
   camp.village = 0;

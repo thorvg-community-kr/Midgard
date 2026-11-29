@@ -146,7 +146,6 @@ export const turned = (form: Form, radians: number, cx = 0, cy = 0): Form => {
     mapped(c, (p) => dot(cx + (p.x - cx) * co - (p.y - cy) * si, cy + (p.x - cx) * si + (p.y - cy) * co)),
   );
 };
-export const pierced = (c: Contour): Contour => ({ ...c, hole: true });
 
 /** Signed area from a coarse sampling of each cubic: ample for telling which way a contour winds. */
 function area(c: Contour): number {

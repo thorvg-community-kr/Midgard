@@ -74,7 +74,7 @@ try {
     const fonts = await loadNativeFonts(tvg);
     await loadKoreanFont(tvg, fonts);
     // The renderer alone, without the app's building files, so other sessions' asset work cannot block it.
-    const town = new Town(5, 64, false),
+    const town = new Town(5, 64),
       renderer = new WorldRenderer(tvg),
       traffic = new Traffic(),
       preview = new Preview(),

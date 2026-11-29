@@ -52,10 +52,11 @@ const ids = [
   'foundry',
   'ranch',
   'cowshed',
+  'campfire',
 ];
 const slots = [
   1, 12, 6, 6, 6, 4, 12, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 4, 3, 3, 1, 1, 4, 3, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1,
-  1, 1,
+  1, 1, 1,
 ];
 const originals = Object.values(BUILDING_ASSETS);
 let assets: BuildingAsset[] = [];
@@ -132,7 +133,6 @@ export function buildingCatalogGeneration(): bigint {
   ready();
   return generation;
 }
-export const buildingAssetsWarning = (): string => '';
 export function applyBuildingAsset(source: BuildingAsset | string): void {
   const asset = typeof source === 'string' ? decodeBuildingAsset(source) : source,
     i = ids.indexOf(asset.id);
@@ -148,12 +148,33 @@ export function applyBuildingAsset(source: BuildingAsset | string): void {
 export function structureModel(kind: Structure, variant: number): Model {
   return structuredClone(buildingVariant(buildingAsset(kind), variant));
 }
+/** The last few rise animations made: one costs tens of milliseconds, and a settlement stakes the same tent many times. */
+const risen = new Map<string, RiseAnimation>(),
+  risenKept = 8;
+function lookKey(kind: Structure, variant: number): string {
+  const variants = buildingAsset(kind).variants.length;
+  return `${index(kind)}.${revisions[index(kind)]}.${(variant >>> 0) % variants}`;
+}
 export function riseAnimation(
   kind: Structure,
   variant: number,
   replaced: readonly Stage[] = [],
   angle = 0,
 ): RiseAnimation {
+  const key = [lookKey(kind, variant), angle, ...replaced.map((s) => `${lookKey(s.kind, s.variant)}@${s.dx},${s.dy}`)].join('|'),
+    kept = risen.get(key);
+  if (kept) {
+    // Most recent last, so the oldest is the one let go.
+    risen.delete(key);
+    risen.set(key, kept);
+    return { ...kept };
+  }
+  const made = makeRiseAnimation(kind, variant, replaced, angle);
+  risen.set(key, made);
+  if (risen.size > risenKept) risen.delete(risen.keys().next().value!);
+  return { ...made };
+}
+function makeRiseAnimation(kind: Structure, variant: number, replaced: readonly Stage[], angle: number): RiseAnimation {
   return buildingRiseAnimation(
     structureModel(kind, variant),
     structureSpec(kind).size,
@@ -165,8 +186,9 @@ export function riseAnimation(
     })),
     angle,
     undefined,
-    // The open pasture shows the grass and livestock between its rails.
-    kind !== Structure.ChickenCoop && kind !== Structure.Cowshed,
+    // A building never paints the ground under it: the map's own tile shows (the user, 2026-11-30: "under the seat,
+    // colour nothing; the map tile as it is").
+    false,
   );
 }
 

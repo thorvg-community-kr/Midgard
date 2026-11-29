@@ -3,10 +3,10 @@ import type { Town } from '../../engine/src/town';
 import { Terrain } from '../../engine/src/world-types';
 import { SceneNode, type PaintNode } from './paint';
 import { SceneryBatch } from './scenery-batches';
+import { SproutBatch } from './sprout-batches';
 import type { WorldRendererState } from './world-renderer-state';
 import { pickSource, type PickSource, type Stand } from './world-pick-registry';
 import { wornCourse, stretch } from './road-painter';
-import { ghostAreas, ghostTouches, hiddenUnitGhosts, type Ghost } from './hidden-unit-ghosts';
 import {
   worldObjectKey,
   type PickBounds,
@@ -25,10 +25,9 @@ interface Candidate {
   source?: PickSource;
   alpha?: number;
   body?: readonly PaintNode[];
-  batch?: SceneryBatch;
+  batch?: SceneryBatch | SproutBatch;
   scenery?: PickSource;
   road?: { line: Point[]; halfWidth: number };
-  ghost?: Ghost;
 }
 const bucketSize = 96;
 const overlap = (a: PickBounds, b: PickBounds) =>
@@ -185,7 +184,7 @@ export class WorldPicker {
     let rank = 0;
     const layer = (root: SceneNode) => {
       for (const paint of root.children) {
-        if (paint instanceof SceneryBatch) {
+        if (paint instanceof SceneryBatch || paint instanceof SproutBatch) {
           const m = s.world.matrix;
           for (const { paint: member, bounds } of paint.members) {
             const source = pickSource(member);
@@ -199,7 +198,10 @@ export class WorldPicker {
               h: bounds.h * m[4],
             };
             if (overlap(screen, { x: 0, y: 0, w: this.width, h: this.height }))
-              this.candidates.push({ hit: null, bounds: screen, rank: order, batch: paint, scenery: source });
+              this.candidates.push({
+                hit: null, bounds: screen, rank: order, batch: paint,
+                ...(paint instanceof SproutBatch ? { source, alpha: member.alpha } : { scenery: source }),
+              });
           }
           continue;
         }
@@ -212,7 +214,6 @@ export class WorldPicker {
     rank = this.addRoads(town, rank);
     // This is the exact painter order, including the baseline-overlap tie breaking.
     layer(s.objects);
-    this.addGhosts(town, rank);
     this.ready = true;
   }
   selectionGeometry(ref: WorldObjectRef): SelectionGeometry | null {
@@ -285,12 +286,15 @@ export class WorldPicker {
       const id = Number(marker.key.slice(marker.key.indexOf(':') + 1)),
         paint = (marker.kind === 'person' ? (s.figures.get(id) ?? s.sprouts.get(id)) : s.beasts.get(id))?.paint;
       if (!paint) scan = true;
-      if (paint && s.objects.children.includes(paint)) resolve(paint);
+      if (paint && s.objects.children.some(node =>
+        node === paint || (node instanceof SproutBatch && node.members.some(member => member.paint === paint))
+      )) resolve(paint);
     }
     if (scan)
       for (const layer of [s.farmland, s.ornaments, s.objects])
         for (const paint of layer.children) {
-          if (paint instanceof SceneryBatch) for (const member of paint.members) resolve(member.paint);
+          if (paint instanceof SceneryBatch || paint instanceof SproutBatch)
+            for (const member of paint.members) resolve(member.paint);
           else resolve(paint);
         }
     if (town && markers.some((marker) => marker.kind === 'road')) {
@@ -393,7 +397,7 @@ export class WorldPicker {
       return (
         !!p &&
         p.health > 0 &&
-        (p.visibility() > 0 || !!this.state.figures.get(p.id)?.arrival?.rising) &&
+        p.visibility() > 0 &&
         (this.state.sceneView || this.state.currentVisibility.sample(source.foot) >= 119)
       );
     }
@@ -421,12 +425,10 @@ export class WorldPicker {
     let bounds: PickBounds | null;
     if (body.length === 1) {
       if (!(body[0].alpha > 0)) return;
-      bounds = this.state.adapter.renderedBounds(body[0]);
+      bounds = this.drawnBounds(body[0], paint);
     } else {
       body = body.filter((node) => node.alpha > 0);
-      bounds = combine(
-        body.map((node) => this.state.adapter.renderedBounds(node)).filter((b): b is PickBounds => !!b),
-      );
+      bounds = combine(body.map((node) => this.drawnBounds(node, paint)).filter((b): b is PickBounds => !!b));
     }
     if (!bounds) return;
     const screen = {
@@ -438,6 +440,35 @@ export class WorldPicker {
     if (!overlap(screen, { x: 0, y: 0, w: this.width, h: this.height })) return;
     this.candidates.push({ hit: null, bounds: screen, rank, body, source, alpha: paint.alpha });
   }
+  /**
+   * A node's drawn bounds on the canvas. Asking ThorVG costs a walk of the node's prepared shapes, so they are kept
+   * in world pixels while the object holding the node (a direct child of the world's layers, so moved only with the
+   * camera) is drawn unchanged.
+   */
+  private drawnBounds(node: PaintNode, holder: PaintNode): PickBounds | null {
+    const adapter = this.state.adapter,
+      at = Math.min(adapter.changedAt(node), adapter.changedAt(holder)) < 0 ? -1 : Math.max(adapter.changedAt(node), adapter.changedAt(holder)),
+      m = this.state.world.matrix,
+      kept = this.worldBounds.get(node);
+    if (kept && kept.at === at && at >= 0 && m[1] === 0 && m[3] === 0) {
+      if (!kept.box) return null;
+      const b = kept.box;
+      return { x: (b.x * m[0] + m[2]) * this.dpr, y: (b.y * m[4] + m[5]) * this.dpr, w: b.w * m[0] * this.dpr, h: b.h * m[4] * this.dpr };
+    }
+    const drawn = adapter.renderedBounds(node);
+    if (m[1] === 0 && m[3] === 0 && m[0] > 0 && m[4] > 0)
+      this.worldBounds.set(node, {
+        at,
+        box: drawn && {
+          x: (drawn.x / this.dpr - m[2]) / m[0],
+          y: (drawn.y / this.dpr - m[5]) / m[4],
+          w: drawn.w / this.dpr / m[0],
+          h: drawn.h / this.dpr / m[4],
+        },
+      });
+    return drawn;
+  }
+  private worldBounds = new WeakMap<PaintNode, { at: number; box: PickBounds | null }>();
   /** Only a queried candidate needs its full selection geometry: distant scenery, and every drawn object. */
   private hitOf(candidate: Candidate): WorldHit | null {
     if (!candidate.hit && candidate.source)
@@ -446,7 +477,7 @@ export class WorldPicker {
       candidate.hit = this.makeHit(candidate.scenery, candidate.bounds, candidate.rank, 255);
     return candidate.hit;
   }
-  /** The hit a key stands for this frame: a road, ghost or queried scenery first, else the last drawn object of it. */
+  /** The hit a key stands for this frame: a road or queried scenery first, else the last drawn object of it. */
   private known(key: string): WorldHit | undefined {
     const recorded = this.geometries.get(key);
     if (recorded) return recorded;
@@ -474,35 +505,6 @@ export class WorldPicker {
     const hit = { ...source.ref, key: worldObjectKey(source.ref), drawRank: rank, frameId: this.frame, geometry };
     if (record) this.geometries.set(hit.key, hit);
     return hit;
-  }
-  /** A unit hidden behind a tree or peak is picked by its ghost, above everything it stands behind. */
-  private addGhosts(town: Town, rank: number): void {
-    const zoom = this.view.zoom;
-    for (const ghost of hiddenUnitGhosts(this.state)) {
-      if (!this.eligible(town, { ref: ghost.ref, body: [], foot: ghost.foot }, 255)) continue;
-      const parts = ghostAreas(ghost).map((e) => {
-          const c = this.view.toScreen(point(e.x, e.y), this.width, this.height);
-          return { x: c.x - e.rx * zoom, y: c.y - e.ry * zoom, w: 2 * e.rx * zoom, h: 2 * e.ry * zoom };
-        }),
-        bounds = combine(parts)!,
-        key = worldObjectKey(ghost.ref),
-        foot = this.project(ghost.foot),
-        hit = this.known(key) ?? {
-          ...ghost.ref,
-          key,
-          drawRank: rank,
-          frameId: this.frame,
-          geometry: {
-            foot,
-            bounds,
-            labelAnchor: point(bounds.x + bounds.w / 2, bounds.y),
-            stand: this.standBox(foot, { above: ghost.height, below: 3, half: 8 }),
-            opacity: 255,
-          },
-        };
-      this.geometries.set(key, hit);
-      this.candidates.push({ hit, bounds, rank: rank++, ghost });
-    }
   }
   private index(bounds: PickBounds, id: number): void {
     const left = Math.max(0, Math.floor(bounds.x / bucketSize)),
@@ -555,16 +557,6 @@ export class WorldPicker {
       .sort((a, b) => b.rank - a.rank);
   }
   private intersects(candidate: Candidate, region: PickBounds): boolean {
-    if (candidate.ghost) {
-      const corner = this.view.toWorld(point(region.x, region.y), this.width, this.height),
-        zoom = this.view.zoom;
-      // A couple of screen pixels of slack, so a small ghost is easy to tap.
-      return ghostTouches(
-        candidate.ghost,
-        { x: corner.x, y: corner.y, w: region.w / zoom, h: region.h / zoom },
-        2 / zoom,
-      );
-    }
     if (candidate.road) {
       const world = (x: number, y: number) => {
         const p = this.view.toWorld(point(x, y), this.width, this.height);

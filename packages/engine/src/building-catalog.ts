@@ -44,6 +44,8 @@ export enum Structure {
   ChickenCoop,
   // Saves before v29 used 41 for a retired wooden wall.
   Cowshed,
+  // Appended in save version 33: a fire anyone may build, apart from the camp.
+  Campfire,
   Count,
 }
 export const craftMaterialKeys = ['hides', 'ironOre', 'cinderOre', 'frostwood', 'ironIngot', 'boundFrostwood', 'embersteel'] as const;
@@ -179,36 +181,6 @@ export const isLodging = (kind: Structure): boolean =>
   kind === Structure.Hostel || kind === Structure.Inn || kind === Structure.GrandInn;
 export const isOutfitter = (kind: Structure): boolean =>
   kind === Structure.Weaponsmith || kind === Structure.Armorer || kind === Structure.Apothecary;
-export function rentOf(kind: Structure): number {
-  switch (kind) {
-    case Structure.Tent:
-      return 1;
-    case Structure.Cottage:
-      return 2;
-    case Structure.Townhouse:
-      return 3;
-    case Structure.Manor:
-      return 6;
-    default:
-      return 0;
-  }
-}
-export function priceOf(kind: Structure): number {
-  switch (kind) {
-    case Structure.Tent:
-      return 25;
-    case Structure.Cottage:
-      return 70;
-    case Structure.Townhouse:
-      return 140;
-    case Structure.Manor:
-      return 450;
-    default:
-      return 0;
-  }
-}
-export const faithName = (faith: Faith): string =>
-  ['Order of the Dawn', 'Grove Mother', 'Forge Father', 'Wild Moon'][faith] || '';
 export function buildWork(kind: Structure): number {
   const cost = structureSpec(kind).cost;
   return f32(

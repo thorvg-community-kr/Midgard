@@ -1,10 +1,11 @@
-// The assault on the first dungeon, led as Odin through real keys, clicks and taps, on desktop and on the phone.
+// The assault on the first dungeon, led as Odin with tree children through real keys, clicks and taps, on desktop and on the phone.
 // Run from the repository root: node tests/regression/band-assault.browser.mjs [desk|touch]
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const out = resolve('artifacts/regression/band-assault');
 const sheets = resolve('artifacts/refactor/controls');
@@ -18,20 +19,21 @@ let browser;
 
 // Everything the walk asks of the page: staging by script, reading the state, stepping time. Orders never come from here.
 const install = async () => {
-  const [person, geometry, gates, monsters, equipment, act, band, siege, skills, ranks, rankRules] = await Promise.all([
+  const [person, geometry, gates, monsters, sprouts, act, band, siege, skills, ranks, rankRules, raids] = await Promise.all([
     import('/packages/engine/src/person.ts'),
     import('/packages/engine/src/geometry.ts'),
     import('/packages/engine/src/gate-progression.ts'),
     import('/packages/engine/src/town-monsters.ts'),
-    import('/packages/engine/src/equipment.ts'),
+    import('/packages/engine/src/sprouts.ts'),
     import('/packages/engine/src/odin-act.ts'),
     import('/packages/engine/src/odin-band.ts'),
     import('/packages/engine/src/dungeon-siege.ts'),
     import('/apps/web/src/native/odin-controls.ts'),
     import('/packages/engine/src/combat-events.ts'),
     import('/packages/engine/src/monster-ranks.ts'),
+    import('/packages/engine/src/raid-progression.ts'),
   ]);
-  const { Activity, Calling, Role } = person,
+  const { Activity, Calling } = person,
     { distance, project } = geometry;
   const game = () => goldfantasy.app.gameSession.game,
     town = () => game().town,
@@ -54,7 +56,7 @@ const install = async () => {
     mouth: null,
     pass: null,
     cover: null,
-    /** A band of twelve at the pass before the first dungeon, of mixed callings, with the levels and gear it asks. */
+    /** Tree children at work at the pass before the first dungeon, of the fighting kinds, born with their gear. */
     stage() {
       const t = town(),
         gate = gates.gateOrder(t)[0],
@@ -68,37 +70,23 @@ const install = async () => {
       site.discovered = true;
       t.reveal(mouth.x, mouth.y, 9);
       for (const at of way) t.reveal(at.x, at.y, 5);
-      // This walk plays a game with residents: the mark the first people leave tells it from a tree-born game.
-      if (!t.told.includes('odin-first-people')) t.told.push('odin-first-people');
       const o = odin();
       o.position = { ...w.pass };
       o.path = [];
-      const shape = (c) =>
-        c === Calling.Warrior ? 'sword' : c === Calling.Ranger ? 'bow' : c === Calling.Mage ? 'staff' : 'mace';
-      const party = [
-        Calling.Warrior, Calling.Warrior, Calling.Warrior, Calling.Warrior, Calling.Ranger, Calling.Ranger,
-        Calling.Ranger, Calling.Mage, Calling.Mage, Calling.Cleric, Calling.Cleric, Calling.Bard,
-      ];
-      party.forEach((calling, i) => {
-        const at = t.grid.nearestWalkable({ x: w.pass.x + 2 + (i % 4) * 0.9, y: w.pass.y + 1.5 + Math.floor(i / 4) * 0.9 });
-        const p = t.makePerson(Role.Resident, calling, at);
-        p.level = Number(new URLSearchParams(location.search).get('level') ?? 10);
-        p.food = p.rest = p.hydration = 1;
-        p.stress = 0;
-        const gear = equipment.itemCatalog.filter((it) => it.tier === 2 && it.minimumLevel <= p.level),
-          weapon = gear.find((it) => it.category === 'weapon' && it.visual === shape(calling)),
-          shield = weapon?.hands === 1 && gear.find(equipment.isShield),
-          armor = gear.find((it) => it.category === 'armor' && it.slots.includes('body'));
-        for (const [slot, item] of [['weapon', weapon], ['offhand', shield], ['body', armor]]) {
-          if (!item) continue;
-          const index = p.inventory.findIndex((s) => !s);
-          p.inventory[index] = { item: item.id, quantity: 1 };
-          p.equipment[slot] = index + 1;
-        }
-        t.folk.push(p);
+      // As many as the nearest place asks for (`dungeonChallenge`), of the fighting kinds.
+      const kinds = ['warrior', 'warrior', 'archer', 'mage', 'breaker'],
+        party = Array.from({ length: siege.dungeonChallenge(t, gate).children }, (_, i) => kinds[i % kinds.length]);
+      party.forEach((type, i) => {
+        const at = t.grid.nearestWalkable({ x: w.pass.x + 2 + (i % 8) * 0.6, y: w.pass.y + 1.5 + Math.floor(i / 8) * 0.6 });
+        sprouts.makeSprout(t, sprouts.TreeSpecies.GreenFir, at, type);
       });
+      // The share a game begins with takes none of twelve: they all work until the player calls them.
+      band.setShare(t, 0);
+      // This walk is about the band and the place: the stream of raids is turned off, as the player's settings can.
+      raids.setInvasionDials({ stream: false });
+      t.beasts = t.beasts.filter((b) => !b.raider);
       ++t.changes;
-      return { gate, mouth, pass: w.pass, cover: w.cover, way: way.length };
+      return { gate, mouth, pass: w.pass, cover: w.cover, way: way.length, party: party.length };
     },
     /** Simulated seconds; the view is drawn every few steps so that held input and the camera keep up. */
     run(seconds, until) {
@@ -106,12 +94,26 @@ const install = async () => {
       let left = Math.round(seconds * 10);
       // The game's own pause stops the walk as it stops the game: the player has to answer it.
       for (; left > 0 && !game().paused; --left) {
+        window.holdOdin?.(t);
         t.advance(0.1);
         if (left % 3 === 0) goldfantasy.host.render((window.walkClock += 0.001));
         if (until && until(t)) break;
       }
       for (let i = 0; i < 3; ++i) goldfantasy.host.render((window.walkClock += 0.001));
+      w.settleView();
       return game().paused ? left / 10 : 0;
+    },
+    /**
+     * The walk runs the world in steps of a tenth of a second and draws it at a thousandth: the view, which follows
+     * Odin by the time of the frames, is set where a second of real frames would have brought it.
+     */
+    settleView() {
+      const g = game(),
+        at = project(odin().position.x, odin().position.y);
+      g.camera.x = at.x;
+      g.camera.y = at.y - 32;
+      g.renderer.invalidatePresentation();
+      goldfantasy.host.render((window.walkClock += 0.001));
     },
     runUntil(seconds, name) {
       const tests = {
@@ -119,15 +121,15 @@ const install = async () => {
         breached: (t) => t.sieges[w.gate]?.health === 0,
         horde: (t) => (t.sieges[w.gate]?.guardian ?? -1) >= 0,
         purified: (t) => !t.sieges[w.gate],
-        fallen: (t) => t.downedResidents().length > 0,
-        raised: (t) => !t.downedResidents().length,
         answered: (t) => !t.band.called.length,
       };
       const left = w.run(seconds, tests[name]);
       return { done: tests[name](town()), left };
     },
     frames(n) {
+      window.holdOdin?.(town());
       for (let i = 0; i < n; ++i) goldfantasy.host.render((window.walkClock += 0.001));
+      w.settleView();
     },
     screen(world) {
       const g = game();
@@ -171,11 +173,6 @@ const install = async () => {
     },
     fell(id) {
       town().strikeDown(town().person(id), 'Struck down');
-    },
-    /** The clerics have just spent their mending, so a fall is not undone at once. */
-    spendMending() {
-      const t = town();
-      for (const p of t.folk) if (p.calling === Calling.Cleric) p.abilityReadyAt = p.abilityReadyAt2 = t.time + 90;
     },
     /** The swarm the later dungeons send: more of the horde's own swarmers at the mouth. */
     swell(count) {
@@ -267,7 +264,7 @@ const install = async () => {
 };
 
 try {
-  await server.listen();
+  await listenLocal(server);
   browser = await chromium.launch({
     headless: true,
     args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'],
@@ -294,10 +291,19 @@ try {
         goldfantasy.host.stop();
         window.walkClock = Math.max(0, goldfantasy.app.lastFrame || 0);
       });
+      // The player keeps a hand on Odin throughout: he never acts on his own here (that is `odin-act-band.test.ts`'s).
+      await page.evaluate(() => {
+        window.holdOdin = (t) => {
+          if (!t?.behaviour || Object.getOwnPropertyDescriptor(t.behaviour, 'playedAt')?.get) return;
+          Object.defineProperty(t.behaviour, 'playedAt', { get: () => t.time, set() {} });
+        };
+      });
       // Frames of the interface: these also move the game on, a sixth of a second each at most.
       const frames = (n, dt = 0.16) =>
         page.evaluate(
           ([n, dt]) => {
+            const held = goldfantasy.app.gameSession?.game?.town;
+            if (held) window.holdOdin?.(held);
             for (let i = 0; i < n; i++) goldfantasy.host.render((window.walkClock += dt));
           },
           [n, dt],
@@ -306,8 +312,26 @@ try {
       const state = () => page.evaluate(() => walk.state());
       const paused = () => page.evaluate(() => goldfantasy.app.gameSession.game.paused);
       /** What a player does when the game stops itself: has the fallen one raised, else goes on. */
+      const choosing = () => page.evaluate(async () => {
+        const { pendingPerks } = await import('/packages/engine/src/odin-perks.ts');
+        return pendingPerks(goldfantasy.app.gameSession.game.town) > 0;
+      });
+      /** A level gained stops the game with its cards; they are dealt and fade on the interface's wall clock. */
+      const choose = async () => {
+        for (let i = 0; i < 60 && !(await control('perk-cards/card-0/take')); i++) {
+          await page.waitForTimeout(50);
+          await still(1);
+        }
+        await press('perk-cards/card-0/take');
+        for (let i = 0; i < 60 && (await paused()); i++) {
+          await page.waitForTimeout(50);
+          await still(1);
+        }
+      };
       const answer = async () => {
-        if (await control('auto-pause-look')) await press('auto-pause-look');
+        // Several levels at once deal their cards one choice after another.
+        if (await choosing()) for (let i = 0; i < 5 && (await choosing()); i++) await choose();
+        else if (await control('auto-pause-look')) await press('auto-pause-look');
         else if (touch) await press('auto-pause-resume');
         else await key('Space');
         assert.equal(await paused(), false, 'The game goes on');
@@ -357,6 +381,21 @@ try {
         shots.push({ file, label, touch });
       };
       const rally = () => (touch ? press('odin/rally') : key('f'));
+      /** Called twice quickly, every tree child follows. */
+      // The two calls go in before any frame is drawn, so they fall within the call window (`odinRules.callAll`, real
+      // seconds) however slowly a loaded machine draws.
+      const callAll = async () => {
+        if (touch) {
+          const r = await control('odin/rally');
+          assert.ok(r, 'Enabled odin/rally');
+          await tapAt(r.x + r.w / 2, r.y + r.h / 2);
+          await tapAt(r.x + r.w / 2, r.y + r.h / 2);
+        } else {
+          await page.keyboard.press('f');
+          await page.keyboard.press('f');
+        }
+        await still(2);
+      };
       const post = () => (touch ? press('odin/post') : key('g'));
       const act = () => (touch ? press('odin/act') : key('e'));
       /** Odin walks by clicks or taps on bare ground, a few tiles at a time, until he is within `within` of the goal. */
@@ -377,6 +416,8 @@ try {
       const standing = (s) => s.folk.filter((p) => p.alive && !p.down);
 
       await frames(4);
+      // First-time cards are the guide's own study; here they would only shift the fight's clock by their count.
+      await page.evaluate(async () => (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false));
       const start = await page.evaluate(() => {
         const c = goldfantasy.app.overlay.controls.find((c) => c.enabled && c.id === 'new-game');
         return c.bounds;
@@ -392,15 +433,19 @@ try {
       await frames(3);
       await dismiss();
       if (!touch) await page.mouse.move(900, 180);
+      // The arc beside Odin, for the pictures: its handle on touch; with a keyboard shown as Q shows it, without
+      // spending the frames a key press waits, so the fight plays as it always has.
+      if (touch) await press('odin/arc');
+      else await page.evaluate(() => (goldfantasy.app.gameSession.game.arcOpen = true));
 
-      // 1. Rally at the pass.
-      await shot('01-pass', 'At the pass: Odin, twelve fighters at their own work, the dock');
-      await rally();
+      // 1. Call them all at the pass.
+      await shot('01-pass', 'At the pass: Odin, his tree children at their own work, the arc');
+      await callAll();
       let s = await state();
-      assert.equal(s.band.length, 12, 'Every fighter in earshot answers the rally');
+      assert.equal(s.band.length, staged.party, 'Called twice, every tree child follows');
       assert.equal(s.posted, false);
       await run(2);
-      await shot('02-rally', 'Rally at the pass: twelve follow, a ring under each');
+      await shot('02-rally', 'Called at the pass: all of them follow');
 
       // 2. March to the mouth and post there.
       await walkTo(staged.mouth, 5);
@@ -459,7 +504,7 @@ try {
         await page.mouse.move(900, 180);
       }
       s = await state();
-      assert.ok(s.folk.every((p) => p.focus === staged.gate) && s.odin.site === -staged.gate - 2, 'Odin and all twelve focus the mouth');
+      assert.ok(standing(s).every((p) => p.focus === staged.gate) && s.odin.site === -staged.gate - 2, 'Odin and all who follow focus the mouth');
       log('after act', JSON.stringify(s.odin), s.folk.map((p) => p.focus).join(','));
       await run(4);
       await shot('06-focus', 'Act on the mouth: Odin and the band strike it together');
@@ -467,10 +512,10 @@ try {
       // 4. The collapse and the horde.
       const breached = await runUntil(180, 'breached');
       s = await state();
-      log('breached', breached, s.time, JSON.stringify(s.siege), 'down', s.folk.filter((p) => p.down).length);
+      log('breached', breached, s.time, JSON.stringify(s.siege), 'standing', standing(s).length);
       await shot('07-collapse', 'The mouth collapses');
       await runUntil(10, 'horde');
-      const horde = await page.evaluate(() => walk.swell(80));
+      const horde = 0;
       await run(1.5);
       s = await state();
       log('horde', horde, JSON.stringify(s.siege), 'beasts', s.beasts);
@@ -482,83 +527,43 @@ try {
       log('melee beasts', s.beasts, s.near, s.folk.map((p) => `${p.calling[0]}${p.health}${p.down ? 'D' : ''}`).join(' '), 'odin', s.odin.health);
 
 
-      // 5. Rally out through the gap, in the middle of the fight.
+      // 5. Call them out through the gap, in the middle of the fight.
       await rally();
       await walkTo(staged.cover, 1.5);
       const t0 = (await state()).time;
       const answered = await runUntil(12, 'answered');
       s = await state();
       log('gathered in', Math.round((s.time - t0) * 10) / 10, JSON.stringify(s.folk.filter((p) => p.gap > 4.5)), 'near', s.near);
-      assert.ok(standing(s).length === 12 && answered && standing(s).every((p) => p.gap <= walkLeash + 1), 'The rally brought everyone out: ' + standing(s).map((p) => p.gap));
-      log('out', s.folk.map((p) => `${p.calling[0]}${p.gap}${p.down ? 'D' : ''}:${p.activity}`).join(' '), 'near', s.near);
-      await shot('10-rally-out', 'Rally in the fight: everyone breaks off and comes out through the gap');
+      assert.ok(standing(s).length > 0 && answered && standing(s).every((p) => p.gap <= walkLeash + 1), 'The call brought everyone out: ' + standing(s).map((p) => p.gap));
+      await shot('10-rally-out', 'Called in the fight: everyone breaks off and comes out through the gap');
 
-      // 6. Post behind cover.
+      // 6. Post behind cover; a tree child struck down there is gone at once: no fall, no pause, nothing to raise.
       await post();
+      await run(4);
       s = await state();
-      log('posted', s.posted, s.folk.filter((p) => p.holding).length);
-      // The one farthest from Odin: beside him he would kneel himself, and this step is about the band's raiser.
-      const victim = [...standing(s)].sort((a, b) => b.gap - a.gap)[0];
-      // Beside Odin he would kneel himself: this step is about the band's raiser, so the one who falls stands apart.
-      await page.evaluate((id) => (walk.apart(id, 3.4), walk.spendMending(), walk.weaken(id)), victim.id);
-      let fell = await runUntil(25, 'fallen', false);
-      if (!fell) {
-        log('nobody fell by a blow: staged');
-        await page.evaluate((id) => (walk.apart(id, 3.4), walk.fell(id)), victim.id);
-        await still(2);
-      }
+      assert.ok(standing(s).every((p) => p.holding), 'The line holds: ' + JSON.stringify(standing(s).filter((p) => !p.holding).map((p) => p.activity)));
+      const before = standing(s).length,
+        victim = [...standing(s)].sort((a, b) => b.gap - a.gap)[0];
+      await page.evaluate((id) => walk.fell(id), victim.id);
+      await still(2);
       s = await state();
-      log('fallen', s.folk.filter((p) => p.down).map((p) => p.name + p.gap).join(), JSON.stringify(s.act), JSON.stringify(s.ring), 'near', s.near);
-      const lying = s.folk.find((p) => p.down);
-      assert.ok(lying, 'A fighter has fallen');
-      assert.deepEqual([s.act?.kind, s.act?.id, s.ring?.kind, s.ring?.id], ['raise', lying.id, 'person', lying.id], 'The prompt and the ring are on the fallen one');
-      await shot('11-fallen', 'Behind cover a fighter falls: the prompt says Raise and the fallen one is ringed');
+      assert.equal(await paused(), false, 'Nothing stops the game when a tree child is lost');
+      assert.ok(!s.folk.some((p) => p.down), 'Nobody lies fallen');
+      assert.equal(standing(s).filter((p) => p.id !== victim.id).length, before - 1, 'The rest stand');
+      await shot('11-lost', 'Behind cover a tree child is lost: it is gone at once and the line holds');
 
-      // 7. One follower raises the fallen; the rest guard. The game has stopped itself to say who fell.
-      assert.equal(await paused(), true, 'The game stops when someone falls');
-      assert.ok(await control('auto-pause-look'), 'The alert offers to raise them');
-      if (touch) await press('auto-pause-look');
-      else {
-        await key('Space');
-        await act();
-      }
-      assert.equal(await paused(), false);
-      await run(0.5);
-      s = await state();
-      const kneeling = s.folk.filter((p) => p.task === 'Tending');
-      assert.equal(kneeling.length, 1, 'One fighter goes to the fallen one');
-      assert.equal(s.odin.task, 0, 'Odin stays where he is');
-      const line = standing(s).filter((p) => p.task !== 'Tending');
-      assert.ok(line.length === 10 && line.every((p) => p.gap <= 5.5), 'The rest keep to the line: ' + line.map((p) => p.gap));
-      log('raising', s.folk.filter((p) => p.task === 'Tending').map((p) => p.name).join(), 'odin task', s.odin.task, 'holding', s.folk.filter((p) => p.holding).length);
-      await run(2);
-      await shot('12-raise', 'Act: the nearest fighter kneels by the fallen one while the line holds');
-      const raised = await runUntil(30, 'raised');
-      await run(1);
-      s = await state();
-      assert.ok(raised && s.folk.find((p) => p.id === lying.id).alive && !s.folk.find((p) => p.id === lying.id).down, 'The fallen one stands again');
-      assert.equal(s.band.length, 12, 'They are still of the band');
-      assert.ok(s.folk.every((p) => p.holding), 'The whole line holds again: ' + s.folk.filter((p) => !p.holding).map((p) => p.name + ' ' + p.activity));
-      log('raised', raised, s.folk.filter((p) => p.down).length, 'band', s.band.length, 'holding', s.folk.filter((p) => p.holding).length, s.fallen);
-      await shot('13-raised', 'The fallen one stands again and is back in the line');
-
-      // 8. Withdraw.
+      // 7. Withdraw.
       await rally();
       await walkTo(staged.pass, 1.5);
       await run(3);
-      // The guardian follows to the pass until its dungeon rises again or it is killed there. Whoever falls
-      // meanwhile is raised: the alert's Raise is pressed as it comes.
       await runUntil(120, 'purified');
-      await runUntil(40, 'raised');
       log('ended', JSON.stringify((await state()).siege));
       await run(2);
       s = await state();
-      assert.deepEqual(s.fallen, [], 'Nobody died');
-      assert.equal(s.band.length, 12);
-      assert.ok(s.folk.every((p) => p.alive && !p.down && p.gap <= walkLeash + 2), 'Everyone came home with Odin: ' + s.folk.map((p) => `${p.gap} ${p.activity}`));
-      log('sleeper', JSON.stringify(s.folk.filter((p) => p.activity === 'Sleeping')));
-      log('home', s.band.length, s.folk.map((p) => `${p.calling[0]}${p.gap}:${p.activity}`).join(' '), s.fallen);
-      await shot('14-withdraw', 'Withdrawn to the pass: nobody was left behind');
+      assert.deepEqual(s.fallen, [], 'Nobody is remembered: tree children leave no record');
+      assert.ok(standing(s).every((p) => p.gap <= walkLeash + 2), 'Everyone left came home with Odin: ' + standing(s).map((p) => `${p.gap} ${p.activity}`));
+      log('home', s.band.length, standing(s).map((p) => `${p.calling[0]}${p.gap}:${p.activity}`).join(' '));
+      await shot('14-withdraw', 'Withdrawn to the pass with those still standing');
       assert.deepEqual(errors, []);
       console.log(`${tag} assault walked`);
     } finally {

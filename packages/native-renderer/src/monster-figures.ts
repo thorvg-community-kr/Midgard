@@ -71,10 +71,10 @@ export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank
   body.add(dress.skin.node);
   posed.set(body, state);
   tops.set(body, kind.top);
-  show(state, kind.idle, 0, 1);
+  showPose(state, kind.idle, 0, 1);
   return oval([0, 0], kind.shadow[0], kind.shadow[1], [0, 0, 0, 110]);
 }
-function show(state: Posed, clip: RigClip, frame: number, step: number): void {
+function showPose(state: Posed, clip: RigClip, frame: number, step: number): void {
   const matrices = state.kind.bank.pose(clip, frame, step);
   // A pack in step shares its poses; a figure whose pose has not moved on is left alone.
   if (matrices === state.shown) return;
@@ -94,12 +94,15 @@ export interface MonsterMoment {
   clock: number;
   /** Frames a moving pose is held: 1 is full motion, more thins the work for a crowd. */
   hold?: number;
+  /** Off the screen: its stride goes on, nothing is posed. */
+  unseen?: boolean;
 }
 /** Picks the clip for what the monster is doing and poses its art. */
 export function poseMonster(body: SceneNode, moment: MonsterMoment): void {
   const state = posed.get(body);
   if (!state) return;
   const { kind } = state,
+    show = moment.unseen ? () => {} : showPose,
     hold = moment.hold ?? 1,
     emerged = moment.emerged ?? -1;
   if (emerged >= 0 && emerged < emergeSeconds)
@@ -129,7 +132,7 @@ export function poseMonster(body: SceneNode, moment: MonsterMoment): void {
 export function poseFallenMonster(body: SceneNode, age: number): boolean {
   const state = posed.get(body);
   if (!state || state.rank === MonsterRank.Guardian || age >= fallSeconds) return false;
-  show(state, state.kind.fall, (age / fallSeconds) * state.kind.fall.frames, 1);
+  showPose(state, state.kind.fall, (age / fallSeconds) * state.kind.fall.frames, 1);
   return true;
 }
 /** How far this monster's art rises above its feet, for bars and marks drawn over it. */

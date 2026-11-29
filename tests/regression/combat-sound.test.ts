@@ -1,30 +1,23 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import manifest from '../../packages/native-audio/src/data/audio-manifest.json';
-import { Activity, Monster, Person, Role, Calling, Race, type Hit } from '../../packages/engine/src/person';
-import {
-  CombatCue,
-  MonsterRank,
-  type AbilityId,
-  type CombatEvent,
-} from '../../packages/engine/src/combat-events';
-import { StrikeKind, skills } from '../../packages/engine/src/skill-catalog';
+import { Monster, Person, Role, Calling, Race, type Hit } from '../../packages/engine/src/person';
+import { CombatCue, MonsterRank, type CombatEvent } from '../../packages/engine/src/combat-events';
+import { StrikeKind } from '../../packages/engine/src/strike-kind';
 import type { Point } from '../../packages/engine/src/geometry';
 import type { Town } from '../../packages/engine/src/town';
-import { Ambience, Cue, Sound, VoiceLine, isHitCue } from '../../packages/native-audio/src/sound-types';
+import { Ambience, Cue, Sound, VoiceLine } from '../../packages/native-audio/src/sound-types';
 import { EffectManager } from '../../packages/native-audio/src/effect-manager';
-import { cueClips, swarmBedPrefix, whooshLead } from '../../packages/native-audio/src/sound-catalog';
+import { cueClips, swarmBedPrefix } from '../../packages/native-audio/src/sound-catalog';
 import { SoundBoard } from '../../packages/native-audio/src/sound-board';
 import { SoundLibrary } from '../../packages/native-audio/src/sound-library';
 import {
-  BlowShape,
   CombatSoundState,
-  Struck,
   combatSounds,
   combatSoundRules,
-  hitCue,
   type CombatSoundApp,
 } from '../../apps/web/src/native/game-combat-sound';
+import { odinPast } from '../../packages/engine/src/odin-identity';
 
 /** Points with x beyond this are off screen and out of earshot. */
 const edge = 100;
@@ -113,24 +106,8 @@ function fakeApp() {
 }
 const cuesOf = (sounds: Sound[]) => sounds.map((s) => s.cue);
 
-describe('combat sound: a blow is its weapon by what it strikes', () => {
-  it('varies the pitch at contact and gives a heavy blow a lower register', () => {
-    const play = () => {
-      const { hit, frame } = fakeApp();
-      hit({ damage: 1 });
-      const [a] = frame([], 0);
-      hit({ damage: 1 });
-      const [b] = frame([], 1);
-      hit({ damage: 1, crit: true });
-      const [heavy] = frame([], 2);
-      expect(a.pitch).not.toBe(b.pitch);
-      expect(heavy.pitch).toBeLessThan(Math.min(a.pitch, b.pitch));
-      expect(heavy.gain).toBeGreaterThan(a.gain);
-      return [a.pitch, b.pitch, heavy.pitch];
-    };
-    expect(play()).toEqual(play());
-  });
-  it('tells the weapon in the hand: edge, point, blunt, arrow and bolt on a monster', () => {
+describe('combat sound: a blow sounds as it did on 2026-11-27', () => {
+  it('crushes with a mace, splashes with a staff, whistles with a shot, bites from a monster and clashes otherwise', () => {
     const { hit, fighter, frame } = fakeApp();
     fighter(1, 'flint-sword');
     fighter(2, 'flint-spear');
@@ -141,38 +118,27 @@ describe('combat sound: a blow is its weapon by what it strikes', () => {
       hit({ creature: 50, ...fields });
       return cuesOf(frame([], now));
     };
-    expect(heard({ person: 1, attacker: 1 }, 1)).toEqual([Cue.EdgeRime]);
-    expect(heard({ person: 2, attacker: 2 }, 2)).toEqual([Cue.PointRime]);
-    expect(heard({ person: 3, attacker: 3, strike: StrikeKind.Crush }, 3)).toEqual([Cue.BluntRime]);
-    expect(heard({ person: 4, attacker: 4, ranged: true }, 4)).toEqual([Cue.ArrowRime]);
-    expect(heard({ person: 5, attacker: 5, ranged: true, strike: StrikeKind.Splash }, 5)).toEqual([Cue.BoltRime]);
+    expect(heard({ person: 1, attacker: 1 }, 1)).toEqual([Cue.Clash]);
+    expect(heard({ person: 2, attacker: 2 }, 2)).toEqual([Cue.Clash]);
+    expect(heard({ person: 3, attacker: 3, strike: StrikeKind.Crush }, 3)).toEqual([Cue.Crush]);
+    expect(heard({ person: 4, attacker: 4, ranged: true }, 4)).toEqual([Cue.Arrow]);
+    expect(heard({ person: 5, attacker: 5, ranged: true, strike: StrikeKind.Splash }, 5)).toEqual([Cue.Splash]);
     // No hand behind it: a seat's volley is arrows, Thor's hammer crushes.
-    expect(heard({ person: -1, attacker: undefined, ranged: true }, 6)).toEqual([Cue.ArrowRime]);
-    expect(heard({ person: -1, attacker: undefined, ranged: true, strike: StrikeKind.Crush }, 7)).toEqual([Cue.BluntRime]);
+    expect(heard({ person: -1, attacker: undefined, ranged: true }, 6)).toEqual([Cue.Arrow]);
+    expect(heard({ person: -1, attacker: undefined, ranged: true, strike: StrikeKind.Crush }, 7)).toEqual([Cue.Crush]);
+    // A monster's blow bites a resident or a wall, shot or struck.
+    expect(heard({ onPerson: true, person: 1 }, 8)).toEqual([Cue.Bite]);
+    expect(heard({ onPerson: true, person: 1, ranged: true }, 9)).toEqual([Cue.Bite]);
+    expect(heard({ onPerson: true, person: -1 }, 10)).toEqual([Cue.Bite]);
   });
-  it('tells what is struck: rime, an animal, a dungeon, a resident, a shield, a wall', () => {
-    const { hit, fighter, wildlife, frame } = fakeApp();
-    fighter(1, 'flint-sword');
-    fighter(3, 'mace', Calling.Cleric);
-    wildlife.push(new Monster(70, -1, { x: 2, y: 2 }));
-    frame([], 0.5);
-    const heard = (fields: Partial<Hit>, now: number) => {
-      hit(fields);
-      return cuesOf(frame([], now));
-    };
-    expect(heard({ person: 1, attacker: 1, creature: 70 }, 1)).toEqual([Cue.EdgeFlesh]);
-    expect(heard({ person: 1, attacker: 1, creature: -1 }, 2)).toEqual([Cue.EdgeStone]);
-    expect(heard({ person: 3, attacker: 3, creature: -1 }, 3)).toEqual([Cue.BluntStone]);
-    expect(heard({ onPerson: true, person: 1 }, 4)).toEqual([Cue.ClawFlesh]);
-    expect(heard({ onPerson: true, person: 1, ranged: true }, 5)).toEqual([Cue.ArrowFlesh]);
-    expect(heard({ onPerson: true, person: 1, blocked: true, damage: 0 }, 6)).toEqual([Cue.Shield]);
-    expect(heard({ onPerson: true, person: -1 }, 7)).toEqual([Cue.ClawWood]);
-  });
-  it('has a cue for every pairing of shape and material', () => {
-    const shapes = [BlowShape.Edge, BlowShape.Point, BlowShape.Blunt, BlowShape.Arrow, BlowShape.Bolt, BlowShape.Claw],
-      materials = [Struck.Rime, Struck.Flesh, Struck.Shield, Struck.Wood, Struck.Stone];
-    for (const shape of shapes)
-      for (const struck of materials) expect(isHitCue(hitCue(shape, struck)), `${shape}/${struck}`).toBe(true);
+  it('rings a crit out as a low clash and hears a block as the shield, over the blow itself', () => {
+    const { event, frame } = fakeApp();
+    const [crit] = frame([event(CombatCue.Crit)], 1);
+    expect(crit.cue).toBe(Cue.Clash);
+    expect(crit.pitch).toBe(0.8);
+    expect(cuesOf(frame([event(CombatCue.Block)], 2))).toEqual([Cue.Parry]);
+    // Off screen neither is heard.
+    expect(frame([event(CombatCue.Crit, { position: { x: edge + 5, y: 0 } })], 3)).toEqual([]);
   });
   it('hears a splash once, not once per enemy it caught, and nothing off screen', () => {
     const { hit, frame } = fakeApp();
@@ -180,7 +146,7 @@ describe('combat sound: a blow is its weapon by what it strikes', () => {
     hit({ strike: StrikeKind.Splash, primary: false });
     hit({ strike: StrikeKind.Splash, primary: false });
     hit({ strike: StrikeKind.Crush, to: { x: edge + 5, y: 0 } });
-    expect(cuesOf(frame())).toEqual([Cue.BoltRime]);
+    expect(cuesOf(frame())).toEqual([Cue.Splash]);
   });
   it('folds the blows it cannot voice into the one it does: louder and heavier, never silent', () => {
     const one = fakeApp();
@@ -205,60 +171,19 @@ describe('combat sound: a blow is its weapon by what it strikes', () => {
     const [carried] = late.frame([], 1 + combatSoundRules.blowGap * 1.5);
     expect(carried.gain).toBeGreaterThan(alone.gain);
   });
-  it('voices a few cues a frame, the blows of Odin and his people before the crowd', () => {
+  it('voices a few cues a frame, Odin first, then crits, before the crowd', () => {
     const { hit, fighter, frame } = fakeApp();
-    fighter(3, 'mace', Calling.Cleric);
+    fighter(3, 'mace', Calling.Cleric).past = odinPast;
     fighter(5, 'staff', Calling.Mage);
     for (let i = 0; i < 30; ++i) hit({ onPerson: true, person: 2, attacker: 100 + i, damage: 50 });
     hit({ strike: StrikeKind.Crush, person: 3, attacker: 3, damage: 1, creature: 9 });
     hit({ strike: StrikeKind.Splash, ranged: true, person: 5, attacker: 5, damage: 1, crit: true, creature: 9 });
     const heard = frame([], 1);
-    expect(cuesOf(heard)).toEqual([Cue.BoltRime, Cue.BluntRime, Cue.ClawFlesh]);
-  });
-  it('lets the band be heard drawing back just before the blow lands', () => {
-    const { clock, fighter, frame } = fakeApp();
-    const swordsman = fighter(1, 'flint-sword'),
-      archer = fighter(4, 'bow', Calling.Ranger);
-    for (const p of [swordsman, archer]) {
-      p.activity = Activity.Fighting;
-      p.swingAt = 9;
-      p.ready = 10;
-    }
-    clock.now = 9.5;
-    expect(frame([], 9.5)).toEqual([]);
-    clock.now = 10 - whooshLead;
-    const [air, ...rest] = frame([], 10 - whooshLead);
-    expect(air.cue).toBe(Cue.Whoosh);
-    expect(rest).toEqual([]);
-    // One swing, one sound.
-    clock.now = 10 - whooshLead / 2;
-    expect(frame([], clock.now)).toEqual([]);
+    expect(cuesOf(heard)).toEqual([Cue.Crush, Cue.Splash, Cue.Bite]);
   });
 });
 
-describe('combat sound: skills', () => {
-  it('gives every skill a distinct cue and keeps the shout for Challenge and the verse', () => {
-    const { app, event, frame } = fakeApp();
-    const heard = new Set<Cue>();
-    skills.forEach((spec, i) => {
-      const cues = frame([event(CombatCue.Ability, { skill: spec.id, text: spec.name, person: 4 })], i);
-      expect(cues).toHaveLength(1);
-      heard.add(cues[0].cue);
-    });
-    expect(heard.size).toBe(skills.length);
-    expect(app.said.filter(([, line]) => line === VoiceLine.Attack)).toHaveLength(2);
-  });
-  it('reads a skill from its name when the event has no id, and lets late skills land late', () => {
-    const { event, frame } = fakeApp();
-    const [burst] = frame([event(CombatCue.Ability, { text: 'Rune Burst', skill: '' })]);
-    expect(burst.cue).toBe(Cue.RuneBurst);
-    expect(burst.delay).toBeGreaterThan(0);
-    const [volley] = frame([event(CombatCue.Ability, { skill: 'volley' satisfies AbilityId })], 1);
-    expect(volley.delay).toBe(0);
-  });
-});
-
-describe('combat sound: swarms, dens and the brood', () => {
+describe('combat sound: swarms and dens', () => {
   it('thins ten swarm deaths in one second to a few, each quieter than the last', () => {
     const { monster, event, frame } = fakeApp();
     for (let i = 0; i < 40; ++i) monster(i, MonsterRank.Swarmer);
@@ -294,32 +219,9 @@ describe('combat sound: swarms, dens and the brood', () => {
     expect(cuesOf(cues)).toEqual([Cue.SwarmDeath]);
     expect(cues[0].pitch).toBeLessThan(1);
   });
-  it('lets a den be heard spawning now and then, not every time', () => {
-    const { event, frame } = fakeApp();
-    let heard = 0;
-    for (let t = 0; t < 4; t += 0.1)
-      heard += frame(
-        [event(CombatCue.Spawn, { amount: 5 }), event(CombatCue.Spawn, { amount: 6 })],
-        t,
-      ).length;
-    // Two dens, each heard at most every denSpawnGap seconds.
-    expect(heard).toBeGreaterThan(1);
-    expect(heard).toBeLessThanOrEqual(2 * Math.ceil(4 / combatSoundRules.denSpawnGap));
-  });
-  it('sounds the den falling, the brood breaking and a raid wave, the last two even off screen', () => {
+  it('sounds the den falling', () => {
     const { event, frame } = fakeApp();
     expect(cuesOf(frame([event(CombatCue.DenDestroyed)]))).toEqual([Cue.DenFall]);
-    const far = { x: edge + 50, y: 0 },
-      cues = frame(
-        [
-          event(CombatCue.BroodBreak, { position: far, amount: 30 }),
-          event(CombatCue.Wave, { position: far, amount: 20 }),
-        ],
-        1,
-      );
-    expect(cuesOf(cues)).toEqual([Cue.BroodBreak, Cue.WaveHorn]);
-    expect(cues.every((s) => s.gain > 0.3 && s.pan === 1)).toBe(true);
-    expect(frame([event(CombatCue.Wave, { position: far })], 2)).toEqual([]);
   });
   it('raises the pack bed with the monsters in earshot and leaves out dens and the dead', () => {
     const { app, monsters, monster, frame } = fakeApp();
@@ -343,48 +245,30 @@ describe('combat sound: swarms, dens and the brood', () => {
   });
 });
 
-describe('combat sound: residents cut through the crowd', () => {
-  it('hears a resident going down even off screen, with their own cry', () => {
-    const { app, event, frame } = fakeApp();
-    const person = new Person(4, 'Askr', Role.Resident, Calling.Warrior, Race.Human, 13880, {
-      x: edge + 30,
-      y: 0,
-    });
-    person.health = 1;
-    app.town.person = (() => person) as never;
-    const cues = frame([event(CombatCue.Downed, { person: 4, position: { x: edge + 30, y: 0 } })]);
-    const downed = cues.find((s) => s.cue === Cue.Downed),
-      cry = cues.find((s) => s.cue === Cue.Speech);
-    expect(downed?.gain).toBeGreaterThanOrEqual(0.3);
-    expect(cry?.line).toBe(VoiceLine.Fall);
-    expect(cry?.gain).toBeGreaterThan(0.4);
-    expect(cry?.duration).toBeGreaterThan(0.3);
-  });
-  it('keeps the crowd to six slots and a hit cue to three, yields a slot to a skill and lets a blow displace a death', () => {
+describe('combat sound: what cuts through the crowd', () => {
+  it('keeps the crowd to six slots and a hit cue to three, yields a slot to a den and lets a blow displace a death', () => {
     const effects = new EffectManager();
     for (let i = 0; i < 3; ++i) {
-      expect(effects.request(new Sound(Cue.ClawFlesh))).not.toBe(0n);
+      expect(effects.request(new Sound(Cue.Bite))).not.toBe(0n);
       effects.advance(0.06);
     }
-    expect(effects.request(new Sound(Cue.ClawFlesh))).toBe(0n);
-    for (const cue of [Cue.SwarmDeath, Cue.SwarmDeath, Cue.Spawn]) {
+    expect(effects.request(new Sound(Cue.Bite))).toBe(0n);
+    for (const cue of [Cue.SwarmDeath, Cue.SwarmDeath, Cue.Crush]) {
       expect(effects.request(new Sound(cue))).not.toBe(0n);
       effects.advance(0.09);
     }
     expect(effects.statistics().effects).toBe(6);
-    // A full crowd: its own rank finds no room, a skill does, and a blow takes the place of a lesser sound.
+    // A full crowd: its own rank finds no room, a den does, and a blow takes the place of a lesser sound.
     effects.advance(0.4);
-    expect(effects.request(new Sound(Cue.Spawn))).toBe(0n);
-    expect(effects.request(new Sound(Cue.Mend))).not.toBe(0n);
+    expect(effects.request(new Sound(Cue.SwarmDeath))).toBe(0n);
+    expect(effects.request(new Sound(Cue.DenFall))).not.toBe(0n);
     expect(effects.statistics().effects).toBe(7);
-    expect(effects.request(new Sound(Cue.EdgeRime))).not.toBe(0n);
+    expect(effects.request(new Sound(Cue.Clash))).not.toBe(0n);
     expect(effects.statistics().effects).toBe(7);
     effects.advance(1);
-    // A full mixer: a resident's fall, the death knell and the rally call still find room.
-    effects.request(new Sound(Cue.Challenge));
+    // A full mixer: the rally call still finds room.
+    effects.request(new Sound(Cue.Slam));
     expect(effects.statistics().effects).toBe(8);
-    expect(effects.request(new Sound(Cue.Downed))).not.toBe(0n);
-    expect(effects.request(new Sound(Cue.Fall))).not.toBe(0n);
     expect(effects.request(new Sound(Cue.RallyCall))).not.toBe(0n);
   });
   it('limits each crowd cue by its own interval', () => {
@@ -394,36 +278,6 @@ describe('combat sound: residents cut through the crowd', () => {
     effects.advance(0.1);
     expect(effects.request(new Sound(Cue.SwarmDeath))).not.toBe(0n);
   });
-  it('holds the blows down under a rally call and under the cry of someone falling', () => {
-    const library = new SoundLibrary(),
-      pcm = new Int16Array(22050 * 2).map((_, i) => Math.round(12000 * Math.sin((2 * Math.PI * 600 * i) / 22050)));
-    for (let take = 1; take <= 4; ++take) library.setClip(`sfx/combat/edge_rime_0${take}`, pcm, 22050);
-    const blowLevel = (over?: Sound) => {
-      const board = new SoundBoard(library),
-        blow = new Sound(Cue.EdgeRime, 0.4);
-      blow.pan = -1;
-      board.play(blow);
-      if (over) {
-        over.pan = 1;
-        board.play(over);
-      }
-      const out = new Float32Array(44100 * 2);
-      for (let first = 0; first < out.length / 2; first += 512)
-        board.render(out.subarray(first * 2, (first + 512) * 2), 512);
-      // The blow is alone in the left channel; its level once the mixer has had time to give way.
-      let peak = 0;
-      for (let i = 13230; i < 22050; ++i) peak = Math.max(peak, Math.abs(out[i * 2]));
-      return peak;
-    };
-    const plain = blowLevel(),
-      cry = new Sound(Cue.Speech, 0.5);
-    cry.line = VoiceLine.Fall;
-    cry.seed = 77;
-    cry.speaker = -1;
-    cry.duration = 0.6;
-    expect(blowLevel(new Sound(Cue.RallyCall, 0.6))).toBeLessThan(plain * 0.6);
-    expect(blowLevel(cry)).toBeLessThan(plain * 0.6);
-  });
 });
 
 describe('combat sound assets', () => {
@@ -431,29 +285,13 @@ describe('combat sound assets', () => {
     manifest.filter((e) => cueClips[cue]!.some((prefix) => e.name.startsWith(prefix)));
   it('ships enough variations of every new cue, short, mono and at the one-shot rate', () => {
     const least: [Cue, number, number][] = [
-      ...Array.from({ length: Cue.ArrowStone - Cue.EdgeRime + 1 }, (_, i): [Cue, number, number] => [
-        Cue.EdgeRime + i,
-        4,
-        0.18,
-      ]),
-      [Cue.Whoosh, 3, 0.25],
+      [Cue.Clash, 2, 1],
+      [Cue.Parry, 1, 0.7],
+      [Cue.Crush, 4, 0.35],
+      [Cue.Splash, 4, 0.25],
       [Cue.SwarmDeath, 6, 0.3],
-      [Cue.Spawn, 3, 0.7],
       [Cue.DenFall, 1, 2],
-      [Cue.BroodBreak, 1, 3.5],
       [Cue.WaveHorn, 1, 2.5],
-      ...[
-        Cue.Challenge,
-        Cue.Whirl,
-        Cue.AimedShot,
-        Cue.Volley,
-        Cue.RuneBurst,
-        Cue.FrostRing,
-        Cue.Mend,
-        Cue.Sanctuary,
-        Cue.Rally,
-        Cue.Dirge,
-      ].map((cue): [Cue, number, number] => [cue, 2, 1.25]),
     ];
     for (const [cue, count, longest] of least) {
       const found = clips(cue);

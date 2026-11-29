@@ -1,9 +1,7 @@
 // Floating combat numbers and words: outlined, rising on a slight arc, merged per target. Numbers come only
-// where they tell something in a crowd: crits, one total per skill use, blows on residents and on the few
-// big monsters, never every swarmer's scratch. A skill is named, and its total is large, only when the player
-// fired it by hand: a dozen skills going off by themselves leave small brief totals and no words.
-// Where the people are tree children there are numbers for Odin alone: his own blows, the blows he takes, and
-// one total for each throw of Gungnir. The crowd's blows have none.
+// where they tell something in a crowd: crits and blows on the few big monsters, never every swarmer's scratch.
+// Where the people are tree children there are numbers for Odin alone: his own blows and the blows he takes.
+// The crowd's blows have none.
 import { distance, type Point } from '../../engine/src/geometry';
 import { CombatCue, MonsterRank } from '../../engine/src/combat-events';
 import type { Hit, Monster } from '../../engine/src/person';
@@ -19,7 +17,6 @@ import {
   isPrimary,
   onView,
   popScale,
-  skillCastOf,
   swingsOf,
   struckCreature,
   tone,
@@ -29,23 +26,14 @@ import { mix } from './vector-paint';
 import { monsterHeight } from './monster-rank-look';
 import type { WorldRendererState } from './world-renderer-state';
 import { odinOf } from '../../engine/src/odin-identity';
-import { odinCasts } from '../../engine/src/odin-skills';
-import { StrikeKind } from '../../engine/src/skill-catalog';
 import { treeBornGame } from '../../engine/src/sprouts';
 
 export enum TextKind {
   Dealt,
   Crit,
   Taken,
-  Heal,
   Block,
   Level,
-  Ability,
-  Down,
-  /** The whole damage of one automatic skill use, once: small and brief like an ordinary blow. */
-  Skill,
-  /** The whole damage of a skill the player fired by hand. */
-  Called,
 }
 interface Style {
   color: Rgb;
@@ -53,22 +41,15 @@ interface Style {
   life: number;
   pop: boolean;
 }
-// Sage and leaf are lifted toward peach so the words read on sunlit grass.
-const sageText = mix(tone.sage, tone.peach, 0.35),
-  leafText = mix(tone.leaf, tone.peach, 0.3);
+// Sage is lifted toward peach so the words read on sunlit grass.
+const sageText = mix(tone.sage, tone.peach, 0.35);
 export const textStyles: Record<TextKind, Style> = {
   // Ordinary blows are small and brief, so that a swarm's numbers never bury Odin and his band.
   [TextKind.Dealt]: { color: tone.peach, size: 7, life: 0.5, pop: false },
   [TextKind.Crit]: { color: tone.ochre, size: 13, life: 0.95, pop: true },
   [TextKind.Taken]: { color: tone.rust, size: 7, life: 0.5, pop: false },
-  [TextKind.Heal]: { color: leafText, size: 9, life: 0.9, pop: false },
   [TextKind.Block]: { color: tone.sand, size: 6, life: 0.5, pop: false },
   [TextKind.Level]: { color: sageText, size: 10, life: 1.3, pop: true },
-  // Only a skill fired by hand is named, and then large.
-  [TextKind.Ability]: { color: sageText, size: 13, life: 1.2, pop: true },
-  [TextKind.Down]: { color: tone.rust, size: 13, life: 1.4, pop: true },
-  [TextKind.Skill]: { color: tone.peach, size: 8, life: 0.6, pop: false },
-  [TextKind.Called]: { color: tone.peach, size: 12, life: 1.05, pop: true },
 };
 /** The Korean face for words in Hangul; Cinzel's capitals stand taller, so Hangul is set a little smaller. */
 export const hangulFace = `${koreanFont}-Bold`;
@@ -105,16 +86,7 @@ interface TextState {
   posed: number;
   bounds: Map<string, { cx: number; cy: number }>;
   locale: number;
-  /** Throws of Gungnir whose total has been shown. */
-  spearTotal: number;
-  /** Times each skill's name has stood over Odin. */
-  named: Map<string, number>;
 }
-/**
- * How many times a skill's name is shown over Odin before it is known: the spear is thrown every few seconds, so
- * its name is told only the first few times. Skills not listed keep their name every time.
- */
-export const namedTimes: Readonly<Record<string, number>> = { Gungnir: 3 };
 const states = new WeakMap<WorldRendererState, TextState>();
 
 export function combatTextOf(s: WorldRendererState): readonly Floater[] {
@@ -123,11 +95,9 @@ export function combatTextOf(s: WorldRendererState): readonly Floater[] {
 const labelOf = (kind: TextKind, value: number, words: string) =>
   kind === TextKind.Taken
     ? `-${value}`
-    : kind === TextKind.Heal
-      ? `+${value}`
-      : kind === TextKind.Dealt || kind === TextKind.Crit || kind === TextKind.Skill || kind === TextKind.Called
-        ? `${value / 10}` // Creature hits are recorded in tenths of a health point, including in old saves.
-        : translate(words);
+    : kind === TextKind.Dealt || kind === TextKind.Crit
+      ? `${value / 10}` // Creature hits are recorded in tenths of a health point, including in old saves.
+      : translate(words);
 
 function centre(s: WorldRendererState, state: TextState, text: string, size: number, font: string) {
   const id = `${font}|${size}|${text}`;
@@ -206,7 +176,7 @@ function retire(s: WorldRendererState, item: Floater): void {
   layer.remove(item.back);
   layer.remove(item.front);
 }
-/** Numbers on these ranks only when they say something: a crit or a skill total. */
+/** Numbers on these ranks only when they say something: a crit. */
 const crowd = (m: Monster | undefined) => m?.rank === MonsterRank.Swarmer || m?.rank === MonsterRank.Spitter;
 function addHit(s: WorldRendererState, state: TextState, hit: Hit, monsters: readonly Monster[], own = false): void {
   if (hit.onPerson && hit.person < 0) return; // Buildings have their own bars.
@@ -247,18 +217,6 @@ function addHit(s: WorldRendererState, state: TextState, hit: Hit, monsters: rea
   const lift = foe ? monsterHeight(state.town, foe, s) + 15 : hit.onPerson ? 38 : 20;
   spawn(s, state, key, kind, hit.damage, kind === TextKind.Block ? 'Block' : '', hit.at, hit.to, lift);
 }
-/** A skill's landing: one number for everything it hit, over the middle of what it hit. */
-function addSkillTotal(s: WorldRendererState, state: TextState, swing: readonly Hit[], serial: bigint, byHand: boolean): void {
-  const total = swing.reduce((sum, h) => sum + Math.max(0, h.damage), 0);
-  if (total <= 0) return;
-  const centre = {
-      x: swing.reduce((sum, h) => sum + h.to.x, 0) / swing.length,
-      y: swing.reduce((sum, h) => sum + h.to.y, 0) / swing.length,
-    },
-    item = spawn(s, state, `k${serial}`, byHand ? TextKind.Called : TextKind.Skill, total, '', swing[0].at, centre, 30);
-  item.side = 0;
-}
-
 /** Consumes new blows and combat cues and poses every live number. */
 export function updateCombatText(s: WorldRendererState, town: Town): void {
   let state = states.get(s);
@@ -272,8 +230,6 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
       posed: town.clock(),
       bounds: new Map(),
       locale: localeRevision(),
-      spearTotal: odinCasts(town).reduce((n, cast) => Math.max(n, cast.serial + 1), 0),
-      named: new Map(),
     };
     states.set(s, state);
   }
@@ -295,28 +251,13 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
     state.nextHit = hit.serial + 1n;
     if (now - hit.at > 0.5 || !onView(s, hit.to)) continue;
     if (odin >= 0) {
-      // No number for a tree child's blow or a blow on one; the spear's blows are one total a throw.
+      // No number for a tree child's blow or a blow on one.
       if ((hit.onPerson ? hit.person : (hit.attacker ?? hit.person)) !== odin) continue;
-      if (!hit.onPerson && hit.strike === StrikeKind.Pierce) continue;
     }
     fresh.push(hit);
   }
-  for (const swing of swingsOf(fresh)) {
-    const cast = skillCastOf(town, swing);
-    if (cast) addSkillTotal(s, state, swing, cast.serial, !!cast.byHand);
-    else for (const hit of swing.sort((a, b) => Number(isPrimary(b)) - Number(isPrimary(a)))) addHit(s, state, hit, monsters, odin >= 0);
-  }
-  if (odin >= 0)
-    for (const cast of odinCasts(town)) {
-      if (cast.serial < state.spearTotal || cast.skill !== 'gungnir' || now < cast.turns) continue;
-      state.spearTotal = cast.serial + 1;
-      const landed = cast.struck.filter((strike) => strike.landed && strike.damage > 0);
-      if (cast.total <= 0 || now - cast.turns > 1) continue;
-      const middle = landed.length
-        ? { x: landed.reduce((sum, strike) => sum + strike.to.x, 0) / landed.length, y: landed.reduce((sum, strike) => sum + strike.to.y, 0) / landed.length }
-        : cast.to;
-      if (onView(s, middle)) spawn(s, state, `g${cast.serial}`, TextKind.Called, cast.total, '', cast.turns, middle, 34).side = 0;
-    }
+  for (const swing of swingsOf(fresh))
+    for (const hit of swing.sort((a, b) => Number(isPrimary(b)) - Number(isPrimary(a)))) addHit(s, state, hit, monsters, odin >= 0);
   for (const event of cuesOf(town)) {
     if (event.serial < state.nextCue) continue;
     state.nextCue = event.serial + 1n;
@@ -324,12 +265,6 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
     if (odin >= 0 && event.person !== odin) continue;
     const key = event.person >= 0 ? `p${event.person}` : `x${event.position.x},${event.position.y}`;
     switch (event.cue) {
-      case CombatCue.Heal:
-        spawn(s, state, key, TextKind.Heal, Math.round(event.amount), '', event.at, event.position, 38);
-        break;
-      case CombatCue.Downed:
-        spawn(s, state, key, TextKind.Down, 0, 'DOWN', event.at, event.position, 30);
-        break;
       case CombatCue.LevelUp:
         spawn(
           s,
@@ -342,13 +277,6 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
           event.position,
           38,
         );
-        break;
-      case CombatCue.Ability:
-        if (event.text && event.byHand) {
-          const times = state.named.get(event.text) ?? 0;
-          state.named.set(event.text, times + 1);
-          if (times < (namedTimes[event.text] ?? Infinity)) spawn(s, state, key, TextKind.Ability, 0, event.text, event.at, event.position, 38);
-        }
         break;
       case CombatCue.Crit:
       case CombatCue.Block: {

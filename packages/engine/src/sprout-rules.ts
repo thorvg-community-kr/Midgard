@@ -1,32 +1,33 @@
 // The numbers of the tree-born. A leaf module: the person, equipment and pack rules read it, so it imports no values.
 import type { Person } from './person';
 
-/**
- * A leftover of the jobs by tree: every tree child is now the same unit and the tree gives only a style. Kept for one
- * merge because the other owners' copies still name it; it means nothing and goes once they have merged.
- */
-export enum SproutKind {
-  Worker,
-  Fighter,
-  Thrower,
-  Breaker,
-}
 /** The one row of a tree child's own numbers. Everything more comes from what it holds and wears. */
 export interface SproutStats {
   /** Share of a first-level resident's health. */
   health: number;
-  /** A bare-handed blow; a weapon, or a work tool held as one, adds its attack number. */
+  /** A bare-handed blow; a weapon, or a work tool held as one, adds `gear` of its attack number. */
   blow: number;
+  /** The share of a held item's attack number a tree child's blow gains. */
+  gear: number;
   /** Share of a resident's pace. */
   pace: number;
   /** Work done a second with bare hands, at any work; a tool adds what it gives over a resident's bare hands. */
   work: number;
   /** Kilograms before a trip to the store is due; a pack basket adds its own. */
   carries: number;
+  /** The share of what a tool gives over bare hands that this unit gets from it: a worker uses tools well. */
+  tools: number;
+}
+/** What Odin's own choices add to him: each a factor on his own number, but `reach`, tiles added to his own acts. */
+export interface OdinBoost {
+  health: number;
+  blow: number;
+  pace: number;
+  work: number;
+  reach: number;
 }
 export const sproutRules = {
-  /** A tree gives one more unit for every this many of Odin's levels. */
-  levelsPerUnit: 5,
+  /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this. */
   mostPerTree: 5,
   /** Room for the tree-born with nothing but the camp. */
   campRoom: 12,
@@ -46,13 +47,18 @@ export const sproutRules = {
   purifiedLevels: 2,
   /** Seconds Odin lies struck down before he stands again at the seat. */
   odinReturns: 6,
-  /** Resident's bare hands 0.4 and blow 1: a tree child is weak at everything until it is handed something. */
-  unit: { health: 0.4, blow: 0.4, pace: 1, work: 0.2, carries: 15 } as SproutStats,
+  /**
+   * Resident's bare hands 0.4 and blow 1: a tree child is weak at everything until it is handed something. Its blows are
+   * light (the user: "in the first fight it should take four units hitting about three times each to bring down one
+   * enemy"): a first raider (health 5) takes 20 bare-handed blows, 12 with a wooden tool or weapon, 8 with a stone one
+   * and 6 with an iron one.
+   */
+  unit: { health: 0.4, blow: 0.25, gear: 0.2, pace: 1, work: 0.2, carries: 15, tools: 1 } as SproutStats,
 };
 /** `Race.TreeBorn` as a number: this module stays a leaf. */
 const treeBorn = 3;
 export const isTreeBorn = (p: Person): boolean => (p.race as number) === treeBorn;
-/** The fixed numbers of a tree child, or null for anyone else. */
+/** The numbers of a tree child (its type's and Odin's choices', once settled), or null for anyone else. */
 export function sproutStats(p: Person): SproutStats | null {
-  return isTreeBorn(p) ? sproutRules.unit : null;
+  return isTreeBorn(p) ? (p.unitStats ?? sproutRules.unit) : null;
 }

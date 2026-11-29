@@ -2,17 +2,15 @@
 // beside a camp, or else at the edge of the play area, and the log of everything that has happened so far.
 import { localeRevision, translate } from '../../../../packages/localization/src/index';
 import { windowBackdrop } from './hud-window';
-import { topBarInset, topBarSize } from './mobile-layout';
 import { Align, ButtonStyle, EventType, Rect, board, button, frame, groove, tag } from '../../../../packages/native-ui/src';
 import { clamp, f32 } from '../../../../packages/engine/src/numeric';
 import { project } from '../../../../packages/engine/src/geometry';
-import { drawsArea, toolStructure, type Tool } from '../../../../packages/engine/src/game-tools';
+import { toolStructure, type Tool } from '../../../../packages/engine/src/game-tools';
 import { describe, structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { constructionIcon } from '../../../../packages/native-renderer/src/construction-icon';
 import { buildingAppearanceRevision } from '../../../../packages/native-renderer/src/building-assets';
 import type { GameHudApp } from './game-hud-contract';
 import { wrapText } from './game-progress-hud';
-import { tooltip } from './game-combat-hud';
 import { hudPaint } from './hud-paint';
 import { toolInfo, toolName } from './build-menu-tools';
 import {
@@ -23,7 +21,6 @@ import {
   guideShow,
   guideSpot,
   guideTimeline,
-  guideUnread,
   toggleGuideLog,
   unlockOf,
   type GuideCard,
@@ -139,36 +136,6 @@ function beside(shown: GuideCard, boxes: readonly Box[], target: Box, w: number,
   stood.set(shown, r);
   return r;
 }
-function logButton(app: GameHudApp): void {
-  const c = app.context,
-    t = app.theme,
-    s = app.guide,
-    size = topBarSize(app.touchMode),
-    r = new Rect(topBarInset, topBarInset, size, size);
-  const state = button(c, 'guide-log-button', r, '', () => toggleGuideLog(app), ButtonStyle.Default, true, undefined, s.logOpen);
-  const ink = state.hovered || s.logOpen ? t.text : t.accent,
-    cx = f32(r.x + r.w / 2),
-    cy = f32(r.y + r.h / 2 + (state.lift ?? 0));
-  // An open book: two solid pages either side of the spine.
-  c.paint(JSON.stringify(['guide-book', cx, cy, ink]), () => {
-    const book = new c.tvg.Shape();
-    for (const side of [-1, 1])
-      book
-        .moveTo(f32(cx + side), f32(cy - 6))
-        .cubicTo(f32(cx + side * 4), f32(cy - 8.5), f32(cx + side * 8), f32(cy - 8.5), f32(cx + side * 11), f32(cy - 6.5))
-        .lineTo(f32(cx + side * 11), f32(cy + 7))
-        .cubicTo(f32(cx + side * 8), f32(cy + 5), f32(cx + side * 4), f32(cy + 5), f32(cx + side), f32(cy + 7.5))
-        .close();
-    return book.fill(ink.r, ink.g, ink.b, ink.a);
-  });
-  const unread = guideUnread(s);
-  if (unread > 0 && !s.logOpen) {
-    const badge = new Rect(f32(r.x + r.w - 12), f32(r.y - 4), 16, 16);
-    c.rect(badge, t.danger, 8);
-    c.text(badge, unread > 9 ? '9+' : String(unread), t.accentText, 9, true, Align.Center);
-  }
-  if (!app.touchMode) tooltip(c, 'guide-log-button', state.hovered, ['Log (F1)']);
-}
 /**
  * A building that has just come into the build menu: its picture, what it is for, what it costs, and a button
  * that goes straight to placing it.
@@ -183,7 +150,7 @@ function unlockCard(app: GameHudApp, shown: GuideCard, tool: Tool, boxes: readon
     w = Math.min(width < 600 ? f32(width - 24) : 340, f32(width - 24)),
     art = 68,
     textW = f32(w - 28 - art - 12),
-    rows = wrapText(c, kind !== undefined && !drawsArea(tool) ? structureSpec(kind).description : toolInfo[tool].hint, textW, 11, 4),
+    rows = wrapText(c, kind !== undefined ? structureSpec(kind).description : toolInfo[tool].hint, textW, 11, 4),
     cost = kind !== undefined ? describe(structureSpec(kind).cost) : '',
     bh = touch ? 44 : 28,
     body = Math.max(art, 42 + rows.length * 15 + (cost ? 18 : 0)),
@@ -402,8 +369,8 @@ function logPanel(app: GameHudApp, width: number): void {
     bh = touch ? 44 : 28,
     top = touch ? 64 : 56,
     w = Math.min(short ? 600 : 440, f32(width - 24)),
-    // Ends above the notice toast's line over the dock.
-    bottom = Math.max(f32(top + 260), f32(app.dockBounds.y - 54)),
+    // Ends above the line of guidance at the foot of the screen.
+    bottom = Math.max(f32(top + 260), f32(app.viewHeight - 54)),
     h = Math.min(620, app.viewHeight - 24),
     r = touch ? new Rect((width - w) / 2, (app.viewHeight - h) / 2, w, h)
       : new Rect(12, top, w, f32(Math.min(bottom, app.viewHeight - 8) - top)),
@@ -480,12 +447,10 @@ function entryRow(app: GameHudApp, layout: EntryLayout, x: number, y: number, in
     }, ButtonStyle.Default, true, undefined, false, { fontSize: 11 });
   groove(c, x, f32(y + layout.height - (layout.open ? 6 : 3)), inner);
 }
-/** Once per HUD frame, after every other panel: the log button, then the log or the card. */
+/** Once per HUD frame, after every other panel: the Log (opened from Settings or F1) or the card. */
 export function guideHud(app: GameHudApp, width: number, height: number): void {
   if (app.town.isTitleAutoplay()) return;
   const c = app.context;
-  logButton(app);
-  if (app.rosterOpen || app.prayer) return;
   if (app.guide.logOpen) logPanel(app, width);
   else card(app, width, height);
   if (app.guide.glide) c.requestAnimationFrame();

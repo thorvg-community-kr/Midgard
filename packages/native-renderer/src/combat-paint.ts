@@ -1,35 +1,41 @@
 // Flat painterly building blocks shared by combat text, contact effects, bars and telegraphs.
 import { project, tileHalfHeight, tileHalfWidth, type Point } from '../../engine/src/geometry';
 import type { Town } from '../../engine/src/town';
-import { CombatCue, type AbilityId, type CombatEvent } from '../../engine/src/combat-events';
 import type { Hit, Monster } from '../../engine/src/person';
-import { skillOfCalling, skills, skillSpec, StrikeKind } from '../../engine/src/skill-catalog';
+import { StrikeKind } from '../../engine/src/strike-kind';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
+import { lit, shade } from '../../content/src/midgard-palette';
 import type { WorldRendererState } from './world-renderer-state';
 import { Tier, type Extent } from './combat-depth';
+import type { Recipe } from './particles/particle-recipe';
+import { smoothLoop } from './particles/particle-shapes';
+import type { RecipeName } from './particles/particle-recipes';
 
-/** The user's earthy palette (look direction, section 6). */
+/**
+ * The tones of the combat look, each a material of the one palette (`midgard-palette.json`), by the role it plays:
+ * the user's earthy accents, the dusk under every shape, the frost of the rings.
+ */
 export const tone = {
-  teal: [33, 94, 94],
-  sage: [137, 167, 144],
-  rust: [191, 91, 50],
-  peach: [246, 217, 170],
-  ochre: [199, 131, 38],
-  olive: [124, 130, 69],
-  brown: [104, 89, 48],
-  sand: [215, 196, 158],
-  leaf: [140, 173, 102],
+  teal: shade('pine'),
+  sage: lit('moss'),
+  rust: shade('lava'),
+  peach: lit('plaster'),
+  ochre: lit('ochre'),
+  olive: lit('soil'),
+  brown: lit('beam'),
+  sand: lit('bone'),
+  leaf: lit('land'),
   /** Dusk indigo: the unlit side of the world art. */
-  dusk: [46, 44, 84],
+  dusk: lit('void'),
   /** Dark mass under combat shapes and the outline of combat text. */
-  ink: [34, 28, 36],
-  pale: [236, 228, 210],
+  ink: shade('void'),
+  pale: lit('limewash'),
   /** Frost family of the look guide, for the Frost Ring only. */
-  frost: [124, 164, 178],
-  frostDeep: [71, 121, 145],
-  rime: [201, 220, 224],
-  /** Grove deep of the look guide: the hallowed ground's leaves. */
-  grove: [107, 133, 53],
+  frost: lit('sky'),
+  frostDeep: shade('water'),
+  rime: lit('rime'),
+  /** The hallowed ground's leaves. */
+  grove: lit('turf'),
 } as const satisfies Record<string, Rgb>;
 
 /** Screen radii of a ground circle `radius` tiles wide, in the iso projection. */
@@ -64,27 +70,22 @@ export function appendBlade(shape: ShapeNode, length: number, width: number, bow
     .cubicTo(h * 0.4, -lift + width * 0.15, -h * 0.4, -lift + width * 0.15, -h, 0)
     .close();
 }
-/** A faceted shard pointing along +x. */
-export function appendShard(shape: ShapeNode, size: number, seed: number): ShapeNode {
-  const a = 0.35 + jitter(seed, 1) * 0.3,
-    b = 0.25 + jitter(seed, 2) * 0.3;
-  return shape
-    .moveTo(size, 0)
-    .lineTo(-size * 0.25, -size * a)
-    .lineTo(-size * 0.5, size * 0.05)
-    .lineTo(-size * 0.2, size * b)
-    .close();
+/** A closed smooth loop through `pts` onto a shape (`smoothLoop`: sharp only at the corners listed). */
+export function appendSmooth(shape: ShapeNode, pts: readonly number[], sharp: readonly number[] = [], tension = 1): ShapeNode {
+  const loop = smoothLoop(pts, sharp, tension);
+  shape.moveTo(loop[0], loop[1]);
+  for (let j = 2; j + 5 < loop.length; j += 6) shape.cubicTo(loop[j], loop[j + 1], loop[j + 2], loop[j + 3], loop[j + 4], loop[j + 5]);
+  return shape.close();
 }
-/** A faceted rock standing on y = 0. */
+/** A faceted rock standing on y = 0: rounded facets on a flat foot. */
 export function appendRock(shape: ShapeNode, size: number, seed: number): ShapeNode {
   const t = (i: number) => 0.75 + jitter(seed, i) * 0.5;
-  return shape
-    .moveTo(-size * t(1), 0)
-    .lineTo(-size * 0.7 * t(2), -size * 0.9 * t(3))
-    .lineTo(size * 0.1, -size * 1.5 * t(4))
-    .lineTo(size * 0.8 * t(5), -size * 0.8 * t(6))
-    .lineTo(size * t(7), 0)
-    .close();
+  return appendSmooth(
+    shape,
+    [-size * t(1), 0, -size * 0.7 * t(2), -size * 0.9 * t(3), size * 0.1, -size * 1.5 * t(4), size * 0.8 * t(5), -size * 0.8 * t(6), size * t(7), 0],
+    [0, 4],
+    0.75,
+  );
 }
 /** A scalloped cloud of overlapping lobes on a flat base. */
 export function appendCloud(
@@ -104,31 +105,23 @@ export function appendCloud(
 }
 /** A long tapered streak along +x ending at the origin: a hair-thin tail at -length, widest just behind the head. */
 export function appendStreak(shape: ShapeNode, length: number, width: number): ShapeNode {
+  const neck = -Math.min(length * 0.18, 8);
   return shape
     .moveTo(-length, 0)
-    .lineTo(-Math.min(length * 0.18, 8), -width / 2)
-    .lineTo(0, 0)
-    .lineTo(-Math.min(length * 0.18, 8), width / 2)
+    .cubicTo(-length * 0.6, -width * 0.2, neck * 1.6, -width / 2, neck, -width / 2)
+    .cubicTo(neck * 0.5, -width / 2, -width * 0.2, -width * 0.15, 0, 0)
+    .cubicTo(-width * 0.2, width * 0.15, neck * 0.5, width / 2, neck, width / 2)
+    .cubicTo(neck * 1.6, width / 2, -length * 0.6, width * 0.2, -length, 0)
     .close();
 }
-/** A pale rising wisp: a tapered flame with its tip up. */
-export function appendWisp(shape: ShapeNode, height: number, width: number, lean: number): ShapeNode {
-  return shape
-    .moveTo(0, 0)
-    .cubicTo(-width, -height * 0.25, -width * 0.6, -height * 0.7, lean, -height)
-    .cubicTo(width * 0.2, -height * 0.65, width * 0.9, -height * 0.3, 0, 0)
-    .close();
-}
-/** An upward chevron, the point at the top. */
+/** An upward chevron, the point at the top: rounded at its arms' ends. */
 export function appendChevron(shape: ShapeNode, width: number, height: number, thick: number): ShapeNode {
-  return shape
-    .moveTo(-width / 2, 0)
-    .lineTo(0, -height)
-    .lineTo(width / 2, 0)
-    .lineTo(width / 2 - thick * 0.7, thick * 0.4)
-    .lineTo(0, -height + thick)
-    .lineTo(-width / 2 + thick * 0.7, thick * 0.4)
-    .close();
+  return appendSmooth(
+    shape,
+    [-width / 2, 0, 0, -height, width / 2, 0, width / 2 - thick * 0.7, thick * 0.4, 0, -height + thick, -width / 2 + thick * 0.7, thick * 0.4],
+    [1, 4],
+    0.55,
+  );
 }
 /** A flat ring segment from `from` to `to` (0..1 of a turn, clockwise from the top). */
 export function appendArc(
@@ -176,48 +169,47 @@ export function appendTaperArc(
 ): ShapeNode {
   const span = a1 - a0;
   if (Math.abs(span) < 1e-3 || width <= 0 || rx <= 0) return shape;
-  const n = Math.max(6, Math.ceil(Math.abs(span) * 9)),
+  // Few stations: the two edges are splines through them, sharp only at the tips.
+  const n = Math.max(4, Math.ceil(Math.abs(span) * 3)),
     k = ry / rx,
-    w = (v: number) => width * Math.min(v / tail, 1) ** 1.3 * Math.min((1 - v) / head, 1) ** 1.1;
+    w = (v: number) => width * Math.min(v / tail, 1) ** 1.3 * Math.min((1 - v) / head, 1) ** 1.1,
+    pts: number[] = [];
   for (let i = 0; i <= n; i++) {
     const v = i / n,
       a = a0 + span * v,
       r = rx + w(v) * bias;
-    if (i) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r * k);
-    else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r * k);
+    pts.push(Math.cos(a) * r, Math.sin(a) * r * k);
   }
   for (let i = n - 1; i > 0; i--) {
     const v = i / n,
       a = a0 + span * v,
       r = rx - w(v) * (1 - bias);
-    shape.lineTo(Math.cos(a) * r, Math.sin(a) * r * k);
+    pts.push(Math.cos(a) * r, Math.sin(a) * r * k);
   }
-  return shape.close();
+  return appendSmooth(shape, pts, [0, n]);
 }
-/** A jagged burst star: long and short spikes in turn, hand-cut by `seed`. */
+/** A burst star: long and short points in turn with curved hollows between them, hand-cut by `seed`. */
 export function appendStar(shape: ShapeNode, r: number, spikes: number, seed: number, inner = 0.42): ShapeNode {
-  const count = spikes * 2,
-    turn = jitter(seed, 90) * Math.PI;
+  const count = spikes,
+    turn = jitter(seed, 90) * Math.PI,
+    tip = (i: number) => {
+      const j = jitter(seed, (i % count) * 2 + 91),
+        a = turn + ((i % count) / count) * Math.PI * 2,
+        reach = r * ((i % count) % 2 ? 0.62 : 1) * (0.88 + j * 0.24);
+      return [Math.cos(a) * reach, Math.sin(a) * reach];
+    };
+  const [x0, y0] = tip(0);
+  shape.moveTo(x0, y0);
   for (let i = 0; i < count; i++) {
-    const j = jitter(seed, i + 91),
-      a = turn + (i / count) * Math.PI * 2 + (j - 0.5) * (Math.PI / count) * 0.6,
-      reach = i % 2 ? r * inner * (0.9 + j * 0.2) : r * ((i / 2) % 2 ? 0.62 : 1) * (0.88 + j * 0.24),
-      x = Math.cos(a) * reach,
-      y = Math.sin(a) * reach;
-    if (i) shape.lineTo(x, y);
-    else shape.moveTo(x, y);
+    const [ax, ay] = tip(i),
+      [bx, by] = tip(i + 1),
+      mid = turn + ((i + 0.5) / count) * Math.PI * 2,
+      depth = r * inner * (0.9 + jitter(seed, i * 2 + 92) * 0.2),
+      mx = Math.cos(mid) * depth,
+      my = Math.sin(mid) * depth;
+    shape.cubicTo(ax + (mx - ax) * 0.8, ay + (my - ay) * 0.8, bx + (mx - bx) * 0.8, by + (my - by) * 0.8, bx, by);
   }
   return shape.close();
-}
-/** A leaf or petal: a lens along x with sharp tips, centred on the origin. */
-export function appendLeaf(shape: ShapeNode, length: number, width: number): ShapeNode {
-  const h = length / 2,
-    w = width * 0.75;
-  return shape
-    .moveTo(-h, 0)
-    .cubicTo(-h * 0.35, -w, h * 0.35, -w, h, 0)
-    .cubicTo(h * 0.35, w, -h * 0.35, w, -h, 0)
-    .close();
 }
 export function flat(color: Rgb, alpha = 255): ShapeNode {
   return new ShapeNode().fill(color[0], color[1], color[2], alpha);
@@ -269,9 +261,9 @@ export function extentOf(pieces: readonly Piece[]): Extent {
   }
   return e;
 }
-/** The same pieces, drawn in `tier`. */
-export const inTier = (tier: Tier, pieces: Piece[], foot?: { x: number; y: number }): Piece[] =>
-  pieces.map((p) => Object.assign(p, { tier, ...(foot ? { foot } : {}) }));
+/** The same pieces and sprays, drawn in `tier`. */
+export const inTier = <T extends Piece | Spray>(tier: Tier, parts: T[], foot?: { x: number; y: number }): T[] =>
+  parts.map((p) => Object.assign(p, { tier, ...(foot ? { foot } : {}) }));
 export function piece(node: ShapeNode, fields: Partial<Omit<Piece, 'node'>>): Piece {
   return {
     node,
@@ -331,6 +323,31 @@ export function posePiece(p: Piece, age: number): boolean {
   return true;
 }
 
+/**
+ * Particles an effect asks for, born at its point (`x`, `y` pixels from the effect's anchor, lifted) when the
+ * effect starts: a recipe of `particles/particle-recipes.ts` with a few of its numbers changed.
+ */
+export interface Spray {
+  recipe: RecipeName;
+  x: number;
+  y: number;
+  angle?: number;
+  seed: number;
+  change?: Partial<Recipe>;
+  /** Its tones, taken in turn: colours of the combat look. */
+  tones?: readonly Rgb[];
+  /** Where it is drawn; the effect's own tier when unset. */
+  tier?: Tier;
+  /** Screen offset of the ground point it stands on, from the effect's ground point (standing sprays). */
+  foot?: { x: number; y: number };
+  /** Seconds after the effect starts. */
+  delay?: number;
+}
+/** What an effect is made of: shaped pieces it poses itself, and sprays of particles. */
+export type Look = (Piece | Spray)[];
+export const isSpray = (part: Piece | Spray): part is Spray => 'recipe' in part;
+const spray = (recipe: RecipeName, seed: number, fields: Partial<Spray>): Spray => ({ recipe, seed, x: 0, y: 0, ...fields });
+
 /** Small warm accent shards flung along `angle`. */
 export function shards(
   seed: number,
@@ -340,40 +357,12 @@ export function shards(
   reach: number,
   colors: readonly Rgb[],
   from: { x: number; y: number } = { x: 0, y: 0 },
-): Piece[] {
-  return Array.from({ length: count }, (_, i) => {
-    const a = angle + (jitter(seed, i * 3) - 0.5) * spread,
-      r = reach * (0.6 + jitter(seed, i * 3 + 1) * 0.6),
-      node = appendShard(flat(colors[i % colors.length]), 2 + jitter(seed, i * 3 + 2) * 1.6, seed + i);
-    return piece(node, {
-      x: from.x + Math.cos(a) * 2,
-      y: from.y + Math.sin(a) * 2,
-      vx: Math.cos(a) * r,
-      vy: Math.sin(a) * r * 0.8,
-      fall: 5,
-      angle: a,
-      spin: (jitter(seed, i + 40) - 0.5) * 5,
-      delay: 0.03 + i * 0.008,
-      life: 0.34 + jitter(seed, i + 50) * 0.12,
-      end: 0.35,
-    });
-  });
+): Spray[] {
+  return [spray('shard', seed, { x: from.x, y: from.y, angle, tones: colors, change: { count, spread, speed: [reach * 0.6, reach * 1.2] } })];
 }
-export function motes(seed: number, count: number, colors: readonly Rgb[], rise: number): Piece[] {
-  return Array.from({ length: count }, (_, i) => {
-    const x = (jitter(seed, i) - 0.5) * 14;
-    return piece(appendLeaf(flat(colors[i % colors.length]), 4.8, 3.2), {
-      x,
-      y: 4,
-      vx: (jitter(seed, i + 9) - 0.5) * 8,
-      vy: -rise - jitter(seed, i + 20) * 8,
-      angle: -Math.PI / 2 + (jitter(seed, i + 30) - 0.5) * 1.2,
-      spin: (jitter(seed, i + 31) - 0.5) * 3,
-      delay: i * 0.07,
-      life: 0.8 + jitter(seed, i + 40) * 0.3,
-      end: 0.6,
-    });
-  });
+/** Leaf-shaped motes rising off a figure. */
+export function motes(seed: number, count: number, colors: readonly Rgb[], rise: number): Spray[] {
+  return [spray('mote', seed, { y: 4, tones: colors, change: { count, speed: [rise, rise + 8] } })];
 }
 /** Shards set round a ground ellipse, flying outward: a dark one under each lighter one. */
 export function shardRing(
@@ -385,38 +374,12 @@ export function shardRing(
   accent: Rgb,
   delay = 0,
   under: Rgb = tone.ink,
-): Piece[] {
-  const out: Piece[] = [];
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + jitter(seed, i) * 0.3,
-      c = Math.cos(a),
-      s = Math.sin(a) * 0.5,
-      size = 3.4 + jitter(seed, i + 9) * 1.4,
-      angle = Math.atan2(s, c);
-    out.push(
-      piece(appendShard(flat(under), size * 1.2, seed + i), {
-        x: c * rx,
-        y: s * rx,
-        vx: c * reach,
-        vy: s * reach,
-        angle,
-        delay,
-        life: 0.5,
-        end: 0.4,
-      }),
-      piece(appendShard(flat(i % 3 ? main : accent), size, seed + i + 50), {
-        x: c * rx,
-        y: s * rx - 0.6,
-        vx: c * reach,
-        vy: s * reach,
-        angle,
-        delay: delay + 0.015,
-        life: 0.48,
-        end: 0.35,
-      }),
-    );
-  }
-  return out;
+): Spray[] {
+  const ring = { count, ring: rx, speed: reach };
+  return [
+    spray('shard-ring-under', seed, { tones: [under], delay, change: ring }),
+    spray('shard-ring', seed, { tones: [accent, main, main], delay, change: ring }),
+  ];
 }
 export function chevrons(color: Rgb, count: number): Piece[] {
   return Array.from({ length: count }, (_, i) => [
@@ -430,19 +393,11 @@ export function chevrons(color: Rgb, count: number): Piece[] {
     }),
   ]).flat();
 }
-/** A dark scalloped puff with a lighter one riding on it. */
-export function dust(seed: number, width: number, dark: Rgb = tone.brown, light: Rgb = tone.sand): Piece[] {
+/** A dark puff of dust with a lighter one riding on it, `width` pixels across. */
+export function dust(seed: number, width: number, dark: Rgb = tone.brown, light: Rgb = tone.sand): Spray[] {
   return [
-    piece(appendCloud(flat(dark), width, width * 0.55, 4, seed), { vy: -3, life: 0.7, end: 1.5, size: 0.8 }),
-    piece(appendCloud(flat(light), width * 0.8, width * 0.42, 3, seed + 1), {
-      x: width * 0.12,
-      y: -1,
-      vy: -5,
-      delay: 0.04,
-      life: 0.62,
-      end: 1.4,
-      size: 0.8,
-    }),
+    spray('dust', seed, { tones: [dark], change: { size: width * 0.8 } }),
+    spray('dust-light', seed + 1, { x: width * 0.12, y: -1, tones: [light], change: { size: width * 0.64 } }),
   ];
 }
 /** Wave fronts rolling outward by replacement: each front is a broken ring drawn at its own radius, so its
@@ -494,7 +449,7 @@ interface StrikeFields {
 }
 export const strikeOfHit = (hit: StrikeFields): StrikeKind => hit.strike ?? StrikeKind.Single;
 export const isPrimary = (hit: StrikeFields): boolean => hit.primary ?? true;
-/** Blows from one attacker at one moment are one swing: a cleave, a pierce or a skill landing. */
+/** Blows from one attacker at one moment are one swing: a cleave or a pierce. */
 export function swingsOf(hits: readonly Hit[]): Hit[][] {
   const groups = new Map<string, Hit[]>();
   for (const hit of hits) {
@@ -508,20 +463,6 @@ export function swingsOf(hits: readonly Hit[]): Hit[][] {
   }
   return [...groups.values()];
 }
-/** The skill use whose landing a swing is, or null for an ordinary blow. */
-export function skillCastOf(town: Town, swing: readonly Hit[]): (CombatEvent & { skill: AbilityId }) | null {
-  const first = swing[0],
-    by = first.attacker ?? first.person;
-  if (first.onPerson || by < 0) return null;
-  for (const event of cuesOf(town)) {
-    if (event.cue !== CombatCue.Ability || event.person !== by) continue;
-    const skill = skillOfCue(town, event);
-    if (skill !== 'aimed' && skill !== 'burst' && skill !== 'whirl' && skill !== 'volley') continue;
-    if (Math.abs(event.at + skillSpec(skill).delay - first.at) <= 0.15) return { ...event, skill };
-  }
-  return null;
-}
-
 interface Layers {
   bars: SceneNode;
   effects: SceneNode;
@@ -555,32 +496,6 @@ export function onView(s: WorldRendererState, at: Point, margin = 96): boolean {
 }
 /** Older fake towns in tests have no combat cues. */
 export const cuesOf = (town: Town) => town.combatEvents?.() ?? [];
-const byName = new Map(skills.map((skill) => [skill.name.toLowerCase(), skill.id]));
-const nameWords: readonly [string, AbilityId][] = [
-  ['challenge', 'challenge'],
-  ['whirl', 'whirl'],
-  ['aim', 'aimed'],
-  ['volley', 'volley'],
-  ['frost', 'frost'],
-  ['burst', 'burst'],
-  ['rune', 'burst'],
-  ['mend', 'mend'],
-  ['sanctuary', 'sanctuary'],
-  ['dirge', 'dirge'],
-  ['verse', 'rally'],
-  ['rally', 'rally'],
-];
-/** Which skill an Ability cue is: its own id, else its name, else the user's first skill. */
-export function skillOfCue(town: Town, event: CombatEvent): AbilityId | null {
-  if (event.skill) return event.skill;
-  const name = event.text.toLowerCase(),
-    exact = byName.get(name);
-  if (exact) return exact;
-  for (const [word, id] of nameWords) if (name.includes(word)) return id;
-  const calling = town.person?.(event.person)?.calling;
-  return calling === undefined ? null : (skillOfCalling(calling, 0)?.id ?? null);
-}
-
 /** Older saves have only the point of contact. A neighbour that merely moved nearby was never struck. */
 export function struckCreature(hit: Hit, monsters: readonly Monster[]): Monster | undefined {
   if (hit.creature !== undefined) return monsters.find(m => m.id === hit.creature);

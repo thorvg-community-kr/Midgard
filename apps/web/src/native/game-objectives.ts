@@ -1,21 +1,11 @@
 import { translate } from '../../../../packages/localization/src/index';
 import { Rect, Align, ButtonStyle, EventType, board, button, meter, slab } from '../../../../packages/native-ui/src';
 import { lerpFloat } from '../../../../packages/native-ui/src/numeric';
-import {
-  everyGoal,
-  goalOfGame,
-  goalComplete,
-  goalProgress,
-  currentGoal,
-  goalBranchName,
-  GoalBranch,
-  GoalKind,
-  unsourcedMaterial,
-} from '../../../../packages/engine/src/settlement-progression';
+import { everyGoal, goalComplete, goalProgress, currentGoal, goalBranchName, GoalBranch, GoalKind, toolAvailable, unsourcedMaterial } from '../../../../packages/engine/src/settlement-progression';
 import { Tool } from '../../../../packages/engine/src/game-tools';
 import { compactViewport } from './mobile-layout';
 import { f32, clamp } from '../../../../packages/engine/src/numeric';
-import { describe, Product, Structure } from '../../../../packages/engine/src/building-catalog';
+import { describe, Product } from '../../../../packages/engine/src/building-catalog';
 import {
   constructionProducts,
   resourceAmount,
@@ -29,17 +19,15 @@ import { questAction, boonTip, buildingTool, lockedLine } from './game-progress-
 import { showNotice } from './notice-toast';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { hudGlyph } from './hud-glyphs';
-import { craftBars } from './craft-station-hud';
 /** Seconds the "Quest complete" ribbon covers the panel's head, and how long the next quest is marked as new. */
 export const questRules = { ribbon: 2.6, fresh: 8 };
 export function objectives(this: GameHudApp, width: number, height: number, top: number): void {
-  // Work at a crafting station shows over it in the world.
-  craftBars(this, width, height);
   const compact = this.touchMode && compactViewport(width, height);
+  this.questBounds = new Rect();
   if (compact && this.tool !== Tool.Select) return;
   const goals = everyGoal(),
     // Only the quests of this kind of game are counted.
-    mine = goals.filter(goalOfGame(this.town));
+    mine = goals;
   let completed = 0;
   for (const goal of mine) if (goalComplete(this.town, goal)) ++completed;
   // The founding chain is ordered; afterwards the player picks which branch to follow.
@@ -88,11 +76,12 @@ export function objectives(this: GameHudApp, width: number, height: number, top:
     preferred = 210 + branchShift - unusedHintHeight - unusedStatusHeight,
     expanded = compact
       ? Math.min(preferred, height - y - 12)
-      : clamp(f32(f32(this.dockBounds.y - y) - 24), 38, preferred),
+      : clamp(f32(f32(height - 12 - y) - 24), 38, preferred),
     reveal = c.animate('quests/reveal', collapsed ? 0 : 1, 0.18),
     h = lerpFloat(header, Math.max(header, expanded), reveal),
     bounds = new Rect(compact ? 12 : f32(f32(width - 12) - w), y, w, h),
     left = f32(bounds.x + 14);
+  this.questBounds = bounds;
   c.control('objectives-panel', bounds, undefined, true, false);
   let border = t.border;
   if (celebrating) border = t.accent;
@@ -263,8 +252,8 @@ export function objectives(this: GameHudApp, width: number, height: number, top:
         waiting = true;
       }
     } else if (goal.kind === GoalKind.Population && measured.have < measured.need) {
-      const altar = this.town.buildings().find((b) => b.kind === Structure.Shrine && b.built() && isPlayerBuilding(b));
-      const reason = altar ? this.town.altarStatus(altar.id).reason : '';
+      // Tree children need room, and homes come with a choice: the panel points at it while it is not made.
+      const reason = !toolAvailable(this.town, Tool.Tent) ? lockedLine(this.town, Tool.Tent) : '';
       if (reason) status = `${measured.label} · ${reason}`;
     }
     if (status) {

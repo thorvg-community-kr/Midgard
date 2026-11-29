@@ -1,11 +1,33 @@
 import { project } from '../../engine/src/geometry';
 import type { Hit } from '../../engine/src/person';
-import { StrikeKind } from '../../engine/src/skill-catalog';
+import { StrikeKind } from '../../engine/src/strike-kind';
 import type { Shade } from './paint';
+import { lit } from '../../content/src/midgard-palette';
 
+/** Where in a blow's cycle it lands: every blow is timed so the simulation's contact falls here. */
+export const strikePhase = 0.52 / 0.7;
 const heavy = (hit: Hit) => hit.crit || hit.strike === StrikeKind.Crush;
-const ivory: Shade = { tone: [249, 223, 178], strength: 141 };
-const linen: Shade = { tone: [243, 203, 155], strength: 64 };
+/** The impact frame: for one drawing the struck body is its pale tone whole (rime for the thought, limewash for people). */
+const paleBody: Shade = { tone: lit('limewash'), strength: 255 };
+const paleThought: Shade = { tone: lit('rime'), strength: 255 };
+const linen: Shade = { tone: lit('linen'), strength: 64 };
+/** In a crowd view only one blow in `crowdShare` gets its impact frame (set by the renderer each frame). */
+export const impactRules = { crowd: false, crowdShare: 3, frame: 2 / 60 };
+/** A figure catches the light at most once in this many seconds: in a crowd it is struck several times a second. */
+export const tintGap = 0.33;
+/** The time of the last blow that tinted each target. */
+const tinted = new Map<number, number>();
+/** Whether `hit` may tint its target: the first blow after a pause does, the blows soon after it do not. */
+function mayTint(hit: Hit): boolean {
+  const key = hit.onPerson ? -hit.person - 1 : (hit.creature ?? hit.person),
+    last = tinted.get(key);
+  if (last === hit.at) return true;
+  if (last !== undefined && hit.at > last && hit.at - last < tintGap) return false;
+  if (impactRules.crowd && Number(hit.serial % BigInt(impactRules.crowdShare))) return false;
+  tinted.set(key, hit.at);
+  if (tinted.size > 1024) for (const [k, at] of tinted) if (hit.at - at > tintGap) tinted.delete(k);
+  return true;
+}
 
 /** The hand stays on contact for a few frames and catches up before the next wind-up. */
 export function afterContact(age: number, period: number, hit?: Hit): number {
@@ -38,6 +60,6 @@ export function hitReaction(now: number, hit?: Hit): HitReaction {
     dx: away.x * reach,
     dy: away.y * reach * 0.65,
     squash: push,
-    tint: age < 0.043 ? ivory : age < (heavy(hit) ? 0.11 : 0.083) ? linen : undefined,
+    tint: !mayTint(hit) ? undefined : age < impactRules.frame ? (hit.onPerson ? paleBody : paleThought) : age < (heavy(hit) ? 0.11 : 0.083) ? linen : undefined,
   };
 }

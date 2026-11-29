@@ -22,8 +22,8 @@ export class BrowserFrameLoop {
     private readonly minimumMs: number,
   ) {}
 
-  seconds(): number {
-    return ((this.hiddenAt ?? performance.now()) - this.started - this.hiddenTime) / 1000;
+  seconds(at = performance.now()): number {
+    return ((this.hiddenAt ?? at) - this.started - this.hiddenTime) / 1000;
   }
   start(): void {
     if (this.running) return;
@@ -73,11 +73,20 @@ export class BrowserFrameLoop {
     if (now + 1 >= this.due) {
       const due = this.due;
       this.last = now;
-      this.draw(this.seconds());
-      if (!this.running || this.hiddenAt !== undefined) return;
-      const interval = Math.max(this.minimumMs, this.delay() * 1000);
-      // Keep the phase on 60/90/120 Hz screens. A late frame never causes catch-up draws.
-      this.due = (due > 0 && now - due < interval ? due : now) + interval;
+      try {
+        // The frame's own time, not the moment this callback runs: frames are shown evenly, and a clock read a
+        // few milliseconds late here and there moved the world unevenly from frame to frame.
+        this.draw(this.seconds(now));
+      } finally {
+        // A frame that throws still asks for the next: else the game stands still until the player's next input.
+        if (this.running && this.hiddenAt === undefined) {
+          const interval = Math.max(this.minimumMs, this.delay() * 1000);
+          // Keep the phase on 60/90/120 Hz screens. A late frame never causes catch-up draws.
+          this.due = (due > 0 && now - due < interval ? due : now) + interval;
+          this.schedule();
+        }
+      }
+      return;
     }
     this.schedule();
   };

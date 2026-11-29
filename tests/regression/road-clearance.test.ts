@@ -8,7 +8,6 @@ import { point, add, scale, distance, Footprint } from '../../packages/engine/sr
 import { RoadNetwork, sharpAnchor } from '../../packages/engine/src/road-network';
 import { deposit, stonePerRock } from '../../packages/engine/src/mining';
 import { footBounds } from '../../packages/engine/src/person-collision';
-import { plotFor } from '../../apps/web/src/native/title-placement';
 
 function fixture(angle = 0, complete = true) {
   const map = new WorldMap();
@@ -21,7 +20,7 @@ function fixture(angle = 0, complete = true) {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Test cave', kind: DungeonKind.Cave, origin: point(16, 16), discovered: true }];
   map.reveal(20, 20, 100);
-  const town = new Town(map, 40, false),
+  const town = new Town(map, 40),
     direction = point(Math.cos(angle), Math.sin(angle)),
     normal = point(-direction.y, direction.x),
     center = point(20, 20);
@@ -42,7 +41,6 @@ function fixture(angle = 0, complete = true) {
   worker.food = worker.rest = worker.health = worker.hydration = 1;
   town.folk = [worker];
   town.nextPerson = 1;
-  town.titleAutoplay = true;
   town.tick(0);
   const flank = () => {
     const buildings = [];
@@ -67,16 +65,6 @@ function fixture(angle = 0, complete = true) {
   return { town, worker, road, from, to, middle, flank, map: town.map() };
 }
 const orientations = [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4];
-it('faces a seeded title plot toward its street', () => {
-  const { town } = fixture(Math.PI / 4),
-    plot = plotFor(town, Structure.Tent, 101);
-  expect(plot?.snapped).toBe(true);
-  expect(town.place(Structure.Tent, plot!.center, plot!.angle)).toBe(true);
-  const home = town.buildings().at(-1)!,
-    road = town.roads().distance(home.center);
-  expect(town.roads().distance(home.door()).distance).toBeLessThan(road.distance);
-  expect(Math.abs(-Math.sin(home.angle) * road.tangent!.x + Math.cos(home.angle) * road.tangent!.y)).toBeLessThan(1e-4);
-});
 it('keeps the torch close to its road even in a roadside search', () => {
   const { town, middle } = fixture(),
     cursor = add(middle, point(0, 1.25));
@@ -115,31 +103,6 @@ describe('roads remain open between legally placed buildings', () => {
       for (let i = 0; i < 300 && distance(worker.position, from) > 0.05; ++i) town.advance(0.05);
       expect(distance(worker.position, from)).toBeLessThan(0.05);
       expect(road.built).toBe(1);
-    });
-  for (const angle of orientations)
-    it(`enters and leaves the home door facing the opposite building (${angle})`, () => {
-      const { town, worker, from, flank } = fixture(angle);
-      const [home] = flank();
-      worker.home = home.id;
-      worker.rest = 0.2;
-      expect(town.grid.walkable(home.door())).toBe(true);
-      expect(town.orderRest([worker.id], home.id)).toBe(true);
-      for (let i = 0; i < 400 && worker.doorway < 1; ++i) {
-        town.advance(0.05);
-        if (!worker.inside && !worker.crossingDoorway())
-          expect(town.grid.blockedBy(worker.position)).toBe(false);
-      }
-      expect(worker.inside).toBe(true);
-      expect(worker.doorway).toBe(1);
-      expect(town.orderLeave([worker.id])).toBe(true);
-      for (let i = 0; i < 100 && worker.crossingDoorway(); ++i) town.advance(0.05);
-      expect(worker.inside).toBe(false);
-      expect(worker.doorway).toBe(0);
-      town.orderMove([worker.id], from);
-      for (let i = 0; i < 400 && distance(worker.position, from) > 0.05; ++i) town.advance(0.05);
-      expect(worker.inside).toBe(false);
-      expect(worker.doorway).toBe(0);
-      expect(distance(worker.position, from)).toBeLessThan(0.05);
     });
   it.each(orientations)('finishes an initially unbuilt road between buildings (%s)', (angle) => {
     const { town, worker, road, flank } = fixture(angle, false);
@@ -439,14 +402,8 @@ describe('roads remain open between legally placed buildings', () => {
     expect(bent.paved).toBe(true);
     expect(bent.materials.required.stone).toBeGreaterThan(0);
     expect(bent.materials.delivered.stone).toBeGreaterThanOrEqual(bent.materials.required.stone);
-    worker.home = homes.at(-1)!.id;
-    worker.rest = 0.2;
     town.orderMove([worker.id], from);
     for (let i = 0; i < 400 && distance(worker.position, from) > 0.05; ++i) town.advance(0.05);
     expect(distance(worker.position, from)).toBeLessThan(0.05);
-    expect(town.orderRest([worker.id], worker.home)).toBe(true);
-    for (let i = 0; i < 600 && worker.doorway < 1; ++i) town.advance(0.05);
-    expect(worker.inside).toBe(true);
-    expect(worker.doorway).toBe(1);
   });
 });

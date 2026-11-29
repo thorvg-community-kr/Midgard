@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -8 26 48">
+  <title>Moving fabric and boots beneath the twelve painted costumes</title>
+  <!-- The sleeve is in its straight bind pose, shoulder at zero, elbow at 15, cuff at 27.
+       All its inks bend on the same centreline. The cuff goes over the root of the mitten. -->
+  <g id="sleeve">
+    <path fill="sleeve" d="M-5 -2 C-3 -6 2 -6 5 -2 C7 2 6 8 6 13 C6 16 7 20 7 24 C4 27 -3 27 -7 25 C-8 21 -7 18 -7 14 C-7 8 -8 2 -5 -2 Z"/>
+    <path fill="sleeve.shade" d="M4 1 C7 6 5 12 6 16 C6 19 7 21 7 24 L3 25 C4 19 2 17 2 14 C2 11 5 8 4 1 Z"/>
+    <path fill="cuff" d="M-7 21 C-4 20 3 20 7 21 C8 22 8 25 7 27 C4 26 0 26 -3 27 C-5 27 -6 28 -8 27 C-8 25 -8 23 -7 21 Z"/>
+    <path fill="cuff.shade" d="M-8 26 C-4 25 2 25 7 26 L7 27 C2 26 -3 27 -7 28 C-8 28 -8 27 -8 26 Z"/>
+  </g>
+  <!-- The palm socket is the origin. The haft passes through a closed mitten, between cuff and thumb. -->
+  <g id="mitt">
+    <path fill="skin" d="M-5 -4 C-3 -6 3 -5 5 -3 C6 -2 6 1 5 3 C4 6 0 7 -3 6 C-6 5 -7 1 -5 -4 Z"/>
+    <path fill="skin.shade" d="M4 -2 C7 -2 7 2 5 4 C4 5 3 5 3 5 C4 3 4 1 4 -2 Z"/>
+  </g>
+  <g id="grip">
+    <path fill="skin" d="M-5 -4 C-4 -6 -1 -6 1 -5 C4 -6 6 -4 6 -2 C7 0 6 3 4 5 C2 7 -3 6 -5 4 C-7 2 -7 -1 -5 -4 Z"/>
+    <path fill="skin.shade" d="M3 -4 C6 -4 7 -1 5 1 C4 2 3 2 2 2 C4 0 4 -2 3 -4 Z"/>
+  </g>
+  <g id="palm">
+    <path fill="skin" d="M-5 -4 C-3 -6 -1 -5 0 -3 C2 -3 4 -5 6 -4 C8 -3 7 0 5 2 C7 1 9 1 9 3 C9 5 5 7 1 7 C-3 8 -6 5 -6 2 C-6 0 -6 -2 -5 -4 Z"/>
+    <path fill="skin.shade" d="M-5 3 C-3 6 0 7 4 6 C2 8 -2 8 -4 6 C-5 5 -6 4 -5 3 Z"/>
+  </g>
+  <g id="legging">
+    <path fill="folkLeather" d="M-6 -3 C-3 -6 1 -6 5 -3 C7 0 6 8 6 14 C6 18 5 28 4 33 L-5 33 C-6 27 -7 19 -7 15 C-7 10 -8 2 -6 -3 Z"/>
+    <path fill="folkBoot.shade" d="M-6 -3 C-2 -5 2 -5 5 -3 C7 2 6 8 6 13 C2 13 -3 15 -7 14 C-7 8 -8 1 -6 -3 Z"/>
+  </g>
+  <!-- The same trouser below a raised knee, as it emerges in front of the hem. -->
+  <g id="knee">
+    <path fill="folkLeather" d="M-6 16 C-6 12 -3 10 0 10 C4 10 6 13 6 16 C6 21 5 29 4 33 L-5 33 C-6 28 -7 20 -6 16 Z"/>
+  </g>
+  <g id="boot">
+    <path fill="folkBoot" d="M-7 -8 C-3 -9 2 -9 6 -8 L5 -1 C7 0 11 2 11 4 C11 6 8 6 5 6 L-5 6 C-7 6 -7 5 -7 4 C-7 1 -7 -3 -7 -8 Z"/>
+    <path fill="folkBoot.shade" d="M-7 -7 C-3 -7 2 -8 6 -8 L5 -4 C2 -3 -3 -3 -7 -2 Z"/>
+  </g>
+</svg>

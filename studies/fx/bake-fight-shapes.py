@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuts the effect shapes of a fight out of Codex's traced sheets (01-unit-attacks.svg, 02-odin-skills.svg) into
+"""Cuts the effect shapes of a fight out of Codex's traced sheet 01-unit-attacks.svg into
 packages/native-renderer/src/assets/fight-shapes.json. Run from the repository root; never edit the JSON by hand.
 
 Each shape keeps the trace's own outline as closed cubic loops, in sheet pixels about its anchor, and names the
@@ -58,23 +58,9 @@ def centre(d):
     xs, ys = n[0::2], n[1::2]
     return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 
-skills, attacks = fills('02-odin-skills.svg'), fills('01-unit-attacks.svg')
+attacks = fills('01-unit-attacks.svg')
 # name: (sheet, fill id, anchor in the key's own pixels; None = the shape's own middle)
 cuts = {
-    # Gungnir in flight, pointing +x, anchored at the point of its head.
-    'spearShaft': (skills, 257, (174, 58.5)),
-    'spearHead': (skills, 276, (174, 58.5)),
-    'spearHeadShade': (skills, 285, (174, 58.5)),
-    # The call's front, opening along +x from Odin's boots.
-    'callFront': (skills, 428, (44, 128)),
-    'callFrontShade': (skills, 429, (44, 128)),
-    # Roots round one enemy's ankles, anchored at its feet; the knuckles that lift the earth first; the last stub.
-    'rootDark': (skills, 578, (184, 93)),
-    'rootLit': (skills, 584, (184, 93)),
-    'knuckleLit': (skills, 553, (138, 105)),
-    'knucklePale': (skills, 550, (138, 105)),
-    'stubLit': (skills, 631, (165, 92)),
-    'stubPale': (skills, 629, (165, 92)),
     # Chips of a blow, each about its own middle: wood off a club or bare timber, bark off a shield or an edge,
     # cold off a point or an arrow, rime off a struck brow, earth under a maul.
     'woodChipA': (attacks, 41, None),

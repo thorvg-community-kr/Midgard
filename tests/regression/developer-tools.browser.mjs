@@ -56,7 +56,7 @@ try {
       };
 
       await frames();
-      let residents;
+      let people;
       if (!touch) {
         await press('new-game');
         await frames(9);
@@ -66,7 +66,7 @@ try {
         await press('settings');
         await press('settings/title');
         assert.equal(await scene(), 'Title');
-        residents = await page.evaluate(() => {
+        people = await page.evaluate(() => {
           const { app, files } = goldfantasy;
           window.campaign = app.gameSession;
           window.autoPath = app.savePath + '.auto';
@@ -75,109 +75,9 @@ try {
         });
       }
       await page.screenshot({ path: `${output}/title-${name}.png`, scale: 'css' });
-      await press('character-studio');
-      assert.equal(await scene(), 'CharacterStudio');
-      await page.screenshot({ path: `${output}/studio-${name}.png`, scale: 'css' });
-      const previews = await page.evaluate(() => goldfantasy.app.editorSession.game.context.rootLayer.drawn
-        .map(({ key }) => key).filter(key => key.startsWith('studio-portrait') || key.startsWith('studio-body'))
-        .map(key => key.startsWith('studio-portrait') ? 'portrait' : 'outfit'));
-      assert.deepEqual(previews, ['portrait'], 'The character preview shows only the portrait');
-      const checkIdentity = async () => {
-        const ids = await page.evaluate(() => goldfantasy.app.editorSession.game.context.controls.map(c => c.id));
-        for (const id of ['studio-name', 'studio-gender-next', 'studio-race-next', 'studio-calling-next'])
-          assert.ok(ids.includes(id), `${name}: identity still offers ${id}`);
-        assert.ok(!ids.some(id => id.startsWith('studio-reference-')), `${name}: no reference pickers in Identity`);
-      };
-      const editHair = async () => {
-        const hair = () => page.evaluate(() => goldfantasy.app.editorSession.game.editor.current().look.hairAsset);
-        const before = await hair();
-        if (name === 'landscape') {
-          while (await page.evaluate(() => goldfantasy.app.editorSession.game.context.controls
-            .find(c => c.id === 'studio-hair-asset-next').bounds.h === 0)) await press('studio-controls-next', true);
-        }
-        await press('studio-hair-asset-next', true);
-        assert.notEqual(await hair(), before, `${name}: choosing a hairstyle changes the portrait's hair asset`);
-      };
-      const hasColorControl = () => page.evaluate(() =>
-        goldfantasy.app.editorSession.game.context.controls.some(c => c.id === 'studio-head-color-next'));
-      if (!touch) {
-        await checkIdentity();
-        await press('studio-tab-4', true);
-        assert.ok(await hasColorControl(), 'Colors follows Hair in the desktop sidebar');
-        const portrait = { x: 260, y: 240, width: 520, height: 290 };
-        const founder = await page.screenshot({ clip: portrait, scale: 'css' });
-        const version = await page.evaluate(async () => {
-          const { encodeCharacter, maxPresetBytes } = await import('/packages/engine/src/character-preset.ts');
-          const { files, app } = goldfantasy;
-          const editor = app.editorSession.game.editor, preset = editor.current();
-          preset.look.outfitAsset = 13;
-          const text = encodeCharacter(preset);
-          await files.write(`characters/character-${editor.personId()}.character`, text, maxPresetBytes);
-          return text.split('\n')[0];
-        });
-        assert.equal(version, 'hearthold-character 9');
-        await press('studio-load', true);
-        await page.waitForFunction(() => goldfantasy.app.editorSession.game.editor.current().look.outfitAsset === 13);
-        assert.ok(founder.equals(await page.screenshot({ clip: portrait, scale: 'css' })),
-          'Loading only a different legacy outfit preserves the founder portrait');
-        await press('studio-tab-3', true);
-        await editHair();
-      }
-      const previewClip = { x: Math.floor(width * .20), y: Math.floor(height * .40),
-        width: Math.floor(width * .60), height: Math.floor(height * .30) };
-      const before = touch ? await page.screenshot({ clip: previewClip, scale: 'css' }) : null;
-      await press('studio-random', true);
-      assert.ok(await page.evaluate(() => goldfantasy.app.editorSession.game.editor.changed()));
-      if (touch) {
-        const after = await page.screenshot({ clip: previewClip, scale: 'css' });
-        assert.ok(!before.equals(after), 'Vary face redraws the visible preview');
-        await press('studio-compare', true);
-        assert.ok(before.equals(await page.screenshot({ clip: previewClip, scale: 'css' })),
-          'Original shows the starting portrait');
-        await press('studio-compare', true);
-        assert.ok(after.equals(await page.screenshot({ clip: previewClip, scale: 'css' })),
-          'Leaving Original restores the edited portrait');
-        await press('studio-customize', true);
-        await checkIdentity();
-        await page.screenshot({ path: `${output}/studio-identity-${name}.png`, scale: 'css' });
-        await press('studio-category-next', true);
-        const upperSkull = () => page.evaluate(() => goldfantasy.app.editorSession.game.editor.current().look.scalpAsset);
-        const previous = await upperSkull();
-        if (name === 'landscape') await press('studio-controls-next', true);
-        await press('studio-cranium-base-next', true);
-        assert.notEqual(await upperSkull(), previous, 'The face editor changes the selected upper skull');
-        await page.screenshot({ path: `${output}/studio-customize-${name}.png`, scale: 'css' });
-        await press('studio-category-next', true);
-        await press('studio-category-next', true);
-        await editHair();
-        await press('studio-category-next', true);
-        assert.ok(await hasColorControl(), 'Colors follows Hair in compact customization');
-        await press('studio-presets', true);
-        const appearance = () => page.evaluate(() => {
-          const { name, seed, look } = goldfantasy.app.editorSession.game.editor.current();
-          return { name, seed, scalp: look.scalpAsset, hair: look.hairAsset, skin: look.skin };
-        });
-        const saved = await appearance();
-        await press('studio-save', true);
-        await page.waitForFunction(() => goldfantasy.app.editorSession.game.editor.message() === 'Preset saved.');
-        await press('studio-preview', true);
-        await press('studio-random', true);
-        assert.notEqual((await appearance()).seed, saved.seed, 'A second variation changes the current preset');
-        await press('studio-presets', true);
-        await press('studio-load', true);
-        assert.deepEqual(await appearance(), saved, 'Loading restores the saved face and its manual edits');
-        await press('studio-preview', true);
-      } else {
-        await press('studio-save', true);
-        await page.waitForFunction(() => goldfantasy.app.editorSession.game.editor.message() === 'Preset saved.');
-        const saved = await page.evaluate(() => {
-          const { files, app } = goldfantasy;
-          return files.readSync(`characters/character-${app.editorSession.game.editor.personId()}.character`);
-        });
-        assert.match(saved, /^assets \d+ \d+ \d+ 13$/m, 'Saving an edited face preserves the legacy outfit');
-      }
-      await press('studio-cancel', true);
-      assert.equal(await scene(), 'Title');
+      // The Character Studio is gone: tree children's looks come from the seed.
+      assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.some(c => c.id === 'character-studio')), false,
+        `${name}: the title offers no Character Studio`);
       await press('combat-simulator');
       assert.equal(await scene(), 'CombatSimulator');
       const forces = () => page.evaluate(() => {
@@ -187,6 +87,11 @@ try {
       const initial = await forces();
       assert.ok(initial.every(n => n > 0), 'Both sides enter the battle');
       const clock = () => page.evaluate(() => goldfantasy.app.editorSession.game.state().clock());
+      const ready = await clock();
+      await frames();
+      assert.equal(await clock(), ready, 'The sides stand ready until the fight is started');
+      await press('simulator/pause');
+      assert.ok(await clock() > ready, 'The fight starts');
       await press('simulator/pause');
       const paused = await clock();
       await frames();
@@ -212,10 +117,10 @@ try {
         await frames(30);
         assert.equal(await scene(), 'Game');
         assert.deepEqual(await page.evaluate(() => goldfantasy.app.gameSession.game.state().people().map(p => p.name)),
-          residents, 'Continue resumes the same settlers');
+          people, 'Continue resumes the same people');
       }
       assert.deepEqual(errors, []);
-      console.log(`${name}: both tools round-tripped, battle controls worked and campaign state was preserved.`);
+      console.log(`${name}: the Combat Simulator round-tripped, battle controls worked and campaign state was preserved.`);
       await page.evaluate(() => goldfantasy.dispose());
     } finally {
       await context.close();

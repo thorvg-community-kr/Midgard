@@ -40,6 +40,7 @@ export enum Tool {
   Foundry,
   ChickenCoop,
   Cowshed,
+  Campfire,
   Count,
 }
 export enum PointerButton {
@@ -66,9 +67,6 @@ export class Preview {
   valid = false;
   zoom = 1;
 }
-/** Tools that take a drawn area instead of a footprint under the cursor. `Field` is no longer offered: a farm lays its own. */
-export const drawsArea = (tool: Tool): boolean =>
-  tool === Tool.Farm || tool === Tool.Field || tool === Tool.ChickenCoop || tool === Tool.Cowshed;
 export function toolStructure(tool: Tool): Structure | undefined {
   switch (tool) {
     case Tool.Sawmill: return Structure.Sawmill;
@@ -82,6 +80,7 @@ export function toolStructure(tool: Tool): Structure | undefined {
     case Tool.Workbench: return Structure.Workbench;
     case Tool.ChickenCoop: return Structure.ChickenCoop;
     case Tool.Cowshed: return Structure.Cowshed;
+    case Tool.Campfire: return Structure.Campfire;
     case Tool.Foundry: return Structure.Foundry;
     case Tool.Torch:
       return Structure.Torch;

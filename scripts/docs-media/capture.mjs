@@ -14,8 +14,6 @@ const parts = {
   algorithms: ['./algorithm-videos.mjs', 'captureAlgorithmVideos'],
   perf: ['./perf-video.mjs', 'capturePerfVideo'],
   arc: ['./dungeon-arc.mjs', 'captureDungeonArc'],
-  optimisation: ['./optimisation-videos.mjs', 'captureOptimisationVideos'],
-  environment: ['./environment-videos.mjs', 'captureEnvironmentVideos'],
   effects: ['./effects-showcase.mjs', 'captureEffectsShowcase'],
   buildings: ['./buildings-videos.mjs', 'captureBuildingVideos'],
 };
@@ -42,14 +40,14 @@ try {
 if (wants('gameplay')) {
   const result = spawnSync(
     process.execPath,
-    [resolve(root, 'scripts/readme-media/capture.mjs'), 'army', 'gods', 'altar', 'weather', 'outlines', 'crafting', 'hunt', 'settlement'],
+    [resolve(root, 'scripts/readme-media/capture.mjs'), 'army', 'gods', 'weather', 'hunt'],
     {
       cwd: root,
       stdio: 'inherit',
       env: {
         ...process.env,
         MEDIA_VIDEO_FPS: '30',
-        MEDIA_ONLY: 'formation,army-fight,revive,thor-arrival,thor-night-hunt,jormungandr,altar,thunderstorm,rain,snow,forest-outlines,felling,workbench,hunt,town-life,day-night,construction',
+        MEDIA_ONLY: 'formation,army-fight,revive,thor-arrival,thor-night-hunt,thunderstorm,rain,snow,hunt',
       },
     },
   );

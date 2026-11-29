@@ -1,11 +1,11 @@
 // The game's mixer. It runs on the audio thread; the browser host only feeds it.
 import { f32 as f, clamp } from '../../engine/src/numeric';
-import { Ambience, Cue, Sound, VoiceLine, isOfferingCue } from './sound-types';
+import { Ambience, Cue, Sound } from './sound-types';
 import { Clip, MusicStream, SoundLibrary, sounds, onsets } from './sound-library';
 import { EffectManager, crowdCue } from './effect-manager';
-import { ToneState, odinCall, rallyCall, rallyVoice, tonePhrase, voiceOfLine } from './tone-voice';
+import { ToneState, sproutVoice, tonePhrase } from './tone-voice';
 import { Score } from './music-score';
-import { animalCallWindows, workClipWindows, offeringClipWindows, cueClips, swarmBedPrefix } from './sound-catalog';
+import { animalCallWindows, workClipWindows, cueClips, swarmBedPrefix } from './sound-catalog';
 import { ambient, voice, clipEnd, effectDuration, type Voice, type Stereo } from './sound-synthesis';
 export enum Playback {
   Playing,
@@ -25,11 +25,7 @@ const rate = 44100,
   stingSeconds = 2.5,
   duckFall = f(1 / f(rate * f(0.3))),
   duckRise = f(1 / f(rate * f(1.5))),
-  // The blows share one bus. It gives way to a rally call and to the cry of someone falling, and it is rounded
-  // off softly where a flurry would pass its ceiling.
-  hushTo = 0.4,
-  hushFall = 1 / (rate * 0.03),
-  hushRise = 1 / (rate * 0.4),
+  // The blows share one bus, rounded off softly where a flurry would pass its ceiling.
   busKnee = 0.5,
   busCeiling = 0.8,
   masterKnee = 0.85;
@@ -40,33 +36,32 @@ export function softLimit(x: number, knee: number, ceiling: number): number {
   const room = ceiling - knee;
   return Math.sign(x) * (knee + room * Math.tanh((size - knee) / room));
 }
-/** The sounds that must come through a fight: the rally call and someone going down or dying. */
-const carries = (sound: Sound): boolean =>
-  sound.cue === Cue.RallyCall ||
-  sound.cue === Cue.OdinCall ||
-  sound.cue === Cue.Downed ||
-  (sound.cue === Cue.Speech && (sound.line === VoiceLine.Fall || sound.line === VoiceLine.Death));
 const stingCue = (cue: Cue) =>
-    cue === Cue.DenFall || cue === Cue.BroodBreak || cue === Cue.WaveHorn || cue === Cue.DuskHorn || cue === Cue.Fall,
+    cue === Cue.DenFall || cue === Cue.WaveHorn || cue === Cue.DuskHorn,
   interfaceCue = (cue: Cue) =>
-    isOfferingCue(cue) ||
-    [Cue.Click, Cue.Order, Cue.Place, Cue.Refuse, Cue.Open, Cue.Notice, Cue.StockOpen, Cue.StockClose].includes(cue),
+    [
+      Cue.Click,
+      Cue.Order,
+      Cue.RallyCall,
+      Cue.Place,
+      Cue.Refuse,
+      Cue.Open,
+      Cue.Notice,
+      Cue.StockOpen,
+      Cue.StockClose,
+    ].includes(cue),
   thunderCue = (cue: Cue) => cue >= Cue.ThunderCrack && cue <= Cue.ThunderRumble;
 function makeVoice(sound: Sound, age = 0, token = 0n): Voice {
   const angle = f(f(clamp(sound.pan, -1, 1) + 1) * f(0.7853982));
   return {
     tone:
-      sound.cue === Cue.Speech || sound.cue === Cue.SproutVoice
+      sound.cue === Cue.SproutVoice
         ? {
             state: new ToneState(sound.seed),
-            voice: voiceOfLine(sound.line, sound.seed),
+            voice: sproutVoice(sound.seed),
             notes: tonePhrase(sound.line, sound.seed, sound.take),
           }
-        : sound.cue === Cue.RallyCall
-          ? { state: new ToneState(7), voice: rallyVoice, notes: rallyCall }
-          : sound.cue === Cue.OdinCall
-            ? { state: new ToneState(11), voice: rallyVoice, notes: odinCall }
-            : undefined,
+        : undefined,
     sound: { ...sound },
     age: f(age),
     token,
@@ -91,7 +86,6 @@ export class SoundBoard {
   private voices: Voice[] = [];
   private active: Voice[] = [];
   private effects = new EffectManager();
-  private hush = 1;
   private pending: MusicStream | null = null;
   private music: MusicStream | null = null;
   private fading: MusicStream | null = null;
@@ -155,21 +149,13 @@ export class SoundBoard {
       this.musicOn = this.musicOn || !this.silence;
       return;
     }
-    const picked = sound.cue === Cue.SpeechStop ? { clip: new Clip(), rate: 1 } : this.pick(sound);
-    if (sound.cue === Cue.SpeechStop) {
-      this.effects.stopSpeech(sound.speaker);
-      this.voices = this.voices.filter((v) => this.effects.active(v.token));
-      return;
-    }
+    const picked = this.pick(sound);
     if (this.state !== Playback.Playing || this.fadeTarget !== Playback.Playing) return;
     const token = this.effects.request(sound);
     if (!token) return;
     if (stingCue(sound.cue)) this.stingUntil = this.clock + stingSeconds;
     this.voices = this.voices.filter((v) => this.effects.active(v.token));
-    const age =
-        sound.cue === Cue.Speech
-          ? f(sound.offset - sound.delay)
-          : f(Math.max(0, sound.offset) - Math.max(0, sound.delay)),
+    const age = f(Math.max(0, sound.offset) - Math.max(0, sound.delay)),
       v = makeVoice(sound, age, token);
     v.clip = picked.clip;
     v.rate = picked.rate;
@@ -184,16 +170,14 @@ export class SoundBoard {
         return (this.picking >>> 8) / 16777216;
       },
       group = groups[Math.min(groups.length - 1, Math.trunc(f(next() * groups.length)))],
-      calls = animalCallWindows[sound.cue] ?? workClipWindows[sound.cue] ?? offeringClipWindows[sound.cue],
+      calls = animalCallWindows[sound.cue] ?? workClipWindows[sound.cue],
       takes = calls?.length ?? this.library.count(group);
     if (!takes) return { clip: new Clip(), rate: 1 };
     const key = sound.cue % this.lastTake.length;
     let take = Math.trunc(f(next() * takes)) % takes;
     if (takes > 1 && take === this.lastTake[key]) take = (take + 1) % takes;
-    // The simulation chose the phrase; it is played as written.
-    if (sound.cue === Cue.Lyre) take = Math.max(0, Math.trunc(sound.take)) % takes;
     this.lastTake[key] = take;
-    const spread = f(sound.cue === Cue.TreeFall || sound.cue === Cue.Lyre ? 0 : interfaceCue(sound.cue) ? 0.02 : 0.05),
+    const spread = f(sound.cue === Cue.TreeFall ? 0 : interfaceCue(sound.cue) ? 0.02 : 0.05),
       speed = f(
         f(1 + f(f(f(next() * 2) - 1) * spread)) *
           (Number.isFinite(sound.pitch) && sound.pitch > 0 ? sound.pitch : 1) *
@@ -333,7 +317,6 @@ export class SoundBoard {
         if (track && got < count) this[key] = null;
         return ending;
       };
-      const hushing = this.active.some((v) => v.age >= 0 && carries(v.sound));
       const ending = decode('music', this.tune),
         fadingEnding = decode('fading', this.tuneFading);
       for (let i = first; i < first + count; ++i) {
@@ -411,7 +394,7 @@ export class SoundBoard {
           const tail =
               release <= 0
                 ? 0
-                : v.sound.cue === Cue.Speech || v.clip.frames
+                : v.sound.cue === Cue.SproutVoice || v.clip.frames
                   ? 1
                   : clamp(f(f(f(1.6) - v.age) / f(0.01)), 0, 1),
             sample = tail > 0 ? f(f(f(voice.call(this, v) * tail) * v.sound.gain) * release) : 0;
@@ -420,9 +403,8 @@ export class SoundBoard {
           bus.right = f(bus.right + f(sample * v.right));
           v.age = f(v.age + f(1 / rate));
         }
-        this.hush += (hushing ? hushTo - this.hush : 1 - this.hush) * 4 * (hushing ? hushFall : hushRise);
-        out[2 * i] = softLimit(frame.left + softLimit(blows.left * this.hush, busKnee, busCeiling), masterKnee, 1);
-        out[2 * i + 1] = softLimit(frame.right + softLimit(blows.right * this.hush, busKnee, busCeiling), masterKnee, 1);
+        out[2 * i] = softLimit(frame.left + softLimit(blows.left, busKnee, busCeiling), masterKnee, 1);
+        out[2 * i + 1] = softLimit(frame.right + softLimit(blows.right, busKnee, busCeiling), masterKnee, 1);
         this.clock += 1 / rate;
       }
       if (this.fading && this.fadingLevel <= 0) this.fading = null;
@@ -440,7 +422,7 @@ export class SoundBoard {
       if (!this.effects.active(v.token)) return false;
       const ended =
         v.weatherRelease >= thunderReleaseFrames ||
-        (v.sound.cue === Cue.Speech || v.sound.cue === Cue.SproutVoice
+        (v.sound.cue === Cue.SproutVoice
           ? v.age >= v.sound.duration
           : v.clip.frames
             ? v.age >= clipEnd(v.sound.cue, v.clip, v.rate)

@@ -11,7 +11,7 @@ import { prepareBuildingRepair, repairMaterialCost } from '../../packages/engine
 const original = gunzipSync(
   readFileSync(new URL('./fixtures/native-v7.goldfantasy.gz', import.meta.url)),
 ).toString();
-const factory = (map: WorldMap) => new Town(map, 32, false, true);
+const factory = (map: WorldMap) => new Town(map, 32, true);
 describe('new simulation state save compatibility', () => {
   it('round trips an actual historical v7 archive byte for byte with safe new defaults', () => {
     const town = decodeTown(original, factory);

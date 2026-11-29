@@ -10,7 +10,7 @@ export const isOdin = (p: Person | null | undefined): boolean =>
   !!p && (p.past === odinPast || (p.id === 0 && p.role === Role.Guest && p.race === Race.God && p.name === 'Odin'));
 /** The playable god works with the village but uses no resident place. */
 export const countsAsResident = (p: Person): boolean => p.role === Role.Resident && !isOdin(p);
-export function odinOf(town: TownState | undefined): Person | null {
+export function odinOf(town: Pick<TownState, 'folk'> | undefined): Person | null {
   const first = town?.folk?.[0];
   return isOdin(first) ? first! : (town?.folk?.find(isOdin) ?? null);
 }

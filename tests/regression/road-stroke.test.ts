@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
+import { Calling, Role } from '../../packages/engine/src/person';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { Layer, Terrain, makeTile } from '../../packages/engine/src/world-types';
 import { Building } from '../../packages/engine/src/town-models';
@@ -37,7 +38,7 @@ function settlement(): Town {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [];
   map.reveal(size / 2, size / 2, size * 2);
-  const town = new Town(map, size, false);
+  const town = new Town(map, size);
   town.placed.push(new Building(0, Structure.Camp, point(30, 30), 0, 0));
   town.nextId = 1;
   town.migrateSettlements();
@@ -166,8 +167,12 @@ describe('drawing roads on rocky ground', () => {
     const app = controls(town), path = draw(app, hand(app, route, 0));
     expect(town.canBuildRoad(path)).toMatchObject({ ok: true, reason: '' });
     expect(deposit(map, x, y)).toBe(true);
-    const other = town.people().find(p => !p.inventory.some(slot => slot?.item === 'camp-shovel'))!;
-    other.inventory[0] = { item: 'camp-shovel', quantity: 1 };
+    // Two diggers at the camp, each with a shovel.
+    for (let i = 0; i < 2; ++i) {
+      const digger = town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(town.camp()!.door()));
+      digger.inventory[0] = { item: 'camp-shovel', quantity: 1 };
+      town.folk.push(digger);
+    }
     const stone = town.stock().stone;
     expect(town.buildRoad(path)).toBe(true);
     expect(town.stock().stone).toBe(stone);
@@ -211,7 +216,7 @@ describe('drawing roads on rocky ground', () => {
       road.line.some(p => Math.floor(p.x) === x && Math.floor(p.y) === y));
     expect(shoulder.length).toBeGreaterThan(0);
     for (const { x, y } of shoulder) map.at(x, y).quarried = true;
-    const loaded = decodeTown(encodeTown(town), saved => new Town(saved, 64, false, true));
+    const loaded = decodeTown(encodeTown(town), saved => new Town(saved, 64, true));
     for (let day = 1; day <= 80; ++day) { loaded.days = day; loaded.regrow(); }
     for (const { x, y } of rocks) expect(deposit(loaded.map(), x, y)).toBe(!touched(road.line, x, y));
   });

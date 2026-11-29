@@ -4,7 +4,10 @@
 /public/vendor/
 
 # Local migration, research, verification, and capture material
-/docs/
+/docs/*
+!/docs/character-left-hand/
+/docs/character-left-hand/*
+!/docs/character-left-hand/index.html
 /migration/
 /tests/*
 !/tests/regression/

@@ -1,36 +1,17 @@
-// Thor's visits and Jormungandr: when he comes and goes, what he does by day and night, the limits on his
-// hunting, his storms, his place in a save; where the serpent lies, when it shows and what it costs.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
+// Thor's visits: when he comes and goes, what he does by day and night, the limits on his hunting, his storms and
+// his place in a save.
+import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { DungeonKind, Layer, Terrain, makeTile } from '../../packages/engine/src/world-types';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Calling, Monster, Role } from '../../packages/engine/src/person';
-import { Camera, add, distance, point, project } from '../../packages/engine/src/geometry';
+import { add, distance, point } from '../../packages/engine/src/geometry';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import { Sky, Weather } from '../../packages/engine/src/climate';
 import { Thunderstorm } from '../../packages/engine/src/thunderstorm';
-import { findRealmArea, inArea } from '../../packages/engine/src/realm-layout';
 import { BoltKind, ThorDoing, thorRules, thunderFactor } from '../../packages/engine/src/thor-visit';
-import {
-  partMiddle,
-  partRise,
-  serpentEmergence,
-  serpentParts,
-  serpentRing,
-  serpentRules,
-  serpentSighting,
-  SerpentPartKind,
-  type SerpentWorld,
-  weatherSpell,
-} from '../../packages/native-renderer/src/serpent-ring';
-import { headLayout, updateSerpent } from '../../packages/native-renderer/src/world-serpent';
-import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
-import { pickSource } from '../../packages/native-renderer/src/world-pick-registry';
-import { SceneNode, type PaintNode } from '../../packages/native-renderer/src/paint';
 import { hasHangul, setLocale, translate } from '../../packages/localization/src/index';
 import { godsPhrases } from '../../packages/localization/src/korean/gods';
 
@@ -46,7 +27,7 @@ function settlement(folk = 4, altar = true): Town {
   map.layer(Layer.Land).fill(1);
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Cave', kind: DungeonKind.Cave, origin: { x: 56, y: 56 }, discovered: true }];
-  const town = new Town(map, 64, false);
+  const town = new Town(map, 64);
   town.placed.push(new Building(0, Structure.Camp, point(20, 20), 0, 0));
   if (altar) town.placed.push(new Building(1, Structure.Shrine, point(25, 18), 0, 0));
   town.nextId = 2;
@@ -244,7 +225,7 @@ describe('Thor comes to Midgard', () => {
   });
   it('keeps his visit across a save, at a new version only once he has been called', () => {
     const version = (save: string) => Number.parseInt(save.slice(17, 19), 16),
-      load = (save: string) => decodeTown(save, (map) => new Town(map, 64, false, true));
+      load = (save: string) => decodeTown(save, (map) => new Town(map, 64, true));
     const quiet = settlement(4, false);
     expect(version(encodeTown(quiet))).toBeLessThan(18);
     expect(load(encodeTown(quiet)).thor).toMatchObject({ present: false, nextVisit: -1, visits: 0 });
@@ -271,214 +252,11 @@ describe('Thor comes to Midgard', () => {
   });
 });
 
-let tvg: ThorVGNamespace;
-let map: WorldMap;
-beforeAll(async () => {
-  vi.stubGlobal('OffscreenCanvas', class {});
-  const bytes = readFileSync('node_modules/@thorvg/webcanvas/dist/thorvg.wasm');
-  tvg = await ThorVG.init({ renderer: 'sw', locateFile: () => `data:application/wasm;base64,${bytes.toString('base64')}` });
-  map = WorldMap.generate(5, 96, 96);
-}, 60000);
-afterAll(() => {
-  tvg.term();
-  vi.unstubAllGlobals();
-});
-/** A stand-in for the town the serpent reads: the map, the weather and the clock. */
-function sea(weather: Weather, intensity: number, peak: number, clock = 100) {
-  return {
-    map: () => map,
-    realmArea: null,
-    realmRevision: 0,
-    climate: () => ({ weather, intensity, night: 0 }),
-    weather: () => ({ snapshot: () => ({ peak }) }),
-    clock: () => clock,
-  };
-}
-const stormPeak = () => {
-  for (let k = 0; k < 400; ++k) {
-    const peak = 0.8 + k * 0.0005;
-    if (serpentEmergence(map.seed(), Weather.Storm, 0.9, weatherSpell(peak)) > 0.5) return peak;
-  }
-  throw new Error('no storm brings the serpent up');
-};
-
-describe('Jormungandr in the sea', () => {
-  it('shows only in rain and storms: often in storms, now and then in rain, never in clear, cloudy or snowy skies', () => {
-    const seed = map.seed(),
-      share = (weather: Weather) => {
-        let up = 0;
-        for (let spell = 0; spell < 400; ++spell) if (serpentEmergence(seed, weather, 0.8, spell) > 0) ++up;
-        return up / 400;
-      };
-    for (const weather of [Weather.Clear, Weather.Cloudy, Weather.Snow]) expect(share(weather)).toBe(0);
-    expect(share(Weather.Storm)).toBeGreaterThan(0.75);
-    expect(share(Weather.Rain)).toBeGreaterThan(0.2);
-    expect(share(Weather.Rain)).toBeLessThan(0.5);
-    // A light drizzle does not bring it up even in a spell that would.
-    const spell = weatherSpell(stormPeak());
-    expect(serpentEmergence(seed, Weather.Storm, 0.1, spell)).toBe(0);
-  });
-  it('lies on one loop round the land, clear of land, beaches, the map edge and the gate square', () => {
-    const realm = findRealmArea(map),
-      ring = serpentRing(map, realm)!;
-    expect(ring).not.toBeNull();
-    const n = ring.points.length;
-    // Closed: consecutive points a tile apart all the way round.
-    for (let i = 0; i < n; ++i) expect(distance(ring.points[i], ring.points[(i + 1) % n])).toBeLessThan(1.6);
-    const land: { x: number; y: number }[] = [];
-    for (let y = 0; y < map.height(); ++y)
-      for (let x = 0; x < map.width(); ++x) if (map.at(x, y).terrain !== Terrain.Sea && !inArea(realm, point(x + 0.5, y + 0.5))) land.push({ x: x + 0.5, y: y + 0.5 });
-    const parts = serpentParts(ring, map.seed(), 3);
-    expect(parts.filter((p) => p.kind === SerpentPartKind.Head)).toHaveLength(1);
-    expect(parts.filter((p) => p.kind === SerpentPartKind.Coil).length).toBeGreaterThan(4);
-    for (const part of parts)
-      for (let i = part.from; i <= part.to; ++i) {
-        const p = ring.points[((i % n) + n) % n],
-          onMap = p.x >= 0 && p.y >= 0 && p.x < map.width() && p.y < map.height();
-        // Past the map's edge only an edge coil runs on, out of the picture.
-        if (!onMap) {
-          expect(part.edge).toBe(true);
-          continue;
-        }
-        expect(Math.min(...land.map((l) => distance(l, p)))).toBeGreaterThan(serpentRules.least - 1);
-        if (!part.edge) expect(Math.min(p.x, p.y, map.width() - p.x, map.height() - p.y)).toBeGreaterThan(serpentRules.edge - 0.5);
-        if (realm) expect(inArea({ x: realm.x - 3, y: realm.y - 3, size: realm.size + 6 }, p)).toBe(false);
-        // What rises above it on screen is open sea too: the tiles behind it, up to its height.
-        for (let k = 1; k <= 3; ++k) {
-          const x = Math.floor(p.x) - k,
-            y = Math.floor(p.y) - k;
-          if (map.inside(x, y)) expect(map.at(x, y).terrain).toBe(Terrain.Sea);
-        }
-      }
-    // The body goes round the land: all four sides hold a part, an edge coil standing where land meets the edge.
-    const middle = land.reduce((a, b) => ({ x: a.x + b.x / land.length, y: a.y + b.y / land.length }), { x: 0, y: 0 }),
-      sides = new Set(parts.map((p) => Math.floor(((Math.atan2(partMiddle(p, ring).y - middle.y, partMiddle(p, ring).x - middle.x) + Math.PI) / (2 * Math.PI)) * 4) % 4));
-    expect(sides.size).toBe(4);
-    expect(parts.some((p) => p.edge)).toBe(true);
-    // Every gap where the loop leaves the map has a coil at the edge on at least one side of it.
-    for (let i = 0; i < n; ++i) {
-      if (ring.beyond[i] || !ring.beyond[(i + 1) % n]) continue;
-      expect(parts.some((p) => p.edge && Math.abs(((((p.from + p.to) >> 1) - i) % n + n) % n) < 12 || Math.abs(((i - ((p.from + p.to) >> 1)) % n + n) % n) < 12)).toBe(true);
-    }
-  });
-  it('closes the ring in one part: wherever the head rises, the tail tip is in its jaws', () => {
-    const ring = serpentRing(map)!;
-    for (const spell of [1, 2, 3, 40, 500]) {
-      const heads = serpentParts(ring, map.seed(), spell).filter((p) => p.kind === SerpentPartKind.Head);
-      expect(heads).toHaveLength(1);
-    }
-    for (const length of [250, 300, 420, 600])
-      for (const height of [84, 96]) {
-        const { snout, tip, base, tail } = headLayout(length, height);
-        expect(distance(snout, tip)).toBeLessThan(8);
-        expect(tail.x).toBeGreaterThan(tip.x + 20);
-        expect(base.x).toBeLessThan(snout.x);
-      }
-  });
-  it('swells along the loop: parts rise and sink in turn while it is up', () => {
-    const ring = serpentRing(map)!,
-      parts = serpentParts(ring, map.seed(), 3),
-      coils = parts.filter((p) => p.kind === SerpentPartKind.Coil);
-    const upAt = (clock: number) => coils.map((p) => partRise(p, ring, 1, clock) > 0.5);
-    const now = upAt(0),
-      later = upAt(12);
-    expect(now.some(Boolean)).toBe(true);
-    expect(now.some((v) => !v)).toBe(true);
-    expect(later).not.toEqual(now);
-    for (const p of parts) expect(partRise(p, ring, 0, 5)).toBe(0);
-  });
-  it('builds and moves nothing in clear weather or when no part is on screen, and is never a pick target', () => {
-    const s = new WorldRendererState(tvg);
-    s.viewWidth = 1280;
-    s.viewHeight = 800;
-    const look = (at: { x: number; y: number }, zoom: number) => {
-      const c = project(at.x, at.y);
-      s.view = new Camera(c.x, c.y, zoom);
-    };
-    const shapes = (node: PaintNode): number => (node instanceof SceneNode ? node.children.reduce((n, c) => n + shapes(c), 0) : 1);
-    const clear = sea(Weather.Clear, 0, 0) as unknown as Town;
-    look(point(48, 48), 1);
-    for (let t = 0; t < 20; ++t) updateSerpent(s, clear, t, 1);
-    expect(s.serpent.children).toHaveLength(0);
-    // A storm, but the camera off over empty sea: the parts exist as empty holders only.
-    const peak = stormPeak();
-    let clock = 100;
-    const storm = () => sea(Weather.Storm, 0.9, peak, clock) as unknown as Town;
-    look(point(-60, -60), 1);
-    for (let t = 0; t < 120; ++t) {
-      clock += 0.5;
-      updateSerpent(s, storm(), 20 + t * 0.5, 1);
-    }
-    expect(s.serpent.children.length).toBeGreaterThan(4);
-    expect(shapes(s.serpent)).toBe(0);
-    // Over a part that is up: its shapes are built, and none of them can be picked.
-    const ring = serpentRing(map)!,
-      part = serpentParts(ring, map.seed(), weatherSpell(peak)).find((p) => partRise(p, ring, 1, clock) > 0.8)!;
-    look(partMiddle(part, ring), 1);
-    updateSerpent(s, storm(), 90, 1);
-    expect(shapes(s.serpent)).toBeGreaterThan(3);
-    const walk = (node: PaintNode): void => {
-      expect(pickSource(node)).toBeUndefined();
-      if (node instanceof SceneNode) node.children.forEach(walk);
-    };
-    walk(s.serpent);
-    // Known sea shows it through a copy over the veil: no lit patch round it, nothing cut in the mist.
-    expect(s.mist.masking).toBeUndefined();
-    expect(s.serpentLit.children.length).toBe(s.serpent.children.filter((c) => c instanceof SceneNode && c.children.length).length);
-    // Clear skies again: it sinks and the layer goes still.
-    for (let t = 0; t < 80; ++t) {
-      clock += 0.5;
-      updateSerpent(s, sea(Weather.Clear, 0, 0, clock) as unknown as Town, 100 + t * 0.5, 1);
-    }
-    expect(s.serpent.alpha).toBe(0);
-  });
-  it('shares the sea survey between the serpent and its guide when a gate island rises and sinks', () => {
-    const area = findRealmArea(map);
-    expect(area).not.toBeNull();
-    const town: SerpentWorld = sea(Weather.Storm, 0.9, stormPeak());
-    const state = new WorldRendererState(tvg);
-    const read = vi.spyOn(map, 'at');
-    try {
-      updateSerpent(state, town as unknown as Town, 1, 1);
-      read.mockClear();
-      serpentSighting(town, () => false);
-      updateSerpent(state, town as unknown as Town, 2, 1);
-      expect(read.mock.calls.length).toBe(0);
-      town.realmArea = area;
-      town.realmRevision++;
-      updateSerpent(state, town as unknown as Town, 3, 1);
-      serpentSighting(town, () => false);
-      expect(read.mock.calls.length).toBe(0);
-      town.realmArea = null;
-      town.realmRevision++;
-      serpentSighting(town, () => false);
-      expect(read.mock.calls.length).toBeGreaterThanOrEqual(map.width() * map.height());
-      read.mockClear();
-      updateSerpent(state, town as unknown as Town, 4, 1);
-      expect(read.mock.calls.length).toBe(0);
-    } finally {
-      read.mockRestore();
-      state.dispose();
-    }
-  });
-  it('is pointed out to the player only when a part is up where they look', () => {
-    const peak = stormPeak(),
-      ring = serpentRing(map)!,
-      part = serpentParts(ring, map.seed(), weatherSpell(peak)).find((p) => partRise(p, ring, 1, 100) > 0.8)!,
-      at = partMiddle(part, ring);
-    map.reveal(map.width() / 2, map.height() / 2, map.width() * 2);
-    const seen = (p: { x: number; y: number }) => distance(p, at) < 3;
-    expect(serpentSighting(sea(Weather.Storm, 0.9, peak), seen)).not.toBeNull();
-    expect(serpentSighting(sea(Weather.Clear, 0, 0), seen)).toBeNull();
-    expect(serpentSighting(sea(Weather.Storm, 0.9, peak), () => false)).toBeNull();
-  });
-});
-
 describe('the gods in Korean', () => {
   it('has Korean for every notice, name and line, in syllables the font carries', () => {
     setLocale('KR');
     try {
-      for (const text of ['Thor', 'Jormungandr', 'Thor has come to Midgard', 'Thor leaves Midgard']) {
+      for (const text of ['Thor', 'Thor has come to Midgard', 'Thor leaves Midgard']) {
         expect(hasHangul(translate(text)), text).toBe(true);
         expect(translate(text).match(/[A-Za-z]{2,}/g) ?? [], text).toEqual([]);
       }

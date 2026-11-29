@@ -8,16 +8,11 @@ import { startSession, workFolder } from './capture-session.mjs';
 // Each scene in its own file, loaded only when it runs.
 const scenes = {
   opening: ['./opening-saga.mjs', 'captureOpening'],
-  settlement: ['./settlement-scenes.mjs', 'captureSettlement'],
   weather: ['./weather-scenes.mjs', 'captureWeather'],
-  crafting: ['./crafting-scene.mjs', 'captureCrafting'],
   army: ['./army-scenes.mjs', 'captureArmy'],
   hunt: ['./hunt-scene.mjs', 'captureHunt'],
   gods: ['./gods-scenes.mjs', 'captureGods'],
-  altar: ['./altar-scene.mjs', 'captureAltar'],
-  outlines: ['./forest-outlines.mjs', 'captureForestOutlines'],
   creative: ['./creative-scenes.mjs', 'captureCreativeTools'],
-  interface: ['./interface-stills.mjs', 'captureInterface'],
   buildings: ['./buildings-scene.mjs', 'captureBuildings'],
 };
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith('-'));

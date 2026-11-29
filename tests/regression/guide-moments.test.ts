@@ -1,4 +1,3 @@
-import { raidWarning, RaidKind } from '../../packages/engine/src/raid-progression';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
@@ -14,8 +13,7 @@ import { Cue, Sound } from '../../packages/native-audio/src/sound-types';
 import { hasHangul, setLocale, translate } from '../../packages/localization/src/index';
 import { guidePhrases } from '../../packages/localization/src/korean/guide';
 import { CombatHudState } from '../../apps/web/src/native/game-combat-hud';
-import { ArmyState } from '../../apps/web/src/native/army-state';
-import { GuideState, guideFrame, guideRules, guideShow, guideSubject, guideUnread, dismissGuideCard, type GuideApp } from '../../apps/web/src/native/game-guide';
+import { GuideState, guideFrame, guideUnread, dismissGuideCard, type GuideApp } from '../../apps/web/src/native/game-guide';
 import { fill, guideMoments } from '../../apps/web/src/native/guide-moments';
 import { guidePreferences, reloadGuidePreferences, setGuidePreference } from '../../apps/web/src/native/guide-preferences';
 
@@ -31,7 +29,7 @@ function settlement(): { town: Town; people: Person[] } {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Cave', kind: DungeonKind.Cave, origin: { x: 38, y: 38 }, discovered: true }];
   map.reveal(24, 24, 100);
-  const town = new Town(map, 48, false);
+  const town = new Town(map, 48);
   town.placed.push(new Building(0, Structure.Camp, point(12, 12), 0, 0));
   town.nextId = 1;
   town.migrateSettlements();
@@ -64,7 +62,6 @@ function harness(town: Town) {
     sceneDragAt: null,
     cues: [],
     combatHud: new CombatHudState(),
-    army: new ArmyState(),
     prayer: null,
     hoveredWorldTarget: null,
     guide: new GuideState(),
@@ -141,9 +138,6 @@ describe('first-time moments', () => {
     ['stone', (town, p) => fell(town, p, TreeWorkKind.Shatter)],
     ['kill', (town, p) => town.emit(CombatCue.Kill, point(20, 20), { person: p.id, creature: 900 })],
     ['level', (town, p) => town.emit(CombatCue.LevelUp, p.position, { person: p.id, amount: 2 })],
-    ['skill', (town, p) => town.emit(CombatCue.Ability, p.position, { person: p.id, text: 'Challenge', skill: 'challenge' })],
-    ['downed', (town, p) => town.emit(CombatCue.Downed, p.position, { person: p.id })],
-    ['wave', (town) => town.emit(CombatCue.Wave, point(40, 40), { amount: 12 })],
     ['breach', (town) => { town.sieges[0] = { health: 0, guardian: -1, summonAt: town.time + 3, reviveAt: town.time + 123, village: 0 }; }],
     ['craft', (town, p) => town.notify(`${p.name} crafted Wooden axe`)],
     ['night', (town) => town.editHour(23)],
@@ -164,17 +158,6 @@ describe('first-time moments', () => {
     expect(h.keys().filter((k) => k === key)).toHaveLength(1);
     expect(h.keys().length).toBe(logged);
   });
-  it('leaves the raid warning in the feed without opening a combat tutorial', () => {
-    const { town, h } = newGame();
-    town.unfounded = false;
-    const warning = raidWarning(RaidKind.Pack, 'The Howling Cleft', 0);
-    town.notify(warning);
-    h.step();
-    expect(town.notices).toContain(warning);
-    expect(h.game.guide.log.find(entry => entry.key === 'raid')?.seen).toBe(true);
-    expect(h.game.guide.card).toBeNull();
-    expect(h.game.guide.queue).toEqual([]);
-  });
   it('records crafting quietly and leaves the result in the notice feed', () => {
     const { town, people, h } = newGame();
     town.notices.length = 0;
@@ -191,7 +174,7 @@ describe('first-time moments', () => {
     fell(town, people[0]);
     h.step();
     const save = encodeTown(town),
-      loaded = decodeTown(save, (map) => new Town(map, 48, false, true));
+      loaded = decodeTown(save, (map) => new Town(map, 48, true));
     expect(loaded.told).toEqual(town.told);
     const again = harness(loaded);
     again.step();
@@ -211,7 +194,7 @@ describe('first-time moments', () => {
     people[0].level = 3;
     const save = encodeTown(town);
     expect(Number.parseInt(save.slice(17, 19), 16)).toBeLessThan(17);
-    const old = decodeTown(save, (map) => new Town(map, 48, false, true)),
+    const old = decodeTown(save, (map) => new Town(map, 48, true)),
       h = harness(old);
     h.step();
     for (const key of ['gate', 'built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
@@ -293,7 +276,6 @@ describe('the subject of a card', () => {
     world.h.game.guide.card = null;
     return world;
   }
-  const down = (town: Town, p: Person, at: Point = p.position) => town.emit(CombatCue.Downed, at, { person: p.id });
   it('is none for a first deed, which introduces no thing', () => {
     const { town, people, h } = settled();
     for (const [key, deed] of [
@@ -307,21 +289,6 @@ describe('the subject of a card', () => {
       expect(h.game.guide.log.find((e) => e.key === key)?.about, key).toEqual([]);
     }
     expect(h.game.guide.card).toBeNull();
-  });
-  it('follows Look: the camera goes to where the one it is about stands now, and they are ringed', () => {
-    const { town, people, h } = settled();
-    h.game.cues.push(new Sound(Cue.Order));
-    down(town, people[0], point(30, 20));
-    h.step();
-    const card = h.game.guide.card;
-    expect(card?.entry.key).toBe('downed');
-    expect(card?.looked).toBe(false);
-    people[0].position = point(34, 22);
-    guideShow(h.game, card!.entry);
-    h.run(1);
-    const there = project(34, 22);
-    expect([h.game.camera.x, h.game.camera.y]).toEqual([there.x, there.y]);
-    expect(guideSubject(h.game)).toEqual({ kind: 'person', id: 0 });
   });
 });
 
@@ -350,23 +317,6 @@ describe('cards and the log', () => {
     h.step();
     expect(h.game.guide.card).toBeNull();
   });
-  it('lets a card go after its time, and holds the next while the downed banner speaks', () => {
-    const { town, people, h } = newGame();
-    town.unfounded = false;
-    h.step();
-    h.game.guide.queue = [];
-    dismissGuideCard(h.game);
-    h.game.combatHud.autoPause = { title: 'Askr is down', detail: '', at: people[0].position, person: 0, creature: -1 };
-    town.emit(CombatCue.Downed, people[0].position, { person: people[0].id });
-    h.run(1);
-    expect(h.keys()).toContain('downed');
-    expect(h.game.guide.card).toBeNull();
-    h.game.combatHud.autoPause = null;
-    h.step();
-    expect(h.game.guide.card?.entry.key).toBe('downed');
-    h.run(guideRules.cardSeconds + 0.5);
-    expect(h.game.guide.card).toBeNull();
-  });
   it('fills only the log with cards turned off', () => {
     setGuidePreference('cards', false);
     const { town, people, h } = newGame();
@@ -376,11 +326,6 @@ describe('cards and the log', () => {
     expect(h.keys()).toContain('wood');
     expect(h.game.guide.card).toBeNull();
     expect(guideUnread(h.game.guide)).toBe(0);
-    // An explanation that would have been a card lights the badge instead.
-    town.emit(CombatCue.Downed, people[0].position, { person: people[0].id });
-    h.step();
-    expect(h.game.guide.card).toBeNull();
-    expect(guideUnread(h.game.guide)).toBe(1);
     expect(h.game.guide.log.find(e => e.key === 'wood')?.seen).toBe(true);
   });
   it('remembers the two settings in the browser', () => {

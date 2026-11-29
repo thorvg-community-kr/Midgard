@@ -1,0 +1,329 @@
+import art from './assets/sprout-modular.json';
+import type { UnitType } from '../../engine/src/unit-types';
+import { ShapeNode, type Command, type Matrix, type Rgb } from './paint';
+import { distantContour, mapped, type Cubic, type Point } from './sprout-curves';
+import { bow, equipment, pack, shield } from './sprout-equipment';
+import { sproutInk, type SproutLook, type SproutMake } from './sprout-appearance';
+import { compactSproutTorso, gameSproutHand, longGrip, sproutBones, sproutRelativeMatrix, sproutSockets, type ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
+import { modularHeads, pilotPortrait, sproutPortraits } from './sprout-modular-portrait';
+
+export type SproutCargo = 'load' | 'logs' | null;
+type Visibility = 'shield' | 'stowed' | 'arrow';
+type Binding = number | 'bow-upper' | 'bow-lower' | 'arrow';
+interface Cut {
+  path: Cubic;
+  contour: readonly number[];
+  commands: Command[];
+  drape?: { joint: number; weights: readonly number[] };
+}
+export interface SproutModule extends Cut {
+  name: string;
+  binding: Binding;
+  ink: Rgb;
+  rank: number;
+  visibility?: Visibility;
+}
+
+export function sproutCubicCommands(path: Cubic): Command[] {
+  const commands: Command[] = [['M', path[0], path[1]]];
+  for (let i = 2; i < path.length; i += 6)
+    commands.push(['C', path[i], path[i + 1], path[i + 2], path[i + 3], path[i + 4], path[i + 5]]);
+  commands.push(['Z']);
+  return commands;
+}
+function cut(path: Cubic): Cut {
+  return { path, contour: distantContour(path), commands: sproutCubicCommands(path) };
+}
+
+function drape(path: Cubic, joint: number, seamY: number, freeY: number): Cut {
+  const weights = path.filter((_, i) => i % 2 === 1).map(y => {
+    const t = Math.max(0, Math.min(1, (y - seamY) / (freeY - seamY)));
+    return t * t * (3 - 2 * t);
+  });
+  return { ...cut(path), drape: { joint, weights } };
+}
+
+const { hem, ...rigidPaths } = art.paths;
+export const sproutCapeSeam = rigidPaths['shoulder-cape'].slice(0, 2 + 6 * art.capeSeamCubics);
+const capeSeamY = Math.max(...sproutCapeSeam.filter((_, i) => i % 2 === 1));
+const capeTail = [...sproutCapeSeam, ...art.capeFold, ...sproutCapeSeam.slice(0, 2)];
+const capeJoint = sproutBones.bone('cape'), torsoJoint = sproutBones.bone('torso');
+const cuts = {
+  ...Object.fromEntries(Object.entries(rigidPaths).map(([name, path]) => [name, cut(path)])) as
+    Record<keyof typeof rigidPaths, Cut>,
+  hem: drape(hem, sproutBones.bone('hem'), -65, -34),
+  'cape-tail': drape(capeTail, capeJoint, capeSeamY, -73),
+};
+
+function compactSleeve(name: 'near-sleeve' | 'far-sleeve', wristY: number): Cut {
+  const shoulderY = sproutBones.restY[sproutBones.bone(name)];
+  const [, rootY] = compactSproutTorso(0, shoulderY);
+  const length = (wristY - rootY) / (wristY - shoulderY);
+  return cut(mapped(rigidPaths[name], (x, y) => [compactSproutTorso(x, y)[0], rootY + (y - shoulderY) * length]));
+}
+
+function compactLeg(name: 'near-leg' | 'far-leg'): Cut {
+  const x = sproutBones.restX[sproutBones.bone(name)];
+  return cut(mapped(rigidPaths[name], (px, y) => {
+    // Taper what turns under the fitted waist while preserving the footprint.
+    const width = .48 + .52 * Math.max(0, Math.min(1, (y + 49) / 22));
+    return [x + (px - x) * width, y];
+  }));
+}
+
+const compactCuts = {
+  ...cuts,
+  'near-leg': compactLeg('near-leg'),
+  'far-leg': compactLeg('far-leg'),
+  'near-sleeve': compactSleeve('near-sleeve', sproutSockets.near[1]),
+  'far-sleeve': compactSleeve('far-sleeve', sproutSockets.far[1]),
+  neck: cut(mapped(rigidPaths.neck, compactSproutTorso)),
+  bodice: cut(mapped(rigidPaths.bodice, compactSproutTorso)),
+  belt: cut(mapped(rigidPaths.belt, compactSproutTorso)),
+  mail: cut(mapped(rigidPaths.mail, compactSproutTorso)),
+  'shoulder-cape': cut(mapped(rigidPaths['shoulder-cape'], compactSproutTorso)),
+  'cape-tail': drape(mapped(capeTail, compactSproutTorso), capeJoint, compactSproutTorso(0, capeSeamY)[1], -73),
+};
+export const sproutPortraitInk = art.portraitInk as unknown as Record<'hair' | 'face' | 'eye', Rgb>;
+
+const wardrobes: Record<UnitType, { flare: number; cape: boolean }> = {
+  worker: { flare: 1, cape: true },
+  warrior: { flare: 1.04, cape: true },
+  archer: { flare: 1, cape: false },
+  mage: { flare: 1.09, cape: true },
+  breaker: { flare: 1.13, cape: true },
+};
+export const sproutWearsCape = (look: SproutLook): boolean => wardrobes[look.type ?? 'worker'].cape;
+
+interface SkirtCut { hem: Cut; trim: Cut }
+const standardSkirts = new Map<number, SkirtCut>([[1, { hem: cuts.hem, trim: cuts['hem-facing'] }]]);
+const compactSkirts = new Map<number, SkirtCut>();
+function skirtCut(flare: number, compact: boolean): SkirtCut {
+  const skirts = compact ? compactSkirts : standardSkirts;
+  const cached = skirts.get(flare);
+  if (cached) return cached;
+  const widen = (x: number, y: number): Point => {
+    const belowWaist = Math.max(0, Math.min(1, (y + 65) / 35));
+    const width = x * (1 + (flare - 1) * belowWaist);
+    if (!compact) return [width, y];
+    // Repeat the belt's exact cubics above the hips and open out toward the hem.
+    const [waist, fitY] = compactSproutTorso(width, y);
+    const opening = Math.max(0, Math.min(1, (y + 65) / 26));
+    return [waist + (width - waist) * opening, fitY];
+  };
+  const shape = {
+    hem: drape(mapped(hem, widen), sproutBones.bone('hem'), -65, -34),
+    trim: cut(mapped(art.paths['hem-facing'], widen)),
+  };
+  skirts.set(flare, shape);
+  return shape;
+}
+
+const headCuts = (parts: (typeof modularHeads)[number]['plain']) =>
+  parts.map(({ name, ink, path }) => ({ name, ink, art: cut(path) }));
+const portraitCuts = modularHeads.map(({ plain, covered }) => ({
+  plain: headCuts(plain), covered: headCuts(covered),
+}));
+
+export function sproutCrowdInks(look: SproutLook, item: string | null, make: SproutMake, primary: SproutHand = gameSproutHand): Rgb[] {
+  const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('folkOat', look);
+  const dye = sproutInk('cloth.shade', look), tool = sproutInk('work', look, make);
+  const board = look.shield ? sproutInk('shield', look) : undefined;
+  const leftWeapon = primary === 'left' && item !== null;
+  const body = leftWeapon ? [leather, tool, linen, dye] : [leather, linen, dye, item ? tool : board ?? tool];
+  const shieldInk = leftWeapon ? board : undefined;
+  if (look.person === pilotPortrait)
+    return [...body, sproutPortraitInk.hair, sproutPortraitInk.face,
+      shieldInk ?? (look.head ? sproutInk('cap', look, look.head.make) : sproutPortraitInk.eye)];
+  const hair = look.head ? sproutInk('cap', look, look.head.make)
+    : sproutInk(look.person === 8 ? 'cloth' : look.person === 9 ? 'folkOat' : 'hair', look);
+  return [...body, sproutInk('skin', look), hair, shieldInk ?? sproutInk('ink', look)];
+}
+
+/** Seams stay in torso space as the loose cloth follows its joint. */
+export function sproutModulePath(part: SproutModule, motion: ModularSproutMotion): Cubic {
+  const { path, drape } = part, { frame } = motion;
+  if (!drape || (drape.joint === capeJoint && frame.turn[capeJoint] === frame.turn[torsoJoint])) return path;
+  const [a, b, x, c, d, y] = sproutRelativeMatrix(frame, drape.joint, torsoJoint);
+  const fitted = path.slice();
+  for (let i = 0; i < drape.weights.length; i++) {
+    const weight = drape.weights[i], at = i * 2;
+    if (weight === 0) continue;
+    const px = path[at], py = path[at + 1];
+    fitted[at] += (a * px + b * py + x - px) * weight;
+    fitted[at + 1] += (c * px + d * py + y - py) * weight;
+  }
+  return fitted;
+}
+type GearLayer = { name: string; ink: string; art: Cut };
+const collect = (layers: GearLayer[], scale = 1) => (name: string, ink: string, path: Cubic) =>
+  layers.push({ name, ink, art: cut(scale === 1 ? path : mapped(path, (x, y) => [x * scale, y * scale])) });
+
+const weapons = new Map<string, GearLayer[]>();
+const leftAxe: GearLayer[] = [];
+const putLeftAxe = collect(leftAxe, .8);
+const lengths = { axe: 43, pick: 57, hammer: 38, shovel: 47, club: 55, maul: 49, sword: 68, spear: 90, staff: 65 };
+for (const [item, length] of Object.entries(lengths)) {
+  const parts: GearLayer[] = [];
+  const handAxe = item === 'axe';
+  const put = collect(parts, handAxe ? .8 : 1);
+  const support = handAxe ? 0 : item === 'shovel' ? -14 : -23;
+  // Each swing puts the cutting edge on the leading side of its shaft.
+  equipment((name, ink, path) => {
+    if (handAxe) putLeftAxe(name, ink, path);
+    put(name, ink, handAxe && name === 'tool-head' ? mapped(path, (x, y) => [x, -y]) : path);
+  }, item, [0, 0], 0, length, support);
+  weapons.set(item, parts);
+}
+const bowParts: GearLayer[] = [];
+bow((name, ink, path) => {
+  if (name === 'bow-stave') collect(bowParts)(name, ink, path);
+}, [0, 0], [-32, 0], [0, -48], false);
+weapons.set('bow', bowParts);
+
+const shieldParts: GearLayer[] = [];
+shield(collect(shieldParts, .69), [0, 0], 0);
+const shieldGrip = ([hx, hy]: Point) => shieldParts.map(layer => ({
+  ...layer,
+  art: cut(mapped(layer.art.path, (x, y) => [x + hx, y + hy - 3])),
+}));
+const shieldHand = { left: shieldGrip(sproutSockets.near), right: shieldGrip(sproutSockets.far) };
+const shieldBack = shieldParts.map(layer => ({
+  ...layer,
+  art: cut(mapped(layer.art.path, (x, y) => [x - 41 - y * .14, y - 91])),
+}));
+const cargo = new Map<string, GearLayer[]>();
+for (const load of ['load', 'logs', 'quiver']) {
+  const parts: GearLayer[] = [];
+  pack(collect(parts, .83), [-4, -113], load === 'logs', load === 'quiver');
+  cargo.set(load, parts);
+}
+
+// A bowstring segment and an arrow use a one-unit vertical rest axis. The pose
+// stretches that axis between two sockets, so no part needs its path rewritten.
+function strip(vertices: readonly Point[]): Cut {
+  const out = [...vertices[0]];
+  for (let i = 0; i < vertices.length; i++) {
+    const [x, y] = vertices[i], [a, b] = vertices[(i + 1) % vertices.length];
+    out.push(x, y, a, b, a, b);
+  }
+  return cut(out);
+}
+const string = strip([[-.78, 0], [.78, 0], [.78, 1], [-.78, 1]]);
+const arrow = strip([[-1.2, 0], [1.2, 0], [1.2, .8], [3.4, .8], [0, 1], [-3.4, .8], [-1.2, .8]]);
+
+/** Module order is painter order. Clothes cover hip and shoulder pivots even when a limb turns. */
+export function sproutModules(
+  look: SproutLook,
+  item: string | null,
+  make: SproutMake,
+  load: SproutCargo,
+  cape = sproutWearsCape(look),
+  primary: SproutHand = gameSproutHand,
+): SproutModule[] {
+  const parts: SproutModule[] = [];
+  const compact = sproutPortraits[look.person].presentation === 'female';
+  const body = compact ? compactCuts : cuts;
+  const add = (name: string, art: Cut, bone: string, ink: string | Rgb, rank: number, visibility?: Visibility, tier = make) => {
+    const binding = bone === 'bow-upper' || bone === 'bow-lower' || bone === 'arrow' ? bone : sproutBones.bone(bone);
+    parts.push({ ...art, name, binding, ink: typeof ink === 'string' ? sproutInk(ink, look, tier) : ink, rank, visibility });
+  };
+  const part = (name: keyof typeof cuts, bone: string, ink: string | Rgb, rank: number, tier?: SproutMake) =>
+    add(name, body[name], bone, ink, rank, undefined, tier);
+  const gear = (layers: GearLayer[] | undefined, bone: string, rank: number, visibility?: Visibility, tier?: SproutMake) => {
+    for (const layer of layers ?? []) add(layer.name, layer.art, bone, layer.ink, rank, visibility, tier);
+  };
+  const pilot = look.person === pilotPortrait;
+  const portrait = pilot ? [] : portraitCuts[look.person][look.head ? 'covered' : 'plain'];
+  const skinRank = pilot ? 5 : 4;
+  const wardrobe = wardrobes[look.type ?? 'worker'];
+  const dress = skirtCut(wardrobe.flare + (compact ? .05 : 0), compact);
+  const leftWeapon = primary === 'left' && item !== null;
+  const skirtRank = leftWeapon ? 2 : 1, clothRank = leftWeapon ? 3 : 2;
+  const supportingHand = item === 'bow' || longGrip(item, !!look.shield);
+  const shieldArm = primary === 'left' ? 'near-hand' : 'far-hand';
+  const hand = (name: 'near-hand' | 'far-hand', ink: string, rank: number) =>
+    add(name, cuts[name], name, ink, rank, look.shield && name === shieldArm ? 'stowed' : undefined);
+  const heldGear = (rank: number) => {
+    if (item === 'bow') {
+      add('upper string', string, 'bow-upper', 'folkSlate.shade', rank);
+      add('lower string', string, 'bow-lower', 'folkSlate.shade', rank);
+      add('arrow', arrow, 'arrow', 'folkWood', rank, 'arrow');
+    }
+    if (item) gear(item === 'axe' && leftWeapon ? leftAxe : weapons.get(item), 'tool', rank);
+  };
+  gear(cargo.get(load ?? (item === 'bow' ? 'quiver' : item === 'load' ? 'load' : '')), 'torso', 0);
+  if (look.shield) gear(shieldBack, 'torso', 0, 'stowed', look.shield);
+  for (const head of portrait) if (head.name === 'nape') add(head.name, head.art, 'head', head.ink, 0);
+  part('far-leg', 'far-leg', 'folkLeather.shade', 0);
+  part('near-leg', 'near-leg', 'folkBoot', 0);
+  if (!supportingHand && !leftWeapon) hand('far-hand', 'skin.shade', 1);
+  part('far-sleeve', 'far-sleeve', 'folkOat.shade', leftWeapon ? 0 : 1);
+  if (leftWeapon) {
+    hand('far-hand', 'skin.shade', 0);
+    heldGear(1);
+  }
+  add('hem', dress.hem, 'torso', 'folkOat', skirtRank);
+  add('hem-facing', dress.trim, 'hem', 'cloth.shade', clothRank);
+  part('neck', 'torso', 'skin.shade', skinRank);
+  part('bodice', 'torso', 'cloth', clothRank);
+  if (look.mail) part('mail', 'torso', 'mail', 3);
+  part('belt', 'torso', 'folkBoot', clothRank);
+  part('near-sleeve', 'near-sleeve', 'folkOat', skirtRank);
+  if (cape) {
+    part('cape-tail', 'torso', 'cloth.shade', clothRank);
+    part('shoulder-cape', 'torso', 'cloth.shade', clothRank);
+  }
+  if (!leftWeapon && item === 'bow') heldGear(3);
+  if (pilot) {
+    // The traced face fits over the solid hair underlay.
+    part('hair', 'head', sproutPortraitInk.hair, 4);
+    part('face', 'head', sproutPortraitInk.face, 5);
+    part('eye', 'head', sproutPortraitInk.eye, 6);
+  } else {
+    for (const head of portrait) {
+      if (head.name === 'nape') continue;
+      const rank = head.name === 'eye' ? 6 : head.ink === 'skin' ? skinRank : 5;
+      add(head.name, head.art, 'head', head.ink, rank);
+    }
+  }
+  if (look.head) part(look.head.part, 'head', 'cap', pilot ? 6 : 5, look.head.make);
+  if (look.shield) gear(shieldHand[primary], shieldArm, leftWeapon ? 6 : 3, 'shield', look.shield);
+  if (!leftWeapon && item !== 'bow') heldGear(3);
+  if (supportingHand && !leftWeapon) hand('far-hand', 'skin.shade', skinRank);
+  hand('near-hand', 'skin', skinRank);
+  return parts;
+}
+
+export function showSproutModule(part: SproutModule, motion: ModularSproutMotion): boolean {
+  switch (part.visibility) {
+    case 'arrow': return motion.bowDrawn;
+    case 'shield': return !motion.shieldBack;
+    case 'stowed': return motion.shieldBack;
+    default: return true;
+  }
+}
+
+function axis(ax: number, ay: number, bx: number, by: number): Matrix {
+  const dx = bx - ax, dy = by - ay, length = Math.hypot(dx, dy) || 1;
+  return [dy / length, dx, ax, -dx / length, dy, ay, 0, 0, 1];
+}
+
+export function sproutModuleMatrix(binding: Binding, motion: ModularSproutMotion): Matrix {
+  const { frame } = motion;
+  if (typeof binding === 'number') return frame.matrix(binding);
+  const bow = sproutSockets.tool;
+  const grip = motion.bowDrawn ? frame.joint(sproutBones.bone('near-hand')) : frame.carry(bow, -27, 0);
+  if (binding === 'arrow') {
+    const tip = frame.carry(bow, 35, 0);
+    return axis(grip.x, grip.y, tip.x, tip.y);
+  }
+  const tip = frame.carry(bow, -27, binding === 'bow-upper' ? -48 : 48);
+  return axis(tip.x, tip.y, grip.x, grip.y);
+}
+
+export function sproutModuleNode(part: SproutModule): ShapeNode {
+  const shape = new ShapeNode().fill(...part.ink);
+  shape.commands = part.commands;
+  return shape;
+}

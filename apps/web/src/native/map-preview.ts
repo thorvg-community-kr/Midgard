@@ -18,7 +18,7 @@ export function createMapPreview(tvg: ThorVGNamespace): MapPreviewRenderer {
     update(next, camera, width, height, time) {
       if (map !== next) {
         map = next;
-        town = new Town(next, 176, false, true);
+        town = new Town(next, 176, true);
         traffic = new Traffic(next.seed());
       }
       // MapEditor owns this isolated preview map and applies the native dirty-region updates to it.

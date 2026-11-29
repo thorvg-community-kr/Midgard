@@ -22,7 +22,7 @@ function fixture(automatic = false) {
   for (let y = 0; y < 40; y++) for (let x = 25; x <= 26; x++) map.at(x, y).terrain = Terrain.Water;
   map.sites = [{ name: 'Test cave', kind: DungeonKind.Cave, origin: point(16, 16), discovered: true }];
   map.reveal(20, 20, 100);
-  const town = new Town(map, 40, false);
+  const town = new Town(map, 40);
   expect(town.place(Structure.Camp, point(20, 20), 0)).toBe(true);
   town.completeConstruction();
   town.stock().add(new Resources(100, 1, 100, 100));
@@ -74,35 +74,28 @@ function assigned(v: Fixture, automatic = false): void {
   expect(v.worker.task).toBe(Activity.Roadwork);
   expect(v.worker.taskSite).toBe(v.road.id);
 }
-function retains(v: Fixture, automatic = false): void {
-  expect(v.worker.task, diagnostic(v)).toBe(Activity.Roadwork);
-  expect(v.worker.taskSite, diagnostic(v)).toBe(v.road.id);
-  expect(v.worker.ordered).toBe(!automatic);
-  expect(v.worker.autoMode).toBe(automatic);
-}
-
-describe('road supply transactions remain assigned until completion or cancellation', () => {
+describe('a road crew that lacks materials goes to other work and takes the road up again once they can be had', () => {
   for (const automatic of [false, true])
-    it(`${automatic ? 'automatic' : 'direct'} bridge waits for missing wood and completes when stock returns`, () => {
+    it(`${automatic ? 'automatic' : 'direct'} bridge builder leaves for want of wood and completes the road when stock returns`, () => {
       const v = fixture(automatic);
       assigned(v, automatic);
-      until(v, () => v.worker.activity === Activity.WaitingMaterials, 15);
+      // No tree anywhere and the stores short of wood: the builder never stands waiting at the road.
+      until(v, () => v.worker.task === Activity.Idle, 15);
       expect(v.road.built).toBeGreaterThan(0);
       expect(v.road.built).toBeLessThan(1);
       const progress = v.road.built;
       for (let i = 0; i < 100; i++) {
         v.town.advance(0.1);
-        retains(v, automatic);
+        expect(v.worker.activity, diagnostic(v)).not.toBe(Activity.WaitingMaterials);
         expect(v.road.built).toBe(progress);
       }
+      expect(v.worker.autoMode).toBe(true);
       v.town.stock().wood += v.road.materials.missing(Product.Wood);
       until(v, () => v.road.built === 1);
       expect(v.road.materials.delivered.wood).toBe(v.road.materials.required.wood);
-      until(v, () => v.worker.task === Activity.Idle, 5);
-      expect(v.worker.autoMode).toBe(true);
     });
 
-  it('retains harvested cargo through a temporarily blocked delivery route and resumes real delivery', () => {
+  it('keeps harvested cargo through a temporarily blocked delivery route and brings it once the way opens', () => {
     const v = fixture(),
       { town, worker, road } = v,
       map = town.map();
@@ -128,14 +121,14 @@ describe('road supply transactions remain assigned until completion or cancellat
     ++town.changes;
     town.tick(0);
     expect(town.grid.path(worker.position, road.workPoint())).toEqual([]);
-    // The builder first finishes gathering its share on the far side, then finds the way back closed.
-    until(v, () => worker.activity === Activity.WaitingMaterials, 90);
+    // The builder first finishes gathering its share on the far side, then finds the way back closed and leaves the road.
+    until(v, () => worker.task === Activity.Idle, 90);
     const progress = road.built,
       held = heldAmount(worker, Product.Wood);
     expect(held).toBeGreaterThanOrEqual(3);
     for (let i = 0; i < 60; i++) {
       town.advance(0.1);
-      retains(v);
+      expect(worker.activity, diagnostic(v)).not.toBe(Activity.WaitingMaterials);
       expect(heldAmount(worker, Product.Wood)).toBe(held);
       expect(road.built).toBe(progress);
     }
@@ -144,24 +137,8 @@ describe('road supply transactions remain assigned until completion or cancellat
     for (let i = 0; i < 1800 && road.built < 1; i++) {
       town.advance(0.1);
       activities.add(worker.activity);
-      if (road.built < 1) retains(v);
     }
     expect(activities.has(Activity.DeliveringMaterials), diagnostic(v)).toBe(true);
     expect(road.built, diagnostic(v)).toBe(1);
-  });
-
-  it('honors a player Stop while awaiting materials and does not restart when stock returns', () => {
-    const v = fixture();
-    assigned(v);
-    until(v, () => v.worker.activity === Activity.WaitingMaterials, 15);
-    const progress = v.road.built;
-    v.town.orderStop([v.worker.id]);
-    v.town.stock().wood += 100;
-    for (let i = 0; i < 100; i++) v.town.advance(0.1);
-    expect(v.road.built).toBe(progress);
-    expect(v.worker.task).toBe(Activity.Idle);
-    expect(v.worker.taskSite).toBe(-1);
-    expect(v.worker.activity).toBe(Activity.Holding);
-    expect(v.worker.autoMode).toBe(false);
   });
 });

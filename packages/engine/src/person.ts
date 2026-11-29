@@ -1,18 +1,19 @@
 import { Faith, Product } from './building-catalog';
+import { odinDials } from './odin-dials';
 import { distance, point, type Point } from './geometry';
 import { clamp, f32 } from './numeric';
 import type { Appearance } from './person-appearance';
 import { backpackSize, emptyEquipment, type ItemStack } from './equipment';
-import { MonsterRank, type AbilityId } from './combat-events';
-import type { StrikeKind } from './skill-catalog';
-import { sproutStats } from './sprout-rules';
+import { MonsterRank } from './combat-events';
+import type { StrikeKind } from './strike-kind';
+import type { Swing } from './swing';
+import { sproutStats, type OdinBoost, type SproutStats } from './sprout-rules';
 export enum Role { Resident, Guest }
 export enum Calling { Settler, Traveller, Warrior, Ranger, Mage, Cleric, Bard }
 export enum Race { Human, God, Giant, /** A small unit Odin made from a tree. */ TreeBorn }
 export enum Activity { Idle, Moving, Holding, Building, Roadwork, Working, Eating, Sleeping, Relaxing, Exploring, Brooding, Arriving, Leaving, Guarding, Fighting, Expedition, Praying, Shopping, Hauling, Felling, Collecting, Mining, Treating, FetchingMaterials, DeliveringMaterials, WaitingMaterials, Drinking, Training, Crafting, /** Struck down and bleeding out; lies still until tended or dead. */ Downed, /** Kneeling by a downed resident (`target` is their id). */ Tending, Herding, GatheringEggs, Milking }
 export enum AnimalKind { Cow, Pig, Chicken, Wolf, Dog, Cat, Count }
 export const callingName = (calling: Calling): string => ['Settler', 'Traveller', 'Warrior', 'Ranger', 'Mage', 'Cleric', 'Bard'][calling] || '';
-export const raceName = (race: Race): string => ['Human', 'God', 'Giant', 'Tree-born'][race] || '';
 export const activityName = (activity: Activity): string => ['Idle', 'Moving on orders', 'Holding position', 'Building', 'Working on a road', 'Working', 'Eating', 'Resting', 'Relaxing at the tavern', 'Delving the dungeon', 'Brooding', 'Arriving', 'Leaving', 'On watch', 'Fighting', 'On an expedition', 'Praying', 'Buying gear', 'Carrying goods', 'Felling a tree', 'Collecting resources', 'Mining stone', 'Receiving treatment', 'Fetching supplies', 'Delivering materials', 'Waiting for materials', 'Drinking water', 'Training at the guild', 'Crafting equipment', 'Downed', 'Tending the fallen', 'Leading livestock', 'Collecting eggs', 'Collecting milk'][activity] || '';
 export class Monster {
   level = 1;
@@ -78,18 +79,10 @@ export class Person {
   abilityReadyAt2 = 0;
   abilityUntil2 = 0;
   abilityAuto2 = -1;
-  /** Skill being cast and its timing, for presentation; not saved. */
-  cast: AbilityId | '' = '';
-  castAt = -1;
-  castUntil = -1;
-  /** A bard's lyre phrase (index into the bank, -1 before the first), when it began and ends; not saved. */
-  phrase = -1;
-  phraseAt = -1;
-  playingUntil = -1;
-  /** Clock time a bard may begin the next phrase, or -1 while none is planned; not saved. */
-  phraseDue = -1;
   /** Clock time of the last ordinary blow, for presentation; not saved. */
   swingAt = -1;
+  /** The blow under way, from its start through its contact to its end, or the last one (`swing.ts`); not saved. */
+  swing: Swing | null = null;
   /** Serial of the clearing job this resident is on, or -1; not saved. Any other order clears it. */
   clearing = -1;
   /** Hold position: stand, strike whatever comes into reach, never chase. Any other order clears it. */
@@ -109,12 +102,13 @@ export class Person {
   customLook: Appearance | null = null; lookRevision = 0n; entrance = point(); threshold = point(); doorway = 0; faith = Faith.Dawn; past = ''; village = -1; supplyTarget = -1; supplyRoad = false; scheduleAt = 0;
   /** Rest and stress are opposite readings of the same reserve. Gods are always rested. */
   private restReserve = f32(.9);
-  /** Clock time a tree child was last handed or gave back an item, or -1; not saved. For showing the hand-over. */
+  /** Clock time a tree child was last handed an item, or -1; not saved. For showing the hand-over; nothing hands
+   * anything over now (a unit keeps the gear it is born with), so it stays -1. */
   gearedAt = -1;
-  /** What a tree child was last equipped for (`gearNeed`), or -1 when not yet looked at; not saved. */
-  gearedFor = -1;
-  /** Odin, whose stock a tree child is armed from; not saved. */
-  stockOf: Person | null = null;
+  /** A tree child's own numbers as its type and Odin's choices make them (`odin-perks.ts`); not saved. */
+  unitStats: SproutStats | null = null;
+  /** What Odin's own choices add to him (`odin-perks.ts`); not saved. */
+  boost: OdinBoost | null = null;
   get hasFatigue(): boolean { return this.race !== Race.God && this.race !== Race.TreeBorn; }
   get rest(): number { return this.hasFatigue ? this.restReserve : 1; }
   set rest(value: number) { this.restReserve = this.hasFatigue ? value : 1; }
@@ -137,20 +131,26 @@ export class Person {
     this.lastBreakdownAt = -1;
   }
   constructor(public id: number, public name: string, public role: Role, public calling: Calling, public race: Race, public look: number, public position: Point, public path: Point[] = []) {}
-  experienceToNextLevel(): number { return experienceForLevel(this.level); }
+  /** Odin (the one of the gods' race) climbs his own, quicker curve: each level is a choice (`odin-perks.ts`). */
+  experienceToNextLevel(): number { return this.race === Race.God ? odinLevelNeed(this.level) : experienceForLevel(this.level); }
   /** Experience improves endurance. Weapons and their attribute scaling determine attack. */
   static vitalityPerLevel = 0.2;
   vitalityMultiplier(): number {
     const sprout = sproutStats(this);
     if (sprout) return f32(sprout.health);
-    return f32(1 + f32(f32(Person.vitalityPerLevel) * (this.level - 1)) + this.birthVitality * 0.08);
+    return f32(f32(1 + f32(f32(Person.vitalityPerLevel) * (this.level - 1)) + this.birthVitality * 0.08) * (this.boost?.health ?? 1));
   }
   gainExperience(points: number, includeDowned = false): number {
     const downedSurvivor = includeDowned && this.downedAt >= 0 && this.health > -0.5;
     if (points <= 0 || (this.health <= 0 && !downedSurvivor) || this.level >= Person.maximumLevel) return 0;
     // The tree-born are flat: they have no levels.
     if (this.race === Race.TreeBorn) return 0;
-    let gained = 0, remaining = this.experience + points;
+    this.experience += points;
+    return this.settleLevel();
+  }
+  /** Takes every level the experience held reaches (also a save's Odin from before his quicker curve); the count. */
+  settleLevel(): number {
+    let gained = 0, remaining = this.experience;
     while (this.level < Person.maximumLevel && remaining >= this.experienceToNextLevel()) {
       remaining -= this.experienceToNextLevel();
       this.level++;
@@ -158,6 +158,13 @@ export class Person {
       if (this.health > 0) this.health = Math.min(1, f32(this.health + f32(.2)));
     }
     this.experience = this.level === Person.maximumLevel ? 0 : remaining; return gained;
+  }
+  /** The experience of `count` levels from `start` on this one's own curve. */
+  experienceForLevels(start: number, count: number): number {
+    let total = 0;
+    for (let level = start; level < Math.min(start + count, Person.maximumLevel); ++level)
+      total += this.race === Race.God ? odinLevelNeed(level) : experienceForLevel(level);
+    return total;
   }
   moving(): boolean { return this.path.length > 0; }
   crossingDoorway(): boolean { return this.inside ? this.doorway < 1 : this.doorway > 0; }
@@ -167,6 +174,19 @@ export class Person {
 export function experienceForLevel(level: number): number {
   const n = level - 1;
   return level >= Person.maximumLevel ? 0 : 40 + 30 * n + 3 * n * n;
+}
+/**
+ * Odin's curve. The first choice comes about two minutes into a new game and the next few every three or so (the
+ * user, 2026-11-29, wants the choices to be the loop's pace); it stays below the residents' curve at every level.
+ */
+export function odinExperienceForLevel(level: number): number {
+  const n = level - 1;
+  return level >= Person.maximumLevel ? 0 : 8 + 8 * n + n * n;
+}
+/** What Odin's next level asks for in play: his curve divided by the settings' level pace, never below one point. */
+export function odinLevelNeed(level: number): number {
+  const need = odinExperienceForLevel(level);
+  return need ? Math.max(1, Math.round(need / odinDials().levels)) : 0;
 }
 export function experienceForLevels(start: number, count: number): number {
   let total = 0;

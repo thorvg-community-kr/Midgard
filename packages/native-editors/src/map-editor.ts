@@ -2,7 +2,6 @@ import type { Scene } from '@thorvg/webcanvas';
 import {
   Camera,
   Climate,
-  DungeonKind,
   Terrain,
   WorldMap,
   clamp,
@@ -26,7 +25,6 @@ import {
   Rect,
   TextInput,
   button,
-  rgba,
   setTransform,
   textField,
   type Color,
@@ -127,9 +125,6 @@ export class MapEditor {
   }
   resizeBrush(delta: number): void {
     this.radius = clamp(f(this.radius + delta), 1, 12);
-  }
-  setPath(value: string): void {
-    this.path = new TextInput(value, new TextEncoder().encode(value).length);
   }
   dispose(): void {
     this.finishStroke();

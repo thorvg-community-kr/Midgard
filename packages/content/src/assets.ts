@@ -71,6 +71,7 @@ import TrainingYardAsset from '../assets/buildings/training-yard.json';
 import RunestoneAsset from '../assets/buildings/runestone.json';
 import ChickenCoopAsset from '../assets/buildings/ranch.json';
 import CowshedAsset from '../assets/buildings/cowshed.json';
+import CampfireAsset from '../assets/buildings/campfire.json';
 import FoundryAsset from '../assets/buildings/foundry.json';
 import WorkbenchAsset from '../assets/buildings/workbench.json';
 export const BUILDING_ASSETS = {
@@ -116,4 +117,5 @@ export const BUILDING_ASSETS = {
   Foundry: FoundryAsset,
   ChickenCoop: ChickenCoopAsset,
   Cowshed: CowshedAsset,
+  Campfire: CampfireAsset,
 } satisfies Record<string, BuildingAsset>;

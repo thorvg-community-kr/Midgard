@@ -6,17 +6,21 @@ import { isPlayerBuilding } from './faction';
 import { distance, point, type Point } from './geometry';
 import { canHarvest, harvestProduct } from './harvest-material';
 import * as mining from './mining';
-import { bandAttack, raiser } from './odin-band';
-import { isOdin, odinOf } from './odin-identity';
-import { Activity, type Person } from './person';
-import { beginGiveLife, canGiveLife, isSprout, treeBornGame } from './sprouts';
+import { bandAttack } from './odin-band';
+import { odinOf } from './odin-identity';
+import { noteOdinInput } from './odin-on-his-own';
+import { type Person } from './person';
+import { beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
+import { openTypes, unitTypeName } from './odin-perks';
+import { toggledType } from './unit-types';
 import type { Town } from './town';
+import type { TownState } from './town-state';
 import { monsterEntrance } from './town-monsters';
 import type { Building } from './town-models';
 import { treePosition } from './world-map';
 
 export type ActKind =
-  'raise' | 'attack' | 'siege' | 'build' | 'dig' | 'open' | 'meet' | 'wake' | 'fell' | 'mine' | 'hunt';
+  'attack' | 'siege' | 'build' | 'dig' | 'open' | 'wake' | 'fell' | 'mine' | 'hunt';
 export interface OdinAct {
   kind: ActKind;
   /** A person, creature, gate, building or road id, or a map cell for a tree or a rock. */
@@ -29,14 +33,11 @@ export interface OdinAct {
 }
 /** How near Odin must stand, in tiles, for each kind of act. */
 export const actReach: Record<ActKind, number> = {
-  // Farther than the band's leash: whoever fell within the band's ground can be raised from where Odin stands.
-  raise: 10,
   attack: 6,
   siege: 6,
   build: 1.8,
   dig: 1.4,
   open: 1.6,
-  meet: 1,
   wake: 2,
   fell: 2,
   mine: 2,
@@ -44,7 +45,7 @@ export const actReach: Record<ActKind, number> = {
 };
 /** The order of the kinds: the first kind with something in reach is the act. */
 export const actOrder: readonly ActKind[] = [
-  'raise', 'attack', 'siege', 'build', 'dig', 'open', 'meet', 'wake', 'fell', 'mine', 'hunt',
+  'attack', 'siege', 'build', 'dig', 'open', 'wake', 'fell', 'mine', 'hunt',
 ];
 const cellOf = (town: Town, x: number, y: number) => y * town.world.width() + x;
 /** How far Odin is from the nearest wall or the door of a building. */
@@ -67,13 +68,19 @@ function treeAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
     cell = cellOf(town, x, y);
   if (!map.revealed(at)) return null;
   // While there is room a tree is given life; with none it is felled for wood, and the prompt says why.
-  if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: 'Give life' };
+  if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: giveLifeWord(town) };
+  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : noManaNote;
   return canHarvest(odin, harvestProduct(map, x, y, false))
-    ? { kind: 'fell', id: cell, at, word: 'Fell', ...(treeBornGame(town) ? { note: noRoomNote } : {}) }
+    ? { kind: 'fell', id: cell, at, word: 'Fell', ...(treeBornGame(town) ? { note } : {}) }
     : null;
 }
-/** Under "Fell" when a tree would be given life if there were room. */
-export const noRoomNote = 'No room: build homes';
+/** Under "Fell" when a tree would be given life if there were room, or mana. */
+export const noRoomNote = 'No room: build homes',
+  noManaNote = 'Not enough mana';
+/** "Give life", and with more than workers open, what the tree's children will be: "Give life: warrior". */
+export function giveLifeWord(town: TownState): string {
+  return openTypes(town).length > 1 ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
+}
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;
   if (!map.inside(x, y) || !mining.deposit(map, x, y)) return null;
@@ -83,14 +90,9 @@ function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
     ? { kind: 'mine', id: cellOf(town, x, y), at, word: product === Product.Bones ? 'Gather' : 'Mine' }
     : null;
 }
-function candidates(town: Town, odin: Person, kind: ActKind): OdinAct[] {
+function candidates(town: Town, odin: Person, kind: ActKind, around = odin.position, within = actReach[kind]): OdinAct[] {
   const from = odin.position;
   switch (kind) {
-    case 'raise':
-      return town
-        .downedResidents()
-        .filter((p) => !isOdin(p))
-        .map((p) => ({ kind, id: p.id, at: p.position, word: 'Raise' }));
     case 'attack':
       return [...town.beasts, ...town.animals.filter((m) => m.angry)]
         .filter((m) => m.health > 0 && !m.insideLair && town.world.revealed(m.position))
@@ -111,19 +113,13 @@ function candidates(town: Town, odin: Person, kind: ActKind): OdinAct[] {
         .roads()
         .filter((road) => road.faction === odin.faction && (road.built < 1 || road.paving >= 0 || road.wear > 0))
         .map((road) => ({ kind, id: road.id, at: town.roadWorkPosition(road.id) ?? road.workPoint(), word: 'Dig' }));
-    case 'meet':
-      // The band crowds round Odin: its fighters are met only by pointing at them, never by standing near.
-      // A tree child is never met: it has no window.
-      return town.folk
-        .filter((p) => !isSprout(p) && p.faction === town.controlFaction && !isOdin(p) && p.health > 0 && p.downedAt < 0 && !p.inside && !town.band.has(p.id))
-        .map((p) => ({ kind, id: p.id, at: p.position, word: 'Meet' }));
     case 'wake':
     case 'fell':
     case 'mine': {
       const found: OdinAct[] = [],
-        reach = Math.ceil(actReach[kind]) + 1,
-        cx = Math.floor(from.x),
-        cy = Math.floor(from.y);
+        reach = Math.ceil(within) + 1,
+        cx = Math.floor(around.x),
+        cy = Math.floor(around.y);
       for (let y = cy - reach; y <= cy + reach; ++y)
         for (let x = cx - reach; x <= cx + reach; ++x) {
           const act: OdinAct | null = kind === 'mine' ? rockAct(town, odin, x, y) : treeAct(town, odin, x, y);
@@ -143,8 +139,8 @@ export function actInReach(town: Town): OdinAct | null {
   if (!odin || odin.downedAt >= 0 || odin.inside) return null;
   for (const kind of actOrder) {
     let best: OdinAct | null = null,
-      gap = actReach[kind];
-    for (const act of candidates(town, odin, kind)) {
+      gap = actReach[kind] + eye(odin);
+    for (const act of candidates(town, odin, kind, odin.position, gap)) {
       const d = distance(act.at, odin.position);
       if (d <= gap) [best, gap] = [act, d];
     }
@@ -152,13 +148,15 @@ export function actInReach(town: Town): OdinAct | null {
   }
   return null;
 }
+/** How much farther Act reaches with "Odin's eye" (`odin:reach`): what the player can turn him to, never his own acts. */
+const eye = (odin: Person): number => odin.boost?.reach ?? 0;
 /** Everything Act could be turned to from where Odin stands: every thing of every kind within its reach. */
 export function actsInReach(town: Town): OdinAct[] {
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0 || odin.inside) return [];
   return actOrder.flatMap((kind) =>
-    candidates(town, odin, kind)
-      .filter((act) => distance(act.at, odin.position) <= actReach[kind])
+    candidates(town, odin, kind, odin.position, actReach[kind] + eye(odin))
+      .filter((act) => distance(act.at, odin.position) <= actReach[kind] + eye(odin))
       .map((act) => targetOf(town, act)),
   );
 }
@@ -176,13 +174,8 @@ export function actOn(town: Town, target: ActTarget, id: number): OdinAct | null
     x = id % width,
     y = Math.floor(id / width);
   switch (target) {
-    case 'person': {
-      const p = town.person(id);
-      if (!p || isOdin(p) || isSprout(p) || p.faction !== town.controlFaction) return null;
-      return p.downedAt >= 0
-        ? { kind: 'raise', id, at: p.position, word: 'Raise' }
-        : { kind: 'meet', id, at: p.position, word: 'Meet' };
-    }
+    case 'person':
+      return null;
     case 'building': {
       const b = town.building(id);
       return b && isPlayerBuilding(b) ? buildingAct(b) : null;
@@ -210,23 +203,63 @@ export function actOn(town: Town, target: ActTarget, id: number): OdinAct | null
   }
 }
 /** True for the acts that open something for the player to read: the game's windows do those. */
-export const opensWindow = (act: OdinAct): boolean => act.kind === 'open' || act.kind === 'meet';
+export const opensWindow = (act: OdinAct): boolean => act.kind === 'open';
+/**
+ * The acts Odin takes up by himself when the player leaves him be (the user: "Make things like Odin's E all automatic"),
+ * in the order of `actOrder`. Left out is what the player must decide or what opens a window: a hostile place's
+ * structure (its fall wakes the horde) and a building's panel.
+ */
+export const ownOrder: readonly ActKind[] = actOrder.filter((kind) => kind !== 'siege' && kind !== 'open');
+/**
+ * What Odin takes up by himself: the first kind of `ownOrder` with something within `reach(kind)` tiles of `middle`
+ * (where the player left him) that `allowed` lets through, the one nearest him.
+ */
+export function ownActWithin(
+  town: Town,
+  middle: Point,
+  reach: (kind: ActKind) => number,
+  allowed: (act: OdinAct) => boolean,
+  kinds: readonly ActKind[] = ownOrder,
+): OdinAct | null {
+  const odin = odinOf(town);
+  if (!odin || odin.downedAt >= 0 || odin.inside) return null;
+  for (const kind of kinds) {
+    const most = reach(kind);
+    let best: OdinAct | null = null,
+      gap = Infinity;
+    if (kind === 'build') {
+      for (const b of town.placed) {
+        if (!isPlayerBuilding(b) || !unfinished(b) || gapTo(b, middle) > most) continue;
+        const act = buildingAct(b),
+          d = gapTo(b, odin.position);
+        if (d < gap && allowed(act)) [best, gap] = [act, d];
+      }
+    } else
+      for (const act of candidates(town, odin, kind, middle, most)) {
+        if (distance(act.at, middle) > most) continue;
+        const d = distance(act.at, odin.position);
+        if (d < gap && allowed(act)) [best, gap] = [act, d];
+      }
+    if (best) return best;
+  }
+  return null;
+}
 /** Does the act. A window act does nothing here and is true: the interface opens it. */
 export function performAct(town: Town, act: OdinAct): boolean {
+  const odin = odinOf(town);
+  if (!odin || odin.downedAt >= 0) return false;
+  noteOdinInput(town);
+  return doAct(town, act, true);
+}
+/** Does the act, the player's (`played`) or one Odin took up himself, which is his alone: the band is not sent with him. */
+export function doAct(town: Town, act: OdinAct, played: boolean): boolean {
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0) return false;
   town.odinDirection = undefined;
   town.giving = null;
   switch (act.kind) {
-    case 'raise': {
-      const fallen = town.person(act.id);
-      // Someone is already on the way to them: the order stands, and a second press sends nobody else.
-      if (fallen && town.folk.some((p) => p.task === Activity.Tending && p.taskSite === fallen.id && p.downedAt < 0)) return true;
-      const by = fallen ? raiser(town, fallen, 2.2) : null;
-      return !!by && town.orderTend([by.id], act.id);
-    }
     case 'attack':
-      return bandAttack(town, 'monster', act.id);
+      return played ? bandAttack(town, 'monster', act.id) : town.orderAttack([odin.id], act.id);
     case 'siege':
       return bandAttack(town, 'dungeon', act.id);
     case 'build':
@@ -242,16 +275,13 @@ export function performAct(town: Town, act: OdinAct): boolean {
     case 'hunt':
       return town.orderAttack([odin.id], act.id);
     case 'open':
-    case 'meet':
       return true;
   }
 }
 /** The same act on the same thing if it still calls for it: a target that is gone cancels the act. */
 export function actStill(town: Town, act: OdinAct): OdinAct | null {
   const target: ActTarget =
-    act.kind === 'raise' || act.kind === 'meet'
-      ? 'person'
-      : act.kind === 'attack' || act.kind === 'hunt'
+    act.kind === 'attack' || act.kind === 'hunt'
         ? 'monster'
         : act.kind === 'siege'
           ? 'dungeon'

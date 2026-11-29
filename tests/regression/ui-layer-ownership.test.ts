@@ -170,6 +170,11 @@ it('reuses animated camp receipt icons across changed clipped HUD layouts', asyn
     guests: () => 1,
     housing: () => 4,
     guestBeds: () => 2,
+    folk: [],
+    world: { dungeons: () => [] },
+    depth: [],
+    placed: [],
+    controlFaction: 0,
   } as any;
   const marker = [{ camp: 0, roof: { x: 200, y: 180 } }];
   canvas.add(context.scene());
@@ -346,7 +351,7 @@ it('applies the SDK compatibility patch idempotently and rejects unexpected vers
   try {
     await writeFile(join(folder, 'package.json'), JSON.stringify({ version: '9.9.9' }));
     await expect(patchWebCanvas(url)).rejects.toThrow('Review');
-    await writeFile(join(folder, 'package.json'), JSON.stringify({ version: '1.1.3' }));
+    await writeFile(join(folder, 'package.json'), JSON.stringify({ version: '1.1.4' }));
     await mkdir(join(folder, 'dist'));
     const unexpected = 'unexpected SDK bytes';
     await writeFile(join(folder, 'dist/webcanvas.esm.js'), unexpected);

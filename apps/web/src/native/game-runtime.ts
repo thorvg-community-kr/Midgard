@@ -4,11 +4,10 @@ import type { AppEvent } from './application-contracts';
 import type { Town } from '../../../../packages/engine/src/town';
 import type { Sound, Ambience } from '../../../../packages/native-audio/src/sound-types';
 import type { Camera } from '../../../../packages/engine/src/geometry';
-import type { Tool, PointerButton } from '../../../../packages/engine/src/game-tools';
+import type { PointerButton } from '../../../../packages/engine/src/game-tools';
 import type { Key } from '../../../../packages/native-ui/src';
 /** Native application window boundary; implementations retain original GameApp semantics. */
 export interface GameRuntime extends GameEditorsApp {
-  handlePrayerEvent?(event: AppEvent): boolean;
   handleTouchEvent?(event: AppEvent): boolean;
   state(): Town;
   view(): Camera;
@@ -39,9 +38,7 @@ export interface GameRuntime extends GameEditorsApp {
   buildingCommand(id: string, argument?: string): boolean;
   buildingKey(key: Key, primary: boolean, shift: boolean): void;
   openMapEditor(): void;
-  openCharacterEditor(): void;
   mapKey(key: Key, shift?: boolean): void;
-  selectTool(tool: Tool, useSelection?: boolean): void;
   togglePause(): void;
   cycleSpeed(): void;
   setSpeed(value: number): void;

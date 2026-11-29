@@ -6,7 +6,7 @@ import { Product, Structure } from '../../packages/engine/src/building-catalog';
 import { Activity } from '../../packages/engine/src/person';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { isSprout } from '../../packages/engine/src/sprouts';
-import { heldGear } from '../../packages/engine/src/odin-stock';
+import { heldGear } from '../../packages/engine/src/sprout-gear';
 import { scoutPoint, unsourcedMaterial } from '../../packages/engine/src/settlement-progression';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import type { Town } from '../../packages/engine/src/town';
@@ -32,7 +32,7 @@ function playSeed(seed: number) {
     if (flag('probe') && Math.abs(town.time - begun - Number(flag('probe')) * 60) < dt / 2) probe(town);
   }
   play.finish();
-  return play;
+  return { ...play, behaviour: town.behaviour.tally };
 }
 function probe(town: Town): void {
   const site = town.placed.find((b) => isPlayerBuilding(b) && !b.built());
@@ -43,9 +43,9 @@ function probe(town: Town): void {
 mkdirSync(outDir, { recursive: true });
 for (const seed of seeds.length ? seeds : [5, 11, 42]) {
   const started = Date.now(),
-    { log, marks, tally } = playSeed(seed),
+    { log, marks, tally, behaviour, quiet } = playSeed(seed),
     name = `seed-${seed}${lazy ? '-lazy' : ''}`;
-  const summary = `seed ${seed}${lazy ? ' (lazy)' : ''}: ${Object.entries(marks).map(([k, v]) => `${k} ${v}m`).join(', ')}; lost ${tally.lost}; ${((Date.now() - started) / 1000).toFixed(0)} s`;
+  const summary = `seed ${seed}${lazy ? ' (lazy)' : ''}: ${Object.entries(marks).map(([k, v]) => `${k} ${v}m`).join(', ')}; lost ${tally.lost}; quiet longest ${quiet.longest.toFixed(0)} s (at ${quiet.longestAt.toFixed(1)}m), total ${quiet.total.toFixed(0)} s, over 30 s ${quiet.over30}; seat lowest ${tally.seatLowest}%; behaviour ${JSON.stringify(behaviour)}; ${((Date.now() - started) / 1000).toFixed(0)} s`;
   writeFileSync(`${outDir}/${name}.log`, [summary, ...log].join('\n') + '\n');
   console.log(summary);
 }

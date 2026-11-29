@@ -71,3 +71,16 @@ it('wakes a sleeping menu for input, suspends while hidden and excludes hidden t
   expect(callbacks.size).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('keeps drawing after a frame that throws, so the game never stands still until the next input', () => {
+  const { loop, refresh, draw } = display(() => 0);
+  draw.mockImplementationOnce(() => {
+    throw new Error('frame');
+  });
+  loop.start();
+  expect(() => refresh(0)).toThrow('frame');
+  refresh(1000 / 60);
+  refresh(2000 / 60);
+  expect(draw).toHaveBeenCalledTimes(3);
+  loop.stop();
+});

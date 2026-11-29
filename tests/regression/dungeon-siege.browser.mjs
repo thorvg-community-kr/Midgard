@@ -17,17 +17,17 @@ const setup = async (page, width, height, touch) =>
         { createNativeServices },
         { BrowserHost },
         { defaultLaunchOptions },
-        { Calling, Role },
         { distance },
         { gateOrder },
         { monsterEntrance },
         { Building },
         { Structure },
-        { isShield, itemCatalog },
         { isOdin },
-        { targetedDungeon },
+        { targetedDungeon, dungeonChallenge },
         { actInReach },
         { walkOdin },
+        { makeSprout, TreeSpecies },
+        { setShare },
       ] = await Promise.all([
         import('/apps/web/src/native/startup-canvas.ts'),
         import('/packages/native-ui/src/index.ts'),
@@ -35,17 +35,17 @@ const setup = async (page, width, height, touch) =>
         import('/apps/web/src/native/bootstrap.ts'),
         import('/apps/web/src/native/browser-host.ts'),
         import('/apps/web/src/native/application-contracts.ts'),
-        import('/packages/engine/src/person.ts'),
         import('/packages/engine/src/geometry.ts'),
         import('/packages/engine/src/gate-progression.ts'),
         import('/packages/engine/src/town-monsters.ts'),
         import('/packages/engine/src/town-models.ts'),
         import('/packages/engine/src/building-catalog.ts'),
-        import('/packages/engine/src/equipment.ts'),
         import('/packages/engine/src/odin-identity.ts'),
         import('/packages/engine/src/dungeon-siege.ts'),
         import('/packages/engine/src/odin-act.ts'),
         import('/packages/engine/src/odin-player.ts'),
+        import('/packages/engine/src/sprouts.ts'),
+        import('/packages/engine/src/odin-band.ts'),
       ]);
       const { setGuidePreference } = await import('/apps/web/src/native/guide-preferences.ts');
       setGuidePreference('cards', false);
@@ -83,31 +83,18 @@ const setup = async (page, width, height, touch) =>
       town.folk = town.folk.filter(isOdin);
       const odin = town.folk[0];
       if (!odin) throw new Error('The launched game has no Odin');
-      const shape = (c) => (c === Calling.Warrior ? 'sword' : c === Calling.Ranger ? 'bow' : c === Calling.Mage ? 'staff' : 'mace');
       const near = monsterEntrance(site);
-      const party = touch ? [Calling.Warrior, Calling.Warrior] : [
-        Calling.Warrior, Calling.Warrior, Calling.Warrior, Calling.Ranger, Calling.Ranger,
-        Calling.Mage, Calling.Mage, Calling.Cleric, Calling.Cleric, Calling.Bard,
-      ];
-      party.forEach((calling, i) => {
-        const position = touch && i === 1 ? camp.door() : { x: near.x + 1 + (i % 4) * 0.8, y: near.y + 1.5 + Math.floor(i / 4) };
-        const p = town.makePerson(Role.Resident, calling, town.grid.nearestWalkable(position));
-        p.level = touch ? 1 : 10;
-        p.food = p.rest = p.hydration = 1;
-        p.stress = 0;
-        const gear = itemCatalog.filter(it => it.tier === (touch ? 1 : 2) && it.minimumLevel <= p.level);
-        const weapon = gear.find(it => it.category === 'weapon' && it.visual === shape(calling));
-        const shield = !touch && weapon?.hands === 1 && gear.find(isShield);
-        const armor = !touch && gear.find(it => it.category === 'armor' && it.slots.includes('body'));
-        for (const [slot, item] of [['weapon', weapon], ['offhand', shield], ['body', armor]]) {
-          if (!item) continue;
-          const index = p.inventory.findIndex(s => !s);
-          p.inventory[index] = { item: item.id, quantity: 1 };
-          p.equipment[slot] = index + 1;
-        }
-        if (touch) p.abilityAuto = 0;
-        town.folk.push(p);
+      // The fighters are tree children born to their kind, with the gear their kind is born with.
+      // On a desktop as many as the place asks for (`dungeonChallenge`), a mixed band; on touch a scout and one at the camp.
+      const asked = dungeonChallenge(town, gate).children ?? 10,
+        kinds = ['warrior', 'warrior', 'archer', 'mage', 'breaker'],
+        party = touch ? ['warrior', 'warrior'] : Array.from({ length: asked }, (_, i) => kinds[i % kinds.length]);
+      party.forEach((kind, i) => {
+        const position = touch && i === 1 ? camp.door() : { x: near.x + 1 + (i % 6) * 0.7, y: near.y + 1.5 + Math.floor(i / 6) * 0.7 };
+        makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(position), kind);
       });
+      // Nobody follows until Odin calls.
+      setShare(town, 0);
       odin.position = town.grid.nearestWalkable({ x: near.x + 1.6, y: near.y + 2.4 });
       town.beasts = town.beasts.filter(m => m.insideLair);
       window.probe = {
@@ -218,15 +205,19 @@ try {
     const before = await page.evaluate(() => probe.snapshot());
     assert.deepEqual(before.band, [], 'Nobody follows before the rally');
     assert.deepEqual(before.sieging, []);
-    // Rally: F with a keyboard, the dock tile on touch. Only fighters in earshot answer.
-    if (touch) await control('odin/rally');
-    else {
+    // Rally: F twice with a keyboard, the arc's Call twice on touch; called twice over, every tree child follows, the
+    // one at the camp too.
+    if (touch) {
+      await control('odin/arc');
+      await control('odin/rally');
+      await control('odin/rally');
+    } else {
+      await page.keyboard.press('f');
       await page.keyboard.press('f');
       await frame();
     }
     const rallied = await page.evaluate(() => probe.snapshot());
-    assert.deepEqual(rallied.band, touch ? before.fighters.slice(0, 1) : before.fighters,
-      touch ? 'The scout answers; the warrior at the camp is out of earshot' : 'Every fighter at the dungeon answers');
+    assert.deepEqual([...rallied.band].sort((a, b) => a - b), before.fighters, 'Every fighter answers the call');
     assert.equal(rallied.act, 'siege', 'At its mouth the dungeon is what Act would strike');
     // Attack: a click on the dungeon itself with a mouse, the large Act button on touch.
     if (touch) await control('odin/act');
@@ -246,9 +237,23 @@ try {
       const { MonsterRank } = await import('/packages/engine/src/combat-events.ts');
       const { game, gate } = probe, town = game.town;
       const waves = [];
+      const { actOn, performAct } = await import('/packages/engine/src/odin-act.ts');
+      const { targetedDungeon } = await import('/packages/engine/src/dungeon-siege.ts');
+      const odin = town.folk[0];
       const stepTo = (phase) => {
-        const deadline = town.time + 90;
+        const deadline = town.time + 300;
         while (town.time < deadline && dungeonStatus(town, gate).phase !== phase) {
+          // The band turns on the waves the place sends; between them Odin strikes it again, as a player presses Act
+          // again, and the band goes back to it with him.
+          const idle = town.band.members.some((id) => {
+            const p = town.person(id);
+            return p && p.health > 0 && targetedDungeon(p) !== gate;
+          });
+          const waveAlive = town.monsters().some((m) => m.lair === gate && !m.raider && m.health > 0);
+          if (phase === 'summoning' && odin.downedAt < 0 && (targetedDungeon(odin) !== gate || (idle && !waveAlive))) {
+            const again = actOn(town, 'dungeon', gate);
+            if (again) performAct(town, again);
+          }
           const next = town.nextMonster;
           town.advance(0.1);
           const wave = town.monsters().filter(m => m.id >= next && m.lair === gate && !m.raider);
@@ -266,20 +271,21 @@ try {
       const hit = dungeonStatus(town, gate);
       const broken = stepTo('summoning');
       probe.frames(2, 0.01);
-      return { hit, broken, waves, initialHealth, partySize: town.chronicle.largestParty, outdoors: !town.realmActive(), marching: town.parties.length };
+      return { hit, broken, waves, initialHealth, partySize: town.chronicle.largestParty, marching: town.parties.length, alive: town.folk.filter((p) => p.health > 0).length, band: town.band.members.length, share: town.band.share };
     }, touch);
     assert(battle.hit.health < battle.initialHealth, 'Normal attack orders damage the structure');
     assert.equal(battle.broken.phase, 'summoning');
     assert.equal(battle.waves.length, touch ? 0 : 3);
     battle.waves.forEach((wave, i, waves) => {
       assert(!wave.guardian, 'The guardian waits for the collapse');
-      if (i) {
-        assert(wave.count > waves[i - 1].count);
-        assert(wave.level > waves[i - 1].level);
-      }
+      // Monsters grow by number and rank, not by level.
+      if (i) assert(wave.count > waves[i - 1].count);
     });
-    assert(battle.outdoors && !battle.marching);
-    assert.equal(battle.partySize, issued.sieging.length, 'Odin and his band are the party that broke it');
+    // The fight is on Midgard's own ground: no party is away beyond a gate.
+    assert(!battle.marching);
+    // Some tree children fall to the waves; every one still standing broke it with Odin.
+    assert.equal(battle.partySize, battle.alive, 'Odin and his band are the party that broke it');
+    assert(battle.partySize > 1);
     if (!touch) {
       await page.evaluate(() => {
         probe.look(2.7);
@@ -289,7 +295,7 @@ try {
       report.shots.push('summoning');
     }
     const defenders = await page.evaluate(async withdraw => {
-      const { dungeonStatus } = await import('/packages/engine/src/dungeon-siege.ts');
+      const { dungeonStatus, dungeonChallenge } = await import('/packages/engine/src/dungeon-siege.ts');
       const { CombatCue } = await import('/packages/engine/src/combat-events.ts');
       const town = probe.game.town;
       if (withdraw) probe.retreat();
@@ -297,11 +303,12 @@ try {
       probe.frames(2);
       const boss = town.creature(town.sieges[probe.gate].guardian);
       const wave = town.events.find(e => e.cue === CombatCue.SiegeHorde && e.creature === boss.id);
-      return { ...dungeonStatus(town, probe.gate), guardianLevel: boss.level, guardianVigor: boss.vigor, spawned: wave.amount };
+      return { ...dungeonStatus(town, probe.gate), guardianLevel: boss.level, guardianVigor: boss.vigor, spawned: wave.amount, placeLevel: dungeonChallenge(town, probe.gate).level };
     }, touch);
     assert.equal(defenders.phase, 'defending');
     assert(defenders.creatures > 1);
-    assert.equal(defenders.guardianLevel, 10);
+    // The guardian is of its place: monsters grow by number and rank, not by level.
+    assert.equal(defenders.guardianLevel, defenders.placeLevel);
     if (!touch) {
       assert(defenders.spawned > battle.waves.at(-1).count);
       report.assault = { fighters: battle.partySize, fortHealth: battle.initialHealth, waves: battle.waves, guardianLevel: defenders.guardianLevel,

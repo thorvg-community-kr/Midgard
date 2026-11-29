@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { point } from '../../packages/engine/src/geometry';
-import { AnimalKind, Calling, Person, Race, Role } from '../../packages/engine/src/person';
+import { AnimalKind } from '../../packages/engine/src/person';
 import { DungeonKind } from '../../packages/engine/src/world-types';
 import { humanoidClips, humanoidFigure } from '../../packages/native-renderer/src/humanoid-rig';
 import {
@@ -12,19 +12,11 @@ import {
   poseMonster,
 } from '../../packages/native-renderer/src/monster-figures';
 import { SceneNode, ShapeNode, type PaintNode } from '../../packages/native-renderer/src/paint';
-import { handOf, poseArm, reachArm } from '../../packages/native-renderer/src/person-arm';
 import { quadrupedClips, quadrupedFigure } from '../../packages/native-renderer/src/quadruped-rig';
 import { clipTurn, type RigClip } from '../../packages/native-renderer/src/rig-clip';
-import { animateBrace, animateCast, strikePhase } from '../../packages/native-renderer/src/action-motion';
-import { skills } from '../../packages/engine/src/skill-catalog';
+import { strikePhase } from '../../packages/native-renderer/src/hit-response';
 import { animalBody, animalSprite, poseAnimal } from '../../packages/native-renderer/src/wildlife-sprites';
 import { animalWalk, mammalFigure, mammalOf } from '../../packages/native-renderer/src/wildlife-anatomy';
-import {
-  PersonParts,
-  personSprite,
-  seatHead,
-  stridePose,
-} from '../../packages/native-renderer/src/world-sprites';
 
 const degrees = Math.PI / 180;
 const blows: [string, RigClip][] = [
@@ -41,8 +33,8 @@ const every = (clip: RigClip, check: (frame: number) => void) => {
 };
 
 describe('rig clips', () => {
-  it.each(blows)('lands the %s on the residents’ strike and holds the feet', (_, clip) => {
-    // One share of the cycle for every armed figure, so a blow drawn for a goblin is on time for a resident.
+  it.each(blows)('lands the %s on the shared strike and holds the feet', (_, clip) => {
+    // One share of the cycle for every armed figure, so every blow is on time with the simulation's contact.
     expect(clip.markers.contact / clip.frames).toBeCloseTo(strikePhase, 6);
     expect(clip.planted).toBe(true);
     expect(clip.loop).toBe(true);
@@ -93,65 +85,6 @@ describe('rig clips', () => {
       travelled = Math.max(travelled, Math.abs(figure.frame.jointX[hips]));
     });
     expect(travelled).toBeGreaterThan(1);
-  });
-});
-
-describe('a resident’s arm', () => {
-  const figure = () => {
-    const parts = new PersonParts();
-    personSprite(new Person(3, 'Rowan', Role.Resident, Calling.Settler, Race.Human, 4242, point()), parts);
-    stridePose(parts, 0, false);
-    return parts;
-  };
-  it('reaches the hand to its mark with the elbow hanging, never raised above the shoulder to get there', () => {
-    const parts = figure();
-    for (const arm of parts.arms)
-      for (let x = -5; x <= 5; x += 1)
-        for (let y = -5; y <= 4; y += 1) {
-          // Marks all round the shoulder, the face and chest among them.
-          const mark = point(arm.shoulder.x + x, arm.shoulder.y + y),
-            span = Math.hypot(x, y);
-          if (span < 0.5) continue;
-          reachArm(arm, mark, 1, 0, 0);
-          const hand = handOf(arm),
-            m = arm.forearm!.matrix,
-            elbow = point(
-              m[0] * arm.elbow.x + m[1] * arm.elbow.y + m[2],
-              m[3] * arm.elbow.x + m[4] * arm.elbow.y + m[5],
-            );
-          if (span < 5.8) {
-            expect(hand.x).toBeCloseTo(mark.x, 3);
-            expect(hand.y).toBeCloseTo(mark.y, 3);
-          }
-          // A hand at or below the shoulder never needs an elbow in the air.
-          if (y >= 0) expect(elbow.y).toBeGreaterThanOrEqual(arm.shoulder.y - 0.01);
-          // And a raised hand lifts the elbow no higher than the hand itself.
-          else expect(elbow.y).toBeGreaterThanOrEqual(mark.y - 0.01);
-        }
-  });
-  it('moves from rest to a mark by turning its joints, a fraction at a time', () => {
-    const parts = figure(),
-      arm = parts.arms[1],
-      mark = point(1.7, parts.neck.y - 1.3);
-    reachArm(arm, mark, 1, 0, 0);
-    const full = { ...arm.turn };
-    for (const weight of [0, 0.25, 0.5, 0.75]) {
-      reachArm(arm, mark, weight, 0, 0);
-      expect(arm.turn.upper).toBeCloseTo(full.upper * weight, 5);
-      expect(arm.turn.elbow).toBeCloseTo(full.elbow * weight, 5);
-    }
-  });
-});
-
-describe('a resident’s skills', () => {
-  it('braces a resident who is ordered to hold, feet apart and weapon forward', () => {
-    const parts = new PersonParts();
-    personSprite(new Person(3, 'Rowan', Role.Resident, Calling.Warrior, Race.Human, 4242, point()), parts);
-    stridePose(parts, 0, false);
-    animateBrace(parts, 'sword', 2);
-    expect(parts.feet[1]!.matrix[2] - parts.feet[0]!.matrix[2]).toBeGreaterThan(1.2);
-    expect(parts.body!.matrix[4]).toBeLessThan(1);
-    expect(parts.arms[1].turn.elbow).toBeLessThan(-0.8);
   });
 });
 

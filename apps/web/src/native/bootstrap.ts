@@ -3,7 +3,6 @@ import { initializeWebCanvas } from './startup-canvas';
 import { Context, loadKoreanFont, loadNativeFonts, type NativeFontMetrics } from '../../../../packages/native-ui/src';
 import { setLocale, storedLocale } from '../../../../packages/localization/src/index';
 import { WorldRenderer } from '../../../../packages/native-renderer/src/world-renderer';
-import { createCharacterPreview } from '../../../../packages/native-renderer/src/character-preview';
 import { sounds } from '../../../../packages/native-audio/src/sound-library';
 import { BrowserSoundDevice, disposeNativeAudio } from '../../../../packages/native-audio/src/browser-audio';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
@@ -17,7 +16,6 @@ import { BuildingFiles } from './building-files';
 import { BrowserFiles } from './browser-files';
 import { BrowserHost } from './browser-host';
 import { createMapPreview } from './map-preview';
-import { buildDemo } from './demo';
 import {
   defaultLaunchOptions,
   type Application,
@@ -38,9 +36,9 @@ export function createNativeServices(
     createContext: () => new Context(tvg, fonts),
     createRenderer: () => new WorldRenderer(tvg),
     mapPreview: () => createMapPreview(tvg),
-    characterPreview: () => createCharacterPreview(tvg),
   };
   const randomDevice = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  let titleTown: { seed: number; town: Town } | null = null;
   const applicationServices = {
     tvg,
     files,
@@ -50,14 +48,18 @@ export function createNativeServices(
     designedWorldSeed,
     randomDevice,
     frameTime: () => performance.now() / 1000,
-    buildDemo,
   };
   const services: SceneServices = {
     createApplication: (options: LaunchOptions) =>
       options.titleScreen
         ? new SceneApplication(options, tvg, fonts, services)
         : new GameApplication(options, applicationServices),
-    createPreview: (seed, spread = false) => new GameApp(spread ? new Town(WorldMap.generate(seed,176,176,true)) : seed, gameServices),
+    // The title's scene: its town is set once and never moves, so a return to the title reuses it instead of
+    // copying the world again.
+    createPreview: (seed) => {
+      if (titleTown?.seed !== seed) titleTown = { seed, town: newOdinTown(seed) };
+      return new GameApp(titleTown.town, gameServices);
+    },
     loadPreview(preview, path) {
       if (!(preview instanceof GameApp)) return false;
       try {

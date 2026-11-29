@@ -143,6 +143,15 @@ function signedDistance(p: Point, edges: ReturnType<typeof coastlineEdges>): num
     }
     return inside ? nearest : -nearest;
 }
+/**
+ * The tarn behind the old anchorage, in tiles: half its breadth across the shore, and how far it reaches toward the
+ * shore and away from it along the diagonal behind the anchorage.
+ */
+export const mereShape = (width: number, height: number): { wide: number; front: number; back: number } => ({
+    wide: 6,
+    front: f32(5.5),
+    back: clamp(f32((f32(width + height)) * f32(.037)), f32(8.5), 13),
+});
 const clearingRadius = (width: number, height: number): number => clamp(f32((f32(width + height)) * f32(.055)), 11, 15);
 function border(seed: number, u: number, north: boolean): number {
     const salt = u32(seed + (north ? 710 : 720)), line = fromLogo(point(0, north ? 36 : f32(105.7))).y;
@@ -242,6 +251,7 @@ export class WorldMap {
     get purifiedLand(): readonly PurifiedRegion[] { return this.restoredSoil ?? untouchedLand; }
     origin: TileCoord = { x: 0, y: 0 };
     tiles: Tile[] = [];
+    /** Counts changes to single trees and rocks; `miningRowRevision[row]` is the last one in each drawing row. */
     get miningRevision(): number { return miningChanges.get(this.tiles)?.revision ?? 0; }
     get miningRowRevision(): readonly number[] { return miningChanges.get(this.tiles)?.rows ?? noMiningRows; }
     /** A pick breaks away part of a boulder without changing the footing beneath it. */
@@ -250,6 +260,10 @@ export class WorldMap {
         if ((tile.miningStage ?? 0) === stage) return;
         if (stage) tile.miningStage = stage;
         else delete tile.miningStage;
+        this.sceneryChanged(cell);
+    }
+    /** The trees or the rock of one cell changed: only its drawing row needs redrawing. */
+    sceneryChanged(cell: number): void {
         const row = cell % this.columns + Math.floor(cell / this.columns);
         let changes = miningChanges.get(this.tiles);
         if (!changes) miningChanges.set(this.tiles, (changes = { revision: 0, rows: [] }));
@@ -279,12 +293,17 @@ export class WorldMap {
     dungeons(): Dungeon[] { return this.sites; }
     river(): River { return this.stream; }
     giant(): Giant | null { return this.ymir; }
+    /** The deep tarn behind the old anchorage: its middle, and its half breadth across and along the diagonal, in tiles. */
+    mere(): { center: Point; across: number; along: number } | null {
+        if (!this.ymir) return null;
+        const { wide, front, back } = mereShape(this.columns, this.rows), heart = this.ymir.center(), shift = f32(f32(f32(back - front) / 2) * f32(.7071));
+        return { center: point(f32(heart.x - shift), f32(heart.y - shift)), across: wide, along: f32(f32(back + front) / 2) };
+    }
     volcano(): Volcano | null { return this.fire; }
     hasRegions(): boolean { return this.laidOut; }
     layer(layer: Layer): Float32Array { return this.layers[layer]; }
     sample(layer: Layer, i: number, j: number): number { const stride = f32(f32(this.columns * 2) + 1); if (i < 0 || j < 0 || i >= stride || j > f32(this.rows * 2))
         return layer === Layer.Land ? -1 : 0; return this.layers[layer][f32(f32(j * stride) + i)]; }
-    coast(i: number, j: number): number { return this.sample(Layer.Land, i, j); }
     value(layer: Layer, p: Point): number {
         const u = f32(p.x * 2), v = f32(p.y * 2), i = Math.floor(u), j = Math.floor(v), fx = f32(u - i), fy = f32(v - j);
         const a = this.sample(layer, i, j), b = this.sample(layer, f32(i + 1), j), c = this.sample(layer, i, f32(j + 1)), d = this.sample(layer, f32(i + 1), f32(j + 1));
@@ -459,7 +478,7 @@ export class WorldMap {
         map.fire = Volcano.around(fire);
         const formingShift = landShift(seed), haven = add(heart, point(7, 7));
         const havenRadius = Math.min(width, height) * .18;
-        const mereWide = 6, mereFront = f32(5.5), mereBack = clamp(f32((f32(width + height)) * f32(.037)), f32(8.5), 13);
+        const { wide: mereWide, front: mereFront, back: mereBack } = mereShape(width, height);
         // Conservative tile boxes contain the complete falloff of the landmark fields.
         // The spring is stretched by 1.45, volcanic heat extends five tiles past its longest tongue,
         // and the giant's clearing, grove and tarn all fit inside the widest of their reaches.

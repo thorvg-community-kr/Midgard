@@ -1,5 +1,6 @@
 // First-time moments: watches the world each frame, records what the player has been told, queues the
 // cards, and when the player is not busy eases the camera to the place of the thing a card introduces.
+import { perkCardsOpen } from './odin-perk-hud';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { project, type Point } from '../../../../packages/engine/src/geometry';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -63,7 +64,6 @@ export class GuideState {
   logPages: number[] = [0];
   heardCombat = 0n;
   heardTree = 0n;
-  heardBirth = 0n;
   animals = new Set<number>();
   gear = new Map<number, string>();
   camera = { x: Number.NaN, y: Number.NaN, zoom: Number.NaN };
@@ -87,17 +87,13 @@ export type GuideApp = Pick<
   | 'renderer'
   | 'context'
   | 'tool'
-  | 'fieldFrom'
   | 'roadPress'
   | 'roadStroke'
   | 'touchGesture'
+  | 'touchMode'
   | 'sceneDragAt'
   | 'cues'
   | 'combatHud'
-  | 'army'
-  | 'prayer'
-  | 'rosterOpen'
-  | 'residentArrival'
   | 'hoveredWorldTarget'
   | 'guide'
   | 'selected'
@@ -143,7 +139,6 @@ function attach(app: GuideApp): void {
   s.logUnfolded = new Set();
   s.heardCombat = nextSerial(town.combatEvents().map((e) => e.serial));
   s.heardTree = nextSerial(town.treeEvents().map((e) => e.serial));
-  s.heardBirth = nextSerial(town.devotionEvents().map((e) => e.serial));
   s.animals = new Set(town.wildlife().map((a) => a.id));
   s.gear = new Map();
   // A new game waits for the player and has met nothing; a loaded game never waits.
@@ -161,7 +156,6 @@ function scanOf(app: GuideApp, told: ReadonlySet<string>): GuideScan {
     town = app.town;
   const combat = town.combatEvents().filter((e) => e.serial >= s.heardCombat),
     trees = town.treeEvents().filter((e) => e.serial >= s.heardTree),
-    births = town.devotionEvents().filter((e) => e.serial >= s.heardBirth),
     // Gear is only watched until the first piece in hand has been told.
     gear = told.has('equip') ? new Map<number, string>() : gearSignature(town),
     fresh: { person: Person; item: string }[] = [],
@@ -181,7 +175,6 @@ function scanOf(app: GuideApp, told: ReadonlySet<string>): GuideScan {
     town,
     combat,
     trees,
-    births,
     notices: town.notices,
     animals: s.animals,
     gear: fresh,
@@ -189,6 +182,7 @@ function scanOf(app: GuideApp, told: ReadonlySet<string>): GuideScan {
     sees: (at) => app.renderer.visible(at),
     shows: (at) => app.renderer.visible(at) && inView(app.camera, at, app.viewWidth, app.viewHeight, 0.12),
     frames: (at) => inView(app.camera, at, app.viewWidth, app.viewHeight, 0.12),
+    touch: app.touchMode,
   };
 }
 function settle(app: GuideApp, scan: GuideScan): void {
@@ -196,7 +190,6 @@ function settle(app: GuideApp, scan: GuideScan): void {
     town = app.town;
   s.heardCombat = nextSerial([s.heardCombat - 1n, ...scan.combat.map((e) => e.serial)]);
   s.heardTree = nextSerial([s.heardTree - 1n, ...scan.trees.map((e) => e.serial)]);
-  s.heardBirth = nextSerial([s.heardBirth - 1n, ...scan.births.map((e) => e.serial)]);
   s.animals = new Set(town.wildlife().map((a) => a.id));
   s.gear = town.told.includes('equip') ? new Map() : gearSignature(town);
 }
@@ -213,8 +206,8 @@ export function guideFightInView(app: Pick<GuideApp, 'town' | 'camera' | 'viewWi
 export function guideBusy(app: GuideApp, now: number): boolean {
   const s = app.guide;
   if (now - s.cameraMovedAt < guideRules.busySeconds || now - s.orderedAt < guideRules.busySeconds) return true;
-  if (app.fieldFrom || app.roadPress || app.roadStroke.length || app.touchGesture || app.sceneDragAt) return true;
-  if (app.tool !== Tool.Select || app.prayer || app.rosterOpen) return true;
+  if (app.roadPress || app.roadStroke.length || app.touchGesture || app.sceneDragAt) return true;
+  if (app.tool !== Tool.Select) return true;
   return guideFightInView(app);
 }
 function standing(town: Town, ref: WorldObjectRef): boolean {
@@ -244,12 +237,12 @@ const placeOf = (town: Town, entry: GuideEntry): Point | null => (entry.at ? (gu
 export function guideLook(app: Pick<GuideApp, 'guide' | 'camera' | 'context'>, at: Point): void {
   app.guide.glide = glideTo(app.camera, at, app.context.time());
 }
-/** Shows a card now: the camera eases to the place unless the player is busy or a party is beyond a gate. */
+/** Shows a card now: the camera eases to the place unless the player is busy. */
 function present(app: GuideApp, entry: GuideEntry, now: number): boolean {
   const at = placeOf(app.town, entry);
   if (!at) return true;
   if (inView(app.camera, at, app.viewWidth, app.viewHeight)) return true;
-  if (!guidePreferences().focus || app.town.realmActive() || guideBusy(app, now)) return false;
+  if (!guidePreferences().focus || guideBusy(app, now)) return false;
   guideLook(app, at);
   return true;
 }
@@ -282,7 +275,7 @@ function fire(app: GuideApp, moment: GuideMoment, spot: GuideSpot, now: number):
 }
 /** Banners that already speak for the moment come first; the card waits behind them. */
 const held = (app: GuideApp) =>
-  !!app.combatHud.autoPause || app.combatHud.memorials.length > 0 || !!app.prayer || !!app.residentArrival || app.guide.logOpen || app.rosterOpen;
+  !!app.combatHud.autoPause || app.guide.logOpen || perkCardsOpen(app);
 
 /** Once per frame, before the toast takes its notice: hear new moments, run the queue and the camera. */
 export function guideFrame(app: GuideApp): void {
@@ -351,6 +344,14 @@ export function announceUnlock(app: Pick<GuideApp, 'guide' | 'town'>, tool: Tool
   if (tool === Tool.Road) return true;
   const s = app.guide;
   s.notices.push({ text: `Unlocked: ${name}`, kind: 'good', day: app.town.days + 1, after: s.log.length });
+  if (s.notices.length > noticesKept) s.notices.splice(0, s.notices.length - noticesKept);
+  return true;
+}
+/** A building set has opened by Odin's choice: one line in the Log names it and its buildings, and no card. */
+export function announceSet(app: Pick<GuideApp, 'guide' | 'town'>, name: string, members: readonly string[]): boolean {
+  if (!guidePreferences().cards) return false;
+  const s = app.guide;
+  s.notices.push({ text: `Opened: ${name}: ${members.join(', ')}`, kind: 'good', day: app.town.days + 1, after: s.log.length });
   if (s.notices.length > noticesKept) s.notices.splice(0, s.notices.length - noticesKept);
   return true;
 }

@@ -1,6 +1,6 @@
 // The screens a player meets in the first quarter hour of a tree-born game, in the real app at 1200x760 and on a
 // phone-width touch screen. The player of `player.ts` plays the game inside the page; at chosen moments the frame
-// is drawn and captured: the dock, the quest panel and the chip, the stock, a station's list, a wave at the gates.
+// is drawn and captured: the dock, the quest panel and the chip, a wave at the gates.
 // `node studies/play/screens.browser.mjs [desk|touch] [minutes]`; writes artifacts/refactor/opus-play/screens/.
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -86,39 +86,14 @@ try {
 
       await play({ minutes: 5.5 });
       await frames(6);
-      await shot('02-camp', 'Five minutes in: the camp, a tent, the workbench; the guide card of the moment');
+      await shot('02-camp', 'Five minutes in: the camp, a tent; the guide card of the moment');
       await dismiss();
       await frames(2);
       await shot('03-dock', 'The dock and the quest panel with the chip by the Log');
 
-      if (touch) await click('odin/stock');
-      else {
-        await page.keyboard.press('i');
-        await frames(2);
-      }
-      await shot('04-stock', "Odin's stock");
-      await click('stock-panel/close');
-
       await play({ minutes: 7 });
       await frames(4);
       await dismiss();
-      // A station's list: Odin stands at the smithy and acts on it.
-      const opened = await page.evaluate(async () => {
-        const g = goldfantasy.app.gameSession.game,
-          t = g.town;
-        const { Structure } = await import('/packages/engine/src/building-catalog.ts');
-        const { openStation } = await import('/apps/web/src/native/craft-station-hud.ts');
-        const smithy = t.placed.find((b) => b.kind === Structure.Weaponsmith && b.built()) ?? t.placed.find((b) => b.kind === Structure.Workbench && b.built());
-        if (!smithy) return false;
-        const odin = t.folk[0];
-        odin.position = t.grid.nearestWalkable(smithy.door());
-        openStation(g, smithy);
-        return true;
-      });
-      await frames(20);
-      if (process.env.PROBE)
-        console.log(await page.evaluate(() => JSON.stringify(goldfantasy.app.gameSession.game.context.controls.filter((c) => c.bounds.w * c.bounds.h > 6000).map((c) => [c.id, Math.round(c.bounds.x), Math.round(c.bounds.y), Math.round(c.bounds.w), Math.round(c.bounds.h)]))));
-      if (opened) await shot('05-station', "A station's list for the stock");
       await page.keyboard.press('Escape');
       await frames(2);
 

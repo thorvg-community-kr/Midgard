@@ -7,6 +7,7 @@ import { AnimalKind, type Monster } from './person';
 import type { Building } from './town-models';
 import type { TownState } from './town-state';
 import { animalSpec } from './wildlife';
+import { livestockRecipe } from './pasture-geometry';
 
 interface Opening { edge: number; along: number; half: number; inside: Point }
 /** The gap in the rails and a point just inside it, shared by the drawing and the herder. */
@@ -115,4 +116,17 @@ export function grazeInPasture(town: TownState, pen: Building, animal: Monster, 
     animal.path.shift();
     left -= gap;
   }
+}
+/** An animal an older save kept in a pen grazes there while the pen stands; with the pen gone it is free. */
+export function grazePenned(town: TownState, animal: Monster, dt: number): boolean {
+  if (animal.pen < 0) return false;
+  const pen = town.building(animal.pen);
+  if (pen?.built() && livestockRecipe(pen.kind)?.species === animal.animal) {
+    grazeInPasture(town, pen, animal, dt);
+    return true;
+  }
+  animal.pen = -1;
+  animal.home = animal.position = town.grid.nearestWalkable(animal.position);
+  animal.path = [];
+  return false;
 }

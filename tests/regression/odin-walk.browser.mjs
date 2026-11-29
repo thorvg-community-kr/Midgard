@@ -6,6 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const out = resolve('artifacts/regression/odin-walk');
 await mkdir(out, { recursive: true });
@@ -14,7 +15,7 @@ const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.
 const shots = [];
 let browser;
 try {
-  await server.listen();
+  await listenLocal(server);
   browser = await chromium.launch({
     headless: true,
     args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'],
@@ -125,8 +126,18 @@ try {
       await frames(3);
       const first = await state();
       assert.deepEqual(first.people, ['Odin']);
-      assert.ok(first.controls.includes('odin/build') && first.controls.includes('odin/rally') && first.controls.includes('odin/post'));
-      assert.ok(first.controls.includes('odin/stock'), 'The stock has its tile on the dock');
+      // The arc beside Odin waits for Q (on touch its handle beside Act); every key works without it.
+      assert.ok(!first.controls.includes('odin/build') && !first.controls.includes('odin/rally'), 'The arc begins hidden');
+      assert.equal(first.controls.includes('odin/arc'), touch, 'Touch has the arc\'s handle');
+      if (touch) await click('odin/arc');
+      else {
+        await page.keyboard.press('q');
+        await frames(2);
+      }
+      const shown = await state();
+      // Call and Post stand dimmed while no tree child lives: only what can be pressed is listed.
+      assert.ok(shown.controls.includes('odin/build') && shown.controls.includes('odin/inventory') && !shown.controls.includes('odin/rally'), 'Q shows the arc');
+      assert.ok(!shown.controls.includes('odin/stock'), 'There is no stock in the arc');
       assert.ok(first.controls.includes('objectives-panel'), 'The quest is shown from the first frame');
       assert.equal(
         await page.evaluate(async () => {
@@ -136,13 +147,14 @@ try {
         null,
         'No prompt until Odin is near something',
       );
-      await shot('01-first', 'First frame: the guide card, the quest, the dock, and no prompt yet');
+      await shot('01-first', 'First frame: the guide card, the quest, the arc shown by Q, and no prompt yet');
       await dismiss();
 
       // Walk: keys on desktop, a tap on touch.
       if (!touch) {
+        // Long enough for his steady gait to come up to pace.
         await page.keyboard.down('d');
-        await frames(6);
+        await frames(10);
         await page.keyboard.up('d');
       } else {
         const to = await screenOf({ x: first.at.x + 2, y: first.at.y - 1 });
@@ -155,6 +167,38 @@ try {
       const stood = await state();
       assert.equal(stood.auto, false);
       assert.equal(stood.task, 0, 'Odin stands when nothing is asked of him');
+      if (!touch) {
+        // D held, a click to his left walks him there. An autonomous birth can open a guide while he is standing.
+        const across = (at) => at.x - at.y;
+        await page.keyboard.down('d');
+        await frames(2);
+        await dismiss();
+        const from = (await state()).at;
+        const spot = await page.evaluate(async (from) => {
+          const g = goldfantasy.app.gameSession.game, t = g.town;
+          const { project } = await import('/packages/engine/src/geometry.ts');
+          for (const distance of [1.2, 1.6, 2]) for (const offset of [0, -0.65, 0.65, -1.2, 1.2]) {
+            const target = t.grid.nearestWalkable({ x: from.x - distance + offset, y: from.y + distance + offset });
+            const screen = g.camera.toScreen(project(target.x, target.y), g.viewWidth, g.viewHeight);
+            if (target.x - target.y > from.x - from.y - 1.5 || screen.x < 8 || screen.x > g.viewWidth - 8
+              || screen.y < 8 || screen.y > g.viewHeight - 8 || g.context.controlAt(screen.x, screen.y)) continue;
+            if (!g.renderer.pick(screen)) return screen;
+          }
+          return null;
+        }, from);
+        assert.ok(spot, 'The click-walk starts on exposed ground to his left');
+        await page.mouse.click(spot.x, spot.y);
+        const seen = [];
+        for (let i = 0; i < 16; i++) {
+          await frames(1);
+          seen.push(across((await state()).at));
+        }
+        await page.keyboard.up('d');
+        const least = Math.min(...seen);
+        assert.ok(least < across(from) - 1, 'The click walks him left while D is held');
+        assert.ok(seen.at(-1) > least + 0.5, 'After the click-walk the held D steers him again');
+        await page.mouse.move(900, 200);
+      }
 
       // Give life: he walks up to a green fir, the prompt says so, and Act turns the tree into a tree child.
       const walkToTree = () =>
@@ -199,15 +243,18 @@ try {
       await frames(2);
       assert.deepEqual(await prompt(), ['wake', 'Give life', '']);
       await shot('02-prompt-tree', 'Beside a green fir: the prompt says Give life and the tree is ringed');
+      // Left be, Odin gives trees life on his own as well: count from what stands before the press.
+      const before = (await state()).people.length;
       await act();
       await settle(0.3);
-      assert.deepEqual((await state()).people, ['Odin'], 'His spear is on the tree for a moment');
+      assert.equal((await state()).people.length, before, 'His spear is on the tree for a moment');
       await frames(1);
       await shot('03-giving', 'Act: Odin holds his spear to the tree');
       await settle(1.2);
       await frames(4);
       await dismiss();
-      assert.deepEqual((await state()).people, ['Odin', 'Tree child'], 'The tree is a tree child');
+      const people = (await state()).people;
+      assert.ok(people.length > before && people.slice(1).every((name) => name === 'Tree child'), 'The tree is a tree child');
       await shot('03b-tree-child', 'The tree is gone and a tree child stands at its foot, with nothing in its hands yet');
       // Three more, the same way: enough hands for a camp.
       for (let i = 0; i < 3; i++) {
@@ -219,7 +266,8 @@ try {
         await frames(2);
       }
       await dismiss();
-      assert.equal((await state()).people.length, 5, 'Each tree gives one at the first level');
+      // Odin gives trees life on his own between the presses too: at least four, enough hands for a camp.
+      assert.ok((await state()).people.length >= 5, 'Four tree children at the least');
 
       // Build: the menu, the reach, the ghost, the site.
       const home = await page.evaluate(async () => {
@@ -258,7 +306,7 @@ try {
         await page.mouse.click(spot.x, spot.y);
       } else {
         await frames(3);
-        await shot('06-ghost', 'Touch: the placement reticle and its dock');
+        await shot('06-ghost', 'Touch: the placement reticle and its panel beside the arc');
         await page.evaluate(async (home) => {
           const g = goldfantasy.app.gameSession.game;
           g.touchPlacement = { ...home };
@@ -267,40 +315,29 @@ try {
       }
       await frames(4);
       assert.equal(await page.evaluate(() => goldfantasy.app.gameSession.game.town.placed.length), 1, 'The camp is staked');
-      await page.evaluate(() => {
-        const t = goldfantasy.app.gameSession.game.town;
-        for (let i = 0; i < 80; i++) t.advance(0.1);
-      });
-      await frames(4);
-      await dismiss();
+      // Tree children carry one at a time, so a builder is often off fetching its one: wait for the first to take
+      // the camp up rather than sampling one moment.
       const building = await page.evaluate(async () => {
         const t = goldfantasy.app.gameSession.game.town;
         const { Activity } = await import('/packages/engine/src/person.ts');
-        return { odin: t.folk[0].task, others: t.folk.slice(1).filter((p) => p.task === Activity.Building).length };
+        const others = () => t.folk.slice(1).filter((p) => p.task === Activity.Building).length;
+        let steps = 0;
+        for (; steps < 300 && (steps < 80 || !others()); steps++) t.advance(0.1);
+        return { odin: t.folk[0].task === Activity.Building, others: others(), seconds: steps / 10 };
       });
-      assert.equal(building.odin, 0, 'Odin does not join by himself');
+      console.log('camp taken up after', building.seconds, 's');
+      await frames(4);
+      await dismiss();
+      // Left be, Odin does what Act would do (`odin-on-his-own.ts`), building among them; the tree children build unasked.
       assert.ok(building.others > 0, 'The tree children build the camp unasked');
-      await shot('07-children-build', 'The camp is built by the tree children alone; beside it the prompt says Build');
-      // Each took the tool of its work from Odin's stock: nobody at work holds a weapon, and whoever the share takes
-      // along holds one.
+      await shot('07-children-build', 'The tree children build the camp unasked; beside it the prompt says Build');
+      // Each is born with the wooden tools of work and holds no weapon.
       const tools = await page.evaluate(async () => {
         const t = goldfantasy.app.gameSession.game.town;
-        const { heldGear, stockRows } = await import('/packages/engine/src/odin-stock.ts');
-        const kinds = (follow) => t.folk.slice(1).filter((p) => t.band.has(p.id) === follow).flatMap((p) => heldGear(p).map((item) => item.category));
-        return { work: kinds(false), band: kinds(true), hands: stockRows(t).reduce((sum, row) => sum + row.hands, 0) };
+        const { heldGear } = await import('/packages/engine/src/sprout-gear.ts');
+        return t.folk.slice(1).map((p) => heldGear(p).map((item) => item.id).sort().join('+'));
       });
-      assert.ok(tools.hands > 0 && tools.work.length > 0 && tools.work.every((category) => category === 'tool'), 'Workers hold tools from the stock: ' + JSON.stringify(tools));
-      assert.ok(tools.band.every((category) => category !== 'tool'), 'Whoever follows gave its tool back: ' + JSON.stringify(tools));
-      // The stock: I, or its tile on the dock.
-      if (touch) await click('odin/stock');
-      else {
-        await page.keyboard.press('i');
-        await frames(2);
-      }
-      assert.ok((await state()).controls.includes('stock-panel/close'), 'The stock opens');
-      await shot('07a-stock', "Odin's stock: every item, how many lie in stock and how many are in hands");
-      await click('stock-panel/close');
-      assert.ok(!(await state()).controls.includes('stock-panel/close'), 'And closes');
+      assert.ok(tools.length > 0 && tools.every((held) => held === 'wooden-axe+wooden-mallet+wooden-pick+wooden-shovel'), 'Born with wooden tools: ' + JSON.stringify(tools));
       const built = await page.evaluate(() => {
         const t = goldfantasy.app.gameSession.game.town;
         for (let i = 0; i < 2400 && !t.camp()?.built(); i++) t.advance(0.1);
@@ -310,6 +347,58 @@ try {
       await frames(4);
       await dismiss();
       await shot('07b-camp-built', 'The camp stands; the count and the room beside the Log button');
+
+      // A level gained: the game stops and the cards come at once; nothing puts them off.
+      await page.evaluate(() => {
+        const t = goldfantasy.app.gameSession.game.town,
+          odin = t.folk[0];
+        t.rewardExperience(odin, odin.experienceForLevels(odin.level, 1) - odin.experience);
+      });
+      await frames(10);
+      const cards = () =>
+        page.evaluate(async () => {
+          const g = goldfantasy.app.gameSession.game;
+          const { perkOffer } = await import('/packages/engine/src/odin-perks.ts');
+          return { paused: g.paused, cards: perkOffer(g.town)?.cards.map((row) => row.id) ?? [], tool: g.tool };
+        });
+      const offer = await cards();
+      assert.equal(offer.paused, true, 'A level gained stops the game');
+      // The cards are dealt on the interface's own clock, which is the wall clock here.
+      for (let i = 0; i < 60 && !(await bounds('perk-cards/card-2/take')); i++) {
+        await page.waitForTimeout(50);
+        await frames(1);
+      }
+      assert.ok(await bounds('perk-cards/card-0/take'), 'The cards are open at once');
+      await page.keyboard.press('Escape');
+      await frames(2);
+      assert.ok(await bounds('perk-cards/card-0/take'), 'Esc does not put the choice off');
+      await shot('07c-level-cards', 'A level gained: the world dimmed, the cards dealt, the game stopped');
+      const homes = offer.cards.indexOf('set:homes');
+      assert.ok(homes >= 0, 'Homes is offered: ' + offer.cards);
+      await click(`perk-cards/card-${homes}/take`);
+      // Odin may have gained more than one level by now (his blows fell the first raiders): every waiting choice is
+      // taken before play goes on, as a player would; a card that opens no building leaves the tent in hand.
+      for (let more = 0; more < 4; more++) {
+        for (let i = 0; i < 40 && (await cards()).paused && !(await bounds('perk-cards/card-0/take')); i++) {
+          await page.waitForTimeout(50);
+          await frames(1);
+        }
+        const waiting = await cards();
+        if (!waiting.paused || !waiting.cards.length) break;
+        const plain = waiting.cards.findIndex((id) => !id.startsWith('set:'));
+        await click(`perk-cards/card-${Math.max(0, plain)}/take`);
+      }
+      for (let i = 0; i < 40 && (await cards()).paused; i++) {
+        await page.waitForTimeout(50);
+        await frames(1);
+      }
+      const chosen = await cards();
+      assert.equal(chosen.paused, false, 'Play goes on after the choice');
+      // 5 is `Tool.Tent`.
+      assert.equal(chosen.tool, 5, 'Homes chosen puts the tent in hand');
+      await shot('07d-tent-in-hand', 'Homes chosen: the tent is in hand at once');
+      await page.evaluate(() => goldfantasy.app.gameSession.game.selectTool(0));
+      await frames(2);
 
       // The band.
       await page.evaluate(async () => {
@@ -329,14 +418,14 @@ try {
       }
       const taken = (await state()).band;
       assert.ok(taken.length >= 2, 'Taking more of them along brings a band: ' + taken);
-      // Following Odin they gave their tools back and took the stock's two weapons.
+      // Following Odin they keep what they were born with: nothing is handed out.
       const arms = await page.evaluate(async () => {
         const t = goldfantasy.app.gameSession.game.town;
-        const { heldGear } = await import('/packages/engine/src/odin-stock.ts');
+        const { heldGear } = await import('/packages/engine/src/sprout-gear.ts');
         for (let i = 0; i < 3; i++) t.advance(0.1);
-        return t.folk.slice(1).filter((p) => t.band.has(p.id)).flatMap((p) => heldGear(p).map((item) => item.id)).sort();
+        return t.folk.slice(1).filter((p) => t.band.has(p.id)).flatMap((p) => heldGear(p).filter((item) => item.category !== 'tool'));
       });
-      assert.deepEqual(arms, ['short-bow', 'wooden-sword'], 'The band holds the weapons of the stock and no tools');
+      assert.deepEqual(arms, [], 'The band holds no weapons nobody made');
       await shot('08-rally-answer', 'Rally: how many answered, beside Odin');
       await page.evaluate(async () => {
         const t = goldfantasy.app.gameSession.game.town;
@@ -367,19 +456,43 @@ try {
         await page.keyboard.press('f');
         await frames(2);
       }
-      const foe = await page.evaluate(async () => {
+      const foe = await page.evaluate(async (touch) => {
         const g = goldfantasy.app.gameSession.game,
           t = g.town,
           p = t.folk[0];
         const { Monster } = await import('/packages/engine/src/person.ts');
+        // The raid stream never stops: a raider already at hand would be Act's nearer target, so it is taken away.
+        for (let i = t.beasts.length - 1; i >= 0; i--)
+          if (Math.hypot(t.beasts[i].position.x - p.position.x, t.beasts[i].position.y - p.position.y) < 14) t.beasts.splice(i, 1);
         const m = new Monster(t.nextMonster++, 0, t.grid.nearestWalkable({ x: p.position.x + 4, y: p.position.y - 2 }));
         m.health = m.vigor = 900;
         m.ready = t.clock() + 1000;
         t.reveal(m.position.x, m.position.y, 4);
         t.beasts.push(m);
+        // A monster notices only whom it can reach: left be, it wanders about its home and Odin goes about his work.
+        // It is set down again where Act reaches it from where Odin now stands.
         for (let i = 0; i < 30; i++) t.advance(0.1);
+        if (touch) {
+          m.position = t.grid.nearestWalkable({ x: p.position.x + 4, y: p.position.y - 2 });
+        } else {
+          // Stage the click on visible ground. At the playable zoom the old fixed offset can be outside the window.
+          const { project } = await import('/packages/engine/src/geometry.ts');
+          const spots = [[4, -2], [-3, 2], [-2, -3], [2, 3], [-4, 0], [0, 4], [0, -4], [4, 0]]
+            .map(([dx, dy]) => t.grid.nearestWalkable({ x: p.position.x + dx, y: p.position.y + dy }))
+            .filter(at => Math.hypot(at.x - p.position.x, at.y - p.position.y) < 8)
+            .map(at => ({ at, screen: g.camera.toScreen(project(at.x, at.y), g.viewWidth, g.viewHeight) }))
+            .filter(({ screen }) => screen.x > 28 && screen.x < g.viewWidth - 28 && screen.y > 60 && screen.y < g.viewHeight - 60
+              && !g.context.controlAt(screen.x, screen.y - 12) && !g.renderer.pick({ x: screen.x, y: screen.y - 12 }))
+            .sort((a, b) => Math.hypot(a.screen.x - g.viewWidth / 2, a.screen.y - g.viewHeight / 2)
+              - Math.hypot(b.screen.x - g.viewWidth / 2, b.screen.y - g.viewHeight / 2));
+          if (!spots.length) throw Error('The staged monster needs exposed ground within Act reach');
+          m.position = spots[0].at;
+        }
+        m.path = [];
+        m.home = { ...m.position };
+        t.reveal(m.position.x, m.position.y, 4);
         return { id: m.id, at: m.position };
-      });
+      }, touch);
       await frames(4);
       if (touch) await act();
       else {
@@ -389,9 +502,11 @@ try {
           const live = g.town.creature(foe.id).position;
           const base = g.camera.toScreen(project(live.x, live.y), g.viewWidth, g.viewHeight);
           for (let dy = 6; dy >= -60; dy -= 3)
-            for (const dx of [0, -4, 4, -8, 8, -14, 14]) {
+            // Wide enough to reach past the Act tag when Odin, on his own, has stepped up to the monster.
+            for (const dx of [0, -4, 4, -8, 8, -14, 14, -20, 20]) {
               const hit = g.renderer.pick({ x: base.x + dx, y: base.y + dy });
-              if (hit?.kind === 'monster' && hit.id === foe.id) return { x: base.x + dx, y: base.y + dy };
+              if (hit?.kind === 'monster' && hit.id === foe.id && !g.context.controlAt(base.x + dx, base.y + dy))
+                return { x: base.x + dx, y: base.y + dy };
             }
           throw Error('The monster cannot be picked');
         }, foe);

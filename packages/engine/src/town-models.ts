@@ -44,5 +44,4 @@ export class Check { constructor(public ok = false, public reason = '', public c
 export enum Season { Spring, Summer, Autumn, Winter }
 export const seasonName = (season: Season): string => ['Spring', 'Summer', 'Autumn', 'Winter'][season] ?? '';
 export class Calendar { constructor(public day = 1, public month = 1, public year = 1, public season = Season.Spring) {} }
-export class GrowthStatus { grows = false; ready = false; days = 0; needed = 0; next = ''; reason = ''; }
 export class Forecast { wages = 0; rent = 0; guests = 0; bounty = 0; made = new Resources(); used = new Resources(); net(): number { return this.rent + this.guests + this.bounty + this.made.gold - this.wages; } }

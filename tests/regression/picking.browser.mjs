@@ -138,7 +138,7 @@ try {
           }
         };
         probe.reset = (kind) => {
-          const town = new Town(5, 32, false);
+          const town = new Town(5, 32);
           town.beasts = [];
           town.animals = [];
           town.placed = [];
@@ -229,7 +229,6 @@ try {
           game.traffic = new Traffic(5);
           game.paused = true;
           game.selected = -1;
-          game.rosterOpen = false;
           game.objectivesCollapsed = true;
           game.dockView = 0;
           game.dockAmount = 0;

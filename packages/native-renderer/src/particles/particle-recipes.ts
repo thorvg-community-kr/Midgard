@@ -1,0 +1,361 @@
+// Every kind of particle in the game, one row each: a new effect is a row here, not code. Sizes are pixels at
+// zoom 1 (the shape's own units times `size` for shapes cut from a sheet), times seconds, ways in pixels.
+import { ParticleTier, Priority, type Recipe } from './particle-recipe';
+
+const { Ground, Standing, Overhead } = ParticleTier;
+/** A pixel of Codex's traced effect sheet on screen: a chip is a few pixels at the usual zoom. */
+export const sheetScale = 0.19;
+
+export const recipes = {
+  // ---- Blows of the combat look (`combat-effects.ts`, `strike-effects.ts`, `swarm-effects.ts`) ----
+  /** Small warm accent shards flung along the blow: two to seven a blow. */
+  shard: {
+    shape: 'shard', count: 3, lean: 2, life: [0.34, 0.46], motion: 'ease', travel: 'pull', speed: [0.6, 1.2],
+    spread: 1.4, squash: 0.8, offset: 2, gravity: 5, angle: 0, spin: [-2.5, 2.5], align: 'spin', size: [2, 3.6],
+    sizeCurve: 'pop', end: 0.35, tones: ['fx.ochre', 'fx.sand'], delay: 0.03, stagger: 0.008, layer: 2,
+    held: 2, tier: Standing, priority: Priority.Blow, cap: 360, pales: true, fade: 'shrink',
+  },
+  /** Leaf-shaped motes rising off a healed or raised resident. */
+  mote: {
+    shape: 'lens', count: 5, life: [0.8, 1.1], motion: 'ease', travel: 'pull', speed: [20, 28], spread: 0.55,
+    direction: -Math.PI / 2, scatter: [7, 0], angle: [-0.6, 0.6], spin: [-1.5, 1.5], align: 'spin', size: 4.8,
+    aspect: 1, sizeCurve: 'pop', end: 0.6, tones: ['fx.leaf', 'fx.sage'], stagger: 0.07, layer: 2,
+    held: 3, tier: Standing, priority: Priority.Moment, cap: 80, pales: true, fade: 'shrink',
+  },
+  /** Shards set round a ground ellipse, flying outward; `shard-ring-under` is the dark one under each. */
+  'shard-ring': {
+    shape: 'shard', count: 9, life: 0.48, motion: 'ease', travel: 'pull', speed: 26, spread: 0, even: true,
+    squash: 0.5, ring: 10, align: 'velocity', size: [3.4, 4.8], sizeCurve: 'pop', end: 0.35,
+    tones: ['fx.rust', 'fx.rust', 'fx.ochre'], delay: 0.015, layer: 2, held: 2, tier: Ground, priority: Priority.Moment,
+    cap: 160, pales: true, fade: 'shrink',
+  },
+  'shard-ring-under': {
+    shape: 'shard', count: 9, life: 0.5, motion: 'ease', travel: 'pull', speed: 26, spread: 0, even: true,
+    squash: 0.5, ring: 10, align: 'velocity', size: [4.1, 5.8], sizeCurve: 'pop', end: 0.4, tones: ['fx.ink'],
+    layer: 1, held: 2, tier: Ground, priority: Priority.Moment, cap: 160, pales: true, fade: 'shrink',
+  },
+  /** A dark puff of dust and the lighter one riding on it (`dust-light`). */
+  dust: {
+    shape: 'puff', count: 1, life: 0.7, motion: 'ease', travel: 'pull', speed: 3, spread: 0,
+    direction: -Math.PI / 2, align: 'upright', size: 7.2, uneven: true, sizeCurve: 'pop', end: 1.5, tones: ['fx.brown'],
+    layer: 0, held: 3, tier: Standing, priority: Priority.Blow, cap: 160, pales: true, fade: 'alpha',
+  },
+  'dust-light': {
+    shape: 'puff', count: 1, life: 0.62, motion: 'ease', travel: 'pull', speed: 5, spread: 0,
+    direction: -Math.PI / 2, align: 'upright', size: 5.8, uneven: true, sizeCurve: 'pop', end: 1.4, tones: ['fx.sand'],
+    delay: 0.04, layer: 1, held: 3, tier: Standing, priority: Priority.Blow, cap: 160, pales: true, fade: 'alpha',
+  },
+  /** Faceted rocks thrown up by a heavy landing, a den or a newcomer climbing out. */
+  rock: {
+    shape: 'rock', count: 3, life: 0.42, motion: 'ease', travel: 'pull', speed: [13, 19], spread: 1.6,
+    direction: -Math.PI / 2, scatter: [3, 0], gravity: 20, spin: [-2.5, 2.5], align: 'spin', size: 2.2,
+    sizeCurve: 'pop', end: 0.6, tones: ['fx.sand', 'fx.brown'], delay: 0.02, layer: 1, held: 2, tier: Standing,
+    priority: Priority.Blow, cap: 120, pales: true, fade: 'shrink',
+  },
+  /** A guardian's body breaking apart: dark shards with ochre among them, falling as they fly. */
+  breakup: {
+    shape: 'shard', count: 9, life: [0.55, 0.75], motion: 'ease', travel: 'pull', speed: [14, 28], spread: 2.8,
+    direction: -Math.PI / 2, squash: 0.6, scatter: [5, 6], gravity: 20, spin: [-3, 3], align: 'spin',
+    size: [3.2, 5.2], sizeCurve: 'pop', end: 0.4, tones: ['fx.ink', 'fx.dusk', 'fx.ochre'], delay: [0.06, 0.11],
+    layer: 1, held: 2, tier: Standing, priority: Priority.Moment, cap: 60, pales: true, fade: 'shrink',
+  },
+  /** A slam or a Rune Burst breaking the ground: rocks (or shards for the rune) standing up and falling back. */
+  erupt: {
+    shape: 'rock', count: 1, life: 0.68, motion: 'ease', travel: 'pull', speed: [6, 14], spread: 0,
+    direction: -Math.PI / 2, gravity: 11, angle: [-0.25, 0.25], align: 'fixed', size: [3.8, 7.2],
+    sizeCurve: 'pop', end: 0.5, tones: ['fx.brown'], delay: 0.01, layer: 1, held: 2, tier: Standing, priority: Priority.Blow,
+    cap: 200, pales: true, fade: 'shrink',
+  },
+  'erupt-under': {
+    shape: 'rock', count: 1, life: 0.7, motion: 'ease', travel: 'pull', speed: [6, 14], spread: 0,
+    direction: -Math.PI / 2, gravity: 11, angle: [-0.25, 0.25], align: 'fixed', size: [4.95, 9.35],
+    sizeCurve: 'pop', end: 0.5, tones: ['fx.ink'], offset: 0, layer: 0, held: 2, tier: Standing, priority: Priority.Blow,
+    cap: 200, pales: true, fade: 'shrink',
+  },
+  // ---- A fight between crowds (`crowd-blows.ts`): chips cut from Codex's sheet, a quarter of a second ----
+  /** Two chips a blow knocks loose, by the weapon's shape (the caller names the cut). */
+  'crowd-chip': {
+    shape: 'woodChipA', count: 2, life: 0.25, motion: 'ease', travel: 'out', speed: [6, 9], spread: 1.1,
+    squash: 0.7, rise: -2, gravity: 4, align: 'spin', size: sheetScale, sizeCurve: 'shrink', tones: [],
+    layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'none',
+  },
+  /** Rime sheared off a brow: smaller, shorter. */
+  'crowd-rime': {
+    shape: 'rimeChipA', shapes: ['rimeChipA', 'rimeChipB'], count: 2, lean: 0, life: 0.235, motion: 'ease', travel: 'out',
+    speed: [5, 8], spread: 3, squash: 0.7, rise: -2, gravity: 4, align: 'spin', size: sheetScale * 0.7,
+    sizeCurve: 'shrink', tones: [], layer: 2, held: 2, tier: Standing, priority: Priority.Crowd, cap: 120, fade: 'none',
+  },
+  /** A maul's scoop of earth under the figures. */
+  'crowd-scoop': {
+    shape: 'earthScoop', count: 1, life: 0.23, motion: 'ease', speed: 0, spread: 0, align: 'upright',
+    size: sheetScale * 1.6, sizeCurve: 'shrink', tones: [], layer: 0, held: 2, tier: Ground, priority: Priority.Crowd,
+    cap: 40, fade: 'none',
+  },
+  // ---- Shots in flight (`shots-in-flight.ts`): they move every frame and draw over everything while high ----
+  /** An arrow: the shaft, the head and fletching, a pale streak drawn from its own arc; the streak breaks as it lands. */
+  arrow: {
+    shape: 'arrow', count: 1, life: 0.5, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1, least: 10, sizeCurve: 'steady', tones: ['beam'], toneB: 'iron.shade', layer: 2, tier: Standing,
+    lofted: true, priority: Priority.Blow, cap: 160, fade: 'none',
+    trail: { name: 'arrowStreak', spine: 'flight', tone: 'bone', span: [0.12, 0.03] },
+    then: [{ recipe: 'shot-break', at: 1, inherit: 'flight' }],
+  },
+  /** What is left of a shot's streak in the air as it lands: two pieces that thin and part. */
+  'shot-break': {
+    shape: 'none', count: 1, life: 0.234, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
+    sizeCurve: 'steady', tones: ['bone'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 160, fade: 'none',
+    trail: { name: 'shotBreak', spine: 'landed', tone: 'bone', span: [0.14, 0.02] },
+  },
+  /** A staff's bolt: a crystal teardrop with a pale core and a comet tail of the way it flew, shed as motes at the hit. */
+  bolt: {
+    shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.3, least: 8, sizeCurve: 'steady', tones: ['crystal'], toneB: 'crystal.shade', layerTones: ['limewash'],
+    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
+    trail: { name: 'boltComet', spine: 'flight', tone: 'crystal.shade', light: 'crystal', span: [1, 0] },
+    then: [
+      { recipe: 'comet-break', at: 1, inherit: 'flight' },
+      { recipe: 'comet-mote', at: 0.999 },
+    ],
+  },
+  'comet-break': {
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
+    sizeCurve: 'steady', tones: ['crystal.shade'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'cometBreak', spine: 'landed', tone: 'crystal.shade', light: 'crystal', span: [0.3, 0.02] },
+  },
+  /** Motes the comet sheds: round, rising on the air, winking out one by one. */
+  'comet-mote': {
+    shape: 'dot', count: 4, lean: 0, life: [0.25, 0.4], motion: 'ease', travel: 'out', speed: [4, 9], spread: 2.4,
+    direction: -Math.PI / 2, scatter: [6, 2], flow: [4, 0.08, 2], align: 'upright', size: [0.5, 0.8],
+    sizeCurve: 'blink', tones: ['crystal', 'limewash'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 160,
+    fade: 'none',
+  },
+  /** A spitter's shot of rime: three droplets one after another, the first the largest, with a pale core. */
+  spit: {
+    shape: 'dot', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'upright',
+    size: 1.8, least: 4, sizeCurve: 'steady', tones: ['rime.shade'], layer: 2, tier: Standing, lofted: true,
+    priority: Priority.Blow, cap: 240, fade: 'none',
+  },
+  // ---- Swing smears by weapon: drawn behind the striker, held on twos, broken as they end ----
+  'smear-sword': {
+    shape: 'none', count: 1, life: 0.267, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'swordArc', spine: 'arc', tone: 'iron.shade', light: 'iron' },
+  },
+  'smear-axe': {
+    shape: 'none', count: 1, life: 0.234, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'axeArc', spine: 'arc', tone: 'iron.shade' },
+  },
+  'smear-maul': {
+    shape: 'none', count: 1, life: 0.267, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['wood.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'maulArc', spine: 'arc', tone: 'wood.shade' },
+  },
+  'smear-thrust': {
+    shape: 'none', count: 1, life: 0.2, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'spearThrust', spine: 'line', tone: 'iron' },
+  },
+  /** A heavy landing: a ground ring in four arcs that widens, thins and opens. */
+  'shock-arc': {
+    shape: 'none', count: 4, lean: 0, life: 0.3, motion: 'ease', speed: 0, spread: 0, even: true, align: 'spin',
+    size: 15, sizeCurve: 'steady', tones: ['bone'], layer: 0, tier: Ground, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'shockArc', spine: 'ring', tone: 'bone' },
+  },
+  /** Its upright partner: dust lifting in three uneven lobes. */
+  'land-dust': {
+    shape: 'puff', count: 3, lean: 1, life: [0.4, 0.5], motion: 'ease', travel: 'out', speed: [3, 7], spread: 2.6,
+    direction: -Math.PI / 2, squash: 0.5, scatter: [4, 1], align: 'upright', size: [2.2, 3.2], sizeCurve: 'swell',
+    start: 0.5, end: 1.3, uneven: true, tones: ['sand.shade', 'sand'], held: 3, layer: 1, tier: Standing,
+    priority: Priority.Crowd, cap: 120, fade: 'alpha',
+  },
+  /** A clod a heavy blow throws: it bounces once and rests as a mark for a moment. */
+  clod: {
+    shape: 'rock', count: 1, lean: 0, life: [1.4, 1.7], motion: 'ballistic', speed: [55, 80], spread: 1.4,
+    direction: -Math.PI / 2, gravity: 300, ground: 'bounce', settle: 'mark', spin: [-5, 5], align: 'spin',
+    size: [1.3, 1.8], sizeCurve: 'steady', tones: ['soil'], toneB: 'soil.shade', held: 2, layer: 1, tier: Standing,
+    priority: Priority.Crowd, cap: 60, fade: 'shrink',
+  },
+  // ---- A hit seen in a crowd: a pale flash (rationed), a burst, a few wedges, then gone in a quarter second ----
+  'hit-flash': {
+    shape: 'burst', count: 1, life: 0.034, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2],
+    size: 3.6, least: 8, sizeCurve: 'steady', tones: ['limewash'], held: 2, layer: 2, tier: Standing,
+    priority: Priority.Crowd, cap: 60, fade: 'none',
+  },
+  'hit-burst': {
+    shape: 'burst', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2],
+    size: 3, least: 7, sizeCurve: 'pop', end: 0.6, tones: ['ochre'], delay: 0.033, held: 2, layer: 1, tier: Standing,
+    priority: Priority.Crowd, cap: 120, fade: 'none',
+  },
+  'hit-wedge': {
+    shape: 'shard', count: 3, lean: 0, life: 0.2, motion: 'ease', travel: 'out', speed: [4, 7], spread: 1.2,
+    squash: 0.8, gravity: 2, align: 'spin', size: [1.6, 2.4], sizeCurve: 'pop', end: 0.3, tones: ['fire', 'ochre'],
+    delay: 0.066, held: 2, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'shrink',
+  },
+  // ---- A monster of the thought ends (`thoughtDeath` in `swarm-effects.ts`) ----
+  /** Faceted pieces of its void body with rime on their tops, thrown up and falling. */
+  'death-piece': {
+    shape: 'facet', count: 5, lean: 3, life: [1.4, 1.8], motion: 'ballistic', speed: [55, 85], spread: 2.4,
+    direction: -Math.PI / 2, gravity: 260, ground: 'bounce', settle: 'mark', spin: [-0.8, 0.8], angle: [0, 3.1], align: 'spin',
+    size: [1.2, 1.7], sizeCurve: 'steady', tones: ['rime'], toneB: 'void', held: 2, layer: 1,
+    tier: Standing, priority: Priority.Moment, cap: 200, fade: 'shrink',
+  },
+  /** A puff of rime rising off it and breaking up. */
+  'death-puff': {
+    shape: 'puff', count: 2, life: 0.4, motion: 'ease', travel: 'out', speed: [6, 10], spread: 1.4,
+    direction: -Math.PI / 2, scatter: [3, 1], align: 'upright', size: [3.2, 4.2], uneven: true, sizeCurve: 'swell', start: 0.55,
+    end: 1.15, tones: ['rime', 'rime.shade'], delay: 0.033, held: 3, layer: 0, tier: Standing,
+    priority: Priority.Moment, cap: 120, fade: 'alpha',
+  },
+  /** What it leaves on the ground: a low patch of ash with rime lying on it and two faceted shards, for a while. */
+  'death-mark': {
+    shape: 'ashMark', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: [6.5, 8],
+    sizeCurve: 'steady', tones: ['stone'], toneB: 'rime', still: true, layer: 0, tier: Ground,
+    priority: Priority.Ambient, cap: 40, replace: true, fade: 'shrink',
+  },
+  'death-mark-shard': {
+    shape: 'facet', count: 2, life: 20, motion: 'ease', speed: 0, spread: 0, scatter: [5, 2.5], align: 'fixed',
+    angle: [0, 6.2], size: [1.1, 1.5], sizeCurve: 'steady', tones: ['stone.shade'], toneB: 'void', still: true, layer: 1,
+    tier: Ground, priority: Priority.Ambient, cap: 80, replace: true, fade: 'shrink',
+  },
+  /** Rime motes rising slowly from where it ended, winking out one by one. */
+  'death-mote': {
+    shape: 'dot', count: 4, lean: 2, life: [0.9, 1.5], motion: 'ease', travel: 'out', speed: [8, 14], spread: 1,
+    direction: -Math.PI / 2, scatter: [4, 2], flow: [5, 0.06, 1.2], align: 'upright', size: [0.6, 0.9],
+    sizeCurve: 'blink', tones: ['rime', 'limewash'], held: 3, layer: 2, tier: Standing, priority: Priority.Moment,
+    cap: 160, fade: 'none',
+  },
+  /** Odin's level gained: gold leaves rising and swaying about him. */
+  'level-leaf': {
+    shape: 'lens', count: 5, life: [0.9, 1.2], motion: 'ease', travel: 'out', speed: [18, 26], spread: 0.8,
+    direction: -Math.PI / 2, scatter: [8, 2], sway: [4, 9], align: 'fixed', angle: [-0.8, 0.8], spin: [-2, 2],
+    size: 5, aspect: 0.66, sizeCurve: 'pop', end: 0.6, tones: ['gilt', 'gilt.shade'], stagger: 0.05, held: 3, layer: 2,
+    tier: Standing, priority: Priority.Odin, cap: 20, fade: 'shrink',
+  },
+  /** A building struck: two chips of its wall and a curl of dust. */
+  'wall-chip': {
+    shape: 'shard', count: 2, lean: 1, life: 0.24, motion: 'ballistic', speed: [40, 70], spread: 1.6,
+    direction: -Math.PI / 2, gravity: 340, spin: [-6, 6], align: 'spin', size: [1.6, 2.2], sizeCurve: 'steady',
+    tones: ['wood', 'wood.shade'], held: 2, layer: 1, tier: Standing, priority: Priority.Blow, cap: 80, fade: 'shrink',
+  },
+  'wall-dust': {
+    shape: 'puff', count: 1, life: 0.4, motion: 'ease', travel: 'out', speed: [4, 6], spread: 0.6,
+    direction: -Math.PI / 2, align: 'upright', size: 3, sizeCurve: 'swell', start: 0.5, end: 1.2, uneven: true,
+    tones: ['sand'], held: 3, layer: 0, tier: Standing, priority: Priority.Blow, cap: 60, fade: 'alpha',
+  },
+  /** A place purified: slips of gold fountaining up over Odin and tumbling down. */
+  reward: {
+    shape: 'shard', shapes: ['shard', 'diamond'], count: 28, lean: 28, life: [0.5, 0.67], motion: 'ballistic',
+    speed: [120, 190], spread: 1.05, direction: -Math.PI / 2, gravity: 420, spin: [-6, 6], align: 'spin',
+    size: [2.2, 3.4], sizeCurve: 'pop', end: 0.5, tones: ['gilt', 'gilt.shade', 'bronze'], stagger: 0.006, held: 2,
+    layer: 2, tier: Overhead, priority: Priority.Odin, cap: 60, fade: 'shrink',
+  },
+  // ---- Work: felling, mining, building (`harvest-debris.ts`, `world-trees.ts`) ----
+  /** Faceted chips off a struck stone: lit face and shaded underside, arcing to the ground and hopping once. */
+  'stone-chip': {
+    shape: 'facet', count: 4, life: [0.56, 0.72], motion: 'ballistic', speed: [45, 75], spread: 1.1,
+    direction: -Math.PI / 2, gravity: 330, ground: 'bounce', spin: [-6, 6], angle: [0, 3.1], align: 'spin',
+    size: [0.67, 1.29], sizeCurve: 'steady', tones: ['stone'], toneB: 'stone.shade', layer: 1, held: 2, tier: Standing,
+    priority: Priority.Work, cap: 120, fade: 'alpha',
+  },
+  /** Splinters off a chopped trunk. */
+  splinter: {
+    shape: 'splinter', count: 3, life: 0.34, motion: 'ease', travel: 'out', speed: [3, 6.4], spread: 0.5,
+    squash: 0.4, rise: -1.5, align: 'spin', angle: [-0.4, 0.4], size: 1, sizeCurve: 'steady',
+    tones: ['glass.shade', 'wood'], layer: 1, held: 2, tier: Standing, priority: Priority.Work, cap: 60, fade: 'alpha',
+  },
+  /** A loose leaf: shaken from a crown by an axe or caught by a gust, it curls down to the ground. */
+  'shed-leaf': {
+    shape: 'fallenLeaf', count: 1, life: [1.23, 1.66], motion: 'flutter', speed: [8, 25], spread: 0,
+    align: 'spin', size: [0.68, 1.08], sizeCurve: 'blink', tones: ['pine'], toneB: 'pine.shade', layer: 1,
+    held: 3, tier: Standing, priority: Priority.Ambient, cap: 80, fade: 'none',
+  },
+  /** Earth and plaster kicked up by a mallet on a wall or a shovel on a road. */
+  'work-dust': {
+    shape: 'puff', count: 1, life: 0.52, motion: 'ease', travel: 'out', speed: [2, 4.5], spread: 0.3,
+    direction: Math.PI, rise: -4.4, align: 'upright', size: 7, uneven: true, sizeCurve: 'swell', start: 0.36, end: 1.06,
+    tones: ['wild.shade'], layer: 0, held: 3, tier: Standing, priority: Priority.Work, cap: 60, fade: 'alpha',
+  },
+  'work-dust-light': {
+    shape: 'puff', count: 1, life: 0.48, motion: 'ease', travel: 'out', speed: [3, 6], spread: 0.3,
+    direction: Math.PI, rise: -5, offset: 1, align: 'upright', size: 4.6, uneven: true, sizeCurve: 'swell', start: 0.3,
+    end: 1.1, tones: ['sand'], delay: 0.04, layer: 1, held: 3, tier: Standing, priority: Priority.Work, cap: 60,
+    fade: 'alpha',
+  },
+  'work-fleck': {
+    shape: 'fleck', count: 2, life: 0.52, motion: 'ballistic', speed: [14, 22], spread: 1.2,
+    direction: -Math.PI / 2, gravity: 70, ground: 'land', spin: [-4, 4], align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['wild', 'wood.shade'], layer: 2, held: 2, tier: Standing, priority: Priority.Work, cap: 60,
+    fade: 'alpha',
+  },
+  /** The dust where a felled tree meets the ground. */
+  'fell-dust': {
+    shape: 'puff', count: 4, life: 0.75, motion: 'ease', travel: 'out', speed: [5, 9], spread: 0.6, even: true,
+    squash: 0.4, scatter: [6, 1], align: 'upright', size: [2.2, 3.2], uneven: true, sizeCurve: 'swell', start: 0.5, end: 1.7,
+    tones: ['sand.shade'], layer: 0, held: 3, tier: Standing, priority: Priority.Work, cap: 64, fade: 'alpha',
+  },
+  // ---- Resources acquired (`resource-magnet.ts`): the inventory's own icons, in their material's two tones ----
+  /**
+   * A resource drawn in like iron to a magnet: its icon lifts where it lay, hangs a beat, then is pulled along a
+   * slight curve faster and faster and shrinks into whoever takes it. The caller sets its icon, tones, way and arc.
+   */
+  'magnet-pull': {
+    shape: 'iconRock', count: 1, life: 0.62, motion: 'ease', travel: 'magnet', lift: 9, speed: 0, spread: 0,
+    align: 'upright', size: 0.46, least: 12, sizeCurve: 'magnet', tones: ['stone'], toneB: 'stone.shade', layer: 2,
+    held: 2, tier: Standing, priority: Priority.Odin, cap: 120, fade: 'none',
+  },
+  /** The small flat ring where a piece pops into Odin or a builder's hands: two tones, widening and thinning. */
+  'magnet-ring': {
+    shape: 'popRing', count: 1, life: 0.26, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 7,
+    sizeCurve: 'swell', start: 0.45, end: 1.35, tones: ['limewash'], toneB: 'gilt', layer: 2, held: 2, tier: Standing,
+    priority: Priority.Odin, cap: 60, fade: 'alpha',
+  },
+  /** A tree child's one put in at a store: its icon pops up off the door and is gone. */
+  'store-pop': {
+    shape: 'iconRock', count: 1, life: 0.5, motion: 'ease', travel: 'out', speed: 7, spread: 0, direction: -Math.PI / 2,
+    align: 'upright', size: 0.36, least: 10, sizeCurve: 'pop', end: 0.45, tones: ['stone'], toneB: 'stone.shade',
+    layer: 2, held: 2, tier: Standing, priority: Priority.Work, cap: 40, fade: 'shrink',
+  },
+  // ---- Fire and smoke (`hearth-fire.ts`, `building-damage.ts`) ----
+  /** A thin uneven wisp rising from a hearth, leaning with the wind; `scale` sizes it to its fire. */
+  'hearth-smoke': {
+    shape: 'wisp', count: 1, life: 3.8, motion: 'ease', travel: 'linear', speed: 48, spread: 0,
+    direction: -Math.PI / 2, offset: 10, sway: [5, 6, 1], drift: 9, wind: 13, flow: [6, 0.05, 0.6], align: 'upright', size: 1,
+    sizeCurve: 'swell', start: 0.45, end: 1.68, tones: ['ash@160', 'shingle@160'], layer: 0, held: 4, tier: Standing,
+    priority: Priority.Ambient, cap: 120, fade: 'wisp',
+  },
+  /** Embers going up from a fire: small round sparks that cool from flame to ash. */
+  ember: {
+    shape: 'dot', count: 1, life: [0.9, 1.4], motion: 'ease', travel: 'out', speed: [16, 26], spread: 0.5,
+    direction: -Math.PI / 2, scatter: [2.5, 0.5], flow: [6, 0.08, 1.5], wind: 10, align: 'upright', size: [0.5, 0.8],
+    sizeCurve: 'blink', tones: ['glass', 'fire', 'ash'], steps: [0, 0.35, 0.8], layer: 2, held: 3, tier: Standing,
+    priority: Priority.Ambient, cap: 80, fade: 'none',
+  },
+  /** Smoke from a burning roof. */
+  'ruin-smoke': {
+    shape: 'puff', count: 1, life: 4.5, motion: 'ease', travel: 'linear', speed: 20, spread: 0,
+    direction: -Math.PI / 2, drift: 7, align: 'upright', size: 2.8, uneven: true, sizeCurve: 'swell', start: 0.7, end: 2.2,
+    tones: ['ash@60'], layer: 0, held: 4, tier: Standing, priority: Priority.Ambient, cap: 90, fade: 'wisp',
+  },
+  // ---- The world ----
+  /** A golden leaf of the World Tree coming down past the trunk, swinging as a leaf does. */
+  'gold-leaf': {
+    shape: 'lens', count: 1, life: [26, 36], motion: 'ease', travel: 'linear', speed: 1, spread: 0,
+    direction: Math.PI / 2, sway: [26, 9], wind: 40, angle: 0, align: 'upright', size: 14, aspect: 0.64,
+    sizeCurve: 'blink', tones: ['gilt'], layer: 1, held: 4, tier: Standing, priority: Priority.Ambient, cap: 24,
+    fade: 'none',
+  },
+  /** A tree child struck down: a little two-tone puff and specks (`sproutGone`). */
+  'sprout-gone': {
+    shape: 'puff', count: 2, life: 0.4, motion: 'ease', travel: 'out', speed: [3, 6], spread: 2.4,
+    direction: -Math.PI / 2, align: 'upright', size: [3, 4.2], sizeCurve: 'pop', end: 1.3,
+    tones: ['linen', 'linen.shade'], layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'alpha',
+  },
+  'sprout-gone-speck': {
+    shape: 'speck', count: 3, life: 0.35, motion: 'ease', travel: 'out', speed: [7, 11], spread: 3, even: true,
+    squash: 0.7, rise: -3, align: 'upright', size: 0.8, sizeCurve: 'shrink', tones: ['linen'], layer: 2,
+    held: 2, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'none',
+  },
+} satisfies Record<string, Recipe>;
+export type RecipeName = keyof typeof recipes;
+export const recipeNames = Object.keys(recipes) as RecipeName[];

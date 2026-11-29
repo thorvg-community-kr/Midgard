@@ -1,63 +1,64 @@
-"""Bake the tree children: Codex's folk, traced, as data the renderer assembles.
-
-From the repository root: python3 studies/sprouts/bake.py [--preview out.png]
-
-Reads, beside this file and copied from artifacts/art-refactor/vectors/folk: folk-parts.svg (sheet 05, the 22 cut
-parts, unchanged), folk-rig.json (the manifest, trimmed to the keys read here) and folk-puff.svg (the `gone` key of
-sheet 06). Writes packages/native-renderer/src/assets/sprouts.json.
-
-Nothing is drawn here: every outline is Codex's trace, carried by the manifest's own matrices to where its
-standing recipes put it. One person; a style of tree is a haircut and a set of inks; what is worn and held are
-parts of their own, and a make (wood, stone, iron) is two inks for an item's working face.
-
-A part is pieces in paint order. A piece: `ink` (a role of the style: skin, cloth, hair; of the make: work; or a
-palette tone), `fill` (the fill it joins up close), `far` (the fill it joins from the usual zoom outward; absent,
-it is too small to draw there), `lead` (its ink colours that far fill; a held item's `whole` is the one ink it takes
-in a crowd) and its outline cut into chords at two
-finenesses. Coordinates are design units (a person stands 96 tall), x the way it faces, y down, the feet at the
-origin. A leg is written about its hip, an arm about its shoulder, a held item about its grip and the shield about
-its mount, so the renderer only turns and places them.
+# /// script
+# dependencies = ["shapely"]
+# ///
+"""Bake the intact sheet-01 cast, portrait variants, carried gear and loss puff.
+The matching action exposures and intermediate drawings are built by bake-cels.py.
+Regenerate this palette-checked art from the repository root with uv run --script studies/sprouts/bake.py.
 """
 import json
 import math
 import re
-import sys
+import xml.etree.ElementTree as ET
+from lineup import bake_lineup, code_of, colors
+from shapely.geometry import Polygon, box
+from shapely.ops import unary_union
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 output = root / "packages/native-renderer/src/assets/sprouts.json"
-rig = json.loads((here / "folk-rig.json").read_text())
-sheet = (here / "folk-parts.svg").read_text()
+rig = json.loads((here / "pawnfolk-rig.json").read_text())
+sheet = (here / "pawnfolk-parts.svg").read_text()
 palette = json.loads((root / "packages/content/assets/midgard-palette.json").read_text())
-# The ground line and the middle of the two boots in the manifest's design space.
-origin = (44, 96)
 
-# Codex's spot inks are palette tones already; the bake only checks that they still are.
-tones = {}
-for number, ink in rig["inks"].items():
-    if ink["material"] == "paper":
-        continue
-    material, _, tone = ink["material"].partition(".")
-    if palette[material][tone or "lit"] != ink["rgb"]:
-        raise SystemExit(f"ink {number} is no longer the palette's {ink['material']}")
-    tones[int(number)] = material if tone in ("", "lit") else f"{material}.shade"
-# The source inks that stand for a role: the head's and arm's skin, the tunic's cloth, an item's working face.
-SKIN, CLOTH, WORK = (1, 2), (5, 6), (11, 12)
-EYE = 13
-# The engine's kinds of tree, in its order, and Codex's style for each.
-styles = {"greenFir": "fir", "russetFir": "russet", "snowTree": "snow", "snag": "snag"}
-# How a held thing is used: the pose of its work and of its blow.
-uses = {"axe": "swing", "pick": "swing", "hammer": "tap", "club": "swing", "sword": "cut", "spear": "thrust",
-        "bow": "shoot", "maul": "heavy"}
-# The engine's item looks (`ItemSpec.visual`, and `logs` for carried wood) and the part that shows each. A list is
-# by make: the wooden club is the club, a stone or iron mace the maul. The kit has no hoe, shovel, sickle, knife,
-# saw, chisel, can or staff: each takes the nearest silhouette.
-items = {
-    "axe": "axe", "pickaxe": "pick", "hoe": "pick", "shovel": "pick", "hammer": "hammer", "sickle": "hammer",
-    "knife": "hammer", "saw": "hammer", "chisel": "hammer", "wateringCan": "hammer",
-    "sword": "sword", "mace": ["club", "maul", "maul"], "staff": "club", "spear": "spear", "bow": "bow", "logs": "load",
+# Codex's spot inks, as the materials of the palette that carry them (added at the palette's end, exactly).
+hexes = {
+    "folkSkinFair": rig["skin"]["fair"], "folkSkinHoney": rig["skin"]["honey"], "folkSkinCopper": rig["skin"]["copper"],
+    "folkSkinDeep": rig["skin"]["deepBrown"], "folkHairChestnut": rig["hair"]["chestnut"], "folkHairFlax": rig["hair"]["flax"],
+    "folkHairDeep": rig["hair"]["deep"], "folkHairSilver": rig["hair"]["silver"], "folkGreen": rig["treeCloth"]["greenFir"],
+    "folkRusset": rig["treeCloth"]["russetFir"], "folkOat": rig["treeCloth"]["snowTree"], "folkAsh": rig["treeCloth"]["deadSnag"],
+    "folkSlate": ["#758094", "#414453"], "folkLeather": ["#96543e", "#503632"], "folkWood": rig["makes"]["wood"],
+    "folkStone": rig["makes"]["stone"], "folkIron": rig["makes"]["iron"], "folkBoot": ["#763e36", "#503632"],
 }
+rgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+for material, (lit, shade) in hexes.items():
+    if palette.get(material) != {"lit": rgb(lit), "shade": rgb(shade)}:
+        raise SystemExit(f"the palette's {material} is not Codex's {lit} {shade}")
+ink_hex = {i["hex"]: int(n) for n, i in rig["sourceInkIndex"].items()}
+# The roles a person fills, and the fixed ones as their materials. Wood is the haft's own pair, chosen by its inks.
+person_roles = {"skin", "hair", "cloth", "working"}
+# The people of sheets 01 to 03 wear leather leggings and dark boots under the hem, not the kit's slate trousers.
+fixed = {"trousers": "folkLeather", "leather": "folkLeather", "linen": "folkOat", "settlement": "folkRusset"}
+by_pair = {(3, 4): "folkLeather", (13, 3): "folkWood", (10, 11): "folkAsh"}
+
+
+def ink_of(part, path_id):
+    role, tone = rig["parts"][part]["inkRole"][path_id].split(".")
+    pairs = rig["parts"][part]["sourceInkPairs"]
+    if (part == "cap" and role == "leather") or (part == "mail" and role == "working"):
+        # The cap and the body armour take the make's working pair; their wooden make is plain leather (the engine's
+        # wooden armour is leather and hide), never the honey of a wooden haft.
+        return "cap" + (".shade" if tone == "shade" else "")
+    if role in person_roles:
+        return ("work" if role == "working" else role) + (".shade" if tone == "shade" else "")
+    if role == "eye":
+        return "folkSlate.shade"
+    if role == "binding":
+        return "folkLeather.shade"
+    if part == "boot" and role == "leather":
+        return "folkBoot" + (".shade" if tone == "shade" else "")
+    material = fixed.get(role) or by_pair[tuple(pairs[role])]
+    return material + (".shade" if tone == "shade" else "")
 
 
 def parse(d):
@@ -67,26 +68,17 @@ def parse(d):
         v = [float(n) for n in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", args)]
         if op == "M":
             contours.append([v[:2]])
-        else:
+        elif op in "LC":
             step = 2 if op == "L" else 6
             for i in range(0, len(v), step):
                 contours[-1].append(v[i:i + step])
     return contours
 
 
-def paths_of(svg):
-    return {m[1]: parse(m[2]) for m in re.finditer(r'<path id="([^"]+)" fill="[^"]*" d="([^"]*)"', svg)}
-
-
-paths = paths_of(sheet)
-
-
-def carried(contours, m, about):
-    """Contours from a part's source pixels (two a design unit) through an SVG matrix, written about `about`."""
-    a, b, c, d, e, f = m
-    return [[[v for i in range(0, len(p), 2)
-              for v in (a * p[i] / 2 + c * p[i + 1] / 2 + e - about[0], b * p[i] / 2 + d * p[i + 1] / 2 + f - about[1])]
-             for p in contour] for contour in contours]
+groups = {}
+for g in re.finditer(r'<g id="([^"]+)" transform="translate\(([-\d.]+) ([-\d.]+)\)">(.*?)</g>', sheet, re.S):
+    groups[g[1]] = ((float(g[2]), float(g[3])),
+                    [(p[1], parse(p[2])) for p in re.finditer(r'<path id="([^"]+)"[^>]*? d="([^"]*)"', g[4])])
 
 
 def polyline(contour):
@@ -138,221 +130,294 @@ def thin(points, tolerance):
     return [points[i] for i in keep]
 
 
-# ThorVG flattens a curve again whenever its shape moves, so the renderer is given the outlines already cut into
-# chords: `fine` holds up close (a chord strays under a third of a pixel at the nearest zoom), `coarse` is for the
-# usual zoom and wider, where a person is sixteen pixels tall and a chord strays a sixth of a pixel.
-tolerances = {"fine": 0.18, "coarse": 1.0}
-
-
-def piece(ink, fill, contours, far=None):
-    """
-    Several pieces share one fill, and a fill is wound, not even-odd: every outer outline runs one way and a hole
-    in its own path the other, so two overlapping pieces of one fill never cancel.
-    """
-    lines = [polyline(c) for c in contours]
-    wound = []
-    for i, points in enumerate(lines):
-        hole = sum(inside(points[0], other) for j, other in enumerate(lines) if j != i) % 2 == 1
-        if (area(points) < 0) != hole:
-            points = points[::-1]
-        wound.append(points)
-    out = {"ink": ink, "fill": fill}
-    if far:
-        out["far"] = far
-    for name, tolerance in tolerances.items():
-        out[name] = [[round(v, 1) for point in kept for v in point]
-                     for kept in (thin(points, tolerance) for points in wound) if len(kept) >= 3]
-    out["_area"] = sum(abs(area(points)) for points in wound)
+def clip(points, a, b):
+    """The part of a closed outline on the left of the line a -> b (Sutherland-Hodgman)."""
+    side = lambda p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+    out = []
+    for i in range(len(points)):
+        p, q = points[i], points[(i + 1) % len(points)]
+        sp, sq = side(p), side(q)
+        if sp <= 0:
+            out.append(p)
+        if (sp < 0) != (sq < 0):
+            t = sp / (sp - sq)
+            out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
     return out
 
 
-def lead(pieces):
-    """In each far fill, the piece of the largest area gives the colour. Returns the ink of the largest of them all."""
-    for far in {p.get("far") for p in pieces} - {None}:
-        max((p for p in pieces if p.get("far") == far), key=lambda p: p["_area"])["lead"] = True
-    whole = max((p for p in pieces if p.get("far")), key=lambda p: p["_area"], default=None)
+# ThorVG flattens a curve again whenever its shape moves, so outlines go to the renderer already cut into chords:
+# `fine` holds at the nearest zoom (a chord strays a fifth of a pixel at 137 px tall), `middle` from 22 px and
+# `coarse` at the usual zoom, where a person is sixteen pixels and a design unit a sixth of a pixel; `crowd` strays
+# under half a pixel there, for the many.
+tolerances = {"fine": 0.14, "middle": 0.45, "coarse": 1.1, "crowd": 3.0}
+# A crowd's silhouette strays this far (design units, a little under half a pixel at the usual zoom).
+crowd_grain = 2.6
+# Specks the vectoriser left (under about two sheet pixels square) are not art.
+crumb = 0.6
+
+
+def transform(m, x, y):
+    a, b, c, d, e, f = m
+    return a * x + c * y + e, b * x + d * y + f
+
+
+def bearing(a, b):
+    """The bearing of a -> b from straight down, positive toward the way the figure faces."""
+    return math.atan2(b[0] - a[0], b[1] - a[1])
+
+
+def turn(points, about, angle):
+    """Points written about `about`, turned by `angle` (radians, clockwise on screen)."""
+    c, s = math.cos(angle), math.sin(angle)
+    return [(c * (x - about[0]) - s * (y - about[1]), s * (x - about[0]) + c * (y - about[1])) for x, y in points]
+
+
+def bounds(rings):
+    xs = [p[0] for r in rings for p in r]
+    ys = [p[1] for r in rings for p in r]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def piece(ink, lines, solid=False):
+    """
+    Several pieces share one fill and a fill is wound, not even-odd: every outer outline runs one way and a hole
+    in its own path the other, so two overlapping pieces of one fill never cancel.
+    """
+    lines = [l for l in lines if len(l) >= 3 and abs(area(l)) > 0.05]
+    wound = []
+    for i, points in enumerate(lines):
+        hole = sum(inside(points[0], other) for j, other in enumerate(lines) if j != i) % 2 == 1
+        if hole and solid:
+            continue
+        if (area(points) < 0) != hole:
+            points = points[::-1]
+        wound.append(points)
+    size = sum(abs(area(p)) * (-1 if k and sum(inside(p[0], o) for o in wound if o is not p) % 2 else 1) for k, p in enumerate(wound))
+    out = {"ink": ink, "area": round(max(size, 0), 1)}
+    for name, tolerance in tolerances.items():
+        out[name] = [[round(v, 2) for point in kept for v in point]
+                     for kept in (thin(points, tolerance) for points in wound) if len(kept) >= 3 and abs(area(kept)) > 0.05]
+    out["_box"] = bounds(wound) if wound else (0, 0, 0, 0)
+    return out
+
+
+def gather(pieces):
+    """Moves a piece back beside the last piece of its ink when nothing painted between overlaps it."""
+    out = []
     for p in pieces:
-        del p["_area"]
-    return whole and whole["ink"]
+        at = next((i for i in range(len(out) - 1, -1, -1) if out[i]["ink"] == p["ink"]), None)
+        if at is not None and not any(overlap(q["_box"], p["_box"]) for q in out[at + 1:]):
+            out.insert(at + 1, p)
+        else:
+            out.append(p)
+    return out
 
 
-def source(part):
-    """A part's paths in paint order with their source ink numbers."""
-    entry = rig["parts"][part]
-    return [(entry["sourceInkByPathId"][i], paths[i]) for i in entry["pathIds"]]
+# Art is bound in a 96-unit space, with the rest pelvis at (45, 66.5).
+joints = {name: tuple(at) for name, at in rig["joints"].items()}
+joints.update({"neck": (46,35), "shoulder.near": (35.5,42), "shoulder.far": (56,42),
+               "hip.near": (39,66.5), "hip.far": (51,66.5)})
+slots = rig["slots"]
 
 
-def draw(recipe, slot):
-    return next(d for d in rig["standingRecipes"][recipe]["draws"] if d["slot"] == slot)
+def design(slot, part=None):
+    """A part's paths in sheet order, as (ink, outlines in design units at the slot's rest)."""
+    part = part or slots[slot]["part"]
+    (tx, ty), paths = groups[part]
+    m = slots[slot]["restMatrixSheetToDesign"]
+    return [(ink_of(part, pid), [[transform(m, x + tx, y + ty) for x, y in polyline(c)] for c in contours])
+            for pid, contours in paths]
 
 
-def rel(point, about=origin):
-    return [round(point[0] - about[0], 2), round(point[1] - about[1], 2)]
+def sheet_to_design(slot, point):
+    return transform(slots[slot]["restMatrixSheetToDesign"], *point)
 
 
-def turn(matrix):
-    return round(math.atan2(matrix[1], matrix[0]), 4)
+def make_part(slot, about, angle=0.0, part=None, keep=None, solid=False, scale=(1, 1), warp=None, inks=None, add=()):
+    """`warp` moves every point after the part is placed about its joint, `inks` renames a piece's ink, `add` lays
+    further pieces over it, already in the part's frame (ink, outlines)."""
+    placed = []
+    for ink, lines in design(slot, part):
+        lines = [[(x * scale[0], y * scale[1]) for x, y in turn(l, about, angle)] for l in lines]
+        if warp:
+            lines = [[warp(x, y) for x, y in l] for l in lines]
+        if keep:
+            lines = [keep(l) for l in lines]
+        placed.append((inks(ink) if inks else ink, lines))
+    if callable(add):
+        add = add(placed)
+    return bake_part(placed + list(add), solid)
 
 
-def role(number, roles):
-    """A source ink as a role's name, or as its palette tone."""
-    for name, (lit, shade) in roles.items():
-        if number == lit:
-            return name
-        if number == shade:
-            return f"{name}.shade"
-    return tones[number]
+def bake_part(placed, solid=False):
+    pieces = []
+    for ink, lines in placed:
+        made = piece(ink, lines, solid)
+        if made["area"] >= crumb and made["fine"]:
+            pieces.append(made)
+    pieces = gather(pieces)
+    for p in pieces:
+        del p["_box"]
+    return {"pieces": pieces, "crowd": silhouette(pieces)}
 
 
-identity = [1, 0, 0, 1, 0, 0]
-sockets = rig["sockets"]
-bare, armed, guarded = "fir-empty-none-iron", "fir-axe-none-iron", "fir-sword-both-iron-shield"
-arm_pivot = rig["parts"]["arm"]["localPivotDesign"]
-shield_arm = draw(guarded, "near-arm")["matrix"]
+def union_of(placed):
+    """The union of placed pieces' outlines as one shapely shape (holes kept)."""
+    shapes = []
+    for _, lines in placed:
+        for k, ring in enumerate(lines):
+            if len(ring) < 3 or sum(inside(ring[0], o) for j, o in enumerate(lines) if j != k) % 2:
+                continue
+            shapes.append(Polygon(ring, [h for j, h in enumerate(lines) if j != k and len(h) >= 3 and inside(h[0], ring)]).buffer(0))
+    return unary_union(shapes)
+
+
+def rings_of(shape):
+    out = []
+    for poly in getattr(shape, "geoms", [shape]):
+        if poly.is_empty or poly.geom_type != "Polygon":
+            continue
+        out.append(list(poly.exterior.coords)[:-1])
+        out.extend(list(h.coords)[:-1] for h in poly.interiors)
+    return out
+
+
+def silhouette(pieces):
+    """The union of a part's pieces, thinned for a crowd: outer outlines wound one way, holes the other."""
+    shapes = []
+    for p in pieces:
+        rings = [[(r[i], r[i + 1]) for i in range(0, len(r), 2)] for r in p["fine"]]
+        for k, ring in enumerate(rings):
+            if len(ring) < 3 or sum(inside(ring[0], o) for j, o in enumerate(rings) if j != k) % 2:
+                continue
+            shapes.append(Polygon(ring, [h for j, h in enumerate(rings) if j != k and len(h) >= 3 and inside(h[0], ring)]).buffer(0))
+    whole = unary_union(shapes).buffer(0.35).buffer(-0.35).simplify(crowd_grain, preserve_topology=True)
+    out = []
+    for poly in getattr(whole, "geoms", [whole]):
+        if poly.is_empty or poly.area < 2:
+            continue
+        for k, ring in enumerate([poly.exterior, *poly.interiors]):
+            points = list(ring.coords)[:-1]
+            if len(points) < 3 or (k and Polygon(points).area < 4):
+                continue
+            if (area(points) < 0) != (k > 0):
+                points = points[::-1]
+            out.append([round(v, 2) for point in points for v in point])
+    return out
+
+
 baked = {
     "height": rig["units"]["designHeight"],
-    "pivots": {
-        "hips": rel([(sockets["nearHip"][0] + sockets["farHip"][0]) / 2, sockets["nearHip"][1]]),
-        "farHip": rel(sockets["farHip"]), "nearHip": rel(sockets["nearHip"]),
-        "shoulder": rel(sockets["shoulder"]), "farShoulder": rel(sockets["farShoulder"]),
-        # Behind a shield the near arm reaches across: its shoulder as that recipe places it.
-        "shieldShoulder": rel([shield_arm[0] * arm_pivot[0] + shield_arm[2] * arm_pivot[1] + shield_arm[4],
-                               shield_arm[1] * arm_pivot[0] + shield_arm[3] * arm_pivot[1] + shield_arm[5]]),
-        # The hand, about the shoulder of an arm that is not turned; and where the shield is mounted.
-        "hand": rel(rig["parts"]["arm"]["handSocketDesign"], arm_pivot),
-        "shield": rel(sockets["forearm"]),
-    },
-    # How each arm is turned in the standing recipes: hanging, holding an item, and behind the shield.
-    "stance": {
-        "nearRest": turn(draw(bare, "near-arm")["matrix"]), "nearHold": turn(draw(armed, "near-arm")["matrix"]),
-        "nearShield": turn(shield_arm), "farRest": turn(draw(bare, "far-arm")["matrix"]),
-        "farHold": turn(draw(guarded, "far-arm")["matrix"]),
-    },
-    "styles": {},
-    "makes": {name: {"work": tones[make["workingFace"]], "work.shade": tones[make["workingShade"]]}
-              for name, make in rig["makes"].items()},
-    "items": items,
+    "ground": rig["units"]["groundY"],
     "parts": {},
 }
-skin, cloth, work = {"skin": SKIN}, {"cloth": CLOTH}, {"work": WORK}
+parts = baked["parts"]
+baked["cast"] = bake_lineup(parts, parse, polyline, rings_of, bake_part)
+parts["load"] = make_part("load", joints["pelvis"])
+# Plate 02 supplies the helmet actually worn, and plates 03 and 04 the two logs
+# and the quiver that sit behind the shoulder. Only these named groups are in the local source.
+role_cuts = {g.get("id"): g for g in ET.parse(here/"pawnfolk-role-cuts.svg").getroot()}
+def role_cut(group, mask, origin, scale, inks):
+    layers = []
+    for path in role_cuts[group].findall("{*}path"):
+        code = code_of[path.get("fill")]
+        if code not in inks:
+            continue
+        shape = union_of([("",[polyline(c) for c in parse(path.get("d"))])]).intersection(mask)
+        if not shape.is_empty:
+            lines = [[((x-origin[0])*scale,(y-origin[1])*scale) for x,y in ring] for ring in rings_of(shape)]
+            layers.append((inks[code],lines))
+    return layers
 
+for n,person in enumerate(baked["cast"],1):
+    cx,by,w = person["hat"]
+    by -= 3.5
+    paths = design("cap")
+    x0,y0,x1,y1 = bounds([line for _,ls in paths for line in ls])
+    k = w/(x1-x0)
+    parts[f"cap-{n}"] = bake_part([(ink,[[(cx+(x-(x0+x1)/2)*k,by+(y-y1)*k*.85+2) for x,y in line] for line in ls]) for ink,ls in paths])
+    helmet = role_cut("axe-mail",box(20,0,97,48),(59,42),w/68,{"l":"work","s":"work.shade"})
+    parts[f"helmet-{n}"] = bake_part([(ink,[[(x+cx,y+by) for x,y in line] for line in lines]) for ink,lines in helmet])
+log_mask = Polygon([(2,27),(58,27),(62,40),(50,50),(36,68),(32,94),(4,82)])
+quiver_mask = Polygon([(4,46),(51,46),(59,86),(58,108),(52,120),(3,83)])
+parts["logs"] = bake_part(role_cut("carry-near",log_mask,(66,111),.54,{c:colors[c] for c in "pobrux"}))
+parts["quiver"] = bake_part(role_cut("bow-nock",quiver_mask,(90,128),.52,{c:colors[c] for c in "ayobrux"}))
+parts["shield"] = make_part("shield", sheet_to_design("shield", rig["parts"]["shield"]["anchors"]["mount"]), scale=(1.12,1.16))
+# What a hand holds, about its grip with its haft turned to point ahead (angle 0); `support` is where the second
+# hand closes, `tip` its working end. The bow's string is cut away and drawn by the renderer, drawn back or loose.
+items = {}
+for name in ("axe", "pick", "hammer", "club", "sword", "spear", "bow", "arrow", "maul"):
+    anchors = rig["parts"][name]["anchors"]
+    grip = sheet_to_design(name, anchors["grip"])
+    lines = [l for _, ls in design(name) for l in ls]
+    tip = max((p for l in lines for p in l), key=lambda p: math.dist(p, grip))
+    if name == "bow":
+        upper, lower = sheet_to_design(name, anchors["upperStringNock"]), sheet_to_design(name, anchors["lowerStringNock"])
+        axis = math.atan2(upper[1] - lower[1], upper[0] - lower[0])
+    elif "supportGrip" in anchors:
+        support = sheet_to_design(name, anchors["supportGrip"])
+        axis = math.atan2(support[1] - grip[1], support[0] - grip[0])
+    else:
+        axis = math.atan2(tip[1] - grip[1], tip[0] - grip[0])
+    keep = None
+    if name == "bow":
+        # The string runs nock to nock; what lies a little behind the stave's chord on the string's side goes.
+        a, b = turn([lower, upper], grip, -axis)
+        off = 1.2
+        keep = lambda l, a=a, b=b: clip(l, (b[0], b[1] + off), (a[0], a[1] + off))
+    # A spear is held toward its butt, as the fighting sheet holds it, not at the middle where the parts sheet put it.
+    if name == "spear":
+        grip = (grip[0] - math.cos(axis) * 5, grip[1] - math.sin(axis) * 5)
+    scale = (1.55,1) if name == "arrow" else (1.15,1.08) if name in ("axe","pick") else (1,1)
+    parts[name] = make_part(name, grip, -axis, keep=keep, scale=scale)
+    entry = {"tip": [round(v * scale[i],2) for i,v in enumerate(turn([tip],grip,-axis)[0])]}
+    if "supportGrip" in anchors:
+        entry["support"] = [round(v*scale[i],2) for i,v in enumerate(turn([sheet_to_design(name,anchors["supportGrip"])],grip,-axis)[0])]
+    if name == "spear":
+        entry["support"] = [18,0]
+    if name == "bow":
+        entry["nocks"] = [round(v, 2) for p in turn([upper, lower], grip, -axis) for v in p]
+    items[name] = entry
+# The action sheet's woodcutter swings a wedge. Register the blade about the two
+# fists in the follow-through and continue the visible wooden handle through the palms.
+blade = role_cut("axe-follow", box(188,98,230,147), (139,106), .54, {"l":"work", "s":"work.shade"})
+haft = [("folkWood.shade", [polyline(parse("M-8 -2 C2 -3 26 -3 41 -2 L41 2 C20 2 3 3 -8 2 Z")[0])])]
+angle = -math.atan2(13,68)
+head = [(ink,[turn(line,(0,0),angle) for line in lines]) for ink,lines in blade]
+parts["axe"] = bake_part(haft + head)
+points = [p for _,lines in head for line in lines for p in line]
+items["axe"] = {"tip":list(max(points,key=lambda p: math.hypot(*p))), "support":[13,0]}
+baked["items"] = items
+# The little puff where one ends: the `gone-puff` key (sheet 05 is two pixels a design unit), about its foot.
+puff_svg = (here / "pawnfolk-puff.svg").read_text()
+g = re.search(r'translate\(([-\d.]+) ([-\d.]+)\)', puff_svg)
+puff = [(p[2], [[((x + float(g[1])) / 2, (y + float(g[2])) / 2) for x, y in polyline(c)] for c in parse(p[3])])
+        for p in re.finditer(r'<path id="([^"]+)" fill="([^"]*)"[^>]*? d="([^"]*)"', puff_svg)]
+pts = [p for _, ls in puff for l in ls for p in l]
+foot = ((min(p[0] for p in pts) + max(p[0] for p in pts)) / 2, max(p[1] for p in pts))
+tone = {"#e4d5ba": "folkOat", "#aaa094": "folkOat.shade", "#d6a455": "folkWood", "#96543e": "folkWood.shade"}
+parts["puff"] = {"crowd": [], "pieces": [p for p in (piece(tone.get(ink, "folkOat"), [turn(l, foot, 0) for l in ls]) for ink, ls in puff)]}
+for p in parts["puff"]["pieces"]:
+    del p["_box"]
 
-def part(name, pieces, **more):
-    whole = lead(pieces)
-    baked["parts"][name] = {"pieces": pieces, **more}
-    if "use" in more and whole:
-        # In a crowd a held item is one fill in the ink of its largest piece.
-        baked["parts"][name]["whole"] = whole
+# The wardrobe, the inks a person and a make fill their roles with, and the engine's item looks.
+baked["inks"] = {
+    "cloth": ["folkGreen", "folkRusset", "folkSlate", "bark"],
+    "makes": {"wood": "folkWood", "stone": "folkStone", "iron": "folkIron"},
+}
+baked["looks"] = {
+    "axe": "axe", "pickaxe": "pick", "hoe": "pick", "shovel": "pick", "hammer": "hammer", "sickle": "hammer",
+    "knife": "hammer", "saw": "hammer", "chisel": "hammer", "wateringCan": "hammer",
+    "sword": "sword", "mace": ["club", "maul", "maul"], "staff": "club", "spear": "spear", "bow": "bow", "logs": "load",
+}
 
-
-# The two legs about their hips, as the stand turns them: cloth, boot and the cloth's shaded edge. From afar a
-# leg is one dark shape with its boot (the manifest's own fallback, cloth shade into leather): a walker then
-# rewrites one fill, and the tunic never moves with the legs.
-for name, slot, pivot in (("legFar", "far-leg", "farHip"), ("legNear", "near-leg", "nearHip")):
-    matrix = draw(bare, slot)["matrix"]
-    part(name, [piece(role(ink, cloth), {5: "leg", 4: "boot", 6: "leg2"}[ink], carried(contours, matrix, sockets[pivot]),
-                      {5: "legs", 4: "legs"}.get(ink)) for ink, contours in source(slot)])
-    # The boot's dark leads: from afar a leg is one dark shape.
-    for made in baked["parts"][name]["pieces"]:
-        if made.get("far"):
-            made["lead"] = made["ink"] == "leather.shade"
-            if not made["lead"]:
-                del made["lead"]
-# One arm, about its shoulder: lit when it is in front, in the skin's shade when it hangs behind the body.
-arm = [(ink, carried(contours, identity, arm_pivot)) for ink, contours in source("arm")]
-part("arm", [piece(role(ink, skin), "arm" if ink == SKIN[0] else "arm2", contours, "skin" if ink == SKIN[0] else None)
-             for ink, contours in arm])
-part("armBack", [piece("skin.shade", "armBack", contours) for ink, contours in arm])
-part("tunic", [piece(role(ink, cloth), "tunic" if ink == CLOTH[0] else "tunic2", carried(contours, draw(bare, "tunic")["matrix"], origin),
-                     "cloth" if ink == CLOTH[0] else "cloth2") for ink, contours in source("tunic")])
-part("head", [piece("leather.shade" if ink == EYE else role(ink, skin), {1: "skin", 2: "cheek", 13: "eye"}[ink],
-                    carried(contours, draw(bare, "head")["matrix"], origin), "skin" if ink == SKIN[0] else None)
-              for ink, contours in source("head")])
-for style, codex in styles.items():
-    spec = rig["styles"][codex]
-    hair = {"hair": tuple(spec["hairLitShade"])}
-    matrix = draw(f"{codex}-empty-none-iron", spec["hairPart"])["matrix"]
-    part(f"hair.{style}", [piece(role(ink, hair), "hair" if ink == hair["hair"][0] else "hair2", carried(contours, matrix, origin), "hair")
-                           for ink, contours in source(spec["hairPart"])])
-    baked["styles"][style] = {
-        "hair": f"hair.{style}",
-        "inks": {f"{name}{'.shade' if k else ''}": tones[spec[key][k]]
-                 for name, key in (("cloth", "clothLitShade"), ("skin", "skinLitShade"), ("hair", "hairLitShade")) for k in (0, 1)},
-    }
-# Worn on the crown in place of the hair, and over the tunic.
-for name, recipe in (("cap", "fir-cap-none-iron"), ("helmet", "fir-helmet-none-iron")):
-    part(name, [piece(role(ink, work), f"hat.{ink}", carried(contours, draw(recipe, name)["matrix"], origin), "hat")
-                for ink, contours in source(name)])
-part("mail", [piece(role(ink, work), "mail" if ink == WORK[0] else "mail2", carried(contours, draw("fir-mail-none-iron", "mail")["matrix"], origin), "mail")
-              for ink, contours in source("mail")])
-# The load rides the back, behind everything; its binding is too thin to draw from afar.
-part("load", [piece(role(ink, work), f"load.{ink}", carried(contours, draw("fir-load-none-iron", "load")["matrix"], origin),
-                    None if ink in WORK else "load") for ink, contours in source("load")], use="carry")
-# The shield about its mount on the forearm: one colour for the whole settlement, the boss in its make.
-part("shield", [piece(role(ink, work), f"shield.{ink}", carried(contours, identity, rig["parts"]["shield"]["localPivotDesign"]),
-                      None if ink in WORK else "shield") for ink, contours in source("shield")])
-# What a hand holds, about its grip, upright as the stand holds it; `aim` is the way its working end points.
-for name, use in uses.items():
-    grip = rig["parts"][name]["localPivotDesign"]
-    cut = [(ink, carried(contours, identity, grip)) for ink, contours in source(name)]
-    tip = max((point for _, contours in cut for contour in contours for point in polyline(contour)), key=lambda p: math.hypot(*p))
-    part(name, [piece(role(ink, work), f"item.{ink}", contours, "blade" if ink in WORK else "haft") for ink, contours in cut],
-         use=use, aim=round(math.atan2(tip[1], tip[0]), 3), reach=round(math.hypot(*tip), 1))
-# The little puff where one ends: the `gone` key, about the middle of its foot.
-puff = paths_of((here / "folk-puff.svg").read_text())
-points = [p for contours in puff.values() for c in contours for p in polyline(c)]
-foot = ((min(p[0] for p in points) + max(p[0] for p in points)) / 4, max(p[1] for p in points) / 2)
-part("puff", [piece(tones[int(name.rsplit("-", 1)[1])], f"puff.{i}", carried(contours, identity, foot), f"puff.{i}")
-              for i, (name, contours) in enumerate(puff.items())])
-
+# Only exposure times and contact labels are needed to play a drawn action.
+baked["keys"] = {n: {k: key[k] for k in ("phase","cue","lift")} for n,key in rig["keys"].items() if n!="gone-puff"}
+baked["clips"] = {clip: [n for n in names if n in baked["keys"]] for clip,names in rig["clips"].items()}
 output.write_text(json.dumps(baked, separators=(",", ":")) + "\n")
-print({name: len(p["pieces"]) for name, p in baked["parts"].items()}, "bytes:", output.stat().st_size)
-print("stance", baked["stance"], "pivots", baked["pivots"])
-
-if "--preview" in sys.argv:
-    # The stand of each style and a few outfits, assembled as the renderer does, to check the bake by eye.
-    from PIL import Image, ImageDraw
-    k, outfits = 4, [(), ("axe",), ("sword", "shield"), ("bow", "helmet"), ("maul", "mail", "cap"), ("load",)]
-    image = Image.new("RGB", (len(outfits) * 110 * k, 4 * 140 * k), tuple(rig["inks"]["0"]["rgb"]))
-    pen = ImageDraw.Draw(image)
-    pv, st = baked["pivots"], baked["stance"]
-
-    def colour(ink, style, make="iron"):
-        name = baked["styles"][style]["inks"].get(ink) or baked["makes"][make].get(ink) or ink
-        material, _, tone = name.partition(".")
-        return tuple(palette[material][tone or "lit"])
-
-    for r, style in enumerate(baked["styles"]):
-        for c, outfit in enumerate(outfits):
-            ox, oy = (c * 110 + 45) * k, (r * 140 + 125) * k
-
-            def put(name, at=(0, 0), angle=0.0, tone=None):
-                cs, sn = math.cos(angle), math.sin(angle)
-                for p in baked["parts"][name]["pieces"]:
-                    for ring in p["fine"]:
-                        pen.polygon([(ox + (cs * ring[i] - sn * ring[i + 1] + at[0]) * k, oy + (sn * ring[i] + cs * ring[i + 1] + at[1]) * k)
-                                     for i in range(0, len(ring), 2)], fill=colour(tone or p["ink"], style))
-
-            held = next((i for i in outfit if i in uses), None)
-            shield = "shield" in outfit
-            if "load" in outfit:
-                put("load")
-            put("legFar", pv["farHip"])
-            put("legNear", pv["nearHip"])
-            if not shield:
-                put("armBack", pv["farShoulder"], st["farRest"])
-            put("tunic")
-            if "mail" in outfit:
-                put("mail")
-            put("head")
-            put(next((h for h in ("cap", "helmet") if h in outfit), baked["styles"][style]["hair"]))
-            shoulder, angle = (pv["farShoulder"], st["farHold"]) if shield else (pv["shoulder"], st["nearHold"] if held else st["nearRest"])
-            hand = (shoulder[0] + math.cos(angle) * pv["hand"][0] - math.sin(angle) * pv["hand"][1],
-                    shoulder[1] + math.sin(angle) * pv["hand"][0] + math.cos(angle) * pv["hand"][1])
-            if held:
-                put(held, hand)
-            put("arm", shoulder, angle)
-            if shield:
-                put("arm", pv["shieldShoulder"], st["nearShield"])
-                put("shield", pv["shield"])
-    image.save(sys.argv[sys.argv.index("--preview") + 1])
+print("parts", len(parts), "pieces", sum(len(p["pieces"]) for p in parts.values()), "bytes", output.stat().st_size)
+print("items", items)

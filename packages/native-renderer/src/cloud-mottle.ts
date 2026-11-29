@@ -68,14 +68,27 @@ export class CloudMottle {
   layer(): SceneNode {
     return this.scene;
   }
-  update(strength: number, left: number, top: number, driftX: number, driftY: number): void {
+  /** `width` and `height` are the world size of the view: a tile that does not reach it is left out of the scene. */
+  update(
+    strength: number,
+    left: number,
+    top: number,
+    driftX: number,
+    driftY: number,
+    width = Infinity,
+    height = Infinity,
+  ): void {
     this.scene.opacity(Math.trunc(f32(120 * clamp(strength, 0, 1))));
     if (strength <= 0) return;
     const x0 = f32(f32(Math.floor(f32(f32(left - driftX) / 2048)) * 2048) + driftX),
       y0 = f32(f32(Math.floor(f32(f32(top - driftY) / 1024)) * 1024) + driftY);
     for (let row = 0; row < 9; row++)
-      for (let col = 0; col < 5; col++)
-        this.tiles[f32(f32(row * 5) + col)].transform([
+      for (let col = 0; col < 5; col++) {
+        const tile = this.tiles[f32(f32(row * 5) + col)],
+          reaches = f32(x0 + f32(col * 2048)) < left + width && f32(y0 + f32(row * 1024)) < top + height;
+        if ((tile.alpha !== 0) !== reaches) tile.opacity(reaches ? 255 : 0);
+        if (!reaches) continue;
+        tile.transform([
           1,
           0,
           f32(x0 + f32(col * 2048)),
@@ -86,5 +99,6 @@ export class CloudMottle {
           0,
           1,
         ]);
+      }
   }
 }

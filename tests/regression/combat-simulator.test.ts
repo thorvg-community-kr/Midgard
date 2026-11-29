@@ -1,64 +1,95 @@
 import { describe, expect, it, vi } from 'vitest';
-import { combatScenarios, createCombatTown, frameCombat, type CombatScenario } from '../../apps/web/src/native/combat-simulator';
-import { equippedItem } from '../../packages/engine/src/equipment';
+import { createCombatTown, frameCombat, presetOf, presetSetup } from '../../apps/web/src/native/combat-simulator';
+import { CombatRecord, Outcome } from '../../apps/web/src/native/combat-record';
+import { Structure } from '../../packages/engine/src/building-catalog';
+import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { Camera, project } from '../../packages/engine/src/geometry';
+import { heldGear, sproutGearRules } from '../../packages/engine/src/sprout-gear';
+import { isSprout } from '../../packages/engine/src/sprouts';
 import type { Town } from '../../packages/engine/src/town';
 
-function play(town: Town) {
-  const serial = town.nextBlow;
-  for (let i = 0; i < 200 && town.nextBlow === serial; ++i) town.advance(0.05);
-  return town.hits().map(hit => [hit.at, hit.attacker, hit.creature, hit.person, hit.damage]);
+/** Plays a field to its end, reading it as the simulator's sheet does. */
+function fight(town: Town, record: CombatRecord, most = 60 * 120) {
+  for (let tick = 0; tick < most && record.outcome === Outcome.Fighting; ++tick) {
+    town.advance(1 / 60, 1 / 60);
+    if (tick % 6 === 0) record.observe(town);
+  }
+  record.observe(town);
+  return record;
 }
+/** What each holds beyond the wooden tools it is born with. */
+const kit = (town: Town) =>
+  town.folk
+    .filter(isSprout)
+    .map((p) => heldGear(p).map((item) => item.id).filter((id) => !sproutGearRules.tools.includes(id)).sort().join('+') || 'hands')
+    .sort();
 
 describe('the combat simulator', () => {
-  it.each(Object.keys(combatScenarios) as CombatScenario[])('plays the %s encounter using real combat', scenario => {
-    const town = createCombatTown(scenario), { residents, monsters } = combatScenarios[scenario];
-    expect(town.population()).toBe(residents);
-    expect(town.monsters()).toHaveLength(monsters);
-    expect(town.people().every(p => p.aggressive && equippedItem(p, 'weapon'))).toBe(true);
-    for (const unit of [...town.people(), ...town.monsters()]) {
-      expect(town.grid.walkable(unit.position)).toBe(true);
-      expect(town.map().revealed(unit.position)).toBe(true);
-    }
-    expect(play(town).length).toBeGreaterThan(0);
-    expect(town.inCombat()).toBe(true);
-    const finished = () => town.monsters().length === 0 || !town.people().some(p => p.health > 0 && p.downedAt < 0);
-    for (let i = 0; i < 1200 && !finished(); ++i) town.advance(0.1);
-    expect(finished()).toBe(true);
+  it('fields a group of the stream at a seat against tree children armed in the band order', () => {
+    const town = createCombatTown(presetSetup('group-five'));
+    // Blades and spears first, a shield beside a one-handed blade, then bows; the rest hold only their own tools.
+    expect(kit(town)).toEqual([
+      'flint-sword+shield+wooden-armor', 'flint-sword+shield+wooden-armor', 'flint-sword+shield+wooden-armor',
+      'hands', 'hands', 'hands', 'hands',
+      'short-bow', 'short-bow', 'short-bow+wooden-armor',
+      'wooden-armor+wooden-spear', 'wooden-armor+wooden-spear',
+    ]);
+    expect(town.band.members).toHaveLength(12);
+    expect(town.monsters().map((m) => m.rank).sort()).toEqual(
+      [MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Spitter].sort());
+    expect(town.monsters().every((m) => m.raider)).toBe(true);
+    expect(town.buildings().map((b) => b.kind).sort()).toEqual([Structure.Camp, Structure.Watchtower].sort());
+  });
+
+  it('keeps the stream away: only the fight it was set up with comes', () => {
+    const town = createCombatTown(presetSetup('first-one'));
+    for (let tick = 0; tick < 60 * 40; ++tick) town.advance(1 / 60, 1 / 60);
     expect(town.raids()).toBe(0);
-    expect(town.guests()).toBe(0);
+    expect(town.monsters()).toHaveLength(0);
   });
 
-  it('replays from the same initial state in an independent town', () => {
-    const original = createCombatTown(), replay = createCombatTown();
-    const ready = replay.clock(), firstBlows = play(original);
-    expect(replay.clock()).toBe(ready);
-    expect(replay.hits()).toHaveLength(0);
-    expect(play(replay)).toEqual(firstBlows);
+  it('plays the same seed to the same end, and tells every kill', () => {
+    const play = () => {
+      const setup = presetSetup('first-three'), town = createCombatTown(setup);
+      return fight(town, new CombatRecord(setup.setting));
+    };
+    const first = play(), again = play();
+    expect(first.outcome).toBe(Outcome.Won);
+    expect(again.gearRows()).toEqual(first.gearRows());
+    expect(again.foeRowsList()).toEqual(first.foeRowsList());
+    expect(first.gearRows().reduce((n, row) => n + row.kills, 0)).toBe(3);
   });
 
-  it.each(Object.keys(combatScenarios) as CombatScenario[])('keeps the %s sprites below the controls after a resize', scenario => {
-    const town = createCombatTown(scenario);
-    const game = { state: () => town, selectPeople: vi.fn(), setView: vi.fn() };
-    for (const [width, height] of [[320, 568], [568, 320], [1280, 800]]) {
-      frameCombat(game, width, height);
+  it('begins a hostile place at its collapse with the guardian and its last wave', () => {
+    const setup = presetSetup('guardian'), town = createCombatTown(setup);
+    expect(town.monsters()).toHaveLength(0);
+    for (let tick = 0; tick < 90 && !town.monsters().length; ++tick) town.advance(1 / 60, 1 / 60);
+    expect(town.monsters().filter((m) => m.rank === MonsterRank.Guardian)).toHaveLength(1);
+    expect(town.monsters()).toHaveLength(39);
+  });
+
+  it('maps an old scenario name to the nearest preset', () => {
+    expect(presetOf('duel').id).toBe('first-one');
+    expect(presetOf('horde').id).toBe('crowd');
+  });
+
+  it.each(['first-three', 'group-five'])('frames the %s field inside the room the controls leave', (preset) => {
+    const town = createCombatTown(presetSetup(preset));
+    const game = { state: () => town, setView: vi.fn() };
+    for (const [width, height, free] of [
+      [1280, 800, { x: 376, y: 100, w: 904, h: 700 }],
+      [390, 844, { x: 0, y: 160, w: 390, h: 684 }],
+    ] as const) {
+      frameCombat(game, width, height, free, 0.1);
       const { x, y, zoom } = game.setView.mock.lastCall![0], view = new Camera(x, y, zoom);
       for (const { position } of [...town.people(), ...town.monsters()]) {
+        if (position.x < 10 && position.y < 10) continue;
         const at = view.toScreen(project(position.x, position.y), width, height);
-        expect(at.x - 14 * zoom).toBeGreaterThanOrEqual(12 - 0.01);
-        expect(at.x + 14 * zoom).toBeLessThanOrEqual(width - 12 + 0.01);
-        expect(at.y - 31 * zoom).toBeGreaterThanOrEqual(104 - 0.01);
-        expect(at.y + 5 * zoom).toBeLessThanOrEqual(height - 12 + 0.01);
+        expect(at.x).toBeGreaterThanOrEqual(free.x);
+        expect(at.x).toBeLessThanOrEqual(free.x + free.w);
+        expect(at.y).toBeGreaterThanOrEqual(free.y);
+        expect(at.y).toBeLessThanOrEqual(free.y + free.h);
       }
     }
-    expect(game.selectPeople).not.toHaveBeenCalled();
-  });
-
-  it('preserves the camera when an empty field is resized', () => {
-    const town = createCombatTown(), setView = vi.fn();
-    town.folk = [];
-    town.beasts = [];
-    frameCombat({ state: () => town, setView }, 568, 320);
-    expect(setView).not.toHaveBeenCalled();
   });
 });

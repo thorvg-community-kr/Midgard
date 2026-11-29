@@ -46,17 +46,19 @@ try {
       { createNativeServices },
       { BrowserHost },
       { defaultLaunchOptions },
-      { Activity, Calling, Role },
+      { Activity, Calling },
       ,
       { sealable, sealFloors },
       { monsterEntrance },
       { Building },
       { Structure, Resources },
-      { itemCatalog },
+      ,
       localization,
       { freehandRoad },
       { isOdin, firstPeopleDeed },
       { actInReach },
+      { makeSprout, TreeSpecies },
+      { setShare },
     ] = await Promise.all([
       import('/apps/web/src/native/startup-canvas.ts'),
       import('/packages/native-ui/src/index.ts'),
@@ -75,6 +77,8 @@ try {
       import('/packages/engine/src/road-network.ts'),
       import('/packages/engine/src/odin-identity.ts'),
       import('/packages/engine/src/odin-act.ts'),
+      import('/packages/engine/src/sprouts.ts'),
+      import('/packages/engine/src/odin-band.ts'),
     ]);
     (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
     const tvg = await initializeWebCanvas('gl'),
@@ -108,28 +112,14 @@ try {
     const odin = town.folk[0];
     if (!odin) throw new Error('The launched game has no Odin');
     if (!town.told.includes(firstPeopleDeed)) town.told.push(firstPeopleDeed);
-    // The party: one of each fighting calling, armed, at a level that has both skills.
-    const shape = (c) => (c === Calling.Warrior ? 'sword' : c === Calling.Ranger ? 'bow' : c === Calling.Mage ? 'staff' : 'mace');
-    for (const calling of [Calling.Warrior, Calling.Ranger, Calling.Mage, Calling.Cleric, Calling.Bard]) {
-      const p = town.makePerson(Role.Resident, calling, { x: origin.x + 1.5, y: origin.y + 1.5 });
-      p.home = p.village = 0;
-      p.level = 8;
-      p.food = p.rest = p.hydration = 1;
-      const item = itemCatalog
-        .filter((i) => i.category === 'weapon' && i.visual === shape(p.calling) && i.minimumLevel <= p.level)
-        .sort((a, b) => b.attackBonus - a.attackBonus)[0];
-      if (item) {
-        p.inventory[0] = { item: item.id, quantity: 1 };
-        p.equipment.weapon = 1;
-      }
-      town.folk.push(p);
-    }
-    // Settlers for the buildings, and the buildings of the inspectors.
-    while (town.population() < 16) {
-      const p = town.makePerson(Role.Resident, Calling.Settler, { x: origin.x + 0.5, y: origin.y + 0.5 });
-      p.home = p.village = 0;
-      town.folk.push(p);
-    }
+    // The party: one tree child of each fighting kind and a second warrior, born with their kinds' gear.
+    for (const kind of ['warrior', 'archer', 'mage', 'breaker', 'warrior'])
+      makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable({ x: origin.x + 1.5, y: origin.y + 1.5 }), kind);
+    // Five workers beside them, and the buildings of the inspectors.
+    while (town.population() < 11)
+      makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable({ x: origin.x + 0.5, y: origin.y + 0.5 }), 'worker');
+    // Nobody follows until Odin calls.
+    setShare(town, 0);
     const spiral = (kind) => {
       for (let r = 2.5; r < 18; r += 0.5)
         for (let a = 0; a < 32; ++a) {
@@ -203,7 +193,6 @@ try {
         game.selected = -1;
         game.globalCard = -1;
         game.drawerPinned = false;
-        game.rosterOpen = false;
       },
       fighters() {
         return town.folk.filter((p) => p.calling !== Calling.Settler && p.health > 0);
@@ -247,9 +236,18 @@ try {
     await page.mouse.move(at.x, at.y);
     await frames(3, 0.001);
   };
-  // Act takes the thing under the pointer first: the pointer rests on the dock, where it points at nothing.
-  const away = async () =>
-    hover((await controls()).some((c) => c.id === 'odin/rally') ? 'odin/rally' : 'context-dock');
+  // Act takes the thing under the pointer first: the pointer rests on the arc, where it points at nothing.
+  const away = async () => {
+    // A level gained on the way stops the game with its cards: the first is taken, as a player would.
+    for (let i = 0; i < 60 && (await controls()).some((c) => c.id === 'perk-cards'); ++i) {
+      const take = (await controls()).find((c) => c.id === 'perk-cards/card-0/take' && c.enabled);
+      if (take) await page.mouse.click(take.bounds.x + take.bounds.w / 2, take.bounds.y + take.bounds.h / 2);
+      // The cards are dealt on the interface's own clock, the wall clock here.
+      await page.waitForTimeout(50);
+      await frames(2, 0.05);
+    }
+    await hover((await controls()).some((c) => c.id === 'odin/rally') ? 'odin/rally' : 'context-dock');
+  };
   const press = async (key) => {
     await page.keyboard.press(key);
     await frames(3, 0.001);
@@ -261,12 +259,14 @@ try {
     report.shots.push(path);
   };
 
-  // Odin in the settlement: the dock, the quest, then the build menu under B.
+  // Odin in the settlement: the arc, the quest, then the build menu under B.
   await page.evaluate(() => {
     korean.clear();
     korean.game.paused = true;
     korean.stand({ x: korean.town.map().camp().x + 2.5, y: korean.town.map().camp().y + 2.5 });
     korean.game.camera.zoom = 1.5;
+    // The arc beside Odin, as Q shows it.
+    korean.game.arcOpen = true;
   });
   await frames(14);
   await settle();
@@ -278,30 +278,6 @@ try {
   assert(await page.evaluate(() => korean.game.globalCard >= 0), 'B opens the build menu');
   await shot('build-menu');
   await press('b');
-  // Beside a resident the prompt says Meet, and Act opens their unit window.
-  await page.evaluate(() => {
-    korean.clear();
-    const t = korean.town, camp = t.map().camp(), p = korean.settlers[0];
-    // Clear of every building, so the resident is the nearest thing to act on.
-    for (let r = 5; r < 16; r += 0.5) {
-      const at = t.grid.nearestWalkable({ x: camp.x - r, y: camp.y + r * 0.6 });
-      if (t.placed.every((b) => Math.hypot(b.center.x - at.x, b.center.y - at.y) > 5)) {
-        korean.stand(at);
-        break;
-      }
-    }
-    p.position = korean.town.grid.nearestWalkable({ x: korean.odin.position.x + 0.6, y: korean.odin.position.y + 0.3 });
-  });
-  await frames(6);
-  await away();
-  assert.equal(await page.evaluate(() => korean.act()), 'meet');
-  await shot('prompt-meet');
-  await press('e');
-  await frames(8);
-  await settle();
-  assert(await page.evaluate(() => korean.game.rosterOpen), 'Act on a resident opens the unit window');
-  await shot('unit-window');
-
   // The fighters at the dungeon: the rally and its answer, the band's skills, the post.
   await page.evaluate(() => {
     korean.clear();
@@ -310,11 +286,13 @@ try {
   await frames(14);
   await settle();
   await away();
+  // X twice: half of the ten follow, the five born armed first; F calls them.
+  await press('x');
+  await press('x');
   await press('f');
   assert.equal(await page.evaluate(() => korean.town.band.members.length), 5, 'F rallies the fighters');
+  assert(await page.evaluate(() => korean.town.band.members.every((id) => korean.town.person(id).calling !== korean.Calling.Settler)), 'The armed follow first');
   await shot('rally-answer');
-  await hover('odin/skill-0');
-  await shot('band-skill-hover');
   await away();
   await press('g');
   assert(await page.evaluate(() => korean.town.band.posted), 'G posts the band');
@@ -364,37 +342,22 @@ try {
   await frames(2, 0.001);
   await shot('guardian-status');
 
-  // A resident goes down: the auto-pause banner, the Raise prompt and the downed card with its tooltip.
+  // A tree child struck down by the guardian is gone at once: no fall, no raising, no memorial.
   await page.evaluate(() => {
     const t = korean.town,
       g = t.creature(t.sieges[korean.gate].guardian);
     g.windupUntil = -1;
     korean.game.paused = false;
     korean.game.combatHud.autoPause = null;
-    for (const p of korean.fighters()) t.setSkillAuto([p.id], 0, false);
-    t.strikeDown(korean.member(korean.Calling.Bard), 'Killed by the guardian');
+    t.strikeDown(korean.member(korean.Calling.Traveller), 'Killed by the guardian');
   });
   await frames(2);
-  const bard = await page.evaluate(() => korean.member(korean.Calling.Bard).id);
-  await shot('downed-auto-pause');
-  await hover(`downed-${bard}`);
-  await shot('downed-card-tooltip');
-  await away();
-
-  // The bard bleeds out: the memorial.
-  await page.evaluate(() => {
-    const t = korean.town,
-      b = korean.member(korean.Calling.Bard);
-    korean.game.paused = false;
-    korean.game.combatHud.autoPause = null;
-    b.downedAt = Math.max(0, t.clock() - t.bleedOutTotal(b) - 0.5);
-  });
-  for (let i = 0; i < 10 && !(await page.evaluate(() => korean.town.fallen.length > 2)); ++i) await frames(2, 0.1);
+  assert(await page.evaluate(() => !korean.member(korean.Calling.Traveller)), 'A tree child struck down is gone at once');
   await page.evaluate(() => (korean.game.paused = true));
   await frames(2, 0.001);
-  await shot('memorial');
+  await shot('child-lost');
 
-  // The same fight on a phone, in touch mode: the dock by the thumb and the large Act button.
+  // The same fight on a phone, in touch mode: the arc by the thumb and the large Act button.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     document.querySelector('canvas').style.cssText = 'display:block;width:390px;height:844px';
@@ -431,6 +394,7 @@ try {
   });
   await frames(4);
   // The settlement's newer buildings: Odin stands at the door of each, where its panel stays open.
+  let panels = 0;
   for (const [name, kind] of [
     ['altar', 13],
     ['market', 5],
@@ -439,9 +403,11 @@ try {
     ['watchtower', 35],
     ['training-yard', 36],
   ]) {
-    await page.evaluate(
+    // A building of the residents' days that the town can no longer place is left out.
+    const standing = await page.evaluate(
       ([kind, name]) => {
         const b = korean.placed[kind];
+        if (!b) return false;
         korean.clear();
         if (name === 'watchtower') korean.settlers[0].job = b.id;
         if (name === 'market') korean.settlers[3].job = b.id;
@@ -454,24 +420,20 @@ try {
         korean.stand(b.door());
         korean.game.camera.zoom = 1.6;
         korean.game.selectBuilding(b.id);
+        return true;
       },
       [kind, name],
     );
+    if (!standing) continue;
+    ++panels;
     await frames(14);
     await settle();
     await away();
     assert.equal(await page.evaluate((kind) => korean.game.selected === korean.placed[kind].id, kind), true, `The ${name} panel stays open`);
-    if (name === 'market') {
-      const buy = (await controls()).find((c) => c.id.startsWith('market-buy-'));
-      assert(buy, 'market offers are listed');
-      await shot(name);
-      await page.mouse.move(buy.bounds.x + buy.bounds.w / 2, buy.bounds.y + buy.bounds.h / 2);
-      await frames(3, 0.001);
-      await shot('market-hover');
-      continue;
-    }
+    // A market served residents only: it stands inert, its panel without offers.
     await shot(name);
   }
+  assert(panels > 0, 'At least one building panel is shown');
   // Boons: half the gates sealed and the boons beside the gates counter.
   await page.evaluate(() => {
     const t = korean.town;

@@ -134,39 +134,6 @@ export function button(
   return state;
 }
 
-export function checkbox(
-  context: Context,
-  id: string,
-  bounds: Rect,
-  label: string,
-  value: boolean,
-  change: (value: boolean) => void,
-  enabled = true,
-): void {
-  const state = context.control(
-      id,
-      bounds,
-      (event) => {
-        if (activated(event)) change(!value);
-      },
-      enabled,
-    ),
-    t = context.theme();
-  const box = new Rect(bounds.x, bounds.y + (bounds.h - 18) / 2, 18, 18);
-  if (t.frameStyle !== FrameStyle.Carved)
-    context.rect(box, value && enabled ? t.accent : t.surface, 4, state.hovered ? t.accent : t.border);
-  else if (value && enabled) slab(context, box, t.accent, { lip: 2, cut: 3 });
-  else well(context, box, undefined, { rim: state.hovered ? t.accent : undefined });
-  if (value)
-    context.icon(id + '/check', box, Icon.Check, enabled ? t.accentText : t.muted, {
-      ...state,
-      active: value,
-      enabled,
-    });
-  context.text(new Rect(bounds.x + 28, bounds.y, bounds.w - 28, bounds.h), label, enabled ? t.text : t.muted);
-  if (state.focused) context.focusRing(box);
-}
-
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
 function previous(bytes: Uint8Array, cursor: number): number {
@@ -297,4 +264,39 @@ export function textField(
   );
   if (state.focused)
     context.rect(new Rect(content.x + cursorWidth - offset, bounds.y + 9, 1.5, bounds.h - 18), t.accent);
+}
+
+/** Where a scroll area stands: its offset, and the finger's last height while it drags. */
+export interface ScrollState {
+  offset: number;
+  grabbed?: number;
+}
+/**
+ * A vertical scroll area over `content` pixels: the wheel moves it a `notch` a step and a finger's drag moves it with
+ * the finger, also a drag that began on a control inside it. Lay it down before the controls it holds; returns the
+ * offset to draw them at.
+ */
+export function scrollArea(context: Context, id: string, bounds: Rect, content: number, state: ScrollState, notch = 40): number {
+  const most = Math.max(0, content - bounds.h),
+    to = (offset: number) => (state.offset = Math.max(0, Math.min(most, offset)));
+  to(state.offset);
+  context.control(
+    id,
+    bounds,
+    (event) => {
+      if (event.type === EventType.Scroll) to(state.offset - event.y * notch);
+      else if (event.type === EventType.Press) state.grabbed = event.y;
+      else if (event.type === EventType.Drag && state.grabbed !== undefined) {
+        to(state.offset + state.grabbed - event.y);
+        state.grabbed = event.y;
+      } else state.grabbed = undefined;
+    },
+    true,
+    false,
+    true,
+    false,
+    Cursor.Default,
+    true,
+  );
+  return state.offset;
 }

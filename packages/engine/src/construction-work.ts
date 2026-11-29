@@ -12,8 +12,12 @@ import {
 import { distance, point, type Point } from './geometry';
 import { f32 as f } from './numeric';
 import { TownState } from './town-state';
+import { canHarvest } from './harvest-material';
 import { belongsToFaction, sameFaction } from './faction';
 import { deferAutomaticConstruction } from './automatic-work';
+import { isTreeBorn } from './sprout-rules';
+import { isOdin } from './odin-identity';
+import { drawReach, fromPool, notePoolMove, odinAtHand, odinNearer, poolAmount } from './odin-pouch';
 import {
   drawFromPack,
   handoverReach,
@@ -21,8 +25,8 @@ import {
   heldAmount,
   packAmount,
   stowCargo,
-  carriedWeight,
-  carryLimit,
+  packRoom,
+  roomForMore,
   takeHeld,
 } from './carried-resources';
 
@@ -69,6 +73,12 @@ const onTheJob = (other: Person): boolean =>
     Activity.Building,
     Activity.Roadwork,
   ].includes(other.activity);
+/** What the rest of the crew on the job already holds of a product for the site. */
+function coming(town: Town, p: Person, work: Activity, id: number, product: Product): number {
+  let held = 0;
+  for (const other of supplyCrew(town, p, work, id)) if (other.id !== p.id && onTheJob(other)) held += heldAmount(other, product);
+  return held;
+}
 /** What one builder should bring so the crew together covers what the site lacks. */
 function supplyShare(town: Town, p: Person, work: Activity, id: number, product: Product): number {
   const materials = town.constructionMaterials(work, id);
@@ -101,19 +111,56 @@ function receiveHandover(town: Town, p: Person): void {
       p.activity = Activity.Idle;
       p.until = town.time + wait;
     };
-  if (!giver || giver.health <= 0 || giver.inside || !target || heldAmount(giver, p.carriedProduct) <= 0)
+  if (giver && isOdin(giver)) return receiveFromOdin(town, p, giver, target, done);
+  // A mate who has gone indoors or far off is not waited for or followed: the next source is looked for.
+  if (
+    !giver ||
+    giver.health <= 0 ||
+    giver.inside ||
+    distance(giver.position, p.position) > handoverSearch ||
+    !target ||
+    heldAmount(giver, p.carriedProduct) <= 0
+  )
     return done(0);
   if (distance(giver.position, p.position) > handoverReach) {
-    if (!town.walkTo(p, giver.position)) done(1);
+    if (!town.walkTo(p, giver.position)) done(0);
     return;
   }
-  const room = Math.max(1, Math.floor(carryLimit(p) - carriedWeight(p))),
+  const room = Math.max(1, packRoom(p, p.carriedProduct)),
     count = Math.min(target.missing(p.carriedProduct), heldAmount(giver, p.carriedProduct), room);
   const taken = takeHeld(giver, p.carriedProduct, count);
   if (taken > 0) {
     p.carrying += taken;
     p.transfer = { taking: true, at: town.time, toward: { ...giver.position } };
     giver.transfer = { taking: false, at: town.time, toward: { ...p.position } };
+  }
+  done(0);
+}
+/**
+ * Odin hands a builder what its site lacks out of the pool, the stores (the user: "show units receiving from Odin when
+ * they need resources"): within his reach it flies from him into its hands; farther off it walks to him.
+ */
+function receiveFromOdin(
+  town: Town,
+  p: Person,
+  odin: Person,
+  target: ConstructionMaterials | null,
+  done: (wait: number) => void,
+): void {
+  const product = p.carriedProduct;
+  if (!target || target.missing(product) <= 0 || poolAmount(town, product) <= 0 || odinAtHand(town) !== odin) return done(0);
+  if (distance(odin.position, p.position) > drawReach(town)) {
+    const end = p.path.at(-1);
+    if ((!end || distance(end, odin.position) > 1) && !town.walkTo(p, town.grid.nearestWalkable(odin.position))) done(0);
+    return;
+  }
+  const room = Math.max(1, packRoom(p, product)),
+    taken = fromPool(town, product, Math.min(target.missing(product), room));
+  if (taken > 0) {
+    p.carrying += taken;
+    p.path = [];
+    p.transfer = { taking: true, at: town.time, toward: { ...odin.position } };
+    notePoolMove(town, 'give', product, odin.position, taken, p.id);
   }
   done(0);
 }
@@ -221,13 +268,13 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
       if (
         raw &&
         heldAmount(p, product) < supplyShare(this, p, work, id, product) &&
-        carriedWeight(p) + 3 <= carryLimit(p) &&
+        roomForMore(p) &&
         stowCargo(p) &&
         this.startHarvest(p, at, TownState.campReach, product)
       )
         return true;
       // This product is covered: fetch the other raw material on the same outing.
-      if (raw && carriedWeight(p) + 3 <= carryLimit(p)) {
+      if (raw && roomForMore(p)) {
         const other = product === Product.Wood ? Product.Stone : Product.Wood;
         if (
           materials.missing(other) > 0 &&
@@ -244,13 +291,9 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
     }
   }
   if (p.carrying > 0) {
-    // A changed obstacle can invalidate the delivery leg after collection.
-    // Retain the cargo. Roads retry this leg; impossible building jobs yield.
-    if (deferAutomaticConstruction(this, p)) return true;
-    p.activity = Activity.WaitingMaterials;
-    p.path = [];
-    p.until = this.time + 3;
-    return true;
+    // A changed obstacle can invalidate the delivery leg after collection: the builder keeps the cargo and goes to
+    // other work; the site takes it back once the way or the stores allow.
+    return leaveConstruction(this, p, false);
   }
   const road = work === Activity.Roadwork ? this.network.road(id)! : null;
   const progress = road ? (road.paving >= 0 ? road.paving : road.built) : this.building(id)!.progress;
@@ -259,9 +302,8 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
   // supply trips. A builder hammers on what is already delivered only while
   // crew mates are out fetching the rest, or when nothing more can be had.
   const canWork = f(progress + f(0.0001)) < materials.limit();
-  let wanted = Product.None,
-    smallest = 2,
-    outstanding = false;
+  const wanted: { product: Product; share: number }[] = [];
+  let outstanding = false;
   for (const product of constructionProducts) {
     const missing = materials.missing(product);
     if (missing <= 0) continue;
@@ -288,27 +330,42 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
       f(resourceAmount(materials.delivered, product)) /
         Math.max(1, resourceAmount(materials.required, product)),
     );
-    if (share < smallest) {
-      smallest = share;
-      wanted = product;
-    }
+    wanted.push({ product, share });
   }
-  if (wanted === Product.None) {
+  if (!wanted.length) {
     if (!outstanding || canWork) return false;
-    p.activity = Activity.WaitingMaterials;
-    p.path = [];
-    p.until = this.time + 0.75;
-    return true;
+    // Crew mates are bringing the rest and nothing is left to hammer on: this one goes to other work meanwhile.
+    return leaveConstruction(this, p, false);
   }
+  // The scarcest first; a lack that cannot be had now gives way to the next one that can (stone unseen, wood at hand).
+  nativeSort(wanted, (a, b) => a.share < b.share);
+  for (const { product } of wanted) if (supplyConstruction(this, p, work, id, product, at, go)) return true;
+  if (canWork) return false;
+  return leaveConstruction(this, p, true);
+}
+/** Sets `p` out to bring `wanted` to the site: from its pack, a surplus near, a mate's pack, gathering, the stores. */
+function supplyConstruction(
+  town: Town,
+  p: Person,
+  work: Activity,
+  id: number,
+  wanted: Product,
+  at: Point,
+  go: (activity: Activity, target: number, where: Point) => boolean,
+): boolean {
+  const materials = town.constructionMaterials(work, id)!;
   p.carriedProduct = wanted;
   p.giver = -1;
-  const own = drawFromPack(p, wanted, materials.missing(wanted));
+  // Odin's pouch is the stores: what he builds with comes straight out of them, however far the site.
+  const own = isOdin(p)
+    ? fromPool(town, wanted, Math.max(1, materials.missing(wanted) - coming(town, p, work, id, wanted)))
+    : drawFromPack(p, wanted, materials.missing(wanted));
   if (own > 0) {
     p.carrying = own;
     if (go(Activity.DeliveringMaterials, id, at)) return true;
   }
   const reuse: { id: number; at: Point }[] = [];
-  for (const b of this.placed)
+  for (const b of town.placed)
     if (
       !(work === Activity.Building && b.id === id) &&
       sameFaction(b, p) &&
@@ -316,10 +373,10 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
       distance(b.center, at) <= TownState.campReach
     )
       reuse.push({ id: b.id, at: b.door() });
-  for (const lane of this.network.roads())
+  for (const lane of town.network.roads())
     if (
       !(work === Activity.Roadwork && lane.id === id) &&
-      ownConstruction(this, Activity.Roadwork, lane.id, p) &&
+      ownConstruction(town, Activity.Roadwork, lane.id, p) &&
       lane.materials.surplus(wanted) > 0 &&
       distance(lane.workPoint(), at) <= TownState.campReach
     )
@@ -327,17 +384,16 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
   nativeSort(reuse, (a, b) => distance(p.position, a.at) < distance(p.position, b.at));
   for (const source of reuse) if (go(Activity.FetchingMaterials, source.id, source.at)) return true;
   // A neighbour who already carries it hands it over before anyone walks to storage.
-  const givers = this.folk.filter(
+  const givers = town.folk.filter(
     (other) =>
       other.id !== p.id &&
       sameFaction(other, p) &&
       other.health > 0 &&
       !other.inside &&
       other.activity !== Activity.Leaving &&
-      other.activity !== Activity.Expedition &&
       heldAmount(other, wanted) > 0 &&
       distance(other.position, p.position) <= handoverSearch &&
-      !needsOwnCargo(this, other, wanted),
+      !needsOwnCargo(town, other, wanted),
   );
   nativeSort(givers, (a, b) => distance(p.position, a.position) < distance(p.position, b.position));
   for (const giver of givers) {
@@ -345,31 +401,152 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
     if (go(Activity.FetchingMaterials, -1, giver.position)) return true;
     p.giver = -1;
   }
-  if (
-    (wanted === Product.Wood || wanted === Product.Stone) &&
-    this.startHarvest(p, at, TownState.campReach, wanted)
-  )
-    return true;
-  const sources = this.placed.filter(
-    (b) => isSeat(b.kind) && b.built() && sameFaction(b, p) && resourceAmount(this.stock(b.id), wanted) > 0,
+  const sources = town.placed.filter(
+    (b) => isSeat(b.kind) && b.built() && sameFaction(b, p) && resourceAmount(town.stock(b.id), wanted) > 0,
   );
   nativeSort(sources, (a, b) => distance(p.position, a.center) < distance(p.position, b.center));
+  // The stores hold it: from the nearer of Odin and a store. Odin nearer, it is fetched from him before anything is
+  // gathered; a store nearer, the site's own trees and rocks come first, as before, then the store.
+  const odin = odinAtHand(town);
+  if (odin && !isOdin(p) && poolAmount(town, wanted) > 0 && odinNearer(town, p, sources[0]?.door() ?? null)) {
+    p.giver = odin.id;
+    if (go(Activity.FetchingMaterials, -1, town.grid.nearestWalkable(odin.position))) return true;
+    p.giver = -1;
+  }
+  if (
+    (wanted === Product.Wood || wanted === Product.Stone) &&
+    town.startHarvest(p, at, TownState.campReach, wanted)
+  )
+    return true;
   for (const source of sources) if (go(Activity.FetchingMaterials, source.id, source.door())) return true;
   if (
     (wanted === Product.Wood || wanted === Product.Stone) &&
-    this.startHarvest(p, at, f(Math.hypot(f(this.world.width()), f(this.world.height()))), wanted)
+    town.startHarvest(p, at, f(Math.hypot(f(town.world.width()), f(town.world.height()))), wanted)
   )
     return true;
-  if (this.produceConstructionMaterial(p, wanted)) return true;
-  if (this.titleAutoplay && this.seekTitleMaterials(p, wanted)) return true;
-  if (canWork) return false;
-  if (deferAutomaticConstruction(this, p)) return true;
-  p.activity = Activity.WaitingMaterials;
-  p.target = id;
+  if (town.produceConstructionMaterial(p, wanted)) return true;
+  return false;
+}
+/** Nobody stands waiting for materials: the builder leaves the site for automatic work at once (`deferAutomaticConstruction`). */
+function leaveConstruction(town: Town, p: Person, unsourced: boolean): true {
+  if (deferAutomaticConstruction(town, p, unsourced)) return true;
+  p.activity = Activity.Idle;
+  p.target = -1;
   p.path = [];
-  p.until = this.time + 3;
+  p.until = town.time;
   return true;
 }
+/** How far the work on a site can go with what has been delivered, and how far it has gone. Null when it is not a site. */
+function workLeft(town: Town, work: Activity, id: number): { progress: number; limit: number; materials: ConstructionMaterials } | null {
+  const materials = town.constructionMaterials(work, id);
+  if (!materials) return null;
+  if (work === Activity.Roadwork) {
+    const road = town.network.road(id)!;
+    return { progress: road.paving >= 0 ? road.paving : road.built, limit: materials.limit(), materials };
+  }
+  const place = town.building(id)!;
+  // A repair needs no materials of its own.
+  return { progress: place.built() ? 0 : place.progress, limit: place.built() ? 1 : materials.limit(), materials };
+}
+/** What one tick has found out about a site, so that every free unit asking in the same tick costs nothing more. */
+const siteLooks = new WeakMap<
+  Town,
+  { at: number; changes: bigint; work: Map<string, boolean>; supplied: Map<string, boolean>; source: Map<string, boolean> }
+>();
+function siteLook(town: Town, which: 'work' | 'supplied' | 'source', work: Activity, id: number, look: () => boolean): boolean {
+  let memo = siteLooks.get(town);
+  // A delivery counts as a change, so what was found out before it in the same tick is asked again.
+  if (!memo || memo.at !== town.time || memo.changes !== town.changes)
+    siteLooks.set(town, (memo = { at: town.time, changes: town.changes, work: new Map(), supplied: new Map(), source: new Map() }));
+  const key = `${work}:${id}`,
+    known = memo[which].get(key);
+  if (known !== undefined) return known;
+  const found = look();
+  memo[which].set(key, found);
+  return found;
+}
+const hammerWork = (left: { progress: number; limit: number }): boolean => f(left.progress + f(0.0001)) < left.limit;
+/**
+ * True when `p` would reach the site with nothing to build with: nothing delivered is left to work on, it holds none of
+ * what the site lacks, and no tree stands in the way to clear. Such a unit sets out for the material first.
+ */
+export function emptyHanded(town: Town, p: Person, work: Activity, id: number): boolean {
+  const left = workLeft(town, work, id);
+  if (!left || left.limit >= 1 || hammerWork(left)) return false;
+  for (const product of constructionProducts) if (left.materials.missing(product) > 0 && heldAmount(p, product) > 0) return false;
+  return town.constructionTree(p, work, id) < 0;
+}
+/** True when a site has something for one more builder: work on what was delivered, or a lack nobody on it carries. */
+export function siteHasWork(town: Town, work: Activity, id: number): boolean {
+  return siteLook(town, 'work', work, id, () => {
+    const left = workLeft(town, work, id);
+    if (!left || left.limit >= 1 || hammerWork(left)) return true;
+    const road = work === Activity.Roadwork;
+    for (const product of constructionProducts) {
+      const missing = left.materials.missing(product);
+      if (missing <= 0) continue;
+      let coming = 0;
+      for (const other of town.folk)
+        if (
+          other.health > 0 &&
+          onTheJob(other) &&
+          ((other.task === work && other.taskSite === id) || (other.supplyTarget === id && other.supplyRoad === road))
+        )
+          coming += heldAmount(other, product);
+      if (missing > coming) return true;
+    }
+    return false;
+  });
+}
+/**
+ * True when what a site lacks can be had now without gathering: work on what was delivered, a seat's stores, or the
+ * pack of someone near who is not bringing it already.
+ */
+export function siteStocked(town: Town, work: Activity, id: number): boolean {
+  return siteLook(town, 'supplied', work, id, () => {
+    const left = workLeft(town, work, id);
+    if (!left || hammerWork(left)) return true;
+    const owner = constructionOwner(town, work, id);
+    if (!owner) return true;
+    const at = town.constructionPoint(work, id),
+      road = work === Activity.Roadwork;
+    for (const product of constructionProducts) {
+      if (left.materials.missing(product) <= 0) continue;
+      for (const b of town.placed)
+        if (isSeat(b.kind) && b.built() && sameFaction(b, owner) && resourceAmount(town.stock(b.id), product) > 0) return true;
+      for (const other of town.folk)
+        if (
+          other.health > 0 &&
+          !other.inside &&
+          sameFaction(other, owner) &&
+          !(other.supplyTarget === id && other.supplyRoad === road) &&
+          heldAmount(other, product) > 0 &&
+          distance(other.position, at) <= handoverSearch &&
+          !needsOwnCargo(town, other, product)
+        )
+          return true;
+    }
+    return false;
+  });
+}
+/** True when a tree or rock of what the site lacks is in sight near it and nobody works it; `person` must be able to work it. */
+export function siteSourceInSight(town: Town, work: Activity, id: number, person?: Person): boolean {
+  const materials = town.constructionMaterials(work, id);
+  if (!materials) return false;
+  for (const product of [Product.Wood, Product.Stone])
+    if (
+      materials.missing(product) > 0 &&
+      (!person || canHarvest(person, product)) &&
+      siteLook(town, 'source', work, id * 8 + product, () =>
+        town.resourceNearby(town.constructionPoint(work, id), TownState.campReach, product, true),
+      )
+    )
+      return true;
+  return false;
+}
+/** What a site lacks can be had now: stocked (`siteStocked`) or a source in sight (`siteSourceInSight`). */
+export const siteSupplied = (town: Town, work: Activity, id: number, person?: Person): boolean =>
+  siteStocked(town, work, id) || siteSourceInSight(town, work, id, person);
 export function collectConstructionSurplus(this: Town, p: Person, work: Activity, id: number): boolean {
   if (!belongsToFaction(p, this.controlFaction) || !ownConstruction(this, work, id, p)) return false;
   const materials = this.constructionMaterials(work, id);
@@ -413,7 +590,8 @@ export function fetchConstructionMaterials(this: Town, p: Person): void {
   // A Camp can supply its own maintenance batch from its treasury. Same-site
   // surplus collection applies only when that site's material need is already met.
   if (source === target && source && wanted === 0) wanted = source.surplus(p.carriedProduct);
-  const load = Math.max(3, Math.floor(carryLimit(p) - carriedWeight(p)));
+  // A tree child brings its one; a resident of a test fills what its back takes, three at the least.
+  const load = isTreeBorn(p) ? Math.max(1, packRoom(p, p.carriedProduct)) : Math.max(3, packRoom(p, p.carriedProduct));
   let count = 0;
   if (source && source.surplus(p.carriedProduct) > 0) {
     count = Math.min(load, wanted, source.surplus(p.carriedProduct));
@@ -425,7 +603,8 @@ export function fetchConstructionMaterials(this: Town, p: Person): void {
   p.carrying += count;
   if (count > 0) p.transfer = { taking: true, at: this.time };
   p.activity = Activity.Idle;
-  p.until = this.time + (count ? 0 : 3);
+  // Taken by another on the way: the next source is looked for at once, not after standing at the empty store.
+  p.until = this.time;
 }
 export function deliverConstructionMaterials(this: Town, p: Person): void {
   if (!belongsToFaction(p, this.controlFaction)) return;

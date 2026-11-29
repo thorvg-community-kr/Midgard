@@ -18,7 +18,7 @@ function settlement(): Town {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Cave', kind: DungeonKind.Cave, origin: { x: 38, y: 38 }, discovered: true }];
   map.reveal(24, 24, 100);
-  const town = new Town(map, 48, false);
+  const town = new Town(map, 48);
   town.placed.push(new Building(0, Structure.Camp, point(12, 12), 0, 0));
   town.nextId = 1;
   town.migrateSettlements();
@@ -28,7 +28,7 @@ function settlement(): Town {
   return town;
 }
 const version = (save: string) => Number.parseInt(save.slice(17, 19), 16);
-const load = (save: string) => decodeTown(save, (map) => new Town(map, 48, false, true));
+const load = (save: string) => decodeTown(save, (map) => new Town(map, 48, true));
 
 describe('what the player has already been told', () => {
   it('is kept across a save, so a first-time explanation does not come back after a load', () => {

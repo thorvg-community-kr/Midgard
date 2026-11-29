@@ -12,21 +12,25 @@ import type { Climate } from '../../engine/src/climate';
 import { Rect } from '../../native-ui/src/types';
 import { identity, SceneNode, ShapeNode } from './paint';
 import { depositPaint } from './mining-stone';
-import { TreeBatch, TreeKind, treeAt, type Tree } from './tree-painter';
+import { TreeBatch, TreeKind, treeAt, treeCrown, type Tree } from './tree-painter';
 import { mix } from './vector-paint';
-import { registerLeafCrown } from './wind-leaves';
-import { formationAt, insideSkullBed, limestone, outcropShapes, skullSite, skullWidth } from './first-land-scenery';
+import { leafColors, registerLeafCrown } from './wind-leaves';
+import { toneOf } from './particles/particle-tones';
+import { burstAt } from './particles/particle-emitters';
+import { formationAt, insideSkullBed, limestone, outcropShapes, skullSite } from './first-land-scenery';
 import { PeakBatch, peakAt } from './mountain-peaks';
-import { WorldRendererState } from './world-renderer-state';
+import { WorldRendererState, builds } from './world-renderer-state';
 import { registerDepth, viewRect } from './world-depth';
 import { registerPick } from './world-pick-registry';
 import { distantSceneryZoom, fullyRemembered, registerScenery } from './scenery-batches';
 import type { WorldObjectRef } from './world-picking-types';
 import { registerResourceHit, setResourceWind } from './resource-hit';
+import { castRow, moundShadow, peakShadow, shadowRules, treeShadow, type Caster } from './cast-shadows';
+import { Curves } from './outline-curves';
 const canopyBases = new WeakMap<SceneNode, number>();
 export const sprouting = (s: WorldRendererState, cell: number, index: number): boolean =>
   s.growingTrees.some((tree) => tree.cell === cell && tree.index === index);
-function shapesBounds(shapes: readonly ShapeNode[], padding = 10): Rect {
+export function shapesBounds(shapes: readonly ShapeNode[], padding = 10): Rect {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -65,7 +69,14 @@ export function buildTreeRow(
   const trees = s.rowTrees[row];
   trees.remove();
   s.rowCanopies[row] = [];
-  const bounds: Rect[] = [];
+  const bounds: Rect[] = [],
+    casters: Caster[] = [];
+  // A rock, an outcrop or a bed of stone: a low mound as wide as it is drawn.
+  const mound = (at: Point, shapes: readonly ShapeNode[], tall: number) => {
+    const body = shapesBounds(shapes, 0),
+      foot = project(at.x, at.y);
+    casters.push(moundShadow({ x: body.x + body.w / 2, y: foot.y }, body.w * 0.46, body.w * 0.18, body.h * tall));
+  };
   const append = (
     at: Point,
     key: string,
@@ -101,45 +112,52 @@ export function buildTreeRow(
   for (let x = Math.max(0, row - map.height() + 1); x <= Math.min(row, map.width() - 1); x++) {
     const y = row - x,
       tile = map.at(x, y);
+    if (!builds(s, x, y)) continue;
     for (let i = 0; i < tile.trees; i++) {
       if (sprouting(s, y * map.width() + x, i)) continue;
       const tree = treeAt(map, x, y, i),
         batch = new TreeBatch(climate, tree.shoreLife);
       batch.add(tree);
+      casters.push(treeShadow(tree));
       append(tree.foot, `tree:${x}:${y}:${i}`, batch.finish(project(tree.foot.x, tree.foot.y).y), tree, {
         kind: 'tree',
         id: y * map.width() + x,
         instanceIndex: i,
       });
     }
-    const base = skull && Math.floor(skull.x) === x && Math.floor(skull.y) === y;
     const offsetX = skull ? (x - y - skull.x + skull.y) * 32 : 0;
     const offsetY = skull ? (x + y + 1 - skull.x - skull.y) * 16 : 0;
     const inCranium = skull && insideSkullBed(offsetX, offsetY);
-    if (base) append(skull, 'fossil:skull', outcropShapes('skull', skull, skullWidth, false));
     const peak = inCranium ? undefined : peakAt(map, x, y);
     const form = inCranium ? 'buried' : formationAt(map, x, y, peak);
     if (form === 'limestone' && peak) {
       const west = peak.foot.x / map.width() - peak.foot.y / map.height() > -.06;
-      append(peak.foot, `bed:${x}:${y}`, limestone(peak, west));
+      const bed = limestone(peak, west);
+      mound(peak.foot, bed, 0.6);
+      append(peak.foot, `bed:${x}:${y}`, bed);
     } else if (form === 'ice' || form === 'vent' || form === 'rib') {
       const foot = peak?.foot ?? point(x + .5, y + .5);
       const west = foot.x / map.width() - foot.y / map.height() > -.06;
       let width = (form === 'vent' ? 68 : form === 'ice' ? 90 : 116) * (.82 + .35 * hash01(map.seed(), x, y, 911));
       if (form === 'rib' && peak?.summit) width = Math.min(2 * peak.half, peak.height * 1.42);
       const flip = form === 'rib' ? west : hash01(map.seed(), x, y, 912) < .5;
-      append(foot, `outcrop:${x}:${y}`, outcropShapes(form, foot, width, flip));
+      const outcrop = outcropShapes(form, foot, width, flip);
+      mound(foot, outcrop, 0.6);
+      append(foot, `outcrop:${x}:${y}`, outcrop);
     } else if (peak && form !== 'buried') {
       const batch = new PeakBatch(climate);
       batch.add(peak);
+      casters.push(peakShadow(peak));
       append(peak.foot, `peak:${x}:${y}`, batch.finish(project(peak.foot.x, peak.foot.y).y));
     }
     if (mining.deposit(map, x, y)) {
       const foot = mining.position(x, y), product = harvestProduct(map, x, y, true),
         shapes = depositPaint(product, project(foot.x, foot.y), map, x, y);
+      mound(foot, shapes, 0.8);
       append(foot, `stone:${x}:${y}`, shapes, undefined, { kind: 'rock', id: y * map.width() + x });
     }
   }
+  castRow(s.castShadows, row, 'scenery', casters);
   if (!bounds.length) {
     s.treeBounds[row] = new Rect();
     return;
@@ -320,6 +338,8 @@ interface WakingTree {
   body: SceneNode;
   /** The bare earth at the foot: flat on the ground, under every unit. */
   earth: ShapeNode;
+  /** Its shadow, drawn down with it. */
+  shadow: ShapeNode | null;
   pivot: Point;
   row: number;
   at: number;
@@ -364,7 +384,32 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   s.rows[row].add(paint);
   const earth = new ShapeNode().appendCircle(pivot.x, pivot.y, 7.5 * tree.size + 3, 3 * tree.size + 1.3).fill(...palette.soil.shade);
   s.combatGround.add(earth);
-  making.trees.push({ paint, body, earth, pivot, row, at: event.at });
+  // Its own shadow stands in for the row's, which went with the tree, and fades as it draws down.
+  const light = s.castShadows.light;
+  let shadow: ShapeNode | null = null;
+  if (light) {
+    const curves = new Curves(),
+      [r, g, b] = shadowRules.ink;
+    treeShadow(tree).cast(curves, light);
+    shadow = new ShapeNode().fill(r, g, b, 255).curved(curves);
+    s.shadows.add(shadow);
+  }
+  making.trees.push({ paint, body, earth, shadow, pivot, row, at: event.at });
+  // A few of its leaves come down from where its crown was, and a curl of earth at its foot.
+  const crown = treeCrown(tree),
+    climate = town.climate(),
+    seed = Number(BigInt.asUintN(32, event.serial));
+  if (tree.kind !== TreeKind.Snag)
+    for (let i = 0; i < 4; i++) {
+      const u = (salt: number) => hash01(seed, event.cell, i, salt),
+        colors = leafColors(tree.kind === TreeKind.SnowySpruce ? 0 : climate.autumn, u(1), tree.shoreLife);
+      burstAt(s, town, 'shed-leaf', {
+        foot: tree.foot, dx: (u(2) - 0.5) * crown.halfWidth * 1.2, dy: -5 * tree.size - crown.height * (0.3 + 0.5 * u(3)), angle: 0,
+        seed: seed + i, at: event.at + 0.04 * i, ground: pivot.y + 1 + 2 * u(4), tones: [toneOf(colors.face)], toneB: toneOf(colors.fold),
+        change: { speed: (u(5) - 0.5) * 16, life: 0.6 + 0.25 * u(6), size: 0.7 + 0.3 * u(7) },
+      });
+    }
+  burstAt(s, town, 'work-dust', { foot: tree.foot, seed, at: event.at + makingTiming.down * 0.6, tones: [toneOf(palette.soil.lit)], change: { rise: -2, size: 5 } });
 }
 function updateMaking(s: WorldRendererState, town: Town): void {
   const making = makings.get(s)?.town === town ? makings.get(s)! : null,
@@ -378,6 +423,7 @@ function updateMaking(s: WorldRendererState, town: Town): void {
     if (age >= whole || age < 0 || !s.rows[tree.row]) {
       s.rows[tree.row]?.remove(tree.paint);
       s.combatGround.remove(tree.earth);
+      if (tree.shadow) s.shadows.remove(tree.shadow);
       return false;
     }
     // The tree draws down into its foot, faster as it goes, and is gone when its caps have landed.
@@ -388,7 +434,12 @@ function updateMaking(s: WorldRendererState, town: Town): void {
       p = tree.pivot;
     if (t >= 1) {
       if (tree.paint.alpha) tree.paint.opacity(0);
-    } else tree.body.transform([wide, 0, p.x * (1 - wide), 0, tall, p.y * (1 - tall), 0, 0, 1]);
+      if (tree.shadow?.alpha) tree.shadow.opacity(0);
+    } else {
+      tree.body.transform([wide, 0, p.x * (1 - wide), 0, tall, p.y * (1 - tall), 0, 0, 1]);
+      // The shadow shortens with the tree and fades out.
+      tree.shadow?.transform([tall, 0, p.x * (1 - tall), 0, wide, p.y * (1 - wide), 0, 0, 1]).opacity(Math.round(255 * (1 - e)));
+    }
     // The earth it stood in closes while the children stand up and hop.
     const close = 1 - clamp((age - makingTiming.down) / (whole - makingTiming.down), 0, 1);
     tree.earth.transform([close, 0, p.x * (1 - close), 0, close, p.y * (1 - close), 0, 0, 1]);
@@ -466,16 +517,9 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
       standing = shapesBounds(shapes),
       reach = f32(pivot.y - standing.y);
     for (const shape of shapes) body.add(shape);
-    const dust = new ShapeNode();
-    for (let i = 0; i < 6; i++)
-      dust.appendCircle(
-        f32(pivot.x + f32(f32(i - f32(2.5)) * 2)),
-        f32(f32(pivot.y - 1) - (i % 3)),
-        f32(1.2),
-        f32(0.65),
-      );
-    dust.fill(...palette.sand.shade).opacity(0);
-    paint.add(body).add(dust);
+    paint.add(body);
+    // Dust where the trunk meets the ground, from a little before the crown lands.
+    burstAt(s, town, 'fell-dust', { foot: tree.foot, seed: Number(BigInt.asUintN(32, event.serial)), at: event.at + treeFallTiming.duration * 0.45, change: { life: [0.4, 0.5] } });
     const row = clamp(f32(x + y), 0, f32(s.rows.length - 1));
     // The whole arc of the fall: a tree's height to either side of its foot.
     registerDepth(
@@ -486,7 +530,7 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
     );
     s.rows[row].add(paint);
     const worker = project(event.worker.x, event.worker.y);
-    s.fallingTrees.push({ paint, body, dust, pivot, row, at: event.at, side: pivot.x < worker.x ? -1 : 1 });
+    s.fallingTrees.push({ paint, body, pivot, row, at: event.at, side: pivot.x < worker.x ? -1 : 1 });
   }
   for (const tree of s.fallingTrees) {
     const t = f32(clamp((now - tree.at) / treeFallTiming.duration, 0, 1)),
@@ -508,9 +552,5 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
       1,
     ]);
     tree.paint.opacity(Math.trunc(f32(255 * clamp(f32(f32(1 - t) / f32(0.18)), 0, 1))));
-    const puff = clamp(f32(f32(t - f32(0.45)) / f32(0.55)), 0, 1),
-      scale = f32(f32(0.4) + f32(f32(1.1) * puff));
-    tree.dust.transform([scale, 0, f32(p.x * f32(1 - scale)), 0, scale, f32(p.y * f32(1 - scale)), 0, 0, 1]);
-    tree.dust.opacity(Math.trunc(f32(140 * f32(Math.sin(f32(puff * f32(3.14159265)))))));
   }  updateMaking(s, town);
 }

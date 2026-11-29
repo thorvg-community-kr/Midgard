@@ -1,4 +1,3 @@
-import { CropStage } from '../../packages/engine/src/farm-work';
 import { beforeAll, afterAll, expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
@@ -14,22 +13,10 @@ import { constructionIcon } from '../../packages/native-renderer/src/constructio
 import { buildingIcon } from '../../packages/native-renderer/src/building-icon';
 import { damagePaint, updateBuildingDamage } from '../../packages/native-renderer/src/building-damage';
 import { riseAnimation, structureModel } from '../../packages/native-renderer/src/building-assets';
-import { showEquipment } from '../../packages/native-renderer/src/person-equipment';
-import { PersonParts, personSprite } from '../../packages/native-renderer/src/world-sprites';
-import {
-  clearWorkProps,
-  animateFieldWork,
-  animateProcessingWork,
-} from '../../packages/native-renderer/src/work-motion';
-import { moveAgents } from '../../packages/native-renderer/src/world-people';
-import { animateAction, workPose } from '../../packages/native-renderer/src/action-motion';
-import { Person, Role, Race, Calling, Activity, TreeWorkKind } from '../../packages/engine/src/person';
-import { Structure, Product, structureSpec } from '../../packages/engine/src/building-catalog';
+import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
 import { Tool, toolStructure } from '../../packages/engine/src/game-tools';
-import { Building, Season } from '../../packages/engine/src/town-models';
+import { Building } from '../../packages/engine/src/town-models';
 import { point } from '../../packages/engine/src/geometry';
-import { Traffic } from '../../packages/engine/src/traffic';
-import { harvestTiming, harvestDuration, harvestSwingPeriod, hammerTiming, workElapsed } from '../../packages/engine/src/work-timing';
 import type { Town } from '../../packages/engine/src/town';
 class Pixels {
   constructor(
@@ -93,11 +80,6 @@ function surface(width: number, height: number) {
       canvas.destroy();
     },
   };
-}
-function equipTool(person: Person, item: string, slot: 'tool1' | 'tool2' = 'tool1'): void {
-  const index = slot === 'tool1' ? 0 : 1;
-  person.inventory[index] = { item, quantity: 1 };
-  person.equipment[slot] = index + 1;
 }
 const flatten = (p: PaintNode): PaintNode[] => [
   p,
@@ -189,33 +171,6 @@ it('adds exposed-surface cracks, missing material, rubble and critical smoke, an
     for (const b of buildings) expect(damagePaint(s, b).children).toHaveLength(0);
   } finally {
     s.adapter.dispose();
-    view.dispose();
-  }
-});
-it('renders field tilling/watering and saw/chisel work as distinct articulated motions', () => {
-  const view = surface(640, 640);
-  try {
-    ['hoe', 'wateringCan', 'saw', 'hammer'].forEach((tool, row) =>
-      [0.1, 0.35, 0.6, 0.9].forEach((time, col) => {
-        const p = new Person(row, 'Worker', Role.Resident, Calling.Settler, Race.Human, 499096, point()),
-          parts = new PersonParts(),
-          sprite = personSprite(p, parts);
-        showEquipment(parts, tool as any);
-        clearWorkProps(parts);
-        if (row < 2) animateFieldWork(parts, row === 1, time);
-        else animateProcessingWork(parts, row === 2, time);
-        expect(parts.arms[1].hand!.children).toContain(
-          parts[tool as 'hoe' | 'wateringCan' | 'saw' | 'hammer'],
-        );
-        sprite.transform([4, 0, col * 160 + 48, 0, 4, row * 160 + 130, 0, 0, 1]);
-        view.root.add(sprite);
-        if (row === 1) expect(parts.waterDrops!.children.some((drop) => drop.alpha > 0)).toBe(true);
-        if (row === 3) expect(parts.chisel!.alpha).toBe(255);
-      }),
-    );
-    view.draw();
-    view.capture('work-motion');
-  } finally {
     view.dispose();
   }
 });

@@ -31,7 +31,7 @@ function arm(p: Person, gear: Gear) {
 }
 
 function assault(map: WorldMap, tier: number, gear: Gear, size?: number, level?: number) {
-  const town = new Town(map, 176, false), camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
+  const town = new Town(map, 176), camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
   camp.village = 0;
   town.placed.push(camp);
   town.nextId = 1;

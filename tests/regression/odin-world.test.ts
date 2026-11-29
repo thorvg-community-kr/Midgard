@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createFirstPeople,
-  newOdinTown,
-  odinOf,
-  steerOdin,
-  walkOdin,
-} from '../../packages/engine/src/odin-player';
+import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
 import { bandAttack } from '../../packages/engine/src/odin-band';
-import { firstPeopleDeed } from '../../packages/engine/src/odin-identity';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { Terrain, isWater, unsafeGround, Layer, DungeonKind } from '../../packages/engine/src/world-types';
 import { WorldMap } from '../../packages/engine/src/world-map';
@@ -15,14 +8,14 @@ import { encodeTown } from '../../packages/engine/src/save-game';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { gateSealed, Saga, sagaState, sealable } from '../../packages/engine/src/gate-seals';
 import { purifyDungeon, landRenewal } from '../../packages/engine/src/purified-land';
-import { Activity, Calling, Race, Role } from '../../packages/engine/src/person';
+import { Activity, Calling, Role } from '../../packages/engine/src/person';
 import { Product, Structure } from '../../packages/engine/src/building-catalog';
 import { heldAmount } from '../../packages/engine/src/carried-resources';
+import { loadsOnGround } from '../../packages/engine/src/ground-loads';
 import { harvestProduct } from '../../packages/engine/src/harvest-material';
 import { deposit } from '../../packages/engine/src/mining';
-import { roadShovel, workItem } from '../../packages/engine/src/equipment';
+import { roadShovel } from '../../packages/engine/src/equipment';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
-import { Building } from '../../packages/engine/src/town-models';
 import { monsterEntrance } from '../../packages/engine/src/town-monsters';
 import { dungeonStatus, targetedDungeon } from '../../packages/engine/src/dungeon-siege';
 import type { Town } from '../../packages/engine/src/town';
@@ -57,7 +50,7 @@ function nearbyMaterial(town: Town, product: Product.Wood | Product.Stone): numb
 }
 
 describe('Odin in the settlement world', () => {
-  it('keeps the normal map and lets Odin walk and call the two founders anywhere exactly once', () => {
+  it('keeps the normal map and lets Odin walk', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       map = WorldMap.generate(5);
@@ -67,7 +60,6 @@ describe('Odin in the settlement world', () => {
     expect(town.world.sites[0].origin).toEqual(map.sites[0].origin);
     expect(town.world.layer(Layer.Land)).toEqual(map.layer(Layer.Land));
     expect(town.folk.map((p) => p.name)).toEqual(['Odin']);
-    expect(town.guests()).toBe(0);
     expect(town.population()).toBe(0);
     expect(sagaState(town)).toBe(Saga.Playing);
     const start = { ...odin.position };
@@ -75,50 +67,6 @@ describe('Odin in the settlement world', () => {
     town.advance(2);
     steerOdin(town, point());
     expect(distance(odin.position, start)).toBeGreaterThan(2);
-    const saved = loadSavedTown(encodeTown(town));
-    expect(createFirstPeople(saved)).toBe(true);
-    expect(createFirstPeople(saved)).toBe(false);
-    const [god, ...people] = saved.folk;
-    expect(people.map((p) => p.name)).toEqual(['Askr', 'Embla']);
-    expect(
-      people.every((p) => p.role === Role.Resident && p.race === Race.Human && p.calling === Calling.Settler),
-    ).toBe(true);
-    expect(people.every((p) => distance(p.position, god.position) < 1.5)).toBe(true);
-    expect(saved.population()).toBe(2);
-    expect(saved.guests()).toBe(0);
-    expect(saved.told).toContain(firstPeopleDeed);
-    const resumed = loadSavedTown(encodeTown(saved));
-    expect(createFirstPeople(resumed)).toBe(false);
-    resumed.folk = resumed.folk.filter((p) => p.id === god.id);
-    expect(sagaState(resumed)).toBe(Saga.Defeat);
-  });
-  it('keeps the playable god out of the guest beds and stands when only the founders get new orders', () => {
-    const town = newOdinTown(5),
-      p = odinOf(town)!;
-    createFirstPeople(town);
-    const camp = new Building(town.nextId++, Structure.Camp, { ...town.world.camp() }, 0, 0);
-    town.placed.push(camp);
-    town.foundSettlement(camp.id);
-    town.assignHomes();
-    expect(p.bed).toBe(-1);
-    expect(p.home).toBe(-1);
-    const humans = town.folk.slice(1);
-    expect(
-      town.orderAttackPerson(
-        humans.map((person) => person.id),
-        p.id,
-      ),
-    ).toBe(false);
-    const held = { ...p.position };
-    town.orderMove(
-      humans.map((p) => p.id),
-      point(102.5, 56.5),
-    );
-    expect(humans.every((p) => p.task === Activity.Moving)).toBe(true);
-    expect(p.task).toBe(Activity.Idle);
-    town.advance(2);
-    expect(p.position).toEqual(held);
-    expect(walkOdin(town, point(-1, -1))).toBe(false);
   });
   it('restores a visiting Odin from an older save as a worker and resumes an unfinished harvest', () => {
     const old = newOdinTown(5),
@@ -135,14 +83,13 @@ describe('Odin in the settlement world', () => {
       before = town.world.tiles[cell].trees;
     workUntil(town, () => p.activity === Activity.Felling && !p.moving());
     const saved = loadSavedTown(encodeTown(town)),
-      worker = odinOf(saved)!;
-    workUntil(saved, () => heldAmount(worker, Product.Wood) > 0);
+      wood = saved.stock().wood;
+    // What he fells goes into the stores: his pouch is the seat's stores.
+    workUntil(saved, () => saved.stock().wood > wood);
     expect(saved.world.tiles[cell].trees).toBe(before - 1);
     expect(saved.population()).toBe(0);
-    expect(createFirstPeople(saved)).toBe(true);
-    expect(saved.population()).toBe(2);
   });
-  it('releases the tree on manual movement and mines stone using the same pack as a settler', () => {
+  it('releases the tree on manual movement and mines stone into the stores', () => {
     const town = newOdinTown(5),
       p = odinOf(town)!;
     const cell = nearbyMaterial(town, Product.Wood),
@@ -156,9 +103,13 @@ describe('Odin in the settlement world', () => {
     expect(p.tree).toBe(-1);
     expect(map.tiles[cell].trees).toBe(trees);
     expect(heldAmount(p, Product.Wood)).toBe(0);
-    const rock = nearbyMaterial(town, Product.Stone);
-    workUntil(town, () => heldAmount(p, Product.Stone) > 0);
-    expect(map.tiles[rock].quarried).toBe(true);
+    const rock = nearbyMaterial(town, Product.Stone),
+      stone = town.stock().stone;
+    // What he mined is in the stores, his pouch, or on the ground where it fell if they had no room.
+    workUntil(town, () => map.tiles[rock].quarried);
+    town.advance(0.25);
+    expect(town.stock().stone - stone + loadsOnGround(town).stone).toBeGreaterThan(0);
+    expect(heldAmount(p, Product.Stone)).toBe(0);
   });
   it('builds a first camp alone and lays a road only with a shovel', () => {
     const town = newOdinTown(5),
@@ -181,35 +132,6 @@ describe('Odin in the settlement world', () => {
     expect(town.orderRoadwork([p.id], road.id)).toBe(true);
     workUntil(town, () => road.built >= 1);
   });
-  it('crafts his own axe and works a lumberyard alongside the founders', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      at = town.world.camp();
-    const camp = new Building(town.nextId++, Structure.Camp, at, 0, 0);
-    const bench = new Building(town.nextId++, Structure.Workbench, point(at.x + 3, at.y + 2), 0, 0);
-    const yard = new Building(town.nextId++, Structure.Lumberyard, point(at.x - 3, at.y + 2), 0, 0);
-    camp.village = bench.village = yard.village = camp.id;
-    town.placed.push(camp, bench, yard);
-    town.foundSettlement(camp.id);
-    town.stock(camp.id).wood = 20;
-    odin.position = town.grid.nearestWalkable(camp.door());
-    town.editHour(8);
-    expect(town.population()).toBe(0);
-    expect(town.idle()).toBe(1);
-    expect(town.orderSettlementCraft(bench.id, 'wooden-axe')).toBe(true);
-    workUntil(town, () => workItem(odin, 'woodcutting')?.id === 'wooden-axe');
-    expect(createFirstPeople(town)).toBe(true);
-    const founder = town.folk[1];
-    expect(town.assignJob([odin.id, founder.id], yard.id)).toBe(true);
-    expect(founder.job).toBe(yard.id);
-    expect(yard.workers).toBe(2);
-    expect(town.population()).toBe(2);
-    workUntil(town, () => odin.activity === Activity.Felling && !odin.moving());
-    expect(odin.job).toBe(yard.id);
-    expect(yard.workers).toBeGreaterThan(0);
-    steerOdin(town, point(1, 0));
-    expect(odin.job).toBe(-1);
-  });
   it('lets Odin strike a dungeon with the ordinary siege rules and break off on a movement order', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
@@ -219,7 +141,8 @@ describe('Odin in the settlement world', () => {
     expect(bandAttack(town, 'dungeon', 0)).toBe(true);
     expect(targetedDungeon(odin)).toBe(0);
     const before = dungeonStatus(town, 0).health;
-    town.advance(0.25);
+    // His spear lands on its contact, a quarter second into the thrust.
+    town.advance(0.5);
     expect(dungeonStatus(town, 0).health).toBeLessThan(before);
     steerOdin(town, point(1, 0));
     expect(targetedDungeon(odin)).toBe(-1);

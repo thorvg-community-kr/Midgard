@@ -1,4 +1,5 @@
 import type { Rings } from './outline-rings';
+import type { Curves } from './outline-curves';
 export type Rgb = readonly [number, number, number];
 export type Rgba = readonly [number, number, number, number];
 export type Matrix = readonly [number, number, number, number, number, number, number, number, number];
@@ -49,9 +50,46 @@ export function shadeWithin(shade: Shade | undefined, m: Matrix): Shade | undefi
 }
 export const identity: Matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const f = Math.fround;
+/** The pass of the adapters' `sync` now under way or last begun; a change is stamped with it. */
+let pass = 1;
+/** Begins a pass of `sync` from the top: what changes from now on is told apart from what it sends. */
+export function nextPass(): number {
+  return ++pass;
+}
+/** Holders of a node beyond this many are pruned to those that still hold it. */
+const mostHolders = 16;
 export abstract class PaintNode {
   abstract readonly type: 'shape' | 'scene' | 'text' | 'picture' | 'animation' | 'svg';
-  version = 0;
+  private revision = 0;
+  /** The pass in which it, or anything under it, last changed; a node sent after that pass is drawn as it is. */
+  changed = 0;
+  /** What holds it as it was last sent (its scenes, the node it clips or masks): a change reaches them too. */
+  holders?: PaintNode[];
+  /** Every change to what is drawn bumps the version, which marks the node and everything holding it. */
+  get version(): number {
+    return this.revision;
+  }
+  set version(value: number) {
+    this.revision = value;
+    this.touch();
+  }
+  /** Marks it and its holders changed. A holder already marked in this pass has had its own holders marked. */
+  touch(): void {
+    if (this.changed === pass) return;
+    this.changed = pass;
+    const holders = this.holders;
+    if (holders) for (let i = 0; i < holders.length; i++) holders[i].touch();
+  }
+  /** Records that `holder` draws this node, so that a change here reaches it. */
+  heldBy(holder: PaintNode): void {
+    const holders = (this.holders ??= []);
+    if (holders.includes(holder)) return;
+    holders.push(holder);
+    if (holders.length > mostHolders)
+      this.holders = holders.filter(
+        (h) => (h instanceof SceneNode && h.children.includes(this)) || h.clipper === this || h.masking?.paint === this,
+      );
+  }
   matrix: Matrix = identity;
   alpha = 255;
   blending: Blend = 'normal';
@@ -113,6 +151,8 @@ export class ShapeNode extends PaintNode {
   rule?: 'winding' | 'evenOdd';
   /** Closed outlines drawn after the commands, sent in one call: for a big path redrawn many times a second. */
   rings?: Rings;
+  /** Closed smooth outlines drawn after the commands, sent in one call (particles, trails, marks). */
+  curves?: Curves;
   moveTo(x: number, y: number): this {
     this.commands.push(['M', f(x), f(y)]);
     this.pathVersion++;
@@ -205,6 +245,13 @@ export class ShapeNode extends PaintNode {
     this.version++;
     return this;
   }
+  /** Takes its curved outlines from `curves`, as they are now; call again whenever they change. */
+  curved(curves: Curves): this {
+    this.curves = curves;
+    this.pathVersion++;
+    this.version++;
+    return this;
+  }
   /** Takes its outlines from `rings`, as they are now; call again whenever they change. */
   outline(rings: Rings): this {
     this.rings = rings;
@@ -215,7 +262,15 @@ export class ShapeNode extends PaintNode {
 }
 export class SceneNode extends PaintNode {
   readonly type = 'scene' as const;
-  children: PaintNode[] = [];
+  private list: PaintNode[] = [];
+  /** Its children in paint order. Setting a new list marks it changed; change it in place only through `add`. */
+  get children(): PaintNode[] {
+    return this.list;
+  }
+  set children(list: PaintNode[]) {
+    this.list = list;
+    this.touch();
+  }
   shade?: Shade;
   /**
    * For a long painter's list whose order changes every frame: the band of each child (non-decreasing, below

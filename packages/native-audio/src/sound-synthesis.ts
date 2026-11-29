@@ -1,7 +1,7 @@
 // The mixer's ambient beds and synthesised effects, and the tone voices people speak with.
 import { f32, clamp } from '../../engine/src/numeric';
 import { Cue, type Ambience, type Sound } from './sound-types';
-import { odinCallSeconds, rallyCallSeconds, toneLead, toneSample, type ToneNote, type ToneState, type ToneVoice } from './tone-voice';
+import { toneLead, toneSample, type ToneNote, type ToneState, type ToneVoice } from './tone-voice';
 import type { Clip } from './sound-library';
 import { animalCallWindows, treeFallClipImpactSeconds } from './sound-catalog';
 export interface Stereo {
@@ -67,11 +67,7 @@ export const effectDuration = (cue: Cue): number =>
         ? f32(0.22)
         : cue === Cue.TreeFall
           ? f32(0.85)
-          : cue === Cue.RallyCall
-            ? f32(rallyCallSeconds + toneLead)
-            : cue === Cue.OdinCall
-              ? f32(odinCallSeconds + toneLead)
-              : f32(1.6);
+          : f32(1.6);
 export const clipEnd = (cue: Cue, clip: Clip, rate: number): number =>
   Math.min(f32(f32(clip.duration()) / rate), cue === Cue.Chop ? effectDuration(cue) : f32(1e9));
 const woodFilter = 1 - Math.exp((-2 * Math.PI * 1800) / 44100);
@@ -301,29 +297,19 @@ function swarmBed(state: SynthesisState, out: Stereo): void {
 }
 /** How loud a tone voice sits against the clips before its own gain. */
 export const toneLevel = 0.55;
-/** The rally call is sent at full gain; this sets it just over a blow. */
-export const rallyLevel = 0.6;
-/** The Allfather's Call is sent at full gain: low and long, as loud as the rally call over a fight. */
-export const odinCallLevel = 1;
-/** A tree child's voice is small beside a resident's. */
+/** A tree child's voice is small: its level against a full tone voice. */
 export const sproutLevel = 0.7;
 export function voice(this: SynthesisState, v: Voice): number {
   let a = v.age;
   if (a < 0) return 0;
   if (v.tone) {
     const length =
-      v.sound.cue === Cue.Speech || v.sound.cue === Cue.SproutVoice ? v.sound.duration : effectDuration(v.sound.cue);
+      v.sound.cue === Cue.SproutVoice ? v.sound.duration : effectDuration(v.sound.cue);
     if (a >= length) return 0;
     return f32(
       toneSample(v.tone.state, v.tone.voice, v.tone.notes, a - toneLead, 44100) *
         toneLevel *
-        (v.sound.cue === Cue.RallyCall
-          ? rallyLevel
-          : v.sound.cue === Cue.OdinCall
-            ? odinCallLevel
-            : v.sound.cue === Cue.SproutVoice
-              ? sproutLevel
-              : 1) *
+        (v.sound.cue === Cue.SproutVoice ? sproutLevel : 1) *
         clamp(f32(f32(length - a) / f32(0.02)), 0, 1),
     );
   }
@@ -338,9 +324,7 @@ export function voice(this: SynthesisState, v: Voice): number {
     if (
       v.sound.cue === Cue.Hammer ||
       v.sound.cue === Cue.TreeFall ||
-      v.sound.cue === Cue.Slam ||
-      v.sound.cue === Cue.Fall ||
-      v.sound.cue === Cue.Downed
+      v.sound.cue === Cue.Slam
     )
       return f32(v.clip.at(a, v.rate) * clamp(Math.min(a / 0.002, (end - a) / 0.045), 0, 1));
     return f32(v.clip.at(a, v.rate) * clamp(f32(f32(end - a) / fade), 0, 1));
@@ -390,6 +374,34 @@ export function voice(this: SynthesisState, v: Voice): number {
         ) * f32(0.12),
       );
     }
+    case Cue.Clash: // Steel: a few clanging partials over a sharp click.
+      return f32(
+        f32(
+          f32(
+            f32(
+              f32(
+                f32(Math.sin(f32(f32(tau * 1180) * a))) +
+                  f32(f32(0.7) * f32(Math.sin(f32(f32(tau * 1730) * a)))),
+              ) + f32(f32(0.5) * f32(Math.sin(f32(f32(tau * 2390) * a)))),
+            ) * decay(a, f32(0.12)),
+          ) * f32(0.12),
+        ) + f32(f32(this.noise() * decay(a, f32(0.008))) * f32(0.25)),
+      );
+    case Cue.Bite: // A snarl and a thud.
+      return f32(
+        f32(
+          f32(
+            f32(this.noise() * f32(f32(0.5) + f32(f32(0.5) * f32(Math.sin(f32(f32(tau * 38) * a)))))) *
+              decay(a, f32(0.12)),
+          ) * f32(0.3),
+        ) + f32(f32(f32(Math.sin(f32(f32(tau * 85) * a))) * decay(a, f32(0.1))) * f32(0.3)),
+      );
+    case Cue.Arrow: // A whistle that falls away.
+      return f32(
+        f32(
+          f32(f32(Math.sin(f32(f32(tau * f32(1900 - f32(900 * a))) * a))) * decay(a, f32(0.1))) * f32(0.08),
+        ) + f32(f32(this.noise() * decay(a, f32(0.05))) * f32(0.06)),
+      );
     case Cue.Chop:
       return f32(
         woodImpact(
@@ -441,9 +453,6 @@ export function voice(this: SynthesisState, v: Voice): number {
       }
       return f32(bell * f32(0.07));
     }
-    case Cue.Speech:
-    case Cue.SpeechStop:
-      return 0;
     case Cue.Howl: {
       // A pack's long cry and a lower answer, far off in the dark.
       let cry = 0;

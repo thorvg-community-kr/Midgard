@@ -21,7 +21,7 @@ import {
   type State,
   type WebCanvas,
 } from './types';
-import { Icons, type IconAsset } from './icons';
+import { Icons } from './icons';
 
 type Handler = (event: Event) => void;
 interface Control {
@@ -33,7 +33,11 @@ interface Control {
   scrollable: boolean;
   captureRelease: boolean;
   cursor: Cursor;
+  /** A finger that presses a control inside it and then drags scrolls it instead (see `pointerMove`). */
+  dragScroll: boolean;
 }
+/** How far a finger moves up or down before a press on a control in a dragged scroll area becomes a scroll. */
+export const dragScrollSlop = 10;
 export type OverlayControl = Readonly<Pick<Control, 'id' | 'bounds' | 'focusable'>>;
 type OverlayDraw = (viewport: Rect, controls: readonly OverlayControl[]) => void;
 interface Drawn {
@@ -101,6 +105,8 @@ export class Context {
   private savedFocus = '';
   private pointerX = -1;
   private pointerY = -1;
+  private pressY = -1;
+  private pressX = -1;
   private modalActive = false;
   private modalFrame = false;
   private dismissModal: (() => void) | undefined;
@@ -282,12 +288,6 @@ export class Context {
     else if (priority >= this.overlayDraws[previous].priority)
       this.overlayDraws[previous] = { draw, key, priority };
   }
-  setIcons(assets: readonly IconAsset[]): boolean {
-    return this.icons.replace(assets);
-  }
-  iconError(): string {
-    return this.icons.error;
-  }
   modal(initialFocus: string, dismiss?: () => void): void {
     if (!this.modalActive) this.cancelPointer();
     this.controls = [];
@@ -311,6 +311,10 @@ export class Context {
       if (this.controls[i].bounds.contains(x, y)) return this.controls[i];
     return undefined;
   }
+  /** The bounds of the controls laid down so far this frame whose ids begin with one of `prefixes`. */
+  controlBounds(...prefixes: string[]): Rect[] {
+    return this.controls.filter((control) => prefixes.some((p) => control.id.startsWith(p))).map((control) => control.bounds);
+  }
   controlAt(x: number, y: number): boolean {
     return this.controls.some((control) => control.bounds.contains(x, y));
   }
@@ -330,9 +334,10 @@ export class Context {
     scrollable = false,
     captureRelease = false,
     cursor = Cursor.Default,
+    dragScroll = false,
   ): State {
     bounds = bounds.intersect(this.clipBounds);
-    this.controls.push({ id, bounds, handler, enabled, focusable, scrollable, captureRelease, cursor });
+    this.controls.push({ id, bounds, handler, enabled, focusable, scrollable, captureRelease, cursor, dragScroll });
     return {
       hovered: enabled && bounds.contains(this.pointerX, this.pointerY),
       pressed: enabled && this.pressedId === id,
@@ -354,16 +359,6 @@ export class Context {
     if (pressed?.enabled && pressed.cursor !== Cursor.Default) return pressed.cursor;
     const hit = this.hit(this.pointerX, this.pointerY);
     return hit?.enabled ? hit.cursor : Cursor.Default;
-  }
-  focusedWithin(bounds: Rect): boolean {
-    const c = this.find(this.focusId);
-    return (
-      !!c?.enabled &&
-      c.focusable &&
-      c.bounds.w > 0 &&
-      c.bounds.h > 0 &&
-      bounds.contains(c.bounds.x + c.bounds.w / 2, c.bounds.y + c.bounds.h / 2)
-    );
   }
   cancelPointer(): void {
     const id = this.pressedId;
@@ -387,18 +382,31 @@ export class Context {
     this.pointerX = x;
     this.pointerY = y;
   }
-  contextMenu(x: number, y: number): void {
-    this.setPointerPosition(x, y);
-    const target = this.hit(x, y);
-    if (target?.enabled) this.send(target.id, event(EventType.ContextMenu, x, y));
-  }
   pointerMove(x: number, y: number): void {
     this.setPointerPosition(x, y);
+    const pressed = this.find(this.pressedId);
+    if (pressed && !pressed.dragScroll && Math.abs(y - this.pressY) >= dragScrollSlop) {
+      // The press becomes a drag of the scroll area under it; the control it began on is not activated.
+      const area = this.dragArea(this.pressX, this.pressY);
+      if (area && !pressed.captureRelease) {
+        this.pressedId = area.id;
+        this.send(area.id, event(EventType.Press, this.pressX, this.pressY));
+      }
+    }
     if (this.pressedId) this.send(this.pressedId, event(EventType.Drag, x, y));
+  }
+  private dragArea(x: number, y: number): Control | undefined {
+    for (let i = this.controls.length - 1; i >= 0; i--) {
+      const c = this.controls[i];
+      if (c.enabled && c.dragScroll && c.bounds.contains(x, y)) return c;
+    }
+    return undefined;
   }
   pointerDown(x: number, y: number): void {
     this.cancelPointer();
     this.setPointerPosition(x, y);
+    this.pressX = x;
+    this.pressY = y;
     const target = this.hit(x, y);
     if (!target?.enabled) {
       this.focusId = '';

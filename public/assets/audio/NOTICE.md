@@ -33,7 +33,7 @@ Middle-region wildlife uses Loach's `beast_cow`, `beast_boar`, `bird_hens`, `bir
 the local pack. This newly generated call is also dedicated to CC0. Its raw WAV and Loach
 provenance sidecar are reproducibly written under `.temp/wildlife-audio-source/`.
 
-`sfx/combat/` (the hit matrix of weapon shape by what is struck, the pre-swing, calling skills, swarm deaths, dens, the brood, raid waves and the pack bed) is built by
+`sfx/combat/` (weapon blows, calling skills, swarm deaths, dens, the brood, raid waves and the pack bed) is built by
 `scripts/audio/combat_audio.py`: Loach recipe layers (`loach synth --recipe`, procedural, no recordings or models)
 mixed with slices of the Norse packs above (`sfx_weapon_swing`, `sfx_shield_block`, `sfx_war_horn`, `wx_rockfall`,
 `wx_thunder_rolling`, `wx_ice_boom`, `acc_troll_grumble`, `acc_draugr_breath`), then trimmed, levelled and encoded

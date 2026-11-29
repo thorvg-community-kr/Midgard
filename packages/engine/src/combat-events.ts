@@ -2,14 +2,6 @@ import type { Point } from './geometry';
 
 /** Tunable combat numbers shared by the engine, the renderer and the HUD. */
 export const combatRules = {
-  /** Seconds a downed resident lasts before dying. */
-  bleedOut: 45,
-  /** Seconds a helper kneels beside a downed resident to get them up. */
-  tendSeconds: 3,
-  reviveHealth: 0.25,
-  /** A revived resident carries a wound: health cannot rise above this while `woundDays` is positive. */
-  woundedHealth: 0.6,
-  woundDays: 2,
   critChance: 0.1,
   critDamage: 2,
   /** Chance that a resident with a shield turns a blow aside entirely. */
@@ -23,34 +15,16 @@ export enum CombatCue {
   Crit,
   /** A blow turned aside by a shield. */
   Block,
-  /** Health restored to a resident. `amount` is hundredths of full health. */
-  Heal,
-  /** A resident fell and is bleeding out. */
-  Downed,
-  /** A downed resident is back on their feet. */
-  Revived,
-  /** A resident died. `text` is the cause. */
-  Death,
   /** A monster or animal died. `person` is the killer, or -1. */
   Kill,
   /** `amount` is the new level. */
   LevelUp,
-  /** A calling ability was used. `text` is its name; `radius` and `duration` describe its area and effect. */
-  Ability,
   /** A monster winds up an area blow that lands `duration` seconds later within `radius` tiles of `position`. */
   Telegraph,
   /** The telegraphed blow landed. */
   Slam,
-  /** A guardian passed below half health. */
-  Enrage,
-  /** A monster climbed out of a den. `creature` is the newcomer, `amount` the den's id. */
-  Spawn,
   /** A den was destroyed. `creature` is the den, `person` whoever finished it. */
   DenDestroyed,
-  /** The last den and guardian of a floor fell and what was left of the brood died with them. `amount` is how many. */
-  BroodBreak,
-  /** A raid wave is on its way. `amount` is its size; `position` is where it comes from. */
-  Wave,
   /** A breached dungeon summons its guardian and defenders at its mouth. */
   SiegeHorde,
   /** A tree child was struck down and is gone. `person` is its id, `amount` its style (`TreeSpecies`), `text` the cause. */
@@ -74,10 +48,6 @@ export interface CombatEvent {
   /** Seconds the cue lasts in the world. */
   duration: number;
   text: string;
-  /** The skill an `Ability` cue is for, else ''. */
-  skill: AbilityId | '';
-  /** An `Ability` cue of a skill the player fired by hand; automatic uses leave it out. */
-  byHand?: boolean;
 }
 export enum MonsterRank {
   Grunt,
@@ -125,36 +95,4 @@ export class Chronicle {
   rescues = 0;
   weaponsForged = 0;
   monstersSlain = 0;
-}
-/** The first skill of Warrior, Ranger, Mage, Cleric and Bard, then the second of each. See `skill-catalog.ts`. */
-export type AbilityId =
-  | 'challenge'
-  | 'aimed'
-  | 'burst'
-  | 'mend'
-  | 'rally'
-  | 'whirl'
-  | 'volley'
-  | 'frost'
-  | 'sanctuary'
-  | 'dirge';
-export interface AbilityState {
-  id: AbilityId;
-  name: string;
-  description: string;
-  ready: boolean;
-  /** Seconds until it can be used again. */
-  remaining: number;
-  cooldown: number;
-  /** Its effect is running right now. */
-  active: boolean;
-  /** Used on its own whenever it is ready and useful, without the player's key. */
-  auto: boolean;
-  /** Needs a ground point chosen by the player (otherwise it acts on the spot). */
-  targeted: boolean;
-  /** 0 for the calling's first skill, 1 for its second. */
-  slot: number;
-  /** The resident's level is too low for it yet; `level` is the level that grants it. */
-  locked: boolean;
-  level: number;
 }

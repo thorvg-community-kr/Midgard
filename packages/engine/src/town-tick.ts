@@ -1,68 +1,47 @@
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
 import { stepBand } from './odin-band';
-import { stepOdinSkills } from './odin-skills';
 // Fixed-step activity execution. Resident priorities are selected by unit-scheduler.
 import { PeopleTown } from './town-people';
-import { TownState } from './town-state';
-import { Person, Activity, Race, Role, TreeWorkKind } from './person';
-import { targetedDungeon } from './dungeon-siege';
-import {
-  Structure,
-  Product,
-  Resources,
-  structureSpec,
-  buildWork,
-  isMarket,
-  isSeat,
-} from './building-catalog';
-import { Point, point, distance, lerp } from './geometry';
-import { Weather } from './climate';
-import { DungeonKind, Terrain } from './world-types';
+import { Person, Activity, Race, TreeWorkKind } from './person';
+import { landOnDungeon, targetedDungeon } from './dungeon-siege';
+import { landShots, looseShot, stepSwing, withinBlow, type Swing } from './swing';
+import { reachOf } from './town-monsters';
+import { Structure, Product, Resources, structureSpec, buildWork } from './building-catalog';
+import { Point, distance, lerp } from './geometry';
+import { Terrain } from './world-types';
 import { lavaHealthPerSecond } from './walk-paths';
 import { f32 as f, clamp } from './numeric';
 import * as mining from './mining';
 import { canHarvest, harvestAmount, harvestProduct } from './harvest-material';
 import { collectSeconds, hammerContact, harvestTiming, harvestDuration, harvestSwingPeriod, miningStageAtContact, roadCrewStep, roadWorkRate, workImpactBetween } from './work-timing';
-import { takeHeld } from './carried-resources';
-import { advanceHerding, advanceRanchHarvest, herdLeader, isRanchHarvest } from './livestock';
 import { animalSpec } from './wildlife';
-import { clearingField, prepareFarmWork, fieldEfficiency, workCrop } from './farm-work';
 import { unitsMoved } from './nearby-units';
-import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront } from './person-navigation';
+import { stepFlight } from './worker-flight';
+import { sheltering, stepDefence, stepShelter } from './settlement-defence';
+import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront, roadLayReach } from './person-navigation';
+import { emptyHanded } from './construction-work';
 import type { Town } from './town';
 import { type Building, walkingObstacles } from './town-models';
-import { resourceAmount, resourceBundle } from './construction-materials';
+import { resourceAmount } from './construction-materials';
 import { processingRecipe } from './town-production';
 import { digsRoads, equippedItem, workEfficiency } from './equipment';
-import { noteGearNeed } from './odin-stock';
+import { keepsLoadAfield, runMode, tidyModes, updateMode } from './unit-behaviour';
+import { layLoad, tidyLoads } from './ground-loads';
+import { drawToOdin, stowOdin } from './odin-pouch';
+import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-trips';
+import { isTreeBorn } from './sprout-rules';
+import { treePosition } from './world-map';
 import { prepareBuildingRepair, restoreBuildingHealth } from './building-repair';
-import { economyRules } from './economy-rules';
-import { healthCap } from './resident-wounds';
-import { Boon, boon } from './gate-boons';
 import { playerFaction } from './faction';
-import { spotVolcano } from './town-vision';
 import { advanceClearing } from './town-clearing';
-import { advanceBards } from './bard-phrases';
+import { spotVolcano } from './town-vision';
 export interface TickTown extends PeopleTown {
-  updateStress(p: Person, dt: number): boolean;
-  advanceNeutralSettlements(dt: number): void;
-  processDevotion(): void;
-  completeAltarPrayer(p: Person): boolean;
-  completeGuildTraining(p: Person): boolean;
-  huntFood(p: Person): boolean;
   processProduction(place: Building, dt: number): void;
-  advanceCrafting(p: Person, dt: number): void;
   prepareConstruction(p: Person, work: Activity, id: number): boolean;
-  admitGuests(dt: number): void;
   stir(dt: number): void;
-  staffed(kind: Structure): boolean;
   settlementAt(p: Point): number;
-  inRealm(at: Point): boolean;
   stock(id?: number): Resources;
-  enforceGuestLodging(p: Person): void;
-  refreshShelter(p: Person): void;
-  parched(id?: number): boolean;
   walkingSpeed(p: Person): number;
   fight(p: Person, dt: number): void;
   reveal(x: number, y: number, radius: number): void;
@@ -70,29 +49,18 @@ export interface TickTown extends PeopleTown {
   arrive(p: Person): void;
   constructionTree(p: Person, activity: Activity, target: number, laying?: boolean): number;
   fellTree(p: Person, cell: number, from?: Point): boolean;
-  assignHomes(): void;
   staff(): void;
-  roadWorkTarget(id: number): number;
   roadWorkTargetFor(p: Person): number;
-  constructionRoad(id: number): number;
-  storageFoundation(p: Person): boolean;
   startFelling(p: Person, around: Point, reach: number): boolean;
   startMining(p: Person, around: Point, reach: number): boolean;
   raiding(): boolean;
-  credit(gain: Resources, village: number): void;
   think(p: Person): void;
   recount(): void;
-  killResident(p: Person, cause: string, notice?: string): void;
   strikeDown(p: Person, cause: string): void;
-  advanceWounds(): void;
-  advanceDowned(): void;
-  advanceAbilities(dt: number): void;
-  rallied(p: Person): boolean;
   advanceThor(dt: number): void;
-  tend(p: Person): void;
 }
 export function dangerNear(town: TickTown, p: Person): boolean {
-  const notice = p.ordered ? 6 : p.role === Role.Guest ? 8 : town.raiding() ? 10 : 5;
+  const notice = p.ordered ? 6 : town.raiding() ? 10 : 5;
   const dangerous = (threat: ReturnType<TickTown['monsters']>[number]): boolean => {
     if (threat.animal !== null && (!threat.angry || !animalSpec(threat.animal).defends)) return false;
     if (!(threat.health > 0) || threat.insideLair) return false;
@@ -108,6 +76,16 @@ export function dangerNear(town: TickTown, p: Person): boolean {
 }
 /** A measuring script may listen for the laps of a tick; nothing in the game does. */
 export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null };
+/** A swing's contact: the blow lands, or a shot is loosed, only on a target still within reach; else it misses. */
+export function landSwing(town: Town, p: Person, swing: Swing): boolean {
+  if (swing.gate >= 0) return landOnDungeon(town, p, swing.gate);
+  const foe = town.creatureTarget(swing.foe);
+  if (!withinBlow(p, foe, reachOf(p))) return false;
+  if (swing.ranged) looseShot(town, p, foe);
+  else town.strike(p, foe);
+  return true;
+}
+const landing = (town: TickTown) => (p: Person, swing: Swing) => landSwing(town as unknown as Town, p, swing);
 export function tick(this: TickTown, dt: number): void {
   tickProbe.lap?.('start');
   unitsMoved(this);
@@ -117,26 +95,16 @@ export function tick(this: TickTown, dt: number): void {
     const walls = walkingObstacles(this.placed);
     this.grid.rebuild(this.world, this.network, walls);
   }
-  this.admitGuests(dt);
-  this.processDevotion();
-  if (!this.titleAutoplay) this.stir(dt);
-  if (!this.titleAutoplay && this.controlFaction === playerFaction) this.advanceThor(dt);
+  this.stir(dt);
+  if (this.controlFaction === playerFaction) this.advanceThor(dt);
   if (this.controlFaction === playerFaction) {
-    this.advanceWounds();
-    this.advanceDowned();
-    this.advanceAbilities(dt);
     advanceClearing(this as unknown as Town, dt);
-    advanceBards(this);
   }
-  const hearth = boon(this, Boon.Hearth);
-  const sky = this.climate(),
-    days = f(dt / TownState.secondsPerDay),
-    raining = sky.weather === Weather.Rain || sky.weather === Weather.Storm || sky.weather === Weather.Snow,
-    healers = this.staffed(Structure.Apothecary);
   tickProbe.lap?.('monsters and upkeep');
+  tidyLoads(this);
+  tidyModes(this as Town);
   stepBand(this as Town);
   tickProbe.lap?.('band');
-  stepOdinSkills(this as Town);
   const seat = this.camp()?.id ?? -1;
   // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
   const abroad: Point[] = [];
@@ -146,15 +114,18 @@ export function tick(this: TickTown, dt: number): void {
     for (const foe of abroad) if (Math.abs(foe.x - at.x) <= 10 && Math.abs(foe.y - at.y) <= 10) return true;
     return false;
   };
+  landShots(this as unknown as Town);
+  const land = landing(this);
   for (let i = 0; i < this.folk.length; ++i) {
     const p = this.folk[i];
     if (p.faction !== this.controlFaction) continue;
     const odin = isOdin(p);
+    // A swing plays to its end: nothing moves, turns or acts the unit meanwhile, the player's walk included.
+    if (p.swing && stepSwing(this as unknown as Town, p, land)) continue;
     if (odin && stepOdin(this as Town, p, dt)) continue;
     // The downed lie still: no needs, work or fighting until tended or dead.
     if (p.downedAt >= 0) continue;
     // A transferred shovel or an older save may leave a road order midway through a delivery or a stroke.
-    if (p.race === Race.TreeBorn) noteGearNeed(this, p);
     if ((p.task === Activity.Roadwork || p.activity === Activity.Roadwork) && !digsRoads(p)) {
       if (p.task === Activity.Roadwork) {
         p.task = Activity.Idle;
@@ -171,93 +142,18 @@ export function tick(this: TickTown, dt: number): void {
         p.until = this.time;
       }
     }
-    if (p.activity === Activity.Exploring) {
-      p.path = [];
-      if (p.inside || p.crossingDoorway()) this.walkTo(p, p.entrance);
-      p.activity = p.task = Activity.Idle;
-      p.target = p.taskSite = -1;
-      p.ordered = false;
-      p.until = this.time;
-    }
     const storageCamp = this.settlementAt(p.position),
       treasury = this.stock(storageCamp);
-    // A tree child has no needs: no meters, shelter, stress, or anything that follows from them.
     const sprout = p.race === Race.TreeBorn;
     // Every tree child belongs to the seat, wherever it stands.
     if (sprout && p.village !== seat) p.village = seat;
-    let stressHandled = false;
-    if (!sprout) {
-    this.enforceGuestLodging(p);
-    this.refreshShelter(p);
-    const asleep = p.activity === Activity.Sleeping && !p.moving() && !p.crossingDoorway(),
-      sheltered = p.inside;
-    // Meals and drinks are taken when a full meter has spent three quarters of its reserve.
-    // Normal fatigue is one quarter per day, with sheltered sleep recovery.
-    p.hydration = Math.max(0, f(p.hydration - f(f(0.75 / economyRules.daysPerDrink) * days)));
-    p.food = Math.max(0, f(p.food - f(f(0.75 / economyRules.daysPerMeal) * days)));
-    let strain = asleep ? (sheltered ? -2.4 : -1.4) : 0.25;
-    if (p.food < f(0.2)) strain = f(strain + f(0.5));
-    if (raining && !sheltered)
-      strain = f(strain + f((sky.weather === Weather.Storm ? f(0.35) : f(0.15)) * sky.intensity));
-    const chill = !sheltered ? f(Math.max(0, f(2 - sky.temperature)) * f(0.03)) : 0;
-    strain = f(strain + Math.min(chill, f(0.35)));
-    const working =
-      !p.crossingDoorway() &&
-      [
-        Activity.Working,
-        Activity.Building,
-        Activity.Roadwork,
-        Activity.Felling,
-        Activity.Mining,
-        Activity.Collecting,
-        Activity.GatheringEggs,
-        Activity.Milking,
-      ].includes(p.activity);
-    if (working) strain = f(strain + f(0.12));
-    // Repeated long shifts accumulate pressure even when food is available.
-    if (working && p.worked >= TownState.secondsPerDay * .45) strain = f(strain + f(.35));
-    if (
-      !p.crossingDoorway() &&
-      (working ||
-        p.activity === Activity.Hauling ||
-        p.activity === Activity.FetchingMaterials ||
-        p.activity === Activity.DeliveringMaterials ||
-        p.activity === Activity.Guarding ||
-        p.activity === Activity.Fighting)
-    )
-      p.worked = f(p.worked + f(dt));
-    if (p.unpaid) strain = f(strain + f(0.1));
-    if (p.role === Role.Resident && p.home < 0) strain = f(strain + f(0.1));
-    p.rest = clamp(f(p.rest - f(strain * days)), 0, 1);
-    p.breaking = p.stress >= f(0.95) ? f(p.breaking + days) : 0;
-    const onLava = !sheltered && this.world.cell(p.position)?.terrain === Terrain.Lava && !equippedItem(p, 'feet')?.lavaProof;
-    if (onLava && p.health > 0) {
+    // Nobody has needs; only Odin, who walks where he likes, minds the lava.
+    if (odin && !p.inside && p.health > 0 && this.world.cell(p.position)?.terrain === Terrain.Lava && !equippedItem(p, 'feet')?.lavaProof) {
       p.health = f(p.health - dt * lavaHealthPerSecond);
       if (p.health <= 0) {
         this.strikeDown(p, 'Burned by lava');
         continue;
       }
-    }
-    if (p.hydration < f(.1)) {
-      p.stress = Math.min(1, f(p.stress + f(f(0.3) * days)));
-      p.health = f(p.health - f(f(0.1) * days));
-    }
-    if (p.food < f(0.05)) p.health = f(p.health - f(f(0.5) * days));
-    else if (!sheltered && sky.temperature < -3 && !hearth) p.health = f(p.health - f(f(0.15) * days));
-    else if (!onLava && p.food > f(0.4) && p.rest > f(0.3))
-      p.health = Math.min(1, f(p.health + f((healers ? f(0.3) : f(0.15)) * days)));
-    if (p.health > healthCap(p)) p.health = healthCap(p);
-    if (p.health <= 0 && p.activity !== Activity.Leaving) {
-      const starved = p.food < f(0.05);
-      if (isOdin(p)) {
-        this.strikeDown(p, starved ? 'Starved' : 'Died of the cold');
-        continue;
-      }
-      this.killResident(p, starved ? 'Starved' : 'Died of the cold', p.name + (starved ? ' starved to death' : ' died of the cold'));
-    }
-    if (p.health < f(-0.5)) continue;
-    stressHandled = this.updateStress(p, dt);
-    if (p.faction !== this.controlFaction) continue;
     }
     if (p.crossingDoorway()) {
       const length = distance(p.entrance, p.threshold),
@@ -266,77 +162,25 @@ export function tick(this: TickTown, dt: number): void {
       p.position = lerp(p.entrance, p.threshold, p.doorway);
       continue;
     }
-    if (stressHandled) {
-      if (p.moving()) { this.walk(p, dt); if (!p.moving()) this.arrive(p); }
-      continue;
-    }
-    if (p.hunting || (p.task === Activity.Fighting && p.attackPerson < 0)) {
-      const animal = this.animals.find(a => a.id === (p.hunting ? p.foe : p.taskSite));
-      if (animal && (animal.pen >= 0 || herdLeader(this, animal))) {
-        p.task = p.activity = Activity.Idle;
-        p.foe = p.taskSite = -1;
-        p.hunting = p.ordered = false;
-        p.path = [];
-      }
-    }
     // With no foe near, a tree child at work need not look for one.
     if (
       !sprout || p.activity === Activity.Fighting || p.task === Activity.Fighting || p.hunting ||
       targetedDungeon(p) >= 0 || foeNear(p.position)
     )
       this.fight(p, dt);
+    // A tree child's state follows the band, the fight and its claim (`unit-behaviour.ts`).
+    if (sprout) updateMode(this as Town, p);
+    if (sprout && stepFlight(this as Town, p, dt)) continue;
+    // At the base: fighting kinds defend a place struck; workers keep away from a known foe (`settlement-defence.ts`).
+    if (sprout && stepDefence(this as Town, p)) continue;
+    if (sprout && (sheltering(this as Town, p) || foeNear(p.position)) && stepShelter(this as Town, p, dt)) continue;
     if (p.activity === Activity.Fighting || p.crossingDoorway()) continue;
-    if (isRanchHarvest(p.task)) { advanceRanchHarvest(this as Town, p, dt); continue; }
-    if (p.task === Activity.Herding) { advanceHerding(this as Town, p, dt); continue; }
-    if (
-      p.role === Role.Resident &&
-      (!p.autoMode || this.band.has(p.id)) &&
-      p.task === Activity.Idle &&
-      !p.ordered &&
-      p.activity !== Activity.Leaving &&
-      p.activity !== Activity.Expedition
-    ) {
-      p.path = [];
-      p.foe = -1;
-      // An explicit Stop holds position; before the player's first order residents simply stand.
-      p.activity = p.autoMode ? Activity.Idle : Activity.Holding;
-      continue;
-    }
-    if (p.role === Role.Resident && p.autoMode && !odin && !this.band.has(p.id) && this.time >= p.scheduleAt) {
-      p.scheduleAt = this.time + 0.5;
-      this.scheduleAutomatic(p);
-      // A tree child that found nothing to do looks again less often, each at its own beat: a hundred idle
-      // ones must not search the land round them every half second.
-      if (sprout && p.task === Activity.Idle && p.activity === Activity.Idle) p.scheduleAt = this.time + 2 + (p.id % 8) * 0.125;
-    }
+    if (sprout && runMode(this as Town, p, true)) continue;
     if (Number(p.activity) === Activity.Fighting || p.crossingDoorway()) continue;
-    if (
-      !p.moving() &&
-      !sprout &&
-      [Activity.Building, Activity.Roadwork, Activity.Working, Activity.Felling, Activity.Mining].includes(
-        p.activity,
-      ) &&
-      this.takeBreak(p)
-    )
-      continue;
     if (!p.inside && !this.world.revealedWithin(p.position, f(3.5)))
       this.reveal(p.position.x, p.position.y, f(7.5));
     if (p.moving()) {
-      if (
-        !this.titleAutoplay &&
-        !sprout &&
-        p.role === Role.Resident &&
-        p.autoMode &&
-        p.job < 0 &&
-        p.rest >= f(.2) &&
-        !p.ordered &&
-        p.task === Activity.Idle &&
-        p.activity === Activity.Idle &&
-        this.time >= p.until
-      ) {
-        p.until = this.time + 0.8;
-        if (this.startHarvest(p, p.position, 5)) continue;
-      }
+      if (emptyOnTheWay(this as Town, p)) continue;
       this.walk(p, dt);
       if (!p.moving()) this.arrive(p);
       continue;
@@ -352,6 +196,8 @@ export function tick(this: TickTown, dt: number): void {
         }
         const spot = buildingWorkSpot(this, p, place);
         if (distance(p.position, spot) > f(0.02)) {
+          // What was delivered was used up while on the way: set out for what the site lacks instead of arriving empty.
+          if (!place.built() && emptyHanded(this as Town, p, Activity.Building, place.id) && this.prepareConstruction(p, Activity.Building, place.id)) break;
           if (!this.walkTo(p, spot)) {
             p.activity = Activity.Idle;
             p.until = this.time + 3;
@@ -385,7 +231,6 @@ export function tick(this: TickTown, dt: number): void {
         if (place.health > previousHealth || place.progress > previousProgress) hammerContact(this, p, dt, place.center);
         if (!repairing && place.built()) {
           this.notify(structureSpec(place.kind).name + ' is finished');
-          this.assignHomes();
           this.staff();
           ++this.changes;
         }
@@ -422,6 +267,7 @@ export function tick(this: TickTown, dt: number): void {
         }
         const spot = roadWorkSpot(this,p,road),
           off = distance(p.position, spot);
+        if (off > roadLayReach && emptyHanded(this as Town, p, Activity.Roadwork, road.id) && this.prepareConstruction(p, Activity.Roadwork, road.id)) break;
         // A step ahead of the front they lay from where they stand: the front comes to them.
         if (off > f(0.0001) && !waitsForFront(road, spot, p.position)) {
           if (!this.walkTo(p, spot)) {
@@ -505,11 +351,10 @@ export function tick(this: TickTown, dt: number): void {
             p.tree >= 0 &&
             this.world.inside(x, y) &&
             (stone ? mining.deposit(this.world, x, y) : this.world.at(x, y).trees > 0),
-          clearing = !stone && (p.task === Activity.Building || p.task === Activity.Roadwork || clearingField(this, p, p.tree)),
+          clearing = !stone && (p.task === Activity.Building || p.task === Activity.Roadwork),
           construction = p.task === Activity.Building || p.task === Activity.Roadwork,
           product = exists && !clearing ? harvestProduct(this.world, x, y, stone) : Product.Wood,
-          beyondGate = this.inRealm(p.position),
-          full = storageCamp >= 0 && !construction && !clearing && !beyondGate &&
+          full = storageCamp >= 0 && !construction && !clearing &&
             resourceAmount(treasury, product) >= resourceAmount(this.capacity(storageCamp), product);
         if (
           !exists || !canHarvest(p, product, stone && p.tree === this.world.basaltCell) ||
@@ -530,6 +375,7 @@ export function tick(this: TickTown, dt: number): void {
         const duration = harvestDuration(p, stone), started = p.until - duration,
           timing = { period: harvestSwingPeriod(duration), impact: harvestTiming.impact },
           contact = workImpactBetween(this.time - dt - started, Math.min(duration, this.time - started), timing);
+        let fractured = false;
         if (contact !== null) {
           let stoneStage: number | undefined;
           if (stone && product === Product.Stone && contact < duration - 1e-8) {
@@ -537,6 +383,7 @@ export function tick(this: TickTown, dt: number): void {
             if (stage > (this.world.tiles[p.tree].miningStage ?? 0)) {
               this.world.setMiningStage(p.tree, stage);
               stoneStage = stage;
+              fractured = true;
             }
           }
           this.timberEvents.push({
@@ -546,7 +393,22 @@ export function tick(this: TickTown, dt: number): void {
             stoneStage,
           });
         }
+        // A tree child takes one unit a trip: the source stands until its last (`harvest-trips.ts`).
+        if (partTrip(this, p, p.tree, product, clearing)) {
+          // A rock of stone's trip ends at the fracture this stroke made; a tree's, ore's or bones' at its share of the work.
+          const reached = stone && product === Product.Stone ? fractured : this.time >= started + tripShare(this, p.tree, product) * duration;
+          if (!reached) break;
+          takeOne(this, p.tree);
+          p.carriedProduct = product;
+          p.carrying += 1;
+          p.tree = -1;
+          p.activity = Activity.Collecting;
+          p.until = this.time + collectSeconds(stone);
+          break;
+        }
         if (this.time < p.until) break;
+        const left = harvestAmount(product) - takenFrom(this, p.tree, product);
+        sourceGone(this, p.tree);
         if (stone) {
           this.world.at(x, y).quarried = true;
           this.world.setMiningStage(p.tree, 0);
@@ -564,22 +426,33 @@ export function tick(this: TickTown, dt: number): void {
           worker: { ...p.position },
           at: p.until,
         });
-        if (beyondGate) this.realmLoot.add(resourceBundle(product, harvestAmount(product)));
-        else {
-          p.carriedProduct = product;
-          p.carrying += harvestAmount(product);
-        }
+        const foot = stone ? mining.position(x, y) : treePosition(this.world, x, y, this.world.at(x, y).trees);
+        p.carriedProduct = product;
+        if (odin && !construction) {
+          // What Odin fells or mines himself lies at its foot and flies into the stores, his pouch (`odin-pouch.ts`).
+          layLoad(this, foot, product, left);
+        } else if (isTreeBorn(p) && left > 1) {
+          // A tree child clearing a way fells the whole tree, carries its one and leaves the rest at the stump.
+          p.carrying += 1;
+          layLoad(this, foot, product, left - 1);
+        } else p.carrying += left;
+        // A felled tree or a broken rock redraws its row; the basalt passage opens ground and is a change of its own.
+        if (p.tree === this.world.basaltCell) ++this.changes;
+        else this.sceneryChanged(p.tree);
         p.tree = -1;
         p.activity = Activity.Collecting;
-        p.until = this.time + collectSeconds(stone);
-        ++this.changes;
+        // Odin does not stoop for the load: he moves on at once (what he felled on his own stays on the ground).
+        p.until = this.time + (odin ? 0 : collectSeconds(stone));
         break;
       }
       case Activity.Collecting:
         if (this.time >= p.until) {
           p.activity = Activity.Idle;
           p.until = this.time;
-          if ([Activity.Building, Activity.Roadwork, Activity.Crafting].includes(p.task)) this.resumeOrder(p);
+          if ([Activity.Building, Activity.Roadwork].includes(p.task)) this.resumeOrder(p);
+          // A forager of the band keeps its one and brings it to Odin (`unit-behaviour.ts`); Odin never walks to the stores.
+          else if (sprout && keepsLoadAfield(this as Town, p)) break;
+          else if (odin) stowOdin(this as Town, p);
           else if (!this.keepCargo(p) && !this.haulCargo(p)) p.until = this.time + 2;
         }
         break;
@@ -594,13 +467,6 @@ export function tick(this: TickTown, dt: number): void {
         if (this.time >= p.until) this.arrive(p);
         break;
       case Activity.Working:
-        if (place?.kind === Structure.Farm && prepareFarmWork(this as Town, p, place)) {
-          if (!p.moving() && distance(p.position,p.goal) <= .04) {
-            const effort = f(dt * fieldEfficiency(this as Town, p));
-            if (workCrop(this as Town, p, place, effort)) place.workedSeconds = f(place.workedSeconds + effort);
-          }
-          break;
-        }
         if (place && distance(p.position, buildingWorkSpot(this,p,place)) > f(0.02)) {
           if (!this.walkTo(p, buildingWorkSpot(this,p,place))) {
             p.activity = Activity.Idle;
@@ -608,24 +474,16 @@ export function tick(this: TickTown, dt: number): void {
           }
           break;
         }
-        if (place?.kind === Structure.Farm) break;
         if (place) {
           place.workedSeconds = f(place.workedSeconds + f(dt));
           const recipe = processingRecipe(place.kind);
           if (recipe) {
             const village = this.settlementOf(place), stock = this.stock(village);
             const before = resourceAmount(stock, recipe.output);
-            if (p.task === Activity.Crafting && resourceAmount(stock, recipe.input) < 2) {
-              const delivered = takeHeld(p, recipe.input, 2 - resourceAmount(stock, recipe.input));
-              if (delivered) this.store(resourceBundle(recipe.input, delivered), village);
-            }
-            if (p.task !== Activity.Crafting && p.rest >= f(.2) && resourceAmount(stock, recipe.input) < 2 &&
-                this.startHarvest(p, place.center, 12, recipe.input)) break;
+            if (resourceAmount(stock, recipe.input) < 2 && this.startHarvest(p, place.center, 12, recipe.input)) break;
             this.processProduction(place, dt * workEfficiency(p, place.kind === Structure.Sawmill ? 'sawing' : 'crafting'));
-            if ([Activity.Building, Activity.Roadwork, Activity.Crafting].includes(p.task)) {
-              const produced = resourceAmount(stock, recipe.output);
-              if (p.task === Activity.Crafting ? produced > before || resourceAmount(stock, recipe.input) < 2 ||
-                  produced >= resourceAmount(this.capacity(village), recipe.output) : produced > 0) {
+            if ([Activity.Building, Activity.Roadwork].includes(p.task)) {
+              if (resourceAmount(stock, recipe.output) > before) {
                 p.activity = Activity.Idle;
                 this.resumeOrder(p);
               }
@@ -633,114 +491,9 @@ export function tick(this: TickTown, dt: number): void {
             }
           }
         }
-        if (place && p.rest >= f(.2) && place.kind === Structure.Lumberyard && this.startFelling(p, place.center, f(4.6))) break;
-        if (place && p.rest >= f(.2) && place.kind === Structure.Quarry && this.startMining(p, place.center, f(4.6))) break;
-        if (place?.kind === Structure.MageTower) {
-          p.load = f(p.load + f(dt));
-          const store = this.nearest(
-            place.center,
-            (b) => b.built() && (b.kind === Structure.Storehouse || isMarket(b.kind) || isSeat(b.kind)),
-          );
-          if (p.load > 25 && store && distance(store.center, place.center) > 3) {
-            if (this.walkTo(p, store.door())) {
-              p.activity = Activity.Hauling;
-              p.target = store.id;
-            }
-            break;
-          }
-        }
+        if (place && place.kind === Structure.Lumberyard && this.startFelling(p, place.center, f(4.6))) break;
+        if (place && place.kind === Structure.Quarry && this.startMining(p, place.center, f(4.6))) break;
         if (!place || p.job !== p.target) p.activity = Activity.Idle;
-        break;
-      case Activity.Treating:
-        if (!place || !place.built() || place.kind !== Structure.Apothecary || place.workers <= 0) {
-          if (p.task === Activity.Treating) {
-            p.task = Activity.Idle;
-            p.taskSite = -1;
-          }
-          p.inside = false;
-          p.activity = Activity.Idle;
-          p.until = this.time;
-          break;
-        }
-        p.health = Math.min(healthCap(p), f(p.health + f(f(dt) * f(0.05))));
-        if (p.health >= healthCap(p)) {
-          if (p.task === Activity.Treating) {
-            p.task = Activity.Idle;
-            p.taskSite = -1;
-          }
-          p.activity = Activity.Idle;
-          p.until = this.time;
-        }
-        break;
-      case Activity.Drinking:
-        if (this.time >= p.until) { p.activity = Activity.Idle; p.until = this.time; }
-        break;
-      case Activity.Sleeping: {
-        const restTask = p.task === Activity.Sleeping,
-          needsMeal = restTask && (p.food < f(.25) || (p.health < healthCap(p) && p.food <= f(.4)));
-        // A meal is part of recovery when low food prevents passive healing;
-        // preserve the explicit rest target while visiting the pantry.
-        if (needsMeal && (this.eat(p) || this.huntFood(p))) break;
-        // Unavailable food makes further healing impossible; a rested direct
-        // order returns to Auto so ordinary food/work decisions can continue.
-        const cannotHeal = needsMeal && p.health < healthCap(p);
-        if (
-          p.rest >= f(0.95) &&
-          (!(p.recoveringHealth || restTask) || p.health >= healthCap(p) || cannotHeal) &&
-          (!p.ordered || p.task === Activity.Sleeping)
-        ) {
-          if (dangerNear(this, p)) break;
-          p.recoveringRest = false;
-          if (p.health >= healthCap(p)) p.recoveringHealth = false;
-          // Finish before doorway exit drains rest below the completion threshold.
-          if (p.task === Activity.Sleeping) {
-            p.task = Activity.Idle;
-            p.taskSite = -1;
-            p.ordered = p.aggressive = p.approachingOrder = false;
-            p.autoMode = true;
-          }
-          p.activity = Activity.Idle;
-          p.inside = false;
-          p.until = this.time;
-        }
-        break;
-      }
-      case Activity.Training:
-        if (this.time >= p.until) {
-          if (!this.completeGuildTraining(p)) { p.activity = Activity.Idle; p.until = this.time; this.think(p); }
-        }
-        break;
-      case Activity.Crafting:
-        this.advanceCrafting(p, dt);
-        break;
-      case Activity.Eating:
-      case Activity.Relaxing:
-      case Activity.Praying:
-      case Activity.Shopping:
-        if (this.time < p.until) break;
-        if (p.activity === Activity.Praying && p.task === Activity.Praying) {
-          if (!this.completeAltarPrayer(p)) { p.activity = Activity.Idle; p.until = this.time; this.think(p); }
-          break;
-        }
-        if (p.activity === Activity.Praying) {
-          const faithful = !!place && place.faith === p.faith;
-          p.stress = Math.max(0, f(p.stress - (faithful ? f(0.4) : f(0.2))));
-          p.prayedAt = this.time;
-        } else if (p.activity === Activity.Shopping) {
-          if (this.charge(p, place, 12)) ++p.gear;
-          p.loot = 0;
-        } else if (p.activity === Activity.Relaxing) {
-          p.stress = Math.max(0, f(p.stress - f(0.35)));
-          p.relaxedAt = this.time;
-          this.charge(p, place, p.role === Role.Guest ? 3 : 1);
-        }
-        if (p.task === Activity.Idle) {
-          if (p.ordered && p.role === Role.Resident) p.autoMode = true;
-          p.ordered = false;
-        }
-        p.activity = Activity.Idle;
-        p.inside = false;
-        p.until = this.time;
         break;
       case Activity.Holding:
         if (this.time >= p.until) {
@@ -749,7 +502,6 @@ export function tick(this: TickTown, dt: number): void {
         }
         break;
       case Activity.Idle:
-      case Activity.Brooding:
         if (this.time >= p.until) {
           p.activity = Activity.Idle;
           this.think(p);
@@ -758,10 +510,6 @@ export function tick(this: TickTown, dt: number): void {
       case Activity.Guarding:
         if (this.time >= p.until) this.think(p);
         break;
-      case Activity.Tending:
-        this.tend(p);
-        break;
-      case Activity.Expedition:
       case Activity.Fighting:
         break;
       default:
@@ -770,19 +518,35 @@ export function tick(this: TickTown, dt: number): void {
     }
   }
   tickProbe.lap?.('people');
-  if (this.controlFaction === 0) this.advanceNeutralSettlements(dt);
   separatePeople(this, dt);
   tickProbe.lap?.('separate people');
+  drawToOdin(this as Town);
+  tickProbe.lap?.('pack');
   if (this.controlFaction === playerFaction) spotVolcano(this);
   if (this.timberEvents.length > 512) this.timberEvents.splice(0, this.timberEvents.length - 512);
   const before = this.folk.length;
-  let housed = false;
-  this.folk = this.folk.filter((p) => p.health >= f(-0.5) || ((housed ||= p.race !== Race.TreeBorn), false));
-  if (this.folk.length !== before) {
-    for (const item of this.placed) if (item.owner >= 0 && !this.person(item.owner)) item.owner = -1;
-    this.recount();
-    this.assignHomes();
-    // A tree child that is gone owned and lived in nothing: the map, its walk grid and its objects are as they were.
-    if (housed) ++this.changes;
+  // A tree child that is gone owned and lived in nothing: the map, its walk grid and its objects are as they were.
+  this.folk = this.folk.filter((p) => p.health >= f(-0.5));
+  if (this.folk.length !== before) this.recount();
+}
+
+/**
+ * A builder on its way to a site or a road's front whose delivered material was used up meanwhile, with nothing of
+ * what it lacks in hand, sets out for the material from where it is instead of arriving empty. True when it turned.
+ */
+function emptyOnTheWay(town: Town, p: Person): boolean {
+  const road = p.task === Activity.Roadwork;
+  if (!road && p.task !== Activity.Building) return false;
+  const walking = road
+    ? p.activity === Activity.Roadwork
+    : p.activity === Activity.Building || (p.activity === Activity.Moving && p.approachingOrder);
+  const id = road ? p.target : p.taskSite;
+  if (!walking || p.carrying || id < 0 || !emptyHanded(town, p, p.task, id)) return false;
+  if (!road && town.building(id)?.built()) return false;
+  if (p.approachingOrder) {
+    p.approachingOrder = false;
+    p.path = [];
+    return town.resumeOrder(p);
   }
+  return town.prepareConstruction(p, p.task, id);
 }

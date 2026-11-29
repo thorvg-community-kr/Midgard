@@ -1,14 +1,13 @@
 import { regionRenewal } from '../../engine/src/purified-land';
 import { palette } from '../../content/src/midgard-palette';
 import { Season } from '../../engine/src/town-models';
-import { fieldRows, cropStage, CropStage } from '../../engine/src/farm-work';
+import { fieldRows, cropStage, CropStage } from '../../engine/src/field-rows';
 import { registerPick } from './world-pick-registry';
 import {
   add,
   sub,
   scale,
   normalized,
-  length,
   distance,
   centroid,
   tileHalfHeight,

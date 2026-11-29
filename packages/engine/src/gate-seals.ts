@@ -1,6 +1,4 @@
-import { countsAsResident, odinOf, firstPeopleDeed } from './odin-identity';
 import type { TownState } from './town-state';
-import { besieged } from './raid-progression';
 import { seatFallen } from './gate-progression';
 import { DungeonKind, type Dungeon } from './world-types';
 
@@ -28,20 +26,8 @@ export function sealProgress(town: TownState): { sealed: number; total: number }
   return { sealed, total };
 }
 export function sagaState(town: TownState): Saga {
-  // A tree-born game: Odin cannot die and his people are many. It is lost when the seat falls to a raid and
-  // won like any other.
-  if (odinOf(town) && !town.told.includes(firstPeopleDeed)) {
-    if (seatFallen(town)) return Saga.Defeat;
-    const { sealed, total } = sealProgress(town);
-    return total > 0 && sealed === total ? Saga.Victory : Saga.Playing;
-  }
-  const alive = town.folk.some(
-    // A downed resident can still be saved, so the settlement is not lost yet.
-    (p) => countsAsResident(p) && p.faction === town.controlFaction && (p.health > 0 || p.downedAt >= 0),
-  );
-  // A birth already promised at an altar can still restart the settlement.
-  const promised = town.placed.some((b) => b.faction === town.controlFaction && b.devotionDueDay >= 0);
-  if (!alive && !promised) return Saga.Defeat;
+  // Odin cannot die and his people are many: the game is lost when the seat falls to a raid, and won like any other.
+  if (seatFallen(town)) return Saga.Defeat;
   const { sealed, total } = sealProgress(town);
   return total > 0 && sealed === total ? Saga.Victory : Saga.Playing;
 }

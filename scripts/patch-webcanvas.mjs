@@ -1,5 +1,5 @@
 /**
- * @thorvg/webcanvas 1.1.3 ownership compatibility patch.
+ * @thorvg/webcanvas 1.1.4 ownership compatibility patch.
  *
  * Native Scene::add/Canvas::add/Paint::clip/Paint::mask already acquire their
  * own reference. Upstream additionally acquires a wrapper reference on EVERY
@@ -19,24 +19,24 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 const distributions = {
   'webcanvas.esm.js': [
-    '5b8534c16767956f572aaa23a953ebe6ce028fb3c115807e8cf479bf01d8e64c',
-    '5136edfc283227952743398e0a2925095dfde67e4aea650082eed6f7f3a522ae',
-    '4de2bfaf9accc54c618daed6b71c4736200ca0dba5a1512f542633b05552d5cf',
+    'c3ac4af72b509ce25b937d781d31e903d4a007c1fdb76cedea69ee49a6dad82e',
+    '95d4871ab724f2ddb6bb81faab3691b9f8d401d3bba2546ab2c87911dd49e063',
+    '9cbf7d6b1af7456188b173b955c038d757414fe9a408470ba3b7bcf768adb43b',
   ],
   'webcanvas.cjs.js': [
-    '904f3ef8625beeddbcfd63d50b727d43f6d989f7b121ad3915b38586e8554615',
-    '8094b5d02b7e6aa6a92cdf9eb18cba46fc146f70efe76dc1e5a2a07569a04eec',
-    '671c099583b4a7489317356dd64887227bc2cb242ec204c50a3d864a175e656e',
+    '80d4d1331b7765344cb7ad0311ff45cea88fb3c7c776bb5d6ac654cfa59e93a0',
+    'd7647e6874416d89996f53252f4c821ea62af89566238513bb939fb4b6093328',
+    'a0e2c2de9c39ca3088c1fd02e736ad2e87c3579f86dd393ba2c8303a05ac2610',
   ],
   'webcanvas.js': [
-    'b925ecd33768bbd0ff26ef8bffa12cfe990518e402be0df7700a54aea4564d6b',
-    '3e5a94a2e261ebaa6a6af2cd41b65c4e0a0037301681e4b9eda9a011b5fd2517',
-    '4ce00a5cec121eefcfdad0ec27b604b0fd784db9586bd7dfbc47b94ff32f8272',
+    '1aa6d34b48f5047ad6850998fcda01cc6716fbd327e889b572c01a42ee9045c8',
+    'b7eb5e14767a9252556ccf8f52f9a9f3c1cf211e7636a71ca3a65843fefb7450',
+    '3662fe2cca332182daad5de30c111d9f07a00daa3c37e0a440160815738047bb',
   ],
   'thread/webcanvas.esm.js': [
-    '7256dbc059ffb06787ea35e1baa0ed813c8abe55d18f62e26c0dd014007212cc',
-    '9bb06fd3a61d9aa6660f5c7d58df524af46289cc457a28ba46149c84dc21d688',
-    '518d7b930b4a8a41b9ef96a6a98074c680053004b0e23257c533e5233fe55a7a',
+    'd72471022cfe13ad56bf4a34f997a6f8c91b73ccae475492e2a28c2671c0b14a',
+    '92ca87a61c2894d2cf2c76324fac18ebcdca03f1765112941dc9bb17069f975d',
+    '1f0a3d78f2bea8a75a268a5aea0a89b53adf288932f1bc4a0409cb8a484babf5',
   ],
 };
 const hash = (source) => createHash('sha256').update(source).digest('hex');
@@ -57,7 +57,7 @@ function balancedOwnership(source) {
           `class ${name} extends ${parent}{constructor(ptr,registry){super(ptr,registry);if(registry)${module}()._tvg_paint_ref(ptr)}static registerType(${a},${b}){${factories}.set(${a},${b})}_cleanup(${pointer}){${module}()._tvg_paint_unref(${pointer},1)}`,
       )
       .replace(/\n?\/\/# sourceMappingURL=[^\r\n]*/g, '') +
-    '\n/* Midgard: balanced WebCanvas 1.1.3 paint ownership. */\n'
+    '\n/* Midgard: balanced WebCanvas 1.1.4 paint ownership. */\n'
   );
 }
 function scopedFinalizers(source) {
@@ -76,7 +76,7 @@ export async function patchWebCanvas(
   packageRoot = new URL('../node_modules/@thorvg/webcanvas/', import.meta.url),
 ) {
   const metadata = JSON.parse(await readFile(new URL('package.json', packageRoot), 'utf8'));
-  if (metadata.version !== '1.1.3')
+  if (metadata.version !== '1.1.4')
     throw new Error('Review the WebCanvas ownership patch before changing SDK version.');
   const updates = [];
   // Validate every file before writing any of them.

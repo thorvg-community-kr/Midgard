@@ -4,8 +4,8 @@ import { Structure } from './building-catalog';
 import { Activity, Role, type Monster, type Person } from './person';
 import type { Building } from './town-models';
 import { MonsterRank } from './combat-events';
-import { StrikeKind } from './skill-catalog';
-import { add, distance, normalized, point, rotated, scale, sub, type Point } from './geometry';
+import { StrikeKind } from './strike-kind';
+import { add, distance, point, rotated, scale, sub, type Point } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
 import { playerFaction } from './faction';
 
@@ -97,13 +97,10 @@ export interface ThorTown extends TownState {
   camp(): Building | null;
   population(): number;
   dayFraction(): number;
-  inRealm(p: Point): boolean;
   hurtCreature(foe: Monster, damage: number, by: Person | null): boolean;
 }
 const doingsByDay = [ThorDoing.Strolling, ThorDoing.Fireside, ThorDoing.Watching, ThorDoing.Lifting, ThorDoing.Drinking];
 const inns = new Set([Structure.Tavern, Structure.Inn, Structure.GrandInn]);
-/** True while Thor is in Midgard. */
-export const thorPresent = (town: TownState): boolean => town.thor.present;
 /** Lightning comes this many times as often in rain; thunder follows each strike. */
 export const thunderFactor = (town: TownState): number => (town.thor.present ? thorRules.thunder : 1);
 function called(town: ThorTown): boolean {
@@ -119,7 +116,7 @@ function spotNear(town: ThorTown, around: Point, least: number, most: number, sa
     const reach = f(least + f(f(most - least) * hash(town, salt, attempt, 7101))),
       turn = f(hash(town, salt, attempt, 7102) * f(6.2832)),
       at = add(around, rotated(point(reach, 0), turn));
-    if (town.grid.walkable(at) && !town.inRealm(at)) return at;
+    if (town.grid.walkable(at)) return at;
   }
   return null;
 }
@@ -193,7 +190,7 @@ const working = (p: Person) =>
   p.health > 0 &&
   p.downedAt < 0 &&
   !p.inside &&
-  [Activity.Building, Activity.Roadwork, Activity.Working, Activity.Felling, Activity.Mining, Activity.Collecting, Activity.Crafting].includes(p.activity);
+  [Activity.Building, Activity.Roadwork, Activity.Working, Activity.Felling, Activity.Mining, Activity.Collecting].includes(p.activity);
 /** Picks the next pastime by day: never the one just done, never one the settlement cannot host. */
 function pastime(town: ThorTown, fire: Building): void {
   const thor = town.thor,
@@ -241,8 +238,6 @@ function quarry(town: ThorTown, m: Monster, fire: Building, slack = 0): boolean 
     !m.giant() &&
     m.rank !== MonsterRank.Den &&
     m.rank !== MonsterRank.Guardian &&
-    !town.inRealm(m.home) &&
-    !town.inRealm(m.position) &&
     distance(m.position, fire.center) <= thorRules.huntReach + slack
   );
 }
@@ -377,9 +372,4 @@ export function advanceThor(this: ThorTown, dt: number): void {
 export function thorSettled(town: TownState): boolean {
   const thor = town.thor;
   return !thor.goal || distance(thor.position, thor.goal) < f(0.3);
-}
-/** Unit vector from Thor toward where he looks, or null. */
-export function thorGaze(town: TownState): Point | null {
-  const thor = town.thor;
-  return thor.look && distance(thor.look, thor.position) > 0.05 ? normalized(sub(thor.look, thor.position)) : null;
 }

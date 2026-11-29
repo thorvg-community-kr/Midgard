@@ -1,52 +1,165 @@
-// The World Tree in the sea off the founding shore: a trunk as broad as a hill on roots like a giant's knuckles,
-// rising straight out of every picture the game can show. Its crown is never seen; the land's meter is on its
-// great low boughs (world-tree-bough.ts) and in the golden leaves that drift down past it. A handful of large
-// flat shapes; the foot and the folds are Codex's traces, baked by studies/world-tree/bake-trunk.py.
+// The World Tree at the founding shore. Midgard lies in the tree's crown, as the old picture of the world held in
+// its branches has it, so what the player sees is never the trunk: one mighty branch surges up out of the dark
+// tarn off the beach, climbs and spreads to the right out of view, with a great fork and sprays of leaves. The land's
+// meter is on it: the first tree child's hanging gold leaf and one spray of gold for each place purified; round the
+// coasts the wreath (world-wreath.ts) carries the rest. The limbs are drawn by branch-shape.ts in the proportions of
+// Codex's crown branch kit (round 4, sheet G), and so is the small wood that carries the leaves; the leaves themselves
+// are traced from that kit by studies/world-tree/bake-wreath.py. No bare twig is drawn.
 import { palette } from '../../content/src/midgard-palette';
-import { type Point } from '../../engine/src/geometry';
+import { point, project, type Point } from '../../engine/src/geometry';
+import { Terrain } from '../../engine/src/world-types';
+import type { WorldMap } from '../../engine/src/world-map';
 import { f32, hash01 } from '../../engine/src/numeric';
-import { boughSprays, type BoughGrowth } from '../../engine/src/world-tree-bough';
-import { SceneNode, ShapeNode, type Matrix } from './paint';
-import { bakedShapes, paintBough, stirBough, type BoughDress, type BoughLeaf, type Setting } from './world-tree-bough';
-import trunk from './assets/world-tree-trunk.json';
+import { boughSprays, worldTreeFoot, type BoughGrowth } from '../../engine/src/world-tree-bough';
+import { SceneNode, ShapeNode, type PaintNode } from './paint';
+import { bakedShapes, stirBough, type BoughLeaf } from './world-tree-bough';
+import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, type SpineSample } from './branch-shape';
+import { stalksOf, type LeafPart } from './world-tree-bough';
+import kit from './assets/world-wreath.json';
+import type { Town } from '../../engine/src/town';
+import { particlesOf } from './particles/particle-system';
+import type { WorldRendererState } from './world-renderer-state';
 
-/** How far the trunk rises above its foot: past the top of any view of the map. */
-export const worldTreeHeight = 6400;
-/** Half the breadth of roots and boughs about the foot, and how far the roots come down below it. */
-const reach = { side: 1350, below: 260 };
+/** How far the branch reaches above where it rises from the sea: past the top of any view of the map. */
+export const worldTreeHeight = 2800;
+/** How far the branch reaches to either side of where it rises, and below it. */
+const reach = { left: 400, right: 1500, below: 200 };
 /**
- * Like a roof lifted over a figure who walks under it: while Odin stands behind the trunk, all of the tree above
- * the roots is a flat see-through silhouette, so what stands behind it can be seen and pointed at.
+ * Like a roof lifted over a figure who walks under it: while Odin stands behind the branch, all of it is a flat
+ * see-through silhouette, so what stands behind it can be seen and pointed at.
  */
 export const veilRules = {
-  /** How far beside the trunk, on the screen, Odin still counts as behind it. */
-  margin: 170,
+  /** How far round the branch's outline, on the screen, Odin still counts as behind it. */
+  margin: 28,
   /** The silhouette's opacity of 255. */
   opacity: 64,
   /** Seconds to change. */
   ease: 0.33,
 };
+interface Limb {
+  chain: Point[];
+  width: (u: number) => number;
+  fissures: number;
+}
+const P = point;
 /**
- * The two great low boughs, their heels hidden in the trunk. The near one is the meter: the hanging leaf and one
- * spray a place. The far one has its own bend, lower and longer, and comes into leaf in the second half of the
- * game, two sprays a place, so that both are full when the game is won.
+ * The branch about the middle of the dark tarn it rises from (world pixels, y down). The user, 2026-11-29: "At the
+ * very start area, in that part of the sea, there is a part that looks like a big hole... leaving some room, about
+ * that size, I want the feeling of the branch surging up from there. But the branch should be one that spreads to the
+ * right, so that it does not get in the way in the game." So the limb comes up out of the deep and climbs up and to
+ * the right out of view; a great fork leaves it low, runs right over the sea and climbs out of view farther east; the
+ * leaves hang over the water, never over the beach or the meadow.
  */
-const near = { x: 40, y: -10, set: { wide: 1.4, high: 1.4 } as Setting },
-  far = { x: -30, y: -250, set: { wide: -1.45, high: 0.95, turn: 0.2 } as Setting };
-const half = boughSprays / 2;
-function dress(growth: BoughGrowth): { near: BoughDress; far: BoughDress } {
-  return {
-    near: { pendant: growth.leaf, sprays: Math.min(boughSprays, growth.sprays), leafOf: (order) => 1 + order },
-    far: {
-      pendant: false,
-      sprays: Math.max(0, Math.min(boughSprays, (growth.sprays - half) * 2)),
-      leafOf: (order) => 1 + half + Math.floor(order / 2),
+/**
+ * The water round the limb where it rises: the near curve of its surface cuts the wood, so the limb comes up out of the
+ * deep with nothing round it. The user had the ring of foam that lay round it removed on 2026-11-29: "There's something
+ * like a circular band around Yggdrasil; remove it."
+ */
+const surface = { rx: 219, ry: 73.5 };
+/** The ground the foot is taken to cover, with room to spare (`branchCovers`). */
+const footRoom = { rx: 240, ry: 84 };
+/**
+ * The branch's layout for a lift: 1 is its full climb; less draws the stretch over the bay flatter (only the first
+ * 600 px above the water are pressed down), for a shore whose far side lies close, so it never lies over that land.
+ */
+function layoutFor(lift: number) {
+  const P = (x: number, y: number) => point(x, y >= 0 ? y : y > -600 ? y * lift : y + 600 * (1 - lift));
+  const main: Limb = {
+      chain: [
+        P(-110, 110), P(-30, -60), P(120, -190), P(330, -230),
+        P(540, -270), P(780, -260), P(960, -300),
+        P(1100, -330), P(1180, -900), P(1300, -2800),
+      ],
+      // Thickest where it breaks out of the sea; it swells and narrows a little along its length, as grown wood does.
+      width: (u) => (u < 0.2 ? 260 - 130 * (u / 0.2) ** 0.7 : 130 - 30 * ((u - 0.2) / 0.8)) * (1 + 0.06 * Math.sin(u * 29) + 0.04 * Math.sin(u * 53 + 1)),
+      fissures: 14,
     },
-  };
+    /** The fork: it leaves the arc over the open sea to the east and climbs out of view. */
+    fork: Limb = {
+      chain: [P(760, -280), P(860, -420), P(1000, -520), P(1080, -700), P(1160, -900), P(1080, -1800), P(1150, -2800)],
+      width: (u) => (120 - 50 * u) * (1 + 0.07 * Math.sin(u * 23)),
+      fissures: 6,
+    },
+    /** A low limb that leaves the foot and runs out to the right just over the water, carrying the meter's leaves. */
+    low: Limb = {
+      chain: [P(60, -60), P(200, -50), P(320, -40), P(480, -36), P(620, -40), P(720, -70), P(840, -110)],
+      width: (u) => (78 - 58 * u) * (1 + 0.08 * Math.sin(u * 17)),
+      fissures: 4,
+    };
+  /**
+   * Where the leaves hang: the first tree child's leaf from the low limb over open water in front of the rising wood,
+   * then eight sprays along the low limb (one a place purified), then eight higher on the arc and the fork for the
+   * second half of the game.
+   */
+  const pendantAt = P(150, -30);
+  const sprays: { at: Point; mirror?: boolean; turn: number }[] = [
+    { at: P(200, -40), turn: 0.5 },
+    { at: P(-110, -40), turn: 0.5 },
+    { at: P(120, -150), turn: -0.45 },
+    { at: P(300, -35), turn: 0.5 },
+    { at: P(-90, -170), turn: -0.4 },
+    { at: P(240, -90), turn: -0.35 },
+    { at: P(420, -30), turn: 0.45 },
+    { at: P(-60, -10), turn: 0.3 },
+    // Higher on the arc and the fork, two a place in the second half of the game.
+    { at: P(450, -250), turn: 0.4 },
+    { at: P(620, -270), turn: 0.45 },
+    { at: P(800, -280), turn: 0.4 },
+    { at: P(940, -300), turn: -0.4 },
+    { at: P(1060, -560), turn: -0.3 },
+    { at: P(1100, -800), turn: -0.4 },
+    { at: P(880, -380), turn: -0.3 },
+    { at: P(1180, -1000), turn: -0.5 },
+  ];
+  return { main, fork, low, sprays, pendantAt };
+}
+/** How a map has the branch drawn: how far its stretch over the bay climbs, and which sprays are turned up. */
+export interface BranchPlan {
+  lift: number;
+  /**
+   * One bit a spray slot: that spray is flipped (stands up instead of hanging, or the other way), to keep off land;
+   * bit 16 hangs the first leaf nearer the rising wood.
+   */
+  raised: number;
+}
+type Layout = ReturnType<typeof layoutFor> & { about: { limb: Limb; samples: SpineSample[] }[] };
+const layouts = new Map<string, Layout>();
+/** The layout for a plan, with every limb's samples about (0, 0) for telling what lies behind or under it. */
+function layout(plan: BranchPlan): Layout {
+  const key = `${plan.lift}:${plan.raised}`;
+  let found = layouts.get(key);
+  if (!found) {
+    const made = layoutFor(plan.lift),
+      sprays = made.sprays.map((spray, i) =>
+        // A flipped spray hangs where it stood or stands where it hung.
+        plan.raised & (1 << i)
+          ? spray.turn < 0
+            ? { ...spray, at: P(spray.at.x, spray.at.y + 40), turn: 0.5 }
+            : { ...spray, at: P(spray.at.x, spray.at.y - 70), turn: -0.55 }
+          : spray,
+      );
+    // Bit 16 hangs the first leaf nearer the rising wood, where its own place would reach land.
+    const pendantAt = plan.raised & (1 << 16) ? P(-60, made.pendantAt.y - 20) : made.pendantAt;
+    found = { ...made, sprays, pendantAt, about: [made.main, made.fork, made.low].map((limb) => ({ limb, samples: placed(P(0, 0), limb) })) };
+    layouts.set(key, found);
+  }
+  return found;
+}
+const fullPlan: BranchPlan = { lift: 1, raised: 0 };
+/** How big the kit's sprays and hanging leaf are drawn against the branch. */
+const leafSize = 0.45;
+const half = boughSprays / 2;
+/** Which leaves are out for a growth: the hanging leaf, and the sprays in their order of opening. */
+function wornSprays(growth: BoughGrowth): { slot: number; leaf: number }[] {
+  const near = Math.min(boughSprays, growth.sprays),
+    far = Math.max(0, Math.min(boughSprays, (growth.sprays - half) * 2)),
+    out: { slot: number; leaf: number }[] = [];
+  for (let i = 0; i < near; ++i) out.push({ slot: i, leaf: 1 + i });
+  for (let i = 0; i < far; ++i) out.push({ slot: boughSprays + i, leaf: 1 + half + Math.floor(i / 2) });
+  return out;
 }
 /** A golden leaf adrift: where it falls, how long one fall and the wait before the next take. */
 interface Drift {
-  node: ShapeNode;
   x: number;
   from: number;
   fall: number;
@@ -56,128 +169,226 @@ interface Drift {
 export interface WorldTree {
   /** All of it, shown only while it is in the view. */
   body: SceneNode;
-  /** The trunk and boughs as painted, and their flat silhouette for when Odin is behind them. */
+  /** The branch as painted, and its flat silhouette for when Odin is behind it. */
   upper: SceneNode;
   veil: SceneNode;
-  /** What of it can be pointed at: the roots always, the trunk and boughs while they are solid. */
+  /** What of it can be pointed at while it is solid. */
   solid: SceneNode[];
+  /** Where it rises out of the sea: the middle of the dark tarn off the founding shore. */
   base: Point;
+  /** How it is drawn on this map (`branchPlan`). */
+  plan: BranchPlan;
   leaves: BoughLeaf[];
   drifts: Drift[];
   /** 0 solid, 1 see-through, and when it was last eased. */
   lifted: number;
   stirred: number;
+  /** Whether it was in the view when last stirred. */
+  seen: boolean;
+  /** Its pieces with the world box each is drawn in: one off the screen is left out of the scene. */
+  parts?: TreePart[];
 }
-const lit = palette.bone.lit,
-  shade = palette.bone.shade;
+interface TreePart {
+  node: PaintNode;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+/** How far a leaf is drawn from its outline as it opens and swings in the wind. */
+const leafSwing = 40;
+/** The box of every point of a node's outlines, transforms aside: a cubic lies within its control points. */
+function outlineBox(node: PaintNode, box: TreePart): void {
+  if (node instanceof SceneNode) for (const child of node.children) outlineBox(child, box);
+  else if (node instanceof ShapeNode)
+    for (const command of node.commands)
+      for (let i = 1; i + 1 < command.length && command[0] !== 'R' && command[0] !== 'E'; i += 2) {
+        const x = command[i] as number,
+          y = command[i + 1] as number;
+        box.left = Math.min(box.left, x);
+        box.right = Math.max(box.right, x);
+        box.top = Math.min(box.top, y);
+        box.bottom = Math.max(box.bottom, y);
+      }
+}
+/** Every outline of the branch as its own part, and each leaf whole with room for its swing. */
+function treeParts(body: SceneNode, leaves: readonly BoughLeaf[]): TreePart[] {
+  const parts: TreePart[] = [],
+    swinging = new Set<PaintNode>(leaves.map((leaf) => leaf.node));
+  const visit = (node: PaintNode) => {
+    const leaf = swinging.has(node);
+    if (node instanceof SceneNode && !leaf) {
+      // Only an untransformed group is looked into: its outlines are drawn where they are written.
+      if (node.matrix.every((v, i) => v === (i % 4 === 0 ? 1 : 0))) for (const child of node.children) visit(child);
+      return;
+    }
+    const part: TreePart = { node, left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    outlineBox(node, part);
+    if (!(part.left <= part.right)) return;
+    if (leaf) {
+      part.left -= leafSwing;
+      part.right += leafSwing;
+      part.top -= leafSwing;
+      part.bottom += leafSwing;
+    }
+    parts.push(part);
+  };
+  for (const child of body.children) visit(child);
+  return parts;
+}
+const placed = (base: Point, limb: Limb): SpineSample[] =>
+  sampleSpine(
+    limb.chain.map((p) => P(base.x + p.x, base.y + p.y)),
+    14,
+  );
 /**
- * How far an edge leans at each join of two segments, as a part of the segment's height: it swells a little to
- * one side and the other, never the same twice running, and stands upright where it meets the foot.
+ * Where the wood shows above the sea: everything above the water's surface round the foot, so the rising limb is cut
+ * by the water's own curve and seems to come up out of the deep. Toward the limb's left edge the water line bends up
+ * to meet that edge along it (`rising` is the limb's lit edge from the foot up), so no point of wood is left there.
  */
-const lean = {
-  left: [0, 0.11, -0.09, 0.07, -0.12, 0.09, -0.05, 0.11, -0.1],
-  edge: [0, -0.1, 0.09, -0.06, 0.11, -0.09, 0.07, -0.1, 0.06],
-  right: [0, 0.09, -0.11, 0.12, -0.07, 0.1, -0.12, 0.05, -0.09],
-};
-/** Appends one edge of the trunk from the cut up (or from the top down) as smooth cubics through every join. */
-function edge(shape: ShapeNode, x: number, bottom: number, spans: number, leans: readonly number[], down = false): void {
-  const span = trunk.segment.height,
-    at = (i: number) => leans[i % leans.length] * (span / 3);
-  for (let k = 0; k < spans; k++) {
-    const i = down ? spans - 1 - k : k,
-      low = bottom - i * span,
-      high = low - span;
-    if (down) shape.cubicTo(f32(x - at(i + 1)), f32(high + span / 3), f32(x + at(i)), f32(low - span / 3), x, f32(low));
-    else shape.cubicTo(f32(x + at(i)), f32(low - span / 3), f32(x - at(i + 1)), f32(high + span / 3), x, f32(high));
+function aboveSea(base: Point, rising: readonly Point[]): ShapeNode {
+  const cx = base.x,
+    cy = base.y,
+    { rx, ry } = surface,
+    k = 0.5523,
+    shape = new ShapeNode().fill(255, 255, 255, 255),
+    kept = (p: Point) => p.y < cy || ((p.x - cx) / rx) ** 2 + ((p.y - cy) / ry) ** 2 < 1,
+    out = rising.findIndex((p, i) => i > 0 && kept(p) && !kept(rising[i - 1]));
+  shape.moveTo(f32(cx - 4000), f32(cy - 6000)).lineTo(f32(cx + 4000), f32(cy - 6000)).lineTo(f32(cx + 4000), f32(cy));
+  shape.lineTo(f32(cx + rx), f32(cy));
+  // The near half of the water's ellipse, right to left.
+  shape.cubicTo(f32(cx + rx), f32(cy + ry * k), f32(cx + rx * k), f32(cy + ry), f32(cx), f32(cy + ry));
+  if (out < 0) {
+    shape.cubicTo(f32(cx - rx * k), f32(cy + ry), f32(cx - rx), f32(cy + ry * k), f32(cx - rx), f32(cy));
+    return shape.lineTo(f32(cx - 4000), f32(cy)).close();
   }
+  // From the bottom of the curve to a point a little up the left edge, arriving along the edge.
+  let i = out,
+    up = 0;
+  while (i + 1 < rising.length && up < waterRound) up += Math.hypot(rising[i + 1].x - rising[i].x, rising[i + 1].y - rising[i].y), ++i;
+  const meet = rising[i],
+    along = Math.hypot(rising[i].x - rising[i - 1].x, rising[i].y - rising[i - 1].y) || 1,
+    dx = (rising[i].x - rising[i - 1].x) / along,
+    dy = (rising[i].y - rising[i - 1].y) / along,
+    span = Math.hypot(meet.x - cx, meet.y - cy - ry) * 0.5;
+  shape.cubicTo(f32(cx - rx * k * 0.8), f32(cy + ry), f32(meet.x - dx * span), f32(meet.y - dy * span), f32(meet.x), f32(meet.y));
+  return shape.lineTo(f32(cx - 4000), f32(meet.y)).lineTo(f32(cx - 4000), f32(cy - 6000)).close();
+}
+/** How far up the rising limb's left edge the water line comes to meet it, in world pixels. */
+const waterRound = 28;
+/**
+ * The limbs, back to front: the fork and the low limb under the rising sweep, whose outline is filled out where they
+ * leave it so the three are one grown form. With `tone`, flat.
+ */
+function limbs(into: SceneNode, base: Point, { main, fork, low }: Layout, tone?: readonly number[]): void {
+  const draw = (target: SceneNode, limb: Limb, seed: number, water = false) => {
+    const samples = placed(base, limb),
+      // A limb that runs out low just over the sea has its shadow and a lip of foam on the water under it.
+      lowest = samples.reduce((a, b) => (b.at.y > a.at.y ? b : a)),
+      on: [number, number][] = water ? [[Math.max(0, lowest.u - 0.25), Math.min(1, lowest.u + 0.25)]] : [];
+    const shapes = paintLimb(samples, limb.width, { material: 'bark', fissures: limb.fissures, seed, tone, water: water && !tone ? { on, dips: [] } : undefined });
+    for (const shape of shapes) target.add(shape);
+    return { samples, shapes };
+  };
+  // The fork and the low limb leave the rising wood: drawn first, their heels lie under it.
+  const forked = draw(into, fork, 3),
+    lowered = draw(into, low, 5, true),
+    rising = new SceneNode(),
+    { samples, shapes } = draw(rising, main, 7),
+    [lit, shade] = tone ? [shapes[0], shapes[0]] : shapes;
+  // The fork leaves the arc's lit upper edge with its own lit side, the low limb its shaded underside with its own.
+  crotch(lit, samples, main.width, forked.samples, fork.width, -1, fork.width(0) * 0.4);
+  crotch(shade, samples, main.width, lowered.samples, low.width, 1, low.width(0) * 0.4);
+  const litEdge = samples.filter((x) => x.u < 0.2).map((x) => {
+    const w = main.width(x.u) / 2,
+      n = P(-x.dir.y, x.dir.x),
+      down = n.y > 0.05 || (Math.abs(n.y) <= 0.05 && n.x > 0) ? 1 : -1;
+    return P(x.at.x - n.x * down * w, x.at.y - n.y * down * w);
+  });
+  into.add(rising.clip(aboveSea(base, litEdge)));
 }
 /**
- * The straight trunk from the foot's cut to its top: one outline for all its height, so no join of two segments
- * can show, its sides and the boundary of light and shade swelling slowly as a grown trunk does. With `tone` it
- * is the flat silhouette alone.
+ * One of the kit's sprays or the hanging leaf, its stalk set on `at`, turned and mirrored: the stalks as small limbs
+ * (`stalksOf`), then the kit's leaves.
  */
-function column(into: SceneNode, base: Point, tone?: readonly number[]): void {
-  const left = f32(base.x - trunk.width / 2),
-    right = f32(left + trunk.width),
-    bottom = f32(base.y + trunk.cut + 1),
-    span = trunk.segment.height,
-    spans = Math.ceil(worldTreeHeight / span),
-    top = f32(bottom - spans * span),
-    middle = f32(left + trunk.width * trunk.boundary),
-    whole = new ShapeNode().moveTo(left, bottom);
-  edge(whole, left, bottom, spans, lean.left);
-  // The pale tone stops just short of the dark side's own edge, so it never shows as a line along it.
-  whole.lineTo(f32(right - (tone ? 0 : 2)), top);
-  edge(whole, f32(right - (tone ? 0 : 2)), bottom, spans, lean.right, true);
-  const colour = tone ?? lit;
-  into.add(whole.close().fill(colour[0], colour[1], colour[2], 255));
-  if (tone) return;
-  const dark = new ShapeNode().moveTo(middle, bottom);
-  edge(dark, middle, bottom, spans, lean.edge);
-  dark.lineTo(right, top);
-  edge(dark, right, bottom, spans, lean.right, true);
-  into.add(dark.close().fill(shade[0], shade[1], shade[2], 255));
-  for (let i = 0; i < spans; i++) bakedShapes(into, trunk.segment.folds, left, f32(bottom - i * span));
+function leafAt(into: SceneNode, part: LeafPart, at: Point, mirror: boolean, turn: number, tone?: readonly number[]): SceneNode {
+  const node = new SceneNode(),
+    set = { wide: leafSize * (mirror ? -1 : 1), high: leafSize, turn };
+  for (const shape of paintTwigs(stalksOf(part, at, set), 'bark', tone)) node.add(shape);
+  bakedShapes(node, kit[part].leaves, f32(at.x), f32(at.y), set, tone);
+  into.add(node);
+  return node;
 }
 /**
- * Paints the tree standing on `base` (the middle of the old anchorage). Leaves beyond `shown` open from
- * `seconds` on, as on a bough.
+ * Paints the branch rising out of the sea at `base` (`worldTreeFoot`). Leaves beyond `shown` (how
+ * many the player has seen) open from `seconds` on.
  */
-export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGrowth, shown = -1, seconds = 0): WorldTree {
+export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGrowth, shown = -1, seconds = 0, plan = fullPlan): WorldTree {
   const body = new SceneNode(),
-    back = new SceneNode(),
     veil = new SceneNode(),
     upper = new SceneNode(),
-    foot = new SceneNode(),
-    adrift = new SceneNode(),
     leaves: BoughLeaf[] = [],
     drifts: Drift[] = [],
-    wear = dress(growth);
+    at = (p: Point) => P(base.x + p.x, base.y + p.y);
   objects.add(body);
-  body.add(back).add(veil).add(upper).add(foot).add(adrift);
-  bakedShapes(back, trunk.back, base.x, base.y);
-  // The far bough first, then the trunk over both heels; the roots stand before it.
-  for (const [at, worn] of [
-    [far, wear.far],
-    [near, wear.near],
-  ] as const) {
-    const heel = { x: f32(base.x + at.x), y: f32(base.y + at.y) };
-    leaves.push(...paintBough(upper, heel, worn, at.set, shown, seconds));
-    paintBough(veil, heel, worn, at.set, -1, 0, lit);
+  body.add(veil).add(upper);
+  const shape = layout(plan),
+    { sprays, pendantAt } = shape;
+  limbs(upper, base, shape);
+  limbs(veil, base, shape, palette.bark.lit);
+  const open = (index: number, node: SceneNode, pivot: Point, swing: number, mirror: boolean) =>
+    leaves.push({ node, pivot, phase: index * 1.9 + (mirror ? 0.8 : 0), swing: mirror ? -swing : swing, opened: shown >= 0 && index >= shown ? seconds : -1 });
+  for (const { slot, leaf } of wornSprays(growth)) {
+    const socket = sprays[slot],
+      p = at(socket.at);
+    open(leaf, leafAt(upper, 'spray-gold', p, !!socket.mirror, socket.turn), p, 1, !!socket.mirror);
+    leafAt(veil, 'spray-gold', p, !!socket.mirror, socket.turn, palette.bark.lit);
   }
-  column(upper, base);
-  column(veil, base, lit);
+  // The first tree child's leaf hangs on its own stalk from the low bend, against open water.
+  if (growth.leaf) {
+    const p = at(pendantAt);
+    open(0, leafAt(upper, 'first-leaf', p, false, 0.2), p, 2.2, false);
+    leafAt(veil, 'first-leaf', p, false, 0.2, palette.bark.lit);
+  }
   veil.opacity(0);
-  bakedShapes(foot, trunk.foot, base.x, base.y);
-  // Golden leaves come down past the trunk now and then, more of them as the boughs fill.
-  const gold = palette.gilt.lit,
-    count = growth.leaf ? 2 + growth.sprays : 0;
-  for (let i = 0; i < count; i++) {
-    const node = new ShapeNode()
-      .moveTo(-7, 0)
-      .cubicTo(-3, -4.5, 3, -4.5, 7, 0)
-      .cubicTo(3, 4.5, -3, 4.5, -7, 0)
-      .close()
-      .fill(gold[0], gold[1], gold[2], 255);
-    node.opacity(0);
-    adrift.add(node);
+  // Golden leaves come down past the branch now and then, more of them as it fills (`driftGoldLeaves`).
+  const count = growth.leaf ? 2 + growth.sprays : 0;
+  for (let i = 0; i < count; i++)
     drifts.push({
-      node,
-      x: (hash01(i, 11, 3) - 0.42) * 1100,
-      from: 380 + hash01(i, 5, 7) * 260,
-      fall: 26 + hash01(i, 2, 9) * 10,
+      x: (hash01(i, 11, 3) - 0.35) * 900,
+      from: 120 + hash01(i, 5, 7) * 260,
+      fall: 16 + hash01(i, 2, 9) * 8,
       every: 38 + hash01(i, 8, 1) * 44,
       phase: hash01(i, 4, 6) * 80,
     });
-  }
-  return { body, upper, veil, solid: [back, upper, foot], base, leaves, drifts, lifted: 0, stirred: -1 };
+  return { body, upper, veil, solid: [upper], base, plan, leaves, drifts, lifted: 0, stirred: -1, seen: false };
 }
-/** Whether a figure whose foot is drawn at `at` stands behind the trunk: farther off than its foot and within its breadth. */
-export const behindWorldTree = (base: Point, at: Point): boolean =>
-  at.y < base.y + trunk.cut / 2 && Math.abs(at.x - base.x) < trunk.width / 2 + veilRules.margin;
 /**
- * The wind in the leaves, the leaves adrift, and the veil: `behind` says that Odin stands behind the trunk.
- * Nothing is drawn while the tree is out of `view`.
+ * The branch's flat silhouette in one tone, as the veil is cut, for its shadow on the water (`branchMatrix` lays it
+ * down along the light).
+ */
+export function paintBranchSilhouette(into: SceneNode, base: Point, growth: BoughGrowth, plan: BranchPlan, tone: readonly number[]): void {
+  const shape = layout(plan),
+    at = (p: Point) => P(base.x + p.x, base.y + p.y);
+  limbs(into, base, shape, tone);
+  for (const { slot } of wornSprays(growth)) {
+    const socket = shape.sprays[slot];
+    leafAt(into, 'spray-gold', at(socket.at), !!socket.mirror, socket.turn, tone);
+  }
+  if (growth.leaf) leafAt(into, 'first-leaf', at(shape.pendantAt), false, 0.2, tone);
+}
+/**
+ * Whether a figure whose foot is drawn at `at` stands behind the branch: farther off than where it rises from the
+ * water, with its body within the outline of a limb.
+ */
+export function behindWorldTree(base: Point, at: Point, plan = fullPlan): boolean {
+  if (at.y >= base.y) return false;
+  const body = [P(at.x - base.x, at.y - base.y - 8), P(at.x - base.x, at.y - base.y - 36)];
+  return layout(plan).about.some(({ limb, samples }) => body.some((p) => inLimb(samples, limb.width, p, veilRules.margin)));
+}
+/**
+ * The wind in the leaves, the leaves adrift, and the veil: `behind` says that Odin stands behind the branch.
+ * Nothing is drawn while the branch is out of `view`.
  */
 export function stirWorldTree(
   tree: WorldTree,
@@ -192,37 +403,128 @@ export function stirWorldTree(
   const halfWide = width / 2 / view.zoom,
     halfHigh = height / 2 / view.zoom,
     seen =
-      view.x + halfWide > tree.base.x - reach.side &&
-      view.x - halfWide < tree.base.x + reach.side &&
+      view.x + halfWide > tree.base.x - reach.left &&
+      view.x - halfWide < tree.base.x + reach.right &&
       view.y + halfHigh > tree.base.y - worldTreeHeight &&
       view.y - halfHigh < tree.base.y + reach.below;
   if ((tree.body.alpha !== 0) !== seen) tree.body.opacity(seen ? 255 : 0);
+  tree.seen = seen;
+  if (seen) {
+    // Each piece is in the scene only while it reaches the view (with a margin for what comes in next).
+    const margin = 64 / view.zoom,
+      left = view.x - halfWide - margin,
+      right = view.x + halfWide + margin,
+      top = view.y - halfHigh - margin,
+      bottom = view.y + halfHigh + margin;
+    for (const part of (tree.parts ??= treeParts(tree.body, tree.leaves))) {
+      const shown = part.right > left && part.left < right && part.bottom > top && part.top < bottom;
+      if ((part.node.alpha !== 0) !== shown) part.node.opacity(shown ? 255 : 0);
+    }
+  }
   const step = tree.stirred < 0 || still ? 1 : Math.max(0, seconds - tree.stirred) / veilRules.ease,
     lifted = behind ? Math.min(1, tree.lifted + step) : Math.max(0, tree.lifted - step);
   tree.stirred = seconds;
   if (lifted !== tree.lifted || (tree.upper.alpha === 0) !== (lifted === 1)) {
     tree.lifted = lifted;
-    // The whole upper tree changes at once: the painted one goes as its one flat tone comes.
+    // The whole branch changes at once: the painted one goes as its one flat tone comes.
     tree.upper.opacity(Math.round(255 * (1 - lifted)));
     tree.veil.opacity(Math.round(veilRules.opacity * lifted));
   }
-  if (!seen) return;
-  if (lifted < 1) stirBough(tree.leaves, wind, seconds, still);
-  for (const drift of tree.drifts) {
-    const t = ((seconds + drift.phase) % drift.every) / drift.fall;
-    if (still || t >= 1) {
-      if (drift.node.alpha !== 0) drift.node.opacity(0);
-      continue;
+  if (seen && lifted < 1) stirBough(tree.leaves, wind, seconds, still);
+}
+
+/**
+ * The golden leaves coming down past the branch while it is in view: each one a stream of `gold-leaf` of its own
+ * pace, falling from where it hangs to the water under it.
+ */
+export function driftGoldLeaves(s: WorldRendererState, town: Town, tree: WorldTree, heart: Point): void {
+  if (!tree.seen || s.reducedMotion) return;
+  const particles = particlesOf(s, town);
+  tree.drifts.forEach((drift, i) =>
+    particles.stream(`gold-leaf:${i}`, 'gold-leaf', 1 / drift.every, {
+      foot: heart, dx: drift.x, dy: -drift.from, seed: i * 7 + 1, change: { speed: drift.from, life: drift.fall },
+    }, s.view.zoom, town.climate().wind, -drift.phase / drift.every),
+  );
+}
+
+/** The box a spray set on `at` can sweep: hanging ones reach down, standing ones up. */
+function leafBox(at: Point, mirror: boolean | undefined, turn: number, margin: number) {
+  const reachOut = 390 * leafSize,
+    x0 = mirror ? at.x - reachOut : at.x;
+  return { x0: x0 - margin, x1: x0 + reachOut + margin, y0: at.y - (turn < 0 ? 130 : 30) - margin, y1: at.y + (turn < 0 ? 40 : 100) + margin };
+}
+const inBox = (q: Point, b: { x0: number; x1: number; y0: number; y1: number }) => q.x > b.x0 && q.x < b.x1 && q.y > b.y0 && q.y < b.y1;
+/** Whether the wood of the branch (limbs, the water round its foot, the first leaf's stalk) covers `q`, about its foot. */
+function woodCovers(shape: Layout, q: Point, margin: number): boolean {
+  // What lies under the water's surface round the foot is not drawn.
+  const shown = (samples: readonly SpineSample[]) => samples.filter((x) => x.at.y < footRoom.ry / 2);
+  // The rising limb is cut by the water's near curve: below it nothing of it shows.
+  const above = q.y < 0 || (q.x / surface.rx) ** 2 + (q.y / surface.ry) ** 2 < 1;
+  if (shape.about.some(({ limb, samples }) => (limb !== shape.main || above) && inLimb(shown(samples), limb.width, q, margin))) return true;
+  if ((q.x / (footRoom.rx + margin)) ** 2 + (q.y / (footRoom.ry + margin)) ** 2 < 1) return true;
+  return inBox(q, leafBox(shape.pendantAt, false, 0.2, margin));
+}
+/**
+ * Whether the branch, rising at `base`, covers the screen point `p`: its limbs, the water broken round its foot, and
+ * the boxes of every leaf it can carry. What stands on the land must never be under it.
+ */
+export function branchCovers(base: Point, p: Point, margin = 0, plan = fullPlan): boolean {
+  const shape = layout(plan),
+    q = P(p.x - base.x, p.y - base.y);
+  return woodCovers(shape, q, margin) || shape.sprays.some((spray) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, margin)));
+}
+/**
+ * How the branch is drawn on this map: the highest lift at which none of its wood lies over the land of the founding
+ * shore round where it rises, and each spray that would lie over land flipped. Derived from the map.
+ */
+export function branchPlan(map: WorldMap): BranchPlan {
+  const foot = worldTreeFoot(map);
+  if (!foot) return fullPlan;
+  const base = project(foot.x, foot.y),
+    land = shoreAround(map, foot).map((t) => {
+      const at = project(t.x + 0.5, t.y + 0.5);
+      return P(at.x - base.x, at.y - base.y);
+    });
+  const lifts = [1, 0.85, 0.7, 0.58, 0.46, 0.36, 0.26, 0.16, 0.08],
+    lift = lifts.find((l) => !land.some((q) => woodCovers(layout({ lift: l, raised: 0 }), q, 0))) ?? lifts[lifts.length - 1],
+    shape = layout({ lift, raised: 0 });
+  let raised = 0;
+  shape.sprays.forEach((spray, i) => {
+    if (land.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0)))) raised |= 1 << i;
+  });
+  if (land.some((q) => inBox(q, leafBox(shape.pendantAt, false, 0.2, 0)))) raised |= 1 << 16;
+  return { lift, raised };
+}
+/**
+ * The tiles of the founding shore round `foot` that the branch must keep off: land within 24 tiles that belongs to
+ * a stretch of land of a dozen tiles or more (a lone sea stack or the old anchorage's rock may lie under it).
+ */
+export function shoreAround(map: WorldMap, foot: Point): Point[] {
+  const w = map.width(),
+    h = map.height(),
+    land = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && map.at(x, y).terrain !== Terrain.Sea && map.at(x, y).terrain !== Terrain.Mountain,
+    seen = new Uint8Array(w * h),
+    out: Point[] = [];
+  for (let y = Math.floor(foot.y - 24); y <= foot.y + 24; ++y)
+    for (let x = Math.floor(foot.x - 24); x <= foot.x + 24; ++x) {
+      if (!land(x, y) || seen[y * w + x]) continue;
+      // One stretch of land, followed a little past the circle so a big shore is known as big.
+      const stretch: Point[] = [],
+        queue = [P(x, y)];
+      seen[y * w + x] = 1;
+      while (queue.length && stretch.length < 400) {
+        const t = queue.pop()!;
+        stretch.push(t);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = t.x + dx,
+            ny = t.y + dy;
+          if (land(nx, ny) && !seen[ny * w + nx] && Math.hypot(nx - foot.x, ny - foot.y) <= 30) {
+            seen[ny * w + nx] = 1;
+            queue.push(P(nx, ny));
+          }
+        }
+      }
+      if (stretch.length >= 12) for (const t of stretch) if (Math.hypot(t.x + 0.5 - foot.x, t.y + 0.5 - foot.y) <= 24) out.push(t);
     }
-    // Down at an even pace, swinging from side to side as a leaf does, gone as it meets the water.
-    const swing = Math.sin(t * 9 + drift.phase),
-      x = tree.base.x + drift.x + 26 * swing + 40 * wind * t,
-      y = tree.base.y - drift.from * (1 - t),
-      angle = 0.5 * Math.cos(t * 9 + drift.phase),
-      c = Math.cos(angle),
-      s = Math.sin(angle),
-      matrix: Matrix = [c, -s, x, s, c, y, 0, 0, 1];
-    drift.node.transform(matrix);
-    drift.node.opacity(Math.round(255 * Math.min(1, t * 8, (1 - t) * 8)));
-  }
+  return out;
 }

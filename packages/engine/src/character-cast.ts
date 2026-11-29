@@ -1,17 +1,7 @@
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import type { Rgb } from './building-catalog';
-import { Calling, type Person } from './person';
-import {
-  BodyType,
-  EyeStyle,
-  FaceShape,
-  Headwear,
-  MouthStyle,
-  Whiskers,
-  type Appearance,
-} from './person-appearance';
-import { hairAssetCount, residentHairCut, safeCharacterHairAsset } from './character-reference';
-import { foundingPeople } from './ymir-born';
+import { Calling } from './person';
+import { BodyType, Whiskers } from './person-appearance';
 import { BrowCut, EyeCut, HairCut, JawCut, MouthCut, plainLikeness, type Likeness } from './likeness';
 import { hash01 } from './numeric';
 
@@ -36,7 +26,6 @@ export const castHair: readonly Rgb[] = [
 ];
 const madder = tone(158, 88, 72),
   linen = tone(226, 214, 190);
-export const castKerchiefs: readonly Rgb[] = [madder, linen];
 type Traits = Partial<Omit<Likeness, 'body' | 'skin' | 'hair' | 'cut'>>;
 const M = BodyType.Male,
   F = BodyType.Female,
@@ -231,149 +220,13 @@ export const castMember = (seed: number): Likeness =>
     Math.min(residentCast.length - 1, Math.trunc(hash01(seed, 0, 17, 0x6a17) * residentCast.length))
   ];
 
-/** The first two, an ash and an elm Odin gave breath: each wears a leaf carved of its own wood. */
-export const founderCast: readonly Likeness[] = [
-  {
-    ...plainLikeness(),
-    body: M,
-    skin: tone(240, 206, 182),
-    hair: tone(190, 170, 130),
-    cut: HairCut.Mane,
-    jaw: JawCut.Square,
-    brows: BrowCut.Level,
-    mouth: MouthCut.Calm,
-    whiskers: Beard,
-    leaf: true,
-    wool: tone(88, 114, 128),
-  },
-  {
-    ...plainLikeness(),
-    body: F,
-    skin: tone(246, 216, 196),
-    hair: tone(172, 98, 62),
-    cut: HairCut.SideBraid,
-    eyes: EyeCut.Round,
-    brows: BrowCut.Arched,
-    leaf: true,
-    wool: tone(106, 124, 90),
-  },
-];
-
 export { legacyHairAsset } from './character-reference';
-const residentEyes = [
-  EyeStyle.Soft,
-  EyeStyle.Round,
-  EyeStyle.Hooded,
-  EyeStyle.Reflective,
-  EyeStyle.Almond,
-  EyeStyle.Relaxed,
-  EyeStyle.Feline,
-];
-const residentJaws = [FaceShape.Natural, FaceShape.Round, FaceShape.Angular, FaceShape.Oval];
-const residentMouths = [
-  MouthStyle.Smile,
-  MouthStyle.Neutral,
-  MouthStyle.Small,
-  MouthStyle.Pout,
-  MouthStyle.Neutral,
-];
-
-/** Set the resident's appearance in the same record used by hiring, presets and town saves. */
-export function setResidentLikeness(a: Appearance, look: Likeness): void {
-  a.hairAsset = hairAssetCount + look.cut;
-  a.bodyType = look.body;
-  a.skin = { ...look.skin };
-  a.hair = { ...look.hair };
-  if (look.wool) a.cloth = { ...look.wool };
-  a.faceShape = residentJaws[look.jaw];
-  a.eyeStyle = residentEyes[look.eyes];
-  a.browReference = look.brows;
-  a.browVisible = look.brows !== BrowCut.None;
-  a.mouthStyle = residentMouths[look.mouth];
-  a.mouthCurve = look.mouth === MouthCut.Firm ? -0.25 : 0;
-  a.whiskers = look.whiskers;
-  a.headwear = look.kerchief
-    ? look.band
-      ? Headwear.BandedKerchief
-      : Headwear.Kerchief
-    : look.band
-      ? Headwear.Circlet
-      : Headwear.None;
-  if (look.kerchief) a.trim = { ...look.kerchief };
-  a.old = look.elder;
-  a.freckles = look.freckles;
-  a.scar = look.scar;
-  a.warpaint = look.paint;
-}
-
-export function likenessOfAppearance(a: Appearance): Likeness {
-  const common = {
-    ...plainLikeness(),
-    body: a.bodyType,
-    skin: { ...a.skin },
-    wool: { ...a.cloth },
-    hair: { ...a.hair },
-    whiskers: a.whiskers,
-    freckles: a.freckles,
-    scar: a.scar,
-    paint: a.warpaint,
-  };
-  const cut = residentHairCut(a.hairAsset);
-  if (cut !== null) {
-    return {
-      ...common,
-      cut,
-      jaw: residentJaws.indexOf(a.faceShape),
-      eyes: Math.max(EyeCut.Oval, residentEyes.indexOf(a.eyeStyle)),
-      brows: a.browReference <= BrowCut.Heavy ? a.browReference : BrowCut.Level,
-      mouth:
-        a.mouthStyle === MouthStyle.Neutral && a.mouthCurve < 0
-          ? MouthCut.Firm
-          : residentMouths.indexOf(a.mouthStyle),
-      band: a.headwear === Headwear.Circlet || a.headwear === Headwear.BandedKerchief,
-      kerchief:
-        a.headwear === Headwear.Kerchief || a.headwear === Headwear.BandedKerchief ? { ...a.trim } : null,
-      elder: a.old,
-    };
-  }
-  // Preserve how existing studio presets and earlier altar residents were drawn.
-  const asset = safeCharacterHairAsset(a.hairAsset);
-  return {
-    ...common,
-    cut: asset < HairCut.Topknot ? asset : HairCut.SidePart,
-    eyes:
-      a.eyeHeight < 0.7
-        ? EyeCut.Low
-        : a.eyeSize > 1.3
-          ? EyeCut.Wide
-          : a.eyeHeight < 0.9
-            ? EyeCut.Round
-            : EyeCut.Oval,
-    brows: !a.browVisible
-      ? BrowCut.None
-      : a.browWeight > 1.5
-        ? BrowCut.Heavy
-        : a.browTilt < -0.1
-          ? BrowCut.Stern
-          : BrowCut.Level,
-    mouth: a.mouthCurve > 0.25 ? MouthCut.Smile : a.mouthCurve < -0.05 ? MouthCut.Firm : MouthCut.Calm,
-  };
-}
-/** The town and the portrait share the same founder, custom likeness or cast member. */
-export function likenessOf(person: Person): Likeness {
-  const founder = foundingPeople.findIndex(
-    (f) => f.name === person.name && (f.past === person.past || f.formerPasts.includes(person.past)),
-  );
-  if (founder >= 0 && founder < founderCast.length) return founderCast[founder];
-  return person.customLook ? likenessOfAppearance(person.customLook) : castMember(person.look);
-}
-
 export interface CallingOutfit {
   cloth: Rgb;
   trim: Rgb;
 }
 // Settlers wear one of a few home-dyed wools; every other calling has its own colours.
-export const settlerWool: readonly Rgb[] = [
+const settlerWool: readonly Rgb[] = [
   tone(88, 114, 128),
   tone(106, 124, 90),
   tone(163, 91, 70),

@@ -1,5 +1,5 @@
-// The shapes of a fight cut from Codex's traced effect sheets (`studies/fx/bake-fight-shapes.py`): Gungnir, the
-// call's front, the roots, and the small chips a blow knocks loose. Flat fills in the palette's materials.
+// The shapes of a fight cut from Codex's traced effect sheet (`studies/fx/bake-fight-shapes.py`): the small chips a
+// blow knocks loose and the dart in flight. Flat fills in the palette's materials.
 import { lit, shade, type MaterialName } from '../../content/src/midgard-palette';
 import { ShapeNode, type Rgb } from './paint';
 import shapes from './assets/fight-shapes.json';

@@ -1,24 +1,5 @@
 import type { Point } from './geometry';
-import type { AbilityId } from './combat-events';
 
-/** A skill whose effect lands a moment after the cast. */
-export interface PendingSkill {
-  by: number;
-  skill: Extract<AbilityId, 'whirl' | 'volley' | 'burst' | 'frost'>;
-  /** Creature selected when a single-target skill was cast. */
-  mark?: number;
-  at: Point;
-  lands: number;
-  damage: number;
-  radius: number;
-}
-/** Hallowed ground laid by a cleric's Sanctuary. */
-export interface HallowedGround {
-  by: number;
-  at: Point;
-  radius: number;
-  until: number;
-}
 /** Walking distance to one resident's tile from every tile of the world beyond a gate. */
 export interface FlowField {
   cell: number;
@@ -33,16 +14,6 @@ export class CombatState {
   downedBy = new Map<number, string>();
   /** Resident who dealt a creature its killing blow, until the kill is counted. */
   slayers = new Map<number, number>();
-  /** Monsters drawn to a warrior's Challenge. */
-  taunts = new Map<number, { by: number; until: number }>();
-  /** Residents under a Rallying Verse, until this clock time. */
-  rallied = new Map<number, number>();
-  /** Rune Bursts, Whirls, Volleys and Frost Rings waiting to land. */
-  bursts: PendingSkill[] = [];
-  /** Monsters slowed by a Frost Ring, and those disheartened by a Dirge, until these clock times. */
-  chilled = new Map<number, number>();
-  dirged = new Map<number, number>();
-  sanctuaries: HallowedGround[] = [];
   /** Clock time each guardian may next wind up its slam. */
   slamAt = new Map<number, number>();
   /** Where each winding-up guardian's slam will land. */
@@ -59,18 +30,11 @@ export class CombatState {
   breakAt: Point | null = null;
   /** Clock time the gate ends an expedition whose whole party is down or dead; -1 while someone stands. */
   lostAt = -1;
-  /** Clock time each resident on auto may next weigh their skills. */
-  skillCheckAt = new Map<number, number>();
-  /** Day the wound countdown last ran for. */
-  woundDay = -1;
   /** Clear short-lived effects on a slain creature or on a defender reclaimed by its dungeon. */
   forgetCreature(id: number): void {
     this.slayers.delete(id);
-    this.taunts.delete(id);
     this.slamAt.delete(id);
     this.slamCenter.delete(id);
-    this.chilled.delete(id);
-    this.dirged.delete(id);
     this.steering.delete(id);
     this.struckAt.delete(id);
   }

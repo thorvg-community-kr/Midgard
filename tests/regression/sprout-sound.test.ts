@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { CombatCue, type CombatEvent } from '../../packages/engine/src/combat-events';
+import type { CombatEvent } from '../../packages/engine/src/combat-events';
 import type { Point } from '../../packages/engine/src/geometry';
-import { addInventory } from '../../packages/engine/src/equipment';
 import { odinPast } from '../../packages/engine/src/odin-identity';
 import { Calling, Person, Race, Role, TreeWorkKind, type Hit, type TreeWorkEvent } from '../../packages/engine/src/person';
-import { SproutKind, callingOfSprout } from '../../packages/engine/src/sprouts';
+import { TreeSpecies } from '../../packages/engine/src/sprouts';
 import type { Town } from '../../packages/engine/src/town';
 import { EffectManager } from '../../packages/native-audio/src/effect-manager';
 import { SoundBoard } from '../../packages/native-audio/src/sound-board';
 import { SoundLibrary } from '../../packages/native-audio/src/sound-library';
 import { Cue, Sound, VoiceLine } from '../../packages/native-audio/src/sound-types';
-import { voiceSeed } from '../../packages/native-audio/src/spoken-voice';
-import { phraseDuration, sproutSeed, sproutVoice, tonePhrase, toneVoice } from '../../packages/native-audio/src/tone-voice';
+import { phraseDuration, sproutSeed, sproutVoice, tonePhrase, voiceSeed } from '../../packages/native-audio/src/tone-voice';
 import { CombatSoundState, combatSounds, type CombatSoundApp } from '../../apps/web/src/native/game-combat-sound';
-import { beginGiveLife, sproutAlarm, sproutSoundRules, sproutSounds } from '../../apps/web/src/native/sprout-sound';
+import { beginGiveLife, sproutSoundRules, sproutSounds } from '../../apps/web/src/native/sprout-sound';
 import { queueWorkSounds } from '../../apps/web/src/native/work-audio';
 
 /** A town of tree children on an open field, everything in view and in earshot. */
@@ -49,8 +47,9 @@ function fakeApp() {
     };
   let id = 1,
     serial = 0n;
-  const child = (kind: SproutKind, at: Point = { x: 3, y: 3 }): Person => {
-    const p = new Person(id++, 'Child', Role.Resident, callingOfSprout(kind), Race.TreeBorn, 900 + id * 37, { ...at });
+  const child = (style: TreeSpecies, at: Point = { x: 3, y: 3 }): Person => {
+    const p = new Person(id++, 'Child', Role.Resident, Calling.Settler, Race.TreeBorn, 900 + id * 37, { ...at });
+    p.loot = style;
     folk.push(p);
     return p;
   };
@@ -92,16 +91,16 @@ function fakeApp() {
 }
 const said = (sent: { t: number; sound: Sound }[], line: VoiceLine) =>
   sent.filter(({ sound }) => sound.cue === Cue.SproutVoice && sound.line === line);
-const seedOf = (kind: SproutKind, n = 0) => sproutSeed(voiceSeed(700 + 131 * n, 20 + n), kind);
+const seedOf = (style: TreeSpecies, n = 0) => sproutSeed(voiceSeed(700 + 131 * n, 20 + n), style);
 
 describe('a tree child has a small voice of its own', () => {
-  it('sits far above any resident, never shrill, the four kinds a little apart', () => {
-    const pitch = (kind: SproutKind) => [0, 1, 2, 3, 4, 5].map((n) => sproutVoice(seedOf(kind, n)).pitch),
+  it('sits far above any resident, never shrill, the four tree styles a little apart', () => {
+    const pitch = (style: TreeSpecies) => [0, 1, 2, 3, 4, 5].map((n) => sproutVoice(seedOf(style, n)).pitch),
       mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length,
-      worker = pitch(SproutKind.Worker),
-      guard = pitch(SproutKind.Fighter),
-      thrower = pitch(SproutKind.Thrower),
-      breaker = pitch(SproutKind.Breaker);
+      worker = pitch(TreeSpecies.GreenFir),
+      guard = pitch(TreeSpecies.RussetFir),
+      thrower = pitch(TreeSpecies.SnowTree),
+      breaker = pitch(TreeSpecies.Snag);
     for (const value of [...worker, ...guard, ...thrower, ...breaker]) {
       // The highest resident rests at 217 Hz.
       expect(value).toBeGreaterThan(260);
@@ -112,27 +111,24 @@ describe('a tree child has a small voice of its own', () => {
     expect(mean(guard)).toBeGreaterThan(mean(breaker));
     // A crowd is a chorus: no two of a kind on one pitch, and one unit the same every time.
     expect(new Set(worker.map((value) => Math.round(value))).size).toBe(worker.length);
-    expect(sproutVoice(seedOf(SproutKind.Worker, 2))).toEqual(sproutVoice(seedOf(SproutKind.Worker, 2)));
-    // Airy thrower, slow breaker, everyone quicker than a resident can be.
-    expect(sproutVoice(seedOf(SproutKind.Thrower)).breath).toBeGreaterThan(sproutVoice(seedOf(SproutKind.Fighter)).breath + 0.15);
-    expect(sproutVoice(seedOf(SproutKind.Breaker)).pace).toBeGreaterThan(sproutVoice(seedOf(SproutKind.Worker)).pace + 0.15);
-    expect(sproutVoice(seedOf(SproutKind.Worker)).pace).toBeLessThan(toneVoice(4711).pace);
+    expect(sproutVoice(seedOf(TreeSpecies.GreenFir, 2))).toEqual(sproutVoice(seedOf(TreeSpecies.GreenFir, 2)));
+    // Airy thrower, slow breaker.
+    expect(sproutVoice(seedOf(TreeSpecies.SnowTree)).breath).toBeGreaterThan(sproutVoice(seedOf(TreeSpecies.RussetFir)).breath + 0.15);
+    expect(sproutVoice(seedOf(TreeSpecies.Snag)).pace).toBeGreaterThan(sproutVoice(seedOf(TreeSpecies.GreenFir)).pace + 0.15);
   });
   it('says short round lines: made rises, its end is one small falling peep of under half a second', () => {
     for (const line of [VoiceLine.SproutMade, VoiceLine.SproutAnswer, VoiceLine.SproutWork, VoiceLine.SproutAlarm, VoiceLine.SproutGone]) {
-      const notes = tonePhrase(line, seedOf(SproutKind.Breaker), 0);
+      const notes = tonePhrase(line, seedOf(TreeSpecies.Snag), 0);
       expect(notes.length, VoiceLine[line]).toBeGreaterThanOrEqual(1);
       expect(notes.length, VoiceLine[line]).toBeLessThanOrEqual(2);
       expect(phraseDuration(notes), VoiceLine[line]).toBeLessThan(0.5);
       for (const note of notes) expect(note.press, VoiceLine[line]).toBeUndefined();
     }
-    const made = tonePhrase(VoiceLine.SproutMade, seedOf(SproutKind.Worker), 0);
+    const made = tonePhrase(VoiceLine.SproutMade, seedOf(TreeSpecies.GreenFir), 0);
     expect(made.at(-1)!.to).toBeGreaterThan(made[0].from + 5);
-    const [gone, ...rest] = tonePhrase(VoiceLine.SproutGone, seedOf(SproutKind.Worker), 0),
-      [fall] = tonePhrase(VoiceLine.Fall, 4711, 0);
+    const [gone, ...rest] = tonePhrase(VoiceLine.SproutGone, seedOf(TreeSpecies.GreenFir), 0);
     expect(rest).toEqual([]);
     expect(gone.to).toBeLessThan(gone.from - 6);
-    expect(gone.level).toBeLessThan(fall.level * 0.7);
   });
 });
 
@@ -142,7 +138,7 @@ describe('a crowd of tree children is a handful of voices', () => {
       voice = () => {
         const s = new Sound(Cue.SproutVoice, 0.4);
         s.line = VoiceLine.SproutGone;
-        s.seed = seedOf(SproutKind.Worker);
+        s.seed = seedOf(TreeSpecies.GreenFir);
         s.duration = 0.5;
         return s;
       };
@@ -150,10 +146,10 @@ describe('a crowd of tree children is a handful of voices', () => {
     expect(effects.request(voice())).toBe(0n);
     const library = new SoundLibrary(),
       pcm = new Int16Array(22050 * 2).map((_, i) => Math.round(12000 * Math.sin((2 * Math.PI * 600 * i) / 22050)));
-    for (let take = 1; take <= 4; ++take) library.setClip(`sfx/combat/edge_rime_0${take}`, pcm, 22050);
+    for (const clip of ['sfx/clash_01', 'sfx/block_01']) library.setClip(clip, pcm, 22050);
     const blowLevel = (over?: Sound) => {
       const board = new SoundBoard(library),
-        blow = new Sound(Cue.EdgeRime, 0.4);
+        blow = new Sound(Cue.Clash, 0.4);
       blow.pan = -1;
       board.play(blow);
       if (over) {
@@ -170,7 +166,7 @@ describe('a crowd of tree children is a handful of voices', () => {
   });
   it('hears thirty ends in one second as a few peeps', () => {
     const { folk, child, run } = fakeApp();
-    for (let i = 0; i < 40; ++i) child((i % 4) as SproutKind);
+    for (let i = 0; i < 40; ++i) child((i % 4) as TreeSpecies);
     run(1, 1.1);
     let n = 0;
     const sent = run(2, 4, () => {
@@ -180,15 +176,13 @@ describe('a crowd of tree children is a handful of voices', () => {
     expect(peeps.length).toBeGreaterThan(0);
     expect(peeps.length).toBeLessThanOrEqual(sproutSoundRules.gonePerSecond + 1);
     for (let i = 1; i < peeps.length; ++i) expect(peeps[i].t - peeps[i - 1].t).toBeGreaterThanOrEqual(sproutSoundRules.goneGap - 1e-6);
-    // Never the cry of a resident falling, and nothing that speaks as a resident.
-    expect(sent.some(({ sound }) => sound.cue === Cue.Speech || sound.cue === Cue.Downed || sound.cue === Cue.Fall)).toBe(false);
   });
   it('lets no more than six of their voices begin in a second, whatever happens', () => {
     const { child, wake, run } = fakeApp();
     const sent = run(1, 2.5, (t) => {
       if (t < 1.5) {
         wake(5);
-        for (let i = 0; i < 5; ++i) child(SproutKind.Worker);
+        for (let i = 0; i < 5; ++i) child(TreeSpecies.GreenFir);
       }
     });
     const voices = sent.filter(({ sound }) => sound.cue === Cue.SproutVoice);
@@ -206,7 +200,7 @@ describe('Give life', () => {
     const sent = run(1, 3, (t) => {
       if (Math.abs(t - 1.5) < 1e-6 || (t > 1.5 && t < 1.5 + 1 / 60 - 1e-6)) {
         wake(5);
-        for (let i = 0; i < 5; ++i) child(SproutKind.Fighter);
+        for (let i = 0; i < 5; ++i) child(TreeSpecies.RussetFir);
       }
     });
     const of = (cue: Cue) => sent.filter(({ sound }) => sound.cue === cue);
@@ -224,7 +218,7 @@ describe('Give life', () => {
   it('makes one pop and one voice for one unit', () => {
     const first = fakeApp();
     first.wake(1);
-    first.child(SproutKind.Worker);
+    first.child(TreeSpecies.GreenFir);
     const sent = first.run(1, 2);
     expect(sent.filter(({ sound }) => sound.cue === Cue.SproutPop)).toHaveLength(1);
     expect(said(sent, VoiceLine.SproutMade)).toHaveLength(1);
@@ -235,7 +229,7 @@ describe('the band answers a rally', () => {
   it('as one short chorus of a few voices a moment after the call, once, however large the band', () => {
     const { app, band, child, odin, run } = fakeApp();
     odin();
-    for (let i = 0; i < 40; ++i) band.members.push(child((i % 4) as SproutKind).id);
+    for (let i = 0; i < 40; ++i) band.members.push(child((i % 4) as TreeSpecies).id);
     run(1, 1.1);
     app.cues.push(new Sound(Cue.RallyCall));
     const sent = run(2, 5),
@@ -249,40 +243,17 @@ describe('the band answers a rally', () => {
   it('is silent when no tree child is of the band', () => {
     const { app, child, odin, run } = fakeApp();
     odin();
-    child(SproutKind.Worker);
+    child(TreeSpecies.GreenFir);
     run(1, 1.1);
     app.cues.push(new Sound(Cue.RallyCall));
     expect(said(run(2, 4), VoiceLine.SproutAnswer)).toEqual([]);
   });
-  it('raises an alarm as a few voices and not again for a while', () => {
-    const { app, child, run } = fakeApp();
-    for (let i = 0; i < 30; ++i) child((i % 4) as SproutKind);
-    run(1, 1.1);
-    sproutAlarm(app, 2);
-    sproutAlarm(app, 3);
-    expect(said(run(2, 6), VoiceLine.SproutAlarm)).toHaveLength(sproutSoundRules.alarmVoices);
-  });
 });
 
 describe("a tree child's blows are the fight's own, made small", () => {
-  it('strikes by what it holds: bare hands blunt, a spear a point, a bow an arrow', () => {
-    const { child, hit, fight } = fakeApp();
-    const heard = (item: string, now: number, more: Partial<Hit> = {}) => {
-      const p = child(SproutKind.Worker);
-      if (item) {
-        expect(addInventory(p, item)).toBe(true);
-        p.equipment.weapon = p.inventory.findIndex((stack) => stack?.item === item) + 1;
-      }
-      hit({ person: p.id, attacker: p.id, ...more });
-      return fight(now).map((sound) => sound.cue);
-    };
-    expect(heard('', 1)).toEqual([Cue.BluntRime]);
-    expect(heard('wooden-spear', 2)).toEqual([Cue.PointRime]);
-    expect(heard('short-bow', 3, { ranged: true })).toEqual([Cue.ArrowRime]);
-  });
-  it('is quieter and higher than a grown fighter with the same blow, and a blow on one lands on wood', () => {
+  it('is quieter and higher than a grown fighter with the same blow, and so is a bite on one', () => {
     const small = fakeApp(),
-      child = small.child(SproutKind.Worker);
+      child = small.child(TreeSpecies.GreenFir);
     small.hit({ person: child.id, attacker: child.id });
     const [little] = small.fight(1);
     const big = fakeApp(),
@@ -294,25 +265,7 @@ describe("a tree child's blows are the fight's own, made small", () => {
     expect(little.pitch).toBeGreaterThan(full.pitch * 1.1);
     small.hit({ onPerson: true, person: child.id, creature: undefined });
     const [struck] = small.fight(2);
-    expect(struck.cue).toBe(Cue.ClawWood);
+    expect(struck.cue).toBe(Cue.Bite);
     expect(struck.gain).toBeLessThan(full.gain * 0.7);
-  });
-  it('goes down without a crash, a cry or a knell', () => {
-    const { child, fight } = fakeApp(),
-      p = child(SproutKind.Fighter),
-      event = (cue: CombatCue): CombatEvent => ({
-        serial: 0n,
-        cue,
-        at: 0,
-        position: { x: 3, y: 3 },
-        person: p.id,
-        creature: -1,
-        amount: 0,
-        radius: 0,
-        duration: 0,
-        text: '',
-        skill: '',
-      });
-    expect(fight(1, [event(CombatCue.Downed), event(CombatCue.Death)])).toEqual([]);
   });
 });

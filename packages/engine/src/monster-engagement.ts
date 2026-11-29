@@ -1,6 +1,7 @@
 import { MonsterRank } from './combat-events';
 import { add, distance, point, type Footprint, type Point } from './geometry';
 import { preyScore } from './monster-ranks';
+import { frontOf } from './monster-size';
 import { f32 as f } from './numeric';
 import type { Monster, Person } from './person';
 import type { TownState } from './town-state';
@@ -27,14 +28,20 @@ const blocked = new WeakMap<Monster, Map<Person, { until: number; revision: bigi
 function attackFeet(town: TownState, person: Person): (Point | null)[] {
   const at = person.position, cached = terrain.get(person);
   if (cached && cached.at.x === at.x && cached.at.y === at.y && cached.revision === town.walkRevision) return cached.feet;
+  // A tree child is small, so what bites it stands that much nearer.
+  const front = frontOf(person);
   const feet = offsets.map(offset => {
-    const foot = add(at, offset);
+    const foot = add(at, front === 1 ? offset : point(offset.x * front, offset.y * front));
     return town.grid.walkable(foot) && town.grid.clear(foot, at, Infinity, true) ? foot : null;
   });
   terrain.set(person, { at: { ...at }, revision: town.walkRevision, feet });
   return feet;
 }
 
+/** Whom this monster goes for or stands against: its claim, planted or still on the way. */
+export function meleeTarget(beast: Monster): Person | undefined {
+  return claims.get(beast)?.person;
+}
 export function meleeContact(beast: Monster): Person | undefined {
   const claim = claims.get(beast);
   return claim?.planted ? claim.person : undefined;
@@ -158,7 +165,7 @@ export class MeleeFront {
   inPlace(beast: Monster, claim: Engagement, goal: Point): boolean {
     const gap = distance(beast.position, claim.person.position);
     claim.planted = gap <= contactReach &&
-      (claim.planted || (gap >= 0.21 && distance(beast.position, goal) <= 0.23)) &&
+      (claim.planted || (gap >= 0.21 * frontOf(claim.person) && distance(beast.position, goal) <= 0.23)) &&
       this.town.grid.clear(beast.position, claim.person.position, Infinity, true);
     return claim.planted;
   }

@@ -10,7 +10,6 @@ export const treeBornPhrases: Phrases = {
   'Green fir': '푸른 전나무',
   'Russet fir': '붉은 전나무',
   'Snow tree': '눈나무',
-  'Dead snag': '죽은 나무',
   // Act.
   'No room: build homes': '자리 없음: 집을 지으세요',
   // Odin.
@@ -48,64 +47,37 @@ export const treeBornPhrases: Phrases = {
   'Reach 60 tree children': '나무아이 60명 모으기',
   // The guide.
   'Trees can be given life': '나무에 생명을 줄 수 있습니다',
+  "Odin's buttons": '오딘의 버튼',
+  "Q shows Odin's buttons": 'Q를 누르면 오딘의 버튼이 나타납니다',
+  'They stand in an arc beside him. Press Q again to hide them; every key works either way.':
+    '버튼은 오딘 곁에 호를 그리며 섭니다. Q를 다시 누르면 숨겨지며, 어느 쪽이든 모든 키가 그대로 작동합니다.',
   'Stand by a tree and press E. Odin gives it life.': '나무 곁에 서서 E를 누르세요. 오딘이 생명을 줍니다.',
   'The tree becomes a tree child. Tree children work by themselves.': '나무는 나무아이가 됩니다. 나무아이는 스스로 일합니다.',
   'No more room': '자리가 없습니다',
   'There is no room for more tree children.': '나무아이가 더 살 자리가 없습니다.',
   'Build homes for room. Until then a tree is felled for wood.': '집을 지어 자리를 만드세요. 그때까지 나무는 베어 목재가 됩니다.',
   Raids: '습격',
-  'Raiders come from the places where the thought lingers, again and again.': '생각이 머무는 곳에서 습격자가 끊임없이 옵니다.',
-  'A tower guards the camp. Leave some tree children at home when you go.': '망루가 캠프를 지킵니다. 떠날 때 나무아이 몇을 남겨 두세요.',
-  // Odin's stock: the chip, the dock, the panel.
+  // The chip: who follows and who works.
   '{0} follow': '따름 {0}',
   '{0} work': '일함 {0}',
-  Stock: '보관',
-  "Odin's stock": '오딘의 보관품',
-  'Who follows takes weapons. Who works takes tools.': '따르는 이는 무기를, 일하는 이는 도구를 받습니다.',
-  'The stock is empty.': '보관품이 없습니다.',
-  'In stock {0}': '보관 {0}',
-  'In hands {0}': '손에 {0}',
   Back: '이전',
   More: '다음',
-  // A station that makes for the stock.
-  'None yet': '아직 없음',
-  'Making {0}': '만드는 중 {0}',
   Make: '만들기',
-  'Make better': '더 좋게',
-  'Made new': '새로 만듭니다',
-  'Made from one {0}': '{0} 하나로 만듭니다',
-  'Needs one {0}': '{0} 하나 필요',
-  '{0} ordered for the stock': '{0} 주문함',
-  'Order dropped: {0}': '주문 취소: {0}',
   'Waiting: {0}': '기다림: {0}',
   'A tree child goes to upgrade the {0}': '나무아이가 {0} 강화하러 갑니다',
-  'The {0} is now level {1}': '{0} 레벨 {1}',
-  "{0} made for Odin's stock": '{0} 완성: 오딘의 보관품에 들어갔습니다',
-  '{0} made into {1}': '{0} 하나가 {1} 되었습니다',
-  // Quests of the stock.
-  'Make a tool': '도구 만들기',
-  'Build a workbench and order a tool there. It goes to your stock, and whoever works takes it and works faster.':
-    '작업대를 짓고 도구를 주문하세요. 도구는 보관품에 들어가고, 일하는 나무아이가 받아 더 빨리 일합니다.',
-  'A tool is made': '도구를 만들었습니다',
-  'Make a weapon': '무기 만들기',
-  'Build a smithy and order a weapon or a shield. Whoever follows you fights with it.':
-    '대장간을 짓고 무기나 방패를 주문하세요. 오딘을 따르는 나무아이가 그것으로 싸웁니다.',
-  'A weapon is made': '무기를 만들었습니다',
   // The guide.
   'A tree child': '나무아이',
-  'Every tree child is the same small person. Its tree gives it only its look.': '나무아이는 모두 같은 작은 사람입니다. 나무는 생김새만 정합니다.',
   'Alone it is weak at everything. What it holds is what it can do.': '맨손으로는 무엇이든 서툽니다. 손에 든 것이 곧 할 수 있는 일입니다.',
-  'You carry the tools and weapons of the settlement: your stock.': '정착지의 도구와 무기는 오딘이 지닙니다. 이것이 보관품입니다.',
-  'Press I, or Stock on the dock, to see what lies in it and what is in hands.': 'I 키나 아래의 보관 버튼을 누르면 남은 것과 손에 든 것을 볼 수 있습니다.',
-  'A tool from the stock': '보관품에서 받은 도구',
-  'A tree child takes the tool for its work from your stock, by itself.': '나무아이는 일에 맞는 도구를 보관품에서 스스로 받습니다.',
-  'It keeps it until it needs another. A better tool works faster.': '다른 도구가 필요할 때까지 지닙니다. 좋은 도구일수록 빨리 일합니다.',
-  'A weapon from the stock': '보관품에서 받은 무기',
-  'Whoever follows you takes a weapon from your stock: blades and spears first, with a shield, then bows.':
-    '오딘을 따르는 나무아이는 보관품에서 무기를 받습니다. 칼과 창을 방패와 함께 먼저, 그다음 활을 받습니다.',
-  'With none for it, it fights with its tool. Back at work it gives the weapon back.':
-    '받을 무기가 없으면 도구로 싸웁니다. 일하러 돌아가면 무기를 돌려줍니다.',
+  'Tools of its own': '자기 도구',
+  'Every tree child has wooden tools of its own: an axe, a pick, a mallet and a shovel.':
+    '나무아이는 저마다 나무 도구를 지닙니다. 도끼, 곡괭이, 망치, 삽입니다.',
+  'With them it fells, mines, builds and digs faster than with bare hands.':
+    '그 도구로 맨손보다 빨리 나무를 베고, 돌을 캐고, 짓고, 땅을 팝니다.',
+  // The band works the ground it settled on.
+  'Your band works near you': '따르는 무리가 곁에서 일합니다',
+  'Where your band has settled, those who follow you work what lies near and keep what they get, while you walk and work nearby.':
+    '무리가 자리를 잡으면 오딘이 근처를 걷거나 일하는 동안 따르는 나무아이들이 가까이 있는 일을 하고 얻은 것을 지닙니다.',
+  'Go farther off and they come at once. To fight they put their loads down.':
+    '멀리 떠나면 곧바로 따라옵니다. 싸울 때는 짐을 내려놓습니다.',
   // Iron after the first place purified.
-  'The cave gave up iron ore. A foundry smelts it, and your stations make iron.':
-    '동굴에서 철광석이 나왔습니다. 제련소가 녹이면 작업대와 대장간이 철을 만듭니다.',
 };

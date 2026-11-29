@@ -5,15 +5,18 @@ import { Product, Structure } from '../../packages/engine/src/building-catalog';
 import { carryLimit, heldAmount } from '../../packages/engine/src/carried-resources';
 import { CombatCue } from '../../packages/engine/src/combat-events';
 import { armorProtection, attackDamage, attackReach, raisedShield, workEfficiency } from '../../packages/engine/src/equipment';
-import { GearNeed, addStock, handOut, heldGear, madeToolDeed, madeWeaponDeed } from '../../packages/engine/src/odin-stock';
+import { dealGear, heldGear } from '../../packages/engine/src/sprout-gear';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { setShare } from '../../packages/engine/src/odin-band';
 import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
-import { Activity, Calling, Monster, Race, TreeWorkKind, experienceForLevel, type Person } from '../../packages/engine/src/person';
+import { Activity, Calling, Monster, Race, TreeWorkKind, type Person } from '../../packages/engine/src/person';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { encodeTown } from '../../packages/engine/src/save-game';
-import { GoalBranch, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
+import { choosePerk } from '../../packages/engine/src/odin-perks';
+import { GoalBranch, buildingUnlock, currentGoal, everyGoal, goalProgress, toolAvailable } from '../../packages/engine/src/settlement-progression';
+import { structureOpen } from '../../packages/engine/src/building-sets';
+import { buildMenuGroups, toolName } from '../../apps/web/src/native/build-menu-tools';
 import {
   TreeSpecies,
   isSprout,
@@ -21,11 +24,11 @@ import {
   sproutCount,
   sproutRoom,
   sproutStyle,
-  sproutsPerTree,
   treeBornGame,
   treeSpecies,
 } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
+import { gateOrder, updateGateOpenings } from '../../packages/engine/src/gate-progression';
 import { Building } from '../../packages/engine/src/town-models';
 import { treePosition } from '../../packages/engine/src/world-map';
 import { Terrain } from '../../packages/engine/src/world-types';
@@ -70,19 +73,12 @@ const stand = (town: Town, kind: Structure, at = town.world.camp()): Building =>
 };
 const sproutsOf = (town: Town): Person[] => town.folk.filter((p) => isSprout(p));
 
-describe('two kinds of game', () => {
-  it('starts a new game with Odin alone and no residents, and keeps an older game a game with residents', () => {
+describe('a new game', () => {
+  it('starts with Odin alone and no residents', () => {
     const town = newOdinTown(5);
     expect(town.folk.map((p) => p.name)).toEqual(['Odin']);
     expect(treeBornGame(town)).toBe(true);
     expect(quest(town)).toBe('Give a tree life');
-    // A save from before Odin has its people: it gets Odin and stays what it was.
-    const old = loadSavedTown(encodeTown(new Town(5)));
-    expect(treeBornGame(old)).toBe(false);
-    expect(quest(old)).toBe('Found a camp');
-    expect(old.folk.filter((p) => isSprout(p))).toEqual([]);
-    // The game behind the title has no Odin at all.
-    expect(treeBornGame(new Town(5))).toBe(false);
   });
 });
 
@@ -92,33 +88,46 @@ describe('a tree child', () => {
       at = odinOf(town)!.position,
       fighter = makeSprout(town, TreeSpecies.GreenFir, at),
       worker = makeSprout(town, TreeSpecies.Snag, at);
-    // The tree gives a style and nothing more: both hold nothing and are the same.
+    // The tree gives a style and nothing more: both hold their own wooden tools and are the same. Born workers, they
+    // have quicker hands and take half again of what a wooden tool gives a resident over bare hands (0.1); held as a
+    // weapon the axe adds a fifth of its 1.
     expect([fighter, worker].map(sproutStyle)).toEqual([TreeSpecies.GreenFir, TreeSpecies.Snag]);
     for (const p of [fighter, worker]) {
-      expect(heldGear(p)).toEqual([]);
+      expect(heldGear(p).map((item) => item.id)).toEqual(['wooden-axe', 'wooden-pick', 'wooden-mallet', 'wooden-shovel']);
       expect(+p.vitalityMultiplier().toFixed(2)).toBe(0.4);
-      expect([attackDamage(p), attackReach(p), armorProtection(p)]).toEqual([0.4, 0.32, 0]);
-      expect(workEfficiency(p, 'woodcutting')).toBe(0.2);
-      expect(carryLimit(p)).toBe(15);
+      expect([+attackDamage(p).toFixed(6), attackReach(p), armorProtection(p)]).toEqual([0.45, 0.45, 0]);
+      expect(+workEfficiency(p, 'woodcutting').toFixed(6)).toBe(0.45);
+      expect(+workEfficiency(p, 'mining').toFixed(6)).toBe(0.45);
+      // What it holds does not count against what it gathers.
+      expect(carryLimit(p)).toBe(19);
     }
-    // An iron sword asks a resident for level 5 and scales with attributes: a tree child just adds its 3.
-    for (const id of ['sword', 'iron-shield', 'mail-armor']) addStock(town, id);
-    town.band.members = [fighter.id];
-    handOut(town, fighter);
-    expect(heldGear(fighter).map((item) => item.id)).toEqual(['sword', 'iron-shield', 'mail-armor']);
-    expect(attackDamage(fighter)).toBeCloseTo(3.4, 6);
+    // An iron sword asks a resident for level 5 and scales with attributes: a tree child just adds a fifth of its 3.
+    dealGear([fighter], { sword: 1, 'iron-shield': 1, 'mail-armor': 1 });
+    expect(attackDamage(fighter)).toBeCloseTo(0.85, 6);
     expect([attackReach(fighter), armorProtection(fighter), raisedShield(fighter)?.block]).toEqual([0.62, 0.2, 0.32]);
-    // A wooden axe gives a resident 0.1 over bare hands, and so it does here; held as a weapon it adds its 1.
-    handOut(town, worker, GearNeed.Felling);
-    expect(heldGear(worker).map((item) => item.id)).toEqual(['wooden-axe']);
-    expect(workEfficiency(worker, 'woodcutting')).toBeCloseTo(0.3, 6);
-    expect(workEfficiency(worker, 'mining')).toBe(0.2);
-    expect(attackDamage(worker)).toBeCloseTo(1.4, 6);
     // No level: nothing is learned, and a level would change nothing.
     expect(fighter.gainExperience(10000)).toBe(0);
     fighter.level = 40;
-    expect(attackDamage(fighter)).toBeCloseTo(3.4, 6);
+    expect(attackDamage(fighter)).toBeCloseTo(0.85, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
+  });
+  it('strikes light: a first raider takes about twelve blows with a wooden tool or weapon, fewer with better makes', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!;
+    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+    town.placed[0].progress = 1;
+    // The first tree child wakes the nearest place.
+    makeSprout(town, TreeSpecies.GreenFir, odin.position);
+    updateGateOpenings(town);
+    expect(town.sendPack(gateOrder(town)[0])).toBe(1);
+    const raider = town.beasts.at(-1)!,
+      blows = (id: string | null) => {
+        const p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
+        if (id) dealGear([p], { [id]: 1 });
+        return Math.ceil(raider.health / attackDamage(p));
+      };
+    // Born with wooden tools, it strikes with its axe; nobody is bare-handed.
+    expect([null, 'wooden-sword', 'flint-sword', 'sword'].map(blows)).toEqual([12, 12, 8, 6]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);
@@ -129,6 +138,8 @@ describe('a tree child', () => {
     let slept = false;
     for (let i = 0; i < 3200; ++i) {
       town.advance(0.1);
+      // A day of work, not a fight: no raider is let near it.
+      town.beasts = town.beasts.filter((m) => !m.raider);
       slept ||= p.activity === Activity.Sleeping || p.activity === Activity.Eating || p.activity === Activity.Drinking;
     }
     expect(town.days).toBe(1);
@@ -140,8 +151,10 @@ describe('a tree child', () => {
   });
   it('is gone at once when struck down: no fall, no notice, nobody remembered, and a cue for the picture', () => {
     const town = newOdinTown(5),
-      p = makeSprout(town, TreeSpecies.RussetFir, odinOf(town)!.position),
-      notices = town.notices.length;
+      p = makeSprout(town, TreeSpecies.RussetFir, odinOf(town)!.position);
+    // The first tree child wakes the nearest place, which is told: count from after that.
+    town.advance(0.1);
+    const notices = town.notices.length;
     p.health = 0;
     town.strikeDown(p, 'Killed by monsters');
     expect(p.downedAt).toBe(-1);
@@ -151,7 +164,6 @@ describe('a tree child', () => {
     expect(town.folk.map((q) => q.name)).toEqual(['Odin']);
     expect(town.fallen).toEqual([]);
     expect(town.notices.length).toBe(notices);
-    expect(town.downedResidents()).toEqual([]);
   });
 });
 
@@ -167,8 +179,6 @@ describe('Odin', () => {
     odin.health = 0;
     town.strikeDown(odin, 'Killed by monsters');
     expect(town.notices.at(-1)).toBe('Odin has fallen. He will stand again at the camp.');
-    expect(town.events.some((e) => e.cue === CombatCue.Downed)).toBe(false);
-    expect(town.downedResidents()).toEqual([]);
     // His band goes back to work while he lies; the share stays as the player set it.
     expect(town.band.members).toEqual([]);
     advance(town, 5);
@@ -182,8 +192,7 @@ describe('Odin', () => {
     advance(town, 0.5);
     expect([town.band.share, town.band.members]).toEqual([1, [follower.id]]);
   });
-  it('learns from what his tree children kill near him, and a tree gives more as he rises', () => {
-    expect([1, 5, 6, 10, 11, 16, 21, 60].map(sproutsPerTree)).toEqual([1, 1, 2, 2, 3, 4, 5, 5]);
+  it('learns from what his tree children kill near him', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       near = makeSprout(town, TreeSpecies.RussetFir, point(odin.position.x + 3, odin.position.y)),
@@ -199,12 +208,6 @@ describe('Odin', () => {
     town.hurtCreature(foe(near), 5, near);
     expect(odin.experience).toBeGreaterThan(0);
     expect(near.experience).toBe(0);
-    // The step from five to six is the one that makes a tree give two.
-    odin.level = 5;
-    odin.experience = 0;
-    town.rewardExperience(odin, experienceForLevel(5));
-    expect(odin.level).toBe(6);
-    expect(town.notices).toContain('A tree now gives two.');
   });
 });
 
@@ -263,10 +266,10 @@ describe('Give life', () => {
       ['Tree child', TreeSpecies.RussetFir, Calling.Settler],
     ]);
   });
-  it('gives two from one tree at level 6, and never more than there is room for', () => {
+  it('gives two from one tree with one "One more from each tree", and never more than there is room for', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    odin.level = 6;
+    choosePerk(town, 'life:more');
     giveLife(town);
     expect(sproutCount(town)).toBe(2);
     for (let i = 0; i < 9; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
@@ -310,14 +313,43 @@ describe('room', () => {
 });
 
 describe('the founding chain of a tree-born game', () => {
-  it('teaches one thing a quest and never offers what only served residents', () => {
+  // What the build menu offers: every tool of its groups that can be used now.
+  const menu = (town: Town): string[] =>
+    buildMenuGroups.flatMap((group) => group.tools).filter((tool) => toolAvailable(town, tool)).map(toolName);
+  /** The current quest of each branch (the panel shows the others once the founding chain is done), each with its building open. */
+  const quests = (town: Town): string[] =>
+    [GoalBranch.Core, GoalBranch.Trade, GoalBranch.Arms, GoalBranch.Saga].flatMap((branch) => {
+      const goal = everyGoal()[currentGoal(town, branch)];
+      if (!goal) return [];
+      if (goal.building !== Structure.Count) expect(structureOpen(town, goal.building), goal.title).toBe(true);
+      return [goal.title];
+    });
+  it('opens with the road, the seat and the campfire, and a set opens all of its buildings at once', () => {
+    const town = newOdinTown(5);
+    expect(menu(town)).toEqual(['Camp']);
+    stand(town, Structure.Camp);
+    expect(menu(town)).toEqual(['Road', 'Camp', 'Campfire']);
+    expect(buildingUnlock(town, Structure.Lumberyard).reason).toBe('Complete a road');
+    town.told.push('perk:set:homes', 'perk:set:defence');
+    expect(menu(town)).toEqual(['Road', 'Torch', 'Camp', 'Tent', 'Campfire', 'Watchtower']);
+    expect([Structure.Cottage, Structure.Manor].map((kind) => structureOpen(town, kind))).toEqual([true, true]);
+    // The yards are open from the start but haul along a road, so they wait for one; the workbench and the smithy are
+    // in no set.
+    town.told.push('perk:set:stores', 'perk:set:workshops');
+    expect(buildingUnlock(town, Structure.Quarry).reason).toBe('Complete a road');
+    expect(menu(town)).toEqual(['Road', 'Torch', 'Camp', 'Tent', 'Campfire', 'Sawmill', 'Stoneworks', 'Storehouse',
+      'Timber store', 'Stone store', 'Watchtower']);
+    for (const kind of [Structure.Workbench, Structure.Weaponsmith, Structure.Foundry, Structure.Shrine, Structure.Well,
+      Structure.Tavern, Structure.Chapel, Structure.Apothecary, Structure.Guild, Structure.TrainingYard, Structure.Hostel,
+      Structure.Farm, Structure.ChickenCoop, Structure.Cowshed, Structure.Armorer])
+      expect(buildingUnlock(town, kind).reason, Structure[kind]).toBe('Not for the tree children');
+  });
+  it('teaches one thing a quest and never asks for a building that is not open', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       at = town.world.camp(),
-      steps: string[] = [];
-    const open = (kind: Structure, word: string) => (buildingUnlock(town, kind).available ? ` +${word}` : '');
-    const step = () =>
-      steps.push(quest(town) + open(Structure.Tent, 'tent') + open(Structure.Workbench, 'bench') + open(Structure.Weaponsmith, 'smithy') + open(Structure.Watchtower, 'tower'));
+      steps: string[][] = [];
+    const step = () => steps.push(quests(town));
     step();
     giveLife(town);
     step();
@@ -326,61 +358,51 @@ describe('the founding chain of a tree-born game', () => {
     const road = town.roads().add([sharpAnchor(point(at.x, at.y + 2)), sharpAnchor(point(at.x + 4, at.y + 2))], 1);
     town.roads().road(road)!.village = camp.id;
     step();
-    stand(town, Structure.Tent, point(at.x + 3, at.y - 3));
+    stand(town, Structure.Campfire, point(at.x + 3, at.y - 3));
     step();
-    // A tool, then a weapon, made at their stations for the stock.
-    const bench = stand(town, Structure.Workbench, point(at.x + 6, at.y - 3));
+    // A choice of another kind passes the lesson; the tent waits for its set and comes back when it opens.
+    odin.level = 2;
+    expect(goalProgress(town, everyGoal()[currentGoal(town, GoalBranch.Core)]).label).toBe('Choose what comes');
+    town.told.push('perk:odin:speed');
     step();
-    town.told.push(madeToolDeed);
+    const sprouts = Array.from({ length: 4 }, () => makeSprout(town, TreeSpecies.RussetFir, odin.position));
+    town.band.members = sprouts.map((p) => p.id);
     step();
-    stand(town, Structure.Weaponsmith, point(at.x + 9, at.y - 3));
-    town.told.push(madeWeaponDeed);
+    town.told.push('perk:set:homes');
     step();
-    expect(bench.built()).toBe(true);
-    stand(town, Structure.Watchtower, point(at.x - 3, at.y - 3));
+    stand(town, Structure.Tent, point(at.x + 6, at.y - 3));
     step();
     // Six behind him at the mouth of a place of the thought.
     const cave = town.world.dungeons()[0],
       mouth = town.grid.nearestWalkable(point(cave.origin.x + 1, cave.origin.y + 2.3));
     odin.position = mouth;
     const band = Array.from({ length: 6 }, () => makeSprout(town, TreeSpecies.RussetFir, mouth));
-    town.band.members = band.slice(0, 5).map((p) => p.id);
-    town.advance(0.1);
-    expect(quest(town)).toBe('Lead a band to the cave');
     town.band.members = band.map((p) => p.id);
     town.advance(0.1);
     step();
-    // Iron waits for the first place purified; its foundry asks for planks like any building that uses them.
-    stand(town, Structure.Sawmill, point(at.x - 6, at.y - 3));
-    expect(buildingUnlock(town, Structure.Foundry).available).toBe(false);
     town.depth[0] = 99;
     step();
-    stand(town, Structure.Foundry, point(at.x - 9, at.y - 3));
-    step();
+    // The yards are open from the start, so the trade branch's first quest is current from the first step.
     expect(steps).toEqual([
-      'Give a tree life',
-      'Found a camp',
-      'Lay a road',
-      'Build a tent +tent',
-      'Make a tool +tent +bench',
-      'Make a tool +tent +bench',
-      'Make a weapon +tent +bench +smithy',
-      'Build a watchtower +tent +bench +smithy +tower',
-      'Lead a band to the cave +tent +bench +smithy +tower',
-      'Purify the cave +tent +bench +smithy +tower',
-      'Build a foundry +tent +bench +smithy +tower',
-      'undefined +tent +bench +smithy +tower',
+      ['Give a tree life', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Found a camp', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Lay a road', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Build a campfire', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Gain a level', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Grow the band', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Lead a band to the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Build a tent', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Lead a band to the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Purify the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
+      ['Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
     ]);
-    for (const kind of [Structure.Shrine, Structure.Well, Structure.Tavern, Structure.Chapel, Structure.Apothecary, Structure.Guild,
-      Structure.TrainingYard, Structure.Hostel, Structure.Farm, Structure.ChickenCoop, Structure.Armorer])
-      expect(buildingUnlock(town, kind).available, Structure[kind]).toBe(false);
   });
 });
 
 describe('saves', () => {
   it('carry a tree-born game through a load: the kind of game, its tree children and a tree just given life', () => {
     const town = newOdinTown(5);
-    odinOf(town)!.level = 6;
+    choosePerk(town, 'life:more');
     const cell = giveLife(town, TreeSpecies.RussetFir);
     const loaded = loadSavedTown(encodeTown(town));
     expect(treeBornGame(loaded)).toBe(true);

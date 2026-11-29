@@ -1,6 +1,5 @@
 import { MonsterRank } from './combat-events';
 import type { Monster, Person } from './person';
-import type { TownState } from './town-state';
 import { distance } from './geometry';
 import { f32 as f } from './numeric';
 import { armorProtection, combatItem } from './equipment';
@@ -159,30 +158,3 @@ export function choosePrey(beast: Monster, candidates: readonly Person[]): Perso
   }
   return best;
 }
-/** The warrior whose Challenge holds this monster, while it lasts and they stand within reach. */
-export function tauntedBy(town: TownState, beast: Monster, reach: number): Person | null {
-  const taunt = town.combatState.taunts.get(beast.id);
-  if (!taunt || taunt.until <= town.time) return null;
-  const warrior = town.person(taunt.by);
-  return warrior &&
-    warrior.health > 0 &&
-    warrior.downedAt < 0 &&
-    !warrior.inside &&
-    distance(warrior.position, beast.position) <= reach
-    ? warrior
-    : null;
-}
-/** A Frost Ring halves a monster's pace and bites; a Dirge slows it a fifth. */
-export function slowedBy(town: TownState, beast: Monster): number {
-  const state = town.combatState;
-  return (
-    ((state.chilled.get(beast.id) ?? -1) > town.time ? skillEffects.frostSlow : 1) *
-    ((state.dirged.get(beast.id) ?? -1) > town.time ? skillEffects.dirgeSlow : 1)
-  );
-}
-/** Numbers of the skills that act on monsters over time, kept true to the catalog's descriptions. */
-export const skillEffects = {
-  frostSlow: 0.5,
-  dirgeSlow: 0.8,
-  dirgeBite: 0.7,
-};

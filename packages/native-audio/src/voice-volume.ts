@@ -16,11 +16,3 @@ export function voiceVolume(): number {
   }
   return level;
 }
-export function setVoiceVolume(value: number): void {
-  level = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
-  try {
-    storage()?.setItem(key, String(level));
-  } catch {
-    // Kept for this session only.
-  }
-}

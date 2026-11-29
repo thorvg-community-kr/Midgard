@@ -73,7 +73,7 @@ try {
           (await import('/packages/localization/src/index.ts')).storeLocale('KR');
         // Guide cards are covered by guide.browser.mjs; here they would sit under the gestures.
         (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
-        const [{ startNativeGame }, { Tool }, { Terrain, Layer }, { WorldMap }, { Town }, { project, Camera }, { ensureOdin }] =
+        const [{ startNativeGame }, { Tool }, { Terrain, Layer }, { WorldMap }, { Town }, { project, Camera }, { ensureOdin }, { makeSprout, treeSpecies, firstSproutDeed }] =
           await Promise.all([
             import('/apps/web/src/native/bootstrap.ts'),
             import('/packages/engine/src/game-tools.ts'),
@@ -82,6 +82,7 @@ try {
             import('/packages/engine/src/town.ts'),
             import('/packages/engine/src/geometry.ts'),
             import('/packages/engine/src/odin-player.ts'),
+            import('/packages/engine/src/sprouts.ts'),
           ]);
         const runtime = await startNativeGame(
           document.querySelector('#world'),
@@ -107,10 +108,12 @@ try {
         game.town = new Town(map);
         game.town.scout(start.x, start.y, 100);
         game.town.editHour(12);
-        // The player is Odin; the two residents stand a few steps off, clear of his first taps.
+        // The player is Odin; two tree children stand a few steps off, clear of his first taps.
         const odin = ensureOdin(game.town);
         odin.position = { x: start.x, y: start.y };
-        for (const p of game.town.people()) if (p !== odin) p.position = { x: start.x + 3, y: start.y + 3 };
+        for (let i = 0; i < 2; i++) makeSprout(game.town, treeSpecies(map, Math.floor(start.x) + 3, Math.floor(start.y) + 3, 0), { x: start.x + 3 + i * 0.6, y: start.y + 3 });
+        // As if Odin had given a tree life: the quest is now the camp's, with its action.
+        game.town.told.push(firstSproutDeed);
         const center = project(start.x, start.y);
         game.setView(new Camera(center.x, center.y, 1.4));
         game.renderer.invalidateMap();
@@ -130,7 +133,7 @@ try {
       }, renderer);
       await frames();
       check(
-        'The touch fixture is played as Odin beside two residents',
+        'The touch fixture is played as Odin beside two tree children',
         await page.evaluate(() => window.mobile.game.town.people().length === 3 && !!window.mobile.odin),
       );
       await page.screenshot({ path: `${output}/${width}x${height}-initial.png` });
@@ -181,11 +184,15 @@ try {
         await frames(16);
       };
       const clock = await button('speed-toggle');
-      check('The centered clock has a 44 px touch target and readable time and countdown', await page.evaluate(() => {
-        const { labels, game } = window.mobile, r = game.skyBounds;
-        return r.x + r.w / 2 === innerWidth / 2 && r.w >= 180 && r.h >= 44 &&
+      check('The centered clock shows only the time, Settings at its left and the time speed at its right', await page.evaluate(async () => {
+        const { topBarLayout } = await import('/apps/web/src/native/mobile-layout.ts');
+        const { labels, game } = window.mobile, r = game.skyBounds, bar = topBarLayout(innerWidth, true),
+          speed = game.context.controls.find((c) => c.id === 'speed-toggle').bounds;
+        return Math.abs(r.x + r.w / 2 - innerWidth / 2) <= 0.5 && r.h >= 44 &&
           labels.some(l => /^\d\d:\d\d$/.test(l.text) && l.size >= 16) &&
-          labels.some(l => /^Sun(set|rise) in /.test(l.text) && l.size >= 13 && game.context.textWidth(l.text, l.size) <= l.bounds.w);
+          !labels.some(l => /^Sun(set|rise) in /.test(l.text)) &&
+          bar.settings.x + bar.settings.w <= r.x && bar.settings.x >= 0 && bar.settings.w >= 44 && bar.settings.h >= 44 &&
+          speed.x >= r.x + r.w && speed.x + speed.w <= innerWidth && speed.w >= 44 && speed.h >= 44;
       }));
       check('The phone bounds backing pixels while HUD and touch coordinates stay in CSS pixels', await page.evaluate(() => {
         const { runtime, game } = window.mobile, canvas = document.querySelector('#world');
@@ -215,96 +222,9 @@ try {
       await tapControl('speed-||');
       check('The same controls pause the game', await page.evaluate(() => window.mobile.game.gameSpeed() === 0));
       await page.screenshot({ path: `${output}/${width}x${height}-clock.png`, scale: 'css' });
-      const underlying = () => page.evaluate(() => {
-        const { game: g, hud } = window.mobile;
-        return { dock: hud['context-dock'], quests: hud['objectives-panel'], clock: hud['speed-toggle'],
-          camera: { x: g.camera.x, y: g.camera.y, zoom: g.camera.zoom }, speed: g.timeExpanded, tool: g.tool, card: g.globalCard };
-      });
-      // A resident stands within Odin's reach: Act on them opens the unit window.
-      await page.evaluate(() => {
-        const { game: g, odin } = window.mobile,
-          other = g.town.people().find((p) => p !== odin);
-        g.town.orderStop([odin.id]);
-        other.position = g.town.grid.nearestWalkable({ x: odin.position.x + 0.7, y: odin.position.y + 0.3 });
-      });
-      await frames(40);
-      const background = await underlying();
-      await tapControl('odin/act');
-      check('Act on a resident opens the unit window on them', await page.evaluate(() => {
-        const { game: g, odin } = window.mobile;
-        return g.rosterOpen && g.rosterSelected === 'units:' + g.town.people().find((p) => p !== odin).id;
-      }));
-      check('Opening the unit window leaves the clock, the view and the expanded HUD in place',
-        JSON.stringify(await underlying()) === JSON.stringify(background));
-      check('Only the centered window can receive input', await page.evaluate(() => {
-        const c = window.mobile.game.context, r = c.controls.find(k => k.id === 'roster-panel')?.bounds;
-        return r && r.x + r.w / 2 === innerWidth / 2 && r.y + r.h / 2 === innerHeight / 2 &&
-          c.inModal() && !c.controls.some(k => ['speed-toggle', 'guide-log-button', 'objectives-toggle', 'odin/build', 'odin/act'].includes(k.id));
-      }));
-      for (const id of ['roster-close', 'roster-tab-units', 'roster-tab-guests', 'equipment-tab-equipment', 'equipment-workbench', 'equipment-tab-guild', 'inventory-slot-0']) {
-        const r = await button(id);
-        check(id + ' has an in-view 44 px touch target', r.w >= 44 && r.h >= 44 && r.x >= 22 && r.y >= 22 && r.x <= width - 22 && r.y <= height - 22);
-      }
-      await page.screenshot({ path: `${output}/${width}x${height}-hall.png`, scale: 'css' });
-      await page.keyboard.press('b');
-      await page.keyboard.press('e');
-      await touch('touchStart', [[width * .35, y, 0], [width * .65, y, 1]]);
-      await touch('touchMove', [[width * .25, y, 0], [width * .75, y, 1]]);
-      await touch('touchEnd', []);
-      await frames();
-      check('Pinching and the keys of Odin inside the window leave the world alone',
-        JSON.stringify(await underlying()) === JSON.stringify(background));
-      const scroll = await page.evaluate(() => {
-        const s = window.mobile.game.rosterScroll;
-        return { ...s.bounds, limit: s.limit };
-      });
-      if (scroll.limit > 0) {
-        const x = scroll.x + scroll.w / 2, bottom = scroll.y + scroll.h - 8;
-        await touch('touchStart', [[x, bottom]]);
-        await touch('touchMove', [[x, scroll.y + 6]]);
-        await touch('touchEnd', []);
-        await frames();
-        check('Swiping the inventory scrolls its contents without activating a slot', await page.evaluate(() => {
-          const g = window.mobile.game;
-          return g.rosterScroll.offset > 0 && g.inventorySelected === -1;
-        }));
-      }
-      await tapControl('equipment-workbench');
-      if (width === 390 || width === 568) {
-        const sword = await page.evaluate(async () => {
-          const g = window.mobile.game, p = g.town.person(Number(g.rosterSelected.split(':')[1]));
-          const { addInventory } = await import('/packages/engine/src/equipment.ts');
-          if (!addInventory(p, 'wooden-sword')) throw Error('No room in the fixture backpack');
-          return { id: p.id, slot: p.inventory.findIndex(stack => stack?.item === 'wooden-sword') + 1 };
-        });
-        await tapControl('equipment-tab-equipment');
-        await tapControl('inventory-slot-' + sword.slot);
-        await page.screenshot({ path: `${output}/${width}x${height}-equipment-ko.png`, scale: 'css' });
-        for (let swipe = 0; swipe < 4 && (await button('inventory-equip')).h < 44; ++swipe) {
-          const { view, next } = await page.evaluate(() => ({ view: window.mobile.game.rosterScroll.bounds, next: window.mobile.hud['inventory-equip'] }));
-          const x = view.x + view.w / 2, bottom = view.y + view.h - 6;
-          await touch('touchStart', [[x, bottom]]);
-          await touch('touchMove', [[x, bottom - Math.min(view.h - 12, Math.max(12, next.y + next.h - bottom))]]);
-          await touch('touchEnd', []);
-          await frames();
-        }
-        check('The complete Equip button is reachable for the selected item', (await button('inventory-equip')).h >= 44);
-        await tapControl('inventory-equip');
-        check('Tapping Equip changes the actual resident equipment', await page.evaluate(s => window.mobile.game.town.person(s.id).equipment.weapon === s.slot, sword));
-        await tapControl('inventory-equip');
-        check('The equipped item can be put back in the backpack', await page.evaluate(s => window.mobile.game.town.person(s.id).equipment.weapon < 0, sword));
-        await page.evaluate(s => { window.mobile.game.town.person(s.id).inventory[s.slot - 1] = null; }, sword);
-      }
-      await tapControl('equipment-tab-guild');
-      await tapControl('roster-tab-guests');
-      await tapControl('roster-close');
-      check('The close button restores the same expanded HUD', JSON.stringify(await underlying()) === JSON.stringify(background));
-      await tapControl('odin/act');
-      await page.touchscreen.tap(3, 3);
-      await frames();
-      check('An outside tap closes only the window', await page.evaluate(() => !window.mobile.game.rosterOpen) &&
-        JSON.stringify(await underlying()) === JSON.stringify(background));
-      await tapControl('guide-log-button');
+      // The Log opens from Settings (its own button is checked with the shell below).
+      await page.evaluate(() => window.mobile.runtime.app.command('guide.log'));
+      await frames(16);
       const journal = await button('guide-log');
       check('The mobile Log is centered above the HUD', journal.x === width / 2 && journal.y === height / 2);
       await page.keyboard.press('Escape');
@@ -329,13 +249,69 @@ try {
         g.camera.zoom = 1.4;
       });
       await frames(40);
-      for (const id of ['odin/build', 'odin/rally', 'odin/post', 'odin/act']) {
-        const r = await button(id);
-        check(id + ' is a finger-sized control inside the view', r.w >= 44 && r.h >= 44 && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y + r.h / 2 <= height);
+      check('The arc begins hidden: Act and its handle stand by the right thumb', await page.evaluate(() => {
+        const ids = window.mobile.game.context.controls.map((c) => c.id);
+        return ids.includes('odin/act') && ids.includes('odin/arc') && !ids.includes('odin/build');
+      }));
+      await tapControl('odin/arc');
+      for (const id of ['odin/build', 'odin/inventory', 'odin/rally', 'odin/post', 'odin/share-fewer', 'odin/share-more', 'odin/act', 'odin/arc']) {
+        const r = await button(id), least = id === 'odin/act' ? 64 : 44;
+        check(id + ' is a finger-sized control inside the view', r.w >= least && r.h >= least && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= height);
       }
+      check('The arc covers neither Odin nor the top bar', await page.evaluate(async () => {
+        const { lastArc, odinBody, odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
+        const g = window.mobile.game, arc = lastArc(g), body = odinBody(g, odinFeet(g));
+        return g.context.controls.filter((c) => c.id.startsWith('odin/')).every(({ bounds: r }) =>
+          r.y >= g.skyBounds.y + g.skyBounds.h && body.intersect(r).w * body.intersect(r).h === 0) && !!arc;
+      }));
+      // The joystick: a thumb on the left half walks Odin by how far it is pushed; a second thumb presses the arc.
+      const pad = await page.evaluate(() => {
+        const g = window.mobile.game;
+        for (const [fx, fy] of [[0.2, 0.75], [0.15, 0.6], [0.25, 0.85], [0.1, 0.5]]) {
+          const at = { x: Math.round(innerWidth * fx), y: Math.round(innerHeight * fy) };
+          if (!g.context.controlAt(at.x, at.y) && !g.renderer.pick(at)) return at;
+        }
+        throw Error('No open ground under the left thumb');
+      });
+      // Moves reach the page on its next animation frame.
+      const delivered = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await touch('touchStart', [[pad.x, pad.y, 0]]);
+      await touch('touchMove', [[pad.x + 20, pad.y, 0]]);
+      await delivered();
+      const half = await page.evaluate(() => ({ way: window.mobile.game.town.odinDirection, push: window.mobile.game.town.odinPush }));
+      await touch('touchMove', [[pad.x + 80, pad.y, 0]]);
+      await delivered();
+      const full = await page.evaluate(() => ({ way: window.mobile.game.town.odinDirection, push: window.mobile.game.town.odinPush }));
+      check('A thumb pushed on the left half steers Odin that way, faster the farther it is pushed',
+        !!half.way && half.push > 0 && half.push < 1 && !!full.way && full.push === undefined && full.way.x > 0);
+      const shareBefore = await page.evaluate(() => window.mobile.game.town.band.share);
+      const more = await button('odin/share-more');
+      await touch('touchStart', [[pad.x + 80, pad.y, 0], [more.x, more.y, 1]]);
+      // The second thumb is lifted; the joystick's stays down.
+      await touch('touchEnd', [[more.x, more.y, 1]]);
+      await delivered();
+      await frames(2);
+      check('A second thumb presses the arc while the joystick still walks Odin', await page.evaluate((before) => {
+        const town = window.mobile.game.town;
+        return town.band.share > before && !!town.odinDirection;
+      }, shareBefore));
+      await touch('touchEnd', []);
+      await delivered();
+      await frames(2);
+      check('Letting the joystick go stops Odin', await page.evaluate(() => !window.mobile.game.town.odinDirection));
+      await page.screenshot({ path: `${output}/${width}x${height}-arc.png` });
+      // Hidden again by its handle: Act stays by the thumb.
+      await tapControl('odin/arc');
+      check('The handle hides the arc and leaves Act', await page.evaluate(() => {
+        const ids = window.mobile.game.context.controls.map((c) => c.id);
+        return ids.includes('odin/act') && !ids.includes('odin/build');
+      }));
       // A new settlement can place a camp and nothing else, so the menu opens on it at once.
+      await tapControl('odin/arc');
       await tapControl('odin/build');
       await tapControl('global/card-pick-Camp');
+      // The tool stays in hand with the arc hidden again, so the map is free for the finger.
+      await tapControl('odin/arc');
       check(
         'A building starts as a visible preview, with no construction placed',
         await page.evaluate(() => {
@@ -391,7 +367,7 @@ try {
         await page.evaluate(() => !window.mobile.labels.some((l) => l.text === 'Rotate')),
       );
       check(
-        'Rotating from the dock does not move the building onto the dock',
+        'Rotating from the placement panel does not move the building onto the panel',
         await page.evaluate((before) => {
           const g = window.mobile.game;
           return (
@@ -402,20 +378,30 @@ try {
       // Rotate the browser while a deliberately high candidate is selected.
       if (width === 390) {
         const camera = await page.evaluate(() => ({ ...window.mobile.game.camera }));
-        await page.touchscreen.tap(width / 2, 180);
+        // A deliberately high spot on open ground, clear of the panel beside the arc.
+        const high = await page.evaluate(() => {
+          const g = window.mobile.game;
+          for (const y of [180, 150, 210, 240, 270])
+            for (const x of [0.5, 0.3, 0.7, 0.2, 0.8].map((f) => Math.round(innerWidth * f)))
+              if (!g.context.controlAt(x, y)) return { x, y };
+          throw Error('No open spot high on the screen');
+        });
+        await page.touchscreen.tap(high.x, high.y);
         await frames(4);
         const site = await page.evaluate(() => ({ ...window.mobile.game.touchPlacement }));
         await page.setViewportSize({ width: 844, height: 390 });
         await frames(16);
         check(
-          'Rotation retains the chosen world site and keeps it above the dock',
-          await page.evaluate((site) => {
+          'Rotation retains the chosen world site and keeps it in the placement area',
+          await page.evaluate(async (site) => {
+            const { placementMapBounds } = await import('/apps/web/src/native/mobile-layout.ts');
             const g = window.mobile.game,
-              screen = g.toScreen(g.touchPlacement);
+              screen = g.toScreen(g.touchPlacement),
+              area = placementMapBounds(g.viewWidth, g.viewHeight);
             return (
               JSON.stringify(site) === JSON.stringify(g.touchPlacement) &&
               screen.y >= 64 &&
-              screen.y < g.dockBounds.y - 24 &&
+              screen.y <= area.y + area.h + 0.5 &&
               screen.x > 12 &&
               screen.x < innerWidth - 12
             );
@@ -480,17 +466,39 @@ try {
       // Act beside the finished camp opens it.
       await tapControl('odin/act');
       check(
-        'Act beside a completed Camp shows its supplies in the bottom inspector on touch',
+        'Act beside a completed Camp opens its panel beside the arc, on the screen and clear of Act, with its Inventory button',
         await page.evaluate(() => {
-          const g = window.mobile.game;
+          const g = window.mobile.game,
+            d = g.dockBounds,
+            act = g.context.controls.find((c) => c.id === 'odin/act').bounds,
+            meet = d.intersect(act);
           return (
-            window.mobile.labels.some((l) => l.text === 'Village stores') &&
-            window.mobile.labels.some((l) => l.text === 'Bones') &&
-            g.dockBounds.y + g.dockBounds.h === g.viewHeight - 12
+            g.context.controls.some((k) => k.enabled && k.id === 'seat/inventory') &&
+            d.x >= 0 && d.y >= 0 && d.x + d.w <= g.viewWidth && d.y + d.h <= g.viewHeight - 12 &&
+            meet.w * meet.h < act.w * act.h * 0.25
+          );
+        }),
+      );
+      // The seat's stores are Odin's pouch: its button opens the inventory beside the arc, icons and counts within the screen.
+      await tapControl('seat/inventory');
+      await frames(8);
+      check(
+        'The seat panel\'s Inventory button opens the inventory on touch, beside the arc and inside the screen',
+        await page.evaluate(() => {
+          const g = window.mobile.game,
+            slots = g.context.controls.filter((k) => k.enabled && /^inventory\/\d+$/.test(k.id)),
+            board = g.context.controls.find((k) => k.id === 'inventory').bounds;
+          return (
+            g.inventoryOpen &&
+            slots.length >= 2 &&
+            slots.every((k) => k.bounds.x >= 0 && k.bounds.y >= 0 && k.bounds.x + k.bounds.w <= g.viewWidth && k.bounds.y + k.bounds.h <= g.viewHeight) &&
+            board.y + board.h <= g.viewHeight - 12
           );
         }),
       );
       await page.screenshot({ path: `${output}/${width}x${height}-stores.png` });
+      await tapControl('inventory/close');
+      await frames(8);
       await page.evaluate(() => {
         const g = window.mobile.game;
         g.selected = -1;
@@ -526,17 +534,22 @@ try {
         const { sharpAnchor } = await import('/packages/engine/src/road-network.ts');
         const { inStakeReach } = await import('/packages/engine/src/odin-band.ts');
         const { placementMapBounds } = await import('/apps/web/src/native/mobile-layout.ts');
+        const { structureSpec } = await import('/packages/engine/src/building-catalog.ts');
         const g = window.mobile.game,
           camp = g.town.camp(),
+          half = structureSpec(camp.kind).size / 2,
           area = placementMapBounds(g.viewWidth, g.viewHeight);
         const free = (p) =>
           p.x > area.x + 8 && p.x < area.x + area.w - 8 && p.y > area.y + 8 && p.y < area.y + area.h - 8 && !g.context.controlAt(p.x, p.y);
         // A road out of the camp whose first stake is within the reach of Odin and whose stroke is clear of the HUD.
+        // It begins just outside the camp's square of tiles, where a road's end meets the seat's wall.
         for (const length of [4, 3, 2.2])
           for (let turn = 0; turn < 8; ++turn) {
-            const way = rotated(point(1, 0), camp.angle + (turn * Math.PI) / 4),
-              a = add(camp.center, point(way.x * 1.2, way.y * 1.2)),
-              b = add(camp.center, point(way.x * (1.2 + length), way.y * (1.2 + length))),
+            const local = (turn * Math.PI) / 4,
+              out = half / Math.max(Math.abs(Math.cos(local)), Math.abs(Math.sin(local))) + 0.4,
+              way = rotated(point(1, 0), camp.angle + local),
+              a = add(camp.center, point(way.x * out, way.y * out)),
+              b = add(camp.center, point(way.x * (out + length), way.y * (out + length))),
               screen = { a: g.toScreen(a), b: g.toScreen(b) };
             if (inStakeReach(g.town, a) && free(screen.a) && free(screen.b) && g.town.canBuildRoad([sharpAnchor(a), sharpAnchor(b)]).ok)
               return screen;
@@ -703,6 +716,16 @@ try {
     await page.evaluate(() => shell.app.command('scene.skip-saga'));
     await paint(30);
     await page.evaluate(() => { shell.app.gameSession.services.frameTime = () => window.stamp; });
+    // The Log lives in Settings: its button opens it and closing Settings returns to the game.
+    await tap('settings');
+    // The Log is the general part's last row: scrolled to where it shows.
+    await page.evaluate(() => { shell.app.settingsScroll.offset = 600; });
+    await paint();
+    await tap('settings/log');
+    assert.ok(await page.evaluate(() => shell.app.gameSession.game.guide.logOpen && !shell.app.settingsOpen),
+      'The Log opens from Settings');
+    await tapAt('guide-log/close', 'gameSession', true);
+    assert.ok(await page.evaluate(() => !shell.app.gameSession.game.guide.logOpen), 'Closing the Log returns to the game');
     assert.ok(await page.evaluate(() => {
       const game = shell.app.gameSession.game, town = game.town, advance = town.advance;
       const step = game.gameSpeed() / 60, ticks = [];
@@ -757,26 +780,49 @@ try {
       return slots.length === 9 && slots.every(({ bounds: r }) => r.w >= 44 && r.h >= 44 && r.y >= 0 && r.y + r.h <= innerHeight);
     }), 'Every save slot fits on the short landscape screen');
     await tap('settings/back');
+    // Every control of every part reaches a finger's size inside the screen, scrolled to where needed.
+    for (const [w, h] of [[568, 320], [844, 390], [390, 844], [360, 740], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await paint(4);
+      const small = await page.evaluate(() => {
+        const app = shell.app, best = {};
+        for (const part of ['General', 'Invasion', 'Odin']) {
+          app.settingsTab = part;
+          for (let offset = 0; offset <= 600; offset += 13) {
+            app.settingsScroll.offset = offset;
+            shell.host.render(window.stamp += .1);
+            for (const { id, bounds: r } of app.overlay.controls) {
+              if (!id.startsWith('settings/') || ['settings/backdrop', 'settings/panel', 'settings/scroll'].includes(id)) continue;
+              const fits = r.w >= 44 && r.h >= 44 && r.x >= 0 && r.y >= 0 && r.x + r.w <= innerWidth && r.y + r.h <= innerHeight;
+              best[id] = best[id] || fits;
+            }
+          }
+        }
+        app.settingsTab = 'General';
+        app.settingsScroll.offset = 0;
+        return Object.keys(best).filter((id) => !best[id]);
+      });
+      assert.deepEqual(small, [], `Every settings control is finger-sized inside ${w}x${h}`);
+    }
+    await page.setViewportSize({ width: 568, height: 320 });
+    await paint(4);
+    await page.screenshot({ path: output + '/settings-general-568x320.png', scale: 'css' });
+    await tap('settings/section/Invasion');
+    const knob = await page.evaluate(() => shell.app.overlay.controls.find((k) => k.id === 'settings/invasion/size/more').bounds);
+    const size = () => page.evaluate(async () => (await import('/packages/engine/src/raid-progression.ts')).invasionDials().size);
+    const sizeBefore = await size();
+    await ime.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: knob.x + knob.w / 2, y: knob.y + knob.h / 2 }] });
+    for (let step = 1; step <= 6; ++step)
+      await ime.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: knob.x + knob.w / 2, y: knob.y + knob.h / 2 - step * 20 }] });
+    await ime.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await paint();
+    assert.ok(await page.evaluate(() => shell.app.settingsScroll.offset > 60), 'A finger dragged from a button scrolls the part');
+    assert.equal(await size(), sizeBefore, 'A drag that began on a button does not press it');
+    await page.screenshot({ path: output + '/settings-invasion-scrolled-568x320.png', scale: 'css' });
+    await tap('settings/section/General');
     await tap('settings/close');
     await page.setViewportSize({ width: 390, height: 844 });
     await paint(4);
-    await page.evaluate(async () => {
-      // A new game begins with Odin alone; the two he gives life stand within his reach.
-      const { createFirstPeople } = await import('/packages/engine/src/odin-player.ts');
-      if (!createFirstPeople(shell.app.gameSession.game.town)) throw Error('The first two could not be given life');
-    });
-    await paint(6);
-    await page.screenshot({ path: output + '/settlement-portrait-ko.png', scale: 'css' });
-    // Act on the resident beside Odin opens the unit window.
-    await tap('odin/act', true);
-    assert.ok(await page.evaluate(() => shell.app.gameSession.game.context.inModal() &&
-      !shell.app.overlay.controls.some(k => k.id === 'settings')), 'The global Settings button cannot cover a game window');
-    await page.setViewportSize({ width: 568, height: 320 });
-    await paint(4);
-    await page.screenshot({ path: output + '/settlement-hall-landscape-ko.png', scale: 'css' });
-    await tap('roster-close', true);
-    assert.ok(await page.evaluate(() => !shell.app.settingsOpen && !shell.app.gameSession.game.rosterOpen &&
-      shell.app.overlay.controls.some(k => k.id === 'settings')), 'The overlapping close button closes the rotated window without opening Settings');
     report.shell = 'Title, settings, save slots, game, text focus, IME composition, viewport resizing and overlapping controls passed';
   } finally {
     await shellContext.pages()[0]?.evaluate(() => window.shell?.dispose()).catch(() => {});

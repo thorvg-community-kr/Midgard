@@ -1,0 +1,267 @@
+// Odin's choices as he grows. The user, 2026-11-29: "every time Odin levels up he chooses one (one of three, one can be
+// swapped): strengthen units, or add the skill to make warriors, or add the skill to make mages, strengthen units, open
+// a certain building ... And 'unit creation +1', so that making units gives more at once. And Odin's movement speed
+// up, Odin's attack up, and so on."
+// Every choice is one `perk:<id>` in `town.told`, in the order chosen (twice taken, twice there); a swap of the
+// offer waiting is one `perk-swap:<card>` until the choice is made. Nothing more is saved.
+import { structureSpec } from './building-catalog';
+import { buildingSets } from './building-sets';
+import { hash01 } from './numeric';
+import { odinOf } from './odin-identity';
+import type { Person } from './person';
+import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
+import { treeBornGame, treeGivesNotice } from './sprouts';
+import type { TownState } from './town-state';
+import { raiseGear } from './sprout-gear';
+import { typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
+
+export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'set';
+export interface PerkSpec {
+  id: string;
+  kind: PerkKind;
+  /** The card's name and its one line, in plain words. */
+  name: string;
+  line: string;
+  /** How many times it can be chosen. */
+  most: number;
+  /** Other choices it waits for. */
+  requires?: readonly string[];
+}
+const perk = (id: string, name: string, line: string, most = 1, requires?: readonly string[]): PerkSpec => ({
+  id,
+  kind: id.slice(0, id.indexOf(':')) as PerkKind,
+  name,
+  line,
+  most,
+  requires,
+});
+/** The rows that do not come from the building sets. */
+export const perkCatalog: readonly PerkSpec[] = [
+  perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a spear, an axe or a sword and a shield.'),
+  perk('type:archer', 'Archers', 'Tree children can be born as archers with a bow. They shoot from behind the others.'),
+  perk('type:mage', 'Mages', 'Tree children can be born as mages with a staff. Its bolts burst among the foes.'),
+  perk('type:breaker', 'Breakers', 'Tree children can be born as breakers with a club. What it strikes reels.'),
+  perk('life:more', 'One more from each tree', 'Every tree Odin gives life gives one more tree child.', sproutRules.mostPerTree - 1),
+  perk('units:health', 'Hardy tree children', 'Every tree child can take more blows.', 3),
+  perk('units:blow', 'Harder blows', 'Every tree child strikes harder.', 3),
+  perk('units:work', 'Busy workers', 'Workers fell, mine, build and lay roads faster.', 3),
+  perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', 2, ['type:warrior']),
+  perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', 2, ['type:archer']),
+  perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', 2, ['type:mage']),
+  perk('units:breaker', 'Stronger breakers', 'Breakers take more blows and strike harder.', 2, ['type:breaker']),
+  perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
+  perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
+  perk('odin:pace', 'Swift Odin', 'Odin walks faster.', 3),
+  perk('odin:blow', "Odin's might", "Odin's spear strikes harder.", 3),
+  perk('odin:health', "Odin's endurance", 'Odin can take more blows.', 3),
+  perk('odin:work', "Odin's hands", 'Odin fells, mines and builds faster.', 2),
+  perk('odin:reach', "Odin's eye", "Odin's Act finds work and foes farther off.", 2),
+  perk('odin:pull', "Odin's pull", 'Odin draws in resources from farther away.', 3),
+  perk('mana:most', 'Deeper well', 'Odin can hold more mana.', 3),
+  perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', 2),
+];
+/** The numbers behind the rows: factors on a unit's or Odin's own, for each time chosen. */
+export const perkRules = {
+  unitHealth: 0.25,
+  unitBlow: 0.2,
+  workerWork: 0.25,
+  typeHealth: 0.2,
+  typeBlow: 0.2,
+  odinPace: 0.08,
+  odinBlow: 0.25,
+  odinHealth: 0.25,
+  odinWork: 0.25,
+  /** Tiles added to his own acts' ground. */
+  odinReach: 3,
+};
+/** Every row: the catalog and one a building set, with the set's name. */
+export function perkRows(): PerkSpec[] {
+  const sets = buildingSets.map((set) =>
+    perk(
+      'set:' + set.id,
+      set.name,
+      'Can now be built: ' + set.structures.map((kind) => structureSpec(kind).name).join(', ') + '.',
+      1,
+      set.requires?.map((id) => 'set:' + id),
+    ),
+  );
+  return [...perkCatalog, ...sets];
+}
+export const perkSpec = (id: string): PerkSpec | null => perkRows().find((row) => row.id === id) ?? null;
+
+const mark = 'perk:',
+  swapMark = 'perk-swap:';
+export function perksOf(town: TownState): string[] {
+  const out: string[] = [];
+  for (const entry of town.told) if (entry.startsWith(mark)) out.push(entry.slice(mark.length));
+  return out;
+}
+export function perkCount(town: TownState, id: string): number {
+  let count = 0;
+  const entry = mark + id;
+  for (const told of town.told) if (told === entry) ++count;
+  return count;
+}
+export const hasPerk = (town: TownState, id: string): boolean => town.told.includes(mark + id);
+/** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
+export function canTake(town: TownState, row: PerkSpec): boolean {
+  return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id));
+}
+const takeable = (town: TownState): PerkSpec[] => perkRows().filter((row) => canTake(town, row));
+/** The unit types Odin can give life to now: workers from the start, the others by a choice. */
+export const openTypes = (town: TownState): UnitType[] =>
+  unitTypes.filter((type) => type.id === 'worker' || hasPerk(town, 'type:' + type.id)).map((type) => type.id);
+/** One tree gives one, and one more for every "One more from each tree". */
+export const treeGives = (town: TownState): number => Math.min(sproutRules.mostPerTree, 1 + perkCount(town, 'life:more'));
+/** Makes of birth gear: 0 wood, 1 stone, 2 iron. */
+export const birthMake = (town: TownState): number => (hasPerk(town, 'units:iron') ? 2 : hasPerk(town, 'units:stone') ? 1 : 0);
+
+/** Choices waiting: one a level Odin has gained beyond the first, less those made. None outside a tree-born game. */
+export function pendingPerks(town: TownState): number {
+  const odin = odinOf(town);
+  if (!odin || !treeBornGame(town)) return 0;
+  const waiting = Math.max(0, odin.level - 1 - perksOf(town).length);
+  return waiting && takeable(town).length ? waiting : 0;
+}
+const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
+/** How likely a row is drawn: new kinds of unit first while few are open. */
+function weight(town: TownState, row: PerkSpec): number {
+  switch (row.kind) {
+    case 'type':
+      return openTypes(town).length < 3 ? 4 : 2;
+    case 'life':
+      return 2.5;
+    case 'set':
+      return 2;
+    case 'units':
+      return 1.5;
+    default:
+      return 1;
+  }
+}
+/** One row of `pool` by lot, by `roll` in 0..1. */
+function draw(town: TownState, pool: PerkSpec[], roll: number): PerkSpec | null {
+  const total = pool.reduce((sum, row) => sum + weight(town, row), 0);
+  let at = roll * total;
+  for (const row of pool) if ((at -= weight(town, row)) < 0) return row;
+  return pool[pool.length - 1] ?? null;
+}
+/**
+ * The three cards of the choice waiting, drawn from the world's seed and the number of choices made: one for the
+ * units (a new kind of unit while none is open), one building set while any can be opened, one of anything. The same
+ * seed and the same choices give the same cards.
+ */
+function rolled(town: TownState): PerkSpec[] {
+  const pool = takeable(town),
+    seed = town.world.seed(),
+    n = perksOf(town).length,
+    cards: PerkSpec[] = [],
+    left = () => pool.filter((row) => !cards.some((card) => card.id === row.id)),
+    pick = (rows: PerkSpec[], slot: number) => {
+      const row = draw(town, rows, hash01(seed, n, slot, 0x9e4c));
+      if (row) cards.push(row);
+    };
+  const onlyWorkers = openTypes(town).length === 1,
+    units = left().filter((row) => (onlyWorkers ? row.kind === 'type' : unitKinds.includes(row.kind)));
+  pick(units.length ? units : left(), 0);
+  // Homes first: with none, room stays at twelve, which Odin fills within a minute.
+  const sets = left().filter((row) => row.kind === 'set'),
+    homes = sets.find((row) => row.id === 'set:homes');
+  if (homes) cards.push(homes);
+  else pick(sets.length ? sets : left(), 1);
+  pick(left(), 2);
+  return cards;
+}
+export interface PerkOffer {
+  cards: PerkSpec[];
+  /** The card swapped for another, or -1 while the swap is still to be used. */
+  swapped: number;
+}
+/** The choice waiting, or null. */
+export function perkOffer(town: TownState): PerkOffer | null {
+  if (!pendingPerks(town)) return null;
+  const cards = rolled(town),
+    swap = town.told.find((entry) => entry.startsWith(swapMark)),
+    swapped = swap ? Number(swap.slice(swapMark.length)) : -1;
+  if (swapped >= 0 && swapped < cards.length) {
+    const others = takeable(town).filter((row) => !cards.some((card) => card.id === row.id)),
+      other = draw(town, others, hash01(town.world.seed(), perksOf(town).length, 7, 0x5a3b));
+    if (other) cards[swapped] = other;
+  }
+  return { cards, swapped };
+}
+/** Swaps one card of the offer for another, once an offer. */
+export function swapPerk(town: TownState, card: number): boolean {
+  const offer = perkOffer(town);
+  if (!offer || offer.swapped >= 0 || card < 0 || card >= offer.cards.length) return false;
+  if (takeable(town).length <= offer.cards.length) return false;
+  town.told.push(swapMark + card);
+  return true;
+}
+/** Whether a card can be swapped: the swap unused and another row to draw. */
+export function canSwap(town: TownState): boolean {
+  const offer = perkOffer(town);
+  return !!offer && offer.swapped < 0 && takeable(town).length > offer.cards.length;
+}
+/** Told once, when the first choice is made. */
+export const firstPerkDeed = 'perk-first';
+/** Takes a choice: one `perk:<id>`, and what it does at once. False when it cannot be taken. */
+export function choosePerk(town: TownState, id: string): boolean {
+  const row = perkSpec(id);
+  if (!row || !canTake(town, row)) return false;
+  town.told = town.told.filter((entry) => !entry.startsWith(swapMark));
+  town.told.push(mark + id);
+  if (!town.told.includes(firstPerkDeed)) town.told.push(firstPerkDeed);
+  if (row.kind === 'life') town.notify(treeGivesNotice(treeGives(town)));
+  else if (row.kind === 'type') town.notify(`${row.name} can now be born.`);
+  if (id === 'units:stone' || id === 'units:iron')
+    for (const p of town.folk) if (isTreeBorn(p) && p.health > 0) raiseGear(p, birthMake(town));
+  refreshPerks(town);
+  return true;
+}
+/** Takes card `card` of the offer waiting. */
+export function takeOffered(town: TownState, card: number): boolean {
+  const row = perkOffer(town)?.cards[card];
+  return !!row && choosePerk(town, row.id);
+}
+
+/** A unit's numbers by its type and Odin's choices. */
+export function unitStatsFor(town: TownState, type: UnitType): SproutStats {
+  const stats = typeStats(type),
+    own = type === 'worker' ? 0 : perkCount(town, 'units:' + type),
+    health = 1 + perkRules.unitHealth * perkCount(town, 'units:health') + perkRules.typeHealth * own,
+    blow = 1 + perkRules.unitBlow * perkCount(town, 'units:blow') + perkRules.typeBlow * own,
+    work = type === 'worker' ? 1 + perkRules.workerWork * perkCount(town, 'units:work') : 1;
+  return { ...stats, health: stats.health * health, blow: stats.blow * blow, gear: stats.gear * blow, work: stats.work * work, tools: stats.tools * work };
+}
+function odinBoost(town: TownState): OdinBoost | null {
+  const count = (id: string) => perkCount(town, 'odin:' + id),
+    any = ['pace', 'blow', 'health', 'work', 'reach'].some((id) => count(id) > 0);
+  return any
+    ? {
+        pace: 1 + perkRules.odinPace * count('pace'),
+        blow: 1 + perkRules.odinBlow * count('blow'),
+        health: 1 + perkRules.odinHealth * count('health'),
+        work: 1 + perkRules.odinWork * count('work'),
+        reach: perkRules.odinReach * count('reach'),
+      }
+    : null;
+}
+/** One tree child's numbers, set when it is made or loaded. */
+export function settleUnitStats(town: TownState, p: Person): void {
+  if (isTreeBorn(p)) p.unitStats = unitStatsFor(town, unitTypeOf(p));
+}
+/** After a choice and after a load: every unit's and Odin's numbers as the choices make them. */
+export function refreshPerks(town: TownState): void {
+  const byType = new Map<UnitType, SproutStats>();
+  for (const p of town.folk) {
+    if (!isTreeBorn(p)) continue;
+    const type = unitTypeOf(p);
+    let stats = byType.get(type);
+    if (!stats) byType.set(type, (stats = unitStatsFor(town, type)));
+    p.unitStats = stats;
+  }
+  const odin = odinOf(town);
+  if (odin) odin.boost = odinBoost(town);
+}
+export const unitTypeName = (id: UnitType): string => unitType(id).name;

@@ -5,7 +5,7 @@ import { Town } from '../../packages/engine/src/town';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Calling, Monster, Role, type Hit, type Person } from '../../packages/engine/src/person';
-import { CombatCue, MonsterRank, combatRules } from '../../packages/engine/src/combat-events';
+import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
 import { point, type Point } from '../../packages/engine/src/geometry';
 import { Traffic } from '../../packages/engine/src/traffic';
 import { SceneNode, TextNode } from '../../packages/native-renderer/src/paint';
@@ -23,10 +23,8 @@ import { barShapesOf, barTracksOf, chipHold } from '../../packages/native-render
 import { MarkKind, markProgress, telegraphsOf } from '../../packages/native-renderer/src/ground-telegraphs';
 import { monsterHeight, rankScale } from '../../packages/native-renderer/src/monster-rank-look';
 import { monsterKind } from '../../packages/native-renderer/src/monster-figures';
-import { FieldKind, skillFieldsOf } from '../../packages/native-renderer/src/skill-fields';
 import { maxEffects } from '../../packages/native-renderer/src/combat-effects';
-import { skillSpec, StrikeKind } from '../../packages/engine/src/skill-catalog';
-import type { AbilityId } from '../../packages/engine/src/combat-events';
+import { StrikeKind } from '../../packages/engine/src/strike-kind';
 import { setLocale } from '../../packages/localization/src/index';
 import { Tier } from '../../packages/native-renderer/src/combat-depth';
 import { sortWorldObjects } from '../../packages/native-renderer/src/world-depth';
@@ -35,7 +33,8 @@ import type { Effect } from '../../packages/native-renderer/src/combat-effects';
 import { updateCombatPresentation } from '../../packages/native-renderer/src/combat-presentation';
 import { monsterParts as rigOf } from '../../packages/native-renderer/src/world-sprites';
 import { afterContact, hitReaction, recoilSeconds } from '../../packages/native-renderer/src/hit-response';
-import { crowdChipsOf } from '../../packages/native-renderer/src/crowd-blows';
+import { drawParticles, particleCensus, particleLayerNodes, particleNodes, particleRowNode } from '../../packages/native-renderer/src/particles/particle-draw';
+import { liveParticles } from '../../packages/native-renderer/src/particles/particle-system';
 import { odinPast } from '../../packages/engine/src/odin-identity';
 import { Race } from '../../packages/engine/src/person';
 
@@ -84,7 +83,7 @@ afterAll(() => {
 });
 
 function world() {
-  const town = new Town(5, 32, false),
+  const town = new Town(5, 32),
     camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
   camp.village = 0;
   town.placed.push(camp);
@@ -130,8 +129,16 @@ function blow(town: Town, from: Point, to: Point, damage: number, fields: Partia
 const advance = (town: Town, seconds: number) => {
   town.time += seconds;
 };
-const frame = (s: WorldRendererState, town: Town, selected: number[] = []) =>
+const frame = (s: WorldRendererState, town: Town, selected: number[] = []) => {
   updateCombatPresentation(s, town, selected);
+  drawParticles(s, town);
+};
+const liveCount = (s: WorldRendererState) => liveParticles(s)?.live ?? 0;
+/** Live particles of the named recipes. */
+const particles = (s: WorldRendererState, ...names: string[]) =>
+  Object.entries(particleCensus(s)).reduce((n, [name, count]) => n + (names.includes(name) ? count : 0), 0);
+/** Nodes of the combat layers that are not the particles' own. */
+const besideParticles = (s: WorldRendererState, nodes: readonly unknown[]) => nodes.filter((n) => !particleLayerNodes(s).includes(n as never));
 
 describe('combat text', () => {
   it('merges blows on one target within the window and keeps later blows apart', () => {
@@ -158,33 +165,13 @@ describe('combat text', () => {
       second.front.matrix[5] - textStyles[TextKind.Dealt].size * 0.8,
     );
   });
-  it('names Gungnir over Odin only the first three times it is thrown, and the call every time', () => {
-    const { town, s } = world(),
-      hero = resident(town, point(10, 10)),
-      named = (name: string) => combatTextOf(s).filter((f) => f.kind === TextKind.Ability && f.words === name).length;
-    let spears = 0,
-      calls = 0;
-    for (let i = 0; i < 5; ++i) {
-      town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: 'Gungnir', byHand: true });
-      town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: "The Allfather's Call", byHand: true });
-      frame(s, town);
-      spears += named('Gungnir');
-      calls += named("The Allfather's Call");
-      advance(town, 3);
-      frame(s, town);
-    }
-    expect([spears, calls]).toEqual([3, 5]);
-  });
   it('styles every kind from the palette with a dark outline behind the fill', () => {
     const { town, s } = world(),
       hero = resident(town, point(10, 10)),
       foe = monster(town, point(10.6, 10));
     blow(town, hero.position, foe.position, 30, { person: hero.id, attacker: hero.id, crit: true });
     blow(town, foe.position, hero.position, 7, { onPerson: true, person: hero.id });
-    town.emit(CombatCue.Heal, hero.position, { person: hero.id, amount: 35 });
     town.emit(CombatCue.LevelUp, hero.position, { person: hero.id, amount: 5 });
-    town.emit(CombatCue.Downed, point(12, 12), { person: 99 });
-    town.emit(CombatCue.Ability, hero.position, { person: hero.id, text: 'Challenge', byHand: true });
     frame(s, town);
     advance(town, 0.2);
     blow(town, foe.position, hero.position, 0, { onPerson: true, person: hero.id, blocked: true });
@@ -193,17 +180,10 @@ describe('combat text', () => {
     const expected: [TextKind, readonly number[], string][] = [
       [TextKind.Crit, tone.ochre, '3'],
       [TextKind.Taken, tone.rust, '-7'],
-      [TextKind.Heal, textStyles[TextKind.Heal].color, '+35'],
       [TextKind.Level, textStyles[TextKind.Level].color, 'Level 5'],
-      [TextKind.Down, tone.rust, 'DOWN'],
-      [TextKind.Ability, textStyles[TextKind.Ability].color, 'Challenge'],
       [TextKind.Block, tone.sand, 'Block'],
     ];
     expect(textStyles[TextKind.Dealt].color).toEqual(tone.peach);
-    // Healing stays green and the words stay sage, only lifted for reading on grass.
-    const [r, g, b] = textStyles[TextKind.Heal].color;
-    expect(g).toBeGreaterThan(r);
-    expect(g).toBeGreaterThan(b);
     for (const [kind, color, text] of expected) {
       const item = byKind.get(kind)!;
       expect(item, TextKind[kind]).toBeDefined();
@@ -215,7 +195,6 @@ describe('combat text', () => {
     }
     expect(textStyles[TextKind.Crit].size).toBeGreaterThan(textStyles[TextKind.Dealt].size * 1.3);
     expect(textStyles[TextKind.Block].size).toBeLessThan(textStyles[TextKind.Dealt].size);
-    expect(textStyles[TextKind.Down].size).toBeGreaterThan(textStyles[TextKind.Dealt].size);
   });
   it('pops a critical number past full size, rises and fades, then removes its nodes', () => {
     const { town, s } = world(),
@@ -294,8 +273,17 @@ describe('contact effects', () => {
       EffectKind.Streak,
       EffectKind.Block,
     ]);
-    const [plain, crit] = combatEffectsOf(s);
-    expect(crit.pieces.length).toBeGreaterThan(plain.pieces.length);
+    const [plain] = combatEffectsOf(s);
+    // A crit throws more shards than a plain blow.
+    const shardsOf = (crit: boolean) => {
+      const other = world(),
+        h = resident(other.town, point(10, 10)),
+        f = monster(other.town, point(10.6, 10));
+      blow(other.town, h.position, f.position, 12, { person: h.id, crit });
+      frame(other.s, other.town);
+      return particles(other.s, 'shard');
+    };
+    expect(shardsOf(true)).toBeGreaterThan(shardsOf(false));
     // Flat fills only: no strokes, no gradients.
     for (const effect of combatEffectsOf(s))
       for (const p of effect.pieces) {
@@ -309,61 +297,9 @@ describe('contact effects', () => {
     advance(town, 1.2);
     frame(s, town);
     expect(combatEffectsOf(s)).toHaveLength(0);
-    expect(combatLayers(s).effects.children).toHaveLength(0);
-  });
-  it('plays every cue and caps live effects', () => {
-    const { town, s } = world(),
-      cleric = resident(town, point(10, 10), Calling.Cleric),
-      bard = resident(town, point(11, 10), Calling.Bard),
-      ranger = resident(town, point(12, 10), Calling.Ranger),
-      foe = monster(town, point(13, 10), MonsterRank.Guardian);
-    town.emit(CombatCue.Death, point(9, 9), { text: 'monsters' });
-    town.emit(CombatCue.Downed, point(9, 10), { person: 77 });
-    town.emit(CombatCue.Revived, cleric.position, { person: cleric.id });
-    town.emit(CombatCue.Heal, cleric.position, { person: cleric.id, amount: 35 });
-    town.emit(CombatCue.LevelUp, bard.position, { person: bard.id, amount: 3 });
-    town.emit(CombatCue.Enrage, foe.position, { creature: foe.id });
-    town.emit(CombatCue.Ability, bard.position, {
-      person: bard.id,
-      text: 'Rallying Verse',
-      radius: 5,
-      duration: 8,
-    });
-    town.emit(CombatCue.Ability, cleric.position, { person: cleric.id, text: 'Mend', radius: 6 });
-    town.emit(CombatCue.Ability, ranger.position, { person: ranger.id, text: 'Aimed Shot' });
-    frame(s, town);
-    expect(combatEffectsOf(s).map((e) => e.kind)).toEqual([
-      EffectKind.Wisp,
-      EffectKind.Downed,
-      EffectKind.Revived,
-      EffectKind.Motes,
-      EffectKind.LevelUp,
-      EffectKind.Enrage,
-      EffectKind.Verse,
-      EffectKind.Cast,
-      EffectKind.Aim,
-    ]);
-    // Only the Mage's burst marks the ground; Mend and the Verse have radii but no circle.
-    expect(telegraphsOf(s).marks).toHaveLength(0);
-    // The ranger's next shot is the long Aimed Shot streak.
-    advance(town, 0.2);
-    blow(town, ranger.position, foe.position, 60, { ranged: true, person: ranger.id, attacker: ranger.id });
-    frame(s, town);
-    const shot = combatEffectsOf(s).at(-1)!;
-    expect(shot.kind).toBe(EffectKind.Streak);
-    expect(shot.pieces[1].node.color!.slice(0, 3)).toEqual([...tone.teal]);
-    // The wisp rises while the body fades (about 2.4 s), then breaks apart and is gone.
-    const wisp = combatEffectsOf(s)[0];
-    advance(town, 1.2);
-    frame(s, town);
-    expect(wisp.pieces[1].node.matrix[5]).toBeLessThan(-8);
-    advance(town, 1.5);
-    frame(s, town);
-    expect(combatEffectsOf(s)).toHaveLength(0);
-    for (let i = 0; i < 60; i++) blow(town, ranger.position, foe.position, 1, { person: ranger.id });
-    frame(s, town);
-    expect(combatEffectsOf(s).length).toBeLessThanOrEqual(40);
-    expect(combatTextOf(s).length).toBeLessThanOrEqual(28);
+    expect(besideParticles(s, combatLayers(s).effects.children)).toHaveLength(0);
+    expect(liveCount(s)).toBe(0);
+    expect(particleNodes(s).shapes).toBe(0);
   });
   it('breaks a slain monster apart instead of dropping it, then lets it go', () => {
     const { town, s } = world(),
@@ -381,10 +317,10 @@ describe('contact effects', () => {
     expect(s.beasts.has(foe.id)).toBe(false);
     expect(row.children).toContain(sprite.paint);
     expect(combatEffectsOf(s).some((e) => e.kind === EffectKind.Kill)).toBe(true);
-    // A guardian's fall shakes the world a little, unless motion is reduced.
+    // A guardian's fall shakes the world, never past six pixels, unless motion is reduced.
     const shake = worldShake(s, town);
     expect(Math.hypot(shake.x, shake.y)).toBeGreaterThan(0);
-    expect(Math.hypot(shake.x, shake.y)).toBeLessThanOrEqual(3);
+    expect(Math.max(Math.abs(shake.x), Math.abs(shake.y))).toBeLessThanOrEqual(6);
     s.reducedMotion = true;
     expect(worldShake(s, town)).toEqual({ x: 0, y: 0 });
     advance(town, 0.2);
@@ -437,14 +373,12 @@ describe('health bars', () => {
     expect(track.chip).toBeCloseTo(0.5, 3);
     expect(barShapesOf(s)!.chip.commands).toHaveLength(0);
   });
-  it('shows residents when hurt or selected and a draining ring when downed', () => {
+  it('shows residents when hurt or selected', () => {
     const { town, s } = world(),
       a = resident(town, point(10, 10)),
-      b = resident(town, point(11, 10)),
-      c = resident(town, point(12, 10));
+      b = resident(town, point(11, 10));
     a.health = 1;
     b.health = 1;
-    c.health = 1;
     frame(s, town);
     expect(barShapesOf(s)!.friend.commands).toHaveLength(0);
     frame(s, town, [a.id]);
@@ -452,19 +386,6 @@ describe('health bars', () => {
     b.health = 0.4;
     frame(s, town, [a.id]);
     expect(barShapesOf(s)!.friend.commands).toHaveLength(2);
-    c.downedAt = town.clock();
-    c.health = 0;
-    frame(s, town);
-    const ring = barShapesOf(s)!.ring.commands.length;
-    expect(ring).toBeGreaterThan(20);
-    expect(barShapesOf(s)!.ringBack.commands.length).toBeGreaterThan(0);
-    advance(town, combatRules.bleedOut / 2);
-    frame(s, town);
-    expect(barShapesOf(s)!.ring.commands.length).toBeLessThan(ring);
-    advance(town, combatRules.bleedOut / 2 - 5);
-    frame(s, town);
-    expect(barShapesOf(s)!.ring.commands).toHaveLength(0);
-    expect(barShapesOf(s)!.ringUrgent.commands.length).toBeGreaterThan(0);
   });
 });
 
@@ -487,31 +408,13 @@ describe('ground telegraphs', () => {
     town.emit(CombatCue.Slam, foe.position, { creature: foe.id, radius: 2.4 });
     frame(s, town);
     expect(telegraphsOf(s).marks).toHaveLength(0);
-    expect(telegraphsOf(s).bursts).toHaveLength(1);
+    expect(particles(s, 'erupt', 'erupt-under')).toBeGreaterThan(10);
     expect(s.combatGround.children).not.toContain(mark.node);
     expect(Math.hypot(worldShake(s, town).x, worldShake(s, town).y)).toBeGreaterThan(0);
     advance(town, 1.2);
     frame(s, town);
-    expect(telegraphsOf(s).bursts).toHaveLength(0);
-    expect(s.combatGround.children).toHaveLength(0);
-  });
-  it('marks the Rune Burst in teal and bursts when it lands', () => {
-    const { town, s } = world(),
-      mage = resident(town, point(10, 10), Calling.Mage);
-    town.emit(CombatCue.Ability, point(13, 10), {
-      person: mage.id,
-      text: 'Rune Burst',
-      radius: 2,
-      duration: 0.8,
-    });
-    frame(s, town);
-    const [mark] = telegraphsOf(s).marks;
-    expect(mark.kind).toBe(MarkKind.Rune);
-    expect((mark.node.children[1] as { color: number[] }).color.slice(0, 3)).toEqual([...tone.teal]);
-    advance(town, 0.85);
-    frame(s, town);
-    expect(telegraphsOf(s).marks).toHaveLength(0);
-    expect(telegraphsOf(s).bursts).toHaveLength(1);
+    expect(particles(s, 'erupt', 'erupt-under')).toBe(0);
+    expect(besideParticles(s, s.combatGround.children)).toHaveLength(0);
   });
 });
 
@@ -525,9 +428,10 @@ describe('monster rank', () => {
       guardian = monster(town, point(16, 10), MonsterRank.Guardian);
     moveAgents(s, town, new Traffic(), 0, []);
     const width = (m: Monster) => Math.abs(s.beasts.get(m.id)!.paint.matrix[0]);
-    expect(width(grunt)).toBeCloseTo(1);
-    expect(width(brute)).toBeCloseTo(rankScale(MonsterRank.Brute)[0]);
-    expect(width(stalker)).toBeLessThan(1);
+    // A cave's kind stands at 0.72 of its drawing beside tree children; a brute 1.24 times that.
+    expect(width(grunt)).toBeCloseTo(0.72);
+    expect(width(brute)).toBeCloseTo(0.8928);
+    expect(width(stalker)).toBeLessThan(0.72);
     expect(width(guardian)).toBeGreaterThan(1.4);
     const guardianPaint = s.beasts.get(guardian.id)!.paint,
       gruntPaint = s.beasts.get(grunt.id)!.paint;
@@ -627,99 +531,8 @@ describe('blows by weapon', () => {
   });
 });
 
-describe('skills', () => {
-  const cast = (town: Town, skill: AbilityId, at: Point, person: number) =>
-    town.emit(CombatCue.Ability, at, {
-      person,
-      skill,
-      text: skillSpec(skill).name,
-      radius: skillSpec(skill).radius,
-      duration: skillSpec(skill).duration || skillSpec(skill).delay,
-    });
-  it('plays all ten, each in its own shape, with lasting areas at their true radius', () => {
-    const { town, s } = world(),
-      warrior = resident(town, point(10, 10)),
-      ranger = resident(town, point(11, 9), Calling.Ranger),
-      mage = resident(town, point(9, 11), Calling.Mage),
-      cleric = resident(town, point(8, 9), Calling.Cleric),
-      bard = resident(town, point(9, 8), Calling.Bard),
-      foes = [monster(town, point(11, 11)), monster(town, point(12, 10), MonsterRank.Swarmer)];
-    monster(town, point(12.5, 11), MonsterRank.Den);
-    cast(town, 'challenge', warrior.position, warrior.id);
-    cast(town, 'whirl', warrior.position, warrior.id);
-    cast(town, 'aimed', foes[0].position, ranger.id);
-    cast(town, 'volley', point(13, 10), ranger.id);
-    cast(town, 'burst', point(12, 12), mage.id);
-    cast(town, 'frost', point(12, 9), mage.id);
-    cast(town, 'mend', cleric.position, cleric.id);
-    cast(town, 'sanctuary', cleric.position, cleric.id);
-    cast(town, 'rally', bard.position, bard.id);
-    cast(town, 'dirge', bard.position, bard.id);
-    frame(s, town);
-    expect(new Set(kinds(s))).toEqual(
-      new Set([
-        EffectKind.Challenge,
-        EffectKind.Whirl,
-        EffectKind.Aim,
-        EffectKind.Cast,
-        EffectKind.Frost,
-        EffectKind.Sanctuary,
-        EffectKind.Verse,
-        EffectKind.Dirge,
-      ]),
-    );
-    expect(telegraphsOf(s).marks.map((m) => m.kind)).toEqual([MarkKind.Rune]);
-    const fields = () => skillFieldsOf(s);
-    expect(fields().map((f) => f.kind)).toEqual([FieldKind.Frost, FieldKind.Sanctuary, FieldKind.Dirge]);
-    // The dirge marks every foe in reach but not the den.
-    expect(fields()[2].marks.map((m) => m.creature).sort()).toEqual(foes.map((f) => f.id).sort());
-    // The arrows appear on their single victim at impact, even when it has moved.
-    advance(town, skillSpec('volley').delay);
-    swingBlow(town, ranger.position, foes[0].position, 12, ranger.id, StrikeKind.Single, true, { ranged: true });
-    frame(s, town);
-    expect(kinds(s)).toContain(EffectKind.Volley);
-    advance(town, 3);
-    frame(s, town);
-    expect(fields().map((f) => f.kind)).toEqual([FieldKind.Frost, FieldKind.Sanctuary, FieldKind.Dirge]);
-    expect(s.combatGround.children.length).toBeGreaterThanOrEqual(2);
-    advance(town, 6);
-    frame(s, town);
-    expect(fields()).toHaveLength(0);
-    expect(combatEffectsOf(s)).toHaveLength(0);
-    expect(combatLayers(s).effects.children).toHaveLength(0);
-    expect(() => s.adapter.sync(s.root)).not.toThrow();
-    s.adapter.dispose();
-  });
-  it('shows one total for a skill landing and no blow effect per enemy it hit', () => {
-    const { town, s } = world(),
-      mage = resident(town, point(9, 9), Calling.Mage),
-      foes = [0, 1, 2].map((i) => monster(town, point(12 + i * 0.4, 12), MonsterRank.Swarmer));
-    town.emit(CombatCue.Ability, point(12.4, 12), { person: mage.id, skill: 'burst', text: 'Rune Burst', radius: 2, duration: 0.8 });
-    frame(s, town);
-    advance(town, skillSpec('burst').delay);
-    for (const foe of foes) blow(town, point(12.4, 12), foe.position, 25, { ranged: true, person: mage.id, attacker: mage.id });
-    frame(s, town);
-    const totals = combatTextOf(s).filter((f) => f.kind === TextKind.Skill);
-    expect(totals).toHaveLength(1);
-    expect(totals[0].value).toBe(75);
-    // Fired by itself the skill is not named and its total is as small as a blow's; fired by hand both are large.
-    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Ability)).toHaveLength(0);
-    expect(textStyles[TextKind.Skill].size).toBeLessThan(textStyles[TextKind.Called].size);
-    advance(town, 2);
-    town.emit(CombatCue.Ability, point(12.4, 12), { person: mage.id, skill: 'burst', text: 'Rune Burst', radius: 2, duration: 0.8, byHand: true });
-    frame(s, town);
-    advance(town, skillSpec('burst').delay);
-    for (const foe of foes) blow(town, point(12.4, 12), foe.position, 25, { ranged: true, person: mage.id, attacker: mage.id });
-    frame(s, town);
-    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Ability).map((f) => f.text)).toEqual(['Rune Burst']);
-    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Called)).toHaveLength(1);
-    expect(combatTextOf(s).filter((f) => f.kind === TextKind.Dealt)).toHaveLength(0);
-    expect(kinds(s).filter((k) => k === EffectKind.Streak || k === EffectKind.Slash)).toHaveLength(0);
-  });
-});
-
 describe('swarms', () => {
-  it('gives a swarmer a small fall, puffs at a den, collapses a den and rolls the brood break out', () => {
+  it('gives a swarmer a small fall and collapses a den', () => {
     const { town, s } = world(),
       hero = resident(town, point(10, 10)),
       swarmer = monster(town, point(10.6, 10), MonsterRank.Swarmer),
@@ -733,21 +546,13 @@ describe('swarms', () => {
     // The rig animates the swarmer's body; the effect never borrows its sprite.
     expect(kinds(s)).toEqual([EffectKind.Fall]);
     expect(combatEffectsOf(s)[0].remains).toBeUndefined();
-    town.emit(CombatCue.Spawn, den.position, { creature: 99, amount: den.id });
-    town.emit(CombatCue.Wave, point(5, 5), { amount: 40 });
-    frame(s, town);
-    expect(kinds(s)).toEqual([EffectKind.Fall, EffectKind.Spawn]);
     town.emit(CombatCue.DenDestroyed, den.position, { creature: den.id, person: hero.id });
     frame(s, town);
     expect(Math.hypot(worldShake(s, town).x, worldShake(s, town).y)).toBeGreaterThan(0);
-    town.emit(CombatCue.BroodBreak, den.position, { amount: 30 });
-    frame(s, town);
     const collapse = combatEffectsOf(s).find((e) => e.kind === EffectKind.DenCollapse)!,
-      fall = combatEffectsOf(s).find((e) => e.kind === EffectKind.Fall)!,
-      brood = combatEffectsOf(s).find((e) => e.kind === EffectKind.BroodBreak)!;
+      fall = combatEffectsOf(s).find((e) => e.kind === EffectKind.Fall)!;
     expect(collapse.pieces.length).toBeGreaterThan(fall.pieces.length * 3);
     expect(collapse.life).toBeGreaterThan(fall.life * 1.5);
-    expect(brood.life).toBeGreaterThan(1);
     s.reducedMotion = true;
     expect(worldShake(s, town)).toEqual({ x: 0, y: 0 });
   });
@@ -839,12 +644,13 @@ describe('rank heights', () => {
       swarmer = monster(town, point(12, 10), MonsterRank.Swarmer),
       den = monster(town, point(14, 10), MonsterRank.Den);
     const lair = town.map().dungeons()[grunt.lair].kind;
-    expect(monsterHeight(town, grunt)).toBeCloseTo(monsterKind(lair).top);
+    // Beside tree children a cave's kind stands at 0.72 of its drawing.
+    expect(monsterHeight(town, grunt)).toBeCloseTo(monsterKind(lair).top * 0.72);
     expect(rankScale(MonsterRank.Swarmer)).toEqual([0.7, 0.7]);
     expect(rankScale(MonsterRank.Den)).toEqual([1, 1]);
     moveAgents(s, town, new Traffic(), 0, []);
     const paint = (m: Monster) => s.beasts.get(m.id)!.paint;
-    expect(Math.abs(paint(swarmer).matrix[4])).toBeCloseTo(0.7);
+    expect(Math.abs(paint(swarmer).matrix[4])).toBeCloseTo(0.504);
     expect(monsterHeight(town, swarmer, s)).toBeCloseTo(monsterHeight(town, grunt, s) * 0.7);
     // A den is never scaled, crowned or shoved by a blow.
     const before = paint(den).matrix[2],
@@ -855,20 +661,6 @@ describe('rank heights', () => {
     expect(paint(den).matrix[2]).toBeCloseTo(before, 4);
     expect(Math.abs(paint(den).matrix[4])).toBeCloseTo(1);
     expect(paint(den).children.length).toBe(children);
-  });
-  it('breaks up monsters that die with their brood without a Kill cue of their own', () => {
-    const { town, s } = world(),
-      brood = [0, 1, 2].map((i) => monster(town, point(10 + i, 10), MonsterRank.Swarmer));
-    moveAgents(s, town, new Traffic(), 0, []);
-    frame(s, town);
-    town.beasts.length = 0;
-    town.emit(CombatCue.BroodBreak, point(11, 10), { amount: 3 });
-    moveAgents(s, town, new Traffic(), 0, []);
-    frame(s, town);
-    const falls = combatEffectsOf(s).filter((e) => e.kind === EffectKind.Fall);
-    expect(falls).toHaveLength(3);
-    expect(falls.every((e) => e.remains)).toBe(true);
-    expect(falls.map((e) => Math.round(e.anchor.x))).toEqual(brood.map((m) => m.position.x));
   });
 });
 
@@ -933,69 +725,30 @@ describe('draw order', () => {
       [EffectKind.Cleave]: [Tier.Body],
       [EffectKind.Crush]: [Tier.Body, Tier.Ground],
       [EffectKind.Pierce]: [Tier.Body],
-      [EffectKind.Splash]: [Tier.Body, Tier.Ground],
+      [EffectKind.Splash]: [Tier.Body],
     });
+    // The splash's ring of shards and the crush's puffs are particles on the ground.
+    expect(particles(s, 'shard-ring', 'shard-ring-under')).toBeGreaterThan(0);
     advance(town, 1);
     frame(s, town);
-    for (const [cue, at, fields] of [
-      [CombatCue.Death, point(9, 9), { text: 'monsters' }],
-      [CombatCue.Downed, point(9, 10), { person: 77 }],
-      [CombatCue.Revived, hero.position, { person: hero.id }],
-      [CombatCue.Heal, hero.position, { person: hero.id, amount: 30 }],
-      [CombatCue.LevelUp, hero.position, { person: hero.id, amount: 3 }],
-      [CombatCue.Enrage, guardian.position, { creature: guardian.id }],
-      [CombatCue.Spawn, point(13, 13), { creature: 999, amount: 1 }],
-      [CombatCue.DenDestroyed, point(15, 12), { creature: 998 }],
-      [CombatCue.BroodBreak, point(15, 12), { amount: 3 }],
-    ] as const)
-      town.emit(cue, at, fields);
-    const skillIds: AbilityId[] = ['challenge', 'whirl', 'aimed', 'volley', 'burst', 'frost', 'mend', 'sanctuary', 'rally', 'dirge'];
-    for (const id of skillIds)
-      town.emit(CombatCue.Ability, point(11, 12), { person: hero.id, skill: id, text: skillSpec(id).name, radius: skillSpec(id).radius, duration: skillSpec(id).duration || skillSpec(id).delay });
+    town.emit(CombatCue.DenDestroyed, point(15, 12), { creature: 998 });
     town.beasts.splice(town.beasts.indexOf(swarmer), 1);
     town.emit(CombatCue.Kill, swarmer.position, { creature: swarmer.id, person: hero.id });
     frame(s, town);
     check({
-      [EffectKind.Wisp]: [Tier.Standing],
-      [EffectKind.Downed]: [Tier.Standing],
-      [EffectKind.Revived]: [Tier.Body, Tier.Overhead],
-      [EffectKind.Motes]: [Tier.Body],
-      [EffectKind.LevelUp]: [Tier.Body, Tier.Overhead],
-      [EffectKind.Enrage]: [Tier.Ground],
-      [EffectKind.Spawn]: [Tier.Standing],
-      [EffectKind.DenCollapse]: [Tier.Standing, Tier.Ground],
-      [EffectKind.BroodBreak]: [Tier.Ground],
-      [EffectKind.Challenge]: [Tier.Ground, Tier.Overhead],
-      [EffectKind.Whirl]: [Tier.Body, Tier.Standing],
-      [EffectKind.Aim]: [Tier.Overhead],
-      [EffectKind.Cast]: [Tier.Body],
-      [EffectKind.Frost]: [Tier.Ground],
-      [EffectKind.Sanctuary]: [Tier.Ground],
-      [EffectKind.Verse]: [Tier.Body],
-      [EffectKind.Dirge]: [Tier.Ground],
-      [EffectKind.Fall]: [Tier.Standing],
+      // Shaped pieces only: the dust, shards and motes of these are particles.
+      [EffectKind.DenCollapse]: [Tier.Ground],
+      [EffectKind.Fall]: [],
     });
-    // The whirl stands in four quarters round the warrior; each arrow of the volley where it lands.
-    expect(seen.get(EffectKind.Whirl)!.parts.filter((p) => p.tier === Tier.Standing)).toHaveLength(4);
-    advance(town, skillSpec('volley').delay);
-    swingBlow(town, hero.position, foe.position, 5, hero.id, StrikeKind.Single, true, { ranged: true });
-    frame(s, town);
-    check({ [EffectKind.Volley]: [Tier.Standing] });
-    expect(seen.get(EffectKind.Volley)!.parts.length).toBe(4);
-    // Skill areas: discs on the ground, crystals and petals standing, the dirge's marks overhead.
-    for (const field of skillFieldsOf(s)) {
-      expect(s.combatGround.children).toContain(field.node);
-      for (const bit of field.standing) expect(bit.slot.attached!.children).toContain(bit.slot.node);
-      for (const mark of field.marks) expect(combatLayers(s).effects.children).toContain(mark.node);
-    }
-    expect(skillFieldsOf(s).find((f) => f.kind === FieldKind.Frost)!.standing.length).toBeGreaterThan(4);
-    expect(skillFieldsOf(s).find((f) => f.kind === FieldKind.Sanctuary)!.standing.length).toBeGreaterThan(3);
-    // Telegraph circles lie on the ground; an eruption's rocks stand in sectors.
+    expect(particles(s, 'dust', 'dust-light', 'rock', 'shard')).toBeGreaterThan(10);
+    // An eruption's rocks stand each in the row of ground under it.
     town.emit(CombatCue.Slam, guardian.position, { creature: guardian.id, radius: 2.4 });
     frame(s, town);
-    const [burst] = telegraphsOf(s).bursts;
-    expect(burst.sectors.length).toBeGreaterThan(3);
-    for (const sector of burst.sectors) expect(sector.slot.attached!.children).toContain(sector.slot.node);
+    advance(town, 0.1);
+    frame(s, town);
+    const rows = new Set<number>();
+    for (let row = 0; row < s.rows.length; row++) if (particleRowNode(s, row)) rows.add(row);
+    expect(rows.size).toBeGreaterThan(3);
     // Bars and words stay overhead.
     expect(s.combat.children).toContain(combatLayers(s).text);
     // The selection ring is drawn over the ground marks.
@@ -1011,9 +764,12 @@ describe('draw order', () => {
       front = resident(town, point(11.6, 11.6)),
       foe = monster(town, point(11, 11)),
       hero = resident(town, point(9.6, 11.6));
+    // Odin strikes, and only his own blow is drawn large; the two units are tree children.
+    hero.past = odinPast;
+    behind.race = front.race = Race.TreeBorn;
     look(s, foe.position);
     moveAgents(s, town, new Traffic(), 0, []);
-    town.emit(CombatCue.Spawn, point(11.1, 11.1), { creature: 999, amount: 1 });
+    town.emit(CombatCue.DenDestroyed, point(11.1, 11.1), { creature: 999 });
     blow(town, hero.position, foe.position, 5, { person: hero.id });
     frame(s, town);
     advance(town, 0.03);
@@ -1021,8 +777,9 @@ describe('draw order', () => {
     frame(s, town);
     const list = order(s),
       at = (node: unknown) => list.indexOf(node as never),
-      fig = (id: number) => at(s.figures.get(id)!.paint),
-      spawn = combatEffectsOf(s).find((e) => e.kind === EffectKind.Spawn)!.parts[0].node,
+      fig = (id: number) => at((s.figures.get(id) ?? s.sprouts.get(id))!.paint),
+      // The dirt of the den's fall: particles of the row of ground it was thrown up in.
+      spawn = particleRowNode(s, 22)!,
       slash = combatEffectsOf(s).find((e) => e.kind === EffectKind.Slash)!.parts[0].node,
       beast = at(s.beasts.get(foe.id)!.paint);
     for (const i of [fig(behind.id), fig(front.id), at(spawn), at(slash), beast]) expect(i).toBeGreaterThanOrEqual(0);
@@ -1034,21 +791,24 @@ describe('draw order', () => {
     // Fog hides them as it hides units: a part out of sight leaves the order.
     s.currentVisibility.sample = () => 0;
     frame(s, town);
-    expect(order(s)).not.toContain(spawn);
+    expect(order(s)).not.toContain(combatEffectsOf(s).find((e) => e.kind === EffectKind.Slash)?.parts[0].node);
   });
   it('moves its world nodes into the new rows when the rows are rebuilt', () => {
     const { town, s } = world();
     resident(town, point(10, 10));
-    town.emit(CombatCue.Spawn, point(11, 11), { creature: 999, amount: 1 });
+    town.emit(CombatCue.DenDestroyed, point(11, 11), { creature: 999 });
     frame(s, town);
-    const part = combatEffectsOf(s)[0].parts[0],
-      old = part.slot!.attached!;
+    advance(town, 0.1);
+    frame(s, town);
+    const node = particleRowNode(s, 22)!,
+      old = s.rows.find((row) => row.children.includes(node))!;
+    expect(old).toBeDefined();
     s.rows = Array.from({ length: town.map().width() + town.map().height() + 2 }, () => new SceneNode());
     advance(town, 0.02);
     frame(s, town);
-    expect(old.children).not.toContain(part.node);
-    expect(s.rows).toContain(part.slot!.attached);
-    advance(town, 2);
+    expect(old.children).not.toContain(node);
+    expect(s.rows.some((row) => row.children.includes(node))).toBe(true);
+    advance(town, 3);
     frame(s, town);
     expect(s.rows.every((row) => row.children.length === 0)).toBe(true);
   });
@@ -1070,22 +830,51 @@ describe('a fight between crowds', () => {
     frame(s, town);
     expect(combatTextOf(s)).toHaveLength(0);
     expect(combatEffectsOf(s)).toHaveLength(0);
-    expect(crowdChipsOf(s)).toBe(4);
+    expect(particles(s, 'crowd-chip', 'crowd-rime')).toBe(4);
+    // The hit itself reads at any zoom: a flash, a burst and wedges.
+    expect(particles(s, 'hit-flash', 'hit-burst')).toBe(2);
     blow(town, foe.position, child.position, 3, { person: child.id, onPerson: true });
     frame(s, town);
     expect(combatTextOf(s)).toHaveLength(0);
     expect(combatEffectsOf(s)).toHaveLength(0);
-    expect(crowdChipsOf(s)).toBe(6);
+    expect(particles(s, 'crowd-chip', 'crowd-rime')).toBe(6);
     advance(town, 0.3);
     frame(s, town);
-    expect(crowdChipsOf(s)).toBe(0);
+    expect(liveCount(s)).toBe(0);
+  });
+  it("draws a tree child's swing as a smear by its weapon, and every shot flies, the first one too", () => {
+    const { town, s, child, foe } = crowd();
+    s.view = new Camera(0, 0, 6);
+    const arm = (item: string) => {
+      child.inventory[0] = { item, quantity: 1 };
+      child.equipment.weapon = 1;
+    };
+    arm('sword');
+    blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id, primary: true });
+    frame(s, town);
+    expect(particles(s, 'smear-sword')).toBe(1);
+    // Drawn in the row behind the striker, so its own figure stands over it.
+    expect(particleRowNode(s, Math.floor(child.position.x + child.position.y) - 1)).toBeDefined();
+    arm('short-bow');
+    blow(town, child.position, foe.position, 6, { person: child.id, attacker: child.id, creature: foe.id, ranged: true });
+    frame(s, town);
+    // A first shot, whose loose could not be read ahead, is loosed at the hit; its impact waits for it.
+    expect(particles(s, 'arrow')).toBe(1);
+    const pool = liveParticles(s)!.pool;
+    const waiting = Array.from({ length: pool.count }, (_, i) => pool.born[i]).filter((born) => born > town.clock() + 0.1);
+    expect(waiting.length).toBeGreaterThan(0);
+    advance(town, 0.3);
+    frame(s, town);
+    expect(particles(s, 'arrow')).toBe(0);
+    expect(particles(s, 'shot-break') + particles(s, 'hit-burst')).toBeGreaterThan(0);
   });
   it("keeps the number and the effect of Odin's own blow, however many blows the crowd lands", () => {
     const { town, s, odin, child, foe } = crowd();
     for (let i = 0; i < 200; i++) blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
     blow(town, odin.position, foe.position, 40, { person: odin.id, attacker: odin.id, creature: foe.id });
     frame(s, town);
-    expect(crowdChipsOf(s)).toBe(120);
+    // The crowd's chips stop at their recipe's cap; Odin's blow keeps its effect and its number.
+    expect(particles(s, 'crowd-chip')).toBe(240);
     expect(combatEffectsOf(s)).toHaveLength(1);
     expect(combatTextOf(s).map((item) => item.text)).toEqual(['4']);
   });

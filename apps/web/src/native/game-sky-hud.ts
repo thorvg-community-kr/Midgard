@@ -5,26 +5,21 @@ import {
   Icon,
   board,
   button,
-  rgba,
   setTransform,
   slab,
   tag,
 } from '../../../../packages/native-ui/src';
 import { seasonName } from '../../../../packages/engine/src/town-models';
 import { weatherName } from '../../../../packages/engine/src/climate';
-import { dayCycle, type DayCycle } from '../../../../packages/engine/src/day-cycle';
+import { dayCycle } from '../../../../packages/engine/src/day-cycle';
 import type { Paint, Picture, Scene, Shape, ThorVGNamespace } from '@thorvg/webcanvas';
 import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
 import type { GameHudApp } from './game-hud-contract';
 import { skyMural as mural } from './hud-assets';
 import { tooltip } from './game-combat-hud';
-import { hudGlyph } from './hud-glyphs';
-import { winterOutlookLine, winterLineHeight } from './camp-resource-hud';
-import { speedColumns, topBarEndButton, topBarGap, topBarInset, topBarSize, touchClockBounds, touchHudTop } from './mobile-layout';
-import { treeBornChipBounds } from './tree-born-hud';
+import { speedColumns, speedPanelBounds, topBarLayout } from './mobile-layout';
 const revealDuration = f(0.18),
-  controlStep = 34,
-  panelWidth = 6 * controlStep + 8;
+  controlStep = 34;
 const unfold = (value: number) => f(1 - f(f(f(1 - value) * f(1 - value)) * f(1 - value)));
 enum MuralPart {
   Remaining = 1,
@@ -136,10 +131,6 @@ function timeOfDay(day: number): string {
   const minutes = Math.trunc(f(f(day * 24) * 60));
   return String(Math.trunc(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
 }
-function timeRemaining(cycle: DayCycle): string {
-  const minutes = Math.max(1, Math.ceil(f(f(cycle.remaining * 24) * 60)));
-  return Math.trunc(minutes / 60) + 'h ' + String(minutes % 60).padStart(2, '0') + 'm';
-}
 export function skyMural(this: GameHudApp, width: number): void {
   const c = this.context,
     t = this.theme,
@@ -151,30 +142,22 @@ export function skyMural(this: GameHudApp, width: number): void {
   else if (this.timeExpanded) this.timeReveal = Math.min(target, f(this.timeReveal + f(dt / revealDuration)));
   else this.timeReveal = Math.max(target, f(this.timeReveal - f(dt / revealDuration)));
   const opened = unfold(this.timeReveal);
-  const touch = this.touchMode;
-  this.timeToggleBounds = touch ? touchClockBounds(width) : topBarEndButton(width, false, 1);
-  const below = touch || width < 900, columns = touch ? speedColumns(width) : 6,
-    controlsWidth = touch ? columns * 46 + 8 : panelWidth,
-    right = touch ? (width + controlsWidth) / 2 : below ? width - topBarInset : this.timeToggleBounds.x - topBarGap;
-  this.timePanelBounds = new Rect(
-    f(right - f(controlsWidth * opened)),
-    below ? (this.touchMode ? 62 : 56) : 12,
-    f(controlsWidth * opened),
-    touch ? (6 / columns) * 46 + 6 : 36,
-  );
+  const touch = this.touchMode,
+    bar = topBarLayout(width, touch),
+    { panel, below } = speedPanelBounds(width, touch);
+  this.timeToggleBounds = bar.speed;
+  // Beside the speed button the panel unfolds to the right; under it, downward.
+  this.timePanelBounds = below
+    ? new Rect(panel.x, panel.y, panel.w, f(panel.h * opened))
+    : new Rect(panel.x, panel.y, f(panel.w * opened), panel.h);
+  this.skyBounds = bar.clock;
+  const middle = width / 2;
   if (touch) {
-    this.skyBounds = this.timeToggleBounds;
     this.skyHovered = false;
-    wakeButton(this, width);
+    touchClock(this);
     if (this.timeReveal !== target) c.requestAnimationFrame();
     return;
   }
-  const size = topBarSize(false), middle = width / 2,
-    chip = treeBornChipBounds(this, width),
-    leftEdge = chip ? chip.x + chip.w + topBarGap : topBarInset + size + topBarGap,
-    rightEdge = (below ? this.timeToggleBounds.x : this.timePanelBounds.x) - topBarGap,
-    muralWidth = Math.max(1, Math.min(300, 2 * (middle - leftEdge), 2 * (rightEdge - middle)));
-  this.skyBounds = new Rect((width - muralWidth) / 2, topBarInset, muralWidth, size);
   const state = c.control('sky-calendar', this.skyBounds, undefined, true, false);
   this.skyHovered = state.hovered;
   this.skyArtwork ??= celestialMural(c.tvg);
@@ -228,38 +211,9 @@ export function skyMural(this: GameHudApp, width: number): void {
     e32: 0,
     e33: 1,
   });
-  const clock = timeOfDay(this.town.dayFraction()), remaining = timeRemaining(cycle);
-  const clockWidth = Math.ceil(c.textWidth(clock, 13, true)) + 2, gap = 7;
-  const until = (cycle.daylight ? 'Sunset in ' : 'Sunrise in ') + remaining;
-  const available = face.w - 10 - clockWidth - gap;
-  const caption = c.textWidth(until, 12) + 2 <= available ? until : remaining;
-  const captionWidth = Math.ceil(c.textWidth(caption, 12)) + 2;
-  const showCaption = captionWidth <= available;
-  const x = middle - (clockWidth + (showCaption ? gap + captionWidth : 0)) / 2;
-  const y = face.y + face.h - 16;
-  c.text(new Rect(x, y, clockWidth, 15), clock, t.text, 13, true, Align.Center);
-  if (showCaption) {
-    c.text(new Rect(x + clockWidth + gap, y, captionWidth, 15), caption,
-      cycle.daylight ? t.text : rgba(193, 207, 215), 12, false, Align.Center);
-  }
-  wakeButton(this, width);
+  // Only the time, in the middle (the user, 2026-11-29: "In the clock, take out the sunset and sunrise time").
+  c.text(new Rect(face.x, face.y + face.h - 17, face.w, 16), timeOfDay(this.town.dayFraction()), t.text, 14, true, Align.Center);
   if (Math.abs(f(this.timeReveal - target)) > f(0.001)) c.requestAnimationFrame();
-}
-/** Beside the sky, and only while somebody is abed: one press brings them all out. */
-function wakeButton(app: GameHudApp, width: number): void {
-  if (app.town.isTitleAutoplay() || !app.town.abed().length) return;
-  const c = app.context,
-    t = app.theme,
-    size = topBarSize(app.touchMode),
-    nextToLog = app.skyBounds.x >= topBarInset + 2 * (size + topBarGap),
-    // In portrait the spare place is across from Quests, below Settings.
-    r = !nextToLog
-      ? new Rect(app.touchMode ? width - topBarInset - size : topBarInset,
-        app.touchMode ? touchHudTop(width, app.timeExpanded) : topBarInset + size + topBarGap, size, size)
-      : new Rect(app.skyBounds.x - size - topBarGap, topBarInset, size, size),
-    state = button(c, 'wake-everyone', r, '', () => app.wakeEveryone());
-  hudGlyph(c, 'wake', f(r.x + r.w / 2), f(r.y + r.h / 2 + (state.lift ?? 0)), state.hovered ? t.text : t.accent);
-  tooltip(c, 'wake-everyone', state.hovered && !app.touchMode, ['Wake everyone']);
 }
 export function calendarDetails(this: GameHudApp, width: number): void {
   if (!this.skyHovered || this.touchMode) return;
@@ -269,12 +223,11 @@ export function calendarDetails(this: GameHudApp, width: number): void {
     sky = this.town.climate(),
     rule = { ...t.inkMuted, a: 90 },
     w = Math.min(288, width - 24),
-    winter = winterOutlookLine(this.town),
     panel = new Rect(
       f(f(width - w) / 2),
       f(f(this.skyBounds.y + this.skyBounds.h) + 10),
       w,
-      winter ? 154 + winterLineHeight + 4 : 154,
+      154,
     );
   // An almanac leaf: paper, like every note that only informs.
   tag(c, panel, { cut: 5, lip: 3 });
@@ -311,52 +264,20 @@ export function calendarDetails(this: GameHudApp, width: number): void {
     11,
     true,
   );
-  if (winter) {
-    c.line(panel.x + 16, panel.y + 154, f(f(panel.x + w) - 16), panel.y + 154, rule);
-    c.text(
-      new Rect(panel.x + 12, panel.y + 158, w - 24, winterLineHeight - 2),
-      c.elideText(winter.text, w - 24, 11, winter.short),
-      winter.short ? t.danger : t.ink,
-      11,
-      winter.short,
-      Align.Center,
-    );
-  }
 }
-/** One tappable clock in the middle of the top row. Its lettering stays in logical pixels. */
+/** The clock in the middle of the top row on touch: only the time. Its lettering stays in logical pixels. */
 function touchClock(app: GameHudApp): void {
   const c = app.context, t = app.theme, r = app.skyBounds;
-  const state = button(c, 'speed-toggle', r, '', () => {
-    app.timeExpanded = !app.timeExpanded;
-    if (app.viewHeight < 500 && app.timeExpanded) app.mobileQuestsExpanded = false;
-  },
-    ButtonStyle.Default, true, undefined, app.timeExpanded);
-  const cycle = dayCycle(app.town.yearFraction(), app.town.dayFraction());
-  const cy = r.y + 14 + (state.lift ?? 0), middle = r.x + r.w / 2;
-  const speed = app.gameSpeed(), ink = t.text;
-  c.paint(JSON.stringify(['clock-emblem', cycle.daylight, middle, cy]), () => {
-    const body = celestialBody(c.tvg, !cycle.daylight);
-    body.translate(middle - 48, cy);
-    return body;
-  });
-  c.text(new Rect(middle - 34, cy - 12, 66, 24), timeOfDay(app.town.dayFraction()), ink, 18, true, Align.Center);
-  if (speed) c.text(new Rect(middle + 36, cy - 9, 28, 18), speed + 'x', t.accent, 13, true, Align.Center);
-  else {
-    c.rect(new Rect(middle + 45, cy - 5, 3, 10), t.accent);
-    c.rect(new Rect(middle + 51, cy - 5, 3, 10), t.accent);
-  }
-  const caption = (cycle.daylight ? 'Sunset in ' : 'Sunrise in ') + timeRemaining(cycle);
-  c.text(new Rect(r.x + 5, cy + 10, r.w - 10, 18), caption, t.text, 13, false, Align.Center);
+  const face = slab(c, r, t.raised);
+  c.text(new Rect(face.x, face.y, face.w, face.h), timeOfDay(app.town.dayFraction()), t.text, 18, true, Align.Center);
 }
 export function timeControls(this: GameHudApp, width: number): void {
   const c = this.context,
     t = this.theme,
     step = this.touchMode ? 46 : controlStep,
-    columns = this.touchMode ? speedColumns(width) : 6,
-    fullWidth = this.touchMode ? columns * step + 8 : panelWidth;
+    columns = this.touchMode ? speedColumns(width) : 6;
   if (this.timeReveal > 0) {
-    const full = new Rect(this.timePanelBounds.x + this.timePanelBounds.w - fullWidth,
-      this.timePanelBounds.y, fullWidth, this.timePanelBounds.h);
+    const full = speedPanelBounds(width, this.touchMode).panel;
     // The clip is taller than the panel so the board keeps its thickness and shadow while it slides out.
     const reveal = this.timePanelBounds;
     c.clip(new Rect(reveal.x, reveal.y, reveal.w, f(reveal.h + 10)), () => {
@@ -389,10 +310,6 @@ export function timeControls(this: GameHudApp, width: number): void {
       }
     });
   }
-  if (this.touchMode) {
-    touchClock(this);
-    return;
-  }
   const toggle = button(
       c,
       'speed-toggle',
@@ -400,6 +317,7 @@ export function timeControls(this: GameHudApp, width: number): void {
       '',
       () => {
         this.timeExpanded = !this.timeExpanded;
+        if (this.touchMode && this.viewHeight < 500 && this.timeExpanded) this.mobileQuestsExpanded = false;
       },
       this.timeExpanded ? ButtonStyle.Primary : ButtonStyle.Default,
     ),
@@ -425,7 +343,7 @@ export function timeControls(this: GameHudApp, width: number): void {
     return shape;
   });
   if (toggle.hovered && !this.timeExpanded && !this.touchMode) {
-    const hint = new Rect(this.timeToggleBounds.x - 58, 56, 94, 26);
+    const hint = new Rect(this.timeToggleBounds.x + this.timeToggleBounds.w / 2 - 47, 56, 94, 26);
     tag(c, hint);
     c.text(hint, 'Time controls', t.ink, 10, true, Align.Center);
   }

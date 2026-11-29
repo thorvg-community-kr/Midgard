@@ -11,9 +11,8 @@ import { armorProtection, huntItem } from './equipment';
 import { inArea } from './realm-layout';
 import { Season, type Calendar } from './town-models';
 import { Boon, boon, boonRules } from './gate-boons';
-import { StrikeKind } from './skill-catalog';
-import { herdLeader, tendLivestock } from './livestock';
-import { beginMeal } from './resident-meals';
+import { StrikeKind } from './strike-kind';
+import { grazePenned } from './pasture-roaming';
 export interface WildlifeTown extends TownState {
   settlementOf(p: Person): number;
   economy(village: number): CampEconomy;
@@ -45,7 +44,7 @@ function homeRegion(town: WildlifeTown, animal: Monster): Region {
 }
 /** Herd and yard animals sleep at night; wolves and cats prowl then and sleep by day. A blow wakes any of them. */
 export function animalAsleep(this: TownState, animal: Monster): boolean {
-  if (animal.animal === null || animal.health <= 0 || animal.angry || (animal.pen < 0 && herdLeader(this, animal)) || (animal.pen >= 0 && animal.path.length)) return false;
+  if (animal.animal === null || animal.health <= 0 || animal.angry || (animal.pen >= 0 && animal.path.length)) return false;
   const night = this.climate().night,
     nocturnal = animal.animal === AnimalKind.Wolf || animal.animal === AnimalKind.Cat;
   return nocturnal ? night < f(0.15) && hash01(this.world.seed(), animal.id, this.days, 196) < f(0.7) : night > f(0.6);
@@ -129,11 +128,6 @@ export function stirWildlife(this: WildlifeTown, dt: number): void {
         hunter.hunting = false; hunter.foe = -1; hunter.path = [];
         hunter.carriedProduct = Product.Food; hunter.carrying += food;
         hunter.activity = Activity.Idle; hunter.until = this.time;
-        if (hunter.food < f(.25)) {
-          --hunter.carrying;
-          ++this.economy(village).today.eaten;
-          beginMeal(hunter, this.time);
-        }
         this.notify(spec.name + ' hunted (carrying ' + hunter.carrying + ' food)');
         continue;
       }
@@ -142,7 +136,7 @@ export function stirWildlife(this: WildlifeTown, dt: number): void {
       this.notify(spec.name + ' hunted (+' + gained + ' food)');
       continue;
     }
-    if (tendLivestock(this, animal, dt)) continue;
+    if (grazePenned(this, animal, dt)) continue;
     // A herd released from a removed pasture may now live beyond the founding region.
     const region = homeRegion(this, animal);
     const habitat = (at: Point): boolean =>

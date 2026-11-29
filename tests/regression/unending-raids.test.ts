@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as rendering from '../../apps/web/src/native/game-render';
 import { Town } from '../../packages/engine/src/town';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
@@ -9,9 +9,11 @@ import { gateOrder } from '../../packages/engine/src/gate-progression';
 import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
 import { dungeonStatus } from '../../packages/engine/src/dungeon-siege';
 import { add, distance, point } from '../../packages/engine/src/geometry';
-import { MonsterRank } from '../../packages/engine/src/combat-events';
+import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
 import { rankMonster } from '../../packages/engine/src/monster-ranks';
-import { monsterEntrance, raidAlarm } from '../../packages/engine/src/town-monsters';
+import { monsterEntrance } from '../../packages/engine/src/town-monsters';
+import { groupGap, groupRanks, groupSize, resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
+import { sendGroupNow } from '../../packages/engine/src/town-encounters';
 import { odinOf } from '../../packages/engine/src/odin-identity';
 
 /** Odin's new game with a finished camp and, when asked, tree children standing by it. */
@@ -33,7 +35,7 @@ function child(town: Town, at: { x: number; y: number }) {
 }
 /** The same camp held by residents: the game older saves and the title's village play. */
 function residentTown() {
-  const town = new Town(5, 176, true),
+  const town = new Town(5, 176),
     camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(add(town.map().camp(), point(3, 0))), 0, 0);
   camp.village = 0;
   town.placed.push(camp);
@@ -57,90 +59,62 @@ function raiderAt(town: Town, gate: number, at: { x: number; y: number }, seat: 
 }
 
 describe('raids that never stop', () => {
-  it('leaves the first two days quiet and wakes the nearest place on the third', () => {
-    const { town, nearest } = besiegedTown(4);
-    run(town, 2 * 300 - 100);
-    expect(town.days).toBe(1);
+  it('grows from one creature at a time to twos and threes, then brutes, and mixes spitters with melee', () => {
+    // The ramp alone, by the minutes of the game: a quiet daytime stream against one open place and a small settlement.
+    expect([...Array(19).keys()].map((minute) => groupSize(minute, 0, 1, false, 0))).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3]);
+    expect(groupRanks(1)).toEqual([MonsterRank.Grunt]);
+    expect(groupRanks(3)).toEqual([MonsterRank.Grunt, MonsterRank.Grunt, MonsterRank.Grunt]);
+    expect(groupRanks(4)).toEqual([MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer]);
+    expect(groupRanks(6)).toEqual([
+      MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Spitter, MonsterRank.Spitter,
+    ]);
+    // The night brings more.
+    expect([groupSize(21, 0, 1, false, 0), groupSize(21, 0, 1, true, 0)]).toEqual([4, 5]);
+  });
+  it('begins with the first tree child, before any camp, and is never quiet for long; it says nothing of it', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!,
+      nearest = gateOrder(town)[0];
+    town.notices.length = 0;
+    run(town, 60);
+    // Odin alone: nothing has woken.
     expect(town.opened(nearest)).toBe(false);
-    expect(raiders(town)).toHaveLength(0);
-    run(town, 30);
-    expect(town.days).toBe(2);
-    expect(town.opened(nearest)).toBe(true);
-  });
-  it('sends a newly woken place\'s night wave first, then unannounced packs by day, and none in a game with residents', () => {
-    const { town, nearest } = besiegedTown(4);
-    town.days = 2;
-    town.editHour(7.5);
-    town.notices.length = 0;
-    // The place wakes in the morning and keeps still through the day: the camp has it to make ready.
-    run(town, 90);
-    expect(town.opened(nearest)).toBe(true);
-    expect(raiders(town)).toHaveLength(0);
-    // Its first wave goes out at night; from the next morning it sends packs, a handful at first.
-    while (town.raidedDay !== 2) run(town, 5);
-    town.beasts = [];
-    town.days = 3;
-    town.editHour(5);
-    // The wave cleared away is told as beaten off; the packs after it are told nothing.
-    town.advance(0.2);
-    town.notices.length = 0;
-    const seen = new Set<number>();
-    for (let i = 0; i < 100 * 5; ++i) {
-      town.advance(0.2);
-      for (const m of raiders(town)) seen.add(m.id);
-    }
-    // Still before the evening's warning.
-    expect(town.dayFraction()).toBeLessThan(0.56);
-    expect(seen.size).toBeGreaterThanOrEqual(3);
-    expect(seen.size).toBeLessThanOrEqual(10);
-    expect(town.notices.filter((text) => /pack|raid|wave/i.test(text))).toEqual([]);
-
-    const old = residentTown();
-    old.town.days = 2;
-    old.town.editHour(7.5);
-    run(old.town, 100);
-    expect(old.town.opened(old.nearest)).toBe(true);
-    expect(raiders(old.town)).toHaveLength(0);
-  });
-  it('warns of the night wave in the late afternoon and sends it a minute after the warning at the earliest', () => {
-    const { town } = besiegedTown(4);
-    town.days = 2;
-    town.editHour(11);
+    child(town, add(odin.position, point(1, 0)));
     run(town, 20);
-    expect(town.raidWarnedDay).not.toBe(2);
-    // Warned at dusk, a few seconds before the dark: the wave still waits its minute.
-    town.editHour(17.5);
-    let warned = -1,
-      left = -1;
-    for (let i = 0; i < 120 * 10 && left < 0; ++i) {
-      town.advance(0.1);
-      if (warned < 0 && town.raidWarnedDay === 2) warned = town.time;
-      if (town.raidedDay === 2) left = town.time;
+    // The place keeps still for a short grace after it wakes, then the first sets out.
+    expect(town.opened(nearest)).toBe(true);
+    expect(raiders(town).length).toBeGreaterThanOrEqual(1);
+    // Every group struck down at once: the next one sets out a few seconds later, not a gap later.
+    let groups = 0;
+    for (let i = 0; i < 500; ++i) {
+      const out = raiders(town);
+      groups += out.length ? 1 : 0;
+      for (const m of out) m.health = 0;
+      town.advance(0.2);
     }
-    expect(warned).toBeGreaterThan(0);
-    expect(left - warned).toBeGreaterThanOrEqual(60);
-    expect(left - warned).toBeLessThan(62);
+    expect(groups).toBeGreaterThanOrEqual(10);
+    // Nothing announces an invasion.
+    expect(town.notices.filter((text) => /raid|wave|pack|tonight|gather|sets out|beaten/i.test(text))).toEqual([]);
   });
-  it('cries "Raid!" for the night wave anywhere and for a pack only at the seat', () => {
-    const { town, camp, nearest } = besiegedTown(4);
-    town.days = 2;
-    town.tick(0);
-    // A pack on its way, far out: no cry.
-    const far = raiderAt(town, nearest, monsterEntrance(town.map().dungeons()[nearest]), camp);
-    expect(raidAlarm(town)).toBe(false);
-    far.position = town.grid.nearestWalkable(add(camp.center, point(0, 5)));
-    expect(raidAlarm(town)).toBe(true);
-    town.beasts = [];
-    // The night's wave is cried from the moment it sets out.
-    town.summonRaid();
-    expect(raiders(town).length).toBeGreaterThan(0);
-    expect(raiders(town).every((m) => distance(m.position, camp.center) > 9)).toBe(true);
-    expect(raidAlarm(town)).toBe(true);
-    expect(raidAlarm(residentTown().town)).toBe(false);
+  it('lets a spitter fight from range and keep its distance', () => {
+    const { town, camp, nearest } = besiegedTown(),
+      target = child(town, add(camp.center, point(3, 3))),
+      spitter = raiderAt(town, nearest, add(target.position, point(3.5, 0)), camp);
+    rankMonster(spitter, MonsterRank.Spitter);
+    spitter.strength = 0.01;
+    let shots = 0,
+      nearest_ = Infinity;
+    for (let i = 0; i < 100; ++i) {
+      target.health = 1;
+      town.advance(0.1);
+      shots += town.hits().filter((h) => h.onPerson && h.person === target.id && h.ranged && h.at === town.time).length;
+      nearest_ = Math.min(nearest_, distance(spitter.position, target.position));
+    }
+    expect(shots).toBeGreaterThan(2);
+    expect(nearest_).toBeGreaterThan(2);
   });
   it('sends nothing from a purified place and wakes the next one', () => {
     const { town, nearest } = besiegedTown(4);
-    town.days = 2;
     town.editHour(9);
     town.tick(0);
     expect(town.opened(nearest)).toBe(true);
@@ -151,7 +125,7 @@ describe('raids that never stop', () => {
       town.advance(0.2);
       for (const m of raiders(town)) if (!seen.includes(m.lair)) seen.push(m.lair);
     }
-    // The pressure ends only with the last place: purifying one wakes the next, and only that one sends.
+    // The invasion ends only with the last place: purifying one wakes the next, and only that one sends.
     expect(seen).toEqual([gateOrder(town)[1]]);
   });
   it('loses the game when the seat falls, while a seat held by residents keeps its last tenth', () => {
@@ -194,6 +168,36 @@ describe('raids that never stop', () => {
   });
 });
 
+describe("the invasion's settings", () => {
+  afterEach(resetInvasionDials);
+  it('set the gap, the size, the ramp, the growth and pace per hour and the mix, and reset to the defaults', () => {
+    const read = () => [
+      groupGap(0, 1, 0, false, 0.5),
+      groupGap(0, 1, 0, false, 0.5, 120),
+      groupSize(0, 0, 1, false, 0),
+      groupSize(7, 0, 1, false, 0),
+      groupSize(120, 0, 1, false, 0),
+      groupRanks(6),
+    ];
+    const defaults = [10, 10, 1, 2, 11, [MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Spitter, MonsterRank.Spitter]];
+    expect(read()).toEqual(defaults);
+    setInvasionDials({ gap: 5, size: 2, ramp: 1, growth: 1, pace: 1, brutes: false, ranged: false });
+    expect(read()).toEqual([5, 1.25, 2, 9, 40, Array(6).fill(MonsterRank.Swarmer)]);
+    resetInvasionDials();
+    expect(read()).toEqual(defaults);
+  });
+  it('stop the stream when it is off, while a group can still be sent by hand', () => {
+    setInvasionDials({ stream: false });
+    const town = newOdinTown(5),
+      odin = odinOf(town)!;
+    child(town, add(odin.position, point(1, 0)));
+    run(town, 60);
+    expect(raiders(town)).toEqual([]);
+    expect(sendGroupNow(town)).toBe(1);
+    expect(raiders(town).length).toBe(1);
+  });
+});
+
 describe('speed in the besieged game', () => {
   function app() {
     const { town, camp, nearest } = besiegedTown(1);
@@ -201,7 +205,8 @@ describe('speed in the besieged game', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the speed functions read only town, speed and paused.
     return { a: a as unknown as typeof a & typeof rendering, town, camp, nearest };
   }
-  it('keeps the chosen speed for a skirmish far away and holds it for a fight near Odin or at the seat', () => {
+  // The user, 2026-11-29: "Remove the feature that goes to double speed during combat; just make it unlimited."
+  it('keeps the chosen speed through a fight, far away or beside Odin', () => {
     const { a, town, camp, nearest } = app(),
       far = town.grid.nearestWalkable(add(camp.center, point(40, 0))),
       scout = town.folk.find((p) => p.race === Race.TreeBorn)!,
@@ -215,11 +220,27 @@ describe('speed in the besieged game', () => {
     // The same blow beside Odin.
     odinOf(town)!.position = town.grid.nearestWalkable(add(far, point(3, 0)));
     town.tick(0);
-    expect(a.gameSpeed()).toBe(2);
-    // The fight over, the clock takes up the chosen speed by itself.
-    town.beasts = [];
-    town.time += 4;
-    town.tick(0);
+    expect(town.inCombat()).toBe(true);
     expect(a.gameSpeed()).toBe(5);
+  });
+});
+
+describe('a raid beaten off', () => {
+  it('is counted once every raider at the seat is down, for the Arms quest', () => {
+    setInvasionDials({ stream: false });
+    const { town, camp, nearest } = besiegedTown();
+    const beast = raiderAt(town, nearest, add(camp.center, point(2, 0)), camp);
+    town.advance(0.2);
+    expect(town.raiding()).toBe(true);
+    expect(town.chronicle.raidsRepelled).toBe(0);
+    // Odin, beside it, strikes it down in the fight; it bites no more meanwhile, or his thrust would not land.
+    beast.health = 1;
+    beast.ready = town.time + 1000;
+    const odin = odinOf(town)!;
+    odin.position = town.grid.nearestWalkable(add(beast.position, point(0.6, 0)));
+    for (let i = 0; i < 100 && beast.health > 0; ++i) town.advance(0.2);
+    expect(beast.health).toBeLessThanOrEqual(0);
+    town.advance(0.2);
+    expect(town.chronicle.raidsRepelled).toBe(1);
   });
 });

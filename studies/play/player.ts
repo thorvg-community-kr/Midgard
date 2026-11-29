@@ -1,5 +1,5 @@
 // A player plays a tree-born game from a new game the way the quests lead: Odin walks to trees and gives them life,
-// stakes the camp, a road, a tent, orders a tool at the workbench and weapons at the smithy, raises the share, raises a
+// stakes the camp, a road, a campfire, takes each choice of a level gained, a tent, raises the share, raises a
 // watchtower, takes the band to the first place and purifies it. Only what the player has: Odin's walk, Act, the build
 // tools within his reach, a station's rows, the share, F and G, and his three skills. Every minute it logs the state.
 // `startPlay` is the player; `play.ts` runs it headless on seeds, `screens.browser.mjs` in the real app.
@@ -11,14 +11,17 @@ import { treePosition } from '../../packages/engine/src/world-map';
 import { newOdinTown, odinOf, walkOdin } from '../../packages/engine/src/odin-player';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { isSprout, sproutCount, sproutRoom, sproutRoomLeft, canGiveLife, sproutsByDuty } from '../../packages/engine/src/sprouts';
-import { heldGear, stockRows } from '../../packages/engine/src/odin-stock';
+import { heldGear } from '../../packages/engine/src/sprout-gear';
+import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
 import { bandAttack, inStakeReach, postBand, rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
 import { gateCenter, gateOrder, foundingSeat, seatFallen } from '../../packages/engine/src/gate-progression';
 import { gateSealed, sealProgress } from '../../packages/engine/src/gate-seals';
-import { castOdinSkill, odinSkillViews } from '../../packages/engine/src/odin-skills';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { RaidKind } from '../../packages/engine/src/raid-progression';
+import { MonsterRank } from '../../packages/engine/src/combat-events';
+import { settlementMight } from '../../packages/engine/src/town-monsters';
+import { enemyAfield } from '../../packages/engine/src/town-encounters';
 import { Building } from '../../packages/engine/src/town-models';
 import type { Town } from '../../packages/engine/src/town';
 import { dispatchWork, queueWork, type GameCommandApp } from '../../apps/web/src/native/game-commands';
@@ -40,6 +43,10 @@ interface Tally {
   warnings: { at: number; text: string }[];
   waveAt: number[];
   odinDown: number;
+  /** The groups of the stream that set out this minute: their sizes, and their mix as grunt/swarm/brute/spitter. */
+  groups: string[];
+  /** The seat's lowest health over the whole game, in percent. */
+  seatLowest: number;
 }
 interface Milestones {
   [name: string]: number;
@@ -52,6 +59,7 @@ export interface Play {
   log: string[];
   marks: Milestones;
   tally: Tally;
+  quiet: { longest: number; longestAt: number; total: number; over30: number };
 }
 /** The player of a tree-born game. `app` hands staked sites out; in the real app it is the game itself. */
 export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'dispatchWork'>, lazy = false): Play {
@@ -59,7 +67,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const odin = odinOf(town)!,
     map = town.world,
     width = map.width();
-  const tally: Tally = { packs: 0, inPacks: 0, waves: 0, inWaves: 0, lost: 0, made: 0, warnings: [], waveAt: [], odinDown: 0 };
+  const tally: Tally = { packs: 0, inPacks: 0, waves: 0, inWaves: 0, lost: 0, made: 0, warnings: [], waveAt: [], odinDown: 0, groups: [], seatLowest: 100 };
   const marks: Milestones = {},
     begun = town.time;
   const mark = (name: string) => {
@@ -68,10 +76,14 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const sendPack = town.sendPack.bind(town),
     summonRaid = town.summonRaid.bind(town);
   town.sendPack = (gate: number) => {
-    const n = sendPack(gate);
+    const before = town.beasts.length,
+      n = sendPack(gate);
     if (n) {
       ++tally.packs;
       tally.inPacks += n;
+      const ranks = town.beasts.slice(before).map((m) => m.rank),
+        of = (rank: MonsterRank) => ranks.filter((r) => r === rank).length;
+      tally.groups.push(`${n}${n > 1 || of(MonsterRank.Grunt) !== 1 ? `[${of(MonsterRank.Grunt)}g${of(MonsterRank.Swarmer)}s${of(MonsterRank.Brute)}b${of(MonsterRank.Spitter)}r]` : ''}`);
     }
     return n;
   };
@@ -104,7 +116,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       }
     return best;
   };
-  const busyOdin = () => !!town.giving || odin.moving() || odin.ordered || odin.downedAt >= 0;
+  // What Odin took up on his own does not keep the player waiting: Act or a walk takes him off it at once.
+  const busyOdin = () => (!town.behaviour.own && (!!town.giving || odin.moving() || odin.ordered)) || odin.downedAt >= 0;
   function* idle(seconds: number): Generator<void> {
     const until = town.time + seconds;
     while (town.time < until) yield;
@@ -167,67 +180,23 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     }
     return false;
   }
-  /** Orders `count` of the first rows a station offers that `want` likes, as the station's list does. */
-  const order = (kind: Structure, want: (o: ReturnType<Town['stockOffers']>[number]) => boolean, count: number): number => {
-    const station = own(kind)[0];
-    if (!station) return 0;
-    let ordered = 0;
-    for (let i = 0; i < count; ++i) {
-      const offer = town.stockOffers(station.id).find((o) => !o.reason && want(o));
-      if (!offer || !town.orderStockCraft(station.id, offer.item.id)) break;
-      ++ordered;
-    }
-    return ordered;
-  };
   const stepTo = (share: number) => setShare(town, share);
+  /** A choice waiting is taken at once: Homes first, then warriors, more from each tree, archers, defences. */
+  const choose = () => {
+    while (pendingPerks(town)) {
+      const cards = perkOffer(town)!.cards.map((card) => card.id),
+        pick = ['set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
+      if (!takeOffered(town, pick)) return;
+      mark('chose ' + cards[pick]);
+    }
+  };
   const warned = () => tally.warnings.some((w) => town.time - w.at < 90);
   const firstGate = () => gateOrder(town).find((g) => !gateSealed(town, g)) ?? -1;
 
-  /** Once in a while the player looks at the stations: arms for followers who have none, tools for workers. */
-  let lookedAt = 0;
-  const quartermaster = () => {
-    if (town.time - lookedAt < 20) return;
-    lookedAt = town.time;
-    const kids = town.folk.filter((p) => isSprout(p) && p.health > 0),
-      making = (b: Building | undefined) => (b ? town.stockOffers(b.id).reduce((n, o) => n + o.making, 0) : 9);
-    const bare = kids.filter((p) => town.band.has(p.id) && !heldGear(p).some((i) => i.category === 'weapon')).length,
-      smithy = own(Structure.Weaponsmith)[0];
-    if (smithy && !lazy && bare > 0 && making(smithy) < 2) {
-      const offers = town.stockOffers(smithy.id).filter((o) => !o.reason),
-        rows = stockRows(town),
-        count = (test: (id: string) => boolean) => rows.filter((r) => test(r.item.id)).reduce((n, r) => n + r.stock + r.hands, 0),
-        blades = count((id) => /sword|club|mace/.test(id)),
-        shields = count((id) => /shield/.test(id)),
-        bows = count((id) => /bow/.test(id)),
-        best = (test: RegExp) => offers.filter((o) => test.test(o.item.id)).sort((a, b) => b.item.attackBonus - a.item.attackBonus || b.item.block - a.item.block)[0];
-      // A blade for every follower first, a shield beside each, and a bow for every third.
-      const pick = shields < blades ? best(/shield/) : bows * 3 < blades ? best(/bow/) : best(/sword|club|mace/);
-      if (pick) town.orderStockCraft(smithy.id, pick.item.id);
-    }
-    const bench = own(Structure.Workbench)[0];
-    if (bench && making(bench) < 1) {
-      const workers = kids.filter((p) => !town.band.has(p.id)),
-        bareAt = (a: Activity) => workers.filter((p) => p.activity === a && !heldGear(p).some((i) => i.category === 'tool')).length,
-        offers = town.stockOffers(bench.id).filter((o) => !o.reason),
-        want = bareAt(Activity.Felling) > 1 ? /axe/ : bareAt(Activity.Mining) > 0 ? /pick/ : bareAt(Activity.Building) > 1 ? /mallet|hammer/ : null,
-        offer = want && offers.filter((o) => want.test(o.item.id)).at(-1);
-      if (offer) town.orderStockCraft(bench.id, offer.item.id);
-    }
-  };
-  const offersSeen = new Set<number>();
-  const showOffers = () => {
-    for (const kind of [Structure.Workbench, Structure.Weaponsmith])
-      for (const b of own(kind))
-        if (!offersSeen.has(b.id)) {
-          offersSeen.add(b.id);
-          log.push(`      ${Structure[kind]} offers: ${town.stockOffers(b.id).map((o) => `${o.item.id}${o.reason ? ` (${o.reason})` : ''}`).join(', ')}`);
-        }
-  };
   /** Between quests the player keeps the trees giving while there is room, near the seat. */
   function* keepGiving(seconds: number): Generator<void> {
     const until = town.time + seconds;
     while (town.time < until) {
-      quartermaster();
       if (sproutRoomLeft(town) > 0 && !busyOdin()) yield* giveLife(foundingSeat(town) ? seatAt() : odin.position);
       yield;
     }
@@ -259,31 +228,19 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     const { spot } = town.buildingSite(Structure.Camp, map.camp(), 0);
     if (town.place(Structure.Camp, spot.center, spot.angle)) app.queueWork(Activity.Building, town.placed.at(-1)!.id);
     while (!foundingSeat(town)) yield* keepGiving(2);
-    // The road, a tent, a workbench.
+    // The road and a tent. Nothing is crafted: every tree child is born with its gear.
     yield* road();
     while (quest() === 'Lay a road') yield* keepGiving(3);
+    yield* until(Structure.Campfire, () => quest() === 'Build a campfire');
+    while (quest() === 'Gain a level') yield* keepGiving(3);
     yield* until(Structure.Tent, () => quest() === 'Build a tent');
-    yield* until(Structure.Workbench, () => !own(Structure.Workbench).length);
-    // A tool for the work that waits most: axes, then picks.
-    order(Structure.Workbench, (o) => o.item.category === 'tool', 2);
-    while (quest() === 'Make a tool') yield* keepGiving(3);
     yield* moreRoom();
-    yield* until(Structure.Weaponsmith, () => !own(Structure.Weaponsmith).length);
-    if (!lazy) {
-      order(Structure.Weaponsmith, (o) => o.item.category === 'weapon' && o.item.hands !== 2 && !/bow/.test(o.item.id), 2);
-      order(Structure.Weaponsmith, (o) => /shield/.test(o.item.id), 2);
-    } else order(Structure.Weaponsmith, (o) => o.item.category === 'weapon', 1);
-    while (quest() === 'Make a weapon') yield* keepGiving(3);
     if (!lazy) {
       stepTo(0.5);
       mark('share 50%');
     }
-    // Room, weapons and the tower while the band grows to six.
+    // Room and the tower while the band grows to six.
     if (!lazy) yield* until(Structure.Watchtower, () => quest() === 'Build a watchtower');
-    if (!lazy) {
-      order(Structure.Weaponsmith, (o) => /bow/.test(o.item.id), 2);
-      order(Structure.Weaponsmith, (o) => o.item.category === 'weapon' && o.item.hands !== 2, 2);
-    }
     // The march: the band of six to the cave, home again when a wave is warned.
     for (;;) {
       if (seatFallen(town)) return;
@@ -306,11 +263,10 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       mark('set out for the cave');
       rallyBand(town);
       yield* walk(point(mouth.x, mouth.y + 4), 3, 160);
-      // Strike the place with the band, Odin's skills on what stands in the way.
+      // Strike the place with the band.
       const until = town.time + 200;
       bandAttack(town, 'dungeon', gate);
       while (town.time < until && !gateSealed(town, gate)) {
-        for (const view of odinSkillViews(town)) if (view.ready) castOdinSkill(town, view.id);
         if (!odin.ordered && odin.downedAt < 0 && town.sieges[gate]?.health !== 0) bandAttack(town, 'dungeon', gate);
         if (odin.downedAt >= 0) break;
         if (sproutsByDuty(town).follow < 3) break;
@@ -320,19 +276,13 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       rallyBand(town);
       yield* walk(seatAt(), 3, 160);
     }
-    // After the first place: the quests of every branch that ask for a building, the stations raised, room and
-    // trees, the band at home.
+    // After the first place: the quests of every branch that ask for a building, room and trees, the band at home.
     for (;;) {
       yield* moreRoom();
       for (const branch of [GoalBranch.Core, GoalBranch.Trade, GoalBranch.Arms]) {
         const goal = everyGoal()[currentGoal(town, branch)];
         if (goal?.kind === GoalKind.Building && !own(goal.building, false).some((b) => !b.built())) yield* stake(goal.building, seatAt(), 6);
       }
-      for (const kind of [Structure.Weaponsmith, Structure.Workbench])
-        for (const station of own(kind)) {
-          const who = town.stationUpgrader(station.id);
-          if (who && !town.stationUpgradeReason(who.id, station.id) && town.orderStationUpgrade(who.id, station.id)) mark(`${Structure[kind]} raised`);
-        }
       yield* keepGiving(6);
     }
   }
@@ -343,9 +293,6 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const line = () => {
     const kids = town.folk.filter((p) => isSprout(p) && p.health > 0),
       duty = sproutsByDuty(town),
-      stock = stockRows(town)
-        .map((r) => `${short(r.item.id)} ${r.stock}/${r.hands}`)
-        .join(', '),
       hands = new Map<string, number>(),
       doing = new Map<string, number>();
     for (const p of kids)
@@ -364,7 +311,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       `lost ${tally.lost} made ${tally.made} | packs ${tally.packs}(${tally.inPacks}) waves ${tally.waves}(${tally.inWaves}) raiders ${raiders} near seat ${nearSeat} | ` +
       `seat ${seat ? `${Math.round(seat.health * 100)}%` : '-'} | Odin L${odin.level} ${odin.downedAt >= 0 ? 'DOWN' : `${Math.round(odin.health * 100)}%`} | ` +
       `wood ${Math.round(town.stock().wood)} stone ${Math.round(town.stock().stone)} | ${quest()}\n` +
-      `      stock: ${stock || '-'}\n      hands: ${[...hands].map(([k, n]) => `${k} ${n}`).join(', ')}\n` +
+      `      hands: ${[...hands].map(([k, n]) => `${k} ${n}`).join(', ')}\n` +
       `      work: ${[...doing].map(([k, n]) => `${k} ${n}`).join(', ')}\n` +
       `      sites: ${town.placed.filter((b) => isPlayerBuilding(b) && !b.built()).map((b) => `${Structure[b.kind]} ${b.materials.delivered.wood}/${b.materials.required.wood}w ${b.materials.delivered.stone}/${b.materials.required.stone}s`).join(', ') || '-'}`
     );
@@ -376,9 +323,20 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     nearHigh = 0;
   let wasDown = false;
   let t = 0;
+  // Quiet spells: stretches with no enemy on its way or fighting (`enemyAfield`), from a minute into the game (play3).
+  const quiet = { since: -1, longest: 0, longestAt: 0, total: 0, over30: 0 };
+  const quietEnd = () => {
+    if (quiet.since < 0) return;
+    const spell = town.time - quiet.since;
+    quiet.total += spell;
+    if (spell > 30) ++quiet.over30;
+    if (spell > quiet.longest) [quiet.longest, quiet.longestAt] = [spell, (quiet.since - start) / 60];
+    quiet.since = -1;
+  };
   let noticed = town.notices.length;
   const step = (dt: number): boolean => {
     ++t;
+    choose();
     for (const text of town.notices.slice(noticed))
       if (/tonight|wave|comes|night/i.test(text) && !/beaten|broken/i.test(text)) tally.warnings.push({ at: town.time, text });
     noticed = town.notices.length;
@@ -391,8 +349,6 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     living = now;
     // Milestones.
     if (foundingSeat(town)) mark('camp');
-    if (town.told.includes('stock-made-tool')) mark('first tool');
-    if (town.told.includes('stock-made-weapon')) mark('first weapon');
     if (own(Structure.Watchtower).length) mark('watchtower');
     if (tally.packs) mark('first pack');
     if (tally.waves) mark('first night wave');
@@ -400,14 +356,22 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     if (town.told.includes('odin-band-at-cave')) mark('band at the cave');
     if (sealProgress(town).sealed) mark('first place purified');
     if (seatFallen(town)) mark('SEAT FELL');
+    if (living.size) mark('first tree child');
+    const out = town.beasts.some(enemyAfield);
+    if (out) mark('first raider');
+    if (town.time - start >= 60) {
+      if (out) quietEnd();
+      else if (quiet.since < 0) quiet.since = town.time;
+    }
     const seatNow = foundingSeat(town);
     if (seatNow) {
       seatLow = Math.min(seatLow, seatNow.health);
+      tally.seatLowest = Math.min(tally.seatLowest, Math.round(seatNow.health * 100));
       if (t % 10 === 0) nearHigh = Math.max(nearHigh, town.beasts.filter((m) => m.raider && m.health > 0 && distance(m.position, seatNow.center) < 9).length);
     }
-    showOffers();
     if (town.time >= nextLog) {
-      log.push(line() + `\n      this minute: seat at least ${Math.round(seatLow * 100)}%, raiders within 9 of the seat at most ${nearHigh}`);
+      log.push(line() + `\n      this minute: seat at least ${Math.round(seatLow * 100)}%, raiders within 9 of the seat at most ${nearHigh}, might ${Math.round(settlementMight(town))}; groups ${tally.groups.join(' ') || '-'}`);
+      tally.groups = [];
       seatLow = 1;
       nearHigh = 0;
       nextLog += 60;
@@ -417,11 +381,13 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     return true;
   };
   const finish = () => {
+  quietEnd();
   log.push(line());
+  log.push(`quiet from minute 1: longest ${quiet.longest.toFixed(0)} s at ${quiet.longestAt.toFixed(1)}m, total ${quiet.total.toFixed(0)} s, spells over 30 s ${quiet.over30}`);
   log.push(`warnings: ${tally.warnings.map((w) => `${((w.at - start) / 60).toFixed(1)}m "${w.text}"`).join('; ')}`);
   log.push(`waves left: ${tally.waveAt.map((t) => `${((t - start) / 60).toFixed(1)}m`).join(', ')}`);
   log.push(`Odin struck down ${tally.odinDown} times`);
   };
-  return { step, finish, log, marks, tally };
+  return { step, finish, log, marks, tally, quiet };
 }
 

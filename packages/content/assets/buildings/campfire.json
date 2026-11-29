@@ -1,0 +1,66 @@
+{
+  "footprint": 1,
+  "format": "building-asset",
+  "id": "campfire",
+  "name": "Campfire",
+  "variants": [
+    {
+      "blocks": [
+        {
+          "accentMaterial": "bannerRed",
+          "base": 0,
+          "bounds": [
+            0.4,
+            0.465,
+            0.6,
+            0.535
+          ],
+          "delay": 0,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "wood",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 1.6,
+          "wallMaterial": "wood",
+          "windows": 0
+        },
+        {
+          "accentMaterial": "bannerRed",
+          "base": 1.6,
+          "bounds": [
+            0.465,
+            0.4,
+            0.535,
+            0.6
+          ],
+          "delay": 1,
+          "door": false,
+          "ornament": "none",
+          "roof": 0,
+          "roofMaterial": "wood",
+          "shape": "flat",
+          "trim": "none",
+          "wall": 1.6,
+          "wallMaterial": "wood",
+          "windows": 0
+        }
+      ],
+      "patches": [
+        {
+          "bounds": [
+            0.36,
+            0.36,
+            0.64,
+            0.64
+          ],
+          "delay": 0,
+          "furrows": 0,
+          "material": "ash"
+        }
+      ]
+    }
+  ],
+  "version": 2
+}

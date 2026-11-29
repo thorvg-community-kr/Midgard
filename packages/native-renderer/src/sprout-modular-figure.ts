@@ -1,0 +1,227 @@
+import { Rings } from './outline-rings';
+import { SceneNode, ShapeNode, type Matrix, type Rgb } from './paint';
+import { crowdLayers } from './sprout-batches';
+import { clearCrowdFrame, crowdFrame } from './sprout-crowd-picture';
+import { distantContour, type Cubic } from './sprout-curves';
+import { sproutHeight, sproutLookKey, type SproutDetail, type SproutLook, type SproutMake } from './sprout-appearance';
+import {
+  showSproutModule,
+  sproutCubicCommands,
+  sproutCrowdInks,
+  sproutModuleMatrix,
+  sproutModuleNode,
+  sproutModulePath,
+  sproutModules,
+  sproutWearsCape,
+  type SproutCargo,
+  type SproutModule,
+} from './sprout-modular-art';
+import { gameSproutHand, ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
+import { sproutPortraits } from './sprout-modular-portrait';
+import { newPose, type Exposure, type SproutPose } from './sprout-skeleton';
+
+const unit = sproutHeight / 177;
+const cardClips = new Set(['idle', 'walk', 'run', 'carry']);
+const poseKey = (p: Exposure) => `${p.clip}/${p.phase}/${+p.loop}/${+p.opposite}`;
+interface Packed {
+  rank: number;
+  rings: Rings;
+  ink: Rgb;
+}
+const crowdPoses = new Map<string, readonly Packed[]>();
+const heldCrowdPoses = 64;
+
+function packModules(modules: readonly SproutModule[], motion: ModularSproutMotion, inks: readonly Rgb[]): Packed[] {
+  const layers: (Packed | undefined)[] = Array(inks.length);
+  for (const part of modules) {
+    if (!showSproutModule(part, motion)) continue;
+    const rank = part.rank;
+    const layer = layers[rank] ??= { rank, rings: new Rings(), ink: inks[rank] };
+    const m = sproutModuleMatrix(part.binding, motion);
+    const path = sproutModulePath(part, motion);
+    const points = path === part.path ? part.contour : distantContour(path);
+    for (let i = 0; i < points.length - 2; i += 2) {
+      const x = points[i], y = points[i + 1];
+      layer.rings.corner((m[0] * x + m[1] * y + m[2]) * unit, (m[3] * x + m[4] * y + m[5]) * unit);
+    }
+    layer.rings.close();
+  }
+  return layers.flatMap(layer => {
+    if (!layer?.rings.used) return [];
+    const r = layer.rings;
+    r.points = r.points.slice(0, r.used);
+    r.sizes = r.sizes.slice(0, r.count);
+    return [layer];
+  });
+}
+
+interface Mount {
+  part: SproutModule;
+  node: SceneNode;
+}
+interface DrapeMount {
+  part: SproutModule;
+  shape: ShapeNode;
+  path: Cubic;
+}
+const worldMatrix = (m: Matrix): Matrix =>
+  [m[0] * unit, m[1] * unit, m[2] * unit, m[3] * unit, m[4] * unit, m[5] * unit, 0, 0, 1];
+
+/** Hand-drawn modules in painter order. Only the wide crowd cut folds them into colour layers. */
+export class ModularSproutFigure {
+  readonly root = new SceneNode();
+  private readonly motion: ModularSproutMotion;
+  rise = 0;
+  private size: SproutDetail;
+  private facing = 1;
+  private item: string | null = null;
+  private make: SproutMake = 'wood';
+  private load: SproutCargo = null;
+  private tucked = 0;
+  private last = '';
+  private modules?: readonly SproutModule[];
+  private inks: readonly Rgb[] = [];
+  private mounts?: { list: Mount[]; nodes: SceneNode[]; drapes: DrapeMount[] };
+  private packed?: readonly Packed[];
+  private readonly cardPoses = new Map<string, readonly Packed[]>();
+  private readonly slots: { rank: number; shape: ShapeNode; rings: Rings }[] = [];
+  private readonly lookKey: string;
+
+  constructor(
+    readonly look: SproutLook,
+    detail: SproutDetail = 'fine',
+    private cape = sproutWearsCape(look),
+    readonly primary: SproutHand = gameSproutHand,
+  ) {
+    this.size = detail;
+    this.lookKey = `${sproutLookKey(look)}|${primary}`;
+    this.motion = new ModularSproutMotion(primary, sproutPortraits[look.person].presentation);
+    this.pose(newPose());
+  }
+  face(direction: number): boolean {
+    if (this.facing === direction) return false;
+    this.facing = direction;
+    return true;
+  }
+  detail(size: SproutDetail): void {
+    if (this.size === size) return;
+    this.size = size;
+    this.last = '';
+    if (size !== 'crowd') {
+      crowdLayers(this.root, null);
+      clearCrowdFrame(this.root);
+      this.packed = undefined;
+    }
+  }
+  hold(item: string | null, make: SproutMake = 'wood'): void {
+    if (item === this.item && make === this.make) return;
+    this.item = item;
+    this.make = make;
+    this.modules = undefined;
+  }
+  carry(loaded: boolean, timber = false): void {
+    const load = loaded ? (timber ? 'logs' : 'load') : null;
+    if (load === this.load) return;
+    this.load = load;
+    this.modules = undefined;
+  }
+  showCape(cape: boolean): void {
+    if (cape === this.cape) return;
+    this.cape = cape;
+    this.modules = undefined;
+  }
+  tuck(amount: number): void {
+    this.tucked = amount;
+  }
+  pose(p: SproutPose): void {
+    this.rise = this.tucked * sproutHeight * .52;
+    const crowd = this.size === 'crowd';
+    const card = crowd && !p.previous && cardClips.has(p.clip);
+    if (card && p.clip !== 'idle') p = { ...p, phase: Math.round(p.phase * 24) / 24 };
+    const key = poseKey(p) + (p.previous ? `|${poseKey(p.previous)}/${p.blend}` : '');
+    if (key === this.last && this.modules) return;
+    this.last = key;
+    if (!this.modules) {
+      this.modules = sproutModules(this.look, this.item, this.make, this.load, this.cape, this.primary);
+      this.inks = sproutCrowdInks(this.look, this.item, this.make, this.primary);
+      this.mounts = undefined;
+    }
+    if (crowd) this.drawCrowd(p, card ? `${this.lookKey}|${this.item}/${this.make}/${this.load}/${+this.cape}|${key}` : '');
+    else this.drawRig(p);
+  }
+
+  private drawRig(p: SproutPose): void {
+    if (!this.mounts) {
+      const list: Mount[] = [];
+      const drapes: DrapeMount[] = [];
+      for (const part of this.modules!) {
+        let mount = list.at(-1);
+        if (!mount || mount.part.binding !== part.binding || mount.part.visibility !== part.visibility) {
+          mount = { part, node: new SceneNode() };
+          list.push(mount);
+        }
+        const shape = sproutModuleNode(part);
+        mount.node.add(shape);
+        if (part.drape) drapes.push({ part, shape, path: part.path });
+      }
+      this.mounts = { list, drapes, nodes: list.map(mount => mount.node) };
+    }
+    if (this.root.children !== this.mounts.nodes) this.root.children = this.mounts.nodes;
+    this.motion.sample(p, this.item, !!this.look.shield);
+    for (const { part, node } of this.mounts.list) {
+      const alpha = showSproutModule(part, this.motion) ? 255 : 0;
+      if (node.alpha !== alpha) node.opacity(alpha);
+      if (alpha === 0) continue;
+      const m = worldMatrix(sproutModuleMatrix(part.binding, this.motion));
+      if (m.some((value, i) => Math.fround(value) !== node.matrix[i])) node.transform(m);
+    }
+    for (const drape of this.mounts.drapes) {
+      const { part, shape } = drape;
+      const path = sproutModulePath(part, this.motion);
+      if (path === drape.path) continue;
+      drape.path = path;
+      shape.reset().commands = path === part.path ? part.commands : sproutCubicCommands(path);
+    }
+  }
+
+  private drawCrowd(p: SproutPose, card: string): void {
+    const retained = card ? this.cardPoses.get(card) : undefined;
+    let inks = retained ?? (card ? crowdPoses.get(card) : undefined);
+    if (!inks) {
+      this.motion.sample(p, this.item, !!this.look.shield);
+      inks = packModules(this.modules!, this.motion, this.inks);
+      if (card) {
+        if (crowdPoses.size >= 512) crowdPoses.delete(crowdPoses.keys().next().value!);
+        crowdPoses.set(card, inks);
+      }
+    }
+    if (card) {
+      // Keep a stride warm even when the shared cache is busy with other outfits.
+      if (!retained) {
+        if (this.cardPoses.size >= heldCrowdPoses) this.cardPoses.delete(this.cardPoses.keys().next().value!);
+        this.cardPoses.set(card, inks);
+      }
+      crowdFrame(this.root, card, inks);
+    } else clearCrowdFrame(this.root);
+    if (inks === this.packed) return;
+    const before = this.packed;
+    this.packed = inks;
+    let changed = before?.length !== inks.length;
+    for (const { rank, rings, ink } of inks) {
+      const layer = this.slots[rank] ??= { rank, shape: new ShapeNode(), rings };
+      if (!layer.shape.color || ink.some((value, i) => layer.shape.color![i] !== value)) {
+        layer.shape.fill(...ink);
+        changed = true;
+      }
+      if (layer.rings !== rings || !layer.shape.rings) {
+        layer.rings = rings;
+        layer.shape.outline(rings);
+      }
+    }
+    if (changed || inks.some((layer, i) => before?.[i]?.rank !== layer.rank)) {
+      const layers = inks.map(({ rank }) => this.slots[rank]);
+      this.root.children = layers.map(layer => layer.shape);
+      crowdLayers(this.root, layers);
+    }
+  }
+}

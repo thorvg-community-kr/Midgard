@@ -218,252 +218,28 @@
       "sha256": "efe57e03f50f3c938f7795106a3ee1867b1db8cdf1b4151627952242368feff7"
     },
     {
-      "path": "sfx/bard/lyre_01.ogg",
-      "sha256": "8b927933030f1d23cc93e2a5e851a15082a2f21c20a112dc806ec224627dc2e6"
+      "path": "sfx/block_01.ogg",
+      "sha256": "502f5661ce3320c94018e0f5d3edd40579ba9613448bfdc6f7c786b1bb9af7ee"
     },
     {
-      "path": "sfx/bard/lyre_02.ogg",
-      "sha256": "c045fceb824b257876cfdde817a426040e191b9e77af36b45687a903cf46b570"
+      "path": "sfx/clash_01.ogg",
+      "sha256": "9cb1e357992da3053960062d60ab18f4f0c5eb01ad8729299cff6accc467d6db"
     },
     {
-      "path": "sfx/bard/lyre_03.ogg",
-      "sha256": "1da586d3401f0d52ba63950bb1da6d13c37564019db483534b8c763f5a46fa97"
+      "path": "sfx/combat/crush_01.ogg",
+      "sha256": "6071206193fad1b840afce3b737bcdb04f6753bbafff177642cb518c77997d1f"
     },
     {
-      "path": "sfx/bard/lyre_04.ogg",
-      "sha256": "70a5268f28d5213d761331538163db1ff727c4ba04464f0e5f379d33407346f6"
+      "path": "sfx/combat/crush_02.ogg",
+      "sha256": "c2170ed202fffa3c2fc445d351450cb5b27310e5e5df66f9e8f045f2318e728b"
     },
     {
-      "path": "sfx/bard/lyre_05.ogg",
-      "sha256": "70eecbe19bd46ece72b8a9ac2bf36edd8d4634f5d09902ed9f8c65e0872da039"
+      "path": "sfx/combat/crush_03.ogg",
+      "sha256": "0b2f5dc9546824b0e0e3e0b9e75f667a1a1c5fd6577c192f632c137f4d1772de"
     },
     {
-      "path": "sfx/bard/lyre_06.ogg",
-      "sha256": "d697bcff97c982fc300b0699865ad7148da77837df9667bf3355c3d4518c01a6"
-    },
-    {
-      "path": "sfx/bard/lyre_07.ogg",
-      "sha256": "fbebd02f42c0785aa42b54d9be225b7e694455dbb6e590815d530f70fd95f553"
-    },
-    {
-      "path": "sfx/bard/lyre_08.ogg",
-      "sha256": "e3cb8c5d00a8306f294355b2d26ddf18108b8119b13b9cb0ef5b1503d84343ea"
-    },
-    {
-      "path": "sfx/bard/lyre_09.ogg",
-      "sha256": "ee8a8cc44e83920525e05944f2548d8d507256388e9d5cccd1335c5ef37a0a6a"
-    },
-    {
-      "path": "sfx/bard/lyre_10.ogg",
-      "sha256": "59f1ec91474aa6c92e759799736327638a079869fd9499ea580753c2bd9d44f5"
-    },
-    {
-      "path": "sfx/bard/lyre_11.ogg",
-      "sha256": "56a39a7a0c75b58d4868f1e9fa090a9df11307ac1de58a632fd2208d257e3c70"
-    },
-    {
-      "path": "sfx/bard/lyre_12.ogg",
-      "sha256": "9908f81ba4e022f099d1cfd1a8951a3611b5ca109afcb4f60c749e21066f6fd8"
-    },
-    {
-      "path": "sfx/bard/lyre_13.ogg",
-      "sha256": "a940f9a0cd8e7bcf9659d544af9a3232a8ec228f56f37b9e3c32744012698935"
-    },
-    {
-      "path": "sfx/bard/lyre_14.ogg",
-      "sha256": "4a381a0078542a2ab28020e1f67c9731b18d34ba132071a4584a917d6016b764"
-    },
-    {
-      "path": "sfx/offering/altar.ogg",
-      "sha256": "be3dbaaffafae3647f9f1364c9e846f91ce3bd7868ab607e55a07f4f1c35936a"
-    },
-    {
-      "path": "sfx/combat/aimed_01.ogg",
-      "sha256": "9efcd5f4dc11c46f130ad16b47eec8c674618c48be0e5a0558eff0f74ac6a72f"
-    },
-    {
-      "path": "sfx/combat/aimed_02.ogg",
-      "sha256": "985be51d5ac6fc2fdad6427084b8904164464f61b748ce1c3e6b47ecc5bb6514"
-    },
-    {
-      "path": "sfx/combat/aimed_03.ogg",
-      "sha256": "83dd54171d8fd87b693f94653a38293f8fafb3dd4feaff9ba4bdb4e8fb2801de"
-    },
-    {
-      "path": "sfx/combat/arrow_flesh_01.ogg",
-      "sha256": "ff132cc2f1e133a2baad25cb97b1702a1b43cc587752a8f082be767c556ca7d0"
-    },
-    {
-      "path": "sfx/combat/arrow_flesh_02.ogg",
-      "sha256": "37e6f53fc2fa623494ba5ce8e0b0bc72e27a502895855610f6ed9c2837052e61"
-    },
-    {
-      "path": "sfx/combat/arrow_flesh_03.ogg",
-      "sha256": "dea4a7db793d67e2bb37a6cf59ae613e12583b3ce3c161f76f07fa20798f283f"
-    },
-    {
-      "path": "sfx/combat/arrow_flesh_04.ogg",
-      "sha256": "1d6189884812d508e803b89f8e1cdfe8f8725095f05ef2536f5db44dfa41ca4c"
-    },
-    {
-      "path": "sfx/combat/arrow_rime_01.ogg",
-      "sha256": "68fa3bfdf31fb3bc9084ae2d67f6827c1da720872040f3bc19778850a28ed971"
-    },
-    {
-      "path": "sfx/combat/arrow_rime_02.ogg",
-      "sha256": "11cb0bbe582b25c7ec17332a58a2a66d1313218250d564af162b81cd09359e88"
-    },
-    {
-      "path": "sfx/combat/arrow_rime_03.ogg",
-      "sha256": "763ef37525c916e65fb5d876346fed1aea03317e2f23a0de0605ac02d2160dab"
-    },
-    {
-      "path": "sfx/combat/arrow_rime_04.ogg",
-      "sha256": "67645f91d8f4c8ecb79ba394b987ae91c10dfce418893e8887e9c45b2872bed7"
-    },
-    {
-      "path": "sfx/combat/arrow_stone_01.ogg",
-      "sha256": "0480594107c645574e741c9d6814efc51430dc56a65ca36561078d3b975bd985"
-    },
-    {
-      "path": "sfx/combat/arrow_stone_02.ogg",
-      "sha256": "cb18cdbd15d5755211f6b5cdab22955c2de79954afdf5263184819fa4f8050ba"
-    },
-    {
-      "path": "sfx/combat/arrow_stone_03.ogg",
-      "sha256": "1fcd75b9a3577bca8a6e24ac5bb6addc5ac4db6448c0dfd04775c49325c929ca"
-    },
-    {
-      "path": "sfx/combat/arrow_stone_04.ogg",
-      "sha256": "36ab4a78debc03e783bd45dfb5933b0e9915acd6f2ce5e47a7f4849221f7d0e7"
-    },
-    {
-      "path": "sfx/combat/blunt_flesh_01.ogg",
-      "sha256": "add7c34ca98cfbb7753cbe1149f8277a6dfc1fbe413c140196daa8585c3a7090"
-    },
-    {
-      "path": "sfx/combat/blunt_flesh_02.ogg",
-      "sha256": "983cb652ac4ff6f0fbfff8b7d0bb79722148897393f6d0dec4e9fbd9fd22a661"
-    },
-    {
-      "path": "sfx/combat/blunt_flesh_03.ogg",
-      "sha256": "33d3d6ca6ae78c8fbe95a3b6f5736297c30b74fb100464eef02bca07ea7a03a6"
-    },
-    {
-      "path": "sfx/combat/blunt_flesh_04.ogg",
-      "sha256": "54de8022dc9b8527f6ff548f5bcde8bd13f0d05e546eeddbf862f4bd79631dde"
-    },
-    {
-      "path": "sfx/combat/blunt_rime_01.ogg",
-      "sha256": "6702ed338ea301f5831586c52550c5d4271533fb998194ecd4df2f00c72b655c"
-    },
-    {
-      "path": "sfx/combat/blunt_rime_02.ogg",
-      "sha256": "4e3d97a28d2868945c3bab95b842c42fe9fe00d161a1580e60a4227e94e9179f"
-    },
-    {
-      "path": "sfx/combat/blunt_rime_03.ogg",
-      "sha256": "f0bc032508daeb2973f237c140ea66041a7f52040a5976e6e9e487938305d5a8"
-    },
-    {
-      "path": "sfx/combat/blunt_rime_04.ogg",
-      "sha256": "5964bbbf62cc9f193d3d955a31cb0faf288a13f3eac0a1d038c0b75d7526d54f"
-    },
-    {
-      "path": "sfx/combat/blunt_stone_01.ogg",
-      "sha256": "bc9c660af60cc0188c32e4dce60754b3043b3edcdae9254799e809249f79e790"
-    },
-    {
-      "path": "sfx/combat/blunt_stone_02.ogg",
-      "sha256": "c09c0431813f638ae35d4c48db5985ca02a4144a0053131facb6d4f2c1608e4c"
-    },
-    {
-      "path": "sfx/combat/blunt_stone_03.ogg",
-      "sha256": "a0dd2c8e359f1c010a43bf28708e8c9b0499a331a889855a37a1ddf52b5db9c5"
-    },
-    {
-      "path": "sfx/combat/blunt_stone_04.ogg",
-      "sha256": "7e165c0a812986c457a65a1cd0fec4667b0343f0ef482c7f2120d6d14d25d892"
-    },
-    {
-      "path": "sfx/combat/bolt_rime_01.ogg",
-      "sha256": "a18d3fdf0aac27ac2dd65a8a94e08f1238029d7887bdb4b134acbe96bffa520c"
-    },
-    {
-      "path": "sfx/combat/bolt_rime_02.ogg",
-      "sha256": "eebcc096414ecf68edf46e67be15735eccefaeb13d52d57ffce81a3797a61d2d"
-    },
-    {
-      "path": "sfx/combat/bolt_rime_03.ogg",
-      "sha256": "2db3d71352cad6642130af0876c2e97b218857e65e8a695b3c254b786f305412"
-    },
-    {
-      "path": "sfx/combat/bolt_rime_04.ogg",
-      "sha256": "8a0e3e0942a1c3eb43aa324978229dc8c8e79dae1bf41997696a1e7591837a48"
-    },
-    {
-      "path": "sfx/combat/brood_break_01.ogg",
-      "sha256": "ac7cfdc6450c875c2a00a1ac17cdcd3d991cc52217b48f0f5be9ff27eae53cc2"
-    },
-    {
-      "path": "sfx/combat/brood_break_02.ogg",
-      "sha256": "60a413f06a6ccf209ab0653619398dc2e6bd6501675fbd0f69e5688b6afe1c51"
-    },
-    {
-      "path": "sfx/combat/burst_01.ogg",
-      "sha256": "bf80219e1e06aba0a6ec5f4824b01a491f818ca5bf43441ddf1c35dbc9a1c2d9"
-    },
-    {
-      "path": "sfx/combat/burst_02.ogg",
-      "sha256": "e35ca54f09e1b9552a2096becc48c129d885de7f2ed8420ef1f437be3c2b549e"
-    },
-    {
-      "path": "sfx/combat/burst_03.ogg",
-      "sha256": "da9e7bfe3a4a13f1006b2d758cdfb93a26092bde7453614f546b51e80ca59ccd"
-    },
-    {
-      "path": "sfx/combat/challenge_01.ogg",
-      "sha256": "6faff2674a066b374a2b3123927287cddc80e663a5e877efca94015bff925b70"
-    },
-    {
-      "path": "sfx/combat/challenge_02.ogg",
-      "sha256": "87501fabb3c6ce338cf5f4980324e57c9b20275cf9f9c7f6bef3c5eef716165e"
-    },
-    {
-      "path": "sfx/combat/challenge_03.ogg",
-      "sha256": "97c5fed86f86de47aefd2f767c3c9e109995147206ac22d935abe859ffc4c782"
-    },
-    {
-      "path": "sfx/combat/claw_flesh_01.ogg",
-      "sha256": "a022d753dd74e56b1902cd2970f0e8f343fc966bbba41ec95e8333259c44989f"
-    },
-    {
-      "path": "sfx/combat/claw_flesh_02.ogg",
-      "sha256": "be7ef42935a1708261ff103cd7724abb69cd99ae4e053a98cb9b4886cd9ac38d"
-    },
-    {
-      "path": "sfx/combat/claw_flesh_03.ogg",
-      "sha256": "7b69fb81ca6df15e5d26283b74da4591ff8d8dd1536fffdc14f477c136b7517d"
-    },
-    {
-      "path": "sfx/combat/claw_flesh_04.ogg",
-      "sha256": "db40251d64441c5e2d0658e7c7979ee461c289af32a5a5347d8697955faaf580"
-    },
-    {
-      "path": "sfx/combat/claw_wood_01.ogg",
-      "sha256": "790644dc81017990e7ca8feb5d52f674031ec8f3e2434f05d6a06c75b76f3242"
-    },
-    {
-      "path": "sfx/combat/claw_wood_02.ogg",
-      "sha256": "217d7e67df975f0c0c0185124fa2a6d99a7869c6328d9d513c3677e7e2b415a1"
-    },
-    {
-      "path": "sfx/combat/claw_wood_03.ogg",
-      "sha256": "c423f87e3be1eff1da337caa9ad5e4dac3b2e8cf049a25e0c40be3a4e300e52b"
-    },
-    {
-      "path": "sfx/combat/claw_wood_04.ogg",
-      "sha256": "01d2a85d6baf6dbee7bce82946a272e29c4ef581ffe7c9c4f3c5db50a12a7394"
+      "path": "sfx/combat/crush_04.ogg",
+      "sha256": "d3539c6b69843b95207a804224103349da4bbb06f65a2ad18c7cdbb3ef9faae2"
     },
     {
       "path": "sfx/combat/den_fall_01.ogg",
@@ -474,14 +250,6 @@
       "sha256": "8e31067b349bf60d3ab3f0031ef785d1dbfad5f41f2d71cabf40cc2b996fd69a"
     },
     {
-      "path": "sfx/combat/dirge_01.ogg",
-      "sha256": "555b6925bb85e725e947fdc9f54a87deeb3f91d4bd90a54fca8016ee1e9f70ec"
-    },
-    {
-      "path": "sfx/combat/dirge_02.ogg",
-      "sha256": "facc1a57501efce322994b3054b1c596bc54de836019858e5daccc2791c17aa7"
-    },
-    {
       "path": "sfx/combat/dusk_horn_01.ogg",
       "sha256": "e7a41d841316ba316b89641722f668a41274e073859d12149bc5ed446ecc162e"
     },
@@ -490,144 +258,24 @@
       "sha256": "8591e11127a44fdb89c8ff0f57eafa83d2776f52b37db6edc822ea52fb9fc613"
     },
     {
-      "path": "sfx/combat/edge_flesh_01.ogg",
-      "sha256": "319b49310b19c1b74716502b94e22d20a34405f61654958d070c3d65ef9d469c"
-    },
-    {
-      "path": "sfx/combat/edge_flesh_02.ogg",
-      "sha256": "46c3dec09a073efb01a3fc01e297e948463a41c205a6dd41799b085427b97d16"
-    },
-    {
-      "path": "sfx/combat/edge_flesh_03.ogg",
-      "sha256": "cd05de6299f6f3fcad4fe9334a31d65abf98990c952693c6727bf6706c027e0c"
-    },
-    {
-      "path": "sfx/combat/edge_flesh_04.ogg",
-      "sha256": "bcf203f787b2cad8914763d4edcf1f8b5ce69955cee60daf7bd3a3f92d2f863b"
-    },
-    {
-      "path": "sfx/combat/edge_rime_01.ogg",
-      "sha256": "8e1e46b44822232cdb96244ea2393d640c369ce6353ac39d3cba81329f8a22ba"
-    },
-    {
-      "path": "sfx/combat/edge_rime_02.ogg",
-      "sha256": "62a14f898b814be56fb648579dbd880cc4151278f00149fd6d4ea5f981b9b476"
-    },
-    {
-      "path": "sfx/combat/edge_rime_03.ogg",
-      "sha256": "bdf04009547980fca210e7d66a797dcab765c5c386ac5bd7056540f96e18fadd"
-    },
-    {
-      "path": "sfx/combat/edge_rime_04.ogg",
-      "sha256": "8773b4350d012c567bc2e5ee6e19ef6497b272859ba69b11877be58fe8de5682"
-    },
-    {
-      "path": "sfx/combat/edge_stone_01.ogg",
-      "sha256": "09d7b3f6117a7137435cf559715832eee8e9ec1bd602fe3eb5da22e86cf6f081"
-    },
-    {
-      "path": "sfx/combat/edge_stone_02.ogg",
-      "sha256": "895d0240185830ad454979404b4ebae8181d8238f712eece6ff25e9cf6ae137e"
-    },
-    {
-      "path": "sfx/combat/edge_stone_03.ogg",
-      "sha256": "abfdaa5599d17a567d4cd3dbb3c18e096fb85575967216874addcc8b10dd7dec"
-    },
-    {
-      "path": "sfx/combat/edge_stone_04.ogg",
-      "sha256": "d4da567df1664fd13d7912454db6781006a6e9d3f915690958fed0e27be838d8"
-    },
-    {
-      "path": "sfx/combat/frost_01.ogg",
-      "sha256": "6c598258b2b4f8800f6e7a2803c0737c5e9e87db309b298fdb3b65de4e3ebe14"
-    },
-    {
-      "path": "sfx/combat/frost_02.ogg",
-      "sha256": "92b5018a167647cc9752bc3cee4dc8b450567be4860ee18faf5737e3b9b01a71"
-    },
-    {
-      "path": "sfx/combat/frost_03.ogg",
-      "sha256": "20c4c6cd6ccd29290ff54209b242bc401151ef7306495160b9074b25d8bdae8e"
-    },
-    {
-      "path": "sfx/combat/mend_01.ogg",
-      "sha256": "9b9978cde457a9dce0df6d567ed83829ec2f7d45747b42bc6ad8858e371bbddc"
-    },
-    {
-      "path": "sfx/combat/mend_02.ogg",
-      "sha256": "0baa083d158b9a000b95b6136b166544f5cd410c33c8521bd1d432102a99a8fc"
-    },
-    {
-      "path": "sfx/combat/mend_03.ogg",
-      "sha256": "040870ac1c749d921506d1d56f11e4d0ea5cf2324c332ad1cb3b2fb12c5fe027"
-    },
-    {
       "path": "sfx/combat/pierce_02.ogg",
       "sha256": "2f7f201575e44f372e8ab960c80e37155bf763e9e24c4da13a2985043b2607d0"
     },
     {
-      "path": "sfx/combat/point_rime_01.ogg",
-      "sha256": "aa957a61ee1d48f08e76fb014257f2ff8a6a169145ca54820bd2d959282fe5f9"
+      "path": "sfx/combat/splash_01.ogg",
+      "sha256": "634717f60263e1f6ee6b0093af04dd891d50185b99d4c5994c837330eb9c1bdf"
     },
     {
-      "path": "sfx/combat/point_rime_02.ogg",
-      "sha256": "4765cce24f3c7bd0a0765bef4a1cd1b06197d190099b8d42e4bd4d753703e14c"
+      "path": "sfx/combat/splash_02.ogg",
+      "sha256": "d046c554c01b49e5711485a88eba0a46fd0a5abb30d5e905eb0d6e4f19f01d90"
     },
     {
-      "path": "sfx/combat/point_rime_03.ogg",
-      "sha256": "e0eb62f66833090263385f9aaac5ebecf97a6da901febefe38e7a255463aa546"
+      "path": "sfx/combat/splash_03.ogg",
+      "sha256": "0ec47e136a528421480c90d7557da32f39ee74efb59da40a4baaf5bcefedd36d"
     },
     {
-      "path": "sfx/combat/point_rime_04.ogg",
-      "sha256": "a7e618b2679082bb7233c64bdacaf38ae92455a48c3029bbc4e1b8183d386bda"
-    },
-    {
-      "path": "sfx/combat/rally_01.ogg",
-      "sha256": "c691e0844c443632375322100d773eb582d1d15066bfc3b377502a4ca17355fa"
-    },
-    {
-      "path": "sfx/combat/rally_02.ogg",
-      "sha256": "e267bd8d284c6ba2e6ed7c9c477b18c65cad36c5d761027138fc81f3030bfd10"
-    },
-    {
-      "path": "sfx/combat/sanctuary_01.ogg",
-      "sha256": "96be6119814cf97d7f26646db6cf76c7ce8d78593a55acf322a30a02405d510d"
-    },
-    {
-      "path": "sfx/combat/sanctuary_02.ogg",
-      "sha256": "b958fda94e8a2cdc36144f83750ff7109881eed4c1e657325b78dd1b20e4edd5"
-    },
-    {
-      "path": "sfx/combat/shield_01.ogg",
-      "sha256": "6fff958583712172cd9ae49fc27b8e3c0640fce2cfcc3ebae85c2d7c9cf51f16"
-    },
-    {
-      "path": "sfx/combat/shield_02.ogg",
-      "sha256": "49d11548c3c9709b2d4891c989514dd56a432e444ca438b6543170b428999e0a"
-    },
-    {
-      "path": "sfx/combat/shield_03.ogg",
-      "sha256": "47f45f94510c75fc370b99d462c6be61ea5ae0e6191e70e0d6273430f5a38a19"
-    },
-    {
-      "path": "sfx/combat/shield_04.ogg",
-      "sha256": "46c8904cfa032d1f2b734f27824c6d6a1267d132edff5f8e9239db351ea4a085"
-    },
-    {
-      "path": "sfx/combat/spawn_01.ogg",
-      "sha256": "9437d8e1ce4bb3ffe517a5189565e45dbee94bcee8c1af5f56e643586b4f4848"
-    },
-    {
-      "path": "sfx/combat/spawn_02.ogg",
-      "sha256": "3d0fd38496e6c9e97b3df6faa3663cdf27eb69b31e087a82f41525d2f8a4d190"
-    },
-    {
-      "path": "sfx/combat/spawn_03.ogg",
-      "sha256": "b643d5f14ed30387a1eca838e09bbd2a263a2824b6fa126717da836e35f974fe"
-    },
-    {
-      "path": "sfx/combat/spawn_04.ogg",
-      "sha256": "cf780130fe3e2a9d00cf431958733b781b556273b8967a5f7dc7cbb464a67148"
+      "path": "sfx/combat/splash_04.ogg",
+      "sha256": "a78359b48f26d8c22adc2dd345542aa391d34a5df847bdb272e640368958cfe7"
     },
     {
       "path": "sfx/combat/swarm_bed_01.ogg",
@@ -666,128 +314,12 @@
       "sha256": "bc31ed1d387185448b1ce26b6d855a181f7d2c713823cc51af5edc11d7e5f861"
     },
     {
-      "path": "sfx/combat/volley_01.ogg",
-      "sha256": "6cb0e652873a77d726544bc2097d5f595e4db1bca461c5ae7f8dadae173aaf9f"
-    },
-    {
-      "path": "sfx/combat/volley_02.ogg",
-      "sha256": "523c9a21358bbb14937405e5b2b3987d4deef763fca48605d0031b6b01810cc5"
-    },
-    {
-      "path": "sfx/combat/volley_03.ogg",
-      "sha256": "6cabd0180a9b0bfccc124c380ff8bc49ba25f3fad1a3e1a8ac73ab97520a9ad0"
-    },
-    {
       "path": "sfx/combat/wave_horn_01.ogg",
       "sha256": "3f5d1b6d9df9e3498b2b889d253362ab0d1a7e26b9fa499231dfab30c48978b1"
     },
     {
       "path": "sfx/combat/wave_horn_02.ogg",
       "sha256": "7c4138e91b2e0a2edb660177ffb38ecfcf238626712e4eb689174adb459ae6e8"
-    },
-    {
-      "path": "sfx/combat/whirl_01.ogg",
-      "sha256": "e815a8b4f0abfbed6332a4af13814343bcdc68f5b22363ef5dbc61df5858780d"
-    },
-    {
-      "path": "sfx/combat/whirl_02.ogg",
-      "sha256": "6a3bb31f74244c561f7eda372e77c0de14e2b6d8da5b47e464454ad06a701205"
-    },
-    {
-      "path": "sfx/combat/whirl_03.ogg",
-      "sha256": "bf80564c4bb3fd422d7f12f123d5c496d141eb12f8b2e0d84321bf93d7211ff0"
-    },
-    {
-      "path": "sfx/combat/whoosh_01.ogg",
-      "sha256": "4d8c85993c2c7b5144ae7dff1bfde6e3b3f2797b706dfff5ed0e645719100281"
-    },
-    {
-      "path": "sfx/combat/whoosh_02.ogg",
-      "sha256": "a20491771ca4605855ea83db37f497c01897f49e4a1ab40cd98c8bfd4d8ece8a"
-    },
-    {
-      "path": "sfx/combat/whoosh_03.ogg",
-      "sha256": "75262301496858aff9ae284cd8af15a5b12834e1bbaf259c11cc293bcdb7e977"
-    },
-    {
-      "path": "sfx/odin/call_ground_01.ogg",
-      "sha256": "e57175f6760527960dde67697aac1c7447f1e7f3989711c001e22706c0fb8164"
-    },
-    {
-      "path": "sfx/odin/call_ground_02.ogg",
-      "sha256": "ad0880ca31700b997e851a8c70cc463370e39b6e2cfd81cdc6f7a2d0c58cb0be"
-    },
-    {
-      "path": "sfx/odin/gungnir_catch_01.ogg",
-      "sha256": "2e6b60c42a0899324c7d3e07791b8b98940bb55da3efa03e633f9515fa712f2f"
-    },
-    {
-      "path": "sfx/odin/gungnir_catch_02.ogg",
-      "sha256": "b0a150ea0c231f07429f173f2e3e075661ec6e3f5859c3c18c79e18dd1199afd"
-    },
-    {
-      "path": "sfx/odin/gungnir_catch_03.ogg",
-      "sha256": "aa6569ec79357a891873d79333db1c845aa261acea4ff02ce3f72b1866d657bf"
-    },
-    {
-      "path": "sfx/odin/gungnir_throw_01.ogg",
-      "sha256": "5e116e81e3740dbcb59ab5f30bea9188eb835da9439105c4019f841e023384aa"
-    },
-    {
-      "path": "sfx/odin/gungnir_throw_02.ogg",
-      "sha256": "4d0492b4b2425a4be8ea0dd6b0d119b7e236b2994da93766f83da615b638d184"
-    },
-    {
-      "path": "sfx/odin/gungnir_throw_03.ogg",
-      "sha256": "159a2ec20a935cfc84c1720b5c65c70e42a078de4c4ed39b18383227238bc0f8"
-    },
-    {
-      "path": "sfx/odin/roots_burst_01.ogg",
-      "sha256": "3e5132d3322a0e08336a64eaaa718699ecd45a57b79e7ac9ec243b331c257ca6"
-    },
-    {
-      "path": "sfx/odin/roots_burst_02.ogg",
-      "sha256": "4c4c5df987bb58b95c0761a71df7bde3d4084b267f0999610b93ca6e1bfddcf2"
-    },
-    {
-      "path": "sfx/odin/roots_burst_03.ogg",
-      "sha256": "259dfabc783e32adcc0ab9143cef613cc278b5d7828f3d9f3d068f7f1faed4db"
-    },
-    {
-      "path": "sfx/odin/roots_creak_01.ogg",
-      "sha256": "cb96d0abd4192745526f2b4b3a9def8351d13939fb88fd9df288b74f6e8196cd"
-    },
-    {
-      "path": "sfx/odin/roots_creak_02.ogg",
-      "sha256": "3d06cfea184043303d9c73def8ba3bdaea4b86c67fe52f854876d213b765c7cc"
-    },
-    {
-      "path": "sfx/odin/roots_creak_03.ogg",
-      "sha256": "e47f78f5ca0653359357ba829297646c31894a1b8e013dffd5a0a90b342e0ea4"
-    },
-    {
-      "path": "sfx/odin/roots_sink_01.ogg",
-      "sha256": "ecad3582c2cf21b680c56b65995dd0dcd69d9a3cda995989d988535ff04980a5"
-    },
-    {
-      "path": "sfx/odin/roots_sink_02.ogg",
-      "sha256": "e779199aa6f501454018677b059dd514e3b48e3029ac08c0b7bb782695305e13"
-    },
-    {
-      "path": "sfx/odin/spear_knock_01.ogg",
-      "sha256": "809c37cbe18193b095305745f7dc0d18dff6e1ef972146f854091dbfe0062847"
-    },
-    {
-      "path": "sfx/odin/spear_knock_02.ogg",
-      "sha256": "d2b65f4f816b1a5128e37f77d8317ccf9dfc497727b747da69e457c11bd71f0a"
-    },
-    {
-      "path": "sfx/odin/spear_knock_03.ogg",
-      "sha256": "95fc6854dfe3ddb94c762b5c81e7df34e77f3450bae12116896bda5c75beb9aa"
-    },
-    {
-      "path": "sfx/odin/spear_knock_04.ogg",
-      "sha256": "0525b73694b033a0f44830b49fde3b9aa199da6248753c5092d5b5e8b9f7f79b"
     },
     {
       "path": "sfx/sprout/life_fold_01.ogg",
@@ -986,7 +518,7 @@
       "sha256": "65ab89ce2b9ff0f4e1e4c35697b5552b861dc843fd047e9214b3d755d137a62a"
     }
   ],
-  "endingsSha256": "69b61edfea8c1ab40b18614f9100f1f0b9e8a679871f998ad1a0893048e7d9c4",
+  "endingsSha256": "431f8a1cbfda6b386e7d16e27709a642aa7ff03ba28427486bea789c3b7fc582",
   "offeringProvenance": {
     "repository": "GoldFantasy loach worktree",
     "revision": "f1046aec01fdaebfa74edfec6ab3bc1e342ab921",

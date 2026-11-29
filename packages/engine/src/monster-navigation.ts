@@ -1,8 +1,5 @@
 import type { TownState } from './town-state';
 import type { Monster, Person } from './person';
-import type { RealmArea } from './realm-layout';
-import type { FlowField } from './combat-state';
-import { PairMinHeap } from './priority-queue';
 import { MonsterRank } from './combat-events';
 import { contactReach, contactRing, meleeContact, withinWallReach } from './monster-engagement';
 import type { Building } from './town-models';
@@ -10,6 +7,8 @@ import { Structure, isSeat } from './building-catalog';
 import { canFall, inRaidedVillage, raidSeat } from './gate-progression';
 import { add, distance, lerp, point, rotated, scale, sub, type Point } from './geometry';
 import { f32 as f } from './numeric';
+import { isOdin } from './odin-identity';
+import { frontOf, monsterSize } from './monster-size';
 
 const spacing = f(0.6);
 // Stable variation does not consume the simulation's gameplay random stream.
@@ -170,10 +169,26 @@ function useful(town: TownState, target: Building): boolean {
 const stalledRaiders = new WeakMap<Monster, { revision: bigint; retry: number }>();
 
 /** Keep the chosen building and perimeter slot until they become unavailable. */
+/** Before there is a camp a raider goes for Odin, round whom his people are; it looks again every few seconds. */
+function seekOdin(town: TownState, beast: Monster): void {
+  const odin = town.folk.find(isOdin);
+  beast.prey = -1;
+  beast.path =
+    odin && odin.downedAt < 0 && town.grid.sharesLand(beast.position, odin.position)
+      ? town.grid.clear(beast.position, odin.position, Infinity, true)
+        ? [{ ...odin.position }]
+        : town.grid.path(beast.position, odin.position, true).slice(1)
+      : [];
+  stalledRaiders.set(beast, { revision: town.walkRevision, retry: town.time + 2 + (beast.id % 7) * 0.1 });
+}
 export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?: Map<number, Point[]>): void {
   const stalled = stalledRaiders.get(beast);
   if (stalled && stalled.revision === town.walkRevision && town.time < stalled.retry) return;
   const seat = raidSeat(town, beast.lair);
+  if (!seat) {
+    seekOdin(town, beast);
+    return;
+  }
   const inVillage = (b: Building): boolean => inRaidedVillage(town, b, seat);
   const previous = town.building(beast.prey);
   const chosen = previous && inVillage(previous) ? previous : null;
@@ -248,11 +263,11 @@ export function pursueResident(town: TownState, beast: Monster, resident: Person
   if (!beast.path.length) {
     // An attacker assigned the far side rounds the defender's feet on its final approach.
     const from = sub(beast.position, resident.position), to = sub(goal, resident.position);
-    const radius = Math.hypot(from.x, from.y);
-    if (radius > 0.12 && radius < 1.4 && from.x * to.x + from.y * to.y < radius * contactRing * 0.52) {
+    const radius = Math.hypot(from.x, from.y), ring = contactRing * frontOf(resident);
+    if (radius > 0.12 && radius < 1.4 && from.x * to.x + from.y * to.y < radius * ring * 0.52) {
       const cross = from.x * to.y - from.y * to.x;
       const turn = Math.abs(cross) > 0.001 ? Math.sign(cross) : (beast.id % 2 ? 1 : -1);
-      const arc = add(resident.position, rotated(scale(from, (contactRing + 0.07) / radius), turn * 0.8));
+      const arc = add(resident.position, rotated(scale(from, (ring + 0.07) / radius), turn * 0.8));
       if (grid.clear(beast.position, arc, Infinity, true)) waypoint = arc;
     }
   }
@@ -280,7 +295,13 @@ export function losePrey(beast: Monster): void {
 }
 
 const largestRadius = 0.62;
-function bodyRadius(rank: MonsterRank): number {
+/** Tiles two bodies may overlap before they are pushed apart: less than a pixel on screen, and no shiver. */
+const bodySlack = 0.02;
+/** How much a body at work gives way to one that walks into it, against 1 for a walker. */
+const workingGive = 0;
+/** The share of an overlap a body gives way each tick: less than all of it, so that bodies ease apart. */
+const pushShare = 0.5;
+export function bodyRadius(rank: MonsterRank): number {
   switch (rank) {
     case MonsterRank.Swarmer: return 0.31;
     case MonsterRank.Brute: return 0.47;
@@ -294,7 +315,7 @@ const passLookAhead = 1.4;
 
 /** Bend the next few steps around the body in our lane without giving up our march waypoint. */
 function passResident(town: TownState, beast: Monster, people: readonly Person[], first: number, dt: number): Point {
-  const at = beast.position, ahead = beast.path[0], radius = bodyRadius(beast.rank) + 0.3;
+  const at = beast.position, ahead = beast.path[0], radius = bodyRadius(beast.rank) * monsterSize(town, beast) + 0.3;
   const dx = ahead.x - at.x, dy = ahead.y - at.y, len = Math.hypot(dx, dy);
   if (len < 0.01) return at;
   const ux = dx / len, uy = dy / len;
@@ -317,56 +338,82 @@ function passResident(town: TownState, beast: Monster, people: readonly Person[]
 /** A simultaneous, bounded displacement keeps neighbouring bodies apart. A fighter with its feet
  * planted yields to another planted fighter only; passing monsters go around the front. */
 export function separateMonsters(town: TownState, dt: number): void {
+  navigationProbe.separating?.();
+  separateBodies(town, dt);
+  navigationProbe.separated?.();
+}
+/**
+ * What a monster stands against, for the way it is drawn: the one it is planted against in melee, else the wall of
+ * the building it wrecks once it has reached it. Null while it walks or roams.
+ */
+export function monsterAim(town: TownState, beast: Monster): Point | null {
+  const person = meleeContact(beast);
+  if (person && person.health > 0) return person.position;
+  if (!beast.raider || beast.path.length || beast.prey < 0) return null;
+  const wall = town.building(beast.prey)?.footprint();
+  return wall && withinWallReach(wall, beast.position) ? wall.closestPoint(beast.position) : null;
+}
+/** A measuring study may listen for the monsters' separation; nothing in the game does. */
+export const navigationProbe: { separating: (() => void) | null; separated: (() => void) | null } = { separating: null, separated: null };
+function separateBodies(town: TownState, dt: number): void {
   const beasts = town.beasts.filter(beast => beast.health > 0 && !beast.insideLair && !beast.giant())
     .sort((a, b) => a.position.x - b.position.x || a.id - b.id);
   if (!beasts.length || dt <= 0) return;
-  const contacts = beasts.map(meleeContact), radii = beasts.map(b => bodyRadius(b.rank));
+  const contacts = beasts.map(meleeContact), radii = beasts.map(b => bodyRadius(b.rank) * monsterSize(town, b));
   const fixed = beasts.map(b => b.rank === MonsterRank.Den || b.windupUntil >= 0);
-  const shifts = beasts.map(() => point());
+  // At work: striking a foe from its place, or a wall it has reached. Such a body gives way only a little.
+  const walls = beasts.map(b => b.raider && !b.path.length && b.prey >= 0 ? town.building(b.prey)?.footprint() ?? null : null);
+  const working = beasts.map((b, i) => !!contacts[i] || (!!walls[i] && withinWallReach(walls[i]!, b.position)));
+  const give = beasts.map((_, i) => fixed[i] ? 0 : working[i] ? workingGive : 1);
+  const shifts = beasts.map(() => point()), touching = new Uint16Array(beasts.length);
   const maxStep = Math.min(dt * 0.95, 0.18);
   for (let i = 0; i < beasts.length; ++i)
     for (let j = i + 1; j < beasts.length && beasts[j].position.x - beasts[i].position.x < radii[i] + largestRadius; ++j) {
       const spacing = radii[i] + radii[j], dx = beasts[i].position.x - beasts[j].position.x;
       const dy = beasts[i].position.y - beasts[j].position.y, gap = Math.hypot(dx, dy);
-      if (gap >= spacing - 0.002) continue;
-      const plantedI = !!contacts[i] || fixed[i], plantedJ = !!contacts[j] || fixed[j];
-      const shareI = !fixed[i] && (!plantedI || plantedJ), shareJ = !fixed[j] && (!plantedJ || plantedI);
-      const push = Math.min((spacing - gap) * (shareI && shareJ ? 0.5 : 1), maxStep);
+      if (gap >= spacing - bodySlack) continue;
+      // Two bodies at work stand shoulder in shoulder: the places round one foe are closer than two bodies are
+      // wide, and pushed apart they would slide round the ring and back for ever.
+      if (working[i] && working[j]) continue;
+      const total = give[i] + give[j];
+      if (!total) continue;
+      const overlap = spacing - gap;
       // A coincident spawn also has a reproducible escape direction.
       const angle = gap < 0.001 ? variation(beasts[i].id, beasts[j].id) * Math.PI * 2 : 0;
-      const x = push * (gap < 0.001 ? Math.cos(angle) : dx / gap);
-      const y = push * (gap < 0.001 ? Math.sin(angle) : dy / gap);
-      if (shareI) { shifts[i].x += x; shifts[i].y += y; }
-      if (shareJ) { shifts[j].x -= x; shifts[j].y -= y; }
+      const x = gap < 0.001 ? Math.cos(angle) : dx / gap, y = gap < 0.001 ? Math.sin(angle) : dy / gap;
+      const shareI = overlap * give[i] / total, shareJ = overlap * give[j] / total;
+      if (shareI) { shifts[i].x += x * shareI; shifts[i].y += y * shareI; ++touching[i]; }
+      if (shareJ) { shifts[j].x -= x * shareJ; shifts[j].y -= y * shareJ; ++touching[j]; }
     }
   const people = town.folk.filter(p => !p.inside && p.health > 0 && p.downedAt < 0)
     .sort((a, b) => a.position.x - b.position.x || a.id - b.id);
   let first = 0;
   for (let i = 0; i < beasts.length; ++i) {
     const beast = beasts[i];
-    if (fixed[i]) continue;
+    // A body winding up, or at work, stands.
+    if (!give[i]) continue;
     while (first < people.length && people[first].position.x <= beast.position.x - passLookAhead) ++first;
     if (beast.raider && beast.prey >= 0 && beast.path.length && first < people.length)
       beast.position = passResident(town, beast, people, first, dt);
-    const amount = Math.hypot(shifts[i].x, shifts[i].y);
-    if (amount < 0.001) continue;
-    const at = add(beast.position, scale(shifts[i], Math.min(1, maxStep / amount)));
+    // Pushes from several sides are averaged, not summed, and a body gives way half of an overlap a tick: summed and
+    // whole, a body in a crowd is pushed past where it fits and back again on the next tick, the shiver of a horde at
+    // a line. Nothing is carried from tick to tick: where bodies stand is all a load needs.
+    const shift = scale(shifts[i], pushShare / Math.max(1, touching[i]));
+    const amount = Math.hypot(shift.x, shift.y);
+    if (amount < 0.0005) continue;
+    const at = add(beast.position, scale(shift, Math.min(1, maxStep / amount)));
     const contact = contacts[i];
-    if (contact && distance(at, contact.position) > contactReach) continue;
-    const target = beast.raider && !beast.path.length ? town.building(beast.prey) : null;
-    if (target && withinWallReach(target.footprint(), beast.position) && !withinWallReach(target.footprint(), at)) continue;
-    // At a narrow mouth a small sideways shove can put the next step behind a wall and send one
-    // raider around an entirely different side of the ridge. Leave its foot in the pass instead.
-    if (beast.raider && beast.prey >= 0 && beast.path.length &&
-        !town.grid.clear(at, beast.path[0], Infinity, true)) continue;
-    if (town.grid.clear(beast.position, at, Infinity, true)) beast.position = at;
+    const target = walls[i];
+    const stays = !(contact && distance(at, contact.position) > contactReach) &&
+      !(target && withinWallReach(target, beast.position) && !withinWallReach(target, at)) &&
+      // At a narrow mouth a small sideways shove can put the next step behind a wall and send one
+      // raider around an entirely different side of the ridge. Leave its foot in the pass instead.
+      !(beast.raider && beast.prey >= 0 && beast.path.length && !town.grid.clear(at, beast.path[0], Infinity, true)) &&
+      town.grid.clear(beast.position, at, Infinity, true);
+    if (stays) beast.position = at;
   }
 }
 
-const flowAge = 0.4;
-/** Cells along a route a hunting monster looks ahead for a waypoint it can walk to straight. */
-const lookAhead = 5;
-const steerPause = 0.3;
 const neighbours = [
   [1, 0],
   [-1, 0],
@@ -377,109 +424,6 @@ const neighbours = [
   [-1, 1],
   [-1, -1],
 ] as const;
-/** Walking distance to the prey's tile from every tile of `area`, shared by all who hunt it and kept a moment. */
-export function flowTo(town: TownState, area: RealmArea, prey: Person): FlowField | null {
-  const x = Math.floor(prey.position.x) - area.x,
-    y = Math.floor(prey.position.y) - area.y;
-  if (x < 0 || y < 0 || x >= area.size || y >= area.size) return null;
-  const cell = y * area.size + x,
-    cached = town.combatState.flows.get(prey.id);
-  if (
-    cached &&
-    cached.distance.length === area.size * area.size &&
-    (cached.cell === cell || town.time - cached.at < flowAge) &&
-    town.time >= cached.at
-  )
-    return cached;
-  const grid = town.grid,
-    size = area.size,
-    field = cached?.distance.length === size * size ? cached.distance : new Float64Array(size * size),
-    open = new PairMinHeap(),
-    cost = (cx: number, cy: number) => grid.cost(cx + area.x, cy + area.y);
-  field.fill(Infinity);
-  field[cell] = 0;
-  open.push([0, cell]);
-  while (!open.empty()) {
-    const [d, n] = open.pop();
-    if (d > field[n]) continue;
-    const cx = n % size,
-      cy = (n - cx) / size;
-    for (const [dx, dy] of neighbours) {
-      const nx = cx + dx,
-        ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= size || ny >= size || cost(nx, ny) <= 0) continue;
-      if (dx && dy && (cost(cx + dx, cy) <= 0 || cost(cx, cy + dy) <= 0)) continue;
-      const next = d + ((dx && dy ? 1.4142 : 1) * (cost(cx, cy) + cost(nx, ny))) / 2,
-        m = ny * size + nx;
-      if (next < field[m]) {
-        field[m] = next;
-        open.push([next, m]);
-      }
-    }
-  }
-  const flow = { cell, at: town.time, distance: field };
-  town.combatState.flows.set(prey.id, flow);
-  return flow;
-}
-/** The farthest tile down the route that can be walked to straight from where the monster stands. */
-function waypoint(town: TownState, area: RealmArea, field: FlowField, from: Point): Point | null {
-  const size = area.size;
-  let x = Math.floor(from.x) - area.x,
-    y = Math.floor(from.y) - area.y;
-  if (x < 0 || y < 0 || x >= size || y >= size || !Number.isFinite(field.distance[y * size + x])) return null;
-  const cells: Point[] = [];
-  for (let i = 0; i < lookAhead; ++i) {
-    let best = field.distance[y * size + x],
-      bx = -1,
-      by = -1;
-    for (const [dx, dy] of neighbours) {
-      const nx = x + dx,
-        ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-      if (dx && dy && (!Number.isFinite(field.distance[y * size + nx]) || !Number.isFinite(field.distance[ny * size + x])))
-        continue;
-      const d = field.distance[ny * size + nx];
-      if (d < best) {
-        best = d;
-        bx = nx;
-        by = ny;
-      }
-    }
-    if (bx < 0) break;
-    x = bx;
-    y = by;
-    cells.push(point(x + area.x + 0.5, y + area.y + 0.5));
-  }
-  for (let i = cells.length - 1; i > 0; --i) if (town.grid.clear(from, cells[i], Infinity)) return cells[i];
-  return cells[0] ?? null;
-}
-/** Moves a hunting monster up to `step` toward `goal`: straight while it sees it in the open, otherwise down the
- * shared route to its prey; the way is looked for again on a timer, never every tick. */
-export function huntStep(
-  town: TownState,
-  beast: Monster,
-  goal: Point,
-  area: RealmArea | null,
-  prey: Person | null,
-  step: number,
-): void {
-  const steering = town.combatState.steering,
-    way = steering.get(beast.id);
-  if (!way || town.time >= way.at || !beast.path.length) {
-    const direct = town.grid.clear(beast.position, goal, Infinity);
-    let path: Point[] = [];
-    if (direct) path = [{ ...goal }];
-    else {
-      const field = area && prey ? flowTo(town, area, prey) : null,
-        next = field ? waypoint(town, area!, field, beast.position) : null;
-      path = next ? [next] : town.grid.path(beast.position, goal).slice(1);
-    }
-    beast.path = path;
-    // Spread out the looks so a swarm does not search all on one tick.
-    steering.set(beast.id, { at: town.time + steerPause + (beast.id % 7) * 0.03, direct });
-  } else if (way.direct) beast.path = [{ ...goal }];
-  walkPath(beast, step);
-}
 /** Walks a monster along its path. */
 export function walkPath(beast: Monster, step: number): void {
   while (step > 0 && beast.path.length) {

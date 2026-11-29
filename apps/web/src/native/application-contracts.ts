@@ -2,7 +2,8 @@ import type { Scene } from '@thorvg/webcanvas';
 import { Key } from '../../../../packages/native-ui/src/types';
 import type { Activity, Person } from '../../../../packages/engine/src/person';
 import type { Building } from '../../../../packages/engine/src/town-models';
-import type { CombatScenario } from './combat-simulator';
+import type { CombatSetup } from './combat-simulator';
+import type { CombatRecord } from './combat-record';
 import type { Sound, Ambience } from '../../../../packages/native-audio/src/sound-types';
 export type { Sound, Ambience } from '../../../../packages/native-audio/src/sound-types';
 
@@ -13,7 +14,7 @@ export interface Point {
 export interface Camera extends Point {
   zoom: number;
 }
-export type SceneId = 'Title' | 'Game' | 'CharacterStudio' | 'MapEditor' | 'CombatSimulator';
+export type SceneId = 'Title' | 'Game' | 'MapEditor' | 'CombatSimulator';
 export type AppEventType =
   'PointerDown' | 'PointerUp' | 'PointerMove' | 'Wheel' | 'KeyDown' | 'KeyUp' | 'Text' | 'PointerCancel' | 'Gesture';
 export interface AppEvent {
@@ -30,6 +31,13 @@ export interface AppEvent {
   meta: boolean;
   pointerType?: string;
   gesture?: { dx: number; dy: number; scale: number };
+  /**
+   * Touch only: a finger held as Odin's joystick (`stick`), or a second finger set down beside it (`beside`). The game
+   * answers a finger set down with `claim`: `stick` keeps the first finger apart as the stick, `beside` takes a second
+   * finger for the interface instead of a pinch.
+   */
+  finger?: 'stick' | 'beside';
+  claim?: 'stick' | 'beside';
   /** The physical key of a key event (`KeyboardEvent.code`), the same on every keyboard layout. */
   code?: string;
   repeat?: boolean;
@@ -59,45 +67,46 @@ export interface Application {
   setTouchInput?(enabled: boolean): void;
   /** Whether an editable control owns text input. A point also has to hit that control. */
   takesTyping?(at?: Point): boolean;
-  combatStatus?(): { residents: number; monsters: number; paused: boolean };
+  combatStatus?(): CombatStatus | undefined;
+  /** Explanations in the game's Log not yet read; Settings, where the Log opens, carries the mark. */
+  logUnread?(): number;
   event(event: AppEvent): void;
   properties(): Property[];
   property(id: string, value: number): boolean;
   command(id: string, argument?: string): boolean;
   dispose(): void;
 }
+/** What the Combat Simulator's controls read from the fight. */
+export interface CombatStatus {
+  paused: boolean;
+  speed: number;
+  record: CombatRecord;
+  seconds: number;
+}
 export interface LaunchOptions {
   world: 'Designed' | 'Random';
   seed?: number;
   mapFile: string;
-  characterFile: string;
   buildingAssets: string;
   buildingFile: string;
   titleScreen: boolean;
   saveFile: string;
   mapEditor: boolean;
-  studio: boolean;
-  combatScenario?: CombatScenario;
+  /** The Combat Simulator: a preset's id (an old scenario's name maps to the nearest), or `custom` with `combatSetup`. */
+  combatScenario?: string;
+  combatSetup?: CombatSetup;
   buildingStudio: boolean;
-  demo: boolean;
-  raid: boolean;
-  days: number;
   weather: string;
 }
 export const defaultLaunchOptions = (): LaunchOptions => ({
   world: 'Designed',
   mapFile: '',
-  characterFile: '',
   buildingAssets: '',
   buildingFile: '',
   titleScreen: false,
   saveFile: '',
   mapEditor: false,
-  studio: false,
   buildingStudio: false,
-  demo: false,
-  raid: false,
-  days: 6,
   weather: '',
 });
 export interface NativeSound {
@@ -109,11 +118,8 @@ export interface NativeSound {
   dispose(): void;
 }
 export interface PreviewWorld {
-  advanceTitleAutoplay(seconds: number): void;
   titleAutoplaySubject(): Person | null;
   building(id: number): Building | null | undefined;
-  /** holdSky keeps the daylight and weather the world was loaded with. */
-  startTitleAutoplay(seed: number, holdSky?: boolean): void;
   map(): { camp(): Point };
   camp(): { center: Point } | undefined | null;
   people(): readonly { id: number; moving(): boolean; activity: Activity }[];
@@ -122,6 +128,8 @@ export interface Preview {
   state(): PreviewWorld;
   view(): Camera;
   setView(camera: Camera): void;
+  /** Builds only the scenery of these tiles (null: the whole map), for a view that does not move. */
+  buildOnly?(region: { x0: number; y0: number; x1: number; y1: number } | null): void;
   worldScene(): Scene;
   render(width: number, height: number, seconds: number, hud: false): void;
   /** The title displays only the world, without preparing an invisible game HUD. */
@@ -136,7 +144,7 @@ export interface Preview {
 }
 export interface SceneServices {
   createApplication(options: LaunchOptions): Application;
-  createPreview(seed: number, spreadDungeons?: boolean): Preview;
+  createPreview(seed: number): Preview;
   loadPreview(preview: Preview, path: string): boolean;
   createSound(): NativeSound;
   exists(path: string): boolean;

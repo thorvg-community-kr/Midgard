@@ -43,8 +43,8 @@ function clearEntrance(map: WorldMap, at: TileCoord, index: number): void {
             tile.trees = tile.wild = 0;
         }
 }
-/** A sortie must be able to march home before the settlement has laid any bridges. */
-function reachable(map: WorldMap, start: TileCoord): Uint8Array {
+/** Land that can be reached on foot before the settlement has laid any bridges. */
+export function reachableLand(map: WorldMap, start: TileCoord): Uint8Array {
     const width = map.width(), height = map.height(), seen = new Uint8Array(width * height);
     const queue = [start.y * width + start.x];
     seen[queue[0]] = 1;
@@ -67,7 +67,7 @@ function reachable(map: WorldMap, start: TileCoord): Uint8Array {
     return seen;
 }
 export function placeDungeons(map: WorldMap, sites: Dungeon[], start: TileCoord, spread = false): void {
-    const reach = reachable(map, start), span = Math.min(map.width(), map.height());
+    const reach = reachableLand(map, start), span = Math.min(map.width(), map.height());
     const outerDistance = Math.max(18, Math.min(38, span * .32));
     const basin = foundingBasinRadius(map.width(), map.height()), firstDistance = Math.min(24, span * .37);
     const gates = [[World.Jotunheim, DungeonKind.Cave], [World.Helheim, DungeonKind.Crypt], [World.Niflheim, DungeonKind.Portal], [World.Muspelheim, DungeonKind.Ruin], [World.Asgard, DungeonKind.Ruin], [World.Alfheim, DungeonKind.Portal], [World.Vanaheim, DungeonKind.Portal], [World.Svartalfheim, DungeonKind.Cave]] as const;

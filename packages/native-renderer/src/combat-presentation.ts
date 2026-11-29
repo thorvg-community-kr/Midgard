@@ -1,13 +1,11 @@
-// One frame of combat presentation, in drawing order: ground marks and fields, bars, contact effects, the
-// crowd's chips, Odin's skills, text.
+// One frame of combat presentation, in drawing order: ground marks, bars, contact effects (their
+// particles and the crowd's chips are drawn with every other particle, `particles/particle-draw.ts`), text.
 import type { Town } from '../../engine/src/town';
 import { updateCombatEffects } from './combat-effects';
 import { combatLayers } from './combat-paint';
 import { updateCombatText } from './combat-text';
-import { updateCrowdBlows } from './crowd-blows';
-import { updateOdinSkillEffects } from './odin-skill-effects';
 import { updateGroundTelegraphs } from './ground-telegraphs';
-import { updateSkillFields } from './skill-fields';
+import { updateShotsInFlight } from './shots-in-flight';
 import { updateUnitBars } from './unit-bars';
 import type { WorldRendererState } from './world-renderer-state';
 
@@ -20,10 +18,8 @@ export function updateCombatPresentation(
 ): void {
   combatLayers(s);
   updateGroundTelegraphs(s, town);
-  updateSkillFields(s, town);
   updateUnitBars(s, town, selected);
+  updateShotsInFlight(s, town);
   updateCombatEffects(s, town);
-  updateCrowdBlows(s, town);
-  updateOdinSkillEffects(s, town);
   updateCombatText(s, town);
 }

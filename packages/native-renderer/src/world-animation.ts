@@ -1,21 +1,37 @@
-import { point, add, project, unproject } from '../../engine/src/geometry';
+import { add, project, unproject } from '../../engine/src/geometry';
 import { f32 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
 import { clearMarks } from '../../engine/src/town-clearing';
-import { WorldRendererState } from './world-renderer-state';
-import { poseHearth } from './hearth-fire';
+import { WorldRendererState, type Pool } from './world-renderer-state';
+import { viewRect } from './world-depth';
+import type { Rect } from '../../native-ui/src/types';
+import { poseHearth, smokeHearths } from './hearth-fire';
 import { flare, brightest } from './light-flicker';
 import { weather, drift } from './world-weather';
 import { paintSplashes } from './rain-splash';
-import { behindWorldTree, stirWorldTree } from './world-tree';
+import { behindWorldTree, driftGoldLeaves, stirWorldTree } from './world-tree';
 import { odinOf } from '../../engine/src/odin-identity';
+import { showStanding } from './building-settled';
+/** Whether a pool of light, its glow, its flame's halo and its warm tint can reach the view. */
+function poolInView(s: WorldRendererState, view: Rect, pool: Pool): boolean {
+  if (s.viewWidth <= 0 || s.viewHeight <= 0) return true;
+  const wide = f32(pool.rx * 2 + 64),
+    high = f32(pool.ry * 2 + 64);
+  return (
+    pool.center.x + wide > view.x &&
+    pool.center.x - wide < view.x + view.w &&
+    pool.center.y + high > view.y &&
+    pool.center.y - high - 96 < view.y + view.h
+  );
+}
 export function animate(s: WorldRendererState, town: Town, seconds: number): void {
   const elapsed = s.lastAnimate < 0 ? 0 : f32(seconds - s.lastAnimate);
   s.lastAnimate = seconds;
   if (s.worldTree) {
     const odin = town.titleShowcase ? null : odinOf(town),
-      behind = !!odin && behindWorldTree(s.worldTree.base, project(odin.position.x, odin.position.y));
+      behind = !!odin && behindWorldTree(s.worldTree.base, project(odin.position.x, odin.position.y), s.worldTree.plan);
     stirWorldTree(s.worldTree, town.climate().wind, seconds, s.reducedMotion, s.view, s.viewWidth, s.viewHeight, behind);
+    driftGoldLeaves(s, town, s.worldTree, unproject(s.worldTree.base.x, s.worldTree.base.y));
   }
   const marks = clearMarks(town);
   for (const b of town.buildings()) {
@@ -36,9 +52,10 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
       });
     }
     if (frame !== item.frame) {
-      item.picture.frame(Math.min(frame, f32(item.layout.frames - 1)));
+      item.rise.frame(Math.min(frame, f32(item.layout.frames - 1)));
       item.frame = frame;
     }
+    showStanding(item, b.built() && !removed && frame >= item.layout.frames);
   }
   const climate = town.climate(),
     dark = climate.night > f32(0.002);
@@ -49,11 +66,27 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
   weather(s, climate, seconds);
   paintSplashes(s, { terrainAt: (p) => town.map().terrainAt(p), buildingAt: (p) => town.buildingAt(p) }, seconds);
   drift(s, climate, seconds);
+  smokeHearths(s, town);
   for (let i = 0; i < s.wisps.length; ++i) {
     const alpha = !s.fogged || s.mistLifted || s.editorView || s.currentVisibility.sample(s.wisps[i].foot) >= 119 ? 255 : 0;
     if (s.wispPaints[i].alpha !== alpha) s.wispPaints[i].opacity(alpha);
   }
-  if (seconds >= s.lastFlicker && seconds - s.lastFlicker < 1 / 20) return;
+  // A pool of light off the screen is left out of the scene and not flickered; one coming into view is lit at once.
+  const view = viewRect(s);
+  let entered = false;
+  for (const pool of s.pools) {
+    const seen = poolInView(s, view, pool);
+    if (seen && pool.seen === false) entered = true;
+    pool.seen = seen;
+  }
+  for (const fire of s.hearths) {
+    const seen =
+      s.viewWidth <= 0 ||
+      (fire.at.x + 24 > view.x && fire.at.x - 24 < view.x + view.w && fire.at.y + 8 > view.y && fire.at.y - 40 < view.y + view.h);
+    if (seen && fire.seen === false) entered = true;
+    fire.seen = seen;
+  }
+  if (!entered && seconds >= s.lastFlicker && seconds - s.lastFlicker < 1 / 20) return;
   s.lastFlicker = seconds;
   const t = f32(seconds);
   for (let i = 0; i < s.pulses.length; i++)
@@ -77,6 +110,10 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     ]);
   }
   for (const pool of s.pools) {
+    if (!pool.seen) {
+      for (const paint of [pool.glow, pool.hole, pool.tint]) if (paint?.alpha) paint.opacity(0);
+      continue;
+    }
     const f = flare(pool.flicker, pool.center, seconds),
       at = add(pool.center, f.sway),
       reach = f.reach,
@@ -129,5 +166,6 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     ]);
     pool.tint.opacity(found ? Math.trunc(f32(f32(90 * climate.night) * f.brightness)) : 0);
   }
-  for (const fire of s.hearths) poseHearth(fire, s.reducedMotion ? 0 : seconds, s.reducedMotion ? 0 : climate.wind);
+  // A campfire's flame is drawn again only where it can be seen.
+  for (const fire of s.hearths) if (fire.seen) poseHearth(fire, s.reducedMotion ? 0 : seconds);
 }

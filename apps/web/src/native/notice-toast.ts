@@ -1,4 +1,4 @@
-// The notice feed above the dock: the newest few things that happened, each on its own strip of paper.
+// The notice feed at the foot of the screen, in the middle: the newest few things that happened, each on its own strip of paper.
 import { Align, EventType, Rect, tag, tone, type Color, type Context, type Theme } from '../../../../packages/native-ui/src';
 import { f32 } from '../../../../packages/engine/src/numeric';
 
@@ -85,11 +85,11 @@ export function noticeMark(c: Context, t: Theme, kind: NoticeKind, x: number, y:
   });
 }
 /**
- * Draws the feed, the newest nearest the dock and older ones above it. `lift` raises it over a line of guidance
- * that stands right above the dock; `right` is where its room ends. A click puts a notice away.
+ * Draws the feed at the foot of the screen, the newest lowest and older ones above it. `lift` raises it over a line
+ * of guidance that stands at the foot; `right` is where its room ends. A click puts a notice away.
  */
 export function noticeToast(
-  app: NoticeFeed & { context: Context; theme: Theme; dockBounds: Rect },
+  app: NoticeFeed & { context: Context; theme: Theme },
   width: number,
   height: number,
   lift = 0,
@@ -101,7 +101,7 @@ export function noticeToast(
     now = c.time();
   app.noticeFeed = live(app, now);
   if (!app.noticeFeed.length || height < 540) return;
-  const base = f32(app.dockBounds.y - 10 - lift),
+  const base = f32(height - 22 - lift),
     shown = app.noticeFeed;
   shown.forEach((notice, index) => {
     const fromNewest = shown.length - 1 - index,

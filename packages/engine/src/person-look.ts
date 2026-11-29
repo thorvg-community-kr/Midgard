@@ -1,19 +1,8 @@
 import type { Rgb } from './building-catalog';
 export enum Mood { Content, Cheerful, Tired, Exhausted, Hungry, Stressed, Hurt, Asleep, Fierce }
 import { Person } from './person';
+import { MouthStyle, type Appearance } from './person-appearance';
 import {
-  BodyType,
-  FaceShape,
-  MouthStyle,
-  Nose,
-  PortraitEyeForm,
-  PortraitEyeKind,
-  Whiskers,
-  type Appearance,
-} from './person-appearance';
-import {
-  characterAssetGender,
-  CharacterAssetGender,
   resolveCharacterAssets,
   useCharacterReference,
 } from './character-reference';
@@ -132,22 +121,6 @@ export function defaultAppearance(): Appearance {
     browCurve: 0,
   };
 }
-export enum Injury {
-  None,
-  Scratched,
-  Bruised,
-  Bandaged,
-}
-export const injuryOf = (p: Person): Injury =>
-  p.health < f(0.35)
-    ? Injury.Bandaged
-    : p.health < f(0.6)
-      ? Injury.Bruised
-      : p.health < f(0.85)
-        ? Injury.Scratched
-        : Injury.None;
-export const headBody = (head: number): BodyType =>
-  characterAssetGender(head) === CharacterAssetGender.Feminine ? BodyType.Female : BodyType.Male;
 export function appearanceOf(person: Person): Appearance {
   if (person.customLook) {
     const look = structuredClone(person.customLook);
@@ -182,60 +155,5 @@ export function appearanceOf(person: Person): Appearance {
   a.cloth = { ...outfit.cloth };
   a.clothShade = scaleColor(a.cloth, f(0.68));
   a.trim = { ...outfit.trim };
-  return a;
-}
-export function founderAppearance(person: Person, type: BodyType): Appearance {
-  const a = appearanceOf(person),
-    male = type === BodyType.Male;
-  useCharacterReference(a, male ? 0 : 6);
-  a.bodyType = type;
-  a.bodyWidth = f(male ? 1.2 : 1.15);
-  a.bodyHeight = f(male ? 1.1 : 1.06);
-  a.outfitAsset = male ? 1 : 0;
-  a.faceWidth = f(male ? 0.92 : 0.72);
-  a.jawWidth = f(male ? 1.14 : 1.06);
-  a.chinLength = f(male ? 1.05 : 1.02);
-  a.jawTarget = 21;
-  a.jawBlend = f(male ? 0.32 : 0.12);
-  a.cheekFullness = f(male ? 0.62 : 0.7);
-  a.faceShape = FaceShape.Angular;
-  a.faceBlend = f(male ? 0.25 : 0.08);
-  a.earAsset = 0;
-  a.earScale = f(0.82);
-  a.skin = male ? rgb(245, 218, 197) : rgb(248, 224, 205);
-  a.hair = male ? rgb(183, 164, 123) : rgb(201, 172, 113);
-  a.hairEnd = { ...a.hair };
-  a.skinShade = mixColor(scaleColor(a.skin, f(0.84)), rgb(169, 123, 105), f(0.12));
-  a.hairShade = scaleColor(a.hair, f(0.66));
-  a.eyes = male ? rgb(81, 122, 145) : rgb(83, 131, 145);
-  a.cloth = male ? rgb(76, 94, 88) : rgb(91, 106, 94);
-  a.clothShade = scaleColor(a.cloth, f(0.68));
-  a.trim = rgb(160, 127, 76);
-  a.eyeReference = a.browReference = 0;
-  a.portraitEyeKind = PortraitEyeKind.Open;
-  a.portraitEyeForm = PortraitEyeForm.Round;
-  a.eyeSize = f(male ? 0.86 : 0.92);
-  a.eyeWidth = f(1.08);
-  a.eyeHeight = f(0.8);
-  a.eyeOpenness = f(0.94);
-  a.eyeGap = f(8.7);
-  a.eyeLevel = f(male ? -0.04 : 0.36);
-  a.eyeTilt = 0;
-  a.irisSize = f(1.25);
-  a.pupilHeight = f(1.55);
-  a.pupilY = f(-0.18);
-  a.eyeOutline = false;
-  a.upperLid = a.browVisible = true;
-  a.eyeStroke = f(0.85);
-  a.browWeight = f(male ? 1.75 : 1.25);
-  a.browWidth = f(male ? 1.08 : 1.04);
-  a.browHeight = f(male ? 0.32 : 0.5);
-  a.browTilt = 0;
-  a.nose = Nose.Straight;
-  a.noseScale = f(1.12);
-  a.mouthStyle = MouthStyle.Neutral;
-  a.old = a.pointedEars = a.slitPupils = a.eyepatch = a.warpaint = a.scar = false;
-  a.whiskers = Whiskers.None;
-  a.freckles = false;
   return a;
 }

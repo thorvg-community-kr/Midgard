@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
-import { TreeWorkKind, type TreeWorkEvent } from '../../packages/engine/src/person';
+import { TreeWorkKind } from '../../packages/engine/src/person';
 import { point } from '../../packages/engine/src/geometry';
 import { copyNative } from '../../packages/engine/src/native-copy';
 import { treeFallTiming } from '../../packages/engine/src/work-timing';
@@ -8,12 +8,12 @@ import { Cue, Sound, treeFallClipImpactSeconds } from '../../packages/native-aud
 import { queueWorkSounds, type WorkAudioHost } from '../../apps/web/src/native/work-audio';
 let base: Town;
 beforeAll(() => {
-  base = new Town(5, 32, false);
+  base = new Town(5, 32);
   base.time = 100;
 });
 function fixture(kinds: TreeWorkKind[], speed = 1, title = false): WorkAudioHost {
   const town = copyNative(base);
-  town.titleAutoplay = title;
+  town.titleShowcase = title;
   town.timberEvents = kinds.map((kind, i) => ({
     serial: BigInt(i),
     kind,

@@ -1,3 +1,5 @@
+import { siteRingSpot } from './site-ring';
+import { isTreeBorn } from './sprout-rules';
 import { Terrain } from './world-types';
 import { walkSpeed } from './walk-paths';
 import type { Town } from './town';
@@ -63,11 +65,11 @@ export function separatePeople(town: TownState, dt: number): void {
       p.health > 0 &&
       !p.inside &&
       !p.crossingDoorway() &&
-      p.activity !== Activity.Expedition &&
       p.activity !== Activity.Leaving,
   );
+  // One in the middle of a swing stands its ground: others step round it (`swing.ts`).
   const movable = (p: Person) =>
-    p.moving() || (!p.ordered && (p.activity === Activity.Idle || p.activity === Activity.Holding));
+    !(p.swing && town.time < p.swing.end - 1e-6) && (p.moving() || (!p.ordered && (p.activity === Activity.Idle || p.activity === Activity.Holding)));
   const shifts = people.map(() => point()),
     limits = people.map(() => 0.4);
   // Only neighbours can touch: people are sorted into cells wider than any pair's reach, and each is tried
@@ -290,6 +292,8 @@ export function buildingWorkSpot(
   person: Person,
   building: Building,
 ) {
+  // Tree children stand round a site's whole outline (`site-ring.ts`).
+  if (isTreeBorn(person) && (person.task === Activity.Building || person.activity === Activity.Building) && (!building.built() || building.health < 1)) { const spot = siteRingSpot(town, person, building); if (spot) return spot; }
   const crew = town.folk.filter(
     (p) =>
       p.health > 0 &&

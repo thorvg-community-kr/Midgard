@@ -140,7 +140,7 @@ try {
             workItem,
           } = probe;
           const { Person, Role, Calling, Race, TreeWorkKind } = people,
-            town = new Town(5, 32, false),
+            town = new Town(5, 32),
             p = new Person(0, 'Worker', Role.Resident, Calling.Settler, Race.Human, 499096, point(18, 18));
           for (let y = 0; y < 32; y++)
             for (let x = 0; x < 32; x++)

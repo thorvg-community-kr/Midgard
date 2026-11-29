@@ -1,22 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
+import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { Terrain, Layer } from '../../packages/engine/src/world-types';
 import { Activity, Calling, Person, Race, Role } from '../../packages/engine/src/person';
 import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure } from '../../packages/engine/src/building-catalog';
-import { distance, point, type Point } from '../../packages/engine/src/geometry';
+import { point, type Point } from '../../packages/engine/src/geometry';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
 import { addInventory, roadShovel } from '../../packages/engine/src/equipment';
-import { buildingUnlock } from '../../packages/engine/src/settlement-progression';
-import { roadWorkSpot } from '../../packages/engine/src/person-navigation';
-import { Traffic } from '../../packages/engine/src/traffic';
-import { SceneNode } from '../../packages/native-renderer/src/paint';
-import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
-import { moveAgents } from '../../packages/native-renderer/src/world-people';
 
 /** A flat meadow with a camp at (12, 20) and founders with camp shovels at its door; `wood` plants trees on tiles. */
 function meadow(founders: number, wood: (x: number, y: number) => number = () => 0): Town {
@@ -31,7 +23,7 @@ function meadow(founders: number, wood: (x: number, y: number) => number = () =>
     for (let x = 0; x < 48; ++x)
       Object.assign(map.at(x, y), { terrain: Terrain.Grass, trees: wood(x, y), wild: 0, revealed: true, dungeon: -1 });
   map.sites = [];
-  const town = new Town(map, 48, false);
+  const town = new Town(map, 48);
   town.wildlifeDay = 0;
   const camp = new Building(0, Structure.Camp, point(12, 20), 0, 0);
   camp.village = 0;
@@ -87,13 +79,12 @@ describe('a crew on one road', () => {
     for (let i = 0; i < 40 && road.built === 0; i++) town.advance(0.1);
     expect(road.built).toBeGreaterThan(0);
     digger.inventory[0] = null;
-    const saved = decodeTown(encodeTown(town), map => new Town(map, 48, false, true));
+    const saved = decodeTown(encodeTown(town), map => new Town(map, 48, true));
     for (const settlement of [town, saved]) {
       const site = settlement.roads().road(road.id)!, before = site.built, worker = settlement.person(digger.id)!;
       for (let i = 0; i < 40; i++) settlement.advance(0.1);
       expect(site.built).toBe(before);
       expect(worker.task).not.toBe(Activity.Roadwork);
-      expect(buildingUnlock(settlement, Structure.Workbench).available).toBe(true);
       addInventory(worker, 'wooden-shovel');
       expect(roadShovel(worker)?.id).toBe('wooden-shovel');
       expect(settlement.orderRoadwork([worker.id], road.id)).toBe(true);
@@ -138,79 +129,42 @@ describe('a crew on one road', () => {
   });
 });
 
-describe('a resident laying a road, as drawn', () => {
-  let tvg: ThorVGNamespace;
-  beforeAll(async () => {
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        getContext() {
-          return { putImageData() {}, clearRect() {} };
-        }
-      },
-    );
-    const bytes = readFileSync('node_modules/@thorvg/webcanvas/dist/thorvg.wasm');
-    tvg = await ThorVG.init({
-      renderer: 'sw',
-      locateFile: () => `data:application/wasm;base64,${bytes.toString('base64')}`,
-    });
-  });
-  afterAll(() => {
-    tvg.term();
-    vi.unstubAllGlobals();
-  });
-  /** Everyone lays a road from the camp to `to`, drawn thirty times a second: the times a figure at the front was
-   * mirrored, and the times someone left the laying and was back at it within three seconds. */
-  function watch(town: Town, to: Point): { turns: number; returns: number; laid: boolean } {
+describe('a crew at the front of a road', () => {
+  /** Everyone lays a road from the camp to `to`: the times someone left the laying and was back at it within three
+   * seconds. */
+  function watch(town: Town, to: Point): { returns: number; laid: boolean } {
     town.buildRoad([sharpAnchor(point(13.2, 20)), sharpAnchor(to)]);
     const road = town.roads().roads()[0],
       folk = town.people();
     town.orderRoadwork(folk.map((p) => p.id), road.id);
-    const s = new WorldRendererState(tvg),
-      traffic = new Traffic(5),
-      seen = folk.map(() => ({ facing: 0, atFront: false, activity: Activity.Roadwork, left: -Infinity })),
-      out = { turns: 0, returns: 0, laid: false };
-    s.rows = Array.from({ length: 64 }, () => new SceneNode());
-    s.currentVisibility.sample = () => 255;
-    try {
-      for (let frame = 0; frame < 30000 && !out.laid; ++frame) {
-        town.advance(1 / 30);
-        moveAgents(s, town, traffic, town.clock(), []);
-        folk.forEach((p, k) => {
-          const was = seen[k],
-            facing = s.figures.get(p.id)!.facing,
-            // Standing at the front, and from then on through the small steps that keep them there.
-            atFront =
-              p.activity === Activity.Roadwork &&
-              (!p.moving() || (was.atFront && distance(p.position, roadWorkSpot(town, p, road)) < 0.3));
-          if (atFront && was.atFront && facing !== was.facing) ++out.turns;
-          if (p.activity !== was.activity) {
-            if (was.activity === Activity.Roadwork) was.left = frame;
-            else if (p.activity === Activity.Roadwork && frame - was.left <= 90) ++out.returns;
-            was.activity = p.activity;
-          }
-          was.facing = facing;
-          was.atFront = atFront;
-        });
-        out.laid = road.built >= 1;
-      }
-    } finally {
-      s.adapter.dispose();
+    const seen = folk.map(() => ({ activity: Activity.Roadwork, left: -Infinity })),
+      out = { returns: 0, laid: false };
+    for (let frame = 0; frame < 30000 && !out.laid; ++frame) {
+      town.advance(1 / 30);
+      folk.forEach((p, k) => {
+        const was = seen[k];
+        if (p.activity !== was.activity) {
+          if (was.activity === Activity.Roadwork) was.left = frame;
+          else if (p.activity === Activity.Roadwork && frame - was.left <= 90) ++out.returns;
+          was.activity = p.activity;
+        }
+      });
+      out.laid = road.built >= 1;
     }
     return out;
   }
   // The way runs north from the camp, so a step aside to make room for a crew mate is a step east or west.
   const north = point(13.2, 10),
     east = point(23.2, 20);
-  it('does not turn round on a clear way, alone or in a crew', () => {
-    expect(watch(meadow(1), north)).toEqual({ turns: 0, returns: 0, laid: true });
-    expect(watch(meadow(2), north)).toEqual({ turns: 0, returns: 0, laid: true });
-    expect(watch(meadow(3), east)).toEqual({ turns: 0, returns: 0, laid: true });
+  it('does not leave the front and come back on a clear way, alone or in a crew', () => {
+    expect(watch(meadow(1), north)).toEqual({ returns: 0, laid: true });
+    expect(watch(meadow(2), north)).toEqual({ returns: 0, laid: true });
+    expect(watch(meadow(3), east)).toEqual({ returns: 0, laid: true });
   });
-  it('does not turn round each time a tree of the way is felled', () => {
+  it('does not leave the front and come back each time a tree of the way is felled', () => {
     const eastWood = (x: number, y: number) => (x >= 15 && x <= 18 && y >= 19 && y <= 21 ? 2 : 0),
       northWood = (x: number, y: number) => (y >= 13 && y <= 17 && x >= 12 && x <= 14 ? 2 : 0);
-    expect(watch(meadow(1, eastWood), east)).toEqual({ turns: 0, returns: 0, laid: true });
-    expect(watch(meadow(2, northWood), north)).toEqual({ turns: 0, returns: 0, laid: true });
+    expect(watch(meadow(1, eastWood), east)).toEqual({ returns: 0, laid: true });
+    expect(watch(meadow(2, northWood), north)).toEqual({ returns: 0, laid: true });
   });
 });

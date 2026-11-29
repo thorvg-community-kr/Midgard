@@ -25,16 +25,25 @@ export function siteLacks(site: Building): [number, string][] {
     return missing > 0 && key ? [[missing, words[key] ?? key]] : [];
   });
 }
-export function siteNeedsTags(app: GameCommandApp): void {
+interface NeedsTag {
+  rect: Rect;
+  parts: string[];
+  widths: number[];
+}
+type NeedsApp = Pick<GameCommandApp, 'town' | 'context' | 'renderer' | 'viewWidth' | 'viewHeight'> & {
+  toScreen(at: { x: number; y: number }): { x: number; y: number };
+};
+/** Where each tag of a site near Odin stands, the nearest site first. */
+function needsTags(app: NeedsApp): NeedsTag[] {
   const town = app.town,
     odin = odinOf(town);
-  if (!odin) return;
+  if (!odin) return [];
   const c = app.context,
-    ink = app.theme.ink,
     sites = town.placed
       .filter((b) => isPlayerBuilding(b) && !b.built() && distance(b.center, odin.position) <= siteTagRules.reach)
       .sort((a, b) => distance(a.center, odin.position) - distance(b.center, odin.position) || a.id - b.id)
-      .slice(0, siteTagRules.most);
+      .slice(0, siteTagRules.most),
+    out: NeedsTag[] = [];
   for (const site of sites) {
     const lacks = siteLacks(site);
     if (!lacks.length) continue;
@@ -46,7 +55,16 @@ export function siteNeedsTags(app: GameCommandApp): void {
       x = Math.round(Math.min(Math.max(8, (box ? box.x + box.w / 2 : at.x) - w / 2), app.viewWidth - w - 8)),
       y = Math.round((box ? box.y : at.y - 40) - 26);
     if (y < 40 || y > app.viewHeight - 120) continue;
-    const r = new Rect(x, y, w, 20);
+    out.push({ rect: new Rect(x, y, w, 20), parts, widths });
+  }
+  return out;
+}
+/** The tags' places, for Odin's arc to keep off them. */
+export const siteNeedsRects = (app: NeedsApp): Rect[] => needsTags(app).map((tag) => tag.rect);
+export function siteNeedsTags(app: GameCommandApp): void {
+  const c = app.context,
+    ink = app.theme.ink;
+  for (const { rect: r, parts, widths } of needsTags(app)) {
     if (c.overlapsControl(r)) continue;
     tag(c, r);
     let left = r.x + 8;

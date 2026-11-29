@@ -26,11 +26,18 @@ import { sortWorldObjects } from '../../packages/native-renderer/src/world-depth
 import { pickSource } from '../../packages/native-renderer/src/world-pick-registry';
 import { WorldPicker } from '../../packages/native-renderer/src/world-picking';
 import { stoneLit } from '../../packages/native-renderer/src/mining-stone';
+import { OdinDoll } from '../../packages/native-renderer/src/odin-figure';
+import { odinPast } from '../../packages/engine/src/odin-identity';
 import {
   hasResourceHits,
   resetResourceHits,
   updateResourceHits,
 } from '../../packages/native-renderer/src/resource-hit';
+import { clearParticles, drawParticles, particleCensus, particleNodes, particlePoses } from '../../packages/native-renderer/src/particles/particle-draw';
+import { liveParticles } from '../../packages/native-renderer/src/particles/particle-system';
+
+/** Whether anything of a blow is still moving: the resource's recoil or the particles it threw. */
+const busy = (state: WorldRendererState) => hasResourceHits(state) || (liveParticles(state)?.live ?? 0) > 0;
 
 class Pixels {
   constructor(
@@ -68,7 +75,7 @@ afterAll(() => {
 });
 
 function fixture(stone = false, trees = 1) {
-  const town = new Town(5, 32, false),
+  const town = new Town(5, 32),
     map = town.map();
   for (const tile of map.tiles)
     Object.assign(tile, { terrain: Terrain.Grass, trees: 0, wild: 0, revealed: true, quarried: true });
@@ -153,6 +160,7 @@ function fixture(stone = false, trees = 1) {
       swayTrees(state, wind, windTime);
       updateFelling(state, town);
       updateResourceHits(state, town);
+      drawParticles(state, town);
       sortWorldObjects(state);
       state.scene();
       state.adapter.collect([state.root]);
@@ -166,6 +174,7 @@ function fixture(stone = false, trees = 1) {
     },
     dispose() {
       resetResourceHits(state);
+      clearParticles(state);
       picker.invalidate();
       canvas.remove();
       state.dispose();
@@ -190,12 +199,31 @@ it.each(['wall', 'road'] as const)('draws dust at a productive %s contact and cl
     v.town.timberEvents.push(event);
     const before = v.draw(0.99, 0, 0);
     expect(v.draw(1.10, 0, 0)).not.toBe(before);
-    expect(hasResourceHits(v.state)).toBe(true);
+    expect(busy(v.state)).toBe(true);
     expect(v.draw(1.55, 0, 0)).toBe(before);
-    expect(hasResourceHits(v.state)).toBe(false);
+    expect(busy(v.state)).toBe(false);
     v.state.reducedMotion = true;
     v.town.timberEvents.push({ ...event, ...v.contact(TreeWorkKind.Hammer, 2) });
     expect(v.draw(2.10, 0, 0)).toBe(before);
+  } finally {
+    v.dispose();
+  }
+});
+
+it("raises a wall's dust beside Odin's doll, which has no kit hand", () => {
+  // His hammering threw here, and a throwing frame stopped the whole game while he built.
+  const v = fixture(true);
+  try {
+    const odin = new Person(1, 'Odin', Role.Guest, Calling.Settler, Race.God, 0, point(v.foot.x - 0.5, v.foot.y));
+    odin.past = odinPast;
+    const doll = new OdinDoll();
+    v.state.figures.set(odin.id, { paint: doll.root, doll, row: -1, seen: true, last: point(-1, -1), stride: 0, facing: 1, striding: false });
+    const event = v.contact(TreeWorkKind.Hammer);
+    event.wall = v.foot;
+    v.town.timberEvents.push(event);
+    const before = v.draw(0.99, 0, 0);
+    expect(v.draw(1.10, 0, 0)).not.toBe(before);
+    expect(busy(v.state)).toBe(true);
   } finally {
     v.dispose();
   }
@@ -242,10 +270,9 @@ for (const stone of [false, true])
         paint = v.target(),
         event = v.contact();
       v.town.timberEvents.push(event);
-      const before = v.draw(0.99, 0, 0, `${name}-before`),
-        baseline = v.state.adapter.retainedPaintCount;
+      const before = v.draw(0.99, 0, 0, `${name}-before`);
       expect(paint.matrix).toEqual(identity);
-      expect(hasResourceHits(v.state)).toBe(false);
+      expect(busy(v.state)).toBe(false);
       const contact = v.draw(1.035, 0, 0, `${name}-contact`);
       expect(contact).not.toBe(before);
       let chipPixels = 0;
@@ -274,8 +301,7 @@ for (const stone of [false, true])
       expect(v.draw(1.5)).not.toBe(before);
       expect(paint.matrix).toEqual(identity);
       expect(v.draw(stone ? 1.8 : 3, 0, 0, `${name}-settled`)).toBe(before);
-      expect(hasResourceHits(v.state)).toBe(false);
-      expect(v.state.adapter.retainedPaintCount).toBe(baseline);
+      expect(busy(v.state)).toBe(false);
     } finally {
       v.dispose();
     }
@@ -344,12 +370,12 @@ it('does not invent reactions for unrelated work, hidden resources, or removed t
     v.town.timberEvents.push(v.contact());
     v.visible(false);
     expect(v.draw(1.05)).toBe(before);
-    expect(hasResourceHits(v.state)).toBe(false);
+    expect(busy(v.state)).toBe(false);
     v.visible(true);
     v.map.at(v.cell % 32, Math.floor(v.cell / 32)).trees = 0;
     v.rebuild();
     v.draw(1.06);
-    expect(hasResourceHits(v.state)).toBe(false);
+    expect(busy(v.state)).toBe(false);
   } finally {
     v.dispose();
   }
@@ -363,21 +389,20 @@ it('sheds a last cluster of leaves that outlasts the falling tree', () => {
     v.rebuild();
     v.draw(1.03, 0, 0, 'tree-final-contact');
     expect(v.state.fallingTrees).toHaveLength(1);
-    expect(hasResourceHits(v.state)).toBe(true);
+    expect(busy(v.state)).toBe(true);
     const fall = v.state.fallingTrees[0];
     v.draw(1.4, 0, 0, 'tree-falling');
-    const debris = v.state.rows[v.row].children.find(p => p !== fall.paint) as SceneNode;
-    const leaves = debris.children.slice(1);
+    const leaves = particlePoses(v.state, v.town, 'shed-leaf');
     expect(leaves.length).toBeGreaterThanOrEqual(5);
-    expect(leaves.every(leaf => leaf.alpha > 0 && leaf.matrix[5] < v.pivot.y)).toBe(true);
+    expect(leaves.every((leaf) => leaf.y < v.pivot.y)).toBe(true);
     expect(v.state.fallingTrees).toHaveLength(1);
     v.draw(1 + treeFallTiming.impact);
     expect(Math.abs(fall.body.matrix[0])).toBeCloseTo(Math.cos(1.46), 5);
     v.draw(1 + treeFallTiming.duration + 0.01);
     expect(v.state.fallingTrees).toHaveLength(0);
-    expect(hasResourceHits(v.state)).toBe(true);
+    expect(busy(v.state)).toBe(true);
     v.draw(3);
-    expect(hasResourceHits(v.state)).toBe(false);
+    expect(busy(v.state)).toBe(false);
   } finally {
     v.dispose();
   }
@@ -388,22 +413,23 @@ it('throws faceted stone chips from the struck face and gives the last blow a wi
   try {
     v.town.timberEvents.push(v.contact());
     v.draw(1.01);
-    const chips = (v.state.rows[v.row].children[0] as SceneNode).children;
-    expect(chips).toHaveLength(4);
-    expect(chips.every(chip => chip.matrix[2] < 0 && chip.matrix[5] < 0)).toBe(true);
-    const first = chips[0].matrix;
+    const chips = () => particlePoses(v.state, v.town, 'stone-chip');
+    expect(chips()).toHaveLength(4);
+    // Off the struck face, the side away from the worker, and up off the ground.
+    expect(chips().every((chip) => chip.x < v.pivot.x && chip.y < v.pivot.y)).toBe(true);
+    const first = chips()[0];
     v.draw(1.13);
-    expect(chips[0].matrix[5]).toBeLessThan(first[5]);
-    v.draw(1.62);
-    expect(chips[0].matrix[5]).toBeGreaterThan(first[5]);
-    expect(chips[0].matrix[0]).not.toBe(first[0]);
+    expect(chips()[0].y).toBeLessThan(first.y);
+    v.draw(1.5);
+    expect(chips()[0].y).toBeGreaterThan(first.y);
+    expect(chips()[0].a).not.toBe(first.a);
     v.town.timberEvents.push(v.contact(TreeWorkKind.Mine, 3), v.contact(TreeWorkKind.Shatter, 3));
     v.map.at(v.cell % 32, Math.floor(v.cell / 32)).quarried = true;
     v.rebuild();
     v.draw(3.12);
-    expect((v.state.rows[v.row].children[0] as SceneNode).children.length).toBeGreaterThan(chips.length);
+    expect(chips().length).toBe(7);
     v.draw(4);
-    expect(v.state.rows[v.row].children).toHaveLength(0);
+    expect(busy(v.state)).toBe(false);
   } finally {
     v.dispose();
   }
@@ -417,19 +443,18 @@ it('shakes foliage from a spruce, only splinters from a snag, and clears flying 
     v.rebuild();
     v.town.timberEvents.push(v.contact());
     v.draw(1.28);
-    const batch = v.state.rows[v.row].children[0] as SceneNode;
-    expect(batch.children.filter(leaf => leaf.alpha && leaf.matrix[5] < v.pivot.y - 10).length).toBeGreaterThanOrEqual(2);
+    expect(particlePoses(v.state, v.town, 'shed-leaf').filter((leaf) => leaf.y < v.pivot.y - 10).length).toBeGreaterThanOrEqual(2);
     v.state.reducedMotion = true;
     v.draw(1.30);
-    expect(v.state.rows[v.row].children).toHaveLength(0);
+    expect(liveParticles(v.state)?.live).toBe(0);
     v.state.reducedMotion = false;
     tile.terrain = Terrain.Ash;
     v.rebuild();
     v.town.timberEvents.push(v.contact(TreeWorkKind.Chop, 2));
     v.draw(2.1);
-    expect((v.state.rows[v.row].children[0] as SceneNode).children).toHaveLength(1);
+    expect(particleCensus(v.state)).toEqual({ splinter: 3 });
     v.draw(2.4);
-    expect(hasResourceHits(v.state)).toBe(false);
+    expect(busy(v.state)).toBe(false);
   } finally {
     v.dispose();
   }
@@ -481,7 +506,7 @@ it('uses contacts emitted by real harvesting rather than a second animation cloc
     v.rebuild();
     v.town.advance(0.025);
     v.draw(v.town.clock());
-    expect(hasResourceHits(v.state)).toBe(true);
+    expect(busy(v.state)).toBe(true);
     expect(v.state.fallingTrees).toHaveLength(1);
   } finally {
     v.dispose();

@@ -15,6 +15,7 @@ function fixture() {
     person: (id: number) => people.find((p) => p.id === id) ?? null,
     building: vi.fn(() => null),
     roads: () => ({ road: () => null }),
+    constructionMaterials: () => null,
   };
   const app = { town, status: '', workSerial: 1n, cue: vi.fn(), cues: [] } as unknown as GameCommandApp;
   return { app, town, people };

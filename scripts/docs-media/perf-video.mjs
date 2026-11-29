@@ -1,6 +1,6 @@
 // The frame cost of a large fight: 20 residents and 150 monsters in a forest, drawn by the game, with the measured
-// time of each frame (update, sync to ThorVG and draw call) printed over it. Set up as the "ghosts" part of
-// tests/regression/environment.browser.mjs does.
+// time of each frame (update, sync to ThorVG and draw call) printed over it: a party mustered in the densest wood,
+// a swarm round it.
 import { bootGame } from '../readme-media/capture-session.mjs';
 import { encodeVideo, recordFrames } from './video-assembly.mjs';
 

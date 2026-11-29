@@ -9,6 +9,8 @@ import type { WorldRendererState } from './world-renderer-state';
 import { mistRules, mistTones, type MistField } from './mist-bands';
 import { Rect } from '../../native-ui/src/types';
 import { batchScenery } from './scenery-batches';
+import { batchSprouts, SproutBatch } from './sprout-batches';
+import { sproutViewCut } from './sprout-appearance';
 
 export interface GroundBaseline {
   left: Point;
@@ -205,10 +207,34 @@ export function standsInView(s: WorldRendererState, view: Rect, at: Point): bool
   return overlap.w > 0 && overlap.h > 0;
 }
 /** Culls a figure by where it is drawn, not by its depth baseline (a doorway's, mid-crossing). */
-export function cullAround(paint: PaintNode, at: Point): void {
+export function cullAround(paint: PaintNode, at: Point, reach?: Reach): void {
   const item = depthItems.get(paint);
-  if (item) item.box = standingBox(groundBaseline(at));
+  if (item) item.box = reach ? reachBox(at, reach) : standingBox(groundBaseline(at));
 }
+/** How far a unit's drawing can reach round its foot, in world pixels: sideways, up and down. */
+export interface Reach {
+  half: number;
+  above: number;
+  below: number;
+}
+/** The world box a unit standing at a tile can be drawn in. */
+export function reachBox(at: Point, reach: Reach): Rect {
+  const foot = project(at.x, at.y);
+  return new Rect(foot.x - reach.half, foot.y - reach.above, 2 * reach.half, reach.above + reach.below);
+}
+/** Whether a unit standing at a tile could show anywhere in the view; true until a camera is set. */
+export function reachesView(s: WorldRendererState, view: Rect, at: Point, reach: Reach): boolean {
+  if (s.viewWidth <= 0 || s.viewHeight <= 0) return true;
+  const foot = project(at.x, at.y);
+  return (
+    foot.x + reach.half > view.x &&
+    foot.x - reach.half < view.x + view.w &&
+    foot.y + reach.below > view.y &&
+    foot.y - reach.above < view.y + view.h
+  );
+}
+/** The depth key a paint was registered with, if any. */
+export const depthKeyOf = (paint: PaintNode): string | undefined => depthItems.get(paint)?.key;
 const evenShades = new Map<string, Shade>(),
   blendedTones = new Map<string, Rgb>();
 /**
@@ -377,8 +403,8 @@ export function sortWorldObjects(s: WorldRendererState): void {
   const collect = (item: DepthItem, category: number) => {
     // Switched off (a figure out of sight, a spent effect): nothing to draw or to keep in step.
     if (!item.paint.alpha) return;
-    // Landmarks tower over any box; they are few and stay in.
-    if (!item.key.startsWith('landmark:')) {
+    // Landmarks tower over any box: one stays in unless it was registered with the box it is drawn in.
+    if (item.bounds || !item.key.startsWith('landmark:')) {
       const box = (item.box ??= item.bounds ?? standingBox(item.baseline));
       if (item.bounds || framed) {
         if (
@@ -418,7 +444,10 @@ export function sortWorldObjects(s: WorldRendererState): void {
       entries.every((item, i) => item === cached.entries[i]);
   const order = unchanged ? cached.order : orderedPaints(entries);
   if (!unchanged) orderCache.set(s, { entries, order });
-  const next = mist ? batchScenery(order, s.view.zoom) : order;
+  const scenery = mist ? batchScenery(order, s.view.zoom) : order;
+  const next = s.sprouts.size >= 3 && sproutViewCut(s.view.zoom, s.sprouts.size) === 'crowd'
+    ? batchSprouts(scenery, s.view.zoom)
+    : scenery;
   if (
     !s.objects.bands ||
     next.length !== s.objects.children.length ||
@@ -440,7 +469,8 @@ function depthBands(s: WorldRendererState, order: readonly PaintNode[]): { count
     of = new Array<number>(order.length);
   let band = 0;
   for (let i = 0; i < order.length; i++) {
-    const item = depthItems.get(order[i]);
+    const paint = order[i];
+    const item = depthItems.get(paint instanceof SproutBatch ? paint.members[0].paint : paint);
     if (item) band = Math.max(band, Math.min(count - 1, Math.floor(item.centerY / bandDepth)));
     of[i] = band;
   }

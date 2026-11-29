@@ -6,8 +6,9 @@ import { Activity, AnimalKind, Calling, Monster, Person, Race, Role } from '../.
 import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure } from '../../packages/engine/src/building-catalog';
 import { point, type Point } from '../../packages/engine/src/geometry';
-import { StrikeKind, strikeOf } from '../../packages/engine/src/skill-catalog';
+import { StrikeKind, strikeOf } from '../../packages/engine/src/strike-kind';
 import { attackReach, itemCatalog } from '../../packages/engine/src/equipment';
+import { landBlow } from './fixtures/land-blow';
 
 function fixture() {
   const map = new WorldMap();
@@ -20,7 +21,7 @@ function fixture() {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Raid source', kind: DungeonKind.Cave, origin: { x: 38, y: 38 }, discovered: true }];
   map.reveal(24, 24, 100);
-  const town = new Town(map, 48, false);
+  const town = new Town(map, 48);
   town.placed.push(new Building(0, Structure.Camp, point(12, 12), 0, 0));
   town.nextId = 1;
   town.migrateSettlements();
@@ -125,6 +126,7 @@ describe('the weapon in hand shapes the blow', () => {
     expect(p.swingAt).toBe(-1);
     target.position = at(near);
     town.fight(p, 0.05);
+    landBlow(town, p);
     expect(target.health).toBeLessThan(100);
   });
   it.each(['bow', 'staff'])('stops a Move to shoot with a %s and resumes when the target leaves reach', (weapon) => {
@@ -138,6 +140,7 @@ describe('the weapon in hand shapes the blow', () => {
     town.walk(p, 0.5);
     const firingSpot = { ...p.position };
     town.fight(p, 0.05);
+    landBlow(town, p);
     expect(p.activity).toBe(Activity.Fighting);
     expect(p.moving()).toBe(false);
     expect(town.hits().at(-1)).toMatchObject({ creature: target.id, ranged: true });
@@ -188,6 +191,7 @@ describe('the weapon in hand shapes the blow', () => {
     const next = foe(town, point(p.position.x + reach - 0.1, p.position.y));
     p.ready = town.clock();
     town.fight(p, 0.05);
+    landBlow(town, p);
     expect(p.foe).toBe(next.id);
     expect(p.activity).toBe(Activity.Fighting);
     expect(next.health).toBeLessThan(100);

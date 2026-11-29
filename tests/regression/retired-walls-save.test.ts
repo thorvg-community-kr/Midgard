@@ -10,7 +10,7 @@ import type { WorldMap } from '../../packages/engine/src/world-map';
 
 // Captured with the v25 writer. The camp and workbench precede the walls in the archive.
 const original = gunzipSync(readFileSync(new URL('./fixtures/retired-walls-v25.goldfantasy.gz', import.meta.url))).toString();
-const restore = (text: string) => decodeTown(text, (map: WorldMap) => new Town(map, 32, false, true));
+const restore = (text: string) => decodeTown(text, (map: WorldMap) => new Town(map, 32, true));
 
 it('retires finished, unfinished and damaged sections without disturbing the fortified camp or its road', () => {
   let town = restore(original);

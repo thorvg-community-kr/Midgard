@@ -84,11 +84,6 @@ function outCubic(t: number): number {
   t = f32(1 - clamp01(t));
   return f32(1 - f32(f32(t * t) * t));
 }
-const scaled = (c: Rgb, k: number): Rgb => [
-  Math.trunc(f32(c[0] * k)) & 255,
-  Math.trunc(f32(c[1] * k)) & 255,
-  Math.trunc(f32(c[2] * k)) & 255,
-];
 function face(
   shape: (frame: number) => Polygon,
   color: Rgb,
@@ -639,13 +634,16 @@ function patchFaces(faces: Face[], patch: Patch, motion: Motion): void {
     );
   }
 }
-export function buildingFaces(model: Model, motion: Motion, faces: Face[] = []): Face[] {
+/** `ground` false leaves out the soil and land patches, so the map's own tile shows under the building. */
+export function buildingFaces(model: Model, motion: Motion, faces: Face[] = [], ground = true): Face[] {
   const snapshot = Object.assign(new Motion(), motion, {
     offset: { ...motion.offset },
     pivot: { ...motion.pivot },
     projection: new BuildingProjection(motion.projection.halfWidth, motion.projection.halfHeight),
   });
-  for (const patch of model.patches) patchFaces(faces, structuredClone(patch), snapshot);
+  // Floors that are part of what is built (stone, a hearth's ash, thatch) always stay.
+  for (const patch of model.patches)
+    if (ground || (patch.material !== 'soil' && patch.material !== 'land')) patchFaces(faces, structuredClone(patch), snapshot);
   for (const block of model.blocks) {
     const shell = new Shell(structuredClone(block), snapshot),
       back: Face[] = [],

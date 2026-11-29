@@ -1,63 +1,34 @@
 import { isOdin } from './odin-identity';
-import { treeBornGame } from './sprouts';
 // Native town.cpp placement, construction, staffing and land rules. No tutorial policy is added here.
 import { levelVariant, topLevel } from './craft-stations';
 import { livestockRecipe } from './pasture-geometry';
+import { servesResidentsOnly } from './settlement-progression';
 import { TownState } from './town-state';
 import { Building, Field, Check, Placement } from './town-models';
 import type { WalkGrid } from './walk-paths';
-import {
-  Resources,
-  Structure,
-  Product,
-  Faith,
-  structureSpec,
-  isSeat,
-  faithName,
-  describe,
-} from './building-catalog';
+import { Resources, Structure, Product, structureSpec, isSeat } from './building-catalog';
 import { Activity, Person, Role, TreeWorkKind } from './person';
 import { footBlockedBy } from './person-collision';
 import { canControl } from './faction';
 import { addInventory, roadShovel } from './equipment';
-import { finishRanchOrder, isRanchHarvest } from './livestock';
 import type { Town } from './town';
 import { canClear, clearNow, clearTargetAt } from './town-clearing';
 import { CampEconomy } from './camp-economy';
 import { Tile, Terrain, DungeonKind, isWater, isStone } from './world-types';
 import { coverDeposits, coverRoadDeposits, position as rockPosition } from './mining';
 import { inArea } from './realm-layout';
-import {
-  Point,
-  Outline,
-  Footprint,
-  point,
-  add,
-  sub,
-  scale,
-  rotated,
-  distance,
-  lerp,
-  closestOnSegment,
-  segmentDistance,
-  area,
-  centroid,
-  selfIntersects,
-  contains,
-  overlaps,
-  outlineDistance,
-} from './geometry';
+import { Point, Outline, Footprint, point, add, sub, scale, rotated, distance, lerp, closestOnSegment, segmentDistance, centroid, contains, overlaps, outlineDistance } from './geometry';
 import { Road, RoadPath, flatten, pathLength } from './road-network';
 import { f32, hash01, clamp } from './numeric';
 import { worldName } from './world-map';
 import { ConstructionMaterials, constructionProducts, resourceBundle } from './construction-materials';
+import { sourceGone } from './harvest-trips';
 export type PlacementMode = 'cursor' | 'roadside';
 export interface ConstructionTown extends TownState {
   camp(id?: number): Building | null;
   settlementAt(p: Point, faction?: number): number;
   settlementOf(p: Person | Building): number;
   stock(camp?: number): Resources;
-  reserves(camp: number): Resources;
   capacity(camp?: number): Resources;
   economy(camp: number): CampEconomy;
   credit(gain: Resources, camp: number): void;
@@ -65,20 +36,17 @@ export interface ConstructionTown extends TownState {
   population(camp?: number): number;
   groundProblem(plot: Point[] | Footprint): string;
   fit(kind: Structure, cursor: Point, freeAngle: number, mode?: PlacementMode): Placement;
-  roadAccess(f: Footprint): boolean;
   nearbyTiles(p: Point, r: number, match: (t: Tile) => boolean): number;
   near(p: Point, r: number, match: (s: Structure) => boolean): boolean;
   canPlace(k: Structure, p: Point, angle: number): Check;
   clearTrees(points: Point[]): number;
   reveal(x: number, y: number, radius: number): void;
-  assignHomes(): void;
   assignJob(ids: number[], id: number): boolean;
   staff(): void;
   recount(): void;
   borrowWorker(b: Building): void;
   buildingAt(p: Point, includePasture?: boolean): number;
   fieldAt(p: Point): number;
-  field(id: number): Field | null;
   touchesSettlement(p: Point): boolean;
   roadSettlement(path: RoadPath, ignore?: number): number;
   connectRoad(road: Road): boolean;
@@ -90,9 +58,6 @@ export interface ConstructionTown extends TownState {
   canPave(id: number): Check;
   canReshapeRoad(id: number, path: RoadPath): Check;
   plotObstruction(outline: Outline): string;
-  canPlantField(o: Outline, house?: Footprint): Check;
-  canDemolish(p: Point): Check;
-  raze(id: number): void;
 }
 export function refuse(check: Check, reason: string): Check {
   check.reason = reason;
@@ -229,38 +194,6 @@ export function roomToGrow(this: ConstructionTown, item: Building, next: Structu
   if (this.placed.some(b => b.pasture.length && overlaps(grown.corners(), b.pasture))) return false;
   for (const segment of this.network.segments()) if (grown.contains(segment.a, -f32(0.1))) return false;
   return true;
-}
-export function staffed(this: ConstructionTown, kind: Structure): boolean {
-  return this.placed.some((b) => b.faction === this.controlFaction && b.kind === kind && b.built() && b.workers > 0);
-}
-export function charge(
-  this: ConstructionTown,
-  person: Person,
-  place: Building | null,
-  gold: number,
-): boolean {
-  if (person.purse < gold) return false;
-  person.purse = f32(person.purse - gold);
-  const village = this.settlementOf(place ?? person);
-  this.credit(new Resources(gold), village);
-  this.economy(village).today.guests = f32(
-    this.economy(village).today.guests + (person.role === Role.Guest ? gold : 0),
-  );
-  if (place) place.earned = f32(place.earned + gold);
-  return true;
-}
-export function setFaith(this: ConstructionTown, id: number, faith: Faith): boolean {
-  for (const item of this.placed)
-    if (item.id === id && item.faction === this.controlFaction && item.kind === Structure.Chapel && item.faith !== faith) {
-      item.replaced = [{ kind: item.kind, variant: item.variant, dx: 0, dy: 0 }];
-      item.faith = faith;
-      item.variant = ((item.variant & ~3) | faith) >>> 0;
-      item.version = f32(item.version + 1) >>> 0;
-      this.notify('The chapel now follows the ' + faithName(faith));
-      ++this.changes;
-      return true;
-    }
-  return false;
 }
 export function field(this: ConstructionTown, id: number): Field | null {
   return this.farmland.find((f) => f.id === id) ?? null;
@@ -462,8 +395,8 @@ export function place(this: ConstructionTown, kind: Structure, center: Point, an
       const residents = this.folk.filter(p => canControl(p, this.controlFaction))
         // Residents lay the roads: the shovel is Odin's only while he is alone.
         .sort((a, b) => Number(isOdin(a)) - Number(isOdin(b)) || distance(a.position, center) - distance(b.position, center) || a.id - b.id);
-      // The tree children dig with what Odin's stock holds; the camp's own shovel stays in his pack.
-      if (!residents.some(roadShovel)) (treeBornGame(this) ? residents.filter(isOdin) : residents).some(p => addInventory(p, 'camp-shovel'));
+      // The tree children dig with their own shovels; the camp's own shovel stays in Odin's pack.
+      if (!residents.some(roadShovel)) residents.filter(isOdin).some(p => addInventory(p, 'camp-shovel'));
     }
   }
   this.reserveConstructionMaterials(Activity.Building, item.id);
@@ -490,7 +423,6 @@ export function completeConstruction(this: ConstructionTown): void {
     this.credit(new Resources(0, this.clearTrees(samples(item.footprint()))), this.settlementOf(item));
   for (const road of this.network.roads())
     this.credit(new Resources(0, this.clearTrees(flatten(road.path, f32(0.2)))), road.village);
-  this.assignHomes();
   this.staff();
   ++this.roadChanges;
   ++this.changes;
@@ -641,52 +573,6 @@ export function plotObstruction(this: ConstructionTown, outline: Outline): strin
       if (outlineDistance(outline, p) < TownState.roadHalfWidth) return 'Road in the way';
   return '';
 }
-/** `house` is a farmhouse about to be staked out with the field: it stands in for one close by. */
-export function canPlantField(this: ConstructionTown, outline: Outline, house?: Footprint): Check {
-  const check = new Check();
-  if (outline.length < 3) return refuse(check, 'Click to outline a field');
-  if (selfIntersects(outline)) return refuse(check, 'The outline crosses itself');
-  const acres = area(outline);
-  if (acres < 1) return refuse(check, 'Too small');
-  if (acres > TownState.maxFieldAcres)
-    return refuse(check, 'At most ' + TownState.maxFieldAcres + ' acres per field');
-  const problem = this.groundProblem(samples(outline));
-  if (problem) return refuse(check, problem === 'Unexplored land' ? problem : 'Not arable');
-  for (const p of samples(outline)) {
-    const terrain = this.world.terrainAt(p);
-    if (terrain === Terrain.Ash) return refuse(check, 'Too dry for crops');
-    if (terrain === Terrain.Frost) return refuse(check, 'Too cold for crops');
-  }
-  const obstruction = this.plotObstruction(outline);
-  if (obstruction) return refuse(check, obstruction);
-  if (house ? overlaps(house.corners(), outline) : false) return refuse(check, 'Occupied');
-  if (
-    !house &&
-    !this.near(
-      centroid(outline),
-      f32(TownState.farmReach + f32(f32(Math.sqrt(acres)) / 2)),
-      (s) => s === Structure.Farm,
-    )
-  )
-    return refuse(check, 'Needs a farmhouse close by');
-  check.ok = true;
-  return check;
-}
-export function plantField(this: ConstructionTown, outline: Outline): boolean {
-  this.unfounded = false;
-  if (!this.canPlantField(outline).ok) return false;
-  const center = centroid(outline);
-  const farm = this.placed.filter(b => b.kind === Structure.Farm && b.faction === this.controlFaction)
-    .sort((a, b) => distance(a.center, center) - distance(b.center, center) || a.id - b.id)[0];
-  const village = this.settlementOf(farm);
-  const field = new Field(this.nextId++, structuredClone(outline), village);
-  field.faction = this.controlFaction;
-  field.tilled = 0;
-  this.farmland.push(field);
-  coverDeposits(this.world, outline);
-  ++this.changes;
-  return true;
-}
 export function canDemolish(this: ConstructionTown, p: Point): Check {
   const target = clearTargetAt(this as unknown as Town, p);
   return target ? canClear(this as unknown as Town, target.kind, target.id) : new Check(false, 'Nothing to clear');
@@ -707,16 +593,14 @@ export function raze(this: ConstructionTown, id: number): void {
     if (lostCamp && person.village === id) person.village = this.settlementAt(person.position, person.faction);
     if (person.home === id) person.home = -1;
     if (person.job === id) person.job = -1;
-    if (person.bed === id) person.bed = -1;
     if (person.task === Activity.Building && person.taskSite === id) person.task = Activity.Idle;
-    if (person.target === id && person.activity !== Activity.Exploring) {
+    if (person.target === id) {
       person.activity = Activity.Idle;
       person.inside = false;
       person.path = [];
     }
   }
   this.recount();
-  this.assignHomes();
   ++this.changes;
 }
 /** Clears the thing at `p` at once; residents use `markClear` instead. */
@@ -767,7 +651,6 @@ export function regrow(this: ConstructionTown): void {
 export function setWorkers(this: ConstructionTown, id: number, workers: number): boolean {
   for (const item of this.placed) {
     if (item.id !== id || item.faction !== this.controlFaction) continue;
-    const ranch = livestockRecipe(item.kind);
     const jobs = structureSpec(item.kind).jobs,
       before = item.workers;
     item.wanted = clamp(workers, 0, jobs);
@@ -775,19 +658,9 @@ export function setWorkers(this: ConstructionTown, id: number, workers: number):
       if (this.folk[i].job === id) {
         const p = this.folk[i];
         p.job = -1;
-        if (ranch && p.taskSite === id && (p.task === Activity.Herding || isRanchHarvest(p.task))) finishRanchOrder(this, p);
         --item.workers;
       }
     this.staff();
-    if ((ranch || item.kind === Structure.Farm) && item.built() && item.workers < item.wanted) {
-      // A click on the worker control is an order for free hands, including a settler the player had stopped.
-      const village = this.settlementOf(item), door = item.door();
-      const hands = this.folk.filter(p => canControl(p, this.controlFaction) && !isOdin(p) && p.job < 0 && !p.ordered && !p.moving() &&
-        p.task === Activity.Idle && (p.activity === Activity.Idle || p.activity === Activity.Holding) && this.settlementOf(p) === village)
-        .sort((a, b) => distance(a.position, door) - distance(b.position, door) || a.id - b.id)
-        .slice(0, item.wanted - item.workers);
-      if (hands.length) this.assignJob(hands.map(p => p.id), id);
-    }
     if (item.workers < item.wanted) this.borrowWorker(item);
     if (item.workers === before) return false;
     ++this.changes;
@@ -827,11 +700,10 @@ export function borrowWorker(this: ConstructionTown, to: Building): void {
   for (let i = f32(this.folk.length - 1); i >= 0; --i) {
     const p = this.folk[i];
     if (
-      p.job === donor.id && !p.stressRecovery && p.faction === to.faction &&
+      p.job === donor.id && p.faction === to.faction &&
       p.role === Role.Resident &&
       p.autoMode &&
-      !p.ordered &&
-      p.activity !== Activity.Expedition
+      !p.ordered
     ) {
       p.job = to.id;
       p.activity = Activity.Idle;
@@ -861,30 +733,26 @@ export function employed(this: ConstructionTown): number {
 }
 export function staff(this: ConstructionTown): void {
   this.recount();
-  for (const farms of [true, false])
-    for (const item of this.placed) {
-      if ((item.kind === Structure.Farm) !== farms || !item.built()) continue;
-      const jobs = structureSpec(item.kind).jobs;
-      const defaultWorkers = livestockRecipe(item.kind) ? 0 : jobs;
-      let cap = item.wanted < 0 ? defaultWorkers : Math.min(jobs, item.wanted);
-      if (this.titleAutoplay && structureSpec(item.kind).product === Product.Food)
-        cap = Math.min(cap, Math.max(1, Math.trunc((this.population() + 3) / 4)));
-      for (const person of this.folk) {
-        if (item.workers >= cap) break;
-        if (
-          person.role !== Role.Resident ||
-          person.stressRecovery || person.faction !== item.faction ||
-          person.job >= 0 ||
-          !person.autoMode ||
-          person.ordered ||
-          this.settlementOf(person) !== this.settlementOf(item)
-        )
-          continue;
-        if (this.titleAutoplay && person.id === this.titleBuilder) continue;
-        person.job = item.id;
-        ++item.workers;
-      }
+  for (const item of this.placed) {
+    // A building that only served residents stands inert: nobody is put to work there.
+    if (!item.built() || servesResidentsOnly(item.kind)) continue;
+    const jobs = structureSpec(item.kind).jobs,
+      cap = item.wanted < 0 ? jobs : Math.min(jobs, item.wanted);
+    for (const person of this.folk) {
+      if (item.workers >= cap) break;
+      if (
+        person.role !== Role.Resident ||
+        person.faction !== item.faction ||
+        person.job >= 0 ||
+        !person.autoMode ||
+        person.ordered ||
+        this.settlementOf(person) !== this.settlementOf(item)
+      )
+        continue;
+      person.job = item.id;
+      ++item.workers;
     }
+  }
 }
 export function roadAccess(this: ConstructionTown, footprint: Footprint): boolean {
   return this.network
@@ -968,6 +836,7 @@ export function clearTrees(this: ConstructionTown, points: Point[]): number {
     const cell = this.world.at(x, y);
     wood = f32(wood + f32(cell.trees * 2));
     cell.trees = 0;
+    sourceGone(this, y * this.world.width() + x);
   }
   return wood;
 }

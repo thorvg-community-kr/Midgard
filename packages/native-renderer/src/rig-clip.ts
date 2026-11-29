@@ -218,7 +218,3 @@ export function clipTurn(clip: RigClip, name: string, frame: number): number {
   const track = clip.tracks.get(name);
   return track?.turn ? sampleAt(track.turn, clipFrame(clip, frame)) : 0;
 }
-export function clipStretch(clip: RigClip, name: string, frame: number): number {
-  const track = clip.tracks.get(name);
-  return track?.stretch ? sampleAt(track.stretch, clipFrame(clip, frame)) : 1;
-}

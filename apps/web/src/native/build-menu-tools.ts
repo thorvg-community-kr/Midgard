@@ -63,6 +63,7 @@ export const toolInfo: readonly ToolInfo[] = [
   { label: 'Foundry', key: '', hint: '' },
   { label: 'Chicken coop', key: '', hint: '' },
   { label: 'Cowshed', key: '', hint: '' },
+  { label: 'Campfire', key: '', hint: '' },
 ];
 export interface BuildGroup {
   name: string;
@@ -71,11 +72,11 @@ export interface BuildGroup {
 }
 export const buildMenuGroups: readonly BuildGroup[] = [
   { name: 'Roads', glyph: 'roads', tools: [Tool.Road, Tool.Pave, Tool.Torch] },
-  { name: 'Housing', glyph: 'housing', tools: [Tool.Camp, Tool.Tent, Tool.Workbench, Tool.Weaponsmith] },
+  { name: 'Housing', glyph: 'housing', tools: [Tool.Camp, Tool.Tent, Tool.Campfire, Tool.Workbench, Tool.Weaponsmith] },
   {
     name: 'Food & materials',
     glyph: 'materials',
-    tools: [Tool.Farm, Tool.ChickenCoop, Tool.Cowshed, Tool.Lumberyard, Tool.Quarry, Tool.Sawmill, Tool.Stoneworks, Tool.Foundry],
+    tools: [Tool.Lumberyard, Tool.Quarry, Tool.Sawmill, Tool.Stoneworks, Tool.Foundry],
   },
   {
     name: 'Water & storage',

@@ -1,0 +1,175 @@
+// A level gained that brings a choice: the game stops and the cards open at once, nothing puts them off, and a
+// building set chosen opens the build menu on its buildings.
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
+import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
+import { Context, Key, Rect } from '../../packages/native-ui/src';
+import { Tool } from '../../packages/engine/src/game-tools';
+import { choosePerk, pendingPerks, perkOffer } from '../../packages/engine/src/odin-perks';
+import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
+import { Structure } from '../../packages/engine/src/building-catalog';
+import { Building } from '../../packages/engine/src/town-models';
+import { GameAppState } from '../../apps/web/src/native/game-app-state';
+import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
+import { setBuildPage } from '../../apps/web/src/native/game-hud';
+import { perkCards } from '../../apps/web/src/native/odin-perk-hud';
+import type { Town } from '../../packages/engine/src/town';
+
+class Pixels {
+  constructor(
+    public data: Uint8ClampedArray,
+    public width: number,
+    public height: number,
+  ) {}
+}
+class MemoryCanvas {
+  constructor(
+    public width: number,
+    public height: number,
+  ) {}
+  getContext() {
+    return { putImageData() {}, clearRect() {} };
+  }
+}
+let tvg: ThorVGNamespace;
+beforeAll(async () => {
+  vi.stubGlobal('OffscreenCanvas', MemoryCanvas);
+  vi.stubGlobal('ImageData', Pixels);
+  const bytes = readFileSync('node_modules/@thorvg/webcanvas/dist/thorvg.wasm');
+  tvg = await ThorVG.init({ renderer: 'sw', locateFile: () => `data:application/wasm;base64,${bytes.toString('base64')}` });
+});
+afterAll(() => {
+  tvg.term();
+  vi.unstubAllGlobals();
+});
+const fonts = ['DejaVuSans', 'DejaVuSans-Bold'];
+function fixture(town: Town) {
+  const width = 1024,
+    height = 768;
+  for (const font of fonts) tvg.Font.load(font, new Uint8Array(readFileSync(`public/assets/native-fonts/${font}.ttf`)));
+  const metrics = Object.fromEntries(
+    fonts.map((font) => [font, parseFontMetrics(new Uint8Array(readFileSync(`public/assets/native-fonts/${font}.ttf`)))]),
+  );
+  const context = new Context(tvg, metrics);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cards use only GameAppState fields and the stubs below.
+  const app = new GameAppState(town, {} as never, context) as GameHudApp;
+  app.selectTool = vi.fn();
+  app.theme.reducedMotion = true;
+  const controls = vi.spyOn(context, 'control');
+  let clock = 1;
+  return {
+    app,
+    draw() {
+      controls.mockClear();
+      context.begin(app.theme, new Rect(0, 0, width, height), (clock += 0.1));
+      perkCards(app, width, height);
+      context.end();
+    },
+    has: (id: string) => controls.mock.calls.some(([key]) => key === id),
+    click(id: string) {
+      const r = controls.mock.calls.find(([key]) => key === id)?.[1];
+      expect(r, id).toBeDefined();
+      context.pointerDown(r!.x + r!.w / 2, r!.y + r!.h / 2);
+      context.pointerUp(r!.x + r!.w / 2, r!.y + r!.h / 2);
+    },
+    escape: () => context.key(Key.Escape),
+    /** A press on the dimmed world, away from the cards. */
+    outside() {
+      context.pointerDown(4, 4);
+      context.pointerUp(4, 4);
+    },
+    dispose: () => {
+      context.dispose();
+      app.campResources.dispose();
+    },
+  };
+}
+
+describe('a level that brings a choice', () => {
+  it('pauses the game and opens the cards at once, and nothing puts them off', () => {
+    const town = newOdinTown(5),
+      ui = fixture(town);
+    ui.draw();
+    expect(ui.app.paused).toBe(false);
+    odinOf(town)!.level = 2;
+    ui.draw();
+    expect(ui.app.paused).toBe(true);
+    expect(ui.has('perk-cards/card-0/take')).toBe(true);
+    expect(ui.has('perk-cards/later')).toBe(false);
+    ui.escape();
+    ui.outside();
+    ui.draw();
+    ui.draw();
+    expect(ui.app.paused).toBe(true);
+    expect(ui.has('perk-cards/card-2/take')).toBe(true);
+    expect(pendingPerks(town)).toBe(1);
+    ui.dispose();
+  });
+  it('waits for the Log to close, then comes', () => {
+    const town = newOdinTown(5),
+      ui = fixture(town);
+    ui.app.guide.logOpen = true;
+    odinOf(town)!.level = 2;
+    ui.draw();
+    expect(ui.app.paused).toBe(false);
+    expect(ui.has('perk-cards/card-0/take')).toBe(false);
+    ui.app.guide.logOpen = false;
+    ui.draw();
+    expect(ui.app.paused).toBe(true);
+    expect(ui.has('perk-cards/card-0/take')).toBe(true);
+    ui.dispose();
+  });
+  it('deals the next three cards when several levels came, and play goes on after the last choice', () => {
+    const town = newOdinTown(5),
+      ui = fixture(town);
+    odinOf(town)!.level = 3;
+    ui.draw();
+    ui.click('perk-cards/card-0/take');
+    ui.draw();
+    ui.draw();
+    expect(ui.app.paused).toBe(true);
+    expect(pendingPerks(town)).toBe(1);
+    expect(ui.has('perk-cards/card-0/take')).toBe(true);
+    ui.click('perk-cards/card-0/take');
+    ui.draw();
+    ui.draw();
+    expect(pendingPerks(town)).toBe(0);
+    expect(ui.app.paused).toBe(false);
+    expect(ui.has('perk-cards/card-0/take')).toBe(false);
+    ui.dispose();
+  });
+  it('puts the tent in hand when Homes is chosen', () => {
+    const town = newOdinTown(5),
+      ui = fixture(town),
+      odin = odinOf(town)!;
+    // The seat stands, so homes can be staked.
+    const camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(odin.position), 0, 0);
+    camp.village = 0;
+    camp.progress = 1;
+    town.placed.push(camp);
+    odin.level = 2;
+    ui.draw();
+    expect(perkOffer(town)!.cards[1].id).toBe('set:homes');
+    ui.click('perk-cards/card-1/take');
+    ui.draw();
+    ui.draw();
+    expect(ui.app.paused).toBe(false);
+    expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Tent);
+    ui.dispose();
+  });
+});
+
+describe('a building set chosen', () => {
+  it('opens the build menu on the page that holds its buildings', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!,
+      camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(odin.position), 0, 0);
+    camp.village = 0;
+    camp.progress = 1;
+    town.placed.push(camp);
+    choosePerk(town, 'set:stores');
+    // Water & storage, the fourth group.
+    expect(setBuildPage(town, 'stores')).toEqual({ page: 4, tool: null });
+  });
+});

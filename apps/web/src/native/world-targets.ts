@@ -1,4 +1,4 @@
-import { heldInHand } from '../../../../packages/engine/src/odin-stock';
+import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { placeNameOn, thoughtName } from '../../../../packages/engine/src/thought-names';
 import { harvestName, harvestProduct } from '../../../../packages/engine/src/harvest-material';
@@ -86,7 +86,8 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
       const monster = town.creature(ref.id);
       if (monster) {
         const kind = thoughtName(town.map().dungeons(), monster);
-        name = monster.giant() && !monster.angry ? kind : `${kind} · Level ${monster.level}`;
+        // Monsters grow by number and rank, never by level, so none is shown.
+        name = kind;
       }
       break;
     }

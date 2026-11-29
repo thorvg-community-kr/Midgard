@@ -1,5 +1,5 @@
 // Semantic translation of road_graph.cpp, including deterministic bucket traversal and tie order.
-import { Point, point, distance, lerp } from './geometry';
+import { Point, distance, lerp } from './geometry';
 import { clamp, f32 } from './numeric';
 import { RoadSegment } from './road-network';
 import { PairMinHeap } from './priority-queue';
@@ -147,7 +147,6 @@ export class RoadGraph {
                 best = { a, b: link.to, point: on, distance: distance(on, p) };
         }
     } return best; }
-    nearest(p: Point): Point { return this.empty() ? p : this.snap(p).point; }
     route(from: Point, to: Point): Point[] { if (this.empty())
         return []; const start = this.snap(from), goal = this.snap(to); if (start.a === goal.a && start.b === goal.b || start.a === goal.b && start.b === goal.a)
         return [from, start.point, goal.point, to]; const cost = new Float32Array(this.points.length).fill(infinite), previous = new Int32Array(this.points.length).fill(-1), open = new PairMinHeap(); for (const n of [start.a, start.b]) {

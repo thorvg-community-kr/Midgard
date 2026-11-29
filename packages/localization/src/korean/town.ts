@@ -40,26 +40,10 @@ export const townPhrases: Phrases = {
   'No such road': '없는 길입니다',
 
   // town-construction: fields and demolition
-  'Click to outline a field': '클릭해서 밭의 윤곽을 그리세요',
-  'Drag an area for the farm': '농장이 들어설 구역을 드래그하세요',
-  'Drag an area for the pasture': '우리가 들어설 구역을 드래그하세요',
   'Too many corners in the pasture': '우리의 모서리가 너무 많습니다',
-  'Too small for a shelter and pasture': '축사와 우리가 들어가기에 너무 작습니다',
-  'No corner has room for the shelter': '모서리에 축사가 들어설 자리가 없습니다',
-  'At most {0} acres per pasture': '우리 하나는 최대 {0}에이커입니다',
   'Pasture in the way': '동물 우리가 가로막고 있습니다',
-  'The pasture gate is unreachable': '우리 입구로 가는 길이 없습니다',
-  'Too small for a farmhouse and a field': '농가와 밭이 들어가기에 너무 작습니다',
-  'No corner has room for the farmhouse': '모서리에 농가가 들어설 자리가 없습니다',
-  'Too large for one farmhouse to work': '농가 하나가 돌보기에 너무 큽니다',
-  'The outline crosses itself': '윤곽선이 서로 겹칩니다',
-  'Too small': '너무 작습니다',
-  'At most {0} acres per field': '밭 하나는 최대 {0}에이커입니다',
   'Not arable': '경작할 수 없는 땅',
-  'Too dry for crops': '작물을 기르기에 너무 건조합니다',
-  'Too cold for crops': '작물을 기르기에 너무 춥습니다',
   'Road in the way': '길이 가로막고 있습니다',
-  'Needs a farmhouse close by': '가까이에 농가가 필요합니다',
   'This building belongs to a neutral settlement': '중립 정착지의 건물입니다',
   'The seat of the settlement stays': '정착지의 본거지는 철거할 수 없습니다',
   'This field belongs to a neutral settlement': '중립 정착지의 밭입니다',
@@ -86,21 +70,6 @@ export const townPhrases: Phrases = {
   'This altar belongs to another settlement.': '다른 정착지의 제단입니다.',
   'Complete a camp for this altar.': '이 제단이 속한 캠프를 완성하세요.',
   'Waiting for a home.': '빈집을 기다리는 중입니다.',
-  'The altar is in use.': '제단을 사용 중입니다.',
-  'No free beds here.': '이곳에 빈 침대가 없습니다.',
-  'Need 4 food.': '식량 4가 필요합니다.',
-  'No settlers available here.': '이곳에 대기 중인 정착민이 없습니다.',
-  'Not enough supplies.': '물자가 부족합니다.',
-  'Guests cannot pray for a new resident.': '손님은 새 정착민을 위해 기도할 수 없습니다.',
-  'Choose an available resident of this settlement.': '이 정착지의 움직일 수 있는 정착민을 선택하세요.',
-  "Choose a resident who lives in this altar's settlement.": '이 제단이 있는 정착지의 정착민을 선택하세요.',
-  'Given breath at the altar of Odin.': '오딘의 제단에서 숨을 받았습니다.',
-  'Shaped from an offering at the altar of Ymir.': '오딘의 제단에서 숨을 받았습니다.',
-  'Called into the world by a prayer at the settlement altar.':
-    '정착지 제단의 기도에 응해 세상에 불려 왔습니다.',
-  '{0} is shaped by the offering and joins the settlement.':
-    '{0}: 공물에서 빚어져 정착지에 합류했습니다.',
-  '{0} appears at the altar and joins the settlement.': '{0}: 제단에 나타나 정착지에 합류했습니다.',
 
   // town-models: seasons
   Spring: '봄',
@@ -110,23 +79,19 @@ export const townPhrases: Phrases = {
 
   // town-economy
   'Camp #{0} needs food for winter': '캠프 #{0}에 겨울 식량이 부족합니다',
-  'Autumn ends with no harvest': '수확 없이 가을이 끝났습니다',
   'Harvest: +{0} food': '수확: 식량 +{0}',
-  'Harvest: +{0} food ({1} produced, {2} not stored)': '수확: 식량 +{0} (생산 {1}, 저장하지 못함 {2})',
   'Spring begins': '봄이 시작됩니다',
   'Spring of year {0} begins': '{0}년째 봄이 시작됩니다',
   'Summer begins': '여름이 시작됩니다',
   'Autumn begins': '가을이 시작됩니다',
   'Winter begins': '겨울이 시작됩니다',
   'The stores are full': '저장고가 가득 찼습니다',
-  '{0} bought their {1} for {2} gold': '{0}: 살던 {1} 구입 ({2} 골드)',
   'Needs food in store': '비축된 식량이 필요합니다',
   'Needs a market close by': '가까이에 시장이 필요합니다',
   'Needs {0} workers': '일꾼 {0}명이 필요합니다',
   'Needs {0} people': '정착민 {0}명이 필요합니다',
   'In a town of {0}, merges with 3 mature townhouses huddled beside it':
     '정착민 {0}명인 마을에서, 곁에 모인 다 자란 연립주택 3채와 합쳐집니다',
-  'Needs a full house ({0}/{1}) in a town of {2}': '정착민 {2}명인 마을에서 집이 가득 차야 합니다 ({0}/{1})',
   'Needs {0} gold from guests ({1} so far)': '손님 수입 {0} 골드 필요 (현재 {1})',
   'Needs {0} residents trained ({1} so far)': '훈련을 마친 정착민 {0}명이 필요합니다 (현재 {1}명)',
   'Needs clear ground around it to grow': '성장하려면 주변에 빈 땅이 필요합니다',
@@ -137,17 +102,9 @@ export const townPhrases: Phrases = {
   // town-encounters
   'A giant is slain (+{0} gold)': '거인을 처치했습니다 (+{0} 골드)',
   'A monster is slain (+{0} gold)': '몬스터를 처치했습니다 (+{0} 골드)',
-  'The raid is beaten off ({0} slain, +{1} gold)': '습격을 물리쳤습니다 ({0}마리 처치, +{1} 골드)',
 
   // town-equipment
-  'Select a controllable resident': '조작할 수 있는 정착민을 선택하세요',
   'A completed home camp is required': '완성된 소속 캠프가 필요합니다',
-  'Move closer to your settlement storage': '정착지 저장 시설에 더 가까이 이동하세요',
-  'This item cannot be crafted': '제작할 수 없는 아이템입니다',
-  'A completed matching workshop is required': '완성된 알맞은 작업장이 필요합니다',
-  'Use a workshop in this resident’s settlement': '이 정착민이 속한 정착지의 작업장을 이용하세요',
-  'Finish or cancel the current crafting order': '진행 중인 제작 명령을 끝내거나 취소하세요',
-  'The inventory is full': '소지품이 가득 찼습니다',
   'Not enough settlement materials': '정착지의 재료가 부족합니다',
   '{0} crafted {1}': '{0}: {1} 제작 완료',
   '{0} stopped making the {1}': '{0}: {1} 만들기를 그만두었습니다',
@@ -156,33 +113,13 @@ export const townPhrases: Phrases = {
 
   // town-hiring
   "Welcome new settlers at the altar.": "제단에서 새 정착민을 맞이하세요.",
-  'A close-combat profession that strikes hardest. Equip a crafted weapon for stronger attacks.':
-    '가장 강하게 공격하는 근접 전투 직업입니다. 제작한 무기를 장비하면 공격이 더 강해집니다.',
-  'A ranged-combat profession that strikes harder. Equip a crafted bow to attack from a distance.':
-    '더 강하게 공격하는 원거리 전투 직업입니다. 제작한 활을 장비하면 멀리서 공격합니다.',
-  'A rune-casting profession that strikes harder. Equip a crafted staff to attack from a distance.':
-    '더 강하게 공격하는 룬 마법 직업입니다. 제작한 지팡이를 장비하면 멀리서 공격합니다.',
-  'A sworn guardian who fights at close range. Monsters hit the cleric and nearby allies softer.':
-    '근거리에서 싸우는 서약의 수호자입니다. 몬스터가 성직자와 가까운 아군에게 주는 피해가 줄어듭니다.',
-  'A keeper of songs who fights at close range. Nearby allies strike harder.':
-    '근거리에서 싸우는 노래의 전승자입니다. 가까운 아군이 더 강하게 공격합니다.',
   'Complete a guild first.': '먼저 길드를 완성하세요.',
   'This guild belongs to another settlement.': '다른 정착지의 길드입니다.',
-  'Guests cannot train or become residents.': '손님은 훈련을 받거나 정착민이 될 수 없습니다.',
-  "Choose a resident who lives in this guild's settlement.": '이 길드가 있는 정착지의 정착민을 선택하세요.',
-  'This resident has already chosen a profession.': '이 정착민은 이미 직업을 골랐습니다.',
-  'Choose a guild profession.': '길드 직업을 선택하세요.',
-  'Need 12 gold for the professional oath.': '직업 서약에 12 골드가 필요합니다.',
-  'Need 4 food for the training supplies.': '훈련 보급품으로 식량 4가 필요합니다.',
-  '{0} has taken the oath of a {1}.': '{0}: {1}의 서약을 맺었습니다.',
 
   // town-monsters
   'A horde pours out of {0}!': '{0}에서 몬스터 무리가 쏟아져 나옵니다!',
-  'Great brutes from {0} march on the settlement!': '{0}에서 나온 거대한 괴수들이 정착지로 진군합니다!',
   'Raiders close in from {0} and {1}!': '습격대가 두 곳에서 조여 옵니다: {0}, {1}!',
   'Monsters from {0} raid the settlement!': '{0}에서 나온 몬스터들이 정착지를 습격합니다!',
-  'Select residents to send': '보낼 정착민을 선택하세요',
-  '{0} set out for floor {1} beyond {2}': '{0}명이 {2} 너머 {1}층으로 출발합니다',
   '{0} was killed by a provoked giant': '{0}: 성난 거인에게 죽었습니다',
   '{0} was killed by monsters': '{0}: 몬스터에게 죽었습니다',
   '{0} was killed': '{0}: 죽었습니다',
@@ -195,55 +132,23 @@ export const townPhrases: Phrases = {
 
   // town-people
   '{0} moves on': '{0}: 다음 여정을 떠납니다',
-  '{0} leaves, unhappy': '{0}: 불만을 품고 떠납니다',
 
   // town-realm: expedition reasons
   'No known dungeon there': '그곳에 알려진 던전이 없습니다',
   'A neutral giant dwelling': '중립 거인의 거처',
-  'This floor is already cleared': '이미 정리한 층입니다',
-  'Clear the floor above first': '먼저 위층을 정리하세요',
-  'A party is already beyond another gate': '다른 관문 너머에 이미 파티가 있습니다',
-  'Another party is on its way to a gate': '다른 파티가 관문으로 가는 중입니다',
   'This map has no open sea for the world beyond': '이 지도에는 너머의 세계가 자리할 넓은 바다가 없습니다',
   'No party is beyond a gate': '관문 너머에 파티가 없습니다',
   'The party is fighting': '파티가 전투 중입니다',
-  'Gather the whole party at the way home': '파티 전원을 귀환로에 모으세요',
-  'The party is fighting (portal recall needs {0} mana)':
-    '파티가 전투 중입니다 (포털 소환에는 마나 {0} 필요)',
-  'Gather the whole party at the way home (portal recall needs {0} mana)':
-    '파티 전원을 귀환로에 모으세요 (포털 소환에는 마나 {0} 필요)',
 
   // town-realm: notices
   'The way home': '귀환로',
-  '{0} more step through {1} to join the party': '{0}명이 {1} 너머로 건너가 파티에 합류합니다',
   'The party steps through {0} into {1} (floor {2} of {3})':
     '파티가 {0} 너머로 건너갑니다: {1} ({3}층 중 {2}층)',
-  'The portal pulls the party home for {0}': '포털이 파티를 불러들였습니다 (소모: {0})',
-  'The party returns from {0} empty-handed': '파티가 {0}에서 빈손으로 귀환했습니다',
-  'The party returns from {0} with {1}': '파티가 {0}에서 귀환했습니다. 획득: {1}',
-  'The party withdraws from {0} empty-handed': '파티가 {0}에서 빈손으로 철수했습니다',
-  'The party withdraws from {0} with {1}': '파티가 {0}에서 철수했습니다. 획득: {1}',
-  'No one returned from {0}': '{0}에서 아무도 돌아오지 못했습니다',
-  '{0}: the guardian of floor {1} has fallen': '{0}: {1}층의 수호자가 쓰러졌습니다',
 
   // town-realm: reward panel
   'Floor {0} cleared': '{0}층 정리 완료',
-  'Every survivor gains {0} levels.': '생존자 전원의 레벨이 {0} 오릅니다.',
-  'Floor {0} of {1} is now open.': '{1}의 {0}층이 열렸습니다.',
-  'Hoard: {0}.': '전리품: {0}.',
-
-  // town-residents: guest arrivals
-  '{0}, a traveller, arrives': '{0}: 여행자가 도착했습니다',
-  '{0}, a traveller, arrives through the portal': '{0}: 여행자가 포털을 통해 도착했습니다',
-  '{0}, a bard, arrives to play at the tavern': '{0}: 음유시인이 선술집에서 연주하러 도착했습니다',
-  '{0}, a bard, arrives through the portal to play at the tavern':
-    '{0}: 음유시인이 선술집에서 연주하러 포털을 통해 도착했습니다',
-  '{0}, an adventurer ({1}), arrives': '{0}: 모험가({1})가 도착했습니다',
-  '{0}, an adventurer ({1}), arrives through the portal': '{0}: 모험가({1})가 포털을 통해 도착했습니다',
 
   // town-tick
-  '{0} starved to death': '{0}: 굶어 죽었습니다',
-  '{0} died of the cold': '{0}: 얼어 죽었습니다',
   '{0} is repaired': '{0} 수리 완료',
   '{0} is finished': '{0} 건설 완료',
   'A road is mended': '길을 보수했습니다',
@@ -256,16 +161,11 @@ export const townPhrases: Phrases = {
   '{0} fell while hunting': '{0}: 사냥 중에 쓰러졌습니다',
   // Station levels and upgrades
   "{0} raised the {1} to level {2}": "{0}: {1}을(를) {2}단계로 올렸습니다",
-  "{0} upgraded the {1} to the {2}": "{0}: {1}을(를) {2}(으)로 업그레이드했습니다",
   "{0} level {1}": "{0} {1}단계",
   "workbench": "작업대",
   "smithy": "대장간",
   "Needs a level {0} {1}": "{0}단계 {1} 필요",
   "Build a smithy first": "먼저 대장간을 지으세요",
-  "Made by upgrading a {0}": "{0}을(를) 업그레이드해서 만듭니다",
   "Needs level {0}": "레벨 {0} 필요",
-  "Already at the highest level": "이미 가장 높은 단계입니다",
-  "Someone is already upgrading it": "이미 누군가 업그레이드하고 있습니다",
-  "The {0} takes both hands": "{0}은(는) 두 손으로 듭니다",
   "Blocks a door": "문을 막습니다",
 };

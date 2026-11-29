@@ -1,77 +1,38 @@
 // Native soundscape timing with recorded environmental reactions.
-import { type GameSpeechApp, speakerState } from './game-speech';
-import { distance, unproject } from '../../../../packages/engine/src/geometry';
+import type { Point } from '../../../../packages/engine/src/geometry';
+import type { GameAppState } from './game-app-state';
 import { f32 as f, clamp, hash01 } from '../../../../packages/engine/src/numeric';
 import { Weather } from '../../../../packages/engine/src/climate';
-import { Thunderstorm, type Strike } from '../../../../packages/engine/src/thunderstorm';
+import { Thunderstorm } from '../../../../packages/engine/src/thunderstorm';
 import { Town } from '../../../../packages/engine/src/town';
 import { AnimalKind, type Monster } from '../../../../packages/engine/src/person';
-import { updateWeatherReactions } from './weather-reactions';
-import { sproutAlarm, sproutSounds } from './sprout-sound';
-import { odinSkillSounds } from './odin-skill-sound';
-import { stockSounds } from './stock-sound';
-import { isSprout } from '../../../../packages/engine/src/sprouts';
-import { realmMusic, realmMusicPlaying } from './realm-music';
-import { bardLyre } from './bard-lyre';
+import { sproutSounds } from './sprout-sound';
 import { thorThunder } from './god-sounds';
 import { thunderFactor } from '../../../../packages/engine/src/thor-visit';
 import {
   Cue,
   Sound,
-  VoiceLine,
-  voiceSeed,
   Moment,
   MusicDirector,
 } from '../../../../packages/native-audio/src';
-export interface GameSoundApp extends GameSpeechApp {
+export interface GameSoundApp extends GameAppState {
   director: MusicDirector;
   storm: Thunderstorm;
+  toScreen(at: Point): Point;
+  spatial(cue: Cue, at: Point): Sound;
   gameSpeed(): number;
   cue(cue: Cue): void;
-  sayLine(id: number, line: VoiceLine): boolean;
   playMoment(moment: Moment, seconds: number): void;
 }
-export function sayLine(this: GameSoundApp, id: number, line: VoiceLine): boolean {
-  const person = this.town.person(id);
-  // A tree child never speaks in a resident's voice: its own small lines are `sprout-sound.ts`.
-  return !!person && !isSprout(person) && speakerState(this, id).speech.say(line, Math.max(0, this.last), voiceSeed(person.look, person.id));
-}
 export function playMoment(this: GameSoundApp, moment: Moment, seconds: number): void {
-  if (realmMusicPlaying(this)) return;
   const track = this.director.moment(moment, seconds);
   if (!track) return;
   const tune = new Sound(Cue.Music);
   tune.track = track;
   this.cues.push(tune);
 }
-export function raiseAlarm(this: GameSoundApp, seconds: number): void {
-  this.playMoment(Moment.Battle, seconds);
-  let crier = this.scenePick;
-  if (crier < 0) {
-    const middle = unproject(this.camera.x, this.camera.y);
-    let best = f(1e9);
-    for (const person of this.town.people()) {
-      const gap = distance(person.position, middle);
-      if (person.visibility() > f(0.05) && gap < best && this.renderer.visible(person.position)) {
-        best = gap;
-        crier = person.id;
-      }
-    }
-  }
-  if (crier >= 0) this.sayLine(crier, VoiceLine.Alarm);
-  sproutAlarm(this, seconds);
-}
-export function grunt(this: GameSoundApp, id: number): void {
-  if (this.speakers.get(id)?.speech.playing(this.last)) return;
-  this.sayLine(id, VoiceLine.Hut);
-}
 export function soundscape(this: GameSoundApp, seconds: number): void {
-  odinSkillSounds(this, seconds);
-  stockSounds(this, seconds);
   sproutSounds(this, seconds);
-  realmMusic(this);
-  // Beyond a gate the world's loop holds the music: the lyre would sit in another key.
-  bardLyre(this, realmMusicPlaying(this));
   const sky = this.town.climate(),
     dark = sky.night > f(0.5),
     roll = (salt: number) => hash01(this.town.map().seed(), Math.trunc(seconds * 10), salt, 0x4a7e);
@@ -146,13 +107,11 @@ export function soundscape(this: GameSoundApp, seconds: number): void {
       ++animalHeard;
     }
   }
-  let emittedStrike: Strike | undefined;
   if (this.gameSpeed() > 0) {
     const day = BigInt(Math.trunc(this.town.clock() / Town.secondsPerDay)),
       activity = f(Thunderstorm.activity(this.town.map().seed(), day) * thunderFactor(this.town)),
       strike = this.storm.update(seconds, sky.weather, sky.intensity, activity);
     if (strike) {
-      emittedStrike = strike;
       this.renderer.lightning(strike);
       const loudness = [f(0.9), f(0.75), f(0.55), f(0.4)],
         thunder = new Sound(
@@ -165,6 +124,5 @@ export function soundscape(this: GameSoundApp, seconds: number): void {
     }
     this.cues.push(...thorThunder(this.town, (at) => this.renderer.visible(at), (cue, at) => this.spatial(cue, at)));
   }
-  updateWeatherReactions(this, seconds, emittedStrike);
   this.soundscaping = true;
 }

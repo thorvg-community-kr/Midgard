@@ -15,7 +15,7 @@ export const standIn = { health: 1 / 3, blow: 1 / 3 };
 
 /** A settlement with a finished camp and nothing else: on a plain small map, or with Odin on the founding shore. */
 export function settlement(seed = 5, size = 96, shore = false) {
-  const town = shore ? newOdinTown(seed) : new Town(seed, size, false),
+  const town = shore ? newOdinTown(seed) : new Town(seed, size),
     camp = new Building(0, Structure.Camp, town.grid.nearestWalkable(add(town.map().camp(), point(shore ? 3 : 0, 0))), 0, 0);
   camp.village = 0;
   town.placed.push(camp);

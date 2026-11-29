@@ -283,7 +283,7 @@ try {
     loop.game.town.beasts = loop.game.town.beasts.filter(m => m.id !== loop.trainingTarget);
 
     // The cleric's Mend would get the warrior up at once; leave the rescue to the player.
-    loop.game.town.setAbilityAuto([cleric.id], false);
+    loop.game.town.setSkillAuto([cleric.id], 0, false);
     loop.game.town.strikeDown(warrior, 'Killed by the guardian');
   });
   await frames(2);

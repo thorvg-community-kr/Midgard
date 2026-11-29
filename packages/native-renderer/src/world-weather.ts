@@ -382,5 +382,7 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
     f(s.view.y - f(f(s.viewHeight / 2) / s.view.zoom)),
     windX,
     windY,
+    f(s.viewWidth / s.view.zoom),
+    f(s.viewHeight / s.view.zoom),
   );
 }

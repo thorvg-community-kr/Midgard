@@ -1,8 +1,7 @@
 import { dungeonAttackProblem, targetedDungeon } from '../../../../packages/engine/src/dungeon-siege';
 import { equippedItem } from '../../../../packages/engine/src/equipment';
 import { canControl } from '../../../../packages/engine/src/faction';
-import { Activity } from '../../../../packages/engine/src/person';
-import { skillOfCalling } from '../../../../packages/engine/src/skill-catalog';
+import { isFighterType } from '../../../../packages/engine/src/unit-types';
 import type { Town } from '../../../../packages/engine/src/town';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import type { GameAppState } from './game-app-state';
@@ -13,10 +12,10 @@ type AttackApp = Pick<GameAppState, 'town' | 'status' | 'cues'>;
 function settlementAttackers(town: Town, gate: number): number[][] {
   const fighters: number[] = [], settlers: number[] = [];
   for (const p of town.people()) {
-    if (!canControl(p, town.controlFaction) || p.woundDays > 0 || p.activity === Activity.Expedition || town.inRealm(p.position)) continue;
+    if (!canControl(p, town.controlFaction)) continue;
     const target = targetedDungeon(p);
     if (target >= 0 && target !== gate) continue;
-    if (skillOfCalling(p.calling, 0) || equippedItem(p, 'weapon')?.category === 'weapon') fighters.push(p.id);
+    if (isFighterType(p) || equippedItem(p, 'weapon')?.category === 'weapon') fighters.push(p.id);
     else settlers.push(p.id);
   }
   return [fighters, settlers];

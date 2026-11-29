@@ -1,11 +1,10 @@
 import { placeName } from './thought-names';
-import { firstPeopleDeed, odinOf } from './odin-identity';
+import { odinOf } from './odin-identity';
 import { sproutRules } from './sprout-rules';
 import { purifyDungeon } from './purified-land';
 import type { TownState } from './town-state';
-import { Activity, Calling, experienceForLevels, Monster, Person } from './person';
-import { huntsWildlife } from './wildlife';
-import { canControl, isPlayerResident } from './faction';
+import { Activity, Monster, Person } from './person';
+import { canControl } from './faction';
 import { gateCenter, gateOrder, raidSeat } from './gate-progression';
 import { gateSealed, sealable, sealFloors, sealProgress } from './gate-seals';
 import { noteSpray } from './world-tree-bough';
@@ -14,12 +13,15 @@ import { pastureOutline } from './pasture-geometry';
 import { f32 } from './numeric';
 import { CombatCue, MonsterRank } from './combat-events';
 import { rankMonster, rankRules } from './monster-ranks';
-import { breedOf, monsterEntrance, monsterBite, reachOf, shoots, type BiteTown } from './town-monsters';
+import { lairBreed, monsterEntrance, monsterBite, reachOf, shoots, type BiteTown } from './town-monsters';
 import { worldHoard } from './realm-layout';
-import { StrikeKind } from './skill-catalog';
+import { StrikeKind } from './strike-kind';
 import { type Resources } from './building-catalog';
 import { World } from './world-types';
 import { besieged } from './raid-progression';
+import { atWallPlace, wallPlace } from './fighter-ring';
+import { isSprout } from './sprouts';
+import { beginSwing, swingRules } from './swing';
 
 export interface DungeonSiege {
   health: number;
@@ -189,8 +191,22 @@ export function attackDungeon(town: AttackTown, p: Person, gate: number, dt: num
     return;
   }
   p.activity = Activity.Fighting;
-  const site = town.world.dungeons()[gate], at = p.goal;
-  const wall = new Footprint(gateCenter(site), 1).closestPoint(p.position);
+  const site = town.world.dungeons()[gate], square = new Footprint(gateCenter(site), 1);
+  // A tree child takes its own place round the stones (`fighter-ring.ts`), so that a band does not stand in a heap.
+  const own = !p.inside && isSprout(p) && distance(p.position, square.center) < 6
+    ? wallPlace(town, p, gate, square, reachOf(p), shoots(p), (q) => targetedDungeon(q) === gate) : null;
+  if (own && !atWallPlace(town, p, gate)) {
+    if (town.grid.clear(p.position, own.at, Infinity, true)) p.path = [own.at];
+    else if (!p.path.length && !town.walkTo(p, own.at)) return;
+    town.walk(p, dt);
+    return;
+  }
+  const at = own?.at ?? p.goal;
+  const wall = square.closestPoint(p.position);
+  if (own && !own.strikes) {
+    p.path = [];
+    return;
+  }
   if (p.inside || distance(p.position, wall) > reachOf(p)) {
     if (!p.path.length && !town.walkTo(p, at)) return;
     town.walk(p, dt);
@@ -199,9 +215,18 @@ export function attackDungeon(town: AttackTown, p: Person, gate: number, dt: num
   }
   p.path = [];
   if (town.time < p.ready) return town.engage(p);
-  p.ready = town.time + 1;
+  town.engage(p);
+  beginSwing(town, p, { gate }, shoots(p));
+}
+/** A swing at a hostile place's stones lands on its contact if they are still within reach (`swing.ts`). */
+export function landOnDungeon(town: AttackTown, p: Person, gate: number): boolean {
+  const site = town.world.dungeons()[gate];
+  if (!site || dungeonAttackProblem(town, gate)) return false;
+  const wall = new Footprint(gateCenter(site), 1).closestPoint(p.position);
+  if (distance(p.position, wall) > reachOf(p) + swingRules.margin) return false;
   p.swingAt = town.time;
   strikeDungeon(town, p, gate, town.blowStrength(p), wall, shoots(p));
+  return true;
 }
 /** One blow of `damage` on a hostile dungeon's structure at `wall`: its waves and its collapse follow from it. */
 export function strikeDungeon(town: AttackTown, p: Person, gate: number, damage: number, wall: Point, ranged: boolean, strike = StrikeKind.Single): void {
@@ -231,7 +256,7 @@ function prepareDefender(town: TownState, monster: Monster, rank: MonsterRank, c
     monster.level = tier;
     monster.health = f32(power * (guardian ? horde! * siegeHordes.guardian.healthPerChild : (make as typeof siegeHordes.brute).health));
     // The same harm a second whatever the breed's bite and pause.
-    const breed = breedOf(town.world.dungeons()[monster.lair].kind);
+    const breed = lairBreed(town.world, monster);
     monster.strength = f32(power * make.bite * breed.pause / breed.bite);
     return rankMonster(monster, rank, false);
   }
@@ -240,7 +265,7 @@ function prepareDefender(town: TownState, monster: Monster, rank: MonsterRank, c
   const bite = guardian ? 0.035 + level * 0.013 : (brute ? 0.026 : 0.010) * (1 + level * 0.08);
   const guardianHealth = partySize * (64 + level * 3.2) * (1 + (tier - 1) * 0.08);
   monster.health = f32(power * (guardian ? Math.round(guardianHealth) : brute ? 8 + 1.3 * level : 1.8 + 0.07 * level));
-  monster.strength = f32(power * bite / breedOf(town.world.dungeons()[monster.lair].kind).bite);
+  monster.strength = f32(power * bite / lairBreed(town.world, monster).bite);
   return rankMonster(monster, rank, false);
 }
 /** Earlier outdoor sieges used distance alone. Carry damage already dealt into the fixed campaign tiers. */
@@ -293,18 +318,6 @@ function summon(town: TownState, gate: number, siege: DungeonSiege, challenge: D
   }
   ++town.changes;
 }
-/** The collapse turns its attackers' orders into an attack-move to the breach. */
-function helpsSeal(town: TownState, p: Person, mouth: Point, summonedAt: number): boolean {
-  if (p.downedAt >= 0 || p.activity === Activity.Tending || p.task === Activity.Tending) return true;
-  if (huntsWildlife(p, town.animals)) return false;
-  if (p.activity === Activity.Fighting) return true;
-  if (p.task === Activity.Moving && p.aggressive && distance(p.goal, mouth) <= siegeRules.blastRadius) return true;
-  // Between blows, guards hold the position and bards and clerics support the party from behind it.
-  if (p.activity !== Activity.Holding && p.activity !== Activity.Idle && p.activity !== Activity.Guarding) return false;
-  // Weapon and skill cooldowns survive a save if their last target fell before the seal was resolved.
-  return p.holding || p.activity === Activity.Guarding || p.calling === Calling.Bard || p.calling === Calling.Cleric ||
-    p.ready > summonedAt || p.abilityReadyAt > summonedAt || p.abilityReadyAt2 > summonedAt;
-}
 function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   const site = town.world.dungeons()[gate], world = town.world.destination(site);
   while (town.depth.length <= gate) town.depth.push(0);
@@ -318,16 +331,9 @@ function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   const village = town.villages.some(v => v.camp === siege.village) ? siege.village : raidSeat(town, gate)?.id ?? -1;
   town.credit(hoard, village);
   town.changeRenown(village, 15);
-  const at = monsterEntrance(site);
-  const { level } = dungeonChallenge(town, gate);
   // Among the tree-born only Odin learns, and a place purified is a large step for him wherever he stands.
-  const odin = odinOf(town), flat = !!odin && !town.told.includes(firstPeopleDeed);
-  if (flat) town.rewardExperience(odin!, experienceForLevels(odin!.level, sproutRules.purifiedLevels) - odin!.experience, true);
-  else
-    for (const p of town.folk) {
-      if (!isPlayerResident(p) || p.inside || distance(p.position, at) > 12 || !helpsSeal(town, p, at, siege.summonAt)) continue;
-      town.rewardExperience(p, experienceForLevels(Math.min(p.level, level), 5), true);
-    }
+  const odin = odinOf(town);
+  if (odin) town.rewardExperience(odin, odin.experienceForLevels(odin.level, sproutRules.purifiedLevels) - odin.experience, true);
   const { sealed, total } = sealProgress(town);
   town.notify(`${placeName(town, gate)} purified (${sealed}/${total})`);
   town.notify(`The land around ${placeName(town, gate)} is purified.`);
@@ -363,7 +369,7 @@ export function guardianSlam(town: BiteTown, beast: Monster, prey?: Person): boo
   if (beast.windupUntil >= 0) {
     if (town.time >= beast.windupUntil) {
       if (prey && distance(prey.position, beast.position) <= rankRules.slamRadius)
-        monsterBite(town, beast, prey, breedOf(town.world.dungeons()[beast.lair].kind), rankRules.slamPower * siegeRules.slamPower, true);
+        monsterBite(town, beast, prey, lairBreed(town.world, beast), rankRules.slamPower * siegeRules.slamPower, true);
       town.emit(CombatCue.Slam, beast.position, { creature: beast.id, radius: rankRules.slamRadius });
       beast.windupUntil = -1;
       town.combatState.slamAt.set(beast.id, town.time + siegeRules.slamRecovery + rankRules.slamPause);

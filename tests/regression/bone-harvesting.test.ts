@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Product, Structure } from '../../packages/engine/src/building-catalog';
 import { heldAmount, packAmount } from '../../packages/engine/src/carried-resources';
-import { levelVariant } from '../../packages/engine/src/craft-stations';
-import { equippedItem, roadShovel } from '../../packages/engine/src/equipment';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { harvestProduct } from '../../packages/engine/src/harvest-material';
 import { boneBed, deposit, position } from '../../packages/engine/src/mining';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import { Town } from '../../packages/engine/src/town';
+import { Calling, Role } from '../../packages/engine/src/person';
 
 function reachableRibs(town: Town) {
   const map = town.map(), start = map.camp(), beds: number[] = [];
@@ -21,18 +20,6 @@ function reachableRibs(town: Town) {
   return beds.sort((a, b) => range(a) - range(b));
 }
 
-function placeBesideCamp(town: Town, kind: Structure) {
-  const camp = town.map().camp();
-  for (let radius = 2; radius <= 7; radius++)
-    for (let y = -radius; y <= radius; y++)
-      for (let x = -radius; x <= radius; x++) {
-        if (Math.max(Math.abs(x), Math.abs(y)) !== radius) continue;
-        if (!town.place(kind, point(camp.x + x, camp.y + y), 0)) continue;
-        town.completeConstruction();
-        return town.buildings().at(-1)!;
-      }
-  throw new Error('No legal plot for ' + Structure[kind]);
-}
 
 function advanceUntil(town: Town, condition: () => boolean) {
   for (let i = 0; i < 1200 && !condition(); i++) town.advance(0.1);
@@ -57,13 +44,15 @@ describe('bones from the land', () => {
       expect(harvestProduct(town.map(), cell % width, Math.floor(cell / width), true)).toBe(Product.Bones);
   });
 
-  it('mines loose ribs into a pack, makes a sword and shield and upgrades the worn blade in place', () => {
+  it('mines loose ribs into a pack and keeps them there through a save', () => {
     const town = new Town(5), map = town.map(), camp = map.camp();
-    town.titleAutoplay = true;
     expect(town.place(Structure.Camp, camp, 0)).toBe(true);
     town.completeConstruction();
-    expect(town.people().filter(roadShovel)).toHaveLength(1);
-    const [miner, other] = town.people();
+    const [miner, other] = [0, 1].map((dx) => {
+      const p = town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(point(camp.x + dx, camp.y + 3)));
+      town.folk.push(p);
+      return p;
+    });
     town.orderStop([miner.id, other.id]);
     const beds = reachableRibs(town);
     expect(beds.length).toBeGreaterThanOrEqual(3);
@@ -82,30 +71,8 @@ describe('bones from the land', () => {
       expect(town.orderMine([miner.id], cell)).toBe(false);
     }
     expect(town.stock().bones).toBe(0);
-    const saved = decodeTown(encodeTown(town), terrain => new Town(terrain, map.width(), false, true));
+    const saved = decodeTown(encodeTown(town), terrain => new Town(terrain, map.width(), true));
     expect(heldAmount(saved.person(miner.id)!, Product.Bones)).toBe(9);
     expect(reachableRibs(saved)).not.toContain(beds[0]);
-
-    const smith = placeBesideCamp(town, Structure.Weaponsmith);
-    Object.assign(town.stock(), { wood: 10, stone: 10 });
-    for (const [item, slot, left] of [['bone-sword', 'weapon', 6], ['bone-shield', 'offhand', 2]] as const) {
-      expect(town.orderCraft(miner.id, smith.id, item)).toBe(true);
-      advanceUntil(town, () => equippedItem(miner, slot)?.id === item);
-      expect(heldAmount(miner, Product.Bones)).toBe(left);
-    }
-    expect(town.stock().wood).toBe(8);
-    const swordSlot = miner.equipment.weapon;
-    expect(town.craftReason(other.id, smith.id, 'bone-spear')).toBe('Complete Training yard');
-    smith.variant = levelVariant(2);
-    miner.level = 3;
-    expect(town.orderCraft(miner.id, smith.id, 'flint-sword')).toBe(true);
-    advanceUntil(town, () => equippedItem(miner, 'weapon')?.id === 'flint-sword');
-    expect(miner.equipment.weapon).toBe(swordSlot);
-    placeBesideCamp(town, Structure.TrainingYard);
-    expect(town.orderCraft(miner.id, smith.id, 'bone-spear')).toBe(true);
-    advanceUntil(town, () => miner.inventory.some(stack => stack?.item === 'bone-spear'));
-    expect(heldAmount(miner, Product.Bones)).toBe(0);
-    const loaded = decodeTown(encodeTown(town), terrain => new Town(terrain, map.width(), false, true));
-    expect(equippedItem(loaded.person(miner.id)!, 'offhand')?.id).toBe('bone-shield');
   });
 });

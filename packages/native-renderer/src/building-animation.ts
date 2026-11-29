@@ -213,9 +213,9 @@ function animation(
     );
     const old = structuredClone(stage.model);
     orientModel(old, quarter, f32(half * 2));
-    buildingFaces(old, sinking, faces);
+    buildingFaces(old, sinking, faces, soilFloor);
   }
-  buildingFaces(model, rising, faces);
+  buildingFaces(model, rising, faces, soilFloor);
   const finalPose = result.frames;
   let times: number[] = [];
   if (still) {

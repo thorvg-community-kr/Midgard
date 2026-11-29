@@ -1,22 +1,22 @@
 import { Town } from './town';
 import { WorldMap } from './world-map';
-import { odinOf, firstPeopleDeed, odinPast } from './odin-identity';
-import { boughLeafNotice } from './world-tree-bough';
+import { odinOf, odinPast } from './odin-identity';
 import { Person, Role, Calling, Race, Activity } from './person';
 import { Headwear, Whiskers } from './person-appearance';
 import { appearanceOf } from './person-look';
 import { addInventory } from './equipment';
 import { distance, normalized, point, type Point } from './geometry';
 import { canControl } from './faction';
-import { clearStock, giveStartingKit } from './odin-stock';
 import { sproutRules } from './sprout-rules';
+import { screenPace } from './screen-pace';
+import { becomeTreeBorn } from './tree-born-conversion';
+import { actOnHisOwn, keepOdinOwnAct, noteOdinInput, trackOdin } from './odin-on-his-own';
 export { odinOf } from './odin-identity';
 
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
 export function newOdinTown(seed: number): Town {
-  const town = new Town(WorldMap.generate(seed, 176, 176, true), 176, false);
+  const town = new Town(WorldMap.generate(seed, 176, 176, true), 176);
   placeOdin(town, town.world.camp());
-  giveStartingKit(town);
   town.unfounded = true;
   return town;
 }
@@ -47,65 +47,57 @@ function placeOdin(town: Town, near: Point): Person {
   return town.folk[town.folk.length - 1];
 }
 /**
- * A town the player is in always has Odin. A save from before him gets him at its camp, or on the founding
- * shore when it has none; its people are already there, which marks it a game with residents and not a tree-born one.
+ * A town the player is in always has Odin and is a tree-born game. A save from before him gets him at its camp, or on
+ * the founding shore when it has none; residents a save or a map still holds become tree children where they stand.
  */
 export function ensureOdin(town: Town): Person | null {
-  const here = odinOf(town);
-  if (here || town.controlFaction !== 0) return here;
-  const odin = placeOdin(town, town.camp()?.threshold() ?? town.world.camp());
-  if (town.folk.some((p) => p !== odin && p.race !== Race.TreeBorn) && !town.told.includes(firstPeopleDeed))
-    town.told.push(firstPeopleDeed);
+  if (town.controlFaction !== 0) return odinOf(town);
+  const odin = odinOf(town) ?? placeOdin(town, town.camp()?.threshold() ?? town.world.camp());
+  becomeTreeBorn(town);
+  // A save from before his quicker curve may hold a level's worth or more: it is taken, and its choices wait.
+  odin?.settleLevel();
   ++town.changes;
   return odin;
 }
 
 export { odinPace } from './odin-pace';
-/**
- * Turns Odin's game into a game with residents: the two founders stand beside him (or at `at`) and the game is
- * marked. No play does this since the tree-born; the launches with residents and the tests of their rules do.
- */
-export function createFirstPeople(town: Town, at?: readonly [Point, Point]): boolean {
-  const odin = odinOf(town);
-  if (!odin || odin.health <= 0 || town.told.includes(firstPeopleDeed)) return false;
-  const besideOdin = (dx: number, dy: number) => {
-    const at = point(odin.position.x + dx, odin.position.y + dy);
-    return town.grid.clear(odin.position, at, Infinity, true) ? at : { ...odin.position };
-  };
-  // A game with residents has no stock: its people own their gear.
-  clearStock(town);
-  town.placeFounders(at ?? [besideOdin(-0.8, 0.45), besideOdin(0.85, 0.35)]);
-  town.told.push(firstPeopleDeed);
-  town.notify(boughLeafNotice);
-  ++town.changes;
-  return true;
-}
 /** A click on open ground: Odin walks there. */
 export function walkOdin(town: Town, at: Point): boolean {
   const p = odinOf(town);
+  noteOdinInput(town);
   town.odinDirection = undefined;
   town.giving = null;
   return !!p && town.grid.walkable(at) && town.moveOrder([p.id], at, false);
 }
-/** Held movement keys or a held pointer: Odin walks that way until they are released. */
-export function steerOdin(town: Town, direction: Point, held = !!(direction.x || direction.y)): void {
+/**
+ * Held movement keys, a held pointer or a joystick: Odin walks that way until they are released, at `push` of his
+ * pace (a joystick pushed part of the way; keys are a full push).
+ */
+export function steerOdin(town: Town, direction: Point, held = !!(direction.x || direction.y), push = 1): void {
   if (!held) {
     town.odinDirection = undefined;
+    town.odinPush = undefined;
     return;
   }
   const p = odinOf(town);
   if (!canControl(p, town.controlFaction)) return;
+  noteOdinInput(town);
   if (!town.odinDirection) {
     if (p.ordered || p.moving() || p.job >= 0 || p.clearing >= 0 || p.activity !== Activity.Idle) town.orderStop([p.id]);
     if (p.inside && !town.orderLeave([p.id])) return;
   }
   town.odinDirection = direction.x || direction.y ? normalized(direction) : point();
+  town.odinPush = push < 1 ? Math.max(0, push) : undefined;
 }
 
-/** The god's return, direct steering and standing still. An act he was given runs on the ordinary resident tick. */
+/**
+ * The god's return, direct steering, standing still and what he takes up on his own when the player leaves him be.
+ * An act he was given, or took up himself, runs on the ordinary resident tick.
+ */
 export function stepOdin(town: Town, p: Person, dt: number): boolean {
-  // Odin never chooses work: only the player moves him.
+  // Odin never works by the settlement's scheduler: the player moves him, or he acts on his own (`odin-on-his-own.ts`).
   p.autoMode = false;
+  trackOdin(town, p);
   p.holding = false;
   if (p.downedAt >= 0) {
     p.activity = Activity.Downed;
@@ -128,15 +120,17 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
     return true;
   }
   if (p.stressRecovery || p.inside || p.crossingDoorway()) return false;
+  keepOdinOwnAct(town, p);
   const d = town.odinDirection;
   if (d) {
     // Leaving a workplace first follows its doorway path. The keys take over outside.
     if (p.ordered || p.moving()) town.orderStop([p.id]);
     const at = p.position,
-      speed = town.walkingSpeed(p) * dt;
+      speed = town.walkingSpeed(p) * (town.odinPush ?? 1) * dt;
     p.activity = Activity.Idle;
     for (const step of [d, point(d.x, 0), point(0, d.y)]) {
-      const next = point(at.x + step.x * speed, at.y + step.y * speed);
+      const pace = speed * screenPace(step),
+        next = point(at.x + step.x * pace, at.y + step.y * pace);
       if (distance(at, next) > 0.0001 && town.grid.clear(at, next, Infinity, true)) {
         p.position = next;
         p.activity = Activity.Moving;
@@ -153,6 +147,7 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
       ![Activity.Idle, Activity.Holding, Activity.Moving, Activity.Fighting].includes(p.activity)
     )
       return false;
+    if (actOnHisOwn(town, p)) return false;
     // Standing, he strikes back at what comes into reach and never chases.
     p.activity = Activity.Idle;
     p.holding = true;

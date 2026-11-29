@@ -3,10 +3,8 @@ import { contains, Footprint, point, segmentDistance, type Outline, type Point }
 import { hash01, f32 as f } from './numeric';
 import { DungeonKind, Terrain, isWater, unsafeGround } from './world-types';
 import type { WorldMap } from './world-map';
-import { harvestTiming } from './work-timing';
 import { boneRelief, foundingBasinRadius, landShift } from './first-land';
-export const workSeconds = harvestTiming.duration,
-  collectSeconds = 0.65,
+export const collectSeconds = 0.65,
   stonePerRock = 3;
 export const position = (x: number, y: number): Point => point(f(x + f(0.5)), f(y + f(0.55)));
 export const size = (map: WorldMap, x: number, y: number): number =>

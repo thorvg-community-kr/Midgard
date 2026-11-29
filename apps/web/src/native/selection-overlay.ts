@@ -7,7 +7,7 @@ import type {
   WorldObjectRef,
   GroundSelectionMarker,
 } from '../../../../packages/native-renderer/src/world-picking-types';
-import { nameplateAnchor, nameplatePlace, paintWorldNameplate } from './world-nameplate';
+import { nameplatePlace, paintWorldNameplate } from './world-nameplate';
 import { guideSubject } from './game-guide';
 
 /** Ground feedback belongs beneath world objects; only nameplates are drawn in the HUD. */
@@ -40,11 +40,8 @@ export function objectSelectionOverlay(app: GameCommandApp): void {
     });
     if (!target) continue;
     const g = target.geometry,
-      dock = app.dockBounds,
-      anchor = nameplateAnchor(g),
-      center = anchor.x + anchor.w / 2,
-      // The name sits under the target, where no health bar or mark is; the bottom panel is its floor.
-      floor = dock && dock.h > 0 && center > dock.x - 90 && center < dock.x + dock.w + 90 ? dock.y : app.viewHeight,
+      // The name sits under the target, where no health bar or mark is; the foot of the screen is its floor.
+      floor = app.viewHeight,
       { bounds: r, below } = nameplatePlace(app.context, target.name, g, app.viewWidth, floor, 1.25),
       taken = () =>
         occupied.some(

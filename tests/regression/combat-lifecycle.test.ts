@@ -7,8 +7,6 @@ import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure } from '../../packages/engine/src/building-catalog';
 import { point, add, distance } from '../../packages/engine/src/geometry';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
-import { NeutralSettlement } from '../../packages/engine/src/neutral-state';
-import { neutralContext } from '../../packages/engine/src/neutral-context';
 import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
 function fixture() {
     const map = new WorldMap();
@@ -21,7 +19,7 @@ function fixture() {
     map.layer(Layer.Ridge).fill(-1);
     map.sites = [{ name: 'Raid source', kind: DungeonKind.Cave, origin: { x: 38, y: 38 }, discovered: true }];
     map.reveal(24, 24, 100);
-    const town = new Town(map, 48, false), camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
+    const town = new Town(map, 48), camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
     town.placed.push(camp);
     town.nextId = 1;
     town.migrateSettlements();
@@ -108,7 +106,8 @@ describe('combat completion and interrupted orders', () => {
                 const task = p.task, site = p.taskSite, goal = { ...p.goal }, foe = enemy(town, p);
                 town.advance(.1);
                 expect(p.activity, state(p)).toBe(Activity.Fighting);
-                step(town, .5);
+                // The blow lands on its contact and the swing plays to its end before the order is taken up again.
+                step(town, 1);
                 expect(foe.health).toBeLessThanOrEqual(0);
                 expect(p.task, state(p)).toBe(task);
                 expect(p.taskSite).toBe(site);
@@ -139,7 +138,7 @@ describe('combat completion and interrupted orders', () => {
         const { town, p } = fixture(), first = enemy(town, p, point(.25, 0)), last = enemy(town, p, point(-.5, 0)), r = road(town);
         town.setAuto(p.id, false);
         expect(town.orderAttack([p.id], first.id)).toBe(true);
-        town.advance(.1);
+        step(town, .6);
         expect(first.health).toBeLessThanOrEqual(0);
         expect(last.health).toBeGreaterThan(0);
         town.advance(.1);
@@ -172,7 +171,7 @@ describe('combat completion and interrupted orders', () => {
         expect(p.task).toBe(Activity.Roadwork);
         expect(p.taskSite).toBe(r.id);
     });
-    it('resumes a saved automatic construction approach when its combat target is already gone', () => {
+    it('resumes a saved automatic construction when its combat target is already gone', () => {
         const { town, p } = fixture(), site = new Building(town.nextId++, Structure.Tent, point(19, 16), 0, 0);
         site.progress = 0;
         site.village = 0;
@@ -182,9 +181,9 @@ describe('combat completion and interrupted orders', () => {
         const foe = enemy(town, p);
         town.advance(.1);
         expect(p.activity).toBe(Activity.Fighting);
-        expect(p.approachingOrder).toBe(true);
+        expect(p.task).toBe(Activity.Building);
         town.beasts = [];
-        const loaded = decodeTown(encodeTown(town), map => new Town(map, 48, false, true));
+        const loaded = decodeTown(encodeTown(town), map => new Town(map, 48, true));
         step(loaded, 15);
         expect(loaded.building(site.id)!.progress, state(loaded.person(p.id)!)).toBeGreaterThan(0);
     });
@@ -199,49 +198,9 @@ describe('combat completion and interrupted orders', () => {
         expect(p.path).toHaveLength(0);
         expect(p.foe).toBe(-1);
     });
-    it('resumes neutral construction through its own scoped defender context', () => {
-        const { town, p } = fixture();
-        p.faction = 1;
-        town.placed[0].faction = 1;
-        town.villages[0].faction = 1;
-        const settlement = new NeutralSettlement(1, p.id, { ...p.position });
-        settlement.camp = 0;
-        settlement.builder = p.id;
-        const site = new Building(town.nextId++, Structure.Tent, point(19, 16), 0, 0);
-        site.faction = 1;
-        site.village = 0;
-        site.progress = 0;
-        town.placed.push(site);
-        ++town.changes;
-        const ctx = neutralContext(town, settlement);
-        ctx.scheduleAutomatic(p);
-        const foe = enemy(town, p);
-        step(ctx, 15);
-        expect(foe.health).toBeLessThanOrEqual(0);
-        expect(site.progress, state(p)).toBeGreaterThan(0);
-        expect(p.faction).toBe(1);
-        expect(ctx.controlFaction).toBe(1);
-        expect(town.controlFaction).toBe(0);
-    });
-    it('lets an overwhelmed resident caught outdoors by a foe defend themselves instead of walking to bed', () => {
-        const { town, p } = fixture(), foe = enemy(town, p);
-        p.stressRecovery = true;
-        p.stress = .7;
-        p.activity = Activity.Sleeping;
-        expect(town.updateStress(p, .1)).toBe(false);
-        town.fight(p, .1);
-        expect(p.activity).toBe(Activity.Fighting);
-        expect(p.foe).toBe(foe.id);
-        expect(p.stressRecovery).toBe(true);
-        expect(p.stress).toBeCloseTo(.7, 5);
-    });
-    for (const guard of ['stress', 'foreign'] as const)
-        it(`rejects attack commands for a ${guard} resident`, () => {
+    it('rejects attack commands for a foreign resident', () => {
             const { town, p } = fixture(), foe = enemy(town, p);
-            if (guard === 'stress')
-                p.stressRecovery = true;
-            else
-                p.faction = 1;
+            p.faction = 1;
             expect(town.orderAttack([p.id], foe.id)).toBe(false);
             expect(p.task).toBe(Activity.Idle);
             const victim = new Person(1, 'Victim', Role.Resident, Calling.Settler, Race.Human, 0, point(16, 15));

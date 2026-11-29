@@ -7,7 +7,7 @@ import { buildWork, isSeat } from './building-catalog';
 import { isCraftStation, workEfficiency } from './equipment';
 import { Point, area, centroid, distance, point } from './geometry';
 import { TownState } from './town-state';
-import { beyondOrders, canControl } from './faction';
+import { canControl } from './faction';
 import { f32 } from './numeric';
 import { hammerContact } from './work-timing';
 import { waitingForAutoWork } from './automatic-work';
@@ -145,11 +145,9 @@ const free = (town: Town, p: Person): boolean =>
   p.autoMode &&
   !p.ordered &&
   p.task === Activity.Idle &&
-  p.clearing < 0 &&
-  p.craftItem === null &&
-  p.activity !== Activity.Sleeping;
+  p.clearing < 0;
 function enlist(town: Town, mark: ClearMark, p: Person): boolean {
-  if (!canControl(p, town.controlFaction) || beyondOrders(p)) return false;
+  if (!canControl(p, town.controlFaction)) return false;
   const spot = clearingSpot(town, mark, p);
   if (!spot) return false;
   const auto = p.autoMode;

@@ -7,15 +7,11 @@ import { Town } from '../../../../packages/engine/src/town';
 import { Traffic } from '../../../../packages/engine/src/traffic';
 import { Camera, project, point } from '../../../../packages/engine/src/geometry';
 import { copyNative } from '../../../../packages/engine/src/native-copy';
-import { PointerButton, drawsArea, toolStructure } from '../../../../packages/engine/src/game-tools';
+import { PointerButton, toolStructure } from '../../../../packages/engine/src/game-tools';
 import { Thunderstorm } from '../../../../packages/engine/src/thunderstorm';
 import { MusicDirector, type MusicLibrary } from '../../../../packages/native-audio/src/music-director';
 import { Context } from '../../../../packages/native-ui/src';
-import {
-  type CharacterEditor,
-  type MapEditor,
-  type BuildingEditor,
-} from '../../../../packages/native-editors/src';
+import { type MapEditor, type BuildingEditor } from '../../../../packages/native-editors/src';
 import * as input from './game-input';
 import * as commands from './game-commands';
 import * as ambience from './game-ambience';
@@ -24,14 +20,11 @@ import * as editors from './game-editors';
 import * as buildingEditors from './game-building-editor';
 import * as hud from './game-hud';
 import * as dock from './game-context-dock';
-import * as roster from './game-roster';
 import * as objectives from './game-objectives';
-import * as realmPanel from './game-realm-panel';
+import * as sagaBanner from './saga-banner';
 import * as skyHud from './game-sky-hud';
-import * as speech from './game-speech';
 import * as soundscape from './game-soundscape';
 import { refreshHoveredTarget } from './world-targets';
-import { openPrayer, closePrayer, handlePrayerEvent } from './game-prayer';
 import * as touch from './game-touch';
 const {
   pointerDown: rawDown,
@@ -41,10 +34,8 @@ const {
   cancel: rawCancel,
   ...inputMethods
 } = input;
-const { SpeakerState, speakerState: unusedSpeakerFactory, ...speechMethods } = speech;
 const { buildGroups: unusedBuildGroups, ...hudMethods } = hud;
 const methods = {
-  openPrayer, closePrayer, handlePrayerEvent,
   ...touch,
   ...inputMethods,
   ...commands,
@@ -54,11 +45,9 @@ const methods = {
   ...buildingEditors,
   ...hudMethods,
   ...dock,
-  ...roster,
   ...objectives,
-  ...realmPanel,
+  ...sagaBanner,
   ...skyHud,
-  ...speechMethods,
   ...soundscape,
 };
 type Bound<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
@@ -71,14 +60,11 @@ export interface GameAppServices extends EditorServices {
 export class GameApp extends GameAppState implements GameRuntime {
   declare renderer: RenderWorld;
   traffic: Traffic;
-  speakers = new Map<number, speech.SpeakerState>();
   director: MusicDirector;
   storm = new Thunderstorm();
   buildings: BuildingEditor | null = null;
   buildingClose = false;
-  editor: CharacterEditor | null = null;
   atlas: MapEditor | null = null;
-  editorDecision: boolean | null = null;
   mapDecision: boolean | null = null;
   readonly editorServices: EditorServices;
   constructor(
@@ -99,22 +85,22 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.camera = copyNative(source.camera);
       this.scenePick = source.scenePick;
       this.speed = source.speed;
-      this.paused = source.prayer?.previousPaused ?? source.paused;
+      this.paused = source.paused;
       this.workQueue = copyNative(source.workQueue);
       this.workSerial = source.workSerial;
       this.last = 0;
     } else {
       const focus = project(town.map().camp().x, town.map().camp().y);
       this.camera = town.map().giant()
-        ? new Camera(focus.x, Math.fround(focus.y - 207), Math.fround(0.7))
-        : new Camera(focus.x, focus.y, Math.fround(1.4));
+        ? new Camera(focus.x, Math.fround(focus.y - 207), Math.fround(GameAppState.minZoom))
+        : new Camera(focus.x, focus.y, Math.fround(Math.max(1.4, GameAppState.minZoom)));
     }
   }
   state(): Town {
     return this.town;
   }
   worldPresented(pixelRatio: number): boolean {
-    if (this.editor || this.atlas || this.buildings) {
+    if (this.atlas || this.buildings) {
       this.invalidatePresentation();
       return false;
     }
@@ -129,6 +115,10 @@ export class GameApp extends GameAppState implements GameRuntime {
   }
   view(): Camera {
     return this.camera;
+  }
+  /** Builds only the scenery of these tiles (null: the whole map), for a view that does not move. */
+  buildOnly(region: { x0: number; y0: number; x1: number; y1: number } | null): void {
+    this.renderer.buildOnly(region);
   }
   setView(camera: { x: number; y: number; zoom: number }): void {
     this.camera = new Camera(Math.fround(camera.x), Math.fround(camera.y), Math.fround(camera.zoom));
@@ -146,7 +136,7 @@ export class GameApp extends GameAppState implements GameRuntime {
   }
   /** The building a tool sets down under the cursor; a farm is drawn as an area instead. */
   toolStructure() {
-    return drawsArea(this.tool) ? undefined : toolStructure(this.tool);
+    return toolStructure(this.tool);
   }
   contextPanelBounds() {
     return this.dockBounds;
@@ -159,7 +149,7 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.atlas.pointerDown(this.context, point(x, y), button === PointerButton.Secondary);
       return;
     }
-    if (this.editor || this.buildings) {
+    if (this.buildings) {
       if (button === PointerButton.Primary) this.context.pointerDown(x, y);
       return;
     }
@@ -170,7 +160,7 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.atlas.pointerMove(this.context, point(x, y));
       return;
     }
-    if (this.editor || this.buildings) {
+    if (this.buildings) {
       this.context.pointerMove(x, y);
       return;
     }
@@ -181,7 +171,7 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.atlas.pointerUp(this.context, point(x, y), button === PointerButton.Secondary);
       return;
     }
-    if (this.editor || this.buildings) {
+    if (this.buildings) {
       if (button === PointerButton.Primary) this.context.pointerUp(x, y);
       return;
     }
@@ -192,7 +182,7 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.atlas.wheel(this.context, point(x, y), amount);
       return;
     }
-    if (this.editor || this.buildings) {
+    if (this.buildings) {
       this.context.pointerMove(x, y);
       this.context.wheel(amount);
       return;
@@ -208,10 +198,6 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.closeMapEditor(false);
       return;
     }
-    if (this.editor || this.buildings) {
-      this.closeCharacterEditor(false);
-      return;
-    }
     rawCancel.call(this);
   }
   fork(): GameApp {
@@ -219,8 +205,6 @@ export class GameApp extends GameAppState implements GameRuntime {
   }
   dispose(): void {
     this.context.dispose();
-    this.prayer?.adapter.dispose();
-    this.prayer = null;
     this.atlas?.dispose();
     this.buildings?.dispose();
     this.campResources.dispose();

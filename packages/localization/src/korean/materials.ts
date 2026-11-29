@@ -13,6 +13,8 @@ export const materialPhrases: Phrases = {
   Soil: '흙',
   Bone: '뼈',
   Fire: '불',
+  Campfire: '모닥불',
+  'A fire to gather round.': '둘러앉는 불.',
   'Red banner': '붉은 깃발',
   'Gold banner': '금빛 깃발',
   'Blue banner': '푸른 깃발',

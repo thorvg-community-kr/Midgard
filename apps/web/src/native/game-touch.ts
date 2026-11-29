@@ -1,4 +1,4 @@
-import { PointerButton, Tool, drawsArea, toolStructure } from '../../../../packages/engine/src/game-tools';
+import { PointerButton, Tool, toolStructure } from '../../../../packages/engine/src/game-tools';
 import { point, distance, project, unproject, type Point } from '../../../../packages/engine/src/geometry';
 import { clamp, f32 } from '../../../../packages/engine/src/numeric';
 import type { AppEvent } from './application-contracts';
@@ -19,7 +19,7 @@ export function moveTouchPlacement(this: TouchApp, screen: Point): void {
   this.cursor = { ...this.touchPlacement };
 }
 export function confirmTouchPlacement(this: TouchApp): void {
-  if (!this.touchMode || !this.touchPlacement || toolStructure(this.tool) === undefined || drawsArea(this.tool)) return;
+  if (!this.touchMode || !this.touchPlacement || toolStructure(this.tool) === undefined) return;
   this.cursor = { ...this.touchPlacement };
   this.press();
 }
@@ -50,7 +50,7 @@ export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
       this.camera.x = f32(this.camera.x - gesture.dx / this.camera.zoom);
       this.camera.y = f32(this.camera.y - gesture.dy / this.camera.zoom);
       this.zoomBy(gesture.scale, at);
-      // The placement reticle stays above the dock while the map moves beneath it.
+      // The placement reticle stays where it was on screen while the map moves beneath it.
       if (placement) moveTouchPlacement.call(this, placement);
       this.context.setPointerPosition(-1, -1);
     }
@@ -60,7 +60,7 @@ export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
     const ui = this.context.controlAt(at.x, at.y),
       mode = ui
         ? 'ui'
-        : this.tool === Tool.Road || drawsArea(this.tool)
+        : this.tool === Tool.Road
           ? 'draw'
           : toolStructure(this.tool) !== undefined
             ? 'place'

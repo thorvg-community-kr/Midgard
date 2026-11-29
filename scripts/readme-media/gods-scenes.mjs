@@ -1,18 +1,15 @@
-// Thor's visit and Jormungandr, as tests/regression/gods.browser.mjs sets them up: a small settlement that has an
-// altar and a fire to call him, Thor coming down in his bolt, his night hunt with the hammer, and the world serpent
-// rising round the land in a storm.
+// Thor's visit, as tests/regression/gods.browser.mjs sets it up: a small settlement that has an altar and a fire to
+// call him, Thor coming down in his bolt and his night hunt with the hammer.
 import { bootGame, recordGif, wants } from './capture-session.mjs';
 
 async function stageSettlement(page) {
   await page.evaluate(async () => {
-    const ring = await import('/packages/native-renderer/src/serpent-ring.ts'),
-      thor = await import('/packages/engine/src/thor-visit.ts'),
+    const thor = await import('/packages/engine/src/thor-visit.ts'),
       realm = await import('/packages/engine/src/realm-layout.ts');
     const { E, game } = media,
       town = game.town,
       map = town.map(),
       origin = map.camp();
-    media.ring = ring;
     media.copyNative = (await import('/packages/engine/src/native-copy.ts')).copyNative;
     media.thorRules = thor.thorRules;
     media.findRealmArea = realm.findRealmArea;
@@ -148,89 +145,6 @@ export async function captureGods(session) {
           },
         });
       }
-    } finally {
-      await page.context().close();
-    }
-  }
-  if (wants('jormungandr')) {
-    const page = await session.page(width, height);
-    try {
-      await bootGame(page, { width, height });
-      await stageSettlement(page);
-      const coil = await page.evaluate(() => {
-        const { E, game } = media,
-          t = game.town,
-          map = t.map(),
-          ring = media.ring;
-        media.hour(12);
-        const serpent = () => {
-          const area = t.realmArea ?? media.findRealmArea(map),
-            r = ring.serpentRing(map, area),
-            c = t.climate(),
-            spell = ring.weatherSpell(t.weather().snapshot().peak),
-            e = ring.serpentEmergence(map.seed(), c.weather, c.intensity, spell);
-          return r ? ring.serpentParts(r, map.seed(), spell).map((p) => ({ kind: ring.SerpentPartKind[p.kind], mid: ring.partMiddle(p, r), rise: ring.partRise(p, r, e, t.clock()) })) : [];
-        };
-        // A storm spell he rises in (named by the sky's peak strength).
-        for (let k = 0; k < 40; ++k) {
-          const intensity = 0.8 + k * 0.004;
-          t.weather().force(E.Weather.Storm, intensity);
-          if (ring.serpentEmergence(map.seed(), E.Weather.Storm, intensity, ring.weatherSpell(t.weather().snapshot().peak)) > 0.5) break;
-        }
-        t.changes++;
-        for (let s = 0; s < 30; s += 0.5) {
-          t.time += 0.5;
-          media.frame(0.5);
-        }
-        // The coil nearest the settlement, risen well up.
-        let best = null;
-        for (let i = 0; i < 400 && !best; ++i) {
-          const part = serpent()
-            .filter((p) => p.kind === 'Coil')
-            .sort((a, b) => Math.hypot(a.mid.x - media.origin.x, a.mid.y - media.origin.y) - Math.hypot(b.mid.x - media.origin.x, b.mid.y - media.origin.y))[0];
-          if (part && part.rise > 0.85) best = part;
-          else t.time += 0.5;
-        }
-        if (!best) throw Error('No coil rose');
-        // Back to a clear sea, then the storm comes on and he rises out of it.
-        media.view = { x: best.mid.x - 3.5, y: best.mid.y - 3.5 };
-        media.hour(12);
-        for (let s = 0; s < 30; s += 0.5) {
-          t.time += 0.5;
-          media.frame(0.5);
-        }
-        for (let k = 0; k < 40; ++k) {
-          const intensity = 0.8 + k * 0.004;
-          t.weather().force(E.Weather.Storm, intensity);
-          if (ring.serpentEmergence(map.seed(), E.Weather.Storm, intensity, ring.weatherSpell(t.weather().snapshot().peak)) > 0.5) break;
-        }
-        game.storm = new E.Thunderstorm(11);
-        game.selectPeople([]);
-        media.look(media.view, 1.1);
-        media.frames(2, 0.05);
-        media.quiet();
-        return best;
-      });
-      out.jormungandr = {
-        coil,
-        ...(await recordGif(page, 'jormungandr', {
-          count: 72,
-          fps: 12,
-          width: 720,
-          colors: 160,
-          step: ([i]) => {
-            // Two bolts of the storm show the body dark against the flash.
-            const k = Math.round(34 * media.rate),
-              l = Math.round(58 * media.rate);
-            if (i === k || i === l)
-              media.game.renderer.lightning({ reach: 1, at: media.now + 0.3 / media.rate - 0.04, delay: 0, brightness: 0.9, across: i === k ? 0.35 : 0.7, down: 0.4, seed: i });
-            media.town.time += 0.3 / media.rate;
-            media.look(media.view, 1.1);
-            media.frame(0.3 / media.rate);
-            media.quiet();
-          },
-        })),
-      };
     } finally {
       await page.context().close();
     }

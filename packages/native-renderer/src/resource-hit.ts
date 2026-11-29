@@ -4,10 +4,8 @@ import type { Town } from '../../engine/src/town';
 import * as mining from '../../engine/src/mining';
 import { treePosition } from '../../engine/src/world-map';
 import { SceneNode, identity, type Matrix } from './paint';
-import { inFront } from './combat-depth';
-import { constructionDust, dustSeconds, harvestDebris, type HarvestDebris } from './harvest-debris';
-import { registerDepth, standingRow } from './world-depth';
-import { buildingContact } from './work-motion';
+import { constructionDust, dustSeconds, harvestDebris } from './harvest-debris';
+import { standingRow } from './world-depth';
 import type { WorldRendererState } from './world-renderer-state';
 
 type ResourceKind = 'tree' | 'rock';
@@ -18,16 +16,10 @@ interface Resource {
   foot: Point;
   wind: Matrix;
 }
-interface Hit extends HarvestDebris {
-  at: number;
-  foot: Point;
-  row: number;
-}
 interface Reactions {
   town: Town;
   lastSerial: bigint;
   time: number;
-  hits: Map<bigint, Hit>;
   touched: Map<SceneNode, Resource>;
 }
 const resources = new WeakMap<SceneNode, Resource>(),
@@ -53,14 +45,13 @@ export function setResourceWind(paint: SceneNode, matrix: Matrix): void {
 
 export function hasResourceHits(state: WorldRendererState): boolean {
   const current = reactions.get(state);
-  return !!current && (current.hits.size > 0 || current.touched.size > 0);
+  return !!current && current.touched.size > 0;
 }
 
 export function resetResourceHits(state: WorldRendererState): void {
   const current = reactions.get(state);
   if (!current) return;
   for (const [paint, resource] of current.touched) paint.transform(resource.wind);
-  for (const hit of current.hits.values()) state.rows[hit.row]?.remove(hit.paint);
   reactions.delete(state);
 }
 
@@ -78,19 +69,13 @@ function bend(kind: ResourceKind, age: number): number {
   return (kind === 'tree' ? 0.065 : 0.05) * strike * settle * Math.cos(t * Math.PI * 2);
 }
 
-function addDebris(state: WorldRendererState, current: Reactions, event: TreeWorkEvent, foot: Point, row: number, debris: HarvestDebris): void {
-  registerDepth(debris.paint, inFront(foot), `resource-hit:${event.serial}`);
-  current.hits.set(event.serial, { ...debris, row, foot, at: event.at });
-  state.rows[row].add(debris.paint);
-}
-
 /** Only real contact events drive the response; the model and harvest cadence are untouched. */
 export function updateResourceHits(state: WorldRendererState, town: Town): void {
   const now = town.clock();
   let current = reactions.get(state);
   if (!current || current.town !== town || now < current.time) {
     resetResourceHits(state);
-    current = { town, time: now, lastSerial: -1n, hits: new Map(), touched: new Map() };
+    current = { town, time: now, lastSerial: -1n, touched: new Map() };
     reactions.set(state, current);
   }
   current.time = now;
@@ -107,7 +92,7 @@ export function updateResourceHits(state: WorldRendererState, town: Town): void 
     if (age < 0) continue;
     const fresh = event.serial > current.lastSerial;
     if (fresh) current.lastSerial = event.serial;
-    const showDebris = fresh && !state.reducedMotion && current.hits.size < 64;
+    const showDebris = fresh && !state.reducedMotion;
     if (wall || road) {
       if (!showDebris || age >= dustSeconds || !inView(state, event.worker)) continue;
       const foot = event.worker, row = standingRow(town, foot, state.rows.length);
@@ -115,10 +100,10 @@ export function updateResourceHits(state: WorldRendererState, town: Town): void 
       const figure = state.figures.get(event.person),
         side = figure?.facing ?? (wall && project(wall.x - foot.x, wall.y - foot.y).x < 0 ? -1 : 1),
         base = project(foot.x, foot.y),
-        grip = road ? { x: 8.1 * (figure ? -figure.parts.neck.y / 11 : 1), y: 0 }
-          : figure && !figure.striding ? buildingContact(figure.parts) : { x: 8, y: -6 },
+        // Odin's doll and a tree child's folk figure raise their dust at their side.
+        grip = road ? { x: 8.1, y: 0 } : { x: 8, y: -6 },
         at = { x: base.x + side * grip.x, y: base.y + grip.y };
-      addDebris(state, current, event, foot, row, constructionDust(at, side, map.seed(), event));
+      constructionDust(state, town, at, foot, side, event);
       continue;
     }
     const kind = event.kind === TreeWorkKind.Chop ? 'tree' : 'rock';
@@ -152,10 +137,7 @@ export function updateResourceHits(state: WorldRendererState, town: Town): void 
       if (!previous || previous.event.at <= event.at)
         poses.set(target.paint, { resource: target.resource, event, side });
     }
-    if (showDebris) {
-      const debris = harvestDebris(state, map, town.climate(), event, side, terminal, target?.resource.wind ?? identity);
-      if (age < debris.life) addDebris(state, current, event, foot, row, debris);
-    }
+    if (showDebris && age < 2) harvestDebris(state, town, town.climate(), event, side, terminal, target?.resource.wind ?? identity);
   }
   for (const [paint, pose] of poses) {
     const k = pose.side * bend(pose.resource.kind, now - pose.event.at),
@@ -173,16 +155,5 @@ export function updateResourceHits(state: WorldRendererState, town: Town): void 
       1,
     ]);
     current.touched.set(paint, pose.resource);
-  }
-  for (const [serial, hit] of current.hits) {
-    const age = now - hit.at;
-    if (age >= hit.life || state.reducedMotion) {
-      state.rows[hit.row]?.remove(hit.paint);
-      current.hits.delete(serial);
-    } else {
-      const alpha = inView(state, hit.foot) ? 255 : 0;
-      if (hit.paint.alpha !== alpha) hit.paint.opacity(alpha);
-      if (alpha) hit.draw(age);
-    }
   }
 }

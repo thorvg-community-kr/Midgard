@@ -1,11 +1,10 @@
 import type { TownState } from './town-state';
-import { StrikeKind } from './skill-catalog';
+import { StrikeKind } from './strike-kind';
 import type { Monster } from './person';
 import type { Building } from './town-models';
-import { Structure, isSeat } from './building-catalog';
+import { Structure } from './building-catalog';
 import { distance } from './geometry';
 import { f32 as f, lround } from './numeric';
-import { besieged, campTier, seatVolley, siegeRaids } from './raid-progression';
 import { Boon, boon, boonRules } from './gate-boons';
 import { towerVolley } from './progression-rules';
 import { creaturesNear } from './nearby-units';
@@ -40,23 +39,16 @@ function shoot(town: TownState, from: Building, mark: Monster, damage: number, p
     primary: true,
   });
 }
-/** Fortified seats and finished watchtowers answer a raid with arrows. */
+/**
+ * Finished watchtowers answer a raid with arrows. Only a building raised for defence shoots (the user, 2026-11-29: "Unless
+ * it is a defensive structure, do not have it attack"): the seat, bare camp or ringfort, never does.
+ */
 export function defendSettlement(this: TownState, _dt: number): void {
-  const might = boon(this, Boon.Bulwark) ? boonRules.bulwarkVolley : 1, siege = besieged(this);
+  const might = boon(this, Boon.Bulwark) ? boonRules.bulwarkVolley : 1;
   for (const post of this.placed) {
-    if (!post.built() || post.faction !== this.controlFaction) continue;
+    if (post.kind !== Structure.Watchtower || !post.built() || post.health <= 0 || post.faction !== this.controlFaction) continue;
     if (this.time < (this.volleyAt.get(post.id) ?? 0)) continue;
-    const tier = campTier(post.kind);
-    if (post.health <= 0) continue;
-    if (!tier && siege && isSeat(post.kind)) {
-      const mark = nearestFoe(this, post, siegeRaids.campVolley.reach);
-      if (mark) shoot(this, post, mark, f(siegeRaids.campVolley.damage * might), siegeRaids.campVolley.pause);
-    } else if (tier) {
-      const mark = nearestFoe(this, post, seatVolley.reach);
-      if (mark) shoot(this, post, mark, f(seatVolley.damagePerTier * tier * might), seatVolley.pause);
-    } else if (post.kind === Structure.Watchtower) {
-      const mark = nearestFoe(this, post, towerVolley.reach);
-      if (mark) shoot(this, post, mark, f(towerVolley.damage * might), towerVolley.pause);
-    }
+    const mark = nearestFoe(this, post, towerVolley.reach);
+    if (mark) shoot(this, post, mark, f(towerVolley.damage * might), towerVolley.pause);
   }
 }

@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
-import { Person, Calling, Role, Race, Activity } from '../../packages/engine/src/person';
-import { Camera, Footprint, point, project } from '../../packages/engine/src/geometry';
+import { Person, Monster, Calling, Role, Race, Activity } from '../../packages/engine/src/person';
+import { DungeonKind } from '../../packages/engine/src/world-types';
+import { odinPast } from '../../packages/engine/src/odin-identity';
+import { Camera, Footprint, point, project, type Point } from '../../packages/engine/src/geometry';
 import { Climate } from '../../packages/engine/src/climate';
 import { Traffic } from '../../packages/engine/src/traffic';
 import { Town } from '../../packages/engine/src/town';
@@ -32,8 +34,11 @@ afterAll(() => {
   tvg.term();
   vi.unstubAllGlobals();
 });
-const actor = (at = point(6, 6)) =>
-  new Person(0, 'Resident', Role.Resident, Calling.Warrior, Race.Human, 499096, at);
+const actor = (at = point(6, 6)) => {
+  const odin = new Person(0, 'Odin', Role.Resident, Calling.Settler, Race.God, 137, at);
+  odin.past = odinPast;
+  return odin;
+};
 /** A renderer state with a camera on tile (6, 6) and a town holding the given people. */
 function world(people: Person[], sight: (p: { x: number; y: number }) => number = () => 255) {
   const s = new WorldRendererState(tvg);
@@ -56,7 +61,7 @@ function world(people: Person[], sight: (p: { x: number; y: number }) => number 
     creatureTarget: () => null,
     animalAsleep: () => false,
     clock: () => 0.2,
-    map: () => ({ giant: () => null, volcano: () => null }),
+    map: () => ({ giant: () => null, volcano: () => null, dungeons: () => [], width: () => 40, inside: () => false }),
   } as unknown as Town;
   return { s, town, draw: () => (moveAgents(s, town, new Traffic(5), 0.2, []), sortWorldObjects(s)) };
 }
@@ -82,6 +87,35 @@ describe('the native tree holds only what shows', () => {
       // Still part of the scene tree, so it is kept ready for the next time it shows.
       expect(adapter.retainedPaintCount).toBe(4);
     } finally {
+      adapter.dispose();
+    }
+  });
+  it('sends a change made deep in the tree, and does not visit what did not change', () => {
+    const adapter = new WebCanvasAdapter(tvg),
+      deep = new ShapeNode().appendRect(0, 0, 4, 4).fill(1, 2, 3),
+      still = new ShapeNode().appendRect(10, 0, 4, 4).fill(4, 5, 6),
+      hidden = new ShapeNode().appendRect(20, 0, 4, 4).fill(7, 7, 7).opacity(0),
+      root = new SceneNode()
+        .add(new SceneNode().add(new SceneNode().add(deep)))
+        .add(new SceneNode().add(still))
+        .add(new SceneNode().add(hidden));
+    adapter.sync(root);
+    const fill = vi.spyOn(tvg.Shape.prototype, 'fill'),
+      sync = vi.spyOn(adapter, 'sync');
+    try {
+      deep.fill(9, 8, 7);
+      adapter.sync(root);
+      expect(fill.mock.calls).toEqual([[9, 8, 7, 255]]);
+      expect(sync.mock.calls.some(([node]) => node === still)).toBe(false);
+      // Shown again under a scene that was not visited since: it is drawn.
+      const count = adapter.retainedPaintCount;
+      hidden.opacity(255);
+      adapter.sync(root);
+      expect(adapter.retainedPaintCount).toBe(count + 1);
+      expect(fill.mock.calls.at(-1)).toEqual([7, 7, 7, 255]);
+    } finally {
+      fill.mockRestore();
+      sync.mockRestore();
       adapter.dispose();
     }
   });
@@ -202,14 +236,11 @@ describe('people outside the picture', () => {
     expect(figure.paint.alpha).toBe(0);
     expect([figure.paint.matrix[2], figure.paint.matrix[5]]).toEqual([Math.fround(at.x), Math.fround(at.y)]);
     expect(s.objects.children).not.toContain(figure.paint);
-    // No pose was computed: the body still rests where the sprite was built.
-    expect(figure.parts.body!.matrix[4]).toBe(1);
     // They walk into view: drawn and posed again, at the new place.
     far.position = point(6, 6);
     draw();
     expect(figure.paint.alpha).toBe(255);
     expect(s.objects.children).toContain(figure.paint);
-    expect(figure.parts.body!.matrix[4]).toBeLessThan(1);
   });
   it('treats someone hidden by fog the same way, and brings them back when seen', () => {
     let seen = false;
@@ -234,6 +265,75 @@ describe('people outside the picture', () => {
     draw();
     expect(s.figures.get(far.id)!.paint.alpha).toBe(255);
     expect(s.objects.children).toContain(s.figures.get(far.id)!.paint);
+  });
+});
+
+describe('monsters and tree children outside the picture', () => {
+  /** A town of one monster of a cave and one tree child, the camera on tile (6, 6). */
+  function crowd(at: { monster: Point; child: Point }) {
+    const beast = new Monster(1, 0, { ...at.monster }),
+      child = new Person(2, 'Tree child', Role.Resident, Calling.Settler, Race.TreeBorn, 7, { ...at.child }),
+      { s, town } = world([child]);
+    Object.assign(town, {
+      monsters: () => [beast],
+      creature: () => beast,
+      combatEvents: () => [],
+      folk: [child],
+      band: { has: () => false },
+      walkingSpeed: () => 1,
+      map: () => ({ giant: () => null, volcano: () => null, dungeons: () => [{ kind: DungeonKind.Cave }], seed: () => 5, width: () => 64 }),
+      world: { dungeons: () => [{ kind: DungeonKind.Cave }] },
+    });
+    return { s, beast, child, draw: () => (moveAgents(s, town, new Traffic(5), 0.2, []), sortWorldObjects(s)) };
+  }
+  it('poses, places and sorts nothing off screen, and both are drawn where they stand once they come into view', () => {
+    const { s, beast, child, draw } = crowd({ monster: point(90, 90), child: point(91, 90) });
+    draw();
+    const monster = s.beasts.get(beast.id)!,
+      sprout = s.sprouts.get(child.id)!;
+    // Switched off and never placed: no transform was computed and the native tree never sees them.
+    expect(monster.paint.alpha).toBe(0);
+    expect(monster.paint.matrix[2]).toBe(0);
+    expect(monster.row).toBe(-1);
+    expect(sprout.paint.alpha).toBe(0);
+    expect(sprout.row).toBe(-1);
+    expect(s.objects.children).toHaveLength(0);
+    const adapter = new WebCanvasAdapter(tvg);
+    try {
+      adapter.sync(s.objects);
+      expect(adapter.retainedPaintCount).toBe(1);
+      // They walk into view: placed at their feet now, drawn and sorted.
+      beast.position = point(6, 6.5);
+      child.position = point(6.5, 6);
+      draw();
+      const foot = project(6, 6.5),
+        feet = project(6.5, 6);
+      expect(monster.paint.alpha).toBe(255);
+      expect([monster.paint.matrix[2], monster.paint.matrix[5]]).toEqual([Math.fround(foot.x), Math.fround(foot.y)]);
+      expect(sprout.paint.alpha).toBe(255);
+      expect(sprout.paint.matrix[2]).toBe(Math.fround(feet.x));
+      expect(Math.abs(sprout.paint.matrix[5] - feet.y)).toBeLessThan(2);
+      expect(s.objects.children).toContain(monster.paint);
+      expect(s.objects.children).toContain(sprout.paint);
+      adapter.sync(s.objects);
+      expect(adapter.retainedPaintCount).toBeGreaterThan(20);
+    } finally {
+      adapter.dispose();
+    }
+  });
+  it('culls a monster by the box it is drawn in, not by a box made for a whole building', () => {
+    // Its foot two tiles past the right edge at the closest zoom: nothing of it can reach the screen.
+    const { s, beast, draw } = crowd({ monster: point(6, 6), child: point(90, 90) });
+    s.view = new Camera(s.view.x, s.view.y, 12);
+    const edge = s.view.x + s.viewWidth / 2 / 12;
+    beast.position = point(6 + (edge - s.view.x + 64) / 64, 6 - (edge - s.view.x + 64) / 64);
+    draw();
+    expect(s.beasts.get(beast.id)!.paint.alpha).toBe(0);
+    // Half a tile inside the edge it is drawn.
+    beast.position = point(6 + (edge - s.view.x - 16) / 64, 6 - (edge - s.view.x - 16) / 64);
+    draw();
+    expect(s.beasts.get(beast.id)!.paint.alpha).toBe(255);
+    expect(s.objects.children).toContain(s.beasts.get(beast.id)!.paint);
   });
 });
 

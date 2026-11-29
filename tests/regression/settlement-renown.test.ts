@@ -8,7 +8,7 @@ import { Structure } from '../../packages/engine/src/building-catalog';
 import { point } from '../../packages/engine/src/geometry';
 import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
 import type { WorldMap } from '../../packages/engine/src/world-map';
-const factory = (map: WorldMap) => new Town(map, 32, false, true);
+const factory = (map: WorldMap) => new Town(map, 32, true);
 function addCamp(town: Town, faction = 0) {
   const camp = new Building(town.nextId++, Structure.Camp, point(12 + town.nextId * 4, 12), 0, 0);
   camp.faction = faction;
@@ -20,7 +20,7 @@ function addCamp(town: Town, faction = 0) {
 describe('new settlement renown', () => {
   it('starts provisions, the first Camp, later Camps and neutral Camps at zero', () => {
     expect(new CampEconomy().renown).toBe(0);
-    const town = new Town(5, 32, false);
+    const town = new Town(5, 32);
     expect(town.renown()).toBe(0);
     const first = addCamp(town);
     expect(town.renown(first.id)).toBe(0);
@@ -32,7 +32,7 @@ describe('new settlement renown', () => {
     expect(town.renown(first.id)).toBe(17);
   });
   it('preserves each saved Camp renown without imposing the new default on load', () => {
-    const town = new Town(5, 32, false),
+    const town = new Town(5, 32),
       first = addCamp(town),
       second = addCamp(town);
     town.economy(first.id).renown = 37.25;

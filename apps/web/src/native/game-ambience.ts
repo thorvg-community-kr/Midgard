@@ -4,7 +4,7 @@ import { point, add, scale, distance, unproject, type Point } from '../../../../
 import { clamp, f32 as f } from '../../../../packages/engine/src/numeric';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { Season } from '../../../../packages/engine/src/town-models';
-import { Structure } from '../../../../packages/engine/src/building-catalog';
+import { nearestCampfire } from '../../../../packages/engine/src/campfire';
 import { isWater } from '../../../../packages/engine/src/world-types';
 import { Cue, Sound, Ambience, effectVolume } from '../../../../packages/native-audio/src/sound-types';
 export interface GameAmbienceApp extends GameInputApp {
@@ -60,12 +60,11 @@ export function ambience(this: GameAmbienceApp): Ambience {
     mix.waterPan = shore > 0 ? f(shoreX / shore) : 0;
     mix.woods = Math.min(1, f(f(2 * canopy) / heard));
   }
-  const fire = this.town.camp();
-  if (fire && fire.built() && fire.kind === Structure.Camp) {
+  const fire = nearestCampfire(this.town.buildings(), middle, earshot);
+  if (fire) {
     mix.fire = Math.max(0, f(1 - f(distance(fire.center, middle) / earshot)));
     mix.firePan = this.spatial(Cue.Place, fire.center).pan;
   }
-  // The old always-on band for a bard in town is retired: bards now play their own phrases (`bard-lyre.ts`).
   mix.music = 0;
   mix.raid = this.town.raiding() ? 1 : 0;
   mix.dark = sky.night;

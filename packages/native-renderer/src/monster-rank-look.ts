@@ -1,12 +1,13 @@
 // How a monster's rank shows in the world: its size, a guardian's crown, recoil from blows and a rearing wind-up.
 import { CombatCue, MonsterRank } from '../../engine/src/combat-events';
-import { FirstSlam } from '../../engine/src/expedition-record';
 import { rankRules } from '../../engine/src/monster-ranks';
+import { monsterSize } from '../../engine/src/monster-size';
 import type { Hit, Monster } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { DungeonKind } from '../../engine/src/world-types';
-import { SceneNode, ShapeNode, type Matrix } from './paint';
-import { cuesOf, tone, unit } from './combat-paint';
+import { lairKind } from '../../engine/src/town-monsters';
+import { SceneNode, type Matrix } from './paint';
+import { cuesOf, unit } from './combat-paint';
 import { monsterKind, monsterTop } from './monster-figures';
 import { monsterParts } from './world-sprites';
 import { hitReaction, recoilSeconds } from './hit-response';
@@ -34,10 +35,16 @@ export function artHeight(lair: DungeonKind, body?: SceneNode, rank?: MonsterRan
 }
 /** Drawn height above the feet, for bars and floating text. Pass the renderer to read the posed figure. */
 export function monsterHeight(town: Town, beast: Monster, s?: WorldRendererState): number {
-  const lair = town.map().dungeons()[beast.lair]?.kind ?? DungeonKind.Ruin,
+  const lair = lairKind(town.map(), beast),
     sprite = s?.beasts.get(beast.id),
     body = sprite ? monsterParts(sprite.paint)?.body : undefined;
-  return artHeight(lair, body, beast.rank) * rankScale(beast.rank ?? MonsterRank.Grunt, beast.giant())[1];
+  return artHeight(lair, body, beast.rank) * monsterScale(town, beast)[1];
+}
+/** Width and height scale of this monster's drawing: its rank's, and among tree children its kind's size. */
+export function monsterScale(town: Town, beast: Monster): readonly [number, number] {
+  const [sx, sy] = rankScale(beast.rank ?? MonsterRank.Grunt, beast.giant()),
+    size = monsterSize(town, beast);
+  return size === 1 ? [sx, sy] : [sx * size, sy * size];
 }
 
 /**
@@ -106,21 +113,19 @@ export function recoilOf(town: Town, beast: Monster) {
 export function windupOf(town: Town, beast: Monster): number | null {
   const now = town.clock();
   if (!(beast.windupUntil > now)) return null;
-  let total = town.realmGuardian === beast.id && town.firstExpedition.slam === FirstSlam.Winding
-    ? rankRules.firstSlamWindup : rankRules.slamWindup;
+  let total = rankRules.slamWindup;
   for (const event of cuesOf(town))
     if (event.cue === CombatCue.Telegraph && event.creature === beast.id && event.duration > 0)
       total = event.duration;
   return unit(1 - (beast.windupUntil - now) / total);
 }
 
-/** Poses rank, recoil and wind-up over whatever the body already holds; returns the sprite's own scale and shift. */
+/** Poses rank, recoil and wind-up over whatever the body already holds; returns the sprite's own scale (rank and size) and shift. */
 export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined, reducedMotion = false): RankPose {
   // A den is a still nest: no size, crown, recoil or rearing of ours.
   if ((beast.animal !== null && beast.animal !== undefined) || beast.rank === MonsterRank.Den) return still;
   const rank = beast.rank ?? MonsterRank.Grunt,
-    lair = town.map().dungeons()[beast.lair]?.kind ?? DungeonKind.Ruin,
-    [sx, sy] = rankScale(rank, beast.giant());
+    [sx, sy] = monsterScale(town, beast);
   let rig = rigs.get(root);
   if (!rig || rig.rank !== rank) {
     rig = { rank };

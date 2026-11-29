@@ -8,16 +8,13 @@ import * as mining from '../../../../packages/engine/src/mining';
 import { cachedWorldHit } from './world-targets';
 import { roadShovel } from '../../../../packages/engine/src/equipment';
 import { canControl, isPlayerBuilding, belongsToFaction } from '../../../../packages/engine/src/faction';
-import { Cue } from '../../../../packages/native-audio/src/sound-types';
 import {
   automaticConstructionAllowed,
   registerAutomaticConstruction,
+  startAutomaticConstruction,
   waitingForAutoWork,
 } from '../../../../packages/engine/src/automatic-work';
 export interface GameCommandApp extends GameInputApp {
-  editor?: unknown;
-  atlas?: unknown;
-  buildings?: unknown;
   dispatchWork(force?: boolean): void;
 }
 function interruptible(activity: Activity): boolean {
@@ -39,10 +36,6 @@ function interruptible(activity: Activity): boolean {
 export function buildingAtScreen(this: GameCommandApp, screen: Point): number {
   const hit = cachedWorldHit(this, screen);
   return hit?.kind === 'building' ? hit.id : -1;
-}
-/** One press brings out everyone who sleeps, rests or shelters indoors. */
-export function wakeEveryone(this: GameCommandApp): void {
-  if (this.town.wakeAll()) this.cue(Cue.Order);
 }
 export function queueWork(this: GameCommandApp, activity: Activity, target: number): void {
   const existing = this.workQueue.find((work) => work.activity === activity && work.target === target);
@@ -147,8 +140,11 @@ export function dispatchWork(this: GameCommandApp, force = false): void {
               : this.town.orderChop([worker], work.target);
       if (started) {
         const p = this.town.person(worker);
-        if (p && (work.activity === Activity.Building || work.activity === Activity.Roadwork))
+        if (p && (work.activity === Activity.Building || work.activity === Activity.Roadwork)) {
           registerAutomaticConstruction(this.town, p, work.activity, work.target);
+          // One who could do nothing there is free again at once; the next candidate is asked.
+          if (!startAutomaticConstruction(this.town, p)) continue;
+        }
         break;
       }
     }

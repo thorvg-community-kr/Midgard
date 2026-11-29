@@ -1,13 +1,16 @@
 // Every first-time moment of the guide in one table: its key, title and text, how it is spotted,
 // where the camera looks, the thing it introduces if any, and what an older save counts as already met.
-import { besieged } from '../../../../packages/engine/src/raid-progression';
+import { worldTreeFoot } from '../../../../packages/engine/src/world-tree-bough';
 import type { Town } from '../../../../packages/engine/src/town';
-import { firstSproutDeed, isSprout, sproutRoomLeft, treeBornGame } from '../../../../packages/engine/src/sprouts';
-import { firstToolDeed, firstWeaponDeed, heldInHand } from '../../../../packages/engine/src/odin-stock';
+import { firstSproutDeed, isSprout, sproutRoomLeft } from '../../../../packages/engine/src/sprouts';
+import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
+import { manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
+import { pendingPerks } from '../../../../packages/engine/src/odin-perks';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { centroid } from '../../../../packages/engine/src/geometry';
 import { Product, Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
-import { Calling, TreeWorkKind, type Monster, type Person, type TreeWorkEvent } from '../../../../packages/engine/src/person';
+import { Activity, TreeWorkKind, type Monster, type Person, type TreeWorkEvent } from '../../../../packages/engine/src/person';
 import { isWater } from '../../../../packages/engine/src/world-types';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../../../packages/engine/src/combat-events';
 import { Weather } from '../../../../packages/engine/src/climate';
@@ -18,12 +21,8 @@ import { burdenFrom, carriedWeight, heldAmount } from '../../../../packages/engi
 import { carriedTools, equipmentSlots, equippedItem } from '../../../../packages/engine/src/equipment';
 import { gateSealed, sealProgress, sealable } from '../../../../packages/engine/src/gate-seals';
 import { completedFacility, deedCount } from '../../../../packages/engine/src/settlement-progression';
-import { playing } from '../../../../packages/engine/src/bard-phrases';
-import type { DevotionEvent } from '../../../../packages/engine/src/town-devotion';
 import type { Building } from '../../../../packages/engine/src/town-models';
-import { serpentSighting } from '../../../../packages/native-renderer/src/serpent-ring';
 import type { WorldObjectRef } from '../../../../packages/native-renderer/src/world-picking-types';
-import { odinSkillMoments } from './odin-skill-moments';
 
 /** A sentence for the phrase tables: `text` is the key, `values` fill its `{0}`, `{1}`... */
 export type Line = string | { readonly text: string; readonly values: readonly (string | number)[] };
@@ -48,7 +47,6 @@ export interface GuideScan {
   town: Town;
   combat: readonly CombatEvent[];
   trees: readonly TreeWorkEvent[];
-  births: readonly DevotionEvent[];
   notices: readonly string[];
   /** Animals alive last frame, to tell a hunt from a monster kill. */
   animals: ReadonlySet<number>;
@@ -61,6 +59,8 @@ export interface GuideScan {
   shows(at: Point): boolean;
   /** Well inside the screen, seen or not: for what lies out at sea, beyond anyone's sight. */
   frames?(at: Point): boolean;
+  /** Played by touch: what is told of keys waits for a keyboard. */
+  touch?: boolean;
 }
 export interface GuideMoment {
   key: string;
@@ -119,16 +119,14 @@ const bones = (town: Town) =>
     (sum, v) => sum + v.stock.bones,
     0,
   );
-/** A tree-born game in which no tree has been given life yet. */
-const unpeopled = (town: Town) => treeBornGame(town) && !town.told.includes(firstSproutDeed);
+/** A game in which no tree has been given life yet. */
+const unpeopled = (town: Town) => !!odinOf(town) && !town.told.includes(firstSproutDeed);
 /** A living tree child whose hand holds a thing of this category, for the card that is set beside it. */
-const holder = (town: Town, category: 'tool' | 'weapon') =>
+const holder = (town: Town, category: 'tool') =>
   town.people().find((p) => isSprout(p) && p.health > 0 && heldInHand(p)?.category === category) ?? null;
-const fighters = (town: Town) => residents(town).some((p) => p.calling >= Calling.Warrior);
 
 const craftedNotice = /^(.+) crafted (.+)$/,
   huntedNotice = / hunted \((carrying \d+|\+\d+) food\)$/,
-  raidNotice = / will raid Camp #(\d+) tonight$/,
   openedNotice = / has opened$/;
 
 const moments: GuideMoment[] = [
@@ -150,12 +148,21 @@ const moments: GuideMoment[] = [
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
     met: () => true,
   },
-  // The one unit, told beside the first that is made; then the stock it is armed from.
+  // Odin's buttons wait in an arc beside him until Q shows them; told once, the first time a game is played with a mouse.
+  {
+    key: 'odin-buttons',
+    title: "Odin's buttons",
+    card: true,
+    text: () => ["Q shows Odin's buttons", 'They stand in an arc beside him. Press Q again to hide them; every key works either way.'],
+    spot: (scan) => (!scan.touch && odinOf(scan.town) ? { at: null } : null),
+    met: () => false,
+  },
+  // The one unit, told beside the first that is made; then the tools it is born with.
   {
     key: 'tree-child',
     title: 'A tree child',
     card: true,
-    text: () => ['Every tree child is the same small person. Its tree gives it only its look.', 'Alone it is weak at everything. What it holds is what it can do.'],
+    text: () => ['Every tree child is born a worker until Odin learns to make other kinds. Its tree gives it only its look.', 'Alone it is weak at everything. What it holds is what it can do.'],
     spot: (scan) => {
       const made = scan.trees.find((event) => event.kind === TreeWorkKind.Wake);
       if (!made) return null;
@@ -165,36 +172,53 @@ const moments: GuideMoment[] = [
     met: (town) => town.told.includes(firstSproutDeed),
   },
   {
-    key: 'stock',
-    title: "Odin's stock",
-    card: true,
-    text: () => ['You carry the tools and weapons of the settlement: your stock.', 'Press I, or Stock on the dock, to see what lies in it and what is in hands.'],
-    spot: (scan) => (treeBornGame(scan.town) && scan.town.told.includes(firstSproutDeed) ? { at: null } : null),
-    met: () => false,
-  },
-  {
     key: 'first-tool',
-    title: 'A tool from the stock',
-    card: true,
-    text: () => ['A tree child takes the tool for its work from your stock, by itself.', 'It keeps it until it needs another. A better tool works faster.'],
-    spot: (scan) => {
-      const one = scan.town.told.includes(firstToolDeed) ? holder(scan.town, 'tool') : null;
-      return one ? { at: one.position, about: [who(one.id)] } : null;
-    },
-    met: () => false,
-  },
-  {
-    key: 'first-weapon',
-    title: 'A weapon from the stock',
+    title: 'Tools of its own',
     card: true,
     text: () => [
-      'Whoever follows you takes a weapon from your stock: blades and spears first, with a shield, then bows.',
-      'With none for it, it fights with its tool. Back at work it gives the weapon back.',
+      'Every tree child has wooden tools of its own: an axe, a pick, a mallet and a shovel.',
+      'With them it fells, mines, builds and digs faster than with bare hands.',
     ],
     spot: (scan) => {
-      const one = scan.town.told.includes(firstWeaponDeed) ? holder(scan.town, 'weapon') : null;
+      const one = scan.town.told.includes(firstSproutDeed) ? holder(scan.town, 'tool') : null;
       return one ? { at: one.position, about: [who(one.id)] } : null;
     },
+    met: () => false,
+  },
+  {
+    key: 'band-works',
+    title: 'Your band works near you',
+    card: true,
+    text: () => [
+      'Where your band has settled, those who follow you work what lies near and keep what they get, while you walk and work nearby.',
+      'Go farther off and they come at once. To fight they put their loads down.',
+    ],
+    spot: (scan) => {
+      const one = scan.town.behaviour.foraging ? scan.town.people().find((p) => scan.town.band.follows(p.id) && (p.activity === Activity.Felling || p.activity === Activity.Mining)) : null;
+      return one ? { at: one.position, about: [who(one.id)] } : null;
+    },
+    met: () => false,
+  },
+  {
+    key: 'mana',
+    title: "Odin's mana",
+    card: true,
+    text: () => [
+      'Giving a tree life costs mana. The bar beside Odin shows what is left.',
+      'Mana comes back only when enemies fall near Odin, a little for each.',
+    ],
+    spot: (scan) => (odinOf(scan.town) && odinMana(scan.town) < manaMost(scan.town) ? { at: null } : null),
+    met: () => false,
+  },
+  {
+    key: 'level-choice',
+    title: 'A choice for Odin',
+    // The cards themselves come at once: the explanation waits in the Log and does not compete with them.
+    text: () => [
+      'Each level Odin gains brings a choice: new kinds of tree children, stronger ones, new buildings, or his own strength.',
+      'The cards come as soon as he gains the level, and the game waits while you choose.',
+    ],
+    spot: (scan) => (pendingPerks(scan.town) > 0 ? { at: null } : null),
     met: () => false,
   },
   {
@@ -202,20 +226,8 @@ const moments: GuideMoment[] = [
     title: 'No more room',
     card: true,
     text: () => ['There is no room for more tree children.', 'Build homes for room. Until then a tree is felled for wood.'],
-    spot: (scan) => (treeBornGame(scan.town) && scan.town.told.includes(firstSproutDeed) && sproutRoomLeft(scan.town) <= 0 ? { at: null } : null),
+    spot: (scan) => (scan.town.told.includes(firstSproutDeed) && sproutRoomLeft(scan.town) <= 0 ? { at: null } : null),
     met: () => false,
-  },
-  {
-    key: 'siege',
-    title: 'Raids',
-    card: true,
-    text: () => ['Raiders come from the places where the thought lingers, again and again.', 'A tower guards the camp. Leave some tree children at home when you go.'],
-    spot: (scan) => {
-      if (!treeBornGame(scan.town) || !(notice(scan, raidNotice) || scan.town.raiding())) return null;
-      const camp = scan.town.camp();
-      return { at: camp?.center ?? null, about: camp ? [house(camp)] : [] };
-    },
-    met: (town) => town.raids() > 0,
   },
   // Gathering
   {
@@ -339,8 +351,8 @@ const moments: GuideMoment[] = [
     title: 'The World Tree',
     card: true,
     text: () => [
-      'It stands in the sea where the land was made. No one has seen its crown.',
-      'Its low boughs come into leaf as the land is purified.',
+      'Midgard lies in its crown. One of its branches surges up out of the sea here.',
+      'Its boughs reach round the land; their leaves turn gold as the land is purified.',
     ],
     spot: (scan) => {
       // The first shore has its own cards; the tree waits for the first tree child.
@@ -361,17 +373,6 @@ const moments: GuideMoment[] = [
       return thor.present && scan.shows(thor.position) ? { at: { ...thor.position }, about: [landmark(3)] } : null;
     },
     met: (town) => town.thor.visits > 0,
-  },
-  {
-    key: 'serpent',
-    title: 'Jormungandr',
-    card: true,
-    text: () => ['The world serpent circles Midgard with its tail in its jaws.'],
-    spot: (scan) => {
-      const at = serpentSighting(scan.town, (p) => scan.frames?.(p) ?? scan.shows(p));
-      return at ? { at } : null;
-    },
-    met: () => false,
   },
   {
     key: 'volcano',
@@ -428,18 +429,6 @@ const moments: GuideMoment[] = [
     met: (town) => town.calendar().year > 1 || town.calendar().season === Season.Winter,
   },
   {
-    key: 'born',
-    title: 'A newcomer from the altar',
-    spot: (scan) => {
-      const birth = scan.births.find((e) => resident(scan.town, e.person));
-      if (!birth) return null;
-      const newcomer = resident(scan.town, birth.person);
-      return { at: birth.position, detail: newcomer ? [line('{0} joins the settlement', newcomer.name)].map(fill) : [] };
-    },
-    met: (town) => residents(town).length + town.fallen.length > 2,
-  },
-  // Danger
-  {
     key: 'monster',
     title: 'A monster',
     spot: (scan) => {
@@ -461,63 +450,6 @@ const moments: GuideMoment[] = [
       return kill ? { at: kill.position } : null;
     },
     met: (town) => town.chronicle.monstersSlain > 0,
-  },
-  {
-    key: 'downed',
-    title: 'A resident is down',
-    card: true,
-    text: () => ['Send a settler to revive their fallen ally.'],
-    spot: (scan) => {
-      const e = scan.combat.find(
-        (event) => event.cue === CombatCue.Downed && (resident(scan.town, event.person) || fallenOf(scan.town, event.person)),
-      );
-      return e ? { at: e.position, about: resident(scan.town, e.person) ? [who(e.person)] : [] } : null;
-    },
-    met: (town) => town.chronicle.rescues > 0 || town.fallen.length > 0,
-  },
-  {
-    key: 'death',
-    title: 'A resident has died',
-    spot: (scan) => {
-      const e = scan.combat.find((event) => event.cue === CombatCue.Death && fallenOf(scan.town, event.person));
-      return e ? { at: e.position } : null;
-    },
-    met: (town) => town.fallen.length > 0,
-  },
-  {
-    key: 'raid',
-    title: 'A raid is coming',
-    spot: (scan) => {
-      const warning = notice(scan, raidNotice);
-      if (!warning) return null;
-      const camp = scan.town.building(Number(raidNotice.exec(warning)![1]) - 1);
-      return { at: camp?.center ?? null, about: camp ? [house(camp)] : [] };
-    },
-    met: (town) => town.raids() > 0,
-  },
-  {
-    // The besieged game's one word about raids that never stop; a game with residents has its warned raids.
-    key: 'packs',
-    title: 'The raids never stop',
-    card: true,
-    text: () => [
-      'Packs come from the open places by day and by night, and every night brings a great wave.',
-      'Keep the seat standing: if it falls, all is lost. Towers shoot at what comes near.',
-    ],
-    spot: (scan) => {
-      const m = besieged(scan.town) ? scan.town.monsters().find((m) => m.raider && m.health > 0 && scan.sees(m.position)) : null;
-      return m ? { at: m.position, about: [beast(m.id)] } : null;
-    },
-    met: (town) => !besieged(town),
-  },
-  {
-    key: 'wave',
-    title: 'The raid is here',
-    spot: (scan) => {
-      const e = fresh(scan, CombatCue.Wave, false);
-      return e ? { at: e.position } : null;
-    },
-    met: (town) => town.raids() > 0,
   },
   {
     key: 'breach',
@@ -564,39 +496,6 @@ const moments: GuideMoment[] = [
     },
     met: (town) => residents(town).some((p) => p.level > 1),
   },
-  {
-    key: 'skill',
-    title: 'A skill',
-    spot: (scan) => {
-      const e = scan.combat.find((event) => event.cue === CombatCue.Ability && event.skill && resident(scan.town, event.person));
-      const caster = e ? resident(scan.town, e.person) : null;
-      return e && caster ? { at: e.position, detail: [fill(line('{0} used {1}', caster.name, e.text))] } : null;
-    },
-    met: (town) => fighters(town) && town.chronicle.monstersSlain > 0,
-  },
-  {
-    key: 'skill2',
-    title: 'A second skill',
-    spot: (scan) => {
-      for (const p of residents(scan.town)) {
-        const second = scan.town.skillsOf(p)[1];
-        if (second && !second.locked) return { at: p.position, detail: [fill(line('{0} learned {1}', p.name, second.name))] };
-      }
-      return null;
-    },
-    met: (town) => residents(town).some((p) => !(town.skillsOf(p)[1]?.locked ?? true)),
-  },
-  {
-    key: 'bard',
-    title: 'A bard plays',
-    spot: (scan) => {
-      const bard = scan.town
-        .people()
-        .find((p) => p.calling === Calling.Bard && playing(p, scan.town.clock()) && scan.shows(p.position));
-      return bard ? { at: bard.position, about: [who(bard.id)] } : null;
-    },
-    met: () => false,
-  },
 ];
 function playerRoad(town: Town): Point | null {
   const road = town
@@ -606,8 +505,8 @@ function playerRoad(town: Town): Point | null {
   return road ? (road.line[Math.floor(road.line.length / 2)] ?? null) : null;
 }
 function worldTree(town: Town): Point | null {
-  const giant = town.map().giant();
-  return giant && town.map().revealed(giant.center()) ? giant.center() : null;
+  const foot = worldTreeFoot(town.map());
+  return foot && town.map().revealed(foot) ? foot : null;
 }
 function volcano(town: Town): Point | null {
   const fire = town.map().volcano();
@@ -621,9 +520,6 @@ function spring(town: Town): Point | null {
 function sealedGate(town: Town): number | null {
   const gate = sealableGates(town).find(({ index }) => gateSealed(town, index));
   return gate ? gate.index : null;
-}
-function fallenOf(town: Town, id: number) {
-  return town.fallen.find((f) => f.id === id) ?? null;
 }
 
 // One entry for the first finished building of each kind, from the catalog. What it opens is told by the
@@ -642,8 +538,6 @@ const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (
 }));
 
 /** Every moment, in the order they are checked each frame. */
-export const guideMoments: readonly GuideMoment[] = [...moments, ...buildingMoments, ...odinSkillMoments];
+export const guideMoments: readonly GuideMoment[] = [...moments, ...buildingMoments];
 const byKey = new Map(guideMoments.map((m) => [m.key, m]));
 export const guideMoment = (key: string): GuideMoment | null => byKey.get(key) ?? null;
-/** The engine notices the guide reads, for tests. */
-export const guideNoticePatterns = { craftedNotice, huntedNotice, raidNotice };

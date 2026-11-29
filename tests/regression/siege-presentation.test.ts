@@ -2,26 +2,21 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
-import { Context, Key, Rect } from '../../packages/native-ui/src';
-import { defaultLocale, hasHangul, setLocale, translate } from '../../packages/localization/src/index';
+import { Context, Rect } from '../../packages/native-ui/src';
+import { defaultLocale, setLocale } from '../../packages/localization/src/index';
 import { Town } from '../../packages/engine/src/town';
-import { WorldMap } from '../../packages/engine/src/world-map';
+import { WorldMap, worldName } from '../../packages/engine/src/world-map';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
-import { Activity, Calling, Role, type Person } from '../../packages/engine/src/person';
-import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
-import { rankRules } from '../../packages/engine/src/monster-ranks';
-import { Camera, distance, project, type Point } from '../../packages/engine/src/geometry';
+import { Calling, Role } from '../../packages/engine/src/person';
+import { Camera, distance, project } from '../../packages/engine/src/geometry';
 import { lairOf, monsterEntrance } from '../../packages/engine/src/town-monsters';
 import { sealable } from '../../packages/engine/src/gate-seals';
-import { realmRules } from '../../packages/engine/src/town-realm';
-import { ExpeditionEnd, FirstSlam, MemberState, type ExpeditionResult } from '../../packages/engine/src/expedition-record';
-import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
+
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { combatFrame, combatOverlays, type CombatFrameApp } from '../../apps/web/src/native/game-combat-hud';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
-import { Cue, Sound } from '../../packages/native-audio/src/sound-types';
-import type { AppEvent } from '../../apps/web/src/native/application-contracts';
+import { Sound } from '../../packages/native-audio/src/sound-types';
 
 class Pixels {
   constructor(
@@ -65,7 +60,7 @@ afterAll(() => {
 
 /** An armed party already within reach of the nearest dungeon. */
 function attackers(callings: Calling[], level: number) {
-  const town = new Town(base, 176, false),
+  const town = new Town(base, 176),
     camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
   camp.village = 0;
   town.placed.push(camp);
@@ -161,7 +156,6 @@ describe('outdoor siege presentation', () => {
       expect(town.sieges[gate]?.guardian).toBeGreaterThanOrEqual(0);
       expect(h.ids()).toContain('guardian-status');
       expect(h.ids()).not.toContain('expedition-result-panel');
-      expect(town.realmActive()).toBe(false);
       expect([h.app.camera.x, h.app.camera.y]).toEqual([battlefield.x, battlefield.y]);
       h.app.camera = campView;
       h.draw();
@@ -190,7 +184,8 @@ describe('outdoor siege presentation', () => {
         const count = town.beasts.filter(m => m.brood === bosses[i].id && m.health > 0).length;
         return `Defenders left: ${count} · Dungeon rises in ${seconds}s`;
       };
-      const showsBoss = (i: number) => h.text().some(text => text.endsWith(` · Level ${bosses[i].level}`));
+      const showsBoss = (i: number) =>
+        h.text().includes(`Guardian of ${worldName(town.map().destination(town.map().dungeons()[[gate, second][i]]))}`);
       combatFrame(h.app, 0);
       expect(h.app.combatHud.autoPause?.creature).toBe(bosses[0].id);
       h.app.paused = false;

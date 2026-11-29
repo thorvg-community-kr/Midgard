@@ -3,7 +3,6 @@ import type { Monster, Person } from './person';
 import type { TownState } from './town-state';
 import { isSeat } from './building-catalog';
 import { besieged, siegeRaids } from './raid-progression';
-import { odinOf } from './odin-identity';
 
 // Who stands near a point, without asking everyone: creatures and people are bucketed by block of tiles once a
 // tick, so a search for a target touches only the blocks within its reach.
@@ -75,7 +74,6 @@ interface Filled {
   byId: Map<number, Monster> | null;
   people: Buckets<Person> | null;
   raid: boolean | null;
-  atHand: boolean | null;
 }
 const serials = new WeakMap<TownState, number>(),
   filled = new WeakMap<TownState, Filled>();
@@ -92,7 +90,7 @@ function current(town: TownState): Filled {
     !state || state.serial !== serial || state.beasts !== town.beasts || state.animals !== town.animals ||
     state.folk !== town.folk || state.count !== count
   ) {
-    state = { serial, beasts: town.beasts, animals: town.animals, folk: town.folk, count, creatures: null, byId: null, people: null, raid: null, atHand: null };
+    state = { serial, beasts: town.beasts, animals: town.animals, folk: town.folk, count, creatures: null, byId: null, people: null, raid: null };
     filled.set(town, state);
   }
   return state;
@@ -151,16 +149,4 @@ export function raidAfoot(town: TownState): boolean {
   return (state.raid = town.beasts.some(
     (m) => m.raider && m.health > 0 && seats.some((seat) => within(m.position, seat.center, siegeRaids.alarmReach)),
   ));
-}
-/** A blow has just fallen near Odin or at a seat. Raids never stop in the besieged game, so only such a fight
- * slows the clock there, not any skirmish anywhere. */
-export function fightAtHand(town: TownState): boolean {
-  if (!town.inCombat()) return false;
-  const state = current(town);
-  if (state.atHand !== null) return state.atHand;
-  const odin = odinOf(town),
-    seats = town.placed.filter((b) => isSeat(b.kind) && b.faction === town.controlFaction && b.built());
-  const near = (at: Point): boolean =>
-    (!!odin && within(at, odin.position, siegeRaids.fightReach)) || seats.some((seat) => within(at, seat.center, siegeRaids.alarmReach));
-  return (state.atHand = town.blows.some((hit) => near(hit.to) || near(hit.from)));
 }

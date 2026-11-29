@@ -7,10 +7,6 @@ export const SUN_PASSES = [
   { method: 'softLight', color: [255, 246, 228, 64] },
   { method: 'add', color: [34, 30, 22, 52] },
 ] as const;
-export const FIGURE_LIGHT = [
-  { method: 'multiply', color: [165, 199, 210, 255] },
-  { method: 'add', color: [91, 70, 57, 255] },
-] as const;
 export function opaque(color: Rgb, a = 255): Rgba {
   return [color[0], color[1], color[2], a];
 }

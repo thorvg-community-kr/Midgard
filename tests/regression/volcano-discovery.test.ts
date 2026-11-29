@@ -7,6 +7,14 @@ import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { designedWorldSeed } from '../../packages/engine/src/ymir-born';
+import { Calling, Role } from '../../packages/engine/src/person';
+
+/** One walker at the founding camp: a town has no founders of its own. */
+function walker(town: Town) {
+  const p = town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(town.map().camp()));
+  town.folk.push(p);
+  return p;
+}
 
 describe('discovering Fire Mountain', () => {
   let world: WorldMap;
@@ -32,9 +40,9 @@ describe('discovering Fire Mountain', () => {
     expect(map.sights()).toHaveLength(count);
   });
 
-  it('lets a founder discover the volcano on foot from the founding shore', () => {
+  it('lets a walker discover the volcano on foot from the founding shore', () => {
     const town = new Town(world), map = town.map(), heart = map.volcano()!.center(),
-      founder = town.people()[0], approach = point(136.5, 114.5);
+      founder = walker(town), approach = point(136.5, 114.5);
     town.unfounded = true;
     expect(map.revealed(heart)).toBe(false);
     expect(town.grid.path(founder.position, heart)).toHaveLength(0);
@@ -65,7 +73,7 @@ describe('discovering Fire Mountain', () => {
       perch = point(136.35, 109.75);
     expect(town.grid.walkable(perch)).toBe(true);
     town.unfounded = true;
-    town.people()[0].position = perch;
+    walker(town).position = perch;
     town.editHour(0);
     town.advance(0.05);
     expect(map.revealed(heart)).toBe(false);
@@ -76,7 +84,7 @@ describe('discovering Fire Mountain', () => {
 
   it('recognizes the slopes already explored in an older save when play resumes', () => {
     const encoded = gunzipSync(readFileSync(new URL('./fixtures/native-v7.goldfantasy.gz', import.meta.url))).toString();
-    const old = decodeTown(encoded, (map) => new Town(map, 32, false, true)).map();
+    const old = decodeTown(encoded, (map) => new Town(map, 32, true)).map();
     const heart = old.volcano()!.center();
     expect(old.revealed(heart)).toBe(false);
     const resumed = loadSavedTown(encoded), saved = encodeTown(resumed);

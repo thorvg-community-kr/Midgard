@@ -1,401 +1,11 @@
 [
   {
-    "title": "Found a camp",
-    "description": "",
-    "kind": "Building",
-    "building": "Camp",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Lay a road",
-    "description": "Drag from the camp to draw a road. A resident with a shovel will lay it.",
-    "kind": "Road",
-    "building": "Count",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a workbench",
-    "description": "",
-    "kind": "Building",
-    "building": "Workbench",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Craft a wooden tool",
-    "description": "Order a tool at the workbench.",
-    "kind": "Craft",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Core",
-    "items": [
-      "wooden-axe",
-      "wooden-pick",
-      "wooden-mallet",
-      "wooden-hoe",
-      "wooden-shovel"
-    ]
-  },
-  {
-    "title": "Build a smithy",
-    "description": "",
-    "kind": "Building",
-    "building": "Weaponsmith",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Make a weapon or a shield",
-    "description": "Place an order at the smithy.",
-    "kind": "Craft",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Core",
-    "items": [
-      "wooden-sword",
-      "wooden-club",
-      "wooden-spear",
-      "short-bow",
-      "wooden-staff",
-      "shield",
-      "bone-sword",
-      "bone-shield",
-      "bone-spear"
-    ]
-  },
-  {
-    "title": "Build a tent",
-    "description": "",
-    "kind": "Building",
-    "building": "Tent",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Lay out a farm",
-    "description": "Drag to mark the farmland.",
-    "kind": "Field",
-    "building": "Farm",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build an altar",
-    "description": "",
-    "kind": "Building",
-    "building": "Shrine",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Reach 4 residents",
-    "description": "Visit Odin’s altar to welcome a settler.",
-    "kind": "Population",
-    "building": "Count",
-    "residents": 4,
-    "branch": "Core"
-  },
-  {
-    "title": "Upgrade the workbench",
-    "description": "",
-    "kind": "Station",
-    "building": "Workbench",
-    "residents": 2,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a lumberyard",
-    "description": "Choose a spot near trees.",
-    "kind": "Building",
-    "building": "Lumberyard",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a well",
-    "description": "",
-    "kind": "Building",
-    "building": "Well",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a quarry",
-    "description": "Choose a spot near stone.",
-    "kind": "Building",
-    "building": "Quarry",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Upgrade the smithy",
-    "description": "",
-    "kind": "Station",
-    "building": "Weaponsmith",
-    "residents": 2,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a storehouse",
-    "description": "",
-    "kind": "Building",
-    "building": "Storehouse",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a sawmill",
-    "description": "",
-    "kind": "Building",
-    "building": "Sawmill",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build stoneworks",
-    "description": "",
-    "kind": "Building",
-    "building": "Stoneworks",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Build a hostel",
-    "description": "",
-    "kind": "Building",
-    "building": "Hostel",
-    "residents": 0,
-    "branch": "Trade"
-  },
-  {
-    "title": "Build a tavern",
-    "description": "",
-    "kind": "Building",
-    "building": "Tavern",
-    "residents": 0,
-    "branch": "Trade"
-  },
-  {
-    "title": "Reach 6 residents",
-    "description": "",
-    "kind": "Population",
-    "building": "Count",
-    "residents": 6,
-    "branch": "Trade"
-  },
-  {
-    "title": "Build a market",
-    "description": "",
-    "kind": "Building",
-    "building": "MarketStalls",
-    "residents": 0,
-    "branch": "Trade"
-  },
-  {
-    "title": "Build a guild",
-    "description": "",
-    "kind": "Building",
-    "building": "Guild",
-    "residents": 0,
-    "branch": "Arms"
-  },
-  {
-    "title": "Build a training yard",
-    "description": "",
-    "kind": "Building",
-    "building": "TrainingYard",
-    "residents": 0,
-    "branch": "Arms"
-  },
-  {
-    "title": "Swear a fighter",
-    "description": "Train a settler at the guild.",
-    "kind": "Deed",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Arms",
-    "deed": "sworn"
-  },
-  {
-    "title": "Beat off a raid",
-    "description": "Defend the camp under attack.",
-    "kind": "Deed",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Arms",
-    "deed": "raidsRepelled"
-  },
-  {
-    "title": "Build a watchtower",
-    "description": "",
-    "kind": "Building",
-    "building": "Watchtower",
-    "residents": 0,
-    "branch": "Arms"
-  },
-  {
-    "title": "Reach 10 residents",
-    "description": "",
-    "kind": "Population",
-    "building": "Count",
-    "residents": 10,
-    "branch": "Arms"
-  },
-  {
-    "title": "Build a foundry",
-    "description": "",
-    "kind": "Building",
-    "building": "Foundry",
-    "residents": 0,
-    "branch": "Arms"
-  },
-  {
-    "title": "Raise the smithy to iron",
-    "description": "",
-    "kind": "Station",
-    "building": "Weaponsmith",
-    "residents": 3,
-    "branch": "Arms"
-  },
-  {
-    "title": "Forge an iron weapon",
-    "description": "Upgrade a stone weapon at the smithy.",
-    "kind": "Deed",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Arms",
-    "deed": "weaponsForged"
-  },
-  {
-    "title": "Reach 12 residents",
-    "description": "",
-    "kind": "Population",
-    "building": "Count",
-    "residents": 12,
-    "branch": "Arms"
-  },
-  {
-    "title": "Arm a fighter in iron",
-    "description": "Make an iron shield, helmet or mail armor.",
-    "kind": "Craft",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Arms",
-    "items": [
-      "iron-shield",
-      "mail-armor",
-      "helmet"
-    ]
-  },
-  {
-    "title": "Build an apothecary",
-    "description": "",
-    "kind": "Building",
-    "building": "Apothecary",
-    "residents": 0,
-    "branch": "Faith"
-  },
-  {
-    "title": "Build a chapel",
-    "description": "",
-    "kind": "Building",
-    "building": "Chapel",
-    "residents": 0,
-    "branch": "Faith"
-  },
-  {
-    "title": "Reach 16 residents",
-    "description": "",
-    "kind": "Population",
-    "building": "Count",
-    "residents": 16,
-    "branch": "Faith"
-  },
-  {
-    "title": "Build a mage tower",
-    "description": "",
-    "kind": "Building",
-    "building": "MageTower",
-    "residents": 0,
-    "branch": "Faith"
-  },
-  {
-    "title": "Lead a party of three",
-    "description": "Send three settlers to the same dungeon.",
-    "kind": "Deed",
-    "building": "Count",
-    "residents": 3,
-    "branch": "Saga",
-    "deed": "largestParty"
-  },
-  {
-    "title": "Slay a dungeon guardian",
-    "description": "Bring down a dungeon to face its guardian.",
-    "kind": "Deed",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Saga",
-    "deed": "guardiansSlain"
-  },
-  {
-    "title": "Revive a downed ally",
-    "description": "Send a settler to revive their fallen ally.",
-    "kind": "Deed",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Saga",
-    "deed": "rescues"
-  },
-  {
-    "title": "Raise a runestone",
-    "description": "",
-    "kind": "Building",
-    "building": "Runestone",
-    "residents": 0,
-    "branch": "Saga"
-  },
-  {
-    "title": "Purify a dungeon",
-    "description": "Defeat the guardian and its brood.",
-    "kind": "Seal",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Saga"
-  },
-  {
-    "title": "Reach 30 residents",
-    "description": "",
-    "kind": "Population",
-    "building": "Count",
-    "residents": 30,
-    "branch": "Saga"
-  },
-  {
-    "title": "Build a portal",
-    "description": "",
-    "kind": "Building",
-    "building": "Portal",
-    "residents": 0,
-    "branch": "Saga"
-  },
-  {
-    "title": "Lay Ymir's thought to rest",
-    "description": "Purify every place where it lingers.",
-    "kind": "Seal",
-    "building": "Count",
-    "residents": 0,
-    "branch": "Saga"
-  },
-  {
     "title": "Give a tree life",
     "description": "Stand by a tree and press E.",
     "kind": "Told",
     "building": "Count",
     "residents": 1,
     "branch": "Core",
-    "game": "TreeBorn",
     "told": "odin-first-sprout",
     "done": "A tree child stands"
   },
@@ -405,8 +15,7 @@
     "kind": "Building",
     "building": "Camp",
     "residents": 0,
-    "branch": "Core",
-    "game": "TreeBorn"
+    "branch": "Core"
   },
   {
     "title": "Lay a road",
@@ -414,8 +23,24 @@
     "kind": "Road",
     "building": "Count",
     "residents": 0,
+    "branch": "Core"
+  },
+  {
+    "title": "Build a campfire",
+    "description": "Stake out a fire near the camp. Your tree children gather round it at night.",
+    "kind": "Building",
+    "building": "Campfire",
+    "residents": 0,
+    "branch": "Core"
+  },
+  {
+    "title": "Gain a level",
+    "description": "Odin grows with every foe he and his tree children bring down. At a new level, choose what comes.",
+    "kind": "Choice",
+    "building": "Count",
+    "residents": 1,
     "branch": "Core",
-    "game": "TreeBorn"
+    "done": "A choice is made"
   },
   {
     "title": "Build a tent",
@@ -423,39 +48,15 @@
     "kind": "Building",
     "building": "Tent",
     "residents": 0,
-    "branch": "Core",
-    "game": "TreeBorn"
+    "branch": "Core"
   },
   {
-    "title": "Make a tool",
-    "description": "Build a workbench and order a tool there. It goes to your stock, and whoever works takes it and works faster.",
-    "kind": "Told",
-    "building": "Workbench",
-    "residents": 1,
-    "branch": "Core",
-    "game": "TreeBorn",
-    "told": "stock-made-tool",
-    "done": "A tool is made"
-  },
-  {
-    "title": "Make a weapon",
-    "description": "Build a smithy and order a weapon or a shield. Whoever follows you fights with it.",
-    "kind": "Told",
-    "building": "Weaponsmith",
-    "residents": 1,
-    "branch": "Core",
-    "game": "TreeBorn",
-    "told": "stock-made-weapon",
-    "done": "A weapon is made"
-  },
-  {
-    "title": "Build a watchtower",
-    "description": "A tower guards the camp while you are away.",
-    "kind": "Building",
-    "building": "Watchtower",
-    "residents": 0,
-    "branch": "Core",
-    "game": "TreeBorn"
+    "title": "Grow the band",
+    "description": "Press X so more of your tree children follow you.",
+    "kind": "Band",
+    "building": "Count",
+    "residents": 4,
+    "branch": "Core"
   },
   {
     "title": "Lead a band to the cave",
@@ -464,7 +65,6 @@
     "building": "Count",
     "residents": 6,
     "branch": "Core",
-    "game": "TreeBorn",
     "told": "odin-band-at-cave",
     "done": "The band stands at the cave"
   },
@@ -474,17 +74,7 @@
     "kind": "Seal",
     "building": "Count",
     "residents": 1,
-    "branch": "Core",
-    "game": "TreeBorn"
-  },
-  {
-    "title": "Build a foundry",
-    "description": "The cave gave up iron ore. A foundry smelts it, and your stations make iron.",
-    "kind": "Building",
-    "building": "Foundry",
-    "residents": 0,
-    "branch": "Core",
-    "game": "TreeBorn"
+    "branch": "Core"
   },
   {
     "title": "Build a lumberyard",
@@ -492,8 +82,7 @@
     "kind": "Building",
     "building": "Lumberyard",
     "residents": 0,
-    "branch": "Trade",
-    "game": "TreeBorn"
+    "branch": "Trade"
   },
   {
     "title": "Build a quarry",
@@ -501,8 +90,7 @@
     "kind": "Building",
     "building": "Quarry",
     "residents": 0,
-    "branch": "Trade",
-    "game": "TreeBorn"
+    "branch": "Trade"
   },
   {
     "title": "Build a storehouse",
@@ -510,8 +98,7 @@
     "kind": "Building",
     "building": "Storehouse",
     "residents": 0,
-    "branch": "Trade",
-    "game": "TreeBorn"
+    "branch": "Trade"
   },
   {
     "title": "Build a sawmill",
@@ -519,8 +106,7 @@
     "kind": "Building",
     "building": "Sawmill",
     "residents": 0,
-    "branch": "Trade",
-    "game": "TreeBorn"
+    "branch": "Trade"
   },
   {
     "title": "Build stoneworks",
@@ -528,8 +114,15 @@
     "kind": "Building",
     "building": "Stoneworks",
     "residents": 0,
-    "branch": "Trade",
-    "game": "TreeBorn"
+    "branch": "Trade"
+  },
+  {
+    "title": "Build a watchtower",
+    "description": "A tower guards the camp while you are away.",
+    "kind": "Building",
+    "building": "Watchtower",
+    "residents": 0,
+    "branch": "Arms"
   },
   {
     "title": "Beat off a raid",
@@ -538,7 +131,6 @@
     "building": "Count",
     "residents": 1,
     "branch": "Arms",
-    "game": "TreeBorn",
     "deed": "raidsRepelled"
   },
   {
@@ -547,8 +139,7 @@
     "kind": "Population",
     "building": "Count",
     "residents": 30,
-    "branch": "Arms",
-    "game": "TreeBorn"
+    "branch": "Arms"
   },
   {
     "title": "Reach 60 tree children",
@@ -556,8 +147,7 @@
     "kind": "Population",
     "building": "Count",
     "residents": 60,
-    "branch": "Arms",
-    "game": "TreeBorn"
+    "branch": "Arms"
   },
   {
     "title": "Lay Ymir's thought to rest",
@@ -565,7 +155,6 @@
     "kind": "Seal",
     "building": "Count",
     "residents": 0,
-    "branch": "Saga",
-    "game": "TreeBorn"
+    "branch": "Saga"
   }
 ]

@@ -21,7 +21,7 @@ function meadow(species: AnimalKind, drawn = true) {
   map.layers = Array.from({ length: Layer.Count }, () => new Float32Array(65 * 65).fill(.42));
   map.layer(Layer.Land).fill(1);
   map.layer(Layer.Ridge).fill(-1);
-  const town = new Town(map, 32, false);
+  const town = new Town(map, 32);
   const pen = new Building(1, species === AnimalKind.Cow ? Structure.Cowshed : Structure.ChickenCoop, point(12, 12), 0, 0);
   if (drawn) pen.pasture = [point(13.25, 11), point(18, 11), point(18, 18),
     point(11, 18), point(11, 13.25), point(13.25, 13.25)];
@@ -88,7 +88,7 @@ describe('pasture livestock', () => {
     const { town, animal, pen } = meadow(AnimalKind.Cow);
     town.stirWildlife(.1);
     expect(animal.path).toHaveLength(1);
-    const copy = decodeTown(encodeTown(town), map => new Town(map, 32, false));
+    const copy = decodeTown(encodeTown(town), map => new Town(map, 32));
     const saved = copy.creature(animal.id)!;
     expect(saved.pen).toBe(pen.id);
     for (let i = 0; i < 100; ++i) {

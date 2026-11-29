@@ -75,15 +75,6 @@ export class BuildingEditor {
   setVariant(value: number): void {
     this.state.setVariant(value);
   }
-  setAsset(
-    asset: BuildingAsset,
-    path: string,
-    error?: {
-      value: string;
-    },
-  ): boolean {
-    return this.state.setAsset(asset, path, error);
-  }
   changed(): boolean {
     return this.state.dirty();
   }

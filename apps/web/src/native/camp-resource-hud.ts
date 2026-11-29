@@ -1,52 +1,27 @@
 import type { Animation } from '@thorvg/webcanvas';
-import { Context, Theme, Rect, Align, board, rgba, setTransform } from '../../../../packages/native-ui/src';
-import { craftMaterialKeys, resourceName, structureSpec, type Resources } from '../../../../packages/engine/src/building-catalog';
+import { Context, Theme, Rect, rgba, setTransform } from '../../../../packages/native-ui/src';
+import { Product, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { drawResourceIcon } from './resource-icon-hud';
+import { storesBoard, storesBoardHeight } from './inventory-window';
 import type { Town } from '../../../../packages/engine/src/town';
-import { sproutCount, sproutRoom, treeBornGame } from '../../../../packages/engine/src/sprouts';
-import { Season } from '../../../../packages/engine/src/town-models';
+import { sproutCount, sproutRoom } from '../../../../packages/engine/src/sprouts';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
 import { resourceIcons, nativeFixed } from './hud-assets';
 const duration = 0.75,
-  names = [
-    'Gold',
-    'Wood',
-    'Stone',
-    'Food',
-    'Water',
-    'Mana',
-    'Renown',
-    'Residents',
-    'Guests',
-    'Planks',
-    'Cut stone',
-    'Bones',
-  ],
-  artwork = [0, 1, 2, 3, 4, 5, 8, 6, 7, 9, 10, 11];
-export interface WinterLine {
-  text: string;
-  /** Stored and expected food falls short of the need. */
-  short: boolean;
-}
-/** Food against the coming (or current) winter; null outside autumn and winter or without a settlement. */
-export function winterOutlookLine(town: Town, village?: number): WinterLine | null {
-  const season = town.calendar().season;
-  if ((season !== Season.Autumn && season !== Season.Winter) || !town.camp(village)) return null;
-  const outlook = town.winterOutlook(village),
-    have = outlook.foodStored + outlook.harvestExpected,
-    days = outlook.daysToWinter;
-  return {
-    text:
-      days > 0
-        ? `Winter in ${days} ${days === 1 ? 'day' : 'days'} · Food forecast ${have} / ${outlook.foodNeeded}`
-        : `Winter · Food forecast ${have} / ${outlook.foodNeeded}`,
-    short: !outlook.enough,
-  };
-}
-/** Height the winter line adds below the store grid. */
-export const winterLineHeight = 22;
-const heldMaterials = (stock: Resources) => craftMaterialKeys.filter((key) => stock[key] > 0);
-export const materialRowsHeight = (stock: Resources) => 20 * Math.ceil(heldMaterials(stock).length / 2);
+  artwork = [0, 1, 2, 3, 4, 5, 8, 6, 9, 10, 11];
+/** The kinds of the pops that are resources, as products: they rise as the inventory's icons. */
+const popProducts: Partial<Record<number, Product>> = {
+  0: Product.Goods,
+  1: Product.Wood,
+  2: Product.Stone,
+  3: Product.Food,
+  4: Product.Water,
+  5: Product.Mana,
+  8: Product.Planks,
+  9: Product.CutStone,
+  10: Product.Bones,
+};
 const amount = (value: number) =>
   value < 10000
     ? String(value)
@@ -110,7 +85,6 @@ export interface CampMarker {
   roof: Point;
 }
 export class CampResourceHud {
-  private tipIcons = names.map(() => new Icon());
   private pops: Pop[] = Array.from({ length: 8 }, () => ({
     icon: new Icon(),
     camp: -1,
@@ -138,7 +112,6 @@ export class CampResourceHud {
     }
   }
   dispose(): void {
-    this.tipIcons.forEach((icon) => icon.dispose());
     this.pops.forEach((pop) => pop.icon.dispose());
   }
   draw(
@@ -176,7 +149,6 @@ export class CampResourceHud {
           receipt.gain.mana,
           receipt.renown,
           receipt.residents,
-          receipt.guests,
           receipt.gain.planks,
           receipt.gain.cutStone,
           receipt.gain.bones,
@@ -263,7 +235,10 @@ export class CampResourceHud {
         occupied.push(box);
         if (context.controlAt(box.x + box.w / 2, box.y + box.h / 2)) continue;
         const opacity = lround(f(255 * fade));
-        pop.icon.draw(context, pop.kind, new Rect(box.x, box.y, size, size), reduced ? 0 : progress, opacity);
+        // A resource rises as the inventory's own icon; renown and tree children keep their pictures.
+        const product = popProducts[pop.kind];
+        if (product !== undefined) drawResourceIcon(context, product, box.x + size / 2, box.y + size / 2, size * 0.8, opacity);
+        else pop.icon.draw(context, pop.kind, new Rect(box.x, box.y, size, size), reduced ? 0 : progress, opacity);
         const number = new Rect(box.x + size + 3, box.y + (size - 20) / 2, textWidth + 1, 20);
         context.text(
           new Rect(number.x, number.y + 1, number.w, number.h),
@@ -280,112 +255,14 @@ export class CampResourceHud {
     const anchor = marker(hovered),
       seat = town.camp(hovered);
     if (!anchor || !seat || viewport.w < 240) return;
-    const extra = materialRowsHeight(town.stock(hovered)) + (winterOutlookLine(town, hovered) ? winterLineHeight : 0),
-      rows = Math.ceil(names.length / 3), w = Math.min(336, viewport.w),
-      row = Math.min(46, Math.floor((viewport.h - 36 - extra) / rows)),
-      h = 36 + row * rows + extra;
-    if (row < 32) return;
+    const w = Math.min(336, viewport.w),
+      h = storesBoardHeight(town, w, hovered);
+    if (h > viewport.h) return;
     let x = f(anchor.roof.x + 30);
     if (f(x + w) > f(viewport.x + viewport.w)) x = f(f(anchor.roof.x - w) - 30);
     x = clamp(x, viewport.x, f(f(viewport.x + viewport.w) - w));
-    const y = clamp(f(anchor.roof.y - 28), viewport.y, f(f(viewport.y + viewport.h) - h)),
-      panel = new Rect(x, y, w, h);
-    this.drawStores(context, theme, town, hovered, panel);
-  }
-
-  /** The same resource artwork serves pointer tooltips and the touch inspector. */
-  drawStores(context: Context, theme: Theme, town: Town, camp: number, panel: Rect): void {
-    const seat = town.camp(camp);
-    if (!seat) return;
-
-    const treeBorn = treeBornGame(town),
-      stock = town.stock(camp),
-      capacity = town.capacity(camp),
-      values = [
-        stock.gold,
-        stock.wood,
-        stock.stone,
-        stock.food,
-        stock.water,
-        stock.mana,
-        town.renown(camp),
-        // Tree children are counted for the whole settlement, against the room it has for them.
-        treeBorn ? sproutCount(town) : town.population(camp),
-        town.guests(camp),
-        stock.planks,
-        stock.cutStone,
-        stock.bones,
-      ],
-      limits = [
-        0,
-        capacity.wood,
-        capacity.stone,
-        capacity.food,
-        capacity.water,
-        0,
-        100,
-        treeBorn ? sproutRoom(town) : town.housing(camp),
-        town.guestBeds(camp),
-        capacity.planks,
-        capacity.cutStone,
-        capacity.bones,
-      ];
-    const winter = winterOutlookLine(town, camp),
-      { x, y, w } = panel,
-      h = f(panel.h - (winter ? winterLineHeight : 0)),
-      extra = materialRowsHeight(stock),
-      row = f((h - extra - 36) / Math.ceil(names.length / 3));
-    board(context, panel, { header: 32 });
-    context.text(
-      new Rect(x + 12, y + 5, f(w * f(0.55)), 24),
-      structureSpec(seat.kind).name + ' #' + (camp + 1),
-      theme.text,
-      13,
-      true,
-    );
-    context.text(
-      new Rect(f(x + f(w * f(0.55))), y + 5, f(f(w * f(0.45)) - 12), 24),
-      'Village stores',
-      theme.muted,
-      10,
-      false,
-      Align.End,
-    );
-    context.line(x + 12, y + 32, f(f(x + w) - 12), y + 32, theme.border);
-    for (let i = 0; i < names.length; i++) {
-      const cell = f(f(w - 16) / 3),
-        box = new Rect(f(f(x + 8) + f((i % 3) * cell)), f(f(y + 34) + f(Math.trunc(i / 3) * row)), cell, row),
-        size = row < 40 ? 26 : 32;
-      this.tipIcons[i].draw(context, i, new Rect(box.x + 2, f(box.y + f(f(row - size) / 2)), size, size));
-      const textX = f(f(box.x + size) + 6),
-        textWidth = f(f(f(box.x + cell) - textX) - 4);
-      context.text(new Rect(textX, box.y + (row < 40 ? 1 : 5), textWidth, 14), treeBorn && i === 7 ? 'Tree children' : names[i], theme.muted, 9);
-      let value = amount(values[i]);
-      if (limits[i] || (i > 0 && i < 5) || i >= 7) value += ' / ' + amount(limits[i]);
-      context.text(
-        new Rect(textX, box.y + (row < 40 ? 15 : 20), textWidth, 19),
-        value,
-        i === 6 ? theme.accent : theme.text,
-        11,
-        true,
-      );
-      if (i === 6) context.line(x + 12, box.y - 1, f(f(x + w) - 12), box.y - 1, theme.border);
-    }
-    heldMaterials(stock).forEach((key, i) => {
-      const name = resourceName(key), width = (w - 24) / 2;
-      context.text(new Rect(x + 12 + (i % 2) * width, y + h - extra + Math.floor(i / 2) * 20, width - 4, 18),
-        `${name[0].toUpperCase() + name.slice(1)} · ${stock[key]}`, theme.text, 11);
-    });
-    if (winter) {
-      context.line(x + 12, f(y + h), f(f(x + w) - 12), f(y + h), theme.border);
-      context.text(
-        new Rect(x + 12, f(y + h + 2), w - 24, winterLineHeight - 4),
-        context.elideText(winter.text, w - 24, 10, winter.short),
-        winter.short ? theme.danger : theme.muted,
-        10,
-        winter.short,
-        Align.Center,
-      );
-    }
+    const y = clamp(f(anchor.roof.y - 28), viewport.y, f(f(viewport.y + viewport.h) - h));
+    // The same stores as the inventory, drawn the same: Odin's pouch is these.
+    storesBoard(context, theme, town, hovered, new Rect(x, y, w, h), structureSpec(seat.kind).name, `Tree children ${sproutCount(town)}/${sproutRoom(town)}`);
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createFirstPeople, newOdinTown, odinOf, steerOdin, walkOdin } from '../../packages/engine/src/odin-player';
+import { newOdinTown, odinOf, steerOdin, walkOdin } from '../../packages/engine/src/odin-player';
+import { noteOdinInput } from '../../packages/engine/src/odin-on-his-own';
 import { actInReach, actOn, actStill, performAct } from '../../packages/engine/src/odin-act';
 import {
   bandMembers,
@@ -8,16 +9,19 @@ import {
   inStakeReach,
   postBand,
   rallyBand,
+  setShare,
   stakeReach,
 } from '../../packages/engine/src/odin-band';
 import { distance, point } from '../../packages/engine/src/geometry';
-import { Activity, Calling, Monster, type Person } from '../../packages/engine/src/person';
-import { Structure } from '../../packages/engine/src/building-catalog';
+import { Activity, Calling, Monster, Race, Role, TreeWorkKind, type Person } from '../../packages/engine/src/person';
+import { Product, Structure } from '../../packages/engine/src/building-catalog';
+import { packAmount } from '../../packages/engine/src/carried-resources';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { treePosition } from '../../packages/engine/src/world-map';
-import { isSprout, treeBornGame } from '../../packages/engine/src/sprouts';
+import { isSprout, makeSprout, TreeSpecies, treeBornGame } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
+import { monsterEntrance } from '../../packages/engine/src/town-monsters';
 
 function advance(town: Town, seconds: number): void {
   for (let i = 0; i < Math.round(seconds * 10); ++i) town.advance(0.1);
@@ -26,13 +30,13 @@ function until(town: Town, done: () => boolean, seconds = 240): void {
   for (let i = 0; i < seconds * 4 && !done(); ++i) town.advance(0.25);
   expect(done()).toBe(true);
 }
-/** A settled shore: Odin, the two founders as warriors, and a monster that is no raider. */
-function shore(): { town: Town; odin: Person; fighters: Person[] } {
+/** A settled shore: Odin and two tree children, all of whom follow him unless `share` says otherwise. */
+function shore(share = 1): { town: Town; odin: Person; fighters: Person[] } {
   const town = newOdinTown(5),
     odin = odinOf(town)!;
-  createFirstPeople(town);
+  for (const dx of [1, -1]) makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + dx, odin.position.y)));
   const fighters = town.folk.slice(1);
-  for (const p of fighters) p.calling = Calling.Warrior;
+  setShare(town, share);
   return { town, odin, fighters };
 }
 function monster(town: Town, at: { x: number; y: number }): Monster {
@@ -57,44 +61,69 @@ function nearestTree(town: Town, odin: Person): { cell: number; foot: { x: numbe
   return best!;
 }
 
-describe('Odin never acts on his own', () => {
-  it('stands for as long as the player gives nothing, with work waiting beside him', () => {
+describe('Odin on his own', () => {
+  it('waits to be met, then never takes a step on his own: he strikes what comes to his side and lets the rest pass', () => {
+    // The user: "Make Odin not move on his own."
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       start = { ...odin.position };
     expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
-    advance(town, 30);
+    advance(town, 10);
     expect(odin.position).toEqual(start);
-    expect(odin.task).toBe(Activity.Idle);
-    expect(odin.autoMode).toBe(false);
+    expect(town.behaviour.own).toBeNull();
+    noteOdinInput(town);
+    advance(town, 10);
+    // The camp's site lies beyond his reach: he leaves it to the player.
+    expect(distance(odin.position, start)).toBeLessThan(0.6);
+    expect(odin.task).not.toBe(Activity.Building);
+    // A raider a few tiles off is not gone after; one at his side is struck where he stands.
+    const m = monster(town, point(odin.position.x + 3, odin.position.y)),
+      off = { ...m.position };
+    m.raider = true;
+    for (let i = 0; i < 20; ++i) {
+      m.position = { ...off };
+      m.path = [];
+      town.advance(0.1);
+    }
+    expect(distance(odin.position, start)).toBeLessThan(0.6);
+    expect(m.health).toBe(400);
+    m.position = town.grid.nearestWalkable(point(odin.position.x + 0.5, odin.position.y));
+    m.path = [];
+    advance(town, 1.5);
+    expect(m.health).toBeLessThan(400);
+    expect(distance(odin.position, start)).toBeLessThan(0.6);
   });
-  it('stands again after a walk and after one job', () => {
+  it('gives a tree within his reach life without a step, and any input stops it', () => {
     const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    createFirstPeople(town);
-    town.folk.length = 1;
-    const goal = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y + 2));
-    expect(walkOdin(town, goal)).toBe(true);
-    until(town, () => !odin.ordered);
-    const arrived = { ...odin.position };
-    advance(town, 10);
-    expect(odin.position).toEqual(arrived);
-    const tree = nearestTree(town, odin);
-    walkOdin(town, town.grid.nearestWalkable(point(tree.foot.x + 0.6, tree.foot.y + 0.6)));
-    until(town, () => !odin.ordered);
-    const act = actInReach(town)!;
-    expect(act.kind).toBe('fell');
-    const before = town.world.tiles[act.id].trees;
-    expect(performAct(town, act)).toBe(true);
-    until(town, () => town.world.tiles[act.id].trees < before);
-    until(town, () => !odin.ordered && odin.task === Activity.Idle && !odin.moving());
-    const rested = { ...odin.position };
-    advance(town, 10);
-    expect(odin.position).toEqual(rested);
-    expect(odin.autoMode).toBe(false);
+      odin = odinOf(town)!,
+      tree = nearestTree(town, odin);
+    odin.position = town.grid.nearestWalkable(point(tree.foot.x + 0.6, tree.foot.y + 0.6));
+    const at = { ...odin.position };
+    noteOdinInput(town);
+    advance(town, 0.5);
+    expect(town.behaviour.own).toMatchObject({ kind: 'wake', id: tree.cell });
+    advance(town, 2);
+    expect(town.folk.filter(isSprout).length).toBeGreaterThan(0);
+    expect(distance(odin.position, at)).toBeLessThan(0.6);
+    // Any input: what he took up himself is dropped at once.
+    advance(town, 0.3);
+    walkOdin(town, odin.position);
+    expect(town.behaviour.own).toBeNull();
   });
-  it('walks faster than a resident', () => {
-    const { town, odin, fighters } = shore();
+  it('never attacks a hostile place by himself', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!,
+      gate = 0;
+    odin.position = town.grid.nearestWalkable(monsterEntrance(town.world.dungeons()[gate]));
+    town.reveal(odin.position.x, odin.position.y, 8);
+    expect(actInReach(town)?.kind).toBe('siege');
+    noteOdinInput(town);
+    advance(town, 10);
+    expect(town.behaviour.tally.ownByKind.siege).toBeUndefined();
+    expect(town.sieges[gate]).toBeUndefined();
+  });
+  it('walks faster than a tree child', () => {
+    const { town, odin, fighters } = shore(0);
     expect(town.walkingSpeed(odin)).toBeGreaterThan(town.walkingSpeed(fighters[0]) * 1.5);
   });
 });
@@ -119,10 +148,9 @@ describe('Act', () => {
     expect(town.folk.slice(1).map((p) => [p.name, isSprout(p)])).toEqual([['Tree child', true]]);
     expect(town.stock().wood).toBe(0);
   });
-  it('puts a fallen resident before a monster, a monster before a site, a site before a resident', () => {
+  it('puts a monster before a site', () => {
     const { town, odin, fighters } = shore();
     for (const p of fighters) p.position = point(odin.position.x + 0.7, odin.position.y);
-    expect(actInReach(town)?.kind).toBe('meet');
     expect(town.place(Structure.Camp, town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y)), 0)).toBe(true);
     const site = town.placed[0];
     odin.position = town.grid.nearestWalkable(site.door());
@@ -130,8 +158,6 @@ describe('Act', () => {
     expect(actInReach(town)).toMatchObject({ kind: 'build', id: site.id });
     const foe = monster(town, point(odin.position.x + 3, odin.position.y));
     expect(actInReach(town)).toMatchObject({ kind: 'attack', id: foe.id });
-    town.strikeDown(fighters[1], 'Test');
-    expect(actInReach(town)).toMatchObject({ kind: 'raise', id: fighters[1].id });
   });
   it('cancels when its recipient is gone', () => {
     const { town, odin } = shore();
@@ -141,9 +167,8 @@ describe('Act', () => {
     foe.health = 0;
     expect(actStill(town, act)).toBeNull();
   });
-  it('joins a site by Act, and a site is built by residents who were asked nothing', () => {
-    const { town, odin, fighters } = shore();
-    for (const p of fighters) p.calling = Calling.Settler;
+  it('joins a site by Act, and a site is built by tree children who were asked nothing', () => {
+    const { town, odin, fighters } = shore(0);
     expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
     const camp = town.camp()!;
     until(town, () => fighters.some((p) => p.task === Activity.Building && p.taskSite === camp.id), 20);
@@ -167,8 +192,10 @@ describe('the band', () => {
     const foe = monster(town, point(odin.position.x + 2.2, odin.position.y));
     foe.angry = true;
     until(town, () => foe.health < 400, 20);
-    // A second rally in a panic is the same rally: nobody is sent away by it.
-    expect(rallyBand(town)).toBe(2);
+    // A second rally in a panic is the same rally: nobody is sent away by it (Odin may have given trees life meanwhile).
+    const following = bandMembers(town).length;
+    expect(following).toBeGreaterThanOrEqual(2);
+    expect(rallyBand(town)).toBe(following);
     expect(town.band.posted).toBe(false);
   });
   it('posted, holds its ground when Odin leaves and when he strikes a target', () => {
@@ -195,47 +222,6 @@ describe('the band', () => {
     expect(performAct(town, actOn(town, 'monster', foe.id)!)).toBe(true);
     expect(fighters.every((p) => p.ordered && p.task === Activity.Fighting && p.taskSite === foe.id)).toBe(true);
   });
-  it('sends the nearest follower to raise the fallen while Odin stands, and Odin himself with no band', () => {
-    const { town, odin, fighters } = shore();
-    const fallen = fighters[1];
-    fallen.position = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y));
-    town.strikeDown(fallen, 'Test');
-    rallyBand(town);
-    expect(bandMembers(town).map((p) => p.id)).toEqual([fighters[0].id]);
-    expect(performAct(town, actOn(town, 'person', fallen.id)!)).toBe(true);
-    expect(fighters[0].task).toBe(Activity.Tending);
-    expect(odin.task).toBe(Activity.Idle);
-    // Asked again while that one is on the way: nobody else is sent.
-    expect(performAct(town, actOn(town, 'person', fallen.id)!)).toBe(true);
-    expect(town.folk.filter((p) => p.task === Activity.Tending).map((p) => p.id)).toEqual([fighters[0].id]);
-    dismissBand(town);
-    expect(performAct(town, actOn(town, 'person', fallen.id)!)).toBe(true);
-    expect(odin.task).toBe(Activity.Tending);
-  });
-  it('keeps a fallen fighter: a posted line sends one to raise them, and the next rally takes the wounded one along', () => {
-    const { town, odin, fighters } = shore();
-    rallyBand(town);
-    advance(town, 3);
-    // The band crowds round Odin: Act never turns to meeting one of them.
-    expect(actInReach(town)?.kind).not.toBe('meet');
-    postBand(town);
-    const [helper, fallen] = fighters;
-    fallen.position = town.grid.nearestWalkable(point(odin.position.x + 5, odin.position.y));
-    town.strikeDown(fallen, 'Test');
-    expect(town.band.members).toEqual([helper.id, fallen.id]);
-    expect(performAct(town, actOn(town, 'person', fallen.id)!)).toBe(true);
-    expect(helper.task).toBe(Activity.Tending);
-    expect(odin.task).toBe(Activity.Idle);
-    until(town, () => fallen.downedAt < 0, 20);
-    advance(town, 1);
-    expect(fighters.every((p) => p.holding)).toBe(true);
-    expect(fallen.woundDays).toBeGreaterThan(0);
-    expect(rallyBand(town)).toBe(2);
-    walkOdin(town, town.grid.nearestWalkable(point(odin.position.x + 12, odin.position.y + 3)));
-    until(town, () => !odin.ordered);
-    advance(town, 8);
-    expect(distance(fallen.position, odin.position)).toBeLessThan(bandRules.leash);
-  });
   it('called by a rally, comes to Odin through a fight and does not stop to strike back', () => {
     const { town, odin, fighters } = shore();
     rallyBand(town);
@@ -245,10 +231,16 @@ describe('the band', () => {
     until(town, () => fighters.some((p) => p.activity === Activity.Fighting), 20);
     rallyBand(town);
     walkOdin(town, town.grid.nearestWalkable(point(odin.position.x - 12, odin.position.y + 2)));
-    const health = foe.health;
-    until(town, () => !odin.ordered);
+    // A blow already swung plays to its end and may land; none is begun after it.
     advance(town, 1);
-    expect(foe.health).toBe(health);
+    const health = foe.health;
+    // Nobody strikes it while they come: once he stands, Odin may take it up himself.
+    const walking = () => odin.ordered && odin.task === Activity.Moving;
+    for (let i = 0; i < 960 && walking(); ++i) {
+      town.advance(0.25);
+      if (walking()) expect(foe.health).toBe(health);
+    }
+    advance(town, 1);
     for (const p of fighters) expect(distance(p.position, odin.position)).toBeLessThan(bandRules.leash);
   });
   it('goes back to work when released, and a save keeps a posted line and nothing else', () => {
@@ -279,14 +271,15 @@ describe('staking where Odin stands', () => {
 });
 
 describe('a save from before Odin', () => {
-  it('gets its Odin at the camp on load, once, with its people kept, as a game with residents', () => {
+  it('gets its Odin at the camp on load, once, with its people as tree children', () => {
     const old = new Town(5);
+    for (const dx of [0, 1]) old.folk.push(old.makePerson(Role.Resident, Calling.Settler, point(old.world.camp().x + dx, old.world.camp().y)));
     expect(odinOf(old)).toBeNull();
     const town = loadSavedTown(encodeTown(old)),
       odin = odinOf(town)!;
     expect(odin.name).toBe('Odin');
-    expect(town.population()).toBe(old.population());
-    expect(treeBornGame(town)).toBe(false);
+    expect(town.folk.map((p) => p.race)).toEqual([Race.TreeBorn, Race.TreeBorn, Race.God]);
+    expect(treeBornGame(town)).toBe(true);
     expect(distance(odin.position, town.camp()?.threshold() ?? town.world.camp())).toBeLessThan(3);
     const again = loadSavedTown(encodeTown(town));
     expect(again.folk.filter((p) => p.name === 'Odin')).toHaveLength(1);

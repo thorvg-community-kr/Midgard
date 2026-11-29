@@ -19,7 +19,7 @@ import { decodeTown, encodeTown, encodeTownPayload } from '../../packages/engine
 import { copyNative } from '../../packages/engine/src/native-copy';
 
 function fixture() {
-  const town = new Town(5, 32, false);
+  const town = new Town(5, 32);
   for (let y = 0; y < 32; y++)
     for (let x = 0; x < 32; x++)
       Object.assign(town.map().at(x, y), { terrain: Terrain.Grass, trees: 0, wild: 0, revealed: true });
@@ -100,7 +100,7 @@ describe('work contacts use one simulation timeline', () => {
     ]);
     const legacy = copyNative(town);
     legacy.map().setMiningStage(cell, 0);
-    const restore = (t: Town) => decodeTown(encodeTown(t), world => new Town(world, 32, false, true));
+    const restore = (t: Town) => decodeTown(encodeTown(t), world => new Town(world, 32, true));
     expect(encodeTownPayload(legacy)[0]).toBeLessThan(31);
     expect(restore(legacy).map().tiles[cell].miningStage).toBe(2);
     expect(p.carrying).toBe(0);

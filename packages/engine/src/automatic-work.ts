@@ -4,11 +4,16 @@ import { distance } from './geometry';
 import { Product, structureSpec } from './building-catalog';
 import { unsourcedMaterial } from './settlement-progression';
 import { digsRoads } from './equipment';
+import { siteHasWork, siteSourceInSight, siteStocked } from './construction-work';
+import { isOdin } from './odin-identity';
+import { odinLeavesSite } from './odin-on-his-own';
+import { scoutForSites } from './sprout-scouting';
 /** Twenty tiles are about ten ordinary two-tile buildings; direct orders have no range limit. */
 export const automaticConstructionRadius = 20;
 const blockedRetrySeconds = 30;
 const assignments = new WeakMap<Person, string>();
-const blocked = new WeakMap<Person, Map<string, number>>();
+/** Sites a unit left, until when it keeps away, and whether a source was in sight when it left (it could not reach it). */
+const blocked = new WeakMap<Person, Map<string, { until: number; sourceSeen: boolean }>>();
 const key = (work: Activity, id: number) => `${work}:${id}`;
 const announced = new WeakMap<Town, Set<string>>();
 /** A completed move leaves the resident holding until the player has had time to give another order. */
@@ -40,48 +45,61 @@ export function registerAutomaticConstruction(town: Town, person: Person, work: 
     if (person.task === work && person.taskSite === id)
         assignments.set(person, key(work, id));
 }
+/**
+ * A site taken up by itself is worked from where the unit stands: it sets out for what the site lacks, or to its place
+ * at the site, without first walking to the door. False when it could do nothing there and is free again at once.
+ */
+export function startAutomaticConstruction(town: Town, person: Person): boolean {
+    if (person.task !== Activity.Building) return Number(person.task) !== Activity.Idle;
+    person.approachingOrder = false;
+    town.resumeOrder(person);
+    return Number(person.task) !== Activity.Idle;
+}
+/**
+ * A free unit is offered a site only when it has something for one more builder (`siteHasWork`). One who left it for
+ * want of materials keeps away for a while, unless what it lacks can be had now (`siteSupplied`).
+ */
 export function automaticConstructionAllowed(town: Town, person: Person, work: Activity, id: number): boolean {
     if (work === Activity.Roadwork && !digsRoads(person)) return false;
-    if ((blocked.get(person)?.get(key(work, id)) ?? -1) > town.time)
-        return false;
     const site = work === Activity.Roadwork ? town.roads().road(id) : town.building(id);
     if (!site || site.faction !== person.faction)
         return false;
     const at = work === Activity.Roadwork ? town.roadWorkPosition(id) : town.building(id)!.door();
-    return !!at && distance(person.position, at) <= automaticConstructionRadius;
+    if (!at || distance(person.position, at) > automaticConstructionRadius || !siteHasWork(town, work, id)) return false;
+    const left = blocked.get(person)?.get(key(work, id));
+    if (!left || left.until <= town.time || siteStocked(town, work, id)) return true;
+    // A tree or rock coming into sight brings it back; one that was in sight already when it left was out of its reach.
+    return !left.sourceSeen && siteSourceInSight(town, work, id, person);
 }
-/** Road supply failures retry the same transaction; impossible building jobs yield. */
-export function deferAutomaticConstruction(town: Town, person: Person): boolean {
+/**
+ * A builder who cannot supply its site never stands waiting: it leaves the job, cargo in hand, for automatic work at
+ * once, roads and buildings alike. `unsourced`: nothing anywhere could be had, which the player is told once.
+ */
+export function deferAutomaticConstruction(town: Town, person: Person, unsourced = true): boolean {
     if (person.task !== Activity.Building && person.task !== Activity.Roadwork)
         return false;
-    if (hasUnfinishedRoadwork(town, person)) {
-        // Missing stock or a temporarily blocked delivery route must not cancel
-        // an accepted road. Retain its target, cargo and player-order policy;
-        // WaitingMaterials retries the supply search without a new assignment.
-        person.activity = Activity.WaitingMaterials;
-        person.path = [];
-        person.tree = -1;
-        person.until = town.time + 3;
-        return true;
-    }
     // The builder goes back to other work, but not without a word: the player placed this site.
-    if (person.task === Activity.Building) announceShortage(town, person.taskSite);
+    if (unsourced && person.task === Activity.Building) announceShortage(town, person.taskSite);
     const taskKey = assignments.get(person) ?? key(person.task, person.taskSite);
-    // This is called only after every usable source, gather target and processor
-    // has failed. A building job yields when its transaction cannot advance;
-    // a later direct click can retry immediately.
     let retries = blocked.get(person);
     if (!retries) {
         retries = new Map();
         blocked.set(person, retries);
     }
-    retries.set(taskKey, town.time + blockedRetrySeconds);
+    retries.set(taskKey, {
+        until: town.time + blockedRetrySeconds,
+        sourceSeen: siteSourceInSight(town, person.task, person.taskSite, person),
+    });
+    if (isOdin(person)) odinLeavesSite(town, person.task === Activity.Roadwork ? 'dig' : 'build', person.taskSite);
     assignments.delete(person);
     person.task = person.activity = Activity.Idle;
     person.taskSite = person.target = person.tree = person.supplyTarget = -1;
     person.supplyRoad = person.ordered = person.approachingOrder = person.aggressive = false;
-    person.autoMode = true;
+    // Odin's acts are the player's or his own: he is never put on automatic work.
+    if (!isOdin(person)) person.autoMode = true;
     person.path = [];
     person.until = person.scheduleAt = town.time;
+    // What nobody has seen is looked for at once: a tree child who found nothing to gather goes, unless one already is.
+    if (unsourced && scoutForSites(town, person)) person.activity = Activity.Idle;
     return true;
 }

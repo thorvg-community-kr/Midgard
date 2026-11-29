@@ -1,4 +1,4 @@
-import { Rect, Align, ButtonStyle, button, tag as paperTag, type Context, type Color } from '../../../../packages/native-ui/src';
+import { Rect, Align, tag as paperTag, type Context, type Color } from '../../../../packages/native-ui/src';
 import { attackDungeon } from './dungeon-attack';
 import { translate } from '../../../../packages/localization/src/index';
 import { Tool, toolStructure } from '../../../../packages/engine/src/game-tools';
@@ -11,13 +11,11 @@ import {
 } from '../../../../packages/engine/src/settlement-progression';
 import { Structure, Product, structureSpec } from '../../../../packages/engine/src/building-catalog';
 import type { Building } from '../../../../packages/engine/src/town-models';
-import { Activity, Role, callingName } from '../../../../packages/engine/src/person';
+import { Activity, Role } from '../../../../packages/engine/src/person';
 import { distance, project } from '../../../../packages/engine/src/geometry';
 import { f32 } from '../../../../packages/engine/src/numeric';
 import { canControl, isPlayerBuilding } from '../../../../packages/engine/src/faction';
-import { isCraftStation, itemSpec } from '../../../../packages/engine/src/equipment';
 import type { Town } from '../../../../packages/engine/src/town';
-import { marketTier } from '../../../../packages/engine/src/economy-rules';
 import { Boon, boon, boonOfWorld, boonName, boonText, boonsHeld } from '../../../../packages/engine/src/gate-boons';
 import { gateSealed, sealable } from '../../../../packages/engine/src/gate-seals';
 import { gateActive } from '../../../../packages/engine/src/gate-progression';
@@ -26,8 +24,8 @@ import { DungeonKind } from '../../../../packages/engine/src/world-types';
 import { DockView } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { buildMenuGroups, toolName, toolRequirements } from './build-menu-tools';
-import { nearestStation, openStation, stationRows } from './craft-station-hud';
-import { announceUnlock } from './game-guide';
+import { announceSet, announceUnlock } from './game-guide';
+import { setOf, type BuildingSet } from '../../../../packages/engine/src/building-sets';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 
 /** Breaks translated text into at most `lines` rows that fit `width`. */
@@ -67,15 +65,23 @@ export function trackUnlocks(app: GameHudApp): void {
     return;
   }
   // Each new building is announced by a card of its own; with cards switched off, one notice names them all.
-  const told: string[] = [];
+  const told: string[] = [],
+    sets = new Set<BuildingSet>();
   let opened = 0;
   for (const tool of menuTools())
     if (!app.unlockKnown.has(tool) && toolAvailable(town, tool)) {
       app.unlockKnown.add(tool);
       app.unlockFresh.add(tool);
       ++opened;
-      if (!announceUnlock(app, tool, toolName(tool))) told.push(toolName(tool));
+      // What a set brings is named once, with its set.
+      const set = setOf(toolStructure(tool) ?? Structure.Count);
+      if (set) sets.add(set);
+      else if (!announceUnlock(app, tool, toolName(tool))) told.push(toolName(tool));
     }
+  for (const set of sets) {
+    const members = set.structures.map((kind) => structureSpec(kind).name);
+    if (!announceSet(app, set.name, members)) town.notify(`Opened: ${set.name}: ${members.join(', ')}`);
+  }
   if (told.length) town.notify('Unlocked: ' + told.join(', '));
   if (opened && app.cues.length < 32) app.cues.push(new Sound(Cue.Discover, 0.5, 0));
   // A kind the settlement already has a site or building of is no longer new, however it got there.
@@ -139,14 +145,9 @@ function siteAction(app: GameHudApp, site: Building): QuestAction {
     },
   };
 }
-/** New residents come from the altar while a bed is free; otherwise the answer is housing. */
+/** Tree children need room: the answer is housing. */
 function populationAction(app: GameHudApp): QuestAction | null {
-  const town = app.town;
-  if (town.housing() > town.population()) {
-    const altar = visitAction(app, Structure.Shrine, "Open Odin's altar");
-    if (altar) return altar;
-  }
-  return toolAvailable(town, Tool.Tent) ? { label: 'Build housing', run: () => app.selectTool(Tool.Tent) } : null;
+  return toolAvailable(app.town, Tool.Tent) ? { label: 'Build housing', run: () => app.selectTool(Tool.Tent) } : null;
 }
 /**
  * Places `tool`, or, while it is still locked, leads to the first thing it waits for: the building that must
@@ -167,6 +168,7 @@ function placeAction(app: GameHudApp, tool: Tool, depth = 0): QuestAction | null
   if (missing.road)
     return toolAvailable(town, Tool.Road) ? { label: 'Draw a road', run: () => app.selectTool(Tool.Road) } : null;
   if (missing.residents) return populationAction(app);
+  // What a building set waits for is Odin's choice, which comes by itself at a level gained.
   return null;
 }
 /** What a building or tool still waits for, as one line for the quest panel; '' when it can be placed. */
@@ -176,20 +178,6 @@ export function lockedLine(town: Town, tool: Tool): string {
 }
 /** The tool that places `kind`, if the build menu has one. */
 export const buildingTool = (kind: Structure): Tool | undefined => toolOf(kind);
-/** Selects a finished building of `kind`, or offers to place one. */
-function visitAction(app: GameHudApp, kind: Structure, label: string): QuestAction | null {
-  const site = app.town.buildings().find((b) => b.kind === kind && b.built() && isPlayerBuilding(b));
-  if (site)
-    return {
-      label,
-      run: () => {
-        app.selectBuilding(site.id);
-        look(app, site.center.x, site.center.y);
-      },
-    };
-  const tool = toolOf(kind);
-  return tool === undefined ? null : placeAction(app, tool);
-}
 /** Orders an assault on a discovered dungeon and brings it into view. */
 export function jumpToGate(app: GameHudApp): void {
   const town = app.town,
@@ -218,11 +206,14 @@ export function jumpToGate(app: GameHudApp): void {
   app.selectTool(Tool.Select);
   attackDungeon(app, best);
 }
-function craftAction(app: GameHudApp, goal: SettlementGoal): QuestAction | null {
+/** A deed done at a building: build it, then open it. */
+function stationAction(app: GameHudApp, goal: SettlementGoal): QuestAction | null {
   const camp = app.town.camp(),
-    // The station that makes the goal's items: the smithy for weapons, shields and armor.
-    kind = goal.kind === GoalKind.Station || goal.kind === GoalKind.Told ? goal.building : (itemSpec(goal.items[0] ?? '')?.workshop ?? Structure.Workbench),
-    bench = camp ? nearestStation(app.town, camp.center, kind) : null;
+    kind = goal.building,
+    bench = camp
+      ? (app.town.buildings().filter((b) => b.kind === kind && b.built() && isPlayerBuilding(b))
+          .sort((a, b) => distance(a.center, camp.center) - distance(b.center, camp.center) || a.id - b.id)[0] ?? null)
+      : null;
   if (!bench) {
     const site = app.town
       .buildings()
@@ -231,11 +222,10 @@ function craftAction(app: GameHudApp, goal: SettlementGoal): QuestAction | null 
     const tool = toolOf(kind);
     return app.town.camp() && tool !== undefined ? placeAction(app, tool) : placeAction(app, Tool.Camp);
   }
-  // The station's own list opens; the player starts the work there and the station picks who gets the item.
   return {
     label: `Open the ${structureSpec(kind).name.toLowerCase()}`,
     run: () => {
-      openStation(app, bench);
+      app.selectBuilding(bench.id);
       look(app, bench.center.x, bench.center.y);
     },
   };
@@ -266,10 +256,6 @@ export function scout(app: GameHudApp): void {
 export function questAction(app: GameHudApp, goal: SettlementGoal): QuestAction | null {
   const town = app.town;
   switch (goal.kind) {
-    case GoalKind.Craft:
-    case GoalKind.Equip:
-    case GoalKind.Station:
-      return craftAction(app, goal);
     case GoalKind.Building: {
       const site = town.buildings().find((b) => b.kind === goal.building && !b.built() && isPlayerBuilding(b));
       const lacking = site ? unsourcedMaterial(town, site) : null;
@@ -283,25 +269,15 @@ export function questAction(app: GameHudApp, goal: SettlementGoal): QuestAction 
       return toolAvailable(town, Tool.Road)
         ? { label: 'Draw a road', run: () => app.selectTool(Tool.Road) }
         : placeAction(app, Tool.Road);
-    case GoalKind.Field: {
-      const site = town.buildings().find((b) => b.kind === Structure.Farm && !b.built() && isPlayerBuilding(b));
-      if (site) return siteAction(app, site);
-      return toolAvailable(town, Tool.Farm)
-        ? { label: 'Lay out a farm', run: () => app.selectTool(Tool.Farm) }
-        : placeAction(app, Tool.Farm);
-    }
     // A deed done at a station: build it, then open it.
     case GoalKind.Told:
-      return goal.building === Structure.Count ? null : craftAction(app, goal);
+      return goal.building === Structure.Count ? null : stationAction(app, goal);
     case GoalKind.Population:
       return populationAction(app);
-    case GoalKind.Floor:
     case GoalKind.Seal:
       return { label: 'Attack dungeon', run: () => jumpToGate(app) };
     case GoalKind.Deed:
       if (gateDeeds.has(goal.deed)) return { label: 'Attack dungeon', run: () => jumpToGate(app) };
-      if (goal.deed === 'sworn') return visitAction(app, Structure.Guild, 'Open the guild');
-      if (goal.deed === 'weaponsForged') return visitAction(app, Structure.Weaponsmith, 'Open the smithy');
       return null;
     default:
       return null;
@@ -364,203 +340,6 @@ function textLine(app: GameHudApp, out: InspectorRows, text: string, color: Colo
 function wrappedLines(app: GameHudApp, out: InspectorRows, text: string, color: Color, size = 12, lines = 3): void {
   for (const line of wrapText(app.context, text, out.inner, size, lines)) textLine(app, out, line, color, size);
 }
-const tradeStep = 5;
-const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-function marketRows(app: GameHudApp, building: Building, out: InspectorRows): void {
-  const c = app.context,
-    t = app.theme,
-    town = app.town,
-    village = town.settlementOf(building),
-    day = town.marketDay(village),
-    owned = isPlayerBuilding(building);
-  out.y = f32(out.y + 4);
-  if (!day) {
-    textLine(app, out, town.canTrade(village, Product.Food, 1).reason, t.danger, 12, true);
-    return;
-  }
-  textLine(
-    app,
-    out,
-    `Trade today: ${day.left} of ${day.limit} goods left · ${town.stock(village).gold} gold`,
-    t.accent,
-    12,
-    true,
-  );
-  if (day.market !== building.id) textLine(app, out, `Trading through the ${day.name.toLowerCase()}`, t.muted, 11);
-  const amount = day.left > 0 ? Math.min(tradeStep, day.left) : tradeStep,
-    wide = out.inner >= 380,
-    touch = app.touchMode,
-    rowH = touch ? 44 : 28,
-    buttonW = touch ? 80 : 70,
-    { left, inner, top } = out;
-  let hint = '',
-    refused = false;
-  if (wide) {
-    const at = out.y;
-    out.rows.push(() => {
-      const columns: [string, number][] = [
-        ['Goods', 0],
-        ['Stored', 92],
-        ['Buy', 158],
-        ['Sell', 210],
-      ];
-      for (const [label, x] of columns)
-        c.text(new Rect(f32(left + x), f32(top + at), 60, 16), label, t.muted, 10);
-    });
-    out.y = f32(out.y + 18);
-  }
-  for (const offer of town.tradeOffers(village)) {
-    const at = out.y;
-    out.rows.push(() => {
-      const buy = town.canTrade(village, offer.product, amount),
-        sell = town.canTrade(village, offer.product, -amount),
-        y = f32(top + at),
-        buttonsY = wide ? y : f32(y + 20),
-        sellBox = new Rect(f32(left + inner - buttonW), buttonsY, buttonW, rowH),
-        buyBox = new Rect(f32(sellBox.x - buttonW - 6), buttonsY, buttonW, rowH),
-        name = capitalized(offer.name);
-      if (wide) {
-        const middle = f32(y + f32((rowH - 18) / 2));
-        c.text(new Rect(left, middle, 88, 18), name, t.text, 12, true);
-        c.text(new Rect(f32(left + 92), middle, 60, 18), String(offer.stored), t.text, 12);
-        c.text(new Rect(f32(left + 158), middle, 48, 18), `${offer.buy} g`, t.text, 12);
-        c.text(new Rect(f32(left + 210), middle, 48, 18), `${offer.sell} g`, t.text, 12);
-      } else
-        c.text(
-          new Rect(left, y, inner, 18),
-          c.elideText(`${name} · ${offer.stored} stored · buy ${offer.buy} g · sell ${offer.sell} g`, inner, 11),
-          t.text,
-          11,
-        );
-      button(
-        c,
-        'market-buy-' + offer.product,
-        buyBox,
-        `Buy ${amount}`,
-        () => {
-          if (isPlayerBuilding(town.building(building.id))) town.trade(village, offer.product, amount);
-        },
-        ButtonStyle.Default,
-        owned && buy.ok,
-      );
-      button(
-        c,
-        'market-sell-' + offer.product,
-        sellBox,
-        `Sell ${amount}`,
-        () => {
-          if (isPlayerBuilding(town.building(building.id))) town.trade(village, offer.product, -amount);
-        },
-        ButtonStyle.Default,
-        owned && sell.ok,
-      );
-      for (const [box, check, text] of [
-        [buyBox, buy, `Buy ${amount} ${offer.name} for ${buy.cost.gold} gold`],
-        [sellBox, sell, `Sell ${amount} ${offer.name} for ${amount * offer.sell} gold`],
-      ] as const)
-        if (box.contains(app.mouse.x, app.mouse.y)) {
-          hint = check.ok ? text : check.reason;
-          refused = !check.ok;
-        }
-    });
-    out.y = f32(out.y + (wide ? rowH + 4 : rowH + 24));
-  }
-  // The refusal reason of the button under the pointer, else a general note.
-  const at = out.y;
-  out.rows.push(() => {
-    c.text(
-      new Rect(left, f32(top + at), inner, 18),
-      c.elideText(hint || `Buy or sell ${amount} at a time; prices change daily`, inner, 11),
-      refused ? t.danger : t.muted,
-      11,
-    );
-  });
-  out.y = f32(out.y + 20);
-}
-function riteRows(app: GameHudApp, building: Building, out: InspectorRows): void {
-  const c = app.context,
-    t = app.theme,
-    town = app.town,
-    village = town.settlementOf(building),
-    owned = isPlayerBuilding(building),
-    touch = app.touchMode;
-  out.y = f32(out.y + 4);
-  textLine(app, out, `Rites · ${town.stock(village).mana} mana stored`, t.accent, 12, true);
-  for (const rite of town.rites()) {
-    const check = town.canPerformRite(rite.id, village),
-      at = out.y,
-      { left, inner, top } = out,
-      rowH = touch ? 44 : 26;
-    out.rows.push(() => {
-      const y = f32(top + at),
-        middle = f32(y + f32((rowH - 20) / 2));
-      c.text(new Rect(left, middle, 110, 20), rite.name, t.text, 13, true);
-      c.text(new Rect(f32(left + 112), middle, 90, 20), `${rite.mana} mana`, t.muted, 11);
-      button(
-        c,
-        'rite-' + rite.id,
-        new Rect(f32(left + inner - 96), y, 96, rowH),
-        'Perform',
-        () => {
-          if (isPlayerBuilding(town.building(building.id))) town.performRite(rite.id, village);
-        },
-        ButtonStyle.Primary,
-        owned && check.ok,
-      );
-    });
-    out.y = f32(out.y + rowH + 2);
-    const saved = out.inner;
-    out.inner = f32(out.inner - 4);
-    wrappedLines(app, out, rite.description, t.muted, 11, 2);
-    out.inner = saved;
-    if (!check.ok) textLine(app, out, check.reason, t.danger, 11);
-    out.y = f32(out.y + 4);
-  }
-}
-const fallenPage = 4;
-function memorialRows(app: GameHudApp, out: InspectorRows): void {
-  const c = app.context,
-    t = app.theme,
-    fallen = [...app.town.rememberedFallen()].reverse();
-  out.y = f32(out.y + 4);
-  if (!fallen.length) {
-    textLine(app, out, 'No names are carved here yet.', t.muted, 12);
-    return;
-  }
-  textLine(app, out, `Remembered here: ${fallen.length}`, t.accent, 12, true);
-  const pages = Math.ceil(fallen.length / fallenPage);
-  app.residentPage = Math.min(app.residentPage, pages - 1);
-  for (const dead of fallen.slice(app.residentPage * fallenPage, (app.residentPage + 1) * fallenPage)) {
-    textLine(app, out, `${dead.name} · ${callingName(dead.calling)} · level ${dead.level}`, t.text, 12, true);
-    textLine(
-      app,
-      out,
-      // The record keeps the day index; the calendar and the memorial card count from day 1.
-      `Day ${dead.day + 1} · ${dead.cause}` + (dead.place && dead.place !== 'Midgard' ? ` · ${dead.place}` : ''),
-      t.muted,
-      11,
-    );
-  }
-  if (pages > 1) {
-    const at = out.y,
-      page = app.residentPage,
-      { left, top } = out;
-    out.rows.push(() => {
-      button(c, 'fallen-prev', new Rect(left, f32(top + at), 80, 26), 'Previous', () => app.residentPage--, ButtonStyle.Quiet, page > 0);
-      c.text(new Rect(f32(left + 88), f32(top + at), 80, 26), `${page + 1} / ${pages}`, t.muted, 12);
-      button(
-        c,
-        'fallen-next',
-        new Rect(f32(left + 174), f32(top + at), 80, 26),
-        'Next',
-        () => app.residentPage++,
-        ButtonStyle.Quiet,
-        page + 1 < pages,
-      );
-    });
-    out.y = f32(out.y + 30);
-  }
-}
 function gateRows(app: GameHudApp, gate: number, out: InspectorRows): void {
   const t = app.theme,
     town = app.town,
@@ -582,7 +361,7 @@ function gateRows(app: GameHudApp, gate: number, out: InspectorRows): void {
   if (others.length) textLine(app, out, 'Also held: ' + others.map(boonName).join(', '), t.muted, 11);
 }
 /** Adds the rows of the newer building and gate systems to the inspector; `out.y` advances. */
-export function progressInspector(app: GameHudApp, building: Building | null, gate: number, out: InspectorRows, recipes?: InspectorRows): void {
+export function progressInspector(app: GameHudApp, building: Building | null, gate: number, out: InspectorRows): void {
   if (!building) {
     if (gate >= 0) gateRows(app, gate, out);
     return;
@@ -594,10 +373,6 @@ export function progressInspector(app: GameHudApp, building: Building | null, ga
     textLine(app, out, lacking === Product.Stone ? 'No rock in sight' : 'No trees in sight', app.theme.danger, 12, true);
     return;
   }
-  if (isCraftStation(building.kind)) stationRows(app, building, out, recipes);
-  else if (marketTier(building.kind)) marketRows(app, building, out);
-  else if (building.kind === Structure.MageTower) riteRows(app, building, out);
-  else if (building.kind === Structure.Runestone) memorialRows(app, out);
-  else if (building.kind === Structure.Watchtower && boon(app.town, Boon.Bulwark))
+  if (building.kind === Structure.Watchtower && boon(app.town, Boon.Bulwark))
     textLine(app, out, 'Bulwark: its arrows strike harder', app.theme.accent, 11);
 }

@@ -1,8 +1,9 @@
 import { isSeat, Structure } from './building-catalog';
 import { isPlayerBuilding, isPlayerResident } from './faction';
+import { isTreeBorn } from './sprout-rules';
 import { gateSealed, sealable } from './gate-seals';
 import { distance, point, type Point } from './geometry';
-import { RaidKind, besieged, siegeRaids } from './raid-progression';
+import { besieged, siegeRaids } from './raid-progression';
 import type { Building } from './town-models';
 import type { TownState } from './town-state';
 import type { Dungeon } from './world-types';
@@ -11,7 +12,7 @@ export const gateCenter = (site: Dungeon): Point => point(site.origin.x + 1, sit
 
 /** The original open byte was 1 for a visited gate. Its low bits also distinguish a first raid still owed.
  * The upper bits reserve each wing of tonight's wave so sealing a source cancels it even across a save. */
-const awaitingRaid = 2, lead = 4, flank = 8;
+const awaitingRaid = 2;
 export function gateActive(town: TownState, gate: number): boolean {
   const site = town.world.dungeons()[gate];
   return !!site && sealable(site) && town.sieges[gate]?.health !== 0 && !gateSealed(town, gate) && (town.opened(gate) ||
@@ -19,8 +20,12 @@ export function gateActive(town: TownState, gate: number): boolean {
     town.parties.some(party => party.dungeon === gate && party.members.length > 0));
 }
 
-/** A place that has woken and not yet sent a night wave. Besieged, its packs wait for that first wave. */
-export const awaitsFirstWave = (town: TownState, gate: number): boolean => !!(town.open[gate] & awaitingRaid);
+/** A place that has woken and sent nobody yet: a night raid still owed, or, besieged, its stream not begun. */
+export const awaitsFirstRaid = (town: TownState, gate: number): boolean => !!(town.open[gate] & awaitingRaid);
+/** Its first raiders have left: the place sends like any other from now on. */
+export function firstRaidSent(town: TownState, gate: number): void {
+  town.open[gate] = (town.open[gate] & ~awaitingRaid) | 1;
+}
 
 /** A new outpost or a temporary return gate must never change another gate's milestone. */
 export function gateOrder(town: TownState): number[] {
@@ -32,14 +37,14 @@ export function gateOrder(town: TownState): number[] {
 export function updateGateOpenings(town: TownState): void {
   const sites = town.world.dungeons();
   if (!sites.some((site, i) => sealable(site) && !town.opened(i) && !gateSealed(town, i))) return;
-  const owned = town.placed.filter(b => isPlayerBuilding(b) && b.built());
-  if (!owned.some(b => isSeat(b.kind))) return;
-  const siege = besieged(town), residents = siege ? [] : town.folk.filter(isPlayerResident), gates = gateOrder(town);
+  const owned = town.placed.filter(b => isPlayerBuilding(b) && b.built()), siege = besieged(town);
+  // Besieged, the nearest place wakes with the first tree child, camp or none; a game with residents waits for its camp.
+  if (siege ? !town.folk.some(isTreeBorn) : !owned.some(b => isSeat(b.kind))) return;
+  const residents = siege ? [] : town.folk.filter(isPlayerResident), gates = gateOrder(town);
   const sealed = gates.filter(gate => gateSealed(town, gate)).length;
-  // Besieged, the places wake by the calendar: the nearest after the quiet days, each farther one some days
-  // later, and the next one at once when a place is purified, so the pressure ends only with the last.
-  const met = siege ? gates.map((_, rank) =>
-    town.days >= siegeRaids.graceDays + rank * siegeRaids.daysBetweenPlaces || (rank > 0 && sealed >= rank)) : [
+  // Besieged, the nearest place wakes at once, each farther one some days into the game and the next
+  // one at once when a place is purified, so the invasion ends only with the last.
+  const met = siege ? gates.map((_, rank) => town.days >= rank * siegeRaids.daysBetweenPlaces || sealed >= rank) : [
     true,
     residents.length >= 4 && owned.some(b => b.kind === Structure.Weaponsmith),
     residents.some(p => p.level >= 4) && gates.some(gate => (town.depth[gate] ?? 0) > 0),
@@ -93,26 +98,4 @@ export function inRaidedVillage(town: TownState, b: Building, seat: Building | n
   if (!seat || !isPlayerBuilding(b)) return false;
   if (isSeat(b.kind)) return b === seat;
   return (b.village >= 0 ? b.village : nearestRaidSeat(town, b.center)?.id) === seat.id;
-}
-/** Give new gates their first turn, then rotate the whole roster using the saved raid count. */
-export function raidSources(town: TownState, kind: RaidKind): number[] {
-  const active = gateOrder(town).filter(gate => gateActive(town, gate));
-  if (!active.length || !raidSeat(town, active[0])) return [];
-  const start = town.raidCount % active.length;
-  const rotation = [...active.slice(start), ...active.slice(0, start)];
-  return [...rotation.filter(gate => town.open[gate] & awaitingRaid),
-    ...rotation.filter(gate => !(town.open[gate] & awaitingRaid))].slice(0, kind === RaidKind.Pincer ? 2 : 1);
-}
-export function musteredGates(town: TownState): number[] {
-  return [lead, flank].map(wing => town.open.findIndex(state => !!(state & wing))).filter(gate => gate >= 0);
-}
-export function musterRaid(town: TownState, kind: RaidKind): number[] {
-  const reserved = musteredGates(town);
-  if (reserved.length) return reserved;
-  const gates = raidSources(town, kind);
-  gates.forEach((gate, index) => { town.open[gate] = (town.open[gate] || 1) | (index === 0 ? lead : flank); });
-  return gates;
-}
-export function clearMuster(town: TownState): void {
-  for (let gate = 0; gate < town.open.length; ++gate) town.open[gate] &= ~(lead | flank);
 }

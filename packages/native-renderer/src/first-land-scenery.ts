@@ -1,9 +1,10 @@
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { boneRelief, fireSeam, iceShelf, landShift } from '../../engine/src/first-land';
+import { reachableLand } from '../../engine/src/dungeon-sites';
 import { project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { WorldMap } from '../../engine/src/world-map';
-import { Layer, Terrain } from '../../engine/src/world-types';
+import { isWater, Layer, Terrain } from '../../engine/src/world-types';
 import contours from './assets/first-land.json';
 import { appendInk, type Contours } from './cutout-ink';
 import type { Peak } from './mountain-peaks';
@@ -15,11 +16,20 @@ export type Outcrop = keyof typeof contours;
 type Formation = Exclude<Outcrop, 'skull'> | 'limestone' | 'buried';
 const fossilSites = new WeakMap<WorldMap, Point | null>();
 export const skullWidth = 672;
+const skullHeight = skullWidth / contours.skull.aspect;
 
 /** Leave the brow, sockets and broken teeth clear of peaks that would rise in front of them. */
 export function insideSkullBed(offsetX: number, offsetY: number): boolean {
   const x = offsetX / (.56 * skullWidth), y = offsetY / ((offsetY < 0 ? .21 : .19) * skullWidth);
   return x * x + y * y <= 1;
+}
+
+/** A scout on the camp's land can see the front of the face even at night. */
+function canVisitSkull(shore: Uint8Array, w: number, x: number, y: number): boolean {
+  for (let dy = -2; dy <= 3; dy++) for (let dx = -2; dx <= 3; dx++) {
+    if (dx + dy > 0 && dx * dx + dy * dy <= 9 && shore[(y + dy) * w + x + dx]) return true;
+  }
+  return false;
 }
 
 /** The broken cranium rests above the spine, on an existing shelf of stone. */
@@ -32,22 +42,28 @@ export function skullSite(map: WorldMap): Point | null {
     return terrain === Terrain.Mountain || terrain === Terrain.Ice ? cached : null;
   }
   const w = map.width(), h = map.height(), shift = landShift(map.seed());
-  let best: Point | null = null, score = Infinity;
+  let best: Point | null = null, score = Infinity, bestOnShelf = false;
+  const shore = reachableLand(map, map.origin);
   const landmarks = [map.camp(), map.hvergelmir(), ...map.dungeons().map(d => ({ x: d.origin.x + 1, y: d.origin.y + 1 }))];
-  for (let y = Math.floor(.2 * h); y < .49 * h; y++) for (let x = Math.floor(.1 * w); x < .42 * w; x++) {
+  for (let y = 2; y < h - 3; y++) for (let x = 2; x < w - 3; x++) {
     const tile = map.at(x, y);
     if (tile.terrain !== Terrain.Mountain && tile.terrain !== Terrain.Ice) continue;
+    if (!canVisitSkull(shore, w, x, y)) continue;
     const p = { x: x + .5, y: y + .5 };
     const across = p.x / w - p.y / h, along = p.x / w + p.y / h - 1;
+    // Both cheeks rest on the northern shelf where there is room. A small map may only have a nearer inland ridge.
+    const onShelf = along <= 0 && [-4, -2, 2, 4].every(dx => !isWater(map.terrainAt({ x: p.x + dx, y: p.y - dx })));
     const cost = (across + .09 - shift) ** 2 + (along + .426) ** 2 + (tile.terrain === Terrain.Ice ? .0008 : 0);
-    if (cost >= score || landmarks.some(l => {
+    if (best && (onShelf === bestOnShelf ? cost >= score : !onShelf)) continue;
+    if (landmarks.some(l => {
       const gap = project(l.x - p.x, l.y - p.y);
       return Math.hypot(l.x - p.x, l.y - p.y) < 10 || (Math.abs(gap.x) < skullWidth / 2 + 82 &&
-        gap.y > skullWidth * (.085 - 1 / contours.skull.aspect) - 22 && gap.y < skullWidth * .085 + 125);
+        gap.y > -skullHeight - 52 && gap.y < 102);
     }) ||
         map.giant()?.covers(p) || map.volcano()?.covers(p) || tile.dungeon >= 0) continue;
     score = cost;
     best = p;
+    bestOnShelf = onShelf;
   }
   fossilSites.set(map, best);
   return best;
@@ -100,29 +116,28 @@ export function limestone(peak: Peak, west: boolean): ShapeNode[] {
 export function outcropShapes(form: Outcrop, foot: Point, width: number, flipped: boolean): ShapeNode[] {
   return paintOutcrop(form, project(foot.x, foot.y), width, flipped);
 }
-/**
- * The skull hill: half buried, found rather than announced. A long dome with one brow ridge across it, a single
- * dark socket under the ridge and moss on its crown.
- */
-function skullHill(at: Point, width: number): ShapeNode[] {
-  const bottom = at.y + width * .085,
-    on = (knots: readonly Knot[]): Knot[] => knots.map(([u, v, corner]) => [at.x + u * width / 2, bottom - v * width, corner]);
-  return [
-    lump(saga.boneShade, on([[-1, 0], [-.84, .15], [-.46, .29], [0, .335], [.5, .285], [.86, .13], [1, 0], [.5, -.05], [-.5, -.05]])),
-    lump(saga.bone, on([[-.88, .11], [-.46, .29], [0, .335], [.44, .3], [.12, .245], [-.3, .2], [-.62, .1]])),
-    lump(materialShade('turf'), on([[-.42, .29], [0, .338], [.5, .286], [.34, .262], [.08, .29], [-.16, .262]])),
-    lump(material('turf'), on([[-.42, .29], [0, .338], [.3, .31], [.04, .305], [-.2, .275]])),
-    lump(saga.deepBlood, on([[-.36, .112], [-.13, .13], [.03, .082], [-.03, .012], [-.27, 0], [-.4, .048]])),
-    lump(saga.bone, on([[-.66, .112], [-.3, .185], [.1, .198], [.5, .145], [.6, .092], [.22, .128], [-.25, .118], [-.52, .07]])),
-  ];
-}
 export function paintOutcrop(form: Outcrop, at: Point, width: number, flipped: boolean): ShapeNode[] {
-  if (form === 'skull') return skullHill(at, width);
   const part = contours[form];
-  const h = width / part.aspect, w = flipped ? -width : width, bottom = at.y + width * .085;
-  return (Object.entries(part.inks) as [keyof typeof saga, Contours][]).map(([ink, loops]) => {
+  const h = width / part.aspect, w = flipped ? -width : width;
+  const bottom = form === 'skull' ? at.y : at.y + width * .085;
+  const x = at.x - w / 2, y = bottom - h;
+  const layer = (ink: keyof typeof saga, loops: Contours) => {
     const shape = new ShapeNode().fill(...saga[ink]).fillRule('evenOdd');
-    appendInk(shape, loops, at.x - w / 2, bottom - h, w, h);
+    appendInk(shape, loops, x, y, w, h);
     return shape;
-  });
+  };
+  if (form === 'skull') {
+    // The broken jaw is buried. Earth fills the far orbit, while the eye and nasal cavity stay hollow.
+    const { cinder, boneShade, deepBlood: [eye, farEye, nose], bone } = contours.skull.inks;
+    const on = (knots: readonly Knot[]): Knot[] => knots.map(([u, v]) => [x + u * w, y + v * h]);
+    return [
+      layer('cinder', cinder), layer('boneShade', boneShade), layer('deepBlood', [eye, nose]),
+      layer('cinder', [farEye]), layer('bone', bone),
+      lump(materialShade('turf'), on([[.36, .06], [.43, .026], [.48, .007], [.53, .001], [.59, .006], [.633, .023],
+        [.596, .041], [.58, .059], [.568, .099], [.553, .108], [.56, .068], [.549, .047], [.51, .05], [.475, .043], [.422, .054]])),
+      lump(material('turf'), on([[.36, .06], [.425, .027], [.481, .005], [.533, .001], [.584, .007],
+        [.607, .016], [.565, .025], [.542, .039], [.511, .033], [.475, .033], [.437, .047]])),
+    ];
+  }
+  return (Object.entries(part.inks) as [keyof typeof saga, Contours][]).map(([ink, loops]) => layer(ink, loops));
 }

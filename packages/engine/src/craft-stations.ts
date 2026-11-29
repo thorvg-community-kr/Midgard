@@ -66,5 +66,3 @@ export function stationStep(kind: Structure, level: number): StationStep | null 
 export const stationSteps = (): readonly StationStep[] => [...benchSteps, ...smithySteps];
 /** The longest station step, which bounds a saved order's progress. */
 export const longestStationStep = (): number => Math.max(...stationSteps().map((s) => s.seconds));
-/** The station's name with its level, as the panel heads it ("Smithy · Level 2"). */
-export const stationTitle = (name: string, level: number): string => `${name} · Level ${level}`;

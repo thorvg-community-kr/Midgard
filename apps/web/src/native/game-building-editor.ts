@@ -1,11 +1,10 @@
 import type { GameEditorsApp } from './game-editors';
 import { Structure } from '../../../../packages/engine/src/building-catalog';
-import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { BuildingEditor } from '../../../../packages/native-editors/src';
 import type { Key } from '../../../../packages/native-ui/src';
 export function openBuildingEditor(this: GameEditorsApp, path = ''): boolean {
   if (this.buildings) return !path || this.buildings.load(path);
-  if (this.editor || this.atlas) return false;
+  if (this.atlas) return false;
   const selected = this.town.building(this.selected),
     kind = selected?.kind ?? Structure.Cottage,
     candidate = new BuildingEditor(this.editorServices.buildings.entry(kind), this.editorServices.files);
@@ -21,11 +20,6 @@ export function openBuildingEditor(this: GameEditorsApp, path = ''): boolean {
     return false;
   }
   this.cancelPointer();
-  for (const state of this.speakers.values()) {
-    state.speech.stop();
-    state.heard = 0n;
-  }
-  this.cues.push(new Sound(Cue.SpeechStop));
   this.buildings = candidate;
   this.buildingClose = false;
   this.renderer.scene().opacity(0);

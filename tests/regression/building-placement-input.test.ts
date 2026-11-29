@@ -21,7 +21,7 @@ function fixture() {
   map.sites = [{ name: 'Cave', kind: DungeonKind.Cave, origin: point(18, 18), discovered: true }];
   map.at(18, 18).dungeon = 0;
   map.reveal(16, 16, 100);
-  const town = new Town(map, 32, false),
+  const town = new Town(map, 32),
     context = { controlAt: (x: number) => x < 150, pointerMove: vi.fn(), pointerDown: vi.fn() },
     center = project(16, 16),
     app = Object.assign(new GameAppState(town, { pick: () => null } as never, context as never), {

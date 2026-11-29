@@ -15,12 +15,6 @@ export function activeHarvestDuration(person: Person): number {
     ? harvestDuration(person, person.activity === Activity.Mining)
     : 0;
 }
-export function retimeHarvest(person: Person, time: number, before: number): void {
-  if (!before) return;
-  // Gear changes the rate of the unfinished work, not how much was completed.
-  person.until = time + (Math.max(0, person.until - time) * activeHarvestDuration(person)) / before;
-}
-
 /** Keep the first contact at the usual time and fit whole swings up to the instant the tree or rock gives way. */
 export function harvestSwingPeriod(duration: number): number {
   const span = duration - harvestTiming.impact;

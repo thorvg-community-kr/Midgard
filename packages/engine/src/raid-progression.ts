@@ -3,10 +3,9 @@ import type { Building } from './town-models';
 import type { Point } from './geometry';
 import { distance } from './geometry';
 import { TownState } from './town-state';
-import { hash01 } from './numeric';
 import { treeBornGame } from './sprouts';
-import { countsAsResident, firstPeopleDeed, isOdin } from './odin-identity';
 import { Season } from './town-models';
+import { MonsterRank } from './combat-events';
 
 export function campTier(kind: Structure): number {
   return kind === Structure.Castle ? 3 : kind === Structure.Keep ? 2 : kind === Structure.Palisade ? 1 : 0;
@@ -16,10 +15,6 @@ export function campTier(kind: Structure): number {
 export const threatWeeks = 12;
 /** A creature keeps the level it had when it left its dungeon. */
 const highestWaveLevel = 16;
-export function raidMonsterLevel(days: number, previousRaids: number): number {
-  if (previousRaids === 0) return 1;
-  return Math.min(highestWaveLevel, 1 + Math.max(Math.floor(days / 7), Math.floor((previousRaids + 1) / 2)));
-}
 export function siegeMonsterLevel(days: number, distanceFromCamp: number): number {
   const distanceLevels = Math.floor(Math.max(0, distanceFromCamp - 12) / 12);
   return Math.min(highestWaveLevel, 1 + Math.floor(days / 7) + distanceLevels);
@@ -47,94 +42,155 @@ export enum RaidKind {
   Brutes,
   Pincer,
 }
-/** The game of the tree children: Odin, his many small units and a seat besieged without end. A game with
- * residents (an older save, the title's village, the demo) keeps one warned raid a night. */
+/** The game of the tree children: Odin, his many small units and a seat besieged without end (the title's showcase
+ * sends its own gentle groups). A town with residents (only tests of their rules) keeps one warned raid a night. */
 export function besieged(town: TownState): boolean {
-  return !town.titleShowcase && !town.titleAutoplay && treeBornGame(town);
+  return treeBornGame(town);
 }
-/** The raids that never stop: every number of their cadence and size. */
+/**
+ * The invasion that never stops (the user, 2026-11-28: "Monsters always come to raid. At first one at a time, then two
+ * at a time, then three at a time, then stronger ones, and mixed sets of ranged and melee... Make there always be an
+ * enemy invasion."). One stream of small groups from the open places, one group after another and never announced:
+ * every number of its cadence and make-up.
+ */
 export const siegeRaids = {
-  /** Quiet days from the game's first morning before the nearest place wakes. */
-  graceDays: 2,
-  /** Each farther place wakes this many days after the one before it, or at once when that one is purified. */
-  daysBetweenPlaces: 8,
-  /** Seconds between two packs of one open place, and the shorter gap of winter. */
-  packEvery: 75,
-  packEveryWinter: 50,
-  /** Share of that gap a pack may leave early or late, and the share of gaps in which none leaves. */
-  packUneven: 0.7,
-  packQuiet: 0.2,
-  /** A pack: a handful of the smallest at first, more with the days and with the settlement's might. */
-  packLeast: 3,
-  packPerDay: 0.4,
-  packPerMight: 0.12,
-  packMost: 24,
-  /** From this day a pack brings a brute for every `packBruteEvery` of its number. */
-  packBrutesFromDay: 6,
-  packBruteEvery: 8,
-  /** The night wave answers this share of the settlement's might, and grows by the day and with every open place. */
-  waveShare: 0.9,
-  wavePerDay: 0.8,
-  wavePerPlace: 3,
-  /** A horde night brings this many times the swarm of a plain one. */
-  hordeSwell: 1.3,
-  /** The first night wave is held to this might, and each wave after it may be this much mightier than the last. */
-  waveRamp: 5,
-  /** The wave is warned late in the afternoon, at this part of the day, and sets out no sooner than this many
-   * seconds after its warning: time to call the band home and stand ready. */
-  warnHour: 0.56,
-  warnLead: 60,
-  /** Winter's packs and waves are this much larger. */
+  /** Seconds the first place keeps still after it wakes, with the first tree child, before its first raider sets out. */
+  grace: 5,
+  /** Each farther place wakes this many days into the game, or at once when the one before it is purified. */
+  daysBetweenPlaces: 6,
+  /** Seconds with no raider afield before the next group sets out whatever the gap: the invasion has no rest. */
+  quietMost: 0,
+  /** Seconds between two groups at first; each day takes `gapPerDay` off, never below `gapLeast`. */
+  gapFirst: 10,
+  gapPerDay: 1,
+  gapLeast: 5,
+  /** Each open place beyond the first shortens the gap by this share. */
+  gapPerPlace: 0.3,
+  /** A stronger settlement is visited more often: every `gapMight` of might beyond `mightFree` shortens it a tenth. */
+  gapMight: 30,
+  /** Share of the gap by which a group leaves early or late. */
+  gapUneven: 0.5,
+  /** The ramp, in minutes of the game: groups of one for `rampFirst` minutes, each larger size a minute longer than the one before. */
+  rampFirst: 6,
+  /** Might beyond `mightFree` adds one raider to every group for each `mightPerOne` more. */
+  mightFree: 20,
+  mightPerOne: 20,
+  /** Each open place beyond the first adds this many to a group. */
+  perPlace: 1,
+  groupMost: 40,
+  /** The night brings more: larger groups, and sooner. */
+  nightSize: 1.15,
+  nightGap: 0.8,
+  /** Winter's groups are this much larger. */
   winter: 1.3,
+  /** Groups of up to this many are plain fighters; a larger group brings the small, quick swarm in their place. */
+  plainUpTo: 3,
+  /** From this size a group brings a brute for every `bruteEvery` of it. */
+  brutesFrom: 4,
+  bruteEvery: 4,
+  /** From this size a group brings a spitter, which fights from range, for every `rangedEvery` of it. */
+  rangedFrom: 5,
+  rangedEvery: 3,
   /** Raiders alive at once. */
   mostRaiders: 240,
-  /** A raider is at the gates within this many tiles of a seat: the alarm and the slower clock. */
+  /** A raider is at the gates within this many tiles of a seat: what the game calls a raid on. */
   alarmReach: 16,
-  /** A pack this near a seat is at the seat itself: the screen cries "Raid!" (the night's wave does so anywhere). */
-  packAlarm: 9,
-  /** A fight this near Odin slows the clock; one farther off, away from every seat, does not. */
-  fightReach: 14,
   /** Levels are for places purified, never for days: the many grow by number and rank. */
   highestLevel: 5,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
   raiderBite: 8,
   /** How hard a raider's blow on the seat lands against each tier of it; a seat at nothing has fallen. */
   seatBlow: [0.06, 0.044, 0.032, 0.024],
-  /** A bare camp throws stones at what comes near; a fortified seat shoots as before. */
-  campVolley: { reach: 7, pause: 1.5, damage: 1 },
 };
+/**
+ * The invasion's dials, set live from the settings window (the user, 2026-11-29: "Difficulty is to be adjusted in the
+ * settings window... just add the multipliers, a multiplier per hour of play"). Transient and never saved; the defaults
+ * are the stream above.
+ */
+export interface InvasionDials {
+  /** The stream sends groups at all. */
+  stream: boolean;
+  /** Seconds between groups in place of `gapFirst` and `gapLeast`; undefined keeps the tuned gap. */
+  gap: number | undefined;
+  /** Seconds with no enemy afield before a group is sent at once (`quietMost`). */
+  quiet: number;
+  /** Scale on the size of a group. */
+  size: number;
+  /** Minutes of groups of one, each larger size a minute longer (`rampFirst`). */
+  ramp: number;
+  /** Groups grow by this share for every hour of play, compounded: 0.2 is "+20% an hour". */
+  growth: number;
+  /** Groups come more often by this share for every hour of play, compounded. */
+  pace: number;
+  /** Groups bring brutes and spitters as their size calls for them. */
+  brutes: boolean;
+  ranged: boolean;
+}
+export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
+  stream: true,
+  gap: undefined,
+  quiet: siegeRaids.quietMost,
+  size: 1,
+  ramp: siegeRaids.rampFirst,
+  growth: 0,
+  pace: 0,
+  brutes: true,
+  ranged: true,
+});
+let dials: Readonly<InvasionDials> = invasionDefaults;
+export const invasionDials = (): Readonly<InvasionDials> => dials;
+export function setInvasionDials(change: Partial<InvasionDials>): void {
+  dials = Object.freeze({ ...dials, ...change });
+}
+export function resetInvasionDials(): void {
+  dials = invasionDefaults;
+}
 const winterOf = (days: number): boolean => Math.trunc((Math.trunc(days / TownState.daysPerMonth) % 12) / 3) === Season.Winter;
-export const raidSeason = (days: number): number => (winterOf(days) ? siegeRaids.winter : 1);
-export const packGap = (days: number): number => (winterOf(days) ? siegeRaids.packEveryWinter : siegeRaids.packEvery);
-/** Clock time the pack of this `slot` leaves the place `gate`, or -1 for a quiet spell. */
-export function packDeparture(seed: number, gate: number, slot: number, gap: number): number {
-  if (hash01(seed, gate, slot, 411) < siegeRaids.packQuiet) return -1;
-  return (slot + (1 - siegeRaids.packUneven) / 2 + siegeRaids.packUneven * hash01(seed, gate, slot, 412)) * gap;
+/**
+ * The size of a group by the ramp alone, `minutes` into the game: ones for three minutes, twos for four, threes for five
+ * and so on. Paced by the clock, not by the groups sent: a stream that sends more often does not grow faster.
+ */
+export function rampSize(minutes: number): number {
+  let size = 1;
+  const first = dials.ramp;
+  for (let left = Math.max(0, minutes); left >= first + size - 1; ++size) left -= first + size - 1;
+  return size;
 }
-/** How many leave in a pack, and how many of them are brutes. `days` are counted from the first place's waking. */
-export function packShape(days: number, might: number, season = 1) {
-  const count = Math.round(
-      Math.min(siegeRaids.packMost, siegeRaids.packLeast + siegeRaids.packPerDay * days + siegeRaids.packPerMight * might) * season,
-    ),
-    brutes = days >= siegeRaids.packBrutesFromDay ? Math.floor(count / siegeRaids.packBruteEvery) : 0;
-  return { swarm: count - brutes, brutes };
+/** Minutes of the game so far, by the saved clock. */
+export const gameMinutes = (town: TownState): number => Math.max(0, town.time - TownState.startingTime) / 60;
+/** How many set out in a group `minutes` into the game, against the settlement's `might` and the places still `open`. */
+export function groupSize(minutes: number, might: number, open: number, night: boolean, days: number): number {
+  const base = rampSize(minutes) + Math.floor(Math.max(0, might - siegeRaids.mightFree) / siegeRaids.mightPerOne) +
+    siegeRaids.perPlace * Math.max(0, open - 1);
+  const swell = (night ? siegeRaids.nightSize : 1) * (winterOf(days) ? siegeRaids.winter : 1);
+  const scale = dials.size * (1 + dials.growth) ** (Math.max(0, minutes) / 60);
+  return Math.max(1, Math.min(siegeRaids.groupMost, Math.round(base * swell * scale)));
 }
-/** The might a night wave of the besieged game is sized to. */
-export function waveMight(settlement: number, days: number, openPlaces: number, wavesBefore: number, season = 1): number {
-  const might = siegeRaids.waveShare * settlement + siegeRaids.wavePerDay * days + siegeRaids.wavePerPlace * Math.max(0, openPlaces - 1);
-  return Math.min(might, siegeRaids.waveRamp * (wavesBefore + 1)) * season;
+/** The ranks of a group of `size`, in the order they leave: brutes, the plain or the swarm, the spitters last. */
+export function groupRanks(size: number): MonsterRank[] {
+  const brutes = dials.brutes && size >= siegeRaids.brutesFrom ? Math.floor(size / siegeRaids.bruteEvery) : 0,
+    ranged = dials.ranged && size >= siegeRaids.rangedFrom ? Math.floor(size / siegeRaids.rangedEvery) : 0,
+    rest = size - brutes - ranged,
+    melee = size <= siegeRaids.plainUpTo ? MonsterRank.Grunt : MonsterRank.Swarmer;
+  return [
+    ...Array<MonsterRank>(brutes).fill(MonsterRank.Brute),
+    ...Array<MonsterRank>(rest).fill(melee),
+    ...Array<MonsterRank>(ranged).fill(MonsterRank.Spitter),
+  ];
+}
+/** Seconds until the next group sets out. `uneven` is a number in [0, 1) drawn from the world's seed. */
+export function groupGap(days: number, open: number, might: number, night: boolean, uneven: number, minutes = 0): number {
+  const gap = (dials.gap ?? Math.max(siegeRaids.gapLeast, siegeRaids.gapFirst - siegeRaids.gapPerDay * days)) /
+    (1 + siegeRaids.gapPerPlace * Math.max(0, open - 1)) /
+    (1 + 0.1 * Math.max(0, might - siegeRaids.mightFree) / siegeRaids.gapMight);
+  return gap * (night ? siegeRaids.nightGap : 1) * (1 - siegeRaids.gapUneven / 2 + siegeRaids.gapUneven * uneven) /
+    (1 + dials.pace) ** (Math.max(0, minutes) / 60);
 }
 export const siegeLevel = (purified: number): number => Math.min(siegeRaids.highestLevel, 1 + purified);
 /** Raiders still on the field share the population limit with the next night's reinforcements. */
 export function raidRoom(town: TownState): number {
   const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0), 0);
   return Math.max(0, (besieged(town) ? siegeRaids.mostRaiders : TownState.maxRaiders) - alive);
-}
-export function raidKind(seed: number, day: number): RaidKind {
-  // The first raids are plain packs so the shapes are learned one at a time.
-  if (day < 6) return RaidKind.Pack;
-  const pick = hash01(seed, day, 11, 302);
-  return pick < 0.4 ? RaidKind.Pack : pick < 0.62 ? RaidKind.Horde : pick < 0.82 ? RaidKind.Brutes : RaidKind.Pincer;
 }
 /** How a raid answers what the settlement has. */
 export const raidMuster = {
@@ -155,39 +211,3 @@ export const raidMuster = {
   /** A swarmer bites more softly than the wave's larger fighters. */
   swarmBite: 0.46,
 };
-/** Gates learn to field larger forces over time. Well-armed founders still get a first week of scouting packs. */
-export function raidMight(settlement: number, week: number): number {
-  const age = Math.min(threatWeeks, week);
-  return Math.min(settlement, raidMuster.openingMight + age) + raidMuster.perWeek * age;
-}
-/** A raid is a wave sized to the settlement's `might`: `count` leaders (grunts, or brutes for a brute raid) with
- * the shape's `health` and `damage`, a few extra `brutes`, and a `swarm` of swarmers. The first raids on a young
- * camp are probes: a few swarmers and no leader. */
-export function raidShape(kind: RaidKind, might: number, hordeSwell = 1.6) {
-  const swarm = Math.max(raidMuster.leastSwarm, Math.round(raidMuster.swarm * might)),
-    leaders = Math.floor(might / raidMuster.leaderMight);
-  if (kind === RaidKind.Horde)
-    return { count: Math.floor(leaders / 2), health: 0.8, damage: 0.9, brutes: 0, swarm: Math.round(swarm * hordeSwell) };
-  if (kind === RaidKind.Brutes)
-    return { count: Math.max(1, Math.ceil(leaders / 2)), health: 1.8, damage: 1.25, brutes: 0, swarm: Math.round(swarm / 2) };
-  return { count: leaders, health: 1, damage: 1, brutes: Math.floor(might / raidMuster.bruteMight), swarm };
-}
-export const raidWarning = (kind: RaidKind, gate: string, camp: number): string =>
-  kind === RaidKind.Horde
-    ? `A horde from ${gate} will raid Camp #${camp + 1} tonight`
-    : kind === RaidKind.Brutes
-      ? `Brutes from ${gate} will raid Camp #${camp + 1} tonight`
-      : kind === RaidKind.Pincer
-        ? `One wing from ${gate} will raid Camp #${camp + 1} tonight`
-        : `A pack from ${gate} will raid Camp #${camp + 1} tonight`;
-/** What the besieged game says at dusk: where the night's wave gathers, in plain words. */
-export const waveWarning = (kind: RaidKind, place: string): string =>
-  kind === RaidKind.Horde
-    ? `A horde gathers at ${place}. It comes tonight.`
-    : kind === RaidKind.Brutes
-      ? `Brutes gather at ${place}. They come tonight.`
-      : kind === RaidKind.Pincer
-        ? `Raiders gather at ${place}. They come from two sides tonight.`
-        : `A pack gathers at ${place}. It comes tonight.`;
-/** A fortified seat shoots at raiders; a bare camp cannot. */
-export const seatVolley = { reach: 8, pause: 1.5, damagePerTier: 1.5 };

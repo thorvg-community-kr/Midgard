@@ -1,8 +1,8 @@
-import { countsAsResident, isOdin } from './odin-identity';
+import { countsAsResident } from './odin-identity';
 // Translated from src/game/camp_economy.cpp.
 import { TownState } from './town-state';
 import { Building } from './town-models';
-import { Resources, Structure, isSeat, resourceKeys, structureSpec } from './building-catalog';
+import { Resources, isSeat, resourceKeys } from './building-catalog';
 import { Person, Role } from './person';
 import { CampEconomy, CampReceipt, type Ledger } from './camp-economy';
 import { distance, centroid, type Point } from './geometry';
@@ -11,14 +11,12 @@ import { Road, flatten, type RoadPath } from './road-network';
 export interface SettlementTown extends TownState {
   camp(id?: number): Building | null;
   settlementOf(item: Building | Person): number;
-  settlementAt(at: Point): number;
   settlement(id: number): CampEconomy;
   economy(id: number): CampEconomy;
   reserves(id: number): Resources;
   foundSettlement(id: number): void;
   recordReceipt(receipt: CampReceipt): void;
   credit(gain: Resources, id: number): void;
-  fieldAcres(id?: number): number;
   connectRoad(road: Road): boolean;
 }
 export function campById(this: TownState, id: number): Building | null {
@@ -69,9 +67,6 @@ export function stock(this: SettlementTown, id = this.camp()?.id ?? -1): Resourc
 }
 export function renown(this: SettlementTown, id = this.camp()?.id ?? -1): number {
   return lround(this.settlement(id).renown);
-}
-export function parched(this: SettlementTown, id = this.camp()?.id ?? -1): boolean {
-  return this.settlement(id).parched;
 }
 export function ledger(this: SettlementTown, id = this.camp()?.id ?? -1): Ledger {
   return this.settlement(id).yesterday;
@@ -143,35 +138,10 @@ export function population(this: SettlementTown, id: number): number {
   const faction = this.camp(id)?.faction ?? this.controlFaction;
   return this.folk.filter((p) => countsAsResident(p) && p.faction === faction && this.settlementOf(p) === id).length;
 }
-export function guests(this: SettlementTown, id: number): number {
-  const faction = this.camp(id)?.faction ?? this.controlFaction;
-  return this.folk.filter((p) => p.role === Role.Guest && !isOdin(p) && p.faction === faction && this.settlementOf(p) === id).length;
-}
-export function housing(this: SettlementTown, id: number): number {
-  let total = 0;
-  for (const b of this.placed)
-    if (b.built() && this.settlementOf(b) === id) total += structureSpec(b.kind).residents;
-  return total;
-}
-export function guestBeds(this: SettlementTown, id: number): number {
-  let total = 0;
-  for (const b of this.placed)
-    if (b.built() && this.settlementOf(b) === id) total += structureSpec(b.kind).beds;
-  return total;
-}
 export function fieldAcres(this: TownState, id: number): number {
   let total = 0;
   for (const field of this.farmland) if (field.village === id) total += field.acres();
   return total;
-}
-export function tendedFieldAcres(this: SettlementTown, id: number): number {
-  let total = 0;
-  for (const b of this.placed)
-    if (b.built() && b.kind === Structure.Farm && this.settlementOf(b) === id)
-      total = f(total + f(f(b.workers * b.attendance) * structureSpec(b.kind).perWorker));
-  let tilled = 0;
-  for (const field of this.farmland) if (field.village === id) tilled += field.tilledAcres();
-  return Math.min(lround(total), tilled);
 }
 export function roadSettlement(this: SettlementTown, path: RoadPath, ignore: number): number {
   const existing = this.network.road(ignore);

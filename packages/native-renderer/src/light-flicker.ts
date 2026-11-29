@@ -3,7 +3,6 @@ import { f32 as f, hash01 } from '../../engine/src/numeric';
 export enum Flicker {
   Fire,
   Flame,
-  Hearth,
   Magic,
 }
 export interface Flare {
@@ -38,9 +37,6 @@ export function flare(kind: Flicker, at: Point, seconds: number): Flare {
       break;
     case Flicker.Flame:
       result.brightness = f(1 + f(f(0.17) * f(f(f(0.65) * layer(1.6, 1)) + f(f(0.35) * layer(6.2, 2)))));
-      break;
-    case Flicker.Hearth:
-      result.brightness = f(1 + f(f(0.11) * f(f(f(0.7) * layer(0.9, 1)) + f(f(0.3) * layer(3.7, 2)))));
       break;
     case Flicker.Magic: {
       const phase = 6.2832 * hash01(6, Math.trunc(at.x), Math.trunc(at.y));

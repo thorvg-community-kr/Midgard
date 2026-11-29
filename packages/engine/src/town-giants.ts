@@ -2,7 +2,7 @@ import { TownState } from './town-state';
 import { applyMonsterBalance } from './monster-ranks';
 import { Monster, Race } from './person';
 import { DungeonKind } from './world-types';
-import { Point, point, add, sub, scale, rotated, distance } from './geometry';
+import { point, add, sub, scale, rotated, distance } from './geometry';
 import { f32 as f, hash01 } from './numeric';
 export interface GiantTown extends TownState { dayFraction(): number; giantsAwake(): boolean; }
 export function giantsAwake(this: GiantTown): boolean { return this.dayFraction() >= f(.25) && this.dayFraction() < f(.72); }

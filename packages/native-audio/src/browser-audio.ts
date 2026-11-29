@@ -184,7 +184,6 @@ export class BrowserSoundDevice {
         });
     } else {
       // A voiced line is synthesised in the mixer: it needs no file and waits for nothing.
-      if (sound.cue === Cue.Speech && !this.acceptMusic) return;
       if (sound.cue === Cue.Music) ++this.musicSerial;
       this.send({ kind: 'play', sound });
     }

@@ -9,7 +9,7 @@ import { sealFloors, sealable } from '../../packages/engine/src/gate-seals';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 
 function settlement() {
-  const town = new Town(5, 32, false),
+  const town = new Town(5, 32),
     camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
   camp.village = 0;
   town.placed.push(camp);
@@ -71,7 +71,7 @@ describe('shared combat contract', () => {
       at: 1234.5,
       position: { x: 3, y: 7 },
     });
-    const loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, false, true)),
+    const loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, true)),
       q = loaded.people()[0],
       m = loaded.monsters()[0];
     expect(q).toMatchObject({ downedAt: 12.5, kills: 3, abilityReadyAt: 40, abilityUntil: 20, abilityAuto: 1, woundDays: 2 });
@@ -82,7 +82,7 @@ describe('shared combat contract', () => {
   });
   it('keeps a town without any combat record readable as before', () => {
     const town = settlement(),
-      loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, false, true));
+      loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, true));
     expect(loaded.fallen).toEqual([]);
     expect(loaded.chronicle.raidsRepelled).toBe(0);
   });

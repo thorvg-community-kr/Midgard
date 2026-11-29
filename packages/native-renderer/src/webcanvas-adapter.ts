@@ -9,6 +9,7 @@ import type {
   ThorVGNamespace,
 } from '@thorvg/webcanvas';
 import type { Rings } from './outline-rings';
+import type { Curves } from './outline-curves';
 import {
   PaintNode,
   ShapeNode,
@@ -26,8 +27,11 @@ import {
   identity,
   evenShade,
   shadeWithin,
+  nextPass,
 } from './paint';
 interface Entry {
+  /** The node it was made for; none for a band scene. */
+  node?: PaintNode;
   paint: Paint;
   version: number;
   animation?: Animation;
@@ -51,6 +55,10 @@ interface Entry {
   bands?: Entry[];
   /** True for a band scene: not in `entries`, owned by its banded scene. */
   band?: boolean;
+  /** The pass of `sync` in which it, or anything under it, last changed. */
+  changedAt?: number;
+  /** The paint passes (`nextPass`) in which it was last sent: unchanged since, it is not visited again. */
+  synced?: number;
 }
 const toned = (color: Rgba, shade?: Shade): Rgba => {
   if (!shade) return color;
@@ -86,6 +94,8 @@ function matrix(value: Matrix) {
   };
 }
 let rasterGeneration = 0;
+/** Paths up to this many points or commands reuse their lists between calls. */
+const keptSize = 256;
 /** A restored WebGL context cannot reuse textures uploaded by the lost context. */
 export function invalidateWebCanvasRasterResources(): void {
   rasterGeneration++;
@@ -96,11 +106,68 @@ export class WebCanvasAdapter {
   private lastSweepSize = 0;
   private parents = new WeakMap<Paint, Entry>();
   private ringPairs: number[][] = [];
+  /** Point lists and command bytes of a few hundred entries kept by their exact length: a figure's outlines are sent
+   * every frame, and WebCanvas reads a list to its length. */
+  private pairsBySize = new Map<number, number[][]>();
+  private bytesBySize = new Map<number, Uint8Array>();
+  /** A list of `count` [x, y] pairs to fill, kept for the next path of that length when it is short. */
+  private pairList(count: number): number[][] {
+    if (count > keptSize) {
+      const pairs = this.ringPairs;
+      while (pairs.length < count) pairs.push([0, 0]);
+      return count === pairs.length ? pairs : pairs.slice(0, count);
+    }
+    let pairs = this.pairsBySize.get(count);
+    if (!pairs) this.pairsBySize.set(count, (pairs = Array.from({ length: count }, () => [0, 0])));
+    return pairs;
+  }
+  /** Command bytes of `count` entries, kept likewise. */
+  private byteList(count: number): Uint8Array {
+    if (count > keptSize) return new Uint8Array(count);
+    let bytes = this.bytesBySize.get(count);
+    if (!bytes) this.bytesBySize.set(count, (bytes = new Uint8Array(count)));
+    return bytes;
+  }
   private rasterGeneration = rasterGeneration;
   private hitAccessor?: Accessor;
+  /** Passes of `sync` from the top, and how deep the current one is. */
+  private pass = 0;
+  private depth = 0;
+  /** The paint pass this one runs in (`nextPass`), and whether it sends everything (after a lost context). */
+  private paintPass = 0;
+  private everything = false;
   constructor(readonly tvg: ThorVGNamespace) {}
-  /** `shade` is what a scene above asks of the colours below it; a scene's own shade takes its place. */
+  /**
+   * `shade` is what a scene above asks of the colours below it; a scene's own shade takes its place. A node with
+   * nothing changed in or under it since it was last sent, under the same shade, is not visited at all.
+   */
   sync(node: PaintNode, shade?: Shade): Paint {
+    if (this.depth++ === 0) {
+      this.pass++;
+      this.paintPass = nextPass();
+      this.everything = this.rasterGeneration !== rasterGeneration;
+    }
+    try {
+      const entry = this.entries.get(node);
+      if (
+        entry?.synced !== undefined &&
+        !this.everything &&
+        node.changed < entry.synced &&
+        entry.shade === shade
+      )
+        return entry.paint;
+      const paint = this.syncNode(node, shade);
+      this.entries.get(node)!.synced = this.paintPass;
+      return paint;
+    } finally {
+      this.depth--;
+    }
+  }
+  /** Whether the native paint of `entry` changed in this pass: its own state, or anything under it. */
+  private changed(entry: Entry | undefined): boolean {
+    return entry?.changedAt === this.pass;
+  }
+  private syncNode(node: PaintNode, shade?: Shade): Paint {
     if (this.rasterGeneration !== rasterGeneration) {
       this.rasterGeneration = rasterGeneration;
       for (const [paint, entry] of this.entries)
@@ -128,12 +195,15 @@ export class WebCanvasAdapter {
               ? new this.tvg.Scene()
               : new this.tvg.Text();
       entry = {
+        node,
         paint,
         animation,
         version: -1,
         dataVersion: node instanceof PictureNode ? node.dataVersion : undefined,
       };
       this.entries.set(node, entry);
+      this.made++;
+      entry.changedAt = this.pass;
     }
     if (node instanceof PictureNode && entry.dataVersion !== node.dataVersion) {
       // WebCanvas's public raw loader copies its pixels. Detach the old picture
@@ -151,9 +221,10 @@ export class WebCanvasAdapter {
       entry.clipper = undefined;
       entry.masking = undefined;
       entry.maskMethod = undefined;
+      entry.changedAt = this.pass;
     }
     if (node instanceof SceneNode && node.bands?.of.length === node.children.length && entry.paint instanceof this.tvg.Scene)
-      this.syncBands(node, entry, shade);
+      this.syncBands(node, entry, shade); // A banded scene is the world's painter list: never itself picked.
     else if (node instanceof SceneNode) {
       if (entry.bands) this.unband(entry);
       // Detached children invalidate entry.children. A changed shade must reach the vector fills.
@@ -163,11 +234,13 @@ export class WebCanvasAdapter {
       // A fully transparent child is switched off: not attached natively, nor even visited,
       // until it shows again. Most of a figure is tools and loads it is not holding.
       let visible = 0, reordered = !entry.children;
-      for (const child of node.children)
+      for (const child of node.children) {
+        child.heldBy(node);
         if (child.alpha !== 0) {
           if (child !== entry.children?.[visible]) reordered = true;
           visible++;
         }
+      }
       if (visible !== entry.children?.length) reordered = true;
       // Reuse the retained list while only poses change; a figure has many scenes with hidden tools.
       const shown = reordered ? node.children.filter((child) => child.alpha !== 0) : entry.children!;
@@ -187,6 +260,7 @@ export class WebCanvasAdapter {
       for (let i = 0; i < shown.length; i++) {
         const child = shown[i],
           paint = this.sync(child, child instanceof SceneNode ? shadeWithin(below, child.matrix) : below);
+        if (this.changed(this.entries.get(child))) entry.changedAt = this.pass;
         if (paint !== entry.childPaints?.[i]) {
           children ??= [...(entry.childPaints ?? [])];
           children[i] = paint;
@@ -210,11 +284,20 @@ export class WebCanvasAdapter {
         }
         entry.children = shown;
         entry.childPaints = paints;
+        entry.changedAt = this.pass;
       }
     }
-    if (node.clipper) this.sync(node.clipper);
-    if (node.masking) this.sync(node.masking.paint);
+    if (node.clipper) {
+      node.clipper.heldBy(node);
+      this.sync(node.clipper);
+    }
+    if (node.masking) {
+      node.masking.paint.heldBy(node);
+      this.sync(node.masking.paint);
+    }
+    if (node.clipper && this.changed(this.entries.get(node.clipper))) entry.changedAt = this.pass;
     if (entry.version === node.version && entry.shade === shade) return entry.paint;
+    entry.changedAt = this.pass;
     if (node instanceof AnimationNode) entry.animation!.frame(node.currentFrame);
     if (
       (node instanceof PictureNode || node instanceof SvgPictureNode) &&
@@ -271,6 +354,8 @@ export class WebCanvasAdapter {
     this.parents.delete(child);
     if (!parent.band) {
       parent.children = undefined;
+      // It lays its children again the next time it is sent, so it must be visited then.
+      parent.node?.touch();
       return;
     }
     const at = parent.childPaints!.indexOf(child);
@@ -317,11 +402,13 @@ export class WebCanvasAdapter {
       this.sync(child, child instanceof SceneNode ? shadeWithin(below, child.matrix) : below);
     let reordered = !entry.children,
       visible = 0;
-    for (const child of node.children)
+    for (const child of node.children) {
+      child.heldBy(node);
       if (child.alpha !== 0) {
         if (child !== entry.children?.[visible]) reordered = true;
         visible++;
       }
+    }
     if (visible !== entry.children?.length) reordered = true;
     if (!reordered) {
       // Only poses changed. A child whose native paint was replaced has left its band: lay the bands again.
@@ -429,9 +516,25 @@ export class WebCanvasAdapter {
       ? { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height }
       : null;
   }
-  /** Bound the number of new native paints between sweeps during travel or combat. */
+  /**
+   * The pass of `sync` in which a node's native paint, or anything under it, last changed: while it is the same,
+   * the node is drawn as it was (moved only with what holds it). -1 for a node not synced.
+   */
+  changedAt(node: PaintNode): number {
+    return this.entries.get(node)?.changedAt ?? -1;
+  }
+  /** Native paints made since the last sweep: all that a sweep could possibly release. */
+  private made = 0;
+  /**
+   * Bound the number of new native paints between sweeps during travel or combat. A sweep walks every live node,
+   * so it waits until what it could release is worth that walk: an eighth of what lives, and at least 128.
+   */
   needsCollection(): boolean {
-    return this.entries.size >= this.lastSweepSize + 128;
+    return this.made >= Math.max(128, this.lastSweepSize / 8);
+  }
+  /** Whether any native paint was made since the last sweep: without one there is nothing to release. */
+  get madeSinceSweep(): number {
+    return this.made;
   }
   /** Call after syncing every live root to release paints detached by a rebuild. */
   collect(roots: readonly PaintNode[]): void {
@@ -451,6 +554,7 @@ export class WebCanvasAdapter {
         this.entries.delete(node);
       }
     this.lastSweepSize = this.entries.size;
+    this.made = 0;
   }
   dispose(): void {
     this.hitAccessor?.dispose();
@@ -491,10 +595,9 @@ export class WebCanvasAdapter {
   /** Every outline of a shape in one call: corner pairs are kept between calls, so nothing is allocated per corner. */
   private rings(paint: Shape, rings: Rings): void {
     const corners = rings.used / 2,
-      commands = new Uint8Array(corners + rings.count),
-      pairs = this.ringPairs,
+      commands = this.byteList(corners + rings.count),
+      pairs = this.pairList(corners),
       { MoveTo, LineTo, Close } = this.tvg.PathCommand;
-    while (pairs.length < corners) pairs.push([0, 0]);
     let c = 0,
       p = 0;
     for (let ring = 0; ring < rings.count; ++ring) {
@@ -508,21 +611,25 @@ export class WebCanvasAdapter {
       commands[c++] = Close;
     }
     // WebCanvas copies the commands as bytes; a typed array saves it a conversion.
-    paint.appendPath(
-      commands as unknown as Parameters<Shape['appendPath']>[0],
-      corners === pairs.length ? pairs : pairs.slice(0, corners),
-    );
+    paint.appendPath(commands as unknown as Parameters<Shape['appendPath']>[0], pairs);
+  }
+  /** Every curved outline of a shape in one call, its codes mapped once a call. */
+  private curves(paint: Shape, curves: Curves): void {
+    const { MoveTo, LineTo, CubicTo, Close } = this.tvg.PathCommand,
+      codes = this.byteList(curves.commands),
+      table = [MoveTo, LineTo, CubicTo, Close];
+    for (let i = 0; i < curves.commands; i++) codes[i] = table[curves.codes[i]];
+    paint.appendPath(codes as unknown as Parameters<Shape['appendPath']>[0], this.pairsOf(curves.points, curves.pointCount));
   }
   /** Points as the [x, y] pairs WebCanvas reads, from a pool kept between calls. */
   private pairsOf(points: ArrayLike<number>, count: number): number[][] {
-    const pairs = this.ringPairs;
-    while (pairs.length < count) pairs.push([0, 0]);
+    const pairs = this.pairList(count);
     for (let i = 0; i < count; i++) {
       const pair = pairs[i];
       pair[0] = points[i * 2];
       pair[1] = points[i * 2 + 1];
     }
-    return count === pairs.length ? pairs : pairs.slice(0, count);
+    return pairs;
   }
   /** A path of moves, lines, curves and closes in one call; false when it holds anything else. */
   private plainPath(paint: Shape, commands: ShapeNode['commands']): boolean {
@@ -533,7 +640,7 @@ export class WebCanvasAdapter {
       else if (kind === 'M' || kind === 'L') points += 1;
       else if (kind !== 'Z') return false;
     }
-    const codes = new Uint8Array(commands.length),
+    const codes = this.byteList(commands.length),
       coordinates = this.pathPoints.length >= points * 2 ? this.pathPoints : (this.pathPoints = new Float32Array(points * 2));
     let p = 0;
     const { MoveTo, LineTo, CubicTo, Close } = this.tvg.PathCommand;
@@ -594,6 +701,7 @@ export class WebCanvasAdapter {
         }
       }
       if (node.rings?.count) this.rings(paint, node.rings);
+      if (node.curves?.commands) this.curves(paint, node.curves);
     }
     const local = shadeWithin(shade, node.matrix),
       risen = local?.rise ? this.risen(node, local) : undefined,

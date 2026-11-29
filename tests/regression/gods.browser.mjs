@@ -4,8 +4,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 
-// Thor's visit and Jormungandr in the sea, on the real game with its HUD: pictures to judge as a player, two
-// frame strips (GIFs), the frame cost with the serpent up, and a gallery. GODS_ONLY=thor,serpent picks groups.
+// Thor's visit, on the real game with its HUD: pictures to judge as a player, frame strips (GIFs), the frame cost
+// and a gallery. GODS_ONLY=poses,thor picks groups.
 const output = 'artifacts/regression/gods';
 const only = (process.env.GODS_ONLY ?? '').split(',').filter(Boolean);
 const wanted = (group) => !only.length || only.includes(group);
@@ -26,8 +26,6 @@ async function boot(page, { width, height }) {
         { Building },
         { Weather },
         { ThorDoing, thorRules },
-        { serpentRing, serpentParts, partRise, partMiddle, serpentEmergence, weatherSpell, SerpentPartKind },
-        { findRealmArea },
         { Reach },
         guide,
         localization,
@@ -42,8 +40,6 @@ async function boot(page, { width, height }) {
         import('/packages/engine/src/town-models.ts'),
         import('/packages/engine/src/climate.ts'),
         import('/packages/engine/src/thor-visit.ts'),
-        import('/packages/native-renderer/src/serpent-ring.ts'),
-        import('/packages/engine/src/realm-layout.ts'),
         import('/packages/engine/src/thunderstorm.ts'),
         import('/apps/web/src/native/game-guide.ts'),
         import('/packages/localization/src/index.ts'),
@@ -293,52 +289,7 @@ async function boot(page, { width, height }) {
           if (on) await loadKoreanFont(tvg, fonts);
           localization.setLocale(on ? 'KR' : 'ENG');
         },
-        /** The serpent's parts in the current weather, with how far each is up now. */
-        serpent() {
-          const realm = town.realmArea ?? findRealmArea(map),
-            ring = serpentRing(map, realm),
-            c = town.climate(),
-            spell = weatherSpell(town.weather().snapshot().peak),
-            e = serpentEmergence(map.seed(), c.weather, c.intensity, spell);
-          if (!ring) return null;
-          return {
-            emergence: e,
-            points: ring.points.length,
-            parts: serpentParts(ring, map.seed(), spell).map((p) => ({
-              kind: SerpentPartKind[p.kind],
-              mid: partMiddle(p, ring),
-              rise: partRise(p, ring, e, town.clock()),
-            })),
-          };
-        },
-        /** A storm spell the serpent rises in (the spell is named by the sky's peak strength). */
-        serpentStorm() {
-          for (let k = 0; k < 40; ++k) {
-            const intensity = 0.8 + k * 0.004;
-            town.weather().force(Weather.Storm, intensity);
-            if (serpentEmergence(map.seed(), Weather.Storm, intensity, weatherSpell(town.weather().snapshot().peak)) > 0.5) break;
-          }
-          town.changes++;
-        },
-        /** Runs the serpent's clock until the part of `kind` nearest `near` is well up; returns that part. */
-        rise(kind, near) {
-          let best = null;
-          for (let i = 0; i < 400; ++i) {
-            const info = this.serpent(),
-              part = info.parts
-                .filter((p) => p.kind === kind)
-                .sort((a, b) => Math.hypot(a.mid.x - near.x, a.mid.y - near.y) - Math.hypot(b.mid.x - near.x, b.mid.y - near.y))[0];
-            if (part && part.rise > 0.85) {
-              best = part;
-              break;
-            }
-            town.time += 0.5;
-          }
-          if (best) this.look(best.mid, 1.1);
-          this.frames(8, 0.06);
-          return best;
-        },
-        /** Runs the clock with the world still, so the serpent and the sea move on. */
+        /** Runs the clock with the world still, so the sky and the sea move on. */
         drift(seconds, dt = 0.1) {
           for (let t = 0; t < seconds; t += dt) {
             town.time += dt;
@@ -359,15 +310,6 @@ async function boot(page, { width, height }) {
           }
           times.sort((a, b) => a - b);
           return times[Math.floor(times.length / 2)];
-        },
-        serpentShapes() {
-          let n = 0;
-          const walk = (p) => {
-            if (p.type === 'shape' && p.alpha) ++n;
-            for (const c of p.children ?? []) if (c.alpha) walk(c);
-          };
-          if (game.renderer.serpent.alpha) walk(game.renderer.serpent);
-          return n;
         },
       };
       // The scene is watched, with no player in it: the pointer only hovers.
@@ -452,86 +394,6 @@ try {
     await rm(dir, { recursive: true, force: true });
     report.shots.push('thor-pose-sheet');
     await page.context().close();
-  }
-
-  if (wanted('small')) {
-    // A small map whose land meets the edge on one side: the ring runs on past the edge there.
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }),
-      page = await context.newPage();
-    page.on('pageerror', (error) => report.errors.push(error.stack ?? error.message));
-    await page.goto(url);
-    await page.evaluate(async () => {
-      const [{ initializeWebCanvas }, { loadNativeFonts }, { WorldRenderer }, { Town }, { Traffic }, { Preview }, { Camera, project }, { Weather }, ring] = await Promise.all([
-        import('/apps/web/src/native/startup-canvas.ts'),
-        import('/packages/native-ui/src/index.ts'),
-        import('/packages/native-renderer/src/world-renderer.ts'),
-        import('/packages/engine/src/town.ts'),
-        import('/packages/engine/src/traffic.ts'),
-        import('/packages/engine/src/game-tools.ts'),
-        import('/packages/engine/src/geometry.ts'),
-        import('/packages/engine/src/climate.ts'),
-        import('/packages/native-renderer/src/serpent-ring.ts'),
-      ]);
-      const tvg = await initializeWebCanvas('gl'),
-        element = document.createElement('canvas');
-      document.body.append(element);
-      const canvas = new tvg.Canvas(element, { width: 1280, height: 800, enableDevicePixelRatio: false }),
-        renderer = new WorldRenderer(tvg),
-        town = new Town(5, 96),
-        traffic = new Traffic(5),
-        map = town.map();
-      await loadNativeFonts(tvg);
-      canvas.add(renderer.scene());
-      town.editHour(12);
-      town.scout(map.width() / 2, map.height() / 2, map.width() * 2);
-      for (let k = 0; k < 400; ++k) {
-        const intensity = 0.8 + k * 0.0005;
-        town.weather().force(Weather.Storm, intensity);
-        if (ring.serpentEmergence(map.seed(), Weather.Storm, intensity, ring.weatherSpell(town.weather().snapshot().peak)) > 0.5) break;
-      }
-      let now = 0,
-        camera = new Camera();
-      const frame = (dt = 0.1) => {
-        now += dt;
-        town.time += dt;
-        const preview = new Preview();
-        preview.zoom = camera.zoom;
-        renderer.update(town, traffic, camera, 1280, 800, now, preview, []);
-        canvas.update().render();
-      };
-      const r = ring.serpentRing(map),
-        parts = ring.serpentParts(r, map.seed(), ring.weatherSpell(town.weather().snapshot().peak));
-      window.small = {
-        whole() {
-          const c = project(map.width() / 2, map.height() / 2);
-          camera = new Camera(c.x, c.y + 60, 0.27);
-          for (let i = 0; i < 120; ++i) frame(0.25);
-        },
-        edge() {
-          const edge = parts.filter((p) => p.edge);
-          for (let i = 0; i < 400; ++i) {
-            const up = edge.find((p) => ring.partRise(p, r, 1, town.clock()) > 0.85);
-            if (up) {
-              const m = ring.partMiddle(up, r),
-                c = project(m.x, m.y);
-              camera = new Camera(c.x, c.y - 40, 0.6);
-              for (let k = 0; k < 6; ++k) frame(0.05);
-              return { edge: edge.length, at: m };
-            }
-            town.time += 0.5;
-          }
-          return { edge: edge.length, at: null };
-        },
-        count: () => ({ parts: parts.length, edge: parts.filter((p) => p.edge).length, beyond: [...r.beyond].filter(Boolean).length }),
-      };
-    });
-    report.checks.small = await page.evaluate(() => small.count());
-    await page.evaluate(() => small.whole());
-    await shot(page, 'serpent-08-small-map-ring');
-    report.checks.smallEdge = await page.evaluate(() => small.edge());
-    assert.ok(report.checks.smallEdge.at, 'a coil at the map edge rises');
-    await shot(page, 'serpent-09-small-map-edge');
-    await context.close();
   }
 
   if (wanted('thor')) {
@@ -632,53 +494,6 @@ try {
     await page.context().close();
   }
 
-  if (wanted('serpent')) {
-    const page = await open(1280, 800);
-    await ev(page, () => { probe.hour(12); probe.serpentStorm(); probe.frames(4); probe.drift(30, 0.5); });
-    const info = await ev(page, () => probe.serpent());
-    assert.ok(info && info.parts.length > 10, 'the serpent has a body round the land');
-    report.checks.serpent = { emergence: info.emergence, points: info.points, parts: info.parts.length };
-    const origin = (await ev(page, () => probe.sites())).origin;
-    const coil = await ev(page, ([o]) => probe.rise('Coil', o), [origin]);
-    assert.ok(coil, 'a coil near the settlement rises');
-    const up = [coil];
-    await shot(page, 'serpent-01-coils-storm');
-    // A lightning flash shows the body dark against it.
-    await ev(page, () => { probe.strike(); probe.frame(0.03); });
-    await shot(page, 'serpent-02-coils-flash');
-    await ev(page, () => probe.frames(20, 0.05));
-    const head = await ev(page, ([o]) => probe.rise('Head', o), [origin]);
-    assert.ok(head, 'the head rises');
-    await shot(page, 'serpent-03-head-and-tail');
-    // The guide card the first time it is seen.
-    await ev(page, ([p]) => { probe.look(p, 1); probe.frames(4); }, [up[0].mid]);
-    const card = await ev(page, () => probe.until('serpent'));
-    assert.ok(card, 'the serpent card shows');
-    await shot(page, 'serpent-04-guide-card');
-    await ev(page, () => probe.dismiss());
-    // Zoomed out over the whole land: the parts read as one ring.
-    await ev(page, () => { const m = probe.town.map(); probe.look({ x: m.width() / 2, y: m.height() / 2 }, 0.2); probe.frames(6); });
-    await shot(page, 'serpent-05-ring-zoomed-out');
-    report.cost.zoomedOut = await ev(page, () => ({ ms: probe.cost(), shapes: probe.serpentShapes() }));
-    await ev(page, ([p]) => { probe.look(p, 1); probe.frames(4); }, [up[0].mid]);
-    report.cost.coil = await ev(page, () => ({ ms: probe.cost(), shapes: probe.serpentShapes() }));
-    // The same sea in clear weather.
-    await ev(page, () => { probe.hour(12); probe.drift(30, 0.5); });
-    await shot(page, 'serpent-06-same-sea-clear');
-    report.cost.coilClear = await ev(page, () => ({ ms: probe.cost(), shapes: probe.serpentShapes() }));
-    await ev(page, () => { const m = probe.town.map(); probe.look({ x: m.width() / 2, y: m.height() / 2 }, 0.2); probe.frames(6); });
-    report.cost.zoomedOutClear = await ev(page, () => ({ ms: probe.cost(), shapes: probe.serpentShapes() }));
-    // Rising: a strip from a clear sky into the storm.
-    await ev(page, ([p]) => { probe.serpentStorm(); probe.look(p, 0.9); probe.frames(2); }, [up[0].mid]);
-    await strip(page, 'serpent-rising', 72, () => { probe.drift(0.35, 0.35); }, { x: 140, y: 100, width: 1000, height: 600 });
-    await page.context().close();
-    // A phone.
-    const phone = await open(390, 844);
-    await ev(phone, () => { probe.hour(12); probe.serpentStorm(); probe.frames(4); probe.drift(30, 0.5); probe.dismiss(); });
-    await ev(phone, ([o]) => { probe.rise('Coil', o); probe.game.camera.zoom = 0.8; probe.frames(6); probe.dismiss(); probe.frames(2); }, [origin]);
-    await shot(phone, 'serpent-07-phone');
-    await phone.context().close();
-  }
   assert.deepEqual(report.errors, []);
   report.passed = true;
 } catch (error) {
@@ -693,10 +508,6 @@ try {
   const fixes = [
     ['2. The night strike is the brightest thing at night', ['thor-13-night-hammer-strike.png', 'thor-12-night-hammer-flight.png', 'thor-night-hunt.gif']],
     ['3. A brushed, forked bolt instead of a geometric zigzag', ['thor-01-arrival-bolt.png', 'thor-13-night-hammer-strike.png']],
-    ['4. A near-black silhouette against the lightning flash', ['serpent-02-coils-flash.png']],
-    ['5. The ring closes: the tail tip in the jaws', ['serpent-03-head-and-tail.png']],
-    ['6. A whole ring on a small map; past the edge where land meets it (top-down: loop, coils, head; cyan = coil at the edge)', [['ring-96-before.png', 'ring-96-after.png'], ['', 'serpent-08-small-map-ring.png'], ['', 'serpent-09-small-map-edge.png']]],
-    ['7. No lit ovals round the coils under the veil', ['serpent-01-coils-storm.png', 'serpent-05-ring-zoomed-out.png']],
   ];
   const cell = (src) => (src ? `<figure><img src="${src}" alt="${src}"><figcaption>${src}</figcaption></figure>` : '<figure></figure>');
   const rows = fixes
@@ -705,7 +516,7 @@ try {
   const pics = [...report.shots.map((n) => `${n}.png`), ...report.gifs.map((n) => `${n}.gif`)];
   await writeFile(
     `${output}/index.html`,
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Thor and Jormungandr</title><style>body{margin:0;padding:16px;background:#14181c;color:#ddd;font:14px sans-serif}figure{display:inline-block;margin:8px;vertical-align:top;min-width:200px}img{max-width:620px;display:block}figcaption{padding:4px 0}.pair{display:flex;flex-wrap:wrap}h2{font-size:16px;margin:24px 8px 0}</style></head><body><h1>Thor and Jormungandr</h1><p>GPU: ${report.gpu ?? '?'} · frame cost ${JSON.stringify(report.cost)}</p><p>Sound: ${JSON.stringify({ night: report.sound?.nightStrike && { cues: report.sound.nightStrike.cues.map((c) => c.cue), groups: report.sound.nightStrike.groups, loudest: report.sound.nightStrike.loudest }, storm: report.sound?.storm && { strikes: report.sound.storm.strikes, seconds: report.sound.storm.seconds, groups: report.sound.storm.groups, loudest: report.sound.storm.loudest } })}</p><h1>Before and after (left before, right after)</h1>${rows}<h1>Every picture</h1>${pics.map((p) => cell(p)).join('')}</body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Thor's visit</title><style>body{margin:0;padding:16px;background:#14181c;color:#ddd;font:14px sans-serif}figure{display:inline-block;margin:8px;vertical-align:top;min-width:200px}img{max-width:620px;display:block}figcaption{padding:4px 0}.pair{display:flex;flex-wrap:wrap}h2{font-size:16px;margin:24px 8px 0}</style></head><body><h1>Thor's visit</h1><p>GPU: ${report.gpu ?? '?'} · frame cost ${JSON.stringify(report.cost)}</p><p>Sound: ${JSON.stringify({ night: report.sound?.nightStrike && { cues: report.sound.nightStrike.cues.map((c) => c.cue), groups: report.sound.nightStrike.groups, loudest: report.sound.nightStrike.loudest }, storm: report.sound?.storm && { strikes: report.sound.storm.strikes, seconds: report.sound.storm.seconds, groups: report.sound.storm.groups, loudest: report.sound.storm.loudest } })}</p><h1>Before and after (left before, right after)</h1>${rows}<h1>Every picture</h1>${pics.map((p) => cell(p)).join('')}</body></html>`,
   );
   console.log(JSON.stringify({ passed: report.passed, errors: report.errors, cost: report.cost, checks: report.checks }, null, 2));
 }

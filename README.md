@@ -107,18 +107,11 @@ _A warrior is struck down and a bard raises them. Real time; the fall is staged.
 
 ## The wilds
 
-Wildlife roams the land and can be hunted for food. Forests and mountains are tall and dense, so units behind them are drawn as outlines and a fight in the woods stays readable.
+Wildlife roams the land and can be hunted for food. Forests and mountains are tall and dense; whoever stands behind them is hidden there.
 
-<table>
-  <tr>
-    <td width="50%"><img src=".github/media/midgard-hunt.gif" alt="Two residents with spears chase down a wild pig"></td>
-    <td width="50%"><img src=".github/media/midgard-forest-outlines.gif" alt="Residents and monsters fighting in a dense forest, drawn as outlines behind the trees"></td>
-  </tr>
-  <tr>
-    <td><em>Two staged hunters chase down a wild pig. About three times the pace of play.</em></td>
-    <td><em>A staged party and swarm fighting deep in a forest; whoever is behind a tree is outlined. Real time.</em></td>
-  </tr>
-</table>
+![Two residents with spears chase down a wild pig](.github/media/midgard-hunt.gif)
+
+_Two staged hunters chase down a wild pig. About three times the pace of play._
 
 ## A living world
 
@@ -156,12 +149,6 @@ Once the settlement has a camp fire, an altar of Odin and enough residents, Thor
   </tr>
 </table>
 
-In a storm the world serpent Jormungandr rises from the sea round the land.
-
-![The coils of Jormungandr rise from a stormy sea](.github/media/midgard-jormungandr.gif)
-
-_Jormungandr's coils rise in a storm, at about three and a half times the pace of play._
-
 ![The whole world of Midgard in the Map Editor](.github/media/midgard-world-map.png)
 
 _The whole world, seen in the Map Editor without exploration fog. Normal play reveals it as residents explore._
@@ -184,10 +171,9 @@ _The Building Studio editing the cottage: one block made taller, its roof change
 
 ## Make it your world
 
-- Open **Character Studio** on the title screen to adjust a settler's appearance, compare it with the original and save a preset. The `?character-studio` shortcut also opens it directly.
 - Open **Combat Simulator** on the title screen to replay a duel, skirmish or horde battle. Pause to inspect a hit, or restart to repeat the same encounter. The simulator has its own settlement and does not write campaign saves.
 - **Building Studio** (`F4` in a game): edit each building's blocks (their size, wall and roof heights, roof shape, windows, door, trim and colours) and variants, preview it still, rising or being upgraded at any angle, then apply it to the running game, save or export it.
-- **Save and continue:** return to your settlement later. The title's autonomous village is a separate simulation and does not change your saved game.
+- **Save and continue:** return to your settlement later. The world behind the title, where Odin and his tree children live by themselves, is a separate simulation and does not change your saved game.
 - **Korean:** choose **KR** under **Settings → Language**, on the title screen or in a game.
 - **Touch screens:** tap to walk or act, drag to lead Odin and pinch to zoom; buildings are placed with an on-screen reticle.
 
@@ -257,7 +243,7 @@ npm run preview
 
 The production site is written to `dist/`. It runs on static HTTP(S) hosting; no game server or account is required.
 
-Optional launch parameters include `?seed=42`, `?renderer=wg`, `?character-studio` and `?map-editor`.
+Optional launch parameters include `?seed=42`, `?renderer=wg` and `?map-editor`.
 
 ## GitHub Pages
 
@@ -293,7 +279,7 @@ npm run test:audio
 
 `npm test` runs the tracked suite in `tests/regression/`: rules of the simulation, combat, crafting, the guide, saves and the HUD. The browser checks drive the actual game UI headlessly with muted output, on their own temporary servers, and close their own resources: roads drawn in all four directions around a naturally built first camp, the supplied splash, early touch sound activation and playback before background audio finishes. More are listed in `package.json` (`test:realm`, `test:combat-loop`, `test:prayer`, `test:mobile` and others). The build workflows only install and build (`npm run build` typechecks first); run these checks locally before pushing.
 
-Real WebAssembly ownership checks also repeat UI reordering, clipping, masking and animation moves 70,000 times. Asset preparation applies a checksum-verified reference ownership fix to the pinned WebCanvas 1.1.3 package; changing that dependency requires reviewing the compatibility patch.
+Real WebAssembly ownership checks also repeat UI reordering, clipping, masking and animation moves 70,000 times. Asset preparation applies a checksum-verified reference ownership fix to the pinned WebCanvas 1.1.4 package. Review the compatibility patch when updating that dependency.
 
 ## Rebuilding the README media
 
@@ -327,7 +313,7 @@ The project is distributed under **GNU GPL version 3**. See [LICENSE](LICENSE).
 
 Third-party components keep their own licenses:
 
-- **ThorVG WebCanvas:** [MIT license](public/licenses/ThorVG-WebCanvas-1.1.3.txt).
+- **ThorVG WebCanvas:** [MIT license](public/licenses/ThorVG-WebCanvas-1.1.4.txt).
 - **DejaVu fonts:** [Bitstream Vera license and DejaVu public-domain changes](public/assets/native-fonts/DejaVuSans.LICENSE).
 - **Noto Sans KR:** [SIL Open Font License 1.1](public/assets/native-fonts/NotoSansKR.LICENSE).
 - **Noto Serif KR:** [SIL Open Font License 1.1](public/licenses/NotoSerifKR-OFL.txt).

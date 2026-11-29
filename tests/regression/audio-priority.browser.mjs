@@ -32,7 +32,7 @@ try {
       node.port.postMessage=(message,...rest)=>{probe.events.push(message.kind); return post(message,...rest);};
       const analyser=device.session.context.createAnalyser(); analyser.fftSize=2048; node.connect(analyser); probe.analyser=analyser;
       probe.sample=()=>{const pcm=new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(pcm); return Math.sqrt(pcm.reduce((sum,x)=>sum+x*x,0)/pcm.length);};
-      probe.speak=()=>{const s=new Sound(Cue.Speech); s.seed=4711; s.line=VoiceLine.Ack; s.speaker=0; s.duration=10; device.play(s);};
+      probe.speak=()=>{const s=new Sound(Cue.SproutVoice); s.seed=4711; s.line=VoiceLine.SproutAnswer; s.duration=10; device.play(s);};
       probe.resume=()=>device.session.context.suspend();
     </script>`);
   };

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, rename, rm, stat, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
+import { listenLocal } from './listen-local.mjs';
 import { chromium } from '@playwright/test';
 
 export const root = resolve(import.meta.dirname, '../..');
@@ -36,11 +37,17 @@ export async function startSession() {
       },
     ],
   });
-  await server.listen();
-  const browser = await chromium.launch({
-    headless: true,
-    args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'],
-  });
+  await listenLocal(server);
+  let browser;
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'],
+    });
+  } catch (error) {
+    await server.close();
+    throw error;
+  }
   const base = `http://127.0.0.1:${server.httpServer.address().port}`;
   return {
     errors,

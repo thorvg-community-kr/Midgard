@@ -11,12 +11,10 @@ import {
 import { TreeWorkKind, Person, Calling, Role, Race, Activity } from '../../packages/engine/src/person';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { Terrain } from '../../packages/engine/src/world-types';
-import { GoalKind, settlementGoals, unlockRequirements } from '../../packages/engine/src/settlement-progression';
-import { levelVariant } from '../../packages/engine/src/craft-stations';
 
 // Small deterministic settlements isolate economic accounting from raids and pathfinding.
 function fixture() {
-  const town = new Town(5, 32, false);
+  const town = new Town(5, 32);
   const camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
   camp.village = camp.id;
   town.placed.push(camp);
@@ -35,22 +33,6 @@ describe('processing and dedicated stores', () => {
   it('ships compatible geometry for every buildable structure', () => {
     for (let kind = 0; kind < Structure.Count; kind++)
       expect(() => validateBuildingCompatibility(buildingAsset(kind), kind)).not.toThrow();
-  });
-  it('introduces processing before the smithy forges iron', () => {
-    // The smithy itself now comes early, after the workbench; planks and cut stone are asked for by its top level.
-    const goals = settlementGoals(),
-      iron = goals.findIndex((g) => g.kind === GoalKind.Station && g.building === Structure.Weaponsmith && g.count === 3);
-    expect(iron).toBeGreaterThan(0);
-    expect(goals.findIndex((g) => g.building === Structure.Sawmill)).toBeLessThan(iron);
-    expect(goals.findIndex((g) => g.building === Structure.Stoneworks)).toBeLessThan(iron);
-    const town = fixture();
-    expect(unlockRequirements(town, Structure.Weaponsmith).map((need) => need.text)).toContain('Complete Workbench');
-    const smith = facility(town, Structure.Weaponsmith);
-    smith.variant = levelVariant(2);
-    const needs = town.stationNeeds(smith.id).map((r) => r.text);
-    expect(needs).toEqual(expect.arrayContaining(['Complete Sawmill', 'Complete Stoneworks']));
-    facility(town, Structure.Sawmill);
-    expect(town.stationNeeds(smith.id).find((r) => r.text === 'Complete Sawmill')?.done).toBe(true);
   });
   it('accounts for refined resources without mixing them with logs or stone', () => {
     const stock = new Resources(0, 10, 8, 0, 0, 0, 3, 4);
@@ -117,8 +99,7 @@ describe('processing and dedicated stores', () => {
           Object.assign(world.at(x, y), { terrain: Terrain.Grass, trees: 0, wild: 0, revealed: true });
       // No remote daily output or synthetic finished timber: the builder must
       // gather (when necessary), deliver, saw, fetch the plank and return to site.
-      const town = new Town(world, 32, false);
-      town.titleAutoplay = true;
+      const town = new Town(world, 32);
       const camp = new Building(0, Structure.Camp, point(16, 16), 0, 0);
       camp.village = 0;
       const mill = new Building(1, Structure.Sawmill, point(18, 16), 0, 0);
@@ -160,8 +141,7 @@ describe('processing and dedicated stores', () => {
       expect(site.materials.delivered.planks).toBe(1);
     });
   it('lets an assigned sawmill worker obtain missing logs and return to production', () => {
-    const town = new Town(5, 32, false);
-    town.titleAutoplay = true;
+    const town = new Town(5, 32);
     for (let y = 0; y < 32; y++)
       for (let x = 0; x < 32; x++)
         Object.assign(town.map().at(x, y), { terrain: Terrain.Grass, trees: 0, wild: 0, revealed: true });
@@ -204,7 +184,7 @@ describe('processing and dedicated stores', () => {
     town.stock().cutStone = 9;
     town.stock().wood = 4;
     town.processProduction(mill, 12);
-    const saved = decodeTown(encodeTown(town), (map) => new Town(map, 32, false, true));
+    const saved = decodeTown(encodeTown(town), (map) => new Town(map, 32, true));
     expect(saved.stock().planks).toBe(7);
     expect(saved.stock().cutStone).toBe(9);
     expect(saved.building(mill.id)!.productionProgress).toBeCloseTo(12);

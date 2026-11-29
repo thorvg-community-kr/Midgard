@@ -1,0 +1,14 @@
+{
+  "swatches": [
+    {
+      "index": 0,
+      "name": "Silver",
+      "color": "#bcae9cff"
+    },
+    {
+      "index": 1,
+      "name": "Gray",
+      "color": "#7c6c6eff"
+    }
+  ]
+}

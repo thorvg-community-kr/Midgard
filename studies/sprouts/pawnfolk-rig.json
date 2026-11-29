@@ -1,0 +1,7433 @@
+{
+  "version": 2,
+  "source": "06-rig-parts.svg",
+  "units": {
+    "designHeight": 96,
+    "groundY": 96,
+    "usualHeightPixels": 16,
+    "phoneHeightPixels": 8,
+    "sourcePixelsPerDesignUnit": 3,
+    "referenceOdinHeightAtUsual": 48,
+    "axes": "x right, y down. Same scale for every wardrobe option. Mapped link lengths are identical across appearances."
+  },
+  "coordinates": "Apply the SVG group translation to raw path coordinates, then the slot matrix [a,b,c,d,e,f] to the resulting sheet coordinates. Rest matrices are absolute. At pose time derive local transforms from the parent rest frame so a rotation is applied only once. Do not reflect far-side parts; this is a right-facing view.",
+  "joints": {
+    "neck": [
+      46,
+      35
+    ],
+    "shoulder.near": [
+      38,
+      39
+    ],
+    "elbow.near": [
+      35,
+      52
+    ],
+    "wrist.near": [
+      39,
+      62.5
+    ],
+    "hip.near": [
+      39,
+      66.5
+    ],
+    "knee.near": [
+      37,
+      80
+    ],
+    "ankle.near": [
+      38,
+      89
+    ],
+    "shoulder.far": [
+      53,
+      39
+    ],
+    "elbow.far": [
+      55,
+      52
+    ],
+    "wrist.far": [
+      55,
+      63
+    ],
+    "hip.far": [
+      51,
+      67
+    ],
+    "knee.far": [
+      53,
+      80
+    ],
+    "ankle.far": [
+      53,
+      89
+    ],
+    "pelvis": [
+      45,
+      66.5
+    ],
+    "back": [
+      39,
+      48
+    ],
+    "face": [
+      49,
+      20
+    ],
+    "shield.far": [
+      55,
+      58
+    ]
+  },
+  "parts": {
+    "head": {
+      "groupId": "head",
+      "paths": [
+        "head-1",
+        "head-2",
+        "head-3",
+        "head-4"
+      ],
+      "bounds": [
+        62,
+        21,
+        155,
+        120
+      ],
+      "designSize": [
+        31,
+        33
+      ],
+      "inkRole": {
+        "head-1": "skin.lit",
+        "head-4": "skin.lit",
+        "head-2": "skin.shade",
+        "head-3": "eye.lit"
+      },
+      "svgGroupTranslation": [
+        54,
+        13
+      ],
+      "sourceInkPairs": {
+        "skin": [
+          1,
+          2
+        ],
+        "eye": [
+          12
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          104.78,
+          112.08
+        ]
+      }
+    },
+    "upper-arm": {
+      "groupId": "upper-arm",
+      "paths": [
+        "upper-arm-1",
+        "upper-arm-2"
+      ],
+      "bounds": [
+        308,
+        44,
+        347,
+        98
+      ],
+      "designSize": [
+        13,
+        18
+      ],
+      "inkRole": {
+        "upper-arm-1": "cloth.lit",
+        "upper-arm-2": "cloth.shade"
+      },
+      "svgGroupTranslation": [
+        300,
+        36
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          5,
+          6
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          334.91,
+          49.94
+        ],
+        "distalSheetPx": [
+          335.3,
+          90.98
+        ]
+      }
+    },
+    "forearm": {
+      "groupId": "forearm",
+      "paths": [
+        "forearm-1",
+        "forearm-2",
+        "forearm-3"
+      ],
+      "bounds": [
+        532,
+        50,
+        559,
+        92
+      ],
+      "designSize": [
+        9,
+        14
+      ],
+      "inkRole": {
+        "forearm-2": "skin.lit",
+        "forearm-3": "skin.lit",
+        "forearm-1": "skin.shade"
+      },
+      "svgGroupTranslation": [
+        524,
+        42
+      ],
+      "sourceInkPairs": {
+        "skin": [
+          1,
+          2
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          542.53,
+          54.2
+        ],
+        "distalSheetPx": [
+          549.28,
+          86.96
+        ]
+      }
+    },
+    "thigh": {
+      "groupId": "thigh",
+      "paths": [
+        "thigh-1",
+        "thigh-2",
+        "thigh-3"
+      ],
+      "bounds": [
+        745,
+        44,
+        781,
+        98
+      ],
+      "designSize": [
+        12,
+        18
+      ],
+      "inkRole": {
+        "thigh-2": "trousers.lit",
+        "thigh-3": "trousers.lit",
+        "thigh-1": "trousers.shade"
+      },
+      "svgGroupTranslation": [
+        737,
+        36
+      ],
+      "sourceInkPairs": {
+        "trousers": [
+          11,
+          12
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          758.68,
+          50.48
+        ],
+        "distalSheetPx": [
+          770.92,
+          90.44
+        ]
+      }
+    },
+    "shin": {
+      "groupId": "shin",
+      "paths": [
+        "shin-1",
+        "shin-2"
+      ],
+      "bounds": [
+        969,
+        50,
+        993,
+        92
+      ],
+      "designSize": [
+        8,
+        14
+      ],
+      "inkRole": {
+        "shin-2": "trousers.lit",
+        "shin-1": "trousers.shade"
+      },
+      "svgGroupTranslation": [
+        961,
+        42
+      ],
+      "sourceInkPairs": {
+        "trousers": [
+          11,
+          12
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          980.52,
+          54.62
+        ],
+        "distalSheetPx": [
+          981.0,
+          86.96
+        ]
+      }
+    },
+    "boot": {
+      "groupId": "boot",
+      "paths": [
+        "boot-1",
+        "boot-2",
+        "boot-3",
+        "boot-4",
+        "boot-5",
+        "boot-6",
+        "boot-7",
+        "boot-8",
+        "boot-9",
+        "boot-10",
+        "boot-11",
+        "boot-12",
+        "boot-13",
+        "boot-14",
+        "boot-15",
+        "boot-16",
+        "boot-17",
+        "boot-18",
+        "boot-19",
+        "boot-20",
+        "boot-21",
+        "boot-22"
+      ],
+      "bounds": [
+        1176,
+        56,
+        1221,
+        86
+      ],
+      "designSize": [
+        15,
+        10
+      ],
+      "inkRole": {
+        "boot-2": "leather.lit",
+        "boot-3": "leather.lit",
+        "boot-5": "leather.lit",
+        "boot-6": "leather.lit",
+        "boot-7": "leather.lit",
+        "boot-8": "leather.lit",
+        "boot-9": "leather.lit",
+        "boot-10": "leather.lit",
+        "boot-11": "leather.lit",
+        "boot-12": "leather.lit",
+        "boot-13": "leather.lit",
+        "boot-14": "leather.lit",
+        "boot-16": "leather.lit",
+        "boot-17": "leather.lit",
+        "boot-18": "leather.lit",
+        "boot-19": "leather.lit",
+        "boot-20": "leather.lit",
+        "boot-21": "leather.lit",
+        "boot-22": "leather.lit",
+        "boot-1": "leather.shade",
+        "boot-4": "leather.shade",
+        "boot-15": "leather.shade"
+      },
+      "svgGroupTranslation": [
+        1168,
+        48
+      ],
+      "sourceInkPairs": {
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1189.95,
+          62.3
+        ]
+      }
+    },
+    "hand-open": {
+      "groupId": "hand-open",
+      "paths": [
+        "hand-open-1",
+        "hand-open-2",
+        "hand-open-3",
+        "hand-open-4",
+        "hand-open-5",
+        "hand-open-6",
+        "hand-open-7",
+        "hand-open-8",
+        "hand-open-9",
+        "hand-open-10",
+        "hand-open-11"
+      ],
+      "bounds": [
+        94,
+        200,
+        124,
+        233
+      ],
+      "designSize": [
+        10,
+        11
+      ],
+      "inkRole": {
+        "hand-open-1": "skin.lit",
+        "hand-open-2": "skin.shade",
+        "hand-open-3": "skin.shade",
+        "hand-open-4": "skin.shade",
+        "hand-open-5": "skin.shade",
+        "hand-open-6": "skin.shade",
+        "hand-open-7": "skin.shade",
+        "hand-open-8": "skin.shade",
+        "hand-open-9": "skin.shade",
+        "hand-open-10": "skin.shade",
+        "hand-open-11": "skin.shade"
+      },
+      "svgGroupTranslation": [
+        86,
+        192
+      ],
+      "sourceInkPairs": {
+        "skin": [
+          1,
+          2
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          98.5,
+          220.13
+        ]
+      }
+    },
+    "hand-grip": {
+      "groupId": "hand-grip",
+      "paths": [
+        "hand-grip-1",
+        "hand-grip-2",
+        "hand-grip-3",
+        "hand-grip-4",
+        "hand-grip-5",
+        "hand-grip-6",
+        "hand-grip-7",
+        "hand-grip-8"
+      ],
+      "bounds": [
+        312,
+        201,
+        342,
+        231
+      ],
+      "designSize": [
+        10,
+        10
+      ],
+      "inkRole": {
+        "hand-grip-1": "skin.lit",
+        "hand-grip-8": "skin.lit",
+        "hand-grip-2": "skin.shade",
+        "hand-grip-3": "skin.shade",
+        "hand-grip-4": "skin.shade",
+        "hand-grip-5": "skin.shade",
+        "hand-grip-6": "skin.shade",
+        "hand-grip-7": "skin.shade"
+      },
+      "svgGroupTranslation": [
+        304,
+        193
+      ],
+      "sourceInkPairs": {
+        "skin": [
+          1,
+          2
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          317.4,
+          220.5
+        ],
+        "palmSocketSheetPx": [
+          331.5,
+          216.3
+        ]
+      }
+    },
+    "hand-fist": {
+      "groupId": "hand-fist",
+      "paths": [
+        "hand-fist-1",
+        "hand-fist-2",
+        "hand-fist-3",
+        "hand-fist-4"
+      ],
+      "bounds": [
+        532,
+        202,
+        559,
+        229
+      ],
+      "designSize": [
+        9,
+        9
+      ],
+      "inkRole": {
+        "hand-fist-1": "skin.lit",
+        "hand-fist-3": "skin.lit",
+        "hand-fist-2": "skin.shade",
+        "hand-fist-4": "skin.shade"
+      },
+      "svgGroupTranslation": [
+        524,
+        194
+      ],
+      "sourceInkPairs": {
+        "skin": [
+          1,
+          2
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          538.48,
+          219.82
+        ]
+      }
+    },
+    "cap": {
+      "groupId": "cap",
+      "paths": [
+        "cap-1",
+        "cap-2",
+        "cap-3",
+        "cap-4",
+        "cap-5",
+        "cap-6"
+      ],
+      "bounds": [
+        714,
+        188,
+        813,
+        245
+      ],
+      "designSize": [
+        33,
+        19
+      ],
+      "inkRole": {
+        "cap-1": "leather.lit",
+        "cap-2": "leather.shade",
+        "cap-3": "leather.shade",
+        "cap-4": "leather.shade",
+        "cap-5": "leather.shade",
+        "cap-6": "leather.shade"
+      },
+      "svgGroupTranslation": [
+        706,
+        180
+      ],
+      "sourceInkPairs": {
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          796.17,
+          225.62
+        ]
+      }
+    },
+    "helmet": {
+      "groupId": "helmet",
+      "paths": [
+        "helmet-1",
+        "helmet-2"
+      ],
+      "bounds": [
+        930,
+        184,
+        1032,
+        247
+      ],
+      "designSize": [
+        34,
+        21
+      ],
+      "inkRole": {
+        "helmet-2": "working.lit",
+        "helmet-1": "working.shade"
+      },
+      "svgGroupTranslation": [
+        922,
+        176
+      ],
+      "sourceInkPairs": {
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1014.66,
+          228.1
+        ]
+      }
+    },
+    "mail": {
+      "groupId": "mail",
+      "paths": [
+        "mail-1",
+        "mail-2",
+        "mail-3",
+        "mail-4",
+        "mail-5",
+        "mail-6",
+        "mail-7",
+        "mail-8",
+        "mail-9",
+        "mail-10",
+        "mail-11",
+        "mail-12",
+        "mail-13",
+        "mail-14",
+        "mail-15",
+        "mail-16",
+        "mail-17",
+        "mail-18",
+        "mail-19",
+        "mail-20",
+        "mail-21",
+        "mail-22",
+        "mail-23",
+        "mail-24",
+        "mail-25",
+        "mail-26",
+        "mail-27",
+        "mail-28"
+      ],
+      "bounds": [
+        1146,
+        162,
+        1251,
+        270
+      ],
+      "designSize": [
+        35,
+        36
+      ],
+      "inkRole": {
+        "mail-1": "working.lit",
+        "mail-2": "working.lit",
+        "mail-8": "working.lit",
+        "mail-12": "working.lit",
+        "mail-19": "working.lit",
+        "mail-20": "working.lit",
+        "mail-21": "working.lit",
+        "mail-22": "working.lit",
+        "mail-23": "working.lit",
+        "mail-24": "working.lit",
+        "mail-3": "working.shade",
+        "mail-4": "working.shade",
+        "mail-5": "working.shade",
+        "mail-6": "working.shade",
+        "mail-7": "working.shade",
+        "mail-9": "working.shade",
+        "mail-10": "working.shade",
+        "mail-11": "working.shade",
+        "mail-13": "working.shade",
+        "mail-14": "working.shade",
+        "mail-15": "working.shade",
+        "mail-16": "working.shade",
+        "mail-17": "working.shade",
+        "mail-18": "working.shade",
+        "mail-25": "working.shade",
+        "mail-26": "working.shade",
+        "mail-27": "working.shade",
+        "mail-28": "working.shade"
+      },
+      "svgGroupTranslation": [
+        1138,
+        154
+      ],
+      "sourceInkPairs": {
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1196.4,
+          172.8
+        ]
+      }
+    },
+    "sweep-front": {
+      "groupId": "sweep-front",
+      "paths": [
+        "sweep-front-1",
+        "sweep-front-2",
+        "sweep-front-3"
+      ],
+      "bounds": [
+        60,
+        326,
+        159,
+        386
+      ],
+      "designSize": [
+        33,
+        20
+      ],
+      "inkRole": {
+        "sweep-front-1": "hair.lit",
+        "sweep-front-3": "hair.lit",
+        "sweep-front-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        52,
+        318
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          7,
+          8
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          134.25,
+          336.8
+        ]
+      }
+    },
+    "sweep-back": {
+      "groupId": "sweep-back",
+      "paths": [
+        "sweep-back-1",
+        "sweep-back-2",
+        "sweep-back-3",
+        "sweep-back-4",
+        "sweep-back-5",
+        "sweep-back-6"
+      ],
+      "bounds": [
+        276,
+        315,
+        378,
+        396
+      ],
+      "designSize": [
+        34,
+        27
+      ],
+      "inkRole": {
+        "sweep-back-1": "hair.lit",
+        "sweep-back-3": "hair.lit",
+        "sweep-back-4": "hair.lit",
+        "sweep-back-5": "hair.lit",
+        "sweep-back-6": "hair.lit",
+        "sweep-back-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        268,
+        307
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          7,
+          8
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          342.3,
+          328.77
+        ]
+      }
+    },
+    "crop-front": {
+      "groupId": "crop-front",
+      "paths": [
+        "crop-front-1",
+        "crop-front-2"
+      ],
+      "bounds": [
+        494,
+        324,
+        596,
+        387
+      ],
+      "designSize": [
+        34,
+        21
+      ],
+      "inkRole": {
+        "crop-front-1": "hair.lit",
+        "crop-front-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        486,
+        316
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          570.5,
+          335.34
+        ]
+      }
+    },
+    "crop-back": {
+      "groupId": "crop-back",
+      "paths": [
+        "crop-back-1",
+        "crop-back-2"
+      ],
+      "bounds": [
+        712,
+        314,
+        814,
+        398
+      ],
+      "designSize": [
+        34,
+        28
+      ],
+      "inkRole": {
+        "crop-back-1": "hair.lit",
+        "crop-back-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        704,
+        306
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          778.3,
+          328.28
+        ]
+      }
+    },
+    "bun-front": {
+      "groupId": "bun-front",
+      "paths": [
+        "bun-front-1",
+        "bun-front-2",
+        "bun-front-3",
+        "bun-front-4",
+        "bun-front-5",
+        "bun-front-6",
+        "bun-front-7",
+        "bun-front-8",
+        "bun-front-9",
+        "bun-front-10",
+        "bun-front-11"
+      ],
+      "bounds": [
+        930,
+        322,
+        1032,
+        388
+      ],
+      "designSize": [
+        34,
+        22
+      ],
+      "inkRole": {
+        "bun-front-1": "hair.lit",
+        "bun-front-8": "hair.lit",
+        "bun-front-2": "hair.shade",
+        "bun-front-3": "hair.shade",
+        "bun-front-4": "hair.shade",
+        "bun-front-5": "hair.shade",
+        "bun-front-6": "hair.shade",
+        "bun-front-7": "hair.shade",
+        "bun-front-9": "hair.shade",
+        "bun-front-10": "hair.shade",
+        "bun-front-11": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        922,
+        314
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1006.5,
+          333.88
+        ]
+      }
+    },
+    "bun-back": {
+      "groupId": "bun-back",
+      "paths": [
+        "bun-back-1",
+        "bun-back-2",
+        "bun-back-3",
+        "bun-back-4",
+        "bun-back-5",
+        "bun-back-6",
+        "bun-back-7",
+        "bun-back-8",
+        "bun-back-9"
+      ],
+      "bounds": [
+        1142,
+        312,
+        1256,
+        399
+      ],
+      "designSize": [
+        38,
+        29
+      ],
+      "inkRole": {
+        "bun-back-2": "hair.lit",
+        "bun-back-6": "hair.lit",
+        "bun-back-1": "hair.shade",
+        "bun-back-3": "hair.shade",
+        "bun-back-4": "hair.shade",
+        "bun-back-5": "hair.shade",
+        "bun-back-7": "hair.shade",
+        "bun-back-8": "hair.shade",
+        "bun-back-9": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        1134,
+        304
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1216.1,
+          326.79
+        ]
+      }
+    },
+    "tie-front": {
+      "groupId": "tie-front",
+      "paths": [
+        "tie-front-1",
+        "tie-front-2",
+        "tie-front-3",
+        "tie-front-4",
+        "tie-front-5",
+        "tie-front-6",
+        "tie-front-7",
+        "tie-front-8",
+        "tie-front-9"
+      ],
+      "bounds": [
+        58,
+        471,
+        160,
+        540
+      ],
+      "designSize": [
+        34,
+        23
+      ],
+      "inkRole": {
+        "tie-front-1": "hair.lit",
+        "tie-front-4": "hair.lit",
+        "tie-front-6": "hair.lit",
+        "tie-front-7": "hair.lit",
+        "tie-front-8": "hair.lit",
+        "tie-front-2": "hair.shade",
+        "tie-front-3": "hair.shade",
+        "tie-front-5": "hair.shade",
+        "tie-front-9": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        50,
+        463
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          7,
+          8
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          134.5,
+          483.42
+        ]
+      }
+    },
+    "tie-back": {
+      "groupId": "tie-back",
+      "paths": [
+        "tie-back-1",
+        "tie-back-2",
+        "tie-back-3",
+        "tie-back-4",
+        "tie-back-5",
+        "tie-back-6",
+        "tie-back-7",
+        "tie-back-8"
+      ],
+      "bounds": [
+        270,
+        460,
+        384,
+        550
+      ],
+      "designSize": [
+        38,
+        30
+      ],
+      "inkRole": {
+        "tie-back-1": "hair.lit",
+        "tie-back-3": "hair.lit",
+        "tie-back-6": "hair.lit",
+        "tie-back-7": "hair.lit",
+        "tie-back-8": "hair.lit",
+        "tie-back-2": "hair.shade",
+        "tie-back-4": "hair.shade",
+        "tie-back-5": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        262,
+        452
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          7,
+          8
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          344.1,
+          475.3
+        ]
+      }
+    },
+    "bob-front": {
+      "groupId": "bob-front",
+      "paths": [
+        "bob-front-1",
+        "bob-front-2",
+        "bob-front-3",
+        "bob-front-4",
+        "bob-front-5",
+        "bob-front-6"
+      ],
+      "bounds": [
+        496,
+        471,
+        595,
+        540
+      ],
+      "designSize": [
+        33,
+        23
+      ],
+      "inkRole": {
+        "bob-front-1": "hair.lit",
+        "bob-front-3": "hair.lit",
+        "bob-front-4": "hair.lit",
+        "bob-front-5": "hair.lit",
+        "bob-front-6": "hair.lit",
+        "bob-front-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        488,
+        463
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          11,
+          12
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          570.25,
+          483.42
+        ]
+      }
+    },
+    "bob-back": {
+      "groupId": "bob-back",
+      "paths": [
+        "bob-back-1",
+        "bob-back-2",
+        "bob-back-3",
+        "bob-back-4",
+        "bob-back-5",
+        "bob-back-6",
+        "bob-back-7",
+        "bob-back-8"
+      ],
+      "bounds": [
+        712,
+        464,
+        814,
+        548
+      ],
+      "designSize": [
+        34,
+        28
+      ],
+      "inkRole": {
+        "bob-back-2": "hair.lit",
+        "bob-back-3": "hair.lit",
+        "bob-back-4": "hair.lit",
+        "bob-back-5": "hair.lit",
+        "bob-back-6": "hair.lit",
+        "bob-back-7": "hair.lit",
+        "bob-back-8": "hair.lit",
+        "bob-back-1": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        704,
+        456
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          11,
+          12
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          778.3,
+          478.28
+        ]
+      }
+    },
+    "plait-front": {
+      "groupId": "plait-front",
+      "paths": [
+        "plait-front-1",
+        "plait-front-2",
+        "plait-front-3"
+      ],
+      "bounds": [
+        930,
+        471,
+        1032,
+        540
+      ],
+      "designSize": [
+        34,
+        23
+      ],
+      "inkRole": {
+        "plait-front-1": "hair.lit",
+        "plait-front-2": "hair.shade",
+        "plait-front-3": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        922,
+        463
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1006.5,
+          483.42
+        ]
+      }
+    },
+    "plait-back": {
+      "groupId": "plait-back",
+      "paths": [
+        "plait-back-1",
+        "plait-back-2",
+        "plait-back-3",
+        "plait-back-4",
+        "plait-back-5",
+        "plait-back-6",
+        "plait-back-7",
+        "plait-back-8"
+      ],
+      "bounds": [
+        1163,
+        441,
+        1235,
+        570
+      ],
+      "designSize": [
+        24,
+        43
+      ],
+      "inkRole": {
+        "plait-back-1": "hair.lit",
+        "plait-back-3": "hair.lit",
+        "plait-back-4": "hair.lit",
+        "plait-back-7": "hair.lit",
+        "plait-back-2": "hair.shade",
+        "plait-back-5": "hair.shade",
+        "plait-back-6": "hair.shade",
+        "plait-back-8": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        1155,
+        433
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1214.84,
+          456.48
+        ]
+      }
+    },
+    "wave-front": {
+      "groupId": "wave-front",
+      "paths": [
+        "wave-front-1",
+        "wave-front-2",
+        "wave-front-3",
+        "wave-front-4",
+        "wave-front-5",
+        "wave-front-6"
+      ],
+      "bounds": [
+        56,
+        622,
+        161,
+        685
+      ],
+      "designSize": [
+        35,
+        21
+      ],
+      "inkRole": {
+        "wave-front-1": "hair.lit",
+        "wave-front-4": "hair.lit",
+        "wave-front-5": "hair.lit",
+        "wave-front-6": "hair.lit",
+        "wave-front-2": "hair.shade",
+        "wave-front-3": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        48,
+        614
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          134.75,
+          633.34
+        ]
+      }
+    },
+    "wave-back": {
+      "groupId": "wave-back",
+      "paths": [
+        "wave-back-1",
+        "wave-back-2",
+        "wave-back-3",
+        "wave-back-4",
+        "wave-back-5"
+      ],
+      "bounds": [
+        272,
+        616,
+        383,
+        691
+      ],
+      "designSize": [
+        37,
+        25
+      ],
+      "inkRole": {
+        "wave-back-2": "hair.lit",
+        "wave-back-3": "hair.lit",
+        "wave-back-4": "hair.lit",
+        "wave-back-5": "hair.lit",
+        "wave-back-1": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        264,
+        608
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          344.15,
+          628.75
+        ]
+      }
+    },
+    "elder-front": {
+      "groupId": "elder-front",
+      "paths": [
+        "elder-front-1",
+        "elder-front-2",
+        "elder-front-3",
+        "elder-front-4",
+        "elder-front-5"
+      ],
+      "bounds": [
+        503,
+        626,
+        587,
+        683
+      ],
+      "designSize": [
+        28,
+        19
+      ],
+      "inkRole": {
+        "elder-front-1": "hair.lit",
+        "elder-front-3": "hair.lit",
+        "elder-front-4": "hair.lit",
+        "elder-front-5": "hair.lit",
+        "elder-front-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        495,
+        618
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          560.12,
+          636.26
+        ]
+      }
+    },
+    "elder-back": {
+      "groupId": "elder-back",
+      "paths": [
+        "elder-back-1",
+        "elder-back-2",
+        "elder-back-3",
+        "elder-back-4",
+        "elder-back-5"
+      ],
+      "bounds": [
+        716,
+        628,
+        809,
+        679
+      ],
+      "designSize": [
+        31,
+        17
+      ],
+      "inkRole": {
+        "elder-back-1": "hair.lit",
+        "elder-back-3": "hair.lit",
+        "elder-back-4": "hair.lit",
+        "elder-back-5": "hair.lit",
+        "elder-back-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        708,
+        620
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          774.59,
+          639.22
+        ]
+      }
+    },
+    "scarf-front": {
+      "groupId": "scarf-front",
+      "paths": [
+        "scarf-front-1",
+        "scarf-front-2",
+        "scarf-front-3",
+        "scarf-front-4"
+      ],
+      "bounds": [
+        930,
+        622,
+        1032,
+        685
+      ],
+      "designSize": [
+        34,
+        21
+      ],
+      "inkRole": {
+        "scarf-front-1": "linen.lit",
+        "scarf-front-2": "linen.shade",
+        "scarf-front-3": "linen.shade",
+        "scarf-front-4": "linen.shade"
+      },
+      "svgGroupTranslation": [
+        922,
+        614
+      ],
+      "sourceInkPairs": {
+        "linen": [
+          9,
+          10
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1006.5,
+          633.34
+        ]
+      }
+    },
+    "scarf-back": {
+      "groupId": "scarf-back",
+      "paths": [
+        "scarf-back-1",
+        "scarf-back-2",
+        "scarf-back-3",
+        "scarf-back-4",
+        "scarf-back-5"
+      ],
+      "bounds": [
+        1140,
+        612,
+        1257,
+        696
+      ],
+      "designSize": [
+        39,
+        28
+      ],
+      "inkRole": {
+        "scarf-back-1": "linen.lit",
+        "scarf-back-4": "linen.lit",
+        "scarf-back-2": "linen.shade",
+        "scarf-back-3": "linen.shade",
+        "scarf-back-5": "linen.shade"
+      },
+      "svgGroupTranslation": [
+        1132,
+        604
+      ],
+      "sourceInkPairs": {
+        "linen": [
+          9,
+          10
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1216.05,
+          626.28
+        ]
+      }
+    },
+    "short-beard-front": {
+      "groupId": "short-beard-front",
+      "paths": [
+        "short-beard-front-1",
+        "short-beard-front-2"
+      ],
+      "bounds": [
+        74,
+        748,
+        143,
+        793
+      ],
+      "designSize": [
+        23,
+        15
+      ],
+      "inkRole": {
+        "short-beard-front-2": "hair.lit",
+        "short-beard-front-1": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        66,
+        740
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          96.08,
+          755.2
+        ]
+      }
+    },
+    "short-beard-back": {
+      "groupId": "short-beard-back",
+      "paths": [
+        "short-beard-back-1",
+        "short-beard-back-2",
+        "short-beard-back-3"
+      ],
+      "bounds": [
+        294,
+        748,
+        360,
+        793
+      ],
+      "designSize": [
+        22,
+        15
+      ],
+      "inkRole": {
+        "short-beard-back-2": "hair.lit",
+        "short-beard-back-3": "hair.lit",
+        "short-beard-back-1": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        286,
+        740
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          315.12,
+          755.2
+        ]
+      }
+    },
+    "full-beard-front": {
+      "groupId": "full-beard-front",
+      "paths": [
+        "full-beard-front-1",
+        "full-beard-front-2",
+        "full-beard-front-3"
+      ],
+      "bounds": [
+        509,
+        738,
+        581,
+        804
+      ],
+      "designSize": [
+        24,
+        22
+      ],
+      "inkRole": {
+        "full-beard-front-1": "hair.lit",
+        "full-beard-front-2": "hair.shade",
+        "full-beard-front-3": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        501,
+        730
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          9,
+          10
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          532.04,
+          748.56
+        ]
+      }
+    },
+    "full-beard-back": {
+      "groupId": "full-beard-back",
+      "paths": [
+        "full-beard-back-1",
+        "full-beard-back-2"
+      ],
+      "bounds": [
+        728,
+        740,
+        797,
+        803
+      ],
+      "designSize": [
+        23,
+        21
+      ],
+      "inkRole": {
+        "full-beard-back-1": "hair.lit",
+        "full-beard-back-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        720,
+        732
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          9,
+          10
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          750.08,
+          750.08
+        ]
+      }
+    },
+    "moustache-front": {
+      "groupId": "moustache-front",
+      "paths": [
+        "moustache-front-1",
+        "moustache-front-2"
+      ],
+      "bounds": [
+        956,
+        760,
+        1007,
+        781
+      ],
+      "designSize": [
+        17,
+        7
+      ],
+      "inkRole": {
+        "moustache-front-1": "hair.lit",
+        "moustache-front-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        948,
+        752
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          973.85,
+          764.2
+        ]
+      }
+    },
+    "moustache-back": {
+      "groupId": "moustache-back",
+      "paths": [
+        "moustache-back-1",
+        "moustache-back-2",
+        "moustache-back-3",
+        "moustache-back-4",
+        "moustache-back-5",
+        "moustache-back-6",
+        "moustache-back-7"
+      ],
+      "bounds": [
+        1188,
+        762,
+        1209,
+        780
+      ],
+      "designSize": [
+        7,
+        6
+      ],
+      "inkRole": {
+        "moustache-back-1": "hair.lit",
+        "moustache-back-3": "hair.lit",
+        "moustache-back-4": "hair.lit",
+        "moustache-back-5": "hair.lit",
+        "moustache-back-6": "hair.lit",
+        "moustache-back-7": "hair.lit",
+        "moustache-back-2": "hair.shade"
+      },
+      "svgGroupTranslation": [
+        1180,
+        754
+      ],
+      "sourceInkPairs": {
+        "hair": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1195.35,
+          765.6
+        ]
+      }
+    },
+    "tunic": {
+      "groupId": "tunic",
+      "paths": [
+        "tunic-1",
+        "tunic-2",
+        "tunic-3",
+        "tunic-4",
+        "tunic-5",
+        "tunic-6",
+        "tunic-7",
+        "tunic-8",
+        "tunic-9",
+        "tunic-10",
+        "tunic-11",
+        "tunic-12",
+        "tunic-13",
+        "tunic-14"
+      ],
+      "bounds": [
+        58,
+        861,
+        160,
+        984
+      ],
+      "designSize": [
+        34,
+        41
+      ],
+      "inkRole": {
+        "tunic-1": "cloth.lit",
+        "tunic-5": "cloth.lit",
+        "tunic-6": "cloth.lit",
+        "tunic-7": "cloth.lit",
+        "tunic-8": "cloth.lit",
+        "tunic-9": "cloth.lit",
+        "tunic-10": "cloth.lit",
+        "tunic-11": "cloth.lit",
+        "tunic-12": "cloth.lit",
+        "tunic-13": "cloth.lit",
+        "tunic-2": "cloth.shade",
+        "tunic-3": "cloth.shade",
+        "tunic-4": "cloth.shade",
+        "tunic-14": "cloth.shade"
+      },
+      "svgGroupTranslation": [
+        50,
+        853
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          5,
+          6
+        ],
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          106.96,
+          873.3
+        ]
+      }
+    },
+    "smock": {
+      "groupId": "smock",
+      "paths": [
+        "smock-1",
+        "smock-2",
+        "smock-3",
+        "smock-4",
+        "smock-5",
+        "smock-6",
+        "smock-7",
+        "smock-8",
+        "smock-9",
+        "smock-10",
+        "smock-11",
+        "smock-12",
+        "smock-13",
+        "smock-14",
+        "smock-15",
+        "smock-16",
+        "smock-17",
+        "smock-18",
+        "smock-19",
+        "smock-20",
+        "smock-21",
+        "smock-22",
+        "smock-23",
+        "smock-24",
+        "smock-25",
+        "smock-26",
+        "smock-27",
+        "smock-28",
+        "smock-29",
+        "smock-30",
+        "smock-31",
+        "smock-32",
+        "smock-33",
+        "smock-34",
+        "smock-35",
+        "smock-36",
+        "smock-37",
+        "smock-38",
+        "smock-39",
+        "smock-40"
+      ],
+      "bounds": [
+        273,
+        860,
+        381,
+        986
+      ],
+      "designSize": [
+        36,
+        42
+      ],
+      "inkRole": {
+        "smock-2": "cloth.lit",
+        "smock-3": "cloth.lit",
+        "smock-5": "cloth.lit",
+        "smock-16": "cloth.lit",
+        "smock-19": "cloth.lit",
+        "smock-20": "cloth.lit",
+        "smock-22": "cloth.lit",
+        "smock-23": "cloth.lit",
+        "smock-24": "cloth.lit",
+        "smock-27": "cloth.lit",
+        "smock-28": "cloth.lit",
+        "smock-29": "cloth.lit",
+        "smock-32": "cloth.lit",
+        "smock-34": "cloth.lit",
+        "smock-35": "cloth.lit",
+        "smock-36": "cloth.lit",
+        "smock-39": "cloth.lit",
+        "smock-40": "cloth.lit",
+        "smock-1": "cloth.shade",
+        "smock-4": "cloth.shade",
+        "smock-6": "cloth.shade",
+        "smock-9": "cloth.shade",
+        "smock-10": "cloth.shade",
+        "smock-11": "cloth.shade",
+        "smock-13": "leather.lit",
+        "smock-14": "leather.lit",
+        "smock-17": "leather.lit",
+        "smock-7": "leather.shade",
+        "smock-8": "leather.shade",
+        "smock-12": "leather.shade",
+        "smock-15": "leather.shade",
+        "smock-18": "leather.shade",
+        "smock-21": "leather.shade",
+        "smock-25": "leather.shade",
+        "smock-26": "leather.shade",
+        "smock-30": "leather.shade",
+        "smock-31": "leather.shade",
+        "smock-33": "leather.shade",
+        "smock-37": "leather.shade",
+        "smock-38": "leather.shade"
+      },
+      "svgGroupTranslation": [
+        265,
+        852
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          7,
+          8
+        ],
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          324.84,
+          872.6
+        ]
+      }
+    },
+    "dress": {
+      "groupId": "dress",
+      "paths": [
+        "dress-1",
+        "dress-2",
+        "dress-3",
+        "dress-4",
+        "dress-5",
+        "dress-6",
+        "dress-7",
+        "dress-8",
+        "dress-9"
+      ],
+      "bounds": [
+        490,
+        846,
+        601,
+        999
+      ],
+      "designSize": [
+        37,
+        51
+      ],
+      "inkRole": {
+        "dress-1": "cloth.lit",
+        "dress-6": "cloth.lit",
+        "dress-7": "cloth.lit",
+        "dress-8": "cloth.lit",
+        "dress-2": "cloth.shade",
+        "dress-3": "cloth.shade",
+        "dress-4": "cloth.shade",
+        "dress-5": "cloth.shade",
+        "dress-9": "cloth.shade"
+      },
+      "svgGroupTranslation": [
+        482,
+        838
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          9,
+          10
+        ],
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          543.28,
+          861.3
+        ]
+      }
+    },
+    "under-tunic": {
+      "groupId": "under-tunic",
+      "paths": [
+        "under-tunic-1",
+        "under-tunic-2",
+        "under-tunic-3",
+        "under-tunic-4",
+        "under-tunic-5",
+        "under-tunic-6",
+        "under-tunic-7",
+        "under-tunic-8",
+        "under-tunic-9",
+        "under-tunic-10",
+        "under-tunic-11",
+        "under-tunic-12"
+      ],
+      "bounds": [
+        715,
+        864,
+        811,
+        981
+      ],
+      "designSize": [
+        32,
+        39
+      ],
+      "inkRole": {
+        "under-tunic-1": "cloth.lit",
+        "under-tunic-5": "cloth.lit",
+        "under-tunic-7": "cloth.lit",
+        "under-tunic-8": "cloth.lit",
+        "under-tunic-9": "cloth.lit",
+        "under-tunic-10": "cloth.lit",
+        "under-tunic-11": "cloth.lit",
+        "under-tunic-2": "cloth.shade",
+        "under-tunic-3": "cloth.shade",
+        "under-tunic-4": "cloth.shade",
+        "under-tunic-6": "cloth.shade",
+        "under-tunic-12": "cloth.shade"
+      },
+      "svgGroupTranslation": [
+        707,
+        856
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          10,
+          11
+        ],
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          761.08,
+          875.7
+        ]
+      }
+    },
+    "apron": {
+      "groupId": "apron",
+      "paths": [
+        "apron-1",
+        "apron-2",
+        "apron-3",
+        "apron-4",
+        "apron-5",
+        "apron-6",
+        "apron-7",
+        "apron-8",
+        "apron-9",
+        "apron-10",
+        "apron-11",
+        "apron-12",
+        "apron-13",
+        "apron-14",
+        "apron-15",
+        "apron-16",
+        "apron-17",
+        "apron-18",
+        "apron-19"
+      ],
+      "bounds": [
+        928,
+        856,
+        1033,
+        988
+      ],
+      "designSize": [
+        35,
+        44
+      ],
+      "inkRole": {
+        "apron-2": "cloth.lit",
+        "apron-5": "cloth.lit",
+        "apron-6": "cloth.lit",
+        "apron-10": "cloth.lit",
+        "apron-4": "cloth.shade",
+        "apron-7": "cloth.shade",
+        "apron-8": "cloth.shade",
+        "apron-11": "cloth.shade",
+        "apron-15": "cloth.shade",
+        "apron-19": "cloth.shade",
+        "apron-16": "leather.shade",
+        "apron-1": "linen.lit",
+        "apron-13": "linen.lit",
+        "apron-14": "linen.lit",
+        "apron-3": "linen.shade",
+        "apron-9": "linen.shade",
+        "apron-12": "linen.shade",
+        "apron-17": "linen.shade",
+        "apron-18": "linen.shade"
+      },
+      "svgGroupTranslation": [
+        920,
+        848
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          5,
+          6
+        ],
+        "leather": [
+          3,
+          4
+        ],
+        "linen": [
+          9,
+          10
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          978.4,
+          869.2
+        ]
+      }
+    },
+    "cape": {
+      "groupId": "cape",
+      "paths": [
+        "cape-1",
+        "cape-2",
+        "cape-3",
+        "cape-4",
+        "cape-5",
+        "cape-6",
+        "cape-7",
+        "cape-8",
+        "cape-9",
+        "cape-10",
+        "cape-11"
+      ],
+      "bounds": [
+        1139,
+        876,
+        1259,
+        969
+      ],
+      "designSize": [
+        40,
+        31
+      ],
+      "inkRole": {
+        "cape-1": "cloth.lit",
+        "cape-5": "cloth.lit",
+        "cape-6": "cloth.lit",
+        "cape-7": "cloth.lit",
+        "cape-8": "cloth.lit",
+        "cape-9": "cloth.lit",
+        "cape-10": "cloth.lit",
+        "cape-2": "cloth.shade",
+        "cape-3": "cloth.shade",
+        "cape-4": "cloth.shade",
+        "cape-11": "cloth.shade"
+      },
+      "svgGroupTranslation": [
+        1131,
+        868
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          5,
+          6
+        ],
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1205.0,
+          887.16
+        ]
+      }
+    },
+    "hood": {
+      "groupId": "hood",
+      "paths": [
+        "hood-1",
+        "hood-2",
+        "hood-3",
+        "hood-4",
+        "hood-5",
+        "hood-6"
+      ],
+      "bounds": [
+        54,
+        1052,
+        165,
+        1157
+      ],
+      "designSize": [
+        37,
+        35
+      ],
+      "inkRole": {
+        "hood-1": "cloth.lit",
+        "hood-4": "cloth.lit",
+        "hood-5": "cloth.lit",
+        "hood-2": "cloth.shade",
+        "hood-3": "cloth.shade",
+        "hood-6": "cloth.shade"
+      },
+      "svgGroupTranslation": [
+        46,
+        1044
+      ],
+      "sourceInkPairs": {
+        "cloth": [
+          5,
+          6
+        ],
+        "leather": [
+          3,
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          118.38,
+          1147.55
+        ]
+      }
+    },
+    "load": {
+      "groupId": "load",
+      "paths": [
+        "load-1",
+        "load-2",
+        "load-3",
+        "load-4",
+        "load-5",
+        "load-6",
+        "load-7",
+        "load-8",
+        "load-9",
+        "load-10",
+        "load-11",
+        "load-12",
+        "load-13",
+        "load-14",
+        "load-15",
+        "load-16",
+        "load-17",
+        "load-18",
+        "load-19",
+        "load-20",
+        "load-21",
+        "load-22",
+        "load-23",
+        "load-24",
+        "load-25"
+      ],
+      "bounds": [
+        288,
+        1054,
+        366,
+        1153
+      ],
+      "designSize": [
+        26,
+        33
+      ],
+      "inkRole": {
+        "load-2": "wood.lit",
+        "load-3": "wood.lit",
+        "load-6": "wood.lit",
+        "load-7": "wood.lit",
+        "load-8": "wood.lit",
+        "load-9": "wood.lit",
+        "load-11": "wood.lit",
+        "load-13": "wood.lit",
+        "load-14": "wood.lit",
+        "load-17": "wood.lit",
+        "load-18": "wood.lit",
+        "load-20": "wood.lit",
+        "load-21": "wood.lit",
+        "load-22": "wood.lit",
+        "load-23": "wood.lit",
+        "load-1": "wood.shade",
+        "load-4": "wood.shade",
+        "load-5": "wood.shade",
+        "load-19": "wood.shade",
+        "load-24": "wood.shade",
+        "load-10": "binding.lit",
+        "load-12": "binding.lit",
+        "load-15": "binding.lit",
+        "load-16": "binding.lit",
+        "load-25": "binding.lit"
+      },
+      "svgGroupTranslation": [
+        280,
+        1046
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          13,
+          3
+        ],
+        "binding": [
+          4
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          338.0,
+          1088.0
+        ],
+        "mount": [
+          338.0,
+          1088.0
+        ]
+      }
+    },
+    "shield": {
+      "groupId": "shield",
+      "paths": [
+        "shield-1",
+        "shield-2",
+        "shield-3",
+        "shield-4",
+        "shield-5",
+        "shield-6",
+        "shield-7",
+        "shield-8",
+        "shield-9",
+        "shield-10",
+        "shield-11",
+        "shield-12",
+        "shield-13"
+      ],
+      "bounds": [
+        494,
+        1041,
+        596,
+        1167
+      ],
+      "designSize": [
+        34,
+        42
+      ],
+      "inkRole": {
+        "shield-1": "settlement.lit",
+        "shield-6": "settlement.lit",
+        "shield-11": "settlement.lit",
+        "shield-12": "settlement.lit",
+        "shield-13": "settlement.lit",
+        "shield-2": "settlement.shade",
+        "shield-5": "settlement.shade",
+        "shield-7": "settlement.shade",
+        "shield-9": "settlement.shade",
+        "shield-10": "settlement.shade",
+        "shield-4": "working.lit",
+        "shield-8": "working.lit",
+        "shield-3": "working.shade"
+      },
+      "svgGroupTranslation": [
+        486,
+        1033
+      ],
+      "sourceInkPairs": {
+        "settlement": [
+          7,
+          8
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          546.0,
+          1107.0
+        ],
+        "mount": [
+          546.0,
+          1107.0
+        ]
+      }
+    },
+    "axe": {
+      "groupId": "axe",
+      "paths": [
+        "axe-1",
+        "axe-2",
+        "axe-3",
+        "axe-4",
+        "axe-5",
+        "axe-6",
+        "axe-7",
+        "axe-8",
+        "axe-9",
+        "axe-10"
+      ],
+      "bounds": [
+        708,
+        1044,
+        819,
+        1164
+      ],
+      "designSize": [
+        37,
+        40
+      ],
+      "inkRole": {
+        "axe-3": "wood.lit",
+        "axe-5": "wood.lit",
+        "axe-6": "wood.lit",
+        "axe-4": "wood.shade",
+        "axe-7": "wood.shade",
+        "axe-10": "wood.shade",
+        "axe-2": "working.lit",
+        "axe-8": "working.lit",
+        "axe-9": "working.lit",
+        "axe-1": "working.shade"
+      },
+      "svgGroupTranslation": [
+        700,
+        1036
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          731.0,
+          1138.0
+        ],
+        "grip": [
+          731.0,
+          1138.0
+        ],
+        "supportGrip": [
+          754.0,
+          1106.0
+        ]
+      }
+    },
+    "pick": {
+      "groupId": "pick",
+      "paths": [
+        "pick-1",
+        "pick-2",
+        "pick-3",
+        "pick-4",
+        "pick-5",
+        "pick-6"
+      ],
+      "bounds": [
+        924,
+        1046,
+        1038,
+        1163
+      ],
+      "designSize": [
+        38,
+        39
+      ],
+      "inkRole": {
+        "pick-1": "wood.lit",
+        "pick-3": "wood.shade",
+        "pick-2": "working.lit",
+        "pick-4": "working.shade",
+        "pick-5": "working.shade",
+        "pick-6": "working.shade"
+      },
+      "svgGroupTranslation": [
+        916,
+        1038
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          947.0,
+          1139.0
+        ],
+        "grip": [
+          947.0,
+          1139.0
+        ],
+        "supportGrip": [
+          974.0,
+          1107.0
+        ]
+      }
+    },
+    "hammer": {
+      "groupId": "hammer",
+      "paths": [
+        "hammer-1",
+        "hammer-2",
+        "hammer-3",
+        "hammer-4",
+        "hammer-5"
+      ],
+      "bounds": [
+        1160,
+        1060,
+        1238,
+        1147
+      ],
+      "designSize": [
+        26,
+        29
+      ],
+      "inkRole": {
+        "hammer-2": "wood.lit",
+        "hammer-4": "wood.shade",
+        "hammer-1": "working.lit",
+        "hammer-5": "working.lit",
+        "hammer-3": "working.shade"
+      },
+      "svgGroupTranslation": [
+        1152,
+        1052
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1178.0,
+          1127.0
+        ],
+        "grip": [
+          1178.0,
+          1127.0
+        ],
+        "supportGrip": [
+          1192.0,
+          1106.0
+        ]
+      }
+    },
+    "club": {
+      "groupId": "club",
+      "paths": [
+        "club-1",
+        "club-2",
+        "club-3",
+        "club-4",
+        "club-5",
+        "club-6",
+        "club-7"
+      ],
+      "bounds": [
+        62,
+        1274,
+        155,
+        1388
+      ],
+      "designSize": [
+        31,
+        38
+      ],
+      "inkRole": {
+        "club-2": "working.lit",
+        "club-4": "working.lit",
+        "club-5": "working.lit",
+        "club-6": "working.lit",
+        "club-7": "working.lit",
+        "club-1": "working.shade",
+        "club-3": "working.shade"
+      },
+      "svgGroupTranslation": [
+        54,
+        1266
+      ],
+      "sourceInkPairs": {
+        "working": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          78.0,
+          1368.0
+        ],
+        "grip": [
+          78.0,
+          1368.0
+        ]
+      }
+    },
+    "sword": {
+      "groupId": "sword",
+      "paths": [
+        "sword-1",
+        "sword-2",
+        "sword-3",
+        "sword-4",
+        "sword-5",
+        "sword-6",
+        "sword-7"
+      ],
+      "bounds": [
+        264,
+        1264,
+        390,
+        1396
+      ],
+      "designSize": [
+        42,
+        44
+      ],
+      "inkRole": {
+        "sword-4": "wood.lit",
+        "sword-5": "wood.lit",
+        "sword-3": "wood.shade",
+        "sword-2": "working.lit",
+        "sword-1": "working.shade",
+        "sword-6": "working.shade",
+        "sword-7": "working.shade"
+      },
+      "svgGroupTranslation": [
+        256,
+        1256
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          285.0,
+          1374.0
+        ],
+        "grip": [
+          285.0,
+          1374.0
+        ]
+      }
+    },
+    "spear": {
+      "groupId": "spear",
+      "paths": [
+        "spear-1",
+        "spear-2",
+        "spear-3",
+        "spear-4"
+      ],
+      "bounds": [
+        446,
+        1209,
+        644,
+        1452
+      ],
+      "designSize": [
+        66,
+        81
+      ],
+      "inkRole": {
+        "spear-4": "wood.lit",
+        "spear-1": "wood.shade",
+        "spear-3": "working.lit",
+        "spear-2": "working.shade"
+      },
+      "svgGroupTranslation": [
+        438,
+        1201
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          537.0,
+          1342.0
+        ],
+        "grip": [
+          537.0,
+          1342.0
+        ],
+        "supportGrip": [
+          576.0,
+          1294.0
+        ]
+      }
+    },
+    "bow": {
+      "groupId": "bow",
+      "paths": [
+        "bow-1",
+        "bow-2",
+        "bow-3",
+        "bow-4",
+        "bow-5",
+        "bow-6",
+        "bow-7"
+      ],
+      "bounds": [
+        720,
+        1245,
+        807,
+        1416
+      ],
+      "designSize": [
+        29,
+        57
+      ],
+      "inkRole": {
+        "bow-1": "working.lit",
+        "bow-3": "working.lit",
+        "bow-4": "working.lit",
+        "bow-5": "working.lit",
+        "bow-7": "working.lit",
+        "bow-2": "working.shade",
+        "bow-6": "working.shade"
+      },
+      "svgGroupTranslation": [
+        712,
+        1237
+      ],
+      "sourceInkPairs": {
+        "working": [
+          13,
+          3
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          796.0,
+          1344.0
+        ],
+        "grip": [
+          796.0,
+          1344.0
+        ],
+        "upperStringNock": [
+          794.82,
+          1253.55
+        ],
+        "lowerStringNock": [
+          726.96,
+          1405.74
+        ]
+      }
+    },
+    "arrow": {
+      "groupId": "arrow",
+      "paths": [
+        "arrow-1",
+        "arrow-2",
+        "arrow-3",
+        "arrow-4",
+        "arrow-5"
+      ],
+      "bounds": [
+        932,
+        1290,
+        1031,
+        1371
+      ],
+      "designSize": [
+        33,
+        27
+      ],
+      "inkRole": {
+        "arrow-1": "wood.lit",
+        "arrow-2": "wood.shade",
+        "arrow-5": "wood.shade",
+        "arrow-4": "working.lit",
+        "arrow-3": "working.shade"
+      },
+      "svgGroupTranslation": [
+        924,
+        1282
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          943.0,
+          1360.0
+        ],
+        "grip": [
+          943.0,
+          1360.0
+        ]
+      }
+    },
+    "maul": {
+      "groupId": "maul",
+      "paths": [
+        "maul-1",
+        "maul-2",
+        "maul-3",
+        "maul-4",
+        "maul-5",
+        "maul-6",
+        "maul-7",
+        "maul-8",
+        "maul-9",
+        "maul-10",
+        "maul-11",
+        "maul-12",
+        "maul-13",
+        "maul-14",
+        "maul-15",
+        "maul-16",
+        "maul-17",
+        "maul-18"
+      ],
+      "bounds": [
+        1130,
+        1251,
+        1268,
+        1410
+      ],
+      "designSize": [
+        46,
+        53
+      ],
+      "inkRole": {
+        "maul-3": "wood.lit",
+        "maul-5": "wood.lit",
+        "maul-7": "wood.lit",
+        "maul-2": "wood.shade",
+        "maul-11": "wood.shade",
+        "maul-18": "wood.shade",
+        "maul-4": "working.lit",
+        "maul-6": "working.lit",
+        "maul-14": "working.lit",
+        "maul-1": "working.shade",
+        "maul-8": "working.shade",
+        "maul-9": "working.shade",
+        "maul-10": "working.shade",
+        "maul-12": "working.shade",
+        "maul-13": "working.shade",
+        "maul-15": "working.shade",
+        "maul-16": "working.shade",
+        "maul-17": "working.shade"
+      },
+      "svgGroupTranslation": [
+        1122,
+        1243
+      ],
+      "sourceInkPairs": {
+        "wood": [
+          3,
+          4
+        ],
+        "working": [
+          10,
+          11
+        ]
+      },
+      "anchors": {
+        "primarySheetPx": [
+          1155.0,
+          1382.0
+        ],
+        "grip": [
+          1155.0,
+          1382.0
+        ],
+        "supportGrip": [
+          1188.0,
+          1338.0
+        ]
+      }
+    }
+  },
+  "slots": {
+    "head": {
+      "part": "head",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        11.0733,
+        -2.36
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "upper-arm.near": {
+      "part": "upper-arm",
+      "parent": "shoulder.near",
+      "restMatrixSheetToDesign": [
+        0.3241,
+        0.078,
+        -0.0762,
+        0.316,
+        -66.7359,
+        -2.8917
+      ],
+      "pivotDesign": [
+        38.0,
+        39.0
+      ]
+    },
+    "upper-arm.far": {
+      "part": "upper-arm",
+      "parent": "shoulder.far",
+      "restMatrixSheetToDesign": [
+        0.3299,
+        -0.0477,
+        0.0456,
+        0.3172,
+        -59.7658,
+        39.1245
+      ],
+      "pivotDesign": [
+        53.0,
+        39.0
+      ]
+    },
+    "forearm.near": {
+      "part": "forearm",
+      "parent": "elbow.near",
+      "restMatrixSheetToDesign": [
+        0.3292,
+        -0.0529,
+        0.0543,
+        0.3314,
+        -146.5533,
+        62.7232
+      ],
+      "pivotDesign": [
+        35.0,
+        52.0
+      ]
+    },
+    "forearm.far": {
+      "part": "forearm",
+      "parent": "elbow.far",
+      "restMatrixSheetToDesign": [
+        0.3265,
+        0.0664,
+        -0.0673,
+        0.3221,
+        -118.4767,
+        -1.4639
+      ],
+      "pivotDesign": [
+        55.0,
+        52.0
+      ]
+    },
+    "thigh.near": {
+      "part": "thigh",
+      "parent": "hip.near",
+      "restMatrixSheetToDesign": [
+        0.3013,
+        0.1413,
+        -0.1423,
+        0.2946,
+        -182.3754,
+        -55.5805
+      ],
+      "pivotDesign": [
+        39.0,
+        66.5
+      ]
+    },
+    "thigh.far": {
+      "part": "thigh",
+      "parent": "hip.far",
+      "restMatrixSheetToDesign": [
+        0.329,
+        0.0426,
+        -0.0507,
+        0.3123,
+        -196.0648,
+        18.8879
+      ],
+      "pivotDesign": [
+        51.0,
+        67.0
+      ]
+    },
+    "shin.near": {
+      "part": "shin",
+      "parent": "knee.near",
+      "restMatrixSheetToDesign": [
+        0.3317,
+        -0.0327,
+        0.026,
+        0.2788,
+        -289.6751,
+        96.8134
+      ],
+      "pivotDesign": [
+        37.0,
+        80.0
+      ]
+    },
+    "shin.far": {
+      "part": "shin",
+      "parent": "knee.far",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0041,
+        -0.0049,
+        0.2782,
+        -273.5338,
+        60.7538
+      ],
+      "pivotDesign": [
+        53.0,
+        80.0
+      ]
+    },
+    "boot.near": {
+      "part": "boot",
+      "parent": "ankle.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -358.65,
+        68.2333
+      ],
+      "pivotDesign": [
+        38.0,
+        89.0
+      ]
+    },
+    "boot.far": {
+      "part": "boot",
+      "parent": "ankle.far",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -343.65,
+        68.2333
+      ],
+      "pivotDesign": [
+        53.0,
+        89.0
+      ]
+    },
+    "hand-open.near": {
+      "part": "hand-open",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        6.1667,
+        -10.8767
+      ],
+      "pivotDesign": [
+        39.0,
+        62.5
+      ]
+    },
+    "hand-open.far": {
+      "part": "hand-open",
+      "parent": "wrist.far",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        22.1667,
+        -10.3767
+      ],
+      "pivotDesign": [
+        55.0,
+        63.0
+      ]
+    },
+    "hand-grip.near": {
+      "part": "hand-grip",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -66.8,
+        -11.0
+      ],
+      "pivotDesign": [
+        39.0,
+        62.5
+      ]
+    },
+    "hand-grip.far": {
+      "part": "hand-grip",
+      "parent": "wrist.far",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -50.8,
+        -10.5
+      ],
+      "pivotDesign": [
+        55.0,
+        63.0
+      ]
+    },
+    "hand-fist.near": {
+      "part": "hand-fist",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -140.4933,
+        -10.7733
+      ],
+      "pivotDesign": [
+        39.0,
+        62.5
+      ]
+    },
+    "hand-fist.far": {
+      "part": "hand-fist",
+      "parent": "wrist.far",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -124.4933,
+        -10.2733
+      ],
+      "pivotDesign": [
+        55.0,
+        63.0
+      ]
+    },
+    "cap": {
+      "part": "cap",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -206.39,
+        -61.2067
+      ],
+      "pivotDesign": [
+        59.0,
+        14.0
+      ]
+    },
+    "helmet": {
+      "part": "helmet",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -279.22,
+        -62.0333
+      ],
+      "pivotDesign": [
+        59.0,
+        14.0
+      ]
+    },
+    "mail": {
+      "part": "mail",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -352.8,
+        -22.6
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "sweep-front": {
+      "part": "sweep-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        7.25,
+        -108.4667
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "sweep-back": {
+      "part": "sweep-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -66.1,
+        -105.59
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "crop-front": {
+      "part": "crop-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -138.1667,
+        -107.98
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "crop-back": {
+      "part": "crop-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -211.4333,
+        -105.4267
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "bun-front": {
+      "part": "bun-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -283.5,
+        -107.4933
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "bun-back": {
+      "part": "bun-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -357.3667,
+        -104.93
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "tie-front": {
+      "part": "tie-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        7.1667,
+        -157.34
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "tie-back": {
+      "part": "tie-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -66.7,
+        -154.4333
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "bob-front": {
+      "part": "bob-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -138.0833,
+        -157.34
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "bob-back": {
+      "part": "bob-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -211.4333,
+        -155.4267
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "plait-front": {
+      "part": "plait-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -283.5,
+        -157.34
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "plait-back": {
+      "part": "plait-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -362.9467,
+        -147.16
+      ],
+      "pivotDesign": [
+        42.0,
+        5.0
+      ]
+    },
+    "wave-front": {
+      "part": "wave-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        7.0833,
+        -207.3133
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "wave-back": {
+      "part": "wave-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -66.7167,
+        -205.5833
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "elder-front": {
+      "part": "elder-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -141.7067,
+        -199.0867
+      ],
+      "pivotDesign": [
+        45.0,
+        13.0
+      ]
+    },
+    "elder-back": {
+      "part": "elder-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -212.1967,
+        -194.0733
+      ],
+      "pivotDesign": [
+        46.0,
+        19.0
+      ]
+    },
+    "scarf-front": {
+      "part": "scarf-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -283.5,
+        -207.3133
+      ],
+      "pivotDesign": [
+        52.0,
+        3.8
+      ]
+    },
+    "scarf-back": {
+      "part": "scarf-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -357.35,
+        -204.76
+      ],
+      "pivotDesign": [
+        48.0,
+        4.0
+      ]
+    },
+    "short-beard-front": {
+      "part": "short-beard-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        7.9733,
+        -227.7333
+      ],
+      "pivotDesign": [
+        40.0,
+        24.0
+      ]
+    },
+    "short-beard-back": {
+      "part": "short-beard-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -67.04,
+        -227.7333
+      ],
+      "pivotDesign": [
+        38.0,
+        24.0
+      ]
+    },
+    "full-beard-front": {
+      "part": "full-beard-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -137.3467,
+        -225.52
+      ],
+      "pivotDesign": [
+        40.0,
+        24.0
+      ]
+    },
+    "full-beard-back": {
+      "part": "full-beard-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -212.0267,
+        -226.0267
+      ],
+      "pivotDesign": [
+        38.0,
+        24.0
+      ]
+    },
+    "moustache-front": {
+      "part": "moustache-front",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -281.6167,
+        -229.7333
+      ],
+      "pivotDesign": [
+        43.0,
+        25.0
+      ]
+    },
+    "moustache-back": {
+      "part": "moustache-back",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -355.45,
+        -230.2
+      ],
+      "pivotDesign": [
+        43.0,
+        25.0
+      ]
+    },
+    "tunic": {
+      "part": "tunic",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        10.3467,
+        -256.1
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "smock": {
+      "part": "smock",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -62.28,
+        -255.8667
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "dress": {
+      "part": "dress",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -135.0933,
+        -252.1
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "under-tunic": {
+      "part": "under-tunic",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -207.6933,
+        -256.9
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "apron": {
+      "part": "apron",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -280.1333,
+        -254.7333
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "cape": {
+      "part": "cape",
+      "parent": "pelvis",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -355.6667,
+        -260.72
+      ],
+      "pivotDesign": [
+        46.0,
+        35.0
+      ]
+    },
+    "hood": {
+      "part": "hood",
+      "parent": "neck",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        7.54,
+        -347.5167
+      ],
+      "pivotDesign": [
+        47.0,
+        35.0
+      ]
+    },
+    "load": {
+      "part": "load",
+      "parent": "back",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -80.6667,
+        -316.6667
+      ],
+      "pivotDesign": [
+        32.0,
+        46.0
+      ]
+    },
+    "shield": {
+      "part": "shield",
+      "parent": "wrist.far",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -122.3111,
+        -307.4072
+      ],
+      "pivotDesign": [
+        59.6889,
+        61.5928
+      ]
+    },
+    "axe": {
+      "part": "axe",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -199.9778,
+        -318.2405
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "pick": {
+      "part": "pick",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -271.9778,
+        -318.5739
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "hammer": {
+      "part": "hammer",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -348.9778,
+        -314.5739
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "club": {
+      "part": "club",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        17.6889,
+        -394.9072
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "sword": {
+      "part": "sword",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -51.3111,
+        -396.9072
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "spear": {
+      "part": "spear",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -135.3111,
+        -386.2405
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "bow": {
+      "part": "bow",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -221.64440000000002,
+        -386.9072
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "arrow": {
+      "part": "arrow",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -270.6444,
+        -392.2405
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    },
+    "maul": {
+      "part": "maul",
+      "parent": "wrist.near",
+      "restMatrixSheetToDesign": [
+        0.3333,
+        0.0,
+        0.0,
+        0.3333,
+        -341.3111,
+        -399.5739
+      ],
+      "pivotDesign": [
+        43.6889,
+        61.0928
+      ]
+    }
+  },
+  "treeCloth": {
+    "greenFir": [
+      "#8a9e64",
+      "#526549"
+    ],
+    "russetFir": [
+      "#b86147",
+      "#763e36"
+    ],
+    "snowTree": [
+      "#e4d5ba",
+      "#aaa094"
+    ],
+    "deadSnag": [
+      "#aaa094",
+      "#758094"
+    ]
+  },
+  "skin": {
+    "fair": [
+      "#f5bd86",
+      "#ca8b59"
+    ],
+    "honey": [
+      "#dca166",
+      "#ad704d"
+    ],
+    "copper": [
+      "#c88c64",
+      "#915a43"
+    ],
+    "deepBrown": [
+      "#96543e",
+      "#663c32"
+    ]
+  },
+  "hair": {
+    "chestnut": [
+      "#a96246",
+      "#70412f"
+    ],
+    "flax": [
+      "#d6a455",
+      "#956d42"
+    ],
+    "deep": [
+      "#51454c",
+      "#342f38"
+    ],
+    "silver": [
+      "#c9bdac",
+      "#90898e"
+    ]
+  },
+  "makes": {
+    "wood": [
+      "#d6a455",
+      "#96543e"
+    ],
+    "stone": [
+      "#aaa094",
+      "#70696b"
+    ],
+    "iron": [
+      "#b5b8bb",
+      "#758094"
+    ]
+  },
+  "recolor": "Choose haircut, beard, complexion and cut independently. Only cloth follows tree origin; linen, belt and boots retain their own inks. Replace the working pair by make. Load binding takes working shade, cap leather takes the working pair on tier swaps; the shield always keeps its red face. Apply a single hair pair to the front and back pieces and both beard pieces.",
+  "drawOrder": [
+    "load",
+    "hairBack",
+    "beardBack",
+    "thigh.far",
+    "shin.far",
+    "boot.far",
+    "upper-arm.far",
+    "forearm.far",
+    "hand.far",
+    "thigh.near",
+    "shin.near",
+    "boot.near",
+    "garment",
+    "mail",
+    "cape",
+    "head",
+    "hairFront",
+    "beardFront",
+    "hoodOrHelmet",
+    "shield",
+    "upper-arm.near",
+    "forearm.near",
+    "held",
+    "hand.near"
+  ],
+  "options": {
+    "hairSets": [
+      [
+        "sweep-front",
+        "sweep-back"
+      ],
+      [
+        "crop-front",
+        "crop-back"
+      ],
+      [
+        "bun-front",
+        "bun-back"
+      ],
+      [
+        "tie-front",
+        "tie-back"
+      ],
+      [
+        "bob-front",
+        "bob-back"
+      ],
+      [
+        "plait-front",
+        "plait-back"
+      ],
+      [
+        "wave-front",
+        "wave-back"
+      ],
+      [
+        "elder-front",
+        "elder-back"
+      ]
+    ],
+    "beardSets": [
+      [],
+      [
+        "short-beard-front",
+        "short-beard-back"
+      ],
+      [
+        "full-beard-front",
+        "full-beard-back"
+      ],
+      [
+        "moustache-front",
+        "moustache-back"
+      ]
+    ],
+    "garments": [
+      "tunic",
+      "smock",
+      "dress",
+      "under-tunic",
+      "apron"
+    ],
+    "neckwear": [
+      "cape",
+      "hood"
+    ],
+    "headwear": [
+      "cap",
+      "helmet",
+      [
+        "scarf-front",
+        "scarf-back"
+      ]
+    ],
+    "bodyArmour": [
+      "mail"
+    ],
+    "handPoses": [
+      "hand-open",
+      "hand-grip",
+      "hand-fist"
+    ]
+  },
+  "nearFar": "Near is the arm nearer the viewer, at screen left in rest. Mount the shield at the far fist; forearm and shield swing together. A two-hand tool stays in the main gripping hand. Solve support elbow and wrist to supportGrip after applying the key; draw the support fingers over the haft. For the bow the far hand holds the stave and the near fingertips take the arrow nock. Move the bow grip to the far palm in the bow clip. On handover keep the prop in world space until offer-share, then reparent to near palm preserving world position.",
+  "lod": {
+    "close": {
+      "minScreenHeight": 36,
+      "draw": "Draw full paired inks, dot eye, front and back hair, beard, cuff, mail relief and thumb. Pose joint geometry before building fill paths."
+    },
+    "usual": {
+      "minScreenHeight": 12,
+      "draw": "Union adjacent regions after posing and occlusion. Merge hair and beard shadow detail into one hair mass; paired skin into one warm tone; links and boots per leg into one dark silhouette; belt and inner fold into garment. Preserve cloth hem below mail, a projecting tool head, red shield and the boot gap. Keep a skin patch at the wrist even on a two-hand grip.",
+      "visibleFillGroups": [
+        {
+          "parts": [
+            "thigh.far",
+            "shin.far",
+            "boot.far"
+          ],
+          "ink": "boot.shade"
+        },
+        {
+          "parts": [
+            "thigh.near",
+            "shin.near",
+            "boot.near"
+          ],
+          "ink": "boot.shade",
+          "keepNegativeSpace": "between soles"
+        },
+        {
+          "parts": [
+            "garment",
+            "cape",
+            "upper-arm.near",
+            "upper-arm.far",
+            "hood"
+          ],
+          "onlyMaterial": "cloth",
+          "ink": "treeCloth.lit",
+          "keep": "exposed hem, shoulder silhouette"
+        },
+        {
+          "parts": [
+            "head",
+            "forearm.near",
+            "forearm.far",
+            "hand.near",
+            "hand.far"
+          ],
+          "onlyMaterial": "skin",
+          "ink": "skin.lit"
+        },
+        {
+          "parts": [
+            "hairFront",
+            "hairBack",
+            "beardFront",
+            "beardBack"
+          ],
+          "ink": "hair.lit"
+        },
+        {
+          "parts": [
+            "shield"
+          ],
+          "onlyMaterial": "settlement",
+          "ink": "settlement.lit"
+        },
+        {
+          "parts": [
+            "mail",
+            "helmet",
+            "held",
+            "shield"
+          ],
+          "onlyMaterial": "working",
+          "ink": "make.lit",
+          "keep": "separate islands and the air between arm and blade"
+        },
+        {
+          "parts": [
+            "held",
+            "load"
+          ],
+          "onlyMaterial": "wood",
+          "ink": "wood.lit"
+        }
+      ],
+      "drop": [
+        "small belt hardware",
+        "inner mail relief",
+        "isolated strands",
+        "fingers",
+        "inner cloth fold",
+        "eye below one device pixel"
+      ]
+    },
+    "phone": {
+      "minScreenHeight": 0,
+      "draw": "Drop eye, fingers and secondary folds. Union visible same-ink subpaths only. Keep head, cloth, boots, prop and shield separate by visible silhouette. On dark ground use lit face and lit working face. Never change skin or haircut by origin.",
+      "inheritFillGroupsFrom": "usual",
+      "drop": [
+        "eye",
+        "belt",
+        "all inner hair cuts",
+        "secondary hand if completely behind prop",
+        "shield boss smaller than a device pixel"
+      ]
+    },
+    "crowd": "Cache by appearance, gear, key and screen-height band. No measured runtime costs are claimed."
+  },
+  "angles": {
+    "unit": "degrees",
+    "limbOrder": [
+      "shoulder",
+      "elbow",
+      "wrist",
+      "hip",
+      "knee",
+      "ankle"
+    ],
+    "upper": "Shoulder and hip are world bearings from straight down; positive points forward/right. Elbow flex adds to shoulder; knee flex subtracts from hip. Wrist adds to forearm. Toe pitch is hip minus knee plus ankle; positive toes up. Convert absolute upper-link bearings into parent-local rotations when adding trunk lean.",
+    "torso": "Trunk lean is clockwise from upright. Head tilt is additional clockwise rotation relative to trunk. Lift is world units above the grounded pelvis after support-foot IK. No body on gone-puff."
+  },
+  "keys": {
+    "breathe-out": {
+      "near": [
+        3,
+        16,
+        -4,
+        4,
+        7,
+        3
+      ],
+      "far": [
+        -5,
+        18,
+        0,
+        -5,
+        5,
+        10
+      ],
+      "trunk": 2,
+      "head": 1,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "breathe-out",
+      "bounds": [
+        125,
+        55,
+        228,
+        232
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -57,
+      "support": "both"
+    },
+    "breathe-in": {
+      "near": [
+        5,
+        21,
+        -3,
+        5,
+        6,
+        1
+      ],
+      "far": [
+        -3,
+        22,
+        0,
+        -4,
+        4,
+        8
+      ],
+      "trunk": -1,
+      "head": -2,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "breathe-in",
+      "bounds": [
+        481,
+        53,
+        577,
+        232
+      ],
+      "phase": 0.5,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -55,
+      "support": "both"
+    },
+    "carry-near": {
+      "near": [
+        41,
+        58,
+        -9,
+        28,
+        12,
+        -12
+      ],
+      "far": [
+        29,
+        59,
+        -5,
+        -23,
+        20,
+        24
+      ],
+      "trunk": 13,
+      "head": -7,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "carry-near",
+      "bounds": [
+        819,
+        67,
+        943,
+        232
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "near"
+    },
+    "carry-far": {
+      "near": [
+        31,
+        63,
+        -8,
+        -20,
+        28,
+        30
+      ],
+      "far": [
+        42,
+        54,
+        -5,
+        30,
+        14,
+        -12
+      ],
+      "trunk": 16,
+      "head": -9,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "carry-far",
+      "bounds": [
+        1175,
+        57,
+        1292,
+        232
+      ],
+      "phase": 0.5,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "far"
+    },
+    "walk-contact": {
+      "near": [
+        -22,
+        25,
+        0,
+        33,
+        10,
+        -9
+      ],
+      "far": [
+        22,
+        28,
+        -5,
+        -23,
+        14,
+        25
+      ],
+      "trunk": 6,
+      "head": -3,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "walk-contact",
+      "bounds": [
+        118,
+        305,
+        234,
+        478
+      ],
+      "phase": 0,
+      "cue": false,
+      "support": "near"
+    },
+    "walk-down": {
+      "near": [
+        -19,
+        25,
+        2,
+        32,
+        47,
+        15
+      ],
+      "far": [
+        19,
+        26,
+        -3,
+        -24,
+        48,
+        44
+      ],
+      "trunk": 10,
+      "head": -4,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "walk-down",
+      "bounds": [
+        482,
+        310,
+        576,
+        478
+      ],
+      "phase": 0.25,
+      "cue": false,
+      "support": "near"
+    },
+    "walk-pass": {
+      "near": [
+        -3,
+        20,
+        0,
+        3,
+        12,
+        9
+      ],
+      "far": [
+        6,
+        39,
+        -4,
+        48,
+        78,
+        17
+      ],
+      "trunk": 5,
+      "head": -3,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "walk-pass",
+      "bounds": [
+        836,
+        299,
+        926,
+        478
+      ],
+      "phase": 0.5,
+      "cue": false,
+      "support": "near"
+    },
+    "walk-rise": {
+      "near": [
+        -19,
+        28,
+        -3,
+        -16,
+        12,
+        -4
+      ],
+      "far": [
+        26,
+        46,
+        -4,
+        58,
+        62,
+        10
+      ],
+      "trunk": 5,
+      "head": -5,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "walk-rise",
+      "bounds": [
+        1182,
+        292,
+        1286,
+        478
+      ],
+      "phase": 0.75,
+      "cue": false,
+      "support": "near"
+    },
+    "run-catch": {
+      "near": [
+        -54,
+        58,
+        1,
+        48,
+        20,
+        -16
+      ],
+      "far": [
+        48,
+        78,
+        -8,
+        -43,
+        76,
+        79
+      ],
+      "trunk": 21,
+      "head": -12,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "run-catch",
+      "bounds": [
+        112,
+        561,
+        240,
+        724
+      ],
+      "phase": 0,
+      "cue": false,
+      "support": "near"
+    },
+    "run-compress": {
+      "near": [
+        -70,
+        57,
+        1,
+        48,
+        67,
+        19
+      ],
+      "far": [
+        52,
+        72,
+        -5,
+        -52,
+        102,
+        97
+      ],
+      "trunk": 25,
+      "head": -13,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "run-compress",
+      "bounds": [
+        468,
+        565,
+        590,
+        724
+      ],
+      "phase": 0.25,
+      "cue": false,
+      "support": "near"
+    },
+    "run-toeoff": {
+      "near": [
+        -50,
+        47,
+        6,
+        -44,
+        12,
+        10
+      ],
+      "far": [
+        40,
+        87,
+        -7,
+        74,
+        64,
+        -8
+      ],
+      "trunk": 18,
+      "head": -12,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "run-toeoff",
+      "bounds": [
+        809,
+        555,
+        953,
+        724
+      ],
+      "phase": 0.5,
+      "cue": false,
+      "support": "near toe"
+    },
+    "run-flight": {
+      "near": [
+        -68,
+        53,
+        9,
+        60,
+        116,
+        16
+      ],
+      "far": [
+        58,
+        62,
+        -6,
+        85,
+        119,
+        -1
+      ],
+      "trunk": 22,
+      "head": -11,
+      "lift": 9,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "run-flight",
+      "bounds": [
+        1174,
+        543,
+        1293,
+        683
+      ],
+      "phase": 0.75,
+      "cue": false,
+      "support": "air"
+    },
+    "axe-windup": {
+      "near": [
+        -39,
+        144,
+        -13,
+        -9,
+        18,
+        19
+      ],
+      "far": [
+        -20,
+        117,
+        8,
+        20,
+        21,
+        1
+      ],
+      "trunk": -8,
+      "head": 7,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "axe-windup",
+      "bounds": [
+        112,
+        805,
+        241,
+        970
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -145,
+      "support": "both"
+    },
+    "axe-overhead": {
+      "near": [
+        92,
+        97,
+        -18,
+        -17,
+        10,
+        23
+      ],
+      "far": [
+        120,
+        67,
+        10,
+        15,
+        10,
+        -5
+      ],
+      "trunk": -11,
+      "head": 7,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "axe-overhead",
+      "bounds": [
+        462,
+        778,
+        596,
+        970
+      ],
+      "phase": 0.35,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -126,
+      "support": "both"
+    },
+    "axe-strike": {
+      "near": [
+        33,
+        20,
+        8,
+        -26,
+        13,
+        25
+      ],
+      "far": [
+        46,
+        30,
+        0,
+        46,
+        55,
+        9
+      ],
+      "trunk": 26,
+      "head": -9,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "axe-strike",
+      "bounds": [
+        789,
+        820,
+        973,
+        970
+      ],
+      "phase": 0.62,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": 24,
+      "support": "both"
+    },
+    "axe-follow": {
+      "near": [
+        39,
+        10,
+        12,
+        -39,
+        11,
+        26
+      ],
+      "far": [
+        50,
+        19,
+        4,
+        56,
+        62,
+        6
+      ],
+      "trunk": 36,
+      "head": -12,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "axe-follow",
+      "bounds": [
+        1125,
+        834,
+        1342,
+        970
+      ],
+      "phase": 0.86,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": 15,
+      "support": "both"
+    },
+    "kneel-reach": {
+      "near": [
+        22,
+        57,
+        -5,
+        12,
+        101,
+        49
+      ],
+      "far": [
+        41,
+        55,
+        -7,
+        77,
+        86,
+        9
+      ],
+      "trunk": 22,
+      "head": 3,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "kneel-reach",
+      "bounds": [
+        204,
+        1076,
+        500,
+        1216
+      ],
+      "phase": 0,
+      "cue": false,
+      "support": "far foot and near knee"
+    },
+    "kneel-tend": {
+      "near": [
+        30,
+        28,
+        -9,
+        28,
+        117,
+        40
+      ],
+      "far": [
+        43,
+        35,
+        -11,
+        83,
+        99,
+        16
+      ],
+      "trunk": 37,
+      "head": 2,
+      "lift": 0,
+      "sheet": "03-woodcutter.svg",
+      "groupId": "kneel-tend",
+      "bounds": [
+        922,
+        1087,
+        1192,
+        1216
+      ],
+      "phase": 0.7,
+      "cue": true,
+      "support": "far foot and near knee"
+    },
+    "sword-gather": {
+      "near": [
+        -44,
+        137,
+        -14,
+        -16,
+        12,
+        23
+      ],
+      "far": [
+        38,
+        69,
+        -8,
+        18,
+        19,
+        1
+      ],
+      "trunk": -9,
+      "head": 5,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "sword-gather",
+      "bounds": [
+        80,
+        40,
+        246,
+        231
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -129,
+      "support": "both"
+    },
+    "sword-lift": {
+      "near": [
+        -14,
+        142,
+        -17,
+        -20,
+        17,
+        26
+      ],
+      "far": [
+        49,
+        66,
+        -6,
+        46,
+        66,
+        27
+      ],
+      "trunk": -4,
+      "head": 4,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "sword-lift",
+      "bounds": [
+        404,
+        34,
+        572,
+        231
+      ],
+      "phase": 0.3,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -102,
+      "support": "both"
+    },
+    "sword-cut": {
+      "near": [
+        83,
+        13,
+        -4,
+        -32,
+        15,
+        32
+      ],
+      "far": [
+        30,
+        67,
+        -7,
+        36,
+        45,
+        9
+      ],
+      "trunk": 19,
+      "head": -9,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "sword-cut",
+      "bounds": [
+        676,
+        56,
+        948,
+        231
+      ],
+      "phase": 0.58,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": -12,
+      "support": "both"
+    },
+    "sword-finish": {
+      "near": [
+        40,
+        19,
+        -16,
+        -35,
+        20,
+        40
+      ],
+      "far": [
+        21,
+        68,
+        -2,
+        45,
+        58,
+        13
+      ],
+      "trunk": 30,
+      "head": -10,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "sword-finish",
+      "bounds": [
+        1024,
+        72,
+        1251,
+        231
+      ],
+      "phase": 0.84,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": 23,
+      "support": "both"
+    },
+    "brace-raise": {
+      "near": [
+        12,
+        75,
+        0,
+        -12,
+        12,
+        21
+      ],
+      "far": [
+        63,
+        69,
+        -5,
+        16,
+        19,
+        3
+      ],
+      "trunk": 6,
+      "head": -3,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "brace-raise",
+      "bounds": [
+        90,
+        297,
+        234,
+        476
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "brace-plant": {
+      "near": [
+        -11,
+        94,
+        4,
+        -40,
+        18,
+        40
+      ],
+      "far": [
+        49,
+        82,
+        -7,
+        55,
+        75,
+        20
+      ],
+      "trunk": 21,
+      "head": -10,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "brace-plant",
+      "bounds": [
+        396,
+        318,
+        580,
+        476
+      ],
+      "phase": 0.55,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "struck-recoil": {
+      "near": [
+        -44,
+        55,
+        14,
+        58,
+        18,
+        -29
+      ],
+      "far": [
+        89,
+        36,
+        13,
+        -14,
+        19,
+        33
+      ],
+      "trunk": -29,
+      "head": 10,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "struck-recoil",
+      "bounds": [
+        715,
+        287,
+        910,
+        476
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "struck-settle": {
+      "near": [
+        0,
+        70,
+        4,
+        -24,
+        22,
+        34
+      ],
+      "far": [
+        41,
+        75,
+        -3,
+        34,
+        49,
+        15
+      ],
+      "trunk": 12,
+      "head": 2,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "struck-settle",
+      "bounds": [
+        1054,
+        317,
+        1221,
+        476
+      ],
+      "phase": 0.72,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "spear-chamber": {
+      "near": [
+        -40,
+        79,
+        -4,
+        -18,
+        18,
+        29
+      ],
+      "far": [
+        45,
+        43,
+        -8,
+        19,
+        25,
+        6
+      ],
+      "trunk": -10,
+      "head": 3,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "spear-chamber",
+      "bounds": [
+        61,
+        546,
+        264,
+        721
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -5,
+      "support": "both"
+    },
+    "spear-thrust": {
+      "near": [
+        81,
+        8,
+        0,
+        -40,
+        14,
+        36
+      ],
+      "far": [
+        40,
+        59,
+        -9,
+        44,
+        55,
+        11
+      ],
+      "trunk": 23,
+      "head": -8,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "spear-thrust",
+      "bounds": [
+        361,
+        549,
+        614,
+        721
+      ],
+      "phase": 0.48,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": -4,
+      "support": "both"
+    },
+    "spear-retract": {
+      "near": [
+        21,
+        84,
+        -8,
+        -17,
+        19,
+        29
+      ],
+      "far": [
+        28,
+        69,
+        -4,
+        27,
+        38,
+        11
+      ],
+      "trunk": 9,
+      "head": -4,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "spear-retract",
+      "bounds": [
+        713,
+        544,
+        912,
+        721
+      ],
+      "phase": 0.76,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -21,
+      "support": "both"
+    },
+    "bow-nock": {
+      "near": [
+        9,
+        69,
+        -12,
+        -12,
+        14,
+        22
+      ],
+      "far": [
+        35,
+        30,
+        -4,
+        13,
+        19,
+        6
+      ],
+      "trunk": 7,
+      "head": 8,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "bow-nock",
+      "bounds": [
+        64,
+        792,
+        260,
+        966
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "bow-draw": {
+      "near": [
+        -65,
+        148,
+        -5,
+        -15,
+        14,
+        26
+      ],
+      "far": [
+        84,
+        8,
+        4,
+        20,
+        22,
+        2
+      ],
+      "trunk": -4,
+      "head": 3,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "bow-draw",
+      "bounds": [
+        376,
+        789,
+        599,
+        966
+      ],
+      "phase": 0.46,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "bow-loose": {
+      "near": [
+        -78,
+        142,
+        13,
+        -17,
+        16,
+        30
+      ],
+      "far": [
+        85,
+        6,
+        5,
+        22,
+        23,
+        1
+      ],
+      "trunk": -7,
+      "head": 4,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "bow-loose",
+      "bounds": [
+        712,
+        789,
+        914,
+        966
+      ],
+      "phase": 0.63,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "bow-recover": {
+      "near": [
+        1,
+        61,
+        5,
+        -11,
+        14,
+        25
+      ],
+      "far": [
+        29,
+        34,
+        -6,
+        13,
+        18,
+        5
+      ],
+      "trunk": 7,
+      "head": 4,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "bow-recover",
+      "bounds": [
+        1047,
+        790,
+        1228,
+        966
+      ],
+      "phase": 0.84,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": null,
+      "support": "both"
+    },
+    "maul-gather": {
+      "near": [
+        -6,
+        53,
+        9,
+        -17,
+        34,
+        47
+      ],
+      "far": [
+        18,
+        45,
+        -5,
+        30,
+        46,
+        16
+      ],
+      "trunk": 11,
+      "head": 4,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "maul-gather",
+      "bounds": [
+        73,
+        1059,
+        252,
+        1211
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": 164,
+      "support": "both"
+    },
+    "maul-overhead": {
+      "near": [
+        119,
+        70,
+        -10,
+        -14,
+        11,
+        17
+      ],
+      "far": [
+        151,
+        37,
+        6,
+        16,
+        14,
+        -2
+      ],
+      "trunk": -12,
+      "head": 9,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "maul-overhead",
+      "bounds": [
+        404,
+        1017,
+        572,
+        1211
+      ],
+      "phase": 0.38,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -164,
+      "support": "both"
+    },
+    "maul-strike": {
+      "near": [
+        31,
+        22,
+        8,
+        -31,
+        16,
+        30
+      ],
+      "far": [
+        51,
+        20,
+        -5,
+        44,
+        59,
+        15
+      ],
+      "trunk": 24,
+      "head": -8,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "maul-strike",
+      "bounds": [
+        702,
+        1061,
+        923,
+        1211
+      ],
+      "phase": 0.67,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": 21,
+      "support": "both"
+    },
+    "maul-follow": {
+      "near": [
+        41,
+        13,
+        12,
+        -34,
+        15,
+        28
+      ],
+      "far": [
+        58,
+        15,
+        1,
+        53,
+        65,
+        12
+      ],
+      "trunk": 32,
+      "head": -11,
+      "lift": 0,
+      "sheet": "04-fighting.svg",
+      "groupId": "maul-follow",
+      "bounds": [
+        1026,
+        1066,
+        1250,
+        1211
+      ],
+      "phase": 0.9,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": 18,
+      "support": "both"
+    },
+    "hammer-gather": {
+      "near": [
+        -24,
+        122,
+        -14,
+        -16,
+        19,
+        29
+      ],
+      "far": [
+        9,
+        72,
+        -4,
+        21,
+        27,
+        6
+      ],
+      "trunk": 0,
+      "head": 4,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hammer-gather",
+      "bounds": [
+        102,
+        68,
+        239,
+        252
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -62,
+      "support": "both"
+    },
+    "hammer-up": {
+      "near": [
+        92,
+        95,
+        -18,
+        -20,
+        10,
+        21
+      ],
+      "far": [
+        113,
+        61,
+        7,
+        16,
+        17,
+        1
+      ],
+      "trunk": -10,
+      "head": 7,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hammer-up",
+      "bounds": [
+        435,
+        39,
+        585,
+        252
+      ],
+      "phase": 0.31,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -125,
+      "support": "both"
+    },
+    "hammer-hit": {
+      "near": [
+        37,
+        24,
+        8,
+        -32,
+        16,
+        31
+      ],
+      "far": [
+        38,
+        53,
+        -2,
+        46,
+        56,
+        10
+      ],
+      "trunk": 27,
+      "head": -8,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hammer-hit",
+      "bounds": [
+        764,
+        84,
+        935,
+        252
+      ],
+      "phase": 0.56,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": 27,
+      "support": "both"
+    },
+    "hammer-follow": {
+      "near": [
+        2,
+        90,
+        -3,
+        -22,
+        16,
+        30
+      ],
+      "far": [
+        29,
+        57,
+        2,
+        27,
+        31,
+        4
+      ],
+      "trunk": 6,
+      "head": -4,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hammer-follow",
+      "bounds": [
+        1116,
+        59,
+        1263,
+        252
+      ],
+      "phase": 0.81,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -63,
+      "support": "both"
+    },
+    "pick-set": {
+      "near": [
+        -9,
+        52,
+        6,
+        -19,
+        17,
+        31
+      ],
+      "far": [
+        39,
+        36,
+        -4,
+        22,
+        30,
+        8
+      ],
+      "trunk": 7,
+      "head": 5,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "pick-set",
+      "bounds": [
+        88,
+        334,
+        251,
+        518
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": 3,
+      "support": "both"
+    },
+    "pick-up": {
+      "near": [
+        92,
+        101,
+        -17,
+        -22,
+        11,
+        25
+      ],
+      "far": [
+        123,
+        59,
+        6,
+        19,
+        13,
+        -6
+      ],
+      "trunk": -10,
+      "head": 7,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "pick-up",
+      "bounds": [
+        421,
+        302,
+        599,
+        518
+      ],
+      "phase": 0.3,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -129,
+      "support": "both"
+    },
+    "pick-hit": {
+      "near": [
+        34,
+        15,
+        8,
+        -33,
+        15,
+        32
+      ],
+      "far": [
+        51,
+        22,
+        -3,
+        50,
+        63,
+        13
+      ],
+      "trunk": 34,
+      "head": -9,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "pick-hit",
+      "bounds": [
+        754,
+        356,
+        946,
+        518
+      ],
+      "phase": 0.61,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": 19,
+      "support": "both"
+    },
+    "pick-pull": {
+      "near": [
+        18,
+        77,
+        -8,
+        -17,
+        18,
+        28
+      ],
+      "far": [
+        44,
+        59,
+        -3,
+        28,
+        40,
+        12
+      ],
+      "trunk": -3,
+      "head": 4,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "pick-pull",
+      "bounds": [
+        1095,
+        330,
+        1285,
+        518
+      ],
+      "phase": 0.85,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -48,
+      "support": "both"
+    },
+    "hop-crouch": {
+      "near": [
+        -51,
+        32,
+        7,
+        63,
+        91,
+        28
+      ],
+      "far": [
+        19,
+        64,
+        0,
+        49,
+        83,
+        34
+      ],
+      "trunk": 27,
+      "head": -12,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hop-crouch",
+      "bounds": [
+        112,
+        628,
+        228,
+        784
+      ],
+      "phase": 0,
+      "cue": false,
+      "support": "both"
+    },
+    "hop-air": {
+      "near": [
+        -113,
+        37,
+        3,
+        49,
+        116,
+        41
+      ],
+      "far": [
+        123,
+        32,
+        -3,
+        68,
+        105,
+        19
+      ],
+      "trunk": -5,
+      "head": -8,
+      "lift": 14,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hop-air",
+      "bounds": [
+        440,
+        587,
+        581,
+        752
+      ],
+      "phase": 0.39,
+      "cue": false,
+      "support": "air"
+    },
+    "hop-land": {
+      "near": [
+        13,
+        58,
+        -6,
+        66,
+        97,
+        31
+      ],
+      "far": [
+        36,
+        46,
+        -4,
+        51,
+        90,
+        39
+      ],
+      "trunk": 30,
+      "head": -15,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "hop-land",
+      "bounds": [
+        788,
+        633,
+        913,
+        784
+      ],
+      "phase": 0.77,
+      "cue": true,
+      "support": "both"
+    },
+    "gone-last": {
+      "near": [
+        5,
+        13,
+        7,
+        7,
+        11,
+        4
+      ],
+      "far": [
+        -6,
+        19,
+        4,
+        -4,
+        8,
+        12
+      ],
+      "trunk": 2,
+      "head": 0,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "gone-last",
+      "bounds": [
+        1141,
+        614,
+        1239,
+        784
+      ],
+      "phase": 0,
+      "cue": false,
+      "support": "both"
+    },
+    "offer-reach": {
+      "near": [
+        53,
+        38,
+        -8,
+        -14,
+        18,
+        29
+      ],
+      "far": [
+        46,
+        53,
+        -3,
+        24,
+        30,
+        6
+      ],
+      "trunk": 14,
+      "head": -7,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "offer-reach",
+      "bounds": [
+        41,
+        882,
+        299,
+        1050
+      ],
+      "phase": 0,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -46,
+      "support": "both"
+    },
+    "offer-share": {
+      "near": [
+        65,
+        33,
+        -6,
+        -20,
+        14,
+        25
+      ],
+      "far": [
+        50,
+        63,
+        -6,
+        29,
+        35,
+        6
+      ],
+      "trunk": 17,
+      "head": -10,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "offer-share",
+      "bounds": [
+        406,
+        882,
+        615,
+        1050
+      ],
+      "phase": 0.4,
+      "cue": true,
+      "propAxisDegreesClockwiseFromRight": -46,
+      "support": "both"
+    },
+    "offer-release": {
+      "near": [
+        15,
+        63,
+        -6,
+        -14,
+        18,
+        29
+      ],
+      "far": [
+        39,
+        59,
+        -7,
+        17,
+        24,
+        7
+      ],
+      "trunk": 4,
+      "head": -5,
+      "lift": 0,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "offer-release",
+      "bounds": [
+        722,
+        880,
+        977,
+        1050
+      ],
+      "phase": 0.73,
+      "cue": false,
+      "propAxisDegreesClockwiseFromRight": -47,
+      "support": "both"
+    },
+    "gone-puff": {
+      "near": null,
+      "far": null,
+      "trunk": null,
+      "head": null,
+      "lift": 0,
+      "bodyVisible": false,
+      "sheet": "05-work-and-making.svg",
+      "groupId": "gone-puff",
+      "bounds": [
+        1158,
+        999,
+        1222,
+        1050
+      ],
+      "phase": 0.18,
+      "cue": false,
+      "support": "hidden"
+    }
+  },
+  "clips": {
+    "idle": [
+      "breathe-out",
+      "breathe-in"
+    ],
+    "walk": [
+      "walk-contact",
+      "walk-down",
+      "walk-pass",
+      "walk-rise"
+    ],
+    "run": [
+      "run-catch",
+      "run-compress",
+      "run-toeoff",
+      "run-flight"
+    ],
+    "carry": [
+      "carry-near",
+      "carry-far"
+    ],
+    "axe": [
+      "axe-windup",
+      "axe-overhead",
+      "axe-strike",
+      "axe-follow"
+    ],
+    "kneel": [
+      "kneel-reach",
+      "kneel-tend"
+    ],
+    "cut": [
+      "sword-gather",
+      "sword-lift",
+      "sword-cut",
+      "sword-finish"
+    ],
+    "brace": [
+      "brace-raise",
+      "brace-plant"
+    ],
+    "struck": [
+      "struck-recoil",
+      "struck-settle"
+    ],
+    "thrust": [
+      "spear-chamber",
+      "spear-thrust",
+      "spear-retract"
+    ],
+    "bow": [
+      "bow-nock",
+      "bow-draw",
+      "bow-loose",
+      "bow-recover"
+    ],
+    "maul": [
+      "maul-gather",
+      "maul-overhead",
+      "maul-strike",
+      "maul-follow"
+    ],
+    "hammer": [
+      "hammer-gather",
+      "hammer-up",
+      "hammer-hit",
+      "hammer-follow"
+    ],
+    "pick": [
+      "pick-set",
+      "pick-up",
+      "pick-hit",
+      "pick-pull"
+    ],
+    "hop": [
+      "hop-crouch",
+      "hop-air",
+      "hop-land"
+    ],
+    "take": [
+      "offer-reach",
+      "offer-share",
+      "offer-release"
+    ],
+    "gone": [
+      "gone-last",
+      "gone-puff"
+    ]
+  },
+  "sourceInkIndex": {
+    "0": {
+      "name": "paper",
+      "hex": "#f7dce3"
+    },
+    "1": {
+      "name": "peach",
+      "hex": "#f5bd86"
+    },
+    "2": {
+      "name": "ochre",
+      "hex": "#ca8b59"
+    },
+    "3": {
+      "name": "chestnut",
+      "hex": "#96543e"
+    },
+    "4": {
+      "name": "umber",
+      "hex": "#503632"
+    },
+    "5": {
+      "name": "sage",
+      "hex": "#8a9e64"
+    },
+    "6": {
+      "name": "pine",
+      "hex": "#526549"
+    },
+    "7": {
+      "name": "russet",
+      "hex": "#b86147"
+    },
+    "8": {
+      "name": "oxblood",
+      "hex": "#763e36"
+    },
+    "9": {
+      "name": "oat",
+      "hex": "#e4d5ba"
+    },
+    "10": {
+      "name": "ash",
+      "hex": "#aaa094"
+    },
+    "11": {
+      "name": "slate",
+      "hex": "#758094"
+    },
+    "12": {
+      "name": "dusk",
+      "hex": "#414453"
+    },
+    "13": {
+      "name": "honey",
+      "hex": "#d6a455"
+    }
+  },
+  "equipment": {
+    "axe": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip",
+      "secondHand": "supportGrip"
+    },
+    "pick": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip",
+      "secondHand": "supportGrip"
+    },
+    "hammer": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip",
+      "secondHand": "free for balance; supportGrip is available when carrying it with both hands."
+    },
+    "load": {
+      "attachTo": "back",
+      "sourceSocket": "mount"
+    },
+    "club": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip"
+    },
+    "sword": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip"
+    },
+    "spear": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip",
+      "secondHand": "supportGrip when the shield is absent; the shield forearm stabilizes the shaft in the two-hand study."
+    },
+    "bow": {
+      "attachTo": "wrist.far",
+      "sourceSocket": "grip"
+    },
+    "maul": {
+      "attachTo": "wrist.near",
+      "sourceSocket": "grip",
+      "secondHand": "supportGrip"
+    },
+    "shield": {
+      "attachTo": "wrist.far",
+      "sourceSocket": "mount"
+    },
+    "arrow": {
+      "attachTo": "string at nock, projectile at loose",
+      "sourceSocket": "grip"
+    },
+    "cap": {
+      "attachTo": "neck",
+      "sourceSocket": "primarySheetPx"
+    },
+    "helmet": {
+      "attachTo": "neck",
+      "sourceSocket": "primarySheetPx"
+    },
+    "mail": {
+      "attachTo": "pelvis",
+      "sourceSocket": "primarySheetPx"
+    }
+  },
+  "wardrobeOverlap": "Mount back hair before the head and its front lock after the face. Keep nape or braid visible outside helmets. Suppress any front hair segment protruding through a helmet dome. The lower boot overlaps the shin and each shortened joint end rotates beneath the adjacent piece. On extreme crouches put the forward thigh in front of a split hem; a long dress requires a shortened or folded hem at the knee.",
+  "playback": {
+    "time": "Phase is a fraction of clip duration. The engine owns time and hit events. Align the key marked cue to that event, stretching the anticipation and recovery separately. Walk and run describe one step. On the second step exchange near/far limb channels and support contacts, keeping screen right and the gear hand fixed. Other cycles return to the first key at 1.0.",
+    "feet": "Pin the designated supporting boot sole to its last world contact until release. Lower the pelvis to accommodate flexed knees. For kneeling, pin forward sole and rear knee. During flight use lift above the preceding grounded pelvis.",
+    "held": "Prop pitch is a world target, clockwise from screen right, measured butt to working end. Null leaves it on its socket. Rotate around the specified grip. Keep the spear point ahead through all three keys.",
+    "secondary": "Hold the planted boot and delay the lowest cape corner or braid a little as the chest turns. Constrain the second hand to the support grip; slide it closer on impacts only after the contact pose.",
+    "gone": "Last clothed frame \u2192 separate two-ink puff \u2192 empty. The kneeling study is a gesture for reuse; it does not add a downed state to a tree child."
+  },
+  "registrationExamples": [
+    {
+      "tree": "greenFir",
+      "skin": "fair",
+      "hair": "chestnut",
+      "gear": "axe",
+      "make": "iron",
+      "layers": [
+        {
+          "slot": "sweep-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.1,
+            -105.59
+          ]
+        },
+        {
+          "slot": "short-beard-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -67.04,
+            -227.7333
+          ]
+        },
+        {
+          "slot": "thigh.far",
+          "matrixSheetToDesign": [
+            0.329,
+            0.0426,
+            -0.0507,
+            0.3123,
+            -196.0648,
+            18.8879
+          ]
+        },
+        {
+          "slot": "shin.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0041,
+            -0.0049,
+            0.2782,
+            -273.5338,
+            60.7538
+          ]
+        },
+        {
+          "slot": "boot.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -343.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "upper-arm.far",
+          "matrixSheetToDesign": [
+            0.2922,
+            -0.1604,
+            0.154,
+            0.281,
+            -52.5536,
+            78.681
+          ]
+        },
+        {
+          "slot": "forearm.far",
+          "matrixSheetToDesign": [
+            0.1715,
+            0.2857,
+            -0.283,
+            0.1679,
+            -18.2688,
+            -113.5855
+          ]
+        },
+        {
+          "slot": "thigh.near",
+          "matrixSheetToDesign": [
+            0.3013,
+            0.1413,
+            -0.1423,
+            0.2946,
+            -182.3754,
+            -55.5805
+          ]
+        },
+        {
+          "slot": "shin.near",
+          "matrixSheetToDesign": [
+            0.3317,
+            -0.0327,
+            0.026,
+            0.2788,
+            -289.6751,
+            96.8134
+          ]
+        },
+        {
+          "slot": "boot.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -358.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "tunic",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            10.3467,
+            -256.1
+          ]
+        },
+        {
+          "slot": "head",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            11.0733,
+            -2.36
+          ]
+        },
+        {
+          "slot": "sweep-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            7.25,
+            -108.4667
+          ]
+        },
+        {
+          "slot": "short-beard-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            7.9733,
+            -227.7333
+          ]
+        },
+        {
+          "slot": "upper-arm.near",
+          "matrixSheetToDesign": [
+            0.3241,
+            0.078,
+            -0.0762,
+            0.316,
+            -66.7359,
+            -2.8917
+          ]
+        },
+        {
+          "slot": "forearm.near",
+          "matrixSheetToDesign": [
+            0.3292,
+            -0.0529,
+            0.0543,
+            0.3314,
+            -146.5533,
+            62.7232
+          ]
+        },
+        {
+          "slot": "axe",
+          "matrixSheetToDesign": [
+            0.2763,
+            0.1864,
+            -0.1864,
+            0.2763,
+            53.8005,
+            -389.6454
+          ]
+        },
+        {
+          "slot": "hand-grip.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -54.4796,
+            -15.6005
+          ]
+        },
+        {
+          "slot": "hand-grip.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.8,
+            -11.0
+          ]
+        }
+      ]
+    },
+    {
+      "tree": "russetFir",
+      "skin": "deepBrown",
+      "hair": "deep",
+      "gear": "pick",
+      "make": "iron",
+      "layers": [
+        {
+          "slot": "crop-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -211.4333,
+            -105.4267
+          ]
+        },
+        {
+          "slot": "thigh.far",
+          "matrixSheetToDesign": [
+            0.329,
+            0.0426,
+            -0.0507,
+            0.3123,
+            -196.0648,
+            18.8879
+          ]
+        },
+        {
+          "slot": "shin.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0041,
+            -0.0049,
+            0.2782,
+            -273.5338,
+            60.7538
+          ]
+        },
+        {
+          "slot": "boot.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -343.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "upper-arm.far",
+          "matrixSheetToDesign": [
+            0.2891,
+            -0.1659,
+            0.1592,
+            0.2781,
+            -51.7908,
+            80.6536
+          ]
+        },
+        {
+          "slot": "forearm.far",
+          "matrixSheetToDesign": [
+            0.2025,
+            0.2646,
+            -0.2624,
+            0.1986,
+            -35.9851,
+            -103.9456
+          ]
+        },
+        {
+          "slot": "thigh.near",
+          "matrixSheetToDesign": [
+            0.3013,
+            0.1413,
+            -0.1423,
+            0.2946,
+            -182.3754,
+            -55.5805
+          ]
+        },
+        {
+          "slot": "shin.near",
+          "matrixSheetToDesign": [
+            0.3317,
+            -0.0327,
+            0.026,
+            0.2788,
+            -289.6751,
+            96.8134
+          ]
+        },
+        {
+          "slot": "boot.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -358.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "smock",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -62.28,
+            -255.8667
+          ]
+        },
+        {
+          "slot": "head",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            11.0733,
+            -2.36
+          ]
+        },
+        {
+          "slot": "crop-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -138.1667,
+            -107.98
+          ]
+        },
+        {
+          "slot": "upper-arm.near",
+          "matrixSheetToDesign": [
+            0.3241,
+            0.078,
+            -0.0762,
+            0.316,
+            -66.7359,
+            -2.8917
+          ]
+        },
+        {
+          "slot": "forearm.near",
+          "matrixSheetToDesign": [
+            0.3292,
+            -0.0529,
+            0.0543,
+            0.3314,
+            -146.5533,
+            62.7232
+          ]
+        },
+        {
+          "slot": "pick",
+          "matrixSheetToDesign": [
+            0.2763,
+            0.1864,
+            -0.1864,
+            0.2763,
+            -5.7037,
+            -430.1837
+          ]
+        },
+        {
+          "slot": "hand-grip.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -53.3803,
+            -14.8591
+          ]
+        },
+        {
+          "slot": "hand-grip.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.8,
+            -11.0
+          ]
+        }
+      ]
+    },
+    {
+      "tree": "snowTree",
+      "skin": "honey",
+      "hair": "flax",
+      "gear": "bow",
+      "make": "iron",
+      "layers": [
+        {
+          "slot": "plait-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -362.9467,
+            -147.16
+          ]
+        },
+        {
+          "slot": "thigh.far",
+          "matrixSheetToDesign": [
+            0.329,
+            0.0426,
+            -0.0507,
+            0.3123,
+            -196.0648,
+            18.8879
+          ]
+        },
+        {
+          "slot": "shin.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0041,
+            -0.0049,
+            0.2782,
+            -273.5338,
+            60.7538
+          ]
+        },
+        {
+          "slot": "boot.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -343.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "upper-arm.far",
+          "matrixSheetToDesign": [
+            0.0742,
+            -0.325,
+            0.3124,
+            0.0716,
+            12.5255,
+            144.2519
+          ]
+        },
+        {
+          "slot": "forearm.far",
+          "matrixSheetToDesign": [
+            0.3274,
+            -0.0617,
+            0.0592,
+            0.3237,
+            -114.9768,
+            57.7748
+          ]
+        },
+        {
+          "slot": "thigh.near",
+          "matrixSheetToDesign": [
+            0.3013,
+            0.1413,
+            -0.1423,
+            0.2946,
+            -182.3754,
+            -55.5805
+          ]
+        },
+        {
+          "slot": "shin.near",
+          "matrixSheetToDesign": [
+            0.3317,
+            -0.0327,
+            0.026,
+            0.2788,
+            -289.6751,
+            96.8134
+          ]
+        },
+        {
+          "slot": "boot.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -358.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "dress",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -135.0933,
+            -252.1
+          ]
+        },
+        {
+          "slot": "head",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            11.0733,
+            -2.36
+          ]
+        },
+        {
+          "slot": "plait-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -283.5,
+            -157.34
+          ]
+        },
+        {
+          "slot": "upper-arm.near",
+          "matrixSheetToDesign": [
+            0.333,
+            -0.0147,
+            0.0141,
+            0.3247,
+            -74.2359,
+            27.7024
+          ]
+        },
+        {
+          "slot": "forearm.near",
+          "matrixSheetToDesign": [
+            -0.1277,
+            -0.308,
+            0.3098,
+            -0.1296,
+            91.184,
+            226.4583
+          ]
+        },
+        {
+          "slot": "bow",
+          "matrixSheetToDesign": [
+            0.3045,
+            -0.1356,
+            0.1356,
+            0.3045,
+            -349.9231,
+            -250.7548
+          ]
+        },
+        {
+          "slot": "hand-grip.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -35.8,
+            -21.5
+          ]
+        },
+        {
+          "slot": "hand-grip.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -57.8,
+            -27.5
+          ]
+        }
+      ]
+    },
+    {
+      "tree": "deadSnag",
+      "skin": "copper",
+      "hair": "silver",
+      "gear": "sword",
+      "make": "iron",
+      "layers": [
+        {
+          "slot": "wave-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.7167,
+            -205.5833
+          ]
+        },
+        {
+          "slot": "full-beard-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -212.0267,
+            -226.0267
+          ]
+        },
+        {
+          "slot": "thigh.far",
+          "matrixSheetToDesign": [
+            0.329,
+            0.0426,
+            -0.0507,
+            0.3123,
+            -196.0648,
+            18.8879
+          ]
+        },
+        {
+          "slot": "shin.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0041,
+            -0.0049,
+            0.2782,
+            -273.5338,
+            60.7538
+          ]
+        },
+        {
+          "slot": "boot.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -343.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "upper-arm.far",
+          "matrixSheetToDesign": [
+            0.3299,
+            -0.0477,
+            0.0456,
+            0.3172,
+            -59.7658,
+            39.1245
+          ]
+        },
+        {
+          "slot": "forearm.far",
+          "matrixSheetToDesign": [
+            0.3265,
+            0.0664,
+            -0.0673,
+            0.3221,
+            -118.4767,
+            -1.4639
+          ]
+        },
+        {
+          "slot": "hand-grip.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -50.8,
+            -10.5
+          ]
+        },
+        {
+          "slot": "thigh.near",
+          "matrixSheetToDesign": [
+            0.3013,
+            0.1413,
+            -0.1423,
+            0.2946,
+            -182.3754,
+            -55.5805
+          ]
+        },
+        {
+          "slot": "shin.near",
+          "matrixSheetToDesign": [
+            0.3317,
+            -0.0327,
+            0.026,
+            0.2788,
+            -289.6751,
+            96.8134
+          ]
+        },
+        {
+          "slot": "boot.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -358.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "under-tunic",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -207.6933,
+            -256.9
+          ]
+        },
+        {
+          "slot": "mail",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -352.8,
+            -22.6
+          ]
+        },
+        {
+          "slot": "cape",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -355.6667,
+            -260.72
+          ]
+        },
+        {
+          "slot": "head",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            11.0733,
+            -2.36
+          ]
+        },
+        {
+          "slot": "wave-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            7.0833,
+            -207.3133
+          ]
+        },
+        {
+          "slot": "full-beard-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -137.3467,
+            -225.52
+          ]
+        },
+        {
+          "slot": "helmet",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -279.22,
+            -62.0333
+          ]
+        },
+        {
+          "slot": "shield",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -122.3111,
+            -307.4072
+          ]
+        },
+        {
+          "slot": "upper-arm.near",
+          "matrixSheetToDesign": [
+            0.3241,
+            0.078,
+            -0.0762,
+            0.316,
+            -66.7359,
+            -2.8917
+          ]
+        },
+        {
+          "slot": "forearm.near",
+          "matrixSheetToDesign": [
+            0.3292,
+            -0.0529,
+            0.0543,
+            0.3314,
+            -146.5533,
+            62.7232
+          ]
+        },
+        {
+          "slot": "sword",
+          "matrixSheetToDesign": [
+            0.3068,
+            0.1302,
+            -0.1302,
+            0.3068,
+            135.1958,
+            -397.6179
+          ]
+        },
+        {
+          "slot": "hand-grip.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.8,
+            -11.0
+          ]
+        }
+      ]
+    },
+    {
+      "tree": "greenFir",
+      "skin": "copper",
+      "hair": "chestnut",
+      "gear": "load",
+      "make": "iron",
+      "layers": [
+        {
+          "slot": "load",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -80.6667,
+            -316.6667
+          ]
+        },
+        {
+          "slot": "tie-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.7,
+            -154.4333
+          ]
+        },
+        {
+          "slot": "thigh.far",
+          "matrixSheetToDesign": [
+            0.329,
+            0.0426,
+            -0.0507,
+            0.3123,
+            -196.0648,
+            18.8879
+          ]
+        },
+        {
+          "slot": "shin.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0041,
+            -0.0049,
+            0.2782,
+            -273.5338,
+            60.7538
+          ]
+        },
+        {
+          "slot": "boot.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -343.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "upper-arm.far",
+          "matrixSheetToDesign": [
+            0.3299,
+            -0.0477,
+            0.0456,
+            0.3172,
+            -59.7658,
+            39.1245
+          ]
+        },
+        {
+          "slot": "forearm.far",
+          "matrixSheetToDesign": [
+            0.3265,
+            0.0664,
+            -0.0673,
+            0.3221,
+            -118.4767,
+            -1.4639
+          ]
+        },
+        {
+          "slot": "hand-open.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            22.1667,
+            -10.3767
+          ]
+        },
+        {
+          "slot": "thigh.near",
+          "matrixSheetToDesign": [
+            0.3013,
+            0.1413,
+            -0.1423,
+            0.2946,
+            -182.3754,
+            -55.5805
+          ]
+        },
+        {
+          "slot": "shin.near",
+          "matrixSheetToDesign": [
+            0.3317,
+            -0.0327,
+            0.026,
+            0.2788,
+            -289.6751,
+            96.8134
+          ]
+        },
+        {
+          "slot": "boot.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -358.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "apron",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -280.1333,
+            -254.7333
+          ]
+        },
+        {
+          "slot": "head",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            11.0733,
+            -2.36
+          ]
+        },
+        {
+          "slot": "tie-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            7.1667,
+            -157.34
+          ]
+        },
+        {
+          "slot": "upper-arm.near",
+          "matrixSheetToDesign": [
+            0.3241,
+            0.078,
+            -0.0762,
+            0.316,
+            -66.7359,
+            -2.8917
+          ]
+        },
+        {
+          "slot": "forearm.near",
+          "matrixSheetToDesign": [
+            0.3292,
+            -0.0529,
+            0.0543,
+            0.3314,
+            -146.5533,
+            62.7232
+          ]
+        },
+        {
+          "slot": "hand-open.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            6.1667,
+            -10.8767
+          ]
+        }
+      ]
+    },
+    {
+      "tree": "deadSnag",
+      "skin": "fair",
+      "hair": "silver",
+      "gear": "maul",
+      "make": "iron",
+      "layers": [
+        {
+          "slot": "elder-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -212.1967,
+            -194.0733
+          ]
+        },
+        {
+          "slot": "moustache-back",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -355.45,
+            -230.2
+          ]
+        },
+        {
+          "slot": "thigh.far",
+          "matrixSheetToDesign": [
+            0.329,
+            0.0426,
+            -0.0507,
+            0.3123,
+            -196.0648,
+            18.8879
+          ]
+        },
+        {
+          "slot": "shin.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0041,
+            -0.0049,
+            0.2782,
+            -273.5338,
+            60.7538
+          ]
+        },
+        {
+          "slot": "boot.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -343.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "upper-arm.far",
+          "matrixSheetToDesign": [
+            0.2212,
+            -0.2494,
+            0.2396,
+            0.2128,
+            -33.0431,
+            111.8885
+          ]
+        },
+        {
+          "slot": "forearm.far",
+          "matrixSheetToDesign": [
+            0.2212,
+            0.2492,
+            -0.2473,
+            0.2171,
+            -43.6778,
+            -99.2965
+          ]
+        },
+        {
+          "slot": "thigh.near",
+          "matrixSheetToDesign": [
+            0.3013,
+            0.1413,
+            -0.1423,
+            0.2946,
+            -182.3754,
+            -55.5805
+          ]
+        },
+        {
+          "slot": "shin.near",
+          "matrixSheetToDesign": [
+            0.3317,
+            -0.0327,
+            0.026,
+            0.2788,
+            -289.6751,
+            96.8134
+          ]
+        },
+        {
+          "slot": "boot.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -358.65,
+            68.2333
+          ]
+        },
+        {
+          "slot": "smock",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -62.28,
+            -255.8667
+          ]
+        },
+        {
+          "slot": "head",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            11.0733,
+            -2.36
+          ]
+        },
+        {
+          "slot": "elder-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -141.7067,
+            -199.0867
+          ]
+        },
+        {
+          "slot": "moustache-front",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -281.6167,
+            -229.7333
+          ]
+        },
+        {
+          "slot": "cap",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -206.39,
+            -61.2067
+          ]
+        },
+        {
+          "slot": "upper-arm.near",
+          "matrixSheetToDesign": [
+            0.3241,
+            0.078,
+            -0.0762,
+            0.316,
+            -66.7359,
+            -2.8917
+          ]
+        },
+        {
+          "slot": "forearm.near",
+          "matrixSheetToDesign": [
+            0.3292,
+            -0.0529,
+            0.0543,
+            0.3314,
+            -146.5533,
+            62.7232
+          ]
+        },
+        {
+          "slot": "maul",
+          "matrixSheetToDesign": [
+            0.2763,
+            0.1864,
+            -0.1864,
+            0.2763,
+            -17.889,
+            -536.1065
+          ]
+        },
+        {
+          "slot": "hand-grip.far",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -49.487,
+            -17.0672
+          ]
+        },
+        {
+          "slot": "hand-grip.near",
+          "matrixSheetToDesign": [
+            0.3333,
+            0.0,
+            0.0,
+            0.3333,
+            -66.8,
+            -11.0
+          ]
+        }
+      ]
+    }
+  ]
+}

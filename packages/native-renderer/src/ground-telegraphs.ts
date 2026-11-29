@@ -2,35 +2,17 @@
 import { siegeRules } from '../../engine/src/dungeon-siege';
 import { monsterEntrance } from '../../engine/src/town-monsters';
 import { distance, project, unproject, type Point } from '../../engine/src/geometry';
-import { boxAt, DepthSlot, type Extent } from './combat-depth';
 import { CombatCue, type CombatEvent } from '../../engine/src/combat-events';
 import type { Town } from '../../engine/src/town';
 import { SceneNode, ShapeNode, type Rgb } from './paint';
-import {
-  skillOfCue,
-  appendArc,
-  appendCloud,
-  appendRock,
-  appendShard,
-  cuesOf,
-  ease,
-  extentOf,
-  groundRadii,
-  jitter,
-  onView,
-  piece,
-  posePiece,
-  tone,
-  unit,
-  type Piece,
-} from './combat-paint';
+import { appendArc, cuesOf, ease, groundRadii, jitter, onView, tone, unit } from './combat-paint';
+import { burstAt } from './particles/particle-emitters';
+import { toneOf } from './particles/particle-tones';
 import type { WorldRendererState } from './world-renderer-state';
 
 export enum MarkKind {
   /** A monster's telegraphed blow: the one reserved danger colour. */
   Danger,
-  /** The Mage's Rune Burst. */
-  Rune,
 }
 export interface Mark {
   kind: MarkKind;
@@ -44,20 +26,10 @@ export interface Mark {
   node: SceneNode;
   fill: ShapeNode;
 }
-export interface Burst {
-  at: number;
-  center: Point;
-  /** Rocks and shards stand up from the ground: one depth-sorted node per sector of the circle. */
-  sectors: { slot: DepthSlot; pieces: Piece[]; foot: { x: number; y: number }; extent: Extent }[];
-  pieces: Piece[];
-  life: number;
-}
-const sectorCount = 6;
 interface MarkState {
   town: Town;
   next: bigint;
   marks: Mark[];
-  bursts: Burst[];
   summoning: ShapeNode | null;
 }
 const maxMarks = 12;
@@ -65,19 +37,15 @@ const maxMarks = 12;
 const linger = 0.35;
 const states = new WeakMap<WorldRendererState, MarkState>();
 
-export function telegraphsOf(s: WorldRendererState): { marks: readonly Mark[]; bursts: readonly Burst[] } {
-  const state = states.get(s);
-  return { marks: state?.marks ?? [], bursts: state?.bursts ?? [] };
+export function telegraphsOf(s: WorldRendererState): { marks: readonly Mark[] } {
+  return { marks: states.get(s)?.marks ?? [] };
 }
 /** How far a mark has filled, 0..1. */
 export const markProgress = (mark: Mark, now: number) => unit((now - mark.at) / mark.duration);
 
-function colorOf(kind: MarkKind): Rgb {
-  return kind === MarkKind.Danger ? tone.rust : tone.teal;
-}
 function mark(kind: MarkKind, event: CombatEvent, duration: number): Mark {
   const { rx, ry } = groundRadii(event.radius),
-    color = colorOf(kind),
+    color = tone.rust,
     node = new SceneNode(),
     area = new ShapeNode().appendCircle(0, 0, rx, ry).fill(...color, 60),
     fill = new ShapeNode().appendCircle(0, 0, rx, ry).fill(...color, 105),
@@ -108,111 +76,46 @@ function mark(kind: MarkKind, event: CombatEvent, duration: number): Mark {
     fill,
   };
 }
-function eruption(kind: MarkKind, center: Point, radius: number, at: number, seed: number): Burst {
+/**
+ * The ground breaking where an area blow lands: rocks standing up across the circle,
+ * each sorted with the world where it stands, shards thrown out from the middle and dust round the rim. All of it
+ * particles (`particles/particle-recipes.ts`: `erupt`, `shard`, `dust`).
+ */
+function eruption(s: WorldRendererState, town: Town, center: Point, radius: number, at: number, seed: number): void {
   const { rx, ry } = groundRadii(radius),
-    pieces: Piece[] = [],
-    rune = kind === MarkKind.Rune,
-    main: Rgb = rune ? tone.teal : tone.brown,
-    light: Rgb = rune ? tone.sage : tone.sand,
-    count = Math.round(6 + radius * 3);
+    main: Rgb = tone.brown,
+    light: Rgb = tone.sand,
+    count = Math.round(6 + radius * 3),
+    c = project(center.x, center.y),
+    shape = 'rock',
+    lean = [-0.25, 0.25] as const,
+    small = 1;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + jitter(seed, i) * 0.5,
       r = 0.35 + 0.65 * Math.sqrt(jitter(seed, i + 100)),
-      x = Math.cos(a) * rx * r,
-      y = Math.sin(a) * ry * r,
-      size = (rune ? 3 : 4.5) + jitter(seed, i + 200) * 4,
-      rise = 6 + jitter(seed, i + 300) * 8,
+      foot = unproject(c.x + Math.cos(a) * rx * r, c.y + Math.sin(a) * ry * r),
       delay = r * 0.06 + jitter(seed, i + 400) * 0.04,
-      lean = (jitter(seed, i + 500) - 0.5) * 0.5,
-      shape = (color: Rgb, k: number) =>
-        rune
-          ? appendShard(new ShapeNode().fill(...color), size * k, seed + i)
-          : appendRock(new ShapeNode().fill(...color), size * k, seed + i);
-    pieces.push(
-      piece(shape(tone.ink, 1.1), {
-        x,
-        y,
-        vy: -rise,
-        fall: rise * 1.1,
-        angle: rune ? -Math.PI / 2 + lean : lean,
-        delay,
-        life: 0.7,
-        end: 0.5,
-      }),
-      piece(shape(i % 4 ? main : light, 0.85), {
-        x: x - 0.5,
-        y: y - 0.6,
-        vy: -rise,
-        fall: rise * 1.1,
-        angle: rune ? -Math.PI / 2 + lean : lean,
-        delay: delay + 0.01,
-        life: 0.68,
-        end: 0.5,
-      }),
-    );
+      change = { shape, angle: lean } as const;
+    burstAt(s, town, 'erupt-under', { foot, seed: seed + i, at: at + delay, change: { ...change, size: [4.95 * small, 9.35 * small] } });
+    burstAt(s, town, 'erupt', {
+      foot, dx: -0.5, dy: -0.6, seed: seed + i, at: at + delay, tones: [toneOf(i % 4 ? main : light)],
+      change: { ...change, size: [3.8 * small, 7.2 * small] },
+    });
   }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + jitter(seed, i + 600);
-    pieces.push(
-      piece(appendShard(new ShapeNode().fill(...(i % 2 ? tone.ochre : light)), 2.4, seed + i + 700), {
-        x: Math.cos(a) * rx * 0.3,
-        y: Math.sin(a) * ry * 0.3 - 4,
-        vx: Math.cos(a) * rx * 0.8,
-        vy: Math.sin(a) * ry * 0.8 - 10,
-        fall: 14,
-        angle: a,
-        spin: 4,
-        delay: 0.04,
-        life: 0.55,
-        end: 0.4,
-      }),
-    );
-  }
-  // Small scalloped dust puffs round the rim: a dark one with a lighter one riding on it.
+  burstAt(s, town, 'shard', {
+    foot: center, dy: -4, seed: seed + 700, at, tones: [toneOf(light), toneOf(tone.ochre)],
+    change: { count: 6, even: true, ring: rx * 0.3, speed: rx * 0.8, squash: 0.5, rise: -10, gravity: 14, size: 2.4, spin: 4, life: 0.55, end: 0.4, delay: 0.04, stagger: 0, offset: 0 },
+  });
+  // Small dust puffs round the rim: a dark one with a lighter one riding on it.
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.5,
-      x = Math.cos(a) * rx * 0.8,
-      y = Math.sin(a) * ry * 0.8,
-      puff = { vy: -5, delay: 0.06, life: 0.75, end: 1.4, size: 0.7 };
-    pieces.push(
-      piece(appendCloud(new ShapeNode().fill(...main, 190), 9, 5, 3, seed + i), { ...puff, x, y }),
-      piece(appendCloud(new ShapeNode().fill(...light, 200), 6.5, 3.6, 3, seed + i + 9), {
-        ...puff,
-        x: x + 1,
-        y: y - 1.5,
-        delay: 0.08,
-      }),
-    );
+      foot = unproject(c.x + Math.cos(a) * rx * 0.8, c.y + Math.sin(a) * ry * 0.8);
+    burstAt(s, town, 'dust', { foot, seed: seed + i, at: at + 0.06, tones: [toneOf(main, 190)], change: { speed: 5, life: 0.75, end: 1.4, size: 6.3 } });
+    burstAt(s, town, 'dust-light', { foot, dx: 1, dy: -1.5, seed: seed + i + 9, at: at + 0.08, tones: [toneOf(light, 200)], change: { speed: 5, life: 0.75, end: 1.4, size: 4.55, delay: 0 } });
   }
-  const sectors = Array.from({ length: sectorCount }, (_, i) => {
-    const mid = ((i + 0.5) / sectorCount) * Math.PI * 2;
-    return {
-      slot: new DepthSlot(`eruption:${seed}:${at}:${i}`),
-      pieces: [] as Piece[],
-      foot: { x: Math.cos(mid) * rx * 0.6, y: Math.sin(mid) * ry * 0.6 },
-      extent: extentOf([]),
-    };
-  });
-  for (const p of pieces) {
-    const turn = (Math.atan2(p.y / (ry / rx), p.x) + Math.PI * 2) % (Math.PI * 2),
-      sector = sectors[Math.min(sectorCount - 1, Math.floor((turn / (Math.PI * 2)) * sectorCount))];
-    sector.pieces.push(p);
-    sector.slot.node.add(p.node.opacity(0));
-  }
-  for (const sector of sectors) sector.extent = extentOf(sector.pieces);
-  return {
-    at,
-    center: { ...center },
-    sectors: sectors.filter((sector) => sector.pieces.length),
-    pieces,
-    life: Math.max(...pieces.map((p) => p.delay + p.life)),
-  };
 }
-const dropBurst = (b: Burst) => {
-  for (const sector of b.sectors) sector.slot.detach();
-};
 
-/** Consumes telegraph, slam and Rune Burst cues and poses the marks on the ground layer. */
+/** Consumes telegraph and slam cues and poses the marks on the ground layer. */
 export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void {
   let state = states.get(s);
   const layer = s.combatGround;
@@ -220,9 +123,8 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
     if (state) {
       if (state.summoning) layer.remove(state.summoning);
       for (const item of state.marks) layer.remove(item.node);
-      state.bursts.forEach(dropBurst);
     }
-    state = { town, next: 0n, marks: [], bursts: [], summoning: null };
+    state = { town, next: 0n, marks: [], summoning: null };
     states.set(s, state);
   }
   const now = town.clock();
@@ -257,10 +159,6 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
     if (event.cue === CombatCue.Telegraph && event.radius > 0) {
       if (now - event.at > Math.max(0.1, event.duration) || !onView(s, event.position, 256)) continue;
       state.marks.push(mark(MarkKind.Danger, event, event.duration > 0 ? event.duration : 1.6));
-    } else if (event.cue === CombatCue.Ability && event.radius > 0 && skillOfCue(town, event) === 'burst') {
-      const duration = event.duration > 0 && event.duration <= 3 ? event.duration : 0.8;
-      if (now - event.at > duration || !onView(s, event.position, 256)) continue;
-      state.marks.push(mark(MarkKind.Rune, event, duration));
     } else if (event.cue === CombatCue.Slam) {
       const found = state.marks.find(
         (m) =>
@@ -272,15 +170,7 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
         state.marks = state.marks.filter((m) => m !== found);
       }
       if (now - event.at < 0.4 && onView(s, event.position, 256))
-        state.bursts.push(
-          eruption(
-            MarkKind.Danger,
-            event.position,
-            event.radius || found?.radius || 2,
-            event.at,
-            Number(event.serial % 100000n),
-          ),
-        );
+        eruption(s, town, event.position, event.radius || found?.radius || 2, event.at, Number(event.serial % 100000n));
     }
     while (state.marks.length > maxMarks) layer.remove(state.marks.shift()!.node);
   }
@@ -289,17 +179,13 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
       winding = m.creature >= 0 && (town.creature(m.creature)?.windupUntil ?? -1) >= 0;
     if (winding) m.wound = true;
     // An interrupted wind-up sends no cue: the monster simply stops winding up.
-    const broken = m.kind === MarkKind.Danger && m.wound === true && !winding && age < m.duration;
+    const broken = m.wound === true && !winding && age < m.duration;
     if (broken) {
       layer.remove(m.node);
       return false;
     }
-    if (age < 0 || age > m.duration + (m.kind === MarkKind.Rune ? 0 : linger)) {
+    if (age < 0 || age > m.duration + linger) {
       layer.remove(m.node);
-      if (m.kind === MarkKind.Rune && age >= 0)
-        state!.bursts.push(
-          eruption(MarkKind.Rune, m.center, m.radius, m.at + m.duration, Number(m.at * 1000) | 0),
-        );
       return false;
     }
     if (!layer.children.includes(m.node)) layer.add(m.node);
@@ -309,24 +195,6 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
     m.node.translate(at.x, at.y);
     m.node.opacity(Math.round(255 * fade * (s.currentVisibility.sample(m.center) >= 119 ? 1 : 0.5)));
     m.fill.transform([p, 0, 0, 0, p, 0, 0, 0, 1]);
-    return true;
-  });
-  state.bursts = state.bursts.filter((b) => {
-    const age = now - b.at;
-    if (age < 0 || age >= b.life) {
-      dropBurst(b);
-      return false;
-    }
-    const at = project(b.center.x, b.center.y),
-      seen = s.currentVisibility.sample(b.center) >= 119;
-    for (const p of b.pieces) posePiece(p, age);
-    for (const sector of b.sectors) {
-      const node = sector.slot.node;
-      node.translate(at.x, at.y);
-      // Kept in the world's order for the whole eruption: joining or leaving it re-sorts the world.
-      node.opacity(seen ? 255 : 0);
-      sector.slot.place(s, unproject(at.x + sector.foot.x, at.y + sector.foot.y), boxAt(at.x, at.y, sector.extent));
-    }
     return true;
   });
 }

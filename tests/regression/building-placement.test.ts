@@ -19,7 +19,7 @@ function unsettledTown(): Town {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Test cave', kind: DungeonKind.Cave, origin: point(16, 16), discovered: true }];
   map.reveal(20, 20, 100);
-  return new Town(map, 40, false);
+  return new Town(map, 40);
 }
 function settlement(): Town {
   const town = unsettledTown();
@@ -77,12 +77,11 @@ describe('placing a building', () => {
     const plot = town.placed.at(-1)!.footprint();
     for (const { x, y } of piles)
       expect(deposit(map, x, y)).toBe(!plot.contains(rockPosition(x, y)));
-    const loaded = decodeTown(encodeTown(town), m => new Town(m, 40, false, true));
+    const loaded = decodeTown(encodeTown(town), m => new Town(m, 40, true));
     loaded.completeConstruction();
     for (let day = 0; day < 60; ++day) { loaded.days = day; loaded.regrow(); }
     expect(deposit(loaded.map(), first.x, first.y)).toBe(false);
     expect(loaded.placed.at(-1)!.built()).toBe(true);
-    expect(loaded.canPlantField([point(8, 8), point(10, 8), point(10, 10), point(8, 10)]).reason).toBe('Not arable');
     loaded.map().layer(Layer.Ridge).fill(0.2);
     expect(loaded.canPlace(Structure.Tent, point(30, 28), 0).reason).toBe('Mountains');
   });

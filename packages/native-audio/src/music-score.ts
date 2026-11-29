@@ -311,9 +311,6 @@ export class Score {
   piece(): number {
     return this.current;
   }
-  static pieceName(index: number): string {
-    return pieces[index]?.name ?? '';
-  }
   static warlike(index: number): boolean {
     return pieces[index]?.war ?? false;
   }

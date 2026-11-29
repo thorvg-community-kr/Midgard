@@ -2,15 +2,10 @@ import type { Phrases } from '../phrases';
 
 // The stat table draws labels and values separately. Notices and tooltips read the same pair as one phrase.
 const gearLabels: Phrases = {
-  'Felling efficiency': '벌목 효율', 'Mining efficiency': '채굴 효율', 'Building efficiency': '건설 효율',
-  'Crafting efficiency': '제작 효율', 'Farming efficiency': '농사 효율', 'Watering efficiency': '물주기 효율',
-  'Sawing efficiency': '제재 효율', 'Digging efficiency': '땅파기 효율', 'Reaping efficiency': '수확 효율',
-  'STR': '힘', 'DEX': '기량', 'INT': '지능',
-  'STR scaling': '힘 보정 계수', 'DEX scaling': '기량 보정 계수', 'INT scaling': '지능 보정 계수',
-  'Melee attack': '근접 공격 보너스', 'Ranged attack': '원거리 공격 보너스', 'Attack as a weapon': '도구 공격 보너스',
+'STR': '힘', 'DEX': '기량', 'INT': '지능',
+'Ranged attack': '원거리 공격 보너스', 'Attack as a weapon': '도구 공격 보너스',
   'Reach': '사거리', 'Defence': '방어력', 'Shield block': '방패 막기', 'Carry': '운반량',
-  'Walking speed': '이동 속도', 'Snow footing': '눈길 이동', 'Hunt yield': '사냥 수확',
-  'Attack if equipped': '장착 시 총공격력', 'Attack with tool in pack': '소지 시 총공격력',
+  'Walking speed': '이동 속도','Attack if equipped': '장착 시 총공격력', 'Attack with tool in pack': '소지 시 총공격력',
 };
 
 export const catalogPhrases: Phrases = {
@@ -60,21 +55,13 @@ export const catalogPhrases: Phrases = {
   'Tending the fallen': '쓰러진 동료 돌보는 중',
 
   // Conditions
-  'Hungry': '배고픔',
-  'Starving': '굶주림',
   'Exhausted': '탈진',
   'Thirsty': '목마름',
   'Cold': '추위',
-  'Soaked': '비에 젖음',
-  'Snowed on': '눈을 맞음',
-  'Slept outside': '노숙함',
   'No home': '집 없음',
   'Unpaid': '임금 미지급',
-  'Short of coin': '돈이 부족함',
   'No bed at an inn': '여관에 빈 침대 없음',
-  'Enjoyed the tavern': '선술집에서 즐거웠음',
   'Wounded': '부상',
-  'Breaking down': '무너지기 직전',
   'Content': '만족',
 
   // Animals
@@ -144,10 +131,6 @@ export const catalogPhrases: Phrases = {
   'The Tideworn Hall': '파도에 닳은 전당',
 
   // Faiths and goal branches
-  'Order of the Dawn': '새벽의 교단',
-  'Grove Mother': '숲의 어머니',
-  'Forge Father': '대장간의 아버지',
-  'Wild Moon': '야생의 달',
   'Founding': '개척',
   'Trade': '교역',
   'Arms': '무구',
@@ -157,12 +140,6 @@ export const catalogPhrases: Phrases = {
   // Founders
   'Askr': '아스크',
   'Embla': '엠블라',
-  'A tree on the shore, given breath by Odin': '바닷가의 나무, 오딘이 숨을 불어넣음',
-  'An ash on the shore, given breath by Odin': '바닷가의 나무, 오딘이 숨을 불어넣음',
-  "Born under Ymir's left arm": '바닷가의 나무, 오딘이 숨을 불어넣음',
-  'A tree on the shore, woken beside Askr': '바닷가의 나무, 아스크 곁에서 깨어남',
-  'An elm on the shore, woken beside Askr': '바닷가의 나무, 아스크 곁에서 깨어남',
-  "Woke under Ymir's arm beside Askr": '바닷가의 나무, 아스크 곁에서 깨어남',
 
   // Resources and item names
   'Wood': '목재',
@@ -193,8 +170,6 @@ export const catalogPhrases: Phrases = {
   '{0} planks': '판자 {0}',
   '{0} cut stone': '다듬은 돌 {0}',
   '{0} bones': '뼈 {0}',
-  'Remains gathered from hunts and defeated monsters. Offered to Odin, who gives breath to a new settler.':
-    '사냥과 쓰러뜨린 몬스터에게서 모은 유해입니다. 오딘에게 바치면 새 정착민에게 숨을 불어넣습니다.',
   'Wooden axe': '나무 도끼',
   'Wooden pick': '나무 곡괭이',
   'Wooden mallet': '나무 망치',
@@ -241,21 +216,10 @@ export const catalogPhrases: Phrases = {
   'Iron shovel': '철 삽',
   'Iron sickle': '철 낫',
   'Iron spear': '철 창',
-
-  // Item descriptions, categories, slots and work kinds
-  'Improves {0}; can serve as a melee weapon.': '{0} 효율 향상. 근접 무기로도 쓸 수 있습니다.',
-  "Made at a workbench. Improves {0}, though less than the smith's tools.":
-    '작업대에서 만듭니다. {0} 효율이 오르지만 대장간 도구보다는 덜합니다.',
-  "Made at a workbench. Hits harder than fists, though less than the smith's weapons.":
-    '작업대에서 만듭니다. 맨주먹보다 세게 치지만 대장간 무기보다는 약합니다.',
-  'Made by the smith: hits harder than anything from the workbench.':
-    '대장간에서 만듭니다: 작업대에서 만든 어떤 것보다 세게 칩니다.',
   'Worn armor that takes part of every blow.': '입고 있으면 모든 공격의 일부를 막아 주는 방어구입니다.',
   ...gearLabels,
   ...Object.fromEntries(Object.entries(gearLabels).map(([key, label]) => [`${key} {0}`, `${label} {0}`])),
   'Block +{0}': `${gearLabels['Shield block']} +{0}`,
-  'Quantity': '수량',
-  'Vitality +{0}': '활력 +{0}',
   'Felling speed {0}': '벌목 속도 {0}',
   'Mining speed {0}': '채굴 속도 {0}',
   'Building speed {0}': '건설 속도 {0}',
@@ -293,7 +257,6 @@ export const catalogPhrases: Phrases = {
   'An iron cap for the head.': '머리에 쓰는 철 모자입니다.',
   'Boots with supple hide soles.': '유연한 가죽 밑창을 댄 장화입니다.',
   'Boots with frostwood soles for snowy ground.': '눈 덮인 땅을 위해 서리목 밑창을 댄 장화입니다.',
-  'A wooden sword, club, spear, bow or staff raises attack, and a shield in the free hand blocks blows. Make one at the smithy.': '나무 검, 몽둥이, 창, 활, 지팡이는 공격력을 올리고, 빈손에 든 방패는 공격을 막습니다. 대장간에서 하나 만드세요.',
   'wooden axe': '나무 도끼',
   'wooden pick': '나무 곡괭이',
   'wooden mallet': '나무 망치',
@@ -308,8 +271,6 @@ export const catalogPhrases: Phrases = {
   'wooden club': '나무 몽둥이',
   'short bow': '짧은 활',
   'wooden spear': '나무 창',
-  "Made at a workbench with a stone head. Improves {0}: better than wood, short of the smith's iron.":
-    '작업대에서 돌 날을 달아 만듭니다. {0} 효율이 나무보다 높지만 대장간의 철에는 못 미칩니다.',
   'Building and crafting': '건설과 제작',
   'Farming': '농사',
   'Watering': '물주기',
@@ -381,47 +342,18 @@ export const catalogPhrases: Phrases = {
   'Arms & defence': '무구와 방어',
 
   // Skill descriptions
-  "Draw nearby enemies to the warrior.": "주변 적을 도발합니다.",
-  "Strike one enemy with a heavy blow.": "적 하나를 세게 칩니다.",
-  "Interrupt an enemy with a shot.": "화살로 적의 공격을 끊습니다.",
-  "Loose arrows at one enemy.": "적 하나에게 화살을 퍼붓습니다.",
-  "Strike enemies inside a rune circle.": "룬 안의 적을 공격합니다.",
-  "Slow enemies inside a frost ring.": "고리 안의 적을 둔화시킵니다.",
-  "Heal or revive an ally.": "아군 하나를 치료하거나 일으킵니다.",
-  "Protect and heal nearby allies.": "주변 아군을 보호하고 치료합니다.",
-  "Strengthen nearby allies.": "주변 아군을 강화합니다.",
-  "Weaken nearby enemies.": "주변 적을 약화합니다.",
-
-  // Building descriptions
-  'A timber lookout. While someone keeps watch, it shoots raiders and angry monsters that come near.':
-    '나무로 지은 망대입니다. 누군가 망을 보는 동안 가까이 온 습격자와 성난 몬스터를 쏩니다.',
-  'Posts and practice blades. Two residents drill here: each day of drilling brings experience up to level 10 and eases stress.':
-    '말뚝과 연습용 칼이 있는 곳입니다. 정착민 두 명이 이곳에서 훈련하며, 하루 훈련할 때마다 10레벨까지 경험치를 얻고 스트레스가 줄어듭니다.',
   "Remembers the fallen.": "쓰러진 이들을 기리는 돌입니다.",
   "A covered market.": "지붕을 얹은 시장입니다.",
   "A canvas shelter.": "천으로 지은 거처입니다.",
-  'A grand hall for residents to take their one-time professional oath.':
-    '정착민이 단 한 번의 직업 서약을 하는 웅장한 회관입니다.',
-  'A hall of professional oaths. Residents visit to train once as a Warrior, Ranger, Mage, Cleric or Bard. Eight trained residents make it a guild hall.':
-    '직업 서약의 전당입니다. 정착민이 찾아와 전사, 순찰자, 마법사, 성직자, 음유시인 중 하나로 한 번 훈련합니다. 훈련받은 정착민이 8명이 되면 길드 회관이 됩니다.',
   "A place of worship.": "기도를 올리는 곳입니다.",
-  'Ale, songs and dice. Settlers and guests shed their stress here; guests pay.':
-    '맥주와 노래, 주사위가 있는 곳입니다. 정착민과 손님이 스트레스를 풀며, 손님은 값을 치릅니다.',
   "A house with its own tower.": "탑이 딸린 저택입니다.",
   "A gateway for travellers.": "여행자들이 오가는 관문입니다.",
   "Lights the road.": "길을 밝힙니다.",
   "Shelter for the first settlers.": "첫 정착민들의 보금자리입니다.",
   "A timber home.": "통나무집입니다.",
   "Caravans trade here.": "상단이 찾아오는 시장입니다.",
-  'Draws mana from the ley lines.': '지맥에서 마나를 끌어옵니다.',
   "Draw fresh water.": "물을 긷습니다.",
   "Grow grain in nearby fields.": "주변 밭에서 곡식을 기릅니다.",
-  'Forges blades: staffed, residents and guards strike harder, and adventurers buy here.':
-    '칼날을 벼립니다. 일꾼이 있으면 정착민과 경비가 더 강하게 공격하고, 모험가가 이곳에서 물건을 삽니다.',
-  'Mail and shields: staffed, monsters wound your people less, and adventurers buy here.':
-    '사슬 갑옷과 방패를 만듭니다. 일꾼이 있으면 몬스터에게 입는 피해가 줄고, 모험가가 이곳에서 물건을 삽니다.',
-  'Offer water, bones, gold, food and stone at the altar to shape a new resident.':
-    '제단에 물, 뼈, 골드, 식량, 석재를 바쳐 새 정착민을 빚습니다.',
   "Treat the wounded.": "부상자를 치료합니다.",
   "Store settlement supplies.": "마을의 물자를 보관합니다.",
   "Quarry nearby stone.": "주변의 돌을 캡니다.",
@@ -450,8 +382,6 @@ export const catalogPhrases: Phrases = {
   'Under construction': '건설 중',
   'Road complete': '길 완성됨',
   'Field planted': '밭을 일굼',
-  'Farmhouse built': '농가 완공',
-  'Farm laid out': '농장을 일굼',
   '{0} / {1} raids beaten off': '물리친 습격 {0} / {1}',
   '{0} / {1} guardians slain': '처치한 수호자 {0} / {1}',
   '{0} / {1} parties led': '이끈 파티 {0} / {1}',
@@ -475,166 +405,51 @@ export const catalogPhrases: Phrases = {
 
   // Settlement goals
   'Found a camp': '캠프 세우기',
-  'Mark a camp on explored ground. Settlers gather and deliver 12 wood to build it.':
-    '탐험한 땅에 캠프 자리를 정하세요. 정착민이 목재 12개를 모아 캠프를 짓습니다.',
   'Craft a wooden tool': '나무 도구 만들기',
-  'A tool in the pack makes its work faster: an axe fells, a pick mines, a mallet builds, a hoe farms and a shovel tills and lays roads. Craft any one at the workbench.':
-    '짐에 든 도구는 그 일을 빠르게 합니다. 도끼는 벌목, 곡괭이는 채굴, 망치는 건설, 괭이는 농사, 삽은 밭 일구기와 길 닦기를 돕습니다. 작업대에서 아무거나 하나 만드세요.',
   'Craft a first weapon': '첫 무기 만들기',
-  'A wooden sword, club, spear or short bow hits harder than fists. Craft one at the bench.':
-    '나무 검, 몽둥이, 창, 짧은 활은 맨주먹보다 세게 칩니다. 작업대에서 하나를 만드세요.',
   'Build a workbench': '작업대 짓기',
-  'An open bench where residents craft wooden and stone tools and weapons, one at a time. It takes 4 wood.':
-    '정착민이 한 명씩 나무와 돌로 도구와 무기를 만드는 야외 작업대입니다. 목재 4가 듭니다.',
   'Workbench': '작업대',
-  'An open-air bench where residents craft wooden and stone tools and weapons, one at a time.':
-    '정착민이 한 명씩 나무와 돌로 도구와 무기를 만드는 야외 작업대입니다.',
-  'Crafted gear goes straight into a free hand. Give each founder a tool or a weapon of their own.':
-    '만든 장비는 바로 빈 손에 듭니다. 개척자마다 자기 도구나 무기를 하나씩 주세요.',
-  'Needs a guild and 10 residents. Forges iron tools and weapons, far better than wooden ones.':
-    '길드와 정착민 10명이 필요합니다. 나무 장비보다 훨씬 나은 철 도구와 무기를 만듭니다.',
-  "Craft an iron weapon at the weaponsmith from a resident's equipment. Camp-made weapons do not count.":
-    '정착민의 장비 창에서 무기 대장간의 철 무기를 제작하세요. 캠프에서 만든 무기는 세지 않습니다.',
-  'Shelter the founders and make room for the newcomers to come.': '개척자에게 쉴 곳을 주고 앞으로 올 이들의 자리를 마련하세요.',
-  'Establish a timber supply near trees; its workers fell faster with axes in hand.':
-    '나무 가까이에 목재 공급처를 마련하세요. 일꾼이 도끼를 들면 더 빨리 벱니다.',
-  'Needs the altar of Odin and 8 residents. Its healer treats the hurt and closes lasting wounds sooner.':
-    '오딘의 제단과 정착민 8명이 필요합니다. 치료사가 다친 이를 돌보고 오래가는 상처를 더 빨리 아물게 합니다.',
   'Lay a road': '길 놓기',
-  'Hold and draw a road from the camp: residents lay it by hand. Timber and stone yards are raised beside a road.':
-    '캠프에서 길을 눌러 그리세요. 정착민이 맨손으로 길을 놓습니다. 벌목장과 채석장은 길 옆에 짓습니다.',
   'Build an altar': '제단 짓기',
-  "Odin's altar needs 4 stone: builders break grey rock by hand. No rock in sight? Explore for it.":
-    '오딘의 제단에는 돌 4가 필요합니다. 일꾼이 회색 바위를 맨손으로 깹니다. 바위가 보이지 않으면 탐험하세요.',
-  "Pray at Odin's altar with 4 food and a free bed: a new resident joins when the prayer ends.":
-    '식량 4와 빈 침상을 두고 오딘의 제단에서 기도하세요. 기도가 끝나면 새 정착민이 합류합니다.',
-  'Choose a resident to pray at the altar. Offer 4 food and keep a home free; a new resident appears here the next day.':
-    '제단에서 기도할 정착민을 고르세요. 식량 4를 바치고 빈 집을 하나 남겨 두면 다음 날 이곳에 새 정착민이 나타납니다.',
   'Build a lumberyard': '벌목장 짓기',
-  'Establish a timber supply near trees.': '나무 가까이에 목재 공급처를 마련하세요.',
   'Lay out a farm': '농장 일구기',
-  'Pick Farm and drag an area: the farmhouse is raised in its corner and the rest is tilled as its field. It takes 15 wood.':
-    '농장을 고르고 구역을 드래그하세요. 모서리에 농가를 짓고 나머지는 밭이 됩니다. 나무 15가 필요합니다.',
   'Build a well': '우물 짓기',
-  'Supply drinking water, water for the fields and water for livestock.': '정착민이 마시고, 밭과 가축에 쓸 물을 마련하세요.',
   'Build a tent': '천막 짓기',
-  'Provide housing for newcomers.': '새로 오는 이들이 살 집을 마련하세요.',
   'Reach {0} residents': '정착민 {0}명 달성',
-  'Pray at the altar and keep homes and food available for next-day residents.':
-    '제단에서 기도하고, 다음 날 올 정착민을 위해 집과 식량을 준비해 두세요.',
   'Build a quarry': '채석장 짓기',
-  'Establish a supply of stone.': '석재 공급처를 마련하세요.',
   'Build a storehouse': '창고 짓기',
-  'Increase room for delivered resources.': '들여온 자원을 보관할 공간을 늘리세요.',
   'Build a sawmill': '제재소 짓기',
-  'Assign a worker to turn two logs into one plank for advanced construction.':
-    '일꾼을 배치해 통나무 2개를 판자 1개로 만드세요. 고급 건설에 쓰입니다.',
   'Build stoneworks': '석공소 짓기',
-  'Dress two rough stones into one cut stone for advanced construction.':
-    '원석 2개를 다듬은 돌 1개로 가공하세요. 고급 건설에 쓰입니다.',
   'Build a hostel': '여관 짓기',
-  'Earn lodging income from temporary visitors. Guests never become residents.':
-    '잠시 머무는 방문객에게서 숙박 수입을 얻으세요. 손님은 정착민이 되지 않습니다.',
   'Build a tavern': '선술집 짓기',
-  'Give residents somewhere to relax.': '정착민이 쉴 곳을 마련해 주세요.',
-  'Expand housing and supplies for growth.': '성장에 대비해 집과 물자를 늘리세요.',
   'Build a market': '시장 짓기',
-  'Needs a tavern and 6 residents. Let trade support the settlement.': '선술집과 정착민 6명이 필요합니다. 교역으로 정착지를 뒷받침하세요.',
   'Build a guild': '길드 짓기',
-  'Needs a quarry and 6 residents. Choose a resident to take a one-time professional oath at the guild.':
-    '채석장과 정착민 6명이 필요합니다. 길드에서 단 한 번의 직업 서약을 할 정착민을 고르세요.',
-  'Support a larger working population.': '더 많은 일꾼을 부양하세요.',
   'Build a weaponsmith': '무기 대장간 짓기',
-  'Crafted weapons turn a long brawl into a quick kill.': '제작한 무기가 있으면 긴 싸움도 금세 끝납니다.',
-  'Expand the settlement.': '정착지를 넓히세요.',
   'Build an armorer': '갑옷 대장간 짓기',
-  'Protect your fighters.': '싸우는 이들을 보호하세요.',
   'Build a chapel': '예배당 짓기',
-  'Needs an altar and 10 residents. Gives residents a place to pray.':
-    '제단과 정착민 10명이 필요합니다. 정착민에게 기도할 곳이 생깁니다.',
-  'Make room for skilled residents.': '숙련된 정착민이 머물 자리를 마련하세요.',
   'Build a mage tower': '마법탑 짓기',
-  'Needs a chapel. Develops a source of mana.': '예배당이 필요합니다. 마나의 원천을 마련합니다.',
-  'Keep a growing town supplied.': '커지는 마을에 물자가 끊기지 않게 하세요.',
   'Build an apothecary': '약제상 짓기',
-  'Provide treatment for injured residents.': '다친 정착민을 치료할 곳을 마련하세요.',
   'Step through a gate': '관문 넘어가기',
-  "Select a party and right-click a discovered gate to lead it into the world beyond. Kill the floor's guardian and bring the party home.":
-    '파티를 선택하고 발견한 관문을 우클릭해 너머의 세계로 보내세요. 그 층의 수호자를 처치하고 파티를 귀환시키세요.',
-  'Kill the guardian of the third floor beyond one gate. A sealed gate never raids again and pays a great hoard.':
-    '관문 하나 너머의 3층 수호자를 처치하세요. 봉인된 관문에서는 다시 습격이 오지 않으며 큰 보물을 얻습니다.',
-  'Maintain homes, food and water for everyone.': '모두를 위한 집과 식량, 물을 유지하세요.',
   'Build a portal': '포털 짓기',
-  'Needs a mage tower and a guild. Draws more visitors, and for 8 mana pulls a party home from beyond a gate, even mid-fight.':
-    '마법탑과 길드가 필요합니다. 방문객이 늘어나며, 마나 8로 관문 너머의 파티를 전투 중에도 귀환시킵니다.',
-  'Swear a fighter': '싸울 이 서약시키기',
-  'Select the guild and choose a settler to swear a calling. Each calling has one ability: press Q to use it.':
-    '길드를 선택하고 직업을 서약할 정착민을 고르세요. 직업마다 능력이 하나 있으며 Q를 눌러 씁니다.',
   'Build a training yard': '훈련장 짓기',
-  'Needs a guild. Two residents drill there each day and gain experience, though fighting still teaches faster.':
-    '길드가 필요합니다. 정착민 두 명이 매일 훈련하며 경험치를 얻지만, 실전이 더 빨리 가르칩니다.',
   'Beat off a raid': '습격 물리치기',
-  'Raids are warned during the day. Gather your fighters by the camp and kill every raider that comes.':
-    '습격은 낮에 미리 알려집니다. 싸울 이들을 캠프 곁에 모아 몰려오는 습격자를 모두 처치하세요.',
   'Build a watchtower': '망루 짓기',
-  'Needs a training yard and a raid beaten off. A resident keeps watch and shoots raiders who come near.':
-    '훈련장이 있고 습격을 한 번 물리쳐야 합니다. 정착민이 망을 보며 가까이 온 습격자를 쏩니다.',
-  'Needs a training yard and 10 residents. Crafted weapons turn a long brawl into a quick kill.':
-    '훈련장과 정착민 10명이 필요합니다. 제작한 무기가 있으면 긴 싸움도 금세 끝납니다.',
   'Forge a weapon': '무기 벼리기',
-  "Open a resident's equipment and craft a weapon at the weaponsmith. A crafted weapon ends fights far sooner.":
-    '정착민의 장비 창을 열고 무기 대장간에서 무기를 제작하세요. 제작한 무기는 싸움을 훨씬 빨리 끝냅니다.',
-  'Needs a floor cleared beyond a gate. Mail and shields keep your fighters on their feet.':
-    '관문 너머 한 층을 돌파해야 합니다. 사슬 갑옷과 방패가 싸우는 이들을 버티게 합니다.',
-  'Needs a chapel and 12 residents. Its healer treats the hurt and closes lasting wounds sooner.':
-    '예배당과 정착민 12명이 필요합니다. 치료사가 다친 이를 돌보고 오래가는 상처를 더 빨리 아물게 합니다.',
-  'Needs an apothecary. Develops a source of mana.': '약제상이 필요합니다. 마나의 원천을 마련합니다.',
   'Lead a party of three': '세 명의 파티 이끌기',
-  'Select three residents and right-click a discovered gate to lead them into the world beyond.':
-    '정착민 세 명을 선택하고 발견한 관문을 우클릭해 너머의 세계로 이끄세요.',
-  'Slay a floor guardian': '층의 수호자 처치하기',
-  'Fight through to the heart of a floor and kill its guardian. When it winds up a slam, move your party off the marked ground.':
-    '층의 중심까지 싸워 나아가 수호자를 처치하세요. 수호자가 내려치기를 준비하면 표시된 땅에서 파티를 옮기세요.',
   'Revive a downed ally': '쓰러진 동료 일으키기',
-  'A resident at 0 health is downed, not dead. Select an ally and right-click the fallen one to revive them before they bleed out.':
-    '체력이 0이 된 정착민은 죽은 것이 아니라 쓰러진 것입니다. 동료를 선택하고 쓰러진 이를 우클릭해 숨이 끊어지기 전에 일으키세요.',
   'Raise a runestone': '룬석 세우기',
-  'Opens once a guardian is slain or a resident has fallen. Carve the names of the fallen in stone: while it stands, the settlement grieves less.':
-    '수호자를 처치했거나 정착민이 목숨을 잃은 뒤에 열립니다. 쓰러진 이들의 이름을 돌에 새기세요. 룬석이 서 있는 동안 정착지의 슬픔이 줄어듭니다.',
-  'Needs a mage tower, a guild and a sealed gate. Draws more visitors, and for 8 mana pulls a party home from beyond a gate, even mid-fight.':
-    '마법탑과 길드, 봉인한 관문이 필요합니다. 방문객이 늘어나며, 마나 8로 관문 너머의 파티를 전투 중에도 귀환시킵니다.',
-  'Close every gate to the other worlds to make Midgard safe.':
-    '다른 세계로 통하는 모든 관문을 닫아 미드가르드를 안전하게 만드세요.',
-
-  // Raids
-  'Many small tracks circle {0}: a horde will come tonight':
-    '{0} 주변에 작은 발자국이 가득합니다. 오늘 밤 무리가 몰려옵니다',
-  'Heavy tracks lead from {0}: a few great brutes will come tonight':
-    '{0}에서 무거운 발자국이 이어집니다. 오늘 밤 거대한 괴수 몇이 옵니다',
   'Two gates stir at once: raiders will come from both sides tonight':
     '두 관문이 동시에 꿈틀댑니다. 오늘 밤 양쪽에서 습격자가 옵니다',
-  'Fresh tracks lead from {0}: a raid will come tonight':
-    '{0}에서 새 발자국이 이어집니다. 오늘 밤 습격이 옵니다',
-
-  // Offerings
-  'Offering amounts must be whole numbers between 0 and 9999.': '공물의 양은 0에서 9999 사이의 정수여야 합니다.',
-  'Choose an offering from the list.': '목록에서 제물을 고르세요.',
-  'Offer at least 4 resources to call a new life.': '새 생명을 부르려면 자원을 4 이상 바치세요.',
 
   // Control reasons
   'This resident is unavailable.': '이 정착민에게는 명령할 수 없습니다.',
   'Guests take no orders.': '손님에게는 명령할 수 없습니다.',
   'From a neutral settlement.': '중립 정착지 소속입니다.',
-  'Overwhelmed: resting until stress recovers.': '한계에 달함: 스트레스가 풀릴 때까지 쉽니다.',
   'This resident is on an expedition.': '이 정착민은 원정 중입니다.',
   'This building is unavailable.': '이 건물은 사용할 수 없습니다.',
   'This building belongs to a neutral settlement.': '이 건물은 중립 정착지 소속입니다.',
 
   // Notices
-  '{0} is overwhelmed and needs time to rest.': '{0}: 한계에 달해 쉴 시간이 필요합니다.',
-  '{0} feels ready to work again.': '{0}: 다시 일할 준비가 되었습니다.',
-  '{0} has left with supplies to found an independent village.':
-    '{0}: 물자를 챙겨 독립 마을을 세우러 떠났습니다.',
 
   // Character reference names
   'Bald': '민머리',
@@ -658,7 +473,6 @@ export const catalogPhrases: Phrases = {
   'Wild tuft': '뻗친 머리채',
   'Wind swept': '바람에 날린 머리',
   'Flat-lid elf': '납작 눈꺼풀 엘프',
-  'Flat lids / elf': '납작 눈꺼풀 / 엘프',
   'Construction / {0}': '구조 / {0}',
   'Dot study / {0}': '점 습작 / {0}',
   'Dot construction {0}': '점 구조 {0}',
@@ -702,20 +516,11 @@ export const catalogPhrases: Phrases = {
   "reinforced shield": "보강 방패",
   "wooden armor": "나무 갑옷",
   "stone-studded armor": "돌 박은 갑옷",
-  "Made at a workbench fitted for iron. The best tool of its kind; it can serve as a weapon at a pinch.": "철을 다루도록 갖춘 작업대에서 만듭니다. 같은 종류에서 가장 좋은 도구이며, 급할 때는 무기로도 쓸 수 있습니다.",
-  "Forged in iron at the smithy at its highest level: the hardest-hitting of its kind.": "가장 높은 단계의 대장간에서 철로 벼립니다: 같은 종류에서 가장 세게 칩니다.",
   "Build a smithy": "대장간 짓기",
-  "An open bench where residents make tools, one at a time. It takes 4 wood.": "정착민이 도구를 하나씩 만드는 열린 작업대입니다. 목재 4가 듭니다.",
-  "Gather 12 wood and 8 stone. The smithy makes weapons, shields and armor.": "목재 12와 석재 8을 모으세요. 대장간에서 무기, 방패, 갑옷을 만듭니다.",
   "Make a weapon or a shield": "무기나 방패 만들기",
   "Upgrade the workbench": "작업대 업그레이드",
-  "Pay 10 wood and 6 stone at the workbench: a resident works on it, and then it makes stone tools.": "작업대에서 목재 10과 석재 6을 들이세요: 정착민이 손보고 나면 돌 도구를 만듭니다.",
   "Upgrade the smithy": "대장간 업그레이드",
-  "Needs a quarry and 4 residents. Pay 16 wood and 12 stone at the smithy: then it makes stone weapons, a reinforced shield and stone-studded armor.": "채석장과 정착민 4명이 필요합니다. 대장간에서 목재 16과 석재 12를 들이면 돌 무기, 보강 방패, 돌 박은 갑옷을 만듭니다.",
   "Raise the smithy to iron": "대장간을 철 단계로",
-  "Needs a floor cleared beyond a gate and 8 residents. Pay 20 gold, 8 planks and 8 cut stone at the smithy: then it forges iron.": "관문 너머 층 하나를 정리하고 정착민 8명이 있어야 합니다. 대장간에서 골드 20, 판자 8, 다듬은 돌 8을 들이면 철을 벼립니다.",
   "Forge an iron weapon": "철 무기 벼리기",
-  "Make an iron weapon at the smithy, or upgrade a stone one there.": "대장간에서 철 무기를 만들거나 돌 무기를 업그레이드하세요.",
   "Arm a fighter in iron": "전사를 철로 무장하기",
-  "An iron shield, mail armor or an iron helmet keeps a fighter on their feet. Make one at the smithy.": "철 방패, 사슬 갑옷, 철 투구는 전사를 오래 버티게 합니다. 대장간에서 하나 만드세요.",
 };

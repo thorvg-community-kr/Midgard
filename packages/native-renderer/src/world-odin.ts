@@ -5,9 +5,8 @@ import type { Town } from '../../engine/src/town';
 import { treePosition } from '../../engine/src/world-map';
 import * as mining from '../../engine/src/mining';
 import { harvestDuration, harvestSwingPeriod, harvestTiming, hammerTiming, workElapsed } from '../../engine/src/work-timing';
-import { strikePhase } from './action-motion';
-import { odinCasts } from '../../engine/src/odin-skills';
-import { odinIdle, odinLevel, odinRest, odinSpear, odinStoop, odinStride, odinThrow, odinThrust, throwSeconds, type OdinDoll, type OdinPose } from './odin-figure';
+import { swingPhase, swingShown } from './swing-shown';
+import { odinIdle, odinLevel, odinRest, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
 import type { Figure } from './world-renderer-state';
 
 /** How long the spear takes to come down to the trunk and to come back up after the tree gave way. */
@@ -43,13 +42,6 @@ export function odinReach(town: Town, odin: Person): { at: Point; amount: number
   return null;
 }
 const pose: OdinPose = odinRest();
-/** Gungnir's flight while the spear is away from his hand (`spearAway` in the engine), else null. */
-function spearFlight(town: Town): { at: number; to: Point } | null {
-  const casts = odinCasts(town),
-    now = town.clock();
-  for (let i = casts.length - 1; i >= 0; --i) if (casts[i].skill === 'gungnir' && now >= casts[i].at && now < casts[i].ends) return casts[i];
-  return null;
-}
 /** Where a world point `height` above the ground lies from the resting spear hand, in the kit's pixels. */
 function fromHand(foot: Point, facing: number, at: Point, height: number): { reach: number; drop: number } {
   const a = project(foot.x, foot.y),
@@ -72,33 +64,24 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
     foot = person.position,
     p = Object.assign(pose, odinRest());
   let facing = 0;
-  const flight = spearFlight(town),
-    reach = m.lying > 0 || flight ? null : odinReach(town, person),
+  const reach = m.lying > 0 ? null : odinReach(town, person),
     still = !m.striding && !person.inside,
     felling = still && person.activity === Activity.Felling && person.tree >= 0,
     quarrying = still && person.activity === Activity.Mining && person.tree >= 0,
     hammering = still && (person.activity === Activity.Building || person.activity === Activity.Roadwork);
-  doll.spearAway(!!flight);
+  const swing = m.lying > 0 ? null : swingShown(person, now);
   if (m.lying > 0) p.lie = m.lying;
-  else if (flight) {
-    // The spear is away: his hand is empty. Just after the cast it follows through toward the throw.
-    if (now - flight.at < throwSeconds && !m.striding) {
-      const across = flight.to.x - foot.x - (flight.to.y - foot.y);
-      if (Math.abs(across) > 0.0001) facing = across < 0 ? -1 : 1;
-      odinThrow(p, now - flight.at);
-    } else if (m.striding) odinStride(p, figure.stride);
-    else odinIdle(p, m.seconds + person.id);
-  } else if (reach) {
+  else if (reach) {
     const across = reach.at.x - foot.x - (reach.at.y - foot.y);
     if (Math.abs(across) > 0.0001) facing = across < 0 ? -1 : 1;
     const to = fromHand(foot, facing || figure.facing, reach.at, 8);
     odinLevel(p, reach.amount, to.reach, to.drop);
   } else if (m.striding) odinStride(p, figure.stride);
-  else if ((m.fighting || (m.strike && now - m.strike.at < 0.25)) && m.aim && person.ready > now - 0.3) {
-    const pause = person.swingAt >= 0 ? Math.max(0.2, person.ready - person.swingAt) : 1,
-      elapsed = person.swingAt >= 0 ? now - person.swingAt + strikePhase * pause : now - person.ready + pause + strikePhase * pause,
+  else if (swing && m.aim) {
+    // The thrust follows his swing: levelled from its start, the point home on the engine's contact, back by its end.
+    const { phase, contact } = swingPhase(swing, now, m.strike),
       to = fromHand(foot, figure.facing, m.aim, 7);
-    odinThrust(p, (((elapsed % pause) + pause) % pause) / pause, strikePhase, Math.min(to.reach, 520), to.drop);
+    odinThrust(p, phase, contact, Math.min(to.reach, 520), to.drop);
   } else if (felling || quarrying || hammering) {
     // His own work is done with the spear: a jab on the engine's contact.
     const width = town.map().width(),

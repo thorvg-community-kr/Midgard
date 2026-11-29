@@ -2,20 +2,24 @@ import { Structure } from './building-catalog';
 import { distance, point, type Point } from './geometry';
 import { sealable, sealProgress } from './gate-seals';
 import { hash01 } from './numeric';
-import { firstPeopleDeed, firstSproutDeed, isOdin, odinOf } from './odin-identity';
+import { firstSproutDeed, isOdin, odinOf } from './odin-identity';
 import { boughLeafNotice } from './world-tree-bough';
-import { Activity, Calling, Person, Race, Role, TreeWorkKind } from './person';
+import { Activity, Person, Race, Role, TreeWorkKind } from './person';
 import { landRenewal } from './purified-land';
 import { shoreLife } from './shore-life';
-import { giveStartingKit, handOut } from './odin-stock';
-import { SproutKind, isTreeBorn, sproutRules } from './sprout-rules';
+import { enoughMana, spendGiveLife } from './odin-mana';
+import { refreshPerks, settleUnitStats, treeGives } from './odin-perks';
+import { giveBirthGear } from './sprout-gear';
+import { toggledType, typeCalling, unitType, type UnitType } from './unit-types';
+import { isTreeBorn, sproutRules } from './sprout-rules';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { treePosition, type WorldMap } from './world-map';
 import { Layer, Terrain } from './world-types';
+import { sourceGone } from './harvest-trips';
 
 // The tree-born: the many small units Odin makes from trees. Everyone but Odin is one of them in a new game.
-export { SproutKind, sproutRules, sproutStats, type SproutStats } from './sprout-rules';
+export { sproutRules, sproutStats, type SproutStats } from './sprout-rules';
 
 /** The kinds of tree the land grows, as the engine tells them. */
 export enum TreeSpecies {
@@ -25,14 +29,8 @@ export enum TreeSpecies {
   Snag,
 }
 
-/**
- * A game with residents is known by the deed that made its first people (every save from before the tree-born has
- * it, and a town that is given Odin beside its people gets it). A town with Odin and without it is a tree-born
- * game: nothing more is saved.
- */
-export const residentsDeed = firstPeopleDeed;
-export const treeBornGame = (town: TownState | undefined): boolean =>
-  !!town && !!odinOf(town) && !town.told.includes(residentsDeed);
+/** Every game is Odin's and his tree children's; a town without him is a stand-in of a test or a tool. */
+export const treeBornGame = (town: TownState | undefined): boolean => !!town && !!odinOf(town);
 export { firstSproutDeed };
 
 export const isSprout = (p: Person | null | undefined): boolean => !!p && p.race === Race.TreeBorn;
@@ -42,18 +40,10 @@ export const isSprout = (p: Person | null | undefined): boolean => !!p && p.race
  */
 export const sproutStyle = (p: Person): TreeSpecies =>
   Math.max(0, Math.min(TreeSpecies.Snag, Math.trunc(p.loot) || 0)) as TreeSpecies;
-// Leftovers of the jobs by tree, kept for one merge: the other owners' copies still name them. They mean nothing
-// and go once those have merged.
-export const callingOfSprout = (_kind?: SproutKind): Calling => Calling.Settler;
-export const sproutKind = (p: Person): SproutKind | null => (isSprout(p) ? SproutKind.Worker : null);
-export const sproutOfTree = (_species?: TreeSpecies): SproutKind => SproutKind.Worker;
 /** What the player reads for one of them, and for a tree. */
 export const sproutName = (_kind?: number): string => 'Tree child';
-export const treeName = (species: TreeSpecies): string =>
-  ['Green fir', 'Russet fir', 'Snow tree', 'Dead snag'][species];
-/** How many units one tree gives at Odin's level. */
-export const sproutsPerTree = (level: number): number =>
-  Math.min(sproutRules.mostPerTree, 1 + Math.floor((Math.max(1, level) - 1) / sproutRules.levelsPerUnit));
+/** How many units one tree gives: one, and one more for each "One more from each tree" Odin has chosen. */
+export const sproutsPerTree = (town: TownState): number => treeGives(town);
 export const sprouts = (town: TownState): Person[] => town.folk.filter((p) => isSprout(p) && p.health > 0);
 export function sproutCount(town: TownState): number {
   let count = 0;
@@ -91,41 +81,33 @@ export function sproutRoom(town: TownState): number {
 }
 /** How many more tree-born there is room for. */
 export const sproutRoomLeft = (town: TownState): number => Math.max(0, sproutRoom(town) - sproutCount(town));
-/** What a tree child is, apart from its place: no needs, no level, the one plain calling. Also mends a loaded one. */
+/** What a tree child is, apart from its place: no needs, no level, its type's calling. Also mends a loaded one. */
 export function settleSprout(town: TownState, p: Person): void {
   if (!isTreeBorn(p)) return;
-  p.calling = Calling.Settler;
+  p.calling = typeCalling(p.calling);
   p.autoMode = true;
   p.food = p.hydration = 1;
   p.level = 1;
   p.experience = p.purse = p.woundDays = 0;
   p.home = p.bed = -1;
   p.loot = sproutStyle(p);
-  p.stockOf = odinOf(town);
+  settleUnitStats(town, p);
 }
-/** One tree child in the style of `species`, standing at `at`. It holds nothing until its work or the band calls for it. */
-export function makeSprout(town: Town, species: TreeSpecies | SproutKind, at: Point): Person {
-  const p = town.makePerson(Role.Resident, Calling.Settler, at, Race.TreeBorn);
+/** One tree child of `type` in the style of `species`, standing at `at`, holding the gear it is born with (`giveBirthGear`). */
+export function makeSprout(town: Town, species: TreeSpecies, at: Point, type: UnitType = toggledType(town)): Person {
+  const p = town.makePerson(Role.Resident, unitType(type).calling, at, Race.TreeBorn);
   p.name = sproutName();
   p.loot = species;
   settleSprout(town, p);
   town.folk.push(p);
-  handOut(town, p);
+  giveBirthGear(town, p);
   return p;
-}
-/** A new game: Odin alone, with his small wooden kit. */
-export function beginTreeBornGame(town: TownState): void {
-  giveStartingKit(town);
 }
 
 const ease = (from: number, to: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
-/** How much the land lives at a tree's foot: the founding shore's folds and the land a purified place has freed. */
-export function treeLife(map: WorldMap, foot: Point): number {
-  return Math.max(shoreLife(map.camp(), foot.x, foot.y), landRenewal(map.purifiedLand, foot.x, foot.y));
-}
 /** Above this the land lives and its firs are green; below it they are russet. */
 export const livingLand = 0.5;
 /**
@@ -178,9 +160,9 @@ export function givingLife(town: TownState): GivingLife | null {
     progress: giving.since < 0 ? -1 : Math.min(1, (town.time - giving.since) / sproutRules.giveSeconds),
   };
 }
-/** Whether Act on this cell's tree would give it life now: a tree stands there and there is room. */
+/** Whether Act on this cell's tree would give it life now: a tree stands there, there is room and Odin has the mana. */
 export function canGiveLife(town: TownState, cell: number): boolean {
-  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0;
+  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0 && enoughMana(town);
 }
 /** Odin walks up to the tree and holds his spear to it. False when there is no tree, no room or no way. */
 export function beginGiveLife(town: Town, cell: number): boolean {
@@ -210,7 +192,7 @@ export function advanceGiveLife(town: Town): void {
   const { x, y } = cellAt(town.world, giving.cell),
     tile = town.world.at(x, y);
   // Walking away, another order, a fall, or the tree or the room gone: nothing is given.
-  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.odinDirection || tile.trees - 1 !== giving.index || sproutRoomLeft(town) <= 0) {
+  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.odinDirection || tile.trees - 1 !== giving.index || sproutRoomLeft(town) <= 0 || !enoughMana(town)) {
     town.giving = null;
     return;
   }
@@ -231,9 +213,11 @@ export function advanceGiveLife(town: Town): void {
   }
   if (town.time - giving.since < sproutRules.giveSeconds) return;
   town.giving = null;
+  if (!spendGiveLife(town)) return;
   const species = treeSpecies(town.world, x, y, giving.index),
-    units = Math.min(sproutsPerTree(odin.level), sproutRoomLeft(town));
+    units = Math.min(sproutsPerTree(town), sproutRoomLeft(town));
   --tile.trees;
+  sourceGone(town, y * town.world.width() + x);
   for (let i = 0; i < units; ++i) {
     // Round the foot of the tree, the first where it stood.
     const turn = (i / Math.max(1, units)) * Math.PI * 2 + 0.6,
@@ -255,7 +239,7 @@ export function advanceGiveLife(town: Town): void {
     town.told.push(firstSproutDeed);
     town.notify(boughLeafNotice);
   }
-  ++town.changes;
+  town.sceneryChanged(giving.cell);
 }
 
 /** The line that tells a tree has begun to give one more. */
@@ -286,16 +270,16 @@ export function noteMarch(town: TownState, need: number): void {
 }
 
 /**
- * After a load: what is not saved of the tree-born is told again. Each knows Odin's stock again, and a tree given life in the last moments knows its species from the land and its units from Odin's level.
+ * After a load: what is not saved of the tree-born is told again. A tree given life in the last moments knows its species from the land and its units from Odin's level.
  */
 export function restoreSprouts(town: TownState): void {
   for (const p of town.folk) settleSprout(town, p);
-  const odin = odinOf(town);
+  refreshPerks(town);
   for (const event of town.timberEvents) {
     if (event.kind !== TreeWorkKind.Wake || event.species !== undefined) continue;
     const { x, y } = cellAt(town.world, event.cell);
     if (!town.world.inside(x, y)) continue;
     event.species = treeSpecies(town.world, x, y, event.index);
-    event.units = sproutsPerTree(odin?.level ?? 1);
+    event.units = sproutsPerTree(town);
   }
 }

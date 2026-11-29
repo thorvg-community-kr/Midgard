@@ -1,0 +1,24 @@
+{
+  "swatches": [
+    {
+      "index": 0,
+      "name": "Gold",
+      "color": "#e2b462ff"
+    },
+    {
+      "index": 1,
+      "name": "Brown",
+      "color": "#aa864eff"
+    },
+    {
+      "index": 2,
+      "name": "Silver",
+      "color": "#bcae9cff"
+    },
+    {
+      "index": 3,
+      "name": "Gray",
+      "color": "#7c6c6eff"
+    }
+  ]
+}

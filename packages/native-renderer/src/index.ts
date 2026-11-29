@@ -25,16 +25,9 @@ export * from './building-faces';
 export * from './building-depth';
 export * from './building-animation';
 
-export * from './character-assets';
-export * from './portrait-background';
-export * from './person-portrait';
-export * from './character-preview';
-
 export * from './building-assets';
 export * from './building-icon';
 export * from './world-sprites';
-export * from './idle-gesture';
-export * from './stone-giant';
 
 export * from './world-renderer';
 

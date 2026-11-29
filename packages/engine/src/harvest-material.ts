@@ -1,7 +1,5 @@
 import { Product } from './building-catalog';
 import { toolFor, type WorkKind } from './equipment';
-import { toolInReach } from './odin-stock';
-import { isTreeBorn } from './sprout-rules';
 import type { Person } from './person';
 import * as mining from './mining';
 import type { WorldMap } from './world-map';
@@ -27,11 +25,8 @@ function harvestTool(product: Product) {
   if (product === Product.IronOre || product === Product.CinderOre || product === Product.Frostwood) return tools[product];
   return null;
 }
-export const harvestNeeds = (product: Product, basalt = false): string =>
-  basalt ? 'Needs an embersteel pick' : harvestTool(product)?.needs ?? '';
 export function canHarvest(person: Person, product: Product, basalt = false): boolean {
-  // A tree child may set out for what a tool of Odin's stock can work: it is handed the tool as it begins.
-  const tier = (work: WorkKind) => ((isTreeBorn(person) ? toolInReach(person, work) : toolFor(person, [work]))?.tier ?? 0);
+  const tier = (work: WorkKind) => toolFor(person, [work])?.tier ?? 0;
   if (basalt) return tier('mining') >= 4;
   const tool = harvestTool(product);
   return !tool || tier(tool.work) >= tool.tier;

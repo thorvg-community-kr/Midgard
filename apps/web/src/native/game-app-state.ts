@@ -2,8 +2,8 @@ import type { Paint, Scene } from '@thorvg/webcanvas';
 import { GoalBranch } from '../../../../packages/engine/src/settlement-progression';
 import { Town } from '../../../../packages/engine/src/town';
 import { Camera, point, type Outline, type Point } from '../../../../packages/engine/src/geometry';
-import { Resources, type Structure } from '../../../../packages/engine/src/building-catalog';
-import { Activity, Calling } from '../../../../packages/engine/src/person';
+import { Resources } from '../../../../packages/engine/src/building-catalog';
+import { Activity } from '../../../../packages/engine/src/person';
 import { Tool, Preview } from '../../../../packages/engine/src/game-tools';
 import { Context, Rect } from '../../../../packages/native-ui/src';
 import { Sound } from '../../../../packages/native-audio/src/sound-types';
@@ -13,15 +13,11 @@ import { CampResourceHud } from './camp-resource-hud';
 import { newestNotice, type Notice } from './notice-toast';
 import { gameTheme } from './game-theme';
 import { CombatHudState } from './game-combat-hud';
-import { ArmyState } from './army-state';
 import { GuideState } from './game-guide';
 import type { WorldObjectRef } from './world-targets';
-import type { PrayerDialog } from './game-prayer';
-import type { ResidentArrival } from './resident-arrival';
 import type {
   WorldHit,
   SelectionGeometry,
-  PickBounds,
   GroundSelectionMarker,
 } from '../../../../packages/native-renderer/src/world-picking-types';
 export { gameTheme } from './game-theme';
@@ -29,7 +25,6 @@ export { gameTheme } from './game-theme';
 export interface WorldRenderer {
   scene(): Scene;
   pick(screen: Point): WorldHit | null;
-  querySelection(screen: PickBounds): readonly WorldHit[];
   selectionGeometry(ref: WorldObjectRef): SelectionGeometry | null;
   setGroundSelection(markers: readonly GroundSelectionMarker[]): void;
   presented(pixelRatio: number): void;
@@ -39,14 +34,16 @@ export interface WorldRenderer {
   buildingRoof(building: Building): Point | null | undefined;
   animating(): boolean;
   invalidateMap(): void;
+  /** Builds only the scenery of these tiles (null: the whole map). */
+  buildOnly(region: { x0: number; y0: number; x1: number; y1: number } | null): void;
   reducedMotion: boolean;
-  arrivalSeconds?: number;
   setSceneView(value: boolean): void;
   lightning(strike: Strike): void;
   dispose(): void;
 }
+/** What stands beside Odin's arc: nothing but the arc, or one panel (`game-context-dock.ts`). */
 export enum DockView {
-  Handle,
+  Arc,
   Build,
   Inspector,
   Placement,
@@ -61,14 +58,32 @@ export interface QueuedWork {
   target: number;
   serial: bigint;
 }
+/** A desktop window's shorter side, in CSS pixels: the widest view on a touch screen takes in as much land across its own. */
+const touchSide = 900;
+/** The widest the player may draw the view back: a touch screen keeps the desktop's reach of land across its shorter side. */
+export function widestZoom(app: Pick<GameAppState, 'touchMode' | 'viewWidth' | 'viewHeight'>): number {
+  if (!app.touchMode) return GameAppState.minZoom;
+  return Math.fround(GameAppState.minZoom * Math.min(1, Math.min(app.viewWidth, app.viewHeight) / touchSide));
+}
 /** State shared by direct translations of the native GameApp translation units. */
 export class GameAppState {
   static readonly maxSpeed = 5;
-  /** The view never draws back far enough to take in the whole land, and closes in far enough to see one small unit well. */
-  static readonly minZoom = 0.6;
+  /** One notch of the mouse wheel zooms by this factor. */
+  static readonly zoomStep = 1.12;
+  /** Close enough to see one small unit well. */
   static readonly maxZoom = 12;
+  /** The widest view is fourteen notches of the wheel out from the closest (the user, 2026-11-29). */
+  static readonly minZoom = Math.fround(GameAppState.maxZoom / Math.pow(GameAppState.zoomStep, 14));
+  /** The developer's scene tool (the combat simulator, a stopped scene in the editor) may draw back farther. */
+  static readonly sceneMinZoom = 0.9;
   theme = gameTheme();
   camera = new Camera();
+  /**
+   * The zoom the view is easing toward while the player zooms, or -1 when it stands (`zoomBy`, `easeZoom`), and the
+   * point of the screen it is anchored at (null: the view's middle, which the follow keeps on Odin).
+   */
+  zoomGoal = -1;
+  zoomAnchor: { x: number; y: number } | null = null;
   touchMode = false;
   touchGesture: { start: Point; last: Point; mode: 'tap' | 'pan' | 'place' | 'draw' | 'ui' } | null = null;
   touchPlacement: Point | null = null;
@@ -81,23 +96,18 @@ export class GameAppState {
   roadMoved = false;
   outline: Outline = [];
   freeAngle = 0;
-  fieldFrom: Point | null = null;
   /** The resident the developer's scene tool has in hand; play has no selection. */
   scenePick = -1;
   hoveredWorldTarget: { screen: Point; hit: WorldHit | null } | null = null;
-  equipmentTab: 'profile' | 'equipment' | 'craft' | 'guild' = 'equipment';
-  inventorySelected = -1;
-  craftPage = 0;
-  craftWorkshopFilter: Structure | null = null;
   speed = 1;
   paused = false;
-  prayer: PrayerDialog | null = null;
-  residentArrival: ResidentArrival | null = null;
+  /** Speed runs more ticks of one length instead of longer ticks, so a fight plays out alike at any speed (the Combat Simulator). */
+  fixedTicks = false;
   globalCard = -1;
   drawerOpen = false;
   drawerPinned = false;
   drawerSuppressed = false;
-  dockView = DockView.Handle;
+  dockView = DockView.Arc;
   dockKey = '';
   dockBounds = new Rect();
   dockFrom = new Rect();
@@ -111,18 +121,6 @@ export class GameAppState {
   dockDuration = Math.fround(0.24);
   dockContent: Paint | null = null;
   dockGhost: Paint | null = null;
-  residentPage = 0;
-  inspectorPerson = -1;
-  inspectorCalling = Calling.Warrior;
-  rosterOpen = false;
-  groupPage = 0;
-  rosterTab: 'units' | 'guests' = 'units';
-  rosterPage = 0;
-  rosterSelected = '';
-  rosterScroll = {
-    key: '', bounds: new Rect(), offset: 0, limit: 0,
-    drag: null as { y: number; offset: number; moved: boolean } | null,
-  };
   campResources = new CampResourceHud();
   cues: Sound[] = [];
   heardSelected = -1;
@@ -133,13 +131,16 @@ export class GameAppState {
   nextAnimal = 4;
   nextPig = 6;
   heardAnimal = 0n;
-  heardRaids = 0;
   heardBlow = 0n;
   heardTree = 0n;
   finished: number[] = [];
   heardFinished = false;
   hudPointer = false;
   selected = -1;
+  /** The inventory is open beside Odin's arc. */
+  inventoryOpen = false;
+  /** Odin's arc of buttons is shown (Q, or its handle on touch); hidden, every key still works. Not saved. */
+  arcOpen = false;
   workQueue: QueuedWork[] = [];
   workSerial = 0n;
   lastDispatch = -1;
@@ -170,7 +171,6 @@ export class GameAppState {
   objectivesCollapsed = false;
   questBranch = GoalBranch.Trade;
   sagaDismissed = false;
-  realmCollapsed = false;
   questsInitialized = false;
   questsAnimating = false;
   questsSeen = 0;
@@ -186,6 +186,8 @@ export class GameAppState {
   unlockViewed = new Set<Tool>();
   skyArtwork: Paint | null = null;
   skyBounds = new Rect();
+  /** Where the quests stood last frame; the arc keeps off them. */
+  questBounds = new Rect();
   timeToggleBounds = new Rect();
   timePanelBounds = new Rect();
   skyHovered = false;
@@ -195,11 +197,8 @@ export class GameAppState {
   scenePanAt: Point | null = null;
   sceneDragAt: Point | null = null;
   sceneDragOrigin: Point | null = null;
-  nextSpeechAt = [0, 0];
-  /** Combat HUD: heard combat cues, the memorial queue, the auto-pause banner. */
+  /** Combat HUD: heard combat cues and the auto-pause banner. */
   combatHud = new CombatHudState();
-  /** Control groups, skill aiming and the swarm moments of the army HUD. */
-  army = new ArmyState();
   /** First-time moments: what was told, the card on screen and the guide log. */
   guide = new GuideState();
   constructor(

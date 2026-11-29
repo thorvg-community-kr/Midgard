@@ -10,7 +10,6 @@ import { forgePhrases } from './forge';
 import { godsPhrases } from './gods';
 import { guidePhrases } from './guide';
 import { hudPhrases } from './hud';
-import { offeringPhrases } from './offering';
 import { progressPhrases } from './progress';
 import { settingsPhrases } from './settings';
 import { townPhrases } from './town';
@@ -22,6 +21,9 @@ import { materialPhrases } from './materials';
 import { voicePhrases } from './voices';
 import { worldTreePhrases } from './world-tree';
 import { treeBornPhrases } from './tree-born';
+import { simulatorPhrases } from './simulator';
+import { buildingSetPhrases } from './building-sets';
+import { odinPerkPhrases } from './odin-perks';
 
 // Later tables win, so shared UI terms follow the game HUD's wording.
 export const koreanPhrases = [
@@ -33,7 +35,6 @@ export const koreanPhrases = [
   combatPhrases,
   progressPhrases,
   godsPhrases,
-  offeringPhrases,
   expeditionPhrases,
   siegeEventPhrases,
   expeditionResultPhrases,
@@ -48,5 +49,8 @@ export const koreanPhrases = [
   voicePhrases,
   worldTreePhrases,
   treeBornPhrases,
+  simulatorPhrases,
+  buildingSetPhrases,
+  odinPerkPhrases,
 ];
 export const korean = new PhraseBook(...koreanPhrases);

@@ -46,7 +46,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-it('ignores legacy decorative merchants while painting residents, paying guests, monsters and wildlife', () => {
+it('ignores legacy decorative merchants while painting tree children, monsters and wildlife', () => {
   const width = 800,
     height = 240,
     zoom = 1.2,
@@ -58,14 +58,16 @@ it('ignores legacy decorative merchants while painting residents, paying guests,
     }),
     state = new WorldRendererState(tvg),
     traffic = new Traffic(5),
-    resident = new Person(1, 'Resident', Role.Resident, Calling.Settler, Race.Human, 499096, point(6, 14)),
-    guest = new Person(2, 'Lodging guest', Role.Guest, Calling.Traveller, Race.Human, 899504, point(8, 12)),
+    resident = new Person(1, 'Tree child', Role.Resident, Calling.Settler, Race.TreeBorn, 499096, point(6, 14)),
+    guest = new Person(2, 'Tree child', Role.Resident, Calling.Settler, Race.TreeBorn, 899504, point(8, 12)),
     merchant = new Agent(3, AgentKind.Merchant, 93843, [point(10, 10), point(10.5, 9.5)]),
     monster = new Monster(4, 0, point(12, 8)),
     animal = new Monster(5, 0, point(14, 6));
   animal.animal = AnimalKind.Cow;
   const town = {
     people: () => [resident, guest],
+    person: () => null,
+    creature: () => null,
     buildings: () => [],
     building: () => null,
     monsters: () => [monster],
@@ -79,7 +81,16 @@ it('ignores legacy decorative merchants while painting residents, paying guests,
       volcano: () => null,
       revealed: () => true,
       dungeons: () => [{ kind: DungeonKind.Cave }],
+      seed: () => 5,
+      width: () => 40,
+      inside: () => false,
     }),
+    world: { dungeons: () => [{ kind: DungeonKind.Cave }] },
+    folk: [] as Person[],
+    band: { has: () => false },
+    walkingSpeed: () => 1,
+    combatEvents: () => [],
+    treeEvents: () => [],
   } as unknown as Town;
   state.rows = Array.from({ length: 40 }, () => new SceneNode());
   for (const row of state.rows) state.objects.add(row);

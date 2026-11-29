@@ -1,45 +1,13 @@
 import references from '../data/character-references.json';
-import { BodyType, FaceShape, PortraitEyeForm, PortraitEyeKind, type Appearance } from './person-appearance';
+import { FaceShape, PortraitEyeForm, PortraitEyeKind, type Appearance } from './person-appearance';
 import { HairCut } from './likeness';
-import { clamp, f32 as f, hash01 } from './numeric';
-export const referenceHeadCount = 19,
-  faceBaseCount = 30,
-  eyeReferenceCount = 20,
-  earAssetCount = 30,
+import { clamp, f32 as f } from './numeric';
+export const faceBaseCount = 30,
   hairAssetCount = 150,
   savedHairAssetCount = hairAssetCount + HairCut.Mane + 1,
   baldHairAsset = 19,
   outfitAssetCount = 14;
-export enum CharacterAssetGroup {
-  Original,
-  Modular,
-  Colour,
-  Dots,
-  FlatLid,
-}
-export enum CharacterAssetGender {
-  Masculine,
-  Feminine,
-  Unisex,
-}
-/** Project a resident cut to its nearest shape when the old studio displays it. */
-export function referenceHairIndex(i: number): number {
-  const cut = residentHairCut(i);
-  return cut === null ? clamp(i, 0, hairAssetCount - 1) : legacyHairAsset(cut);
-}
 const baseIndex = (i: number) => clamp(i, 0, faceBaseCount - 1);
-export const faceBaseName = (i: number): string => references.faces[baseIndex(i)].name;
-export const headAssetName = (i: number): string =>
-  references.heads[clamp(i, 0, referenceHeadCount - 1)].name;
-export const eyeAssetName = (i: number): string =>
-  i >= referenceHeadCount ? 'Flat lids / elf' : headAssetName(i);
-export const hairAssetName = (i: number): string => references.looks[referenceHairIndex(i)].name;
-export const characterAssetGroup = (i: number): CharacterAssetGroup =>
-  references.looks[referenceHairIndex(i)].group;
-export const characterAssetGender = (i: number): CharacterAssetGender =>
-  references.looks[referenceHairIndex(i)].gender;
-export const characterAssetReady = (i: number): boolean =>
-  i >= 0 && i < hairAssetCount && references.looks[i].ready;
 /** Saved resident cuts follow the original studio's asset range in the same byte. */
 export const residentHairCut = (asset: number): HairCut | null =>
   asset >= hairAssetCount && asset < savedHairAssetCount ? asset - hairAssetCount : null;
@@ -62,7 +30,6 @@ export function safeCharacterHairAsset(i: number): number {
 }
 export const characterOutfitReady = (i: number): boolean => i >= 0 && i < outfitAssetCount && i !== 10;
 export const safeCharacterOutfitAsset = (i: number): number => (characterOutfitReady(i) ? i : 0);
-export const outfitAssetName = (i: number): string => references.outfits[safeCharacterOutfitAsset(i)].name;
 export function setCharacterHeadBase(a: Appearance, i: number): void {
   a.faceAsset = a.scalpAsset = baseIndex(i);
   a.scalpWidth = a.scalpHeight = a.templeWidth = 1;
@@ -74,23 +41,6 @@ export function resolveCharacterAssets(a: Appearance): void {
   if (residentHairCut(a.hairAsset) === null) a.hairAsset = safeCharacterHairAsset(a.hairAsset);
   a.outfitAsset = safeCharacterOutfitAsset(a.outfitAsset);
   a.hairCap = a.hairFringe = a.hairBack = a.hairTied = 255;
-}
-export function characterAssetWeight(i: number, gender: BodyType): number {
-  if (!characterAssetReady(i)) return 0;
-  if (i === baldHairAsset) return f(0.25);
-  const h = references.looks[i],
-    family = [5, f(0.35), 1, f(1.5), 2][h.group];
-  return f(family * (h.gender === 2 ? 4 : h.gender === gender ? 8 : 1));
-}
-export function randomCharacterReference(seed: number, gender: BodyType): number {
-  let total = 0;
-  for (let i = 0; i < hairAssetCount; i++) total = f(total + characterAssetWeight(i, gender));
-  let value = f(hash01(seed, 0, 17, 0x6a17) * total);
-  for (let i = 0; i < hairAssetCount; i++) {
-    value = f(value - characterAssetWeight(i, gender));
-    if (value <= 0) return i;
-  }
-  return baldHairAsset;
 }
 export function useCharacterReference(a: Appearance, i: number): void {
   i = safeCharacterHairAsset(i);

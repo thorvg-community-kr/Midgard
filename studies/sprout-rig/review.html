@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tree child rig · Midgard</title>
+<style>
+  :root { color-scheme: light; color: #2a3827; background: #f6f1e6; font: 16px/1.5 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 36px 24px 64px; }
+  main { max-width: 1240px; margin: auto; }
+  h1, h2 { margin: 0; font-family: Georgia, serif; font-weight: normal; line-height: 1.04; }
+  h1 { font-size: clamp(3rem, 7vw, 5.1rem); letter-spacing: -.055em; }
+  h2 { font-size: clamp(1.8rem, 4vw, 2.55rem); letter-spacing: -.025em; }
+  p { margin: 0; }
+  .project { color: #56674b; font-size: .8rem; text-transform: uppercase; letter-spacing: .16em; margin-bottom: .65rem; }
+  .intro { color: #536149; margin: 12px 0 24px; max-width: 56ch; }
+  .frame-audit { margin: 9px 0 0; color: #536149; font-size: .88rem; }
+  .comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 365px); gap: 18px; }
+  .review { border: 1px solid #c3cbb2; border-radius: 8px; overflow: hidden; background: #e4ead6; }
+  .view-controls, .toolbar, .timeline, .labels { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 13px 16px; }
+  .view-controls { gap: 14px; padding-bottom: 0; background: #eef1e4; }
+  .view-controls label { display: inline-flex; align-items: center; gap: 6px; font-size: .87rem; }
+  .view-controls label[hidden] { display: none; }
+  select { min-height: 34px; max-width: 100%; padding: 3px 6px; font: inherit; border: 1px solid #b5c1a8;
+    border-radius: 5px; background: #f6f8ee; color: #30452d; }
+  .toolbar { background: #eef1e4; border-bottom: 1px solid #ccd5ba; }
+  button { font: inherit; font-size: .87rem; min-height: 34px; cursor: pointer; border-radius: 5px; padding: 3px 12px;
+    border: 1px solid #b5c1a8; background: transparent; color: #30452d; }
+  button:hover { background-color: #dce6cf; }
+  button:disabled { cursor: default; opacity: .55; }
+  button[aria-pressed="true"], #play { background: #344d35; color: #fff9eb; border-color: #344d35; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #a75430; outline-offset: 3px; }
+  .options { margin-left: auto; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .options label { display: inline-flex; align-items: center; gap: 6px; font-size: .87rem; }
+  input { accent-color: #4c6748; }
+  .labels { display: grid; grid-template-columns: 1fr 1fr; text-align: center; gap: 0; padding-bottom: 0; }
+  .labels span { font-size: .9rem; font-weight: 650; }
+  .canvas-wrap { position: relative; height: 292px; overflow: hidden; }
+  .canvas-wrap::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 64px; border-left: 1px solid #c7d0b6; pointer-events: none; }
+  .canvas-wrap::after { content: ""; position: absolute; left: 0; right: 0; top: 232px; border-top: 1px solid #c7d0b6; pointer-events: none; }
+  canvas { display: block; pointer-events: none; margin: auto; }
+  .size { position: absolute; right: calc(50% + 19px); bottom: 18px; font-size: .82rem; color: #52684a; }
+  .size.both { right: auto; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .timeline { background: #eef1e4; border-top: 1px solid #ccd5ba; gap: 12px; }
+  .timeline input { flex: 1; min-width: 80px; }
+  output { width: 56px; font-size: .86rem; font-variant-numeric: tabular-nums; }
+  #frame { color: #52684a; font-size: .82rem; min-width: 76px; }
+  #status { padding: 0 16px 13px; background: #eef1e4; font-size: .88rem; color: #52684a; }
+  #status[data-error] { color: #923925; }
+  section { margin-top: 38px; }
+  section header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: baseline; margin-bottom: 13px; }
+  .performance { align-self: start; margin: 0; padding: 16px 17px; border: 1px solid #d4ccbc; border-radius: 8px; background: #fbf6ed; }
+  .performance h2 { font-size: 1.85rem; }
+  .performance-scenario { margin: 7px 0 10px; color: #536149; font-size: .78rem; }
+  .performance table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+  .performance colgroup:first-child { width: 16%; }
+  .performance th, .performance td { padding: 5px 6px; text-align: right; }
+  .performance th[scope="row"], .performance th[rowspan] { padding-left: 0; text-align: left; }
+  .performance td[data-mode] { padding-right: 10px; }
+  .performance thead tr:first-child th[scope="colgroup"] { border-bottom: 1px solid #ded8c9; color: #3d5a3d; text-align: center; }
+  .performance thead tr:first-child th:last-child { color: #8d482e; }
+  .performance thead tr:last-child th { color: #536149; font-size: .75rem; font-weight: 550; }
+  .performance tbody tr { border-top: 1px solid #e6ddcf; }
+  .time-bar { display: block; height: 3px; margin: 3px 0 1px; background: #e9e2d4; }
+  .time-bar::after { display: block; content: ""; width: var(--share, 0%); height: 100%; background: #617a54; }
+  [data-mode="lottie"] .time-bar::after { background: #a15e3d; }
+  .performance-note { margin: 10px 0 0; color: #536149; font-size: .78rem; }
+  .performance-action { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin-top: 12px; }
+  #performance-source { color: #536149; font-size: .75rem; }
+  a { color: #3e593c; text-underline-offset: 4px; }
+  .sheet, .game, .concept { display: block; width: 100%; height: auto; border-radius: 6px; }
+  .game-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  #in-midgard > figure { margin-bottom: 16px; }
+  .portrait-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 270px)); gap: 16px; }
+  .portrait-pair img { display: block; width: 100%; background: #fbf6ed; border-radius: 6px; }
+  figure { margin: 0; }
+  figcaption { font-size: .88rem; color: #526149; margin-top: 7px; }
+  .source { max-width: 790px; }
+  @media (max-width: 940px) { .comparison { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) {
+    body { padding: 24px 15px 42px; }
+    .game-pair { grid-template-columns: 1fr; }
+    .options { margin-left: 0; }
+    .toolbar { padding: 10px; }
+    button { padding: 3px 9px; }
+  }
+</style>
+<main data-default-view="{{defaultView}}">
+  <header>
+    <p class="project">Midgard</p>
+    <h1>Tree child rig</h1>
+    <p class="intro">Five unit types and twelve portraits share one game rig. <a href="#roster">View the unit roster</a></p>
+  </header>
+  <div class="comparison">
+    <div class="review" aria-label="Animation comparison">
+      <div class="view-controls">
+        <label>Compare <select id="comparison"><option value="lottie">Game rig and Lottie</option><option value="hands">Right hand and left hand</option></select></label>
+        <label id="hand-gear" hidden>Gear <select id="hand-loadout"></select></label>
+      </div>
+      <div class="toolbar" role="group" aria-label="Motion">
+        {{motions}}
+        <div class="options">
+          <label><input id="cape" type="checkbox" checked> Shoulder cape</label>
+          <label><input id="skeleton" type="checkbox"> Show joints and cape seam</label>
+        </div>
+      </div>
+      <div class="labels"><span id="comparison-first">Game rig</span><span id="comparison-second">Lottie · 24 fps</span></div>
+      <div class="canvas-wrap">
+        <canvas id="stage" aria-label="Side-by-side motion rendered by ThorVG"></canvas>
+        <span id="game-scale" class="size">Game scale · 16 px</span>
+      </div>
+      <div class="timeline">
+        <button id="play" type="button">Play</button>
+        <input id="playhead" type="range" min="0" max="15" value="0" aria-label="Playhead frame">
+        <span id="frame"></span>
+        <output id="position" for="playhead">0.00 s</output>
+      </div>
+      <p id="status">Loading the motion comparison…</p>
+    </div>
+    <section class="performance" aria-labelledby="performance-title">
+      <h2 id="performance-title">Performance</h2>
+      <p class="performance-scenario">{{performanceScenario}}</p>
+      <table aria-labelledby="performance-title" aria-describedby="performance-method">
+        <colgroup span="1"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
+        <thead>
+          <tr><th rowspan="2" scope="col">Units</th><th colspan="2" scope="colgroup">Game rig</th><th colspan="2" scope="colgroup">Lottie</th></tr>
+          <tr><th scope="col">Average</th><th scope="col"><abbr title="95th percentile">p95</abbr></th><th scope="col">Average</th><th scope="col"><abbr title="95th percentile">p95</abbr></th></tr>
+        </thead>
+        <tbody id="performance-rows">{{performanceRows}}</tbody>
+      </table>
+      <p class="performance-note" id="performance-method">Main-thread update and draw submission in ms per frame. {{performanceSampling}}. Lower is faster.</p>
+      <p class="performance-note">The table repeats the pilot. At 160 units, the rig uses the game's batched crowd detail. Lottie plays one animation per unit.</p>
+      <p class="performance-note" id="mixed-performance" hidden></p>
+      <div class="performance-action">
+        <button type="button" id="measure-performance" disabled>Run benchmark</button>
+        <span id="performance-source" role="status"></span>
+      </div>
+    </section>
+  </div>
+  {{frameAudit}}
+  <section id="roster">
+    <header><h2>Unit roster</h2><a href="{{roster}}" download="roster.svg">Download the roster SVG</a></header>
+    <img class="sheet" alt="Five roles, both body proportions in four poses, four tree dyes, and twelve portraits" src="{{roster}}">
+  </section>
+  <section>
+    <header><h2>Portrait trace</h2></header>
+    <div class="portrait-pair">
+      <figure><img alt="Original ear, face, and hair from the concept sheet" src="{{portraitSource}}"><figcaption>ImageGen concept crop</figcaption></figure>
+      <figure><img alt="The same head rebuilt from three optimized vector fills" src="{{portraitTrace}}"><figcaption>Aurum trace · 23 anchors</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <header><h2>Parts and pivots</h2><a href="{{sheet}}" download="modules.svg">Download the module SVG</a></header>
+    <img class="sheet" alt="Assembled worker and six separated modules with gold pivot marks" src="{{sheet}}">
+  </section>
+  {{game}}
+  <section class="source">
+    <header><h2>Original ImageGen sheet</h2></header>
+    <img class="concept" alt="Generated concept of the same worker, exploded parts, and gait study" src="{{concept}}">
+  </section>
+</main>
+<script id="assets" type="application/json">{{payload}}</script>
+<script type="module">{{script}}</script>
+</html>

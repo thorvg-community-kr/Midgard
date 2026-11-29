@@ -7,8 +7,6 @@ export enum Cue {
   Alarm,
   Order,
   Complete,
-  Speech,
-  SpeechStop,
   Howl,
   Chop,
   TreeFall,
@@ -34,69 +32,28 @@ export enum Cue {
   Hammer,
   /** A heavy swing drawn back: a guardian's wind-up, a cast. */
   Swing,
-  /** One heavy crash: a guardian's slam, a body falling. */
+  /** One heavy crash: a guardian's slam or fall. */
   Slam,
-  /** A low stone thud for a death. */
-  Fall,
-  // The hit matrix: a weapon's shape by what it strikes. Monsters are rime and old bone; a resident is warm.
-  EdgeRime,
-  PointRime,
-  BluntRime,
-  ArrowRime,
-  BoltRime,
-  /** A blade or a point in an animal. */
-  EdgeFlesh,
-  BluntFlesh,
-  ArrowFlesh,
-  /** A monster's claw or bite in a resident. */
-  ClawFlesh,
-  /** Any blow a shield turns aside. */
-  Shield,
-  /** A monster at a wall. */
-  ClawWood,
-  /** A blade or a point on the stone of a dungeon. */
-  EdgeStone,
-  BluntStone,
-  ArrowStone,
-  /** The air of a swing, played ahead of the contact it leads to; it holds no impact. */
-  Whoosh,
-  // One cue per calling skill, so each has its own priority and interval.
-  Challenge,
-  Whirl,
-  AimedShot,
-  Volley,
-  RuneBurst,
-  FrostRing,
-  Mend,
-  Sanctuary,
-  Rally,
-  Dirge,
+  // A blow as it sounded before the audio refactor (2026-11-27), by the weapon that lands.
+  /** A melee blow: steel on steel, a shield's knock. */
+  Clash,
+  /** A monster's blow on a person or a wall: a snarl and a thud, synthesised. */
+  Bite,
+  /** A shot striking: a whistle that falls away, synthesised. */
+  Arrow,
+  /** A shield turning a blow aside. */
+  Parry,
+  /** A mace's heavy low thud. */
+  Crush,
+  /** A staff bolt's muffled burst. */
+  Splash,
   /** One monster of a swarm falling: short and dull, made to be heard in numbers. */
   SwarmDeath,
-  /** A monster scrabbling out of the wet earth of its den. */
-  Spawn,
   /** A den caving in. */
   DenFall,
-  /** The brood breaking: a low roll that dies away. */
-  BroodBreak,
   /** A low horn as a raid wave sets out. */
   WaveHorn,
-  /** A resident struck down: the same crash as `Slam`, mixed above the crowd. */
-  Downed,
-  /** A bard's lyre phrase; `take` names the phrase. */
-  Lyre,
-  OfferFood,
-  OfferWater,
-  OfferBones,
-  OfferGold,
-  OfferStone,
-  OfferAccepted,
-  OfferTakeFood,
-  OfferTakeWater,
-  OfferTakeBones,
-  OfferTakeGold,
-  OfferTakeStone,
-  /** Odin calling the band to him: a short rising call, synthesised, heard over any fight. */
+  /** Odin's rally heard: the order's click; the tree children answer it (`sprout-sound.ts`). Odin has no voice. */
   RallyCall,
   /** A tree child's small voice: a tone line (`line`, `seed`) in the effect slots, so a crowd is a few voices. */
   SproutVoice,
@@ -106,23 +63,6 @@ export enum Cue {
   LifeFold,
   /** One tree child standing up: a small round pop of wood. */
   SproutPop,
-  // Odin's skills.
-  /** Gungnir thrown: a heavy shaft's low rush and thrum. */
-  GungnirThrow,
-  /** Gungnir passing through an enemy: a short hard knock; many at once are folded like blows. */
-  SpearKnock,
-  /** Gungnir back in Odin's hand. */
-  GungnirCatch,
-  /** The Allfather's Call: Odin's own voice, low and long, synthesised like the rally call. */
-  OdinCall,
-  /** The ground answering under the call. */
-  CallGround,
-  /** Roots bursting out of the ground. */
-  RootsBurst,
-  /** Roots straining while they hold. */
-  RootsCreak,
-  /** Roots sinking back when they let go. */
-  RootsSink,
   // Odin's stock.
   /** A unit handed gear: a soft wooden clack. */
   GearClack,
@@ -134,37 +74,10 @@ export enum Cue {
   DuskHorn,
   Count,
 }
-/** One blow of the hit matrix. */
-export const isHitCue = (cue: Cue): boolean => cue >= Cue.EdgeRime && cue <= Cue.ArrowStone;
-export const isOfferingCue = (cue: Cue): boolean => cue >= Cue.OfferFood && cue <= Cue.OfferTakeStone;
-export enum SpeechChannel {
-  Selected,
-  Nearby,
-}
+/** One blow. */
+export const isHitCue = (cue: Cue): boolean => cue >= Cue.Clash && cue <= Cue.Splash;
 export enum VoiceLine {
   None = -1,
-  Hmm,
-  Ahh,
-  Attack,
-  Hut,
-  Phew,
-  Murmur,
-  Mumble,
-  Select,
-  Ack,
-  Work,
-  Yawn,
-  Sleep,
-  Complain,
-  Thanks,
-  Alarm,
-  Death,
-  // Appended reactions retain the original native speech IDs.
-  Rain,
-  Snow,
-  Thunder,
-  /** The cry of someone struck down: a pressed drop that carries over a fight. */
-  Fall,
   // A tree child's lines, in its own small voice; they are sent as `Cue.SproutVoice`.
   /** Made: a glad little rise as it stands up. */
   SproutMade,
@@ -176,24 +89,19 @@ export enum VoiceLine {
   SproutAlarm,
   /** Its end: one tiny falling peep. */
   SproutGone,
-  /** Glad as the Allfather's Call reaches it: a quick lift. */
-  SproutCheer,
   Count,
 }
-export const isSproutLine = (line: VoiceLine): boolean => line >= VoiceLine.SproutMade && line <= VoiceLine.SproutCheer;
 export class Sound {
   gain = 1;
   pan = 0;
   line = VoiceLine.None;
-  /** Speech only: the speaker's own seed, from which the mixer builds their tone voice. */
+  /** A tree child's voice only: its own seed, from which the mixer builds its tone voice. */
   seed = 0;
   take = 0;
   pitch = 1;
   delay = 0;
   offset = 0;
   duration = 0;
-  speaker = -2;
-  speechChannel = SpeechChannel.Selected;
   track = '';
   /** Music only: the track starts over at its end instead of fading out. */
   loop = false;
@@ -242,8 +150,6 @@ export function noticeCue(text: string): Cue {
   // The besieged game's dusk warning of the night's wave; a pack by day says nothing.
   if (text.endsWith(' tonight.')) return Cue.DuskHorn;
   if (text.endsWith(" made for Odin's stock") || text.includes(' made into ')) return Cue.StockArrive;
-  // A skill Odin's level opens is good news like a level gained.
-  if (text.startsWith('Odin can now ')) return Cue.Growth;
   if (text.includes(' gold')) return Cue.Coins;
   if (text.includes(' grew into ') || text.includes(' merged into ') || text.includes(' reached level '))
     return Cue.Growth;

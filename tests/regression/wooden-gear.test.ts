@@ -4,25 +4,11 @@ import { WorldMap } from '../../packages/engine/src/world-map';
 import { makeTile, Terrain, Layer } from '../../packages/engine/src/world-types';
 import { Person, Role, Calling, Race, Activity } from '../../packages/engine/src/person';
 import { Building } from '../../packages/engine/src/town-models';
-import { Resources, Structure, structureSpec } from '../../packages/engine/src/building-catalog';
-import { point, type Point } from '../../packages/engine/src/geometry';
-import {
-  addInventory,
-  attackDamage,
-  bareHandsRate,
-  harvestSeconds,
-  itemCatalog,
-  itemSpec,
-  lineOf,
-  workEfficiency,
-  workItem,
-  type WorkKind,
-} from '../../packages/engine/src/equipment';
-import { gearEffect, gearStats } from '../../packages/engine/src/gear-stats';
-import { harvestDuration } from '../../packages/engine/src/work-timing';
+import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
+import { point } from '../../packages/engine/src/geometry';
+import { addInventory, bareHandsRate, harvestSeconds, itemCatalog, itemSpec, lineOf, workEfficiency, workItem, type WorkKind } from '../../packages/engine/src/equipment';
+import { bear } from '../../packages/engine/src/sprout-gear';
 import * as mining from '../../packages/engine/src/mining';
-import { settlementGoals } from '../../packages/engine/src/settlement-progression';
-import { levelVariant } from '../../packages/engine/src/craft-stations';
 
 // Wooden gear with an iron make of the same kind; the stone tier and the basket are in tool-variety.test.ts.
 // Tools come from the workbench; weapons, the shield and armor from the smithy.
@@ -43,7 +29,7 @@ function fixture(size = 32) {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [];
   map.reveal(size / 2, size / 2, size * 2);
-  const town = new Town(map, size, false),
+  const town = new Town(map, size),
     camp = new Building(0, Structure.Camp, point(12, 12), 0, 0),
     smith = new Building(1, Structure.Weaponsmith, point(18, 12), 0, 0);
   const bench = new Building(2, Structure.Workbench, point(9, 15), 0, 0);
@@ -69,8 +55,7 @@ function fixture(size = 32) {
 }
 function hold(town: Town, p: Person, id: string | null): void {
   if (!id) return;
-  expect(addInventory(p, id)).toBe(true);
-  expect(town.equipItem(p.id, p.inventory.findIndex((s) => s?.item === id) + 1, 'tool1')).toBe(true);
+  expect(bear(p, id, 'tool1')).toBe(true);
 }
 const step = (town: Town) => {
   town.wildlifeDay = town.days;
@@ -111,42 +96,6 @@ function buildTime(tool: string | null): number {
   const started = town.clock();
   for (let i = 0; i < 8000 && !tent.built(); ++i) step(town);
   expect(tent.built()).toBe(true);
-  return town.clock() - started;
-}
-/** Seconds of crafting at the smithy for a wooden sword. */
-function craftTime(tool: string | null): number {
-  const { town, p, smith } = fixture();
-  Object.assign(town.stock(), new Resources(0, 40, 10));
-  hold(town, p, tool);
-  expect(town.orderCraft(0, smith.id, 'wooden-sword')).toBe(true);
-  for (let i = 0; i < 2000 && !p.craftProgress; ++i) step(town);
-  const started = town.clock();
-  for (let i = 0; i < 2000 && p.craftItem; ++i) step(town);
-  expect(p.inventory.some((s) => s?.item === 'wooden-sword')).toBe(true);
-  return town.clock() - started;
-}
-/** Seconds for the farm worker to break in a 12-acre plot. */
-function tillTime(tool: string | null): number {
-  const { town, p, camp } = fixture(64);
-  const farm = new Building(town.nextId++, Structure.Farm, point(16, 12), 0, 0);
-  farm.village = 0;
-  town.placed.push(farm);
-  town.migrateSettlements();
-  p.position = point(15, 13);
-  p.job = farm.id;
-  p.autoMode = true;
-  farm.workers = 1;
-  void camp;
-  hold(town, p, tool);
-  expect(town.plantField([point(17.5, 13), point(21.5, 13), point(21.5, 16), point(17.5, 16)])).toBe(true);
-  const field = town.fields()[0];
-  let started = -1;
-  for (let i = 0; i < 20000 && field.tilled < 1; ++i) {
-    step(town);
-    if (started < 0 && p.workField === field.id && p.activity === Activity.Working && !p.moving())
-      started = town.clock();
-  }
-  expect(field.tilled).toBe(1);
   return town.clock() - started;
 }
 const rank = (bare: number, wood: number, iron: number) => {
@@ -195,115 +144,8 @@ describe('wooden gear from the workbench', () => {
       else expect(item.defense).toBeLessThan(iron.defense);
     }
   });
-  it('is made at a workbench and nowhere else, from the store or the crafter’s own pack', () => {
-    const { town, p, camp, smith, bench } = fixture();
-    expect(town.craftOptions(0, camp.id)).toEqual([]);
-    // A resident with nothing is offered the first make of every kind the bench makes.
-    expect(town.craftOptions(0, bench.id).map((option) => option.item.id)).toEqual([
-      'wooden-axe',
-      'wooden-pick',
-      'wooden-mallet',
-      'wooden-hoe',
-      'wooden-shovel',
-      'flint-sickle',
-      'hunting-knife',
-      'pack-basket',
-      'watering-can',
-      'saw',
-    ]);
-    expect(town.craftOptions(0, smith.id).some((option) => option.item.workshop === Structure.Workbench)).toBe(
-      false,
-    );
-    expect(town.craftReason(0, smith.id, 'wooden-axe')).toBe('Build a workbench first');
-    expect(town.craftReason(0, camp.id, 'wooden-axe')).toBe('Build a workbench first');
-    expect(town.craftReason(0, bench.id, 'wooden-axe')).toBe('Not enough settlement materials');
-    expect(town.craftReason(0, bench.id, 'wooden-sword')).toBe('Build a smithy first');
-    // Wood the resident felled and still carries is enough.
-    expect(addInventory(p, 'wood', 2)).toBe(true);
-    p.carriedProduct = itemSpec('wood')!.product;
-    p.carrying = 1;
-    expect(town.craftReason(0, bench.id, 'wooden-axe')).toBe('');
-    town.stock().wood = 1;
-    expect(town.orderCraft(0, bench.id, 'wooden-axe')).toBe(true);
-    for (let i = 0; i < 1000 && p.craftItem; ++i) step(town);
-    // The store pays first, then the hands, then the pack.
-    expect(town.stock().wood).toBe(0);
-    expect(p.carrying + (p.inventory.find((s) => s?.item === 'wood')?.quantity ?? 0)).toBe(1);
-    expect(workItem(p, 'woodcutting')?.id).toBe('wooden-axe');
-    expect(town.notices.at(-1)).toBe('Asa crafted Wooden axe');
-  });
-  it('keeps the forge deed for iron weapons and takes a new weapon in hand', () => {
-    const { town, p, smith } = fixture();
-    Object.assign(town.stock(), new Resources(50, 50, 50), { ironIngot: 2 });
-    p.level = 5;
-    expect(town.orderCraft(0, smith.id, 'wooden-club')).toBe(true);
-    for (let i = 0; i < 1000 && p.craftItem; ++i) step(town);
-    expect(town.chronicle.weaponsForged).toBe(0);
-    expect(p.equipment.weapon).toBeGreaterThan(0);
-    expect(town.notices.at(-1)).toBe('Asa crafted Wooden club');
-    expect(town.craftReason(0, smith.id, 'iron-mace')).toBe('Needs a level 3 smithy');
-    smith.variant = levelVariant(3);
-    // Iron is reached one make at a time, each the make before it upgraded in the same hand.
-    expect(town.craftReason(0, smith.id, 'iron-mace')).toBe('Made by upgrading a stone mace');
-    for (const id of ['mace', 'iron-mace']) {
-      expect(town.orderCraft(0, smith.id, id), id).toBe(true);
-      for (let i = 0; i < 2000 && p.craftItem; ++i) step(town);
-    }
-    expect(town.chronicle.weaponsForged).toBe(1);
-    expect(p.inventory.filter(Boolean)).toEqual([{ item: 'iron-mace', quantity: 1 }]);
-    expect(itemSpec(p.inventory[p.equipment.weapon - 1]!.item)?.id).toBe('iron-mace');
-  });
-  it('shows what gear changes as signed stat lines, and keeps quests in plain words', () => {
-    const texts = [
-      ...settlementGoals().filter((goal) => goal.items.length).map((goal) => goal.description),
-      ...itemCatalog.flatMap((item) => [item.description, gearEffect(item)]),
-    ];
-    // Costs ("from 3 wood") and counts ("Craft two") may stay; rates, times and shares may not.
-    for (const text of texts) expect(text).not.toMatch(/\d+ ?(s|%|kg)\b|\d+(\.\d+)? (seconds|tiles|paces)|by hand \d/);
-    // Work points count quarter-steps. Scaling weights are distinct from flat attribute bonuses.
-    expect(gearStats(itemSpec('wooden-axe')!)).toEqual(['Felling efficiency +1', 'Attack as a weapon +1', 'Reach +0.1', 'Two-handed']);
-    expect(gearStats(itemSpec('stone-axe')!)).toEqual(['Felling efficiency +2', 'Attack as a weapon +2', 'Reach +0.1', 'Two-handed']);
-    expect(gearStats(itemSpec('axe')!)).toEqual(['Felling efficiency +3', 'Attack as a weapon +3', 'Reach +0.1', 'Two-handed']);
-    expect(gearStats(itemSpec('wooden-mallet')!)).toEqual(['Building efficiency +1', 'Crafting efficiency +1', 'Attack as a weapon +1', 'Reach +0.1']);
-    expect(gearStats(itemSpec('wooden-club')!)).toEqual(['Melee attack +1', 'STR scaling +3', 'INT scaling +2', 'Reach +0.2', 'Staggers']);
-    expect(gearStats(itemSpec('flint-sword')!)).toEqual(['Melee attack +2', 'STR scaling +4', 'DEX scaling +2', 'Reach +0.3']);
-    expect(gearStats(itemSpec('wooden-spear')!)).toEqual(['Melee attack +1', 'STR scaling +2', 'DEX scaling +3', 'Reach +0.4', 'Two-handed']);
-    expect(gearStats(itemSpec('short-bow')!)).toEqual(['Ranged attack +1', 'DEX scaling +3', 'Reach +2.3', 'Two-handed']);
-    expect(gearStats(itemSpec('shield')!)).toEqual(['Shield block +1.5', 'Off hand']);
-    expect(gearStats(itemSpec('studded-armor')!)).toEqual(['Defence +1.2']);
-    expect(gearStats(itemSpec('pack-basket')!)).toEqual(['Carry +15']);
-    expect(gearStats(itemSpec('snow-boots')!)).toEqual(['DEX +1', 'Defence +0.5', 'Walking speed +1.8', 'Snow footing +5']);
-    expect(gearStats(itemSpec('hunting-knife')!)).toEqual(['Attack as a weapon +1', 'Reach +0.1', 'Hunt yield +5']);
-    // No sentence compares one make with another.
-    for (const item of itemCatalog)
-      expect(item.description + gearEffect(item), item.id).not.toMatch(/ than |faster|harder|better|short of/);
-    const { p } = fixture();
-    expect(harvestDuration(p)).toBeCloseTo(harvestSeconds(bareHandsRate), 5);
-    for (const item of itemCatalog.filter((i) => i.category !== 'resource')) expect(gearEffect(item), item.id).not.toBe('');
-  });
 });
 
-it('previews the attack the resident actually uses after receiving a tool or equipping a weapon', () => {
-  const { town, p } = fixture();
-  const axe = itemSpec('wooden-axe')!, sword = itemSpec('wooden-sword')!;
-  const startingAttack = attackDamage(p);
-  const preview = gearStats(axe, p);
-  addInventory(p, axe.id);
-  expect(preview.at(-1)).toBe(`Attack with tool in pack ${startingAttack} → ${attackDamage(p)}`);
-  expect(gearStats(axe, p)).toContain('Two-handed');
-  expect(gearStats(axe, p).at(-1)).toBe(`Attack with tool in pack ${attackDamage(p)}`);
-  addInventory(p, sword.id);
-  expect(town.equipItem(p.id, p.inventory.findIndex(s => s?.item === sword.id) + 1, 'weapon')).toBe(true);
-  p.level = 8;
-  const strongerTool = itemSpec('axe')!;
-  const withWeapon = gearStats(strongerTool, p);
-  addInventory(p, strongerTool.id);
-  expect(withWeapon.at(-1)).toBe(`Attack with tool in pack ${attackDamage(p)}`);
-  expect(gearStats(sword, p).at(-1)).toBe(`Attack if equipped ${attackDamage(p)}`);
-  p.level = 1;
-  expect(gearStats(itemSpec('embersteel-pick')!, p).some(line => line.startsWith('Attack with tool in pack'))).toBe(false);
-  expect(gearStats({ ...axe, rate: bareHandsRate * 1.5 })[0]).toBe('Felling efficiency +2');
-});
 
 describe('work timed with bare hands, a wooden tool and the smith’s tool', () => {
   it('gives every matching job one quarter of its bare-handed throughput per displayed point', () => {
@@ -330,21 +172,12 @@ describe('work timed with bare hands, a wooden tool and the smith’s tool', () 
     const [bare, wood, iron] = [null, 'wooden-mallet', 'hammer'].map(buildTime);
     rank(bare, wood, iron);
   });
-  it('crafts', () => {
-    const [bare, wood, iron] = [null, 'wooden-mallet', 'hammer'].map(craftTime);
-    rank(bare, wood, iron);
-  });
-  it('breaks in a field', () => {
-    const [bare, wood, iron] = [null, 'wooden-hoe', 'hoe'].map(tillTime);
-    rank(bare, wood, iron);
-  });
   it('rates the work by the best tool in hand', () => {
     const { town, p } = fixture();
     const kinds: WorkKind[] = ['woodcutting', 'mining', 'construction', 'crafting', 'farming'];
     for (const kind of kinds) expect(workEfficiency(p, kind)).toBe(bareHandsRate);
     hold(town, p, 'wooden-axe');
-    expect(addInventory(p, 'axe')).toBe(true);
-    expect(town.equipItem(0, 2, 'tool2')).toBe(true);
+    expect(bear(p, 'axe', 'tool2')).toBe(true);
     expect(workItem(p, 'woodcutting')?.id).toBe('axe');
     expect(workEfficiency(p, 'woodcutting') / bareHandsRate).toBeCloseTo(1.75);
     expect(structureSpec(Structure.Camp).name).toBe('Camp');

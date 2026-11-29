@@ -1,16 +1,15 @@
-import { availableRanchHand, leadLivestock, orderRanchHarvest } from './livestock';
 import { canControl } from './faction';
 import type { Town } from './town';
 import { Person, Race, Role, Activity } from './person';
-import { Building } from './town-models';
-import { Structure } from './building-catalog';
 import { add, distance, normalized, point, rotated, scale, sub } from './geometry';
 import { f32 as f } from './numeric';
-import { healthCap } from './resident-wounds';
 import type { Road } from './road-network';
 import { dangerNear } from './town-tick';
 import { outScouting, scoutForSites } from './sprout-scouting';
-import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, waitingForAutoWork } from './automatic-work';
+import { gleanJob } from './behaviour-jobs';
+import { packTotal } from './carried-resources';
+import { behaviourRules } from './behaviour-state';
+import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, startAutomaticConstruction, waitingForAutoWork } from './automatic-work';
 
 export function orderAutomatic(this: Town, ids: number[]): void {
   for (const p of this.folk) {
@@ -18,9 +17,6 @@ export function orderAutomatic(this: Town, ids: number[]): void {
     p.autoMode = true;
     p.holding = false;
     p.ordered = p.approachingOrder = p.hunting = false;
-    p.recoveringRest = p.recoveringHealth = false;
-    p.trainingCalling = -1;
-    if (p.craftItem) this.finishCraftOrder(p);
     p.task = Activity.Idle; p.taskSite = p.supplyTarget = p.attackPerson = p.foe = p.tree = -1;
     p.supplyRoad = false; p.path = []; p.activity = Activity.Idle; p.until = this.time;
     p.scheduleAt = this.time + .5;
@@ -28,11 +24,8 @@ export function orderAutomatic(this: Town, ids: number[]): void {
   }
 }
 
-// Resident policy has one entry point. An active enemy interrupts everything;
-// direct targets otherwise run to completion. Auto keeps a construction/supply
-// chain intact, and selects roads before buildings. Once road work is accepted,
-// ordinary needs wait for completion; only combat or a new player order interrupts.
-// Explicit Stop/Auto OFF is the sole idle hold.
+// The settlement's work has one entry point. An active enemy interrupts everything; direct targets otherwise run to
+// completion. Auto keeps a construction/supply chain intact, and selects roads before buildings.
 /** A road its crew will finish before this resident could walk there is not worth setting out for. */
 function roadWorthJoining(town: Town, p: Person, road: Road): boolean {
   if (road.built >= 1 || road.materials.limit() < 1) return true;
@@ -48,83 +41,19 @@ function roadWorthJoining(town: Town, p: Person, road: Road): boolean {
   return remaining > distance(p.position, road.workPoint()) + 2;
 }
 export function scheduleAutomatic(this: Town, p: Person): boolean {
-  if (p.role !== Role.Resident || p.health <= 0 || p.activity === Activity.Expedition || p.activity === Activity.Leaving) return false;
+  if (p.role !== Role.Resident || p.health <= 0 || p.activity === Activity.Leaving) return false;
   if (p.faction !== this.controlFaction) return false;
-  if (p.stressRecovery) return true;
   if (p.activity === Activity.Fighting) return true;
   if (hasUnfinishedRoadwork(this, p)) {
     // Keep the requested road through clearing, fetching and delivery, including
     // a connected prerequisite road. Also recover old saves suspended in care.
-    if ([Activity.Idle, Activity.Holding, Activity.Sleeping, Activity.Eating,
-      Activity.Drinking, Activity.Treating].includes(p.activity) ||
-      (p.activity === Activity.WaitingMaterials && this.time >= p.until)) this.resumeOrder(p);
+    if ([Activity.Idle, Activity.Holding, Activity.WaitingMaterials].includes(p.activity)) this.resumeOrder(p);
     return true;
   }
-  const directWork = p.ordered && (p.task === Activity.Working || p.task === Activity.Crafting);
+  const directWork = p.ordered && p.task === Activity.Working;
   if ((p.ordered && !directWork) || p.approachingOrder) return true;
-  // Beyond a gate nobody farms, sleeps or builds: the party only follows orders.
-  if ((!p.autoMode && !directWork) || this.inRealm(p.position)) return false;
+  if (!p.autoMode && !directWork) return false;
   if (waitingForAutoWork(p, this.time)) return true;
-  // A direct wake order can defer a break. Daylight never decides when a shift ends.
-  const awake = this.stayingUp(p);
-  if (p.health >= healthCap(p)) p.recoveringHealth = false;
-  if (p.rest >= f(.95)) p.recoveringRest = false;
-  const care = (place: Building | null, activity: Activity): boolean => {
-    if (p.activity === activity && p.target === (place?.id ?? -1)) return true;
-    if (place && !this.walkTo(p, place.door())) return false;
-    if (!place) { p.path = []; p.inside = false; p.sleptOutside = true; }
-    p.activity = activity; p.target = place?.id ?? -1; p.tree = -1;
-    if (!p.moving()) this.arrive(p);
-    return true;
-  };
-  if (p.activity === Activity.Eating || p.activity === Activity.Drinking) return true;
-  if (p.activity === Activity.Treating) {
-    const clinic = this.building(p.target);
-    if (p.health < healthCap(p) && clinic?.built() && clinic.workers > 0) return true;
-    p.activity = Activity.Idle;
-  }
-  // Hunger may interrupt recovery; its stored flags survive the meal.
-  if (p.food < f(.25) && (p.food < f(.05) || p.recoveringHealth || p.recoveringRest || p.activity === Activity.Sleeping) && (this.eat(p) || this.huntFood(p))) return true;
-  // Dehydration must not keep a wounded sleeper trapped in slow recovery.
-  // A short visit to an existing Well preserves both recovery flags and work.
-  if (p.hydration < f(.1) && (directWork || p.recoveringHealth || p.recoveringRest || p.health < f(.4)) &&
-      this.placed.some(b => b.built() && b.kind === Structure.Well && this.settlementOf(b) === this.settlementOf(p)) &&
-      this.drink(p)) return true;
-  // A tree child never withdraws to mend: it has no bed and no wounds.
-  if (p.health < f(.4) && p.race !== Race.TreeBorn) p.recoveringHealth = true;
-  if (p.rest < f(.2) && !awake) p.recoveringRest = true;
-  // Nobody sets out for bed while a raid is on or a foe is near; the wounded still withdraw.
-  const abed = p.activity === Activity.Sleeping && p.inside,
-    bedtime = p.recoveringRest && (abed || !(this.raiding() || dangerNear(this, p)));
-  if (p.recoveringHealth || bedtime) {
-    if (p.recoveringHealth) {
-      const clinic = this.nearest(p.position, b => b.faction === p.faction && b.kind === Structure.Apothecary && b.built() && b.workers > 0);
-      if (clinic && care(clinic, Activity.Treating)) return true;
-    }
-    const home = this.building(p.home);
-    if (home?.built() && home.faction === p.faction && care(home, Activity.Sleeping)) return true;
-    // Homeless residents recover outside; they never enter somebody else's home.
-    if ((p.recoveringHealth || (p.recoveringRest && bedtime)) && care(null, Activity.Sleeping)) return true;
-  }
-  if (p.activity === Activity.Sleeping) {
-    if (p.inside) this.walkTo(p, p.entrance);
-    p.activity = Activity.Idle; p.until = this.time;
-  }
-
-  if (directWork && p.task === Activity.Crafting) {
-    if (p.activity === Activity.Idle) this.resumeOrder(p);
-    return true;
-  }
-  const workplace = p.job < 0 ? null : this.building(p.job);
-  if (workplace && availableRanchHand(this, p, workplace)) {
-    if ((workplace.storedProduce > 0 && orderRanchHarvest(this, p, workplace)) || leadLivestock(this, p)) return true;
-    if (!directWork) {
-      p.ordered = true;
-      p.task = Activity.Working;
-      p.taskSite = workplace.id;
-      return this.resumeOrder(p);
-    }
-  }
   if (directWork) {
     const job = this.building(p.taskSite);
     // Keep gathering inputs, output delivery and temporary care in the same
@@ -136,20 +65,16 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
 
   const buildingTask = p.task === Activity.Building ? this.building(p.taskSite) : null;
   if (buildingTask && (!buildingTask.built() || buildingTask.health < 1)) {
-    if ([Activity.Idle, Activity.Holding].includes(p.activity) || (p.activity === Activity.WaitingMaterials && this.time >= p.until)) this.resumeOrder(p);
-    // An unavailable supply chain keeps its target, but does not forbid eating
-    // or drinking while waiting. Successful delivery resumes this same site.
-    if (p.activity === Activity.WaitingMaterials) {
-      if (p.food < f(.25) && (this.eat(p) || this.huntFood(p))) return true;
-      if (p.hydration < f(.25) && this.drink(p)) return true;
-    }
+    // Nobody waits for materials any more; one who did in an older save takes the site up again, or leaves it, at once.
+    if ([Activity.Idle, Activity.Holding, Activity.WaitingMaterials].includes(p.activity)) this.resumeOrder(p);
     return true;
   }
   if (p.task === Activity.Building || p.task === Activity.Roadwork) {
     if (this.resumeOrder(p) && Number(p.task) !== Activity.Idle) return true;
   }
   if (p.activity === Activity.Collecting || p.activity === Activity.Hauling) return true;
-  if (p.carrying > 0 && !this.keepCargo(p) && this.haulCargo(p)) return true;
+  // A tree child with its one takes it to the stores (an older save's may hold more in its pack).
+  if ((p.carrying > 0 || (p.race === Race.TreeBorn && packTotal(p) > 0)) && !this.keepCargo(p) && this.haulCargo(p)) return true;
   const automatic = (accepted: boolean): boolean => {
     if (accepted) {
       registerAutomaticConstruction(this, p, p.task, p.taskSite);
@@ -160,18 +85,15 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   for (const road of this.network.roads())
     if ((road.built < 1 || road.paving >= 0 || road.wear > 0) && automaticConstructionAllowed(this,p,Activity.Roadwork,road.id) && roadWorthJoining(this, p, road) && automatic(this.orderRoadwork([p.id], road.id))) return true;
   for (const b of this.placed)
-    if ((!b.built() || b.health < 1) && automaticConstructionAllowed(this,p,Activity.Building,b.id) && automatic(this.orderBuild([p.id], b.id))) return true;
-
-  if (p.food < f(.25) && (this.eat(p) || this.huntFood(p))) return true;
-  if (p.hydration < f(.25) && this.drink(p)) return true;
+    if ((!b.built() || b.health < 1) && automaticConstructionAllowed(this,p,Activity.Building,b.id) && automatic(this.orderBuild([p.id], b.id)) && startAutomaticConstruction(this, p)) return true;
 
   // The selected resource is a finite transaction: gather, deliver, then reevaluate.
-  if ((p.task === Activity.Felling || p.task === Activity.Mining) && p.rest >= f(.2)) {
+  if (p.task === Activity.Felling || p.task === Activity.Mining) {
     if (p.activity === p.task) return true;
     if (this.resumeOrder(p) && Number(p.task) !== Activity.Idle) return true;
   }
-  const job = workplace;
-  if (job?.built() && (p.rest >= f(.2) || (job.kind !== Structure.Lumberyard && job.kind !== Structure.Quarry))) {
+  const job = p.job < 0 ? null : this.building(p.job);
+  if (job?.built()) {
     if (p.task !== Activity.Working || p.taskSite !== job.id) {
       p.task = Activity.Working; p.taskSite = job.id; p.activity = Activity.Idle;
     }
@@ -180,7 +102,10 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   }
   if (p.task !== Activity.Idle) { p.task = Activity.Idle; p.taskSite = -1; p.tree = -1; p.path = []; p.activity = Activity.Idle; }
   if (outScouting(this, p)) return true;
-  if (!this.titleAutoplay && p.rest >= f(.2) && this.startHarvest(p, p.position, 5)) {
+  // A load lying near is nearer work than a tree: an idle tree child picks it up (`ground-loads.ts`).
+  // Not while a foe is near: loads lie where fights were.
+  if (p.race === Race.TreeBorn && !p.carrying && !dangerNear(this, p) && gleanJob(this, p, p.position, behaviourRules.gleanReach)) return true;
+  if (this.startHarvest(p, p.position, 5)) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
   // Keep an existing wander route until its destination; reevaluation never
@@ -190,8 +115,8 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     p.activity = Activity.Idle;
     return true;
   }
-  const home = this.building(p.home), seat = this.camp(this.settlementOf(p)),
-    anchor = home?.door() ?? seat?.door() ?? this.world.camp();
+  const seat = this.camp(this.settlementOf(p)),
+    anchor = seat?.door() ?? this.world.camp();
   p.activity = Activity.Idle; p.until = this.time + 3;
   for (let attempt = 0; attempt < 8; ++attempt) {
     const angle = f(this.roll() * f(6.2831853)), radius = f(2 + f(this.roll() * f(2.5)));

@@ -4,8 +4,8 @@ import { isOdin } from './odin-identity';
 import { TownState } from './town-state';
 import { Building } from './town-models';
 import { Activity, Person, Role, Monster } from './person';
-import { Product, Resources, Structure, structureSpec, isHome } from './building-catalog';
-import { Point, point, add, distance, segmentDistance } from './geometry';
+import { Product, Resources, structureSpec } from './building-catalog';
+import { Point, point, add, distance } from './geometry';
 import { f32 as f } from './numeric';
 import { treePosition } from './world-map';
 import * as mining from './mining';
@@ -13,62 +13,50 @@ import { canHarvest, harvestProduct, minedProduct } from './harvest-material';
 import { resourceAmount } from './construction-materials';
 import { digsRoads } from './equipment';
 import { inArea } from './realm-layout';
-import { prepareFarmWork } from './farm-work';
 import { approachBasalt, roadLayReach, roadWorkSpot, buildingWorkSpot, waitsForFront } from './person-navigation';
 import type { Town } from './town';
-import { herdLeader, isRanchHarvest, leadLivestock, livestockKind } from './livestock';
-import { beyondOrders, canControl, sameFaction } from './faction';
+import { canControl, sameFaction } from './faction';
 import { clearAutomaticConstruction } from './automatic-work';
-import { healthCap } from './resident-wounds';
+import { emptyHanded } from './construction-work';
+import { isTreeBorn } from './sprout-rules';
+/** Seconds a tree child that has finished a move waits before its automatic work takes it again (the user: 0.1 s). */
+export const autoResume = 0.1;
+/** Seconds a resident waits at the clicked ground before automatic work takes it again. */
+const residentWait = 1.5;
 export interface OrderTown extends TownState {
-  resumeDevotionOrder(p: Person): boolean;
-  resumeCraftOrder(p: Person): boolean;
   recount(): void;
   staff(): void;
   walkTo(p: Person, to: Point): boolean;
   setOrder(p: Person, task: Activity, site?: number): void;
-  keepAwake(p: Person): void;
   arrive(p: Person): void;
   creature(id: number): Monster | null;
   orderHarvest(ids: number[], cell: number, kind: Product): boolean;
   settlementAt(p: Point): number;
   capacity(id?: number): Resources;
   stock(id?: number): Resources;
-  cargoStorage(p: Point, product?: Product): Building | null;
   resumeOrder(p: Person): boolean;
-  constructionRoad(id: number): number;
   site(id: number): Building | null;
   roadWorkTarget(id: number): number;
   roadWorkTargetFor(p: Person): number;
-  orderBuild(ids: number[], id: number): boolean;
-  orderRoadwork(ids: number[], id: number): boolean;
-  orderChop(ids: number[], cell: number): boolean;
-  orderMine(ids: number[], cell: number): boolean;
   moveOrder(ids: number[], to: Point, attack: boolean): boolean;
   orderStop(ids: number[]): void;
   prepareConstruction(p: Person, work: Activity, id: number): boolean;
   collectConstructionSurplus(p: Person, work: Activity, id: number): boolean;
-  storageFoundation(p: Person): boolean;
   haulCargo(p: Person): boolean;
   keepCargo(p: Person): boolean;
   harvest(p: Person, cell: number, kind: Product): boolean;
   startHarvest(p: Person, around: Point, reach: number, kind?: Product): boolean;
-  resourceNearby(around: Point, reach: number, kind: Product): boolean;
-  layRoadFirst(p: Person, id: number): boolean;
+  resourceNearby(around: Point, reach: number, kind: Product, untaken?: boolean): boolean;
   constructionTree(p: Person, activity: Activity, target: number, laying?: boolean): number;
   fellTree(p: Person, cell: number, from?: Point): boolean;
-  tend(p: Person): void;
 }
 export function setOrder(this: OrderTown, p: Person, task: Activity, site = -1): void {
   if (isOdin(p)) this.odinDirection = undefined;
   // An order that takes a resident out of bed keeps them up; an order to bed ends it.
-  if (task === Activity.Sleeping) p.awakeUntil = -1;
-  else if (p.activity === Activity.Sleeping) this.keepAwake(p);
   clearAutomaticConstruction(p);
   p.transfer = null;
   p.herdAnimal = -1;
   p.clearing = -1;
-  if (task !== Activity.Training) p.trainingCalling = -1;
   if (task !== Activity.Crafting) { p.craftItem = null; p.craftWorkshop = -1; p.craftProgress = 0; p.refining = Product.None; p.refineProgress = 0; }
   p.approachingOrder = false;
   p.hunting = false; p.attackPerson = p.workField = -1;
@@ -87,7 +75,7 @@ export function setOrder(this: OrderTown, p: Person, task: Activity, site = -1):
 }
 export function orderStop(this: OrderTown, ids: number[]): void {
   for (const p of this.folk) {
-    if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id)) continue;
+    if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
     p.approachingOrder = false;
     p.transfer = null;
     p.clearing = -1;
@@ -116,7 +104,7 @@ export function orderStop(this: OrderTown, ids: number[]): void {
 /** The chosen residents hold their ground: they stand, strike whatever comes into reach and never chase;
  * skills left on auto still fire. Any other order ends it. Returns how many hold. */
 export function orderHold(this: OrderTown, ids: number[]): number {
-  const chosen = this.folk.filter((p) => canControl(p, this.controlFaction) && !beyondOrders(p) && ids.includes(p.id));
+  const chosen = this.folk.filter((p) => canControl(p, this.controlFaction) && ids.includes(p.id));
   this.orderStop(chosen.map((p) => p.id));
   for (const p of chosen) {
     p.holding = true;
@@ -126,7 +114,7 @@ export function orderHold(this: OrderTown, ids: number[]): number {
 }
 export function setAuto(this: OrderTown, id: number, enabled: boolean): void {
   for (const p of this.folk) {
-    if (p.id !== id || !canControl(p, this.controlFaction) || beyondOrders(p)) continue;
+    if (p.id !== id || !canControl(p, this.controlFaction)) continue;
     p.autoMode = enabled;
     p.holding = false;
     p.recoveringRest = p.recoveringHealth = false;
@@ -202,10 +190,8 @@ export function orderAttackPerson(this: OrderTown, ids: number[], target: number
 export function orderAttack(this: OrderTown, ids: number[], monster: number): boolean {
   const target = this.creature(monster);
   if (!target || target.health <= 0 || target.insideLair) return false;
-  const town = this as Town;
-  if (target.pen >= 0 || (livestockKind(target.animal) && herdLeader(town, target))) return false;
+  if (target.pen >= 0) return false;
   const group = this.folk.filter(p => canControl(p, this.controlFaction) && ids.includes(p.id));
-  if (livestockKind(target.animal) && group.some(p => leadLivestock(town, p, target))) return true;
   let any = false;
   for (const p of group) {
     this.setOrder(p, Activity.Fighting, monster);
@@ -238,7 +224,7 @@ export function orderHarvest(this: OrderTown, ids: number[], cell: number, kind:
   if (!this.world.revealed(foot)) return false;
   let any = false;
   for (const p of this.folk) {
-    if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id) || !canHarvest(p, product, basalt)) continue;
+    if (!canControl(p, this.controlFaction) || !ids.includes(p.id) || !canHarvest(p, product, basalt)) continue;
     if (
       this.folk.some(
         (other) =>
@@ -265,10 +251,16 @@ export function orderBuild(this: OrderTown, ids: number[], id: number): boolean 
   if (!place || place.faction !== this.controlFaction || (place.built() && place.health >= 1)) return false;
   let any = false;
   for (const p of this.folk) {
-    if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id)) continue;
+    if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
     if (!this.walkTo(p, place.door())) continue;
     this.setOrder(p, Activity.Building, id);
     any = true;
+    // Nobody walks to a site with nothing to build with: they set out for what it lacks from where they stand.
+    if (emptyHanded(this as unknown as Town, p, Activity.Building, id)) {
+      p.path = [];
+      this.resumeOrder(p);
+      continue;
+    }
     // A click first brings the resident to the site. Supply gathering starts
     // only after arrival; it must not silently redirect the initial command.
     p.goal = place.door(); p.approachingOrder = true; p.activity = Activity.Moving;
@@ -283,7 +275,6 @@ export function assignJob(this: OrderTown, ids: number[], id: number): boolean {
   for (const p of this.folk) {
     if (
       !canControl(p, this.controlFaction) ||
-      beyondOrders(p) ||
       p.health <= 0 ||
       !ids.includes(p.id)
     )
@@ -310,84 +301,19 @@ export function orderRoadwork(this: OrderTown, ids: number[], id: number): boole
   if (wanted.faction !== this.controlFaction) return false;
   let any = false;
   for (const p of this.folk) {
-    if (!canControl(p, this.controlFaction) || beyondOrders(p) || !ids.includes(p.id)) continue;
+    if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
     if (!digsRoads(p)) continue;
     if (!this.walkTo(p, roadWorkSpot(this,p,road))) continue;
     this.setOrder(p, Activity.Roadwork, id);
-    p.activity = Activity.Roadwork;
+    any = true;
     p.target = road.id;
-    any = true;
-  }
-  return any;
-}
-export function orderWorkNear(this: OrderTown, ids: number[], at: Point): boolean {
-  const reach = 4;
-  let site: Building | null = null;
-  for (const item of this.placed)
-    if (
-      (!item.built() || item.health < 1) &&
-      item.footprint().contains(at, reach) &&
-      (!site || distance(item.center, at) < distance(site.center, at))
-    )
-      site = item;
-  if (site && this.orderBuild(ids, site.id)) return true;
-  let lane: ReturnType<TownState['network']['road']> = null,
-    laneGap = reach;
-  for (const road of this.network.roads()) {
-    if (road.built >= 1 && road.paving < 0 && road.wear <= 0) continue;
-    for (let i = 1; i < road.line.length; ++i) {
-      const gap = segmentDistance(at, road.line[i - 1], road.line[i]);
-      if (gap < laneGap) {
-        laneGap = gap;
-        lane = road;
-      }
+    if (emptyHanded(this as unknown as Town, p, Activity.Roadwork, road.id)) {
+      p.path = [];
+      p.activity = Activity.Idle;
+      this.resumeOrder(p);
+      continue;
     }
-  }
-  if (lane && this.orderRoadwork(ids, lane.id)) return true;
-  let cell = -1,
-    stone = false,
-    nearest = reach;
-  for (
-    let y = Math.max(0, Math.trunc(f(at.y - reach)));
-    y <= Math.min(this.world.height() - 1, Math.trunc(f(at.y + reach)));
-    ++y
-  )
-    for (
-      let x = Math.max(0, Math.trunc(f(at.x - reach)));
-      x <= Math.min(this.world.width() - 1, Math.trunc(f(at.x + reach)));
-      ++x
-    ) {
-      if (this.world.at(x, y).trees) {
-        const foot = treePosition(this.world, x, y, this.world.at(x, y).trees - 1),
-          gap = distance(foot, at);
-        if (gap < nearest && this.world.revealed(foot)) {
-          nearest = gap;
-          cell = y * this.world.width() + x;
-          stone = false;
-        }
-      }
-      if (mining.deposit(this.world, x, y)) {
-        const foot = mining.position(x, y),
-          gap = distance(foot, at);
-        if (gap < nearest && this.world.revealed(foot)) {
-          nearest = gap;
-          cell = y * this.world.width() + x;
-          stone = true;
-        }
-      }
-    }
-  return cell >= 0 && (stone ? this.orderMine(ids, cell) : this.orderChop(ids, cell));
-}
-export function orderRelax(this: OrderTown, ids: number[], id: number): boolean {
-  const place = this.building(id);
-  if (!place || !place.built() || place.kind !== Structure.Tavern) return false;
-  let any = false;
-  for (const p of this.folk) {
-    if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
-    if (!this.walkTo(p, place.door())) continue;
-    this.setOrder(p, Activity.Idle, id);
-    p.activity = Activity.Relaxing;
-    any = true;
+    p.activity = Activity.Roadwork;
   }
   return any;
 }
@@ -401,7 +327,8 @@ export function finishMove(p: Person, now: number): void {
   p.foe = -1;
   p.activity = Activity.Holding;
   p.path = [];
-  p.until = now + 1.5;
+  // A resident waits for the player's next order; a tree child goes back to its work at once.
+  p.until = now + (isTreeBorn(p) ? autoResume : residentWait);
 }
 export function resumeOrder(this: OrderTown, p: Person): boolean {
   if (p.stressRecovery || p.faction !== this.controlFaction) return false;
@@ -409,11 +336,6 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
   const gate = targetedDungeon(p);
   if (gate >= 0 && !dungeonAttackProblem(this, gate)) {
     p.activity = Activity.Fighting;
-    return true;
-  }
-  if (p.task === Activity.Herding || isRanchHarvest(p.task)) return true;
-  if (p.task === Activity.Tending) {
-    this.tend(p);
     return true;
   }
   if (p.approachingOrder && distance(p.position, p.goal) > f(.2)) {
@@ -424,8 +346,6 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
     const target = this.person(p.attackPerson);
     if (target && target.health > 0 && target.activity !== Activity.Leaving) { p.activity = Activity.Fighting; return true; }
   }
-  if (p.task === Activity.Praying || p.task === Activity.Training) return this.resumeDevotionOrder(p);
-  if (p.task === Activity.Crafting) return this.resumeCraftOrder(p);
   const wait = (): void => {
     p.activity = Activity.Holding;
     p.path = [];
@@ -468,14 +388,6 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
     if (!p.moving()) this.arrive(p);
   };
   switch (p.task) {
-    case Activity.Sleeping: {
-      const home = this.building(p.taskSite);
-      if (home && home.built() && isHome(home.kind) && p.home === home.id && (p.rest < f(.95) || p.health < healthCap(p))) {
-        start(Activity.Sleeping, home.id, home.door());
-        return true;
-      }
-      break;
-    }
     case Activity.Felling:
     case Activity.Mining: {
       const stone = p.task === Activity.Mining,
@@ -554,9 +466,6 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
     case Activity.Working: {
       const place = this.site(p.taskSite);
       if (place && place.built() && p.job === place.id) {
-        if (place.kind === Structure.Farm && prepareFarmWork(this as Town,p,place)) {
-          p.activity = Activity.Working; p.target = place.id; return true;
-        }
         start(Activity.Working, place.id, buildingWorkSpot(this,p,place));
         return true;
       }

@@ -3,8 +3,6 @@
 import type { Rgb } from './paint';
 import { Tier } from './combat-depth';
 import {
-  appendCloud,
-  appendRock,
   appendStar,
   appendStreak,
   appendTaperArc,
@@ -15,7 +13,7 @@ import {
   shardRing,
   shards,
   tone,
-  type Piece,
+  type Look,
 } from './combat-paint';
 
 export interface Offset {
@@ -27,7 +25,7 @@ const squash = 0.6;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** One arc from the attacker (the anchor) across every enemy the swing caught, the first being the target. */
-export function cleave(seed: number, targets: readonly Offset[], crit: boolean): Piece[] {
+export function cleave(seed: number, targets: readonly Offset[], crit: boolean): Look {
   const rel = targets.map((t) => ({ a: Math.atan2(t.y / squash, t.x), r: Math.hypot(t.x, t.y / squash) })),
     aim = rel[0]?.a ?? 0;
   let lo = 0,
@@ -51,7 +49,7 @@ export function cleave(seed: number, targets: readonly Offset[], crit: boolean):
     envelope = [0.55, 0.85, 1],
     backhand = seed % 2 === 1,
     span = hi - lo,
-    out: Piece[] = [];
+    out: Look = [];
   for (let j = 0; j < 3; j++) {
     const order = backhand ? 2 - j : j,
       a0 = aim + lo + (span * j) / 3 - 0.05,
@@ -85,9 +83,9 @@ export function cleave(seed: number, targets: readonly Offset[], crit: boolean):
 
 /** A short heavy impact on the target (the anchor, `lift` above its feet): a dark star, dust round the feet,
  * a few chips thrown up. */
-export function crush(seed: number, lift: number, crit: boolean, reducedMotion = false): Piece[] {
+export function crush(seed: number, lift: number, crit: boolean, reducedMotion = false): Look {
   const big = crit ? 1.3 : 1,
-    out: Piece[] = [
+    out: Look = [
       piece(appendStar(flat(tone.brown), 8.5 * big, 9, seed), {
         angle: jitter(seed, 1),
         life: 0.22,
@@ -108,47 +106,21 @@ export function crush(seed: number, lift: number, crit: boolean, reducedMotion =
     appendTaperArc(wave, 17.5, 8, start + 3.3, start + 5.7, 1.1);
     out.push(piece(wave, { y: lift, size: big, wave: true, life: 0.26, reach: 20, alpha: 212, tier: Tier.Ground }));
   }
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.4 + jitter(seed, i + 3) * 0.6,
-      c = Math.cos(a),
-      s = Math.sin(a);
-    out.push(
-      piece(appendCloud(flat(i % 2 ? tone.sand : tone.brown), 5, 3, 3, seed + i), {
-        x: c * 8,
-        y: lift + s * 4,
-        vx: c * 11,
-        vy: s * 5 - 2,
-        delay: 0.03,
-        life: 0.45,
-        end: 1.25,
-        size: 0.75,
-        tier: Tier.Ground,
-      }),
-    );
-  }
-  for (let i = 0; i < 3; i++) {
-    const j = jitter(seed, i + 9) - 0.5;
-    out.push(
-      piece(appendRock(flat(i ? tone.brown : tone.sand), 2.2, seed + i), {
-        x: j * 6,
-        y: lift,
-        vx: j * 18,
-        vy: -13 - jitter(seed, i + 12) * 5,
-        fall: 20,
-        spin: j * 5,
-        delay: 0.02,
-        life: 0.42,
-        end: 0.6,
-      }),
-    );
-  }
+  // Four small puffs roll out across the ground round the feet, and three rocks are thrown up.
+  out.push(
+    {
+      recipe: 'dust', seed, x: 0, y: lift, angle: 0.4, tones: [tone.brown, tone.sand], delay: 0.03, tier: Tier.Ground,
+      change: { count: 4, even: true, ring: 8, speed: 11, squash: 0.5, rise: -2, life: 0.45, end: 1.25, size: 3.75 },
+    },
+    { recipe: 'rock', seed, x: 0, y: lift, tones: [tone.sand, tone.brown, tone.brown] },
+  );
   out.push(...shards(seed, crit ? 4 : 2, -Math.PI / 2, 2, 11, [tone.ochre, tone.sand]));
   return out;
 }
 
 /** A streak from the attacker through every enemy it passed, carrying on past the last (the anchor).
  * `path` holds the attacker's offset first, then each target's. */
-export function pierce(seed: number, path: readonly Offset[], crit: boolean): Piece[] {
+export function pierce(seed: number, path: readonly Offset[], crit: boolean): Look {
   const from = path[0],
     angle = Math.atan2(-from.y, -from.x || 1e-6),
     head = { x: Math.cos(angle) * 10, y: Math.sin(angle) * 10 },
@@ -157,21 +129,17 @@ export function pierce(seed: number, path: readonly Offset[], crit: boolean): Pi
     length = Math.min(Math.hypot(from.x, from.y) + 10, Math.hypot(entry.x, entry.y) + 50),
     big = crit ? 1.3 : 1,
     flight = { ...head, angle, end: 0.2, thin: 0.4, reach: length },
-    out: Piece[] = [
+    out: Look = [
       piece(appendStreak(flat(tone.olive), length, 4 * big), { ...flight, life: 0.2 }),
       piece(appendStreak(flat(tone.ochre), length * 0.9, 2.3 * big), { ...flight, delay: 0.01, life: 0.18 }),
       piece(appendStreak(flat(tone.peach), 9, 1.5 * big), { ...flight, life: 0.12 }),
     ];
   path.slice(1).forEach((t, i) => {
     out.push(
-      piece(appendCloud(flat(tone.sand), 3.6, 2.2, 3, seed + i), {
-        x: t.x,
-        y: t.y,
-        vy: -4,
-        delay: 0.04 + i * 0.02,
-        life: 0.35,
-        end: 1.3,
-      }),
+      {
+        recipe: 'dust-light', seed: seed + i, x: t.x, y: t.y, tones: [tone.sand], delay: 0.04 + i * 0.02,
+        change: { speed: 4, life: 0.35, end: 1.3, size: 3.6 },
+      },
       // Exit shards fly on along the shot.
       ...shards(seed + i * 5, 2, angle, 0.8, 11, [tone.ochre, tone.sand], t),
     );
@@ -187,12 +155,12 @@ export function splash(
   lift: number,
   reach: { rx: number },
   crit: boolean,
-): Piece[] {
+): Look {
   const angle = Math.atan2(-from.y, -from.x || 1e-6),
     length = Math.min(40, Math.hypot(from.x, from.y)),
     big = crit ? 1.3 : 1,
     main: Rgb = tone.teal,
-    out: Piece[] = [
+    out: Look = [
       piece(appendStreak(flat(main), length, 2.6), { angle, life: 0.1, end: 0.2, thin: 0.4, reach: length }),
       piece(appendStar(flat(tone.sage), 9 * big, 7, seed + 3, 0.5), {
         x: 1.2,

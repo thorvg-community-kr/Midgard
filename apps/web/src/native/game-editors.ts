@@ -8,15 +8,11 @@ import { Traffic } from '../../../../packages/engine/src/traffic';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
 import { Camera, project, point } from '../../../../packages/engine/src/geometry';
 import { Tool } from '../../../../packages/engine/src/game-tools';
-import { validCharacter } from '../../../../packages/engine/src/character-preset';
-import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { Key } from '../../../../packages/native-ui/src';
 import {
   MapEditor,
   MapDocument,
-  CharacterEditor,
   type MapPreviewRenderer,
-  type CharacterPreviewRenderer,
   type DocumentFiles,
 } from '../../../../packages/native-editors/src';
 export interface GameFiles extends DocumentFiles, BuildingDocumentFiles {
@@ -26,41 +22,13 @@ export interface EditorServices {
   files: GameFiles;
   buildings: BuildingFiles;
   mapPreview(): MapPreviewRenderer;
-  characterPreview(): CharacterPreviewRenderer;
 }
 export interface GameEditorsApp extends GameRenderApp {
   editorServices: EditorServices;
   openBuildingEditor(path?: string): boolean;
 }
-export function openCharacterEditor(this: GameEditorsApp): void {
-  if (this.editor || this.atlas || this.buildings || !this.town.people().length) return;
-  const person = this.town.person(this.scenePick) ?? this.town.people()[0];
-  if (!person) return;
-  for (const state of this.speakers.values()) {
-    state.speech.stop();
-    state.heard = 0n;
-  }
-  this.cues.push(new Sound(Cue.SpeechStop));
-  this.cancelPointer();
-  this.editor = new CharacterEditor(
-    person,
-    this.editorServices.characterPreview(),
-    this.editorServices.files,
-  );
-}
-export function closeCharacterEditor(this: GameEditorsApp, apply: boolean): void {
-  if (this.editor && (!apply || validCharacter(this.editor.current()))) {
-    this.cues.push(new Sound(Cue.SpeechStop));
-    this.editorDecision = apply;
-  }
-}
 export function openMapEditor(this: GameEditorsApp): void {
-  if (this.editor || this.atlas || this.buildings) return;
-  for (const state of this.speakers.values()) {
-    state.speech.stop();
-    state.heard = 0n;
-  }
-  this.cues.push(new Sound(Cue.SpeechStop));
+  if (this.atlas || this.buildings) return;
   this.cancelPointer();
   this.renderer.scene().opacity(0);
   this.atlas = new MapEditor(this.town.map(), this.editorServices.mapPreview(), this.editorServices.files);
@@ -85,7 +53,6 @@ export function startMap(this: GameEditorsApp, map: WorldMap): void {
   this.pendingSimulationTicks = 0;
   this.traffic = new Traffic(seed);
   this.renderer.invalidateMap();
-  this.speakers.clear();
   ensureOdin(this.town);
   this.scenePick = -1;
   const at = project(this.town.map().camp().x, this.town.map().camp().y);
@@ -111,9 +78,6 @@ export function startMap(this: GameEditorsApp, map: WorldMap): void {
   this.finished = [];
   this.heardFinished = false;
   this.heardBlow = this.heardTree = 0n;
-  this.heardRaids = 0;
-  this.nextSpeechAt = [0, 0];
-  this.cues.push(new Sound(Cue.SpeechStop));
   this.current = new Plan();
 }
 export function loadMapFile(this: GameEditorsApp, path: string, error?: { value: string }): boolean {

@@ -1,22 +1,20 @@
 // Settlers show a delayed chip when hurt and a bleed-out ring when downed; a tree child a small bar while hurt.
-import { project } from '../../engine/src/geometry';
-import { combatRules } from '../../engine/src/combat-events';
+import { odinOf } from '../../engine/src/odin-identity';
+import { project, type Point } from '../../engine/src/geometry';
+import { viewRect } from './world-depth';
 import { Role, type Person } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { ShapeNode } from './paint';
-import { appendArc, combatLayers, tone } from './combat-paint';
+import { combatLayers, tone } from './combat-paint';
 import type { WorldRendererState } from './world-renderer-state';
 import { isSprout } from '../../engine/src/sprouts';
-import { sproutHeight } from './sprout-figure';
+import { sproutHeight } from './sprout-appearance';
 import { isOdin } from '../../engine/src/odin-identity';
 import { odinHeight } from './odin-figure';
 
 /** How long the chip holds after a blow before it starts to catch up, and its catch-up speed. */
 export const chipHold = 0.4;
 const chipRate = 0.9;
-/** Below this many seconds the ring turns to the danger colour. */
-const urgent = 10;
-
 export interface BarTrack {
   shown: number;
   chip: number;
@@ -47,6 +45,8 @@ export function barShapesOf(s: WorldRendererState): Readonly<Shapes> | undefined
 }
 /** Most bars drawn at once; the least important give way first. */
 export const maxBars = 40;
+/** In a crowd a tree child's bar shows only within this many tiles of Odin, and only for the nearest `most` hurt. */
+export const crowdBars = { near: 6, most: 16 };
 
 function track(state: BarState, key: string, fraction: number, now: number): BarTrack {
   let t = state.tracks.get(key);
@@ -102,11 +102,17 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
   }
   const now = town.clock(),
     seen = new Set<string>(),
-    chosen = new Set(selected);
-  const wanted: { priority: number; draw: () => void }[] = [];
+    chosen = new Set(selected),
+    view = viewRect(s),
+    // A bar or ring over someone off the screen is not drawn (its health is still followed).
+    offScreen = (foot: Point, above: number) =>
+      s.viewWidth > 0 && (foot.x + 16 < view.x || foot.x - 16 > view.x + view.w || foot.y + 8 < view.y || foot.y - above > view.y + view.h);
+  const wanted: { priority: number; draw: () => void }[] = [],
+    odin = odinOf(town),
+    smalls: { gap: number; draw: () => void; priority: number }[] = [];
   for (const p of town.people()) {
-    const arrival = s.figures.get(p.id)?.arrival, at = arrival?.foot ?? p.position;
-    if (!player(p) || arrival?.rising || p.inside || p.visibility() < 0.5 || s.currentVisibility.sample(at) < 119)
+    const at = p.position;
+    if (!player(p) || p.inside || p.visibility() < 0.5 || s.currentVisibility.sample(at) < 119)
       continue;
     // A tree child shows a small bar only while it is hurt, and gives way to everyone else's.
     const small = isSprout(p);
@@ -122,21 +128,27 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
       }
       state.small.add(p.id);
       seen.add(key);
+      // Bars over a whole crowd are the loudest marks on screen: only those near Odin show theirs.
+      const gap = odin ? Math.hypot(at.x - odin.position.x, at.y - odin.position.y) : 0;
+      if (gap > crowdBars.near) continue;
       const foot = project(at.x, at.y);
-      wanted.push({ priority: 40 + (1 - fraction) * 10, draw: () => bar(shapes, foot.x, foot.y - sproutHeight - 3, 8, 1.6, t) });
+      if (offScreen(foot, sproutHeight + 6)) continue;
+      smalls.push({ gap, priority: 40 + (1 - fraction) * 10, draw: () => bar(shapes, foot.x, foot.y - sproutHeight - 3, 8, 1.6, t) });
       continue;
     }
     const foot = project(at.x, at.y);
-    if (p.downedAt >= 0) {
-      const left = town.bleedOutLeft?.(p) ?? Math.max(0, p.downedAt + combatRules.bleedOut - now),
-        total = Math.max(0.001, left + Math.max(0, now - p.downedAt)),
-        share = Math.max(0, Math.min(1, left / total)),
-        cx = foot.x,
-        cy = foot.y - 19;
-      appendArc(shapes.ringBack, cx, cy, 6.4, 6.4, 3, 0, 1);
-      appendArc(left < urgent ? shapes.ringUrgent : shapes.ring, cx, cy, 5.7, 5.7, 1.6, 1 - share, 1);
+    if (offScreen(foot, odinHeight + 8)) {
+      if (p.downedAt < 0) {
+        const key = `p${p.id}`;
+        if (state.tracks.has(key)) {
+          seen.add(key);
+          track(state, key, Math.max(0, Math.min(1, p.health)), now);
+        }
+      }
       continue;
     }
+    // Odin lying a moment shows no bar; nobody else lies downed.
+    if (p.downedAt >= 0) continue;
     const key = `p${p.id}`,
       fraction = Math.max(0, Math.min(1, p.health)),
       t = track(state, key, fraction, now);
@@ -148,6 +160,8 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
       draw: () => bar(shapes, foot.x, foot.y - (isOdin(p) ? odinHeight + 3 : 31), 14, 2.2, t),
     });
   }
+  if (smalls.length > crowdBars.most) smalls.sort((a, b) => a.gap - b.gap);
+  wanted.push(...smalls.slice(0, crowdBars.most));
   if (wanted.length > maxBars) wanted.sort((a, b) => b.priority - a.priority);
   for (let i = 0; i < Math.min(maxBars, wanted.length); i++) wanted[i].draw();
   for (const key of state.tracks.keys()) if (!seen.has(key)) state.tracks.delete(key);

@@ -5,7 +5,8 @@ import type { Building } from '../../engine/src/town-models';
 import type { Town } from '../../engine/src/town';
 import { structureSpec } from '../../engine/src/building-catalog';
 import { SceneNode, ShapeNode } from './paint';
-import { poly, stroke, oval } from './sprite-primitives';
+import { poly, stroke } from './sprite-primitives';
+import { streamAt } from './particles/particle-emitters';
 import { buildingAppearanceRevision, structureModel } from './building-assets';
 import { orientModel, splitAngle } from './building-model';
 import { Motion, buildingFaces, FaceStyle } from './building-faces';
@@ -15,7 +16,8 @@ import type { WorldRendererState } from './world-renderer-state';
 interface DamageVisual {
   paint: SceneNode;
   key: string;
-  smoke: { paint: ShapeNode; at: Point; phase: number }[];
+  /** Where smoke rises from a burning roof (pixels), and the phase of each plume. */
+  smoke: { at: Point; phase: number }[];
 }
 const cache = new WeakMap<WorldRendererState, Map<number, DamageVisual>>();
 const entries = (s: WorldRendererState) => {
@@ -150,11 +152,7 @@ function rebuild(entry: DamageVisual, building: Building, level: number): void {
   if (level >= 3 && polygons.length) {
     const roofY = Math.min(...polygons.flatMap((p) => p.map((v) => v.y))),
       center = project(building.center.x, building.center.y);
-    for (let i = 0; i < 3; i++) {
-      const puff = oval([0, 0], 2.5 + i, 1.8 + i * 0.65, [68, 63, 57, 55]);
-      entry.paint.add(puff);
-      entry.smoke.push({ paint: puff, at: point(center.x + (i - 1) * 5, roofY + 9), phase: i / 3 });
-    }
+    for (let i = 0; i < 3; i++) entry.smoke.push({ at: point(center.x + (i - 1) * 5, roofY + 9), phase: i / 3 });
   }
 }
 export function updateBuildingDamage(s: WorldRendererState, town: Town): void {
@@ -180,11 +178,12 @@ export function updateBuildingDamage(s: WorldRendererState, town: Town): void {
       entry.key = key;
       rebuild(entry, building, level);
     }
-    for (const puff of entry.smoke) {
-      const phase = (town.clock() * 0.22 + puff.phase) % 1,
-        size = 0.7 + phase * 1.5;
-      puff.paint.transform([size, 0, puff.at.x + phase * 7, 0, size, puff.at.y - phase * 20, 0, 0, 1]);
-      puff.paint.opacity(Math.round(150 * Math.sin(phase * Math.PI)));
-    }
+    // Three plumes of thin smoke rise from a burning roof, each its own stream of `ruin-smoke`.
+    const base = project(building.center.x, building.center.y);
+    entry.smoke.forEach((puff, i) =>
+      streamAt(s, town, `ruin:${id}:${i}`, 'ruin-smoke', 0.22, {
+        foot: building.center, dx: puff.at.x - base.x, dy: puff.at.y - base.y, seed: id * 3 + i, change: { size: 2.5 + i },
+      }, puff.phase),
+    );
   }
 }

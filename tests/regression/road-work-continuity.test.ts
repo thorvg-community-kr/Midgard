@@ -27,7 +27,7 @@ beforeAll(() => {
     for (let x = 0; x < 32; ++x)
       Object.assign(map.at(x, y), { terrain: Terrain.Grass, trees: 0, wild: 0, revealed: true, dungeon: -1 });
   map.sites = [{ name: 'Raid source', kind: DungeonKind.Cave, origin: point(28, 28), discovered: false }];
-  base = new Town(map, 32, false);
+  base = new Town(map, 32);
   base.wildlifeDay = 0;
   const camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
   camp.village = 0;
@@ -202,17 +202,6 @@ describe('an admitted road remains a construction transaction', () => {
     ).toBe(true);
     expect(road.built, diagnostic).toBeGreaterThan(before);
   });
-  it('reconsiders deferred stress after the road is fully completed', () => {
-    const { town, app, p, road } = started();
-    p.stress = 0.86;
-    for (let i = 0; i < 1200 && road.built < 1; ++i) step(app, 0.1);
-    expect(road.built, JSON.stringify(snapshot(town))).toBe(1);
-    expect(p.stressRecovery).toBe(false);
-    const trace = step(app, 2);
-    expect(p.stressRecovery, JSON.stringify(trace)).toBe(true);
-    expect(p.taskSite).toBe(road.id);
-    expect(p.activity).toBe(Activity.Sleeping);
-  });
   it('resumes the same road from a saved automatic sleep interruption', () => {
     const initial = started(),
       home = initial.town.camp()!;
@@ -226,7 +215,7 @@ describe('an admitted road remains a construction transaction', () => {
     initial.p.doorway = 1;
     initial.p.position = home.threshold();
     // Persist the exact old suspended-task shape, including the intact road ID.
-    const town = decodeTown(encodeTown(initial.town), (map) => new Town(map, 32, false, true));
+    const town = decodeTown(encodeTown(initial.town), (map) => new Town(map, 32, true));
     expect(town).not.toBeNull();
     const app = controls(town!),
       p = town!.people()[0],
@@ -238,15 +227,6 @@ describe('an admitted road remains a construction transaction', () => {
     expect(p.taskSite).toBe(road.id);
     expect(p.inside).toBe(false);
     expect(road.built).toBeGreaterThan(before);
-  });
-  it('reconsiders deferred exhaustion after the road is fully completed', () => {
-    const { town, app, p, road } = started();
-    p.rest = 0.19;
-    for (let i = 0; i < 1200 && road.built < 1; ++i) step(app, 0.1);
-    expect(road.built, JSON.stringify(snapshot(town))).toBe(1);
-    const trace = step(app, 2);
-    expect(p.activity, JSON.stringify(trace)).toBe(Activity.Sleeping);
-    expect(p.stressRecovery || p.recoveringRest).toBe(true);
   });
   it('does not exchange a started road for a later global building request or assigned workplace', () => {
     const { town, app, p, road } = started(),

@@ -1,20 +1,22 @@
-// Flat painterly contact effects: one per swing by weapon, blocks, kills, wisps, skills and the brood's
+// Flat painterly contact effects: one per swing by weapon, blocks, kills and the dens' and guardians'
 // moments. A crowd keeps the most important effects and drops the least important first.
 import { distance, project, unproject, type Point } from '../../engine/src/geometry';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../engine/src/combat-events';
 import type { Hit, Monster } from '../../engine/src/person';
 import { combatItem } from '../../engine/src/equipment';
-import { skillSpec, StrikeKind, strikeOf } from '../../engine/src/skill-catalog';
+import { StrikeKind, strikeOf } from '../../engine/src/strike-kind';
 import type { Town } from '../../engine/src/town';
 import { SceneNode, type Rgb } from './paint';
+import { lit } from '../../content/src/midgard-palette';
+import { burstAt } from './particles/particle-emitters';
+import { ParticleTier, Priority, type Range, type Recipe } from './particles/particle-recipe';
+import { recipes } from './particles/particle-recipes';
+import { toneOf } from './particles/particle-tones';
 import {
   appendBlade,
   appendChevron,
-  appendCloud,
-  appendShard,
   appendStar,
   appendStreak,
-  appendWisp,
   combatLayers,
   cuesOf,
   dust,
@@ -24,41 +26,29 @@ import {
   inTier,
   groundRadii,
   isPrimary,
+  isSpray,
   jitter,
-  motes,
   chevrons,
   onView,
   piece,
   posePiece,
-  shardRing,
   shards,
-  skillCastOf,
-  skillOfCue,
   strikeOfHit,
   swingsOf,
   struckCreature,
   tone,
   unit,
+  type Look,
   type Piece,
+  type Spray,
 } from './combat-paint';
 import { monsterHeight } from './monster-rank-look';
 import { cleave, crush, pierce, splash, type Offset } from './strike-effects';
-import {
-  aimMark,
-  castRing,
-  challenge,
-  dirgeWave,
-  frostBite,
-  mendCast,
-  sanctuaryBloom,
-  verse,
-  volleyRain,
-  whirl,
-} from './skill-effects';
-import { broodBreak, denCollapse, killBurst, spawnPuff } from './swarm-effects';
+import { denCollapse, killBurst, thoughtDeath } from './swarm-effects';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
-import { crowdBlow } from './crowd-blows';
+import { crowdBlow, smearRules, wallHit } from './crowd-blows';
+import { impactRules } from './hit-response';
 import { odinOf } from '../../engine/src/odin-identity';
 import { treeBornGame } from '../../engine/src/sprouts';
 
@@ -68,30 +58,14 @@ export enum EffectKind {
   Block,
   /** A guardian's own sprite breaking up. */
   Kill,
-  Wisp,
-  Downed,
-  Revived,
   LevelUp,
-  Enrage,
-  Motes,
-  Challenge,
-  Aim,
-  Cast,
-  Verse,
   Cleave,
   Crush,
   Pierce,
   Splash,
-  Whirl,
-  Volley,
-  Frost,
-  Sanctuary,
-  Dirge,
   /** Any other monster's fall: a small ground burst; the rig animates the body. */
   Fall,
-  Spawn,
   DenCollapse,
-  BroodBreak,
 }
 /** What a crowd keeps first (higher) and drops first (lower). */
 const importanceOf: Record<EffectKind, number> = {
@@ -99,29 +73,13 @@ const importanceOf: Record<EffectKind, number> = {
   [EffectKind.Streak]: 2,
   [EffectKind.Block]: 3,
   [EffectKind.Kill]: 8,
-  [EffectKind.Wisp]: 9,
-  [EffectKind.Downed]: 9,
-  [EffectKind.Revived]: 7,
   [EffectKind.LevelUp]: 6,
-  [EffectKind.Enrage]: 8,
-  [EffectKind.Motes]: 5,
-  [EffectKind.Challenge]: 7,
-  [EffectKind.Aim]: 6,
-  [EffectKind.Cast]: 6,
-  [EffectKind.Verse]: 7,
   [EffectKind.Cleave]: 3,
   [EffectKind.Crush]: 3,
   [EffectKind.Pierce]: 3,
   [EffectKind.Splash]: 3,
-  [EffectKind.Whirl]: 7,
-  [EffectKind.Volley]: 7,
-  [EffectKind.Frost]: 7,
-  [EffectKind.Sanctuary]: 7,
-  [EffectKind.Dirge]: 7,
   [EffectKind.Fall]: 1,
-  [EffectKind.Spawn]: 2,
   [EffectKind.DenCollapse]: 9,
-  [EffectKind.BroodBreak]: 10,
 };
 export interface Effect {
   kind: EffectKind;
@@ -157,29 +115,13 @@ const tierOf: Record<EffectKind, Tier> = {
   [EffectKind.Streak]: Tier.Body,
   [EffectKind.Block]: Tier.Body,
   [EffectKind.Kill]: Tier.Standing,
-  [EffectKind.Wisp]: Tier.Standing,
-  [EffectKind.Downed]: Tier.Standing,
-  [EffectKind.Revived]: Tier.Body,
   [EffectKind.LevelUp]: Tier.Body,
-  [EffectKind.Enrage]: Tier.Ground,
-  [EffectKind.Motes]: Tier.Body,
-  [EffectKind.Challenge]: Tier.Ground,
-  [EffectKind.Aim]: Tier.Overhead,
-  [EffectKind.Cast]: Tier.Body,
-  [EffectKind.Verse]: Tier.Body,
   [EffectKind.Cleave]: Tier.Body,
   [EffectKind.Crush]: Tier.Body,
   [EffectKind.Pierce]: Tier.Body,
   [EffectKind.Splash]: Tier.Body,
-  [EffectKind.Whirl]: Tier.Standing,
-  [EffectKind.Volley]: Tier.Standing,
-  [EffectKind.Frost]: Tier.Ground,
-  [EffectKind.Sanctuary]: Tier.Ground,
-  [EffectKind.Dirge]: Tier.Ground,
   [EffectKind.Fall]: Tier.Standing,
-  [EffectKind.Spawn]: Tier.Standing,
   [EffectKind.DenCollapse]: Tier.Standing,
-  [EffectKind.BroodBreak]: Tier.Ground,
 };
 interface EffectState {
   town: Town;
@@ -191,8 +133,6 @@ interface EffectState {
   sorted: number;
   /** Ranks seen last frame, so a death can still be told apart after the monster is gone. */
   ranks: Map<number, MonsterRank>;
-  /** Rangers whose next shot is an Aimed Shot, until this clock time. */
-  aiming: Map<number, number>;
   /** Names depth keys uniquely. */
   serial: number;
   /** A fight between crowds: Odin's id where his people are tree children, else -1. Told once a frame. */
@@ -200,7 +140,6 @@ interface EffectState {
 }
 /** What Odin's own blows weigh above anything of the crowd, so his effects are the last to give way. */
 const odinBonus = 6;
-const ofOnePerson = new Set([CombatCue.Death, CombatCue.Downed, CombatCue.Revived, CombatCue.Heal, CombatCue.LevelUp]);
 export const maxEffects = 40;
 /** Live pieces across every effect; a crowd's blows give way before this is passed. */
 export const maxPieces = 480;
@@ -227,7 +166,6 @@ function stateOf(s: WorldRendererState, town: Town): EffectState {
       pieces: 0,
       sorted: 0,
       ranks: new Map(),
-      aiming: new Map(),
       serial: 0,
       crowdOdin: -1,
     };
@@ -265,13 +203,16 @@ function add(
   at: number,
   anchor: Point,
   lift: number,
-  pieces: Piece[],
+  look: Look,
   follow = -1,
   bonus = 0,
   bodyAt?: Point,
 ): Effect | null {
   const importance = importanceOf[kind] + bonus;
-  if (!pieces.length || !admits(state, importance)) return null;
+  if (!look.length || !admits(state, importance)) return null;
+  let pieces = look.filter((p): p is Piece => !isSpray(p));
+  const sprays = look.filter(isSpray);
+  if (sprays.length) spray(s, state, kind, at, anchor, lift, sprays, follow, importance, bodyAt);
   // A busy fight keeps only an ordinary blow's main masses, which every builder lists first.
   if (importance <= 4 && state.pieces > maxPieces * 0.4) pieces = pieces.slice(0, leanPieces);
   // One node per tier, and per ground point for standing shapes, so pieces sharing a spot sort together.
@@ -300,6 +241,8 @@ function add(
   }
   let life = 0;
   for (const p of pieces) life = Math.max(life, p.delay + p.life);
+  // An effect of particles alone is kept as long as they fly, so a slain guardian's body can break up meanwhile.
+  for (const p of sprays) life = Math.max(life, sprayLife(p));
   const effect: Effect = {
     kind,
     at,
@@ -327,6 +270,52 @@ function add(
     evictOne(s, state);
   return state.effects.includes(effect) ? effect : null;
 }
+/** About how long a spray's particles fly. */
+function sprayLife(p: Spray): number {
+  const r = { ...recipes[p.recipe], ...p.change } as Recipe,
+    most = (v: Range | undefined) => (v === undefined ? 0 : typeof v === 'number' ? v : v[1]);
+  return (p.delay ?? 0) + most(r.delay) + (r.stagger ?? 0) * r.count + most(r.life);
+}
+/** What a crowd keeps of an effect's particles: its own moments and Odin's above any blow. */
+const priorityOf = (importance: number): Priority =>
+  importance >= odinBonus + 2 ? Priority.Odin : importance >= 5 ? Priority.Moment : Priority.Blow;
+const particleTier = (tier: Tier): ParticleTier =>
+  tier === Tier.Ground ? ParticleTier.Ground : tier === Tier.Overhead ? ParticleTier.Overhead : ParticleTier.Standing;
+/** Starts an effect's particles at its point: each spray where it stands, by the effect's own tier unless it says. */
+function spray(
+  s: WorldRendererState,
+  state: EffectState,
+  kind: EffectKind,
+  at: number,
+  anchor: Point,
+  lift: number,
+  sprays: readonly Spray[],
+  follow: number,
+  importance: number,
+  bodyAt?: Point,
+): void {
+  const town = state.town,
+    base = project(anchor.x, anchor.y),
+    priority = priorityOf(importance);
+  for (const p of sprays) {
+    const tier = p.tier ?? tierOf[kind],
+      foot = tier === Tier.Standing && p.foot ? unproject(base.x + p.foot.x, base.y + p.foot.y) : tier === Tier.Body && bodyAt ? inFront(bodyAt) : anchor,
+      footPx = project(foot.x, foot.y),
+      kept = particleTier(tier);
+    burstAt(s, town, p.recipe, {
+      foot,
+      dx: base.x + p.x - footPx.x,
+      dy: base.y - lift + p.y - footPx.y,
+      angle: p.angle,
+      seed: p.seed,
+      at: at + (p.delay ?? 0),
+      tones: p.tones?.map((rgb) => toneOf(rgb)),
+      change: recipes[p.recipe].tier === kept ? p.change : { ...p.change, tier: kept },
+      follow,
+      priority,
+    });
+  }
+}
 const screenAngle = (from: Point, to: Point) => {
   const a = project(from.x, from.y),
     b = project(to.x, to.y);
@@ -342,7 +331,7 @@ function bodyHeight(s: WorldRendererState, town: Town, foe: Monster | undefined,
   return foe ? monsterHeight(town, foe, s) * 0.5 : 9;
 }
 
-function slash(seed: number, angle: number, crit: boolean): Piece[] {
+function slash(seed: number, angle: number, crit: boolean): Look {
   // A diagonal cut across the line of the blow, leaning one way or the other.
   const across = angle + Math.PI / 2 + (seed % 2 ? 0.7 : -0.7) + (jitter(seed, 7) - 0.5) * 0.5,
     big = crit ? 1.45 : 1,
@@ -377,7 +366,7 @@ function slash(seed: number, angle: number, crit: boolean): Piece[] {
     ),
   ];
 }
-function fistImpact(seed: number, angle: number, crit: boolean): Piece[] {
+function fistImpact(seed: number, angle: number, crit: boolean): Look {
   const size = crit ? 1.3 : 1;
   return [
     piece(appendStar(flat(tone.ink), 4.6, 5, seed, 0.42), { angle, size, life: 0.16, end: 0.12 }),
@@ -385,7 +374,7 @@ function fistImpact(seed: number, angle: number, crit: boolean): Piece[] {
     ...shards(seed, crit ? 4 : 2, angle, 1.15, crit ? 11 : 8, [tone.ochre, tone.sand]),
   ];
 }
-function streak(seed: number, length: number, aimed: boolean, tint: Rgb): Piece[] {
+function streak(seed: number, length: number, aimed: boolean, tint: Rgb): Look {
   const width = aimed ? 3.6 : 2.2;
   // Drawn back from the target, so it collapses into the point of impact.
   return [
@@ -399,11 +388,11 @@ function streak(seed: number, length: number, aimed: boolean, tint: Rgb): Piece[
       end: 0.15,
       thin: 0.3,
     }),
-    piece(appendCloud(flat(tone.sand), 4.5, 3, 3, seed), { vy: -4, delay: 0.05, life: 0.4, end: 1.5 }),
+    { recipe: 'dust-light', seed, x: 0, y: 0, tones: [tone.sand], delay: 0.05, change: { speed: 4, life: 0.4, end: 1.5, size: 4.5, delay: 0 } },
     ...shards(seed, aimed ? 5 : 2, 0, Math.PI * 2, aimed ? 12 : 7, [tone.sand, tone.ochre]),
   ];
 }
-function block(seed: number, angle: number): Piece[] {
+function block(seed: number, angle: number): Look {
   // The chevron points back at the attacker.
   const facing = angle + Math.PI + Math.PI / 2;
   return [
@@ -412,52 +401,9 @@ function block(seed: number, angle: number): Piece[] {
     ...shards(seed, 2, angle + Math.PI, 2.6, 9, [tone.sand]),
   ];
 }
-function wisp(seed: number): Piece[] {
-  const lean = (jitter(seed, 1) - 0.5) * 4;
-  // A pale flame-shaped mass with a sand companion leaning off it, rising as the body fades.
-  return [
-    piece(appendWisp(flat(tone.pale), 26, 8, lean), { vy: -26, life: 2.3, end: 0.5, thin: 1.15 }),
-    piece(appendWisp(flat(tone.sand), 15, 4.5, lean + 3), {
-      x: 4,
-      y: -2,
-      vy: -30,
-      delay: 0.12,
-      life: 2.1,
-      end: 0.4,
-      thin: 1.2,
-    }),
-    // Breaking apart near the top.
-    ...[0, 1, 2, 3].map((i) =>
-      piece(appendWisp(flat(i % 2 ? tone.sand : tone.pale), 6, 2, (i - 1.5) * 1.5), {
-        y: -16,
-        vx: (i - 1.5) * 9,
-        vy: -30 - i * 4,
-        delay: 0.9 + i * 0.12,
-        life: 1.3,
-        end: 0.3,
-      }),
-    ),
-  ];
-}
-function breakup(seed: number, height: number): Piece[] {
-  return Array.from({ length: 9 }, (_, i) => {
-    const a = -Math.PI / 2 + (jitter(seed, i) - 0.5) * 2.8,
-      y = -height * (0.25 + jitter(seed, i + 9) * 0.6),
-      color = i % 3 === 2 ? tone.ochre : i % 2 ? tone.dusk : tone.ink,
-      size = (color === tone.ochre ? 2 : 3.2) + jitter(seed, i + 18) * 2;
-    return piece(appendShard(flat(color), size, seed + i), {
-      x: (jitter(seed, i + 27) - 0.5) * 10,
-      y,
-      vx: Math.cos(a) * (14 + jitter(seed, i + 36) * 14),
-      vy: Math.sin(a) * 12,
-      fall: 20,
-      angle: a,
-      spin: (jitter(seed, i + 45) - 0.5) * 6,
-      delay: 0.06 + jitter(seed, i + 54) * 0.05,
-      life: 0.55 + jitter(seed, i + 63) * 0.2,
-      end: 0.4,
-    });
-  });
+/** A guardian's body breaking apart, `height` pixels tall: dark shards with ochre among them. */
+function breakup(seed: number, height: number): Look {
+  return [{ recipe: 'breakup', seed, x: 0, y: -height * 0.55, change: { scatter: [5, height * 0.3] } }];
 }
 /** The struck point nearest the viewer: a sweep over several enemies sorts in front of that one. */
 const nearest = (swing: readonly Hit[]): Point =>
@@ -479,7 +425,8 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
     own = state.crowdOdin >= 0 && (first.onPerson ? first.person : (first.attacker ?? first.person)) === state.crowdOdin,
     // Crits and blows on a resident matter more; a swarmer's blows matter least.
     bonus = (crit ? 2 : 0) - (swarm(foe?.rank) ? 1 : 0) + (own ? odinBonus : 0);
-  if ((first.onPerson && first.person < 0) || !onView(s, first.to)) return;
+  if (first.onPerson && first.person < 0) return swing.forEach((hit) => wallHit(s, town, hit));
+  if (!onView(s, first.to)) return;
   if (state.crowdOdin >= 0) {
     // Among tree children only Odin's own blows are drawn large; the crowd's are chips, and the spear has its own picture.
     if (!own) return swing.forEach((hit) => crowdBlow(s, town, hit, monsters));
@@ -490,19 +437,9 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
     return;
   }
   if (first.onPerson) return;
-  const by = first.attacker ?? first.person,
-    cast = skillCastOf(town, swing);
-  if (cast?.skill === 'volley') {
-    add(s, state, EffectKind.Volley, first.at, first.to, 0, volleyRain(seed));
-    return;
-  }
-  // A landing skill is drawn by its own effect; only the Aimed Shot keeps its streak.
-  if (cast && cast.skill !== 'aimed') return;
-  const aimed = cast?.skill === 'aimed' || (state.aiming.get(by) ?? -1) >= first.at;
-  if (aimed) state.aiming.delete(by);
-  if (!admits(state, importanceOf[EffectKind.Cleave] + bonus + (aimed ? 4 : 0))) return;
-  const strike = aimed ? StrikeKind.Single : strikeOfHit(first);
-  switch (strike) {
+  const by = first.attacker ?? first.person;
+  if (!admits(state, importanceOf[EffectKind.Cleave] + bonus)) return;
+  switch (strikeOfHit(first)) {
     case StrikeKind.Cleave: {
       const targets = [first, ...rest].map((h) => {
         const o = offset(h.from, h.to);
@@ -538,7 +475,7 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
   if (first.ranged) {
     const from = project(first.from.x, first.from.y),
       to = project(first.to.x, first.to.y),
-      length = Math.min(aimed ? 200 : 120, Math.hypot(to.x - from.x, to.y - from.y) - 4);
+      length = Math.min(120, Math.hypot(to.x - from.x, to.y - from.y) - 4);
     const effect = add(
       s,
       state,
@@ -546,9 +483,9 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
       first.at,
       first.to,
       lift,
-      streak(seed, Math.max(6, length), aimed || crit, tone.peach),
+      streak(seed, Math.max(6, length), crit, tone.peach),
       -1,
-      bonus + (aimed ? 4 : 0),
+      bonus,
     );
     // The streak and its dark companion lie along the flight; puffs and shards stay upright.
     if (effect) for (const p of effect.pieces.slice(0, 2)) p.angle = angle;
@@ -559,156 +496,54 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
   add(s, state, EffectKind.Slash, first.at, first.to, lift, contact(seed, angle, crit), -1, bonus);
 }
 
-function onSkill(s: WorldRendererState, state: EffectState, event: CombatEvent, seed: number): void {
-  const skill = skillOfCue(state.town, event);
-  if (!skill) return;
-  const delay = skillSpec(skill).delay,
-    lands = event.at + delay,
-    { rx, ry } = groundRadii(event.radius > 0 ? event.radius : skillSpec(skill).radius);
-  switch (skill) {
-    case 'burst':
-      // The circle itself belongs to the ground telegraphs; here only the cast at the mage.
-      add(s, state, EffectKind.Cast, event.at, event.position, 12, castRing(seed), event.person);
-      break;
-    case 'challenge':
-      add(s, state, EffectKind.Challenge, event.at, event.position, 0, challenge(seed), event.person);
-      break;
-    case 'aimed':
-      state.aiming.set(event.person, event.at + 1.5);
-      add(s, state, EffectKind.Aim, event.at, event.position, 14, aimMark(), event.person);
-      break;
-    case 'mend':
-      add(s, state, EffectKind.Cast, event.at, event.position, 12, mendCast(seed), event.person);
-      break;
-    case 'rally':
-      add(s, state, EffectKind.Verse, event.at, event.position, 6, verse(seed), event.person);
-      break;
-    case 'whirl': {
-      const warrior = state.town.person(event.person),
-        blade = groundRadii(0.55);
-      add(s, state, EffectKind.Whirl, event.at, warrior?.position ?? event.position, 0, whirl(seed, blade.rx, blade.ry, delay), event.person);
-      break;
-    }
-    case 'frost':
-      add(s, state, EffectKind.Frost, lands, event.position, 0, frostBite(seed, rx, ry));
-      break;
-    case 'sanctuary':
-      add(s, state, EffectKind.Sanctuary, event.at, event.position, 0, sanctuaryBloom(seed, rx, ry));
-      break;
-    case 'dirge':
-      add(s, state, EffectKind.Dirge, event.at, event.position, 0, dirgeWave(seed, rx, ry));
-      break;
-  }
-}
 function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): void {
   const seed = Number(event.serial % 100000n);
-  // What befalls one tree child (its end is the figure's own small puff) is not told by an effect of its own.
-  if (state.crowdOdin >= 0 && event.person >= 0 && event.person !== state.crowdOdin && ofOnePerson.has(event.cue)) return;
   switch (event.cue) {
-    case CombatCue.Death:
-      add(s, state, EffectKind.Wisp, event.at, event.position, 4, wisp(seed));
-      break;
-    case CombatCue.Downed:
-      add(s, state, EffectKind.Downed, event.at, event.position, 2, [
-        ...dust(seed, 9),
-        ...shards(seed, 3, -Math.PI / 2, 2.4, 9, [tone.rust, tone.ink]),
-      ]);
-      break;
-    case CombatCue.Revived:
-      add(
-        s,
-        state,
-        EffectKind.Revived,
-        event.at,
-        event.position,
-        8,
-        [...motes(seed, 5, [tone.leaf, tone.sage], 22), ...inTier(Tier.Overhead, chevrons(tone.leaf, 1))],
-        event.person,
-      );
-      break;
-    case CombatCue.Heal:
-      add(
-        s,
-        state,
-        EffectKind.Motes,
-        event.at,
-        event.position,
-        10,
-        motes(seed, 5, [tone.leaf, tone.sage, tone.leaf], 20),
-        event.person,
-      );
-      break;
     case CombatCue.LevelUp:
-      add(
-        s,
-        state,
-        EffectKind.LevelUp,
-        event.at,
-        event.position,
-        14,
-        [...inTier(Tier.Overhead, chevrons(tone.sage, 3)), ...motes(seed, 3, [tone.teal, tone.sage], 16)],
-        event.person,
-      );
-      break;
-    case CombatCue.Enrage:
-      add(s, state, EffectKind.Enrage, event.at, event.position, 0, [
-        ...shardRing(seed, 9, 10, 26, tone.rust, tone.ochre),
-        ...shardRing(seed + 7, 9, 6, 20, tone.rust, tone.ink, 0.3),
-      ]);
-      break;
-    case CombatCue.Ability:
-      // Odin's skills have their own pictures (`odin-skill-effects.ts`).
-      if (event.person !== state.crowdOdin) onSkill(s, state, event, seed);
+      // Odin's level: gold leaves rise about him.
+      if (event.person !== state.crowdOdin) break;
+      add(s, state, EffectKind.LevelUp, event.at, event.position, 14, [
+        ...inTier(Tier.Overhead, chevrons(lit('bronze'), 2)),
+        { recipe: 'level-leaf', seed, x: 0, y: 6 },
+      ], event.person);
       break;
     case CombatCue.Kill: {
       const rank = state.ranks.get(event.creature);
       // A guardian breaks up its own sprite (releaseBeast); a den has its own collapse; animals fall quietly.
       if (rank === undefined || rank === MonsterRank.Guardian || rank === MonsterRank.Den) break;
-      add(s, state, EffectKind.Fall, event.at, event.position, 0, killBurst(seed), -1, swarm(rank) ? 0 : 1);
+      // In a fight between crowds a monster's end breaks its body and leaves a mark on the ground.
+      const look = state.crowdOdin >= 0 ? thoughtDeath(seed, Math.max(8, deadHeight(s, state.town, event.creature))) : killBurst(seed);
+      add(s, state, EffectKind.Fall, event.at, event.position, 0, look, -1, swarm(rank) ? 0 : 1);
       break;
     }
-    case CombatCue.Spawn:
-      add(s, state, EffectKind.Spawn, event.at, event.position, 0, spawnPuff(seed));
-      break;
     case CombatCue.DenDestroyed:
       add(s, state, EffectKind.DenCollapse, event.at, event.position, 0, denCollapse(seed));
-      break;
-    case CombatCue.BroodBreak:
-      add(
-        s,
-        state,
-        EffectKind.BroodBreak,
-        event.at,
-        event.position,
-        0,
-        broodBreak(seed, groundRadii(event.radius > 0 ? event.radius : 9).rx),
-      );
       break;
   }
 }
 
-/** Takes over a slain monster's sprite so it breaks apart instead of vanishing: a guardian (the rig plays every
- * other monster's fall), or a monster that died with its brood without a Kill cue of its own. */
+/** The height of a monster that has just ended, from its last drawing if it is gone from the town. */
+function deadHeight(s: WorldRendererState, town: Town, id: number): number {
+  const beast = town.creature?.(id);
+  if (beast) return monsterHeight(town, beast, s);
+  const sprite = s.beasts?.get(id);
+  return sprite ? 18 * Math.abs(sprite.paint.matrix[4]) : 12;
+}
+/** Takes over a slain guardian's sprite so it breaks apart instead of vanishing (the rig plays every other
+ * monster's fall). */
 export function releaseBeast(s: WorldRendererState, town: Town, id: number, sprite: Sprite): boolean {
   if (s.sceneView || sprite.row < 0 || !sprite.paint.alpha) return false;
   const state = stateOf(s, town),
     now = town.clock(),
     rank = state.ranks.get(id),
-    recent = (cue: CombatCue, e: CombatEvent) => e.cue === cue && now - e.at < 1 && now >= e.at,
-    kill = cuesOf(town).find((e) => recent(CombatCue.Kill, e) && e.creature === id),
-    brood = kill ? undefined : cuesOf(town).find((e) => recent(CombatCue.BroodBreak, e));
-  const cause = kill && rank === MonsterRank.Guardian ? kill : brood;
-  if (!cause || rank === undefined || rank === MonsterRank.Den) return false;
+    kill = cuesOf(town).find((e) => e.cue === CombatCue.Kill && e.creature === id && now - e.at < 1 && now >= e.at);
+  if (!kill || rank !== MonsterRank.Guardian) return false;
   if (state.effects.some((e) => e.remains?.sprite === sprite)) return false;
   const matrix = sprite.paint.matrix,
     height = 18 * Math.abs(matrix[4]),
-    seed = Number((cause.serial + BigInt(id)) % 100000n),
-    effect = kill
-      ? add(s, state, EffectKind.Kill, now, kill.position, 0, [
-          ...breakup(seed, height),
-          ...dust(seed, 8 * Math.abs(matrix[0])),
-        ])
-      : add(s, state, EffectKind.Fall, now, unproject(matrix[2], matrix[5]), 0, killBurst(seed));
+    seed = Number((kill.serial + BigInt(id)) % 100000n),
+    effect = add(s, state, EffectKind.Kill, now, kill.position, 0,
+      state.crowdOdin >= 0 ? thoughtDeath(seed, height, true) : [...breakup(seed, height), ...dust(seed, 8 * Math.abs(matrix[0]))]);
   if (!effect) return false;
   effect.remains = { sprite, matrix: [...matrix] };
   return true;
@@ -720,16 +555,16 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
     now = town.clock(),
     monsters = town.monsters();
   state.crowdOdin = treeBornGame(town) ? (odinOf(town)?.id ?? -1) : -1;
+  impactRules.crowd = state.crowdOdin >= 0 && s.view.zoom < smearRules.crowdZoom;
   for (const m of monsters) state.ranks.set(m.id, m.rank);
   if (state.ranks.size > monsters.length + 256) {
     const live = new Set(monsters.map((m) => m.id));
     for (const id of state.ranks.keys()) if (!live.has(id)) state.ranks.delete(id);
   }
-  // Cues first: an Aimed Shot's cue and its blow arrive in the same tick.
   for (const event of cuesOf(town)) {
     if (event.serial < state.nextCue) continue;
     state.nextCue = event.serial + 1n;
-    if (now - event.at > (event.cue === CombatCue.Death ? 2 : 0.6) || !onView(s, event.position, 160)) continue;
+    if (now - event.at > 0.6 || !onView(s, event.position, 160)) continue;
     onCue(s, state, event);
   }
   const fresh: Hit[] = [];
@@ -755,7 +590,7 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
     }
     const at = project(effect.anchor.x, effect.anchor.y),
       top = at.y - effect.lift,
-      // A skill that lands later waits unseen; fog hides it as it hides units.
+      // Fog hides an effect as it hides units.
       shown = now >= onTick(effect.at) && visible(effect.anchor);
     if (age >= 0) for (const p of effect.pieces) posePiece(p, age);
     for (const part of effect.parts) {
@@ -789,28 +624,39 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
   });
 }
 
-/** A short shake when a slam lands, a guardian or a den falls, or the brood breaks; none with reduced motion. */
+/**
+ * The trauma each big moment adds to the view (0 to 1): a guardian roused or slamming, a guardian or a den falling,
+ * Ordinary blows and kills never shake.
+ */
+export const traumaRules = {
+  [CombatCue.SiegeHorde]: 0.6,
+  [CombatCue.Slam]: 0.35,
+  [CombatCue.DenDestroyed]: 0.8,
+  guardianFalls: 0.8,
+  /** Trauma lost a second. */
+  decay: 1.5,
+  /** Pixels of the strongest shake (trauma 1); the shake is trauma squared. */
+  most: 6,
+} as const;
+/** The view's shake now, from the biggest recent moment; none with reduced motion. */
 export function worldShake(s: WorldRendererState, town: Town): Point {
   if (s.reducedMotion || s.sceneView || s.editorView) return { x: 0, y: 0 };
   const now = town.clock(),
     state = states.get(s),
     ranks = state?.town === town ? state.ranks : undefined;
-  let strength = 0;
+  let trauma = 0;
   for (const event of cuesOf(town)) {
     const age = now - event.at,
-      span =
-        event.cue === CombatCue.BroodBreak
-          ? 0.4
-          : event.cue === CombatCue.DenDestroyed ||
-              event.cue === CombatCue.Slam ||
-              (event.cue === CombatCue.Kill && ranks?.get(event.creature) === MonsterRank.Guardian)
-            ? event.cue === CombatCue.DenDestroyed
-              ? 0.16
-              : 0.12
-            : 0;
-    if (!span || age < 0 || age > span) continue;
-    strength = Math.max(strength, (1 - age / span) * (event.cue === CombatCue.BroodBreak ? 0.8 : 1));
+      strength =
+        event.cue === CombatCue.Kill
+          ? ranks?.get(event.creature) === MonsterRank.Guardian
+            ? traumaRules.guardianFalls
+            : 0
+          : ((traumaRules as Record<number, number>)[event.cue] ?? 0);
+    if (!strength || age < 0) continue;
+    trauma = Math.max(trauma, strength - traumaRules.decay * age);
   }
-  if (!strength) return { x: 0, y: 0 };
-  return { x: Math.sin(now * 95) * 2.5 * strength, y: Math.cos(now * 77) * 1.6 * strength };
+  if (trauma <= 0) return { x: 0, y: 0 };
+  const k = trauma * trauma * traumaRules.most;
+  return { x: Math.sin(now * 95) * Math.sin(now * 13 + 1) * k, y: Math.cos(now * 77) * Math.sin(now * 11 + 2) * k * 0.7 };
 }

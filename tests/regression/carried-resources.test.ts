@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { Layer, Terrain, makeTile } from '../../packages/engine/src/world-types';
-import { Activity, AnimalKind, Monster, Person, Role, Calling, Race } from '../../packages/engine/src/person';
+import { Activity, Person, Role, Calling, Race } from '../../packages/engine/src/person';
 import { Building } from '../../packages/engine/src/town-models';
 import { Resources, Structure, Product } from '../../packages/engine/src/building-catalog';
 import { point, distance } from '../../packages/engine/src/geometry';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { addInventory } from '../../packages/engine/src/equipment';
-import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 import {
   heldAmount,
   packAmount,
@@ -32,7 +31,7 @@ function fixture(workers = 1) {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [];
   map.reveal(size / 2, size / 2, size * 2);
-  const town = new Town(map, size, false),
+  const town = new Town(map, size),
     camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
   town.placed.push(camp);
   town.nextId = 1;
@@ -111,52 +110,6 @@ describe('resources stay with the people who gathered them', () => {
     expect(town.keepCargo(p)).toBe(false);
     p.job = -1;
     expect(town.keepCargo(p)).toBe(true);
-  });
-  it('eats carried food on the spot', () => {
-    const { town, people } = fixture(),
-      p = people[0];
-    addInventory(p, 'food', 2);
-    p.food = 0.1;
-    town.stock().food = 0;
-    expect(town.eat(p)).toBe(true);
-    expect(p.food).toBe(1);
-    expect(packAmount(p, Product.Food)).toBe(1);
-    expect(p.activity).toBe(Activity.Eating);
-    expect(p.moving()).toBe(false);
-    expect(p.target).toBe(-1);
-    const until = p.until;
-    for (let i = 0; i < 5; i++) {
-      town.advance(0.1);
-      expect(p.activity).toBe(Activity.Eating);
-      expect(p.until).toBe(until);
-    }
-    expect(packAmount(p, Product.Food)).toBe(1);
-    const restored = decodeTown(encodeTown(town), (map) => new Town(map, 64, false, true)),
-      diner = restored.person(p.id)!;
-    expect(diner.activity).toBe(Activity.Eating);
-    expect(diner.until - restored.clock()).toBeCloseTo(until - town.clock(), 4);
-    run(restored, 3);
-    expect(diner.activity).not.toBe(Activity.Eating);
-    expect(packAmount(diner, Product.Food)).toBe(1);
-  });
-  it('takes a meal from a hunt, keeps the surplus and can leave the meal on orders', () => {
-    const { town, people: [hunter] } = fixture();
-    const prey = new Monster(town.nextMonster++, -1, { ...hunter.position });
-    prey.animal = AnimalKind.Pig;
-    prey.health = 0;
-    prey.provokedBy = hunter.id;
-    town.animals.push(prey);
-    hunter.foe = prey.id;
-    hunter.hunting = true;
-    hunter.food = 0.1;
-    const eaten = town.economy(0).today.eaten;
-    town.stirWildlife(0.1);
-    expect(hunter.activity).toBe(Activity.Eating);
-    expect(hunter.food).toBe(1);
-    expect(hunter.carrying).toBeGreaterThan(0);
-    expect(town.economy(0).today.eaten).toBe(eaten + 1);
-    town.orderMove([hunter.id], point(18, 16));
-    expect(hunter.activity).toBe(Activity.Moving);
   });
 });
 

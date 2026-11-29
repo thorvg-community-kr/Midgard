@@ -1,285 +1,183 @@
-import { sagaPalette as saga } from '../../packages/content/src/saga-palette';
 import { describe, expect, it } from 'vitest';
-import { Calling, Person, Race, Role } from '../../packages/engine/src/person';
-import { point } from '../../packages/engine/src/geometry';
-import { harvestTiming, hammerTiming } from '../../packages/engine/src/work-timing';
-import {
-  layDown,
-  PersonParts,
-  personSprite,
-  seatHead,
-  stridePose,
-} from '../../packages/native-renderer/src/world-sprites';
-import {
-  animateAction,
-  animateCast,
-  animateBrood,
-  animateGather,
-  animateSip,
-  animateTend,
-  animateWork,
-  strikePhase,
-  workPose,
-} from '../../packages/native-renderer/src/action-motion';
-import {
-  animateCraft,
-  animateFieldWork,
-  animateFoundry,
-  animateProcessingWork,
-  animateTrade,
-  buildingContact,
-  clearWorkProps,
-  tradeOf,
-} from '../../packages/native-renderer/src/work-motion';
+import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
+import { postBand, setShare } from '../../packages/engine/src/odin-band';
+import { Calling, Monster, Race, Role, type Person } from '../../packages/engine/src/person';
 import { Structure } from '../../packages/engine/src/building-catalog';
-import { handOf } from '../../packages/native-renderer/src/person-arm';
-import { showEquipment } from '../../packages/native-renderer/src/person-equipment';
-import { workHand } from '../../packages/native-renderer/src/work-pieces';
-import {
-  animateBenchCraft,
-  animateClearing,
-  animateRoadwork,
-  animateStationWork,
-  passLoad,
-  sitePhase,
-} from '../../packages/native-renderer/src/site-work-motion';
-import { appearanceOf } from '../../packages/engine/src/person-look';
-import type { Matrix } from '../../packages/native-renderer/src/paint';
+import { point, type Point } from '../../packages/engine/src/geometry';
+import { addInventory } from '../../packages/engine/src/equipment';
+import { MonsterRank } from '../../packages/engine/src/combat-events';
+import { hardenRaider, rankMonster } from '../../packages/engine/src/monster-ranks';
+import { planRaiderApproach } from '../../packages/engine/src/monster-navigation';
+import { meleeContact } from '../../packages/engine/src/monster-engagement';
+import { WalkGrid } from '../../packages/engine/src/walk-paths';
+import { WorldMap } from '../../packages/engine/src/world-map';
+import { RoadNetwork } from '../../packages/engine/src/road-network';
+import { Terrain } from '../../packages/engine/src/world-types';
+import { monsterFacing } from '../../packages/native-renderer/src/monster-facing';
+import { beforeTick, presentBetweenTicks } from '../../apps/web/src/native/presented-motion';
+import type { Town } from '../../packages/engine/src/town';
 
-const figure = (calling = Calling.Settler) => {
-  const parts = new PersonParts();
-  personSprite(new Person(3, 'Rowan', Role.Resident, calling, Race.Human, 4242, point()), parts);
-  stridePose(parts, 0, false);
-  return parts;
-};
-/** The head as drawn: its own seat carried by the body. */
-function headInWorld(parts: PersonParts): Matrix {
-  const b = parts.body!.matrix,
-    h = parts.head[1].matrix;
-  return [
-    b[0] * h[0] + b[1] * h[3],
-    b[0] * h[1] + b[1] * h[4],
-    b[0] * h[2] + b[1] * h[5] + b[2],
-    b[3] * h[0] + b[4] * h[3],
-    b[3] * h[1] + b[4] * h[4],
-    b[3] * h[2] + b[4] * h[5] + b[5],
-    0,
-    0,
-    1,
-  ];
+const dt = 1 / 60;
+function shore(count: number, weapon: string): { town: Town; odin: Person; units: Person[] } {
+  const town = newOdinTown(5),
+    odin = odinOf(town)!,
+    camp = town.world.camp();
+  town.place(Structure.Camp, camp, 0);
+  for (const b of town.placed) b.progress = 1;
+  ++town.changes;
+  town.stock().food = 4000;
+  odin.position = town.grid.nearestWalkable(point(camp.x + 3, camp.y + 1));
+  const units = Array.from({ length: count }, (_, i) => {
+    const p = town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(point(odin.position.x + Math.cos(i * 2.4) * (0.6 + 0.4 * Math.sqrt(i)), odin.position.y + Math.sin(i * 2.4) * (0.6 + 0.4 * Math.sqrt(i)))), Race.TreeBorn);
+    expect(addInventory(p, weapon)).toBe(true);
+    p.equipment.weapon = p.inventory.findIndex((stack) => stack?.item === weapon) + 1;
+    p.autoMode = true;
+    town.folk.push(p);
+    return p;
+  });
+  setShare(town, 1);
+  return { town, odin, units };
 }
-/** True when a matrix only turns, scales evenly and moves: no shear, no squash. */
-function rigid(m: Matrix): boolean {
-  const across = Math.hypot(m[0], m[3]),
-    up = Math.hypot(m[1], m[4]),
-    skew = m[0] * m[1] + m[3] * m[4];
-  return Math.abs(across - up) < 1e-4 && Math.abs(skew) < 1e-4;
-}
-const poses: [string, (parts: PersonParts, t: number) => void][] = [
-  ['a sword cut', (p, t) => animateAction(p, 'sword', t, 1)],
-  ['a punch', (p, t) => animateAction(p, null, t, 1)],
-  ['a bow shot', (p, t) => animateAction(p, 'bow', t, 1)],
-  ['a staff cast', (p, t) => animateAction(p, 'staff', t, 1)],
-  [
-    'felling',
-    (p, t) => animateWork(p, 'axe', t * harvestTiming.period, harvestTiming.period, harvestTiming.impact),
-  ],
-  [
-    'mining',
-    (p, t) => animateWork(p, 'pickaxe', t * harvestTiming.period, harvestTiming.period, harvestTiming.impact),
-  ],
-  [
-    'hammering',
-    (p, t) => animateWork(p, 'hammer', t * hammerTiming.period, hammerTiming.period, hammerTiming.impact),
-  ],
-  [
-    'bare-handed work',
-    (p, t) => animateWork(p, null, t * harvestTiming.period, harvestTiming.period, harvestTiming.impact),
-  ],
-  ['hoeing', (p, t) => animateFieldWork(p, false, t * 1.25)],
-  ['watering', (p, t) => animateFieldWork(p, true, t * 1.25)],
-  ['sawing', (p, t) => animateProcessingWork(p, true, t)],
-  ['chiselling', (p, t) => animateProcessingWork(p, false, t)],
-  ['fitting a piece at the smithy', (p, t) => animateCraft(p, null, false, t, 0)],
-  ['beating a piece at the smithy', (p, t) => animateCraft(p, 'hammer', true, t * hammerTiming.period, 0)],
-  ['holding up a finished piece', (p, t) => animateCraft(p, 'sword', false, 0, Math.max(0.02, t))],
-  ['gathering', (p, t) => animateGather(p, Math.sin(Math.PI * t))],
-  ['tending', (p, t) => animateTend(p, t)],
-  ['eating', (p, t) => animateSip(p, t * 1.9, false)],
-  ['brooding', (p, t) => animateBrood(p, t)],
-  ['hauling at the well', (p, t) => animateTrade(p, 'haul', t * 2)],
-  ['stacking stores', (p, t) => animateTrade(p, 'stack', t * 2.6)],
-  ['keeping watch', (p, t) => animateTrade(p, 'watch', t * 9)],
-  ['lying down', (p, t) => layDown(p, t)],
-];
 
-
-describe('blows', () => {
-  it('lets a sword whirl leave a trail and clears it on recovery, movement or stowing the blade', () => {
-    const parts = figure(Calling.Warrior), trail = parts.swordTrail;
-    for (const [material, tone] of [['wood', saga.sand], ['embersteel', saga.dawn], ['iron', saga.rime]] as const) {
-      showEquipment(parts, 'sword', material);
-      expect(trail.color).toEqual([...tone, 255]);
-    }
-    animateCast(parts, 'whirl', 'sword', 0.67);
-    expect(trail.alpha).toBeGreaterThan(0);
-    animateCast(parts, 'whirl', 'sword', 0.97);
-    expect(trail.alpha).toBe(0);
-    animateAction(parts, 'sword', strikePhase, 1);
-    stridePose(parts, 1, true);
-    expect(trail.alpha).toBe(0);
-    animateAction(parts, 'sword', strikePhase, 1);
-    showEquipment(parts, null);
-    expect(trail.alpha).toBe(0);
-    animateAction(parts, 'sword', strikePhase, 1);
-    expect(trail.alpha).toBe(0);
-    showEquipment(parts, 'axe');
-    animateAction(parts, 'axe', strikePhase, 1);
-    expect(trail.alpha).toBe(0);
-  });
-  it.each([[26, -9], [6, -19], [8, -1]])('aims the blade through the body at (%i, %i) on contact', (x, y) => {
-    const parts = figure(Calling.Warrior);
-    animateAction(parts, 'sword', strikePhase, 1, point(x, y));
-    const arm = parts.arms[1], transform = (m: Matrix, p: { x: number; y: number }) =>
-      point(m[0] * p.x + m[1] * p.y + m[2], m[3] * p.x + m[4] * p.y + m[5]);
-    const shoulder = transform(parts.body!.matrix, arm.shoulder);
-    let tip = point(arm.wrist.x + 7.6, arm.wrist.y - 13.4);
-    for (const node of [arm.hand!, arm.forearm!, parts.body!]) tip = transform(node.matrix, tip);
-    const dx = tip.x - shoulder.x, dy = tip.y - shoulder.y;
-    expect((x - shoulder.x) * dx + (y - shoulder.y) * dy).toBeGreaterThan(0);
-    expect(Math.abs((x - shoulder.x) * dy - (y - shoulder.y) * dx) / Math.hypot(dx, dy)).toBeLessThan(2);
-  });
-  it('holds the second hand to the shaft at the blow but never across the face in the wind-up', () => {
-    const parts = figure(),
-      hand = (t: number) => {
-        animateWork(parts, 'axe', t * harvestTiming.period, harvestTiming.period, harvestTiming.impact);
-        const arm = parts.arms[0],
-          m = arm.forearm!.matrix;
-        return m[3] * arm.wrist.x + m[4] * arm.wrist.y + m[5];
-      };
-    for (let i = 0; i <= 30; i++) expect(hand(i / 30)).toBeGreaterThan(parts.neck.y);
-  });
-  it.each(['axe', 'pickaxe', 'hammer'] as const)(
-    'swings the %s furthest down exactly at the shared impact',
-    (tool) => {
-      for (const { period, impact } of [harvestTiming, hammerTiming]) {
-        const contact = workPose(impact, period, impact, tool).direction;
-        for (let i = 0; i < 60; i++)
-          expect(workPose((i * period) / 60, period, impact, tool).direction).toBeLessThanOrEqual(
-            contact + 1e-9,
-          );
+describe('units move without jitter', () => {
+  it('keeps a crowd following Odin on a straight walk moving on at an even pace, never stopping or stepping back', () => {
+    const { town, odin, units } = shore(12, 'wooden-sword');
+    // Open grass the whole way (a wood and a crag lie ahead on the shore), so that only the steering is measured.
+    for (let y = Math.floor(odin.position.y) - 4; y < odin.position.y + 6; ++y)
+      for (let x = Math.floor(odin.position.x) - 4; x < odin.position.x + 18; ++x)
+        Object.assign(town.world.at(x, y), { terrain: Terrain.Grass, trees: 0 });
+    ++town.changes;
+    const last = new Map<Person, Point>(),
+      step = new Map<Person, Point>();
+    let stops = 0,
+      reversals = 0,
+      jolt = 0;
+    // A crowd that has not settled anywhere yet trails him from his first step (a settled one keeps its ground until he
+    // has walked out of it: `unit-behaviour.test.ts`).
+    town.band.formedAt = null;
+    for (let i = 0; i < 300; ++i) {
+      steerOdin(town, point(1, 0.15));
+      town.advance(dt);
+      // Once the crowd has fallen in behind him (two seconds), every follower walks on with him, at his pace.
+      for (const p of units) {
+        const was = last.get(p);
+        last.set(p, { ...p.position });
+        if (!was || i < 120) continue;
+        const s = point(p.position.x - was.x, p.position.y - was.y),
+          before = step.get(p);
+        if (Math.hypot(s.x, s.y) < 0.002) ++stops;
+        else if (before && s.x * before.x + s.y * before.y < 0) ++reversals;
+        if (before) jolt = Math.max(jolt, Math.hypot(s.x - before.x, s.y - before.y) / Math.hypot(before.x, before.y));
+        step.set(p, s);
       }
-    },
-  );
-});
-
-describe('work at a building', () => {
-  it('gives each kind of workplace its own motion and leaves tool work to the tool', () => {
-    expect(tradeOf(Structure.Well)).toBe('haul');
-    expect(tradeOf(Structure.Granary)).toBe('stack');
-    expect(tradeOf(Structure.Apothecary)).toBe('counter');
-    expect(tradeOf(Structure.MageTower)).toBe('channel');
-    expect(tradeOf(Structure.Watchtower)).toBe('watch');
-    for (const kind of [
-      Structure.Sawmill,
-      Structure.Weaponsmith,
-      Structure.TrainingYard,
-      Structure.Runestone,
-    ])
-      expect(tradeOf(kind)).toBeNull();
-  });
-  it("keeps a lookout's raised hand beside the head, never across the face", () => {
-    const parts = figure();
-    for (let i = 0; i <= 20; i++) {
-      animateTrade(parts, 'watch', i * 0.45);
-      const arm = parts.arms[1],
-        m = arm.forearm!.matrix,
-        hand = point(
-          m[0] * arm.wrist.x + m[1] * arm.wrist.y + m[2],
-          m[3] * arm.wrist.x + m[4] * arm.wrist.y + m[5],
-        );
-      expect(hand.y).toBeLessThan(parts.neck.y - 3);
-      expect(hand.x).toBeGreaterThan(4.3);
     }
+    if (process.env.SHOW_JOLT) console.log('jolt', jolt, stops, reversals);
+    expect(stops).toBe(0);
+    expect(reversals).toBe(0);
+    // From one tick to the next a follower's step changes by less than a twentieth.
+    expect(jolt).toBeLessThan(0.05);
   });
-});
 
-describe('down and resting', () => {
-  it('lifts the hand to the mouth to eat and tips the head back to drink', () => {
-    const parts = figure();
-    animateSip(parts, 0.8, false);
-    expect(parts.nod).toBeGreaterThan(0);
-    const raised = handOf(parts.arms[1]).y;
-    expect(raised).toBeLessThan(parts.neck.y);
-    animateSip(parts, 0.8, true);
-    expect(parts.nod).toBeLessThan(0);
-    animateSip(parts, 1.85, true);
-    // The hand has come back down toward where it hangs.
-    expect(handOf(parts.arms[1]).y).toBeGreaterThan(raised + 3);
-  });
-});
-
-const sitePoses: [string, (parts: PersonParts, seconds: number) => void][] = [
-  ['pressing and turning a piece on the bench', (p, t) => animateBenchCraft(p, 'wood', null, t, 0)],
-  ['tapping a piece with a carried mallet', (p, t) => animateBenchCraft(p, 'wood', 'wood', t, 0)],
-  ['pulling boards', (p, t) => animateClearing(p, 'building', null, t)],
-  ['breaking a frame', (p, t) => animateClearing(p, 'building', 'hammer', t)],
-  ['pegging a station rail', (p, t) => animateStationWork(p, 'hammer', t)],
-  ['fitting a station rail by hand', (p, t) => animateStationWork(p, null, t)],
-  ['lifting paving', (p, t) => animateClearing(p, 'road', null, t)],
-  ['breaking paving', (p, t) => animateClearing(p, 'road', 'hammer', t)],
-  ['pulling roots', (p, t) => animateClearing(p, 'field', null, t)],
-  ['shovelling', (p, t) => animateRoadwork(p, 'shovel', t)],
-  ['reaping', (p, t) => animateFieldWork(p, false, t, 'sickle')],
-  ['watering by hand', (p, t) => animateFieldWork(p, true, t, null)],
-  ['watering with a can', (p, t) => animateFieldWork(p, true, t, 'wateringCan')],
-  ['handling timber', (p, t) => animateProcessingWork(p, true, t, false)],
-  ['turning stone', (p, t) => animateProcessingWork(p, false, t, false)],
-  ['working with a saw', (p, t) => animateProcessingWork(p, true, t)],
-  ['working with a chisel', (p, t) => animateProcessingWork(p, false, t)],
-  ['working the bellows', (p, t) => animateFoundry(p, false, t)],
-  ['binding wood', (p, t) => animateFoundry(p, true, t)],
-  ['giving a blessing', (p, t) => animateTrade(p, 'bless', t)],
-  ['taking a bite', (p, t) => animateSip(p, t, false)],
-  ['drinking from a cup', (p, t) => animateSip(p, t, true)],
-];
-describe('outdoor work and meals', () => {
-  it('passes one visible parcel from the giving hands to the receiving hands', () => {
-    const giver = figure(), taker = figure();
-    for (const progress of [0.25, 0.49, 0.51, 0.75]) {
-      for (const [parts, taking] of [[giver, false], [taker, true]] as const) {
-        stridePose(parts, 0, false);
-        passLoad(parts, taking, progress);
+  it('leaves monsters that strike from their places round a line standing still', () => {
+    const { town, odin } = shore(10, 'wooden-sword');
+    for (let i = 0; i < 60; ++i) town.advance(dt);
+    postBand(town);
+    for (let i = 0; i < 30; ++i) {
+      const m = new Monster(town.nextMonster++, 0, town.grid.nearestWalkable(point(odin.position.x + 4 + (i % 6) * 0.5, odin.position.y - 3 + Math.floor(i / 6) * 0.5)));
+      m.raider = true;
+      m.home = { ...m.position };
+      m.prey = town.camp()!.id;
+      m.health = m.vigor = 60;
+      m.strength = 0.01;
+      rankMonster(m, MonsterRank.Swarmer, false);
+      hardenRaider(m);
+      town.beasts.push(m);
+      planRaiderApproach(town, m);
+    }
+    let planted = 0,
+      shoved = 0;
+    const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y,
+      held = new Map<Monster, { foe: Person; foeAt: Point; at: Point }>();
+    for (let i = 0; i < 600; ++i) {
+      for (const p of town.folk) if (p.health > 0) { p.health = 1; p.downedAt = -1; }
+      town.advance(dt);
+      for (const m of town.beasts) {
+        const foe = meleeContact(m),
+          was = held.get(m);
+        // Planted against the same foe, who has not moved: the monster has not moved either.
+        if (foe && was && was.foe === foe && same(foe.position, was.foeAt)) {
+          ++planted;
+          if (!same(m.position, was.at)) ++shoved;
+        }
+        if (foe) held.set(m, { foe, foeAt: { ...foe.position }, at: { ...m.position } });
+        else held.delete(m);
       }
-      expect(giver.workPieces.parcel!.alpha > 0).toBe(progress < 0.5);
-      expect(taker.workPieces.parcel!.alpha > 0).toBe(progress > 0.5);
     }
+    expect(planted).toBeGreaterThan(300);
+    expect(shoved).toBe(0);
   });
-  it('makes contact and releases debris on the same beat as the demolition sound', () => {
-    const parts = figure(),
-      { period, impact } = hammerTiming;
-    for (let beat = 0; beat < 3; beat++) {
-      const hit = period * beat + impact;
-      expect(sitePhase(hit)).toBeCloseTo(0.5);
-      animateClearing(parts, 'building', 'hammer', hit - 0.02);
-      expect(parts.soilDust!.alpha).toBe(0);
-      // Where the chest is: the trunk bends at the hip, so its matrix is a turn, not a shift.
-      const chest = () => -8 * parts.body!.matrix[1] + parts.body!.matrix[2],
-        before = chest();
-      animateClearing(parts, 'building', 'hammer', hit + 0.001);
-      expect(parts.soilDust!.alpha).toBe(255);
-      expect(chest()).toBeGreaterThan(before);
+
+  it('cuts the corners of a way across a forest where a straight walk costs no more', () => {
+    const map = WorldMap.generate(5, 96, 96);
+    for (const tile of map.tiles) {
+      tile.terrain = Terrain.Grass;
+      tile.trees = 0;
     }
+    map.passageCells = undefined;
+    // A belt of forest three tiles wide across the way.
+    for (let y = 0; y < 30; ++y) for (let x = 14; x < 17; ++x) map.tiles[y * 96 + x].trees = 3;
+    const grid = new WalkGrid();
+    grid.rebuild(map, new RoadNetwork());
+    const from = point(10.5, 8.5),
+      to = point(19.5, 13.5);
+    expect(grid.path(from, to, true)).toEqual([from, to]);
   });
-  it('places building dust at the mallet face, or at the fingers when working by hand', () => {
-    const parts = figure(), { period, impact } = hammerTiming;
-    for (const tool of ['hammer', null] as const) {
-      clearWorkProps(parts);
-      showEquipment(parts, tool, 'wood', false);
-      animateWork(parts, tool, impact, period, impact);
-      const hand = workHand(parts), hit = buildingContact(parts);
-      if (tool) expect(hit.x - hand.x).toBeGreaterThan(5);
-      else expect(hit).toEqual(hand);
+});
+
+describe('how a monster is drawn', () => {
+  it('keeps facing what it strikes while the crowd jostles it from side to side', () => {
+    const state = { facing: 1, last: null as Point | null },
+      foe = point(11, 9.6);
+    const sides: number[] = [];
+    for (let i = 0; i < 40; ++i) {
+      // Shoved across the vertical line through the figure and back, with no path of its own.
+      const at = point(10 + (i % 2 ? 0.04 : -0.04), 10 + (i % 2 ? -0.04 : 0.04));
+      sides.push(monsterFacing(state, { position: at, path: [], swingAt: -1, ready: 0, windupUntil: -1 }, i / 60, foe).facing);
     }
+    expect(new Set(sides)).toEqual(new Set([1]));
+  });
+
+  it('turns a walker only for a clear walk the other way', () => {
+    const state = { facing: 1, last: null as Point | null };
+    // Walking down the screen (toward +x +y), wobbling a hair either side of straight down.
+    const sides = Array.from({ length: 20 }, (_, i) => {
+      const at = point(10 + i * 0.03, 10 + i * 0.03);
+      return monsterFacing(state, { position: at, path: [point(at.x + 1 + (i % 2 ? 0.05 : -0.05), at.y + 1)], swingAt: -1, ready: 0, windupUntil: -1 }, i / 60, null).facing;
+    });
+    expect(new Set(sides)).toEqual(new Set([1]));
+    // Then off to the left of the screen (toward -x): it turns.
+    const at = point(11, 11);
+    expect(monsterFacing(state, { position: at, path: [point(10, 11.2)], swingAt: -1, ready: 0, windupUntil: -1 }, 1, null).facing).toBe(-1);
+  });
+});
+
+describe('drawing between ticks', () => {
+  it('draws a walker part of the way through its last step and puts it back', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!,
+      start = { ...odin.position };
+    beforeTick(town);
+    odin.position = point(start.x + 0.04, start.y);
+    const back = presentBetweenTicks(town, 0.25);
+    expect(odin.position.x).toBeCloseTo(start.x + 0.01, 4);
+    back();
+    expect(odin.position).toEqual(point(start.x + 0.04, start.y));
+    // A leap (a return to the camp) is drawn where it lands.
+    beforeTick(town);
+    odin.position = point(start.x + 5, start.y);
+    presentBetweenTicks(town, 0.25)();
+    const leapt = presentBetweenTicks(town, 0.25);
+    expect(odin.position).toEqual(point(start.x + 5, start.y));
+    leapt();
   });
 });

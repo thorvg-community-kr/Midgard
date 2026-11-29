@@ -31,16 +31,15 @@ const server = await createServer({
 let browser;
 
 const install = async () => {
-  const [person, gates, monsters, ranks, events, sprouts, stock, band, skills, guide] = await Promise.all([
+  const [person, gates, monsters, ranks, events, sprouts, stock, band, guide] = await Promise.all([
     import('/packages/engine/src/person.ts'),
     import('/packages/engine/src/gate-progression.ts'),
     import('/packages/engine/src/town-monsters.ts'),
     import('/packages/engine/src/monster-ranks.ts'),
     import('/packages/engine/src/combat-events.ts'),
     import('/packages/engine/src/sprouts.ts'),
-    import('/packages/engine/src/odin-stock.ts'),
+    import('/packages/engine/src/sprout-gear.ts'),
     import('/packages/engine/src/odin-band.ts'),
-    import('/packages/engine/src/odin-skills.ts'),
     import('/apps/web/src/native/guide-preferences.ts'),
   ]);
   const models = await import('/packages/engine/src/town-models.ts'),
@@ -81,9 +80,9 @@ const install = async () => {
     },
     units(n, centre) {
       const t = town();
-      for (const [id, k] of [['sword', 20], ['iron-mace', 10], ['longbow', 12], ['flint-spear', 10], ['wooden-sword', 10], ['shield', 20], ['iron-shield', 20], ['helmet', 20], ['mail-armor', 20]])
-        stock.addStock(t, id, Math.ceil((k * n) / 60));
-      for (let i = 0; i < n; ++i) sprouts.makeSprout(t, i % 4, spiral(centre, i, n, 0.6, 3.2));
+      const made = [];
+      for (let i = 0; i < n; ++i) made.push(sprouts.makeSprout(t, i % 4, spiral(centre, i, n, 0.6, 3.2)));
+      stock.dealGear(made, Object.fromEntries([['sword', 20], ['iron-mace', 10], ['longbow', 12], ['flint-spear', 10], ['wooden-sword', 10], ['shield', 20], ['iron-shield', 20], ['helmet', 20], ['mail-armor', 20]].map(([id, k]) => [id, Math.ceil((k * n) / 60)])));
       band.setShare(t, 1);
       for (const u of t.folk) if (u.race === person.Race.TreeBorn) p.keep.push([u, u.health]);
     },
@@ -91,7 +90,7 @@ const install = async () => {
       const t = town(),
         o = odin();
       t.summonRaid = () => {};
-      t.told.push('packs', 'gate', 'thought', 'monster', 'raid', 'wave', 'odin-skill', 'roots', 'gungnir', 'call');
+      t.told.push('packs', 'gate', 'thought', 'monster', 'raid', 'wave');
       o.level = 7;
       p.keep = [[o, o.health]];
       const gate = gates.gateOrder(t)[0],
@@ -154,11 +153,6 @@ const install = async () => {
           u.downedAt = -1;
         }
       const o = odin();
-      if (frame % 6 === 0) {
-        skills.castOdinSkill(t, 'gungnir');
-        skills.castOdinSkill(t, 'roots');
-        skills.castOdinSkill(t, 'call');
-      }
       if (frame % 30 === 0) {
         let alive = 0;
         for (const m of t.beasts) if (m.health > 0 && !m.insideLair && m.animal === null) ++alive;

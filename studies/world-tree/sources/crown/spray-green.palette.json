@@ -1,0 +1,24 @@
+{
+  "swatches": [
+    {
+      "index": 0,
+      "name": "Gray",
+      "color": "#78926eff"
+    },
+    {
+      "index": 1,
+      "name": "Gray 2",
+      "color": "#546c62ff"
+    },
+    {
+      "index": 2,
+      "name": "Silver",
+      "color": "#bcae9cff"
+    },
+    {
+      "index": 3,
+      "name": "Gray 3",
+      "color": "#7c6c6eff"
+    }
+  ]
+}

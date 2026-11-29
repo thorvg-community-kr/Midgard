@@ -104,7 +104,6 @@ export function queueWorkSounds(app: WorkAudioHost): void {
       continue;
     }
     sound.gain = f(sound.gain * f(growth ? 0.22 : fall ? 0.58 : hammer ? 0.34 : 0.4));
-    sound.speaker = event.person;
     if (fall) {
       // The PCM's principal crash is near its beginning. Keep its natural pitch
       // and schedule that peak at the visual ground contact, including 4x title play.

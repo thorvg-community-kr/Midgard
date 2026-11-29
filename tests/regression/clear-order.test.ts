@@ -17,11 +17,8 @@ import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { inspector } from '../../apps/web/src/native/game-hud';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { press } from '../../apps/web/src/native/game-input';
-import { Traffic } from '../../packages/engine/src/traffic';
-import { addInventory } from '../../packages/engine/src/equipment';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { SceneNode } from '../../packages/native-renderer/src/paint';
-import { moveAgents } from '../../packages/native-renderer/src/world-people';
 import { syncVisuals } from '../../packages/native-renderer/src/world-objects';
 import { animate } from '../../packages/native-renderer/src/world-animation';
 
@@ -39,7 +36,7 @@ function world(): Town {
   for (let y = 0; y < 40; y++) for (let x = 25; x <= 26; x++) map.at(x, y).terrain = Terrain.Water;
   map.sites = [{ name: 'Test cave', kind: DungeonKind.Cave, origin: point(16, 16), discovered: true }];
   map.reveal(20, 20, 100);
-  const town = new Town(map, 40, false);
+  const town = new Town(map, 40);
   expect(town.place(Structure.Camp, point(20, 20), 0), town.canPlace(Structure.Camp, point(20, 20), 0).reason).toBe(true);
   town.completeConstruction();
   town.stock().add(new Resources(500, 500, 500, 100));
@@ -218,17 +215,6 @@ const observedStates: WorldRendererState[] = [];
 afterEach(() => {
   for (const state of observedStates.splice(0)) state.adapter.dispose();
 });
-function observeResident(town: Town, p: Person) {
-  const state = new WorldRendererState(tvg),
-    traffic = new Traffic(town.map().seed());
-  observedStates.push(state);
-  state.rows = Array.from({ length: 80 }, () => new SceneNode());
-  state.currentVisibility.sample = () => 255;
-  return () => {
-    moveAgents(state, town, traffic, town.clock(), []);
-    return state.figures.get(p.id)!;
-  };
-}
 describe('activities as seen in the world', () => {
   it.each([0.6, 1])('dismantles what stands at progress %s and restores it smoothly after Keep', (progress) => {
     const town = world(),
@@ -256,63 +242,6 @@ describe('activities as seen in the world', () => {
     expect(visual.frame).toBeLessThan(start);
     animate(state, town, 16 + town.clock());
     expect(visual.picture.currentFrame).toBe(full);
-  });
-  it('takes up a real mallet on reaching demolition work and puts it away when the job is cancelled', () => {
-    const town = world(),
-      p = resident(town, 0),
-      site = tent(town),
-      see = observeResident(town, p);
-    addInventory(p, 'wooden-mallet');
-    const mark = markClear(town, 'building', site.id, [p.id]).mark!;
-    expect(p.moving()).toBe(true);
-    expect(see().parts.hammer).toBeNull();
-    for (let i = 0; i < 400 && mark.done === 0; i++) town.advance(0.05);
-    expect(mark.done).toBeGreaterThan(0);
-    const worker = see();
-    expect(worker.parts.hammer).not.toBeNull();
-    expect(worker.parts.propKey).toBe('hammer:wood');
-    const before = worker.parts.arms[1].turn.elbow;
-    town.advance(0.25);
-    expect(see().parts.arms[1].turn.elbow).not.toBeCloseTo(before, 3);
-    keepClear(town, 'building', site.id);
-    expect(see().parts.hammer).toBeNull();
-    expect(worker.parts.soilDust?.alpha ?? 0).toBe(0);
-  });
-  it('serves food at the door and water at the well, with empty hands on approach and indoors', () => {
-    const town = world(),
-      p = resident(town, 0, point(21, 23), true),
-      see = observeResident(town, p);
-    p.calling = Calling.Bard;
-    p.inventory[0] = { item: 'wooden-sword', quantity: 1 };
-    p.equipment.weapon = 1;
-    const well = tent(town);
-    well.kind = Structure.Well;
-    p.food = 0.1;
-    const eaten = town.economy(p.village).today.eaten;
-    expect(town.eat(p)).toBe(true);
-    expect(see().parts.bread?.alpha ?? 0).toBe(0);
-    for (let i = 0; i < 400 && p.food < 0.9; ++i) town.advance(0.05);
-    const diner = see().parts;
-    expect(diner.bread!.alpha).toBe(255);
-    expect(diner.sword).toBeNull();
-    expect(town.economy(p.village).today.eaten).toBe(eaten + 1);
-    p.hydration = 0.1;
-    expect(town.drink(p)).toBe(true);
-    expect(see().parts.bread?.alpha ?? 0).toBe(0);
-    expect(diner.cup?.alpha ?? 0).toBe(0);
-    for (let i = 0; i < 400 && p.hydration < 0.9; ++i) town.advance(0.05);
-    expect(see().parts.cup?.alpha ?? 0).toBe(255);
-    expect(diner.sword).toBeNull();
-    p.inside = true;
-    for (const doorway of [0.4, 1]) {
-      p.doorway = doorway;
-      expect(see().parts.cup?.alpha ?? 0).toBe(0);
-      expect(diner.bread!.alpha).toBe(0);
-    }
-    p.inside = false;
-    p.doorway = 0;
-    town.orderMove([p.id], point(20, 24));
-    expect(see().parts.cup?.alpha ?? 0).toBe(0);
   });
 });
 type TestApp = GameHudApp & GameAppState;

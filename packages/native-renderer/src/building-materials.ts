@@ -1,9 +1,6 @@
 // Which materials of the one palette a building may be made of, what each kind of building is roofed with,
 // and how an old asset of literal colours is read as materials.
 import { nearestMaterial, type MaterialName, type Rgb } from '../../content/src/midgard-palette';
-
-/** Walls of a room. */
-export const roomMaterials: readonly MaterialName[] = ['wood', 'plaster', 'stone'];
 /** Everything a block may be made of: rooms, and the crates, hearths, troughs and stones beside them. */
 export const wallMaterials: readonly MaterialName[] = [
   'wood', 'plaster', 'stone', 'beam', 'canvas', 'thatch', 'shingle', 'roofSlate', 'turf', 'soil', 'sand', 'bone', 'fire', 'water', 'ash',

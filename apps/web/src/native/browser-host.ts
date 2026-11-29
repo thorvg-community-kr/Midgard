@@ -6,6 +6,7 @@ import { BrowserTouch } from './browser-touch';
 import { BrowserFrameLoop, renderPixelRatio } from './browser-presentation';
 import { BrowserSurface } from './browser-surface';
 import { isLetterCode, keyText } from './key-text';
+import { WheelNotches } from './wheel-notches';
 import { invalidateWebCanvasRasterResources } from '../../../../packages/native-renderer/src/webcanvas-adapter';
 
 const keys = new Map<string, Key>([
@@ -35,6 +36,7 @@ export class BrowserHost {
   private readonly loop: BrowserFrameLoop;
   private readonly touchDisplay: boolean;
   private readonly devicePixelRatio: boolean;
+  private readonly wheelNotches = new WheelNotches();
   private readonly events = new AbortController();
   private readonly resizeObserver: ResizeObserver;
   private readonly textInput: HTMLTextAreaElement;
@@ -159,7 +161,7 @@ export class BrowserHost {
           event = emptyEvent('Wheel');
         event.x = e.clientX - bounds.left;
         event.y = e.clientY - bounds.top;
-        event.delta = -e.deltaY / (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 100 : 1);
+        event.delta = this.wheelNotches.notches(e.deltaY, e.deltaMode);
         dispatch(event);
       },
       { passive: false, signal },

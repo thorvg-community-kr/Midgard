@@ -16,6 +16,7 @@ export type HudGlyph =
   | 'craft'
   | 'back'
   | 'next'
+  | 'more'
   | 'rotate'
   | 'roads'
   | 'housing'
@@ -27,9 +28,11 @@ export type HudGlyph =
   | 'quest'
   | 'wake'
   | 'cog'
-  | 'spear'
-  | 'horn'
-  | 'roots';
+  | 'warrior'
+  | 'bow'
+  | 'staff'
+  | 'club'
+  | 'mana';
 
 /** Draws inside a 24 px box centred on the origin; the caller places and tints it. */
 class Pen {
@@ -85,37 +88,7 @@ function sword(pen: Pen, side: number): void {
   pen.poly(...at(-9.5, -1.1), ...at(-5.2, -1.1), ...at(-5.2, 1.1), ...at(-9.5, 1.1));
   pen.poly(...at(-11.6, -1.7), ...at(-9.5, -1.7), ...at(-9.5, 1.7), ...at(-11.6, 1.7));
 }
-/** One root: up out of the ground at `x`, bending to its tip at (`tx`, `ty`). */
-function root(pen: Pen, x: number, tx: number, ty: number, thick: number): void {
-  pen.shape
-    .moveTo(x - thick, 8)
-    .cubicTo(x - thick, 2, tx - 2, ty + 5, tx, ty)
-    .cubicTo(tx + 1.5, ty + 6, x + thick, 3, x + thick, 8)
-    .close();
-}
 const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> = {
-  // Gungnir: a shaft thrown up and to the right, with a broad leaf head.
-  spear: (pen) => {
-    pen.bar(-9.5, 9.5, 4, -4, 1.3);
-    pen.poly(10.5, -10.5, 8, -1.5, 3.2, -3.2, 1.5, -8);
-  },
-  // The call: a horn, its bell to the right.
-  horn: (pen) => {
-    pen.shape
-      .moveTo(-10, -7)
-      .cubicTo(-10.5, 3.5, -3, 9.5, 6, 7.5)
-      .lineTo(10.5, 0.5)
-      .lineTo(4, -2.5)
-      .cubicTo(0.5, 2.5, -5.5, 1, -7, -7)
-      .close();
-  },
-  // Roots: three coming up out of one line of earth.
-  roots: (pen) => {
-    root(pen, -6.5, -9, -6, 1.7);
-    root(pen, 0, 2.5, -10, 2);
-    root(pen, 6.5, 10, -4, 1.7);
-    pen.box(-10.5, 7.5, 21, 2.6);
-  },
   build: (pen) => hammer(pen),
   // An axe: what felling, mining and tending have in common is a tool swung at something.
   work: (pen) => {
@@ -158,6 +131,8 @@ const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> 
   },
   back: (pen) => pen.poly(9, -2.4, -1, -2.4, -1, -7.4, -10, 0, -1, 7.4, -1, 2.4, 9, 2.4),
   next: (pen) => pen.poly(-4.4, -7, -0.6, -7, 6, 0, -0.6, 7, -4.4, 7, 2.2, 0),
+  // More lies below: the chevron of next, turned down.
+  more: (pen) => pen.poly(-7, -4.4, -7, -0.6, 0, 6, 7, -0.6, 7, -4.4, 0, 2.2),
   roads: (pen) => {
     pen.poly(-9.6, 9.5, -5, -9.5, -2.8, -9.5, -6, 9.5);
     pen.poly(9.6, 9.5, 5, -9.5, 2.8, -9.5, 6, 9.5);
@@ -201,6 +176,32 @@ const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> 
     pen.poly(-10.4, 5.6, -8.6, 2.6, -3.4, 4.2, 1.2, 2.6, 3.8, -1.6, 3.6, -7.2, 10.6, -8.4, 10.2, 0.4, 6.2, 6.6, -0.6, 9.8, -6.4, 9.2);
     pen.poly(2.4, -10.4, 11.6, -11, 11.4, -8.2, 2.8, -7.4);
   },
+  // A sword upright before a round shield: the warrior.
+  warrior: (pen) => {
+    pen.poly(-9.6, -2.6, -6.8, -6.4, -1.4, -7.6, -1.4, 8.8, -6, 6.4, -9, 2.6);
+    pen.poly(0.4, 4, 0.4, -6.6, 1.9, -10.2, 3.4, -6.6, 3.4, 4);
+    pen.box(-0.8, 4, 5.4, 1.8).box(0.9, 5.8, 2, 3.4).box(0.5, 9.2, 2.8, 1.6);
+  },
+  // A drawn bow and its arrow.
+  bow: (pen) => {
+    pen.poly(-3, -10.4, 1.4, -7, 3.8, -1.6, 3.8, 1.6, 1.4, 7, -3, 10.4, -1.2, 6, 0.8, 1.4, 0.8, -1.4, -1.2, -6);
+    pen.box(-3.4, -10.2, 1, 20.4);
+    pen.bar(-9, 0, 7.6, 0, 0.9);
+    pen.poly(7, -2.6, 11, 0, 7, 2.6);
+    pen.poly(-9.8, -2.4, -7.2, -0.6, -7.2, 0.6, -9.8, 2.4);
+  },
+  // A staff crowned by its stone.
+  staff: (pen) => {
+    pen.bar(-6.4, 10, 3.4, -5, 1.4);
+    pen.poly(3.2, -10.6, 7.4, -8.6, 8.4, -4.6, 5.6, -2, 1.6, -3.4, 0.6, -7.4);
+  },
+  // A heavy club, broad at its head.
+  club: (pen) => {
+    pen.bar(-7.4, 9.6, -1.2, 1, 1.5);
+    pen.poly(-3.6, -0.4, -2.4, -6.4, 2, -10.4, 7.6, -9.2, 9.6, -4.4, 6.2, 0.6, 1, 3);
+  },
+  // A drop of mana.
+  mana: (pen) => pen.poly(0, -10.4, 4.6, -3.6, 6.8, 1.4, 5.6, 6, 2.4, 9, -2.4, 9, -5.6, 6, -6.8, 1.4, -4.6, -3.6),
   cog: (pen) => {
     for (let i = 0; i < 8; ++i) {
       const a = (i * Math.PI) / 4,

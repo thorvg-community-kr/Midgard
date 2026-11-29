@@ -1,11 +1,11 @@
 // The one way of playing: the player is Odin. He walks by keys, by a held pointer or by a click; Act does what the
-// thing in front of him calls for; Build opens the build menu; the share, Call and Post lead the band
-// (Rally and Post in a game of residents).
-import { stockOpen, toggleStock } from './stock-panel';
-import { treeBornGame } from '../../../../packages/engine/src/sprouts';
+// thing in front of him calls for; Build opens the build menu; the share, Call and Post lead the band. On touch a
+// thumb on the left half is a joystick. The buttons stand in an arc beside him (`odin-arc.ts`), shown and hidden by Q.
+import { manaBar, pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
 import { project, point, unproject, distance, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { steerOdin, walkOdin } from '../../../../packages/engine/src/odin-player';
+import { noteOdinInput } from '../../../../packages/engine/src/odin-on-his-own';
 import {
   actInReach,
   actOn,
@@ -17,22 +17,25 @@ import {
   type ActTarget,
   type OdinAct,
 } from '../../../../packages/engine/src/odin-act';
-import { bandMembers, dismissBand, postBand, rallyBand, sharedBand, stepShare } from '../../../../packages/engine/src/odin-band';
-import { Tool, drawsArea } from '../../../../packages/engine/src/game-tools';
-import { isCraftStation } from '../../../../packages/engine/src/equipment';
-import { openUnitWindow } from './unit-window';
+import { bandMembers, dismissBand, postBand, rallyBand, stepShare } from '../../../../packages/engine/src/odin-band';
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import type { Town } from '../../../../packages/engine/src/town';
-import { Align, button, ButtonStyle, Rect, tag } from '../../../../packages/native-ui/src';
+import { Align, board, Rect, tag, tone, type Color } from '../../../../packages/native-ui/src';
 import { Cue } from '../../../../packages/native-audio/src/sound-types';
 import type { GameCommandApp } from './game-commands';
 import type { AppEvent } from './application-contracts';
 import { cachedWorldHit, worldTarget, type WorldObjectRef } from './world-targets';
-import { openStation } from './craft-station-hud';
-import { fireSkill, cursorGround, callingSkills } from './skill-commands';
 import { DockView, type GameAppState } from './game-app-state';
-import { hudGlyph } from './hud-glyphs';
+import { closeInventory, toggleInventory } from './inventory-window';
+import { acquiredCount } from './acquired-count';
+import { hudGlyph, type HudGlyph } from './hud-glyphs';
+import { arcRules, arcShown, discFace, discRect, discTile, keyChip, sideTag, type ArcSlot, type Disc } from './odin-arc';
+import { treeBornChip } from './tree-born-hud';
+import { tooltip } from './game-combat-hud';
+import { sproutCount } from '../../../../packages/engine/src/sprouts';
 import { siteNeedsTags } from './site-needs-tag';
-import { odinSkillTiles, useOdinSkill } from './odin-skill-tiles';
+import { shownPosition } from './presented-motion';
+import { setBuildPage } from './game-hud';
 
 export const odinRules = {
   /** A pointer held this long, or dragged, leads Odin instead of sending him to one spot. */
@@ -49,6 +52,9 @@ export const odinRules = {
   slideCone: 0.6,
   /** Share of the way the camera closes on Odin each frame. */
   follow: 0.18,
+  /** The joystick: a thumb moved this far from where it was set down walks Odin; pushed this far he walks at full pace. */
+  stickDead: 10,
+  stickReach: 56,
 };
 interface OdinInput {
   keys: Set<string>;
@@ -67,6 +73,10 @@ interface OdinInput {
   postAt: number;
   answer: { text: string; until: number } | null;
   followed: boolean;
+  /** Where the view aimed last frame; the frame's catching up runs along the way from there. */
+  aim: Point | null;
+  /** On touch: a thumb set down on the left half is a joystick; until it moves it may still be a tap. */
+  stick: { base: Point; at: Point; engaged: boolean } | null;
 }
 const inputs = new WeakMap<Town, OdinInput>();
 function inputOf(town: Town): OdinInput {
@@ -84,6 +94,8 @@ function inputOf(town: Town): OdinInput {
       postAt: -1,
       answer: null,
       followed: false,
+      aim: null,
+      stick: null,
     };
     inputs.set(town, input);
   }
@@ -100,8 +112,9 @@ export function clearOdinInput(town?: Town): void {
   const input = inputs.get(town);
   if (!input) return;
   input.keys.clear();
-  input.press = input.pressed = input.held = input.thumb = null;
+  input.press = input.pressed = input.held = input.thumb = input.stick = null;
   input.holding = false;
+  town.odinPush = undefined;
   input.postAt = -1;
 }
 const actTargets: Partial<Record<WorldObjectRef['kind'], ActTarget>> = {
@@ -121,10 +134,10 @@ function pointed(app: GameCommandApp): OdinAct | null {
     target = hit ? actTargets[hit.kind] : undefined;
   return hit && target ? actOn(app.town, target, hit.id) : null;
 }
-const urgent = (act: OdinAct): boolean => act.kind === 'raise' || act.kind === 'attack' || act.kind === 'siege';
+const urgent = (act: OdinAct): boolean => act.kind === 'attack' || act.kind === 'siege';
 /**
  * What a press of Act would do now: the thing under the pointer, else the nearest in reach. A pointer that only
- * rests on a tree or a house never takes Act from someone to raise or something to strike.
+ * rests on a tree or a house never takes Act from something to strike.
  */
 function choice(app: GameCommandApp): OdinAct | null {
   const near = actInReach(app.town),
@@ -142,9 +155,7 @@ export function actRecipient(app: GameCommandApp): WorldObjectRef | null {
   const act = shownAct(app);
   if (!act) return null;
   const kind: WorldObjectRef['kind'] =
-    act.kind === 'raise' || act.kind === 'meet'
-      ? 'person'
-      : act.kind === 'attack'
+    act.kind === 'attack'
         ? 'monster'
         : act.kind === 'hunt'
           ? 'animal'
@@ -163,17 +174,10 @@ function closeInspection(app: GameCommandApp): void {
   app.selected = -1;
 }
 function openWindow(app: GameCommandApp, act: OdinAct): void {
-  const town = app.town;
-  if (act.kind === 'open') {
-    const place = town.building(act.id);
-    if (!place) return;
-    if (isCraftStation(place.kind)) openStation(app, place);
-    else app.selectBuilding(place.id);
-  } else {
-    const p = town.person(act.id);
-    if (!p) return;
-    openUnitWindow(app, p);
-  }
+  const place = app.town.building(act.id);
+  if (!place) return;
+  closeInventory(app);
+  app.selectBuilding(place.id);
   app.cue(Cue.Click);
 }
 /** Does the act if its recipient is still there. A window waits until Odin has walked up to the thing. */
@@ -193,29 +197,31 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
   if (performAct(town, act)) app.cue(Cue.Order);
   else if (act.kind === 'fell' || act.kind === 'mine') app.status = 'The stores have no room for more of this.';
 }
-/**
- * Has one fallen resident raised from wherever Odin stands, by the rule of Act: the alert that someone is down
- * and the row of the fallen do this. False when nobody can go.
- */
-export function raiseFallen(app: Pick<GameAppState, 'town' | 'status'>, id: number): boolean {
-  const act = actOn(app.town, 'person', id),
-    name = app.town.person(id)?.name ?? '';
-  if (act?.kind === 'raise' && performAct(app.town, act)) {
-    app.status = '';
-    return true;
-  }
-  app.status = `No one can reach ${name}`;
-  return false;
-}
-function toggleBuild(app: GameCommandApp): void {
-  const open = app.globalCard >= 0;
+type BuildMenuApp = Pick<GameAppState, 'town' | 'selected' | 'inventoryOpen' | 'globalCard' | 'drawerPinned' | 'drawerSuppressed'> & {
+  selectTool(tool: Tool): void;
+};
+/** Opens the build menu on `page` (0 is the list of groups), or closes it with -1. */
+function showBuildMenu(app: BuildMenuApp, page: number): void {
   app.selectTool(Tool.Select);
-  closeInspection(app);
-  app.globalCard = open ? -1 : 0;
-  app.drawerPinned = !open;
+  app.selected = -1;
+  closeInventory(app);
+  app.globalCard = page;
+  app.drawerPinned = page >= 0;
   app.drawerSuppressed = false;
 }
-/** Odin's call carries over the blows of a fight; a call nobody answers is only a click. */
+function toggleBuild(app: GameCommandApp): void {
+  showBuildMenu(app, app.globalCard >= 0 ? -1 : 0);
+}
+/** A building set just chosen: its one building in hand, else the build menu open on its buildings. */
+export function openBuildOnSet(app: BuildMenuApp, setId: string): void {
+  const shown = setBuildPage(app.town, setId);
+  if (shown.tool === null) showBuildMenu(app, shown.page);
+  else {
+    showBuildMenu(app, -1);
+    app.selectTool(shown.tool);
+  }
+}
+/** A rally is the order's click (Odin has no voice) that the band answers; a call nobody answers is only a click. */
 function rallyCallCue(app: GameCommandApp, answered: number): void {
   app.cue(answered ? Cue.RallyCall : Cue.Click);
 }
@@ -227,7 +233,7 @@ function rally(app: GameCommandApp): void {
     count = rallyBand(town, everyone);
   input.rallyAt = now;
   input.answer = {
-    text: count ? `${count} follow` : sharedBand(town) ? 'Nobody follows' : everyone ? 'No fighters yet' : 'No fighters in earshot',
+    text: count ? `${count} follow` : 'Nobody follows',
     until: now + odinRules.answerSeconds,
   };
   rallyCallCue(app, count);
@@ -235,8 +241,8 @@ function rally(app: GameCommandApp): void {
 function post(app: GameCommandApp, release: boolean): void {
   const town = app.town,
     input = inputOf(town),
-    // With tree children a long press also sets the share to none, whether or not anyone follows yet.
-    emptied = release && sharedBand(town) && town.band.share > 0,
+    // A long press also sets the share to none, whether or not anyone follows yet.
+    emptied = release && town.band.share > 0,
     count = release ? dismissBand(town) : postBand(town);
   if (!count && !emptied) return;
   input.answer = {
@@ -253,14 +259,6 @@ function share(app: GameCommandApp, by: 1 | -1): void {
   if (now === before) return;
   inputOf(town).answer = { text: `${Math.round(now * 100)}% follow`, until: app.context.time() + odinRules.answerSeconds };
   app.cue(Cue.Order);
-}
-function bandSkill(app: GameCommandApp, slot: number): void {
-  // Where the people are tree children the keys are Odin's own skills.
-  if (useOdinSkill(app, slot)) return;
-  // Tree children have no skills: with them the two keys are free.
-  if (sharedBand(app.town)) return;
-  const ids = bandMembers(app.town).map((p) => p.id);
-  if (ids.length) fireSkill(app, ids, slot, cursorGround(app));
 }
 const movement = new Set(['keyw', 'keya', 'keys', 'keyd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 /** Keys the game keeps for itself whoever plays: pause, speed, cancel, the drawing keys and the log. */
@@ -279,6 +277,8 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     raw = event.text.toLowerCase(),
     key = event.code?.toLowerCase() || (/^[a-z]$/.test(raw) ? 'key' + raw : raw),
     down = event.type === 'KeyDown';
+  // Esc also hides the arc, and goes on to close what else it closes.
+  if (raw === 'escape' && down && app.arcOpen) app.arcOpen = false;
   if (gameKeys.has(raw)) return false;
   if (event.control || event.meta || event.alt) return !down && input.keys.delete(key) ? (steerByKeys(town, input.keys), true) : false;
   if (movement.has(key)) {
@@ -302,8 +302,6 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     }
   } else if (key === 'keyb') {
     if (first) toggleBuild(app);
-  } else if (key === 'keyi') {
-    if (first) toggleStock(app);
   } else if (key === 'keyf') {
     if (first) rally(app);
   } else if (key === 'keyg') {
@@ -313,13 +311,14 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
       input.postAt = -1;
     }
   } else if (key === 'keyz' || key === 'keyx') {
-    if (first && sharedBand(town)) share(app, key === 'keyz' ? -1 : 1);
-  } else if (key === 'digit1' || raw === '1') {
-    if (first) bandSkill(app, 0);
-  } else if (key === 'digit2' || raw === '2') {
-    if (first) bandSkill(app, 1);
-  } else if (key === 'digit3' || raw === '3') {
-    if (first) bandSkill(app, 2);
+    if (first) share(app, key === 'keyz' ? -1 : 1);
+  } else if (key === 'keyi') {
+    if (first) toggleInventory(app);
+  } else if (key === 'keyq') {
+    if (first) toggleArc(app);
+  } else if (/^digit[1-5]$/.test(key) || /^[1-5]$/.test(raw)) {
+    // The keys choose what a tree is given life as.
+    if (first) pickTypeByKey(app, Number(key.slice(-1) || raw) - 1);
   } else if (key === 'keyr' && app.tool !== Tool.Select) return false;
   // Every other key is the player's to press without effect: no letter picks a building or gives an order.
   return true;
@@ -328,11 +327,44 @@ function worldPoint(app: GameCommandApp, screen: Point): Point {
   const pos = app.camera.toWorld(screen, app.viewWidth, app.viewHeight);
   return unproject(pos.x, pos.y);
 }
+/** The joystick: a push walks Odin that way at a share of his pace by how far it is pushed; a tap walks him there. */
+function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
+  const town = app.town,
+    input = inputOf(town),
+    stick = input.stick;
+  if (!stick) return true;
+  stick.at = point(event.x, event.y);
+  const dx = stick.at.x - stick.base.x,
+    dy = stick.at.y - stick.base.y,
+    gap = Math.hypot(dx, dy);
+  if (event.type === 'PointerUp') {
+    input.stick = null;
+    if (stick.engaged) steerByKeys(town, input.keys);
+    else if (input.pressed) commit(app, input.pressed);
+    else walkOdin(town, worldPoint(app, stick.base));
+    input.pressed = null;
+    return true;
+  }
+  if (!stick.engaged && gap > odinRules.stickDead) {
+    stick.engaged = true;
+    input.pressed = input.intent = null;
+  }
+  // The screen's way is turned into the world's; `screenPace` keeps every way as fast on screen.
+  if (stick.engaged)
+    steerOdin(town, unproject(dx, dy), gap > 0, Math.min(1, Math.max(0.2, gap / odinRules.stickReach)));
+  return true;
+}
 function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   const town = app.town,
     input = inputOf(town),
     screen = point(event.x, event.y),
     touch = event.pointerType === 'touch';
+  if (event.finger === 'stick') return stickEvent(app, event);
+  // A second finger beside the joystick only works the interface.
+  if (event.finger === 'beside') {
+    if (event.type === 'PointerDown' && app.context.controlAt(screen.x, screen.y)) event.claim = 'beside';
+    return false;
+  }
   if (event.type === 'Gesture') {
     // Two fingers only zoom: the view stays on Odin.
     if (event.gesture) app.zoomBy(event.gesture.scale, screen);
@@ -358,10 +390,9 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (event.button !== 1 && !touch) {
     // The right button gives no order and moves no camera: it puts down what is in hand.
     if (inHud) return true;
-    if (drawsArea(app.tool) && app.outline.length >= 3) app.finish();
-    else if (app.roadPress) app.cancelStroke();
+    if (app.roadPress) app.cancelStroke();
     else if (app.tool !== Tool.Select) app.selectTool(Tool.Select);
-    else closeInspection(app);
+    else if (!closeInventory(app)) closeInspection(app);
     return true;
   }
   if (inHud || app.tool !== Tool.Select || event.control || event.meta || event.alt) return false;
@@ -376,6 +407,15 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     act = hit && target ? actOn(town, target, hit.id) : null;
   input.intent = null;
   closeInspection(app);
+  // On touch a thumb on the left half is a joystick (the user, 2026-11-29: "Mobile controls → move Odin with a
+  // joystick."); released where it was set down it is still a tap on what lies there.
+  if (touch && screen.x < app.viewWidth / 2) {
+    input.stick = { base: screen, at: screen, engaged: false };
+    input.pressed = act;
+    event.claim = 'stick';
+    app.context.setPointerPosition(-1, -1);
+    return true;
+  }
   if (act) input.pressed = act;
   else {
     input.press = { at: screen, since: app.context.time(), leading: false };
@@ -392,12 +432,14 @@ export function odinEvent(app: GameCommandApp, event: AppEvent): boolean {
     clearOdinInput(town);
     return false;
   }
+  // Any key or press is the player's: Odin drops what he took up on his own (`odin-on-his-own.ts`).
+  if (event.type === 'KeyDown' || event.type === 'PointerDown') noteOdinInput(town);
   if (event.type === 'KeyDown' || event.type === 'KeyUp') return keyEvent(app, event);
   if (event.type === 'Wheel' || event.type === 'Text') return false;
   return pointerEvent(app, event);
 }
 /** Once a frame: the view stays on Odin, a held pointer leads him, and an act that waited for his arrival is done. */
-export function odinFrame(app: GameCommandApp): void {
+export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   if (!playingOdin(app)) return;
   const town = app.town,
     odin = odinOf(town)!,
@@ -423,23 +465,42 @@ export function odinFrame(app: GameCommandApp): void {
     else if (distance(odin.position, act.at) <= actReach[act.kind] + 0.5) commit(app, act);
     else if (!odin.moving()) input.intent = null;
   }
+  // A click or an act while a movement key is held takes him over; once it is done the held key steers him again.
+  if (input.keys.size && !input.stick?.engaged && !town.odinDirection && !input.press && !input.intent && odin.downedAt < 0) {
+    const done = !odin.ordered && !odin.moving() && !town.giving;
+    if (done || town.behaviour.own) steerByKeys(town, input.keys);
+  }
   // A panel Odin opened closes when he has walked away from its building.
   const looked = town.building(app.selected);
   if (looked && distance(looked.door(), odin.position) > 6 && distance(looked.center, odin.position) > 8) closeInspection(app);
   if (input.answer && now > input.answer.until) input.answer = null;
-  // A newcomer's close-up holds the view until it ends or the player's next input lets it go.
-  if (app.residentArrival?.placed) return;
+  // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
+  app.easeZoom(elapsed, app.theme.reducedMotion);
   if (app.touchPlacement && app.tool !== Tool.Select) return;
   const p = project(odin.position.x, odin.position.y),
     tx = p.x,
     ty = p.y - 32;
-  // Soft: a share of the way each frame. The first frame, and a leap such as a return to the camp, cut.
-  const far = Math.hypot(tx - app.camera.x, ty - app.camera.y) * app.camera.zoom > Math.max(app.viewWidth, app.viewHeight);
-  const share = !input.followed || far || app.theme.reducedMotion ? 1 : odinRules.follow;
+  // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
+  // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
+  // camp, cut.
+  const far = Math.hypot(tx - app.camera.x, ty - app.camera.y) * app.camera.zoom > Math.max(app.viewWidth, app.viewHeight),
+    cut = !input.followed || far || app.theme.reducedMotion,
+    from = input.aim ?? point(tx, ty);
   input.followed = true;
+  input.aim = point(tx, ty);
   if (Math.abs(tx - app.camera.x) + Math.abs(ty - app.camera.y) < 0.02) return;
-  app.camera.x += (tx - app.camera.x) * share;
-  app.camera.y += (ty - app.camera.y) * share;
+  if (cut) {
+    app.camera.x = tx;
+    app.camera.y = ty;
+  } else {
+    const sixtieths = Math.max(0, elapsed) * 60,
+      steps = Math.max(1, Math.min(8, Math.ceil(sixtieths - 1e-6))),
+      share = 1 - Math.pow(1 - odinRules.follow, sixtieths / steps);
+    for (let k = 1; k <= steps; ++k) {
+      app.camera.x += (from.x + ((tx - from.x) * k) / steps - app.camera.x) * share;
+      app.camera.y += (from.y + ((ty - from.y) * k) / steps - app.camera.y) * share;
+    }
+  }
   app.renderer.invalidatePresentation();
   app.hoveredWorldTarget = null;
 }
@@ -447,6 +508,7 @@ export function resumeOdinControls(app: GameCommandApp): void {
   if (!playingOdin(app)) return;
   clearOdinInput(app.town);
   inputOf(app.town).followed = false;
+  inputOf(app.town).aim = null;
   closeInspection(app);
 }
 /** The act in reach that lies, from Odin, the way the thumb slid; the nearest such thing to that line. */
@@ -514,77 +576,9 @@ function thumbMark(app: GameCommandApp): void {
   c.text(new Rect(r.x, r.y + 5, r.w, 24), word, app.theme.ink, size, true, Align.Center);
   if (name) c.text(new Rect(r.x + 4, r.y + 29, r.w - 8, 16), name, app.theme.ink, 12, false, Align.Center);
 }
-const tile = (touch: boolean) => (touch ? 56 : 40);
-/** The share's tile: wide enough for "100%", the figure and three digits between the two keys' letters. */
-const shareWidth = (touch: boolean) => (touch ? 112 : 108);
-/**
- * Where the dock stands: its tiles at the bottom, in the middle with a mouse, by the right thumb on touch.
- * With tree children the share takes two tiles' width between Build and Call.
- */
-export function odinDockBounds(app: Pick<GameAppState, 'touchMode' | 'town'>, w: number, h: number): Rect {
-  const size = tile(app.touchMode),
-    shared = !!app.town && sharedBand(app.town),
-    // With tree children the share takes two tiles' width between Build and Call, and the stock is the last tile.
-    items = shared ? 5 : 3,
-    tiles = size * (shared ? 4 : 3) + (shared ? shareWidth(app.touchMode) : 0),
-    width = app.touchMode ? tiles + 8 * (items + 1) : tiles + 6 * (items + 1) + 150;
-  return new Rect((w - width) / 2, h - size - 28, width, size + 16);
-}
-function dockTile(app: GameCommandApp, id: string, r: Rect, glyph: 'build' | 'attack' | 'hold' | 'bag', word: string, key: string, run: () => void, lit = false) {
-  const c = app.context,
-    t = app.theme,
-    s = button(c, id, r, '', run, lit ? ButtonStyle.Primary : ButtonStyle.Default),
-    lift = s.lift ?? 0,
-    color = lit ? t.accentText : t.text;
-  hudGlyph(c, glyph, r.x + r.w / 2, r.y + r.h / 2 - 7 + lift, color, app.touchMode ? 0.95 : 0.75);
-  c.text(new Rect(r.x + 1, r.y + r.h - 17 + lift, r.w - 2, 15), word, color, 10, true, Align.Center);
-  // The key that does the same, in the tile's corner.
-  if (!app.touchMode) c.text(new Rect(r.x + 4, r.y + 2 + lift, 12, 12), key, color, 9, true);
-  return s;
-}
-/**
- * The share: one tile in two halves. Across it stand the share and, beside a small figure, how many follow;
- * the left half takes fewer and the right half more, each marked with its sign.
- */
-function shareTile(app: GameCommandApp, r: Rect, following: number): void {
-  const c = app.context,
-    t = app.theme,
-    band = app.town.band,
-    touch = app.touchMode,
-    half = r.w / 2,
-    halves = [
-      { id: 'odin/share-fewer', key: 'Z', by: -1 as const, open: band.share > 0 },
-      { id: 'odin/share-more', key: 'X', by: 1 as const, open: band.share < 1 },
-    ];
-  let lift = 0;
-  halves.forEach((side, i) => {
-    const rect = new Rect(r.x + i * half, r.y, half, r.h),
-      s = button(c, side.id, rect, '', () => share(app, side.by), side.open ? ButtonStyle.Default : ButtonStyle.Quiet, side.open),
-      down = s.lift ?? 0,
-      color = side.open ? t.text : t.muted,
-      arm = touch ? 7 : 5,
-      thick = touch ? 3 : 2.4,
-      cx = rect.x + rect.w / 2,
-      cy = rect.y + rect.h - (touch ? 14 : 10) + down;
-    lift = Math.max(lift, down);
-    // Minus and plus as solid bars: fewer on the left, more on the right.
-    c.rect(new Rect(cx - arm, cy - thick / 2, arm * 2, thick), color, 1);
-    if (i) c.rect(new Rect(cx - thick / 2, cy - arm, thick, arm * 2), color, 1);
-    if (!touch) c.text(new Rect(i ? rect.x + rect.w - 13 : rect.x + 4, rect.y + 2 + down, 12, 12), side.key, color, 9, true);
-  });
-  // Across both halves: the share, then a figure and the heads that follow.
-  const size = touch ? 16 : 13,
-    color = following ? t.text : t.muted,
-    part = `${Math.round(band.share * 100)}%`,
-    heads = String(following),
-    figure = touch ? 13 : 11,
-    width = c.textWidth(part, size, true) + 7 + figure + c.textWidth(heads, size, true),
-    y = r.y + (touch ? 9 : 5) + lift;
-  let x = r.x + (r.w - width) / 2;
-  c.text(new Rect(x, y, width, size + 4), part, color, size, true);
-  x += c.textWidth(part, size, true) + 7;
-  hudGlyph(c, 'unit', x + figure / 2, y + size / 2 + 2, color, touch ? 0.62 : 0.52);
-  c.text(new Rect(x + figure, y, width, size + 4), heads, color, size, true);
+/** Q shows and hides the arc; on touch its handle does. Every key works the same while it is hidden. */
+export function toggleArc(app: Pick<GameAppState, 'arcOpen'>): void {
+  app.arcOpen = !app.arcOpen;
 }
 function paperTag(app: GameCommandApp, x: number, y: number, text: string, size = 13): void {
   const c = app.context,
@@ -595,8 +589,73 @@ function paperTag(app: GameCommandApp, x: number, y: number, text: string, size 
   tag(c, r);
   c.text(r, text, app.theme.ink, size, true, Align.Center);
 }
-/** The dock (Build, the share or Rally, Call, Post), the Act prompt beside Odin and the answer to a call. */
-export function odinHud(app: GameCommandApp, w: number, h: number): void {
+/** The glyph of what Act would do. */
+function actGlyph(act: OdinAct | null): HudGlyph {
+  if (!act) return 'hold';
+  if (act.kind === 'attack' || act.kind === 'siege' || act.kind === 'hunt') return 'attack';
+  if (act.kind === 'build') return 'build';
+  if (act.kind === 'dig') return 'roads';
+  if (act.kind === 'open') return 'storage';
+  if (act.kind === 'wake') return 'wake';
+  return 'work';
+}
+/** Minus or plus as solid bars. */
+function sign(app: GameCommandApp, x: number, y: number, plus: boolean, color: Color): void {
+  const c = app.context,
+    arm = app.touchMode ? 7 : 6,
+    thick = app.touchMode ? 3 : 2.6;
+  c.rect(new Rect(x - arm, y - thick / 2, arm * 2, thick), color, 1);
+  if (plus) c.rect(new Rect(x - thick / 2, y - arm, thick, arm * 2), color, 1);
+}
+/** The share and the heads that follow ("25%", a figure, "3") on a strip of paper beside the fewer and more tiles. */
+function shareCount(app: GameCommandApp, r: Rect, following: number): void {
+  const c = app.context,
+    ink = app.theme.ink,
+    part = `${Math.round(app.town.band.share * 100)}%`,
+    heads = String(following),
+    size = 12,
+    figure = 10,
+    width = c.textWidth(part, size, true) + 6 + figure + c.textWidth(heads, size, true);
+  tag(c, r);
+  let x = r.x + (r.w - width) / 2;
+  const y = r.y + (r.h - size - 4) / 2;
+  c.text(new Rect(x, y, width, size + 4), part, ink, size, true);
+  x += c.textWidth(part, size, true) + 6;
+  hudGlyph(c, 'unit', x + figure / 2, y + size / 2 + 2, ink, 0.48);
+  c.text(new Rect(x + figure, y, width, size + 4), heads, ink, size, true);
+}
+/** The joystick under the left thumb: its base a recess, its knob a raised round tile. */
+function stickMark(app: GameCommandApp): void {
+  const stick = inputOf(app.town).stick;
+  if (!stick) return;
+  const c = app.context,
+    t = app.theme,
+    reach = odinRules.stickReach,
+    base = new Rect(stick.base.x - reach, stick.base.y - reach, reach * 2, reach * 2),
+    dx = stick.at.x - stick.base.x,
+    dy = stick.at.y - stick.base.y,
+    gap = Math.hypot(dx, dy),
+    k = gap > reach ? reach / gap : 1,
+    knob = { x: stick.base.x + dx * k, y: stick.base.y + dy * k, d: 52 };
+  c.paint(JSON.stringify(['stick-base', base]), () => {
+    const well = tone(t.surface, t.dusk, 0.3),
+      rim = tone(t.surface, t.light, 0.12),
+      scene = new c.tvg.Scene(),
+      outer = new c.tvg.Shape().appendCircle(stick.base.x, stick.base.y, reach, reach).fill(rim.r, rim.g, rim.b, 150),
+      inner = new c.tvg.Shape().appendCircle(stick.base.x, stick.base.y + 1.5, reach - 3, reach - 3).fill(well.r, well.g, well.b, 170);
+    scene.add(outer);
+    scene.add(inner);
+    outer.dispose();
+    inner.dispose();
+    return scene;
+  });
+  discFace(c, knob, stick.engaged);
+}
+/**
+ * The arc beside Odin (`odin-arc.ts`): Build, Inventory, Act, Call, Post and the share's fewer and more, with the
+ * kinds on its outer ring and his level chip; the Act prompt and the answer to a call; on touch the joystick.
+ */
+export function odinHud(app: GameCommandApp, w: number, _h: number): void {
   if (!playingOdin(app)) return;
   const town = app.town,
     odin = odinOf(town)!,
@@ -605,71 +664,111 @@ export function odinHud(app: GameCommandApp, w: number, h: number): void {
     t = app.theme,
     touch = app.touchMode,
     act = shownAct(app),
-    at = app.toScreen(odin.position),
-    band = bandMembers(town),
-    quiet = app.rosterOpen || !!app.prayer || app.guide.logOpen;
-  if (quiet) return;
+    at = app.toScreen(shownPosition(town, odin));
+  if (app.guide.logOpen) return;
   siteNeedsTags(app);
+  manaBar(app, town);
+  acquiredCount(app, town);
+  stickMark(app);
+  // The arc keeps off the joystick under the left thumb.
+  const stick = input.stick,
+    reach = odinRules.stickReach + 24,
+    arc = arcShown(app, stick ? [new Rect(stick.base.x - reach, stick.base.y - reach, reach * 2, reach * 2)] : []);
+  if (!arc) return;
+  const open = app.arcOpen,
+    side = arc.side,
+    panel = app.dockView !== DockView.Arc ? app.dockBounds : null,
+    clearOfPanel = (r: Rect) => !panel || panel.intersect(r).w <= 0;
+  // Hidden, the arc leaves Odin the small tag of what E would do, so the loop is never blind.
+  if (!open && !touch && act && app.tool === Tool.Select) paperTag(app, at.x + 16, at.y - 48, `E  ${act.word}`);
+  if (!open && !touch && act?.note) paperTag(app, at.x + 16, at.y - 22, act.note, 11);
   if (input.answer) paperTag(app, at.x + 16, at.y - 74, input.answer.text, 12);
-  if (act && !touch) paperTag(app, at.x + 16, at.y - 48, `E  ${act.word}`);
-  // Why the act is this one and not another, in a smaller line under it.
-  if (act?.note) paperTag(app, at.x + 16, at.y - 22, act.note, 11);
-  if (app.dockView !== DockView.Handle || app.tool !== Tool.Select) return;
-  // The tiles stand where the dock comes to rest, as soon as most of it is there.
-  if (app.dockProgress < 0.5) return;
-  const r = app.dockTarget,
-    size = tile(touch),
-    gap = touch ? 8 : 6;
-  let x = r.x + gap;
-  const y = r.y + 8;
-  const next = () => {
-    const rect = new Rect(x, y, size, size);
-    x += size + gap;
-    return rect;
-  };
-  dockTile(app, 'odin/build', next(), 'build', 'Build', 'B', () => toggleBuild(app), app.unlockFresh.size > 0);
-  const shared = sharedBand(town),
-    following = band.length > 0 && !town.band.posted;
-  if (shared) {
-    shareTile(app, new Rect(x, y, shareWidth(touch), size), band.length);
-    x += shareWidth(touch) + gap;
-    // The share's tile tells the count: this one only says what a press does.
-    dockTile(app, 'odin/rally', next(), 'attack', 'Call', 'F', () => rally(app), following);
-  } else dockTile(app, 'odin/rally', next(), 'attack', following ? `Rally ${band.length}` : 'Rally', 'F', () => rally(app), following);
-  const posting = dockTile(app, 'odin/post', next(), 'hold', town.band.posted && !shared ? `Post ${band.length}` : 'Post', 'G', () => {
-    post(app, input.postAt >= 0 && c.time() - input.postAt >= odinRules.release);
-    input.postAt = -1;
-  }, town.band.posted);
-  if (treeBornGame(town)) dockTile(app, 'odin/stock', next(), 'bag', 'Stock', 'I', () => toggleStock(app), stockOpen(app));
-  // A long press of Post sends the band back to its work.
-  if (posting.pressed && input.postAt < 0) input.postAt = c.time();
-  if (touch) {
-    const big = new Rect(w - 96, r.y - 96, 84, 84);
-    // A tap quicker than a frame never shows as pressed: it does the act of the prompt.
-    const tapped = () => (input.thumb ? thumbAct(app, big, false) : commit(app, actInReach(town)));
-    const s = button(c, 'odin/act', big, '', tapped, act ? ButtonStyle.Primary : ButtonStyle.Default, !!act || !!input.thumb);
-    thumbAct(app, big, s.pressed);
-    c.text(new Rect(big.x + 2, big.y + 30 + (s.lift ?? 0), big.w - 4, 24), act?.word ?? 'Act', act ? t.accentText : t.text, 14, true, Align.Center);
-  } else {
-    const words = new Rect(x + 6, y, r.x + r.w - x - 12, size);
-    c.text(new Rect(words.x, words.y + 3, words.w, 16), act ? `E  ${act.word}` : 'E  Act', act ? t.text : t.muted, 12, true);
-    c.text(new Rect(words.x, words.y + 21, words.w, 14), 'Walk  WASD or click', t.muted, 10, false);
+  if (!open && !touch) {
+    thumbMark(app);
+    return;
   }
-  if (odinSkillTiles(app, r, w) || !band.length || shared) return thumbMark(app);
-  // The band's skills, compact: one tile a slot, fired by hand at the pointer.
-  const skills = callingSkills(town, band.map((p) => p.id));
-  [0, 1].forEach((slot) => {
-    const holders = skills.filter((group) => group.slots[slot]?.holders.length);
-    if (!holders.length) return;
-    const ready = holders.some((group) => group.slots[slot].ready > 0),
-      name = holders.length === 1 ? holders[0].slots[slot].spec.name : 'Skills',
-      label = touch ? name : `${slot + 1}  ${name}`,
-      width = c.textWidth(label, 11, true) + 20,
-      // Beside the dock, clear of the notices above it.
-      rect = touch
-        ? new Rect(w - 12 - Math.max(84, width), r.y - 96 - 52 - slot * 50, Math.max(84, width), 44)
-        : new Rect(r.x - Math.max(110, width) - 8, r.y + slot * 30, Math.max(110, width), 26);
-    button(c, 'odin/skill-' + slot, rect, label, () => bandSkill(app, slot), ready ? ButtonStyle.Default : ButtonStyle.Quiet, ready, undefined, false, { fontSize: 11 });
-  });
+  const pointer = touch ? c.pointer() : app.mouse,
+    near = arc.box.inset(-arcRules.near).contains(pointer.x, pointer.y) || !!input.thumb,
+    strength = c.animate('odin/arc', near ? 1 : arcRules.quiet, 0.2);
+  c.layer(new Rect(0, 0, w, app.viewHeight), () => {
+    const d = arc.discs,
+      band = bandMembers(town),
+      key = (disc: Disc, letter: string) => {
+        if (!touch) keyChip(c, disc, side, letter);
+      },
+      glyphTile = (
+        id: string,
+        slot: ArcSlot,
+        glyph: HudGlyph,
+        name: string,
+        run: () => void,
+        look: { enabled?: boolean; lit?: boolean } = {},
+      ) => {
+        const disc = d[slot],
+          s = discTile(c, id, disc, run, look),
+          ink = look.enabled === false ? t.muted : look.lit ? t.accentText : t.text;
+        hudGlyph(c, glyph, disc.x, disc.y + s.lift, ink, disc.d / 52);
+        key(disc, name.slice(-2, -1));
+        if (!touch) tooltip(c, id, s.hovered, [name]);
+        return s;
+      };
+    if (open) {
+      glyphTile('odin/build', 'build', 'build', 'Build (B)', () => toggleBuild(app), {
+        lit: app.dockView === DockView.Build || app.unlockFresh.size > 0,
+      });
+      glyphTile('odin/inventory', 'inventory', 'bag', 'Inventory (I)', () => toggleInventory(app), { lit: app.inventoryOpen });
+      const following = band.length > 0 && !town.band.posted;
+      glyphTile('odin/rally', 'call', 'attack', 'Call (F)', () => rally(app), { lit: following, enabled: sproutCount(town) > 0 });
+      const posting = glyphTile('odin/post', 'post', 'hold', 'Post (G)', () => {
+        post(app, input.postAt >= 0 && c.time() - input.postAt >= odinRules.release);
+        input.postAt = -1;
+      }, { lit: town.band.posted, enabled: band.length > 0 || town.band.share > 0 });
+      // A long press of Post sends the band back to its work.
+      if (posting.pressed && input.postAt < 0) input.postAt = c.time();
+      for (const [id, slot, by, name] of [
+        ['odin/share-fewer', 'fewer', -1, 'Fewer follow (Z)'],
+        ['odin/share-more', 'more', 1, 'More follow (X)'],
+      ] as const) {
+        const enabled = by < 0 ? town.band.share > 0 : town.band.share < 1,
+          disc = d[slot],
+          s = discTile(c, id, disc, () => share(app, by), { enabled });
+        sign(app, disc.x, disc.y + s.lift, by > 0, enabled ? t.text : t.muted);
+        key(disc, name.slice(-2, -1));
+        if (!touch) tooltip(c, id, s.hovered, [name]);
+      }
+      shareCount(app, arc.count, band.length);
+      unitTypeTiles(app, arc.kinds, side);
+      board(c, arc.chip);
+      treeBornChip(app, arc.chip);
+    }
+    // Act: the largest, at his hand. A tap does the act of the prompt; on touch, held and slid it is turned to a thing.
+    const actDisc = d.act,
+      actRect = discRect(actDisc),
+      tapped = () => (input.thumb ? thumbAct(app, actRect, false) : commit(app, touch ? actInReach(town) : choice(app))),
+      s = discTile(c, 'odin/act', actDisc, tapped, { lit: !!act, enabled: !!act || !!input.thumb });
+    if (touch) {
+      thumbAct(app, actRect, s.pressed);
+      // "Give life: warrior" stands in the tile on two lines: the verb, then what the tree's children will be.
+      const [verb, kind] = (act?.word ?? 'Act').split(': '),
+        ink = act ? t.accentText : t.muted,
+        inner = actDisc.d - 10;
+      if (kind) {
+        c.text(new Rect(actDisc.x - inner / 2, actDisc.y + s.lift - 15, inner, 16), verb, ink, 12, true, Align.Center);
+        c.text(new Rect(actDisc.x - inner / 2, actDisc.y + s.lift + 1, inner, 14), kind, ink, 11, true, Align.Center);
+      } else c.text(new Rect(actDisc.x - inner / 2, actDisc.y + s.lift - 9, inner, 18), verb, ink, 13, true, Align.Center);
+      if (arc.handle) {
+        const handle = arc.handle,
+          h = discTile(c, 'odin/arc', handle, () => toggleArc(app), { lit: open });
+        hudGlyph(c, open ? 'close' : 'more', handle.x, handle.y + h.lift, open ? t.accentText : t.text, 0.7);
+      }
+    } else {
+      hudGlyph(c, actGlyph(act), actDisc.x, actDisc.y + s.lift, act ? t.accentText : t.muted, 1.05);
+      // The verb and its recipient on a tag beside the tile, E first; why the act is this one, under it.
+      if (act) {
+        const tagged = sideTag(c, actDisc, side, `E  ${act.word}`, w, 13);
+        if (act.note && clearOfPanel(tagged)) sideTag(c, actDisc, side, act.note, w, 11, 26);
+      } else sideTag(c, actDisc, side, 'E  Act', w, 12);
+    }
+  }, Math.round(255 * strength));
   thumbMark(app);
 }

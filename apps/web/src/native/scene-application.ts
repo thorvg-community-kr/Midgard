@@ -1,23 +1,6 @@
 // Translated from src/game/scene_application.cpp in the pinned native reference.
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
-import {
-  Align,
-  ButtonStyle,
-  Context,
-  EventType,
-  Icon,
-  Key,
-  Rect,
-  Theme,
-  board,
-  button,
-  loadKoreanFont,
-  slab,
-  tag,
-  tone,
-  well,
-  type NativeFontMetrics,
-} from '../../../../packages/native-ui/src/index';
+import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
 import { locale, locales, setLocale, storeLocale, type Locale } from '../../../../packages/localization/src/index';
 import {
   emptyEvent,
@@ -36,17 +19,24 @@ import {
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { gameTheme, reducedMotionPreferred } from './game-theme';
 import { motionPreference, motionPreferences, setMotionPreference } from './motion-preference';
-import { startTitlePlay, type TitlePlay } from './title-session';
+import { debugMode, setDebugMode } from './debug-mode';
+import { changeInvasion, invasionSteps, resetInvasion, stepped } from './invasion-settings';
+import { changeOdin, odinSteps, resetOdin } from './odin-settings';
+import { odinDials } from '../../../../packages/engine/src/odin-dials';
+import { manaRules } from '../../../../packages/engine/src/odin-mana';
+import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
+import { startTitlePlay, titleRegion, type TitlePlay } from './title-session';
 import { drawTitleWordmark } from './title-wordmark';
 import { hudGlyph } from './hud-glyphs';
-import { topBarEndButton, touchTarget } from './mobile-layout';
+import { topBarEndButton, topBarLayout, touchTarget } from './mobile-layout';
 import { IntroSaga } from './intro-saga';
 
 /** The arrival on the shore: how wide the world opens (of the play zoom), and the seconds of its two moves. */
 export const arrivalRules = { wide: 0.57, dissolve: 1.4, settle: 2.8 };
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { Activity, activityName } from '../../../../packages/engine/src/person';
-import { combatScenarios, type CombatScenario } from './combat-simulator';
+import { matchingPreset, presetSetup, type CombatSetup } from './combat-simulator';
+import { SimulatorControls } from './combat-simulator-hud';
 const f = Math.fround;
 type Intro = 'None' | 'Cover' | 'Saga' | 'Loading' | 'Reveal';
 
@@ -59,13 +49,16 @@ export const saveSlotCount = 8;
 /** Manual slots are 0..saveSlotCount-1; automatic saves never touch them. */
 const autoSlot = -1;
 type SettingsPage = 'Main' | 'Save' | 'Load';
+type SettingsPart = 'General' | 'Invasion' | 'Odin';
+const settingsParts: readonly SettingsPart[] = ['General', 'Invasion', 'Odin'];
 export class SceneApplication implements Application {
   private readonly options: LaunchOptions;
   private current: SceneId = 'Title';
   private requested: SceneId | undefined = 'Title';
   private gameSession: Application | undefined;
   private editorSession: Application | undefined;
-  private combatScenario: CombatScenario = 'skirmish';
+  private combatSetup: CombatSetup = presetSetup(undefined);
+  private readonly combatControls = new SimulatorControls();
   private retiring: { app: Application; until: number }[] = [];
   private readonly tvg: ThorVGNamespace;
   private readonly root: Scene;
@@ -76,12 +69,21 @@ export class SceneApplication implements Application {
   private continueGame = false;
   private overlayPointer = false;
   private touchInput = false;
-  private previewFromSave = false;
   private settingsOpen = false;
   private readonly savePath: string;
   private sinceSave = 0;
   private milestoneDue = false;
   private settingsPage: SettingsPage = 'Main';
+  /**
+   * The settings window's part: on a short touch screen it shows one part at a time; otherwise the general settings
+   * always show and this picks the difficulty section beside them.
+   */
+  private settingsTab: SettingsPart = 'General';
+  /** How far the shown part is scrolled, when it is shown one at a time and does not fit. */
+  private readonly settingsScroll: ScrollState = { offset: 0 };
+  private get difficultyPage(): 'Invasion' | 'Odin' {
+    return this.settingsTab === 'Odin' ? 'Odin' : 'Invasion';
+  }
   /** Manual slot the running game was loaded from or last saved to. */
   private currentSlot: number | undefined;
   private loadPath = '';
@@ -128,18 +130,17 @@ export class SceneApplication implements Application {
     fonts: NativeFontMetrics,
     private readonly services: SceneServices,
   ) {
-    this.options = { ...value, titleScreen: false, combatScenario: undefined };
+    this.options = { ...value, titleScreen: false, combatScenario: undefined, combatSetup: undefined };
     this.tvg = tvg;
     this.root = new tvg.Scene();
     this.overlay = new Context(tvg, fonts);
     this.fonts = fonts;
     this.savePath = value.saveFile || services.preferenceSavePath();
-    if (value.combatScenario) {
-      this.combatScenario = value.combatScenario;
+    if (value.combatScenario || value.combatSetup) {
+      this.combatSetup = value.combatSetup ?? presetSetup(value.combatScenario);
       this.requested = 'CombatSimulator';
-    } else if (value.studio || value.characterFile) this.requested = 'CharacterStudio';
-    else if (value.mapEditor) this.requested = 'MapEditor';
-    else if (value.demo || value.buildingStudio || value.buildingFile) this.requested = 'Game';
+    } else if (value.mapEditor) this.requested = 'MapEditor';
+    else if (value.buildingStudio || value.buildingFile) this.requested = 'Game';
   }
 
   title(): string {
@@ -225,7 +226,10 @@ export class SceneApplication implements Application {
         this.stage();
       }
       if (!this.settingsOpen && this.intro === 'None' && this.titlePlay) {
-        this.preview.setView(this.titlePlay.camera(width, height, dt, reducedMotionPreferred()));
+        const view = this.titlePlay.camera(width, height, dt, reducedMotionPreferred());
+        this.preview.setView(view);
+        // The view never moves: only what it sees is built, again when the window changes.
+        this.preview.buildOnly?.(titleRegion(view, width, height));
         const subject = this.titlePlay.subject();
         if (subject && this.preview.scenePerson() !== subject.id) this.preview.pickScenePerson(subject.id);
       }
@@ -266,8 +270,8 @@ export class SceneApplication implements Application {
         top = low
           ? (height - 248) / 2
           : Math.min(height * 0.42, height - 300 - (narrow || this.message ? 62 : 14)),
-        // In short landscape views the two tools stack below the wordmark in the left column.
-        toolsTop = low ? height - 60 - 2 * touchTarget : top + 256,
+        // In short landscape views the tool lies below the wordmark in the left column.
+        toolsTop = low ? height - 60 - touchTarget : top + 256,
         titleLimit = low ? toolsTop : top;
       drawTitleWordmark(
         this.overlay, titleCenter,
@@ -348,14 +352,9 @@ export class SceneApplication implements Application {
         this.requested = 'MapEditor';
       });
       menu('title-settings', new Rect(left, f(top + 204), bw, minorHeight), 'Settings', () => this.openSettings());
-      const toolWidth = low ? bw : Math.min(176, (width - 28) / 2),
-        toolsLeft = low ? titleCenter - bw / 2
-          : Math.min(titleCenter - toolWidth - 4, width - 2 * toolWidth - 20);
-      menu('character-studio', new Rect(toolsLeft, toolsTop, toolWidth, touchTarget), 'Character Studio',
-        () => this.command('edit.character'), { secondary: true });
-      const combatLeft = low ? toolsLeft : toolsLeft + toolWidth + 8,
-        combatTop = low ? toolsTop + touchTarget : toolsTop;
-      menu('combat-simulator', new Rect(combatLeft, combatTop, toolWidth, touchTarget), 'Combat Simulator',
+      const toolWidth = low ? bw : Math.min(176, width - 28),
+        toolsLeft = Math.max(14, Math.min(titleCenter - toolWidth / 2, width - toolWidth - 14));
+      menu('combat-simulator', new Rect(toolsLeft, toolsTop, toolWidth, touchTarget), 'Combat Simulator',
         () => this.command('edit.combat'), { secondary: true });
       if (hoveredItem !== this.hoveredTitleItem) {
         if (hoveredItem && this.intro === 'None' && this.titleSound)
@@ -376,17 +375,16 @@ export class SceneApplication implements Application {
       const session = this.active();
       if (!session) throw new Error('An active scene must own its application.');
       session.render(width, height, seconds);
-      if ((this.current === 'MapEditor' || this.current === 'CharacterStudio') && !session.command('session.authoring')) {
-        if (this.current === 'MapEditor') {
-          this.retire(this.gameSession);
-          this.gameSession = this.editorSession;
-          this.editorSession = undefined;
-          this.requested = 'Game';
-        } else this.requested = 'Title';
+      if (this.current === 'MapEditor' && !session.command('session.authoring')) {
+        this.retire(this.gameSession);
+        this.gameSession = this.editorSession;
+        this.editorSession = undefined;
+        this.requested = 'Game';
       }
-      if (this.current === 'CombatSimulator') this.drawCombatControls(width, session);
+      if (this.current === 'CombatSimulator') this.drawCombatControls(width, height, session);
       else if (this.intro === 'None' && (this.settingsOpen || !session.command('session.modal'))) {
-        const bounds = topBarEndButton(width, this.touchInput);
+        // In a game Settings stands at the clock's left; elsewhere at the end of the top bar.
+        const bounds = this.current === 'Game' ? topBarLayout(width, this.touchInput).settings : topBarEndButton(width, this.touchInput);
         const state = button(this.overlay, 'settings', bounds, '', () => this.openSettings());
         hudGlyph(
           this.overlay,
@@ -397,6 +395,13 @@ export class SceneApplication implements Application {
           1,
           tone(theme.raised, theme.light, state.hovered ? 0.16 : 0),
         );
+        // The Log lives in Settings: an explanation not yet read marks the button.
+        const unread = this.settingsOpen ? 0 : (session.logUnread?.() ?? 0);
+        if (unread > 0) {
+          const badge = new Rect(f(bounds.x + bounds.w - 12), f(bounds.y - 4), 16, 16);
+          this.overlay.rect(badge, theme.danger, 8);
+          this.overlay.text(badge, unread > 9 ? '9+' : String(unread), theme.accentText, 9, true, Align.Center);
+        }
         if (this.settingsOpen) this.drawSettings(width, height);
         else if (this.message && this.current === 'Game' && seconds < this.messageUntil) {
           const w = Math.min(300, f(width - 32)),
@@ -417,30 +422,22 @@ export class SceneApplication implements Application {
     this.overlay.end();
   }
 
-  private drawCombatControls(width: number, session: Application): void {
-    const status = session.combatStatus?.();
-    if (!status) return;
-    const w = Math.min(456, width - 16), panel = new Rect((width - w) / 2, 8, w, 88);
-    const y = panel.y + 4, inner = panel.w - 16, x = panel.x + 8;
-    const theme = this.overlay.theme();
-    board(this.overlay, panel, { header: 30 });
-    this.overlay.text(new Rect(x + 2, y, inner / 2, 24), 'Combat Simulator', theme.accent, 14, true);
-    this.overlay.text(new Rect(x + inner / 2, y, inner / 2 - 2, 24),
-      `Settlers ${status.residents} · Monsters ${status.monsters}`, theme.text, 12, false, Align.End);
-    const scenarioWidth = Math.min(132, inner * 0.36);
-    const buttonWidth = (inner - scenarioWidth - 12) / 3;
-    const slot = (n: number) => new Rect(
-      n ? x + scenarioWidth + 4 + (n - 1) * (buttonWidth + 4) : x,
-      panel.y + 34, n ? buttonWidth : scenarioWidth, touchTarget,
-    );
-    const scenario = combatScenarios[this.combatScenario];
-    button(this.overlay, 'simulator/scenario', slot(0), scenario.label, () => {
-      this.combatScenario = scenario.next;
-      this.requested = 'CombatSimulator';
-    }, ButtonStyle.Default, true, scenarioWidth >= 116 ? Icon.Chevron : Icon.None);
-    button(this.overlay, 'simulator/pause', slot(1), status.paused ? 'Resume' : 'Pause', () => session.command('pause'));
-    button(this.overlay, 'simulator/restart', slot(2), 'Restart', () => { this.requested = 'CombatSimulator'; });
-    button(this.overlay, 'simulator/back', slot(3), 'Back', () => { this.requested = 'Title'; });
+  /** The Combat Simulator's controls over its field; a changed setup builds the field again, ready and paused. */
+  private drawCombatControls(width: number, height: number, session: Application): void {
+    this.combatControls.draw(this.overlay, width, height, {
+      setup: this.combatSetup,
+      status: session.combatStatus?.(),
+      touch: this.touchInput,
+      change: (setup) => {
+        this.combatSetup = setup;
+        this.combatControls.reset();
+        this.requested = 'CombatSimulator';
+      },
+      command: (id, argument) => session.command(id, argument),
+      back: () => {
+        this.requested = 'Title';
+      },
+    });
   }
 
   event(event: AppEvent): void {
@@ -460,11 +457,19 @@ export class SceneApplication implements Application {
       return;
     }
     if (this.intro !== 'None') return;
+    // Odin's joystick finger goes to the game alone; Settings let go of it when they opened.
+    if (event.finger === 'stick') {
+      if (!this.settingsOpen) this.active()?.event(event);
+      return;
+    }
     if (this.settingsOpen) {
       if (event.type === 'PointerMove') this.overlay.pointerMove(event.x, event.y);
       else if (event.type === 'PointerDown' && event.button === 1) this.overlay.pointerDown(event.x, event.y);
       else if (event.type === 'PointerUp' && event.button === 1) this.overlay.pointerUp(event.x, event.y);
-      else if (event.type === 'PointerCancel') {
+      else if (event.type === 'Wheel') {
+        this.overlay.setPointerPosition(event.x, event.y);
+        this.overlay.wheel(event.delta);
+      } else if (event.type === 'PointerCancel') {
         this.overlay.cancelPointer();
         this.overlayPointer = false;
       } else if (event.type === 'KeyDown') {
@@ -503,6 +508,8 @@ export class SceneApplication implements Application {
     if (event.type === 'PointerDown' && event.button === 1) {
       this.overlayPointer = this.overlay.controlAt(event.x, event.y);
       if (this.overlayPointer) {
+        // A second finger beside Odin's joystick may press Settings.
+        if (event.finger === 'beside') event.claim = 'beside';
         this.overlay.pointerDown(event.x, event.y);
         return;
       }
@@ -557,7 +564,6 @@ export class SceneApplication implements Application {
       this.beginGame(true, argument ? this.slotFromArgument(argument) : undefined);
       return true;
     }
-    if (id === 'scene.preview-saved') return this.previewFromSave;
     if (id === 'scene.is-transitioning') return this.intro !== 'None';
     if (id === 'scene.is-title') return this.current === 'Title';
     if (id === 'scene.is-game') return this.current === 'Game';
@@ -568,13 +574,9 @@ export class SceneApplication implements Application {
     if (id === 'session.autosave') return this.save(autoSlot);
     if (id === 'edit.combat') {
       if (this.current !== 'Title') return false;
-      this.combatScenario = 'skirmish';
+      this.combatSetup = presetSetup(undefined);
+      this.combatControls.reset();
       this.requested = 'CombatSimulator';
-      return true;
-    }
-    if (id === 'edit.character') {
-      if (this.current !== 'Title') return false;
-      this.requested = 'CharacterStudio';
       return true;
     }
     if (id === 'edit.map') {
@@ -827,6 +829,7 @@ export class SceneApplication implements Application {
     if (this.settingsOpen) return;
     this.settingsPage = page;
     this.settingsOpen = true;
+    this.settingsScroll.offset = 0;
     this.previewDirty = true;
     this.message = '';
     const session = this.active();
@@ -871,11 +874,35 @@ export class SceneApplication implements Application {
       false,
     );
     this.overlay.rect(viewport, { r: 14, g: 12, b: 28, a: 150 });
-    const touch = this.touchInput, horizontal = touch && height < 450 && width >= 450,
-      w = Math.min(touch ? (horizontal ? 520 : 370) : 320, width - 24),
-      h = Math.min(touch ? (game ? horizontal ? 250 : 350 : 180) : game ? 370 : 188, height - 24),
-      pitch = touch ? 52 : game ? Math.min(50, (h - 100) / 5) : 50,
-      rowHeight = touch ? touchTarget : Math.min(40, pitch - 8);
+    const touch = this.touchInput, landscape = touch && height < 450 && width >= 450,
+      top = touch ? 60 : 68,
+      foot = 12,
+      sectionW = touch ? 370 : 380,
+      invasion = this.invasionRows(theme, game),
+      section = this.difficultyPage === 'Odin' ? this.odinRows(theme) : invasion,
+      // The panel keeps the size of the longer section, so switching between them moves nothing.
+      sectionRows = invasion.length;
+    // The Invasion section stands beside the settings where it fits, else below them.
+    let mainW = Math.min(touch ? (landscape ? 520 : 370) : 320, width - 24);
+    const beside = width - 24 >= Math.min(mainW, 340) + sectionW;
+    if (beside) mainW = Math.min(mainW, width - 24 - sectionW);
+    const across = landscape || !beside,
+      mainRows = 3 + (game ? (across ? 2 : 4) : 0),
+      messageRows = game ? 1 : 0;
+    // Beside, the section's last rows go under the settings while that evens the two columns.
+    let spill = 0;
+    const tallest = (n: number) => Math.max(mainRows + n + messageRows, sectionRows - n);
+    while (beside && tallest(spill + 1) < tallest(spill)) ++spill;
+    const rows = beside ? tallest(spill) : mainRows + sectionRows + messageRows;
+    // On a touch screen rows never shrink below a finger: where they would, the window shows one part at a time.
+    if (touch && top + rows * 52 + foot > height - 24) {
+      this.drawSettingsParts(width, height, theme, game, landscape);
+      return;
+    }
+    const pitch = Math.min(touch ? 52 : 50, Math.floor((height - 24 - top - foot) / rows)),
+      rowHeight = Math.min(touch ? touchTarget : 40, pitch - 4),
+      w = beside ? mainW + sectionW : Math.min(Math.max(mainW, sectionW), width - 24),
+      h = Math.min(top + rows * pitch + foot, height - 24);
     const panel = new Rect(f(f(width - w) / 2), f(f(height - h) / 2), w, h);
     this.overlay.control('settings/panel', panel, () => {}, true, false);
     board(this.overlay, panel, { header: 52 });
@@ -889,91 +916,284 @@ export class SceneApplication implements Application {
     const closeSize = touch ? touchTarget : 28;
     const dismiss = new Rect(panel.x + panel.w - 10 - closeSize, panel.y + (52 - closeSize) / 2, closeSize, closeSize);
     this.closeMark(dismiss, close, theme);
-    const pad = touch ? 16 : 24, inner = panel.w - 2 * pad, left = panel.x + pad;
+    // The difficulty's two sections are tabs in the header, left of the close mark.
+    const tabW = touch ? 80 : 96, tabH = touch ? touchTarget : 30;
+    (['Invasion', 'Odin'] as const).forEach((page, index) =>
+      button(
+        this.overlay,
+        `settings/section/${page}`,
+        new Rect(f(dismiss.x - 12 - (2 - index) * tabW - (1 - index) * 8), f(panel.y + (52 - tabH) / 2), tabW, tabH),
+        page,
+        () => (this.settingsTab = page),
+        ButtonStyle.Default,
+        true,
+        undefined,
+        this.difficultyPage === page,
+      ),
+    );
+    const pad = touch ? 16 : 24, inner = (beside ? mainW : w) - 2 * pad, left = panel.x + pad;
     const labelW = touch ? Math.min(104, inner * 0.32) : 110;
-    let y = panel.y + (touch ? 60 : 68);
-    this.overlay.text(new Rect(left, y, labelW, rowHeight), 'Language', theme.text, 13);
-    const choice = (inner - labelW - (locales.length - 1) * 8) / locales.length;
-    locales.forEach((name, index) =>
-      button(
-        this.overlay,
-        `settings/language/${name}`,
-        new Rect(left + labelW + (choice + 8) * index, y, choice, rowHeight),
-        name,
-        () => this.chooseLanguage(name),
-        ButtonStyle.Default,
-        true,
-        undefined,
-        locale() === name,
-      ),
-    );
-    y = f(y + pitch);
-    this.overlay.text(new Rect(left, y, labelW, rowHeight), 'Animations', theme.text, 13);
-    const motionWidth = (inner - labelW - (motionPreferences.length - 1) * 8) / motionPreferences.length;
-    motionPreferences.forEach((value, index) =>
-      button(
-        this.overlay,
-        `settings/motion/${value}`,
-        new Rect(left + labelW + (motionWidth + 8) * index, y, motionWidth, rowHeight),
-        value,
-        () => {
-          setMotionPreference(value);
-          this.invalidatePresentation();
-        },
-        ButtonStyle.Default,
-        true,
-        undefined,
-        motionPreference() === value,
-      ),
-    );
-    y = f(y + pitch);
-    const actionWidth = horizontal ? (inner - 16) / 3 : inner;
-    const action = (index: number) => new Rect(left + (horizontal ? index * (actionWidth + 8) : 0),
-      y + (horizontal ? 0 : index * pitch), actionWidth, rowHeight);
-    if (game) {
-      button(
-        this.overlay,
-        'settings/save',
-        action(0),
-        'Save',
-        () => {
-          this.settingsPage = 'Save';
-          this.message = '';
-        },
-        ButtonStyle.Primary,
-      );
-      button(
-        this.overlay,
-        'settings/load',
-        action(1),
-        'Load',
-        () => {
-          this.settingsPage = 'Load';
-          this.message = '';
-        },
-        ButtonStyle.Default,
-        this.savedSlots().length > 0,
-      );
+    let y = panel.y + top;
+    for (const draw of this.generalRows(theme, game, across, labelW)) {
+      draw(new Rect(left, y, inner, rowHeight));
+      y = f(y + pitch);
     }
-    if (game)
-      button(
-        this.overlay,
-        'settings/title',
-        action(2),
-        'Back to Title',
-        () => {
-          this.requested = 'Title';
-        },
-      );
+    y = f(panel.y + top + mainRows * pitch);
+    const sectionPad = touch ? 16 : 24,
+      sectionLeft = beside ? panel.x + mainW + sectionPad : left,
+      sectionInner = (beside ? sectionW : w) - 2 * sectionPad;
+    let sectionY = beside ? panel.y + top : y;
+    section.forEach((draw, index) => {
+      if (index < sectionRows - spill) {
+        draw(new Rect(sectionLeft, sectionY, sectionInner, rowHeight));
+        sectionY = f(sectionY + pitch);
+      } else {
+        draw(new Rect(left, y, inner, rowHeight));
+        y = f(y + pitch);
+      }
+    });
     if (game && this.message)
       this.overlay.text(
-        new Rect(f(panel.x + 24), f(panel.y + panel.h - 42), f(panel.w - 48), 24),
+        beside ? new Rect(left, y, inner, rowHeight) : new Rect(left, sectionY, inner, rowHeight),
         this.message,
         theme.text,
         12,
         false,
         Align.Center,
       );
+  }
+  /**
+   * The settings window on a touch screen too short for all of it at a finger's size: the header's tabs are its parts
+   * (the general settings with Save, Load and Back to Title; Invasion; Odin) and a part that does not fit scrolls by a
+   * drag or the wheel inside the panel, a track with a thumb at its right and a chevron while more lies below.
+   */
+  private drawSettingsParts(width: number, height: number, theme: Theme, game: boolean, landscape: boolean): void {
+    const pitch = 52, rowHeight = touchTarget, header = 52, top = 60, foot = 12, pad = 16, track = 10,
+      w = Math.min(landscape ? 520 : 370, width - 24),
+      rowsOf = (part: SettingsPart, labelW: number) =>
+        part === 'General' ? this.generalRows(theme, game, true, labelW)
+          : part === 'Odin' ? this.odinRows(theme) : this.invasionRows(theme, game),
+      // The panel keeps the size of the longest part, so switching parts moves nothing.
+      longest = Math.max(...settingsParts.map((part) => rowsOf(part, 0).length)),
+      h = Math.min(top + longest * pitch + foot, height - 24),
+      panel = new Rect(f(f(width - w) / 2), f(f(height - h) / 2), w, h),
+      body = new Rect(f(panel.x + 4), f(panel.y + header + 2), f(w - 8), f(h - header - 2 - 6)),
+      count = rowsOf(this.settingsTab, 0).length,
+      content = count * pitch + 4,
+      scrolls = content > body.h,
+      inner = w - 2 * pad - (scrolls ? track + 8 : 0),
+      rows = rowsOf(this.settingsTab, Math.min(104, inner * 0.32)),
+      left = panel.x + pad;
+    this.overlay.control('settings/panel', panel, () => {}, true, false);
+    board(this.overlay, panel, { header });
+    const dismiss = new Rect(panel.x + w - 10 - touchTarget, panel.y + (header - touchTarget) / 2, touchTarget, touchTarget);
+    this.closeMark(dismiss, () => this.closeSettings(), theme);
+    // The title stands left of the tabs where they still fit beside it at a readable width.
+    const gap = 6, room = (from: number) => Math.min(96, (dismiss.x - 8 - from - 2 * gap) / 3),
+      titled = room(panel.x + 36 + this.overlay.textWidth('Settings', 18, true)) >= 64,
+      tabW = titled ? room(panel.x + 36 + this.overlay.textWidth('Settings', 18, true)) : room(panel.x + 12);
+    if (titled) this.overlay.text(new Rect(f(panel.x + 24), f(panel.y + 12), f(w - 80), 28), 'Settings', theme.accent, 18, true);
+    settingsParts.forEach((part, index) =>
+      button(
+        this.overlay,
+        `settings/section/${part}`,
+        new Rect(f(dismiss.x - 8 - (3 - index) * tabW - (2 - index) * gap), dismiss.y, tabW, touchTarget),
+        part,
+        () => {
+          if (this.settingsTab === part) return;
+          this.settingsTab = part;
+          this.settingsScroll.offset = 0;
+        },
+        ButtonStyle.Default,
+        true,
+        undefined,
+        this.settingsTab === part,
+      ),
+    );
+    const offset = scrollArea(this.overlay, 'settings/scroll', body, content, this.settingsScroll, pitch);
+    this.overlay.clip(body, () =>
+      rows.forEach((draw, index) => draw(new Rect(left, f(body.y + 6 + index * pitch - offset), inner, rowHeight))),
+    );
+    if (scrolls) {
+      const most = content - body.h,
+        rail = new Rect(f(panel.x + w - pad - track), f(body.y + 6), track, f(body.h - 12 - 18)),
+        thumbH = Math.max(20, f((rail.h * body.h) / content)),
+        thumb = new Rect(rail.x, f(rail.y + ((rail.h - thumbH) * offset) / most), track, thumbH);
+      well(this.overlay, rail, undefined, { cut: 2 });
+      slab(this.overlay, thumb, theme.accent, { lip: 2, cut: 2 });
+      if (offset < most - 1) hudGlyph(this.overlay, 'more', f(rail.x + track / 2), f(rail.y + rail.h + 10), theme.accent, 0.7);
+    }
+    if (game && this.message) {
+      // A word on what just happened is a slip of paper over the foot of the part.
+      const slipW = Math.min(inner, this.overlay.textWidth(this.message, 12) + 28),
+        slip = new Rect(f(left + (inner - slipW) / 2), f(body.y + body.h - 34), f(slipW), 28);
+      tag(this.overlay, slip);
+      this.overlay.text(slip, this.message, theme.ink, 12, false, Align.Center);
+    }
+  }
+  /** The general settings, one row each: language, animations, debug mode and, in a game, Save, Load and Back to Title. */
+  private generalRows(theme: Theme, game: boolean, across: boolean, labelW: number): ((row: Rect) => void)[] {
+    const choices = <T,>(id: string, label: string, values: readonly T[], name: (value: T) => string,
+      chosen: (value: T) => boolean, choose: (value: T) => void) => (row: Rect) => {
+      this.overlay.text(new Rect(row.x, row.y, labelW, row.h), label, theme.text, 13);
+      const each = (row.w - labelW - (values.length - 1) * 8) / values.length;
+      values.forEach((value, index) =>
+        button(
+          this.overlay,
+          `settings/${id}/${name(value)}`,
+          new Rect(row.x + labelW + (each + 8) * index, row.y, each, row.h),
+          name(value),
+          () => choose(value),
+          ButtonStyle.Default,
+          true,
+          undefined,
+          chosen(value),
+        ),
+      );
+    };
+    const rows: ((row: Rect) => void)[] = [];
+    rows.push(
+      choices('language', 'Language', locales, (name) => name, (name) => locale() === name, (name) => this.chooseLanguage(name)),
+      choices('motion', 'Animations', motionPreferences, (value) => value, (value) => motionPreference() === value, (value) => {
+        setMotionPreference(value);
+        this.invalidatePresentation();
+      }),
+      choices('debug', 'Debug mode', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === debugMode(), (value) => {
+        setDebugMode(value === 'On');
+        this.invalidatePresentation();
+      }),
+    );
+    if (!game) return rows;
+    const actions = [
+      (bounds: Rect) => button(this.overlay, 'settings/save', bounds, 'Save', () => {
+        this.settingsPage = 'Save';
+        this.message = '';
+      }, ButtonStyle.Primary),
+      (bounds: Rect) => button(this.overlay, 'settings/load', bounds, 'Load', () => {
+        this.settingsPage = 'Load';
+        this.message = '';
+      }, ButtonStyle.Default, this.savedSlots().length > 0),
+      (bounds: Rect) => button(this.overlay, 'settings/title', bounds, 'Back to Title', () => {
+        this.requested = 'Title';
+      }),
+    ];
+    // The Log of notices and explanations opens from here (the user, 2026-11-29: "View the Log → keep it only in
+    // Settings"); closing it returns to the game.
+    const log = (row: Rect) => {
+      const unread = this.active()?.logUnread?.() ?? 0;
+      button(this.overlay, 'settings/log', row, unread > 0 ? `Log (${unread} new)` : 'Log', () => {
+        this.closeSettings();
+        this.active()?.command('guide.log');
+      });
+    };
+    if (!across) return [...rows, ...actions, log];
+    rows.push((row) => {
+      const each = (row.w - 16) / 3;
+      actions.forEach((draw, index) => draw(new Rect(row.x + index * (each + 8), row.y, each, row.h)));
+    }, log);
+    return rows;
+  }
+  /**
+   * The invasion's settings, the player's difficulty: one row each, drawn across the rect it is given. Each change
+   * reaches the running game at once (`setInvasionDials`).
+   */
+  /** A label and two choices across a row of the settings' difficulty sections. */
+  private settingPair(row: Rect, id: string, names: readonly [string, string], active: (index: number) => boolean,
+    choose: (index: number) => void): void {
+    const labelW = this.settingLabel(row), half = (row.w - labelW - 8) / 2;
+    names.forEach((name, index) =>
+      button(this.overlay, `settings/${id}${index}`, new Rect(row.x + labelW + (half + 8) * index, row.y, half, row.h),
+        name, () => choose(index), ButtonStyle.Default, true, undefined, active(index)));
+  }
+  private settingLabel(row: Rect): number {
+    return Math.round(row.w * (this.touchInput ? 0.4 : 0.44));
+  }
+  /** A label, and a value in a well between a minus and a plus that walk `steps`. */
+  private settingStepper<T extends number | undefined>(theme: Theme, id: string, label: string, steps: readonly T[], value: T,
+    shown: string, set: (value: T) => void): (row: Rect) => void {
+    return (row) => {
+      const labelW = this.settingLabel(row), knob = this.touchInput ? touchTarget : 36, x = row.x + labelW,
+        valueW = row.w - labelW - 2 * knob - 8, at = steps.indexOf(value);
+      this.overlay.text(new Rect(row.x, row.y, labelW - 6, row.h), this.overlay.elideText(label, labelW - 6, 13), theme.text, 13);
+      button(this.overlay, `settings/${id}/less`, new Rect(x, row.y, knob, row.h), '\u2212',
+        () => set(stepped(steps, value, -1)), ButtonStyle.Default, at !== 0);
+      const face = new Rect(f(x + knob + 4), row.y, valueW, row.h);
+      well(this.overlay, face, undefined, { cut: 3 });
+      this.overlay.text(face, this.overlay.elideText(shown, valueW - 8, 13), theme.text, 13, false, Align.Center);
+      button(this.overlay, `settings/${id}/more`, new Rect(f(x + knob + 8 + valueW), row.y, knob, row.h), '+',
+        () => set(stepped(steps, value, 1)), ButtonStyle.Default, at !== steps.length - 1);
+    };
+  }
+  /** Reset to the defaults: the invasion's and Odin's dials alike. */
+  private resetDifficulty(row: Rect): void {
+    button(this.overlay, `settings/${this.difficultyPage === 'Odin' ? 'odin' : 'invasion'}/reset`, row, 'Reset to the defaults', () => {
+      resetInvasion();
+      resetOdin();
+      this.message = '';
+    });
+  }
+  /**
+   * Odin's settings, the other half of the player's difficulty: the mana a Give life costs and a kill gives back, his
+   * mana at most and how fast he gains levels (`setOdinDials`), applied at once.
+   */
+  private odinRows(theme: Theme): ((row: Rect) => void)[] {
+    const dials = odinDials(),
+      changed = (change: Parameters<typeof changeOdin>[0]) => {
+        changeOdin(change);
+        this.message = '';
+      },
+      cost = dials.giveLife ?? manaRules.giveLife,
+      perKill = dials.perKill ?? manaRules.perKill,
+      most = dials.most ?? manaRules.most;
+    return [
+      this.settingStepper(theme, 'odin/give-life', 'Give life costs', odinSteps.giveLife, cost, `${cost} mana`,
+        (giveLife) => changed({ giveLife })),
+      this.settingStepper(theme, 'odin/kill', 'Mana a kill gives', odinSteps.perKill, perKill, `+${perKill}`,
+        (value) => changed({ perKill: value })),
+      this.settingStepper(theme, 'odin/most', 'Mana at most', odinSteps.most, most, `${most}`, (value) => changed({ most: value })),
+      this.settingStepper(theme, 'odin/levels', 'Level pace', odinSteps.levels, dials.levels, `\u00d7${dials.levels}`,
+        (levels) => changed({ levels })),
+      (row) => this.resetDifficulty(new Rect(f(row.x + (row.w + 8) / 2), row.y, (row.w - 8) / 2, row.h)),
+    ];
+  }
+  private invasionRows(theme: Theme, game: boolean): ((row: Rect) => void)[] {
+    const dials = invasionDials(),
+      labelOf = (row: Rect) => this.settingLabel(row),
+      changed = (change: Parameters<typeof changeInvasion>[0]) => {
+        changeInvasion(change);
+        this.message = '';
+      };
+    const pair = (row: Rect, id: string, names: readonly [string, string], active: (index: number) => boolean,
+      choose: (index: number) => void) => this.settingPair(row, `invasion/${id}`, names, active, choose);
+    const stepper = <T extends number | undefined>(id: string, label: string, steps: readonly T[], value: T, shown: string,
+      set: (value: T) => void) => this.settingStepper(theme, `invasion/${id}`, label, steps, value, shown, set);
+    const perHour = (share: number) => `+${Math.round(share * 100)}% an hour`;
+    return [
+      (row) => {
+        this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Stream', theme.text, 13);
+        pair(row, 'stream/', ['On', 'Off'], (index) => (index === 0) === dials.stream, (index) => changed({ stream: index === 0 }));
+      },
+      stepper('gap', 'Between groups', invasionSteps.gap, dials.gap,
+        dials.gap === undefined ? `${siegeRaids.gapFirst} s to ${siegeRaids.gapLeast} s` : `every ${dials.gap} s`, (gap) => changed({ gap })),
+      stepper('quiet', 'Longest quiet', invasionSteps.quiet, dials.quiet, dials.quiet ? `at most ${dials.quiet} s` : 'none',
+        (quiet) => changed({ quiet })),
+      stepper('size', 'Group size', invasionSteps.size, dials.size, `\u00d7${dials.size}`, (size) => changed({ size })),
+      stepper('growth', 'Growth per hour', invasionSteps.growth, dials.growth, perHour(dials.growth), (growth) => changed({ growth })),
+      stepper('ramp', 'Each size lasts', invasionSteps.ramp, dials.ramp, `${dials.ramp} min`, (ramp) => changed({ ramp })),
+      stepper('pace', 'More often per hour', invasionSteps.pace, dials.pace, perHour(dials.pace), (pace) => changed({ pace })),
+      (row) => {
+        this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Mix', theme.text, 13);
+        pair(row, 'mix/', ['Brutes', 'Spitters'], (index) => (index === 0 ? dials.brutes : dials.ranged),
+          (index) => changed(index === 0 ? { brutes: !dials.brutes } : { ranged: !dials.ranged }));
+      },
+      (row) => {
+        const wide = (row.w - 8) / 2;
+        button(this.overlay, 'settings/invasion/send', new Rect(row.x, row.y, wide, row.h), 'Send a group now', () => {
+          this.message = this.active()?.command('invasion.send-group') ? 'A group sets out.' : 'No place is open yet.';
+        }, ButtonStyle.Primary, game);
+        this.resetDifficulty(new Rect(f(row.x + wide + 8), row.y, wide, row.h));
+      },
+    ];
   }
   private transition(next: SceneId): void {
     this.hoveredTitleItem = '';
@@ -994,9 +1214,7 @@ export class SceneApplication implements Application {
       if (this.newGame || !this.gameSession || (this.continueGame && this.loadPath)) {
         const candidate = this.services.createApplication({
           ...this.options,
-          studio: false,
           mapEditor: false,
-          characterFile: '',
         });
         if (this.continueGame && !candidate.command('session.load', this.loadPath)) {
           this.message = 'Could not load the saved game.';
@@ -1011,15 +1229,12 @@ export class SceneApplication implements Application {
     } else if (next !== 'Title') {
       const launch = {
         ...this.options,
-        demo: false,
-        raid: false,
         buildingStudio: false,
         buildingFile: '',
-        studio: next === 'CharacterStudio',
         mapEditor: next === 'MapEditor',
-        combatScenario: next === 'CombatSimulator' ? this.combatScenario : undefined,
+        combatScenario: next === 'CombatSimulator' ? (matchingPreset(this.combatSetup) ?? 'custom') : undefined,
+        combatSetup: next === 'CombatSimulator' ? this.combatSetup : undefined,
       };
-      if (!launch.studio) launch.characterFile = '';
       this.retire(this.editorSession);
       this.editorSession = this.services.createApplication(launch);
     }
@@ -1058,20 +1273,11 @@ export class SceneApplication implements Application {
   }
   private preparePreview(): void {
     this.preview?.dispose();
-    this.preview = this.services.createPreview(
-      this.options.world === 'Designed'
-        ? this.services.designedWorldSeed
-        : (this.options.seed ?? this.services.randomDevice()),
-      !this.options.mapFile,
-    );
-    this.previewFromSave = false;
-    const latest = this.titleSlot();
-    if (latest !== undefined) {
-      if (this.services.loadPreview(this.preview, this.slotPath(latest))) this.previewFromSave = true;
-      else this.message = 'Could not preview the save. Showing a new world.';
-    } else if (this.options.mapFile) this.preview.loadMapFile(this.options.mapFile);
+    // The title is always its own world, the designed founding shore, whatever save or seed the game has (the user,
+    // 2026-11-29: "And this must be independent of the game's save state."); a save is read only when it is loaded.
+    this.preview = this.services.createPreview(this.services.designedWorldSeed);
     this.preview.pickScenePerson(-1);
-    this.titlePlay = startTitlePlay(this.preview, this.services.randomDevice(), this.previewFromSave);
+    this.titlePlay = startTitlePlay(this.preview);
     if (!this.titleSound) this.titleSound = this.services.createSound();
     this.titleSound.fadeIn();
   }

@@ -1,5 +1,5 @@
-import type { Resources, Structure } from './building-catalog';
-import { itemSpec, upgradeCost, upgradeSeconds, type ItemSpec } from './equipment';
+import type { Structure } from './building-catalog';
+import { itemSpec, upgradeSeconds, type ItemSpec } from './equipment';
 import { longestStationStep, stationStep } from './craft-stations';
 
 // A resident's order at a station, kept in `Person.craftItem`: an item id to make it new, `upgrade:<id>` to turn
@@ -10,8 +10,6 @@ export type CraftOrder =
   | { kind: 'make'; item: ItemSpec }
   | { kind: 'upgrade'; item: ItemSpec }
   | { kind: 'station'; level: number };
-export const upgradeOrder = (targetId: string): string => upgradePrefix + targetId;
-export const stationOrder = (level: number): string => levelPrefix + level;
 export function craftOrder(text: string | null): CraftOrder | null {
   if (!text) return null;
   if (text.startsWith(levelPrefix)) {
@@ -32,9 +30,4 @@ export function orderSeconds(order: CraftOrder, kind: Structure | null): number 
   if (order.kind === 'make') return order.item.seconds;
   if (order.kind === 'upgrade') return upgradeSeconds(order.item);
   return (kind !== null ? stationStep(kind, order.level)?.seconds : undefined) ?? longestStationStep();
-}
-export function orderCost(order: CraftOrder, kind: Structure): Resources | null {
-  if (order.kind === 'make') return order.item.cost;
-  if (order.kind === 'upgrade') return upgradeCost(order.item);
-  return stationStep(kind, order.level)?.cost ?? null;
 }

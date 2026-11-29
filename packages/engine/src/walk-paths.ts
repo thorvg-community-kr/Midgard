@@ -20,6 +20,18 @@ export const lavaHealthPerSecond = 0.035;
 /** Tiles a second on each kind of ground. */
 export const walkSpeed = { paved: f32(2.6), road: f32(2.1), forest: f32(.85), rock: f32(.75), open: f32(1.1) };
 const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+/** What of a tile the walking ground reads: its terrain, whether trees stand on it, whether its rock is quarried. */
+const tileGround = (tile: { terrain: Terrain; trees: number; quarried: boolean }): number =>
+    tile.terrain | (tile.trees ? 256 : 0) | (tile.quarried ? 512 : 0);
+/** The cost of walking a cell by its ground alone (`tileGround`), before roads and buildings; 0 where it is blocked. */
+function groundCostOf(ground: number, cell: number, passage: WorldMap['passageCells']): number {
+    const terrain = (ground & 255) as Terrain;
+    if (passage?.deepSnow.has(cell)) return driftCost;
+    if (terrain === Terrain.Lava) return lavaCost;
+    if (isWater(terrain) || impassable(terrain) || (cell === passage?.basaltCell && !(ground & 512))) return 0;
+    if (terrain === Terrain.Rock) return rockCost;
+    return ground & 256 ? forestCost : 1;
+}
 class Search {
     score = new Float32Array();
     parent = new Int32Array();
@@ -39,6 +51,22 @@ class Search {
     set(n: number, value: number, from: number): void { this.stamp[n] = this.current; this.score[n] = value; this.parent[n] = from; }
 }
 const search = new Search();
+/** How many corners ahead a way is looked along for a straight cut. */
+const pullReach = 8;
+/** Kept below 1 so that rounding never lifts the guess above the real cost. */
+const guessShare = .999;
+/**
+ * The least a way can cost over `octile` tiles between two cells `fromRoad` and `toRoad` tiles from the nearest
+ * road: all of it over ground (a tile costs 1 at the least: open ground, or lava and drifts to the shod), or a road
+ * reached on the way, where the stretches to and from it still cross ground (less the step onto it) and the rest
+ * may be paved.
+ */
+export function roadFloor(octile: number, fromRoad: number, toRoad: number): number {
+    const ground = Math.max(0, fromRoad - 1.4143) + Math.max(0, toRoad - 1.4143);
+    return Math.min(octile, ground + pavedCost * Math.max(0, octile - ground));
+}
+/** Counts of the grid searches, for measuring studies; nothing in the game reads them. */
+export const searchStats = { searches: 0, expanded: 0, capped: 0 };
 
 const edgeNeighbours = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 const touchingNeighbours = [...edgeNeighbours, [-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
@@ -82,6 +110,26 @@ export class WalkGrid {
     nearObstacle = new Uint8Array();
     blocked = new BigUint64Array();
     labeled = new BigUint64Array();
+    /** Counts the rebuilds that may open or close ground; a patched tile's cost leaves it, so a route kept stays walkable. */
+    shape = 0;
+    private reachable = new Map<number, boolean>();
+    private reachableShape = -1;
+    /** True when a route leads from `from` to `to`; asked again for the same two tiles, the answer is remembered. */
+    reaches(from: Point, to: Point): boolean {
+        if (this.reachableShape !== this.shape) {
+            this.reachable.clear();
+            this.reachableShape = this.shape;
+        }
+        const cells = this.columns * this.rows,
+            at = (p: Point) => Math.min(cells - 1, Math.max(0, Math.floor(p.y) * this.columns + Math.floor(p.x))),
+            key = at(from) * cells + at(to),
+            known = this.reachable.get(key);
+        if (known !== undefined) return known;
+        const found = this.path(from, to).length > 0;
+        if (this.reachable.size > 4096) this.reachable.clear();
+        this.reachable.set(key, found);
+        return found;
+    }
     cost(x: number, y: number): number { return this.costs[f32(f32(y * this.columns) + x)]; }
     blockedBy(a: Point, b?: Point): boolean {
         if (!this.obstacles.length) return false;
@@ -146,6 +194,29 @@ export class WalkGrid {
         }
         return total;
     }
+    /**
+     * Cuts the corners of a way that a straight walk crosses at no more cost: the cell-by-cell search bends at every
+     * change of ground (a forest's edge, a road's side), and a walker following it zigzags. A cut is taken only where
+     * the line is clear and costs no more than the bends it replaces, so roads stay preferred and nothing is crossed
+     * that the way did not cross.
+     */
+    private pulled(path: Point[], checkTerrainCorners: boolean, boots: Footing): Point[] {
+        if (path.length < 3) return path;
+        const out = [path[0]];
+        for (let i = 0; i < path.length - 1;) {
+            let next = i + 1;
+            for (let j = Math.min(path.length - 1, i + pullReach); j > i + 1; --j) {
+                if (!this.clear(path[i], path[j], Infinity, checkTerrainCorners, boots)) continue;
+                if (this.travelCost([path[i], path[j]], boots) <= this.travelCost(path.slice(i, j + 1), boots) + 1e-4) {
+                    next = j;
+                    break;
+                }
+            }
+            out.push(path[next]);
+            i = next;
+        }
+        return out;
+    }
     /** Admit the authored road centerline before coarse regions can reject it. */
     private corridorPath(from: Point, to: Point, checkTerrainCorners: boolean, boots: Footing): Point[] {
         if (!this.obstacles.length) return [];
@@ -176,22 +247,27 @@ export class WalkGrid {
         return candidate;
     }
     /** What the last rebuild read: the tiles' walking ground, the passage cells and the roads. */
-    private ground = { tiles: null as unknown[] | null, low: 0, high: 0, passage: null as unknown, drifts: -1, roads: '' };
-    /** True when a rebuild would read exactly what the last one read: most changes to a town move nothing walkable. */
-    private unchanged(map: WorldMap, roads: RoadNetwork, sameWalls: boolean): boolean {
-        let low = 0x811c9dc5 | 0,
-            high = 0x2545f491 | 0;
-        const tiles = map.tiles;
+    private ground = { tiles: null as unknown[] | null, passage: null as unknown, drifts: -1, roads: '' };
+    /** Each tile's `tileGround` as the last rebuild read it, and the tiles found changed since, with their former ground. */
+    private tileGrounds = new Uint16Array();
+    private changedTiles: number[] = [];
+    /**
+     * Compares what a rebuild would read with what the last one read: 'same' when nothing walkable moved (most changes
+     * to a town), 'tiles' when only some tiles' ground changed (`changedTiles`), else 'changed'.
+     */
+    private unchanged(map: WorldMap, roads: RoadNetwork, sameWalls: boolean): 'same' | 'tiles' | 'changed' {
+        const tiles = map.tiles, changed = this.changedTiles,
+            sameTiles = this.ground.tiles === tiles && this.tileGrounds.length === tiles.length;
+        changed.length = 0;
+        if (!sameTiles) this.tileGrounds = new Uint16Array(tiles.length);
+        const grounds = this.tileGrounds;
         for (let i = 0; i < tiles.length; ++i) {
-            const tile = tiles[i], value = tile.terrain | (tile.trees ? 256 : 0) | (tile.quarried ? 512 : 0);
-            low = Math.imul(low ^ value, 0x01000193);
-            high = Math.imul(high ^ value ^ (low >>> 13), 0x85ebca6b);
+            const value = tileGround(tiles[i]);
+            if (grounds[i] === value) continue;
+            if (sameTiles) changed.push(i, grounds[i]);
+            grounds[i] = value;
         }
         const passage = map.passageCells;
-        if (passage) {
-            for (const cell of passage.deepSnow) low = Math.imul(low ^ (cell + 1024), 0x01000193);
-            high = Math.imul(high ^ passage.basaltCell, 0x85ebca6b);
-        }
         let road = '';
         for (const segment of roads.segments()) {
             const r = roads.road(segment.road);
@@ -199,14 +275,34 @@ export class WalkGrid {
         }
         for (const segment of roads.builtSegments()) road += `${segment.road}:${segment.a.x},${segment.a.y},${segment.b.x},${segment.b.y}|`;
         const last = this.ground,
-            same = sameWalls && last.tiles === tiles && last.low === low && last.high === high && last.passage === passage &&
+            same = sameWalls && sameTiles && last.passage === passage &&
                 last.drifts === (passage?.deepSnow.size ?? -1) && last.roads === road;
-        this.ground = { tiles, low, high, passage, drifts: passage?.deepSnow.size ?? -1, roads: road };
-        return same;
+        this.ground = { tiles, passage, drifts: passage?.deepSnow.size ?? -1, roads: road };
+        return !same ? 'changed' : changed.length ? 'tiles' : 'same';
+    }
+    /**
+     * A felled tree or a quarried rock: the changed tiles take their new ground cost in place, so long as none of them
+     * lies under a road or a building or opens or closes ground. False when a whole rebuild is needed.
+     */
+    private patchTiles(map: WorldMap): boolean {
+        const changed = this.changedTiles, passage = map.passageCells;
+        if (this.groundCosts.length !== this.costs.length) return false;
+        for (let k = 0; k < changed.length; k += 2) {
+            const cell = changed[k], before = groundCostOf(changed[k + 1], cell, passage),
+                after = groundCostOf(this.tileGrounds[cell], cell, passage);
+            if (this.groundCosts[cell] !== before || this.costs[cell] !== before || (before > 0) !== (after > 0)) return false;
+        }
+        for (let k = 0; k < changed.length; k += 2) {
+            const cell = changed[k];
+            this.costs[cell] = this.groundCosts[cell] = groundCostOf(this.tileGrounds[cell], cell, passage);
+        }
+        return true;
     }
     rebuild(map: WorldMap, roads: RoadNetwork, buildings: readonly Footprint[] = []): void {
         const sameShape = this.columns === map.width() && this.rows === map.height(), sameWalls = sameShape && this.obstacles.length === buildings.length && this.obstacles.every((f, i) => equal(f.center, buildings[i].center) && f.half === buildings[i].half && f.angle === buildings[i].angle);
-        if (this.unchanged(map, roads, sameWalls)) return;
+        const ground = this.unchanged(map, roads, sameWalls);
+        if (ground === 'same' || (ground === 'tiles' && this.patchTiles(map))) return;
+        ++this.shape;
         if (!sameWalls) this.obstacles = buildings.map(b => new Footprint({ ...b.center }, b.half, b.angle));
         this.columns = map.width();
         this.rows = map.height();
@@ -216,19 +312,9 @@ export class WalkGrid {
         const passage = map.passageCells;
         for (let y = 0; y < this.rows; ++y)
             for (let x = 0; x < this.columns; ++x) {
-                const tile = map.at(x, y), i = f32(f32(y * this.columns) + x);
-                if (passage?.deepSnow.has(i))
-                    this.costs[i] = driftCost;
-                else if (tile.terrain === Terrain.Lava)
-                    this.costs[i] = lavaCost;
-                else if (isWater(tile.terrain) || impassable(tile.terrain) || (i === passage?.basaltCell && !tile.quarried)) {
-                    this.costs[i] = 0;
-                    block(i);
-                }
-                else if (tile.terrain === Terrain.Rock)
-                    this.costs[i] = rockCost;
-                else if (tile.trees)
-                    this.costs[i] = forestCost;
+                const i = f32(f32(y * this.columns) + x), cost = groundCostOf(tileGround(map.at(x, y)), i, passage);
+                this.costs[i] = cost;
+                if (!cost) block(i);
             }
         const laid = roads.builtSegments().filter(segment => { const road = roads.road(segment.road); return !(road && road.wear >= 1); });
         if (laid.length !== this.roadSegments.length || laid.some((s, i) => s.road !== this.roadSegments[i].road || !equal(s.a, this.roadSegments[i].a) || !equal(s.b, this.roadSegments[i].b))) {
@@ -302,6 +388,39 @@ export class WalkGrid {
             return;
         this.labeled = this.blocked.slice();
         this.regions = labelRegions(this.costs, this.columns, false);
+    }
+    private roadReach = new Float32Array();
+    private roadReachOf: Float32Array | null = null;
+    /** Each cell's straight distance (octile, in tiles) to the nearest cell of laid road; Infinity with no road. */
+    roadDistances(): Float32Array {
+        if (this.roadReachOf === this.costs) return this.roadReach;
+        const columns = this.columns, rows = this.rows, reach = new Float32Array(this.costs.length).fill(Infinity);
+        for (let i = 0; i < this.costs.length; ++i) if (this.costs[i] > 0 && this.costs[i] <= roadCost) reach[i] = 0;
+        // Two sweeps of a chamfer transform give the octile distance over the open plane (walls do not lengthen it).
+        const relax = (i: number, j: number, step: number) => { if (reach[j] + step < reach[i]) reach[i] = reach[j] + step; };
+        for (let y = 0; y < rows; ++y)
+            for (let x = 0; x < columns; ++x) {
+                const i = y * columns + x;
+                if (x > 0) relax(i, i - 1, 1);
+                if (y > 0) {
+                    relax(i, i - columns, 1);
+                    if (x > 0) relax(i, i - columns - 1, 1.4142);
+                    if (x + 1 < columns) relax(i, i - columns + 1, 1.4142);
+                }
+            }
+        for (let y = rows - 1; y >= 0; --y)
+            for (let x = columns - 1; x >= 0; --x) {
+                const i = y * columns + x;
+                if (x + 1 < columns) relax(i, i + 1, 1);
+                if (y + 1 < rows) {
+                    relax(i, i + columns, 1);
+                    if (x + 1 < columns) relax(i, i + columns + 1, 1.4142);
+                    if (x > 0) relax(i, i + columns - 1, 1.4142);
+                }
+            }
+        this.roadReach = reach;
+        this.roadReachOf = this.costs;
+        return reach;
     }
     /** Cheap rejection for targets on another island. Exact feet, narrow streets and corners can
      * join cells the centre-based route grid separates, so the fallback only looks at the ground. */
@@ -401,12 +520,18 @@ export class WalkGrid {
         const state = search;
         state.begin(f32(this.columns * this.rows));
         const open = state.open;
-        const guess = (x: number, y: number): number => { const dx = Math.abs(f32(x - gx)), dy = Math.abs(f32(y - gy)); return f32((f32(Math.max(dx, dy) + f32((f32(f32(1.4142) - 1)) * Math.min(dx, dy)))) * pavedCost); };
+        // A lower bound of the cost left: the straight way over open ground, unless a road could be reached on the way
+        // (roadFloor). Exact routes as before; far fewer cells looked at where the way is mostly open ground.
+        const toRoads = this.roadDistances(), goalToRoad = toRoads[goal];
+        const guess = (x: number, y: number): number => {
+            const dx = Math.abs(x - gx), dy = Math.abs(y - gy), octile = Math.max(dx, dy) + .4142 * Math.min(dx, dy);
+            return f32(roadFloor(octile, toRoads[y * this.columns + x], goalToRoad) * guessShare);
+        };
         state.set(start, 0, -1);
-        open.push([guess(sx, sy), start]);
+        open.add(guess(sx, sy), start);
         let expanded = 0;
         while (!open.empty() && expanded < searchLimit) {
-            const [f, n] = open.pop();
+            const n = open.take(), f = open.key;
             if (n === goal)
                 break;
             const x = n % this.columns, y = Math.floor(f32(n / this.columns)), g = state.scoreAt(n);
@@ -422,16 +547,19 @@ export class WalkGrid {
                         continue;
                     if (dx && dy && (this.cost(f32(x + dx), y) <= 0 || this.cost(x, f32(y + dy)) <= 0))
                         continue;
-                    const m = index(nx, ny), a = x === sx && y === sy ? from : point(f32(x + f32(.5)), f32(y + f32(.5))), b = nx === gx && ny === gy ? to : point(f32(nx + f32(.5)), f32(ny + f32(.5)));
-                    if ((this.nearObstacle[n] || this.nearObstacle[m]) && this.blockedBy(a, b))
+                    const m = index(nx, ny);
+                    if ((this.nearObstacle[n] || this.nearObstacle[m]) && this.blockedBy(x === sx && y === sy ? from : point(f32(x + f32(.5)), f32(y + f32(.5))), nx === gx && ny === gy ? to : point(f32(nx + f32(.5)), f32(ny + f32(.5)))))
                         continue;
                     const step = f32(f32((dx && dy ? f32(1.4142) : 1) * f32(footingCost(this.costs[n], boots) + footingCost(this.costs[m], boots))) / 2);
                     if (f32(g + step) < state.scoreAt(m)) {
                         state.set(m, f32(g + step), n);
-                        open.push([f32(f32(g + step) + guess(nx, ny)), m]);
+                        open.add(f32(f32(g + step) + guess(nx, ny)), m);
                     }
                 }
         }
+        ++searchStats.searches;
+        searchStats.expanded += expanded;
+        if (expanded >= searchLimit) ++searchStats.capped;
         if (state.parentAt(goal) < 0)
             return fallback;
         const cellsOnPath: Point[] = [];
@@ -525,6 +653,7 @@ export class WalkGrid {
         }
         // A narrow road is another valid route, not a reason to ignore a much
         // shorter ordinary route. Compare using the existing terrain/road costs.
-        return corridor.length && this.travelCost(corridor, boots) <= this.travelCost(smooth, boots) ? fallback : smooth;
+        const pulled = this.pulled(smooth, checkTerrainCorners, boots);
+        return corridor.length && this.travelCost(corridor, boots) <= this.travelCost(pulled, boots) ? fallback : pulled;
     }
 }

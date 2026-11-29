@@ -13,7 +13,6 @@ import { harvestDuration } from '../../packages/engine/src/work-timing';
 import { copyNative } from '../../packages/engine/src/native-copy';
 import { dispatchWork, queueWork, type GameCommandApp } from '../../apps/web/src/native/game-commands';
 import { buildingWorkSpot } from '../../packages/engine/src/person-navigation';
-import { enter } from '../../packages/engine/src/town-residents';
 function fixture(size = 64) {
     const map = new WorldMap();
     map.columns = map.rows = size;
@@ -25,7 +24,7 @@ function fixture(size = 64) {
     map.layer(Layer.Ridge).fill(-1);
     map.sites = [];
     map.reveal(size / 2, size / 2, size * 2);
-    const town = new Town(map, size, false), camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
+    const town = new Town(map, size), camp = new Building(0, Structure.Camp, point(12, 12), 0, 0);
     town.placed.push(camp);
     town.nextId = 1;
     town.migrateSettlements();
@@ -203,8 +202,9 @@ describe('local persistent work and replenishment', () => {
         const { town, p } = fixture(), blocked = site(town, 18, 16), useful = site(town, 19, 20);
         blocked.materials.required.stone = 3;
         town.stock().stone = 0;
+        // The site with no stone anywhere is tried and left in the same moment: the unit takes the other site at once.
         town.scheduleAutomatic(p);
-        expect(p.taskSite).toBe(blocked.id);
+        expect(p.taskSite).toBe(useful.id);
         step(town, 25);
         expect(useful.progress, state(p)).toBeGreaterThan(0);
         expect(blocked.progress).toBe(0);
@@ -222,7 +222,12 @@ describe('local persistent work and replenishment', () => {
         expect(automaticConstructionAllowed(town, p, Activity.Building, blocked.id)).toBe(false);
         step(town, 15);
         expect(useful.progress, state(p)).toBeGreaterThan(0);
-        // A new explicit click retries immediately, independently of Auto's cooldown.
+        // A new explicit click retries immediately, independently of Auto's cooldown: with still no stone anywhere the
+        // retry is decided on the spot, and the unit is free again instead of walking to the site for nothing.
+        expect(town.orderBuild([p.id], blocked.id)).toBe(true);
+        expect(p.ordered).toBe(false);
+        expect(p.taskSite).not.toBe(blocked.id);
+        blocked.materials.required.stone = 0;
         expect(town.orderBuild([p.id], blocked.id)).toBe(true);
         expect(p.ordered).toBe(true);
     });
@@ -259,7 +264,7 @@ describe('local persistent work and replenishment', () => {
         expect(activities.has(Activity.DeliveringMaterials)).toBe(true);
         expect(target.progress).toBe(1);
     });
-    it('waits for another worker carrying the missing supply rather than abandoning the site', () => {
+    it('leaves for other work while another worker brings the missing supply, and is offered the site once it is in', () => {
         const { town, p } = fixture(), target = site(town, 18, 16);
         target.materials.required = new Resources(0, 3);
         town.stock().wood = 0;
@@ -273,9 +278,15 @@ describe('local persistent work and replenishment', () => {
         other.carrying = 3;
         town.folk.push(other);
         expect(town.prepareConstruction(p, Activity.Building, target.id)).toBe(true);
-        expect(p.activity).toBe(Activity.WaitingMaterials);
-        expect(p.taskSite).toBe(target.id);
-        expect(p.ordered).toBe(true);
+        expect(p.activity).toBe(Activity.Idle);
+        expect(p.task).toBe(Activity.Idle);
+        expect(p.autoMode).toBe(true);
+        expect(automaticConstructionAllowed(town, p, Activity.Building, target.id)).toBe(false);
+        target.materials.delivered.wood = 3;
+        other.carrying = 0;
+        other.activity = Activity.Idle;
+        ++town.changes;
+        expect(automaticConstructionAllowed(town, p, Activity.Building, target.id)).toBe(true);
     });
     it('preserves collected material when a changed obstacle blocks the delivery route', () => {
         const { town, p } = fixture(), target = site(town, 24, 16);
@@ -345,29 +356,6 @@ describe('local persistent work and replenishment', () => {
         town.populateWildlife();
         expect(town.animals.length).toBeLessThanOrEqual(36);
     });
-    it('creates the resident at the altar as soon as the visible prayer completes', () => {
-        const { town, p } = fixture(), altar = new Building(town.nextId++, Structure.Shrine, point(18, 12), 0, 0);
-        altar.village = 0;
-        town.placed.push(altar);
-        ++town.changes;
-        const day = town.days;
-        expect(town.orderPrayAtAltar([p.id], altar.id)).toBe(true);
-        for (let i = 0; i < 400 && town.population() < 2; i++) {
-            town.advance(.1);
-            if (p.activity === Activity.Praying && !p.moving())
-                expect(p.inside).toBe(false);
-        }
-        expect(town.days).toBe(day);
-        expect(town.population()).toBe(2);
-        expect(altar.devotionDueDay).toBe(-1);
-        const events = town.devotionEvents();
-        expect(events).toHaveLength(1);
-        expect(events[0].altar).toBe(altar.id);
-        expect(events[0].person).toBe(town.people().at(-1)!.id);
-        expect(town.grid.walkable(events[0].position)).toBe(true);
-        step(town, 3.2);
-        expect(town.devotionEvents()).toHaveLength(0);
-    });
     it('keeps barehand harvesting possible but takes longer than an equipped matching tool', () => {
         const { p } = fixture();
         expect(harvestDuration(p)).toBe(15);
@@ -378,30 +366,5 @@ describe('local persistent work and replenishment', () => {
         equip(p, 'pickaxe');
         expect(harvestDuration(p)).toBe(15);
         expect(harvestDuration(p, true)).toBeCloseTo(15 / 1.75);
-    });
-    it('resumes an old indoor prayer outside without moving the worshipper instantly', () => {
-        const { town, p } = fixture(), altar = new Building(town.nextId++, Structure.Shrine, point(18, 12), 0, 0);
-        altar.village = 0;
-        town.placed.push(altar);
-        ++town.changes;
-        town.tick(0);
-        p.position = altar.door();
-        expect(town.orderPrayAtAltar([p.id], altar.id)).toBe(true);
-        // Represent an in-progress prayer from a save made before outdoor ceremonies.
-        p.path = [];
-        enter(p, altar.threshold());
-        p.doorway = 1;
-        p.position = altar.threshold();
-        p.until = town.time;
-        let last = { ...p.position };
-        for (let i = 0; i < 200 && town.population() < 2; i++) {
-            const speed = town.walkingSpeed(p);
-            town.advance(.1);
-            expect(distance(last, p.position), state(p)).toBeLessThanOrEqual(Math.max(speed, town.walkingSpeed(p)) * .1 + .0001);
-            last = { ...p.position };
-        }
-        expect(town.population(), JSON.stringify({ ...JSON.parse(state(p)), inside: p.inside, doorway: p.doorway, until: p.until, time: town.time, door: altar.door() })).toBe(2);
-        expect(p.inside).toBe(false);
-        expect(p.doorway).toBe(0);
     });
 });

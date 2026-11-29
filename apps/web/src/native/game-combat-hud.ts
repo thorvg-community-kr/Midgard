@@ -1,57 +1,37 @@
-// Fighting, rescue and loss in the player's hands, eyes and ears.
-import type { Paint } from '@thorvg/webcanvas';
+// Fighting in the player's eyes and ears.
 import { translate } from '../../../../packages/localization/src/index';
-import { Rect, Align, ButtonStyle, board, button, frame as pictureFrame, meter, tag, type Context, type Color } from '../../../../packages/native-ui/src';
-import { Person, Role, Activity, callingName, type Monster } from '../../../../packages/engine/src/person';
-import { CombatCue, type CombatEvent, type Fallen } from '../../../../packages/engine/src/combat-events';
-import { canControl, isPlayerResident } from '../../../../packages/engine/src/faction';
-import { distance, project, type Point } from '../../../../packages/engine/src/geometry';
-import { f32, clamp, hash01 } from '../../../../packages/engine/src/numeric';
-import { toolStructure } from '../../../../packages/engine/src/game-tools';
+import { Rect, Align, ButtonStyle, board, button, tag, type Context, type Color } from '../../../../packages/native-ui/src';
+import { type Monster } from '../../../../packages/engine/src/person';
+import { CombatCue, type CombatEvent } from '../../../../packages/engine/src/combat-events';
+import { project, type Point } from '../../../../packages/engine/src/geometry';
+import { f32, clamp } from '../../../../packages/engine/src/numeric';
 import { dungeonStatus } from '../../../../packages/engine/src/dungeon-siege';
 import { monsterEntrance } from '../../../../packages/engine/src/town-monsters';
 import { worldName } from '../../../../packages/engine/src/world-map';
-import { injuryOf, Mood } from '../../../../packages/engine/src/person-look';
 import type { Town } from '../../../../packages/engine/src/town';
-import { personPortrait } from '../../../../packages/native-renderer/src/person-portrait';
-import { portraitBackdrop } from '../../../../packages/native-renderer/src/portrait-background';
-import { Cue, Sound, VoiceLine } from '../../../../packages/native-audio/src';
+import { Cue, Sound } from '../../../../packages/native-audio/src';
 import { combatSounds, CombatSoundState } from './game-combat-sound';
-import { swarmBanner, swarmFrame, waveWarning } from './swarm-hud';
-import { hudPaint } from './hud-paint';
 import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
-import { playingOdin, raiseFallen } from './odin-controls';
 
 interface AutoPause {
   title: string;
   detail: string;
   at: Point;
-  /** Downed resident or guardian to look at; -1 for none. */
-  person: number;
+  /** The guardian roused. */
   creature: number;
 }
 /** Combat HUD bookkeeping, owned by one game app and reset whenever its town is replaced. */
 export class CombatHudState {
   town: object | null = null;
   heardEvent = 0n;
-  fallenSeen = 0;
   pendingGuardians: number[] = [];
-  realmGuardianEngaged = -1;
-  realmRevision = -1;
-  memorials: Fallen[] = [];
   autoPause: AutoPause | null = null;
-  portraits = new Map<string, { key: string; paint: Paint }>();
-  drawn = new Set<string>();
   sound = new CombatSoundState();
-  dispose(): void {
-    for (const entry of this.portraits.values()) entry.paint.dispose();
-    this.portraits.clear();
-  }
+  dispose(): void {}
 }
 export interface CombatFrameApp extends GameAppState {
   spatial(cue: Cue, at: Point): Sound;
-  sayLine(id: number, line: VoiceLine): boolean;
   gameSpeed(): number;
 }
 
@@ -77,13 +57,6 @@ export function wrapText(c: Context, text: string, width: number, size: number, 
   return rows;
 }
 const faded = (color: Color, a: number): Color => ({ ...color, a: Math.round(clamp(a, 0, 255)) });
-export function centreOn(app: GameAppState, at: Point): void {
-  const p = project(at.x, at.y);
-  app.camera.x = p.x;
-  app.camera.y = p.y;
-  app.hoveredWorldTarget = null;
-  app.renderer.invalidatePresentation();
-}
 /** A multi-line tooltip above the anchor control while it is hovered. */
 export function tooltip(c: Context, id: string, hovered: boolean, lines: readonly string[]): void {
   if (!hovered || !lines.length) return;
@@ -108,159 +81,24 @@ export function tooltip(c: Context, id: string, hovered: boolean, lines: readonl
     1,
   );
 }
-function portrait(app: GameAppState, slot: string, person: Person, mood: Mood, r: Rect): void {
-  const c = app.context,
-    state = app.combatHud,
-    backdrop = portraitBackdrop(app.town.map(), person.position, app.town.climate()),
-    key = JSON.stringify([slot, person.id, person.look, person.race, String(person.lookRevision), person.calling, r.w, r.h, mood, injuryOf(person), backdrop]);
-  let entry = state.portraits.get(slot);
-  if (!entry || entry.key !== key) {
-    if (entry) {
-      const old = entry.paint;
-      c.deferRelease(() => old.dispose());
-    }
-    entry = { key, paint: hudPaint(c, personPortrait(person, mood, r.w - 2, r.h - 2, backdrop)) };
-    state.portraits.set(slot, entry);
-  }
-  state.drawn.add(slot);
-  pictureFrame(c, r);
-  c.place(entry.paint, r.x + 1, r.y + 1);
-}
-/** Enough of a person, rebuilt from the record of the dead, to draw their likeness and voice. */
-export function fallenPerson(fallen: Fallen): Person {
-  const p = new Person(fallen.id, fallen.name, Role.Resident, fallen.calling, fallen.race, fallen.look, { ...fallen.position });
-  p.past = fallen.past;
-  p.level = fallen.level;
-  p.kills = fallen.kills;
-  p.days = fallen.days;
-  p.food = p.rest = p.hydration = 1;
-  p.health = 1;
-  p.stress = 0;
-  return p;
-}
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-export function farewell(fallen: Fallen): string {
-  const lines = [
-    `${fallen.name} will be missed at the fire.`,
-    `The settlement will remember ${fallen.name}.`,
-    `Rest now, ${fallen.name}; others keep the watch.`,
-    `${fallen.name}'s place at the table stays empty tonight.`,
-  ];
-  return lines[Math.trunc(hash01(fallen.id, fallen.look, fallen.day, 0x6d3a) * lines.length) % lines.length];
-}
-export function memorialLines(fallen: Fallen): string[] {
-  return [
-    `${callingName(fallen.calling)}  ·  Level ${fallen.level}`,
-    `${fallen.cause} in ${fallen.place}, on day ${fallen.day + 1}.`,
-    `${plural(fallen.kills, 'kill')}  ·  ${fallen.days ? plural(fallen.days, 'day') + ' in the settlement' : 'their first day in the settlement'}`,
-    farewell(fallen),
-  ];
-}
-
-// ---------------------------------------------------------------- keys
-
-const isCombatKeyApp = (game: object): game is GameAppState => 'combatHud' in game && 'town' in game;
-/** R recalls a party beyond a gate; false leaves the key to its ordinary meaning. */
-export function combatHotkey(game: object, key: string): boolean {
-  if (!isCombatKeyApp(game)) return false;
-  const town = game.town;
-  if (key === 'r') {
-    if (!town.realmActive() || toolStructure(game.tool) !== undefined) return false;
-    recallParty(game);
-    return true;
-  }
-  return false;
-}
-export function recallParty(app: GameAppState): void {
-  const plan = app.town.realmPlan();
-  if (!plan || !app.town.recallParty()) return;
-  app.status = '';
-  centreOn(app, plan.entry);
-  if (app.cues.length < 32) app.cues.push(new Sound(Cue.Order));
-}
-/** A click on a party member brings the view to them. */
-export function pickPartyMember(app: GameHudApp, id: number): void {
-  const p = app.town.person(id);
-  if (!p) return;
-  centreOn(app, p.position);
-}
-/** The nearest standing resident of the player on the same side of a gate who could kneel by `hurt`. */
-export function nearestHelper(town: Town, hurt: Person): Person | null {
-  const realm = town.inRealm(hurt.position);
-  return (
-    town
-      .people()
-      .filter(
-        (p) =>
-          p.id !== hurt.id &&
-          canControl(p) &&
-          p.downedAt < 0 &&
-          p.health > 0 &&
-          !p.inside &&
-          p.activity !== Activity.Expedition &&
-          town.inRealm(p.position) === realm,
-      )
-      .sort((a, b) => distance(a.position, hurt.position) - distance(b.position, hurt.position) || a.id - b.id)[0] ?? null
-  );
-}
-export function goToDowned(app: GameHudApp, hurt: Person): void {
-  // As Odin nobody is selected and the view stays on him: the nearest fighter of the band is sent, or he goes.
-  if (playingOdin(app)) {
-    if (raiseFallen(app, hurt.id) && app.cues.length < 32) app.cues.push(new Sound(Cue.Order));
-    return;
-  }
-  centreOn(app, hurt.position);
-  app.status = nearestHelper(app.town, hurt) ? '' : `No one can reach ${hurt.name}`;
-}
-
 // ---------------------------------------------------------------- per frame: events, sound, auto-pause
 
-function realmGuardian(town: Town): Monster | null {
-  if (!town.realmActive() || town.realmCleared) return null;
-  const guardian = town.creature(town.realmGuardian);
-  return guardian && guardian.health > 0 ? guardian : null;
-}
 function nextSerial(town: Town): bigint {
   let next = 0n;
   for (const e of town.combatEvents()) if (e.serial >= next) next = e.serial + 1n;
   return next;
 }
-export function woundStatus(days: number): string {
-  const left = Math.ceil(days);
-  return left === 1 ? 'Wounded · 1 day' : `Wounded · ${left} days`;
-}
-export function downedTitle(names: string[]): string {
-  return names.length === 1
-    ? `${names[0]} is down`
-    : names.length === 2
-      ? `${names[0]} and ${names[1]} are down`
-      : `${names.length} residents are down`;
-}
-/** Hears the engine's combat cues once each: sounds, the memorial queue and the two auto-pause moments. */
+/** Hears the engine's combat cues once each: sounds and the pause when a guardian is roused. */
 export function combatFrame(app: CombatFrameApp, seconds: number): void {
   const state = app.combatHud,
     town = app.town;
   if (state.town !== town) {
     state.town = town;
-    app.army.waves = [];
     state.heardEvent = nextSerial(town);
-    state.fallenSeen = town.fallen.length;
-    state.memorials = [];
     state.pendingGuardians = [];
     state.autoPause = null;
-    state.realmRevision = town.realmRevision;
-    const guardian = realmGuardian(town);
-    state.realmGuardianEngaged = guardian?.angry ? guardian.id : -1;
-  }
-  if (state.realmRevision !== town.realmRevision) {
-    state.realmRevision = town.realmRevision;
-    const guardian = realmGuardian(town);
-    state.realmGuardianEngaged = guardian?.angry ? guardian.id : -1;
   }
   const autoplay = town.isTitleAutoplay(),
-    // The last one standing beyond a gate gets the longer held moment instead of a pause to rescue them.
-    lost = town.realmActive() && !town.realmStanding().length,
-    downed: Person[] = [],
     heard: CombatEvent[] = [];
   for (const e of town.combatEvents()) {
     if (e.serial < state.heardEvent) continue;
@@ -268,46 +106,24 @@ export function combatFrame(app: CombatFrameApp, seconds: number): void {
     if (autoplay) continue;
     heard.push(e);
     if (e.cue === CombatCue.SiegeHorde && e.creature >= 0) state.pendingGuardians.push(e.creature);
-    const person = e.cue === CombatCue.Downed && e.person >= 0 ? town.person(e.person) : null;
-    if (person && isPlayerResident(person) && !(lost && town.inRealm(person.position))) downed.push(person);
   }
   combatSounds(app, heard, seconds);
-  swarmFrame(app, heard);
-  if (town.fallen.length < state.fallenSeen) state.fallenSeen = town.fallen.length;
-  for (; state.fallenSeen < town.fallen.length; ++state.fallenSeen)
-    if (!autoplay) state.memorials.push(town.fallen[state.fallenSeen]);
-  const legacy = realmGuardian(town);
-  if (legacy?.angry && state.realmGuardianEngaged !== legacy.id) {
-    state.realmGuardianEngaged = legacy.id;
-    state.pendingGuardians.push(legacy.id);
-  }
-  if (autoplay || app.paused || app.gameSpeed() <= 0) return;
+  // The Combat Simulator is only watched: a guardian never stops it.
+  if (autoplay || town.combatField || app.paused || app.gameSpeed() <= 0) return;
   let guardian: Monster | null = null;
-  while (!downed.length && state.pendingGuardians.length && !guardian) {
+  while (state.pendingGuardians.length && !guardian) {
     const candidate = town.creature(state.pendingGuardians.shift()!);
     if (candidate && candidate.health > 0) guardian = candidate;
   }
-  if (!downed.length && !guardian) return;
+  if (!guardian) return;
   app.paused = true;
-  if (downed.length) {
-    const first = downed[0];
-    state.autoPause = {
-      title: downedTitle(downed.map((p) => p.name)),
-      detail: playingOdin(app) ? `Have ${first.name} raised before they bleed out.` : `Send an ally to help ${first.name}.`,
-      at: { ...first.position },
-      person: first.id,
-      creature: -1,
-    };
-  } else if (guardian) {
-    const site = town.map().dungeons()[town.realmActive() ? town.realmGate : guardian.lair];
-    state.autoPause = {
-      title: `The guardian of ${site ? worldName(town.map().destination(site)) : 'this world'} is roused`,
-      detail: 'Avoid the marked ground.',
-      at: { ...guardian.position },
-      person: -1,
-      creature: guardian.id,
-    };
-  }
+  const site = town.map().dungeons()[guardian.lair];
+  state.autoPause = {
+    title: `The guardian of ${site ? worldName(town.map().destination(site)) : 'this world'} is roused`,
+    detail: 'Avoid the marked ground.',
+    at: { ...guardian.position },
+    creature: guardian.id,
+  };
 }
 
 // ---------------------------------------------------------------- overlays
@@ -350,8 +166,7 @@ function guardianStatus(app: GameHudApp, width: number, y: number, guardian: Mon
     { x, w } = column(width),
     clock = town.clock(),
     windup = guardian.windupUntil > clock,
-    enraged = town.realmActive() && guardian.health < (guardian.vigor || town.guardianVigor()) / 2,
-    site = town.map().dungeons()[town.realmActive() ? town.realmGate : guardian.lair],
+    site = town.map().dungeons()[guardian.lair],
     name = site ? worldName(town.map().destination(site)) : '',
     h = windup ? 46 : 26,
     r = new Rect(x, y, w, h),
@@ -359,10 +174,8 @@ function guardianStatus(app: GameHudApp, width: number, y: number, guardian: Mon
   c.control('guardian-status', r, undefined, true, false);
   board(c, r, { trim: windup ? faded(t.danger, 140 + 115 * pulse) : t.border, trimWidth: windup ? 2 : 1 });
   const title = name ? `Guardian of ${name}` : 'Guardian';
-  const titleWidth = f32(w - (enraged ? 120 : 24));
-  c.text(new Rect(f32(x + 12), f32(y + 4), titleWidth, 18), c.elideText(`${title} · Level ${guardian.level}`, titleWidth, 12, true), t.text, 12, true);
-  if (enraged)
-    c.text(new Rect(f32(x + w - 112), f32(y + 4), 100, 18), 'Enraged', t.danger, 11, true, Align.End);
+  const titleWidth = f32(w - 24);
+  c.text(new Rect(f32(x + 12), f32(y + 4), titleWidth, 18), c.elideText(title, titleWidth, 12, true), t.text, 12, true);
   if (windup) {
     c.text(
       new Rect(f32(x + 12), f32(y + 24), f32(w - 24), 16),
@@ -396,155 +209,28 @@ function autoPauseBanner(app: GameHudApp, width: number, y: number): number {
     bh = app.touchMode ? 44 : 26,
     detail = wrapText(c, pause.detail, f32(w - 24), 11, 2),
     h = 43 + detail.length * 15 + bh,
-    r = new Rect(x, y, w, h),
-    downed = pause.person >= 0;
+    r = new Rect(x, y, w, h);
   c.control('auto-pause', r, undefined, true, false);
-  board(c, r, { trim: downed ? t.danger : t.accent, trimWidth: 2 });
-  c.text(new Rect(f32(x + 12), f32(y + 6), f32(w - 24), 20), c.elideText(pause.title, f32(w - 24), 14, true), downed ? t.danger : t.accent, 14, true);
-  detail.forEach((row, i) => c.text(new Rect(f32(x + 12), f32(y + 28 + i * 15), f32(w - 24), 15), row, t.text, 11));
-  const odin = playingOdin(app),
-    resume = () => {
-      app.paused = false;
-      app.combatHud.autoPause = null;
-    };
-  // As Odin the view is his: a roused guardian only asks to go on.
-  if (odin && !downed) {
-    button(c, 'auto-pause-resume', new Rect(f32(x + 12), f32(y + h - bh - 8), f32(w - 24), bh), app.touchMode ? 'Resume' : 'Resume (Space)', resume, ButtonStyle.Primary, true, undefined, false, { fontSize: 12 });
-    return f32(y + h + 6);
-  }
-  const half = f32(f32(w - 32) / 2),
-    target = downed ? app.town.person(pause.person) : app.town.creature(pause.creature);
-  button(
-    c,
-    'auto-pause-look',
-    new Rect(f32(x + 12), f32(y + h - bh - 8), half, bh),
-    odin ? 'Raise' : downed ? 'Go to them' : 'Go to it',
-    () => {
-      const hurt = downed ? app.town.person(pause.person) : null;
-      if (hurt && hurt.downedAt >= 0) goToDowned(app, hurt);
-      else centreOn(app, target?.position ?? pause.at);
-      // The order is given: the game goes on at once.
-      if (odin) resume();
-    },
-    odin ? ButtonStyle.Primary : ButtonStyle.Default,
-    true,
-    undefined,
-    false,
-    { fontSize: 12 },
-  );
-  button(
-    c,
-    'auto-pause-resume',
-    new Rect(f32(x + 20 + half), f32(y + h - bh - 8), half, bh),
-    app.touchMode ? 'Resume' : 'Resume (Space)',
-    resume,
-    odin ? ButtonStyle.Default : ButtonStyle.Primary,
-    true,
-    undefined,
-    false,
-    { fontSize: 12 },
-  );
-  return f32(y + h + 6);
-}
-function memorialBanner(app: GameHudApp, width: number, y: number): number {
-  const state = app.combatHud,
-    fallen = state.memorials[0];
-  if (!fallen) return y;
-  const c = app.context,
-    t = app.theme,
-    { x, w } = column(width),
-    bh = app.touchMode ? 44 : 26,
-    size = 64,
-    lines = memorialLines(fallen),
-    left = f32(x + size + 22),
-    inner = f32(w - size - 34),
-    farewellRows = wrapText(c, lines[3], inner, 11, 2),
-    h = Math.max(size + 20, 82 + farewellRows.length * 15) + bh + 8,
-    r = new Rect(x, y, w, h),
-    body = fallenPerson(fallen);
-  c.control('memorial', r, undefined, true, false);
   board(c, r, { trim: t.accent, trimWidth: 2 });
-  portrait(app, 'memorial', body, Mood.Asleep, new Rect(f32(x + 10), f32(y + 10), size, f32(size + 8)));
-  c.text(new Rect(left, f32(y + 6), inner, 20), c.elideText(`${fallen.name} has died`, inner, 14, true), t.accent, 14, true);
-  c.text(new Rect(left, f32(y + 27), inner, 15), c.elideText(lines[0], inner, 11), t.muted, 11);
-  c.text(new Rect(left, f32(y + 43), inner, 15), c.elideText(lines[1], inner, 11), t.text, 11);
-  c.text(new Rect(left, f32(y + 59), inner, 15), c.elideText(lines[2], inner, 11), t.muted, 11);
-  farewellRows.forEach((row, i) => c.text(new Rect(left, f32(y + 77 + i * 15), inner, 15), row, t.text, 11));
-  const more = state.memorials.length - 1;
-  if (more > 0)
-    c.text(new Rect(f32(x + 12), f32(y + h - bh - 8), 120, bh), `${more} more to remember`, t.muted, 10);
-  button(
-    c,
-    'memorial-close',
-    new Rect(f32(x + w - 132), f32(y + h - bh - 8), 120, bh),
-    'Farewell',
-    () => state.memorials.shift(),
-    ButtonStyle.Primary,
-    true,
-    undefined,
-    false,
-    { fontSize: 12 },
-  );
+  c.text(new Rect(f32(x + 12), f32(y + 6), f32(w - 24), 20), c.elideText(pause.title, f32(w - 24), 14, true), t.accent, 14, true);
+  detail.forEach((row, i) => c.text(new Rect(f32(x + 12), f32(y + 28 + i * 15), f32(w - 24), 15), row, t.text, 11));
+  const resume = () => {
+    app.paused = false;
+    app.combatHud.autoPause = null;
+  };
+  // The view is Odin's: a roused guardian only asks to go on.
+  button(c, 'auto-pause-resume', new Rect(f32(x + 12), f32(y + h - bh - 8), f32(w - 24), bh), app.touchMode ? 'Resume' : 'Resume (Space)', resume, ButtonStyle.Primary, true, undefined, false, { fontSize: 12 });
   return f32(y + h + 6);
 }
-function downedAlerts(app: GameHudApp, width: number, y: number): void {
-  const town = app.town,
-    hurt = town.downedResidents().filter((p) => isPlayerResident(p));
-  if (!hurt.length) return;
-  const c = app.context,
-    t = app.theme,
-    { x, w } = column(width),
-    cardW = 124,
-    cardH = app.touchMode ? 48 : 46,
-    gap = 6,
-    fit = Math.max(1, Math.floor((w + gap) / (cardW + gap))),
-    shown = hurt.slice(0, fit),
-    span = shown.length * cardW + (shown.length - 1) * gap,
-    start = f32(x + f32(f32(w - span) / 2));
-  shown.forEach((p, i) => {
-    const r = new Rect(f32(start + i * (cardW + gap)), y, cardW, cardH),
-      left = town.bleedOutLeft(p),
-      total = Math.max(1, town.bleedOutTotal(p)),
-      urgent = left < 10,
-      pulse = urgent && !app.reducedMotion() ? f32(0.5 + 0.5 * Math.sin(c.time() * 8)) : 1,
-      id = 'downed-' + p.id,
-      s = button(c, id, r, '', () => goToDowned(app, p), ButtonStyle.Quiet, true, undefined, false, {
-        border: faded(t.danger, urgent ? 120 + 135 * pulse : 200),
-        borderWidth: 2,
-      });
-    portrait(app, id, p, Mood.Hurt, new Rect(f32(r.x + 5), f32(r.y + 5), 36, 36));
-    c.text(new Rect(f32(r.x + 46), f32(r.y + 4), f32(cardW - 50), 17), c.elideText(p.name, f32(cardW - 50), 11, true), t.text, 11, true);
-    c.text(new Rect(f32(r.x + 46), f32(r.y + 19), f32(cardW - 50), 14), `${Math.ceil(left)} s`, t.danger, 10, true);
-    const bar = new Rect(f32(r.x + 46), f32(r.y + 35), f32(cardW - 54), 4);
-    meter(c, bar, left / total, t.danger);
-    tooltip(c, id, s.hovered, [
-      `${p.name} is bleeding out`,
-      'Act beside them to raise them.',
-    ]);
-  });
-  if (hurt.length > shown.length)
-    c.text(new Rect(x, f32(y + cardH + 2), w, 14), `+${hurt.length - shown.length} more down`, t.danger, 10, true, Align.Center);
-  c.requestFrameAt(c.time() + 0.25);
-}
-/** Top-centre combat overlays for the guardian, the auto-pause banner, the memorial and the downed alerts. */
+/** Top-centre combat overlays for the guardian, the siege clock and the auto-pause banner. */
 export function combatOverlays(app: GameHudApp, width: number, height: number): void {
   const state = app.combatHud;
   if (!app.paused) state.autoPause = null;
-  state.drawn.clear();
   if (!app.town.isTitleAutoplay() && height >= 360) {
-    let y = f32(f32(app.skyBounds.y + app.skyBounds.h) + (app.town.raiding() ? 30 : 8));
+    let y = f32(f32(app.skyBounds.y + app.skyBounds.h) + 8);
     const siege = siegeInView(app, width, height);
-    y = guardianStatus(app, width, y, siege.guardian ?? realmGuardian(app.town));
+    y = guardianStatus(app, width, y, siege.guardian);
     y = siegeClock(app, width, y, siege.gate);
-    y = swarmBanner(app, width, y);
-    y = waveWarning(app, width, height, y);
-    y = autoPauseBanner(app, width, y);
-    y = memorialBanner(app, width, y);
-    downedAlerts(app, width, y);
+    autoPauseBanner(app, width, y);
   }
-  for (const [slot, entry] of state.portraits)
-    if (!state.drawn.has(slot)) {
-      app.context.deferRelease(() => entry.paint.dispose());
-      state.portraits.delete(slot);
-    }
 }

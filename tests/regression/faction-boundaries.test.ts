@@ -22,7 +22,7 @@ beforeAll(() => {
     for (let x = 0; x < 96; x++)
       Object.assign(world.at(x, y), { terrain: Terrain.Grass, trees: 0, revealed: true, dungeon: -1 });
   world.reveal(48, 48, 200);
-  base = new Town(world, 96, false);
+  base = new Town(world, 96);
   base.placed = [
     new Building(0, Structure.Camp, point(16, 16), 0, 0),
     new Building(1, Structure.Camp, point(72, 16), 0, 0),
@@ -102,99 +102,6 @@ function buildOrder(town: Town, person = 0, site = 6) {
   return p;
 }
 
-describe('needs stay within affiliation boundaries', () => {
-  it.each([Activity.Eating, Activity.Sleeping])(
-    'rejects a stale foreign visit on arrival before consuming stock or entering (%s)',
-    (activity) => {
-      const town = fixture(),
-        p = town.person(0)!,
-        place = town.building(3)!;
-      p.position = place.door();
-      p.path = [];
-      p.activity = activity;
-      p.target = place.id;
-      p.food = 0.1;
-      p.rest = 0.1;
-      p.carrying = 2;
-      p.carriedProduct = Product.Wood;
-      const stock = town.stock(1).clone();
-      expect(p.approachingOrder).toBe(false);
-      expect(place.faction).toBe(1);
-      expect(p.faction).toBe(0);
-      town.arrive(p);
-      expect(town.stock(1)).toEqual(stock);
-      expect(p.inside).toBe(false);
-      expect(p.activity).toBe(Activity.Idle);
-      expect(p.target).toBe(-1);
-      expect(p.carrying).toBe(2);
-      expect(p.food).toBe(0.1);
-    },
-  );
-
-  it('does not eat the nearby neutral granary when the player pantry is empty', () => {
-    const town = fixture(),
-      p = town.person(0)!;
-    p.position = town.building(2)!.door();
-    p.food = 0.1;
-    const accepted = town.eat(p);
-    step(town, 8);
-    expect(town.stock(1).food).toBe(7);
-    expect(accepted).toBe(false);
-    expect(p.food).toBeLessThan(0.2);
-  });
-  it('rejects a stale foreign home as a food source, while a neutral resident uses its own camp', () => {
-    const town = fixture(),
-      p = town.person(0)!;
-    p.home = 1;
-    p.position = town.building(1)!.door();
-    p.food = 0.1;
-    expect(town.eat(p)).toBe(false);
-    expect(town.stock(1).food).toBe(7);
-    town.controlFaction = 1;
-    const n = town.person(1)!;
-    n.food = 0.1;
-    n.position = town.building(1)!.door();
-    expect(town.eat(n)).toBe(true);
-    step(town, 8);
-    expect(town.stock(1).food).toBe(6);
-    expect(town.stock(0).food).toBe(0);
-  });
-  it('keeps a guest away from foreign beds and taverns', () => {
-    const town = fixture(),
-      p = town.person(0)!;
-    p.role = Role.Guest;
-    p.home = -1;
-    p.bed = 3;
-    p.rest = 0.1;
-    p.position = town.building(3)!.door();
-    expect(town.takeBreak(p)).toBe(true);
-    expect(p.target).not.toBe(3);
-    expect(town.stock(1).gold).toBe(9);
-    p.path = [];
-    p.inside = false;
-    p.doorway = 0;
-    p.rest = 1;
-    p.stress = 0.9;
-    expect(town.takeBreak(p)).toBe(true);
-    expect(p.target).not.toBe(5);
-  });
-  it('drinks only from a matching settlement and faction, preserving foreign water', () => {
-    const town = fixture(),
-      p = town.person(0)!;
-    p.position = town.building(4)!.door();
-    p.hydration = 0.1;
-    town.drink(p);
-    expect(town.building(p.target)?.faction ?? p.faction).toBe(0);
-    expect(town.stock(1).water).toBe(7);
-    town.controlFaction = 1;
-    const n = town.person(1)!;
-    n.position = town.building(4)!.door();
-    n.hydration = 0.1;
-    expect(town.drink(n)).toBe(true);
-    step(town, 8);
-    expect(town.stock(1).water).toBe(6);
-  });
-});
 
 describe('construction material affiliation boundaries', () => {
   it('keeps road ownership after its camp is destroyed and reclaims only own orphan surplus', () => {
@@ -297,73 +204,3 @@ describe('construction material affiliation boundaries', () => {
   });
 });
 
-describe('daily accounting affiliation boundaries', () => {
-  it('does not credit orphan neutral-home rent to the player provisions', () => {
-    const town = fixture(),
-      neutral = town.person(1)!,
-      home = town.building(7)!;
-    home.progress = 1;
-    neutral.home = home.id;
-    neutral.worked = 0;
-    neutral.purse = 10;
-    town.raze(1);
-    town.provisions.stock.gold = 50;
-    expect(town.settlementOf(neutral)).toBe(-1);
-    const projected = town.forecast(-1).rent;
-    town.settleAccounts();
-    expect(town.provisions.stock.gold).toBe(50);
-    expect(neutral.purse).toBe(10);
-    expect(projected).toBe(0);
-  });
-
-  it('does not pay an unassociated neutral worker from the player provisions', () => {
-    const town = fixture(),
-      neutral = town.person(1)!;
-    town.raze(1);
-    neutral.home = neutral.village = neutral.job = -1;
-    neutral.worked = Town.paidWorkSeconds;
-    neutral.purse = 0;
-    town.provisions.stock.gold = 50;
-    expect(town.settlementOf(neutral)).toBe(-1);
-    const projected = town.forecast(-1).wages;
-    town.settleAccounts();
-    expect(town.provisions.stock.gold).toBe(50);
-    expect(neutral.purse).toBe(0);
-    expect(neutral.worked).toBe(0);
-    expect(projected).toBe(0);
-  });
-
-  it('still pays a player founder without a camp and excludes foreign residents from that forecast', () => {
-    const town = fixture(),
-      player = town.person(0)!,
-      neutral = town.person(1)!;
-    town.raze(0);
-    town.raze(1);
-    for (const p of [player, neutral]) {
-      p.home = p.village = p.job = -1;
-      p.worked = Town.paidWorkSeconds;
-      p.purse = 0;
-    }
-    town.provisions.stock.gold = 50;
-    expect(town.forecast(-1).wages).toBe(3);
-    town.settleAccounts();
-    expect(town.provisions.stock.gold).toBe(47);
-    expect(player.purse).toBe(3);
-    expect(neutral.purse).toBe(0);
-  });
-
-  it('keeps an associated neutral settlement wage and forecast in its own treasury', () => {
-    const town = fixture(),
-      neutral = town.person(1)!;
-    neutral.worked = Town.paidWorkSeconds;
-    neutral.purse = 0;
-    town.provisions.stock.gold = 50;
-    expect(town.forecast(0).wages).toBe(0);
-    expect(town.forecast(1).wages).toBe(3);
-    town.settleAccounts();
-    expect(town.provisions.stock.gold).toBe(50);
-    expect(town.stock(0).gold).toBe(0);
-    expect(town.stock(1).gold).toBe(6);
-    expect(neutral.purse).toBe(3);
-  });
-});

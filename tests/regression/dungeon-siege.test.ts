@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Town } from '../../packages/engine/src/town';
-import { Activity, Calling, Monster, Role } from '../../packages/engine/src/person';
+import { Calling, Monster, Role } from '../../packages/engine/src/person';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Building } from '../../packages/engine/src/town-models';
 import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
@@ -13,6 +13,7 @@ import { add, distance, point } from '../../packages/engine/src/geometry';
 import { breedOf, monsterBite, monsterEntrance } from '../../packages/engine/src/town-monsters';
 import { encodeTown, decodeTown } from '../../packages/engine/src/save-game';
 import { WorldMap } from '../../packages/engine/src/world-map';
+import { landBlow } from './fixtures/land-blow';
 import { DungeonKind, Layer, Terrain, makeTile } from '../../packages/engine/src/world-types';
 
 function settlement() {
@@ -30,7 +31,7 @@ function settlement() {
     { kind: DungeonKind.Crypt, origin: point(31, 8), name: 'Far Gate', discovered: true },
     { kind: DungeonKind.GiantHall, origin: point(40, 8), name: 'Stone Hall', discovered: true },
   ];
-  const town = new Town(map, size, false), camp = new Building(0, Structure.Camp, map.camp(), 0, 0);
+  const town = new Town(map, size), camp = new Building(0, Structure.Camp, map.camp(), 0, 0);
   town.placed.push(camp);
   town.nextId = 1;
   town.migrateSettlements();
@@ -44,12 +45,13 @@ function settlement() {
   town.reveal(mouth.x, mouth.y, 12);
   return { town, mouth, members, ids: members.map(p => p.id) };
 }
-const resume = (town: Town) => decodeTown(encodeTown(town), map => new Town(map, 64, false, true));
+const resume = (town: Town) => decodeTown(encodeTown(town), map => new Town(map, 64, true));
 function hitDungeon(town: Town, resident: number, damage: number, gate = 0) {
   const first = town.nextMonster, before = dungeonStatus(town, gate).health, p = town.person(resident)!;
   p.ready = town.time;
   const strength = vi.spyOn(town, 'blowStrength').mockReturnValueOnce(damage);
   town.fight(p, 0);
+  landBlow(town, p);
   strength.mockRestore();
   expect(dungeonStatus(town, gate).health).toBe(Math.max(0, before - damage));
   return town.beasts.filter(m => m.id >= first && m.lair === gate);
@@ -58,9 +60,11 @@ function breach() {
   const game = settlement(), { town, ids, members } = game;
   expect(town.orderAttackDungeon(ids, 0)).toBe(true);
   town.fight(members[0], 0);
+  landBlow(town, members[0]);
   town.sieges[0]!.health = 0.2;
   const before = members.map(p => ({ ...p.position }));
   town.fight(members[1], 0);
+  landBlow(town, members[1]);
   expect(dungeonStatus(town, 0).phase).toBe('summoning');
   return { ...game, before };
 }
@@ -85,7 +89,7 @@ describe('sieges in Midgard', () => {
   it('upgrades the strengths in a version 25 battle without taking away damage already dealt', () => {
     // The second dungeon was half broken. The first had summoned its guardian, with 60% health left.
     const archive = gunzipSync(readFileSync(new URL('./fixtures/outdoor-siege-v25.goldfantasy.gz', import.meta.url))).toString();
-    const loaded = decodeTown(archive, map => new Town(map, 64, false, true));
+    const loaded = decodeTown(archive, map => new Town(map, 64, true));
     const damaged = dungeonStatus(loaded, 1), guardian = loaded.creature(loaded.sieges[0]!.guardian)!;
     expect(damaged.health).toBe(damaged.maxHealth / 2);
     expect(guardian.vigor).toBeCloseTo(1248);
@@ -105,7 +109,7 @@ describe('sieges in Midgard', () => {
   it('retunes wounded version 27 monsters once while preserving wounds, rewards and livestock', () => {
     // This archive was written before the rebalance with a wounded guardian, two raiders and a cow.
     const archive = gunzipSync(readFileSync(new URL('./fixtures/outdoor-monsters-v27.goldfantasy.gz', import.meta.url))).toString();
-    const loaded = decodeTown(archive, map => new Town(map, 64, false, true));
+    const loaded = decodeTown(archive, map => new Town(map, 64, true));
     const guardian = loaded.creature(loaded.sieges[0]!.guardian)!;
     const raider = loaded.creature(24)!, scout = loaded.creature(43)!;
     expect(guardian.vigor).toBeCloseTo(960 * 1.3);
@@ -229,7 +233,7 @@ describe('sieges in Midgard', () => {
     const { town, members, ids } = settlement();
     members.forEach((p, i) => { p.position = point(6 + i, 10); });
     expect(town.orderAttackDungeon(ids, 2)).toBe(false);
-    expect(town.sendExpedition(ids, 0)).toBe(true);
+    expect(town.orderAttackDungeon(ids, 0)).toBe(true);
     const continued = resume(town);
     expect(targetedDungeon(continued.person(ids[0])!)).toBe(0);
     continued.orderMove([ids[0]], point(5, 9));
@@ -238,8 +242,6 @@ describe('sieges in Midgard', () => {
     expect(status().health).toBeLessThan(status().maxHealth);
     expect(continued.hits().some(hit => hit.attacker === ids[1])).toBe(true);
     expect(targetedDungeon(continued.person(ids[0])!)).toBe(-1);
-    expect(continued.realmActive()).toBe(false);
-    expect(continued.parties).toHaveLength(0);
     expect(resume(continued).sieges[0]).toEqual(continued.sieges[0]);
   });
   it('knocks back residents, waits for the circle and summons one guardian with its own horde after a load', () => {
@@ -256,7 +258,6 @@ describe('sieges in Midgard', () => {
     expect(dungeonStatus(saved, 0)).toMatchObject({ phase: 'summoning', remaining: siegeRules.summonSeconds / 2 });
     expect(saved.beasts.filter(b => b.brood >= 0)).toHaveLength(0);
     const brood = emerge(saved);
-    expect(saved.events.some(e => e.cue === CombatCue.Wave)).toBe(false);
     expect(saved.events.find(e => e.cue === CombatCue.SiegeHorde)).toMatchObject({ creature: saved.sieges[0]!.guardian, gate: 0, amount: brood.length });
     expect(brood.filter(b => b.rank === MonsterRank.Guardian)).toHaveLength(1);
     expect(brood.filter(b => b.rank === MonsterRank.Swarmer).length).toBeGreaterThan(4);
@@ -284,30 +285,11 @@ describe('sieges in Midgard', () => {
     expect(saved.chronicle.guardiansSlain).toBe(survivor === 'guardian' ? 0 : 1);
   });
   it('seals and pays exactly once on the last kill, even when the deadline falls on that tick', () => {
-    const { town, members, mouth } = breach(), brood = emerge(town);
-    const bystander = (activity: Activity) => {
-      const p = town.makePerson(Role.Resident, Calling.Settler, mouth);
-      p.activity = activity;
-      town.folk.push(p);
-      return p;
-    };
-    const logger = bystander(Activity.Felling), hunter = bystander(Activity.Fighting), idle = bystander(Activity.Idle);
-    const medic = bystander(Activity.Tending), bard = bystander(Activity.Holding);
-    bard.calling = Calling.Bard;
-    hunter.hunting = true;
-    medic.target = members[1].id;
+    const { town } = breach(), brood = emerge(town);
     for (const defender of brood) defender.health = 0;
     expect(town.world.purifiedLand).toHaveLength(0);
     town.time = town.sieges[0]!.reviveAt;
-    members[0].level = 1;
-    members[0].experience = 0;
-    members[1].level = 10;
-    town.strikeDown(members[1], 'Killed by monsters');
     town.stir(0);
-    expect(members[1]).toMatchObject({ level: 15, health: 0, activity: Activity.Downed });
-    expect(members[0]).toMatchObject({ level: 6, experience: 0 });
-    for (const p of [medic, bard]) expect(p).toMatchObject({ level: 6, experience: 0 });
-    for (const p of [logger, hunter, idle]) expect(p).toMatchObject({ level: 1, experience: 0 });
     expect(gateSealed(town, 0)).toBe(true);
     expect(town.world.purifiedLand.map(region => region.gate)).toEqual([0]);
     expect(gateSealed(town, 1)).toBe(false);
@@ -321,7 +303,7 @@ describe('sieges in Midgard', () => {
     expect(gateActive(saved, 0)).toBe(false);
     expect(saved.orderAttackDungeon(saved.folk.map(p => p.id), 0)).toBe(false);
   });
-  it('telegraphs the outdoor guardian slam and lets a player evade or interrupt it', () => {
+  it('telegraphs the outdoor guardian slam and lets a player evade it', () => {
     const { town, members } = breach(), boss = emerge(town)[0];
     for (const m of town.beasts) if (m !== boss) m.health = 0;
     const [bait, walker] = members;
@@ -353,10 +335,6 @@ describe('sieges in Midgard', () => {
     saved.time += siegeRules.slamRecovery;
     saved.stir(0.2);
     expect(distance(loaded.position, impact)).toBeGreaterThan(0);
-    walker.calling = Calling.Ranger;
-    walker.foe = boss.id;
-    expect(town.useAbility([walker.id])).toBe(1);
-    expect(boss.windupUntil).toBe(-1);
   });
   it('restores battle speed during a saved guardian wind-up only when the guardian is engaging the player', () => {
     const { town, members } = breach(), boss = emerge(town)[0];
@@ -374,33 +352,5 @@ describe('sieges in Midgard', () => {
     const neutralFight = resume(town);
     expect(neutralFight.events.some(e => e.cue === CombatCue.Telegraph && e.creature === boss.id)).toBe(true);
     expect(neutralFight.inCombat()).toBe(false);
-  });
-  it('recovers an old island, its wounded party and earned hoard while keeping an existing seal', () => {
-    const { town, members, ids, mouth } = settlement();
-    town.open[0] = 1;
-    town.depth = [1, 3, 0];
-    for (const p of members) { p.inside = true; p.activity = Activity.Expedition; }
-    town.parties.push({ dungeon: 0, floor: 0, members: ids });
-    // Build exactly the island and return stone an old writer saved.
-    town.advanceRealm(0);
-    expect(town.realmActive()).toBe(true);
-    expect(town.world.sites.at(-1)?.kind).toBe(DungeonKind.Return);
-    const area = town.realmArea!;
-    const neutral = town.makePerson(Role.Guest, Calling.Traveller, members[0].position);
-    neutral.faction = 2;
-    town.folk.push(neutral);
-    town.strikeDown(members[1], 'Killed by monsters');
-    town.realmLoot.ironOre = 13;
-    const loaded = resume(town);
-    expect(loaded.world.sites).toHaveLength(3);
-    expect(loaded.realmActive()).toBe(false);
-    expect(loaded.world.at(area.x + Math.floor(area.size / 2), area.y + Math.floor(area.size / 2)).terrain).toBe(Terrain.Sea);
-    expect(loaded.person(ids[1])?.activity).toBe(Activity.Downed);
-    expect(loaded.stock(0).ironOre).toBe(13);
-    expect(loaded.person(neutral.id)?.faction).toBe(2);
-    expect(gateSealed(loaded, 1)).toBe(true);
-    expect(loaded.depth[0]).toBe(1);
-    for (const p of loaded.folk) expect(distance(p.position, mouth)).toBeLessThan(3);
-    expect(resume(loaded).stock(0).ironOre).toBe(13);
   });
 });

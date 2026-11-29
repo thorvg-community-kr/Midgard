@@ -15,6 +15,9 @@ import { WorldRendererState } from '../../packages/native-renderer/src/world-ren
 import { paintFields } from '../../packages/native-renderer/src/terrain-painter';
 import { WorldPicker } from '../../packages/native-renderer/src/world-picking';
 import { batchScenery, registerScenery } from '../../packages/native-renderer/src/scenery-batches';
+import { batchSprouts } from '../../packages/native-renderer/src/sprout-batches';
+import { SproutFigure } from '../../packages/native-renderer/src/sprout-figure';
+import { keyPose, newPose } from '../../packages/native-renderer/src/sprout-skeleton';
 import { Rect } from '../../packages/native-ui/src/types';
 import { mistTones } from '../../packages/native-renderer/src/mist-bands';
 import { registerPick } from '../../packages/native-renderer/src/world-pick-registry';
@@ -168,6 +171,33 @@ it.each([0.5, 1, 1.75])('keeps distant trees individually pickable inside a shar
     expect(batchScenery(trees, 0.45)).toEqual(trees);
     trees[1].shaded(trees[0].shade).translate(1, 0);
     expect(batchScenery(trees, 0.45)).toEqual(trees);
+  } finally {
+    v.dispose();
+  }
+});
+it.each([0.5, 1.75])('picks each tree child and its own ground mark in a shared crowd path at DPR %s', (dpr) => {
+  const v = fixture(dpr);
+  try {
+    const people = [45, 75, 105].map((x, id) => {
+      const figure = new SproutFigure({ person: id, tree: 0 }, 'crowd');
+      figure.pose(keyPose(newPose(), 'breathe-out'));
+      figure.root.transform([id === 1 ? -1 : 1, 0, x, 0, 1, 60, 0, 0, 1]);
+      registerPick(figure.root, {
+        ref: { kind: 'person', id }, body: [figure.root], foot: unproject(x, 60),
+        ellipse: { rx: 3, ry: 1.5 }, stand: { above: 13, below: 1.5, half: 4.5 },
+      });
+      return figure.root;
+    });
+    v.s.objects.children = batchSprouts(people, 1.4);
+    expect(v.s.objects.children).toHaveLength(1);
+    v.draw();
+    for (const [id, x] of [45, 75, 105].entries()) {
+      expect(v.picker.pick(point(x, 55))?.id).toBe(id);
+      expect(v.picker.selectionGeometry({ kind: 'person', id })?.foot.x).toBeCloseTo(x);
+    }
+    expect(v.picker.pick(point(62, 55))).toBeNull();
+    const markers = v.picker.groundSelection([{ kind: 'person', key: 'person:1', hover: true }], v.town);
+    expect(markers[0]?.geometry.foot.x).toBeCloseTo(75);
   } finally {
     v.dispose();
   }
@@ -562,31 +592,30 @@ it('publishes frame snapshots only after rendering and clears native/index refer
     v.dispose();
   }
 });
-it('targets the World Tree high up its trunk and not the air beside it, while unrevealed volcano and spring stay uninspectable', () => {
+it('targets the World Tree on its great branch and not the air beside it, while unrevealed volcano and spring stay uninspectable', () => {
   const v = fixture();
   try {
     const tree = new SceneNode();
     const parts = paintWorldTree(tree, point(), { leaf: true, sprays: 4 });
-    v.s.view = new Camera(0, -700, 0.4);
+    v.s.view = new Camera(0, -200, 0.4);
     v.add(tree, { kind: 'landmark', id: 0 }, point(), parts.solid);
     v.reveal(false);
     v.draw();
     const geometry = v.picker.selectionGeometry({ kind: 'landmark', id: 0 })!;
     expect(geometry.bounds.y).toBeLessThan(geometry.foot.y - 130);
-    // The trunk fills the middle of the view from top to bottom; beside it, above the boughs, is open air.
-    const screen = (x: number, y: number) => point(160 + x * 0.4, 120 + (y + 700) * 0.4);
-    expect(v.picker.pick(screen(0, -950))?.kind).toBe('landmark');
-    expect(v.picker.pick(screen(0, -500))?.kind).toBe('landmark');
-    expect(v.picker.pick(screen(330, -950))).toBeNull();
-    expect(v.picker.pick(screen(-330, -950))).toBeNull();
-    // With Odin behind it the trunk is a see-through silhouette that cannot be pointed at; the roots still can.
+    // The limb rising out of the sea and its arc to the right can be pointed at; the open sea to its left cannot.
+    const screen = (x: number, y: number) => point(160 + x * 0.4, 120 + (y + 200) * 0.4);
+    expect(v.picker.pick(screen(20, -100))?.kind).toBe('landmark');
+    expect(v.picker.pick(screen(220, -215))?.kind).toBe('landmark');
+    expect(v.picker.pick(screen(-330, -420))).toBeNull();
+    // With Odin behind it the whole branch is a see-through silhouette that cannot be pointed at.
     stirWorldTree(parts, 0, 0, true, v.s.view, 320, 240, true);
     v.draw();
-    expect(v.picker.pick(screen(0, -950))).toBeNull();
-    expect(v.picker.pick(screen(0, -500))?.kind).toBe('landmark');
+    expect(v.picker.pick(screen(20, -100))).toBeNull();
+    expect(v.picker.pick(screen(220, -215))).toBeNull();
     stirWorldTree(parts, 0, 1, true, v.s.view, 320, 240, false);
     v.draw();
-    expect(v.picker.pick(screen(0, -950))?.kind).toBe('landmark');
+    expect(v.picker.pick(screen(20, -100))?.kind).toBe('landmark');
     const volcano = new SceneNode();
     paintVolcano(volcano, point(), 5);
     v.add(volcano, { kind: 'landmark', id: 1 }, point());

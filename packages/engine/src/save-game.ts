@@ -1,11 +1,13 @@
-import { restoreSprouts } from './sprouts';
+import { loadsOnGround } from './ground-loads';
+import { restoreSprouts, treeBornGame } from './sprouts';
 import { purifyDungeon } from './purified-land';
 import { isOdin, odinOf, odinPast } from './odin-identity';
 import { restoreBand } from './odin-band';
+import { restoreBirthGear } from './sprout-gear';
 // Translated from src/game/save_game.cpp. Browser storage is owned by the host.
 import { CombatCue, MonsterRank, type Fallen } from './combat-events';
-import { FirstSlam } from './expedition-record';
-import { realmPlan } from './town-realm';
+import { FirstSlam, realmPlan, retireExpeditions } from './realm-retirement';
+import type { Town } from './town';
 import { markPassage } from './realm-passage';
 import { coverDeposits, coverRoadDeposits, deposit } from './mining';
 import { harvestProduct } from './harvest-material';
@@ -36,9 +38,7 @@ import {
   type Codec,
 } from './save-archive';
 import { TownState } from './town-state';
-import { livestockRecipe, stockInPen } from './ranch-cycle';
-import { pastureRules, produceCapacity } from './pasture-geometry';
-import { finishRanchOrder, isRanchHarvest, livestockKind } from './livestock';
+import { livestockRecipe, pastureRules, produceCapacity } from './pasture-geometry';
 import { WorldMap } from './world-map';
 import {
   Layer,
@@ -58,6 +58,7 @@ import { Resources, Product, Structure, craftMaterialKeys, isSeat, structureSpec
 import { ConstructionMaterials } from './construction-materials';
 import {
   Person,
+  experienceForLevel,
   Monster,
   Role,
   Calling,
@@ -76,12 +77,12 @@ import { NeutralSettlement } from './neutral-state';
 import { backpackSize, equipmentSlots, itemSpec, validInventory, type ItemStack } from './equipment';
 import { craftOrder, orderItem, orderSeconds } from './craft-orders';
 import { levelVariant } from './craft-stations';
-import { maxOfferingBonus } from './prayer-offering';
+/** The most an altar offering could add to a newborn's strength and vitality; saves from then carry it. */
+const maxOfferingBonus = 3;
 export interface SaveTown extends TownState {
   camp(id?: number): Building | null;
   settlement(id: number): CampEconomy;
   migrateSettlements(): void;
-  retireExpeditions(): void;
   recount(): void;
 }
 export const maxSaveBytes = 96 * 1024 * 1024;
@@ -533,7 +534,7 @@ function personFields(a: SaveArchive, v: Person): void {
     (v.level < 1 ||
       v.level > Person.maximumLevel ||
       v.experience < 0 ||
-      (v.level === Person.maximumLevel ? v.experience !== 0 : v.experience >= v.experienceToNextLevel()))
+      (v.level === Person.maximumLevel ? v.experience !== 0 : v.experience >= experienceForLevel(v.level)))
   )
     throw new Error('Invalid character progression');
 }
@@ -626,7 +627,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     sky: skyCodec,
   });
   for (const b of v.placed)
-    if (b.kind >= (a.formatVersion < 29 ? Structure.Cowshed : Structure.Count) && !(mayContainWalls && retiredWallCosts.has(b.kind)))
+    if (b.kind >= (a.formatVersion < 29 ? Structure.Cowshed : a.formatVersion < 33 ? Structure.Campfire : Structure.Count) && !(mayContainWalls && retiredWallCosts.has(b.kind)))
       throw new Error('Invalid building kind');
   if (a.reading) v.open = new Uint8Array(vector(u8).read(a));
   else vector(u8).write(a, v.open);
@@ -823,7 +824,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
         throw new Error('Invalid first expedition');
       const hasPassage = a.value(boolean, !!v.world.passageCells);
       if (a.reading && hasPassage) {
-        const plan = realmPlan.call(v);
+        const plan = realmPlan(v);
         if (!plan) throw new Error('Missing passage floor');
         preparePassage(plan, v.world.destination(v.world.sites[v.realmGate]));
         if (!plan.passage) throw new Error('Invalid passage world');
@@ -960,6 +961,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     for (const p of v.folk)
       if (p.role === Role.Resident && !isOdin(p) && !p.autoMode && !p.holding && !p.ordered) p.autoMode = true;
     restoreBand(v as unknown as Parameters<typeof restoreBand>[0]);
+    if (treeBornGame(v)) restoreBirthGear(v);
     // Older completion branches cleared the order marker before handing back
     // to Auto. Recover only finished construction transactions; explicit Stop
     // has an Idle task and must remain a deliberate hold.
@@ -1027,18 +1029,22 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     v.grid.rebuild(v.world, v.network, obstacles);
     if (a.formatVersion < 29) specializeOldRanches(v);
     if (v.realmGate >= 0 || v.parties.length || v.folk.some(p => p.activity === Activity.Expedition || p.activity === Activity.Exploring))
-      v.retireExpeditions();
+      retireExpeditions(v as unknown as Town);
     v.walkRevision = v.changes = 1n;
     v.roadChanges = 1n;
-    v.roadOnlyChanges = 0n;
+    v.roadOnlyChanges = v.sceneryOnlyChanges = 0n;
     v.recount();
   }
 }
-/** Keep paid eggs, captured stock and valid orders. Release displaced livestock alive outside the fence. */
+/** Livestock an older save may keep in a pen, or have brought across a regional boundary. */
+const livestockKind = (kind: AnimalKind | null): boolean => kind === AnimalKind.Cow || kind === AnimalKind.Chicken;
+/** The ranch work of an older save's residents; nobody does it any more. */
+const isRanchHarvest = (task: Activity): boolean => task === Activity.GatheringEggs || task === Activity.Milking;
+/** Keep paid eggs and captured stock. Release displaced livestock alive outside the fence; nobody herds any more. */
 function specializeOldRanches(town: SaveTown): void {
   for (const pen of town.placed) {
     if (pen.kind !== Structure.ChickenCoop) continue;
-    const herd = stockInPen(town, pen.id);
+    const herd = town.animals.filter(a => a.pen === pen.id && a.health > 0);
     const inbound = town.folk.filter(p => p.task === Activity.Herding && p.taskSite === pen.id)
       .map(p => town.animals.find(a => a.id === p.herdAnimal));
     const species = [...herd, ...inbound].map(a => a?.animal);
@@ -1052,13 +1058,6 @@ function specializeOldRanches(town: SaveTown): void {
       animal.home = animal.position = town.grid.nearestWalkable(pen.door());
       animal.path = [];
     }
-  }
-  for (const p of town.folk) {
-    const pen = town.building(p.taskSite);
-    // In the old archives the milking slot was the job of preparing meat.
-    if (p.task === Activity.Milking || (p.task === Activity.Herding && (!pen ||
-        livestockRecipe(pen.kind)?.species !== town.animals.find(a => a.id === p.herdAnimal)?.animal)))
-      finishRanchOrder(town, p);
   }
 }
 /** Keep all sections through archive ownership and material decoding, then remove them before rebuilding navigation. */
@@ -1146,7 +1145,19 @@ function settleOldStations(town: SaveTown): void {
 }
 let lastEncodedSize = 1024;
 /** The save without its checksum; sealSave finishes it, on any thread. */
+/** Loads lying on the ground are not saved: a save counts them into the seat's stores (`ground-loads.ts`). */
 export function encodeTownPayload(town: SaveTown): Uint8Array {
+  if (!town.behaviour.loads.length) return encodePayload(town);
+  const stock = town.settlement(town.camp()?.id ?? -1).stock,
+    before = stock.clone();
+  stock.add(loadsOnGround(town));
+  try {
+    return encodePayload(town);
+  } finally {
+    Object.assign(stock, before);
+  }
+}
+function encodePayload(town: SaveTown): Uint8Array {
   // Saves of one session are about the same size; starting there skips the regrowth copies.
   const a = new SaveArchive(false, new Uint8Array(lastEncodedSize));
   // Preserve historical v7/v8 encodings unless the settlement uses v9 state.
@@ -1256,7 +1267,9 @@ export function encodeTownPayload(town: SaveTown): Uint8Array {
   const partlyMined = town.world.tiles.some(tile => tile.miningStage);
   // A marching wave carries its retuned strength, even if an early archive lacked its full health.
   const marchingRaid = town.beasts.some(m => m.raider);
-  a.formatVersion = marchingRaid ? 32 : partlyMined ? 31 : pasture ? 30 : specializedPens || town.farmland.some(field => field.cropProgress > 1) ? 29 : balancedMonsters ? 28 : campaign ? 27 : levelledMonsters ? 26 : siege ? 25 : refining ? 23 : expedition ? 22 : foundry ? 21 : town.folk.some((p) => p.birthStrength !== 0 || p.birthVitality !== 0)
+  // Version 33 knows the campfire, a building of its own.
+  const campfire = town.placed.some(b => b.kind === Structure.Campfire);
+  a.formatVersion = campfire ? 33 : marchingRaid ? 32 : partlyMined ? 31 : pasture ? 30 : specializedPens || town.farmland.some(field => field.cropProgress > 1) ? 29 : balancedMonsters ? 28 : campaign ? 27 : levelledMonsters ? 26 : siege ? 25 : refining ? 23 : expedition ? 22 : foundry ? 21 : town.folk.some((p) => p.birthStrength !== 0 || p.birthVitality !== 0)
     ? 20
     : stations
     ? 19
@@ -1322,10 +1335,10 @@ export function decodeTown<T extends SaveTown>(encoded: string, create: (map: Wo
     endian = u32.read(a),
     appearanceSize = u32.read(a);
   let climateSize = 0;
-  if (version >= 2 && version <= 32) climateSize = u32.read(a);
+  if (version >= 2 && version <= 33) climateSize = u32.read(a);
   if (
     version < 2 ||
-    version > 32 ||
+    version > 33 ||
     endian !== 0x01020304 ||
     appearanceSize !== nativeAppearanceSize ||
     climateSize !== nativeClimateSize

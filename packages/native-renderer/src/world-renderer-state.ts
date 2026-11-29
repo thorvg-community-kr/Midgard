@@ -5,23 +5,31 @@ import { Preview } from '../../engine/src/game-tools';
 import { VisibilityMap } from '../../engine/src/visibility-map';
 import { Weather } from '../../engine/src/climate';
 import type { Strike } from '../../engine/src/thunderstorm';
-import type { Hit } from '../../engine/src/person';
 import { Rect } from '../../native-ui/src/types';
 import { PaintNode, ShapeNode, SceneNode, TextNode, AnimationNode, identity, type Matrix, type Rgb, PictureNode } from './paint';
 import { SUN_PASSES, blendLayer } from './vector-paint';
 import { WebCanvasAdapter } from './webcanvas-adapter';
 import { Flicker } from './light-flicker';
 import type { RiseAnimation } from './building-animation';
-import { PersonParts, type TextBounds } from './world-sprites';
+import type { TextBounds } from './world-sprites';
+import type { OdinDoll } from './odin-figure';
 import type { Tinted } from './terrain-painter';
 import type { TileRegion } from './render-types';
 import type { WorldTree } from './world-tree';
+import type { WreathArt } from './world-wreath';
 import type { VolcanoLight } from './volcano-painter';
 import type { CloudMottle } from './cloud-mottle';
 import type { MistField } from './mist-bands';
+import { shadowState } from './cast-shadows';
 export const isoLayer = (): SceneNode => new SceneNode().transform(isoMatrix() as unknown as Matrix);
 export interface Visual {
+  /** What is shown: the rise while it goes up or comes down, the still of its last frame once it stands. */
   picture: AnimationNode;
+  rise: AnimationNode;
+  settled?: AnimationNode;
+  /** The scene it is drawn in and the list it is picked by, where the shown picture is swapped. */
+  holder?: SceneNode;
+  body?: PaintNode[];
   nestEggs?: ShapeNode[];
   layout: RiseAnimation;
   version: number;
@@ -37,23 +45,18 @@ export interface Sprite {
   row: number;
   seen: boolean;
 }
+/** Odin in the world; the tree children have their own sprites (world-sprouts.ts). */
 export interface Figure extends Sprite {
-  lookKey: string;
-  parts: PersonParts;
+  doll: OdinDoll;
   last: Point;
   stride: number;
   facing: number;
   striding: boolean;
-  /** Visible feet and progress of a newly arriving resident while their work continues in simulation. */
-  arrival?: { foot: Point; rising: boolean };
-  /** When the figure was last drawn, and the flinch spring a blow sets off. */
+  /** When the figure was last drawn. */
   shown?: number;
-  squish?: number;
-  squishSpeed?: number;
-  shownHealth?: number;
-  /** 0 standing, 1 flat on the ground: eased toward whichever the resident is. */
+  /** 0 standing, 1 flat on the ground: eased toward whichever he is. */
   lying?: number;
-  /** Laying a road at its front: the small steps that keep them there do not turn the figure. */
+  /** Digging a road at its front: the small steps that keep him there do not turn the figure. */
   laying?: boolean;
 }
 export interface Pool {
@@ -68,6 +71,8 @@ export interface Pool {
   hole?: PaintNode;
   tint?: PaintNode;
   glowAt: Matrix;
+  /** Whether it could be seen in the last frame's view; undefined before its first. */
+  seen?: boolean;
 }
 export const pool = (
   center: Point,
@@ -95,7 +100,6 @@ export interface GroundChunk {
 export interface FallingTree {
   paint: SceneNode;
   body: SceneNode;
-  dust: ShapeNode;
   pivot: Point;
   row: number;
   at: number;
@@ -112,6 +116,16 @@ export interface GrowingTree {
   at: number;
 }
 /** Native retained state. Browser/module ownership stays with the application. */
+/** A box of tiles, edges included. */
+export interface TileBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+/** Whether the tile at `x`, `y` is built: inside the renderer's region, or anywhere when it has none. */
+export const builds = (s: { region: TileBox | null }, x: number, y: number): boolean =>
+  !s.region || (x >= s.region.x0 && x <= s.region.x1 && y >= s.region.y0 && y <= s.region.y1);
 export class WorldRendererState {
   readonly adapter: WebCanvasAdapter;
   editorView = false;
@@ -119,11 +133,6 @@ export class WorldRendererState {
   root = new SceneNode();
   world = new SceneNode();
   ground = isoLayer();
-  /** Jormungandr's coils in the sea: over the water, under the coast and all that stands on land. */
-  serpent = new SceneNode();
-  /** The serpent over the veil of known sea, and its silhouette over a lightning flash. */
-  serpentLit = new SceneNode();
-  serpentShade = new SceneNode();
   /** Surface details that disappear under each strip of freshly tilled soil. */
   groundCover = new SceneNode();
   farmland = isoLayer();
@@ -132,11 +141,12 @@ export class WorldRendererState {
    */
   mist = isoLayer();
   roads = isoLayer();
+  /** What stands casts its shadow here: on the ground and the water, under every figure and trunk. */
+  shadows = new SceneNode();
+  castShadows = shadowState(this.shadows);
   lights = new SceneNode();
   roadLights = new SceneNode();
   objects = new SceneNode();
-  /** Silhouettes of units hidden behind trees and peaks, over every world object. */
-  ghosts = new SceneNode();
   effects = new SceneNode();
   overlay = new SceneNode();
   selection = new SceneNode();
@@ -178,7 +188,11 @@ export class WorldRendererState {
   /** What the standing tree's boughs were painted from. */
   boughGrowth = -1;
   worldTreeRow = -1;
+  /** The World Tree's boughs round the coasts: one holder a piece, built when first seen. */
+  wreath: WreathArt | null = null;
   fireRow = -1;
+  skullRow = -1;
+  skullPaint: Landmark = { key: -1n };
   worldTreePaint: Landmark = { key: -1n };
   volcanoPaint: Landmark = { key: -1n };
   volcanoLight: VolcanoLight | null = null;
@@ -251,6 +265,11 @@ export class WorldRendererState {
   sprouts = new Map<number, SproutSprite>();
   climateKey = -1;
   lastAnimate = -1;
+  /**
+   * The tiles whose scenery is built, or null for the whole map. A fixed view (the title) builds only what it can
+   * see: trees, peaks, buildings, gates, the wreath's pieces and the ground's ornaments outside are never made.
+   */
+  region: TileBox | null = null;
   revision = 0n;
   roadRevision = -1n;
   appearanceGeneration = 0n;
@@ -271,8 +290,6 @@ export class WorldRendererState {
   growingTrees: GrowingTree[] = [];
   treeCounts = new Uint8Array();
   renderedAt = 0;
-  /** Wall time for an altar arrival while the settlement clock is paused. */
-  arrivalSeconds?: number;
   seenTreeEvent = 0n;
   /** Keeps water and other ambient motion still; the app may set it from its own preference. */
   reducedMotion = false;
@@ -283,11 +300,11 @@ export class WorldRendererState {
     this.root.add(this.background).add(this.world).add(this.overcast).add(this.vignette);
     for (const layer of [
       this.ground,
-      this.serpent,
       this.groundCover,
       this.farmland,
       this.ornaments,
       this.roads,
+      this.shadows,
       this.prints,
       this.splashes,
       this.lights,
@@ -296,17 +313,14 @@ export class WorldRendererState {
       this.combatGround,
       this.selection,
       this.objects,
-      this.ghosts,
       this.effects,
       this.sunlight,
       this.clouds,
       this.darkness,
       this.warmth,
-      this.serpentLit,
       this.combat,
       this.mapName,
       this.storm,
-      this.serpentShade,
     ])
       this.world.add(layer);
     this.world.add(this.precipitation).add(this.overlay);

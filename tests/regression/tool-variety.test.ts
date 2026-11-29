@@ -8,19 +8,7 @@ import { Product, Resources, Structure } from '../../packages/engine/src/buildin
 import { point, type Point } from '../../packages/engine/src/geometry';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { TownState } from '../../packages/engine/src/town-state';
-import {
-  addInventory,
-  attackReach,
-  bareHandsRate,
-  carryBonus,
-  itemCatalog,
-  itemSpec,
-  stoneRate,
-  woodenRate,
-  workEfficiency,
-  workItem,
-} from '../../packages/engine/src/equipment';
-import { gearEffect } from '../../packages/engine/src/gear-stats';
+import { addInventory, attackReach, bareHandsRate, carryBonus, itemSpec, stoneRate, woodenRate, workEfficiency, workItem } from '../../packages/engine/src/equipment';
 import {
   burdenFrom,
   burdenPace,
@@ -29,11 +17,9 @@ import {
   carryLimit,
   stowCargo,
 } from '../../packages/engine/src/carried-resources';
-import { CropStage, fieldWork } from '../../packages/engine/src/farm-work';
 import { animalSpec } from '../../packages/engine/src/wildlife';
-import { StrikeKind, strikeOf } from '../../packages/engine/src/skill-catalog';
-import { recipeGroup, stationRecipes, type RecipeGroup } from '../../apps/web/src/native/craft-station-hud';
-import { levelVariant } from '../../packages/engine/src/craft-stations';
+import { StrikeKind, strikeOf } from '../../packages/engine/src/strike-kind';
+import { bear } from '../../packages/engine/src/sprout-gear';
 import * as mining from '../../packages/engine/src/mining';
 
 function fixture(size = 48) {
@@ -51,7 +37,7 @@ function fixture(size = 48) {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [];
   map.reveal(size / 2, size / 2, size * 2);
-  const town = new Town(map, size, false),
+  const town = new Town(map, size),
     camp = new Building(0, Structure.Camp, point(12, 12), 0, 0),
     bench = new Building(1, Structure.Workbench, point(9, 15), 0, 0);
   camp.village = bench.village = 0;
@@ -75,14 +61,8 @@ function fixture(size = 48) {
   town.orderStop([0]);
   return { town, p, camp, bench };
 }
-function hold(town: Town, p: Person, ids: readonly string[]): void {
-  for (const id of ids) {
-    expect(addInventory(p, id), id).toBe(true);
-    const slot = p.inventory.findIndex(
-      (s, i) => s?.item === id && !Object.values(p.equipment).includes(i + 1),
-    );
-    expect(town.equipItem(p.id, slot + 1), id).toBe(true);
-  }
+function hold(_town: Town, p: Person, ids: readonly string[]): void {
+  for (const id of ids) expect(bear(p, id, itemSpec(id)!.slots[0] ?? null), id).toBe(true);
 }
 const step = (town: Town, dt = 0.05) => {
   town.wildlifeDay = town.days;
@@ -149,55 +129,6 @@ function roadTime(tool: string | null): number {
   expect(road.built).toBe(1);
   return worked;
 }
-/** A farm, its hand and a 12-acre plot; `tilled` breaks it in beforehand. */
-function farmFixture(tool: string | null, tilled: boolean, summer: boolean) {
-  const { town, p } = fixture(64);
-  if (summer) {
-    town.days = TownState.daysPerMonth * 4;
-    town.editHour(9);
-    town.wildlifeDay = town.days;
-  }
-  const farm = new Building(town.nextId++, Structure.Farm, point(16, 12), 0, 0);
-  farm.village = 0;
-  town.placed.push(farm);
-  town.migrateSettlements();
-  p.position = point(15, 13);
-  p.job = farm.id;
-  p.autoMode = true;
-  farm.workers = 1;
-  hold(town, p, tools(tool));
-  expect(town.plantField([point(17.5, 13), point(21.5, 13), point(21.5, 16), point(17.5, 16)])).toBe(true);
-  const field = town.fields()[0];
-  if (tilled) field.tilled = 1;
-  return { town, p, farm, field };
-}
-/** Seconds of field work to break in the plot. */
-function tillTime(tool: string | null): number {
-  const { town, p, field } = farmFixture(tool, false, false);
-  let started = -1;
-  for (let i = 0; i < 20000 && field.tilled < 1; ++i) {
-    step(town);
-    if (started < 0 && p.workField === field.id && p.activity === Activity.Working && !p.moving())
-      started = town.clock();
-  }
-  expect(field.tilled).toBe(1);
-  return town.clock() - started;
-}
-/** Field work a farmhand puts toward the harvest per second at a tilled plot, over a minute. */
-function tendRate(tool: string | null, harvesting: boolean): number {
-  const { town, p, farm, field } = farmFixture(tool, true, false);
-  field.cropProgress = harvesting ? CropStage.Harvesting : CropStage.Sowing;
-  for (
-    let i = 0;
-    i < 4000 && !(p.workField === field.id && p.activity === Activity.Working && !p.moving());
-    ++i
-  )
-    step(town);
-  const before = farm.workedSeconds,
-    started = town.clock();
-  for (let i = 0; i < 1200; ++i) step(town);
-  return (farm.workedSeconds - before) / (town.clock() - started);
-}
 function report(name: string, rows: Record<string, number>) {
   console.log(
     name +
@@ -254,12 +185,6 @@ describe('a tool line reads wood, stone, iron', () => {
     expect(stone).toBeLessThan(wood * 0.9);
     expect(iron).toBeLessThan(stone * 0.95);
   });
-  it('breaks in a field', () => {
-    const [bare, wood, stone, iron] = [null, 'wooden-hoe', 'stone-hoe', 'hoe'].map(tillTime);
-    report('tilling s', { bare, wood, stone, iron });
-    expect(stone).toBeLessThan(wood * 0.9);
-    expect(iron).toBeLessThan(stone * 0.95);
-  });
 });
 
 describe('the shovel lays roads and breaks in fields', () => {
@@ -284,53 +209,8 @@ describe('the shovel lays roads and breaks in fields', () => {
     expect(workItem(p, 'construction')?.id).toBe('hammer');
     expect(workEfficiency(p, 'construction') / bareHandsRate).toBeCloseTo(1.75);
   });
-  it('breaks in a field at the same efficiency as a hoe of its make', () => {
-    const times = Object.fromEntries(
-      [null, 'wooden-hoe', 'wooden-shovel', 'hoe', 'shovel', 'hoe+wooden-shovel'].map((t) => [
-        t ?? 'bare',
-        tillTime(t),
-      ]),
-    );
-    report('tilling s', times);
-    expect(times['wooden-shovel']).toBeCloseTo(times['wooden-hoe'], 2);
-    expect(times.shovel).toBeCloseTo(times.hoe, 2);
-    expect(times['hoe+wooden-shovel']).toBeLessThanOrEqual(times.hoe + 0.2);
-  });
 });
 
-describe('the sickle tends the standing crop', () => {
-  it('speeds up harvest work and leaves sowing to the hoe', () => {
-    const harvest = Object.fromEntries(
-      [null, 'stone-hoe', 'hoe', 'flint-sickle', 'sickle', 'hoe+sickle'].map((t) => [
-        t ?? 'bare',
-        tendRate(t, true),
-      ]),
-    );
-    const sow = {
-      bare: tendRate(null, false),
-      sickle: tendRate('sickle', false),
-      hoe: tendRate('hoe', false),
-    };
-    report('harvest field work per s', harvest);
-    report('sow field work per s', sow);
-    expect(harvest['flint-sickle']).toBeCloseTo(harvest['stone-hoe'], 2);
-    expect(harvest.sickle).toBeGreaterThan(harvest['flint-sickle'] * 1.05);
-    expect(harvest['hoe+sickle']).toBeCloseTo(harvest.sickle, 2);
-    expect(sow.sickle).toBeCloseTo(sow.bare, 2);
-    expect(sow.hoe).toBeCloseTo(harvest.hoe, 2);
-  });
-  it('names the kinds of field work a farmhand’s tools count for', () => {
-    const { town, p, field } = farmFixture(null, false, true);
-    p.workField = field.id;
-    expect(fieldWork(town, p)).toEqual(['digging', 'farming']);
-    field.tilled = 1;
-    expect(fieldWork(town, p)).toEqual(['farming']);
-    field.cropProgress = CropStage.Watering;
-    expect(fieldWork(town, p)).toEqual(['watering']);
-    field.cropProgress = CropStage.Harvesting;
-    expect(fieldWork(town, p)).toEqual(['reaping', 'farming']);
-  });
-});
 
 describe('the hunting knife', () => {
   function hunt(knife: boolean, kind = AnimalKind.Cow) {
@@ -385,7 +265,8 @@ describe('the pack basket', () => {
     p.carriedProduct = Product.Wood;
     p.carrying = 8;
     expect(stowCargo(p)).toBe(true);
-    expect(town.unequipItem(p.id, 'accessory')).toBe(true);
+    // The basket set down.
+    p.equipment.accessory = -1;
     p.carriedProduct = Product.Wood;
     p.carrying = 3;
     expect(stowCargo(p)).toBe(false);
@@ -455,63 +336,5 @@ describe('the spear', () => {
     expect(wooden.behind).toBe(0);
     expect(wooden.target).toBeGreaterThan(bare.target);
     expect(spear.target).toBeGreaterThan(wooden.target);
-  });
-});
-
-describe('the station lists', () => {
-  it('lists one row a kind, the make the next order gives, and nothing that waits for a level', () => {
-    const { town, p, bench } = fixture(),
-      smith = new Building(town.nextId++, Structure.Weaponsmith, point(18, 12), 0, 0),
-      armorer = new Building(town.nextId++, Structure.Armorer, point(24, 18), 0, 0);
-    smith.village = armorer.village = 0;
-    town.placed.push(smith, armorer);
-    const ids = (station: Building, group: RecipeGroup) => stationRecipes(town, station).get(group)?.map((i) => i.id) ?? [];
-    // A first bench and smithy and a resident with nothing: the first make of each kind that level 1 opens.
-    p.level = 1;
-    expect([...stationRecipes(town, bench).keys()]).toEqual(['Tools', 'Gear']);
-    expect(ids(bench, 'Tools')).toEqual(['wooden-axe', 'wooden-pick', 'wooden-mallet', 'wooden-hoe', 'wooden-shovel']);
-    expect(ids(bench, 'Gear')).toEqual(['pack-basket']);
-    expect([...stationRecipes(town, smith).keys()]).toEqual(['Weapons', 'Shields', 'Armor', 'Gear']);
-    expect(ids(smith, 'Gear')).toEqual(['boots']);
-    expect(ids(smith, 'Weapons')).toEqual(['wooden-sword', 'wooden-club', 'bone-sword']);
-    for (const [i, kind] of [Structure.Watchtower, Structure.TrainingYard, Structure.MageTower].entries()) {
-      const school = new Building(town.nextId++, kind, point(28, 12 + 4 * i), 0, 0);
-      school.village = 0;
-      town.placed.push(school);
-    }
-    expect(ids(smith, 'Weapons')).toEqual(['wooden-sword', 'wooden-club', 'short-bow', 'wooden-spear', 'wooden-staff', 'bone-sword', 'bone-spear']);
-    expect(ids(smith, 'Shields')).toEqual(['shield', 'bone-shield']);
-    expect(ids(smith, 'Armor')).toEqual(['wooden-armor']);
-    // What is carried keeps its row until the station can better it; then the row is the next make.
-    addInventory(p, 'wooden-axe');
-    addInventory(p, 'wooden-sword');
-    expect(ids(bench, 'Tools')[0]).toBe('wooden-axe');
-    bench.variant = smith.variant = levelVariant(2);
-    expect(ids(bench, 'Tools')).toEqual(['stone-axe', 'wooden-pick', 'wooden-mallet', 'wooden-hoe', 'wooden-shovel', 'flint-sickle']);
-    expect(ids(bench, 'Gear')).toEqual(['hunting-knife', 'pack-basket']);
-    // The flint sword is for level 3: until then the row keeps the wooden one.
-    expect(ids(smith, 'Weapons')[0]).toBe('wooden-sword');
-    p.level = 3;
-    expect(ids(smith, 'Weapons')[0]).toBe('flint-sword');
-    // Iron comes one make at a time: the bench at its top still offers stone for a wooden axe.
-    bench.variant = smith.variant = levelVariant(3);
-    expect(ids(bench, 'Tools')).toEqual([
-      'stone-axe',
-      'wooden-pick',
-      'wooden-mallet',
-      'wooden-hoe',
-      'wooden-shovel',
-      'flint-sickle',
-      'watering-can',
-      'saw',
-    ]);
-    expect(ids(smith, 'Armor')).toEqual(['wooden-armor', 'helmet']);
-    // The armorer makes nothing now: old ones become smithies when a save loads.
-    expect([...stationRecipes(town, armorer).keys()]).toEqual([]);
-    for (const item of itemCatalog.filter((i) => i.workshop !== null)) {
-      expect(['Tools', 'Weapons', 'Shields', 'Armor', 'Gear', 'Materials']).toContain(recipeGroup(item));
-      expect(gearEffect(item), item.id).not.toBe('');
-      expect(item.seconds, item.id).toBeGreaterThan(0);
-    }
   });
 });

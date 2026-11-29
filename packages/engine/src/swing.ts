@@ -1,0 +1,165 @@
+// A blow is an act with phases, for Odin and every tree child (the user, 2026-11-29: "make the damage come when a
+// certain point of the actual attack animation comes (and only if the enemy is within striking range at that
+// moment). And make every attack animation play to the end. Otherwise, when a unit moves, it jitters back and
+// forth."). A swing starts only with its target within reach; from its start to its end the unit neither moves, turns
+// to another target nor starts another act; at its contact the blow lands if the target is then within reach, else it
+// misses; a bow or a staff looses its shot at the contact and the shot lands a flight later. Nothing here is saved:
+// a load ends every swing and every shot in flight.
+import { combatItem } from './equipment';
+import { distance, project, type Point } from './geometry';
+import { isOdin } from './odin-identity';
+import type { Monster, Person } from './person';
+import type { TownState } from './town-state';
+
+export interface Swing {
+  /** Clock times of its start, its contact and its end. */
+  start: number;
+  contact: number;
+  end: number;
+  /** The creature it is aimed at, or -1. */
+  foe: number;
+  /** The hostile place whose structure it strikes, or -1. */
+  gate: number;
+  /** A shot: loosed at the contact, it lands a flight later. */
+  ranged: boolean;
+  /** Undecided until the contact; then whether it landed (or was loosed). */
+  landed: boolean | null;
+}
+/** A shot in flight from its loose to the moment it lands. */
+export interface Shot {
+  shooter: Person;
+  foe: number;
+  from: Point;
+  loosed: number;
+  lands: number;
+}
+interface Tally {
+  hits: number;
+  whiffs: number;
+  cut: number;
+}
+export const swingRules = {
+  /** Seconds between the starts of two blows, as between two blows before; a swing never lasts longer. */
+  interval: 1,
+  /** Tiles beyond its reach at which a target still takes the blow at its contact: the fight's own margin
+   * (`noticeRules.margin` in `fight-reach.ts`, which this module does not import: it sits low in the engine's imports). */
+  margin: 0.25,
+  /** The world ticks this many times a second: a contact falls on a tick, so the blow lands on its drawn contact. */
+  tick: 60,
+  /** Odin's spear thrust: short, so the player's walk waits for it no longer than a breath. */
+  odin: { length: 0.45, contact: 0.55 },
+  /** Bare hands: a quick cut. */
+  bare: { length: 0.45, contact: 0.58 },
+  /**
+   * Each held shape's swing, in seconds, and the share of it at which it lands: the authored contact key of the
+   * clip it plays (`sprout-metadata.json`: cut 0.58, axe 0.62, thrust 0.48, maul 0.67, bow 0.63, pick 0.61, hammer
+   * 0.56; a staff casts with the thrust's timing). The longest is the maul's 0.65 s.
+   */
+  shapes: {
+    sword: { length: 0.5, contact: 0.58 },
+    knife: { length: 0.45, contact: 0.58 },
+    sickle: { length: 0.45, contact: 0.58 },
+    saw: { length: 0.5, contact: 0.58 },
+    axe: { length: 0.55, contact: 0.62 },
+    spear: { length: 0.5, contact: 0.48 },
+    mace: { length: 0.65, contact: 0.67 },
+    bow: { length: 0.6, contact: 0.63 },
+    staff: { length: 0.55, contact: 0.48 },
+    pickaxe: { length: 0.55, contact: 0.61 },
+    hammer: { length: 0.5, contact: 0.56 },
+    shovel: { length: 0.5, contact: 0.56 },
+    hoe: { length: 0.5, contact: 0.56 },
+  } as Record<string, { length: number; contact: number }>,
+  /** A shot flies this many pixels a second over the drawn ground, and never shorter or longer than these. */
+  shotSpeed: 340,
+  shotShortest: 0.22,
+  shotLongest: 0.7,
+};
+/** How long `p`'s swing lasts and where in it the blow lands, by what it holds. */
+export function swingShape(p: Person): { length: number; contact: number } {
+  if (isOdin(p)) return swingRules.odin;
+  const visual = combatItem(p)?.visual;
+  return (visual && swingRules.shapes[visual]) || swingRules.bare;
+}
+const ticked = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
+const shots = new WeakMap<TownState, Shot[]>();
+const tallies = new WeakMap<TownState, Tally>();
+/** The shots in flight, for the picture. */
+export const shotsInFlight = (town: TownState): readonly Shot[] => shots.get(town) ?? [];
+/** How many swings landed, missed and were cut since the town was made; for the studies. */
+export function swingTally(town: TownState): Tally {
+  let tally = tallies.get(town);
+  if (!tally) tallies.set(town, (tally = { hits: 0, whiffs: 0, cut: 0 }));
+  return tally;
+}
+/** `p` is in the middle of a swing. */
+export const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
+/** Starts a swing at a creature or at a hostile place's structure; the caller has checked the target is within reach. */
+export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number }, ranged: boolean): void {
+  const shape = swingShape(p),
+    length = Math.min(shape.length, swingRules.interval),
+    start = town.time;
+  p.swing = {
+    start,
+    contact: start + ticked(length * shape.contact),
+    end: start + ticked(length),
+    foe: at.foe?.id ?? -1,
+    gate: at.gate ?? -1,
+    ranged,
+    landed: null,
+  };
+  p.ready = start + swingRules.interval;
+}
+/** Seconds a shot flies from `from` to `to`: its way over the drawn ground at the shot's pace. */
+export function shotFlight(from: Point, to: Point): number {
+  const a = project(from.x, from.y),
+    b = project(to.x, to.y);
+  return Math.min(swingRules.shotLongest, Math.max(swingRules.shotShortest, Math.hypot(b.x - a.x, b.y - a.y) / swingRules.shotSpeed));
+}
+export interface SwingTown extends TownState {
+  creatureTarget(id: number): Monster | null;
+  strike(p: Person, foe: Monster, from?: Point): void;
+}
+/**
+ * Plays `p`'s swing on: at its contact the blow lands or misses (`land`), at its end the unit is free again. True
+ * while the swing lasts: the caller then leaves the unit be for this tick (no step, no turn, no other act).
+ */
+export function stepSwing(town: SwingTown, p: Person, land: (p: Person, swing: Swing) => boolean): boolean {
+  const s = p.swing;
+  if (!s || town.time >= s.end - 1e-6 && s.landed !== null) return false;
+  if (p.health <= 0 || p.downedAt >= 0 || p.inside) {
+    if (s.landed === null) ++swingTally(town).cut;
+    p.swing = null;
+    return false;
+  }
+  if (s.landed === null && town.time >= s.contact - 1e-6) {
+    s.landed = land(p, s);
+    ++swingTally(town)[s.landed ? 'hits' : 'whiffs'];
+  }
+  return town.time < s.end - 1e-6;
+}
+/** Whether a creature can still take a blow from `p` at the contact: alive, out, and within reach and the margin. */
+export function withinBlow(p: Person, foe: Monster | null, reach: number): foe is Monster {
+  return !!foe && foe.health > 0 && !foe.insideLair && distance(p.position, foe.position) <= reach + swingRules.margin;
+}
+/** Looses `p`'s shot at `foe`: it lands a flight later. */
+export function looseShot(town: TownState, p: Person, foe: Monster): void {
+  let list = shots.get(town);
+  if (!list) shots.set(town, (list = []));
+  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, loosed: town.time, lands: town.time + ticked(shotFlight(p.position, foe.position)) });
+}
+/** Lands the shots whose flight is over: on their mark wherever it now stands, while it lives and is out. */
+export function landShots(town: SwingTown): void {
+  const list = shots.get(town);
+  if (!list?.length) return;
+  let kept = 0;
+  for (const shot of list) {
+    if (town.time < shot.lands - 1e-6) {
+      list[kept++] = shot;
+      continue;
+    }
+    const foe = town.creatureTarget(shot.foe);
+    if (foe && foe.health > 0 && !foe.insideLair) town.strike(shot.shooter, foe, shot.from);
+  }
+  list.length = kept;
+}

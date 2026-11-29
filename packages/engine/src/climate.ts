@@ -113,6 +113,12 @@ export class Sky {
     this.span = f(this.timer + swellDays);
     this.climate.wind = windOf(weather, intensity);
   }
+  /** Shows this weather as it is given, for a world that stands still (the title's scene); nothing else changes. */
+  pose(weather: Weather, intensity: number, wind: number): void {
+    this.climate.weather = weather;
+    this.climate.intensity = f(clamp(intensity, 0, 1));
+    this.climate.wind = f(clamp(wind, 0, 1));
+  }
   advance(seconds: number, secondsPerDay: number, year: number, day: number): void {
     year = f(year);
     day = f(day);

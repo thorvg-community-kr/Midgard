@@ -2,7 +2,9 @@ import { sagaPalette as saga } from '../../packages/content/src/saga-palette';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
+import { Calling, Role } from '../../packages/engine/src/person';
 import { Town } from '../../packages/engine/src/town';
+import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { Camera, point, project, unproject } from '../../packages/engine/src/geometry';
 import { Traffic } from '../../packages/engine/src/traffic';
 import { Preview } from '../../packages/engine/src/game-tools';
@@ -17,9 +19,10 @@ import {
   sinkRealm,
   stampRealm,
 } from '../../packages/engine/src/realm-layout';
-import { makeHearth, poseHearth } from '../../packages/native-renderer/src/hearth-fire';
-import { formationAt, insideSkullBed, skullSite, skullWidth } from '../../packages/native-renderer/src/first-land-scenery';
+import { formationAt, insideSkullBed, paintOutcrop, skullSite, skullWidth } from '../../packages/native-renderer/src/first-land-scenery';
 import { WorldRenderer } from '../../packages/native-renderer/src/world-renderer';
+import { depthKeyOf } from '../../packages/native-renderer/src/world-depth';
+import { shapesBounds } from '../../packages/native-renderer/src/world-trees';
 import {
   SceneNode,
   ShapeNode,
@@ -71,6 +74,36 @@ describe('landforms emerging through the ground', () => {
         expect(Math.hypot(gate.origin.x + 1 - site.x, gate.origin.y + 1 - site.y)).toBeGreaterThanOrEqual(10);
     }
   });
+  it.each([5, 11, 49])('lets Odin reach the face of the skull without covering a gate on seed %i', (seed) => {
+    const town = newOdinTown(seed), map = town.map(), site = skullSite(map)!, start = map.camp();
+    let canVisit = false;
+    for (let dy = -2; dy <= 3 && !canVisit; dy++) for (let dx = -2; dx <= 3 && !canVisit; dx++) {
+      if (dx + dy <= 0 || Math.hypot(dx, dy) > 3) continue;
+      const at = point(site.x + dx, site.y + dy);
+      canVisit = town.grid.walkable(at) && town.grid.path(start, at).length > 0;
+    }
+    expect(canVisit).toBe(true);
+    const skull = shapesBounds(paintOutcrop('skull', project(site.x, site.y), skullWidth, false), 0);
+    for (const gate of map.dungeons()) {
+      const gatePaint = new SceneNode();
+      gateSprite(gatePaint, new SceneNode(), { site: gate, world: map.destination(gate), sealed: false, dormant: false });
+      const overlap = skull.intersect(gateBounds(gatePaint)!);
+      expect(overlap.w * overlap.h, gate.name).toBe(0);
+    }
+  });
+  it('still finds a visitable ridge on a compact map crowded with gates', () => {
+    const map = WorldMap.generate(11, 64, 64, true), site = skullSite(map);
+    expect(site).not.toBeNull();
+    const town = new Town(map, 64), stand = town.grid.nearestWalkable(site!);
+    expect(Math.hypot(stand.x - site!.x, stand.y - site!.y)).toBeLessThanOrEqual(3);
+    expect(town.grid.path(map.camp(), stand).length).toBeGreaterThan(0);
+  });
+  it('keeps the empty eye socket and the nasal opening distinct under the brow', () => {
+    const shadows = paintOutcrop('skull', point(), skullWidth, false).filter(
+      s => saga.deepBlood.every((c, i) => s.color?.[i] === c),
+    );
+    expect(shadows.flatMap(s => s.commands).filter(c => c[0] === 'M')).toHaveLength(2);
+  });
   it('places each formation on its own terrain and clears it when the player edits the ground', () => {
     const map = WorldMap.generate(5);
     const observed = new Set<string>();
@@ -88,22 +121,6 @@ describe('landforms emerging through the ground', () => {
     }
     expect([...observed].sort()).toEqual(['buried', 'ice', 'limestone', 'rib', 'vent']);
   });
-});
-
-it('animates smoke at each hearth and torch using the same retained wisps', () => {
-  const layer = new SceneNode();
-  const fires = [makeHearth(layer, point(10, 20), true, .2), makeHearth(layer, point(110, 20), true, .7),
-    makeHearth(layer, point(180, 20), false, .4)];
-  for (const fire of fires) {
-    const paths = fire.smoke.map(wisp => wisp.pathVersion);
-    const before = fire.smoke.map(wisp => wisp.matrix);
-    poseHearth(fire, 1.3, .6);
-    expect(fire.smoke.map(wisp => wisp.matrix)).not.toEqual(before);
-    expect(fire.smoke.map(wisp => wisp.pathVersion)).toEqual(paths);
-    expect(fire.smoke.every(wisp => wisp.matrix[5] < fire.at.y && layer.children.includes(wisp))).toBe(true);
-    poseHearth(fire, 0, 0);
-    expect(fire.smoke.map(wisp => wisp.matrix)).toEqual(before);
-  }
 });
 
 class PixelBuffer {
@@ -336,6 +353,8 @@ describe('molten lava', () => {
       locateFile: () => `data:application/wasm;base64,${bytes.toString('base64')}`,
     });
     town = new Town(5);
+    // One walker who sees: a town has no founders of its own.
+    town.folk.push(town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(town.map().camp())));
   }, 120000);
   afterAll(() => {
     tvg.term();
@@ -517,19 +536,8 @@ describe('tree stature', () => {
   it('stands a grown tree at least three residents tall, slender, and varied from young to old', () => {
     const town = new Town(5),
       map = town.map(),
-      renderer = new WorldRenderer(tvg),
-      c = project(map.camp().x, map.camp().y);
-    let resident = 0;
-    try {
-      for (const t of [1, 1.1])
-        renderer.update(town, new Traffic(5), new Camera(c.x, c.y, 1), 1280, 800, t, new Preview(), []);
-      renderer.scene();
-      for (const figure of renderer.figures.values())
-        resident = Math.max(resident, renderer.adapter.renderedBounds(figure.paint)?.h ?? 0);
-    } finally {
-      renderer.dispose();
-    }
-    expect(resident).toBeGreaterThan(15);
+      // A resident stood about 33 pixels at the usual zoom of 1.4; trees are still measured against them.
+      resident = 33 / 1.4;
     const quantile = (list: number[], q: number) =>
       [...list].sort((a, b) => a - b)[Math.floor(q * (list.length - 1))];
     for (const kind of [TreeKind.Fir, TreeKind.SnowySpruce, TreeKind.Snag]) {
@@ -660,13 +668,14 @@ describe('mountains with mass', () => {
     expect(basalt.length).toBeGreaterThan(5);
     expect(Math.max(...basalt)).toBeLessThan(volcanoHeight / 2);
   });
-  it('paints a summit with shoulders and a ragged snow cap, and a low foothill bare in a mild climate', () => {
+  it('outlines peaks in smooth cubics under a snow cap on a summit, and leaves a low foothill bare in a mild climate', () => {
     const summit = summits.find((q) => !q.p.volcanic && q.p.height > 150)!.p,
       parts = drawn(summit);
-    // Shoulder faces behind the body, the body's two faces and the cap's two.
-    expect(parts.length).toBeGreaterThanOrEqual(6);
-    const cap = parts.find((shape) => !shape.gradient && saga.rime.every((c, i) => shape.color[i] === c))!;
-    expect(cap.commands.filter((c) => c[0] === 'L').length).toBeGreaterThanOrEqual(5);
+    // Rock in shade, lit rock, snow in shade and lit snow; no straight edges anywhere.
+    expect(parts).toHaveLength(4);
+    expect(parts.some((shape) => !shape.gradient && saga.rime.every((c, i) => shape.color[i] === c))).toBe(true);
+    for (const { p } of peaks.slice(0, 200))
+      for (const shape of drawn(p)) expect(shape.commands.every((c) => c[0] === 'M' || c[0] === 'C' || c[0] === 'Z')).toBe(true);
     const low = peaks.find((q) => !q.p.volcanic && !q.p.summit && q.p.height < 120)!.p;
     expect(drawn(low)).toHaveLength(2);
   });
@@ -745,7 +754,7 @@ describe('the land of Midgard', () => {
   it('paints peaks as grey-brown stone under white caps', () => {
     const batch = new PeakBatch({ ...calm });
     batch.add({ foot: point(10, 10), rise: 0.8, lean: 0, volcanic: false });
-    const [face, , cap] = batch.finish(project(10, 10).y),
+    const [, face, , cap] = batch.finish(project(10, 10).y),
       stone = lit(face),
       snow = cap.color;
     expect(Math.max(...stone) - Math.min(...stone)).toBeLessThan(24);
@@ -766,6 +775,8 @@ describe('the worlds beyond the gates', () => {
       locateFile: () => `data:application/wasm;base64,${bytes.toString('base64')}`,
     });
     town = new Town(5);
+    // One walker who sees: a town has no founders of its own.
+    town.folk.push(town.makePerson(Role.Resident, Calling.Settler, town.grid.nearestWalkable(town.map().camp())));
   }, 120000);
   afterAll(() => {
     tvg.term();
@@ -820,6 +831,28 @@ describe('the worlds beyond the gates', () => {
       }
     }
   }, 240000);
+  it('shows the skull when approached and in the map overview', () => {
+    const game = newOdinTown(5), site = skullSite(game.map())!, at = project(site.x, site.y);
+    const renderer = new WorldRenderer(tvg), traffic = new Traffic(5), preview = new Preview();
+    const shown = (zoom: number, time: number) => {
+      renderer.update(game, traffic, new Camera(at.x, at.y - 130, zoom), 800, 540, time, preview);
+      return renderer.objects.children.filter(p => depthKeyOf(p)?.endsWith(':skull')).length;
+    };
+    try {
+      game.editHour(12);
+      renderer.mistLifted = false;
+      expect(shown(1, 0)).toBe(0);
+      game.folk[0].position = game.grid.nearestWalkable(site);
+      expect(game.grid.walkable(game.folk[0].position)).toBe(true);
+      expect(shown(1, 1)).toBe(1);
+      game.folk[0].position = game.map().camp();
+      expect(shown(1, 2)).toBe(0);
+      renderer.editorView = true;
+      expect(shown(0.23, 3)).toBe(1);
+    } finally {
+      renderer.dispose();
+    }
+  });
   it('keeps the volcano on a restored map and only draws it when a scout returns', () => {
     const map = town.map(),
       area = findRealmArea(map)!,

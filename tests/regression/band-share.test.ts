@@ -57,7 +57,7 @@ describe('the share of the tree children that follows Odin', () => {
     advance(town, 1);
     expect(town.band.members.length).toBe(1);
   });
-  it('takes the best armed first, then the bare-handed, those with a work tool last', () => {
+  it('takes the best armed first, then the nearest of the rest', () => {
     // Nearest to farthest: axe, axe, bare, bare, wooden spear, wooden spear, iron sword, iron sword.
     const { town, units } = shore([worker, worker, breaker, breaker, thrower, thrower, guard, guard]);
     advance(town, 1);
@@ -65,11 +65,12 @@ describe('the share of the tree children that follows Odin', () => {
     expect(following(town, units)).toEqual([4, 5, 6, 7]);
     setShare(town, 0.25);
     expect(following(town, units)).toEqual([6, 7]);
-    // Up from a quarter: the spears come before the bare hands, though they stand farther off.
+    // Up from a quarter: the spears come before the unarmed, though they stand farther off; of the unarmed the
+    // nearest come first, whatever tool they hold.
     setShare(town, 0.5);
     expect(following(town, units)).toEqual([4, 5, 6, 7]);
     setShare(town, 0.75);
-    expect(following(town, units)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(following(town, units)).toEqual([0, 1, 4, 5, 6, 7]);
     setShare(town, 1);
     expect(following(town, units)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     setShare(town, 0);
@@ -104,6 +105,7 @@ describe('the share of the tree children that follows Odin', () => {
     expect(following(town, units)).toEqual([2, 3]);
     expect(units[2].ordered && units[2].task === Activity.Moving).toBe(true);
     expect(units[0].autoMode && !units[0].ordered).toBe(true);
+    // Before the player has played Odin the band stands round him: the drafted come to him.
     advance(town, 8);
     for (const i of [2, 3]) expect(Math.hypot(units[i].position.x - odin.position.x, units[i].position.y - odin.position.y)).toBeLessThan(2.5);
     setShare(town, 0);

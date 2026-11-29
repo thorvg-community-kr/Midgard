@@ -31,10 +31,16 @@ export class Band {
   movedAt = -Infinity;
   /** True while the crowd trails Odin; false while it stands bunched round him. */
   streaming = false;
+  /** Where the player began to walk Odin, while he walks him; the band comes once he is a tile from it. */
+  ledFrom: Point | null = null;
+  /** The player walks Odin past that tile: every follower has been called from whatever it did. */
+  leading = false;
   /** The order of the trailing crowd, nearest Odin first: kept while he walks. */
   column: number[] = [];
   /** Each member's own place, by id. */
   places = new Map<number, Point>();
+  /** When the places were last laid out. */
+  laidAt = -Infinity;
   /** When a member cut off from the way may next look for a way of their own. */
   searchAt = new Map<number, number>();
   private known: number[] | null = null;
@@ -54,7 +60,7 @@ export class Band {
   }
 }
 /** A follower left behind runs, up to this many times their pace, so the crowd keeps up with Odin. */
-const hurry = 2.2;
+export const hurry = 2.2;
 /** How much faster than their pace a follower walks who is behind their place in the crowd. */
 export function followerHurry(band: Band, p: Person): number {
   if (!p.ordered || p.task !== Activity.Moving || p.activity !== Activity.Moving || !band.follows(p.id)) return 1;

@@ -1,112 +1,156 @@
-// The tree children in the world: one pooled figure each, dressed from its equipment and posed from what the
-// engine says it does, hidden and unposed off screen, and a little puff where one was struck down.
+// The tree children in the world: one pooled figure each, dressed from its own seed and its equipment, posed from
+// skeletal keys by what the engine says it does (timed to the engine's contact moments), hidden and unposed
+// off screen, and a little puff where one was struck down.
+import { Product } from '../../engine/src/building-catalog';
+import { CombatCue, type CombatEvent } from '../../engine/src/combat-events';
 import { Activity, TreeWorkKind, type Hit, type Person, type TreeWorkEvent } from '../../engine/src/person';
-import { project, tileHalfWidth, type Point } from '../../engine/src/geometry';
+import { point, project, type Point } from '../../engine/src/geometry';
+import { hash01 } from '../../engine/src/numeric';
 import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../../engine/src/equipment';
 import type { Town } from '../../engine/src/town';
 import { sproutStyle } from '../../engine/src/sprouts';
-import { callReached } from '../../engine/src/odin-skills';
+import { unitTypeOf } from '../../engine/src/unit-types';
 import { treePosition } from '../../engine/src/world-map';
 import * as mining from '../../engine/src/mining';
-import { harvestDuration, harvestSwingPeriod, harvestTiming, hammerTiming, workElapsed } from '../../engine/src/work-timing';
+import {
+  harvestDuration,
+  harvestSwingPeriod,
+  harvestTiming,
+  hammerTiming,
+  workElapsed,
+} from '../../engine/src/work-timing';
 import type { Rect } from '../../native-ui/src/types';
-import { strikePhase } from './action-motion';
+import { sproutGone } from './crowd-blows';
+import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
 import type { SceneNode } from './paint';
 import { registerPick, type PickSource } from './world-pick-registry';
-import { registerDepth, cullAround, standingRow } from './world-depth';
+import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
 import type { WorldRendererState } from './world-renderer-state';
+import { facingRules, newFacing, walkerFacing, wayAlong, type Facing } from './figure-facing';
+import { followerHurry } from '../../engine/src/odin-band-state';
+/** When a walk turns into a run and back: its speed against its walking pace on the ground, and the smoothing. */
+const paceRules = { run: 1.3, walk: 1.12, smooth: 0.15 };
 import {
-  SproutFigure, SproutPuff, bracePose, carryPose, cheerPose, hopPose, hopSeconds, idlePose, momentSeconds, restingPose, sproutAim,
-  sproutHeight, sproutItem, sproutLookKey, sproutMake, sproutStyles, sproutUse, stridePose, struckPose, swingPose, takePose,
-  type SproutLook, type SproutMake, type SproutPose,
-} from './sprout-figure';
+  sproutChoices,
+  crowdSize,
+  sproutViewCutHeld,
+  sproutHeight,
+  sproutItem,
+  sproutLookKey,
+  sproutMake,
+  sproutUse,
+  type SproutDetail,
+  type SproutLook,
+  type SproutMake,
+  type SproutUse,
+} from './sprout-appearance';
+import { changeBlend, copyPose, cueTo, hopSeconds, mixPose, momentBlend, momentSeconds, newPose, sampleClip, type SproutPose } from './sprout-skeleton';
+import { ModularSproutFigure } from './sprout-modular-figure';
 
+/** How far a tree child's drawing can reach round its foot: a weapon raised overhead, the hop, a spear held out. */
+const sproutReach: Reach = { half: 18, above: sproutHeight * 2 + 4, below: 6 };
 /** The making, from the instant the tree gives way: the little people come down to the ground, stand up, and hop. */
 export const makingTiming = { down: 0.42, stand: 0.2, hop: hopSeconds };
 export interface SproutSprite {
-  figure: SproutFigure;
+  figure: ModularSproutFigure;
   paint: SceneNode;
   row: number;
   seen: boolean;
-  /** What it wears: the style of its tree, headgear, armour and the shield on its arm. */
   look: string;
   wears: SproutLook;
+  calling: Person['calling'];
   /** The items in the head, body and offhand slots when the look was read. */
   worn: (string | undefined)[];
-  style: string;
   at: Point;
-  facing: number;
+  facing: Facing;
+  /** Steps walked, two to a cycle of the walk. */
   stride: number;
+  /** Its speed of late (tiles a second, smoothed), when it was last measured, and whether it runs. */
+  pace: number;
+  paceAt: number;
+  running: boolean;
   pose: SproutPose;
+  /** The clip it was in, and the pose it left, for an easing into the next. */
+  clip: string;
+  from: SproutPose;
+  changedAt: number;
   depthKey: string;
   pick: PickSource;
-  /** Whether it was drawn last frame, and the last clock it was seen hurt or fighting. */
   shown: boolean;
-  health: number;
-  troubleAt: number;
-  /** The making it came from: when the tree gave way and where the tree stood, in world pixels. */
+  easeSpan: number;
+  resting: string;
   wakeAt: number;
   wakeFrom: Point;
-}
-interface Puff {
-  puff: SproutPuff;
-  row: number;
-  at: number;
+  /** The blow whose stroke holds its facing. */
+  swing: number;
 }
 interface SproutState {
   town: Town;
   frame: number;
-  /** Figures waiting to be worn again, by look. */
-  pool: Map<string, SproutFigure[]>;
-  puffs: Puff[];
+  pool: Map<string, ModularSproutFigure[]>;
 }
 const states = new WeakMap<WorldRendererState, SproutState>();
+/** The cut the view's figures were last drawn at, held across the line between two cuts while a zoom rests near it. */
+const viewCuts = new WeakMap<WorldRendererState, SproutDetail>();
+function heldCut(s: WorldRendererState): SproutDetail {
+  const cut = sproutViewCutHeld(s.view.zoom, s.sprouts.size, viewCuts.get(s) ?? null);
+  viewCuts.set(s, cut);
+  return cut;
+}
 function stateOf(s: WorldRendererState, town: Town): SproutState {
   let state = states.get(s);
   if (!state || state.town !== town) {
-    state = { town, frame: 0, pool: new Map(), puffs: [] };
+    state = { town, frame: 0, pool: new Map() };
     states.set(s, state);
   }
   return state;
 }
-/** How many tree children are drawn now, and how many figures wait in the pool. */
-export function sproutWork(s: Pick<WorldRendererState, 'sprouts'>): { drawn: number; pooled: number } {
-  let drawn = 0;
-  for (const sprite of s.sprouts?.values() ?? []) if (sprite.shown) drawn++;
-  return { drawn, pooled: [...(states.get(s as WorldRendererState)?.pool.values() ?? [])].reduce((sum, list) => sum + list.length, 0) };
-}
-/** The style of the tree a tree child came from, in the engine's order: green fir, russet fir, snow tree, dead snag. */
-const styleOf = (person: Person): string => sproutStyles[sproutStyle(person)] ?? sproutStyles[0];
 const makeOf = (item: ItemSpec): SproutMake => sproutMake(item.tier || 1);
-const worn = (person: Person, slot: 'head' | 'body' | 'offhand'): string | undefined => person.inventory[person.equipment[slot] - 1]?.item;
-/** Above this many tree children the cheapest cut is drawn and walkers are posed on fewer frames. */
-const crowdSize = 40;
+const worn = (person: Person, slot: 'head' | 'body' | 'offhand'): string | undefined =>
+  person.inventory[person.equipment[slot] - 1]?.item;
+/** A choice of `count` made once for a person from the world's seed: nothing is saved. */
+const chosen = (seed: number, person: Person, salt: number, count: number): number =>
+  Math.min(count - 1, Math.floor(hash01(seed, person.id, 0x5eed, salt) * count));
 /**
- * What a tree child wears, read from its equipment as the engine hands it out (`odin-stock.ts`): what is on its
- * head, the armour on its body, the shield on its arm. A tree child has no level, so nothing it holds is hidden.
+ * The id and world seed select a person. The tree dyes the cloth, and its own equipment supplies the gear.
  */
-export function sproutLook(person: Person): SproutLook {
+export function sproutLook(person: Person, seed: number): SproutLook {
   const head = equippedItem(person, 'head'),
     body = equippedItem(person, 'body'),
     offhand = equippedItem(person, 'offhand');
   return {
-    style: styleOf(person),
+    tree: sproutStyle(person) % sproutChoices.tree,
+    person: chosen(seed, person, 3, sproutChoices.people),
+    type: unitTypeOf(person),
     // Iron and better is the domed helmet; anything softer the cap.
-    head: head ? { part: head.material === 'iron' || head.material === 'embersteel' ? 'helmet' : 'cap', make: makeOf(head) } : null,
-    // A robe is cloth: only armour shows over the tunic.
+    head: head
+      ? {
+          part: head.material === 'iron' || head.material === 'embersteel' ? 'helmet' : 'cap',
+          make: makeOf(head),
+        }
+      : null,
+    // A robe is cloth: only armour shows over the garment.
     mail: body && body.id !== 'robe' ? makeOf(body) : null,
     shield: isShield(offhand) ? makeOf(offhand!) : null,
   };
 }
 /** Whether it walks with gathered goods on its back. */
-export const sproutLoaded = (person: Person): boolean => person.carrying > 0 && person.activity !== Activity.Collecting;
+export const sproutLoaded = (person: Person): boolean =>
+  person.carrying > 0 && person.activity !== Activity.Collecting;
 /**
  * What is in its hand now, as an item of the engine: the tool of the work it does, the weapon it fights with, else
- * what the engine says is in its hand (`heldInHand`: the weapon, else the tool, which the hand-out puts in the
- * weapon and first tool slots). Bare hands hold nothing.
+ * what the engine says is in its hand (`heldInHand`: the weapon, else the tool). Bare hands hold nothing.
  */
-export function sproutHand(person: Person, work: 'woodcutting' | 'mining' | 'construction' | null, fighting: boolean): ItemSpec | null {
-  const held = work ? workItem(person, work) : fighting ? combatItem(person) : (equippedItem(person, 'weapon') ?? equippedItem(person, 'tool1'));
+export function sproutHand(
+  person: Person,
+  work: 'woodcutting' | 'mining' | 'construction' | null,
+  fighting: boolean,
+): ItemSpec | null {
+  const held = work
+    ? workItem(person, work)
+    : fighting
+      ? combatItem(person)
+      : (equippedItem(person, 'weapon') ?? equippedItem(person, 'tool1'));
   return held?.visual ? held : null;
 }
 function wakeFor(town: Town, at: Point): TreeWorkEvent | undefined {
@@ -128,6 +172,27 @@ function wakeFor(town: Town, at: Point): TreeWorkEvent | undefined {
   }
   return best;
 }
+
+/** The clip for a use at work or in a fight. */
+const clipOf: Record<SproutUse, string> = {
+  axe: 'axe',
+  pick: 'pick',
+  hammer: 'hammer',
+  club: 'maul',
+  cut: 'cut',
+  thrust: 'thrust',
+  shoot: 'bow',
+  cast: 'cast',
+  dig: 'dig',
+  maul: 'maul',
+};
+/** The share of the hand-over at which the item is in the child's hand (Codex's `offer-share` key). */
+const takeShare = 0.4;
+/** Seconds of the easing from one clip into the next. */
+const ease = 0.14;
+const nextPose = newPose(),
+  moment = newPose();
+
 /** Starts the frame: every sprite is unseen until its person is met again. */
 export function beginSprouts(s: WorldRendererState): void {
   for (const sprite of s.sprouts.values()) sprite.seen = false;
@@ -149,16 +214,14 @@ export function moveSprout(
   if (person.health <= 0 || person.downedAt >= 0) return;
   const state = stateOf(s, town);
   let sprite = s.sprouts.get(person.id);
-  // What it wears is read again only when one of the three slots holds something else.
   const head = worn(person, 'head'),
     body = worn(person, 'body'),
     offhand = worn(person, 'offhand'),
-    same = sprite && sprite.worn[0] === head && sprite.worn[1] === body && sprite.worn[2] === offhand,
-    look = same ? sprite!.wears : sproutLook(person),
+    same = sprite && sprite.calling === person.calling &&
+      sprite.worn[0] === head && sprite.worn[1] === body && sprite.worn[2] === offhand,
+    look = same ? sprite!.wears : sproutLook(person, town.map().seed()),
     lookKey = same ? sprite!.look : sproutLookKey(look),
-    // Up close every traced ink; from a little above the usual zoom outward the cheaper cut, and the cheapest
-    // when many are about or the view is wide.
-    detail = s.view.zoom > 2 ? 'fine' : s.view.zoom < 1 || s.sprouts.size > crowdSize ? 'crowd' : 'coarse',
+    detail: SproutDetail = heldCut(s),
     now = town.clock(),
     foot = person.position;
   if (sprite && sprite.look !== lookKey) {
@@ -166,18 +229,46 @@ export function moveSprout(
     sprite = undefined;
   }
   if (!sprite) {
-    const figure = state.pool.get(lookKey)?.pop() ?? new SproutFigure(look, detail),
+    const figure = state.pool.get(lookKey)?.pop() ?? new ModularSproutFigure(look, detail),
       wake = wakeFor(town, foot),
       width = town.map().width(),
-      from = wake ? treePosition(town.map(), wake.cell % width, Math.floor(wake.cell / width), wake.index) : foot;
+      from = wake
+        ? treePosition(town.map(), wake.cell % width, Math.floor(wake.cell / width), wake.index)
+        : foot;
     sprite = {
-      figure, paint: figure.root, row: -1, seen: true, look: lookKey, wears: look, worn: [head, body, offhand], style: look.style, at: { x: NaN, y: NaN }, facing: 1, stride: person.id * 1.3,
-      pose: restingPose(), depthKey: `sprout:${person.id}`,
+      figure,
+      paint: figure.root,
+      row: -1,
+      seen: true,
+      look: lookKey,
+      wears: look,
+      calling: person.calling,
+      worn: [head, body, offhand],
+      at: { x: NaN, y: NaN },
+      facing: newFacing(hash01(town.map().seed(), person.id, 0xface) < 0.5 ? -1 : 1),
+      stride: hash01(town.map().seed(), person.id, 0x57e9) * 2,
+      pace: 0,
+      paceAt: NaN,
+      running: false,
+      pose: newPose(),
+      clip: '',
+      from: newPose(),
+      changedAt: -Infinity,
+      depthKey: `sprout:${person.id}`,
       // One node to ask for its drawn bounds: the whole figure.
-      pick: { ref: { kind: 'person', id: person.id }, body: [figure.root], foot: { ...foot }, ellipse: { rx: 3.4, ry: 1.5 },
-        stand: { above: sproutHeight + 2, below: 1.5, half: 4.5 } },
-      shown: false, health: person.health, troubleAt: -Infinity,
-      wakeAt: wake ? wake.at : -Infinity, wakeFrom: project(from.x, from.y),
+      pick: {
+        ref: { kind: 'person', id: person.id },
+        body: [figure.root],
+        foot: { ...foot },
+        ellipse: { rx: 3.4, ry: 1.5 },
+        stand: { above: sproutHeight + 2, below: 1.5, half: 4.5 },
+      },
+      shown: false,
+      easeSpan: ease,
+      resting: '',
+      wakeAt: wake ? wake.at : -Infinity,
+      wakeFrom: project(from.x, from.y),
+      swing: -1,
     };
     // A figure from the pool still lies where it last stood: unseen until this one is met on screen.
     sprite.paint.opacity(0);
@@ -186,17 +277,31 @@ export function moveSprout(
   }
   sprite.seen = true;
   if (!same) {
+    sprite.calling = person.calling;
     sprite.worn[0] = head;
     sprite.worn[1] = body;
     sprite.worn[2] = offhand;
   }
-  if (person.health < sprite.health || person.activity === Activity.Fighting) sprite.troubleAt = now;
-  sprite.health = person.health;
   const moved = foot.x !== sprite.at.x || foot.y !== sprite.at.y,
-    step = moved && sprite.at.x === sprite.at.x ? Math.hypot(foot.x - sprite.at.x, foot.y - sprite.at.y) : 0;
-  let aheadX = moved && step > 0 ? foot.x - sprite.at.x : 0,
-    aheadY = moved && step > 0 ? foot.y - sprite.at.y : 0;
-  if (moved || sprite.row < 0) {
+    step = moved && sprite.at.x === sprite.at.x ? Math.hypot(foot.x - sprite.at.x, foot.y - sprite.at.y) : 0,
+    // The way it really went this frame: a follower steered along with Odin can be heading away from its place.
+    went = step > 0 ? point(foot.x - sprite.at.x, foot.y - sprite.at.y) : null;
+  const screen = project(foot.x, foot.y);
+  // Off the screen or inside a building: it keeps no row, no depth and no pose; all are set again as it enters.
+  if (
+    !s.sceneView &&
+    (!reachesView(s, view, foot, sproutReach) || person.inside || s.currentVisibility.sample(foot) < 119)
+  ) {
+    if (sprite.shown) {
+      sprite.paint.opacity(0);
+      sprite.shown = false;
+    }
+    sprite.resting = '';
+    sprite.at.x = sprite.pick.foot.x = foot.x;
+    sprite.at.y = sprite.pick.foot.y = foot.y;
+    return;
+  }
+  if (moved || sprite.row < 0 || !sprite.shown) {
     const row = standingRow(town, foot, rows);
     if (row !== sprite.row) {
       if (sprite.row >= 0) s.rows[sprite.row].remove(sprite.paint);
@@ -204,134 +309,230 @@ export function moveSprout(
       sprite.row = row;
     }
     registerDepth(sprite.paint, foot, sprite.depthKey);
-    cullAround(sprite.paint, foot);
+    cullAround(sprite.paint, foot, sproutReach);
     sprite.at.x = sprite.pick.foot.x = foot.x;
     sprite.at.y = sprite.pick.foot.y = foot.y;
   }
-  const screen = project(foot.x, foot.y);
-  // Off the screen or inside a building: it keeps its row and costs no pose.
-  if (
-    !s.sceneView &&
-    (screen.x < view.x || screen.x > view.x + view.w || screen.y < view.y || screen.y > view.y + view.h + sproutHeight * 2 ||
-      person.inside || s.currentVisibility.sample(foot) < 119)
-  ) {
-    if (sprite.shown) {
-      sprite.paint.opacity(0);
-      sprite.shown = false;
-    }
-    return;
-  }
+  const entering = !sprite.shown;
   if (!sprite.shown) {
     sprite.paint.opacity(255);
     sprite.shown = true;
   }
-  const walking = person.moving() || step > 0.004,
-    fighting = person.activity === Activity.Fighting && !person.moving() && person.ready > now,
+  // It runs only when it goes clearly faster than it walks on this ground (keeping up with Odin, hurrying to its
+  // place), so a follower drifting along beside him walks.
+  const since = seconds - sprite.paceAt;
+  if (since > 0 && since < 0.5)
+    sprite.pace += (step / since - sprite.pace) * Math.min(1, since / paceRules.smooth);
+  else if (!(since === 0)) sprite.pace = 0;
+  sprite.paceAt = seconds;
+  const walkPace = town.walkingSpeed(person) / followerHurry(town.band, person);
+  if (!sprite.running && sprite.pace > walkPace * paceRules.run) sprite.running = true;
+  else if (sprite.running && sprite.pace < walkPace * paceRules.walk) sprite.running = false;
+  // A blow plays from its start to its end where the child stands (`swing.ts`); between blows it stands on guard.
+  const swing = swingShown(person, now),
+    walking = !swing && (person.moving() || step > 0.004),
+    guarding = !swing && person.activity === Activity.Fighting && !walking,
+    fighting = !!swing || guarding,
     still = !walking && !person.inside,
     felling = still && person.activity === Activity.Felling && person.tree >= 0,
     quarrying = still && person.activity === Activity.Mining && person.tree >= 0,
     hammering = still && (person.activity === Activity.Building || person.activity === Activity.Roadwork),
-    pose = sprite.pose;
-  pose.lift = pose.bob = pose.lean = pose.farLeg = pose.nearLeg = pose.arm = pose.off = pose.prop = pose.guardX = pose.guardY = 0;
-  if (walking && person.path.length) {
-    aheadX = person.path[0].x - foot.x;
-    aheadY = person.path[0].y - foot.y;
-  }
+    kneeling =
+      still &&
+      (person.activity === Activity.Collecting ||
+        person.activity === Activity.Tending ||
+        person.activity === Activity.GatheringEggs ||
+        person.activity === Activity.Milking);
   let aim: Point | null = null;
   if (fighting || (strike && now - strike.at < 0.25)) {
     const foe = person.foe >= 0 ? town.creatureTarget(person.foe) : null;
-    aim = foe ? foe.position : strike ? strike.to : null;
+    aim = (swing ? targetPoint(swingTarget(town, swing)) : null) ?? (foe ? foe.position : strike ? strike.to : null);
   } else if (felling || quarrying) {
     const width = town.map().width(),
       x = person.tree % width,
       y = Math.trunc(person.tree / width);
-    aim = quarrying ? mining.position(x, y) : town.map().at(x, y).trees ? treePosition(town.map(), x, y, town.map().at(x, y).trees - 1) : null;
-  } else if (hammering && person.activity === Activity.Building) aim = town.building(person.target)?.center ?? null;
-  if (aim) {
-    aheadX = aim.x - foot.x;
-    aheadY = aim.y - foot.y;
-  }
-  const across = aheadX - aheadY;
-  if (Math.abs(across) > (fighting ? 2 / tileHalfWidth : 0.0001)) sprite.facing = across < 0 ? -1 : 1;
+    aim = quarrying
+      ? mining.position(x, y)
+      : town.map().at(x, y).trees
+        ? treePosition(town.map(), x, y, town.map().at(x, y).trees - 1)
+        : null;
+  } else if (hammering && person.activity === Activity.Building)
+    aim = town.building(person.target)?.center ?? null;
   sprite.figure.detail(detail);
-  const held = sproutHand(person, felling ? 'woodcutting' : quarrying ? 'mining' : hammering ? 'construction' : null, fighting || !!aim),
+  const held = sproutHand(
+      person,
+      felling ? 'woodcutting' : quarrying ? 'mining' : hammering ? 'construction' : null,
+      fighting || !!aim,
+    ),
     make = held ? makeOf(held) : 'wood',
     item = sproutItem(held?.visual, make),
     use = sproutUse(item),
     loaded = sproutLoaded(person),
     shield = !!look.shield;
-  sprite.figure.hold(item, make);
-  sprite.figure.carry(loaded);
+  sprite.figure.carry(loaded, person.carriedProduct === Product.Wood);
   const sinceWake = now - sprite.wakeAt,
-    risen = makingTiming.down + makingTiming.stand;
+    risen = makingTiming.down + makingTiming.stand,
+    seed = hash01(town.map().seed(), person.id, 0x71de);
   let x = screen.x,
     y = screen.y,
     size = 1,
-    moment = false;
+    momentary = false,
+    clip = 'idle',
+    stroke = false,
+    empty = false;
+  const pose = nextPose;
+  let strokeId = -Infinity,
+    untilContact = Infinity;
+  const taken =
+    person.gearedAt < 0
+      ? Infinity
+      : now - Math.max(person.gearedAt, sprite.wakeAt + risen + makingTiming.hop);
+  // Standing crowd puppets retain their paint. Invalidate that pose as soon as their gear,
+  // work, visibility of a gesture, or level of detail asks for something else.
+  const settled =
+    detail === 'crowd' &&
+    !walking &&
+    !fighting &&
+    !hammering &&
+    !felling &&
+    !quarrying &&
+    !kneeling &&
+    sinceWake >= risen + makingTiming.hop &&
+    taken >= momentSeconds.take &&
+    (!wound || now - wound.at >= momentSeconds.struck) &&
+    (!strike || now - strike.at >= 0.25) &&
+    !moved;
+  const rest = settled ? `${item}|${make}|${loaded ? person.carriedProduct : '-'}` : '';
+  if (rest && rest === sprite.resting) return;
+  sprite.resting = rest && now - sprite.changedAt >= ease && sprite.clip === 'idle' ? rest : '';
   if (sinceWake < risen + makingTiming.hop && !s.sceneView) {
     // Made this moment: it comes from the tree to where it will stand, rises out of the ground, and hops.
     const down = Math.min(1, sinceWake / makingTiming.down),
-      ease = 1 - (1 - down) * (1 - down),
+      eased = 1 - (1 - down) * (1 - down),
       up = Math.min(1, Math.max(0, (sinceWake - makingTiming.down) / makingTiming.stand));
-    x = sprite.wakeFrom.x + (x - sprite.wakeFrom.x) * ease;
-    y = sprite.wakeFrom.y + (y - sprite.wakeFrom.y) * ease - Math.sin(down * Math.PI) * 5;
-    size = 0.45 + 0.55 * ease;
+    x = sprite.wakeFrom.x + (x - sprite.wakeFrom.x) * eased;
+    y = sprite.wakeFrom.y + (y - sprite.wakeFrom.y) * eased - Math.sin(down * Math.PI) * 5;
+    size = 0.45 + 0.55 * eased;
     sprite.figure.tuck(1 - up);
-    hopPose(pose, sinceWake - risen);
+    clip = 'hop';
+    sampleClip(pose, 'hop', Math.max(0, sinceWake - risen) / makingTiming.hop, false);
   } else {
     sprite.figure.tuck(0);
     if (walking) {
-      sprite.stride += Math.min(1, step) * 13;
-      stridePose(pose, sprite.stride, town.band.follows(person.id) ? 1 : 0, !!item);
-      // In a crowd only the legs walk: a swinging arm would rewrite the skin and what it holds on every pose.
-      if (detail === 'crowd') pose.arm = pose.off = 0;
-      if (loaded) carryPose(pose);
-    } else if (fighting || (strike && now - strike.at < 0.2 && person.swingAt >= 0)) {
-      const pause = person.swingAt >= 0 ? Math.max(0.2, person.ready - person.swingAt) : 1,
-        elapsed = person.swingAt >= 0 ? now - person.swingAt + strikePhase * pause : now - person.ready + pause + strikePhase * pause,
-        phase = (((elapsed % pause) + pause) % pause) / pause;
-      // A shield with nothing in the other hand only braces.
-      if (shield && !item) bracePose(pose, 1);
-      else swingPose(pose, use, sproutAim(item), phase, strikePhase, shield);
+      const run = sprite.running;
+      clip = loaded ? 'carry' : run ? 'run' : 'walk';
+      // Two steps to a cycle; a step is about a quarter of a tile walking and a third running.
+      sprite.stride = (sprite.stride + Math.min(1, step) * (run ? 3 : 4)) % 2;
+      sampleClip(pose, clip, sprite.stride % 1, true, sprite.stride >= 1);
+    } else if (fighting) {
+      // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
+      const { phase, contact } = swing ? swingPhase(swing, now, strike) : { phase: 0, contact: 0.5 };
+      clip = shield && !item ? 'brace' : use ? clipOf[use] : 'cut';
+      sampleClip(pose, clip, cueTo(clip, phase, contact));
+      untilContact = swing ? Math.max(0, swing.contact - now) : Infinity;
+      // A stroke keeps the side it began on: a foe that steps across mid-swing turns it on the next one.
+      if (swing) strokeId = swing.start;
     } else if (felling || quarrying) {
       const duration = harvestDuration(person, quarrying),
         period = harvestSwingPeriod(duration),
         elapsed = now - (person.until - duration);
-      swingPose(pose, use ?? 'swing', sproutAim(item), (((elapsed % period) + period) % period) / period, harvestTiming.impact / period);
-    } else if (hammering) {
+      strokeId = person.until - duration + Math.floor(elapsed / period) * period;
+      untilContact = Math.max(0, harvestTiming.impact - (now - strokeId));
+      clip = use && use !== 'shoot' && use !== 'thrust' && use !== 'cast' && use !== 'dig'
+        ? clipOf[use] : quarrying ? 'pick' : 'axe';
+      sampleClip(
+        pose,
+        clip,
+        cueTo(clip, (((elapsed % period) + period) % period) / period, harvestTiming.impact / period),
+      );
+    } else if (hammering && item) {
       const elapsed = workElapsed(now, person.id);
-      swingPose(pose, use ?? 'tap', sproutAim(item), (elapsed % hammerTiming.period) / hammerTiming.period, hammerTiming.impact / hammerTiming.period);
+      strokeId = Math.floor(elapsed / hammerTiming.period) * hammerTiming.period - workElapsed(0, person.id);
+      untilContact = Math.max(0, hammerTiming.impact - (now - strokeId));
+      clip = use === 'dig' || use === 'axe' || use === 'pick' || use === 'maul' ? clipOf[use] : 'hammer';
+      sampleClip(
+        pose,
+        clip,
+        cueTo(
+          clip,
+          (elapsed % hammerTiming.period) / hammerTiming.period,
+          hammerTiming.impact / hammerTiming.period,
+        ),
+      );
+    } else if (hammering || kneeling) {
+      // Low on the ground at work: down on one knee, reaching and tending with both hands.
+      clip = 'kneel';
+      const t = (seconds * (0.55 + 0.2 * seed) + seed) % 1;
+      sampleClip(pose, 'kneel', t < 0.5 ? t * 1.4 : 0.7 - (t - 0.5) * 1.4, false);
     } else {
-      idlePose(pose, seconds, person.id);
-      if (loaded) carryPose(pose);
+      // At rest it breathes, each at its own pace.
+      clip = 'idle';
+      // In a crowd the breath is too small to see and would rewrite every standing figure: it stands still there.
+      const breath = (seconds / (2.6 + seed) + seed) % 1;
+      sampleClip(
+        pose,
+        'idle',
+        detail === 'crowd' ? 0 : detail === 'coarse' ? Math.floor(breath * 4) / 4 : breath,
+      );
     }
-    // The moments of sheet 06 over what it does: heartened by the call it hops once, a new item is lifted, a blow
-    // throws it back.
-    const reached = callReached(town, person),
-      cheered = reached < 0 ? Infinity : now - reached,
-      // Handed its first item while it was being made, it lifts it once it has hopped.
-      taken = person.gearedAt < 0 ? Infinity : now - Math.max(person.gearedAt, sprite.wakeAt + risen + makingTiming.hop);
-    if (cheered >= 0 && cheered < momentSeconds.cheer && !fighting) {
-      cheerPose(pose, cheered, sproutAim(item));
-      moment = true;
-    } else if (item && taken >= 0 && taken < momentSeconds.take && !fighting) {
-      takePose(pose, taken, sproutAim(item));
-      moment = true;
+    if (item && taken >= 0 && taken < momentSeconds.take && !fighting) {
+      // The hand-over: it reaches up with open hands to Odin, takes the item on the share key and settles with it.
+      const t = taken / momentSeconds.take;
+      sampleClip(moment, 'take', t, false);
+      mixPose(pose, pose, moment, momentBlend('take', t));
+      empty = t < takeShare;
+      momentary = true;
     }
-    if (wound && !wound.blocked && wound.damage > 0 && now - wound.at < momentSeconds.struck) {
-      struckPose(pose, now - wound.at);
-      moment = true;
+    if (shield && wound?.blocked && now - wound.at < momentSeconds.struck) {
+      const t = (now - wound.at) / momentSeconds.struck;
+      sampleClip(moment, 'brace', Math.min(0.75, t * 1.5), false);
+      mixPose(pose, pose, moment, momentBlend('brace', t));
+      momentary = true;
+    } else if (wound && !wound.blocked && wound.damage > 0 && now - wound.at < momentSeconds.struck) {
+      const t = (now - wound.at) / momentSeconds.struck;
+      sampleClip(moment, 'struck', t * 0.72, false);
+      mixPose(pose, pose, moment, momentBlend('struck', t));
+      momentary = true;
     }
   }
+  stroke = Number.isFinite(strokeId) && clip === sprite.clip && Math.abs(strokeId - sprite.swing) < 0.0001;
+  sprite.swing = strokeId;
+  // Into a new clip it eases from the pose it left (`from` holds the last frame's pose).
+  if (clip !== sprite.clip) {
+    copyPose(sprite.from, sprite.pose);
+    sprite.changedAt = sprite.clip ? now : -Infinity;
+    sprite.easeSpan = Math.min(ease, untilContact);
+    sprite.clip = clip;
+  }
+  const easing = sprite.easeSpan > 0 ? (now - sprite.changedAt) / sprite.easeSpan : 1;
+  if (easing >= 0 && easing < 1) mixPose(pose, sprite.from, pose, changeBlend(clip, easing));
+  copyPose(sprite.pose, pose);
+  sprite.figure.hold(empty ? null : item, item === 'bow' ? 'wood' : make);
   // A crowd is posed on fewer frames a second, each on its own beat, so its size never sets the frame rate;
   // a blow, a swing of work and the making are always posed.
   const crowd = s.sprouts.size,
-    hold = detail === 'fine' ? 1 : crowd > 90 ? 3 : crowd > crowdSize ? 2 : 1;
-  if (hold === 1 || !walking || moment || (state.frame + person.id) % hold === 0) sprite.figure.pose(pose);
+    hold =
+      detail === 'fine' || detail === 'middle'
+        ? 1
+        : crowd > 120
+          ? 4
+          : crowd > 90
+            ? 3
+            : crowd > crowdSize
+              ? 2
+              : 1;
+  // Facing: toward what it works on or strikes, else its measured displacement, with the path as a fallback; never for a shove, never mid-stroke.
+  const aimX = aim ? project(aim.x, aim.y).x - screen.x : 0,
+    // It faces the way it really goes; its path only tells when it hardly moves; a shove while standing turns nothing.
+    way = person.moving() ? (went && step > facingRules.went ? went : wayAlong(foot, person.path)) : null,
+    facing = walkerFacing(sprite.facing, way, aimX, stroke);
+  const turned = sprite.figure.face(facing);
+  if (turned || hold === 1 || !walking || momentary || entering || (state.frame + person.id) % hold === 0)
+    sprite.figure.pose(pose);
   y += sprite.figure.rise;
   const m = sprite.paint.matrix;
-  if (m[0] !== sprite.facing * size || m[2] !== Math.fround(x) || m[5] !== Math.fround(y))
-    sprite.paint.transform([sprite.facing * size, 0, x, 0, size, y, 0, 0, 1]);
+  if (m[0] !== facing * size || m[2] !== Math.fround(x) || m[5] !== Math.fround(y))
+    sprite.paint.transform([facing * size, 0, x, 0, size, y, 0, 0, 1]);
 }
 function release(s: WorldRendererState, state: SproutState, id: number, sprite: SproutSprite): void {
   if (sprite.row >= 0) s.rows[sprite.row]?.remove(sprite.paint);
@@ -341,29 +542,31 @@ function release(s: WorldRendererState, state: SproutState, id: number, sprite: 
   else state.pool.set(sprite.look, [sprite.figure]);
   s.sprouts.delete(id);
 }
+function recentLoss(events: readonly CombatEvent[], id: number, now: number): CombatEvent | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (now - event.at >= .45) break;
+    if (event.cue === CombatCue.SproutLost && event.person === id) return event;
+  }
+}
+
 /** Ends the frame: whoever was not met is gone, with a puff where it stood if it went in a fight. */
 export function endSprouts(s: WorldRendererState, town: Town): void {
-  if (!s.sprouts.size && !states.get(s)?.puffs.length) return;
+  if (!s.sprouts.size) return;
   const state = stateOf(s, town),
     now = town.clock();
   for (const [id, sprite] of s.sprouts) {
     if (sprite.seen) continue;
-    if (sprite.shown && sprite.row >= 0 && now - sprite.troubleAt < 3 && state.puffs.length < 48 && !s.reducedMotion) {
-      const puff = new SproutPuff(id),
-        at = project(sprite.at.x, sprite.at.y);
-      puff.root.transform([1, 0, at.x, 0, 1, at.y, 0, 0, 1]);
-      registerDepth(puff.root, sprite.at, `puff:${id}`);
-      s.rows[sprite.row].add(puff.root);
-      state.puffs.push({ puff, row: sprite.row, at: now });
-    }
+    // Only a recorded loss makes a puff, including a worker lost to its very first blow.
+    const lost =
+      sprite.shown &&
+      sprite.row >= 0 &&
+      !s.reducedMotion &&
+      recentLoss(town.combatEvents(), id, now);
+    if (lost) sproutGone(s, town, lost.position, id, lost.at);
     release(s, state, id, sprite);
   }
-  if (state.puffs.length)
-    state.puffs = state.puffs.filter((item) => {
-      if (item.puff.at(now - item.at) && s.rows[item.row]) return true;
-      s.rows[item.row]?.remove(item.puff.root);
-      return false;
-    });
+
 }
 /** The rows were rebuilt: every sprite must be set in its row again. */
 export function resetSproutRows(s: WorldRendererState): void {
@@ -371,6 +574,4 @@ export function resetSproutRows(s: WorldRendererState): void {
     sprite.row = -1;
     sprite.at.x = NaN;
   }
-  const state = states.get(s);
-  if (state) state.puffs = [];
 }

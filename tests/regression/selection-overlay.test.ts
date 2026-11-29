@@ -7,12 +7,14 @@ import { moveAgents } from '../../packages/native-renderer/src/world-people';
 import { registerDepth, sortWorldObjects } from '../../packages/native-renderer/src/world-depth';
 import type { GroundSelectionMarker } from '../../packages/native-renderer/src/world-picking-types';
 import { Person, Role, Calling, Race } from '../../packages/engine/src/person';
+import { odinPast } from '../../packages/engine/src/odin-identity';
 import { Camera, point, project } from '../../packages/engine/src/geometry';
 import { Traffic } from '../../packages/engine/src/traffic';
 import type { Town } from '../../packages/engine/src/town';
 import { AnimalKind, Monster } from '../../packages/engine/src/person';
 import { Tool } from '../../packages/engine/src/game-tools';
 import { objectSelectionOverlay } from '../../apps/web/src/native/selection-overlay';
+import { worldTarget } from '../../apps/web/src/native/world-targets';
 import type { GameCommandApp } from '../../apps/web/src/native/game-commands';
 import { presentedHit } from './fixtures/presented-hit';
 import type { WorldObjectKind } from '../../packages/native-renderer/src/world-picking-types';
@@ -64,9 +66,10 @@ function fixture(dpr = 1) {
       enableDevicePixelRatio: false,
     }),
     state = new WorldRenderer(tvg),
-    p = new Person(7, 'Selected settler', Role.Resident, Calling.Settler, Race.Human, 499096, point(10, 10)),
+    p = new Person(7, 'Odin', Role.Resident, Calling.Settler, Race.God, 499096, point(10, 10)),
     people = [p],
     traffic = new Traffic(5);
+  p.past = odinPast;
   let visible = true;
   const at = project(p.position.x, p.position.y),
     occluder = new ShapeNode().appendRect(at.x - 100, at.y - 100, 200, 200).fill(49, 64, 52);
@@ -90,7 +93,8 @@ function fixture(dpr = 1) {
     wildlife: () => [],
     hits: () => [],
     clock: () => 1,
-    map: () => ({ giant: () => null, volcano: () => null, dungeons: () => [] }),
+    map: () => ({ giant: () => null, volcano: () => null, dungeons: () => [], width: () => 40, inside: () => false }),
+    treeEvents: () => [],
   } as unknown as Town;
   canvas.add(state.scene());
   return {
@@ -163,6 +167,8 @@ it('paints rings beneath their own unit, another unit and foreground world objec
       899504,
       point(10.13, 10.13),
     );
+    // A second figure drawn the same way, to cover the ring of the first.
+    other.past = odinPast;
     view.people.push(other);
     const ownBody = view.draw([], [other.id]),
       otherBody = view.draw([], [view.p.id]),
@@ -282,35 +288,6 @@ it('keeps figure alpha authoritative through fog and doorway transitions', () =>
   }
 });
 
-it('keeps stress recovery and neutral affiliation indicators tied to the actual visible figure', () => {
-  const view = fixture();
-  try {
-    view.occluder.opacity(0);
-    view.draw([]);
-    const figure = view.state.figures.get(view.p.id)!;
-    expect((figure.parts.marks.stressRecovery?.alpha ?? 0)).toBe(0);
-    expect((figure.parts.marks.affiliation?.alpha ?? 0)).toBe(0);
-    view.p.stressRecovery = true;
-    view.draw([]);
-    expect((figure.parts.marks.stressRecovery?.alpha ?? 0)).toBe(255);
-    expect((figure.parts.marks.alert?.alpha ?? 0)).toBe(0);
-    view.p.faction = 3;
-    view.draw([]);
-    expect((figure.parts.marks.affiliation?.alpha ?? 0)).toBe(255);
-    view.setVisible(false);
-    view.draw([]);
-    expect(figure.paint.alpha).toBe(0);
-    view.p.stressRecovery = false;
-    view.p.faction = 0;
-    view.setVisible(true);
-    view.draw([]);
-    expect((figure.parts.marks.stressRecovery?.alpha ?? 0)).toBe(0);
-    expect((figure.parts.marks.affiliation?.alpha ?? 0)).toBe(0);
-  } finally {
-    view.dispose();
-  }
-});
-
 /** A stranger, a cow and a monster, with the pointer on whatever `hit` names. */
 function hovering(kind?: WorldObjectKind, id = 0) {
   const stranger = new Person(2, 'Stranger', Role.Resident, Calling.Settler, Race.Human, 5, point(10, 10)),
@@ -356,13 +333,24 @@ function hovering(kind?: WorldObjectKind, id = 0) {
   return { app, marks, plates };
 }
 it.each([
-  ['monster', 11, 'Rime creeper · Level 1'],
+  ['monster', 11, 'Rime creeper'],
   ['animal', 10, 'Cow'],
   ['person', 2, 'Stranger'],
 ] as const)('marks and names the %s under the pointer as a hovered unit', (kind, id, name) => {
   const view = hovering(kind, id);
   expect(view.marks()).toEqual([[`${kind}:${id}`, true]]);
   expect(view.plates).toEqual([name]);
+});
+it('names a monster without a level where the people are tree children', () => {
+  const monster = new Monster(11, -1, point(13, 12)),
+    town = {
+      creature: () => monster,
+      map: () => ({ width: () => 40, inside: () => false, dungeons: () => [] }),
+      folk: [new Person(0, 'Odin', Role.Guest, Calling.Settler, Race.God, 1, point(9, 9))],
+      told: [] as string[],
+    },
+    app = { town, renderer: { selectionGeometry: () => presentedHit('monster', 11).geometry } } as unknown as GameCommandApp;
+  expect(worldTarget(app, { kind: 'monster', id: 11 })?.name).toBe('Rime creeper');
 });
 it('marks the unit under the pointer only with a mouse over the world', () => {
   const view = hovering('monster', 11);

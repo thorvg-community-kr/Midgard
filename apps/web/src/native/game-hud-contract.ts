@@ -12,11 +12,10 @@ export interface GameHudApp extends GameAppState {
   togglePause(): void;
   selectBuilding(id: number): void;
   selectTool(tool: Tool): void;
-  wakeEveryone(): void;
   personAt(screen: Point): number;
+  toScreen(at: Point): Point;
   buildingAtScreen(screen: Point): number;
   toolStructure(): Structure | undefined;
-  hud(width: number, height: number): void;
   campSupplies(width: number, height: number): void;
   inspector(panel: Rect, draw?: boolean): number;
   buildMenuBounds(width: number, height: number): Rect;
@@ -31,11 +30,7 @@ export interface GameHudApp extends GameAppState {
   updateContextDock(width: number, height: number): void;
   renderDockContent(panel: Rect): void;
   taskbar(width: number, height: number): void;
-  rosterBounds(width: number, height: number): Rect;
-  rosterPanel(panel: Rect): void;
   objectives(width: number, height: number, top: number): void;
-  realmPanel(width: number, height: number): void;
-  realmRewardBanner(width: number, height: number): void;
   sagaBanner(width: number, height: number): void;
   skyMural(width: number): void;
   calendarDetails(width: number): void;

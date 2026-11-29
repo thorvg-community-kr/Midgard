@@ -8,6 +8,8 @@ import { treeAt } from '../../packages/native-renderer/src/tree-painter';
 import { WindLeaves } from '../../packages/native-renderer/src/wind-leaves';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { buildTreeRow } from '../../packages/native-renderer/src/world-trees';
+import { drawParticles, particlePoses } from '../../packages/native-renderer/src/particles/particle-draw';
+import type { Town } from '../../packages/engine/src/town';
 
 function grove(terrain = Terrain.Grass) {
   const map = new WorldMap(), size = 12, row = 12;
@@ -30,34 +32,39 @@ function grove(terrain = Terrain.Grass) {
   s.viewWidth = 640;
   s.viewHeight = 400;
   buildTreeRow(s, map, climate, row);
-  const frame = (t: number) => wind.update(s, map.seed(), climate, t);
-  const leaves = () => s.rows.flatMap(r => r.children).filter(p => p.alpha > 0);
+  let now = 0;
+  // A town that only tells its map, its time and its weather.
+  const town = { map: () => map, clock: () => now, climate: () => climate, folk: [], person: () => undefined } as unknown as Town;
+  const frame = (t: number) => {
+    now = t;
+    wind.update(s, town, climate, t);
+    drawParticles(s, town);
+  };
+  const leaves = () => particlePoses(s, town, 'shed-leaf');
   return { s, climate, base, frame, leaves };
 }
 
 it('sheds leaves from the crown, rolls them downwind and lets a dying gust finish', () => {
   const { s, climate, base, frame, leaves } = grove();
   let t = 0;
-  while (!leaves().length && t < 4) frame(t += 0.05);
-  const leaf = leaves()[0];
-  expect(leaf).toBeDefined();
-  const start = leaf.matrix;
-  expect(Math.abs(start[2] - base.x)).toBeLessThan(16);
-  expect(start[5]).toBeLessThan(base.y - 10);
+  while (!leaves().length && t < 4) frame((t += 0.05));
+  const start = leaves()[0];
+  expect(start).toBeDefined();
+  expect(Math.abs(start.x - base.x)).toBeLessThan(16);
+  expect(start.y).toBeLessThan(base.y - 10);
+  // A leaf lives in the world: moving the view does not move it.
   s.view.x += 40;
   frame(t);
-  expect(leaf.matrix).toEqual(start);
+  expect(leaves()[0]).toEqual(start);
   climate.wind = 0;
   frame(t + 2);
-  expect(leaf.alpha).toBeGreaterThan(0);
-  expect(leaf.matrix[2]).toBeGreaterThan(start[2] + 25);
-  expect(leaf.matrix[5]).toBeGreaterThan(start[5]);
-  expect(leaf.matrix[0]).not.toBe(start[0]);
-  s.fogged = true;
-  frame(t + 2.1);
-  expect(leaf.alpha).toBe(0);
+  const later = leaves()[0];
+  expect(later).toBeDefined();
+  expect(later.x).toBeGreaterThan(start.x + 25);
+  expect(later.y).toBeGreaterThan(start.y);
+  expect(later.a).not.toBe(start.a);
   frame(t + 5);
-  expect(s.rows.flatMap(r => r.children)).toHaveLength(0);
+  expect(leaves()).toHaveLength(0);
 });
 
 it('a light breeze visits leafy trees in sight and respects snow, distance and reduced motion', () => {

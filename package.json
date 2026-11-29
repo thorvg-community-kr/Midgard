@@ -14,8 +14,6 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.regression.config.ts",
-    "test:roads": "node tests/regression/road-quadrants.browser.mjs",
-    "test:prayer": "node tests/regression/prayer.browser.mjs",
     "test:loading": "node tests/regression/loading.browser.mjs",
     "test:audio": "node tests/regression/audio-priority.browser.mjs",
     "postinstall": "node scripts/prepare-assets.mjs",
@@ -31,13 +29,11 @@
     "test:picking": "node tests/regression/picking.browser.mjs",
     "test:siege": "node tests/regression/dungeon-siege.browser.mjs",
     "test:realm": "node tests/regression/dungeon-siege.browser.mjs",
-    "test:field": "node tests/regression/field.browser.mjs",
     "test:progression": "node tests/regression/progression.browser.mjs",
     "test:mobile": "node tests/regression/mobile.browser.mjs",
     "test:combat-effects": "node tests/regression/combat-effects.browser.mjs",
     "test:combat-loop": "node tests/regression/combat-loop.browser.mjs",
     "test:environment": "node tests/regression/environment.browser.mjs",
-    "test:progress-hud": "node tests/regression/progress-hud.browser.mjs",
     "media:readme": "node scripts/readme-media/capture.mjs",
     "media:docs": "node scripts/docs-media/capture.mjs",
     "docs:devlog": "node scripts/docs-media/build-devlog.mjs",
@@ -51,7 +47,7 @@
     "vitest": "4.1.12"
   },
   "dependencies": {
-    "@thorvg/webcanvas": "1.1.3"
+    "@thorvg/webcanvas": "1.1.4"
   },
   "engines": {
     "node": ">=22.12"

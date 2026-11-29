@@ -1,9 +1,9 @@
-// Voices without words. A person's voice is built from their own seed; each kind of line is a short contour of a
-// few warm notes that begin on a breath. The same code renders a line in the mixer, offline and for the saga.
+// Voices without words. A tree child's voice is built from its own seed; each kind of line is a short contour of a
+// few warm notes that begin on a breath, rendered in the mixer.
 import { hash01 } from '../../engine/src/numeric';
-import { VoiceLine, isSproutLine } from './sound-types';
+import { VoiceLine } from './sound-types';
 
-/** What makes one person's voice theirs. */
+/** What makes one tree child's voice its own. */
 export interface ToneVoice {
   /** Resting pitch in Hz. */
   pitch: number;
@@ -17,8 +17,8 @@ export interface ToneVoice {
   vibratoRate: number;
   /** How long this person takes over a note: above 1 is slower. */
   pace: number;
-  /** How round the tone is: 1 is a resident's voice, less takes the edge off toward a small, soft peep. */
-  edge?: number;
+  /** How round the tone is: 1 is a full voice, less takes the edge off toward a small, soft peep. */
+  edge: number;
 }
 /** One note of a phrase. Pitches are semitones from the resting pitch. */
 export interface ToneNote {
@@ -54,38 +54,6 @@ const note = (length: number, from: number, to: number, open: number, more: Part
 });
 /** The contour of every kind of line: few notes, each long enough to be a voice and not a bleep. */
 const contours: Record<number, Shape[]> = {
-  [VoiceLine.Hmm]: [note(0.44, 0, -1, 0.08, { level: 0.6 })],
-  // Glad, said low: one warm note that lifts a little. Nothing in the game cheers by itself.
-  [VoiceLine.Ahh]: [note(0.4, 0, 3, 0.6, { level: 0.65 })],
-  [VoiceLine.Attack]: [note(0.24, 5, 2, 0.9, { level: 1, press: true })],
-  [VoiceLine.Hut]: [note(0.18, 6, 0, 0.6, { level: 0.95, press: true })],
-  [VoiceLine.Phew]: [note(0.6, 3, -4, 0.5, { air: 0.7, level: 0.6 })],
-  [VoiceLine.Murmur]: [note(0.26, 0, -1, 0.2, { level: 0.55 }), note(0.32, -2, -3, 0.15, { level: 0.5, gap: 0.06 })],
-  [VoiceLine.Mumble]: [note(0.26, 0, -1, 0.2, { level: 0.55 }), note(0.32, -2, -3, 0.15, { level: 0.5, gap: 0.06 })],
-  // A select rises.
-  [VoiceLine.Select]: [note(0.34, 0, 5, 0.6)],
-  // An acknowledgement is two falling notes.
-  [VoiceLine.Ack]: [note(0.2, 4, 3, 0.6), note(0.3, 0, -1, 0.5, { gap: 0.04 })],
-  [VoiceLine.Work]: [note(0.16, -1, -3, 0.4, { level: 0.6, press: true })],
-  // A yawn is a slow arch.
-  [VoiceLine.Yawn]: [note(1.1, 0, -4, 0.95, { arch: 7, air: 0.4, level: 0.6 })],
-  [VoiceLine.Sleep]: [note(0.85, -5, -6, 0.1, { air: 0.5, level: 0.4 })],
-  [VoiceLine.Complain]: [note(0.3, 1, -2, 0.5, { level: 0.7 }), note(0.4, -2, -5, 0.4, { level: 0.65, gap: 0.05 })],
-  // Raised from the ground: one long breath that lifts.
-  [VoiceLine.Thanks]: [note(0.56, -2, 5, 0.65, { air: 0.5, level: 0.7 })],
-  // An alarm is a fast high triple.
-  [VoiceLine.Alarm]: [
-    note(0.13, 9, 9, 0.85, { level: 1, press: true }),
-    note(0.13, 9, 9, 0.85, { level: 1, press: true, gap: 0.05 }),
-    note(0.26, 12, 11, 0.9, { level: 1, press: true, gap: 0.05 }),
-  ],
-  // A death is a long fall.
-  [VoiceLine.Death]: [note(0.95, 2, -10, 0.55, { air: 0.5, level: 0.75 })],
-  [VoiceLine.Rain]: [note(0.55, 2, -3, 0.3, { arch: -1, level: 0.6 })],
-  [VoiceLine.Snow]: [note(0.55, 4, 5, 0.35, { shiver: 9, level: 0.65 })],
-  [VoiceLine.Thunder]: [note(0.14, 10, 9, 0.8, { level: 0.95, press: true }), note(0.42, 5, 3, 0.4, { shiver: 8, gap: 0.08 })],
-  // Struck down: a pressed drop that carries.
-  [VoiceLine.Fall]: [note(0.42, 9, -2, 0.95, { level: 1, press: true })],
   // A tree child's lines: short and round, each a breath long.
   [VoiceLine.SproutMade]: [note(0.11, 0, 4, 0.7, { level: 0.7 }), note(0.17, 5, 9, 0.85, { level: 0.75, gap: 0.03 })],
   [VoiceLine.SproutAnswer]: [note(0.16, 3, 7, 0.85, { level: 0.8 })],
@@ -96,33 +64,17 @@ const contours: Record<number, Shape[]> = {
   ],
   // Its end: one tiny falling peep, sad for half a second, never a scream.
   [VoiceLine.SproutGone]: [note(0.36, 6, -4, 0.5, { level: 0.55, air: 0.35 })],
-  // Heartened by the Allfather's call: a quick glad lift, a little higher than its answer to a rally.
-  [VoiceLine.SproutCheer]: [note(0.08, 4, 5, 0.75, { level: 0.7 }), note(0.2, 7, 12, 0.9, { level: 0.8, gap: 0.02 })],
 };
-/** Each line has this many takes; a take bends the contour a little so one person does not repeat exactly. */
+/** Each line has this many takes; a take bends the contour a little so one child does not repeat exactly. */
 export const toneTakes = 3;
 const unit = (seed: number, salt: number): number => hash01(seed | 0, salt, 0, 0x70be);
 
-export function toneVoice(seed: number): ToneVoice {
-  const height = unit(seed, 1),
-    // A higher voice has a smaller mouth; the two are tied, with a little freedom of their own.
-    size = 0.86 + 0.34 * (0.7 * height + 0.3 * unit(seed, 2));
-  return {
-    pitch: 88 * 2 ** (1.3 * height),
-    f1: (520 + 190 * unit(seed, 3)) * size,
-    f2: (1050 + 520 * unit(seed, 4)) * size,
-    breath: 0.1 + 0.3 * unit(seed, 5),
-    vibrato: 0.004 + 0.012 * unit(seed, 6),
-    vibratoRate: 4.6 + 1.6 * unit(seed, 7),
-    pace: 0.9 + 0.3 * unit(seed, 8),
-  };
-}
-/** What a tree child does well, as its voice tells it; the numbers are the engine's `SproutKind`. */
-export const sproutVoiceKinds = 4;
+/** The seed a voice is built from: the same one always sounds the same. */
+export const voiceSeed = (look: number, id: number): number => (Math.imul(look | 0, 0x9e3779b1) ^ Math.imul(id | 0, 0x85ebca6b)) >>> 0;
 /** A tree child's seed carries its kind in its two lowest bits, so the mixer needs nothing else to voice it. */
 export const sproutSeed = (seed: number, kind: number): number => (((seed >>> 0) & ~3) | (kind & 3)) >>> 0;
 /**
- * A tree child's voice: far higher and quicker than a resident's, small in the mouth, round, never shrill. The four
+ * A tree child's voice: high and quick, small in the mouth, round, never shrill. The four
  * kinds sit a little apart, so a crowd is a small chorus: the worker bright, the guard a little lower and firmer,
  * the thrower thin and airy, the breaker the lowest and slow.
  */
@@ -143,14 +95,13 @@ export function sproutVoice(seed: number): ToneVoice {
     edge: [0.6, 0.72, 0.45, 0.8][kind],
   };
 }
-/** The voice a line is said in: a tree child's lines in a tree child's voice. */
-export const voiceOfLine = (line: VoiceLine, seed: number): ToneVoice => (isSproutLine(line) ? sproutVoice(seed) : toneVoice(seed));
 /** The notes of a line for one speaker, timed from the start of the phrase. */
 export function tonePhrase(line: VoiceLine, seed: number, take = 0): ToneNote[] {
   const shapes = contours[line];
   if (!shapes) return [];
-  const pace = voiceOfLine(line, seed).pace,
-    bend = (k: number) => (take % toneTakes === 0 ? 0 : (unit(seed, 100 + line * 16 + (take % toneTakes) * 4 + k) - 0.5) * 2),
+  const pace = sproutVoice(seed).pace,
+    // The salt keeps each line's takes as they were while the residents' twenty lines came before them.
+    bend = (k: number) => (take % toneTakes === 0 ? 0 : (unit(seed, 100 + (line + 20) * 16 + (take % toneTakes) * 4 + k) - 0.5) * 2),
     stretch = pace * (1 + 0.06 * bend(3));
   let at = 0;
   return shapes.map((shape, k) => {
@@ -221,7 +172,7 @@ export function toneSample(state: ToneState, voice: ToneVoice, notes: readonly T
   state.phase -= Math.floor(state.phase);
   // A soft pulse: a ramp with its edge rounded off, brighter when pressed.
   const ramp = 2 * state.phase - 1,
-    edge = (press ? 0.34 : 0.16) * (voice.edge ?? 1);
+    edge = (press ? 0.34 : 0.16) * voice.edge;
   state.tilt += edge * (ramp - state.tilt);
   state.air += 0.35 * (hiss - state.air);
   // Breath is heard twice: through the mouth with the tone, and as plain air beside it.
@@ -246,27 +197,3 @@ export function toneSample(state: ToneState, voice: ToneVoice, notes: readonly T
     0.3 * state.hush * breath
   );
 }
-/** A whole line as samples, for tests, the audition page and anything that plays a buffer. */
-export function renderPhrase(voice: ToneVoice, notes: readonly ToneNote[], rate: number, seed = 1, tail = 0.12): Float32Array {
-  const frames = Math.ceil((phraseDuration(notes) + breathLead + tail) * rate),
-    out = new Float32Array(frames),
-    state = new ToneState(seed);
-  for (let i = 0; i < frames; ++i) out[i] = toneSample(state, voice, notes, i / rate - breathLead, rate);
-  return out;
-}
-export const renderTone = (line: VoiceLine, seed: number, take: number, rate: number): Float32Array =>
-  renderPhrase(voiceOfLine(line, seed), tonePhrase(line, seed, take), rate, seed);
-
-/** Odin's call to the band: one voice, low and large, a short rising call. */
-export const rallyVoice: ToneVoice = { pitch: 104, f1: 640, f2: 1120, breath: 0.16, vibrato: 0.006, vibratoRate: 5, pace: 1 };
-export const rallyCall: readonly ToneNote[] = [
-  { at: 0, length: 0.16, from: 0, to: 3, level: 0.85, open: 0.7, press: true },
-  { at: 0.18, length: 0.46, from: 5, to: 12, level: 1, open: 0.95, press: true },
-];
-export const rallyCallSeconds = phraseDuration(rallyCall) + 0.1;
-/** The Allfather's Call: the same voice, low and long, one held breath that swells twice and settles. */
-export const odinCall: readonly ToneNote[] = [
-  { at: 0, length: 0.22, from: -7, to: -5, level: 0.75, open: 0.7, ease: 0.06 },
-  { at: 0.24, length: 1.05, from: -5, to: -8, arch: 2, level: 1, open: 0.95, swells: 2, ease: 0.14 },
-];
-export const odinCallSeconds = phraseDuration(odinCall) + 0.12;

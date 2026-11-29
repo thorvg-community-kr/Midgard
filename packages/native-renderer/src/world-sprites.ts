@@ -1,16 +1,9 @@
-// Compact world silhouettes with articulated work and combat equipment.
-import { sagaPalette as saga } from '../../content/src/saga-palette';
-import { point, add, sub, mul, lerp, project, type Point } from '../../engine/src/geometry';
-import { clamp, f32 } from '../../engine/src/numeric';
-import { Person, Calling } from '../../engine/src/person';
-import { injuryOf, Injury, Mood } from '../../engine/src/person-look';
-import { BodyType } from '../../engine/src/person-appearance';
-import { likenessOf } from '../../engine/src/character-cast';
-import { shorePart, swingCutouts, type CutoutHinge } from './shore-cutouts';
-import { HairCut, type Likeness } from '../../engine/src/likeness';
+// Compact world silhouettes: merchants, monsters, dungeons and lanterns.
+import { point, project, type Point } from '../../engine/src/geometry';
+import { f32 } from '../../engine/src/numeric';
 import { Agent, AgentKind } from '../../engine/src/traffic';
 import { DungeonKind, type Dungeon } from '../../engine/src/world-types';
-import { SceneNode, ShapeNode, TextNode, PaintNode, type Matrix, type Rgb } from './paint';
+import { SceneNode, TextNode, PaintNode, type Rgb } from './paint';
 import { poly, oval, stroke, opaque, scale, glow } from './sprite-primitives';
 import { monsterBody } from './monster-figures';
 import { MonsterRank } from '../../engine/src/combat-events';
@@ -20,22 +13,18 @@ export interface TextBounds {
   w: number;
   h: number;
 }
-export * from './person-figure';
 export type TextMeasure = (text: string, size: number, font: string) => TextBounds | undefined;
 export interface LanternLight {
   glow: PaintNode;
   halo: PaintNode;
   flame: Point;
 }
-const color = (c: { r: number; g: number; b: number }): Rgb => [c.r, c.g, c.b];
-const setTransform = (paint: PaintNode | null, matrix: Matrix) => paint?.transform(matrix);
 const skins: Rgb[] = [
   [186, 150, 120],
   [150, 112, 86],
   [112, 82, 62],
 ];
-let wood: Rgb = [110, 82, 56],
-  ink: Rgb = [30, 26, 30],
+let ink: Rgb = [30, 26, 30],
   arcane: Rgb = [130, 240, 220],
   warm: Rgb = [244, 186, 96];
 function shadow(sprite: SceneNode, rx: number): void {
@@ -134,8 +123,6 @@ export function agentSprite(agent: Agent, lair: DungeonKind, rank = MonsterRank.
   }
   return sprite;
 }
-const dungeonBodies = new WeakMap<SceneNode, readonly PaintNode[]>();
-export const dungeonBody = (paint: SceneNode): readonly PaintNode[] => dungeonBodies.get(paint) ?? [];
 export function dungeonSprite(
   objects: SceneNode,
   lights: SceneNode,
@@ -439,10 +426,6 @@ export function dungeonSprite(
       break;
     }
   }
-  dungeonBodies.set(
-    objects,
-    objects.children.filter((paint) => paint !== pulse),
-  );
   label(objects, point(c.x, f32(c.y - 66)), site.name, measure);
   return pulse;
 }

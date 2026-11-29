@@ -2,35 +2,32 @@ import { advanceSieges, guardianSlam } from './dungeon-siege';
 import { nativeRandomRadial } from './native-random-order';
 // Translated from Town::stir in src/game/town_monsters.cpp.
 import { TownState } from './town-state';
-import { Role, type Monster, type Person } from './person';
-import { Resources, Structure } from './building-catalog';
+import { type Monster, type Person } from './person';
+import { Resources, isSeat } from './building-catalog';
 import type { Building } from './town-models';
 import type { CampEconomy } from './camp-economy';
-import { point, add, sub, scale, distance, type Point } from './geometry';
-import { f32 as f, lround } from './numeric';
-import { breedOf, monsterBite, nightWaveBeaten } from './town-monsters';
-import { placeName } from './thought-names';
-import { besieged, packDeparture, packGap, raidRoom, raidKind, raidWarning, RaidKind, siegeRaids, waveWarning } from './raid-progression';
+import { point, add, sub, scale, distance, rotated, type Point } from './geometry';
+import { f32 as f, hash01, lround } from './numeric';
+import { lairBreed, monsterBite, nextGroupSize, settlementMight, type Breed } from './town-monsters';
+import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
-import { awaitsFirstWave, clearMuster, gateActive, musteredGates, musterRaid, raidSeat, updateGateOpenings } from './gate-progression';
+import { awaitsFirstRaid, gateActive, gateOrder, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
 import { losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront } from './monster-engagement';
+import { hordeTarget, monsterNotice } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
-import { besideRoots, heldByRoots, pinRooted } from './odin-skills';
-import { choosePrey, raidRewardHealth, rankPace, slowedBy, tauntedBy } from './monster-ranks';
+import { choosePrey, raidRewardHealth, rankPace, rankRules } from './monster-ranks';
 export interface EncounterTown extends TownState {
   wakeGiants(): void;
   stirWildlife(dt: number): void;
   camp(): Building | null;
-  releaseMonster(at: Point): void;
   dayFraction(): number;
-  summonRaid(kind?: RaidKind, warned?: readonly number[]): void;
   sendPack(gate: number): number;
+  power(p: Person): number;
   raiding(): boolean;
   giantsAwake(): boolean;
   roamGiant(beast: Monster, dt: number): void;
-  staffed(kind: Structure): boolean;
   hurtGuest(person: Person, killed: boolean): void;
   wreck(beast: Monster, dt: number): void;
   settlementAt(at: Point): number;
@@ -39,37 +36,126 @@ export interface EncounterTown extends TownState {
   rewardExperience(p: Person, points: number): void;
   economy(id: number): CampEconomy;
   defendSettlement(dt: number): void;
-  realmKill(beast: Monster): void;
   tallyKill(beast: Monster): void;
   strikeDown(p: Person, cause: string, notice?: string): void;
   settlementOf(p: Person | Building): number;
-  inRealm(p: Point): boolean;
 }
-function launchNightRaid(town: EncounterTown, day: number, kind: RaidKind, gates: number[]): void {
-  if (gates.length && raidRoom(town) === 0) return;
-  if (gates.length) town.summonRaid(kind, gates);
-  town.raidedDay = day;
-  clearMuster(town);
+/** When the stream's next group sets out; not saved, so a load sends the next group at once. */
+const nextGroup = new WeakMap<TownState, number>();
+/** When each place woke; not saved, so a place still keeping still across a load keeps still for its grace again. */
+const wokeAt = new WeakMap<TownState, Map<number, number>>();
+/** The open places whose stream has begun: the first keeps still for a short grace after it wakes. */
+function streamPlaces(town: EncounterTown): number[] {
+  let woke = wokeAt.get(town);
+  if (!woke) wokeAt.set(town, (woke = new Map()));
+  const map = woke;
+  return gateOrder(town).filter((gate) => {
+    if (!gateActive(town, gate)) return false;
+    // Only the stream's first place keeps still: a place that wakes later sends at once.
+    if (!awaitsFirstRaid(town, gate) || town.raidCount > 0) return true;
+    if (!map.has(gate)) map.set(gate, town.time);
+    return town.time - map.get(gate)! >= siegeRaids.grace;
+  });
 }
-/** When tonight's wave was warned; not saved, so a load warns again and the wave waits its time again. */
-const waveWarnedAt = new WeakMap<TownState, number>();
-/** The slot of each open place whose pack has left; not saved, so a load may skip one pack and never doubles one. */
-const packsSent = new WeakMap<TownState, Map<number, number>>();
-/** Besieged, every open place sends small packs by day and by night, each on its own uneven clock. */
-function sendPacks(town: EncounterTown): void {
-  const gap = packGap(town.days), slot = Math.floor(town.time / gap), seed = town.world.seed();
-  let sent = packsSent.get(town);
-  if (!sent) packsSent.set(town, (sent = new Map()));
-  for (let gate = 0; gate < town.world.dungeons().length; ++gate) {
-    // A place that has just woken sends its night wave first: the camp has that day, and a warning, to make ready.
-    if (!gateActive(town, gate) || awaitsFirstWave(town, gate)) continue;
-    const leaves = packDeparture(seed, gate, slot, gap), due = leaves >= 0 && town.time >= leaves;
-    // A place seen for the first time, or after a load, has already sent the pack of a slot that is past its hour.
-    if (!sent.has(gate)) sent.set(gate, due && town.time - leaves > 1 ? slot : slot - 1);
-    if (!due || sent.get(gate) === slot) continue;
-    sent.set(gate, slot);
-    town.sendPack(gate);
+/** Since when no enemy has been afield; not saved. */
+const quietSince = new WeakMap<TownState, number>();
+/** An enemy on its way or fighting: a raider, or one of a place's horde roused by an attack on it. */
+export const enemyAfield = (m: Monster): boolean => m.health > 0 && !m.insideLair && (m.raider || m.angry);
+/** True once no enemy has been afield for the longest quiet (`siegeRaids.quietMost`): the next group sets out at once. */
+function tooQuiet(town: EncounterTown): boolean {
+  if (town.beasts.some(enemyAfield)) {
+    quietSince.delete(town);
+    return false;
   }
+  if (!quietSince.has(town)) quietSince.set(town, town.time);
+  return town.time - quietSince.get(town)! >= invasionDials().quiet;
+}
+/**
+ * Besieged, the invasion never stops: small groups set out one after another, a newly woken place's first, and never
+ * more than a few seconds pass with nobody coming. It begins with the first tree child, before there is a camp.
+ */
+function sendStream(town: EncounterTown): void {
+  if (town.combatField) return;
+  updateGateOpenings(town);
+  if (town.titleShowcase) return;
+  if (!invasionDials().stream) {
+    nextGroup.delete(town);
+    quietSince.delete(town);
+    return;
+  }
+  const places = streamPlaces(town),
+    quiet = tooQuiet(town);
+  if (!places.length || (!quiet && town.time < (nextGroup.get(town) ?? town.time))) return;
+  sendGroup(town, places);
+}
+function sendGroup(town: EncounterTown, places: readonly number[]): number {
+  const gate = places.find((place) => awaitsFirstRaid(town, place)) ?? places[town.raidCount % places.length],
+    sent = town.sendPack(gate);
+  const night = town.climate().night > 0.5,
+    uneven = hash01(town.world.seed(), town.raidCount, 7, 413);
+  nextGroup.set(town, town.time + groupGap(town.days, places.length, settlementMight(town), night, uneven, gameMinutes(town)));
+  return sent;
+}
+/** The debug mode's "Send a group now": the stream's next group sets out at once, grace or not. Returns how many. */
+export function sendGroupNow(town: EncounterTown): number {
+  if (!besieged(town)) return 0;
+  updateGateOpenings(town);
+  const places = gateOrder(town).filter((gate) => gateActive(town, gate));
+  return places.length ? sendGroup(town, places) : 0;
+}
+/** What the debug readout tells of the stream: enemies afield, the next group's size and wait, the stream's minutes. */
+export interface StreamOutlook {
+  afield: number;
+  nextSize: number;
+  /** Seconds until the next group sets out; undefined while the stream is off or nothing is open. */
+  wait: number | undefined;
+  minutes: number;
+}
+export function streamOutlook(town: EncounterTown): StreamOutlook {
+  const afield = town.beasts.reduce((count, m) => count + Number(enemyAfield(m)), 0),
+    dials = invasionDials(),
+    since = quietSince.get(town),
+    quietLeft = !afield && since !== undefined ? dials.quiet - (town.time - since) : Infinity,
+    next = nextGroup.get(town),
+    open = besieged(town) && dials.stream && gateOrder(town).some((gate) => gateActive(town, gate)),
+    left = Math.min(quietLeft, next === undefined ? 0 : next - town.time);
+  return {
+    afield,
+    nextSize: nextGroupSize(town),
+    wait: open ? Math.max(0, left) : undefined,
+    minutes: gameMinutes(town),
+  };
+}
+/** Whom each spitter spits at: it keeps one mark while that one is in scent, so it never swaps from tick to tick. */
+const spitMarks = new WeakMap<Monster, Person>();
+/** Whom a spitter means to spit at next, for the picture of its shot in flight. */
+export const spitMarkOf = (beast: Monster): Person | undefined => spitMarks.get(beast);
+/**
+ * A spitter fights from range on the open map as it does beyond a gate: it spits from up to `spitReach`, backs off
+ * from whoever comes nearer than `spitShy` and closes in only when its mark is out of reach. Between the two it
+ * stands, so it never dithers on the edge of either. False when it cannot reach its mark at all.
+ */
+function spit(town: EncounterTown, beast: Monster, candidates: readonly Person[], breed: Breed, step: number, power: number): boolean {
+  const kept = spitMarks.get(beast),
+    mark = kept && candidates.includes(kept) ? kept : choosePrey(beast, candidates);
+  if (!mark) {
+    spitMarks.delete(beast);
+    return false;
+  }
+  spitMarks.set(beast, mark);
+  const gap = distance(beast.position, mark.position),
+    away = gap > 0.01 ? scale(sub(beast.position, mark.position), 1 / gap) : rotated(point(1, 0), beast.id * 2.39996);
+  if (gap < rankRules.spitShy) {
+    const back = add(beast.position, scale(away, step));
+    beast.path = [];
+    if (town.grid.walkable(back) && town.grid.clear(beast.position, back, Infinity, true)) beast.position = back;
+  } else if (gap > rankRules.spitReach * 0.9) {
+    if (!pursueResident(town, beast, mark, add(mark.position, scale(away, rankRules.spitReach * 0.75)), step)) return false;
+  } else if (beast.path.length) beast.path = [];
+  if (gap <= rankRules.spitReach && town.time >= beast.ready && town.grid.clear(beast.position, mark.position, Infinity)) {
+    monsterBite(town, beast, mark, breed, power, false, true);
+  }
+  return true;
 }
 export function stir(this: EncounterTown, dt: number): void {
   this.blows = this.blows.filter((h) => !(this.time - h.at > 2));
@@ -80,44 +166,13 @@ export function stir(this: EncounterTown, dt: number): void {
   this.wakeGiants();
   this.stirWildlife(dt);
   const siege = besieged(this);
-  const hour = this.dayFraction(), dark = this.climate().night > f(0.6), night = hour > f(0.5) && dark;
-  // A wave held at capacity still belongs to the evening that reserved it, even after midnight.
-  const previousDay = this.days - 1;
-  if (this.raidedDay < previousDay) {
-    const pending = dark && hour < f(0.5) ? musteredGates(this).filter(gate => gateActive(this, gate)) : [];
-    launchNightRaid(this, previousDay, raidKind(this.world.seed(), previousDay), pending);
-  }
-  // Take the dusk muster before admitting a gate that awakens after dark.
-  if (!night) updateGateOpenings(this);
-  const fire = this.camp();
-  // A game with residents is warned in the morning; the besieged late in the afternoon, and their wave sets out
-  // only once the warning has given them time to make ready, however early the dark falls.
-  const warningHour = siege ? hour > siegeRaids.warnHour : hour > f(0.3);
-  if (this.raidedDay !== this.days && (night || (fire && warningHour && this.raidWarnedDay !== this.days))) {
-    const kind = raidKind(this.world.seed(), this.days);
-    const gates = musterRaid(this, kind).filter(gate => gateActive(this, gate));
-    const warned = this.raidWarnedDay === this.days,
-      ready = !siege || !fire || !gates.length || (warned && this.time - (waveWarnedAt.get(this) ?? Infinity) >= siegeRaids.warnLead);
-    if (night && ready) {
-      launchNightRaid(this, this.days, kind, gates);
-    } else if (gates.length && !warned && fire) {
-      this.raidWarnedDay = this.days;
-      waveWarnedAt.set(this, this.time);
-      const shape = kind === RaidKind.Pincer && gates.length === 1 ? RaidKind.Pack : kind;
-      for (const gate of gates) {
-        const seat = raidSeat(this, gate);
-        if (seat) this.notify(siege ? waveWarning(shape, placeName(this, gate)) : raidWarning(shape, this.world.dungeons()[gate].name, seat.id));
-      }
-    }
-  }
-  if (night) updateGateOpenings(this);
-  if (siege && fire) sendPacks(this);
+  if (siege) sendStream(this);
   const raidOn = this.raiding();
   this.defendSettlement(dt);
   const raiderBite = siege ? siegeRaids.raiderBite : 1;
   const front = new MeleeFront(this), packPaces = raidOn || siege ? raidPackPaces(this) : undefined;
   for (const beast of this.beasts) {
-    if (beast.health <= 0 || this.inRealm(beast.home)) continue;
+    if (beast.health <= 0) continue;
     if (beast.giant() && (beast.insideLair || (!this.giantsAwake() && !beast.angry))) {
       front.release(beast);
       this.roamGiant(beast, dt);
@@ -125,28 +180,24 @@ export function stir(this: EncounterTown, dt: number): void {
     }
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
-    const breed = breedOf(this.world.dungeons()[beast.lair].kind), pace = rankPace(beast) * slowedBy(this, beast);
-    const scent = beast.raider ? 9 : beast.angry ? 7 : 4;
-    const warrior = tauntedBy(this, beast, scent * 1.5);
-    const challenged = warrior && (!beast.raider || belongsToFaction(warrior)) ? warrior : null;
+    const breed = lairBreed(this.world, beast), pace = rankPace(beast);
+    // A monster notices only whom it can reach (`fight-reach.ts`).
+    const scent = monsterNotice(beast);
     const prey = (p: Person): boolean =>
       !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p)) &&
       (!beast.giant() || (p.id === beast.provokedBy && distance(p.position, beast.home) <= 7)) &&
       inside(p.position, beast.position, scent);
     // A monster already at someone's throat keeps them: it need not look round at everyone else.
-    const held = challenged || beast.rank === MonsterRank.Guardian ? undefined : front.contact(beast);
-    const candidates = challenged ? [challenged] : held && prey(held) ? [held]
+    const held = beast.rank === MonsterRank.Guardian ? undefined : front.contact(beast);
+    const candidates = held && prey(held) ? [held]
       : peopleNear(this, beast.position, scent).filter(prey);
     // The guardian can strike the ground from behind its own front rank.
     if (beast.rank === MonsterRank.Guardian && guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined)) continue;
-    if (heldByRoots(this, beast)) {
-      // Roots hold it where it stands; it still bites whoever is beside it.
-      const beside = besideRoots(beast, candidates);
-      front.release(beast);
-      if (beside && this.time >= beast.ready) monsterBite(this, beast, beside, breed);
-      continue;
-    }
     const stepToFight = f(f(breed.speed * f(0.8) * pace) * f(dt));
+    if (beast.rank === MonsterRank.Spitter) {
+      front.release(beast);
+      if (spit(this, beast, candidates, breed, stepToFight, beast.raider ? raiderBite : 1)) continue;
+    }
     let claim = front.pick(beast, candidates);
     while (claim) {
       const goal = front.goal(claim);
@@ -162,19 +213,10 @@ export function stir(this: EncounterTown, dt: number): void {
       claim = front.pick(beast, candidates);
     }
     if (claim) continue;
-    if (challenged) {
-      // Challenged raiders gather behind the fighters instead of resuming a building attack.
-      const gap = distance(beast.position, challenged.position);
-      const standOff = 1.6 + (beast.id % 5) * 0.16;
-      if (gap > standOff + 0.2 && this.grid.sharesLand(beast.position, challenged.position)) {
-        const wait = add(challenged.position, scale(sub(beast.position, challenged.position), standOff / gap));
-        if (this.grid.walkable(wait) && pursueResident(this, beast, challenged, wait, stepToFight)) continue;
-      }
-      beast.prey = -1;
-      beast.path = [];
-      continue;
-    }
     losePrey(beast);
+    // A place's roused horde has a goal, not a scent: it goes for the attackers at its own mouth (`hordeTarget`).
+    const attacker = hordeTarget(this, beast);
+    if (attacker && pursueResident(this, beast, attacker, attacker.position, stepToFight)) continue;
     // Dungeon defenders hold outside a full front until a place opens. Raiders have a settlement to reach.
     if (candidates.length && !beast.raider && !beast.giant()) continue;
     beast.angry = false;
@@ -220,17 +262,16 @@ export function stir(this: EncounterTown, dt: number): void {
     }
   }
   separateMonsters(this, dt);
-  pinRooted(this);
   unitsMoved(this);
+  // A raider that falls at a seat ends the raid there if none of its fellows is left afoot (see below).
+  const seats = this.placed.filter((b) => isSeat(b.kind) && b.faction === this.controlFaction && b.built());
+  let fellAtSeat = false;
   for (const beast of this.beasts) {
     if (beast.health > 0) continue;
+    fellAtSeat ||= beast.raider && seats.some((seat) => distance(beast.position, seat.center) <= siegeRaids.alarmReach);
     this.tallyKill(beast);
-    if (this.inRealm(beast.home)) {
-      this.realmKill(beast);
-      continue;
-    }
     const bounty = beast.raider && beast.vigor > 0 ? Math.max(1, lround(raidRewardHealth(beast) * 0.5)) :
-        lround(f(breedOf(this.world.dungeons()[beast.lair].kind).health * (beast.raider ? f(0.5) : f(0.4)))),
+        lround(f(lairBreed(this.world, beast).health * (beast.raider ? f(0.5) : f(0.4)))),
       village = this.settlementAt(beast.position);
     this.credit(new Resources(bounty), village);
     this.economy(village).today.bounty += bounty;
@@ -239,16 +280,9 @@ export function stir(this: EncounterTown, dt: number): void {
     else if (beast.brood < 0) this.notify((beast.giant() ? 'A giant is slain (+' : 'A monster is slain (+') + bounty + ' gold)');
   }
   this.beasts = this.beasts.filter((m) => m.health > 0);
-  if (siege) {
-    // Packs never stop, so nothing is said of them; the night's wave is told once it is beaten.
-    if (nightWaveBeaten(this)) {
-      ++this.chronicle.raidsRepelled;
-      this.notify("The night’s wave is beaten off.");
-      this.raidKills = this.raidBounty = 0;
-    }
-  } else if (raidOn && !this.raiding()) {
+  // The last raider at a seat is down: a raid is beaten off, counted unannounced (the Arms quest asks for one).
+  if ((raidOn || fellAtSeat) && !this.raiding()) {
     ++this.chronicle.raidsRepelled;
-    this.notify(`The raid is beaten off (${this.raidKills} slain, +${this.raidBounty} gold)`);
     this.raidKills = this.raidBounty = 0;
   }
   advanceSieges(this);

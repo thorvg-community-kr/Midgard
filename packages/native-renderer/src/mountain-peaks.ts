@@ -4,13 +4,12 @@ import { hash01 } from '../../engine/src/numeric';
 import { Layer, Terrain } from '../../engine/src/world-types';
 import type { WorldMap } from '../../engine/src/world-map';
 import { ShapeNode } from './paint';
-import { appendPolygon, fill, opaque, verticalShade } from './vector-paint';
+import { fill, opaque, verticalShade } from './vector-paint';
+// Rock darkens toward its foot, as the forest does, so a peak sits in its ground and a peak in front reads apart.
+const rockLit = mixTone(palette.stone.lit, palette.stone.shade, 0.35),
+  rockShade = mixTone(palette.stone.shade, palette.void.lit, 0.4);
 import type { Climate } from './render-types';
 const f = Math.fround;
-const rockLit = mixTone(palette.stone.lit, palette.stone.shade, 0.35),
-  rockShade = mixTone(palette.stone.shade, palette.void.lit, 0.4),
-  basaltLit = palette.ash.lit,
-  basaltShade = palette.ash.shade;
 export interface Peak {
   foot: Point;
   rise: number;
@@ -272,44 +271,79 @@ export function peakAt(map: WorldMap, x: number, y: number): Peak | undefined {
   }
   return layout.peaks.get(y * map.width() + x);
 }
-const BackLit = 0,
-  BackShade = 1,
-  BackCapLit = 2,
-  BackCapShade = 3,
-  Lit = 4,
-  Shade = 5,
-  CapLit = 6,
-  CapShade = 7,
-  BasaltBackLit = 8,
-  BasaltBackShade = 9,
-  BasaltLit = 10,
-  BasaltShade = 11;
-/** Where a polyline (top to bottom) crosses a height, and the part of it above. */
-function above(line: readonly Point[], y: number): { points: Point[]; at: Point } {
-  const points = [line[0]];
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1],
-      b = line[i];
-    if (b.y < y) {
-      points.push(b);
-      continue;
-    }
-    const t = b.y === a.y ? 0 : f(f(y - a.y) / f(b.y - a.y));
-    return { points, at: lerp(a, b, Math.max(0, Math.min(1, t))) };
-  }
-  return { points, at: line[line.length - 1] };
-}
-/** A ragged run of teeth from one point to another. */
-function teeth(from: Point, to: Point, count: number, depth: number, seed: number): Point[] {
-  const out: Point[] = [];
-  for (let i = 1; i <= count; i++) {
-    const p = lerp(from, to, f(i / (count + 1)));
-    out.push({ x: p.x, y: f(p.y + f(f(i % 2 ? -1 : 1) * depth * f(0.6 + 0.4 * hash01(seed, i, count, 70)))) });
+/** One cubic piece of an outline: from, two controls, to. */
+type Piece = readonly [Point, Point, Point, Point];
+/** A point of an outline; a corner stays sharp, any other point is passed through smoothly. */
+type Knot = { x: number; y: number; corner?: boolean };
+/** Smooth cubics through an open run of knots; its two ends are corners. */
+function chain(knots: readonly Knot[]): Piece[] {
+  const out: Piece[] = [],
+    n = knots.length,
+    k = f(1 / 6);
+  for (let i = 0; i + 1 < n; i++) {
+    const a = knots[i],
+      b = knots[i + 1],
+      before = knots[Math.max(0, i - 1)],
+      after = knots[Math.min(n - 1, i + 2)],
+      sharpA = a.corner || i === 0,
+      sharpB = b.corner || i + 2 === n;
+    out.push([
+      { x: a.x, y: a.y },
+      sharpA ? { x: a.x, y: a.y } : { x: f(a.x + f(f(b.x - before.x) * k)), y: f(a.y + f(f(b.y - before.y) * k)) },
+      sharpB ? { x: b.x, y: b.y } : { x: f(b.x - f(f(after.x - a.x) * k)), y: f(b.y - f(f(after.y - a.y) * k)) },
+      { x: b.x, y: b.y },
+    ]);
   }
   return out;
 }
+const reversed = (pieces: readonly Piece[]): Piece[] => pieces.map(([a, b, c, d]): Piece => [d, c, b, a]).reverse();
+const at = (q: Piece, t: number): Point => {
+  const u = 1 - t;
+  return {
+    x: f(u * u * u * q[0].x + 3 * u * u * t * q[1].x + 3 * u * t * t * q[2].x + t * t * t * q[3].x),
+    y: f(u * u * u * q[0].y + 3 * u * u * t * q[1].y + 3 * u * t * t * q[2].y + t * t * t * q[3].y),
+  };
+};
+/** The part of a run going down from its top that lies above a screen height, ending where it first gets there. */
+function downTo(pieces: readonly Piece[], y: number): Piece[] {
+  const out: Piece[] = [];
+  for (const q of pieces) {
+    if (q[3].y < y) {
+      out.push(q);
+      continue;
+    }
+    let lo = 0,
+      hi = 1;
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      if (at(q, mid).y < y) lo = mid;
+      else hi = mid;
+    }
+    // The first half of the piece by de Casteljau.
+    const t = hi,
+      ab = lerp(q[0], q[1], t),
+      bc = lerp(q[1], q[2], t),
+      cd = lerp(q[2], q[3], t),
+      abc = lerp(ab, bc, t),
+      bcd = lerp(bc, cd, t);
+    out.push([q[0], ab, abc, lerp(abc, bcd, t)]);
+    return out;
+  }
+  return out;
+}
+function trace(shape: ShapeNode, ...runs: (readonly Piece[])[]): void {
+  let first = true;
+  for (const run of runs)
+    for (const [a, b, c, d] of run) {
+      if (first) shape.moveTo(a.x, a.y);
+      first = false;
+      shape.cubicTo(b.x, b.y, c.x, c.y, d.x, d.y);
+    }
+  if (!first) shape.close();
+}
 export class PeakBatch {
-  private parts = Array.from({ length: 12 }, () => new ShapeNode());
+  // Rock in shade, lit rock over it, snow in shade, lit snow over it; basalt in shade and lit.
+  private parts = Array.from({ length: 6 }, () => new ShapeNode());
   private snowy: boolean;
   // The shading span grows with the peak, so a summit and a foot keep their colours.
   private span = 130;
@@ -320,128 +354,138 @@ export class PeakBatch {
   private get snowLine(): number {
     return this.snowy ? 85 : 132;
   }
+  /**
+   * One peak: a skyline of smooth cubics, each slope flaring a little at its foot and swelling into a shoulder below
+   * the top. Only a summit's rock breaks to a point; any lesser top is rounded off. Some summits carry a second top
+   * past a shallow saddle, and some slopes a bench partway up. A ridge falls from the top to the front of the foot
+   * with the lit face to its left. The whole peak is laid in its shade and the lit face over it, so no seam shows
+   * between them; the snow is laid the same way, its lower edge an uneven swell down the gullies.
+   */
   add(peak: PeakShape): void {
     const b = project(peak.foot.x, peak.foot.y),
-      top = peak.height ?? f(100 + f(160 * peak.rise)),
-      w = peak.half ?? Math.max(lowHalf(peak.rise), f(top * f(0.55))),
-      drop = peak.drop ?? f(w * f(0.26)),
+      height = peak.height ?? f(100 + f(160 * peak.rise)),
+      half = peak.half ?? Math.max(lowHalf(peak.rise), f(height * f(0.55))),
+      drop = peak.drop ?? f(half * f(0.26)),
+      summit = !!peak.summit,
       seed = Math.trunc(f(f(b.x * 7) + f(b.y * 13))),
-      roll = (k: number) => hash01(seed, k, 0, 71);
-    this.span = Math.max(this.span, top);
-    const volcanic = peak.volcanic;
-    if (peak.summit) {
-      // Shoulders: lower summits on the flanks, behind the main body.
-      for (const side of [-1, 1]) {
-        if (side > 0 && roll(1) < f(0.25)) continue;
-        const reach = f(0.5 + 0.12 * roll(2 + side)),
-          rise = f(0.55 + 0.1 * roll(4 + side)),
-          sx = f(b.x + f(f(side * reach) * w)),
-          sh = f(w * f(0.5)),
-          lo = Math.max(f(sx - sh), f(b.x - w)),
-          hi = Math.min(f(sx + sh), f(b.x + w)),
-          base = f(b.y - 3),
-          apex = { x: sx, y: f(base - Math.min(f(top * rise), f(hi - lo))) },
-          ridge = { x: f(sx + f(sh * f(0.18))), y: f(base + 2) };
-        this.body(
-          volcanic ? BasaltBackLit : BackLit,
-          volcanic ? BasaltBackShade : BackShade,
-          volcanic ? -1 : BackCapLit,
-          volcanic ? -1 : BackCapShade,
-          [{ x: lo, y: base }],
-          apex,
-          [ridge],
-          [{ x: hi, y: base }],
-          f(base - apex.y),
-          false,
-          seed + side,
-        );
-      }
-    }
-    const apex = { x: f(b.x + f(f(peak.lean * w) * f(0.6))), y: f(b.y - top) },
-      front = { x: f(b.x + f(w * f(0.12))), y: f(b.y + drop) },
-      // A ridge line that bends, never a plumb line.
-      bend = lerp(apex, front, f(0.45)),
-      kink = { x: f(bend.x + f(f(roll(6) - f(0.5)) * f(w * f(0.24)))), y: bend.y },
-      flank = (side: number, k: number) => {
-        // The existing outer bend gives a coastal summit its broad, wind-cut shoulder.
-        if (!volcanic) {
-          const edge = b.x + side * w;
-          return { x: f(apex.x + (edge - apex.x) * (0.36 + 0.15 * k)), y: f(apex.y + top * (0.17 - 0.08 * k)) };
+      r = (k: number) => hash01(seed, k, 1, 72),
+      p = (u: number, v: number): Point => ({ x: f(b.x + f(u * half)), y: f(b.y - f(v * height)) }),
+      top = Math.max(f(-0.35), Math.min(f(0.35), f(f(peak.lean) * f(0.6)))),
+      apex = p(top, 1),
+      /**
+       * One rising stretch of a flank (`side` -1 left, 1 right), from `low` up to `high`. At its low end it leaves a
+       * foot with a slight flare or a bench level; at its high end it meets a point with a swell under it, or comes
+       * in level to round off a top or a bench.
+       */
+      climb = (low: Point, high: Point, side: number, from: 'foot' | 'level', to: 'point' | 'level', k: number, soft = 1): Piece => {
+        const dx = f(high.x - low.x),
+          dy = f(high.y - low.y),
+          length = Math.hypot(dx, dy),
+          nx = f(f(-side * dy) / length),
+          ny = f(f(side * dx) / length),
+          flare = f(length * f(-0.02 - 0.03 * r(k))),
+          swell = f(length * f(summit ? f(0.03 + 0.05 * r(k + 1)) : f(0.08 + 0.05 * r(k + 1)))),
+          round = f(f(half * f(0.2 + 0.12 * r(k + 2))) * soft);
+        return [
+          low,
+          from === 'foot'
+            ? { x: f(f(low.x + f(dx * f(0.36))) + f(nx * flare)), y: f(f(low.y + f(dy * f(0.36))) + f(ny * flare)) }
+            : { x: f(low.x + f(dx * f(0.4))), y: low.y },
+          to === 'point'
+            ? { x: f(f(high.x - f(dx * f(0.3))) + f(nx * swell)), y: f(f(high.y - f(dy * f(0.3))) + f(ny * swell)) }
+            : { x: f(high.x + f(side * round)), y: f(high.y + f(height * f(0.02))) },
+          high,
+        ];
+      },
+      saddle = (from: Point, to: Point): Piece => {
+        const dx = f(to.x - from.x),
+          dip = f(height * f(0.06 + 0.04 * r(17)));
+        return [from, { x: f(from.x + f(dx * f(0.3))), y: f(from.y + dip) }, { x: f(to.x - f(dx * f(0.3))), y: f(to.y + dip) }, to];
+      },
+      // A flank from its foot up to the top, with a second top or a bench on it if it has one; listed upward.
+      flank = (side: number, twin: boolean, bench: boolean): Piece[] => {
+        const foot = p(side, 0);
+        if (twin) {
+          const second = p(f(top + f(side * f(0.3 + 0.1 * r(15)))), f(0.88 + 0.05 * r(16)));
+          return [climb(foot, second, side, 'foot', 'point', 3 + side), side < 0 ? saddle(second, apex) : reversed([saddle(apex, second)])[0]];
         }
-        const p = lerp(apex, { x: f(b.x + f(side * w)), y: b.y }, f(0.55));
-        return { x: f(p.x + f(f(side * w) * f(0.05 * k))), y: f(p.y + f(top * f(0.02 * k))) };
-      };
-    this.body(
-      volcanic ? BasaltLit : Lit,
-      volcanic ? BasaltShade : Shade,
-      volcanic ? -1 : CapLit,
-      volcanic ? -1 : CapShade,
-      // Only a summit's flanks break; a lesser peak keeps its points few.
-      peak.summit ? [flank(-1, roll(7) - 0.5), { x: f(b.x - w), y: b.y }] : [{ x: f(b.x - w), y: b.y }],
-      apex,
-      [kink, front],
-      peak.summit ? [flank(1, roll(8) - 0.5), { x: f(b.x + w), y: b.y }] : [{ x: f(b.x + w), y: b.y }],
-      top,
-      !!peak.summit,
-      seed,
-    );
-  }
-  /** Two faces meeting at a ridge, and a snow cap with a ragged lower edge when the rock reaches the snow. */
-  private body(
-    lit: number,
-    shade: number,
-    capLit: number,
-    capShade: number,
-    left: Point[],
-    apex: Point,
-    ridge: Point[],
-    right: Point[],
-    height: number,
-    summit: boolean,
-    seed: number,
-  ): void {
-    const leftLine = [apex, ...left],
-      ridgeLine = [apex, ...ridge],
-      rightLine = [apex, ...right];
-    appendPolygon(this.parts[lit], [...[...leftLine].reverse(), ...ridge]);
-    appendPolygon(this.parts[shade], [...[...ridgeLine].reverse(), ...right]);
-    if (capLit < 0) return;
-    const share = Math.min(f(0.4), Math.max(summit ? f(0.24) : 0, f(f(height - this.snowLine) / height)));
+        if (bench) {
+          const t = f(0.45 + 0.15 * r(20 + side)),
+            along = lerp(foot, apex, t),
+            out = f(half * f(0.03 + 0.04 * r(22 + side))),
+            knee = { x: f(along.x + f(side * out)), y: f(along.y - f(out * f(0.6))) };
+          return [climb(foot, knee, side, 'foot', 'level', 3 + side, 0.45), climb(knee, apex, side, 'level', 'point', 6 + side)];
+        }
+        return [climb(foot, apex, side, 'foot', 'point', 3 + side)];
+      },
+      twinSide = summit && r(1) < f(0.4) ? (top > 0 ? -1 : 1) : 0,
+      benchSide = (summit ? r(2) < f(0.7) : height > 150 && r(2) < f(0.35)) ? (r(19) < f(0.5) ? -1 : 1) : 0,
+      rise = flank(-1, twinSide < 0, benchSide < 0 && twinSide >= 0),
+      fall = reversed(flank(1, twinSide > 0, benchSide > 0 && twinSide <= 0)),
+      front = { x: f(b.x + f(half * f(0.26 + 0.12 * r(24)))), y: f(b.y + drop) },
+      // A rounded top turns its ridge away down the shaded side first, so the crown never curls over like a wave.
+      ridge = chain([
+        apex,
+        ...(summit ? [] : [{ x: f(apex.x + f(half * f(0.14 + 0.06 * r(23)))), y: f(apex.y + f(height * f(0.16))) }]),
+        { x: f(f(f(apex.x + front.x) / 2) + f(f(r(18) - 0.3) * f(half * f(0.2)))), y: f(b.y - f(height * f(0.45))) },
+        front,
+      ]),
+      end = p(1, 0),
+      start = p(-1, 0),
+      // The foot bulges forward to the front of the ridge, so the peak sits on its ground.
+      under: Piece = [end, { x: f(b.x + f(half * f(0.72))), y: f(b.y + f(drop * f(0.8))) }, { x: f(front.x + f(half * f(0.3))), y: front.y }, front],
+      underLit: Piece = [front, { x: f(front.x - f(half * f(0.34))), y: front.y }, { x: f(b.x - f(half * f(0.74))), y: f(b.y + f(drop * f(0.8))) }, start],
+      volcanic = peak.volcanic,
+      shade = this.parts[volcanic ? 4 : 0],
+      lit = this.parts[volcanic ? 5 : 1];
+    this.span = Math.max(this.span, height);
+    trace(shade, rise, fall, [under, underLit]);
+    trace(lit, rise, ridge, [underLit]);
+    if (volcanic) return;
+    const share = Math.min(f(0.42), Math.max(summit ? f(0.24) : 0, f(f(height - this.snowLine) / height)));
     if (share < f(0.12)) return;
-    const snow = f(apex.y + f(height * share)),
-      jag = f(height * f(0.07)),
-      l = above(leftLine, snow),
-      m = above(ridgeLine, f(snow + jag)),
-      r = above(rightLine, f(snow - f(jag * f(0.3))));
-    appendPolygon(this.parts[capLit], [
-      ...l.points,
-      l.at,
-      ...teeth(l.at, m.at, summit ? 3 : 2, jag, seed),
-      m.at,
-      ...[...m.points].reverse().slice(0, -1),
-    ]);
-    appendPolygon(this.parts[capShade], [
-      ...m.points,
-      m.at,
-      ...teeth(m.at, r.at, summit ? 2 : 1, jag, seed + 5),
-      r.at,
-      ...[...r.points].reverse().slice(0, -1),
-    ]);
+    // Snow lies lower on the shaded face and runs farthest down the ridge.
+    const line = (k: number) => f(apex.y + f(height * k)),
+      litCut = downTo(reversed(rise), line(f(share * f(0.88 + 0.2 * r(30))))),
+      ridgeCut = downTo(ridge, line(f(share + f(0.03 + 0.05 * r(31))))),
+      shadeCut = downTo(fall, line(f(share * f(1.02 + 0.2 * r(32))))),
+      edgeLeft = litCut[litCut.length - 1][3],
+      edgeRidge = ridgeCut[ridgeCut.length - 1][3],
+      edgeRight = shadeCut[shadeCut.length - 1][3],
+      // As deep as a fifth of the narrower face is wide, so a tongue is never a thin drip.
+      tongue = Math.min(f(height * f(0.08)), f(Math.min(f(edgeRidge.x - edgeLeft.x), f(edgeRight.x - edgeRidge.x)) * f(0.2))),
+      // Broad tongues lie down the gullies, each its own length and leaning the way its face falls.
+      wave = (a: Point, b: Point, t: number, depth: number, out: number): Knot => {
+        const q = lerp(a, b, t);
+        return { x: f(q.x + f(out * depth)), y: f(q.y + f(tongue * depth)) };
+      },
+      litEdge: Knot[] = [{ ...edgeLeft, corner: true }];
+    if (summit) litEdge.push(wave(edgeLeft, edgeRidge, f(0.28 + 0.1 * r(33)), f(0.4 + 0.9 * r(34)), f(-tongue * f(0.25))));
+    litEdge.push(
+      wave(edgeLeft, edgeRidge, summit ? f(0.55 + 0.08 * r(35)) : f(0.4 + 0.2 * r(35)), f(-0.5 + 0.5 * r(36)), 0),
+      wave(edgeLeft, edgeRidge, f(0.8 + 0.06 * r(37)), f(0.3 + 1.1 * r(38)), f(-tongue * f(0.15))),
+      { ...edgeRidge },
+    );
+    const edge = chain([
+        ...litEdge,
+        wave(edgeRidge, edgeRight, f(0.3 + 0.15 * r(39)), f(-0.4 + 0.5 * r(40)), 0),
+        wave(edgeRidge, edgeRight, f(0.62 + 0.12 * r(41)), f(0.3 + 1.0 * r(42)), f(tongue * f(0.2))),
+        { ...edgeRight, corner: true },
+      ]),
+      upLeft = reversed(litCut);
+    trace(this.parts[2], upLeft, shadeCut, reversed(edge));
+    trace(this.parts[3], upLeft, ridgeCut, reversed(edge.slice(0, litEdge.length - 1)));
   }
+  /** The painted parts, in drawing order; `base` is the foot's screen row. */
   finish(base: number): ShapeNode[] {
-    const span = this.span,
-      [backLit, backShade, backCapLit, backCapShade, lit, shade, capLit, capShade] = this.parts,
-      [bBackLit, bBackShade, bLit, bShade] = this.parts.slice(BasaltBackLit);
-    for (const part of [backLit, lit])
-      verticalShade(part, rockLit, f(base - span), f(base + 10), f(1.3), f(0.7));
-    for (const part of [backShade, shade])
-      verticalShade(part, rockShade, f(base - span), f(base + 10), f(1.3), f(0.7));
-    for (const part of [backCapLit, capLit]) fill(part, opaque(palette.rime.lit));
-    for (const part of [backCapShade, capShade]) fill(part, opaque(palette.rime.shade));
-    for (const part of [bBackLit, bLit])
-      verticalShade(part, basaltLit, f(base - span), f(base + 10), f(1.25), f(0.75));
-    for (const part of [bBackShade, bShade])
-      verticalShade(part, basaltShade, f(base - span), f(base + 10), f(1.25), f(0.75));
+    const [shade, lit, snowShade, snowLit, basaltShade, basaltLit] = this.parts,
+      span = this.span;
+    verticalShade(shade, rockShade, f(base - span), f(base + 10), f(1.3), f(0.7));
+    verticalShade(lit, rockLit, f(base - span), f(base + 10), f(1.3), f(0.7));
+    fill(snowShade, opaque(palette.rime.shade));
+    fill(snowLit, opaque(palette.rime.lit));
+    verticalShade(basaltShade, palette.ash.shade, f(base - span), f(base + 10), f(1.25), f(0.75));
+    verticalShade(basaltLit, palette.ash.lit, f(base - span), f(base + 10), f(1.25), f(0.75));
     const drawn = this.parts.filter((part) => part.commands.length > 0);
     this.parts = [];
     this.span = 130;

@@ -106,10 +106,9 @@ describe('the notices on screen', () => {
         ]),
       ),
     );
-    const app = new GameAppState(new Town(5, 32, false), {} as never, context),
+    const app = new GameAppState(new Town(5, 32), {} as never, context),
       controls = vi.spyOn(context, 'control'),
       words = vi.spyOn(context, 'text');
-    app.dockBounds = new Rect(200, 640, 600, 100);
     canvas.add(context.scene());
     return {
       app,
@@ -154,10 +153,11 @@ describe('the notices on screen', () => {
       showNotice(ui.app, 'Tent is finished', 2);
       ui.draw(2);
       expect(ui.words()).toEqual(expect.arrayContaining(['A den is destroyed', 'Tent is finished']));
-      // The newest stands nearest the dock, the older one above it.
+      // The newest stands lowest, the older one above it.
       const [older, newer] = ui.strips();
       expect(newer[1].y).toBeGreaterThan(older[1].y);
-      expect(newer[1].y + newer[1].h).toBeLessThanOrEqual(ui.app.dockBounds.y);
+      // The feed stands at the foot of the screen, clear of its edge.
+      expect(newer[1].y + newer[1].h).toBeLessThanOrEqual(768 - 12);
       ui.draw(9.1);
       expect(ui.words()).not.toContain('A den is destroyed');
       expect(ui.words()).toContain('Tent is finished');
