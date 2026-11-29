@@ -1,19 +1,16 @@
-// Odin: the paper doll cut from Codex's kit of sheet 07 (studies/odin-kit). Standing, every layer lies exactly
-// where the reviewed drawing has it. The legs turn about their hips by the shared walk clip, the trunk leans and
-// bobs over them, the head nods on the neck, and the spear hand carries Gungnir, which turns and slides in it.
+// Odin wears a brim and a long cloak over a few hand-drawn cubic modules. The cloak moves below a fixed shoulder
+// seam and the hidden sleeve follows the spear hand through every pose.
 import { palette, type MaterialName } from '../../content/src/midgard-palette';
-import { SceneNode, ShapeNode, type Matrix, type Rgb } from './paint';
+import { SceneNode, ShapeNode, type Command, type Matrix, type Rgb } from './paint';
 import { humanoidClips } from './humanoid-rig';
 import { clipTurn } from './rig-clip';
 import data from './assets/odin.json';
-import { affineOf, times, Trace, type Affine, type Draft } from './ghost-trace';
 
 interface Fill {
   ink: string;
-  rings: readonly (readonly number[])[];
+  commands: Command[];
 }
-type LayerName =
-  | 'farLeg' | 'nearLeg' | 'body' | 'armRest' | 'nearArm' | 'cloak' | 'head' | 'hair' | 'beard' | 'hat' | 'spear' | 'hand' | 'sleeve';
+type LayerName = keyof typeof data.layers;
 const kit = data as unknown as {
   height: number;
   pivots: Record<'farHip' | 'nearHip' | 'hips' | 'neck' | 'hand' | 'shoulder', readonly [number, number]>;
@@ -26,6 +23,7 @@ const unit = odinHeight / kit.height;
 /** How far the spear's point and butt lie from the resting grip along the shaft, in the kit's pixels. */
 const spearPoint = 363,
   spearButt = 254;
+const cloakSeam = -246, cloakHem = -51;
 
 function ink(name: string): Rgb {
   const [material, tone] = name.split('.'),
@@ -33,17 +31,14 @@ function ink(name: string): Rgb {
   if (!found) throw new Error(`Odin's kit names an unknown material '${material}'`);
   return tone === 'shade' ? found.shade : found.lit;
 }
-function layer(name: LayerName): SceneNode {
+function shape(fill: Fill): ShapeNode {
+  const node = new ShapeNode().fill(...ink(fill.ink));
+  node.commands = fill.commands;
+  return node;
+}
+function layer(name: 'head' | 'spear'): SceneNode {
   const scene = new SceneNode();
-  for (const fill of kit.layers[name]) {
-    const shape = new ShapeNode().fill(...ink(fill.ink));
-    for (const ring of fill.rings) {
-      shape.moveTo(ring[0], ring[1]);
-      for (let i = 2; i < ring.length; i += 2) shape.lineTo(ring[i], ring[i + 1]);
-      shape.close();
-    }
-    scene.add(shape);
-  }
+  for (const fill of kit.layers[name]) scene.add(shape(fill));
   return scene;
 }
 const turned = (angle: number, x: number, y: number): Matrix => {
@@ -57,7 +52,7 @@ const about = (angle: number, x: number, y: number, dx = 0, dy = 0): Matrix => {
   return [c, -s, x - c * x + s * y + dx, s, c, y - s * x - c * y + dy, 0, 0, 1];
 };
 
-/** Everything a pose sets, in the kit's pixels and radians; all zero is the stand of sheet 07. */
+/** Everything a pose sets, in the kit's pixels and radians. All zero is the standing pose. */
 export interface OdinPose {
   /** Each leg's turn about its hip; positive swings the foot back. */
   farLeg: number;
@@ -87,30 +82,21 @@ export class OdinDoll {
   readonly shadow = new ShapeNode().appendCircle(0, 0, 8, 2.9).fill(0, 0, 0, 96);
   /** The whole figure, turned as one when he lies down. */
   readonly figure = new SceneNode();
-  private readonly legs = [layer('farLeg'), layer('nearLeg')];
+  private readonly legs = [shape(kit.layers.farLeg[0]), shape(kit.layers.nearLeg[0])];
   private readonly trunk = new SceneNode();
-  private readonly body = layer('body');
-  private readonly armRest = layer('armRest');
-  private readonly sleeve = layer('sleeve');
-  private readonly nearArm = layer('nearArm');
-  private readonly cloak = layer('cloak');
-  private readonly head = new SceneNode();
+  private readonly robe = shape(kit.layers.robe[0]);
+  private readonly sleeve = shape(kit.layers.sleeve[0]);
+  private readonly cloak = kit.layers.cloak.map(shape);
+  private readonly head = layer('head');
   private readonly spear = layer('spear');
-  private readonly hand = layer('hand');
+  private readonly hand = shape(kit.layers.hand[0]);
+  private cloakAngle = 0;
   private levelled: boolean | null = null;
   private last = '';
-  private away = false;
   constructor() {
-    this.head.add(layer('head')).add(layer('hair')).add(layer('beard')).add(layer('hat'));
     this.figure.add(this.legs[0]).add(this.legs[1]).add(this.trunk);
     this.root.add(this.shadow).add(this.figure);
     this.pose(odinRest());
-  }
-  /** Gungnir out of his hand while it flies, and back in it on its return. */
-  spearAway(away: boolean): void {
-    if (away === this.away) return;
-    this.away = away;
-    this.spear.opacity(away ? 0 : 255);
   }
   /** Sets every joint. A pose equal to the last one touches nothing. */
   pose(p: OdinPose): void {
@@ -127,21 +113,21 @@ export class OdinDoll {
     this.legs[1].transform(turned(p.nearLeg, nearHip[0], nearHip[1]));
     this.trunk.transform(about(p.lean, hips[0], hips[1], 0, p.bob));
     this.head.transform(about(p.nod, neck[0], neck[1]));
-    this.cloak.transform(about(p.cloak, shoulder[0] - 60, shoulder[1]));
-    // At rest the standing drawing's own sleeve; once the hand moves, the kit's whole sleeve from hand to shoulder.
-    const moved = p.handX !== 0 || p.handY !== 0,
-      hx = hand[0] + p.handX,
+    this.drape(p.cloak);
+    const hx = hand[0] + p.handX,
       hy = hand[1] + p.handY,
       level = Math.abs(p.spear) > 0.5;
-    if (this.armRest.alpha !== (moved ? 0 : 255)) this.armRest.opacity(moved ? 0 : 255);
-    if (this.sleeve.alpha !== (moved ? 255 : 0)) this.sleeve.opacity(moved ? 255 : 0);
-    if (moved) this.sleeve.transform(turned(Math.atan2(shoulder[0] - hx, hy - shoulder[1]), hx, hy));
+    // The rest sleeve lies along negative y from the grip. Aim that axis exactly at the shoulder.
+    const across = shoulder[0] - hx, rise = hy - shoulder[1];
+    const reach = Math.hypot(across, rise) || 1;
+    this.sleeve.transform([rise / reach, -across / kit.sleeveLength, hx,
+      across / reach, rise / kit.sleeveLength, hy, 0, 0, 1]);
     // Upright, Gungnir stands before the hat as drawn; levelled, its butt passes behind the cloak.
     if (level !== this.levelled) {
       this.levelled = level;
       this.trunk.children = level
-        ? [this.body, this.sleeve, this.armRest, this.nearArm, this.spear, this.cloak, this.head, this.hand]
-        : [this.body, this.sleeve, this.armRest, this.nearArm, this.cloak, this.head, this.spear, this.hand];
+        ? [this.sleeve, this.spear, this.robe, ...this.cloak, this.head, this.hand]
+        : [this.sleeve, this.robe, ...this.cloak, this.head, this.spear, this.hand];
       this.trunk.version++;
     }
     const c = Math.cos(p.spear),
@@ -150,18 +136,20 @@ export class OdinDoll {
     this.spear.transform([c, -s, hx + s * p.slide, s, c, hy - c * p.slide, 0, 0, 1]);
     this.hand.transform([1, 0, hx, 0, 1, hy, 0, 0, 1]);
   }
-  /**
-   * His outline as posed, for the ghost behind trees and peaks: hat, cloaked body and beard as one shape, two legs
-   * and, while it is in his hand, Gungnir. `place` is the root's place on the screen. Returns the head's disc.
-   */
-  ghost(draft: Draft, place: Affine): { x: number; y: number; r: number } {
-    const base = times(place, affineOf(this.figure.matrix)),
-      trunk = times(base, affineOf(this.trunk.matrix));
-    draft.trace(ghostBody, trunk);
-    for (const leg of this.legs) draft.trace(ghostLeg, times(base, affineOf(leg.matrix)));
-    if (!this.away) draft.trace(ghostSpear, times(trunk, affineOf(this.spear.matrix)));
-    const [hx, hy] = ghostHead;
-    return { x: trunk[0] * hx + trunk[1] * hy + trunk[2], y: trunk[3] * hx + trunk[4] * hy + trunk[5], r: 62 * Math.hypot(trunk[0], trunk[3]) };
+  private drape(angle: number): void {
+    if (angle === this.cloakAngle) return;
+    this.cloakAngle = angle;
+    const { commands } = kit.layers.cloak[0];
+    const [x, y] = kit.pivots.shoulder;
+    const [a, b, tx, c, d, ty] = about(angle, x - 60, y);
+    this.cloak[0].reset().commands = angle === 0 ? commands : commands.map(([op, ...points]) => {
+      for (let i = 0; i < points.length; i += 2) {
+        const px = points[i], py = points[i + 1], weight = smooth((py - cloakSeam) / (cloakHem - cloakSeam));
+        points[i] += (a * px + b * py + tx - px) * weight;
+        points[i + 1] += (c * px + d * py + ty - py) * weight;
+      }
+      return [op, ...points] as Command;
+    });
   }
   /** How many paint nodes the doll is made of. */
   get nodes(): number {
@@ -171,22 +159,6 @@ export class OdinDoll {
   }
 }
 
-// The ghost's outlines in the kit's pixels: the body in the trunk's space (facing +x, the cloak behind), a leg about
-// its hip, the shaft about the grip.
-const ghostBody = new Trace()
-    .moveTo(-165, -345)
-    .cubicTo(-110, -362, -60, -372, -40, -372)
-    .cubicTo(-38, -450, -20, -530, 8, -534)
-    .cubicTo(40, -530, 52, -450, 56, -372)
-    .cubicTo(100, -370, 150, -360, 170, -345)
-    .cubicTo(150, -335, 120, -332, 100, -330)
-    .cubicTo(110, -280, 116, -150, 108, -42)
-    .cubicTo(40, -32, -110, -32, -174, -40)
-    .cubicTo(-160, -150, -150, -260, -122, -333)
-    .close(),
-  ghostLeg = new Trace().moveTo(8, 0).lineTo(14, 138),
-  ghostSpear = new Trace().moveTo(0, -spearPoint).lineTo(0, spearButt),
-  ghostHead = [16, -400] as const;
 const smooth = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
@@ -246,19 +218,6 @@ export function odinThrust(p: OdinPose, phase: number, contact: number, reach: n
   p.farLeg += 0.25 * drive;
   p.nearLeg -= 0.3 * drive;
   p.bob += 5 * drive;
-  return p;
-}
-/** The cast of Gungnir: the empty hand follows through toward the throw and comes back to his side over `age` seconds. */
-export const throwSeconds = 0.35;
-export function odinThrow(p: OdinPose, age: number): OdinPose {
-  const t = Math.min(1, Math.max(0, age / throwSeconds)),
-    out = 1 - smooth(t);
-  p.handX = 48 * out + 0.01;
-  p.handY = -40 * out;
-  p.lean += 0.1 * out;
-  p.farLeg += 0.25 * out;
-  p.nearLeg -= 0.3 * out;
-  p.bob += 6 * out;
   return p;
 }
 /** Kneeling low over someone or something at his feet: `amount` 0 to 1. */

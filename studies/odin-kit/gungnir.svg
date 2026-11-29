@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-42 -367 80 622" role="img">
+  <title>Gungnir</title>
+  <desc>Odin's spear with its grip at the origin and the point on the vertical axis.</desc>
+  <path id="haft" fill="#da9626" d="M-14 -230 L9 -230 L9.5 236 C9.5 244 4 249 -3 249 C-11 249 -16 243 -16 235 Z"/>
+  <path id="haft-shade" fill="#b87314" d="M-2 -230 L9 -230 L9.5 236 C9.5 244 4 249 -3 249 Z"/>
+  <path id="blade" fill="#bfad9d" d="M0 -363 C11 -344 30 -306 30 -285 C30 -270 18 -252 12 -238 C11 -234 14 -232 14 -229 C14 -225 9 -222 -3 -222 C-13 -222 -20 -225 -20 -230 C-20 -234 -17 -237 -19 -241 C-24 -256 -37 -275 -37 -288 C-37 -309 -16 -347 0 -363 Z"/>
+  <path id="blade-light" fill="#f7e0c3" d="M0 -363 C-16 -347 -37 -309 -37 -288 C-26 -281 -13 -263 -3 -255 C-1 -287 -7 -326 0 -363 Z M-18 -234 C-11 -237 4 -237 12 -234 C13 -229 7 -227 -4 -227 C-12 -227 -18 -229 -18 -234 Z"/>
+</svg>
