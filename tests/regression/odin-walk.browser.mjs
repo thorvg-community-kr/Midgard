@@ -102,18 +102,43 @@ try {
           const { project } = await import('/packages/engine/src/geometry.ts');
           return g.camera.toScreen(project(world.x, world.y), g.viewWidth, g.viewHeight);
         }, world);
-      /** On touch a finger held still on Odin for over half a second shows or hides his buttons. */
-      const longPress = async () => {
-        const cdp = await context.newCDPSession(page),
-          feet = await screenOf((await state()).at);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: feet.x, y: feet.y - 20, id: 0 }] });
-        for (let i = 0; i < 8; i++) {
+      /** On touch a tap on the drawer's handle opens or shuts Odin's drawer at the foot of the screen. */
+      const drawer = async () => {
+        await click('odin/drawer-grip');
+        // The drawer settles on the interface's wall clock.
+        for (let i = 0; i < 4; i++) {
           await page.waitForTimeout(100);
           await frames(1);
         }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await frames(2);
-        await cdp.detach();
+      };
+      /** Give life is a press held: E on a desktop, the drawer's Act on touch, let go once the world has moved on `seconds`. */
+      const giveLife = async (seconds, during = null) => {
+        const wait = async () => {
+          if (!during) return settle(seconds);
+          await settle(seconds / 2);
+          await frames(1);
+          await during();
+          await settle(seconds / 2);
+        };
+        if (touch) {
+          const r = await bounds('odin/act'),
+            cdp = await context.newCDPSession(page);
+          assert.ok(r, 'Act stands in the drawer');
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.w / 2, y: r.y + r.h / 2, id: 0 }] });
+          await frames(2);
+          await wait();
+          await frames(1);
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await frames(2);
+          await cdp.detach();
+        } else {
+          await page.keyboard.down('e');
+          await frames(2);
+          await wait();
+          await frames(1);
+          await page.keyboard.up('e');
+          await frames(2);
+        }
       };
       const act = async () => {
         if (touch) await click('odin/act');
@@ -169,9 +194,9 @@ try {
       assert.ok(guide, 'A first-time card shows at the start');
       assert.deepEqual(guide, { above: true, over: true, inside: true, clear: true }, 'The card stands above Odin');
       assert.deepEqual(first.people, ['Odin']);
-      // The arc beside Odin waits for Q (on touch a long press on Odin); every key works without it.
-      assert.ok(!first.controls.some((id) => id.startsWith('odin/')), 'The arc begins hidden: none of it stands, Act neither');
-      if (touch) await longPress();
+      // The arc beside Odin waits for Q, on touch the drawer for its handle; every key works without it.
+      assert.deepEqual(first.controls.filter((id) => id.startsWith('odin/')), touch ? ['odin/drawer-grip'] : [], 'The arc and the drawer begin hidden: only the drawer\'s handle stands');
+      if (touch) await drawer();
       else {
         await page.keyboard.press('q');
         await frames(2);
@@ -224,11 +249,11 @@ try {
         await frames(10);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await frames(2);
-        // A finger held still on Odin shows or hides his buttons, as Q does.
+        // The drawer's handle opens and shuts it, as Q does the arc.
         const shownBefore = (await state()).controls.includes('odin/build');
-        await longPress();
-        assert.equal((await state()).controls.includes('odin/build'), !shownBefore, 'A long press on Odin shows or hides his buttons');
-        if (shownBefore) await longPress();
+        await drawer();
+        assert.equal((await state()).controls.includes('odin/build'), !shownBefore, 'The handle opens or shuts the drawer');
+        if (shownBefore) await drawer();
         // Left be meanwhile, Odin gave trees life on his own: the walk to a tree below starts with his mana full again.
         await page.evaluate(async () => (await import('/packages/engine/src/odin-mana.ts')).refillMana(goldfantasy.app.gameSession.game.town));
       }
@@ -292,6 +317,8 @@ try {
             })
             .sort((a, b) => distance(a.foot, p.position) - distance(b.foot, p.position));
           const { foot } = grove[0];
+          // Left be on the way, Odin gives trees life on his own: each walk starts with his mana full again.
+          (await import('/packages/engine/src/odin-mana.ts')).refillMana(town);
           walkOdin(town, town.grid.nearestWalkable({ x: foot.x + 0.7, y: foot.y + 0.7 }));
           for (let i = 0; i < 300 && p.moving(); i++) town.advance(0.1);
           return grove[0];
@@ -316,12 +343,23 @@ try {
       await shot('02-prompt-tree', 'Beside a green fir: the prompt says Give life and the tree is ringed');
       // Left be, Odin gives trees life on his own as well: count from what stands before the press.
       const before = (await state()).people.length;
-      await act();
-      await settle(0.3);
-      assert.equal((await state()).people.length, before, 'His spear is on the tree for a moment');
-      await frames(1);
-      await shot('03-giving', 'Act: Odin holds his spear to the tree');
-      await settle(1.2);
+      // Give life is a press held (the user, 2026-12-01: "not mashing: when you press looooong"): let go before the end it
+      // gives nothing. Odin's own acts are held off meanwhile, so that only the press is seen.
+      const ownActs = (off) =>
+        page.evaluate((off) => {
+          const b = goldfantasy.app.gameSession.game.town.behaviour;
+          if (off) Object.defineProperty(b, 'playedAt', { configurable: true, get: () => goldfantasy.app.gameSession.game.town.time, set() {} });
+          else {
+            delete b.playedAt;
+            b.playedAt = goldfantasy.app.gameSession.game.town.time;
+          }
+        }, off);
+      await ownActs(true);
+      await giveLife(0.5);
+      await settle(1.5);
+      assert.equal((await state()).people.length, before, 'Let go before the end, the tree is not given life');
+      await giveLife(1.3, () => shot('03-giving', 'Act held: Odin holds his spear to the tree, which pales'));
+      await ownActs(false);
       await frames(4);
       await dismiss();
       const people = (await state()).people;
@@ -332,8 +370,7 @@ try {
         await walkToTree();
         await frames(2);
         await dismiss();
-        await act();
-        await settle(1.6);
+        await giveLife(1.6);
         await frames(2);
       }
       await dismiss();
@@ -467,10 +504,10 @@ try {
       await shot('07d-campfire-in-hand', 'Campfire puts the fire in hand');
       await page.evaluate(() => goldfantasy.app.gameSession.game.selectTool(0));
       await frames(2);
-      // On touch the arc stepped aside for the fire in hand; a long press on Odin shows it again.
+      // On touch the drawer closed for the fire in hand; its handle opens it again.
       if (touch) {
-        assert.ok(!(await state()).controls.some((id) => id.startsWith('odin/')), 'The arc stepped aside for the tool in hand');
-        await longPress();
+        assert.ok(!(await state()).controls.includes('odin/build'), 'The drawer closed for the tool in hand');
+        await drawer();
       }
 
       // The band.

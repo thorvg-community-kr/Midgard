@@ -28,6 +28,7 @@ import { fill, guideMoment, line, type Line } from './guide-moments';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { noticeMark, noticeTone, type NoticeRecord } from './notice-toast';
 import { lastArc, odinBody, odinFeet } from './odin-arc';
+import { drawerTop } from './odin-drawer';
 import { topBarInset, topBarSize } from './mobile-layout';
 import { keysShown } from './key-words';
 
@@ -59,8 +60,9 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
   const body = odinBody(app, feet),
     // Under the top bar and the run's tally beneath the clock.
     top = topBarInset + topBarSize(app.touchMode) + 8 + (tallyShown(app.town) ? tallyRoom : 0),
-    // Hidden, nothing of the arc stands, on touch too.
+    // Hidden, nothing of the arc stands; on touch the arc is the drawer, and the card keeps above its handle too.
     arc = app.arcOpen ? lastArc(app) : null,
+    floor = app.touchMode ? Math.min(height, drawerTop(app)) : height,
     room = (x: number) => clamp(x, 8, Math.max(8, width - 8 - w));
   let r = new Rect(room(body.x + body.w / 2 - w / 2), Math.max(top, body.y - 10 - h), w, h);
   const box = arc?.box;
@@ -73,9 +75,9 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
     // beyond the arc, so the card never lies over Act.
     if (fits(x)) r = new Rect(x, r.y, w, h);
     else if (over >= top || !fits(beyond)) r = new Rect(r.x, Math.max(top, over), w, h);
-    else r = new Rect(beyond, Math.max(top, Math.min(r.y, height - 8 - h)), w, h);
+    else r = new Rect(beyond, Math.max(top, Math.min(r.y, floor - 8 - h)), w, h);
   }
-  return new Rect(Math.round(r.x), Math.round(Math.min(r.y, Math.max(top, height - 8 - h))), w, h);
+  return new Rect(Math.round(r.x), Math.round(Math.min(r.y, Math.max(top, floor - 8 - h))), w, h);
 }
 /**
  * A building that has just come into the build menu: its picture, what it is for, what it costs, and a button

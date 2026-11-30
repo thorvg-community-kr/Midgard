@@ -2,7 +2,7 @@ import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 import { perkCards } from './odin-perk-hud';
 import { buildWindow, openBuildMenu } from './build-window';
 import { lastArc, odinBody, odinFeet } from './odin-arc';
-import { footWindowTop } from './panel-places';
+import { footWindowTop, sheetOf } from './panel-places';
 import { odinHud } from './odin-controls';
 import {
   Rect,
@@ -126,9 +126,10 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   // Once Odin has fallen the sheet alone speaks: no notice and no arc over the end.
   const over = sagaState(this.town) === Saga.Fallen;
   // Lifted over a window at the foot, the strips stop under Odin and his buttons; the older ones wait in the Log.
-  const arc = window === null ? null : lastArc(this),
-    feet = arc ? odinFeet(this as never) : null,
-    under = arc && feet ? Math.max(arc.box.y + arc.box.h, odinBody(this, feet).y + odinBody(this, feet).h) + 4 : 0;
+  // On touch the drawer is one of those windows; only a sheet keeps the strips under Odin.
+  const arc = window === null || this.touchMode ? null : lastArc(this),
+    feet = arc || (window !== null && this.touchMode && sheetOf(this)) ? odinFeet(this as never) : null,
+    under = feet ? Math.max(arc ? arc.box.y + arc.box.h : 0, odinBody(this, feet).y + odinBody(this, feet).h) + 4 : 0;
   if (!over) noticeToast(this, width, height, height - 12 - floor + (guided ? 28 : 0), right, Math.max(ceiling, under));
   this.timeControls(width);
   this.campSupplies(width, height);

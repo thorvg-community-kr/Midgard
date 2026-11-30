@@ -1,5 +1,5 @@
 // Input and placement are translated from game_app.cpp; pixel thresholds are native values.
-import { viewLead } from './odin-arc';
+import { viewShift } from './odin-drawer';
 import { GameAppState, Plan, widestZoom } from './game-app-state';
 import { Town } from '../../../../packages/engine/src/town';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -231,8 +231,7 @@ export function selectTool(this: GameInputApp, value: Tool): void {
   this.outline = [];
   this.status = '';
   this.touchPlacement = null;
-  // On touch the arc steps aside for a tool in hand, leaving the map free for the finger: a press on Odin then places,
-  // so no long press could hide it there.
+  // On touch Odin's drawer closes for a tool in hand, leaving the map free for the finger; its handle stays.
   if (this.touchMode && value !== Tool.Select) this.arcOpen = false;
   if (this.touchMode && toolStructure(value) !== undefined) {
     const area = placementMapBounds(this.viewWidth, this.viewHeight),
@@ -425,13 +424,14 @@ export function zoomBy(this: GameInputApp, factor: number, screen: Point): void 
   if (this.town && !this.town.titleShowcase && odinOf(this.town)) {
     const from = this.zoomGoal > 0 ? this.zoomGoal : this.camera.zoom;
     this.zoomGoal = clamp(f(from * factor), widestZoom(this), GameAppState.maxZoom);
-    // Where the view leads Odin (`viewLead`), it zooms about his place on screen, so he stays put and the follow stays quiet.
-    const lead = viewLead(this as never);
+    // Where the view is lifted over the drawer (`viewShift`), it zooms about his place on screen, so he stays put and
+    // the follow stays quiet.
+    const lead = viewShift(this as never);
     this.zoomAnchor =
       this.touchPlacement && this.tool !== Tool.Select
         ? { ...screen }
-        : lead
-          ? { x: this.viewWidth / 2 - lead, y: this.viewHeight / 2 }
+        : lead.x || lead.y
+          ? { x: this.viewWidth / 2 - lead.x, y: this.viewHeight / 2 - lead.y }
           : null;
     this.hoveredWorldTarget = null;
     this.pointerMove(screen.x, screen.y);

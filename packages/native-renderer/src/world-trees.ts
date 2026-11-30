@@ -351,12 +351,12 @@ interface Making {
   notch: ShapeNode;
   notchRow: number;
   /** The tree being given life, a copy of it paled step by step while Odin's spear rests on it. */
-  white?: { key: string; presses: number; paint: SceneNode; row: number; at: number; pivot: Point };
+  white?: { key: string; presses: number; paint: SceneNode; row: number; at: number; pivot: Point; back?: { at: number; from: number } };
   /** The cell of the last tree paled, which folds into its children white. */
   whiteCell?: number;
 }
 /** The tree paling toward limewash in flat steps over the hold of Give life, with a little shake at each step. */
-export const whitening = { steps: [0, 0.3, 0.55, 0.8, 1], shake: 1.6, shakeSeconds: 0.18 };
+export const whitening = { steps: [0, 0.3, 0.55, 0.8, 1], shake: 1.6, shakeSeconds: 0.18, back: 0.1 };
 const limewashTones = [palette.limewash.lit, palette.limewash.shade] as const;
 /** Each shape's own tone mixed `by` toward the limewash tone of its lightness: the two tones of the form stay two. */
 function paleShapes(shapes: readonly ShapeNode[], by: number): void {
@@ -498,6 +498,19 @@ function updateMaking(s: WorldRendererState, town: Town): void {
  * While Odin holds his spear to a tree, it is drawn again over itself, a flat step paler each quarter of the hold and
  * shaken a little at each, so it folds white into its children (the user liked "the tree turns white").
  */
+/** The tree of a cell drawn again a flat step paler (`step` of `whitening.steps`), sorted just in front of it. */
+function whitePaint(town: Town, x: number, y: number, index: number, step: number): SceneNode {
+  const tree = treeAt(town.map(), x, y, index),
+    pivot = project(tree.foot.x, tree.foot.y),
+    batch = new TreeBatch(town.climate(), tree.shoreLife);
+  batch.add(tree);
+  const shapes = batch.finish(pivot.y),
+    paint = new SceneNode();
+  paleShapes(shapes, whitening.steps[Math.min(step, whitening.steps.length - 1)]);
+  for (const shape of shapes) paint.add(shape);
+  registerDepth(paint, { x: tree.foot.x + 0.02, y: tree.foot.y + 0.02 }, 'making:white', shapesBounds(shapes));
+  return paint;
+}
 function paleGiving(s: WorldRendererState, town: Town, state: Making,
   giving: { cell: number; index: number; since: number } | null): void {
   const now = town.clock(),
@@ -509,6 +522,25 @@ function paleGiving(s: WorldRendererState, town: Town, state: Making,
     key = giving ? `${giving.cell}:${giving.index}` : '';
   let white = state.white;
   if (white && (white.key !== key || !presses)) {
+    // Let go before the end: while the tree still stands it goes back to its colour a flat step at a time.
+    const [cell, index] = white.key.split(':').map(Number),
+      wx = cell % map.width(),
+      wy = Math.trunc(cell / map.width()),
+      stands = map.inside(wx, wy) && index < map.at(wx, wy).trees;
+    if (!giving && stands && !s.reducedMotion && white.presses > 0) {
+      white.back ??= { at: now, from: white.presses };
+      const presses = Math.max(0, white.back.from - 1 - Math.floor((now - white.back.at) / whitening.back));
+      if (presses > 0) {
+        if (presses !== white.presses) {
+          const paint = whitePaint(town, wx, wy, index, presses);
+          s.rows[white.row]?.remove(white.paint);
+          s.rows[white.row]?.add(paint);
+          white.paint = paint;
+          white.presses = presses;
+        }
+        return;
+      }
+    }
     s.rows[white.row]?.remove(white.paint);
     white = state.white = undefined;
   }
@@ -519,14 +551,7 @@ function paleGiving(s: WorldRendererState, town: Town, state: Making,
   if (!white || white.presses !== presses) {
     const tree = treeAt(map, x, y, giving.index),
       pivot = project(tree.foot.x, tree.foot.y),
-      batch = new TreeBatch(town.climate(), tree.shoreLife);
-    batch.add(tree);
-    const shapes = batch.finish(pivot.y),
-      paint = new SceneNode();
-    paleShapes(shapes, whitening.steps[Math.min(presses, whitening.steps.length - 1)]);
-    for (const shape of shapes) paint.add(shape);
-    // Sorted just in front of the tree it covers.
-    registerDepth(paint, { x: tree.foot.x + 0.02, y: tree.foot.y + 0.02 }, 'making:white', shapesBounds(shapes));
+      paint = whitePaint(town, x, y, giving.index, presses);
     if (white) s.rows[white.row]?.remove(white.paint);
     const row = clamp(x + y, 0, s.rows.length - 1);
     s.rows[row]?.add(paint);

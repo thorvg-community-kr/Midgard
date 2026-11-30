@@ -37,9 +37,11 @@ export const odinWalkPhrases: Phrases = {
   // On touch no key is named (2026-11-30).
   'How many follow': '따르는 수',
   'Put a thumb on open ground and push it to walk.': '빈 땅에 엄지를 대고 밀어 걸으세요.',
-  // A long press on or about Odin on touch shows and hides his buttons (2026-11-30).
-  'Hold a finger on Odin to show or hide his buttons.': '오딘을 길게 누르면 버튼이 나타나거나 사라집니다.',
-  'Stand by a tree and press Act. Odin gives it life.': '나무 곁에 서서 행동을 누르세요. 오딘이 생명을 줍니다.',
+  // On touch Odin's buttons live in a drawer slid up from its handle at the foot of the screen (2026-12-01).
+  "Slide up the handle at the bottom for Odin's buttons.": '아래 손잡이를 밀어 올리면 오딘의 버튼이 나옵니다.',
+  // Give life is a press held on the tree (2026-12-01).
+  'Hold a finger on a tree near Odin. He gives it life.': '오딘 곁의 나무를 길게 누르세요. 오딘이 생명을 줍니다.',
+  'Hold E or the mouse button on a tree. Odin gives it life.': '나무에 E나 마우스 버튼을 길게 누르세요. 오딘이 생명을 줍니다.',
   'No notices yet.': '아직 알림이 없습니다.',
   // The arc beside Odin: each tile's name and key, shown when the pointer rests on it.
   'Build (B)': '건설 (B)',
@@ -49,5 +51,4 @@ export const odinWalkPhrases: Phrases = {
   'Fewer follow (Z)': '덜 따르게 (Z)',
   'More follow (X)': '더 따르게 (X)',
   'Give life: {0} ({1})': '생명 주기: {0} ({1})',
-  'Nothing there': '그쪽엔 없습니다',
 };

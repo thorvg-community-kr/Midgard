@@ -124,7 +124,7 @@ const moments: GuideMoment[] = [
     text: (_town, touch) => [
       'Build a tent for your first tree children.',
       touch ? 'Put a thumb on open ground and push it to walk.' : 'Walk with W, A, S, D, or click where to go.',
-      ...(touch ? ['Hold a finger on Odin to show or hide his buttons.'] : []),
+      ...(touch ? ["Slide up the handle at the bottom for Odin's buttons."] : []),
     ],
     // At the edge of the play area: the shore, the trees and Odin himself stay in plain view.
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
@@ -135,7 +135,7 @@ const moments: GuideMoment[] = [
     title: 'Trees can be given life',
     card: true,
     text: (_town, touch) => [
-      touch ? 'Stand by a tree and press Act. Odin gives it life.' : 'Stand by a tree and press E. Odin gives it life.',
+      touch ? 'Hold a finger on a tree near Odin. He gives it life.' : 'Hold E or the mouse button on a tree. Odin gives it life.',
       'The tree becomes a tree child. Tree children work by themselves.',
     ],
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),

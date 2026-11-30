@@ -23,6 +23,7 @@ import { shownPosition } from './presented-motion';
 import { sheetOf } from './panel-places';
 import { sproutTally } from './tree-born-hud';
 import { topBarInset, topBarSize, touchHudTop } from './mobile-layout';
+import { viewShift } from './odin-drawer';
 
 export type ArcSlot = 'build' | 'inventory' | 'act';
 /** Top to bottom under the stats: what is opened, then what is done; the share's slider at the foot. */
@@ -51,7 +52,7 @@ export interface ArcLayout {
 }
 export type ArcApp = Pick<
   GameAppState,
-  'town' | 'touchMode' | 'viewWidth' | 'viewHeight' | 'camera' | 'timeExpanded' | 'timePanelBounds' | 'context' | 'renderer'
+  'town' | 'touchMode' | 'viewWidth' | 'viewHeight' | 'camera' | 'timeExpanded' | 'timePanelBounds' | 'context' | 'renderer' | 'arcOpen'
 > & { toScreen(at: Point): Point };
 
 /**
@@ -254,22 +255,6 @@ export function arcAt(app: ArcApp, feet: Point, also: Rect[] = [], rest = false,
   }
   return kept;
 }
-/**
- * How far right of Odin, in screen pixels, the middle of the view stands: on touch in portrait, half the way from him to
- * the middle of his buttons, so he stands left of the screen's middle and the buttons have room at his right (the user,
- * 2026-11-30: "in portrait the space is narrow, so make the camera's centre not Odin but between Odin and the
- * interface."). The same whether the buttons are shown or hidden, so showing them never moves the view. Nothing on
- * landscape or a desktop, where the right half of the screen has room for them.
- */
-export function viewLead(app: ArcApp): number {
-  if (!app.touchMode || app.viewHeight <= app.viewWidth || !odinOf(app.town)) return 0;
-  // Laid about feet at the screen's left edge, where nothing pushes it in: its own width from him.
-  const feet = point(0, Math.round(app.viewHeight / 2)),
-    a = place(app, feet, 1, false),
-    pieces = [...Object.values(a.tiles), a.slider, a.stats].filter((r) => r.w > 0),
-    box = union(pieces);
-  return Math.max(0, Math.round((box.x + box.w / 2 - feet.x) / 2));
-}
 /** Odin's feet on screen as drawn, the position the view and his tags follow. */
 export function odinFeet(app: ArcApp): Point | null {
   const odin = odinOf(app.town);
@@ -280,7 +265,8 @@ export function odinFeet(app: ArcApp): Point | null {
 /** Where Odin stands on screen once the view has caught up with him: steady, for the panels beside the arc. */
 export function restFeet(app: ArcApp): Point {
   const at = app.camera.toScreen(point(app.camera.x, app.camera.y + 32), app.viewWidth, app.viewHeight);
-  return point(Math.round(at.x) - viewLead(app), Math.round(at.y));
+  const shift = viewShift(app);
+  return point(Math.round(at.x) - shift.x, Math.round(at.y) - shift.y);
 }
 /**
  * This frame's arc as drawn, kept for what points at its tiles (a chosen card, a panel opening from a tile); `also`
@@ -294,6 +280,10 @@ export function arcShown(app: ArcApp, also: Rect[] = [], collapsed = false): Arc
   return layout;
 }
 export const lastArc = (app: Pick<GameAppState, 'town'>): ArcLayout | null => shown.get(app.town) ?? null;
+/** On touch the drawer stands in for the arc for what points at Odin's buttons (`drawerArc` in `odin-drawer.ts`). */
+export function noteArc(app: Pick<GameAppState, 'town'>, layout: ArcLayout): void {
+  shown.set(app.town, layout);
+}
 /** A tile of the arc at rest, for a panel to open out of. */
 export function restTile(app: ArcApp, slot: ArcSlot): Rect {
   return arcAt(app, restFeet(app), [], true).tiles[slot];

@@ -253,12 +253,12 @@ try {
         g.camera.zoom = 1.4;
       });
       await frames(40);
-      check(height > width ? 'In portrait the view leads Odin: he stands left of the middle, his buttons at his right' : 'In landscape Odin stands in the middle of the view',
-        await page.evaluate(async ([portrait]) => {
+      check('On touch Odin stands in the middle of the view across: no buttons stand beside him',
+        await page.evaluate(async () => {
           const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
-          const g = window.mobile.game, x = odinFeet(g).x, middle = g.viewWidth / 2;
-          return portrait ? x < middle - 16 : Math.abs(x - middle) <= 2;
-        }, [height > width]));
+          const g = window.mobile.game;
+          return Math.abs(odinFeet(g).x - g.viewWidth / 2) <= 2;
+        }));
       // Moves reach the page on its next animation frame.
       const delivered = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const odinAt = () => page.evaluate(async () => {
@@ -266,20 +266,39 @@ try {
         const feet = odinFeet(window.mobile.game);
         return { x: feet.x, y: feet.y - 16 };
       });
-      // A finger held still on Odin for over half a second shows or hides his buttons.
-      const longPress = async () => {
-        const at = await odinAt();
+      const odinControls = () => page.evaluate(() => window.mobile.game.context.controls.map((c) => c.id).filter((id) => id.startsWith('odin/')));
+      /** A finger on the drawer's handle slid by `dy` (up is negative), then lifted; the drawer settles. */
+      const slide = async (dy) => {
+        const grip = await button('odin/drawer-grip'),
+          at = { x: grip.x, y: grip.y + grip.h / 2 - 12 };
         await touch('touchStart', [[at.x, at.y, 0]]);
         await delivered();
-        await frames(40);
+        for (let i = 1; i <= 6; i++) {
+          await touch('touchMove', [[at.x, at.y + (dy * i) / 6, 0]]);
+          await delivered();
+          await frames(3);
+        }
         await touch('touchEnd', []);
         await delivered();
-        await frames(2);
+        await frames(40);
       };
-      check('The arc begins hidden: nothing of Odin\'s buttons stands on the screen', await page.evaluate(() =>
-        !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/'))));
-      await longPress();
-      for (const id of ['odin/build', 'odin/inventory', 'odin/share', 'odin/act']) {
+      check('Closed, only the drawer\'s handle stands: nothing round Odin', JSON.stringify(await odinControls()) === '["odin/drawer-grip"]');
+      // A long press on Odin is no longer the interface (the user, 2026-12-01: "a long press on the screen should not be the interface").
+      const onOdin = await odinAt();
+      await touch('touchStart', [[onOdin.x, onOdin.y, 0]]);
+      await delivered();
+      await frames(40);
+      await touch('touchEnd', []);
+      await delivered();
+      await frames(2);
+      check('A long press on Odin opens nothing', await page.evaluate(() => !window.mobile.game.arcOpen));
+      // "make the UI show at the bottom when you slide"
+      await slide(-160);
+      check('A slide up on the handle opens the drawer at the foot of the screen', await page.evaluate(() => {
+        const g = window.mobile.game, act = g.context.controls.find((c) => c.id === 'odin/act')?.bounds;
+        return g.arcOpen && !!act && act.y > g.viewHeight / 2;
+      }));
+      for (const id of ['odin/build', 'odin/inventory', 'odin/share', 'odin/act', 'odin/drawer-grip']) {
         // Every button a finger's height; Act at least 64 wide as well.
         const r = await button(id), least = id === 'odin/act' ? 64 : 44;
         check(id + ' is a finger-sized control inside the view', r.w >= least && r.h >= 44 && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= height);
@@ -292,13 +311,13 @@ try {
         const told = ['odin', 'give-life'].flatMap((key) => guideMoment(key).text(window.mobile.game.town, true).map((line) => fill(line)));
         return ![...shown, ...told].some((text) => keyed.test(text));
       }));
-      check('The arc covers neither Odin nor the top bar', await page.evaluate(async () => {
+      check('The open drawer covers neither Odin nor the top bar', await page.evaluate(async () => {
         const { lastArc, odinBody, odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
         const g = window.mobile.game, arc = lastArc(g), body = odinBody(g, odinFeet(g));
         return g.context.controls.filter((c) => c.id.startsWith('odin/')).every(({ bounds: r }) =>
           r.y >= g.skyBounds.y + g.skyBounds.h && body.intersect(r).w * body.intersect(r).h === 0) && !!arc;
       }));
-      // The joystick: a thumb on open ground walks Odin by how far it is pushed; a second thumb presses the arc.
+      // The joystick: a thumb on open ground walks Odin by how far it is pushed; a second thumb presses the drawer.
       const pad = await page.evaluate(() => {
         const g = window.mobile.game;
         for (const [fx, fy] of [[0.2, 0.75], [0.15, 0.6], [0.25, 0.85], [0.1, 0.5]]) {
@@ -325,7 +344,7 @@ try {
       await touch('touchEnd', [[more.x, more.y, 1]]);
       await delivered();
       await frames(2);
-      check('A second thumb presses the arc while the joystick still walks Odin', await page.evaluate((before) => {
+      check('A second thumb presses the drawer while the joystick still walks Odin', await page.evaluate((before) => {
         const town = window.mobile.game.town;
         return town.band.share > before && !!town.odinDirection;
       }, shareBefore));
@@ -349,33 +368,18 @@ try {
       await touch('touchEnd', []);
       await delivered();
       await frames(2);
-      // A finger held still on Odin shows and hides his buttons, as Q does; slid off after, it never walks him.
-      const shownBefore = await page.evaluate(() => window.mobile.game.arcOpen);
-      const onOdin = await odinAt();
-      await touch('touchStart', [[onOdin.x, onOdin.y, 0]]);
-      await delivered();
+      await page.screenshot({ path: `${output}/${width}x${height}-drawer.png` });
+      // A slide down shuts it to its handle; a tap on the handle opens it again.
+      await slide(160);
+      check('A slide down shuts the drawer to its handle', JSON.stringify(await odinControls()) === '["odin/drawer-grip"]');
+      await tapControl('odin/drawer-grip');
       await frames(40);
-      await touch('touchMove', [[onOdin.x + 60, onOdin.y, 0]]);
-      await delivered();
-      await frames(4);
-      const slid = await page.evaluate(() => ({ way: !!window.mobile.game.town.odinDirection, moving: window.mobile.odin.moving() }));
-      await touch('touchEnd', []);
-      await delivered();
-      await frames(2);
-      check('A long press on Odin shows or hides his buttons, and the finger slid off after does not walk him', await page.evaluate(([before, slid]) =>
-        window.mobile.game.arcOpen === !before && !slid.way && !slid.moving, [shownBefore, slid]));
-      if (shownBefore) await longPress();
-      await page.screenshot({ path: `${output}/${width}x${height}-arc.png` });
-      // Hidden again by another long press: nothing of it stands.
-      await longPress();
-      check('A second long press hides the arc whole, Act too', await page.evaluate(() =>
-        !window.mobile.game.arcOpen && !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/'))));
+      check('A tap on the handle opens the drawer', await page.evaluate(() => window.mobile.game.arcOpen));
       // A new settlement can place a tent and nothing else, so the menu opens on it at once.
-      await longPress();
       await tapControl('odin/build');
       await tapControl('global/card-pick-Tent');
-      check('On touch the arc steps aside for the tool in hand, leaving the map free for the finger', await page.evaluate(() =>
-        !window.mobile.game.arcOpen && !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/'))));
+      check('On touch the drawer shuts for the tool in hand, leaving the map free for the finger', await page.evaluate(() =>
+        !window.mobile.game.arcOpen && !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/') && c.id !== 'odin/drawer-grip')));
       check(
         'A building starts as a visible preview, with no construction placed',
         await page.evaluate(() => {
@@ -544,8 +548,9 @@ try {
       await page.evaluate(() => window.mobile.game.selectTool(window.mobile.Tool.Select));
       await frames(8);
       check('Nothing is opened by placing: the finished tent waits for Odin', await page.evaluate(() => window.mobile.game.selected === -1));
-      // Act beside the finished tent opens it, once a long press has shown the arc.
-      await longPress();
+      // Act beside the finished tent opens it, once the drawer is open again.
+      await tapControl('odin/drawer-grip');
+      await frames(40);
       await tapControl('odin/act');
       check(
         'Act beside a completed Tent opens its panel at the foot of the screen in the middle, with a close control',
@@ -691,22 +696,21 @@ try {
           '#world{left:20px;top:16px;width:calc(100vw - 40px)!important;height:calc(100dvh - 32px)!important}',
       });
       await frames(8);
-      const inset = await page.evaluate(async () => {
-        const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
+      const inset = await page.evaluate(() => {
         const g = window.mobile.game,
           r = document.querySelector('#world').getBoundingClientRect(),
-          feet = odinFeet(g);
+          grip = g.context.controls.find((c) => c.id === 'odin/drawer-grip').bounds;
         g.town.orderStop([window.mobile.odin.id]);
-        // Odin in the canvas's own coordinates, moved to the page's.
-        return { at: { x: r.left + feet.x, y: r.top + feet.y - 16 }, width: r.width, height: r.height, open: g.arcOpen };
+        // The handle in the canvas's own coordinates, moved to the page's.
+        return { at: { x: r.left + grip.x + grip.w / 2, y: r.top + grip.y + grip.h / 2 }, width: r.width, height: r.height, open: g.arcOpen };
       });
       await touch('touchStart', [[inset.at.x, inset.at.y, 0]]);
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      await frames(40);
+      await frames(2);
       await touch('touchEnd', []);
-      await frames(4);
+      await frames(40);
       check(
-        'A long press on Odin in an inset canvas finds him in the logical game viewport',
+        'A tap on the drawer\'s handle in an inset canvas finds it in the logical game viewport',
         await page.evaluate((before) => {
           const g = window.mobile.game;
           return g.arcOpen === !before.open && g.viewWidth === before.width && g.viewHeight === before.height;

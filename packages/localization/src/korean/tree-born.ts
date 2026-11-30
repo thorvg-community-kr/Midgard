@@ -62,7 +62,6 @@ export const treeBornPhrases: Phrases = {
   'Stand by a tree and press E.': '나무 곁에 서서 E를 누르세요.',
   // Restored with the first-time guide.
   'Trees can be given life': '나무에 생명을 줄 수 있습니다',
-  'Stand by a tree and press E. Odin gives it life.': '나무 곁에 서서 E를 누르세요. 오딘이 생명을 줍니다.',
   'The tree becomes a tree child. Tree children work by themselves.': '나무는 나무아이가 됩니다. 나무아이는 스스로 일합니다.',
   'No more room': '자리가 없습니다',
   'There is no room for more tree children.': '나무아이가 더 살 자리가 없습니다.',

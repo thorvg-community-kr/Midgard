@@ -503,20 +503,16 @@ try {
       await frames(3);
       await dismiss();
       if (!touch) await page.mouse.move(900, 180);
-      // The arc beside Odin, for the pictures: on touch by a long press on Odin; with a keyboard shown as Q shows it,
-      // without spending the frames a key press waits, so the fight plays as it always has.
+      // Odin's buttons, for the pictures: on touch the drawer opened by a tap on its handle; with a keyboard shown as Q
+      // shows the arc, without spending the frames a key press waits, so the fight plays as it always has.
       if (touch) {
-        const at = await page.evaluate(() => walk.screen(walk.state().odin.at));
-        await finger('touchStart', at.x, at.y - 16);
-        // The interface's clock is the wall clock here: the finger is held still for over half a second of it, while
-        // the world barely moves on.
-        for (let i = 0; i < 8; i++) {
+        await press('odin/drawer-grip');
+        // The drawer settles on the interface's wall clock while the world barely moves on.
+        for (let i = 0; i < 4; i++) {
           await page.waitForTimeout(100);
           await still(1);
         }
-        await finger('touchEnd');
-        await still(2);
-        assert.ok(await page.evaluate(() => goldfantasy.app.gameSession.game.arcOpen), 'A long press on Odin shows his buttons');
+        assert.ok(await control('odin/build'), 'A tap on the handle opens the drawer');
       } else await page.evaluate(() => (goldfantasy.app.gameSession.game.arcOpen = true));
 
       // 1. Call them all at the pass.
@@ -559,26 +555,20 @@ try {
       s = await state();
       assert.deepEqual([s.act?.kind, s.act?.id], ['attack', stray], 'The nearer monster keeps the prompt');
       if (touch) {
-        // Held and slid toward the big one, the Act button turns to it; let go, and it is done.
-        const b = await control('odin/act'),
-          from = { x: b.x + b.w / 2, y: b.y + b.h / 2 },
-          way = await page.evaluate(() => {
-            const o = walk.screen(walk.state().odin.at),
-              m = walk.screen(goldfantasy.app.gameSession.game.town.creature(walk.marked).position),
-              d = Math.hypot(m.x - o.x, m.y - o.y);
-            return { x: (m.x - o.x) / d, y: (m.y - o.y) / d };
-          });
-        await finger('touchStart', from.x, from.y);
-        await still(2);
-        for (const far of [30, 60, 80]) {
-          await finger('touchMove', from.x + way.x * far, from.y + way.y * far);
-          await still(2);
-        }
+        // The drawer's Act has no aim of its own: once the stray has wandered off, the big one is the nearest and Act's.
+        await page.evaluate((id) => {
+          const t = goldfantasy.app.gameSession.game.town,
+            m = t.creature(id);
+          m.position = t.grid.nearestWalkable({ x: m.position.x + 30, y: m.position.y });
+          m.path = [];
+          m.home = { ...m.position };
+        }, stray);
+        await run(0.2);
+        await still(3);
         s = await state();
-        assert.deepEqual([s.act?.kind, s.act?.id, s.ring?.kind], ['attack', marked, 'monster'], 'Slid toward the big one, Act is turned to it');
-        await shot('05b-slide', 'Act held and slid toward the big one: the mark above the thumb, the ring on it');
-        await finger('touchEnd');
-        await still(2);
+        assert.deepEqual([s.act?.kind, s.act?.id, s.ring?.kind], ['attack', marked, 'monster'], 'With the stray gone, Act is for the big one');
+        await shot('05b-drawer-act', 'The stray gone: the drawer\'s Act is for the big one, ringed');
+        await press('odin/act');
       } else {
         const at = await page.evaluate((id) => walk.pickPoint('monster', id), marked);
         assert.ok(at, 'The big one can be pointed at');
