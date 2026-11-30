@@ -35,7 +35,7 @@ const scratch: Rings[] = [];
 function packModules(modules: readonly SproutModule[], motion: ModularSproutMotion, inks: readonly Rgb[]): Packed[] {
   const layers: (Packed | undefined)[] = Array(inks.length);
   for (const part of modules) {
-    if (!showSproutModule(part, motion)) continue;
+    if (part.detail || !showSproutModule(part, motion)) continue;
     const rank = part.rank;
     const layer = layers[rank] ??= { rank, rings: (scratch[rank] ??= new Rings()).clear(), ink: inks[rank] };
     const m = sproutModuleMatrix(part.binding, motion, part.pins);

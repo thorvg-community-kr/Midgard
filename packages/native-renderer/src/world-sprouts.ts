@@ -139,21 +139,12 @@ export function sproutLook(person: Person, seed: number): SproutLook {
           part: head.material === 'iron' || head.material === 'embersteel' ? 'helmet' : 'cap',
           make: makeOf(head),
         }
-      : tierHead(person),
+      : null,
     // A robe is cloth: only armour shows over the garment.
     mail: body && body.id !== 'robe' ? makeOf(body) : null,
     shield: isShield(offhand) ? makeOf(offhand!) : null,
     tier: sproutTier(person),
   };
-}
-/**
- * A third-tier unit wears a head of its kind with merged gear (`kindUpgrades`): a helmet for those who stand in front,
- * a cap for the rest, of the make of what it holds.
- */
-function tierHead(person: Person): SproutLook['head'] {
-  if (!experiment('kindUpgrades') || sproutTier(person) < 3) return null;
-  const type = unitTypeOf(person), held = combatItem(person) ?? workItem(person, 'woodcutting');
-  return { part: type === 'warrior' || type === 'breaker' ? 'helmet' : 'cap', make: held ? makeOf(held) : 'wood' };
 }
 /** How a merged unit's tier reads (`sprout-merge.ts`): its figure a little larger, in its own colours. */
 export const tierLook = { scale: [1, 1, 1.25, 1.5] };

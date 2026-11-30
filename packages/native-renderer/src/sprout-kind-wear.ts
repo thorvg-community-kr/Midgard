@@ -1,9 +1,5 @@
-// Clothes by kind and gear by tier for merged tree children, an experiment behind `kindUpgrades` (`experiments.ts`).
-// The user, 2026-12-01: "Separate clothes for each branch / weapons and equipment that change on upgrade." Ported from
-// the Codex session's board (2026-11-30, `artifacts/tree-child-modules/class-outfits.ts`, `class-gear.ts`, `gear.ts`):
-// ten outfits (each kind, a male and a female cut) drawn over the rig's bodice and hem, and three cuts of every gear
-// line. There a cut followed the make; here it follows the unit's tier, and the make still colours the head
-// (`sproutInk('work', look, make)`): tier is the shape of what it holds, make its material.
+// Clothes by kind and gear by tier for merged tree children. A tier changes the cut of the
+// gear; the equipped make determines its material and the tree determines the cloth dye.
 import type { UnitType } from '../../engine/src/unit-types';
 import { contour, ellipse, type Cubic, type Knot } from './sprout-curves';
 
@@ -11,194 +7,128 @@ export interface WearLayer<Ink> {
   name: string;
   ink: Ink;
   path: Cubic;
+  detail?: true;
 }
-export type ClothInk = 'dye' | 'dyeShade' | 'dyeLight' | 'linen' | 'linenShade' | 'seam' | 'pin' | 'pinShade'
-  | 'leather' | 'shearling' | 'iron';
+export type ClothInk = 'dye' | 'dyeShade' | 'dyeLight' | 'linen' | 'linenShade' | 'pin' | 'leather' | 'shearling';
 export type GearInk = 'wood' | 'woodShade' | 'leather' | 'iron' | 'ironShade' | 'edge' |
   'bronze' | 'cord' | 'stone' | 'seed' | 'seedShade' | 'dye' | 'stain' | 'birch';
 export type Body = 'male' | 'female';
-export interface Outfit {
-  id: string;
-  label: string;
-  description: string;
-  cape: boolean;
+
+interface Outfit {
   bodice: WearLayer<ClothInk>[];
-  lower?: Record<Body, WearLayer<ClothInk>[]>;
-  shoulder?: WearLayer<ClothInk>[];
-  dyedSleeves?: boolean;
+  lower: WearLayer<ClothInk>[];
+  cuffs?: ClothInk;
 }
+
 export interface BowPins { tip: number; span: number }
 const curve = (...knots: Knot[]): Cubic => contour(knots);
-const gearPart = (name: string, ink: GearInk, path: Cubic): WearLayer<GearInk> => ({ name, ink, path });
-
+const gearPart = (name: string, ink: GearInk, path: Cubic, detail?: true): WearLayer<GearInk> => ({ name, ink, path, detail });
 const layer = (name: string, ink: ClothInk, path: Cubic): WearLayer<ClothInk> => ({ name, ink, path });
-const clasp = (x: number, y: number, large = 1) => layer('oval bronze brooch', 'pin', ellipse(x, y, 3.8 * large, 5.1 * large));
-const fieldPouch = (x: number, y: number) => [
-  layer('leather pouch', 'leather', curve([x - 8, y - 6, .25], [x + 8, y - 5, .25], [x + 8, y + 7, .44],
-    [x + 1, y + 10, .44], [x - 8, y + 7, .42])),
-  layer('pouch tab', 'pin', ellipse(x, y, 2.3, 2.3)),
-];
-const hewTab = (side: -1 | 1, ink: ClothInk) => layer('coat facing', ink,
-  curve([side * 8, -72], [side * 23, -73], [side * 26, -52], [side * 19, -45, .25], [side * 9, -48, .25]));
+const pin = (x: number, y: number) => ({ ...layer('bronze pin', 'pin', ellipse(x, y, 3.1, 4.2)), detail: true as const });
 
+const workerBib = layer('work apron bib', 'dyeShade', curve(
+  [-27, -105], [-19, -108], [-14, -98], [12, -98], [18, -108], [25, -106],
+  [21, -94], [17, -78], [-17, -78], [-21, -94],
+));
+const guardYoke = layer('guard’s dipped yoke', 'dye', curve(
+  [-31, -102], [-23, -107], [-13, -105], [2, -94], [17, -106], [26, -107],
+  [31, -102], [22, -91], [2, -81, .22], [-20, -89], [-30, -92],
+));
+const guardBib = layer('linen throat', 'linen', curve([-14, -105], [2, -96, .25], [17, -105], [2, -90, .12]));
+const huntWrap = layer('wool cross-wrap', 'dyeShade', curve(
+  [-32, -102], [-23, -107], [-15, -106], [-6, -98], [12, -91], [26, -88],
+  [25, -79], [13, -80], [-9, -87], [-29, -93, .35],
+));
+const runeFront = layer('woven chest facing', 'dye', curve(
+  [-20, -108], [-9, -107], [2, -101], [13, -108], [22, -108], [15, -95],
+  [13, -78], [-15, -78], [-16, -97],
+));
+const fleece = layer('folded shearling yoke', 'shearling', curve(
+  [-33, -101, .26], [-24, -109, .26], [-12, -108], [2, -102], [17, -108],
+  [28, -107, .32], [33, -100, .32], [28, -91, .36], [12, -94], [3, -91], [-14, -94], [-30, -91, .37],
+));
+const hewerStrap = layer('leather carrying strap', 'leather', curve(
+  [22, -106], [29, -101], [15, -92], [-9, -77], [-25, -81], [-15, -88], [5, -97],
+));
+
+// The tops of these panels reach into the belt. The garment and its facings share the same hem map.
 const outfits: Record<UnitType, Record<Body, Outfit>> = {
   worker: {
     male: {
-      id: 'worker-male', label: 'Forester’s tunic', cape: false,
-      description: 'Oat linen, a leather work bib, and a belt pouch over short panels.',
-      bodice: [
-        layer('bib braces', 'leather', curve([-26, -108], [-20, -109], [-13, -96], [10, -95], [17, -107],
-          [23, -108], [16, -91], [-18, -91])),
-        layer('leather work bib', 'linenShade', curve([-17, -96, .35], [16, -96, .35], [14, -79, .26], [-17, -79, .26])),
-        layer('bib beam', 'seam', curve([-18, -97, .22], [16, -97, .24], [15, -93], [-17, -93])),
-      ],
-      lower: { male: fieldPouch(-17, -62), female: [] },
+      bodice: [workerBib],
+      lower: [layer('half apron', 'dyeLight', curve([-23, -74], [2, -73], [-2, -42], [-7, -29, .3],
+        [-21, -26, .3], [-34, -31, .27], [-31, -44]))],
     },
     female: {
-      id: 'worker-female', label: 'Gatherer’s apron dress', cape: false,
-      description: 'Two bronze pins fasten the straps of a pale apron dress.',
-      bodice: [
-        layer('shoulder straps', 'dyeShade', curve([-25, -107], [-20, -108], [-15, -97], [12, -97], [18, -108],
-          [23, -108], [16, -92], [-18, -92])),
-        layer('fitted apron', 'dyeLight', curve([-17, -98, .28], [17, -98, .28], [19, -79, .24], [-17, -79, .24])),
-        clasp(-16, -98, .8), clasp(14, -98, .8),
-      ],
-      lower: {
-        male: [],
-        female: [
-          layer('apron fall', 'dyeLight', curve([-18, -72], [19, -72], [29, -27, .28], [11, -20, .4],
-            [-12, -20, .4], [-28, -27, .34])),
-          ...fieldPouch(19, -60),
-        ],
-      },
+      bodice: [workerBib, pin(-15, -100), pin(13, -100)],
+      lower: [layer('apron fall', 'dyeLight', curve([-20, -74], [19, -74], [22, -48], [31, -24, .35],
+        [12, -16, .4], [-12, -16, .4], [-30, -24, .36], [-25, -46]))],
     },
   },
   warrior: {
     male: {
-      id: 'warrior-male', label: 'Guard’s quilted jack', cape: false,
-      description: 'A stout linen jack with leather edges and two broad quilted seams.',
-      bodice: [
-        layer('yoke outline', 'leather', curve([-33, -103], [-24, -110], [-12, -108], [0, -101], [15, -107],
-          [26, -109], [33, -101], [26, -92], [11, -92], [-1, -97], [-17, -91], [-29, -91])),
-        layer('quilted front', 'linenShade', curve([-21, -96], [-7, -99], [16, -99], [24, -92],
-          [24, -82], [-20, -82])),
-        layer('left quilt seam', 'shearling', curve([-14, -93], [-7, -97], [-3, -95], [-11, -87], [-15, -87])),
-        layer('right quilt seam', 'shearling', curve([6, -94], [12, -97], [16, -95], [8, -87], [3, -87])),
+      bodice: [guardYoke, guardBib],
+      lower: [
+        layer('near guard panel', 'dyeLight', curve([-23, -73], [-3, -70], [-7, -44], [-12, -27, .25], [-28, -22, .22])),
+        layer('far guard panel', 'dyeLight', curve([8, -72], [24, -74], [33, -28, .21], [15, -35, .21])),
       ],
-      lower: { male: [hewTab(-1, 'linenShade'), hewTab(1, 'linenShade')], female: [] },
     },
     female: {
-      id: 'warrior-female', label: 'Shield-bearer’s overdress', cape: false,
-      description: 'A belted ivory overdress with a V-shaped leather front and paired bronze pins.',
-      bodice: [
-        layer('leather yoke', 'leather', curve([-30, -104], [-20, -109], [-9, -105], [1, -94], [13, -105],
-          [24, -110], [31, -104], [24, -94], [9, -82], [-7, -82], [-24, -95])),
-        layer('inset bib', 'linen', curve([-15, -98], [0, -91], [15, -98], [11, -83], [-11, -83])),
-        clasp(-13, -96, .9), clasp(14, -97, .9),
-      ],
-      lower: {
-        male: [],
-        female: [layer('dipped overdress facing', 'dyeLight', curve([-26, -72], [26, -72], [27, -45],
-          [14, -38, .45], [-6, -41], [-25, -43, .36]))],
-      },
+      bodice: [guardYoke, guardBib, pin(-14, -96), pin(16, -96)],
+      lower: [layer('shaped overdress', 'dyeLight', curve([-23, -74], [23, -74], [32, -33, .25],
+        [10, -22, .28], [-4, -28], [-33, -34, .29]))],
     },
   },
   archer: {
     male: {
-      id: 'archer-male', label: 'Hunter’s crossbelt', cape: false,
-      description: 'A narrow leather crossbelt lies flat over a wool-trimmed tunic.',
-      bodice: [
-        layer('wrap edge', 'dye', curve([-32, -104], [-20, -110], [-11, -102], [1, -96], [22, -88],
-          [24, -83], [10, -87], [-9, -95], [-23, -101], [-30, -99])),
-        layer('quiver crossbelt', 'leather', curve([-25, -107], [-17, -108], [2, -94],
-          [23, -82], [16, -79], [-5, -91], [-28, -103])),
-        layer('crossbelt buckle', 'pin', curve([-3, -96], [4, -96], [7, -90], [0, -89])),
-      ],
+      bodice: [huntWrap],
+      lower: [layer('turned wrap edge', 'dye', curve([-24, -74], [3, -73], [-6, -52], [-31, -32], [-28, -53]))],
     },
     female: {
-      id: 'archer-female', label: 'Fletcher’s wrap dress', cape: false,
-      description: 'A diagonal wool wrap overlaps an ivory skirt and frees the bow arm.',
-      bodice: [
-        layer('one-shoulder wrap', 'dye', curve([-31, -105], [-18, -109], [-8, -103], [5, -98],
-          [27, -94], [27, -87], [11, -88], [-12, -92], [-30, -95])),
-        layer('crossbelt', 'leather', curve([22, -109], [27, -106], [17, -96], [-8, -79],
-          [-16, -80], [8, -96])),
-        clasp(-17, -99, .72),
-      ],
-      lower: {
-        male: [],
-        female: [layer('diagonal wrap fall', 'dyeLight', curve([-24, -73], [7, -71], [1, -51],
-          [-12, -31, .34], [-26, -24, .26], [-33, -29], [-27, -52]))],
-      },
+      bodice: [huntWrap, pin(-17, -99)],
+      lower: [layer('diagonal wrap fall', 'dye', curve([-23, -74], [9, -72], [1, -53], [-16, -35, .35],
+        [-37, -23, .32], [-28, -52]))],
     },
   },
   mage: {
     male: {
-      id: 'mage-male', label: 'Rune-keeper’s coat', cape: false,
-      description: 'A pale split coat with two woven facings and a bronze throat clasp.',
-      bodice: [
-        layer('near woven facing', 'dyeShade', curve([-21, -109], [-12, -109], [-4, -101],
-          [-7, -79], [-16, -80], [-13, -100])),
-        layer('far woven facing', 'dye', curve([16, -107], [23, -109], [24, -103],
-          [18, -79], [10, -79], [13, -99])),
-        clasp(2, -99, .85),
+      bodice: [runeFront, pin(1, -99)],
+      lower: [
+        layer('near woven facing', 'dye', curve([-18, -74], [-4, -72], [-7, -49], [-12, -21], [-25, -22])),
+        layer('far woven facing', 'dye', curve([8, -72], [20, -74], [27, -22], [14, -21], [10, -53])),
       ],
-      lower: { male: [hewTab(-1, 'dyeLight'), hewTab(1, 'dyeLight')], female: [] },
-      shoulder: [clasp(-10, -103, 1.06)],
     },
     female: {
-      id: 'mage-female', label: 'Rune-weaver’s gown', cape: false,
-      description: 'An ivory gown with a woven diamond at the collar and a flared front panel.',
-      bodice: [
-        layer('woven collar', 'dyeShade', curve([-26, -106], [-16, -109], [2, -100], [23, -109],
-          [30, -104], [13, -94], [2, -92], [-11, -95])),
-        layer('woven diamond', 'pin', curve([1, -100, .14], [9, -94, .12], [1, -88, .1], [-7, -94, .1])),
-        layer('diamond center', 'linen', curve([1, -97], [5, -94], [1, -91], [-3, -94])),
-      ],
-      lower: {
-        male: [],
-        female: [layer('woven skirt panel', 'dyeLight', curve([-12, -71], [12, -71], [16, -46],
-          [24, -22], [1, -24], [-22, -22], [-16, -46]))],
-      },
-      shoulder: [clasp(-10, -103, 1.06)],
+      bodice: [runeFront, pin(1, -99)],
+      lower: [layer('woven robe panel', 'dye', curve([-14, -74], [13, -74], [17, -53], [23, -16, .28],
+        [1, -13, .32], [-23, -16, .28], [-17, -51]))],
     },
   },
   breaker: {
     male: {
-      id: 'breaker-male', label: 'Hewer’s shearling coat', cape: false, dyedSleeves: true,
-      description: 'A wide pale shearling collar sits above a heavy leather carrying strap.',
-      bodice: [
-        layer('shearling shoulder yoke', 'shearling', curve([-34, -103], [-24, -110], [-11, -109],
-          [4, -104], [15, -109], [28, -108], [35, -101], [28, -91], [13, -94], [3, -96],
-          [-11, -94], [-26, -91])),
-        layer('carrying strap', 'leather', curve([20, -108], [28, -106], [13, -92],
-          [-9, -79], [-21, -81], [5, -95])),
-        clasp(8, -96, .8),
+      bodice: [hewerStrap, fleece, pin(18, -96)],
+      lower: [
+        layer('turned coat panel', 'dyeShade', curve([-24, -73], [-3, -70], [-8, -45], [-16, -34], [-33, -37, .32])),
+        layer('heavy coat facing', 'linenShade', curve([9, -71], [25, -74], [34, -33, .24], [17, -32])),
       ],
-      lower: { male: [hewTab(-1, 'leather'), hewTab(1, 'linenShade')], female: [] },
+      cuffs: 'dye',
     },
     female: {
-      id: 'breaker-female', label: 'Oak-bearer’s belted coat', cape: false, dyedSleeves: true,
-      description: 'A broad folded collar and low leather facing define the heavy work coat.',
-      bodice: [
-        layer('near turned collar', 'shearling', curve([-34, -104], [-22, -110], [-10, -108], [-5, -101],
-          [-11, -92], [-28, -95])),
-        layer('far turned collar', 'shearling', curve([12, -106], [25, -109], [32, -104], [24, -97], [8, -96])),
-        layer('leather front', 'leather', curve([-11, -96], [8, -100], [18, -91], [13, -79], [-17, -79])),
-        clasp(10, -91, 1.05),
-      ],
-      lower: {
-        male: [],
-        female: [
-          layer('heavy split facing', 'linenShade', curve([-25, -73], [19, -73], [27, -43], [18, -34, .28],
-            [5, -42], [-9, -34], [-30, -39, .36])),
-          ...fieldPouch(-19, -64),
-        ],
-      },
+      bodice: [hewerStrap, fleece, pin(18, -96)],
+      lower: [layer('folded coat face', 'dyeShade', curve([-21, -74], [17, -74], [28, -44], [33, -33, .3],
+        [19, -24, .28], [-1, -35], [-33, -31, .28]))],
+      cuffs: 'dye',
     },
   },
 };
 
+export const kindHem: Record<UnitType, { width: number; length: number; slant: number }> = {
+  worker: { width: .98, length: -1, slant: 0 },
+  warrior: { width: 1.07, length: 0, slant: 0 },
+  archer: { width: .91, length: -2, slant: 7 },
+  mage: { width: .91, length: 3, slant: 0 },
+  breaker: { width: 1.17, length: -1, slant: 0 },
+};
 
 const studyHaft = (from: number, to: number, width = 3.6) => gearPart('haft', 'woodShade', curve(
   [from, -width * .83, .45], [3, -width], [to, -width * .82, .32],
@@ -354,15 +284,18 @@ const hammers: Cut = tier => {
   ];
 };
 
+const shovelBlades = [
+  curve([35, -5], [45, -14, .43], [57, -15, .48], [64, -8, .46], [66, 0, .48],
+    [61, 13, .48], [55, 16, .42], [44, 14, .5], [35, 5]),
+  curve([37, -6], [46, -16, .26], [64, -16], [70, -9, .31], [70, 9, .33],
+    [63, 16], [46, 16, .26], [37, 6]),
+  curve([37, -6, .3], [47, -20, .32], [60, -17], [73, 0, .22], [59, 17], [47, 20, .32], [37, 6]),
+];
 const shovels: Cut = tier => [
   shaft(-35, 48, 4), ferrule(0, 5),
-  part('shovel blade', tier === 1 ? 'wood' : 'iron', tier === 1
-    ? curve([35, -5], [45, -15, .43], [58, -16, .48], [66, -9, .46], [68, 0, .48], [63, 13, .48],
-      [56, 17, .42], [44, 15, .5], [35, 5])
-    : curve([37, -6, .3], [47, -17, .42], [65, -14, .4], [70, -7, .35], [72, 0, .33],
-      [68, 11, .43], [62, 16, .33], [47, 16, .36], [38, 6])),
-  part('leading rim', tier === 1 ? 'woodShade' : 'edge',
-    curve([63, -12], [68, -5], [69, 4, .4], [64, 13], [59, 14], [62, 5], [63, -3])),
+  part('shovel blade', tier === 1 ? 'wood' : tier === 2 ? 'stone' : 'iron', shovelBlades[tier - 1]),
+  part('blade spine', tier === 1 ? 'woodShade' : 'edge', curve([43, -4, .25], [tier === 3 ? 69 : 62, 0, .2],
+    [49, 5], [43, 3, .3]), true),
 ];
 
 const spears: Cut = tier => {
@@ -426,10 +359,10 @@ const staffs: Cut = tier => {
   ];
 };
 
-const bowPins: readonly BowPins[] = [{ tip: -22, span: 37 }, { tip: -27, span: 48 }, { tip: -28, span: 58 }];
+const bowPins: readonly BowPins[] = [{ tip: -24, span: 37 }, { tip: -27, span: 48 }, { tip: -30, span: 58 }];
 const bows: Cut = tier => {
   if (tier === 2) return fromStudy('bow');
-  const { tip, span } = bowPins[tier - 1];
+  const { tip: pin, span } = bowPins[tier - 1], tip = pin + 2;
   const crown = tier === 1 ? 4.5 : 3.5;
   return [
     part('bow stave', 'woodShade', [
@@ -446,7 +379,7 @@ const bows: Cut = tier => {
       crown, .38 * span, tip + 7, span - 14, tip, span,
       tip - 2, span - 4, -1, .46 * span, -1, 0,
       -1, -.46 * span, tip - 2, -span + 4, tip, -span,
-    ]),
+    ], true),
     part('handle wrap', tier === 1 ? 'cord' : 'leather', curve([-5, -8, .41], [5, -8, .44], [5, 8, .41], [-5, 8, .4])),
   ];
 };
@@ -454,26 +387,26 @@ const bows: Cut = tier => {
 
 
 function shieldCut(tier: number): GearLayers {
-  const width = tier === 1 ? 26 : tier === 2 ? 28 : 29;
+  const width = [22, 26, 31][tier - 1], height = [23, 31, 35][tier - 1];
   const layers = [
-    part('shield edging', tier === 3 ? 'ironShade' : 'leather', ellipse(-1, 1, width, width + 1)),
-    part('shield board', tier === 1 ? 'birch' : 'stain', ellipse(-1, 1, width - 3.4, width - 2.4)),
-    part('painted plank', tier === 1 ? 'wood' : 'dye', curve([-8, 3 - width, .33], [7, 4 - width, .28],
-      [9, 1], [6, width - 2, .37], [-7, width - 1, .36])),
+    part('shield edging', tier === 3 ? 'ironShade' : 'leather', ellipse(-1, 1, width, height)),
+    part('shield board', tier === 1 ? 'birch' : 'stain', ellipse(-1, 1, width - 3.4, height - 3.4), true),
+    part('painted plank', 'dye', curve([-8, 7 - height, .35], [7, 7 - height, .35],
+      [9, 1], [6, height - 4, .37], [-7, height - 4, .36]), true),
   ];
   if (tier === 2) {
     for (const [x, y] of [[-17, -14], [14, -15], [15, 16], [-16, 17]]) {
       layers.push(part('stone stud', 'stone', curve([x - 4, y - 2, .25], [x - 1, y - 4, .22],
-        [x + 3, y - 2, .15], [x + 3, y + 2, .21], [x, y + 4, .24], [x - 4, y + 2, .26])));
+        [x + 3, y - 2, .15], [x + 3, y + 2, .21], [x, y + 4, .24], [x - 4, y + 2, .26]), true));
     }
   }
   if (tier === 3) layers.push(part('bright rim arc', 'iron', [
-    -26, 8, -28, -5, -21, -21, -12, -25, -3, -28, 7, -27, 13, -23,
-    5, -25, -1, -24, -9, -21, -16, -18, -23, -7, -26, 8,
-  ]));
+    -29, 8, -32, -5, -25, -24, -14, -29, -4, -33, 7, -31, 15, -26,
+    5, -29, -2, -28, -10, -25, -19, -21, -26, -8, -29, 8,
+  ], true));
   layers.push(
-    part('shield boss', tier === 1 ? 'woodShade' : 'ironShade', ellipse(0, 1, tier === 1 ? 7 : 8.1, tier === 1 ? 7.6 : 8.8)),
-    part('boss face', tier === 1 ? 'bronze' : 'edge', ellipse(-1.2, -.6, 4.5, 4.9)),
+    part('shield boss', tier === 1 ? 'woodShade' : 'ironShade', ellipse(0, 1, tier === 1 ? 7 : 8.1, tier === 1 ? 7.6 : 8.8), true),
+    part('boss face', tier === 1 ? 'bronze' : 'edge', ellipse(-1.2, -.6, 4.5, 4.9), true),
   );
   return layers;
 }
@@ -482,8 +415,11 @@ function shieldCut(tier: number): GearLayers {
 /** The outfit a tree child of `type` wears, by its figure's cut. */
 export const kindOutfit = (type: UnitType, body: Body): Outfit => outfits[type][body];
 /** The gear lines with a cut a tier, by the game's held item. */
-const lines: Record<string, Cut> = { axe: axes, pick: picks, hammer: hammers, shovel: shovels, spear: spears, sword: swords, club: maces, staff: staffs, bow: bows };
-/** How much smaller a line is drawn than the board drew it, to keep the game's reach and grips. */
+const lines: Record<string, Cut> = {
+  axe: axes, pick: picks, hammer: hammers, shovel: shovels, spear: spears,
+  sword: swords, club: maces, maul: maces, staff: staffs, bow: bows,
+};
+/** Shorten the working end without shrinking the grip or thinning the head. */
 export const lineScale: Record<string, number> = { axe: 0.8, hammer: 0.8, shovel: 0.75 };
 const cutCache = new Map<string, GearLayers | null>();
 /** The cut of `item` at `tier` (1 to 3), or null for an item with no line here. */
