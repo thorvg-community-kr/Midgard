@@ -1,5 +1,6 @@
 import { Product, Resources, Structure, resourceKeys } from './building-catalog';
 import { isOdin } from './odin-identity';
+import { rhythmOf } from './work-rhythm';
 import { Activity, Calling, type Person } from './person';
 import { isTreeBorn, sproutCombatRules, sproutRules, sproutStats } from './sprout-rules';
 import { naturalAttributes, scalingBonus, weaponGrades, type AttackAttribute, type Attributes, type Scaling, type WeaponShape } from './weapon-scaling';
@@ -612,7 +613,7 @@ export const workEfficiency = (person: Person, kind: WorkKind): number => {
   const rate =
     sproutRate(person, workItem(person, kind)) ??
     workItem(person, kind)?.rate ?? (kind === 'construction' && person.activity === Activity.Roadwork ? 0 : bareHandsRate);
-  return isOdin(person) && kind !== 'crafting' ? Math.max(rate, odinWorkRate) * (person.boost?.work ?? 1) : rate;
+  return isOdin(person) && kind !== 'crafting' ? Math.max(rate, odinWorkRate) * (person.boost?.work ?? 1) : rate * rhythmOf(person, kind);
 };
 /** Seconds to fell a tree or break a load of stone at `rate`; matches `harvestDuration`. */
 export const harvestSeconds = (rate: number): number => 6 / rate;

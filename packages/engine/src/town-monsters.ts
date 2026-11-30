@@ -19,6 +19,7 @@ import { contactReach, withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
 import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
+import { riposte } from './kind-skills';
 import { bounded } from './play-area';
 import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
@@ -261,6 +262,11 @@ export function monsterBite(
   beast.ready = town.time + breed.pause * rankPause(beast);
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
+  // A merged sword ready for it parries and answers at once (`kind-skills.ts`).
+  if (!slam && riposte(town as unknown as CombatTown, prey, beast)) {
+    town.emit(CombatCue.Block, prey.position, { person: prey.id, creature: beast.id });
+    return;
+  }
   const shield = raisedShield(prey);
   // A mastered warrior's shield turns the first blow of every fight (`masteries.ts`).
   if (!slam && shield && (turnsFirstBlow(town, prey) || town.roll() < shield.block)) {

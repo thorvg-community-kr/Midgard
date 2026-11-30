@@ -10,6 +10,9 @@ import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../
 import type { Town } from '../../engine/src/town';
 import { sproutStyle } from '../../engine/src/sprouts';
 import { unitTypeOf } from '../../engine/src/unit-types';
+import { experiment } from '../../engine/src/experiments';
+import { castOf, kindSkillRules, type KindCast, type KindSkillId } from '../../engine/src/kind-skills';
+import type { CombatTown } from '../../engine/src/town-monsters';
 import { recentMerges, sproutTier, type Merge } from '../../engine/src/sprout-merge';
 import { burstAt } from './particles/particle-emitters';
 import { treePosition } from '../../engine/src/world-map';
@@ -136,12 +139,21 @@ export function sproutLook(person: Person, seed: number): SproutLook {
           part: head.material === 'iron' || head.material === 'embersteel' ? 'helmet' : 'cap',
           make: makeOf(head),
         }
-      : null,
+      : tierHead(person),
     // A robe is cloth: only armour shows over the garment.
     mail: body && body.id !== 'robe' ? makeOf(body) : null,
     shield: isShield(offhand) ? makeOf(offhand!) : null,
     tier: sproutTier(person),
   };
+}
+/**
+ * A third-tier unit wears a head of its kind with merged gear (`kindUpgrades`): a helmet for those who stand in front,
+ * a cap for the rest, of the make of what it holds.
+ */
+function tierHead(person: Person): SproutLook['head'] {
+  if (!experiment('kindUpgrades') || sproutTier(person) < 3) return null;
+  const type = unitTypeOf(person), held = combatItem(person) ?? workItem(person, 'woodcutting');
+  return { part: type === 'warrior' || type === 'breaker' ? 'helmet' : 'cap', make: held ? makeOf(held) : 'wood' };
 }
 /** How a merged unit's tier reads (`sprout-merge.ts`): its figure a little larger, in its own colours. */
 export const tierLook = { scale: [1, 1, 1.25, 1.5] };
@@ -204,6 +216,28 @@ const clipOf: Record<SproutUse, string> = {
   dig: 'dig',
   maul: 'maul',
 };
+/** The clip each skill of a merged unit plays (`kind-skills.ts`): its contact key lands on the skill's contact. */
+const skillClip: Record<KindSkillId, string> = {
+  timber: 'axe', builder: 'hammer', charge: 'thrust', glide: 'thrust', riposte: 'thrust', leap: 'axe', slam: 'maul',
+  lift: 'maul', pin: 'bow', storm: 'bow', runner: 'maul', hammer: 'axe',
+};
+/** Pixels a leap rises at its top. */
+const leapHeight = { leap: 9, slam: 12 };
+/**
+ * What a skill adds to its clip: a leap's rise over its travel, an archer down on one knee for the long draw. Returns
+ * how many pixels the figure is raised.
+ */
+function skillPose(cast: KindCast, now: number, pose: SproutPose): number {
+  if (cast.skill === 'leap' || cast.skill === 'slam') {
+    const go = kindSkillRules[cast.skill].go, u = (now - (cast.contact - go)) / go;
+    return u > 0 && u < 1 ? Math.sin(Math.PI * u) * leapHeight[cast.skill] : 0;
+  }
+  if (cast.skill === 'pin' && now < cast.end) {
+    sampleClip(moment, 'kneel', 0.15, false);
+    mixPose(pose, pose, moment, 0.45);
+  }
+  return 0;
+}
 /** The share of the hand-over at which the item is in the child's hand (Codex's `offer-share` key). */
 const takeShare = 0.4;
 /** Seconds of the easing from one clip into the next. */
@@ -244,7 +278,8 @@ export function moveSprout(
   const head = worn(person, 'head'),
     body = worn(person, 'body'),
     offhand = worn(person, 'offhand'),
-    cape = !!person.unitStats?.trained,
+    // With merged gear (`kindUpgrades`) the second tier wears the cape too.
+    cape = !!person.unitStats?.trained || (experiment('kindUpgrades') && sproutTier(person) >= 2),
     same = sprite && sprite.calling === person.calling && (sprite.wears.tier ?? 1) === sproutTier(person) &&
       sprite.worn[0] === head && sprite.worn[1] === body && sprite.worn[2] === offhand,
     look = same ? sprite!.wears : sproutLook(person, town.map().seed()),
@@ -401,6 +436,9 @@ export function moveSprout(
     const foe = person.foe >= 0 ? town.creatureTarget(person.foe) : null;
     aim = (swing ? targetPoint(swingTarget(town, swing)) : null) ?? (foe ? foe.position : strike ? strike.to : null);
   }
+  // A merged unit's skill (`kind-skills.ts`) faces where it goes or what it sends at.
+  const cast = swing?.skill ? castOf(town as unknown as CombatTown, person) : undefined;
+  if (cast) aim = cast.to;
   sprite.figure.detail(detail);
   const capeChanged = sprite.figure.showCape(cape);
   const held = work ? work.tool : sproutHand(person, null, fighting || (!!aim && !fire)),
@@ -489,8 +527,9 @@ export function moveSprout(
     } else if (fighting) {
       // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
       const { phase, contact } = swing ? swingPhase(swing, now, strike) : { phase: 0, contact: 0.5 };
-      clip = shield && !item ? 'brace' : use ? clipOf[use] : 'cut';
+      clip = cast ? skillClip[cast.skill] : shield && !item ? 'brace' : use ? clipOf[use] : 'cut';
       sampleClip(pose, clip, cueTo(clip, phase, contact));
+      if (cast) y -= skillPose(cast, now, pose);
       untilContact = swing ? Math.max(0, swing.contact - now) : Infinity;
       // A stroke keeps the side it began on: a foe that steps across mid-swing turns it on the next one.
       if (swing) strokeId = swing.start;

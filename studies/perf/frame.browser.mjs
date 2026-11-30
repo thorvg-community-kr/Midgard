@@ -1,7 +1,9 @@
 // What a frame of the endless defence costs, scene by scene, in the real app: headless Chromium on the real GPU.
 //   node studies/perf/frame.browser.mjs [--roots BEFORE,AFTER | --root DIR] [--scenes fight240,...] [--views desk,phone]
 //       [--zooms usual,wide,close] [--speeds 1,3] [--frames 240] [--live 0|1] [--json FILE] [--shots DIR]
-//       [--profile SCENE] [--seed 5]
+//       [--profile SCENE] [--seed 5] [--tiers 1] [--experiments key=0|1,...]
+// --tiers 1 merges a share of every staged crowd (a quarter at the second tier, a tenth at the third, `sprout-merge.ts`);
+// --experiments sets switches of `experiments.ts` for the run.
 // Scenes (each staged in a new game of the seed, the guide off):
 //   quiet     a settlement of 60 tree children at work round some 25 buildings, no enemies
 //   walk      160 tree children all following Odin, who walks right
@@ -39,6 +41,8 @@ const count = Number(arg('frames', 240));
 const repeat = Number(arg('repeat', 1));
 const live = arg('live', '1') !== '0';
 const seed = Number(arg('seed', 5));
+const tiers = arg('tiers', '0') === '1';
+const switches = Object.fromEntries((arg('experiments', '') || '').split(',').filter(Boolean).map((kv) => [kv.split('=')[0], kv.split('=')[1] === '1']));
 const shots = arg('shots', null);
 const profileScene = arg('profile', null);
 // Where profiles, spikes and allocation samples are written.
@@ -124,7 +128,10 @@ async function install(seed) {
     },
     children(n, at, r0, r1, kindsOf = kinds) {
       const t = town();
-      for (let i = 0; i < n; ++i) sprouts.makeSprout(t, i % 2, spiral(at, i, n, r0, r1), kindsOf[i % kindsOf.length]);
+      for (let i = 0; i < n; ++i) {
+        const p = sprouts.makeSprout(t, i % 2, spiral(at, i, n, r0, r1), kindsOf[i % kindsOf.length]);
+        if (window.stageTiers) p.level = i % 20 < 5 ? 2 : i % 20 >= 18 ? 3 : 1;
+      }
     },
     gate() {
       const t = town();
@@ -518,6 +525,11 @@ async function open(context, port, view) {
 }
 
 async function runScene(page, context, sceneName, view, zoomName, speed, side = "") {
+  await page.evaluate(async ({ tiers, switches }) => {
+    window.stageTiers = tiers;
+    const exp = await import('/packages/engine/src/experiments.ts');
+    exp.setExperiments({ ...exp.experimentDefaults(), ...switches });
+  }, { tiers, switches });
   const zooms = await page.evaluate(install, seed);
   const zoom = zoomName === 'mid' ? 5 : zooms[zoomName];
   await page.evaluate(([name, zoom]) => {

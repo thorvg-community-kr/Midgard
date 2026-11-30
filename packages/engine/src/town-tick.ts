@@ -7,6 +7,7 @@ import { PeopleTown } from './town-people';
 import { Person, Activity, Race, TreeWorkKind } from './person';
 import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { castOdinSkills } from './odin-skills';
+import { castKindSkills, landKindSkill } from './kind-skills';
 import type { CombatTown } from './town-monsters';
 import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
 import { playerWalks } from './odin-band-state';
@@ -104,6 +105,7 @@ export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null }
  * staff the one its area catches most of (`blow-area.ts`). Else it misses.
  */
 export function landSwing(town: Town, p: Person, swing: Swing): boolean {
+  if (swing.skill) return landKindSkill(town as unknown as CombatTown, p);
   if (swing.ally !== undefined) return landHeal(town, p, town.person(swing.ally));
   if (swing.gate >= 0) return landOnDungeon(town, p, swing.gate);
   const reach = reachOf(p),
@@ -142,6 +144,8 @@ export function tick(this: TickTown, dt: number): void {
   }
   // Odin's automatic skills (`odin-skills.ts`), an experiment behind `odinSkills`.
   castOdinSkills(this as unknown as CombatTown);
+  // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
+  castKindSkills(this as unknown as CombatTown);
   renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);
   if (this.controlFaction === playerFaction) {

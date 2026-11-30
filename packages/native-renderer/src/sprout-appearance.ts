@@ -1,5 +1,6 @@
 import { mixTone, palette, type MaterialName } from '../../content/src/midgard-palette';
 import type { UnitType } from '../../engine/src/unit-types';
+import { experiment } from '../../engine/src/experiments';
 import type { Rgb } from './paint';
 import data from './assets/sprout-metadata.json';
 
@@ -65,7 +66,7 @@ export interface SproutLook {
   tier?: number;
 }
 export const sproutChoices = { people: kit.cast.length, tree: kit.inks.cloth.length };
-export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.tree}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}`;
+export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.tree}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}${experiment('kindUpgrades') ? `|k${l.tier ?? 1}` : ''}`;
 const tone = (name: string): Rgb => {
   const [material, shade] = name.split('.'), found = palette[material as MaterialName];
   if (!found)

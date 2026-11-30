@@ -4,6 +4,7 @@ import type { Phrases } from '../phrases';
 export const experimentPhrases: Phrases = {
   Bosses: '우두머리',
   "Odin's skills": '오딘의 기술',
+  'Merged gear and skills': '합체 장비와 기술',
   'Rime giant': '서리 거인',
   'A rime giant comes.': '서리 거인이 다가옵니다.',
   'A fragment of Ymir comes.': '이미르의 조각이 다가옵니다.',

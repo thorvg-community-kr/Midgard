@@ -9,6 +9,7 @@ const defaults: Experiments = {
   bosses: true,
   odinSkills: true,
   rounds: false,
+  kindUpgrades: true,
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;

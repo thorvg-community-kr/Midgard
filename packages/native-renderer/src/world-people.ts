@@ -18,7 +18,8 @@ import {
 } from '../../engine/src/geometry';
 import { f32 as f, clamp, lround } from '../../engine/src/numeric';
 import { Activity, type Hit, type Person } from '../../engine/src/person';
-import { lairBreed, lairKind } from '../../engine/src/town-monsters';
+import { lairBreed, lairKind, type CombatTown } from '../../engine/src/town-monsters';
+import { liftOf } from '../../engine/src/kind-skills';
 import { animalSpec } from '../../engine/src/wildlife';
 import { structureSpec } from '../../engine/src/building-catalog';
 import { activeWorkStroke } from '../../engine/src/work-stroke';
@@ -41,6 +42,8 @@ import { lunge, monsterHeight, poseRank, windupOf } from './monster-rank-look';
 import { gateOrder } from '../../engine/src/gate-progression';
 import { hitReaction, recoilSeconds } from './hit-response';
 import { worldPhases } from './world-phases';
+/** Pixels a lifted monster rises at its top: a tree child and a half. */
+const liftHeight = 17;
 const inSight = (s: WorldRendererState, p: { x: number; y: number }) => s.currentVisibility.sample(p) >= 119;
 /** How far a monster's or an animal's drawing can reach round its foot: its height, a blow's lunge, a rearing. */
 function beastReach(town: Town, beast: ReturnType<Town['monsters']>[number], s: WorldRendererState): Reach {
@@ -320,14 +323,16 @@ export function moveAgents(
         monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&
           beast.rank !== MonsterRank.Den && !sprite.paint.shade ? cardDensity(s.view.zoom * rank.sy) : 0);
       const size = monsterSize(town, beast),
-        reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * (beast.giant() ? 7 : 5) * size;
+        reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * (beast.giant() ? 7 : 5) * size,
+        // Lifted by a merged breaker's rising blow (`kind-skills.ts`), it is drawn up in the air until it falls.
+        lifted = liftOf(town as unknown as CombatTown, beast) * liftHeight;
       sprite.paint.transform([
         facing * rank.sx,
         0,
         screen.x + rank.dx + facing * reach,
         0,
         lying * rank.sy,
-        screen.y + rank.dy,
+        screen.y + rank.dy - lifted,
         0,
         0,
         1,

@@ -30,6 +30,8 @@ export interface Swing {
   landed: boolean | null;
   /** Cut short by the player's walk: when, and where it would have ended. Its `end` is then the cut. */
   cut?: { at: number; end: number };
+  /** A merged unit's skill (`kind-skills.ts`), which lands at the contact in place of a blow. */
+  skill?: string;
 }
 /** A shot in flight from its loose to the moment it lands. */
 export interface Shot {

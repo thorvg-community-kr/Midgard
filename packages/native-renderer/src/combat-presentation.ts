@@ -6,6 +6,7 @@ import { combatLayers } from './combat-paint';
 import { updateCombatText } from './combat-text';
 import { updateGroundTelegraphs } from './ground-telegraphs';
 import { updateOdinSkillFx } from './odin-skill-fx';
+import { updateKindSkillFx } from './kind-skill-fx';
 import { updateShotsInFlight } from './shots-in-flight';
 import { updateUnitBars } from './unit-bars';
 import type { WorldRendererState } from './world-renderer-state';
@@ -23,5 +24,6 @@ export function updateCombatPresentation(
   updateShotsInFlight(s, town);
   updateCombatEffects(s, town);
   updateOdinSkillFx(s, town);
+  updateKindSkillFx(s, town);
   updateCombatText(s, town);
 }

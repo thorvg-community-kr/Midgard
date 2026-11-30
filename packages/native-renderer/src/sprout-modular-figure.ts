@@ -38,7 +38,7 @@ function packModules(modules: readonly SproutModule[], motion: ModularSproutMoti
     if (!showSproutModule(part, motion)) continue;
     const rank = part.rank;
     const layer = layers[rank] ??= { rank, rings: (scratch[rank] ??= new Rings()).clear(), ink: inks[rank] };
-    const m = sproutModuleMatrix(part.binding, motion);
+    const m = sproutModuleMatrix(part.binding, motion, part.pins);
     const path = sproutModulePath(part, motion);
     const points = path === part.path ? part.contour : distantContour(path);
     for (let i = 0; i < points.length - 2; i += 2) {
@@ -67,7 +67,7 @@ function worldMatrix(part: SproutModule, motion: ModularSproutMotion): Matrix {
     const m = motion.frame.matrices, at = part.binding * 6;
     for (let i = 0; i < 6; ++i) out[i] = m[at + i] * unit;
   } else {
-    const m = sproutModuleMatrix(part.binding, motion);
+    const m = sproutModuleMatrix(part.binding, motion, part.pins);
     for (let i = 0; i < 6; ++i) out[i] = m[i] * unit;
   }
   return out;

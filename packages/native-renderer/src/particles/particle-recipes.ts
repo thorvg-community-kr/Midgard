@@ -538,6 +538,37 @@ export const recipes = {
     squash: 0.7, rise: -3, align: 'upright', size: 0.8, sizeCurve: 'shrink', tones: ['linen'], layer: 2,
     held: 2, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'none',
   },
+  // ---- Merged tree children's skills (`kind-skill-fx.ts`, `kind-skills.ts`; the experiment `kindUpgrades`) ----
+  /** A charge's or a glide's lance: one thick flat sliver along the whole way it went, broken as it ends. */
+  'skill-lance': {
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Moment, cap: 40,
+    fade: 'none', trail: { name: 'skillLance', spine: 'line', tone: 'iron', light: 'limewash' },
+  },
+  /** A tongue of the fire runner's wall: a flat two-tone flame standing up off the ground and shrinking away. */
+  'skill-flame': {
+    shape: 'teardrop', count: 2, lean: 1, life: [0.42, 0.56], motion: 'ease', travel: 'out', speed: [5, 9], spread: 0.5,
+    direction: -Math.PI / 2, scatter: [5, 1.5], angle: -Math.PI / 2, align: 'fixed', size: [2.6, 3.6], least: 6,
+    sizeCurve: 'pop', end: 0.3, tones: ['fire', 'fire.shade'], toneB: 'fire.shade', layer: 1, held: 2, tier: Standing,
+    priority: Priority.Moment, cap: 160, pales: true, fade: 'shrink',
+  },
+  /** An arrow of the storm, or the pinning shot, standing in the ground where it fell, until it shrinks away. */
+  'skill-stuck': {
+    shape: 'arrow', count: 1, life: 2.4, motion: 'ease', speed: 0, spread: 0, angle: 1.2, align: 'fixed', size: 1.1,
+    least: 9, sizeCurve: 'steady', tones: ['beam'], toneB: 'iron.shade', lift: 4, layer: 1, held: 4, tier: Standing,
+    priority: Priority.Moment, cap: 120, fade: 'shrink',
+  },
+  /** Thor's hammer: one thick flat wedge of a bolt falling on its mark, held two drawings. */
+  'skill-bolt': {
+    shape: 'shard', count: 1, life: 0.13, motion: 'ease', speed: 0, spread: 0, angle: Math.PI / 2, align: 'fixed',
+    size: 26, aspect: 0.3, least: 60, sizeCurve: 'steady', tones: ['limewash'], toneB: 'slate.shade', lift: 26, layer: 2, held: 2,
+    tier: Standing, priority: Priority.Moment, cap: 8, fade: 'none',
+  },
+  /** The scorch a bolt leaves on the ground, a few seconds. */
+  'skill-scorch': {
+    shape: 'ashMark', count: 1, life: 3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 2.2, aspect: 1.6,
+    sizeCurve: 'steady', tones: ['ash.shade'], layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 8, fade: 'shrink',
+  },
 } satisfies Record<string, Recipe>;
 export type RecipeName = keyof typeof recipes;
 export const recipeNames = Object.keys(recipes) as RecipeName[];

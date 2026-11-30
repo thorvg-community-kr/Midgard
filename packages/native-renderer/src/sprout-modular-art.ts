@@ -1,4 +1,6 @@
 import art from './assets/sprout-modular.json';
+import { mixTone, palette } from '../../content/src/midgard-palette';
+import { experiment } from '../../engine/src/experiments';
 import type { UnitType } from '../../engine/src/unit-types';
 import { ShapeNode, type Command, type Matrix, type Rgb } from './paint';
 import { distantContour, mapped, type Cubic, type Point } from './sprout-curves';
@@ -6,6 +8,7 @@ import { bow, equipment, pack, shield } from './sprout-equipment';
 import { sproutInk, type SproutLook, type SproutMake } from './sprout-appearance';
 import { compactSproutTorso, gameSproutHand, longGrip, sproutBones, sproutRelativeMatrix, sproutSockets, type ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
 import { modularHeads, pilotPortrait, sproutPortraits } from './sprout-modular-portrait';
+import { bowPinsAt, kindOutfit, lineScale, tierCut, tierShield, type BowPins, type ClothInk, type GearInk, type WearLayer } from './sprout-kind-wear';
 
 export type SproutCargo = 'load' | 'logs' | null;
 type Visibility = 'shield' | 'stowed' | 'arrow';
@@ -22,6 +25,8 @@ export interface SproutModule extends Cut {
   ink: Rgb;
   rank: number;
   visibility?: Visibility;
+  /** A bow string's pins when the bow is not the rig's own (`sprout-kind-wear.ts`). */
+  pins?: BowPins;
 }
 
 export function sproutCubicCommands(path: Cubic): Command[] {
@@ -238,6 +243,48 @@ function strip(vertices: readonly Point[]): Cut {
 const string = strip([[-.78, 0], [.78, 0], [.78, 1], [-.78, 1]]);
 const arrow = strip([[-1.2, 0], [1.2, 0], [1.2, .8], [3.4, .8], [0, 1], [-3.4, .8], [-1.2, .8]]);
 
+/** The tones of the kind outfits' inks on this person (`sprout-kind-wear.ts`). */
+function clothInk(ink: ClothInk, look: SproutLook): string | Rgb {
+  switch (ink) {
+    case 'dye': return 'cloth';
+    case 'dyeShade': return 'cloth.shade';
+    case 'dyeLight': return mixTone(palette.folkOat.lit, sproutInk('cloth', look), 0.3);
+    case 'linen': return 'folkOat';
+    case 'linenShade': return mixTone(palette.folkOat.lit, palette.folkOat.shade, 0.45);
+    case 'seam':
+    case 'pinShade': return 'folkWood.shade';
+    case 'pin': return 'bronze';
+    case 'leather': return 'folkLeather.shade';
+    case 'shearling': return 'sand';
+    case 'iron': return 'folkIron.shade';
+  }
+}
+/** The tones of a tier's gear: the shape is the tier's, the head's material the make's (`work`). */
+function gearInk(ink: GearInk, look: SproutLook, make: SproutMake, wooden: boolean): string | Rgb {
+  switch (ink) {
+    case 'wood': return wooden ? 'folkWood' : 'work';
+    case 'woodShade': return 'folkWood.shade';
+    case 'stone':
+    case 'iron': return 'work';
+    case 'ironShade': return 'work.shade';
+    case 'edge': return mixTone(sproutInk('work', look, make), palette.limewash.lit, 0.4);
+    case 'leather': return 'folkLeather.shade';
+    case 'cord': return 'folkOat';
+    case 'bronze': return 'bronze';
+    case 'seed': return 'crystal';
+    case 'seedShade': return 'crystal.shade';
+    case 'dye': return 'shield';
+    case 'stain': return 'shield.shade';
+    case 'birch': return 'folkWood';
+  }
+}
+const scaledCuts = new Map<string, Cut[]>();
+function kindCut(key: string, layers: readonly WearLayer<unknown>[], map: (x: number, y: number) => [number, number]): Cut[] {
+  let cuts = scaledCuts.get(key);
+  if (!cuts) scaledCuts.set(key, (cuts = layers.map(layer => cut(mapped(layer.path, map)))));
+  return cuts;
+}
+
 /** Module order is painter order. Clothes cover hip and shoulder pivots even when a limb turns. */
 export function sproutModules(
   look: SproutLook,
@@ -263,6 +310,13 @@ export function sproutModules(
   const portrait = pilot ? [] : portraitCuts[look.person][look.head ? 'covered' : 'plain'];
   const skinRank = pilot ? 5 : 4;
   const wardrobe = wardrobes[look.type ?? 'worker'];
+  // Merged gear and kind clothes (`sprout-kind-wear.ts`), an experiment behind `kindUpgrades`.
+  const kinded = experiment('kindUpgrades'), tier = Math.max(1, Math.min(3, look.tier ?? 1));
+  const outfit = kinded ? kindOutfit(look.type ?? 'worker', compact ? 'female' : 'male') : null;
+  const wearCut = (key: string, layers: readonly WearLayer<ClothInk>[]) =>
+    kindCut(key + (compact ? 'f' : 'm'), layers, compact ? (x, y) => compactSproutTorso(x, y) as [number, number] : (x, y) => [x, y]);
+  const tierGear = kinded && item ? tierCut(item, tier) : null;
+  const shieldCut = kinded && look.shield ? tierShield(tier) : null;
   const garment = lowerGarment(wardrobe.flare + (compact ? .05 : 0), compact);
   const leftWeapon = weaponBehindTorso(item, primary);
   const skirtRank = leftWeapon ? 2 : 1, clothRank = leftWeapon ? 3 : 2;
@@ -272,14 +326,28 @@ export function sproutModules(
     add(name, cuts[name], name, ink, rank, look.shield && name === shieldArm ? 'stowed' : undefined);
   const heldGear = (rank: number) => {
     if (item === 'bow') {
+      const pins = tierGear ? bowPinsAt(tier) : undefined;
       add('upper string', string, 'bow-upper', 'folkSlate.shade', rank);
       add('lower string', string, 'bow-lower', 'folkSlate.shade', rank);
+      if (pins) parts.at(-1)!.pins = parts.at(-2)!.pins = pins;
       add('arrow', arrow, 'arrow', 'folkWood', rank, 'arrow');
     }
-    if (item) gear(item === 'axe' && leftWeapon ? leftAxe : weapons.get(item), 'tool', rank);
+    if (tierGear && item) {
+      const scale = lineScale[item] ?? 1, wooden = item === 'bow' || item === 'staff';
+      kindCut(`${item}${tier}`, tierGear, (x, y) => [x * scale, y * scale]).forEach((art, i) =>
+        add(tierGear[i].name, art, 'tool', gearInk(tierGear[i].ink, look, make, wooden), rank));
+    } else if (item) gear(item === 'axe' && leftWeapon ? leftAxe : weapons.get(item), 'tool', rank);
+  };
+  const shieldLayers = (held: boolean, rank: number, visibility: Visibility) => {
+    const [hx, hy] = sproutSockets[primary === 'left' ? 'near' : 'far'], k = 0.85;
+    kindCut(`shield${tier}${held ? primary : 'back'}`, shieldCut!, held
+      ? (x, y) => [x * k + hx - 1, y * k + hy + 2]
+      : (x, y) => [x * k - 33 - y * k * 0.15, y * k - 87]).forEach((art, i) =>
+      add(shieldCut![i].name, art, held ? shieldArm : 'torso', gearInk(shieldCut![i].ink, look, look.shield!, true), rank, visibility, look.shield!));
   };
   gear(cargo.get(load ?? (item === 'bow' ? 'quiver' : item === 'load' ? 'load' : '')), 'torso', 0);
-  if (look.shield) gear(shieldBack, 'torso', 0, 'stowed', look.shield);
+  if (shieldCut) shieldLayers(false, 0, 'stowed');
+  else if (look.shield) gear(shieldBack, 'torso', 0, 'stowed', look.shield);
   for (const head of portrait) if (head.name === 'nape') add(head.name, head.art, 'head', head.ink, 0);
   part('far-leg', 'far-leg', 'folkLeather.shade', 0);
   part('near-leg', 'near-leg', 'folkBoot', 0);
@@ -291,15 +359,35 @@ export function sproutModules(
   }
   if (garment.lining) add('hem-lining', garment.lining, 'torso', 'folkOat.shade', skirtRank);
   add('hem', garment.hem, 'torso', 'folkOat', skirtRank);
+  if (outfit) {
+    // The outfit's lower cloth hangs from the hem's joint as the hem does.
+    const lower = outfit.lower?.[compact ? 'female' : 'male'] ?? [];
+    wearCut(`${outfit.id}-lower`, lower).forEach((art, i) => {
+      const weights = art.path.filter((_, j) => j % 2 === 1).map(y => {
+        const t = Math.max(0, Math.min(1, (y + 65) / ((compact ? -34 : -30) + 65)));
+        return t * t * (3 - 2 * t);
+      });
+      add(lower[i].name, { ...art, drape: { joint: hemJoint, weights } }, 'torso', clothInk(lower[i].ink, look), clothRank);
+    });
+  }
   if (garment.trim) add('hem-facing', garment.trim, 'hem', 'cloth.shade', clothRank);
   part('neck', 'torso', 'skin.shade', skinRank);
-  part('bodice', 'torso', 'cloth', clothRank);
+  if (outfit) {
+    // The tunic is linen; the kind's yoke, belts and facings lie over it in the tree's dye.
+    part('bodice', 'torso', 'folkOat', skirtRank);
+    wearCut(`${outfit.id}-bodice`, outfit.bodice).forEach((art, i) =>
+      add(outfit.bodice[i].name, art, 'torso', clothInk(outfit.bodice[i].ink, look), clothRank));
+  } else part('bodice', 'torso', 'cloth', clothRank);
   if (look.mail) part('mail', 'torso', 'mail', 3);
   part('belt', 'torso', 'folkBoot', clothRank);
-  part('near-sleeve', 'near-sleeve', 'folkOat', skirtRank);
+  if (outfit?.dyedSleeves) add('near-sleeve', body['near-sleeve'], 'near-sleeve', clothInk('dyeLight', look), clothRank);
+  else part('near-sleeve', 'near-sleeve', 'folkOat', skirtRank);
   if (cape) {
     part('cape-tail', 'torso', 'cloth.shade', clothRank);
-    part('shoulder-cape', 'torso', 'cloth.shade', clothRank);
+    part('shoulder-cape', 'torso', outfit ? 'cloth' : 'cloth.shade', clothRank);
+    if (outfit?.shoulder)
+      wearCut(`${outfit.id}-shoulder`, outfit.shoulder).forEach((art, i) =>
+        add(outfit.shoulder![i].name, art, 'torso', clothInk(outfit.shoulder![i].ink, look), clothRank));
   }
   if (!leftWeapon && item === 'bow') heldGear(3);
   if (pilot) {
@@ -315,7 +403,8 @@ export function sproutModules(
     }
   }
   if (look.head) part(look.head.part, 'head', 'cap', pilot ? 6 : 5, look.head.make);
-  if (look.shield) gear(shieldHand[primary], shieldArm, leftWeapon ? 6 : 3, 'shield', look.shield);
+  if (shieldCut) shieldLayers(true, leftWeapon ? 6 : 3, 'shield');
+  else if (look.shield) gear(shieldHand[primary], shieldArm, leftWeapon ? 6 : 3, 'shield', look.shield);
   if (!leftWeapon && item !== 'bow') heldGear(3);
   if (supportingHand && !leftWeapon) hand('far-hand', 'skin.shade', skinRank);
   hand('near-hand', 'skin', skinRank);
@@ -336,7 +425,7 @@ function axis(ax: number, ay: number, bx: number, by: number): Matrix {
   return [dy / length, dx, ax, -dx / length, dy, ay, 0, 0, 1];
 }
 
-export function sproutModuleMatrix(binding: Binding, motion: ModularSproutMotion): Matrix {
+export function sproutModuleMatrix(binding: Binding, motion: ModularSproutMotion, pins?: BowPins): Matrix {
   const { frame } = motion;
   if (typeof binding === 'number') return frame.matrix(binding);
   const bow = sproutSockets.tool;
@@ -344,6 +433,11 @@ export function sproutModuleMatrix(binding: Binding, motion: ModularSproutMotion
   if (binding === 'arrow') {
     const tip = frame.carry(bow, 35, 0);
     return axis(grip.x, grip.y, tip.x, tip.y);
+  }
+  if (pins) {
+    const tip = frame.carry(bow, pins.tip, binding === 'bow-upper' ? -pins.span : pins.span),
+      nock = motion.bowDrawn ? grip : frame.carry(bow, pins.tip, 0);
+    return axis(tip.x, tip.y, nock.x, nock.y);
   }
   const tip = frame.carry(bow, -27, binding === 'bow-upper' ? -48 : 48);
   return axis(tip.x, tip.y, grip.x, grip.y);

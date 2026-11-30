@@ -428,5 +428,7 @@ export const trailRecipes = {
   shockArc: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.4, head: 0.4, tailPower: 1.2 }, stations: 7, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A spear's thrust: one straight sliver along the thrust, longer than the spear, gone fast. */
   spearThrust: { reach: 2, peak: 2, breakAt: 6, life: 12, held: 2, taper: { width: 2.2, tail: 0.85, head: 0.08, tailPower: 1.8 }, stations: 7, thinStart: 0.6, pieces: 2, gaps: 0.25, thinning: 0.6, drift: 0.4 },
+  /** A merged unit's charge or glide: a thick sliver the length of the way it went (`kind-skill-fx.ts`). */
+  skillLance: { reach: 3, peak: 3, breakAt: 9, life: 16, held: 2, taper: { width: 5, tail: 0.85, head: 0.1, tailPower: 1.6 }, stations: 9, thinStart: 0.6, pieces: 3, gaps: 0.25, thinning: 0.6, drift: 0.6 },
 } satisfies Record<string, TrailRecipe>;
 export type TrailName = keyof typeof trailRecipes;
