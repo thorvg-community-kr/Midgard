@@ -139,6 +139,15 @@ const splinter = () => one([smoothLoop([-0.5, -0.4, 1.3, -0.8, 0.7, 0.5], [1], 0
 /** A fleck of a wall's or a road's earth. */
 const fleck = () => one([smoothLoop([-0.9, -0.25, 0.2, -0.7, 1, 0.1, -0.4, 0.7], [], 0.9)]);
 /**
+ * A footprint pressed into snow, pointing the way the foot went (+x), one unit long: the dent in shade, wider at the
+ * toe, and the lit lip of snow the foot pushed up along its far side.
+ */
+const print = () =>
+  one(
+    [smoothLoop([-0.5, 0, -0.38, -0.2, 0.1, -0.26, 0.46, -0.16, 0.5, 0.04, 0.3, 0.22, -0.1, 0.2, -0.4, 0.15], [], 1)],
+    [smoothLoop([-0.42, 0.17, 0.05, 0.22, 0.4, 0.2, 0.06, 0.32, -0.32, 0.27], [], 1)],
+  );
+/**
  * An arrow in flight, in pixels at zoom 1 (three quarters of a tree child long), pointing along +x with its middle
  * at the origin: the shaft, then the head and the fletching (its pale streak is a trail drawn from its own arc).
  */
@@ -284,6 +293,7 @@ export const particleShapes = {
   iconCoin: iconCoin(),
   iconCrystal: iconCrystal(),
   fleck: fleck(),
+  print: print(),
   arrow: arrow(),
   teardrop: teardrop(),
   burst: varied(burst, 4),

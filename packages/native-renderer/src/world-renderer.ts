@@ -20,6 +20,8 @@ import type {
 import { GroundSelection } from './ground-selection';
 import { hasResourceHits, resetResourceHits, updateResourceHits } from './resource-hit';
 import { updateResourceMagnet } from './resource-magnet';
+import { buildingMoments } from './building-moments';
+import { groundLoadThumps } from './ground-load-thumps';
 import { buildingCatalogGeneration } from './building-assets';
 import { resize, fitToView, paintMapName, buildPreview, updateGroundChunks } from './world-ground';
 import { paintGround, tintGround, paintFields } from './terrain-painter';
@@ -34,7 +36,7 @@ import { syncVisuals, buildObjects, buildRoadLights, addVolcano, refreshTreeRow 
 import { buildDarkness, updateVision, warmEverywhere } from './world-vision';
 import { cullTrees, swayTrees, updateFelling, updateGrowth } from './world-trees';
 import { WindLeaves } from './wind-leaves';
-import { moveAgents, tread, markDamage } from './world-people';
+import { moveAgents, markDamage } from './world-people';
 import { resetSproutRows } from './world-sprouts';
 import { updateThor } from './world-thor';
 import { updateCombatPresentation, worldShake } from './combat-presentation';
@@ -189,10 +191,6 @@ export class WorldRenderer extends WorldRendererState {
     this.combat.remove();
     this.combatGround.remove();
     this.damageBack = this.damageLeft = null;
-    this.prints.remove();
-    this.footprints = [];
-    this.lastStep.clear();
-    this.printsAt = -1;
     this.revision = this.roadRevision = -1n;
     this.climateKey = -1;
   }
@@ -475,7 +473,6 @@ export class WorldRenderer extends WorldRendererState {
       if (this.sceneView) moveAgents(this, town, traffic, 0, selected);
     } else {
       worldPhases.mark?.('vision and trees');
-      tread(this, town, seconds);
       markDamage(this, town);
       // The title's scene is a still landscape: nobody is drawn in it (the user, 2026-11-29: "no units").
       if (!town.titleShowcase) moveAgents(this, town, traffic, seconds, selected);
@@ -487,6 +484,8 @@ export class WorldRenderer extends WorldRendererState {
       updateGrowth(this, town, seconds);
       updateResourceHits(this, town);
       animate(this, town, seconds);
+      buildingMoments(this, town);
+      groundLoadThumps(this, town);
       this.windLeaves.update(this, town, climate, seconds);
       const odin = purified && !town.titleShowcase ? odinOf(town) : null;
       if (odin) burstAt(this, town, 'reward', { foot: odin.position, lift: 40, seed: count * 7919 });

@@ -12,10 +12,7 @@ import { Agent, AgentKind, type Traffic } from '../../engine/src/traffic';
 import {
   point,
   sub,
-  add,
-  mul,
   distance,
-  normalized,
   project,
   tileHalfWidth,
 } from '../../engine/src/geometry';
@@ -24,7 +21,6 @@ import { Activity, type Hit, type Person } from '../../engine/src/person';
 import { lairBreed, lairKind } from '../../engine/src/town-monsters';
 import { animalSpec } from '../../engine/src/wildlife';
 import { structureSpec } from '../../engine/src/building-catalog';
-import { Weather } from '../../engine/src/climate';
 import { activeWorkStroke } from '../../engine/src/work-stroke';
 import { monsterAim } from '../../engine/src/monster-navigation';
 import { monsterSize } from '../../engine/src/monster-size';
@@ -425,35 +421,4 @@ export function markDamage(s: WorldRendererState, town: Town): void {
   }
   s.damageBack.fill(34, 28, 36, 215);
   s.damageLeft!.fill(191, 91, 50);
-}
-/** Legacy hit burst, no longer drawn by the world renderer (see combat-presentation.ts); kept for older tests. */
-export function tread(s: WorldRendererState, town: Town, seconds: number): void {
-  const sky = town.climate(),
-    lasting = sky.weather === Weather.Snow ? 40 : 240;
-  if (sky.snow < f(0.15)) s.footprints = [];
-  s.footprints = s.footprints.filter((print) => seconds - print.made <= lasting);
-  let changed = false;
-  for (const p of town.people()) {
-    const last = s.lastStep.get(p.id) ?? point();
-    if (p.visibility() <= 0 || sky.snow < f(0.2)) {
-      s.lastStep.set(p.id, { ...p.position });
-      continue;
-    }
-    if (distance(last, p.position) < f(0.28)) continue;
-    const along = normalized(sub(p.position, last));
-    s.leftFoot = !s.leftFoot;
-    const side = point(f(-along.y * f(0.06)), f(along.x * f(0.06)));
-    s.footprints.push({ at: add(p.position, s.leftFoot ? side : mul(side, -1)), made: seconds });
-    s.lastStep.set(p.id, { ...p.position });
-    changed = true;
-  }
-  if (s.footprints.length > 900) s.footprints.splice(0, s.footprints.length - 900);
-  if (!changed && seconds - s.printsAt < 1) return;
-  s.printsAt = seconds;
-  s.prints.remove();
-  if (!s.footprints.length) return;
-  const marks = new ShapeNode();
-  for (const print of s.footprints) marks.appendCircle(print.at.x, print.at.y, f(0.045), f(0.045));
-  marks.fill(96, 106, 124, 150);
-  s.prints.add(marks);
 }

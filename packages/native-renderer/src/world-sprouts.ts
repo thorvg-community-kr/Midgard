@@ -16,7 +16,7 @@ import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
 import type { SceneNode } from './paint';
-import { footfall } from './footfall-dust';
+import { footfall, groundThump } from './footfall-dust';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
 import type { WorldRendererState } from './world-renderer-state';
@@ -48,6 +48,10 @@ import { ModularSproutFigure } from './sprout-modular-figure';
 const sproutReach: Reach = { half: 18, above: sproutHeight * 2 + 4, below: 6 };
 /** The making, from the instant the tree gives way: the little people come down to the ground, stand up, and hop. */
 export const makingTiming = { down: 0.42, stand: 0.2, hop: hopSeconds };
+/** The share of the hop at which its feet are back on the ground (the hop clip's rise, `sprout-modular-motion.ts`). */
+const hopLands = 0.95;
+/** Whose landing from its hop has been kicked up, by the making it belongs to. */
+const landings = new WeakMap<object, number>();
 export interface SproutSprite {
   figure: ModularSproutFigure;
   paint: SceneNode;
@@ -428,6 +432,11 @@ export function moveSprout(
     sprite.figure.tuck(1 - up);
     clip = 'hop';
     sampleClip(pose, 'hop', Math.max(0, sinceWake - risen) / makingTiming.hop, false);
+    // Its landing kicks up a little of the ground, timed to the hop's own touch down.
+    if (sinceWake >= risen && landings.get(sprite) !== sprite.wakeAt) {
+      landings.set(sprite, sprite.wakeAt);
+      groundThump(s, town, foot, (person.id * 2654435761) >>> 0, sprite.wakeAt + risen + makingTiming.hop * hopLands);
+    }
   } else {
     sprite.figure.tuck(0);
     if (walking) {

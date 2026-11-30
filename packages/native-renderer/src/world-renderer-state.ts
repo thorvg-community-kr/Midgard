@@ -175,7 +175,6 @@ export class WorldRendererState {
   combat = new SceneNode();
   /** Combat shapes flat on the ground (telegraphs, skill areas, rings), under selection rings and figures. */
   combatGround = new SceneNode();
-  prints = isoLayer();
   /** Rain splashing on the ground and water, under every unit. */
   splashes = isoLayer();
   overcast = new ShapeNode();
@@ -265,10 +264,6 @@ export class WorldRendererState {
   fallingIntensity = 0;
   falling = Weather.Rain;
   weatherAt = -1;
-  footprints: { at: Point; made: number }[] = [];
-  lastStep = new Map<number, Point>();
-  leftFoot = false;
-  printsAt = -1;
   visuals = new Map<number, Visual>();
   figures = new Map<number, Figure>();
   beasts = new Map<number, Sprite>();
@@ -318,7 +313,6 @@ export class WorldRendererState {
       this.beyond,
       this.shadows,
       this.fireShadows,
-      this.prints,
       this.splashes,
       this.lights,
       this.mist,

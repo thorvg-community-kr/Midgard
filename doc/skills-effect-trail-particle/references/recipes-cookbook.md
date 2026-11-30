@@ -16,7 +16,7 @@ General reasons that apply to every entry below:
 
 ---
 
-## 1. Footstep dust (new: no recipe exists yet)
+## 1. Footstep dust (now `step-dust`; the row below was the starting point)
 
 ```ts
 /** A small kick of dust off a foot on dry ground. */
@@ -134,3 +134,31 @@ tier: Standing, priority: Priority.Work, cap: 120, fade: 'alpha',
 - Or copy `reward`: 28 shards and diamonds, ballistic 120–190 px/s, gravity 420, overhead, cap 60.
 - **Why:** moments are rare, so they may be big and overhead. They are still flat gilt, never a glow or a light
   burst. Priority `Odin` keeps them under any load.
+
+## 9. Something meeting the ground (`land-kick` through `groundThump`)
+
+- `land-kick`: a `kick` shape, count 2 with `even: true` and `offset` 2.5, so one kick goes each way from the point;
+  ease out 2.5 to 4 px, squash 0.45, swell 0.6 to 1.4, 0.26 to 0.34 s, held 3, ground tier, `Work` priority, cap 60.
+- **Emit** through `groundThump(s, town, foot, seed, at, size, apart)` in `footfall-dust.ts`: it reads the footing
+  (`footingAt`) and gives the ground's own tones (`bone` or `sand`, the shade at 175 and the lit at 205 alpha), or a
+  few `step-fleck`s of snow, ash or water. At most six thumps a frame. `apart` widens the start so a kick shows on
+  both sides of what landed (a load uses 6 px).
+- **Why:** contact with the ground reads from a kick to both sides, not from a ring round the point (the user
+  dislikes rings). It is the same material and look as the footfall dust, so the ground is one language.
+
+## 10. A moment at a building (`finish-chip`, `finish-kick`, `finish-straw`)
+
+- Chips: ballistic 70 to 110 px/s, gravity 340, spread 1.7 round straight up, landing on the building's foot row,
+  lit and shade pieces of the wall's material in turn, from 0.55 of the drawing's height; three of the roof's own for
+  shingle and slate.
+- Kick: `burstAlong` the two front edges of the footprint every 0.4 tiles, each thrown away from its middle.
+- Straw: three `fallenLeaf` flutters of `thatch` or `turf` off the eaves, 0.06 s apart.
+- **Why:** a reward felt at the moment (the user wants "more dopamine") but small and low: chips up and away read
+  as the last stroke ringing through the frame; dust only along the foot never covers the building. No ring, no cloud.
+
+## 11. A mark that lies a while (`snow-print`)
+
+- `still: true`, ground tier, `replace: true` with a cap, `fade: 'shrink'`, life 3.2 to 4 s. A two-layer shape: the
+  dent in the shade and its lip in the lit tone. `align: 'spin'` with spread 0 turns it to the burst's angle.
+- **Ration** by the walker: Odin always; others at the footfalls that kick dust, and three in ten of those in a crowd
+  view. A replace cap keeps the oldest giving way instead of the newest being dropped.

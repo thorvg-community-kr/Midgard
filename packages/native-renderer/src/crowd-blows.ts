@@ -135,10 +135,12 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     item = striker ? combatItem(striker) : null,
     crush = hit.strike === StrikeKind.Crush,
     shapes = chipsOf(item?.visual, crush),
-    shot = hit.ranged ? shotOf(striker) : null,
+    // A watchtower's volley has no shooter of flesh: its arrow is loosed from the top of the tower.
+    tower = hit.ranged && !striker && hit.person < 0 && hit.attacker === undefined,
+    shot = hit.ranged ? (tower ? 'arrow' : shotOf(striker)) : null,
     late = hit.strike === StrikeKind.Chain && hit.primary === false
       ? looseLate(s, town, hit, 'bolt', height, height)
-      : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, 9, height) : 0,
+      : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, tower ? towerLoose : 9, height) : 0,
     struck = { ...hit, at: hit.at + late };
   if (striker && !hit.ranged && hit.primary !== false) smear(s, town, hit, striker, crush ? 'mace' : item?.visual, seed);
   spark(s, town, struck, crush ? 4 : height, way, seed);
@@ -159,6 +161,8 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
   // The cold chips of an arrow are the brow's own; any other weapon also shears two off the rime.
   if (!hit.ranged) burstAt(s, town, 'crowd-rime', { foot: hit.to, lift: height + 2, angle: way, seed, at: hit.at });
 }
+/** Pixels above its foot a watchtower looses its arrows from: the platform under its roof. */
+export const towerLoose = 34;
 /** The two particle recipes emitted where a visible tree child was lost. */
 export function sproutGone(s: WorldRendererState, town: Town, at: Point, seed: number, time = town.clock()): void {
   burstAt(s, town, 'sprout-gone', { foot: at, lift: 6, seed, at: time });

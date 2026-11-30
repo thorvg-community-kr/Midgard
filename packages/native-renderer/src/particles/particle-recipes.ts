@@ -378,6 +378,46 @@ export const recipes = {
     direction: -Math.PI / 2, squash: 0.6, rise: -1.6, gravity: 5, align: 'upright', size: [0.4, 0.6], sizeCurve: 'shrink',
     tones: ['snow', 'snow.shade'], layer: 1, held: 3, tier: Ground, priority: Priority.Ambient, cap: 120, fade: 'none',
   },
+  /**
+   * A footprint left in snow (`footfall-dust.ts`): the dent in the cold shade of rime with the snow it pushed up lit
+   * beside it; it lies a few seconds and shrinks away, the oldest giving way.
+   */
+  'snow-print': {
+    shape: 'print', count: 1, life: [3.2, 4], motion: 'ease', speed: 0, spread: 0, align: 'spin', size: [2.6, 3],
+    aspect: 0.8, sizeCurve: 'steady', tones: ['rime.shade'], toneB: 'snow', still: true, layer: 0, tier: Ground,
+    priority: Priority.Ambient, cap: 90, replace: true, fade: 'shrink',
+  },
+  /**
+   * Something meeting the ground (`groundThump` in `footfall-dust.ts`): a load put down, a new tree child landing from
+   * its hop. A low flat kick out to both sides in two tones of the ground's dust; the caller gives the ground's tones.
+   */
+  'land-kick': {
+    shape: 'kick', count: 2, lean: 1, life: [0.26, 0.34], motion: 'ease', travel: 'out', speed: [2.5, 4], spread: 0.3,
+    even: true, offset: 2.5, squash: 0.45, rise: -1, align: 'upright', size: [1.7, 2.2], uneven: true, sizeCurve: 'swell', start: 0.6,
+    end: 1.4, tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Ground, priority: Priority.Work, cap: 60,
+    fade: 'alpha',
+  },
+  // ---- A building finished or razed (`building-moments.ts`) ----
+  /** Chips of what it is built of thrown up off its walls and roof, landing round its foot. */
+  'finish-chip': {
+    shape: 'splinter', count: 6, lean: 3, life: [0.5, 0.62], motion: 'ballistic', speed: [70, 110], spread: 1.7,
+    direction: -Math.PI / 2, gravity: 340, ground: 'land', scatter: [7, 3], spin: [-7, 7], align: 'spin', size: [1.6, 2.2],
+    sizeCurve: 'steady', tones: ['wood', 'wood.shade'], layer: 1, held: 2, tier: Standing, priority: Priority.Moment,
+    cap: 72, stagger: 0.012, fade: 'shrink',
+  },
+  /** A low kick of dust along its foot, thrown outward: flat, two tones, never a cloud over the building. */
+  'finish-kick': {
+    shape: 'kick', count: 1, life: [0.4, 0.5], motion: 'ease', travel: 'out', speed: [4, 7], spread: 0.35, squash: 0.45,
+    rise: -1.2, align: 'upright', size: [2.8, 3.6], uneven: true, sizeCurve: 'swell', start: 0.55, end: 1.35,
+    tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Standing, priority: Priority.Moment, cap: 48,
+    fade: 'alpha',
+  },
+  /** Straw or turf shaken off a roof as the last stroke lands, curling down. The caller gives the roofing's tones. */
+  'finish-straw': {
+    shape: 'fallenLeaf', count: 1, life: [0.8, 1], motion: 'flutter', speed: [6, 16], spread: 0, align: 'spin',
+    size: [0.5, 0.75], sizeCurve: 'blink', tones: ['thatch'], toneB: 'thatch.shade', layer: 1, held: 3, tier: Standing,
+    priority: Priority.Moment, cap: 24, fade: 'none',
+  },
   /** A tree child struck down: a little two-tone puff and specks (`sproutGone`). */
   'sprout-gone': {
     shape: 'puff', count: 2, life: 0.4, motion: 'ease', travel: 'out', speed: [3, 6], spread: 2.4,

@@ -267,6 +267,11 @@ not held.
 | `nr/building-damage.ts` | three `ruin-smoke` streams at 0.22 per second |
 | `nr/ground-telegraphs.ts` | `erupt`, `erupt-under`, `shard`, `dust`, `dust-light` for slams |
 | `nr/strike-effects.ts` | `shardRing` and dust for Odin's strikes |
+| `nr/footfall-dust.ts` | `step-dust` and `step-fleck` at footfalls, `snow-print` in snow, and `groundThump` (`land-kick`, or `step-fleck` on snow, ash and wet ground) for anything that meets the ground |
+| `nr/building-moments.ts` | a building finished (`finish-chip` of its walls and its shingle or slate roof, `finish-kick` along the front of its foot, three `finish-straw` off a thatched or turfed roof) and razed (more chips, a wider kick) |
+| `nr/ground-load-thumps.ts` | `groundThump` for every load put down on the ground, at the load's `since` |
+| `nr/world-sprouts.ts` | `groundThump` at a new tree child's landing from its hop (`hopLands` 0.95 of the hop) |
+| `nr/crowd-blows.ts` | also looses a watchtower's `arrow` from `towerLoose` (34 px) above the tower's foot |
 
 ## 4. Every recipe
 
@@ -326,6 +331,13 @@ means every frame).
 | `ember` | dot | 1 | 0.9–1.4 | ease out, flow | S | Ambient | 80 | 3 | none | hearth-fire stream | ember stepping through glass, fire, ash |
 | `ruin-smoke` | puff | 1 | 4.5 | ease linear, drift | S | Ambient | 90 | 4 | wisp | building-damage stream | roof smoke in `ash@60` |
 | `gold-leaf` | lens | 1 | 26–36 | ease linear, sway 26 | S | Ambient | 24 | 4 | none | world-tree | World Tree leaf drifting down |
+| `step-dust` | kick | 1 | 0.28–0.36 | ease out, squash 0.45 | G | Ambient | 160 | 3 | alpha | `footfall` | a footfall's dust, toned by the ground |
+| `step-fleck` | dot | 2 (1) | 0.2–0.28 | ease out | G | Ambient | 120 | 3 | none | `footfall`, `groundThump` | snow, ash or a splash a foot throws |
+| `snow-print` | print | 1 | 3.2–4 | still, spin to the way | G | Ambient | 90 (replace) | – (still) | shrink | `footfall` in snow | a footprint: dent in `rime.shade`, lip in `snow` |
+| `land-kick` | kick | 2 (1) | 0.26–0.34 | ease out, even, offset 2.5 | G | Work | 60 | 3 | alpha | `groundThump` | a load put down, a hop landing: dust out to both sides |
+| `finish-chip` | splinter (facet for stone) | 6 (3) | 0.5–0.62 | ballistic 70–110, gravity 340, land | S | Moment | 72 | 2 | shrink | `buildingMoments` | chips of a finished or razed building's walls and roof |
+| `finish-kick` | kick | 1 | 0.4–0.5 | ease out, squash 0.45 | S | Moment | 48 | 3 | alpha | `buildingMoments` (`burstAlong` its front) | the low kick along its foot |
+| `finish-straw` | fallenLeaf | 1 | 0.8–1 | flutter | S | Moment | 24 | 3 | none | `buildingMoments` | straw or turf off a thatched or turfed roof |
 | `sprout-gone` | puff | 2 | 0.4 | ease out | S | Crowd | 80 | 2 | alpha | `sproutGone` | a tree child's end |
 | `sprout-gone-speck` | speck | 3 | 0.35 | ease out, even | S | Crowd | 80 | 2 | none | `sproutGone` | specks |
 
@@ -388,3 +400,18 @@ axeThrow: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 1
    use one fixed value.
 4. Check it against `swingRules.shapes`. The club's contact is at 0.67 of its 0.65 s swing, so the `hit.at` from
    the engine is already that moment. Do not offset it.
+
+## 6. Gaps: what is still missing or deliberately left out
+
+Checked on 2026-11-30, when the user asked to "add the missing effects".
+
+| Moment | State |
+|---|---|
+| A building finished or razed | Done (`building-moments.ts`). A repair has no moment of its own. |
+| A load put down | Done (`ground-load-thumps.ts`). Odin's own felling is usually drawn into him the same tick, so only its magnet shows. |
+| A hop's landing | Done (the making's hop, the only hop there is). |
+| Footprints in snow | Done (`snow-print`); the old per-step circles of `tread` are gone. |
+| A watchtower's arrow | Done: it flies from the tower top. A torch has no attack. |
+| Wading, ripples at a ford | Not possible: water is shut to walking (`walk-paths.ts`), so nobody stands in it. Rain rings stay on open water only. |
+| A tree falling, a rock breaking | Already there: `fell-dust` where the trunk lands and the tree's shed leaves; the last pick blow throws seven `stone-chip`s. |
+| A building catching fire, a repair's hammer | Ruin smoke streams exist; repair strokes use the work dust. Nothing further asked for. |
