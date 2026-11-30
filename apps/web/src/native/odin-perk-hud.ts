@@ -294,7 +294,9 @@ function layout(app: GameHudApp, width: number, height: number, count: number): 
 }
 /** The figure stays together beside the words on a phone and above them on a wide card. */
 function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, hovered: boolean): void {
-  const c = app.context, t = app.theme;
+  const c = app.context, t = app.theme, rare = !!row.rare;
+  // A rare card stands in a frame of gilt and counts twice.
+  if (rare) tag(c, new Rect(face.x - 3, face.y - 3, face.w + 6, face.h + 6), { cut: 6, fill: tone(palette.gilt.lit) });
   tag(c, face, { cut: 5 });
   if (hovered) c.rect(new Rect(face.x + 4, face.y + face.h - 4, face.w - 8, 2), t.inkAccent, 1);
   const compact = face.h < 190 || face.w < 180,
@@ -308,17 +310,22 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
     title = wrapText(c, row.name, textW, titleSize, 2, true),
     top = narrow ? face.y + 6 : art.y + art.h + 8,
     taken = perkCount(app.town, row.id),
-    counted = row.most > 1 && taken > 0,
+    counted = row.most > 1 && (taken > 0 || rare),
     available = face.y + face.h - (counted ? 22 : 6) - top,
     lines = wrapText(c, row.line, textW, bodySize, Math.max(1, Math.floor((available - title.length * titleH - 3) / lineH))),
     y = top + (narrow ? Math.max(0, (available - title.length * titleH - 3 - lines.length * lineH) / 2) : 0);
   c.rect(art, tone(palette.hudPaper.shade), 4);
   perkPicture(c, row, art.inset(4));
+  if (rare) {
+    const word = 'Counts twice', ribbon = new Rect(art.x, art.y, Math.min(art.w, c.textWidth(word, 11, true) + 14), 18);
+    c.rect(ribbon, tone(palette.gilt.lit), 3);
+    c.text(ribbon, word, t.ink, 11, true, Align.Center);
+  }
   title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
   if (counted)
     // The level this card would bring (the user, 2026-11-30: "none of that 'chosen 1 of 4'; just show Lv1, Lv2, Lv3").
-    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), `Lv ${taken + 1}`, t.inkMuted, 11, true, align);
+    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), rare ? `Rare · Lv ${taken + 2}` : `Lv ${taken + 1}`, rare ? tone(palette.gilt.shade) : t.inkMuted, 11, true, align);
 }
 /** The back of a card: a dusk board with a gilt leaf. */
 function cardBack(app: GameHudApp, back: Rect): void {

@@ -115,6 +115,9 @@ export const odinPerkPhrases: Phrases = {
   'Choose one. {0} choices wait.': '하나를 고르세요. 선택 {0}개가 기다립니다.',
   'Choose one. You may swap one card once.': '하나를 고르세요. 카드 하나를 한 번 바꿀 수 있습니다.',
   'Lv {0}': 'Lv {0}',
+  // A rare card, which counts as chosen twice.
+  'Counts twice': '두 번 적용',
+  'Rare · Lv {0}': '희귀 · Lv {0}',
   Choose: '고르기',
   Swap: '바꾸기',
   Swapped: '바꿈',

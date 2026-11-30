@@ -3,7 +3,8 @@
 // a certain building ... And 'unit creation +1', so that making units gives more at once. And Odin's movement speed
 // up, Odin's attack up, and so on."
 // Every choice is one `perk:<id>` in `town.told`, in the order chosen (twice taken, twice there); a swap of the
-// offer waiting is one `perk-swap:<card>` until the choice is made. Nothing more is saved.
+// offer waiting is one `perk-swap:<card>` until the choice is made, and a rare card taken one `perk-twice:<id>` beside
+// its `perk:<id>`. Nothing more is saved.
 import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen, yards } from './building-sets';
 import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
@@ -28,6 +29,8 @@ export interface PerkSpec {
   requires?: readonly string[];
   /** At least one of these choices must already be taken. */
   requiresAny?: readonly string[];
+  /** On a card of an offer: a rare card, which counts as the row chosen twice. */
+  rare?: boolean;
 }
 const perk = (id: string, name: string, line: string, most = 1, requires?: readonly string[]): PerkSpec => ({
   id,
@@ -99,6 +102,12 @@ export const perkRules = {
   burstRadius: 0.3,
   /** Tiles added to Odin's spear. */
   odinSpear: 0.4,
+  /** Once Homes is taken, the second card is a building set only every `setEvery` choices and one of anything else, so
+   * a set the player passes over does not hold a card of every offer (it did: Workshops stood in nearly every offer
+   * from the fourth minute on). */
+  setEvery: 3,
+  /** The share of offers whose third card, a row that can be chosen without end, comes rare: it counts twice. */
+  rareChance: 0.15,
 };
 /** Every row: the catalog and one a building set, with the set's name. */
 let rows: readonly PerkSpec[] | undefined;
@@ -119,7 +128,9 @@ export function perkRows(): readonly PerkSpec[] {
 export const perkSpec = (id: string): PerkSpec | null => perkRows().find((row) => row.id === id) ?? null;
 
 const mark = 'perk:',
-  swapMark = 'perk-swap:';
+  swapMark = 'perk-swap:',
+  /** A rare card's second count: beside its `perk:<id>`, never counted among the choices made. */
+  twiceMark = 'perk-twice:';
 export function perksOf(town: TownState): string[] {
   const out: string[] = [];
   for (const entry of town.told) if (entry.startsWith(mark)) out.push(entry.slice(mark.length));
@@ -127,8 +138,9 @@ export function perksOf(town: TownState): string[] {
 }
 export function perkCount(town: TownState, id: string): number {
   let count = 0;
-  const entry = mark + id;
-  for (const told of town.told) if (told === entry) ++count;
+  const entry = mark + id,
+    twice = twiceMark + id;
+  for (const told of town.told) if (told === entry || told === twice) ++count;
   return count;
 }
 export const hasPerk = (town: TownState, id: string): boolean => town.told.includes(mark + id);
@@ -179,7 +191,8 @@ function draw(town: TownState, pool: PerkSpec[], roll: number): PerkSpec | null 
 }
 /**
  * The three cards of the choice waiting, drawn from the world's seed and the number of choices made: one for the
- * units (a new kind of unit while none is open), one building set while any can be opened, one of anything. The same
+ * units (a new kind of unit while none is open), Homes until taken and then a building set every `setEvery` choices
+ * while any can be opened (else one of anything), one of anything. The same
  * seed and the same choices give the same cards.
  */
 function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
@@ -198,7 +211,7 @@ function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
   const sets = left().filter((row) => row.kind === 'set'),
     homes = sets.find((row) => row.id === 'set:homes');
   if (homes) cards.push(homes);
-  else pick(sets.length ? sets : left(), 1);
+  else pick(sets.length && n % perkRules.setEvery === 0 ? sets : left(), 1);
   pick(left(), 2);
   return cards;
 }
@@ -226,6 +239,10 @@ export function perkOffer(town: TownState): PerkOffer | null {
       other = draw(town, others, hash01(town.world.seed(), perksOf(town).length, 7, 0x5a3b));
     if (other) cards[swapped] = other;
   }
+  // The third card is now and then rare, if it is a row that can be chosen without end: it counts twice.
+  const third = cards[2];
+  if (third?.most === endless && hash01(town.world.seed(), perksOf(town).length, 3, 0x7a11) < perkRules.rareChance)
+    cards[2] = { ...third, rare: true };
   return { cards, swapped, fixed: false, canSwap: swapped < 0 && pool.length > cards.length };
 }
 /** Swaps one card of the offer for another, once an offer. */
@@ -238,11 +255,12 @@ export function swapPerk(town: TownState, card: number): boolean {
 /** Told once, when the first choice is made. */
 export const firstPerkDeed = 'perk-first';
 /** Takes a choice: one `perk:<id>`, and what it does at once. False when it cannot be taken. */
-export function choosePerk(town: TownState, id: string): boolean {
+export function choosePerk(town: TownState, id: string, twice = false): boolean {
   const row = perkSpec(id);
   if (!row || !canTake(town, row)) return false;
   town.told = town.told.filter((entry) => !entry.startsWith(swapMark));
   town.told.push(mark + id);
+  if (twice && row.most === endless) town.told.push(twiceMark + id);
   if (!town.told.includes(firstPerkDeed)) town.told.push(firstPerkDeed);
   const odin = odinOf(town);
   if (id === 'set:roads' && odin) giveRoadShovel(odin);
@@ -257,7 +275,7 @@ export function choosePerk(town: TownState, id: string): boolean {
 /** Takes card `card` of the offer waiting. */
 export function takeOffered(town: TownState, card: number): boolean {
   const row = perkOffer(town)?.cards[card];
-  return !!row && choosePerk(town, row.id);
+  return !!row && choosePerk(town, row.id, row.rare);
 }
 
 /** A unit's numbers by its type and Odin's choices. */

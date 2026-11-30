@@ -288,3 +288,30 @@ describe("Odin's mana", () => {
     expect([manaMost(town), odinMana(town)]).toEqual([100, 75]);
   });
 });
+
+describe('the offers after the founding', () => {
+  /** A town past the founding sets and Homes, with Workshops the one set left to open and `levels` choices waiting. */
+  function pastHomes(levels: number): Town {
+    const town = newOdinTown(5);
+    for (const id of ['set:campfire', 'set:roads', 'set:yards', 'set:stores', 'set:homes', 'set:defence']) town.told.push('perk:' + id);
+    odinOf(town)!.level = 1 + 6 + levels;
+    return town;
+  }
+  it('does not hold a building set the player passes over in every offer', () => {
+    const town = pastHomes(12), offered: boolean[] = [];
+    for (let i = 0; i < 12; ++i) {
+      const cards = perkOffer(town)!.cards.map((card) => card.id);
+      offered.push(cards.includes('set:workshops'));
+      expect(takeOffered(town, cards.indexOf('set:workshops') === 0 ? 1 : 0)).toBe(true);
+    }
+    expect(offered.filter(Boolean).length).toBe(6);
+  });
+  it('counts a rare card twice and takes only one choice for it', () => {
+    const town = pastHomes(2);
+    expect(choosePerk(town, 'units:blow', true)).toBe(true);
+    expect([unitStatsFor(town, 'worker').blow / unitStatsFor(newOdinTown(5), 'worker').blow, pendingPerks(town)]).toEqual([1.4, 1]);
+    // A row that can be chosen only so often is never counted twice.
+    expect(choosePerk(town, 'odin:pace', true)).toBe(true);
+    expect(town.told.filter((entry) => entry.endsWith('odin:pace')).length).toBe(1);
+  });
+});
