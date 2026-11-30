@@ -257,12 +257,27 @@ try {
           const g = window.mobile.game, x = odinFeet(g).x, middle = g.viewWidth / 2;
           return portrait ? x < middle - 16 : Math.abs(x - middle) <= 2;
         }, [height > width]));
-      check('The arc begins hidden: Act and its handle stand by the right thumb', await page.evaluate(() => {
-        const ids = window.mobile.game.context.controls.map((c) => c.id);
-        return ids.includes('odin/act') && ids.includes('odin/arc') && !ids.includes('odin/build');
-      }));
-      await tapControl('odin/arc');
-      for (const id of ['odin/build', 'odin/inventory', 'odin/share', 'odin/act', 'odin/arc']) {
+      // Moves reach the page on its next animation frame.
+      const delivered = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const odinAt = () => page.evaluate(async () => {
+        const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
+        const feet = odinFeet(window.mobile.game);
+        return { x: feet.x, y: feet.y - 16 };
+      });
+      // A finger held still on Odin for over half a second shows or hides his buttons.
+      const longPress = async () => {
+        const at = await odinAt();
+        await touch('touchStart', [[at.x, at.y, 0]]);
+        await delivered();
+        await frames(40);
+        await touch('touchEnd', []);
+        await delivered();
+        await frames(2);
+      };
+      check('The arc begins hidden: nothing of Odin\'s buttons stands on the screen', await page.evaluate(() =>
+        !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/'))));
+      await longPress();
+      for (const id of ['odin/build', 'odin/inventory', 'odin/share', 'odin/act']) {
         // Every button a finger's height; Act at least 64 wide as well.
         const r = await button(id), least = id === 'odin/act' ? 64 : 44;
         check(id + ' is a finger-sized control inside the view', r.w >= least && r.h >= 44 && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= height);
@@ -290,8 +305,6 @@ try {
         }
         throw Error('No open ground under the thumb');
       });
-      // Moves reach the page on its next animation frame.
-      const delivered = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       await touch('touchStart', [[pad.x, pad.y, 0]]);
       await touch('touchMove', [[pad.x + 20, pad.y, 0]]);
       await delivered();
@@ -334,35 +347,33 @@ try {
       await touch('touchEnd', []);
       await delivered();
       await frames(2);
-      // A finger held still on Odin shows and hides his buttons, as Q does.
+      // A finger held still on Odin shows and hides his buttons, as Q does; slid off after, it never walks him.
       const shownBefore = await page.evaluate(() => window.mobile.game.arcOpen);
-      const onOdin = await page.evaluate(async () => {
-        const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
-        const feet = odinFeet(window.mobile.game);
-        return { x: feet.x, y: feet.y - 16 };
-      });
+      const onOdin = await odinAt();
       await touch('touchStart', [[onOdin.x, onOdin.y, 0]]);
       await delivered();
       await frames(40);
+      await touch('touchMove', [[onOdin.x + 60, onOdin.y, 0]]);
+      await delivered();
+      await frames(4);
+      const slid = await page.evaluate(() => ({ way: !!window.mobile.game.town.odinDirection, moving: window.mobile.odin.moving() }));
       await touch('touchEnd', []);
       await delivered();
       await frames(2);
-      check('A long press on Odin shows or hides his buttons, and does not walk him', await page.evaluate((before) =>
-        window.mobile.game.arcOpen === !before && !window.mobile.game.town.odinDirection && !window.mobile.odin.moving(), shownBefore));
-      if (shownBefore) await tapControl('odin/arc');
+      check('A long press on Odin shows or hides his buttons, and the finger slid off after does not walk him', await page.evaluate(([before, slid]) =>
+        window.mobile.game.arcOpen === !before && !slid.way && !slid.moving, [shownBefore, slid]));
+      if (shownBefore) await longPress();
       await page.screenshot({ path: `${output}/${width}x${height}-arc.png` });
-      // Hidden again by its handle: Act stays by the thumb.
-      await tapControl('odin/arc');
-      check('The handle hides the arc and leaves Act', await page.evaluate(() => {
-        const ids = window.mobile.game.context.controls.map((c) => c.id);
-        return ids.includes('odin/act') && !ids.includes('odin/build');
-      }));
+      // Hidden again by another long press: nothing of it stands.
+      await longPress();
+      check('A second long press hides the arc whole, Act too', await page.evaluate(() =>
+        !window.mobile.game.arcOpen && !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/'))));
       // A new settlement can place a tent and nothing else, so the menu opens on it at once.
-      await tapControl('odin/arc');
+      await longPress();
       await tapControl('odin/build');
       await tapControl('global/card-pick-Tent');
-      // The tool stays in hand with the arc hidden again, so the map is free for the finger.
-      await tapControl('odin/arc');
+      check('On touch the arc steps aside for the tool in hand, leaving the map free for the finger', await page.evaluate(() =>
+        !window.mobile.game.arcOpen && !window.mobile.game.context.controls.some((c) => c.id.startsWith('odin/'))));
       check(
         'A building starts as a visible preview, with no construction placed',
         await page.evaluate(() => {
@@ -531,7 +542,8 @@ try {
       await page.evaluate(() => window.mobile.game.selectTool(window.mobile.Tool.Select));
       await frames(8);
       check('Nothing is opened by placing: the finished tent waits for Odin', await page.evaluate(() => window.mobile.game.selected === -1));
-      // Act beside the finished tent opens it.
+      // Act beside the finished tent opens it, once a long press has shown the arc.
+      await longPress();
       await tapControl('odin/act');
       check(
         'Act beside a completed Tent opens its panel at the foot of the screen in the middle, with a close control',

@@ -63,6 +63,9 @@ describe('raids that never stop', () => {
     expect([0.05, 0.15].map((roll) => flowRank(0, roll))).toEqual([MonsterRank.Grunt, MonsterRank.Swarmer]);
     expect([0.1, 0.2, 0.35, 0.6].map((roll) => flowRank(20, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
     expect(groupRanks(4, 20, (i) => [0.6, 0.2, 0.1, 0.35][i])).toEqual([MonsterRank.Brute, MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter]);
+    // Past the cap the horde grows in bulk: brutes keep taking the swarm's share, a third of the flow by the hour.
+    expect([0.3, 0.4, 0.55, 0.65].map((roll) => flowRank(60, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
+    expect([0.34, 0.36].map((roll) => flowRank(120, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter]);
     // The flow swells and lulls by the world's seed, smoothly, never pouring evenly.
     const swells = [...Array(2000).keys()].map((hundredth) => flowSwell(5, 0, hundredth / 100));
     expect(Math.min(...swells)).toBeLessThan(0.75);

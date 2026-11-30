@@ -130,8 +130,8 @@ try {
       if (!touch) await page.mouse.move(width * 0.2, height * 0.3);
       await frames(40);
       await shot('hidden');
-      // Q shows the arc; on touch its handle beside Act does.
-      if (touch) await click('odin/arc');
+      // Q shows the arc; on touch a long press on Odin does.
+      if (touch) await page.evaluate(() => (goldfantasy.app.gameSession.game.arcOpen = true));
       else await page.keyboard.press('q');
       await frames(20);
       await shot('standing');

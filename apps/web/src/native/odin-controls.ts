@@ -376,7 +376,8 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (stick.engaged) steerByKeys(town, input.keys);
     return true;
   }
-  if (!stick.engaged && gap > odinRules.stickDead) {
+  // A press that has shown or hidden the arc is spent: it never becomes the joystick.
+  if (!stick.engaged && !stick.toggled && gap > odinRules.stickDead) {
     stick.engaged = true;
     input.intent = null;
   }
@@ -617,21 +618,29 @@ function thumbMark(app: GameCommandApp): void {
   c.text(new Rect(r.x, r.y + 5, r.w, 24), word, app.theme.ink, size, true, Align.Center);
   if (name) c.text(new Rect(r.x + 4, r.y + 29, r.w - 8, 16), name, app.theme.ink, 12, false, Align.Center);
 }
-/** A thumb held still on or about Odin shows or hides his buttons, once a press (the user, 2026-11-30). */
-function longPress(app: GameCommandApp, now: number): void {
-  const stick = inputOf(app.town).stick,
-    feet = stick && !stick.engaged && !stick.toggled && now - stick.since >= odinRules.longPress ? odinFeet(app) : null;
-  if (!stick || !feet) return;
+/** Whether a thumb set down at `at` is on or about Odin, where a long press shows or hides his buttons. */
+function aboutOdin(app: GameCommandApp, at: Point): boolean {
+  const feet = odinFeet(app);
+  if (!feet) return false;
   const body = odinBody(app, feet),
     reach = odinRules.aboutOdin;
-  if (new Rect(body.x - reach, body.y - reach, body.w + reach * 2, body.h + reach * 2).contains(stick.base.x, stick.base.y)) {
+  return new Rect(body.x - reach, body.y - reach, body.w + reach * 2, body.h + reach * 2).contains(at.x, at.y);
+}
+/**
+ * A thumb held still on or about Odin shows or hides his buttons, once a press (the user, 2026-11-30: "What I wanted is
+ * not that the menu always shows, but that the interface comes up when I press looooong.").
+ */
+function longPress(app: GameCommandApp, now: number): void {
+  const stick = inputOf(app.town).stick;
+  if (!stick || stick.engaged || stick.toggled || now - stick.since < odinRules.longPress) return;
+  if (aboutOdin(app, stick.base)) {
     stick.toggled = true;
     toggleArc(app);
   }
 }
 /** The right mouse button as events number it (the browser's button plus one). */
 const secondaryButton = 3;
-/** Q or a right click shows and hides the arc; on touch its handle does. Every key works the same while it is hidden. */
+/** Q or a right click shows and hides the arc; on touch a long press on Odin does. Every key works the same while it is hidden. */
 export function toggleArc(app: Pick<GameAppState, 'arcOpen'>): void {
   app.arcOpen = !app.arcOpen;
 }
@@ -694,10 +703,13 @@ function shareSlider(app: GameCommandApp, slider: Rect, track: Rect, following: 
   }
   tooltip(c, 'odin/share', state.hovered, [withKey(app, 'How many follow', 'Z, X')]);
 }
-/** The joystick under the left thumb: its base a recess, its knob a raised round tile. */
+/**
+ * The joystick under the thumb: its base a recess, its knob a raised round tile. A thumb still on or about Odin may be a
+ * long press, so no joystick shows there until it is pushed.
+ */
 function stickMark(app: GameCommandApp): void {
   const stick = inputOf(app.town).stick;
-  if (!stick) return;
+  if (!stick || (!stick.engaged && (stick.toggled || aboutOdin(app, stick.base)))) return;
   const c = app.context,
     t = app.theme,
     reach = odinRules.stickReach,
@@ -742,7 +754,7 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
   // The arc keeps off the joystick under the left thumb.
   const stick = input.stick,
     reach = odinRules.stickReach + 24,
-    // On touch, while a sheet stands at the foot of the screen, only Act and Menu stay, above it.
+    // On touch, while a sheet stands at the foot of the screen, only Act stays, above it.
     sheet = touch && !!sheetOf(app),
     arc = arcShown(app, stick ? [new Rect(stick.base.x - reach, stick.base.y - reach, reach * 2, reach * 2)] : [], sheet);
   if (!arc) {
@@ -762,7 +774,8 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     paperTag(app, side > 0 ? at.x - 16 - wide : at.x + 16, at.y - 22, line, 11);
   }
   if (input.answer) paperTag(app, at.x + 16, at.y - 74, input.answer.text, 12);
-  if (!open && !touch) {
+  // Hidden, nothing of the arc stands, on touch too (the user, 2026-11-30: "not that the menu always shows").
+  if (!app.arcOpen) {
     siteNeedsTags(app);
     thumbMark(app);
     return;
@@ -801,11 +814,6 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
       pillWord(c, actRect, kind, s.font - 1, p.lift, keyRoom, side, ink, s.actFont / 2 + 1, actRect.h);
     } else pillWord(c, actRect, verb, s.actFont, p.lift, keyRoom, side, ink);
     if (keysShown(app)) keyChip(c, actRect, side, 'E', p.lift);
-    if (arc.handle) {
-      const handle = arc.handle,
-        h = pillTile(c, 'odin/arc', handle, () => toggleArc(app), { marked: open });
-      pillWord(c, handle, arcWords.handle, s.font, h.lift, 0, side);
-    }
   }, Math.round(255 * strength));
   // A site's needs give way to the buttons, which never move for them: laid after them, a tag over one is left out.
   siteNeedsTags(app);

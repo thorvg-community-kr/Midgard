@@ -53,22 +53,17 @@ function bodyRows(app: GameHudApp, entry: GuideEntry, width: number, lines: numb
  * seems necessary after all. Instead, make it always come up above Odin."), kept on the screen and under the top bar,
  * and clear of his arc: beside it where there is room, else over it.
  */
-const shownButtons = (a: Rect, b: Rect): Rect => {
-  const x = Math.min(a.x, b.x),
-    y = Math.min(a.y, b.y);
-  return new Rect(x - 2, y - 2, Math.max(a.x + a.w, b.x + b.w) - x + 4, Math.max(a.y + a.h, b.y + b.h) - y + 4);
-};
 function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height: number): Rect | null {
   const feet = odinFeet(app);
   if (!feet) return null;
   const body = odinBody(app, feet),
     // Under the top bar and the run's tally beneath the clock.
     top = topBarInset + topBarSize(app.touchMode) + 8 + (tallyShown(app.town) ? tallyRoom : 0),
-    arc = app.arcOpen || app.touchMode ? lastArc(app) : null,
+    // Hidden, nothing of the arc stands, on touch too.
+    arc = app.arcOpen ? lastArc(app) : null,
     room = (x: number) => clamp(x, 8, Math.max(8, width - 8 - w));
   let r = new Rect(room(body.x + body.w / 2 - w / 2), Math.max(top, body.y - 10 - h), w, h);
-  // With the arc hidden on touch only Act and its Menu button stand.
-  const box = arc && !app.arcOpen && arc.handle ? shownButtons(arc.tiles.act, arc.handle) : arc?.box;
+  const box = arc?.box;
   if (arc && box && r.intersect(box).w > 0 && r.intersect(box).h > 0) {
     const x = arc.side > 0 ? box.x - 8 - w : box.x + box.w + 8,
       beyond = arc.side > 0 ? box.x + box.w + 8 : box.x - 8 - w,

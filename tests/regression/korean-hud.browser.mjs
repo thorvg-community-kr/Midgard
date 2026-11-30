@@ -361,7 +361,7 @@ try {
   await frames(2, 0.001);
   await shot('child-lost');
 
-  // The same fight on a phone, in touch mode: the arc by the thumb and the large Act button.
+  // The same fight on a phone, in touch mode, the arc shown (as a long press on Odin shows it) with its large Act button.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     document.querySelector('canvas').style.cssText = 'display:block;width:390px;height:844px';
@@ -377,7 +377,7 @@ try {
   });
   await frames(4);
   await settle();
-  assert((await controls()).some((c) => c.id === 'odin/act'), 'Touch has the large Act button');
+  assert((await controls()).some((c) => c.id === 'odin/act'), 'Touch, with the arc shown, has the large Act button');
   await shot('phone-dock');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => {

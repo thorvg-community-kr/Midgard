@@ -216,6 +216,9 @@ export function selectTool(this: GameInputApp, value: Tool): void {
   this.outline = [];
   this.status = '';
   this.touchPlacement = null;
+  // On touch the arc steps aside for a tool in hand, leaving the map free for the finger: a press on Odin then places,
+  // so no long press could hide it there.
+  if (this.touchMode && value !== Tool.Select) this.arcOpen = false;
   if (this.touchMode && toolStructure(value) !== undefined) {
     const area = placementMapBounds(this.viewWidth, this.viewHeight),
       // A little above the middle of the view, clear of Odin, who stands at its middle.

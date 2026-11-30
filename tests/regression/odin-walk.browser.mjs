@@ -100,6 +100,19 @@ try {
           const { project } = await import('/packages/engine/src/geometry.ts');
           return g.camera.toScreen(project(world.x, world.y), g.viewWidth, g.viewHeight);
         }, world);
+      /** On touch a finger held still on Odin for over half a second shows or hides his buttons. */
+      const longPress = async () => {
+        const cdp = await context.newCDPSession(page),
+          feet = await screenOf((await state()).at);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: feet.x, y: feet.y - 20, id: 0 }] });
+        for (let i = 0; i < 8; i++) {
+          await page.waitForTimeout(100);
+          await frames(1);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await frames(2);
+        await cdp.detach();
+      };
       const act = async () => {
         if (touch) await click('odin/act');
         else {
@@ -154,10 +167,9 @@ try {
       assert.ok(guide, 'A first-time card shows at the start');
       assert.deepEqual(guide, { above: true, over: true, inside: true, clear: true }, 'The card stands above Odin');
       assert.deepEqual(first.people, ['Odin']);
-      // The arc beside Odin waits for Q (on touch its handle beside Act); every key works without it.
-      assert.ok(!first.controls.includes('odin/build') && !first.controls.includes('odin/share'), 'The arc begins hidden');
-      assert.equal(first.controls.includes('odin/arc'), touch, 'Touch has the arc\'s handle');
-      if (touch) await click('odin/arc');
+      // The arc beside Odin waits for Q (on touch a long press on Odin); every key works without it.
+      assert.ok(!first.controls.some((id) => id.startsWith('odin/')), 'The arc begins hidden: none of it stands, Act neither');
+      if (touch) await longPress();
       else {
         await page.keyboard.press('q');
         await frames(2);
@@ -211,17 +223,10 @@ try {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await frames(2);
         // A finger held still on Odin shows or hides his buttons, as Q does.
-        const feet = await screenOf((await state()).at),
-          shownBefore = (await state()).controls.includes('odin/build');
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: feet.x, y: feet.y - 20, id: 0 }] });
-        for (let i = 0; i < 8; i++) {
-          await page.waitForTimeout(100);
-          await frames(1);
-        }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await frames(2);
+        const shownBefore = (await state()).controls.includes('odin/build');
+        await longPress();
         assert.equal((await state()).controls.includes('odin/build'), !shownBefore, 'A long press on Odin shows or hides his buttons');
-        if (shownBefore) await click('odin/arc');
+        if (shownBefore) await longPress();
         // Left be meanwhile, Odin gave trees life on his own: the walk to a tree below starts with his mana full again.
         await page.evaluate(async () => (await import('/packages/engine/src/odin-mana.ts')).refillMana(goldfantasy.app.gameSession.game.town));
       }
@@ -460,6 +465,11 @@ try {
       await shot('07d-campfire-in-hand', 'Campfire puts the fire in hand');
       await page.evaluate(() => goldfantasy.app.gameSession.game.selectTool(0));
       await frames(2);
+      // On touch the arc stepped aside for the fire in hand; a long press on Odin shows it again.
+      if (touch) {
+        assert.ok(!(await state()).controls.some((id) => id.startsWith('odin/')), 'The arc stepped aside for the tool in hand');
+        await longPress();
+      }
 
       // The band.
       await page.evaluate(async () => {

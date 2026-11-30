@@ -53,8 +53,8 @@ export function panelHeader(c: Context, owner: object, key: string, r: Rect, h: 
  * ago."). One stands at a time; the newest replaces the old.
  */
 export function bottomSheet(width: number, height: number, w: number, h: number): Rect {
-  // Room is left over it for the top bar and for Act's row (the Menu button stands beside Act where there is no room
-  // under it), so the thumb never loses them and nothing of the window is cut off on a short screen.
+  // Room is left over it for the top bar and for Act's row, so the thumb never loses them and nothing of the window is
+  // cut off on a short screen.
   const wide = Math.max(1, Math.min(w, width - 24)),
     tall = Math.max(120, Math.min(h, height - 64 - 68));
   return new Rect(Math.round((width - wide) / 2), height - 12 - tall, wide, tall);

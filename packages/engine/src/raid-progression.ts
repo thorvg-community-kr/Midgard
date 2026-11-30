@@ -93,19 +93,25 @@ export const siegeRaids = {
   brutesFrom: 4,
   bruteGrowth: 0.01,
   bruteMost: 0.15,
+  /** Past the cap the horde grows in bulk, not count (the user, 2026-11-30: "In the late game bulky enemy units come
+   * out, so that is fine."): from minute `bruteLateFrom` a brute's share keeps rising by `bruteLate` a minute up to
+   * `bruteLateMost`, taken from the swarm. */
+  bruteLateFrom: 20,
+  bruteLate: 0.005,
+  bruteLateMost: 0.35,
   /** From minute `rangedFrom` a spitter's share, which fights from range, grows by `rangedGrowth` a minute up to `rangedMost`. */
   rangedFrom: 7,
   rangedGrowth: 0.01,
   rangedMost: 0.15,
-  /** Raiders alive at once. */
-  mostRaiders: 320,
+  /** Raiders alive at once (the user, 2026-11-30: "Make the enemy cap 240."). */
+  mostRaiders: 240,
   /** A raider is at the gates within this many tiles of a standing building: what the game calls a raid on. */
   alarmReach: 16,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
   raiderBite: 8,
-  /** A raider's blow on a building is this much harder, so the weaker raiders of the flow tear at walls as hard as
-   * the raiders before them (whose strength was 0.25) and a building lost is a real setback. */
-  wallBite: 16,
+  /** A raider's blow on a building is this much harder, so a group nobody answers fells a tent in one to three minutes
+   * while a defended settlement keeps growing (the user, 2026-11-30, of sixteen: "Why raise it by 16 times... lower it."). */
+  wallBite: 4,
 };
 /**
  * The invasion's dials, set live from the settings window (the user, 2026-11-29: "Difficulty is to be adjusted in the
@@ -185,7 +191,8 @@ export function groupSize(rate: number, gap: number, roll: number): number {
 /** The rank of one raider `minutes` into the game, by `roll` in [0, 1): brutes and spitters grow in share with time. */
 export function flowRank(minutes: number, roll: number): MonsterRank {
   const share = (from: number, growth: number, most: number) => Math.min(most, Math.max(0, (minutes - from) * growth)),
-    brutes = dials.brutes ? share(siegeRaids.brutesFrom, siegeRaids.bruteGrowth, siegeRaids.bruteMost) : 0,
+    late = Math.max(0, minutes - siegeRaids.bruteLateFrom) * siegeRaids.bruteLate,
+    brutes = dials.brutes ? Math.min(siegeRaids.bruteLateMost, share(siegeRaids.brutesFrom, siegeRaids.bruteGrowth, siegeRaids.bruteMost) + late) : 0,
     ranged = dials.ranged ? share(siegeRaids.rangedFrom, siegeRaids.rangedGrowth, siegeRaids.rangedMost) : 0;
   if (roll < brutes) return MonsterRank.Brute;
   if (roll < brutes + ranged) return MonsterRank.Spitter;

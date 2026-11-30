@@ -501,10 +501,21 @@ try {
       await frames(3);
       await dismiss();
       if (!touch) await page.mouse.move(900, 180);
-      // The arc beside Odin, for the pictures: its handle on touch; with a keyboard shown as Q shows it, without
-      // spending the frames a key press waits, so the fight plays as it always has.
-      if (touch) await press('odin/arc');
-      else await page.evaluate(() => (goldfantasy.app.gameSession.game.arcOpen = true));
+      // The arc beside Odin, for the pictures: on touch by a long press on Odin; with a keyboard shown as Q shows it,
+      // without spending the frames a key press waits, so the fight plays as it always has.
+      if (touch) {
+        const at = await page.evaluate(() => walk.screen(walk.state().odin.at));
+        await finger('touchStart', at.x, at.y - 16);
+        // The interface's clock is the wall clock here: the finger is held still for over half a second of it, while
+        // the world barely moves on.
+        for (let i = 0; i < 8; i++) {
+          await page.waitForTimeout(100);
+          await still(1);
+        }
+        await finger('touchEnd');
+        await still(2);
+        assert.ok(await page.evaluate(() => goldfantasy.app.gameSession.game.arcOpen), 'A long press on Odin shows his buttons');
+      } else await page.evaluate(() => (goldfantasy.app.gameSession.game.arcOpen = true));
 
       // 1. Call them all at the pass.
       await shot('01-pass', 'At the pass: Odin, his tree children at their own work, the arc');

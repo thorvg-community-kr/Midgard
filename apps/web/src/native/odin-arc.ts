@@ -43,8 +43,6 @@ export interface ArcLayout {
   kinds: Rect[];
   /** Odin's level, the tree children against their room, who follows and who works: plain text over the arc's head. */
   stats: Rect;
-  /** On touch: the button that shows and hides the arc, right under Act. */
-  handle: Rect | null;
   /** Everything the arc covers. */
   box: Rect;
   /** Odin and his mana bar, which the arc never covers. */
@@ -75,7 +73,7 @@ export const arcRules = {
 /** Every word Act can show, measured once so its button does not change width as Odin walks. */
 const actWords = ['Act', 'Attack', 'Build', 'Repair', 'Dig', 'Open', 'Give life', 'Fell', 'Mine', 'Gather', 'Hunt'];
 const kindWords = ['worker', 'warrior', 'archer', 'mage', 'breaker'];
-export const arcWords = { build: 'Build', inventory: 'Inventory', handle: 'Menu' } as const;
+export const arcWords = { build: 'Build', inventory: 'Inventory' } as const;
 export const arcSize = (app: Pick<GameAppState, 'touchMode' | 'viewHeight'>) =>
   app.touchMode ? (app.viewHeight < 500 ? arcRules.short : arcRules.touch) : arcRules.desk;
 export const discRect = (d: Disc): Rect => new Rect(d.x - d.d / 2, d.y - d.d / 2, d.d, d.d);
@@ -122,7 +120,7 @@ function pillWidth(c: Context, words: string[], size: number, s: ReturnType<type
 }
 /**
  * The arc about Odin's feet: on `side` of him, its kinds outside it or `kindsAcross` on his other side. `collapsed`
- * keeps only Act and the touch handle (a sheet is open on touch).
+ * keeps only Act (a sheet is open on touch).
  */
 function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, collapsed = false): ArcLayout {
   const s = arcSize(app),
@@ -136,24 +134,17 @@ function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, col
     statsH = stats.length * s.line,
     // The act's verb on its first line and, for Give life, the kind on a second.
     actW = Math.max(touch ? arcRules.actWidth : 0, pillWidth(c, actWords, s.actFont, s, Math.max(...kindWords.map((k) => c.textWidth(k, s.font, true))))),
-    handleW = touch ? pillWidth(c, [arcWords.handle], s.font, s) : 0,
     sliderH = s.track + s.line,
-    // Rows from the top: the stats, Build, Inventory, Act, on touch the handle right under Act (or, where the column
-    // would not fit between the top bar and the foot of a short screen, beside Act), the slider.
-    rowsOf = (paired: boolean): { h: number; widths: number[] }[] =>
-      [
-        { h: statsH, widths: [statsW] },
-        { h: s.tile, widths: [pillWidth(c, [arcWords.build], s.font, s)] },
-        { h: s.tile, widths: [pillWidth(c, [arcWords.inventory], s.font, s)] },
-        { h: s.act, widths: paired ? [actW, handleW] : [actW] },
-        ...(touch ? [paired ? { h: 0, widths: [0] } : { h: s.tile, widths: [handleW] }] : []),
-        { h: sliderH, widths: [s.slider] },
-      ]
-        // Collapsed, every row but Act's and the handle's takes no room.
-        .map((row, i) => (collapsed && i !== 3 && i !== 4 ? { h: 0, widths: row.widths.map(() => 0) } : row)),
-    heightOf = (rows: { h: number }[]) => rows.reduce((sum, row) => sum + row.h + (row.h ? s.gap : 0), 0) - s.gap,
-    paired = touch && heightOf(rowsOf(false)) > bottom - top,
-    rows = rowsOf(paired),
+    // Rows from the top: the stats, Build, Inventory, Act, the slider.
+    rows = [
+      { h: statsH, widths: [statsW] },
+      { h: s.tile, widths: [pillWidth(c, [arcWords.build], s.font, s)] },
+      { h: s.tile, widths: [pillWidth(c, [arcWords.inventory], s.font, s)] },
+      { h: s.act, widths: [actW] },
+      { h: sliderH, widths: [s.slider] },
+    ]
+      // Collapsed, every row but Act's takes no room.
+      .map((row, i) => (collapsed && i !== 3 ? { h: 0, widths: row.widths.map(() => 0) } : row)),
     tops: number[] = [];
   let run = 0;
   for (const row of rows) {
@@ -216,7 +207,6 @@ function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, col
     track,
     kinds,
     stats: laid[0][0],
-    handle: touch ? (paired ? laid[3][1] : laid[4][0]) : null,
     box: union([...flat, ...kinds]).inset(touch ? -2 : -8),
     body,
   };
@@ -224,9 +214,7 @@ function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, col
 /** How badly a layout fits: what of it lies off the screen or over what it keeps off. */
 function misfit(app: ArcApp, layout: ArcLayout, avoid: Rect[]): number {
   const screen = new Rect(4, 0, app.viewWidth - 8, app.viewHeight),
-    pieces = [...Object.values(layout.tiles), layout.slider, layout.stats, ...layout.kinds, ...(layout.handle ? [layout.handle] : [])].filter(
-      (r) => r.w > 0 && r.h > 0,
-    );
+    pieces = [...Object.values(layout.tiles), layout.slider, layout.stats, ...layout.kinds].filter((r) => r.w > 0 && r.h > 0);
   let sum = 0;
   for (const r of pieces) {
     sum += 4 * (area(r) - meet(r, screen));
@@ -276,7 +264,7 @@ export function viewLead(app: ArcApp): number {
   // Laid about feet at the screen's left edge, where nothing pushes it in: its own width from him.
   const feet = point(0, Math.round(app.viewHeight / 2)),
     a = place(app, feet, 1, false),
-    pieces = [...Object.values(a.tiles), a.slider, a.stats, ...(a.handle ? [a.handle] : [])].filter((r) => r.w > 0),
+    pieces = [...Object.values(a.tiles), a.slider, a.stats].filter((r) => r.w > 0),
     box = union(pieces);
   return Math.max(0, Math.round((box.x + box.w / 2 - feet.x) / 2));
 }
