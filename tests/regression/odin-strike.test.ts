@@ -21,8 +21,9 @@ describe("Odin's blow", () => {
     town.days = 28;
     const ranks = [MonsterRank.Grunt, MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Spitter];
     const group = sendRanks(town, gates[3], ranks);
+    // This group came by a way in of the dead, who strike slower and so harder: as much a second as the hounds.
     expect(group.map(m => [m.level, +m.health.toFixed(3), +m.strength.toFixed(4)])).toEqual([
-      [1, 2.6, 0.05], [1, 4.68, 0.075], [1, 0.34, 0.0322], [1, 0.6, 0.035],
+      [1, 2.6, 0.0791], [1, 4.68, 0.1187], [1, 0.34, 0.051], [1, 0.6, 0.0554],
     ]);
   });
 

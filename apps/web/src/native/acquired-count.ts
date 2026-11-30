@@ -7,6 +7,7 @@ import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { Town } from '../../../../packages/engine/src/town';
 import { magnetLands } from '../../../../packages/native-renderer/src/resource-magnet';
 import { odinHeight } from '../../../../packages/native-renderer/src/odin-figure';
+import { barRules, odinBar } from '../../../../packages/native-renderer/src/unit-bars';
 import type { GameCommandApp } from './game-commands';
 import { shownPosition } from './presented-motion';
 import { drawResourceIcon } from './resource-icon-hud';
@@ -49,7 +50,9 @@ export function acquiredCount(app: GameCommandApp, town: Town): void {
     counts = acquiredCounts(town, app.renderer.reducedMotion);
   if (!counts.length) return;
   const at = app.toScreen(shownPosition(town, odin)),
-    head = at.y - odinHeight * app.camera.zoom - 10;
+    // While he is hurt his health bar stands over his hat: the count rises from above it.
+    bar = odin.health < 0.995 ? (odinBar.gap + odinBar.height + odinBar.edge) * Math.sqrt(barRules.at * app.camera.zoom) + 16 : 0,
+    head = at.y - odinHeight * app.camera.zoom - 10 - bar;
   counts.forEach((count, i) => {
     const age = (town.time - count.lands) / countRules.shows,
       text = `+${count.count}`,

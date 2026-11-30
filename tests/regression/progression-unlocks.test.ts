@@ -167,23 +167,6 @@ describe('watchtower', () => {
     town.defendSettlement(0.1);
     expect(town.beasts.some((b, i) => b.health < before[i])).toBe(true);
   });
-  it('shoots half again as hard with the Bulwark boon', () => {
-    const { town, tower } = raid();
-    const jotunheim = town
-      .map()
-      .dungeons()
-      .findIndex((site, index) => {
-        town.depth = town.map().dungeons().map((_, i) => (i === index ? sealFloors : 0));
-        return sealable(site) && boon(town, Boon.Bulwark);
-      });
-    expect(jotunheim).toBeGreaterThanOrEqual(0);
-    const might = 1.5,
-      mark = town.beasts[0],
-      before = mark.health;
-    for (const beast of town.beasts.slice(1)) beast.position = point(0, 0);
-    town.defendSettlement(0.1);
-    expect(before - mark.health).toBeCloseTo(towerVolley.damage * might, 4);
-  });
 });
 
 describe('military buildings without jobs', () => {

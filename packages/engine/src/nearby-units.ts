@@ -5,6 +5,7 @@ import type { TownState } from './town-state';
 import { isSeat } from './building-catalog';
 import { besieged, siegeRaids } from './raid-progression';
 import { sproutCombatRules } from './sprout-rules';
+import { bounded, nearPlay } from './play-area';
 
 // Who stands near a point, without asking everyone: creatures and people are bucketed by block of tiles once a
 // tick, so a search for a target touches only the blocks within its reach.
@@ -159,11 +160,19 @@ function current(town: TownState): Filled {
   }
   return state;
 }
+/**
+ * The creatures Odin's side knows of, monsters first: in a game with bounds, those in the play area or on its rim.
+ * What walks the land beyond is not his to fight until it comes in (`play-area.ts`).
+ */
+function known(town: TownState): Monster[] {
+  const all = [...town.beasts, ...town.animals];
+  return bounded(town) ? all.filter((m) => nearPlay(town.world, m.position)) : all;
+}
 /** Monsters and animals that may stand within `reach` of `at`, monsters first, each in the town's own order
  * when `ordered`. The caller tests health and the true distance. */
 export function creaturesNear(town: TownState, at: Point, reach: number, ordered = false): Monster[] {
   const state = current(town);
-  state.creatures ??= new Buckets([...town.beasts, ...town.animals]);
+  state.creatures ??= new Buckets(known(town));
   return state.creatures.near(at, reach, ordered);
 }
 /** People that may stand within `reach` of `at`, in the town's own order. `tight`: `accepts` itself asks for
@@ -183,7 +192,7 @@ export function woundedNear(town: TownState, at: Point, reach: number): Person[]
 /** Visits the creatures round `at` from the nearest blocks outward; see `Buckets.outward`. */
 export function creaturesOutward(town: TownState, at: Point, reach: number, visit: (m: Monster) => void, best: () => number): void {
   const state = current(town);
-  state.creatures ??= new Buckets([...town.beasts, ...town.animals]);
+  state.creatures ??= new Buckets(known(town));
   state.creatures.outward(at, reach, visit, best);
 }
 /** The monster or animal with this id, without searching the lists. */

@@ -8,6 +8,7 @@ import { add, distance, lerp, point, rotated, scale, sub, type Point } from './g
 import { f32 as f, hash01 } from './numeric';
 import { isOdin } from './odin-identity';
 import { frontOf, monsterSize } from './monster-size';
+import { bounded, playArea } from './play-area';
 
 const spacing = f(0.6);
 // Stable variation does not consume the simulation's gameplay random stream.
@@ -169,7 +170,7 @@ const stalledRaiders = new WeakMap<Monster, { revision: bigint; retry: number }>
  * sets out for one thing among all that is Odin's (`raidAims`, `aimGroup`), and a raider that has lost its foe takes
  * another nearby target.
  */
-type Aim = { person: number } | { building: number };
+type Aim = { person: number } | { building: number } | { shore: Point };
 const aims = new WeakMap<Monster, Aim>();
 export const raidAimRules = {
   /** The group's aim is drawn among this many of Odin's things nearest where it comes out. */
@@ -178,7 +179,14 @@ export const raidAimRules = {
   hunt: 12,
   /** Seconds between the searches of a raider hunting someone it cannot see the way to. */
   retry: 2,
+  /** A hunter's way is searched again once its prey has moved this share of the distance between them from its end. */
+  roughly: 0.25,
+  /** One group in this many marches on the World Tree itself, and is at it within `treeReach` tiles of its shore. */
+  treeEvery: 3,
+  treeReach: 2.5,
 };
+/** The shore of the play area by the World Tree, where a marching group goes; null where the town has no bounds. */
+const treeShore = (town: TownState): Point | null => (bounded(town) ? playArea(town.world).shore : null);
 /** What a raider may go for: Odin and his tree children on their feet, and the buildings of the raided settlement. */
 function odinsPeople(town: TownState): Person[] {
   return town.folk.filter((p) => p.health > 0 && p.downedAt < 0 && !p.inside && p.faction === town.controlFaction);
@@ -192,8 +200,15 @@ function raidable(town: TownState, beast: Monster): Building[] {
  */
 export function aimGroup(town: TownState, beasts: readonly Monster[], from: Point, group: number): void {
   if (!beasts.length) return;
+  // The World Tree is what is defended: one group in `treeEvery` marches across the play area for the shore where it
+  // rises, fighting whoever of Odin's it meets on the way, and turns on what is nearest once it is there.
+  const shore = treeShore(town);
+  if (shore && shoreOpen(town) && hash01(town.world.seed(), group, 0x7ee) * raidAimRules.treeEvery < 1) {
+    for (const beast of beasts) aims.set(beast, { shore });
+    return;
+  }
   const options: { aim: Aim; at: Point }[] = [
-    ...odinsPeople(town).filter((p) => town.grid.sharesLand(from, p.position)).map((p) => ({ aim: { person: p.id } as Aim, at: p.position })),
+    ...odinsPeople(town).filter((p) => !wayless(town, p) && town.grid.sharesLand(from, p.position)).map((p) => ({ aim: { person: p.id } as Aim, at: p.position })),
     ...raidable(town, beasts[0]).map((b) => ({ aim: { building: b.id } as Aim, at: b.center })),
   ].sort((a, b) => distance(a.at, from) - distance(b.at, from));
   if (!options.length) return;
@@ -202,12 +217,22 @@ export function aimGroup(town: TownState, beasts: readonly Monster[], from: Poin
 }
 /** What a raider goes for now: one of Odin's people by id, a building by id, or nothing yet. */
 export const raidAim = (beast: Monster): Readonly<Aim> | undefined => aims.get(beast);
+/**
+ * Those of Odin's to whom a hunt lately found no way (one hemmed in among buildings), by town: until the ground
+ * changes or `retry` twice over has passed, no raider goes after them, so a horde does not search the land again
+ * for each of its members.
+ */
+const noWay = new WeakMap<TownState, Map<number, { revision: bigint; until: number }>>();
+function wayless(town: TownState, p: Person): boolean {
+  const lately = noWay.get(town)?.get(p.id);
+  return !!lately && lately.revision === town.walkRevision && town.time < lately.until;
+}
 /** The person a raider hunts, while they live and stand where it can go. */
 function huntedOf(town: TownState, beast: Monster): Person | null {
   const aim = aims.get(beast);
   if (!aim || !('person' in aim)) return null;
   const p = town.person(aim.person);
-  return p && p.health > 0 && p.downedAt < 0 && !p.inside && town.grid.sharesLand(beast.position, p.position) ? p : null;
+  return p && p.health > 0 && p.downedAt < 0 && !p.inside && !wayless(town, p) && town.grid.sharesLand(beast.position, p.position) ? p : null;
 }
 /** A raider whose aim is gone takes the nearest of Odin's people within `hunt`, else the nearest building of his. */
 function reaim(town: TownState, beast: Monster): void {
@@ -215,7 +240,7 @@ function reaim(town: TownState, beast: Monster): void {
     gap = raidAimRules.hunt;
   for (const p of odinsPeople(town)) {
     const d = distance(p.position, beast.position);
-    if (d <= gap && town.grid.sharesLand(beast.position, p.position)) [best, gap] = [p, d];
+    if (d <= gap && !wayless(town, p) && town.grid.sharesLand(beast.position, p.position)) [best, gap] = [p, d];
   }
   if (best) {
     aims.set(beast, { person: best.id });
@@ -229,17 +254,54 @@ function reaim(town: TownState, beast: Monster): void {
 /** Goes for `p`: straight while the way is open, else by a search now and then. */
 function hunt(town: TownState, beast: Monster, p: Person): void {
   beast.prey = -1;
-  const end = beast.path.at(-1);
-  if (end && distance(end, p.position) < 1.5 && town.grid.clear(beast.position, beast.path[0], Infinity, true)) return;
-  beast.path = town.grid.clear(beast.position, p.position, Infinity, true)
-    ? [{ ...p.position }]
-    : town.grid.path(beast.position, p.position, true).slice(1);
+  // A hunter far off needs its way only roughly: a horde of them must not search again for every step its prey takes.
+  const end = beast.path.at(-1),
+    near = Math.max(1.5, raidAimRules.roughly * distance(beast.position, p.position));
+  if (end && distance(end, p.position) < near && town.grid.clear(beast.position, beast.path[0], Infinity, true)) return;
+  if (town.grid.clear(beast.position, p.position, Infinity, true)) beast.path = [{ ...p.position }];
+  else {
+    beast.path = town.grid.path(beast.position, p.position, true).slice(1);
+    if (!beast.path.length) {
+      if (!noWay.has(town)) noWay.set(town, new Map());
+      noWay.get(town)!.set(p.id, { revision: town.walkRevision, until: town.time + 2 * raidAimRules.retry });
+    }
+  }
   stalledRaiders.set(beast, { revision: town.walkRevision, retry: town.time + raidAimRules.retry + (beast.id % 7) * 0.1 });
+}
+/** A group's shared way to the World Tree's shore among its routes, which are otherwise kept by building id. */
+const shoreRoute = -1;
+/**
+ * Marches on a point of the ground: straight while the way is open, else by a search now and then. A group setting
+ * out together (`routes`) searches once and its members join that way, as a group bound for a building does.
+ */
+function marchOn(town: TownState, beast: Monster, at: Point, routes?: Map<number, Point[]>): boolean {
+  beast.prey = -1;
+  const end = beast.path.at(-1);
+  if (end && distance(end, at) < 1.5 && town.grid.clear(beast.position, beast.path[0], Infinity, true)) return true;
+  const shared = routes?.get(shoreRoute);
+  let way: Point[] = [];
+  if (town.grid.clear(beast.position, at, Infinity, true)) beast.path = [{ ...at }];
+  else if (shared && (way = joinMarch(town, beast.position, at, shared)).length) beast.path = way.slice(1);
+  else {
+    const path = town.grid.path(beast.position, at, true);
+    if (routes && !shared && path.length >= 2) routes.set(shoreRoute, marchTrail(path));
+    beast.path = path.slice(1);
+  }
+  stalledRaiders.set(beast, { revision: town.walkRevision, retry: town.time + raidAimRules.retry + (beast.id % 7) * 0.1 });
+  if (beast.path.length) return true;
+  shoreBlocked.set(town, { revision: town.walkRevision, until: town.time + 2 * raidAimRules.retry });
+  return false;
+}
+/** When a march found no way to the World Tree's shore (buildings across it): no group marches there meanwhile. */
+const shoreBlocked = new WeakMap<TownState, { revision: bigint; until: number }>();
+function shoreOpen(town: TownState): boolean {
+  const lately = shoreBlocked.get(town);
+  return !lately || lately.revision !== town.walkRevision || town.time >= lately.until;
 }
 /** Before any building stands a raider goes for Odin, round whom his people are; it looks again every few seconds. */
 function seekOdin(town: TownState, beast: Monster): void {
   const odin = town.folk.find(isOdin);
-  if (odin && odin.downedAt < 0 && town.grid.sharesLand(beast.position, odin.position)) hunt(town, beast, odin);
+  if (odin && odin.downedAt < 0 && !wayless(town, odin) && town.grid.sharesLand(beast.position, odin.position)) hunt(town, beast, odin);
   else {
     beast.prey = -1;
     beast.path = [];
@@ -252,6 +314,12 @@ export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?:
   // Its aim: one of Odin's people, hunted; a building of his, torn at; when it is gone, the nearest thing of his.
   // One with no aim yet (a load, or one set down by hand) keeps the building it is on.
   if (!aims.has(beast) && beast.prey >= 0 && town.building(beast.prey)) aims.set(beast, { building: beast.prey });
+  const march = aims.get(beast);
+  if (march && 'shore' in march) {
+    // One that finds no way there takes what is nearest instead.
+    if (distance(beast.position, march.shore) > raidAimRules.treeReach && marchOn(town, beast, march.shore, waveRoutes)) return;
+    aims.delete(beast);
+  }
   let aim = aims.get(beast);
   const aimed = aim && 'building' in aim ? town.building(aim.building) : null;
   if (!aim || (!huntedOf(town, beast) && !(aimed && raidableBuilding(town, aimed)))) {

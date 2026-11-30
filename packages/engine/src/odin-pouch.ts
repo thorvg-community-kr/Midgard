@@ -1,10 +1,9 @@
 // Odin and every store share the existing provisions ledger.
 import { Product } from './building-catalog';
 import { drawFromPack } from './carried-resources';
-import { resourceAmount, resourceBundle, storageRoom } from './construction-materials';
+import { resourceAmount, resourceBundle } from './construction-materials';
 import { attackReach, itemSpec } from './equipment';
 import { distance, type Point } from './geometry';
-import { layLoad } from './ground-loads';
 import { odinOf } from './odin-identity';
 import { perkCount } from './odin-perks';
 import { Activity, type Person } from './person';
@@ -51,15 +50,9 @@ export function gatherOldStores(town: TownState): void {
 }
 /** How much of a product the pool holds: the stores the dock and the inventory show. */
 export const poolAmount = (town: Town, product: Product): number => resourceAmount(town.stock(pooledStores), product);
-/** Room in the pool for a product: the stores' own limits, none for what they do not limit. */
-export function poolRoom(town: Town, product: Product): number {
-  return storageRoom(town.capacity(pooledStores), town.stock(pooledStores), product);
-}
-/**
- * Returns the quantity accepted through Odin. The count rises over him when it arrives.
- */
+/** Puts `count` into the pool, which has no limit; returns how many went in. The count rises over him when it arrives. */
 export function intoPool(town: Town, product: Product, count: number): number {
-  const put = Math.max(0, Math.min(count, poolRoom(town, product)));
+  const put = Math.max(0, count);
   // No change of the map: the walk grid is not asked to look again for a delivery.
   if (put > 0) town.reserves(pooledStores).add(resourceBundle(product, put));
   return put;
@@ -91,11 +84,10 @@ export function odinNearer(town: Town, p: Person, door: Point | null): boolean {
   if (!door) return true;
   return Math.max(0, distance(p.position, odin.position) - handReach(town)) < distance(p.position, door);
 }
-/** Odin's hands into the pool, or what does not fit on the ground at his feet: he never walks to the stores. */
+/** Odin's hands into the pool: he never walks to the stores. */
 export function stowOdin(town: Town, odin: Person): void {
   if (odin.carrying <= 0) return;
-  const rest = odin.carrying - intoPool(town, odin.carriedProduct, odin.carrying);
-  if (rest > 0) layLoad(town, odin.position, odin.carriedProduct, rest);
+  intoPool(town, odin.carriedProduct, odin.carrying);
   odin.carrying = 0;
 }
 const supplying = (p: Person): boolean =>
@@ -124,8 +116,7 @@ export function drawToOdin(town: Town): void {
   for (const stack of odin.inventory) {
     const item = stack && itemSpec(stack.item);
     if (!stack || item?.category !== 'resource') continue;
-    const put = Math.min(stack.quantity, poolRoom(town, item.product));
-    if (put > 0) intoPool(town, item.product, drawFromPack(odin, item.product, put));
+    if (stack.quantity > 0) intoPool(town, item.product, drawFromPack(odin, item.product, stack.quantity));
   }
   const reach = drawReach(town);
   if (behaviour.loads.length) {

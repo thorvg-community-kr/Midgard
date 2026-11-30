@@ -3,6 +3,7 @@ import { isPlayerBuilding } from './faction';
 import { distance, type Point } from './geometry';
 import type { Person } from './person';
 import { scoutPoint, unsourcedMaterial } from './settlement-progression';
+import { bounded } from './play-area';
 import { isTreeBorn } from './sprout-rules';
 import type { Town } from './town';
 import type { TownState } from './town-state';
@@ -26,7 +27,8 @@ const lookEvery = 4;
  * material that is nowhere in sight. One goes at a time; the others keep looking for work. Not saved.
  */
 export function scoutForSites(town: Town, p: Person): boolean {
-  if (!isTreeBorn(p)) return false;
+  // The whole play area is known from the first frame and nobody of Odin's leaves it: there is nothing to scout.
+  if (!isTreeBorn(p) || bounded(town)) return false;
   let state = scouting.get(town);
   if (!state) scouting.set(town, (state = { at: -Infinity, goal: null, scout: -1 }));
   const scout = town.person(state.scout);

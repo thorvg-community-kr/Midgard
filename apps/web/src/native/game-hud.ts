@@ -1,3 +1,4 @@
+import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 import { perkCards } from './odin-perk-hud';
 import { buildWindow, openBuildMenu } from './build-window';
 import { lastArc, odinBody, odinFeet } from './odin-arc';
@@ -19,7 +20,6 @@ import { noticeToast } from './notice-toast';
 import { toolInfo, buildMenuGroups, type BuildGroup } from './build-menu-tools';
 import { toolAvailable } from '../../../../packages/engine/src/settlement-progression';
 import {
-  Structure,
   Product,
   structureSpec,
   isStore,
@@ -36,6 +36,7 @@ import { isPlayerBuilding } from '../../../../packages/engine/src/faction';
 import { hudPaint } from './hud-paint';
 import { type CampMarker } from './camp-resource-hud';
 import { inventoryWindow, openInventory } from './inventory-window';
+import { runTally } from './run-tally';
 import { actionButton } from './hud-actions';
 import {
   wrapText,
@@ -122,17 +123,20 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   const ceiling = this.touchMode
     ? touchHudTop(width, this.timeExpanded) + topBarSize(true) + 8
     : f32(this.skyBounds.y + this.skyBounds.h + 8);
+  // Once Odin has fallen the sheet alone speaks: no notice and no arc over the end.
+  const over = sagaState(this.town) === Saga.Fallen;
   // Lifted over a window at the foot, the strips stop under Odin and his buttons; the older ones wait in the Log.
   const arc = window === null ? null : lastArc(this),
     feet = arc ? odinFeet(this as never) : null,
     under = arc && feet ? Math.max(arc.box.y + arc.box.h, odinBody(this, feet).y + odinBody(this, feet).h) + 4 : 0;
-  noticeToast(this, width, height, height - 12 - floor + (guided ? 28 : 0), right, Math.max(ceiling, under));
+  if (!over) noticeToast(this, width, height, height - 12 - floor + (guided ? 28 : 0), right, Math.max(ceiling, under));
   this.timeControls(width);
   this.campSupplies(width, height);
   this.calendarDetails(width);
+  runTally(this, width);
   combatOverlays(this, width, height);
   // Odin's arc, under the panels opened beside it: a panel that must cover a tile on a small screen is the one pressed.
-  if (!c.inModal()) odinHud(this as never, width, height);
+  if (!c.inModal() && !over) odinHud(this as never, width, height);
   this.taskbar(width, height);
   // The inventory is a window of its own, over the world, whatever the dock shows (`inventory-window.ts`).
   inventoryWindow(this, width, height);
@@ -225,10 +229,6 @@ export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
     }
     // A home is room for tree children; nobody lives in one.
     if (roomOfHome(building.kind)) textRow(`Room for ${roomOfHome(building.kind)} tree children`, t.text);
-    if (building.kind === Structure.WoodStore) textRow('Timber storage +240', t.text);
-    if (building.kind === Structure.Granary) textRow('Food storage +240', t.text);
-    if (building.kind === Structure.StoneStore) textRow('Stone storage +240', t.text);
-    if (spec.storage) textRow(`Storage +${spec.storage}`, t.text);
     if (spec.jobs) {
       const at = y,
         id = building.id,

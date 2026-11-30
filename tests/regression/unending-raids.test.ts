@@ -5,14 +5,17 @@ import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Calling, Monster, Race, Role } from '../../packages/engine/src/person';
-import { gateOrder } from '../../packages/engine/src/gate-progression';
+import { entryShare, gateOrder, groupEntry, mainEntry } from '../../packages/engine/src/gate-progression';
+import { lairBreed } from '../../packages/engine/src/town-monsters';
+import { thoughtName } from '../../packages/engine/src/thought-names';
+import { encodeTown } from '../../packages/engine/src/save-game';
+import { loadSavedTown } from '../../apps/web/src/native/game-application';
+import { inPlay, inWidestView, playArea } from '../../packages/engine/src/play-area';
 import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
-import { dungeonStatus } from '../../packages/engine/src/dungeon-siege';
-import { add, distance, point } from '../../packages/engine/src/geometry';
+import { add, distance, point, project, type Point } from '../../packages/engine/src/geometry';
 import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
 import { rankMonster } from '../../packages/engine/src/monster-ranks';
-import { monsterEntrance } from '../../packages/engine/src/town-monsters';
-import { groupGap, groupRanks, groupSize, resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
+import { flowRank, flowRate, flowSwell, groupGap, groupRanks, groupSize, resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { sendGroupNow } from '../../packages/engine/src/town-encounters';
 import { odinOf } from '../../packages/engine/src/odin-identity';
 
@@ -47,29 +50,119 @@ function raiderAt(town: Town, gate: number, at: { x: number; y: number }, seat: 
 }
 
 describe('raids that never stop', () => {
-  it('grows by two each period and introduces brutes at six and spitters at eight', () => {
-    // The ramp alone, by the minutes of the game: a quiet daytime stream against one open place and a small settlement.
-    expect([...Array(19).keys()].map((minute) => groupSize(minute, 0, 1, false, 0))).toEqual([2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6]);
-    expect(groupRanks(1)).toEqual([MonsterRank.Grunt]);
-    expect(groupRanks(3)).toEqual([MonsterRank.Grunt, MonsterRank.Grunt, MonsterRank.Grunt]);
-    expect(groupRanks(4)).toEqual(Array(4).fill(MonsterRank.Grunt));
-    expect(groupRanks(6)).toEqual([MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer)]);
-    expect(groupRanks(8)).toEqual([MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer), MonsterRank.Spitter, MonsterRank.Spitter]);
-    // The night brings more.
-    expect([groupSize(21, 0, 1, false, 0), groupSize(21, 0, 1, true, 0)]).toEqual([8, 9]);
+  it('pours a flow that thickens with the minutes, swells and lulls, and brings brutes and spitters in as it goes', () => {
+    // The flow out of one place, raiders a minute, by the minutes of the game: a quiet daytime stream, no might.
+    expect([0, 10, 20].map((minute) => flowRate(minute, 0, false, 0))).toEqual([110, 410, 710]);
+    // The night thickens it, and so does the settlement's might.
+    expect(flowRate(10, 0, true, 0)).toBeCloseTo(533, 5);
+    expect(flowRate(10, 60, false, 0)).toBe(420);
+    // Every three seconds a few set out; what is left over of the flow is taken by lot.
+    expect(groupGap(0, 0.5)).toBe(3);
+    expect([groupSize(50, 3, 0.4), groupSize(50, 3, 0.6), groupSize(1000, 3, 0)]).toEqual([3, 2, 40]);
+    // At first a tenth are plain and the rest the swarm; by minute twenty brutes and spitters are among them.
+    expect([0.05, 0.15].map((roll) => flowRank(0, roll))).toEqual([MonsterRank.Grunt, MonsterRank.Swarmer]);
+    expect([0.1, 0.2, 0.35, 0.6].map((roll) => flowRank(20, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
+    expect(groupRanks(4, 20, (i) => [0.6, 0.2, 0.1, 0.35][i])).toEqual([MonsterRank.Brute, MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter]);
+    // The flow swells and lulls by the world's seed, smoothly, never pouring evenly.
+    const swells = [...Array(2000).keys()].map((hundredth) => flowSwell(5, 0, hundredth / 100));
+    expect(Math.min(...swells)).toBeLessThan(0.75);
+    expect(Math.max(...swells)).toBeGreaterThan(1.25);
+    expect(swells.every((v, i) => v >= 0.5 && v <= 1.5 && (i === 0 || Math.abs(v - swells[i - 1]) < 0.05))).toBe(true);
+    expect(swells).toEqual([...Array(2000).keys()].map((hundredth) => flowSwell(5, 0, hundredth / 100)));
+  });
+  // The user, 2026-11-30: "Remove the dungeons too. It is simply a game of holding off all the numbers that come".
+  it('comes out of the land beyond out of sight, each group by one of the play area\'s entries with its own kind, and walks in by it', () => {
+    const { town } = besiegedTown(4),
+      area = playArea(town.world),
+      odin = odinOf(town)!;
+    town.editHour(9);
+    // Seed 5: the east strand, the south pass and the south-west strand. Each mouth lies out of the widest views from
+    // the play area (`playAreaRules.sight`), far out where the strand or the pass opens on the land beyond.
+    expect(area.entries.map((entry) => [entry.gate, entry.width, entry.mouth])).toEqual([
+      [point(117.5, 58.5), 8, point(137.5, 78.5)],
+      [point(102.5, 69.5), 7, point(104.5, 92.5)],
+      [point(86.5, 71.5), 3, point(80.5, 79.5)],
+    ]);
+    const cameOut = new Map<number, number>(),
+      cameIn = new Map<number, number>(),
+      outside = new Map<number, { x: number; y: number }>(),
+      onWay = (from: Point, to: Point, at: Point): number => {
+        const dx = to.x - from.x, dy = to.y - from.y,
+          t = Math.max(0, Math.min(1, ((at.x - from.x) * dx + (at.y - from.y) * dy) / (dx * dx + dy * dy)));
+        return distance(at, point(from.x + dx * t, from.y + dy * t));
+      };
+    for (let i = 0; i < 5 * 120; ++i) {
+      town.advance(0.2);
+      for (const m of raiders(town)) {
+        if (!cameOut.has(m.id)) {
+          // Where a raider came out: on one entry's way in, between its mouth and its gate, in the land beyond,
+          // climbing out, and out of every widest view round where Odin stands (`nearerMouth`).
+          cameOut.set(m.id, area.entries.findIndex((entry) => onWay(entry.mouth, entry.gate, m.home) < 7));
+          expect(inPlay(town.world, m.home)).toBe(false);
+          expect(inWidestView(project(odin.position.x, odin.position.y), project(m.home.x, m.home.y))).toBe(false);
+          expect(m.bornAt).toBeGreaterThan(0);
+        }
+        if (!inPlay(town.world, m.position)) outside.set(m.id, { ...m.position });
+        else if (!cameIn.has(m.id) && outside.has(m.id)) {
+          const last = outside.get(m.id)!,
+            gaps = area.entries.map((entry) => distance(entry.gate, last));
+          cameIn.set(m.id, gaps.indexOf(Math.min(...gaps)));
+        }
+      }
+    }
+    const used = new Set(cameOut.values());
+    expect(used.has(-1)).toBe(false);
+    expect([...used].sort()).toEqual([0, 1, 2]);
+    // They walk in by the way in they came out at.
+    expect(cameIn.size).toBeGreaterThan(20);
+    expect([...cameIn].every(([id, entry]) => cameOut.get(id) === entry)).toBe(true);
+    // Each way in brings its own kind of the family: the hounds by the east strand, the creepers by the south pass and
+    // the dead by the south-west strand, each of the place of the thought that lay beyond it.
+    const kinds = new Map<number, Set<string>>();
+    for (const m of town.monsters().filter((m) => m.raider && m.rank !== MonsterRank.Spitter)) {
+      const entry = cameOut.get(m.id) ?? -1;
+      kinds.set(entry, (kinds.get(entry) ?? new Set()).add(thoughtName(town.world.dungeons(), m)));
+    }
+    expect([0, 1, 2].map((entry) => [...(kinds.get(entry) ?? [])])).toEqual([['Rime hound'], ['Rime creeper'], ['Rime dead']]);
+    // A raider of another kind takes as much a second from whom it bites as a hound does, at its own pace and rhythm.
+    const bite = (m: Monster) => (lairBreed(town.world, m).bite * m.strength) / lairBreed(town.world, m).pause;
+    const plain = town.monsters().filter((m) => m.raider && m.rank === MonsterRank.Grunt);
+    const perSecond = new Set(plain.map((m) => bite(m).toFixed(6)));
+    expect(perSecond.size).toBe(1);
+    // A save keeps them as they are, nothing new written.
+    const loaded = loadSavedTown(encodeTown(town));
+    expect(loaded.monsters().filter((m) => m.raider).map((m) => [m.lair, m.strength])).toEqual(
+      town.monsters().filter((m) => m.raider).map((m) => [m.lair, m.strength]),
+    );
+  });
+  it('pours mainly through one way in a minute, every way in taking its turn, never the same twice running', () => {
+    // Seed 5's three ways in, minute by minute, and seed 11's four.
+    expect([...Array(9).keys()].map((spell) => mainEntry(5, spell, 3))).toEqual([2, 1, 0, 2, 0, 1, 0, 1, 2]);
+    for (const [seed, count] of [[5, 3], [11, 4], [42, 4], [7, 2]]) {
+      const ways = [...Array(60).keys()].map((spell) => mainEntry(seed, spell, count));
+      expect(ways.every((way, i) => i === 0 || way !== ways[i - 1])).toBe(true);
+      for (let round = 0; round + count <= 60; round += count) expect(new Set(ways.slice(round, round + count)).size).toBe(count);
+    }
+    // In a minute the main way takes most of the flow and the others the rest; the groups follow it closely.
+    const town = newOdinTown(5),
+      start = town.time,
+      counts = [0, 0, 0];
+    town.time = start + 30;
+    expect([0, 1, 2].map((entry) => Math.round(entryShare(town, entry) * 100))).toEqual([24, 16, 60]);
+    for (let group = 0; group < 20; ++group) ++counts[groupEntry(town, group)];
+    expect(counts).toEqual([5, 4, 11]);
   });
   it('begins with the first tree child, before any camp, and is never quiet for long; it says nothing of it', () => {
     const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      nearest = gateOrder(town)[0];
+      odin = odinOf(town)!;
     town.notices.length = 0;
     run(town, 60);
-    // Odin alone: nothing has woken.
-    expect(town.opened(nearest)).toBe(false);
+    // Odin alone: nothing has come yet.
+    expect([town.raidCount, raiders(town).length]).toEqual([0, 0]);
     child(town, add(odin.position, point(1, 0)));
     run(town, 20);
-    // The place keeps still for a short grace after it wakes, then the first sets out.
-    expect(town.opened(nearest)).toBe(true);
+    // The land beyond keeps still for a short grace, then the first set out.
+    expect(town.raidCount).toBeGreaterThanOrEqual(1);
     expect(raiders(town).length).toBeGreaterThanOrEqual(1);
     // Every group struck down at once: the next one sets out a few seconds later, not a gap later.
     let groups = 0;
@@ -82,6 +175,13 @@ describe('raids that never stop', () => {
     expect(groups).toBeGreaterThanOrEqual(10);
     // Nothing announces an invasion.
     expect(town.notices.filter((text) => /raid|wave|pack|tonight|gather|sets out|beaten/i.test(text))).toEqual([]);
+  });
+  it('begins by itself two minutes in, tree child or none', () => {
+    const town = newOdinTown(5);
+    run(town, 115);
+    expect(town.raidCount).toBe(0);
+    run(town, 15);
+    expect(town.raidCount).toBeGreaterThanOrEqual(1);
   });
   it('lets a spitter fight from range and keep its distance', () => {
     const { town, camp, nearest } = besiegedTown(),
@@ -100,24 +200,11 @@ describe('raids that never stop', () => {
     expect(shots).toBeGreaterThan(2);
     expect(nearest_).toBeGreaterThan(2);
   });
-  it('sends nothing from a purified place and wakes the two of the second tier', () => {
-    const { town, nearest } = besiegedTown(4);
-    town.editHour(9);
-    town.tick(0);
-    expect(town.opened(nearest)).toBe(true);
-    town.depth[nearest] = 3;
-    town.beasts = [];
-    const seen: number[] = [];
-    for (let i = 0; i < 250 * 5; ++i) {
-      town.advance(0.2);
-      for (const m of raiders(town)) if (!seen.includes(m.lair)) seen.push(m.lair);
-    }
-    // The invasion ends only with the last place: purifying the first wakes the second tier, and only those send.
-    expect(seen.sort()).toEqual(gateOrder(town).slice(1, 3).sort());
-  });
   it('lets a raid destroy the first home and the settlement carry on and rebuild', () => {
     const { town, camp, nearest } = besiegedTown();
     camp.health = 0.01;
+    // Odin stands well away: a raider this strong would fell him, and with him the run.
+    odinOf(town)!.position = town.grid.nearestWalkable(add(camp.center, point(-9, 0)));
     raiderAt(town, nearest, camp.threshold(), camp);
     for (let i = 0; i < 100 && town.building(camp.id); ++i) town.advance(0.1);
     expect(town.building(camp.id)).toBeNull();
@@ -126,40 +213,27 @@ describe('raids that never stop', () => {
     town.completeConstruction();
     expect(town.placed.map(b => b.kind)).toEqual([Structure.Tent]);
   });
-  it('pours well over a hundred creatures out of a place before its guardian comes', () => {
-    const { town, nearest } = besiegedTown(),
-      mouth = town.grid.nearestWalkable(monsterEntrance(town.map().dungeons()[nearest]));
-    town.map().dungeons()[nearest].discovered = true;
-    const striker = child(town, add(mouth, point(0, 1)));
-    town.blowStrength = () => 400;
-    expect(town.orderAttackDungeon([striker.id], nearest)).toBe(true);
-    for (let i = 0; i < 200 && dungeonStatus(town, nearest).phase !== 'defending'; ++i) {
-      striker.health = 1;
-      town.advance(0.2);
-    }
-    expect(dungeonStatus(town, nearest).phase).toBe('defending');
-    const poured = town.monsters().filter((m) => m.lair === nearest && !m.raider);
-    expect(poured.length).toBeGreaterThan(90);
-    expect(poured.filter((m) => m.rank === MonsterRank.Guardian)).toHaveLength(1);
-    expect(poured.filter((m) => m.rank === MonsterRank.Brute).length).toBeGreaterThanOrEqual(8);
-  });
 });
 
 describe("the invasion's settings", () => {
   afterEach(resetInvasionDials);
-  it('set the gap, the size, the ramp, the growth and pace per hour and the mix, and reset to the defaults', () => {
+  it('set the gap, the flow, its thickening, the growth and pace per hour and the mix, and reset to the defaults', () => {
     const read = () => [
-      groupGap(0, 1, 0, false, 0.5),
-      groupGap(0, 1, 0, false, 0.5, 120),
-      groupSize(0, 0, 1, false, 0),
-      groupSize(7, 0, 1, false, 0),
-      groupSize(120, 0, 1, false, 0),
-      groupRanks(6),
+      groupGap(0, 0.5),
+      groupGap(0, 0.5, 120),
+      flowRate(0, 0, false, 0),
+      flowRate(10, 0, false, 0),
+      flowRate(120, 0, false, 0),
+      flowRank(20, 0.05),
     ];
-    const defaults = [10, 10, 2, 4, 22, [MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer)]];
+    const defaults = [3, 3, 110, 410, 3710, MonsterRank.Brute];
     expect(read()).toEqual(defaults);
-    setInvasionDials({ gap: 5, size: 2, ramp: 1, growth: 1, pace: 1, brutes: false, ranged: false });
-    expect(read()).toEqual([5, 1.25, 4, 17, 40, Array(6).fill(MonsterRank.Swarmer)]);
+    setInvasionDials({ gap: 5, size: 2, thicken: 1, growth: 1, pace: 1, brutes: false, ranged: false });
+    const set = read();
+    expect(set.slice(0, 3)).toEqual([5, 1.25, 220]);
+    // (110 + 10) x2, growing and quickening for a sixth of an hour each: x2^(1/6) twice.
+    expect(set[3]).toBeCloseTo(302.38, 2);
+    expect(set.slice(4)).toEqual([7360, MonsterRank.Grunt]);
     resetInvasionDials();
     expect(read()).toEqual(defaults);
   });
@@ -170,8 +244,8 @@ describe("the invasion's settings", () => {
     child(town, add(odin.position, point(1, 0)));
     run(town, 60);
     expect(raiders(town)).toEqual([]);
-    expect(sendGroupNow(town)).toBe(2);
-    expect(raiders(town)).toHaveLength(2);
+    expect(sendGroupNow(town)).toBe(10);
+    expect(raiders(town)).toHaveLength(10);
   });
 });
 

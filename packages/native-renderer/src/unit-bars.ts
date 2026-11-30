@@ -25,6 +25,8 @@ interface Shapes {
   back: ShapeNode;
   chip: ShapeNode;
   friend: ShapeNode;
+  /** Odin's bar when little is left. */
+  low: ShapeNode;
   ringBack: ShapeNode;
   ring: ShapeNode;
   ringUrgent: ShapeNode;
@@ -70,12 +72,24 @@ function bar(
   width: number,
   height: number,
   t: BarTrack,
+  edge = 1,
+  fill = shapes.friend,
 ): void {
-  shapes.back.appendRect(x - width / 2 - 1, y - 1, width + 2, height + 2, 1, 1);
+  shapes.back.appendRect(x - width / 2 - edge, y - edge, width + 2 * edge, height + 2 * edge, edge, edge);
   if (t.chip > t.shown)
     shapes.chip.appendRect(x - width / 2 + width * t.shown, y, width * (t.chip - t.shown), height);
-  if (t.shown > 0) shapes.friend.appendRect(x - width / 2, y, width * t.shown, height);
+  if (t.shown > 0) fill.appendRect(x - width / 2, y, width * t.shown, height);
 }
+/**
+ * Bars grow with the zoom only as its square root about `at` (the widest view of a desktop), so they read at the
+ * widest view and do not swell into slabs at the closest; the world sizes below are those at `at`.
+ */
+export const barRules = { at: 2.45 };
+const barShrink = (zoom: number): number => Math.sqrt(barRules.at / (zoom || barRules.at));
+/**
+ * Odin's bar is the run's life: about twice a tree child's in a crowd, just over his hat, and rust when little is left.
+ */
+export const odinBar = { width: 18, height: 2.05, edge: 0.6, gap: 2.4, low: 1 / 3 };
 const player = (p: Person) => p.faction === 0 && p.role === Role.Resident;
 
 /** Redraws every bar and ring in a handful of shared shapes. */
@@ -86,6 +100,7 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
       back: new ShapeNode().fill(...tone.ink, 215),
       chip: new ShapeNode().fill(...tone.peach),
       friend: new ShapeNode().fill(...tone.leaf),
+      low: new ShapeNode().fill(...tone.rust),
       ringBack: new ShapeNode().fill(...tone.ink, 200),
       ring: new ShapeNode().fill(...tone.peach),
       ringUrgent: new ShapeNode().fill(...tone.rust),
@@ -107,7 +122,8 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
     // A bar or ring over someone off the screen is not drawn (its health is still followed).
     offScreen = (foot: Point, above: number) =>
       s.viewWidth > 0 && (foot.x + 16 < view.x || foot.x - 16 > view.x + view.w || foot.y + 8 < view.y || foot.y - above > view.y + view.h);
-  const wanted: { priority: number; draw: () => void }[] = [],
+  const k = barShrink(s.view.zoom),
+    wanted: { priority: number; draw: () => void }[] = [],
     odin = odinOf(town),
     smalls: { gap: number; draw: () => void; priority: number }[] = [];
   for (const p of town.people()) {
@@ -133,7 +149,7 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
       if (gap > crowdBars.near) continue;
       const foot = project(at.x, at.y);
       if (offScreen(foot, sproutHeight + 6)) continue;
-      smalls.push({ gap, priority: 40 + (1 - fraction) * 10, draw: () => bar(shapes, foot.x, foot.y - sproutHeight - 3, 8, 1.6, t) });
+      smalls.push({ gap, priority: 40 + (1 - fraction) * 10, draw: () => bar(shapes, foot.x, foot.y - sproutHeight - 3 * k, 8 * k, 1.6 * k, t, k) });
       continue;
     }
     const foot = project(at.x, at.y);
@@ -156,8 +172,12 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
     if (fraction >= 0.995 && !chosen.has(p.id) && t.chip <= t.shown) continue;
     wanted.push({
       priority: (chosen.has(p.id) ? 85 : 70) + (1 - fraction) * 10,
-      // Odin stands taller than a resident: his bar clears the hat.
-      draw: () => bar(shapes, foot.x, foot.y - (isOdin(p) ? odinHeight + 3 : 31), 14, 2.2, t),
+      draw: () => {
+        if (!isOdin(p)) return bar(shapes, foot.x, foot.y - 31, 14, 2.2, t);
+        const height = odinBar.height * k;
+        bar(shapes, foot.x, foot.y - odinHeight - odinBar.gap * k - height, odinBar.width * k, height, t, odinBar.edge * k,
+          fraction <= odinBar.low ? shapes.low : shapes.friend);
+      },
     });
   }
   if (smalls.length > crowdBars.most) smalls.sort((a, b) => a.gap - b.gap);

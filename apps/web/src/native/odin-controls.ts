@@ -7,7 +7,7 @@ import { sproutCount } from '../../../../packages/engine/src/sprouts';
 import { manaBar, pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
 import { project, point, unproject, distance, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
-import { steerOdin, walkOdin } from '../../../../packages/engine/src/odin-player';
+import { heldAtRim, rimNote, steerOdin, walkOdin } from '../../../../packages/engine/src/odin-player';
 import { noteOdinInput } from '../../../../packages/engine/src/odin-on-his-own';
 import {
   actInReach,
@@ -40,6 +40,8 @@ import { tooltip } from './game-combat-hud';
 import { siteNeedsTags } from './site-needs-tag';
 import { shownPosition } from './presented-motion';
 import { setBuildPage } from './game-hud';
+import { viewLean } from './view-lean';
+import { bounded, playArea } from '../../../../packages/engine/src/play-area';
 
 export const odinRules = {
   /** A pointer held this long, or dragged, leads Odin instead of sending him to one spot. */
@@ -125,6 +127,38 @@ export function clearOdinInput(town?: Town): void {
   town.odinPush = undefined;
   input.postAt = -1;
 }
+/**
+ * A level's cards stop the game: what a press asked of Odin is let go, but movement keys still held and a thumb still on
+ * the joystick stay held, so they steer him again the moment play goes on, as after any act.
+ */
+export function holdOdinInput(town?: Town): void {
+  if (!town) return;
+  const input = inputs.get(town);
+  if (!input) {
+    town.odinDirection = undefined;
+    return;
+  }
+  input.press = input.pressed = input.held = input.thumb = null;
+  input.holding = false;
+  input.postAt = -1;
+  if (!input.keys.size && !input.stick?.engaged) {
+    town.odinDirection = undefined;
+    town.odinPush = undefined;
+  }
+}
+/** While the cards stand: a movement key pressed or let go is still told, so a key held through them steers him after
+ * and one let go does not. True when the key was a movement key. */
+export function heldKeyEvent(app: GameCommandApp, event: AppEvent): boolean {
+  const input = inputOf(app.town),
+    raw = event.text.toLowerCase(),
+    key = event.code?.toLowerCase() || (/^[a-z]$/.test(raw) ? 'key' + raw : raw);
+  if (!movement.has(key)) return false;
+  if (event.type === 'KeyDown') input.keys.add(key);
+  else if (event.type === 'KeyUp') input.keys.delete(key);
+  else return false;
+  steerByKeys(app.town, input.keys);
+  return true;
+}
 const actTargets: Partial<Record<WorldObjectRef['kind'], ActTarget>> = {
   person: 'person',
   building: 'building',
@@ -203,7 +237,6 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
     return;
   }
   if (performAct(town, act)) app.cue(Cue.Order);
-  else if (act.kind === 'fell' || act.kind === 'mine') app.status = 'The stores have no room for more of this.';
 }
 type BuildMenuApp = Pick<GameAppState, 'town' | 'selected' | 'inventoryOpen' | 'globalCard'> & {
   selectTool(tool: Tool): void;
@@ -479,8 +512,12 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   if (app.touchPlacement && app.tool !== Tool.Select) return;
   // On touch in portrait the middle of the view stands between Odin and his buttons (`viewLead`).
   const p = project(odin.position.x, odin.position.y),
-    tx = p.x + viewLead(app) / app.camera.zoom,
-    ty = p.y - 32;
+    // Near the rim the view leans toward the land beyond it, above all over the World Tree.
+    lean = bounded(town)
+      ? viewLean(playArea(town.world), odin.position, { w: app.viewWidth / 2 / app.camera.zoom, h: app.viewHeight / 2 / app.camera.zoom })
+      : point(0, 0),
+    tx = p.x + viewLead(app) / app.camera.zoom + lean.x,
+    ty = p.y - 32 + lean.y;
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
   // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
   // camp, cut.
@@ -717,7 +754,13 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     s = arcSize(app);
   // Why the act is this one and not another ("Not enough mana"), a small line beside Odin; the act itself has no tag
   // (the user, 2026-11-30: "The UI like 'E Attack' that always showed until now seems unnecessary.").
-  if (act?.note && app.tool === Tool.Select) paperTag(app, at.x + 16, at.y - 22, act.note, 11);
+  // It stands on the side his arc does not (his left while the arc is at his right): the arc's rows, Act on touch and
+  // the share's words are where it would lie.
+  const line = app.tool !== Tool.Select ? '' : act?.note ? act.note : heldAtRim(town) ? rimNote : '';
+  if (line) {
+    const wide = app.context.textWidth(line, 11, true) + 16;
+    paperTag(app, side > 0 ? at.x - 16 - wide : at.x + 16, at.y - 22, line, 11);
+  }
   if (input.answer) paperTag(app, at.x + 16, at.y - 74, input.answer.text, 12);
   if (!open && !touch) {
     siteNeedsTags(app);

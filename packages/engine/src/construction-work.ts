@@ -21,7 +21,7 @@ import { deferAutomaticConstruction } from './automatic-work';
 import { isTreeBorn } from './sprout-rules';
 import { siteRingSpot } from './site-ring';
 import { isOdin, odinOf } from './odin-identity';
-import { handReach, fromPool, notePoolMove, odinAtHand, odinNearer, poolAmount } from './odin-pouch';
+import { fromPool, handReach, notePoolMove, odinAtHand, odinNearer, poolAmount, stowOdin } from './odin-pouch';
 import {
   drawFromPack,
   handoverReach,
@@ -257,6 +257,8 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
     if (!p.moving()) this.arrive(p);
     return true;
   };
+  // Odin's hands go into the stores, which take all and are his pouch: he builds out of them (`supplyConstruction`).
+  if (isOdin(p)) stowOdin(this as unknown as Town, p);
   if (p.carrying > 0) {
     // Raw inputs gathered for a refined material go straight to the depot the
     // workshop draws from. Anything else the site does not lack stays with the
@@ -392,7 +394,30 @@ function supplyConstruction(
       reuse.push({ id: -lane.id - 2, at: lane.workPoint() });
   nativeSort(reuse, (a, b) => distance(p.position, a.at) < distance(p.position, b.at));
   for (const source of reuse) if (go(Activity.FetchingMaterials, source.id, source.at)) return true;
-  // A neighbour who already carries it hands it over before anyone walks to storage.
+  // Before any store stands Odin is the stores' only door, and a crew in the thick of the horde never reached him
+  // (54 wood held while a campfire lacked one for a minute and a half): he hands it over wherever the builder stands,
+  // before anyone chases a mate on its way to put its one into him.
+  const odin = odinAtHand(town);
+  if (
+    odin &&
+    !isOdin(p) &&
+    !town.placed.some((b) => isStore(b.kind) && b.built() && b.health > 0 && sameFaction(b, p)) &&
+    town.grid.sharesLand(p.position, odin.position)
+  ) {
+    const taken = fromPool(town, wanted, Math.min(materials.missing(wanted) - coming(town, p, work, id, wanted), Math.max(1, packRoom(p, wanted))));
+    if (taken > 0) {
+      p.carrying = taken;
+      p.transfer = { taking: true, at: town.time, toward: { ...odin.position } };
+      notePoolMove(town, 'give', wanted, odin.position, taken, p.id);
+      if (go(Activity.DeliveringMaterials, id, at)) return true;
+    }
+  }
+  // A neighbour who already carries it hands it over before anyone walks to storage, one taker for each it holds: a
+  // crowd of builders chasing one tree child's one is a crowd not fetching from the stores.
+  const claimed = new Map<number, number>();
+  for (const other of town.folk)
+    if (other !== p && other.giver >= 0 && other.activity === Activity.FetchingMaterials)
+      claimed.set(other.giver, (claimed.get(other.giver) ?? 0) + 1);
   const givers = town.folk.filter(
     (other) =>
       other.id !== p.id &&
@@ -400,7 +425,7 @@ function supplyConstruction(
       other.health > 0 &&
       !other.inside &&
       other.activity !== Activity.Leaving &&
-      heldAmount(other, wanted) > 0 &&
+      heldAmount(other, wanted) > (claimed.get(other.id) ?? 0) &&
       distance(other.position, p.position) <= handoverSearch &&
       !needsOwnCargo(town, other, wanted),
   );
@@ -416,7 +441,6 @@ function supplyConstruction(
   nativeSort(sources, (a, b) => distance(p.position, a.center) < distance(p.position, b.center));
   // The stores hold it: from the nearer of Odin and a store. Odin nearer, it is fetched from him before anything is
   // gathered; a store nearer, the site's own trees and rocks come first, as before, then the store.
-  const odin = odinAtHand(town);
   if (odin && !isOdin(p) && poolAmount(town, wanted) > 0 && odinNearer(town, p, sources[0]?.door() ?? null)) {
     p.giver = odin.id;
     if (go(Activity.FetchingMaterials, -1, town.grid.nearestWalkable(odin.position))) return true;

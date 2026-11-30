@@ -20,6 +20,7 @@ import { hash01 } from '../../../../packages/engine/src/numeric';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { walkingObstacles } from '../../../../packages/engine/src/town-models';
 import { worldTreeFoot } from '../../../../packages/engine/src/world-tree-bough';
+import { rebuildGround } from '../../../../packages/engine/src/play-area';
 import type { Preview, PreviewWorld } from './application-contracts';
 
 const f = Math.fround;
@@ -71,7 +72,7 @@ function stageShowcase(town: Town): void {
   town.place(Structure.Campfire, hearth.center, hearth.angle);
   town.completeConstruction();
   // The ground the buildings now cover, as a tick would read it.
-  town.grid.rebuild(town.world, town.network, walkingObstacles(town.placed));
+  rebuildGround(town, walkingObstacles(town.placed));
   // A re-creation of the starting area, not the game: nothing of the thought is in it.
   town.beasts.length = 0;
   ++town.changes;

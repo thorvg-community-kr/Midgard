@@ -848,6 +848,9 @@ try {
     }), 'A save thumbnail can omit the interface and the next capture restores the same sharp HUD');
     assert.deepEqual(scriptRuntimeRequests, [], 'Starting the title and playing requires only the rendering runtime');
     await page.screenshot({ path: output + '/settings-landscape-ko.png', scale: 'css' });
+    // Save stands below the guide cards' row: scrolled to where it shows, as the Log is.
+    await page.evaluate(() => { shell.app.settingsScroll.offset = 600; });
+    await paint();
     await tap('settings/save');
     assert.ok(await page.evaluate(() => {
       const slots = shell.app.overlay.controls.filter(k => k.id.startsWith('settings/slot'));

@@ -43,8 +43,8 @@ function meadow(founders: number, wood: (x: number, y: number) => number = () =>
   town.tick(0);
   return town;
 }
-/** Everyone lays a road east from the camp: the game seconds it took, the tiles each of them walked, and how many
- * of those led back along the road (trips to deliver a load left out). */
+/** Everyone lays a road east from the camp: the game seconds it took, the tiles each of them walked and how many of
+ * those led back along the road (trips to deliver a load left out of both: the stores take all of it). */
 function lay(town: Town, tiles: number): { seconds: number; walked: number[]; back: number[] } {
   town.buildRoad([sharpAnchor(point(13.2, 20)), sharpAnchor(point(13.2 + tiles, 20))]);
   const road = town.roads().roads()[0],
@@ -56,8 +56,8 @@ function lay(town: Town, tiles: number): { seconds: number; walked: number[]; ba
   for (let step = 0; step < 9000; ++step) {
     town.advance(0.1);
     folk.forEach((p, k) => {
-      walked[k] += Math.hypot(p.position.x - last[k].x, p.position.y - last[k].y);
       const delivering = p.activity === Activity.Hauling || (p.activity === Activity.DeliveringMaterials && p.carrying > 0);
+      if (!delivering) walked[k] += Math.hypot(p.position.x - last[k].x, p.position.y - last[k].y);
       if (!delivering && p.position.x < last[k].x) back[k] += last[k].x - p.position.x;
       last[k] = { ...p.position };
     });

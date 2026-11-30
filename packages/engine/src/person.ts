@@ -42,6 +42,10 @@ export interface Hit { serial: bigint; from: Point; to: Point; damage: number; o
 export interface Expedition { dungeon: number; members: number[]; /** Floor of the world beyond the gate the party will enter. */ floor: number; }
 export class Person {
   static readonly maximumLevel = 100;
+  /** Odin levels every few seconds through the whole game (the user, 2026-11-30), so his own limit is far off. */
+  static readonly odinMaximumLevel = 9999;
+  /** The highest level this one can reach. */
+  levelCap(): number { return this.race === Race.God ? Person.odinMaximumLevel : Person.maximumLevel; }
   inventory: (ItemStack | null)[] = Array.from({ length: backpackSize }, () => null);
   equipment = emptyEquipment();
   craftItem: string | null = null;
@@ -147,7 +151,7 @@ export class Person {
   }
   gainExperience(points: number, includeDowned = false): number {
     const downedSurvivor = includeDowned && this.downedAt >= 0 && this.health > -0.5;
-    if (points <= 0 || (this.health <= 0 && !downedSurvivor) || this.level >= Person.maximumLevel) return 0;
+    if (points <= 0 || (this.health <= 0 && !downedSurvivor) || this.level >= this.levelCap()) return 0;
     // The tree-born are flat: they have no levels.
     if (this.race === Race.TreeBorn) return 0;
     this.experience += points;
@@ -156,18 +160,18 @@ export class Person {
   /** Takes every level the experience held reaches (also a save's Odin from before his quicker curve); the count. */
   settleLevel(): number {
     let gained = 0, remaining = this.experience;
-    while (this.level < Person.maximumLevel && remaining >= this.experienceToNextLevel()) {
+    while (this.level < this.levelCap() && remaining >= this.experienceToNextLevel()) {
       remaining -= this.experienceToNextLevel();
       this.level++;
       gained++;
       if (this.health > 0) this.health = Math.min(1, f32(this.health + f32(.2)));
     }
-    this.experience = this.level === Person.maximumLevel ? 0 : remaining; return gained;
+    this.experience = this.level === this.levelCap() ? 0 : remaining; return gained;
   }
   /** The experience of `count` levels from `start` on this one's own curve. */
   experienceForLevels(start: number, count: number): number {
     let total = 0;
-    for (let level = start; level < Math.min(start + count, Person.maximumLevel); ++level)
+    for (let level = start; level < Math.min(start + count, this.levelCap()); ++level)
       total += this.race === Race.God ? odinLevelNeed(level) : experienceForLevel(level);
     return total;
   }
@@ -181,11 +185,14 @@ export function experienceForLevel(level: number): number {
   return level >= Person.maximumLevel ? 0 : 40 + 30 * n + 3 * n * n;
 }
 /**
- * Odin's experience curve. Each first construction in the founding sequence fills the remaining experience.
+ * Odin's experience curve: a level every 15 to 20 seconds all game (the user, 2026-11-30: "A level-up interval of about
+ * 15 to 20 seconds would be good."). Every raider felled by his people teaches him about a point; the kills a minute rise
+ * steeply over the first ten minutes and flatten once the stream is at its full flow, and the curve rises and flattens
+ * with them, from 10 toward 175. Each first construction in the founding sequence fills the remaining experience.
  */
 export function odinExperienceForLevel(level: number): number {
   const n = level - 1;
-  return level >= Person.maximumLevel ? 0 : 8 + 8 * n + n * n;
+  return level >= Person.odinMaximumLevel ? 0 : 10 + Math.round(165 * (1 - Math.exp(-n / 30)));
 }
 /** What Odin's next level asks for in play: his curve divided by the settings' level pace, never below one point. */
 export function odinLevelNeed(level: number): number {

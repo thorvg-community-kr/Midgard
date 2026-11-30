@@ -183,7 +183,8 @@ async function install(seed) {
         p.raiders = 240;
       } else {
         p.settlement();
-        const at = p.fight(name === 'fight360' ? 360 : 240);
+        // fight<N>: any number of raiders (fight240, fight300, fight360...).
+        const at = p.fight(+(/^fight(\d+)$/.exec(name)?.[1] ?? 240));
         p.children(160, at, 0.6, 5);
         band.setShare(t, 1);
       }

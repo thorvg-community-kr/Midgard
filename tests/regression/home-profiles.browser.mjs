@@ -151,7 +151,8 @@ try {
         const gates = town.map().dungeons();
         let gate = gates.findIndex((site, i) => sealable(site) && i > 0);
         if (gate < 0) gate = gates.findIndex(sealable);
-        gates[gate].discovered = true;
+        // No hostile place stands in a game any more (they are retired); a stand-in town may still have one.
+        if (gate >= 0) gates[gate].discovered = true;
         const focus = project(origin.x, origin.y);
         game.camera = new Camera(focus.x, focus.y, 2.2);
         canvas.add(game.worldScene()).add(game.hudScene());

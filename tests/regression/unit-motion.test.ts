@@ -42,6 +42,10 @@ function shore(count: number, weapon: string): { town: Town; odin: Person; units
 describe('units move without jitter', () => {
   it('keeps a crowd following Odin on a straight walk moving on at an even pace, never stopping or stepping back', () => {
     const { town, odin, units } = shore(12, 'wooden-sword');
+    // From the play area's landward side, so that the walk ends before its rim; the crowd comes along.
+    const from = town.grid.nearestWalkable(point(town.world.camp().x - 5, town.world.camp().y + 2));
+    for (const p of units) p.position = point(p.position.x + from.x - odin.position.x, p.position.y + from.y - odin.position.y);
+    odin.position = from;
     // Open grass the whole way (a wood and a crag lie ahead on the shore), so that only the steering is measured.
     for (let y = Math.floor(odin.position.y) - 4; y < odin.position.y + 6; ++y)
       for (let x = Math.floor(odin.position.x) - 4; x < odin.position.x + 18; ++x)

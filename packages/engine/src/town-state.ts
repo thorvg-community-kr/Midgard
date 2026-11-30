@@ -21,6 +21,7 @@ import { ThorVisit } from './thor-visit';
 import { Band } from './odin-band-state';
 import { BehaviourState } from './behaviour-state';
 import { OdinGait } from './odin-pace';
+import { Pollution } from './pollution';
 const indexes = new WeakMap<readonly unknown[], { size: number; at: Map<number, number> }>();
 /**
  * Finds by id through an index of the list. The lists are replaced, cut and spliced all over the engine, so the
@@ -48,6 +49,8 @@ export class TownState {
   odinDirection?: Point;
   /** How far a touch joystick is pushed, 0 to 1: Odin walks that share of his pace. Transient, never saved. */
   odinPush?: number;
+  /** When the player last sent Odin past the rim of the play area and he did not go (`town.time`). Transient. */
+  odinAtRim = -Infinity;
   /** The fighters who follow Odin or stand where he posted them. Not saved: a load rebuilds it from who holds. */
   band = new Band();
   /** The behaviour of tree children and Odin between ticks: states, loads on the ground, Odin's own acts. Not saved. */
@@ -85,7 +88,18 @@ export class TownState {
   thor = new ThorVisit();
   static readonly secondsPerDay = 300; static readonly daysPerMonth = 5; static readonly maxRoadLength = 24; static readonly maxBridgeSpan = 7; static readonly roadHalfWidth = f32(.3); static readonly maxFieldAcres = 48; static readonly farmReach = 6; static readonly joinReach = f32(.8); static readonly campReach = 12; static readonly paidWorkSeconds = f32(300 * f32(.12)); static readonly maxRaiders = 128;
   /** Shown behind the title, playing itself; the guide and the game's windows stay quiet. Not saved. */ titleShowcase = false; /** The Combat Simulator's field: the fight it was set up with and nothing more (no stream of raids). Not saved. */ combatField = false; /** Daylight a save's title preview stays at, so Continue reveals the sky already on screen. */ titleSky: { year: number; day: number } | null = null; /** Whom the title's camera follows. */ titleBuilder = -1;
-  network = new RoadNetwork(); placed: Building[] = []; farmland: Field[] = []; folk: Person[] = []; grid = new WalkGrid(); sky: Sky;
+  network = new RoadNetwork(); placed: Building[] = []; farmland: Field[] = []; folk: Person[] = []; sky: Sky;
+  /**
+   * The ground of Odin's side. In a game the player is in it is fenced to the play area (`play-area.ts`), and its
+   * `open` twin is all the land, where the creatures of the thought walk.
+   */
+  home = new WalkGrid();
+  /** Where the creatures of the thought have browned the play area's ground (`pollution.ts`). Not saved. */
+  pollution = new Pollution();
+  /** True while the creatures stir: whoever asks for `grid` then means the open land. Not saved. */
+  afield = false;
+  /** The ground that is walked: the play area for Odin's side, all the land for the creatures while they stir. */
+  get grid(): WalkGrid { return this.afield ? this.home.open ?? this.home : this.home; }
   /** Only damaged or breached dungeons need a record. */
   sieges: (DungeonSiege | null)[] = [];
   open: Uint8Array; depth: number[] = []; beasts: Monster[] = []; animals: Monster[] = []; animalCalls: AnimalCall[] = []; nextAnimalCall = 0n; wildlifeDay = -1;

@@ -41,23 +41,6 @@ describe('processing and dedicated stores', () => {
     expect(stock.clone().subtract(new Resources(0, 0, 0, 0, 0, 0, 2, 1)).planks).toBe(1);
     expect(stock.covers(new Resources(0, 0, 0, 0, 0, 0, 4))).toBe(false);
   });
-  it('only increases the matching storage capacity and preserves over-capacity old stock', () => {
-    const town = fixture(),
-      base = town.capacity();
-    facility(town, Structure.WoodStore);
-    expect(town.capacity().wood).toBe(base.wood + 240);
-    expect(town.capacity().planks).toBe(base.planks + 240);
-    expect(town.capacity().stone).toBe(base.stone);
-    facility(town, Structure.Granary);
-    expect(town.capacity().food).toBe(base.food + 240);
-    expect(town.capacity().water).toBe(base.water);
-    facility(town, Structure.StoneStore);
-    expect(town.capacity().stone).toBe(base.stone + 240);
-    expect(town.capacity().cutStone).toBe(base.cutStone + 240);
-    town.stock().planks = town.capacity().planks + 10;
-    town.store(new Resources(0, 0, 0, 0, 0, 0, 4), town.camp()!.id);
-    expect(town.stock().planks).toBe(town.capacity().planks + 10);
-  });
   it('converts raw supplies through actual work and never duplicates missing inputs', () => {
     const town = fixture(),
       mill = facility(town, Structure.Sawmill),
@@ -77,19 +60,6 @@ describe('processing and dedicated stores', () => {
     expect(town.stock().cutStone).toBe(1);
     expect(town.dailyOutput(mill).planks).toBe(0);
     expect(structureSpec(Structure.Sawmill).product).toBe(Product.Planks);
-  });
-  it('does not consume inputs or bank unbounded work while output storage is full', () => {
-    const town = fixture(),
-      mill = facility(town, Structure.Sawmill);
-    town.stock().wood = 4;
-    town.stock().planks = town.capacity().planks;
-    town.processProduction(mill, 3000);
-    expect(town.stock().wood).toBe(4);
-    town.stock().planks--;
-    town.processProduction(mill, 0.1);
-    expect(town.stock().wood).toBe(4);
-    town.processProduction(mill, 24);
-    expect(town.stock().wood).toBe(2);
   });
   for (const rawStock of [0, 2])
     it(`finishes a building through the processing chain from ${rawStock} stored logs`, () => {

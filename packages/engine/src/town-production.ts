@@ -16,11 +16,8 @@ export function processProduction(this: Town, place: Building, dt: number): void
   const recipe = processingRecipe(place.kind);
   if (!recipe || !place.built() || dt <= 0 || !Number.isFinite(dt)) return;
   const village = this.settlementOf(place),
-    stock = this.stock(village),
-    room = this.capacity(village);
-  const possible = () =>
-    resourceAmount(stock, recipe.input) >= 2 &&
-    resourceAmount(stock, recipe.output) < resourceAmount(room, recipe.output);
+    stock = this.stock(village);
+  const possible = () => resourceAmount(stock, recipe.input) >= 2;
   if (!possible()) {
     // Waiting for deliveries cannot bank hours of free future production.
     place.productionProgress = 0;

@@ -10,6 +10,7 @@ import { Structure } from '../../packages/engine/src/building-catalog';
 import { giveBirthGear } from '../../packages/engine/src/sprout-gear';
 import { Building } from '../../packages/engine/src/town-models';
 import { greenAt } from '../../packages/engine/src/home-leash';
+import { playArea } from '../../packages/engine/src/play-area';
 import type { Town } from '../../packages/engine/src/town';
 
 // The user, 2026-11-30: "Those who do not follow Odin: when they get far from their own home, make them come back
@@ -38,18 +39,26 @@ function shore(count: number, housed = true) {
   noteOdinInput(town);
   return { town, centre, home, units };
 }
-/** The first walkable ground going inland from the middle of the green that is wholly out of the green, and the last green before it. */
+/**
+ * Going out by the south pass from the middle of the green: the first ground wholly out of the green, in the land
+ * beyond the play area, and the last green before it.
+ */
 function edgeInland(town: Town, from: Point): { out: Point; last: Point } {
+  const gate = playArea(town.world).entries[1].gate,
+    open = town.home.open ?? town.grid;
   let last = from;
-  for (let step = 1; step < 40; ++step) {
-    const at = town.grid.nearestWalkable(point(from.x + step * 0.7071, from.y + step * 0.7071));
+  for (let step = 1; step < 90; ++step) {
+    const t = (step / 60) * 1.2,
+      at = point(from.x + (gate.x - from.x) * t, from.y + (gate.y - from.y) * t);
+    if (!open.walkable(at)) continue;
     if (greenAt(town, at) <= 0 && distance(at, from) > 6) return { out: at, last };
     if (greenAt(town, at) >= 0.32) last = at;
   }
-  throw new Error('no wild ground inland');
+  throw new Error('no wild ground beyond the pass');
 }
 function raider(town: Town, at: Point, prey: Building | null, health: number): Monster {
-  const m = new Monster(town.nextMonster++, 0, town.grid.nearestWalkable(at));
+  // A raider stands on the open land, beyond the play area too.
+  const m = new Monster(town.nextMonster++, 0, (town.home.open ?? town.grid).nearestWalkable(at));
   m.raider = true;
   m.prey = prey?.id ?? -1;
   m.health = m.vigor = health;

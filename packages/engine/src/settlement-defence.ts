@@ -16,7 +16,7 @@ import type { Town } from './town';
 import type { TownState } from './town-state';
 import { keepWork } from './after-fight';
 import { baseWorker } from './worker-strikes';
-import { reachFor } from './home-leash';
+import { defendsAt, reachFor } from './home-leash';
 
 export const defenceRules = {
   /** Tiles from a tree child at the base within which a place struck calls it to defend. */
@@ -98,14 +98,15 @@ export function stepDefence(town: Town, p: Person): boolean {
     return false;
   }
   const picture = pictureOf(town),
-    // Nothing beyond the green round its home is defended (`home-leash.ts`).
-    roam = reachFor(town, p);
+    // Nothing beyond the green is gone after, and only a place struck near its own home is its to defend (`home-leash.ts`).
+    roam = reachFor(town, p),
+    own = defendsAt(town, p);
   let defence = all.get(p.id);
   if (!defence) {
     let best: Attack | null = null,
       gap = defenceRules.answer;
     for (const attack of picture.attacks) {
-      if (roam && !roam(attack.at)) continue;
+      if ((roam && !roam(attack.at)) || (own && !own(attack.at))) continue;
       const d = distance(attack.at, p.position);
       if (d <= gap) [best, gap] = [attack, d];
     }
@@ -113,7 +114,8 @@ export function stepDefence(town: Town, p: Person): boolean {
     defence = { key: best.key, at: best.at, quietSince: -Infinity };
     all.set(p.id, defence);
   }
-  const attack = picture.attacks.find((a) => a.key === defence!.key);
+  // A place struck off its own ground is left to the band: the defence goes no farther than the green round its home.
+  const attack = picture.attacks.find((a) => a.key === defence!.key && (!roam || roam(a.at)));
   if (attack) defence.at = { ...attack.at };
   // Its attackers, else any foe on the place's ground: the nearest is fought.
   const foes = attack?.foes.filter((m) => m.health > 0 && (!roam || roam(m.position))) ?? [],

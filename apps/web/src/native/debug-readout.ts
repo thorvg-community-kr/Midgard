@@ -17,7 +17,7 @@ export function debugReadout(app: GameHudApp): void {
     odin = odinOf(town),
     lines = [
       `Enemies afield ${outlook.afield}`,
-      `Next group ${outlook.nextSize}`,
+      `Flow ${outlook.flow} a minute`,
       !invasionDials().stream ? 'Stream off' : outlook.wait === undefined ? 'No place open' : `Sets out in ${Math.ceil(outlook.wait)} s`,
       `Stream minute ${Math.floor(outlook.minutes)}`,
       ...(odin ? [`Odin level ${odin.level}`, `Mana ${odinMana(town)} / ${manaMost(town)}`] : []),

@@ -11,7 +11,8 @@ function meadow() {
   const town = newOdinTown(5),
     camp = town.world.camp(),
     open = (at: Point) => {
-      for (let dy = -7; dy <= 7; ++dy)
+      // The walks go along x; the play area's fenced ground has no fifteen tiles open every way.
+      for (let dy = -4; dy <= 4; ++dy)
         for (let dx = -7; dx <= 7; ++dx) {
           const q = point(at.x + dx, at.y + dy);
           if (!town.grid.walkable(q) || !town.grid.clear(at, q, Infinity, true)) return false;

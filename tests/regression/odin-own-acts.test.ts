@@ -16,12 +16,9 @@ import { setInvasionDials, resetInvasionDials } from '../../packages/engine/src/
 import { Town } from '../../packages/engine/src/town';
 import { treePosition } from '../../packages/engine/src/world-map';
 import { afterEach, beforeEach } from 'vitest';
-import { gateCenter } from '../../packages/engine/src/gate-progression';
-import { dungeonStatus } from '../../packages/engine/src/dungeon-siege';
 import { reachOf } from '../../packages/engine/src/town-monsters';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { postBand, setShare } from '../../packages/engine/src/odin-band';
-import { Footprint } from '../../packages/engine/src/geometry';
 
 beforeEach(() => setInvasionDials({ stream: false }));
 afterEach(() => resetInvasionDials());
@@ -211,81 +208,5 @@ describe('Odin on his own: one order, worked from where he stands', () => {
     step(town, 20);
     expect(road.built).toBeGreaterThan(0.3);
     expect(distance(odin.position, at)).toBeGreaterThan(1);
-  });
-});
-
-/** A walkable spot whose gap to the first place's stones is `gap`, on open ground. */
-function byStones(town: Town, gap: number): Point {
-  const site = town.world.dungeons()[0];
-  site.discovered = true;
-  const wall = new Footprint(gateCenter(site), 1);
-  for (let turn = 0; turn < 64; ++turn) {
-    const a = (turn / 64) * Math.PI * 2;
-    for (let r = 0.5; r < 9; r += 0.05) {
-      const at = point(wall.center.x + Math.cos(a) * r, wall.center.y + Math.sin(a) * r);
-      if (Math.abs(distance(wall.closestPoint(at), at) - gap) > 0.03) continue;
-      if (town.grid.walkable(at) && distance(town.grid.nearestWalkable(at), at) < 1e-6 && town.grid.clear(at, wall.closestPoint(at), Infinity, true)) {
-        town.reveal(at.x, at.y, 8);
-        return at;
-      }
-      break;
-    }
-  }
-  throw new Error('no ground by the stones');
-}
-/** Counts every blow on a structure by whom, as the ticks go: the town keeps only recent blows. */
-function stoneCounter(town: Town): { tick: () => void; of: (id: number) => number } {
-  const seen = new Map<bigint, number>();
-  return {
-    tick: () => {
-      for (const b of town.blows) if (b.creature === -1) seen.set(b.serial, b.person);
-    },
-    of: (id) => [...seen.values()].filter((p) => p === id).length,
-  };
-}
-
-describe('a hostile place left be', () => {
-  // The user, 2026-11-30: "Make dungeons attacked automatically too."
-  it('Odin strikes its stones within his reach without a step, and his followers go for them', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    odin.purse = 1000;
-    odin.position = byStones(town, reachOf(odin) * 0.6);
-    const at = { ...odin.position };
-    for (const dx of [0.5, -0.5]) makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(at.x + dx, at.y + 0.5)));
-    const followers = town.folk.filter(isSprout);
-    setShare(town, 1);
-    const health = dungeonStatus(town, 0).health;
-    noteOdinInput(town);
-    let far = 0;
-    const blows = stoneCounter(town);
-    step(town, 6, () => {
-      far = Math.max(far, distance(odin.position, at));
-      blows.tick();
-    });
-    expect(far).toBe(0);
-    expect(blows.of(odin.id)).toBeGreaterThan(0);
-    for (const p of followers) expect(blows.of(p.id)).toBeGreaterThan(0);
-    expect(dungeonStatus(town, 0).health).toBeLessThan(health);
-  });
-  it('a posted line strikes its stones only within reach', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    odin.position = byStones(town, 6);
-    const near = byStones(town, 0.3),
-      off = byStones(town, 3);
-    for (const at of [near, off]) makeSprout(town, TreeSpecies.GreenFir, at);
-    const [striker, watcher] = town.folk.filter(isSprout);
-    setShare(town, 1);
-    step(town, 1);
-    expect(postBand(town)).toBe(2);
-    striker.position = { ...near };
-    watcher.position = { ...off };
-    town.orderHold([striker.id, watcher.id]);
-    const blows = stoneCounter(town);
-    step(town, 5, blows.tick);
-    expect(blows.of(striker.id)).toBeGreaterThan(0);
-    expect(blows.of(watcher.id)).toBe(0);
-    expect(distance(watcher.position, off)).toBeLessThan(0.05);
   });
 });

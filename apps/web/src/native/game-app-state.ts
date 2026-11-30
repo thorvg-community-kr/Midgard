@@ -162,7 +162,10 @@ export class GameAppState {
     if (value <= 0) this.noticeFeed = [];
     else if (this.noticeFeed.length) this.noticeFeed.at(-1)!.until = value;
   }
-  sagaDismissed = false;
+  /** What the sheet that ends a run asked for: a new game or the title. The scene takes it and clears it. */
+  runRequest: '' | 'again' | 'title' = '';
+  /** When the sheet that ends a run first saw Odin fallen, on the interface clock; -1 while he stands. */
+  fallenAt = -1;
   /** Build-menu unlocks: the town last read, tools already announced, tools marked new, new tools on the open page. */
   unlockTown: Town | null = null;
   unlockKnown = new Set<Tool>();

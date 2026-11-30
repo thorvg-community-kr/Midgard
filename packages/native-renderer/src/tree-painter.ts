@@ -1,7 +1,7 @@
 import { palette } from '../../content/src/midgard-palette';
 import { landRenewal } from '../../engine/src/purified-land';
 import { TreeSpecies, livingLand, treeSpecies } from '../../engine/src/sprouts';
-import { shoreLife } from './founding-ground';
+import { groveLife } from '../../engine/src/shore-life';
 import { project, add, lerp, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { treePosition, type WorldMap } from '../../engine/src/world-map';
@@ -36,7 +36,7 @@ export function treeAt(map: WorldMap, x: number, y: number, index: number): Tree
       variant: hash01(seed, x, y, 55 + index),
     };
   const renewal = landRenewal(map.purifiedLand, tree.foot.x, tree.foot.y),
-    settled = shoreLife(map.camp(), tree.foot.x, tree.foot.y),
+    settled = groveLife(map.camp(), tree.foot.x, tree.foot.y),
     life = Math.max(settled, renewal),
     // What a tree looks like is what it gives: the engine tells its species.
     species = (tree.species = treeSpecies(map, x, y, index));

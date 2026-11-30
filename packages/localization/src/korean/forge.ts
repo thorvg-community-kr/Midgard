@@ -94,7 +94,6 @@ export const forgePhrases: Phrases = {
   "{0} in store": "창고에 {0}개",
   "{0} made {1} for the village stores": "{0} 정착민이 {1} 제작을 마치고 마을 창고에 넣었습니다",
   "{0} worn": "{0} 착용",
-  "The village stores are full": "마을 창고가 가득 찼습니다",
   "Iron vein": "철 광맥",
   "Exposed ribs": "드러난 갈비뼈",
   "Cinder vein": "잿불 광맥",

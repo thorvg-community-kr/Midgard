@@ -12,7 +12,8 @@ import { point, project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { findRealmArea, inArea, type RealmArea } from '../../engine/src/realm-layout';
 import { DungeonKind, Terrain } from '../../engine/src/world-types';
-import { gateSealed, sealable } from '../../engine/src/gate-seals';
+import { sealable } from '../../engine/src/gate-seals';
+import { inPlay } from '../../engine/src/play-area';
 import { boughGrowth, worldTreeFoot } from '../../engine/src/world-tree-bough';
 import type { WorldMap } from '../../engine/src/world-map';
 import type { TownState } from '../../engine/src/town-state';
@@ -264,10 +265,12 @@ function boxCoversLand(box: Rect, land: (x: number, y: number) => boolean): bool
   });
 }
 
-/** What a piece's sprays wear: bare before the first tree child, green after, gold once its own place is purified. */
+/**
+ * What a piece's sprays wear: gold where it lies in the play area, the living shore that is defended, and green
+ * round the rest of the continent. They count nothing and never change (`boughGrowth`).
+ */
 export function wreathLeaf(town: TownState, piece: WreathPiece): WreathLeaf {
-  if (piece.gate >= 0 && gateSealed(town, piece.gate)) return 'gold';
-  return boughGrowth(town).leaf ? 'green' : 'bare';
+  return inPlay(town.world, piece.at) ? 'gold' : 'green';
 }
 
 /**

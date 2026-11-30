@@ -2,21 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { Season } from '../../packages/engine/src/town-models';
 import { AnimalKind } from '../../packages/engine/src/person';
-import { Saga, sagaState, sealFloors, sealProgress } from '../../packages/engine/src/gate-seals';
-import { newOdinTown } from '../../packages/engine/src/odin-player';
-
-describe('saga end states', () => {
-  it('is won when every gate is sealed', () => {
-    const town = newOdinTown(5);
-    expect(sagaState(town)).toBe(Saga.Playing);
-    town.depth = town.map().dungeons().map(() => sealFloors);
-    expect(sealProgress(town).sealed).toBe(sealProgress(town).total);
-    expect(sealProgress(town).total).toBeGreaterThan(0);
-    expect(sagaState(town)).toBe(Saga.Victory);
-  });
-});
-
-
 
 describe('winter scarcity', () => {
   it('stocks fewer animals in winter and restocks one of each kind a day', () => {

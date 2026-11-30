@@ -155,7 +155,6 @@ export interface StructureSpec {
   needAmount: number;
   upgradeCost: Resources;
   beds: number;
-  storage: number;
 }
 const specs: StructureSpec[] = rows.map((row) => ({
   ...row,

@@ -15,6 +15,7 @@ import type { TextBounds } from './world-sprites';
 import type { OdinDoll } from './odin-figure';
 import type { Tinted } from './terrain-painter';
 import type { TileRegion } from './render-types';
+import type { WorldMap } from '../../engine/src/world-map';
 import type { WorldTree } from './world-tree';
 import type { WreathArt } from './world-wreath';
 import type { VolcanoLight } from './volcano-painter';
@@ -40,6 +41,7 @@ export interface Visual {
   frame: number;
 }
 import type { SproutSprite } from './world-sprouts';
+import type { PollutionPicture } from './world-pollution';
 export interface Sprite {
   paint: SceneNode;
   row: number;
@@ -135,6 +137,9 @@ export class WorldRendererState {
   root = new SceneNode();
   world = new SceneNode();
   ground = isoLayer();
+  /** The play area's ground the creatures have browned, over the ground and its flowers and under all that lies on it (`world-pollution.ts`). */
+  pollution = isoLayer();
+  pollutionPicture: PollutionPicture | null = null;
   /** Surface details that disappear under each strip of freshly tilled soil. */
   groundCover = new SceneNode();
   farmland = isoLayer();
@@ -143,6 +148,12 @@ export class WorldRendererState {
    */
   mist = isoLayer();
   roads = isoLayer();
+  /** The land beyond the play area, dim under the thought, over all that lies on the ground (`land-beyond.ts`). */
+  beyond = isoLayer();
+  /** The starting point whose play area dims the land beyond it, in a game with bounds; null where nothing dims. */
+  beyondCamp: Point | null = null;
+  /** What stands takes the dim of the ground under its foot from this map. */
+  beyondMap: Pick<WorldMap, 'value'> | null = null;
   /** What stands casts its shadow here: on the ground and the water, under every figure and trunk. */
   shadows = new SceneNode();
   castShadows = shadowState(this.shadows);
@@ -305,9 +316,11 @@ export class WorldRendererState {
     for (const layer of [
       this.ground,
       this.groundCover,
+      this.pollution,
       this.farmland,
       this.ornaments,
       this.roads,
+      this.beyond,
       this.shadows,
       this.fireShadows,
       this.prints,

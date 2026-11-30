@@ -1,5 +1,6 @@
 import { contactReach } from './monster-engagement';
 import { noteStruck } from './worker-strikes';
+import { placeOn } from './place-order';
 import { TownState } from './town-state';
 import type { CampEconomy } from './camp-economy';
 import { Person, Monster, AnimalKind, Activity } from './person';
@@ -70,7 +71,7 @@ export function populateWildlife(this: WildlifeTown): void {
     !inArea(this.realmArea, p) &&
     this.world.regionAt(p) === Region.Middle &&
     this.grid.walkable(p) &&
-    this.world.cell(p)!.dungeon < 0 &&
+    placeOn(this.world.dungeons(), this.world.cell(p)!) < 0 &&
     distance(p, clearing) >= 4;
   let wildCount = this.animals.filter(animal => animal.pen < 0 && animal.health > 0).length;
   for (let kind = 0; kind < animalKindCount; ++kind) {

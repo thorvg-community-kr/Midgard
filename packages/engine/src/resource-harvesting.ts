@@ -1,6 +1,7 @@
 import { odinOf } from './odin-identity';
 import { approachBasalt, roadWorkSpot } from './person-navigation';
 import { reachFor } from './home-leash';
+import { bounded, inBounds, playArea } from './play-area';
 import { isOdin } from './odin-identity';
 import { ownStand } from './odin-on-his-own';
 import { digsRoads } from './equipment';
@@ -14,19 +15,16 @@ import { f32 as f } from './numeric';
 import { treePosition } from './world-map';
 import * as mining from './mining';
 import { canHarvest, harvestProduct, minedProduct, supplies } from './harvest-material';
-import { inArea } from './realm-layout';
 import { acceptsCargo, processingRecipe } from './town-production';
 import { packFull, stowCargo } from './carried-resources';
-import { odinNearer, poolRoom, walkToOdin } from './odin-pouch';
+import { odinNearer, walkToOdin } from './odin-pouch';
 import type { Town } from './town';
 import { itemSpec } from './equipment';
 import { isTreeBorn } from './sprout-rules';
-import { storageRoom, resourceAmount } from './construction-materials';
 export interface HarvestTown extends TownState {
   settlementAt(p: Point): number;
   settlementOf(b: Building | Person): number;
   stock(id?: number): Resources;
-  capacity(id?: number): Resources;
   walkTo(p: Person, at: Point): boolean;
   arrive(p: Person): void;
   cargoStorage(at: Point, kind?: Product): Building | null;
@@ -36,10 +34,7 @@ export interface HarvestTown extends TownState {
   constructionRoad(id: number): number;
 }
 export function cargoStorage(this: HarvestTown, from: Point, kind = Product.None): Building | null {
-  const village = this.settlementAt(from),
-    stock = this.stock(village),
-    room = this.capacity(village);
-  if (kind !== Product.None && storageRoom(room, stock, kind) === 0) return null;
+  const village = this.settlementAt(from);
   const pooled = !!odinOf(this);
   const depots = this.placed.filter(
     (b) =>
@@ -85,7 +80,7 @@ function depotSpot(town: HarvestTown, depot: Building, p: Person): Point {
 export function haulCargo(this: HarvestTown, p: Person): boolean {
   const product = cargoProduct(p),
     depot = this.cargoStorage(p.position, product);
-  if (isTreeBorn(p) && p.carrying > 0 && poolRoom(this as unknown as Town, product) > 0 && odinNearer(this as unknown as Town, p, depot?.door() ?? null))
+  if (isTreeBorn(p) && p.carrying > 0 && odinNearer(this as unknown as Town, p, depot?.door() ?? null))
     return walkToOdin(this as unknown as Town, p);
   if (!depot || !this.walkTo(p, depotSpot(this, depot, p))) return false;
   p.activity = Activity.Hauling;
@@ -124,7 +119,7 @@ export function resourceNearby(this: HarvestTown, around: Point, reach: number, 
         minedProduct(kind)
           ? mining.position(x, y)
           : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
-      if (distance(around, foot) <= reach && this.world.revealed(foot)) return true;
+      if (distance(around, foot) <= reach && this.world.revealed(foot) && inBounds(this, foot)) return true;
     }
   return false;
 }
@@ -138,14 +133,15 @@ export function startHarvest(
   // A tree child with its one is full: it takes it home before it gathers more.
   if (p.carrying || !canHarvest(p, kind) || (isTreeBorn(p) && packFull(p))) return false;
   const products = kind === Product.None ? [Product.Wood, Product.Stone] : [kind];
+  // Nothing beyond the play area is worked (`inBounds` below): a search over the whole map for a site's stone, by every
+  // builder at every decision, looks only at the play area's box.
+  const box = bounded(this as unknown as TownState) ? playArea(this.world).box : null;
   const candidates: { gap: number; cell: number; product: Product }[] = [],
-    x0 = Math.max(0, Math.floor(f(around.x - reach))),
-    x1 = Math.min(this.world.width() - 1, Math.ceil(f(around.x + reach))),
-    y0 = Math.max(0, Math.floor(f(around.y - reach))),
-    y1 = Math.min(this.world.height() - 1, Math.ceil(f(around.y + reach))),
-    village = this.settlementAt(around),
-    room = this.capacity(village),
-    treasury = this.stock(village);
+    x0 = Math.max(box?.left ?? 0, Math.floor(f(around.x - reach))),
+    x1 = Math.min(box ? box.right - 1 : this.world.width() - 1, Math.ceil(f(around.x + reach))),
+    y0 = Math.max(box?.top ?? 0, Math.floor(f(around.y - reach))),
+    y1 = Math.min(box ? box.bottom - 1 : this.world.height() - 1, Math.ceil(f(around.y + reach))),
+    village = this.settlementAt(around);
   // Idle hands gather for the buildings that use the bones. A direct mining order works from the first day.
   if (kind === Product.None && this.placed.some(b => (b.kind === Structure.Weaponsmith || b.kind === Structure.Shrine) &&
       b.built() && b.faction === p.faction && this.settlementOf(b) === village)) products.push(Product.Bones);
@@ -157,19 +153,12 @@ export function startHarvest(
     for (let x = x0; x <= x1; ++x) {
       const cell = y * this.world.width() + x;
       for (const product of products) {
-        const stone = minedProduct(product),
-          construction = p.task === Activity.Building || p.task === Activity.Roadwork;
-        if (
-          village >= 0 &&
-          !construction &&
-          resourceAmount(room, product) - resourceAmount(treasury, product) < 3
-        )
-          continue;
+        const stone = minedProduct(product);
         if (!supplies(this.world, x, y, product)) continue;
         const foot = stone
           ? mining.position(x, y)
           : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
-        if (distance(foot, around) <= reach && this.world.revealed(foot) && (!roam || roam(foot)))
+        if (distance(foot, around) <= reach && this.world.revealed(foot) && (!roam || roam(foot)) && inBounds(this, foot))
           candidates.push({ gap: distance(p.position, foot), cell, product });
       }
     }
@@ -181,8 +170,6 @@ export function harvest(this: HarvestTown, p: Person, cell: number, kind: Produc
   if (cell < 0 || cell >= this.world.width() * this.world.height()) return false;
   const x = cell % this.world.width(),
     y = Math.trunc(cell / this.world.width()),
-    village = this.settlementAt(point(x + 0.5, y + 0.5)),
-    treasury = this.stock(village),
     stone = minedProduct(kind),
     foundation = !stone && this.storageFoundation(p),
     construction = p.task === Activity.Building || p.task === Activity.Roadwork,
@@ -191,12 +178,10 @@ export function harvest(this: HarvestTown, p: Person, cell: number, kind: Produc
     stockpile =
       foundation &&
       (!p.carrying || p.carriedProduct === Product.Wood) &&
-      (!this.cargoStorage(p.position) || treasury.wood >= this.capacity(village).wood),
-    room = this.capacity(village),
-    full = !inArea(this.realmArea, point(x, y)) && resourceAmount(treasury, product) >= resourceAmount(room, product);
+      !this.cargoStorage(p.position);
   const basalt = stone && cell === this.world.basaltCell;
   if (!canHarvest(p, product, basalt)) return false;
-  if ((p.carrying && !stockpile) || (isTreeBorn(p) && packFull(p)) || (village >= 0 && !construction && !foundation && !clearing && full))
+  if ((p.carrying && !stockpile) || (isTreeBorn(p) && packFull(p)))
     return false;
   if (
     (stone ? !mining.deposit(this.world, x, y) : !this.world.at(x, y).trees) ||
@@ -209,7 +194,8 @@ export function harvest(this: HarvestTown, p: Person, cell: number, kind: Produc
   )
     return false;
   const foot = stone ? mining.position(x, y) : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
-  if (!this.world.revealed(foot)) return false;
+  // Nothing in the land beyond the play area is worked (`play-area.ts`).
+  if (!this.world.revealed(foot) || !inBounds(this, foot)) return false;
   // Odin on his own works it from where he stands when it lies within his reach (`ownStand`).
   const stand = isOdin(p) ? ownStand(this, p, stone ? 'mine' : 'fell', distance(p.position, foot)) : null;
   if (stand) {

@@ -113,7 +113,8 @@ describe('after a fight at the base', () => {
       back = (home ?? town.placed[1]).door();
     expect(ownHome(town, p)).toBe(home);
     fellingTree(town, p);
-    const foe = raider(town, point(p.position.x + 0.8, p.position.y), seat, 0.2);
+    // On its side toward the shore: its stand lies at the play area's rim, with nothing walkable beyond it.
+    const foe = raider(town, point(p.position.x - 0.8, p.position.y), seat, 0.2);
     expect(until(town, () => p.activity === Activity.Fighting, 10)).toBe(true);
     // Its whole stand is gone while it fights.
     const width = town.world.width(),

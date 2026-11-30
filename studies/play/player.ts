@@ -1,7 +1,7 @@
 // A player plays a tree-born game from a new game the way the quests lead: Odin walks to trees and gives them life,
-// builds a tent, fire, road, yard and store, takes each level's choice, raises the share and raises a
-// watchtower, takes the band to the first place and purifies it. Only what the player has: Odin's walk, Act, the build
-// tools within his reach, a station's rows, the share, F and G, and his three skills. Every minute it logs the state.
+// builds a tent, fire, road, yard and store, takes each level's choice, raises the share, digs stone and raises
+// watchtowers, and holds the shore: hurt, he goes to the fire and mends. Only what the player has: Odin's walk, Act,
+// the build tools within his reach, the share and F. Every minute it logs the state.
 // `startPlay` is the player; `play.ts` runs it headless on seeds, `screens.browser.mjs` in the real app.
 import { Product, Structure, structureSpec } from '../../packages/engine/src/building-catalog';
 import { Activity, type Person } from '../../packages/engine/src/person';
@@ -13,14 +13,13 @@ import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { isSprout, sproutCount, sproutRoom, sproutRoomLeft, canGiveLife, sproutsByDuty } from '../../packages/engine/src/sprouts';
 import { heldGear } from '../../packages/engine/src/sprout-gear';
 import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
-import { bandAttack, inStakeReach, postBand, rallyBand, setShare } from '../../packages/engine/src/odin-band';
+import { inStakeReach, rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
-import { gateCenter, gateOrder } from '../../packages/engine/src/gate-progression';
-import { gateSealed, sealProgress } from '../../packages/engine/src/gate-seals';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { settlementMight } from '../../packages/engine/src/town-monsters';
 import { enemyAfield } from '../../packages/engine/src/town-encounters';
+import { inPlay } from '../../packages/engine/src/play-area';
 import { Building } from '../../packages/engine/src/town-models';
 import type { Town } from '../../packages/engine/src/town';
 import { dispatchWork, queueWork, type GameCommandApp } from '../../apps/web/src/native/game-commands';
@@ -46,6 +45,8 @@ interface Tally {
   groups: string[];
   /** The home's lowest health over the whole game, in percent. */
   homeLowest: number;
+  /** Times Odin stood trapped in a finished building and the study set him free. */
+  trapped: number;
 }
 interface Milestones {
   [name: string]: number;
@@ -66,16 +67,16 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const odin = odinOf(town)!,
     map = town.world,
     width = map.width();
-  const tally: Tally = { packs: 0, inPacks: 0, waves: 0, inWaves: 0, lost: 0, made: 0, warnings: [], waveAt: [], odinDown: 0, groups: [], homeLowest: 100 };
+  const tally: Tally = { packs: 0, inPacks: 0, waves: 0, inWaves: 0, lost: 0, made: 0, warnings: [], waveAt: [], odinDown: 0, groups: [], homeLowest: 100, trapped: 0 };
   const marks: Milestones = {},
     begun = town.time;
   const mark = (name: string) => {
     if (!(name in marks)) marks[name] = +((town.time - begun) / 60).toFixed(1);
   };
   const sendPack = town.sendPack.bind(town);
-  town.sendPack = (gate: number) => {
+  town.sendPack = (gate: number, gap?: number, least?: number) => {
     const before = town.beasts.length,
-      n = sendPack(gate);
+      n = sendPack(gate, gap, least);
     if (n) {
       ++tally.packs;
       tally.inPacks += n;
@@ -91,7 +92,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     town.placed.filter((b) => b.kind === kind && isPlayerBuilding(b) && (!built || b.built()));
   const home = () => town.placed.find(b => isPlayerBuilding(b) && b.built() && [Structure.Tent, Structure.Cottage, Structure.Townhouse, Structure.Manor].includes(b.kind));
   const homeAt = () => home()?.center ?? map.camp();
-  /** The nearest tree Odin can give life, near `from`, on ground someone has seen. */
+  /** The nearest tree Odin can give life now, near `from`, on ground someone has seen. */
   const nearestTree = (from: Point, reach = 45): number => {
     let best = -1,
       gap = Infinity;
@@ -101,7 +102,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         if (!trees) continue;
         const cell = y * width + x,
           foot = treePosition(map, x, y, trees - 1);
-        if (!map.revealed(foot) || town.folk.some((p) => p.tree === cell)) continue;
+        // A tree on polluted ground or beyond the rim gives nothing: the next one that can is taken.
+        if (!map.revealed(foot) || town.folk.some((p) => p.tree === cell) || !canGiveLife(town, cell) || !inPlay(map, foot)) continue;
         const g = distance(from, foot);
         if (g < gap && town.grid.sharesLand(odin.position, town.grid.nearestWalkable(foot))) [gap, best] = [g, cell];
       }
@@ -116,9 +118,10 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   function* walk(at: Point, near = 1.2, most = 90): Generator<void> {
     const goal = town.grid.nearestWalkable(at),
       until = town.time + most;
-    walkOdin(town, goal);
+    // A spot he cannot walk to is given up at once: sent again every tick, he would stand there taking no act of his own.
+    if (!walkOdin(town, goal)) return;
     while (town.time < until && distance(odin.position, goal) > near) {
-      if (!odin.moving() && !odin.ordered && odin.downedAt < 0) walkOdin(town, goal);
+      if (!odin.moving() && !odin.ordered && odin.downedAt < 0 && !walkOdin(town, goal)) return;
       yield;
     }
   }
@@ -137,8 +140,11 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         const at = point(near.x + r * Math.cos((a * Math.PI) / 12 + r), near.y + r * Math.sin((a * Math.PI) / 12 + r));
         const { spot, check } = town.buildingSite(kind, at, 0);
         if (!check.ok) continue;
-        const door = new Building(0, kind, spot.center, spot.angle, 0).door(),
+        const shape = new Building(0, kind, spot.center, spot.angle, 0),
+          door = shape.door(),
           base = home();
+        // Never over where Odin stands: a building raised round him leaves him on ground nobody can walk.
+        if (shape.footprint().contains(odin.position, 1)) continue;
         if (base && !town.grid.path(base.door(), door).length) continue;
         return spot.center;
       }
@@ -148,8 +154,9 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     if (!buildingUnlock(town, kind).available) return null;
     const at = plot(kind, near, from);
     if (!at) return null;
-    if (!inStakeReach(town, at, structureSpec(kind).size)) yield* walk(at, 3);
+    if (!inStakeReach(town, at, structureSpec(kind).size)) yield* walk(at, structureSpec(kind).size + 2);
     const { spot, check } = town.buildingSite(kind, at, 0);
+    if (new Building(0, kind, spot.center, spot.angle, 0).footprint().contains(odin.position, 1)) return null;
     if (!check.ok || !inStakeReach(town, spot.center, structureSpec(kind).size) || !town.place(kind, spot.center, spot.angle)) return null;
     const site = town.placed.at(-1)!;
     app.queueWork(Activity.Building, site.id);
@@ -181,8 +188,6 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       mark('chose ' + cards[pick]);
     }
   };
-  const warned = () => tally.warnings.some((w) => town.time - w.at < 90);
-  const firstGate = () => gateOrder(town).find((g) => !gateSealed(town, g)) ?? -1;
 
   /** Between quests the player keeps the trees giving while there is room, near the home. */
   function* keepGiving(seconds: number): Generator<void> {
@@ -194,7 +199,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   }
   /** Room fills: another tent, if there is none waiting. */
   function* moreRoom(): Generator<void> {
-    if (sproutRoomLeft(town) > 1 || own(Structure.Tent, false).some((b) => !b.built())) return;
+    // A player stakes homes ahead of the room they need: two tents may rise at once, the next staked with eight places left.
+    if (sproutRoomLeft(town) > 8 || own(Structure.Tent, false).filter((b) => !b.built()).length >= 2) return;
     if (own(Structure.Cottage, false).some((b) => !b.built())) return;
     yield* stake(Structure.Tent, homeAt(), 5);
   }
@@ -212,7 +218,12 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     yield* until(Structure.Tent, () => !home());
     yield* until(Structure.Campfire, () => !own(Structure.Campfire).length);
     yield* road();
-    while (!town.network.list.some(r => r.built >= 1)) yield* keepGiving(3);
+    // A stroke refused (polluted ground by the door) is tried again, and room keeps growing meanwhile.
+    while (!town.network.list.some(r => r.built >= 1)) {
+      if (!town.network.list.length) yield* road();
+      yield* moreRoom();
+      yield* keepGiving(3);
+    }
     yield* until(Structure.Lumberyard, () => !own(Structure.Lumberyard).length);
     yield* until(Structure.Storehouse, () => !own(Structure.Storehouse).length);
     yield* moreRoom();
@@ -220,48 +231,33 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       stepTo(0.5);
       mark('share 50%');
     }
-    // Room and the tower while the band grows to six.
-    if (!lazy) yield* until(Structure.Watchtower, () => quest() === 'Build a watchtower');
-    // The march: the band of six to the cave, home again when a wave is warned.
+    // The defence: room, a quarry for stone and towers, the trees kept giving, and Odin kept alive. There is nowhere
+    // to march: the horde comes to the shore. Hurt, he goes to the fire and mends before he comes back.
     for (;;) {
-      yield* moreRoom();
-      if (sealProgress(town).sealed >= 1) break;
-      const gate = firstGate();
-      if (gate < 0) break;
-      if (sproutsByDuty(town).follow < 6 || (!lazy && (warned() || town.climate().night > 0.3))) {
-        // At home: keep giving, and stand by the home when a wave is near.
-        if (distance(odin.position, homeAt()) > 6) {
-          rallyBand(town);
-          yield* walk(homeAt(), 3);
-        }
-        if (sproutsByDuty(town).follow < 6 && sproutRoomLeft(town) === 0) stepTo(lazy ? 0.5 : 0.75);
-        yield* keepGiving(4);
+      if (odin.health < 0.5 && own(Structure.Campfire).length) {
+        const fire = own(Structure.Campfire)[0];
+        mark('first retreat to the fire');
+        rallyBand(town);
+        yield* walk(fire.center, 1.5, 40);
+        const until = town.time + 30;
+        while (town.time < until && odin.health < 0.9 && odin.downedAt < 0) yield;
         continue;
       }
-      const site = map.dungeons()[gate],
-        mouth = gateCenter(site);
-      mark('set out for the cave');
-      rallyBand(town);
-      yield* walk(point(mouth.x, mouth.y + 4), 3, 160);
-      // Strike the place with the band.
-      const until = town.time + 200;
-      bandAttack(town, 'dungeon', gate);
-      while (town.time < until && !gateSealed(town, gate)) {
-        if (!odin.ordered && odin.downedAt < 0 && town.sieges[gate]?.health !== 0) bandAttack(town, 'dungeon', gate);
-        if (odin.downedAt >= 0) break;
-        if (sproutsByDuty(town).follow < 3) break;
-        yield* idle(1);
-      }
-      if (gateSealed(town, gate)) mark('first place purified');
-      rallyBand(town);
-      yield* walk(homeAt(), 3, 160);
-    }
-    // After the first place: the quests of every branch that ask for a building, room and trees, the band at home.
-    for (;;) {
       yield* moreRoom();
+      if (!lazy) {
+        // Stone first, then a tower for every twenty tree children, while there is stone for it.
+        if (!own(Structure.Quarry, false).length) yield* stake(Structure.Quarry, homeAt(), 5);
+        const towers = own(Structure.Watchtower, false).length;
+        if (towers < 1 + Math.floor(sproutCount(town) / 20) && town.stock().stone >= 8 && town.stock().wood >= 18)
+          yield* stake(Structure.Watchtower, homeAt(), 4);
+      }
       for (const branch of [GoalBranch.Core, GoalBranch.Trade, GoalBranch.Arms]) {
         const goal = everyGoal()[currentGoal(town, branch)];
         if (goal?.kind === GoalKind.Building && !own(goal.building, false).some((b) => !b.built())) yield* stake(goal.building, homeAt(), 6);
+      }
+      if (distance(odin.position, homeAt()) > 8) {
+        rallyBand(town);
+        yield* walk(homeAt(), 3, 60);
       }
       yield* keepGiving(6);
     }
@@ -301,7 +297,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     nextLog = 0,
     homeLow = 1,
     nearHigh = 0;
-  let wasDown = false;
+  let wasDown = false,
+    trappedSince = -1;
   let t = 0;
   // Quiet spells: stretches with no enemy on its way or fighting (`enemyAfield`), from a minute into the game (play3).
   const quiet = { since: -1, longest: 0, longestAt: 0, total: 0, over30: 0 };
@@ -329,12 +326,15 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     living = now;
     // Milestones.
     if (home()) mark('tent');
+    if (own(Structure.Campfire).length) mark('campfire');
+    if (town.network.list.some((r) => r.built >= 1)) mark('road');
+    if (own(Structure.Lumberyard).length) mark('lumberyard');
+    if (own(Structure.Quarry).length) mark('quarry');
+    if (own(Structure.Storehouse).length) mark('storehouse');
     if (own(Structure.Watchtower).length) mark('watchtower');
     if (tally.packs) mark('first pack');
     if (tally.waves) mark('first night wave');
     if (tally.warnings.length) mark('first warning');
-    if (town.told.includes('odin-band-at-cave')) mark('band at the cave');
-    if (sealProgress(town).sealed) mark('first place purified');
     if (living.size) mark('first tree child');
     const out = town.beasts.some(enemyAfield);
     if (out) mark('first raider');
@@ -355,6 +355,20 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       nearHigh = 0;
       nextLog += 60;
     }
+    // A building finished round Odin while he built it leaves him on ground nobody can walk, and nothing in the game
+    // frees him (a quarry on seed 42 at 5:40): the study sets him on the nearest open ground and counts it.
+    // So does a ring of buildings staked round the spot where he stands (seed 42 at 6:20): asked every five seconds.
+    const base = t % 50 ? null : home(),
+      penned = !!base && distance(odin.position, base.door()) > 1.5 && !town.grid.path(odin.position, base.door()).length;
+    if (!odin.inside && odin.downedAt < 0 && (penned || !town.grid.walkable(odin.position))) {
+      if (trappedSince < 0) trappedSince = town.time;
+      else if (penned || town.time - trappedSince > 1) {
+        odin.position = town.grid.nearestWalkable(penned ? base!.door() : odin.position);
+        odin.path = [];
+        ++tally.trapped;
+        trappedSince = -1;
+      }
+    } else trappedSince = -1;
     run.next();
     return true;
   };

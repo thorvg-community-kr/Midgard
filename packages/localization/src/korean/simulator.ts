@@ -14,6 +14,8 @@ export const simulatorPhrases: Phrases = {
   'Two raiders': '습격자 둘',
   'Three raiders': '습격자 셋',
   'A group of five': '다섯의 무리',
+  'The first minute': '첫 일 분',
+  'The tenth minute': '십 분째',
   'The nearest place': '가장 가까운 곳',
   'Its guardian': '그곳의 수호자',
   '160 against 250': '160 대 250',

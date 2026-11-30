@@ -14,8 +14,6 @@ export const guidePhrases: Phrases = {
   '{0} joins the settlement': '새 정착민: {0}',
   '{0} used {1}': '{0}: {1} 사용',
   '{0} learned {1}': '{0}: {1} 습득',
-  'Gather exposed ribs or hunt for bones. The smithy makes bone weapons and shields.':
-    '땅에 드러난 갈비뼈를 캐거나 사냥해서 뼈를 모으세요. 대장간에서 뼈 무기와 방패를 만들 수 있습니다.',
   'A newcomer from the altar': '제단에서 온 새 정착민',
   'A monster': '몬스터',
   'A resident is down': '정착민이 쓰러졌습니다',

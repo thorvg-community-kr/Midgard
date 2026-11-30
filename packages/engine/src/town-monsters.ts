@@ -10,14 +10,15 @@ import { Building } from './town-models';
 import { Structure, Resources, isSeat, structureSpec } from './building-catalog';
 import { Dungeon, DungeonKind, impassable } from './world-types';
 import { WorldMap } from './world-map';
-import { Point, point, add, sub, rotated, distance, normalized } from './geometry';
-import { f32 as f, lround } from './numeric';
+import { Point, point, add, sub, scale, rotated, distance, normalized } from './geometry';
+import { f32 as f, hash01, lround } from './numeric';
 import { animalSpec, huntsWildlife } from './wildlife';
 import { withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
 import { aimGroup, planRaiderApproach } from './monster-navigation';
-import { besieged, campTier, gameMinutes, groupRanks, groupSize, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
-import { firstRaidSent, gateActive, gateCenter, raidableBuilding } from './gate-progression';
+import { bounded } from './play-area';
+import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
+import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
@@ -32,7 +33,7 @@ import { gainExperience } from './level-up';
 import { manaFromKill } from './odin-mana';
 import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } from './nearby-units';
 import { isSprout } from './sprouts';
-import { noticeRules, personNotice, personNoticeMost } from './fight-reach';
+import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight-reach';
 import { crowdedBy, standToFight } from './fighter-ring';
 import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
@@ -131,35 +132,61 @@ export function settlementMight(town: TownState & { power(p: Person): number }):
   }
   return might;
 }
-/** How many the stream's next group would bring, by the clock, the settlement's might and the places open now. */
-export function nextGroupSize(town: TownState & { power(p: Person): number }): number {
-  const open = town.world.dungeons().reduce((count, _, place) => count + Number(gateActive(town, place)), 0);
-  return groupSize(gameMinutes(town), settlementMight(town), open, town.climate().night > 0.5, town.days);
+/** Raiders a minute out of the open place `gate` now: its flow by the clock, the settlement's might and its swell. */
+export function placeFlow(town: TownState & { power(p: Person): number }, gate: number): number {
+  const minutes = gameMinutes(town);
+  return flowRate(minutes, settlementMight(town), town.climate().night > 0.5, town.days) *
+    flowSwell(town.world.seed(), gate, minutes);
 }
 /**
- * One group of the besieged game's stream sets out from an open place, unannounced: it is seen coming. The ramp follows
- * the game's saved clock (`gameMinutes`), so it carries across a save.
+ * One group of the besieged game's stream sets out from an open place, unannounced: it is seen coming. Its size is the
+ * place's flow over `gap` seconds, at least `least`. The flow follows the game's saved clock (`gameMinutes`), so it
+ * carries across a save.
  */
-export function sendPack(this: CombatTown, gate: number): number {
+export function sendPack(this: CombatTown, gate: number, gap = groupGap(this.days, 0.5, gameMinutes(this)), least = 1): number {
   if (!gateActive(this, gate)) return 0;
-  const sent = sendRanks(this, gate, groupRanks(nextGroupSize(this)).slice(0, raidRoom(this)));
+  const seed = this.world.seed(),
+    count = this.raidCount,
+    size = Math.max(least, groupSize(placeFlow(this, gate), gap, hash01(seed, count, gate, 0x6a3))),
+    ranks = groupRanks(size, gameMinutes(this), (i) => hash01(seed, count, i, 0x7b1));
+  const sent = sendRanks(this, gate, ranks.slice(0, raidRoom(this)));
   ++this.raidCount;
   firstRaidSent(this, gate);
   return sent.length;
 }
-/** Raiders of the stream's make, of these ranks, out of the mouth of `gate`: a group as `sendPack` sends it. */
+/**
+ * Raiders of the stream's make, of these ranks: a group as `sendPack` sends it. In a game the player is in they come
+ * out of the land beyond one of the play area's entries (`streamMuster`), and walk all the land (`town.afield`).
+ */
 export function sendRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[]): Monster[] {
+  const was = town.afield;
+  town.afield = true;
+  try {
+    return musterRanks(town, gate, ranks);
+  } finally {
+    town.afield = was;
+  }
+}
+function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[]): Monster[] {
   if (!besieged(town) && !town.placed.some(b => raidableBuilding(town, b))) return [];
-  const entrance = town.grid.nearestWalkable(monsterEntrance(town.world.dungeons()[gate]));
+  // The group gathers behind its mouth, farther out, so that none of it stands nearer the play area than the mouth.
+  const spread = 0.48 * Math.sqrt(Math.max(0, ranks.length - 1)),
+    muster = streamMuster(town, gate, town.raidCount, spread), mouth = town.grid.nearestWalkable(muster.at),
+    behind = muster.back && add(mouth, scale(muster.back, spread)),
+    entrance = behind && town.grid.walkable(behind) && town.grid.clear(mouth, behind, Infinity, true) ? behind : mouth,
+    bite = muster.lair === gate ? 1 : kindBite(town.world, muster.lair);
   const group = ranks.map((rank, i) => {
     const slot = add(entrance, rotated(point(0.48 * Math.sqrt(i), 0), i * 2.39996)),
       at = town.grid.walkable(slot) && town.grid.clear(entrance, slot, Infinity, true) ? slot : entrance;
-    const beast = new Monster(town.nextMonster++, gate, at);
+    const beast = new Monster(town.nextMonster++, muster.lair, at);
     beast.raider = true;
     beast.home = { ...at };
     beast.prey = -1;
     beast.health = siegeRaids.health;
-    beast.strength = siegeRaids.strength * (rank === MonsterRank.Swarmer ? raidMuster.swarmBite : 1);
+    beast.strength = siegeRaids.strength * (rank === MonsterRank.Swarmer ? raidMuster.swarmBite : 1) * bite;
+    // It climbs out of the ground of the land beyond: where a wider screen than the widest views shows its mouth
+    // (`playAreaRules.sight`), it is seen rising there in the family's look, never popping into view.
+    if (bounded(town)) beast.bornAt = town.time;
     rankMonster(beast, rank);
     town.beasts.push(beast);
     return beast;
@@ -169,6 +196,14 @@ export function sendRanks(town: CombatTown, gate: number, ranks: readonly Monste
   const routes = new Map<number, Point[]>();
   for (const beast of group) planRaiderApproach(town, beast, routes);
   return group;
+}
+/**
+ * A raider of another kind than the land beyond's first bites so that it takes as much a second as the first kind
+ * does: each kind keeps its own pace and the rhythm of its blows, and the stream's weight stays the horde's.
+ */
+function kindBite(map: WorldMap, lair: number): number {
+  const own = lairBreed(map, { lair }), first = lairBreed(map, { lair: beyond });
+  return (first.bite / first.pause) * (own.pause / own.bite);
 }
 /** Whom each monster struck last, so its blows on one mark keep one side. */
 const lastMark = new WeakMap<Monster, number>();
@@ -287,10 +322,10 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
     lround(f(lairBreed(this.world, foe).health * weight));
   // Nightly raids keep training the army between dungeon tiers. Opening scouts always teach the base amount.
   const lesson = foe.raider && foe.level > 1 ? foe.level + sealProgress(this).sealed * dungeonLevelsPerTier : foe.level;
-  // The tree-born have no levels: what one of them kills near Odin teaches Odin, and nobody else is asked.
+  // The tree-born have no levels: what one of them kills, anywhere, teaches Odin, and nobody else is asked.
   if (by.race === Race.TreeBorn) {
     const odin = odinOf(this);
-    if (odin && odinLearnsFrom(odin, by, foe.position)) {
+    if (odin && odin.health > 0) {
       const level = Math.min(lesson, odin.level + dungeonLevelsPerTier, Person.maximumLevel - 1);
       this.rewardExperience(odin, level > 1 ? Math.max(ordinary, Math.round(experienceForLevel(level) * weight / 40)) : ordinary);
     }
@@ -543,14 +578,14 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   const notice = personNoticeMost(p);
   // Only who stands near is asked: the one already being fought, else the nearest threat.
   // A tree child at the base goes after nothing beyond the green round its home (`home-leash.ts`), but strikes back at
-  // what it can reach from where it stands.
+  // what it can reach from where it stands, and at one that strikes it wherever that one stands.
   const roam = reachFor(this as unknown as TownState, p);
   // A worker at the base takes up only the monster that struck it, lately (`worker-strikes.ts`).
   const striker = baseWorker(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
   const threatens = (m: Monster, gap: number, engaged = false): boolean =>
     (striker === null || m.id === striker) &&
     gap <= personNotice(p, m, engaged) && (m.raider || m.angry || gap < 2.5) && this.world.revealed(m.position) &&
-    (!roam || roam(m.position) || gap <= reachOf(p) + noticeRules.margin);
+    (!roam || roam(m.position) || gap <= reachOf(p) + noticeRules.margin || strikingAt(m) === p);
   const dungeon = targetedDungeon(p);
   if (dungeon >= 0) {
     // A follower who went for the stones of itself leaves them for any foe it recognises.
@@ -593,7 +628,7 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
     else foe = chosen ? this.creatureTarget(p.taskSite) : null;
   }
   if (!foe && !person && p.hunting) foe = this.creatureTarget(p.foe);
-  if (foe && roam && !roam(foe.position) && foe.id !== striker) foe = null;
+  if (foe && roam && !roam(foe.position) && foe.id !== striker && strikingAt(foe) !== p) foe = null;
   if (foe && striker !== null && foe.id !== striker) foe = null;
   if (foe && (foe.health <= 0 || foe.insideLair)) foe = null;
   if (person && (person.health <= 0 || person.id === p.id || person.activity === Activity.Leaving)) person = null;
@@ -651,20 +686,12 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
     if (person!.health <= 0) this.strikeDown(person!, 'Killed by ' + p.name, person!.name + ' was killed');
   }
 }
+/** A tool's monster, set down at `at`: one of the kind the land beyond sends (`beyond`), at the day's level. */
 export function releaseMonster(this: CombatTown, at: Point): void {
-  let lair = -1;
-  for (let d = 0; d < this.world.dungeons().length; ++d)
-    if (
-      gateActive(this, d) &&
-      (lair < 0 ||
-        distance(lairOf(this.world.dungeons()[d]), at) < distance(lairOf(this.world.dungeons()[lair]), at))
-    )
-      lair = d;
-  if (lair < 0) return;
-  const beast = new Monster(this.nextMonster++, lair, this.grid.nearestWalkable(at));
-  const site = this.world.dungeons()[lair];
-  beast.level = siegeMonsterLevel(this.days, distance(lairOf(site), this.world.camp()));
-  beast.health = f(breedOf(site.kind).health * (1 + 0.18 * (beast.level - 1)));
+  const site: Dungeon | undefined = this.world.dungeons()[beyond];
+  const beast = new Monster(this.nextMonster++, beyond, this.grid.nearestWalkable(at));
+  beast.level = siegeMonsterLevel(this.days, distance(beast.position, this.world.camp()));
+  beast.health = f(breedOf(site?.kind ?? DungeonKind.Ruin).health * (1 + 0.18 * (beast.level - 1)));
   beast.strength = f(1 + 0.08 * (beast.level - 1));
   beast.home = { ...beast.position };
   rankMonster(beast, MonsterRank.Grunt);
@@ -675,9 +702,26 @@ export function hurtGuest(this: CombatTown, p: Person, killed: boolean): void {
   this.changeRenown(this.settlementOf(p), killed ? -8 : f(-0.4));
   if (killed) this.notify('A guest was killed');
 }
+/** Each road's box, grown by the reach at which a monster tears at it; found once a tick for a whole horde. */
+const roadBoxes = new WeakMap<TownState, { time: number; boxes: number[] }>();
+function nearRoad(town: TownState, at: Point, margin: number): boolean {
+  let known = roadBoxes.get(town);
+  if (known?.time !== town.time) {
+    const boxes: number[] = [];
+    for (const road of town.network.list) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const q of road.line) [x0, y0, x1, y1] = [Math.min(x0, q.x), Math.min(y0, q.y), Math.max(x1, q.x), Math.max(y1, q.y)];
+      boxes.push(x0 - margin, y0 - margin, x1 + margin, y1 + margin);
+    }
+    roadBoxes.set(town, (known = { time: town.time, boxes }));
+  }
+  const b = known.boxes;
+  for (let i = 0; i < b.length; i += 4) if (at.x >= b[i] && at.y >= b[i + 1] && at.x <= b[i + 2] && at.y <= b[i + 3]) return true;
+  return false;
+}
 export function wreck(this: CombatTown, beast: Monster, dt: number): void {
   const breed = lairBreed(this.world, beast),
-    match = this.network.distance(beast.position),
+    match = nearRoad(this, beast.position, 0.6) ? this.network.distance(beast.position) : { distance: Infinity, id: undefined },
     lane = match.id ?? -1;
   if (match.distance < f(0.6) && lane >= 0) {
     const road = this.network.road(lane);

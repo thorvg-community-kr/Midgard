@@ -60,13 +60,6 @@ describe('the combat simulator', () => {
     expect(first.gearRows().reduce((n, row) => n + row.kills, 0)).toBe(3);
   });
 
-  it('begins a hostile place at its collapse with the guardian and its last wave', () => {
-    const setup = presetSetup('guardian'), town = createCombatTown(setup);
-    expect(town.monsters()).toHaveLength(0);
-    for (let tick = 0; tick < 90 && !town.monsters().length; ++tick) town.advance(1 / 60, 1 / 60);
-    expect(town.monsters().filter((m) => m.rank === MonsterRank.Guardian)).toHaveLength(1);
-    expect(town.monsters()).toHaveLength(39);
-  });
 
   it('maps an old scenario name to the nearest preset', () => {
     expect(presetOf('duel').id).toBe('first-one');

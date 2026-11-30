@@ -81,6 +81,14 @@ export function createNativeServices(
       }
       return 0;
     },
+    runOver: (path) => {
+      try {
+        const meta: unknown = JSON.parse(files.readSync(path + '.meta', 4096));
+        return typeof meta === 'object' && meta !== null && 'over' in meta && meta.over === true;
+      } catch {
+        return false;
+      }
+    },
     captureSave: (path, worldOnly) => {
       const host = frame?.();
       let shot = '';

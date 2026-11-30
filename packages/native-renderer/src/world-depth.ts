@@ -7,6 +7,7 @@ import { structureSpec } from '../../engine/src/building-catalog';
 import { SceneNode, type PaintNode, type Rgb, type Shade } from './paint';
 import type { WorldRendererState } from './world-renderer-state';
 import { mistRules, mistTones, type MistField } from './mist-bands';
+import { beyondShade, beyondStep } from './land-beyond';
 import { Rect } from '../../native-ui/src/types';
 import { batchScenery } from './scenery-batches';
 import { batchSprouts, SproutBatch } from './sprout-batches';
@@ -37,6 +38,9 @@ interface DepthItem {
   veil?: number;
   bank?: number;
   sunk?: number;
+  /** The starting point the dim of the land beyond was told from, and its steps under the foot. */
+  beyondOf?: Point | null;
+  beyond?: number;
 }
 const depthItems = new WeakMap<PaintNode, DepthItem>();
 
@@ -328,6 +332,26 @@ function standInMist(s: WorldRendererState, item: DepthItem, mist: MistField): v
   );
 
 }
+/**
+ * What stands on the land beyond the play area is as dim as the ground under its foot (`land-beyond.ts`), told once
+ * for each place it is registered at; a landmark by the foot of it nearest the play area.
+ */
+function standBeyond(s: WorldRendererState, item: DepthItem): void {
+  const paint = item.paint;
+  if (!(paint instanceof SceneNode)) return;
+  if (item.beyondOf !== s.beyondCamp) {
+    item.beyondOf = s.beyondCamp;
+    item.beyond = 0;
+    if (s.beyondCamp && s.beyondMap) {
+      const { left, right } = item.baseline,
+        feet = [unproject((left.x + right.x) / 2, (left.y + right.y) / 2)];
+      if (item.key.startsWith('landmark:')) feet.push(unproject(left.x, left.y), unproject(right.x, right.y));
+      item.beyond = Math.min(...feet.map((foot) => beyondStep(s.beyondMap!, s.beyondCamp!, foot)));
+    }
+  }
+  const shade = beyondShade(item.beyond ?? 0);
+  if (paint.shade !== shade) paint.shaded(shade);
+}
 function shadeItem(item: DepthItem, veil: number, bank: number, sunk = 0): void {
   const paint = item.paint;
   if (!(paint instanceof SceneNode)) {
@@ -418,10 +442,13 @@ export function sortWorldObjects(s: WorldRendererState): void {
     if (mist && category !== 3) {
       if (item.mistAt !== s.mistTick) standInMist(s, item, mist);
       if (item.hidden) return;
-    } else if (item.veil || item.bank || item.hidden) {
-      item.hidden = false;
-      item.mistAt = undefined;
-      shadeItem(item, 0, 0);
+    } else {
+      if (item.veil || item.bank || item.hidden) {
+        item.hidden = false;
+        item.mistAt = undefined;
+        shadeItem(item, 0, 0);
+      }
+      standBeyond(s, item);
     }
     entries.push(item);
   };

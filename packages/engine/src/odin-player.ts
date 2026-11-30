@@ -1,4 +1,6 @@
 import { refuge } from './own-home';
+import { inBounds } from './play-area';
+import { keepToPlayArea } from './play-area-settling';
 import { gatherOldStores } from './odin-pouch';
 import { Town } from './town';
 import { WorldMap } from './world-map';
@@ -9,7 +11,6 @@ import { appearanceOf } from './person-look';
 import { addInventory } from './equipment';
 import { distance, normalized, point, type Point } from './geometry';
 import { canControl } from './faction';
-import { sproutRules } from './sprout-rules';
 import { screenPace } from './screen-pace';
 import { becomeTreeBorn } from './tree-born-conversion';
 import { actOnHisOwn, keepOdinOwnAct, noteOdinInput, trackOdin } from './odin-on-his-own';
@@ -20,6 +21,8 @@ export { odinOf } from './odin-identity';
 export function newOdinTown(seed: number): Town {
   const town = new Town(WorldMap.generate(seed, 176, 176, true), 176);
   placeOdin(town, town.world.camp());
+  // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).
+  keepToPlayArea(town);
   town.unfounded = true;
   return town;
 }
@@ -58,6 +61,7 @@ export function ensureOdin(town: Town): Person | null {
   const odin = odinOf(town) ?? placeOdin(town, refuge(town, town.world.camp())?.threshold() ?? town.world.camp());
   gatherOldStores(town);
   becomeTreeBorn(town);
+  keepToPlayArea(town);
   // A save from before his quicker curve may hold a level's worth or more: it is taken, and its choices wait.
   odin?.settleLevel();
   ++town.changes;
@@ -71,8 +75,25 @@ export function walkOdin(town: Town, at: Point): boolean {
   noteOdinInput(town);
   town.odinDirection = undefined;
   town.giving = null;
+  // A spot in the land beyond the play area: he does not go, and the player is told why (`rimNote`).
+  if (p && !inBounds(town, at)) town.odinAtRim = town.time;
+  if (p) freeOdin(town, p);
   return !!p && town.grid.walkable(at) && town.moveOrder([p.id], at, false);
 }
+/**
+ * A building finished where Odin stood holds him inside its walls, where no step is clear: asked to move, he is set on
+ * the nearest ground that can be walked. True when he was freed.
+ */
+function freeOdin(town: Town, p: Person): boolean {
+  if (p.inside || !town.placed.some((b) => b.built() && b.footprint().contains(p.position))) return false;
+  p.position = town.grid.nearestWalkable(p.position);
+  p.path = [];
+  return true;
+}
+/** Why Odin stands when the player sends him past the rim of the play area: a small line beside him. */
+export const rimNote = 'Beyond the living shore';
+/** True for a moment after the player sent Odin out of the play area and he did not go. */
+export const heldAtRim = (town: Town): boolean => town.time - town.odinAtRim < 0.4;
 /**
  * Held movement keys, a held pointer or a joystick: Odin walks that way until they are released, at `push` of his
  * pace (a joystick pushed part of the way; keys are a full push).
@@ -103,25 +124,9 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
   p.autoMode = false;
   trackOdin(town, p);
   p.holding = false;
+  // Fallen, he lies where he fell: the run is over (`sagaState`), and nothing stands him up again.
   if (p.downedAt >= 0) {
     p.activity = Activity.Downed;
-    if (town.time - p.downedAt >= sproutRules.odinReturns) {
-      // A fire first, then a home. In the open he rises where he fell.
-      const shelter = refuge(town, p.position);
-      if (shelter) p.position = town.grid.nearestWalkable(shelter.threshold());
-      p.downedAt = -1;
-      p.health = 1;
-      p.food = Math.max(p.food, 0.5);
-      p.hydration = Math.max(p.hydration, 0.5);
-      p.stressRecovery = false;
-      p.rest = Math.max(p.rest, 0.5);
-      p.inside = false;
-      p.doorway = 0;
-      town.orderStop([p.id]);
-      p.activity = Activity.Idle;
-      town.odinDirection = undefined;
-      town.combatState.downedBy.delete(p.id);
-    }
     return true;
   }
   if (p.stressRecovery || p.inside || p.crossingDoorway()) return false;
@@ -141,6 +146,12 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
         p.activity = Activity.Moving;
         break;
       }
+    }
+    if (p.activity !== Activity.Moving) {
+      // A building finished where he stood holds him: he steps out of it. Else, pushed against the rim of the play
+      // area, he stands and the player is told why.
+      const way = normalized(d);
+      if (!freeOdin(town, p) && !inBounds(town, point(at.x + way.x * 0.8, at.y + way.y * 0.8))) town.odinAtRim = town.time;
     }
   } else {
     if (

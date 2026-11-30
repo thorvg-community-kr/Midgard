@@ -109,17 +109,24 @@ export function chooseFour(map: PlaceMap, sites: readonly Dungeon[], among: numb
   return [...chosen, ...last];
 }
 
-/** Marks the hostile places beyond the four of an older world as retired: not drawn, never raiding, counted nowhere;
- * the ground of their mouths is open again. */
+/**
+ * There are no hostile places any more: the user wrote on 2026-11-30, "Remove the dungeons too." Every one a world
+ * holds is retired: not drawn, never raiding, never found, counted nowhere, the ground of its mouth open again
+ * (`placeOn`). The world keeps them in its list (map generation is unchanged, and an older save's seals still name
+ * the same places).
+ */
 export function settlePlaces(map: PlaceMap): void {
-  const sites = map.dungeons(),
-    hostile = sites.flatMap((site, i) => (hostileKind(site) ? [i] : []));
-  for (const site of sites) delete site.retired;
-  if (hostile.length <= placeRules.count) return;
-  const kept = new Set(chooseFour(map, sites, hostile));
-  for (const i of hostile) if (!kept.has(i)) sites[i].retired = true;
-  for (const tile of map.tiles ?? []) if (tile.dungeon >= 0 && sites[tile.dungeon]?.retired) tile.dungeon = -1;
+  for (const site of map.dungeons()) {
+    if (hostileKind(site)) site.retired = true;
+    else delete site.retired;
+  }
 }
+/**
+ * The place whose mouth stands on a tile, or -1. A retired place stands nowhere: its ground is open. The tile keeps
+ * its saved mark, so an older save is written back as it was read.
+ */
+export const placeOn = (sites: readonly Dungeon[], tile: { dungeon: number }): number =>
+  tile.dungeon >= 0 && !sites[tile.dungeon]?.retired ? tile.dungeon : -1;
 
 const tierCache = new WeakMap<readonly Dungeon[], { key: string; tiers: (PlaceTier | undefined)[] }>();
 /** Each place's tier: the nearest is the first, the last is in the snowy mountains (else the farthest), the rest are

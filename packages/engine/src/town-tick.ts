@@ -41,6 +41,8 @@ import { playerFaction } from './faction';
 import { advanceClearing } from './town-clearing';
 import { spotVolcano } from './town-vision';
 import { recoverAtCampfire } from './campfire';
+import { bounded, groundFence, rebuildGround } from './play-area';
+import { stepPollution } from './pollution';
 export interface TickTown extends PeopleTown {
   processProduction(place: Building, dt: number): void;
   prepareConstruction(p: Person, work: Activity, id: number): boolean;
@@ -63,6 +65,7 @@ export interface TickTown extends PeopleTown {
   recount(): void;
   strikeDown(p: Person, cause: string): void;
   advanceThor(dt: number): void;
+  regrow(minute?: number): void;
 }
 export function dangerNear(town: TickTown, p: Person): boolean {
   const notice = p.ordered ? 6 : town.raiding() ? 10 : 5;
@@ -78,6 +81,16 @@ export function dangerNear(town: TickTown, p: Person): boolean {
     );
   };
   return town.monsters().some(dangerous) || town.wildlife().some(dangerous);
+}
+/** The minute each bounded town's play area last renewed itself in; not saved, so a load renews at the next minute. */
+const renewedAt = new WeakMap<TickTown, number>();
+/** Once a minute of the game's clock the play area's felled trees and quarried rocks come back (`shoreRenewal`). */
+function renewShore(town: TickTown): void {
+  if (!bounded(town)) return;
+  const minute = Math.floor(town.time / 60);
+  if (renewedAt.get(town) === minute) return;
+  if (renewedAt.has(town)) town.regrow(minute);
+  renewedAt.set(town, minute);
 }
 /** A measuring script may listen for the laps of a tick; nothing in the game does. */
 export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null };
@@ -109,12 +122,19 @@ export function tick(this: TickTown, dt: number): void {
   tickProbe.lap?.('start');
   unitsMoved(this);
   this.timberEvents = this.timberEvents.filter((event) => this.time - event.at <= 2);
-  if (this.walkRevision !== this.changes) {
+  if (this.walkRevision !== this.changes || this.home.fence !== groundFence(this)) {
     this.walkRevision = this.changes;
-    const walls = walkingObstacles(this.placed);
-    this.grid.rebuild(this.world, this.network, walls);
+    rebuildGround(this, walkingObstacles(this.placed));
   }
-  this.stir(dt);
+  // The creatures of the thought walk all the land; Odin's side keeps to the play area (`town.grid`).
+  this.afield = true;
+  try {
+    this.stir(dt);
+  } finally {
+    this.afield = false;
+  }
+  stepPollution(this as Town, dt);
+  renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);
   if (this.controlFaction === playerFaction) {
     advanceClearing(this as unknown as Town, dt);
@@ -435,8 +455,7 @@ export function tick(this: TickTown, dt: number): void {
 }
 
 function harvestWork(town: TickTown, p: Person, dt: number): void {
-  const odin = isOdin(p), place = town.site(p.target), storageCamp = town.settlementAt(p.position),
-    treasury = town.stock(storageCamp);
+  const odin = isOdin(p), place = town.site(p.target);
   const stone = p.activity === Activity.Mining,
     x = p.tree % town.world.width(),
     y = Math.trunc(p.tree / town.world.width()),
@@ -447,9 +466,7 @@ function harvestWork(town: TickTown, p: Person, dt: number): void {
       (stone ? mining.deposit(town.world, x, y) : town.world.at(x, y).trees > 0),
     clearing = !stone && (p.task === Activity.Building || p.task === Activity.Roadwork),
     construction = p.task === Activity.Building || p.task === Activity.Roadwork,
-    product = exists && !clearing ? harvestProduct(town.world, x, y, stone) : Product.Wood,
-    full = storageCamp >= 0 && !construction && !clearing &&
-      resourceAmount(treasury, product) >= resourceAmount(town.capacity(storageCamp), product);
+    product = exists && !clearing ? harvestProduct(town.world, x, y, stone) : Product.Wood;
   if (
     !exists || !canHarvest(p, product, stone && p.tree === town.world.basaltCell) ||
     (!clearing &&
@@ -457,8 +474,7 @@ function harvestWork(town: TickTown, p: Person, dt: number): void {
       !p.ordered &&
       job &&
       job.kind !== (stone ? Structure.Quarry : Structure.Lumberyard) &&
-      processingRecipe(job.kind)?.input !== (stone ? Product.Stone : Product.Wood)) ||
-    full
+      processingRecipe(job.kind)?.input !== (stone ? Product.Stone : Product.Wood))
   ) {
     p.tree = -1;
     p.activity = Activity.Idle;

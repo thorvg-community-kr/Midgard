@@ -17,6 +17,8 @@ import { preparePassage } from './realm-layout';
 import { migrateSiegeStrength, targetedDungeon, type DungeonSiege } from './dungeon-siege';
 import { gateSealed, sealable, sealFloors } from './gate-seals';
 import { hostileKind, settlePlaces } from './place-order';
+import { rebuildGround } from './play-area';
+import { beyond } from './gate-progression';
 import { applyMonsterBalance, choosePrey, hardenRaider, rankRules } from './monster-ranks';
 import {
   SaveArchive,
@@ -535,9 +537,10 @@ function personFields(a: SaveArchive, v: Person): void {
   if (
     a.reading &&
     (v.level < 1 ||
-      v.level > Person.maximumLevel ||
+      v.level > v.levelCap() ||
       v.experience < 0 ||
-      (v.level === Person.maximumLevel ? v.experience !== 0 : v.experience >= experienceForLevel(v.level)))
+      // Odin takes a level his experience already holds on load (`settleLevel`).
+      (v.race !== Race.God && (v.level === Person.maximumLevel ? v.experience !== 0 : v.experience >= experienceForLevel(v.level))))
   )
     throw new Error('Invalid character progression');
 }
@@ -985,9 +988,10 @@ function townFields(a: SaveArchive, v: SaveTown): void {
       if (
         beast.animal !== null ||
         beast.lair < 0 ||
-        beast.lair >= v.world.sites.length ||
+        // A raider of the stream comes from the land beyond: its lair names its kind, on a map with no place too.
+        (beast.lair >= v.world.sites.length && !(beast.raider && beast.lair === beyond)) ||
         !Number.isFinite(beast.health) ||
-        (beast.giant() && (beast.raider || v.world.sites[beast.lair].kind !== DungeonKind.GiantHall))
+        (beast.giant() && (beast.raider || v.world.sites[beast.lair]?.kind !== DungeonKind.GiantHall))
       )
         throw new Error('Invalid creature lair');
     if (v.animals.length > 128) throw new Error('Too many animals');
@@ -1030,9 +1034,8 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     for (const field of v.farmland) coverDeposits(v.world, field.outline);
     for (const road of v.network.list) coverRoadDeposits(v.world, road.line, TownState.roadHalfWidth);
     const obstacles = walkingObstacles(v.placed);
-    retirePlaces(v);
     for (const [gate, depth] of v.depth.entries()) if (depth >= sealFloors) purifyDungeon(v.world,gate);
-    v.grid.rebuild(v.world, v.network, obstacles);
+    rebuildGround(v, obstacles);
     if (a.formatVersion < 29) specializeOldRanches(v);
     if (v.realmGate >= 0 || v.parties.length || v.folk.some(p => p.activity === Activity.Expedition || p.activity === Activity.Exploring))
       retireExpeditions(v as unknown as Town);
@@ -1041,11 +1044,6 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     v.roadOnlyChanges = v.sceneryOnlyChanges = 0n;
     v.recount();
   }
-}
-/** The creatures a place beyond the four of an older world sent leave the game with it (`settlePlaces`). */
-function retirePlaces(town: SaveTown): void {
-  const sites = town.world.dungeons();
-  if (sites.some((site) => site.retired)) town.beasts = town.beasts.filter((beast) => !sites[beast.lair]?.retired);
 }
 /** Livestock an older save may keep in a pen, or have brought across a regional boundary. */
 const livestockKind = (kind: AnimalKind | null): boolean => kind === AnimalKind.Cow || kind === AnimalKind.Chicken;

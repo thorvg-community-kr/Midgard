@@ -15,7 +15,6 @@ export const progressPhrases: Phrases = {
   // The market
   'The market needs a worker': '시장에 일꾼이 필요합니다',
   'Needs {0} gold': '골드 {0} 필요',
-  'Not enough room in storage ({0} free)': '창고에 자리가 모자랍니다 (빈자리 {0})',
   'Only {0} {1} in store': '창고에 {1}이(가) {0}개뿐입니다',
   'market stalls': '시장 좌판',
   'market hall': '시장 회관',

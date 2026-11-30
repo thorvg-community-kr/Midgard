@@ -1,5 +1,5 @@
 // Milliseconds of one engine tick with 160 stand-in units against 100, 200 and 300 monsters at the camp.
-// Not a test: it prints what this machine takes. `node studies/scale-raids/run.mjs measure`
+// Not a test: it prints what this machine takes. `node studies/scale-raids/run.mjs measure [monsters ...]`
 import { performance } from 'node:perf_hooks';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { addRaider, addStandIn, firstPlace, keepStandIns, ring, settlement } from './stand-ins';
@@ -44,4 +44,5 @@ function run(monsters: number) {
       ` | alive ${town.folk.filter((p) => p.health > 0 && p.downedAt < 0).length}/${town.beasts.length}`,
   );
 }
-for (const monsters of [100, 200, 300]) run(monsters);
+const counts = process.argv.slice(3).map(Number).filter((n) => n > 0);
+for (const monsters of counts.length ? counts : [100, 200, 300]) run(monsters);

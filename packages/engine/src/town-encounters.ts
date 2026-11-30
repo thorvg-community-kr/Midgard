@@ -8,7 +8,7 @@ import type { Building } from './town-models';
 import type { CampEconomy } from './camp-economy';
 import { point, add, sub, scale, distance, rotated, type Point } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
-import { lairBreed, monsterBite, nextGroupSize, settlementMight, type Breed } from './town-monsters';
+import { lairBreed, monsterBite, placeFlow, type Breed } from './town-monsters';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
@@ -18,12 +18,13 @@ import { MeleeFront, meleeTarget } from './monster-engagement';
 import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
 import { choosePrey, raidRewardHealth, rankPace, rankRules } from './monster-ranks';
+import { withinSight } from './play-area';
 export interface EncounterTown extends TownState {
   wakeGiants(): void;
   stirWildlife(dt: number): void;
   camp(): Building | null;
   dayFraction(): number;
-  sendPack(gate: number): number;
+  sendPack(gate: number, gap?: number, least?: number): number;
   power(p: Person): number;
   raiding(): boolean;
   giantsAwake(): boolean;
@@ -40,8 +41,8 @@ export interface EncounterTown extends TownState {
   strikeDown(p: Person, cause: string, notice?: string): void;
   settlementOf(p: Person | Building): number;
 }
-/** When the stream's next group sets out; not saved, so a load sends the next group at once. */
-const nextGroup = new WeakMap<TownState, number>();
+/** When each place's next group sets out; not saved, so a load sends the next groups at once. */
+const nextGroup = new WeakMap<TownState, Map<number, number>>();
 /** When each place woke; not saved, so a place still keeping still across a load keeps still for its grace again. */
 const wokeAt = new WeakMap<TownState, Map<number, number>>();
 /** The open places whose stream has begun: the first keeps still for a short grace after it wakes. */
@@ -71,8 +72,9 @@ function tooQuiet(town: EncounterTown): boolean {
   return town.time - quietSince.get(town)! >= invasionDials().quiet;
 }
 /**
- * Besieged, the invasion never stops: small groups set out one after another, a newly woken place's first, and never
- * more than a few seconds pass with nobody coming. It begins with the first tree child, before there is a camp.
+ * Besieged, the invasion never stops: every open place sends a few raiders every few seconds, its flow thickening with
+ * the minutes, a newly woken place's first among them, and when nobody is afield every place sends at once. It begins
+ * with the first tree child, before there is a camp.
  */
 function sendStream(town: EncounterTown): void {
   if (town.combatField) return;
@@ -83,30 +85,35 @@ function sendStream(town: EncounterTown): void {
     quietSince.delete(town);
     return;
   }
-  const places = streamPlaces(town),
-    quiet = tooQuiet(town);
-  if (!places.length || (!quiet && town.time < (nextGroup.get(town) ?? town.time))) return;
-  sendGroup(town, places);
+  const places = streamPlaces(town);
+  if (!places.length) return;
+  const quiet = tooQuiet(town);
+  let due = nextGroup.get(town);
+  if (!due) nextGroup.set(town, (due = new Map()));
+  for (const gate of places) if (quiet || town.time >= (due.get(gate) ?? town.time)) sendGroup(town, gate, due, quiet || awaitsFirstRaid(town, gate));
 }
-function sendGroup(town: EncounterTown, places: readonly number[]): number {
-  const gate = places.find((place) => awaitsFirstRaid(town, place)) ?? places[town.raidCount % places.length],
-    sent = town.sendPack(gate);
-  const night = town.climate().night > 0.5,
-    uneven = hash01(town.world.seed(), town.raidCount, 7, 413);
-  nextGroup.set(town, town.time + groupGap(town.days, places.length, settlementMight(town), night, uneven, gameMinutes(town)));
+function sendGroup(town: EncounterTown, gate: number, due: Map<number, number>, needed: boolean): number {
+  const uneven = hash01(town.world.seed(), town.raidCount, gate, 413),
+    gap = groupGap(town.days, uneven, gameMinutes(town)),
+    sent = town.sendPack(gate, gap, needed ? 1 : 0);
+  due.set(gate, town.time + gap);
   return sent;
 }
-/** The debug mode's "Send a group now": the stream's next group sets out at once, grace or not. Returns how many. */
+/** The debug mode's "Send a group now": the first open place's next group sets out at once, grace or not. Returns how many. */
 export function sendGroupNow(town: EncounterTown): number {
   if (!besieged(town)) return 0;
   updateGateOpenings(town);
-  const places = gateOrder(town).filter((gate) => gateActive(town, gate));
-  return places.length ? sendGroup(town, places) : 0;
+  const gate = gateOrder(town).find((place) => gateActive(town, place));
+  if (gate === undefined) return 0;
+  let due = nextGroup.get(town);
+  if (!due) nextGroup.set(town, (due = new Map()));
+  return sendGroup(town, gate, due, true);
 }
 /** What the debug readout tells of the stream: enemies afield, the next group's size and wait, the stream's minutes. */
 export interface StreamOutlook {
   afield: number;
-  nextSize: number;
+  /** Raiders a minute out of every open place together. */
+  flow: number;
   /** Seconds until the next group sets out; undefined while the stream is off or nothing is open. */
   wait: number | undefined;
   minutes: number;
@@ -116,13 +123,14 @@ export function streamOutlook(town: EncounterTown): StreamOutlook {
     dials = invasionDials(),
     since = quietSince.get(town),
     quietLeft = !afield && since !== undefined ? dials.quiet - (town.time - since) : Infinity,
-    next = nextGroup.get(town),
-    open = besieged(town) && dials.stream && gateOrder(town).some((gate) => gateActive(town, gate)),
+    open = besieged(town) ? gateOrder(town).filter((gate) => gateActive(town, gate)) : [],
+    due = nextGroup.get(town),
+    next = open.length ? Math.min(...open.map((gate) => due?.get(gate) ?? town.time)) : undefined,
     left = Math.min(quietLeft, next === undefined ? 0 : next - town.time);
   return {
     afield,
-    nextSize: nextGroupSize(town),
-    wait: open ? Math.max(0, left) : undefined,
+    flow: Math.round(open.reduce((sum, gate) => sum + placeFlow(town, gate), 0)),
+    wait: open.length && dials.stream ? Math.max(0, left) : undefined,
     minutes: gameMinutes(town),
   };
 }
@@ -144,15 +152,17 @@ function spit(town: EncounterTown, beast: Monster, candidates: readonly Person[]
   }
   spitMarks.set(beast, mark);
   const gap = distance(beast.position, mark.position),
+    inSight = withinSight(town, beast.position),
     away = gap > 0.01 ? scale(sub(beast.position, mark.position), 1 / gap) : rotated(point(1, 0), beast.id * 2.39996);
   if (gap < rankRules.spitShy) {
     const back = add(beast.position, scale(away, step));
     beast.path = [];
     if (town.grid.walkable(back) && town.grid.clear(beast.position, back, Infinity, true)) beast.position = back;
-  } else if (gap > rankRules.spitReach * 0.9) {
-    if (!pursueResident(town, beast, mark, add(mark.position, scale(away, rankRules.spitReach * 0.75)), step)) return false;
+  } else if (gap > rankRules.spitReach * 0.9 || !inSight) {
+    // From the land beyond it comes in before it spits: nobody is struck by what cannot be struck back.
+    if (!pursueResident(town, beast, mark, inSight ? add(mark.position, scale(away, rankRules.spitReach * 0.75)) : mark.position, step)) return false;
   } else if (beast.path.length) beast.path = [];
-  if (gap <= rankRules.spitReach && town.time >= beast.ready && town.grid.clear(beast.position, mark.position, Infinity)) {
+  if (inSight && gap <= rankRules.spitReach && town.time >= beast.ready && town.grid.clear(beast.position, mark.position, Infinity)) {
     monsterBite(town, beast, mark, breed, power, false, true);
   }
   return true;

@@ -4,6 +4,7 @@ import { hash01, f32 as f } from './numeric';
 import { DungeonKind, Terrain, isWater, unsafeGround } from './world-types';
 import type { WorldMap } from './world-map';
 import { boneRelief, foundingBasinRadius, landShift } from './first-land';
+import { placeOn } from './place-order';
 export const collectSeconds = 0.65,
   stonePerRock = 3;
 export const position = (x: number, y: number): Point => point(f(x + f(0.5)), f(y + f(0.55)));
@@ -22,14 +23,14 @@ function caveRib(map: WorldMap, x: number, y: number, basin: number): boolean {
     const tx = doorX + dx, ty = doorY + dy;
     if (!map.inside(tx, ty) || Math.hypot(tx - home.x, ty - home.y) <= basin) continue;
     const tile = map.at(tx, ty);
-    if (!isWater(tile.terrain) && !unsafeGround(tile.terrain) && tile.dungeon < 0) return tx === x && ty === y;
+    if (!isWater(tile.terrain) && !unsafeGround(tile.terrain) && placeOn(map.dungeons(), tile) < 0) return tx === x && ty === y;
   }
   return false;
 }
 /** Loose ribs first surface beyond the founding ridges, then follow the body's exposed folds. */
 export function boneBed(map: WorldMap, x: number, y: number): boolean {
   const tile = map.at(x, y), giant = map.giant();
-  if (!map.hasRegions() || !giant || tile.wild || tile.trees || tile.miningStage || tile.dungeon >= 0) return false;
+  if (!map.hasRegions() || !giant || tile.wild || tile.trees || tile.miningStage || placeOn(map.dungeons(), tile) >= 0) return false;
   const start = map.start(), d2 = (x - start.x) ** 2 + (y - start.y) ** 2;
   const basin = foundingBasinRadius(map.width(), map.height());
   if (d2 <= basin * basin) return false;
@@ -77,7 +78,7 @@ export function deposit(map: WorldMap, x: number, y: number): boolean {
     return true;
   }
   // Veins are exposed where snow or ash meets another kind of ground. The middle of a lane stays clear.
-  if ((tile.terrain !== Terrain.Frost && tile.terrain !== Terrain.Ash) || tile.wild || tile.trees || tile.dungeon >= 0)
+  if ((tile.terrain !== Terrain.Frost && tile.terrain !== Terrain.Ash) || tile.wild || tile.trees || placeOn(map.dungeons(), tile) >= 0)
     return false;
   if (hash01(map.seed(), x, y, 62) >= (tile.terrain === Terrain.Frost ? 0.24 : 0.16)) return false;
   return neighbors.some(([dx, dy]) => {

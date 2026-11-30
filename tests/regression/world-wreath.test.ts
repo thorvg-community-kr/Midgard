@@ -43,15 +43,14 @@ describe("the World Tree's wreath round the coasts", () => {
       if (sealable(site)) expect(one.some((piece) => piece.gate === gate)).toBe(true);
     });
   });
-  it("is bare at first, green once the first tree child is made, and gold where its own place is purified", () => {
+  // The user, 2026-11-30: "The World Tree's health does not need to be shown." Its leaves count nothing.
+  it('is gold where it lies in the play area and green round the rest of the continent, from the first frame', () => {
     const town = newOdinTown(5),
-      pieces = wreathPieces(town.map());
-    expect(pieces.every((piece) => wreathLeaf(town, piece) === 'bare')).toBe(true);
+      pieces = wreathPieces(town.map()),
+      worn = pieces.map((piece) => wreathLeaf(town, piece));
+    expect([worn.filter((leaf) => leaf === 'gold').length, worn.filter((leaf) => leaf === 'green').length]).toEqual([1, 36]);
     firstTreeChild(town);
-    expect(pieces.every((piece) => wreathLeaf(town, piece) === 'green')).toBe(true);
-    const gate = pieces[0].gate;
-    town.depth[gate] = sealFloors;
-    for (const piece of pieces) expect(wreathLeaf(town, piece)).toBe(piece.gate === gate ? 'gold' : 'green');
+    expect(pieces.map((piece) => wreathLeaf(town, piece))).toEqual(worn);
   });
   it('draws no bare twig: a piece is its limb alone until its sprays are out', () => {
     const piece = wreathPieces(WorldMap.generate(5, 176, 176, true), null)[0],

@@ -51,11 +51,9 @@ export const sproutRules = {
   /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this. */
   mostPerTree: 5,
   /** Room for the tree-born with nothing but the camp. */
-  campRoom: 12,
+  campRoom: 20,
   /** Room each home adds; nobody is assigned to one. */
   homeRoom: { tent: 4, cottage: 8, townhouse: 12, manor: 16 },
-  /** Room each place purified adds. */
-  purifiedRoom: 8,
   mostRoom: 160,
   /** The shares of the tree-born the player can have follow Odin. */
   shares: [0, 0.25, 0.5, 0.75, 1],

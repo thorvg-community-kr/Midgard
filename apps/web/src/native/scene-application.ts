@@ -1,4 +1,5 @@
 // Translated from src/game/scene_application.cpp in the pinned native reference.
+import { tallyRoom } from './run-tally';
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
 import { locale, locales, setLocale, storeLocale, type Locale } from '../../../../packages/localization/src/index';
@@ -88,6 +89,8 @@ export class SceneApplication implements Application {
   /** Manual slot the running game was loaded from or last saved to. */
   private currentSlot: number | undefined;
   private loadPath = '';
+  /** True while the autosave slot holds the run being played: once that run ends, Continue no longer offers it. */
+  private autosaveOfRun = false;
   private message = '';
   private messageUntil = -1;
   private titlePlay: TitlePlay | undefined;
@@ -210,6 +213,7 @@ export class SceneApplication implements Application {
     if (this.intro !== 'None') this.advanceIntro(dt, width, height);
     if (this.arrival) this.advanceArrival(dt, width, height);
     else if (this.current === 'Game' && !this.settingsOpen) {
+      this.retireEndedRun();
       this.sinceSave += dt;
       if (this.gameSession?.command('session.milestone')) {
         this.milestoneDue = true;
@@ -336,13 +340,15 @@ export class SceneApplication implements Application {
             });
         }
       };
-      const saves = this.savedSlots().length > 0;
+      const saves = this.savedSlots().length > 0,
+        // A run that has ended is not offered to continue, in memory or in the autosave.
+        resumable = !!this.gameSession && !this.gameSession.command('session.ended');
       menu(
         'continue',
         new Rect(left, top, bw, 44),
         'Continue',
         () => this.beginGame(true),
-        { enabled: !!this.gameSession || saves },
+        { enabled: resumable || this.titleSlot() !== undefined },
       );
       menu('new-game', new Rect(left, f(top + 53), bw, 44), 'Start New Game', () =>
         this.beginGame(false, undefined, true),
@@ -376,6 +382,15 @@ export class SceneApplication implements Application {
       const session = this.active();
       if (!session) throw new Error('An active scene must own its application.');
       session.render(width, height, seconds);
+      // The sheet that ends a run asks for a new game: a fresh session, straight onto the shore.
+      const asked = this.current === 'Game' ? session.takeRunRequest?.() : undefined;
+      if (asked === 'again') {
+        this.newGame = true;
+        this.continueGame = false;
+        this.loadPath = '';
+        this.currentSlot = undefined;
+        this.requested = 'Game';
+      } else if (asked === 'title') this.requested = 'Title';
       if (this.current === 'MapEditor' && !session.command('session.authoring')) {
         this.retire(this.gameSession);
         this.gameSession = this.editorSession;
@@ -406,7 +421,8 @@ export class SceneApplication implements Application {
         if (this.settingsOpen) this.drawSettings(width, height);
         else if (this.message && this.current === 'Game' && seconds < this.messageUntil) {
           const w = Math.min(300, f(width - 32)),
-            toast = new Rect(f(f(width - w) / 2), 58, w, 30);
+            // Under the top bar and the run's tally beneath the clock.
+            toast = new Rect(f(f(width - w) / 2), 58 + tallyRoom, w, 30);
           tag(this.overlay, toast, { cut: 5, lip: 3 });
           this.overlay.text(toast.inset(4), this.message, theme.ink, 12, true, Align.Center);
           this.overlay.requestFrameAt(this.messageUntil);
@@ -633,6 +649,7 @@ export class SceneApplication implements Application {
     let latest: number | undefined,
       time = -1;
     for (const slot of this.savedSlots()) {
+      if (this.services.runOver?.(this.slotPath(slot))) continue;
       const at = this.services.savedAt(this.slotPath(slot));
       if (at > time) {
         latest = slot;
@@ -643,7 +660,8 @@ export class SceneApplication implements Application {
   }
   /** The title shows and continues the autosave; manual slots are reached through Load Game. */
   private titleSlot(): number | undefined {
-    return this.services.exists(this.slotPath(autoSlot)) ? autoSlot : this.latestSlot();
+    const auto = this.slotPath(autoSlot);
+    return this.services.exists(auto) && !this.services.runOver?.(auto) ? autoSlot : this.latestSlot();
   }
   private slotDetail(slot: number): string {
     const path = this.slotPath(slot);
@@ -1183,12 +1201,12 @@ export class SceneApplication implements Application {
         pair(row, 'stream/', ['On', 'Off'], (index) => (index === 0) === dials.stream, (index) => changed({ stream: index === 0 }));
       },
       stepper('gap', 'Between groups', invasionSteps.gap, dials.gap,
-        dials.gap === undefined ? `${siegeRaids.gapFirst} s to ${siegeRaids.gapLeast} s` : `every ${dials.gap} s`, (gap) => changed({ gap })),
+        `every ${dials.gap ?? siegeRaids.gapLeast} s`, (gap) => changed({ gap })),
       stepper('quiet', 'Longest quiet', invasionSteps.quiet, dials.quiet, dials.quiet ? `at most ${dials.quiet} s` : 'none',
         (quiet) => changed({ quiet })),
       stepper('size', 'Group size', invasionSteps.size, dials.size, `\u00d7${dials.size}`, (size) => changed({ size })),
       stepper('growth', 'Growth per hour', invasionSteps.growth, dials.growth, perHour(dials.growth), (growth) => changed({ growth })),
-      stepper('ramp', 'Each size lasts', invasionSteps.ramp, dials.ramp, `${dials.ramp} min`, (ramp) => changed({ ramp })),
+      stepper('thicken', 'Thickens by', invasionSteps.thicken, dials.thicken, `+${dials.thicken} each minute`, (thicken) => changed({ thicken })),
       stepper('pace', 'More often per hour', invasionSteps.pace, dials.pace, perHour(dials.pace), (pace) => changed({ pace })),
       (row) => {
         this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Mix', theme.text, 13);
@@ -1198,7 +1216,7 @@ export class SceneApplication implements Application {
       (row) => {
         const wide = (row.w - 8) / 2;
         button(this.overlay, 'settings/invasion/send', new Rect(row.x, row.y, wide, row.h), 'Send a group now', () => {
-          this.message = this.active()?.command('invasion.send-group') ? 'A group sets out.' : 'No place is open yet.';
+          this.message = this.active()?.command('invasion.send-group') ? 'A group sets out.' : 'No group can set out yet.';
         }, ButtonStyle.Primary, game);
         this.resetDifficulty(new Rect(f(row.x + wide + 8), row.y, wide, row.h));
       },
@@ -1229,7 +1247,14 @@ export class SceneApplication implements Application {
           this.message = 'Could not load the saved game.';
           next = 'Title';
           candidate.dispose();
+        } else if (this.continueGame && candidate.command('session.ended')) {
+          // A save of a run already over (written before such saves were refused) is not reopened.
+          candidate.command('session.retire-save', this.loadPath);
+          this.message = 'That run is over.';
+          next = 'Title';
+          candidate.dispose();
         } else {
+          this.autosaveOfRun = this.continueGame && this.loadPath === this.slotPath(autoSlot);
           this.retire(this.gameSession);
           this.gameSession = candidate;
         }
@@ -1264,6 +1289,7 @@ export class SceneApplication implements Application {
   private save(slot: number, background = false): boolean {
     const auto = slot === autoSlot;
     if (this.current !== 'Game' || !this.gameSession) return false;
+    if (this.retireEndedRun()) return false;
     // An unfinished intro has nothing worth replacing the previous save with.
     if (auto && this.intro !== 'None') return false;
     this.sinceSave = 0;
@@ -1275,10 +1301,20 @@ export class SceneApplication implements Application {
       else this.services.captureSave(this.slotPath(slot), (on) => this.worldOnly(on));
       this.services.syncSave();
     }
+    if (ok && auto) this.autosaveOfRun = true;
     if (ok && !auto) this.currentSlot = slot;
     this.message = ok ? (auto ? 'Autosaved.' : 'Game saved.') : 'Could not save the game.';
     this.messageUntil = this.lastFrame + (auto && ok ? 1.5 : 2.5);
     return ok;
+  }
+  /** True once the run in play has ended; the autosave written during it is then marked so Continue skips it. */
+  private retireEndedRun(): boolean {
+    if (!this.gameSession?.command('session.ended')) return false;
+    if (this.autosaveOfRun && this.gameSession.command('session.retire-save', this.slotPath(autoSlot))) {
+      this.autosaveOfRun = false;
+      this.services.syncSave();
+    }
+    return true;
   }
   private preparePreview(): void {
     this.preview?.dispose();

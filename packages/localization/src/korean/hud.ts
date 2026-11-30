@@ -22,7 +22,6 @@ export const hudPhrases: Phrases = {
   "Collecting eggs": "달걀 거두는 중",
   "Collecting milk": "우유 거두는 중",
   "Milk collected +{0} food": "우유를 거뒀습니다 · 식량 +{0}",
-  "Make room in food storage.": "식량 창고에 자리가 필요합니다.",
   "Waiting for a free resident.": "일할 정착민을 기다립니다.",
   "Livestock": "가축",
   "{0} brought a {1} to the ranch": "{0} · {1} 한 마리를 목장에 데려왔습니다",
@@ -83,6 +82,7 @@ export const hudPhrases: Phrases = {
   'Game saved.': '게임을 저장했습니다.',
   'Could not save the game.': '게임을 저장하지 못했습니다.',
   'Could not load the saved game.': '저장된 게임을 불러오지 못했습니다.',
+  'That run is over.': '이미 끝난 판입니다.',
   'Could not preview the save. Showing a new world.':
     '저장 파일을 미리 볼 수 없습니다. 새 세계를 표시합니다.',
 
@@ -211,10 +211,6 @@ export const hudPhrases: Phrases = {
   Away: '외출',
   Previous: '이전',
   Next: '다음',
-  "Timber storage +240": "목재 보관량 +240",
-  "Food storage +240": "식량 보관량 +240",
-  "Stone storage +240": "석재 보관량 +240",
-  "Storage +{0}": "보관량 +{0}",
   'Earned {0} gold from guests': '손님에게서 {0}골드를 벌었습니다',
   '{0} residents trained': '훈련한 정착민 {0}명',
   Dawn: '새벽',

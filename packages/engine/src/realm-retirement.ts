@@ -6,6 +6,7 @@ import { walkingObstacles } from './town-models';
 import { add, point, rotated } from './geometry';
 import { DungeonKind, type Dungeon } from './world-types';
 import { monsterEntrance } from './town-monsters';
+import { rebuildGround } from './play-area';
 import { inArea, planRealm, sinkRealm, type RealmPlan } from './realm-layout';
 import type { Town } from './town';
 import type { TownState } from './town-state';
@@ -48,7 +49,7 @@ function closeRealm(town: Town): void {
   ++town.realmRevision;
 }
 function bringHome(town: Town, party: Person[], site: Dungeon): void {
-  town.grid.rebuild(town.world, town.network, walkingObstacles(town.placed));
+  rebuildGround(town, walkingObstacles(town.placed));
   party.forEach((p, i) => {
     p.position = town.grid.nearestWalkable(
       add(monsterEntrance(site), rotated(point(0.6 + 0.25 * Math.floor(i / 6), 0), (i * 6.2832) / Math.min(6, party.length))),

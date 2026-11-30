@@ -137,17 +137,15 @@ describe('a pack of one', () => {
 describe("Odin's pouch and the shared stores", () => {
   beforeAll(() => setInvasionDials({ stream: false }));
   afterAll(resetInvasionDials);
-  it('adds each store to one pool and takes a child’s load to Odin before any store stands', () => {
+  it('takes a child’s load to Odin before any store stands, and keeps a lost store’s stock in the one pool', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
     const at = town.world.camp(), p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
-    const rooms = () => [town.capacity().wood, town.capacity().planks, town.capacity().stone, town.capacity().cutStone, town.capacity().bones];
     const build = (kind: Structure, dx: number) => {
       const b = new Building(town.nextId++, kind, point(at.x + dx, at.y + 3), 0, 0);
       town.placed.push(b);
       return b;
     };
     build(Structure.Tent, 0);
-    expect(rooms()).toEqual([120, 120, 120, 120, 120]);
     p.position = town.grid.nearestWalkable(point(odin.position.x + 5, odin.position.y));
     p.carriedProduct = Product.Stone;
     p.carrying = 1;
@@ -157,10 +155,9 @@ describe("Odin's pouch and the shared stores", () => {
     const timber = build(Structure.WoodStore, 3);
     build(Structure.StoneStore, 6);
     build(Structure.Storehouse, 9);
-    expect(rooms()).toEqual([660, 660, 660, 660, 420]);
     town.stock(timber.id).wood = 610;
     town.raze(timber.id);
-    expect([town.stock().wood, town.capacity().wood]).toEqual([610, 420]);
+    expect(town.stock().wood).toBe(610);
   });
   it('draws a load within his spear\'s reach into the stores, not one just past it until "Odin\'s pull" widens his reach', () => {
     const { town, odin } = shore(0),
@@ -179,17 +176,17 @@ describe("Odin's pouch and the shared stores", () => {
     expect(town.behaviour.loads).toHaveLength(0);
     expect(odin.carrying).toBe(0);
   });
-  it('leaves what the stores have no room for on the ground, and empties what an older save left in his pack', () => {
+  it('draws in a load however much the stores hold, and empties what an older save left in his pack', () => {
     const { town, odin } = shore(0),
       seat = town.placed[0],
       stock = town.stock(seat.id);
-    stock.wood = town.capacity(seat.id).wood - 2;
+    stock.wood = 5000;
     layLoad(town, east(town, odin.position, 0.5), Product.Wood, 5);
     expect(addInventory(odin, 'stone', 12)).toBe(true);
     stock.stone = 0;
     advance(town, 0.1);
-    expect(stock.wood).toBe(town.capacity(seat.id).wood);
-    expect(town.behaviour.loads.map((load) => load.amount)).toEqual([3]);
+    expect(stock.wood).toBe(5005);
+    expect(town.behaviour.loads).toHaveLength(0);
     expect(stock.stone).toBe(12);
     expect(odin.inventory.some((stack) => stack?.item === 'stone')).toBe(false);
   });

@@ -9,13 +9,16 @@
 // it was about, and comes back. Followers keep the band's rules. Not saved.
 //
 // "Inside the green" is defined here and only here: `greenAt` (the ground itself), `groundFor` (a unit's ground, with
-// its rings), `reachFor` (what it may go after) and `homeLeashRules` (the edges).
+// its rings), `reachFor` (what it may go after) and `homeLeashRules` (the edges). The play area (`play-area.ts`) is the
+// shore's own green by the same `inside` line, so in a game the player is in a tree child's ground and the play area
+// have one rim: nothing of Odin's can leave it, and this leash only ever acts in a town without bounds.
 import { Activity, type Person } from './person';
 import { distance, type Point } from './geometry';
 import { landRenewal } from './purified-land';
-import { shoreLife } from './shore-life';
+import { greenRules, shoreLife } from './shore-life';
 import { ownHome, refuge } from './own-home';
 import { isSprout } from './sprouts';
+import { odinOf } from './odin-identity';
 import { targetedDungeon } from './dungeon-siege';
 import type { TownState } from './town-state';
 import type { Town } from './town';
@@ -24,17 +27,19 @@ import { releaseClaim } from './ground-loads';
 export const homeLeashRules = {
   /**
    * How green the ground is where the green the player sees begins: the lowest of the land painter's bands of living
-   * ground (`regionalGround` in `terrain-painter.ts`: 0.07, 0.32, 0.59).
+   * ground (`greenRules` in `shore-life.ts`, which the play area's rim reads too).
    */
-  edge: 0.07,
+  edge: greenRules.edge,
   /** How green the ground must be under a foe or a tree for it to be gone after, and under a unit coming back for it to stop. */
-  inside: 0.32,
+  inside: greenRules.inside,
   /** Living ground a tile: the shore's meadow fades by about this much a tile inland, and so do the rings below. */
   fade: 0.28,
   /** Tiles round its own home's middle that are its ground when the home stands out of the green. */
   home: 8,
   /** Tiles round the site it builds that are its ground while it builds there, when it stands out of the green. */
   site: 6,
+  /** Tiles round its own home within which a place struck is its to defend (`defendsAt`). */
+  defend: 9,
 };
 /** How green the ground is at `at`: the shore's meadow and the purified country, between 0 and 1. */
 export function greenAt(town: TownState, at: Point): number {
@@ -68,6 +73,20 @@ export function groundFor(town: TownState, p: Person): ((at: Point) => number) |
 export function reachFor(town: TownState, p: Person): ((at: Point) => boolean) | null {
   const ground = groundFor(town, p);
   return ground && ((at) => ground(at) >= homeLeashRules.inside);
+}
+/**
+ * A test of whether a place struck is `p`'s to defend: on its ground, and near its own home (with no home yet, near
+ * the nearest standing fire or home, else near Odin). The horde never stops and comes in from every side, so a base
+ * whose every child answered every blow anywhere on the shore fought all the time and built nothing; each defends
+ * round its own home (the user, 2026-11-30: "Units should act based on their own home."), and fights what comes near
+ * it wherever it works. This is the horde's rule of the base's own ground, folded in here. Null when it may go anywhere.
+ */
+export function defendsAt(town: TownState, p: Person): ((at: Point) => boolean) | null {
+  const roam = reachFor(town, p);
+  if (!roam) return null;
+  const home = ownHome(town, p) ?? refuge(town, p.position),
+    centre = home?.center ?? odinOf(town)?.position ?? null;
+  return (at) => roam(at) && (!centre || distance(centre, at) <= homeLeashRules.defend);
 }
 
 const returning = new WeakMap<TownState, Set<number>>();

@@ -18,6 +18,8 @@ Every role uses warm white cloth (`folkOat`) across the skirt and sleeves. Green
 
 The plain tunic ends just above the feet. A shaded lining follows the split and covers the upper leg. The rounded leading edge of each foot is part of the leg contour, so it reads as a small toe beneath the cloth.
 
+The plain tunic ends just above the feet. A shaded lining follows the split and covers the upper leg. The rounded leading edge of each foot is part of the leg contour, so it reads as a small toe beneath the cloth.
+
 The first upgrade for a role adds a short shoulder cape in its birth tree dye. Busy Workers, the role's strength choices, and melee or mage training all give the cape to the units they affect. Existing units put it on immediately and new units are born wearing it. Saved upgrades restore it when loading. [Level choices](../../packages/engine/src/odin-perks.ts)
 
 The world seed and person ID select one of the same twelve portrait indices. Six male and six female portraits include swept hair, curly crop, side part, bun, tied hair, low knot, plait, hood, and headscarf. The facial hair includes a full grey beard, a shorter flaxen beard, and an elder's moustache. The portrait chooses the body proportions independently of the role and tree dye. Appearance is derived from the existing save fields. [Portrait catalog](../../packages/native-renderer/src/sprout-modular-portrait.ts)
@@ -75,6 +77,8 @@ The offline comparison opens in Idle with **Axe and shield** selected. The right
 ## Renderer and cost
 
 The game retains native cubics at close and normal detail. Most paths use transforms only. The skirt and cape tail are the two fitted outlines. The crowd cut folds local rings into up to seven paint slots and batches disjoint figures. Its cache keys include the role, portrait, tree dye, gear, cape, and pose. Each figure retains up to 64 packed idle and gait poses so a mixed crowd can reuse a stride even when its shared cache is full. Each figure keeps its own pick body.
+
+Walk, Carry, and Run use the same alternating leg and cloth keys as the reviewed rig. At full playback rate a Walk or Carry cycle takes 23 frames at 24 fps, and a Run cycle takes 16. The child's displayed pace advances the playhead up to that rate. The crowd draws from those same exposures. A follower steers toward its moving place at its own pace, with room to hurry when it falls behind.
 
 Walk, Carry, and Run use the same alternating leg and cloth keys as the reviewed rig. At full playback rate a Walk or Carry cycle takes 23 frames at 24 fps, and a Run cycle takes 16. The child's displayed pace advances the playhead up to that rate. The crowd draws from those same exposures. A follower steers toward its moving place at its own pace, with room to hurry when it falls behind.
 

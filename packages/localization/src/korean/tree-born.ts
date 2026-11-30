@@ -24,7 +24,6 @@ export const treeBornPhrases: Phrases = {
   'A tree gives one tree child.': '나무 하나가 나무아이 하나를 줍니다.',
   'A tree gives {0} tree children.': '나무 하나가 나무아이 {0}명을 줍니다.',
   'Tree children {0}': '나무아이 {0}',
-  'Homes and purified places give room.': '집과 정화한 곳이 자리를 줍니다.',
   'Room for {0} tree children': '나무아이 {0}명의 자리',
   'Needs {0} tree children': '나무아이 {0}명 필요',
   'Not for the tree children': '나무아이에게는 필요 없습니다',

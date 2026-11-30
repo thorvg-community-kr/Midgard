@@ -161,7 +161,7 @@ describe('a level gained', () => {
   });
   it('still gives a construction level after Odin chose its card in combat', () => {
     const town = newOdinTown(11), odin = odinOf(town)!;
-    town.rewardExperience(odin, 8);
+    town.rewardExperience(odin, 12);
     takeOffered(town, 0);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
@@ -179,11 +179,11 @@ describe('a level gained', () => {
     old.provisions.stock.wood = 7;
     const town = loadSavedTown(encodeTown(old));
     expect(town.placed.map(b => b.kind)).toEqual([Structure.Camp, Structure.Palisade]);
-    expect([town.stock().wood, town.capacity().wood]).toEqual([147, 120]);
+    expect(town.stock().wood).toBe(147);
     expect(town.villages.map(v => v.stock.wood)).toEqual([0, 0]);
     town.raze(town.placed[0].id);
     const loaded = loadSavedTown(encodeTown(town));
-    expect([loaded.stock().wood, loaded.capacity().wood]).toEqual([147, 120]);
+    expect(loaded.stock().wood).toBe(147);
   });
   it('keeps starting tools from an older save with a choice or an existing road', () => {
     for (const hadRoad of [false, true]) {
@@ -198,6 +198,19 @@ describe('a level gained', () => {
       expect(perkOffer(loaded)?.fixed).toBe(false);
       expect(ids(loaded)![1]).toBe('set:homes');
     }
+  });
+});
+
+describe('levels that keep coming', () => {
+  // The user, 2026-11-30: "A level-up interval of about 15 to 20 seconds would be good." Levels go on far past a hundred.
+  it('takes Odin past a hundred levels, keeps them in a save and always has three choices to offer', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!;
+    town.rewardExperience(odin, 30000);
+    expect(odin.level).toBeGreaterThan(200);
+    expect(loadSavedTown(encodeTown(town)).folk.find((p) => p.id === odin.id)!.level).toBe(odin.level);
+    for (let i = 0; i < 150; ++i) expect(takeOffered(town, 0)).toBe(true);
+    expect(perkOffer(town)?.cards).toHaveLength(3);
   });
 });
 
@@ -258,9 +271,9 @@ describe("Odin's mana", () => {
     setOdinDials({ giveLife: 30, perKill: 5, most: 150, levels: 2 });
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    expect([odinMana(town), manaMost(town), odin.experienceToNextLevel()]).toEqual([150, 150, 4]);
+    expect([odinMana(town), manaMost(town), odin.experienceToNextLevel()]).toEqual([150, 150, 5]);
     setOdinDials({ levels: 1 });
-    expect(odin.experienceToNextLevel()).toBe(8);
+    expect(odin.experienceToNextLevel()).toBe(10);
     giveLife(town);
     expect(odinMana(town)).toBe(120);
     setOdinDials({ levels: 0.01 });

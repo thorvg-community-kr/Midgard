@@ -6,6 +6,7 @@ import { TownState } from './town-state';
 import { treeBornGame } from './sprouts';
 import { Season } from './town-models';
 import { MonsterRank } from './combat-events';
+import { hash01 } from './numeric';
 
 export function campTier(kind: Structure): number {
   return kind === Structure.Castle ? 3 : kind === Structure.Keep ? 2 : kind === Structure.Palisade ? 1 : 0;
@@ -50,53 +51,54 @@ export function besieged(town: TownState): boolean {
 /**
  * The invasion that never stops (the user, 2026-11-28: "Monsters always come to raid. At first one at a time, then two
  * at a time, then three at a time, then stronger ones, and mixed sets of ranged and melee... Make there always be an
- * enemy invasion."). One stream of small groups from the open places, one group after another and never announced:
- * every number of its cadence and make-up.
+ * enemy invasion."), and since 2026-11-30 a horde: "I want them to come like the incremental game I spoke of before,
+ * where hordes keep coming without end." Every open place pours out a flow of raiders, a few at a time every few
+ * seconds and never announced, that thickens with the minutes, swells and lulls by the world's seed and brings stronger
+ * ranks as the game goes on: every number of it.
  */
 export const siegeRaids = {
   /** Seconds the first place keeps still after it wakes, with the first tree child, before its first raider sets out. */
-  grace: 5,
+  grace: 0,
   /** Each farther place wakes this many days into the game, or at once when the one before it is purified. */
   daysBetweenPlaces: 6,
-  /** Seconds with no raider afield before the next group sets out whatever the gap: the invasion has no rest. */
+  /** Seconds with no raider afield before every open place sends at once whatever the gap: the invasion has no rest. */
   quietMost: 0,
-  /** Seconds between two groups at first; each day takes `gapPerDay` off, never below `gapLeast`. */
-  gapFirst: 10,
+  /** Seconds between two groups from one place (the user, 2026-11-30: "Make the groups come every 3 seconds."); each
+   * day takes `gapPerDay` off `gapFirst`, never below `gapLeast`. */
+  gapFirst: 3,
   gapPerDay: 1,
-  gapLeast: 5,
-  /** Each open place beyond the first shortens the gap by this share. */
-  gapPerPlace: 0.3,
-  /** A stronger settlement is visited more often: every `gapMight` of might beyond `mightFree` shortens it a tenth. */
-  gapMight: 30,
+  gapLeast: 3,
   /** Share of the gap by which a group leaves early or late. */
   gapUneven: 0.5,
-  /** The first period lasts this many game minutes. Each later period lasts one minute longer. */
-  rampFirst: 6,
-  perPeriod: 2,
+  /** Raiders a minute out of one open place at the start, and how many more a minute for every minute played. */
+  flowFirst: 110,
+  thicken: 30,
+  /** The flow swells and lulls by this share either way, over spells of `swellSeconds` drawn from the world's seed. */
+  swell: 0.5,
+  swellSeconds: 40,
   /** Before rank adjustments. A cave grunt has 2.6 health and deals 0.0112 per unarmoured bite. */
   health: 2,
   strength: 0.0625,
-  /** Might beyond `mightFree` adds one raider to every group for each `mightPerOne` more. */
+  /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more. */
   mightFree: 20,
-  mightPerOne: 20,
-  /** Each open place beyond the first adds this many to a group. */
-  perPlace: 1,
+  flowMight: 0.25,
+  /** Raiders in one group at most. */
   groupMost: 40,
-  /** The night brings more: larger groups, and sooner. */
-  nightSize: 1.15,
-  nightGap: 0.8,
-  /** Winter's groups are this much larger. */
+  /** The night's flow is this much thicker, and winter's. */
+  nightFlow: 1.3,
   winter: 1.3,
-  /** Groups of up to this many are plain fighters; a larger group brings the small, quick swarm in their place. */
-  plainUpTo: 4,
-  /** From this size a group brings a brute for every `bruteEvery` of it. */
-  brutesFrom: 6,
-  bruteEvery: 6,
-  /** From this size a group brings a spitter, which fights from range, for every `rangedEvery` of it. */
-  rangedFrom: 8,
-  rangedEvery: 4,
+  /** Share of the flow that are plain fighters; the rest are the small, quick swarm unless a brute or a spitter. */
+  plain: 0.1,
+  /** From minute `brutesFrom` a brute's share of the flow grows by `bruteGrowth` a minute up to `bruteMost`. */
+  brutesFrom: 4,
+  bruteGrowth: 0.01,
+  bruteMost: 0.15,
+  /** From minute `rangedFrom` a spitter's share, which fights from range, grows by `rangedGrowth` a minute up to `rangedMost`. */
+  rangedFrom: 7,
+  rangedGrowth: 0.01,
+  rangedMost: 0.15,
   /** Raiders alive at once. */
-  mostRaiders: 240,
+  mostRaiders: 320,
   /** A raider is at the gates within this many tiles of a standing building: what the game calls a raid on. */
   alarmReach: 16,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
@@ -110,19 +112,20 @@ export const siegeRaids = {
 export interface InvasionDials {
   /** The stream sends groups at all. */
   stream: boolean;
-  /** Seconds between groups in place of `gapFirst` and `gapLeast`; undefined keeps the tuned gap. */
+  /** Seconds between groups from one place in place of `gapFirst` and `gapLeast`; undefined keeps the tuned gap. A
+   * longer gap sends the same flow in larger groups. */
   gap: number | undefined;
   /** Seconds with no enemy afield before a group is sent at once (`quietMost`). */
   quiet: number;
-  /** Scale on the size of a group. */
+  /** Scale on the flow: how many come. */
   size: number;
-  /** Minutes of the first group size, each later period a minute longer (`rampFirst`). */
-  ramp: number;
-  /** Groups grow by this share for every hour of play, compounded: 0.2 is "+20% an hour". */
+  /** Raiders a minute more out of each place for every minute played (`thicken`). */
+  thicken: number;
+  /** The flow grows by this share for every hour of play, compounded: 0.2 is "+20% an hour". */
   growth: number;
-  /** Groups come more often by this share for every hour of play, compounded. */
+  /** Groups come more often, and so more raiders, by this share for every hour of play, compounded. */
   pace: number;
-  /** Groups bring brutes and spitters as their size calls for them. */
+  /** The flow brings brutes and spitters as the minutes call for them. */
   brutes: boolean;
   ranged: boolean;
 }
@@ -131,7 +134,7 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   gap: undefined,
   quiet: siegeRaids.quietMost,
   size: 1,
-  ramp: siegeRaids.rampFirst,
+  thicken: siegeRaids.thicken,
   growth: 0,
   pace: 0,
   brutes: true,
@@ -146,44 +149,50 @@ export function resetInvasionDials(): void {
   dials = invasionDefaults;
 }
 const winterOf = (days: number): boolean => Math.trunc((Math.trunc(days / TownState.daysPerMonth) % 12) / 3) === Season.Winter;
-/** Two more foes each period. Sending a group early does not advance the clock. */
-export function rampSize(minutes: number): number {
-  let period = 0, left = Math.max(0, minutes);
-  while (left >= dials.ramp + period) {
-    left -= dials.ramp + period;
-    ++period;
-  }
-  return siegeRaids.perPeriod * (period + 1);
-}
 /** Minutes of the game so far, by the saved clock. */
 export const gameMinutes = (town: TownState): number => Math.max(0, town.time - TownState.startingTime) / 60;
-/** How many set out in a group `minutes` into the game, against the settlement's `might` and the places still `open`. */
-export function groupSize(minutes: number, might: number, open: number, night: boolean, days: number): number {
-  const base = rampSize(minutes) + Math.floor(Math.max(0, might - siegeRaids.mightFree) / siegeRaids.mightPerOne) +
-    siegeRaids.perPlace * Math.max(0, open - 1);
-  const swell = (night ? siegeRaids.nightSize : 1) * (winterOf(days) ? siegeRaids.winter : 1);
-  const scale = dials.size * (1 + dials.growth) ** (Math.max(0, minutes) / 60);
-  return Math.max(1, Math.min(siegeRaids.groupMost, Math.round(base * swell * scale)));
+/** The swell of one place's flow `minutes` into the game: a smooth share of the flow, between one less and one more
+ * `swell`, eased between spells drawn from the world's `seed`. */
+export function flowSwell(seed: number, place: number, minutes: number): number {
+  const at = (Math.max(0, minutes) * 60) / siegeRaids.swellSeconds,
+    spell = Math.floor(at),
+    ease = (1 - Math.cos((at - spell) * Math.PI)) / 2,
+    from = hash01(seed, place, spell, 0x5e11),
+    to = hash01(seed, place, spell + 1, 0x5e11);
+  return 1 + siegeRaids.swell * (2 * (from + (to - from) * ease) - 1);
 }
-/** The ranks of a group of `size`, in the order they leave: brutes, the plain or the swarm, the spitters last. */
-export function groupRanks(size: number): MonsterRank[] {
-  const brutes = dials.brutes && size >= siegeRaids.brutesFrom ? Math.floor(size / siegeRaids.bruteEvery) : 0,
-    ranged = dials.ranged && size >= siegeRaids.rangedFrom ? Math.floor(size / siegeRaids.rangedEvery) : 0,
-    rest = size - brutes - ranged,
-    melee = size <= siegeRaids.plainUpTo ? MonsterRank.Grunt : MonsterRank.Swarmer;
-  return [
-    ...Array<MonsterRank>(brutes).fill(MonsterRank.Brute),
-    ...Array<MonsterRank>(rest).fill(melee),
-    ...Array<MonsterRank>(ranged).fill(MonsterRank.Spitter),
-  ];
+/** Raiders a minute out of one open place `minutes` into the game, against the settlement's `might`, before its swell. */
+export function flowRate(minutes: number, might: number, night: boolean, days: number): number {
+  const hours = Math.max(0, minutes) / 60,
+    base = siegeRaids.flowFirst + dials.thicken * Math.max(0, minutes) +
+      siegeRaids.flowMight * Math.max(0, might - siegeRaids.mightFree);
+  return base * (night ? siegeRaids.nightFlow : 1) * (winterOf(days) ? siegeRaids.winter : 1) * dials.size *
+    (1 + dials.growth) ** hours * (1 + dials.pace) ** hours;
 }
-/** Seconds until the next group sets out. `uneven` is a number in [0, 1) drawn from the world's seed. */
-export function groupGap(days: number, open: number, might: number, night: boolean, uneven: number, minutes = 0): number {
-  const gap = (dials.gap ?? Math.max(siegeRaids.gapLeast, siegeRaids.gapFirst - siegeRaids.gapPerDay * days)) /
-    (1 + siegeRaids.gapPerPlace * Math.max(0, open - 1)) /
-    (1 + 0.1 * Math.max(0, might - siegeRaids.mightFree) / siegeRaids.gapMight);
-  return gap * (night ? siegeRaids.nightGap : 1) * (1 - siegeRaids.gapUneven / 2 + siegeRaids.gapUneven * uneven) /
-    (1 + dials.pace) ** (Math.max(0, minutes) / 60);
+/** Seconds until a place's next group sets out. `uneven` is a number in [0, 1) drawn from the world's seed. */
+export function groupGap(days: number, uneven: number, minutes = 0): number {
+  const gap = dials.gap ?? Math.max(siegeRaids.gapLeast, siegeRaids.gapFirst - siegeRaids.gapPerDay * days);
+  return gap * (1 - siegeRaids.gapUneven / 2 + siegeRaids.gapUneven * uneven) / (1 + dials.pace) ** (Math.max(0, minutes) / 60);
+}
+/** How many leave in one group: the flow of `rate` a minute over `gap` seconds, its fraction taken by `roll` in [0, 1). */
+export function groupSize(rate: number, gap: number, roll: number): number {
+  const due = (rate * gap) / 60;
+  return Math.min(siegeRaids.groupMost, Math.floor(due) + Number(roll < due - Math.floor(due)));
+}
+/** The rank of one raider `minutes` into the game, by `roll` in [0, 1): brutes and spitters grow in share with time. */
+export function flowRank(minutes: number, roll: number): MonsterRank {
+  const share = (from: number, growth: number, most: number) => Math.min(most, Math.max(0, (minutes - from) * growth)),
+    brutes = dials.brutes ? share(siegeRaids.brutesFrom, siegeRaids.bruteGrowth, siegeRaids.bruteMost) : 0,
+    ranged = dials.ranged ? share(siegeRaids.rangedFrom, siegeRaids.rangedGrowth, siegeRaids.rangedMost) : 0;
+  if (roll < brutes) return MonsterRank.Brute;
+  if (roll < brutes + ranged) return MonsterRank.Spitter;
+  return roll < brutes + ranged + siegeRaids.plain ? MonsterRank.Grunt : MonsterRank.Swarmer;
+}
+/** The ranks of a group, each drawn by `roll(i)`, in the order they leave: brutes, the plain and the swarm, spitters last. */
+export function groupRanks(size: number, minutes: number, roll: (i: number) => number): MonsterRank[] {
+  const order = [MonsterRank.Brute, MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter],
+    ranks = Array.from({ length: size }, (_, i) => flowRank(minutes, roll(i)));
+  return ranks.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 /** Raiders still on the field share the population limit with the next night's reinforcements. */
 export function raidRoom(town: TownState): number {

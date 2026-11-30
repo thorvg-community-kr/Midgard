@@ -4,8 +4,7 @@ import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Activity, Calling, Monster, Role, activityName } from '../../packages/engine/src/person';
 import { CombatCue, MonsterRank, combatRules } from '../../packages/engine/src/combat-events';
-import { Boon, boon, boonOfWorld, boonsHeld } from '../../packages/engine/src/gate-boons';
-import { sealFloors, sealable } from '../../packages/engine/src/gate-seals';
+import { hostileKind } from '../../packages/engine/src/place-order';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
 
 function settlement() {
@@ -46,7 +45,7 @@ describe('shared combat contract', () => {
     p.abilityUntil = 20;
     p.abilityAuto = 1;
     p.woundDays = 2;
-    const lair = town.map().dungeons().findIndex(sealable),
+    const lair = town.map().dungeons().findIndex(hostileKind),
       beast = new Monster(town.nextMonster++, lair, { x: 4, y: 4 });
     beast.rank = MonsterRank.Brute;
     beast.vigor = 30;
@@ -85,15 +84,5 @@ describe('shared combat contract', () => {
       loaded = decodeTown(encodeTown(town), (map) => new Town(map, 32, true));
     expect(loaded.fallen).toEqual([]);
     expect(loaded.chronicle.raidsRepelled).toBe(0);
-  });
-  it('grants a world boon once a gate to that world is sealed', () => {
-    const town = settlement(),
-      gate = town.map().dungeons().findIndex(sealable),
-      world = town.map().destination(town.map().dungeons()[gate]);
-    expect(boonsHeld(town)).toEqual([]);
-    town.depth = town.map().dungeons().map((_, index) => (index === gate ? sealFloors : 0));
-    expect(boon(town, boonOfWorld(world))).toBe(true);
-    expect(boonsHeld(town)).toEqual([boonOfWorld(world)]);
-    expect(boon(town, boonOfWorld(world) === Boon.Valor ? Boon.Plenty : Boon.Valor)).toBe(false);
   });
 });

@@ -16,6 +16,8 @@ import { toggledType } from './unit-types';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { monsterEntrance } from './town-monsters';
+import { inBounds, withinSight } from './play-area';
+import { pollutedAt } from './pollution';
 import type { Building } from './town-models';
 import { treePosition } from './world-map';
 
@@ -66,17 +68,19 @@ function treeAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
   if (!tile?.trees) return null;
   const at = treePosition(map, x, y, tile.trees - 1),
     cell = cellOf(town, x, y);
-  if (!map.revealed(at)) return null;
+  // A tree in the land beyond is not Odin's to work.
+  if (!map.revealed(at) || !inBounds(town, at)) return null;
   // While there is room a tree is given life; with none it is felled for wood, and the prompt says why.
   if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: giveLifeWord(town) };
-  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : noManaNote;
+  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : pollutedAt(town, at) ? pollutedNote : noManaNote;
   return canHarvest(odin, harvestProduct(map, x, y, false))
     ? { kind: 'fell', id: cell, at, word: 'Fell', ...(treeBornGame(town) ? { note } : {}) }
     : null;
 }
-/** Under "Fell" when a tree would be given life if there were room, or mana. */
+/** Under "Fell" when a tree would be given life if there were room, or mana, or if its ground lived. */
 export const noRoomNote = 'No room: build homes',
-  noManaNote = 'Not enough mana';
+  noManaNote = 'Not enough mana',
+  pollutedNote = 'Polluted ground';
 /** "Give life", and with more than workers open, what the tree's children will be: "Give life: warrior". */
 export function giveLifeWord(town: TownState): string {
   return openTypes(town).length > 1 ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
@@ -84,6 +88,7 @@ export function giveLifeWord(town: TownState): string {
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;
   if (!map.inside(x, y) || !mining.deposit(map, x, y)) return null;
+  if (!inBounds(town, point(x + 0.5, y + 0.5))) return null;
   const at = mining.position(x, y),
     product = harvestProduct(map, x, y, true);
   return map.revealed(at) && canHarvest(odin, product, cellOf(town, x, y) === map.basaltCell)
@@ -95,7 +100,7 @@ function candidates(town: Town, odin: Person, kind: ActKind, around = odin.posit
   switch (kind) {
     case 'attack':
       return [...town.beasts, ...town.animals.filter((m) => m.angry)]
-        .filter((m) => m.health > 0 && !m.insideLair && town.world.revealed(m.position))
+        .filter((m) => m.health > 0 && !m.insideLair && town.world.revealed(m.position) && withinSight(town, m.position))
         .map((m) => ({ kind, id: m.id, at: m.position, word: 'Attack' }));
     case 'siege':
       return town.world
@@ -129,7 +134,7 @@ function candidates(town: Town, odin: Person, kind: ActKind, around = odin.posit
     }
     case 'hunt':
       return town.animals
-        .filter((m) => m.health > 0 && !m.angry && m.pen < 0 && town.world.revealed(m.position))
+        .filter((m) => m.health > 0 && !m.angry && m.pen < 0 && town.world.revealed(m.position) && inBounds(town, m.position))
         .map((m) => ({ kind, id: m.id, at: m.position, word: 'Hunt' }));
   }
 }

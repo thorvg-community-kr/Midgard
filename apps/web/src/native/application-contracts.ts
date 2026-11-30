@@ -70,6 +70,8 @@ export interface Application {
   combatStatus?(): CombatStatus | undefined;
   /** Explanations in the game's Log not yet read; Settings, where the Log opens, carries the mark. */
   logUnread?(): number;
+  /** What the sheet that ends a run asked for, once: `again` for a new game, `title` for the title. */
+  takeRunRequest?(): 'again' | 'title' | undefined;
   event(event: AppEvent): void;
   properties(): Property[];
   property(id: string, value: number): boolean;
@@ -150,6 +152,8 @@ export interface SceneServices {
   exists(path: string): boolean;
   /** Wall-clock milliseconds of the save at path; 0 when unknown. */
   savedAt(path: string): number;
+  /** True for a save whose run has ended since it was written: Continue does not offer it. */
+  runOver?(path: string): boolean;
   /** Stores a picture of the frame beside the save; worldOnly hides every interface layer while it is taken. */
   captureSave(path: string, worldOnly: (on: boolean) => void): void;
   /** Drops the picture of the save a pictureless one replaces. */

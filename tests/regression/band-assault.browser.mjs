@@ -1,4 +1,7 @@
-// The assault on the first dungeon, led as Odin with tree children through real keys, clicks and taps, on desktop and on the phone.
+// The band's stand at a way into the play area, led as Odin with tree children through real keys, clicks and taps, on
+// desktop and on the phone. It was the assault on the first dungeon; no hostile place stands any more (the user,
+// 2026-11-30: "Remove the dungeons too."), so the band's call, post, focus, call out of a fight and withdrawal are
+// walked against the horde that comes in from the land beyond.
 // Run from the repository root: node tests/regression/band-assault.browser.mjs [desk|touch]
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -19,7 +22,7 @@ let browser;
 
 // Everything the walk asks of the page: staging by script, reading the state, stepping time. Orders never come from here.
 const install = async () => {
-  const [person, geometry, gates, monsters, sprouts, act, band, siege, skills, ranks, rankRules, raids] = await Promise.all([
+  const [person, geometry, gates, monsters, sprouts, act, band, area, skills, ranks, rankRules, raids] = await Promise.all([
     import('/packages/engine/src/person.ts'),
     import('/packages/engine/src/geometry.ts'),
     import('/packages/engine/src/gate-progression.ts'),
@@ -27,7 +30,7 @@ const install = async () => {
     import('/packages/engine/src/sprouts.ts'),
     import('/packages/engine/src/odin-act.ts'),
     import('/packages/engine/src/odin-band.ts'),
-    import('/packages/engine/src/dungeon-siege.ts'),
+    import('/packages/engine/src/play-area.ts'),
     import('/apps/web/src/native/odin-controls.ts'),
     import('/packages/engine/src/combat-events.ts'),
     import('/packages/engine/src/monster-ranks.ts'),
@@ -52,41 +55,39 @@ const install = async () => {
     return { ...way[way.length - 1] };
   };
   const w = (window.walk = {
-    gate: -1,
+    entry: null,
     mouth: null,
     pass: null,
     cover: null,
-    /** Tree children at work at the pass before the first dungeon, of the fighting kinds, born with their gear. */
+    /** Tree children at work inside the south way in, of the fighting kinds, born with their gear. */
     stage() {
       const t = town(),
-        gate = gates.gateOrder(t)[0],
-        site = t.world.dungeons()[gate],
-        mouth = t.grid.nearestWalkable(monsters.monsterEntrance(site)),
-        way = t.grid.path(odin().position, mouth);
-      if (!way.length) throw Error('No way to the first dungeon');
-      // The pass: on the way in, far enough that the mouth's own defenders do not stir.
+        ways = area.playArea(t.world).entries,
+        entry = ways[1] ?? ways[0],
+        // The rim: the last ground of the play area before the way in.
+        rim = t.grid.nearestWalkable(entry.gate),
+        way = t.grid.path(odin().position, rim);
+      if (!way.length) throw Error('No way to the way in');
+      // The front, where the band is posted, a few steps inside the rim; cover and the pass farther in.
       const back = (tiles) => t.grid.nearestWalkable(along([...way].reverse(), tiles));
-      Object.assign(w, { gate, mouth, pass: back(17), cover: back(11) });
-      site.discovered = true;
-      t.reveal(mouth.x, mouth.y, 9);
-      for (const at of way) t.reveal(at.x, at.y, 5);
+      Object.assign(w, { entry, mouth: back(2.5), pass: back(10), cover: back(6.5) });
       const o = odin();
       o.position = { ...w.pass };
       o.path = [];
-      // As many as the nearest place asks for (`dungeonChallenge`), of the fighting kinds.
+      // Forty, of the fighting kinds.
       const kinds = ['warrior', 'warrior', 'archer', 'mage', 'breaker'],
-        party = Array.from({ length: siege.dungeonChallenge(t, gate).children }, (_, i) => kinds[i % kinds.length]);
+        party = Array.from({ length: 40 }, (_, i) => kinds[i % kinds.length]);
       party.forEach((type, i) => {
         const at = t.grid.nearestWalkable({ x: w.pass.x + 2 + (i % 8) * 0.6, y: w.pass.y + 1.5 + Math.floor(i / 8) * 0.6 });
         sprouts.makeSprout(t, sprouts.TreeSpecies.GreenFir, at, type);
       });
       // The share a game begins with takes none of twelve: they all work until the player calls them.
       band.setShare(t, 0);
-      // This walk is about the band and the place: the stream of raids is turned off, as the player's settings can.
+      // This walk stages its own groups: the stream is turned off, as the player's settings can.
       raids.setInvasionDials({ stream: false });
       t.beasts = t.beasts.filter((b) => !b.raider);
       ++t.changes;
-      return { gate, mouth, pass: w.pass, cover: w.cover, way: way.length, party: party.length };
+      return { mouth: w.mouth, pass: w.pass, cover: w.cover, way: way.length, party: party.length };
     },
     /** Simulated seconds; the view is drawn every few steps so that held input and the camera keep up. */
     run(seconds, until) {
@@ -118,9 +119,8 @@ const install = async () => {
     runUntil(seconds, name) {
       const tests = {
         stopped: () => !odin().moving(),
-        breached: (t) => t.sieges[w.gate]?.health === 0,
-        horde: (t) => (t.sieges[w.gate]?.guardian ?? -1) >= 0,
-        purified: (t) => !t.sieges[w.gate],
+        met: (t) => t.beasts.some((b) => b.health > 0 && b.raider && distance(b.position, odin().position) < 6),
+        beaten: (t) => !t.beasts.some((b) => b.health > 0 && b.raider),
         answered: (t) => !t.band.called.length,
         posted: (t) => t.band.members.length > 0 && t.band.members.every(id => t.person(id)?.holding),
       };
@@ -159,7 +159,7 @@ const install = async () => {
     pickPoint(kind, id) {
       const g = game(),
         t = town(),
-        world = kind === 'dungeon' ? monsters.monsterEntrance(t.world.dungeons()[id]) : (t.person(id) ?? t.creature(id)).position,
+        world = (kind === 'monster' ? t.creature(id) : (t.person(id) ?? t.creature(id))).position,
         base = w.screen(world);
       for (let dy = 6; dy >= -110; dy -= 4)
         for (const dx of [0, -6, 6, -12, 12, -20, 20, -30, 30, -42, 42]) {
@@ -177,20 +177,43 @@ const install = async () => {
     fell(id) {
       town().strikeDown(town().person(id), 'Struck down');
     },
-    /** The swarm the later dungeons send: more of the horde's own swarmers at the mouth. */
-    swell(count) {
+    /** A group of the stream by the engine's own muster, set down at the way in so that the walk does not wait for it. */
+    group(count) {
       const t = town(),
-        siege = t.sieges[w.gate],
-        like = t.beasts.find((b) => b.health > 0 && b.brood === siege.guardian && b.rank === ranks.MonsterRank.Swarmer);
-      for (let i = 0; i < count; ++i) {
-        const angle = i * 2.39996,
-          slot = { x: w.mouth.x + Math.cos(angle) * (0.7 + (i % 5) * 0.35), y: w.mouth.y + Math.sin(angle) * (0.7 + (i % 5) * 0.35) },
-          m = new person.Monster(t.nextMonster++, w.gate, t.grid.walkable(slot) ? slot : { ...w.mouth });
-        Object.assign(m, { brood: siege.guardian, home: { ...w.mouth }, bornAt: t.time, angry: true });
-        Object.assign(m, { level: like.level, health: like.vigor || like.health, strength: like.strength });
-        t.beasts.push(rankRules.rankMonster(m, ranks.MonsterRank.Swarmer, false));
-      }
-      return t.beasts.filter((b) => b.health > 0 && b.brood === siege.guardian).length;
+        open = t.home.open ?? t.grid,
+        order = Array.from({ length: count }, (_, i) => (i % 8 === 7 ? ranks.MonsterRank.Brute : i % 4 ? ranks.MonsterRank.Swarmer : ranks.MonsterRank.Grunt)),
+        sent = monsters.sendRanks(t, gates.beyond, order);
+      sent.forEach((m, i) => {
+        const angle = i * 2.39996;
+        m.position = open.nearestWalkable({ x: w.entry.gate.x + Math.cos(angle) * (0.5 + (i % 6) * 0.4), y: w.entry.gate.y + Math.sin(angle) * (0.5 + (i % 6) * 0.4) });
+        m.path = [];
+      });
+      return sent.length;
+    },
+    /**
+     * A big one that stands by the band, farther from Odin than the stray, and does not strike: what Act is turned to.
+     * It is set on exposed ground in view, where it can be seen and pointed at.
+     */
+    mark() {
+      const g = game(),
+        t = town(),
+        o = odin().position,
+        m = new person.Monster(t.nextMonster++, 0, { ...o });
+      const spots = Array.from({ length: 12 }, (_, i) => ({ x: o.x + Math.cos((i * Math.PI) / 6) * 4.4, y: o.y + Math.sin((i * Math.PI) / 6) * 4.4 }))
+        .map((at) => t.grid.nearestWalkable(at))
+        .filter((at) => Math.abs(distance(at, o) - 4.4) < 0.4)
+        .map((at) => ({ at, screen: w.screen(at) }))
+        .filter(({ screen }) => screen.x > 40 && screen.x < g.viewWidth - 40 && screen.y > 90 && screen.y < g.viewHeight - 60
+          && !g.context.controlAt(screen.x, screen.y - 12) && !g.renderer.pick({ x: screen.x, y: screen.y - 12 }))
+        .sort((a, b) => Math.hypot(a.screen.x - g.viewWidth / 2, a.screen.y - g.viewHeight / 2) - Math.hypot(b.screen.x - g.viewWidth / 2, b.screen.y - g.viewHeight / 2));
+      if (!spots.length) throw Error('The big one needs exposed ground in view');
+      m.position = spots[0].at;
+      m.home = { ...m.position };
+      m.ready = t.clock() + 1000;
+      t.beasts.push(rankRules.rankMonster(m, ranks.MonsterRank.Brute, false));
+      m.health = m.vigor = 400;
+      w.marked = m.id;
+      return m.id;
     },
     /** A lone monster that wanders past the band, away from the mouth. */
     stray() {
@@ -198,7 +221,7 @@ const install = async () => {
         o = odin().position,
         k = 3.5 / distance(o, w.mouth),
         at = t.grid.nearestWalkable({ x: o.x - (w.mouth.x - o.x) * k, y: o.y - (w.mouth.y - o.y) * k }),
-        m = new person.Monster(t.nextMonster++, w.gate, at);
+        m = new person.Monster(t.nextMonster++, 0, at);
       m.health = m.vigor = 60;
       m.ready = t.clock() + 1000;
       t.reveal(at.x, at.y, 4);
@@ -224,10 +247,11 @@ const install = async () => {
         o = odin(),
         shown = skills.shownAct(g),
         ring = skills.actRecipient(g),
-        status = siege.dungeonStatus(t, w.gate);
+        // The monster a unit was told to strike, or -1.
+        focusOf = (p) => (p.ordered && p.task === Activity.Fighting && p.attackPerson < 0 ? p.taskSite : -1);
       return {
         time: Math.round(t.time * 10) / 10,
-        odin: { at: { ...o.position }, health: Math.round(o.health * 100), down: o.downedAt >= 0, task: o.task, site: o.taskSite },
+        odin: { at: { ...o.position }, health: Math.round(o.health * 100), down: o.downedAt >= 0, task: o.task, site: o.taskSite, focus: focusOf(o) },
         toMouth: Math.round(distance(o.position, w.mouth) * 10) / 10,
         band: [...t.band.members],
         posted: t.band.posted,
@@ -250,10 +274,9 @@ const install = async () => {
           ordered: p.ordered,
           holding: p.holding,
           gap: Math.round(distance(p.position, o.position) * 10) / 10,
-          focus: siege.targetedDungeon(p),
+          focus: focusOf(p),
           mood: [p.stressRecovery, p.recoveringHealth, p.recoveringRest, Math.round(p.stress * 100), p.autoMode, Math.round(p.rest * 100)].join('/'),
         })),
-        siege: { ...status },
         beasts: t.beasts.filter((b) => b.health > 0 && !b.insideLair).length,
         near: t.beasts.filter((b) => b.health > 0 && !b.insideLair && distance(b.position, o.position) < 10).length,
         fallen: t.fallen.map((f) => f.name + ': ' + f.cause),
@@ -337,7 +360,7 @@ try {
       };
       const answer = async () => {
         // Several levels at once deal their cards one choice after another, and the cards are dealt over a few frames
-        // before they can be taken. A level can come while a roused guardian already holds the game: the cards close
+        // before they can be taken. A level can come while another pause already holds the game: the cards close
         // back to that pause, which then still asks to go on. A building set taken puts its building in hand
         // (`openBuildOnSet`); this walk builds nothing, so it is put down, as a player would, and Act's prompt comes back.
         const inHand = () => page.evaluate(() => goldfantasy.app.gameSession.game.tool !== 0);
@@ -376,14 +399,20 @@ try {
         }
       };
       const control = (id) => page.evaluate((id) => walk.control(id), id);
-      const finger = (type, x, y) =>
-        cdp.send('Input.dispatchTouchEvent', {
-          type,
-          touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y), id: 1 }],
-        });
+      // The joystick's thumb, while it is held.
+      let thumb = null;
+      const finger = async (type, x, y) => {
+        // Already lifted to tap a card.
+        if (type === 'touchEnd' && !thumb) return;
+        thumb = type === 'touchEnd' ? null : { x: Math.round(x), y: Math.round(y), id: 1 };
+        return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: thumb ? [thumb] : [] });
+      };
       const tapAt = async (x, y) => {
-        if (touch) await page.touchscreen.tap(x, y);
-        else await page.mouse.click(x, y);
+        if (!touch) return page.mouse.click(x, y);
+        // A level's cards can come in the middle of a joystick push: the thumb is lifted from the stick to tap, since a
+        // synthetic tap beside a held touch point loses that point's own release.
+        if (thumb) await finger('touchEnd');
+        await page.touchscreen.tap(x, y);
       };
       const press = async (id) => {
         const r = await control(id);
@@ -491,9 +520,9 @@ try {
       await run(2);
       await dismiss();
       s = await state();
-      log('at mouth', s.toMouth, 'near', s.near, JSON.stringify(s.act), JSON.stringify(s.siege));
+      log('at the front', s.toMouth, 'near', s.near, JSON.stringify(s.act));
       assert.ok(standing(s).every((p) => p.gap <= 9.5), 'The band has kept up with Odin: ' + JSON.stringify(standing(s).map((p) => p.gap)));
-      await shot('03-march', 'The band has followed to the mouth');
+      await shot('03-march', 'The band has followed to the front, inside the way in');
       await post();
       s = await state();
       assert.equal(s.posted, true, 'Post holds the band');
@@ -501,22 +530,28 @@ try {
       s = await state();
       assert.ok(standing(s).every((p) => p.holding), 'Every fighter holds: ' + JSON.stringify(standing(s).filter((p) => !p.holding)));
       assert.ok(standing(s).every((p) => p.gap <= 5), 'The line stands round the standard: ' + standing(s).map((p) => p.gap));
-      await shot('04-post', 'Posted at the mouth: the standard, rust rings, Post lit with the count');
+      await shot('04-post', 'Posted at the front: the standard, rust rings, Post lit with the count');
 
-      // 3. Focus the mouth, although a monster wanders nearer than it.
+      // 3. Focus a big one at the front, although a monster wanders nearer than it.
       await rally();
       const stray = await page.evaluate(() => walk.stray());
       await still(3);
       s = await state();
       assert.deepEqual([s.act?.kind, s.act?.id, s.ring?.kind], ['attack', stray, 'monster'], 'Untold, Act is for the monster that is near');
       await shot('05-prompt', 'A monster wanders past: untold, the prompt and the ring are on it');
+      const marked = await page.evaluate(() => walk.mark());
+      // A moment of the world, so that it is drawn and can be pointed at.
+      await run(0.2);
+      await still(3);
+      s = await state();
+      assert.deepEqual([s.act?.kind, s.act?.id], ['attack', stray], 'The nearer monster keeps the prompt');
       if (touch) {
-        // Held and slid toward the mouth, the Act button turns to it; let go, and it is done.
+        // Held and slid toward the big one, the Act button turns to it; let go, and it is done.
         const b = await control('odin/act'),
           from = { x: b.x + b.w / 2, y: b.y + b.h / 2 },
           way = await page.evaluate(() => {
             const o = walk.screen(walk.state().odin.at),
-              m = walk.screen(walk.mouth),
+              m = walk.screen(goldfantasy.app.gameSession.game.town.creature(walk.marked).position),
               d = Math.hypot(m.x - o.x, m.y - o.y);
             return { x: (m.x - o.x) / d, y: (m.y - o.y) / d };
           });
@@ -527,43 +562,42 @@ try {
           await still(2);
         }
         s = await state();
-        assert.deepEqual([s.act?.kind, s.ring?.kind], ['siege', 'dungeon'], 'Slid toward the mouth, Act is turned to it');
-        await shot('05b-slide', 'Act held and slid toward the mouth: the mark above the thumb, the ring on the mouth');
+        assert.deepEqual([s.act?.kind, s.act?.id, s.ring?.kind], ['attack', marked, 'monster'], 'Slid toward the big one, Act is turned to it');
+        await shot('05b-slide', 'Act held and slid toward the big one: the mark above the thumb, the ring on it');
         await finger('touchEnd');
         await still(2);
       } else {
-        const at = await page.evaluate((gate) => walk.pickPoint('dungeon', gate), staged.gate);
-        assert.ok(at, 'The mouth can be pointed at');
+        const at = await page.evaluate((id) => walk.pickPoint('monster', id), marked);
+        assert.ok(at, 'The big one can be pointed at');
         await page.mouse.move(at.x, at.y);
         await still(3);
         s = await state();
-        assert.deepEqual([s.act?.kind, s.ring?.kind], ['siege', 'dungeon'], 'Pointed at, the mouth takes the prompt and the ring');
-        await shot('05b-point', 'The pointer on the mouth: the prompt and the ring turn to it');
+        assert.deepEqual([s.act?.kind, s.act?.id, s.ring?.kind], ['attack', marked, 'monster'], 'Pointed at, the big one takes the prompt and the ring');
+        await shot('05b-point', 'The pointer on the big one: the prompt and the ring turn to it');
         await key('e');
         await page.mouse.move(900, 180);
       }
       s = await state();
-      assert.ok(standing(s).every((p) => p.focus === staged.gate) && s.odin.site === -staged.gate - 2, 'Odin and all who follow focus the mouth');
+      assert.ok(standing(s).every((p) => p.focus === marked) && s.odin.focus === marked, 'Odin and all who follow focus it: ' + s.odin.focus + ' ' + standing(s).map((p) => p.focus));
       log('after act', JSON.stringify(s.odin), s.folk.map((p) => p.focus).join(','));
       await run(4);
-      await shot('06-focus', 'Act on the mouth: Odin and the band strike it together');
+      await shot('06-focus', 'Act on the big one: Odin and the band strike it together');
 
-      // 4. The collapse and the horde.
-      const breached = await runUntil(180, 'breached');
+      // 4. The horde walks in by the way in.
+      const came = await page.evaluate(() => walk.group(64));
+      const met = await runUntil(40, 'met');
       s = await state();
-      log('breached', breached, s.time, JSON.stringify(s.siege), 'standing', standing(s).length);
-      await shot('07-collapse', 'The mouth collapses');
-      await runUntil(10, 'horde');
-      const horde = 0;
-      await run(1.5);
-      s = await state();
-      log('horde', horde, JSON.stringify(s.siege), 'beasts', s.beasts);
+      log('group', came, 'met', met, s.time, 'standing', standing(s).length);
+      assert.ok(met, 'The group came in by the way in to where the band stands');
       await dismiss();
-      await shot('08-horde', 'The guardian and its horde');
-      await run(6);
+      await shot('08-horde', 'The horde walks in by the way in');
+      await run(4);
+      await page.evaluate(() => walk.group(64));
+      await run(3);
       await shot('09-melee', 'In the horde');
       s = await state();
       log('melee beasts', s.beasts, s.near, s.folk.map((p) => `${p.calling[0]}${p.health}${p.down ? 'D' : ''}`).join(' '), 'odin', s.odin.health);
+      assert.ok(s.near > 0, 'The fight is on when the band is called out');
 
 
       // 5. Call them out through the gap, in the middle of the fight.
@@ -595,8 +629,8 @@ try {
       await rally();
       await walkTo(staged.pass, 1.5);
       await run(3);
-      await runUntil(120, 'purified');
-      log('ended', JSON.stringify((await state()).siege));
+      const beaten = await runUntil(90, 'beaten');
+      log('beaten', beaten, (await state()).beasts);
       await run(2);
       s = await state();
       assert.deepEqual(s.fallen, [], 'Nobody is remembered: tree children leave no record');
@@ -604,7 +638,7 @@ try {
       log('home', s.band.length, standing(s).map((p) => `${p.calling[0]}${p.gap}:${p.activity}`).join(' '));
       await shot('14-withdraw', 'Withdrawn to the pass with those still standing');
       assert.deepEqual(errors, []);
-      console.log(`${tag} assault walked`);
+      console.log(`${tag} stand at the way in walked`);
     } finally {
       await context.close();
     }

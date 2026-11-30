@@ -24,6 +24,9 @@ describe('a worker at the base', () => {
     town.placed.push(tent);
     const p = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(centre.x + 1, centre.y + 2)));
     setShare(town, 0);
+    // Odin stands across the play area, so that the worker is the one of his people the raider finds.
+    const odin = town.folk[0];
+    odin.position = town.grid.nearestWalkable(point(centre.x + 6, centre.y - 6));
     noteOdinInput(town);
     for (let i = 0; i < 300 && p.activity !== Activity.Felling; ++i) town.advance(0.1);
     expect(p.activity).toBe(Activity.Felling);

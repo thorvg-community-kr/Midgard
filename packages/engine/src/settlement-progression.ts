@@ -103,9 +103,6 @@ const goals: SettlementGoal[] = rows.map((row) => ({
   told: ('told' in row && row.told) || '',
   done: ('done' in row && row.done) || '',
 }));
-const bandAtCave = 'odin-band-at-cave';
-/** How many must stand with Odin at the cave for the quest that leads a band there. */
-export const marchBand = (): number => goals.find((goal) => goal.told === bandAtCave)?.count ?? 6;
 /** A raw material a site still lacks that nobody can get: none stored, carried, or in sight on the map. */
 export function unsourcedMaterial(town: Town, site: Building): Product.Wood | Product.Stone | null {
   const reach = Math.hypot(town.map().width(), town.map().height());
@@ -254,9 +251,8 @@ export function goalComplete(town: Town, goal: SettlementGoal): boolean {
       return town.told.includes(goal.told);
     case GoalKind.Choice:
       return choicesMade(town) >= goal.count;
-    // Once a band has stood at the cave, the lesson of the share is passed whatever it is set to now.
     case GoalKind.Band:
-      return town.band.members.length >= goal.count || town.told.includes(bandAtCave);
+      return town.band.members.length >= goal.count;
     default:
       return false;
   }
@@ -327,9 +323,7 @@ export function goalProgress(town: Town, goal: SettlementGoal): GoalProgress {
       break;
     case GoalKind.Told: {
       if (goalComplete(town, goal)) return { have: goal.count, need: goal.count, label: goal.done };
-      // The band that follows Odin is the one count such a deed shows on the way.
-      const band = goal.told === bandAtCave ? Math.min(goal.count, town.band.members.length) : 0;
-      return { have: band, need: goal.count, label: goal.count > 1 ? `${band} / ${goal.count} follow you` : '' };
+      return { have: 0, need: goal.count, label: '' };
     }
     case GoalKind.Choice: {
       const have = Math.min(goal.count, choicesMade(town)),

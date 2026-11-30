@@ -51,5 +51,4 @@ export const odinWalkPhrases: Phrases = {
   'More follow (X)': '더 따르게 (X)',
   'Give life: {0} ({1})': '생명 주기: {0} ({1})',
   'Nothing there': '그쪽엔 없습니다',
-  'The stores have no room for more of this.': '창고에 더 둘 자리가 없습니다.',
 };

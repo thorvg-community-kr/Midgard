@@ -1,35 +1,22 @@
-// The World Tree stands in the sea off the founding shore, too tall for its crown to be seen. Its great low boughs
-// are the land's own meter of the long goal: their leaves are told from what is already saved; nothing of it is
-// saved.
-import { sealProgress } from './gate-seals';
-import { firstSproutDeed } from './odin-identity';
+// The World Tree stands in the sea off the founding shore, too tall for its crown to be seen. It is what the game
+// defends, in story and in place. The user wrote on 2026-11-30, "The World Tree's health does not need to be shown.":
+// it has no health and its leaves count nothing. Its great branch stands in full leaf from the first frame.
 import type { TownState } from './town-state';
 import { point, type Point } from './geometry';
 import type { WorldMap } from './world-map';
 
-/** The sprays of a full crown; a map with another count of places spreads its purifications over them. */
+/** The sprays of the branch's full crown. */
 export const boughSprays = 8;
-export const boughLeafNotice = 'A leaf opens on the World Tree.';
 
 export interface BoughGrowth {
-  /** The one hanging leaf of the first people. */
+  /** The one leaf that hangs from the low limb over the water. */
   leaf: boolean;
-  /** Broad sprays of gold, 0 to `boughSprays`; all of them is the crown of a game won. */
+  /** Broad sprays of gold, 0 to `boughSprays`. */
   sprays: number;
 }
-/** Sprays for `sealed` of `total` places: every one counts on the standard map, the last completes the crown. */
-export function spraysFor(sealed: number, total: number): number {
-  if (total <= 0 || sealed <= 0) return 0;
-  if (sealed >= total) return boughSprays;
-  return Math.min(boughSprays - 1, Math.max(1, Math.floor((sealed * boughSprays) / total)));
-}
-export function boughGrowth(town: TownState): BoughGrowth {
-  const { sealed, total } = sealProgress(town);
-  return { leaf: town.told.includes(firstSproutDeed), sprays: spraysFor(sealed, total) };
-}
-/** Tells the player when the purification that made it `sealed` of `total` opened a spray. */
-export function noteSpray(town: TownState & { notify(text: string): void }, sealed: number, total: number): void {
-  if (spraysFor(sealed, total) > spraysFor(sealed - 1, total)) town.notify(boughLeafNotice);
+/** The branch's leaves: all of them, always. They are no meter of anything. */
+export function boughGrowth(_town?: TownState): BoughGrowth {
+  return { leaf: true, sprays: boughSprays };
 }
 /**
  * Where the World Tree's great branch surges up out of the sea: in the deep tarn behind the old anchorage

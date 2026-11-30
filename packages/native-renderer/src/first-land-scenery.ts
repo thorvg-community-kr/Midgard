@@ -1,6 +1,7 @@
 import { sagaPalette as saga } from '../../content/src/saga-palette';
 import { boneRelief, fireSeam, iceShelf, landShift } from '../../engine/src/first-land';
 import { reachableLand } from '../../engine/src/dungeon-sites';
+import { placeOn } from '../../engine/src/place-order';
 import { project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { WorldMap } from '../../engine/src/world-map';
@@ -60,7 +61,7 @@ export function skullSite(map: WorldMap): Point | null {
       return Math.hypot(l.x - p.x, l.y - p.y) < 10 || (Math.abs(gap.x) < skullWidth / 2 + 82 &&
         gap.y > -skullHeight - 52 && gap.y < 102);
     }) ||
-        map.giant()?.covers(p) || map.volcano()?.covers(p) || tile.dungeon >= 0) continue;
+        map.giant()?.covers(p) || map.volcano()?.covers(p) || placeOn(map.dungeons(), tile) >= 0) continue;
     score = cost;
     best = p;
     bestOnShelf = onShelf;
@@ -73,7 +74,7 @@ export function skullSite(map: WorldMap): Point | null {
 export function formationAt(map: WorldMap, x: number, y: number, peak?: Peak): Formation | undefined {
   if (!map.hasRegions()) return;
   const tile = map.at(x, y), kind = tile.terrain;
-  if (tile.dungeon >= 0 || (kind !== Terrain.Mountain && kind !== Terrain.Ice && kind !== Terrain.Lava)) return;
+  if (placeOn(map.dungeons(), tile) >= 0 || (kind !== Terrain.Mountain && kind !== Terrain.Ice && kind !== Terrain.Lava)) return;
   const seed = map.seed(), p = { x: x + .5, y: y + .5 };
   const spacing = kind === Terrain.Mountain ? 4 : 6;
   const bx = Math.floor(x / spacing), by = Math.floor(y / spacing);

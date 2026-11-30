@@ -4,7 +4,7 @@ import { WorldMap } from '../../packages/engine/src/world-map';
 import { DungeonKind, Layer, Terrain, makeTile } from '../../packages/engine/src/world-types';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
-import { Activity, Calling, Person, Race, Role, TreeWorkKind } from '../../packages/engine/src/person';
+import { Activity, Calling, Monster, Person, Race, Role, TreeWorkKind } from '../../packages/engine/src/person';
 import { CombatCue } from '../../packages/engine/src/combat-events';
 import { Camera, point, project, type Point } from '../../packages/engine/src/geometry';
 import { Tool } from '../../packages/engine/src/game-tools';
@@ -90,6 +90,13 @@ function newGame() {
   h.step();
   return { ...world, h };
 }
+/** A raider of the stream standing at `at`, as the first group walks onto the shore. */
+function raider(town: Town, at: Point): Monster {
+  const m = new Monster(town.nextMonster++, 0, at);
+  m.raider = true;
+  town.beasts.push(m);
+  return m;
+}
 const count = (town: Town, key: string) => town.told.filter((k) => k === key).length;
 const fell = (town: Town, p: Person, kind = TreeWorkKind.Fall, at: Point = point(30, 20)) =>
   town.timberEvents.push({ serial: town.nextTreeEvent++, kind, person: p.id, cell: 0, index: 0, worker: at, at: town.clock() });
@@ -101,21 +108,22 @@ afterEach(() => {
 });
 
 describe('first-time moments', () => {
-  it('tells of a dungeon only when it first stands in view, and leaves the camera where the player put it', () => {
+  it('tells of the defence only when the first raider is in sight, and leaves the camera where the player put it', () => {
     const { town, h } = newGame(),
       front = project(39, 40.3);
     town.unfounded = false;
     h.run(1);
-    expect(count(town, 'dungeon')).toBe(0);
-    // In view but still under fog does not count either.
+    expect(count(town, 'defence')).toBe(0);
+    raider(town, point(39, 40.3));
+    // In view but still under fog does not count.
     h.game.camera.x = front.x;
     h.game.camera.y = front.y;
     h.app.renderer.visible = () => false;
     h.run(1);
-    expect(count(town, 'dungeon')).toBe(0);
+    expect(count(town, 'defence')).toBe(0);
     h.app.renderer.visible = () => true;
     h.run(1);
-    expect(count(town, 'dungeon')).toBe(1);
+    expect(count(town, 'defence')).toBe(1);
     expect([h.game.camera.x, h.game.camera.y]).toEqual([front.x, front.y]);
   });
   const triggers: [string, (town: Town, p: Person) => void][] = [
@@ -123,7 +131,6 @@ describe('first-time moments', () => {
     ['stone', (town, p) => fell(town, p, TreeWorkKind.Shatter)],
     ['kill', (town, p) => town.emit(CombatCue.Kill, point(20, 20), { person: p.id, creature: 900 })],
     ['level', (town, p) => town.emit(CombatCue.LevelUp, p.position, { person: p.id, amount: 2 })],
-    ['breach', (town) => { town.sieges[0] = { health: 0, guardian: -1, summonAt: town.time + 3, reviveAt: town.time + 123, village: 0 }; }],
     ['craft', (town, p) => town.notify(`${p.name} crafted Wooden axe`)],
     ['night', (town) => town.editHour(23)],
     ['built:Farm', (town) => town.placed.push(new Building(town.nextId++, Structure.Farm, point(20, 14), 0, 0))],
@@ -182,9 +189,10 @@ describe('first-time moments', () => {
     const old = decodeTown(save, (map) => new Town(map, 48, true)),
       h = harness(old);
     h.step();
-    for (const key of ['dungeon', 'built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
+    for (const key of ['built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
       expect(old.told, key).toContain(key);
-    for (const key of ['death', 'built:Guild', 'sealed', 'craft']) expect(old.told, key).not.toContain(key);
+    // What the defence is, an older save has never been told.
+    for (const key of ['death', 'built:Guild', 'defence', 'polluted', 'craft']) expect(old.told, key).not.toContain(key);
     expect(h.game.guide.card).toBeNull();
     expect(h.game.guide.queue).toEqual([]);
     expect(guideUnread(h.game.guide)).toBe(0);
@@ -198,20 +206,20 @@ describe('first-time moments', () => {
 describe('the camera', () => {
   const target = point(30, 20),
     aim = project(target.x, target.y);
-  /** A new game past its opening, with a new farm far from the view. */
-  function builtFarm(busy: (h: ReturnType<typeof harness>, people: Person[]) => void) {
+  /** A new game past its opening, with the first raider far from the view. */
+  function firstRaider(busy: (h: ReturnType<typeof harness>, people: Person[]) => void) {
     const { town, people, h } = newGame();
     town.unfounded = false;
     h.game.guide.queue = [];
     h.game.guide.card = null;
     busy(h, people);
-    town.placed.push(new Building(town.nextId++, Structure.Farm, target, 0, 0));
+    raider(town, target);
     h.step();
     return { town, h };
   }
   it('eases to the place over about 0.6 s when the player is not busy', () => {
-    const { h } = builtFarm(() => {});
-    expect(h.game.guide.card?.entry.key).toBe('built:Farm');
+    const { h } = firstRaider(() => {});
+    expect(h.game.guide.card?.entry.key).toBe('defence');
     expect(h.game.guide.card?.looked).toBe(true);
     h.run(0.3);
     expect(h.game.camera.x).not.toBe(aim.x);
@@ -235,9 +243,9 @@ describe('the camera', () => {
       },
     ],
   ])('stays with the player while %s and offers Look instead', (_, busy) => {
-    const { h } = builtFarm(busy);
+    const { h } = firstRaider(busy);
     const before = { x: h.game.camera.x, y: h.game.camera.y };
-    expect(h.game.guide.card?.entry.key).toBe('built:Farm');
+    expect(h.game.guide.card?.entry.key).toBe('defence');
     expect(h.game.guide.card?.looked).toBe(false);
     expect(h.game.guide.card?.entry.at).toEqual(target);
     h.game.cues.length = 0;
@@ -245,7 +253,7 @@ describe('the camera', () => {
     expect({ x: h.game.camera.x, y: h.game.camera.y }).toEqual(before);
   });
   it('does not move with camera focus turned off', () => {
-    const { h } = builtFarm(() => setGuidePreference('focus', false));
+    const { h } = firstRaider(() => setGuidePreference('focus', false));
     expect(h.game.guide.card?.looked).toBe(false);
     h.run(1);
     expect([h.game.camera.x, h.game.camera.y]).toEqual([0, 0]);
@@ -278,7 +286,7 @@ describe('the subject of a card', () => {
 });
 
 describe('cards and the log', () => {
-  it('records routine milestones without queuing cards or taking attention from a new farm', () => {
+  it('records routine milestones without queuing cards or taking attention from the first raider', () => {
     const { town, people, h } = newGame();
     town.unfounded = false;
     h.step();
@@ -291,11 +299,11 @@ describe('cards and the log', () => {
     town.emit(CombatCue.Kill, point(20, 20), { person: p.id, creature: 900 });
     town.emit(CombatCue.LevelUp, p.position, { person: p.id, amount: 2 });
     town.notify('Askr crafted Wooden axe');
-    town.placed.push(new Building(town.nextId++, Structure.Farm, point(20, 14), 0, 0));
+    raider(town, point(20, 14));
     h.step();
     const fired = h.keys().slice(before);
-    expect(fired).toEqual(['wood', 'stone', 'craft', 'monster', 'kill', 'level', 'built:Farm']);
-    expect(h.game.guide.card?.entry.key).toBe('built:Farm');
+    expect(fired).toEqual(['wood', 'stone', 'craft', 'defence', 'monster', 'kill', 'level']);
+    expect(h.game.guide.card?.entry.key).toBe('defence');
     expect(h.game.guide.queue).toEqual([]);
     expect(h.game.guide.log.at(-1)?.day).toBe(town.days + 1);
     dismissGuideCard(h.game);

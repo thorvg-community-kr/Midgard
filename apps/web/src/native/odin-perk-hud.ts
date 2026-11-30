@@ -26,7 +26,9 @@ import type { GameCommandApp } from './game-commands';
 import { hudGlyph } from './hud-glyphs';
 import { kindPicture, perkPicture } from './perk-picture';
 import { windowBackdrop } from './hud-window';
-import { clearOdinInput, openBuildOnSet } from './odin-controls';
+import { holdOdinInput, openBuildOnSet } from './odin-controls';
+import { Tool } from '../../../../packages/engine/src/game-tools';
+import { openBuildMenu } from './build-window';
 import { keyChip, lastArc, pillTile } from './odin-arc';
 import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
@@ -85,13 +87,17 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
 // the level-up, so it can be chosen right away; pause. And the presentation. And when a building is chosen, the
 // building's construction comes up at once."
 
-/** The moment of a level gained and its choice, in interface seconds. */
+/**
+ * The moment of a level gained and its choice, in interface seconds. A level comes every ten to thirty seconds, so
+ * the moment is a quick reward and not a wait: the first card can be taken under half a second after the level and
+ * play goes on a third of a second after the choice; the leaves and the ring play on behind the cards.
+ */
 export const levelMomentRules = {
   /** The world dims a step over this. */
-  dim: 0.3,
+  dim: 0.18,
   /** How dark the dimmed world is, of the windows' backdrop. */
   shade: 0.85,
-  /** The leaves and the ring round Odin, before the panel rises over him. */
+  /** The leaves and the ring round Odin, under the panel as it rises over him. */
   burst: 1.1,
   ring: 0.75,
   /** Screen pixels a zoom either side of Odin's feet and above them that his figure hides of the ring's far half, and
@@ -101,17 +107,19 @@ export const levelMomentRules = {
   bodyFade: 3,
   leaves: 16,
   /** When the panel rises, and how long it takes. */
-  panel: 0.45,
-  panelTime: 0.25,
+  panel: 0.12,
+  panelTime: 0.18,
   /** When the chip's level ticks up, and how long it stands large. */
-  tick: 0.3,
-  pop: 0.45,
+  tick: 0.12,
+  pop: 0.4,
   /** When the first card is dealt, the gap to the next and how long one takes to slide in and turn up. */
-  deal: 0.6,
-  dealGap: 0.12,
-  dealTime: 0.36,
+  deal: 0.22,
+  dealGap: 0.07,
+  dealTime: 0.28,
+  /** The share of its deal at which a card is face up and can be taken. */
+  faceUp: 0.7,
   /** The chosen card's lift and the others' fall; the world brightens over the same. */
-  out: 0.5,
+  out: 0.3,
   /** How long a new kind's tile stays lit once chosen. */
   lit: 1.8,
 };
@@ -136,6 +144,9 @@ interface CardsView {
   taken: PerkSpec[];
   swap: { card: number; at: number } | null;
   lit: { type: UnitType; until: number } | null;
+  /** What the player held when the cards came: the tool in hand and the build window's page, -1 while it is closed
+   * (the pack holds the cards back until it closes, `mayPresent`). */
+  held: { tool: Tool; page: number } | null;
 }
 const views = new WeakMap<object, CardsView>();
 const viewOf = (app: object): CardsView => {
@@ -143,7 +154,7 @@ const viewOf = (app: object): CardsView => {
   if (!view)
     views.set(app, (view = {
       town: null, phase: 'closed', at: 0, burst: false, previousPaused: false, shown: -1, from: -1, rects: [], cards: [],
-      chosen: null, more: false, taken: [], swap: null, lit: null,
+      chosen: null, more: false, taken: [], swap: null, lit: null, held: null,
     }));
   return view;
 };
@@ -182,10 +193,12 @@ function begin(app: GameHudApp, view: CardsView, burst: boolean): void {
     view.previousPaused = app.paused;
     view.from = view.shown >= 0 ? view.shown : (odin?.level ?? 1);
     view.taken = [];
+    view.held = { tool: app.tool, page: app.globalCard };
     app.cues.push(new Sound(Cue.Notice, 0.7));
   }
   app.paused = true;
-  clearOdinInput(app.town);
+  // Keys held and a thumb on the joystick stay held: they steer him again when play goes on.
+  holdOdinInput(app.town);
   app.context.cancelPointer();
 }
 /** The last choice is made: play goes on at the speed it had, and what was chosen is shown where it changed things. */
@@ -196,8 +209,16 @@ function finish(app: GameHudApp, view: CardsView): void {
     set = view.taken.filter((row) => row.kind === 'set').at(-1),
     type = view.taken.filter((row) => row.kind === 'type').at(-1);
   if (type) view.lit = { type: type.id.slice(5) as UnitType, until: now + levelMomentRules.lit };
+  // A building set opens the build menu or puts its tool in hand; else what the player held is in hand again.
   if (set) openBuildOnSet(app, set.id.slice(4));
+  else if (view.held) giveBack(app, view.held);
   view.taken = [];
+  view.held = null;
+}
+/** The tool in hand and the build window on its page, as they were when the cards came. */
+function giveBack(app: GameHudApp, held: NonNullable<CardsView['held']>): void {
+  if (held.tool !== Tool.Select && app.tool !== held.tool) app.selectTool(held.tool);
+  if (held.page >= 0 && app.tool === Tool.Select && app.globalCard !== held.page) openBuildMenu(app, held.page);
 }
 /** Where a chosen card goes: the Build tile, the new kind's tile, else Odin's level on the chip. */
 function targetOf(app: GameAppState, row: PerkSpec): Rect | null {
@@ -229,12 +250,21 @@ function swap(app: GameAppState, card: number): void {
   app.cues.push(new Sound(Cue.Click, 0.8));
   view.swap = { card, at: app.context.time() };
 }
-/** Keys while the cards are open: 1, 2, 3 take a card. True when the key was theirs. */
+/** Keys while the cards are open: 1, 2, 3 take a card once it is face up, so the keys 1 to 5 pressed to choose a kind
+ * as the level comes never take a card unseen. True when the key was theirs. */
 export function perkCardsKey(app: GameAppState, text: string): boolean {
-  if (!perkCardsOpen(app)) return false;
+  const view = views.get(app);
+  if (!view || view.phase === 'closed') return false;
   const card = ['1', '2', '3'].indexOf(text);
-  if (card >= 0) take(app, card);
+  if (card >= 0 && view.phase === 'in' && dealtShare(app as GameHudApp, view, card) >= levelMomentRules.faceUp) take(app, card);
   return card >= 0;
+}
+/** How far card `i` of the deal in hand has been dealt, 0 to 1. */
+function dealtShare(app: GameHudApp, view: CardsView, i: number): number {
+  const rules = levelMomentRules;
+  let u = (phaseTime(app, view) - (view.burst ? rules.deal : 0.05) - i * rules.dealGap) / rules.dealTime;
+  if (view.swap?.card === i) u = Math.min(u, phaseTime(app, { ...view, at: view.swap.at }) / rules.dealTime);
+  return clamp01(u);
 }
 
 interface CardsLayout {
@@ -302,7 +332,7 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
     id = 'perk-cards/card-' + i,
     slide = easeOut(u / 0.6),
     at = new Rect(cr.x, cr.y + (1 - slide) * 90, cr.w, cr.h),
-    turn = clamp01((u - 0.4) / 0.6),
+    turn = clamp01((u - 0.4) / ((levelMomentRules.faceUp - 0.4) * 2)),
     width = Math.abs(Math.cos(Math.PI * easeInOut(turn))),
     faceH = cr.h - (look.narrow ? look.bh + 8 : look.bh + 12),
     alpha = Math.round(255 * clamp01(u * 4));
@@ -453,7 +483,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     rules = levelMomentRules;
   if (view.town !== town) {
     if (view.phase !== 'closed') app.paused = view.previousPaused;
-    Object.assign(view, { town, phase: 'closed', shown: -1, taken: [], lit: null });
+    Object.assign(view, { town, phase: 'closed', shown: -1, taken: [], lit: null, held: null });
   }
   if (!odin) return;
   if (view.phase === 'closed') {
@@ -510,12 +540,9 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       );
   }, Math.round(255 * Math.min(dim, rise)));
   if (view.phase === 'in') {
-    const dealAt = view.burst ? rules.deal : 0.05;
-    view.cards.forEach((row, i) => {
-      let u = (tin - dealAt - i * rules.dealGap) / rules.dealTime;
-      if (view.swap?.card === i) u = Math.min(u, phaseTime(app, { ...view, at: view.swap.at }) / rules.dealTime);
-      dealtCard(app, screen, row, i, look.cards[i], look, clamp01(u), offer!.fixed, offer!.canSwap, offer!.swapped === i);
-    });
+    view.cards.forEach((row, i) =>
+      dealtCard(app, screen, row, i, look.cards[i], look, dealtShare(app, view, i), offer!.fixed, offer!.canSwap, offer!.swapped === i),
+    );
     if (tin < rules.deal + rules.dealGap * 3 + rules.dealTime + rules.burst || view.swap) c.requestAnimationFrame();
     return;
   }

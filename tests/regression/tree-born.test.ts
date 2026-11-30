@@ -1,4 +1,6 @@
 // The tree-born game: Odin alone on the founding shore gives trees life, and their children are his people.
+import { MonsterRank } from '../../packages/engine/src/combat-events';
+import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { describe, expect, it } from 'vitest';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { Product, Structure } from '../../packages/engine/src/building-catalog';
@@ -112,7 +114,7 @@ describe('a tree child', () => {
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('musters two light grunts and the first takes six blows from a worker', () => {
+  it('musters a group of the flow, and a plain one in it takes six blows from a worker', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
@@ -120,15 +122,18 @@ describe('a tree child', () => {
     // The first tree child wakes the nearest place.
     makeSprout(town, TreeSpecies.GreenFir, odin.position);
     updateGateOpenings(town);
-    expect(town.sendPack(gateOrder(town)[0])).toBe(2);
-    const raider = town.beasts.at(-1)!,
+    expect(town.sendPack(gateOrder(town)[0])).toBe(7);
+    // At first a tenth of the flow is plain and the rest the swarm: this first group is all swarm.
+    expect(town.beasts.filter((m) => m.raider).map((m) => m.rank)).toEqual(Array(7).fill(MonsterRank.Swarmer));
+    const [raider] = sendRanks(town, gateOrder(town)[0], [MonsterRank.Grunt]),
       blows = (id: string | null) => {
         const p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
     expect(raider.health).toBeCloseTo(2.6);
-    expect(raider.strength).toBeCloseTo(0.05, 5);
+    // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's.
+    expect(raider.strength).toBeCloseTo(0.07913, 5);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
     expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([6, 2, 2, 1, 1]);
   });
@@ -171,49 +176,8 @@ describe('a tree child', () => {
 });
 
 describe('Odin', () => {
-  it('cannot die: struck down he lies a moment and stands again at the fire, whole, with one line and no alert', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      camp = stand(town, Structure.Campfire);
-    odin.position = town.grid.nearestWalkable(point(camp.center.x + 9, camp.center.y + 2));
-    const follower = makeSprout(town, TreeSpecies.RussetFir, odin.position);
-    setShare(town, 1);
-    expect(town.band.members).toEqual([follower.id]);
-    odin.health = 0;
-    town.strikeDown(odin, 'Killed by monsters');
-    expect(town.notices.at(-1)).toBe('Odin has fallen. He will stand again.');
-    // His band goes back to work while he lies; the share stays as the player set it.
-    expect(town.band.members).toEqual([]);
-    advance(town, 5);
-    expect(odin.downedAt).toBeGreaterThanOrEqual(0);
-    expect(town.band.members).toEqual([]);
-    advance(town, 1.5);
-    expect(odin.downedAt).toBe(-1);
-    expect(odin.health).toBe(1);
-    expect(distance(odin.position, camp.threshold())).toBeLessThan(1.5);
-    // Standing again, the same share follows him.
-    advance(town, 0.5);
-    expect([town.band.share, town.band.members]).toEqual([1, [follower.id]]);
-  });
-  it('chooses the nearest standing fire, then the nearest home, then the ground where he fell', () => {
-    const town = newOdinTown(11), odin = odinOf(town)!, at = { ...odin.position };
-    const home = stand(town, Structure.Tent, point(at.x + 2, at.y));
-    const far = stand(town, Structure.Campfire, point(at.x + 12, at.y));
-    const fire = stand(town, Structure.Campfire, point(at.x + 6, at.y));
-    const rise = () => {
-      odin.position = { ...at };
-      town.strikeDown(odin, 'Killed by monsters');
-      advance(town, 6.1);
-      return odin.position;
-    };
-    expect(distance(rise(), town.grid.nearestWalkable(fire.threshold()))).toBeLessThan(0.4);
-    town.raze(fire.id);
-    town.raze(far.id);
-    expect(distance(rise(), town.grid.nearestWalkable(home.threshold()))).toBeLessThan(0.4);
-    town.raze(home.id);
-    expect(rise()).toEqual(at);
-  });
-  it('learns from what his tree children kill near him', () => {
+  // The user, 2026-11-30: "about once every 10 to 30 seconds one should be able to level up (in the late game too)".
+  it('learns from what his tree children kill, near him or far off', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       near = makeSprout(town, TreeSpecies.RussetFir, point(odin.position.x + 3, odin.position.y)),
@@ -225,9 +189,9 @@ describe('Odin', () => {
       return m;
     };
     town.hurtCreature(foe(far), 5, far);
-    expect(odin.experience).toBe(0);
+    expect([odin.level, odin.experience]).toEqual([2, 4]);
     town.hurtCreature(foe(near), 5, near);
-    expect(odin.experience).toBeGreaterThan(0);
+    expect([odin.level, odin.experience]).toEqual([3, 3]);
     expect(near.experience).toBe(0);
   });
 });
@@ -293,16 +257,16 @@ describe('Give life', () => {
     choosePerk(town, 'life:more');
     giveLife(town);
     expect(sproutCount(town)).toBe(2);
-    for (let i = 0; i < 9; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
-    expect(sproutCount(town)).toBe(11);
+    for (let i = 0; i < 17; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
+    expect(sproutCount(town)).toBe(19);
     giveLife(town);
-    expect(sproutCount(town)).toBe(12);
+    expect(sproutCount(town)).toBe(20);
     expect(town.timberEvents.at(-1)!.units).toBe(1);
   });
   it('fells the tree for wood when there is no room, and the prompt says so', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    for (let i = 0; i < 12; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
+    for (let i = 0; i < 20; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
     const tree = nearest(town, TreeSpecies.GreenFir);
     town.reveal(tree.foot.x, tree.foot.y, 3);
     const act = actOn(town, 'tree', tree.cell)!;
@@ -311,22 +275,20 @@ describe('Give life', () => {
 });
 
 describe('room', () => {
-  it('is 12 with nothing, more with every home and every place purified, and never above 160', () => {
+  it('is 20 with nothing, more with every home, and never above 160', () => {
     const town = newOdinTown(5),
       at = town.world.camp();
-    expect(sproutRoom(town)).toBe(12);
+    expect(sproutRoom(town)).toBe(20);
     stand(town, Structure.Camp);
-    expect(sproutRoom(town)).toBe(12);
+    expect(sproutRoom(town)).toBe(20);
     stand(town, Structure.Tent, point(at.x + 3, at.y));
-    expect(sproutRoom(town)).toBe(16);
+    expect(sproutRoom(town)).toBe(24);
     stand(town, Structure.Cottage, point(at.x + 6, at.y));
     stand(town, Structure.Townhouse, point(at.x + 9, at.y));
     stand(town, Structure.Manor, point(at.x + 12, at.y));
-    expect(sproutRoom(town)).toBe(52);
+    expect(sproutRoom(town)).toBe(60);
     // An unfinished home gives none.
     stand(town, Structure.Tent, point(at.x + 3, at.y + 4)).progress = 0.5;
-    expect(sproutRoom(town)).toBe(52);
-    town.depth[0] = 99;
     expect(sproutRoom(town)).toBe(60);
     for (let i = 0; i < 12; ++i) stand(town, Structure.Manor, point(at.x + i, at.y + 8));
     expect(sproutRoom(town)).toBe(160);

@@ -240,14 +240,14 @@ describe('the notices on screen', () => {
       ui.dispose();
     }
   });
-  const body = (words: unknown[]) => words.map(String).filter((text) => text.startsWith('Enemies come out'));
+  const body = (words: unknown[]) => words.map(String).filter((text) => text.startsWith('Creatures come from the wild land'));
   it('opens the log folded, and a press on a title unfolds its body and folds it again', () => {
     const ui = screen();
     try {
-      ui.app.guide.log.push(told('dungeon', true));
+      ui.app.guide.log.push(told('defence', true));
       toggleGuideLog(ui.app);
       ui.drawLog(1);
-      expect(ui.words()).toContain('Dungeon');
+      expect(ui.words()).toContain('Hold the shore');
       expect(body(ui.words())).toHaveLength(0);
       expect(ui.folds()).toHaveLength(1);
       ui.press(ui.folds()[0][1]);
@@ -269,7 +269,7 @@ describe('the notices on screen', () => {
   it('opens with an explanation not yet read unfolded', () => {
     const ui = screen();
     try {
-      ui.app.guide.log.push(told('kill', true), told('dungeon', false));
+      ui.app.guide.log.push(told('kill', true), told('defence', false));
       toggleGuideLog(ui.app);
       ui.drawLog(1);
       expect(body(ui.words())).toHaveLength(1);

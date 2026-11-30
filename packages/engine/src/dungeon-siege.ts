@@ -8,7 +8,6 @@ import { canControl } from './faction';
 import { gateCenter } from './gate-progression';
 import { placeTier } from './place-order';
 import { gateSealed, sealable, sealFloors, sealProgress } from './gate-seals';
-import { noteSpray } from './world-tree-bough';
 import { Footprint, add, distance, point, rotated, type Point } from './geometry';
 import { pushAway } from './combat-shove';
 import { f32 } from './numeric';
@@ -352,7 +351,6 @@ function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   const { sealed, total } = sealProgress(town);
   town.notify(`${placeName(town, gate)} purified (${sealed}/${total})`);
   town.notify(`The land around ${placeName(town, gate)} is purified.`);
-  noteSpray(town, sealed, total);
 }
 export function advanceSieges(town: RewardTown) {
   for (let gate = 0; gate < town.sieges.length; ++gate) {

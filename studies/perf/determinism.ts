@@ -50,7 +50,8 @@ export function playFight(e: Engine, { seed = 5, raiders = 240, ticks = 1200, se
   t.open[gate] = 1;
   const mouth = t.grid.nearestWalkable(e.monsters.monsterEntrance(site)),
     way = [...t.grid.path(t.world.camp(), mouth)].reverse();
-  odin.position = t.grid.nearestWalkable(way[Math.min(way.length - 1, 6)]);
+  // In the defence no hostile place stands and the way to where one lay may be no way at all: Odin then stands there.
+  odin.position = t.grid.nearestWalkable(way[Math.min(way.length - 1, 6)] ?? mouth);
   odin.path = [];
   const kinds = ['warrior', 'warrior', 'archer', 'breaker', 'mage', 'warrior', 'archer', 'worker'] as const;
   for (let i = 0; i < 160; ++i) {

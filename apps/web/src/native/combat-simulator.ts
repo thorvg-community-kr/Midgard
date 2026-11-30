@@ -4,13 +4,12 @@ import { Structure } from '../../../../packages/engine/src/building-catalog';
 import { MonsterRank } from '../../../../packages/engine/src/combat-events';
 import { add, point, project, rotated, type Point } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
-import { bandAttack, postBand, setShare } from '../../../../packages/engine/src/odin-band';
+import { postBand, setShare } from '../../../../packages/engine/src/odin-band';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { dealGear } from '../../../../packages/engine/src/sprout-gear';
 import type { Monster } from '../../../../packages/engine/src/person';
 import { siegeRaids } from '../../../../packages/engine/src/raid-progression';
-import { siegeHordes } from '../../../../packages/engine/src/dungeon-siege';
 import { makeSprout, TreeSpecies } from '../../../../packages/engine/src/sprouts';
 import { Town } from '../../../../packages/engine/src/town';
 import { Building } from '../../../../packages/engine/src/town-models';
@@ -20,20 +19,20 @@ import { WorldMap } from '../../../../packages/engine/src/world-map';
 import { DungeonKind, Layer, makeTile, Terrain } from '../../../../packages/engine/src/world-types';
 import type { GameRuntime } from './game-runtime';
 
-/** Where the fight is: two lines meeting, a crowd surrounded, a group of the stream at a seat, a hostile place. */
-export type CombatSetting = 'lines' | 'surrounded' | 'seat' | 'place';
-export const combatSettings: readonly CombatSetting[] = ['lines', 'surrounded', 'seat', 'place'];
+/** Where the fight is: two lines meeting, a crowd surrounded, a group of the stream at a settlement. */
+export type CombatSetting = 'lines' | 'surrounded' | 'seat';
+export const combatSettings: readonly CombatSetting[] = ['lines', 'surrounded', 'seat'];
 export const settingName: Record<CombatSetting, string> = {
-  lines: 'Two lines', surrounded: 'Surrounded', seat: 'Raid on a settlement', place: 'Hostile place',
+  lines: 'Two lines', surrounded: 'Surrounded', seat: 'Raid on a settlement',
 };
-/** The monsters a side can field outside a hostile place: the stream's own ranks. */
+/** The monsters a side can field: the stream's own ranks. */
 export type FoeRank = 'plain' | 'swarm' | 'brute' | 'spitter';
 export const foeRanks: readonly FoeRank[] = ['plain', 'swarm', 'brute', 'spitter'];
 export const foeRank: Record<FoeRank, MonsterRank> = {
   plain: MonsterRank.Grunt, swarm: MonsterRank.Swarmer, brute: MonsterRank.Brute, spitter: MonsterRank.Spitter,
 };
 export const foeRankName: Record<FoeRank, string> = { plain: 'Plain', swarm: 'Swarm', brute: 'Brutes', spitter: 'Spitters' };
-/** The places a monster can come from; each is its own creature of the family. */
+/** The kinds of the family a side can field; each is its own creature. */
 export const foeKinds: readonly DungeonKind[] = [DungeonKind.Cave, DungeonKind.Ruin, DungeonKind.Portal, DungeonKind.Crypt];
 export const foeKindName = (kind: DungeonKind): string =>
   kind === DungeonKind.Cave ? 'Rime hounds' : kind === DungeonKind.Crypt ? 'Rime dead' : kind === DungeonKind.Portal ? 'Rime flitters' : 'Rime creepers';
@@ -70,10 +69,8 @@ export interface CombatSetup {
   /** The band holds where it stands instead of following Odin. */
   posted: boolean;
   kind: DungeonKind;
-  /** Monsters by rank; a hostile place sends its own horde instead. */
+  /** Monsters by rank. */
   foes: Record<FoeRank, number>;
-  /** A hostile place: begin at its collapse, with its guardian and last wave, instead of at its structure. */
-  guardian: boolean;
 }
 /** The largest sides: the share's room, and the game's largest fight (the rule book: up to 160 small units against
  * 150 to 250 monsters; a raid stream keeps at most `siegeRaids.mostRaiders` afield). */
@@ -82,13 +79,8 @@ export const simulatorLimits = { children: 160, foes: Math.max(250, siegeRaids.m
 const none: Record<FoeRank, number> = { plain: 0, swarm: 0, brute: 0, spitter: 0 };
 const base: CombatSetup = {
   seed: 11, ground: 'grass', setting: 'lines', children: 6, gear: {}, odin: true, posted: false,
-  kind: DungeonKind.Cave, foes: none, guardian: false,
+  kind: DungeonKind.Cave, foes: none,
 };
-/** A stone kit as the nearest place asks for (`dungeonWeaponTier(1)`). */
-const stoneKit = (n: number): Record<string, number> => ({
-  'flint-sword': Math.round(n * 0.4), mace: Math.round(n * 0.15), 'flint-spear': Math.round(n * 0.2), bow: Math.round(n * 0.25),
-  'reinforced-shield': Math.round(n * 0.4), 'studded-armor': Math.round(n * 0.5),
-});
 /** Moments of the game, each with its seed. */
 export const combatPresets = [
   { id: 'first-one', label: 'First raider', setup: { ...base, seed: 11, children: 3, gear: { 'wooden-sword': 1, 'short-bow': 1 }, foes: { ...none, plain: 1 } } },
@@ -99,13 +91,16 @@ export const combatPresets = [
     setup: { ...base, seed: 21, setting: 'seat', children: 12, gear: { 'flint-sword': 3, 'wooden-spear': 2, 'short-bow': 3, shield: 3, 'wooden-armor': 6 },
       foes: { ...none, swarm: 3, brute: 1, spitter: 1 } },
   },
+  // The stream as a horde (the user, 2026-11-30): what is afield at once at the first minute and at the tenth, by the
+  // flow's share of ranks then (`flowRank`): a quarter plain, the rest the swarm, brutes and spitters as the minutes go.
   {
-    id: 'nearest-place', label: 'The nearest place',
-    setup: { ...base, seed: 31, setting: 'place', children: siegeHordes.children, gear: stoneKit(siegeHordes.children) },
+    id: 'horde-first', label: 'The first minute',
+    setup: { ...base, seed: 22, setting: 'seat', children: 12, gear: {}, foes: { ...none, plain: 4, swarm: 11 } },
   },
   {
-    id: 'guardian', label: 'Its guardian',
-    setup: { ...base, seed: 32, setting: 'place', children: siegeHordes.children, gear: stoneKit(siegeHordes.children), guardian: true },
+    id: 'horde-tenth', label: 'The tenth minute',
+    setup: { ...base, seed: 23, setting: 'seat', children: 20, gear: { 'wooden-sword': 4, 'wooden-spear': 2, 'short-bow': 4, shield: 4 },
+      foes: { ...none, plain: 15, swarm: 38, brute: 4, spitter: 3 } },
   },
   {
     id: 'crowd', label: '160 against 250',
@@ -114,8 +109,8 @@ export const combatPresets = [
   },
 ] as const satisfies readonly { id: string; label: string; setup: CombatSetup }[];
 export type CombatPreset = (typeof combatPresets)[number]['id'];
-/** Old launch values map to the nearest moment of the new game. */
-const legacy: Record<string, CombatPreset> = { duel: 'first-one', skirmish: 'first-three', horde: 'crowd' };
+/** Old launch values map to the nearest moment of the game; there are no hostile places to fight at any more. */
+const legacy: Record<string, CombatPreset> = { duel: 'first-one', skirmish: 'first-three', horde: 'crowd', 'nearest-place': 'group-five', guardian: 'group-five' };
 export function presetOf(id: string | undefined): (typeof combatPresets)[number] {
   const wanted = (id && legacy[id]) || id;
   return combatPresets.find((p) => p.id === wanted) ?? combatPresets[0];
@@ -123,6 +118,13 @@ export function presetOf(id: string | undefined): (typeof combatPresets)[number]
 export function presetSetup(id: string | undefined): CombatSetup {
   const { setup } = presetOf(id);
   return { ...setup, gear: { ...setup.gear }, foes: { ...setup.foes } };
+}
+/** A setup kept from before the hostile places went (a launch value, a session): its fight is two lines meeting. */
+export function fitSetup(setup: CombatSetup): CombatSetup {
+  const { guardian: _gone, ...kept } = setup as CombatSetup & { guardian?: boolean };
+  const fitted: CombatSetup = { ...kept, setting: combatSettings.includes(kept.setting) ? kept.setting : 'lines' };
+  if (foeRanks.every((rank) => !fitted.foes[rank])) fitted.foes = { ...fitted.foes, swarm: 12 };
+  return fitted;
 }
 /** The preset this setup still is, if it has not been changed. */
 export function matchingPreset(setup: CombatSetup): CombatPreset | null {
@@ -161,10 +163,9 @@ function field(setup: CombatSetup): WorldMap {
   map.reveal(fieldSize / 2, fieldSize / 2, fieldSize);
   return map;
 }
-/** The place the monsters come from: behind them, across the field from the seat, or the place under attack. */
+/** Where the monsters come from: behind them, or across the field from the settlement. */
 function mouthOf(setup: CombatSetup): Point {
   if (setup.setting === 'seat') return point(43, 27);
-  if (setup.setting === 'place') return point(36, 27);
   if (setup.setting === 'surrounded') return point(48, 8);
   return point(50, 27);
 }
@@ -176,14 +177,13 @@ const childSpacing = 0.5,
 /** Where the tree children stand at the start. */
 function crowdAt(setup: CombatSetup): Point {
   if (setup.setting === 'seat') return point(22, 28);
-  // After a collapse the attackers stand at the breach; before it they come up to the structure.
-  if (setup.setting === 'place') return setup.guardian ? point(32, 29.5) : point(25.5, 28);
   if (setup.setting === 'surrounded') return middle;
   return point(middle.x - 4 - discReach(setup.children, childSpacing) / 2, middle.y);
 }
 /** The sides on the field, armed and ready; the engine fights it out from here. */
-export function createCombatTown(setup: CombatSetup = presetSetup(undefined)): Town {
-  const town = new Town(field(setup), fieldSize);
+export function createCombatTown(given: CombatSetup = presetSetup(undefined)): Town {
+  const setup = fitSetup(given),
+    town = new Town(field(setup), fieldSize);
   town.combatField = true;
   town.wildlifeDay = town.days;
   town.editHour(12);
@@ -199,12 +199,9 @@ export function createCombatTown(setup: CombatSetup = presetSetup(undefined)): T
   dealGear(town.folk.filter((p) => p !== odin), setup.gear);
   if (setup.setting === 'seat') raiseSettlement(town, crowd);
   setShare(town, 1);
-  const place = setup.setting === 'place';
-  // At a hostile place the band goes with Odin to its structure, or without him is sent there; after its collapse
-  // it holds at the breach like any line without him.
-  if ((!place || setup.guardian) && (setup.posted || !setup.odin)) postBand(town);
-  if (place) beginPlace(town, setup);
-  else sendFoes(town, setup, crowd);
+  // Without Odin there is nobody to follow: the band holds its line.
+  if (setup.posted || !setup.odin) postBand(town);
+  sendFoes(town, setup, crowd);
   if (!setup.odin) odin.position = { ...apart };
   // As if the player had just let Odin be: he takes up the fight on his own, and his band with him.
   town.behaviour.playedAt = town.time - 1;
@@ -226,9 +223,12 @@ function foeList(setup: CombatSetup): MonsterRank[] {
     for (let i = 0; i < setup.foes[rank]; ++i) out.push(foeRank[rank]);
   return out.slice(0, simulatorLimits.foes);
 }
-/** Raiders of the stream's own make. At a seat they come out of the place's mouth; elsewhere they stand opposite. */
+/**
+ * Raiders of the stream's own make, of the kind the field's one place names (it is retired like every hostile place
+ * and never drawn: it only says which of the family comes). At a settlement they come out across the field from it;
+ * elsewhere they stand opposite.
+ */
 function sendFoes(town: Town, setup: CombatSetup, crowd: Point): void {
-  town.open[0] = 1;
   const foes = sendRanks(town, 0, foeList(setup));
   if (setup.setting === 'seat') return;
   const front = discReach(foes.length, foeSpacing),
@@ -248,16 +248,6 @@ function standAt(town: Town, beast: Monster, at: Point): void {
   beast.path = [];
   planRaiderApproach(town, beast);
 }
-/** A hostile place: the band strikes its structure, or it has already collapsed and its guardian comes. */
-function beginPlace(town: Town, setup: CombatSetup): void {
-  town.open[0] = 1;
-  if (setup.guardian) {
-    town.sieges[0] = { health: 0, summonAt: town.time + 1, reviveAt: town.time + 1 + siegeHordes.reviveSeconds, guardian: -1, village: -1 };
-    return;
-  }
-  if (setup.odin) bandAttack(town, 'dungeon', 0);
-  else town.orderAttackDungeon(town.band.members, 0);
-}
 interface Area { x: number; y: number; w: number; h: number }
 /** Frames everyone on the field inside `free`, the screen left clear by the controls, zoomed no wider than `widest`. */
 export function frameCombat(game: Pick<GameRuntime, 'state' | 'setView'>, width: number, height: number,
@@ -270,11 +260,6 @@ export function frameCombat(game: Pick<GameRuntime, 'state' | 'setView'>, width:
     ...town.monsters().map((m) => m.position),
     ...town.buildings().map((b) => b.center),
   ];
-  if (town.sieges[0] !== undefined || town.monsters().length === 0) {
-    const site = town.world.dungeons()[0];
-    // The place and the ground its horde pours out over.
-    if (site) for (const [dx, dy] of [[-3, -3], [5, -3], [-3, 5], [5, 5]]) units.push(point(site.origin.x + dx, site.origin.y + dy));
-  }
   if (!units.length || usableWidth <= 0 || usableHeight <= 0) return;
   const feet = units.map(({ x, y }) => project(x, y));
   const xs = feet.map((p) => p.x), ys = feet.map((p) => p.y);

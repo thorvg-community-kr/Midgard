@@ -62,6 +62,6 @@ export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
       sproutsPerTree(town) > 1 ? `A tree gives ${sproutsPerTree(town)} tree children.` : 'A tree gives one tree child.',
       `Tree children ${sproutTally(town)}`,
       ...sproutDutyLines(town),
-      full ? 'No room: build homes' : 'Homes and purified places give room.',
+      full ? 'No room: build homes' : 'Homes give room.',
     ]);
 }

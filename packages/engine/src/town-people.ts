@@ -13,7 +13,7 @@ import { CampEconomy } from './camp-economy';
 import { harvestDuration, minedSeconds } from './work-timing';
 import { buildingWorkSpot } from './person-navigation';
 import { finishMove } from './unit-orders';
-import { resourceBundle, storageRoom } from './construction-materials';
+import { resourceBundle } from './construction-materials';
 import { takenFrom } from './harvest-trips';
 import { notePoolMove } from './odin-pouch';
 import { isTreeBorn } from './sprout-rules';
@@ -34,7 +34,6 @@ export interface PeopleTown extends TownState {
   site(id: number): Building | null;
   reserves(village: number): Resources;
   economy(village: number): CampEconomy;
-  capacity(village?: number): Resources;
   store(gain: Resources, village: number): void;
 }
 export function think(this: PeopleTown, p: Person): void {
@@ -73,7 +72,6 @@ export function arrive(this: PeopleTown, p: Person): void {
   }
   const place = this.site(p.target),
     village = this.settlementOf(place ?? p),
-    treasury = this.reserves(village),
     atBuilding =
       [Activity.Hauling, Activity.Building, Activity.Working].includes(p.activity) ||
       (p.activity === Activity.FetchingMaterials && p.target >= 0) ||
@@ -125,9 +123,7 @@ export function arrive(this: PeopleTown, p: Person): void {
         break;
       }
       p.load = 0;
-      const limit = this.capacity(village),
-        room = storageRoom(limit, treasury, p.carriedProduct),
-        delivered = Math.min(p.carrying, room);
+      const delivered = p.carrying;
       this.store(resourceBundle(p.carriedProduct, delivered), village);
       // A tree child's one put in at the store: a small pop there (`odin-pouch.ts`).
       if (delivered > 0 && place && isTreeBorn(p)) notePoolMove(this, 'store', p.carriedProduct, place.door(), delivered);
@@ -138,8 +134,7 @@ export function arrive(this: PeopleTown, p: Person): void {
         const stack = p.inventory[slot],
           item = stack && itemSpec(stack.item);
         if (!stack || !item || item.category !== 'resource') continue;
-        const space = storageRoom(limit, treasury, item.product),
-          unloaded = Math.min(stack.quantity, space);
+        const unloaded = stack.quantity;
         this.store(resourceBundle(item.product, unloaded), village);
         stack.quantity -= unloaded;
         if (unloaded > 0) unloadedAny = true;

@@ -20,8 +20,9 @@ import { isPlayerBuilding, isPlayerResident } from '../../../../packages/engine/
 import { harvestProduct } from '../../../../packages/engine/src/harvest-material';
 import { burdenFrom, carriedWeight, heldAmount } from '../../../../packages/engine/src/carried-resources';
 import { carriedTools, equipmentSlots, equippedItem } from '../../../../packages/engine/src/equipment';
-import { gateSealed, sealProgress, sealable } from '../../../../packages/engine/src/gate-seals';
-import { completedFacility, deedCount } from '../../../../packages/engine/src/settlement-progression';
+import { inBounds } from '../../../../packages/engine/src/play-area';
+import { pollutionRules } from '../../../../packages/engine/src/pollution';
+import { completedFacility } from '../../../../packages/engine/src/settlement-progression';
 import type { Building } from '../../../../packages/engine/src/town-models';
 import type { WorldObjectRef } from '../../../../packages/native-renderer/src/world-picking-types';
 
@@ -86,7 +87,6 @@ const fresh = (scan: GuideScan, cue: CombatCue, mine = true) =>
   scan.combat.find((e) => e.cue === cue && (!mine || resident(scan.town, e.person)));
 const who = (id: number): WorldObjectRef => ({ kind: 'person', id });
 const house = (b: Building): WorldObjectRef => ({ kind: 'building', id: b.id });
-const gateOf = (index: number): WorldObjectRef => ({ kind: 'dungeon', id: index });
 const beast = (id: number): WorldObjectRef => ({ kind: 'monster', id });
 /** The renderer's landmarks: the World Tree, Fire Mountain, Hvergelmir, Thor. */
 const landmark = (id: 0 | 1 | 2 | 3): WorldObjectRef => ({ kind: 'landmark', id });
@@ -103,17 +103,6 @@ const notice = (scan: GuideScan, pattern: RegExp) => scan.notices.find((text) =>
 const played = (town: Town) => town.buildings().some((b) => b.built() && isPlayerBuilding(b));
 const builtOf = (town: Town, kind: Structure) =>
   town.buildings().find((b) => b.kind === kind && b.built() && isPlayerBuilding(b)) ?? null;
-const sealableGates = (town: Town) =>
-  town
-    .map()
-    .dungeons()
-    .map((site, index) => ({ site, index }))
-    .filter(({ site }) => sealable(site));
-const gateFront = (town: Town, index: number): Point | null => {
-  const site = town.map().dungeons()[index];
-  return site ? { x: site.origin.x + 1, y: site.origin.y + 2.3 } : null;
-};
-const firstGate = (town: Town) => sealableGates(town).find(({ site }) => site.discovered) ?? null;
 const hostile = (m: Monster) => m.animal === null && m.health > 0 && !m.insideLair;
 const named = (town: Town, name: string) => residents(town).find((p) => p.name === name) ?? null;
 const bones = (town: Town) =>
@@ -220,7 +209,6 @@ const moments: GuideMoment[] = [
   {
     key: 'bones',
     title: 'Bones',
-    text: () => ['Gather exposed ribs or hunt for bones. The smithy makes bone weapons and shields.'],
     spot: (scan) => felled(scan, TreeWorkKind.Shatter, Product.Bones) ?? (bones(scan.town) > 0 ? { at: null } : null),
     met: (town) => bones(town) > 0 || town.chronicle.monstersSlain > 0 ||
       residents(town).some(p => heldAmount(p, Product.Bones) > 0),
@@ -282,25 +270,31 @@ const moments: GuideMoment[] = [
     met: (town) => !!playerRoad(town),
     where: playerRoad,
   },
-  // The world. A dungeon is told in plain words (the user, 2026-11-30: "Remove phrases like 'holding Ymir's thought'.
-  // Just 'Dungeon: a place where enemies spawn; attack this place to defeat the enemies', phrases like that").
+  // The defence, told once, when the first creatures walk onto the living shore: what is held and how a run ends.
   {
-    key: 'dungeon',
-    title: 'Dungeon',
+    key: 'defence',
+    title: 'Hold the shore',
     card: true,
-    text: () => ['Enemies come out of this place.', 'Attack it to defeat them.'],
+    text: () => ['Creatures come from the wild land, without end. Hold the shore of the World Tree for as long as you can.',
+      'The run ends when Odin falls.'],
     spot: (scan) => {
-      for (const { site, index } of sealableGates(scan.town)) {
-        const at = gateFront(scan.town, index);
-        if (site.discovered && at && scan.shows(at)) return { at, about: [gateOf(index)] };
-      }
-      return null;
+      const foe = scan.town.monsters().find((m) => hostile(m) && m.raider && inBounds(scan.town, m.position) && scan.sees(m.position));
+      return foe ? { at: { ...foe.position }, about: [beast(foe.id)] } : null;
     },
-    met: (town) => !!firstGate(town),
-    where: (town) => {
-      const gate = firstGate(town);
-      return gate ? gateFront(town, gate.index) : null;
+    met: () => false,
+  },
+  // Polluted ground stops building and giving life, so it is told the first time it is seen.
+  {
+    key: 'polluted',
+    title: 'Polluted ground',
+    card: true,
+    text: () => ['Creatures pollute the ground they walk on. Nothing can be built there, and its trees cannot be given life.',
+      'It lives again when Odin, tree children or buildings stand near it.'],
+    spot: (scan) => {
+      const at = pollutedInView(scan);
+      return at ? { at } : null;
     },
+    met: () => false,
   },
   {
     key: 'world-tree',
@@ -308,7 +302,6 @@ const moments: GuideMoment[] = [
     card: true,
     text: () => [
       'Midgard lies in its crown. One of its branches surges up out of the sea here.',
-      'Its boughs reach round the land; their leaves turn gold as the land is purified.',
     ],
     spot: (scan) => {
       // The first shore has its own cards; the tree waits for the first tree child.
@@ -408,41 +401,6 @@ const moments: GuideMoment[] = [
     met: (town) => town.chronicle.monstersSlain > 0,
   },
   {
-    key: 'breach',
-    title: 'The guardian is rising',
-    spot: ({ town, sees }) => {
-      for (const [gate, siege] of town.sieges.entries()) {
-        if (!siege || siege.health > 0 || siege.guardian >= 0) continue;
-        const at = gateFront(town, gate);
-        if (at && sees(at)) return { at };
-      }
-      return null;
-    },
-    met: town => town.chronicle.partiesLed > 0,
-  },
-  {
-    key: 'guardian',
-    title: 'The guardian',
-    spot: (scan) => {
-      const g = scan.town.monsters().find(m => m.rank === MonsterRank.Guardian && m.health > 0 && scan.sees(m.position));
-      return g ? { at: g.position, about: [beast(g.id)] } : null;
-    },
-    met: (town) => town.chronicle.guardiansSlain > 0 || deedCount(town, 'floors') > 0,
-  },
-  {
-    key: 'sealed',
-    title: 'A dungeon is purified',
-    spot: (scan) => {
-      const gate = sealedGate(scan.town);
-      return gate !== null ? { at: gateFront(scan.town, gate) } : null;
-    },
-    met: (town) => sealProgress(town).sealed > 0,
-    where: (town) => {
-      const gate = sealedGate(town);
-      return gate !== null ? gateFront(town, gate) : null;
-    },
-  },
-  {
     key: 'level',
     title: 'A new level',
     spot: (scan) => {
@@ -473,9 +431,19 @@ function spring(town: Town): Point | null {
     at = map.hvergelmir();
   return map.giant() && map.inside(Math.floor(at.x), Math.floor(at.y)) && map.revealed(at) && isWater(map.terrainAt(at)) ? at : null;
 }
-function sealedGate(town: Town): number | null {
-  const gate = sealableGates(town).find(({ index }) => gateSealed(town, index));
-  return gate ? gate.index : null;
+/** The middle of a polluted cell of the ground that stands in view, if any. */
+function pollutedInView(scan: GuideScan): Point | null {
+  const ground = scan.town.pollution;
+  if (!ground.count) return null;
+  for (let cell = 0; cell < ground.polluted.length; ++cell) {
+    if (!ground.polluted[cell]) continue;
+    const at = {
+      x: ground.left + ((cell % ground.columns) + 0.5) * pollutionRules.cell,
+      y: ground.top + (Math.floor(cell / ground.columns) + 0.5) * pollutionRules.cell,
+    };
+    if (scan.shows(at)) return at;
+  }
+  return null;
 }
 
 // One entry for the first finished building of each kind, from the catalog. What it opens is told by the
@@ -483,11 +451,10 @@ function sealedGate(town: Town): number | null {
 const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (_, kind: Structure) => ({
   key: `built:${Structure[kind]}`,
   title: line('New building: {0}', structureSpec(kind).name),
-  card: kind === Structure.Farm,
   text: () => {
     if (kind === Structure.Tent) return ['Finish a tent to learn Campfire. Finish the fire to learn Roads.'];
-    if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ['Storehouses add room to the supplies Odin carries.'];
-    return kind === Structure.Farm ? ['Assign a farmer at the farmhouse.'] : [];
+    if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ['A storehouse near the work lets tree children walk less with what they carry.'];
+    return [];
   },
   spot: (scan: GuideScan) => {
     const b = scan.built.get(kind);

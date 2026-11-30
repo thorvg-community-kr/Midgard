@@ -6,7 +6,7 @@ import { forgetAfterFight, keepWork, stepAfterFight, tidyAfterFight } from './af
 import { Mode, behaviourRules } from './behaviour-state';
 import { claimOf, putDown, releaseClaim } from './ground-loads';
 import { carriedCount } from './carried-resources';
-import { handReach, odinNearer, poolRoom, walkToOdin } from './odin-pouch';
+import { handReach, odinNearer, walkToOdin } from './odin-pouch';
 import { Product } from './building-catalog';
 import { distance } from './geometry';
 import { bandLeash, bandMiddle, bandRules } from './odin-band';
@@ -206,14 +206,13 @@ function forage(town: Town, p: Person): boolean {
 const bringInside = 0.4;
 /**
  * A forager with its one takes it to the nearer of Odin and a store (`odinNearer`): toward Odin until it is drawn into
- * the pool, or to the store as any worker does. With no room for it in the stores it keeps it, stands in its place and
- * gathers nothing more. True when it has nothing more to do this tick.
+ * the pool, or to the store as any worker does. True when it has nothing more to do this tick.
  */
 function bring(town: Town, p: Person, odin: Person): boolean {
   // On its way already: the choice was made when it set out.
   if (p.moving() && p.activity === Activity.Hauling) return false;
   const product = p.carrying > 0 ? p.carriedProduct : Product.None;
-  if (product === Product.None || poolRoom(town, product) <= 0) {
+  if (product === Product.None) {
     if (p.moving() || toPlace(town, p)) return false;
     p.activity = Activity.Idle;
     return true;

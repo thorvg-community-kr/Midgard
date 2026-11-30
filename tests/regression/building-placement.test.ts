@@ -54,6 +54,8 @@ describe('placing a building', () => {
   });
   it('founds a camp next to a dungeon while keeping the entrance clear', () => {
     const town = unsettledTown();
+    // A giants' hall: the one kind of place that still stands (every hostile place is retired).
+    Object.assign(town.map().sites[0], { kind: DungeonKind.GiantHall, retired: false });
     town.map().at(16, 16).dungeon = 0;
     expect(town.buildingSite(Structure.Camp, point(16.5, 16.5), 0).check.reason).toBe('A dungeon entrance');
     expect(town.place(Structure.Camp, point(16.5, 16.5), 0)).toBe(false);
@@ -160,6 +162,7 @@ describe('placing a building', () => {
 
   it('reserves the whole plot beside a dungeon entrance', () => {
     const town = settlement();
+    Object.assign(town.map().sites[0], { kind: DungeonKind.GiantHall, retired: false });
     town.map().at(27, 24).dungeon = 0;
     expect(town.canPlace(Structure.Tent, point(26.56, 24.5), 0).reason).toBe('A dungeon entrance');
   });

@@ -85,7 +85,6 @@ export const townPhrases: Phrases = {
   'Summer begins': '여름이 시작됩니다',
   'Autumn begins': '가을이 시작됩니다',
   'Winter begins': '겨울이 시작됩니다',
-  'The stores are full': '저장고가 가득 찼습니다',
   'Needs food in store': '비축된 식량이 필요합니다',
   'Needs a market close by': '가까이에 시장이 필요합니다',
   'Needs {0} workers': '일꾼 {0}명이 필요합니다',

@@ -1,5 +1,5 @@
 // Literal translation of construction_materials.h from the 2026-11-09 tellin snapshot.
-import { Product, Resources, productKeys, storedResourceKeys } from './building-catalog';
+import { Product, Resources, productKeys } from './building-catalog';
 import { clamp, f32 } from './numeric';
 export const constructionProducts = [
   Product.Wood,
@@ -14,12 +14,6 @@ export const constructionProducts = [
 export function resourceAmount(resources: Resources, product: Product): number {
   const key = productKeys[product];
   return key ? resources[key] : 0;
-}
-/** Gold and mana have no store limit. A reduced capacity leaves existing supplies available to spend. */
-export function storageRoom(capacity: Resources, stock: Resources, product: Product): number {
-  const key = productKeys[product];
-  if (!key) return 0;
-  return (storedResourceKeys as readonly string[]).includes(key) ? Math.max(0, capacity[key] - stock[key]) : Infinity;
 }
 export function resourceBundle(product: Product, amount: number): Resources {
   const result = new Resources(), key = productKeys[product];

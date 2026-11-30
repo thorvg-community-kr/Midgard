@@ -7,7 +7,7 @@ import { servesResidentsOnly } from './settlement-progression';
 import { TownState } from './town-state';
 import { Building, Field, Check, Placement } from './town-models';
 import type { WalkGrid } from './walk-paths';
-import { Resources, Structure, Product, structureSpec, isSeat } from './building-catalog';
+import { Resources, Structure, structureSpec, isSeat } from './building-catalog';
 import { Activity, Person, Role, TreeWorkKind } from './person';
 import { footBlockedBy } from './person-collision';
 import { canControl } from './faction';
@@ -18,6 +18,9 @@ import { CampEconomy } from './camp-economy';
 import { Tile, Terrain, DungeonKind, isWater, isStone } from './world-types';
 import { coverDeposits, coverRoadDeposits, position as rockPosition } from './mining';
 import { inArea } from './realm-layout';
+import { bounded, inBounds, playArea } from './play-area';
+import { placeOn } from './place-order';
+import { pollutedAt } from './pollution';
 import { Point, Outline, Footprint, point, add, sub, scale, rotated, distance, lerp, closestOnSegment, segmentDistance, centroid, contains, overlaps, outlineDistance } from './geometry';
 import { Road, RoadPath, flatten, pathLength } from './road-network';
 import { f32, hash01, clamp } from './numeric';
@@ -30,7 +33,6 @@ export interface ConstructionTown extends TownState {
   settlementAt(p: Point, faction?: number): number;
   settlementOf(p: Person | Building): number;
   stock(camp?: number): Resources;
-  capacity(camp?: number): Resources;
   economy(camp: number): CampEconomy;
   credit(gain: Resources, camp: number): void;
   foundSettlement(camp: number): void;
@@ -210,6 +212,9 @@ export function fieldAt(this: ConstructionTown, p: Point): number {
   for (const item of this.farmland) if (contains(item.outline, p)) return item.id;
   return -1;
 }
+/** Why nothing is staked beyond the play area, and why nothing on ground the thought has browned. */
+export const beyondNote = 'Beyond the living shore',
+  pollutedGroundNote = 'Polluted ground';
 export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint): string {
   const points = plot instanceof Footprint ? samples(plot) : plot;
   // Sample terrain under the foundation, and check discovery and landmarks out to the plot edge.
@@ -219,6 +224,8 @@ export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint)
   for (const p of points) {
     const tile = this.world.cell(p);
     if (!tile || !this.world.revealed(p)) return 'Unexplored land';
+    if (!inBounds(this, p)) return beyondNote;
+    if (pollutedAt(this, p)) return pollutedGroundNote;
     if (this.world.giant()?.covers(p)) return 'The World Tree';
     if (inArea(this.realmArea, p)) return 'Another world';
     const terrain = this.world.terrainAt(plot instanceof Footprint ? lerp(plot.center, p, terrainScale) : p);
@@ -227,7 +234,7 @@ export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint)
     if (terrain === Terrain.Ice) return 'Ice';
     if (terrain === Terrain.Lava) return 'Lava';
     if (terrain === Terrain.Rock && !(plot instanceof Footprint)) return 'Rocky ground';
-    if (tile.dungeon >= 0) return 'A dungeon entrance';
+    if (placeOn(this.world.dungeons(), tile) >= 0) return 'A dungeon entrance';
   }
   return '';
 }
@@ -434,6 +441,8 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
       end = i === 0 || f32(i + 1) === line.length,
       tile = this.world.cell(p);
     if (!tile || !this.world.revealed(p)) return refuse(check, 'Unexplored land');
+    if (!inBounds(this, p)) return refuse(check, beyondNote);
+    if (pollutedAt(this, p)) return refuse(check, pollutedGroundNote);
     const terrain = this.world.terrainAt(p);
     if (terrain === Terrain.Sea) return refuse(check, 'Cannot bridge the sea');
     if (terrain === Terrain.Water) {
@@ -446,7 +455,7 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
     if (terrain === Terrain.Mountain) return refuse(check, 'Mountains');
     if (terrain === Terrain.Ice) return refuse(check, 'Ice');
     if (terrain === Terrain.Lava) return refuse(check, 'Lava');
-    if (tile.dungeon >= 0) return refuse(check, 'A dungeon entrance');
+    if (placeOn(this.world.dungeons(), tile) >= 0) return refuse(check, 'A dungeon entrance');
     for (const item of this.placed) {
       if (
         item.kind !== Structure.Torch &&
@@ -597,8 +606,21 @@ export function demolish(this: ConstructionTown, p: Point): boolean {
   const target = clearTargetAt(this as unknown as Town, p);
   return !!target && clearNow(this as unknown as Town, target.kind, target.id);
 }
-export function regrow(this: ConstructionTown): void {
-  const trees = 1, stone = 2;
+/**
+ * How the play area renews itself between the days: once a minute a quarried rock in it comes back with chance
+ * `rock` and a missing tree with chance `tree`. The land beyond the play area is only seen, so everything Odin's side
+ * builds from must come back within the play area, and soon enough for a game that never ends.
+ */
+export const shoreRenewal = { rock: 0.5, tree: 0.15 };
+/**
+ * Trees and stone come back: across the whole map once a day, and with `minute` given, in the play area alone at the
+ * quicker rates of `shoreRenewal`.
+ */
+export function regrow(this: ConstructionTown, minute?: number): void {
+  const trees = 1, stone = 2, quick = minute !== undefined,
+    area = quick ? playArea(this.world) : null,
+    rockChance = quick ? shoreRenewal.rock : f32(0.1), treeChance = quick ? shoreRenewal.tree : f32(0.2),
+    rockSalt = quick ? (minute + 0x2e17) >>> 0 : (this.days + 0x51a7) >>> 0, treeSalt = quick ? (minute + 0x7a11) >>> 0 : this.days >>> 0;
   const taken = new Uint8Array(f32(this.world.width() * this.world.height())),
     mark = (p: Point, reserved = trees | stone): void => {
       const x = Math.floor(p.x),
@@ -613,23 +635,30 @@ export function regrow(this: ConstructionTown): void {
     if (item.pasture.length) for (const p of samples(item.pasture)) mark(p);
   }
   for (const item of this.farmland) for (const p of samples(item.outline)) mark(p);
-  for (let y = 0; y < this.world.height(); ++y)
-    for (let x = 0; x < this.world.width(); ++x) {
+  const left = area ? area.box.left : 0, top = area ? area.box.top : 0,
+    right = area ? area.box.right : this.world.width(), bottom = area ? area.box.bottom : this.world.height();
+  for (let y = top; y < bottom; ++y)
+    for (let x = left; x < right; ++x) {
+      if (area && !area.inside[y * area.width + x]) continue;
       const tile = this.world.at(x, y);
       // Exhausted natural stone slowly returns (10% per game day), using a
       // separate deterministic salt. Roads, buildings and fields reserve land.
       if (
         tile.terrain === Terrain.Rock && tile.quarried && !(taken[y * this.world.width() + x] & stone) &&
-        hash01(this.world.seed(), x, y, (this.days + 0x51a7) >>> 0) < f32(0.1) &&
+        hash01(this.world.seed(), x, y, rockSalt) < rockChance &&
         this.network.distance(rockPosition(x, y)).distance > TownState.roadHalfWidth
-      )
+      ) {
         tile.quarried = false;
+        // Between the days the rock is seen coming back: its row is drawn again.
+        if (quick) this.sceneryChanged(y * this.world.width() + x);
+      }
       if (
         tile.trees < tile.wild &&
         !taken[f32(f32(y * this.world.width()) + x)] &&
-        hash01(this.world.seed(), x, y, this.days >>> 0) < f32(0.2)
+        hash01(this.world.seed(), x, y, treeSalt) < treeChance
       ) {
         ++tile.trees;
+        if (quick) this.sceneryChanged(y * this.world.width() + x);
         const at = point(x + 0.5, y + 0.5);
         if (this.world.revealed(at) && this.timberEvents.length < 512)
           this.timberEvents.push({ serial: this.nextTreeEvent++, kind: TreeWorkKind.Regrow,
@@ -658,28 +687,12 @@ export function setWorkers(this: ConstructionTown, id: number, workers: number):
   return false;
 }
 export function borrowWorker(this: ConstructionTown, to: Building): void {
-  const fullness = (b: Building): number => {
-    const room = this.capacity(this.settlementOf(b)),
-      treasury = this.stock(this.settlementOf(b));
-    switch (structureSpec(b.kind).product) {
-      case Product.Food:
-        return f32(treasury.food / Math.max(1, room.food));
-      case Product.Wood:
-        return f32(treasury.wood / Math.max(1, room.wood));
-      case Product.Stone:
-        return f32(treasury.stone / Math.max(1, room.stone));
-      case Product.Water:
-        return f32(treasury.water / Math.max(1, room.water));
-      default:
-        return 0;
-    }
-  };
   let donor: Building | null = null,
     best = 0;
   for (const item of this.placed) {
     if (item.id === to.id || item.workers === 0 || this.settlementOf(item) !== this.settlementOf(to))
       continue;
-    const score = f32(item.workers + f32(2 * fullness(item)));
+    const score = item.workers;
     if (!donor || score > best) {
       donor = item;
       best = score;
@@ -841,6 +854,8 @@ export function reveal(this: ConstructionTown, x: number, y: number, radius: num
     if (gridCurrent) this.walkRevision = this.changes;
     if (foundFire && !discovered.length) this.volcanoRevision = this.objectRevision();
   }
+  // In a game kept to the play area the land beyond is only seen: what stands there is not announced.
+  if (bounded(this)) return;
   for (const site of discovered) {
     const found = this.world.dungeons()[site];
     this.notify(

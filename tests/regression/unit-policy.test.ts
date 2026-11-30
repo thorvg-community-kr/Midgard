@@ -104,12 +104,6 @@ describe('resident automatic policy', () => {
     expect(distance(p.position,home.threshold())).toBeLessThan(.01);
     expect(distance(p.entrance,home.door())).toBeLessThan(.01);
   });
-  it('does not automatically gather below two-thirds rest', () => {
-    const town=fixture(),p=town.people()[0];p.rest=.5;
-    town.map().at(33,32).trees=1;
-    town.scheduleAutomatic(p);
-    expect([Activity.Felling,Activity.Mining]).not.toContain(p.activity);
-  });
   it('prioritizes a new road over ordinary hunger and thirst', () => {
     const town=fixture('camp-shovel'),p=town.people()[0],r=road(town);p.food=.2;p.hydration=.2;
     town.scheduleAutomatic(p);expect(p.task).toBe(Activity.Roadwork);expect(p.taskSite).toBe(r.id);

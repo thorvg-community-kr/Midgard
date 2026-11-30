@@ -1,7 +1,6 @@
 // The Combat Simulator's controls and its results sheet, cut from the game's own boards, tiles and wells.
 import { Align, ButtonStyle, Icon, Rect, board, button, well, type Context } from '../../../../packages/native-ui/src';
 import { itemSpec } from '../../../../packages/engine/src/equipment';
-import { siegeHordes } from '../../../../packages/engine/src/dungeon-siege';
 import {
   combatPresets, combatSettings, foeCount, foeKindName, foeKinds, foeRankName, foeRanks, gearClasses, gearClassName,
   gearItems, makeNames, matchingPreset, presetSetup, settingName, simulatorLimits, type CombatSetup,
@@ -241,8 +240,7 @@ export class SimulatorControls {
     const s = deck.setup,
       set = (change: Partial<CombatSetup>) => deck.change({ ...s, ...change }),
       setting = combatSettings.indexOf(s.setting),
-      kind = foeKinds.indexOf(s.kind),
-      place = s.setting === 'place';
+      kind = foeKinds.indexOf(s.kind);
     const rows: Row[] = [
       this.stepper(c, 'setting', 'Setting', settingName[s.setting],
         setting > 0 ? () => set({ setting: combatSettings[setting - 1] }) : null,
@@ -252,14 +250,6 @@ export class SimulatorControls {
       this.stepper(c, 'kind', 'Kind', foeKindName(s.kind),
         kind > 0 ? () => set({ kind: foeKinds[kind - 1] }) : null, kind < foeKinds.length - 1 ? () => set({ kind: foeKinds[kind + 1] }) : null, bh),
     ];
-    if (place) {
-      rows.push(this.choice(c, 'begin', 'Begins at', ['Its structure', 'Its guardian'], s.guardian ? 1 : 0, (i) => set({ guardian: i === 1 })));
-      rows.push((row) => {
-        const t = c.theme();
-        c.text(row, c.elideText(`The nearest place: it asks for ${siegeHordes.children} tree children.`, row.w, 11), t.muted, 11);
-      });
-      return rows;
-    }
     for (const rank of foeRanks)
       rows.push(this.count(c, `foe/${rank}`, foeRankName[rank], s.foes[rank], foeSteps, (n) => {
         const foes = { ...s.foes, [rank]: n };
@@ -274,13 +264,12 @@ export class SimulatorControls {
   }
   private childRows(c: Context, deck: SimulatorDeck, bh: number): Row[] {
     const s = deck.setup,
-      set = (change: Partial<CombatSetup>) => deck.change({ ...s, ...change }),
-      place = s.setting === 'place';
+      set = (change: Partial<CombatSetup>) => deck.change({ ...s, ...change });
     const rows: Row[] = [
       this.count(c, 'children', 'Tree children', s.children, childSteps, (children) => set({ children }), bh),
       this.choice(c, 'odin', 'Odin', ['Fights', 'Stays apart'], s.odin ? 0 : 1, (i) => set({ odin: i === 0 })),
-      // Without Odin there is nobody to follow: the band holds its line. At a hostile place it goes for the structure.
-      this.choice(c, 'band', 'The band', ['Follows Odin', 'Posted'], s.posted || !s.odin ? 1 : 0, (i) => set({ posted: i === 1 }), s.odin && !place),
+      // Without Odin there is nobody to follow: the band holds its line.
+      this.choice(c, 'band', 'The band', ['Follows Odin', 'Posted'], s.posted || !s.odin ? 1 : 0, (i) => set({ posted: i === 1 }), s.odin),
       this.heading(c, 'Gear dealt out'),
       this.choice(c, 'make', 'Make', makeNames, this.make, (i) => { this.make = i; }),
     ];

@@ -1,8 +1,8 @@
 // The arc, the I key and each store's Inventory button open the same pool of supplies.
 import { closeBuildMenu } from './build-window';
-import { Align, ButtonStyle, Rect, board, button, meter, well, type Context, type Theme } from '../../../../packages/native-ui/src';
+import { Align, ButtonStyle, Rect, board, button, well, type Context, type Theme } from '../../../../packages/native-ui/src';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
-import { Product, productKeys, storedResourceKeys } from '../../../../packages/engine/src/building-catalog';
+import { Product } from '../../../../packages/engine/src/building-catalog';
 import { resourceAmount } from '../../../../packages/engine/src/construction-materials';
 import { productItem } from '../../../../packages/engine/src/equipment';
 import { pooledStores } from '../../../../packages/engine/src/odin-pouch';
@@ -38,19 +38,12 @@ const always: readonly Product[] = [Product.Wood, Product.Stone];
 export interface InventorySlot {
   product: Product;
   count: number;
-  /** What the stores hold of it at most, or 0 where they set no limit. */
-  limit: number;
 }
 /** The slots of the inventory: the settlement's shared supplies. */
 export function inventorySlots(town: Town, village = pooledStores): InventorySlot[] {
-  const stock = town.stock(village),
-    room = town.capacity(village);
+  const stock = town.stock(village);
   return kinds
-    .map((product) => {
-      const key = productKeys[product],
-        limited = !!key && (storedResourceKeys as readonly string[]).includes(key);
-      return { product, count: resourceAmount(stock, product), limit: limited ? resourceAmount(room, product) : 0 };
-    })
+    .map((product) => ({ product, count: resourceAmount(stock, product) }))
     .filter((slot) => slot.count > 0 || always.includes(slot.product));
 }
 const slotSize = (touch: boolean) => (touch ? 66 : 62);
@@ -61,7 +54,7 @@ export function inventoryGridHeight(town: Town, width: number, touch: boolean, v
     columns = Math.max(1, Math.floor((width + gap) / (size + gap)));
   return Math.ceil(inventorySlots(town, village).length / columns) * (size + gap) - gap;
 }
-/** The grid of slots, left to right from the top left of `area`: a well, the icon, the count and a meter of the room. */
+/** The grid of slots, left to right from the top left of `area`: a well, the icon over its count. The stores have no limit. */
 export function inventoryGrid(c: Context, t: Theme, town: Town, area: Rect, touch: boolean, id: string, village?: number, tips = true): void {
   const size = slotSize(touch),
     columns = Math.max(1, Math.floor((area.w + gap) / (size + gap)));
@@ -70,12 +63,11 @@ export function inventoryGrid(c: Context, t: Theme, town: Town, area: Rect, touc
       empty = slot.count <= 0,
       name = productItem(slot.product)?.name ?? '';
     well(c, r);
-    drawResourceIcon(c, slot.product, r.x + r.w / 2, r.y + 21, 28, empty ? 90 : 255);
-    c.text(new Rect(r.x + 2, r.y + 36, r.w - 4, 16), String(slot.count), empty ? t.muted : t.text, 14, true, Align.Center);
-    if (slot.limit) meter(c, new Rect(r.x + 8, r.y + r.h - 8, r.w - 16, 4), slot.count / slot.limit, t.accent);
+    drawResourceIcon(c, slot.product, r.x + r.w / 2, r.y + r.h / 2 - 7, 28, empty ? 90 : 255);
+    c.text(new Rect(r.x + 2, r.y + r.h / 2 + 10, r.w - 4, 16), String(slot.count), empty ? t.muted : t.text, 14, true, Align.Center);
     if (!tips) return;
     const state = c.control(`${id}/${slot.product}`, r, undefined, true, false);
-    tooltip(c, `${id}/${slot.product}`, state.hovered, slot.limit ? [name, `${slot.count} of ${slot.limit}`] : [name]);
+    tooltip(c, `${id}/${slot.product}`, state.hovered, [name]);
   });
 }
 export function openInventory(app: GameAppState): void {

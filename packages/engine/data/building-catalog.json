@@ -29,8 +29,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Tent",
@@ -62,8 +61,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Cottage",
@@ -97,8 +95,7 @@
       "planks": 5,
       "cutStone": 3
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Townhouse",
@@ -132,8 +129,7 @@
       "planks": 8,
       "cutStone": 8
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Manor",
@@ -165,8 +161,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Market stalls",
@@ -198,8 +193,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Market hall",
@@ -231,8 +225,7 @@
       "mana": 10,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Grand bazaar",
@@ -264,8 +257,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Farmhouse",
@@ -297,8 +289,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Lumberyard",
@@ -330,8 +321,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Quarry",
@@ -363,8 +353,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Well",
@@ -396,12 +385,11 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Storehouse",
-    "description": "Store settlement supplies.",
+    "description": "Tree children bring what they carry here, so they walk less.",
     "size": 2,
     "cost": {
       "gold": 0,
@@ -429,8 +417,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 300
+    "beds": 0
   },
   {
     "name": "Altar of Odin",
@@ -462,8 +449,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Mage tower",
@@ -497,8 +483,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Portal",
@@ -532,8 +517,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Tavern",
@@ -565,8 +549,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Hostel",
@@ -598,8 +581,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 3,
-    "storage": 0
+    "beds": 3
   },
   {
     "name": "Inn",
@@ -631,8 +613,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 6,
-    "storage": 0
+    "beds": 6
   },
   {
     "name": "Grand inn",
@@ -664,8 +645,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 10,
-    "storage": 0
+    "beds": 10
   },
   {
     "name": "Guild",
@@ -697,8 +677,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Guild hall",
@@ -730,8 +709,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Chapel",
@@ -763,8 +741,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Smithy",
@@ -798,8 +775,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Armorer",
@@ -833,8 +809,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Apothecary",
@@ -866,8 +841,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Palisade fort",
@@ -901,8 +875,7 @@
       "planks": 10,
       "cutStone": 10
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Stone keep",
@@ -936,8 +909,7 @@
       "planks": 16,
       "cutStone": 20
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Castle",
@@ -969,8 +941,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Torch",
@@ -1002,8 +973,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Sawmill",
@@ -1035,8 +1005,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Stoneworks",
@@ -1068,12 +1037,11 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Timber store",
-    "description": "Store logs and planks.",
+    "description": "Tree children bring what they carry here, so they walk less.",
     "size": 1.2,
     "cost": {
       "gold": 0,
@@ -1101,8 +1069,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Granary",
@@ -1134,12 +1101,11 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Stone store",
-    "description": "Store rough and cut stone.",
+    "description": "Tree children bring what they carry here, so they walk less.",
     "size": 1.2,
     "cost": {
       "gold": 0,
@@ -1167,8 +1133,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Watchtower",
@@ -1200,8 +1165,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Training yard",
@@ -1233,8 +1197,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Runestone",
@@ -1266,8 +1229,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Workbench",
@@ -1299,8 +1261,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Foundry",
@@ -1333,8 +1294,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Chicken coop",
@@ -1366,8 +1326,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Cowshed",
@@ -1399,8 +1358,7 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   },
   {
     "name": "Campfire",
@@ -1432,7 +1390,6 @@
       "mana": 0,
       "water": 0
     },
-    "beds": 0,
-    "storage": 0
+    "beds": 0
   }
 ]

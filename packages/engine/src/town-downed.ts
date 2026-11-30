@@ -20,14 +20,14 @@ function loseSprout(town: Town, p: Person, cause: string): void {
   // What it held is gone with it; what it carried lies where it fell.
   putDown(town, p);
 }
-export const odinFallsNotice = 'Odin has fallen. He will stand again.';
-/** The one way a lethal blow lands: a tree child is gone, Odin lies a moment, anyone else dies. */
+/**
+ * The one way a lethal blow lands: a tree child is gone, anyone else dies, and Odin falls for good. The user wrote on
+ * 2026-11-30, "For now, the game ends when Odin dies.": he lies where he fell and the run is over (`sagaState`).
+ */
 export function strikeDown(this: Town, p: Person, cause: string, notice = `${p.name}: ${cause.toLowerCase()}`): void {
   // Callers pass the blow that crossed zero, however deep it went.
   if (p.downedAt >= 0 || dead(p)) return;
   if (!isOdin(p)) return this.killPerson(p, cause, notice);
-  // Odin cannot die: he lies a moment and stands again at a fire, home or the place he fell (`stepOdin`). The band goes back to work
-  // meanwhile, and the same share follows him again when he stands.
   p.health = 0;
   p.downedAt = this.time;
   p.activity = Activity.Downed;
@@ -35,10 +35,12 @@ export function strikeDown(this: Town, p: Person, cause: string, notice = `${p.n
   p.foe = -1;
   p.hunting = false;
   p.approachingOrder = false;
+  p.swing = null;
+  this.odinDirection = undefined;
   this.combatState.downedBy.set(p.id, cause);
   dismissBand(this, true);
   this.giving = null;
-  this.notify(odinFallsNotice);
+  ++this.changes;
 }
 /** Death; a tree child leaves only its cue. */
 export function killPerson(this: Town, p: Person, cause: string, notice = `${p.name} has died`): void {

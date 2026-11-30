@@ -76,7 +76,7 @@
   },
   {
     "title": "Build a store",
-    "description": "Storehouses add room to the supplies Odin carries.",
+    "description": "A storehouse near the work lets tree children walk less with what they carry.",
     "kind": "Building",
     "building": "Storehouse",
     "residents": 0,
@@ -92,24 +92,6 @@
     "kind": "Band",
     "building": "Count",
     "residents": 4,
-    "branch": "Core"
-  },
-  {
-    "title": "Lead a band to the cave",
-    "description": "Set how many follow you, then walk to the cave.",
-    "kind": "Told",
-    "building": "Count",
-    "residents": 6,
-    "branch": "Core",
-    "told": "odin-band-at-cave",
-    "done": "The band stands at the cave"
-  },
-  {
-    "title": "Purify the cave",
-    "description": "Bring down the cave, then defeat its guardian and its brood.",
-    "kind": "Seal",
-    "building": "Count",
-    "residents": 1,
     "branch": "Core"
   },
   {
@@ -154,7 +136,7 @@
   },
   {
     "title": "Build a watchtower",
-    "description": "A tower guards the settlement while you are away.",
+    "description": "A tower shoots at the raiders that come near it.",
     "kind": "Building",
     "building": "Watchtower",
     "residents": 0,
@@ -171,7 +153,7 @@
   },
   {
     "title": "Reach 30 tree children",
-    "description": "Homes and purified places give room.",
+    "description": "Homes give room.",
     "kind": "Population",
     "building": "Count",
     "residents": 30,
@@ -186,11 +168,12 @@
     "branch": "Arms"
   },
   {
-    "title": "Lay Ymir's thought to rest",
-    "description": "Purify every place where it lingers.",
-    "kind": "Seal",
+    "title": "Defend the World Tree",
+    "description": "Hold off all that comes for as long as you can.",
+    "kind": "Deed",
     "building": "Count",
-    "residents": 0,
-    "branch": "Saga"
+    "residents": 1000,
+    "branch": "Saga",
+    "deed": "monstersSlain"
   }
 ]

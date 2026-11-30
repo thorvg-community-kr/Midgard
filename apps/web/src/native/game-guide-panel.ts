@@ -1,5 +1,7 @@
+import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 // The guide on screen: one card at a time, standing over Odin's head wherever he is, and the Log of everything that
 // has happened so far.
+import { tallyRoom, tallyShown } from './run-tally';
 import { localeRevision, translate } from '../../../../packages/localization/src/index';
 import { windowBackdrop } from './hud-window';
 import { Align, ButtonStyle, EventType, Rect, board, button, frame, groove, tag } from '../../../../packages/native-ui/src';
@@ -60,7 +62,8 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
   const feet = odinFeet(app);
   if (!feet) return null;
   const body = odinBody(app, feet),
-    top = topBarInset + topBarSize(app.touchMode) + 8,
+    // Under the top bar and the run's tally beneath the clock.
+    top = topBarInset + topBarSize(app.touchMode) + 8 + (tallyShown(app.town) ? tallyRoom : 0),
     arc = app.arcOpen || app.touchMode ? lastArc(app) : null,
     room = (x: number) => clamp(x, 8, Math.max(8, width - 8 - w));
   let r = new Rect(room(body.x + body.w / 2 - w / 2), Math.max(top, body.y - 10 - h), w, h);
@@ -388,6 +391,7 @@ export function guideHud(app: GameHudApp, width: number, height: number): void {
   if (app.town.isTitleAutoplay()) return;
   const c = app.context;
   if (app.guide.logOpen) logPanel(app, width);
-  else card(app, width, height);
+  // No first-time card stands over the end of a run.
+  else if (sagaState(app.town) !== Saga.Fallen) card(app, width, height);
   if (app.guide.glide) c.requestAnimationFrame();
 }

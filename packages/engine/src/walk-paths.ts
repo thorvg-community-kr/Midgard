@@ -53,6 +53,8 @@ class Search {
 const search = new Search();
 /** How many corners ahead a way is looked along for a straight cut. */
 const pullReach = 8;
+/** Dead ends a walk grid remembers at once (`WalkGrid.deadEnds`). */
+const deadEndsKept = 16;
 /** Kept below 1 so that rounding never lifts the guess above the real cost. */
 const guessShare = .999;
 /**
@@ -91,6 +93,18 @@ function labelRegions(costs: Float32Array, columns: number, allowCorners: boolea
     }
     return labels;
 }
+/** The eight steps of the search, in the order it tries them. */
+const stepX = [-1, 0, 1, -1, 1, -1, 0, 1] as const, stepY = [-1, -1, -1, 0, 0, 1, 1, 1] as const;
+/** Tiles a side of the stretches of land walls are filed under for long walks (`WalkGrid.wallsBy`). */
+const wallStretchTiles = 8;
+/** The stretch a coordinate lies in, held to the land's stretches: a wall or a walk beyond the edge files at the edge. */
+const wallStretch = (at: number, last: number): number => Math.max(0, Math.min(last, Math.floor(at / wallStretchTiles)));
+/** The cells that cannot be walked, one bit each, only ever compared with the bits of the last regions labelled. */
+function closedCells(costs: Float32Array): BigUint64Array<ArrayBuffer> {
+    const words = new BigUint64Array(Math.ceil(costs.length / 64)), bits = new Uint32Array(words.buffer);
+    for (let i = 0; i < costs.length; ++i) if (costs[i] <= 0) bits[i >>> 5] |= 1 << (i & 31);
+    return words;
+}
 export class WalkGrid {
     columns = 0;
     rows = 0;
@@ -104,7 +118,8 @@ export class WalkGrid {
     private accessSegments: RoadSegment[] = [];
     private accessGraph = new RoadGraph();
     obstacles: Footprint[] = [];
-    private cellWalls = new Map<number, Footprint[]>();
+    /** The walls near each cell, by cell; undefined where none is. */
+    private cellWalls: (Footprint[] | undefined)[] = [];
     regions = new Int32Array();
     private groundRegions?: Int32Array;
     nearObstacle = new Uint8Array();
@@ -112,6 +127,13 @@ export class WalkGrid {
     labeled = new BigUint64Array();
     /** Counts the rebuilds that may open or close ground; a patched tile's cost leaves it, so a route kept stays walkable. */
     shape = 0;
+    /**
+     * The tiles this ground may be walked on, 1 each: the play area, for the ground of Odin's side (`play-area.ts`).
+     * Null where nothing fences the land. Set before `rebuild`.
+     */
+    fence: Uint8Array | null = null;
+    /** The same land without the fence, where the creatures of the thought walk; kept by `rebuild` while a fence stands. */
+    open: WalkGrid | null = null;
     private reachable = new Map<number, boolean>();
     private reachableShape = -1;
     /** True when a route leads from `from` to `to`; asked again for the same two tiles, the answer is remembered. */
@@ -130,13 +152,102 @@ export class WalkGrid {
         this.reachable.set(key, found);
         return found;
     }
+    /**
+     * The ground reached by searches that found no way, kept while the ground keeps its shape (`shape`): every cell a
+     * search from one point reached. The search steps between cell centres but for its first steps, from the start's
+     * point, and its last, onto the goal's point. So that ground holds any later search starting in it whose first steps
+     * all lead into it, from the first one's cell (a search never steps out of its own start again), or from any cell of
+     * it once it is widened by the steps out of the first start as from its centre (`closeFrom`, `anyStart`); unless the
+     * first search's goal cell lay beside it (`goal`), when it holds only searches for that cell. Such a search finds no
+     * way when its goal lies outside that ground and no cell of it beside the goal steps onto the goal's point, and is not
+     * made: a horde asking for a way into ground walled off by buildings, each of its members for each place round a
+     * wall, or for a foe standing just past a wall, searches once.
+     */
+    private deadEnds: { shape: number; reached: Uint8Array; start: number; anyStart: boolean; goal: number }[] = [];
+    /** The step the search takes from cell `n` (from point `a`) to its neighbour `m` (to point `b`) is open. */
+    private steps(n: number, m: number, a: Point, b: Point): boolean {
+        const columns = this.columns, x = n % columns, y = (n - x) / columns, mx = m % columns, my = (m - mx) / columns;
+        if (this.costs[m] <= 0) return false;
+        if (mx !== x && my !== y && (this.costs[y * columns + mx] <= 0 || this.costs[my * columns + x] <= 0)) return false;
+        return !((this.nearObstacle[n] || this.nearObstacle[m]) && this.blockedBy(a, b));
+    }
+    private centre(n: number): Point {
+        const x = n % this.columns;
+        return point(f32(x + f32(.5)), f32(f32((n - x) / this.columns) + f32(.5)));
+    }
+    /** Every step the search can take out of `cell`, from the point `at`, ends in `reached` (onto `goal`, at `to`). */
+    private stepsOnlyInto(cell: number, at: Point, reached: Uint8Array, goal: number, to: Point): boolean {
+        const columns = this.columns, x = cell % columns, y = (cell - x) / columns;
+        for (const [dx, dy] of touchingNeighbours) {
+            const nx = x + dx, ny = y + dy, m = ny * columns + nx;
+            if (nx >= 0 && ny >= 0 && nx < columns && ny < this.rows && !reached[m] && this.steps(cell, m, at, m === goal ? to : this.centre(m))) return false;
+        }
+        return true;
+    }
+    /**
+     * Widens `reached`, the ground a search from a point of `start` found, by what that search did not try: the steps out
+     * of `start` as from its centre, and on from there as the search steps. False when that leads onto the goal's point
+     * (the ground then holds for no other start).
+     */
+    private closeFrom(start: number, goal: number, to: Point, reached: Uint8Array): boolean {
+        const columns = this.columns, pending = [start];
+        while (pending.length) {
+            const n = pending.pop()!, x = n % columns, y = (n - x) / columns, at = this.centre(n);
+            for (const [dx, dy] of touchingNeighbours) {
+                const nx = x + dx, ny = y + dy, m = ny * columns + nx;
+                if (nx < 0 || ny < 0 || nx >= columns || ny >= this.rows || reached[m]) continue;
+                if (!this.steps(n, m, at, m === goal ? to : this.centre(m))) continue;
+                if (m === goal) return false;
+                reached[m] = 1;
+                pending.push(m);
+            }
+        }
+        return true;
+    }
+    /** A cell of `reached` beside `goal` steps onto the point `to` in it, as a centre: all but the search's `start`. */
+    private entered(goal: number, to: Point, reached: Uint8Array, start: number): boolean {
+        const columns = this.columns, x = goal % columns, y = (goal - x) / columns;
+        for (const [dx, dy] of touchingNeighbours) {
+            const nx = x + dx, ny = y + dy, n = ny * columns + nx;
+            if (nx >= 0 && ny >= 0 && nx < columns && ny < this.rows && reached[n] && n !== start && this.steps(n, goal, this.centre(n), to)) return true;
+        }
+        return false;
+    }
+    /** A cell of `reached`, or one beside it. */
+    private touches(cell: number, reached: Uint8Array): boolean {
+        const x = cell % this.columns, y = (cell - x) / this.columns;
+        for (let dy = -1; dy <= 1; ++dy)
+            for (let dx = -1; dx <= 1; ++dx) {
+                const nx = x + dx, ny = y + dy;
+                if (nx >= 0 && ny >= 0 && nx < this.columns && ny < this.rows && reached[ny * this.columns + nx]) return true;
+            }
+        return false;
+    }
+    private knownApart(from: Point, start: number, goal: number, to: Point): boolean {
+        for (const dead of this.deadEnds) {
+            // The cheap tests first: most searches are short and succeed.
+            if (dead.shape !== this.shape || dead.reached.length !== this.costs.length || dead.reached[goal] || !dead.reached[start]) continue;
+            if (!(dead.anyStart || dead.start === start) || (dead.goal >= 0 && dead.goal !== goal)) continue;
+            if (this.stepsOnlyInto(start, from, dead.reached, goal, to) && !this.entered(goal, to, dead.reached, start)) return true;
+        }
+        return false;
+    }
+    private noteDeadEnd(start: number, goal: number, to: Point, state: Search): void {
+        this.deadEnds = this.deadEnds.filter(dead => dead.shape === this.shape && dead.reached.length === this.costs.length);
+        const reached = this.deadEnds.length >= deadEndsKept ? this.deadEnds.shift()!.reached.fill(0) : new Uint8Array(this.costs.length);
+        for (let n = 0; n < this.costs.length; ++n) if (state.stamp[n] === state.current) reached[n] = 1;
+        // What the search found from its own cell is kept for that cell whatever the widening finds.
+        const own = reached.slice(), anyStart = this.closeFrom(start, goal, to, reached);
+        const kept = anyStart ? reached : own;
+        this.deadEnds.push({ shape: this.shape, reached: kept, start, anyStart, goal: this.touches(goal, kept) ? goal : -1 });
+    }
     cost(x: number, y: number): number { return this.costs[f32(f32(y * this.columns) + x)]; }
     blockedBy(a: Point, b?: Point): boolean {
         if (!this.obstacles.length) return false;
         if (!b) {
             const x = Math.floor(a.x), y = Math.floor(a.y);
             if (x >= 0 && y >= 0 && x < this.columns && y < this.rows)
-                return this.cellWalls.get(y * this.columns + x)?.some(wall => footBlockedBy(a, wall)) ?? false;
+                return this.cellWalls[y * this.columns + x]?.some(wall => footBlockedBy(a, wall)) ?? false;
             return this.obstacles.some(wall => footBlockedBy(a, wall));
         }
         // A walking step touches at most four adjacent tiles. Only nearby building footprints can intercept it.
@@ -145,17 +256,65 @@ export class WalkGrid {
             Math.min(ax, bx) >= 0 && Math.min(ay, by) >= 0 && Math.max(ax, bx) < this.columns && Math.max(ay, by) < this.rows) {
             for (let y = Math.min(ay, by); y <= Math.max(ay, by); ++y)
                 for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); ++x) {
-                    const walls = this.cellWalls.get(y * this.columns + x);
+                    const walls = this.cellWalls[y * this.columns + x];
                     if (walls) for (const wall of walls) if (footSegmentBlockedBy(a, b, wall)) return true;
                 }
             return false;
         }
-        for (const wall of this.obstacles) {
-            const radius = wall.half * Math.SQRT2 + Math.hypot(footBounds.halfX, footBounds.halfY);
-            if (Math.max(a.x, b.x) < wall.center.x - radius || Math.min(a.x, b.x) > wall.center.x + radius || Math.max(a.y, b.y) < wall.center.y - radius || Math.min(a.y, b.y) > wall.center.y + radius) continue;
-            if (footSegmentBlockedBy(a, b, wall)) return true;
-        }
+        return this.blockedAlong(a, b);
+    }
+    /** A longer walk asks only the walls filed under the stretches of land its box crosses (`wallsBy`). */
+    private blockedAlong(a: Point, b: Point): boolean {
+        const columns = this.wallColumns, last = this.wallsBy.length / columns - 1, seen = ++this.wallStamp;
+        const x0 = wallStretch(Math.min(a.x, b.x), columns - 1), x1 = wallStretch(Math.max(a.x, b.x), columns - 1),
+            y0 = wallStretch(Math.min(a.y, b.y), last), y1 = wallStretch(Math.max(a.y, b.y), last);
+        for (let y = y0; y <= y1; ++y)
+            for (let x = x0; x <= x1; ++x)
+                for (const k of this.wallsBy[y * columns + x]) {
+                    if (this.wallSeen[k] === seen) continue;
+                    this.wallSeen[k] = seen;
+                    const wall = this.obstacles[k], radius = wall.half * Math.SQRT2 + Math.hypot(footBounds.halfX, footBounds.halfY);
+                    if (Math.max(a.x, b.x) < wall.center.x - radius || Math.min(a.x, b.x) > wall.center.x + radius || Math.max(a.y, b.y) < wall.center.y - radius || Math.min(a.y, b.y) > wall.center.y + radius) continue;
+                    if (footSegmentBlockedBy(a, b, wall)) return true;
+                }
         return false;
+    }
+    /**
+     * Whether a wall stands across the step from the centre of cell `n` toward its neighbour `k` (`stepX`, `stepY`), as
+     * `blockedBy` answers it, remembered while the walls stand (`shape`): 1 open, 2 walled, 0 not yet asked.
+     */
+    private walled = new Uint8Array();
+    private walledShape = -1;
+    private wallBetween(n: number, k: number): boolean {
+        if (this.walledShape !== this.shape || this.walled.length !== this.costs.length * 8) {
+            if (this.walled.length === this.costs.length * 8) this.walled.fill(0);
+            else this.walled = new Uint8Array(this.costs.length * 8);
+            this.walledShape = this.shape;
+        }
+        const known = this.walled[n * 8 + k];
+        if (known) return known === 2;
+        const x = n % this.columns, y = (n - x) / this.columns, nx = x + stepX[k], ny = y + stepY[k];
+        const blocked = this.blockedBy(point(f32(x + f32(.5)), f32(y + f32(.5))), point(f32(nx + f32(.5)), f32(ny + f32(.5))));
+        this.walled[n * 8 + k] = blocked ? 2 : 1;
+        return blocked;
+    }
+    /** The walls by stretch of land (`wallStretch`), each under every stretch its reach crosses; asked by a long walk. */
+    private wallsBy: number[][] = [[]];
+    private wallColumns = 1;
+    private wallSeen = new Uint32Array();
+    private wallStamp = 0;
+    private fileWalls(): void {
+        const columns = Math.max(1, Math.ceil(this.columns / wallStretchTiles)), rows = Math.max(1, Math.ceil(this.rows / wallStretchTiles));
+        this.wallColumns = columns;
+        this.wallsBy = Array.from({ length: columns * rows }, () => []);
+        this.wallSeen = new Uint32Array(this.obstacles.length);
+        this.wallStamp = 0;
+        this.obstacles.forEach((wall, k) => {
+            const radius = wall.half * Math.SQRT2 + Math.hypot(footBounds.halfX, footBounds.halfY);
+            for (let y = wallStretch(wall.center.y - radius, rows - 1); y <= wallStretch(wall.center.y + radius, rows - 1); ++y)
+                for (let x = wallStretch(wall.center.x - radius, columns - 1); x <= wallStretch(wall.center.x + radius, columns - 1); ++x)
+                    this.wallsBy[y * columns + x].push(k);
+        });
     }
     private groundCost(x: number, y: number): number {
         return this.groundCosts[y * this.columns + x] ?? this.cost(x, y);
@@ -247,7 +406,7 @@ export class WalkGrid {
         return candidate;
     }
     /** What the last rebuild read: the tiles' walking ground, the passage cells and the roads. */
-    private ground = { tiles: null as unknown[] | null, passage: null as unknown, drifts: -1, roads: '' };
+    private ground = { tiles: null as unknown[] | null, passage: null as unknown, drifts: -1, roads: '', fence: null as Uint8Array | null };
     /** Each tile's `tileGround` as the last rebuild read it, and the tiles found changed since, with their former ground. */
     private tileGrounds = new Uint16Array();
     private changedTiles: number[] = [];
@@ -275,9 +434,9 @@ export class WalkGrid {
         }
         for (const segment of roads.builtSegments()) road += `${segment.road}:${segment.a.x},${segment.a.y},${segment.b.x},${segment.b.y}|`;
         const last = this.ground,
-            same = sameWalls && sameTiles && last.passage === passage &&
+            same = sameWalls && sameTiles && last.passage === passage && last.fence === this.fence &&
                 last.drifts === (passage?.deepSnow.size ?? -1) && last.roads === road;
-        this.ground = { tiles, passage, drifts: passage?.deepSnow.size ?? -1, roads: road };
+        this.ground = { tiles, passage, drifts: passage?.deepSnow.size ?? -1, roads: road, fence: this.fence };
         return !same ? 'changed' : changed.length ? 'tiles' : 'same';
     }
     /**
@@ -285,20 +444,27 @@ export class WalkGrid {
      * lies under a road or a building or opens or closes ground. False when a whole rebuild is needed.
      */
     private patchTiles(map: WorldMap): boolean {
-        const changed = this.changedTiles, passage = map.passageCells;
+        const changed = this.changedTiles, passage = map.passageCells, fence = this.fence;
         if (this.groundCosts.length !== this.costs.length) return false;
         for (let k = 0; k < changed.length; k += 2) {
             const cell = changed[k], before = groundCostOf(changed[k + 1], cell, passage),
                 after = groundCostOf(this.tileGrounds[cell], cell, passage);
+            // Beyond the fence a tile stays closed whatever grows or falls on it.
+            if (fence && !fence[cell]) continue;
             if (this.groundCosts[cell] !== before || this.costs[cell] !== before || (before > 0) !== (after > 0)) return false;
         }
         for (let k = 0; k < changed.length; k += 2) {
             const cell = changed[k];
+            if (fence && !fence[cell]) continue;
             this.costs[cell] = this.groundCosts[cell] = groundCostOf(this.tileGrounds[cell], cell, passage);
         }
         return true;
     }
     rebuild(map: WorldMap, roads: RoadNetwork, buildings: readonly Footprint[] = []): void {
+        // Fenced ground keeps its open twin in step: every change of the land is read by both.
+        const fence = this.fence;
+        if (fence) (this.open ??= new WalkGrid()).rebuild(map, roads, buildings);
+        else this.open = null;
         const sameShape = this.columns === map.width() && this.rows === map.height(), sameWalls = sameShape && this.obstacles.length === buildings.length && this.obstacles.every((f, i) => equal(f.center, buildings[i].center) && f.half === buildings[i].half && f.angle === buildings[i].angle);
         const ground = this.unchanged(map, roads, sameWalls);
         if (ground === 'same' || (ground === 'tiles' && this.patchTiles(map))) return;
@@ -307,15 +473,9 @@ export class WalkGrid {
         this.columns = map.width();
         this.rows = map.height();
         this.costs = new Float32Array(f32(this.columns * this.rows)).fill(1);
-        this.blocked = new BigUint64Array(Math.floor(f32((f32(this.costs.length + 63)) / 64)));
-        const block = (i: number): void => { this.blocked[Math.floor(f32(i / 64))] |= 1n << BigInt(i % 64); };
-        const passage = map.passageCells;
-        for (let y = 0; y < this.rows; ++y)
-            for (let x = 0; x < this.columns; ++x) {
-                const i = f32(f32(y * this.columns) + x), cost = groundCostOf(tileGround(map.at(x, y)), i, passage);
-                this.costs[i] = cost;
-                if (!cost) block(i);
-            }
+        const passage = map.passageCells, grounds = this.tileGrounds;
+        // `unchanged` has just read every tile's ground into `tileGrounds`.
+        for (let i = 0; i < this.costs.length; ++i) this.costs[i] = fence && !fence[i] ? 0 : groundCostOf(grounds[i], i, passage);
         const laid = roads.builtSegments().filter(segment => { const road = roads.road(segment.road); return !(road && road.wear >= 1); });
         if (laid.length !== this.roadSegments.length || laid.some((s, i) => s.road !== this.roadSegments[i].road || !equal(s.a, this.roadSegments[i].a) || !equal(s.b, this.roadSegments[i].b))) {
             this.roadGraph = RoadGraph.build(laid);
@@ -331,12 +491,11 @@ export class WalkGrid {
                         if (x < 0 || y < 0 || x >= this.columns || y >= this.rows)
                             continue;
                         const cell = f32(f32(y * this.columns) + x), c = this.costs[cell];
+                        if (fence && !fence[cell]) continue;
                         // The edge of a laid road cannot cool a neighboring lava cell.
                         if (c === lavaCost || c === driftCost || (cell === passage?.basaltCell && !map.tiles[cell].quarried)) continue;
                         if (distance(point(f32(x + f32(.5)), f32(y + f32(.5))), p) >= roadReach)
                             continue;
-                        if (c <= 0)
-                            this.blocked[Math.floor(f32(cell / 64))] &= ~(1n << BigInt(cell % 64));
                         this.costs[cell] = c > 0 && c < cost ? c : cost;
                     }
             }
@@ -348,22 +507,21 @@ export class WalkGrid {
             const x0 = Math.floor(f32(f.center.x - f32(f.half * f32(1.5)))), x1 = Math.floor(f32(f.center.x + f32(f.half * f32(1.5)))), y0 = Math.floor(f32(f.center.y - f32(f.half * f32(1.5)))), y1 = Math.floor(f32(f.center.y + f32(f.half * f32(1.5))));
             for (let y = Math.max(0, y0); y <= Math.min(f32(this.rows - 1), y1); ++y)
                 for (let x = Math.max(0, x0); x <= Math.min(f32(this.columns - 1), x1); ++x)
-                    if (footBlockedBy(point(f32(x + f32(.5)), f32(y + f32(.5))), f)) {
+                    if (footBlockedBy(point(f32(x + f32(.5)), f32(y + f32(.5))), f))
                         this.costs[f32(f32(y * this.columns) + x)] = 0;
-                        block(f32(f32(y * this.columns) + x));
-                    }
         }
         if (!sameWalls) {
+            this.fileWalls();
             this.nearObstacle = new Uint8Array(this.costs.length);
-            this.cellWalls.clear();
+            this.cellWalls = new Array(this.costs.length);
             for (const f of this.obstacles) {
                 const reach = f32(f32(f.half * f32(1.415)) + 1), x0 = Math.max(0, Math.floor(f32(f.center.x - reach))), x1 = Math.min(f32(this.columns - 1), Math.floor(f32(f.center.x + reach))), y0 = Math.max(0, Math.floor(f32(f.center.y - reach))), y1 = Math.min(f32(this.rows - 1), Math.floor(f32(f.center.y + reach)));
                 for (let y = y0; y <= y1; ++y)
                     for (let x = x0; x <= x1; ++x) {
-                        const cell = y * this.columns + x, walls = this.cellWalls.get(cell);
+                        const cell = y * this.columns + x, walls = this.cellWalls[cell];
                         this.nearObstacle[cell] = 1;
                         if (walls) walls.push(f);
-                        else this.cellWalls.set(cell, [f]);
+                        else this.cellWalls[cell] = [f];
                     }
             }
         }
@@ -384,6 +542,7 @@ export class WalkGrid {
             this.accessSegments = planned;
         }
         this.narrowRoads = this.accessGraph.nodes().some(p => this.rasterGap(p) && !this.blockedBy(p));
+        this.blocked = closedCells(this.costs);
         if (sameShape && this.regions.length === this.costs.length && this.blocked.length === this.labeled.length && this.blocked.every((v, i) => v === this.labeled[i]))
             return;
         this.labeled = this.blocked.slice();
@@ -517,6 +676,8 @@ export class WalkGrid {
         }
         if (this.regions[start] !== this.regions[goal])
             return fallback;
+        if (this.deadEnds.length && this.knownApart(from, start, goal, to))
+            return fallback;
         const state = search;
         state.begin(f32(this.columns * this.rows));
         const open = state.open;
@@ -530,38 +691,44 @@ export class WalkGrid {
         state.set(start, 0, -1);
         open.add(guess(sx, sy), start);
         let expanded = 0;
+        const costs = this.costs, near = this.nearObstacle, columns = this.columns, rows = this.rows;
         while (!open.empty() && expanded < searchLimit) {
             const n = open.take(), f = open.key;
             if (n === goal)
                 break;
-            const x = n % this.columns, y = Math.floor(f32(n / this.columns)), g = state.scoreAt(n);
+            const x = n % columns, y = Math.floor(f32(n / columns)), g = state.scoreAt(n);
             if (f32(f - guess(x, y)) > f32(g + f32(1e-3)))
                 continue;
             ++expanded;
-            for (let dy = -1; dy <= 1; ++dy)
-                for (let dx = -1; dx <= 1; ++dx) {
-                    if (!dx && !dy)
+            const here = footingCost(costs[n], boots), fromStart = x === sx && y === sy;
+            for (let k = 0; k < 8; ++k) {
+                const dx = stepX[k], dy = stepY[k], nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= columns || ny >= rows)
+                    continue;
+                const m = n + dx + dy * columns;
+                if (costs[m] <= 0)
+                    continue;
+                if (dx && dy && (costs[n + dx] <= 0 || costs[n + dy * columns] <= 0))
+                    continue;
+                if (near[n] || near[m]) {
+                    const toGoal = nx === gx && ny === gy;
+                    if (fromStart || toGoal ? this.blockedBy(fromStart ? from : point(f32(x + f32(.5)), f32(y + f32(.5))), toGoal ? to : point(f32(nx + f32(.5)), f32(ny + f32(.5)))) : this.wallBetween(n, k))
                         continue;
-                    const nx = f32(x + dx), ny = f32(y + dy);
-                    if (nx < 0 || ny < 0 || nx >= this.columns || ny >= this.rows || this.cost(nx, ny) <= 0)
-                        continue;
-                    if (dx && dy && (this.cost(f32(x + dx), y) <= 0 || this.cost(x, f32(y + dy)) <= 0))
-                        continue;
-                    const m = index(nx, ny);
-                    if ((this.nearObstacle[n] || this.nearObstacle[m]) && this.blockedBy(x === sx && y === sy ? from : point(f32(x + f32(.5)), f32(y + f32(.5))), nx === gx && ny === gy ? to : point(f32(nx + f32(.5)), f32(ny + f32(.5)))))
-                        continue;
-                    const step = f32(f32((dx && dy ? f32(1.4142) : 1) * f32(footingCost(this.costs[n], boots) + footingCost(this.costs[m], boots))) / 2);
-                    if (f32(g + step) < state.scoreAt(m)) {
-                        state.set(m, f32(g + step), n);
-                        open.add(f32(f32(g + step) + guess(nx, ny)), m);
-                    }
                 }
+                const step = f32(f32((dx && dy ? f32(1.4142) : 1) * f32(here + footingCost(costs[m], boots))) / 2);
+                if (f32(g + step) < state.scoreAt(m)) {
+                    state.set(m, f32(g + step), n);
+                    open.add(f32(f32(g + step) + guess(nx, ny)), m);
+                }
+            }
         }
         ++searchStats.searches;
         searchStats.expanded += expanded;
         if (expanded >= searchLimit) ++searchStats.capped;
-        if (state.parentAt(goal) < 0)
+        if (state.parentAt(goal) < 0) {
+            if (expanded < searchLimit) this.noteDeadEnd(start, goal, to, state);
             return fallback;
+        }
         const cellsOnPath: Point[] = [];
         for (let n = goal; n >= 0; n = state.parentAt(n))
             cellsOnPath.push(point(f32(n % this.columns + f32(.5)), f32(Math.floor(f32(n / this.columns)) + f32(.5))));

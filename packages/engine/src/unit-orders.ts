@@ -12,9 +12,7 @@ import { f32 as f } from './numeric';
 import { treePosition } from './world-map';
 import * as mining from './mining';
 import { canHarvest, harvestProduct, minedProduct } from './harvest-material';
-import { resourceAmount } from './construction-materials';
 import { digsRoads } from './equipment';
-import { inArea } from './realm-layout';
 import { approachBasalt, roadLayReach, roadWorkSpot, buildingWorkSpot, waitsForFront } from './person-navigation';
 import type { Town } from './town';
 import { canControl, sameFaction } from './faction';
@@ -35,7 +33,6 @@ export interface OrderTown extends TownState {
   creature(id: number): Monster | null;
   orderHarvest(ids: number[], cell: number, kind: Product): boolean;
   settlementAt(p: Point): number;
-  capacity(id?: number): Resources;
   stock(id?: number): Resources;
   resumeOrder(p: Person): boolean;
   site(id: number): Building | null;
@@ -217,12 +214,8 @@ export function orderHarvest(this: OrderTown, ids: number[], cell: number, kind:
     y = Math.trunc(cell / this.world.width()),
     stone = minedProduct(kind);
   if (stone ? !mining.deposit(this.world, x, y) : !this.world.at(x, y).trees) return false;
-  const village = this.settlementAt(point(f(x + f(0.5)), f(y + f(0.5)))),
-    room = this.capacity(village),
-    treasury = this.stock(village),
-    product = harvestProduct(this.world, x, y, stone),
+  const product = harvestProduct(this.world, x, y, stone),
     basalt = stone && cell === this.world.basaltCell;
-  if (village >= 0 && !inArea(this.realmArea, point(x, y)) && resourceAmount(treasury, product) >= resourceAmount(room, product)) return false;
   const foot = stone ? mining.position(x, y) : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
   if (!this.world.revealed(foot)) return false;
   let any = false;

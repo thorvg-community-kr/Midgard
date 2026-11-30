@@ -1,6 +1,7 @@
 import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
-import { clearOdinInput, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
+import { clearOdinInput, heldKeyEvent, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
+import { perkCardsOpen } from './odin-perk-hud';
 import { firstPeopleDeed, firstSproutDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
 // Native application.cpp window/session/input boundary, independent of DOM layout.
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
@@ -14,7 +15,7 @@ import { Camera, project } from '../../../../packages/engine/src/geometry';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { encodeTown, encodeTownPayload, decodeTown } from '../../../../packages/engine/src/save-game';
 import { sealSaveInBackground } from './background-save-seal';
-import { sealProgress } from '../../../../packages/engine/src/gate-seals';
+import { Saga, sagaState, sealProgress } from '../../../../packages/engine/src/gate-seals';
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { clamp, f32 as f } from '../../../../packages/engine/src/numeric';
 import { applyBuildingAsset } from '../../../../packages/native-renderer/src/building-assets';
@@ -333,7 +334,11 @@ export class GameApplication implements Application {
       return;
     }
     if (!this.authoringTool() && hasHudWindow(this.game)) {
-      clearOdinInput(this.game.town);
+      // A level's cards keep what is held for when play goes on; any other window lets go of it.
+      if (!perkCardsOpen(this.game)) clearOdinInput(this.game.town);
+      else if ((e.type === 'KeyDown' || e.type === 'KeyUp') && heldKeyEvent(this.game, e)) return;
+      // A second thumb beside the joystick works the window, so a card can be taken while the stick stays held.
+      if (e.finger === 'beside' && e.type === 'PointerDown' && this.game.context.controlAt(e.x, e.y)) e.claim = 'beside';
       this.dirty = true;
       if (this.game.context.inModal?.()) windowEvent(this.game, e);
       return;
@@ -471,6 +476,11 @@ export class GameApplication implements Application {
     else return false;
     return true;
   }
+  takeRunRequest(): 'again' | 'title' | undefined {
+    const asked = this.game.runRequest;
+    this.game.runRequest = '';
+    return asked || undefined;
+  }
   logUnread(): number {
     return this.game.town && !this.options.combatScenario && !this.game.town.isTitleAutoplay() ? guideUnread(this.game.guide) : 0;
   }
@@ -515,6 +525,23 @@ export class GameApplication implements Application {
       this.game.hudScene().visible(shown);
       this.game.context.invalidatePaint();
       return true;
+    }
+    // A run that has ended is never saved: Continue would only reopen its end (`session.retire-save` marks the file of it).
+    if (id === 'session.ended') return !!this.game.town && sagaState(this.game.state()) === Saga.Fallen;
+    if ((id === 'session.save' || id === 'session.save-later') && this.command('session.ended')) return false;
+    if (id === 'session.retire-save') {
+      let time: unknown = 0;
+      try {
+        time = (JSON.parse(this.services.files.readSync(argument + '.meta', 4096)) as { time?: unknown }).time;
+      } catch {
+        // A save written before slots carries no metadata.
+      }
+      try {
+        this.services.files.stage(argument + '.meta', JSON.stringify({ time: typeof time === 'number' ? time : 0, over: true }));
+        return true;
+      } catch {
+        return false;
+      }
     }
     if (id === 'session.save-later') {
       // A later save of the same file, from any session, makes this one stale.

@@ -3,10 +3,10 @@ import { distance, point, type Point } from './geometry';
 import { sealable, sealProgress } from './gate-seals';
 import { hash01 } from './numeric';
 import { firstSproutDeed, isOdin, odinOf } from './odin-identity';
-import { boughLeafNotice } from './world-tree-bough';
 import { Activity, Person, Race, Role, TreeWorkKind } from './person';
 import { landRenewal } from './purified-land';
-import { shoreLife } from './shore-life';
+import { groveLife } from './shore-life';
+import { pollutedAt } from './pollution';
 import { enoughMana, spendGiveLife } from './odin-mana';
 import { ownReach, ownStand } from './odin-on-his-own';
 import { refreshPerks, settleUnitStats, treeGives } from './odin-perks';
@@ -78,7 +78,7 @@ const homeRoom = (kind: Structure): number =>
 export const roomOfHome = homeRoom;
 /** How many tree-born the settlement can hold. */
 export function sproutRoom(town: TownState): number {
-  let room = sproutRules.campRoom + sproutRules.purifiedRoom * sealProgress(town).sealed;
+  let room = sproutRules.campRoom;
   for (const b of town.placed) if (b.faction === town.controlFaction && b.built() && b.health > 0) room += homeRoom(b.kind);
   return Math.min(sproutRules.mostRoom, room);
 }
@@ -123,7 +123,7 @@ export function treeSpecies(map: WorldMap, x: number, y: number, index: number):
   if (terrain === Terrain.Ash) return TreeSpecies.Snag;
   const foot = treePosition(map, x, y, index),
     renewal = landRenewal(map.purifiedLand, foot.x, foot.y),
-    life = Math.max(shoreLife(map.camp(), foot.x, foot.y), renewal),
+    life = Math.max(groveLife(map.camp(), foot.x, foot.y), renewal),
     wild = map.value(Layer.Heat, foot),
     heat = wild + (0.44 - wild) * renewal,
     pick = hash01(map.seed(), x, y, 53 + index);
@@ -163,9 +163,14 @@ export function givingLife(town: TownState): GivingLife | null {
     progress: giving.since < 0 ? -1 : Math.min(1, (town.time - giving.since) / sproutRules.giveSeconds),
   };
 }
-/** Whether Act on this cell's tree would give it life now: a tree stands there, there is room and Odin has the mana. */
+/**
+ * Whether Act on this cell's tree would give it life now: a tree stands there on living ground, there is room and
+ * Odin has the mana. Polluted ground gives nothing to grow from (`pollution.ts`).
+ */
 export function canGiveLife(town: TownState, cell: number): boolean {
-  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0 && enoughMana(town);
+  if (!treeBornGame(town) || treeKind(town.world, cell) === null || sproutRoomLeft(town) <= 0 || !enoughMana(town)) return false;
+  const { x, y } = cellAt(town.world, cell);
+  return !pollutedAt(town, point(x + 0.5, y + 0.5));
 }
 /** How near Odin holds his spear to a tree: on his own, from wherever he stands within Act's reach (`ownStand`). */
 const giveReach = (town: TownState, odin: Person): number =>
@@ -198,7 +203,7 @@ export function advanceGiveLife(town: Town): void {
   const { x, y } = cellAt(town.world, giving.cell),
     tile = town.world.at(x, y);
   // Walking away, another order, a fall, or the tree or the room gone: nothing is given.
-  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.odinDirection || tile.trees - 1 !== giving.index || sproutRoomLeft(town) <= 0 || !enoughMana(town)) {
+  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.odinDirection || tile.trees - 1 !== giving.index || !canGiveLife(town, giving.cell)) {
     town.giving = null;
     return;
   }
@@ -242,10 +247,7 @@ export function advanceGiveLife(town: Town): void {
     units,
     species,
   });
-  if (!town.told.includes(firstSproutDeed)) {
-    town.told.push(firstSproutDeed);
-    town.notify(boughLeafNotice);
-  }
+  if (!town.told.includes(firstSproutDeed)) town.told.push(firstSproutDeed);
   town.sceneryChanged(giving.cell);
 }
 
@@ -256,24 +258,6 @@ export function treeGivesNotice(units: number): string {
 /** True for a kill Odin learns from: his own, or a tree-born's near him. */
 export function odinLearnsFrom(odin: Person | null, by: Person, at: Point): boolean {
   return !!odin && odin.health > 0 && (isOdin(by) || distance(odin.position, at) <= sproutRules.odinLearns);
-}
-
-/** Told once Odin has stood at a place of the thought with a band of `need` behind him. */
-export const marchDeed = 'odin-band-at-cave';
-const marchRules = { nearCave: 10, nearOdin: 8 };
-/** Each step of the clock, while the march is still to be made: cheap while no band of that size follows. */
-export function noteMarch(town: TownState, need: number): void {
-  if (town.band.members.length < need || town.told.includes(marchDeed)) return;
-  const odin = odinOf(town);
-  if (!odin || !treeBornGame(town)) return;
-  const atCave = town.world.dungeons().some(
-    (site) => sealable(site) && distance(point(site.origin.x + 1, site.origin.y + 2.3), odin.position) <= marchRules.nearCave,
-  );
-  if (!atCave) return;
-  let near = 0;
-  for (const p of town.folk)
-    if (town.band.has(p.id) && p.health > 0 && distance(p.position, odin.position) <= marchRules.nearOdin) ++near;
-  if (near >= need) town.told.push(marchDeed);
 }
 
 /**

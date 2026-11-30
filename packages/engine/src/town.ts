@@ -28,6 +28,7 @@ import * as settlements from './town-settlements';
 import * as defences from './town-defences';
 import * as downed from './town-downed';
 import { advanceThor } from './thor-visit';
+import { rebuildGround } from './play-area';
 const { population: scopedPopulation, fieldAcres: scopedFields, roadSettlement: scopedRoadSettlement, ...settlementMethods } = settlements;
 const { fieldAcres: totalFields, ...economyMethods } = economy;
 const methods = { ...supplies, ...construction, ...roadConstruction, ...orders, ...scheduler, ...housing, ...residents, ...harvesting, ...people, ...ticking, ...combat, orderAttackDungeon, ...encounters, ...giants, ...wildlife, ...defences, ...downed, ...economyMethods, ...production, ...settlementMethods, advanceThor };
@@ -38,7 +39,7 @@ export class Town extends TownState {
   constructor(mapOrSeed: WorldMap | number = 5, mapSize = 176, preview = false) {
     super(typeof mapOrSeed === 'number' ? WorldMap.generate(mapOrSeed, mapSize, mapSize) : copyNative(mapOrSeed));
     if (preview) return;
-    this.grid.rebuild(this.world, this.network, []);
+    rebuildGround(this, []);
   }
   camp(id?: number): Building | null { return id === undefined ? this.placed.find(item => isSeat(item.kind) && item.faction === this.controlFaction) ?? null : settlements.campById.call(this, id); }
   population(id?: number): number { return id === undefined ? this.folk.filter(p => countsAsResident(p) && p.faction === this.controlFaction).length : scopedPopulation.call(this, id); }

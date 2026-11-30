@@ -22,8 +22,11 @@ import { hasResourceHits, resetResourceHits, updateResourceHits } from './resour
 import { updateResourceMagnet } from './resource-magnet';
 import { buildingCatalogGeneration } from './building-assets';
 import { resize, fitToView, paintMapName, buildPreview, updateGroundChunks } from './world-ground';
+import { PollutionPicture } from './world-pollution';
 import { paintGround, tintGround, paintFields } from './terrain-painter';
 import { GroundViewport } from './ground-viewport';
+import { paintBeyond } from './land-beyond';
+import { bounded } from '../../engine/src/play-area';
 import { paintRoads } from './road-painter';
 import { moveWater } from './water-motion';
 import { lightCrater, updateLava } from './lava-motion';
@@ -78,6 +81,7 @@ const terrainSettle = 0.15;
 export class WorldRenderer extends WorldRendererState {
   private purifiedCount = 0;
   private groundViewport?: GroundViewport;
+  private beyondViewport?: GroundViewport;
   private framesSinceCollection = 0;
   /** A rebuild's leftovers wait for the next frame's sweep. */
   private sweepNext = false;
@@ -144,6 +148,9 @@ export class WorldRenderer extends WorldRendererState {
     this.ground.opacity(255);
     this.groundViewport = undefined;
     this.groundTints = [];
+    this.beyond.remove();
+    this.beyondViewport = undefined;
+    this.beyondCamp = this.beyondMap = null;
     this.groundChunks = [];
     this.overviewChunks = [];
     this.detailedGround = this.overviewGround = null;
@@ -206,6 +213,8 @@ export class WorldRenderer extends WorldRendererState {
     this.groundViewport = undefined;
     this.groundTints = [];
     this.climateKey = -1;
+    this.beyond.remove();
+    this.beyondViewport = undefined;
   }
   /** Drops the figures, monsters, tree children and buildings kept by id, so no id of one town wears another's. */
   private forgetUnits(): void {
@@ -336,6 +345,7 @@ export class WorldRenderer extends WorldRendererState {
       (Math.trunc(f(climate.snow * 10)) << 8) |
       (Math.trunc(f(climate.frost * 4)) << 12);
     if (this.editorView) updateGroundChunks(this, town.map(), climate, key !== this.climateKey);
+    else (this.pollutionPicture ??= new PollutionPicture(this.pollution)).update(town, climate, key, seconds, this.reducedMotion);
     if (this.terrainEditPending) {
       this.terrainEditPending = false;
       this.terrainEditedAt = seconds;
@@ -370,6 +380,13 @@ export class WorldRenderer extends WorldRendererState {
         const r = this.region;
         this.groundTints = paintGround(this.ground, town.map(), r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
         this.groundViewport = new GroundViewport(this.ground);
+        // In a game with bounds the land beyond the play area lies dim, it and all that stands on it.
+        this.beyond.remove();
+        this.beyondCamp = bounded(town) ? town.map().camp() : null;
+        this.beyondMap = this.beyondCamp ? town.map() : null;
+        if (this.beyondCamp)
+          paintBeyond(this.beyond, town.map(), this.beyondCamp, r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
+        this.beyondViewport = new GroundViewport(this.beyond);
       }
       if (key !== this.climateKey) {
         this.climateKey = key;
@@ -484,6 +501,7 @@ export class WorldRenderer extends WorldRendererState {
     worldPhases.mark?.('shadows');
     this.groundViewport?.update(viewRect(this),
       this.mist.alpha === 255 && this.mistPicture ? this.mistField?.clearGround : undefined, camera.zoom);
+    this.beyondViewport?.update(viewRect(this), undefined, camera.zoom);
     sortWorldObjects(this);
     worldPhases.mark?.('depth sort');
     this.adapter.sync(this.root);

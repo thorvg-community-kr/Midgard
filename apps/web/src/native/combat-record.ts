@@ -1,7 +1,6 @@
 // What a simulated fight came to: who won, how long it took, the losses on each side, and what each make of gear did.
 // It only reads what the engine already tells (blows, kill events, who is still standing); it decides nothing.
 import { CombatCue, MonsterRank } from '../../../../packages/engine/src/combat-events';
-import { dungeonStatus } from '../../../../packages/engine/src/dungeon-siege';
 import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
 import { isOdin } from '../../../../packages/engine/src/odin-identity';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
@@ -59,7 +58,6 @@ export class CombatRecord {
   private readonly foes = new Map<number, { rank: MonsterRank; name: string; alive: boolean; slain: boolean }>();
   private readonly foeRows = new Map<string, FoeRow>();
   private structureBlows = 0;
-  private placeDefended = false;
   private struckAt = -1;
 
   /** Seconds of the fight on the game's clock. */
@@ -142,11 +140,8 @@ export class CombatRecord {
       const held = event.person >= 0 ? this.gear.get(event.person) : null;
       (held ? row(held.key, held.name) : row(towerKey, 'Watchtower')).kills++;
     }
-    const standing = new Set(town.beasts.filter((m) => m.health > 0).map((m) => m.id)),
-      // A place that rises again takes its horde back in: they are not lost.
-      risen = this.setting === 'place' && this.placeDefended && dungeonStatus(town, 0).phase === 'standing';
+    const standing = new Set(town.beasts.filter((m) => m.health > 0).map((m) => m.id));
     for (const [id, foe] of this.foes) {
-      if (risen) break;
       if (!foe.alive || standing.has(id)) continue;
       foe.alive = false;
       ++foeRow(foe.name).lost;
@@ -156,14 +151,10 @@ export class CombatRecord {
   private decide(town: Town): void {
     const children = [...this.gear.values()].some((g) => g.alive && g.key !== odinKey),
       // A creature is gone once its fall has been told: the same tick takes it off the field.
-      monsters = town.beasts.some((m) => m.animal === null),
-      place = this.setting === 'place' ? dungeonStatus(town, 0).phase : null;
-    if (place === 'defending') this.placeDefended = true;
+      monsters = town.beasts.some((m) => m.animal === null);
     let outcome = Outcome.Fighting;
     if (!children) [outcome, this.reason] = [Outcome.Lost, 'Every tree child has fallen.'];
-    else if (place === 'sealed') [outcome, this.reason] = [Outcome.Won, 'The place is purified.'];
-    else if (this.placeDefended && place === 'standing') [outcome, this.reason] = [Outcome.Lost, 'The place has risen again.'];
-    else if (!place && !monsters && this.foes.size) [outcome, this.reason] = [Outcome.Won, 'Every monster has fallen.'];
+    else if (!monsters && this.foes.size) [outcome, this.reason] = [Outcome.Won, 'Every monster has fallen.'];
     else if (town.time - Math.max(this.struckAt, this.startedAt) > stillSeconds)
       [outcome, this.reason] = [Outcome.Still, `No blow has landed for ${stillSeconds} seconds.`];
     if (outcome === Outcome.Fighting) return;

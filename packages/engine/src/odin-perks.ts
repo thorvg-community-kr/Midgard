@@ -38,6 +38,8 @@ const perk = (id: string, name: string, line: string, most = 1, requires?: reado
   requires,
 });
 const meleeTraining = meleeUnitTypes.map(type => 'type:' + type);
+/** A strengthening row can be chosen again and again: Odin levels every few seconds all game (the user, 2026-11-30). */
+const endless = Infinity;
 /** The rows that do not come from the building sets. */
 export const perkCatalog: readonly PerkSpec[] = [
   perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a spear, an axe or a sword.'),
@@ -45,13 +47,13 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('type:mage', 'Mages', 'Tree children can be born as mages with a staff. Its bolts burst among the foes.'),
   perk('type:breaker', 'Breakers', 'Tree children can be born as breakers with a club. What it strikes reels.'),
   perk('life:more', 'One more from each tree', 'Every tree Odin gives life gives one more tree child.', sproutRules.mostPerTree - 1),
-  perk('units:health', 'Hardy tree children', 'Every tree child can take more blows.', 3),
-  perk('units:blow', 'Harder blows', 'Every tree child strikes harder.', 3),
-  perk('units:work', 'Busy workers', 'Workers fell, mine, build and lay roads faster.', 3),
-  perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', 2, ['type:warrior']),
-  perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', 2, ['type:archer']),
-  perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', 2, ['type:mage']),
-  perk('units:breaker', 'Stronger breakers', 'Breakers take more blows and strike harder.', 2, ['type:breaker']),
+  perk('units:health', 'Hardy tree children', 'Every tree child can take more blows.', endless),
+  perk('units:blow', 'Harder blows', 'Every tree child strikes harder.', endless),
+  perk('units:work', 'Busy workers', 'Workers fell, mine, build and lay roads faster.', endless),
+  perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', endless, ['type:warrior']),
+  perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', endless, ['type:archer']),
+  perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', endless, ['type:mage']),
+  perk('units:breaker', 'Stronger breakers', 'Breakers take more blows and strike harder.', endless, ['type:breaker']),
   { ...perk('units:shields', 'Shield training', 'Warriors and breakers raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
   { ...perk('units:sweeps', 'Wider sweeps', "Swords, axes and clubs catch more of the enemies round the blow.", 3), requiresAny: meleeTraining },
   perk('units:thrust', 'Longer thrusts', 'A spear runs through more of the enemies behind its first.', 2, ['type:warrior']),
@@ -62,14 +64,14 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
   perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
   perk('odin:pace', 'Swift Odin', 'Odin walks faster.', 3),
-  perk('odin:blow', "Odin's might", "Odin's spear strikes harder.", 3),
-  perk('odin:health', "Odin's endurance", 'Odin can take more blows.', 3),
+  perk('odin:blow', "Odin's might", "Odin's spear strikes harder.", endless),
+  perk('odin:health', "Odin's endurance", 'Odin can take more blows.', endless),
   perk('odin:work', "Odin's hands", 'Odin fells, mines and builds faster.', 2),
   perk('odin:reach', "Odin's eye", "Odin's Act finds work and foes farther off.", 2),
   perk('odin:spear', "Gungnir's reach", "Odin's spear reaches farther and runs through more enemies.", 2),
   perk('odin:pull', "Odin's pull", 'Odin draws in resources from farther away.', 6),
-  perk('mana:most', 'Deeper well', 'Odin can hold more mana.', 3),
-  perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', 2),
+  perk('mana:most', 'Deeper well', 'Odin can hold more mana.', endless),
+  perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', endless),
   perk('mana:flow', 'Welling mana', 'One more mana comes back to Odin every second.', 3),
 ];
 /** The numbers behind the rows: factors on a unit's or Odin's own, for each time chosen. */

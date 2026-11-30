@@ -4,8 +4,9 @@ import { createServer } from 'vite';
 import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 import { chromium } from '@playwright/test';
 
-// Pictures of Odin's dock and prompts, his band, an outdoor assault and the newer buildings in Korean, to look at
-// for English left behind and for words that do not fit their boxes.
+// Pictures of Odin's dock and prompts, his band, the defence of the shore (a group at an entry, polluted ground, the
+// sheet that ends a run) and the newer buildings in Korean, to look at for English left behind and for words that do
+// not fit their boxes.
 const output = 'artifacts/regression/korean';
 const report = { errors: [], passed: false, shots: [], untranslated: [] };
 let server, browser, deadline;
@@ -51,8 +52,8 @@ try {
       { defaultLaunchOptions },
       { Activity, Calling },
       ,
-      { sealable, sealFloors },
-      { monsterEntrance },
+      { Saga, sagaState },
+      { sendRanks },
       { Building },
       { Structure, Resources },
       ,
@@ -62,6 +63,10 @@ try {
       { actInReach },
       { makeSprout, TreeSpecies },
       { setShare },
+      { playArea },
+      { pollute },
+      { Tool },
+      { MonsterRank },
     ] = await Promise.all([
       import('/apps/web/src/native/startup-canvas.ts'),
       import('/packages/native-ui/src/index.ts'),
@@ -82,6 +87,10 @@ try {
       import('/packages/engine/src/odin-act.ts'),
       import('/packages/engine/src/sprouts.ts'),
       import('/packages/engine/src/odin-band.ts'),
+      import('/packages/engine/src/play-area.ts'),
+      import('/packages/engine/src/pollution.ts'),
+      import('/packages/engine/src/game-tools.ts'),
+      import('/packages/engine/src/combat-events.ts'),
     ]);
     (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
     const tvg = await initializeWebCanvas('gl'),
@@ -97,12 +106,13 @@ try {
       host = new BrowserHost(element, tvg, app, { autoStart: false, devicePixelRatio: false }),
       game = app.game,
       town = game.town,
-      sites = town.map().dungeons(),
-      gate = sites.findIndex(sealable),
-      site = sites[gate],
-      origin = town.map().camp();
+      origin = town.map().camp(),
+      // The first way in from the land beyond: a step inside the rim, toward the camp.
+      entry = (() => {
+        const e = playArea(town.world).entries[0], d = Math.hypot(origin.x - e.gate.x, origin.y - e.gate.y) || 1;
+        return { x: e.gate.x + ((origin.x - e.gate.x) / d) * 3, y: e.gate.y + ((origin.y - e.gate.y) / d) * 3, toward: { x: (origin.x - e.gate.x) / d, y: (origin.y - e.gate.y) / d } };
+      })();
     game.touchMode = false;
-    site.discovered = true;
     const camp = new Building(0, Structure.Tent, origin, 0, 0);
     town.placed.push(camp);
     town.nextId = 1;
@@ -160,12 +170,16 @@ try {
       host,
       game,
       town,
-      gate,
+      entry,
       placed,
       settlers,
       Activity,
       Calling,
-      sealFloors,
+      Saga,
+      sagaState,
+      Tool,
+      Structure,
+      pollute,
       now: 1,
       frame(dt = 0.05) {
         this.now += dt;
@@ -200,15 +214,27 @@ try {
       member(calling) {
         return town.folk.find((p) => p.calling === calling);
       },
+      /** The fighters and Odin a little inside the first entry, the land beyond clear of raiders. */
       muster() {
-        const entry = monsterEntrance(site);
-        for (const [i, p] of this.fighters().entries()) {
-          p.position = town.grid.nearestWalkable({ x: entry.x + (i - 2) * 0.6, y: entry.y + 2 });
-        }
+        const across = { x: -entry.toward.y, y: entry.toward.x };
+        for (const [i, p] of this.fighters().entries())
+          p.position = town.grid.nearestWalkable({ x: entry.x + across.x * (i - 2) * 0.6, y: entry.y + across.y * (i - 2) * 0.6 });
         town.scout(entry.x, entry.y, 12);
-        town.beasts = town.beasts.filter((m) => m.insideLair);
-        this.stand({ x: entry.x, y: entry.y + 2.8 });
+        town.beasts = town.beasts.filter((m) => !m.raider);
+        this.stand({ x: entry.x + entry.toward.x * 1.2, y: entry.y + entry.toward.y * 1.2 });
         game.camera.zoom = 1.5;
+      },
+      /** A group of the stream at the entry, walking in on the band. */
+      group(n) {
+        const ranks = Array.from({ length: n }, (_, i) => (i % 4 === 3 ? MonsterRank.Brute : MonsterRank.Grunt)),
+          sent = sendRanks(town, 0, ranks);
+        sent.forEach((m, i) => {
+          m.position = town.grid.nearestWalkable({ x: entry.x - entry.toward.x * (1.5 + (i % 3) * 0.5) + (i - n / 2) * 0.3, y: entry.y - entry.toward.y * (1.5 + (i % 3) * 0.5) });
+          m.path = [];
+          // Tough enough to stand through the picture.
+          m.health = 40;
+        });
+        return sent.length;
       },
       controls() {
         return game.context.controls.map((c) => ({ id: c.id, bounds: { ...c.bounds }, enabled: c.enabled }));
@@ -298,58 +324,55 @@ try {
   assert(await page.evaluate(() => korean.town.band.posted), 'G posts the band');
   await shot('post-answer');
   await press('f');
-  assert.equal(await page.evaluate(() => korean.act()), 'siege');
 
-  // The breach and its defenders on the main map: Act sends Odin and the band against the dungeon.
+  // A group of the stream walks in at the entry: Act sends Odin and the band against it.
   await page.evaluate(() => {
-    const t = korean.town;
-    // Stage the last stretch of the assault to capture the localized breach and guardian notices.
-    t.sieges[korean.gate] = { health: 36, summonAt: -1, reviveAt: -1, guardian: -1, village: -1 };
-  });
-  await press('e');
-  await page.evaluate(() => {
-    const t = korean.town, gate = korean.gate;
-    korean.game.paused = false;
-    for (let i = 0; i < 400 && t.sieges[gate]?.health !== 0; ++i) t.advance(0.1);
-    if (!t.sieges[gate] || t.sieges[gate].health > 0) throw new Error('Dungeon still standing');
-  });
-  await frames(2, 0.001);
-  await shot('summoning-circle');
-  await page.evaluate(() => {
-    const t = korean.town; t.time = t.sieges[korean.gate].summonAt; t.stir(0);
-  });
-  // The guardian rouses, pauses the game and warns before its slam.
-  await page.evaluate(() => {
-    const t = korean.town,
-      g = t.creature(t.sieges[korean.gate].guardian),
-      p = korean.member(korean.Calling.Warrior).position;
-    g.position = { x: p.x + 1.6, y: p.y + 0.6 };
-    g.home = { ...g.position };
-    g.path = [];
-    g.angry = true;
-    korean.stand({ x: p.x - 1, y: p.y + 1 });
+    if (!korean.group(8)) throw new Error('No group came in at the entry');
   });
   await frames(2);
-  await shot('guardian-auto-pause');
-  await page.keyboard.press('Space');
+  assert.equal(await page.evaluate(() => korean.act()), 'attack', 'Act attacks the group at the entry');
+  await press('e');
   await page.evaluate(() => {
-    const t = korean.town,
-      g = t.creature(t.sieges[korean.gate].guardian);
-    g.health = g.vigor * 0.42;
-    g.windupUntil = t.clock() + 1.6;
-    korean.game.paused = true;
-  });
-  await frames(2, 0.001);
-  await shot('guardian-status');
-
-  // A tree child struck down by the guardian is gone at once: no fall, no raising, no memorial.
-  await page.evaluate(() => {
-    const t = korean.town,
-      g = t.creature(t.sieges[korean.gate].guardian);
-    g.windupUntil = -1;
     korean.game.paused = false;
-    korean.game.combatHud.autoPause = null;
-    t.strikeDown(korean.member(korean.Calling.Traveller), 'Killed by the guardian');
+    for (let i = 0; i < 8; ++i) korean.town.advance(0.1);
+    korean.odin.health = Math.min(korean.odin.health, 0.55);
+    // The arc hidden and the view a little nearer, so the group and Odin's health are seen.
+    korean.game.arcOpen = false;
+    korean.game.camera.zoom = korean.game.zoomGoal = 3;
+  });
+  await frames(4);
+  await page.mouse.move(5, 400);
+  await frames(2, 0.001);
+  await shot('horde-at-entry');
+
+  // Polluted ground: nothing can be staked on it. A campfire's ghost over it says so.
+  await page.evaluate(() => {
+    const t = korean.town, o = korean.odin;
+    t.beasts = t.beasts.filter((m) => !m.raider);
+    korean.game.paused = true;
+    korean.pollute(t, { x: o.position.x + 2, y: o.position.y + 1 }, 2.5);
+    const check = t.canPlace(korean.Structure.Campfire, { x: o.position.x + 2, y: o.position.y + 1 }, 0);
+    korean.refusal = check.reason;
+    korean.game.selectTool(korean.Tool.Campfire);
+  });
+  {
+    const at = await page.evaluate(() => korean.screen({ x: korean.odin.position.x + 2, y: korean.odin.position.y + 1 }));
+    await page.mouse.move(at.x, at.y);
+    await frames(4, 0.001);
+  }
+  assert.equal(await page.evaluate(() => korean.refusal), 'Polluted ground', 'Nothing is staked on polluted ground');
+  await shot('polluted-ground');
+  await page.evaluate(() => {
+    korean.clear();
+    korean.game.paused = false;
+    korean.game.arcOpen = true;
+    korean.game.camera.zoom = korean.game.zoomGoal = 1.5;
+  });
+
+  // A tree child struck down is gone at once: no fall, no raising, no memorial.
+  await page.evaluate(() => {
+    korean.game.paused = false;
+    korean.town.strikeDown(korean.member(korean.Calling.Traveller), 'Killed by monsters');
   });
   await frames(2);
   assert(await page.evaluate(() => !korean.member(korean.Calling.Traveller)), 'A tree child struck down is gone at once');
@@ -383,12 +406,8 @@ try {
     korean.game.combatHud.memorials = [];
     korean.game.combatHud.autoPause = null;
   });
-  // The final defender falls. The settlement remains on the same map.
   await page.evaluate(() => {
-    const t = korean.town, gate = korean.gate;
-    for (const m of t.monsters()) if (m.lair === gate && m.brood === t.sieges[gate].guardian) m.health = 0;
-    t.stir(0);
-    for (const p of t.folk) if (p.downedAt >= 0) t.revive(p);
+    korean.town.beasts = korean.town.beasts.filter((m) => !m.raider);
     korean.clear();
     korean.game.paused = false;
   });
@@ -444,6 +463,27 @@ try {
   await frames(4);
   await hover('sky-calendar');
   await shot('winter-calendar');
+
+  // The end of a run: Odin falls, the world stands, and the sheet says how long he held, on a desk and on a phone.
+  await page.evaluate(() => {
+    korean.clear();
+    korean.town.strikeDown(korean.odin, 'Killed by monsters');
+  });
+  await frames(2);
+  assert(await page.evaluate(() => korean.sagaState(korean.town) === korean.Saga.Fallen), 'Odin has fallen');
+  // The sheet rises on the interface's own clock, the wall clock here.
+  await page.waitForTimeout(2200);
+  await frames(2);
+  for (const id of ['saga-again', 'saga-title']) assert((await controls()).some((c) => c.id === id && c.enabled), `The sheet offers ${id}`);
+  await page.mouse.move(5, 5);
+  await shot('end-sheet');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    document.querySelector('canvas').style.cssText = 'display:block;width:390px;height:844px';
+    korean.game.touchMode = true;
+  });
+  await frames(4);
+  await shot('phone-end-sheet');
 
   report.untranslated = await page.evaluate(() => korean.untranslated());
   assert.deepEqual(report.errors, []);

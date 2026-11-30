@@ -1,0 +1,76 @@
+// How long the run has held: the time and the enemies felled, in plain words under the clock while the game is
+// played, and on the sheet that ends it. The user wrote on 2026-11-30, "It is simply a game of holding off all the
+// numbers that come, for as long as you can: how far can you hold, without limit." Both numbers are saved facts:
+// the game's clock and the chronicle's count.
+import { Align, Rect } from '../../../../packages/native-ui/src';
+import { TownState } from '../../../../packages/engine/src/town-state';
+import { treeBornGame } from '../../../../packages/engine/src/sprouts';
+import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
+import { edgedText } from './odin-arc';
+import { topBarLayout } from './mobile-layout';
+import type { GameHudApp } from './game-hud-contract';
+
+/** Seconds the run has held, by the game's saved clock. */
+export const heldSeconds = (town: TownState): number => Math.max(0, town.time - TownState.startingTime);
+/** A span as the clock of a run reads: "4:07", and "1:02:03" from the first hour. */
+export function heldWords(seconds: number): string {
+  const whole = Math.floor(seconds),
+    hours = Math.floor(whole / 3600),
+    minutes = Math.floor((whole % 3600) / 60),
+    two = (n: number) => String(n).padStart(2, '0');
+  return hours ? `${hours}:${two(minutes)}:${two(whole % 60)}` : `${minutes}:${two(whole % 60)}`;
+}
+/** Enemies felled so far. */
+export const felled = (town: TownState): number => town.chronicle.monstersSlain;
+/** True while the tally stands under the clock: in a game of Odin's that is still being played. */
+export const tallyShown = (town: GameHudApp['town']): boolean =>
+  treeBornGame(town) && !town.combatField && !town.isTitleAutoplay() && sagaState(town) !== Saga.Fallen;
+/** The room the tally takes under the top bar, for what must keep clear of it (a guide card over Odin's head). */
+export const tallyRoom = 18;
+/**
+ * The felled count is the score, so its rising is felt: the line swells a little as the count climbs (once a beat,
+ * however many fall in it) and more, in the accent ink, each time it passes a hundred. With reduced motion only the
+ * hundred's ink shows.
+ */
+export const tallyBeat = {
+  /** Seconds a beat takes, and how many pixels the words grow at its height. The words stay under 14 px, where bold
+   * text would turn to Cinzel's capitals. */
+  beat: 0.22,
+  grow: 1.6,
+  /** At each hundred: its seconds, its growth and how long the accent ink stays. */
+  hundred: 0.5,
+  hundredGrow: 1.9,
+  inked: 1.4,
+};
+interface Beats {
+  count: number;
+  /** Interface seconds the last beat began, and the last hundred passed. */
+  beat: number;
+  hundred: number;
+}
+const beatsOf = new WeakMap<object, Beats>();
+/** Under the clock, plain words with no board: the time held and the enemies felled. */
+export function runTally(app: GameHudApp, width: number): void {
+  const town = app.town;
+  if (!tallyShown(town)) return;
+  const c = app.context,
+    now = c.time(),
+    count = felled(town);
+  let beats = beatsOf.get(town);
+  if (!beats || count < beats.count) beatsOf.set(town, (beats = { count, beat: -1e9, hundred: -1e9 }));
+  if (count > beats.count) {
+    if (Math.floor(count / 100) > Math.floor(beats.count / 100)) beats.hundred = now;
+    if (now - beats.beat >= tallyBeat.beat) beats.beat = now;
+    beats.count = count;
+  }
+  const still = app.theme.reducedMotion,
+    swell = (since: number, span: number) => (since >= 0 && since < span ? Math.sin((Math.PI * since) / span) : 0),
+    grow = still ? 0 : Math.max(swell(now - beats.beat, tallyBeat.beat) * tallyBeat.grow, swell(now - beats.hundred, tallyBeat.hundred) * tallyBeat.hundredGrow),
+    inked = now - beats.hundred < tallyBeat.inked,
+    clock = topBarLayout(width, app.touchMode).clock,
+    wide = Math.max(clock.w, 220),
+    // It swells about its own middle, so nothing beside it moves.
+    words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
+  edgedText(c, words, `Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
+  if (grow > 0 || inked) c.requestAnimationFrame();
+}

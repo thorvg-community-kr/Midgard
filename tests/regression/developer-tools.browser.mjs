@@ -118,6 +118,28 @@ try {
         assert.equal(await scene(), 'Game');
         assert.deepEqual(await page.evaluate(() => goldfantasy.app.gameSession.game.state().people().map(p => p.name)),
           people, 'Continue resumes the same people');
+        // A run that has ended is not offered to continue: not in memory, not by the autosave written during it.
+        await page.evaluate(async () => {
+          const { odinOf } = await import('/packages/engine/src/odin-identity.ts');
+          const town = goldfantasy.app.gameSession.game.state();
+          const odin = odinOf(town);
+          odin.health = 0;
+          town.strikeDown(odin, 'Killed by monsters');
+        });
+        // The end sheet rises on the interface's own clock.
+        const sheet = () => page.evaluate(() =>
+          goldfantasy.app.gameSession.game.context.controls.find(c => c.id === 'saga-title' && c.enabled)?.bounds);
+        let end;
+        for (let i = 0; i < 60 && !(end = await sheet()); i++) {
+          await page.waitForTimeout(100);
+          await frames(1);
+        }
+        assert.ok(end, 'The end sheet offers the title');
+        await page.mouse.click(end.x + end.w / 2, end.y + end.h / 2);
+        await frames(5);
+        assert.equal(await scene(), 'Title');
+        assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.find(c => c.id === 'continue').enabled), false,
+          'Continue does not offer a run that is over');
       }
       assert.deepEqual(errors, []);
       console.log(`${name}: the Combat Simulator round-tripped, battle controls worked and campaign state was preserved.`);
