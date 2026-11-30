@@ -16,6 +16,9 @@ Read these before you change anything:
 - `references/midgard-system.md`: how the system works, file by file, with every recipe in a table.
 - `references/recipes-cookbook.md`: starting values for dust, work chips, impacts, trails, deaths and pickups.
 - `references/games.md`: what reference games do and what Midgard takes from them.
+- `references/thorvg-fx.md`: the ThorVG project's effect demos (thorvg.demo.fx), what each ThorVG feature costs on
+  the game's binding, and which of them fit the look. Read it before reaching for a mask, a blend method, a scene
+  effect or a cached picture.
 
 ## 1. The look rules (never break these)
 
@@ -180,6 +183,9 @@ width in px at zoom 1, the tail and head shares, the tip powers, `bulge` and `bi
   of 160 against 250 in the Combat Simulator preset.
 - Measure: `particleCensus(s)` for live particles by recipe, `particleNodes(s)` for shapes and groups sent, and
   `ParticleSystem.dropped` for particles the budget refused.
+- For a frame's cost in the real app, `node studies/perf/frame.browser.mjs --roots BEFORE,AFTER` (scenes `rain`,
+  `dusk`, `fight320`, `levelup` and others), the two trees taken in turn; one run of one tree varies by a couple of
+  milliseconds. For a ThorVG feature on its own, `node studies/thorvg-fx/bench.browser.mjs`.
 
 ## 3. Checklist
 
@@ -214,6 +220,8 @@ width in px at zoom 1, the tail and head shares, the tip powers, `bulge` and `bi
 | An effect lands before or after the hit | Using `town.clock()` instead of the event's time, or a smear born at contact | Use `at: hit.at` (plus `late` for shots). Start anticipation pieces earlier (`hit.at - 3/60`). Check against `swingRules.shapes` contact shares. |
 | A trail that pops off on impact | The recipe has no break | Add `then: [{ recipe: '<name>-break', at: 1, inherit: 'flight' }]` with a `landed` spine and `pieces` 2 to 3. |
 | High per-frame cost | Bursts that are not held (re-sent every frame), many distinct tones, or many changed posed rows | Set `held`. Reuse named tones, since the tone table is capped at 1024 and buckets are per tone. Give posed fields discrete values. Check `particleNodes` and the ThorVG frame time with the census. |
+| High cost while the view moves | ThorVG prepares every shape again when the world's matrix changes; cubics cost it about 3.5 times straight steps (`references/thorvg-fx.md`) | For many soft outlines, lay the curve as short straight steps (as the shadows do). Fade by opacity, which costs nothing, not by rebuilding. A picture costs nothing to move but blurs when zoomed past its texels. |
+| Reaching for bloom, haze or a light that glows | The ThorVG demos do it with blur, colour dodge and additive blends | Not in this look. Light is a soft disc that lifts the night (`world-vision.ts`), shadow a flat tone; see `references/thorvg-fx.md` for what fits. |
 | Particles vanish in big fights | `lean: 0`, a low priority, or a low cap | Raise `priority` only if the effect carries game information. Otherwise accept it. The main mass must be the first shape or tone listed, because lean keeps the first particles. |
 | Spiky or jagged shapes | A polygon without smoothing, or many sharp corners | Use `smoothLoop(points, sharpIndices, tension)` with one or two sharp indices. |
 | Shake on ordinary blows | Adding trauma per hit | Only `traumaRules` cues shake (horde, slam, den, guardian's fall). The most is 6 px, scaled by trauma squared. |
@@ -228,3 +236,6 @@ branch's research and look guide. They are read-only, at
 `docs/superpowers/specs/2026-11-08-aurum-fx-look.md`. Midgard's own rule book is stricter or looser in places. For
 example, it allows stepped alpha for dust and smoke, which the logperch guide forbids. Where they differ,
 `AGENTS.md` wins.
+
+The cost measurements of ThorVG features and the technique table come from reading thorvg.demo.fx
+(https://github.com/thorvg/thorvg.demo.fx, MIT licence, copyright 2026 ThorVG Project); no code was taken from it.

@@ -9,6 +9,7 @@
 //   fight360  the same with 360
 //   horde     240 raiders marching from the nearest place toward Odin, who stands 16 tiles down their way
 //   rain      the settlement at night in heavy rain, ten campfires and six torches
+//   dusk      the same settlement in clear weather at dusk: long sun shadows giving way inside the fires' light
 //   levelup   fight240, Odin gains a level: the cards are dealt, one is taken, the world goes on
 //   build     the settlement with the build menu open
 //   load      fight240 saved and loaded: the first three seconds after
@@ -59,6 +60,7 @@ async function install(seed) {
     import('/packages/engine/src/climate.ts'),
     import('/packages/engine/src/level-up.ts'),
   ]);
+  const dayCycle = await import('/packages/engine/src/day-cycle.ts');
   void ranks;
   const phases = (await import('/packages/native-renderer/src/world-phases.ts').catch(() => null))?.worldPhases;
   const S = catalog.Structure,
@@ -162,14 +164,16 @@ async function install(seed) {
       raids.setInvasionDials({ stream: false });
       t.editHour(11);
       p.sets();
-      if (name === 'quiet' || name === 'build' || name === 'rain') {
-        const { campAt } = p.settlement(name === 'rain' ? { fires: 10, torches: 6 } : {});
+      if (name === 'quiet' || name === 'build' || name === 'rain' || name === 'dusk') {
+        const { campAt } = p.settlement(name === 'rain' || name === 'dusk' ? { fires: 10, torches: 6 } : {});
         p.children(60, campAt, 2, 14, ['worker']);
         band.setShare(t, 0);
         if (name === 'rain') {
           t.editHour(22);
           t.sky.force(sky.Weather.Rain, 0.9);
         }
+        // Dusk: the sun low and long, the night a third come, so the sun's shadows and the fires' both show.
+        if (name === 'dusk') t.editHour(24 * (0.5 + dayCycle.daylightHalfSpan(t.yearFraction()) + 0.062));
       } else if (name === 'walk') {
         p.settlement();
         p.children(160, o.position, 0.6, 5);
@@ -380,6 +384,8 @@ async function install(seed) {
         hour: +(town().dayFraction() * 24).toFixed(2),
         why: JSON.stringify({ level: odin().level, perks: town().told.filter((k) => k.startsWith('perk:')).length, auto: game().combatHud?.autoPause ?? null, cards: game().perkCards?.phase ?? game().cards?.phase ?? null }),
         census: p.census(),
+        // A probe's own counters, when it keeps any (`window.probeCounts`).
+        probe: window.shadowCount ? JSON.parse(JSON.stringify(window.shadowCount)) : undefined,
       };
     },
     levelUp() {

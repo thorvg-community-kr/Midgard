@@ -61,7 +61,9 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     dark = climate.night > f32(0.002);
   s.darkness.opacity(dark ? 255 : 0);
   s.warmth.opacity(dark ? 255 : 0);
-  s.darkVeil?.fill(4, 6, 22, Math.trunc(f32(170 * climate.night)));
+  // Only when the night has deepened a step: a fill given again is sent to ThorVG again.
+  const veil = Math.trunc(f32(170 * climate.night));
+  if (s.darkVeil && s.darkVeil.color?.[3] !== veil) s.darkVeil.fill(4, 6, 22, veil);
   s.lights.opacity(Math.trunc(f32(70 + f32(100 * climate.night))));
   weather(s, climate, seconds);
   paintSplashes(s, { terrainAt: (p) => town.map().terrainAt(p), buildingAt: (p) => town.buildingAt(p) }, seconds);
