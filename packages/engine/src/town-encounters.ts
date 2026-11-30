@@ -12,6 +12,9 @@ import { lairBreed, lastStand, monsterBite, placeFlow, strikeBuilding, type Bree
 import { noteBreach, wallBetween, wallInWay } from './wall-breach';
 import { eliteSlot, sendElite } from './elite-groups';
 import { chillPace } from './masteries';
+import { bossSlot, bossStep, isBoss, sendBoss } from './boss-raids';
+import { experiment } from './experiments';
+import { heldFast } from './odin-skill-rows';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
@@ -94,7 +97,11 @@ function sendStream(town: EncounterTown): void {
   // An elite group that is due goes first, through the ways in by turn.
   const elite = eliteSlot(gameMinutes(town));
   const last = elite >= 0 && lastStand(town as unknown as CombatTown);
-  if (elite >= 0) sendElite(town as unknown as CombatTown, places[elite % places.length], last);
+  // With the bosses' experiment on, a boss takes the five-minute elite group's place (`boss-raids.ts`); the last
+  // stand's elite groups still come.
+  const boss = experiment('bosses') ? bossSlot(gameMinutes(town)) : -1;
+  if (boss >= 0) sendBoss(town as unknown as CombatTown, places[boss % places.length]);
+  if (elite >= 0 && (!experiment('bosses') || last)) sendElite(town as unknown as CombatTown, places[elite % places.length], last);
   // In the last stand the whole horde turns on Odin, a few a tick so their new ways are not all searched at once.
   if (last) {
     let turned = 0;
@@ -218,6 +225,8 @@ export function stir(this: EncounterTown, dt: number): void {
     }
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
+    // Held by Odin's roots (`odin-skills.ts`): it neither walks nor bites until they let go.
+    if (heldFast(beast, this.time)) continue;
     const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
@@ -233,7 +242,8 @@ export function stir(this: EncounterTown, dt: number): void {
     const candidates = held && prey(held) ? [held]
       : peopleNear(this, beast.position, scent, prey, true);
     // The guardian can strike the ground from behind its own front rank.
-    if (beast.rank === MonsterRank.Guardian && guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined)) continue;
+    if (beast.rank === MonsterRank.Guardian &&
+      (isBoss(beast) ? bossStep(this as unknown as Parameters<typeof bossStep>[0], beast) : guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined))) continue;
     const stepToFight = f(f(breed.speed * f(0.8) * pace) * f(dt));
     if (beast.rank === MonsterRank.Spitter) {
       front.release(beast);

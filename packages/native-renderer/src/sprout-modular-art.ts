@@ -152,7 +152,7 @@ const weaponBehindTorso = (item: string | null, primary: SproutHand): boolean =>
   primary === 'left' && item !== null && item !== 'bow';
 
 export function sproutCrowdInks(look: SproutLook, item: string | null, make: SproutMake, primary: SproutHand = gameSproutHand): Rgb[] {
-  const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('tunic', look);
+  const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('folkOat', look);
   const dye = sproutInk('cloth.shade', look), tool = sproutInk('work', look, make);
   const board = look.shield ? sproutInk('shield', look) : undefined;
   const leftWeapon = weaponBehindTorso(item, primary);
@@ -284,19 +284,19 @@ export function sproutModules(
   part('far-leg', 'far-leg', 'folkLeather.shade', 0);
   part('near-leg', 'near-leg', 'folkBoot', 0);
   if (!supportingHand && !leftWeapon) hand('far-hand', 'skin.shade', 1);
-  part('far-sleeve', 'far-sleeve', 'tunic.shade', leftWeapon ? 0 : 1);
+  part('far-sleeve', 'far-sleeve', 'folkOat.shade', leftWeapon ? 0 : 1);
   if (leftWeapon) {
     hand('far-hand', 'skin.shade', 0);
     heldGear(1);
   }
-  if (garment.lining) add('hem-lining', garment.lining, 'torso', 'tunic.shade', skirtRank);
-  add('hem', garment.hem, 'torso', 'tunic', skirtRank);
+  if (garment.lining) add('hem-lining', garment.lining, 'torso', 'folkOat.shade', skirtRank);
+  add('hem', garment.hem, 'torso', 'folkOat', skirtRank);
   if (garment.trim) add('hem-facing', garment.trim, 'hem', 'cloth.shade', clothRank);
   part('neck', 'torso', 'skin.shade', skinRank);
   part('bodice', 'torso', 'cloth', clothRank);
   if (look.mail) part('mail', 'torso', 'mail', 3);
   part('belt', 'torso', 'folkBoot', clothRank);
-  part('near-sleeve', 'near-sleeve', 'tunic', skirtRank);
+  part('near-sleeve', 'near-sleeve', 'folkOat', skirtRank);
   if (cape) {
     part('cape-tail', 'torso', 'cloth.shade', clothRank);
     part('shoulder-cape', 'torso', 'cloth.shade', clothRank);

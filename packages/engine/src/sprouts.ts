@@ -10,7 +10,6 @@ import { enoughMana, spendGiveLife } from './odin-mana';
 import { ownReach, ownStand } from './odin-on-his-own';
 import { openTypes, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
 import { experiment } from './experiments';
-import { mashRules } from './odin-mash';
 import { giveBirthGear } from './sprout-gear';
 
 import { toggledType, typeCalling, unitType, unitTypeOf, type UnitType } from './unit-types';
@@ -224,8 +223,7 @@ export function advanceGiveLife(town: Town): void {
     town.giving = null;
     return;
   }
-  // While mashing his jabs are the presses themselves (`odin-mash.ts`): they do not hold the tree back.
-  if (swinging(odin, town.time) || (!experiment('mashing') && activeWorkStroke(odin, town.time))) return;
+  if (swinging(odin, town.time) || activeWorkStroke(odin, town.time)) return;
   const foot = treePosition(town.world, x, y, giving.index);
   if (giving.since < 0) {
     if (distance(odin.position, foot) > giveReach(town, odin)) {
@@ -241,8 +239,7 @@ export function advanceGiveLife(town: Town): void {
     town.giving = null;
     return;
   }
-  // Mashing (`odin-mash.ts`): the tree gives way at the last press, not with time.
-  if (experiment('mashing') ? (giving.presses ?? 0) < mashRules.give : town.time - giving.since < sproutRules.giveSeconds) return;
+  if (town.time - giving.since < sproutRules.giveSeconds) return;
   town.giving = null;
   if (!spendGiveLife(town)) return;
   const species = treeSpecies(town.world, x, y, giving.index),

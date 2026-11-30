@@ -1,9 +1,11 @@
 # Writes artifacts/refactor/exp-merge/gallery.html from the captures of look/, press/ and play/.
 import os, html
-root = os.path.join(os.path.dirname(__file__), '..', '..', 'artifacts', 'refactor', 'exp-merge')
+import sys
+version = sys.argv[1] if len(sys.argv) > 1 else ''
+root = os.path.join(os.path.dirname(__file__), '..', '..', 'artifacts', 'refactor', 'exp-merge', version)
 sections = [
-    ('How a tier reads (160 tree children, a third of each tier; none / ground ring / dyed and larger (chosen) / both)', 'look'),
-    ('Give life by mashing: before, after each of four presses, and the making', 'press'),
+    ('How a tier reads (160 tree children, a third of each tier; none / size 1.2 and 1.4 / size 1.25 and 1.5, chosen; cmp-* side by side)', 'look'),
+    ('Give life by the earlier hold: before, each quarter second of the hold as the tree pales, and the making', 'press'),
     ('Ten-minute runs in the real app with all three experiments on (scripted player and a hand mashing five a second)', 'play'),
 ]
 out = ['<!doctype html><meta charset="utf-8"><title>Merge experiments</title><style>body{font:14px sans-serif;background:#222;color:#eee;margin:16px}figure{display:inline-block;margin:6px;vertical-align:top}img{max-width:460px;max-height:460px;display:block}figcaption{font-size:12px}</style><h1>Merge, random births, mashing</h1>']

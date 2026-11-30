@@ -9,6 +9,7 @@ import type { TownState } from './town-state';
 import { DungeonKind } from './world-types';
 import { lairKind } from './town-monsters';
 import { isChampion } from './monster-ranks';
+import { bossRules, isBoss } from './boss-raids';
 import { siegeRaids } from './raid-progression';
 
 /**
@@ -43,7 +44,7 @@ export function sizedForSprouts(town: TownState): boolean {
 export function monsterSize(town: TownState, beast: Monster): number {
   if (beast.animal !== null && beast.animal !== undefined) return 1;
   if (!sizedForSprouts(town)) return 1;
-  return kindSize(true, lairKind(town.world, beast), beast.rank) * (isChampion(beast) ? siegeRaids.championSize : 1);
+  return kindSize(true, lairKind(town.world, beast), beast.rank) * (isChampion(beast) ? siegeRaids.championSize : isBoss(beast) ? bossRules.size : 1);
 }
 /** The share of the usual distance a monster keeps from whoever it bites. */
 export const frontOf = (person: Person): number => (isTreeBorn(person) ? sproutFront : 1);

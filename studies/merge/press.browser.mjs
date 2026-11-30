@@ -1,6 +1,6 @@
-// Mashing by real input in the real app: Odin set by a tree, Give life by four presses of E (desk) or four taps on
-// Odin (phone, where his buttons are hidden), a picture after each press; then a site and a tree mashed the same way;
-// then a long press on Odin still shows his buttons on the phone.
+// Give life and mashing by real input in the real app: Odin set by a tree gives it life by the earlier hold (E on a
+// desk; by himself on the phone), the tree paling in steps, a picture each quarter of the hold; a held E is one press;
+// left be he takes up no felling of his own; a long press on Odin still shows his buttons on the phone.
 //   node studies/merge/press.browser.mjs <desk|phone> [--out dir]
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -12,7 +12,7 @@ const args = process.argv.slice(2),
   device = args[0] ?? 'desk',
   phone = device === 'phone',
   outAt = args.indexOf('--out'),
-  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/exp-merge/press'),
+  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/exp-merge/v2/press'),
   viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 };
 await mkdir(out, { recursive: true });
 const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
@@ -77,17 +77,22 @@ try {
   };
   const before = await kids();
   await page.screenshot({ path: resolve(out, `${device}-give-0.png`) });
-  for (let i = 1; i <= 4; ++i) {
-    await press();
-    const giving = await page.evaluate(() => goldfantasy.app.gameSession.game.town.giving?.presses ?? null);
-    results.push(`press ${i}: giving presses ${giving}`);
+  // Desk: one press of E. Phone: he takes it up himself once played (a tap near him plays him).
+  if (phone) {
+    const at = await odinScreen();
+    await page.touchscreen.tap(at.x + 60, at.y + 60);
+  } else await page.keyboard.press('KeyE');
+  for (let i = 1; i <= 5; ++i) {
+    await page.evaluate(() => goldfantasy.app.gameSession.game.town.advance(0.25));
+    await frames(3);
+    results.push(`after ${i * 0.25} s: giving ${await page.evaluate(() => JSON.stringify(goldfantasy.app.gameSession.game.town.giving))}`);
     await page.screenshot({ path: resolve(out, `${device}-give-${i}.png`) });
   }
   await page.evaluate(() => goldfantasy.app.gameSession.game.town.advance(0.3));
   await frames(14);
   await page.screenshot({ path: resolve(out, `${device}-give-made.png`) });
   const after = await kids();
-  check('four presses give a tree life', after > before, `${before} -> ${after}`);
+  check('the hold gives a tree life', after > before, `${before} -> ${after}`);
   // A held E's repeats are not presses: holding it for a second lands one stroke on the next tree at most.
   if (!phone) {
     const pressed = await page.evaluate(() => m.mash.mashPresses(goldfantasy.app.gameSession.game.town));
@@ -107,7 +112,7 @@ try {
     for (let i = 0; i < 100; ++i) t.advance(0.1);
     return { made: m.sprouts.sproutCount(t) - n, giving: !!t.giving, own: t.behaviour.own?.kind ?? null };
   });
-  check('unpressed he takes up no work of his own', idle.made === 0 && idle.own === null, JSON.stringify(idle));
+  check('unpressed he takes up no felling of his own', idle.own !== 'fell' && idle.own !== 'mine', JSON.stringify(idle));
   // A long press on Odin still shows his buttons on the phone, and a tap there is not a long press.
   if (phone) {
     const at = await odinScreen();

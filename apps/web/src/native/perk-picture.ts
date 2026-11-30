@@ -87,6 +87,15 @@ function picture(c: Context, row: PerkSpec): Scene {
     doll.pose(p);
     fit(c, scene, hudPaint(c, doll.root), id === 'pull' ? new Rect(10, 3, 82, 88) : margin);
     if (id === 'pull') fit(c, scene, resourcePicture(c, Product.Wood), new Rect(83, 46, 29, 22));
+  } else if (row.kind === 'odinskill') {
+    // Odin's own skills (an experiment): Odin in the act, the healing beside a tree child.
+    const doll = new OdinDoll(), p = odinRest();
+    if (id === 'spear') odinThrust(p, 0.6, 0.55, 460, -20);
+    if (id === 'roots') odinStoop(p, 0.9);
+    if (id === 'call') odinLevel(p, 0.85, 270, -125);
+    doll.pose(p);
+    fit(c, scene, hudPaint(c, doll.root), id === 'mend' ? new Rect(0, 3, 80, 88) : margin);
+    if (id === 'mend') fit(c, scene, child(c, 'worker'), new Rect(70, 40, 46, 50));
   } else if (row.kind === 'mana') {
     // Odin's upright crystal meter. The three rows show capacity, a fallen enemy's return and successive drops.
     const { hudWell, crystal } = palette;

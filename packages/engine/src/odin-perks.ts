@@ -9,6 +9,9 @@ import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen, yar
 import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
 import { masteryRules } from './masteries';
+import { bossBoon } from './boss-raids';
+import { experiment } from './experiments';
+import { odinSkillRows } from './odin-skill-rows';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
 import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
@@ -18,7 +21,7 @@ import { raiseGear, restoreBirthGear } from './sprout-gear';
 import { mergeRules, sproutTier } from './sprout-merge';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
-export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set';
+export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill';
 export interface PerkSpec {
   id: string;
   kind: PerkKind;
@@ -87,6 +90,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   { ...perk('units:master-archer', 'Twin arrows', 'Archers loose two arrows at a time, at two marks.', 1, ['type:archer']), mastery: 'units:archer' },
   { ...perk('units:master-mage', 'Frost bolts', "What a mage's bolt strikes is chilled and walks slower for a moment.", 1, ['type:mage']), mastery: 'units:mage' },
   { ...perk('units:master-breaker', 'Crushing blows', "A breaker's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:breaker']), mastery: 'units:breaker' },
+  // Odin's own skills, an experiment behind `odinSkills` (`odin-skills.ts`): each casts by itself.
+  ...odinSkillRows.map(([id, name, line, most]) => perk(id, name, line, most)),
 ];
 /** The numbers behind the rows: factors on a unit's or Odin's own, for each time chosen. */
 export const perkRules = {
@@ -155,6 +160,7 @@ export function perkCount(town: TownState, id: string): number {
 export const hasPerk = (town: TownState, id: string): boolean => town.told.includes(mark + id);
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
+  if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;
   if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
   if (row.mastery && perkCount(town, row.mastery) < masteryRules.after) return false;
   return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id)) &&
@@ -189,6 +195,8 @@ function weight(town: TownState, row: PerkSpec): number {
     case 'units':
       // A mastery that has come within reach is offered soon.
       return row.mastery ? 5 : 1.5;
+    case 'odinskill':
+      return perkCount(town, row.id) ? 1.5 : 2.5;
     default:
       return 1;
   }
@@ -254,6 +262,13 @@ export function perkOffer(town: TownState): PerkOffer | null {
   const third = cards[2];
   if (third?.most === endless && hash01(town.world.seed(), perksOf(town).length, 3, 0x7a11) < perkRules.rareChance)
     cards[2] = { ...third, rare: true };
+  // A boss felled (`boss-raids.ts`): every card that can be chosen again is rare, the third one such a row. A
+  // mastery can be chosen once only, so it is never one of them.
+  if (town.told.includes(bossBoon)) {
+    const again = pool.filter((row) => row.most === endless && !cards.some((card) => card.id === row.id));
+    if (cards[2] && cards[2].most !== endless && again.length) cards[2] = again[Math.floor(hash01(town.world.seed(), perksOf(town).length, 0xb0) * again.length)];
+    for (let i = 0; i < cards.length; ++i) if (cards[i].most === endless) cards[i] = { ...cards[i], rare: true };
+  }
   return { cards, swapped, fixed: false, canSwap: swapped < 0 && pool.length > cards.length };
 }
 /** Swaps one card of the offer for another, once an offer. */
@@ -285,8 +300,12 @@ export function choosePerk(town: TownState, id: string, twice = false): boolean 
 }
 /** Takes card `card` of the offer waiting. */
 export function takeOffered(town: TownState, card: number): boolean {
-  const row = perkOffer(town)?.cards[card];
-  return !!row && choosePerk(town, row.id, row.rare);
+  const offer = perkOffer(town), row = offer?.cards[card];
+  if (!row || !choosePerk(town, row.id, row.rare)) return false;
+  // A boss's boon is spent by the drawn offer it made rare.
+  const boon = offer!.fixed ? -1 : town.told.indexOf(bossBoon);
+  if (boon >= 0) town.told.splice(boon, 1);
+  return true;
 }
 
 /** A unit's numbers by its type and Odin's choices. */

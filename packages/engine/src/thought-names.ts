@@ -17,7 +17,8 @@ export function placeNameOn(map: PlaceMap, gate: number): string {
 export const placeName = (town: TownState, gate: number): string => placeNameOn(town.world, gate);
 export function thoughtName(sites: readonly Dungeon[], beast: Monster): string {
   if (beast.giant()) return 'Giant';
-  if (beast.rank === MonsterRank.Guardian) return 'Fragment of Ymir';
+  // A boss of the wide giant's figure (`boss-raids.ts`) is the Rime giant.
+  if (beast.rank === MonsterRank.Guardian) return sites[beast.lair]?.kind === DungeonKind.GiantHall && beast.raider ? 'Rime giant' : 'Fragment of Ymir';
   if (beast.rank === MonsterRank.Den) return 'Nest';
   // The champion of an elite group (`elite-groups.ts`), whatever kind it is of.
   if (isChampion(beast)) return 'Champion of the thought';

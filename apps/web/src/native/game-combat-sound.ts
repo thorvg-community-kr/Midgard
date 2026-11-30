@@ -13,6 +13,8 @@ import { isSprout } from '../../../../packages/engine/src/sprouts';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { f32, clamp } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
+import { skillCasts, type SkillCast } from '../../../../packages/engine/src/odin-skills';
+import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import {
   Cue,
   Sound,
@@ -279,4 +281,22 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         break;
     }
   }
+  skillSounds(app);
+}
+/** Odin's automatic skills (`odin-skills.ts`), each heard once a cast with a sound the game already has. */
+const heardCast = new WeakMap<object, number>();
+const skillCue: Record<SkillCast['skill'], [Cue, number, number]> = {
+  spear: [Cue.Arrow, 0.9, 0.7],
+  roots: [Cue.Crush, 0.9, 0.75],
+  call: [Cue.RallyCall, 0.9, 1],
+  mend: [Cue.Growth, 0.6, 1.1],
+};
+function skillSounds(app: CombatSoundApp): void {
+  const casts = skillCasts(app.town as unknown as CombatTown), last = heardCast.get(app.town) ?? -1;
+  for (const cast of casts) {
+    if (cast.serial <= last) continue;
+    const [cue, gain, pitch] = skillCue[cast.skill];
+    if (app.renderer.visible(cast.from)) sound(app, cue, cast.from, gain, pitch);
+  }
+  if (casts.length) heardCast.set(app.town, casts.at(-1)!.serial);
 }

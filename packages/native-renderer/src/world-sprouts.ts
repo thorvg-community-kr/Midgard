@@ -17,8 +17,7 @@ import { activeWorkStroke, workStrokePhase } from '../../engine/src/work-stroke'
 import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
-import { ShapeNode, type SceneNode } from './paint';
-import { palette } from '../../content/src/midgard-palette';
+import type { SceneNode } from './paint';
 import { footfall, groundThump } from './footfall-dust';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
@@ -92,8 +91,6 @@ export interface SproutSprite {
   wakeFrom: Point;
   /** The blow whose stroke holds its facing. */
   swing: number;
-  /** `tierLook.aura`: the flat ring on the ground under a merged unit. */
-  aura?: ShapeNode;
 }
 interface SproutState {
   town: Town;
@@ -146,11 +143,8 @@ export function sproutLook(person: Person, seed: number): SproutLook {
     tier: sproutTier(person),
   };
 }
-/**
- * How a merged unit's tier reads (`sprout-merge.ts`): its garment dyed by `tierCloth` and its figure larger. `aura`
- * adds a flat gilt ring on the ground under it, kept to compare by hand.
- */
-export const tierLook = { scale: [1, 1, 1.2, 1.4], aura: false };
+/** How a merged unit's tier reads (`sprout-merge.ts`): its figure a little larger, in its own colours. */
+export const tierLook = { scale: [1, 1, 1.25, 1.5] };
 /** The merge that raised this unit within the last moment, if any. */
 function mergeOf(town: Town, id: number): Merge | undefined {
   for (const m of recentMerges(town)) if (m.keeper === id) return m;
@@ -338,7 +332,6 @@ export function moveSprout(
   ) {
     if (sprite.shown) {
       sprite.paint.opacity(0);
-      sprite.aura?.opacity(0);
       sprite.shown = false;
     }
     sprite.resting = '';
@@ -600,32 +593,9 @@ export function moveSprout(
   const m = sprite.paint.matrix;
   if (m[0] !== facing * size || m[2] !== Math.fround(x) || m[5] !== Math.fround(y))
     sprite.paint.transform([facing * size, 0, x, 0, size, y, 0, 0, 1]);
-  groundAura(s, sprite, screen);
-}
-/** `tierLook.aura`: a flat two-tone ring of gilt on the ground under a merged unit, in the ground tier. */
-function groundAura(s: WorldRendererState, sprite: SproutSprite, at: Point): void {
-  const tier = sprite.wears.tier ?? 1;
-  if (!tierLook.aura || tier < 2) {
-    if (sprite.aura) {
-      s.combatGround.remove(sprite.aura);
-      sprite.aura = undefined;
-    }
-    return;
-  }
-  if (!sprite.aura) {
-    const [r, g, b] = tier > 2 ? palette.gilt.lit : palette.bronze.shade,
-      ring = new ShapeNode().appendCircle(0, 0, 6.5, 2.9).appendCircle(0, 0, 5, 2.1).fill(r, g, b);
-    ring.fillRule('evenOdd');
-    sprite.aura = ring;
-    s.combatGround.add(ring);
-  }
-  if (sprite.aura.alpha !== 255) sprite.aura.opacity(255);
-  const m = sprite.aura.matrix;
-  if (m[2] !== Math.fround(at.x) || m[5] !== Math.fround(at.y)) sprite.aura.transform([1, 0, at.x, 0, 1, at.y, 0, 0, 1]);
 }
 function release(s: WorldRendererState, state: SproutState, id: number, sprite: SproutSprite): void {
   if (sprite.row >= 0) s.rows[sprite.row]?.remove(sprite.paint);
-  if (sprite.aura) s.combatGround.remove(sprite.aura);
   sprite.figure.tuck(0);
   const waiting = state.pool.get(sprite.look);
   if (waiting) waiting.push(sprite.figure);

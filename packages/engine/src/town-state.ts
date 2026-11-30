@@ -74,7 +74,7 @@ export class TownState {
   chronicle = new Chronicle();
   firstExpedition = { departureSeconds: -1, withdrew: false, slam: FirstSlam.Unseen };
   /** The tree Odin is giving life: its cell and tree, and the clock time his spear came to it (-1 while he walks up). Not saved. */
-  giving: { cell: number; index: number; since: number; presses?: number } | null = null;
+  giving: { cell: number; index: number; since: number } | null = null;
   /** A new game in which nothing has been staked yet: the guide's opening still stands. Nobody waits for it. Not saved. */
   unfounded = false;
   /** Keys of the first-time explanations the player has already been given; never shown twice in one game. */

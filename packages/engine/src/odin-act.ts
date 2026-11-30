@@ -256,9 +256,9 @@ export function performAct(town: Town, act: OdinAct): boolean {
 export function doAct(town: Town, act: OdinAct, played: boolean): boolean {
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0) return false;
-  // Mashing (`odin-mash.ts`): a press lands one stroke; Give life under way is not dropped by its own next press.
+  // Mashing (`odin-mash.ts`): a press lands one stroke of felling, mining or building.
   if (played && mashes(act.kind)) {
-    if (town.giving && !(act.kind === 'wake' && town.giving.cell === act.id)) town.giving = null;
+    town.giving = null;
     return mashAct(town, act);
   }
   town.odinDirection = undefined;

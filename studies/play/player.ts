@@ -188,7 +188,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const choose = () => {
     while (pendingPerks(town)) {
       const cards = perkOffer(town)!.cards.map((card) => card.id),
-        pick = [...(extra.prefer ?? []), 'set:yards', 'set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
+        // A study may also put cards first through `globalThis.playPrefer`, as the boss study does with Odin's skills.
+        pick = [...(extra.prefer ?? []), ...((globalThis as { playPrefer?: string[] }).playPrefer ?? []), 'set:yards', 'set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
       if (!takeOffered(town, pick)) return;
       mark('chose ' + cards[pick]);
     }

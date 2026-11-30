@@ -1,6 +1,6 @@
 // How a merged unit's tier reads, in the real app: 160 tree children of every kind, a third of each tier, among 240
-// raiders, at the close, usual and widest zoom, for each way of telling a tier: none, the ground ring alone, the dyed
-// and larger figure (chosen), and both.
+// raiders, at the close, usual and widest zoom: all of the first tier, then the tiers drawn 1.2 and 1.4 times as large,
+// then 1.25 and 1.5.
 //   node studies/merge/look.browser.mjs [--out dir] [--phone]
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -10,7 +10,7 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const args = process.argv.slice(2),
   outAt = args.indexOf('--out'),
-  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/exp-merge/look'),
+  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/exp-merge/v2/look'),
   phone = args.includes('--phone'),
   viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 };
 await mkdir(out, { recursive: true });
@@ -19,7 +19,7 @@ let browser;
 try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
-  for (const variant of ['none', 'aura', 'cloth', 'both']) {
+  for (const variant of ['none', 's12', 's125']) {
     const context = await browser.newContext({ viewport, hasTouch: phone, deviceScaleFactor: 1 }),
       page = await context.newPage();
     page.on('pageerror', (e) => console.log('page error', e.message));
@@ -43,16 +43,11 @@ try {
         monsters = await import('/packages/engine/src/town-monsters.ts'),
         combat = await import('/packages/engine/src/combat-events.ts'),
         look = await import('/packages/native-renderer/src/world-sprouts.ts'),
-        appearance = await import('/packages/native-renderer/src/sprout-appearance.ts'),
         numeric = await import('/packages/engine/src/numeric.ts'),
         band = await import('/packages/engine/src/odin-band.ts'),
         state = await import('/apps/web/src/native/game-app-state.ts');
       (await import('/apps/web/src/native/guide-preferences.ts')).setGuidePreference('cards', false);
-      if (variant === 'aura' || variant === 'none') {
-        appearance.tierCloth[2] = appearance.tierCloth[3] = undefined;
-        look.tierLook.scale[2] = look.tierLook.scale[3] = 1;
-      }
-      look.tierLook.aura = variant === 'aura' || variant === 'both';
+      [look.tierLook.scale[2], look.tierLook.scale[3]] = variant === 's12' ? [1.2, 1.4] : [1.25, 1.5];
       const odin = t.folk[0], at = odin.position, kinds = ['worker', 'warrior', 'archer', 'mage', 'breaker'];
       for (let i = 0; i < 160; ++i) {
         const a = i * 2.39996, r = 0.9 + 0.36 * Math.sqrt(i);

@@ -25,6 +25,7 @@ import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
+import { bossBoon, bossFalls, isBoss } from './boss-raids';
 import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
@@ -376,11 +377,13 @@ export function tallyKill(this: TownState, foe: Monster): void {
   if (foe.rank === MonsterRank.Guardian && foe.brood === foe.id) ++this.chronicle.guardiansSlain;
   this.emit(CombatCue.Kill, foe.position, { person: killer?.id ?? -1, creature: foe.id });
   // A champion felled, whoever felled it, gives Odin a level (`elite-groups.ts`).
-  if (foe.animal === null && isChampion(foe)) {
+  if (foe.animal === null && (isChampion(foe) || isBoss(foe))) {
     const odin = odinOf(this);
     if (odin && odin.health > 0 && odin.downedAt < 0) {
       rewardExperience.call(this, odin, odin.experienceToNextLevel());
-      this.notify(championFallsNotice);
+      // A boss felled also makes his next offer rare (`boss-raids.ts`).
+      if (isBoss(foe)) this.told.push(bossBoon);
+      this.notify(isBoss(foe) ? bossFalls(this, foe) : championFallsNotice);
     }
   }
   if (foe.rank === MonsterRank.Den)

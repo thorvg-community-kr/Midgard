@@ -1,8 +1,9 @@
 // An experiment behind the `mashing` switch (`experiments.ts`). The user, 2026-12-01: "tree creation -> the player
 // mashes -> the tree turns white and the unit is created" and "Odin's resource gathering and building should be done by
-// mashing". With it on, Odin's own work goes by presses of Act: each press within reach lands one stroke of his spear at
-// once on what he faces (a tree, a rock, a site, a road's front), and Give life is four presses, the tree paling with
-// each. Unpressed he fells, mines, builds and gives life to nothing (`odin-on-his-own.ts`); he still strikes foes.
+// mashing". With it on, Odin's felling, mining and building go by presses of Act: each press within reach lands one
+// stroke of his spear at once on what he faces (a tree, a rock, a site, a road's front). Unpressed he fells, mines and
+// builds nothing (`odin-on-his-own.ts`). Give life is never mashed: having played it, the user wrote "Mashing seems not
+// good... when giving life to a tree... the earlier way was just better.", so it is the earlier hold, his own too.
 import { Product, structureSpec } from './building-catalog';
 import { constructionProducts, resourceBundle } from './construction-materials';
 import { workEfficiency } from './equipment';
@@ -18,8 +19,6 @@ import { drawReach, fromPool } from './odin-pouch';
 import { sendGleaner } from './behaviour-jobs';
 import { Activity, TreeWorkKind, type Person } from './person';
 import type { ConstructionMaterials } from './construction-materials';
-import { beginGiveLife, canGiveLife } from './sprouts';
-import { sproutRules } from './sprout-rules';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { emitHammerContact } from './work-timing';
@@ -29,10 +28,9 @@ import { treePosition } from './world-map';
 export const mashRules = {
   /** Seconds between two presses that both count: faster mashing is no faster than this. */
   gap: 0.12,
-  /** Presses that fell a tree, break a rock, and give a tree life. */
+  /** Presses that fell a tree and break a rock. */
   tree: 6,
   rock: 8,
-  give: 4,
   /** Seconds of his own building a press lands. */
   build: 0.5,
   /** His stroke: the spear's point lands this long after the press, and the jab is over at `end`. */
@@ -40,10 +38,10 @@ export const mashRules = {
   end: 0.3,
 };
 /** The acts done by mashing while the switch is on; every other act is as before. */
-export const mashedKinds: readonly ActKind[] = ['wake', 'fell', 'mine', 'build', 'dig'];
+export const mashedKinds: readonly ActKind[] = ['fell', 'mine', 'build', 'dig'];
 export const mashes = (kind: ActKind): boolean => experiment('mashing') && mashedKinds.includes(kind);
 /** How near Odin stands for a press to land, by act. */
-const mashReach: Partial<Record<ActKind, number>> = { fell: 2, mine: 2, wake: sproutRules.giveReach, build: 1.8, dig: 1.4 };
+const mashReach: Partial<Record<ActKind, number>> = { fell: 2, mine: 2, build: 1.8, dig: 1.4 };
 
 interface MashState {
   /** When the last press counted. */
@@ -65,10 +63,9 @@ export const mashPresses = (town: TownState): number => states.get(town)?.presse
 export function mashProgress(town: TownState, cell: number): number {
   return states.get(town)?.hits.get(cell)?.count ?? 0;
 }
-/** How many presses a tree, a rock or Give life asks of Odin now: fewer as his own work is strengthened. */
-export function pressesFor(odin: Person, kind: 'tree' | 'rock' | 'give'): number {
-  const base = mashRules[kind];
-  return kind === 'give' ? base : Math.max(2, Math.round(base / (odin.boost?.work ?? 1)));
+/** How many presses a tree or a rock asks of Odin now: fewer as his own work is strengthened. */
+export function pressesFor(odin: Person, kind: 'tree' | 'rock'): number {
+  return Math.max(2, Math.round(mashRules[kind] / (odin.boost?.work ?? 1)));
 }
 
 /** A press of Act on a mashed act: one stroke now if it is in reach, else Odin walks up to it. */
@@ -77,19 +74,13 @@ export function mashAct(town: Town, act: OdinAct): boolean {
   if (!odin || odin.downedAt >= 0) return false;
   const reach = mashReach[act.kind] ?? 2,
     gap = act.kind === 'build' ? distanceToSite(town, act.id, odin.position) : distance(odin.position, act.at);
-  if (act.kind === 'wake' && town.giving?.cell !== act.id && gap <= reach) {
-    // The first press finds him at the tree: his spear comes to it now and that press counts.
-    if (!beginGiveLife(town, act.id) || !town.giving) return false;
-    town.giving.since = town.time;
-  } else if (gap > reach) return approach(town, odin, act, reach);
+  if (gap > reach) return approach(town, odin, act, reach);
   const state = stateOf(town);
   if (town.time - state.last < mashRules.gap) return true;
   state.last = town.time;
   ++state.presses;
   if (odin.ordered || odin.moving()) town.orderStop([odin.id]);
   switch (act.kind) {
-    case 'wake':
-      return pressGiveLife(town, odin, act);
     case 'fell':
     case 'mine':
       return pressSource(town, odin, act, state);
@@ -105,9 +96,8 @@ function distanceToSite(town: Town, id: number, from: Point): number {
   const site = town.building(id);
   return site ? Math.min(distance(site.door(), from), Math.max(0, distance(site.center, from) - structureSpec(site.kind).size / 2)) : Infinity;
 }
-/** Out of reach: he walks to a spot on his side of the thing, a little inside the reach. Give life walks as before. */
+/** Out of reach: he walks to a spot on his side of the thing, a little inside the reach. */
 function approach(town: Town, odin: Person, act: OdinAct, reach: number): boolean {
-  if (act.kind === 'wake') return beginGiveLife(town, act.id);
   const at = act.at,
     gap = Math.max(0.01, distance(odin.position, at)),
     near = Math.min(reach * 0.6, gap),
@@ -126,14 +116,6 @@ function jab(town: Town, odin: Person, activity: Activity, target: number, aim: 
     aim: { ...aim },
     tool: null,
   };
-}
-function pressGiveLife(town: Town, odin: Person, act: OdinAct): boolean {
-  const giving = town.giving;
-  if (!giving || giving.cell !== act.id || !canGiveLife(town, act.id)) return false;
-  jab(town, odin, Activity.Felling, act.id, act.at);
-  giving.presses = (giving.presses ?? 0) + 1;
-  // `advanceGiveLife` gives it life once the last press's jab has landed.
-  return true;
 }
 function pressSource(town: Town, odin: Person, act: OdinAct, state: MashState): boolean {
   const map = town.world,

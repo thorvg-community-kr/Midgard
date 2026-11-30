@@ -2,7 +2,9 @@
 // played, and on the sheet that ends it. The user wrote on 2026-11-30, "It is simply a game of holding off all the
 // numbers that come, for as long as you can: how far can you hold, without limit." Both numbers are saved facts:
 // the game's clock and the chronicle's count.
-import { Align, Rect } from '../../../../packages/native-ui/src';
+import { Align, Rect, meter } from '../../../../packages/native-ui/src';
+import { bossAfield, bossName } from '../../../../packages/engine/src/boss-raids';
+import { experiment } from '../../../../packages/engine/src/experiments';
 import { TownState } from '../../../../packages/engine/src/town-state';
 import { treeBornGame } from '../../../../packages/engine/src/sprouts';
 import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
@@ -80,5 +82,14 @@ export function runTally(app: GameHudApp, width: number): void {
       under = new Rect(words.x, clock.y + clock.h + 21, wide, 13);
     edgedText(c, under, beyond ? 'New best' : `Best ${heldWords(best.held)}`, 11, beyond, Align.Center, beyond ? app.theme.inkAccent : undefined);
   }
+  bossBar(app, clock.x + clock.w / 2, clock.y + clock.h + (best ? 38 : 24));
   if (grow > 0 || inked) c.requestAnimationFrame();
+}
+/** Under the tally while a boss lives (`boss-raids.ts`, an experiment): its name and one small bar of its health. */
+export function bossBar(app: GameHudApp, middle: number, top: number): void {
+  const boss = experiment('bosses') ? bossAfield(app.town) : undefined;
+  if (!boss) return;
+  const c = app.context, w = 150, share = boss.health / Math.max(1e-6, boss.vigor);
+  edgedText(c, new Rect(Math.round(middle - 110), top, 220, 14), bossName(app.town, boss), 11, true, Align.Center);
+  meter(c, new Rect(Math.round(middle - w / 2), top + 16, w, 6), share, app.theme.danger);
 }

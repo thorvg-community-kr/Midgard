@@ -18,9 +18,10 @@ import { particlesOf } from './particles/particle-system';
 import type { WorldRendererState } from './world-renderer-state';
 
 export const remainsRules = {
-  /** Shards a kill leaves beside its patch; a guardian's; in a crowd view; each further kill of one blow. */
+  /** Shards a kill leaves beside its patch; a guardian's (a boss's, `boss-raids.ts`: a big rattle into Odin); in a crowd
+   * view; each further kill of one blow. */
   shards: 3,
-  guardian: 6,
+  guardian: 16,
   crowdShards: 1,
   blowShards: 1,
   /** More monsters drawn than this, zoomed out, is a crowd view. */

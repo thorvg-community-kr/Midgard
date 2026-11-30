@@ -106,15 +106,19 @@ describe('random births', () => {
 });
 
 describe('mashing', () => {
-  it('gives a tree life at the fourth press, and not by itself', () => {
+  it('gives a tree life by the earlier hold, and by himself, with mashing on', () => {
     setExperiments({ merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),
       cell = byTree(town);
-    for (let i = 0; i < 3; ++i) press(town, cell);
-    advance(town, 5);
+    performAct(town, actOn(town, 'tree', cell)!);
+    advance(town, 0.5);
     expect(sproutCount(town)).toBe(0);
-    press(town, cell);
+    advance(town, 1);
     expect(sproutCount(town)).toBe(1);
+    // Left be beside another tree, he gives it life himself.
+    byTree(town);
+    advance(town, 3);
+    expect(sproutCount(town)).toBe(2);
   });
   it('fells a tree at the sixth stroke, and Odin left be fells nothing', () => {
     setExperiments({ merge: false, randomBirth: false, mashing: true });

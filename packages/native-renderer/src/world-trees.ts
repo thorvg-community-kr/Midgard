@@ -5,6 +5,7 @@ import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
 import { TreeWorkKind, type TreeWorkEvent } from '../../engine/src/person';
 import { makingTiming } from './world-sprouts';
+import { sproutRules } from '../../engine/src/sprout-rules';
 import { treeFallTiming } from '../../engine/src/work-timing';
 import { harvestProduct } from '../../engine/src/harvest-material';
 import * as mining from '../../engine/src/mining';
@@ -349,12 +350,12 @@ interface Making {
   trees: WakingTree[];
   notch: ShapeNode;
   notchRow: number;
-  /** Mashing (`odin-mash.ts`): the tree being given life, a copy of it paled by the presses so far. */
+  /** The tree being given life, a copy of it paled step by step while Odin's spear rests on it. */
   white?: { key: string; presses: number; paint: SceneNode; row: number; at: number; pivot: Point };
   /** The cell of the last tree paled, which folds into its children white. */
   whiteCell?: number;
 }
-/** The tree paling toward limewash, a flat step a press, and the little shake each press gives it. */
+/** The tree paling toward limewash in flat steps over the hold of Give life, with a little shake at each step. */
 export const whitening = { steps: [0, 0.3, 0.55, 0.8, 1], shake: 1.6, shakeSeconds: 0.18 };
 const limewashTones = [palette.limewash.lit, palette.limewash.shade] as const;
 /** Each shape's own tone mixed `by` toward the limewash tone of its lightness: the two tones of the form stay two. */
@@ -465,7 +466,7 @@ function updateMaking(s: WorldRendererState, town: Town): void {
     tree.earth.transform([close, 0, p.x * (1 - close), 0, close, p.y * (1 - close), 0, 0, 1]);
     return true;
   });
-  paleGiving(s, town, state, giving as { cell: number; index: number; since: number; presses?: number } | null);
+  paleGiving(s, town, state, giving ?? null);
   // While the spear rests on the trunk: one small notch of fresh wood at the point, opening as he holds.
   const map = town.map(),
     held = giving && giving.since >= 0 && !s.reducedMotion ? clamp((now - giving.since) / 0.5, 0, 1) : 0;
@@ -493,11 +494,17 @@ function updateMaking(s: WorldRendererState, town: Town): void {
     state.notchRow = row;
   }
 }
-/** Mashing: the tree being given life is drawn again over itself, paler at each press, shaken a little by it. */
+/**
+ * While Odin holds his spear to a tree, it is drawn again over itself, a flat step paler each quarter of the hold and
+ * shaken a little at each, so it folds white into its children (the user liked "the tree turns white").
+ */
 function paleGiving(s: WorldRendererState, town: Town, state: Making,
-  giving: { cell: number; index: number; since: number; presses?: number } | null): void {
+  giving: { cell: number; index: number; since: number } | null): void {
   const now = town.clock(),
-    presses = giving && giving.since >= 0 ? giving.presses ?? 0 : 0,
+    steps = whitening.steps.length - 1,
+    presses = giving && giving.since >= 0 && !s.reducedMotion
+      ? Math.min(steps, 1 + Math.floor(clamp((now - giving.since) / sproutRules.giveSeconds, 0, 0.999) * steps))
+      : 0,
     map = town.map(),
     key = giving ? `${giving.cell}:${giving.index}` : '';
   let white = state.white;

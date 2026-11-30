@@ -5,6 +5,8 @@ import { stepBand } from './odin-band';
 import { PeopleTown } from './town-people';
 import { Person, Activity, Race, TreeWorkKind } from './person';
 import { landOnDungeon, targetedDungeon } from './dungeon-siege';
+import { castOdinSkills } from './odin-skills';
+import type { CombatTown } from './town-monsters';
 import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
 import { playerWalks } from './odin-band-state';
 import { aimAt, areaBlows, areaRules, blowArea, nearestCatchable } from './blow-area';
@@ -137,6 +139,8 @@ export function tick(this: TickTown, dt: number): void {
   } finally {
     this.afield = false;
   }
+  // Odin's automatic skills (`odin-skills.ts`), an experiment behind `odinSkills`.
+  castOdinSkills(this as unknown as CombatTown);
   renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);
   if (this.controlFaction === playerFaction) {
