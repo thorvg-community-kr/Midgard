@@ -5,7 +5,7 @@ import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { heldFast } from '../../packages/engine/src/odin-skill-rows';
-import { castOdinSkills, skillCasts } from '../../packages/engine/src/odin-skills';
+import { castOdinSkills, skillCasts, spearAt } from '../../packages/engine/src/odin-skills';
 import { canTake, perkSpec } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { sendRanks, type CombatTown } from '../../packages/engine/src/town-monsters';
@@ -27,17 +27,29 @@ function standing(offsets: readonly [number, number][]) {
 }
 
 describe("Odin's automatic skills", () => {
-  it('throws Gungnir through a line of enemies, and it hits them as it passes out and back', () => {
+  it('throws one Gungnir through the line, striking each of the first three once on the way out, and it does not come back', () => {
     only({ odinSkills: true });
-    const { town, foes } = standing([[2, 0], [4, 0], [6, 0], [0, 5]]);
+    const { town, foes } = standing([[1.5, 0], [3, 0], [4.5, 0], [5.5, 0], [0, 4]]);
     town.told.push('perk:odinskill:spear');
     const before = foes.map((m) => m.health);
     castOdinSkills(town as unknown as CombatTown);
-    expect(skillCasts(town as unknown as CombatTown).map((c) => [c.skill, c.ends.length])).toEqual([['spear', 1]]);
-    town.time += 0.8;
-    castOdinSkills(town as unknown as CombatTown);
-    // The three on the line are struck twice, the one beside it not at all.
-    expect(foes.map((m, i) => m.health < before[i])).toEqual([true, true, true, false]);
+    expect(skillCasts(town as unknown as CombatTown).map((c) => c.skill)).toEqual(['spear']);
+    // Nothing is struck during the wind-up; all is done once its flight is over.
+    expect(foes.map((m, i) => m.health === before[i])).toEqual([true, true, true, true, true]);
+    for (let k = 0; k < 40; ++k) {
+      town.time += 0.05;
+      castOdinSkills(town as unknown as CombatTown);
+    }
+    const lost = foes.map((m, i) => +(before[i] - m.health).toFixed(3));
+    expect(lost.map((x) => x > 0)).toEqual([true, true, true, false, false]);
+    // Struck once each: the same hurt for all three, no second pass.
+    expect(new Set(lost.slice(0, 3)).size).toBe(1);
+  });
+  it('makes Gungnir fly farther, strike harder and run through more as it levels, never more spears', () => {
+    expect([spearAt(1), spearAt(5)]).toEqual([
+      { every: 4, reach: 6, power: 1.2, pierce: 3 },
+      { every: 3, reach: 9, power: 2.4, pierce: 7 },
+    ]);
   });
   it('holds a crowd round him with roots, and only a crowd', () => {
     only({ odinSkills: true });

@@ -50,6 +50,7 @@ import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
 import { crowdBlow, smearRules, wallHit } from './crowd-blows';
 import { impactRules } from './hit-response';
+import { isOdinSkillHit, showSpearHit } from './odin-skill-fx';
 import { odinOf } from '../../engine/src/odin-identity';
 import { treeBornGame } from '../../engine/src/sprouts';
 
@@ -584,7 +585,9 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
   for (const hit of town.hits()) {
     if (hit.serial < state.nextHit) continue;
     state.nextHit = hit.serial + 1n;
-    if (now - hit.at <= 0.3) fresh.push(hit);
+    if (now - hit.at > 0.3) continue;
+    if (!isOdinSkillHit(hit, state.crowdOdin)) fresh.push(hit);
+    else if (hit.strike === StrikeKind.Pierce) showSpearHit(s, town, hit);
   }
   for (const swing of swingsOf(fresh)) onSwing(s, state, swing, monsters);
   const visible = (at: Point) => s.currentVisibility.sample(at) >= 119;

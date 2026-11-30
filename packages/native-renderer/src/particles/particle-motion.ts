@@ -28,7 +28,7 @@ export const compiledList: Compiled[] = [];
 /** What is read while a particle is posed: a burst that changes one of these is drawn by a row of its own. */
 const posed = [
   'motion', 'travel', 'gravity', 'drag', 'ground', 'sway', 'wind', 'drift', 'align', 'sizeCurve', 'end', 'start',
-  'aspect', 'thin', 'stretch', 'steps', 'held', 'layer', 'tier', 'pales', 'fade', 'least', 'lofted', 'still',
+  'aspect', 'thin', 'stretch', 'steps', 'held', 'layer', 'tier', 'attachment', 'pales', 'fade', 'least', 'lofted', 'still',
   'trail', 'then', 'settle', 'flow', 'uneven',
 ] as const;
 /** Rows a changed recipe may add before changes share the nearest row already made. */
@@ -112,7 +112,7 @@ const lifted = 0.22,
   hung = 0.36;
 /** How far along its way a magnet's piece is at `t`: still while it lifts and hangs, then faster and faster. */
 export const magnetTravel = (t: number): number => Math.pow(unit((t - hung) / (1 - hung)), 2.4);
-function sizeAt(r: Recipe, t: number): number {
+function sizeAt(r: Recipe, t: number, age: number, life: number): number {
   switch (r.sizeCurve) {
     case 'magnet':
       return t < lifted
@@ -126,6 +126,8 @@ function sizeAt(r: Recipe, t: number): number {
       return t < 0.6 ? 1 : 1 - 0.75 * ((t - 0.6) / 0.4);
     case 'swell':
       return (r.start ?? 1) + ((r.end ?? 1) - (r.start ?? 1)) * t;
+    case 'emerge':
+      return easeOut(unit(age / 0.12)) * smooth(unit((life - age) / 0.28));
     case 'blink':
       return Math.min(1, t / 0.06, (1 - t) / 0.17);
     default:
@@ -189,10 +191,11 @@ export function pose(p: ParticlePool, i: number, r: Compiled, now: number, out: 
   if (r.held) age = Math.floor((age * 60) / r.held) * (r.held / 60);
   const life = p.life[i],
     t = Math.min(1, age / life),
-    x0 = p.x[i] + dx,
-    y0 = p.y[i] + dy,
-    vx = p.vx[i],
-    vy = p.vy[i];
+    movingEnd = r.attachment === 'flightEnd',
+    x0 = p.x[i] + (movingEnd ? 0 : dx),
+    y0 = p.y[i] + (movingEnd ? 0 : dy),
+    vx = p.vx[i] + (movingEnd ? dx : 0),
+    vy = p.vy[i] + (movingEnd ? dy : 0);
   out.height = 0;
   out.settled = false;
   out.flip = false;
@@ -276,7 +279,7 @@ export function pose(p: ParticlePool, i: number, r: Compiled, now: number, out: 
   }
   if (r.thin !== undefined) sy *= 1 + (r.thin - 1) * easeIn(t);
   // An uneven puff swells at its own pace.
-  let k = p.size[i] * grow * sizeAt(r, r.uneven ? Math.min(1, t * (0.7 + 0.6 * (p.phase[i] / (Math.PI * 2)))) : t);
+  let k = p.size[i] * grow * sizeAt(r, r.uneven ? Math.min(1, t * (0.7 + 0.6 * (p.phase[i] / (Math.PI * 2)))) : t, age, life);
   // Settled, it lies flat on the ground.
   if (out.settled) sy *= 0.5;
   if (r.fade === 'shrink' && t > 0.75) k *= 1 - easeIn((t - 0.75) / 0.25);

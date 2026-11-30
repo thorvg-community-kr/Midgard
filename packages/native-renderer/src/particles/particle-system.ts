@@ -17,6 +17,8 @@ import type { RecipeName } from './particle-recipes';
 export interface Burst {
   /** The ground point (tiles) it belongs to: where it is sorted, and where what falls lands. */
   foot: Point;
+  /** The culling point when a flight is sorted by its destination. */
+  visibleFrom?: Point;
   /** Where it is born, in pixels from the foot's own pixel; `lift` raises it. */
   dx?: number;
   dy?: number;
@@ -43,7 +45,7 @@ export interface Burst {
   /** How high its flight bows above the straight way, in pixels: a shot's arc. */
   arc?: number;
   /** A flight handed down from a shot (start pixel, its whole way and its arc): what a trail's break is drawn along. */
-  flight?: { x: number; y: number; vx: number; vy: number; arc: number };
+  flight?: { x: number; y: number; vx: number; vy: number; arc: number; depthFrom?: number };
   /** The place of its first particle in a longer run (a stream's), for taking tones and shapes in turn. */
   first?: number;
 }
@@ -218,6 +220,7 @@ export class ParticleSystem {
       p.arc[i] = (burst.arc ?? 0) * scale;
       p.fired[i] = 0;
       const flight = burst.flight;
+      p.depthFrom[i] = flight?.depthFrom ?? NaN;
       if (flight) {
         p.x[i] = flight.x;
         p.y[i] = flight.y;

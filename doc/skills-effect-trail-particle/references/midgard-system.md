@@ -40,6 +40,7 @@ The `Recipe` interface is documented field by field in the file. Key enums:
   - `swell`: `start` to `end`.
   - `blink`: in over 6 % of the life, out over the last 17 %.
   - `magnet`: lift, hang, then shrink to 0.3.
+  - `emerge`: grows at its ground anchor over 0.12 s, holds, then sinks to it in its final 0.28 s.
   - `steady`.
 - `fade`:
   - `shrink`: the last quarter scales to 0, ease-in.
@@ -48,6 +49,9 @@ The `Recipe` interface is documented field by field in the file. Key enums:
   - `none`.
 - Extras:
   - `least`: minimum screen px for the long side.
+  - `attachment: 'body'`: translate with a living person and use their current ground row.
+  - `attachment: 'flightEnd'`: use the followed person's translation on a linear flight's endpoint.
+  - `skipWithReducedMotion`: omit decorative motion, including particles already present when the setting changes.
   - `lofted`: drawn overhead while the arc is higher than 17 px.
   - `still`: a ground mark.
   - `replace`: at its cap, the oldest gives way.
@@ -98,7 +102,9 @@ hit-stop. Nothing calls them now.
   seed pair up particle for particle. That is how a dark row and a light row line up.
 - `stream()` gives particle `n` the birth time `(n + phase) / rate`. A stream that comes back into view starts
   full. A stream not asked for in one second is forgotten.
-- `burst.flight` hands down a shot's path for `landed` trails. `burst.arc` bows a flight. `scale` sizes everything.
+- `burst.flight` accepts an exact flight vector and hands it down to a `landed` trail. Its optional `depthFrom`
+  lets the body and wake sort along the ground from launch to destination. `visibleFrom` culls at the point of
+  departure for a flight whose `foot` is its destination. `burst.arc` bows a flight. `scale` sizes everything.
 
 ### `particle-motion.ts`
 
@@ -118,6 +124,7 @@ nearest tone already in the table.
 Shapes are closed cubic loops in the particle's own frame, pointing along +x. The catalogue:
 
 - `none`, `dot`, `speck`, `diamond`
+- `gungnir`, `rootFork`, `rootSeam`, `cryCut`, `pulseLeaf`: two-tone silhouettes for Odin’s skills
 - `shard` (6 variants), `rock` (4), `puff` (4: one uneven swell of six spline points, flatter underneath), `lens`
 - `fallenLeaf`, `wisp`, `facet` (4: two layers, lit face and shaded underside), `splinter`
 - the resource icons `iconLog` through `iconCrystal`, `popRing`, `fleck`
@@ -169,6 +176,8 @@ unused `pointsSpine` and `TrailHistory`.
 | `shotBreak` | 0 | 0 | 0 | 14 | 2 | 1.1 | 2 | gaps 0.25 |
 | `cometBreak` | 0 | 0 | 0 | 18 | 2 | 3.2 | 3 | companion |
 | `shockArc` | 0 | 0 | 99 | 99 | 2 | 2.6 | 1 | the ring grows by `outExpo`, width 1 − 0.75t |
+| `gungnirWake` | 0 | 0 | 99 | 99 | 2 | 2.6 | 1 | strong short wake on the one thrown spear |
+| `gungnirStreak` | 15 | 18 | 24 | 34 | 2 | 3 | 3 | Gungnir's ground streak under its one flight |
 | `spearThrust` | 2 | 2 | 6 | 12 | 2 | 2.2 | 2 | headPower 1.8 |
 
 Frames are sixtieths of a second counted from the trail's birth.
@@ -280,6 +289,14 @@ means every frame).
 
 | Recipe | Shape | Count (lean) | Life | Motion | Tier | Prio | Cap | Held | Fade | Emitted by | What it is for |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| `root-fork` | rootFork | 1 (1) | engine hold + 0.28 | rooted, emerge and sink | S | Moment | 24 | 2 | none | Grasping roots | hooked pine face over bark; stands at a held enemy's feet |
+| `root-seam` | rootSeam | 1 (1) | engine hold + 0.24 | fixed at feet | G | Crowd | 24 | 3 | shrink | Grasping roots | the split in the soil |
+| `root-earth` | facet | 2 (1) | 0.26–0.42 | ballistic, drag, bounce, settle mark | S → G | Crowd | 30 | 3 | shrink | Grasping roots | flecks thrown clear when the root breaks out |
+| `cry-dash` | cryCut | 1 (1) | 0.23 | linear, along the ground | G | Crowd | 16 | 2 | shrink | War cry | two staggered sets of gilt cuts run toward the band |
+| `cry-mark` | cryCut | 1 (1) | engine haste | still, follows body | S | Moment | 18 | still | none | War cry | small pennant pinned to a quickened child |
+| `mend-wave` | pulseLeaf | 1 (1) | 0.34 | ease out, flow | S | Crowd | 12 | 3 | shrink | Mending pulse | green and gilt leaves travel outward from Odin |
+| `mend-leaf` | pulseLeaf | 1 (1) | 0.56–0.86 | ease up, flow, sway | S | Crowd | 28 | 3 | shrink | Mending pulse | living green leaves and occasional gilt rise from mended feet |
+| `mend-still` | pulseLeaf | 1 (1) | 0.4 | still | S | Moment | 18 | still | none | Mending pulse | brief readable leaf with reduced motion |
 | `shard` | shard | 3 (2) | 0.34–0.46 | ease pull | S | Blow | 360 | 2 | shrink | `shards()` in slash, block, kill and den; ground-telegraphs | small warm accent shards along a blow |
 | `mote` | lens | 5 | 0.8–1.1 | ease pull, up | S | Moment | 80 | 3 | shrink | `motes()`, which has no caller | leaf motes rising off a figure (unused) |
 | `shard-ring` | shard | 9 | 0.48 | ease, even ring 10 px | G | Moment | 160 | 2 | shrink | `shardRing()` in strike-effects | shards round a ground ellipse |
@@ -302,6 +319,12 @@ means every frame).
 | `smear-axe` | none (`axeArc`) | 1 | 0.234 | – | S | Crowd | 120 | (trail 2) | none | same | axe arc |
 | `smear-maul` | none (`maulArc`) | 1 | 0.267 | – | S | Crowd | 120 | (trail 2) | none | same | maul arc |
 | `smear-thrust` | none (`spearThrust`) | 1 | 0.2 | – | S | Crowd | 120 | (trail 2) | none | same | spear thrust sliver |
+| `gungnir-flight` | gungnir | 1 (1) | the flight | linear along the throw | S | Odin | 4 | – | none | Gungnir thrown | iron-shade haft, rime blade, linen wake; `then` bury and break |
+| `gungnir-bury` | gungnir | 1 (1) | 0.42 | still | S | Odin | 4 | 3 | shrink | end of its flight | the spear buried, sinking away in flat steps |
+| `gungnir-break` | cryCut | 3 (2) | 0.16–0.24 | ease out | S | Moment | 8 | 2 | shrink | end of its flight | the wake breaking into cut pieces |
+| `gungnir-streak` | none (`gungnirStreak`) | 1 | 0.6 | line | G | Moment | 4 | 2 | none | Gungnir thrown | ground streak under the path |
+| `gungnir-chip` | coldChipA/B (sheet) | 2 (1) | 0.2 | short ease out | S | Blow | 96 | 2 | none | each enemy run through | the first of a throw 1.9 times larger |
+| `gungnir-regrip` | cryCut | 2 (1) | 0.1–0.16 | ease out, follows Odin | S | Moment | 4 | 2 | shrink | flight over | Gungnir back in his hand |
 | `shock-arc` | none (`shockArc`) | 4 (0) | 0.3 | even | G | Crowd | 120 | (trail 2) | none | crowdBlow (crush) | ground ring in four arcs |
 | `land-dust` | puff | 3 (1) | 0.4–0.5 | ease out, squash 0.5 | S | Crowd | 120 | 3 | alpha | crowdBlow (crush) | the ring's upright partner |
 | `clod` | rock | 1 (0) | 1.4–1.7 | ballistic 55–80, gravity 300, bounce, mark | S | Crowd | 60 | 2 | shrink | crowdBlow (crush) | a clod that bounces once and rests |

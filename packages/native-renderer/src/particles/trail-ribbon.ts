@@ -407,6 +407,12 @@ export class TrailHistory {
 export const trailRecipes = {
   /** An arrow's pale speed sliver behind the head; the caller gives the stretch of the arc it covers (about a shaft's length). */
   arrowStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.1, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  /** Gungnir thrown: a strong, short wake on the one spear's flight (the user, 2026-12-01: "it should throw only one"). */
+  gungnirWake: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.8, head: 0.09, tailPower: 1.55 }, stations: 6, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  /** The spear's streak on the ground under its path: it runs behind the spear's shadow (`gungnir-streak`). */
+  gungnirStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 4.2, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 6, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  /** Where the streak ends it lies a few frames and breaks in three (`gungnir-scar`). */
+  gungnirScar: { reach: 0, peak: 0, breakAt: 4, life: 18, held: 2, taper: { width: 4.2, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 6, thinStart: 1, pieces: 3, gaps: 0.22, thinning: 0.75, drift: 0.25 },
   /** A staff's bolt: a comet tail of the last third of its flight that breaks into motes behind it. */
   boltComet: { reach: 4, peak: 4, breakAt: 99, life: 99, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.45, offset: 1.6, length: 0.6 }, keep: 0.32 },
   /** A sword's crescent: a sickle over 120° of the swing, reach first, held at the peak, breaks in 2. */

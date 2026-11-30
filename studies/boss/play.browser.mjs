@@ -2,7 +2,7 @@
 // answers a boss as a player would: walks Odin out of a slam's mark aimed at him and sends him at the boss with Act
 // between its slams. Captures every 30 s of game time, a boss's slam winding up, its fall, an offer a boss made rare,
 // and the skills in flight; a line of the run's state each half minute.
-//   node studies/boss/play.browser.mjs <desk|phone> <seed> [minutes] [--out dir] [--prefer=odinskill:spear,...] [--off]
+//   node studies/boss/play.browser.mjs <desk|phone> <seed> [minutes] [--out dir] [--prefer=odinskill:roots,...] [--off]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';

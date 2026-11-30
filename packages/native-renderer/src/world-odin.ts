@@ -5,6 +5,7 @@ import type { Town } from '../../engine/src/town';
 import { treePosition } from '../../engine/src/world-map';
 import { cutWorkStrokeOf, workStrokePhase, type WorkStroke } from '../../engine/src/work-stroke';
 import { cutEase, cutPhase, cutShown, swingPhase, swingShown } from './swing-shown';
+import { spearAway, spearThrow } from './odin-skill-fx';
 import { odinIdle, odinLevel, odinRest, odinSeat, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
 import type { Figure } from './world-renderer-state';
 
@@ -68,6 +69,7 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
   const reach = m.lying > 0 || m.work ? null : odinReach(town, person),
     still = !m.striding && !person.inside;
   const swing = m.lying > 0 ? null : swingShown(person, now);
+  let thrown: ReturnType<typeof spearThrow> = null;
   if (m.lying > 0) p.lie = m.lying;
   else if (m.work) {
     const { phase, contact } = workStrokePhase(m.work, now);
@@ -84,6 +86,10 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
     const { phase, contact } = swingPhase(swing, now, m.strike),
       to = fromHand(foot, figure.facing, m.aim, 7);
     odinThrust(p, phase, contact, Math.min(to.reach, 520), to.drop);
+  } else if ((thrown = spearThrow(town, now))) {
+    // Gungnir thrown (`odin-skills.ts`): the thrust from the cast, the spear leaving his hand on its release.
+    const to = fromHand(foot, figure.facing, thrown.to, 7);
+    odinThrust(p, thrown.phase, thrown.contact, Math.min(to.reach, 520), to.drop);
   } else if (person.activity === Activity.Tending && still) odinStoop(p, 1);
   else odinIdle(p, m.seconds + person.id);
   if (m.sitting > 0 && !m.lying && !reach && !m.fighting && !m.work)
@@ -112,5 +118,7 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
     for (const key of Object.keys(p) as (keyof OdinPose)[]) p[key] = from[key] + (p[key] - from[key]) * ease;
   }
   doll.pose(p);
+  // While Gungnir flies his hand is empty.
+  doll.holdSpear(!spearAway(town, now));
   return facing;
 }

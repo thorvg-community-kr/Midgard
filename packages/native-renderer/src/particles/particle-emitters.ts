@@ -6,7 +6,7 @@ import { hash01 } from '../../../engine/src/numeric';
 import type { Town } from '../../../engine/src/town';
 import type { WorldRendererState } from '../world-renderer-state';
 import { recipes, type RecipeName } from './particle-recipes';
-import { Priority } from './particle-recipe';
+import { Priority, type Recipe } from './particle-recipe';
 import { particlesOf, type Burst } from './particle-system';
 
 /** Whether a burst at `foot` could be seen: in sight and within `margin` screen pixels of the view. */
@@ -17,12 +17,15 @@ export function inSight(s: WorldRendererState, foot: Point, margin = 96, lift = 
     screen = s.view.toScreen({ x: at.x, y: at.y - lift }, s.viewWidth, s.viewHeight);
   return screen.x > -margin && screen.y > -margin && screen.x < s.viewWidth + margin && screen.y < s.viewHeight + margin * 2;
 }
-const still = (s: WorldRendererState, name: RecipeName) => s.reducedMotion && recipes[name].priority <= Priority.Work;
+const still = (s: WorldRendererState, name: RecipeName) => {
+  const recipe = recipes[name] as Recipe;
+  return s.reducedMotion && (recipe.priority <= Priority.Work || recipe.skipWithReducedMotion);
+};
 const windOf = (town: Town) => town.climate?.().wind ?? 0;
 
 /** One burst of `name` at a point; how many particles were born. */
 export function burstAt(s: WorldRendererState, town: Town, name: RecipeName, burst: Burst): number {
-  if (still(s, name) || !inSight(s, burst.foot, 96, burst.lift ?? 0)) return 0;
+  if (still(s, name) || !inSight(s, burst.visibleFrom ?? burst.foot, 96, burst.lift ?? 0)) return 0;
   return particlesOf(s, town).burst(name, burst, s.view.zoom, windOf(town));
 }
 /** A burst on a person that moves with them for its whole life. */

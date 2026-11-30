@@ -2,7 +2,7 @@
 // what stands, one group a row of ground), its outline rebuilt each frame from every particle in it. A thousand
 // particles are a few tens of nodes, and a particle born over a row of ground draws in front of every figure of
 // that row and behind the rows in front of it.
-import { project } from '../../../engine/src/geometry';
+import { project, tileHalfHeight } from '../../../engine/src/geometry';
 import { odinOf } from '../../../engine/src/odin-identity';
 import type { Town } from '../../../engine/src/town';
 import { Rect } from '../../../native-ui/src/types';
@@ -12,6 +12,7 @@ import { Curves } from '../outline-curves';
 import { SceneNode, ShapeNode } from '../paint';
 import type { WorldRendererState } from '../world-renderer-state';
 import { viewRect } from '../world-depth';
+import { inSight } from './particle-emitters';
 import { fadeStep, pose, recipeOfId, shapeOfId, type Compiled, type Pose } from './particle-motion';
 import type { ParticlePool } from './particle-pool';
 import type { RecipeName } from './particle-recipes';
@@ -61,8 +62,8 @@ interface Drawing {
   ground: Group;
   air: Group;
   rows: Map<number, Group>;
-  /** Where each followed person stands this frame. */
-  followed: Map<number, { x: number; y: number } | null>;
+  /** Where each followed person stands, and whether they can carry a body mark. */
+  followed: Map<number, { x: number; y: number; active: boolean } | null>;
 }
 const drawings = new WeakMap<WorldRendererState, Drawing>();
 const group = (): Group => ({ node: new SceneNode(), buckets: new Map(), pooled: new Map(), last: 0 });
@@ -200,8 +201,9 @@ function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, no
   const trail = r.trail!,
     recipe = trailRecipes[trail.name],
     age = now - p.born[i],
-    x0 = p.x[i] + dx,
-    y0 = p.y[i] + dy,
+    movingEnd = r.attachment === 'flightEnd',
+    x0 = p.x[i] + (movingEnd ? 0 : dx),
+    y0 = p.y[i] + (movingEnd ? 0 : dy),
     span = trail.span ?? [1, 0];
   let spine: Spine,
     width = 1;
@@ -210,7 +212,8 @@ function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, no
       const u1 = Math.max(0, t - span[1]),
         u0 = Math.max(0, t - span[0]);
       if (u1 - u0 < 0.005) return;
-      spine = flightSpine.set(x0, y0, x0 + p.vx[i], y0 + p.vy[i], p.arc[i], u0, u1);
+      spine = flightSpine.set(x0, y0,
+        x0 + p.vx[i] + (movingEnd ? dx : 0), y0 + p.vy[i] + (movingEnd ? dy : 0), p.arc[i], u0, u1);
       break;
     }
     case 'landed':
@@ -232,7 +235,8 @@ function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, no
   const main = bucketOf(g, (depth * 2 + paleBit) * 1024 + r.trailTone),
     light = r.trailLight !== 0xffff ? bucketOf(g, ((depth + 1) * 2 + paleBit) * 1024 + r.trailLight) : null,
     drawing = Math.floor((age * 60) / recipe.held) + (trail.spine === 'flight' ? Math.round(t * 997) : 0),
-    mark = Math.imul(Math.imul(drawing + 1, 0x9e3779b1) ^ Math.imul(p.seed[i], 0x85ebca6b) ^ Math.round(p.born[i] * 4096), 0x27d4eb2f);
+    endpoint = movingEnd ? Math.round(dx * 16) * 31 + Math.round(dy * 16) : 0,
+    mark = Math.imul(Math.imul(drawing + 1, 0x9e3779b1) ^ Math.imul(p.seed[i], 0x85ebca6b) ^ Math.round(p.born[i] * 4096) ^ endpoint, 0x27d4eb2f);
   drawTrail(main.next, light?.next ?? null, recipe, spine, age, p.seed[i], width);
   main.sum = (main.sum + mark) | 0;
   if (light) light.sum = (light.sum + mark + 1) | 0;
@@ -244,6 +248,7 @@ function subEmit(s: WorldRendererState, town: Town, sys: ParticleSystem, i: numb
     base = project(foot.x, foot.y),
     seed = (p.seed[i] * 31 + 7) >>> 0;
   if (then.inherit === 'flight') {
+    if (Number.isFinite(p.depthFrom[i]) && !inSight(s, foot)) return;
     sys.burst(then.recipe as RecipeName, {
       foot, seed, flight: { x: p.x[i], y: p.y[i], vx: p.vx[i], vy: p.vy[i], arc: p.arc[i] },
       change: then.count ? { count: then.count } : undefined,
@@ -290,6 +295,10 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
   d.followed.clear();
   for (let i = p.count - 1; i >= 0; i--) {
     const r = recipeOfId(p.recipe[i]);
+    if (s.reducedMotion && (r.skipWithReducedMotion || p.priority[i] <= Priority.Work)) {
+      sys.end(i);
+      continue;
+    }
     // A sub-emitter goes off once, at its share of the life (one at the end goes off as the particle ends).
     if (r.then)
       for (let k = 0; k < r.then.length; k++)
@@ -297,8 +306,7 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
           p.fired[i] |= 1 << k;
           subEmit(s, town, sys, i, r, now, r.then[k]);
         }
-    // With reduced motion nothing ambient or of work flies, not even what was already in the air.
-    if (now - p.born[i] >= p.life[i] || p.born[i] - now > 5 || (s.reducedMotion && p.priority[i] <= Priority.Work)) {
+    if (now - p.born[i] >= p.life[i] || p.born[i] - now > 5) {
       sys.end(i);
       continue;
     }
@@ -309,8 +317,14 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
       let at = d.followed.get(who);
       if (at === undefined) {
         const person = town.person?.(who);
-        at = person ? project(person.position.x, person.position.y) : null;
+        at = person ? {
+          ...project(person.position.x, person.position.y), active: person.health > 0 && !person.inside && person.downedAt < 0,
+        } : null;
         d.followed.set(who, at);
+      }
+      if (r.attachment === 'body' && !at?.active) {
+        sys.end(i);
+        continue;
       }
       if (at) {
         const base = project(p.followX[i], p.followY[i]);
@@ -339,12 +353,18 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
       (scratch.x + reach < view.x || scratch.x - reach > view.x + view.w || scratch.y + reach < view.y || scratch.y - reach > view.y + view.h)
     )
       continue;
+    let row = p.row[i];
+    const depthFrom = p.depthFrom[i];
+    if (r.attachment === 'body' || Number.isFinite(depthFrom)) {
+      const endRow = p.followX[i] + p.followY[i] + dy / tileHalfHeight;
+      row = Math.floor(r.attachment === 'body' ? endRow : depthFrom + (endRow - depthFrom) * scratch.t);
+    }
     const g =
       r.tier === ParticleTier.Ground || scratch.settled
         ? d.ground
         : r.tier === ParticleTier.Overhead || (r.lofted && scratch.height > loft)
           ? d.air
-          : rowGroup(s, d, p.row[i], p.followX[i], p.followY[i], now);
+          : rowGroup(s, d, row, p.followX[i], p.followY[i], now);
     const depth = (r.layer ?? 1) * 4,
       paleBit = r.pales ? 1 : 0;
     // Which drawing it is on: a held particle keeps one for `held` frames counted from its own birth.

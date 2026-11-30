@@ -161,6 +161,42 @@ const arrow = (): ParticleShape => ({
   ],
   variants: [],
 });
+/** The thrown spear shares Odin's dark haft and pale, broad blade. Its point leads along +x. */
+const gungnir = () => one(
+  [lens(-15, 9.5, 0.93)],
+  [smoothLoop([15, 0, 9.5, -2.15, 6, 0, 9.5, 2.15], [0], 0.75)],
+);
+/** A hooked fork with the trunk at the anchor. The upper face follows its grain. */
+const rootFork = (v: number) => {
+  const lean = [1, -1, 0.58, -0.7][v];
+  const hook = (points: number[], sharp: number[]) => {
+    const n = points.length / 2;
+    const orient = (i: number) => lean > 0 ? i : n - 1 - i;
+    const outline = Array.from({ length: n }, (_, i) => [points[2 * orient(i)] * lean, points[2 * orient(i) + 1]]);
+    // Preserve winding where two mirrored roots overlap in the same colour bucket.
+    return smoothLoop(outline.flat(), sharp.map(orient), 0.8);
+  };
+  return one(
+    [hook([-0.3, 0, -0.42, -0.38, -0.94, -0.9, -0.53, -1.28, -0.66, -0.83, -0.28, -0.64,
+      0.05, -1.15, 0.83, -1.48, 0.44, -1.07, 0.41, -0.62, 0.25, 0], [3, 7])],
+    [hook([-0.28, -0.09, 0.04, -0.86, 0.36, -1.26, 0.83, -1.48, 0.38, -1.03, 0.18, -0.37], [3])],
+  );
+};
+/** A narrow crease in turned soil, with a lit edge on one side. */
+const rootSeam = () => one(
+  [smoothLoop([-1.35, 0, -0.48, -0.23, 0.38, -0.27, 1.25, -0.1, 0.48, 0.12, -0.51, 0.23], [0, 3], 0.75)],
+  [smoothLoop([-1.31, 0, -0.5, 0.06, 0.46, -0.03, 1.19, -0.1, 0.42, 0.12, -0.48, 0.2], [0, 3], 0.75)],
+);
+/** A short dry-brush cut, read as a streak while moving and a pennant when pinned to a coat. */
+const cryCut = () => one(
+  [smoothLoop([-1.4, 0.22, -0.21, -0.24, 0.57, -0.38, 1.2, -0.05, 0.51, 0.26, -0.25, 0.3], [0, 3], 0.85)],
+  [smoothLoop([-1.3, 0.21, -0.17, -0.17, 0.57, -0.31, 1.2, -0.05, 0.29, 0.06], [0, 3], 0.8)],
+);
+/** A leaf with a curved spine, broad at its heel and curled at its tip. */
+const pulseLeaf = () => one(
+  [smoothLoop([-0.75, 0.15, -0.22, -0.48, 0.38, -0.46, 1, -0.21, 0.46, 0.24, -0.18, 0.34], [0, 3], 0.9)],
+  [smoothLoop([-0.75, 0.15, -0.19, -0.39, 0.38, -0.39, 1, -0.21, 0.34, -0.15, -0.17, -0.03], [0, 3], 0.82)],
+);
 /** A teardrop shot, its round head at the origin pointing along +x, with two thin slivers trailing it and a core. */
 const teardrop = (): ParticleShape => ({
   layers: [
@@ -294,6 +330,11 @@ export const particleShapes = {
   iconCrystal: iconCrystal(),
   fleck: fleck(),
   print: print(),
+  gungnir: gungnir(),
+  rootFork: varied(rootFork, 4),
+  rootSeam: rootSeam(),
+  cryCut: cryCut(),
+  pulseLeaf: pulseLeaf(),
   arrow: arrow(),
   teardrop: teardrop(),
   burst: varied(burst, 4),

@@ -157,6 +157,13 @@ export class OdinDoll {
     this.clothLift = lift;
     this.cloak[0].reset().commands = foldCloth(kit.layers.cloak[0].commands, angle, lift);
   }
+  private holding = true;
+  /** Shows or hides Gungnir in his hand (gone while it is thrown, `odin-skill-fx.ts`). */
+  holdSpear(on: boolean): void {
+    if (on === this.holding) return;
+    this.holding = on;
+    this.spear.opacity(on ? 255 : 0);
+  }
   /** How many paint nodes the doll is made of. */
   get nodes(): number {
     const count = (node: SceneNode | ShapeNode): number =>

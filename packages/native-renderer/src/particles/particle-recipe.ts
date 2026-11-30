@@ -38,12 +38,13 @@ export type Travel = 'pull' | 'out' | 'linear' | 'magnet';
  * How its size runs over its life (times `size`):
  * - `pop`: a small anticipation, an early overshooting peak, then down to `end`; it leaves by shrinking.
  * - `shrink`: whole until six tenths, then down to a quarter.
+ * - `emerge`: grows from its anchor, stays whole, then sinks to that anchor.
  * - `steady`: whole all its life.
  * - `swell`: grows from `start` to `end` (smoke), leaving by its tones.
  * - `blink`: comes and goes quickly at both ends (a leaf, an ember).
  * - `magnet`: swells a little as it lifts, holds as it hangs, and shrinks away as it is pulled in.
  */
-export type SizeCurve = 'pop' | 'shrink' | 'steady' | 'swell' | 'blink' | 'magnet';
+export type SizeCurve = 'pop' | 'shrink' | 'steady' | 'swell' | 'blink' | 'magnet' | 'emerge';
 /**
  * How it is turned: `spin` from the way it flies by its own angle and spin, `fixed` by its own angle and spin
  * alone (a rock that leans but stands), along its velocity (a streak), or upright.
@@ -112,6 +113,10 @@ export interface Recipe {
   /** Back to front within a band: 0 dark masses under, 1 the body, 2 accents on top. */
   layer?: number;
   tier: ParticleTier;
+  /** Follow a living person in their current depth row, or steer a linear flight's end toward them. */
+  attachment?: 'body' | 'flightEnd';
+  /** Motion with a separate still cue or no gameplay information. */
+  skipWithReducedMotion?: true;
   priority: Priority;
   /** Most of this recipe alive at once. */
   cap: number;

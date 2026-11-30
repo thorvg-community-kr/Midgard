@@ -9,6 +9,8 @@ export class ParticlePool {
   readonly vy: Float32Array;
   /** The pixel row of the ground it lands on. */
   readonly ground: Float32Array;
+  /** Unrounded depth row at the start of a depth-sorted flight (NaN for an ordinary particle). */
+  readonly depthFrom: Float32Array;
   /** Clock time it is born, how long it lives, and how old it was when it came to rest on the ground (-1 not yet known). */
   readonly born: Float64Array;
   readonly life: Float32Array;
@@ -47,6 +49,7 @@ export class ParticlePool {
     this.vx = f();
     this.vy = f();
     this.ground = f();
+    this.depthFrom = f();
     this.born = new Float64Array(capacity);
     this.life = f();
     this.landed = f();
@@ -69,7 +72,7 @@ export class ParticlePool {
     this.variant = new Uint8Array(capacity);
     this.fired = new Uint8Array(capacity);
     this.floats = [
-      this.x, this.y, this.vx, this.vy, this.ground, this.life, this.landed, this.size, this.angle,
+      this.x, this.y, this.vx, this.vy, this.ground, this.depthFrom, this.life, this.landed, this.size, this.angle,
       this.spin, this.phase, this.wind, this.followX, this.followY, this.arc,
     ];
   }

@@ -10,8 +10,8 @@ export const experimentPhrases: Phrases = {
   'The rime giant has fallen. Odin grows stronger.': '서리 거인이 쓰러졌습니다. 오딘이 더 강해집니다.',
   'The fragment of Ymir has fallen. Odin grows stronger.': '이미르의 조각이 쓰러졌습니다. 오딘이 더 강해집니다.',
   'Gungnir thrown': '궁니르 투척',
-  'Odin throws his spear through a line of enemies by himself, and it comes back. Each level throws one more.':
-    '오딘이 스스로 창을 던져 늘어선 적들을 꿰뚫고, 창은 되돌아옵니다. 레벨마다 한 자루씩 더 던집니다.',
+  'Odin throws his spear through a line of enemies by himself. Each level it flies farther, strikes harder and runs through more.':
+    '오딘이 스스로 창을 던져 늘어선 적들을 꿰뚫습니다. 레벨마다 더 멀리 날고, 더 세게 치며, 더 많은 적을 꿰뚫습니다.',
   'Grasping roots': '움켜쥐는 뿌리',
   'When enemies crowd Odin, roots burst round him, hold them still a moment and hurt them.':
     '적이 오딘에게 몰려들면 그의 둘레로 뿌리가 솟아 적을 잠시 붙잡고 상처를 입힙니다.',

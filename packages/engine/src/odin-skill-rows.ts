@@ -6,7 +6,7 @@ import type { Monster, Person } from './person';
 
 /** Each skill a card: its id, name, one line, and how many times it can be chosen (its levels). */
 export const odinSkillRows: readonly (readonly [string, string, string, number])[] = [
-  ['odinskill:spear', 'Gungnir thrown', 'Odin throws his spear through a line of enemies by himself, and it comes back. Each level throws one more.', 5],
+  ['odinskill:spear', 'Gungnir thrown', 'Odin throws his spear through a line of enemies by himself. Each level it flies farther, strikes harder and runs through more.', 5],
   ['odinskill:roots', 'Grasping roots', 'When enemies crowd Odin, roots burst round him, hold them still a moment and hurt them.', 5],
   ['odinskill:call', 'War cry', 'Now and then Odin cries out, and the tree children near him strike faster for a while.', 5],
   ['odinskill:mend', 'Mending pulse', 'Now and then Odin heals the hurt tree children near him, and himself a little.', 5],

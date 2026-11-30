@@ -6,7 +6,109 @@ const { Ground, Standing, Overhead } = ParticleTier;
 /** A pixel of Codex's traced effect sheet on screen: a chip is a few pixels at the usual zoom. */
 export const sheetScale = 0.19;
 
+const blowChip: Recipe = {
+  shape: 'woodChipA', count: 2, life: 0.25, motion: 'ease', travel: 'out', speed: [6, 9], spread: 1.1,
+  squash: 0.7, rise: -2, gravity: 4, align: 'spin', size: sheetScale, sizeCurve: 'shrink', tones: [],
+  layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'none',
+};
+
 export const recipes = {
+  // ---- Odin's automatic skills ----
+  /** Gungnir thrown: the one spear in flight with its strong short wake; at the end of its flight it buries itself. */
+  'gungnir-flight': {
+    shape: 'gungnir', count: 1, lean: 1, life: 0.25, motion: 'ease', travel: 'linear', speed: 0, spread: 0,
+    align: 'velocity', size: 1.15, sizeCurve: 'steady', tones: ['iron.shade'], toneB: 'rime', layer: 1,
+    tier: Standing, priority: Priority.Odin, cap: 4, pales: true, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'gungnirWake', spine: 'flight', tone: 'linen', span: [0.3, 0.02] },
+    then: [{ recipe: 'gungnir-bury', at: 1, inherit: 'pose' }, { recipe: 'gungnir-break', at: 1, inherit: 'pose' }],
+  },
+  /** Where it ends: the spear stands buried a moment and sinks away in a few flat steps (held on threes). */
+  'gungnir-bury': {
+    shape: 'gungnir', count: 1, lean: 1, life: 0.42, motion: 'ease', speed: 0, spread: 0, align: 'velocity',
+    size: 1.15, sizeCurve: 'shrink', tones: ['iron.shade'], toneB: 'rime', layer: 1, held: 3, tier: Standing,
+    priority: Priority.Odin, cap: 4, pales: true, fade: 'shrink',
+  },
+  /** Its wake breaks at the end into a few cut pieces, and earth kicks up where it went in. */
+  'gungnir-break': {
+    shape: 'cryCut', count: 3, lean: 2, life: [0.16, 0.24], motion: 'ease', travel: 'out', speed: [8, 16],
+    spread: 1.6, align: 'velocity', size: [2.2, 3.6], sizeCurve: 'pop', end: 0.35, tones: ['linen'], toneB: 'soil.shade',
+    layer: 2, tier: Standing, held: 2, priority: Priority.Moment, cap: 8, pales: true, fade: 'shrink',
+    skipWithReducedMotion: true,
+  },
+  /** Under its path on the ground: a streak that runs behind the spear's shadow, then lies a few frames and breaks. */
+  'gungnir-streak': {
+    shape: 'none', count: 1, life: 0.25, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1, sizeCurve: 'steady', tones: ['soil.shade'], layer: 0, tier: Ground, priority: Priority.Moment, cap: 4,
+    fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'gungnirStreak', spine: 'flight', tone: 'soil.shade', light: 'bone', span: [0.55, 0] },
+    then: [{ recipe: 'gungnir-scar', at: 1, inherit: 'flight' }],
+  },
+  'gungnir-scar': {
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, size: 1, sizeCurve: 'steady',
+    tones: ['soil.shade'], held: 2, layer: 0, tier: Ground, priority: Priority.Moment, cap: 4, fade: 'none',
+    trail: { name: 'gungnirScar', spine: 'landed', tone: 'soil.shade', light: 'bone', span: [0.55, 0] },
+    skipWithReducedMotion: true,
+  },
+  /** Each enemy it runs through: a cold chip; the caller makes the first the biggest. */
+  'gungnir-chip': {
+    ...blowChip, shapes: ['coldChipA', 'coldChipB'], count: 2, lean: 1, life: 0.2, spread: 0.52,
+    priority: Priority.Blow, cap: 96,
+  },
+  /** His hand has its spear again: a quick two-tone flick of cuts at the hand. */
+  'gungnir-regrip': {
+    shape: 'cryCut', count: 2, lean: 1, life: [0.1, 0.16], motion: 'ease', travel: 'out', speed: [6, 12],
+    spread: 1.4, align: 'velocity', size: [2, 3], sizeCurve: 'pop', end: 0.38, tones: ['bronze.shade'],
+    toneB: 'rime', layer: 2, tier: Standing, attachment: 'body', held: 2, priority: Priority.Moment, cap: 4,
+    pales: true, fade: 'shrink', skipWithReducedMotion: true,
+  },
+  'root-fork': {
+    shape: 'rootFork', count: 1, lean: 1, life: 1.68, motion: 'ease', speed: 0, spread: 0,
+    align: 'fixed', angle: [-0.13, 0.13], size: [7.4, 9.8], sizeCurve: 'emerge', tones: ['bark.shade'],
+    toneB: 'pine', tier: Standing, layer: 1, held: 2, priority: Priority.Moment, cap: 24, pales: true, fade: 'none',
+    skipWithReducedMotion: true,
+  },
+  'root-seam': {
+    shape: 'rootSeam', count: 1, lean: 1, life: 1.68, motion: 'ease', speed: 0, spread: 0,
+    align: 'spin', angle: [-0.23, 0.23], size: [6.4, 8.5], sizeCurve: 'steady', tones: ['soil.shade'],
+    toneB: 'bark.shade', tier: Ground, layer: 0, held: 3, priority: Priority.Crowd, cap: 24, fade: 'shrink',
+  },
+  'root-earth': {
+    shape: 'facet', count: 2, lean: 1, life: [0.26, 0.42], motion: 'ballistic', speed: [34, 65],
+    direction: -Math.PI / 2, spread: 1.46, gravity: 335, drag: 1.8, ground: 'bounce', settle: 'mark',
+    align: 'spin', spin: [-2, 2], size: [1.35, 2.2], sizeCurve: 'pop', end: 0.55, tones: ['bark'],
+    toneB: 'bark.shade', tier: Standing, layer: 1, held: 3, priority: Priority.Crowd, cap: 30, fade: 'shrink',
+    skipWithReducedMotion: true,
+  },
+  'cry-dash': {
+    shape: 'cryCut', count: 1, lean: 1, life: 0.23, motion: 'ease', travel: 'linear', speed: 0, spread: 0,
+    align: 'velocity', size: [4.7, 6.6], aspect: 0.68, thin: 0.22, sizeCurve: 'pop', end: 0.6, tones: ['bronze.shade'],
+    toneB: 'gilt', tier: Ground, layer: 1, held: 2, priority: Priority.Crowd, cap: 16, pales: true, fade: 'shrink',
+    skipWithReducedMotion: true,
+  },
+  'cry-mark': {
+    shape: 'cryCut', count: 1, lean: 1, life: 4, motion: 'ease', speed: 0, spread: 0, align: 'fixed',
+    angle: -0.67, size: 2.65, sizeCurve: 'steady', tones: ['bronze.shade'], toneB: 'gilt', least: 4,
+    tier: Standing, layer: 2, attachment: 'body', still: true, priority: Priority.Moment, cap: 18, pales: true, fade: 'none',
+  },
+  'mend-wave': {
+    shape: 'pulseLeaf', count: 1, lean: 1, life: 0.34, motion: 'ease', travel: 'out', speed: 0, spread: 0,
+    align: 'spin', spin: [-0.65, 0.65], flow: [3, 0.072, 1.1], size: [3.2, 5.6], sizeCurve: 'pop', end: 0.6,
+    tones: ['folkGreen.shade'], toneB: 'gilt', tier: Standing, layer: 0, held: 3, priority: Priority.Crowd,
+    cap: 12, pales: true, fade: 'shrink',
+    skipWithReducedMotion: true,
+  },
+  'mend-leaf': {
+    shape: 'pulseLeaf', count: 1, lean: 1, life: [0.56, 0.86], motion: 'ease', travel: 'out', speed: [15, 24],
+    spread: 0.66, direction: -Math.PI / 2, align: 'spin', spin: [-1.1, 1.1], flow: [6, 0.065, 1.4], sway: [1.6, 5, 1],
+    size: [3.0, 4.4], sizeCurve: 'pop', end: 0.75, tones: ['folkGreen.shade'], toneB: 'folkGreen',
+    tier: Standing, layer: 1, held: 3, priority: Priority.Crowd, cap: 28, pales: true, fade: 'shrink',
+    skipWithReducedMotion: true,
+  },
+  'mend-still': {
+    shape: 'pulseLeaf', count: 1, lean: 1, life: 0.4, motion: 'ease', speed: 0, spread: 0,
+    align: 'fixed', angle: -0.8, size: 3.9, sizeCurve: 'steady', tones: ['folkGreen.shade'], toneB: 'gilt',
+    tier: Standing, layer: 2, held: 3, still: true, priority: Priority.Moment, cap: 18, fade: 'none',
+  },
   // ---- Blows of the combat look (`combat-effects.ts`, `strike-effects.ts`, `swarm-effects.ts`) ----
   /** Small warm accent shards flung along the blow: two to seven a blow. */
   shard: {
@@ -74,11 +176,7 @@ export const recipes = {
   },
   // ---- A fight between crowds (`crowd-blows.ts`): chips cut from Codex's sheet, a quarter of a second ----
   /** Two chips a blow knocks loose, by the weapon's shape (the caller names the cut). */
-  'crowd-chip': {
-    shape: 'woodChipA', count: 2, life: 0.25, motion: 'ease', travel: 'out', speed: [6, 9], spread: 1.1,
-    squash: 0.7, rise: -2, gravity: 4, align: 'spin', size: sheetScale, sizeCurve: 'shrink', tones: [],
-    layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'none',
-  },
+  'crowd-chip': blowChip,
   /** Rime sheared off a brow: smaller, shorter. */
   'crowd-rime': {
     shape: 'rimeChipA', shapes: ['rimeChipA', 'rimeChipB'], count: 2, lean: 0, life: 0.235, motion: 'ease', travel: 'out',

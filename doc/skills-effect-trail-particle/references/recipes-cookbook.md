@@ -167,3 +167,45 @@ tier: Standing, priority: Priority.Work, cap: 120, fade: 'alpha',
   dent in the shade and its lip in the lit tone. `align: 'spin'` with spread 0 turns it to the burst's angle.
 - **Ration** by the walker: Odin always; others at the footfalls that kick dust, and three in ten of those in a crowd
   view. A replace cap keeps the oldest giving way instead of the newest being dropped.
+
+## 12. Gungnir thrown (one spear)
+
+- The user, 2026-12-01: "really it should throw only one ... the throwing and then coming back is a bit not good
+  either." One `gungnir-flight` from Odin's hand (29 px) to the far end of the line (6 px up), born at the cast's
+  release with its life the engine's flight, carrying a strong short `gungnirWake` ribbon (2.6 px, the last 30% of
+  the flight). Its `then` puts a `gungnir-bury` where it ends (the spear held on threes, shrinking away) and a
+  `gungnir-break` of three cut pieces.
+- Under it a `gungnir-streak` in the ground tier: a `line` ribbon from Odin to the end that grows behind the spear,
+  holds and breaks in three.
+- Each enemy run through gets one `gungnir-chip` at the engine's contact, the first of a throw at 1.9 times the size.
+- His hand is empty while it flies; `gungnir-regrip`, two small two-tone cuts at the hand, marks Gungnir back.
+- With reduced motion only the chips show, still.
+
+## 13. Grasping roots
+
+- Sample visible enemies the engine marked `heldFast`. Place a `root-seam` under the world and a `root-fork` in
+  each target's standing row. Its hooked bark and pine silhouette grows from its own foot in 0.12 s, stays
+  upright through the hold and contracts to the same foot over the next 0.28 s. Give foes already felled by
+  the eruption a shorter picture.
+- `root-earth` puts one or two bark flecks in flight just after the break, with drag, a bounce and
+  `settle: 'mark'`. Keep the earth thin in the crowd by sampling only eight targets below zoom 3 and thirteen
+  closer in. The split soil is enough with reduced motion.
+
+## 14. War cry
+
+- Use `cry-dash` below the units. Short gilt cuts travel along as many as seven bearings toward visible hastened
+  children. Release two staggered groups, with the second starting partway down each path. Keep the dashes
+  thin and short-lived so they read as direction through a melee.
+- `cry-mark` is one still 4 px minimum two-tone pennant on the sampled child's flank. Follow the living child in
+  its current depth row, with a life equal to the engine's haste. Keep up to twelve marks below zoom 3 or
+  seventeen closer in. With reduced motion the pennants still give the full duration.
+
+## 15. Mending pulse
+
+- `mend-wave` sends six or fewer curved green and gilt leaves along bearings from Odin toward the mended
+  children. Their `flow` is small so the outward movement still reads.
+- `mend-leaf` starts at a mended foot, with up to 0.19 s of delay by distance. It rises 15–24 px and drifts
+  with `flow: [6, 0.065, 1.4]` and a little sway. Use flat living green and its shade, with a delayed gilt leaf
+  on every fourth sampled child and at Odin. Leaves draw on threes, clear in under a second and share a cap
+  of 28. Sample at most 15 children below zoom 3 or 22 closer in.
+- With reduced motion, `mend-still` puts a still leaf on the body for 0.4 s.
