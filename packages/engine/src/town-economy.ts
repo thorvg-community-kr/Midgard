@@ -1,3 +1,5 @@
+import { experiment } from './experiments';
+import { shownHour } from './round-sky';
 import { odinOf } from './odin-identity';
 import { structureOpen } from './building-sets';
 // Translated from src/game/town_economy.cpp.
@@ -49,6 +51,9 @@ export interface EconomyTown extends TownState {
 }
 const monthsPerYear = 12;
 export function dayFraction(this: TownState): number {
+  // With the rounds' experiment the hour shown follows the rounds: the day is the breather, the night the round.
+  const shown = experiment('rounds') ? shownHour(this, yearFraction.call(this)) : undefined;
+  if (shown !== undefined) return f(shown);
   return f((this.time % TownState.secondsPerDay) / TownState.secondsPerDay);
 }
 export function yearFraction(this: TownState): number {

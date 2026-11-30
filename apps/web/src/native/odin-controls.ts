@@ -3,6 +3,9 @@
 // walks only by the joystick under a thumb on open ground. With a mouse the buttons stand in an arc beside him
 // (`odin-arc.ts`), shown and hidden by Q or a right click; on touch they live in a drawer at the foot of the screen
 // (`odin-drawer.ts`), slid up and down by its handle. Give life is a press held on the tree (`holdLife`).
+import { callRound } from '../../../../packages/engine/src/raid-rounds';
+import { cancelDrag, dragMoved, dragNote, dragging, endDrag, moveDrag, startDrag, unitUnder } from './unit-drag';
+import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
 import { sproutCount } from '../../../../packages/engine/src/sprouts';
 import { experiment } from '../../../../packages/engine/src/experiments';
@@ -87,7 +90,7 @@ interface OdinInput {
   /** Where the view aimed last frame; the frame's catching up runs along the way from there. */
   aim: Point | null;
   /** On touch: a thumb set down on open ground is a joystick; held still on a tree it gives the tree life. */
-  stick: { base: Point; at: Point; engaged: boolean; since: number; tree: OdinAct | null } | null;
+  stick: { base: Point; at: Point; engaged: boolean; since: number; tree: OdinAct | null; unit?: boolean } | null;
 }
 /** The player's Give life, held by a key, the mouse button, an Act button or a finger. */
 interface LifeHold {
@@ -129,6 +132,7 @@ export function clearOdinInput(town?: Town): void {
   if (!input) return;
   input.keys.clear();
   dropLife(town, input);
+  cancelDrag(town);
   input.press = input.pressed = input.held = input.stick = null;
   input.holding = false;
   town.odinPush = undefined;
@@ -395,6 +399,9 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     }
   } else if (key === 'keyz' || key === 'keyx') {
     if (first) share(app, key === 'keyz' ? -1 : 1);
+  } else if (key === 'keyn') {
+    // With the rounds on, N calls the dawn now (`raid-rounds.ts`).
+    if (first && experiment('rounds')) callRound(town as unknown as CombatTown);
   } else if (key === 'keyi') {
     if (first) toggleInventory(app);
   } else if (key === 'keyq') {
@@ -415,6 +422,13 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
   const town = app.town,
     input = inputOf(town),
     stick = input.stick;
+  // A finger that took a tree child up (`unit-drag.ts`) keeps its claim, so its moves come here.
+  if (dragging(town)) {
+    if (event.type === 'PointerMove') moveDrag(app, point(event.x, event.y));
+    else if (event.type === 'PointerUp') endDrag(app, point(event.x, event.y));
+    if (event.type === 'PointerUp') input.stick = null;
+    return true;
+  }
   if (!stick) return true;
   stick.at = point(event.x, event.y);
   const dx = stick.at.x - stick.base.x,
@@ -434,6 +448,12 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
   }
   // Pushed past the dead zone a finger is the joystick, even one on a tree: a Give life it held is let go.
   if (!stick.engaged && gap > odinRules.stickDead) {
+    // Set down on a tree child with the rounds on, the finger drags it to a place (`unit-drag.ts`), not the joystick.
+    if (stick.unit && startDrag(app, stick.base, true)) {
+      letGoLife(app, 'finger');
+      moveDrag(app, stick.at);
+      return true;
+    }
     stick.engaged = true;
     stick.tree = null;
     letGoLife(app, 'finger');
@@ -458,6 +478,15 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (event.type === 'Gesture') {
     // Two fingers only zoom: the view stays on Odin.
     if (event.gesture) app.zoomBy(event.gesture.scale, screen);
+    return true;
+  }
+  // With the rounds on a press on a tree child dragged and let go places it (`unit-drag.ts`); held still on a tree under
+  // it, Give life goes on until the drag moves; a press that never moves walks Odin there as before.
+  if (dragging(town) && !touch) {
+    if (event.type === 'PointerMove') {
+      moveDrag(app, screen);
+      if (dragMoved(town)) letGoLife(app, 'pointer');
+    } else if (event.type === 'PointerUp' && !endDrag(app, screen) && !letGoLife(app, 'pointer')) walkOdin(town, worldPoint(app, screen));
     return true;
   }
   if (event.type === 'PointerMove') {
@@ -502,7 +531,8 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     // A finger on a tree Odin can give life: held still a moment it gives it (`odinFrame`).
     const hit = app.renderer.pick(screen),
       act = hit?.kind === 'tree' ? actOn(town, 'tree', hit.id) : null;
-    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), tree: act?.kind === 'wake' ? act : null };
+    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), tree: act?.kind === 'wake' ? act : null,
+      unit: experiment('rounds') && !!unitUnder(app, screen, true) };
     event.claim = 'stick';
     app.context.setPointerPosition(-1, -1);
     return true;
@@ -511,8 +541,11 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   const hit = cachedWorldHit(app),
     target = hit ? actTargets[hit.kind] : undefined,
     act = hit && target ? actOn(town, target, hit.id) : null;
+  const unit = experiment('rounds') && startDrag(app, screen, false);
   if (act?.kind === 'wake') holdLife(app, act, 'pointer');
-  else if (act) input.pressed = act;
+  else if (unit) {
+    // A press on a tree child: a drag, or with no move a walk when it is let go.
+  } else if (act) input.pressed = act;
   else {
     input.press = { at: screen, since: app.context.time(), leading: false };
     walkOdin(town, worldPoint(app, screen));
@@ -760,7 +793,7 @@ function whyLine(app: GameCommandApp, act: OdinAct | null, at: Point, side: 1 | 
   const town = app.town,
     input = inputOf(town);
   // The act itself has no tag (the user, 2026-11-30: "The UI like 'E Attack' that always showed until now seems unnecessary.").
-  const line = app.tool !== Tool.Select ? '' : act?.note ? act.note : heldAtRim(town) ? rimNote : '';
+  const line = app.tool !== Tool.Select ? '' : dragNote(app) || (act?.note ? act.note : heldAtRim(town) ? rimNote : '');
   if (line) {
     const wide = app.context.textWidth(line, 11, true) + 16;
     paperTag(app, side > 0 ? at.x - 16 - wide : at.x + 16, at.y - 22, line, 11);

@@ -1,5 +1,7 @@
+import { experiment } from './experiments';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
+import { guards, shunsFights } from './night-roles';
 import { reachFor } from './home-leash';
 import { belongsToFaction, sameFaction } from './faction';
 import { sealProgress } from './gate-seals';
@@ -210,7 +212,8 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
 }
 /** With the settlement all but gone (`siegeRaids.lastStandBelow`) past the first minutes, the horde turns on Odin. */
 export function lastStand(town: CombatTown): boolean {
-  if (town.combatField || !besieged(town) || gameMinutes(town) < siegeRaids.hardenFrom) return false;
+  // With the rounds on (`raid-rounds.ts`) there is no last stand: placement decides the run and a day ends by itself.
+  if (town.combatField || !besieged(town) || gameMinutes(town) < siegeRaids.hardenFrom || experiment('rounds')) return false;
   let standing = 0;
   for (const p of town.folk) if (isTreeBorn(p) && p.health > 0 && ++standing >= siegeRaids.lastStandBelow) return false;
   return true;
@@ -618,7 +621,8 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   // what it can reach from where it stands, and at one that strikes it wherever that one stands.
   const roam = reachFor(this as unknown as TownState, p);
   // A worker at the base takes up only the monster that struck it, lately (`worker-strikes.ts`).
-  const striker = baseWorker(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
+  // With the rounds on, a worker that has no place takes up none at all (`night-roles.ts`).
+  const striker = shunsFights(this as unknown as TownState, p) ? -2 : baseWorker(this as unknown as TownState, p) && !guards(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
   const threatens = (m: Monster, gap: number, engaged = false): boolean =>
     (striker === null || m.id === striker) &&
     gap <= personNotice(p, m, engaged) && (m.raider || m.angry || gap < 2.5) && this.world.revealed(m.position) &&

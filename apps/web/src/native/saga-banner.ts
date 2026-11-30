@@ -2,7 +2,7 @@ import { Rect, Align, ButtonStyle, board, button } from '../../../../packages/na
 import { f32 } from '../../../../packages/engine/src/numeric';
 import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 import { windowBackdrop } from './hud-window';
-import { felled, heldSeconds, heldWords } from './run-tally';
+import { felled, heldSeconds, heldWords, shownRounds } from './run-tally';
 import { bestRun, keepRun } from './best-run';
 import { topBarLayout } from './mobile-layout';
 import type { GameHudApp } from './game-hud-contract';
@@ -29,7 +29,7 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
     now = c.time();
   if (this.fallenAt < 0) {
     this.fallenAt = now;
-    this.runBeaten = keepRun(heldSeconds(this.town), felled(this.town));
+    this.runBeaten = keepRun(heldSeconds(this.town), felled(this.town), shownRounds(this.town)?.round ?? 0);
   }
   const since = t.reducedMotion ? 1e9 : now - this.fallenAt,
     dim = easeOut((since - fallRules.wait) / fallRules.dim),
@@ -37,7 +37,9 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
     touch = this.touchMode,
     w = Math.min(420, f32(width - 32)),
     beaten = this.runBeaten,
-    newBest = !!beaten && (beaten.held || beaten.felled),
+    newBest = !!beaten && (beaten.held || beaten.felled || beaten.round),
+    // With the rounds on, the round reached is the headline.
+    round = shownRounds(this.town)?.round ?? 0,
     best = bestRun(),
     h = (touch ? 196 : 184) + 24,
     top = topBarLayout(width, touch).clock,
@@ -51,10 +53,11 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
   c.layer(screen, () => {
     board(c, bounds, { trim: t.danger, trimWidth: 2 });
     c.text(new Rect(bounds.x, f32(bounds.y + 18), w, 28), 'Odin has fallen', t.text, 22, true, Align.Center);
-    c.text(new Rect(bounds.x, f32(bounds.y + 58), w, 22), `Held ${heldWords(heldSeconds(this.town))}`, t.text, 17, true, Align.Center);
+    c.text(new Rect(bounds.x, f32(bounds.y + 58), w, 22), round ? `Day ${round} · Held ${heldWords(heldSeconds(this.town))}` : `Held ${heldWords(heldSeconds(this.town))}`, t.text, 17, true, Align.Center);
     c.text(new Rect(bounds.x, f32(bounds.y + 84), w, 18), `${felled(this.town)} felled`, t.muted, 14, false, Align.Center);
     // The best kept in this browser, and "New best" in gilt when this run beat it.
     if (newBest) c.text(new Rect(bounds.x, f32(bounds.y + 108), w, 18), 'New best', t.accent, 15, true, Align.Center);
+    else if (best && round && best.round) c.text(new Rect(bounds.x, f32(bounds.y + 108), w, 18), `Best day ${best.round} · ${heldWords(best.held)}`, t.muted, 13, false, Align.Center);
     else if (best) c.text(new Rect(bounds.x, f32(bounds.y + 108), w, 18), `Best ${heldWords(best.held)} · ${best.felled} felled`, t.muted, 13, false, Align.Center);
     // Begin again is the way on; the title is the way out, since Settings stands hidden behind the sheet.
     const tall = touch ? 44 : 34,

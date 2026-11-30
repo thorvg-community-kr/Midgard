@@ -7,15 +7,19 @@ import { giveRoadShovel } from './equipment';
 import { earlierSettlement, roads, setOpen } from './building-sets';
 import { isOdin, odinOf } from './odin-identity';
 import { refillMana } from './odin-mana';
+import { bank } from './battle-state';
+import { experiment } from './experiments';
 import type { Person } from './person';
 import type { TownState } from './town-state';
 
 /** The same level, notice, mana and presentation for a building, a kill or a purification. */
 export function gainExperience(town: TownState, person: Person, points: number, includeDowned = false): void {
+  // With the rounds on, what Odin learns in the day's battle is banked and paid when the day is held (`battle-state.ts`).
+  if (isOdin(person) && bank(town, points)) return;
   if (!person.gainExperience(points, includeDowned)) return;
   town.notify(person.name + ' reached level ' + person.level + '!');
   town.emit(CombatCue.LevelUp, person.position, { person: person.id, amount: person.level });
-  if (isOdin(person)) refillMana(town);
+  if (isOdin(person) && !experiment('rounds')) refillMana(town);
 }
 
 /** This is also the existing first-road entry in the Log. It survives removal or reshaping of the road. */

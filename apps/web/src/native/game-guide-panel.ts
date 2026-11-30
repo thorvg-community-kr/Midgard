@@ -1,7 +1,7 @@
 import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 // The guide on screen: one card at a time, standing over Odin's head wherever he is, and the Log of everything that
 // has happened so far.
-import { tallyRoom, tallyShown } from './run-tally';
+import { roundsRoom, tallyRoom, tallyShown } from './run-tally';
 import { localeRevision, translate } from '../../../../packages/localization/src/index';
 import { windowBackdrop } from './hud-window';
 import { Align, ButtonStyle, EventType, Rect, board, button, frame, groove, tag } from '../../../../packages/native-ui/src';
@@ -59,7 +59,7 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
   if (!feet) return null;
   const body = odinBody(app, feet),
     // Under the top bar and the run's tally beneath the clock.
-    top = topBarInset + topBarSize(app.touchMode) + 8 + (tallyShown(app.town) ? tallyRoom : 0),
+    top = topBarInset + topBarSize(app.touchMode) + 8 + (tallyShown(app.town) ? tallyRoom + roundsRoom(app.touchMode) : 0),
     // Hidden, nothing of the arc stands; on touch the arc is the drawer, and the card keeps above its handle too.
     arc = app.arcOpen ? lastArc(app) : null,
     floor = app.touchMode ? Math.min(height, drawerTop(app)) : height,

@@ -1,6 +1,7 @@
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
 import { stepBand } from './odin-band';
+import { tidyPlaces } from './night-roles';
 // Fixed-step activity execution. Resident priorities are selected by unit-scheduler.
 import { PeopleTown } from './town-people';
 import { Person, Activity, Race, TreeWorkKind } from './person';
@@ -151,6 +152,7 @@ export function tick(this: TickTown, dt: number): void {
   tidyModes(this as Town);
   tidyHomeLeash(this as Town);
   stepBand(this as Town);
+  tidyPlaces(this as Town);
   tickProbe.lap?.('band');
   // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
   const abroad: Point[] = [];

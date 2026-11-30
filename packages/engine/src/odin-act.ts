@@ -10,6 +10,7 @@ import { bandAttack } from './odin-band';
 import { odinOf } from './odin-identity';
 import { noteOdinInput } from './odin-on-his-own';
 import { type Person } from './person';
+import { battleNote, inBattle } from './battle-state';
 import { beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
 import { openTypes, unitTypeName } from './odin-perks';
 import { toggledType } from './unit-types';
@@ -73,7 +74,9 @@ function treeAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
   if (!map.revealed(at) || !inBounds(town, at)) return null;
   // While there is room a tree is given life; with none it is felled for wood, and the prompt says why.
   if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: giveLifeWord(town) };
-  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : noManaNote;
+  // With the rounds on Odin does no work: a tree he cannot give life is left to the workers.
+  if (experiment('rounds')) return null;
+  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : inBattle(town) ? battleNote : noManaNote;
   return canHarvest(odin, harvestProduct(map, x, y, false))
     ? { kind: 'fell', id: cell, at, word: 'Fell', ...(treeBornGame(town) ? { note } : {}) }
     : null;
@@ -88,7 +91,7 @@ export function giveLifeWord(town: TownState): string {
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;
   if (!map.inside(x, y) || !mining.deposit(map, x, y)) return null;
-  if (!inBounds(town, point(x + 0.5, y + 0.5))) return null;
+  if (!inBounds(town, point(x + 0.5, y + 0.5)) || experiment('rounds')) return null;
   const at = mining.position(x, y),
     product = harvestProduct(map, x, y, true);
   return map.revealed(at) && canHarvest(odin, product, cellOf(town, x, y) === map.basaltCell)
@@ -109,11 +112,13 @@ function candidates(town: Town, odin: Person, kind: ActKind, around = odin.posit
         .filter((act) => !dungeonAttackProblem(town, act.id));
     case 'build':
     case 'open':
+      // With the rounds on Odin hammers no site: the workers build.
+      if (kind === 'build' && experiment('rounds')) return [];
       return town.placed
         .filter((b) => isPlayerBuilding(b) && unfinished(b) === (kind === 'build'))
         .map((b) => ({ ...buildingAct(b), at: point(from.x, from.y + gapTo(b, from)) }));
     case 'dig':
-      if (!roadShovel(odin)) return [];
+      if (!roadShovel(odin) || experiment('rounds')) return [];
       return town.network
         .roads()
         .filter((road) => road.faction === odin.faction && (road.built < 1 || road.paving >= 0 || road.wear > 0))

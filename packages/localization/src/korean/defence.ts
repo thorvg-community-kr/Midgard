@@ -23,4 +23,15 @@ export const defencePhrases: Phrases = {
   'New best': '새 최고 기록',
   'Best {0} · {1} felled': '최고 기록 {0} · 쓰러뜨린 적 {1}',
   'Best {0}': '최고 {0}',
+  // The rounds' experiment: battle by day, rest by night.
+  'Day {0} · Held {1} · {2} felled': '{0}일째 · 버틴 시간 {1} · 쓰러뜨린 적 {2}',
+  'Day breaks. For Valhalla.': '날이 밝습니다. 발할라를 위하여.',
+  '{0} left': '남은 적 {0}',
+  'Day {0} held': '{0}일째를 지켜 냈습니다',
+  'Dawn in {0} s · Call the dawn (N)': '새벽까지 {0}초 · 새벽 부르기 (N)',
+  'Dawn in {0} s · Call the dawn': '새벽까지 {0}초 · 새벽 부르기',
+  'Day {0} · Held {1}': '{0}일째 · 버틴 시간 {1}',
+  'Best day {0} · {1}': '최고 기록 {0}일째 · {1}',
+  'Not during battle': '전투 중에는 할 수 없습니다',
+  'Needs four of a kind': '같은 종류 넷이 필요합니다',
 };

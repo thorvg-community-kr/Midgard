@@ -1,5 +1,8 @@
 // The band: those who follow Odin and fight what comes near; posted, they hold where he stood.
 // In a game with tree children the band is a share of them, kept by itself. In a game of residents it is rallied.
+import { placedAt } from './night-roles';
+import { inBattle } from './battle-state';
+import { experiment } from './experiments';
 import { Activity, Calling, type Person } from './person';
 import { canControl } from './faction';
 import { distance, point, type Point } from './geometry';
@@ -125,7 +128,7 @@ function told(town: Town, joined: readonly Person[], left: readonly Person[]): v
 }
 /** The tree children who can be shared out: alive, on their feet and at home in this world. */
 function sharePool(town: Town): Person[] {
-  return town.folk.filter((p) => isSprout(p) && canControl(p, town.controlFaction));
+  return town.folk.filter((p) => isSprout(p) && canControl(p, town.controlFaction) && !placedAt(town, p.id));
 }
 /**
  * How many of `pool` tree children follow at a share: counted down, so the first ones Odin makes all work and a
@@ -156,7 +159,9 @@ function keepShare(town: Town, odin: Person): void {
   if (!band.shared || odin.downedAt >= 0) return;
   const within = pool.filter((p) => band.has(p.id)),
     free = pool.filter((p) => !band.has(p.id)),
-    want = shareCount(band.share, pool.length),
+    // With the rounds on (`raid-rounds.ts`) the band follows Odin in the day's battle and goes home to rest at night
+    // with the others; a unit in a slot of the formation is never drafted (`sharePool`).
+    want = experiment('rounds') && !inBattle(town) ? 0 : shareCount(band.share, pool.length),
     gap = (p: Person) => distance(p.position, odin.position),
     drafted: Person[] = [],
     freed: Person[] = [];

@@ -11,6 +11,7 @@ export const experimentNames: readonly (readonly [string, string])[] = [
   ['walls', 'Walls'],
   ['bosses', 'Bosses'],
   ['odinSkills', "Odin's skills"],
+  ['rounds', 'Battle by day, rest by night'],
 ];
 function stored(): Experiments {
   try {

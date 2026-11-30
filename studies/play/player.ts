@@ -66,6 +66,9 @@ export interface Play {
 export interface PlayExtra {
   prefer?: readonly string[];
   defence?: () => Generator<void>;
+  /** When it answers a spot, where the player stands to hold the day (`studies/rounds`): he goes there instead of
+   * keeping to the home. */
+  formAt?: () => Point | null;
 }
 export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'dispatchWork'>, lazy = false, extra: PlayExtra = {}): Play {
   const log: string[] = [];
@@ -254,6 +257,12 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         yield* walk(fire.center, 1.5, 40);
         const until = town.time + 30;
         while (town.time < until && odin.health < 0.9 && odin.downedAt < 0) yield;
+        continue;
+      }
+      const neck = extra.formAt?.();
+      if (neck) {
+        if (distance(odin.position, neck) > 2) yield* walk(neck, 1.5, 40);
+        else yield* idle(1);
         continue;
       }
       yield* moreRoom();

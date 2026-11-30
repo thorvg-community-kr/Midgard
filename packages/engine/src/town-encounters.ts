@@ -14,6 +14,7 @@ import { eliteSlot, sendElite } from './elite-groups';
 import { chillPace } from './masteries';
 import { bossSlot, bossStep, isBoss, sendBoss } from './boss-raids';
 import { experiment } from './experiments';
+import { stepRounds } from './raid-rounds';
 import { heldFast } from './odin-skill-rows';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
@@ -94,6 +95,8 @@ function sendStream(town: EncounterTown): void {
   }
   const places = streamPlaces(town);
   if (!places.length) return;
+  // The experiment of rounds: a day's horde, then a night; its bosses come on its boss days (`raid-rounds.ts`).
+  if (experiment('rounds')) return stepRounds(town as unknown as CombatTown, places[0]);
   // An elite group that is due goes first, through the ways in by turn.
   const elite = eliteSlot(gameMinutes(town));
   const last = elite >= 0 && lastStand(town as unknown as CombatTown);

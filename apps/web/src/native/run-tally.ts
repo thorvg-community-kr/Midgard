@@ -2,7 +2,11 @@
 // played, and on the sheet that ends it. The user wrote on 2026-11-30, "It is simply a game of holding off all the
 // numbers that come, for as long as you can: how far can you hold, without limit." Both numbers are saved facts:
 // the game's clock and the chronicle's count.
-import { Align, Rect, meter } from '../../../../packages/native-ui/src';
+import { Align, ButtonStyle, Rect, button, meter } from '../../../../packages/native-ui/src';
+import { callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
+import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
+import { withKey } from './key-words';
+import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { bossAfield, bossName } from '../../../../packages/engine/src/boss-raids';
 import { experiment } from '../../../../packages/engine/src/experiments';
 import { TownState } from '../../../../packages/engine/src/town-state';
@@ -30,6 +34,8 @@ export const tallyShown = (town: GameHudApp['town']): boolean =>
   treeBornGame(town) && !town.combatField && !town.isTitleAutoplay() && sagaState(town) !== Saga.Fallen;
 /** The room the tally takes under the top bar, for what must keep clear of it (a guide card over Odin's head). */
 export const tallyRoom = 32;
+/** With the rounds on the line under the tally is a button a finger's height on touch: more room. */
+export const roundsRoom = (touch = false): number => (experiment('rounds') ? (touch ? 40 : 26) : 0);
 /**
  * The felled count is the score, so its rising is felt: the line swells a little as the count climbs (once a beat,
  * however many fall in it) and more, in the accent ink, each time it passes a hundred. With reduced motion only the
@@ -74,7 +80,16 @@ export function runTally(app: GameHudApp, width: number): void {
     wide = Math.max(clock.w, 220),
     // It swells about its own middle, so nothing beside it moves.
     words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
-  edgedText(c, words, `Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
+  const rounds = shownRounds(town),
+    head = rounds && rounds.round > 0 ? `Day ${rounds.round} · ` : '';
+  edgedText(c, words, `${head}Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
+  // With the rounds on the line under it is the day's (`roundLine`) in place of the best, and the boss bar goes below.
+  if (rounds) {
+    roundLine(app, rounds, new Rect(words.x, clock.y + clock.h + 21, wide, 13));
+    bossBar(app, clock.x + clock.w / 2, clock.y + clock.h + 21 + roundsRoom(app.touchMode));
+    c.requestAnimationFrame();
+    return;
+  }
   // The best kept in this browser, small under it; once this run has held longer, "New best" in the accent ink.
   const best = bestRun();
   if (best) {
@@ -92,4 +107,41 @@ export function bossBar(app: GameHudApp, middle: number, top: number): void {
   const c = app.context, w = 150, share = boss.health / Math.max(1e-6, boss.vigor);
   edgedText(c, new Rect(Math.round(middle - 110), top, 220, 14), bossName(app.town, boss), 11, true, Align.Center);
   meter(c, new Rect(Math.round(middle - w / 2), top + 16, w, 6), share, app.theme.danger);
+}
+/** The rounds of the experiment `rounds`, while it is on and the stream has begun. */
+export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => (experiment('rounds') ? roundOutlook(town) : undefined);
+/** The last round whose clearing was heard, by town. */
+const heard = new WeakMap<object, number>();
+/** Seconds "Day breaks" and "Day 7 held" stand under the tally. */
+export const clearedShown = 2.5;
+/**
+ * Under the tally with the rounds on (`raid-rounds.ts`): as the day breaks, "Day breaks. For Valhalla." in the accent
+ * ink; in the day's battle how many of it are left; when it is held, "Day 7 held", swelling once; then through the
+ * night the countdown to dawn on a small button that calls the dawn now (N), a finger's height on touch.
+ */
+function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
+  const c = app.context, t = app.theme,
+    moment = (words: string, since: number) => {
+      const swell = t.reducedMotion ? 0 : Math.sin(Math.PI * Math.min(1, since / 0.6)) * 3;
+      edgedText(c, new Rect(line.x - 40, line.y - swell / 2, line.w + 80, 18 + swell), words, 15 + swell, true, Align.Center, t.inkAccent);
+    };
+  if (rounds.phase === 'round') {
+    if (rounds.begun < clearedShown) moment('Day breaks. For Valhalla.', rounds.begun);
+    else edgedText(c, line, `${rounds.left} left`, 11, false, Align.Center);
+    return;
+  }
+  if (rounds.round > 0 && rounds.cleared < clearedShown) {
+    if (heard.get(app.town) !== rounds.round) {
+      heard.set(app.town, rounds.round);
+      app.cues.push(new Sound(Cue.Growth, 0.8));
+    }
+    moment(`Day ${rounds.round} held`, rounds.cleared);
+    return;
+  }
+  const touch = app.touchMode,
+    words = withKey(app, `Dawn in ${Math.ceil(rounds.wait)} s · Call the dawn`, 'N'),
+    w = Math.max(line.w, Math.ceil(c.textWidth(words, 14, false)) + 32),
+    h = touch ? 36 : 22;
+  button(c, 'round-call', new Rect(Math.round(line.x + (line.w - w) / 2), line.y - 2, w, h), words,
+    () => callRound(app.town as unknown as CombatTown), ButtonStyle.Default);
 }

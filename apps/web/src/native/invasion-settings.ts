@@ -15,7 +15,7 @@ function storedDials(): Partial<InvasionDials> {
     const kept: Partial<InvasionDials> = {},
       value = saved as Record<string, unknown>;
     for (const key of ['stream', 'brutes', 'ranged', 'elites'] as const) if (typeof value[key] === 'boolean') kept[key] = value[key];
-    for (const key of ['gap', 'quiet', 'size', 'thicken', 'growth', 'pace', 'harden'] as const)
+    for (const key of ['gap', 'quiet', 'size', 'thicken', 'growth', 'pace', 'harden', 'roundBreather', 'roundSpan', 'roundGrowth'] as const)
       if (typeof value[key] === 'number' && Number.isFinite(value[key]) && value[key] >= 0) kept[key] = value[key];
     return kept;
   } catch {
@@ -54,6 +54,9 @@ export const invasionSteps = {
   thicken: [0, 0.5, 1, 1.5, 2, 3, 4, 6],
   pace: [0, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2],
   harden: [0, 0.02, 0.03, 0.05, 0.08, 0.1, 0.12, 0.15, 0.2],
+  roundBreather: [5, 10, 15, 20, 25, 30, 45, 60],
+  roundSpan: [20, 30, 45, 60, 75, 90, 120],
+  roundGrowth: [0, 0.02, 0.05, 0.1, 0.15, 0.2],
 } as const;
 /** The step `by` places from `value` in `steps` (ascending, `undefined` first); a value off the steps moves to its neighbour. */
 export function stepped<T extends number | undefined>(steps: readonly T[], value: T, by: number): T {

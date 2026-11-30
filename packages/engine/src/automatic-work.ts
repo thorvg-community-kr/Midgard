@@ -1,3 +1,5 @@
+import { experiment } from './experiments';
+import { isFighterType } from './unit-types';
 import type { Town } from './town';
 import { Activity, Role, type Person } from './person';
 import { distance } from './geometry';
@@ -61,6 +63,8 @@ export function startAutomaticConstruction(town: Town, person: Person): boolean 
  */
 export function automaticConstructionAllowed(town: Town, person: Person, work: Activity, id: number): boolean {
     if (work === Activity.Roadwork && !digsRoads(person)) return false;
+    // With the rounds on, the fighting kinds never build (`night-roles.ts`).
+    if (experiment('rounds') && isFighterType(person)) return false;
     const site = work === Activity.Roadwork ? town.roads().road(id) : town.building(id);
     if (!site || site.faction !== person.faction)
         return false;

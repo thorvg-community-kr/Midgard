@@ -161,6 +161,8 @@ export const hasPerk = (town: TownState, id: string): boolean => town.told.inclu
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;
+  // With the rounds on mana is spent on nothing: its rows are not offered.
+  if (experiment('rounds') && row.id.startsWith('mana:')) return false;
   if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
   if (row.mastery && perkCount(town, row.mastery) < masteryRules.after) return false;
   return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id)) &&

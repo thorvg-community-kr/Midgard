@@ -167,6 +167,11 @@ export interface InvasionDials {
   harden: number;
   /** Elite groups with a champion set out every `eliteEvery` minutes. */
   elites: boolean;
+  /** With the experiment `rounds` (`raid-rounds.ts`): seconds of the breather between two rounds, the seconds of the
+   * stream's flow a round brings, and how much larger each round is than the one before, compounded. */
+  roundBreather: number;
+  roundSpan: number;
+  roundGrowth: number;
 }
 export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   stream: true,
@@ -180,6 +185,9 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   ranged: true,
   harden: siegeRaids.harden,
   elites: true,
+  roundBreather: 25,
+  roundSpan: 75,
+  roundGrowth: 0,
 });
 let dials: Readonly<InvasionDials> = invasionDefaults;
 export const invasionDials = (): Readonly<InvasionDials> => dials;

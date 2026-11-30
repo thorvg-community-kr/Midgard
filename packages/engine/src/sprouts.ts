@@ -7,6 +7,7 @@ import { Activity, Person, Race, Role, TreeWorkKind } from './person';
 import { landRenewal } from './purified-land';
 import { groveLife } from './shore-life';
 import { enoughMana, spendGiveLife } from './odin-mana';
+import { inBattle } from './battle-state';
 import { ownReach, ownStand } from './odin-on-his-own';
 import { openTypes, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
 import { experiment } from './experiments';
@@ -186,7 +187,7 @@ export function givingLife(town: TownState): GivingLife | null {
 }
 /** Whether Act on this cell's tree would give it life now: a tree stands there, there is room and Odin has the mana. */
 export function canGiveLife(town: TownState, cell: number): boolean {
-  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0 && enoughMana(town);
+  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0 && enoughMana(town) && !inBattle(town);
 }
 /** How near Odin holds his spear to a tree: on his own, from wherever he stands within Act's reach (`ownStand`). */
 const giveReach = (town: TownState, odin: Person): number =>

@@ -3,6 +3,7 @@
 // "And make mana increase over time, and as an upgrade add something like mana +1 per second" ("per second, not per hour").
 // Saved as what he has spent in his own `purse`, which nothing else of his reads (Odin is paid no wages): 0 is full,
 // so a new game and a converted save begin full, and a larger maximum fills what it adds.
+import { experiment } from './experiments';
 import { odinDials } from './odin-dials';
 import { odinOf } from './odin-identity';
 import { perkCount } from './odin-perks';
@@ -24,7 +25,8 @@ export const manaRules = {
   secondPerk: 1,
 };
 /** The numbers in play: the settings' dials over `manaRules`. */
-export const giveLifeCost = (): number => odinDials().giveLife ?? manaRules.giveLife;
+// With the rounds on Give life is free (`battle-state.ts`): room, trees and the night's time limit it.
+export const giveLifeCost = (): number => (experiment('rounds') ? 0 : odinDials().giveLife ?? manaRules.giveLife);
 export const manaPerKill = (): number => odinDials().perKill ?? manaRules.perKill;
 export const manaMost = (town: TownState): number =>
   (odinDials().most ?? manaRules.most) + manaRules.mostPerk * perkCount(town, 'mana:most');
@@ -70,6 +72,8 @@ export function refillMana(town: TownState): void {
 }
 /** An enemy has fallen to Odin or near him: a little comes back. */
 export function manaFromKill(town: TownState): void {
+  // With the rounds on mana comes back only with time.
+  if (experiment('rounds')) return;
   const odin = odinOf(town);
   if (odin) set(town, odin, odinMana(town) + manaPerKill() + manaRules.killPerk * perkCount(town, 'mana:kill'));
 }

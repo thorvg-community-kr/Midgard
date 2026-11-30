@@ -1,5 +1,6 @@
 // Odin's choices on screen: the row of unit types to give life as, the three cards of a level gained, and the bar of
 // his mana beside him. The engine's rules are `odin-perks.ts`, `unit-types.ts` and `odin-mana.ts`.
+import { experiment } from '../../../../packages/engine/src/experiments';
 import type { Shape } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, EventType, Rect, board, button, tag } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
@@ -614,7 +615,8 @@ const tone = (rgb: readonly number[], a = 255) => ({ r: rgb[0], g: rgb[1], b: rg
 export function manaBar(app: GameCommandApp, town: Town): void {
   const change = lastManaChange(town),
     odin = odinOf(town);
-  if (!change || !odin) return;
+  // With the rounds on mana is spent on nothing, so its bar is not shown.
+  if (!change || !odin || experiment('rounds')) return;
   const age = town.time - change.at;
   if (age < 0 || age > manaBarRules.stands + manaBarRules.fades) return;
   const fade = age <= manaBarRules.stands ? 1 : 1 - (age - manaBarRules.stands) / manaBarRules.fades,

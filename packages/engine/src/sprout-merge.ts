@@ -4,6 +4,8 @@
 // together, all at rest from any blow or stroke and none bringing a site its material, become one of the next tier:
 // the three are drawn into the one standing most in their middle. A tier is kept in `Person.level`, which a tree child
 // never used, so nothing new is saved and an older save loads as the first tier.
+import { inBattle } from './battle-state';
+import { slotOf } from './night-roles';
 import { experiment } from './experiments';
 import { distance, type Point } from './geometry';
 import { putDown, releaseClaim } from './ground-loads';
@@ -54,7 +56,8 @@ function ready(town: Town, p: Person): boolean {
 }
 /** Once a tick: every second, merges every four of a kind and tier that stand tight together. */
 export function stepMerges(town: Town): void {
-  if (!experiment('merge') || town.combatField || town.titleShowcase || !odinOf(town)) return;
+  // With the rounds on the merge is by hand, as part of placing (`mergeByHand`).
+  if (!experiment('merge') || experiment('rounds') || town.combatField || town.titleShowcase || !odinOf(town)) return;
   const due = lookAt.get(town) ?? town.time;
   if (town.time < due) return;
   lookAt.set(town, town.time + mergeRules.every);
@@ -112,4 +115,32 @@ function mergeFour(town: Town, four: Person[], _type: UnitType): Merge {
   keeper.health = 1;
   settleUnitStats(town, keeper);
   return { at: town.time, keeper: keeper.id, tier: keeper.level, absorbed: rest.map((p) => ({ id: p.id, from: { ...p.position } })) };
+}
+/**
+ * The merge by hand, with the rounds on (the user, 2026-12-01: "Let's make the merge manual too, done when placing."):
+ * a tree child dragged onto another of its kind and tier merges with it and the two nearest others of that kind and
+ * tier, the unplaced first, in the available time (`battle-state.ts`). The merged unit is the one dragged onto, where it
+ * stands, keeping its slot; the others' slots stand empty for their kind. 'merged', or why not.
+ */
+export type HandMerge = 'merged' | 'needs four' | 'not now' | 'not alike';
+export function mergeByHand(town: Town, dragged: number, onto: number): HandMerge {
+  const a = town.person(dragged), b = town.person(onto);
+  if (!a || !b || a === b || !experiment('merge') || !ready(town, a) || !ready(town, b)) return 'not alike';
+  if (inBattle(town)) return 'not now';
+  const key = (p: Person) => `${unitTypeOf(p)}:${sproutTier(p)}`;
+  if (key(a) !== key(b)) return 'not alike';
+  const others = mergePartners(town, b).filter((p) => p !== a).slice(0, 2);
+  if (others.length < 2) return 'needs four';
+  const merge = mergeFour(town, [b, a, ...others], unitTypeOf(b));
+  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
+  kept.push(merge);
+  merges.set(town, kept);
+  return 'merged';
+}
+/** Who could merge with `p` by hand: its kind and tier, ready, the unplaced first, then the nearest. */
+export function mergePartners(town: Town, p: Person): Person[] {
+  const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
+  return town.folk
+    .filter((q) => q !== p && ready(town, q) && `${unitTypeOf(q)}:${sproutTier(q)}` === key)
+    .sort((x, y) => Number(!!slotOf(town, x.id)) - Number(!!slotOf(town, y.id)) || distance(x.position, p.position) - distance(y.position, p.position) || x.id - y.id);
 }

@@ -78,9 +78,11 @@ export const bossAfield = (town: TownState): Monster | undefined => town.beasts.
 
 /** The last boss sent, by town; not saved, so a load sends none that was due before it. */
 const sent = new WeakMap<TownState, number>();
-/** Sends the boss that is due, once, through the way in of `gate`. True when one set out. */
-export function sendBoss(town: CombatTown, gate: number): boolean {
-  const minutes = gameMinutes(town), slot = bossSlot(minutes);
+/** Sends the boss that is due, once, through the way in of `gate`. True when one set out. With the rounds on
+ * (`raid-rounds.ts`) `daySlot` is the boss of a boss day, in place of the clock's. */
+export function sendBoss(town: CombatTown, gate: number, daySlot?: number): boolean {
+  const minutes = gameMinutes(town), slot = daySlot ?? bossSlot(minutes);
+  if (daySlot !== undefined && !sent.has(town)) sent.set(town, slot - 1);
   if (!sent.has(town)) {
     const fresh = minutes - bossRules.from - slot * bossRules.every < 0.25;
     sent.set(town, fresh ? slot - 1 : slot);

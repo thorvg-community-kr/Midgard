@@ -1,5 +1,5 @@
 // Translated from src/game/scene_application.cpp in the pinned native reference.
-import { heldWords, tallyRoom } from './run-tally';
+import { heldWords, roundsRoom, tallyRoom } from './run-tally';
 import { bestRun } from './best-run';
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
@@ -432,7 +432,7 @@ export class SceneApplication implements Application {
         else if (this.message && this.current === 'Game' && seconds < this.messageUntil) {
           const w = Math.min(300, f(width - 32)),
             // Under the top bar and the run's tally beneath the clock.
-            toast = new Rect(f(f(width - w) / 2), 58 + tallyRoom, w, 30);
+            toast = new Rect(f(f(width - w) / 2), 58 + tallyRoom + roundsRoom(), w, 30);
           tag(this.overlay, toast, { cut: 5, lip: 3 });
           this.overlay.text(toast.inset(4), this.message, theme.ink, 12, true, Align.Center);
           this.overlay.requestFrameAt(this.messageUntil);
@@ -1238,6 +1238,15 @@ export class SceneApplication implements Application {
         pair(row, 'mix/', ['Brutes', 'Spitters'], (index) => (index === 0 ? dials.brutes : dials.ranged),
           (index) => changed(index === 0 ? { brutes: !dials.brutes } : { ranged: !dials.ranged }));
       },
+      // The experiment of rounds (`raid-rounds.ts`): its breather, its size and its growth, shown only while it is on.
+      ...(experimentOn('rounds') ? [
+        stepper('round-breather', 'Night', invasionSteps.roundBreather, dials.roundBreather, `${dials.roundBreather} s`,
+          (roundBreather) => changed({ roundBreather })),
+        stepper('round-span', 'Each day brings', invasionSteps.roundSpan, dials.roundSpan, `${dials.roundSpan} s of the stream`,
+          (roundSpan) => changed({ roundSpan })),
+        stepper('round-growth', 'Growth each day', invasionSteps.roundGrowth, dials.roundGrowth,
+          `+${Math.round(dials.roundGrowth * 100)}% each day`, (roundGrowth) => changed({ roundGrowth })),
+      ] : []),
       (row) => {
         const wide = (row.w - 8) / 2;
         button(this.overlay, 'settings/invasion/send', new Rect(row.x, row.y, wide, row.h), 'Send a group now', () => {

@@ -51,4 +51,11 @@ export const settingsPhrases: Phrases = {
   'Merge fours': '넷을 하나로 합치기',
   'Random births': '무작위로 태어나기',
   'Mash to work': '연타로 일하기',
+  'Battle by day, rest by night': '낮에는 싸우고 밤에는 쉬기',
+  Night: '밤',
+  '{0} s': '{0}초',
+  'Each day brings': '하루에 오는 적',
+  '{0} s of the stream': '침공 {0}초 분량',
+  'Growth each day': '하루마다 성장',
+  '+{0}% each day': '하루마다 +{0}%',
 };

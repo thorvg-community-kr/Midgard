@@ -8,6 +8,8 @@
 // Nothing is saved; a load starts with none. Positions and pieces are `hash01` of the world's seed and the kill.
 import { distance, project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
+import { experiment } from '../../engine/src/experiments';
+import { roundOutlook } from '../../engine/src/raid-rounds';
 import { odinOf } from '../../engine/src/odin-identity';
 import type { Town } from '../../engine/src/town';
 import { odinHeight } from './odin-figure';
@@ -49,6 +51,13 @@ export const remainsRules = {
   into: 0.55,
   /** How far the pieces lie from where it fell, in pixels at zoom 1. */
   spread: 7,
+  /** With the rounds on (`raid-rounds.ts`; the user, 2026-12-01: "let the corpses stay for the round, and when the round
+   * ends they are absorbed into Odin all at once"): remains lie the whole day, at most `roundCap` (the oldest sink past
+   * it; each recipe's own cap keeps what is drawn cheap), one shard a kill, and when the day is held they are all drawn
+   * into Odin nearest first within `absorb` seconds, never more than `stream` apart. */
+  roundCap: 400,
+  roundLie: 600,
+  absorb: 1.6,
 };
 interface Piece {
   recipe: 'remains-patch' | 'remains-shard';
@@ -57,6 +66,8 @@ interface Piece {
   seed: number;
 }
 interface Remains {
+  /** With the rounds on, when it is drawn in at the day's end. */
+  pullAt?: number;
   at: number;
   foot: Point;
   pieces: Piece[];
@@ -68,11 +79,13 @@ interface RemainsState {
   /** When the next remains may be drawn in, and each striker's last kill for the one-blow rule. */
   next: number;
   blows: Map<number, number>;
+  /** With the rounds on, the last day whose remains were drawn in. */
+  absorbed: number;
 }
 const states = new WeakMap<WorldRendererState, RemainsState>();
 function stateOf(s: WorldRendererState, town: Town): RemainsState {
   let state = states.get(s);
-  if (!state || state.town !== town) states.set(s, (state = { town, lying: [], next: 0, blows: new Map() }));
+  if (!state || state.town !== town) states.set(s, (state = { town, lying: [], next: 0, blows: new Map(), absorbed: 0 }));
   return state;
 }
 /** Remains lying now, for measurements and tests. */
@@ -91,7 +104,8 @@ export function leaveRemains(s: WorldRendererState, town: Town, foot: Point, kil
     if (state.blows.size > 256) state.blows.clear();
     state.blows.set(killer, when);
   }
-  const shards = guardian ? remainsRules.guardian : sameBlow ? remainsRules.blowShards : crowded ? remainsRules.crowdShards : remainsRules.shards,
+  const rounds = experiment('rounds'),
+    shards = guardian ? remainsRules.guardian : sameBlow || rounds ? remainsRules.blowShards : crowded ? remainsRules.crowdShards : remainsRules.shards,
     scale = guardian ? 2.4 : 1,
     world = town.map().seed(),
     pieces: Piece[] = [{ recipe: 'remains-patch', dx: 0, dy: 0, seed: (seed * 8) >>> 0 }];
@@ -101,7 +115,7 @@ export function leaveRemains(s: WorldRendererState, town: Town, foot: Point, kil
     pieces.push({ recipe: 'remains-shard', dx: Math.cos(a) * r, dy: Math.sin(a) * r * 0.5, seed: (seed * 8 + 1 + k) >>> 0 });
   }
   // With reduced motion nothing flies: the remains lie a while where it fell and shrink away.
-  const lie = s.reducedMotion ? remainsRules.lie : remainsRules.most,
+  const lie = rounds ? remainsRules.roundLie : s.reducedMotion ? remainsRules.lie : remainsRules.most,
     landed = when + remainsRules.fall;
   let made = 0;
   for (const p of pieces) {
@@ -126,7 +140,7 @@ export function leaveRemains(s: WorldRendererState, town: Town, foot: Point, kil
     });
   }
   // Nothing was born (out of view): nothing lies to be drawn in.
-  if (!made || s.reducedMotion) return;
+  if (!made || (s.reducedMotion && !rounds)) return;
   state.lying.push({ at: when, foot: { ...foot }, pieces, scale });
 }
 
@@ -137,6 +151,7 @@ export function updateRemains(s: WorldRendererState, town: Town): void {
   const now = town.clock(),
     odin = odinOf(town),
     rules = remainsRules;
+  if (experiment('rounds')) return absorbAtDayEnd(s, town, state, now);
   // Past the cap the oldest goes first: drawn in at once when it can be, else simply gone.
   const cap = s.view.zoom < particleBudget.wide && s.beasts.size > rules.crowd ? rules.crowdCap : rules.cap;
   while (state.lying.length > cap) {
@@ -193,4 +208,32 @@ function pull(s: WorldRendererState, town: Town, r: Remains, now: number): boole
 function sink(s: WorldRendererState, town: Town, r: Remains): void {
   const system = particlesOf(s, town);
   for (const p of r.pieces) system.endSeed(p.seed);
+}
+/** With the rounds on: remains lie through the day and are drawn into Odin all at once when it is held. */
+function absorbAtDayEnd(s: WorldRendererState, town: Town, state: RemainsState, now: number): void {
+  while (state.lying.length > remainsRules.roundCap) sink(s, town, state.lying.shift()!);
+  const day = roundOutlook(town), odin = odinOf(town);
+  if (!day || day.phase !== 'breather' || day.round <= 0) return;
+  if (state.absorbed !== day.round) {
+    state.absorbed = day.round;
+    // With reduced motion nothing flies: the remains simply go.
+    if (s.reducedMotion || !odin) {
+      for (const r of state.lying) sink(s, town, r);
+      state.lying.length = 0;
+      return;
+    }
+    const order = [...state.lying].sort((a, b) => distance(a.foot, odin.position) - distance(b.foot, odin.position)),
+      gap = Math.min(remainsRules.stream, remainsRules.absorb / Math.max(1, order.length));
+    // Nearest first and quickening: each next one a little sooner after the last.
+    order.forEach((r, i) => { r.pullAt = now + gap * i * (1 - (0.4 * i) / Math.max(1, order.length)); });
+  }
+  let kept = 0;
+  for (const r of state.lying) {
+    if (r.pullAt !== undefined && now >= r.pullAt) {
+      if (!pull(s, town, r, now)) sink(s, town, r);
+      continue;
+    }
+    state.lying[kept++] = r;
+  }
+  state.lying.length = kept;
 }

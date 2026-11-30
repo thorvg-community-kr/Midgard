@@ -100,7 +100,7 @@ function restingSpot(town: Town, place: Building, p: Person): Point {
   return town.grid.nearestWalkable(add(place.door(), rotated(point(0.6, 0), turn)));
 }
 /** Drops whatever it was about, keeping what it carries, so that it can walk off to recover. */
-function free(town: Town, p: Person): void {
+export function free(town: Town, p: Person): void {
   clearAutomaticConstruction(p);
   releaseClaim(town, p);
   p.task = Activity.Idle;
