@@ -37,7 +37,12 @@ export function footBlockedBy(at: Point, wall: Footprint): boolean {
     y = at.y - wall.center.y;
   const broad = wall.half * Math.SQRT2 + Math.max(footBounds.halfX, footBounds.halfY);
   if (Math.abs(x) > broad || Math.abs(y) > broad) return false;
-  return wallAxes(wall).every(([nx, ny, radius]) => Math.abs(x * nx + y * ny) < radius - footBounds.epsilon);
+  const axes = wallAxes(wall);
+  for (let i = 0; i < axes.length; ++i) {
+    const axis = axes[i];
+    if (!(Math.abs(x * axis[0] + y * axis[1]) < axis[2] - footBounds.epsilon)) return false;
+  }
+  return true;
 }
 
 /** Sweep the foot box, rather than just its center, without rasterizing a whole tile. */
@@ -57,19 +62,22 @@ export function footSegmentBlockedBy(a: Point, b: Point, wall: Footprint): boole
     return false;
   let enter = 0,
     leave = 1;
-  for (const [nx, ny, extent] of wallAxes(wall)) {
-    const radius = extent - footBounds.epsilon,
+  const axes = wallAxes(wall);
+  for (let i = 0; i < axes.length; ++i) {
+    const axis = axes[i],
+      nx = axis[0],
+      ny = axis[1],
+      radius = axis[2] - footBounds.epsilon,
       origin = x * nx + y * ny,
       delta = dx * nx + dy * ny;
     if (Math.abs(delta) < 1e-12) {
       if (Math.abs(origin) >= radius) return false;
       continue;
     }
-    let first = (-radius - origin) / delta,
-      last = (radius - origin) / delta;
-    if (first > last) [first, last] = [last, first];
-    enter = Math.max(enter, first);
-    leave = Math.min(leave, last);
+    const one = (-radius - origin) / delta,
+      other = (radius - origin) / delta;
+    enter = Math.max(enter, one > other ? other : one);
+    leave = Math.min(leave, one > other ? one : other);
     if (enter > leave) return false;
   }
   return enter <= leave;

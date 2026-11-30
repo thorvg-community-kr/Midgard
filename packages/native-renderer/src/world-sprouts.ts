@@ -199,6 +199,14 @@ const ease = 0.14;
 const sitEase = { down: 0.32, up: 0.22 };
 const nextPose = newPose(),
   moment = newPose();
+/**
+ * A breath's share `phase` of a cycle `seconds` long, on the drawings of the review cadence (`sproutFrameRate`): a
+ * figure at rest is drawn anew 24 times a second, not on every frame.
+ */
+function onCadence(phase: number, seconds: number): number {
+  const drawings = Math.max(1, Math.round(seconds * sproutFrameRate));
+  return Math.floor(phase * drawings) / drawings;
+}
 
 /** Starts the frame: every sprite is unseen until its person is met again. */
 export function beginSprouts(s: WorldRendererState): void {
@@ -451,7 +459,13 @@ export function moveSprout(
       sprite.stride = (sprite.stride + elapsed * rate * sproutFrameRate / sproutTravelFrames[travelClip]) % 1;
       // Each step of the cycle begins on its contact key: a foot is planted.
       if (Math.floor(sprite.stride * 2) !== half) sprite.steps++;
-      sampleTravel(pose, travelClip, sprite.stride);
+      // Over 120 the full and middle cuts show the walk's own drawings, 24 a second at full pace, each figure on its own
+      // beat (its stride began where its seed put it), as the crowd cut does: not an in-between on every other frame.
+      const frames = sproutTravelFrames[travelClip],
+        drawn = s.sprouts.size > 120 && detail !== 'crowd' && detail !== 'coarse'
+          ? Math.floor(sprite.stride * frames + 1e-6) / frames
+          : sprite.stride;
+      sampleTravel(pose, travelClip, drawn);
     } else if (fighting) {
       // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
       const { phase, contact } = swing ? swingPhase(swing, now, strike) : { phase: 0, contact: 0.5 };
@@ -469,7 +483,7 @@ export function moveSprout(
       sampleClip(pose, clip, cueTo(clip, phase, contact));
     } else if (fire) {
       clip = 'sit';
-      const breath = (seconds / 2.8 + seed) % 1;
+      const breath = onCadence((seconds / 2.8 + seed) % 1, 2.8);
       sampleClip(pose, 'sit', detail === 'crowd' || s.reducedMotion ? 0 : breath);
     } else if (kneeling) {
       // Low on the ground at work: down on one knee, reaching and tending with both hands.
@@ -484,7 +498,7 @@ export function moveSprout(
       sampleClip(
         pose,
         'idle',
-        detail === 'crowd' ? 0 : detail === 'coarse' ? Math.floor(breath * 4) / 4 : breath,
+        detail === 'crowd' ? 0 : detail === 'coarse' ? Math.floor(breath * 4) / 4 : onCadence(breath, 2.6 + seed),
       );
     }
     if (!work && item && taken >= 0 && taken < momentSeconds.take && !fighting) {
@@ -526,8 +540,8 @@ export function moveSprout(
   const crowd = s.sprouts.size,
     hold =
       detail === 'fine' || detail === 'middle'
-        ? // Even near, over 120 walk on twos: still more drawings a second than the 24 the walk is authored at.
-          crowd > 120 ? 2 : 1
+        ? // Near, over 120 walk on the walk's own drawings (above): a figure is posed again only when its drawing changes.
+          1
         : crowd > 120
           ? 4
           : crowd > 90

@@ -59,8 +59,19 @@ interface DrapeMount {
   shape: ShapeNode;
   path: Cubic;
 }
-const worldMatrix = (m: Matrix): Matrix =>
-  [m[0] * unit, m[1] * unit, m[2] * unit, m[3] * unit, m[4] * unit, m[5] * unit, 0, 0, 1];
+/** A mount's matrix in world pixels, written into one kept array: a crowd poses a thousand mounts a frame. */
+const mountMatrix: [number, number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0, 1];
+function worldMatrix(part: SproutModule, motion: ModularSproutMotion): Matrix {
+  const out = mountMatrix;
+  if (typeof part.binding === 'number') {
+    const m = motion.frame.matrices, at = part.binding * 6;
+    for (let i = 0; i < 6; ++i) out[i] = m[at + i] * unit;
+  } else {
+    const m = sproutModuleMatrix(part.binding, motion);
+    for (let i = 0; i < 6; ++i) out[i] = m[i] * unit;
+  }
+  return out;
+}
 
 /** Hand-drawn modules in painter order. Only the wide crowd cut folds them into colour layers. */
 export class ModularSproutFigure {
@@ -172,8 +183,8 @@ export class ModularSproutFigure {
       const alpha = showSproutModule(part, this.motion) ? 255 : 0;
       if (node.alpha !== alpha) node.opacity(alpha);
       if (alpha === 0) continue;
-      const m = worldMatrix(sproutModuleMatrix(part.binding, this.motion));
-      if (m.some((value, i) => Math.fround(value) !== node.matrix[i])) node.transform(m);
+      // `transform` sends nothing for the matrix it already has.
+      node.transform(worldMatrix(part, this.motion));
     }
     for (const drape of this.mounts.drapes) {
       const { part, shape } = drape;

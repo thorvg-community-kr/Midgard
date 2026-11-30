@@ -80,18 +80,19 @@ function colourAt(stops: readonly { offset: number; color: Rgba }[], offset: num
   }
   return stops[stops.length - 1].color;
 }
+/** One kept matrix for WebCanvas, which copies it into its own memory at once: a crowd moves a thousand a frame. */
+const sent = { e11: 1, e12: 0, e13: 0, e21: 0, e22: 1, e23: 0, e31: 0, e32: 0, e33: 1 };
 function matrix(value: Matrix) {
-  return {
-    e11: value[0],
-    e12: value[1],
-    e13: value[2],
-    e21: value[3],
-    e22: value[4],
-    e23: value[5],
-    e31: value[6],
-    e32: value[7],
-    e33: value[8],
-  };
+  sent.e11 = value[0];
+  sent.e12 = value[1];
+  sent.e13 = value[2];
+  sent.e21 = value[3];
+  sent.e22 = value[4];
+  sent.e23 = value[5];
+  sent.e31 = value[6];
+  sent.e32 = value[7];
+  sent.e33 = value[8];
+  return sent;
 }
 let rasterGeneration = 0;
 /** Paths up to this many points or commands reuse their lists between calls. */
@@ -325,9 +326,14 @@ export class WebCanvasAdapter {
       }
     }
     if (node instanceof TextNode && entry.paint instanceof this.tvg.Text) this.text(entry.paint, node);
-    const previousMatrix = entry.matrix ?? identity;
-    if (node.matrix.some((value, i) => value !== previousMatrix[i]))
-      entry.paint.transform(matrix(node.matrix));
+    const previousMatrix = entry.matrix ?? identity,
+      now = node.matrix;
+    if (now !== previousMatrix)
+      for (let i = 0; i < 9; ++i)
+        if (now[i] !== previousMatrix[i]) {
+          entry.paint.transform(matrix(now));
+          break;
+        }
     entry.matrix = node.matrix;
     const alpha = node instanceof TextNode ? Math.trunc((node.alpha * node.color[3]) / 255) : node.alpha;
     if (alpha !== (entry.opacity ?? 255)) entry.paint.opacity(alpha);

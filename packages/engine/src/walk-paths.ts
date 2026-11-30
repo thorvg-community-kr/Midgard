@@ -246,8 +246,11 @@ export class WalkGrid {
         if (!this.obstacles.length) return false;
         if (!b) {
             const x = Math.floor(a.x), y = Math.floor(a.y);
-            if (x >= 0 && y >= 0 && x < this.columns && y < this.rows)
-                return this.cellWalls[y * this.columns + x]?.some(wall => footBlockedBy(a, wall)) ?? false;
+            if (x >= 0 && y >= 0 && x < this.columns && y < this.rows) {
+                const walls = this.cellWalls[y * this.columns + x];
+                if (walls) for (let i = 0; i < walls.length; ++i) if (footBlockedBy(a, walls[i])) return true;
+                return false;
+            }
             return this.obstacles.some(wall => footBlockedBy(a, wall));
         }
         // A walking step touches at most four adjacent tiles. Only nearby building footprints can intercept it.
@@ -257,7 +260,7 @@ export class WalkGrid {
             for (let y = Math.min(ay, by); y <= Math.max(ay, by); ++y)
                 for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); ++x) {
                     const walls = this.cellWalls[y * this.columns + x];
-                    if (walls) for (const wall of walls) if (footSegmentBlockedBy(a, b, wall)) return true;
+                    if (walls) for (let i = 0; i < walls.length; ++i) if (footSegmentBlockedBy(a, b, walls[i])) return true;
                 }
             return false;
         }

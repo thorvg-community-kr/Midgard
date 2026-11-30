@@ -13,7 +13,7 @@ import { WorldMap } from './world-map';
 import { Point, point, add, sub, scale, rotated, distance, normalized } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
 import { animalSpec, huntsWildlife } from './wildlife';
-import { withinWallReach } from './monster-engagement';
+import { contactReach, withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
 import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { bounded } from './play-area';
@@ -757,6 +757,9 @@ export function wreck(this: CombatTown, beast: Monster, dt: number): void {
   for (let i = target ? -1 : 0; i < this.placed.length; ++i) {
     const item = i < 0 ? target! : this.placed[i];
     if (i >= 0 && item === target) continue;
+    // The first test of `withinWallReach` (`Footprint.contains`), to the same bit, before a footprint is made for it.
+    const bound = f(2 * f(f(structureSpec(item.kind).size / 2) + contactReach));
+    if (Math.abs(f(beast.position.x - item.center.x)) > bound || Math.abs(f(beast.position.y - item.center.y)) > bound) continue;
     const footprint = item.footprint();
     if (!withinWallReach(footprint, beast.position)) continue;
     const wall = footprint.closestPoint(beast.position);

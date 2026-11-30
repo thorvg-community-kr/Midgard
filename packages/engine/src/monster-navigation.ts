@@ -524,13 +524,16 @@ function separateBodies(town: TownState, dt: number): void {
   const walls = beasts.map(b => b.raider && !b.path.length && b.prey >= 0 ? town.building(b.prey)?.footprint() ?? null : null);
   const working = beasts.map((b, i) => !!contacts[i] || (!!walls[i] && withinWallReach(walls[i]!, b.position)));
   const give = beasts.map((_, i) => fixed[i] ? 0 : working[i] ? workingGive : 1);
-  const shifts = beasts.map(() => point()), touching = new Uint16Array(beasts.length);
+  const shiftX = new Float64Array(beasts.length), shiftY = new Float64Array(beasts.length), touching = new Uint16Array(beasts.length);
   const maxStep = Math.min(dt * 0.95, 0.18);
   for (let i = 0; i < beasts.length; ++i)
     for (let j = i + 1; j < beasts.length && beasts[j].position.x - beasts[i].position.x < radii[i] + largestRadius; ++j) {
       const spacing = radii[i] + radii[j], dx = beasts[i].position.x - beasts[j].position.x;
-      const dy = beasts[i].position.y - beasts[j].position.y, gap = Math.hypot(dx, dy);
-      if (gap >= spacing - bodySlack) continue;
+      const dy = beasts[i].position.y - beasts[j].position.y, reach = spacing - bodySlack;
+      // Clearly apart: `Math.hypot` (slow) differs from the square root of the squares only in its last bits.
+      if (dx * dx + dy * dy > reach * reach * 1.000001 + 1e-12) continue;
+      const gap = Math.hypot(dx, dy);
+      if (gap >= reach) continue;
       // Two bodies at work stand shoulder in shoulder: the places round one foe are closer than two bodies are
       // wide, and pushed apart they would slide round the ring and back for ever.
       if (working[i] && working[j]) continue;
@@ -541,8 +544,8 @@ function separateBodies(town: TownState, dt: number): void {
       const angle = gap < 0.001 ? variation(beasts[i].id, beasts[j].id) * Math.PI * 2 : 0;
       const x = gap < 0.001 ? Math.cos(angle) : dx / gap, y = gap < 0.001 ? Math.sin(angle) : dy / gap;
       const shareI = overlap * give[i] / total, shareJ = overlap * give[j] / total;
-      if (shareI) { shifts[i].x += x * shareI; shifts[i].y += y * shareI; ++touching[i]; }
-      if (shareJ) { shifts[j].x -= x * shareJ; shifts[j].y -= y * shareJ; ++touching[j]; }
+      if (shareI) { shiftX[i] += x * shareI; shiftY[i] += y * shareI; ++touching[i]; }
+      if (shareJ) { shiftX[j] -= x * shareJ; shiftY[j] -= y * shareJ; ++touching[j]; }
     }
   const people = town.folk.filter(p => !p.inside && p.health > 0 && p.downedAt < 0)
     .sort((a, b) => a.position.x - b.position.x || a.id - b.id);
@@ -557,7 +560,9 @@ function separateBodies(town: TownState, dt: number): void {
     // Pushes from several sides are averaged, not summed, and a body gives way half of an overlap a tick: summed and
     // whole, a body in a crowd is pushed past where it fits and back again on the next tick, the shiver of a horde at
     // a line. Nothing is carried from tick to tick: where bodies stand is all a load needs.
-    const shift = scale(shifts[i], pushShare / Math.max(1, touching[i]));
+    // Untouched, its shift is nothing and it stays.
+    if (!touching[i]) continue;
+    const shift = scale({ x: shiftX[i], y: shiftY[i] }, pushShare / Math.max(1, touching[i]));
     const amount = Math.hypot(shift.x, shift.y);
     if (amount < 0.0005) continue;
     const at = add(beast.position, scale(shift, Math.min(1, maxStep / amount)));

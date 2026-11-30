@@ -77,7 +77,10 @@ export function packTotal(person: Person): number {
 export function carriedWeight(person: Person): number {
   let weight = person.carrying > 0 ? person.carrying * (productItem(person.carriedProduct)?.weight ?? 1) : 0;
   // What lies past the pack in Odin's inventory (an older save's stock) weighs nothing: he is a god.
-  for (const stack of person.inventory.slice(0, backpackSize)) if (stack) weight += (itemSpec(stack.item)?.weight ?? 0) * stack.quantity;
+  for (let i = 0, end = Math.min(backpackSize, person.inventory.length); i < end; ++i) {
+    const stack = person.inventory[i];
+    if (stack) weight += (itemSpec(stack.item)?.weight ?? 0) * stack.quantity;
+  }
   return Math.round(weight * 10) / 10;
 }
 /** The share of walking speed left to this resident under `weight` kilograms. */

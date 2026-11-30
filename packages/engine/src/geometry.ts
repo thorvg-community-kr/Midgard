@@ -7,7 +7,11 @@ export const sub = (a: Point, b: Point): Point => point(f32(a.x - b.x), f32(a.y 
 export const scale = (a: Point, k: number): Point => point(f32(a.x * k), f32(a.y * k));
 // Not Math.hypot: it is many times slower, and every distance in the game comes through here.
 export const length = (p: Point): number => f32(Math.sqrt(p.x * p.x + p.y * p.y));
-export const distance = (a: Point, b: Point): number => length(sub(a, b));
+/** `length(sub(a, b))` to the same bit, without making the point between: every distance in the game comes through here. */
+export const distance = (a: Point, b: Point): number => {
+  const x = f32(a.x - b.x), y = f32(a.y - b.y);
+  return f32(Math.sqrt(x * x + y * y));
+};
 export const normalized = (p: Point): Point => { const l = length(p); return l > f32(1e-6) ? scale(p, f32(1 / l)) : point(1, 0); };
 export const lerp = (a: Point, b: Point, t: number): Point => add(a, scale(sub(b, a), t));
 export function rotated(p: Point, angle: number): Point { const c = f32(Math.cos(angle)), s = f32(Math.sin(angle)); return point(f32(f32(p.x * c) - f32(p.y * s)), f32(f32(p.x * s) + f32(p.y * c))); }

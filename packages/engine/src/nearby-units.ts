@@ -107,6 +107,25 @@ class Buckets<T extends { position: Point }> {
       }
     return out;
   }
+  /** Whether anyone who may stand within `reach` passes `test`, as `near` would offer them, without a list. */
+  any(at: Point, reach: number, test: (unit: T) => boolean): boolean {
+    const span = reach + slack,
+      left = Math.max(Math.floor((at.x - span) / block), this.left),
+      right = Math.min(Math.floor((at.x + span) / block), this.left + this.columns - 1),
+      top = Math.max(Math.floor((at.y - span) / block), this.top),
+      bottom = Math.min(Math.floor((at.y + span) / block), this.top + this.rows - 1),
+      limit = span * span,
+      { starts, items, units } = this;
+    for (let cy = top; cy <= bottom; ++cy)
+      for (let cx = left, c = (cy - this.top) * this.columns + (cx - this.left); cx <= right; ++cx, ++c)
+        for (let k = starts[c], end = starts[c + 1]; k < end; ++k) {
+          const unit = units[items[k]],
+            dx = unit.position.x - at.x,
+            dy = unit.position.y - at.y;
+          if (dx * dx + dy * dy <= limit && test(unit)) return true;
+        }
+    return false;
+  }
   private marks?: Uint8Array;
   /** Visits who stands round `at` block by block, nearest blocks first, and stops once nobody farther out can be
    * nearer than `best()`: the distance of what the visitor has already taken, or Infinity. */
@@ -182,6 +201,12 @@ export function peopleNear(town: TownState, at: Point, reach: number, accepts?: 
   state.people ??= new Buckets(town.folk);
   // Only order the people the caller can use. Preserve the town order for ties.
   return state.people.near(at, reach, true, accepts, tight);
+}
+/** Whether any of the people who may stand within `reach` of `at` passes `test`: `peopleNear(...).some(test)`. */
+export function personNearWhere(town: TownState, at: Point, reach: number, test: (person: Person) => boolean): boolean {
+  const state = current(town);
+  state.people ??= new Buckets(town.folk);
+  return state.people.any(at, reach, test);
 }
 /** Healing scans the wounded once per tick, then looks only in the mage's vicinity. */
 export function woundedNear(town: TownState, at: Point, reach: number): Person[] {

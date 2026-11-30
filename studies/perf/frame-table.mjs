@@ -3,8 +3,30 @@
 import { readFileSync } from 'node:fs';
 
 const runs = process.argv.slice(2).map((file) => JSON.parse(readFileSync(file, 'utf8')));
+const turns = { before: {}, after: {} };
+// `--repeat` turns of a scene (`label#1` ...) are one row: every number the median of the turns' (counts of frames over
+// 33 ms are summed), so one turn under a passing load does not decide a row.
+for (const run of runs)
+  for (const side of ['before', 'after'])
+    for (const [label, r] of Object.entries(run[side] ?? {})) (turns[side][label.replace(/#\d+$/, '')] ??= []).push(r);
+const middle = (values) => {
+  const s = [...values].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+function combine(records, key = '') {
+  const first = records.find((r) => r !== undefined && r !== null);
+  if (typeof first === 'number') {
+    const values = records.filter((v) => typeof v === 'number');
+    return /^over/.test(key) || key === 'n' ? values.reduce((a, b) => a + b, 0) : middle(values);
+  }
+  if (!first || typeof first !== 'object' || Array.isArray(first)) return first;
+  const out = {};
+  for (const k of new Set(records.flatMap((r) => (r && typeof r === 'object' ? Object.keys(r) : []))))
+    out[k] = combine(records.map((r) => r?.[k]), k);
+  return out;
+}
 const merged = { before: {}, after: {} };
-for (const run of runs) for (const side of ['before', 'after']) Object.assign(merged[side], run[side] ?? {});
+for (const side of ['before', 'after']) for (const [label, list] of Object.entries(turns[side])) merged[side][label] = combine(list);
 const labels = [...new Set([...Object.keys(merged.before), ...Object.keys(merged.after)])];
 const pick = (r, path) => path.split('.').reduce((v, k) => v?.[k], r);
 const n = (v) => (v === undefined || v === null ? '-' : typeof v === 'number' ? String(+v.toFixed(1)) : String(v));

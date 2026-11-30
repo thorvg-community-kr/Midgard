@@ -36,12 +36,17 @@ const viewNames = arg('views', 'desk').split(',');
 const zoomNames = arg('zooms', 'usual').split(',');
 const speeds = arg('speeds', '1').split(',').map(Number);
 const count = Number(arg('frames', 240));
+const repeat = Number(arg('repeat', 1));
 const live = arg('live', '1') !== '0';
 const seed = Number(arg('seed', 5));
 const shots = arg('shots', null);
 const profileScene = arg('profile', null);
+// Where profiles, spikes and allocation samples are written.
+const outDir = resolve(arg('out', 'artifacts/refactor/opus-perf'));
+await mkdir(outDir, { recursive: true });
 const views = {
   desk: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+  desk1440: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 };
 
@@ -61,6 +66,7 @@ async function install(seed) {
     import('/packages/engine/src/level-up.ts'),
   ]);
   const dayCycle = await import('/packages/engine/src/day-cycle.ts');
+  const gates = await import('/packages/engine/src/gate-progression.ts');
   void ranks;
   const phases = (await import('/packages/native-renderer/src/world-phases.ts').catch(() => null))?.worldPhases;
   const S = catalog.Structure,
@@ -185,6 +191,52 @@ async function install(seed) {
         band.setShare(t, 1);
         band.postBand(t);
         p.raiders = 240;
+      } else if (/^battle\d+$/.test(name)) {
+        // battle<N>: the defence as crowd-frame stages it, a real melee at the camp: 160 tree children round the camp
+        // (half follow Odin), raiders of the stream's mix sent in by the first way in for thirty seconds of the world
+        // until N stand afield, then Odin among them. Raiders can be felled; the top-up sends more as they fall.
+        const { campAt } = p.settlement();
+        const mix = [R.Swarmer, R.Grunt, R.Swarmer, R.Brute, R.Swarmer, R.Grunt, R.Spitter, R.Swarmer];
+        const kindsOf = ['warrior', 'warrior', 'archer', 'worker', 'breaker', 'mage', 'worker', 'archer'];
+        for (let i = 0; i < 160; ++i) {
+          const spread = 2 + 0.45 * Math.sqrt(i);
+          sprouts.makeSprout(t, i % 2, t.grid.nearestWalkable({ x: campAt.x + Math.cos(i * 2.4) * spread, y: campAt.y + Math.sin(i * 2.4) * spread }), kindsOf[i % kindsOf.length]);
+        }
+        band.setShare(t, 0.5);
+        o.position = t.grid.nearestWalkable({ x: campAt.x, y: campAt.y + 1 });
+        o.path = [];
+        p.gateIndex = gates.gateOrder(t)[0];
+        const want = +/^battle(\d+)$/.exec(name)[1];
+        let group = 0;
+        const keepUp = () => {
+          for (const u of t.folk) {
+            if (u.health < 0.5) u.health = 1;
+            u.downedAt = -1;
+          }
+        };
+        for (let i = 0; i < 1800; ++i) {
+          if (i % 15 === 0) {
+            const afield = t.beasts.filter((m) => m.raider && m.health > 0).length;
+            if (afield < want) monsters.sendRanks(t, p.gateIndex, Array.from({ length: Math.min(8, want - afield) }, (_, k) => mix[(group + k) % mix.length]));
+            ++group;
+          }
+          keepUp();
+          t.advance(1 / 60);
+        }
+        const close = t.beasts.filter((b) => b.health > 0 && Math.hypot(b.position.x - campAt.x, b.position.y - campAt.y) < 20);
+        if (close.length) {
+          o.position = t.grid.nearestWalkable({ x: close.reduce((a, b) => a + b.position.x, 0) / close.length, y: close.reduce((a, b) => a + b.position.y, 0) / close.length });
+          o.path = [];
+        }
+        for (let i = 0; i < 300; ++i) {
+          keepUp();
+          t.advance(1 / 60);
+        }
+        // The kills of the half minute taught Odin levels: none waits as a choice, or the cards would stop the world.
+        o.level = 1 + t.told.filter((k) => k.startsWith('perk:')).length;
+        o.experience = 0;
+        p.raiders = want;
+        p.battle = true;
       } else {
         p.settlement();
         // fight<N>: any number of raiders (fight240, fight300, fight360...).
@@ -195,7 +247,7 @@ async function install(seed) {
       for (const u of t.folk) p.keep.push([u, u.health]);
       ++t.changes;
       game().paused = false;
-      if (p.raiders) p.send(p.raiders);
+      if (p.raiders && !p.battle) p.send(p.raiders);
     },
     upkeep(frame) {
       // No level is gained but the one the level-up scene gives: the cards would stop the world.
@@ -522,7 +574,7 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
       records.push(...(await page.evaluate(() => perf.run(1))));
       if (due) profiles.push((await cdp.send('Profiler.stop')).profile);
     }
-    const file = resolve('artifacts/refactor/opus-perf', `spikes-${sceneName}-${side}.txt`);
+    const file = resolve(outDir, `spikes-${sceneName}-${side}.txt`);
     await writeFile(file, profiles.map((pr) => profileText(pr, 1)).join('\n=====\n'));
     console.log('  spikes', file);
     cdp = null;
@@ -549,7 +601,7 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     };
     walk(sampled.head, []);
     const top = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, v]) => `${(v / 120 / 1024).toFixed(1).padStart(8)} KB/frame  ${k}`).join('\n');
-    await writeFile(resolve('artifacts/refactor/opus-perf', `alloc-${sceneName}-${side}.txt`), `self\n${top(self)}\n\ntotal\n${top(total)}\n`);
+    await writeFile(resolve(outDir, `alloc-${sceneName}-${side}.txt`), `self\n${top(self)}\n\ntotal\n${top(total)}\n`);
   }
   const after = await page.evaluate(() => perf.count());
   let profile = null;
@@ -618,34 +670,35 @@ try {
       for (const zoomName of zoomNames)
         for (const speed of speeds) {
           const label = `${sceneName}/${view}/${zoomName}/s${speed}`;
-          // Before and after in turn, so the machine's load falls on both alike.
+          // Before and after in turn, so the machine's load falls on both alike; `--repeat N` takes N turns of each.
+          for (let turn = 0; turn < repeat; ++turn)
           for (let k = 0; k < sides.length; ++k) {
             const context = await browser.newContext(views[view]);
             try {
               const page = await open(context, servers[k].httpServer.address().port, view);
               const r = await runScene(page, context, sceneName, view, zoomName, speed, sides[k]);
               if (r.profile) {
-                const file = resolve('artifacts/refactor/opus-perf', `profile-${sceneName}-${sides[k]}.txt`);
-                await mkdir(resolve('artifacts/refactor/opus-perf'), { recursive: true });
+                const file = resolve(outDir, `profile-${sceneName}-${sides[k]}.txt`);
+                await mkdir(outDir, { recursive: true });
                 await writeFile(file, profileText(r.profile, r.driven.n));
                 console.log('  profile', file);
                 delete r.profile;
               }
-              results[sides[k]][label] = r;
+              results[sides[k]][turn ? `${label}#${turn}` : label] = r;
               const d = r.driven,
                 l = r.live;
               console.log(
-                `== ${label} [${sides[k]}] units ${r.before.units} monsters ${r.before.monsters}->${r.after.monsters} zoom ${r.before.zoom}` +
+                `== ${label}${turn ? `#${turn}` : ''} [${sides[k]}] units ${r.before.units} monsters ${r.before.monsters}->${r.after.monsters} zoom ${r.before.zoom}` +
                   ` | driven median ${d.frame.median} p95 ${d.frame.p95} p99 ${d.frame.p99} max ${d.frame.max} over33 ${d.over33}` +
                   (l ? ` | live median ${l.frame.median} p95 ${l.frame.p95} p99 ${l.frame.p99} max ${l.frame.max} over33 ${l.over33} ticks/frame ${l['n ticks']?.mean} long ${l.longTasks.count}/${l.longTasks.max} gc ${l.gc.count}/${l.gc.total}ms max ${l.gc.max}` : ''),
               );
-              console.log("   census", JSON.stringify(r.after.census), "paused", r.before.paused, r.after.paused, r.before.why, r.before.speed, r.before.hour, JSON.stringify(r.mark));
+              console.log("   census", JSON.stringify(r.after.census), "paused", r.before.paused, r.after.paused, r.before.why, r.before.speed, r.before.hour, JSON.stringify(r.mark), r.after.probe ? `probe ${JSON.stringify(r.after.probe)} before ${JSON.stringify(r.before.probe)}` : '');
               for (const [name, v] of Object.entries(d))
                 if (v && typeof v === 'object' && 'median' in v && name !== 'frame')
                   console.log(`   ${name.padEnd(20)} ${String(v.median).padStart(8)} ${String(v.p95).padStart(8)} ${String(v.max).padStart(8)}`);
               for (const w of d.worst) console.log('   worst', JSON.stringify(w));
             } catch (e) {
-              console.log(`== ${label} [${sides[k]}] failed: ${e.message.split('\n')[0]}`);
+              console.log(`== ${label}#${turn} [${sides[k]}] failed: ${e.message.split('\n')[0]}`);
             } finally {
               await context.close();
             }
