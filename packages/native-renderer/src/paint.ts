@@ -95,7 +95,15 @@ export abstract class PaintNode {
   blending: Blend = 'normal';
   clipper?: PaintNode;
   masking?: { paint: PaintNode; method: 'alpha' | 'inverseAlpha' };
+  /** A matrix the node already has changes nothing: what holds it is not marked, so nothing is sent or re-measured. */
   transform(matrix: Matrix): this {
+    const m = this.matrix;
+    if (
+      m[0] === f(matrix[0]) && m[1] === f(matrix[1]) && m[2] === f(matrix[2]) &&
+      m[3] === f(matrix[3]) && m[4] === f(matrix[4]) && m[5] === f(matrix[5]) &&
+      m[6] === f(matrix[6]) && m[7] === f(matrix[7]) && m[8] === f(matrix[8])
+    )
+      return this;
     this.matrix = [
       f(matrix[0]),
       f(matrix[1]),
@@ -115,7 +123,9 @@ export abstract class PaintNode {
     return this.transform([m[0], m[1], f(x), m[3], m[4], f(y), m[6], m[7], m[8]]);
   }
   opacity(value: number): this {
-    this.alpha = Math.trunc(value) & 255;
+    const alpha = Math.trunc(value) & 255;
+    if (alpha === this.alpha) return this;
+    this.alpha = alpha;
     this.version++;
     return this;
   }

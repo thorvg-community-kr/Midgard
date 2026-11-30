@@ -21,7 +21,7 @@ import { deferAutomaticConstruction } from './automatic-work';
 import { isTreeBorn } from './sprout-rules';
 import { siteRingSpot } from './site-ring';
 import { isOdin, odinOf } from './odin-identity';
-import { drawReach, fromPool, notePoolMove, odinAtHand, odinNearer, poolAmount } from './odin-pouch';
+import { handReach, fromPool, notePoolMove, odinAtHand, odinNearer, poolAmount } from './odin-pouch';
 import {
   drawFromPack,
   handoverReach,
@@ -153,7 +153,7 @@ function receiveFromOdin(
 ): void {
   const product = p.carriedProduct;
   if (!target || target.missing(product) <= 0 || poolAmount(town, product) <= 0 || odinAtHand(town) !== odin) return done(0);
-  if (distance(odin.position, p.position) > drawReach(town)) {
+  if (distance(odin.position, p.position) > handReach(town)) {
     const end = p.path.at(-1);
     if ((!end || distance(end, odin.position) > 1) && !town.walkTo(p, town.grid.nearestWalkable(odin.position))) done(0);
     return;

@@ -191,7 +191,7 @@ export function stir(this: EncounterTown, dt: number): void {
     // A monster already at someone's throat keeps them: it need not look round at everyone else.
     const held = beast.rank === MonsterRank.Guardian ? undefined : front.contact(beast);
     const candidates = held && prey(held) ? [held]
-      : peopleNear(this, beast.position, scent, prey);
+      : peopleNear(this, beast.position, scent, prey, true);
     // The guardian can strike the ground from behind its own front rank.
     if (beast.rank === MonsterRank.Guardian && guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined)) continue;
     const stepToFight = f(f(breed.speed * f(0.8) * pace) * f(dt));

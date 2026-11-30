@@ -111,7 +111,11 @@ export class MeleeFront {
       const gap = distance(beast.position, p.position);
       let cost = preyScore(beast, p, candidates, gap) + distance(beast.position, foot) - gap;
       if (candidates.length > 1) {
-        if (gap <= contactReach && this.town.grid.clear(beast.position, p.position, Infinity, true)) cost -= 2;
+        // The way's checks only move the cost by a little: one that cannot beat the best either way is not walked.
+        const near = gap <= contactReach;
+        if (cost - (near ? 2 : 0) >= best) continue;
+        if (near && this.town.grid.clear(beast.position, p.position, Infinity, true)) cost -= 2;
+        else if (cost >= best) continue;
         else if (!this.town.grid.clear(beast.position, foot, Infinity, true)) cost += 4;
       }
       if (cost < best) {

@@ -117,6 +117,19 @@ export class ParticleSystem {
       if (recipeOfId(pool.recipe[i]).base === base && (oldest < 0 || pool.born[i] < pool.born[oldest])) oldest = i;
     if (oldest >= 0) this.end(oldest);
   }
+  /** Ends every live particle born of a burst of `seed` (remains drawn up off the ground); how many ended. */
+  endSeed(seed: number): number {
+    const pool = this.pool,
+      want = seed >>> 0;
+    let ended = 0;
+    // From the back: an ended particle takes the last one's place, which has been looked at already.
+    for (let i = pool.count - 1; i >= 0; i--)
+      if (pool.seed[i] === want) {
+        this.end(i);
+        ended++;
+      }
+    return ended;
+  }
   /** Ends particle `i`. */
   end(i: number): void {
     this.forget(i);

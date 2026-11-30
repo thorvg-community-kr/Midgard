@@ -546,7 +546,12 @@ export function standingRow(town: Town, p: Point, rows: number): number {
       nearestBehind = Math.min(nearestBehind, gap);
     }
   };
-  for (const building of town.buildings()) weigh(building.footprint(), structureSpec(building.kind).size);
+  for (const building of town.buildings()) {
+    const size = structureSpec(building.kind).size;
+    // Its footprint is made only for a building near enough to be weighed (the test `weigh` begins with).
+    if (distance(building.center, p) > f32(size + f32(1.5))) continue;
+    weigh(building.footprint(), size);
+  }
   const giant = town.map().giant(),
     volcano = town.map().volcano();
   if (giant) weigh(giantFootprint(giant), Giant.size);

@@ -517,7 +517,8 @@ export function moveSprout(
   const crowd = s.sprouts.size,
     hold =
       detail === 'fine' || detail === 'middle'
-        ? 1
+        ? // Even near, over 120 walk on twos: still more drawings a second than the 24 the walk is authored at.
+          crowd > 120 ? 2 : 1
         : crowd > 120
           ? 4
           : crowd > 90

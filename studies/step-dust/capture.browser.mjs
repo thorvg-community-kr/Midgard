@@ -18,7 +18,7 @@ const root = resolve(arg('root', '.')),
   label = arg('label', 'after'),
   only = arg('only', 'shots,work,effects,cost').split(','),
   pick = arg('scenes', null)?.split(','),
-  out = resolve('artifacts/refactor/opus-stepdust', label),
+  out = resolve(arg('out', 'artifacts/refactor/opus-stepdust'), label),
   W = 960,
   H = 600;
 await mkdir(out, { recursive: true });
@@ -181,6 +181,17 @@ const install = async () => {
         s.focus = { ...o.position };
         s.slaying = 45;
         s.slayOdin = true;
+      } else if (kind === 'walkup') {
+        // A kill by two warriors some way off, then Odin walks up to where it fell.
+        const at = t.grid.nearestWalkable({ x: o.position.x + 8.2, y: o.position.y });
+        for (let i = 0; i < 3; ++i) sprouts.makeSprout(t, i, t.grid.nearestWalkable({ x: at.x - 1 + i * 0.6, y: at.y + 1 }), 'warrior');
+        band.setShare(t, 0);
+        s.foe({ x: at.x + 0.6, y: at.y - 0.2 }, 30);
+        s.foe({ x: at.x + 1.2, y: at.y + 0.6 }, 30);
+        s.focus = { x: (o.position.x + at.x) / 2, y: (o.position.y + at.y) / 2 };
+        s.slaying = 25;
+        s.slayOdin = false;
+        game().camera.zoom = 2.46;
       } else if (kind === 'far') {
         const at = t.grid.nearestWalkable({ x: o.position.x + 18, y: o.position.y - 2 });
         for (let i = 0; i < 3; ++i) sprouts.makeSprout(t, i, t.grid.nearestWalkable({ x: at.x - 1 + i * 0.6, y: at.y + 1 }), 'warrior');
@@ -402,7 +413,7 @@ try {
   }
   if (only.includes('effects')) {
     const { page, context } = await open();
-    for (const name of ['pickup', 'pickup-still', 'kill-near', 'kill-far', 'kill-crowd']) {
+    for (const name of ['pickup', 'pickup-still', 'kill-near', 'kill-far', 'kill-walkup', 'kill-crowd']) {
       if (pick && !pick.includes(name)) continue;
       await page.evaluate((name) => {
         if (name === 'pickup') study.pickup();
@@ -414,9 +425,54 @@ try {
         ? [{ before: 'study.steer(1,-0.2,0.6)', frames: 150 }]
         : name === 'pickup-still'
           ? [{ frames: 120 }]
-        : [{ frames: name === 'kill-crowd' ? 180 : 120 }]);
+        : name === 'kill-walkup'
+          ? [{ frames: 120 }, { before: 'study.slaying = 0; study.steer(1,0,0.5)', frames: 150 }, { before: 'study.steer(0,0,1)', frames: 150 }]
+        : [{ frames: name === 'kill-crowd' ? 240 : 150 }]);
       console.log(label, name, 'done');
     }
+    await context.close();
+  }
+  if (only.includes('fight')) {
+    // 160 tree children against 360 of the thought beside Odin, a kill every fourth frame on top of the fight's own.
+    const { page, context } = await open();
+    await page.evaluate(() => {
+      study.stage({ ground: 'grass', n: 160, zoom: 2.46 });
+      const t = goldfantasy.app.gameSession.game.town, o = t.folk[0];
+      for (let i = 0; i < 360; ++i) {
+        const a = i * 2.39996, r = 5 + 6 * Math.sqrt((i + 0.5) / 360);
+        study.foe({ x: o.position.x + Math.cos(a) * r, y: o.position.y + Math.sin(a) * r }, 40, i % 9 ? 0 : 1);
+      }
+      study.focus = { ...o.position };
+      study.slaying = 4;
+      study.slayOdin = false;
+      study.frames(120);
+      if (!study.instrumented) study.instrument();
+      study.instrumented = true;
+    });
+    const records = [];
+    for (let k = 0; k < 6; ++k)
+      records.push(...(await page.evaluate(() => {
+        const out = [];
+        for (let i = 0; i < 100; ++i) {
+          study.parts = {};
+          const total = study.frame();
+          out.push({ total, ...study.parts, live: study.live() });
+        }
+        // Keep the crowd at its number: a fresh one for each that fell.
+        const t = goldfantasy.app.gameSession.game.town, o = t.folk[0];
+        const alive = t.beasts.filter((m) => m.health > 0).length;
+        for (let i = alive; i < 360; ++i) {
+          const a = i * 2.39996, r = 6 + 5 * ((i * 0.6180339) % 1);
+          study.foe({ x: o.position.x + Math.cos(a) * r, y: o.position.y + Math.sin(a) * r }, 40);
+        }
+        return out;
+      })));
+    const col = (k) => records.map((r) => r[k] ?? 0);
+    results.fight = Object.fromEntries(
+      ['total', 'update', 'outlines', 'live'].map((k) => [k, { mean: +(col(k).reduce((a, b) => a + b, 0) / records.length).toFixed(3), p95: +percentile(col(k), 0.95).toFixed(3) }]),
+    );
+    results.fight.kills = await page.evaluate(() => goldfantasy.app.gameSession.game.town.chronicle.monstersSlain);
+    console.log(label, 'fight', JSON.stringify(results.fight));
     await context.close();
   }
   if (only.includes('cost')) {

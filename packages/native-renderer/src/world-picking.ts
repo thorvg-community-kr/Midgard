@@ -6,6 +6,7 @@ import { SceneryBatch } from './scenery-batches';
 import { SproutBatch } from './sprout-batches';
 import type { WorldRendererState } from './world-renderer-state';
 import { pickSource, type PickSource, type Stand } from './world-pick-registry';
+import { cardCovers } from './monster-cards';
 import { wornCourse, stretch } from './road-painter';
 import {
   worldObjectKey,
@@ -587,7 +588,10 @@ export class WorldPicker {
       h: Math.max(1, Math.ceil((region.y + region.h) * this.dpr - 1e-8) - y),
     };
     if (candidate.batch) return this.state.adapter.intersectsRendered(candidate.batch, physical);
-    return candidate.body?.some((node) => this.state.adapter.intersectsRendered(node, physical)) ?? false;
+    return candidate.body?.some((node) =>
+      (node instanceof SceneNode ? cardCovers(node, physical, (picture) => this.state.adapter.renderedBounds(picture)) : undefined) ??
+        this.state.adapter.intersectsRendered(node, physical),
+    ) ?? false;
   }
   private roadSpans(town: Town): RoadSpan[] {
     const revision = town.roadRevision(),

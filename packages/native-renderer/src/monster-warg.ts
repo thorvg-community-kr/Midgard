@@ -3,7 +3,7 @@ import { MonsterRank } from '../../engine/src/combat-events';
 import { PoseBank } from './rig-pose-bank';
 import { quadrupedClips, quadrupedFigure } from './quadruped-rig';
 import { RigSkin } from './rig-skin';
-import { monsterTrait, type MonsterKind } from './monster-look';
+import { monsterBuild, type MonsterKind } from './monster-look';
 import { crest, limb, thought, traced } from './thought-parts';
 import type { Rgb } from './paint';
 
@@ -24,7 +24,7 @@ export function wargKind(): MonsterKind {
       const skin = new RigSkin(figure.skeleton),
         // A pack reads by its backs and brows: a swarm drops the far legs and the rime.
         swarm = rank === MonsterRank.Swarmer,
-        tall = 11.6 + monsterTrait(id, 1) * 0.8;
+        tall = 11.6 + monsterBuild(id, 1) * 0.8;
       if (!swarm) {
         skin.piece('leg.hl.1', leg(thought.deep, -5.6, -1));
         skin.piece('leg.fl.1', leg(thought.deep, 1.8, 0.2));

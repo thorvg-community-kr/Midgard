@@ -2,7 +2,7 @@
 import { Product } from './building-catalog';
 import { drawFromPack } from './carried-resources';
 import { resourceAmount, resourceBundle, storageRoom } from './construction-materials';
-import { itemSpec } from './equipment';
+import { attackReach, itemSpec } from './equipment';
 import { distance, type Point } from './geometry';
 import { layLoad } from './ground-loads';
 import { odinOf } from './odin-identity';
@@ -14,19 +14,30 @@ import type { TownState } from './town-state';
 
 export const drawRules = {
   /**
-   * Tiles from Odin within which loads fly into the pool, a tree child's one is given to him and a builder receives
-   * from him. Three keeps it well inside the band's ground (nine) and its leash (six and a half at the least).
+   * Odin draws in what lies within his spear's own reach at first (the user, 2026-11-30: "The absorbing range is too
+   * wide now. At first about Odin's attack range, the spear's; upgrades widen it gradually."); `reach` stands in only
+   * while he holds nothing. Within it loads fly into the pool, a tree child's one is given to him and a builder
+   * receives from him.
    */
-  reach: 3,
-  /** Tiles each "Odin's pull" (`odin:pull` in `odin-perks.ts`) adds, and how often it can be chosen: six at most. */
-  step: 1,
-  picks: 3,
+  reach: 1.5,
+  /**
+   * Tiles within which a tree child hands its one to Odin and a builder receives from him. Wider than what he draws off
+   * the ground, or everyone who gives and takes would have to crowd onto him.
+   */
+  hand: 3,
+  /** Tiles each "Odin's pull" (`odin:pull` in `odin-perks.ts`) adds, and how often it can be chosen. */
+  step: 0.5,
+  picks: 6,
   /** Seconds a move is remembered for the picture. */
   shown: 2,
 };
 /** How far round him Odin draws in resources now. */
-export const drawReach = (town: TownState): number =>
-  drawRules.reach + drawRules.step * Math.min(drawRules.picks, perkCount(town, 'odin:pull'));
+export function drawReach(town: TownState): number {
+  const odin = odinOf(town);
+  return (odin ? attackReach(odin) : drawRules.reach) + drawRules.step * Math.min(drawRules.picks, perkCount(town, 'odin:pull'));
+}
+/** How near a tree child must come to give Odin its one or to receive from him. */
+export const handReach = (town: TownState): number => Math.max(drawRules.hand, drawReach(town));
 /** The existing provisions ledger has no village id in the save. */
 export const pooledStores = -1;
 
@@ -78,7 +89,7 @@ export function odinNearer(town: Town, p: Person, door: Point | null): boolean {
   const odin = odinAtHand(town);
   if (!odin || !town.grid.sharesLand(p.position, odin.position)) return false;
   if (!door) return true;
-  return Math.max(0, distance(p.position, odin.position) - drawReach(town)) < distance(p.position, door);
+  return Math.max(0, distance(p.position, odin.position) - handReach(town)) < distance(p.position, door);
 }
 /** Odin's hands into the pool, or what does not fit on the ground at his feet: he never walks to the stores. */
 export function stowOdin(town: Town, odin: Person): void {
@@ -132,8 +143,9 @@ export function drawToOdin(town: Town): void {
       for (const [id] of behaviour.claims) if (!behaviour.loads.some((load) => load.id === id)) behaviour.claims.delete(id);
     }
   }
+  const hand = handReach(town);
   for (const p of town.folk) {
-    if (p === odin || distance(p.position, odin.position) > reach) continue;
+    if (p === odin || distance(p.position, odin.position) > hand) continue;
     if (p.activity === Activity.FetchingMaterials && p.giver === odin.id) {
       town.fetchConstructionMaterials(p);
       continue;

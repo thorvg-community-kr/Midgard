@@ -35,7 +35,8 @@ import { WorldRendererState } from './world-renderer-state';
 import { standingRow, registerDepth, cullAround, standsInView, viewRect, reachesView, type Reach } from './world-depth';
 import { agentSprite, monsterParts } from './world-sprites';
 import { animalBody, animalSprite, poseAnimal } from './wildlife-sprites';
-import { fallSeconds, monsterSteps, poseFallenMonster, poseMonster } from './monster-figures';
+import { fallSeconds, monsterCard, monsterSteps, poseFallenMonster, poseMonster } from './monster-figures';
+import { cardDensity, nextCardFrame } from './monster-cards';
 import { footfall } from './footfall-dust';
 import { CombatCue } from '../../engine/src/combat-events';
 import { updateBuildingDamage } from './building-damage';
@@ -215,6 +216,7 @@ export function moveAgents(
   // A horde is posed on fewer frames a second, so its size never sets the frame rate.
   const horde = town.monsters().length,
     crowdHold = horde > 90 ? 3 : horde > 40 ? 2 : 1;
+  nextCardFrame();
   for (const group of [town.monsters(), town.wildlife()])
     for (const beast of group) {
       if (beast.insideLair) continue;
@@ -317,6 +319,10 @@ export function moveAgents(
       const rank = s.sceneView
         ? { sx: 1, sy: 1, dx: 0, dy: 0 }
         : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion);
+      // A horde seen from afar is drawn as pictures of its poses: one quad a monster (`monster-cards.ts`).
+      if (rig)
+        monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&
+          beast.rank !== MonsterRank.Den && !sprite.paint.shade ? cardDensity(s.view.zoom * rank.sy) : 0);
       const size = monsterSize(town, beast),
         reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * (beast.giant() ? 7 : 5) * size;
       sprite.paint.transform([
@@ -372,6 +378,7 @@ function fellMonster(
   const now = town.clock(),
     kill = town.combatEvents().find((e) => e.cue === CombatCue.Kill && e.creature === id && now - e.at < 1);
   if (!kill || !poseFallenMonster(rig.body, 0)) return false;
+  monsterCard(rig.body, 0);
   let list = fallen.get(s);
   if (!list) fallen.set(s, (list = []));
   list.push({ paint: sprite.paint, body: rig.body, row: sprite.row, at: kill.at });

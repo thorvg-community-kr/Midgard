@@ -185,6 +185,26 @@ const burst = (v: number): ParticleShape => {
   }
   return one([Float32Array.from(out)]);
 };
+/**
+ * What a monster of the thought leaves on the ground until Odin draws it in: a low patch of ash with smooth uneven
+ * edges (a few long waves, never points) and a smaller patch of rime lying on it off its middle. One unit across,
+ * pressed to the ground.
+ */
+const ashMark = (v: number): ParticleShape => {
+  const patch = (rx: number, cx: number, cy: number, salt: number) => {
+    const pts: number[] = [],
+      corners = 7,
+      p1 = bake(v + salt, 1) * Math.PI * 2,
+      p2 = bake(v + salt, 2) * Math.PI * 2;
+    for (let i = 0; i < corners; i++) {
+      const a = (i / corners) * Math.PI * 2,
+        r = rx * (1 + 0.16 * Math.sin(2 * a + p1) + 0.09 * Math.sin(3 * a + p2));
+      pts.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.45);
+    }
+    return smoothLoop(pts);
+  };
+  return one([patch(1, 0, 0, 140)], [patch(0.42, 0.25 * (bake(v + 141, 3) - 0.5), -0.06, 142)]);
+};
 // ---- The resources' icons: one silhouette each in a 24-unit box about the origin, its lit face and its shade, the same
 // cubics drawn by the inventory (`resource-icons.ts`) and flown by the magnet (`resource-magnet.ts`). ----
 /** A polygon whose corners are rounded a little: low tension, no corner left sharp. */
@@ -228,9 +248,6 @@ const iconIngot = () =>
 const iconCoin = () => one([ellipse(8.5, 8.5)], [smoothLoop([-8.5, 0, 0, 8.5, 8.5, 0, 0, 5.8], [], 1)]);
 /** A crystal standing: its left face lit, its right face in shade. */
 const iconCrystal = () => one([soft([0, -10, 6.5, -2.5, 0, 10, -6.5, -2.5], 0.2)], [soft([0, -10, 6.5, -2.5, 0, 10], 0.2)]);
-/** A mote of mana: a small rounded crystal, its lit face and the half away from the light in shade (`kill-mana.ts`). */
-const manaMote = () =>
-  one([smoothLoop([0, -1.3, 0.85, 0, 0, 1.3, -0.85, 0], [0, 2], 0.6)], [smoothLoop([0, -1.3, 0.85, 0, 0, 1.3, 0.15, 0], [0, 2], 0.6)]);
 type Cut = { ink: string; loops: number[][] };
 /** A shape cut from Codex's traced effect sheet, in sheet pixels, its cubics as traced. */
 function traced(name: keyof typeof shapes): ParticleShape {
@@ -266,12 +283,12 @@ export const particleShapes = {
   iconIngot: iconIngot(),
   iconCoin: iconCoin(),
   iconCrystal: iconCrystal(),
-  manaMote: manaMote(),
   fleck: fleck(),
   arrow: arrow(),
   teardrop: teardrop(),
   burst: varied(burst, 4),
   kick: varied(kick, 4),
+  ashMark: varied(ashMark, 4),
   woodChipA: traced('woodChipA'),
   woodChipB: traced('woodChipB'),
   barkChipA: traced('barkChipA'),

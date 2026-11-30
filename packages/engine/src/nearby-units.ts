@@ -14,53 +14,114 @@ const block = 4;
 const slack = 2.5;
 
 class Buckets<T extends { position: Point }> {
-  private cells = new Map<number, number[]>();
+  // Blocks as one flat table (`starts` into `items`, by row then column, each block's units in list order): a search
+  // reads arrays where a map of blocks was asked for every block it touched.
+  private readonly left: number;
+  private readonly top: number;
+  private readonly columns: number;
+  private readonly rows: number;
+  private readonly starts: Int32Array;
+  private readonly items: Int32Array;
   constructor(readonly units: readonly T[]) {
-    for (let i = 0; i < units.length; ++i) {
+    const n = units.length,
+      cells = new Int32Array(n);
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (let i = 0; i < n; ++i) {
       const { x, y } = units[i].position,
-        key = Math.floor(y / block) * 8192 + Math.floor(x / block),
-        cell = this.cells.get(key);
-      if (cell) cell.push(i);
-      else this.cells.set(key, [i]);
+        cx = Math.floor(x / block),
+        cy = Math.floor(y / block);
+      // A unit with no place to stand in is never found, as no block is ever looked up for it.
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+      left = Math.min(left, cx);
+      right = Math.max(right, cx);
+      top = Math.min(top, cy);
+      bottom = Math.max(bottom, cy);
     }
+    const any = left <= right;
+    this.left = any ? left : 0;
+    this.top = any ? top : 0;
+    this.columns = any ? right - left + 1 : 0;
+    this.rows = any ? bottom - top + 1 : 0;
+    const starts = (this.starts = new Int32Array(this.columns * this.rows + 1));
+    for (let i = 0; i < n; ++i) {
+      const { x, y } = units[i].position,
+        cx = Math.floor(x / block),
+        cy = Math.floor(y / block);
+      cells[i] = Number.isFinite(cx) && Number.isFinite(cy) ? (cy - this.top) * this.columns + (cx - this.left) : -1;
+      if (cells[i] >= 0) ++starts[cells[i] + 1];
+    }
+    for (let c = 0; c < this.columns * this.rows; ++c) starts[c + 1] += starts[c];
+    const items = (this.items = new Int32Array(starts[this.columns * this.rows])),
+      next = starts.slice(0, -1);
+    for (let i = 0; i < n; ++i) if (cells[i] >= 0) items[next[cells[i]]++] = i;
   }
-  /** Everyone who may stand within `reach`, in the order of the list when `ordered`. */
-  near(at: Point, reach: number, ordered: boolean, accepts?: (unit: T) => boolean): T[] {
+  /** The table's place of block (`cx`, `cy`), or -1 where nobody stands. */
+  private cell(cx: number, cy: number): number {
+    const col = cx - this.left,
+      row = cy - this.top;
+    return col < 0 || row < 0 || col >= this.columns || row >= this.rows ? -1 : row * this.columns + col;
+  }
+  /**
+   * Everyone who may stand within `reach`, in the order of the list when `ordered`. With `tight`, `accepts` itself
+   * demands `inside(position, at, reach)`, so whoever is clearly farther is not even offered to it.
+   */
+  near(at: Point, reach: number, ordered: boolean, accepts?: (unit: T) => boolean, tight = false): T[] {
     const span = reach + slack,
-      left = Math.floor((at.x - span) / block),
-      right = Math.floor((at.x + span) / block),
-      top = Math.floor((at.y - span) / block),
-      bottom = Math.floor((at.y + span) / block),
-      limit = span * span,
-      found: number[] = [];
+      left = Math.max(Math.floor((at.x - span) / block), this.left),
+      right = Math.min(Math.floor((at.x + span) / block), this.left + this.columns - 1),
+      top = Math.max(Math.floor((at.y - span) / block), this.top),
+      bottom = Math.min(Math.floor((at.y + span) / block), this.top + this.rows - 1),
+      limit = tight ? reach * reach * 1.001 : span * span,
+      { starts, items, units } = this,
+      found: number[] = [],
+      marks = ordered ? (this.marks ??= new Uint8Array(units.length)) : null;
+    let first = units.length,
+      last = -1;
     for (let cy = top; cy <= bottom; ++cy)
-      for (let cx = left; cx <= right; ++cx) {
-        const cell = this.cells.get(cy * 8192 + cx);
-        if (!cell) continue;
-        for (const index of cell) {
-          const p = this.units[index].position,
+      for (let cx = left, c = (cy - this.top) * this.columns + (cx - this.left); cx <= right; ++cx, ++c)
+        for (let k = starts[c], end = starts[c + 1]; k < end; ++k) {
+          const index = items[k],
+            p = units[index].position,
             dx = p.x - at.x,
             dy = p.y - at.y;
-          if (dx * dx + dy * dy <= limit && (!accepts || accepts(this.units[index]))) found.push(index);
+          if (dx * dx + dy * dy <= limit && (!accepts || accepts(units[index]))) {
+            if (!marks) found.push(index);
+            else {
+              // In the list's order without sorting: each found one is marked, and the marks are read in order.
+              marks[index] = 1;
+              if (index < first) first = index;
+              if (index > last) last = index;
+            }
+          }
         }
+    if (!marks) return found.map((index) => units[index]);
+    const out: T[] = [];
+    for (let index = first; index <= last; ++index)
+      if (marks[index]) {
+        marks[index] = 0;
+        out.push(units[index]);
       }
-    if (ordered && found.length > 1) found.sort((a, b) => a - b);
-    return found.map((index) => this.units[index]);
+    return out;
   }
+  private marks?: Uint8Array;
   /** Visits who stands round `at` block by block, nearest blocks first, and stops once nobody farther out can be
    * nearer than `best()`: the distance of what the visitor has already taken, or Infinity. */
   outward(at: Point, reach: number, visit: (unit: T) => void, best: () => number): void {
     const cx = Math.floor(at.x / block),
       cy = Math.floor(at.y / block),
-      rings = Math.ceil((reach + slack) / block);
+      rings = Math.ceil((reach + slack) / block),
+      { starts, items, units } = this;
     for (let ring = 0; ring <= rings; ++ring) {
       // Every block of a ring lies at least `ring - 1` blocks away.
       if (ring > 1 && best() + slack <= (ring - 1) * block) return;
       for (let y = cy - ring; y <= cy + ring; ++y) {
         const edge = y === cy - ring || y === cy + ring;
         for (let x = cx - ring; x <= cx + ring; x += edge ? 1 : 2 * ring || 1) {
-          const cell = this.cells.get(y * 8192 + x);
-          if (cell) for (const index of cell) visit(this.units[index]);
+          const c = this.cell(x, y);
+          if (c >= 0) for (let k = starts[c], end = starts[c + 1]; k < end; ++k) visit(units[items[k]]);
         }
       }
     }
@@ -105,12 +166,13 @@ export function creaturesNear(town: TownState, at: Point, reach: number, ordered
   state.creatures ??= new Buckets([...town.beasts, ...town.animals]);
   return state.creatures.near(at, reach, ordered);
 }
-/** People that may stand within `reach` of `at`, in the town's own order. */
-export function peopleNear(town: TownState, at: Point, reach: number, accepts?: (person: Person) => boolean): Person[] {
+/** People that may stand within `reach` of `at`, in the town's own order. `tight`: `accepts` itself asks for
+ * `inside(position, at, reach)` (see `Buckets.near`). */
+export function peopleNear(town: TownState, at: Point, reach: number, accepts?: (person: Person) => boolean, tight = false): Person[] {
   const state = current(town);
   state.people ??= new Buckets(town.folk);
   // Only order the people the caller can use. Preserve the town order for ties.
-  return state.people.near(at, reach, true, accepts);
+  return state.people.near(at, reach, true, accepts, tight);
 }
 /** Healing scans the wounded once per tick, then looks only in the mage's vicinity. */
 export function woundedNear(town: TownState, at: Point, reach: number): Person[] {

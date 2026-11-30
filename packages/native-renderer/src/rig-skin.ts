@@ -66,6 +66,14 @@ export class RigSkin {
     this.node.add(shape);
     return shape;
   }
+  /**
+   * What this art is apart from its pose: two skins with the same signature draw alike in every pose. Null when an
+   * outline bends with the bones (its points are not told by the pieces alone).
+   */
+  signature(): string | null {
+    if (this.outlines.length) return null;
+    return this.bound.map(([paint, bone]) => `${bone}:${artOf(paint, false)}`).join(';');
+  }
   /** Poses every piece from one matrix per bone, and redraws each outline through its moved points. */
   pose(matrices: readonly Matrix[]): void {
     for (const [paint, bone] of this.bound) paint.transform(matrices[bone]);
@@ -76,4 +84,19 @@ export class RigSkin {
       shape.version++;
     }
   }
+}
+/** A paint's art as text: its outlines, colours and strokes, and the places of its parts (not its own, which the pose sets). */
+function artOf(node: PaintNode, own = true): string {
+  const head = `${own ? node.matrix.join(',') : ''}|${node.alpha}`;
+  if (node instanceof SceneNode) return `${head}[${node.children.map((child) => artOf(child)).join(' ')}]`;
+  if (!(node instanceof ShapeNode) || node.gradient || node.rings || node.curves || node.dash) return `${head}?${artSerial(node)}`;
+  return `${head}S${node.color ?? ''}/${node.strokeColor ?? ''}/${node.width ?? ''}/${node.cap ?? ''}/${node.join ?? ''}/${node.rule ?? ''}/${node.commands.join(';')}`;
+}
+/** Art that cannot be told as text is told apart by itself: such a skin shares no cards. */
+const serials = new WeakMap<PaintNode, number>();
+let nextSerial = 0;
+function artSerial(node: PaintNode): number {
+  let serial = serials.get(node);
+  if (serial === undefined) serials.set(node, (serial = nextSerial++));
+  return serial;
 }

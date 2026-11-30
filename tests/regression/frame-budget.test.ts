@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { MonsterRank } from '../../packages/engine/src/combat-events';
+import { DungeonKind } from '../../packages/engine/src/world-types';
+import { inside, peopleNear } from '../../packages/engine/src/nearby-units';
+import { point } from '../../packages/engine/src/geometry';
+import type { Person } from '../../packages/engine/src/person';
+import type { TownState } from '../../packages/engine/src/town-state';
+import { monsterKind } from '../../packages/native-renderer/src/monster-figures';
+import { SceneNode, ShapeNode } from '../../packages/native-renderer/src/paint';
+
+// What keeps a frame of the endless defence within its budget, told without timing (studies/perf/frame.browser.mjs).
+describe('frame budget', () => {
+  it('a horde of one kind and rank shares its art, so its pictures are shared (monster-cards.ts)', () => {
+    for (const lair of [DungeonKind.Cave, DungeonKind.Ruin, DungeonKind.Portal, DungeonKind.Crypt])
+      for (const rank of [MonsterRank.Swarmer, MonsterRank.Grunt, MonsterRank.Brute, MonsterRank.Spitter]) {
+        const kinds = new Set<string | null>();
+        for (let id = 0; id < 200; ++id) kinds.add(monsterKind(lair, rank).dress(id, rank).skin.signature());
+        expect(kinds.has(null)).toBe(false);
+        expect(kinds.size).toBeLessThanOrEqual(3);
+      }
+  });
+  it('a paint given the place and opacity it already has is not changed, so nothing above it is sent again', () => {
+    const scene = new SceneNode(),
+      shape = new ShapeNode().moveTo(0, 0).lineTo(4, 0).lineTo(0, 4).close();
+    scene.add(shape);
+    shape.transform([1, 0, 3, 0, 1, 5, 0, 0, 1]).opacity(200);
+    const version = shape.version;
+    shape.transform([1, 0, 3, 0, 1, 5, 0, 0, 1]).opacity(200);
+    expect(shape.version).toBe(version);
+    shape.transform([1, 0, 3.5, 0, 1, 5, 0, 0, 1]);
+    expect(shape.version).toBe(version + 1);
+  });
+  it('a raider looking for prey offers only those within its scent to its test', () => {
+    const folk = [1, 3, 5.5, 7].map((x, id) => ({ id, position: point(10 + x, 10) }) as unknown as Person);
+    const town = { folk, beasts: [], animals: [] } as unknown as TownState,
+      at = point(10, 10),
+      offered: number[] = [];
+    const prey = (p: Person) => {
+      offered.push(p.id);
+      return inside(p.position, at, 4);
+    };
+    expect(peopleNear(town, at, 4, prey, true).map((p) => p.id)).toEqual([0, 1]);
+    expect(offered).toEqual([0, 1]);
+  });
+});

@@ -12,6 +12,8 @@ import { impKind } from './monster-imp';
 import { jotunnKind } from './monster-jotunn';
 import { wargKind } from './monster-warg';
 import type { MonsterKind } from './monster-look';
+import type { RigSkin } from './rig-skin';
+import { showMonsterCard } from './monster-cards';
 
 /** A guardian is a fragment of the giant whatever its lair; the giants' hall keeps its own. */
 export function monsterKind(lair: DungeonKind, rank?: MonsterRank): MonsterKind {
@@ -34,7 +36,9 @@ export function monsterKind(lair: DungeonKind, rank?: MonsterRank): MonsterKind 
 
 interface Posed {
   kind: MonsterKind;
-  skin: { pose(matrices: readonly Matrix[]): void };
+  skin: RigSkin;
+  /** The skin's art apart from its pose (`RigSkin.signature`), worked out the first time a card is asked for. */
+  signature?: string | null;
   attack: RigClip;
   /** Swarms run where the rest walk. */
   gait: RigClip;
@@ -124,6 +128,14 @@ export function poseMonster(body: SceneNode, moment: MonsterMoment): void {
   }
   // Standing breath is slow: a few poses a second are plenty.
   else show(state, kind.idle, moment.clock * 30 + state.id * 37, (kind.idleHold ?? 3) * hold);
+}
+/** Shows the posed monster as its picture (`monster-cards.ts`) made at `density` texels a unit, or as its outlines
+ * when that is 0. */
+export function monsterCard(body: SceneNode, density: number): boolean {
+  const state = posed.get(body);
+  if (!state) return false;
+  if (density && state.signature === undefined) state.signature = state.skin.signature();
+  return showMonsterCard(body, state.skin.node, state.signature ?? null, state.shown, density);
 }
 /** Footfalls of a monster's gait so far: two a cycle of its walk or run (`footfall-dust.ts`). */
 export function monsterSteps(body: SceneNode): number {

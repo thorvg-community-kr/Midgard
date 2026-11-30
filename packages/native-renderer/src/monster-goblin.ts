@@ -3,7 +3,7 @@ import { MonsterRank } from '../../engine/src/combat-events';
 import { humanoidClips, humanoidFigure, hunch } from './humanoid-rig';
 import { PoseBank } from './rig-pose-bank';
 import { RigSkin } from './rig-skin';
-import { monsterTrait, type MonsterKind } from './monster-look';
+import { monsterBuild, monsterTrait, type MonsterKind } from './monster-look';
 import { crest, limb, rimeBlade, thought, traced } from './thought-parts';
 
 const degrees = Math.PI / 180;
@@ -42,7 +42,7 @@ export function goblinKind(): MonsterKind {
         // A swarm is the bare creature: lump, legs and brow.
         swarm = rank === MonsterRank.Swarmer,
         armed = !swarm && rank !== MonsterRank.Spitter,
-        tall = 12.6 + monsterTrait(id, 1) * 1.4;
+        tall = 12.6 + monsterBuild(id, 1) * 1.4;
       skin.piece('leg.l.1', limb(thought.deep, 2, [-1.3, -3.6], [-1.3, -0.9], [0.3, -0.9]));
       skin.piece('leg.r.1', limb(thought.body, 2, [1.3, -3.6], [1.3, -0.9], [2.9, -0.9]));
       skin.piece('spine', traced('swarm', 'body', tall, 0.4));

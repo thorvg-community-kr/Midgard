@@ -45,7 +45,7 @@ import {
 import { monsterHeight } from './monster-rank-look';
 import { cleave, crush, pierce, splash, type Offset } from './strike-effects';
 import { denCollapse, killBurst, thoughtDeath } from './swarm-effects';
-import { killMana } from './kill-mana';
+import { leaveRemains, updateRemains } from './thought-remains';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
 import { crowdBlow, smearRules, wallHit } from './crowd-blows';
@@ -524,7 +524,7 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
       const height = Math.max(8, deadHeight(s, state.town, event.creature)),
         look = state.crowdOdin >= 0 ? thoughtDeath(seed, height) : killBurst(seed);
       add(s, state, EffectKind.Fall, event.at, event.position, 0, look, -1, swarm(rank) ? 0 : 1);
-      if (state.crowdOdin >= 0) killMana(s, state.town, event.position, event.person, seed, event.at, height);
+      if (state.crowdOdin >= 0) leaveRemains(s, state.town, event.position, event.person, seed, event.at, height);
       break;
     }
     case CombatCue.DenDestroyed:
@@ -556,7 +556,7 @@ export function releaseBeast(s: WorldRendererState, town: Town, id: number, spri
     effect = add(s, state, EffectKind.Kill, now, kill.position, 0,
       state.crowdOdin >= 0 ? thoughtDeath(seed, height, true) : [...breakup(seed, height), ...dust(seed, 8 * Math.abs(matrix[0]))]);
   if (!effect) return false;
-  if (state.crowdOdin >= 0) killMana(s, town, kill.position, kill.person, seed, kill.at, height, true);
+  if (state.crowdOdin >= 0) leaveRemains(s, town, kill.position, kill.person, seed, kill.at, height, true);
   effect.remains = { sprite, matrix: [...matrix] };
   return true;
 }
@@ -573,6 +573,7 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
     const live = new Set(monsters.map((m) => m.id));
     for (const id of state.ranks.keys()) if (!live.has(id)) state.ranks.delete(id);
   }
+  updateRemains(s, town);
   for (const event of cuesOf(town)) {
     if (event.serial < state.nextCue) continue;
     state.nextCue = event.serial + 1n;

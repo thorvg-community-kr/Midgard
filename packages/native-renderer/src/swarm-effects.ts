@@ -45,13 +45,13 @@ export function denCollapse(seed: number): Look {
 }
 
 /**
- * A monster of the thought ends in a crowd fight: its void body breaks into faceted pieces with rime on their tops
- * that fly up, and a puff of rime rises. Nothing stays on the ground: a beat later the pieces are mana (`kill-mana.ts`,
- * started beside this). `height` is the monster's height in pixels; a guardian's end is the same three times as large.
+ * A monster of the thought ends in a crowd fight: a puff of rime rises where its body breaks; its pieces fall and lie
+ * as its remains (`thought-remains.ts`, started beside this). A guardian's body also bursts into pieces that fly off.
+ * `height` is the monster's height in pixels; a guardian's end is the same three times as large.
  */
 export function thoughtDeath(seed: number, height: number, guardian = false): Look {
   return [
-    { recipe: 'death-piece', seed, x: 0, y: -height * 0.45, change: guardian ? { count: 12, speed: [70, 110], size: [3, 4.5] } : undefined },
+    ...(guardian ? [{ recipe: 'death-piece' as const, seed, x: 0, y: -height * 0.45, change: { count: 12, speed: [70, 110] as [number, number], size: [3, 4.5] as [number, number] } }] : []),
     { recipe: 'death-puff', seed: seed + 1, x: 0, y: -height * 0.4, change: guardian ? { size: [9, 12], speed: [18, 26] } : undefined },
   ];
 }

@@ -5,7 +5,7 @@ import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { Camera, project, type Point } from '../../packages/engine/src/geometry';
 import type { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { footfall, footingAt, Footing } from '../../packages/native-renderer/src/footfall-dust';
-import { killMana } from '../../packages/native-renderer/src/kill-mana';
+import { leaveRemains, updateRemains } from '../../packages/native-renderer/src/thought-remains';
 import { liveParticles } from '../../packages/native-renderer/src/particles/particle-system';
 import { recipeOfId } from '../../packages/native-renderer/src/particles/particle-motion';
 
@@ -58,30 +58,51 @@ describe('dust underfoot', () => {
   });
 });
 
-describe('the mana of a kill', () => {
-  it('flies to Odin for his own kill and only rises for a kill he learns nothing from', () => {
-    const town = new Town(5, 64),
-      odin = ensureOdin(town)!,
-      near = view(odin.position);
-    killMana(near, town, { x: odin.position.x + 1, y: odin.position.y }, odin.id, 7, town.clock(), 12);
-    const pool = liveParticles(near)!.pool;
-    let motes = 0;
-    for (let i = 0; i < pool.count; i++) if (recipeOfId(pool.recipe[i]).name === 'mana-mote' && pool.follow[i] === odin.id) motes++;
-    expect(motes).toBe(4);
-
-    const far = { x: odin.position.x + 20, y: odin.position.y },
-      child = makeSprout(town, TreeSpecies.GreenFir, far),
-      there = view(far);
-    killMana(there, town, far, child.id, 9, town.clock(), 12);
-    expect(named(there, 'mana-mote')).toBe(0);
-    expect(named(there, 'mana-fade')).toBeGreaterThan(0);
-  });
-  it('gives the later kills of one blow a single mote each', () => {
+describe('the remains of a kill', () => {
+  const pulled = (s: WorldRendererState, odin: number) => {
+    const pool = liveParticles(s)!.pool;
+    let n = 0;
+    for (let i = 0; i < pool.count; i++) if (recipeOfId(pool.recipe[i]).name === 'remains-pull' && pool.follow[i] === odin) n++;
+    return n;
+  };
+  it('lie where it fell, then are drawn into Odin when he is near, and nothing is left on the ground', () => {
     const town = new Town(5, 64),
       odin = ensureOdin(town)!,
       s = view(odin.position),
       at = { x: odin.position.x + 1, y: odin.position.y };
-    for (let k = 0; k < 3; k++) killMana(s, town, at, odin.id, 20 + k, town.clock(), 12);
-    expect(named(s, 'mana-mote')).toBe(6);
+    leaveRemains(s, town, at, odin.id, 7, town.clock(), 12);
+    town.time += 0.5;
+    updateRemains(s, town);
+    expect(named(s, 'remains-shard')).toBe(3);
+    expect(named(s, 'remains-patch')).toBe(1);
+    town.time += 1;
+    updateRemains(s, town);
+    expect(named(s, 'remains-shard') + named(s, 'remains-patch')).toBe(0);
+    expect(pulled(s, odin.id)).toBe(4);
+  });
+  it('wait beyond his reach until he comes to them', () => {
+    const town = new Town(5, 64),
+      odin = ensureOdin(town)!,
+      far = { x: odin.position.x + 10, y: odin.position.y },
+      s = view(far),
+      child = makeSprout(town, TreeSpecies.GreenFir, far);
+    leaveRemains(s, town, far, child.id, 9, town.clock(), 12);
+    town.time += 5;
+    updateRemains(s, town);
+    expect(named(s, 'remains-shard')).toBe(3);
+    odin.position = { x: far.x - 2, y: far.y };
+    updateRemains(s, town);
+    expect(named(s, 'remains-shard')).toBe(0);
+    expect(pulled(s, odin.id)).toBe(4);
+  });
+  it('leave one shard for each further kill of the same blow', () => {
+    const town = new Town(5, 64),
+      odin = ensureOdin(town)!,
+      s = view(odin.position),
+      at = { x: odin.position.x + 1, y: odin.position.y };
+    for (let k = 0; k < 3; k++) leaveRemains(s, town, at, odin.id, 20 + k, town.clock(), 12);
+    town.time += 0.5;
+    updateRemains(s, town);
+    expect(named(s, 'remains-shard')).toBe(5);
   });
 });

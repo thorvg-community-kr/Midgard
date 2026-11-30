@@ -1,0 +1,303 @@
+// A monster of a horde seen from afar is drawn as a picture of its posed art: one quad, where its dozen outlines
+// would be prepared again by ThorVG every time the figure moved (all of them, every frame, in a fight). The art is
+// the skin itself, rasterised in its pose, and kept for every creature whose art and pose are the same: a pack in
+// step shares its poses (`PoseBank`), so a horde of one kind needs a few hundred pictures, not one a frame.
+import { PictureNode, SceneNode, ShapeNode, type Matrix, type PaintNode, type Shade } from './paint';
+import { toned } from './webcanvas-adapter';
+
+export const cardRules = {
+  /** Texels a unit of the art, by the screen pixels a unit is drawn at: the first that is at least as many. Past the
+   * last, the monster is drawn as outlines. */
+  densities: [4, 8] as const,
+  /** Pictures made in a frame at most; whoever finds none waiting is drawn as outlines for that frame. */
+  perFrame: 24,
+  /** Bytes of pictures kept; past it the oldest are let go (they are made again when wanted). */
+  mostBytes: 64 * 1024 * 1024,
+};
+
+interface Card {
+  picture: PictureNode;
+  bytes: number;
+}
+/** By art, then tint, then the pose's matrices (the bank's own array for that pose). */
+const cards = new Map<string, Map<Shade | null, Map<readonly Matrix[], Card>>>();
+let keptBytes = 0;
+/** Pictures made and shown since the page began: for the studies and the budget test. */
+export const cardCounts = { made: 0, shown: 0 };
+let madeIn = -1,
+  madeNow = 0;
+/** The frame being drawn, for the budget of pictures made. */
+let frame = 0;
+export function nextCardFrame(): void {
+  ++frame;
+}
+
+/** Whether a card of this art in this pose (and tint) is kept, or can be made this frame. */
+function cardOf(art: string, density: number, shade: Shade | undefined, pose: readonly Matrix[], skin: SceneNode): Card | null {
+  const signature = `${density}@${art}`;
+  let byShade = cards.get(signature);
+  if (!byShade) cards.set(signature, (byShade = new Map()));
+  let byPose = byShade.get(shade ?? null);
+  if (!byPose) byShade.set(shade ?? null, (byPose = new Map()));
+  const kept = byPose.get(pose);
+  if (kept) return kept;
+  if (madeIn !== frame) {
+    madeIn = frame;
+    madeNow = 0;
+  }
+  if (madeNow >= cardRules.perFrame || !drawable) return null;
+  ++madeNow;
+  let picture: PictureNode | null = null;
+  try {
+    picture = raster(skin, shade, density);
+  } catch {
+    // A page without a drawing canvas (a test, an old browser) draws the outlines.
+    drawable = false;
+  }
+  if (!picture) return null;
+  const card = { picture, bytes: picture.data.length };
+  ++cardCounts.made;
+  if (keptBytes + card.bytes > cardRules.mostBytes) {
+    cards.clear();
+    keptBytes = 0;
+    cards.set(signature, (byShade = new Map([[shade ?? null, (byPose = new Map())]])));
+  }
+  byPose.set(pose, card);
+  keptBytes += card.bytes;
+  return card;
+}
+
+interface Shown {
+  holder: PictureNode;
+  card: Card | null;
+}
+const shown = new WeakMap<SceneNode, Shown>();
+/** The texels a unit a card is made at for art drawn `pixels` screen pixels a unit, or 0 for none. */
+export const cardDensity = (pixels: number): number => cardRules.densities.find((d) => pixels <= d) ?? 0;
+/**
+ * Shows `skin` (posed in `pose`, under `body`) as its card made at `density` texels a unit, or as its outlines when
+ * that is 0 or no card can be had. `signature` is the skin's art (`RigSkin.signature`); the body's own tint is baked
+ * into the card.
+ */
+export function showMonsterCard(body: SceneNode, skin: SceneNode, signature: string | null, pose: readonly Matrix[] | null, density: number): boolean {
+  let state = shown.get(body);
+  const card = density && signature && pose ? cardOf(signature, density, body.shade, pose, skin) : null;
+  if (!card) {
+    if (state?.card) {
+      state.card = null;
+      state.holder.opacity(0);
+    }
+    if (!skin.alpha) skin.opacity(255);
+    return false;
+  }
+  if (!state) {
+    const holder = card.picture.duplicate();
+    shown.set(body, (state = { holder, card }));
+    body.add(holder);
+  } else if (state.card !== card) {
+    const { holder } = state,
+      source = card.picture;
+    holder.source = source;
+    holder.data = source.data;
+    holder.width = source.width;
+    holder.height = source.height;
+    holder.displayWidth = source.displayWidth;
+    holder.displayHeight = source.displayHeight;
+    holder.matrix = source.matrix;
+    holder.dataVersion++;
+    holder.version++;
+    state.card = card;
+  }
+  if (state.holder.alpha !== 255) state.holder.opacity(255);
+  ++cardCounts.shown;
+  if (skin.alpha) skin.opacity(0);
+  return true;
+}
+
+/**
+ * Whether the card `body` shows covers any of `region` (canvas pixels) where it is drawn over `drawn` (the canvas box
+ * of its picture): a monster is picked by its silhouette, never by its picture's box. Undefined while no card shows.
+ */
+export function cardCovers(
+  body: SceneNode,
+  region: { x: number; y: number; w: number; h: number },
+  drawnBox: (node: PictureNode) => { x: number; y: number; w: number; h: number } | null,
+): boolean | undefined {
+  const state = shown.get(body);
+  if (!state?.card || !state.holder.alpha) return undefined;
+  const drawn = drawnBox(state.holder);
+  if (!drawn || drawn.w <= 0 || drawn.h <= 0) return false;
+  const { data, width, height } = state.card.picture,
+    holder = body.holders?.find((h) => h instanceof SceneNode && h.children.includes(body)),
+    // Turned to face left, the picture is drawn mirrored in its box.
+    mirrored = (holder ? Math.sign(holder.matrix[0]) : 1) * Math.sign(body.matrix[0] || 1) < 0;
+  const left = Math.max(region.x, drawn.x),
+    top = Math.max(region.y, drawn.y),
+    right = Math.min(region.x + region.w, drawn.x + drawn.w),
+    bottom = Math.min(region.y + region.h, drawn.y + drawn.h);
+  if (right <= left || bottom <= top) return false;
+  // The texels under the region, one a canvas pixel (a pick is one pixel; a marquee a few hundred).
+  for (let y = top; y < bottom; y = Math.floor(y) + 1)
+    for (let x = left; x < right; x = Math.floor(x) + 1) {
+      const u0 = Math.floor(((x - drawn.x) / drawn.w) * width),
+        u = mirrored ? width - 1 - u0 : u0,
+        v = Math.floor(((y - drawn.y) / drawn.h) * height);
+      if (u >= 0 && v >= 0 && u < width && v < height && data[(v * width + u) * 4 + 3] >= 128) return true;
+    }
+  return false;
+}
+
+// Rasterising: the art's own outlines, fills and strokes through a 2D canvas, in the units of the body.
+type Affine = [number, number, number, number, number, number];
+const times = (m: Affine, n: Matrix): Affine => [
+  m[0] * n[0] + m[1] * n[3],
+  m[0] * n[1] + m[1] * n[4],
+  m[0] * n[2] + m[1] * n[5] + m[2],
+  m[3] * n[0] + m[4] * n[3],
+  m[3] * n[1] + m[4] * n[4],
+  m[3] * n[2] + m[4] * n[5] + m[5],
+];
+const unit: Affine = [1, 0, 0, 0, 1, 0];
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+/** Every shape that shows, with the matrix it is drawn through. */
+function shapesOf(node: PaintNode, m: Affine, out: [ShapeNode, Affine][]): boolean {
+  if (!node.alpha) return true;
+  // A part seen through is a group ThorVG lays over the rest at once: not a card's to tell.
+  if (node.alpha !== 255 || node.clipper || node.masking || node.blending !== 'normal') return false;
+  const mine = times(m, node.matrix);
+  if (node instanceof SceneNode) {
+    if (node.shade) return false;
+    for (const child of node.children) if (!shapesOf(child, mine, out)) return false;
+    return true;
+  }
+  if (!(node instanceof ShapeNode) || node.gradient || node.rings || node.curves || node.dash) return false;
+  out.push([node, mine]);
+  return true;
+}
+function grow(box: Box, m: Affine, x: number, y: number, pad: number): void {
+  const px = m[0] * x + m[1] * y + m[2],
+    py = m[3] * x + m[4] * y + m[5];
+  box.left = Math.min(box.left, px - pad);
+  box.right = Math.max(box.right, px + pad);
+  box.top = Math.min(box.top, py - pad);
+  box.bottom = Math.max(box.bottom, py + pad);
+}
+function bounds(shapes: readonly [ShapeNode, Affine][]): Box {
+  const box: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const [shape, m] of shapes) {
+    const stroked = shape.strokeColor && shape.width ? shape.width : 0,
+      // The pen's reach through the matrix: its largest stretch.
+      pad = (stroked / 2) * Math.max(Math.hypot(m[0], m[3]), Math.hypot(m[1], m[4]));
+    for (const c of shape.commands)
+      switch (c[0]) {
+        case 'M':
+        case 'L':
+          grow(box, m, c[1], c[2], pad);
+          break;
+        case 'C':
+          grow(box, m, c[1], c[2], pad);
+          grow(box, m, c[3], c[4], pad);
+          grow(box, m, c[5], c[6], pad);
+          break;
+        case 'R':
+          grow(box, m, c[1], c[2], pad);
+          grow(box, m, c[1] + c[3], c[2] + c[4], pad);
+          grow(box, m, c[1], c[2] + c[4], pad);
+          grow(box, m, c[1] + c[3], c[2], pad);
+          break;
+        case 'E':
+          grow(box, m, c[1] - c[3], c[2] - c[4], pad);
+          grow(box, m, c[1] + c[3], c[2] + c[4], pad);
+          grow(box, m, c[1] - c[3], c[2] + c[4], pad);
+          grow(box, m, c[1] + c[3], c[2] - c[4], pad);
+          break;
+      }
+  }
+  return box;
+}
+let canvas: OffscreenCanvas | null = null;
+/** False once a canvas to draw on cannot be had: every monster is then drawn as outlines without asking again. */
+let drawable = true;
+let context: OffscreenCanvasRenderingContext2D | null = null;
+const css = (c: readonly number[]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
+function raster(skin: SceneNode, shade: Shade | undefined, d: number): PictureNode | null {
+  const shapes: [ShapeNode, Affine][] = [],
+    // The skin's own place under the body is part of the picture; the skin itself is switched off while it shows.
+    m = times(unit, skin.matrix);
+  for (const child of skin.children) if (!shapesOf(child, m, shapes)) return null;
+  if (typeof OffscreenCanvas === 'undefined') drawable = false;
+  if (!shapes.length || !drawable) return null;
+  const box = bounds(shapes);
+  if (!Number.isFinite(box.left + box.right + box.top + box.bottom)) return null;
+  const x0 = Math.floor(box.left * d) - 1,
+    y0 = Math.floor(box.top * d) - 1,
+    w = Math.ceil(box.right * d) + 1 - x0,
+    h = Math.ceil(box.bottom * d) + 1 - y0;
+  if (w <= 0 || h <= 0 || w * h > 512 * 512) return null;
+  if (!canvas || canvas.width < w || canvas.height < h) {
+    canvas = new OffscreenCanvas(Math.max(w, canvas?.width ?? 0), Math.max(h, canvas?.height ?? 0));
+    context = canvas.getContext?.('2d', { willReadFrequently: true }) ?? null;
+  }
+  const g = context;
+  if (!g) {
+    drawable = false;
+    return null;
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, w, h);
+  for (const [shape, m] of shapes) {
+    g.setTransform(m[0] * d, m[3] * d, m[1] * d, m[4] * d, m[2] * d - x0, m[5] * d - y0);
+    const path = new Path2D();
+    for (const c of shape.commands)
+      switch (c[0]) {
+        case 'M':
+          path.moveTo(c[1], c[2]);
+          break;
+        case 'L':
+          path.lineTo(c[1], c[2]);
+          break;
+        case 'C':
+          path.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]);
+          break;
+        case 'Z':
+          path.closePath();
+          break;
+        case 'R':
+          if (c[5] || c[6]) path.roundRect(c[1], c[2], c[3], c[4], [Math.min(c[5], c[6])]);
+          else path.rect(c[1], c[2], c[3], c[4]);
+          break;
+        case 'E':
+          path.moveTo(c[1] + c[3], c[2]);
+          path.ellipse(c[1], c[2], c[3], c[4], 0, 0, Math.PI * 2);
+          path.closePath();
+          break;
+      }
+    if (shape.color) {
+      g.fillStyle = css(toned(shape.color, shade));
+      g.fill(path, shape.rule === 'evenOdd' ? 'evenodd' : 'nonzero');
+    }
+    if (shape.strokeColor && shape.width) {
+      g.lineWidth = shape.width;
+      g.lineCap = shape.cap ?? 'butt';
+      g.lineJoin = shape.join ?? 'miter';
+      g.strokeStyle = css(toned(shape.strokeColor, shade));
+      g.stroke(path);
+    }
+  }
+  const pixels = g.getImageData(0, 0, w, h).data,
+    rgba = new Uint8Array(pixels.length);
+  // ThorVG takes the colours already weighed by their cover.
+  for (let i = 0; i < pixels.length; i += 4) {
+    const a = pixels[i + 3];
+    rgba[i] = Math.round((pixels[i] * a) / 255);
+    rgba[i + 1] = Math.round((pixels[i + 1] * a) / 255);
+    rgba[i + 2] = Math.round((pixels[i + 2] * a) / 255);
+    rgba[i + 3] = a;
+  }
+  return new PictureNode(rgba, w, h, 'ABGR8888').size(w / d, h / d).translate(x0 / d, y0 / d);
+}

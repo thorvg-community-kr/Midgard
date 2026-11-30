@@ -3,7 +3,7 @@ import { MonsterRank } from '../../engine/src/combat-events';
 import { humanoidClips, humanoidFigure } from './humanoid-rig';
 import { PoseBank } from './rig-pose-bank';
 import { RigSkin } from './rig-skin';
-import { monsterTrait, type MonsterKind } from './monster-look';
+import { monsterBuild, monsterTrait, type MonsterKind } from './monster-look';
 import { crest, limb, thought, traced } from './thought-parts';
 
 let kind: MonsterKind | undefined;
@@ -37,7 +37,7 @@ export function draugrKind(): MonsterKind {
         armed = !swarm && rank !== MonsterRank.Spitter,
         pick = monsterTrait(id, 2),
         // The traced blade is as long as the sheet draws it against a creature of this height; a brute's is longer.
-        long = rank === MonsterRank.Brute ? 21 : rank === MonsterRank.Stalker ? 20 : 17 + monsterTrait(id, 5) * 2;
+        long = rank === MonsterRank.Brute ? 21 : rank === MonsterRank.Stalker ? 20 : 17 + monsterBuild(id, 5) * 2;
       if (!swarm) skin.piece('arm.l.1', limb(thought.deep, 1.9, [-2.6, -9.6], [-2.7, -4.4]));
       skin.piece('leg.l.1', limb(thought.deep, 2.1, [-1.3, -4.6], [-1.3, -0.9], [0.5, -0.9]));
       skin.piece('leg.r.1', limb(thought.body, 2.1, [1.3, -4.6], [1.3, -0.9], [3.1, -0.9]));

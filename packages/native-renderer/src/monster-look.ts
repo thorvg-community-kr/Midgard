@@ -37,3 +37,10 @@ export function monsterTrait(id: number, salt: number): number {
   h ^= h >>> 12;
   return (h >>> 0) / 4294967296;
 }
+/**
+ * A creature's build as one of a few steps of its trait, not a continuous spread: a horde seen from afar is drawn
+ * from pictures of its poses (`monster-cards.ts`), shared by every creature of the same build.
+ */
+export function monsterBuild(id: number, salt: number, steps = 3): number {
+  return (Math.floor(monsterTrait(id, salt) * steps) + 0.5) / steps;
+}

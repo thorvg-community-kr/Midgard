@@ -64,40 +64,59 @@ export interface Drawing {
 }
 /** Flatten for the distant crowd. The control hull lies inside a capsule around each
  * accepted chord. The common winding makes overlapping pieces within a paint slot add. */
+/** The flattened corners of `distantContour` before they are thinned, kept from one call to the next. */
+let flat = new Float64Array(1024);
 export function distantContour(p: Cubic): number[] {
-  const samples: number[] = [p[0], p[1]];
-  const chordError = (x: number, y: number, a: Point, b: Point): number => {
-    const dx = b[0] - a[0], dy = b[1] - a[1], t = limit(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-    return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
+  // Plain numbers rather than point pairs, into one kept buffer: a fight flattens dozens of figures a frame. The
+  // arithmetic is the pairs' own (`lerp`, the chord's distance), step for step.
+  let count = 0;
+  const emit = (x: number, y: number) => {
+    if (count + 2 > flat.length) {
+      const grown = new Float64Array(flat.length * 2);
+      grown.set(flat);
+      flat = grown;
+    }
+    flat[count++] = x;
+    flat[count++] = y;
   };
-  function segment(a: Point, b: Point, c: Point, d: Point): void {
-    if (Math.max(chordError(...b, a, d), chordError(...c, a, d)) <= .28) {
-      samples.push(...d);
+  emit(p[0], p[1]);
+  const chordError = (x: number, y: number, ax: number, ay: number, bx: number, by: number): number => {
+    const dx = bx - ax, dy = by - ay, t = limit(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+  };
+  function segment(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): void {
+    if (Math.max(chordError(bx, by, ax, ay, dx, dy), chordError(cx, cy, ax, ay, dx, dy)) <= .28) {
+      emit(dx, dy);
       return;
     }
-    const ab = lerp(a, b, .5), bc = lerp(b, c, .5), cd = lerp(c, d, .5);
-    const left = lerp(ab, bc, .5), right = lerp(bc, cd, .5), middle = lerp(left, right, .5);
-    segment(a, ab, left, middle);
-    segment(middle, right, cd, d);
+    const abx = ax + (bx - ax) * .5, aby = ay + (by - ay) * .5,
+      bcx = bx + (cx - bx) * .5, bcy = by + (cy - by) * .5,
+      cdx = cx + (dx - cx) * .5, cdy = cy + (dy - cy) * .5;
+    const lx = abx + (bcx - abx) * .5, ly = aby + (bcy - aby) * .5,
+      rx = bcx + (cdx - bcx) * .5, ry = bcy + (cdy - bcy) * .5,
+      mx = lx + (rx - lx) * .5, my = ly + (ry - ly) * .5;
+    segment(ax, ay, abx, aby, lx, ly, mx, my);
+    segment(mx, my, rx, ry, cdx, cdy, dx, dy);
   }
   for (let i = 2; i < p.length; i += 6)
-    segment(point(p[i - 2], p[i - 1]), point(p[i], p[i + 1]), point(p[i + 2], p[i + 3]), point(p[i + 4], p[i + 5]));
+    segment(p[i - 2], p[i - 1], p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5]);
+  const samples = flat;
   // Remove nearly straight runs across neighbouring cubic knots as well. Both
   // errors together stay under 1.2 paper units (0.19 pixels on the widest view).
   const points = [samples[0], samples[1]];
   function simplify(first: number, last: number): void {
-    const a = point(samples[first], samples[first+1]), b = point(samples[last], samples[last+1]);
+    const ax = samples[first], ay = samples[first + 1], bx = samples[last], by = samples[last + 1];
     let worst = .88, at = 0;
     for (let i=first+2;i<last;i+=2) {
-      const gap = chordError(samples[i],samples[i+1],a,b);
+      const gap = chordError(samples[i], samples[i + 1], ax, ay, bx, by);
       if (gap>worst) { worst=gap; at=i; }
     }
     if (at) { simplify(first,at); simplify(at,last); }
-    else points.push(...b);
+    else points.push(bx, by);
   }
-  simplify(0,samples.length-2);
+  simplify(0,count-2);
   // A very thin mark still has its original winding at the crowd cut.
-  if (points.length < 8) points.splice(0,points.length,...samples);
+  if (points.length < 8) points.splice(0,points.length,...samples.subarray(0, count));
   let area = 0;
   for (let i = 2; i < points.length; i += 2)
     area += points[i - 2] * points[i + 1] - points[i] * points[i - 1];

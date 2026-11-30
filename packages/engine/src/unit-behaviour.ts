@@ -6,7 +6,7 @@ import { forgetAfterFight, keepWork, stepAfterFight, tidyAfterFight } from './af
 import { Mode, behaviourRules } from './behaviour-state';
 import { claimOf, putDown, releaseClaim } from './ground-loads';
 import { carriedCount } from './carried-resources';
-import { drawReach, odinNearer, poolRoom, walkToOdin } from './odin-pouch';
+import { handReach, odinNearer, poolRoom, walkToOdin } from './odin-pouch';
 import { Product } from './building-catalog';
 import { distance } from './geometry';
 import { bandLeash, bandMiddle, bandRules } from './odin-band';
@@ -218,7 +218,7 @@ function bring(town: Town, p: Person, odin: Person): boolean {
     p.activity = Activity.Idle;
     return true;
   }
-  if (distance(p.position, odin.position) <= drawReach(town) - bringInside) {
+  if (distance(p.position, odin.position) <= handReach(town) - bringInside) {
     p.path = [];
     p.activity = Activity.Idle;
     return true;

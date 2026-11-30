@@ -67,7 +67,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('odin:work', "Odin's hands", 'Odin fells, mines and builds faster.', 2),
   perk('odin:reach', "Odin's eye", "Odin's Act finds work and foes farther off.", 2),
   perk('odin:spear', "Gungnir's reach", "Odin's spear reaches farther and runs through more enemies.", 2),
-  perk('odin:pull', "Odin's pull", 'Odin draws in resources from farther away.', 3),
+  perk('odin:pull', "Odin's pull", 'Odin draws in resources from farther away.', 6),
   perk('mana:most', 'Deeper well', 'Odin can hold more mana.', 3),
   perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', 2),
   perk('mana:flow', 'Welling mana', 'One more mana comes back to Odin every second.', 3),

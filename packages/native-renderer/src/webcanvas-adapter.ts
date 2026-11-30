@@ -60,7 +60,7 @@ interface Entry {
   /** The paint passes (`nextPass`) in which it was last sent: unchanged since, it is not visited again. */
   synced?: number;
 }
-const toned = (color: Rgba, shade?: Shade): Rgba => {
+export const toned = (color: Rgba, shade?: Shade): Rgba => {
   if (!shade) return color;
   const k = shade.strength / 255,
     mix = (from: number, to: number) => Math.round(from + (to - from) * k);

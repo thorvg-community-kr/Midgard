@@ -11,6 +11,7 @@ import { distance, point, type Point } from '../../packages/engine/src/geometry'
 import { Activity, type Person } from '../../packages/engine/src/person';
 import { Product, Resources, Structure } from '../../packages/engine/src/building-catalog';
 import { drawReach, odinNearer } from '../../packages/engine/src/odin-pouch';
+import { attackReach } from '../../packages/engine/src/equipment';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -92,6 +93,7 @@ describe('a pack of one', () => {
     expect(follower.carrying).toBe(0);
     const reach = distance(follower.position, odin.position);
     expect(stock.stone).toBe(before + 1);
+    // It walks until it is within the distance a one is handed over at, and no nearer than it must.
     expect(reach).toBeLessThanOrEqual(3);
     expect(reach).toBeGreaterThan(2);
     expect(town.behaviour.poolMoves.at(-1)).toMatchObject({ kind: 'into', product: Product.Stone, count: 1 });
@@ -160,13 +162,14 @@ describe("Odin's pouch and the shared stores", () => {
     town.raze(timber.id);
     expect([town.stock().wood, town.capacity().wood]).toEqual([610, 420]);
   });
-  it('draws a load within three tiles into the stores, not one at 3.6 until "Odin\'s pull" widens his reach', () => {
+  it('draws a load within his spear\'s reach into the stores, not one just past it until "Odin\'s pull" widens his reach', () => {
     const { town, odin } = shore(0),
       stock = town.stock(town.placed[0].id);
     stock.wood = stock.stone = 0;
-    expect(drawReach(town)).toBe(3);
-    layLoad(town, east(town, odin.position, 2.5), Product.Wood, 3);
-    layLoad(town, east(town, odin.position, 3.6), Product.Stone, 2);
+    const reach = drawReach(town);
+    expect(reach).toBe(attackReach(odin));
+    layLoad(town, east(town, odin.position, reach - 0.3), Product.Wood, 3);
+    layLoad(town, east(town, odin.position, reach + 0.3), Product.Stone, 2);
     advance(town, 0.1);
     expect([stock.wood, stock.stone]).toEqual([3, 0]);
     expect(town.behaviour.loads.map((load) => [load.product, load.amount])).toEqual([[Product.Stone, 2]]);
@@ -181,7 +184,7 @@ describe("Odin's pouch and the shared stores", () => {
       seat = town.placed[0],
       stock = town.stock(seat.id);
     stock.wood = town.capacity(seat.id).wood - 2;
-    layLoad(town, east(town, odin.position, 1), Product.Wood, 5);
+    layLoad(town, east(town, odin.position, 0.5), Product.Wood, 5);
     expect(addInventory(odin, 'stone', 12)).toBe(true);
     stock.stone = 0;
     advance(town, 0.1);

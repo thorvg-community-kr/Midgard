@@ -3,11 +3,24 @@
 // every change.
 export class Rings {
   /** The x and y of every corner in order, and how many corners each outline has. */
-  points = new Float32Array(2048);
-  sizes = new Uint32Array(256);
+  points: Float32Array;
+  sizes: Uint32Array;
   count = 0;
   used = 0;
   private from = 0;
+  constructor(corners = 128, outlines = 32) {
+    this.points = new Float32Array(corners * 2);
+    this.sizes = new Uint32Array(outlines);
+  }
+  /** What has been drawn, in arrays of its own exact length: one to keep, while this one is drawn again. */
+  kept(): Rings {
+    const out = new Rings(this.used / 2, this.count);
+    out.points.set(this.points.subarray(0, this.used));
+    out.sizes.set(this.sizes.subarray(0, this.count));
+    out.count = this.count;
+    out.used = out.from = this.used;
+    return out;
+  }
   clear(): this {
     this.count = this.used = this.from = 0;
     return this;

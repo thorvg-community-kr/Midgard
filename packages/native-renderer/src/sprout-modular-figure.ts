@@ -30,12 +30,14 @@ interface Packed {
 const crowdPoses = new Map<string, readonly Packed[]>();
 const heldCrowdPoses = 64;
 
+/** Outlines are drawn into these and only what was drawn is kept: a fight repacks dozens of figures a frame. */
+const scratch: Rings[] = [];
 function packModules(modules: readonly SproutModule[], motion: ModularSproutMotion, inks: readonly Rgb[]): Packed[] {
   const layers: (Packed | undefined)[] = Array(inks.length);
   for (const part of modules) {
     if (!showSproutModule(part, motion)) continue;
     const rank = part.rank;
-    const layer = layers[rank] ??= { rank, rings: new Rings(), ink: inks[rank] };
+    const layer = layers[rank] ??= { rank, rings: (scratch[rank] ??= new Rings()).clear(), ink: inks[rank] };
     const m = sproutModuleMatrix(part.binding, motion);
     const path = sproutModulePath(part, motion);
     const points = path === part.path ? part.contour : distantContour(path);
@@ -45,13 +47,7 @@ function packModules(modules: readonly SproutModule[], motion: ModularSproutMoti
     }
     layer.rings.close();
   }
-  return layers.flatMap(layer => {
-    if (!layer?.rings.used) return [];
-    const r = layer.rings;
-    r.points = r.points.slice(0, r.used);
-    r.sizes = r.sizes.slice(0, r.count);
-    return [layer];
-  });
+  return layers.flatMap(layer => (layer?.rings.used ? [{ rank: layer.rank, rings: layer.rings.kept(), ink: layer.ink }] : []));
 }
 
 interface Mount {

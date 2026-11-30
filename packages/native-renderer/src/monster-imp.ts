@@ -4,7 +4,7 @@ import { MonsterRank } from '../../engine/src/combat-events';
 import { humanoidClips, humanoidFigure } from './humanoid-rig';
 import { PoseBank } from './rig-pose-bank';
 import { RigSkin } from './rig-skin';
-import { monsterTrait, type MonsterKind } from './monster-look';
+import { monsterBuild, type MonsterKind } from './monster-look';
 import { crest, limb, lump, thought, traced, type Knot } from './thought-parts';
 import type { Rgb } from './paint';
 
@@ -70,7 +70,7 @@ export function impKind(): MonsterKind {
     idleHold: 1,
     dress(id, rank) {
       const skin = new RigSkin(skeleton),
-        long = 0.94 + monsterTrait(id, 3) * 0.12,
+        long = 0.94 + monsterBuild(id, 3) * 0.12,
         swarm = rank === MonsterRank.Swarmer;
       skin.piece('wing.l', wing(thought.crestShade, -1.1, -5.5, 0.92));
       skin.piece('wing.r', wing(thought.crest, 0.1, -5.7, 1));

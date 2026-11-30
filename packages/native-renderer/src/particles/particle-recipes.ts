@@ -193,7 +193,7 @@ export const recipes = {
     delay: 0.066, held: 2, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'shrink',
   },
   // ---- A monster of the thought ends (`thoughtDeath` in `swarm-effects.ts`) ----
-  /** Faceted pieces of its void body with rime on their tops, thrown up: a beat later they are mana (`kill-mana.ts`). */
+  /** Faceted pieces of its void body with rime on their tops, flying off (a guardian's end; its remains are `thought-remains.ts`). */
   'death-piece': {
     shape: 'facet', count: 5, lean: 3, life: [0.24, 0.32], motion: 'ballistic', speed: [45, 70], spread: 2.4,
     direction: -Math.PI / 2, gravity: 220, spin: [-0.8, 0.8], angle: [0, 3.1], align: 'spin',
@@ -208,26 +208,35 @@ export const recipes = {
     priority: Priority.Moment, cap: 120, fade: 'alpha',
   },
   /**
-   * The mana a fallen enemy turns into (`kill-mana.ts`): motes of the mana's crystal, two flat tones, that hang a beat
-   * and are pulled into Odin one after another, faster as they near him, each landing with a tick.
+   * The remains of a fallen enemy (`thought-remains.ts`): its pieces fall from where its body broke to where they lie,
+   * lie flat on the ground with a low patch of ash, and a while later lift and are pulled into Odin one after another,
+   * shrinking as they near him, each landing with a tick. The caller places each piece and names its cut.
    */
-  'mana-mote': {
-    shape: 'manaMote', count: 1, life: 0.5, motion: 'ease', travel: 'magnet', lift: 4, speed: 0, spread: 0,
-    align: 'upright', size: 2, least: 4, sizeCurve: 'magnet', tones: ['crystal'], toneB: 'crystal.shade', layer: 2,
-    held: 2, tier: Standing, priority: Priority.Crowd, cap: 160, fade: 'none',
+  'remains-fall': {
+    shape: 'facet', count: 1, life: 0.3, motion: 'ease', travel: 'out', speed: 0, spread: 0, spin: [-3, 3], angle: [0, 6.2],
+    align: 'fixed', size: [1.2, 1.6], sizeCurve: 'steady', tones: ['rime'], toneB: 'void', held: 2, layer: 1, tier: Standing,
+    priority: Priority.Moment, cap: 240, fade: 'none',
   },
-  /** A mote landing in Odin: two specks that part and are gone. */
-  'mana-tick': {
+  'remains-shard': {
+    shape: 'facet', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 6.2],
+    size: [1.2, 1.6], sizeCurve: 'steady', tones: ['rime'], toneB: 'void', still: true, layer: 1, tier: Ground,
+    priority: Priority.Work, cap: 200, fade: 'shrink',
+  },
+  'remains-patch': {
+    shape: 'ashMark', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: [6.5, 8],
+    sizeCurve: 'steady', tones: ['stone'], toneB: 'rime', still: true, layer: 0, tier: Ground, priority: Priority.Work,
+    cap: 60, fade: 'shrink',
+  },
+  'remains-pull': {
+    shape: 'facet', count: 1, life: 0.5, motion: 'ease', travel: 'magnet', lift: 5, speed: 0, spread: 0, align: 'fixed',
+    angle: [0, 6.2], size: [1.2, 1.6], least: 3, sizeCurve: 'magnet', tones: ['rime'], toneB: 'void', layer: 2, held: 2,
+    tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'none',
+  },
+  /** A piece landing in Odin: two rime specks that part and are gone. */
+  'remains-tick': {
     shape: 'speck', count: 2, lean: 1, life: 0.12, motion: 'ease', travel: 'out', speed: [3, 5], spread: 0.6,
-    direction: -Math.PI / 2, even: true, align: 'upright', size: 0.6, sizeCurve: 'shrink', tones: ['crystal', 'limewash'],
+    direction: -Math.PI / 2, even: true, align: 'upright', size: 0.6, sizeCurve: 'shrink', tones: ['rime', 'limewash'],
     layer: 2, held: 2, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'none',
-  },
-  /** The mana of a kill Odin learns nothing from: the motes rise a little and wink out where it fell. */
-  'mana-fade': {
-    shape: 'manaMote', count: 3, lean: 1, life: [0.4, 0.55], motion: 'ease', travel: 'out', speed: [5, 9], spread: 1,
-    direction: -Math.PI / 2, scatter: [4, 2], align: 'upright', size: [1, 1.3], sizeCurve: 'blink',
-    tones: ['crystal'], toneB: 'crystal.shade', held: 3, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none',
   },
   /** Odin's level gained: gold leaves rising and swaying about him. */
   'level-leaf': {
