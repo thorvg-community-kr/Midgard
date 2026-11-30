@@ -59,19 +59,14 @@ describe('rain splashes', () => {
     expect(wet.commands.length).toBeGreaterThan(0);
     expect(rim.commands.length).toBeGreaterThan(0);
     const corner = [unproject(-400, -250), unproject(400, 250), unproject(-400, 250), unproject(400, -250)],
-      // A drop on water also asks about the ground three quarters of a tile round it, to keep rings off the shore.
-      lo = (k: 'x' | 'y') => Math.min(...corner.map((c) => c[k])) - 0.76,
-      hi = (k: 'x' | 'y') => Math.max(...corner.map((c) => c[k])) + 0.76;
+      lo = (k: 'x' | 'y') => Math.min(...corner.map((c) => c[k])) - 1e-3,
+      hi = (k: 'x' | 'y') => Math.max(...corner.map((c) => c[k])) + 1e-3;
     for (const p of seen) {
       expect(p.x).toBeGreaterThanOrEqual(lo('x'));
       expect(p.x).toBeLessThanOrEqual(hi('x'));
       expect(p.y).toBeGreaterThanOrEqual(lo('y'));
       expect(p.y).toBeLessThanOrEqual(hi('y'));
     }
-    // Water with land half a tile off: the shore is drawn smoother than the tiles, so no ring opens there.
-    const shore = state(Weather.Storm, 1);
-    paintSplashes(shore, { terrainAt: (p) => (p.x - Math.floor(p.x) < 0.5 ? Terrain.Water : Terrain.Grass), buildingAt: () => -1 }, 3);
-    expect(shapes(shore)[1].commands.length).toBe(0);
     // Land only: wet marks and nothing thrown up.
     const field = state(Weather.Rain, 1);
     paintSplashes(field, { terrainAt: () => Terrain.Grass, buildingAt: () => -1 }, 3);

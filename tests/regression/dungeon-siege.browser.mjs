@@ -68,17 +68,15 @@ const setup = async (page, width, height, touch) =>
       if (touch) app.setTouchInput?.(true);
       game.touchMode = touch;
       site.discovered = true;
-      const camp = new Building(0, Structure.Camp, town.map().camp(), 0, 0);
-      camp.village = 0;
-      town.placed.push(camp);
+      const camp = new Building(0, Structure.Tent, town.map().camp(), 0, 0);
+        town.placed.push(camp);
       town.nextId = 1;
-      town.foundSettlement(0);
-      if (touch) {
+        if (touch) {
         town.days = 2;
         town.editHour(8);
         town.stir(0);
         // A returning scout reaches a dungeon already weakened by the previous assault.
-        town.sieges[gate] = { health: 8, summonAt: -1, reviveAt: -1, guardian: -1, village: camp.id };
+        town.sieges[gate] = { health: 8, summonAt: -1, reviveAt: -1, guardian: -1, village: -1 };
       }
       // Odin stays; the fighters are the band he can rally.
       town.folk = town.folk.filter(isOdin);
@@ -207,7 +205,7 @@ try {
     assert.deepEqual(before.band, [], 'Nobody follows before the rally');
     assert.deepEqual(before.sieging, []);
     // Rally: F twice with a keyboard, the share's slider to all on touch; called twice over, every tree child follows, the
-    // one at the camp too.
+    // one by the tent too.
     if (touch) {
       await control('odin/arc');
       // The share's slider at its far end: every tree child follows.

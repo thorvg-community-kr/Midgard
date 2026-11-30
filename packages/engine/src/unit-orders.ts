@@ -21,6 +21,7 @@ import { canControl, sameFaction } from './faction';
 import { clearAutomaticConstruction } from './automatic-work';
 import { emptyHanded } from './construction-work';
 import { isTreeBorn } from './sprout-rules';
+import { siteRingSpot } from './site-ring';
 /** Seconds a tree child that has finished a move waits before its automatic work takes it again (the user: 0.1 s). */
 export const autoResume = 0.1;
 /** Seconds a resident waits at the clicked ground before automatic work takes it again. */
@@ -258,7 +259,10 @@ export function orderBuild(this: OrderTown, ids: number[], id: number): boolean 
     if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
     // Odin on his own builds from where he stands when the site lies within his reach.
     const stand = isOdin(p) ? ownStand(this, p, 'build', gapTo(place, p.position)) : null;
-    if (!this.walkTo(p, stand ?? place.door())) continue;
+    // A tree child goes straight to its own place round the site, not first to the door the whole crew shares.
+    const own = !stand && isTreeBorn(p) && !place.built() ? siteRingSpot(this, p, place) : null,
+      to = stand ?? own ?? place.door();
+    if (!this.walkTo(p, to)) continue;
     this.setOrder(p, Activity.Building, id);
     any = true;
     // Nobody walks to a site with nothing to build with: they set out for what it lacks from where they stand.
@@ -269,7 +273,7 @@ export function orderBuild(this: OrderTown, ids: number[], id: number): boolean 
     }
     // A click first brings the resident to the site. Supply gathering starts
     // only after arrival; it must not silently redirect the initial command.
-    p.goal = stand ?? place.door(); p.approachingOrder = true; p.activity = Activity.Moving;
+    p.goal = to; p.approachingOrder = true; p.activity = Activity.Moving;
     if (!p.moving()) this.arrive(p);
   }
   return any;

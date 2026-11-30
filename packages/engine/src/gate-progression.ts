@@ -1,4 +1,4 @@
-import { isSeat, Structure } from './building-catalog';
+import { Structure } from './building-catalog';
 import { isPlayerBuilding, isPlayerResident } from './faction';
 import { isTreeBorn } from './sprout-rules';
 import { gateSealed, sealable } from './gate-seals';
@@ -34,8 +34,8 @@ export function updateGateOpenings(town: TownState): void {
   const sites = town.world.dungeons();
   if (!sites.some((site, i) => sealable(site) && !town.opened(i) && !gateSealed(town, i))) return;
   const owned = town.placed.filter(b => isPlayerBuilding(b) && b.built()), siege = besieged(town);
-  // Besieged, the nearest place wakes with the first tree child, camp or none; a game with residents waits for its camp.
-  if (siege ? !town.folk.some(isTreeBorn) : !owned.some(b => isSeat(b.kind))) return;
+  // Besieged, the nearest place wakes with the first tree child. A town of the older kind waits for a building.
+  if (siege ? !town.folk.some(isTreeBorn) : !owned.length) return;
   const residents = siege ? [] : town.folk.filter(isPlayerResident), gates = gateOrder(town);
   const sealed = gates.filter(gate => gateSealed(town, gate)).length;
   // Besieged, the first place wakes at once; the two of the second tier together when it is purified or some days
@@ -62,40 +62,6 @@ export function updateGateOpenings(town: TownState): void {
   });
 }
 
-export function nearestRaidSeat(town: TownState, origin: Point): Building | null {
-  let nearest: Building | null = null, best = Infinity;
-  for (const seat of town.placed) {
-    if (!isSeat(seat.kind) || !isPlayerBuilding(seat) || !seat.built()) continue;
-    const gap = distance(origin, seat.center);
-    if (!nearest || gap < best || (gap === best && seat.id < nearest.id)) {
-      nearest = seat;
-      best = gap;
-    }
-  }
-  return nearest;
-}
-/** The first camp and what it grows into: the oldest seat the player holds. */
-export function foundingSeat(town: TownState): Building | null {
-  let first: Building | null = null;
-  for (const seat of town.placed)
-    if (isSeat(seat.kind) && isPlayerBuilding(seat) && seat.built() && (!first || seat.id < first.id)) first = seat;
-  return first;
-}
-/** Besieged, the founding seat can be brought down; every other seat keeps a last tenth of its strength. */
-export const canFall = (town: TownState, seat: Building): boolean =>
-  isSeat(seat.kind) && besieged(town) && foundingSeat(town) === seat;
-/** The founding seat has fallen to a raid: the besieged game is lost. */
-export function seatFallen(town: TownState): boolean {
-  if (!besieged(town)) return false;
-  const seat = foundingSeat(town);
-  return !!seat && seat.health <= 0;
-}
-export function raidSeat(town: TownState, gate: number): Building | null {
-  const site = town.world.dungeons()[gate];
-  return site ? nearestRaidSeat(town, gateCenter(site)) : null;
-}
-export function inRaidedVillage(town: TownState, b: Building, seat: Building | null): boolean {
-  if (!seat || !isPlayerBuilding(b)) return false;
-  if (isSeat(b.kind)) return b === seat;
-  return (b.village >= 0 ? b.village : nearestRaidSeat(town, b.center)?.id) === seat.id;
+export function raidableBuilding(town: TownState, b: Building): boolean {
+  return b.faction === town.controlFaction && b.built() && b.health > 0 && b.kind !== Structure.Torch;
 }

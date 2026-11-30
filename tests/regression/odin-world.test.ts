@@ -1,3 +1,4 @@
+import { choosePerk } from '../../packages/engine/src/odin-perks';
 import { describe, expect, it } from 'vitest';
 import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
 import { bandAttack } from '../../packages/engine/src/odin-band';
@@ -111,24 +112,22 @@ describe('Odin in the settlement world', () => {
     expect(town.stock().stone - stone + loadsOnGround(town).stone).toBeGreaterThan(0);
     expect(heldAmount(p, Product.Stone)).toBe(0);
   });
-  it('builds a first camp alone and lays a road only with a shovel', () => {
+  it('builds his first tent alone and receives his shovel from Roads', () => {
     const town = newOdinTown(5),
       p = odinOf(town)!,
       home = town.world.camp();
-    expect(town.place(Structure.Camp, home, 0)).toBe(true);
-    const camp = town.camp()!;
+    expect(town.place(Structure.Tent, home, 0)).toBe(true);
+    const camp = town.placed[0];
     expect(town.orderBuild([p.id], camp.id)).toBe(true);
     workUntil(town, () => camp.built(), 360);
-    expect(roadShovel(p)).toBeTruthy();
+    choosePerk(town, 'set:campfire');
     const from = camp.door(),
       to = point(from.x + 4, from.y);
     const road = town.network.road(town.network.add([sharpAnchor(from), sharpAnchor(to)]))!;
-    const shovel = roadShovel(p)!;
-    const slot = p.inventory.findIndex((stack) => stack?.item === shovel.id);
-    const stack = p.inventory[slot];
-    p.inventory[slot] = null;
+    expect(roadShovel(p)).toBeNull();
     expect(town.orderRoadwork([p.id], road.id)).toBe(false);
-    p.inventory[slot] = stack;
+    choosePerk(town, 'set:roads');
+    expect(roadShovel(p)?.id).toBe('camp-shovel');
     expect(town.orderRoadwork([p.id], road.id)).toBe(true);
     workUntil(town, () => road.built >= 1);
   });

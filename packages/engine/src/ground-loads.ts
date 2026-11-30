@@ -1,5 +1,5 @@
 // Loads put down on the ground: a follower drops what it carries to fight, a fallen tree child leaves its load, and an
-// idle unit picks a load up. One unit claims a load at a time. Not saved: a save counts every load into the seat's stores.
+// idle unit picks a load up. One unit claims a load at a time. Not saved: a save counts every load into the shared stores.
 import { Product, Resources } from './building-catalog';
 import { packRoom, stowCargo } from './carried-resources';
 import { resourceBundle } from './construction-materials';

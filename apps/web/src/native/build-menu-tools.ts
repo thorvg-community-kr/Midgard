@@ -72,7 +72,7 @@ export interface BuildGroup {
 }
 export const buildMenuGroups: readonly BuildGroup[] = [
   { name: 'Roads', glyph: 'roads', tools: [Tool.Road, Tool.Pave, Tool.Torch] },
-  { name: 'Housing', glyph: 'housing', tools: [Tool.Camp, Tool.Tent, Tool.Campfire, Tool.Workbench, Tool.Weaponsmith] },
+  { name: 'Housing', glyph: 'housing', tools: [Tool.Tent, Tool.Campfire, Tool.Workbench, Tool.Weaponsmith] },
   {
     name: 'Food & materials',
     glyph: 'materials',

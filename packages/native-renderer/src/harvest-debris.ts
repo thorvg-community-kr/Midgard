@@ -1,8 +1,9 @@
-// What flies off work: the earth of a wall or a road under the mallet and the shovel, chips off a struck stone,
-// splinters off a chopped trunk and the leaves its crown sheds. All of it particles (`particles/particle-recipes.ts`:
-// `work-dust`, `work-fleck`, `stone-chip`, `splinter`, `shed-leaf`).
+// What flies off work: a few pieces of what a mallet or a shovel works on, chips off a struck stone, splinters off a
+// chopped trunk and the leaves its crown sheds. All of it particles (`particles/particle-recipes.ts`: `work-chip`,
+// `work-puff`, `stone-chip`, `splinter`, `shed-leaf`).
 import type { Climate } from '../../engine/src/climate';
-import { Product } from '../../engine/src/building-catalog';
+import { Product, structureSpec } from '../../engine/src/building-catalog';
+import { hammerTiming } from '../../engine/src/work-timing';
 import { project, type Point } from '../../engine/src/geometry';
 import { harvestProduct } from '../../engine/src/harvest-material';
 import * as mining from '../../engine/src/mining';
@@ -12,29 +13,68 @@ import type { Town } from '../../engine/src/town';
 import { depositColors, stoneStageScale } from './mining-stone';
 import type { Matrix } from './paint';
 import { burstAt } from './particles/particle-emitters';
-import { toneOf } from './particles/particle-tones';
+import { namedTone, toneOf } from './particles/particle-tones';
 import { treeCrown, treeAt, TreeKind } from './tree-painter';
 import { mix } from './vector-paint';
 import { leafColors } from './wind-leaves';
 import type { WorldRendererState } from './world-renderer-state';
 
-/** How long the dust of building lasts. */
-export const dustSeconds = 0.52;
+/** How long after its contact a stroke of building may still throw its pieces. */
+export const dustSeconds = 0.32;
+/**
+ * The dust of building, rationed: the user found the old cloud too much (2026-11-30). A crew's strokes share one site,
+ * so its puffs are kept to about `puffs` a period of the hammer whatever the crew, and its pieces to `pieces` a stroke
+ * once more than `small` work there; one stroke in the crew's turn is chosen by `hash01`.
+ */
+export const workDustRules = { puffs: 2, small: 3, pieces: 1 };
 const serialOf = (event: TreeWorkEvent) => Number(BigInt.asUintN(32, event.serial));
-/** A shovel fans earth along the ground. A mallet kicks a taller, lighter puff out of the wall. `at` is the
- * pixel where the tool meets it, `foot` the worker's ground point. */
+/** What the stroke works: earth for a road, else the timber or the stone of the site, by its share of the cost. */
+function workedMaterial(town: Town, event: TreeWorkEvent, seed: number): 'earth' | 'wood' | 'stone' {
+  if (event.road) return 'earth';
+  const site = town.building(town.person(event.person)?.taskSite ?? -1),
+    cost = site ? structureSpec(site.kind).cost : null,
+    wood = (cost?.wood ?? 1) + (cost?.planks ?? 0),
+    stone = (cost?.stone ?? 0) + (cost?.cutStone ?? 0);
+  return hash01(seed, event.person, 0x5701) * (wood + stone) < stone ? 'stone' : 'wood';
+}
+/** How many strokes of the same work have landed within one hammer's period before this one: its crew at work. */
+function crewOf(town: Town, event: TreeWorkEvent): number {
+  const site = town.person(event.person)?.taskSite ?? -1;
+  let crew = 0;
+  for (const other of town.treeEvents())
+    if (other.kind === TreeWorkKind.Hammer && Math.abs(other.at - event.at) < hammerTiming.period && !!other.road === !!event.road &&
+      (event.road ? Math.hypot(other.worker.x - event.worker.x, other.worker.y - event.worker.y) < 4 : town.person(other.person)?.taskSite === site))
+      crew++;
+  return Math.max(1, crew);
+}
+const cuts = { earth: 'fleck', wood: 'splinter', stone: 'facet' } as const;
+const materials = { earth: 'soil', wood: 'wood', stone: 'stone' } as const;
+/** A mallet or a shovel at its contact: a few small pieces of what it works, and now and then a short low puff. `at`
+ * is the pixel where the tool meets it, `foot` the worker's ground point, `side` the way it faces. */
 export function constructionDust(s: WorldRendererState, town: Town, at: Point, foot: Point, side: number, event: TreeWorkEvent): void {
   const base = project(foot.x, foot.y),
     seed = (serialOf(event) * 31 + event.cell) >>> 0,
-    burst = { foot, dx: at.x - base.x, dy: at.y - base.y, seed, at: event.at, angle: side > 0 ? Math.PI : 0 };
-  if (event.road) {
-    burstAt(s, town, 'work-dust', { ...burst, tones: [toneOf([139, 102, 82])], change: { rise: -1.6, size: 6 } });
-    burstAt(s, town, 'work-dust-light', { ...burst, tones: [toneOf([214, 175, 127])], change: { rise: -2, size: 4 } });
-  } else {
-    burstAt(s, town, 'work-dust', burst);
-    burstAt(s, town, 'work-dust-light', burst);
-  }
-  burstAt(s, town, 'work-fleck', burst);
+    crew = crewOf(town, event),
+    material = workedMaterial(town, event, seed),
+    tone = materials[material],
+    burst = { foot, dx: at.x - base.x, dy: at.y - base.y, seed, at: event.at },
+    big = crew > workDustRules.small;
+  burstAt(s, town, 'work-chip', {
+    ...burst,
+    angle: -Math.PI / 2 - side * 0.5,
+    tones: [namedTone(tone)],
+    toneB: namedTone(`${tone}.shade`),
+    ground: base.y + 1,
+    change: { shape: cuts[material], count: big ? workDustRules.pieces : 3, ...(material === 'stone' ? { size: [0.7, 1] } : {}) },
+  });
+  if (hash01(seed, event.person, 0x9f1) * crew < workDustRules.puffs)
+    burstAt(s, town, 'work-puff', {
+      ...burst,
+      dy: burst.dy + (event.road ? 0 : 3),
+      angle: side > 0 ? Math.PI : 0,
+      tones: [namedTone(event.road ? 'soil.shade' : 'bone.shade')],
+      toneB: namedTone(event.road ? 'soil' : 'bone'),
+    });
 }
 
 /** Chips off a struck stone, from the face the pick struck: a wider scatter for the last blow. */

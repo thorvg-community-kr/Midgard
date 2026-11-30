@@ -9,10 +9,14 @@ export interface GuidePreferences {
 const storageKey = 'midgard.guide';
 let current: GuidePreferences | null = null;
 
-/** Storage can be missing or blocked (tests, private windows); both stay on then. */
+/**
+ * Storage can be missing or blocked (tests, private windows); the defaults stand then. Cards are off until the player
+ * switches them on in Settings (the user, 2026-11-30: "Let the guide be switched off. Add guide on/off to the settings
+ * and make off the default").
+ */
 export function guidePreferences(): GuidePreferences {
   if (current) return current;
-  current = { focus: true, cards: true };
+  current = { focus: true, cards: false };
   try {
     const stored: unknown = JSON.parse(globalThis.localStorage?.getItem(storageKey) ?? 'null');
     if (stored && typeof stored === 'object') {

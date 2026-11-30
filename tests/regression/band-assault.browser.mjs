@@ -122,6 +122,7 @@ const install = async () => {
         horde: (t) => (t.sieges[w.gate]?.guardian ?? -1) >= 0,
         purified: (t) => !t.sieges[w.gate],
         answered: (t) => !t.band.called.length,
+        posted: (t) => t.band.members.length > 0 && t.band.members.every(id => t.person(id)?.holding),
       };
       const left = w.run(seconds, tests[name]);
       return { done: tests[name](town()), left };
@@ -282,6 +283,8 @@ try {
     const tag = touch ? 'touch' : 'desk';
     const log = (...a) => verbose && console.log(tag, ...a);
     try {
+      // The guide's cards are off by default; this check looks at them.
+      await page.addInitScript(() => localStorage.setItem('midgard.guide', JSON.stringify({ focus: true, cards: true })));
       await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=5&level=${process.env.LEVEL ?? 10}`, {
         waitUntil: 'domcontentloaded',
       });
@@ -333,11 +336,26 @@ try {
         }
       };
       const answer = async () => {
-        // Several levels at once deal their cards one choice after another.
-        if (await choosing()) for (let i = 0; i < 5 && (await choosing()); i++) await choose();
-        else if (await control('auto-pause-look')) await press('auto-pause-look');
-        else if (touch) await press('auto-pause-resume');
-        else await key('Space');
+        // Several levels at once deal their cards one choice after another, and the cards are dealt over a few frames
+        // before they can be taken. A level can come while a roused guardian already holds the game: the cards close
+        // back to that pause, which then still asks to go on. A building set taken puts its building in hand
+        // (`openBuildOnSet`); this walk builds nothing, so it is put down, as a player would, and Act's prompt comes back.
+        const inHand = () => page.evaluate(() => goldfantasy.app.gameSession.game.tool !== 0);
+        for (let i = 0; i < 80; i++) {
+          if (await control('perk-cards/card-0/take')) await choose();
+          else if ((await control('perk-cards')) || (await choosing())) {
+            await page.waitForTimeout(50);
+            await still(1);
+          } else if (await inHand()) {
+            if (await control('placement-cancel')) await press('placement-cancel');
+            else await still(1);
+          } else if (await paused()) {
+            if (await control('auto-pause-look')) await press('auto-pause-look');
+            else if (touch && (await control('auto-pause-resume'))) await press('auto-pause-resume');
+            else if (!touch) await key('Space');
+            else await still(1);
+          } else break;
+        }
         assert.equal(await paused(), false, 'The game goes on');
       };
       const run = async (seconds, answering = true) => {
@@ -417,8 +435,20 @@ try {
             await run(0.5);
             continue;
           }
-          await tapAt(at.x, at.y);
-          await runUntil(4, 'stopped');
+          if (touch) {
+            // On touch Odin walks only by the joystick: a thumb set down on bare ground, pushed the way he goes.
+            const from = await page.evaluate(() => walk.screen(walk.state().odin.at)),
+              d = Math.hypot(at.x - from.x, at.y - from.y) || 1;
+            await finger('touchStart', at.x, at.y);
+            await finger('touchMove', at.x + ((at.x - from.x) / d) * 60, at.y + ((at.y - from.y) / d) * 60);
+            // Held past the second a walk away takes before the band leaves its ground and comes (`bandRules.leave`).
+            await run(1.4);
+            await finger('touchEnd');
+            await run(0.2);
+          } else {
+            await tapAt(at.x, at.y);
+            await runUntil(4, 'stopped');
+          }
         }
         return false;
       };
@@ -548,7 +578,7 @@ try {
 
       // 6. Post behind cover; a tree child struck down there is gone at once: no fall, no pause, nothing to raise.
       await post();
-      await run(4);
+      await runUntil(15, 'posted');
       s = await state();
       assert.ok(standing(s).every((p) => p.holding), 'The line holds: ' + JSON.stringify(standing(s).filter((p) => !p.holding).map((p) => p.activity)));
       const before = standing(s).length,

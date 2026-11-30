@@ -13,7 +13,7 @@ import { CampEconomy } from './camp-economy';
 import { harvestDuration, minedSeconds } from './work-timing';
 import { buildingWorkSpot } from './person-navigation';
 import { finishMove } from './unit-orders';
-import { resourceAmount, resourceBundle } from './construction-materials';
+import { resourceBundle, storageRoom } from './construction-materials';
 import { takenFrom } from './harvest-trips';
 import { notePoolMove } from './odin-pouch';
 import { isTreeBorn } from './sprout-rules';
@@ -80,7 +80,8 @@ export function arrive(this: PeopleTown, p: Person): void {
       (p.activity === Activity.DeliveringMaterials && !p.supplyRoad);
   // Odin on his own hands it in from where he stands while the site is within his reach.
   const stand = place && isOdin(p) && p.activity === Activity.DeliveringMaterials ? ownStand(this, p, 'build', gapTo(place, p.position)) : null;
-  const arrival = stand ?? (place && (p.activity === Activity.Building || p.activity === Activity.Working)
+  const arrival = stand ?? (place && (p.activity === Activity.Building || p.activity === Activity.Working ||
+    (p.activity === Activity.DeliveringMaterials && isTreeBorn(p)))
     ? buildingWorkSpot(this,p,place) : place?.door());
   // Affiliation may change while walking or after loading an interrupted visit.
   if (atBuilding && place && place.faction !== p.faction) {
@@ -125,8 +126,8 @@ export function arrive(this: PeopleTown, p: Person): void {
       }
       p.load = 0;
       const limit = this.capacity(village),
-        room = resourceAmount(limit, p.carriedProduct) - resourceAmount(treasury, p.carriedProduct),
-        delivered = Math.min(p.carrying, Math.max(0, room));
+        room = storageRoom(limit, treasury, p.carriedProduct),
+        delivered = Math.min(p.carrying, room);
       this.store(resourceBundle(p.carriedProduct, delivered), village);
       // A tree child's one put in at the store: a small pop there (`odin-pouch.ts`).
       if (delivered > 0 && place && isTreeBorn(p)) notePoolMove(this, 'store', p.carriedProduct, place.door(), delivered);
@@ -137,8 +138,8 @@ export function arrive(this: PeopleTown, p: Person): void {
         const stack = p.inventory[slot],
           item = stack && itemSpec(stack.item);
         if (!stack || !item || item.category !== 'resource') continue;
-        const space = resourceAmount(limit, item.product) - resourceAmount(treasury, item.product),
-          unloaded = Math.min(stack.quantity, Math.max(0, space));
+        const space = storageRoom(limit, treasury, item.product),
+          unloaded = Math.min(stack.quantity, space);
         this.store(resourceBundle(item.product, unloaded), village);
         stack.quantity -= unloaded;
         if (unloaded > 0) unloadedAny = true;

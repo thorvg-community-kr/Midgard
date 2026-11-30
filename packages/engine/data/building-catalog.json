@@ -1,7 +1,7 @@
 [
   {
     "name": "Camp",
-    "description": "Shelter for the first settlers.",
+    "description": "An old encampment.",
     "size": 1,
     "cost": {
       "gold": 0,
@@ -941,7 +941,7 @@
   },
   {
     "name": "Castle",
-    "description": "The seat of your realm.",
+    "description": "A castle with stone walls and towers.",
     "size": 3,
     "cost": {
       "gold": 0,

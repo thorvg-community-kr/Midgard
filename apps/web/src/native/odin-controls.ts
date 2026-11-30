@@ -1,6 +1,9 @@
 // The one way of playing: the player is Odin. He walks by keys, by a held pointer or by a click; Act does what the
-// thing in front of him calls for; Build opens the build menu; the share, Call and Post lead the band. On touch a
-// thumb on the left half is a joystick. The buttons stand in an arc beside him (`odin-arc.ts`), shown and hidden by Q.
+// thing in front of him calls for; Build opens the build menu; the share, Call and Post lead the band. On touch he
+// walks only by the joystick under a thumb on open ground. The buttons stand in an arc beside him (`odin-arc.ts`),
+// shown and hidden by Q, a right click, or on touch a long press on or about him.
+import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
+import { sproutCount } from '../../../../packages/engine/src/sprouts';
 import { manaBar, pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
 import { project, point, unproject, distance, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -26,10 +29,10 @@ import { Cue } from '../../../../packages/native-audio/src/sound-types';
 import type { GameCommandApp } from './game-commands';
 import type { AppEvent } from './application-contracts';
 import { cachedWorldHit, worldTarget, type WorldObjectRef } from './world-targets';
-import { DockView, type GameAppState } from './game-app-state';
+import type { GameAppState } from './game-app-state';
 import { closeInventory, toggleInventory } from './inventory-window';
 import { acquiredCount } from './acquired-count';
-import { arcRules, arcShown, arcSize, arcWords, discFace, edgedText, keyChip, pillFace, pillTile, pillWord } from './odin-arc';
+import { arcRules, arcShown, arcSize, arcWords, discFace, edgedText, keyChip, odinBody, odinFeet, pillFace, pillTile, pillWord, viewLead } from './odin-arc';
 import { sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
@@ -56,6 +59,10 @@ export const odinRules = {
   /** The joystick: a thumb moved this far from where it was set down walks Odin; pushed this far he walks at full pace. */
   stickDead: 10,
   stickReach: 56,
+  /** On touch a thumb held still this long on or about Odin shows or hides his buttons. */
+  longPress: 0.5,
+  /** How far round Odin's figure, in screen pixels, a long press still counts as on him. */
+  aboutOdin: 56,
 };
 interface OdinInput {
   keys: Set<string>;
@@ -76,8 +83,8 @@ interface OdinInput {
   followed: boolean;
   /** Where the view aimed last frame; the frame's catching up runs along the way from there. */
   aim: Point | null;
-  /** On touch: a thumb set down on the left half is a joystick; until it moves it may still be a tap. */
-  stick: { base: Point; at: Point; engaged: boolean } | null;
+  /** On touch: a thumb set down on open ground is a joystick; held still on or about Odin it may be a long press. */
+  stick: { base: Point; at: Point; engaged: boolean; since: number; toggled: boolean } | null;
 }
 const inputs = new WeakMap<Town, OdinInput>();
 function inputOf(town: Town): OdinInput {
@@ -198,27 +205,20 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
   if (performAct(town, act)) app.cue(Cue.Order);
   else if (act.kind === 'fell' || act.kind === 'mine') app.status = 'The stores have no room for more of this.';
 }
-type BuildMenuApp = Pick<GameAppState, 'town' | 'selected' | 'inventoryOpen' | 'globalCard' | 'drawerPinned' | 'drawerSuppressed'> & {
+type BuildMenuApp = Pick<GameAppState, 'town' | 'selected' | 'inventoryOpen' | 'globalCard'> & {
   selectTool(tool: Tool): void;
 };
-/** Opens the build menu on `page` (0 is the list of groups), or closes it with -1. */
-function showBuildMenu(app: BuildMenuApp, page: number): void {
-  app.selectTool(Tool.Select);
-  app.selected = -1;
-  closeInventory(app);
-  app.globalCard = page;
-  app.drawerPinned = page >= 0;
-  app.drawerSuppressed = false;
-}
 function toggleBuild(app: GameCommandApp): void {
-  showBuildMenu(app, app.globalCard >= 0 ? -1 : 0);
+  toggleBuildMenu(app);
 }
 /** A building set just chosen: its one building in hand, else the build menu open on its buildings. */
 export function openBuildOnSet(app: BuildMenuApp, setId: string): void {
   const shown = setBuildPage(app.town, setId);
-  if (shown.tool === null) showBuildMenu(app, shown.page);
+  if (shown.tool === null) openBuildMenu(app, shown.page);
   else {
-    showBuildMenu(app, -1);
+    app.selected = -1;
+    closeInventory(app);
+    closeBuildMenu(app);
     app.selectTool(shown.tool);
   }
 }
@@ -328,7 +328,7 @@ function worldPoint(app: GameCommandApp, screen: Point): Point {
   const pos = app.camera.toWorld(screen, app.viewWidth, app.viewHeight);
   return unproject(pos.x, pos.y);
 }
-/** The joystick: a push walks Odin that way at a share of his pace by how far it is pushed; a tap walks him there. */
+/** The joystick: a push walks Odin that way at a share of his pace by how far it is pushed; a tap does nothing. */
 function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
   const town = app.town,
     input = inputOf(town),
@@ -341,14 +341,11 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (event.type === 'PointerUp') {
     input.stick = null;
     if (stick.engaged) steerByKeys(town, input.keys);
-    else if (input.pressed) commit(app, input.pressed);
-    else walkOdin(town, worldPoint(app, stick.base));
-    input.pressed = null;
     return true;
   }
   if (!stick.engaged && gap > odinRules.stickDead) {
     stick.engaged = true;
-    input.pressed = input.intent = null;
+    input.intent = null;
   }
   // The screen's way is turned into the world's; `screenPace` keeps every way as fast on screen.
   if (stick.engaged)
@@ -389,33 +386,35 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (event.type !== 'PointerDown') return false;
   const inHud = app.context.controlAt(screen.x, screen.y);
   if (event.button !== 1 && !touch) {
-    // The right button gives no order and moves no camera: it puts down what is in hand.
+    // The right button gives no order and moves no camera: it puts down what is in hand and closes a window, and with
+    // nothing to put down or close it shows or hides the arc as Q does (the user, 2026-11-30).
     if (inHud) return true;
     if (app.roadPress) app.cancelStroke();
     else if (app.tool !== Tool.Select) app.selectTool(Tool.Select);
-    else if (!closeInventory(app)) closeInspection(app);
+    else if (closeInventory(app)) return true;
+    else if (app.selected >= 0) closeInspection(app);
+    else if (app.globalCard >= 0) closeBuildMenu(app);
+    else if (event.button === secondaryButton) toggleArc(app);
     return true;
   }
   if (inHud || app.tool !== Tool.Select || event.control || event.meta || event.alt) return false;
-  app.dismissBuildDrawer();
   if (touch) {
     app.timeExpanded = false;
+  }
+  input.intent = null;
+  closeInspection(app);
+  // On touch every thumb on open ground is the joystick's base, and a tap neither walks nor acts: Act and its stick
+  // do the acting (the user, 2026-11-30: "On mobile, moving is not by touch but by the joystick").
+  if (touch) {
+    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), toggled: false };
+    event.claim = 'stick';
+    app.context.setPointerPosition(-1, -1);
+    return true;
   }
   app.pointerMove(screen.x, screen.y);
   const hit = cachedWorldHit(app),
     target = hit ? actTargets[hit.kind] : undefined,
     act = hit && target ? actOn(town, target, hit.id) : null;
-  input.intent = null;
-  closeInspection(app);
-  // On touch a thumb on the left half is a joystick (the user, 2026-11-29: "Mobile controls → move Odin with a
-  // joystick."); released where it was set down it is still a tap on what lies there.
-  if (touch && screen.x < app.viewWidth / 2) {
-    input.stick = { base: screen, at: screen, engaged: false };
-    input.pressed = act;
-    event.claim = 'stick';
-    app.context.setPointerPosition(-1, -1);
-    return true;
-  }
   if (act) input.pressed = act;
   else {
     input.press = { at: screen, since: app.context.time(), leading: false };
@@ -445,6 +444,7 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     odin = odinOf(town)!,
     input = inputOf(town),
     now = app.context.time();
+  longPress(app, now);
   if (input.press && !input.keys.size) {
     if (!input.press.leading && now - input.press.since >= odinRules.leadAfter) input.press.leading = true;
     if (input.press.leading && app.mouse.x >= 0) {
@@ -477,8 +477,9 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
   app.easeZoom(elapsed, app.theme.reducedMotion);
   if (app.touchPlacement && app.tool !== Tool.Select) return;
+  // On touch in portrait the middle of the view stands between Odin and his buttons (`viewLead`).
   const p = project(odin.position.x, odin.position.y),
-    tx = p.x,
+    tx = p.x + viewLead(app) / app.camera.zoom,
     ty = p.y - 32;
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
   // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
@@ -579,7 +580,21 @@ function thumbMark(app: GameCommandApp): void {
   c.text(new Rect(r.x, r.y + 5, r.w, 24), word, app.theme.ink, size, true, Align.Center);
   if (name) c.text(new Rect(r.x + 4, r.y + 29, r.w - 8, 16), name, app.theme.ink, 12, false, Align.Center);
 }
-/** Q shows and hides the arc; on touch its handle does. Every key works the same while it is hidden. */
+/** A thumb held still on or about Odin shows or hides his buttons, once a press (the user, 2026-11-30). */
+function longPress(app: GameCommandApp, now: number): void {
+  const stick = inputOf(app.town).stick,
+    feet = stick && !stick.engaged && !stick.toggled && now - stick.since >= odinRules.longPress ? odinFeet(app) : null;
+  if (!stick || !feet) return;
+  const body = odinBody(app, feet),
+    reach = odinRules.aboutOdin;
+  if (new Rect(body.x - reach, body.y - reach, body.w + reach * 2, body.h + reach * 2).contains(stick.base.x, stick.base.y)) {
+    stick.toggled = true;
+    toggleArc(app);
+  }
+}
+/** The right mouse button as events number it (the browser's button plus one). */
+const secondaryButton = 3;
+/** Q or a right click shows and hides the arc; on touch its handle does. Every key works the same while it is hidden. */
 export function toggleArc(app: Pick<GameAppState, 'arcOpen'>): void {
   app.arcOpen = !app.arcOpen;
 }
@@ -606,13 +621,16 @@ function shareTo(app: GameCommandApp, value: number): void {
 }
 /**
  * The share as a slider along the foot of the arc: five stops on a recessed track, a white knob at the share, dragged by
- * mouse or finger (Z and X step it); the share and the heads that follow as words over it.
+ * mouse or finger (Z and X step it); over it only the numbers, those who follow over all living tree children, "4/12"
+ * (the user, 2026-11-30: "On the slider just show the number that follows / the whole number.").
  */
 function shareSlider(app: GameCommandApp, slider: Rect, track: Rect, following: number, side: 1 | -1): void {
   const c = app.context,
     t = app.theme,
     town = app.town,
-    knob = app.touchMode ? 40 : 22,
+    // On touch a slim knob on a thin groove, so it reads as a slider and not another button; the finger's whole height
+    // of the track stays its target (the user, 2026-11-30: "on mobile the slider ... its button seems too thick").
+    knob = app.touchMode ? 24 : 22,
     run = track.w - knob,
     pick = (x: number) => shareTo(app, clamp((x - track.x - knob / 2) / run, 0, 1));
   const state = c.control(
@@ -623,12 +641,13 @@ function shareSlider(app: GameCommandApp, slider: Rect, track: Rect, following: 
     },
     true,
   );
-  edgedText(c, new Rect(slider.x, slider.y, slider.w, track.y - slider.y), `${Math.round(town.band.share * 100)}% · ${following} follow`, 13, true, side > 0 ? Align.Start : Align.End);
-  const groove = new Rect(track.x + knob / 2, track.y + track.h / 2 - 3, run, 6);
+  edgedText(c, new Rect(slider.x, slider.y, slider.w, track.y - slider.y), `${following}/${sproutCount(town)}`, 13, true, side > 0 ? Align.Start : Align.End);
+  const thin = app.touchMode ? 4 : 6,
+    groove = new Rect(track.x + knob / 2, track.y + track.h / 2 - thin / 2, run, thin);
   well(c, groove, undefined, { cut: 2 });
   for (let i = 0; i < shareStops.length; ++i) {
     const x = groove.x + (run * i) / (shareStops.length - 1);
-    c.rect(new Rect(x - 1.5, groove.y - 4, 3, groove.h + 8), t.ink, 1);
+    c.rect(new Rect(x - 1.5, groove.y - (app.touchMode ? 3 : 4), 3, groove.h + (app.touchMode ? 6 : 8)), t.ink, 1);
   }
   const at = track.x + run * town.band.share;
   pillFace(c, new Rect(at, track.y + (track.h - knob) / 2, knob, knob), false, true, state.hovered ? 1 : 0, state.pressed ? 1 : 0);
@@ -680,7 +699,6 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     act = shownAct(app),
     at = app.toScreen(shownPosition(town, odin));
   if (app.guide.logOpen) return;
-  siteNeedsTags(app);
   manaBar(app, town);
   acquiredCount(app, town);
   stickMark(app);
@@ -690,7 +708,10 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     // On touch, while a sheet stands at the foot of the screen, only Act and Menu stay, above it.
     sheet = touch && !!sheetOf(app),
     arc = arcShown(app, stick ? [new Rect(stick.base.x - reach, stick.base.y - reach, reach * 2, reach * 2)] : [], sheet);
-  if (!arc) return;
+  if (!arc) {
+    siteNeedsTags(app);
+    return;
+  }
   const open = app.arcOpen && !sheet,
     side = arc.side,
     s = arcSize(app);
@@ -699,6 +720,7 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
   if (act?.note && app.tool === Tool.Select) paperTag(app, at.x + 16, at.y - 22, act.note, 11);
   if (input.answer) paperTag(app, at.x + 16, at.y - 74, input.answer.text, 12);
   if (!open && !touch) {
+    siteNeedsTags(app);
     thumbMark(app);
     return;
   }
@@ -718,7 +740,7 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
       };
     if (open) {
       treeBornChip(app, arc.stats, s.line);
-      white('odin/build', tiles.build, arcWords.build, 'B', () => toggleBuild(app), app.dockView === DockView.Build || app.unlockFresh.size > 0);
+      white('odin/build', tiles.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0);
       white('odin/inventory', tiles.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen);
       shareSlider(app, arc.slider, arc.track, bandMembers(town).length, side);
       unitTypeTiles(app, arc.kinds, side);
@@ -742,5 +764,7 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
       pillWord(c, handle, arcWords.handle, s.font, h.lift, 0, side);
     }
   }, Math.round(255 * strength));
+  // A site's needs give way to the buttons, which never move for them: laid after them, a tag over one is left out.
+  siteNeedsTags(app);
   thumbMark(app);
 }

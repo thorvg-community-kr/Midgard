@@ -193,11 +193,11 @@ export const recipes = {
     delay: 0.066, held: 2, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'shrink',
   },
   // ---- A monster of the thought ends (`thoughtDeath` in `swarm-effects.ts`) ----
-  /** Faceted pieces of its void body with rime on their tops, thrown up and falling. */
+  /** Faceted pieces of its void body with rime on their tops, thrown up: a beat later they are mana (`kill-mana.ts`). */
   'death-piece': {
-    shape: 'facet', count: 5, lean: 3, life: [1.4, 1.8], motion: 'ballistic', speed: [55, 85], spread: 2.4,
-    direction: -Math.PI / 2, gravity: 260, ground: 'bounce', settle: 'mark', spin: [-0.8, 0.8], angle: [0, 3.1], align: 'spin',
-    size: [1.2, 1.7], sizeCurve: 'steady', tones: ['rime'], toneB: 'void', held: 2, layer: 1,
+    shape: 'facet', count: 5, lean: 3, life: [0.24, 0.32], motion: 'ballistic', speed: [45, 70], spread: 2.4,
+    direction: -Math.PI / 2, gravity: 220, spin: [-0.8, 0.8], angle: [0, 3.1], align: 'spin',
+    size: [1.2, 1.7], sizeCurve: 'shrink', tones: ['rime'], toneB: 'void', held: 2, layer: 1,
     tier: Standing, priority: Priority.Moment, cap: 200, fade: 'shrink',
   },
   /** A puff of rime rising off it and breaking up. */
@@ -207,23 +207,27 @@ export const recipes = {
     end: 1.15, tones: ['rime', 'rime.shade'], delay: 0.033, held: 3, layer: 0, tier: Standing,
     priority: Priority.Moment, cap: 120, fade: 'alpha',
   },
-  /** What it leaves on the ground: a low patch of ash with rime lying on it and two faceted shards, for a while. */
-  'death-mark': {
-    shape: 'ashMark', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: [6.5, 8],
-    sizeCurve: 'steady', tones: ['stone'], toneB: 'rime', still: true, layer: 0, tier: Ground,
-    priority: Priority.Ambient, cap: 40, replace: true, fade: 'shrink',
+  /**
+   * The mana a fallen enemy turns into (`kill-mana.ts`): motes of the mana's crystal, two flat tones, that hang a beat
+   * and are pulled into Odin one after another, faster as they near him, each landing with a tick.
+   */
+  'mana-mote': {
+    shape: 'manaMote', count: 1, life: 0.5, motion: 'ease', travel: 'magnet', lift: 4, speed: 0, spread: 0,
+    align: 'upright', size: 2, least: 4, sizeCurve: 'magnet', tones: ['crystal'], toneB: 'crystal.shade', layer: 2,
+    held: 2, tier: Standing, priority: Priority.Crowd, cap: 160, fade: 'none',
   },
-  'death-mark-shard': {
-    shape: 'facet', count: 2, life: 20, motion: 'ease', speed: 0, spread: 0, scatter: [5, 2.5], align: 'fixed',
-    angle: [0, 6.2], size: [1.1, 1.5], sizeCurve: 'steady', tones: ['stone.shade'], toneB: 'void', still: true, layer: 1,
-    tier: Ground, priority: Priority.Ambient, cap: 80, replace: true, fade: 'shrink',
+  /** A mote landing in Odin: two specks that part and are gone. */
+  'mana-tick': {
+    shape: 'speck', count: 2, lean: 1, life: 0.12, motion: 'ease', travel: 'out', speed: [3, 5], spread: 0.6,
+    direction: -Math.PI / 2, even: true, align: 'upright', size: 0.6, sizeCurve: 'shrink', tones: ['crystal', 'limewash'],
+    layer: 2, held: 2, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'none',
   },
-  /** Rime motes rising slowly from where it ended, winking out one by one. */
-  'death-mote': {
-    shape: 'dot', count: 4, lean: 2, life: [0.9, 1.5], motion: 'ease', travel: 'out', speed: [8, 14], spread: 1,
-    direction: -Math.PI / 2, scatter: [4, 2], flow: [5, 0.06, 1.2], align: 'upright', size: [0.6, 0.9],
-    sizeCurve: 'blink', tones: ['rime', 'limewash'], held: 3, layer: 2, tier: Standing, priority: Priority.Moment,
-    cap: 160, fade: 'none',
+  /** The mana of a kill Odin learns nothing from: the motes rise a little and wink out where it fell. */
+  'mana-fade': {
+    shape: 'manaMote', count: 3, lean: 1, life: [0.4, 0.55], motion: 'ease', travel: 'out', speed: [5, 9], spread: 1,
+    direction: -Math.PI / 2, scatter: [4, 2], align: 'upright', size: [1, 1.3], sizeCurve: 'blink',
+    tones: ['crystal'], toneB: 'crystal.shade', held: 3, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none',
   },
   /** Odin's level gained: gold leaves rising and swaying about him. */
   'level-leaf': {
@@ -270,22 +274,28 @@ export const recipes = {
     align: 'spin', size: [0.68, 1.08], sizeCurve: 'blink', tones: ['pine'], toneB: 'pine.shade', layer: 1,
     held: 3, tier: Standing, priority: Priority.Ambient, cap: 80, fade: 'none',
   },
-  /** Earth and plaster kicked up by a mallet on a wall or a shovel on a road. */
+  /** The earth the making closes over (`world-trees.ts`). */
   'work-dust': {
     shape: 'puff', count: 1, life: 0.52, motion: 'ease', travel: 'out', speed: [2, 4.5], spread: 0.3,
     direction: Math.PI, rise: -4.4, align: 'upright', size: 7, uneven: true, sizeCurve: 'swell', start: 0.36, end: 1.06,
     tones: ['wild.shade'], layer: 0, held: 3, tier: Standing, priority: Priority.Work, cap: 60, fade: 'alpha',
   },
-  'work-dust-light': {
-    shape: 'puff', count: 1, life: 0.48, motion: 'ease', travel: 'out', speed: [3, 6], spread: 0.3,
-    direction: Math.PI, rise: -5, offset: 1, align: 'upright', size: 4.6, uneven: true, sizeCurve: 'swell', start: 0.3,
-    end: 1.1, tones: ['sand'], delay: 0.04, layer: 1, held: 3, tier: Standing, priority: Priority.Work, cap: 60,
-    fade: 'alpha',
+  /**
+   * What a mallet or a shovel knocks loose at its contact (`constructionDust` in `harvest-debris.ts`): a few small
+   * pieces of the material worked, flung a little and dropping to the ground, lit face over shade. The caller names
+   * the cut and its tones: splinters for timber, chips for stone, flecks of earth for a road.
+   */
+  'work-chip': {
+    shape: 'splinter', count: 2, lean: 1, life: [0.3, 0.38], motion: 'ballistic', speed: [26, 40], spread: 0.9,
+    direction: -Math.PI / 2, gravity: 240, ground: 'land', spin: [-5, 5], align: 'spin', size: [0.9, 1.25],
+    sizeCurve: 'steady', tones: ['wood'], toneB: 'wood.shade', layer: 1, held: 3, tier: Standing,
+    priority: Priority.Work, cap: 48, fade: 'shrink',
   },
-  'work-fleck': {
-    shape: 'fleck', count: 2, life: 0.52, motion: 'ballistic', speed: [14, 22], spread: 1.2,
-    direction: -Math.PI / 2, gravity: 70, ground: 'land', spin: [-4, 4], align: 'spin', size: 1,
-    sizeCurve: 'steady', tones: ['wild', 'wood.shade'], layer: 2, held: 2, tier: Standing, priority: Priority.Work, cap: 60,
+  /** A short low puff where the tool met the wall or the ground: small, flat, two tones, gone in a third of a second. */
+  'work-puff': {
+    shape: 'kick', count: 1, life: 0.32, motion: 'ease', travel: 'out', speed: [2, 3.5], spread: 0.4, squash: 0.5,
+    rise: -1.2, align: 'upright', size: 2.8, uneven: true, sizeCurve: 'swell', start: 0.55, end: 1.15,
+    tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Standing, priority: Priority.Work, cap: 16,
     fade: 'alpha',
   },
   /** The dust where a felled tree meets the ground. */
@@ -304,11 +314,11 @@ export const recipes = {
     align: 'upright', size: 0.46, least: 12, sizeCurve: 'magnet', tones: ['stone'], toneB: 'stone.shade', layer: 2,
     held: 2, tier: Standing, priority: Priority.Odin, cap: 120, fade: 'none',
   },
-  /** The small flat ring where a piece pops into Odin or a builder's hands: two tones, widening and thinning. */
-  'magnet-ring': {
-    shape: 'popRing', count: 1, life: 0.26, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 7,
-    sizeCurve: 'swell', start: 0.45, end: 1.35, tones: ['limewash'], toneB: 'gilt', layer: 2, held: 2, tier: Standing,
-    priority: Priority.Odin, cap: 60, fade: 'alpha',
+  /** Where a piece lands, in Odin, a builder's hands or a store: two flecks of its material that hop apart. */
+  'magnet-fleck': {
+    shape: 'fleck', count: 2, lean: 1, life: 0.2, motion: 'ease', travel: 'out', speed: [4, 6], spread: 0.5, even: true,
+    squash: 0.6, rise: -2, align: 'spin', size: 1.1, sizeCurve: 'shrink', tones: ['stone'], layer: 2, held: 2,
+    tier: Standing, priority: Priority.Odin, cap: 60, fade: 'none',
   },
   /** A tree child's one put in at a store: its icon pops up off the door and is gone. */
   'store-pop': {
@@ -344,6 +354,20 @@ export const recipes = {
     direction: Math.PI / 2, sway: [26, 9], wind: 40, angle: 0, align: 'upright', size: 14, aspect: 0.64,
     sizeCurve: 'blink', tones: ['gilt'], layer: 1, held: 4, tier: Standing, priority: Priority.Ambient, cap: 24,
     fade: 'none',
+  },
+  // ---- Feet on the ground (`footfall-dust.ts`): the crowd's cheapest effect, the lowest priority but ambient ----
+  /** A footfall's dust: a low flat kick in two tones under the units, thrown back from the way it goes. */
+  'step-dust': {
+    shape: 'kick', count: 1, life: [0.28, 0.36], motion: 'ease', travel: 'out', speed: [1.5, 3], spread: 0.5, squash: 0.45,
+    rise: -1.5, align: 'upright', size: [1.6, 2.1], uneven: true, sizeCurve: 'swell', start: 0.55, end: 1.45,
+    tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Ground, priority: Priority.Ambient, cap: 160,
+    fade: 'alpha',
+  },
+  /** Snow, ash or a splash a foot throws: two round flecks that hop and are gone. */
+  'step-fleck': {
+    shape: 'dot', count: 2, lean: 1, life: [0.2, 0.28], motion: 'ease', travel: 'out', speed: [2.5, 4.5], spread: 1.2,
+    direction: -Math.PI / 2, squash: 0.6, rise: -1.6, gravity: 5, align: 'upright', size: [0.4, 0.6], sizeCurve: 'shrink',
+    tones: ['snow', 'snow.shade'], layer: 1, held: 3, tier: Ground, priority: Priority.Ambient, cap: 120, fade: 'none',
   },
   /** A tree child struck down: a little two-tone puff and specks (`sproutGone`). */
   'sprout-gone': {

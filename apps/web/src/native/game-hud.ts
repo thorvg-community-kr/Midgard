@@ -1,4 +1,7 @@
 import { perkCards } from './odin-perk-hud';
+import { buildWindow, openBuildMenu } from './build-window';
+import { lastArc, odinBody, odinFeet } from './odin-arc';
+import { footWindowTop } from './panel-places';
 import { odinHud } from './odin-controls';
 import {
   Rect,
@@ -19,7 +22,7 @@ import {
   Structure,
   Product,
   structureSpec,
-  isSeat,
+  isStore,
   describe,
 } from '../../../../packages/engine/src/building-catalog';
 import { point, project, distance } from '../../../../packages/engine/src/geometry';
@@ -82,6 +85,7 @@ export function openGroups(town: Town): { group: BuildGroup; page: number }[] {
 export function setBuildPage(town: Town, setId: string): { page: number; tool: Tool | null } {
   const set = buildingSets.find((entry) => entry.id === setId);
   if (!set) return { page: 0, tool: null };
+  if (set.id === 'homes') return { page: openGroups(town).find(({ group }) => group.tools.includes(Tool.Tent))?.page ?? 0, tool: null };
   const tools = buildMenuGroups.flatMap(group => group.tools.filter(tool => setForTool(tool) === set && toolAvailable(town, tool)));
   if (tools.length === 1) return { page: 0, tool: tools[0] };
   const page = openGroups(town).find(({ group }) => tools.length > 0 && group.tools.includes(tools[0]))?.page ?? 0;
@@ -109,13 +113,20 @@ export function hud(this: GameHudApp, width: number, height: number): void {
         : '',
     guided = !!warning,
     right = width - 12,
-    line = new Rect(12, f32(height - 12 - 22), f32(right - 12), 22);
+    // A window standing at the foot of the screen: the line and the notices stack above it.
+    window = footWindowTop(this, height),
+    floor = window === null ? height - 12 : Math.min(height - 12, window - 8),
+    line = new Rect(12, f32(floor - 22), f32(right - 12), 22);
   if (warning) strip(c, warning, line, t.inkDanger, 13);
   // The feed stops under the top bar, and on touch under the quests and the chip below it.
   const ceiling = this.touchMode
     ? touchHudTop(width, this.timeExpanded) + topBarSize(true) + 8
     : f32(this.skyBounds.y + this.skyBounds.h + 8);
-  noticeToast(this, width, height, guided ? 28 : 0, right, ceiling);
+  // Lifted over a window at the foot, the strips stop under Odin and his buttons; the older ones wait in the Log.
+  const arc = window === null ? null : lastArc(this),
+    feet = arc ? odinFeet(this as never) : null,
+    under = arc && feet ? Math.max(arc.box.y + arc.box.h, odinBody(this, feet).y + odinBody(this, feet).h) + 4 : 0;
+  noticeToast(this, width, height, height - 12 - floor + (guided ? 28 : 0), right, Math.max(ceiling, under));
   this.timeControls(width);
   this.campSupplies(width, height);
   this.calendarDetails(width);
@@ -125,6 +136,8 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   this.taskbar(width, height);
   // The inventory is a window of its own, over the world, whatever the dock shows (`inventory-window.ts`).
   inventoryWindow(this, width, height);
+  // After the inventory, which clears the touch sheet while it is closed.
+  buildWindow(this, width, height);
   debugReadout(this);
   guideHud(this, width, height);
   perkCards(this, width, height);
@@ -133,7 +146,7 @@ export function hud(this: GameHudApp, width: number, height: number): void {
 export function campSupplies(this: GameHudApp, width: number, height: number): void {
   const markers: CampMarker[] = [];
   for (const b of this.town.buildings())
-    if (isPlayerBuilding(b) && isSeat(b.kind) && this.town.map().revealed(b.center)) {
+    if (isPlayerBuilding(b) && isStore(b.kind) && this.town.map().revealed(b.center)) {
       const roof = this.camera.toScreen(
         this.renderer.buildingRoof(b) ?? project(b.center.x, b.center.y, 32),
         width,
@@ -150,7 +163,7 @@ export function campSupplies(this: GameHudApp, width: number, height: number): v
     this.personAt(this.mouse) < 0
   ) {
     const b = this.town.building(this.buildingAtScreen(this.mouse));
-    if (isPlayerBuilding(b) && isSeat(b.kind)) hovered = b.id;
+    if (isPlayerBuilding(b) && isStore(b.kind)) hovered = b.id;
   }
   const top = width < 900 && this.timeExpanded ? 100 : 60;
   this.campResources.draw(
@@ -186,16 +199,14 @@ export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
     };
   if (building) {
     const spec = structureSpec(building.kind);
-    const severalCamps = isSeat(building.kind) && isPlayerBuilding(building) &&
-      this.town.buildings().filter(b => isPlayerBuilding(b) && isSeat(b.kind) && b.built()).length > 1;
-    textRow(severalCamps ? `${spec.name} #${building.id + 1}` : spec.name, t.text, 17, true);
+    textRow(spec.name, t.text, 17, true);
     if (building.faction > 0)
       textRow(`Neutral settlement #${building.faction}`, t.accent, 12, true);
-    // The seat's stores are Odin's pouch: its button opens the same inventory as the dock's tile.
-    if (isSeat(building.kind) && building.built() && isPlayerBuilding(building)) {
+    // Every store shares Odin's pouch: its button opens the same inventory as the dock's tile.
+    if (isStore(building.kind) && building.built() && isPlayerBuilding(building)) {
       const at = y,
         size = this.touchMode ? 44 : 28;
-      rows.push(() => button(c, 'seat/inventory', new Rect(left, f32(top + at), this.touchMode ? 150 : 120, size), 'Inventory', () => openInventory(this), ButtonStyle.Primary));
+      rows.push(() => button(c, 'store/inventory', new Rect(left, f32(top + at), this.touchMode ? 150 : 120, size), 'Inventory', () => openInventory(this), ButtonStyle.Primary));
       y = f32(y + size + 8);
     }
     if (building.built() && building.health < 1)
@@ -318,9 +329,9 @@ export function buildMenuBounds(this: GameHudApp, width: number, height: number)
     page = shownPage(this.town, clamp(this.globalCard, 0, groups.length)),
     count = Math.max(1, page === 0 ? openGroups(this.town).length : openTools(this.town, groups[f32(page - 1)]).length),
     cell = page === 0 ? groupCell(count) : 86,
-    // Beside Odin's arc the menu stays narrow: more rows rather than a wide board; on touch it is a sheet as wide as
-    // the screen.
-    available = this.touchMode ? Math.max(160, f32(width - 16)) : Math.max(160, Math.min(f32(width - 24), 380)),
+    // Beside Odin's arc the menu stays narrow: more rows rather than a wide board; on touch, at the foot of the screen,
+    // it may take the screen's width.
+    available = this.touchMode ? Math.max(160, f32(width - 24)) : Math.max(160, Math.min(f32(width - 24), 380)),
     columns = Math.max(1, Math.min(count, Math.trunc(f32(f32(available - 18) / f32(cell + 6))))),
     w = Math.min(available, Math.max(244, f32(f32(f32(columns * cell) + f32(f32(columns - 1) * 6)) + 24))),
     rows = Math.trunc(f32(f32(f32(count + columns) - 1) / columns)),
@@ -366,8 +377,6 @@ export function commandCard(
     chosen = clamp(this.globalCard, 0, groups.length),
     page = shownPage(this.town, chosen),
     setPage = (next: number) => {
-      const d = this.dockBounds;
-      this.drawerBridge = new Rect(d.x, d.y, d.w, d.h);
       this.globalCard = next;
     },
     shown = openGroups(this.town),
@@ -382,7 +391,7 @@ export function commandCard(
     () => {
       // Back leads to the groups, or out of the menu when this page stands in for them.
       if (page > 0 && chosen > 0 && shown.length > 1) setPage(0);
-      else this.dismissBuildDrawer();
+      else this.closeBuildMenu();
     },
     false,
     true,
@@ -499,9 +508,7 @@ export function placementPanel(this: GameHudApp, panel: Rect): void {
       11,
     );
     actionButton(c, 'placement-build', new Rect(panel.x + 10, y, 44, 44), 'build', 'Buildings', () => {
-      this.globalCard = 0;
-      this.drawerPinned = true;
-      this.drawerSuppressed = false;
+      openBuildMenu(this);
     });
     if (kind !== undefined) {
       actionButton(c, 'placement-rotate', new Rect(panel.x + 62, y, 44, 44), 'rotate', 'Rotate', () =>
@@ -562,9 +569,7 @@ export function placementPanel(this: GameHudApp, panel: Rect): void {
     new Rect(f32(f32(panel.x + panel.w) - 156), f32(panel.y + 9), 68, 24),
     'Build',
     () => {
-      this.globalCard = 0;
-      this.drawerPinned = true;
-      this.drawerSuppressed = false;
+      openBuildMenu(this);
     },
     ButtonStyle.Quiet,
   );

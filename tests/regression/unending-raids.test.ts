@@ -19,10 +19,8 @@ import { odinOf } from '../../packages/engine/src/odin-identity';
 /** Odin's new game with a finished camp and, when asked, tree children standing by it. */
 function besiegedTown(children = 0) {
   const town = newOdinTown(5),
-    camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(add(town.map().camp(), point(3, 0))), 0, 0);
-  camp.village = 0;
+    camp = new Building(town.nextId++, Structure.Tent, town.grid.nearestWalkable(add(town.map().camp(), point(3, 0))), 0, 0);
   town.placed.push(camp);
-  town.foundSettlement(camp.id);
   for (let i = 0; i < children; ++i) child(town, add(camp.center, point(2 + (i % 4) * 0.5, 2 + Math.floor(i / 4) * 0.5)));
   town.tick(0);
   return { town, camp, nearest: gateOrder(town)[0] };
@@ -32,16 +30,6 @@ function child(town: Town, at: { x: number; y: number }) {
   p.autoMode = false;
   town.folk.push(p);
   return p;
-}
-/** The same camp held by residents: the game older saves and the title's village play. */
-function residentTown() {
-  const town = new Town(5, 176),
-    camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(add(town.map().camp(), point(3, 0))), 0, 0);
-  camp.village = 0;
-  town.placed.push(camp);
-  town.foundSettlement(camp.id);
-  town.tick(0);
-  return { town, camp, nearest: gateOrder(town)[0] };
 }
 const raiders = (town: Town) => town.monsters().filter((m) => m.raider && m.health > 0);
 function run(town: Town, seconds: number) {
@@ -127,26 +115,16 @@ describe('raids that never stop', () => {
     // The invasion ends only with the last place: purifying the first wakes the second tier, and only those send.
     expect(seen.sort()).toEqual(gateOrder(town).slice(1, 3).sort());
   });
-  it('loses the game when the seat falls, while a seat held by residents keeps its last tenth', () => {
-    const { town, camp, nearest } = besiegedTown(4);
-    town.days = 2;
-    camp.health = 0.3;
-    raiderAt(town, nearest, add(camp.center, point(0, 1.6)), camp);
+  it('lets a raid destroy the first home and the settlement carry on and rebuild', () => {
+    const { town, camp, nearest } = besiegedTown();
+    camp.health = 0.01;
+    raiderAt(town, nearest, camp.threshold(), camp);
+    for (let i = 0; i < 100 && town.building(camp.id); ++i) town.advance(0.1);
+    expect(town.building(camp.id)).toBeNull();
     expect(sagaState(town)).toBe(Saga.Playing);
-    run(town, 40);
-    expect(camp.health).toBe(0);
-    expect(sagaState(town)).toBe(Saga.Defeat);
-    // Nobody raises a fallen seat again.
-    town.beasts = [];
-    run(town, 30);
-    expect(camp.health).toBe(0);
-
-    const old = residentTown();
-    old.camp.health = 0.3;
-    raiderAt(old.town, old.nearest, add(old.camp.center, point(0, 1.6)), old.camp);
-    run(old.town, 40);
-    expect(old.camp.health).toBeCloseTo(0.1, 5);
-    expect(sagaState(old.town)).toBe(Saga.Playing);
+    expect(town.place(Structure.Tent, camp.center, 0)).toBe(true);
+    town.completeConstruction();
+    expect(town.placed.map(b => b.kind)).toEqual([Structure.Tent]);
   });
   it('pours well over a hundred creatures out of a place before its guardian comes', () => {
     const { town, nearest } = besiegedTown(),
@@ -178,7 +156,7 @@ describe("the invasion's settings", () => {
       groupSize(120, 0, 1, false, 0),
       groupRanks(6),
     ];
-    const defaults = [3, 3, 2, 4, 22, [MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer)]];
+    const defaults = [10, 10, 2, 4, 22, [MonsterRank.Brute, ...Array(5).fill(MonsterRank.Swarmer)]];
     expect(read()).toEqual(defaults);
     setInvasionDials({ gap: 5, size: 2, ramp: 1, growth: 1, pace: 1, brutes: false, ranged: false });
     expect(read()).toEqual([5, 1.25, 4, 17, 40, Array(6).fill(MonsterRank.Swarmer)]);

@@ -16,7 +16,7 @@ import type { Building } from '../../packages/engine/src/town-models';
 function shore(count: number): { town: Town; tower: Building } {
   const town = newOdinTown(5),
     odin = odinOf(town)!;
-  expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+  expect(town.place(Structure.Storehouse, town.world.camp(), 0)).toBe(true);
   const camp = town.placed.at(-1)!;
   camp.progress = 1;
   ++town.changes;

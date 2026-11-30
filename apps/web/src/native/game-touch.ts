@@ -79,7 +79,6 @@ export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
   if (!gesture) return true;
   if (gesture.mode === 'tap' && distance(gesture.start, at) > 10) {
     gesture.mode = 'pan';
-    this.dismissBuildDrawer();
   }
   if (gesture.mode === 'pan') {
     // Include the initial dead-zone movement, then follow the finger exactly.

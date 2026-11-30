@@ -253,8 +253,8 @@ export class CampResourceHud {
     this.moving = this.moving || this.pending.length > 0;
     if (this.moving) context.requestAnimationFrame();
     const anchor = marker(hovered),
-      seat = town.camp(hovered);
-    if (!anchor || !seat || viewport.w < 240) return;
+      store = town.building(hovered);
+    if (!anchor || !store || viewport.w < 240) return;
     const w = Math.min(336, viewport.w),
       h = storesBoardHeight(town, w, hovered);
     if (h > viewport.h) return;
@@ -263,6 +263,6 @@ export class CampResourceHud {
     x = clamp(x, viewport.x, f(f(viewport.x + viewport.w) - w));
     const y = clamp(f(anchor.roof.y - 28), viewport.y, f(f(viewport.y + viewport.h) - h));
     // The same stores as the inventory, drawn the same: Odin's pouch is these.
-    storesBoard(context, theme, town, hovered, new Rect(x, y, w, h), structureSpec(seat.kind).name, `Tree children ${sproutCount(town)}/${sproutRoom(town)}`);
+    storesBoard(context, theme, town, hovered, new Rect(x, y, w, h), structureSpec(store.kind).name, `Tree children ${sproutCount(town)}/${sproutRoom(town)}`);
   }
 }

@@ -29,7 +29,7 @@ export const burdenedPace = 0.6;
 /**
  * A tree child's pack is counted in units of resources, whatever they weigh (gear does not count). The user,
  * 2026-11-29: "Units' packs: limit them to one (so that once they have gathered a resource, they carry it)". Odin
- * carries nothing of his own: his pouch is the seat's stores (`odin-pouch.ts`).
+ * carries nothing of his own: his pouch is the settlement's stores (`odin-pouch.ts`).
  */
 export const packRules = { sprout: 1 };
 /** The units of resources this one carries at most, or null for anyone whose pack is weighed. */

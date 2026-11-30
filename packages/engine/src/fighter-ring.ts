@@ -27,6 +27,10 @@ export const fighterRingRules = {
   approach: 1.2,
   /** A shot is loosed from this share of the range, and a ring of archers a step nearer each. */
   range: 0.85,
+  /** A foe with as many blades round it as its first ring has places looks this many tiles farther to another blade,
+   * and this much more for each one past them, so the crowd spreads over the foes instead of piling on one. */
+  crowded: 1.2,
+  crowdedMore: 0.3,
 };
 interface Arm {
   reach: number;
@@ -232,6 +236,19 @@ function withinBites(town: TownState, p: Person, at: Point): boolean {
   for (const m of creaturesNear(town, p.position, contactReach + 0.05))
     if (meleeContact(m) === p && distance(m.position, at) > contactReach * 0.9) return false;
   return true;
+}
+/** How much farther `m` looks to `p` for the others already fighting it from a place: nothing while its first ring
+ * still has room. */
+export function crowdedBy(m: Monster, p: Person): number {
+  const seats = seatsOf.get(m);
+  if (!seats) return 0;
+  let n = 0;
+  for (const seat of seats.values()) {
+    const q = seat.person;
+    if (q !== p && q.foe === m.id && q.health > 0 && q.activity === Activity.Fighting) ++n;
+  }
+  const room = Math.max(3, Math.floor((2 * Math.PI * Math.max(bodyOf(m), 0.18)) / fighterRingRules.spacing));
+  return n < room ? 0 : fighterRingRules.crowded + (n - room) * fighterRingRules.crowdedMore;
 }
 /** The ring `p` stands in round `m`, or -1 when it has no place there. */
 export function ringOf(m: Monster, p: Person): number {

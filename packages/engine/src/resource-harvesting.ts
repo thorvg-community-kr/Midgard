@@ -1,4 +1,6 @@
+import { odinOf } from './odin-identity';
 import { approachBasalt, roadWorkSpot } from './person-navigation';
+import { reachFor } from './home-leash';
 import { isOdin } from './odin-identity';
 import { ownStand } from './odin-on-his-own';
 import { digsRoads } from './equipment';
@@ -6,7 +8,7 @@ import type { Road } from './road-network';
 import { TownState } from './town-state';
 import { Building } from './town-models';
 import { Person, Activity } from './person';
-import { Resources, Product, Structure, isSeat, isMarket, structureSpec } from './building-catalog';
+import { Resources, Product, Structure, isStore, isSeat, isMarket, structureSpec } from './building-catalog';
 import { Point, point, add, distance, normalized, rotated, scale, segmentDistance, sub } from './geometry';
 import { f32 as f } from './numeric';
 import { treePosition } from './world-map';
@@ -19,7 +21,7 @@ import { odinNearer, poolRoom, walkToOdin } from './odin-pouch';
 import type { Town } from './town';
 import { itemSpec } from './equipment';
 import { isTreeBorn } from './sprout-rules';
-import { resourceAmount } from './construction-materials';
+import { storageRoom, resourceAmount } from './construction-materials';
 export interface HarvestTown extends TownState {
   settlementAt(p: Point): number;
   settlementOf(b: Building | Person): number;
@@ -37,12 +39,13 @@ export function cargoStorage(this: HarvestTown, from: Point, kind = Product.None
   const village = this.settlementAt(from),
     stock = this.stock(village),
     room = this.capacity(village);
-  if (kind !== Product.None && resourceAmount(stock, kind) >= resourceAmount(room, kind)) return null;
+  if (kind !== Product.None && storageRoom(room, stock, kind) === 0) return null;
+  const pooled = !!odinOf(this);
   const depots = this.placed.filter(
     (b) =>
       b.built() &&
-      this.settlementOf(b) === village &&
-      (isSeat(b.kind) || b.kind === Structure.Storehouse || isMarket(b.kind) || acceptsCargo(b.kind, kind)),
+      b.faction === this.controlFaction && b.health > 0 &&
+      (pooled ? isStore(b.kind) : this.settlementOf(b) === village && (isStore(b.kind) || isSeat(b.kind) || isMarket(b.kind) || acceptsCargo(b.kind, kind))),
   );
   depots.sort((a, b) => distance(from, a.door()) - distance(from, b.door()));
   for (const depot of depots)
@@ -78,11 +81,7 @@ function depotSpot(town: HarvestTown, depot: Building, p: Person): Point {
     ? door
     : spot;
 }
-/**
- * Takes the carrier's load to be put in: a tree child to the nearer of Odin and the nearest store that takes it (the
- * user: "if the seat is nearer than Odin, they carry the resource to the seat; if Odin is nearer, they put it into
- * Odin"), anyone else to the store.
- */
+/** A tree child deposits its load through Odin or the nearer store door. */
 export function haulCargo(this: HarvestTown, p: Person): boolean {
   const product = cargoProduct(p),
     depot = this.cargoStorage(p.position, product);
@@ -150,6 +149,10 @@ export function startHarvest(
   // Idle hands gather for the buildings that use the bones. A direct mining order works from the first day.
   if (kind === Product.None && this.placed.some(b => (b.kind === Structure.Weaponsmith || b.kind === Structure.Shrine) &&
       b.built() && b.faction === p.faction && this.settlementOf(b) === village)) products.push(Product.Bones);
+  // A tree child at the base gathers for the stores only within the green round its home (`home-leash.ts`); what a site
+  // needs is fetched from wherever it is.
+  const building = p.task === Activity.Building || p.task === Activity.Roadwork,
+    roam = building ? null : reachFor(this as unknown as TownState, p);
   for (let y = y0; y <= y1; ++y)
     for (let x = x0; x <= x1; ++x) {
       const cell = y * this.world.width() + x;
@@ -166,7 +169,7 @@ export function startHarvest(
         const foot = stone
           ? mining.position(x, y)
           : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
-        if (distance(foot, around) <= reach && this.world.revealed(foot))
+        if (distance(foot, around) <= reach && this.world.revealed(foot) && (!roam || roam(foot)))
           candidates.push({ gap: distance(p.position, foot), cell, product });
       }
     }
@@ -237,7 +240,7 @@ export function storageFoundation(this: HarvestTown, p: Person): boolean {
   return (
     !!place &&
     !place.built() &&
-    (isSeat(place.kind) || place.kind === Structure.Storehouse || isMarket(place.kind))
+    (isStore(place.kind) || (!odinOf(this) && (isSeat(place.kind) || isMarket(place.kind))))
   );
 }
 export function layRoadFirst(this: HarvestTown, p: Person, site: number): boolean {

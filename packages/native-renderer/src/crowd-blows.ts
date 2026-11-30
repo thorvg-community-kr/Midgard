@@ -75,7 +75,9 @@ const smearOf: Record<string, { recipe: RecipeName; rx: number; ry: number; swee
 };
 /**
  * The striker's swing as one flat smear by its weapon: an arc for a sword, an axe or a maul about its shoulder, a
- * straight sliver for a spear's thrust. It is drawn in the row behind the striker, so its figure stands over it.
+ * straight sliver for a spear's thrust. It is drawn in the row behind the striker, so its figure stands over it, and
+ * grows with the blow's area (`spread`, from `blow-area.ts`): a wider sweep is a wider arc, a longer thrust a longer
+ * sliver.
  */
 function smear(s: WorldRendererState, town: Town, hit: Hit, striker: Person, visual: string | null | undefined, seed: number): void {
   if (s.view.zoom < smearRules.crowdZoom && seed % smearRules.crowdShare) return;
@@ -86,9 +88,10 @@ function smear(s: WorldRendererState, town: Town, hit: Hit, striker: Person, vis
     shoulder = { x: from.x, y: from.y - 7 },
     behind = { x: striker.position.x - 0.5, y: striker.position.y - 0.5 },
     base = project(behind.x, behind.y),
-    at = hit.at - 3 / 60;
+    at = hit.at - 3 / 60,
+    size = hit.spread ?? 1;
   if (visual === 'spear') {
-    const reach = Math.hypot(to.x - from.x, to.y - from.y) + 8;
+    const reach = (Math.hypot(to.x - from.x, to.y - from.y) + 8) * size;
     burstAt(s, town, 'smear-thrust', {
       foot: behind, seed, at, angle: way,
       flight: { x: shoulder.x - Math.cos(way) * 6, y: shoulder.y - Math.sin(way) * 6, vx: Math.cos(way) * (reach + 6), vy: Math.sin(way) * (reach + 6), arc: 0 },
@@ -100,7 +103,7 @@ function smear(s: WorldRendererState, town: Town, hit: Hit, striker: Person, vis
   // The arc turns toward the mark and ends a little past it.
   burstAt(s, town, kind.recipe, {
     foot: behind, dx: shoulder.x - base.x, dy: shoulder.y - base.y, seed, at, angle: way - side * kind.sweep * 0.78,
-    flight: { x: shoulder.x, y: shoulder.y, vx: kind.rx, vy: side * kind.sweep, arc: kind.ry },
+    flight: { x: shoulder.x, y: shoulder.y, vx: kind.rx * size, vy: side * kind.sweep, arc: kind.ry * size },
   });
 }
 /**

@@ -20,7 +20,7 @@ const run = (town: Town, seconds: number, each?: () => void) => {
 function settled(): Town {
   const town = newOdinTown(5),
     odin = odinOf(town)!;
-  expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+  expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
   for (let i = 0; i < 8; ++i)
     makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 1 + (i % 4) * 0.5, odin.position.y + Math.floor(i / 4) * 0.5)), 'warrior');
   setShare(town, 1);

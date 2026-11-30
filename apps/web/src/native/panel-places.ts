@@ -1,6 +1,7 @@
 // Windows the player moves: a panel beside Odin's arc (the build menu, a building's panel) or the inventory can be
-// dragged by its header to anywhere on screen, and stays where it was put until it is closed. Kept for the session in
-// memory; nothing is saved. The user, 2026-11-30: "Windows like the inventory should be closable and movable."
+// dragged by its header to anywhere on screen, and opens again where it was left when it was last closed. Kept for the
+// session in memory; nothing is saved. The user, 2026-11-30: "Windows like the inventory should be closable and
+// movable.", then "Make windows such as the build menu and the inventory open where they were when last closed."
 import { EventType, Rect, type Context } from '../../../../packages/native-ui/src';
 import { clamp } from '../../../../packages/engine/src/numeric';
 
@@ -23,9 +24,8 @@ export function placedPanel(owner: object, key: string, r: Rect, width: number, 
 }
 /** True while the player drags the window of `key`. */
 export const draggingPanel = (owner: object, key: string): boolean => grabs.get(owner)?.key === key;
-/** A window closed: the next time it opens beside the arc again. */
-export function forgetPanel(owner: object, key: string): void {
-  placesOf(owner).delete(key);
+/** A window closed: a drag on it ends, and where it stood is kept for the next time it opens. */
+export function letGoPanel(owner: object, key: string): void {
   if (grabs.get(owner)?.key === key) grabs.set(owner, null);
 }
 /**
@@ -48,14 +48,32 @@ export function panelHeader(c: Context, owner: object, key: string, r: Rect, h: 
   );
 }
 /**
- * On touch a window is a sheet along the foot of the screen, nearly its full width (the user, 2026-11-30: "For mobile:
- * the building and inventory windows should come up as a bottom UI. In desktop mode, as popup windows that can be
- * moved."). One stands at a time; the newest replaces the old.
+ * On touch a window of `w` by `h` stands at the foot of the screen in the middle, 12 pixels up, as the windows did
+ * before the arc (the user, 2026-11-30: "on mobile, just make them appear at the bottom, as it was a very long time
+ * ago."). One stands at a time; the newest replaces the old.
  */
-export function bottomSheet(width: number, height: number, h: number): Rect {
-  // Room is left over it for the top bar and for Act with the Menu button under it, so the thumb never loses them.
-  const tall = Math.max(120, Math.min(h, Math.round(height * 0.62), height - 64 - 116));
-  return new Rect(8, height - 8 - tall, Math.max(1, width - 16), tall);
+export function bottomSheet(width: number, height: number, w: number, h: number): Rect {
+  // Room is left over it for the top bar and for Act's row (the Menu button stands beside Act where there is no room
+  // under it), so the thumb never loses them and nothing of the window is cut off on a short screen.
+  const wide = Math.max(1, Math.min(w, width - 24)),
+    tall = Math.max(120, Math.min(h, height - 64 - 68));
+  return new Rect(Math.round((width - wide) / 2), height - 12 - tall, wide, tall);
+}
+const windows = new WeakMap<object, Map<string, Rect>>();
+/** A window on screen this frame (null once it is closed), for what stands at the foot of the screen to keep above it. */
+export function noteWindow(owner: object, key: string, r: Rect | null): void {
+  let map = windows.get(owner);
+  if (!map) windows.set(owner, (map = new Map()));
+  if (r) map.set(key, r);
+  else map.delete(key);
+}
+/**
+ * The top of the windows that stand at the foot of the screen, or null: the notice feed and the line of guidance there
+ * stack above them.
+ */
+export function footWindowTop(owner: object, height: number): number | null {
+  const tops = [...(windows.get(owner)?.values() ?? [])].filter((r) => r.y + r.h >= height - 40).map((r) => r.y);
+  return tops.length ? Math.min(...tops) : null;
 }
 const sheets = new WeakMap<object, Rect | null>();
 /** The sheet on screen this frame, for Odin's arc to stand clear of it. */

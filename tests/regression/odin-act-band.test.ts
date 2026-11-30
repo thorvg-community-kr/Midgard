@@ -67,7 +67,7 @@ describe('Odin on his own', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       start = { ...odin.position };
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+    expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
     advance(town, 10);
     expect(odin.position).toEqual(start);
     expect(town.behaviour.own).toBeNull();
@@ -139,7 +139,7 @@ describe('Act', () => {
   it('puts a monster before a site', () => {
     const { town, odin, fighters } = shore();
     for (const p of fighters) p.position = point(odin.position.x + 0.7, odin.position.y);
-    expect(town.place(Structure.Camp, town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y)), 0)).toBe(true);
+    expect(town.place(Structure.Tent, town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y)), 0)).toBe(true);
     const site = town.placed[0];
     odin.position = town.grid.nearestWalkable(site.door());
     for (const p of fighters) p.position = { ...odin.position };
@@ -160,8 +160,8 @@ describe('Act', () => {
     setInvasionDials({ stream: false });
     try {
       const { town, odin, fighters } = shore(0);
-      expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
-      const camp = town.camp()!;
+      expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
+      const camp = town.placed[0];
       until(town, () => fighters.some((p) => p.task === Activity.Building && p.taskSite === camp.id), 20);
       expect(odin.task).toBe(Activity.Idle);
       expect(performAct(town, actOn(town, 'building', camp.id)!)).toBe(true);

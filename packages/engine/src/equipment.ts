@@ -356,7 +356,7 @@ export const itemCatalog: readonly ItemSpec[] = [
     'Bound wood for winter gear.'),
   refinedMaterial('embersteel', 'Embersteel', Product.Embersteel, Resources.from({ ironIngot: 1, cinderOre: 2, bones: 2 }), 10,
     'Tempered steel.'),
-  entry('camp-shovel', 'Camp shovel', {
+  entry('camp-shovel', 'Road shovel', {
     category: 'tool', maximumStack: 1, slots: ['tool1', 'tool2'], visual: 'shovel',
     work: ['digging'], material: 'wood', rate: bareHandsRate, tier: 0,
     description: 'A simple shovel for the first road.',
@@ -527,6 +527,10 @@ export function toolFor(person: Person, kinds: readonly WorkKind[]): HeldItem | 
 }
 /** Road builders use the best shovel they carry, including one in their pack. */
 export const roadShovel = (person: Person): HeldItem | null => toolFor(person, ['digging']);
+/** The Roads lesson uses the same starter shovel older saves carried. Keep a better shovel if one is already held. */
+export function giveRoadShovel(person: Person): void {
+  if (!roadShovel(person)) addInventory(person, 'camp-shovel');
+}
 /** Whether this one can work on a road at all: a resident needs a shovel, a tree child digs with bare hands if it must. */
 export const digsRoads = (person: Person): boolean => isTreeBorn(person) || !!roadShovel(person);
 export function workItem(person: Person, kind: WorkKind): HeldItem | null {
@@ -586,7 +590,7 @@ export function attackReach(person: Person): number {
   const item = combatItem(person), sprout = sproutStats(person);
   if (!item) return bareReach;
   const reach = sprout && item.visual === 'spear' ? swordReach * sproutCombatRules.spearReach : item.reach;
-  return sprout?.sweep && item.visual !== 'bow' && item.visual !== 'staff' ? reach * sproutCombatRules.sweepReach : reach;
+  return isOdin(person) ? reach + (person.boost?.spear ?? 0) : reach;
 }
 export const armorProtection = (person: Person): number =>
   Math.min(

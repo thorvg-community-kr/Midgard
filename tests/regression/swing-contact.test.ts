@@ -4,7 +4,7 @@ import { distance, point } from '../../packages/engine/src/geometry';
 import { Calling, type Monster, type Person } from '../../packages/engine/src/person';
 import { isSprout } from '../../packages/engine/src/sprouts';
 import { rallyBand, setShare } from '../../packages/engine/src/odin-band';
-import { odinOf, walkOdin } from '../../packages/engine/src/odin-player';
+import { odinOf, steerOdin, walkOdin } from '../../packages/engine/src/odin-player';
 import type { Town } from '../../packages/engine/src/town';
 
 // The user, 2026-11-29: "make the damage come when a certain point of the actual attack animation comes (and only
@@ -58,19 +58,21 @@ describe("Odin's blow", () => {
     expect(swing.landed).toBe(false);
   });
 
-  it('plays to its end before a walk the player gives meanwhile, which then starts', () => {
-    const { town, odin } = odinField();
+  // The user, 2026-11-30: "an animation plays to its end before moving, but the player's input is an exception (for Odin only)."
+  it.each(['click', 'key'] as const)('is cut by a %s walk of the player: he steps on the next tick and the blow does not land', (by) => {
+    const { town, odin, raider } = odinField();
     untilSwing(town, odin);
     const swing = odin.swing!,
+      full = raider.health,
       at = { ...odin.position };
     step(town);
-    expect(walkOdin(town, town.grid.nearestWalkable(point(at.x - 4, at.y)))).toBe(true);
-    while (town.time < swing.end - 1e-6) {
-      expect(odin.position).toEqual(at);
-      step(town);
-    }
-    for (let i = 0; i < 12; ++i) step(town);
-    expect(distance(odin.position, at)).toBeGreaterThan(0.1);
+    if (by === 'click') walkOdin(town, town.grid.nearestWalkable(point(at.x - 4, at.y)));
+    else steerOdin(town, point(-1, 0));
+    step(town);
+    expect(distance(odin.position, at)).toBeGreaterThan(0.01);
+    expect(swing.landed).toBe(false);
+    for (let i = 0; i < 30; ++i) step(town);
+    expect(raider.health).toBe(full);
   });
 });
 

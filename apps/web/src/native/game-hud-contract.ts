@@ -26,7 +26,7 @@ export interface GameHudApp extends GameAppState {
   rotate(radians: number): void;
   finish(): void;
   undoPoint(): void;
-  dismissBuildDrawer(): void;
+  closeBuildMenu(): void;
   updateContextDock(width: number, height: number): void;
   renderDockContent(panel: Rect): void;
   taskbar(width: number, height: number): void;

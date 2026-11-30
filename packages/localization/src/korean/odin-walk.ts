@@ -36,7 +36,9 @@ export const odinWalkPhrases: Phrases = {
   'How many follow (Z, X)': '따르는 수 (Z, X)',
   // On touch no key is named (2026-11-30).
   'How many follow': '따르는 수',
-  'Walk with your left thumb, or tap where to go.': '왼손 엄지로 걷거나, 갈 곳을 누르세요.',
+  'Put a thumb on open ground and push it to walk.': '빈 땅에 엄지를 대고 밀어 걸으세요.',
+  // A long press on or about Odin on touch shows and hides his buttons (2026-11-30).
+  'Hold a finger on Odin to show or hide his buttons.': '오딘을 길게 누르면 버튼이 나타나거나 사라집니다.',
   'Stand by a tree and press Act. Odin gives it life.': '나무 곁에 서서 행동을 누르세요. 오딘이 생명을 줍니다.',
   Menu: '메뉴',
   'No notices yet.': '아직 알림이 없습니다.',

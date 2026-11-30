@@ -12,11 +12,9 @@ describe('the stream of raids', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       camp = town.world.camp();
-    expect(town.place(Structure.Camp, camp, 0)).toBe(true);
+    expect(town.place(Structure.Tent, camp, 0)).toBe(true);
     const seat = town.placed[0];
     seat.progress = 1;
-    seat.village = 0;
-    town.foundSettlement(seat.id);
     for (const [dx, dy] of [[5, 0], [-5, 1], [1, 5]])
       if (town.place(Structure.Campfire, town.grid.nearestWalkable(point(camp.x + dx, camp.y + dy)), 0)) {
         const b = town.placed.at(-1)!;

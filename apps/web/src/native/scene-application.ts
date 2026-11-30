@@ -22,6 +22,7 @@ import { motionPreference, motionPreferences, setMotionPreference } from './moti
 import { debugMode, setDebugMode } from './debug-mode';
 import { changeInvasion, invasionSteps, resetInvasion, stepped } from './invasion-settings';
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
+import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
@@ -1063,7 +1064,12 @@ export class SceneApplication implements Application {
         this.invalidatePresentation();
       }),
     );
-    if (!game) return rows;
+    // Last, so the rows above keep their places on a short screen.
+    const guide = choices('guide', 'Guide cards', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === guidePreferences().cards, (value) => {
+      setGuidePreference('cards', value === 'On');
+      this.invalidatePresentation();
+    });
+    if (!game) return [...rows, guide];
     const actions = [
       (bounds: Rect) => button(this.overlay, 'settings/save', bounds, 'Save', () => {
         this.settingsPage = 'Save';
@@ -1086,11 +1092,11 @@ export class SceneApplication implements Application {
         this.active()?.command('guide.log');
       });
     };
-    if (!across) return [...rows, ...actions, log];
+    if (!across) return [...rows, ...actions, log, guide];
     rows.push((row) => {
       const each = (row.w - 16) / 3;
       actions.forEach((draw, index) => draw(new Rect(row.x + index * (each + 8), row.y, each, row.h)));
-    }, log);
+    }, log, guide);
     return rows;
   }
   /**
@@ -1177,7 +1183,7 @@ export class SceneApplication implements Application {
         pair(row, 'stream/', ['On', 'Off'], (index) => (index === 0) === dials.stream, (index) => changed({ stream: index === 0 }));
       },
       stepper('gap', 'Between groups', invasionSteps.gap, dials.gap,
-        dials.gap !== undefined ? `every ${dials.gap} s` : siegeRaids.gapFirst === siegeRaids.gapLeast ? `every ${siegeRaids.gapFirst} s` : `${siegeRaids.gapFirst} s to ${siegeRaids.gapLeast} s`, (gap) => changed({ gap })),
+        dials.gap === undefined ? `${siegeRaids.gapFirst} s to ${siegeRaids.gapLeast} s` : `every ${dials.gap} s`, (gap) => changed({ gap })),
       stepper('quiet', 'Longest quiet', invasionSteps.quiet, dials.quiet, dials.quiet ? `at most ${dials.quiet} s` : 'none',
         (quiet) => changed({ quiet })),
       stepper('size', 'Group size', invasionSteps.size, dials.size, `\u00d7${dials.size}`, (size) => changed({ size })),
@@ -1299,7 +1305,7 @@ export class SceneApplication implements Application {
   }
   private settlementCamera(): Camera {
     if (!this.preview) throw new Error('The title must own a preview world.');
-    const p = this.preview.state().camp()?.center ?? this.preview.state().map().camp();
+    const p = this.preview.state().map().camp();
     return { x: f(f(p.x - p.y) * 32), y: f(f(f(p.x + p.y) * 16) - 32), zoom: f(1.4) };
   }
   /** `saga` tells the opening story first; scripted starts go straight to the shore. */

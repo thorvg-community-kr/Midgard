@@ -1,3 +1,4 @@
+import { campfireScale, hearthStones, makeHearth } from './hearth-fire';
 import { point } from '../../engine/src/geometry';
 import { f32 } from '../../engine/src/numeric';
 import { Structure, structureSpec } from '../../engine/src/building-catalog';
@@ -80,6 +81,14 @@ export function buildingIcon(
   return icon;
 }
 export function structureIcon(kind: Structure, width: number, height: number): SceneNode {
+  if (kind === Structure.Campfire) {
+    const hearth = new SceneNode(), origin = point();
+    hearthStones(hearth, origin);
+    makeHearth(hearth, origin, origin, 'campfire-icon', true, 0);
+    const scale = Math.min(width / (18 * campfireScale), height / (25 * campfireScale));
+    hearth.transform([scale, 0, width / 2, 0, scale, height / 2 + 7.5 * campfireScale * scale, 0, 0, 1]);
+    return hearth;
+  }
   const building = buildingIcon(structureModel(kind, 4), structureSpec(kind).size, width, height);
   if (kind !== Structure.ChickenCoop && kind !== Structure.Cowshed) return building;
   const badge = new SceneNode().add(new ShapeNode().appendCircle(12, 12, 12).fill(46, 48, 55));

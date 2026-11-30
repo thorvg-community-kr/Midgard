@@ -24,10 +24,10 @@ import type { GameHudApp } from './game-hud-contract';
 import { tooltip, wrapText } from './game-combat-hud';
 import type { GameCommandApp } from './game-commands';
 import { hudGlyph } from './hud-glyphs';
-import { perkPicture } from './perk-picture';
+import { kindPicture, perkPicture } from './perk-picture';
 import { windowBackdrop } from './hud-window';
 import { clearOdinInput, openBuildOnSet } from './odin-controls';
-import { arcSize, keyChip, lastArc, pillTile, pillWord } from './odin-arc';
+import { keyChip, lastArc, pillTile } from './odin-arc';
 import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
 import { shownPosition } from './presented-motion';
@@ -61,7 +61,6 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
   const types = openTypes(town);
   if (types.length < 2) return;
   const c = app.context,
-    s = arcSize(app),
     chosen = toggledType(town);
   types.forEach((id, i) => {
     const r = kinds[i];
@@ -69,9 +68,12 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
     const marked = id === chosen,
       key = 'odin/type-' + id,
       p = pillTile(c, key, r, () => chooseType(app, id), { marked }),
-      name = unitType(id).name;
-    pillWord(c, r, name, s.font, p.lift, keysShown(app) ? s.key : 0, side);
-    if (keysShown(app)) keyChip(c, r, side, String(i + 1), p.lift);
+      name = unitType(id).name,
+      lip = r.h >= 40 ? 4 : 3;
+    // A picture of the kind holding its weapon, no word: its name shows on hover and in Act's verb ("Give life: warrior").
+    kindPicture(c, id, new Rect(r.x + r.w * 0.08, r.y + r.h * 0.06 + p.lift, r.w * 0.84, (r.h - lip) * 0.88));
+    // With a mouse its key on a chip at the tile's lower outer corner.
+    if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 16, r.w + 7, 14), side, String(i + 1), p.lift);
     tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id]]);
     litTileRing(app, id, r);
   });
@@ -92,6 +94,11 @@ export const levelMomentRules = {
   /** The leaves and the ring round Odin, before the panel rises over him. */
   burst: 1.1,
   ring: 0.75,
+  /** Screen pixels a zoom either side of Odin's feet and above them that his figure hides of the ring's far half, and
+   * the fade at its edges. */
+  body: 9,
+  tall: 34,
+  bodyFade: 3,
   leaves: 16,
   /** When the panel rises, and how long it takes. */
   panel: 0.45,
@@ -280,7 +287,8 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
   title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
   if (counted)
-    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), `Chosen ${taken} of ${row.most}`, t.inkMuted, 10, true, align);
+    // The level this card would bring (the user, 2026-11-30: "none of that 'chosen 1 of 4'; just show Lv1, Lv2, Lv3").
+    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), `Lv ${taken + 1}`, t.inkMuted, 11, true, align);
 }
 /** The back of a card: a dusk board with a gilt leaf. */
 function cardBack(app: GameHudApp, back: Rect): void {
@@ -322,6 +330,36 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
     if (!fixed) button(c, id + '/swap', new Rect(at.x + bw + 8, by, bw, look.bh), swapped ? 'Swapped' : 'Swap', () => swap(app, i), ButtonStyle.Default, canSwap, undefined, false, style);
   }, alpha);
 }
+/**
+ * A band along an ellipse from angle `from` to `to` (screen radians, the lower side between 0 and pi), `width` wide
+ * where `share` (of its point's x from the middle and its angle) is 1 and thinning to nothing where it is 0, as one
+ * closed outline of smooth cubics; null when nothing of it shows.
+ */
+function ringBand(shape: Shape, cx: number, cy: number, rx: number, ry: number, width: number, from: number, to: number, share: (x: number, a: number) => number): Shape | null {
+  const steps = 28,
+    outer: [number, number][] = [],
+    inner: [number, number][] = [];
+  let any = false;
+  for (let i = 0; i <= steps; ++i) {
+    const a = from + ((to - from) * i) / steps,
+      x = Math.cos(a) * rx,
+      half = (width / 2) * clamp01(share(x, a));
+    if (half > 0.05) any = true;
+    outer.push([cx + Math.cos(a) * (rx + half), cy + Math.sin(a) * (ry + half / 2)]);
+    inner.push([cx + Math.cos(a) * (rx - half), cy + Math.sin(a) * (ry - half / 2)]);
+  }
+  if (!any) return null;
+  const loop = [...outer, ...inner.reverse()],
+    n = loop.length,
+    at = (i: number) => loop[(i + n) % n];
+  shape.moveTo(loop[0][0], loop[0][1]);
+  // Catmull-Rom through the points, as cubics.
+  for (let i = 0; i < n; ++i) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    shape.cubicTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+  }
+  return shape.close();
+}
 /** Leaves bursting and rising round Odin and a flat ring spreading from his feet, over the dimmed world. */
 function levelBurst(app: GameHudApp, t: number): void {
   const town = app.town,
@@ -339,14 +377,31 @@ function levelBurst(app: GameHudApp, t: number): void {
         scene.add(shape);
         shape.dispose();
       };
-    // The ring: a shaded ellipse under a lit one, spreading and thinning.
+    // The ring spreading on the ground from his feet: its near half (the lower side on screen) whole, its far half
+    // only where it lies beside him, so it passes behind his figure (the user, 2026-11-30: "It should show with its
+    // upper side hidden and its lower side showing"). A band in its shade under a band lit, thinning as it spreads.
     const ring = clamp01(t / levelMomentRules.ring);
     if (ring < 1) {
       const rx = (10 + 80 * easeOut(ring)) * scale,
         a = Math.round(255 * (1 - ring * ring)),
-        w = (7 - 5 * ring) * scale;
-      add(new c.tvg.Shape().appendCircle(feet.x, feet.y + 1.5 * scale, rx, rx / 2).fill(0, 0, 0, 0).stroke({ width: w, color: [shade[0], shade[1], shade[2], a] }));
-      add(new c.tvg.Shape().appendCircle(feet.x, feet.y, rx, rx / 2).fill(0, 0, 0, 0).stroke({ width: w * 0.7, color: [lit[0], lit[1], lit[2], a] }));
+        w = (7 - 5 * ring) * scale,
+        body = levelMomentRules.body * app.camera.zoom,
+        tall = levelMomentRules.tall * app.camera.zoom,
+        fade = levelMomentRules.bodyFade * app.camera.zoom;
+      // Beyond his sides, or above his head, the far half shows too: all of it is drawn and his figure's box thins it away.
+      const behind = Math.PI / 2;
+      const clear = rx / 2 - tall >= fade;
+      for (const [dy, width, tone] of [[1.5 * scale, w, shade], [0, w * 0.7, lit]] as const) {
+        // Its far side wholly above his head: the whole ring shows, a band between two ellipses.
+        if (clear) {
+          add(new c.tvg.Shape().appendCircle(feet.x, feet.y + dy, rx + width / 2, rx / 2 + width / 4)
+            .appendCircle(feet.x, feet.y + dy, rx - width / 2, rx / 2 - width / 4, false).fill(tone[0], tone[1], tone[2], a));
+          continue;
+        }
+        const shape = ringBand(new c.tvg.Shape(), feet.x, feet.y + dy, rx, rx / 2, width, -behind, Math.PI + behind, (x, angle) =>
+          Math.sin(angle) < 0 ? Math.max((Math.abs(x) - body) / fade, (-Math.sin(angle) * rx / 2 - tall) / fade) : 1);
+        if (shape) add(shape.fill(tone[0], tone[1], tone[2], a));
+      }
     }
     // The leaves: lenses of gilt, each half lit and half in shade along its midrib.
     for (let j = 0; j < levelMomentRules.leaves; ++j) {
@@ -448,7 +503,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     if (view.phase === 'in')
       c.text(
         new Rect(look.panel.x + 16, look.panel.y + 38, look.panel.w - 32, 18),
-        offer?.fixed ? (offer.cards.length === 1 ? 'Learn to lay a road.' : 'Choose how your settlement grows.') :
+        offer?.fixed ? 'Choose how your settlement grows.' :
           waiting > 1 ? `Choose one. ${waiting} choices wait.` : 'Choose one. You may swap one card once.',
         tt.muted,
         11,

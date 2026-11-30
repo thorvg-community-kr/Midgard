@@ -13,7 +13,7 @@ it('sets the camp, two tents and a campfire with no tree children, and never mov
     clock = town.clock(),
     show = new TitleSession(town);
   expect(town.buildings().filter((b) => b.kind === Structure.Campfire && b.built()).length).toBe(1);
-  expect(town.buildings().filter((b) => b.kind === Structure.Tent).length).toBe(2);
+  expect(town.buildings().filter(b => b.built()).map(b => b.kind).sort()).toEqual([Structure.Tent, Structure.Tent, Structure.Campfire].sort());
   // Odin is in the town, whose game it is, and no one else; the title's renderer draws nobody.
   expect(town.folk.map((p) => p.name)).toEqual(['Odin']);
   expect(odinOf(town)).not.toBeNull();

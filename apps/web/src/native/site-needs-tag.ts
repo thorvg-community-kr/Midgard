@@ -59,8 +59,6 @@ function needsTags(app: NeedsApp): NeedsTag[] {
   }
   return out;
 }
-/** The tags' places, for Odin's arc to keep off them. */
-export const siteNeedsRects = (app: NeedsApp): Rect[] => needsTags(app).map((tag) => tag.rect);
 export function siteNeedsTags(app: GameCommandApp): void {
   const c = app.context,
     ink = app.theme.ink;

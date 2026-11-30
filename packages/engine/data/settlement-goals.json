@@ -1,63 +1,90 @@
 [
   {
-    "title": "Give a tree life",
-    "description": "Stand by a tree and press E.",
-    "kind": "Told",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Core",
-    "told": "odin-first-sprout",
-    "done": "A tree child stands"
-  },
-  {
-    "title": "Found a camp",
-    "description": "Your tree children build what you stake out.",
-    "kind": "Building",
-    "building": "Camp",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Choose Roads",
-    "description": "Finish the camp and choose Roads at the new level.",
-    "kind": "Choice",
-    "building": "Count",
-    "residents": 1,
-    "branch": "Core",
-    "done": "A choice is made"
-  },
-  {
-    "title": "Lay a road",
-    "description": "Drag from the camp to draw a road. Your tree children lay it.",
-    "kind": "Road",
-    "building": "Count",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
-    "title": "Choose how to grow",
-    "description": "Finish your first road. Choose resource yards, another child per tree, or more mana each second.",
-    "kind": "Choice",
-    "building": "Count",
-    "residents": 2,
-    "branch": "Core",
-    "done": "A choice is made"
-  },
-  {
-    "title": "Build a campfire",
-    "description": "Build a fire near the camp so Odin and wounded tree children can rest and recover.",
-    "kind": "Building",
-    "building": "Campfire",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
     "title": "Build a tent",
     "description": "A home gives room for more tree children.",
     "kind": "Building",
     "building": "Tent",
     "residents": 0,
     "branch": "Core"
+  },
+  {
+    "title": "Choose Campfire",
+    "description": "Choose Campfire at a new level",
+    "kind": "Told",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Core",
+    "told": "perk:set:campfire",
+    "done": "A choice is made"
+  },
+  {
+    "title": "Build a campfire",
+    "description": "Build a campfire where your tree children can rest.",
+    "kind": "Building",
+    "building": "Campfire",
+    "residents": 0,
+    "branch": "Core"
+  },
+  {
+    "title": "Choose Roads",
+    "description": "Choose Roads at a new level",
+    "kind": "Told",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Core",
+    "told": "perk:set:roads",
+    "done": "A choice is made"
+  },
+  {
+    "title": "Lay a road",
+    "description": "Lay a road from a building or extend a finished road.",
+    "kind": "Road",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Core"
+  },
+  {
+    "title": "Choose Resource yards",
+    "description": "Choose Resource yards at a new level",
+    "kind": "Told",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Core",
+    "told": "perk:set:yards",
+    "done": "A choice is made"
+  },
+  {
+    "title": "Build a resource yard",
+    "description": "Build a lumberyard for wood or a quarry for stone.",
+    "kind": "Building",
+    "building": "Lumberyard",
+    "residents": 0,
+    "branch": "Core",
+    "alternatives": [
+      "Quarry"
+    ]
+  },
+  {
+    "title": "Choose Stores",
+    "description": "Choose Stores at a new level",
+    "kind": "Told",
+    "building": "Count",
+    "residents": 0,
+    "branch": "Core",
+    "told": "perk:set:stores",
+    "done": "A choice is made"
+  },
+  {
+    "title": "Build a store",
+    "description": "Storehouses add room to the supplies Odin carries.",
+    "kind": "Building",
+    "building": "Storehouse",
+    "residents": 0,
+    "branch": "Core",
+    "alternatives": [
+      "WoodStore",
+      "StoneStore"
+    ]
   },
   {
     "title": "Grow the band",
@@ -127,7 +154,7 @@
   },
   {
     "title": "Build a watchtower",
-    "description": "A tower guards the camp while you are away.",
+    "description": "A tower guards the settlement while you are away.",
     "kind": "Building",
     "building": "Watchtower",
     "residents": 0,
@@ -135,7 +162,7 @@
   },
   {
     "title": "Beat off a raid",
-    "description": "Defend the camp under attack.",
+    "description": "Defend your settlement.",
     "kind": "Deed",
     "building": "Count",
     "residents": 1,

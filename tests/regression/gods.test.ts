@@ -16,7 +16,7 @@ import { hasHangul, setLocale, translate } from '../../packages/localization/src
 import { godsPhrases } from '../../packages/localization/src/korean/gods';
 
 const day = Town.secondsPerDay;
-/** An open grass settlement with a camp; `altar` adds a finished Altar of Odin, `folk` residents. */
+/** An open grass settlement with a tent; `altar` adds a finished Altar of Odin, `folk` residents. */
 function settlement(folk = 4, altar = true): Town {
   const map = new WorldMap();
   map.columns = map.rows = 64;
@@ -28,7 +28,7 @@ function settlement(folk = 4, altar = true): Town {
   map.layer(Layer.Ridge).fill(-1);
   map.sites = [{ name: 'Cave', kind: DungeonKind.Cave, origin: { x: 56, y: 56 }, discovered: true }];
   const town = new Town(map, 64);
-  town.placed.push(new Building(0, Structure.Camp, point(20, 20), 0, 0));
+  town.placed.push(new Building(0, Structure.Tent, point(20, 20), 0, 0));
   if (altar) town.placed.push(new Building(1, Structure.Shrine, point(25, 18), 0, 0));
   town.nextId = 2;
   town.migrateSettlements();

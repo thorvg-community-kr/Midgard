@@ -25,13 +25,13 @@ function fixture() {
     context = { controlAt: (x: number) => x < 150, pointerMove: vi.fn(), pointerDown: vi.fn() },
     center = project(16, 16),
     app = Object.assign(new GameAppState(town, { pick: () => null } as never, context as never), {
-      tool: Tool.Camp,
+      tool: Tool.Tent,
       freeAngle: Math.PI / 6,
       camera: new Camera(center.x, center.y, 1),
       viewWidth: 640,
       viewHeight: 480,
       pointerMove, press, sampleRoad, cancelStroke, toScreen,
-      dismissBuildDrawer: vi.fn(), selectTool: vi.fn(), cueAt: vi.fn(), queueWork: vi.fn(),
+      closeBuildMenu: vi.fn(), selectTool: vi.fn(), cueAt: vi.fn(), queueWork: vi.fn(),
     }) as unknown as GameApp;
   return { app, town, context };
 }
@@ -59,7 +59,7 @@ describe('building placement input', () => {
     expect(next.preview.valid, next.problem).toBe(true);
     expect(app.status || next.problem).toBe('');
     pointerDown.call(app, distant.x, distant.y, PointerButton.Primary);
-    expect(town.camp()?.center).toEqual(point(9.5, 9.5));
+    expect(town.buildings()[0]?.center).toEqual(point(9.5, 9.5));
   });
 
   it.each([false, true])('commits the displayed corners after rotation and road alignment (touch: %s)', (touch) => {

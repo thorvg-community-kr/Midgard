@@ -6,7 +6,7 @@ import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
 import { Context, Key, Rect } from '../../packages/native-ui/src';
 import { Tool } from '../../packages/engine/src/game-tools';
-import { choosePerk, pendingPerks, perkOffer } from '../../packages/engine/src/odin-perks';
+import { choosePerk, pendingPerks, perkOffer, perkSpec } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Building } from '../../packages/engine/src/town-models';
@@ -14,6 +14,8 @@ import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { setBuildPage } from '../../apps/web/src/native/game-hud';
 import { perkCards } from '../../apps/web/src/native/odin-perk-hud';
+import { perkPicture } from '../../apps/web/src/native/perk-picture';
+import { ModularSproutFigure } from '../../packages/native-renderer/src/sprout-modular-figure';
 import type { Town } from '../../packages/engine/src/town';
 
 class Pixels {
@@ -87,6 +89,22 @@ function fixture(town: Town) {
 }
 
 describe('a level that brings a choice', () => {
+  it('illustrates unit choices with the current game rigs and their weapons', () => {
+    const ui = fixture(newOdinTown(5)), context = ui.app.context;
+    const hold = vi.spyOn(ModularSproutFigure.prototype, 'hold');
+    try {
+      context.begin(ui.app.theme, new Rect(0, 0, 280, 140), 1);
+      perkPicture(context, perkSpec('type:warrior')!, new Rect(4, 4, 120, 94));
+      perkPicture(context, perkSpec('type:mage')!, new Rect(134, 4, 120, 94));
+      context.end();
+      expect(hold).toHaveBeenCalledWith('sword', 'wood');
+      expect(hold).toHaveBeenCalledWith('staff', 'wood');
+    } finally {
+      hold.mockRestore();
+      ui.dispose();
+    }
+  });
+
   it('pauses the game and opens the cards at once, and nothing puts them off', () => {
     const town = newOdinTown(5),
       ui = fixture(town);
@@ -141,25 +159,17 @@ describe('a level that brings a choice', () => {
     expect(ui.has('perk-cards/card-0/take')).toBe(false);
     ui.dispose();
   });
-  it('puts the tent in hand when Homes is chosen', () => {
-    const town = newOdinTown(5),
-      ui = fixture(town),
-      odin = odinOf(town)!;
-    // The seat stands, so homes can be staked.
-    const camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(odin.position), 0, 0);
-    camp.village = 0;
-    camp.progress = 1;
-    town.placed.push(camp);
-    choosePerk(town, 'set:roads');
-    choosePerk(town, 'set:yards');
-    odin.level = 4;
+  it('puts the campfire in hand as soon as its card is chosen', () => {
+    const town = newOdinTown(5), ui = fixture(town);
+    expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
+    town.completeConstruction();
     ui.draw();
-    expect(perkOffer(town)!.cards[1].id).toBe('set:homes');
-    ui.click('perk-cards/card-1/take');
+    expect(perkOffer(town)!.cards.map(card => card.id)).toEqual(['set:campfire']);
+    ui.click('perk-cards/card-0/take');
     ui.draw();
     ui.draw();
+    expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Campfire);
     expect(ui.app.paused).toBe(false);
-    expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Tent);
     ui.dispose();
   });
 });

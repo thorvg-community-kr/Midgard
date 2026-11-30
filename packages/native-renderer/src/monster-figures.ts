@@ -125,6 +125,11 @@ export function poseMonster(body: SceneNode, moment: MonsterMoment): void {
   // Standing breath is slow: a few poses a second are plenty.
   else show(state, kind.idle, moment.clock * 30 + state.id * 37, (kind.idleHold ?? 3) * hold);
 }
+/** Footfalls of a monster's gait so far: two a cycle of its walk or run (`footfall-dust.ts`). */
+export function monsterSteps(body: SceneNode): number {
+  const state = posed.get(body);
+  return state ? Math.floor(state.stride / Math.max(1, state.gait.frames / 2)) : 0;
+}
 /**
  * Poses a slain monster `age` seconds after the kill. False when this body does not fall (a den, or
  * a guardian, which breaks apart instead) or has finished falling.

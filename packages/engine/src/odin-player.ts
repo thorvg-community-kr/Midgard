@@ -1,3 +1,5 @@
+import { refuge } from './own-home';
+import { gatherOldStores } from './odin-pouch';
 import { Town } from './town';
 import { WorldMap } from './world-map';
 import { odinOf, odinPast } from './odin-identity';
@@ -48,12 +50,13 @@ function placeOdin(town: Town, near: Point): Person {
   return town.folk[town.folk.length - 1];
 }
 /**
- * A town the player is in always has Odin and is a tree-born game. A save from before him gets him at its camp, or on
+ * A town the player is in always has Odin and is a tree-born game. A save from before him gets him at a standing shelter, or on
  * the founding shore when it has none; residents a save or a map still holds become tree children where they stand.
  */
 export function ensureOdin(town: Town): Person | null {
   if (town.controlFaction !== 0) return odinOf(town);
-  const odin = odinOf(town) ?? placeOdin(town, town.camp()?.threshold() ?? town.world.camp());
+  const odin = odinOf(town) ?? placeOdin(town, refuge(town, town.world.camp())?.threshold() ?? town.world.camp());
+  gatherOldStores(town);
   becomeTreeBorn(town);
   // A save from before his quicker curve may hold a level's worth or more: it is taken, and its choices wait.
   odin?.settleLevel();
@@ -103,8 +106,9 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
   if (p.downedAt >= 0) {
     p.activity = Activity.Downed;
     if (town.time - p.downedAt >= sproutRules.odinReturns) {
-      // At the seat; where he fell while there is no camp yet.
-      p.position = town.grid.nearestWalkable(town.camp()?.threshold() ?? p.position);
+      // A fire first, then a home. In the open he rises where he fell.
+      const shelter = refuge(town, p.position);
+      if (shelter) p.position = town.grid.nearestWalkable(shelter.threshold());
       p.downedAt = -1;
       p.health = 1;
       p.food = Math.max(p.food, 0.5);

@@ -42,7 +42,7 @@ export enum RaidKind {
   Brutes,
   Pincer,
 }
-/** The game of the tree children: Odin, his many small units and a seat besieged without end (the title's showcase
+/** The game of the tree children: Odin, his many small units and a settlement besieged without end (the title's showcase
  * sends its own gentle groups). A town with residents (only tests of their rules) keeps one warned raid a night. */
 export function besieged(town: TownState): boolean {
   return treeBornGame(town);
@@ -60,13 +60,10 @@ export const siegeRaids = {
   daysBetweenPlaces: 6,
   /** Seconds with no raider afield before the next group sets out whatever the gap: the invasion has no rest. */
   quietMost: 0,
-  /**
-   * Seconds between two groups at first; each day takes `gapPerDay` off, never below `gapLeast`. Three seconds from the
-   * start (the user, 2026-11-30: "The live game is too weak now. Make the groups come every 3 seconds.").
-   */
-  gapFirst: 3,
+  /** Seconds between two groups at first; each day takes `gapPerDay` off, never below `gapLeast`. */
+  gapFirst: 10,
   gapPerDay: 1,
-  gapLeast: 3,
+  gapLeast: 5,
   /** Each open place beyond the first shortens the gap by this share. */
   gapPerPlace: 0.3,
   /** A stronger settlement is visited more often: every `gapMight` of might beyond `mightFree` shortens it a tenth. */
@@ -100,12 +97,10 @@ export const siegeRaids = {
   rangedEvery: 4,
   /** Raiders alive at once. */
   mostRaiders: 240,
-  /** A raider is at the gates within this many tiles of a seat: what the game calls a raid on. */
+  /** A raider is at the gates within this many tiles of a standing building: what the game calls a raid on. */
   alarmReach: 16,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
   raiderBite: 8,
-  /** How hard a raider's blow on the seat lands against each tier of it; a seat at nothing has fallen. */
-  seatBlow: [0.06, 0.044, 0.032, 0.024],
 };
 /**
  * The invasion's dials, set live from the settings window (the user, 2026-11-29: "Difficulty is to be adjusted in the
@@ -199,9 +194,8 @@ export function raidRoom(town: TownState): number {
 export const raidMuster = {
   /** Might of each resident at home: their blow times their vitality, so arms and levels count. */
   perBlow: 1,
-  /** Might of each completed watchtower and of each tier of a fortified seat. */
+  /** Might of each completed watchtower that stands in the settlement. */
   perTower: 2,
-  perTier: 2.5,
   /** Might the dungeons add each week on their own. */
   perWeek: 3,
   /** How much of a settlement's fighting strength an opening gate can match in the first week. */

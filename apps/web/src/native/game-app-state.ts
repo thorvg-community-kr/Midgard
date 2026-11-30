@@ -43,7 +43,6 @@ export interface WorldRenderer {
 /** What stands beside Odin's arc: nothing but the arc, or one panel (`game-context-dock.ts`). */
 export enum DockView {
   Arc,
-  Build,
   Inspector,
   Placement,
 }
@@ -101,17 +100,14 @@ export class GameAppState {
   paused = false;
   /** Speed runs more ticks of one length instead of longer ticks, so a fight plays out alike at any speed (the Combat Simulator). */
   fixedTicks = false;
+  /** The build menu's page, -1 while it is closed (`build-window.ts`). */
   globalCard = -1;
-  drawerOpen = false;
-  drawerPinned = false;
-  drawerSuppressed = false;
   dockView = DockView.Arc;
   dockKey = '';
   dockBounds = new Rect();
   dockFrom = new Rect();
   dockTarget = new Rect();
   dockGhostBounds = new Rect();
-  drawerBridge = new Rect();
   dockStarted = -1;
   dockProgress = 1;
   dockViewportWidth = 0;

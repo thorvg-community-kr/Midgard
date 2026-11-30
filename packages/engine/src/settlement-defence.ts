@@ -3,8 +3,8 @@
 // seat is under attack, they move as if hesitating whether to gather resources or attack)."
 //
 // Engaging stays by reach (`fight-reach.ts`); knowing is the settlement's: once a tick one pass over the monsters
-// finds who strikes a building or a unit at work (`pictureOf`). From it every tree child at the base, workers too,
-// defends the place struck and keeps at it until it is quiet. Every decision is kept until its goal is reached or
+// finds who strikes a building or a unit at work (`pictureOf`). From it every fighting kind at the base defends the
+// place struck and keeps at it until it is quiet. Every decision is kept until its goal is reached or
 // clearly gone, with a margin at every edge. Not saved.
 import { distance, type Point } from './geometry';
 import { meleeTarget, withinWallReach } from './monster-engagement';
@@ -15,6 +15,8 @@ import { isSprout } from './sprouts';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { keepWork } from './after-fight';
+import { baseWorker } from './worker-strikes';
+import { reachFor } from './home-leash';
 
 export const defenceRules = {
   /** Tiles from a tree child at the base within which a place struck calls it to defend. */
@@ -69,8 +71,8 @@ const hostileNear = (town: Town, at: Point, reach: number): Monster | null => {
   }
   return best;
 };
-// Tree children at the base, workers too: defenders. The user wrote, "Workers: don't just step aside; make them fight,
-// by the same rule." A worker fights with what it holds, its axe or another tool, as a follower without a weapon does.
+// The fighting kinds at the base are its defenders. Workers are not: the user wrote on 2026-11-30, "Let the workers just
+// work until they themselves take damage." A worker struck strikes back at who struck it (`worker-strikes.ts`).
 
 interface Defence {
   key: number;
@@ -84,7 +86,7 @@ const defenceOf = (town: Town): Map<number, Defence> => {
   return map;
 };
 /** True for a tree child that defends the base: a fighting kind not of the band nor posted. */
-const defends = (town: Town, p: Person): boolean => isSprout(p) && !town.band.has(p.id) && !p.holding;
+const defends = (town: Town, p: Person): boolean => isSprout(p) && !town.band.has(p.id) && !p.holding && !baseWorker(town, p);
 /**
  * Once a tick for a tree child at the base: answers a place struck within its reach of the base and keeps at it
  * until the place has been quiet a while. True while it defends, so that it takes up no work.
@@ -95,12 +97,15 @@ export function stepDefence(town: Town, p: Person): boolean {
     all.delete(p.id);
     return false;
   }
-  const picture = pictureOf(town);
+  const picture = pictureOf(town),
+    // Nothing beyond the green round its home is defended (`home-leash.ts`).
+    roam = reachFor(town, p);
   let defence = all.get(p.id);
   if (!defence) {
     let best: Attack | null = null,
       gap = defenceRules.answer;
     for (const attack of picture.attacks) {
+      if (roam && !roam(attack.at)) continue;
       const d = distance(attack.at, p.position);
       if (d <= gap) [best, gap] = [attack, d];
     }
@@ -111,9 +116,9 @@ export function stepDefence(town: Town, p: Person): boolean {
   const attack = picture.attacks.find((a) => a.key === defence!.key);
   if (attack) defence.at = { ...attack.at };
   // Its attackers, else any foe on the place's ground: the nearest is fought.
-  const foes = attack?.foes.filter((m) => m.health > 0) ?? [],
+  const foes = attack?.foes.filter((m) => m.health > 0 && (!roam || roam(m.position))) ?? [],
     near = foes.length ? null : hostileNear(town, defence.at, defenceRules.ground),
-    targets = foes.length ? foes : near ? [near] : [];
+    targets = foes.length ? foes : near && (!roam || roam(near.position)) ? [near] : [];
   if (!targets.length) {
     if (defence.quietSince === -Infinity) defence.quietSince = town.time;
     if (town.time - defence.quietSince >= defenceRules.quiet) {

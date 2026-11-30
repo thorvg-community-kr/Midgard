@@ -1,3 +1,5 @@
+import { odinOf } from './odin-identity';
+import { structureOpen } from './building-sets';
 // Translated from src/game/town_economy.cpp.
 import { TownState } from './town-state';
 import { regainMana } from './odin-mana';
@@ -142,7 +144,7 @@ export function newDay(this: EconomyTown): void {
     item.workedSeconds = 0;
   }
   for (const item of this.placed)
-    if (this.settlementOf(item) >= 0) this.store(this.dailyOutput(item), this.settlementOf(item));
+    if (item.faction === this.controlFaction || this.settlementOf(item) >= 0) this.store(this.dailyOutput(item), this.settlementOf(item));
   for (const village of [this.provisions, ...this.villages]) village.parched = false;
   this.settleAccounts();
   for (const person of this.folk) ++person.days;
@@ -156,9 +158,11 @@ export function newDay(this: EconomyTown): void {
   this.grow();
   ++this.changes;
 }
-export function capacity(this: EconomyTown, village = this.camp()?.id ?? -1): Resources {
+export function capacity(this: EconomyTown, village = odinOf(this) ? -1 : this.camp()?.id ?? -1): Resources {
   let room = 120;
-  const seat = this.camp(village);
+  const fort = village < 0 ? null : this.camp(village);
+  const pooled = !!odinOf(this) && (!fort || fort.faction === this.controlFaction);
+  const seat = pooled ? null : fort;
   if (seat)
     room +=
       seat.kind === Structure.Palisade
@@ -169,11 +173,11 @@ export function capacity(this: EconomyTown, village = this.camp()?.id ?? -1): Re
             ? 240
             : 0;
   for (const item of this.placed)
-    if (item.built() && this.settlementOf(item) === village) room += structureSpec(item.kind).storage;
+    if (item.built() && item.health > 0 && (pooled ? item.faction === this.controlFaction : this.settlementOf(item) === village)) room += structureSpec(item.kind).storage;
   const capacity = new Resources();
   for (const key of storedResourceKeys) capacity[key] = room;
   for (const item of this.placed) {
-    if (!item.built() || this.settlementOf(item) !== village) continue;
+    if (!item.built() || item.health <= 0 || (pooled ? item.faction !== this.controlFaction : this.settlementOf(item) !== village)) continue;
     if (item.kind === Structure.WoodStore) {
       capacity.wood += 240;
       capacity.planks += 240;
@@ -182,7 +186,7 @@ export function capacity(this: EconomyTown, village = this.camp()?.id ?? -1): Re
       capacity.stone += 240;
       capacity.cutStone += 240;
     }
-    if (item.kind === Structure.Granary) capacity.food += 240;
+    if (!pooled && item.kind === Structure.Granary) capacity.food += 240;
   }
   return capacity;
 }
@@ -204,7 +208,7 @@ export function store(this: EconomyTown, gain: Resources, village: number): void
   }
 }
 /** What the day brings in: the output of the settlement's buildings. Nobody is paid, eats or drinks. */
-export function forecast(this: EconomyTown, village = this.camp()?.id ?? -1): Forecast {
+export function forecast(this: EconomyTown, village = odinOf(this) ? -1 : this.camp()?.id ?? -1): Forecast {
   const day = new Forecast();
   const faction = this.camp(village)?.faction ?? this.controlFaction;
   const yesterday = this.settlement(village).yesterday;
@@ -265,7 +269,7 @@ export function grow(this: EconomyTown): void {
     if (!item) continue;
     const treasury = this.reserves(this.settlementOf(item)),
       spec = structureSpec(item.kind);
-    if (spec.next === Structure.Count || !item.built() || !this.needMet(item)) continue;
+    if (spec.next === Structure.Count || (odinOf(this) && !structureOpen(this, spec.next)) || !item.built() || !this.needMet(item)) continue;
     const blessed = isHome(item.kind) && this.near(item.center, 6, (kind) => kind === Structure.Shrine, item.faction);
     item.growth = Math.min(spec.growthDays, item.growth + (blessed ? 2 : 1));
     if (item.growth < spec.growthDays || !treasury.covers(spec.upgradeCost)) continue;

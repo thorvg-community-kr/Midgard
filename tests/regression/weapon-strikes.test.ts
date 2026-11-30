@@ -137,22 +137,22 @@ describe('tree-born weapon profiles and training', () => {
     expect(raisedShield(child(town, 'breaker'))?.id).toBe('shield');
   });
 
-  it('extends a trained spear and pierces the next foe in its lane', () => {
+  it('runs a spear through the foe behind in its line, and farther with Longer thrusts', () => {
     const town = fixture(), p = child(town, 'warrior', 'wooden-spear');
-    const reach = attackReach(p);
-    const target = foe(town, point(20.8, 20)), behind = foe(town, point(21.3, 20.1)), aside = foe(town, point(21.1, 20.4));
-    town.strike(p, target);
-    expect(behind.health).toBe(100);
-    choosePerk(town, 'type:warrior');
-    expect(choosePerk(town, 'units:sweeps')).toBe(true);
-    expect(attackReach(p)).toBeCloseTo(reach * 1.2, 6);
+    const target = foe(town, point(20.8, 20)), behind = foe(town, point(21.3, 20.1)), aside = foe(town, point(21.1, 20.4)),
+      far = foe(town, point(21.9, 20));
     town.strike(p, target);
     expect(town.hits().at(-1)?.strike).toBe(StrikeKind.Pierce);
-    expect(behind.health).toBeLessThan(100);
+    expect(behind.health).toBe(target.health);
+    expect([aside.health, far.health]).toEqual([100, 100]);
+    choosePerk(town, 'type:warrior');
+    expect(choosePerk(town, 'units:thrust')).toBe(true);
+    town.strike(p, target);
+    expect(far.health).toBeLessThan(100);
     expect(aside.health).toBe(100);
   });
 
-  it('keeps the staff burst for tight foes and offers a two-hop bolt across wider gaps', () => {
+  it('bursts a staff bolt over tight foes and forks it on to two beyond the burst', () => {
     const town = fixture(), mage = child(town, 'mage');
     const target = foe(town, point(21, 20)), close = foe(town, point(21.5, 20));
     const first = foe(town, point(22.4, 20)), second = foe(town, point(23.7, 20));
@@ -164,10 +164,11 @@ describe('tree-born weapon profiles and training', () => {
     expect(choosePerk(town, 'units:chain')).toBe(true);
     town.strike(mage, target);
     expect(second.health).toBeLessThan(100);
-    expect(town.hits().slice(-3)).toMatchObject([
+    expect(town.hits().slice(-4)).toMatchObject([
+      { strike: StrikeKind.Splash, primary: false, creature: close.id },
       { strike: StrikeKind.Chain, from: target.position, creature: first.id },
       { strike: StrikeKind.Chain, from: first.position, creature: second.id },
-      { strike: StrikeKind.Chain, primary: true, creature: target.id },
+      { strike: StrikeKind.Splash, primary: true, creature: target.id },
     ]);
     first.health = second.health = 0;
     town.strike(mage, target);
@@ -199,6 +200,56 @@ describe('tree-born weapon profiles and training', () => {
     landBlow(town, mage);
     expect(mage.swing?.landed).toBe(false);
     expect(hurt.health).toBeCloseTo(0.6, 6);
+  });
+});
+
+describe('a blow of Odin or a tree child is an area', () => {
+  it("hits both enemies standing in a sword's arc, and not the one behind", () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-sword');
+    const target = foe(town, point(20.5, 20)), beside = foe(town, point(20.45, 20.3)), back = foe(town, point(19.6, 20));
+    town.strike(p, target);
+    expect(target.health).toBeLessThan(100);
+    expect(beside.health).toBe(target.health);
+    expect(back.health).toBe(100);
+    expect(town.hits().filter((hit) => hit.attacker === p.id).map((hit) => hit.primary)).toEqual([false, true]);
+  });
+
+  it('lands a swing whose first enemy died on the one beside it', () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-sword');
+    const target = foe(town, point(20.5, 20)), other = foe(town, point(19.55, 20.35));
+    town.orderHold([p.id]);
+    town.fight(p, 0);
+    expect(p.swing?.foe).toBe(target.id);
+    target.health = 0;
+    landBlow(town, p);
+    expect(p.swing?.landed).toBe(true);
+    expect(other.health).toBeLessThan(100);
+    expect(town.hits().at(-1)).toMatchObject({ creature: other.id, primary: true });
+  });
+
+  it('sends two archers with two groups in range at different groups', () => {
+    const town = fixture(), a = child(town, 'archer', 'short-bow', point(20, 20)), b = child(town, 'archer', 'short-bow', point(20.4, 20));
+    const east = [foe(town, point(22.1, 20.1)), foe(town, point(22.3, 20.3)), foe(town, point(22.2, 19.9))],
+      south = [foe(town, point(20.1, 22.3)), foe(town, point(20.3, 22.5)), foe(town, point(19.9, 22.45))];
+    town.orderHold([a.id, b.id]);
+    town.fight(a, 0);
+    town.fight(b, 0);
+    const group = (id: number | undefined) => (east.some((m) => m.id === id) ? 'east' : south.some((m) => m.id === id) ? 'south' : 'none');
+    expect(group(a.swing?.foe)).not.toBe('none');
+    expect(group(b.swing?.foe)).not.toBe('none');
+    expect(group(a.swing?.foe)).not.toBe(group(b.swing?.foe));
+  });
+
+  it('widens the arc with Wider sweeps', () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-sword');
+    // Seventy degrees off the blow: outside a sword's sixty, inside seventy-five once swept wider.
+    const target = foe(town, point(20.5, 20)), side = foe(town, point(20.205, 20.564));
+    town.strike(p, target);
+    expect(side.health).toBe(100);
+    choosePerk(town, 'type:warrior');
+    expect(choosePerk(town, 'units:sweeps')).toBe(true);
+    town.strike(p, target);
+    expect(side.health).toBeLessThan(100);
   });
 });
 

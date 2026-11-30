@@ -45,7 +45,7 @@ for (const seed of seeds.length ? seeds : [5, 11, 42]) {
   const started = Date.now(),
     { log, marks, tally, behaviour, quiet } = playSeed(seed),
     name = `seed-${seed}${lazy ? '-lazy' : ''}`;
-  const summary = `seed ${seed}${lazy ? ' (lazy)' : ''}: ${Object.entries(marks).map(([k, v]) => `${k} ${v}m`).join(', ')}; lost ${tally.lost}; quiet longest ${quiet.longest.toFixed(0)} s (at ${quiet.longestAt.toFixed(1)}m), total ${quiet.total.toFixed(0)} s, over 30 s ${quiet.over30}; seat lowest ${tally.seatLowest}%; behaviour ${JSON.stringify(behaviour)}; ${((Date.now() - started) / 1000).toFixed(0)} s`;
+  const summary = `seed ${seed}${lazy ? ' (lazy)' : ''}: ${Object.entries(marks).map(([k, v]) => `${k} ${v}m`).join(', ')}; lost ${tally.lost}; quiet longest ${quiet.longest.toFixed(0)} s (at ${quiet.longestAt.toFixed(1)}m), total ${quiet.total.toFixed(0)} s, over 30 s ${quiet.over30}; home lowest ${tally.homeLowest}%; behaviour ${JSON.stringify(behaviour)}; ${((Date.now() - started) / 1000).toFixed(0)} s`;
   writeFileSync(`${outDir}/${name}.log`, [summary, ...log].join('\n') + '\n');
   console.log(summary);
 }

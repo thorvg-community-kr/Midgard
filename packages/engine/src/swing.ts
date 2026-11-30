@@ -27,12 +27,16 @@ export interface Swing {
   ranged: boolean;
   /** Undecided until the contact; then whether it landed (or was loosed). */
   landed: boolean | null;
+  /** Cut short by the player's walk: when, and where it would have ended. Its `end` is then the cut. */
+  cut?: { at: number; end: number };
 }
 /** A shot in flight from its loose to the moment it lands. */
 export interface Shot {
   shooter: Person;
   foe: number;
   from: Point;
+  /** Where its mark stood when it was loosed: where it lands if the mark falls meanwhile. */
+  to: Point;
   loosed: number;
   lands: number;
 }
@@ -154,10 +158,13 @@ export function withinBlow(p: Person, foe: Monster | null, reach: number): foe i
 export function looseShot(town: TownState, p: Person, foe: Monster): void {
   let list = shots.get(town);
   if (!list) shots.set(town, (list = []));
-  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, loosed: town.time, lands: town.time + actionTick(shotFlight(p.position, foe.position)) });
+  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, to: { ...foe.position }, loosed: town.time, lands: town.time + actionTick(shotFlight(p.position, foe.position)) });
 }
-/** Lands the shots whose flight is over: on their mark wherever it now stands, while it lives and is out. */
-export function landShots(town: SwingTown): void {
+/**
+ * Lands the shots whose flight is over: on their mark wherever it now stands, while it lives and is out; else on
+ * what `instead` finds where it was going, if anything.
+ */
+export function landShots(town: SwingTown, instead?: (shot: Shot) => Monster | null): void {
   const list = shots.get(town);
   if (!list?.length) return;
   let kept = 0;
@@ -166,8 +173,24 @@ export function landShots(town: SwingTown): void {
       list[kept++] = shot;
       continue;
     }
-    const foe = town.creatureTarget(shot.foe);
-    if (foe && foe.health > 0 && !foe.insideLair) town.strike(shot.shooter, foe, shot.from);
+    const foe = town.creatureTarget(shot.foe),
+      mark = foe && foe.health > 0 && !foe.insideLair ? foe : (instead?.(shot) ?? null);
+    if (mark) town.strike(shot.shooter, mark, shot.from);
   }
   list.length = kept;
+}
+/**
+ * The player's input cuts Odin's swing at once (the user, 2026-11-30: "an animation plays to its end before moving, but
+ * the player's input is an exception (for Odin only)"): a blow whose contact has not come does not land, one that has
+ * landed stays landed, and he is free on this very tick. Tree children and monsters keep the rule.
+ */
+export function cutSwing(town: TownState, p: Person): void {
+  const s = p.swing;
+  if (!s || town.time >= s.end - 1e-6) return;
+  if (s.landed === null) {
+    s.landed = false;
+    ++swingTally(town).cut;
+  }
+  s.cut = { at: town.time, end: s.end };
+  s.end = town.time;
 }

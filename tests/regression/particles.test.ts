@@ -45,18 +45,6 @@ describe('the particle pool', () => {
     expect(make(31)).toEqual(make(31));
     expect(make(31)).not.toEqual(make(32));
   });
-  it('replaces its oldest mark on the ground at its cap', () => {
-    const now = { t: 0 },
-      system = new ParticleSystem(clockAt(now), 5);
-    for (let k = 0; k < 45; k++) {
-      now.t = k * 0.1;
-      system.burst('death-mark', { foot: { x: 3, y: 3 }, seed: k });
-    }
-    expect(countOf(system, 'death-mark')).toBe(40);
-    let oldest = Infinity;
-    for (let i = 0; i < system.pool.count; i++) oldest = Math.min(oldest, system.pool.born[i]);
-    expect(oldest).toBeCloseTo(0.5, 5);
-  });
   it("goes on by the frame clock while the world's clock stands (the title's still scene)", () => {
     const system = new ParticleSystem(clockAt({ t: 0 }), 5),
       smoke = { foot: { x: 3, y: 3 }, seed: 1 };

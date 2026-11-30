@@ -1,5 +1,5 @@
-// The seat and fire are open at the start. Odin opens the other tools by choosing sets.
-import { Structure, structureSpec } from './building-catalog';
+// The tent is the first home. Construction and combat earn the same sequence of choices.
+import { Structure, structureSpec, isSeat } from './building-catalog';
 import { belongsToFaction } from './faction';
 import { hasPerk, perksOf } from './odin-perks';
 import { Tool, toolStructure } from './game-tools';
@@ -17,25 +17,24 @@ export interface BuildingSet {
   /** Sets that must have been chosen before this one is offered. */
   requires?: readonly string[];
 }
-export const startingStructures: readonly Structure[] = [
-  Structure.Camp,
-  Structure.Palisade,
-  Structure.Keep,
-  Structure.Castle,
-  Structure.Campfire,
-];
+export const startingStructures: readonly Structure[] = [Structure.Tent];
+export const fire: BuildingSet = {
+  id: 'campfire', name: 'Campfire', structures: [Structure.Campfire], line: 'Build a campfire where your tree children can rest.',
+};
 export const roads: BuildingSet = {
-  id: 'roads', name: 'Roads', structures: [], tool: Tool.Road, line: 'Your tree children can lay roads from the camp.',
+  id: 'roads', name: 'Roads', structures: [], tool: Tool.Road, line: 'Lay a road from a building or extend a finished road.',
 };
 export const yards: BuildingSet = {
   id: 'yards', name: 'Resource yards', structures: [Structure.Lumberyard, Structure.Quarry],
   line: 'Build a lumberyard for wood and a quarry for stone along a finished road.',
 };
+const stores: BuildingSet = { id: 'stores', name: 'Stores', structures: [Structure.Storehouse, Structure.WoodStore, Structure.StoneStore] };
+export const foundingSets: readonly BuildingSet[] = [fire, roads, yards, stores];
 /** The workbench, the smithy and the foundry serve no tree child and are in no set. */
 export const buildingSets: readonly BuildingSet[] = [
-  roads, yards,
-  { id: 'homes', name: 'Homes', structures: [Structure.Tent, Structure.Cottage, Structure.Townhouse, Structure.Manor] },
-  { id: 'stores', name: 'Stores', structures: [Structure.Storehouse, Structure.WoodStore, Structure.StoneStore] },
+  fire, roads, yards,
+  { id: 'homes', name: 'Homes', structures: [Structure.Cottage, Structure.Townhouse, Structure.Manor], line: 'Tents can grow into cottages, townhouses and manors, making room for more tree children.' },
+  stores,
   { id: 'defence', name: 'Defences', structures: [Structure.Watchtower, Structure.Torch] },
   { id: 'workshops', name: 'Workshops', structures: [Structure.Sawmill, Structure.Stoneworks] },
 ];
@@ -49,18 +48,19 @@ export function setForTool(tool: Tool): BuildingSet | undefined {
 export const setMembers = (set: BuildingSet): string[] =>
   set.tool === Tool.Road ? ['Road'] : set.structures.map(kind => structureSpec(kind).name);
 
-/** Before Roads was a choice, roads and yards were both starting tools. The first saved choice identifies
- * those settlements, as does an existing road or yard in a game which has made no choice yet. */
+/** The previous games started with a camp or took a different first choice. */
 export function earlierSettlement(town: TownState): boolean {
   const first = town.told.find(entry => entry.startsWith('perk:'));
-  if (first) return first !== 'perk:set:roads';
-  return town.network.list.some(r => belongsToFaction(r, town.controlFaction)) ||
-    town.placed.some(b => yards.structures.includes(b.kind) && belongsToFaction(b, town.controlFaction));
+  if (first) return first !== 'perk:set:campfire';
+  return town.told.some(key => key === 'road' || key === 'built:Camp' || key === 'built:Palisade' ||
+    key === 'built:Keep' || key === 'built:Castle') ||
+    town.placed.some(b => isSeat(b.kind) && belongsToFaction(b, town.controlFaction)) ||
+    town.network.list.some(r => belongsToFaction(r, town.controlFaction));
 }
 /** An owned site counts too, so a save can always finish building what it started. */
 export function setOpen(town: TownState, set: BuildingSet): boolean {
   if (hasPerk(town, 'set:' + set.id)) return true;
-  if ((set === roads || set === yards) && earlierSettlement(town)) return true;
+  if ((set === fire || set === roads || set === yards) && earlierSettlement(town)) return true;
   return town.placed.some(b => set.structures.includes(b.kind) && belongsToFaction(b, town.controlFaction));
 }
 /** Whether a tree-born game may build `kind` at all: a starting building, or one of a set that is open. */

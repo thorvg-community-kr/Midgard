@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { bandMembers, dismissBand, postBand, rallyBand, setShare, stepShare } from '../../packages/engine/src/odin-band';
 import { Activity, Calling, Race, Role, type Person } from '../../packages/engine/src/person';
+import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
+import { unitTypeOf, type UnitType } from '../../packages/engine/src/unit-types';
 import { point } from '../../packages/engine/src/geometry';
 import { addInventory } from '../../packages/engine/src/equipment';
 import { encodeTown } from '../../packages/engine/src/save-game';
@@ -57,24 +59,33 @@ describe('the share of the tree children that follows Odin', () => {
     advance(town, 1);
     expect(town.band.members.length).toBe(1);
   });
-  it('takes the best armed first, then the nearest of the rest', () => {
-    // Nearest to farthest: axe, axe, bare, bare, wooden spear, wooden spear, iron sword, iron sword.
-    const { town, units } = shore([worker, worker, breaker, breaker, thrower, thrower, guard, guard]);
-    advance(town, 1);
-    expect(town.band.share).toBe(0.5);
-    expect(following(town, units)).toEqual([4, 5, 6, 7]);
-    setShare(town, 0.25);
-    expect(following(town, units)).toEqual([6, 7]);
-    // Up from a quarter: the spears come before the unarmed, though they stand farther off; of the unarmed the
-    // nearest come first, whatever tool they hold.
+  // The user, 2026-11-30: "And the share → have it take the other types of unit evenly (leaving out the worker type;
+  // the worker type goes in when there are no other units)."
+  it('takes the fighting kinds evenly, and workers only when no fighter is left', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!,
+      kinds: UnitType[] = ['warrior', 'warrior', 'warrior', 'warrior', 'archer', 'archer', 'archer', 'archer', ...Array<UnitType>(8).fill('worker')];
+    // The workers stand nearest Odin, the archers farthest.
+    const units = [...kinds].reverse().map((kind, i) => makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 1 + i * 0.4, odin.position.y)), kind)).reverse();
+    const kindsFollowing = () => units.filter((p) => town.band.has(p.id)).map((p) => unitTypeOf(p)).sort();
     setShare(town, 0.5);
-    expect(following(town, units)).toEqual([4, 5, 6, 7]);
+    expect(kindsFollowing()).toEqual(['archer', 'archer', 'archer', 'archer', 'warrior', 'warrior', 'warrior', 'warrior']);
+    setShare(town, 0.25);
+    expect(kindsFollowing()).toEqual(['archer', 'archer', 'warrior', 'warrior']);
     setShare(town, 0.75);
-    expect(following(town, units)).toEqual([0, 1, 4, 5, 6, 7]);
-    setShare(town, 1);
-    expect(following(town, units)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    setShare(town, 0);
-    expect(following(town, units)).toEqual([]);
+    expect(kindsFollowing().filter((k) => k === 'worker')).toHaveLength(4);
+  });
+  it('takes workers while there is nothing else, and swaps one out for the first fighter made', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!,
+      at = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 1 + i * 0.6, odin.position.y)),
+      workers = [0, 1, 2, 3].map((i) => makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker'));
+    advance(town, 1);
+    // A game begins at a quarter: of four workers one follows.
+    expect(workers.filter((p) => town.band.has(p.id))).toHaveLength(1);
+    const warrior = makeSprout(town, TreeSpecies.GreenFir, at(6), 'warrior');
+    advance(town, 1);
+    expect(town.band.members).toEqual([warrior.id]);
   });
   it('takes the nearest of equals and lets the farthest go', () => {
     const { town, units } = shore([worker, worker, worker, worker], 1.5);
@@ -100,7 +111,9 @@ describe('the share of the tree children that follows Odin', () => {
     expect(following(town, units)).toEqual([1, 4]);
   });
   it('sends a released follower straight back to work and brings a drafted one', () => {
-    const { town, odin, units } = shore([worker, worker, guard, guard], 2.5);
+    const { town, odin, units } = shore([worker, worker, guard, guard], 2.5, null);
+    for (const p of units.slice(2)) p.calling = Calling.Warrior;
+    setShare(town, 0.5);
     advance(town, 1);
     expect(following(town, units)).toEqual([2, 3]);
     expect(units[2].ordered && units[2].task === Activity.Moving).toBe(true);

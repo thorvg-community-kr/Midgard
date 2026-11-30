@@ -25,9 +25,21 @@ export const targetPoint = (target: { position: Point } | Point | null): Point |
  * a blow that landed the hand stays on the contact a few frames and catches up before the end (`afterContact`).
  */
 export function swingPhase(s: Swing, now: number, hit?: Hit): { phase: number; contact: number } {
-  const length = Math.max(1e-3, s.end - s.start),
+  // A cut swing keeps the length it was begun with: it stops where it was, it is not played faster.
+  const length = Math.max(1e-3, (s.cut?.end ?? s.end) - s.start),
     windup = s.contact - s.start,
     landed = hit && Math.abs(hit.at - s.contact) < 1e-4 ? hit : undefined,
     age = now < s.contact ? now - s.start : windup + Math.min(length - windup, afterContact(now - s.contact, length, landed));
   return { phase: Math.max(0, Math.min(1, age / length)), contact: windup / length };
+}
+/** Seconds a swing cut short by the player's walk takes to ease out of the pose it was cut in. */
+export const cutEase = 0.15;
+/** A swing of `p` cut short within the last `cutEase` seconds, or null. */
+export function cutShown(p: Person, now: number): Swing | null {
+  const s = p.swing;
+  return s?.cut && now >= s.cut.at - 1e-6 && now - s.cut.at < cutEase ? s : null;
+}
+/** Where in its swing a cut swing was when it was cut, as `swingPhase` tells it for the swing it would have been. */
+export function cutPhase(s: Swing, hit?: Hit): { phase: number; contact: number } {
+  return swingPhase(s, s.cut?.at ?? s.end, hit);
 }

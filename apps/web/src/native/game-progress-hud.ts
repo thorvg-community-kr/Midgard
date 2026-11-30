@@ -63,7 +63,7 @@ export function trackUnlocks(app: GameHudApp): void {
       ++opened;
       // A group of buildings shares one Log line. A single tool keeps its own name.
       const set = setForTool(tool);
-      if (set && set.tool !== tool) sets.add(set);
+      if (set && set.structures.length > 1) sets.add(set);
       else if (!announceUnlock(app, tool, toolName(tool))) told.push(toolName(tool));
     }
   for (const set of sets) {
@@ -83,7 +83,7 @@ export function trackUnlocks(app: GameHudApp): void {
       }
     }
   }
-  if (app.dockView !== DockView.Build) noteBuildPage(app, []);
+  if (app.globalCard < 0) noteBuildPage(app, []);
 }
 /** The build menu shows `shown` now: new tools seen on a page the player has left lose their mark. */
 export function noteBuildPage(app: GameHudApp, shown: readonly Tool[]): void {

@@ -1,10 +1,10 @@
 import { CombatCue } from './combat-events';
-import { isSeat } from './building-catalog';
+import { Structure, isSeat } from './building-catalog';
 import type { Building } from './town-models';
 import type { Road } from './road-network';
 import { belongsToFaction } from './faction';
-import { foundingSeat } from './gate-progression';
-import { earlierSettlement } from './building-sets';
+import { giveRoadShovel } from './equipment';
+import { earlierSettlement, roads, setOpen } from './building-sets';
 import { isOdin, odinOf } from './odin-identity';
 import { refillMana } from './odin-mana';
 import type { Person } from './person';
@@ -21,32 +21,37 @@ export function gainExperience(town: TownState, person: Person, points: number, 
 /** This is also the existing first-road entry in the Log. It survives removal or reshaping of the road. */
 export const firstRoadDeed = 'road';
 
-function earnLevel(town: TownState, odin: Person): void {
+const yardDeeds = ['built:Lumberyard', 'built:Quarry'];
+const storeDeeds = ['built:Storehouse', 'built:WoodStore', 'built:StoneStore'];
+export const foundingDeeds = ['built:Tent', 'built:Campfire', firstRoadDeed, ...yardDeeds, ...storeDeeds];
+
+function completeLesson(town: TownState, deed: string, alternatives: readonly string[]): void {
+  const odin = odinOf(town);
+  if (!odin || alternatives.some(key => town.told.includes(key)) || earlierSettlement(town)) return;
+  town.told.push(deed);
   gainExperience(town, odin, odin.experienceToNextLevel() - odin.experience, true);
 }
 
-/** Called on the transition to built. The seat stays for good, even when it falls. */
-export function finishedCamp(town: TownState, camp: Building): void {
-  const odin = odinOf(town);
-  if (!odin || !belongsToFaction(camp, town.controlFaction) || earlierSettlement(town)) return;
-  const another = town.placed.some(b => b !== camp && isSeat(b.kind) && b.built() && belongsToFaction(b, town.controlFaction));
-  if (!another) earnLevel(town, odin);
+/** Use the existing first-building Log record so a repair, replacement or reload never pays twice. */
+export function finishedBuilding(town: TownState, site: Building): void {
+  if (!belongsToFaction(site, town.controlFaction)) return;
+  const deed = 'built:' + Structure[site.kind];
+  if (site.kind === Structure.Tent || site.kind === Structure.Campfire) completeLesson(town, deed, [deed]);
+  else if (yardDeeds.includes(deed)) completeLesson(town, deed, yardDeeds);
+  else if (storeDeeds.includes(deed)) completeLesson(town, deed, storeDeeds);
 }
 
 export function finishedRoad(town: TownState, road: Road): void {
-  const odin = odinOf(town);
-  if (!odin || !belongsToFaction(road, town.controlFaction) || town.told.includes(firstRoadDeed) ||
-      earlierSettlement(town) || !foundingSeat(town)) return;
-  town.told.push(firstRoadDeed);
-  earnLevel(town, odin);
+  if (belongsToFaction(road, town.controlFaction)) completeLesson(town, firstRoadDeed, [firstRoadDeed]);
 }
 
-/** Recover a founding lesson from a camp-only old save. Loading an already earned level gives no experience. */
+/** Restore existing Log deeds in saves from before the guide, so a completed legacy fort or road can be removed. */
 export function settleFoundingLevels(town: TownState): void {
   const odin = odinOf(town);
-  if (!odin || earlierSettlement(town) || !foundingSeat(town)) return;
-  const road = town.network.list.some(r => r.built >= 1 && belongsToFaction(r, town.controlFaction));
-  if (road && !town.told.includes(firstRoadDeed)) town.told.push(firstRoadDeed);
-  const levels = (road ? 3 : 2) - odin.level;
-  if (levels > 0) gainExperience(town, odin, odin.experienceForLevels(odin.level, levels) - odin.experience, true);
+  if (odin && setOpen(town, roads)) giveRoadShovel(odin);
+  if (town.told.some(key => key.startsWith('perk:'))) return;
+  const fort = town.placed.find(b => isSeat(b.kind) && b.built() && belongsToFaction(b, town.controlFaction));
+  const deed = fort ? 'built:' + Structure[fort.kind] : firstRoadDeed;
+  if ((fort || town.network.list.some(r => r.built >= 1 && belongsToFaction(r, town.controlFaction))) && !town.told.includes(deed))
+    town.told.push(deed);
 }

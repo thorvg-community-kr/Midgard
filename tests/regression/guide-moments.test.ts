@@ -320,13 +320,14 @@ describe('cards and the log', () => {
     Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
     try {
       reloadGuidePreferences();
-      expect(guidePreferences()).toEqual({ focus: true, cards: true });
-      setGuidePreference('cards', false);
-      reloadGuidePreferences();
+      // Cards are off until the player switches them on in Settings.
       expect(guidePreferences()).toEqual({ focus: true, cards: false });
+      setGuidePreference('cards', true);
+      reloadGuidePreferences();
+      expect(guidePreferences()).toEqual({ focus: true, cards: true });
       setGuidePreference('focus', false);
       reloadGuidePreferences();
-      expect(guidePreferences()).toEqual({ focus: false, cards: false });
+      expect(guidePreferences()).toEqual({ focus: false, cards: true });
     } finally {
       Reflect.deleteProperty(globalThis, 'localStorage');
       if (original) Object.defineProperty(globalThis, 'localStorage', original);

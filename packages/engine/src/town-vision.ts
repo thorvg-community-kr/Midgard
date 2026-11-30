@@ -1,4 +1,4 @@
-import { Structure, structureSpec, isHome, isSeat, isLodging } from './building-catalog';
+import { Structure, structureSpec, isHome, isLodging } from './building-catalog';
 import { belongsToFaction, isPlayerBuilding } from './faction';
 import { f32 } from './numeric';
 import type { TownState } from './town-state';
@@ -22,8 +22,7 @@ export function currentSights(town: TownState): Sight[] {
     }
     const half = f32(structureSpec(b.kind).size / 2);
     let glow = 1;
-    if (isSeat(b.kind)) glow = 4;
-    else if (isLodging(b.kind) || [Structure.Tavern, Structure.Guild, Structure.GuildHall, Structure.Chapel].includes(b.kind))
+    if (isLodging(b.kind) || [Structure.Tavern, Structure.Guild, Structure.GuildHall, Structure.Chapel].includes(b.kind))
       glow = 2.5;
     else if (isHome(b.kind)) glow = 1.5;
     sights.push({ center: { ...b.center }, radius: f32(half + blend(5, f32(3 + f32(glow * f32(1.4))))) });

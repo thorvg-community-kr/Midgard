@@ -1,4 +1,5 @@
 // Input and placement are translated from game_app.cpp; pixel thresholds are native values.
+import { viewLead } from './odin-arc';
 import { GameAppState, Plan, widestZoom } from './game-app-state';
 import { Town } from '../../../../packages/engine/src/town';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -39,7 +40,7 @@ import { clearTargetAt } from '../../../../packages/engine/src/town-clearing';
 export interface GameInputApp extends GameAppState {
   cue(sound: Cue): void;
   cueAt(sound: Cue, world: Point): void;
-  dismissBuildDrawer(): void;
+  closeBuildMenu(): void;
   queueWork(activity: Activity, target: number): void;
   selectTool(value: Tool): void;
   selectBuilding(id: number): void;
@@ -208,7 +209,7 @@ export function selectTool(this: GameInputApp, value: Tool): void {
   this.tool = value;
   this.unlockFresh.delete(value);
   this.unlockViewed.delete(value);
-  this.dismissBuildDrawer();
+  this.closeBuildMenu();
   this.roadStroke = [];
   this.roadPress = null;
   this.roadMoved = false;
@@ -243,7 +244,7 @@ export function cancel(this: GameInputApp): void {
   }
   if (this.globalCard >= 0) {
     if (this.globalCard > 0) this.globalCard = 0;
-    else this.dismissBuildDrawer();
+    else this.closeBuildMenu();
     return;
   }
   if (this.outline.length) this.outline = [];
@@ -288,7 +289,6 @@ export function pointerDown(this: GameInputApp, x: number, y: number, button: Po
     this.context.pointerDown(x, y);
     return;
   }
-  this.dismissBuildDrawer();
   this.press();
 }
 export function press(this: GameInputApp): void {
@@ -381,7 +381,14 @@ export function zoomBy(this: GameInputApp, factor: number, screen: Point): void 
   if (this.town && !this.town.titleShowcase && odinOf(this.town)) {
     const from = this.zoomGoal > 0 ? this.zoomGoal : this.camera.zoom;
     this.zoomGoal = clamp(f(from * factor), widestZoom(this), GameAppState.maxZoom);
-    this.zoomAnchor = this.touchPlacement && this.tool !== Tool.Select ? { ...screen } : null;
+    // Where the view leads Odin (`viewLead`), it zooms about his place on screen, so he stays put and the follow stays quiet.
+    const lead = viewLead(this as never);
+    this.zoomAnchor =
+      this.touchPlacement && this.tool !== Tool.Select
+        ? { ...screen }
+        : lead
+          ? { x: this.viewWidth / 2 - lead, y: this.viewHeight / 2 }
+          : null;
     this.hoveredWorldTarget = null;
     this.pointerMove(screen.x, screen.y);
     return;

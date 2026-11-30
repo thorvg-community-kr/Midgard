@@ -1,3 +1,4 @@
+import { raidableBuilding } from './gate-progression';
 import { distance, type Point } from './geometry';
 import type { Monster, Person } from './person';
 import type { TownState } from './town-state';
@@ -149,13 +150,12 @@ export function inside(a: Point, b: Point, reach: number): boolean {
     edge = reach * reach;
   return gap < edge * 0.999 || (gap <= edge * 1.001 && distance(a, b) < reach);
 }
-/** A raid is on: any raider afield, or in the besieged game, where some are always afield, one near a seat. */
+/** A raid is on: any raider afield, or in the besieged game, where some are always afield, one near a standing building. */
 export function raidAfoot(town: TownState): boolean {
   const state = current(town);
   if (state.raid !== null) return state.raid;
   if (!besieged(town)) return (state.raid = town.beasts.some((m) => m.raider));
-  const seats = town.placed.filter((b) => isSeat(b.kind) && b.faction === town.controlFaction && b.built());
-  return (state.raid = town.beasts.some(
-    (m) => m.raider && m.health > 0 && seats.some((seat) => within(m.position, seat.center, siegeRaids.alarmReach)),
-  ));
+  return (state.raid = town.placed.some(b => raidableBuilding(town, b) &&
+    creaturesNear(town, b.center, siegeRaids.alarmReach).some(m => m.raider && m.health > 0 &&
+      within(m.position, b.center, siegeRaids.alarmReach))));
 }

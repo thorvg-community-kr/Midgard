@@ -1,7 +1,7 @@
 import { distance, type Point } from './geometry';
 import { Activity, type Person } from './person';
 
-/** The share a game begins with: a quarter, so the first tree children build the camp before anyone follows. */
+/** The share a game begins with: a quarter, so the first tree children start building the settlement before anyone follows. */
 export const startingShare = 0.25;
 /** Those who follow Odin, or stand where he posted them. */
 export class Band {
@@ -31,12 +31,14 @@ export class Band {
   movedAt = -Infinity;
   /** True while the crowd trails Odin; false while it stands bunched round him. */
   streaming = false;
-  /** Where the player began to walk Odin, while he walks him; the band comes once he is a tile from it. */
-  ledFrom: Point | null = null;
-  /** The player walks Odin past that tile: every follower has been called from whatever it did. */
+  /** When the player's walk began to take Odin away from the band's ground, while it still does. Not saved. */
+  awaySince = -Infinity;
+  /** Where Odin stood on the last tick, and when. */
+  lastSeen: { at: Point; time: number } | null = null;
+  /** The walk away lasted its second: every follower has been called from whatever it did. */
   leading = false;
-  /** The order of the trailing crowd, nearest Odin first: kept while he walks. */
-  column: number[] = [];
+  /** Each follower's offset from Odin while he walks, taken where it stood when he set out. Not saved. */
+  offsets = new Map<number, Point>();
   /** Each member's own place, by id. */
   places = new Map<number, Point>();
   /** When the places were last laid out. */
@@ -68,4 +70,10 @@ export const hurryForGap = (gap: number): number => 1 + (hurry - 1) * Math.max(0
 export function followerHurry(band: Band, p: Person): number {
   if (!p.ordered || p.task !== Activity.Moving || p.activity !== Activity.Moving || !band.follows(p.id)) return 1;
   return hurryForGap(distance(p.position, p.goal));
+}
+/** Odin walks because the player walks him: held keys, a held pointer or the joystick, or a walk to a clicked spot. Not an act. */
+export function playerWalks(town: { odinDirection?: Point; behaviour: { own: unknown } }, odin: Person): boolean {
+  const d = town.odinDirection;
+  if (d && (d.x || d.y)) return true;
+  return !town.behaviour.own && odin.ordered && odin.task === Activity.Moving && odin.moving();
 }

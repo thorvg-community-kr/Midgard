@@ -3,7 +3,7 @@ import { restoreBuildingHealth } from './building-repair';
 import { workEfficiency, workItem, type ItemSpec } from './equipment';
 import { distance, type Point } from './geometry';
 import { f32 as f } from './numeric';
-import { finishedCamp, finishedRoad } from './level-up';
+import { finishedBuilding, finishedRoad } from './level-up';
 import { isOdin } from './odin-identity';
 import { Activity, type Person } from './person';
 import type { Road } from './road-network';
@@ -37,6 +37,21 @@ export function workStrokePhase(stroke: WorkStroke, now: number): { phase: numbe
   const length = stroke.end - stroke.start;
   return { phase: Math.max(0, Math.min(1, (now - stroke.start) / length)), contact: (stroke.contact - stroke.start) / length };
 }
+/** Odin's work strokes cut short by the player's walk, kept a moment for the picture to ease out of. Not saved. */
+const cutStrokes = new WeakMap<Person, { stroke: WorkStroke; at: number }>();
+/**
+ * The player's walk cuts Odin's work stroke at once (the user, 2026-11-30: "Right now an attack is cancelled by the
+ * player's input, but gathering resources is not cancelled."): a stroke whose contact has not come gives nothing, work
+ * already done stays done. Tree children keep their strokes.
+ */
+export function cutWorkStroke(person: Person, now: number): void {
+  const stroke = person.workStroke;
+  if (!stroke || !isOdin(person)) return;
+  cutStrokes.set(person, { stroke, at: now });
+  person.workStroke = null;
+}
+/** Odin's last stroke the player's walk cut, and when. */
+export const cutWorkStrokeOf = (person: Person): { stroke: WorkStroke; at: number } | undefined => cutStrokes.get(person);
 /** Odin and his tree children use the modular work clips. */
 export const usesWorkStrokes = (person: Person): boolean => isTreeBorn(person) || isOdin(person);
 
@@ -99,7 +114,7 @@ export function workBuilding(town: Town, site: Building, repairing: boolean, amo
   site.progress = Math.min(site.materials.limit(), f(site.progress + f(amount / buildWork(site.kind))));
   if (site.built()) {
     town.notify(structureSpec(site.kind).name + ' is finished');
-    if (site.kind === Structure.Camp) finishedCamp(town, site);
+    finishedBuilding(town, site);
     town.staff();
     ++town.changes;
   }

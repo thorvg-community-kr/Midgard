@@ -9,7 +9,7 @@ import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { Town } from '../../packages/engine/src/town';
 import { point } from '../../packages/engine/src/geometry';
 import { Tool } from '../../packages/engine/src/game-tools';
-import { GameAppState, DockView } from '../../apps/web/src/native/game-app-state';
+import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { commandCard, inspector, buildMenuBounds, buildGroups, openGroups } from '../../apps/web/src/native/game-hud';
 import { trackUnlocks, freshGroup } from '../../apps/web/src/native/game-progress-hud';
@@ -49,12 +49,9 @@ afterAll(() => {
 function settlement(): Town {
   const town = new Town(5, 32),
     at = town.map().camp(),
-    camp = new Building(0, Structure.Camp, at, 0, 0);
-  camp.village = 0;
+    camp = new Building(0, Structure.Tent, at, 0, 0);
   town.placed.push(camp);
   town.nextId = 1;
-  town.foundSettlement(0);
-  town.roads().road(town.roads().add([sharpAnchor(at), sharpAnchor(point(at.x + 3, at.y))], 1))!.village = 0;
   town.notices = [];
   return town;
 }
@@ -85,7 +82,7 @@ function fixture(town: Town, width = 1024, height = 768) {
   app.selectTool = vi.fn();
   app.selectBuilding = vi.fn();
   app.reducedMotion = () => true;
-  app.dismissBuildDrawer = vi.fn();
+  app.closeBuildMenu = vi.fn();
   const controls = vi.spyOn(context, 'control'),
     labels = vi.spyOn(context, 'text');
   canvas.add(context.scene());
@@ -123,7 +120,6 @@ function fixture(town: Town, width = 1024, height = 768) {
 describe('build menu unlocks', () => {
   const page = (ui: ReturnType<typeof fixture>, name: string) => {
     ui.app.globalCard = buildGroups(ui.app.town).findIndex((g) => g.name === name) + 1;
-    ui.app.dockView = DockView.Build;
     ui.draw(() => commandCard.call(ui.app, buildMenuBounds.call(ui.app, 1024, 768), 1));
   };
   it('opens on the buildings at once while a single group has something to build', () => {
@@ -133,13 +129,14 @@ describe('build menu unlocks', () => {
     try {
       expect(openGroups(town).map(({ group }) => group.name)).toEqual(['Housing']);
       page(ui, '');
-      expect(ui.control('global/card-pick-Camp')).toBeDefined();
+      expect(ui.control('global/card-pick-Tent')).toBeDefined();
       expect(ui.control('global/card-group-Housing')).toBeUndefined();
     } finally {
       ui.dispose();
     }
   });
   it('writes each new building to the Log, marks it new until seen, and stays silent on load', () => {
+    setGuidePreference('cards', true);
     const town = settlement(),
       camp = town.placed[0],
       ui = fixture(town),
@@ -150,9 +147,10 @@ describe('build menu unlocks', () => {
       trackUnlocks(ui.app);
       expect(waiting()).toEqual([]);
       camp.progress = 1;
+      town.told.push('perk:set:campfire');
       trackUnlocks(ui.app);
       expect(waiting()).toEqual(['Unlocked: Campfire']);
-      town.told.push('perk:set:roads');
+      town.told.push('built:Campfire', 'perk:set:roads');
       trackUnlocks(ui.app);
       expect(waiting()).toEqual(['Unlocked: Campfire', 'Unlocked: Road']);
       expect(ui.app.guide.card).toBeNull();
@@ -165,7 +163,7 @@ describe('build menu unlocks', () => {
       page(ui, housing.name);
       expect(ui.words()).toContain('New');
       // Seen once and left: the mark is gone.
-      ui.app.dockView = DockView.Arc;
+      ui.app.globalCard = -1;
       trackUnlocks(ui.app);
       expect(freshGroup(ui.app, housing.tools)).toBe(false);
       page(ui, housing.name);
@@ -178,6 +176,7 @@ describe('build menu unlocks', () => {
       ui.app.town = other;
       trackUnlocks(ui.app);
       other.placed[0].progress = 1;
+      other.told.push('perk:set:campfire');
       trackUnlocks(ui.app);
       expect(other.notices).toHaveLength(1);
       expect(other.notices[0]).toBe('Unlocked: Campfire');
@@ -201,6 +200,7 @@ describe('new mark clearing', () => {
     town.placed[0].progress = 0.5;
     trackUnlocks(ui.app);
     town.placed[0].progress = 1;
+    town.told.push('perk:set:campfire');
     trackUnlocks(ui.app);
     return { town, ui };
   };

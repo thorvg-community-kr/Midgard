@@ -492,7 +492,7 @@ export class GameApplication implements Application {
     }
     if (id === 'session.focus-settlement') {
       const hero = playingOdin(this.game) ? odinOf(this.game.state()) : null,
-        p = hero?.position ?? this.game.state().camp()?.center ?? this.game.state().map().camp(),
+        p = hero?.position ?? this.game.state().map().camp(),
         at = project(p.x, p.y);
       this.game.setView(new Camera(at.x, f(at.y - 32), f(1.4)));
       this.dirty = true;
@@ -556,7 +556,7 @@ export class GameApplication implements Application {
         this.game.pendingSimulationTicks = 0;
         this.resumeFrame = true;
         const hero = playingOdin(this.game) ? odinOf(loaded) : null;
-        const p = hero?.position ?? loaded.camp()?.center ?? loaded.map().camp(),
+        const p = hero?.position ?? loaded.map().camp(),
           at = project(p.x, p.y);
         this.game.setView(new Camera(at.x, at.y, 1));
         this.milestones = this.milestoneMark();

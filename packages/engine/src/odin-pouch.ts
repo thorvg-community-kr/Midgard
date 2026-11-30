@@ -1,12 +1,7 @@
-// Odin's pouch is the seat's stores. The user, 2026-11-29: "Make Odin and the seat simply the same ... Odin's pouch =
-// all the seat's resources, connected, a magical setting." Whatever Odin gets (his own felling and mining, loads drawn
-// in from the ground, the one a tree child gives him) goes straight into the stores, and what he spends comes straight
-// out of them; he carries nothing of his own. Tree children take their one to the nearer of Odin and a store, and a
-// builder fetches from the nearer of the two. The engine moves every piece at once and deterministically;
-// `behaviour.poolMoves` only tells the picture what flew where. Nothing here is saved.
-import { Product, productKeys, storedResourceKeys } from './building-catalog';
+// Odin and every store share the existing provisions ledger.
+import { Product } from './building-catalog';
 import { drawFromPack } from './carried-resources';
-import { resourceAmount, resourceBundle } from './construction-materials';
+import { resourceAmount, resourceBundle, storageRoom } from './construction-materials';
 import { itemSpec } from './equipment';
 import { distance, type Point } from './geometry';
 import { layLoad } from './ground-loads';
@@ -32,31 +27,35 @@ export const drawRules = {
 /** How far round him Odin draws in resources now. */
 export const drawReach = (town: TownState): number =>
   drawRules.reach + drawRules.step * Math.min(drawRules.picks, perkCount(town, 'odin:pull'));
-/** The settlement whose stores are the pool: the first seat's, or the provisions before there is one. */
-export const poolVillage = (town: Town): number => town.camp()?.id ?? -1;
+/** The existing provisions ledger has no village id in the save. */
+export const pooledStores = -1;
+
+/** Collapse the player's old camp stocks into the saved provisions exactly once. Keep their codec records. */
+export function gatherOldStores(town: TownState): void {
+  for (const village of town.villages) {
+    if (village.faction !== town.controlFaction || village.stock.empty()) continue;
+    town.provisions.stock.add(village.stock);
+    village.stock.subtract(village.stock);
+  }
+}
 /** How much of a product the pool holds: the stores the dock and the inventory show. */
-export const poolAmount = (town: Town, product: Product): number => resourceAmount(town.stock(poolVillage(town)), product);
+export const poolAmount = (town: Town, product: Product): number => resourceAmount(town.stock(pooledStores), product);
 /** Room in the pool for a product: the stores' own limits, none for what they do not limit. */
 export function poolRoom(town: Town, product: Product): number {
-  const key = productKeys[product];
-  if (!key) return 0;
-  if (!(storedResourceKeys as readonly string[]).includes(key)) return Infinity;
-  const village = poolVillage(town);
-  return Math.max(0, resourceAmount(town.capacity(village), product) - resourceAmount(town.stock(village), product));
+  return storageRoom(town.capacity(pooledStores), town.stock(pooledStores), product);
 }
 /**
- * Puts up to `count` of a product into the pool, within the stores' limits; returns how many went in. It comes in
- * through Odin, not at the seat: no gain rises over the seat's roof for it (the count rises over him instead).
+ * Returns the quantity accepted through Odin. The count rises over him when it arrives.
  */
 export function intoPool(town: Town, product: Product, count: number): number {
   const put = Math.max(0, Math.min(count, poolRoom(town, product)));
   // No change of the map: the walk grid is not asked to look again for a delivery.
-  if (put > 0) town.reserves(poolVillage(town)).add(resourceBundle(product, put));
+  if (put > 0) town.reserves(pooledStores).add(resourceBundle(product, put));
   return put;
 }
 /** Takes up to `count` of a product out of the pool; returns how many came. */
 export function fromPool(town: Town, product: Product, count: number): number {
-  const stock = town.reserves(poolVillage(town)),
+  const stock = town.reserves(pooledStores),
     taken = Math.max(0, Math.min(count, resourceAmount(stock, product)));
   if (taken > 0) stock.subtract(resourceBundle(product, taken));
   return taken;

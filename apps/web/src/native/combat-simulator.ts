@@ -24,7 +24,7 @@ import type { GameRuntime } from './game-runtime';
 export type CombatSetting = 'lines' | 'surrounded' | 'seat' | 'place';
 export const combatSettings: readonly CombatSetting[] = ['lines', 'surrounded', 'seat', 'place'];
 export const settingName: Record<CombatSetting, string> = {
-  lines: 'Two lines', surrounded: 'Surrounded', seat: 'Raid on a seat', place: 'Hostile place',
+  lines: 'Two lines', surrounded: 'Surrounded', seat: 'Raid on a settlement', place: 'Hostile place',
 };
 /** The monsters a side can field outside a hostile place: the stream's own ranks. */
 export type FoeRank = 'plain' | 'swarm' | 'brute' | 'spitter';
@@ -197,7 +197,7 @@ export function createCombatTown(setup: CombatSetup = presetSetup(undefined)): T
     makeSprout(town, style, town.grid.nearestWalkable(disc(crowd, i + 1, childSpacing)));
   }
   dealGear(town.folk.filter((p) => p !== odin), setup.gear);
-  if (setup.setting === 'seat') raiseSeat(town, crowd);
+  if (setup.setting === 'seat') raiseSettlement(town, crowd);
   setShare(town, 1);
   const place = setup.setting === 'place';
   // At a hostile place the band goes with Odin to its structure, or without him is sent there; after its collapse
@@ -210,14 +210,11 @@ export function createCombatTown(setup: CombatSetup = presetSetup(undefined)): T
   town.behaviour.playedAt = town.time - 1;
   return town;
 }
-/** A finished camp with a watchtower beside it: the seat the stream's raiders go for. */
-function raiseSeat(town: Town, crowd: Point): void {
-  const camp = new Building(town.nextId++, Structure.Camp, town.grid.nearestWalkable(add(crowd, point(-4, 0))), 0, 0);
-  camp.village = 0;
+/** A tent and a watchtower for the settlement scenario. */
+function raiseSettlement(town: Town, crowd: Point): void {
+  const camp = new Building(town.nextId++, Structure.Tent, town.grid.nearestWalkable(add(crowd, point(-4, 0))), 0, 0);
   town.placed.push(camp);
-  town.foundSettlement(camp.id);
   const tower = new Building(town.nextId++, Structure.Watchtower, town.grid.nearestWalkable(add(crowd, point(-1.5, -4))), 0, 0);
-  tower.village = 0;
   town.placed.push(tower);
   ++town.changes;
   town.tick(0);

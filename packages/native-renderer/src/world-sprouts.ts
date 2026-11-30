@@ -16,6 +16,7 @@ import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
 import type { SceneNode } from './paint';
+import { footfall } from './footfall-dust';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
 import type { WorldRendererState } from './world-renderer-state';
@@ -61,6 +62,8 @@ export interface SproutSprite {
   facing: Facing;
   /** The playhead of the two authored steps, as a share of the full cycle. */
   stride: number;
+  /** Footfalls so far: one at the start of each of the cycle's two steps (`footfall-dust.ts`). */
+  steps: number;
   /** Its speed of late (projected world pixels a second, smoothed), when it was last measured, and whether it runs. */
   pace: number;
   paceAt: number;
@@ -248,6 +251,7 @@ export function moveSprout(
       at: { x: NaN, y: NaN },
       facing: newFacing(hash01(town.map().seed(), person.id, 0xface) < 0.5 ? -1 : 1),
       stride: hash01(town.map().seed(), person.id, 0x57e9),
+      steps: 0,
       pace: 0,
       paceAt: NaN,
       running: false,
@@ -434,7 +438,10 @@ export function moveSprout(
       if (Math.abs(dx) > Math.max(.0001, Math.min(.04, since || 0) * .55)) sprite.facing.side = dx < 0 ? -1 : 1;
       // Speed changes the playhead only. At full pace the cycle takes the same time as the review.
       const rate = Math.min(1, sprite.pace / Math.max(1, walkPace));
+      const half = Math.floor(sprite.stride * 2);
       sprite.stride = (sprite.stride + elapsed * rate * sproutFrameRate / sproutTravelFrames[travelClip]) % 1;
+      // Each step of the cycle begins on its contact key: a foot is planted.
+      if (Math.floor(sprite.stride * 2) !== half) sprite.steps++;
       sampleTravel(pose, travelClip, sprite.stride);
     } else if (fighting) {
       // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
@@ -523,6 +530,18 @@ export function moveSprout(
   const waitingWay = !work && !walking && !swing && person.moving() ? wayAlong(foot, person.path) : null;
   const facing = walking ? sprite.facing.side : walkerFacing(sprite.facing, waitingWay, aimX, stroke);
   const turned = sprite.figure.face(facing);
+  footfall(s, town, sprite, {
+    id: person.id,
+    foot,
+    steps: sprite.steps,
+    walking,
+    running: sprite.running && !loaded,
+    size: 1,
+    // The planted foot is the leading one, a little ahead of the hips on the side it walks.
+    dx: (sprite.steps % 2 ? 1.6 : 0.6) * facing,
+    dy: 0.4,
+    now,
+  }, s.sprouts.size + s.beasts.size);
   if (capeChanged || turned || hold === 1 || !walking || momentary || entering || (state.frame + person.id) % hold === 0)
     sprite.figure.pose(pose);
   y += sprite.figure.rise;

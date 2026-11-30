@@ -56,9 +56,15 @@ export const odinPerkPhrases: Phrases = {
   'Shield training': '방패 훈련',
   'Warriors and breakers raise shields that halve damage from hits that get through.':
     '전사와 분쇄병이 방패를 장착합니다. 방패로 막지 못한 공격도 피해가 절반으로 줄어듭니다.',
-  'Sweeping strikes': '휩쓸기 훈련',
-  'Warriors and breakers reach farther and can hit several enemies in one stroke.':
-    '전사와 분쇄병의 공격이 더 멀리 닿고, 한 번에 적 여럿을 맞힐 수 있습니다.',
+  'Wider sweeps': '더 넓은 휩쓸기',
+  'Swords, axes and clubs catch more of the enemies round the blow.':
+    '검, 도끼, 몽둥이가 한 번에 주위의 적을 더 많이 맞힙니다.',
+  'Longer thrusts': '더 긴 찌르기',
+  'A spear runs through more of the enemies behind its first.': '창이 첫 적 뒤에 선 적들까지 더 많이 꿰뚫습니다.',
+  'Wider bursts': '더 넓은 폭발',
+  "Mages' bolts burst over more of the enemies round them.": '마법사의 마법탄이 주위의 적을 더 넓게 휩쓸며 터집니다.',
+  'Scattering arrows': '흩어지는 화살',
+  "Archers' arrows catch more of the enemies where they land.": '궁수의 화살이 떨어진 자리의 적을 더 많이 맞힙니다.',
   'Forked bolts': '연쇄 마법',
   'Mages can send a bolt jumping to two enemies outside the blast.':
     '마법탄이 폭발 범위 밖의 적에게 최대 두 번 연쇄됩니다.',
@@ -81,6 +87,8 @@ export const odinPerkPhrases: Phrases = {
   'Odin fells, mines and builds faster.': '오딘이 나무를 베고, 돌을 캐고, 더 빨리 짓습니다.',
   "Odin's eye": '오딘의 눈',
   "Odin's Act finds work and foes farther off.": '오딘의 행동이 더 먼 곳의 일과 적을 찾습니다.',
+  "Gungnir's reach": '궁니르의 사거리',
+  "Odin's spear reaches farther and runs through more enemies.": '오딘의 창이 더 멀리 닿고 더 많은 적을 꿰뚫습니다.',
   'Deeper well': '더 깊은 샘',
   'Odin can hold more mana.': '오딘이 마나를 더 많이 담습니다.',
   "Odin's pull": '오딘의 끌어당김',
@@ -104,7 +112,7 @@ export const odinPerkPhrases: Phrases = {
   'Odin reached level {0}!': '오딘이 레벨 {0}에 올랐습니다!',
   'Choose one. {0} choices wait.': '하나를 고르세요. 선택 {0}개가 기다립니다.',
   'Choose one. You may swap one card once.': '하나를 고르세요. 카드 하나를 한 번 바꿀 수 있습니다.',
-  'Chosen {0} of {1}': '{1}번 중 {0}번 고름',
+  'Lv {0}': 'Lv {0}',
   Choose: '고르기',
   Swap: '바꾸기',
   Swapped: '바꿈',

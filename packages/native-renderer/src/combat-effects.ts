@@ -45,6 +45,7 @@ import {
 import { monsterHeight } from './monster-rank-look';
 import { cleave, crush, pierce, splash, type Offset } from './strike-effects';
 import { denCollapse, killBurst, thoughtDeath } from './swarm-effects';
+import { killMana } from './kill-mana';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
 import { crowdBlow, smearRules, wallHit } from './crowd-blows';
@@ -430,6 +431,8 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
   if (state.crowdOdin >= 0) {
     // Among tree children only Odin's own blows are drawn large; the crowd's are chips, and the spear has its own picture.
     if (!own) return swing.forEach((hit) => crowdBlow(s, town, hit, monsters));
+    // The other enemies Odin's thrust ran through read as the crowd's hits; the first is his own picture.
+    if (!first.onPerson) for (const hit of rest) crowdBlow(s, town, hit, monsters);
     if (!first.onPerson && first.strike === StrikeKind.Pierce) return;
   }
   if (first.blocked) {
@@ -518,8 +521,10 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
       // A guardian breaks up its own sprite (releaseBeast); a den has its own collapse; animals fall quietly.
       if (rank === undefined || rank === MonsterRank.Guardian || rank === MonsterRank.Den) break;
       // In a fight between crowds a monster's end breaks its body and leaves a mark on the ground.
-      const look = state.crowdOdin >= 0 ? thoughtDeath(seed, Math.max(8, deadHeight(s, state.town, event.creature))) : killBurst(seed);
+      const height = Math.max(8, deadHeight(s, state.town, event.creature)),
+        look = state.crowdOdin >= 0 ? thoughtDeath(seed, height) : killBurst(seed);
       add(s, state, EffectKind.Fall, event.at, event.position, 0, look, -1, swarm(rank) ? 0 : 1);
+      if (state.crowdOdin >= 0) killMana(s, state.town, event.position, event.person, seed, event.at, height);
       break;
     }
     case CombatCue.DenDestroyed:
@@ -551,6 +556,7 @@ export function releaseBeast(s: WorldRendererState, town: Town, id: number, spri
     effect = add(s, state, EffectKind.Kill, now, kill.position, 0,
       state.crowdOdin >= 0 ? thoughtDeath(seed, height, true) : [...breakup(seed, height), ...dust(seed, 8 * Math.abs(matrix[0]))]);
   if (!effect) return false;
+  if (state.crowdOdin >= 0) killMana(s, town, kill.position, kill.person, seed, kill.at, height, true);
   effect.remains = { sprite, matrix: [...matrix] };
   return true;
 }

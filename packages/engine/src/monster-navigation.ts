@@ -3,8 +3,7 @@ import type { Monster, Person } from './person';
 import { MonsterRank } from './combat-events';
 import { contactReach, contactRing, meleeContact, withinWallReach } from './monster-engagement';
 import type { Building } from './town-models';
-import { Structure, isSeat } from './building-catalog';
-import { canFall, inRaidedVillage, raidSeat } from './gate-progression';
+import { raidableBuilding } from './gate-progression';
 import { add, distance, lerp, point, rotated, scale, sub, type Point } from './geometry';
 import { f32 as f, hash01 } from './numeric';
 import { isOdin } from './odin-identity';
@@ -113,7 +112,7 @@ export function raidPackPaces(town: TownState): Map<Monster, number> {
   }
   return paces;
 }
-/** Join the same wave's route near the mouth and leave it at the camp for an individual attack slot.
+/** Join the same wave's route near the mouth and leave it at the building for an individual attack slot.
  * A wall or a headland between two nearby endpoints may require a short local walk. */
 function joinMarch(town: TownState, from: Point, to: Point, route: readonly Point[]): Point[] {
   const grid = town.grid, first = route[0], last = route[route.length - 1];
@@ -162,17 +161,13 @@ function approach(town: TownState, beast: Monster, target: Building, routes?: Ma
   }
   return null;
 }
-function useful(town: TownState, target: Building): boolean {
-  return target.kind !== Structure.Torch && (!isSeat(target.kind) || target.health > (canFall(town, target) ? 0 : f(0.1)));
-}
-
 const stalledRaiders = new WeakMap<Monster, { revision: bigint; retry: number }>();
 
 /**
  * What a raider of the stream goes for, kept while it lasts (not saved): a building of Odin's, torn at, or one of his
  * people, hunted. The user wrote, "The problem is that the enemies try to attack only the seat, too much": a group
  * sets out for one thing among all that is Odin's (`raidAims`, `aimGroup`), and a raider that has lost its foe takes
- * the nearest thing of Odin's again, not the seat.
+ * another nearby target.
  */
 type Aim = { person: number } | { building: number };
 const aims = new WeakMap<Monster, Aim>();
@@ -189,8 +184,7 @@ function odinsPeople(town: TownState): Person[] {
   return town.folk.filter((p) => p.health > 0 && p.downedAt < 0 && !p.inside && p.faction === town.controlFaction);
 }
 function raidable(town: TownState, beast: Monster): Building[] {
-  const seat = raidSeat(town, beast.lair);
-  return seat ? town.placed.filter((b) => inRaidedVillage(town, b, seat) && useful(town, b)) : [];
+  return town.placed.filter(b => raidableBuilding(town, b));
 }
 /**
  * The aim of a group setting out from `from`: among the people and buildings of Odin's nearest to it, one drawn by
@@ -242,7 +236,7 @@ function hunt(town: TownState, beast: Monster, p: Person): void {
     : town.grid.path(beast.position, p.position, true).slice(1);
   stalledRaiders.set(beast, { revision: town.walkRevision, retry: town.time + raidAimRules.retry + (beast.id % 7) * 0.1 });
 }
-/** Before there is a camp a raider goes for Odin, round whom his people are; it looks again every few seconds. */
+/** Before any building stands a raider goes for Odin, round whom his people are; it looks again every few seconds. */
 function seekOdin(town: TownState, beast: Monster): void {
   const odin = town.folk.find(isOdin);
   if (odin && odin.downedAt < 0 && town.grid.sharesLand(beast.position, odin.position)) hunt(town, beast, odin);
@@ -255,13 +249,12 @@ function seekOdin(town: TownState, beast: Monster): void {
 export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?: Map<number, Point[]>): void {
   const stalled = stalledRaiders.get(beast);
   if (stalled && stalled.revision === town.walkRevision && town.time < stalled.retry) return;
-  const seat = raidSeat(town, beast.lair);
   // Its aim: one of Odin's people, hunted; a building of his, torn at; when it is gone, the nearest thing of his.
   // One with no aim yet (a load, or one set down by hand) keeps the building it is on.
   if (!aims.has(beast) && beast.prey >= 0 && town.building(beast.prey)) aims.set(beast, { building: beast.prey });
   let aim = aims.get(beast);
   const aimed = aim && 'building' in aim ? town.building(aim.building) : null;
-  if (!aim || (!huntedOf(town, beast) && !(aimed && seat && inRaidedVillage(town, aimed, seat) && useful(town, aimed)))) {
+  if (!aim || (!huntedOf(town, beast) && !(aimed && raidableBuilding(town, aimed)))) {
     reaim(town, beast);
     aim = aims.get(beast);
   }
@@ -270,22 +263,22 @@ export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?:
     hunt(town, beast, hunted);
     return;
   }
-  if (!seat) {
+  if (!aim) {
     seekOdin(town, beast);
     return;
   }
-  const inVillage = (b: Building): boolean => inRaidedVillage(town, b, seat);
+  const eligible = (b: Building): boolean => raidableBuilding(town, b);
   const goal = aim && 'building' in aim ? town.building(aim.building) : null;
   const previous = town.building(beast.prey);
-  const chosen = previous && inVillage(previous) && useful(town, previous) ? previous : null;
+  const chosen = previous && eligible(previous) ? previous : null;
   const end = beast.path.at(-1);
   const valid = !!chosen && (!end
     ? withinWallReach(chosen.footprint(), beast.position)
     : withinWallReach(chosen.footprint(), end) && town.grid.walkable(end) &&
       town.grid.clear(beast.position, beast.path[0], Infinity));
   if (chosen && valid && (!goal || chosen === goal)) return;
-  // Its aim first, then whatever else of his stands nearest: the seat is one building among them.
-  const candidates = town.placed.filter((b) => inVillage(b) && useful(town, b)).sort((a, b) =>
+  // Its aim first, then whatever else of his stands nearest.
+  const candidates = town.placed.filter(eligible).sort((a, b) =>
     Number(b === goal) - Number(a === goal) || distance(a.center, beast.position) - distance(b.center, beast.position) || a.id - b.id);
   for (const target of candidates) {
     if (target === chosen && valid) return;

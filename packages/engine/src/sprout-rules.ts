@@ -30,6 +30,8 @@ export interface OdinBoost {
   pace: number;
   work: number;
   reach: number;
+  /** Tiles added to his spear's reach. */
+  spear: number;
 }
 export const sproutCombatRules = {
   /** The five-health scout against which the weapons were set. Stream health is in siegeRaids. */
@@ -43,7 +45,6 @@ export const sproutCombatRules = {
   spearReach: 1.5,
   clubPush: 0.5 * 1.5,
   shieldDamage: 0.5,
-  sweepReach: 1.2,
   heal: { share: 0.2, below: 0.7, reach: 2.6, interval: 3 },
 };
 export const sproutRules = {
@@ -65,7 +66,7 @@ export const sproutRules = {
   odinLearns: 14,
   /** Levels' worth of experience a purified place gives Odin. */
   purifiedLevels: 2,
-  /** Seconds Odin lies struck down before he stands again at the seat. */
+  /** Seconds Odin lies struck down before he rises at a fire, a home or the spot where he fell. */
   odinReturns: 6,
   /**
    * Workers' tools give them a light fallback blow. Fighters' weapon profiles scale this row for their roles.

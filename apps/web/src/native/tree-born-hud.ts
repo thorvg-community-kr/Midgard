@@ -43,7 +43,8 @@ export function odinLevelCell(app: GameHudApp, level: number, pop: number): Rect
   levelLine(app, r, level, pop);
   return new Rect(r.x, r.y, r.w, 16);
 }
-/** Odin's stats in his arc, drawn into `r`: his level, the tree children against their room, who follows and who works. */
+/** Odin's stats in his arc, drawn into `r`: his level and the tree children against their room (the user, 2026-11-30:
+ * "Take out '1 follows, 6 work'"); who follows and who works stays in its tooltip. */
 export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
   const town = app.town,
     odin = odinOf(town);
@@ -51,11 +52,9 @@ export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
   const c = app.context,
     t = app.theme,
     full = sproutCount(town) >= sproutRoom(town),
-    duty = sproutsByDuty(town),
     state = c.control('tree-born-chip', r, undefined, true, false);
   levelLine(app, new Rect(r.x, r.y, r.w, line), chipLevel(app, odin.level));
   edgedText(c, new Rect(r.x, r.y + line, r.w + 60, line), `Tree children ${sproutTally(town)}`, 13, true, Align.Start, full ? t.inkDanger : undefined);
-  edgedText(c, new Rect(r.x, r.y + 2 * line, r.w + 60, line), `${duty.follow} follow · ${duty.work} work`, 13, true, Align.Start);
   if (!app.touchMode)
     tooltip(c, 'tree-born-chip', state.hovered, [
       `Odin is level ${odin.level}`,

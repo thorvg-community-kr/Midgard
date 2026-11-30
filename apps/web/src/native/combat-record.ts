@@ -2,7 +2,6 @@
 // It only reads what the engine already tells (blows, kill events, who is still standing); it decides nothing.
 import { CombatCue, MonsterRank } from '../../../../packages/engine/src/combat-events';
 import { dungeonStatus } from '../../../../packages/engine/src/dungeon-siege';
-import { seatFallen } from '../../../../packages/engine/src/gate-progression';
 import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
 import { isOdin } from '../../../../packages/engine/src/odin-identity';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
@@ -162,7 +161,6 @@ export class CombatRecord {
     if (place === 'defending') this.placeDefended = true;
     let outcome = Outcome.Fighting;
     if (!children) [outcome, this.reason] = [Outcome.Lost, 'Every tree child has fallen.'];
-    else if (seatFallen(town)) [outcome, this.reason] = [Outcome.Lost, 'The seat has fallen.'];
     else if (place === 'sealed') [outcome, this.reason] = [Outcome.Won, 'The place is purified.'];
     else if (this.placeDefended && place === 'standing') [outcome, this.reason] = [Outcome.Lost, 'The place has risen again.'];
     else if (!place && !monsters && this.foes.size) [outcome, this.reason] = [Outcome.Won, 'Every monster has fallen.'];

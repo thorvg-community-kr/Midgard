@@ -4,7 +4,8 @@
 // up, Odin's attack up, and so on."
 // Every choice is one `perk:<id>` in `town.told`, in the order chosen (twice taken, twice there); a swap of the
 // offer waiting is one `perk-swap:<card>` until the choice is made. Nothing more is saved.
-import { buildingSets, earlierSettlement, setMembers, setOpen } from './building-sets';
+import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen, yards } from './building-sets';
+import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
@@ -52,7 +53,10 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', 2, ['type:mage']),
   perk('units:breaker', 'Stronger breakers', 'Breakers take more blows and strike harder.', 2, ['type:breaker']),
   { ...perk('units:shields', 'Shield training', 'Warriors and breakers raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
-  { ...perk('units:sweeps', 'Sweeping strikes', 'Warriors and breakers reach farther and can hit several enemies in one stroke.'), requiresAny: meleeTraining },
+  { ...perk('units:sweeps', 'Wider sweeps', "Swords, axes and clubs catch more of the enemies round the blow.", 3), requiresAny: meleeTraining },
+  perk('units:thrust', 'Longer thrusts', 'A spear runs through more of the enemies behind its first.', 2, ['type:warrior']),
+  perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
+  perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
   perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
   perk('units:healing', 'Mending light', 'Mages can heal a wounded ally instead of attacking.', 1, ['type:mage']),
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
@@ -62,6 +66,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('odin:health', "Odin's endurance", 'Odin can take more blows.', 3),
   perk('odin:work', "Odin's hands", 'Odin fells, mines and builds faster.', 2),
   perk('odin:reach', "Odin's eye", "Odin's Act finds work and foes farther off.", 2),
+  perk('odin:spear', "Gungnir's reach", "Odin's spear reaches farther and runs through more enemies.", 2),
   perk('odin:pull', "Odin's pull", 'Odin draws in resources from farther away.', 3),
   perk('mana:most', 'Deeper well', 'Odin can hold more mana.', 3),
   perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', 2),
@@ -80,6 +85,16 @@ export const perkRules = {
   odinWork: 0.25,
   /** Tiles added to his own acts' ground. */
   odinReach: 3,
+  /** What each choice adds to a blow's area (`blow-area.ts`): radians to a blade's arc, tiles to its radius, to a
+   * club's round, to a spear's line, to a shot's landing and a bolt's burst; each also lets the blow take one more. */
+  sweepAngle: (15 * Math.PI) / 180,
+  sweepReach: 0.2,
+  crushRadius: 0.15,
+  thrustLine: 0.5,
+  landingRadius: 0.25,
+  burstRadius: 0.3,
+  /** Tiles added to Odin's spear. */
+  odinSpear: 0.4,
 };
 /** Every row: the catalog and one a building set, with the set's name. */
 let rows: readonly PerkSpec[] | undefined;
@@ -193,10 +208,12 @@ export interface PerkOffer {
 /** The choice waiting, or null. */
 export function perkOffer(town: TownState): PerkOffer | null {
   if (!pendingPerks(town)) return null;
-  const picks = perksOf(town);
-  const lesson = picks.length === 0 && !earlierSettlement(town) ? ['set:roads'] :
-    picks.length === 1 && picks[0] === 'set:roads' ? ['set:yards', 'life:more', 'mana:flow'] : null;
-  if (lesson) return { cards: lesson.map(id => perkSpec(id)!), swapped: -1, fixed: true, canSwap: false };
+  if (!earlierSettlement(town)) {
+    const next = foundingSets.find(set => !setOpen(town, set));
+    const lesson = next === yards ? ['set:yards', 'life:more', 'mana:flow'] : next ? ['set:' + next.id] : [];
+    const cards = lesson.map(id => perkSpec(id)!).filter(row => canTake(town, row));
+    if (cards.length) return { cards, swapped: -1, fixed: true, canSwap: false };
+  }
   const pool = takeable(town), cards = rolled(town, pool),
     swap = town.told.find((entry) => entry.startsWith(swapMark)),
     swapped = swap ? Number(swap.slice(swapMark.length)) : -1;
@@ -223,6 +240,8 @@ export function choosePerk(town: TownState, id: string): boolean {
   town.told = town.told.filter((entry) => !entry.startsWith(swapMark));
   town.told.push(mark + id);
   if (!town.told.includes(firstPerkDeed)) town.told.push(firstPerkDeed);
+  const odin = odinOf(town);
+  if (id === 'set:roads' && odin) giveRoadShovel(odin);
   if (row.kind === 'life') town.notify(treeGivesNotice(treeGives(town)));
   else if (row.kind === 'type') town.notify(`${row.name} can now be born.`);
   if (id === 'units:stone' || id === 'units:iron')
@@ -257,7 +276,7 @@ export function unitStatsFor(town: TownState, type: UnitType): SproutStats {
 }
 function odinBoost(town: TownState): OdinBoost | null {
   const count = (id: string) => perkCount(town, 'odin:' + id),
-    any = ['pace', 'blow', 'health', 'work', 'reach'].some((id) => count(id) > 0);
+    any = ['pace', 'blow', 'health', 'work', 'reach', 'spear'].some((id) => count(id) > 0);
   return any
     ? {
         pace: 1 + perkRules.odinPace * count('pace'),
@@ -265,6 +284,7 @@ function odinBoost(town: TownState): OdinBoost | null {
         health: 1 + perkRules.odinHealth * count('health'),
         work: 1 + perkRules.odinWork * count('work'),
         reach: perkRules.odinReach * count('reach'),
+        spear: perkRules.odinSpear * count('spear'),
       }
     : null;
 }

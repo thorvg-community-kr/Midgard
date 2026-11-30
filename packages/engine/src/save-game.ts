@@ -1,3 +1,4 @@
+import { gatherOldStores } from './odin-pouch';
 import { loadsOnGround } from './ground-loads';
 import { restoreSprouts, treeBornGame } from './sprouts';
 import { purifyDungeon } from './purified-land';
@@ -1155,7 +1156,7 @@ function settleOldStations(town: SaveTown): void {
 }
 let lastEncodedSize = 1024;
 /** The save without its checksum; sealSave finishes it, on any thread. */
-/** Loads lying on the ground are not saved: a save counts them into the seat's stores (`ground-loads.ts`). */
+/** A save counts loose loads into the settlement's stores (`ground-loads.ts`). */
 export function encodeTownPayload(town: SaveTown): Uint8Array {
   if (!town.behaviour.loads.length) return encodePayload(town);
   const stock = town.settlement(town.camp()?.id ?? -1).stock,
@@ -1362,6 +1363,7 @@ export function decodeTown<T extends SaveTown>(encoded: string, create: (map: Wo
     const town = create(new WorldMap());
     townFields(archive, town);
     if (archive.remaining()) throw new Error('Unexpected trailing save data');
+    if (town.folk.some(isOdin)) gatherOldStores(town);
     restoreSprouts(town);
     return town;
   };

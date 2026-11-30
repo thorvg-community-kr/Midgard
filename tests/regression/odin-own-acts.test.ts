@@ -1,10 +1,12 @@
+import { choosePerk } from '../../packages/engine/src/odin-perks';
 // The user, 2026-11-30: "When Odin has no mana: if there are resources around, chop them right away (without moving),
 // or if there is something to build around, help build (road building will probably need movement). If there are
 // enemies around, hit them. Unit creation > enemy > construction > resources, in this order."
 import { describe, expect, it } from 'vitest';
-import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
+import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
+import { activeWorkStroke } from '../../packages/engine/src/work-stroke';
 import { noteOdinInput } from '../../packages/engine/src/odin-on-his-own';
-import { actOn } from '../../packages/engine/src/odin-act';
+import { actInReach, actOn } from '../../packages/engine/src/odin-act';
 import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { Activity, Monster, type Person } from '../../packages/engine/src/person';
 import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
@@ -40,8 +42,8 @@ function treesNear(town: Town, at: Point, reach: number): number {
         for (let i = 0; i < map.at(x, y).trees; ++i) if (distance(treePosition(map, x, y, i), at) <= reach) ++n;
   return n;
 }
-/** Odin set down where the nearest tree stands 1.5 tiles off. */
-function besideTree(town: Town, odin: Person): { cell: number; foot: Point } {
+/** Odin set down where the nearest tree stands `gap` tiles off. */
+function besideTree(town: Town, odin: Person, gap = 0.8): { cell: number; foot: Point } {
   const map = town.world,
     home = { ...odin.position };
   // Nearest the founding shore first: a green fir his spear can fell.
@@ -52,10 +54,10 @@ function besideTree(town: Town, odin: Person): { cell: number; foot: Point } {
         const trees = map.at(x, y).trees;
         if (!trees) continue;
         const foot = treePosition(map, x, y, trees - 1);
-        for (const [dx, dy] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) {
+        for (const [dx, dy] of [[gap, 0], [-gap, 0], [0, gap], [0, -gap]]) {
           const at = point(foot.x + dx, foot.y + dy);
           if (!town.grid.walkable(at) || distance(town.grid.nearestWalkable(at), at) > 1e-6) continue;
-          if (treesNear(town, at, 1.45) !== 0 || treesNear(town, at, 1.55) !== 1) continue;
+          if (treesNear(town, at, gap - 0.05) !== 0 || treesNear(town, at, gap + 0.05) !== 1) continue;
           odin.position = at;
           town.reveal(at.x, at.y, 6);
           if (!actOn(town, 'tree', y * map.width() + x)) continue;
@@ -80,7 +82,7 @@ const pin = (m: Monster, at: Point) => () => {
 };
 
 describe('Odin on his own: one order, worked from where he stands', () => {
-  it('with no mana fells a tree 1.5 tiles off without a step', () => {
+  it('with no mana fells a tree at his side without a step', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     odin.purse = 1000;
@@ -92,6 +94,44 @@ describe('Odin on his own: one order, worked from where he stands', () => {
     step(town, 12, () => (far = Math.max(far, distance(odin.position, at))));
     expect(town.world.tiles[cell].trees).toBeLessThan(trees);
     expect(far).toBe(0);
+  });
+  // The user, 2026-11-30: "And Odin's reach for gathering resources is too long."
+  it('leaves a tree beyond his spear be, which Act still offers the player', () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!;
+    odin.purse = 1000;
+    const { cell } = besideTree(town, odin, 1.5),
+      at = { ...odin.position },
+      trees = town.world.tiles[cell].trees;
+    noteOdinInput(town);
+    step(town, 6);
+    expect(town.world.tiles[cell].trees).toBe(trees);
+    expect(distance(odin.position, at)).toBe(0);
+    expect(actInReach(town)?.kind).toBe('fell');
+  });
+  // The user, 2026-11-30: "Right now an attack is cancelled by the player's input, but gathering resources is not cancelled."
+  it("gives way to the player's walk in the middle of a stroke: he steps on the next tick and the stroke gives nothing", () => {
+    const town = newOdinTown(5),
+      odin = odinOf(town)!;
+    odin.purse = 1000;
+    besideTree(town, odin);
+    noteOdinInput(town);
+    let stroke = activeWorkStroke(odin, town.time);
+    for (let i = 0; i < 600 && !(stroke && town.time < stroke.contact - 0.1); ++i) {
+      town.advance(1 / 60);
+      stroke = activeWorkStroke(odin, town.time);
+    }
+    expect(stroke).not.toBeNull();
+    const at = { ...odin.position },
+      wood = town.stock().wood;
+    steerOdin(town, point(-1, 0));
+    town.advance(1 / 60);
+    expect(distance(odin.position, at)).toBeGreaterThan(0.001);
+    for (let i = 0; i < 30; ++i) {
+      steerOdin(town, point(-1, 0));
+      town.advance(1 / 60);
+    }
+    expect(town.stock().wood).toBe(wood);
   });
   it('gives the tree life first, then strikes the raider at his side', () => {
     const town = newOdinTown(5),
@@ -128,18 +168,18 @@ describe('Odin on his own: one order, worked from where he stands', () => {
     expect(m.health).toBeLessThan(400);
     expect(distance(odin.position, at)).toBe(0);
   });
-  it('builds a site 1.5 tiles off without a step', () => {
+  it('builds a site at his side without a step', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     odin.purse = 1000;
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+    expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
     const camp = town.placed[0],
       half = structureSpec(camp.kind).size / 2;
     let spot: Point | null = null;
     for (let turn = 0; turn < 32 && !spot; ++turn) {
       const a = (turn / 32) * Math.PI * 2,
-        at = point(camp.center.x + Math.cos(a) * (half + 1.5), camp.center.y + Math.sin(a) * (half + 1.5));
-      if (town.grid.walkable(at) && distance(town.grid.nearestWalkable(at), at) < 1e-6 && distance(camp.door(), at) > 1.5 && treesNear(town, at, 2.2) === 0)
+        at = point(camp.center.x + Math.cos(a) * (half + 0.8), camp.center.y + Math.sin(a) * (half + 0.8));
+      if (town.grid.walkable(at) && distance(town.grid.nearestWalkable(at), at) < 1e-6 && distance(camp.door(), at) > 0.8 && treesNear(town, at, 2.2) === 0)
         spot = at;
     }
     odin.position = spot!;
@@ -156,9 +196,11 @@ describe('Odin on his own: one order, worked from where he stands', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     odin.purse = 1000;
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
-    const camp = town.camp()!;
+    expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
+    const camp = town.placed[0];
     camp.progress = 1;
+    choosePerk(town, 'set:campfire');
+    choosePerk(town, 'set:roads');
     const from = camp.door(),
       to = point(from.x + 5, from.y);
     const road = town.network.road(town.network.add([sharpAnchor(from), sharpAnchor(to)]))!;

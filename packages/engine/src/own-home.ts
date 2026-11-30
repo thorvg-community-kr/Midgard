@@ -2,6 +2,8 @@
 // and nothing is saved: the standing homes' room (tent 4, cottage 8, townhouse 12, manor 16), homes in the order of
 // their ids, is filled by the living tree children in the order of theirs. The home whose room a child fills is its own;
 // a child beyond all the room, or with no home standing, has none.
+import { Structure } from './building-catalog';
+import { distance, type Point } from './geometry';
 import { isPlayerBuilding } from './faction';
 import type { Person } from './person';
 import { isSprout, roomOfHome } from './sprouts';
@@ -50,3 +52,20 @@ export function ownHomes(town: TownState): Map<number, Building> {
 }
 /** The home whose room this tree child fills, or null when it has none. */
 export const ownHome = (town: TownState, p: Person): Building | null => (isSprout(p) ? ownHomes(town).get(p.id) ?? null : null);
+
+/** The nearest standing fire, otherwise the nearest standing home. Ties follow building id. */
+export function refuge(town: TownState, at: Point, fireOnly = false): Building | null {
+  let nearest: Building | null = null, best = Infinity;
+  for (const building of town.placed) {
+    const fire = building.kind === Structure.Campfire;
+    if ((!fire && (fireOnly || !isHome(building))) || !standingBuilding(town, building)) continue;
+    const hasFire = nearest?.kind === Structure.Campfire;
+    if (!fire && hasFire) continue;
+    const gap = distance(at, building.center);
+    if (!nearest || (fire && !hasFire) || gap < best || (gap === best && building.id < nearest.id)) {
+      nearest = building;
+      best = gap;
+    }
+  }
+  return nearest;
+}

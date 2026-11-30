@@ -70,10 +70,8 @@ async function boot(page, { width, height }) {
           }
         return null;
       };
-      const camp = new Building(town.nextId++, Structure.Camp, origin, 0, 0);
-      camp.village = 0;
+      const camp = new Building(town.nextId++, Structure.Tent, origin, 0, 0);
       town.placed.push(camp);
-      town.foundSettlement(camp.id);
       town.stock().wood = town.stock().stone = town.stock().food = 300;
       const altar = place(Structure.Shrine, 5, -2),
         tavern = place(Structure.Tavern, -5, 3);
@@ -353,6 +351,8 @@ try {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 }),
       page = await context.newPage();
     page.on('pageerror', (error) => report.errors.push(error.stack ?? error.message));
+    // The guide's cards are off by default; this check looks at them.
+    await page.addInitScript(() => localStorage.setItem('midgard.guide', JSON.stringify({ focus: true, cards: true })));
     await page.goto(url);
     await boot(page, { width, height });
     report.gpu = await page.evaluate(() => {

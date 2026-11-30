@@ -3,7 +3,7 @@
 import type { Person } from '../../../packages/engine/src/person';
 import { landShots, shotsInFlight, stepSwing } from '../../../packages/engine/src/swing';
 import type { Town } from '../../../packages/engine/src/town';
-import { landSwing } from '../../../packages/engine/src/town-tick';
+import { landSwing, landWhereGoing } from '../../../packages/engine/src/town-tick';
 
 export function landBlow(town: Town, p: Person): void {
   const swing = p.swing;
@@ -13,5 +13,5 @@ export function landBlow(town: Town, p: Person): void {
   const shot = shotsInFlight(town).find((s) => s.shooter === p);
   if (!shot) return;
   town.time = shot.lands;
-  landShots(town);
+  landShots(town, landWhereGoing(town));
 }

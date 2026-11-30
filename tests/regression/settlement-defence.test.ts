@@ -5,7 +5,6 @@ import { Activity, Calling, Monster, type Person } from '../../packages/engine/s
 import { isSprout } from '../../packages/engine/src/sprouts';
 import { setShare } from '../../packages/engine/src/odin-band';
 import { giveBirthGear } from '../../packages/engine/src/sprout-gear';
-import { foundingSeat } from '../../packages/engine/src/gate-progression';
 import { decisionOf } from '../../packages/engine/src/settlement-defence';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -29,10 +28,10 @@ function base(children = 7, foes = { plain: 2, swarm: 0, brute: 0, spitter: 0 })
 }
 
 describe('the base under attack', () => {
-  it('is defended by every tree child there, workers too, who stay until it is over', () => {
-    // The user: "Workers: don't just step aside; make them fight, by the same rule."
+  it('is defended by the fighting kinds there, who stay until it is over, while workers work on', () => {
+    // The user, 2026-11-30: "Let the workers just work until they themselves take damage."
     const { town, warriors, workers } = base();
-    const seat = foundingSeat(town)!;
+    const seat = town.placed[0];
     // The raid on its way is taken away; one raider is set at the seat's wall, striking it.
     for (const m of town.monsters()) m.health = 0;
     const m = new Monster(town.nextMonster++, 0, town.grid.nearestWalkable(point(seat.center.x, seat.center.y - seat.footprint().half - 0.3)));
@@ -48,14 +47,14 @@ describe('the base under attack', () => {
     const during: string[] = [];
     let workersFought = false;
     run(town, 40, () => {
-      if (m.health > 0) for (const p of [...warriors, ...workers]) if (p.health > 0) during.push(decisionOf(town, p));
+      if (m.health > 0) for (const p of warriors) if (p.health > 0) during.push(decisionOf(town, p));
       workersFought ||= workers.some((p) => p.activity === Activity.Fighting);
     });
     expect(m.health).toBeLessThanOrEqual(0);
-    expect(workersFought).toBe(true);
+    expect(workersFought).toBe(false);
     // From the first look until the raider fell, nobody went back to work but a few samples at the start.
     expect(during.length).toBeGreaterThan(0);
-    expect(during.filter((d) => d === 'work').length).toBeLessThanOrEqual(warriors.length + workers.length);
+    expect(during.filter((d) => d === 'work').length).toBeLessThanOrEqual(warriors.length);
   });
   it('steadies every unit: no unit changes its mind more than four times in the minute of a raid', () => {
     const { town } = base(12, { plain: 2, swarm: 3, brute: 1, spitter: 1 });

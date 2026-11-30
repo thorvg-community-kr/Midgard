@@ -51,13 +51,6 @@ const groundKind = (terrain: Terrain): SplashKind =>
       ? SplashKind.None
       : SplashKind.Land;
 
-/** Tiles from a drop within which land makes it a shore drop. */
-const shoreMargin = 0.75;
-const shoreNear = (ground: SplashGround, p: Point): boolean =>
-  [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].some(
-    ([dx, dy]) => !isWater(ground.terrainAt({ x: p.x + dx * shoreMargin, y: p.y + dy * shoreMargin })),
-  );
-
 /** How many splashes the current rain keeps alive; zero when dry, snowing, far out or still. */
 export function splashCount(s: WorldRendererState): number {
   if (s.editorView || s.falling === Weather.Snow || s.reducedMotion || s.viewWidth <= 0 || s.shownWet < f(0.02)) return 0;
@@ -107,8 +100,6 @@ export function paintSplashes(s: WorldRendererState, ground: SplashGround, secon
       slot.x = p.x;
       slot.y = p.y;
       slot.kind = groundKind(ground.terrainAt(p));
-      // The shore is drawn smoother than the tiles: a ring only on open water, never where the land's edge may lie.
-      if (slot.kind === SplashKind.Water && shoreNear(ground, p)) slot.kind = SplashKind.None;
       if (slot.kind === SplashKind.Land && ground.buildingAt(p) >= 0) slot.kind = SplashKind.None;
     }
     if (slot.kind === SplashKind.None) continue;

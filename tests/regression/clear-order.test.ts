@@ -174,9 +174,9 @@ describe('clearing through residents', () => {
     run(town, 1);
     expect(clearMarkOf(town, 'building', b.id)!.crew).toEqual([]);
   });
-  it('refuses the seat, a neutral building and a station in use, with reasons', () => {
+  it('allows clearing the old camp and protects a neutral building and a station in use', () => {
     const town = world();
-    expect(canClear(town, 'building', town.camp()!.id).reason).toBe('The seat of the settlement stays');
+    expect(canClear(town, 'building', town.camp()!.id).reason).toBe('');
     const other = tent(town);
     other.faction = 2;
     expect(canClear(town, 'building', other.id).reason).toBe('This building belongs to a neutral settlement');
@@ -341,16 +341,16 @@ describe('the Clear button in the inspector', () => {
       ui.dispose();
     }
   });
-  it('the seat shows the button disabled with the reason', () => {
+  it('a saved camp shows the same Clear control as other buildings', () => {
     const ui = hud();
     try {
       ui.app.selected = ui.town.camp()!.id;
       ui.draw(ui.building);
       const found = ui.control('clear-target');
       expect(found).toBeDefined();
-      expect(ui.text()).toContain('The seat of the settlement stays');
       ui.click('clear-target');
-      expect(ui.town.camp()).not.toBeNull();
+      ui.draw(ui.building);
+      expect(ui.text()).toContain('Press again to clear');
     } finally {
       ui.dispose();
     }

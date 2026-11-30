@@ -11,7 +11,7 @@ import { f32 as f, hash01, lround } from './numeric';
 import { lairBreed, monsterBite, nextGroupSize, settlementMight, type Breed } from './town-monsters';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
-import { awaitsFirstRaid, gateActive, gateOrder, updateGateOpenings } from './gate-progression';
+import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
 import { losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront, meleeTarget } from './monster-engagement';
@@ -264,12 +264,11 @@ export function stir(this: EncounterTown, dt: number): void {
   }
   separateMonsters(this, dt);
   unitsMoved(this);
-  // A raider that falls at a seat ends the raid there if none of its fellows is left afoot (see below).
-  const seats = this.placed.filter((b) => isSeat(b.kind) && b.faction === this.controlFaction && b.built());
-  let fellAtSeat = false;
+  let fellAtBuilding = false;
   for (const beast of this.beasts) {
     if (beast.health > 0) continue;
-    fellAtSeat ||= beast.raider && seats.some((seat) => distance(beast.position, seat.center) <= siegeRaids.alarmReach);
+    fellAtBuilding ||= beast.raider && this.placed.some(b => raidableBuilding(this, b) &&
+      distance(beast.position, b.center) <= siegeRaids.alarmReach);
     this.tallyKill(beast);
     const bounty = beast.raider && beast.vigor > 0 ? Math.max(1, lround(raidRewardHealth(beast) * 0.5)) :
         lround(f(lairBreed(this.world, beast).health * (beast.raider ? f(0.5) : f(0.4)))),
@@ -281,8 +280,8 @@ export function stir(this: EncounterTown, dt: number): void {
     else if (beast.brood < 0) this.notify((beast.giant() ? 'A giant is slain (+' : 'A monster is slain (+') + bounty + ' gold)');
   }
   this.beasts = this.beasts.filter((m) => m.health > 0);
-  // The last raider at a seat is down: a raid is beaten off, counted unannounced (the Arms quest asks for one).
-  if ((raidOn || fellAtSeat) && !this.raiding()) {
+  // The last raider at a building is down: a raid is beaten off, counted unannounced (the Arms quest asks for one).
+  if ((raidOn || fellAtBuilding) && !this.raiding()) {
     ++this.chronicle.raidsRepelled;
     this.raidKills = this.raidBounty = 0;
   }

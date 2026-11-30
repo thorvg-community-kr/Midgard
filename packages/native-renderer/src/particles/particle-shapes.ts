@@ -100,6 +100,23 @@ const puff = (v: number) => {
   }
   return one([smoothLoop(pts, [], 1.1)]);
 };
+/**
+ * A small kick of dust or earth, low on the ground: an uneven swell in its shade, and its lit top over it toward the
+ * light on the screen's left, as every two-tone form has it. One unit across from its middle.
+ */
+const kick = (v: number) => {
+  const swell = (rx: number, ry: number, cx: number, cy: number, salt: number) => {
+    const pts: number[] = [],
+      p1 = bake(v + salt, 1) * Math.PI * 2;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.4,
+        r = 1 + 0.16 * Math.sin(2 * a + p1);
+      pts.push(cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r * (Math.sin(a) > 0 ? 0.6 : 1));
+    }
+    return smoothLoop(pts, [], 1.1);
+  };
+  return one([swell(1, 0.52, 0, 0, 160)], [swell(0.62, 0.32, -0.22, -0.16, 161)]);
+};
 /** A loose leaf as the trees shed it: a face and its darker fold (`drawLeaf`), seven units long. */
 const fallenLeaf = () =>
   one(
@@ -168,25 +185,6 @@ const burst = (v: number): ParticleShape => {
   }
   return one([Float32Array.from(out)]);
 };
-/**
- * What a monster of the thought leaves on the ground: a low patch of ash with smooth uneven edges (a few long waves,
- * never points) and a smaller patch of rime lying on it off its middle. One unit across, pressed to the ground.
- */
-const ashMark = (v: number): ParticleShape => {
-  const patch = (rx: number, cx: number, cy: number, salt: number) => {
-    const pts: number[] = [],
-      corners = 7,
-      p1 = bake(v + salt, 1) * Math.PI * 2,
-      p2 = bake(v + salt, 2) * Math.PI * 2;
-    for (let i = 0; i < corners; i++) {
-      const a = (i / corners) * Math.PI * 2,
-        r = rx * (1 + 0.16 * Math.sin(2 * a + p1) + 0.09 * Math.sin(3 * a + p2));
-      pts.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.45);
-    }
-    return smoothLoop(pts);
-  };
-  return one([patch(1, 0, 0, 140)], [patch(0.42, 0.25 * (bake(v + 141, 3) - 0.5), -0.06, 142)]);
-};
 // ---- The resources' icons: one silhouette each in a 24-unit box about the origin, its lit face and its shade, the same
 // cubics drawn by the inventory (`resource-icons.ts`) and flown by the magnet (`resource-magnet.ts`). ----
 /** A polygon whose corners are rounded a little: low tension, no corner left sharp. */
@@ -230,8 +228,9 @@ const iconIngot = () =>
 const iconCoin = () => one([ellipse(8.5, 8.5)], [smoothLoop([-8.5, 0, 0, 8.5, 8.5, 0, 0, 5.8], [], 1)]);
 /** A crystal standing: its left face lit, its right face in shade. */
 const iconCrystal = () => one([soft([0, -10, 6.5, -2.5, 0, 10, -6.5, -2.5], 0.2)], [soft([0, -10, 6.5, -2.5, 0, 10], 0.2)]);
-/** A flat ring about the point it pops at: two tones, the outer lit (`resource-magnet.ts`). */
-const popRing = () => one([ellipse(1, 0.5), ellipse(0.78, 0.38, 0, 0, true)], [ellipse(0.78, 0.38), ellipse(0.66, 0.31, 0, 0, true)]);
+/** A mote of mana: a small rounded crystal, its lit face and the half away from the light in shade (`kill-mana.ts`). */
+const manaMote = () =>
+  one([smoothLoop([0, -1.3, 0.85, 0, 0, 1.3, -0.85, 0], [0, 2], 0.6)], [smoothLoop([0, -1.3, 0.85, 0, 0, 1.3, 0.15, 0], [0, 2], 0.6)]);
 type Cut = { ink: string; loops: number[][] };
 /** A shape cut from Codex's traced effect sheet, in sheet pixels, its cubics as traced. */
 function traced(name: keyof typeof shapes): ParticleShape {
@@ -267,12 +266,12 @@ export const particleShapes = {
   iconIngot: iconIngot(),
   iconCoin: iconCoin(),
   iconCrystal: iconCrystal(),
-  popRing: popRing(),
+  manaMote: manaMote(),
   fleck: fleck(),
   arrow: arrow(),
   teardrop: teardrop(),
   burst: varied(burst, 4),
-  ashMark: varied(ashMark, 4),
+  kick: varied(kick, 4),
   woodChipA: traced('woodChipA'),
   woodChipB: traced('woodChipB'),
   barkChipA: traced('barkChipA'),

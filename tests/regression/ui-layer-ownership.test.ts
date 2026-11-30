@@ -160,7 +160,7 @@ it('reuses animated camp receipt icons across changed clipped HUD layouts', asyn
   const town = {
     receipts: () => receipts,
     clock: () => clock,
-    camp: () => ({ kind: Structure.Camp }),
+    building: () => ({ kind: Structure.Storehouse }),
     // Spring: the stores show no winter outlook.
     calendar: () => ({ season: 0 }),
     stock: () => new Resources(100, 100, 100, 100, 100, 100),

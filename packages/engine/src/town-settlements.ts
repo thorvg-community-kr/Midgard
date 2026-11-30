@@ -1,4 +1,4 @@
-import { countsAsResident } from './odin-identity';
+import { countsAsResident, odinOf } from './odin-identity';
 // Translated from src/game/camp_economy.cpp.
 import { TownState } from './town-state';
 import { Building } from './town-models';
@@ -24,6 +24,7 @@ export function campById(this: TownState, id: number): Building | null {
   return b && isSeat(b.kind) ? b : null;
 }
 export function settlementAt(this: TownState, at: Point, faction = this.controlFaction): number {
+  if (faction === this.controlFaction && odinOf(this)) return -1;
   let result = -1,
     best = 3.4028234663852886e38;
   for (const b of this.placed)
@@ -37,6 +38,7 @@ export function settlementAt(this: TownState, at: Point, faction = this.controlF
   return result;
 }
 export function settlementOf(this: SettlementTown, item: Building | Person): number {
+  if (item.faction === this.controlFaction && odinOf(this)) return -1;
   if (item instanceof Building) {
     if (isSeat(item.kind)) return item.id;
     return this.camp(item.village)?.faction === item.faction ? item.village : settlementAt.call(this, item.center, item.faction);
@@ -51,24 +53,27 @@ export function settlementOf(this: SettlementTown, item: Building | Person): num
 const empty = new CampEconomy();
 empty.renown = 0;
 export function settlement(this: TownState, id: number): CampEconomy {
-  return id < 0 ? this.provisions : (this.villages.find((village) => village.camp === id) ?? empty);
+  if (id < 0) return this.provisions;
+  const village = this.villages.find(v => v.camp === id);
+  return odinOf(this) && (!village || village.faction === this.controlFaction) ? this.provisions : village ?? empty;
 }
 export function economy(this: TownState, id: number): CampEconomy {
   if (id < 0) return this.provisions;
   const village = this.villages.find((village) => village.camp === id);
+  if (odinOf(this) && (!village || village.faction === this.controlFaction)) return this.provisions;
   if (!village) throw new Error('Missing camp stockpile');
   return village;
 }
 export function reserves(this: SettlementTown, id: number): Resources {
   return this.economy(id).stock;
 }
-export function stock(this: SettlementTown, id = this.camp()?.id ?? -1): Resources {
+export function stock(this: SettlementTown, id = odinOf(this) ? -1 : this.camp()?.id ?? -1): Resources {
   return this.settlement(id).stock;
 }
-export function renown(this: SettlementTown, id = this.camp()?.id ?? -1): number {
+export function renown(this: SettlementTown, id = odinOf(this) ? -1 : this.camp()?.id ?? -1): number {
   return lround(this.settlement(id).renown);
 }
-export function ledger(this: SettlementTown, id = this.camp()?.id ?? -1): Ledger {
+export function ledger(this: SettlementTown, id = odinOf(this) ? -1 : this.camp()?.id ?? -1): Ledger {
   return this.settlement(id).yesterday;
 }
 export function changeRenown(this: SettlementTown, id: number, amount: number): void {
@@ -81,7 +86,7 @@ export function changeRenown(this: SettlementTown, id: number, amount: number): 
 }
 export function foundSettlement(this: SettlementTown, id: number): void {
   let village = new CampEconomy();
-  if (!this.villages.length) {
+  if (!this.villages.length && !odinOf(this)) {
     village = this.provisions;
     this.provisions = new CampEconomy();
   }
@@ -95,7 +100,7 @@ export function foundSettlement(this: SettlementTown, id: number): void {
 export function migrateSettlements(this: SettlementTown): void {
   this.villages = [];
   for (const b of this.placed) if (isSeat(b.kind)) this.foundSettlement(b.id);
-  for (const b of this.placed) b.village = settlementAt.call(this, b.center, b.faction);
+  for (const b of this.placed) b.village = isSeat(b.kind) ? b.id : settlementAt.call(this, b.center, b.faction);
   for (const road of this.network.roads())
     road.village = settlementAt.call(this, road.along(road.constructionStart), road.faction);
   for (const field of this.farmland) field.village = settlementAt.call(this, centroid(field.outline), field.faction);
@@ -113,7 +118,7 @@ export function credit(this: SettlementTown, gain: Resources, id: number): void 
 }
 export function recordReceipt(this: SettlementTown, receipt: CampReceipt): void {
   if (
-    !this.camp(receipt.camp) ||
+    !this.building(receipt.camp) ||
     (receipt.gain.empty() && receipt.renown <= 0 && receipt.residents <= 0 && receipt.guests <= 0)
   )
     return;
@@ -131,7 +136,7 @@ export function recordReceipt(this: SettlementTown, receipt: CampReceipt): void 
   this.nextReceipt = BigInt.asUintN(64, this.nextReceipt + 1n);
   this.deliveries.push(copy);
 }
-export function reward(this: SettlementTown, prize: Resources, id = this.camp()?.id ?? -1): void {
+export function reward(this: SettlementTown, prize: Resources, id = odinOf(this) ? -1 : this.camp()?.id ?? -1): void {
   this.credit(prize, id);
 }
 export function population(this: SettlementTown, id: number): number {

@@ -1,4 +1,5 @@
 import { beforeAll, afterAll, expect, it, vi } from 'vitest';
+import { buildWindow } from '../../apps/web/src/native/build-window';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
@@ -10,12 +11,11 @@ import { Building } from '../../packages/engine/src/town-models';
 import { Town } from '../../packages/engine/src/town';
 import { Calling, Role, Person, Race } from '../../packages/engine/src/person';
 import { point } from '../../packages/engine/src/geometry';
-import { GameAppState, DockView } from '../../apps/web/src/native/game-app-state';
+import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { koreanFont, locale } from '../../packages/localization/src';
 import {
   renderDockContent,
-  dismissBuildDrawer,
-  taskbar,
+  closeBuildMenu,
 } from '../../apps/web/src/native/game-context-dock';
 import {
   commandCard,
@@ -161,14 +161,14 @@ it.each([
     ui.dispose();
   }
 });
-it('opens the same inventory from the seat panel and from the dock: the seat\'s stores, a slot an icon and its count', () => {
+it('opens the same inventory from the store panel and from the dock: the shared stores, a slot an icon and its count', () => {
   const ui = fixture(390, 844);
   try {
-    const camp = new Building(20, Structure.Camp, point(16, 16), 0, 0);
+    const camp = new Building(20, Structure.Storehouse, point(16, 16), 0, 0);
     camp.progress = 1;
     ui.town.placed = [camp];
     ui.town.migrateSettlements();
-    Object.assign(ui.town.stock(camp.id), { wood: 7, stone: 0, bones: 2, gold: 0, food: 0, water: 0 });
+    Object.assign(ui.town.stock(), { wood: 7, stone: 0, bones: 2, gold: 0, food: 0, water: 0 });
     ui.app.touchMode = true;
     const shown = () => {
       ui.draw(() => inventoryWindow(ui.app, 390, 844));
@@ -177,12 +177,12 @@ it('opens the same inventory from the seat panel and from the dock: the seat\'s 
         counts: ui.labels.mock.calls.map(([, text]) => text).filter((text) => /^\d+$/.test(text)),
       };
     };
-    // The seat's panel: its Inventory button.
+    // The store's Inventory button.
     ui.app.selected = camp.id;
     const height = inspector.call(ui.app, new Rect(0, 0, 366, 0), false),
       panel = new Rect(12, 844 - 12 - height, 366, height);
     ui.draw(() => inspector.call(ui.app, panel));
-    const button = ui.controls.mock.calls.find(([id]) => id === 'seat/inventory')![1];
+    const button = ui.controls.mock.calls.find(([id]) => id === 'store/inventory')![1];
     ui.context.pointerDown(button.x + 10, button.y + 10);
     ui.context.pointerUp(button.x + 10, button.y + 10);
     expect([ui.app.inventoryOpen, ui.app.selected]).toEqual([true, -1]);
@@ -308,7 +308,7 @@ it.each([
           ),
         );
       ui.app.globalCard = 0;
-      ui.app.dismissBuildDrawer = dismissBuildDrawer.bind(ui.app);
+      ui.app.closeBuildMenu = closeBuildMenu.bind(ui.app);
       const draw = () =>
         ui.draw(() =>
           commandCard.call(ui.app, buildMenuBounds.call(ui.app, width, height), 1),
@@ -353,7 +353,7 @@ it.each([
   },
 );
 
-it('dismisses the build panel on an empty-world click without redundant close controls', () => {
+it('keeps the build menu, a window like the inventory, open on an empty-world click; its mark closes it', () => {
   const ui = fixture(390, 844);
   try {
     const app = Object.assign(ui.app, {
@@ -361,23 +361,24 @@ it('dismisses the build panel on an empty-world click without redundant close co
       cancelStroke: input.cancelStroke.bind(ui.app as any),
       sampleRoad: input.sampleRoad.bind(ui.app as any),
       press: input.press.bind(ui.app as any),
-      dismissBuildDrawer: dismissBuildDrawer.bind(ui.app),
+      closeBuildMenu: closeBuildMenu.bind(ui.app),
       renderDockContent: renderDockContent.bind(ui.app),
       commandCard: commandCard.bind(ui.app),
+      buildMenuBounds: buildMenuBounds.bind(ui.app),
     });
     app.renderer.pick = () => null;
     app.viewWidth = 390;
     app.viewHeight = 844;
-    app.dockProgress = 1;
-    app.dockBounds = app.dockTarget = new Rect(12, 480, 366, 352);
     app.globalCard = 0;
-    app.dockView = DockView.Build;
-    ui.draw(() => taskbar.call(app, 390, 844));
-    expect(ui.controls.mock.calls.map(([id]) => id)).not.toContain('dock-close');
+    ui.draw(() => buildWindow(app, 390, 844));
+    const ids = ui.controls.mock.calls.map(([id]) => id);
+    expect(ids).toContain('build-window');
+    expect(ids).toContain('panel-close');
     input.pointerDown.call(app as any, 100, 200, PointerButton.Primary);
     input.pointerUp.call(app as any, 100, 200, PointerButton.Primary);
+    expect(app.globalCard).toBe(0);
+    app.closeBuildMenu();
     expect(app.globalCard).toBe(-1);
-    expect(app.selected).toBe(-1);
   } finally {
     ui.app.dockContent?.dispose();
     ui.app.dockContent = null;

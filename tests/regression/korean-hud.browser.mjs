@@ -38,6 +38,8 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.on('pageerror', (error) => report.errors.push(error.stack ?? error.message));
+  // The guide's cards are off by default; this check looks at them.
+  await page.addInitScript(() => localStorage.setItem('midgard.guide', JSON.stringify({ focus: true, cards: true })));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/korean-probe`);
   await page.evaluate(async () => {
     const [
@@ -101,11 +103,9 @@ try {
       origin = town.map().camp();
     game.touchMode = false;
     site.discovered = true;
-    const camp = new Building(0, Structure.Camp, origin, 0, 0);
-    camp.village = 0;
+    const camp = new Building(0, Structure.Tent, origin, 0, 0);
     town.placed.push(camp);
     town.nextId = 1;
-    town.foundSettlement(0);
     town.editHour(10);
     town.scout(origin.x, origin.y, 18);
     // Odin stays; his people are already there, so the rite of the two trees is over.
@@ -193,7 +193,6 @@ try {
         game.selectTool(0);
         game.selected = -1;
         game.globalCard = -1;
-        game.drawerPinned = false;
       },
       fighters() {
         return town.folk.filter((p) => p.calling !== Calling.Settler && p.health > 0);
@@ -305,7 +304,7 @@ try {
   await page.evaluate(() => {
     const t = korean.town;
     // Stage the last stretch of the assault to capture the localized breach and guardian notices.
-    t.sieges[korean.gate] = { health: 36, summonAt: -1, reviveAt: -1, guardian: -1, village: t.camp().id };
+    t.sieges[korean.gate] = { health: 36, summonAt: -1, reviveAt: -1, guardian: -1, village: -1 };
   });
   await press('e');
   await page.evaluate(() => {

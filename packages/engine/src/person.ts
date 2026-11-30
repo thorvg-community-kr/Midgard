@@ -38,7 +38,7 @@ export class Monster {
   constructor(public id: number, public lair: number, public position: Point, public path: Point[] = []) {}
   giant(): boolean { return this.race === Race.Giant; }
 }
-export interface Hit { serial: bigint; from: Point; to: Point; damage: number; onPerson: boolean; ranged: boolean; at: number; person: number; attacker?: number; /** The creature struck, or -1 for a structure; absent on old hits. */ creature?: number; /** A blow for extra damage. */ crit?: boolean; /** Turned aside by a shield; `damage` is 0. */ blocked?: boolean; /** How the blow landed; absent means `StrikeKind.Single`. */ strike?: StrikeKind; /** False for enemies caught by a staff bolt beside its target; absent means true. */ primary?: boolean; }
+export interface Hit { serial: bigint; from: Point; to: Point; damage: number; onPerson: boolean; ranged: boolean; at: number; person: number; attacker?: number; /** The creature struck, or -1 for a structure; absent on old hits. */ creature?: number; /** A blow for extra damage. */ crit?: boolean; /** Turned aside by a shield; `damage` is 0. */ blocked?: boolean; /** How the blow landed; absent means `StrikeKind.Single`. */ strike?: StrikeKind; /** False for the other enemies one blow's area caught; absent means true. */ primary?: boolean; /** On the first: its area's size against the weapon's own, for the smear; absent means 1. */ spread?: number; }
 export interface Expedition { dungeon: number; members: number[]; /** Floor of the world beyond the gate the party will enter. */ floor: number; }
 export class Person {
   static readonly maximumLevel = 100;
@@ -181,7 +181,7 @@ export function experienceForLevel(level: number): number {
   return level >= Person.maximumLevel ? 0 : 40 + 30 * n + 3 * n * n;
 }
 /**
- * Odin's experience curve. The camp and first road can fill what remains of the first two levels.
+ * Odin's experience curve. Each first construction in the founding sequence fills the remaining experience.
  */
 export function odinExperienceForLevel(level: number): number {
   const n = level - 1;

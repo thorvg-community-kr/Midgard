@@ -42,15 +42,15 @@ function moat(town: Town, x: number, y: number): void {
 }
 
 describe('placing a building', () => {
-  it.each([true, false])('founds distant camps regardless of dungeon discovery (discovered = %s)', (discovered) => {
+  it.each([true, false])('allows distant and neighbouring tents regardless of dungeon discovery (discovered = %s)', (discovered) => {
     const town = unsettledTown();
     town.map().sites[0].discovered = discovered;
     for (const center of [point(2, 2), point(38, 38)]) {
-      const { spot, check } = town.buildingSite(Structure.Camp, center, 0);
+      const { spot, check } = town.buildingSite(Structure.Tent, center, 0);
       expect(check.ok, check.reason).toBe(true);
-      expect(town.place(Structure.Camp, spot.center, spot.angle)).toBe(true);
+      expect(town.place(Structure.Tent, spot.center, spot.angle)).toBe(true);
     }
-    expect(town.canPlace(Structure.Camp, point(4, 4), 0).reason).toBe('Camps must stand far apart');
+    expect(town.canPlace(Structure.Tent, point(4, 4), 0).ok).toBe(true);
   });
   it('founds a camp next to a dungeon while keeping the entrance clear', () => {
     const town = unsettledTown();

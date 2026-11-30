@@ -5,7 +5,9 @@ import { stepBand } from './odin-band';
 import { PeopleTown } from './town-people';
 import { Person, Activity, Race, TreeWorkKind } from './person';
 import { landOnDungeon, targetedDungeon } from './dungeon-siege';
-import { landShots, looseShot, stepSwing, withinBlow, type Swing } from './swing';
+import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
+import { playerWalks } from './odin-band-state';
+import { aimAt, areaBlows, areaRules, blowArea, nearestCatchable } from './blow-area';
 import { reachOf } from './town-monsters';
 import { Structure, Product, Resources } from './building-catalog';
 import { Point, add, distance, lerp, scale } from './geometry';
@@ -15,10 +17,11 @@ import { f32 as f, clamp } from './numeric';
 import * as mining from './mining';
 import { canHarvest, harvestAmount, harvestProduct } from './harvest-material';
 import { collectSeconds, hammerContact, harvestTiming, harvestDuration, harvestSwingPeriod, miningStageAtContact, roadCrewStep, workImpactBetween } from './work-timing';
-import { activeWorkStroke, beginConstructionStroke, beginHarvestStroke, landConstructionStroke, usesWorkStrokes, workBuilding, workRoad } from './work-stroke';
+import { activeWorkStroke, cutWorkStroke, beginConstructionStroke, beginHarvestStroke, landConstructionStroke, usesWorkStrokes, workBuilding, workRoad } from './work-stroke';
 import { animalSpec } from './wildlife';
 import { unitsMoved } from './nearby-units';
 import { stepDefence } from './settlement-defence';
+import { stepHomeLeash, tidyHomeLeash } from './home-leash';
 import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront, roadLayReach, roadWorkHeading } from './person-navigation';
 import { emptyHanded } from './construction-work';
 import type { Town } from './town';
@@ -78,16 +81,29 @@ export function dangerNear(town: TickTown, p: Person): boolean {
 }
 /** A measuring script may listen for the laps of a tick; nothing in the game does. */
 export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null };
-/** A swing's contact: the blow lands, or a shot is loosed, only on a target still within reach; else it misses. */
+/**
+ * A swing's contact: the blow lands, or a shot is loosed, on its target if it is still within reach. Odin's and a
+ * tree child's is never wasted while another enemy stands within reach: a blade then strikes the nearest, a bow or a
+ * staff the one its area catches most of (`blow-area.ts`). Else it misses.
+ */
 export function landSwing(town: Town, p: Person, swing: Swing): boolean {
   if (swing.ally !== undefined) return landHeal(town, p, town.person(swing.ally));
   if (swing.gate >= 0) return landOnDungeon(town, p, swing.gate);
-  const foe = town.creatureTarget(swing.foe);
-  if (!withinBlow(p, foe, reachOf(p))) return false;
+  const reach = reachOf(p),
+    target = town.creatureTarget(swing.foe);
+  let foe = withinBlow(p, target, reach) ? target : null;
+  if (!foe && areaBlows(p)) {
+    const other = nearestCatchable(town, p.position, reach + swingRules.margin);
+    foe = other && swing.ranged ? aimAt(town, p, other, reach + swingRules.margin) : other;
+  }
+  if (!foe) return false;
   if (swing.ranged) looseShot(town, p, foe);
   else town.strike(p, foe);
   return true;
 }
+/** A shot whose mark fell in flight lands where it was going, on the enemy nearest that spot within its catch. */
+export const landWhereGoing = (town: Town) => (shot: Shot) =>
+  areaBlows(shot.shooter) ? nearestCatchable(town, shot.to, blowArea(town, shot.shooter).reach + areaRules.catch) : null;
 const landing = (town: TickTown) => (p: Person, swing: Swing) => landSwing(town as unknown as Town, p, swing);
 export function tick(this: TickTown, dt: number): void {
   tickProbe.lap?.('start');
@@ -106,9 +122,9 @@ export function tick(this: TickTown, dt: number): void {
   tickProbe.lap?.('monsters and upkeep');
   tidyLoads(this);
   tidyModes(this as Town);
+  tidyHomeLeash(this as Town);
   stepBand(this as Town);
   tickProbe.lap?.('band');
-  const seat = this.camp()?.id ?? -1;
   // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
   const abroad: Point[] = [];
   for (const m of this.beasts) if (m.health > 0 && !m.insideLair) abroad.push(m.position);
@@ -117,14 +133,19 @@ export function tick(this: TickTown, dt: number): void {
     for (const foe of abroad) if (Math.abs(foe.x - at.x) <= 10 && Math.abs(foe.y - at.y) <= 10) return true;
     return false;
   };
-  landShots(this as unknown as Town);
+  landShots(this as unknown as Town, landWhereGoing(this as unknown as Town));
   const land = landing(this);
   for (let i = 0; i < this.folk.length; ++i) {
     const p = this.folk[i];
     p.campfireRest = -1;
     if (p.faction !== this.controlFaction) continue;
     const odin = isOdin(p);
-    // A swing plays to its end: nothing moves, turns or acts the unit meanwhile, the player's walk included.
+    // A swing or a work stroke plays to its end: nothing moves, turns or acts the unit meanwhile. Only the player's walk
+    // cuts Odin's.
+    if (odin && (p.swing || p.workStroke) && playerWalks(this, p)) {
+      cutSwing(this, p);
+      cutWorkStroke(p, this.time);
+    }
     if (p.swing && stepSwing(this as unknown as Town, p, land)) continue;
     if (p.workStroke) {
       if (p.health > 0 && p.downedAt < 0 && !p.inside) {
@@ -157,8 +178,6 @@ export function tick(this: TickTown, dt: number): void {
       }
     }
     const sprout = p.race === Race.TreeBorn;
-    // Every tree child belongs to the seat, wherever it stands.
-    if (sprout && p.village !== seat) p.village = seat;
     // Nobody has needs; only Odin, who walks where he likes, minds the lava.
     if (odin && !p.inside && p.health > 0 && this.world.cell(p.position)?.terrain === Terrain.Lava && !equippedItem(p, 'feet')?.lavaProof) {
       p.health = f(p.health - dt * lavaHealthPerSecond);
@@ -175,6 +194,11 @@ export function tick(this: TickTown, dt: number): void {
       continue;
     }
     if (tryHealing(this, p)) continue;
+    // Out past the green round its home, a tree child at the base breaks off and comes back (`home-leash.ts`).
+    if (sprout && stepHomeLeash(this as Town, p)) {
+      if (p.moving()) this.walk(p, dt);
+      continue;
+    }
     // With no foe near, a tree child at work need not look for one.
     if (
       !sprout || p.activity === Activity.Fighting || p.task === Activity.Fighting || p.hunting ||

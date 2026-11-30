@@ -142,7 +142,7 @@ function blowSounds(app: CombatSoundApp, now: number): void {
   for (const hit of app.town.hits()) {
     if (hit.serial < state.heardBlow) continue;
     state.heardBlow = hit.serial + 1n;
-    // A splashing staff bolt is heard once at its primary impact.
+    // A blow whose area caught several is heard once, at its first.
     if (hit.primary !== false && app.renderer.visible(hit.to)) fresh.push(hit);
   }
   fresh.sort((a, b) => blowWeight(app, b) - blowWeight(app, a));

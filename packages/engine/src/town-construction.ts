@@ -1,5 +1,5 @@
-import { finishedCamp, finishedRoad } from './level-up';
-import { isOdin } from './odin-identity';
+import { finishedBuilding, finishedRoad } from './level-up';
+import { isOdin, odinOf } from './odin-identity';
 // Native town.cpp placement, construction, staffing and land rules. No tutorial policy is added here.
 import { levelVariant, topLevel } from './craft-stations';
 import { livestockRecipe } from './pasture-geometry';
@@ -329,12 +329,7 @@ export function canPlace(this: ConstructionTown, kind: Structure, center: Point,
   if (!spec.buildable) return refuse(check, 'Grows from an earlier stage');
   if (this.population(village) < spec.requiredPopulation)
     return refuse(check, 'Needs ' + spec.requiredPopulation + ' people in this village');
-  const founding = kind === Structure.Camp;
-  if (!founding && !this.camp()) return refuse(check, 'Found the camp first');
-  if (founding)
-    for (const other of this.placed)
-      if (isSeat(other.kind) && distance(center, other.center) < 50)
-        return refuse(check, 'Camps must stand far apart');
+  if (isSeat(kind) && odinOf(this)) return refuse(check, 'Choose a building');
   if (kind === Structure.Torch) {
     let onRoad = false;
     for (const segment of this.network.builtSegments())
@@ -366,9 +361,9 @@ export function canPlace(this: ConstructionTown, kind: Structure, center: Point,
   if (kind === Structure.Quarry && !this.nearbyTiles(center, f32(3.5), (t) => isStone(t.terrain)))
     return refuse(check, 'Needs rocky ground close by');
   // Builders work from the doorway, so a plot nobody can walk to would stand unbuilt for good.
-  const seat = founding ? null : this.camp(village);
+  const origin = odinOf(this)?.position ?? this.camp(village)?.door();
   const door = new Building(-1, kind, center, angle, placementVariant(this.world, kind, center)).door();
-  if (seat && this.grid.costs.length && !doorReached(this.grid, seat.door(), door))
+  if (origin && this.grid.costs.length && distance(origin, door) > 0.05 && !doorReached(this.grid, origin, door))
     return refuse(check, 'Builders cannot reach its door');
   // A route can still cross a foundation whose walls have yet to enter the walking grid.
   if (this.placed.some(other => other.kind !== Structure.Torch && blocksDoor(other.footprint(), door, kind)))
@@ -390,15 +385,7 @@ export function place(this: ConstructionTown, kind: Structure, center: Point, an
   this.placed.push(item);
   coverDeposits(this.world, item.footprint());
   if (kind === Structure.Camp) {
-    const first = !this.villages.some(v => v.faction === this.controlFaction);
     this.foundSettlement(item.id);
-    if (first) {
-      const residents = this.folk.filter(p => canControl(p, this.controlFaction))
-        // Residents lay the roads: the shovel is Odin's only while he is alone.
-        .sort((a, b) => Number(isOdin(a)) - Number(isOdin(b)) || distance(a.position, center) - distance(b.position, center) || a.id - b.id);
-      // The tree children dig with their own shovels; the camp's own shovel stays in Odin's pack.
-      if (!residents.some(roadShovel)) residents.filter(isOdin).some(p => addInventory(p, 'camp-shovel'));
-    }
   }
   this.reserveConstructionMaterials(Activity.Building, item.id);
   this.reveal(center.x, center.y, f32(7 + spec.size));
@@ -407,11 +394,11 @@ export function place(this: ConstructionTown, kind: Structure, center: Point, an
 }
 export function completeConstruction(this: ConstructionTown): void {
   for (const item of this.placed) {
-    const newCamp = item.kind === Structure.Camp && !item.built();
+    const newlyBuilt = !item.built();
     for (const product of constructionProducts)
       item.materials.delivered.add(resourceBundle(product, item.materials.missing(product)));
     item.progress = 1;
-    if (newCamp) finishedCamp(this, item);
+    if (newlyBuilt) finishedBuilding(this, item);
   }
   for (const road of this.network.list) {
     for (const product of constructionProducts)
@@ -434,7 +421,6 @@ export function completeConstruction(this: ConstructionTown): void {
 }
 export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number): Check {
   const check = new Check();
-  if (!this.camp()) return refuse(check, 'Found the camp first');
   if (path.length < 2) return refuse(check, 'Hold and draw a road');
   const total = pathLength(path);
   if (total < f32(0.5)) return refuse(check, 'Too short');
@@ -480,7 +466,7 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
         connected ||
         this.network.distance(end, ignore).distance <= TownState.joinReach ||
         this.buildingAt(end) >= 0 ||
-        this.placed.some((b) => isSeat(b.kind) && distance(end, b.center) <= f32(1.3));
+        this.placed.some((b) => b.faction === this.controlFaction && b.footprint().contains(end, TownState.joinReach));
     for (const p of line)
       connected = connected || this.network.distance(p, ignore).distance < TownState.roadHalfWidth;
   }
@@ -494,9 +480,9 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
     check.cost.wood = Math.max(0, check.cost.wood - old.materials.required.wood);
     check.cost.stone = Math.max(0, check.cost.stone - old.materials.required.stone);
   }
-  const village = this.roadSettlement(path, ignore);
-  if (village < 0) return refuse(check, 'Must connect to a camp or its roads');
-  if (this.camp(village)?.faction !== this.controlFaction) return refuse(check, 'This road belongs to a neutral settlement');
+  const probe = new Road(ignore, path, line);
+  probe.faction = this.controlFaction;
+  if (!this.connectRoad(probe)) return refuse(check, 'Join a building or an existing road');
   const duplicate = flatten(path, f32(0.2));
   if (duplicate.length && duplicate.every((p) => this.network.distance(p, ignore).distance <= f32(0.12)))
     return refuse(check, 'Road already exists');
@@ -510,10 +496,8 @@ export function buildRoad(this: ConstructionTown, path: RoadPath): boolean {
   this.unfounded = false;
   const check = this.canBuildRoad(path);
   if (!check.ok) return false;
-  const village = this.roadSettlement(path);
   const id = this.network.add(path),
     road = this.network.road(id)!;
-  road.village = village;
   road.faction = this.controlFaction;
   road.materials.required = check.cost;
   if (!this.connectRoad(road)) {

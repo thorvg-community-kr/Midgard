@@ -1,3 +1,4 @@
+import { isStore } from './building-catalog';
 import { nativeSort } from './native-sort';
 // Literal construction_work.cpp supply additions; geometry clearing remains in resource-harvesting.ts.
 import { ownStand } from './odin-on-his-own';
@@ -18,7 +19,8 @@ import { canHarvest } from './harvest-material';
 import { belongsToFaction, sameFaction } from './faction';
 import { deferAutomaticConstruction } from './automatic-work';
 import { isTreeBorn } from './sprout-rules';
-import { isOdin } from './odin-identity';
+import { siteRingSpot } from './site-ring';
+import { isOdin, odinOf } from './odin-identity';
 import { drawReach, fromPool, notePoolMove, odinAtHand, odinNearer, poolAmount } from './odin-pouch';
 import {
   drawFromPack,
@@ -179,7 +181,7 @@ export function constructionPoint(this: Town, work: Activity, id: number): Point
 export function constructionSupplyCamp(this: Town, workOrId: number, target?: number): number {
   const work = target === undefined ? Activity.Building : workOrId,
     id = target ?? workOrId;
-  if (!ownConstruction(this, work, id)) return -1;
+  if (!ownConstruction(this, work, id) || odinOf(this)) return -1;
   if (work === Activity.Roadwork) {
     const road = this.network.road(id),
       seat = road ? this.camp(road.village) : null;
@@ -245,8 +247,10 @@ export function prepareConstruction(this: Town, p: Person, work: Activity, id: n
   // Odin on his own puts what he brings into a site within his reach from where he stands.
   const site = work === Activity.Building ? this.building(id) : null,
     stand = site && isOdin(p) ? ownStand(this, p, 'build', gapTo(site, p.position)) : null;
+  // A tree child brings what it fetched to its own place round the site, never to the door the whole crew shares.
+  const own = site && !site.built() && isTreeBorn(p) && p.task === Activity.Building ? siteRingSpot(this, p, site) : null;
   const go = (activity: Activity, target: number, where: Point): boolean => {
-    if (!this.walkTo(p, (activity === Activity.DeliveringMaterials && stand) || where)) return false;
+    if (!this.walkTo(p, (activity === Activity.DeliveringMaterials && (stand ?? own)) || where)) return false;
     p.activity = activity;
     p.target = target;
     p.until = this.time;
@@ -407,7 +411,7 @@ function supplyConstruction(
     p.giver = -1;
   }
   const sources = town.placed.filter(
-    (b) => isSeat(b.kind) && b.built() && sameFaction(b, p) && resourceAmount(town.stock(b.id), wanted) > 0,
+    (b) => (isStore(b.kind) || (!odinOf(town) && isSeat(b.kind))) && b.built() && b.health > 0 && sameFaction(b, p) && resourceAmount(town.stock(b.id), wanted) > 0,
   );
   nativeSort(sources, (a, b) => distance(p.position, a.center) < distance(p.position, b.center));
   // The stores hold it: from the nearer of Odin and a store. Odin nearer, it is fetched from him before anything is
@@ -504,7 +508,7 @@ export function siteHasWork(town: Town, work: Activity, id: number): boolean {
   });
 }
 /**
- * True when what a site lacks can be had now without gathering: work on what was delivered, a seat's stores, or the
+ * True when what a site lacks can be had now without gathering: work on what was delivered, the stores, or the
  * pack of someone near who is not bringing it already.
  */
 export function siteStocked(town: Town, work: Activity, id: number): boolean {
@@ -517,8 +521,9 @@ export function siteStocked(town: Town, work: Activity, id: number): boolean {
       road = work === Activity.Roadwork;
     for (const product of constructionProducts) {
       if (left.materials.missing(product) <= 0) continue;
+      if (odinAtHand(town) && poolAmount(town, product) > 0) return true;
       for (const b of town.placed)
-        if (isSeat(b.kind) && b.built() && sameFaction(b, owner) && resourceAmount(town.stock(b.id), product) > 0) return true;
+        if ((isStore(b.kind) || (!odinOf(town) && isSeat(b.kind))) && b.built() && sameFaction(b, owner) && resourceAmount(town.stock(b.id), product) > 0) return true;
       for (const other of town.folk)
         if (
           other.health > 0 &&
@@ -601,7 +606,7 @@ export function fetchConstructionMaterials(this: Town, p: Person): void {
   if (source && source.surplus(p.carriedProduct) > 0) {
     count = Math.min(load, wanted, source.surplus(p.carriedProduct));
     source.delivered.subtract(resourceBundle(p.carriedProduct, count));
-  } else if (this.camp(p.target)) {
+  } else if (this.placed.some(b => b.id === p.target && b.built() && b.health > 0 && sameFaction(b, p) && (isStore(b.kind) || (!odinOf(this) && isSeat(b.kind))))) {
     count = Math.min(load, wanted, resourceAmount(this.stock(p.target), p.carriedProduct));
     this.reserves(p.target).subtract(resourceBundle(p.carriedProduct, count));
   }

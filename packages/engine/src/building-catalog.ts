@@ -170,11 +170,12 @@ export const isSeat = (kind: Structure): boolean =>
   kind === Structure.Keep ||
   kind === Structure.Castle;
 export const isHome = (kind: Structure): boolean =>
-  isSeat(kind) ||
   kind === Structure.Tent ||
   kind === Structure.Cottage ||
   kind === Structure.Townhouse ||
   kind === Structure.Manor;
+export const isStore = (kind: Structure): boolean =>
+  kind === Structure.Storehouse || kind === Structure.WoodStore || kind === Structure.StoneStore;
 export const isMarket = (kind: Structure): boolean =>
   kind === Structure.MarketStalls || kind === Structure.MarketHall || kind === Structure.Bazaar;
 export const isLodging = (kind: Structure): boolean =>

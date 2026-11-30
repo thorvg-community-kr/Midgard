@@ -1,3 +1,4 @@
+import { Building } from '../../packages/engine/src/town-models';
 // Odin's level choices, the kinds of tree child he gives life to, and the mana Give life costs.
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
@@ -9,12 +10,12 @@ import { distance, point } from '../../packages/engine/src/geometry';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { lastManaChange, manaMost, odinMana, spendGiveLife } from '../../packages/engine/src/odin-mana';
 import { resetOdinDials, setOdinDials } from '../../packages/engine/src/odin-dials';
-import { choosePerk, pendingPerks, perkOffer, perksOf, swapPerk, takeOffered, unitStatsFor } from '../../packages/engine/src/odin-perks';
+import { choosePerk, pendingPerks, perkOffer, swapPerk, takeOffered, unitStatsFor } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Calling, Monster } from '../../packages/engine/src/person';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { TreeSpecies, isSprout, makeSprout, sproutsPerTree } from '../../packages/engine/src/sprouts';
-import type { Town } from '../../packages/engine/src/town';
+import { Town } from '../../packages/engine/src/town';
 import { toggleType, unitTypes } from '../../packages/engine/src/unit-types';
 import { treePosition } from '../../packages/engine/src/world-map';
 
@@ -100,80 +101,89 @@ describe('the kinds of tree child', () => {
 
 describe('a level gained', () => {
   const ids = (town: Town) => perkOffer(town)?.cards.map(card => card.id);
-  it('offers only Roads, then the three founding choices even when combat earns both levels before camp', () => {
+  it('keeps the founding offers in order when combat earns them before the first tent', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
-    town.rewardExperience(odin, 25);
-    expect(odin.level).toBe(3);
-    expect(ids(town)).toEqual(['set:roads']);
+    town.rewardExperience(odin, 250);
+    expect(ids(town)).toEqual(['set:campfire']);
     expect(swapPerk(town, 0)).toBe(false);
     expect(takeOffered(town, 0)).toBe(true);
     const loaded = loadSavedTown(encodeTown(town));
+    expect(ids(loaded)).toEqual(['set:roads']);
+    takeOffered(loaded, 0);
     expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'mana:flow']);
-    expect(swapPerk(loaded, 1)).toBe(false);
-    expect(takeOffered(loaded, 0)).toBe(true);
-    expect(pendingPerks(loaded)).toBe(0);
-  });
-  it('pays the missing experience at completion and never pays again on load or another road', () => {
-    const town = newOdinTown(5), odin = odinOf(town)!;
-    town.rewardExperience(odin, 3);
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
-    expect([odin.level, odin.experience]).toEqual([1, 3]);
-    town.completeConstruction();
-    expect([odin.level, odin.experience]).toEqual([2, 0]);
-    takeOffered(town, 0);
-    const door = town.camp()!.door();
-    const path = [sharpAnchor(door), sharpAnchor(point(door.x + 4, door.y))];
-    town.roads().add(path, 0.3);
-    const loaded = loadSavedTown(encodeTown(town)), player = odinOf(loaded)!;
-    expect([player.level, player.experience, ids(loaded)]).toEqual([2, 0, undefined]);
-    loaded.completeConstruction();
-    expect([player.level, player.experience, ids(loaded)]).toEqual([3, 0, ['set:yards', 'life:more', 'mana:flow']]);
     takeOffered(loaded, 2);
-    loaded.rewardExperience(player, 4);
-    loaded.roads().add(path, 0);
-    loaded.completeConstruction();
-    const saved = odinOf(loadSavedTown(encodeTown(loaded)))!;
-    expect([saved.level, saved.experience]).toEqual([3, 4]);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    takeOffered(loaded, 1);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    expect(swapPerk(loaded, 0)).toBe(false);
+    takeOffered(loaded, 0);
+    expect(ids(loaded)).toEqual(['set:stores']);
   });
-  it('still awards both construction levels when Odin learned Roads in a fight, even across a reload', () => {
+  it('gives one level for each first completion and deals the fifth offer by seed', () => {
+    let town = newOdinTown(5);
+    const at = town.map().camp();
+    const build = (kind: Structure, dx: number) => {
+      const b = new Building(town.nextId++, kind, point(at.x + dx, at.y), 0, 0);
+      b.progress = 0.5;
+      town.placed.push(b);
+      town.completeConstruction();
+    };
+    town.rewardExperience(odinOf(town)!, 3);
+    build(Structure.Tent, 0);
+    expect([odinOf(town)!.level, odinOf(town)!.experience, ids(town)]).toEqual([2, 0, ['set:campfire']]);
+    takeOffered(town, 0);
+    build(Structure.Campfire, 2);
+    expect(ids(town)).toEqual(['set:roads']);
+    takeOffered(town, 0);
+    const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
+    const road = town.roads().add(path, 0.4);
+    town.completeConstruction();
+    expect(ids(town)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    takeOffered(town, 0);
+    build(Structure.Quarry, 5);
+    expect(ids(town)).toEqual(['set:stores']);
+    takeOffered(town, 0);
+    build(Structure.WoodStore, 8);
+    expect([odinOf(town)!.level, ids(town)]).toEqual([6, ['type:mage', 'set:homes', 'type:breaker']]);
+    expect(swapPerk(town, 2)).toBe(true);
+    town = loadSavedTown(encodeTown(town));
+    expect(swapPerk(town, 1)).toBe(false);
+    takeOffered(town, 0);
+    town.roads().remove(road);
+    town.roads().add(path, 0.5);
+    build(Structure.Tent, 11);
+    build(Structure.Campfire, 13);
+    build(Structure.Lumberyard, 15);
+    build(Structure.Storehouse, 18);
+    expect([odinOf(town)!.level, pendingPerks(town)]).toEqual([6, 0]);
+    town.rewardExperience(odinOf(town)!, odinOf(town)!.experienceToNextLevel());
+    expect(ids(town)![1]).toBe('set:homes');
+  });
+  it('still gives a construction level after Odin chose its card in combat', () => {
     const town = newOdinTown(11), odin = odinOf(town)!;
     town.rewardExperience(odin, 8);
     takeOffered(town, 0);
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+    expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
-    expect([odin.level, ids(town)]).toEqual([3, ['set:yards', 'life:more', 'mana:flow']]);
-    takeOffered(town, 2);
-    const door = town.camp()!.door();
-    const path = [sharpAnchor(door), sharpAnchor(point(door.x + 4, door.y))];
-    const road = town.roads().add(path, 0.3);
-    town.completeConstruction();
-    expect([odin.level, perkOffer(town)?.fixed]).toEqual([4, false]);
-    town.roads().remove(road);
-    const loaded = loadSavedTown(encodeTown(town));
-    loaded.roads().add(path, 0.3);
-    loaded.completeConstruction();
-    expect(odinOf(loaded)!.level).toBe(4);
+    expect([odin.level, ids(town)]).toEqual([3, ['set:roads']]);
   });
-  it('draws the third offer by seed, keeps Homes until chosen, and saves a single swap', () => {
-    const draw = (seed: number) => {
-      const town = newOdinTown(seed);
-      odinOf(town)!.level = 5;
-      takeOffered(town, 0);
-      takeOffered(town, 0);
-      return town;
-    };
-    const town = draw(5);
-    expect(ids(town)).toEqual(['type:archer', 'set:homes', 'odin:blow']);
-    expect(ids(draw(11))).not.toEqual(ids(town));
-    expect(swapPerk(town, 2)).toBe(true);
-    expect(swapPerk(town, 1)).toBe(false);
+  it('loads old camp and ringfort stock into the same pouch and keeps it through clearing and reloading', () => {
+    const old = new Town(5), at = old.map().camp();
+    for (const [index, kind] of [Structure.Camp, Structure.Palisade].entries()) {
+      const fort = new Building(old.nextId++, kind, point(at.x + index * 8, at.y), 0, 0);
+      fort.village = fort.id;
+      old.placed.push(fort);
+      old.foundSettlement(fort.id);
+      old.villages[index].stock.wood = index ? 80 : 60;
+    }
+    old.provisions.stock.wood = 7;
+    const town = loadSavedTown(encodeTown(old));
+    expect(town.placed.map(b => b.kind)).toEqual([Structure.Camp, Structure.Palisade]);
+    expect([town.stock().wood, town.capacity().wood]).toEqual([147, 120]);
+    expect(town.villages.map(v => v.stock.wood)).toEqual([0, 0]);
+    town.raze(town.placed[0].id);
     const loaded = loadSavedTown(encodeTown(town));
-    expect(ids(loaded)).toEqual(ids(town));
-    expect(ids(loaded)![2]).not.toBe('odin:blow');
-    expect(swapPerk(loaded, 0)).toBe(false);
-    expect(takeOffered(loaded, 0)).toBe(true);
-    expect(perksOf(loaded)).toEqual(['set:roads', 'set:yards', 'type:archer']);
-    expect(ids(loaded)![1]).toBe('set:homes');
+    expect([loaded.stock().wood, loaded.capacity().wood]).toEqual([147, 120]);
   });
   it('keeps starting tools from an older save with a choice or an existing road', () => {
     for (const hadRoad of [false, true]) {
@@ -184,7 +194,7 @@ describe('a level gained', () => {
         town.roads().add([sharpAnchor(at), sharpAnchor(point(at.x + 4, at.y))], 0.25);
       } else town.told.push('perk:mana:flow');
       const loaded = loadSavedTown(encodeTown(town));
-      expect(buildingSets.filter(set => setOpen(loaded, set)).map(set => set.id)).toEqual(['roads', 'yards']);
+      expect(buildingSets.filter(set => setOpen(loaded, set)).map(set => set.id)).toEqual(['campfire', 'roads', 'yards']);
       expect(perkOffer(loaded)?.fixed).toBe(false);
       expect(ids(loaded)![1]).toBe('set:homes');
     }

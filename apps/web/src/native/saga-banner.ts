@@ -4,7 +4,7 @@ import { Saga, sagaState, sealProgress } from '../../../../packages/engine/src/g
 import { windowBackdrop } from './hud-window';
 import type { GameHudApp } from './game-hud-contract';
 
-/** Victory and defeat end the saga but never lock the player out of the world. */
+/** Purifying every hostile place completes the saga and lets the player return to the world. */
 export function sagaBanner(this: GameHudApp, width: number, height: number): void {
   const state = sagaState(this.town);
   if (state === Saga.Playing) {
@@ -14,17 +14,16 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
   if (this.sagaDismissed) return;
   const c = this.context,
     t = this.theme,
-    won = state === Saga.Victory,
     w = Math.min(440, f32(width - 24)),
     bounds = new Rect((width - w) / 2, (height - 148) / 2, w, 148),
     seals = sealProgress(this.town);
   const close = () => { this.sagaDismissed = true; };
   windowBackdrop(c, new Rect(0, 0, width, height), bounds, 'saga-banner', 'saga-continue', close);
-  board(c, bounds, { trim: won ? t.success : t.danger, trimWidth: 2 });
+  board(c, bounds, { trim: t.success, trimWidth: 2 });
   c.text(
     new Rect(bounds.x, f32(bounds.y + 18), w, 28),
-    won ? 'Every dungeon is purified. Midgard is whole.' : 'The settlement has fallen',
-    won ? t.success : t.danger,
+    'Every dungeon is purified. Midgard is whole.',
+    t.success,
     20,
     true,
     Align.Center,
@@ -35,7 +34,7 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
     c,
     'saga-continue',
     new Rect(f32(bounds.x + f32(w / 2) - 80), f32(bounds.y + 90), 160, this.touchMode ? 44 : 34),
-    won ? 'Keep playing' : 'Keep watching',
+    'Keep playing',
     close,
     ButtonStyle.Primary,
   );

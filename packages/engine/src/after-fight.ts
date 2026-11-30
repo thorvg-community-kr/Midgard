@@ -2,7 +2,7 @@
 // fall into Idle... Let's do it like this: enemy > when HP is low, a place to recover (its own home or a campfire) > the
 // work it did before > go to the seat > resources around.", then "Units should act based on their own home." So: the
 // enemy (the fight's own, `settlement-defence.ts`, `fight`), recovering at its own home or a campfire, the work it did
-// before, back to its own home (`own-home.ts`; the seat for one with none), then the work round it. For units at the
+// before, back to its own home (`own-home.ts`; a campfire for one with none), then the work round it. For units at the
 // base only: followers keep the band's rules. Nothing here is saved.
 import { Structure } from './building-catalog';
 import { claimOf, releaseClaim } from './ground-loads';
@@ -10,11 +10,11 @@ import { gleanJob } from './behaviour-jobs';
 import { siteHasWork } from './construction-work';
 import { clearAutomaticConstruction, registerAutomaticConstruction, startAutomaticConstruction } from './automatic-work';
 import { digsRoads } from './equipment';
-import { foundingSeat } from './gate-progression';
 import { add, distance, point, rotated, type Point } from './geometry';
 import { Activity, type Person } from './person';
 import { isSprout } from './sprouts';
-import { homeRules, isHome, ownHome, standingBuilding as standing } from './own-home';
+import { reachFor } from './home-leash';
+import { homeRules, isHome, ownHome, refuge, standingBuilding as standing } from './own-home';
 import type { Building } from './town-models';
 import type { Town } from './town';
 import type { TownState } from './town-state';
@@ -42,9 +42,9 @@ interface Kept {
   load: number;
 }
 interface After {
-  /** The work to go back to; null when there is none and it goes to the seat. */
+  /** The work to go back to; null when there is none and it returns home. */
   kept: Kept | null;
-  /** Walking back to its home (or the seat). */
+  /** Walking back to its home or a campfire. */
   home: boolean;
 }
 interface Rest {
@@ -91,17 +91,7 @@ export const recovering = (town: TownState, p: Person): boolean => !!states.get(
 
 /** Its own home, else the nearest campfire, else the nearest home; null with neither standing. */
 function placeToRecover(town: Town, p: Person): Building | null {
-  const own = ownHome(town, p);
-  if (own) return own;
-  let fire: Building | null = null,
-    home: Building | null = null;
-  for (const b of town.placed) {
-    if (!standing(town, b)) continue;
-    if (b.kind === Structure.Campfire) {
-      if (!fire || distance(b.center, p.position) < distance(fire.center, p.position)) fire = b;
-    } else if (isHome(b) && (!home || distance(b.center, p.position) < distance(home.center, p.position))) home = b;
-  }
-  return fire ?? home;
+  return ownHome(town, p) ?? refuge(town, p.position);
 }
 /** Where it rests: round a campfire, or beside a home's door, each unit at its own angle so they do not heap. */
 function restingSpot(town: Town, place: Building, p: Person): Point {
@@ -193,6 +183,8 @@ function takeUp(town: Town, p: Person, kept: Kept): boolean {
     }
     case Activity.Felling:
     case Activity.Mining:
+      // Not beyond the green round its home (`home-leash.ts`).
+      if (reachFor(town, p)?.(kept.goal) === false) return false;
       // The tree or the rock, else one of its stand, as automatic gathering takes it up (`resumeOrder`).
       p.task = kept.task;
       p.taskSite = kept.site;
@@ -205,9 +197,9 @@ function takeUp(town: Town, p: Person, kept: Kept): boolean {
       return false;
   }
 }
-/** Back to its own home, or to the seat with none; null once it is there, or there is neither. */
+/** Back to its own home, or to a campfire with none; null once it is there, or there is neither. */
 function goHome(town: Town, p: Person, after: After): boolean | null {
-  const home = ownHome(town, p) ?? foundingSeat(town);
+  const home = ownHome(town, p) ?? refuge(town, p.position, true);
   if (!home) return null;
   const door = home.door();
   if (distance(p.position, door) <= homeRules.back) return null;
@@ -220,7 +212,7 @@ function goHome(town: Town, p: Person, after: After): boolean | null {
 }
 /**
  * Once a tick for a tree child at the base, before the settlement's scheduler: it recovers when hurt, and out of a
- * fight goes back to the work the fight took it from, else back to its own home (the seat with none), where the
+ * fight goes back to the work the fight took it from, else back to its own home (a fire with none), where the
  * scheduler gives it work round it. Null when none of it applies and the scheduler takes over; else what `runMode` returns.
  */
 export function stepAfterFight(town: Town, p: Person): boolean | null {
@@ -247,7 +239,7 @@ export function stepAfterFight(town: Town, p: Person): boolean | null {
   }
   const walking = goHome(town, p, after);
   if (walking !== null) return walking;
-  // There, or no seat: the scheduler gives it the work round it.
+  // At home or without shelter, the scheduler gives it the work round it.
   s.after.delete(p.id);
   if (p.activity === Activity.Moving || p.activity === Activity.Holding) p.activity = Activity.Idle;
   p.until = p.scheduleAt = town.time;

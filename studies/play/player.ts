@@ -1,5 +1,5 @@
 // A player plays a tree-born game from a new game the way the quests lead: Odin walks to trees and gives them life,
-// stakes the camp, a road, a campfire, takes each choice of a level gained, a tent, raises the share, raises a
+// builds a tent, fire, road, yard and store, takes each level's choice, raises the share and raises a
 // watchtower, takes the band to the first place and purifies it. Only what the player has: Odin's walk, Act, the build
 // tools within his reach, a station's rows, the share, F and G, and his three skills. Every minute it logs the state.
 // `startPlay` is the player; `play.ts` runs it headless on seeds, `screens.browser.mjs` in the real app.
@@ -15,7 +15,7 @@ import { heldGear } from '../../packages/engine/src/sprout-gear';
 import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
 import { bandAttack, inStakeReach, postBand, rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
-import { gateCenter, gateOrder, foundingSeat, seatFallen } from '../../packages/engine/src/gate-progression';
+import { gateCenter, gateOrder } from '../../packages/engine/src/gate-progression';
 import { gateSealed, sealProgress } from '../../packages/engine/src/gate-seals';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
@@ -44,15 +44,15 @@ interface Tally {
   odinDown: number;
   /** The groups of the stream that set out this minute: their sizes, and their mix as grunt/swarm/brute/spitter. */
   groups: string[];
-  /** The seat's lowest health over the whole game, in percent. */
-  seatLowest: number;
+  /** The home's lowest health over the whole game, in percent. */
+  homeLowest: number;
 }
 interface Milestones {
   [name: string]: number;
 }
 
 export interface Play {
-  /** One step of the player after one step of the clock; false once the seat has fallen. */
+  /** One step of the player after one step of the clock; advance the study's player. */
   step(dt: number): boolean;
   finish(): void;
   log: string[];
@@ -66,7 +66,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const odin = odinOf(town)!,
     map = town.world,
     width = map.width();
-  const tally: Tally = { packs: 0, inPacks: 0, waves: 0, inWaves: 0, lost: 0, made: 0, warnings: [], waveAt: [], odinDown: 0, groups: [], seatLowest: 100 };
+  const tally: Tally = { packs: 0, inPacks: 0, waves: 0, inWaves: 0, lost: 0, made: 0, warnings: [], waveAt: [], odinDown: 0, groups: [], homeLowest: 100 };
   const marks: Milestones = {},
     begun = town.time;
   const mark = (name: string) => {
@@ -89,7 +89,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const quest = () => everyGoal()[currentGoal(town, GoalBranch.Core)]?.title ?? '(chain done)';
   const own = (kind: Structure, built = true) =>
     town.placed.filter((b) => b.kind === kind && isPlayerBuilding(b) && (!built || b.built()));
-  const seatAt = () => foundingSeat(town)?.center ?? map.camp();
+  const home = () => town.placed.find(b => isPlayerBuilding(b) && b.built() && [Structure.Tent, Structure.Cottage, Structure.Townhouse, Structure.Manor].includes(b.kind));
+  const homeAt = () => home()?.center ?? map.camp();
   /** The nearest tree Odin can give life, near `from`, on ground someone has seen. */
   const nearestTree = (from: Point, reach = 45): number => {
     let best = -1,
@@ -129,7 +130,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     const until = town.time + 30;
     while (town.giving && town.time < until) yield;
   }
-  /** The ring round the seat where a building of `kind` can stand and its door can be reached. */
+  /** The ring round the home where a building of `kind` can stand and its door can be reached. */
   const plot = (kind: Structure, near: Point, from = 4): Point | null => {
     for (let r = from; r < 18; r += 0.5)
       for (let a = 0; a < 24; ++a) {
@@ -137,8 +138,8 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         const { spot, check } = town.buildingSite(kind, at, 0);
         if (!check.ok) continue;
         const door = new Building(0, kind, spot.center, spot.angle, 0).door(),
-          seat = foundingSeat(town) ?? town.camp();
-        if (seat && !town.grid.path(seat.door(), door).length) continue;
+          base = home();
+        if (base && !town.grid.path(base.door(), door).length) continue;
         return spot.center;
       }
     return null;
@@ -155,9 +156,9 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     return site;
   }
   function* road(): Generator<void, boolean> {
-    const seat = foundingSeat(town);
-    if (!seat) return false;
-    const door = seat.door();
+    const base = home();
+    if (!base) return false;
+    const door = base.door();
     for (let a = 0; a < 16; ++a) {
       const dir = point(Math.cos((a * Math.PI) / 8), Math.sin((a * Math.PI) / 8)),
         stroke = [0, 2, 4, 6, 8, 10].map((s) => point(door.x + dir.x * s, door.y + dir.y * s));
@@ -175,7 +176,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const choose = () => {
     while (pendingPerks(town)) {
       const cards = perkOffer(town)!.cards.map((card) => card.id),
-        pick = ['set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
+        pick = ['set:yards', 'set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
       if (!takeOffered(town, pick)) return;
       mark('chose ' + cards[pick]);
     }
@@ -183,11 +184,11 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const warned = () => tally.warnings.some((w) => town.time - w.at < 90);
   const firstGate = () => gateOrder(town).find((g) => !gateSealed(town, g)) ?? -1;
 
-  /** Between quests the player keeps the trees giving while there is room, near the seat. */
+  /** Between quests the player keeps the trees giving while there is room, near the home. */
   function* keepGiving(seconds: number): Generator<void> {
     const until = town.time + seconds;
     while (town.time < until) {
-      if (sproutRoomLeft(town) > 0 && !busyOdin()) yield* giveLife(foundingSeat(town) ? seatAt() : odin.position);
+      if (sproutRoomLeft(town) > 0 && !busyOdin()) yield* giveLife(home() ? homeAt() : odin.position);
       yield;
     }
   }
@@ -195,35 +196,25 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   function* moreRoom(): Generator<void> {
     if (sproutRoomLeft(town) > 1 || own(Structure.Tent, false).some((b) => !b.built())) return;
     if (own(Structure.Cottage, false).some((b) => !b.built())) return;
-    const kind = buildingUnlock(town, Structure.Cottage).available && own(Structure.Tent).length >= 2 ? Structure.Cottage : Structure.Tent;
-    yield* stake(kind, seatAt(), 5);
+    yield* stake(Structure.Tent, homeAt(), 5);
   }
 
   /** Stakes `kind` as soon as it can be, then keeps the trees giving while `waiting` holds. */
   function* until(kind: Structure, waiting: () => boolean): Generator<void> {
     let site: Building | null = own(kind, false)[0] ?? null;
     while (waiting()) {
-      if (!site || !town.placed.includes(site)) site = yield* stake(kind, seatAt(), 5);
+      if (!site || !town.placed.includes(site)) site = yield* stake(kind, homeAt(), 5);
       yield* moreRoom();
       yield* keepGiving(3);
     }
   }
   function* player(): Generator<void> {
-    // The first quest: a tree is given life. Then a few more while the camp waits.
-    yield* giveLife(odin.position);
-    yield* giveLife(odin.position);
-    yield* giveLife(odin.position);
-    // The camp where the map has it.
-    yield* walk(map.camp(), 2);
-    const { spot } = town.buildingSite(Structure.Camp, map.camp(), 0);
-    if (town.place(Structure.Camp, spot.center, spot.angle)) app.queueWork(Activity.Building, town.placed.at(-1)!.id);
-    while (!foundingSeat(town)) yield* keepGiving(2);
-    // The road and a tent. Nothing is crafted: every tree child is born with its gear.
+    yield* until(Structure.Tent, () => !home());
+    yield* until(Structure.Campfire, () => !own(Structure.Campfire).length);
     yield* road();
-    while (quest() === 'Lay a road') yield* keepGiving(3);
-    yield* until(Structure.Campfire, () => quest() === 'Build a campfire');
-    while (quest() === 'Gain a level') yield* keepGiving(3);
-    yield* until(Structure.Tent, () => quest() === 'Build a tent');
+    while (!town.network.list.some(r => r.built >= 1)) yield* keepGiving(3);
+    yield* until(Structure.Lumberyard, () => !own(Structure.Lumberyard).length);
+    yield* until(Structure.Storehouse, () => !own(Structure.Storehouse).length);
     yield* moreRoom();
     if (!lazy) {
       stepTo(0.5);
@@ -233,16 +224,15 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     if (!lazy) yield* until(Structure.Watchtower, () => quest() === 'Build a watchtower');
     // The march: the band of six to the cave, home again when a wave is warned.
     for (;;) {
-      if (seatFallen(town)) return;
       yield* moreRoom();
       if (sealProgress(town).sealed >= 1) break;
       const gate = firstGate();
       if (gate < 0) break;
       if (sproutsByDuty(town).follow < 6 || (!lazy && (warned() || town.climate().night > 0.3))) {
-        // At home: keep giving, and stand by the seat when a wave is near.
-        if (distance(odin.position, seatAt()) > 6) {
+        // At home: keep giving, and stand by the home when a wave is near.
+        if (distance(odin.position, homeAt()) > 6) {
           rallyBand(town);
-          yield* walk(seatAt(), 3);
+          yield* walk(homeAt(), 3);
         }
         if (sproutsByDuty(town).follow < 6 && sproutRoomLeft(town) === 0) stepTo(lazy ? 0.5 : 0.75);
         yield* keepGiving(4);
@@ -264,14 +254,14 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       }
       if (gateSealed(town, gate)) mark('first place purified');
       rallyBand(town);
-      yield* walk(seatAt(), 3, 160);
+      yield* walk(homeAt(), 3, 160);
     }
     // After the first place: the quests of every branch that ask for a building, room and trees, the band at home.
     for (;;) {
       yield* moreRoom();
       for (const branch of [GoalBranch.Core, GoalBranch.Trade, GoalBranch.Arms]) {
         const goal = everyGoal()[currentGoal(town, branch)];
-        if (goal?.kind === GoalKind.Building && !own(goal.building, false).some((b) => !b.built())) yield* stake(goal.building, seatAt(), 6);
+        if (goal?.kind === GoalKind.Building && !own(goal.building, false).some((b) => !b.built())) yield* stake(goal.building, homeAt(), 6);
       }
       yield* keepGiving(6);
     }
@@ -292,14 +282,14 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       const key = (town.band.has(p.id) ? 'F:' : 'W:') + held;
       hands.set(key, (hands.get(key) ?? 0) + 1);
     }
-    const seat = foundingSeat(town),
+    const base = home(),
       raiders = town.beasts.filter((m) => m.raider && m.health > 0).length,
-      nearSeat = seat ? town.beasts.filter((m) => m.raider && m.health > 0 && distance(m.position, seat.center) < 16).length : 0;
+      nearHome = base ? town.beasts.filter((m) => m.raider && m.health > 0 && distance(m.position, base.center) < 16).length : 0;
     return (
       `${String(Math.round((town.time - start) / 60)).padStart(3)}m d${town.days} ${town.climate().night > 0.5 ? 'night' : 'day  '} | ` +
       `kids ${kids.length}/${sproutRoom(town)} F${duty.follow} W${duty.work} share ${Math.round(town.band.share * 100)}% | ` +
-      `lost ${tally.lost} made ${tally.made} | packs ${tally.packs}(${tally.inPacks}) waves ${tally.waves}(${tally.inWaves}) raiders ${raiders} near seat ${nearSeat} | ` +
-      `seat ${seat ? `${Math.round(seat.health * 100)}%` : '-'} | Odin L${odin.level} ${odin.downedAt >= 0 ? 'DOWN' : `${Math.round(odin.health * 100)}%`} | ` +
+      `lost ${tally.lost} made ${tally.made} | packs ${tally.packs}(${tally.inPacks}) waves ${tally.waves}(${tally.inWaves}) raiders ${raiders} near home ${nearHome} | ` +
+      `home ${base ? `${Math.round(base.health * 100)}%` : '-'} | Odin L${odin.level} ${odin.downedAt >= 0 ? 'DOWN' : `${Math.round(odin.health * 100)}%`} | ` +
       `wood ${Math.round(town.stock().wood)} stone ${Math.round(town.stock().stone)} | ${quest()}\n` +
       `      hands: ${[...hands].map(([k, n]) => `${k} ${n}`).join(', ')}\n` +
       `      work: ${[...doing].map(([k, n]) => `${k} ${n}`).join(', ')}\n` +
@@ -309,7 +299,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const run = player();
   let living = new Set<number>(),
     nextLog = 0,
-    seatLow = 1,
+    homeLow = 1,
     nearHigh = 0;
   let wasDown = false;
   let t = 0;
@@ -338,14 +328,13 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     for (const id of now) if (!living.has(id)) ++tally.made;
     living = now;
     // Milestones.
-    if (foundingSeat(town)) mark('camp');
+    if (home()) mark('tent');
     if (own(Structure.Watchtower).length) mark('watchtower');
     if (tally.packs) mark('first pack');
     if (tally.waves) mark('first night wave');
     if (tally.warnings.length) mark('first warning');
     if (town.told.includes('odin-band-at-cave')) mark('band at the cave');
     if (sealProgress(town).sealed) mark('first place purified');
-    if (seatFallen(town)) mark('SEAT FELL');
     if (living.size) mark('first tree child');
     const out = town.beasts.some(enemyAfield);
     if (out) mark('first raider');
@@ -353,20 +342,19 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       if (out) quietEnd();
       else if (quiet.since < 0) quiet.since = town.time;
     }
-    const seatNow = foundingSeat(town);
-    if (seatNow) {
-      seatLow = Math.min(seatLow, seatNow.health);
-      tally.seatLowest = Math.min(tally.seatLowest, Math.round(seatNow.health * 100));
-      if (t % 10 === 0) nearHigh = Math.max(nearHigh, town.beasts.filter((m) => m.raider && m.health > 0 && distance(m.position, seatNow.center) < 9).length);
+    const homeNow = home();
+    if (homeNow) {
+      homeLow = Math.min(homeLow, homeNow.health);
+      tally.homeLowest = Math.min(tally.homeLowest, Math.round(homeNow.health * 100));
+      if (t % 10 === 0) nearHigh = Math.max(nearHigh, town.beasts.filter((m) => m.raider && m.health > 0 && distance(m.position, homeNow.center) < 9).length);
     }
     if (town.time >= nextLog) {
-      log.push(line() + `\n      this minute: seat at least ${Math.round(seatLow * 100)}%, raiders within 9 of the seat at most ${nearHigh}, might ${Math.round(settlementMight(town))}; groups ${tally.groups.join(' ') || '-'}`);
+      log.push(line() + `\n      this minute: home at least ${Math.round(homeLow * 100)}%, raiders within 9 of the home at most ${nearHigh}, might ${Math.round(settlementMight(town))}; groups ${tally.groups.join(' ') || '-'}`);
       tally.groups = [];
-      seatLow = 1;
+      homeLow = 1;
       nearHigh = 0;
       nextLog += 60;
     }
-    if (seatFallen(town)) return false;
     run.next();
     return true;
   };

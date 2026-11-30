@@ -78,7 +78,7 @@ describe('a new game', () => {
     const town = newOdinTown(5);
     expect(town.folk.map((p) => p.name)).toEqual(['Odin']);
     expect(treeBornGame(town)).toBe(true);
-    expect(quest(town)).toBe('Give a tree life');
+    expect(quest(town)).toBe('Build a tent');
   });
 });
 
@@ -115,7 +115,7 @@ describe('a tree child', () => {
   it('musters two light grunts and the first takes six blows from a worker', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+    expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
     town.placed[0].progress = 1;
     // The first tree child wakes the nearest place.
     makeSprout(town, TreeSpecies.GreenFir, odin.position);
@@ -171,17 +171,17 @@ describe('a tree child', () => {
 });
 
 describe('Odin', () => {
-  it('cannot die: struck down he lies a moment and stands again at the seat, whole, with one line and no alert', () => {
+  it('cannot die: struck down he lies a moment and stands again at the fire, whole, with one line and no alert', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
-      camp = stand(town, Structure.Camp);
+      camp = stand(town, Structure.Campfire);
     odin.position = town.grid.nearestWalkable(point(camp.center.x + 9, camp.center.y + 2));
     const follower = makeSprout(town, TreeSpecies.RussetFir, odin.position);
     setShare(town, 1);
     expect(town.band.members).toEqual([follower.id]);
     odin.health = 0;
     town.strikeDown(odin, 'Killed by monsters');
-    expect(town.notices.at(-1)).toBe('Odin has fallen. He will stand again at the camp.');
+    expect(town.notices.at(-1)).toBe('Odin has fallen. He will stand again.');
     // His band goes back to work while he lies; the share stays as the player set it.
     expect(town.band.members).toEqual([]);
     advance(town, 5);
@@ -194,6 +194,24 @@ describe('Odin', () => {
     // Standing again, the same share follows him.
     advance(town, 0.5);
     expect([town.band.share, town.band.members]).toEqual([1, [follower.id]]);
+  });
+  it('chooses the nearest standing fire, then the nearest home, then the ground where he fell', () => {
+    const town = newOdinTown(11), odin = odinOf(town)!, at = { ...odin.position };
+    const home = stand(town, Structure.Tent, point(at.x + 2, at.y));
+    const far = stand(town, Structure.Campfire, point(at.x + 12, at.y));
+    const fire = stand(town, Structure.Campfire, point(at.x + 6, at.y));
+    const rise = () => {
+      odin.position = { ...at };
+      town.strikeDown(odin, 'Killed by monsters');
+      advance(town, 6.1);
+      return odin.position;
+    };
+    expect(distance(rise(), town.grid.nearestWalkable(fire.threshold()))).toBeLessThan(0.4);
+    town.raze(fire.id);
+    town.raze(far.id);
+    expect(distance(rise(), town.grid.nearestWalkable(home.threshold()))).toBeLessThan(0.4);
+    town.raze(home.id);
+    expect(rise()).toEqual(at);
   });
   it('learns from what his tree children kill near him', () => {
     const town = newOdinTown(5),
@@ -327,80 +345,34 @@ describe('the founding chain of a tree-born game', () => {
       if (goal.building !== Structure.Count) expect(structureOpen(town, goal.building), goal.title).toBe(true);
       return [goal.title];
     });
-  it('opens with the seat and campfire and unlocks roads and resource yards through choices', () => {
-    const town = newOdinTown(5);
-    expect(menu(town)).toEqual(['Camp']);
-    stand(town, Structure.Camp);
-    expect(menu(town)).toEqual(['Camp', 'Campfire']);
+  it('offers only the tent at the start and gates each building on the preceding lesson', () => {
+    const town = newOdinTown(5), at = town.map().camp();
+    expect(menu(town)).toEqual(['Tent']);
+    expect(town.canPlace(Structure.Camp, at, 0).ok).toBe(false);
+    expect(quests(town)[0]).toBe('Build a tent');
+    stand(town, Structure.Tent);
+    expect(quest(town)).toBe('Choose Campfire');
+    choosePerk(town, 'set:campfire');
+    expect(quest(town)).toBe('Build a campfire');
+    expect(menu(town)).toEqual(['Tent', 'Campfire']);
+    stand(town, Structure.Campfire, point(at.x+2, at.y));
+    expect(quest(town)).toBe('Choose Roads');
+    choosePerk(town, 'set:roads');
+    expect(quest(town)).toBe('Lay a road');
+    town.roads().add([sharpAnchor(at), sharpAnchor(point(at.x+3, at.y))], 1);
+    expect(quest(town)).toBe('Choose Resource yards');
     expect(buildingUnlock(town, Structure.Lumberyard).reason).toBe('Choose Resource yards at a new level');
-    choosePerk(town, 'set:roads');
-    expect(menu(town)).toEqual(['Road', 'Camp', 'Campfire']);
     choosePerk(town, 'set:yards');
-    expect(buildingUnlock(town, Structure.Lumberyard).reason).toBe('Complete a road');
-    town.told.push('perk:set:homes', 'perk:set:defence');
-    expect(menu(town)).toEqual(['Road', 'Torch', 'Camp', 'Tent', 'Campfire', 'Watchtower']);
-    expect([Structure.Cottage, Structure.Manor].map((kind) => structureOpen(town, kind))).toEqual([true, true]);
-    // The chosen yards still need a finished road.
-    town.told.push('perk:set:stores', 'perk:set:workshops');
-    expect(buildingUnlock(town, Structure.Quarry).reason).toBe('Complete a road');
-    expect(menu(town)).toEqual(['Road', 'Torch', 'Camp', 'Tent', 'Campfire', 'Sawmill', 'Stoneworks', 'Storehouse',
-      'Timber store', 'Stone store', 'Watchtower']);
-    for (const kind of [Structure.Workbench, Structure.Weaponsmith, Structure.Foundry, Structure.Shrine, Structure.Well,
-      Structure.Tavern, Structure.Chapel, Structure.Apothecary, Structure.Guild, Structure.TrainingYard, Structure.Hostel,
-      Structure.Farm, Structure.ChickenCoop, Structure.Cowshed, Structure.Armorer])
-      expect(buildingUnlock(town, kind).reason, Structure[kind]).toBe('Not for the tree children');
-  });
-  it('teaches one thing a quest and never asks for a building that is not open', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      at = town.world.camp(),
-      steps: string[][] = [];
-    const step = () => steps.push(quests(town));
-    step();
-    giveLife(town);
-    step();
-    const camp = stand(town, Structure.Camp);
-    step();
-    choosePerk(town, 'set:roads');
-    step();
-    const road = town.roads().add([sharpAnchor(point(at.x, at.y + 2)), sharpAnchor(point(at.x + 4, at.y + 2))], 1);
-    town.roads().road(road)!.village = camp.id;
-    step();
-    choosePerk(town, 'set:yards');
-    step();
-    stand(town, Structure.Campfire, point(at.x + 3, at.y - 3));
-    step();
-    const sprouts = Array.from({ length: 4 }, () => makeSprout(town, TreeSpecies.RussetFir, odin.position));
-    town.band.members = sprouts.map((p) => p.id);
-    step();
-    town.told.push('perk:set:homes');
-    step();
-    stand(town, Structure.Tent, point(at.x + 6, at.y - 3));
-    step();
-    // Six behind him at the mouth of a place of the thought.
-    const cave = town.world.dungeons()[0],
-      mouth = town.grid.nearestWalkable(point(cave.origin.x + 1, cave.origin.y + 2.3));
-    odin.position = mouth;
-    const band = Array.from({ length: 6 }, () => makeSprout(town, TreeSpecies.RussetFir, mouth));
-    town.band.members = band.map((p) => p.id);
-    town.advance(0.1);
-    step();
-    town.depth[0] = 99;
-    step();
-    expect(steps).toEqual([
-      ['Give a tree life', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Found a camp', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Choose Roads', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Lay a road', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Choose how to grow', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Build a campfire', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Grow the band', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Lead a band to the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Build a tent', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Lead a band to the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Purify the cave', 'Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-      ['Build a lumberyard', 'Beat off a raid', "Lay Ymir's thought to rest"],
-    ]);
+    expect(quest(town)).toBe('Build a resource yard');
+    stand(town, Structure.Quarry, point(at.x+5, at.y));
+    expect(quest(town)).toBe('Choose Stores');
+    choosePerk(town, 'set:stores');
+    expect(quest(town)).toBe('Build a store');
+    stand(town, Structure.StoneStore, point(at.x+7, at.y));
+    expect(quest(town)).toBe('Grow the band');
+    expect(structureOpen(town, Structure.Cottage)).toBe(false);
+    choosePerk(town, 'set:homes');
+    expect(structureOpen(town, Structure.Cottage)).toBe(true);
   });
 });
 
@@ -418,7 +390,7 @@ describe('saves', () => {
     ]);
     const made = loaded.timberEvents.at(-1)!;
     expect([made.kind, made.cell, made.units, made.species]).toEqual([TreeWorkKind.Wake, cell, 2, TreeSpecies.RussetFir]);
-    expect(quest(loaded)).toBe('Found a camp');
+    expect(quest(loaded)).toBe('Build a tent');
     // A game without tree children is written as it always was.
     const residents = new Town(5);
     expect(Number.parseInt(encodeTown(residents).slice(17, 19), 16)).toBeLessThan(17);

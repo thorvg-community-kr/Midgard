@@ -1,3 +1,4 @@
+import { Building } from '../../packages/engine/src/town-models';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
@@ -24,7 +25,7 @@ function advance(town: Town, seconds: number): void {
 function shore(count: number, share = 0): { town: Town; odin: Person; units: Person[] } {
   const town = newOdinTown(5),
     odin = odinOf(town)!;
-  expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+  expect(town.place(Structure.Storehouse, town.world.camp(), 0)).toBe(true);
   town.placed.at(-1)!.progress = 1;
   ++town.changes;
   const units = Array.from({ length: count }, (_, i) =>
@@ -119,12 +120,46 @@ describe('a pack of one', () => {
     carry(point(door.x + 2, door.y));
     expect(odinNearer(town, p, door)).toBe(false);
     expect(p.target).toBe(camp.id);
+    // The same door takes uncapped resources into the shared pool.
+    p.position = door;
+    p.path = [];
+    p.carriedProduct = Product.Goods;
+    p.carrying = 1;
+    town.stock().gold = 200;
+    expect(town.cargoStorage(p.position, Product.Goods)?.id).toBe(camp.id);
+    town.arrive(p);
+    expect([p.carrying, town.stock().gold]).toEqual([0, 201]);
   });
 });
 
-describe("Odin's pouch is the seat's stores", () => {
+describe("Odin's pouch and the shared stores", () => {
   beforeAll(() => setInvasionDials({ stream: false }));
   afterAll(resetInvasionDials);
+  it('adds each store to one pool and takes a child’s load to Odin before any store stands', () => {
+    const town = newOdinTown(5), odin = odinOf(town)!;
+    const at = town.world.camp(), p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
+    const rooms = () => [town.capacity().wood, town.capacity().planks, town.capacity().stone, town.capacity().cutStone, town.capacity().bones];
+    const build = (kind: Structure, dx: number) => {
+      const b = new Building(town.nextId++, kind, point(at.x + dx, at.y + 3), 0, 0);
+      town.placed.push(b);
+      return b;
+    };
+    build(Structure.Tent, 0);
+    expect(rooms()).toEqual([120, 120, 120, 120, 120]);
+    p.position = town.grid.nearestWalkable(point(odin.position.x + 5, odin.position.y));
+    p.carriedProduct = Product.Stone;
+    p.carrying = 1;
+    expect(town.haulCargo(p)).toBe(true);
+    expect(p.target).toBe(-1);
+    expect(distance(p.path.at(-1)!, odin.position)).toBeLessThan(1);
+    const timber = build(Structure.WoodStore, 3);
+    build(Structure.StoneStore, 6);
+    build(Structure.Storehouse, 9);
+    expect(rooms()).toEqual([660, 660, 660, 660, 420]);
+    town.stock(timber.id).wood = 610;
+    town.raze(timber.id);
+    expect([town.stock().wood, town.capacity().wood]).toEqual([610, 420]);
+  });
   it('draws a load within three tiles into the stores, not one at 3.6 until "Odin\'s pull" widens his reach', () => {
     const { town, odin } = shore(0),
       stock = town.stock(town.placed[0].id);

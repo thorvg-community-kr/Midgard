@@ -8,7 +8,7 @@ import rows from '../data/settlement-goals.json';
 import { belongsToFaction } from './faction';
 import { f32 } from './numeric';
 import { sealProgress } from './gate-seals';
-import { choicesMade, roads, setOpen, setOf, startingStructures, structureOpen } from './building-sets';
+import { buildingSets, choicesMade, roads, setOpen, setOf, startingStructures, structureOpen } from './building-sets';
 import { odinOf } from './odin-identity';
 import { Calling, Role } from './person';
 import type { Building } from './town-models';
@@ -79,6 +79,7 @@ export interface SettlementGoal {
   description: string;
   kind: GoalKind;
   building: Structure;
+  alternatives?: Structure[];
   /** The number the goal asks for (residents, floors, gates or deeds); same as `count`. */
   residents: number;
   count: number;
@@ -94,6 +95,7 @@ const goals: SettlementGoal[] = rows.map((row) => ({
   description: row.description,
   kind: GoalKind[row.kind as keyof typeof GoalKind],
   building: Structure[row.building as keyof typeof Structure],
+  alternatives: row.alternatives?.map(name => Structure[name as keyof typeof Structure]),
   residents: row.residents,
   count: row.residents,
   deed: row.deed ? deedKey(row.deed) : '',
@@ -161,12 +163,8 @@ const roadDone = (town: Town): boolean =>
     .roads()
     .some(
       (r) =>
-        r.built >= 1 && !!town.camp(r.village) && belongsToFaction(town.camp(r.village)!, town.controlFaction),
+        r.built >= 1 && belongsToFaction(r, town.controlFaction),
     );
-interface UnlockRule {
-  after: Structure[];
-  road: boolean;
-}
 /** What only served individual residents: not offered in a tree-born game, and no quest of it asks for one. */
 const residentsOnly = new Set<Structure>([
   // Births, guests and lodging.
@@ -180,18 +178,13 @@ const residentsOnly = new Set<Structure>([
   // The old armorer makes nothing.
   Structure.Armorer,
 ]);
-/** The building sets pace what can be built: an open set asks only for the camp, and its yards a road. */
 /** True for a building no tree child uses (it only served residents, or made their gear): inert in an older save. */
 export const servesResidentsOnly = (kind: Structure): boolean =>
   residentsOnly.has(kind) || (!setOf(kind) && !startingStructures.includes(kind));
-function unlockRule(kind: Structure): UnlockRule {
-  return { after: [Structure.Camp], road: kind === Structure.Lumberyard || kind === Structure.Quarry };
-}
 /** Every condition for placing `kind`, in the order `buildingUnlock` checks them. */
 export function unlockRequirements(town: Town, kind: Structure): UnlockRequirement[] {
-  const rule = unlockRule(kind),
-    out: UnlockRequirement[] = [];
-  if (kind === Structure.Camp) return out;
+  const out: UnlockRequirement[] = [];
+  if (kind === Structure.Tent) return out;
   const set = setOf(kind);
   if (residentsOnly.has(kind) || (!set && !structureOpen(town, kind))) return [{ text: 'Not for the tree children', done: false }];
   if (set && !structureOpen(town, kind)) out.push({ text: `Choose ${set.name} at a new level`, done: false, set: set.id });
@@ -199,8 +192,9 @@ export function unlockRequirements(town: Town, kind: Structure): UnlockRequireme
     const text = 'Complete ' + structureSpec(stage).name;
     if (!out.some((r) => r.text === text)) out.push({ text, done: completedFacility(town, stage), facility: stage });
   };
-  for (const stage of rule.after) facility(stage);
-  if (rule.road) out.push({ text: 'Complete a road', done: roadDone(town), road: true });
+  // What a choice has opened can be built at once: the order is the order the choices come in, never a building that
+  // must stand first (the user, 2026-11-30: "there are cases where it was gained but cannot be built... remove this
+  // kind of building priority").
   const cost = structureSpec(kind).cost;
   if (cost.planks) facility(Structure.Sawmill);
   if (cost.cutStone) facility(Structure.Stoneworks);
@@ -224,9 +218,7 @@ export function toolNeeds(town: Town, tool: Tool): UnlockRequirement[] {
     done: completedFacility(town, kind),
     facility: kind,
   });
-  if (tool === Tool.Road) return [
-    { text: 'Choose Roads at a new level', done: setOpen(town, roads), set: roads.id }, facility(Structure.Camp),
-  ];
+  if (tool === Tool.Road) return [{ text: 'Choose Roads at a new level', done: setOpen(town, roads), set: roads.id }];
   // Paving is laid in stone, so it waits for a quarry.
   if (tool === Tool.Pave) return [facility(Structure.Quarry)];
   return [];
@@ -242,9 +234,10 @@ export const everyGoal = (): readonly SettlementGoal[] => goals;
 export function goalComplete(town: Town, goal: SettlementGoal): boolean {
   switch (goal.kind) {
     case GoalKind.Building:
-      return completedFacility(town, goal.building);
+      return [goal.building, ...(goal.alternatives ?? [])].some(kind => completedFacility(town, kind) ||
+        (goal.branch === GoalBranch.Core && town.told.includes('built:' + Structure[kind])));
     case GoalKind.Road:
-      return roadDone(town);
+      return roadDone(town) || town.told.includes('road');
     case GoalKind.Population:
       return town.population() >= goal.count || (goal.branch === GoalBranch.Core && lessonPassed(town, goal));
     case GoalKind.Seal: {
@@ -254,6 +247,10 @@ export function goalComplete(town: Town, goal: SettlementGoal): boolean {
     case GoalKind.Deed:
       return !!goal.deed && deedCount(town, goal.deed) >= goal.count;
     case GoalKind.Told:
+      if (goal.told.startsWith('perk:set:')) {
+        const set = buildingSets.find(entry => 'perk:set:' + entry.id === goal.told);
+        return !!set && setOpen(town, set);
+      }
       return town.told.includes(goal.told);
     case GoalKind.Choice:
       return choicesMade(town) >= goal.count;
@@ -303,15 +300,14 @@ const deedLabel = (deed: DeedKey, have: number, need: number): string => {
 export function goalProgress(town: Town, goal: SettlementGoal): GoalProgress {
   switch (goal.kind) {
     case GoalKind.Building: {
-      if (completedFacility(town, goal.building)) return { have: 1, need: 1, label: 'Built' };
-      const site = town.buildings().find((b) => b.kind === goal.building && belongsToFaction(b, town.controlFaction));
+      if (goalComplete(town, goal)) return { have: 1, need: 1, label: 'Built' };
+      const site = town.buildings().find((b) => (b.kind === goal.building || goal.alternatives?.includes(b.kind)) && belongsToFaction(b, town.controlFaction));
       return { have: site?.progress ?? 0, need: 1, label: site ? 'Under construction' : '' };
     }
     case GoalKind.Road: {
       let built = -1;
       for (const road of town.roads().roads()) {
-        const camp = town.camp(road.village);
-        if (camp && belongsToFaction(camp, town.controlFaction)) built = Math.max(built, road.built);
+        if (belongsToFaction(road, town.controlFaction)) built = Math.max(built, road.built);
       }
       const label = built >= 1 ? 'Road complete' : built >= 0 ? `Laying road ${Math.trunc(f32(built * 100))}%` : '';
       return { have: Math.max(0, built), need: 1, label };

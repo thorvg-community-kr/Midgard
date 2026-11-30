@@ -9,7 +9,7 @@ import { outScouting, scoutForSites } from './sprout-scouting';
 import { gleanJob } from './behaviour-jobs';
 import { packTotal } from './carried-resources';
 import { behaviourRules } from './behaviour-state';
-import { homeRules, ownHome } from './own-home';
+import { refuge, homeRules, ownHome } from './own-home';
 import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, startAutomaticConstruction, waitingForAutoWork } from './automatic-work';
 
 export function orderAutomatic(this: Town, ids: number[]): void {
@@ -135,9 +135,8 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     p.activity = Activity.Idle;
     return true;
   }
-  // With nothing to do it stays about its own home, walking back to it from afar; one without a home, about the seat.
-  const seat = this.camp(this.settlementOf(p)),
-    anchor = door ?? seat?.door() ?? this.world.camp(),
+  // With nothing to do it stays about its own home, walking back to it from afar; one without a home, near a campfire or its current work.
+  const anchor = door ?? refuge(this, p.position, true)?.door() ?? p.position,
     leash = door ? homeRules.back : 10;
   p.activity = Activity.Idle; p.until = this.time + 3;
   for (let attempt = 0; attempt < 8; ++attempt) {

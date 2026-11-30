@@ -79,7 +79,7 @@ export const roomOfHome = homeRoom;
 /** How many tree-born the settlement can hold. */
 export function sproutRoom(town: TownState): number {
   let room = sproutRules.campRoom + sproutRules.purifiedRoom * sealProgress(town).sealed;
-  for (const b of town.placed) if (b.faction === town.controlFaction && b.built()) room += homeRoom(b.kind);
+  for (const b of town.placed) if (b.faction === town.controlFaction && b.built() && b.health > 0) room += homeRoom(b.kind);
   return Math.min(sproutRules.mostRoom, room);
 }
 /** How many more tree-born there is room for. */

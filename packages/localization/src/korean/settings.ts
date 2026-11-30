@@ -9,6 +9,7 @@ export const settingsPhrases: Phrases = {
   Off: '꺼짐',
   Start: '시작',
   'Debug mode': '디버그 모드',
+  'Guide cards': '안내 카드',
   Invasion: '침공',
   Stream: '흐름',
   'Give life costs': '생명 주기 비용',

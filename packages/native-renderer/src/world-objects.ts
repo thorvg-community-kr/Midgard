@@ -1,4 +1,4 @@
-import { campfireScale, makeHearth } from './hearth-fire';
+import { campfireScale, hearthStones, makeHearth } from './hearth-fire';
 import { point, project, add, rotated, tileHalfWidth, type Point } from '../../engine/src/geometry';
 import { f32, hash01 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
@@ -155,23 +155,12 @@ const around = (a: Rect, b: Rect): Rect => {
 /** The campfire's ring of hearth stones, its flame and smoke, and its light at night, at the middle of its tile. */
 function lightCampfire(s: WorldRendererState, map: ReturnType<Town['map']>, b: Building, here: SceneNode): PaintNode[] {
   const at = project(b.center.x, b.center.y),
-    k = campfireScale,
-    stones: PaintNode[] = [];
+    k = campfireScale;
   // Sized to the small people round it, its light and its ring of stones with it.
   const fireGlow = glow(at, 80 * k, 40 * k, [236, 140, 56], 50);
   s.lights.add(fireGlow);
   addPool(s, pool(at, 120 * k, 60 * k, [160, 96, 40], Flicker.Fire, fireGlow));
-  for (let i = 0; i < 6; i++) {
-    const angle = f32(i * f32(1.047)),
-      stone = ellipse(
-        point(f32(at.x + f32(f32(Math.cos(angle)) * 6 * k)), f32(at.y + f32(f32(Math.sin(angle)) * 3 * k))),
-        f32(2 * k),
-        f32(1.4 * k),
-        [70, 66, 70, 255],
-      );
-    stones.push(stone);
-    here.add(stone);
-  }
+  const stones = hearthStones(here, at);
   const fire = makeHearth(here, at, b.center, `campfire:${b.id}`, true, hash01(map.seed(), b.id, 0, 902));
   s.hearths.push(fire);
   s.lastFlicker = -1;

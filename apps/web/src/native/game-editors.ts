@@ -54,7 +54,7 @@ export function startMap(this: GameEditorsApp, map: WorldMap): void {
   this.scenePick = -1;
   const at = project(this.town.map().camp().x, this.town.map().camp().y);
   this.camera = new Camera(at.x, at.y, Math.fround(1.4));
-  this.dismissBuildDrawer();
+  this.closeBuildMenu();
   this.tool = Tool.Select;
   this.speed = 1;
   this.paused = false;

@@ -38,7 +38,7 @@ describe('the combat simulator', () => {
     expect(town.monsters().map((m) => m.rank).sort()).toEqual(
       [MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Swarmer, MonsterRank.Spitter].sort());
     expect(town.monsters().every((m) => m.raider)).toBe(true);
-    expect(town.buildings().map((b) => b.kind).sort()).toEqual([Structure.Camp, Structure.Watchtower].sort());
+    expect(town.buildings().map((b) => b.kind).sort()).toEqual([Structure.Tent, Structure.Watchtower].sort());
   });
 
   it('keeps the stream away: only the fight it was set up with comes', () => {

@@ -1,3 +1,5 @@
+import { structureIcon } from '../../packages/native-renderer/src/building-icon';
+import { ShapeNode } from '../../packages/native-renderer/src/paint';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
@@ -36,7 +38,7 @@ function stake(town: Town): number {
 }
 
 describe('the campfire, a building of its own', () => {
-  it('opens with the camp, is staked and is built by the tree children', () => {
+  it('keeps campfires buildable by children in an earlier settlement', () => {
     // Tree children with no raids on them: a town of their own without Odin.
     const town = new Town(5),
       at = town.map().camp();
@@ -132,7 +134,13 @@ describe('where the fire burns', () => {
     tvg.term();
     vi.unstubAllGlobals();
   });
-  it('draws no fire at the camp and one at each campfire', () => {
+  it('draws the six hearth stones and the two flame colours on the Campfire choice', () => {
+    const icon = structureIcon(Structure.Campfire, 82, 82);
+    expect(icon.children.map(shape => (shape as ShapeNode).color)).toEqual([
+      ...Array(6).fill([70, 66, 70, 255]), [226, 104, 40, 255], [255, 200, 96, 255],
+    ]);
+  });
+  it('draws no fire at an old camp and one at each campfire', () => {
     const town = campTown(),
       renderer = new WorldRenderer(tvg),
       at = project(town.map().camp().x, town.map().camp().y),

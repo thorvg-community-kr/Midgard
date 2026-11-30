@@ -3,8 +3,8 @@ import { Activity, TreeWorkKind, type Hit, type Person } from '../../engine/src/
 import { project, type Point } from '../../engine/src/geometry';
 import type { Town } from '../../engine/src/town';
 import { treePosition } from '../../engine/src/world-map';
-import { workStrokePhase, type WorkStroke } from '../../engine/src/work-stroke';
-import { swingPhase, swingShown } from './swing-shown';
+import { cutWorkStrokeOf, workStrokePhase, type WorkStroke } from '../../engine/src/work-stroke';
+import { cutEase, cutPhase, cutShown, swingPhase, swingShown } from './swing-shown';
 import { odinIdle, odinLevel, odinRest, odinSeat, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
 import type { Figure } from './world-renderer-state';
 
@@ -88,6 +88,29 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
   else odinIdle(p, m.seconds + person.id);
   if (m.sitting > 0 && !m.lying && !reach && !m.fighting && !m.work)
     odinSeat(p, m.sitting);
+  // A thrust or a work stroke the player's walk cut short: the spear eases from where it was cut into what he does now.
+  // He may already face the way he walks: the cut pose keeps its own side, so the figure's turn mirrors it whole.
+  const cut = m.lying > 0 || swing || m.work ? null : cutShown(person, now),
+    stroke = m.lying > 0 || swing || m.work || cut ? undefined : cutWorkStrokeOf(person);
+  let from: OdinPose | null = null,
+    at = 0;
+  if (cut?.cut && m.aim) {
+    const { phase, contact } = cutPhase(cut, m.strike),
+      to = fromHand(foot, figure.facing, m.aim, 7);
+    from = odinThrust(odinRest(), phase, contact, Math.min(Math.abs(to.reach), 520), to.drop);
+    at = cut.cut.at;
+  } else if (stroke && now - stroke.at < cutEase && now > stroke.stroke.start) {
+    // Drawn a moment behind the tick, the stroke is shown where it is until the cut, then eases out.
+    const { phase, contact } = workStrokePhase(stroke.stroke, Math.min(now, stroke.at)),
+      to = fromHand(foot, figure.facing, stroke.stroke.aim, stroke.stroke.activity === Activity.Roadwork ? 1 : 6);
+    from = odinThrust(odinRest(), phase, contact, Math.min(Math.abs(to.reach), 420), to.drop);
+    at = stroke.at;
+  }
+  if (from) {
+    const k = Math.max(0, Math.min(1, (now - at) / cutEase)),
+      ease = k * k * (3 - 2 * k);
+    for (const key of Object.keys(p) as (keyof OdinPose)[]) p[key] = from[key] + (p[key] - from[key]) * ease;
+  }
   doll.pose(p);
   return facing;
 }

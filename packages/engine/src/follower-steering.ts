@@ -5,7 +5,7 @@
 import { distance, point, type Point } from './geometry';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
-import { hurryForGap, type Band } from './odin-band-state';
+import { hurry, hurryForGap, type Band } from './odin-band-state';
 import type { WalkGrid } from './walk-paths';
 import { approachPace, endStride, stepVelocity, takeRoom } from './child-walking';
 import { screenPace } from './screen-pace';
@@ -60,6 +60,8 @@ function leaderOf(town: FollowTown, odin: Person, dt: number): Leader {
   return leader;
 }
 
+/** While Odin is walked the crowd's places go on with him between layouts. */
+const carrying = (band: Band): boolean => band.streaming && !band.posted;
 /** A fight or a detour has taken over the follower's last waypoint. */
 export function stopSteering(p: Person): void {
   steering.delete(p);
@@ -84,7 +86,7 @@ export function steerFollower(town: FollowTown, p: Person, dt: number, pace: num
     velocity0 = leader.velocity,
     walking = Math.hypot(velocity0.x, velocity0.y) > followRules.still,
     // A trailing place was laid out where Odin was a moment ago; it has gone on with him since.
-    carried = band.streaming && !band.posted ? point(odin.position.x - leader.anchor.x, odin.position.y - leader.anchor.y) : point(),
+    carried = carrying(band) ? point(odin.position.x - leader.anchor.x, odin.position.y - leader.anchor.y) : point(),
     aim = Math.hypot(carried.x, carried.y) < followRules.carry ? point(place.x + carried.x, place.y + carried.y) : { ...place };
   const dx = aim.x - p.position.x, dy = aim.y - p.position.y, gap = Math.hypot(dx, dy);
   // The gap to the moving place stays continuous between formation layouts.
@@ -95,7 +97,10 @@ export function steerFollower(town: FollowTown, p: Person, dt: number, pace: num
   let vx = walking ? velocity0.x + dx * followRules.gain : dx * speed / (gap || 1);
   let vy = walking ? velocity0.y + dy * followRules.gain : dy * speed / (gap || 1);
   vx += room?.x ?? 0; vy += room?.y ?? 0;
-  const wanted = Math.hypot(vx, vy), most = fastest * screenPace({ x: vx, y: vy });
+  const wanted = Math.hypot(vx, vy);
+  let most = fastest * screenPace({ x: vx, y: vy });
+  // Moving with Odin, a follower keeps his pace as well as its offset, within the hurry that lets anyone catch up.
+  if (walking && carrying(band)) most = Math.max(most, Math.min(Math.hypot(velocity0.x, velocity0.y) + gap * followRules.gain, pace * hurry * screenPace({ x: vx, y: vy })));
   if (wanted > most) { vx *= most / wanted; vy *= most / wanted; }
   const velocity = stepVelocity(p, vx, vy, most, dt, town.time);
   const next = point(p.position.x + velocity.x * dt, p.position.y + velocity.y * dt);

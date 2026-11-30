@@ -1,20 +1,69 @@
 import { TownState } from './town-state';
 import { Road } from './road-network';
 import { Building } from './town-models';
-import { isSeat } from './building-catalog';
+import { Structure } from './building-catalog';
 import { Point, distance, closestOnSegment } from './geometry';
 import { f32 as f } from './numeric';
 import { Activity, type Person } from './person';
-export interface RoadConstructionTown extends TownState { camp(id?: number): Building | null; settlementAt(at: Point): number; roadReady(id: number): boolean; roadWorkTarget(id: number): number; }
+export interface RoadConstructionTown extends TownState { settlementAt(at: Point): number; roadReady(id: number): boolean; roadWorkTarget(id: number): number; }
+function atBuilding(town: RoadConstructionTown, road: Road, at: Point): Building | undefined {
+  return town.placed.find(b => b.faction === road.faction && b.health > 0 && b.kind !== Structure.Torch &&
+    b.footprint().contains(at, Math.max(TownState.joinReach, 0.81)));
+}
 export function connectRoad(this: RoadConstructionTown, road: Road): boolean {
-  if (!this.camp() || road.line.length < 2) return false;
-  const owned = road.village >= 0, fire = this.camp(this.settlementAt(road.line[0]))!; let best = Infinity, walked = 0; const total = road.length();
-  for (let i = 0; i < road.line.length; ++i) { if (i) walked = f(walked + distance(road.line[i - 1], road.line[i])); for (const seat of this.placed) if (isSeat(seat.kind)) { const home = distance(road.line[i], seat.center); if (home <= f(1.31) && home < best) { best = home; road.constructionStart = f(walked / total); road.parent = -1; if (!owned) road.village = seat.id; } } }
-  if (Number.isFinite(best)) return true; walked = 0;
-  for (let i = 0; i < road.line.length; ++i) { if (i) walked = f(walked + distance(road.line[i - 1], road.line[i])); const point = road.line[i]; for (const parent of this.network.roads()) { if (parent.id === road.id) continue; let depth = 0, ancestor: Road | null = parent; while (ancestor && ancestor.parent >= 0 && ancestor.id !== road.id && depth <= this.network.roads().length) { ancestor = this.network.road(ancestor.parent); ++depth; } if (!ancestor || ancestor.id === road.id || depth > this.network.roads().length) continue; let along = 0; const parentLength = parent.length(); for (let j = 1; j < parent.line.length; ++j) { const on = closestOnSegment(point, parent.line[j - 1], parent.line[j]), gap = distance(point, on), at = f(f(along + distance(parent.line[j - 1], on)) / parentLength), reached = this.roadReady(parent.id) && at >= f(parent.laidBegin() - f(.0001)) && at <= f(parent.laidEnd() + f(.0001)), score = f(f(f((reached ? 0 : 1000) + depth * 10) + gap) + f(distance(on, fire.center) * f(.0001))); if (gap <= TownState.joinReach && score < best) { best = score; road.constructionStart = f(walked / total); road.parent = parent.id; road.parentAt = at; if (!owned) road.village = parent.village; } along = f(along + distance(parent.line[j - 1], parent.line[j])); } } }
+  if (road.line.length < 2) return false;
+  const total = road.length();
+  let walked = 0;
+  for (let i = 0; i < road.line.length; ++i) {
+    if (i) walked += distance(road.line[i - 1], road.line[i]);
+    const building = atBuilding(this, road, road.line[i]);
+    if (!building) continue;
+    road.constructionStart = f(walked / total);
+    road.parent = -1;
+    road.village = this.settlementAt(building.center);
+    return true;
+  }
+  let best = Infinity;
+  walked = 0;
+  for (let i = 0; i < road.line.length; ++i) {
+    if (i) walked += distance(road.line[i - 1], road.line[i]);
+    for (const parent of this.network.list) {
+      if (parent.id === road.id || parent.faction !== road.faction) continue;
+      let ancestor: Road | null = parent, depth = 0;
+      while (ancestor && ancestor.id !== road.id && ancestor.parent >= 0 && depth++ < this.network.list.length)
+        ancestor = this.network.road(ancestor.parent);
+      if (!ancestor || ancestor.id === road.id || depth > this.network.list.length) continue;
+      let along = 0;
+      for (let j = 1; j < parent.line.length; ++j) {
+        const start = parent.line[j - 1], end = parent.line[j], on = closestOnSegment(road.line[i], start, end);
+        const gap = distance(road.line[i], on), at = f((along + distance(start, on)) / parent.length());
+        along += distance(start, end);
+        if (gap > TownState.joinReach) continue;
+        const reached = this.roadReady(parent.id) && at >= parent.laidBegin() - 0.0001 && at <= parent.laidEnd() + 0.0001;
+        const score = (reached ? 0 : 1000) + depth * 10 + gap;
+        if (score >= best) continue;
+        best = score;
+        road.constructionStart = f(walked / total);
+        road.parent = parent.id;
+        road.parentAt = at;
+        road.village = parent.village;
+      }
+    }
+  }
   return Number.isFinite(best);
 }
-export function roadReady(this: RoadConstructionTown, id: number): boolean { let road = this.network.road(id); for (let depth = 0; road && depth <= this.network.roads().length; ++depth) { if (road.parent < 0) return this.placed.some(seat => isSeat(seat.kind) && seat.built() && distance(road!.along(road!.constructionStart), seat.center) <= f(1.31)); const parent = this.network.road(road.parent); if (!parent || parent.wear >= 1 || road.parentAt < f(parent.laidBegin() - f(.0001)) || road.parentAt > f(parent.laidEnd() + f(.0001)) || distance(road.along(road.constructionStart), parent.along(road.parentAt)) > TownState.joinReach) return false; road = parent; } return false; }
+export function roadReady(this: RoadConstructionTown, id: number): boolean {
+  let road = this.network.road(id);
+  for (let depth = 0; road && depth <= this.network.list.length; ++depth) {
+    if (road.built >= 1) return true;
+    if (road.parent < 0) return !!atBuilding(this, road, road.along(road.constructionStart))?.built();
+    const parent = this.network.road(road.parent);
+    if (!parent || parent.faction !== road.faction || parent.wear >= 1 || road.parentAt < parent.laidBegin() - 0.0001 ||
+      road.parentAt > parent.laidEnd() + 0.0001 || distance(road.along(road.constructionStart), parent.along(road.parentAt)) > TownState.joinReach) return false;
+    road = parent;
+  }
+  return false;
+}
 export function roadWorkTarget(this: RoadConstructionTown, id: number): number { let road = this.network.road(id); for (let depth = 0; road && depth <= this.network.roads().length; ++depth) { if (this.roadReady(road.id)) return road.id; road = this.network.road(road.parent); } return -1; }
 /** A prerequisite is a committed work transaction, including its supply trips. */
 export function roadWorkTargetFor(this: RoadConstructionTown, person: Person): number {

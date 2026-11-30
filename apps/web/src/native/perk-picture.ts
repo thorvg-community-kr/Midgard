@@ -11,7 +11,8 @@ import { buildingAppearanceRevision } from '../../../../packages/native-renderer
 import { structureIcon } from '../../../../packages/native-renderer/src/building-icon';
 import { constructionIcon } from '../../../../packages/native-renderer/src/construction-icon';
 import { OdinDoll, odinLevel, odinRest, odinStoop, odinStride, odinThrust } from '../../../../packages/native-renderer/src/odin-figure';
-import { SproutFigure, type SproutMake } from '../../../../packages/native-renderer/src/sprout-figure';
+import type { SproutMake } from '../../../../packages/native-renderer/src/sprout-appearance';
+import { ModularSproutFigure } from '../../../../packages/native-renderer/src/sprout-modular-figure';
 import { newPose, sampleClip } from '../../../../packages/native-renderer/src/sprout-skeleton';
 import { Rect, type Context } from '../../../../packages/native-ui/src';
 import { hudPaint } from './hud-paint';
@@ -23,15 +24,15 @@ const cast: Record<UnitType, [person: number, tree: number, item: string, clip: 
   worker: [9, 0, 'axe', 'idle', 0],
   warrior: [3, 1, 'sword', 'cut', 0.3],
   archer: [11, 0, 'bow', 'bow', 0.46],
-  mage: [8, 2, 'staff', 'thrust', 0.18],
+  mage: [8, 2, 'staff', 'cast', 0.18],
   breaker: [5, 3, 'club', 'maul', 0.26],
 };
 
-function child(c: Context, type: UnitType, make: SproutMake = 'wood', item?: string, shield = false): Paint {
+function child(c: Context, type: UnitType, make: SproutMake = 'wood', item?: string, shield = false, action?: [clip: string, phase: number]): Paint {
   const [person, tree, held, clip, phase] = cast[type];
-  const figure = new SproutFigure({ person: item ? 2 : person, tree: item ? 1 : tree, type, shield: shield ? make : null });
+  const figure = new ModularSproutFigure({ person: item ? 2 : person, tree: item ? 1 : tree, type, shield: shield ? make : null });
   figure.hold(item ?? held, make);
-  figure.pose(sampleClip(newPose(), item ? 'idle' : clip, phase, false));
+  figure.pose(sampleClip(newPose(), action?.[0] ?? (item ? 'idle' : clip), action?.[1] ?? phase, false));
   return hudPaint(c, figure.root);
 }
 
@@ -55,6 +56,7 @@ function picture(c: Context, row: PerkSpec): Scene {
   if (row.kind === 'set') {
     const set = buildingSets.find(s => s.id === id)!;
     if (set.tool === Tool.Road) fit(c, scene, hudPaint(c, constructionIcon(Tool.Road, 120, 94)), margin);
+    else if (set.structures.length === 1) fit(c, scene, hudPaint(c, structureIcon(set.structures[0], 82, 82)), margin);
     else {
       const members = set.structures, rows = Math.ceil(members.length / 2), h = height / rows;
       members.forEach((kind, i) => {
@@ -68,6 +70,7 @@ function picture(c: Context, row: PerkSpec): Scene {
     if (id === 'blow') odinThrust(p, 0.55, 0.55, 340, -44);
     if (id === 'work') odinStoop(p, 0.9);
     if (id === 'reach') odinLevel(p, 0.85, 270, -125);
+    if (id === 'spear') odinThrust(p, 0.6, 0.55, 460, -20);
     doll.pose(p);
     fit(c, scene, hudPaint(c, doll.root), id === 'pull' ? new Rect(10, 3, 82, 88) : margin);
     if (id === 'pull') fit(c, scene, resourcePicture(c, Product.Wood), new Rect(83, 46, 29, 22));
@@ -91,13 +94,34 @@ function picture(c: Context, row: PerkSpec): Scene {
   } else if (id === 'stone' || id === 'iron') {
     fit(c, scene, child(c, 'warrior', id), new Rect(1, 3, 96, 87));
     fit(c, scene, resourcePicture(c, id === 'stone' ? Product.Stone : Product.IronIngot), new Rect(89, 56, 29, 28));
+  } else if (id === 'thrust') {
+    // A spear driven home: the line it runs through.
+    fit(c, scene, child(c, 'warrior', 'wood', 'spear', false, ['thrust', 0.5]), margin);
   } else if (id === 'healing') {
     pair(c, scene, child(c, 'mage'), child(c, 'worker'));
   } else {
-    const type = id === 'shields' || id === 'sweeps' ? 'warrior' : id === 'chain' ? 'mage' : id as UnitType;
+    const type = id === 'shields' || id === 'sweeps' ? 'warrior' : id === 'chain' || id === 'burst' ? 'mage' : id === 'arrows' ? 'archer' : id as UnitType;
     fit(c, scene, child(c, type, 'wood', undefined, id === 'shields'), margin);
   }
   return scene;
+}
+const kindBox = 100;
+/**
+ * The picture of a kind of tree child holding its weapon, the level-up card's own drawing of it, fitted to `box`: the
+ * kinds' tiles beside Odin's arc (the user, 2026-11-30: "Show the choosing of units with icons."). Assembled once and
+ * reused; only its place on screen changes.
+ */
+export function kindPicture(c: Context, type: UnitType, box: Rect): void {
+  const k = Math.min(box.w, box.h) / kindBox;
+  if (k <= 0) return;
+  c.paint('kind-picture/' + type, () => {
+    const scene = new c.tvg.Scene();
+    fit(c, scene, child(c, type), new Rect(0, 0, kindBox, kindBox));
+    return scene;
+  }, {
+    e11: k, e12: 0, e13: box.x + (box.w - kindBox * k) / 2,
+    e21: 0, e22: k, e23: box.y + (box.h - kindBox * k) / 2, e31: 0, e32: 0, e33: 1,
+  });
 }
 export function perkPicture(c: Context, row: PerkSpec, box: Rect): void {
   const k = Math.min(box.w / width, box.h / height);

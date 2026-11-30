@@ -73,7 +73,7 @@ it('shows credited quantities and preserves deliveries queued while the same res
   const town = {
     receipts: () => receipts,
     clock: () => time,
-    camp: () => ({ kind: Structure.Camp }),
+    building: () => ({ kind: Structure.Storehouse }),
   } as unknown as Town;
   const text = context.text.bind(context);
   context.text = (bounds, value, color, ...rest) => {

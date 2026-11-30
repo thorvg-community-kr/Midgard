@@ -3,7 +3,7 @@ import { isOdin } from '../../engine/src/odin-identity';
 import { isSprout } from '../../engine/src/sprouts';
 import { beginSprouts, endSprouts, moveSprout } from './world-sprouts';
 import { poseOdin } from './world-odin';
-import { swingShown, swingTarget, targetPoint } from './swing-shown';
+import { cutShown, swingShown, swingTarget, targetPoint } from './swing-shown';
 import { odinFacing, wayAlong } from './figure-facing';
 import { OdinDoll, odinRest } from './odin-figure';
 // World agents: Odin, the tree children (world-sprouts.ts), monsters and animals, combat feedback and footprints.
@@ -35,7 +35,8 @@ import { WorldRendererState } from './world-renderer-state';
 import { standingRow, registerDepth, cullAround, standsInView, viewRect, reachesView, type Reach } from './world-depth';
 import { agentSprite, monsterParts } from './world-sprites';
 import { animalBody, animalSprite, poseAnimal } from './wildlife-sprites';
-import { fallSeconds, poseFallenMonster, poseMonster } from './monster-figures';
+import { fallSeconds, monsterSteps, poseFallenMonster, poseMonster } from './monster-figures';
+import { footfall } from './footfall-dust';
 import { CombatCue } from '../../engine/src/combat-events';
 import { updateBuildingDamage } from './building-damage';
 import { releaseBeast } from './combat-effects';
@@ -133,6 +134,11 @@ function moveOdin(
   const elapsed = figure.shown === undefined ? 0 : clamp(seconds - figure.shown, 0, 0.1);
   figure.shown = seconds;
   figure.striding = striding;
+  const steps = Math.floor(figure.stride / Math.PI);
+  footfall(s, town, figure, {
+    id: person.id, odin: true, foot, steps, walking: striding && !person.inside, running: false, size: 1.7,
+    dx: (steps % 2 ? 2.6 : -2.6) * figure.facing, dy: 0.5, now: town.clock(),
+  }, s.sprouts.size + s.beasts.size);
   figure.sitting = s.reducedMotion ? Number(!!fire) : clamp((figure.sitting ?? 0) + elapsed * (fire ? 1 / 0.32 : -1 / 0.22), 0, 1);
   figure.paint.opacity(!s.sceneView && !inSight(s, foot) ? 0 : lround(f(255 * person.visibility())));
   registerPick(figure.paint, {
@@ -145,7 +151,8 @@ function moveOdin(
   });
   const down = !s.sceneView && (person.downedAt ?? -1) >= 0,
     lying = clamp((figure.lying ?? (down ? 1 : 0)) + (down ? 1 : -1) * elapsed * 2.6, 0, 1),
-    target = swing ? swingTarget(town, swing) : null,
+    cut = swing ? null : cutShown(person, town.clock()),
+    target = swing || cut ? swingTarget(town, (swing ?? cut)!) : null,
     foe = person.foe >= 0 ? town.creatureTarget(person.foe) : person.attackPerson >= 0 ? town.person(person.attackPerson) : null;
   figure.lying = lying;
   const turn = poseOdin(town, person, figure, figure.doll, {
@@ -288,6 +295,14 @@ export function moveAgents(
         facing = rig.facing;
       }
       if (unseen) continue;
+      if (rig && beast.rank !== MonsterRank.Den) {
+        const steps = monsterSteps(rig.body),
+          size = Math.max(0.8, Math.min(3, monsterHeight(town, beast, s) / 14));
+        footfall(s, town, rig, {
+          id: beast.id + 0x40000, foot: beast.position, steps, walking: walking && blow < 0, running: beast.rank === MonsterRank.Swarmer,
+          size, dx: (steps % 2 ? 2.2 : -2.2) * size * facing, dy: 0.5, now: town.clock(),
+        }, s.sprouts.size + s.beasts.size);
+      }
       const attackAge = beast.swingAt < 0 ? Infinity : town.clock() - beast.swingAt;
       if (!rig) {
         // An animal (no rig) turns the way it goes, or toward what it just struck.

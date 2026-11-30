@@ -71,6 +71,8 @@ try {
         }
       }, count);
     try {
+      // The guide's cards are off by default; this check looks at them.
+      await page.addInitScript(() => localStorage.setItem('midgard.guide', JSON.stringify({ focus: true, cards: true })));
       await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/mobile-probe`);
       await page.evaluate(async (renderer) => {
         if (innerWidth === 390 || innerWidth === 568)
@@ -144,7 +146,7 @@ try {
       const y = Math.round(height * 0.46);
       await page.touchscreen.tap(width * 0.4, y);
       await frames();
-      check('A tap on open ground sends Odin walking', await page.evaluate(() => window.mobile.odin.moving()));
+      check('A tap on open ground does not walk Odin: only the joystick does', await page.evaluate(() => !window.mobile.odin.moving() && !window.mobile.game.town.odinDirection));
       const before = await page.evaluate(() => {
         const { game: g, odin } = window.mobile;
         g.town.orderStop([odin.id]);
@@ -249,6 +251,12 @@ try {
         g.camera.zoom = 1.4;
       });
       await frames(40);
+      check(height > width ? 'In portrait the view leads Odin: he stands left of the middle, his buttons at his right' : 'In landscape Odin stands in the middle of the view',
+        await page.evaluate(async ([portrait]) => {
+          const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
+          const g = window.mobile.game, x = odinFeet(g).x, middle = g.viewWidth / 2;
+          return portrait ? x < middle - 16 : Math.abs(x - middle) <= 2;
+        }, [height > width]));
       check('The arc begins hidden: Act and its handle stand by the right thumb', await page.evaluate(() => {
         const ids = window.mobile.game.context.controls.map((c) => c.id);
         return ids.includes('odin/act') && ids.includes('odin/arc') && !ids.includes('odin/build');
@@ -273,14 +281,14 @@ try {
         return g.context.controls.filter((c) => c.id.startsWith('odin/')).every(({ bounds: r }) =>
           r.y >= g.skyBounds.y + g.skyBounds.h && body.intersect(r).w * body.intersect(r).h === 0) && !!arc;
       }));
-      // The joystick: a thumb on the left half walks Odin by how far it is pushed; a second thumb presses the arc.
+      // The joystick: a thumb on open ground walks Odin by how far it is pushed; a second thumb presses the arc.
       const pad = await page.evaluate(() => {
         const g = window.mobile.game;
         for (const [fx, fy] of [[0.2, 0.75], [0.15, 0.6], [0.25, 0.85], [0.1, 0.5]]) {
           const at = { x: Math.round(innerWidth * fx), y: Math.round(innerHeight * fy) };
           if (!g.context.controlAt(at.x, at.y) && !g.renderer.pick(at)) return at;
         }
-        throw Error('No open ground under the left thumb');
+        throw Error('No open ground under the thumb');
       });
       // Moves reach the page on its next animation frame.
       const delivered = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -291,7 +299,7 @@ try {
       await touch('touchMove', [[pad.x + 80, pad.y, 0]]);
       await delivered();
       const full = await page.evaluate(() => ({ way: window.mobile.game.town.odinDirection, push: window.mobile.game.town.odinPush }));
-      check('A thumb pushed on the left half steers Odin that way, faster the farther it is pushed',
+      check('A thumb pushed on open ground steers Odin that way, faster the farther it is pushed',
         !!half.way && half.push > 0 && half.push < 1 && !!full.way && full.push === undefined && full.way.x > 0);
       const shareBefore = await page.evaluate(() => window.mobile.game.town.band.share);
       // The share's slider, pressed toward its far end: more follow.
@@ -310,6 +318,38 @@ try {
       await delivered();
       await frames(2);
       check('Letting the joystick go stops Odin', await page.evaluate(() => !window.mobile.game.town.odinDirection));
+      // On the right half too: anywhere on open ground is the joystick's base.
+      const right = await page.evaluate(() => {
+        const g = window.mobile.game;
+        for (const [fx, fy] of [[0.8, 0.8], [0.85, 0.65], [0.75, 0.9], [0.9, 0.5], [0.7, 0.3]]) {
+          const at = { x: Math.round(innerWidth * fx), y: Math.round(innerHeight * fy) };
+          if (!g.context.controlAt(at.x, at.y) && !g.renderer.pick(at)) return at;
+        }
+        throw Error('No open ground on the right half');
+      });
+      await touch('touchStart', [[right.x, right.y, 0]]);
+      await touch('touchMove', [[right.x - 60, right.y, 0]]);
+      await delivered();
+      check('A thumb on the right half is a joystick too', await page.evaluate(() => (window.mobile.game.town.odinDirection?.x ?? 0) < 0));
+      await touch('touchEnd', []);
+      await delivered();
+      await frames(2);
+      // A finger held still on Odin shows and hides his buttons, as Q does.
+      const shownBefore = await page.evaluate(() => window.mobile.game.arcOpen);
+      const onOdin = await page.evaluate(async () => {
+        const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
+        const feet = odinFeet(window.mobile.game);
+        return { x: feet.x, y: feet.y - 16 };
+      });
+      await touch('touchStart', [[onOdin.x, onOdin.y, 0]]);
+      await delivered();
+      await frames(40);
+      await touch('touchEnd', []);
+      await delivered();
+      await frames(2);
+      check('A long press on Odin shows or hides his buttons, and does not walk him', await page.evaluate((before) =>
+        window.mobile.game.arcOpen === !before && !window.mobile.game.town.odinDirection && !window.mobile.odin.moving(), shownBefore));
+      if (shownBefore) await tapControl('odin/arc');
       await page.screenshot({ path: `${output}/${width}x${height}-arc.png` });
       // Hidden again by its handle: Act stays by the thumb.
       await tapControl('odin/arc');
@@ -317,10 +357,10 @@ try {
         const ids = window.mobile.game.context.controls.map((c) => c.id);
         return ids.includes('odin/act') && !ids.includes('odin/build');
       }));
-      // A new settlement can place a camp and nothing else, so the menu opens on it at once.
+      // A new settlement can place a tent and nothing else, so the menu opens on it at once.
       await tapControl('odin/arc');
       await tapControl('odin/build');
-      await tapControl('global/card-pick-Camp');
+      await tapControl('global/card-pick-Tent');
       // The tool stays in hand with the arc hidden again, so the map is free for the finger.
       await tapControl('odin/arc');
       check(
@@ -447,56 +487,81 @@ try {
         const g = window.mobile.game;
         return {
           candidate: g.touchPlacement,
-          actual: g.town.camp()?.center,
+          actual: g.town.placed[0]?.center,
           status: g.status,
           problem: g.current.problem,
           tool: g.tool,
         };
       });
       check(
-        'Place builds the camp at the preview location on a map without dungeons',
+        'Place builds the tent at the preview location on a map without dungeons',
         await page.evaluate((at) => {
-          const town = window.mobile.game.town, camp = town.camp();
-          return town.map().dungeons().length === 0 && !!camp && Math.hypot(camp.center.x - at.x, camp.center.y - at.y) < 1;
+          const town = window.mobile.game.town, tent = town.placed[0];
+          return town.map().dungeons().length === 0 && !!tent && Math.hypot(tent.center.x - at.x, tent.center.y - at.y) < 1;
         }, chosen),
       );
       await page.evaluate(() => {
         const g = window.mobile.game,
-          camp = g.town.camp();
+          tent = g.town.placed[0];
         g.town.completeConstruction();
-        window.mobile.odin.position = g.town.grid.nearestWalkable(camp.door());
+        window.mobile.odin.position = g.town.grid.nearestWalkable(tent.door());
       });
       await frames(90);
-      check('Finishing the camp offers only Roads on touch', await page.evaluate(async () => {
+      check('Finishing the tent offers only Campfire on touch', await page.evaluate(async () => {
         const { perkOffer } = await import('/packages/engine/src/odin-perks.ts');
-        return perkOffer(window.mobile.game.town)?.cards.map(row => row.id).join(',') === 'set:roads';
+        return perkOffer(window.mobile.game.town)?.cards.map(row => row.id).join(',') === 'set:campfire';
+      }));
+      await tapControl('perk-cards/card-0/take');
+      await frames(45);
+      check('Choosing Campfire puts the fire in hand', await page.evaluate(() => window.mobile.game.tool === window.mobile.Tool.Campfire));
+      await page.evaluate(async () => {
+        const { Structure } = await import('/packages/engine/src/building-catalog.ts');
+        const town = window.mobile.game.town, at = town.placed[0].center;
+        if (!town.place(Structure.Campfire, {x: at.x + 3, y: at.y + 1}, 0)) throw Error('Could not place the fire');
+        town.completeConstruction();
+      });
+      await frames(90);
+      check('Finishing the fire offers Roads', await page.evaluate(async () => {
+        const { perkOffer } = await import('/packages/engine/src/odin-perks.ts');
+        return perkOffer(window.mobile.game.town)?.cards[0].id === 'set:roads';
       }));
       await tapControl('perk-cards/card-0/take');
       await frames(45);
       check('Choosing Roads puts the road in hand', await page.evaluate(() => window.mobile.game.tool === window.mobile.Tool.Road));
       await page.evaluate(() => window.mobile.game.selectTool(window.mobile.Tool.Select));
       await frames(8);
-      check('Nothing is opened by placing: the finished camp waits for Odin', await page.evaluate(() => window.mobile.game.selected === -1));
-      // Act beside the finished camp opens it.
+      check('Nothing is opened by placing: the finished tent waits for Odin', await page.evaluate(() => window.mobile.game.selected === -1));
+      // Act beside the finished tent opens it.
       await tapControl('odin/act');
       check(
-        'Act beside a completed Camp opens its panel as a sheet along the foot of the screen, with its Inventory button and a close control',
+        'Act beside a completed Tent opens its panel at the foot of the screen in the middle, with a close control',
         await page.evaluate(() => {
           const g = window.mobile.game,
             d = g.dockTarget,
             close = g.context.controls.find((c) => c.id === 'panel-close')?.bounds;
           return (
-            g.context.controls.some((k) => k.enabled && k.id === 'seat/inventory') &&
-            d.x >= 0 && d.w >= g.viewWidth - 17 && Math.abs(d.y + d.h - (g.viewHeight - 8)) < 1 &&
+            g.selected === g.town.placed[0].id &&
+            d.x >= 12 && Math.abs(d.x + d.w / 2 - g.viewWidth / 2) <= 1 && Math.abs(d.y + d.h - (g.viewHeight - 12)) < 1 &&
             !!close && close.w >= 44 && close.h >= 44
           );
         }),
       );
-      // The seat's stores are Odin's pouch: its button opens the inventory beside the arc, icons and counts within the screen.
-      await tapControl('seat/inventory');
+      // The store shares Odin's pouch: its button opens the inventory beside the arc, icons and counts within the screen.
+      await tapControl('panel-close');
+      await page.evaluate(async () => {
+        const { Structure } = await import('/packages/engine/src/building-catalog.ts');
+        const { Building } = await import('/packages/engine/src/town-models.ts');
+        const g = window.mobile.game, t = g.town, at = t.placed[0].center;
+        const store = new Building(t.nextId++, Structure.Storehouse, { x: at.x - 4, y: at.y }, 0, 0);
+        t.placed.push(store); ++t.changes;
+        window.mobile.odin.position = t.grid.nearestWalkable(store.door());
+      });
+      await frames(8);
+      await tapControl('odin/act');
+      await tapControl('store/inventory');
       await frames(8);
       check(
-        'The seat panel\'s Inventory button opens the inventory on touch as a sheet along the foot of the screen, clear of Act',
+        'The store panel\'s Inventory button opens the inventory on touch at the foot of the screen, clear of Act',
         await page.evaluate(() => {
           const g = window.mobile.game,
             slots = g.context.controls.filter((k) => k.enabled && /^inventory\/\d+$/.test(k.id)),
@@ -507,7 +572,7 @@ try {
             g.inventoryOpen &&
             slots.length >= 2 &&
             slots.every((k) => k.bounds.x >= 0 && k.bounds.y >= 0 && k.bounds.x + k.bounds.w <= g.viewWidth && k.bounds.y + k.bounds.h <= g.viewHeight) &&
-            Math.abs(board.y + board.h - (g.viewHeight - 8)) < 1 && board.w >= g.viewWidth - 17 &&
+            Math.abs(board.y + board.h - (g.viewHeight - 12)) < 1 && Math.abs(board.x + board.w / 2 - g.viewWidth / 2) <= 1 &&
             (!meet || meet.w * meet.h === 0)
           );
         }),
@@ -518,6 +583,7 @@ try {
       await page.evaluate(() => {
         const g = window.mobile.game;
         g.selected = -1;
+        window.mobile.odin.position = g.town.grid.nearestWalkable(g.town.placed[0].door());
         g.camera.zoom = 1.2;
         g.selectTool(window.mobile.Tool.Road);
       });
@@ -552,25 +618,25 @@ try {
         const { placementMapBounds } = await import('/apps/web/src/native/mobile-layout.ts');
         const { structureSpec } = await import('/packages/engine/src/building-catalog.ts');
         const g = window.mobile.game,
-          camp = g.town.camp(),
-          half = structureSpec(camp.kind).size / 2,
+          tent = g.town.placed[0],
+          half = structureSpec(tent.kind).size / 2,
           area = placementMapBounds(g.viewWidth, g.viewHeight);
         const free = (p) =>
           p.x > area.x + 8 && p.x < area.x + area.w - 8 && p.y > area.y + 8 && p.y < area.y + area.h - 8 && !g.context.controlAt(p.x, p.y);
-        // A road out of the camp whose first stake is within the reach of Odin and whose stroke is clear of the HUD.
-        // It begins just outside the camp's square of tiles, where a road's end meets the seat's wall.
+        // A road out of the tent whose first stake is within the reach of Odin and whose stroke is clear of the HUD.
+        // It begins just outside the tent's square of tiles, where a road's end meets the tent wall.
         for (const length of [4, 3, 2.2])
           for (let turn = 0; turn < 8; ++turn) {
             const local = (turn * Math.PI) / 4,
               out = half / Math.max(Math.abs(Math.cos(local)), Math.abs(Math.sin(local))) + 0.4,
-              way = rotated(point(1, 0), camp.angle + local),
-              a = add(camp.center, point(way.x * out, way.y * out)),
-              b = add(camp.center, point(way.x * (out + length), way.y * (out + length))),
+              way = rotated(point(1, 0), tent.angle + local),
+              a = add(tent.center, point(way.x * out, way.y * out)),
+              b = add(tent.center, point(way.x * (out + length), way.y * (out + length))),
               screen = { a: g.toScreen(a), b: g.toScreen(b) };
             if (inStakeReach(g.town, a) && free(screen.a) && free(screen.b) && g.town.canBuildRoad([sharpAnchor(a), sharpAnchor(b)]).ok)
               return screen;
           }
-        throw Error('No road out of the camp can be drawn clear of the HUD');
+        throw Error('No road out of the tent can be drawn clear of the HUD');
       });
       await frames(16);
       await touch('touchStart', [[line.a.x, line.a.y]]);
@@ -612,34 +678,24 @@ try {
       });
       await frames(8);
       const inset = await page.evaluate(async () => {
-        const { unproject } = await import('/packages/engine/src/geometry.ts');
+        const { odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
         const g = window.mobile.game,
-          odin = window.mobile.odin,
-          r = document.querySelector('#world').getBoundingClientRect();
-        g.town.orderStop([odin.id]);
-        // Open ground in the canvas's own coordinates: no control and nothing to act on.
-        for (const [fx, fy] of [[0.4, 0.3], [0.6, 0.3], [0.3, 0.4], [0.7, 0.4], [0.5, 0.22], [0.25, 0.3], [0.75, 0.3]]) {
-          const at = { x: Math.round(r.width * fx), y: Math.round(r.height * fy) };
-          if (g.context.controlAt(at.x, at.y) || g.renderer.pick(at)) continue;
-          const flat = g.camera.toWorld(at, g.viewWidth, g.viewHeight);
-          return { tap: { x: r.left + at.x, y: r.top + at.y }, world: unproject(flat.x, flat.y), width: r.width, height: r.height };
-        }
-        throw Error('No open ground to tap in the inset canvas');
+          r = document.querySelector('#world').getBoundingClientRect(),
+          feet = odinFeet(g);
+        g.town.orderStop([window.mobile.odin.id]);
+        // Odin in the canvas's own coordinates, moved to the page's.
+        return { at: { x: r.left + feet.x, y: r.top + feet.y - 16 }, width: r.width, height: r.height, open: g.arcOpen };
       });
-      await page.touchscreen.tap(inset.tap.x, inset.tap.y);
+      await touch('touchStart', [[inset.at.x, inset.at.y, 0]]);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await frames(40);
+      await touch('touchEnd', []);
       await frames(4);
       check(
-        'A tap on an inset canvas sends Odin to the ground under the finger, in the logical game viewport',
+        'A long press on Odin in an inset canvas finds him in the logical game viewport',
         await page.evaluate((before) => {
-          const g = window.mobile.game,
-            odin = window.mobile.odin,
-            to = g.town.grid.nearestWalkable(before.world);
-          return (
-            odin.moving() &&
-            Math.hypot(odin.goal.x - to.x, odin.goal.y - to.y) < 0.01 &&
-            g.viewWidth === before.width &&
-            g.viewHeight === before.height
-          );
+          const g = window.mobile.game;
+          return g.arcOpen === !before.open && g.viewWidth === before.width && g.viewHeight === before.height;
         }, inset),
       );
       await insetStyle.evaluate((style) => style.remove());
@@ -657,6 +713,8 @@ try {
       if (/\/lua[^/]*\.(wasm|mjs)(?:\?|$)/i.test(request.url())) scriptRuntimeRequests.push(request.url());
     });
     page.on('pageerror', e => report.errors.push(e.stack ?? String(e)));
+    // The guide's cards are off by default; this check looks at them.
+    await page.addInitScript(() => localStorage.setItem('midgard.guide', JSON.stringify({ focus: true, cards: true })));
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/mobile-probe`);
     await page.evaluate(async () => {
       const { startNativeGame } = await import('/apps/web/src/native/bootstrap.ts');

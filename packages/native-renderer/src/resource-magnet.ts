@@ -2,8 +2,8 @@
 // Particles → with icons and so on, so that it feels like acquiring: a magnet and so on"). The engine moves every
 // resource at once (`odin-pouch.ts`) and tells where it went in `behaviour.poolMoves`; here each move looses the
 // resource's own icon: drawn into Odin it lifts where it lay, hangs a beat and is pulled into him faster and faster,
-// popping with a small flat ring; handed to a builder it flies from him into its hands; put in at a store it pops up
-// off the door. The count over Odin is the interface's (`acquired-count.ts`). Nothing of the game waits for it.
+// shrinking into him with two small flecks of its material (no ring: the user disliked the circle at Odin, 2026-11-30);
+// handed to a builder it flies from him into its hands; put in at a store it pops up off the door. The count over Odin is the interface's (`acquired-count.ts`). Nothing of the game waits for it.
 import { project } from '../../engine/src/geometry';
 import { odinOf } from '../../engine/src/odin-identity';
 import type { PoolMove } from '../../engine/src/behaviour-state';
@@ -45,11 +45,12 @@ function loose(s: WorldRendererState, town: Town, move: PoolMove): void {
   const icon = resourceIcon(move.product),
     tones = [namedTone(icon.material)],
     toneB = namedTone(icon.material + '.shade'),
+    flecks = [tones[0], toneB],
     pieces = Math.min(magnetRules.pieces, move.count);
   if (move.kind === 'store') {
     for (let k = 0; k < pieces; ++k)
       burstAt(s, town, 'store-pop', { foot: move.from, lift: 4 + k * 3, seed: move.serial * 13 + k, at: move.at + k * magnetRules.stagger, tones, toneB, change: { shape: icon.shape } });
-    burstAt(s, town, 'magnet-ring', { foot: move.from, lift: 2, seed: move.serial * 13 + 7, at: move.at, tones, toneB });
+    burstAt(s, town, 'magnet-fleck', { foot: move.from, lift: 4, seed: move.serial * 13 + 7, at: move.at, tones: flecks });
     return;
   }
   // Into Odin, or out of him into a builder's hands: the piece follows whoever takes it.
@@ -79,13 +80,12 @@ function loose(s: WorldRendererState, town: Town, move: PoolMove): void {
       toneB,
       change: { speed: way, shape: icon.shape },
     });
-  burstAt(s, town, 'magnet-ring', {
+  burstAt(s, town, 'magnet-fleck', {
     foot: taker.position,
     follow: taker.id,
     lift: end,
     seed: move.serial * 13 + 7,
     at: move.at + life + (pieces - 1) * magnetRules.stagger,
-    tones,
-    toneB,
+    tones: flecks,
   });
 }

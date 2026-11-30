@@ -39,8 +39,20 @@ export const ownRules = {
  */
 const ownRanks: readonly (readonly ActKind[])[] = [['wake'], [], ['siege'], ['build', 'dig'], ['fell', 'mine']];
 const rankOf = (kind: ActKind): number => ownRanks.findIndex((kinds) => kinds.includes(kind));
-/** How far from where he stands Odin takes up an act of `kind`, and works it from there: Act's own reach. */
-export const ownReach = (kind: ActKind): number => actReach[kind];
+/**
+ * Tiles Gungnir plainly reaches from his feet (the user, 2026-11-30: "And Odin's reach for gathering resources is too
+ * long."): the drawn thrust brings its point at most 645 kit pixels ahead of his feet (the resting hand's 125 and the
+ * 520 the thrust is held to in `world-odin.ts`), 41 screen pixels at zoom 1, or 0.92 of a tile beside him on the screen
+ * (45 pixels a tile that way) and more along a tile's own axis. One tile.
+ */
+export const gungnirReach = 1;
+/** The acts he works with the spear's own point: a tree, a rock, a site or a road, and the trunk he gives life. */
+const spearWork: readonly ActKind[] = ['fell', 'mine', 'wake', 'build', 'dig'];
+/**
+ * How far from where he stands Odin takes up an act of `kind`, and works it from there: Act's own reach, but for work
+ * done with the spear's point no farther than Gungnir reaches. The player's Act still walks him to a thing farther off.
+ */
+export const ownReach = (kind: ActKind): number => (spearWork.includes(kind) ? Math.min(actReach[kind], gungnirReach) : actReach[kind]);
 /** Where Odin works a thing `gap` tiles off: where he stands, while it is his own act and the thing lies within reach. */
 export function ownStand(town: TownState, p: Person, kind: ActKind, gap: number): Point | null {
   return actingOnHisOwn(town, p) && gap <= ownReach(kind) ? { ...p.position } : null;

@@ -17,7 +17,7 @@ import { glideTo, inView, stepGlide, type CameraGlide } from './camera-glide';
 import { guidePreferences } from './guide-preferences';
 import { noticesKept, type NoticeRecord } from './notice-toast';
 
-import { firstRoadDeed } from '../../../../packages/engine/src/level-up';
+import { foundingDeeds } from '../../../../packages/engine/src/level-up';
 import { guideMoment, guideMoments, type GuideMoment, type GuideScan, type GuideSpot } from './guide-moments';
 
 export const guideRules = {
@@ -52,6 +52,8 @@ export class GuideState {
   town: object | null = null;
   /** Oldest first. */
   log: GuideEntry[] = [];
+  /** Construction can finish between frames, even if the building is subsequently lost. */
+  foundingToLog = new Set<string>();
   /** The notices the feed has shown, oldest first; not saved, and only the newest are kept. */
   notices: NoticeRecord[] = [];
   queue: GuideEntry[] = [];
@@ -142,10 +144,12 @@ function attach(app: GuideApp): void {
   if (!town.told.length && !town.unfounded)
     for (const moment of guideMoments) if (moment.met(town)) town.told.push(moment.key);
   s.log = [];
+  s.foundingToLog = new Set(foundingDeeds);
   s.notices = [];
   for (const key of town.told) {
     const moment = guideMoment(key);
     if (moment) s.log.push(entryOf(town, moment));
+    s.foundingToLog.delete(key);
   }
 }
 function scanOf(app: GuideApp, told: ReadonlySet<string>): GuideScan {
@@ -257,6 +261,7 @@ function fire(app: GuideApp, moment: GuideMoment, spot: GuideSpot, now: number):
   const s = app.guide,
     town = app.town;
   if (!town.told.includes(moment.key)) town.told.push(moment.key);
+  s.foundingToLog.delete(moment.key);
   const entry: GuideEntry = {
     key: moment.key,
     day: town.days + 1,
@@ -294,8 +299,12 @@ export function guideFrame(app: GuideApp): void {
   }
   const told = new Set(town.told),
     scan = scanOf(app, told);
-  // The engine records the first laid road immediately, even between interface frames.
-  if (told.has(firstRoadDeed) && !s.log.some(entry => entry.key === firstRoadDeed)) told.delete(firstRoadDeed);
+  // The engine can record construction milestones between interface frames. Present their Log entries once.
+  for (const key of s.foundingToLog) {
+    if (!told.has(key)) continue;
+    const moment = guideMoment(key)!;
+    fire(app, moment, moment.spot(scan) ?? { at: null }, now);
+  }
   for (const moment of guideMoments) {
     if (told.has(moment.key)) continue;
     const spot = moment.spot(scan);

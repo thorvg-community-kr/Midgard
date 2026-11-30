@@ -45,17 +45,13 @@ export function denCollapse(seed: number): Look {
 }
 
 /**
- * A monster of the thought ends in a crowd fight: its void body breaks into faceted pieces with rime on their
- * tops that fly up, bounce and lie a moment as marks, a puff of rime rises, rime motes drift up and wink out, and a
- * patch of ash with rime on it and two shards stays on the ground a while. `height` is the monster's height in pixels; a guardian's end is the same three times as large.
+ * A monster of the thought ends in a crowd fight: its void body breaks into faceted pieces with rime on their tops
+ * that fly up, and a puff of rime rises. Nothing stays on the ground: a beat later the pieces are mana (`kill-mana.ts`,
+ * started beside this). `height` is the monster's height in pixels; a guardian's end is the same three times as large.
  */
 export function thoughtDeath(seed: number, height: number, guardian = false): Look {
-  const scale = guardian ? 3 : 1;
   return [
-    { recipe: 'death-piece', seed, x: 0, y: -height * 0.45, change: guardian ? { count: 12, speed: [90, 140], size: [3, 4.5] } : undefined },
+    { recipe: 'death-piece', seed, x: 0, y: -height * 0.45, change: guardian ? { count: 12, speed: [70, 110], size: [3, 4.5] } : undefined },
     { recipe: 'death-puff', seed: seed + 1, x: 0, y: -height * 0.4, change: guardian ? { size: [9, 12], speed: [18, 26] } : undefined },
-    { recipe: 'death-mote', seed: seed + 4, x: 0, y: -height * 0.5, delay: 0.1 },
-    { recipe: 'death-mark', seed: seed + 2, x: 0, y: 0, tier: Tier.Ground, change: { size: [6.5 * scale, 8 * scale] } },
-    { recipe: 'death-mark-shard', seed: seed + 3, x: 0, y: 0, tier: Tier.Ground, change: { scatter: [5 * scale, 2.5 * scale] } },
   ];
 }

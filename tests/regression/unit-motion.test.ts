@@ -22,7 +22,7 @@ function shore(count: number, weapon: string): { town: Town; odin: Person; units
   const town = newOdinTown(5),
     odin = odinOf(town)!,
     camp = town.world.camp();
-  town.place(Structure.Camp, camp, 0);
+  town.place(Structure.Tent, camp, 0);
   for (const b of town.placed) b.progress = 1;
   ++town.changes;
   town.stock().food = 4000;
@@ -86,7 +86,7 @@ describe('units move without jitter', () => {
       const m = new Monster(town.nextMonster++, 0, town.grid.nearestWalkable(point(odin.position.x + 4 + (i % 6) * 0.5, odin.position.y - 3 + Math.floor(i / 6) * 0.5)));
       m.raider = true;
       m.home = { ...m.position };
-      m.prey = town.camp()!.id;
+      m.prey = town.placed[0].id;
       m.health = m.vigor = 60;
       m.strength = 0.01;
       rankMonster(m, MonsterRank.Swarmer, false);

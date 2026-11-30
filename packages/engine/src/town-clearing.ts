@@ -66,7 +66,6 @@ export function canClear(town: Town, kind: ClearKind, id: number): Check {
     const b = town.building(id);
     if (!b) return refuse('Nothing to clear');
     if (b.faction !== town.controlFaction) return refuse('This building belongs to a neutral settlement');
-    if (isSeat(b.kind)) return refuse('The seat of the settlement stays');
     if (isCraftStation(b.kind) && town.folk.some((p) => p.craftWorkshop === id && p.craftItem !== null))
       return refuse('Someone is working at this station');
   } else if (kind === 'field') {

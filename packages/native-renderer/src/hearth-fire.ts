@@ -1,10 +1,11 @@
 // A hearth's flame, and the smoke and embers that rise from it. The flame is two flat shapes redrawn as it
 // flickers; the smoke and the embers are particle streams (`hearth-smoke`, `ember`), sorted with the world at the
 // hearth's own ground.
-import { project, type Point } from '../../engine/src/geometry';
+import { point, project, type Point } from '../../engine/src/geometry';
 import { f32 } from '../../engine/src/numeric';
 import type { Town } from '../../engine/src/town';
 import { Flicker, flare } from './light-flicker';
+import { ellipse } from './vector-paint';
 import { SceneNode, ShapeNode } from './paint';
 import { streamAt } from './particles/particle-emitters';
 import type { WorldRendererState } from './world-renderer-state';
@@ -33,6 +34,22 @@ export interface HearthFire {
 /** How long one wisp of smoke takes to rise and thin away. */
 const smokeSeconds = 3.8;
 
+/** The stone ring under the flame, shared by the world and the still shown in the build menu and level cards. */
+export function hearthStones(parent: SceneNode, at: Point): ShapeNode[] {
+  const k = campfireScale, stones: ShapeNode[] = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = f32(i * f32(1.047)),
+      stone = ellipse(
+        point(f32(at.x + f32(f32(Math.cos(angle)) * 6 * k)), f32(at.y + f32(f32(Math.sin(angle)) * 3 * k))),
+        f32(2 * k),
+        f32(1.4 * k),
+        [70, 66, 70, 255],
+      );
+    stones.push(stone);
+    parent.add(stone);
+  }
+  return stones;
+}
 /** A hearth at pixel `at` over ground point `foot`: a campfire draws its flame into `parent` and sends embers up. */
 export function makeHearth(parent: SceneNode, at: Point, foot: Point, key: string, camp: boolean, phase: number): HearthFire {
   const fire: HearthFire = { at, foot, key, phase, scale: camp ? campfireScale : 0.48, wisps: camp ? 3 : 2 };

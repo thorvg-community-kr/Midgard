@@ -8,7 +8,6 @@ import { distance, point, type Point } from '../../packages/engine/src/geometry'
 import { Activity, Calling, Monster, type Person } from '../../packages/engine/src/person';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { giveBirthGear } from '../../packages/engine/src/sprout-gear';
-import { foundingSeat } from '../../packages/engine/src/gate-progression';
 import { Building } from '../../packages/engine/src/town-models';
 import { ownHome } from '../../packages/engine/src/own-home';
 import type { Town } from '../../packages/engine/src/town';
@@ -42,7 +41,7 @@ function tent(town: Town, at: Point): Building {
 /** The founding shore with its seat standing and the workers given, at work by themselves; Odin leads nobody. */
 function base(spots: Point[], fire?: Point): { town: Town; seat: Building; units: Person[] } {
   const town = newOdinTown(5);
-  const seat = built(town, Structure.Camp, town.world.camp());
+  const seat = built(town, Structure.WoodStore, town.world.camp());
   if (fire) built(town, Structure.Campfire, point(seat.center.x + fire.x, seat.center.y + fire.y));
   const units = spots.map((at) => makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(seat.center.x + at.x, seat.center.y + at.y))));
   setShare(town, 0);
@@ -75,7 +74,7 @@ describe('after a fight at the base', () => {
       [p] = units,
       fire = town.placed.find((b) => b.kind === Structure.Campfire)!;
     fellingTree(town, p);
-    const foe = raider(town, point(p.position.x + 0.8, p.position.y), foundingSeat(town)!, 0.2);
+    const foe = raider(town, point(p.position.x + 0.8, p.position.y), town.placed[0], 0.2);
     expect(until(town, () => foe.health <= 0, 20)).toBe(true);
     p.health = 0.3;
     // It walks to the fire and mends only there.
@@ -89,13 +88,16 @@ describe('after a fight at the base', () => {
     expect(until(town, () => p.task === Activity.Felling, 10)).toBe(true);
   });
 
-  it('an unhurt worker goes straight back to the tree it was felling', () => {
-    // The tree is far from the seat; the raider strikes the seat and the worker goes to defend it.
+  it('an unhurt warrior goes straight back to the tree it was felling', () => {
+    // The tree is far from the seat; the raider strikes the seat and the warrior goes to defend it (workers do not).
     const { town, seat, units } = base([{ x: 11, y: 2 }]),
-      [p] = units,
-      tree = fellingTree(town, p);
+      [p] = units;
+    p.calling = Calling.Warrior;
+    giveBirthGear(town, p);
+    const tree = fellingTree(town, p);
     expect(distance(p.position, seat.center)).toBeGreaterThan(7);
     const foe = atTheSeat(town, seat, 0.6);
+    foe.strength = 0.05; // An opening stream grunt. The warrior survives to resume its job.
     expect(until(town, () => p.task === Activity.Fighting, 10)).toBe(true);
     // It fights the raider off at the seat, far from its tree.
     expect(until(town, () => foe.health <= 0, 30)).toBe(true);
@@ -104,11 +106,11 @@ describe('after a fight at the base', () => {
     expect(until(town, () => p.task === Activity.Felling && p.taskSite === tree, 4)).toBe(true);
   });
 
-  it.each([false, true])('with nothing to go back to, walks to its own home (with none, the seat) and takes up work there (home: %s)', (housed) => {
-    const { town, seat, units } = base([{ x: 12, y: 3 }]),
+  it.each([false, true])('with nothing to go back to, walks to its own home (with none, the nearest fire) and takes up work there (home: %s)', (housed) => {
+    const { town, seat, units } = base([{ x: 12, y: 3 }], { x: -4, y: 2 }),
       [p] = units,
       home = housed ? tent(town, point(seat.center.x - 7, seat.center.y + 4)) : null,
-      back = (home ?? seat).door();
+      back = (home ?? town.placed[1]).door();
     expect(ownHome(town, p)).toBe(home);
     fellingTree(town, p);
     const foe = raider(town, point(p.position.x + 0.8, p.position.y), seat, 0.2);
@@ -124,7 +126,7 @@ describe('after a fight at the base', () => {
       }
     expect(until(town, () => foe.health <= 0, 20)).toBe(true);
     p.health = 1;
-    // Back about its home (or the seat), at work there.
+    // Back about its home (or the nearest fire), at work there.
     expect(until(town, () => distance(p.position, back) <= 8 && p.activity !== Activity.Idle && p.activity !== Activity.Holding && p.activity !== Activity.Moving, 35)).toBe(true);
   });
 

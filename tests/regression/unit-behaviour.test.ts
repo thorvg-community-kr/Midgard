@@ -35,7 +35,7 @@ function until(town: Town, done: () => boolean, seconds: number, played = false)
 function shore(count: number, share: number, camp = true): { town: Town; odin: Person; units: Person[] } {
   const town = newOdinTown(5),
     odin = odinOf(town)!;
-  if (camp) expect(town.place(Structure.Camp, town.world.camp(), 0)).toBe(true);
+  if (camp) expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
   const units = Array.from({ length: count }, (_, i) =>
     makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 1 + (i % 3) * 0.5, odin.position.y + Math.floor(i / 3) * 0.5))),
   );
@@ -88,7 +88,7 @@ describe('the band on its ground', () => {
       expect(distance(p.position, town.band.formedAt!)).toBeLessThan(leash + 0.5);
     }
   });
-  it('comes with Odin at once when the player walks him, with its loads, but not for a tap', () => {
+  it('comes with Odin once the player has walked him away for a second, with its loads, but not for a tap', () => {
     const { town, odin, units } = shore(6, 1);
     const working = () => units.some((p) => p.activity === Activity.Felling || p.activity === Activity.Mining);
     until(town, () => units.some((p) => carries(p) > 0) && working(), 60, true);
@@ -98,9 +98,9 @@ describe('the band on its ground', () => {
     advance(town, 1, true);
     expect(town.band.formedAt).toEqual(ground);
     expect(working()).toBe(true);
-    // A walk: the band drops its work at once and comes, though he is still well within its ground.
+    // A walk away: once it has lasted its second the band drops its work at once and comes.
     walkOdin(town, town.grid.nearestWalkable(point(ground.x - 4, ground.y + 2)));
-    until(town, () => distance(odin.position, ground) > 1.2, 5, true);
+    until(town, () => town.band.called.length > 0, 5, true);
     const held = () => units.reduce((sum, p) => sum + carries(p), town.stock().wood + town.stock().stone),
       before = held(),
       lying = town.behaviour.loads.length;
@@ -172,8 +172,7 @@ describe('the band on its ground', () => {
     expect(record.outcome).toBe(Outcome.Won);
     advance(town, 10);
     const band = town.band.members.map((id) => town.person(id)!);
-    // Groups now come larger and weaker (the user, 2026-11-30), so the band may lose one or two; those who stand count.
-    expect(band.length).toBeGreaterThanOrEqual(10);
+    expect(band).toHaveLength(11);
     // The band kept its ground and fought there; it stands spread round it.
     for (const p of band) {
       expect(distance(p.position, town.band.formedAt!)).toBeLessThan(2.5);
@@ -209,7 +208,7 @@ describe('loads on the ground', () => {
     expect(carries(gleaner)).toBe(1);
     expect(town.behaviour.loads.map((load) => load.amount)).toEqual([2]);
   });
-  it('go into the seat\'s stores when the game is saved', () => {
+  it('go into the settlement\'s stores when the game is saved', () => {
     const { town } = shore(0, 0);
     const before = town.stock().wood;
     layLoad(town, town.world.camp(), Product.Wood, 5);
@@ -243,5 +242,44 @@ describe('builders round a site', () => {
     expect(sides.size).toBe(4);
     // A place once taken is kept.
     expect(siteRingSpot(town, units[3], site)).toEqual(spots[3]);
+  });
+  it('bring what they fetch to their own place, not to the door they all share', () => {
+    setInvasionDials({ stream: false });
+    const { town, odin, units } = shore(8, 0),
+      at = town.grid.nearestWalkable(point(town.world.camp().x + 6, town.world.camp().y + 2));
+    town.beasts.length = 0;
+    town.placed[0].progress = 1;
+    town.stock().wood = 50;
+    expect(town.place(Structure.Tent, at, 0)).toBe(true);
+    const site = town.placed[town.placed.length - 1];
+    odin.position = town.grid.nearestWalkable(point(site.center.x - 3, site.center.y + 1));
+    let off = 0,
+      deliveries = 0;
+    const was = new Map(units.map((p) => [p.id, { carrying: 0, activity: Activity.Idle }]));
+    for (let i = 0; i < 20 * 60 && !site.built(); ++i) {
+      noteOdinInput(town);
+      town.advance(1 / 60);
+      for (const p of units) {
+        const before = was.get(p.id)!;
+        if (before.activity === Activity.DeliveringMaterials && before.carrying > p.carrying) {
+          ++deliveries;
+          off = Math.max(off, distance(p.position, siteRingSpot(town, p, site)!));
+        }
+        was.set(p.id, { carrying: p.carrying, activity: p.activity });
+      }
+    }
+    resetInvasionDials();
+    expect(site.built()).toBe(true);
+    expect(deliveries).toBeGreaterThan(0);
+    expect(off).toBeLessThan(0.05);
+  });
+  it('sent by an order go straight to their own places', () => {
+    const { town, units } = shore(8, 0),
+      at = town.grid.nearestWalkable(point(town.world.camp().x + 6, town.world.camp().y + 2));
+    expect(town.place(Structure.Tent, at, 0)).toBe(true);
+    const site = town.placed[town.placed.length - 1];
+    site.materials.delivered.wood = 99;
+    expect(town.orderBuild(units.map((p) => p.id), site.id)).toBe(true);
+    for (const p of units) expect(p.goal).toEqual(siteRingSpot(town, p, site));
   });
 });

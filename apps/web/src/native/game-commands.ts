@@ -87,7 +87,7 @@ export function dispatchWork(this: GameCommandApp, force = false): void {
         if (!canControl(p)) continue;
         // Odin joins a site only when the player has him act on it.
         if (isOdin(p)) continue;
-        // A new road can be drawn on the very frame its builder finishes the camp.
+        // The player can lay a road in the same frame its builder finishes a building.
         if (clicked && work.activity === Activity.Roadwork && p.ordered && p.task === Activity.Building && roadShovel(p)) {
           const site = this.town.building(p.taskSite);
           if (site?.built() && site.health >= 1 && p.activity === Activity.Building) this.town.resumeOrder(p);

@@ -5,7 +5,7 @@ import { purifyDungeon } from './purified-land';
 import type { TownState } from './town-state';
 import { Activity, Monster, Person } from './person';
 import { canControl } from './faction';
-import { gateCenter, raidSeat } from './gate-progression';
+import { gateCenter } from './gate-progression';
 import { placeTier } from './place-order';
 import { gateSealed, sealable, sealFloors, sealProgress } from './gate-seals';
 import { noteSpray } from './world-tree-bough';
@@ -343,7 +343,7 @@ function seal(town: RewardTown, gate: number, siege: DungeonSiege) {
   hoard.ironOre += 4;
   if (world === World.Niflheim || world === World.Jotunheim) hoard.frostwood += 6;
   if (world === World.Muspelheim) hoard.cinderOre += 6;
-  const village = town.villages.some(v => v.camp === siege.village) ? siege.village : raidSeat(town, gate)?.id ?? -1;
+  const village = town.villages.some(v => v.camp === siege.village) ? siege.village : -1;
   town.credit(hoard, village);
   town.changeRenown(village, 15);
   // Among the tree-born only Odin learns, and a place purified is a large step for him wherever he stands.

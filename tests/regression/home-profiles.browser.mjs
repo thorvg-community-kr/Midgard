@@ -177,7 +177,6 @@ try {
             game.selectTool(0);
                 game.selected = -1;
             game.globalCard = -1;
-            game.drawerPinned = false;
           },
           controls() {
             return game.context.controls.map((c) => ({

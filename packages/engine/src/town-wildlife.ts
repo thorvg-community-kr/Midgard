@@ -1,4 +1,5 @@
 import { contactReach } from './monster-engagement';
+import { noteStruck } from './worker-strikes';
 import { TownState } from './town-state';
 import type { CampEconomy } from './camp-economy';
 import { Person, Monster, AnimalKind, Activity } from './person';
@@ -159,6 +160,7 @@ export function stirWildlife(this: WildlifeTown, dt: number): void {
       animal.path = [];
       if (gap <= contactReach && this.time >= animal.ready) {
         this.engage(attacker);
+        noteStruck(this as unknown as TownState, attacker, animal);
         const bite = f(
           (animal.animal === AnimalKind.Wolf ? f(0.045) : f(0.028)) * damageTakenMultiplier(attacker) / attacker.vitalityMultiplier(),
         );

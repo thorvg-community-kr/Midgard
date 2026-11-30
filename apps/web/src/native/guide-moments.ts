@@ -134,8 +134,9 @@ const moments: GuideMoment[] = [
     title: 'You are Odin',
     card: true,
     text: (_town, touch) => [
-      'The land is made, and no one lives in it yet.',
-      touch ? 'Walk with your left thumb, or tap where to go.' : 'Walk with W, A, S, D, or click where to go.',
+      'Build a tent for your first tree children.',
+      touch ? 'Put a thumb on open ground and push it to walk.' : 'Walk with W, A, S, D, or click where to go.',
+      ...(touch ? ['Hold a finger on Odin to show or hide his buttons.'] : []),
     ],
     // At the edge of the play area: the shore, the trees and Odin himself stay in plain view.
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
@@ -178,8 +179,8 @@ const moments: GuideMoment[] = [
       'Each level Odin gains brings a choice: new kinds of tree children, stronger ones, new buildings, or his own strength.',
       'The cards come as soon as he gains the level, and the game waits while you choose.',
     ] : [
-      'Finish the camp to earn Roads. Lay your first road for another level.',
-      'Choose resource yards, another child per tree, or more mana each second. Later levels offer new choices.',
+      'Finish a tent to learn Campfire. Finish the fire to learn Roads.',
+      'The first road offers resource yards, another child per tree, or more mana each second. Finish a yard to learn Stores.',
     ],
     spot: (scan) => (pendingPerks(scan.town) > 0 ? { at: null } : null),
     met: () => false,
@@ -272,8 +273,8 @@ const moments: GuideMoment[] = [
   {
     key: firstRoadDeed,
     title: 'The first road',
-    text: (town) => [earlierSettlement(town) ? 'Your tree children can lay roads from the camp.' :
-      'Choose resource yards, another child per tree, or more mana each second. Later levels offer new choices.'],
+    text: (town) => [earlierSettlement(town) ? 'Lay a road from a building or extend a finished road.' :
+      'The first road offers resource yards, another child per tree, or more mana each second. Finish a yard to learn Stores.'],
     spot: (scan) => {
       const road = playerRoad(scan.town);
       return road ? { at: road } : null;
@@ -456,7 +457,7 @@ function playerRoad(town: Town): Point | null {
   const road = town
     .roads()
     .roads()
-    .find((r) => r.built >= 1 && isPlayerBuilding(town.camp(r.village)));
+    .find((r) => r.built >= 1 && r.faction === town.controlFaction);
   return road ? (road.line[Math.floor(road.line.length / 2)] ?? null) : null;
 }
 function worldTree(town: Town): Point | null {
@@ -483,7 +484,11 @@ const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (
   key: `built:${Structure[kind]}`,
   title: line('New building: {0}', structureSpec(kind).name),
   card: kind === Structure.Farm,
-  text: () => kind === Structure.Farm ? ['Assign a farmer at the farmhouse.'] : [],
+  text: () => {
+    if (kind === Structure.Tent) return ['Finish a tent to learn Campfire. Finish the fire to learn Roads.'];
+    if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ['Storehouses add room to the supplies Odin carries.'];
+    return kind === Structure.Farm ? ['Assign a farmer at the farmhouse.'] : [];
+  },
   spot: (scan: GuideScan) => {
     const b = scan.built.get(kind);
     return b ? { at: b.center, about: [house(b)] } : null;

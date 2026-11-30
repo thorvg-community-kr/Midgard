@@ -1,3 +1,4 @@
+import { refuge } from './own-home';
 // Thor, a god who visits Midgard now and then: by day a guest of the settlement, by night a hunter round it.
 import type { TownState } from './town-state';
 import { Structure } from './building-catalog';
@@ -94,7 +95,6 @@ export class ThorVisit {
   nextBolt = 0n;
 }
 export interface ThorTown extends TownState {
-  camp(): Building | null;
   population(): number;
   dayFraction(): number;
   hurtCreature(foe: Monster, damage: number, by: Person | null): boolean;
@@ -105,8 +105,8 @@ const inns = new Set([Structure.Tavern, Structure.Inn, Structure.GrandInn]);
 export const thunderFactor = (town: TownState): number => (town.thor.present ? thorRules.thunder : 1);
 function called(town: ThorTown): boolean {
   return (
-    town.population() >= thorRules.residents &&
-    town.placed.some((b) => b.kind === Structure.Shrine && b.built() && b.faction === playerFaction)
+    town.placed.some((b) => b.kind === Structure.Shrine && b.built() && b.faction === playerFaction) &&
+    town.population() >= thorRules.residents
   );
 }
 const hash = (town: TownState, a: number, b: number, salt: number) => hash01(town.world.seed(), a, b, salt);
@@ -311,22 +311,24 @@ function flyHammer(town: ThorTown): void {
 }
 /** One step of Thor's visits: when he comes, what he does by day and night, and when he goes. */
 export function advanceThor(this: ThorTown, dt: number): void {
-  const thor = this.thor,
-    fire = this.camp();
+  const thor = this.thor;
   this.sky.stormChance = thor.present ? thorRules.storm : -1;
   if (thor.bolts.length && this.time - thor.bolts[0].at > 3) thor.bolts = thor.bolts.filter((b) => this.time - b.at < 3);
   if (!thor.present) {
     // A save from when his visits were weeks apart waits no longer than the rhythm now allows.
     if (thor.nextVisit > this.days + thorRules.gapMost) thor.nextVisit = this.days + thorRules.gapMost;
     if (thor.nextVisit < 0) {
-      if (fire && called(this)) thor.nextVisit = this.days + 1;
+      if (called(this) && refuge(this, this.world.camp())) thor.nextVisit = this.days + 1;
       return;
     }
     const hour = this.dayFraction();
-    if (fire && fire.built() && this.days >= thor.nextVisit && hour >= thorRules.arriveHour && hour < f(0.6) && called(this))
-      arrive(this, fire);
+    if (this.days >= thor.nextVisit && hour >= thorRules.arriveHour && hour < f(0.6) && called(this)) {
+      const shelter = refuge(this, this.world.camp());
+      if (shelter) arrive(this, shelter);
+    }
     return;
   }
+  const fire = refuge(this, this.world.camp());
   if (!fire) {
     depart(this);
     return;

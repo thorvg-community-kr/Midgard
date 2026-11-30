@@ -1,19 +1,17 @@
-// The one inventory: Odin's pouch is the seat's stores (the user: "the seat → a button → view the inventory; make the
-// inventory button the same. That is, Odin's pouch = all the seat's resources"). One grid of slots, an icon and its
-// count a resource, a window of its own opened by `openInventory` (the dock's bag tile, I, the seat panel's Inventory
-// button), and the same grid beside a hovered camp. It only shows: nothing is moved from here.
+// The arc, the I key and each store's Inventory button open the same pool of supplies.
+import { closeBuildMenu } from './build-window';
 import { Align, ButtonStyle, Rect, board, button, meter, well, type Context, type Theme } from '../../../../packages/native-ui/src';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { Product, productKeys, storedResourceKeys } from '../../../../packages/engine/src/building-catalog';
 import { resourceAmount } from '../../../../packages/engine/src/construction-materials';
 import { productItem } from '../../../../packages/engine/src/equipment';
-import { poolVillage } from '../../../../packages/engine/src/odin-pouch';
+import { pooledStores } from '../../../../packages/engine/src/odin-pouch';
 import type { Town } from '../../../../packages/engine/src/town';
 import { DockView, type GameAppState } from './game-app-state';
 import { tooltip } from './game-combat-hud';
 import { drawResourceIcon } from './resource-icon-hud';
-import { panelBeside } from './odin-arc';
-import { bottomSheet, forgetPanel, noteSheet, panelHeader, placedPanel } from './panel-places';
+import { panelAtFoot } from './odin-arc';
+import { bottomSheet, letGoPanel, noteSheet, noteWindow, panelHeader, placedPanel } from './panel-places';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { Point } from '../../../../packages/engine/src/geometry';
 
@@ -43,8 +41,8 @@ export interface InventorySlot {
   /** What the stores hold of it at most, or 0 where they set no limit. */
   limit: number;
 }
-/** The slots of the inventory: the stores of the seat, which are Odin's pouch. */
-export function inventorySlots(town: Town, village = poolVillage(town)): InventorySlot[] {
+/** The slots of the inventory: the settlement's shared supplies. */
+export function inventorySlots(town: Town, village = pooledStores): InventorySlot[] {
   const stock = town.stock(village),
     room = town.capacity(village);
   return kinds
@@ -83,7 +81,7 @@ export function inventoryGrid(c: Context, t: Theme, town: Town, area: Rect, touc
 export function openInventory(app: GameAppState): void {
   app.inventoryOpen = true;
   app.selected = -1;
-  app.globalCard = -1;
+  closeBuildMenu(app);
   app.cues.push(new Sound(Cue.Click));
 }
 export function toggleInventory(app: GameAppState): void {
@@ -98,47 +96,50 @@ export function closeInventory(app: Pick<GameAppState, 'inventoryOpen'>): boolea
 const header = 36;
 const footer = (touch: boolean) => (touch ? 58 : 42);
 /**
- * The inventory, when it is open: a board of its own, over the world and under the guide, beside Odin's arc like the
- * other panels (`panelBeside`), at the foot of the screen only where nobody plays Odin. The game keeps running. Opened
+ * The inventory, when it is open: a board of its own, over the world and under the guide, first at the foot of the
+ * screen in the middle like the other windows (`panelAtFoot`), then where the player last left it. The game keeps
+ * running. Opened
  * and closed only by `openInventory`, `closeInventory` and `toggleInventory`, which every button and key calls.
  */
 export function inventoryWindow(app: GameAppState & { toScreen(at: Point): Point }, width: number, height: number): void {
   if (!app.inventoryOpen) {
-    // Closed: the next time it opens beside the arc again.
-    forgetPanel(app, 'inventory');
+    // Closed: it opens again where it was left.
+    letGoPanel(app, 'inventory');
+    noteWindow(app, 'inventory', null);
     if (app.touchMode && app.dockView === DockView.Arc) noteSheet(app, null);
     return;
   }
   const c = app.context,
     t = app.theme,
     touch = app.touchMode,
-    w = touch ? width - 16 : Math.min(480, width - 24),
+    w = Math.min(480, width - 24),
     inner = w - 24,
     h = header + inventoryGridHeight(app.town, inner, touch) + 8 + footer(touch),
     beside = !!odinOf(app.town) && !app.town.titleShowcase,
-    // On touch a sheet along the foot of the screen; with a mouse a window beside the arc, or where it was moved.
+    // At the foot of the screen in the middle; with a mouse, where the player last left it.
     r = touch
-      ? bottomSheet(width, height, h)
+      ? bottomSheet(width, height, w, h)
       : placedPanel(
           app,
           'inventory',
-          beside ? panelBeside(app, w, h) : new Rect(Math.round((width - w) / 2), Math.round(Math.max(8, height - 12 - h)), w, h),
+          beside ? panelAtFoot(app, w, h) : new Rect(Math.round((width - w) / 2), Math.round(Math.max(8, height - 12 - h)), w, h),
           width,
           height,
         );
   if (touch) noteSheet(app, r);
+  noteWindow(app, 'inventory', r);
   board(c, r, { header: 32 });
   c.control('inventory', r, () => {}, true, false);
   // Moved by its header (the user, 2026-11-30: "Windows like the inventory should be closable and movable").
   if (!touch) panelHeader(c, app, 'inventory', r, header);
   const x = r.x + 12;
   c.text(new Rect(x, r.y + 6, inner * 0.55, 22), 'Inventory', t.text, 15, true);
-  c.text(new Rect(x + inner * 0.4, r.y + 8, inner * 0.6, 20), "Odin's pouch is the seat's stores", t.muted, 11, false, Align.End);
+  c.text(new Rect(x + inner * 0.4, r.y + 8, inner * 0.6, 20), "Odin and the stores share these supplies", t.muted, 11, false, Align.End);
   inventoryGrid(c, t, app.town, new Rect(x, r.y + header + 4, inner, 0), touch, 'inventory');
   const close = new Rect(x + inner - (touch ? 110 : 90), r.y + h - footer(touch) + 8, touch ? 110 : 90, touch ? 44 : 28);
   button(c, 'inventory/close', close, 'Close', () => void closeInventory(app), ButtonStyle.Quiet);
 }
-/** The same stores beside a hovered camp, on a board of their own: a title, the grid and the room for tree children. */
+/** The same stores beside a hovered store, on a board of their own: a title, the grid and the room for tree children. */
 export function storesBoard(c: Context, t: Theme, town: Town, camp: number, panel: Rect, title: string, children: string): void {
   board(c, panel, { header: 32 });
   c.text(new Rect(panel.x + 12, panel.y + 5, panel.w * 0.6, 24), title, t.text, 13, true);
