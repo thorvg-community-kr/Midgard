@@ -1,8 +1,8 @@
-// Dumps each world's terrain, trees, rock, living shore and walk grid as JSON for draw-maps.py.
+// Dumps each world's terrain, trees, rock, living shore and walk grid as JSON for draw-maps.py: a new game's world, so
+// the field toward the one way in stands cleared (`clearField`), with the walk from the way's mouth to its gate.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
-import { Town } from '../../packages/engine/src/town';
-import { WorldMap } from '../../packages/engine/src/world-map';
+import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { shoreLife } from '../../packages/engine/src/shore-life';
 import { deposit } from '../../packages/engine/src/mining';
 import { worldTreeFoot } from '../../packages/engine/src/world-tree-bough';
@@ -12,12 +12,16 @@ const out = process.env.DEFENCE_DUMP ?? 'artifacts/refactor/codex-incremental/de
 mkdirSync(out, { recursive: true });
 it('dumps the worlds', () => {
   for (const seed of [5, 11, 42]) {
-    const map = WorldMap.generate(seed, 176, 176, true),
-      town = new Town(map, 176),
+    const town = newOdinTown(seed),
+      map = town.world,
       camp = map.camp(),
       W = map.width(),
       H = map.height(),
-      area = playArea(town.world);
+      area = playArea(town.world),
+      one = area.entries[area.way];
+    town.afield = true;
+    const walkIn = one ? town.grid.path(one.mouth, one.gate, true) : [];
+    town.afield = false;
     writeFileSync(
       `${out}/world-${seed}.json`,
       JSON.stringify({
@@ -31,7 +35,7 @@ it('dumps the worlds', () => {
         rock: map.tiles.map((_, i) => +deposit(map, i % W, Math.floor(i / W))),
         life: map.tiles.map((_, i) => Math.round(shoreLife(camp, (i % W) + 0.5, Math.floor(i / W) + 0.5) * 100)),
         walk: map.tiles.map((_, i) => +(town.grid.cost(i % W, Math.floor(i / W)) > 0)),
-        inside: [...area.inside], entries: area.entries, shore: area.shore, land: area.land, box: area.box,
+        inside: [...area.inside], field: [...area.field], way: area.way, walkIn, kinds: area.lairs.map((l) => map.dungeons()[l].kind), entries: area.entries, shore: area.shore, land: area.land, box: area.box,
         sites: map.sites.map((s) => ({ name: s.name, kind: s.kind, origin: s.origin, retired: !!s.retired })),
       }),
     );

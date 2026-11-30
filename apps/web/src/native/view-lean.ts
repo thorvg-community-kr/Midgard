@@ -1,19 +1,19 @@
 // The view leans toward what lies beyond the play area as Odin nears its rim, so the player sees that the world is
 // wider than the ground he may walk. The user wrote on 2026-11-30, "But the part above, over Yggdrasil, must be in
 // view so that the player gets the impression 'ah, it is wider'." Strongest on the shore by the World Tree, where
-// the view leans straight up over the tree; at an entry it leans out along the way in, toward the land beyond.
+// the view leans straight up over the tree; at the one way in it leans out along it, toward the land beyond.
 // The lean is a smooth field of where Odin stands, a share of the view's own half size, so the follow's one eased
 // position carries it: nothing jumps as it begins or ends, and Odin stays where he is on screen as the view zooms.
 import { distance, project, type Point } from '../../../../packages/engine/src/geometry';
 import type { PlayArea } from '../../../../packages/engine/src/play-area';
 
 export const leanRules = {
-  /** Within this many tiles of the shore or of an entry's gate the lean is whole; from `far` it is nothing. */
+  /** Within this many tiles of the shore or of the way in's gate the lean is whole; from `far` it is nothing. */
   near: 2.5,
   far: 9,
   /** On the shore by the World Tree: straight up, this share of half the view's height. */
   tree: 0.45,
-  /** At an entry: out along the way in, this share of half the view (across by its width, up and down by its height). */
+  /** At the way in: out along it, this share of half the view (across by its width, up and down by its height). */
   entry: 0.3,
   /** The lean together never passes this share of half the view. */
   most: 0.5,
@@ -33,15 +33,16 @@ export function viewLean(area: PlayArea, at: Point, half: { w: number; h: number
   let x = 0,
     y = 0;
   if (area.shore) y -= leanRules.tree * nearness(at, area.shore);
-  for (const entry of area.entries) {
-    const weight = nearness(at, entry.gate);
-    if (!weight) continue;
+  // Only the one way the horde comes in by: the others bring nobody.
+  const entry = area.entries[area.way], weight = entry ? nearness(at, entry.gate) : 0;
+  if (weight) {
     const from = project(entry.gate.x, entry.gate.y),
       to = project(entry.mouth.x, entry.mouth.y),
       length = Math.hypot(to.x - from.x, to.y - from.y);
-    if (!length) continue;
-    x += (leanRules.entry * weight * (to.x - from.x)) / length;
-    y += (leanRules.entry * weight * (to.y - from.y)) / length;
+    if (length) {
+      x += (leanRules.entry * weight * (to.x - from.x)) / length;
+      y += (leanRules.entry * weight * (to.y - from.y)) / length;
+    }
   }
   const size = Math.hypot(x, y),
     keep = size > leanRules.most ? leanRules.most / size : 1;

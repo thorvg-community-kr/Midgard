@@ -1,6 +1,6 @@
 import { refuge } from './own-home';
 import { inBounds } from './play-area';
-import { keepToPlayArea } from './play-area-settling';
+import { clearField, keepToPlayArea } from './play-area-settling';
 import { gatherOldStores } from './odin-pouch';
 import { Town } from './town';
 import { WorldMap } from './world-map';
@@ -20,6 +20,7 @@ export { odinOf } from './odin-identity';
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
 export function newOdinTown(seed: number): Town {
   const town = new Town(WorldMap.generate(seed, 176, 176, true), 176);
+  clearField(town);
   placeOdin(town, town.world.camp());
   // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).
   keepToPlayArea(town);

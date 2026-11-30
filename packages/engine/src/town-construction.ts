@@ -605,7 +605,7 @@ export function demolish(this: ConstructionTown, p: Point): boolean {
 }
 /**
  * How the play area renews itself between the days: once a minute a quarried rock in it comes back with chance
- * `rock` and a missing tree with chance `tree`. The land beyond the play area is only seen, so everything Odin's side
+ * `rock` and a missing tree with chance `tree`, a tree only on the half away from the way in (`onField`). The land beyond the play area is only seen, so everything Odin's side
  * builds from must come back within the play area, and soon enough for a game that never ends. Each "Quickening land"
  * adds `quicken` draws to the minute's one: a chance c taken n times is 1 - (1 - c)^(1 + quicken * n), always below 1.
  */
@@ -619,7 +619,7 @@ export const renewalChance = (chance: number, picks: number): number =>
  */
 export function regrow(this: ConstructionTown, minute?: number): void {
   const trees = 1, stone = 2, quick = minute !== undefined,
-    area = quick ? playArea(this.world) : null,
+    area = quick ? playArea(this.world) : null, field = bounded(this) ? playArea(this.world).field : null,
     picks = quick ? perkCount(this, 'land:renew') : 0,
     rockChance = quick ? renewalChance(shoreRenewal.rock, picks) : f32(0.1),
     treeChance = quick ? renewalChance(shoreRenewal.tree, picks) : f32(0.2),
@@ -655,9 +655,11 @@ export function regrow(this: ConstructionTown, minute?: number): void {
         // Between the days the rock is seen coming back: its row is drawn again.
         if (quick) this.sceneryChanged(y * this.world.width() + x);
       }
+      // On the field, the play area's half toward the way in, no tree grows back (`onField`).
       if (
         tile.trees < tile.wild &&
         !taken[f32(f32(y * this.world.width()) + x)] &&
+        !field?.[y * this.world.width() + x] &&
         hash01(this.world.seed(), x, y, treeSalt) < treeChance
       ) {
         ++tile.trees;

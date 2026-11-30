@@ -268,7 +268,7 @@ not held.
 | `nr/ground-telegraphs.ts` | `erupt`, `erupt-under`, `shard`, `dust`, `dust-light` for slams |
 | `nr/strike-effects.ts` | `shardRing` and dust for Odin's strikes |
 | `nr/footfall-dust.ts` | `step-dust` and `step-fleck` at footfalls, `snow-print` in snow, and `groundThump` (`land-kick`, or `step-fleck` on snow, ash and wet ground) for anything that meets the ground |
-| `nr/building-moments.ts` | a building finished (`finish-chip` of its walls and its shingle or slate roof, `finish-kick` along the front of its foot, three `finish-straw` off a thatched or turfed roof) and razed (more chips, a wider kick) |
+| `nr/building-moments.ts` | a building finished (four or more `finish-cloud` over `finish-cloud-under` puffs billowing off the middle of its front, a few `finish-chip` of its walls and its shingle or slate roof, two `finish-straw` off a thatched or turfed roof) and razed (a bigger cloud, more chips) |
 | `nr/ground-load-thumps.ts` | `groundThump` for every load put down on the ground, at the load's `since` |
 | `nr/world-sprouts.ts` | `groundThump` at a new tree child's landing from its hop (`hopLands` 0.95 of the hop) |
 | `nr/crowd-blows.ts` | also looses a watchtower's `arrow` from `towerLoose` (34 px) above the tower's foot |
@@ -335,8 +335,9 @@ means every frame).
 | `step-fleck` | dot | 2 (1) | 0.2–0.28 | ease out | G | Ambient | 120 | 3 | none | `footfall`, `groundThump` | snow, ash or a splash a foot throws |
 | `snow-print` | print | 1 | 3.2–4 | still, spin to the way | G | Ambient | 90 (replace) | – (still) | shrink | `footfall` in snow | a footprint: dent in `rime.shade`, lip in `snow` |
 | `land-kick` | kick | 2 (1) | 0.26–0.34 | ease out, even, offset 2.5 | G | Work | 60 | 3 | alpha | `groundThump` | a load put down, a hop landing: dust out to both sides |
-| `finish-chip` | splinter (facet for stone) | 6 (3) | 0.5–0.62 | ballistic 70–110, gravity 340, land | S | Moment | 72 | 2 | shrink | `buildingMoments` | chips of a finished or razed building's walls and roof |
-| `finish-kick` | kick | 1 | 0.4–0.5 | ease out, squash 0.45 | S | Moment | 48 | 3 | alpha | `buildingMoments` (`burstAlong` its front) | the low kick along its foot |
+| `finish-cloud` | puff, aspect 1.2 | 1 a burst | 0.74–0.86 | ease out 10–15 px up, drift 5 | S | Moment | 40 | 3 | alpha | `buildingMoments` | a big dust puff before a finished building, scaled by its width |
+| `finish-cloud-under` | puff | 1 a burst | 0.78–0.9 | ease out 9–13 px, 0.03 s late | S | Moment | 40 | 3 | alpha | `buildingMoments` | the shade under each puff, 2 px right and 1.5 down |
+| `finish-chip` | splinter (facet for stone) | 3 (2) | 0.5–0.62 | ballistic 70–110, gravity 340, land | S | Moment | 48 | 2 | shrink | `buildingMoments` | chips of a finished or razed building's walls and roof |
 | `finish-straw` | fallenLeaf | 1 | 0.8–1 | flutter | S | Moment | 24 | 3 | none | `buildingMoments` | straw or turf off a thatched or turfed roof |
 | `sprout-gone` | puff | 2 | 0.4 | ease out | S | Crowd | 80 | 2 | alpha | `sproutGone` | a tree child's end |
 | `sprout-gone-speck` | speck | 3 | 0.35 | ease out, even | S | Crowd | 80 | 2 | none | `sproutGone` | specks |
@@ -407,7 +408,7 @@ Checked on 2026-11-30, when the user asked to "add the missing effects".
 
 | Moment | State |
 |---|---|
-| A building finished or razed | Done (`building-moments.ts`). A repair has no moment of its own. |
+| A building finished or razed | Done (`building-moments.ts`): a big dust cloud in front of it (reworked on 2026-12-01 from small kicks along the foot, which the user found odd). A repair has no moment of its own. |
 | A load put down | Done (`ground-load-thumps.ts`). Odin's own felling is usually drawn into him the same tick, so only its magnet shows. |
 | A hop's landing | Done (the making's hop, the only hop there is). |
 | Footprints in snow | Done (`snow-print`); the old per-step circles of `tread` are gone. |

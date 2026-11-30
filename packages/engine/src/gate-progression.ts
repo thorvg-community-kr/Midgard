@@ -1,16 +1,16 @@
 // Where the creatures of the thought come from. The user wrote on 2026-11-30, "Remove the dungeons too. It is simply
 // a game of holding off all the numbers that come, for as long as you can: how far can you hold, without limit."
 // So no hostile place stands, wakes or is purified any more, and the invasion has one source: the land beyond the
-// play area, whose flow comes in through the play area's entries (`play-area.ts`), each group by one of them. The
+// play area, whose flow comes in by the play area's one way in (`play-area.ts`, `way`). The
 // stream still asks its old questions (which sources are open, has the first group left); they are answered here.
 import { Structure } from './building-catalog';
 import { isTreeBorn } from './sprout-rules';
 import { firstSproutDeed } from './odin-identity';
 import { add, point, project, rotated, scale, sub, type Point } from './geometry';
 import { hash01 } from './numeric';
-import { bounded, inWidestView, nearPlay, playArea, playAreaRules } from './play-area';
+import { bounded, inWidestView, nearPlay, playArea } from './play-area';
 import { odinOf } from './odin-identity';
-import { besieged, flowSwell, gameMinutes } from './raid-progression';
+import { besieged, gameMinutes } from './raid-progression';
 import type { Building } from './town-models';
 import type { TownState } from './town-state';
 import type { Dungeon } from './world-types';
@@ -44,72 +44,39 @@ export function firstRaidSent(_town: TownState, _gate: number): void {}
 /** Nothing wakes by the calendar any more: there are no places to open. */
 export function updateGateOpenings(_town: TownState): void {}
 
-export const entryRules = {
-  /** Seconds the flow pours mainly through one way in before it turns to another. */
+export const kindRules = {
+  /** Seconds the one way in brings one kind before it turns to the next. */
   spell: 60,
-  /** The last share of a spell over which it turns to the next way in. */
-  turn: 1 / 4,
-  /** Share of the flow the main way in takes; the others share the rest by their width and a swell of their own. */
-  main: 0.6,
 };
 /**
- * The way in the flow pours mainly through in `spell`: every way in takes its turn, in an order drawn from the world's
- * seed afresh each round, never the same way twice running.
+ * Which of `count` kinds the one way in brings in `spell`: every kind takes its turn, in an order drawn from the
+ * world's seed afresh each round, never the same kind twice running.
  */
-export function mainEntry(seed: number, spell: number, count: number): number {
+export function kindOfSpell(seed: number, spell: number, count: number): number {
   if (count <= 1) return 0;
+  if (count === 2) return (spell + Math.floor(hash01(seed, 0x3a1f, 0) * 2)) % 2;
   const round = Math.floor(spell / count),
     order = (r: number): number[] => {
-      const ways = [...Array(count).keys()];
+      const kinds = [...Array(count).keys()];
       for (let i = count - 1; i > 0; --i) {
         const j = Math.floor(hash01(seed, r, i, 0x3a1e) * (i + 1));
-        [ways[i], ways[j]] = [ways[j], ways[i]];
+        [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
       }
-      return ways;
+      return kinds;
     },
-    ways = order(round);
-  // A round begins where the last one ended: the next way in.
-  if (round > 0 && count > 2 && ways[0] === order(round - 1)[count - 1]) [ways[0], ways[1]] = [ways[1], ways[0]];
-  if (count === 2) return (spell + Math.floor(hash01(seed, 0x3a1f, 0) * 2)) % 2;
-  return ways[spell - round * count];
+    kinds = order(round);
+  // A round begins where the last one ended: the next kind.
+  if (round > 0 && kinds[0] === order(round - 1)[count - 1]) [kinds[0], kinds[1]] = [kinds[1], kinds[0]];
+  return kinds[spell - round * count];
 }
 /**
- * How much of the flow an entry takes now: the main way in of the spell most of it (`entryRules`), the others the rest
- * by their width and a swell of their own from the world's seed (`flowSwell`, cubed), turning smoothly to the next
- * spell's at its end. So the flow pours now through one way in and now through another, never through one alone and
- * never evenly. The flow itself keeps the stream's numbers.
+ * The place whose kind the one way in brings now: the kinds every way in brought before (`PlayArea.lairs`), each for a
+ * minute in turn, so the horde changes character while it comes by one way.
  */
-export function entryShare(town: TownState, entry: number): number {
-  const area = playArea(town.world), count = area.entries.length;
-  if (entry < 0 || entry >= count) return 0;
-  if (count === 1) return 1;
-  const minutes = gameMinutes(town), at = (minutes * 60) / entryRules.spell, spell = Math.floor(at),
-    seed = town.world.seed(),
-    rest = (k: number): number => Math.min(area.entries[k].width, playAreaRules.widthMost) * flowSwell(seed, k + 1, minutes) ** 3,
-    split = (main: number): number => {
-      if (entry === main) return entryRules.main;
-      let others = 0;
-      for (let k = 0; k < count; ++k) if (k !== main) others += rest(k);
-      return others > 0 ? ((1 - entryRules.main) * rest(entry)) / others : 0;
-    },
-    into = Math.max(0, (at - spell - (1 - entryRules.turn)) / entryRules.turn),
-    ease = (1 - Math.cos(into * Math.PI)) / 2,
-    now = split(mainEntry(seed, spell, count));
-  return ease > 0 ? now + (split(mainEntry(seed, spell + 1, count)) - now) * ease : now;
-}
-/**
- * The entry a group of the stream comes in by, drawn among the entries by their share of the flow; -1 where the play
- * area has no way in. The lots of groups one after another are spread evenly (a golden-ratio step from a start drawn
- * from the world's seed), so that over any minute each way in takes close to its share instead of what chance gives.
- */
-export function groupEntry(town: TownState, group: number): number {
-  const count = playArea(town.world).entries.length;
-  if (!count) return -1;
-  const shares = Array.from({ length: count }, (_, entry) => entryShare(town, entry));
-  const draw = (hash01(town.world.seed(), 0x51ed, 0) + group * 0.6180339887498949) % 1;
-  let lot = draw * shares.reduce((sum, share) => sum + share, 0);
-  for (let i = 0; i < count; ++i) if ((lot -= shares[i]) < 0) return i;
-  return count - 1;
+export function wayLair(town: TownState): number {
+  const lairs = playArea(town.world).lairs;
+  if (!lairs.length) return -1;
+  return lairs[kindOfSpell(town.world.seed(), Math.floor((gameMinutes(town) * 60) / kindRules.spell), lairs.length)];
 }
 /** Where a group of the stream comes out, which way lies away from the play area there, and the lair its kind is of. */
 export interface StreamMuster {
@@ -119,17 +86,17 @@ export interface StreamMuster {
   lair: number;
 }
 /**
- * Where a group of the stream comes out: in a game the player is in, the land beyond one of the play area's entries,
- * of that entry's kind; on the Combat Simulator's field or in a stand-in town, before the place its source names, as
- * it always was.
+ * Where a group of the stream comes out: in a game the player is in, the land beyond the play area's one way in, of
+ * the kind of the minute (`wayLair`); on the Combat Simulator's field or in a stand-in town, before the place its
+ * source names, as it always was.
  */
 export function streamMuster(town: TownState, gate: number, group: number, spread = 0): StreamMuster {
   const site = town.world.dungeons()[gate];
   if (bounded(town)) {
-    const area = playArea(town.world), entry = groupEntry(town, group);
-    if (entry >= 0) {
-      const { gate: rim, mouth, lair } = area.entries[entry], out = sub(mouth, rim), length = Math.hypot(out.x, out.y);
-      return { at: nearerMouth(town, mouth, rim, spread), back: length > 0.01 ? scale(out, 1 / length) : null, lair: lair >= 0 ? lair : gate };
+    const area = playArea(town.world);
+    if (area.way >= 0) {
+      const { gate: rim, mouth } = area.entries[area.way], lair = wayLair(town);
+      return { ...nearerMouth(town, mouth, rim, spread), lair: lair >= 0 ? lair : gate };
     }
     // A shore with no way in over land: they rise at its rim, a different side each group.
     const camp = town.world.camp(), reach = Math.max(4, (area.box.right - area.box.left) / 2 - 2);
@@ -142,28 +109,60 @@ export function streamMuster(town: TownState, gate: number, group: number, sprea
  * `rimGap` tiles to it. It does so however many are afield, so that a thick horde presses on
  * the shore instead of walking the land beyond; the largest fight's cost is `studies/defence/crowd-cost.ts`'s. */
 export const musterRules = { step: 0.5, rimGap: 2 };
+/** The walk from the mouth to the gate over the open land, kept while that land keeps its shape. */
+const wayWalks = new WeakMap<TownState, { shape: number; mouth: Point; rim: Point; walk: Point[] }>();
+function wayWalk(town: TownState, mouth: Point, rim: Point): Point[] {
+  const grid = town.grid, kept = wayWalks.get(town);
+  if (kept && kept.shape === grid.shape && kept.mouth === mouth && kept.rim === rim) return kept.walk;
+  const path = grid.path(mouth, rim, true), walk = path.length ? [mouth, ...path] : [mouth, rim];
+  wayWalks.set(town, { shape: grid.shape, mouth, rim, walk });
+  return walk;
+}
 /**
  * The mouth is out of every widest view from anywhere in play, so most of a way in lies out of sight of where Odin
- * actually stands: a group comes out as near the rim as his own widest views allow (`inWidestView`), along the way in
- * from the mouth over open ground and never into or beside the play area, so it is never seen to appear and the horde
+ * actually stands: a group comes out as near the rim as his own widest views allow (`inWidestView`), along the walk
+ * from the mouth to the gate and never into or beside the play area, so it is never seen to appear and the horde
  * reaches the shore sooner (the user, 2026-11-30: "more enemies"). A group gathers within `spread` tiles of a point
- * `spread` behind where it comes out (`musterRanks`), so all of that square is kept out of view.
+ * `spread` behind where it comes out (`musterRanks`), so all of that square is kept out of view. Where it comes out
+ * and which way lies back along the walk there.
  */
-function nearerMouth(town: TownState, mouth: Point, rim: Point, spread: number): Point {
-  const odin = odinOf(town);
-  if (!odin) return mouth;
-  const eye = project(odin.position.x, odin.position.y), way = sub(rim, mouth), length = Math.hypot(way.x, way.y);
-  if (length < 0.01) return mouth;
-  const ahead = scale(way, 1 / length), aside = point(-ahead.y, ahead.x),
-    corners = [0, 1, 2].flatMap((back) => [-1, 0, 1].map((side) => add(scale(ahead, -back * spread), scale(aside, side * spread)))),
-    seen = (at: Point) => corners.some((c) => { const shown = project(at.x + c.x, at.y + c.y); return inWidestView(eye, shown); });
-  let at = mouth;
-  for (let d = musterRules.step; d < length - musterRules.rimGap; d += musterRules.step) {
-    const next = add(mouth, scale(way, d / length));
-    if (seen(next) || nearPlay(town.world, next) || !town.grid.walkable(next) || !town.grid.clear(at, next, Infinity, true)) break;
-    at = next;
+function nearerMouth(town: TownState, mouth: Point, rim: Point, spread: number): { at: Point; back: Point | null } {
+  const odin = odinOf(town), walk = wayWalk(town, mouth, rim);
+  let left = 0;
+  for (let i = 1; i < walk.length; ++i) left += Math.hypot(walk[i].x - walk[i - 1].x, walk[i].y - walk[i - 1].y);
+  const backOf = (i: number): Point | null => {
+    const out = sub(walk[i - 1], walk[i]), length = Math.hypot(out.x, out.y);
+    return length > 0.01 ? scale(out, 1 / length) : null;
+  };
+  if (!odin || walk.length < 2) return { at: mouth, back: walk.length < 2 ? null : backOf(1) };
+  const eye = project(odin.position.x, odin.position.y),
+    seen = (at: Point, ahead: Point) => {
+      const aside = point(-ahead.y, ahead.x);
+      for (let back = 0; back <= 2; ++back)
+        for (let side = -1; side <= 1; ++side) {
+          const c = add(scale(ahead, -back * spread), scale(aside, side * spread));
+          if (inWidestView(eye, project(at.x + c.x, at.y + c.y))) return true;
+        }
+      return false;
+    };
+  let at = mouth, back = backOf(1), gone = 0;
+  for (let i = 1; i < walk.length; ++i) {
+    const from = walk[i - 1], leg = sub(walk[i], from), length = Math.hypot(leg.x, leg.y);
+    if (length < 0.01) continue;
+    const ahead = scale(leg, 1 / length);
+    // Every half tile of the leg, and its end.
+    for (let d = musterRules.step; ; d += musterRules.step) {
+      const step = Math.min(d, length);
+      if (left - (gone + step) < musterRules.rimGap) return { at, back };
+      const next = add(from, scale(ahead, step));
+      if (seen(next, ahead) || nearPlay(town.world, next) || !town.grid.walkable(next)) return { at, back };
+      at = next;
+      back = scale(ahead, -1);
+      if (step >= length) break;
+    }
+    gone += length;
   }
-  return at;
+  return { at, back };
 }
 export function raidableBuilding(town: TownState, b: Building): boolean {
   return b.faction === town.controlFaction && b.built() && b.health > 0 && b.kind !== Structure.Torch;

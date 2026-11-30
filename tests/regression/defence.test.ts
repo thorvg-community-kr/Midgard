@@ -126,23 +126,31 @@ describe('the play area', () => {
 
 describe('the living shore renewing itself', () => {
   /** Fells every tree and quarries every rock of the play area, then lets one minute renew it: [trees, rocks] back. */
-  function renewed(town: Town): [number, number] {
-    const map = town.world, area = playArea(map), tiles = [] as { trees: number; terrain: Terrain; quarried: boolean }[];
+  /** Trees and rocks back in the play area after a minute of renewal, and trees back on the field toward the way in. */
+  function renewed(town: Town): [number, number, number] {
+    const map = town.world, area = playArea(map), tiles = [] as { trees: number; terrain: Terrain; quarried: boolean }[], field = [] as typeof tiles;
     for (let y = area.box.top; y < area.box.bottom; ++y)
       for (let x = area.box.left; x < area.box.right; ++x)
-        if (area.inside[y * area.width + x]) tiles.push(map.at(x, y));
+        if (area.inside[y * area.width + x]) (area.field[y * area.width + x] ? field : tiles).push(map.at(x, y));
+    for (const tile of field) tile.trees = 0;
     for (const tile of tiles) {
       tile.trees = 0;
       if (tile.terrain === Terrain.Rock) tile.quarried = true;
     }
+    for (const tile of field) if (tile.terrain === Terrain.Rock) tile.quarried = true;
     town.regrow(7);
-    return [tiles.reduce((sum, tile) => sum + tile.trees, 0), tiles.filter((tile) => tile.terrain === Terrain.Rock && !tile.quarried).length];
+    return [
+      tiles.reduce((sum, tile) => sum + tile.trees, 0),
+      [...tiles, ...field].filter((tile) => tile.terrain === Terrain.Rock && !tile.quarried).length,
+      field.reduce((sum, tile) => sum + tile.trees, 0),
+    ];
   }
-  it('comes back faster with every "Quickening land"', () => {
-    expect(renewed(newOdinTown(5))).toEqual([10, 2]);
+  // The user, 2026-12-01: "on the left side, trees; on the right side, the one place the enemies swarm in from."
+  it('comes back faster with every "Quickening land", trees only away from the way in', () => {
+    expect(renewed(newOdinTown(5))).toEqual([9, 2, 0]);
     const quick = newOdinTown(5);
     expect([choosePerk(quick, 'land:renew'), choosePerk(quick, 'land:renew')]).toEqual([true, true]);
-    expect(renewed(quick)).toEqual([17, 5]);
+    expect(renewed(quick)).toEqual([15, 5, 0]);
   });
 });
 describe('the base under the horde', () => {

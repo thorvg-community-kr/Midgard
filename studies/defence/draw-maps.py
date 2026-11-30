@@ -1,5 +1,6 @@
 """Draws dumped worlds: the whole map as the player sees it and the founding shore in tiles, with the play area
-(its rim in white), its entries (gate and mouth) and the shore the creatures march on.
+(its rim in white), the field toward the one way in (sand) and the side of the trees, the one way in (red: its mouth,
+the walk to its gate) and the other entries (grey, nobody comes by them), and the shore the creatures march on.
 
 Usage: python3 draw-maps.py <dump dir> <out dir>
 """
@@ -17,11 +18,16 @@ for f in sorted(src.glob('world-*.json')):
     w = json.loads(f.read_text())
     W, H = w['width'], w['height']
     inside = w['inside']
+    field = w.get('field', [0] * len(inside))
+    way = w.get('way', -1)
+    sand = lambda c: tuple(int(v * .45 + k * .55) for v, k in zip(c, (226, 204, 130)))
     def tone(i):
         t = w['terrain'][i]
         c = colours[t]
         if t in (0, 1, 2):
             c = living(c) if inside[i] else wild(c)
+        if field[i] and t not in (3, 6):
+            c = sand(c)
         return c
     # 1. The whole map as on screen.
     s = 4
@@ -39,15 +45,26 @@ for f in sorted(src.glob('world-*.json')):
                 nx, ny = x + dx, y + dy
                 if not (0 <= nx < W and 0 <= ny < H) or not inside[ny * W + nx]:
                     d.line([at(*a), at(*b)], fill=(255, 255, 255), width=2)
+    for y in range(H):
+        for x in range(W):
+            if inside[y * W + x] and w['trees'][y * W + x]:
+                cx, cy = at(x + .5, y + .5)
+                d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(10, 60, 20))
     def dot(p, r, fill, label=''):
         cx, cy = at(p['x'], p['y'])
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill, outline=(0, 0, 0), width=2)
         if label:
             d.text((cx + r + 3, cy - 6), label, fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0))
     for k, e in enumerate(w['entries']):
-        d.line([at(e['mouth']['x'], e['mouth']['y']), at(e['gate']['x'], e['gate']['y'])], fill=(255, 60, 60), width=3)
-        dot(e['mouth'], 6, (255, 60, 60), f"entry {k + 1} ({e['width']} wide)")
-        dot(e['gate'], 4, (255, 200, 60))
+        if k == way:
+            continue
+        dot(e['gate'], 4, (150, 150, 150), f"entry {k + 1}: nobody comes by it")
+    if way >= 0:
+        e, walk = w['entries'][way], w.get('walkIn') or []
+        line = [at(e['mouth']['x'], e['mouth']['y'])] + [at(p['x'], p['y']) for p in walk]
+        d.line(line, fill=(255, 60, 60), width=3)
+        dot(e['mouth'], 6, (255, 60, 60), f"the one way in ({e['width']} wide): its mouth")
+        dot(e['gate'], 5, (255, 200, 60), 'gate')
     dot(w['camp'], 5, (255, 220, 80), 'start')
     if w['foot']:
         dot(w['foot'], 6, (255, 140, 220), 'World Tree')
@@ -55,7 +72,7 @@ for f in sorted(src.glob('world-*.json')):
         dot(w['shore'], 4, (255, 255, 255))
     if w['volcano']:
         dot(w['volcano'], 6, (255, 110, 30), 'volcano')
-    d.text((10, img.height - 34), f"seed {w['seed']}: the whole map as on screen. White rim: the play area ({w['land']} tiles of ground). Red: where groups come out and the gate they come in by.",
+    d.text((10, img.height - 34), f"seed {w['seed']}: the whole map as on screen. White rim: the play area ({w['land']} tiles of ground). Sand: the field toward the one way in, no trees; green: the side of the trees. Red: the one way in, its mouth and the walk to its gate.",
            fill=(255, 255, 255))
     img.save(dst / f"world-{w['seed']}.png")
     # 2. The founding shore in tiles.
@@ -92,9 +109,15 @@ for f in sorted(src.glob('world-*.json')):
         if label:
             d.text((x + r + 2, y - 6), label, fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0))
     for k, e in enumerate(w['entries']):
-        d.line([px(e['mouth']['x'], e['mouth']['y']), px(e['gate']['x'], e['gate']['y'])], fill=(255, 60, 60), width=3)
-        mark(e['mouth'], 7, (255, 60, 60), f"entry {k + 1} ({e['width']})")
-        mark(e['gate'], 5, (255, 200, 60))
+        if k == way:
+            continue
+        mark(e['gate'], 5, (150, 150, 150), f"entry {k + 1} (nobody)")
+    if way >= 0:
+        e, walk = w['entries'][way], w.get('walkIn') or []
+        line = [px(e['mouth']['x'], e['mouth']['y'])] + [px(p['x'], p['y']) for p in walk]
+        d.line(line, fill=(255, 60, 60), width=3)
+        mark(e['mouth'], 7, (255, 60, 60), f"the one way in ({e['width']})")
+        mark(e['gate'], 5, (255, 200, 60), 'gate')
     mark(w['camp'], 6, (255, 220, 80), 'start')
     if w['foot']:
         mark(w['foot'], 6, (255, 140, 220), 'World Tree')
@@ -102,6 +125,6 @@ for f in sorted(src.glob('world-*.json')):
         mark(w['shore'], 4, (255, 255, 255), 'shore')
     for site in w['sites']:
         mark({'x': site['origin']['x'] + 1, 'y': site['origin']['y'] + 1}, 5, (120, 120, 120), site['name'] + (' (retired)' if site['retired'] else ''))
-    d.text((6, img.height - 22), f"seed {w['seed']}: tiles (x right, y down). White rim: the play area. Slash: cannot be walked. Dots: trees. Boxes: stone. Red: entries.",
+    d.text((6, img.height - 22), f"seed {w['seed']}: tiles (x right, y down). White rim: the play area. Slash: cannot be walked. Dots: trees. Boxes: stone. Sand: the field. Red: the one way in.",
            fill=(255, 255, 255))
     img.save(dst / f"shore-{w['seed']}.png")

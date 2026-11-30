@@ -1,8 +1,10 @@
 // A building's two moments, read from the engine and never fed back: finished (the stroke that completes it, when the
-// app plays its completion sample) and razed (struck down to nothing by raiders). Finished, it throws a few chips of
-// what it is built of up off its walls and roof, a low kick of dust runs along its foot and a thatched or turfed roof
-// sheds a little straw; razed, more chips fall and the kick is wider. Flat two-tone particles only, about half a second,
-// no ring and no cloud over the building (`particles/particle-recipes.ts`: `finish-chip`, `finish-kick`,
+// app plays its completion sample) and razed (struck down to nothing by raiders). Finished, a few big two-tone puffs of
+// the ground's dust billow up off the front of its foot in front of it, veiling its lower half for a moment before they
+// thin and drift away (the user, 2026-12-01: "The building's dust cloud should be bigger and fewer in number, and should
+// cover the building slightly"), a few chips of what it is built of fly off its walls and a thatched or turfed roof
+// sheds a little straw; razed, the cloud is a little bigger and more chips fall. Flat particles held on threes, under a
+// second, no ring and no glow (`particles/particle-recipes.ts`: `finish-cloud`, `finish-cloud-under`, `finish-chip`,
 // `finish-straw`). Nothing with reduced motion: the sound and the music's moment carry it.
 import { structureSpec, type Structure } from '../../engine/src/building-catalog';
 import { Footprint, project, type Point } from '../../engine/src/geometry';
@@ -10,16 +12,22 @@ import { hash01 } from '../../engine/src/numeric';
 import type { Town } from '../../engine/src/town';
 import { buildingAssetId } from './building-assets';
 import { roofOf } from './building-materials';
-import { burstAlong, burstAt } from './particles/particle-emitters';
+import { burstAt } from './particles/particle-emitters';
+import { Footing, footingAt } from './footfall-dust';
 import { namedTone } from './particles/particle-tones';
 import type { Recipe } from './particles/particle-recipe';
 import type { WorldRendererState } from './world-renderer-state';
 
 export const buildingMomentRules = {
-  /** Tiles between kicks of dust along the front of its foot. */
-  spacing: 0.4,
+  /**
+   * Its dust: `base` puffs for a building one tile across and one more a tile beyond, over the middle `span` of the
+   * front of its foot (so it billows before the building, not round it) and `out` tiles outside it, leaning out by up to `lean` radians, born within `stagger` seconds of each other, sized by
+   * its width in tiles but no more than its drawn height over `tall` pixels (never under `least`), lifted unevenly by up
+   * to `rise` pixels so their tops never stand in a row (`razed` times larger when it is struck down).
+   */
+  cloud: { base: 4, out: 0.1, lean: 0.22, stagger: 0.07, least: 0.55, tall: 28, rise: 5, razed: 1.15, span: 0.62 },
   /** Pieces of straw or turf a thatched or turfed roof sheds as it is finished. */
-  straw: 3,
+  straw: 2,
   /** Below this health a building that is gone was razed, not cleared. */
   razed: 0.6,
 };
@@ -77,18 +85,40 @@ function front(kind: Structure, center: Point, angle: number): [Point, Point, Po
   for (let i = 1; i < 4; ++i) if (corners[i].x + corners[i].y > corners[near].x + corners[near].y) near = i;
   return [corners[(near + 3) % 4], corners[near], corners[(near + 1) % 4]];
 }
-/** A low kick along the front of its foot, each thrown outward from its middle. */
-function footKick(s: WorldRendererState, town: Town, kind: Structure, center: Point, angle: number, seed: number, at: number, scale: number, tone: string): void {
-  const [a, b, c] = front(kind, center, angle),
+/** Which dust a building's foot raises, by the ground it stands on: its two tones. */
+function dustOf(s: WorldRendererState, town: Town, center: Point): [string, string] {
+  const footing = footingAt(s, town, center),
+    tone = footing === Footing.Snow ? 'snow' : footing === Footing.Ash ? 'ash' : footing === Footing.Road ? 'sand' : 'bone';
+  return [tone, `${tone}.shade`];
+}
+/**
+ * A few big puffs of dust billowing up off the front of its foot, in front of it, so for a moment they veil its lower
+ * half: `cloud.base` for a building one tile across and one more for each further tile, each sized by its width.
+ */
+function dustCloud(s: WorldRendererState, town: Town, kind: Structure, center: Point, angle: number, height: number, seed: number, at: number, grow = 1): void {
+  const size = structureSpec(kind).size,
+    [a, b, c] = front(kind, center, angle),
+    count = buildingMomentRules.cloud.base + Math.max(0, Math.round(size - 1)),
+    first = Math.hypot(b.x - a.x, b.y - a.y),
+    whole = first + Math.hypot(c.x - b.x, c.y - b.y),
     middle = project(center.x, center.y),
-    out = (p: Point) => {
-      const q = project(p.x, p.y);
-      return Math.atan2(q.y - middle.y, q.x - middle.x);
-    },
-    tones = [namedTone(`${tone}.shade@175`)],
-    toneB = namedTone(`${tone}@205`);
-  burstAlong(s, town, 'finish-kick', a, b, buildingMomentRules.spacing, { seed, at, scale, tones, toneB, angle: out({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) });
-  burstAlong(s, town, 'finish-kick', b, c, buildingMomentRules.spacing, { seed: seed + 1, at: at + 0.03, scale, tones, toneB, angle: out({ x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 }) });
+    half = size * 32,
+    [lit, shade] = dustOf(s, town, center),
+    // As wide as it is, but no taller than it stands: a campfire's cloud stays low.
+    scale = Math.min(Math.max(1, size), Math.max(buildingMomentRules.cloud.least, height / buildingMomentRules.cloud.tall)) * grow;
+  for (let k = 0; k < count; ++k) {
+    // Spread over the middle of the two front edges, about the corner nearest the viewer.
+    const along = (0.5 + ((k + 0.5) / count - 0.5) * buildingMomentRules.cloud.span) * whole,
+      [from, to, u] = along <= first ? [a, b, along / first] : [b, c, (along - first) / Math.max(1e-6, whole - first)],
+      at2 = { x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u },
+      out = Math.hypot(at2.x - center.x, at2.y - center.y) || 1,
+      foot = { x: at2.x + ((at2.x - center.x) / out) * buildingMomentRules.cloud.out, y: at2.y + ((at2.y - center.y) / out) * buildingMomentRules.cloud.out },
+      lean = Math.max(-1, Math.min(1, (project(foot.x, foot.y).x - middle.x) / half)) * buildingMomentRules.cloud.lean,
+      when = at + buildingMomentRules.cloud.stagger * hash01(seed, k, 0xc10d),
+      burst = { foot, lift: 2 + buildingMomentRules.cloud.rise * scale * hash01(seed, k, 0x11f7), seed: (seed + k * 7919) >>> 0, at: when, scale, angle: -Math.PI / 2 + lean };
+    burstAt(s, town, 'finish-cloud-under', { ...burst, dx: 2, dy: 1.5, tones: [namedTone(`${shade}@235`)] });
+    burstAt(s, town, 'finish-cloud', { ...burst, tones: [namedTone(`${lit}@235`)] });
+  }
 }
 function chips(s: WorldRendererState, town: Town, kind: Structure, center: Point, height: number, seed: number, at: number, change?: Partial<Recipe>): void {
   const wall = wallOf(kind),
@@ -104,7 +134,7 @@ function chips(s: WorldRendererState, town: Town, kind: Structure, center: Point
     burstAt(s, town, 'finish-chip', {
       foot: center, lift: height * 0.85, seed: seed + 3, at: at + 0.02, ground,
       tones: [namedTone(roof)], toneB: namedTone(`${roof}.shade`),
-      change: { count: 3, lean: 1, shape: 'facet', size: [0.85, 1.15], ...change },
+      change: { count: 2, lean: 1, shape: 'facet', size: [0.85, 1.15], ...change },
     });
 }
 function finished(s: WorldRendererState, town: Town, id: number, kind: Structure, center: Point, angle: number, height: number, at: number): void {
@@ -112,8 +142,8 @@ function finished(s: WorldRendererState, town: Town, id: number, kind: Structure
     roof = roofOf(buildingAssetId(kind)),
     base = project(center.x, center.y),
     half = structureSpec(kind).size / 2;
+  dustCloud(s, town, kind, center, angle, height, seed + 5, at);
   chips(s, town, kind, center, height, seed, at);
-  footKick(s, town, kind, center, angle, seed + 5, at + 0.04, 1, 'bone');
   if (roof !== 'thatch' && roof !== 'turf') return;
   // A thatched or turfed roof sheds a little of itself, curling down off its eaves.
   for (let i = 0; i < buildingMomentRules.straw; ++i) {
@@ -131,6 +161,6 @@ function finished(s: WorldRendererState, town: Town, id: number, kind: Structure
 function razed(s: WorldRendererState, town: Town, id: number, was: Known): void {
   const seed = (id * 7919 + 0x7a2e) >>> 0,
     at = town.clock();
-  chips(s, town, was.kind, was.center, was.height * 0.7, seed, at, { count: 9, lean: 4, speed: [35, 70] });
-  footKick(s, town, was.kind, was.center, was.angle, seed + 5, at + 0.05, 1.25, 'sand');
+  dustCloud(s, town, was.kind, was.center, was.angle, was.height, seed + 5, at, buildingMomentRules.cloud.razed);
+  chips(s, town, was.kind, was.center, was.height * 0.5, seed, at, { count: 5, lean: 3, speed: [35, 70] });
 }

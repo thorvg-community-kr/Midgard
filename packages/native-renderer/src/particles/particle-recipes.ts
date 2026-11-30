@@ -398,25 +398,36 @@ export const recipes = {
     fade: 'alpha',
   },
   // ---- A building finished or razed (`building-moments.ts`) ----
-  /** Chips of what it is built of thrown up off its walls and roof, landing round its foot. */
-  'finish-chip': {
-    shape: 'splinter', count: 6, lean: 3, life: [0.5, 0.62], motion: 'ballistic', speed: [70, 110], spread: 1.7,
-    direction: -Math.PI / 2, gravity: 340, ground: 'land', scatter: [7, 3], spin: [-7, 7], align: 'spin', size: [1.6, 2.2],
-    sizeCurve: 'steady', tones: ['wood', 'wood.shade'], layer: 1, held: 2, tier: Standing, priority: Priority.Moment,
-    cap: 72, stagger: 0.012, fade: 'shrink',
-  },
-  /** A low kick of dust along its foot, thrown outward: flat, two tones, never a cloud over the building. */
-  'finish-kick': {
-    shape: 'kick', count: 1, life: [0.4, 0.5], motion: 'ease', travel: 'out', speed: [4, 7], spread: 0.35, squash: 0.45,
-    rise: -1.2, align: 'upright', size: [2.8, 3.6], uneven: true, sizeCurve: 'swell', start: 0.55, end: 1.35,
-    tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Standing, priority: Priority.Moment, cap: 48,
+  /**
+   * The dust a finished building's last stroke knocks out of it (the user, 2026-12-01: "The building's dust cloud should
+   * be bigger and fewer in number, and should cover the building slightly"): a few big uneven puffs that billow up off
+   * its foot in front of it, veil its lower half for a moment, then thin in flat steps and drift away. Sizes are for a
+   * building one tile across; the caller scales them by its size. `finish-cloud-under` is the shade beneath each.
+   */
+  'finish-cloud': {
+    shape: 'puff', count: 1, life: [0.74, 0.86], motion: 'ease', travel: 'out', speed: [10, 15], spread: 0.3,
+    direction: -Math.PI / 2, drift: 5, wind: 8, align: 'upright', size: [10, 12.5], aspect: 1.2, uneven: true, sizeCurve: 'swell',
+    start: 0.42, end: 1.3, tones: ['bone@235'], layer: 1, held: 3, tier: Standing, priority: Priority.Moment, cap: 40,
     fade: 'alpha',
+  },
+  'finish-cloud-under': {
+    shape: 'puff', count: 1, life: [0.78, 0.9], motion: 'ease', travel: 'out', speed: [9, 13], spread: 0.3,
+    direction: -Math.PI / 2, drift: 5, wind: 8, align: 'upright', size: [10.5, 13], aspect: 1.2, uneven: true, sizeCurve: 'swell',
+    start: 0.45, end: 1.32, tones: ['bone.shade@235'], delay: 0.03, layer: 0, held: 3, tier: Standing,
+    priority: Priority.Moment, cap: 40, fade: 'alpha',
+  },
+  /** A few chips of what it is built of thrown up off its walls and roof, landing round its foot. */
+  'finish-chip': {
+    shape: 'splinter', count: 3, lean: 2, life: [0.5, 0.62], motion: 'ballistic', speed: [70, 110], spread: 1.7,
+    direction: -Math.PI / 2, gravity: 340, ground: 'land', scatter: [7, 3], spin: [-7, 7], align: 'spin', size: [1.6, 2.2],
+    sizeCurve: 'steady', tones: ['wood', 'wood.shade'], layer: 2, held: 2, tier: Standing, priority: Priority.Moment,
+    cap: 48, stagger: 0.02, fade: 'shrink',
   },
   /** Straw or turf shaken off a roof as the last stroke lands, curling down. The caller gives the roofing's tones. */
   'finish-straw': {
     shape: 'fallenLeaf', count: 1, life: [0.8, 1], motion: 'flutter', speed: [6, 16], spread: 0, align: 'spin',
-    size: [0.5, 0.75], sizeCurve: 'blink', tones: ['thatch'], toneB: 'thatch.shade', layer: 1, held: 3, tier: Standing,
-    priority: Priority.Moment, cap: 24, fade: 'none',
+    size: [0.5, 0.75], sizeCurve: 'blink', tones: ['thatch'], toneB: 'thatch.shade', layer: 2, held: 3, tier: Standing,
+    priority: Priority.Moment, cap: 16, fade: 'none',
   },
   /** A tree child struck down: a little two-tone puff and specks (`sproutGone`). */
   'sprout-gone': {

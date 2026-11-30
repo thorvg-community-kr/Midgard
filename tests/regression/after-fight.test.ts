@@ -89,8 +89,9 @@ describe('after a fight at the base', () => {
   });
 
   it('an unhurt warrior goes straight back to the tree it was felling', () => {
-    // The tree is far from the seat; the raider strikes the seat and the warrior goes to defend it (workers do not).
-    const { town, seat, units } = base([{ x: 11, y: 2 }]),
+    // The tree is far from the seat, on the side of the trees; the raider strikes the seat and the warrior goes to
+    // defend it (workers do not).
+    const { town, seat, units } = base([{ x: -11, y: -2 }]),
       [p] = units;
     p.calling = Calling.Warrior;
     giveBirthGear(town, p);
@@ -148,7 +149,7 @@ describe('after a fight at the base', () => {
       giveBirthGear(town, p);
     }
     tick(town, 20);
-    const foes = [0, 1, 2].map((i) => raider(town, point(seat.center.x + 6 + i * 0.4, seat.center.y + 4), seat, 1.5));
+    const foes = [0, 1, 2].map((i) => raider(town, point(seat.center.x - 6 + i * 0.4, seat.center.y + 4), seat, 1.5));
     expect(until(town, () => foes.every((m) => m.health <= 0), 60)).toBe(true);
     const idleFor = new Map<number, number>();
     let longest = 0;

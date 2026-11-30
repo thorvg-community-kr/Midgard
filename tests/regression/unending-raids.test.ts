@@ -5,7 +5,7 @@ import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Calling, Monster, Race, Role } from '../../packages/engine/src/person';
-import { entryShare, gateOrder, groupEntry, mainEntry } from '../../packages/engine/src/gate-progression';
+import { gateOrder, kindOfSpell, streamMuster, wayLair } from '../../packages/engine/src/gate-progression';
 import { lairBreed } from '../../packages/engine/src/town-monsters';
 import { thoughtName } from '../../packages/engine/src/thought-names';
 import { encodeTown } from '../../packages/engine/src/save-game';
@@ -73,34 +73,44 @@ describe('raids that never stop', () => {
     expect(swells.every((v, i) => v >= 0.5 && v <= 1.5 && (i === 0 || Math.abs(v - swells[i - 1]) < 0.05))).toBe(true);
     expect(swells).toEqual([...Array(2000).keys()].map((hundredth) => flowSwell(5, 0, hundredth / 100)));
   });
-  // The user, 2026-11-30: "Remove the dungeons too. It is simply a game of holding off all the numbers that come".
-  it('comes out of the land beyond out of sight, each group by one of the play area\'s entries with its own kind, and walks in by it', () => {
+  // The user, 2026-12-01: "on the left side, trees; on the right side, the one place the enemies swarm in from. Limit
+  // the place the enemies come from to one place."
+  it('comes out of the land beyond out of sight, every group by the one way in on the screen\'s right, and walks in by it', () => {
     const { town } = besiegedTown(4),
       area = playArea(town.world),
       odin = odinOf(town)!;
     town.editHour(9);
-    // Seed 5: the east strand, the south pass and the south-west strand. Each mouth lies out of the widest views from
-    // the play area (`playAreaRules.sight`), far out where the strand or the pass opens on the land beyond.
+    // Seed 5: the east strand, the south pass and the south-west strand. The east strand lies farthest right on the
+    // screen, and it is the one. Each mouth lies out of the widest views from the play area (`playAreaRules.sight`).
     expect(area.entries.map((entry) => [entry.gate, entry.width, entry.mouth])).toEqual([
       [point(117.5, 58.5), 8, point(137.5, 78.5)],
       [point(102.5, 69.5), 7, point(104.5, 92.5)],
       [point(86.5, 71.5), 3, point(80.5, 79.5)],
     ]);
+    expect(area.way).toBe(0);
     const cameOut = new Map<number, number>(),
       cameIn = new Map<number, number>(),
       outside = new Map<number, { x: number; y: number }>(),
-      onWay = (from: Point, to: Point, at: Point): number => {
+      onLeg = (from: Point, to: Point, at: Point): number => {
         const dx = to.x - from.x, dy = to.y - from.y,
-          t = Math.max(0, Math.min(1, ((at.x - from.x) * dx + (at.y - from.y) * dy) / (dx * dx + dy * dy)));
+          t = Math.max(0, Math.min(1, ((at.x - from.x) * dx + (at.y - from.y) * dy) / (dx * dx + dy * dy || 1)));
         return distance(at, point(from.x + dx * t, from.y + dy * t));
-      };
+      },
+      // The walk from each way's mouth to its gate over the open land: where its groups come out along.
+      walks = area.entries.map((entry) => {
+        town.afield = true;
+        const path = town.grid.path(entry.mouth, entry.gate, true);
+        town.afield = false;
+        return [entry.mouth, ...path];
+      }),
+      onWay = (k: number, at: Point): number => Math.min(...walks[k].slice(1).map((to, i) => onLeg(walks[k][i], to, at)));
     for (let i = 0; i < 5 * 120; ++i) {
       town.advance(0.2);
       for (const m of raiders(town)) {
         if (!cameOut.has(m.id)) {
-          // Where a raider came out: on one entry's way in, between its mouth and its gate, in the land beyond,
-          // climbing out, and out of every widest view round where Odin stands (`nearerMouth`).
-          cameOut.set(m.id, area.entries.findIndex((entry) => onWay(entry.mouth, entry.gate, m.home) < 7));
+          // Where a raider came out: on the way in, between its mouth and its gate, in the land beyond, climbing out,
+          // and out of every widest view round where Odin stands (`nearerMouth`).
+          cameOut.set(m.id, area.entries.findIndex((_, k) => onWay(k, m.home) < 3));
           expect(inPlay(town.world, m.home)).toBe(false);
           expect(inWidestView(project(odin.position.x, odin.position.y), project(m.home.x, m.home.y))).toBe(false);
           expect(m.bornAt).toBeGreaterThan(0);
@@ -113,47 +123,44 @@ describe('raids that never stop', () => {
         }
       }
     }
-    const used = new Set(cameOut.values());
-    expect(used.has(-1)).toBe(false);
-    expect([...used].sort()).toEqual([0, 1, 2]);
-    // They walk in by the way in they came out at.
+    expect(cameOut.size).toBeGreaterThan(100);
+    expect(new Set(cameOut.values())).toEqual(new Set([0]));
     expect(cameIn.size).toBeGreaterThan(20);
-    expect([...cameIn].every(([id, entry]) => cameOut.get(id) === entry)).toBe(true);
-    // Each way in brings its own kind of the family: the hounds by the east strand, the creepers by the south pass and
-    // the dead by the south-west strand, each of the place of the thought that lay beyond it.
-    const kinds = new Map<number, Set<string>>();
-    for (const m of town.monsters().filter((m) => m.raider && m.rank !== MonsterRank.Spitter)) {
-      const entry = cameOut.get(m.id) ?? -1;
-      kinds.set(entry, (kinds.get(entry) ?? new Set()).add(thoughtName(town.world.dungeons(), m)));
+    expect(new Set(cameIn.values())).toEqual(new Set([0]));
+    // Every group of twenty minutes would come out there too, whatever the minute.
+    const start = town.time;
+    for (let group = 0; group < 400; ++group) {
+      town.time = start + group * 3;
+      expect(onWay(0, streamMuster(town, 0, group).at)).toBeLessThan(1);
     }
-    expect([0, 1, 2].map((entry) => [...(kinds.get(entry) ?? [])])).toEqual([['Rime hound'], ['Rime creeper'], ['Rime dead']]);
+    town.time = start;
     // A raider of another kind takes as much a second from whom it bites as a hound does, at its own pace and rhythm.
     const bite = (m: Monster) => (lairBreed(town.world, m).bite * m.strength) / lairBreed(town.world, m).pause;
     const plain = town.monsters().filter((m) => m.raider && m.rank === MonsterRank.Grunt);
-    const perSecond = new Set(plain.map((m) => bite(m).toFixed(6)));
-    expect(perSecond.size).toBe(1);
+    expect(new Set(plain.map((m) => thoughtName(town.world.dungeons(), m))).size).toBe(3);
+    expect(new Set(plain.map((m) => bite(m).toFixed(6))).size).toBe(1);
     // A save keeps them as they are, nothing new written.
     const loaded = loadSavedTown(encodeTown(town));
     expect(loaded.monsters().filter((m) => m.raider).map((m) => [m.lair, m.strength])).toEqual(
       town.monsters().filter((m) => m.raider).map((m) => [m.lair, m.strength]),
     );
   });
-  it('pours mainly through one way in a minute, every way in taking its turn, never the same twice running', () => {
-    // Seed 5's three ways in, minute by minute, and seed 11's four.
-    expect([...Array(9).keys()].map((spell) => mainEntry(5, spell, 3))).toEqual([2, 1, 0, 2, 0, 1, 0, 1, 2]);
-    for (const [seed, count] of [[5, 3], [11, 4], [42, 4], [7, 2]]) {
-      const ways = [...Array(60).keys()].map((spell) => mainEntry(seed, spell, count));
-      expect(ways.every((way, i) => i === 0 || way !== ways[i - 1])).toBe(true);
-      for (let round = 0; round + count <= 60; round += count) expect(new Set(ways.slice(round, round + count)).size).toBe(count);
+  it('brings every kind the ways in brought, a kind a minute in turn, never the same twice running', () => {
+    // Seed 5's one way brings the hounds of its own place first, then the creepers and the dead of the other two ways.
+    const town = newOdinTown(5), start = town.time, area = playArea(town.world),
+      kind = () => thoughtName(town.world.dungeons(), new Monster(0, wayLair(town), point(0, 0)));
+    expect(area.lairs.map((lair) => thoughtName(town.world.dungeons(), new Monster(0, lair, point(0, 0))))).toEqual(['Rime hound', 'Rime creeper', 'Rime dead']);
+    expect([...Array(9).keys()].map((spell) => kindOfSpell(5, spell, 3))).toEqual([2, 1, 0, 2, 0, 1, 0, 1, 2]);
+    const minutes = [...Array(6).keys()].map((minute) => {
+      town.time = start + minute * 60 + 30;
+      return kind();
+    });
+    expect(minutes).toEqual(['Rime dead', 'Rime creeper', 'Rime hound', 'Rime dead', 'Rime hound', 'Rime creeper']);
+    for (const [seed, count] of [[5, 3], [11, 4], [42, 3], [7, 2]]) {
+      const kinds = [...Array(60).keys()].map((spell) => kindOfSpell(seed, spell, count));
+      expect(kinds.every((k, i) => i === 0 || k !== kinds[i - 1])).toBe(true);
+      for (let round = 0; round + count <= 60; round += count) expect(new Set(kinds.slice(round, round + count)).size).toBe(count);
     }
-    // In a minute the main way takes most of the flow and the others the rest; the groups follow it closely.
-    const town = newOdinTown(5),
-      start = town.time,
-      counts = [0, 0, 0];
-    town.time = start + 30;
-    expect([0, 1, 2].map((entry) => Math.round(entryShare(town, entry) * 100))).toEqual([24, 16, 60]);
-    for (let group = 0; group < 20; ++group) ++counts[groupEntry(town, group)];
-    expect(counts).toEqual([5, 4, 11]);
   });
   it('begins with the first tree child, before any camp, and is never quiet for long; it says nothing of it', () => {
     const town = newOdinTown(5),
@@ -194,8 +201,11 @@ describe('raids that never stop', () => {
     spitter.strength = 0.01;
     let shots = 0,
       nearest_ = Infinity;
+    // Its mark holds its ground, so what is measured is the spitter's own keeping of its distance.
+    const stand = { ...target.position };
     for (let i = 0; i < 100; ++i) {
       target.health = 1;
+      target.position = { ...stand };
       town.advance(0.1);
       shots += town.hits().filter((h) => h.onPerson && h.person === target.id && h.ranged && h.at === town.time).length;
       nearest_ = Math.min(nearest_, distance(spitter.position, target.position));

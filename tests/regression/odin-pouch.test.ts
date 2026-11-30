@@ -83,7 +83,8 @@ describe('a pack of one', () => {
     const follower = units[0],
       stock = town.stock(town.placed[0].id),
       before = stock.stone;
-    follower.position = town.grid.nearestWalkable(point(odin.position.x + 5, odin.position.y + 1));
+    // Beyond Odin from the camp, on open ground: the field toward the way in stands cleared of trees (`clearField`).
+    follower.position = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y - 1));
     follower.path = [];
     follower.activity = Activity.Idle;
     follower.tree = -1;

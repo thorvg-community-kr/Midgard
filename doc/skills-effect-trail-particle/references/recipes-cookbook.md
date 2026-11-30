@@ -146,15 +146,20 @@ tier: Standing, priority: Priority.Work, cap: 120, fade: 'alpha',
 - **Why:** contact with the ground reads from a kick to both sides, not from a ring round the point (the user
   dislikes rings). It is the same material and look as the footfall dust, so the ground is one language.
 
-## 10. A moment at a building (`finish-chip`, `finish-kick`, `finish-straw`)
+## 10. A moment at a building (`finish-cloud`, `finish-cloud-under`, `finish-chip`, `finish-straw`)
 
-- Chips: ballistic 70 to 110 px/s, gravity 340, spread 1.7 round straight up, landing on the building's foot row,
-  lit and shade pieces of the wall's material in turn, from 0.55 of the drawing's height; three of the roof's own for
-  shingle and slate.
-- Kick: `burstAlong` the two front edges of the footprint every 0.4 tiles, each thrown away from its middle.
-- Straw: three `fallenLeaf` flutters of `thatch` or `turf` off the eaves, 0.06 s apart.
-- **Why:** a reward felt at the moment (the user wants "more dopamine") but small and low: chips up and away read
-  as the last stroke ringing through the frame; dust only along the foot never covers the building. No ring, no cloud.
+- Cloud: four `puff`s (`uneven`, `aspect` 1.2) for a one-tile building and one more a tile, spread over the middle
+  62 % of the two front edges and 0.1 tiles outside them, so they are sorted in front of the building. Each rises 10 to
+  15 px (times its scale) leaning out by at most 0.22 rad, swells from 0.42 to 1.3 of a size of 10 to 12.5 px times
+  the building's width in tiles (capped by its drawn height over 28 px, at least 0.55), lifted unevenly by up to 5 px,
+  born within 0.07 s of each other; its shade twin is 2 px right and 1.5 down and 0.03 s late. Life 0.74 to 0.9 s,
+  held on threes, stepped alpha at the end, drift 5 px. Tones are the ground's dust (`bone`, `sand`, `snow`, `ash`) at
+  alpha 235.
+- Chips: three (lean two), ballistic 70 to 110 px/s, from 0.55 of the drawing's height, two more of a shingle or slate
+  roof. Straw: two flutters off a thatched or turfed roof.
+- **Why:** the user wanted the finished moment "bigger and fewer in number, and should cover the building slightly".
+  A few big puffs read as one event; their tops at uneven heights keep them from reading as a row of lobes. This is
+  the only dust cloud at a building: the strokes of building keep small pieces.
 
 ## 11. A mark that lies a while (`snow-print`)
 

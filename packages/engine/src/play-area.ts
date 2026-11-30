@@ -3,7 +3,7 @@
 // volcano, the snowy mountains and so on. Leave those only as stretches seen here and there; all activity is in this
 // green area." It is derived from the map (the living shore round the starting point, `shoreLife`), the same rule
 // on every map, and never saved. Odin's side walks, works and builds only inside it; the creatures of the thought
-// come in from the land beyond through its entries.
+// come in from the land beyond by one of its entries, the one on the screen's right (`way`).
 import { distance, point, project, type Point } from './geometry';
 import { greenRules, shoreLife } from './shore-life';
 import { isWater, Terrain, unsafeGround } from './world-types';
@@ -38,8 +38,6 @@ export const playAreaRules = {
   mouthMargin: { across: 12 + 23, up: 32 + 12, down: 4 + 12 },
   /** A mouth is searched for this many steps out through the land beyond; past it, the deepest tile is the mouth. */
   mouthMost: 40,
-  /** An entry wider than this counts no more in the lot between entries. */
-  widthMost: 6,
 };
 /** A way into the play area over ground that can be walked: a pass between the ridges, or a strand of the shore. */
 export interface PlayEntry {
@@ -66,6 +64,19 @@ export interface PlayArea {
   box: { left: number; top: number; right: number; bottom: number };
   /** The ways in, in a fixed order round the starting point. */
   entries: PlayEntry[];
+  /**
+   * The one way the horde comes in by (an index of `entries`, -1 on a map without any): the one whose gate lies
+   * farthest toward the screen's right of the play area's middle. The others stay as land and bring nobody.
+   */
+  way: number;
+  /**
+   * The places whose kinds the one way brings in turn (indices of `map.dungeons()`): each way in's own kind
+   * (`lairsOf`), its own first, one place a kind. Empty on a map without any.
+   */
+  lairs: number[];
+  /** 1 for each tile in play on the way in's half: the field, cleared of trees as a new game begins and where none
+   * grows back (`clearField`, `regrow`). */
+  field: Uint8Array;
   /** The ground of the play area nearest where the World Tree rises: where the creatures march. Null on a map without it. */
   shore: Point | null;
   /** Tiles of the play area that can be walked from the starting point. */
@@ -98,7 +109,8 @@ function derive(map: WorldMap): PlayArea {
       box.right = Math.max(box.right, x + 1);
       box.bottom = Math.max(box.bottom, y + 1);
     }
-  if (box.right <= box.left) return { width, height, inside, near, box: { left: 0, top: 0, right: 0, bottom: 0 }, entries: [], shore: null, land: 0 };
+  if (box.right <= box.left)
+    return { width, height, inside, near, box: { left: 0, top: 0, right: 0, bottom: 0 }, entries: [], way: -1, lairs: [], field: new Uint8Array(cells), shore: null, land: 0 };
   for (let y = Math.max(0, box.top - 1); y < Math.min(height, box.bottom + 1); ++y)
     for (let x = Math.max(0, box.left - 1); x < Math.min(width, box.right + 1); ++x) {
       let touches = false;
@@ -262,6 +274,16 @@ function derive(map: WorldMap): PlayArea {
   const bearing = (entry: PlayEntry): number => Math.atan2(entry.gate.y - camp.y, entry.gate.x - camp.x);
   entries.sort((a, b) => bearing(a) - bearing(b) || a.gate.x - b.gate.x || a.gate.y - b.gate.y);
   lairsOf(map, entries);
+  const one = rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
+  if (one >= 0) {
+    // The half of the play area toward the way in, split across the line from its middle to the gate on the screen.
+    const from = project(camp.x, camp.y), gate = project(entries[one].gate.x, entries[one].gate.y), tx = gate.x - from.x, ty = gate.y - from.y;
+    for (let cell = 0; cell < cells; ++cell) {
+      if (!inside[cell]) continue;
+      const at = project((cell % width) + 0.5, Math.floor(cell / width) + 0.5);
+      if ((at.x - from.x) * tx + (at.y - from.y) * ty > 0) field[cell] = 1;
+    }
+  }
   const foot = worldTreeFoot(map);
   let shore: Point | null = null;
   if (foot) {
@@ -271,7 +293,38 @@ function derive(map: WorldMap): PlayArea {
       if (d < gap) { gap = d; shore = at; }
     }
   }
-  return { width, height, inside, near, box, entries, shore, land };
+  return { width, height, inside, near, box, entries, way: one, lairs, field, shore, land };
+}
+
+/**
+ * The one way in: the user wrote on 2026-12-01, "on the left side, trees; on the right side, the one place the enemies
+ * swarm in from. Limit the place the enemies come from to one place." Of the ways in, the one whose gate lies farthest
+ * toward the screen's right of the play area's middle (`project`); on a tie the first in their order.
+ */
+function rightmost(entries: readonly PlayEntry[], camp: Point): number {
+  const from = project(camp.x, camp.y).x;
+  let pick = -1, most = -Infinity;
+  entries.forEach((entry, k) => {
+    const x = project(entry.gate.x, entry.gate.y).x - from;
+    if (x > most) { most = x; pick = k; }
+  });
+  return pick;
+}
+/** The kinds the one way brings: every way in's own, the way's first, then the others in their order, one a kind. */
+function wayLairs(map: WorldMap, entries: readonly PlayEntry[], way: number): number[] {
+  if (way < 0) return [];
+  const sites = map.dungeons(), kinds = new Set<number>(), lairs: number[] = [];
+  for (const entry of [entries[way], ...entries.filter((_, k) => k !== way)]) {
+    if (entry.lair < 0 || kinds.has(sites[entry.lair].kind)) continue;
+    kinds.add(sites[entry.lair].kind);
+    lairs.push(entry.lair);
+  }
+  return lairs;
+}
+/** True on the field: the tiles of the play area on the way in's half, where trees do not grow back. */
+export function onField(map: WorldMap, x: number, y: number): boolean {
+  const area = playArea(map);
+  return x >= 0 && y >= 0 && x < area.width && y < area.height && !!area.field[y * area.width + x];
 }
 
 /**

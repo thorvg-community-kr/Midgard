@@ -1,4 +1,4 @@
-// A group coming in at each of the play area's entries, at the widest zoom, with Odin a step inside the rim by its
+// A group coming in by the play area's one way in, at the widest zoom, with Odin a step inside the rim by its
 // gate (the view leaning out at its strongest): one picture as the group first shows at the view's edge and one a few
 // seconds later as it walks in. Also counts the raiders that stood in view the moment they were born (none should).
 // Run from the repository root: DEFENCE_SEED=5 node studies/defence/entries.browser.mjs [desk|phone]
@@ -88,8 +88,8 @@ try {
         return s.x > -12 + inset && s.x < host.width + 12 - inset && s.y > -4 + inset && s.y < host.height + 32 - inset;
       };
     });
-    const entries = await page.evaluate(() => mods.area.playArea(game().town.world).entries);
-    for (let k = 0; k < entries.length; ++k) {
+    const way = await page.evaluate(() => mods.area.playArea(game().town.world).way);
+    for (const k of way >= 0 ? [way] : []) {
       // Quiet, Odin a step inside the rim by this entry's gate, the view at its widest.
       await page.evaluate((k) => {
         const t = game().town, area = mods.area.playArea(t.world), e = area.entries[k], c = t.world.camp(), o = t.folk[0];
@@ -104,16 +104,13 @@ try {
       }, k);
       await frames(40);
       await dismiss();
-      // A group of the stream's make sent by this entry: the next group number whose lot falls on it.
-      const sent = await page.evaluate((k) => {
+      // A group of the stream's make, sent by the one way in.
+      const sent = await page.evaluate(() => {
         const t = game().town, R = mods.events.MonsterRank;
-        let g = t.raidCount;
-        while (mods.gates.groupEntry(t, g) !== k) ++g;
-        t.raidCount = g;
         const group = mods.monsters.sendRanks(t, 0, [R.Grunt, R.Grunt, R.Swarmer, R.Swarmer, R.Swarmer, R.Swarmer, R.Grunt, R.Swarmer]);
         window.group = group;
         return { size: group.length, bornInView: group.filter((m) => inView(m.position)).length, kind: mods.names.thoughtName(t.world.dungeons(), group[0]) };
-      }, k);
+      });
       let first = -1;
       for (let i = 0; i < 160; ++i) {
         await frames(2);

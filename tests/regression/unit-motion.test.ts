@@ -13,6 +13,7 @@ import { WalkGrid } from '../../packages/engine/src/walk-paths';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { RoadNetwork } from '../../packages/engine/src/road-network';
 import { Terrain } from '../../packages/engine/src/world-types';
+import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { monsterFacing } from '../../packages/native-renderer/src/monster-facing';
 import { beforeTick, presentBetweenTicks } from '../../apps/web/src/native/presented-motion';
 import type { Town } from '../../packages/engine/src/town';
@@ -41,6 +42,8 @@ function shore(count: number, weapon: string): { town: Town; odin: Person; units
 
 describe('units move without jitter', () => {
   it('keeps a crowd following Odin on a straight walk moving on at an even pace, never stopping or stepping back', () => {
+    // No raider comes meanwhile, so that only the steering is measured.
+    setInvasionDials({ stream: false });
     const { town, odin, units } = shore(12, 'wooden-sword');
     // From the play area's landward side, so that the walk ends before its rim; the crowd comes along.
     const from = town.grid.nearestWalkable(point(town.world.camp().x - 5, town.world.camp().y + 2));
@@ -75,6 +78,7 @@ describe('units move without jitter', () => {
         step.set(p, s);
       }
     }
+    resetInvasionDials();
     if (process.env.SHOW_JOLT) console.log('jolt', jolt, stops, reversals);
     expect(stops).toBe(0);
     expect(reversals).toBe(0);

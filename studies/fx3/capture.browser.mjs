@@ -312,8 +312,13 @@ const installMore = async () => {
   Object.assign(study, {
     census: () => JSON.stringify(particleCensus(goldfantasy.app.gameSession.game.renderer)),
     /** A row of sites of these kinds beside Odin, half built: `finish` completes them one after another. */
-    sites(kinds, zoom) {
+    sites(kinds, zoom, snowy) {
       study.stage({ ground: 'grass', n: 0, zoom });
+      if (snowy) {
+        const sky = t().weather();
+        sky.force(climate.Weather.Snow, 0.15);
+        Object.assign(sky.climate, { snow: 1, temperature: -6 });
+      }
       const town = t(), h = study.home;
       study.built = kinds.map((kind, i) => {
         const b = new models.Building(town.nextId++, catalog.Structure[kind], town.grid.nearestWalkable({ x: h.x - 6 + i * 5, y: h.y - 1 }), 0, 0);
@@ -482,6 +487,14 @@ try {
     'snow-usual': { setup: 'study.snow(60, 2.6); study.frames(60)', steps: [{ before: 'study.steer(1,-0.15,0.5)', frames: 90 }, { before: 'study.steer(1,-0.15,1)', frames: 60 }, { before: 'study.steer(0,0,1)', frames: 60 }] },
     'tower-close': { setup: 'study.tower(3.2); study.frames(10)', steps: [{ frames: 150 }] },
   };
+  // The finished moment, one building at a time (studies for artifacts/refactor/opus-fx3/finished-v2).
+  for (const kind of ['Tent', 'Campfire', 'Lumberyard', 'Manor'])
+    for (const ground of ['grass', 'snow'])
+      for (const [view, zoom] of [['close', 4.5], ['usual', 2.6]])
+        scenes[`done-${kind.toLowerCase()}-${ground}-${view}`] = {
+          setup: `study.sites(['${kind}'], ${zoom}, ${ground === 'snow'}); study.focus = { x: study.built[0].center.x + 0.6, y: study.built[0].center.y + 0.6 }; study.frames(60)`,
+          steps: [{ frames: 3 }, { before: 'study.finish(0)', frames: 66 }],
+        };
   for (const [name, scene] of Object.entries(scenes)) {
     if (pick && !pick.includes(name)) continue;
     const { page, context } = await open();

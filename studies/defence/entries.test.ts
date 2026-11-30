@@ -8,7 +8,6 @@ import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { makeSprout } from '../../packages/engine/src/sprouts';
 import { inPlay, playArea, type PlayArea } from '../../packages/engine/src/play-area';
 import { distance, point, project, type Point } from '../../packages/engine/src/geometry';
-import { groupEntry } from '../../packages/engine/src/gate-progression';
 import { raidAim } from '../../packages/engine/src/monster-navigation';
 import { thoughtName } from '../../packages/engine/src/thought-names';
 import { gameMinutes } from '../../packages/engine/src/raid-progression';
@@ -113,7 +112,7 @@ it('measures the ways in', () => {
     const groups: { group: number; entry: number; minute: number; size: number }[] = [];
     const send = town.sendPack.bind(town);
     town.sendPack = (gate: number, gap?: number, least?: number) => {
-      const group = town.raidCount, entry = groupEntry(town, group), minute = Math.floor(gameMinutes(town)),
+      const group = town.raidCount, entry = area.way, minute = Math.floor(gameMinutes(town)),
         before = town.beasts.length, sent = send(gate, gap, least);
       groups.push({ group, entry, minute, size: sent });
       for (const beast of town.beasts.slice(before))
