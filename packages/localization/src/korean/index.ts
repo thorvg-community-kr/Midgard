@@ -27,6 +27,7 @@ import { odinPerkPhrases } from './odin-perks';
 import { defencePhrases } from './defence';
 import { wallPhrases } from './walls';
 import { experimentPhrases } from './experiments';
+import { epiloguePhrases } from './epilogue';
 
 // Later tables win, so shared UI terms follow the game HUD's wording.
 export const koreanPhrases = [
@@ -58,5 +59,6 @@ export const koreanPhrases = [
   defencePhrases,
   wallPhrases,
   experimentPhrases,
+  epiloguePhrases,
 ];
 export const korean = new PhraseBook(...koreanPhrases);

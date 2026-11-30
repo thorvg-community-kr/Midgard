@@ -24,7 +24,8 @@ import { buildingMoments } from './building-moments';
 import { groundLoadThumps } from './ground-load-thumps';
 import { buildingCatalogGeneration } from './building-assets';
 import { resize, fitToView, paintMapName, buildPreview, updateGroundChunks } from './world-ground';
-import { paintGround, tintGround, paintFields } from './terrain-painter';
+import { openSeaAt, paintGround, tintGround, paintFields } from './terrain-painter';
+import { ShapeNode } from './paint';
 import { GroundViewport } from './ground-viewport';
 import { paintBeyond } from './land-beyond';
 import { bounded } from '../../engine/src/play-area';
@@ -90,6 +91,36 @@ export class WorldRenderer extends WorldRendererState {
   private readonly groundSelection = new GroundSelection(this);
   private readonly windLeaves = new WindLeaves();
   private pickedTown: Town | null = null;
+  /**
+   * The ending's tones (`epilogue.ts` in the app): the sea turned blue (0 to 1, from the shore out), the browned land
+   * come to life (0 to 1) and how many of the land beyond's dim steps have lifted, the nearest first. Set in a few flat
+   * steps, so the ground is only re-tinted, never repainted, and only when one changes.
+   */
+  ending = { sea: 0, land: 0, beyond: 0 };
+  private endingKey = '';
+  private readonly beyondAlpha = new WeakMap<ShapeNode, number>();
+  /** The climate the ground is tinted with: the town's, with the ending's tones. */
+  private groundClimate(climate: ReturnType<Town['climate']>) {
+    const { sea, land } = this.ending;
+    return sea || land ? { ...climate, seaCalm: sea, landCalm: land } : climate;
+  }
+  /** Re-tints the ground and lifts the steps beyond when the ending's tones have changed. */
+  private applyEnding(climate: ReturnType<Town['climate']>): void {
+    const { sea, land, beyond } = this.ending,
+      // A resize fills the backdrop again and a repaint of the ground lays the steps beyond again: both re-apply.
+      key = `${sea}|${land}|${beyond}|${this.viewWidth}|${this.viewHeight}|${this.beyond.children.length}|${this.groundTints.length}`;
+    if (key === this.endingKey) return;
+    this.endingKey = key;
+    tintGround(this.groundTints, this.groundClimate(climate));
+    this.background.fill(...openSeaAt(sea));
+    let step = 0;
+    for (const shape of this.beyond.children) {
+      if (!(shape instanceof ShapeNode) || !shape.color) continue;
+      if (!this.beyondAlpha.has(shape)) this.beyondAlpha.set(shape, shape.color[3]);
+      const [r, g, b] = shape.color;
+      shape.fill(r, g, b, step++ < beyond ? 0 : this.beyondAlpha.get(shape)!);
+    }
+  }
   pick(screen: Point): WorldHit | null {
     return this.picker.pick(screen);
   }
@@ -386,7 +417,7 @@ export class WorldRenderer extends WorldRendererState {
       }
       if (key !== this.climateKey) {
         this.climateKey = key;
-        tintGround(this.groundTints, climate);
+        tintGround(this.groundTints, this.groundClimate(climate));
       }
       this.farmland.remove();
       paintFields(this.farmland, town);
@@ -397,6 +428,7 @@ export class WorldRenderer extends WorldRendererState {
         if (revision > this.miningRevision) refreshTreeRow(this, map, climate, row);
       });
     }
+    if (!this.editorView) this.applyEnding(climate);
     if (miningChanged) {
       this.miningRevision = map.miningRevision;
       // A felled tree or a quarried rock may have stood in a fire's light.

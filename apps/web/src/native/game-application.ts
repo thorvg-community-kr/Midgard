@@ -1,4 +1,5 @@
 import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
+import { stageEpilogue } from './epilogue';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { clearOdinInput, heldKeyEvent, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
 import { perkCardsOpen } from './odin-perk-hud';
@@ -218,6 +219,7 @@ export class GameApplication implements Application {
         .weather()
         .force(kind, kind === Weather.Clear ? 0 : 1);
     }
+    if (this.options.epilogue !== undefined) stageEpilogue(this.game, this.options.epilogue);
     if (this.options.mapEditor) this.game.openMapEditor();
     if (
       (this.options.buildingStudio || this.options.buildingFile) &&
@@ -527,7 +529,8 @@ export class GameApplication implements Application {
       return true;
     }
     // A run that has ended is never saved: Continue would only reopen its end (`session.retire-save` marks the file of it).
-    if (id === 'session.ended') return !!this.game.town && sagaState(this.game.state()) === Saga.Fallen;
+    // A run is over once Odin has fallen or the ending has begun: it is neither saved nor offered to continue.
+    if (id === 'session.ended') return !!this.game.town && (sagaState(this.game.state()) === Saga.Fallen || !!this.game.ending);
     if ((id === 'session.save' || id === 'session.save-later') && this.command('session.ended')) return false;
     if (id === 'session.retire-save') {
       let time: unknown = 0;

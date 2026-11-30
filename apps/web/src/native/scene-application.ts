@@ -136,7 +136,7 @@ export class SceneApplication implements Application {
     fonts: NativeFontMetrics,
     private readonly services: SceneServices,
   ) {
-    this.options = { ...value, titleScreen: false, combatScenario: undefined, combatSetup: undefined };
+    this.options = { ...value, titleScreen: false, combatScenario: undefined, combatSetup: undefined, epilogue: undefined };
     this.tvg = tvg;
     this.root = new tvg.Scene();
     this.overlay = new Context(tvg, fonts);
@@ -147,7 +147,13 @@ export class SceneApplication implements Application {
       this.requested = 'CombatSimulator';
     } else if (value.mapEditor) this.requested = 'MapEditor';
     else if (value.buildingStudio || value.buildingFile) this.requested = 'Game';
+    // The ending on its own, for review: one staged game plays it; Begin again after it is an ordinary game.
+    else if (value.epilogue !== undefined) {
+      this.stagedEnding = value.epilogue;
+      this.requested = 'Game';
+    }
   }
+  private stagedEnding: string | undefined;
 
   title(): string {
     return 'Midgard';
@@ -1276,7 +1282,9 @@ export class SceneApplication implements Application {
         const candidate = this.services.createApplication({
           ...this.options,
           mapEditor: false,
+          epilogue: this.stagedEnding,
         });
+        this.stagedEnding = undefined;
         if (this.continueGame && !candidate.command('session.load', this.loadPath)) {
           this.message = 'Could not load the saved game.';
           next = 'Title';

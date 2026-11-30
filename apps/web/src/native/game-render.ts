@@ -21,6 +21,7 @@ import { applyBuildingAsset } from '../../../../packages/native-renderer/src/bui
 import type { BuildingFiles } from './building-files';
 import { noticeDue, showNotice } from './notice-toast';
 import { odinFrame } from './odin-controls';
+import { endingFrame, endingPace } from './epilogue';
 import { guideFrame } from './game-guide';
 import { odinGroundMarks } from './odin-ground-marks';
 import { groundLoadMarks } from './ground-load-marks';
@@ -155,10 +156,12 @@ export function render(
   if (resized) keepTouchPlacementVisible.call(this);
   const elapsed = !simulate || this.last < 0 ? 0 : clamp(seconds - this.last, 0, maxDelta);
   this.last = seconds;
-  if (simulate) advanceSettlement(this, elapsed);
+  // The ending slows the world's clock for a moment as the last boss falls.
+  if (simulate) advanceSettlement(this, this.ending ? elapsed * endingPace(this as never) : elapsed);
   // Units are drawn between the last tick and the next one; put back once the world is drawn.
   const backToTicks = simulate && this.gameSpeed() > 0 ? presentBetweenTicks(this.town, this.pendingSimulationTicks) : null;
   if (!worldOnly) odinFrame(this, elapsed);
+  if (this.ending && !worldOnly) endingFrame(this as never, seconds);
   if (!this.town.person(this.scenePick)) this.scenePick = -1;
   if (simulate && !worldOnly) guideFrame(this);
   if (simulate || this.town.isTitleAutoplay()) {

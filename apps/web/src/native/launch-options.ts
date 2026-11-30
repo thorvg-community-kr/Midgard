@@ -47,6 +47,10 @@ export function parseLaunchQuery(query: URLSearchParams): Partial<LaunchOptions>
       case 'save-file':
         options.saveFile = value;
         break;
+      case 'epilogue':
+        // The ending on a staged shore, for review; `held,felled[,round]` fills its sheet.
+        options.epilogue = value;
+        break;
       case 'combat-simulator':
         // A preset of the Combat Simulator; an old scenario's name maps to the nearest.
         options.combatScenario = value || 'first-one';

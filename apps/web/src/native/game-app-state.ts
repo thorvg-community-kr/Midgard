@@ -1,4 +1,5 @@
 import type { Paint, Scene } from '@thorvg/webcanvas';
+import type { Ending } from './epilogue';
 import type { RunBeaten } from './best-run';
 import { Town } from '../../../../packages/engine/src/town';
 import { Camera, point, type Outline, type Point } from '../../../../packages/engine/src/geometry';
@@ -37,6 +38,8 @@ export interface WorldRenderer {
   /** Builds only the scenery of these tiles (null: the whole map). */
   buildOnly(region: { x0: number; y0: number; x1: number; y1: number } | null): void;
   reducedMotion: boolean;
+  /** The ending's tones of the ground (`epilogue.ts`): sea turned blue, land come to life, steps beyond lifted. */
+  ending: { sea: number; land: number; beyond: number };
   setSceneView(value: boolean): void;
   lightning(strike: Strike): void;
   dispose(): void;
@@ -165,6 +168,10 @@ export class GameAppState {
   }
   /** What the sheet that ends a run asked for: a new game or the title. The scene takes it and clears it. */
   runRequest: '' | 'again' | 'title' = '';
+  /** The ending, once the last boss has fallen (`epilogue.ts`); null while the war goes on. Not saved. */
+  ending: Ending | null = null;
+  /** The day the run reached with the rounds on (`raid-rounds.ts`), for the ending's sheet: set as it starts. */
+  endingRound: number | undefined = undefined;
   /** When the sheet that ends a run first saw Odin fallen, on the interface clock; -1 while he stands. */
   fallenAt = -1;
   /** What the run that has ended beat of the best kept in this browser (`best-run.ts`), set as the sheet first rises. */

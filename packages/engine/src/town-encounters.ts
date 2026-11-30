@@ -85,7 +85,7 @@ function tooQuiet(town: EncounterTown): boolean {
  * with the first tree child, before there is a camp.
  */
 function sendStream(town: EncounterTown): void {
-  if (town.combatField) return;
+  if (town.combatField || town.peace) return;
   updateGateOpenings(town);
   if (town.titleShowcase) return;
   if (!invasionDials().stream) {

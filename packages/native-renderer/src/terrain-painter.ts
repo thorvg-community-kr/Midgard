@@ -32,6 +32,22 @@ const coast = {
   deep: mix(sea.shade, sea.lit, 0.22), offshore: mix(sea.shade, sea.lit, 0.55), bay: sea.lit,
   shallows: mix(sea.lit, palette.surf.lit, 0.35), surf: palette.surf.lit,
 } as const;
+// The same bands once the war is over and the blood has run out of the sea (`seaCalm`): a plain blue sea.
+const calmCoast = {
+  deep: mix(palette.seaBlue.shade, palette.seaBlue.lit, 0.22), offshore: mix(palette.seaBlue.shade, palette.seaBlue.lit, 0.55),
+  bay: palette.seaBlue.lit, shallows: mix(palette.seaBlue.lit, rime.lit, 0.35), surf: rime.lit,
+} as const;
+/**
+ * How far band `index` of `count` (0 the deepest) has turned to blue at `calm`: the band nearest the shore first and
+ * the deep last, each in two flat steps.
+ */
+export function bandCalm(calm: number, index: number, count: number): number {
+  const turned = calm * (count + 1) - (count - 1 - index);
+  return Math.max(0, Math.min(1, Math.floor(turned * 2) / 2));
+}
+const calmWater = [mix(calmCoast.offshore, dusk, 0.12), calmCoast.offshore, mix(calmCoast.offshore, rime.lit, 0.04), mix(calmCoast.offshore, rime.lit, 0.08)];
+/** The open sea beyond the map at `calm`: it turns last, with the deepest band. */
+export const openSeaAt = (calm: number): Rgb => mix(openSea, palette.seaBlue.shade, bandCalm(calm, -1, 5));
 const freshwater = {
   deep: fresh.shade, offshore: mix(fresh.shade, fresh.lit, 0.5), bay: fresh.lit,
   shallows: mix(fresh.lit, rime.shade, .27),
@@ -101,7 +117,7 @@ function paintSea(iso: SceneNode, map: TerrainMap, tints: Tinted[], contour: Ret
     const shift = drop({ x: 0, y: 0 });
     const shape = contour(`sea-${depth}`, field, 2, shift);
     if (!shape.commands.length) return;
-    tints.push({ shape, color: k => opaque(mix(coast[ink], wildIce, freezes * k.frost)), stroke: false,
+    tints.push({ shape, color: k => opaque(mix(mix(coast[ink], calmCoast[ink], bandCalm(k.seaCalm ?? 0, index, bands.length)), wildIce, freezes * k.frost)), stroke: false,
       drift: drift(Liquid.Water, f(reach), f(11 - index), index + 1) });
     iso.add(shape);
   });
@@ -186,10 +202,13 @@ export function riverRibbon(river: River, half: (i: number) => number): ShapeNod
 export function groundColor(terrain: Terrain, shade: number, climate: Climate, life = 0, spring = false): Rgb {
   if (isWater(terrain)) {
     const fresh = terrain === Terrain.Water && spring;
-    const color = fresh ? ground[Terrain.Water][shade] : wildGround[terrain][shade];
+    let color = fresh ? ground[Terrain.Water][shade] : wildGround[terrain][shade];
+    // The sea's own tiles at the strand turn blue with the ending's sea, with its shallows (`seaCalm`).
+    if (!fresh && climate.seaCalm) color = mix(color, calmWater[shade], bandCalm(climate.seaCalm, 3, 5));
     return mix(color, fresh ? rime.shade : wildIce, f(.55 * climate.frost));
   }
-  let base = mix(wildGround[terrain][shade], ground[terrain][shade], life);
+  // The ending brings the browned land to life (`landCalm`).
+  let base = mix(wildGround[terrain][shade], ground[terrain][shade], f(life + (1 - life) * (climate.landCalm ?? 0)));
   const barren =
     terrain === Terrain.Ash ||
     terrain === Terrain.Frost ||

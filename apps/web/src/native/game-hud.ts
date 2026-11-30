@@ -1,4 +1,5 @@
 import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
+import { endingHud } from './epilogue';
 import { perkCards } from './odin-perk-hud';
 import { buildWindow, openBuildMenu } from './build-window';
 import { lastArc, odinBody, odinFeet } from './odin-arc';
@@ -102,6 +103,11 @@ function strip(c: Context, text: string, area: Rect, ink: Color, size: number, c
   c.text(new Rect(f32(r.x + 10), r.y, f32(r.w - 20), r.h), c.elideText(text, f32(r.w - 20), size, true), ink, size, true, Align.Center);
 }
 export function hud(this: GameHudApp, width: number, height: number): void {
+  // The ending speaks alone: nothing of the game's own interface stands over it.
+  if (this.ending) {
+    endingHud(this as never, width, height);
+    return;
+  }
   this.updateContextDock(width, height);
   trackUnlocks(this);
   const c = this.context,

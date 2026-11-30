@@ -9,6 +9,12 @@ export interface Climate {
   wind?: number;
   temperature?: number;
   weather?: number;
+  /**
+   * The ending (`epilogue.ts` in the app): how far the sea has turned from the giant's blood to blue, 0 to 1 spreading
+   * out from the shore band by band, and how far the browned land has come to life, 0 to 1, in flat steps.
+   */
+  seaCalm?: number;
+  landCalm?: number;
 }
 export interface TileRegion {
   left: number;

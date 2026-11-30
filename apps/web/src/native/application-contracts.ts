@@ -97,6 +97,8 @@ export interface LaunchOptions {
   /** The Combat Simulator: a preset's id (an old scenario's name maps to the nearest), or `custom` with `combatSetup`. */
   combatScenario?: string;
   combatSetup?: CombatSetup;
+  /** Plays the ending at once on a staged shore, for review: empty, or `held,felled[,round]` for its sheet. */
+  epilogue?: string;
   buildingStudio: boolean;
   weather: string;
 }
