@@ -80,13 +80,9 @@ describe('raids that never stop', () => {
       area = playArea(town.world),
       odin = odinOf(town)!;
     town.editHour(9);
-    // Seed 5: the east strand, the south pass and the south-west strand. The east strand lies farthest right on the
-    // screen, and it is the one. Each mouth lies out of the widest views from the play area (`playAreaRules.sight`).
-    expect(area.entries.map((entry) => [entry.gate, entry.width, entry.mouth])).toEqual([
-      [point(117.5, 58.5), 8, point(137.5, 78.5)],
-      [point(102.5, 69.5), 7, point(104.5, 92.5)],
-      [point(86.5, 71.5), 3, point(80.5, 79.5)],
-    ]);
+    // Seed 5: the strand laid out to the screen's right (`shore-shaping.ts`), the generated ways closed. Its mouth lies
+    // out of the widest views from the play area (`playAreaRules.sight`).
+    expect(area.entries.map((entry) => [entry.gate, entry.width, entry.mouth])).toEqual([[point(113.5, 42.5), 3, point(120.5, 35.5)]]);
     expect(area.way).toBe(0);
     const cameOut = new Map<number, number>(),
       cameIn = new Map<number, number>(),
@@ -137,7 +133,7 @@ describe('raids that never stop', () => {
     // A raider of another kind takes as much a second from whom it bites as a hound does, at its own pace and rhythm.
     const bite = (m: Monster) => (lairBreed(town.world, m).bite * m.strength) / lairBreed(town.world, m).pause;
     const plain = town.monsters().filter((m) => m.raider && m.rank === MonsterRank.Grunt);
-    expect(new Set(plain.map((m) => thoughtName(town.world.dungeons(), m))).size).toBe(3);
+    expect(new Set(plain.map((m) => thoughtName(town.world.dungeons(), m))).size).toBe(2);
     expect(new Set(plain.map((m) => bite(m).toFixed(6))).size).toBe(1);
     // A save keeps them as they are, nothing new written.
     const loaded = loadSavedTown(encodeTown(town));
@@ -146,17 +142,17 @@ describe('raids that never stop', () => {
     );
   });
   it('brings every kind the ways in brought, a kind a minute in turn, never the same twice running', () => {
-    // Seed 5's one way brings the hounds of its own place first, then the creepers and the dead of the other two ways.
+    // Seed 5's one way brings every kind of place the land holds, the nearest to its mouth first.
     const town = newOdinTown(5), start = town.time, area = playArea(town.world),
       kind = () => thoughtName(town.world.dungeons(), new Monster(0, wayLair(town), point(0, 0)));
-    expect(area.lairs.map((lair) => thoughtName(town.world.dungeons(), new Monster(0, lair, point(0, 0))))).toEqual(['Rime hound', 'Rime creeper', 'Rime dead']);
-    expect([...Array(9).keys()].map((spell) => kindOfSpell(5, spell, 3))).toEqual([2, 1, 0, 2, 0, 1, 0, 1, 2]);
+    expect(area.lairs.map((lair) => thoughtName(town.world.dungeons(), new Monster(0, lair, point(0, 0))))).toEqual(['Rime hound', 'Rime flitter', 'Rime dead', 'Rime creeper']);
+    expect([...Array(9).keys()].map((spell) => kindOfSpell(5, spell, 4))).toEqual([2, 3, 0, 1, 0, 2, 1, 3, 0]);
     const minutes = [...Array(6).keys()].map((minute) => {
       town.time = start + minute * 60 + 30;
       return kind();
     });
-    expect(minutes).toEqual(['Rime dead', 'Rime creeper', 'Rime hound', 'Rime dead', 'Rime hound', 'Rime creeper']);
-    for (const [seed, count] of [[5, 3], [11, 4], [42, 3], [7, 2]]) {
+    expect(minutes).toEqual(['Rime dead', 'Rime creeper', 'Rime hound', 'Rime flitter', 'Rime hound', 'Rime dead']);
+    for (const [seed, count] of [[5, 4], [11, 4], [42, 3], [7, 2]]) {
       const kinds = [...Array(60).keys()].map((spell) => kindOfSpell(seed, spell, count));
       expect(kinds.every((k, i) => i === 0 || k !== kinds[i - 1])).toBe(true);
       for (let round = 0; round + count <= 60; round += count) expect(new Set(kinds.slice(round, round + count)).size).toBe(count);

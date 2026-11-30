@@ -70,7 +70,8 @@ describe('after a fight at the base', () => {
   afterAll(resetInvasionDials);
 
   it('a hurt worker recovers at a standing campfire, then takes up its work again', () => {
-    const { town, units } = base([{ x: 3, y: 6 }], { x: -3, y: 2 }),
+    // Among the trees, away from the stone a closed way holds (`shore-shaping.ts`).
+    const { town, units } = base([{ x: -3, y: -6 }], { x: -3, y: 2 }),
       [p] = units,
       fire = town.placed.find((b) => b.kind === Structure.Campfire)!;
     fellingTree(town, p);

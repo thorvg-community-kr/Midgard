@@ -1,6 +1,7 @@
 import { refuge } from './own-home';
-import { inBounds } from './play-area';
+import { bounded, inBounds } from './play-area';
 import { clearField, keepToPlayArea } from './play-area-settling';
+import { bringRaidersToTheWay, shapeShore } from './shore-shaping';
 import { gatherOldStores } from './odin-pouch';
 import { Town } from './town';
 import { WorldMap } from './world-map';
@@ -20,6 +21,7 @@ export { odinOf } from './odin-identity';
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
 export function newOdinTown(seed: number): Town {
   const town = new Town(WorldMap.generate(seed, 176, 176, true), 176);
+  shapeShore(town);
   clearField(town);
   placeOdin(town, town.world.camp());
   // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).
@@ -62,7 +64,10 @@ export function ensureOdin(town: Town): Person | null {
   const odin = odinOf(town) ?? placeOdin(town, refuge(town, town.world.camp())?.threshold() ?? town.world.camp());
   gatherOldStores(town);
   becomeTreeBorn(town);
+  // The shore is shaped on every load as at the start (`shore-shaping.ts`): done already, it changes nothing.
+  if (bounded(town)) shapeShore(town);
   keepToPlayArea(town);
+  if (bounded(town)) bringRaidersToTheWay(town);
   // A save from before his quicker curve may hold a level's worth or more: it is taken, and its choices wait.
   odin?.settleLevel();
   ++town.changes;

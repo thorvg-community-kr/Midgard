@@ -553,6 +553,8 @@ try {
           const spots = [[4, -2], [-3, 2], [-2, -3], [2, 3], [-4, 0], [0, 4], [0, -4], [4, 0]]
             .map(([dx, dy]) => t.grid.nearestWalkable({ x: p.position.x + dx, y: p.position.y + dy }))
             .filter(at => Math.hypot(at.x - p.position.x, at.y - p.position.y) < 8)
+            // Clear of trees in front of it on the screen, whose canopies would hide it from the pointer.
+            .filter(at => [[0, 0], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2]].every(([dx, dy]) => !t.world.at(Math.floor(at.x) + dx, Math.floor(at.y) + dy).trees))
             .map(at => ({ at, screen: g.camera.toScreen(project(at.x, at.y), g.viewWidth, g.viewHeight) }))
             .filter(({ screen }) => screen.x > 28 && screen.x < g.viewWidth - 28 && screen.y > 60 && screen.y < g.viewHeight - 60
               && !g.context.controlAt(screen.x, screen.y - 12) && !g.renderer.pick({ x: screen.x, y: screen.y - 12 }))

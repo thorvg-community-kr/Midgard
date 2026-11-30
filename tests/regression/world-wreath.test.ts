@@ -48,7 +48,7 @@ describe("the World Tree's wreath round the coasts", () => {
     const town = newOdinTown(5),
       pieces = wreathPieces(town.map()),
       worn = pieces.map((piece) => wreathLeaf(town, piece));
-    expect([worn.filter((leaf) => leaf === 'gold').length, worn.filter((leaf) => leaf === 'green').length]).toEqual([1, 36]);
+    expect([worn.filter((leaf) => leaf === 'gold').length, worn.filter((leaf) => leaf === 'green').length]).toEqual([0, 41]);
     firstTreeChild(town);
     expect(pieces.map((piece) => wreathLeaf(town, piece))).toEqual(worn);
   });

@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { newOdinTown, steerOdin } from '../../packages/engine/src/odin-player';
+import { rebuildGround } from '../../packages/engine/src/play-area';
+import { shapingOf } from '../../packages/engine/src/shore-shaping';
+import { Terrain } from '../../packages/engine/src/world-types';
+import { walkingObstacles } from '../../packages/engine/src/town-models';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import type { UnitType } from '../../packages/engine/src/unit-types';
 
 const dt = 1 / 60;
+// No raider comes meanwhile: what is measured is how the band moves with him.
+beforeAll(() => setInvasionDials({ stream: false }));
+afterAll(resetInvasionDials);
 /** Odin on the founding shore's open ground, and a way to place things round him. */
 function meadow() {
   const town = newOdinTown(5),
@@ -28,6 +36,15 @@ function meadow() {
         gap = distance(at, camp);
       if (gap < nearest && open(at)) ((middle = at), (nearest = gap));
     }
+  // Open grass the whole way, so that only the band's walk is measured: no wood (the field's edge moves with the way
+  // in: `clearField`) and none of the stone a closed way holds (`shore-shaping.ts`), which the band would stop to work.
+  for (let y = Math.floor(middle!.y) - 9; y <= middle!.y + 9; ++y)
+    for (let x = Math.floor(middle!.x) - 12; x <= middle!.x + 12; ++x) {
+      const tile = town.world.at(x, y);
+      if (Math.abs(y - middle!.y) < 5 && Math.abs(x - middle!.x) < 8) tile.trees = 0;
+      if (tile.terrain === Terrain.Rock && shapingOf(town.world)!.rocks.includes(y * town.world.width() + x)) tile.terrain = Terrain.Meadow;
+    }
+  rebuildGround(town, walkingObstacles(town.placed));
   const odin = town.folk[0];
   odin.position = middle!;
   const at = (dx: number, dy: number) => point(middle!.x + dx, middle!.y + dy);

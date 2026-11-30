@@ -1,6 +1,7 @@
 """Draws dumped worlds: the whole map as the player sees it and the founding shore in tiles, with the play area
 (its rim in white), the field toward the one way in (sand) and the side of the trees, the one way in (red: its mouth,
-the walk to its gate) and the other entries (grey, nobody comes by them), and the shore the creatures march on.
+the walk to its gate), the ways shaping closed (grey: their old gates; magenta: the crag on their rim; white squares:
+the rocks of stone set inside), and the shore the creatures march on.
 
 Usage: python3 draw-maps.py <dump dir> <out dir>
 """
@@ -21,6 +22,8 @@ for f in sorted(src.glob('world-*.json')):
     field = w.get('field', [0] * len(inside))
     way = w.get('way', -1)
     sand = lambda c: tuple(int(v * .45 + k * .55) for v, k in zip(c, (226, 204, 130)))
+    shaping = w.get('shaping') or {'crag': [], 'rocks': [], 'closed': []}
+    crag, rocks = set(shaping['crag']), set(shaping['rocks'])
     def tone(i):
         t = w['terrain'][i]
         c = colours[t]
@@ -28,6 +31,8 @@ for f in sorted(src.glob('world-*.json')):
             c = living(c) if inside[i] else wild(c)
         if field[i] and t not in (3, 6):
             c = sand(c)
+        if i in crag:
+            c = (190, 60, 170)
         return c
     # 1. The whole map as on screen.
     s = 4
@@ -55,6 +60,11 @@ for f in sorted(src.glob('world-*.json')):
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill, outline=(0, 0, 0), width=2)
         if label:
             d.text((cx + r + 3, cy - 6), label, fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0))
+    for i in rocks:
+        cx, cy = at(i % W + .5, i // W + .5)
+        d.rectangle([cx - 2, cy - 2, cx + 2, cy + 2], fill=(255, 255, 255), outline=(0, 0, 0))
+    for g in shaping['closed']:
+        dot(g['gate'], 4, (150, 150, 150), "closed")
     for k, e in enumerate(w['entries']):
         if k == way:
             continue
@@ -72,7 +82,7 @@ for f in sorted(src.glob('world-*.json')):
         dot(w['shore'], 4, (255, 255, 255))
     if w['volcano']:
         dot(w['volcano'], 6, (255, 110, 30), 'volcano')
-    d.text((10, img.height - 34), f"seed {w['seed']}: the whole map as on screen. White rim: the play area ({w['land']} tiles of ground). Sand: the field toward the one way in, no trees; green: the side of the trees. Red: the one way in, its mouth and the walk to its gate.",
+    d.text((10, img.height - 34), f"seed {w['seed']}: the whole map as on screen. White rim: the play area ({w['land']} tiles of ground). Sand: the field toward the one way in, no trees; green: the side of the trees. Red: the one way in, its mouth and the walk to its gate. Grey: closed ways; magenta: their crag; white squares: the stone set inside.",
            fill=(255, 255, 255))
     img.save(dst / f"world-{w['seed']}.png")
     # 2. The founding shore in tiles.
@@ -108,6 +118,8 @@ for f in sorted(src.glob('world-*.json')):
         d.ellipse([x - r, y - r, x + r, y + r], fill=fill, outline=(0, 0, 0))
         if label:
             d.text((x + r + 2, y - 6), label, fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0))
+    for g in shaping['closed']:
+        mark(g['gate'], 5, (150, 150, 150), "closed")
     for k, e in enumerate(w['entries']):
         if k == way:
             continue
@@ -125,6 +137,6 @@ for f in sorted(src.glob('world-*.json')):
         mark(w['shore'], 4, (255, 255, 255), 'shore')
     for site in w['sites']:
         mark({'x': site['origin']['x'] + 1, 'y': site['origin']['y'] + 1}, 5, (120, 120, 120), site['name'] + (' (retired)' if site['retired'] else ''))
-    d.text((6, img.height - 22), f"seed {w['seed']}: tiles (x right, y down). White rim: the play area. Slash: cannot be walked. Dots: trees. Boxes: stone. Sand: the field. Red: the one way in.",
+    d.text((6, img.height - 22), f"seed {w['seed']}: tiles (x right, y down). White rim: the play area. Slash: cannot be walked. Dots: trees. Boxes: stone. Sand: the field. Red: the one way in. Magenta: crag. Grey: closed.",
            fill=(255, 255, 255))
     img.save(dst / f"shore-{w['seed']}.png")

@@ -13,6 +13,7 @@ import { rankMonster } from '../../packages/engine/src/monster-ranks';
 import { actOn } from '../../packages/engine/src/odin-act';
 import { newOdinTown, odinOf, steerOdin, walkOdin } from '../../packages/engine/src/odin-player';
 import { Calling, Monster, Race } from '../../packages/engine/src/person';
+import { shapingOf } from '../../packages/engine/src/shore-shaping';
 import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { setShare } from '../../packages/engine/src/odin-band';
 import { choosePerk } from '../../packages/engine/src/odin-perks';
@@ -33,9 +34,12 @@ const run = (town: Town, seconds: number, each?: () => void) => {
     each?.();
   }
 };
-/** The south pass of seed 5: its gate just beyond the rim, a spot two steps inside it, and its mouth in the land beyond. */
+/**
+ * The south pass of seed 5, closed now by crag (`shore-shaping.ts`): its gate just beyond the rim, a spot two steps
+ * inside it, and its mouth in the land beyond.
+ */
 function southPass(town: Town): { gate: Point; inside: Point; mouth: Point; out: Point } {
-  const entry = playArea(town.world).entries[1],
+  const entry = shapingOf(town.world)!.closed[1],
     camp = town.world.camp(),
     home = normalized(sub(camp, entry.gate));
   return {
@@ -147,10 +151,10 @@ describe('the living shore renewing itself', () => {
   }
   // The user, 2026-12-01: "on the left side, trees; on the right side, the one place the enemies swarm in from."
   it('comes back faster with every "Quickening land", trees only away from the way in', () => {
-    expect(renewed(newOdinTown(5))).toEqual([9, 2, 0]);
+    expect(renewed(newOdinTown(5))).toEqual([9, 7, 0]);
     const quick = newOdinTown(5);
     expect([choosePerk(quick, 'land:renew'), choosePerk(quick, 'land:renew')]).toEqual([true, true]);
-    expect(renewed(quick)).toEqual([15, 5, 0]);
+    expect(renewed(quick)).toEqual([15, 11, 0]);
   });
 });
 describe('the base under the horde', () => {

@@ -9,7 +9,8 @@ import type { GameCommandApp } from '../../apps/web/src/native/game-commands';
 function trail(frameTimes: number[]): number[] {
   const town = newOdinTown(5),
     odin = odinOf(town)!,
-    start = { ...odin.position },
+    // From the shore's left, so that his walk ends far from the way in the view leans toward (`view-lean.ts`).
+    start = town.grid.nearestWalkable(point(odin.position.x - 6, odin.position.y + 6)),
     app = {
       town,
       camera: { x: 0, y: 0, zoom: 1 },

@@ -21,8 +21,9 @@ afterEach(() => resetInvasionDials());
 
 describe('later is harder', () => {
   it('sends tougher raiders the longer the run has held', () => {
+    // Minutes six and thirty bring the same kind (`wayLair`), so only the minutes held tell them apart.
     const town = newOdinTown(5);
-    at(town, 5);
+    at(town, 6);
     const early = sendRanks(town, beyond, [MonsterRank.Grunt])[0];
     at(town, 30);
     const late = sendRanks(town, beyond, [MonsterRank.Grunt])[0];

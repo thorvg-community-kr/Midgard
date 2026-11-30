@@ -10,6 +10,7 @@ import { Structure } from '../../packages/engine/src/building-catalog';
 import { giveBirthGear } from '../../packages/engine/src/sprout-gear';
 import { Building } from '../../packages/engine/src/town-models';
 import { greenAt } from '../../packages/engine/src/home-leash';
+import { shapingOf } from '../../packages/engine/src/shore-shaping';
 import { playArea } from '../../packages/engine/src/play-area';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -44,7 +45,7 @@ function shore(count: number, housed = true) {
  * beyond the play area, and the last green before it.
  */
 function edgeInland(town: Town, from: Point): { out: Point; last: Point } {
-  const gate = playArea(town.world).entries[1].gate,
+  const gate = shapingOf(town.world)!.closed[1].gate,
     open = town.home.open ?? town.grid;
   let last = from;
   for (let step = 1; step < 90; ++step) {

@@ -3,7 +3,8 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
 import { bandAttack } from '../../packages/engine/src/odin-band';
-import { distance, point } from '../../packages/engine/src/geometry';
+import { distance, point, segmentDistance } from '../../packages/engine/src/geometry';
+import { shapingOf } from '../../packages/engine/src/shore-shaping';
 import { Terrain, isWater, unsafeGround, Layer, DungeonKind } from '../../packages/engine/src/world-types';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { encodeTown } from '../../packages/engine/src/save-game';
@@ -60,7 +61,11 @@ describe('Odin in the settlement world', () => {
     expect(town.world.height()).toBe(176);
     expect(town.world.camp()).toEqual(map.camp());
     expect(town.world.sites[0].origin).toEqual(map.sites[0].origin);
-    expect(town.world.layer(Layer.Land)).toEqual(map.layer(Layer.Land));
+    // The map as generated, but for the strand the shore is shaped with on the screen's right (`shore-shaping.ts`).
+    const strand = shapingOf(town.world)!.strand, stride = map.width() * 2 + 1, shaped = town.world.layer(Layer.Land), grown = map.layer(Layer.Land);
+    const changed = [...grown.keys()].filter((k) => shaped[k] !== grown[k]).map((k) => point((k % stride) / 2, Math.floor(k / stride) / 2));
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.every((p) => Math.min(distance(p, strand.to), segmentDistance(p, strand.from, strand.to)) < 8)).toBe(true);
     expect(town.folk.map((p) => p.name)).toEqual(['Odin']);
     expect(town.population()).toBe(0);
     expect(sagaState(town)).toBe(Saga.Playing);

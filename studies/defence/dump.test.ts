@@ -1,5 +1,6 @@
 // Dumps each world's terrain, trees, rock, living shore and walk grid as JSON for draw-maps.py: a new game's world, so
-// the field toward the one way in stands cleared (`clearField`), with the walk from the way's mouth to its gate.
+// the field toward the one way in stands cleared (`clearField`), with the walk from the way's mouth to its gate, and
+// what shaping the shore changed (`shore-shaping.ts`): the strand, the crags and rocks of the ways it closed.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
@@ -7,6 +8,7 @@ import { shoreLife } from '../../packages/engine/src/shore-life';
 import { deposit } from '../../packages/engine/src/mining';
 import { worldTreeFoot } from '../../packages/engine/src/world-tree-bough';
 import { playArea } from '../../packages/engine/src/play-area';
+import { shapingOf } from '../../packages/engine/src/shore-shaping';
 
 const out = process.env.DEFENCE_DUMP ?? 'artifacts/refactor/codex-incremental/defence/maps/dump';
 mkdirSync(out, { recursive: true });
@@ -35,7 +37,7 @@ it('dumps the worlds', () => {
         rock: map.tiles.map((_, i) => +deposit(map, i % W, Math.floor(i / W))),
         life: map.tiles.map((_, i) => Math.round(shoreLife(camp, (i % W) + 0.5, Math.floor(i / W) + 0.5) * 100)),
         walk: map.tiles.map((_, i) => +(town.grid.cost(i % W, Math.floor(i / W)) > 0)),
-        inside: [...area.inside], field: [...area.field], way: area.way, walkIn, kinds: area.lairs.map((l) => map.dungeons()[l].kind), entries: area.entries, shore: area.shore, land: area.land, box: area.box,
+        shaping: shapingOf(map), inside: [...area.inside], field: [...area.field], way: area.way, walkIn, kinds: area.lairs.map((l) => map.dungeons()[l].kind), entries: area.entries, shore: area.shore, land: area.land, box: area.box,
         sites: map.sites.map((s) => ({ name: s.name, kind: s.kind, origin: s.origin, retired: !!s.retired })),
       }),
     );

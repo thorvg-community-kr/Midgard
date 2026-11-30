@@ -49,6 +49,8 @@ export interface PlayEntry {
   mouth: Point;
   /** Tiles of the rim that can be crossed here. */
   width: number;
+  /** Those tiles (cells, `y * width + x`), just outside the play area. */
+  rim: number[];
   /**
    * The place of the thought whose kind its creatures are (an index of `map.dungeons()`): the nearest hostile place
    * beyond it, each way in another kind while the map has one. -1 on a map without any.
@@ -72,8 +74,8 @@ export interface PlayArea {
    */
   way: number;
   /**
-   * The places whose kinds the one way brings in turn (indices of `map.dungeons()`): each way in's own kind
-   * (`lairsOf`), its own first, one place a kind. Empty on a map without any.
+   * The places whose kinds the one way brings in turn (indices of `map.dungeons()`): of every kind of hostile place
+   * the map holds, the one nearest the way's mouth, the nearest first. Empty on a map without any.
    */
   lairs: number[];
   /** 1 for each tile in play on the way in's half: the field, cleared of trees as a new game begins and where none
@@ -216,7 +218,7 @@ function derive(map: WorldMap): PlayArea {
       if (d < gap) { gap = d; gateCell = cell; }
     }
     stretches.push(stretch);
-    entries.push({ gate: middle(gateCell), mouth: middle(gateCell), width: stretch.length, lair: -1 });
+    entries.push({ gate: middle(gateCell), mouth: middle(gateCell), width: stretch.length, rim: stretch, lair: -1 });
   }
   // The land beyond belongs to the way in by which a walk from there to the starting point comes in (the cheapest, by
   // the ground's footing), so that what comes out of an entry's mouth walks in by that entry. Its mouth: of its land,
@@ -312,14 +314,17 @@ function rightmost(entries: readonly PlayEntry[], camp: Point): number {
   });
   return pick;
 }
-/** The kinds the one way brings: every way in's own, the way's first, then the others in their order, one a kind. */
+/** The kinds the one way brings: of each kind of hostile place on the map, the one nearest the way's mouth, nearest first. */
 function wayLairs(map: WorldMap, entries: readonly PlayEntry[], way: number): number[] {
   if (way < 0) return [];
-  const sites = map.dungeons(), kinds = new Set<number>(), lairs: number[] = [];
-  for (const entry of [entries[way], ...entries.filter((_, k) => k !== way)]) {
-    if (entry.lair < 0 || kinds.has(sites[entry.lair].kind)) continue;
-    kinds.add(sites[entry.lair].kind);
-    lairs.push(entry.lair);
+  const sites = map.dungeons(), mouth = entries[way].mouth, kinds = new Set<number>(), lairs: number[] = [],
+    middle = (index: number): Point => point(sites[index].origin.x + 1, sites[index].origin.y + 1);
+  const hostile = sites.flatMap((site, index) => (hostileKind(site) ? [index] : []))
+    .sort((a, b) => distance(middle(a), mouth) - distance(middle(b), mouth) || a - b);
+  for (const index of hostile) {
+    if (kinds.has(sites[index].kind)) continue;
+    kinds.add(sites[index].kind);
+    lairs.push(index);
   }
   return lairs;
 }
@@ -353,6 +358,8 @@ function lairsOf(map: WorldMap, entries: PlayEntry[]): void {
 }
 
 const derived = new WeakMap<WorldMap, { x: number; y: number; area: PlayArea }>();
+/** Forgets a map's play area, to be found again: its land has been shaped (`shore-shaping.ts`). */
+export const forgetPlayArea = (map: WorldMap): void => void derived.delete(map);
 /** The play area of a map: found once and kept while the map's size and starting point stay. Asked per creature a tick. */
 export function playArea(map: WorldMap): PlayArea {
   const known = derived.get(map);
