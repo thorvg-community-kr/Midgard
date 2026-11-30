@@ -14,20 +14,22 @@ const heap = 0.35;
 /** A load nobody picks up is still there after this many seconds; then it rots into the ground. */
 export const loadLife = 600;
 
-/** Puts `amount` of a product down at `at`, onto a load of the same product lying there if there is one. */
-export function layLoad(town: TownState, at: Point, product: Product, amount: number): void {
-  if (amount <= 0) return;
+/** Puts `amount` of a product down at `at`, onto a load of the same product lying there if there is one; returns that load. */
+export function layLoad(town: TownState, at: Point, product: Product, amount: number): GroundLoad | null {
+  if (amount <= 0) return null;
   const behaviour = town.behaviour,
     same = behaviour.loads.find((load) => load.product === product && distance(load.at, at) <= heap);
   if (same) {
     same.amount += amount;
     same.since = town.time;
-    return;
+    return same;
   }
   // Each product a little apart, so that two loads put down together read as two.
   const side = behaviour.loads.filter((load) => distance(load.at, at) <= heap).length,
-    spot = town.grid.nearestWalkable(point(at.x + side * 0.22, at.y + side * 0.12));
-  behaviour.loads.push({ id: behaviour.nextLoad++, at: spot, product, amount, since: town.time });
+    spot = town.grid.nearestWalkable(point(at.x + side * 0.22, at.y + side * 0.12)),
+    load = { id: behaviour.nextLoad++, at: spot, product, amount, since: town.time };
+  behaviour.loads.push(load);
+  return load;
 }
 /** Puts down everything the unit carries in its hands and its pack, where it stands. Returns how much. */
 export function putDown(town: TownState, p: Person): number {
@@ -57,15 +59,15 @@ export function claimOf(town: TownState, p: Person): GroundLoad | null {
 export function releaseClaim(town: TownState, p: Person): void {
   for (const [id, by] of town.behaviour.claims) if (by === p.id) town.behaviour.claims.delete(id);
 }
-/** Claims the nearest load within `reach` of `around` that nobody else has claimed and this unit has room for. */
-export function claimLoad(town: TownState, p: Person, around: Point, reach: number): GroundLoad | null {
+/** Claims the nearest load (of `product`, if given) within `reach` of `around` that nobody else has claimed and this unit has room for. */
+export function claimLoad(town: TownState, p: Person, around: Point, reach: number, product?: Product): GroundLoad | null {
   const behaviour = town.behaviour;
   if (!behaviour.loads.length || p.carrying > 0) return null;
   let best: GroundLoad | null = null,
     gap = Infinity;
   for (const load of behaviour.loads) {
     const by = behaviour.claims.get(load.id);
-    if ((by !== undefined && by !== p.id) || distance(load.at, around) > reach || roomFor(p, load.product) < 1) continue;
+    if ((by !== undefined && by !== p.id) || (product !== undefined && load.product !== product) || distance(load.at, around) > reach || roomFor(p, load.product) < 1) continue;
     const d = distance(load.at, p.position);
     if (d < gap) [best, gap] = [load, d];
   }

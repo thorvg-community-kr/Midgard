@@ -41,7 +41,6 @@ export interface Visual {
   frame: number;
 }
 import type { SproutSprite } from './world-sprouts';
-import type { PollutionPicture } from './world-pollution';
 export interface Sprite {
   paint: SceneNode;
   row: number;
@@ -137,9 +136,6 @@ export class WorldRendererState {
   root = new SceneNode();
   world = new SceneNode();
   ground = isoLayer();
-  /** The play area's ground the creatures have browned, over the ground and its flowers and under all that lies on it (`world-pollution.ts`). */
-  pollution = isoLayer();
-  pollutionPicture: PollutionPicture | null = null;
   /** Surface details that disappear under each strip of freshly tilled soil. */
   groundCover = new SceneNode();
   farmland = isoLayer();
@@ -316,7 +312,6 @@ export class WorldRendererState {
     for (const layer of [
       this.ground,
       this.groundCover,
-      this.pollution,
       this.farmland,
       this.ornaments,
       this.roads,

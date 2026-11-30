@@ -13,6 +13,9 @@ import { constructionIcon } from '../../../../packages/native-renderer/src/const
 import { OdinDoll, odinLevel, odinRest, odinStoop, odinStride, odinThrust } from '../../../../packages/native-renderer/src/odin-figure';
 import type { SproutMake } from '../../../../packages/native-renderer/src/sprout-appearance';
 import { ModularSproutFigure } from '../../../../packages/native-renderer/src/sprout-modular-figure';
+import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
+import { shoreFir } from '../../../../packages/native-renderer/src/shore-cutouts';
+import { fill, opaque } from '../../../../packages/native-renderer/src/vector-paint';
 import { newPose, sampleClip } from '../../../../packages/native-renderer/src/sprout-skeleton';
 import { Rect, type Context } from '../../../../packages/native-ui/src';
 import { hudPaint } from './hud-paint';
@@ -51,6 +54,16 @@ function pair(c: Context, scene: Scene, left: Paint, right: Paint): void {
   fit(c, scene, left, new Rect(0, 8, 60, 72));
   fit(c, scene, right, new Rect(52, 13, 68, 78));
 }
+/** A fir of the shore in the world's own inks, standing on its foot at the origin. */
+function fir(c: Context, halfWidth: number, height: number, flip: boolean): Paint {
+  const stem = new ShapeNode(), lit = new ShapeNode(), shade = new ShapeNode(), tree = new SceneNode();
+  shoreFir(stem, lit, shade, undefined, 0, 0, halfWidth, height, height * 0.16, 0, flip);
+  fill(stem, opaque(palette.beam.lit));
+  fill(shade, opaque(palette.pine.shade));
+  fill(lit, opaque(palette.pine.lit));
+  tree.add(stem).add(shade).add(lit);
+  return hudPaint(c, tree);
+}
 function picture(c: Context, row: PerkSpec): Scene {
   const scene = new c.tvg.Scene(), id = row.id.split(':')[1];
   if (row.kind === 'set') {
@@ -87,6 +100,11 @@ function picture(c: Context, row: PerkSpec): Scene {
     fit(c, scene, resourcePicture(c, Product.Mana), new Rect(48, 18, 51, 58));
     if (id === 'flow') fit(c, scene, resourcePicture(c, Product.Mana), new Rect(94, 11, 16, 19));
     if (id === 'kill') fit(c, scene, resourcePicture(c, Product.Bones), new Rect(83, 61, 29, 24));
+  } else if (row.kind === 'land') {
+    // What comes back: a grown fir, a young one rising beside it and a whole rock.
+    fit(c, scene, fir(c, 14, 60, false), new Rect(4, 4, 46, 84));
+    fit(c, scene, fir(c, 14, 60, true), new Rect(44, 34, 30, 54));
+    fit(c, scene, resourcePicture(c, Product.Stone), new Rect(74, 52, 42, 36));
   } else if (row.kind === 'life' || id === 'work') {
     pair(c, scene, child(c, 'worker'), child(c, 'worker', 'wood', id === 'work' ? 'hammer' : 'pick'));
   } else if (id === 'blow' || id === 'health') {

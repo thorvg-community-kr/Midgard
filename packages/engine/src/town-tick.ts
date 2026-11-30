@@ -31,7 +31,8 @@ import { processingRecipe } from './town-production';
 import { digsRoads, equippedItem, workEfficiency } from './equipment';
 import { keepsLoadAfield, runMode, tidyModes, updateMode } from './unit-behaviour';
 import { layLoad, tidyLoads } from './ground-loads';
-import { drawToOdin, stowOdin } from './odin-pouch';
+import { drawReach, drawToOdin, stowOdin } from './odin-pouch';
+import { sendGleaner } from './behaviour-jobs';
 import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-trips';
 import { isTreeBorn } from './sprout-rules';
 import { landHeal, tryHealing } from './sprout-healing';
@@ -42,7 +43,6 @@ import { advanceClearing } from './town-clearing';
 import { spotVolcano } from './town-vision';
 import { recoverAtCampfire } from './campfire';
 import { bounded, groundFence, rebuildGround } from './play-area';
-import { stepPollution } from './pollution';
 export interface TickTown extends PeopleTown {
   processProduction(place: Building, dt: number): void;
   prepareConstruction(p: Person, work: Activity, id: number): boolean;
@@ -133,7 +133,6 @@ export function tick(this: TickTown, dt: number): void {
   } finally {
     this.afield = false;
   }
-  stepPollution(this as Town, dt);
   renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);
   if (this.controlFaction === playerFaction) {
@@ -548,8 +547,10 @@ function harvestWork(town: TickTown, p: Person, dt: number): void {
   const foot = stone ? mining.position(x, y) : treePosition(town.world, x, y, town.world.at(x, y).trees);
   p.carriedProduct = product;
   if (odin && !construction) {
-    // What Odin fells or mines himself lies at its foot and flies into the stores, his pouch (`odin-pouch.ts`).
-    layLoad(town, foot, product, left);
+    // What Odin fells or mines himself lies at its foot and flies into the stores, his pouch (`odin-pouch.ts`); out of
+    // his reach a free tree child is sent for it.
+    const load = layLoad(town, foot, product, left);
+    if (load && distance(load.at, p.position) > drawReach(town)) sendGleaner(town as Town, load);
   } else if (isTreeBorn(p) && left > 1) {
     // A tree child clearing a way fells the whole tree, carries its one and leaves the rest at the stump.
     p.carrying += 1;

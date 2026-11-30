@@ -13,7 +13,7 @@ import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './ra
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
-import { losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
+import { buildingBound, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront, meleeTarget } from './monster-engagement';
 import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
@@ -193,7 +193,8 @@ export function stir(this: EncounterTown, dt: number): void {
     const breed = lairBreed(this.world, beast), pace = rankPace(beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
-    const scent = beast.raider ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
+    // One bound for a building turns only on whoever comes within its bite, so it reaches the wall and tears at it.
+    const scent = beast.raider && !buildingBound(beast) ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
     const prey = (p: Person): boolean =>
       !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p)) &&
       (!beast.giant() || (p.id === beast.provokedBy && distance(p.position, beast.home) <= 7)) &&

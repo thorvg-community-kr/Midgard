@@ -1,6 +1,6 @@
 // The defence of the World Tree. The user, 2026-11-30: "The green part now is the starting area: let work happen only
-// in this zone.", "this purified part gets polluted by the enemies (where the enemies walk it is polluted)", "Remove
-// the dungeons too. It is simply a game of holding off all the numbers that come", and "the game ends when Odin dies."
+// in this zone.", "Remove the dungeons too. It is simply a game of holding off all the numbers that come", and "the
+// game ends when Odin dies."
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -15,13 +15,14 @@ import { newOdinTown, odinOf, steerOdin, walkOdin } from '../../packages/engine/
 import { Calling, Monster, Race } from '../../packages/engine/src/person';
 import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { setShare } from '../../packages/engine/src/odin-band';
-import { pollutedAt } from '../../packages/engine/src/pollution';
+import { choosePerk } from '../../packages/engine/src/odin-perks';
+import { Terrain } from '../../packages/engine/src/world-types';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { defending } from '../../packages/engine/src/settlement-defence';
 import { giveBirthGear } from '../../packages/engine/src/sprout-gear';
-import { canGiveLife, isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
+import { isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import type { Town } from '../../packages/engine/src/town';
 import { Building } from '../../packages/engine/src/town-models';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -123,70 +124,27 @@ describe('the play area', () => {
   });
 });
 
-describe('pollution', () => {
-  beforeAll(() => setInvasionDials({ stream: false }));
-  afterAll(resetInvasionDials);
-
-  it('browns the ground creatures walk, forbids building and giving life there, and lives again near Odin', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      map = town.world,
-      camp = map.camp(),
-      { inside } = southPass(town);
-    // A tree well inside the play area, far from where Odin stands.
-    let tree: { cell: number; foot: Point } | null = null;
-    for (let y = 0; y < map.height() && !tree; ++y)
-      for (let x = 0; x < map.width(); ++x) {
-        const trees = map.at(x, y).trees;
-        if (!trees) continue;
-        const foot = treePosition(map, x, y, trees - 1);
-        if (inPlay(map, foot) && distance(foot, camp) > 6 && distance(foot, camp) < 10 && distance(foot, inside) > 6) {
-          tree = { cell: y * map.width() + x, foot };
-          break;
-        }
-      }
-    expect(tree).not.toBeNull();
-    const { cell, foot } = tree!;
-    odin.position = { ...inside };
-    run(town, 1);
-    expect([pollutedAt(town, foot), canGiveLife(town, cell)]).toEqual([false, true]);
-    // Three creatures stand by the tree a few seconds.
-    const foes = [0, 1, 2].map((i) => raider(town, point(foot.x + 0.3 * i, foot.y + 0.2), 500)),
-      spots = foes.map((m) => ({ ...m.position }));
-    run(town, 4, () => foes.forEach((m, i) => ((m.position = { ...spots[i] }), (m.path = []))));
-    expect(pollutedAt(town, foot)).toBe(true);
-    expect(canGiveLife(town, cell)).toBe(false);
-    expect(actOn(town, 'tree', cell)).toMatchObject({ kind: 'fell', note: 'Polluted ground' });
-    // The middle of the browned cell of ground (cells are two tiles wide).
-    const ground = town.pollution,
-      browned = ground.cellOf(foot),
-      middle = point(ground.left + ((browned % ground.columns) + 0.5) * 2, ground.top + (Math.floor(browned / ground.columns) + 0.5) * 2),
-      site = town.canPlace(Structure.Tent, middle, 0);
-    expect([site.ok, site.reason]).toEqual([false, 'Polluted ground']);
-    // The creatures gone, it stays polluted while nobody of Odin's is near.
-    town.beasts = [];
-    run(town, 30);
-    expect(pollutedAt(town, foot)).toBe(true);
-    // Odin stands by it: within a few seconds it lives again.
-    odin.position = town.grid.nearestWalkable(point(foot.x + 0.8, foot.y + 0.8));
-    run(town, 4);
-    expect([pollutedAt(town, foot), canGiveLife(town, cell)]).toEqual([false, true]);
-  });
-  it('is not saved: a load finds the ground living', () => {
-    const town = newOdinTown(5),
-      at = point(town.world.camp().x + 6, town.world.camp().y + 2),
-      foes = [0, 1, 2].map((i) => raider(town, point(at.x + 0.3 * i, at.y), 500)),
-      spots = foes.map((m) => ({ ...m.position }));
-    odinOf(town)!.position = town.grid.nearestWalkable(point(at.x - 12, at.y));
-    run(town, 4, () => foes.forEach((m, i) => ((m.position = { ...spots[i] }), (m.path = []))));
-    expect(pollutedAt(town, spots[0])).toBe(true);
-    const loaded = loadSavedTown(encodeTown(town));
-    expect(pollutedAt(loaded, spots[0])).toBe(false);
-    // The raiders are saved, and with them where they stand.
-    expect(loaded.beasts.filter((m) => m.raider).length).toBe(3);
+describe('the living shore renewing itself', () => {
+  /** Fells every tree and quarries every rock of the play area, then lets one minute renew it: [trees, rocks] back. */
+  function renewed(town: Town): [number, number] {
+    const map = town.world, area = playArea(map), tiles = [] as { trees: number; terrain: Terrain; quarried: boolean }[];
+    for (let y = area.box.top; y < area.box.bottom; ++y)
+      for (let x = area.box.left; x < area.box.right; ++x)
+        if (area.inside[y * area.width + x]) tiles.push(map.at(x, y));
+    for (const tile of tiles) {
+      tile.trees = 0;
+      if (tile.terrain === Terrain.Rock) tile.quarried = true;
+    }
+    town.regrow(7);
+    return [tiles.reduce((sum, tile) => sum + tile.trees, 0), tiles.filter((tile) => tile.terrain === Terrain.Rock && !tile.quarried).length];
+  }
+  it('comes back faster with every "Quickening land"', () => {
+    expect(renewed(newOdinTown(5))).toEqual([10, 2]);
+    const quick = newOdinTown(5);
+    expect([choosePerk(quick, 'land:renew'), choosePerk(quick, 'land:renew')]).toEqual([true, true]);
+    expect(renewed(quick)).toEqual([17, 5]);
   });
 });
-
 describe('the base under the horde', () => {
   beforeAll(() => setInvasionDials({ stream: false }));
   afterAll(resetInvasionDials);

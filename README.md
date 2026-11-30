@@ -4,7 +4,7 @@ Midgard is an incremental game, a city builder and an auto battler in one, in wh
 
 ## The game
 
-You are always Odin, alone at first on the green starting shore. He gives a tree life with his spear and it becomes small tree children, who build, gather and fight by themselves; Give life costs mana, which comes back slowly from kills near him. Enemies come without end in small groups that grow over the hours of play, and where they walk they pollute the ground. Odin learns from every kill he and his tree children make, and every level he gains stops the game for a choice of three cards: a new kind of tree child (worker, warrior, archer, mage, breaker), stronger units or better gear, more tree children from each tree, a stronger Odin, or a set of buildings. Everything you build gives the tree children work and room. The run ends when Odin falls.
+You are always Odin, alone at first on the green starting shore. He gives a tree life with his spear and it becomes small tree children, who build, gather and fight by themselves; Give life costs mana, which comes back slowly from kills near him. Enemies come without end in swarms that grow over the hours of play. Odin learns from every kill he and his tree children make, and every level he gains stops the game for a choice of three cards: a new kind of tree child (worker, warrior, archer, mage, breaker), stronger units or better gear, more tree children from each tree, a stronger Odin, or a set of buildings. Everything you build gives the tree children work and room. The run ends when Odin falls.
 
 ## How to play
 

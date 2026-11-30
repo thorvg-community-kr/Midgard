@@ -97,6 +97,8 @@ export const odinPerkPhrases: Phrases = {
   'Every enemy that falls near Odin gives back more mana.': '오딘 곁에서 쓰러지는 적마다 마나를 더 돌려줍니다.',
   'Welling mana': '샘솟는 마나',
   'One more mana comes back to Odin every second.': '매초 오딘에게 마나가 하나 더 돌아옵니다.',
+  'Quickening land': '되살아나는 땅',
+  'Trees and rocks grow back faster.': '나무와 바위가 더 빨리 다시 자랍니다.',
   'Warriors can now be born.': '이제 전사가 태어날 수 있습니다.',
   'Archers can now be born.': '이제 궁수가 태어날 수 있습니다.',
   'Mages can now be born.': '이제 마법사가 태어날 수 있습니다.',

@@ -744,7 +744,7 @@ export function wreck(this: CombatTown, beast: Monster, dt: number): void {
     const wall = footprint.closestPoint(beast.position);
     if (beast.raider && !raidableBuilding(this, item)) continue;
     this.engage(item);
-    const blow = f(breed.bite * beast.strength * 0.25 *
+    const blow = f(breed.bite * beast.strength * 0.25 * (beast.raider ? siegeRaids.wallBite : 1) *
       (boon(this, Boon.Bulwark) ? boonRules.bulwarkBuildingDamage : 1));
     beast.ready = this.time + breed.pause;
     beast.swingAt = this.time;

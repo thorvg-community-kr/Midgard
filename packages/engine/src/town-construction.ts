@@ -20,7 +20,7 @@ import { coverDeposits, coverRoadDeposits, position as rockPosition } from './mi
 import { inArea } from './realm-layout';
 import { bounded, inBounds, playArea } from './play-area';
 import { placeOn } from './place-order';
-import { pollutedAt } from './pollution';
+import { perkCount } from './odin-perks';
 import { Point, Outline, Footprint, point, add, sub, scale, rotated, distance, lerp, closestOnSegment, segmentDistance, centroid, contains, overlaps, outlineDistance } from './geometry';
 import { Road, RoadPath, flatten, pathLength } from './road-network';
 import { f32, hash01, clamp } from './numeric';
@@ -212,9 +212,8 @@ export function fieldAt(this: ConstructionTown, p: Point): number {
   for (const item of this.farmland) if (contains(item.outline, p)) return item.id;
   return -1;
 }
-/** Why nothing is staked beyond the play area, and why nothing on ground the thought has browned. */
-export const beyondNote = 'Beyond the living shore',
-  pollutedGroundNote = 'Polluted ground';
+/** Why nothing is staked beyond the play area. */
+export const beyondNote = 'Beyond the living shore';
 export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint): string {
   const points = plot instanceof Footprint ? samples(plot) : plot;
   // Sample terrain under the foundation, and check discovery and landmarks out to the plot edge.
@@ -225,7 +224,6 @@ export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint)
     const tile = this.world.cell(p);
     if (!tile || !this.world.revealed(p)) return 'Unexplored land';
     if (!inBounds(this, p)) return beyondNote;
-    if (pollutedAt(this, p)) return pollutedGroundNote;
     if (this.world.giant()?.covers(p)) return 'The World Tree';
     if (inArea(this.realmArea, p)) return 'Another world';
     const terrain = this.world.terrainAt(plot instanceof Footprint ? lerp(plot.center, p, terrainScale) : p);
@@ -442,7 +440,6 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
       tile = this.world.cell(p);
     if (!tile || !this.world.revealed(p)) return refuse(check, 'Unexplored land');
     if (!inBounds(this, p)) return refuse(check, beyondNote);
-    if (pollutedAt(this, p)) return refuse(check, pollutedGroundNote);
     const terrain = this.world.terrainAt(p);
     if (terrain === Terrain.Sea) return refuse(check, 'Cannot bridge the sea');
     if (terrain === Terrain.Water) {
@@ -609,9 +606,13 @@ export function demolish(this: ConstructionTown, p: Point): boolean {
 /**
  * How the play area renews itself between the days: once a minute a quarried rock in it comes back with chance
  * `rock` and a missing tree with chance `tree`. The land beyond the play area is only seen, so everything Odin's side
- * builds from must come back within the play area, and soon enough for a game that never ends.
+ * builds from must come back within the play area, and soon enough for a game that never ends. Each "Quickening land"
+ * adds `quicken` draws to the minute's one: a chance c taken n times is 1 - (1 - c)^(1 + quicken * n), always below 1.
  */
-export const shoreRenewal = { rock: 0.5, tree: 0.15 };
+export const shoreRenewal = { rock: 0.5, tree: 0.15, quicken: 0.5 };
+/** The minute's chance of `chance` after `picks` of "Quickening land". */
+export const renewalChance = (chance: number, picks: number): number =>
+  1 - Math.pow(1 - chance, 1 + shoreRenewal.quicken * picks);
 /**
  * Trees and stone come back: across the whole map once a day, and with `minute` given, in the play area alone at the
  * quicker rates of `shoreRenewal`.
@@ -619,7 +620,9 @@ export const shoreRenewal = { rock: 0.5, tree: 0.15 };
 export function regrow(this: ConstructionTown, minute?: number): void {
   const trees = 1, stone = 2, quick = minute !== undefined,
     area = quick ? playArea(this.world) : null,
-    rockChance = quick ? shoreRenewal.rock : f32(0.1), treeChance = quick ? shoreRenewal.tree : f32(0.2),
+    picks = quick ? perkCount(this, 'land:renew') : 0,
+    rockChance = quick ? renewalChance(shoreRenewal.rock, picks) : f32(0.1),
+    treeChance = quick ? renewalChance(shoreRenewal.tree, picks) : f32(0.2),
     rockSalt = quick ? (minute + 0x2e17) >>> 0 : (this.days + 0x51a7) >>> 0, treeSalt = quick ? (minute + 0x7a11) >>> 0 : this.days >>> 0;
   const taken = new Uint8Array(f32(this.world.width() * this.world.height())),
     mark = (p: Point, reserved = trees | stone): void => {

@@ -208,6 +208,25 @@ describe('loads on the ground', () => {
     expect(carries(gleaner)).toBe(1);
     expect(town.behaviour.loads.map((load) => load.amount)).toEqual([2]);
   });
+  it('are taken up by a worker with a raider standing near, as a raider stops no felling', () => {
+    const { town, odin, units } = shore(1, 0, false);
+    advance(town, 3);
+    const [a] = units;
+    odin.position = town.grid.nearestWalkable(point(a.position.x - 9, a.position.y));
+    odin.path = [];
+    const m = new Monster(town.nextMonster++, 0, town.grid.nearestWalkable(point(a.position.x, a.position.y + 4)));
+    m.health = m.vigor = 1e6;
+    m.raider = true;
+    m.ready = town.time + 1000;
+    town.beasts.push(m);
+    layLoad(town, town.grid.nearestWalkable(point(a.position.x + 1, a.position.y)), Product.Wood, 2);
+    a.task = a.activity = Activity.Idle;
+    a.tree = -1;
+    a.path = [];
+    a.scheduleAt = town.time;
+    town.advance(0.1);
+    expect(town.behaviour.claims.get(town.behaviour.loads[0].id)).toBe(a.id);
+  });
   it('go into the settlement\'s stores when the game is saved', () => {
     const { town } = shore(0, 0);
     const before = town.stock().wood;

@@ -22,6 +22,11 @@ import { enoughMana } from '../../packages/engine/src/odin-mana';
 import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { canGiveLife, isSprout, sproutRoomLeft } from '../../packages/engine/src/sprouts';
 import { TownState } from '../../packages/engine/src/town-state';
+import { dangerNear } from '../../packages/engine/src/town-tick';
+import { Mode } from '../../packages/engine/src/behaviour-state';
+import { Activity, TreeWorkKind } from '../../packages/engine/src/person';
+import { Product } from '../../packages/engine/src/building-catalog';
+import { distance } from '../../packages/engine/src/geometry';
 import { commands, startPlay } from '../play/player';
 
 const args = process.argv.slice(2),
@@ -29,6 +34,7 @@ const args = process.argv.slice(2),
   seeds = args.filter((a) => /^\d+$/.test(a)).map(Number),
   minutes = Number(flag('minutes') ?? 10),
   stallAt = Number(flag('stall') ?? 20),
+  who = args.includes('--who'),
   dt = 0.1,
   zoom = 12 / 1.12 ** 14,
   half = { x: 720 / zoom, y: 450 / zoom };
@@ -36,6 +42,18 @@ const args = process.argv.slice(2),
 interface Minute { view: number; viewMost: number; best: number; levelGap: number; inPlay: number; kills: number; levels: number; made: number; built: number; odinLow: number; level: number; kids: number }
 type Cause = 'no mana' | 'no room' | 'no tree' | 'no wood/stone' | 'no site' | 'few kills' | 'Odin hurt';
 
+/** Who was meant to bring a waiting site its material: its crew, Odin, and what the free tree children are about. */
+function whoLine(town: TownState, b: TownState['placed'][number], now: number, waited: number): string {
+  const odin = odinOf(town)!, door = b.door(), act = (p: { activity: number }) => Activity[p.activity];
+  const crew = town.folk.filter((p) => p.health > 0 && ((p.task === Activity.Building && p.taskSite === b.id) || (p.supplyTarget === b.id && !p.supplyRoad)));
+  const kids = town.folk.filter((p) => isSprout(p) && p.health > 0), free = kids.filter((p) => !town.band.has(p.id));
+  const near = free.filter((p) => distance(p.position, door) <= 20);
+  const tally = new Map<string, number>();
+  for (const p of near) tally.set(`${act(p)}/${Activity[p.task]}`, (tally.get(`${act(p)}/${Activity[p.task]}`) ?? 0) + 1);
+  return `  ${clock(now)} ${Structure[b.kind]}#${b.id} waited ${waited.toFixed(0)}s lacks w${b.materials.missing(Product.Wood)} s${b.materials.missing(Product.Stone)} progress ${b.progress.toFixed(2)} odin ${distance(odin.position, door).toFixed(1)} tiles; ` +
+    `crew ${crew.map((p) => `${p.id}:${act(p)}/${Activity[p.task]} c${p.carrying} ${distance(p.position, door).toFixed(1)}t`).join(' ') || 'none'}; ` +
+    `kids ${kids.length} band ${kids.length - free.length}; free within 20: ${[...tally].map(([k, n]) => `${k} ${n}`).join(', ')}`;
+}
 const pad = (v: number | string, n: number) => String(v).padStart(n);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function playSeed(seed: number) {
@@ -49,6 +67,10 @@ function playSeed(seed: number) {
   // Causes counted each second since the last growth.
   let causes = new Map<Cause, number>(), seconds = 0;
   // Sites lacking a material the stores hold: since when, by site.
+  const whoLog: string[] = [];
+  // Loads on the ground: when each was first seen, whether Odin stood within his draw reach of it then, and how long it lay.
+  const lying = new Map<number, { since: number; near: boolean; stump: boolean; amount: number }>(), lay: { took: number; near: boolean; stump: boolean; amount: number; rotted: boolean }[] = [];
+  let groundMost = 0, groundSum = 0, odinFelled = 0, lastSerial = -1n;
   const waiting = new Map<number, { since: number; what: string }>(), waits: { took: number; what: string }[] = [];
   const trees: number[] = [];
   for (let cell = 0; cell < area.inside.length; ++cell) if (area.inside[cell]) trees.push(cell);
@@ -61,6 +83,8 @@ function playSeed(seed: number) {
     app.dispatchWork();
     play.step(dt);
     const now = town.time - t0;
+    for (const e of town.timberEvents)
+      if (e.serial > lastSerial) { lastSerial = e.serial; if (e.person === odin.id && (e.kind === TreeWorkKind.Fall || e.kind === TreeWorkKind.Shatter)) ++odinFelled; }
     let grew = false;
     if (odin.level > level) { row.levels += odin.level - level; level = odin.level; grew = true; row.levelGap = Math.max(row.levelGap, now - levelAt); gaps.push(now - levelAt); levelTimes.push({ at: now, gap: now - levelAt }); levelAt = now; }
     const kids = new Set<number>();
@@ -107,10 +131,41 @@ function playSeed(seed: number) {
         const lacks = (['wood', 'stone'] as const).filter((k) => b.materials.delivered[k] < b.materials.required[k]);
         if (lacks.some((k) => stock[k] < 1)) short = true;
         const held = lacks.filter((k) => stock[k] >= 1);
-        if (held.length) { if (!waiting.has(b.id)) waiting.set(b.id, { since: now, what: `${Structure[b.kind]} ${held.join('+')} at ${clock(now)}` }); }
+        if (held.length) {
+          if (!waiting.has(b.id)) waiting.set(b.id, { since: now, what: `${Structure[b.kind]} ${held.join('+')} at ${clock(now)}` });
+          const w = waiting.get(b.id)!;
+          if (who && now - w.since >= 30 && t % 150 === 0) whoLog.push(whoLine(town, b, now, now - w.since));
+        }
         else if (waiting.has(b.id)) { const w = waiting.get(b.id)!; waits.push({ took: now - w.since, what: w.what }); waiting.delete(b.id); }
       }
+      // A site that was finished or taken down while it waited ends its wait there.
+      for (const [id, w] of waiting)
+        if (!sites.some((b) => b.id === id)) { waits.push({ took: now - w.since, what: `${w.what} (${town.placed.some((b) => b.id === id) ? 'built' : 'gone'})` }); waiting.delete(id); }
       if (short) hold('no wood/stone');
+      let ground = 0;
+      for (const load of town.behaviour.loads) {
+        ground += load.amount;
+        if (who && !lying.has(load.id) && town.timberEvents.some((e) => e.person === odin.id && (e.kind === TreeWorkKind.Fall || e.kind === TreeWorkKind.Shatter) && distance(e.worker, load.at) < 3)) {
+          const tally = new Map<string, number>();
+          for (const p of town.folk) if (isSprout(p) && p.health > 0 && distance(p.position, load.at) <= 12) { const k = `${Mode[town.behaviour.modes.get(p.id) ?? 0]}:${Activity[p.activity]}/${Activity[p.task]}${p.carrying ? ' c' : ''}${town.band.has(p.id) ? ' band' : ''}`; tally.set(k, (tally.get(k) ?? 0) + 1); }
+          whoLog.push(`  ${clock(now)} Odin's load#${load.id} x${load.amount} ${distance(odin.position, load.at).toFixed(1)}t from him, claimed ${town.behaviour.claims.has(load.id)}; within 12: ${[...tally].map(([k, n]) => `${k} ${n}`).join(', ') || 'nobody'}`);
+        }
+        if (!lying.has(load.id)) lying.set(load.id, { since: now, near: town.timberEvents.some((e) => e.person === odin.id && (e.kind === TreeWorkKind.Fall || e.kind === TreeWorkKind.Shatter) && distance(e.worker, load.at) < 3), stump: town.timberEvents.some((e) => e.person !== odin.id && (e.kind === TreeWorkKind.Fall || e.kind === TreeWorkKind.Shatter) && distance(e.worker, load.at) < 3), amount: load.amount });
+        else lying.get(load.id)!.amount = Math.max(lying.get(load.id)!.amount, load.amount);
+      }
+      groundMost = Math.max(groundMost, ground);
+      if (who && t % 300 === 0)
+        for (const load of town.behaviour.loads) {
+          const l = lying.get(load.id)!;
+          if (now - l.since < 30) continue;
+          const by = town.folk.filter((p) => isSprout(p) && p.health > 0 && distance(p.position, load.at) <= 6);
+          const tally = new Map<string, number>();
+          for (const p of by) { const k = `${Mode[town.behaviour.modes.get(p.id) ?? 0]}:${Activity[p.activity]}/${Activity[p.task]}${p.carrying ? ' c' : ''}${dangerNear(town, p) ? ' danger' : ''}`; tally.set(k, (tally.get(k) ?? 0) + 1); }
+          whoLog.push(`  ${clock(now)} load#${load.id} ${Product[load.product]}x${load.amount} lying ${(now - l.since).toFixed(0)}s claimed ${town.behaviour.claims.has(load.id)} odin ${distance(odin.position, load.at).toFixed(1)}t; within 6: ${[...tally].map(([k, n]) => `${k} ${n}`).join(', ') || 'nobody'}`);
+        }
+      groundSum += ground;
+      for (const [id, l] of lying)
+        if (!town.behaviour.loads.some((load) => load.id === id)) { lay.push({ took: now - l.since, near: l.near, stump: l.stump, amount: l.amount, rotted: now - l.since >= 599 }); lying.delete(id); }
       if (odin.health < 0.5) hold('Odin hurt');
     }
     if (grew) {
@@ -141,10 +196,10 @@ function playSeed(seed: number) {
   if (end - grewAt > stallAt) stalls.push({ from: grewAt, to: end, causes: 'to the end' });
   for (const w of waiting.values()) waits.push({ took: end - w.since, what: w.what + ' (unfinished)' });
   play.finish();
-  return { rows, stalls, waits, fell: sagaState(town) === Saga.Fallen ? end : -1, marks: play.marks, seconds, gaps, levelTimes, manaWaits, manaWaitsEarly, slowest, slowestAt, trapped: play.tally.trapped, log: play.log };
+  return { rows, stalls, waits, fell: sagaState(town) === Saga.Fallen ? end : -1, marks: play.marks, seconds, gaps, levelTimes, manaWaits, manaWaitsEarly, slowest, slowestAt, trapped: play.tally.trapped, log: play.log, whoLog, lay: [...lay, ...[...lying.values()].map((l) => ({ took: end - l.since, near: l.near, stump: l.stump, amount: l.amount, rotted: false }))], groundMost, odinFelled, groundAvg: groundSum / Math.max(1, seconds + rows.length * 60) };
 }
 for (const seed of seeds.length ? seeds : [5, 11, 42]) {
-  const { rows, stalls, waits, fell, marks, trapped, gaps, levelTimes, manaWaits, manaWaitsEarly, slowest, slowestAt, log } = playSeed(seed);
+  const { rows, stalls, waits, fell, marks, trapped, gaps, levelTimes, manaWaits, manaWaitsEarly, slowest, slowestAt, log, whoLog, lay, groundMost, odinFelled, groundAvg } = playSeed(seed);
   const sortedGaps = [...gaps].sort((a, b) => a - b);
   const windows = [1, 5, 10, 20, 40].filter((m) => m <= minutes).map((m) => {
     const from = Math.max(0, m - 1) * 60, to = (m === 1 ? 2 : m + 1) * 60;
@@ -162,5 +217,9 @@ for (const seed of seeds.length ? seeds : [5, 11, 42]) {
     console.log(`  ${pad(i + 1, 3)} | ${pad(r.view.toFixed(0), 4)}/${pad(r.viewMost, 3)} | ${pad(r.best.toFixed(0), 12)} | ${pad(r.inPlay.toFixed(0), 7)} | ${pad(r.kills, 5)} | ${pad(r.levels, 3)} (${pad(r.level, 3)}) ${pad(r.levelGap.toFixed(0), 3)} s | ${pad(r.made, 4)} (${pad(r.kids, 3)}) | ${pad(r.built, 5)} | ${pad(Math.round(r.odinLow * 100), 3)}%`));
   console.log(`  stalls over ${stallAt} s: ${stalls.length ? stalls.map((s) => `${clock(s.from)}-${clock(s.to)} [${s.causes}]`).join('; ') : 'none'}`);
   const sorted = [...waits].sort((a, b) => b.took - a.took);
-  console.log(`  sites waiting on a material the stores held: ${waits.length}, longest ${sorted.slice(0, 4).map((w) => `${w.took.toFixed(0)}s ${w.what}`).join('; ') || '-'}`);
+  if (who) console.log(whoLog.join('\n'));
+  const layTimes = lay.map((l) => l.took).sort((a, b) => a - b), q = (f: number) => (layTimes[Math.min(layTimes.length - 1, Math.floor(f * layTimes.length))] ?? 0).toFixed(0);
+  console.log(`  Odin felled or broke ${odinFelled} trees and rocks himself`);
+  console.log(`  loads on the ground: ${lay.length} (${lay.reduce((s, l) => s + l.amount, 0)} units, ${lay.filter((l) => l.near).length} Odin's fellings, ${lay.filter((l) => l.stump).length} left at a stump of ${lay.filter((l) => l.stump).reduce((s, l) => s + l.amount, 0)} units lying ${(() => { const o = lay.filter((l) => l.stump).map((l) => l.took).sort((a, b) => a - b); return `${(o[o.length >> 1] ?? 0).toFixed(0)}/${(o.at(-1) ?? 0).toFixed(0)} s`; })()}), Odin's lay median ${(() => { const o = lay.filter((l) => l.near).map((l) => l.took).sort((a, b) => a - b); return `${(o[o.length >> 1] ?? 0).toFixed(0)}/${(o.at(-1) ?? 0).toFixed(0)} s`; })()}, all lay median ${q(0.5)} s, 90% ${q(0.9)} s, longest ${q(1)} s; over 30 s ${lay.filter((l) => l.took > 30).length}; units lying avg ${groundAvg.toFixed(1)}, most ${groundMost}`);
+  console.log(`  sites waiting on a material the stores held: ${waits.length}, longest ${sorted.slice(0, args.includes("--who") ? 12 : 4).map((w) => `${w.took.toFixed(0)}s ${w.what}`).join('; ') || '-'}`);
 }

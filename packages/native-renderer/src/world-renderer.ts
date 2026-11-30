@@ -22,7 +22,6 @@ import { hasResourceHits, resetResourceHits, updateResourceHits } from './resour
 import { updateResourceMagnet } from './resource-magnet';
 import { buildingCatalogGeneration } from './building-assets';
 import { resize, fitToView, paintMapName, buildPreview, updateGroundChunks } from './world-ground';
-import { PollutionPicture } from './world-pollution';
 import { paintGround, tintGround, paintFields } from './terrain-painter';
 import { GroundViewport } from './ground-viewport';
 import { paintBeyond } from './land-beyond';
@@ -345,7 +344,6 @@ export class WorldRenderer extends WorldRendererState {
       (Math.trunc(f(climate.snow * 10)) << 8) |
       (Math.trunc(f(climate.frost * 4)) << 12);
     if (this.editorView) updateGroundChunks(this, town.map(), climate, key !== this.climateKey);
-    else (this.pollutionPicture ??= new PollutionPicture(this.pollution)).update(town, climate, key, seconds, this.reducedMotion);
     if (this.terrainEditPending) {
       this.terrainEditPending = false;
       this.terrainEditedAt = seconds;

@@ -21,7 +21,6 @@ import { ThorVisit } from './thor-visit';
 import { Band } from './odin-band-state';
 import { BehaviourState } from './behaviour-state';
 import { OdinGait } from './odin-pace';
-import { Pollution } from './pollution';
 const indexes = new WeakMap<readonly unknown[], { size: number; at: Map<number, number> }>();
 /**
  * Finds by id through an index of the list. The lists are replaced, cut and spliced all over the engine, so the
@@ -94,8 +93,6 @@ export class TownState {
    * `open` twin is all the land, where the creatures of the thought walk.
    */
   home = new WalkGrid();
-  /** Where the creatures of the thought have browned the play area's ground (`pollution.ts`). Not saved. */
-  pollution = new Pollution();
   /** True while the creatures stir: whoever asks for `grid` then means the open land. Not saved. */
   afield = false;
   /** The ground that is walked: the play area for Odin's side, all the land for the creatures while they stir. */

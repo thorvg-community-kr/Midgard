@@ -21,7 +21,6 @@ import { harvestProduct } from '../../../../packages/engine/src/harvest-material
 import { burdenFrom, carriedWeight, heldAmount } from '../../../../packages/engine/src/carried-resources';
 import { carriedTools, equipmentSlots, equippedItem } from '../../../../packages/engine/src/equipment';
 import { inBounds } from '../../../../packages/engine/src/play-area';
-import { pollutionRules } from '../../../../packages/engine/src/pollution';
 import { completedFacility } from '../../../../packages/engine/src/settlement-progression';
 import type { Building } from '../../../../packages/engine/src/town-models';
 import type { WorldObjectRef } from '../../../../packages/native-renderer/src/world-picking-types';
@@ -283,19 +282,6 @@ const moments: GuideMoment[] = [
     },
     met: () => false,
   },
-  // Polluted ground stops building and giving life, so it is told the first time it is seen.
-  {
-    key: 'polluted',
-    title: 'Polluted ground',
-    card: true,
-    text: () => ['Creatures pollute the ground they walk on. Nothing can be built there, and its trees cannot be given life.',
-      'It lives again when Odin, tree children or buildings stand near it.'],
-    spot: (scan) => {
-      const at = pollutedInView(scan);
-      return at ? { at } : null;
-    },
-    met: () => false,
-  },
   {
     key: 'world-tree',
     title: 'The World Tree',
@@ -431,21 +417,6 @@ function spring(town: Town): Point | null {
     at = map.hvergelmir();
   return map.giant() && map.inside(Math.floor(at.x), Math.floor(at.y)) && map.revealed(at) && isWater(map.terrainAt(at)) ? at : null;
 }
-/** The middle of a polluted cell of the ground that stands in view, if any. */
-function pollutedInView(scan: GuideScan): Point | null {
-  const ground = scan.town.pollution;
-  if (!ground.count) return null;
-  for (let cell = 0; cell < ground.polluted.length; ++cell) {
-    if (!ground.polluted[cell]) continue;
-    const at = {
-      x: ground.left + ((cell % ground.columns) + 0.5) * pollutionRules.cell,
-      y: ground.top + (Math.floor(cell / ground.columns) + 0.5) * pollutionRules.cell,
-    };
-    if (scan.shows(at)) return at;
-  }
-  return null;
-}
-
 // One entry for the first finished building of each kind, from the catalog. What it opens is told by the
 // card each new building gets when it comes into the build menu.
 const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (_, kind: Structure) => ({

@@ -184,6 +184,13 @@ export const raidAimRules = {
   /** One group in this many marches on the World Tree itself, and is at it within `treeReach` tiles of its shore. */
   treeEvery: 3,
   treeReach: 2.5,
+  /** Of the groups that do not march on the tree, one in this many goes for a building while any stands. */
+  buildingEvery: 2,
+};
+/** A raider bound for a building tears at it and turns only on whoever comes within its own bite. */
+export const buildingBound = (beast: Monster): boolean => {
+  const aim = aims.get(beast);
+  return !!aim && 'building' in aim;
 };
 /** The shore of the play area by the World Tree, where a marching group goes; null where the town has no bounds. */
 const treeShore = (town: TownState): Point | null => (bounded(town) ? playArea(town.world).shore : null);
@@ -207,10 +214,12 @@ export function aimGroup(town: TownState, beasts: readonly Monster[], from: Poin
     for (const beast of beasts) aims.set(beast, { shore });
     return;
   }
-  const options: { aim: Aim; at: Point }[] = [
-    ...odinsPeople(town).filter((p) => !wayless(town, p) && town.grid.sharesLand(from, p.position)).map((p) => ({ aim: { person: p.id } as Aim, at: p.position })),
-    ...raidable(town, beasts[0]).map((b) => ({ aim: { building: b.id } as Aim, at: b.center })),
-  ].sort((a, b) => distance(a.at, from) - distance(b.at, from));
+  // Buildings and people are drawn apart: tree children far outnumber buildings, and drawn together among the nearest
+  // they left a building almost never aimed at.
+  const people = odinsPeople(town).filter((p) => !wayless(town, p) && town.grid.sharesLand(from, p.position)).map((p) => ({ aim: { person: p.id } as Aim, at: p.position })),
+    buildings = raidable(town, beasts[0]).map((b) => ({ aim: { building: b.id } as Aim, at: b.center })),
+    wall = buildings.length && (!people.length || hash01(town.world.seed(), group, 0xb17d) * raidAimRules.buildingEvery < 1);
+  const options = (wall ? buildings : people).sort((a, b) => distance(a.at, from) - distance(b.at, from));
   if (!options.length) return;
   const pick = options[Math.floor(hash01(town.world.seed(), group, beasts[0].lair, 0x2a1d) * Math.min(raidAimRules.spread, options.length))];
   for (const beast of beasts) aims.set(beast, pick.aim);

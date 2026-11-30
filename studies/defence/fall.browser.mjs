@@ -73,7 +73,6 @@ try {
           raids: await import('/packages/engine/src/raid-progression.ts'),
           monsters: await import('/packages/engine/src/town-monsters.ts'),
           events: await import('/packages/engine/src/combat-events.ts'),
-          pollution: await import('/packages/engine/src/pollution.ts'),
           perks: await import('/packages/engine/src/odin-perks.ts'),
         };
         window.game = () => goldfantasy.app.gameSession.game;
@@ -114,18 +113,8 @@ try {
       console.log(`FALL ${device}-${language} card: ${await card()}`);
       await shot('card-defence');
       await dismiss();
-      // 2. Polluted ground in view: its card.
-      await page.evaluate(() => {
-        const t = town(), o = t.folk[0];
-        t.beasts.length = 0;
-        defence.pollution.pollute(t, { x: o.position.x - 3, y: o.position.y + 1.5 }, 2.2);
-      });
-      for (let i = 0; i < 6 && (await card()) !== 'polluted'; ++i) await frames(2);
-      await frames(4);
-      console.log(`FALL ${device}-${language} card: ${await card()}`);
-      await shot('card-polluted');
-      await dismiss();
-      // 3. Odin hurt at the widest, a middle and the closest zoom, among hurt tree children and raiders.
+      await page.evaluate(() => { town().beasts.length = 0; });
+      // 2. Odin hurt at the widest, a middle and the closest zoom, among hurt tree children and raiders.
       const zooms = await page.evaluate(async () => {
         const { widestZoom, GameAppState } = await import('/apps/web/src/native/game-app-state.ts');
         return { wide: widestZoom(game()), usual: 5, close: GameAppState.maxZoom };
@@ -150,7 +139,7 @@ try {
           await shot('hurt-low');
         }
       }
-      // 4. The fall: first Odin seen lying where he fell, then the sheet.
+      // 3. The fall: first Odin seen lying where he fell, then the sheet.
       await page.evaluate((zoom) => {
         const g = game(), t = town();
         g.camera.zoom = zoom;

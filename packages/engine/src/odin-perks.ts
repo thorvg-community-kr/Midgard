@@ -15,7 +15,7 @@ import type { TownState } from './town-state';
 import { raiseGear, restoreBirthGear } from './sprout-gear';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
-export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'set';
+export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set';
 export interface PerkSpec {
   id: string;
   kind: PerkKind;
@@ -73,6 +73,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('mana:most', 'Deeper well', 'Odin can hold more mana.', endless),
   perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', endless),
   perk('mana:flow', 'Welling mana', 'One more mana comes back to Odin every second.', 3),
+  // The user, 2026-11-30: "Add to the upgrade items → resource generation speed increase." (`shoreRenewal`)
+  perk('land:renew', 'Quickening land', 'Trees and rocks grow back faster.', endless),
 ];
 /** The numbers behind the rows: factors on a unit's or Odin's own, for each time chosen. */
 export const perkRules = {

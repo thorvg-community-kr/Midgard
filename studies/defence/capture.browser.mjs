@@ -1,6 +1,6 @@
 // Captures of a run of the defence in the real app: the start, the edge of the play area, the view above the World
-// Tree, pollution and its purifying, Odin hurt, and the sheet that ends the run; at desktop 1440x900 and phone
-// 390x844, in English and Korean.
+// Tree, a group walking in, Odin hurt, and the sheet that ends the run; at desktop 1440x900 and phone 390x844, in
+// English and Korean.
 // Run from the repository root: node studies/defence/capture.browser.mjs [desk|phone] [en|kr] [scene ...]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -79,7 +79,6 @@ try {
       await page.evaluate(async () => {
         const mods = {
           area: await import('/packages/engine/src/play-area.ts'),
-          pollution: await import('/packages/engine/src/pollution.ts'),
           sprouts: await import('/packages/engine/src/sprouts.ts'),
           raids: await import('/packages/engine/src/raid-progression.ts'),
           monsters: await import('/packages/engine/src/town-monsters.ts'),
@@ -168,7 +167,7 @@ try {
       await settle(40);
       await dismiss();
       await shot('03-world-tree', 'The shore by the World Tree: what lies above it');
-      // 4. Pollution: a group has walked in from an entry; the ground they crossed is browned.
+      // 4. A group has walked in from an entry: the living shore stays green under them.
       await page.evaluate((info) => {
         const t = town(), c = info.camp, e = info.entries[1] ?? info.entries[0], d = Math.hypot(c.x - e.gate.x, c.y - e.gate.y) || 1;
         // Odin and six tree children stand a few steps inside the way in.
@@ -186,16 +185,12 @@ try {
       await page.evaluate((info) => raidersToGates(info.entries), info);
       for (let i = 0; i < 2; ++i) await settle(20);
       await dismiss();
-      await shot('04-pollution', 'Polluted ground: browned where the creatures walked in');
-      // 5. Purifying: the stream stops, Odin's people stand on the browned ground and it lives again.
+      await shot('04-walked-in', 'A group walked in from a way in: the ground stays the living green');
       await page.evaluate(() => {
-        const t = town();
         defence.raids.setInvasionDials({ stream: false });
-        t.beasts.length = 0;
+        town().beasts.length = 0;
       });
-      for (let i = 0; i < 5; ++i) await settle(20);
-      await shot('05-purified', 'Purified again: the ground round Odin and his people lives');
-      // 6. Odin hurt: his health bar and the horde round him.
+      // 5. Odin hurt: his health bar and the horde round him.
       await page.evaluate(() => {
         const t = town(), o = t.folk[0];
         defence.raids.setInvasionDials({ stream: true, size: 2 });
@@ -207,14 +202,14 @@ try {
       for (let i = 0; i < 2; ++i) await settle(16);
       await page.evaluate(() => { town().folk[0].health = Math.min(town().folk[0].health, 0.3); });
       await frames(3);
-      await shot('06-odin-hurt', 'Odin hurt: his health at a glance');
-      // 7. The end: Odin falls and the sheet tells how long he held.
+      await shot('05-odin-hurt', 'Odin hurt: his health at a glance');
+      // 6. The end: Odin falls and the sheet tells how long he held.
       await page.evaluate(() => { const t = town(); t.folk[0].health = 0; t.strikeDown(t.folk[0], 'Killed by monsters'); });
       await frames(4);
       // The sheet's moment runs on the interface's own clock, which is the wall clock here.
       await page.waitForTimeout(2400);
       await frames(4);
-      await shot('07-end', 'The end of the run: how long he held, and the way to begin again');
+      await shot('06-end', 'The end of the run: how long he held, and the way to begin again');
       if (errors.length) console.log(`${device}-${language} page errors:`, errors.slice(0, 5));
       await context.close();
     }

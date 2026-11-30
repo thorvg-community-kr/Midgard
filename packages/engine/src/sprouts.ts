@@ -6,7 +6,6 @@ import { firstSproutDeed, isOdin, odinOf } from './odin-identity';
 import { Activity, Person, Race, Role, TreeWorkKind } from './person';
 import { landRenewal } from './purified-land';
 import { groveLife } from './shore-life';
-import { pollutedAt } from './pollution';
 import { enoughMana, spendGiveLife } from './odin-mana';
 import { ownReach, ownStand } from './odin-on-his-own';
 import { refreshPerks, settleUnitStats, treeGives } from './odin-perks';
@@ -163,14 +162,9 @@ export function givingLife(town: TownState): GivingLife | null {
     progress: giving.since < 0 ? -1 : Math.min(1, (town.time - giving.since) / sproutRules.giveSeconds),
   };
 }
-/**
- * Whether Act on this cell's tree would give it life now: a tree stands there on living ground, there is room and
- * Odin has the mana. Polluted ground gives nothing to grow from (`pollution.ts`).
- */
+/** Whether Act on this cell's tree would give it life now: a tree stands there, there is room and Odin has the mana. */
 export function canGiveLife(town: TownState, cell: number): boolean {
-  if (!treeBornGame(town) || treeKind(town.world, cell) === null || sproutRoomLeft(town) <= 0 || !enoughMana(town)) return false;
-  const { x, y } = cellAt(town.world, cell);
-  return !pollutedAt(town, point(x + 0.5, y + 0.5));
+  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0 && enoughMana(town);
 }
 /** How near Odin holds his spear to a tree: on his own, from wherever he stands within Act's reach (`ownStand`). */
 const giveReach = (town: TownState, odin: Person): number =>

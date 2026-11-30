@@ -102,7 +102,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         if (!trees) continue;
         const cell = y * width + x,
           foot = treePosition(map, x, y, trees - 1);
-        // A tree on polluted ground or beyond the rim gives nothing: the next one that can is taken.
+        // A tree beyond the rim gives nothing: the next one that can is taken.
         if (!map.revealed(foot) || town.folk.some((p) => p.tree === cell) || !canGiveLife(town, cell) || !inPlay(map, foot)) continue;
         const g = distance(from, foot);
         if (g < gap && town.grid.sharesLand(odin.position, town.grid.nearestWalkable(foot))) [gap, best] = [g, cell];
@@ -218,7 +218,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     yield* until(Structure.Tent, () => !home());
     yield* until(Structure.Campfire, () => !own(Structure.Campfire).length);
     yield* road();
-    // A stroke refused (polluted ground by the door) is tried again, and room keeps growing meanwhile.
+    // A stroke refused is tried again, and room keeps growing meanwhile.
     while (!town.network.list.some(r => r.built >= 1)) {
       if (!town.network.list.length) yield* road();
       yield* moreRoom();

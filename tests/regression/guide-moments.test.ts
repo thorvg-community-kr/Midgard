@@ -192,7 +192,7 @@ describe('first-time moments', () => {
     for (const key of ['built:Camp', 'built:Farm', 'kill', 'level', 'monster', 'wood', 'night'])
       expect(old.told, key).toContain(key);
     // What the defence is, an older save has never been told.
-    for (const key of ['death', 'built:Guild', 'defence', 'polluted', 'craft']) expect(old.told, key).not.toContain(key);
+    for (const key of ['death', 'built:Guild', 'defence', 'craft']) expect(old.told, key).not.toContain(key);
     expect(h.game.guide.card).toBeNull();
     expect(h.game.guide.queue).toEqual([]);
     expect(guideUnread(h.game.guide)).toBe(0);

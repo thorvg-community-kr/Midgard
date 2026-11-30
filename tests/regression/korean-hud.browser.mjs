@@ -4,9 +4,9 @@ import { createServer } from 'vite';
 import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 import { chromium } from '@playwright/test';
 
-// Pictures of Odin's dock and prompts, his band, the defence of the shore (a group at an entry, polluted ground, the
-// sheet that ends a run) and the newer buildings in Korean, to look at for English left behind and for words that do
-// not fit their boxes.
+// Pictures of Odin's dock and prompts, his band, the defence of the shore (a group at an entry, the sheet that ends a
+// run) and the newer buildings in Korean, to look at for English left behind and for words that do not fit their
+// boxes.
 const output = 'artifacts/regression/korean';
 const report = { errors: [], passed: false, shots: [], untranslated: [] };
 let server, browser, deadline;
@@ -64,7 +64,6 @@ try {
       { makeSprout, TreeSpecies },
       { setShare },
       { playArea },
-      { pollute },
       { Tool },
       { MonsterRank },
     ] = await Promise.all([
@@ -88,7 +87,6 @@ try {
       import('/packages/engine/src/sprouts.ts'),
       import('/packages/engine/src/odin-band.ts'),
       import('/packages/engine/src/play-area.ts'),
-      import('/packages/engine/src/pollution.ts'),
       import('/packages/engine/src/game-tools.ts'),
       import('/packages/engine/src/combat-events.ts'),
     ]);
@@ -179,7 +177,6 @@ try {
       sagaState,
       Tool,
       Structure,
-      pollute,
       now: 1,
       frame(dt = 0.05) {
         this.now += dt;
@@ -345,24 +342,8 @@ try {
   await frames(2, 0.001);
   await shot('horde-at-entry');
 
-  // Polluted ground: nothing can be staked on it. A campfire's ghost over it says so.
   await page.evaluate(() => {
-    const t = korean.town, o = korean.odin;
-    t.beasts = t.beasts.filter((m) => !m.raider);
-    korean.game.paused = true;
-    korean.pollute(t, { x: o.position.x + 2, y: o.position.y + 1 }, 2.5);
-    const check = t.canPlace(korean.Structure.Campfire, { x: o.position.x + 2, y: o.position.y + 1 }, 0);
-    korean.refusal = check.reason;
-    korean.game.selectTool(korean.Tool.Campfire);
-  });
-  {
-    const at = await page.evaluate(() => korean.screen({ x: korean.odin.position.x + 2, y: korean.odin.position.y + 1 }));
-    await page.mouse.move(at.x, at.y);
-    await frames(4, 0.001);
-  }
-  assert.equal(await page.evaluate(() => korean.refusal), 'Polluted ground', 'Nothing is staked on polluted ground');
-  await shot('polluted-ground');
-  await page.evaluate(() => {
+    korean.town.beasts = korean.town.beasts.filter((m) => !m.raider);
     korean.clear();
     korean.game.paused = false;
     korean.game.arcOpen = true;

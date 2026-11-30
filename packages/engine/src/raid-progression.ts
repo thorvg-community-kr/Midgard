@@ -103,6 +103,9 @@ export const siegeRaids = {
   alarmReach: 16,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
   raiderBite: 8,
+  /** A raider's blow on a building is this much harder, so the weaker raiders of the flow tear at walls as hard as
+   * the raiders before them (whose strength was 0.25) and a building lost is a real setback. */
+  wallBite: 16,
 };
 /**
  * The invasion's dials, set live from the settings window (the user, 2026-11-29: "Difficulty is to be adjusted in the
