@@ -32,6 +32,7 @@ import { settlePeaks } from './mountain-peaks';
 import { Rect } from '../../native-ui/src/types';
 import { damagePaint } from './building-damage';
 import { paintPastureFence, paintPastureGround } from './pasture-paint';
+import { paintWallRuns } from './wall-paint';
 import { castStanding } from './standing-shadows';
 const arcaneWisp: Rgb = [130, 240, 220],
   violetWisp: Rgb = [200, 150, 255],
@@ -241,6 +242,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
       paintPastureFence(s.rowBuildings, b);
     }
   }
+  paintWallRuns(s.rowBuildings, town.buildings().filter((b) => builds(s, Math.floor(b.center.x), Math.floor(b.center.y))));
   // Without fog of war what stands on the map is drawn from the start, found or not yet found.
   for (const site of map.dungeons())
     if (!site.retired && (site.discovered || s.mistLifted) && builds(s, site.origin.x, site.origin.y))

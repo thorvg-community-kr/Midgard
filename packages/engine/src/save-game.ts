@@ -633,7 +633,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
     sky: skyCodec,
   });
   for (const b of v.placed)
-    if (b.kind >= (a.formatVersion < 29 ? Structure.Cowshed : a.formatVersion < 33 ? Structure.Campfire : Structure.Count) && !(mayContainWalls && retiredWallCosts.has(b.kind)))
+    if (b.kind >= (a.formatVersion < 29 ? Structure.Cowshed : a.formatVersion < 33 ? Structure.Campfire : a.formatVersion < 34 ? Structure.Wall : Structure.Count) && !(mayContainWalls && retiredWallCosts.has(b.kind)))
       throw new Error('Invalid building kind');
   if (a.reading) v.open = new Uint8Array(vector(u8).read(a));
   else vector(u8).write(a, v.open);
@@ -1278,7 +1278,9 @@ function encodePayload(town: SaveTown): Uint8Array {
   const marchingRaid = town.beasts.some(m => m.raider);
   // Version 33 knows the campfire, a building of its own.
   const campfire = town.placed.some(b => b.kind === Structure.Campfire);
-  a.formatVersion = campfire ? 33 : marchingRaid ? 32 : partlyMined ? 31 : pasture ? 30 : specializedPens || town.farmland.some(field => field.cropProgress > 1) ? 29 : balancedMonsters ? 28 : campaign ? 27 : levelledMonsters ? 26 : siege ? 25 : refining ? 23 : expedition ? 22 : foundry ? 21 : town.folk.some((p) => p.birthStrength !== 0 || p.birthVitality !== 0)
+  // Version 34 knows the wall (the `walls` experiment).
+  const walled = town.placed.some(b => b.kind === Structure.Wall);
+  a.formatVersion = walled ? 34 : campfire ? 33 : marchingRaid ? 32 : partlyMined ? 31 : pasture ? 30 : specializedPens || town.farmland.some(field => field.cropProgress > 1) ? 29 : balancedMonsters ? 28 : campaign ? 27 : levelledMonsters ? 26 : siege ? 25 : refining ? 23 : expedition ? 22 : foundry ? 21 : town.folk.some((p) => p.birthStrength !== 0 || p.birthVitality !== 0)
     ? 20
     : stations
     ? 19
@@ -1344,10 +1346,10 @@ export function decodeTown<T extends SaveTown>(encoded: string, create: (map: Wo
     endian = u32.read(a),
     appearanceSize = u32.read(a);
   let climateSize = 0;
-  if (version >= 2 && version <= 33) climateSize = u32.read(a);
+  if (version >= 2 && version <= 34) climateSize = u32.read(a);
   if (
     version < 2 ||
-    version > 33 ||
+    version > 34 ||
     endian !== 0x01020304 ||
     appearanceSize !== nativeAppearanceSize ||
     climateSize !== nativeClimateSize

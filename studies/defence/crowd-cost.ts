@@ -22,6 +22,9 @@ import { tickProbe } from '../../packages/engine/src/town-tick';
 import { searchStats, WalkGrid } from '../../packages/engine/src/walk-paths';
 import { Activity } from '../../packages/engine/src/person';
 import type { UnitType } from '../../packages/engine/src/unit-types';
+import { setExperiments } from '../../packages/engine/src/experiments';
+import { stakeWall, tileCentre } from '../../packages/engine/src/wall-stroke';
+import { neckWall } from '../walls/neck-wall';
 
 const args = process.argv.slice(2),
   flag = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1],
@@ -29,6 +32,9 @@ const args = process.argv.slice(2),
   seconds = Number(flag('seconds') ?? 60),
   arrival = Number(flag('arrival') ?? 20),
   seed = Number(flag('seed') ?? 5),
+  // With --wall the field is walled across a few tiles inside the way in (the `walls` experiment), and every five
+  // seconds a tile of it falls and stands again, as raiders tear it down and builders raise it.
+  walled = args.includes('--wall'),
   people = 160,
   dt = 1 / 60,
   kinds: UnitType[] = ['warrior', 'warrior', 'archer', 'worker', 'breaker', 'mage', 'worker', 'archer'],
@@ -59,6 +65,13 @@ function stage(): Town {
     makeSprout(town, TreeSpecies.GreenFir, at(Math.cos(i * 2.4) * spread, Math.sin(i * 2.4) * spread), kinds[i % kinds.length]);
   }
   setShare(town, 0.5);
+  if (walled) {
+    setExperiments({ walls: true });
+    town.told.push('perk:set:defence');
+    const plan = neckWall(town, 0);
+    stakeWall(town, plan.tiles.map(tileCentre));
+    town.completeConstruction();
+  }
   town.tick(0);
   return town;
 }
@@ -141,7 +154,7 @@ function run(raiders: number): Phase[] {
   };
   const warm = Math.round(arrival / dt),
     steps = warm + Math.round(seconds / dt);
-  let group = 0;
+  let group = 0, down: { x: number; y: number } | null = null;
   const searchesFrom = [0, 0];
   for (let i = 0; i < steps; ++i) {
     if (i === 0 || i === warm) {
@@ -169,6 +182,17 @@ function run(raiders: number): Phase[] {
       p.downedAt = -1;
     }
     odin.health = 1;
+    if (walled && i % 300 === 150) {
+      const walls = town.placed.filter((b) => b.kind === Structure.Wall), fallen = walls[(i / 300) % Math.max(1, walls.length) | 0];
+      if (fallen) {
+        down = { ...fallen.center };
+        town.raze(fallen.id);
+      }
+    } else if (walled && i % 300 === 0 && down) {
+      stakeWall(town, [down]);
+      town.completeConstruction();
+      down = null;
+    }
     one.clear();
     const from = performance.now();
     town.advance(dt);

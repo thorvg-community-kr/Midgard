@@ -41,6 +41,7 @@ export enum Tool {
   ChickenCoop,
   Cowshed,
   Campfire,
+  Wall,
   Count,
 }
 export enum PointerButton {
@@ -61,6 +62,8 @@ export class Preview {
   house: Outline = [];
   closed = true;
   road: RoadPath = [];
+  /** The tiles a wall stroke would stake (`Tool.Wall`), each a closed outline. */
+  tiles: Outline[] = [];
   brush = false;
   active = -1;
   cursor: Point = point();

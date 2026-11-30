@@ -9,6 +9,8 @@ import { f32 as f, hash01 } from './numeric';
 import { isOdin, odinOf } from './odin-identity';
 import { frontOf, monsterSize } from './monster-size';
 import { bounded, playArea } from './play-area';
+import { Structure } from './building-catalog';
+import { breaching } from './wall-breach';
 
 const spacing = f(0.6);
 // Stable variation does not consume the simulation's gameplay random stream.
@@ -199,7 +201,7 @@ function odinsPeople(town: TownState): Person[] {
   return town.folk.filter((p) => p.health > 0 && p.downedAt < 0 && !p.inside && p.faction === town.controlFaction);
 }
 function raidable(town: TownState, beast: Monster): Building[] {
-  return town.placed.filter(b => raidableBuilding(town, b));
+  return town.placed.filter(b => raidableBuilding(town, b) && b.kind !== Structure.Wall);
 }
 /**
  * The aim of a group setting out from `from`: among the people and buildings of Odin's nearest to it, one drawn by
@@ -333,6 +335,7 @@ function seekOdin(town: TownState, beast: Monster): void {
 export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?: Map<number, Point[]>): void {
   const stalled = stalledRaiders.get(beast);
   if (stalled && stalled.revision === town.walkRevision && town.time < stalled.retry) return;
+  if (breaching(town, beast)) return;
   // Its aim: one of Odin's people, hunted; a building of his, torn at; when it is gone, the nearest thing of his.
   // One with no aim yet (a load, or one set down by hand) keeps the building it is on.
   if (!aims.has(beast) && beast.prey >= 0 && town.building(beast.prey)) aims.set(beast, { building: beast.prey });
@@ -357,7 +360,7 @@ export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?:
     seekOdin(town, beast);
     return;
   }
-  const eligible = (b: Building): boolean => raidableBuilding(town, b);
+  const eligible = (b: Building): boolean => raidableBuilding(town, b) && b.kind !== Structure.Wall;
   const goal = aim && 'building' in aim ? town.building(aim.building) : null;
   const previous = town.building(beast.prey);
   const chosen = previous && eligible(previous) ? previous : null;
@@ -437,7 +440,7 @@ export function pursueResident(town: TownState, beast: Monster, resident: Person
     if (step >= gap && beast.path.length) beast.path.shift();
     return true;
   }
-  if (sameGoal && town.time < remembered.retry) return true;
+  if ((sameGoal && town.time < remembered.retry) || (beast.path.length && breaching(town, beast))) return true;
   const entry = pursuitEntry(town, beast.position), exit = pursuitEntry(town, goal);
   const route = grid.path(entry, exit, true);
   beast.path = entry === beast.position ? route.slice(1) : route;

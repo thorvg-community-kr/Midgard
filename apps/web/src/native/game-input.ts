@@ -33,6 +33,8 @@ import { cachedWorldHit, refreshHoveredTarget } from './world-targets';
 import { placementMapBounds } from './mobile-layout';
 import { inStakeReach } from '../../../../packages/engine/src/odin-band';
 import { draftRoad } from './road-stroke';
+import { planWall, stakeWall, tileCentre } from '../../../../packages/engine/src/wall-stroke';
+import { Footprint as TileFootprint } from '../../../../packages/engine/src/geometry';
 import { toolRequirements } from './build-menu-tools';
 import { orderClear } from './clear-order-hud';
 import { clearTargetAt } from '../../../../packages/engine/src/town-clearing';
@@ -154,6 +156,19 @@ export function plan(this: GameInputApp): Plan {
         else preview.valid = true;
       } else preview.valid = true;
       return result;
+    case Tool.Wall: {
+      // A wall is drawn as a road is; each tile it would stake is shown, red where it cannot stand.
+      preview.kind = PreviewKind.Road;
+      preview.brush = true;
+      const points = this.roadPress ? [...this.roadStroke, { ...this.cursor }] : [{ ...this.cursor }],
+        drawn = this.town.map().inside(this.cursor) ? planWall(this.town, points) : null;
+      if (!drawn) return result;
+      preview.tiles = drawn.tiles.map((tile) => new TileFootprint(tileCentre(tile), 0.5, 0).corners());
+      preview.valid = drawn.tiles.length > 0 && (!this.roadPress || inStakeReach(this.town, this.roadStroke[0]));
+      result.problem = drawn.tiles.length ? '' : drawn.problem;
+      result.cost = drawn.cost;
+      return result;
+    }
     case Tool.Pave: {
       const road = this.town.roads().road(this.hoveredRoad());
       if (road) {
@@ -308,6 +323,15 @@ export function press(this: GameInputApp): void {
       this.roadPress = { ...this.mouse };
       this.roadMoved = false;
       return;
+    case Tool.Wall:
+      if (!inStakeReach(this.town, this.cursor)) {
+        this.status = tooFarToStake;
+        return;
+      }
+      this.roadStroke = [{ ...this.cursor }];
+      this.roadPress = { ...this.mouse };
+      this.roadMoved = false;
+      return;
     case Tool.Pave: {
       const id = this.hoveredRoad(),
         check = this.town.canPave(id);
@@ -362,6 +386,23 @@ export function pointerUp(this: GameInputApp, x: number, y: number, button: Poin
     return;
   }
   if (this.tool === Tool.Road) this.finishRoad();
+  if (this.tool === Tool.Wall) finishWall(this);
+}
+/** A wall stroke let go: every tile it crosses that can stand is staked, and the tree children take them up. */
+function finishWall(app: GameInputApp): void {
+  if (!app.roadPress) return;
+  const points = [...app.roadStroke, { ...app.cursor }];
+  app.roadPress = null;
+  app.roadStroke = [];
+  app.roadMoved = false;
+  const ids = stakeWall(app.town, points);
+  if (!ids.length) {
+    app.status = planWall(app.town, points).problem || 'Hold and draw a wall';
+    return;
+  }
+  for (const id of ids) app.queueWork(Activity.Building, id);
+  app.cue(Cue.Place);
+  app.selectTool(Tool.Select);
 }
 export function wheel(this: GameInputApp, x: number, y: number, amount: number): void {
   // With a building in hand the wheel turns it; the camera zooms otherwise.

@@ -62,7 +62,12 @@ export interface Play {
   quiet: { longest: number; longestAt: number; total: number; over30: number };
 }
 /** The player of a tree-born game. `app` hands staked sites out; in the real app it is the game itself. */
-export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'dispatchWork'>, lazy = false): Play {
+/** What a study adds to the player: choices it takes first, and a step of its own in the defence's loop. */
+export interface PlayExtra {
+  prefer?: readonly string[];
+  defence?: () => Generator<void>;
+}
+export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'dispatchWork'>, lazy = false, extra: PlayExtra = {}): Play {
   const log: string[] = [];
   const odin = odinOf(town)!,
     map = town.world,
@@ -183,7 +188,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   const choose = () => {
     while (pendingPerks(town)) {
       const cards = perkOffer(town)!.cards.map((card) => card.id),
-        pick = ['set:yards', 'set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
+        pick = [...(extra.prefer ?? []), 'set:yards', 'set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
       if (!takeOffered(town, pick)) return;
       mark('chose ' + cards[pick]);
     }
@@ -209,6 +214,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   function* until(kind: Structure, waiting: () => boolean): Generator<void> {
     let site: Building | null = own(kind, false)[0] ?? null;
     while (waiting()) {
+      if (extra.defence && odin.health >= 0.5) yield* extra.defence();
       if (!site || !town.placed.includes(site)) site = yield* stake(kind, homeAt(), 5);
       yield* moreRoom();
       yield* keepGiving(3);
@@ -234,10 +240,16 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     // The defence: room, a quarry for stone and towers, the trees kept giving, and Odin kept alive. There is nowhere
     // to march: the horde comes to the shore. Hurt, he goes to the fire and mends before he comes back.
     for (;;) {
+      // Fallen, he does nothing more: without this the retreat below never yields once he lies struck down.
+      if (odin.downedAt >= 0) {
+        yield;
+        continue;
+      }
+      if (extra.defence && odin.health >= 0.5) yield* extra.defence();
       if (odin.health < 0.5 && own(Structure.Campfire).length) {
         const fire = own(Structure.Campfire)[0];
         mark('first retreat to the fire');
-        rallyBand(town);
+        if (!town.band.posted) rallyBand(town);
         yield* walk(fire.center, 1.5, 40);
         const until = town.time + 30;
         while (town.time < until && odin.health < 0.9 && odin.downedAt < 0) yield;
@@ -256,7 +268,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         if (goal?.kind === GoalKind.Building && !own(goal.building, false).some((b) => !b.built())) yield* stake(goal.building, homeAt(), 6);
       }
       if (distance(odin.position, homeAt()) > 8) {
-        rallyBand(town);
+        if (!town.band.posted) rallyBand(town);
         yield* walk(homeAt(), 3, 60);
       }
       yield* keepGiving(6);

@@ -294,9 +294,10 @@ function layout(app: GameHudApp, width: number, height: number, count: number): 
 }
 /** The figure stays together beside the words on a phone and above them on a wide card. */
 function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, hovered: boolean): void {
-  const c = app.context, t = app.theme, rare = !!row.rare;
-  // A rare card stands in a frame of gilt and counts twice.
-  if (rare) tag(c, new Rect(face.x - 3, face.y - 3, face.w + 6, face.h + 6), { cut: 6, fill: tone(palette.gilt.lit) });
+  const c = app.context, t = app.theme, rare = !!row.rare, mastery = !!row.mastery;
+  // A rare card stands in a frame of gilt and counts twice; a mastery in a frame of woad.
+  if (rare || mastery)
+    tag(c, new Rect(face.x - 3, face.y - 3, face.w + 6, face.h + 6), { cut: 6, fill: tone(rare ? palette.gilt.lit : palette.woad.lit) });
   tag(c, face, { cut: 5 });
   if (hovered) c.rect(new Rect(face.x + 4, face.y + face.h - 4, face.w - 8, 2), t.inkAccent, 1);
   const compact = face.h < 190 || face.w < 180,
@@ -316,10 +317,10 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
     y = top + (narrow ? Math.max(0, (available - title.length * titleH - 3 - lines.length * lineH) / 2) : 0);
   c.rect(art, tone(palette.hudPaper.shade), 4);
   perkPicture(c, row, art.inset(4));
-  if (rare) {
-    const word = 'Counts twice', ribbon = new Rect(art.x, art.y, Math.min(art.w, c.textWidth(word, 11, true) + 14), 18);
-    c.rect(ribbon, tone(palette.gilt.lit), 3);
-    c.text(ribbon, word, t.ink, 11, true, Align.Center);
+  if (rare || mastery) {
+    const word = rare ? 'Counts twice' : 'Mastery', ribbon = new Rect(art.x, art.y, Math.min(art.w, c.textWidth(word, 11, true) + 14), 18);
+    c.rect(ribbon, tone(rare ? palette.gilt.lit : palette.woad.lit), 3);
+    c.text(ribbon, word, rare ? t.ink : tone(palette.limewash.lit), 11, true, Align.Center);
   }
   title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));

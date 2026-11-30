@@ -346,14 +346,16 @@ export function canPlace(this: ConstructionTown, kind: Structure, center: Point,
     return check;
   }
   const footprint = new Footprint(center, f32(spec.size / 2), angle),
-    problem = this.groundProblem(footprint);
+    // A wall is staked tile by tile up to the rock and the water: its own tile's ground is what counts.
+    problem = this.groundProblem(kind === Structure.Wall ? [center] : footprint);
   if (problem) return refuse(check, problem);
   for (const other of this.placed) {
     if (footprint.overlaps(other.footprint())) return refuse(check, 'Occupied');
     if (other.pasture.length && overlaps(other.pasture, footprint.corners())) return refuse(check, 'Pasture in the way');
   }
   for (const other of this.placed) {
-    if (other.kind === Structure.Torch) continue;
+    // A wall has no door to keep clear.
+    if (other.kind === Structure.Torch || other.kind === Structure.Wall) continue;
     if (blocksDoor(footprint, other.door(), other.kind)) return refuse(check, 'Blocks a door');
   }
   for (const segment of this.network.segments())
@@ -365,6 +367,11 @@ export function canPlace(this: ConstructionTown, kind: Structure, center: Point,
     return refuse(check, 'Needs forest close by');
   if (kind === Structure.Quarry && !this.nearbyTiles(center, f32(3.5), (t) => isStone(t.terrain)))
     return refuse(check, 'Needs rocky ground close by');
+  // A wall is built from either side, as a road is from its front.
+  if (kind === Structure.Wall) {
+    check.ok = true;
+    return check;
+  }
   // Builders work from the doorway, so a plot nobody can walk to would stand unbuilt for good.
   const origin = odinOf(this)?.position ?? this.camp(village)?.door();
   const door = new Building(-1, kind, center, angle, placementVariant(this.world, kind, center)).door();

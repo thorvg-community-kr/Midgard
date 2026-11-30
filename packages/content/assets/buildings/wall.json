@@ -1,0 +1,1 @@
+{"footprint": 1, "format": "building-asset", "id": "wall", "name": "Wall", "variants": [{"blocks": [{"accentMaterial": "bannerRed", "base": 0, "bounds": [0.43, 0.43, 0.57, 0.57], "delay": 0, "door": false, "ornament": "none", "roof": 0, "roofMaterial": "wood", "shape": "flat", "trim": "none", "wall": 13, "wallMaterial": "wood", "windows": 0}], "patches": []}], "version": 2}

@@ -115,6 +115,10 @@ function picture(c: Context, row: PerkSpec): Scene {
   } else if (id === 'thrust') {
     // A spear driven home: the line it runs through.
     fit(c, scene, child(c, 'warrior', 'wood', 'spear', false, ['thrust', 0.5]), margin);
+  } else if (id.startsWith('master-')) {
+    // A mastery: the kind itself in the stroke of its own fight.
+    const type = id.slice('master-'.length) as UnitType, [, , , clip, phase] = cast[type];
+    fit(c, scene, child(c, type, 'iron', undefined, type === 'warrior', [clip, Math.min(0.95, phase + 0.2)]), margin);
   } else if (id === 'healing') {
     pair(c, scene, child(c, 'mage'), child(c, 'worker'));
   } else {

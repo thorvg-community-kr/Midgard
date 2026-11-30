@@ -5,6 +5,7 @@ const defaults: Experiments = {
   merge: true,
   randomBirth: true,
   mashing: true,
+  walls: false,
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;

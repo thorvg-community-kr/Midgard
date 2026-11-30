@@ -25,6 +25,7 @@ import { simulatorPhrases } from './simulator';
 import { buildingSetPhrases } from './building-sets';
 import { odinPerkPhrases } from './odin-perks';
 import { defencePhrases } from './defence';
+import { wallPhrases } from './walls';
 
 // Later tables win, so shared UI terms follow the game HUD's wording.
 export const koreanPhrases = [
@@ -54,5 +55,6 @@ export const koreanPhrases = [
   buildingSetPhrases,
   odinPerkPhrases,
   defencePhrases,
+  wallPhrases,
 ];
 export const korean = new PhraseBook(...koreanPhrases);

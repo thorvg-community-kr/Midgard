@@ -496,7 +496,7 @@ export function placementPanel(this: GameHudApp, panel: Rect): void {
       detail =
         kind !== undefined
           ? this.current.problem || `${describe(structureSpec(kind).cost)} · Tap or drag to position`
-          : this.tool === Tool.Road
+          : this.tool === Tool.Road || this.tool === Tool.Wall
             ? 'Draw with one finger · Move or zoom with two'
             : 'Tap a target · Drag to move the map',
       y = panel.y + 56;

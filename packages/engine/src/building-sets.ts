@@ -4,6 +4,7 @@ import { belongsToFaction } from './faction';
 import { hasPerk, perksOf } from './odin-perks';
 import { Tool, toolStructure } from './game-tools';
 import type { TownState } from './town-state';
+import { experiment } from './experiments';
 
 export interface BuildingSet {
   id: string;
@@ -29,13 +30,19 @@ export const yards: BuildingSet = {
   line: 'Build a lumberyard for wood and a quarry for stone along a finished road.',
 };
 const stores: BuildingSet = { id: 'stores', name: 'Stores', structures: [Structure.Storehouse, Structure.WoodStore, Structure.StoneStore] };
+const towers: readonly Structure[] = [Structure.Watchtower, Structure.Torch], walled: readonly Structure[] = [...towers, Structure.Wall];
+/** With the `walls` experiment the Defences set also opens the wall, drawn as a stroke (`Tool.Wall`). */
+export const defences: BuildingSet = {
+  id: 'defence', name: 'Defences',
+  get structures() { return experiment('walls') ? walled : towers; },
+};
 export const foundingSets: readonly BuildingSet[] = [fire, roads, yards, stores];
 /** The workbench, the smithy and the foundry serve no tree child and are in no set. */
 export const buildingSets: readonly BuildingSet[] = [
   fire, roads, yards,
   { id: 'homes', name: 'Homes', structures: [Structure.Cottage, Structure.Townhouse, Structure.Manor], line: 'Tents can grow into cottages, townhouses and manors, making room for more tree children.' },
   stores,
-  { id: 'defence', name: 'Defences', structures: [Structure.Watchtower, Structure.Torch] },
+  defences,
   { id: 'workshops', name: 'Workshops', structures: [Structure.Sawmill, Structure.Stoneworks] },
 ];
 /** The set a building belongs to, or undefined for a starting building and one no set holds. */
@@ -47,6 +54,8 @@ export function setForTool(tool: Tool): BuildingSet | undefined {
 }
 export const setMembers = (set: BuildingSet): string[] =>
   set.tool === Tool.Road ? ['Road'] : set.structures.map(kind => structureSpec(kind).name);
+/** The building a stroke tool lays tile by tile. */
+export const strokeStructure = (tool: Tool): Structure | undefined => (tool === Tool.Wall ? Structure.Wall : undefined);
 
 /** The previous games started with a camp or took a different first choice. */
 export function earlierSettlement(town: TownState): boolean {

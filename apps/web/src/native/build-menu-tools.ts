@@ -64,6 +64,7 @@ export const toolInfo: readonly ToolInfo[] = [
   { label: 'Chicken coop', key: '', hint: '' },
   { label: 'Cowshed', key: '', hint: '' },
   { label: 'Campfire', key: '', hint: '' },
+  { label: 'Wall', key: '', hint: 'Draw a palisade the horde must go round or tear down.' },
 ];
 export interface BuildGroup {
   name: string;
@@ -88,7 +89,7 @@ export const buildMenuGroups: readonly BuildGroup[] = [
   {
     name: 'Arms & defence',
     glyph: 'attack',
-    tools: [Tool.Guild, Tool.TrainingYard, Tool.Watchtower],
+    tools: [Tool.Guild, Tool.TrainingYard, Tool.Watchtower, Tool.Wall],
   },
   {
     name: 'Faith & arcane',

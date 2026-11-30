@@ -10,7 +10,9 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 const args = process.argv.slice(2),
   at = (name) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] : undefined),
   out = resolve(at('--out') ?? 'artifacts/refactor/opus-fun/round-1/cards'),
-  tag = at('--tag') ?? 'after';
+  tag = at('--tag') ?? 'after',
+  // `--masteries`: every kind open and its strength chosen three times, and the offer searched for one with a mastery.
+  masteries = args.includes('--masteries');
 await mkdir(out, { recursive: true });
 const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 let browser;
@@ -58,19 +60,23 @@ try {
       if (!touch) await page.mouse.move(viewport.width - 40, 40);
       // Past the founding and Homes, choosing the first card each time, until `rare` asks for an offer with a rare card.
       const offer = (rare) =>
-        page.evaluate(async (rare) => {
+        page.evaluate(async ({ rare, masteries }) => {
           const perks = await import('/packages/engine/src/odin-perks.ts');
           const t = goldfantasy.app.gameSession.game.town, odin = t.folk[0];
           if (!t.told.includes('perk:set:homes'))
             for (const id of ['set:campfire', 'set:roads', 'set:yards', 'set:stores', 'set:homes', 'set:defence']) t.told.push('perk:' + id);
+          if (masteries && !t.told.includes('perk:type:mage'))
+            for (const kind of ['warrior', 'archer', 'mage', 'breaker'])
+              for (const id of ['type:' + kind, 'units:' + kind, 'units:' + kind, 'units:' + kind, ...(kind === 'warrior' ? ['units:shields'] : [])]) t.told.push('perk:' + id);
           odin.level = perks.perksOf(t).length + 60;
-          for (let i = 0; i < 50 && rare && !perks.perkOffer(t).cards.some((c) => c.rare); ++i) perks.takeOffered(t, 0);
+          const wanted = (c) => (masteries ? c.mastery : c.rare);
+          for (let i = 0; i < 50 && rare && !perks.perkOffer(t).cards.some(wanted); ++i) perks.takeOffered(t, perks.perkOffer(t).cards.findIndex((c) => !c.mastery) ?? 0);
           // One level short, then the level gained as the game gains it, so its moment and the cards come.
           odin.level = perks.perksOf(t).length + 1;
           odin.experience = 0;
           t.rewardExperience(odin, odin.experienceToNextLevel());
-          return perks.perkOffer(t)?.cards.map((c) => (c.rare ? 'RARE ' : '') + c.name);
-        }, rare);
+          return perks.perkOffer(t)?.cards.map((c) => (c.rare ? 'RARE ' : c.mastery ? 'MASTERY ' : '') + c.name);
+        }, { rare, masteries });
       for (const rare of [false, true]) {
         const cards = (await offer(rare)) ?? [];
         // The moment runs on the interface's clock, the wall clock here.
@@ -78,7 +84,7 @@ try {
           await frames(4);
           await page.waitForTimeout(250);
         }
-        const file = `${tag}-${device}-${language}-${rare ? 'rare' : 'offer'}.png`;
+        const file = `${tag}-${device}-${language}-${rare ? (masteries ? 'mastery' : 'rare') : 'offer'}.png`;
         await page.screenshot({ path: resolve(out, file) });
         console.log(file, cards.join(' | '));
         if (!rare) {

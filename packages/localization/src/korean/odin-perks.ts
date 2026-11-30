@@ -117,6 +117,16 @@ export const odinPerkPhrases: Phrases = {
   'Lv {0}': 'Lv {0}',
   // A rare card, which counts as chosen twice.
   'Counts twice': '두 번 적용',
+  // Masteries: one for each fighting kind.
+  Mastery: '숙련',
+  'Shield wall': '방패벽',
+  "A warrior's shield turns the first blow of every fight.": '전사의 방패가 매 싸움의 첫 공격을 막아 냅니다.',
+  'Twin arrows': '쌍화살',
+  'Archers loose two arrows at a time, at two marks.': '궁수가 한 번에 화살 두 발을 서로 다른 적에게 쏩니다.',
+  'Frost bolts': '서리 마탄',
+  "What a mage's bolt strikes is chilled and walks slower for a moment.": '마법사의 마탄에 맞은 적은 얼어붙어 잠시 느리게 걷습니다.',
+  'Crushing blows': '분쇄 일격',
+  "A breaker's blow knocks enemies farther back and keeps them reeling longer.": '분쇄병의 일격이 적을 더 멀리 밀쳐 내고 더 오래 비틀거리게 합니다.',
   'Rare · Lv {0}': '희귀 · Lv {0}',
   Choose: '고르기',
   Swap: '바꾸기',

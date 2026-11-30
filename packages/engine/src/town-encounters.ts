@@ -8,14 +8,16 @@ import type { Building } from './town-models';
 import type { CampEconomy } from './camp-economy';
 import { point, add, sub, scale, distance, rotated, type Point } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
-import { lairBreed, monsterBite, placeFlow, type Breed, type CombatTown } from './town-monsters';
+import { lairBreed, lastStand, monsterBite, placeFlow, strikeBuilding, type Breed, type CombatTown } from './town-monsters';
+import { noteBreach, wallBetween, wallInWay } from './wall-breach';
 import { eliteSlot, sendElite } from './elite-groups';
+import { chillPace } from './masteries';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
-import { boundForOdin, buildingBound, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
-import { MeleeFront, meleeTarget } from './monster-engagement';
+import { boundForOdin, buildingBound, huntOdin, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
+import { MeleeFront, meleeTarget, withinWallReach } from './monster-engagement';
 import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
 import { choosePrey, raidRewardHealth, rankPace, rankRules } from './monster-ranks';
@@ -41,6 +43,7 @@ export interface EncounterTown extends TownState {
   tallyKill(beast: Monster): void;
   strikeDown(p: Person, cause: string, notice?: string): void;
   settlementOf(p: Person | Building): number;
+  raze(id: number): void;
 }
 /** When each place's next group sets out; not saved, so a load sends the next groups at once. */
 const nextGroup = new WeakMap<TownState, Map<number, number>>();
@@ -90,7 +93,18 @@ function sendStream(town: EncounterTown): void {
   if (!places.length) return;
   // An elite group that is due goes first, through the ways in by turn.
   const elite = eliteSlot(gameMinutes(town));
-  if (elite >= 0) sendElite(town as unknown as CombatTown, places[elite % places.length]);
+  const last = elite >= 0 && lastStand(town as unknown as CombatTown);
+  if (elite >= 0) sendElite(town as unknown as CombatTown, places[elite % places.length], last);
+  // In the last stand the whole horde turns on Odin, a few a tick so their new ways are not all searched at once.
+  if (last) {
+    let turned = 0;
+    for (const m of town.beasts)
+      if (m.raider && m.health > 0 && !boundForOdin(m)) {
+        huntOdin(town, [m]);
+        m.path = [];
+        if (++turned >= siegeRaids.lastStandTurns) break;
+      }
+  }
   const quiet = tooQuiet(town);
   let due = nextGroup.get(town);
   if (!due) nextGroup.set(town, (due = new Map()));
@@ -171,6 +185,16 @@ function spit(town: EncounterTown, beast: Monster, candidates: readonly Person[]
   }
   return true;
 }
+/** Raiders whose way a wall stands across tear at it, once they are against it (`wall-breach.ts`). */
+function tearAtWalls(town: EncounterTown): void {
+  for (const beast of town.beasts) {
+    if (!beast.raider || beast.health <= 0 || beast.insideLair || town.time < beast.ready) continue;
+    const wall = wallInWay(town, beast);
+    if (!wall || !withinWallReach(wall.footprint(), beast.position)) continue;
+    noteBreach(town, beast, wall);
+    strikeBuilding(town, beast, wall);
+  }
+}
 export function stir(this: EncounterTown, dt: number): void {
   this.blows = this.blows.filter((h) => !(this.time - h.at > 2));
   this.events = this.events.filter((event) => {
@@ -194,7 +218,7 @@ export function stir(this: EncounterTown, dt: number): void {
     }
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
-    const breed = lairBreed(this.world, beast), pace = rankPace(beast);
+    const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
     // One bound for a building turns only on whoever comes within its bite, so it reaches the wall and tears at it; so
@@ -218,7 +242,7 @@ export function stir(this: EncounterTown, dt: number): void {
     let claim = front.pick(beast, candidates);
     while (claim) {
       const goal = front.goal(claim);
-      if (front.inPlace(beast, claim, goal)) {
+      if (front.inPlace(beast, claim, goal) && !(this.grid.tolls && wallBetween(this, beast.position, claim.person.position))) {
         this.engage(claim.person);
         beast.prey = -1;
         if (beast.path.length) beast.path = [];
@@ -257,6 +281,8 @@ export function stir(this: EncounterTown, dt: number): void {
             ? { ...beast.path[0] }
             : add(beast.position, scale(sub(beast.path[0], beast.position), f(step / gap)));
       if (!this.grid.clear(beast.position, next, Infinity, true)) {
+        // A wall across its way: it stands there and tears it down (`wall-breach.ts`).
+        if (beast.raider && this.grid.tollAlong(beast.position, next) >= 0) break;
         // A leg can pass the coarse check and still clip the corner of a blocked cell. Refused outright, the
         // same step is planned again for ever and the raid never ends: the raider slides along the corner.
         const along = point(next.x, beast.position.y),
@@ -278,6 +304,7 @@ export function stir(this: EncounterTown, dt: number): void {
       } else step = 0;
     }
   }
+  if (this.grid.tolls) tearAtWalls(this);
   separateMonsters(this, dt);
   unitsMoved(this);
   let fellAtBuilding = false;

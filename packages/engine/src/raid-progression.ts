@@ -128,6 +128,14 @@ export const siegeRaids = {
   championHealth: 12,
   championBite: 2.5,
   championSize: 1.6,
+  /** The last stand: from minute `hardenFrom`, while fewer than this many tree children stand, the whole horde, those
+   * afield and every group that sets out, goes for Odin himself as an elite group does, so a run whose settlement is
+   * gone ends in a fight, not a wait. */
+  lastStandBelow: 10,
+  /** In the last stand an elite group sets out every this many minutes, besides those every `eliteEvery`. */
+  lastStandEvery: 1,
+  /** In the last stand this many raiders afield a tick turn from what they went for to Odin. */
+  lastStandTurns: 12,
   /** A champion strides where a brute lumbers, so it catches Odin where he does not stand to fight it. */
   championPace: 1.5,
 };

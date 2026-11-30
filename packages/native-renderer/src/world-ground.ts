@@ -247,6 +247,16 @@ export function buildPreview(s: WorldRendererState, preview: Preview): void {
         s.overlay.add(knob);
       }
   }
+  for (const tile of preview.tiles) {
+    const square = new ShapeNode().moveTo(tile[0].x, tile[0].y);
+    for (let i = 1; i < tile.length; i++) square.lineTo(tile[i].x, tile[i].y);
+    square.close();
+    // Timber where a stake can stand, madder where it cannot: green on the green shore would not read.
+    const tone = preview.valid ? palette.wood.lit : palette.madder.lit, edge = preview.valid ? palette.beam.shade : palette.madder.shade;
+    fill(square, [tone[0], tone[1], tone[2], 210]);
+    square.strokeWidth(f32(0.06)).strokeJoin('round').strokeFill(edge[0], edge[1], edge[2], 255);
+    layer.add(square);
+  }
   if (preview.house.length) {
     const walls = new ShapeNode().moveTo(preview.house[0].x, preview.house[0].y);
     for (let i = 1; i < preview.house.length; i++) walls.lineTo(preview.house[i].x, preview.house[i].y);

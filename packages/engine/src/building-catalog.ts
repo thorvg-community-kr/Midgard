@@ -46,6 +46,8 @@ export enum Structure {
   Cowshed,
   // Appended in save version 33: a fire anyone may build, apart from the camp.
   Campfire,
+  // Appended in save version 34: a tile of palisade, an experiment behind the `walls` switch.
+  Wall,
   Count,
 }
 export const craftMaterialKeys = ['hides', 'ironOre', 'cinderOre', 'frostwood', 'ironIngot', 'boundFrostwood', 'embersteel'] as const;
@@ -173,6 +175,7 @@ export const isHome = (kind: Structure): boolean =>
   kind === Structure.Cottage ||
   kind === Structure.Townhouse ||
   kind === Structure.Manor;
+export const isWall = (kind: Structure): boolean => kind === Structure.Wall;
 export const isStore = (kind: Structure): boolean =>
   kind === Structure.Storehouse || kind === Structure.WoodStore || kind === Structure.StoneStore;
 export const isMarket = (kind: Structure): boolean =>
@@ -182,6 +185,8 @@ export const isLodging = (kind: Structure): boolean =>
 export const isOutfitter = (kind: Structure): boolean =>
   kind === Structure.Weaponsmith || kind === Structure.Armorer || kind === Structure.Apothecary;
 export function buildWork(kind: Structure): number {
+  // A tile of palisade is a few stakes driven in, not a house raised.
+  if (kind === Structure.Wall) return 2;
   const cost = structureSpec(kind).cost;
   return f32(
     8 +

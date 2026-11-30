@@ -14,6 +14,8 @@ import { worldTreeFoot } from './world-tree-bough';
 import { odinOf } from './odin-identity';
 import type { TownState } from './town-state';
 import type { Footprint } from './geometry';
+import { Structure } from './building-catalog';
+import { walkingObstacles } from './town-models';
 
 export const playAreaRules = {
   /**
@@ -385,7 +387,25 @@ export const groundFence = (town: TownState): Uint8Array | null => (bounded(town
 /** Reads the land again into the town's ground, fenced as the town is now. */
 export function rebuildGround(town: TownState, walls: readonly Footprint[]): void {
   town.home.fence = groundFence(town);
+  const tolls = town.home.fence ? wallTiles(town) : null;
+  town.home.openTolls = tolls;
+  town.home.openObstacles = tolls ? walkingObstacles(town.placed.filter((b) => b.kind !== Structure.Wall)) : null;
   town.home.rebuild(town.world, town.network, walls);
+}
+/**
+ * The tiles of the standing walls (the `walls` experiment), which the creatures of the thought must go round or tear
+ * down (`WalkGrid.tolls`); null where none stands.
+ */
+function wallTiles(town: TownState): Uint8Array | null {
+  let tiles: Uint8Array | null = null;
+  const width = town.world.width();
+  for (const b of town.placed) {
+    if (b.kind !== Structure.Wall || !b.built() || b.health <= 0) continue;
+    const x = Math.floor(b.center.x), y = Math.floor(b.center.y);
+    if (!town.world.inside(x, y)) continue;
+    (tiles ??= new Uint8Array(width * town.world.height()))[y * width + x] = 1;
+  }
+  return tiles;
 }
 /** True where Odin's side may be: anywhere in a town without bounds, else in the play area. */
 export const inBounds = (town: TownState, p: Point): boolean => !bounded(town) || inPlay(town.world, p);

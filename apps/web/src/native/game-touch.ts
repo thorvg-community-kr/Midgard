@@ -60,7 +60,7 @@ export function handleTouchEvent(this: TouchApp, event: AppEvent): boolean {
     const ui = this.context.controlAt(at.x, at.y),
       mode = ui
         ? 'ui'
-        : this.tool === Tool.Road
+        : this.tool === Tool.Road || this.tool === Tool.Wall
           ? 'draw'
           : toolStructure(this.tool) !== undefined
             ? 'place'

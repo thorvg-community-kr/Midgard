@@ -61,6 +61,7 @@ import PalisadeAsset from '../assets/buildings/palisade.json';
 import KeepAsset from '../assets/buildings/keep.json';
 import CastleAsset from '../assets/buildings/castle.json';
 import TorchAsset from '../assets/buildings/torch.json';
+import WallAsset from '../assets/buildings/wall.json';
 import SawmillAsset from '../assets/buildings/sawmill.json';
 import StoneworksAsset from '../assets/buildings/stoneworks.json';
 import WoodStoreAsset from '../assets/buildings/wood-store.json';
@@ -118,4 +119,5 @@ export const BUILDING_ASSETS = {
   ChickenCoop: ChickenCoopAsset,
   Cowshed: CowshedAsset,
   Campfire: CampfireAsset,
+  Wall: WallAsset,
 } satisfies Record<string, BuildingAsset>;

@@ -6,6 +6,7 @@
 // finds who strikes a building or a unit at work (`pictureOf`). From it every fighting kind at the base defends the
 // place struck and keeps at it until it is quiet. Every decision is kept until its goal is reached or
 // clearly gone, with a margin at every edge. Not saved.
+import { breachedWall } from './wall-breach';
 import { distance, type Point } from './geometry';
 import { meleeTarget, withinWallReach } from './monster-engagement';
 import { creaturesNear } from './nearby-units';
@@ -52,6 +53,8 @@ export function pictureOf(town: Town): Picture {
     if (!hostileFoe(m)) continue;
     const prey = m.raider ? town.building(m.prey) : null;
     if (prey && withinWallReach(prey.footprint(), m.position)) note(prey.id, prey.center, m);
+    const breach = m.raider ? breachedWall(town, m) : null;
+    if (breach) note(breach.id, breach.center, m);
     // Struck, or about to be: a raider on the hunt for a unit at work is an attack on it already.
     const target = meleeTarget(m),
       struck = strikingAt(m) ?? (target && distance(target.position, m.position) <= commonNotice() ? target : undefined);

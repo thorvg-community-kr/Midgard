@@ -8,6 +8,7 @@
 import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen, yards } from './building-sets';
 import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
+import { masteryRules } from './masteries';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
 import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
@@ -32,6 +33,8 @@ export interface PerkSpec {
   requiresAny?: readonly string[];
   /** On a card of an offer: a rare card, which counts as the row chosen twice. */
   rare?: boolean;
+  /** A mastery: offered only once this row has been chosen `masteryRules.after` times (`masteries.ts`). */
+  mastery?: string;
 }
 const perk = (id: string, name: string, line: string, most = 1, requires?: readonly string[]): PerkSpec => ({
   id,
@@ -79,6 +82,11 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('mana:flow', 'Welling mana', 'One more mana comes back to Odin every second.', 3),
   // The user, 2026-11-30: "Add to the upgrade items → resource generation speed increase." (`shoreRenewal`)
   perk('land:renew', 'Quickening land', 'Trees and rocks grow back faster.', endless),
+  // Masteries (`masteries.ts`): each changes how a kind fights, once its strength has been chosen a few times.
+  { ...perk('units:master-warrior', 'Shield wall', "A warrior's shield turns the first blow of every fight.", 1, ['type:warrior', 'units:shields']), mastery: 'units:warrior' },
+  { ...perk('units:master-archer', 'Twin arrows', 'Archers loose two arrows at a time, at two marks.', 1, ['type:archer']), mastery: 'units:archer' },
+  { ...perk('units:master-mage', 'Frost bolts', "What a mage's bolt strikes is chilled and walks slower for a moment.", 1, ['type:mage']), mastery: 'units:mage' },
+  { ...perk('units:master-breaker', 'Crushing blows', "A breaker's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:breaker']), mastery: 'units:breaker' },
 ];
 /** The numbers behind the rows: factors on a unit's or Odin's own, for each time chosen. */
 export const perkRules = {
@@ -148,6 +156,7 @@ export const hasPerk = (town: TownState, id: string): boolean => town.told.inclu
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
+  if (row.mastery && perkCount(town, row.mastery) < masteryRules.after) return false;
   return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id)) &&
     (row.requiresAny?.some((id) => hasPerk(town, id)) ?? true);
 }
@@ -178,7 +187,8 @@ function weight(town: TownState, row: PerkSpec): number {
     case 'set':
       return 2;
     case 'units':
-      return 1.5;
+      // A mastery that has come within reach is offered soon.
+      return row.mastery ? 5 : 1.5;
     default:
       return 1;
   }

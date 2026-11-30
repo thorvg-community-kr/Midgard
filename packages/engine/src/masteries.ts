@@ -1,0 +1,47 @@
+// Masteries: one card for each fighting kind that changes how it fights rather than adding to a number, offered once
+// the kind is open and its strength has been chosen a few times (`odin-perks.ts`). The user asked on 2026-11-30 to
+// "improve this game recursively to make it more fun"; by the tenth minute every card left was a little more of
+// something, so a late build played as an early one did. What a mastery remembers (a warrior's last blow taken, a
+// chilled enemy) is kept in memory only.
+import type { Monster, Person } from './person';
+import { hasPerk } from './odin-perks';
+import { isTreeBorn } from './sprout-rules';
+import type { TownState } from './town-state';
+import { unitTypeOf, type UnitType } from './unit-types';
+
+export const masteryRules = {
+  /** Times the kind's own strength row must be chosen before its mastery is offered. */
+  after: 3,
+  /** A warrior's shield turns the first blow of a fight: one struck after this many seconds without a blow. */
+  freshFight: 6,
+  /** A mage's bolt chills what it strikes: its pace is this share of its own for `chillSeconds`. */
+  chill: 0.5,
+  chillSeconds: 2,
+  /** A breaker's blow puts off the next bite this many times as long and knocks back this many times as far. */
+  stun: 2,
+  push: 2,
+};
+export type MasteredKind = Exclude<UnitType, 'worker'>;
+export const masteryId = (type: MasteredKind): string => 'units:master-' + type;
+/** Whether `p` is a tree child of `type` whose mastery Odin has chosen. */
+export const mastered = (town: TownState, p: Person, type: MasteredKind): boolean =>
+  isTreeBorn(p) && unitTypeOf(p) === type && hasPerk(town, masteryId(type));
+
+/** When each mastered warrior last took a blow. */
+const struckAt = new WeakMap<Person, number>();
+/** A mastered warrior with its shield up turns the first blow of each fight. Call once for every blow it takes. */
+export function turnsFirstBlow(town: TownState, p: Person): boolean {
+  if (!mastered(town, p, 'warrior')) return false;
+  const last = struckAt.get(p) ?? -Infinity;
+  struckAt.set(p, town.time);
+  return town.time - last > masteryRules.freshFight;
+}
+
+/** Until when each enemy struck by a mastered mage walks slower. */
+const chilledUntil = new WeakMap<Monster, number>();
+export function chill(town: TownState, m: Monster): void {
+  chilledUntil.set(m, town.time + masteryRules.chillSeconds);
+}
+/** The share of its pace an enemy keeps: less while it is chilled. */
+export const chillPace = (town: TownState, m: Monster): number =>
+  (chilledUntil.get(m) ?? -Infinity) > town.time ? masteryRules.chill : 1;

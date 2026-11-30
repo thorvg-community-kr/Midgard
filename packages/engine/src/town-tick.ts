@@ -8,6 +8,7 @@ import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
 import { playerWalks } from './odin-band-state';
 import { aimAt, areaBlows, areaRules, blowArea, nearestCatchable } from './blow-area';
+import { mastered } from './masteries';
 import { reachOf } from './town-monsters';
 import { Structure, Product, Resources } from './building-catalog';
 import { Point, add, distance, lerp, scale } from './geometry';
@@ -110,8 +111,11 @@ export function landSwing(town: Town, p: Person, swing: Swing): boolean {
     foe = other && swing.ranged ? aimAt(town, p, other, reach + swingRules.margin) : other;
   }
   if (!foe) return false;
-  if (swing.ranged) looseShot(town, p, foe);
-  else town.strike(p, foe);
+  if (swing.ranged) {
+    looseShot(town, p, foe);
+    // A mastered archer looses a second arrow, at the mark its first left unmarked (`masteries.ts`).
+    if (mastered(town, p, 'archer')) looseShot(town, p, aimAt(town, p, foe, reach + swingRules.margin));
+  } else town.strike(p, foe);
   return true;
 }
 /** A shot whose mark fell in flight lands where it was going, on the enemy nearest that spot within its catch. */

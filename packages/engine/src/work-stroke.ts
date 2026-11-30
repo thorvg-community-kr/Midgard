@@ -107,13 +107,14 @@ export function workBuilding(town: Town, site: Building, repairing: boolean, amo
     if (site.health <= 0 || site.health >= 1) return false;
     const before = site.health;
     restoreBuildingHealth(site, f(f(2 * amount) / buildWork(site.kind)));
-    if (site.health >= 1) town.notify(structureSpec(site.kind).name + ' is repaired');
+    // A tile of wall is one of many: it is seen standing again, not told.
+    if (site.health >= 1 && site.kind !== Structure.Wall) town.notify(structureSpec(site.kind).name + ' is repaired');
     return site.health > before;
   }
   const before = site.progress;
   site.progress = Math.min(site.materials.limit(), f(site.progress + f(amount / buildWork(site.kind))));
   if (site.built()) {
-    town.notify(structureSpec(site.kind).name + ' is finished');
+    if (site.kind !== Structure.Wall) town.notify(structureSpec(site.kind).name + ' is finished');
     finishedBuilding(town, site);
     town.staff();
     ++town.changes;

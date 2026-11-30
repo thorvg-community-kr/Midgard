@@ -16,6 +16,7 @@ import { animalSpec, huntsWildlife } from './wildlife';
 import { contactReach, withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
 import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
+import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
 import { bounded } from './play-area';
 import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
@@ -37,8 +38,9 @@ import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight
 import { crowdedBy, standToFight } from './fighter-ring';
 import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
-import { sproutCombatRules, sproutStats } from './sprout-rules';
+import { isTreeBorn, sproutCombatRules, sproutStats } from './sprout-rules';
 import { pushAway } from './combat-shove';
+import { wallRules } from './wall-breach';
 export interface CombatTown extends TownState {
   strikeDown(p: Person, cause: string, notice?: string): void;
   blowStrength(p: Person): number;
@@ -199,11 +201,18 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     return beast;
   });
   // Choose the group's destination before making any paths. Building-bound raiders share its approach.
-  if (forOdin) huntOdin(town, group);
+  if (forOdin || lastStand(town)) huntOdin(town, group);
   else aimGroup(town, group, entrance, town.raidCount);
   const routes = new Map<number, Point[]>();
   for (const beast of group) planRaiderApproach(town, beast, routes);
   return group;
+}
+/** With the settlement all but gone (`siegeRaids.lastStandBelow`) past the first minutes, the horde turns on Odin. */
+export function lastStand(town: CombatTown): boolean {
+  if (town.combatField || !besieged(town) || gameMinutes(town) < siegeRaids.hardenFrom) return false;
+  let standing = 0;
+  for (const p of town.folk) if (isTreeBorn(p) && p.health > 0 && ++standing >= siegeRaids.lastStandBelow) return false;
+  return true;
 }
 /**
  * A raider of another kind than the land beyond's first bites so that it takes as much a second as the first kind
@@ -249,7 +258,8 @@ export function monsterBite(
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
   const shield = raisedShield(prey);
-  if (!slam && shield && town.roll() < shield.block) {
+  // A mastered warrior's shield turns the first blow of every fight (`masteries.ts`).
+  if (!slam && shield && (turnsFirstBlow(town, prey) || town.roll() < shield.block)) {
     town.blows.push({
       serial: town.nextBlow++,
       from: { ...beast.position },
@@ -450,6 +460,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   const kind = area?.kind ?? base!.kind,
     stagger = area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger;
   const ranged = visual === 'bow' || visual === 'staff';
+  // A mastered mage's bolt chills what it strikes (`masteries.ts`).
+  const frost = visual === 'staff' && mastered(this, p, 'mage');
   const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);
@@ -462,7 +474,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
     if (other.giant()) other.provokedBy = p.id;
-    if (stats && stagger > 0) reel(this, other, from, stagger);
+    if (stats && stagger > 0) reel(this, other, from, stagger, p);
+    if (frost) chill(this, other);
     this.blows.push({
       serial: this.nextBlow++,
       from: { ...(chained ? hopFrom : from) },
@@ -489,7 +502,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if ((foe.giant() || foe.animal !== null) && !foe.angry) foe.ready = this.time + 0.15;
   if (!foe.raider) foe.angry = true;
   if (foe.giant() || foe.animal !== null) foe.provokedBy = p.id;
-  if (stats && stagger > 0) reel(this, foe, from, stagger);
+  if (stats && stagger > 0) reel(this, foe, from, stagger, p);
+  if (frost) chill(this, foe);
   this.blows.push({
     serial: this.nextBlow++,
     from: { ...from },
@@ -509,12 +523,14 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (crit) this.emit(CombatCue.Crit, impact, { person: p.id, creature: foe.id, amount: lround(f(blow * 10)) });
 }
 /** A tree child's club: what it strikes and survives reels, its next bite put off, and is knocked back. */
-function reel(town: CombatTown, m: Monster, from: Point, stagger: number): void {
+function reel(town: CombatTown, m: Monster, from: Point, stagger: number, by: Person): void {
   if (m.health <= 0) return;
-  m.ready = Math.max(m.ready, town.time + stagger);
+  // A mastered breaker's blow keeps it reeling longer and knocks it farther (`masteries.ts`).
+  const crush = mastered(town, by, 'breaker');
+  m.ready = Math.max(m.ready, town.time + stagger * (crush ? masteryRules.stun : 1));
   if (m.rank === MonsterRank.Den) return;
   const heavy = m.giant() || m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Brute;
-  pushAway(town, m, from, sproutCombatRules.clubPush * (heavy ? 0.5 : 1));
+  pushAway(town, m, from, sproutCombatRules.clubPush * (heavy ? 0.5 : 1) * (crush ? masteryRules.push : 1));
 }
 /** Range to a visible enemy that can be struck from here. */
 function rangeToFoe(town: CombatTown, p: Person, m: Monster, reach: number): number {
@@ -762,22 +778,30 @@ export function wreck(this: CombatTown, beast: Monster, dt: number): void {
     if (Math.abs(f(beast.position.x - item.center.x)) > bound || Math.abs(f(beast.position.y - item.center.y)) > bound) continue;
     const footprint = item.footprint();
     if (!withinWallReach(footprint, beast.position)) continue;
-    const wall = footprint.closestPoint(beast.position);
     if (beast.raider && !raidableBuilding(this, item)) continue;
-    this.engage(item);
+    // A wall is torn down only where it stands across a raider's way (`wall-breach.ts`).
+    if (item.kind === Structure.Wall) continue;
+    strikeBuilding(this, beast, item, breed);
+    return;
+  }
+}
+/** A monster's blow on a building it stands against: the site loses progress, a standing building health. */
+export function strikeBuilding(town: TownState & Pick<CombatTown, 'engage' | 'raze' | 'notify'>, beast: Monster, item: Building, breed = lairBreed(town.world, beast)): void {
+    const footprint = item.footprint(), wall = footprint.closestPoint(beast.position);
+    town.engage(item);
     const blow = f(breed.bite * beast.strength * 0.25 * (beast.raider ? siegeRaids.wallBite : 1) *
-      (boon(this, Boon.Bulwark) ? boonRules.bulwarkBuildingDamage : 1));
-    beast.ready = this.time + breed.pause;
-    beast.swingAt = this.time;
+      (boon(town, Boon.Bulwark) ? boonRules.bulwarkBuildingDamage : 1) * (item.kind === Structure.Wall ? wallRules.frailty : 1));
+    beast.ready = town.time + breed.pause;
+    beast.swingAt = town.time;
     beast.swingHeading = sub(wall, beast.position);
-    this.blows.push({
-      serial: this.nextBlow++,
+    town.blows.push({
+      serial: town.nextBlow++,
       from: { ...beast.position },
       to: wall,
       damage: Math.max(1, lround(f(blow * 100))),
       onPerson: true,
       ranged: false,
-      at: this.time,
+      at: town.time,
       person: -1,
       strike: StrikeKind.Single,
       primary: true,
@@ -785,16 +809,15 @@ export function wreck(this: CombatTown, beast: Monster, dt: number): void {
     if (!item.built()) {
       item.progress = f(item.progress - blow);
       if (item.progress <= 0) {
-        this.notify('Monsters wrecked the ' + structureSpec(item.kind).name + ' site');
-        this.raze(item.id);
+        town.notify('Monsters wrecked the ' + structureSpec(item.kind).name + ' site');
+        town.raze(item.id);
       }
       return;
     }
     item.health = f(item.health - blow);
     if (item.health <= 0) {
-      this.notify('Monsters destroyed the ' + structureSpec(item.kind).name);
-      this.raze(item.id);
+      // A tile of wall torn down is seen where it falls; a long wall would fill the feed.
+      if (item.kind !== Structure.Wall) town.notify('Monsters destroyed the ' + structureSpec(item.kind).name);
+      town.raze(item.id);
     }
-    return;
-  }
 }

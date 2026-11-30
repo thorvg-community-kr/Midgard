@@ -9,6 +9,8 @@ import { footBlockedBy, footSegmentBlockedBy, footBounds } from './person-collis
 import { PairMinHeap } from './priority-queue';
 const pavedCost = f32(.3), roadCost = f32(.4), forestCost = f32(1.4), rockCost = f32(1.8), searchLimit = 60000;
 const roadReach = f32(.75);
+/** What crossing a wall tile costs a search, in tiles of open ground (`WalkGrid.tolls`). */
+export const wallToll = 14;
 // Hazard costs make ordinary residents prefer a safe detour. Protected feet treat the same cells as open ground.
 const lavaCost = 96, driftCost = 32;
 type Footing = { lavaProof: boolean; snowGrip: number } | null;
@@ -134,6 +136,18 @@ export class WalkGrid {
     fence: Uint8Array | null = null;
     /** The same land without the fence, where the creatures of the thought walk; kept by `rebuild` while a fence stands. */
     open: WalkGrid | null = null;
+    /**
+     * The tiles of standing walls, 1 each, on the ground of the creatures of the thought (the `walls` experiment): a
+     * search goes round a wall where a way round costs less than `wallToll` tiles and through it otherwise, and a walk
+     * (`clear`) never steps into one, so a raider stands at it and tears it down. Null where no wall stands.
+     */
+    tolls: Uint8Array | null = null;
+    /** The walls the open twin is given at its next rebuild (`tolls`), and the footprints it is given in their stead: walls
+     * stand in the way of Odin's side as any building does, while the creatures go round them or tear them down. */
+    openTolls: Uint8Array | null = null;
+    openObstacles: readonly Footprint[] | null = null;
+    private tollsKey = '';
+    private tollsLaid: Uint8Array | null = null;
     private reachable = new Map<number, boolean>();
     private reachableShape = -1;
     /** True when a route leads from `from` to `to`; asked again for the same two tiles, the answer is remembered. */
@@ -466,11 +480,28 @@ export class WalkGrid {
     rebuild(map: WorldMap, roads: RoadNetwork, buildings: readonly Footprint[] = []): void {
         // Fenced ground keeps its open twin in step: every change of the land is read by both.
         const fence = this.fence;
-        if (fence) (this.open ??= new WalkGrid()).rebuild(map, roads, buildings);
-        else this.open = null;
+        if (fence) {
+            this.open ??= new WalkGrid();
+            this.open.tolls = this.openTolls;
+            this.open.rebuild(map, roads, this.openObstacles ?? buildings);
+        } else this.open = null;
+        let tollsKey = '';
+        if (this.tolls) for (let i = 0; i < this.tolls.length; ++i) if (this.tolls[i]) tollsKey += i + ',';
+        const tollsChanged = tollsKey !== this.tollsKey, tollsBefore = this.tollsLaid;
+        this.tollsKey = tollsKey;
+        this.tollsLaid = this.tolls?.slice() ?? null;
         const sameShape = this.columns === map.width() && this.rows === map.height(), sameWalls = sameShape && this.obstacles.length === buildings.length && this.obstacles.every((f, i) => equal(f.center, buildings[i].center) && f.half === buildings[i].half && f.angle === buildings[i].angle);
         const ground = this.unchanged(map, roads, sameWalls);
-        if (ground === 'same' || (ground === 'tiles' && this.patchTiles(map))) return;
+        if (!tollsChanged && (ground === 'same' || (ground === 'tiles' && this.patchTiles(map)))) return;
+        // A wall tile raised or torn down only changes what crossing that tile costs: no ground opens or closes.
+        if (tollsChanged && ground === 'same' && this.costs.length === map.tiles.length) {
+            for (let i = 0; i < this.costs.length; ++i) {
+                const was = !!tollsBefore?.[i], now = !!this.tolls?.[i];
+                if (was !== now && this.costs[i] > 0) this.costs[i] = f32(this.costs[i] + (now ? wallToll : -wallToll));
+            }
+            this.reachable.clear();
+            return;
+        }
         ++this.shape;
         if (!sameWalls) this.obstacles = buildings.map(b => new Footprint({ ...b.center }, b.half, b.angle));
         this.columns = map.width();
@@ -513,6 +544,7 @@ export class WalkGrid {
                     if (footBlockedBy(point(f32(x + f32(.5)), f32(y + f32(.5))), f))
                         this.costs[f32(f32(y * this.columns) + x)] = 0;
         }
+        if (this.tolls) for (let i = 0; i < this.costs.length; ++i) if (this.tolls[i] && this.costs[i] > 0) this.costs[i] = f32(this.costs[i] + wallToll);
         if (!sameWalls) {
             this.fileWalls();
             this.nearObstacle = new Uint8Array(this.costs.length);
@@ -618,6 +650,7 @@ export class WalkGrid {
         } return nearest; }
     clear(a: Point, b: Point, limit: number, checkTerrainCorners = false, boots: Footing = null): boolean {
         if (this.blockedBy(a, b)) return false;
+        if (this.tolls && this.tollAlong(a, b) >= 0) return false;
         const steps = Math.max(1, Math.trunc(f32(distance(a, b) / f32(.25))));
         for (let i = 0; i <= steps; ++i) {
             const p = lerp(a, b, f32(i / steps)), x = Math.floor(p.x), y = Math.floor(p.y);
@@ -626,6 +659,28 @@ export class WalkGrid {
             if (cost <= 0 || cost > f32(limit + f32(1e-4))) return false;
         }
         return !checkTerrainCorners || this.crossesOnlyWalkableTiles(a, b, limit, boots);
+    }
+    /**
+     * The first wall tile (`tolls`) a straight walk from `a` to `b` steps into, as a cell, or -1; the tile `a` stands on
+     * does not count, so one caught on a wall as it rose can step off it.
+     */
+    tollAlong(a: Point, b: Point): number {
+        const tolls = this.tolls;
+        if (!tolls) return -1;
+        let x = Math.floor(a.x), y = Math.floor(a.y);
+        const endX = Math.floor(b.x), endY = Math.floor(b.y), dx = b.x - a.x, dy = b.y - a.y, stepX = Math.sign(dx), stepY = Math.sign(dy);
+        const at = (cx: number, cy: number) => (cx >= 0 && cy >= 0 && cx < this.columns && cy < this.rows ? cy * this.columns + cx : -1);
+        for (let guard = 0; (x !== endX || y !== endY) && guard < 4096; ++guard) {
+            const crossX = x === endX ? Infinity : ((stepX > 0 ? x + 1 : x) - a.x) / dx;
+            const crossY = y === endY ? Infinity : ((stepY > 0 ? y + 1 : y) - a.y) / dy;
+            // Through a corner both tiles beside it are touched: a wall's corner is not a gap.
+            if (crossX === crossY) for (const cell of [at(x + stepX, y), at(x, y + stepY)]) if (cell >= 0 && tolls[cell]) return cell;
+            if (crossX <= crossY) x += stepX;
+            if (crossY <= crossX) y += stepY;
+            const cell = at(x, y);
+            if (cell >= 0 && tolls[cell]) return cell;
+        }
+        return -1;
     }
     /** Quarter-tile cost samples can miss a sliver of impassable ground on a resident's route. */
     private crossesOnlyWalkableTiles(a: Point, b: Point, limit: number, boots: Footing): boolean {

@@ -50,7 +50,8 @@ describe('new buildings', () => {
     expect(Structure.ChickenCoop).toBe(40);
     expect(Structure.Cowshed).toBe(41);
     expect(Structure.Campfire).toBe(42);
-    expect(Structure.Count).toBe(43);
+    expect(Structure.Wall).toBe(43);
+    expect(Structure.Count).toBe(44);
     expect(added.map((kind) => structureSpec(kind).name)).toEqual(['Watchtower', 'Training yard', 'Runestone']);
     expect(added.map((kind) => structureSpec(kind).jobs)).toEqual([0, 0, 0]);
     expect(structureSpec(Structure.Runestone).cost.stone).toBeGreaterThan(structureSpec(Structure.Runestone).cost.wood);
@@ -70,7 +71,8 @@ describe('new buildings', () => {
     expect(toolStructure(Tool.Cowshed)).toBe(Structure.Cowshed);
     expect(Tool.Cowshed + 1).toBe(Tool.Campfire);
     expect(toolStructure(Tool.Campfire)).toBe(Structure.Campfire);
-    expect(Tool.Campfire + 1).toBe(Tool.Count);
+    expect(Tool.Campfire + 1).toBe(Tool.Wall);
+    expect(Tool.Wall + 1).toBe(Tool.Count);
     for (const [key, id] of [
       ['Watchtower', 'watchtower'],
       ['TrainingYard', 'training-yard'],

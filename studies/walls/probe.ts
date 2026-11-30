@@ -1,0 +1,10 @@
+import { newOdinTown } from '../../packages/engine/src/odin-player';
+import { setExperiments } from '../../packages/engine/src/experiments';
+import { Structure } from '../../packages/engine/src/building-catalog';
+import { tileCentre, planWall } from '../../packages/engine/src/wall-stroke';
+import { neckWall } from './neck-wall';
+setExperiments({ walls: true });
+const town = newOdinTown(Number(process.argv[2] ?? 5)), plan = neckWall(town);
+town.told.push('perk:set:defence');
+for (const t of plan.tiles) console.log(t.x, t.y, town.canPlace(Structure.Wall, tileCentre(t), 0).reason || 'ok');
+console.log(planWall(town, plan.tiles.map(tileCentre)).tiles.length);
