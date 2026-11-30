@@ -6,7 +6,7 @@ import type { Building } from './town-models';
 import { raidableBuilding } from './gate-progression';
 import { add, distance, lerp, point, rotated, scale, sub, type Point } from './geometry';
 import { f32 as f, hash01 } from './numeric';
-import { isOdin } from './odin-identity';
+import { isOdin, odinOf } from './odin-identity';
 import { frontOf, monsterSize } from './monster-size';
 import { bounded, playArea } from './play-area';
 
@@ -224,6 +224,19 @@ export function aimGroup(town: TownState, beasts: readonly Monster[], from: Poin
   const pick = options[Math.floor(hash01(town.world.seed(), group, beasts[0].lair, 0x2a1d) * Math.min(raidAimRules.spread, options.length))];
   for (const beast of beasts) aims.set(beast, pick.aim);
 }
+/** An elite group goes for Odin himself (`elite-groups.ts`). */
+export function huntOdin(town: TownState, beasts: readonly Monster[]): void {
+  const odin = odinOf(town);
+  if (!odin || odin.health <= 0) return;
+  for (const beast of beasts) {
+    aims.set(beast, { person: odin.id });
+    odinBound.add(beast);
+  }
+}
+/** The members of elite groups: not saved, so after a load they are raiders like any other. */
+const odinBound = new WeakSet<Monster>();
+/** An elite going for Odin turns only on whoever comes within its own bite on the way, as one bound for a building. */
+export const boundForOdin = (beast: Monster): boolean => odinBound.has(beast);
 /** What a raider goes for now: one of Odin's people by id, a building by id, or nothing yet. */
 export const raidAim = (beast: Monster): Readonly<Aim> | undefined => aims.get(beast);
 /**

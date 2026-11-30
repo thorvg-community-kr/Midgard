@@ -8,12 +8,13 @@ import type { Building } from './town-models';
 import type { CampEconomy } from './camp-economy';
 import { point, add, sub, scale, distance, rotated, type Point } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
-import { lairBreed, monsterBite, placeFlow, type Breed } from './town-monsters';
+import { lairBreed, monsterBite, placeFlow, type Breed, type CombatTown } from './town-monsters';
+import { eliteSlot, sendElite } from './elite-groups';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
-import { buildingBound, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
+import { boundForOdin, buildingBound, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront, meleeTarget } from './monster-engagement';
 import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
@@ -87,6 +88,9 @@ function sendStream(town: EncounterTown): void {
   }
   const places = streamPlaces(town);
   if (!places.length) return;
+  // An elite group that is due goes first, through the ways in by turn.
+  const elite = eliteSlot(gameMinutes(town));
+  if (elite >= 0) sendElite(town as unknown as CombatTown, places[elite % places.length]);
   const quiet = tooQuiet(town);
   let due = nextGroup.get(town);
   if (!due) nextGroup.set(town, (due = new Map()));
@@ -193,8 +197,9 @@ export function stir(this: EncounterTown, dt: number): void {
     const breed = lairBreed(this.world, beast), pace = rankPace(beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
-    // One bound for a building turns only on whoever comes within its bite, so it reaches the wall and tears at it.
-    const scent = beast.raider && !buildingBound(beast) ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
+    // One bound for a building turns only on whoever comes within its bite, so it reaches the wall and tears at it; so
+    // does an elite bound for Odin, so it reaches him.
+    const scent = beast.raider && !buildingBound(beast) && !boundForOdin(beast) ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
     const prey = (p: Person): boolean =>
       !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p)) &&
       (!beast.giant() || (p.id === beast.provokedBy && distance(p.position, beast.home) <= 7)) &&

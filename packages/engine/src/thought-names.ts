@@ -1,5 +1,6 @@
 // What the player reads for the creatures of Ymir's thought and for the place where the thought itself lingers.
 import { MonsterRank } from './combat-events';
+import { isChampion } from './monster-ranks';
 import { placeOrder, type PlaceMap } from './place-order';
 import type { Monster } from './person';
 import type { TownState } from './town-state';
@@ -18,6 +19,8 @@ export function thoughtName(sites: readonly Dungeon[], beast: Monster): string {
   if (beast.giant()) return 'Giant';
   if (beast.rank === MonsterRank.Guardian) return 'Fragment of Ymir';
   if (beast.rank === MonsterRank.Den) return 'Nest';
+  // The champion of an elite group (`elite-groups.ts`), whatever kind it is of.
+  if (isChampion(beast)) return 'Champion of the thought';
   // The one of the family that fights from range, whatever place it comes from.
   if (beast.rank === MonsterRank.Spitter) return 'Rime spitter';
   switch (sites[beast.lair]?.kind) {

@@ -3,6 +3,7 @@ import type { Monster, Person } from './person';
 import { distance } from './geometry';
 import { f32 as f } from './numeric';
 import { armorProtection, combatItem } from './equipment';
+import { siegeRaids } from './raid-progression';
 const shotWeapon = (p: Person): boolean => combatItem(p)?.visual === 'bow' || combatItem(p)?.visual === 'staff';
 
 export const rankRules = {
@@ -57,6 +58,13 @@ const worth: Record<MonsterRank, number> = {
   [MonsterRank.Spitter]: 0.35,
   [MonsterRank.Den]: 2.5,
 };
+/** A champion of an elite group (`elite-groups.ts`): a brute of the stream with the champion's level. The level is
+ * saved with every monster, so a champion is still one after a load; stream raiders are otherwise level one. */
+export const championLevel = 2;
+export const isChampion = (beast: Monster): boolean =>
+  beast.raider && beast.rank === MonsterRank.Brute && beast.level === championLevel;
+/** Told when a champion falls. */
+export const championFallsNotice = 'A champion has fallen. Odin grows stronger.';
 export const rankWorth = (beast: Monster): number => worth[beast.rank] ?? 1;
 
 const monsterBalance = { health: 1.3, attack: 0.8 };
@@ -89,9 +97,9 @@ export function hardenRaider(beast: Monster): void {
   beast.strength = f(beast.strength * 0.5);
 }
 
-/** The extra blows a raider withstands do not increase its share of the wave's gold and experience. */
-export function raidRewardHealth(beast: Monster): number {
-  const muster = Math.max(0, beast.vigor - raidEndurance(beast));
+/** The extra blows a raider withstands do not increase its share of the wave's gold and experience, nor does `hardness`. */
+export function raidRewardHealth(beast: Monster, hardness = 1): number {
+  const muster = Math.max(0, beast.vigor / hardness - raidEndurance(beast));
   return f(muster / healthScale(beast, muster));
 }
 
@@ -119,7 +127,9 @@ export function rankMonster(beast: Monster, rank: MonsterRank, scale = true): Mo
   return beast;
 }
 export const rankPace = (beast: Monster): number =>
-  beast.rank === MonsterRank.Brute
+  isChampion(beast)
+    ? siegeRaids.championPace
+    : beast.rank === MonsterRank.Brute
     ? rankRules.brutePace
     : beast.rank === MonsterRank.Stalker
       ? rankRules.stalkerPace

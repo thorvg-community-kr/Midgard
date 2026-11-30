@@ -17,4 +17,10 @@ export const defencePhrases: Phrases = {
   'Defend the World Tree': '세계수를 지키세요',
   'Hold off all that comes for as long as you can.': '몰려오는 적을 최대한 오래 막아 내세요.',
   'No group can set out yet.': '아직 보낼 무리가 없습니다.',
+  // The elite groups: told when a champion falls.
+  'A champion has fallen. Odin grows stronger.': '우두머리가 쓰러졌습니다. 오딘이 더 강해집니다.',
+  // The best run kept in this browser.
+  'New best': '새 최고 기록',
+  'Best {0} · {1} felled': '최고 기록 {0} · 쓰러뜨린 적 {1}',
+  'Best {0}': '최고 {0}',
 };

@@ -15,16 +15,16 @@ import { f32 as f, hash01, lround } from './numeric';
 import { animalSpec, huntsWildlife } from './wildlife';
 import { withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
-import { aimGroup, planRaiderApproach } from './monster-navigation';
+import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { bounded } from './play-area';
-import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
+import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
-import { raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
+import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
 import { isOdin, odinOf } from './odin-identity';
@@ -158,23 +158,25 @@ export function sendPack(this: CombatTown, gate: number, gap = groupGap(this.day
  * Raiders of the stream's make, of these ranks: a group as `sendPack` sends it. In a game the player is in they come
  * out of the land beyond one of the play area's entries (`streamMuster`), and walk all the land (`town.afield`).
  */
-export function sendRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[]): Monster[] {
+export function sendRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[], forOdin = false): Monster[] {
   const was = town.afield;
   town.afield = true;
   try {
-    return musterRanks(town, gate, ranks);
+    return musterRanks(town, gate, ranks, forOdin);
   } finally {
     town.afield = was;
   }
 }
-function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[]): Monster[] {
+function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[], forOdin: boolean): Monster[] {
   if (!besieged(town) && !town.placed.some(b => raidableBuilding(town, b))) return [];
   // The group gathers behind its mouth, farther out, so that none of it stands nearer the play area than the mouth.
   const spread = 0.48 * Math.sqrt(Math.max(0, ranks.length - 1)),
     muster = streamMuster(town, gate, town.raidCount, spread), mouth = town.grid.nearestWalkable(muster.at),
     behind = muster.back && add(mouth, scale(muster.back, spread)),
     entrance = behind && town.grid.walkable(behind) && town.grid.clear(mouth, behind, Infinity, true) ? behind : mouth,
-    bite = muster.lair === gate ? 1 : kindBite(town.world, muster.lair);
+    bite = muster.lair === gate ? 1 : kindBite(town.world, muster.lair),
+    // Later is harder: health and bite by the minutes held (`hardness`), never more raiders.
+    hard = town.combatField ? 1 : hardness(gameMinutes(town));
   const group = ranks.map((rank, i) => {
     const slot = add(entrance, rotated(point(0.48 * Math.sqrt(i), 0), i * 2.39996)),
       at = town.grid.walkable(slot) && town.grid.clear(entrance, slot, Infinity, true) ? slot : entrance;
@@ -188,11 +190,17 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     // (`playAreaRules.sight`), it is seen rising there in the family's look, never popping into view.
     if (bounded(town)) beast.bornAt = town.time;
     rankMonster(beast, rank);
+    if (hard !== 1) {
+      beast.health = f(beast.health * hard);
+      beast.vigor = f(beast.vigor * hard);
+      beast.strength = f(beast.strength * hard);
+    }
     town.beasts.push(beast);
     return beast;
   });
   // Choose the group's destination before making any paths. Building-bound raiders share its approach.
-  aimGroup(town, group, entrance, town.raidCount);
+  if (forOdin) huntOdin(town, group);
+  else aimGroup(town, group, entrance, town.raidCount);
   const routes = new Map<number, Point[]>();
   for (const beast of group) planRaiderApproach(town, beast, routes);
   return group;
@@ -318,7 +326,9 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (foe.rank === MonsterRank.Brute || foe.giant()) remains.hides = 1;
   if (this.realmGate >= 0 && inArea(this.realmArea, foe.home)) this.realmLoot.add(remains);
   else if (!remains.empty()) this.store(remains, this.settlementOf(by));
-  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe) * 1.33)) :
+  // A raider hardened by the minutes held (`hardness`) teaches no more than it did unhardened, so the levels keep
+  // their pace while the horde grows tougher.
+  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardness(gameMinutes(this))) * 1.33)) :
     lround(f(lairBreed(this.world, foe).health * weight));
   // Nightly raids keep training the army between dungeon tiers. Opening scouts always teach the base amount.
   const lesson = foe.raider && foe.level > 1 ? foe.level + sealProgress(this).sealed * dungeonLevelsPerTier : foe.level;
@@ -355,6 +365,14 @@ export function tallyKill(this: TownState, foe: Monster): void {
   if (foe.animal === null) ++this.chronicle.monstersSlain;
   if (foe.rank === MonsterRank.Guardian && foe.brood === foe.id) ++this.chronicle.guardiansSlain;
   this.emit(CombatCue.Kill, foe.position, { person: killer?.id ?? -1, creature: foe.id });
+  // A champion felled, whoever felled it, gives Odin a level (`elite-groups.ts`).
+  if (foe.animal === null && isChampion(foe)) {
+    const odin = odinOf(this);
+    if (odin && odin.health > 0 && odin.downedAt < 0) {
+      rewardExperience.call(this, odin, odin.experienceToNextLevel());
+      this.notify(championFallsNotice);
+    }
+  }
   if (foe.rank === MonsterRank.Den)
     this.emit(CombatCue.DenDestroyed, foe.position, { person: killer?.id ?? -1, creature: foe.id });
 }

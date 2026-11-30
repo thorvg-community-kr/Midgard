@@ -1,4 +1,5 @@
 import type { Paint, Scene } from '@thorvg/webcanvas';
+import type { RunBeaten } from './best-run';
 import { Town } from '../../../../packages/engine/src/town';
 import { Camera, point, type Outline, type Point } from '../../../../packages/engine/src/geometry';
 import { Resources } from '../../../../packages/engine/src/building-catalog';
@@ -166,6 +167,8 @@ export class GameAppState {
   runRequest: '' | 'again' | 'title' = '';
   /** When the sheet that ends a run first saw Odin fallen, on the interface clock; -1 while he stands. */
   fallenAt = -1;
+  /** What the run that has ended beat of the best kept in this browser (`best-run.ts`), set as the sheet first rises. */
+  runBeaten: RunBeaten | null = null;
   /** Build-menu unlocks: the town last read, tools already announced, tools marked new, new tools on the open page. */
   unlockTown: Town | null = null;
   unlockKnown = new Set<Tool>();

@@ -8,6 +8,7 @@ import { treeBornGame } from '../../../../packages/engine/src/sprouts';
 import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 import { edgedText } from './odin-arc';
 import { topBarLayout } from './mobile-layout';
+import { bestRun } from './best-run';
 import type { GameHudApp } from './game-hud-contract';
 
 /** Seconds the run has held, by the game's saved clock. */
@@ -26,7 +27,7 @@ export const felled = (town: TownState): number => town.chronicle.monstersSlain;
 export const tallyShown = (town: GameHudApp['town']): boolean =>
   treeBornGame(town) && !town.combatField && !town.isTitleAutoplay() && sagaState(town) !== Saga.Fallen;
 /** The room the tally takes under the top bar, for what must keep clear of it (a guide card over Odin's head). */
-export const tallyRoom = 18;
+export const tallyRoom = 32;
 /**
  * The felled count is the score, so its rising is felt: the line swells a little as the count climbs (once a beat,
  * however many fall in it) and more, in the accent ink, each time it passes a hundred. With reduced motion only the
@@ -72,5 +73,12 @@ export function runTally(app: GameHudApp, width: number): void {
     // It swells about its own middle, so nothing beside it moves.
     words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
   edgedText(c, words, `Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
+  // The best kept in this browser, small under it; once this run has held longer, "New best" in the accent ink.
+  const best = bestRun();
+  if (best) {
+    const beyond = heldSeconds(town) > best.held,
+      under = new Rect(words.x, clock.y + clock.h + 21, wide, 13);
+    edgedText(c, under, beyond ? 'New best' : `Best ${heldWords(best.held)}`, 11, beyond, Align.Center, beyond ? app.theme.inkAccent : undefined);
+  }
   if (grow > 0 || inked) c.requestAnimationFrame();
 }

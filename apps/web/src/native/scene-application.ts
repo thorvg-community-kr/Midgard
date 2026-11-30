@@ -1,5 +1,6 @@
 // Translated from src/game/scene_application.cpp in the pinned native reference.
-import { tallyRoom } from './run-tally';
+import { heldWords, tallyRoom } from './run-tally';
+import { bestRun } from './best-run';
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
 import { locale, locales, setLocale, storeLocale, type Locale } from '../../../../packages/localization/src/index';
@@ -363,6 +364,14 @@ export class SceneApplication implements Application {
         toolsLeft = Math.max(14, Math.min(titleCenter - toolWidth / 2, width - toolWidth - 14));
       menu('combat-simulator', new Rect(toolsLeft, toolsTop, toolWidth, touchTarget), 'Combat Simulator',
         () => this.command('edit.combat'), { secondary: true });
+      // The best run kept in this browser (`best-run.ts`), under the tools; beside the menu in a short landscape view.
+      const best = bestRun();
+      if (best) {
+        const bestW = Math.min(320, width - 28), bestX = low ? width * 0.75 : titleCenter;
+        this.overlay.text(
+          new Rect(f(Math.max(14, Math.min(bestX - bestW / 2, width - bestW - 14))), f(low ? height - 26 : toolsTop + touchTarget + 10), bestW, 18),
+          `Best ${heldWords(best.held)} · ${best.felled} felled`, theme.text, 13, false, Align.Center);
+      }
       if (hoveredItem !== this.hoveredTitleItem) {
         if (hoveredItem && this.intro === 'None' && this.titleSound)
           this.titleSound.play(new Sound(Cue.Click, f(0.35), 0));
@@ -1208,6 +1217,12 @@ export class SceneApplication implements Application {
       stepper('growth', 'Growth per hour', invasionSteps.growth, dials.growth, perHour(dials.growth), (growth) => changed({ growth })),
       stepper('thicken', 'Thickens by', invasionSteps.thicken, dials.thicken, `+${dials.thicken} each minute`, (thicken) => changed({ thicken })),
       stepper('pace', 'More often per hour', invasionSteps.pace, dials.pace, perHour(dials.pace), (pace) => changed({ pace })),
+      stepper('harden', 'Hardens by', invasionSteps.harden, dials.harden, `+${Math.round(dials.harden * 100)}% each minute`,
+        (harden) => changed({ harden })),
+      (row) => {
+        this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Elite groups', theme.text, 13);
+        pair(row, 'elites/', ['On', 'Off'], (index) => (index === 0) === dials.elites, (index) => changed({ elites: index === 0 }));
+      },
       (row) => {
         this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Mix', theme.text, 13);
         pair(row, 'mix/', ['Brutes', 'Spitters'], (index) => (index === 0 ? dials.brutes : dials.ranged),
