@@ -5,7 +5,7 @@
 // game itself, where the boss fell: the world's clock slows, the horde left on the field crumbles to remains that are
 // drawn into Odin, the sea turns from the giant's blood to blue from the shore out and the sky clears, the browned land
 // comes to life band by band, the view draws back toward the bay and the World Tree while every tree child walks down
-// to the shore and stands in a row beside Odin, and plain words come: "The age of men has begun", then the run's sheet.
+// to the shore and stands in a row beside Odin, and plain words come: "The age of humans has begun", then the run's sheet.
 // Everything is timed on the interface clock; Esc or a press goes straight to the sheet, and reduced motion cuts to it.
 import { Align, EventType, Rect, tag } from '../../../../packages/native-ui/src';
 import { Moment } from '../../../../packages/native-audio/src/music-director';
@@ -245,11 +245,11 @@ export function endingHud(app: GameAppState, width: number, height: number): voi
     if (shown > 0) {
       // On a strip of the interface's paper, as its notices are, so it reads over sea, sky or branch.
       const size = Math.min(26, Math.max(17, width / 22)),
-        w = Math.min(width - 32, c.textWidth('The age of men has begun', size, true) + 56),
+        w = Math.min(width - 32, c.textWidth('The age of humans has begun', size, true) + 56),
         strip = new Rect(Math.round((width - w) / 2), Math.round(height * 0.14), Math.round(w), Math.round(size * 2.1));
       c.layer(screen, () => {
         tag(c, strip, { cut: 6, lip: 3 });
-        c.text(strip, 'The age of men has begun', app.theme.ink, size, true, Align.Center);
+        c.text(strip, 'The age of humans has begun', app.theme.ink, size, true, Align.Center);
       }, Math.round(255 * shown));
     }
     c.requestAnimationFrame();
@@ -258,7 +258,7 @@ export function endingHud(app: GameAppState, width: number, height: number): voi
   // The same lines as the run's own sheet: the day with the rounds on, the time held, the enemies felled, the best.
   const lines = runLines(ending.held, felled(app.town), app.endingRound ?? 0, ending.beaten);
   runEndSheet(c, width, height, app.touchMode, app.theme.reducedMotion ? 1e9 : at - endingRules.sheet + 0.6,
-    'The age of men has begun', app.theme.accent, lines, () => { app.runRequest = 'again'; }, () => { app.runRequest = 'title'; },
+    'The age of humans has begun', app.theme.accent, lines, () => { app.runRequest = 'again'; }, () => { app.runRequest = 'title'; },
     width > height && height < 500);
 }
 
