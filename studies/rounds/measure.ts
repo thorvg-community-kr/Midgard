@@ -3,6 +3,7 @@
 //   none   rounds (day and night), nobody placed; the player as he is
 //   place  rounds; each day the player places every fighting kind and half the workers in a line at the field's neck
 //          toward the way in, and stands there himself at night
+// The player walks Odin out of a boss's slam mark, as `studies/boss/run.ts` does, unless `--no-dodge`.
 // `node studies/rounds/run.mjs measure [seed ...] [--minutes=N] [--modes=flow,none,place] [--breather=S] [--span=S]`
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
@@ -19,6 +20,8 @@ import { placeUnit } from '../../packages/engine/src/night-roles';
 import { shoots } from '../../packages/engine/src/town-monsters';
 import { enemyAfield } from '../../packages/engine/src/town-encounters';
 import { TownState } from '../../packages/engine/src/town-state';
+import { CombatCue } from '../../packages/engine/src/combat-events';
+import { walkOdin } from '../../packages/engine/src/odin-player';
 import { commands, startPlay } from '../play/player';
 
 const args = process.argv.slice(2),
@@ -30,6 +33,8 @@ const args = process.argv.slice(2),
 if (flag('breather')) setInvasionDials({ roundBreather: Number(flag('breather')) });
 if (flag('span')) setInvasionDials({ roundSpan: Number(flag('span')) });
 if (flag('growth')) setInvasionDials({ roundGrowth: Number(flag('growth')) });
+// `--dials=harden:0.15,size:1.2` sets any of the invasion's dials.
+for (const kv of (flag('dials') ?? '').split(',').filter(Boolean)) setInvasionDials({ [kv.split(':')[0]]: Number(kv.split(':')[1]) });
 
 interface Round { n: number; at: number; size: number; took: number; lost: number; odinLow: number }
 function playSeed(seed: number, mode: string) {
@@ -72,6 +77,7 @@ function playSeed(seed: number, mode: string) {
     play = startPlay(town, app, false, { formAt }),
     begun = town.time;
   const rounds: Round[] = [], felledAt: number[] = [], levelAt: number[] = [], kidsAt: number[] = [], levelTimes: number[] = [];
+  let seenEvent = -1n;
   let placedFor = -1, phase = '', cur: Round | null = null, lost0 = 0, level = odin.level, fell = -1, afield = 0, samples = 0, breatherAfield = 0, breatherSamples = 0;
   const steps = Math.round((minutes * 60) / dt);
   for (let t = 1; t <= steps; ++t) {
@@ -79,6 +85,17 @@ function playSeed(seed: number, mode: string) {
     app.dispatchWork();
     play.step(dt);
     const o = roundOutlook(town), now = town.time - begun;
+    for (const event of town.events) {
+      if (event.serial <= seenEvent) continue;
+      seenEvent = event.serial;
+      if (event.cue !== CombatCue.Telegraph || args.includes('--no-dodge') || distance(odin.position, event.position) > event.radius + 0.3) continue;
+      const from = town.creature(event.creature)?.position ?? event.position,
+        away = Math.atan2(odin.position.y - from.y, odin.position.x - from.x);
+      for (const turn of [0, 0.8, -0.8, 1.6, -1.6, Math.PI]) {
+        const goal = town.grid.nearestWalkable(point(event.position.x + Math.cos(away + turn) * (event.radius + 1.2), event.position.y + Math.sin(away + turn) * (event.radius + 1.2)));
+        if (distance(goal, event.position) > event.radius && walkOdin(town, goal)) break;
+      }
+    }
     if (odin.level !== level) { level = odin.level; levelTimes.push(now); }
     if (mode === 'place' && o?.phase === 'breather' && o.round !== placedFor && o.wait < 15) {
       placedFor = o.round;

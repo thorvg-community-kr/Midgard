@@ -11,6 +11,7 @@ import { beyond } from '../../packages/engine/src/gate-progression';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { perkOffer } from '../../packages/engine/src/odin-perks';
 import { encodeTown } from '../../packages/engine/src/save-game';
+import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { TownState } from '../../packages/engine/src/town-state';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -20,7 +21,10 @@ const at = (town: Town, minutes: number) => {
 /** Every experiment off but the ones named, as the suite's setup (`experiments-off.ts`) leaves them. */
 const only = (on: Record<string, boolean> = {}) =>
   setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), ...on });
-afterEach(() => only());
+afterEach(() => {
+  only();
+  resetInvasionDials();
+});
 
 describe('bosses', () => {
   it('sends one boss at minute five, a raider of the guardian rank that is still a boss after a load', () => {
@@ -34,6 +38,15 @@ describe('bosses', () => {
     const bosses = town.beasts.filter(isBoss);
     expect(bosses.map((m) => [m.rank, m.raider, m.vigor])).toEqual([[MonsterRank.Guardian, true, 150]]);
     expect(loadSavedTown(encodeTown(town)).beasts.filter(isBoss).length).toBe(1);
+  });
+  it('hardens a boss with the minutes as every raider, besides its own growth', () => {
+    only({ bosses: true });
+    setInvasionDials({ harden: 0.1, hardenFrom: 10 });
+    const town = newOdinTown(5);
+    at(town, 15);
+    expect(sendBoss(town, beyond)).toBe(true);
+    // The third boss: 150 grown by half twice, hardened by a tenth for each of five minutes.
+    expect(town.beasts.find(isBoss)!.vigor).toBeCloseTo(543.55, 1);
   });
   it('slams where Odin stood: inside the mark he is hurt and thrown back, a step out he is not', () => {
     only({ bosses: true });

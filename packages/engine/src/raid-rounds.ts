@@ -20,6 +20,7 @@ import { TownState } from './town-state';
 import { roundSkyRules, tellSky } from './round-sky';
 import { setBattle, takeBanked } from './battle-state';
 import { gainExperience } from './level-up';
+import { sagaWon } from './gate-seals';
 import type { Person } from './person';
 
 export const roundRules = {
@@ -132,6 +133,11 @@ function sendRoundGroup(town: CombatTown, gate: number, size: number): number {
 /** The stream in rounds, in place of the flow (`sendStream`): `gate` is the way in that is open. */
 export function stepRounds(town: CombatTown, gate: number): void {
   const state = stateOf(town);
+  // The campaign won (`campaign-steps.ts`): no day comes after Surtr's.
+  if (town.told.includes(sagaWon)) {
+    setBattle(town, false);
+    return;
+  }
   setBattle(town, state.phase === 'round');
   if (state.phase === 'breather' && town.time - state.clearedAt >= roundRules.payDelay) payBanked(town);
   // A new game opens in the last of the night before its first day.

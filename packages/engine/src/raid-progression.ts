@@ -7,6 +7,7 @@ import { treeBornGame } from './sprouts';
 import { Season } from './town-models';
 import { MonsterRank } from './combat-events';
 import { hash01 } from './numeric';
+import { experiment } from './experiments';
 
 export function campTier(kind: Structure): number {
   return kind === Structure.Castle ? 3 : kind === Structure.Keep ? 2 : kind === Structure.Palisade ? 1 : 0;
@@ -79,7 +80,10 @@ export const siegeRaids = {
   /** Before rank adjustments. A cave grunt has 2.6 health and deals 0.0112 per unarmoured bite. */
   health: 2,
   strength: 0.0625,
-  /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more. */
+  /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more, while the dial
+   * `might` is on (off by default: with the rounds a day is the flow over its span, so a settlement that grew strong
+   * brought ever larger days, levels and might again, and a day sixteen of a hundred thousand raiders that lasted half an
+   * hour ended every run of the campaign). */
   mightFree: 20,
   flowMight: 0.25,
   /** Raiders in one group at most. */
@@ -114,9 +118,10 @@ export const siegeRaids = {
   wallBite: 4,
   /** A run must end, and later is harder, without more raiders on the field (the cap holds the frame): from minute
    * `hardenFrom` every raider that sets out has its health and bite raised by `harden` for every minute past it,
-   * compounded (`hardness`). */
-  hardenFrom: 10,
-  harden: 0.1,
+   * compounded (`hardness`). Hard by default (the user, 2026-12-01: "I like it hard."): the scripted player falls
+   * between minutes 24 and 28; both are the player's dials. */
+  hardenFrom: 5,
+  harden: 0.2,
   /** Every `eliteEvery` minutes from minute `eliteFrom` an elite group sets out for Odin himself: a champion and
    * `eliteBrutes` brutes, one more for every elite group before it. It is seen coming, and the champion felled gives
    * Odin a level (`elite-groups.ts`). */
@@ -165,6 +170,10 @@ export interface InvasionDials {
   ranged: boolean;
   /** Raiders grow tougher and bite harder by this share for every minute past `hardenFrom` (`harden`). */
   harden: number;
+  /** The minute the hardening begins (`hardenFrom`), and with it the last stand. */
+  hardenFrom: number;
+  /** The flow grows with the settlement's might (`flowMight`). */
+  might: boolean;
   /** Elite groups with a champion set out every `eliteEvery` minutes. */
   elites: boolean;
   /** With the experiment `rounds` (`raid-rounds.ts`): seconds of the breather between two rounds, the seconds of the
@@ -172,6 +181,12 @@ export interface InvasionDials {
   roundBreather: number;
   roundSpan: number;
   roundGrowth: number;
+  /** With the experiment `steps` (`campaign-steps.ts`): how much tougher and harder-biting each step of the campaign
+   * is than the one before, compounded. */
+  stepHarden: number;
+  /** With the rounds on, the hardening's share a minute in place of `harden`: a day is fought over a minute and a
+   * half or more, so the stream's hardening ended the rounds by day ten to fourteen. */
+  roundHarden: number;
 }
 export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   stream: true,
@@ -184,10 +199,14 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   brutes: true,
   ranged: true,
   harden: siegeRaids.harden,
+  hardenFrom: siegeRaids.hardenFrom,
+  might: false,
   elites: true,
   roundBreather: 25,
   roundSpan: 75,
-  roundGrowth: 0,
+  roundGrowth: 0.05,
+  roundHarden: 0.1,
+  stepHarden: 0.75,
 });
 let dials: Readonly<InvasionDials> = invasionDefaults;
 export const invasionDials = (): Readonly<InvasionDials> => dials;
@@ -214,7 +233,7 @@ export function flowSwell(seed: number, place: number, minutes: number): number 
 export function flowRate(minutes: number, might: number, night: boolean, days: number): number {
   const hours = Math.max(0, minutes) / 60,
     base = siegeRaids.flowFirst + dials.thicken * Math.max(0, minutes) +
-      siegeRaids.flowMight * Math.max(0, might - siegeRaids.mightFree);
+      (dials.might ? siegeRaids.flowMight : 0) * Math.max(0, might - siegeRaids.mightFree);
   return base * (night ? siegeRaids.nightFlow : 1) * (winterOf(days) ? siegeRaids.winter : 1) * dials.size *
     (1 + dials.growth) ** hours * (1 + dials.pace) ** hours;
 }
@@ -246,7 +265,7 @@ export function groupRanks(size: number, minutes: number, roll: (i: number) => n
 }
 /** What a raider setting out `minutes` into the game has of health and bite against one of the first ten minutes. */
 export const hardness = (minutes: number): number =>
-  (1 + dials.harden) ** Math.max(0, minutes - siegeRaids.hardenFrom);
+  (1 + (experiment('rounds') ? dials.roundHarden : dials.harden)) ** Math.max(0, minutes - dials.hardenFrom);
 /** Raiders still on the field share the population limit with the next night's reinforcements. */
 export function raidRoom(town: TownState): number {
   const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0), 0);

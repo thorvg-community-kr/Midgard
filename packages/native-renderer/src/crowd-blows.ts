@@ -2,6 +2,7 @@
 // a quarter of a second, by the shape of the weapon, and never a number. The chips are particles (`particles/`):
 // the crowd's recipes have their own caps, so they can never starve Odin's marks, and they are sorted with the
 // world by the row of ground they fly off.
+import { dayFamily, Family } from '../../engine/src/campaign-steps';
 import { project, type Point } from '../../engine/src/geometry';
 import { combatItem } from '../../engine/src/equipment';
 import type { Hit, Monster, Person } from '../../engine/src/person';
@@ -122,7 +123,9 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     way = Math.atan2(at.y - from.y, at.x - from.x || 1e-6),
     height = hit.onPerson ? 9 : foe ? monsterHeight(town, foe, s) * 0.62 : 8;
   if (hit.onPerson) {
-    const late = hit.ranged && !flewIn(s, town, hit) ? looseLate(s, town, hit, 'spit', 8, height) : 0;
+    // In the campaign's new families the one that shoots looses arrows (`campaign-steps.ts`).
+    const shot = dayFamily(town) === Family.Thought ? 'spit' : 'arrow',
+      late = hit.ranged && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, 8, height) : 0;
     if (hit.ranged) burstAt(s, town, 'hit-burst', { foot: hit.to, lift: height, seed, at: hit.at + late, tones: [rime] });
     // Struck: two warm chips fly off the tree child, back along the blow.
     burstAt(s, town, 'crowd-chip', {

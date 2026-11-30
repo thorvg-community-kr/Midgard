@@ -7,6 +7,7 @@ import { SceneNode, TextNode, PaintNode, type Rgb } from './paint';
 import { poly, oval, stroke, opaque, scale, glow } from './sprite-primitives';
 import { monsterBody } from './monster-figures';
 import { MonsterRank } from '../../engine/src/combat-events';
+import type { FoeLook } from '../../engine/src/campaign-steps';
 export interface TextBounds {
   x: number;
   y: number;
@@ -64,10 +65,10 @@ export interface MonsterParts {
 }
 const monsterRigs = new WeakMap<SceneNode, MonsterParts>();
 export const monsterParts = (sprite: SceneNode): MonsterParts | undefined => monsterRigs.get(sprite);
-function monster(root: SceneNode, lair: DungeonKind, id: number, rank: MonsterRank, whole: boolean): void {
+function monster(root: SceneNode, lair: DungeonKind, id: number, rank: MonsterRank, whole: boolean, look?: FoeLook): void {
   const body = new SceneNode(),
     // The figure is a rig posed by shared clips (monster-figures.ts); `body` stays free for recoil and the like.
-    shadow = monsterBody(body, lair, id, rank, whole);
+    shadow = monsterBody(body, lair, id, rank, whole, look);
   root.add(shadow).add(body);
   monsterRigs.set(root, { body, shadow, last: point(-1, -1), facing: 1 });
 }
@@ -96,7 +97,7 @@ function label(objects: SceneNode, at: Point, text: string, measure: TextMeasure
   name.translate(f32(f32(at.x - f32(box.w / 2)) - box.x), f32(at.y - 6));
   objects.add(name);
 }
-export function agentSprite(agent: Agent, lair: DungeonKind, rank = MonsterRank.Grunt, whole = false): SceneNode {
+export function agentSprite(agent: Agent, lair: DungeonKind, rank = MonsterRank.Grunt, whole = false, look?: FoeLook): SceneNode {
   let sprite = new SceneNode();
   let skin = skins[Math.trunc(agent.look / 7) % skins.length];
   switch (agent.kind) {
@@ -118,7 +119,7 @@ export function agentSprite(agent: Agent, lair: DungeonKind, rank = MonsterRank.
       sprite.add(oval([f32(7.5), -5], f32(1.8), f32(1.8), opaque(warm)));
       break;
     case AgentKind.Monster:
-      monster(sprite, lair, agent.id, rank, whole);
+      monster(sprite, lair, agent.id, rank, whole, look);
       break;
   }
   return sprite;

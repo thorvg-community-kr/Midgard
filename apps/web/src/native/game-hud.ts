@@ -1,4 +1,4 @@
-import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
+import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { endingHud } from './epilogue';
 import { perkCards } from './odin-perk-hud';
 import { buildWindow, openBuildMenu } from './build-window';
@@ -130,7 +130,7 @@ export function hud(this: GameHudApp, width: number, height: number): void {
     ? touchHudTop(width, this.timeExpanded) + topBarSize(true) + 8
     : f32(this.skyBounds.y + this.skyBounds.h + 8);
   // Once Odin has fallen the sheet alone speaks: no notice and no arc over the end.
-  const over = sagaState(this.town) === Saga.Fallen;
+  const over = runOver(this.town);
   // Lifted over a window at the foot, the strips stop under Odin and his buttons; the older ones wait in the Log.
   // On touch the drawer is one of those windows; only a sheet keeps the strips under Odin.
   const arc = window === null || this.touchMode ? null : lastArc(this),

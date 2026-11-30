@@ -21,14 +21,14 @@ afterEach(() => resetInvasionDials());
 
 describe('later is harder', () => {
   it('sends tougher raiders the longer the run has held', () => {
-    // Minutes six and thirty bring the same kind (`wayLair`), so only the minutes held tell them apart.
+    // Hardened a fifth a minute from minute five: minutes six and thirty bring the same kind (`wayLair`), so only the minutes held tell them apart.
     const town = newOdinTown(5);
     at(town, 6);
     const early = sendRanks(town, beyond, [MonsterRank.Grunt])[0];
     at(town, 30);
     const late = sendRanks(town, beyond, [MonsterRank.Grunt])[0];
-    expect(+(late.vigor / early.vigor).toFixed(2)).toBe(6.73);
-    expect(+(late.strength / early.strength).toFixed(2)).toBe(6.73);
+    expect(+(late.vigor / early.vigor).toFixed(2)).toBe(79.5);
+    expect(+(late.strength / early.strength).toFixed(2)).toBe(79.5);
   });
   it('sends an elite group for Odin at minute ten, whose champion gives him a level', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;

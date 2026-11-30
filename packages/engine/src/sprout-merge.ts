@@ -26,9 +26,11 @@ export const mergeRules = {
   reach: 1.6,
   /** Seconds between looks for four to merge. */
   every: 1,
-  /** A tier's factors on its unit's own health and blow, work and the units it carries, by tier. */
-  health: [1, 1, 4.5, 20],
-  blow: [1, 1, 4.5, 20],
+  /** A tier's factors on its unit's own health and blow, work and the units it carries, by tier. A merged fighter is
+   * worth a little more than the four (or sixteen) it was made from, never free power: one body stands fewer bites at
+   * once than four, so its health and blow are under four times (`studies/merge/fight.ts`). */
+  health: [1, 1, 3.5, 10],
+  blow: [1, 1, 3.5, 10],
   work: [1, 1, 4, 16],
   carries: [1, 1, 4, 16],
   /** Only a unit at least this whole merges. */

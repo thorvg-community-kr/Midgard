@@ -105,7 +105,7 @@ try {
         tiers: [1, 2, 3].map((n) => t.folk.filter((p) => f.sprouts.isSprout(p) && p.health > 0 && window.tiers.sproutTier(p) === n).length),
         kinds: Object.fromEntries(['worker', 'warrior', 'archer', 'mage', 'breaker'].map((k) => [k, t.folk.filter((p) => f.sprouts.isSprout(p) && p.health > 0 && window.kinds.unitTypeOf(p) === k).length])),
         presses: window.hand.pressed,
-        casts: { ...window.castCount }, struck: window.skills.kindSkillTally.struck,
+        casts: { ...window.castCount }, struck: window.skills.kindSkillTally.struck, blocked: { ...window.skills.kindSkillTally.blocked }, fighting: Math.round(window.skills.kindSkillTally.fighting),
         merged: Object.fromEntries(['worker', 'warrior', 'archer', 'mage', 'breaker'].map((k) => [k, [2, 3].map((n) => t.folk.filter((p) => f.sprouts.isSprout(p) && p.health > 0 && window.kinds.unitTypeOf(p) === k && window.tiers.sproutTier(p) === n).length).join('/')])),
       };
     });

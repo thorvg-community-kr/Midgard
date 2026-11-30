@@ -10,8 +10,13 @@ const defaults: Experiments = {
   odinSkills: true,
   rounds: false,
   kindUpgrades: true,
+  steps: false,
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;
 export const experimentDefaults = (): Experiments => ({ ...defaults });
-export function setExperiments(next: Experiments): void { current = { ...defaults, ...next }; }
+export function setExperiments(next: Experiments): void {
+  current = { ...defaults, ...next };
+  // The campaign in steps (`campaign-steps.ts`) is made of rounds and their bosses.
+  if (current.steps) current.rounds = current.bosses = true;
+}

@@ -119,6 +119,10 @@ export class Sky {
     this.climate.intensity = f(clamp(intensity, 0, 1));
     this.climate.wind = f(clamp(wind, 0, 1));
   }
+  /** Lays this much snow on the ground, for a sky whose weather is told from outside (the campaign's steps). */
+  settle(snow: number): void {
+    this.climate.snow = f(clamp(snow, 0, 1));
+  }
   advance(seconds: number, secondsPerDay: number, year: number, day: number): void {
     year = f(year);
     day = f(day);

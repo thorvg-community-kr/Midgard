@@ -11,6 +11,7 @@ import { Race, type Hit, type Person } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { shotsInFlight } from '../../engine/src/swing';
 import { spitMarkOf } from '../../engine/src/town-encounters';
+import { shootsArrows } from '../../engine/src/campaign-steps';
 import { monsterHeight } from './monster-rank-look';
 import { burstAt } from './particles/particle-emitters';
 import type { RecipeName } from './particles/particle-recipes';
@@ -108,7 +109,8 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
     if (distance(beast.position, mark.position) > rankRules.spitReach) continue;
     f.loosed.set(key, arrive);
     f.arrives.set(-mark.id - 1, arrive);
-    loose(s, town, 'spit', beast.position, monsterHeight(town, beast, s) * 0.6, mark.position, mark.race === Race.TreeBorn ? 9 : 14, arrive, beast.id * 977 + Math.round(arrive * 60));
+    // An archer of the campaign's new families looses an arrow where the rime spitter spits (`campaign-steps.ts`).
+    loose(s, town, shootsArrows(town, beast) ? 'arrow' : 'spit', beast.position, monsterHeight(town, beast, s) * 0.6, mark.position, mark.race === Race.TreeBorn ? 9 : 14, arrive, beast.id * 977 + Math.round(arrive * 60));
   }
   if (f.loosed.size > 600) {
     for (const [key, at] of f.loosed) if (at < now - 2) f.loosed.delete(key);

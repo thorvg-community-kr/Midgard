@@ -5,6 +5,8 @@ import { placeOrder, type PlaceMap } from './place-order';
 import type { Monster } from './person';
 import type { TownState } from './town-state';
 import { DungeonKind, type Dungeon } from './world-types';
+import { Family, FoeArms, FoeBody, foeLook, stepBossWords } from './campaign-steps';
+import { bossNumber, isBoss } from './boss-raids';
 
 export const lastPlaceName = "Ymir's Thought";
 /** The place in the snowy mountains, the last of the campaign (the end of `gateOrder`). */
@@ -15,7 +17,21 @@ export function placeNameOn(map: PlaceMap, gate: number): string {
   return !site ? '' : lastPlace(map) === gate ? lastPlaceName : site.name;
 }
 export const placeName = (town: TownState, gate: number): string => placeNameOn(town.world, gate);
-export function thoughtName(sites: readonly Dungeon[], beast: Monster): string {
+/** The names of the campaign's new families (`campaign-steps.ts`), by body; an archer has its own. */
+// Built at the first call: an import cycle may load this module before `campaign-steps.ts`.
+let familyNames: Partial<Record<Family, Partial<Record<FoeBody, string>> & { archer: string }>> | undefined;
+const namesOf = () => (familyNames ??= {
+  [Family.Frost]: { [FoeBody.Wolf]: 'Frost wolf', [FoeBody.Soldier]: 'Skeleton soldier', [FoeBody.Giant]: 'Frost giant', archer: 'Skeleton archer' },
+  [Family.Fire]: { [FoeBody.Wolf]: 'Fire wolf', [FoeBody.Soldier]: 'Fire man', [FoeBody.Giant]: 'Fire giant', archer: 'Fire archer' },
+});
+/** What the player reads for a raider; with `town`, the campaign's families have their own names. */
+export function thoughtName(sites: readonly Dungeon[], beast: Monster, town?: TownState): string {
+  if (town && beast.raider) {
+    const boss = isBoss(beast) ? stepBossWords(bossNumber(beast)) : undefined;
+    if (boss) return boss[0];
+    const look = foeLook(town, beast), names = namesOf()[look.family];
+    if (names) return look.arms === FoeArms.Bow ? names.archer : (names[look.body] ?? names.archer);
+  }
   if (beast.giant()) return 'Giant';
   // A boss of the wide giant's figure (`boss-raids.ts`) is the Rime giant.
   if (beast.rank === MonsterRank.Guardian) return sites[beast.lair]?.kind === DungeonKind.GiantHall && beast.raider ? 'Rime giant' : 'Fragment of Ymir';

@@ -4,7 +4,7 @@ import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
 import { guards, shunsFights } from './night-roles';
 import { reachFor } from './home-leash';
 import { belongsToFaction, sameFaction } from './faction';
-import { sealProgress } from './gate-seals';
+import { runOver, sealProgress } from './gate-seals';
 // Native town_monsters.cpp combat, raids, expeditions and damage. Native RNG order is retained.
 import { TownState } from './town-state';
 import { Person, Monster, Race, Role, Calling, Activity, experienceForLevel } from './person';
@@ -21,7 +21,7 @@ import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
-import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
+import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardness, invasionDials, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
@@ -29,6 +29,7 @@ import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
 import { bossBoon, bossFalls, isBoss } from './boss-raids';
+import { bossFelled, dressForStep, strikeWithFamily } from './campaign-steps';
 import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
@@ -201,6 +202,8 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
       beast.vigor = f(beast.vigor * hard);
       beast.strength = f(beast.strength * hard);
     }
+    // In the campaign (`campaign-steps.ts`) the day's family is tougher by its own measure and its step's.
+    dressForStep(town, beast);
     town.beasts.push(beast);
     return beast;
   });
@@ -214,7 +217,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
 /** With the settlement all but gone (`siegeRaids.lastStandBelow`) past the first minutes, the horde turns on Odin. */
 export function lastStand(town: CombatTown): boolean {
   // With the rounds on (`raid-rounds.ts`) there is no last stand: placement decides the run and a day ends by itself.
-  if (town.combatField || !besieged(town) || gameMinutes(town) < siegeRaids.hardenFrom || experiment('rounds')) return false;
+  if (town.combatField || !besieged(town) || gameMinutes(town) < invasionDials().hardenFrom || experiment('rounds')) return false;
   let standing = 0;
   for (const p of town.folk) if (isTreeBorn(p) && p.health > 0 && ++standing >= siegeRaids.lastStandBelow) return false;
   return true;
@@ -289,6 +292,8 @@ export function monsterBite(
   const soak = damageTakenMultiplier(prey, slam ? 0.5 : 1, shield),
     bite = f(breed.bite * beast.strength * power * soak);
   prey.health = f(prey.health - f(bite / prey.vitalityMultiplier()));
+  // A frost blow chills and a fire blow burns (`campaign-steps.ts`).
+  strikeWithFamily(town, beast, prey, bite);
   town.blows.push({
     serial: town.nextBlow++,
     from: { ...beast.position },
@@ -385,8 +390,10 @@ export function tallyKill(this: TownState, foe: Monster): void {
   if (foe.animal === null) ++this.chronicle.monstersSlain;
   if (foe.rank === MonsterRank.Guardian && foe.brood === foe.id) ++this.chronicle.guardiansSlain;
   this.emit(CombatCue.Kill, foe.position, { person: killer?.id ?? -1, creature: foe.id });
+  // Surtr's fall wins the campaign (`campaign-steps.ts`): nothing more is given for it.
+  if (foe.animal === null && isBoss(foe)) bossFelled(this, foe);
   // A champion felled, whoever felled it, gives Odin a level (`elite-groups.ts`).
-  if (foe.animal === null && (isChampion(foe) || isBoss(foe))) {
+  if (foe.animal === null && (isChampion(foe) || isBoss(foe)) && !runOver(this)) {
     const odin = odinOf(this);
     if (odin && odin.health > 0 && odin.downedAt < 0) {
       rewardExperience.call(this, odin, odin.experienceToNextLevel());

@@ -11,7 +11,8 @@ import { bossAfield, bossName } from '../../../../packages/engine/src/boss-raids
 import { experiment } from '../../../../packages/engine/src/experiments';
 import { TownState } from '../../../../packages/engine/src/town-state';
 import { treeBornGame } from '../../../../packages/engine/src/sprouts';
-import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
+import { runOver } from '../../../../packages/engine/src/gate-seals';
+import { stepNames, stepOfDay, stepRules, stepsOn } from '../../../../packages/engine/src/campaign-steps';
 import { edgedText } from './odin-arc';
 import { topBarLayout } from './mobile-layout';
 import { bestRun } from './best-run';
@@ -31,7 +32,7 @@ export function heldWords(seconds: number): string {
 export const felled = (town: TownState): number => town.chronicle.monstersSlain;
 /** True while the tally stands under the clock: in a game of Odin's that is still being played. */
 export const tallyShown = (town: GameHudApp['town']): boolean =>
-  treeBornGame(town) && !town.combatField && !town.isTitleAutoplay() && sagaState(town) !== Saga.Fallen;
+  treeBornGame(town) && !town.combatField && !town.isTitleAutoplay() && !runOver(town);
 /** The room the tally takes under the top bar, for what must keep clear of it (a guide card over Odin's head). */
 export const tallyRoom = 32;
 /** With the rounds on the line under the tally is a button a finger's height on touch: more room. */
@@ -81,7 +82,7 @@ export function runTally(app: GameHudApp, width: number): void {
     // It swells about its own middle, so nothing beside it moves.
     words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
   const rounds = shownRounds(town),
-    head = rounds && rounds.round > 0 ? `Day ${rounds.round} · ` : '';
+    head = rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
   edgedText(c, words, `${head}Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
   // With the rounds on the line under it is the day's (`roundLine`) in place of the best, and the boss bar goes below.
   if (rounds) {
@@ -108,6 +109,14 @@ export function bossBar(app: GameHudApp, middle: number, top: number): void {
   edgedText(c, new Rect(Math.round(middle - 110), top, 220, 14), bossName(app.town, boss), 11, true, Align.Center);
   meter(c, new Rect(Math.round(middle - w / 2), top + 16, w, 6), share, app.theme.danger);
 }
+/** The day as the tally and the end's sheet tell it: with the campaign in steps (`campaign-steps.ts`), its step too. */
+export const dayWords = (day: number): string => (stepsOn() ? `${stepNames[stepOfDay(day)]} · Day ${day}` : `Day ${day}`);
+/** What is told as a day breaks: the first day of a step says which family comes. */
+function dawnWords(day: number): string {
+  if (stepsOn() && day > 1 && (day - 1) % stepRules.daysPerStep === 0)
+    return stepOfDay(day) === 1 ? 'The frost comes down from the mountains.' : "Muspell's fire comes.";
+  return 'Day breaks. For Valhalla.';
+}
 /** The rounds of the experiment `rounds`, while it is on and the stream has begun. */
 export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => (experiment('rounds') ? roundOutlook(town) : undefined);
 /** The last round whose clearing was heard, by town. */
@@ -126,7 +135,7 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
       edgedText(c, new Rect(line.x - 40, line.y - swell / 2, line.w + 80, 18 + swell), words, 15 + swell, true, Align.Center, t.inkAccent);
     };
   if (rounds.phase === 'round') {
-    if (rounds.begun < clearedShown) moment('Day breaks. For Valhalla.', rounds.begun);
+    if (rounds.begun < clearedShown) moment(dawnWords(rounds.round), rounds.begun);
     else edgedText(c, line, `${rounds.left} left`, 11, false, Align.Center);
     return;
   }

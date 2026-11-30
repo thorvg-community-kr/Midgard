@@ -14,9 +14,13 @@ import { wargKind } from './monster-warg';
 import type { MonsterKind } from './monster-look';
 import type { RigSkin } from './rig-skin';
 import { showMonsterCard } from './monster-cards';
+import { familyKind, ownFigure } from './foe-families';
+import type { FoeLook } from '../../engine/src/campaign-steps';
 
 /** A guardian is a fragment of the giant whatever its lair; the giants' hall keeps its own. */
-export function monsterKind(lair: DungeonKind, rank?: MonsterRank): MonsterKind {
+export function monsterKind(lair: DungeonKind, rank?: MonsterRank, look?: FoeLook): MonsterKind {
+  // The campaign's new families have figures of their own (`foe-families.ts`).
+  if (ownFigure(look)) return familyKind(look);
   if (rank === MonsterRank.Guardian && lair !== DungeonKind.GiantHall) return guardianKind();
   switch (lair) {
     case DungeonKind.Cave:
@@ -53,14 +57,14 @@ const posed = new WeakMap<SceneNode, Posed>(),
 export const fallSeconds = 0.55,
   emergeSeconds = 0.5;
 /** Builds a monster (or, for a den, its nest) under `body` and returns its ground shadow. */
-export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank: MonsterRank, whole = false): PaintNode {
+export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank: MonsterRank, whole = false, look?: FoeLook): PaintNode {
   if (rank === MonsterRank.Den) {
     const den = denArt(lair);
     body.add(den.art);
     tops.set(body, den.top);
     return oval([0, 0], den.shadow[0], den.shadow[1], [0, 0, 0, 70]);
   }
-  const kind = monsterKind(lair, rank),
+  const kind = monsterKind(lair, rank, look),
     dress = kind.dress(id, rank, whole),
     state: Posed = {
       kind,

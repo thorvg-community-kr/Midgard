@@ -35,26 +35,27 @@ export const kindSkillRules = {
   timber: { every: 8, lasts: 1.6, factor: 3 },
   builder: { crew: 2.2, crewFactor: 1.5 },
   /** Piercing charge (spear): lowers the spear and drives through a line. */
-  charge: { every: 5, start: 3.4, wind: 0.22, go: 0.26, after: 0.3, travel: [2.4, 3.2], width: 0.5, most: [4, 6], power: 1.5, push: [0.25, 0.55] },
+  charge: { every: 5, start: 3.8, wind: 0.22, go: 0.26, after: 0.3, travel: [2.4, 3.2], width: 0.5, most: [4, 6], power: 1.5, push: [0.25, 0.55] },
   /** Passing thrust (sword): a gliding thrust through the line, farther than the charge, ending past it. */
-  glide: { every: 4.5, start: 3.2, wind: 0.16, go: 0.3, after: 0.3, travel: [3.2, 3.8], beyond: 1, width: 0.45, most: [4, 6], power: 1.5 },
-  /** Guard riposte (sword, third tier): a bite it is ready for is parried and answered at once along a short line. */
-  riposte: { every: 4, length: 0.36, reach: 1.7, width: 0.45, most: 3, power: 2 },
+  glide: { every: 4.5, start: 4, wind: 0.16, go: 0.3, after: 0.3, travel: [3.2, 3.8], beyond: 1, width: 0.45, most: [4, 6], power: 1.5 },
+  /** Guard riposte (sword, third tier): a bite it is ready for is parried at once and answered along a short line a
+   * moment later, as the guard comes down into the thrust. */
+  riposte: { every: 4, wind: 0.14, length: 0.36, reach: 1.7, width: 0.45, most: 3, power: 2 },
   /** Leaping chop (axe): leaps onto the thickest of them and chops as it lands. */
-  leap: { every: 4.5, start: 3.2, wind: 0.18, go: 0.36, after: 0.3, travel: [2.4, 3], radius: [0.95, 1.35], most: [4, 7], power: 1.6 },
+  leap: { every: 4.5, start: 4, wind: 0.18, go: 0.36, after: 0.3, travel: [2.4, 3], radius: [0.95, 1.35], most: [4, 7], power: 1.6 },
   /** Leaping slam (breaker): leaps, smashes down and a shockwave throws them back. */
-  slam: { every: 5, start: 3, wind: 0.22, go: 0.38, after: 0.36, travel: [2.2, 2.6], radius: [1.6, 1.9], most: [6, 8], power: 1.2, push: 0.6, stun: 0.8 },
+  slam: { every: 5, start: 4.2, wind: 0.22, go: 0.38, after: 0.36, travel: [2.2, 2.6], radius: [1.6, 1.9], most: [6, 8], power: 1.2, push: 0.6, stun: 0.8 },
   /** Rising blow (breaker, third tier): lifts the enemies before it; they fall back and are hurt again. */
-  lift: { every: 6, start: 1.5, wind: 0.3, after: 0.35, reach: 1.4, most: 3, power: 1, fall: 0.9, fallPower: 0.8 },
+  lift: { every: 6, start: 2, wind: 0.3, after: 0.35, reach: 1.4, most: 3, power: 1, fall: 0.9, fallPower: 0.8 },
   /** Pinning shot (archer): a long draw on one knee; one heavy arrow flies flat through a line and pins the last. */
-  pin: { every: 4.5, start: 6, wind: 0.6, after: 0.3, reach: 7, width: 0.45, most: [4, 6], power: 1.4, push: 0.3, pin: 1.5, speed: 16 },
+  pin: { every: 4.5, start: 7, wind: 0.6, after: 0.3, reach: 7, width: 0.45, most: [4, 6], power: 1.4, push: 0.3, pin: 1.5, speed: 16 },
   /** Arrow storm (archer, third tier): looses high three times; a strip of arrows falls across the thickest of them,
    * stays stuck in the ground a moment and what stands in it stumbles. */
-  storm: { every: 7, start: 7, wind: 0.7, after: 0.3, fall: 0.45, arrows: 9, length: 3.4, spread: 0.06, radius: 0.55, most: 2, power: 0.9 },
+  storm: { every: 7, start: 8, wind: 0.7, after: 0.3, fall: 0.45, arrows: 9, length: 3.4, spread: 0.06, radius: 0.55, most: 2, power: 0.9 },
   /** Fire runner (mage): strikes the ground; a low wall of flame runs out along it, burning and knocking aside. */
-  runner: { every: 5, start: 4.5, wind: 0.5, after: 0.3, reach: 4.6, width: 0.6, speed: 7, power: 1.3, push: 0.4 },
+  runner: { every: 5, start: 4.6, wind: 0.5, after: 0.3, reach: 4.6, width: 0.6, speed: 7, power: 1.3, push: 0.4 },
   /** Thor's hammer (mage, third tier): a held cast; one thick bolt falls on the thickest of them and knocks them flat. */
-  hammer: { every: 8, start: 6, wind: 0.9, after: 0.35, radius: 1.5, most: 10, power: 2.5, push: 0.6, down: 0.7 },
+  hammer: { every: 8, start: 7, wind: 0.9, after: 0.35, radius: 1.5, most: 10, power: 2.5, push: 0.6, down: 0.7 },
   /** Enemies within this of a mark count toward the thickest place. */
   crowd: 1.3,
   /** The nearest enemies weighed for the thickest place. */
@@ -103,6 +104,8 @@ export interface KindCast {
   radius: number;
   /** Filled at the contact: where each enemy struck stood. */
   touched: Point[];
+  /** Guard riposte: the enemy whose bite it parried. */
+  foe?: number;
 }
 interface Pending {
   at: number;
@@ -150,7 +153,8 @@ export function liftOf(town: CombatTown, m: Monster): number {
   return Math.sin((Math.PI * (town.time - lift.up)) / (lift.down - lift.up));
 }
 /** Skill casts and enemies struck, since the town was made; for the studies. */
-export const kindSkillTally = { casts: 0, struck: 0 };
+export const kindSkillTally = { casts: 0, struck: 0, fighting: 0, blocked: {} as Record<string, number> };
+const blocked = (why: string) => void (kindSkillTally.blocked[why] = (kindSkillTally.blocked[why] ?? 0) + 1);
 
 const pair = (v: number | readonly number[], tier: number): number => (typeof v === 'number' ? v : v[Math.min(v.length - 1, tier - 2)]);
 const foeOf = (m: Monster): boolean => catchable(m) && (m.raider || m.angry);
@@ -254,57 +258,59 @@ function record(town: CombatTown, state: SkillState, p: Person, skill: KindSkill
   return cast;
 }
 
-/** Begins `skill` for `p` if there is something for it now; whether it did. */
-function begin(town: CombatTown, state: SkillState, p: Person, skill: KindSkillId): boolean {
+/** Begins `skill` for `p` if there is something for it now: null when it did, else why not. */
+function begin(town: CombatTown, state: SkillState, p: Person, skill: KindSkillId): string | null {
   const tier = sproutTier(p), r = kindSkillRules;
   switch (skill) {
     case 'charge':
     case 'glide': {
       const rules = skill === 'charge' ? r.charge : r.glide, foe = thickest(town, p, rules.start);
-      if (!foe) return false;
+      if (!foe) return 'none';
       const gap = distance(p.position, foe.position),
         length = Math.min(pair(rules.travel, tier), gap + (skill === 'glide' ? r.glide.beyond : 0.2)),
         to = reachable(town, p.position, toward(p.position, foe.position, length));
-      if (distance(p.position, to) < 0.8) return false;
+      if (distance(p.position, to) < 0.8) return 'short';
       record(town, state, p, skill, rules.wind + rules.go, rules.after, p.position, to);
-      return true;
+      return null;
     }
     case 'leap':
     case 'slam': {
       const rules = skill === 'leap' ? r.leap : r.slam, foe = thickest(town, p, rules.start);
-      if (!foe) return false;
+      if (!foe) return 'none';
       const gap = distance(p.position, foe.position),
         to = reachable(town, p.position, toward(p.position, foe.position, Math.min(pair(rules.travel, tier), Math.max(0, gap - 0.35))));
       record(town, state, p, skill, rules.wind + rules.go, rules.after, p.position, to, pair(rules.radius, tier));
-      return true;
+      return null;
     }
     case 'lift': {
       const foe = thickest(town, p, r.lift.start);
-      if (!foe) return false;
+      if (!foe) return 'none';
       record(town, state, p, skill, r.lift.wind, r.lift.after, p.position, toward(p.position, foe.position, r.lift.reach), r.lift.reach);
-      return true;
+      return null;
     }
     case 'pin': {
       const foe = thickest(town, p, r.pin.start);
-      if (!foe) return false;
+      if (!foe) return 'none';
       record(town, state, p, skill, r.pin.wind, r.pin.after, p.position, toward(p.position, foe.position, r.pin.reach));
-      return true;
+      return null;
     }
     case 'runner': {
       const foe = thickest(town, p, r.runner.start);
-      if (!foe) return false;
+      if (!foe) return 'none';
       record(town, state, p, skill, r.runner.wind, r.runner.after, p.position, toward(p.position, foe.position, r.runner.reach));
-      return true;
+      return null;
     }
     case 'hammer': {
       const foe = thickest(town, p, r.hammer.start);
-      if (!foe || within(town, foe.position, r.hammer.radius, 3).length < 3) return false;
+      if (!foe) return 'none';
+      if (within(town, foe.position, r.hammer.radius, 3).length < 3) return 'thin';
       record(town, state, p, skill, r.hammer.wind, r.hammer.after, p.position, { ...foe.position }, r.hammer.radius);
-      return true;
+      return null;
     }
     case 'storm': {
       const foe = thickest(town, p, r.storm.start);
-      if (!foe || within(town, foe.position, kindSkillRules.crowd, 3).length < 3) return false;
+      if (!foe) return 'none';
+      if (within(town, foe.position, kindSkillRules.crowd, 3).length < 3) return 'thin';
       const rules = r.storm, mid = { ...foe.position }, gap = distance(p.position, mid) || 1,
         // The strip lies across the archer's line through the thickest place.
         ax = -(mid.y - p.position.y) / gap, ay = (mid.x - p.position.x) / gap,
@@ -317,10 +323,10 @@ function begin(town: CombatTown, state: SkillState, p: Person, skill: KindSkillI
         falls.push({ at: contact + rules.fall + order * rules.spread * rules.arrows, x: mid.x + ax * along - ay * off, y: mid.y + ay * along + ax * off });
       }
       record(town, state, p, skill, rules.wind, rules.after, p.position, mid, rules.length / 2, falls);
-      return true;
+      return null;
     }
   }
-  return false;
+  return 'none';
 }
 
 /** A skill's contact: what it strikes, or what it sends. Called from the unit's swing (`landSwing` in `town-tick.ts`). */
@@ -340,6 +346,13 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       strikeAll(list, r.charge.power, StrikeKind.Pierce, cast.from);
       const push = pair(r.charge.push, tier);
       for (const m of list) if (m.health > 0 && m.rank !== MonsterRank.Guardian) pushAway(town, m, aside(cast.from, cast.to, m.position), push);
+      break;
+    }
+    case 'riposte': {
+      const r2 = r.riposte, beast = cast.foe !== undefined ? town.creatureTarget(cast.foe) : null,
+        list = alongLine(town, cast.from, cast.to, r2.width, r2.most).map((e) => e.m);
+      if (beast && !list.includes(beast) && foeOf(beast) && distance(beast.position, cast.from) <= r2.reach + 0.5) list.unshift(beast);
+      strikeAll(list.slice(0, r2.most), r2.power, StrikeKind.Pierce, cast.from);
       break;
     }
     case 'glide':
@@ -503,15 +516,9 @@ export function riposte(town: CombatTown, prey: Person, beast: Monster): boolean
   if (town.time < readyAt(state, town, prey, 'riposte')) return false;
   const r = kindSkillRules.riposte;
   setReady(state, prey, 'riposte', town.time + r.every);
-  const to = toward(prey.position, beast.position, r.reach),
-    cast = record(town, state, prey, 'riposte', 0, r.length, prey.position, to);
-  prey.swing!.landed = true;
-  const list = alongLine(town, prey.position, to, r.width, r.most).map((e) => e.m);
-  if (!list.includes(beast) && foeOf(beast)) list.unshift(beast);
-  list.slice(0, r.most).forEach((m, i) => {
-    cast.touched.push({ ...m.position });
-    hit(town, prey, m, r.power, StrikeKind.Pierce, prey.position, i === 0);
-  });
+  const to = toward(prey.position, beast.position, r.reach);
+  // The answer lands at the swing's contact (`landKindSkill`).
+  record(town, state, prey, 'riposte', r.wind, r.length, prey.position, to).foe = beast.id;
   return true;
 }
 
@@ -549,18 +556,35 @@ export function castKindSkills(town: CombatTown): void {
       rhythm(town, s, p, skills);
       continue;
     }
-    if (swinging(p, town.time) || activeWorkStroke(p, town.time) || town.time < p.ready) continue;
+    if (p.activity === Activity.Fighting) kindSkillTally.fighting += 1 / 60;
+    if (!skills.some((skill) => skill !== 'riposte' && town.time >= readyAt(s, town, p, skill))) continue;
+    if (swinging(p, town.time) || activeWorkStroke(p, town.time)) {
+      blocked('swinging');
+      continue;
+    }
+    if (town.time < p.ready) {
+      blocked('between blows');
+      continue;
+    }
     // A follower casts only in a fight, never while it goes with Odin; one at the base also when a foe comes near it.
-    if (p.activity !== Activity.Fighting && (town.band.has(p.id) || p.moving())) continue;
-    if (called.length && called.includes(p.id)) continue;
+    if (p.activity !== Activity.Fighting && (town.band.has(p.id) || p.moving())) {
+      blocked('not fighting');
+      continue;
+    }
+    if (called.length && called.includes(p.id)) {
+      blocked('called');
+      continue;
+    }
     // The higher tier's skill first: it is the rarer and the stronger.
     for (let i = skills.length - 1; i >= 0; --i) {
       const skill = skills[i];
       if (skill === 'riposte' || town.time < readyAt(s, town, p, skill)) continue;
-      if (begin(town, s, p, skill)) {
+      const why = begin(town, s, p, skill);
+      if (why === null) {
         setReady(s, p, skill, town.time + kindSkillRules[skill as 'charge'].every);
         break;
       }
+      blocked(`${skill}: ${why}`);
       // Nothing for it now: it looks again in a moment rather than every tick.
       setReady(s, p, skill, town.time + 0.25);
     }

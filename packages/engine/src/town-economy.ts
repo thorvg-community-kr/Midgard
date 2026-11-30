@@ -14,6 +14,7 @@ import { add, sub, scale, point, rotated, distance, type Point } from './geometr
 import { f32 as f, lround, hash01 } from './numeric';
 import { updateGateOpenings } from './gate-progression';
 import { Saga, sagaState } from './gate-seals';
+import { poseStepWeather } from './campaign-steps';
 import { coverDeposits } from './mining';
 import { waitingForAutoWork } from './automatic-work';
 import { advanceGiveLife } from './sprouts';
@@ -115,7 +116,8 @@ export function dailyOutput(this: EconomyTown, item: Building): Resources {
 export function advance(this: EconomyTown, seconds: number, playSeconds = seconds): boolean {
   const step = 0.1;
   let newDayBegan = false;
-  // The run is over once Odin has fallen: the world and its clock stand, so the time he held is the clock's.
+  // The run is over once Odin has fallen: the world and its clock stand, so the time he held is the clock's. A won
+  // campaign's world goes on under its ending (`epilogue.ts`), which keeps the time held from Surtr's fall.
   if (sagaState(this) === Saga.Fallen) return false;
   for (let left = seconds; left > 1e-9; left -= step) {
     const dt = Math.min(step, left);
@@ -132,7 +134,11 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
     if (this.giving) advanceGiveLife(this as unknown as Town);
     stepMerges(this as unknown as Town);
     if (this.titleSky) this.sky.advance(0, TownState.secondsPerDay, this.titleSky.year, this.titleSky.day);
-    else this.sky.advance(dt, TownState.secondsPerDay, this.yearFraction(), this.dayFraction());
+    else {
+      this.sky.advance(dt, TownState.secondsPerDay, this.yearFraction(), this.dayFraction());
+      // The campaign's steps tell the weather (`campaign-steps.ts`).
+      poseStepWeather(this);
+    }
     this.tick(dt);
     while (this.time >= (this.days + 1) * TownState.secondsPerDay) {
       this.newDay();

@@ -72,7 +72,9 @@ function storm(s: WorldRendererState, town: Town, cast: KindCast): void {
   });
 }
 function runner(s: WorldRendererState, town: Town, cast: KindCast): void {
-  const length = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y), steps = Math.max(1, Math.round(length / 0.4)),
+  // Fewer, larger tongues; in a crowd view fewer still, so a few casts never fill the screen with fire.
+  const crowd = s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4,
+    length = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y), steps = Math.max(1, Math.round(length / (crowd ? 1.5 : 0.85))),
     seed = cast.serial * 19;
   burstAt(s, town, 'land-dust', { foot: cast.from, seed, at: cast.contact });
   for (let k = 1; k <= steps; ++k) {

@@ -90,13 +90,14 @@ const stepped = (share: number, count: number): number => Math.floor(share * cou
  * Starts the ending from the game: called when the final boss falls. The war is over at once (no group sets out), the
  * run is kept as the best where it is, and the ending plays from the next frame.
  */
-export function playEpilogue(app: GameAppState): void {
+export function playEpilogue(app: GameAppState, held = heldSeconds(app.town)): void {
   if (app.ending) return;
   app.town.peace = true;
   // The day reached with the rounds on (`raid-rounds.ts`), as the tally shows it; the review launch may give one.
+  // `held` is the time held when the boss fell (the campaign's few seconds of settling after it do not count).
   const round = (app.endingRound ??= shownRounds(app.town)?.round ?? 0),
-    beaten = keepRun(heldSeconds(app.town), felled(app.town), round);
-  app.ending = { beaten, held: heldSeconds(app.town), startedAt: -1, at: 0, skipped: false, shift: -1, teleported: false, from: null, places: new Map(), sentAt: -1, crumbleCount: 0, sounded: false };
+    beaten = keepRun(held, felled(app.town), round);
+  app.ending = { beaten, held, startedAt: -1, at: 0, skipped: false, shift: -1, teleported: false, from: null, places: new Map(), sentAt: -1, crumbleCount: 0, sounded: false };
 }
 /** The pace of the world's clock under the ending: slowed for a moment as the boss falls. */
 export function endingPace(app: GameAppState): number {

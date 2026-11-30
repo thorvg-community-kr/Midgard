@@ -78,6 +78,8 @@ const shard = (v: number) => {
     b = 0.25 + bake(v, 2) * 0.3;
   return one([smoothLoop([1, 0, -0.25, -a, -0.5, 0.05, -0.2, b], [0], 0.8)]);
 };
+/** A bolt from the sky (Thor's hammer): a broad flat head narrowing in one kink to a sharp point at +x. */
+const bolt = () => one([smoothLoop([-1, -0.34, -0.1, -0.22, 0.12, -0.36, 1, 0, 0.18, 0.14, -0.02, 0.02, -1, 0.3], [3, 5, 2], 0.6)]);
 /** A rock standing on y = 0: rounded facets on a flat foot. */
 const rock = (v: number) => {
   const t = (i: number) => 0.75 + bake(v + 11, i) * 0.5;
@@ -337,6 +339,7 @@ export const particleShapes = {
   pulseLeaf: pulseLeaf(),
   arrow: arrow(),
   teardrop: teardrop(),
+  bolt: bolt(),
   burst: varied(burst, 4),
   kick: varied(kick, 4),
   ashMark: varied(ashMark, 4),

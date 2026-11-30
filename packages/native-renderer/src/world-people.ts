@@ -1,4 +1,5 @@
 import { MonsterRank } from '../../engine/src/combat-events';
+import { foeLook } from '../../engine/src/campaign-steps';
 import { isOdin } from '../../engine/src/odin-identity';
 import { isSprout } from '../../engine/src/sprouts';
 import { beginSprouts, endSprouts, moveSprout } from './world-sprouts';
@@ -227,7 +228,7 @@ export function moveAgents(
             beast.animal !== null && beast.animal !== undefined
               ? animalSprite(beast.animal)
               : agentSprite(look, lairKind(town.map(), beast), beast.rank,
-                  beast.rank === MonsterRank.Guardian && gateOrder(town).at(-1) === beast.lair),
+                  beast.rank === MonsterRank.Guardian && gateOrder(town).at(-1) === beast.lair, foeLook(town, beast)),
           row: -1,
           seen: false,
         };

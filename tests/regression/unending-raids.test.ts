@@ -53,9 +53,9 @@ describe('raids that never stop', () => {
   it('pours a flow that thickens with the minutes, swells and lulls, and brings brutes and spitters in as it goes', () => {
     // The flow out of one place, raiders a minute, by the minutes of the game: a quiet daytime stream, no might.
     expect([0, 10, 20].map((minute) => flowRate(minute, 0, false, 0))).toEqual([110, 410, 710]);
-    // The night thickens it, and so does the settlement's might.
+    // The night thickens it; the settlement's might does not while its dial is off, as it is by default.
     expect(flowRate(10, 0, true, 0)).toBeCloseTo(533, 5);
-    expect(flowRate(10, 60, false, 0)).toBe(420);
+    expect(flowRate(10, 60, false, 0)).toBe(410);
     // Every three seconds a few set out; what is left over of the flow is taken by lot.
     expect(groupGap(0, 0.5)).toBe(3);
     expect([groupSize(50, 3, 0.4), groupSize(50, 3, 0.6), groupSize(1000, 3, 0)]).toEqual([3, 2, 40]);

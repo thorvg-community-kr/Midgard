@@ -19,10 +19,11 @@ import { f32 as f, hash01 } from './numeric';
 import { odinOf } from './odin-identity';
 import { bounded, inPlay } from './play-area';
 import { Monster, type Person } from './person';
-import { gameMinutes, raidRoom, siegeRaids } from './raid-progression';
+import { gameMinutes, hardness, raidRoom, siegeRaids } from './raid-progression';
 import { sendRanks, type CombatTown } from './town-monsters';
 import type { TownState } from './town-state';
 import { DungeonKind } from './world-types';
+import { FoeBody, foeLook, isSurtr, stepBossHealth, stepBossWords, stepsOn, strikeWithFamily, surtrLine } from './campaign-steps';
 
 export const bossRules = {
   /** The first boss sets out at minute `from`, then one every `every` minutes. */
@@ -65,14 +66,17 @@ export const bossSlot = (minutes: number): number =>
 /** A giant's hall of this map, whose figure is the Rime giant's; -1 when the map has none. */
 const giantHall = (town: TownState): number => town.world.dungeons().findIndex((site) => site.kind === DungeonKind.GiantHall);
 /** Every second boss is the Rime giant where the map has a giant's hall to lend its figure. */
-const giantTurn = (town: TownState, slot: number): boolean => slot % 2 === 1 && giantHall(town) >= 0;
+const giantTurn = (town: TownState, slot: number): boolean =>
+  slot % 2 === 1 && giantHall(town) >= 0 && !(stepsOn() && slot >= 2);
 export const isRimeGiant = (town: TownState, beast: Monster): boolean =>
   town.world.dungeons()[beast.lair]?.kind === DungeonKind.GiantHall;
-export const bossName = (town: TownState, beast: Monster): string => (isRimeGiant(town, beast) ? 'Rime giant' : 'Fragment of Ymir');
+export const bossName = (town: TownState, beast: Monster): string =>
+  stepBossWords(bossNumber(beast))?.[0] ?? (isRimeGiant(town, beast) ? 'Rime giant' : 'Fragment of Ymir');
 export const bossComes = (town: TownState, beast: Monster): string =>
-  isRimeGiant(town, beast) ? 'A rime giant comes.' : 'A fragment of Ymir comes.';
+  stepBossWords(bossNumber(beast))?.[1] ?? (isRimeGiant(town, beast) ? 'A rime giant comes.' : 'A fragment of Ymir comes.');
 export const bossFalls = (town: TownState, beast: Monster): string =>
-  isRimeGiant(town, beast) ? 'The rime giant has fallen. Odin grows stronger.' : 'The fragment of Ymir has fallen. Odin grows stronger.';
+  stepBossWords(bossNumber(beast))?.[2] ??
+  (isRimeGiant(town, beast) ? 'The rime giant has fallen. Odin grows stronger.' : 'The fragment of Ymir has fallen. Odin grows stronger.');
 /** The boss afield, if one is. */
 export const bossAfield = (town: TownState): Monster | undefined => town.beasts.find((m) => m.health > 0 && isBoss(m));
 
@@ -95,8 +99,10 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
   // It walks in from out of every view: the guardian's figure has no climbing out of the ground.
   boss.bornAt = -1;
   boss.level = bossLevel + slot;
-  const grown = Math.pow(bossRules.grow, slot);
-  boss.health = boss.vigor = f(bossRules.health * grown);
+  // Later is harder for a boss as for every raider that sets out (`hardness`), besides its own growth.
+  const grown = Math.pow(bossRules.grow, slot) * (town.combatField ? 1 : hardness(minutes));
+  // The campaign's later bosses are tougher by their step (`campaign-steps.ts`).
+  boss.health = boss.vigor = f(bossRules.health * grown * stepBossHealth(slot));
   boss.strength = f(siegeRaids.strength * bossRules.bite * grown);
   planRaiderApproach(town, boss);
   sent.set(town, slot);
@@ -143,6 +149,8 @@ function land(town: BossTown, beast: Monster, center: Point): void {
     const odin = p === odinOf(town), share = odin ? odinShare : bossRules.childShare / Math.max(1, p.vitalityMultiplier());
     town.engage(p);
     p.health = f(p.health - share);
+    // The campaign's bosses: a frost slam chills, a fire slam burns (`campaign-steps.ts`).
+    strikeWithFamily(town, beast, p, share);
     town.blows.push({
       serial: town.nextBlow++, from: { ...beast.position }, to: { ...p.position }, damage: Math.max(1, Math.round(share * 100)),
       onPerson: true, ranged: false, at: town.time, person: p.id, strike: StrikeKind.Single, primary: true,
@@ -186,10 +194,14 @@ export function bossStep(town: BossTown, beast: Monster): boolean {
   // After a load it is a raider like any other until it is told to hunt Odin again.
   if (!boundForOdin(beast)) huntOdin(town, [beast]);
   const share = beast.health / Math.max(1e-6, beast.vigor);
-  if (isRimeGiant(town, beast) && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
+  // The skeleton king of the campaign calls the dead out of the ground as the Rime giant does.
+  const calls = isRimeGiant(town, beast) || (stepsOn() && foeLook(town, beast).body === FoeBody.King);
+  if (calls && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
     ++state.called;
     call(town, beast);
   }
+  // Surtr's own pattern beside the slam: a line of fire along the ground (`campaign-steps.ts`).
+  if (isSurtr(beast)) surtrLine(town, beast);
   if (beast.windupUntil >= 0) {
     if (town.time < beast.windupUntil) return true;
     land(town, beast, state.center ?? beast.position);

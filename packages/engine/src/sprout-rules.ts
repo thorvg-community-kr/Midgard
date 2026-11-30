@@ -84,8 +84,9 @@ export function sproutStats(p: Person): SproutStats | null {
 /**
  * A merged tree child's tier (`sprout-merge.ts`), kept in `Person.level`: 1 to `tierRules.most` with the `merge`
  * experiment on, else always 1. Each tier past the first quickens its blows by `speed` and widens their area as
- * `picks` choices of its weapon's area would (`blow-area.ts`).
+ * `picks` choices of its weapon's area would (`blow-area.ts`): none, since a wider blow made a merged unit worth far
+ * more than the four it was made from.
  */
-export const tierRules = { most: 3, speed: 0.5, picks: 2 };
+export const tierRules = { most: 3, speed: 0.1, picks: 0 };
 export const sproutTier = (p: Person): number =>
   experiment('merge') && isTreeBorn(p) ? Math.max(1, Math.min(tierRules.most, Math.trunc(p.level) || 1)) : 1;

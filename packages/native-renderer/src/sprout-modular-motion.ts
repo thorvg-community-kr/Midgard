@@ -253,6 +253,97 @@ const leftClips = Object.fromEntries(Object.entries(leftHands).map(([name, hands
   }),
 ]));
 
+// Merged tree children's skills (`kind-skills.ts`, the experiment `kindUpgrades`): clips authored as the ones above,
+// a key a drawing, the tool in the target-side (left) hand. Feet are where they stand on the ground, so a leap lifts
+// them with the body. Each skill's contact lands on its clip's `skillCues` phase.
+const lift = (feet: Ends, up: number): Ends => [feet[0], feet[1] - up, feet[2], feet[3] - up];
+const lunge: Ends = [-26, toe, 24, toe];
+const leapKeys = (raised: readonly [number, number, number], struck: readonly [number, number, number], up: number, weight: number): Key[] => [
+  key(0, [0, 9, 8], stance, [-28, -66, 38, -66], [3, .84], -30),
+  key(.2, [0, 12 * weight, 10], [-20, toe, 18, toe], [-34, -70, 55, -88], [4, .82, 6], -45),
+  key(.38, [1, -up * .7, 6], lift([-15, -8, 15, -10], up * .7), [-20, -82, raised[0], raised[1]], [-10, .99, 18], raised[2]),
+  key(.55, [1, -up, 2], lift([-16, -14, 14, -12], up), [-16, -86, raised[0] + 4, raised[1] - 4], [-14, 1, 22], raised[2] - 8),
+  key(.68, [2, -up * .45, 6], lift([-20, -6, 18, -8], up * .45), [-22, -78, raised[0], raised[1] + 14], [-6, 1.02, 18], raised[2] + 40),
+  key(.78, [5, 10 * weight, 14 * weight], [-28, toe, 26, toe], [-28, -64, struck[0], struck[1]], [6, .86, 6], struck[2]),
+  key(.9, [3, 5, 9], lunge, [-26, -64, struck[0] - 8, struck[1] + 6], [4, .9, -4], struck[2] + 12),
+  key(1, [0, 0, 2], stance, [-28, -65, 38, -66], [0, .98], -30),
+];
+const skillKeys: Record<string, readonly Key[]> = {
+  // Piercing charge: the spear lowered level at the hip, a run at it, the thrust on the contact.
+  lance: [
+    key(0, [-3, 2, -4], [-22, toe, 23, toe], [-26, -64, 30, -70, ], [-2, .98], -14),
+    key(.12, [-1, 4, 12], [-22, toe, 20, toe], [-24, -64, 36, -68], [2, .94], 2),
+    key(.3, [1, -1, 18], [29, toe, -24, -14], [-26, -64, 40, -70], [4, .99, 8], 3),
+    key(.48, [2, 4, 20], [-7, toe, 18, -22], [-24, -63, 42, -68], [5, .92, 10], 2),
+    key(.62, [1, -6, 18], [-26, -16, 28, -17], [-26, -64, 44, -70], [5, 1.02, 10], 1),
+    key(.74, [7, 5, 16], [-28, toe, 27, toe], [-22, -70, 74, -82], [10, .88, 6], -4),
+    key(.9, [2, 2, 5], lunge, [-25, -66, 46, -76], [3, .95], -12),
+    key(1, [0, 0, 2], stance, [-26, -65, 38, -67], [0, .98], -14),
+  ],
+  // Guard riposte: the blade raised across the body takes the bite, then one quick thrust answers it.
+  parry: [
+    key(0, [-2, 1, -6], stance, [-22, -66, 40, -74], [-2, .98], -20),
+    key(.2, [-4, 3, -12], [-24, toe, 18, toe], [-14, -76, 34, -104], [-6, .96, 6], -78),
+    key(.45, [-3, 2, -10], [-24, toe, 18, toe], [-12, -78, 36, -102], [-5, .96, 6], -74),
+    key(.62, [7, 4, 15], [-28, toe, 27, toe], [-24, -70, 70, -86], [10, .88, 6], -6),
+    key(.82, [2, 2, 5], lunge, [-25, -66, 46, -76], [3, .95], -10),
+    key(1, [0, 0, 2], stance, [-26, -65, 42, -67], [0, .98], 36),
+  ],
+  // Leaping chop: crouch, up with the axe raised over the head, the chop as the feet land.
+  leap: leapKeys([64, -118, -70], [66, -78, -36], 140, 1),
+  // Leaping slam: higher and heavier, the club brought down two-handed with the landing.
+  slam: leapKeys([58, -122, -62], [56, -74, 40], 170, 1.3),
+  // Rising blow: low and back, then up through the target to full height.
+  uppercut: [
+    key(0, [-2, 6, 10], [-24, toe, 20, toe], [-30, -62, 30, -56], [3, .9], 110),
+    key(.3, [-3, 10, 16], [-26, toe, 22, toe], [-34, -60, 20, -48], [5, .84, 6], 140),
+    key(.48, [3, -6, -4], [-24, toe - 4, 22, toe - 4], [-20, -84, 56, -112], [-4, 1.02, 18], -70),
+    key(.62, [2, -9, -8], [-22, toe - 6, 20, toe - 6], [-16, -90, 50, -124], [-6, 1.04, 20], -84),
+    key(.85, [1, 0, 0], stance, [-24, -70, 44, -86], [0, .98, 6], -20),
+    key(1, [0, 0, 2], stance, [-28, -65, 37, -67], [0, .98], 44),
+  ],
+  // Pinning shot: down on one knee for a long draw, the string held far back, the loose, and up again.
+  'bow-kneel': [
+    key(0, [2, 12, 12], [-27, toe, 19, toe], [20, -72, 50, -72], [4, .76], 3),
+    key(rig.keys['bow-nock'].phase, [2, 15, 13], [-27, toe, 19, toe], [18, -76, 52, -78], [4, .74], 2),
+    key(rig.keys['bow-draw'].phase, [0, 14, 9], [-27, toe, 19, toe], [-14, -90, 58, -90], [3, .74], -3),
+    key(rig.keys['bow-loose'].phase, [1, 14, 11], [-27, toe, 19, toe], [-24, -92, 61, -90], [3, .74], -1),
+    key(rig.keys['bow-recover'].phase, [1, 8, 8], [-24, toe, 19, toe], [-8, -80, 50, -84], [2, .82], 3),
+    key(1, [0, 0, 3], stance, [-7, -81, 48, -89], [1, 1], 3),
+  ],
+  // Arrow storm: the bow raised high toward the sky, drawn and loosed up into it.
+  'bow-sky': [
+    key(0, [0, 0, 4], stance, [20, -83, 50, -83], [0, 1], 3),
+    key(rig.keys['bow-nock'].phase, [-1, 0, -6], stance, [8, -100, 42, -122], [-2, 1], -50),
+    key(rig.keys['bow-draw'].phase, [-4, 1, -14], [-22, toe, 20, toe], [-4, -100, 34, -152], [-6, .98], -82),
+    key(rig.keys['bow-loose'].phase, [-3, 0, -13], [-22, toe, 20, toe], [-8, -98, 36, -154], [-5, .98], -82),
+    key(rig.keys['bow-recover'].phase, [0, 0, 2], stance, [-7, -81, 48, -89], [1, 1], 3),
+  ],
+  // Fire runner: the staff raised, then struck down point-first into the ground before the feet.
+  stamp: [
+    key(0, [-2, 0, -4], stance, [-27, -64, 37, -68], [-2, 1], -49),
+    key(.3, [-3, -3, -8], [-20, toe, 16, toe], [-20, -76, 40, -118], [-5, 1, 10], -100),
+    key(.55, [-2, -2, -6], [-20, toe, 16, toe], [-18, -78, 44, -116], [-4, 1, 12], -96),
+    key(.7, [5, 8, 16], [-26, toe, 24, toe], [-24, -66, 52, -82], [6, .86, 6], 84),
+    key(.86, [3, 5, 10], lunge, [-24, -66, 48, -80], [4, .9], 80),
+    key(1, [0, 0, 2], stance, [-25, -65, 43, -73], [0, .98], -46),
+  ],
+  // Thor's hammer: the staff held up to the sky through a long call, then brought down toward the mark.
+  'call-down': [
+    key(0, [-2, 0, -4], stance, [-27, -64, 37, -68], [-2, 1], -49),
+    key(.25, [-4, -3, -10], [-20, toe, 16, toe], [-20, -82, 30, -140], [-6, 1.02, 10], -88),
+    key(.7, [-4, -4, -11], [-20, toe, 16, toe], [-18, -84, 31, -142], [-6, 1.02, 12], -90),
+    key(.82, [5, 3, 12], [-26, toe, 24, toe], [-22, -70, 64, -92], [6, .9, 6], -10),
+    key(1, [0, 0, 2], stance, [-25, -65, 43, -73], [0, .98], -46),
+  ],
+};
+/** Where on each skill clip its blow lands (`kind-skills.ts` contact). */
+export const skillCues: Readonly<Record<string, number>> = {
+  lance: .74, parry: .62, leap: .78, slam: .78, uppercut: .48,
+  'bow-kneel': rig.keys['bow-loose'].phase, 'bow-sky': rig.keys['bow-loose'].phase, stamp: .7, 'call-down': .82,
+};
+const bowClips = new Set(['bow', 'bow-kneel', 'bow-sky']);
+
 const rad = Math.PI / 180;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 function blend(a: Key, b: Key, t: number): Key {
@@ -288,7 +379,7 @@ const leftProps: typeof handProps = {
 export const longGrip = (item: string | null, shield = false): boolean =>
   item === 'pick' || item === 'maul' || item === 'shovel' || (item === 'spear' && !shield);
 const wideSwings = new Set(['axe', 'pick', 'hammer', 'cut', 'maul']);
-const working = new Set([...wideSwings, 'thrust', 'cast', 'dig', 'take']);
+const working = new Set([...wideSwings, 'thrust', 'cast', 'dig', 'take', 'lance', 'parry', 'leap', 'slam', 'uppercut', 'bow-kneel', 'bow-sky', 'stamp', 'call-down']);
 const bowRelease = cuePhase('bow');
 const axeImpact = cuePhase('axe');
 
@@ -303,7 +394,7 @@ function capeTurn(p: Exposure): number {
 function sample(p: Exposure, item: string | null, left: boolean, shield: boolean): Key {
   const gait = p.clip === 'walk' || p.clip === 'run' || p.clip === 'carry';
   const clip = p.clip === 'carry' ? 'walk' : p.clip;
-  const keys = (left ? leftClips[clip] : undefined) ?? clips[clip] ?? clips.idle;
+  const keys = (left ? leftClips[clip] : undefined) ?? clips[clip] ?? skillKeys[clip] ?? clips.idle;
   let i = keys.length - 1;
   while (i && keys[i].at > p.phase) i--;
   const last = i === keys.length - 1;
@@ -323,7 +414,7 @@ function sample(p: Exposure, item: string | null, left: boolean, shield: boolean
     const [x, y, fx, fy] = k.wrists;
     k = { ...k, wrists: [8 + (x - handNear[0]) * .28, -71 + (y - handNear[1]) * .4, fx, fy] };
   }
-  if (working.has(p.clip) || p.clip === 'bow' || p.clip === 'sit' || !item) return k;
+  if (working.has(p.clip) || bowClips.has(p.clip) || p.clip === 'sit' || !item) return k;
   const prop = (left ? leftProps : handProps)[item];
   if (prop) {
     const restingAxe = left && item === 'axe' && (clip === 'idle' || clip === 'walk');
@@ -402,7 +493,7 @@ export class ModularSproutMotion {
       }
     }
     this.shieldBack = shield && !bracing && (twoHanded || bow || p.clip === 'sit');
-    this.bowDrawn = bow && p.clip === 'bow' && p.phase < bowRelease;
+    this.bowDrawn = bow && bowClips.has(p.clip) && p.phase < bowRelease;
     pose.shiftX[hips] = x;
     pose.shiftY[hips] = y;
     pose.angle[torso] = lean * rad;

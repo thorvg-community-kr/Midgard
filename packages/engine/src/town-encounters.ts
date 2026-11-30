@@ -12,6 +12,7 @@ import { lairBreed, lastStand, monsterBite, placeFlow, strikeBuilding, type Bree
 import { noteBreach, wallBetween, wallInWay } from './wall-breach';
 import { eliteSlot, sendElite } from './elite-groups';
 import { chillPace } from './masteries';
+import { familyPace, stepBurns } from './campaign-steps';
 import { bossSlot, bossStep, isBoss, sendBoss } from './boss-raids';
 import { experiment } from './experiments';
 import { stepRounds } from './raid-rounds';
@@ -215,6 +216,7 @@ export function stir(this: EncounterTown, dt: number): void {
   this.stirWildlife(dt);
   const siege = besieged(this);
   if (siege) sendStream(this);
+  stepBurns(this, dt);
   const raidOn = this.raiding();
   this.defendSettlement(dt);
   const raiderBite = siege ? siegeRaids.raiderBite : 1;
@@ -230,7 +232,7 @@ export function stir(this: EncounterTown, dt: number): void {
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
     // Held by Odin's roots (`odin-skills.ts`): it neither walks nor bites until they let go.
     if (heldFast(beast, this.time)) continue;
-    const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast);
+    const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast) * familyPace(this, beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
     // One bound for a building turns only on whoever comes within its bite, so it reaches the wall and tears at it; so

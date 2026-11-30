@@ -1,4 +1,4 @@
-import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
+import { runOver } from '../../../../packages/engine/src/gate-seals';
 // The guide on screen: one card at a time, standing over Odin's head wherever he is, and the Log of everything that
 // has happened so far.
 import { roundsRoom, tallyRoom, tallyShown } from './run-tally';
@@ -389,6 +389,6 @@ export function guideHud(app: GameHudApp, width: number, height: number): void {
   const c = app.context;
   if (app.guide.logOpen) logPanel(app, width);
   // No first-time card stands over the end of a run.
-  else if (sagaState(app.town) !== Saga.Fallen) card(app, width, height);
+  else if (!runOver(app.town)) card(app, width, height);
   if (app.guide.glide) c.requestAnimationFrame();
 }

@@ -1,4 +1,5 @@
 import { add, project, unproject } from '../../engine/src/geometry';
+import { ashfall } from './step-sky';
 import { f32 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
 import { clearMarks } from '../../engine/src/town-clearing';
@@ -66,6 +67,8 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
   if (s.darkVeil && s.darkVeil.color?.[3] !== veil) s.darkVeil.fill(4, 6, 22, veil);
   s.lights.opacity(Math.trunc(f32(70 + f32(100 * climate.night))));
   weather(s, climate, seconds);
+  // Muspell's step of the campaign: ash and embers, and a reddened overcast (`step-sky.ts`).
+  ashfall(s, town, seconds);
   paintSplashes(s, { terrainAt: (p) => town.map().terrainAt(p), buildingAt: (p) => town.buildingAt(p) }, seconds);
   drift(s, climate, seconds);
   smokeHearths(s, town);

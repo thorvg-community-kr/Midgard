@@ -1,0 +1,277 @@
+// The campaign's families drawn by the real renderer, for the gallery (`artifacts/refactor/exp-steps/gallery.html`).
+//   node studies/foe-families/gallery.browser.mjs [scene...] [--out dir]
+// Scenes: lineup (each new body at close and usual zoom on grass and on snow), strips (walking and striking),
+// bosses (each beside Odin and a tree child), side (the three families side by side, and as a horde's pictures at the
+// widest zoom), weather (each step's sky), surtr (his slam and his line of fire), won (the win and its sheet).
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
+
+const args = process.argv.slice(2), outAt = args.indexOf('--out'),
+  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/exp-steps/shots'),
+  only = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1));
+await mkdir(out, { recursive: true });
+const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
+let browser;
+const want = (name) => !only.length || only.includes(name);
+try {
+  await listenLocal(server);
+  browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const port = server.httpServer.address().port;
+  const open = async (viewport = { width: 1440, height: 900 }) => {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 1 }), page = await context.newPage(), errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ steps: true })));
+    await page.goto(`http://127.0.0.1:${port}/?test&renderer=gl&seed=5`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.goldfantasy, undefined, { timeout: 100000 });
+    await page.evaluate(() => { goldfantasy.host.stop(); window.shotClock = 0; });
+    const frames = (n) => page.evaluate((n) => { const { host, app } = goldfantasy; for (let i = 0; i < n; i++) { const t = (window.shotClock += 1 / 30); if (i >= n - 2) host.render(t); else app.render(host.width, host.height, t); } }, n);
+    await frames(4);
+    for (let i = 0; i < 60; i++) {
+      const r = await page.evaluate(() => goldfantasy.app.overlay.controls.find((c) => c.enabled && c.id === 'new-game')?.bounds);
+      if (r) { await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2); break; }
+      await frames(10);
+    }
+    for (let i = 0; i < 120 && !(await page.evaluate(() => goldfantasy.app.current === 'Game' && goldfantasy.app.intro === 'None')); i++) { await page.keyboard.press('Escape'); await frames(10); }
+    await frames(30);
+    await page.mouse.move(2, 450);
+    // The world as the scene sets it: a day reached, nothing of the stream, the guide's cards off.
+    await page.evaluate(async () => {
+      const g = goldfantasy.app.gameSession.game, t = g.town;
+      const dials = await import('/packages/engine/src/raid-progression.ts');
+      dials.setInvasionDials({ stream: false });
+      t.beasts = [];
+      window.mod = {
+        person: await import('/packages/engine/src/person.ts'),
+        ranks: await import('/packages/engine/src/combat-events.ts'),
+        sprouts: await import('/packages/engine/src/sprouts.ts'),
+        steps: await import('/packages/engine/src/campaign-steps.ts'),
+        boss: await import('/packages/engine/src/boss-raids.ts'),
+        geo: await import('/packages/engine/src/geometry.ts'),
+        climate: await import('/packages/engine/src/climate.ts'),
+        odin: (await import('/packages/engine/src/odin-identity.ts')).odinOf(t),
+        gate: await import('/packages/engine/src/gate-progression.ts'),
+        num: await import('/packages/engine/src/numeric.ts'),
+      };
+      window.day = (n) => { t.told = t.told.filter((e) => !/^round:/.test(e)); t.told.push('round:' + n); };
+      // Tiles across (dx, to the right on screen) and down (dy) from a spot.
+      window.at = (base, dx, dy) => t.grid.nearestWalkable({ x: base.x + dx / 2 + dy, y: base.y - dx / 2 + dy });
+      window.foe = (rank, base, dx, dy, id) => {
+        const m = new mod.person.Monster(id ?? t.nextMonster++, 0, at(base, dx, dy));
+        if (id !== undefined) t.nextMonster = Math.max(t.nextMonster, id + 1);
+        m.raider = true; m.rank = mod.ranks.MonsterRank[rank]; m.ready = t.time + 1e6; m.health = m.vigor = 500; m.bornAt = -1; m.prey = -1;
+        t.beasts.push(m);
+        return m;
+      };
+      window.child = (base, dx, dy, kind = 'worker') => { const p = mod.sprouts.makeSprout(t, 0, at(base, dx, dy), kind); p.path = []; p.ordered = true; return p; };
+      window.hold = () => { g.paused = true; };
+      window.live = (seconds, every = 1 / 30) => {
+        const { host, app } = goldfantasy, until = t.time + seconds;
+        g.paused = false;
+        while (t.time < until - 1e-6) { const was = t.time; if (!window.mortal) mod.odin.health = Math.max(mod.odin.health, 0.9); t.advance(every); app.render(host.width, host.height, (window.shotClock += every)); if (t.time === was) break; }
+        host.render((window.shotClock += every));
+        g.paused = true;
+      };
+      // Screen point of a world point under the camera as it stands.
+      window.screenOf = (p) => { const q = mod.geo.project(p.x, p.y), c = g.camera; return { x: (q.x - c.x) * c.zoom + goldfantasy.host.width / 2, y: (q.y - c.y) * c.zoom + goldfantasy.host.height / 2 }; };
+      window.armsId = (family, body, arms, rank = 0) => { let id = (window.idBase = (window.idBase ?? 50000) + 997); while (true) { const l = mod.steps.lookOf(family, id, rank); if (l.body === body && (arms < 0 || l.arms === arms)) return id; ++id; } };
+      window.home = { ...mod.odin.position };
+      window.view = (x, y, zoom, n = 14) => {
+        const p = mod.geo.project(x, y);
+        for (let i = 0; i < n; ++i) { g.camera.zoom = zoom; g.zoomGoal = zoom; g.camera.x = p.x; g.camera.y = p.y; goldfantasy.host.render((window.shotClock += 0.05)); }
+        // Where that point stands on the screen now, whatever the camera did with it.
+        const c = g.camera;
+        return { x: (p.x - c.x) * c.zoom + goldfantasy.host.width / 2, y: (p.y - c.y) * c.zoom + goldfantasy.host.height / 2 };
+      };
+      window.clipAt = (x, y, zoom, w, h, up = 0.6) => { const c = view(x, y, zoom); const left = Math.max(0, Math.min(goldfantasy.host.width - w, Math.round(c.x - w / 2))); return { x: left, y: Math.max(0, Math.round(c.y - h * up)), width: w, height: h }; };
+      window.snow = (on) => { t.weather().settle(on ? 1 : 0); t.weather().pose(on ? mod.climate.Weather.Snow : mod.climate.Weather.Clear, on ? 0.5 : 0, 0.2); };
+    });
+    return { page, context, frames, errors };
+  };
+  const shot = (page, name, clip) => page.screenshot({ path: resolve(out, name + '.png'), clip }).then(() => console.log(name));
+
+  if (want('lineup')) {
+    const { page, context, errors } = await open();
+    for (const [family, day] of [['frost', 15], ['fire', 25]])
+      for (const ground of ['grass', 'snow']) {
+        await page.evaluate(({ day, ground }) => {
+          const t = goldfantasy.app.gameSession.game.town, base = home;
+          t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
+          window.day(day);
+          // Odin and a tree child for scale, then the wolf, the soldier with each weapon, the archer and the giant.
+          mod.odin.position = at(base, -4.2, 0); mod.odin.path = [];
+          child(mod.odin.position, 0.75, 0);
+          const row = { x: mod.odin.position.x, y: mod.odin.position.y };
+          // Ids chosen for each weapon (the weapon is drawn from the id).
+          const ids = [], want = day < 20 ? [1, 2, 3] : [5, 1, 3];
+          const from = (window.idBase = (window.idBase ?? 50000) + 20000);
+          for (let id = from; ids.length < 3 && id < from + 10000; ++id) {
+            const look = mod.steps.lookOf(day < 20 ? 1 : 2, id, 0);
+            if (look.body === 2 && look.arms === want[ids.length]) ids.push(id);
+          }
+          let wolfId = from; while (mod.steps.lookOf(day < 20 ? 1 : 2, wolfId, 0).body !== 1) ++wolfId;
+          foe('Grunt', row, 1.55, 0, wolfId);
+          ids.forEach((id, i) => foe('Grunt', row, 2.3 + i * 0.6, 0, id));
+          foe('Spitter', row, 4.1, 0);
+          foe('Brute', row, 5.0, 0);
+          snow(ground === 'snow');
+          hold();
+          window.mid = at(row, 2.75, 0);
+        }, { day, ground });
+        await shot(page, `lineup-${family}-${ground}-usual`, await page.evaluate(() => clipAt(mid.x, mid.y, 4.2, 860, 220)));
+        await shot(page, `lineup-${family}-${ground}-close`, await page.evaluate(() => clipAt(mid.x, mid.y, 6, 1440, 380)));
+      }
+    if (errors.length) console.log(errors.slice(0, 5));
+    await context.close();
+  }
+
+  // Walking and striking, frame by frame: each a row of crops that follows its creature (`strips/`).
+  if (want('strips')) {
+    const { page, context, errors } = await open();
+    await mkdir(resolve(out, 'strips'), { recursive: true });
+    for (const [family, day] of [['frost', 15], ['fire', 25]]) {
+      const fam = day < 20 ? 1 : 2,
+        cast = [['wolf', 'Grunt', 1, -1], ['soldier', 'Grunt', 2, fam === 1 ? 1 : 5], ['axe', 'Grunt', 2, fam === 1 ? 2 : 1], ['spear', 'Grunt', 2, 3], ['archer', 'Spitter', 2, 4], ['giant', 'Brute', 3, -1]];
+      for (const [name, rank, body, arms] of cast)
+        for (const act of ['walk', 'strike']) {
+          await page.evaluate(({ day, rank, body, arms, act, fam }) => {
+            const t = goldfantasy.app.gameSession.game.town;
+            t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
+            window.day(day);
+            mod.odin.position = at(home, -3, 0); mod.odin.path = [];
+            const prey = child(home, act === 'walk' ? 4 : 0.6, 0, 'warrior');
+            prey.health = 1e4;
+            const id = armsId(fam, body, arms, mod.ranks.MonsterRank[rank]);
+            const m = foe(rank, home, act === 'walk' ? -0.6 : rank === 'Spitter' ? -1.8 : -0.25, act === 'walk' ? 0.3 : 0, id);
+            m.ready = t.time + (act === 'walk' ? 1e6 : 0.2);
+            if (act === 'walk') m.path = [at(home, 4, 0)];
+            window.subject = m;
+            live(0.1);
+          }, { day, rank, body, arms, act, fam });
+          for (let f = 0; f < 8; ++f) {
+            const clip = await page.evaluate(() => {
+              const c = view(subject.position.x, subject.position.y, 6.5, 2), s = screenOf(subject.position);
+              return { x: Math.max(0, Math.round(s.x - 90)), y: Math.max(0, Math.round(s.y - 150)), width: 180, height: 180 };
+            });
+            await page.screenshot({ path: resolve(out, `strips/${family}-${name}-${act}-${f}.png`), clip });
+            await page.evaluate((act) => { if (act === 'walk' && !subject.path.length) subject.path = [at(home, 8, 0)]; live(act === 'walk' ? 0.12 : 0.16); }, act);
+          }
+          console.log(`strip ${family} ${name} ${act}`);
+        }
+    }
+    if (errors.length) console.log(errors.slice(0, 5));
+    await context.close();
+  }
+
+  // Each boss beside Odin and a tree child, at the usual zoom (`bosses-`).
+  if (want('bosses')) {
+    const { page, context, errors } = await open();
+    for (const [slot, name] of [[0, 'fragment'], [1, 'rime-giant'], [2, 'frost-lord'], [3, 'skeleton-king'], [4, 'fire-captain'], [5, 'surtr']]) {
+      await page.evaluate((slot) => {
+        const t = goldfantasy.app.gameSession.game.town;
+        t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
+        window.day(5 * (slot + 1));
+        mod.odin.position = at(home, -1.4, 0); mod.odin.path = [];
+        child(home, -0.7, 0.2);
+        mod.boss.sendBoss(t, mod.gate.beyond, slot);
+        const b = t.beasts.find(mod.boss.isBoss);
+        b.position = at(home, 1.6, 0); b.path = []; b.bornAt = -1; b.ready = t.time + 1e6;
+        window.mid = at(home, 0.2, 0);
+        live(0.05);
+      }, slot);
+      await shot(page, `boss-${name}`, await page.evaluate(() => clipAt(mid.x, mid.y, 2.6, 760, 560, 0.85)));
+    }
+    if (errors.length) console.log(errors.slice(0, 5));
+    await context.close();
+  }
+
+  // The three families side by side at the usual zoom, and as a horde's pictures at the widest zoom (`side-`).
+  if (want('side')) {
+    const { page, context, errors } = await open();
+    for (const [name, many, zoom] of [['usual', 6, 4.2], ['horde', 70, 2.5]]) {
+      await page.evaluate(({ many, zoom }) => {
+        const t = goldfantasy.app.gameSession.game.town;
+        t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
+        mod.odin.position = at(home, -5, 0); mod.odin.path = [];
+        const ranks = ['Grunt', 'Swarmer', 'Grunt', 'Spitter', 'Swarmer', 'Brute'];
+        [5, 15, 25].forEach((day, band) => {
+          window.day(day);
+          for (let i = 0; i < many; ++i) {
+            const across = many > 10 ? (i % 10) * 0.5 : i * 0.75, down = many > 10 ? Math.floor(i / 10) * 0.55 : 0;
+            foe(ranks[i % ranks.length], home, -2 + across + band * (many > 10 ? 5.5 : 5), down - (many > 10 ? 1.8 : 0));
+          }
+          // Built now, each in its day's family.
+          live(0.05);
+        });
+        window.mid = at(home, many > 10 ? 8 : 5.5, 0);
+      }, { many, zoom });
+      await shot(page, `side-${name}`, await page.evaluate((zoom) => clipAt(mid.x, mid.y, zoom, 1440, zoom < 3 ? 600 : 300, 0.6), zoom));
+    }
+    if (errors.length) console.log(errors.slice(0, 5));
+    await context.close();
+  }
+
+  // Each step's weather at the usual zoom (`weather-`): a storm of the first, the snow of the frost, Muspell's ash.
+  if (want('weather')) {
+    const { page, context, errors } = await open();
+    for (const [day, name] of [[5, 'thought-storm'], [15, 'frost-snow'], [25, 'fire-ash']]) {
+      await page.evaluate((day) => {
+        const t = goldfantasy.app.gameSession.game.town;
+        t.beasts = [];
+        window.day(day);
+        // A storm spell of the first step: the time of the first spell drawn as a storm.
+        if (day === 5) { let k = Math.ceil(t.time / 40); while (mod.num.hash01(t.world.seed(), k, 0, 0x3ea7) < 0.84) ++k; t.time = k * 40 + 2; }
+        const g = goldfantasy.app.gameSession.game;
+        g.paused = false;
+        for (let i = 0; i < 600; ++i) t.advance(0.1);
+        window.mid = at(home, 0, 0);
+        live(3);
+        const r = goldfantasy.app.gameSession.game.renderer, st = r?.state ?? r?.s;
+        return { step: mod.steps.shownStep(t), weather: t.climate().weather, snow: t.climate().snow, overcast: st?.overcast?.color, keys: r ? Object.keys(r).slice(0, 12) : null };
+      }, day).then((v) => console.log(JSON.stringify(v)));
+      await shot(page, `weather-${name}`, await page.evaluate(() => clipAt(mid.x, mid.y, 4.2, 1440, 900, 0.5)));
+    }
+    if (errors.length) console.log(errors.slice(0, 5));
+    await context.close();
+  }
+
+  // Surtr's line of fire and his slam, then his fall and the sheet of the won run (`surtr-`, `won-`).
+  if (want('surtr')) {
+    const { page, context, errors } = await open();
+    await page.evaluate(() => {
+      const t = goldfantasy.app.gameSession.game.town;
+      t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
+      window.day(30);
+      mod.odin.position = at(home, -1.5, 0); mod.odin.path = [];
+      for (let i = 0; i < 5; ++i) child(home, -2.4 + (i % 3) * 0.5, -0.6 + Math.floor(i / 3) * 1.1, 'warrior').health = 1e3;
+      mod.odin.health = 1;
+      mod.boss.sendBoss(t, mod.gate.beyond, 5);
+      const b = t.beasts.find(mod.boss.isBoss);
+      b.position = at(home, 2.5, 0); b.path = []; b.bornAt = -1;
+      window.surtr = b; window.mid = at(home, 0.5, 0);
+      window.odinStays = () => { mod.odin.path = []; };
+    });
+    const moments = [[5.6, 'line-marked'], [1.0, 'line-lands'], [0.2, 'after-line'], [1.6, 'slam-winding'], [1.4, 'slam-lands']];
+    for (const [seconds, name] of moments) {
+      await page.evaluate((seconds) => { const until = goldfantasy.app.gameSession.game.town.time + seconds; while (goldfantasy.app.gameSession.game.town.time < until - 1e-6) { odinStays(); live(0.1); } }, seconds);
+      await shot(page, `surtr-${name}`, await page.evaluate(() => clipAt(mid.x, mid.y, 3.6, 1100, 720, 0.6)));
+    }
+    console.log(await page.evaluate(async () => {
+      surtr.health = 0; live(4.5);
+      for (let i = 0; i < 90; ++i) goldfantasy.host.render((window.shotClock += 1 / 30));
+      const g = goldfantasy.app.gameSession.game, seals = await import('/packages/engine/src/gate-seals.ts');
+      return JSON.stringify({ saga: seals.sagaState(g.town), modal: g.context.inModal?.(), level: mod.odin.level, told: g.town.told.filter((e) => /saga|round|perk-/.test(e)) });
+    }));
+    // The sheet rises on the interface's own clock.
+    await page.waitForTimeout(2600);
+    await page.evaluate(() => { for (let i = 0; i < 4; ++i) goldfantasy.host.render((window.shotClock += 1 / 30)); });
+    await shot(page, 'won-sheet');
+    if (errors.length) console.log(errors.slice(0, 5));
+    await context.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}

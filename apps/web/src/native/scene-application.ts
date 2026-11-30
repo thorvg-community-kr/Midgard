@@ -1235,9 +1235,15 @@ export class SceneApplication implements Application {
       stepper('pace', 'More often per hour', invasionSteps.pace, dials.pace, perHour(dials.pace), (pace) => changed({ pace })),
       stepper('harden', 'Hardens by', invasionSteps.harden, dials.harden, `+${Math.round(dials.harden * 100)}% each minute`,
         (harden) => changed({ harden })),
+      stepper('harden-from', 'Hardens from', invasionSteps.hardenFrom, dials.hardenFrom, `from minute ${dials.hardenFrom}`,
+        (hardenFrom) => changed({ hardenFrom })),
       (row) => {
         this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Elite groups', theme.text, 13);
         pair(row, 'elites/', ['On', 'Off'], (index) => (index === 0) === dials.elites, (index) => changed({ elites: index === 0 }));
+      },
+      (row) => {
+        this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Grows with your strength', theme.text, 13);
+        pair(row, 'might/', ['On', 'Off'], (index) => (index === 0) === dials.might, (index) => changed({ might: index === 0 }));
       },
       (row) => {
         this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Mix', theme.text, 13);
@@ -1245,13 +1251,20 @@ export class SceneApplication implements Application {
           (index) => changed(index === 0 ? { brutes: !dials.brutes } : { ranged: !dials.ranged }));
       },
       // The experiment of rounds (`raid-rounds.ts`): its breather, its size and its growth, shown only while it is on.
-      ...(experimentOn('rounds') ? [
+      ...(experimentOn('rounds') || experimentOn('steps') ? [
         stepper('round-breather', 'Night', invasionSteps.roundBreather, dials.roundBreather, `${dials.roundBreather} s`,
           (roundBreather) => changed({ roundBreather })),
         stepper('round-span', 'Each day brings', invasionSteps.roundSpan, dials.roundSpan, `${dials.roundSpan} s of the stream`,
           (roundSpan) => changed({ roundSpan })),
         stepper('round-growth', 'Growth each day', invasionSteps.roundGrowth, dials.roundGrowth,
           `+${Math.round(dials.roundGrowth * 100)}% each day`, (roundGrowth) => changed({ roundGrowth })),
+        stepper('round-harden', 'Days harden by', invasionSteps.roundHarden, dials.roundHarden,
+          `+${Math.round(dials.roundHarden * 100)}% each minute`, (roundHarden) => changed({ roundHarden })),
+      ] : []),
+      // The campaign in steps (`campaign-steps.ts`): how much harder each step is than the one before.
+      ...(experimentOn('steps') ? [
+        stepper('step-harden', 'Each step harder by', invasionSteps.stepHarden, dials.stepHarden,
+          `+${Math.round(dials.stepHarden * 100)}% each step`, (stepHarden) => changed({ stepHarden })),
       ] : []),
       (row) => {
         const wide = (row.w - 8) / 2;

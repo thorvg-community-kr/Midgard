@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { dungeonThreat, threatWeeks } from '../../packages/engine/src/raid-progression';
+import { afterEach, describe, expect, it } from 'vitest';
+import { dungeonThreat, flowRate, hardness, resetInvasionDials, setInvasionDials, threatWeeks } from '../../packages/engine/src/raid-progression';
+import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { applyMonsterBalance, hardenRaider, raidRewardHealth } from '../../packages/engine/src/monster-ranks';
 import { Monster } from '../../packages/engine/src/person';
 import { Building } from '../../packages/engine/src/town-models';
@@ -78,5 +79,25 @@ describe('weekly dungeon pressure', () => {
     hardenRaider(raider);
     expect(raider.health / raider.vigor).toBeCloseTo(0.1);
     expect(raidRewardHealth(raider)).toBeCloseTo(8);
+  });
+});
+
+describe('the hardening', () => {
+  afterEach(() => {
+    resetInvasionDials();
+    setExperiments(Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])));
+  });
+  it('raises a raider by its share each minute from the minute it begins, the rounds by their own share', () => {
+    setInvasionDials({ harden: 0.2, roundHarden: 0.1, hardenFrom: 5 });
+    setExperiments({ rounds: false });
+    expect([hardness(4), +hardness(7).toFixed(4)]).toEqual([1, 1.44]);
+    setExperiments({ rounds: true });
+    expect(+hardness(7).toFixed(4)).toBe(1.21);
+  });
+  it('grows the flow with the might of the settlement only while that dial is on', () => {
+    // At minute 0, by day, outside winter: 110 raiders a minute, and a quarter more for each point of might past 20.
+    expect(flowRate(0, 420, false, 0)).toBe(110);
+    setInvasionDials({ might: true });
+    expect(flowRate(0, 420, false, 0)).toBe(210);
   });
 });

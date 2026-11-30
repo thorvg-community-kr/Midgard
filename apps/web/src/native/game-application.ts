@@ -16,7 +16,7 @@ import { Camera, project } from '../../../../packages/engine/src/geometry';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { encodeTown, encodeTownPayload, decodeTown } from '../../../../packages/engine/src/save-game';
 import { sealSaveInBackground } from './background-save-seal';
-import { Saga, sagaState, sealProgress } from '../../../../packages/engine/src/gate-seals';
+import { runOver, sealProgress } from '../../../../packages/engine/src/gate-seals';
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { clamp, f32 as f } from '../../../../packages/engine/src/numeric';
 import { applyBuildingAsset } from '../../../../packages/native-renderer/src/building-assets';
@@ -530,7 +530,7 @@ export class GameApplication implements Application {
     }
     // A run that has ended is never saved: Continue would only reopen its end (`session.retire-save` marks the file of it).
     // A run is over once Odin has fallen or the ending has begun: it is neither saved nor offered to continue.
-    if (id === 'session.ended') return !!this.game.town && (sagaState(this.game.state()) === Saga.Fallen || !!this.game.ending);
+    if (id === 'session.ended') return !!this.game.town && (runOver(this.game.state()) || !!this.game.ending);
     if ((id === 'session.save' || id === 'session.save-later') && this.command('session.ended')) return false;
     if (id === 'session.retire-save') {
       let time: unknown = 0;

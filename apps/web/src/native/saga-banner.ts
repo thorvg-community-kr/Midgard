@@ -2,7 +2,7 @@ import { Rect, Align, ButtonStyle, board, button, type Color, type Context } fro
 import { f32 } from '../../../../packages/engine/src/numeric';
 import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 import { windowBackdrop } from './hud-window';
-import { felled, heldSeconds, heldWords, shownRounds } from './run-tally';
+import { dayWords, felled, heldSeconds, heldWords, shownRounds } from './run-tally';
 import { bestRun, keepRun, type RunBeaten } from './best-run';
 import { topBarLayout } from './mobile-layout';
 import type { GameHudApp } from './game-hud-contract';
@@ -43,7 +43,7 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
 export function runLines(held: number, slain: number, round: number, beaten: RunBeaten | null): SheetLine[] {
   const best = bestRun(),
     lines: SheetLine[] = [
-      [round ? `Day ${round} · Held ${heldWords(held)}` : `Held ${heldWords(held)}`, 'held'],
+      [round ? `${dayWords(round)} · Held ${heldWords(held)}` : `Held ${heldWords(held)}`, 'held'],
       [`${slain} felled`, 'count'],
     ];
   if (beaten && (beaten.held || beaten.felled || beaten.round)) lines.push(['New best', 'best']);

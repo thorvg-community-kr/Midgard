@@ -9,7 +9,11 @@ export enum Saga {
   Playing,
   /** Odin has fallen: the run is over. */
   Fallen,
+  /** The campaign's last boss, Surtr, has fallen (`campaign-steps.ts`): the run is won. */
+  Won,
 }
+/** Kept in `town.told` once the campaign is won, so a won run loads won. */
+export const sagaWon = 'saga-won';
 /** A hostile place still in the game. Every one is retired (`settlePlaces`), so nothing is: kept for what an older save holds. */
 export const sealable = (site: Dungeon): boolean => hostileKind(site) && !site.retired;
 export function gateSealed(town: TownState, dungeon: number): boolean {
@@ -27,10 +31,14 @@ export function sealProgress(town: TownState): { sealed: number; total: number }
   return { sealed, total };
 }
 /**
- * The run is over when Odin falls: the user wrote on 2026-11-30, "For now, the game ends when Odin dies." There is no
- * win: it is a game of holding off all that comes for as long as one can.
+ * The run is over when Odin falls: the user wrote on 2026-11-30, "For now, the game ends when Odin dies." With the
+ * campaign in steps (an experiment) it can also be won: Surtr felled on the last day.
  */
 export function sagaState(town: TownState): Saga {
   const odin = odinOf(town);
+  // Won first: Odin struck down after Surtr's fall (in the moment before the ending) does not undo it.
+  if (town.told.includes(sagaWon)) return Saga.Won;
   return odin && odin.downedAt >= 0 ? Saga.Fallen : Saga.Playing;
 }
+/** True once the run is over, fallen or won: the world stands and the sheet tells it. */
+export const runOver = (town: TownState): boolean => sagaState(town) !== Saga.Playing;

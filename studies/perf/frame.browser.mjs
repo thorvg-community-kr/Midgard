@@ -4,6 +4,9 @@
 //       [--profile SCENE] [--seed 5] [--tiers 1] [--experiments key=0|1,...]
 // --tiers 1 merges a share of every staged crowd (a quarter at the second tier, a tenth at the third, `sprout-merge.ts`);
 // --experiments sets switches of `experiments.ts` for the run.
+// `--skills N`: with N above 0 Odin's skills (the experiment `odinSkills`) are on and every one of them is at level N,
+// casting by itself in the scene, merging off; with 0 the experiment is off. `--skills 5,0 --roots .,.` takes one for
+// each side, in turn, on the same tree.
 // Scenes (each staged in a new game of the seed, the guide off):
 //   quiet     a settlement of 60 tree children at work round some 25 buildings, no enemies
 //   walk      160 tree children all following Odin, who walks right
@@ -26,6 +29,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -43,7 +47,11 @@ const live = arg('live', '1') !== '0';
 const seed = Number(arg('seed', 5));
 const tiers = arg('tiers', '0') === '1';
 const switches = Object.fromEntries((arg('experiments', '') || '').split(',').filter(Boolean).map((kv) => [kv.split('=')[0], kv.split('=')[1] === '1']));
+// `--day N`: the campaign in steps on (`campaign-steps.ts`) and that day reached, so the raiders are of its family.
+const day = Number(arg('day', 0));
+if (day) switches.steps = true;
 const shots = arg('shots', null);
+const skillsBy = arg('skills', null)?.split(',') ?? null;
 const profileScene = arg('profile', null);
 // Where profiles, spikes and allocation samples are written.
 const outDir = resolve(arg('out', 'artifacts/refactor/opus-perf'));
@@ -496,7 +504,7 @@ const servers = await Promise.all(
   ),
 );
 
-async function open(context, port, view) {
+async function open(context, port, view, skills = null) {
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('page error', e.message));
   page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 200)));
@@ -505,6 +513,13 @@ async function open(context, port, view) {
       localStorage.setItem('midgard.guide', JSON.stringify({ focus: false, cards: false }));
     } catch {}
   });
+  if (skills !== null)
+    await page.addInitScript((on) => {
+      try {
+        // Merging off, so the scene keeps its 160 tree children.
+        localStorage.setItem('midgard.experiments', JSON.stringify({ odinSkills: on, merge: false }));
+      } catch {}
+    }, Number(skills) > 0);
   await page.goto(`http://127.0.0.1:${port}/?test&renderer=gl&seed=${seed}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy || document.querySelector('#startup-error'), undefined, { timeout: 180000 });
   await page.evaluate(() => {
@@ -524,20 +539,46 @@ async function open(context, port, view) {
   return page;
 }
 
-async function runScene(page, context, sceneName, view, zoomName, speed, side = "") {
+async function runScene(page, context, sceneName, view, zoomName, speed, side = "", skills = null) {
+  // `--skills` sets Odin's skills for this side and keeps the 160 tree children unmerged.
+  const sideSwitches = skills === null ? switches : { ...switches, odinSkills: Number(skills) > 0, merge: false };
   await page.evaluate(async ({ tiers, switches }) => {
     window.stageTiers = tiers;
     const exp = await import('/packages/engine/src/experiments.ts');
     exp.setExperiments({ ...exp.experimentDefaults(), ...switches });
-  }, { tiers, switches });
+  }, { tiers, switches: sideSwitches });
   const zooms = await page.evaluate(install, seed);
   const zoom = zoomName === 'mid' ? 5 : zooms[zoomName];
-  await page.evaluate(([name, zoom]) => {
+  const area = skills !== null ? await page.evaluate(async () => {
+    const m = await import('/packages/engine/src/play-area.ts');
+    const a = m.playArea(goldfantasy.app.gameSession.game.town.world);
+    return { way: a.way, entries: a.entries.map((e) => ({ gate: e.gate })) };
+  }) : null;
+  await page.evaluate(([name, zoom, day, level, withSkills, area]) => {
+    if (day) goldfantasy.app.gameSession.game.town.told.push(`round:${day}`);
     perf.clock = window.walkClock;
     perf.zoom = zoom;
     perf.stage(name === 'levelup' || name === 'load' ? 'fight240' : name);
+    const t = goldfantasy.app.gameSession.game.town;
+    for (const id of ['spear', 'roots', 'call', 'mend']) for (let i = 0; i < level; ++i) t.told.push(`perk:odinskill:${id}`);
+    // With `--skills` (either side) the fight is moved inside the living shore by its way in, where Odin's side sees
+    // it (`known` in `nearby-units.ts`): Odin at its middle, his children round him, the raiders before them toward the
+    // way in, so the skills have something to cast at. Both sides are staged alike.
+    if (withSkills) {
+      const o = t.folk.find((p) => p.race !== 3), kids = t.folk.filter((p) => p !== o && p.health > 0),
+        foes = t.beasts.filter((m) => m.health > 0 && m.animal === null && !m.insideLair),
+        gate = area.entries[area.way ?? 0]?.gate ?? area.entries[0].gate, camp = t.world.camp(),
+        len = Math.max(1e-6, Math.hypot(camp.x - gate.x, camp.y - gate.y)), dx = (camp.x - gate.x) / len, dy = (camp.y - gate.y) / len,
+        mid = t.grid.nearestWalkable({ x: gate.x + dx * 6, y: gate.y + dy * 6 }),
+        disc = (c, i, r) => t.grid.nearestWalkable({ x: c.x + Math.cos(i * 2.39996) * r * Math.sqrt((i + 0.5) / 200), y: c.y + Math.sin(i * 2.39996) * r * Math.sqrt((i + 0.5) / 200) });
+      o.position = mid;
+      o.path = [];
+      kids.forEach((p, i) => { p.position = disc({ x: mid.x + dx * 1.5, y: mid.y + dy * 1.5 }, i, 4); p.path = []; });
+      foes.forEach((m, i) => { m.position = disc({ x: mid.x - dx * 3, y: mid.y - dy * 3 }, i, 6); m.home = { ...m.position }; m.path = []; });
+      ++t.changes;
+    }
     perf.instrument();
-  }, [sceneName, zoom]);
+  }, [sceneName, zoom, day, Number(skills ?? 0), skills !== null, area]);
   if (sceneName === 'walk') await page.keyboard.down('ArrowRight');
   // `--probe FILE`: a module of the study's own, run in the page once the scene is staged (counters of one's own).
   if (arg('probe', null)) await page.evaluate(async (code) => { await eval(code); }, (await import('node:fs')).readFileSync(arg('probe'), 'utf8'));
@@ -591,8 +632,14 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     console.log('  spikes', file);
     cdp = null;
   }
+  const struck = new Set();
+  const skillHits = () => page.evaluate(() => {
+    const t = goldfantasy.app.gameSession.game.town, o = t.folk.find((p) => p.race !== 3);
+    return t.blows.filter((b) => b.ranged && !b.onPerson && b.attacker === o?.id).map((b) => b.serial);
+  });
   for (let k = records.length; k < n; k += 60) {
     records.push(...(await page.evaluate((m) => perf.run(m), Math.min(60, n - k))));
+    if (skills !== null) for (const serial of await skillHits()) struck.add(serial);
     if (sceneName === 'levelup' && k === 60) await page.keyboard.press('1');
   }
   const driven = summarise(records);
@@ -616,6 +663,8 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     await writeFile(resolve(outDir, `alloc-${sceneName}-${side}.txt`), `self\n${top(self)}\n\ntotal\n${top(total)}\n`);
   }
   const after = await page.evaluate(() => perf.count());
+  // What the skills struck in the scene: Odin's ranged blows (his own thrust is not ranged), counted once each.
+  if (skills !== null) after.casts = struck.size;
   let profile = null;
   if (cdp) profile = (await cdp.send('Profiler.stop')).profile;
   let liveResult = null;
@@ -675,7 +724,8 @@ function profileText(profile, frames) {
 
 const results = Object.fromEntries(sides.map((s) => [s, {}]));
 try {
-  for (const s of servers) await s.listen();
+  // Vite's listen() puts its default port in place of zero: the OS chooses one instead.
+  for (const s of servers) await listenLocal(s);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
   for (const view of viewNames)
     for (const sceneName of sceneNames)
@@ -687,8 +737,9 @@ try {
           for (let k = 0; k < sides.length; ++k) {
             const context = await browser.newContext(views[view]);
             try {
-              const page = await open(context, servers[k].httpServer.address().port, view);
-              const r = await runScene(page, context, sceneName, view, zoomName, speed, sides[k]);
+              const skills = skillsBy ? skillsBy[Math.min(k, skillsBy.length - 1)] : null;
+              const page = await open(context, servers[k].httpServer.address().port, view, skills);
+              const r = await runScene(page, context, sceneName, view, zoomName, speed, sides[k], skills);
               if (r.profile) {
                 const file = resolve(outDir, `profile-${sceneName}-${sides[k]}.txt`);
                 await mkdir(outDir, { recursive: true });
@@ -701,7 +752,7 @@ try {
                 l = r.live;
               console.log(
                 `== ${label}${turn ? `#${turn}` : ''} [${sides[k]}] units ${r.before.units} monsters ${r.before.monsters}->${r.after.monsters} zoom ${r.before.zoom}` +
-                  ` | driven median ${d.frame.median} p95 ${d.frame.p95} p99 ${d.frame.p99} max ${d.frame.max} over33 ${d.over33}` +
+                  (r.after.casts !== undefined ? ` skill hits ${r.after.casts}` : '') + ` | driven median ${d.frame.median} p95 ${d.frame.p95} p99 ${d.frame.p99} max ${d.frame.max} over33 ${d.over33}` +
                   (l ? ` | live median ${l.frame.median} p95 ${l.frame.p95} p99 ${l.frame.p99} max ${l.frame.max} over33 ${l.over33} ticks/frame ${l['n ticks']?.mean} long ${l.longTasks.count}/${l.longTasks.max} gc ${l.gc.count}/${l.gc.total}ms max ${l.gc.max}` : ''),
               );
               console.log("   census", JSON.stringify(r.after.census), "paused", r.before.paused, r.after.paused, r.before.why, r.before.speed, r.before.hour, JSON.stringify(r.mark), r.after.probe ? `probe ${JSON.stringify(r.after.probe)} before ${JSON.stringify(r.before.probe)}` : '');

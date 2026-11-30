@@ -85,7 +85,7 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
     case 'monster': {
       const monster = town.creature(ref.id);
       if (monster) {
-        const kind = thoughtName(town.map().dungeons(), monster);
+        const kind = thoughtName(town.map().dungeons(), monster, town);
         // Monsters grow by number and rank, never by level, so none is shown.
         name = kind;
       }

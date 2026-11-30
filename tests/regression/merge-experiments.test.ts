@@ -51,8 +51,8 @@ describe('merging fours', () => {
     const kids = town.folk.filter((p) => isSprout(p) && p.health > 0);
     expect(kids.length).toBe(1);
     expect(sproutTier(kids[0])).toBe(2);
-    // Four times a worker's health and a half, and it carries four.
-    expect(kids[0].unitStats!.health).toBeCloseTo(1.8, 5);
+    // Three and a half times a worker's health, and it carries four.
+    expect(kids[0].unitStats!.health).toBeCloseTo(1.4, 5);
     expect(packLimit(kids[0])).toBe(4);
     expect(carryLimit(kids[0])).toBeGreaterThan(0);
   });

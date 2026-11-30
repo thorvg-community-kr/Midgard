@@ -6,6 +6,7 @@ import type { Hit, Monster } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { DungeonKind } from '../../engine/src/world-types';
 import { lairKind } from '../../engine/src/town-monsters';
+import { foeLook, type FoeLook } from '../../engine/src/campaign-steps';
 import { SceneNode, type Matrix } from './paint';
 import { cuesOf, unit } from './combat-paint';
 import { monsterKind, monsterTop } from './monster-figures';
@@ -30,15 +31,15 @@ export function rankScale(rank: MonsterRank, giant = false): readonly [number, n
   }
 }
 /** Unscaled height of the lair's art above its feet, from the rig that draws it. */
-export function artHeight(lair: DungeonKind, body?: SceneNode, rank?: MonsterRank): number {
-  return body ? monsterTop(body) : monsterKind(lair, rank).top;
+export function artHeight(lair: DungeonKind, body?: SceneNode, rank?: MonsterRank, look?: FoeLook): number {
+  return body ? monsterTop(body) : monsterKind(lair, rank, look).top;
 }
 /** Drawn height above the feet, for bars and floating text. Pass the renderer to read the posed figure. */
 export function monsterHeight(town: Town, beast: Monster, s?: WorldRendererState): number {
   const lair = lairKind(town.map(), beast),
     sprite = s?.beasts.get(beast.id),
     body = sprite ? monsterParts(sprite.paint)?.body : undefined;
-  return artHeight(lair, body, beast.rank) * monsterScale(town, beast)[1];
+  return artHeight(lair, body, beast.rank, body ? undefined : foeLook(town, beast)) * monsterScale(town, beast)[1];
 }
 /** Width and height scale of this monster's drawing: its rank's, and among tree children its kind's size. */
 export function monsterScale(town: Town, beast: Monster): readonly [number, number] {

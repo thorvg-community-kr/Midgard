@@ -12,6 +12,7 @@ import { sproutStyle } from '../../engine/src/sprouts';
 import { unitTypeOf } from '../../engine/src/unit-types';
 import { experiment } from '../../engine/src/experiments';
 import { castOf, kindSkillRules, type KindCast, type KindSkillId } from '../../engine/src/kind-skills';
+import { skillCues } from './sprout-modular-motion';
 import type { CombatTown } from '../../engine/src/town-monsters';
 import { recentMerges, sproutTier, type Merge } from '../../engine/src/sprout-merge';
 import { burstAt } from './particles/particle-emitters';
@@ -44,7 +45,7 @@ import {
   type SproutUse,
 } from './sprout-appearance';
 import {
-  changeBlend, copyPose, cueTo, hopSeconds, isSproutTravel, mixPose, momentBlend, momentSeconds, newPose,
+  changeBlend, copyPose, cuePhase, cueTo, hopSeconds, isSproutTravel, mixPose, momentBlend, momentSeconds, newPose,
   sampleClip, sampleTravel, sproutFrameRate, sproutTravelFrames, type SproutPose,
 } from './sprout-skeleton';
 import { ModularSproutFigure } from './sprout-modular-figure';
@@ -207,27 +208,23 @@ const clipOf: Record<SproutUse, string> = {
   dig: 'dig',
   maul: 'maul',
 };
-/** The clip each skill of a merged unit plays (`kind-skills.ts`): its contact key lands on the skill's contact. */
+/** The clip each skill of a merged unit plays (`kind-skills.ts`, authored in `sprout-modular-motion.ts`). */
 const skillClip: Record<KindSkillId, string> = {
-  timber: 'axe', builder: 'hammer', charge: 'thrust', glide: 'thrust', riposte: 'thrust', leap: 'axe', slam: 'maul',
-  lift: 'maul', pin: 'bow', storm: 'bow', runner: 'maul', hammer: 'axe',
+  timber: 'axe', builder: 'hammer', charge: 'lance', glide: 'thrust', riposte: 'parry', leap: 'leap', slam: 'slam',
+  lift: 'uppercut', pin: 'bow-kneel', storm: 'bow-sky', runner: 'stamp', hammer: 'call-down',
 };
-/** Pixels a leap rises at its top. */
-const leapHeight = { leap: 9, slam: 12 };
-/**
- * What a skill adds to its clip: a leap's rise over its travel, an archer down on one knee for the long draw. Returns
- * how many pixels the figure is raised.
- */
-function skillPose(cast: KindCast, now: number, pose: SproutPose): number {
-  if (cast.skill === 'leap' || cast.skill === 'slam') {
-    const go = kindSkillRules[cast.skill].go, u = (now - (cast.contact - go)) / go;
-    return u > 0 && u < 1 ? Math.sin(Math.PI * u) * leapHeight[cast.skill] : 0;
+/** A skill's clip phase now, its contact key on the cast's contact; a glide holds its thrust through the glide. */
+function skillPhase(cast: KindCast, clip: string, now: number): number {
+  const cue = skillCues[clip] ?? cuePhase(clip), span = cast.end - cast.start || 1,
+    share = Math.max(0, Math.min(1, (now - cast.start) / span)),
+    contact = (cast.contact - cast.start) / span;
+  if (cast.skill === 'glide') {
+    const from = (cast.contact - kindSkillRules.glide.go - cast.start) / span;
+    if (share < from) return (share / from) * cue;
+    if (share < contact) return cue;
   }
-  if (cast.skill === 'pin' && now < cast.end) {
-    sampleClip(moment, 'kneel', 0.15, false);
-    mixPose(pose, pose, moment, 0.45);
-  }
-  return 0;
+  if (contact <= 0) return cue + share * (1 - cue);
+  return share < contact ? (share / contact) * cue : cue + ((share - contact) / (1 - contact || 1)) * (1 - cue);
 }
 /** The share of the hand-over at which the item is in the child's hand (Codex's `offer-share` key). */
 const takeShare = 0.4;
@@ -519,8 +516,7 @@ export function moveSprout(
       // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
       const { phase, contact } = swing ? swingPhase(swing, now, strike) : { phase: 0, contact: 0.5 };
       clip = cast ? skillClip[cast.skill] : shield && !item ? 'brace' : use ? clipOf[use] : 'cut';
-      sampleClip(pose, clip, cueTo(clip, phase, contact));
-      if (cast) y -= skillPose(cast, now, pose);
+      sampleClip(pose, clip, cast ? skillPhase(cast, clip, now) : cueTo(clip, phase, contact));
       untilContact = swing ? Math.max(0, swing.contact - now) : Infinity;
       // A stroke keeps the side it began on: a foe that steps across mid-swing turns it on the next one.
       if (swing) strokeId = swing.start;

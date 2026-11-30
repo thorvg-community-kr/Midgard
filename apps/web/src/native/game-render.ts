@@ -21,7 +21,9 @@ import { applyBuildingAsset } from '../../../../packages/native-renderer/src/bui
 import type { BuildingFiles } from './building-files';
 import { noticeDue, showNotice } from './notice-toast';
 import { odinFrame } from './odin-controls';
-import { endingFrame, endingPace } from './epilogue';
+import { endingFrame, endingPace, playEpilogue } from './epilogue';
+import { endingDue, wonTime } from '../../../../packages/engine/src/campaign-steps';
+import { TownState } from '../../../../packages/engine/src/town-state';
 import { guideFrame } from './game-guide';
 import { odinGroundMarks } from './odin-ground-marks';
 import { groundLoadMarks } from './ground-load-marks';
@@ -158,6 +160,13 @@ export function render(
   this.last = seconds;
   // The ending slows the world's clock for a moment as the last boss falls.
   if (simulate) advanceSettlement(this, this.ending ? elapsed * endingPace(this as never) : elapsed);
+  // The campaign won (`campaign-steps.ts`): once Surtr's body has broken, the ending plays, the time held stopping
+  // where he fell.
+  if (!this.ending && endingDue(this.town)) {
+    playEpilogue(this as never, Math.max(0, wonTime(this.town) - TownState.startingTime));
+    // Level cards that stood open stop holding the world: the ending's walkers must walk (its HUD replaces them).
+    this.paused = false;
+  }
   // Units are drawn between the last tick and the next one; put back once the world is drawn.
   const backToTicks = simulate && this.gameSpeed() > 0 ? presentBetweenTicks(this.town, this.pendingSimulationTicks) : null;
   if (!worldOnly) odinFrame(this, elapsed);

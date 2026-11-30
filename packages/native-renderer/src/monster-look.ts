@@ -1,7 +1,7 @@
 // What every kind of monster provides: one shared set of solved poses, and art dressed per creature.
 import type { MonsterRank } from '../../engine/src/combat-events';
 import type { RigClip } from './rig-clip';
-import type { PoseBank } from './rig-pose-bank';
+import type { Matrix } from './paint';
 import type { RigSkin } from './rig-skin';
 
 /** One creature's own art and the blow that suits what it carries. */
@@ -10,8 +10,13 @@ export interface MonsterDress {
   attack: RigClip;
 }
 /** A lair's creature. Every one of them shares the bank; only the art differs from one to the next. */
+/** Solved poses shared by every figure of a kind (`PoseBank`, or the tree child's clips for an upright enemy of the
+ * campaign, `foe-modular.ts`). */
+export interface PoseSource {
+  pose(clip: RigClip, frame: number, step?: number): readonly Matrix[];
+}
 export interface MonsterKind {
-  bank: PoseBank;
+  bank: PoseSource;
   /** How far the art rises above the feet at rest, in world pixels. */
   top: number;
   /** Radii of the ground shadow. */
