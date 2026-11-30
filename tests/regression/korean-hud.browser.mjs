@@ -37,6 +37,8 @@ try {
   });
   deadline = setTimeout(() => void browser.close().catch(() => {}), 560000);
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  // This test pins the game's own rules: the experiments (`experiments.ts`) are off.
+  await context.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ merge: false, randomBirth: false, mashing: false })));
   const page = await context.newPage();
   page.on('pageerror', (error) => report.errors.push(error.stack ?? error.message));
   // The guide's cards are off by default; this check looks at them.

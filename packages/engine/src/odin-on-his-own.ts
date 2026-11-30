@@ -17,6 +17,7 @@ import type { TownState } from './town-state';
 import { siteHasWork } from './construction-work';
 import { foeInReach, reachOf } from './town-monsters';
 import { stonesWithin, targetedDungeon } from './dungeon-siege';
+import { mashes } from './odin-mash';
 
 export const ownRules = {
   /** Seconds without input before Odin takes something up himself (the user, of automatic work: "just make it 0.1 seconds"). */
@@ -178,6 +179,8 @@ export function actOnHisOwn(town: Town, odin: Person): boolean {
  */
 function takeFirst(town: Town, odin: Person, above: number, over: boolean): boolean {
   for (let rank = 0; rank < above; ++rank) {
+    // Mashing (`odin-mash.ts`): his work and Give life wait for the player's presses; only foes he takes up himself.
+    if (ownRanks[rank].length && ownRanks[rank].every(mashes)) continue;
     if (!ownRanks[rank].length) {
       if (!foeInReach(town, odin)) continue;
       // His stones give way to the foe: `fight` strikes it.

@@ -299,6 +299,8 @@ try {
     if (only && only !== '--log' && (only === 'touch') !== touch) continue;
     const viewport = touch ? { width: 390, height: 780 } : { width: 1200, height: 760 };
     const context = await browser.newContext({ viewport, hasTouch: touch, deviceScaleFactor: 1 });
+    // This test pins the game's own rules: the experiments (`experiments.ts`) are off.
+    await context.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ merge: false, randomBirth: false, mashing: false })));
     const page = await context.newPage(),
       errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

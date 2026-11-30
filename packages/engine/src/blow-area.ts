@@ -11,7 +11,7 @@ import { creaturesNear } from './nearby-units';
 import { perkCount, perkRules } from './odin-perks';
 import { isOdin } from './odin-identity';
 import type { Monster, Person } from './person';
-import { isTreeBorn } from './sprout-rules';
+import { isTreeBorn, sproutTier, tierRules } from './sprout-rules';
 import { StrikeKind } from './strike-kind';
 import { shotsInFlight, swingRules } from './swing';
 import type { TownState } from './town-state';
@@ -64,7 +64,8 @@ export const catchable = (m: Monster): boolean =>
 /** `p`'s blow's area now, by what it holds and the choices Odin has made. */
 export function blowArea(town: TownState, p: Person): BlowArea {
   const reach = attackReach(p) + swingRules.margin,
-    count = (id: string) => perkCount(town, id);
+    // A merged unit's tier widens its blow as choices of its weapon's area would.
+    count = (id: string) => perkCount(town, id) + tierRules.picks * (sproutTier(p) - 1);
   if (isOdin(p)) {
     const { half, beyond, most } = areaRules.odin;
     return { shape: 'line', kind: StrikeKind.Single, reach: reach + beyond, half, most, spread: 1 + (p.boost?.spear ?? 0) / reach };

@@ -13,6 +13,8 @@ import { type Person } from './person';
 import { beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
 import { openTypes, unitTypeName } from './odin-perks';
 import { toggledType } from './unit-types';
+import { experiment } from './experiments';
+import { mashAct, mashes } from './odin-mash';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { monsterEntrance } from './town-monsters';
@@ -81,7 +83,7 @@ export const noRoomNote = 'No room: build homes',
   noManaNote = 'Not enough mana';
 /** "Give life", and with more than workers open, what the tree's children will be: "Give life: warrior". */
 export function giveLifeWord(town: TownState): string {
-  return openTypes(town).length > 1 ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
+  return openTypes(town).length > 1 && !experiment('randomBirth') ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
 }
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;
@@ -254,6 +256,11 @@ export function performAct(town: Town, act: OdinAct): boolean {
 export function doAct(town: Town, act: OdinAct, played: boolean): boolean {
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0) return false;
+  // Mashing (`odin-mash.ts`): a press lands one stroke; Give life under way is not dropped by its own next press.
+  if (played && mashes(act.kind)) {
+    if (town.giving && !(act.kind === 'wake' && town.giving.cell === act.id)) town.giving = null;
+    return mashAct(town, act);
+  }
   town.odinDirection = undefined;
   town.giving = null;
   switch (act.kind) {

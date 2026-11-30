@@ -14,6 +14,7 @@ import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './spr
 import { treeBornGame, treeGivesNotice } from './sprouts';
 import type { TownState } from './town-state';
 import { raiseGear, restoreBirthGear } from './sprout-gear';
+import { mergeRules, sproutTier } from './sprout-merge';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
 export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set';
@@ -279,7 +280,7 @@ export function takeOffered(town: TownState, card: number): boolean {
 }
 
 /** A unit's numbers by its type and Odin's choices. */
-export function unitStatsFor(town: TownState, type: UnitType): SproutStats {
+export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutStats {
   const stats = typeStats(type),
     own = type === 'worker' ? 0 : perkCount(town, 'units:' + type),
     health = 1 + perkRules.unitHealth * perkCount(town, 'units:health') + perkRules.typeHealth * own,
@@ -291,9 +292,14 @@ export function unitStatsFor(town: TownState, type: UnitType): SproutStats {
     chain = type === 'mage' && hasPerk(town, 'units:chain'),
     heal = type === 'mage' && hasPerk(town, 'units:healing'),
     trained = own > 0 || workTraining > 0 || sweep || chain || heal || (melee && hasPerk(town, 'units:shields'));
+  const merged = {
+    health: mergeRules.health[tier] ?? 1, blow: mergeRules.blow[tier] ?? 1, work: mergeRules.work[tier] ?? 1,
+  };
   return {
-    ...stats, health: stats.health * health, blow: stats.blow * blow, gear: stats.gear * blow, work: stats.work * work, tools: stats.tools * work,
+    ...stats, health: stats.health * health * merged.health, blow: stats.blow * blow * merged.blow, gear: stats.gear * blow * merged.blow,
+    work: stats.work * work * merged.work, tools: stats.tools * work * merged.work,
     sweep, chain, heal, trained,
+    ...(tier > 1 ? { pack: mergeRules.carries[tier] ?? 1 } : {}),
   };
 }
 function odinBoost(town: TownState): OdinBoost | null {
@@ -312,16 +318,18 @@ function odinBoost(town: TownState): OdinBoost | null {
 }
 /** One tree child's numbers, set when it is made or loaded. */
 export function settleUnitStats(town: TownState, p: Person): void {
-  if (isTreeBorn(p)) p.unitStats = unitStatsFor(town, unitTypeOf(p));
+  if (isTreeBorn(p)) p.unitStats = unitStatsFor(town, unitTypeOf(p), sproutTier(p));
 }
 /** After a choice and after a load: every unit's and Odin's numbers as the choices make them. */
 export function refreshPerks(town: TownState): void {
-  const byType = new Map<UnitType, SproutStats>();
+  const byType = new Map<string, SproutStats>();
   for (const p of town.folk) {
     if (!isTreeBorn(p)) continue;
-    const type = unitTypeOf(p);
-    let stats = byType.get(type);
-    if (!stats) byType.set(type, (stats = unitStatsFor(town, type)));
+    const type = unitTypeOf(p),
+      tier = sproutTier(p),
+      key = `${type}:${tier}`;
+    let stats = byType.get(key);
+    if (!stats) byType.set(key, (stats = unitStatsFor(town, type, tier)));
     p.unitStats = stats;
   }
   const odin = odinOf(town);

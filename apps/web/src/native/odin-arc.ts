@@ -16,6 +16,7 @@ import { palette } from '../../../../packages/content/src/midgard-palette';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { openTypes } from '../../../../packages/engine/src/odin-perks';
+import { experiment } from '../../../../packages/engine/src/experiments';
 import { clamp } from '../../../../packages/engine/src/numeric';
 import type { GameAppState } from './game-app-state';
 import { shownPosition } from './presented-motion';
@@ -179,7 +180,8 @@ function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, col
   const over = side > 0 ? Math.max(0, ...real().map((r) => r.x + r.w)) - (app.viewWidth - 4) : 0;
   if (over > 0) laid = lay((cx -= over));
   const flat = real(),
-    types = collapsed ? 0 : openTypes(app.town).length,
+    // Random births (`randomBirth`) choose the kind: no column to choose it from.
+    types = collapsed || experiment('randomBirth') ? 0 : openTypes(app.town).length,
     kinds: Rect[] = [];
   if (types > 1) {
     // The kinds stand in a column of their own, level with the arc's buttons: outside them, or on Odin's other side.

@@ -10,12 +10,15 @@ import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../
 import type { Town } from '../../engine/src/town';
 import { sproutStyle } from '../../engine/src/sprouts';
 import { unitTypeOf } from '../../engine/src/unit-types';
+import { recentMerges, sproutTier, type Merge } from '../../engine/src/sprout-merge';
+import { burstAt } from './particles/particle-emitters';
 import { treePosition } from '../../engine/src/world-map';
 import { activeWorkStroke, workStrokePhase } from '../../engine/src/work-stroke';
 import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
-import type { SceneNode } from './paint';
+import { ShapeNode, type SceneNode } from './paint';
+import { palette } from '../../content/src/midgard-palette';
 import { footfall, groundThump } from './footfall-dust';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
@@ -89,6 +92,8 @@ export interface SproutSprite {
   wakeFrom: Point;
   /** The blow whose stroke holds its facing. */
   swing: number;
+  /** `tierLook.aura`: the flat ring on the ground under a merged unit. */
+  aura?: ShapeNode;
 }
 interface SproutState {
   town: Town;
@@ -138,8 +143,21 @@ export function sproutLook(person: Person, seed: number): SproutLook {
     // A robe is cloth: only armour shows over the garment.
     mail: body && body.id !== 'robe' ? makeOf(body) : null,
     shield: isShield(offhand) ? makeOf(offhand!) : null,
+    tier: sproutTier(person),
   };
 }
+/**
+ * How a merged unit's tier reads (`sprout-merge.ts`): its garment dyed by `tierCloth` and its figure larger. `aura`
+ * adds a flat gilt ring on the ground under it, kept to compare by hand.
+ */
+export const tierLook = { scale: [1, 1, 1.2, 1.4], aura: false };
+/** The merge that raised this unit within the last moment, if any. */
+function mergeOf(town: Town, id: number): Merge | undefined {
+  for (const m of recentMerges(town)) if (m.keeper === id) return m;
+  return undefined;
+}
+/** The three drawn into a merge run to the one that rises: how long they are seen going. */
+const mergeRun = 0.32;
 /** Whether it walks with gathered goods on its back. */
 export const sproutLoaded = (person: Person): boolean =>
   person.carrying > 0 && person.activity !== Activity.Collecting;
@@ -233,7 +251,7 @@ export function moveSprout(
     body = worn(person, 'body'),
     offhand = worn(person, 'offhand'),
     cape = !!person.unitStats?.trained,
-    same = sprite && sprite.calling === person.calling &&
+    same = sprite && sprite.calling === person.calling && (sprite.wears.tier ?? 1) === sproutTier(person) &&
       sprite.worn[0] === head && sprite.worn[1] === body && sprite.worn[2] === offhand,
     look = same ? sprite!.wears : sproutLook(person, town.map().seed()),
     lookKey = same ? sprite!.look : sproutLookKey(look),
@@ -294,6 +312,14 @@ export function moveSprout(
     s.sprouts.set(person.id, sprite);
   }
   sprite.seen = true;
+  // Raised by a merge this moment: it stands up and hops where it stands, gold leaves rising about it.
+  const merged = mergeOf(town, person.id);
+  if (merged && sprite.wakeAt < merged.at - makingTiming.down - makingTiming.stand) {
+    sprite.wakeAt = merged.at + mergeRun - makingTiming.down - makingTiming.stand;
+    sprite.wakeFrom = project(foot.x, foot.y);
+    if (!s.reducedMotion)
+      burstAt(s, town, 'level-leaf', { foot, seed: (person.id * 2654435761) >>> 0, at: merged.at + mergeRun, lift: 4 });
+  }
   if (!same) {
     sprite.calling = person.calling;
     sprite.worn[0] = head;
@@ -312,6 +338,7 @@ export function moveSprout(
   ) {
     if (sprite.shown) {
       sprite.paint.opacity(0);
+      sprite.aura?.opacity(0);
       sprite.shown = false;
     }
     sprite.resting = '';
@@ -569,12 +596,36 @@ export function moveSprout(
   if (capeChanged || turned || hold === 1 || !walking || momentary || entering || (state.frame + person.id) % hold === 0)
     sprite.figure.pose(pose);
   y += sprite.figure.rise;
+  size *= tierLook.scale[sprite.wears.tier ?? 1] ?? 1;
   const m = sprite.paint.matrix;
   if (m[0] !== facing * size || m[2] !== Math.fround(x) || m[5] !== Math.fround(y))
     sprite.paint.transform([facing * size, 0, x, 0, size, y, 0, 0, 1]);
+  groundAura(s, sprite, screen);
+}
+/** `tierLook.aura`: a flat two-tone ring of gilt on the ground under a merged unit, in the ground tier. */
+function groundAura(s: WorldRendererState, sprite: SproutSprite, at: Point): void {
+  const tier = sprite.wears.tier ?? 1;
+  if (!tierLook.aura || tier < 2) {
+    if (sprite.aura) {
+      s.combatGround.remove(sprite.aura);
+      sprite.aura = undefined;
+    }
+    return;
+  }
+  if (!sprite.aura) {
+    const [r, g, b] = tier > 2 ? palette.gilt.lit : palette.bronze.shade,
+      ring = new ShapeNode().appendCircle(0, 0, 6.5, 2.9).appendCircle(0, 0, 5, 2.1).fill(r, g, b);
+    ring.fillRule('evenOdd');
+    sprite.aura = ring;
+    s.combatGround.add(ring);
+  }
+  if (sprite.aura.alpha !== 255) sprite.aura.opacity(255);
+  const m = sprite.aura.matrix;
+  if (m[2] !== Math.fround(at.x) || m[5] !== Math.fround(at.y)) sprite.aura.transform([1, 0, at.x, 0, 1, at.y, 0, 0, 1]);
 }
 function release(s: WorldRendererState, state: SproutState, id: number, sprite: SproutSprite): void {
   if (sprite.row >= 0) s.rows[sprite.row]?.remove(sprite.paint);
+  if (sprite.aura) s.combatGround.remove(sprite.aura);
   sprite.figure.tuck(0);
   const waiting = state.pool.get(sprite.look);
   if (waiting) waiting.push(sprite.figure);
@@ -596,6 +647,7 @@ export function endSprouts(s: WorldRendererState, town: Town): void {
     now = town.clock();
   for (const [id, sprite] of s.sprouts) {
     if (sprite.seen) continue;
+    if (sprite.shown && !s.reducedMotion && mergeRunning(s, town, id, sprite, now)) continue;
     // Only a recorded loss makes a puff, including a worker lost to its very first blow.
     const lost =
       sprite.shown &&
@@ -606,6 +658,24 @@ export function endSprouts(s: WorldRendererState, town: Town): void {
     release(s, state, id, sprite);
   }
 
+}
+/** One of three drawn into a merge: it runs to the one that rises, smaller as it goes, and is gone on arriving. */
+function mergeRunning(s: WorldRendererState, town: Town, id: number, sprite: SproutSprite, now: number): boolean {
+  for (const m of recentMerges(town)) {
+    const from = m.absorbed.find((a) => a.id === id);
+    if (!from) continue;
+    const t = (now - m.at) / mergeRun,
+      keeper = town.person(m.keeper);
+    if (t >= 1 || t < 0 || !keeper) return false;
+    const a = project(from.from.x, from.from.y),
+      b = project(keeper.position.x, keeper.position.y),
+      e = t * t,
+      size = 1 - 0.55 * e,
+      side = sprite.paint.matrix[0] < 0 ? -1 : 1;
+    sprite.paint.transform([side * size, 0, a.x + (b.x - a.x) * e, 0, size, a.y + (b.y - a.y) * e - Math.sin(t * Math.PI) * 4, 0, 0, 1]);
+    return true;
+  }
+  return false;
 }
 /** The rows were rebuilt: every sprite must be set in its row again. */
 export function resetSproutRows(s: WorldRendererState): void {

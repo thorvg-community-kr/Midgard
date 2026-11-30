@@ -44,6 +44,8 @@ try {
       deviceScaleFactor: density,
       reducedMotion: width === 844 ? 'no-preference' : 'reduce',
     });
+    // This test pins the game's own rules: the experiments (`experiments.ts`) are off.
+    await context.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ merge: false, randomBirth: false, mashing: false })));
     const page = await context.newPage();
     const row = { width, height, density, renderer, checks: [] };
     report.cases.push(row);
@@ -718,6 +720,8 @@ try {
   }
   // Exercise the actual title and game shell as well: its Settings layer sits outside the game HUD.
   const shellContext = await browser.newContext({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  // This test pins the game's own rules: the experiments (`experiments.ts`) are off.
+  await shellContext.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ merge: false, randomBirth: false, mashing: false })));
   try {
     const page = await shellContext.newPage();
     const scriptRuntimeRequests = [];

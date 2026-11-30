@@ -46,4 +46,9 @@ export const settingsPhrases: Phrases = {
   'No place open': '열린 곳 없음',
   'Stream minute {0}': '침공 {0}분째',
   'Odin level {0}': '오딘 레벨 {0}',
+  Experiments: '실험',
+  Trials: '실험',
+  'Merge fours': '넷을 하나로 합치기',
+  'Random births': '무작위로 태어나기',
+  'Mash to work': '연타로 일하기',
 };

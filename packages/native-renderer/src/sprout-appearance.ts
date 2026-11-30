@@ -61,9 +61,13 @@ export interface SproutLook {
   } | null;
   mail?: SproutMake | null;
   shield?: SproutMake | null;
+  /** A merged unit's tier (`sprout-merge.ts`): its tunic is dyed by it. Absent or 1 is the plain oat tunic. */
+  tier?: number;
 }
+/** The tunic of a merged unit by its tier: madder red, then gilt. The bodice keeps the tree's dye. */
+export const tierCloth: (string | undefined)[] = [undefined, undefined, 'madder', 'gilt'];
 export const sproutChoices = { people: kit.cast.length, tree: kit.inks.cloth.length };
-export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.tree}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}`;
+export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.tree}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}${(l.tier ?? 1) > 1 ? `|t${l.tier}` : ''}`;
 const tone = (name: string): Rgb => {
   const [material, shade] = name.split('.'), found = palette[material as MaterialName];
   if (!found)
@@ -87,6 +91,8 @@ export function sproutInk(ink: string, look: SproutLook, make: SproutMake = 'iro
       return fabric(person.cuff);
     case 'cloth':
       return fabric('cloth');
+    case 'tunic':
+      return fabric(tierCloth[look.tier ?? 1] ?? 'folkOat');
     case 'shield':
       return mixTone(shade ? palette.folkLeather.shade : palette.folkOat.shade,
         tone(kit.inks.cloth[look.tree] + '.shade'), .72);

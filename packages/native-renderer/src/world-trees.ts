@@ -349,6 +349,24 @@ interface Making {
   trees: WakingTree[];
   notch: ShapeNode;
   notchRow: number;
+  /** Mashing (`odin-mash.ts`): the tree being given life, a copy of it paled by the presses so far. */
+  white?: { key: string; presses: number; paint: SceneNode; row: number; at: number; pivot: Point };
+  /** The cell of the last tree paled, which folds into its children white. */
+  whiteCell?: number;
+}
+/** The tree paling toward limewash, a flat step a press, and the little shake each press gives it. */
+export const whitening = { steps: [0, 0.3, 0.55, 0.8, 1], shake: 1.6, shakeSeconds: 0.18 };
+const limewashTones = [palette.limewash.lit, palette.limewash.shade] as const;
+/** Each shape's own tone mixed `by` toward the limewash tone of its lightness: the two tones of the form stay two. */
+function paleShapes(shapes: readonly ShapeNode[], by: number): void {
+  const pale = (c: readonly number[]): [number, number, number, number] => {
+    const light = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
+    return [...mix([c[0], c[1], c[2]], light > 0.42 ? limewashTones[0] : limewashTones[1], by), c[3] ?? 255];
+  };
+  for (const shape of shapes) {
+    if (shape.gradient) shape.fillGradient({ ...shape.gradient, stops: shape.gradient.stops.map((stop) => ({ ...stop, color: pale(stop.color) })) });
+    else if (shape.color) shape.fill(...pale(shape.color));
+  }
 }
 const makings = new WeakMap<WorldRendererState, Making>();
 const makingOf = (s: WorldRendererState, town: Town): Making => {
@@ -378,6 +396,8 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
     batch = new TreeBatch(town.climate(), tree.shoreLife);
   batch.add(tree);
   const shapes = batch.finish(pivot.y);
+  // A tree mashed white folds into its children white.
+  if (making.whiteCell === event.cell) paleShapes(shapes, 1);
   for (const shape of shapes) body.add(shape);
   paint.add(body);
   registerDepth(paint, tree.foot, `making:${event.serial}`, shapesBounds(shapes));
@@ -445,6 +465,7 @@ function updateMaking(s: WorldRendererState, town: Town): void {
     tree.earth.transform([close, 0, p.x * (1 - close), 0, close, p.y * (1 - close), 0, 0, 1]);
     return true;
   });
+  paleGiving(s, town, state, giving as { cell: number; index: number; since: number; presses?: number } | null);
   // While the spear rests on the trunk: one small notch of fresh wood at the point, opening as he holds.
   const map = town.map(),
     held = giving && giving.since >= 0 && !s.reducedMotion ? clamp((now - giving.since) / 0.5, 0, 1) : 0;
@@ -471,6 +492,45 @@ function updateMaking(s: WorldRendererState, town: Town): void {
     if (row >= 0) s.rows[row]?.add(state.notch);
     state.notchRow = row;
   }
+}
+/** Mashing: the tree being given life is drawn again over itself, paler at each press, shaken a little by it. */
+function paleGiving(s: WorldRendererState, town: Town, state: Making,
+  giving: { cell: number; index: number; since: number; presses?: number } | null): void {
+  const now = town.clock(),
+    presses = giving && giving.since >= 0 ? giving.presses ?? 0 : 0,
+    map = town.map(),
+    key = giving ? `${giving.cell}:${giving.index}` : '';
+  let white = state.white;
+  if (white && (white.key !== key || !presses)) {
+    s.rows[white.row]?.remove(white.paint);
+    white = state.white = undefined;
+  }
+  if (!giving || !presses) return;
+  const x = giving.cell % map.width(),
+    y = Math.trunc(giving.cell / map.width());
+  if (!map.inside(x, y) || giving.index >= map.at(x, y).trees) return;
+  if (!white || white.presses !== presses) {
+    const tree = treeAt(map, x, y, giving.index),
+      pivot = project(tree.foot.x, tree.foot.y),
+      batch = new TreeBatch(town.climate(), tree.shoreLife);
+    batch.add(tree);
+    const shapes = batch.finish(pivot.y),
+      paint = new SceneNode();
+    paleShapes(shapes, whitening.steps[Math.min(presses, whitening.steps.length - 1)]);
+    for (const shape of shapes) paint.add(shape);
+    // Sorted just in front of the tree it covers.
+    registerDepth(paint, { x: tree.foot.x + 0.02, y: tree.foot.y + 0.02 }, 'making:white', shapesBounds(shapes));
+    if (white) s.rows[white.row]?.remove(white.paint);
+    const row = clamp(x + y, 0, s.rows.length - 1);
+    s.rows[row]?.add(paint);
+    white = state.white = { key, presses, paint, row, at: now, pivot };
+    state.whiteCell = giving.cell;
+  }
+  const age = now - white.at,
+    shake = s.reducedMotion ? 0 : Math.sin(age * 70) * whitening.shake * Math.max(0, 1 - age / whitening.shakeSeconds),
+    p = white.pivot;
+  // It sways about its foot: the crown moves, the foot stays.
+  white.paint.transform([1, shake / 24, -shake / 24 * p.y, 0, 1, 0, 0, 0, 1]);
 }
 export function updateFelling(s: WorldRendererState, town: Town): void {
   const now = town.clock();

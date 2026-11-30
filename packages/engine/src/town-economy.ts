@@ -15,6 +15,7 @@ import { Saga, sagaState } from './gate-seals';
 import { coverDeposits } from './mining';
 import { waitingForAutoWork } from './automatic-work';
 import { advanceGiveLife } from './sprouts';
+import { stepMerges } from './sprout-merge';
 import type { Town } from './town';
 export interface Reason {
   value: string;
@@ -124,6 +125,7 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
     this.time += dt;
     regainMana(this as unknown as TownState, was, this.time);
     if (this.giving) advanceGiveLife(this as unknown as Town);
+    stepMerges(this as unknown as Town);
     if (this.titleSky) this.sky.advance(0, TownState.secondsPerDay, this.titleSky.year, this.titleSky.day);
     else this.sky.advance(dt, TownState.secondsPerDay, this.yearFraction(), this.dayFraction());
     this.tick(dt);

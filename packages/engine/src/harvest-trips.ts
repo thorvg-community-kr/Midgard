@@ -4,7 +4,7 @@
 // in memory only: a load finds it whole. Odin, clearing builders and the basalt passage take all that is left at once.
 import { Product } from './building-catalog';
 import { harvestAmount } from './harvest-material';
-import { isTreeBorn } from './sprout-rules';
+import { isTreeBorn, sproutStats } from './sprout-rules';
 import type { Person } from './person';
 import type { TownState } from './town-state';
 
@@ -14,7 +14,8 @@ export function takenFrom(town: TownState, cell: number, product: Product): numb
 }
 /** True when `p` takes one unit a trip from this source: a tree child gathering, not clearing a way. */
 export function onePerTrip(town: TownState, p: Person, cell: number, clearing: boolean): boolean {
-  return isTreeBorn(p) && !clearing && cell !== town.world.basaltCell;
+  // A merged unit that carries more (`sprout-merge.ts`) takes the whole source in one trip.
+  return isTreeBorn(p) && (sproutStats(p)?.pack ?? 1) <= 1 && !clearing && cell !== town.world.basaltCell;
 }
 /** True when the trip under way takes one unit and leaves the source standing; false when it takes all that is left. */
 export function partTrip(town: TownState, p: Person, cell: number, product: Product, clearing: boolean): boolean {

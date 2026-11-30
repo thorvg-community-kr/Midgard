@@ -4,6 +4,8 @@
 // shown and hidden by Q, a right click, or on touch a long press on or about him.
 import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
 import { sproutCount } from '../../../../packages/engine/src/sprouts';
+import { experiment } from '../../../../packages/engine/src/experiments';
+import { mashes } from '../../../../packages/engine/src/odin-mash';
 import { manaBar, pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
 import { project, point, unproject, distance, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -65,6 +67,8 @@ export const odinRules = {
   longPress: 0.5,
   /** How far round Odin's figure, in screen pixels, a long press still counts as on him. */
   aboutOdin: 56,
+  /** Screen pixels round Odin, or round the thing he stands by, within which a tap is a press while mashing. */
+  mashTap: 72,
 };
 interface OdinInput {
   keys: Set<string>;
@@ -326,7 +330,10 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
   }
   const first = down && !event.repeat;
   if (key === 'keye') {
-    if (first) {
+    // Mashing (`odin-mash.ts`): every press lands at once on its key going down; a held key's repeats are no presses.
+    const mash = first && experiment('mashing') ? choice(app) : null;
+    if (mash && mashes(mash.kind)) commit(app, mash);
+    else if (first) {
       input.holding = true;
       input.held = choice(app);
     } else if (!down && input.holding) {
@@ -352,7 +359,7 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (first) toggleArc(app);
   } else if (/^digit[1-5]$/.test(key) || /^[1-5]$/.test(raw)) {
     // The keys choose what a tree is given life as.
-    if (first) pickTypeByKey(app, Number(key.slice(-1) || raw) - 1);
+    if (first && !experiment('randomBirth')) pickTypeByKey(app, Number(key.slice(-1) || raw) - 1);
   } else if (key === 'keyr' && app.tool !== Tool.Select) return false;
   // Every other key is the player's to press without effect: no letter picks a building or gives an order.
   return true;
@@ -374,6 +381,11 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (event.type === 'PointerUp') {
     input.stick = null;
     if (stick.engaged) steerByKeys(town, input.keys);
+    // Mashing on touch, where the arc is hidden: a short tap on or about Odin, or on the thing he stands by, is a press.
+    else if (!stick.toggled && experiment('mashing') && app.context.time() - stick.since < odinRules.longPress) {
+      const act = actInReach(town);
+      if (act && mashes(act.kind) && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) commit(app, act);
+    }
     return true;
   }
   // A press that has shown or hidden the arc is spent: it never becomes the joystick.
@@ -619,12 +631,16 @@ function thumbMark(app: GameCommandApp): void {
   if (name) c.text(new Rect(r.x + 4, r.y + 29, r.w - 8, 16), name, app.theme.ink, 12, false, Align.Center);
 }
 /** Whether a thumb set down at `at` is on or about Odin, where a long press shows or hides his buttons. */
-function aboutOdin(app: GameCommandApp, at: Point): boolean {
+function aboutOdin(app: GameCommandApp, at: Point, reach = odinRules.aboutOdin): boolean {
   const feet = odinFeet(app);
   if (!feet) return false;
-  const body = odinBody(app, feet),
-    reach = odinRules.aboutOdin;
+  const body = odinBody(app, feet);
   return new Rect(body.x - reach, body.y - reach, body.w + reach * 2, body.h + reach * 2).contains(at.x, at.y);
+}
+/** Whether a tap at `at` (screen) lands on the thing `act` is done to. */
+function tappedOn(app: GameCommandApp, at: Point, act: OdinAct): boolean {
+  const thing = app.camera.toScreen(project(act.at.x, act.at.y), app.viewWidth, app.viewHeight);
+  return Math.hypot(thing.x - at.x, thing.y - at.y) <= odinRules.mashTap;
 }
 /**
  * A thumb held still on or about Odin shows or hides his buttons, once a press (the user, 2026-11-30: "What I wanted is

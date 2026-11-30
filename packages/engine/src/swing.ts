@@ -9,7 +9,7 @@ import { combatItem } from './equipment';
 import { distance, project, type Point } from './geometry';
 import { isOdin } from './odin-identity';
 import type { Monster, Person } from './person';
-import { isTreeBorn, sproutCombatRules } from './sprout-rules';
+import { isTreeBorn, sproutCombatRules, sproutTier, tierRules } from './sprout-rules';
 import type { TownState } from './town-state';
 
 export interface Swing {
@@ -89,7 +89,7 @@ export function swingShape(p: Person): { length: number; contact: number } {
   return (visual && swingRules.shapes[visual]) || swingRules.bare;
 }
 const swingSpeed = (p: Person): number =>
-  isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1;
+  (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
 export const swingInterval = (p: Person): number => swingRules.interval / swingSpeed(p);
 /** Round an authored action offset to the next simulation frame. */
 export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;

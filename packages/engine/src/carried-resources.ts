@@ -34,7 +34,7 @@ export const burdenedPace = 0.6;
 export const packRules = { sprout: 1 };
 /** The units of resources this one carries at most, or null for anyone whose pack is weighed. */
 export function packLimit(person: Person): number | null {
-  return isTreeBorn(person) ? packRules.sprout : null;
+  return isTreeBorn(person) ? packRules.sprout * (sproutStats(person)?.pack ?? 1) : null;
 }
 /** Units of resources in the hands and the pack. */
 export const carriedCount = (person: Person): number => Math.max(0, person.carrying) + packTotal(person);

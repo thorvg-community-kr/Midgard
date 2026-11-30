@@ -23,6 +23,7 @@ import { gameTheme, reducedMotionPreferred } from './game-theme';
 import { motionPreference, motionPreferences, setMotionPreference } from './motion-preference';
 import { debugMode, setDebugMode } from './debug-mode';
 import { changeInvasion, invasionSteps, resetInvasion, stepped } from './invasion-settings';
+import { changeExperiment, experimentNames, experimentOn } from './experiment-settings';
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
@@ -52,8 +53,8 @@ export const saveSlotCount = 8;
 /** Manual slots are 0..saveSlotCount-1; automatic saves never touch them. */
 const autoSlot = -1;
 type SettingsPage = 'Main' | 'Save' | 'Load';
-type SettingsPart = 'General' | 'Invasion' | 'Odin';
-const settingsParts: readonly SettingsPart[] = ['General', 'Invasion', 'Odin'];
+type SettingsPart = 'General' | 'Invasion' | 'Odin' | 'Experiments';
+const settingsParts: readonly SettingsPart[] = ['General', 'Invasion', 'Odin', 'Experiments'];
 export class SceneApplication implements Application {
   private readonly options: LaunchOptions;
   private current: SceneId = 'Title';
@@ -84,8 +85,8 @@ export class SceneApplication implements Application {
   private settingsTab: SettingsPart = 'General';
   /** How far the shown part is scrolled, when it is shown one at a time and does not fit. */
   private readonly settingsScroll: ScrollState = { offset: 0 };
-  private get difficultyPage(): 'Invasion' | 'Odin' {
-    return this.settingsTab === 'Odin' ? 'Odin' : 'Invasion';
+  private get difficultyPage(): 'Invasion' | 'Odin' | 'Experiments' {
+    return this.settingsTab === 'Odin' || this.settingsTab === 'Experiments' ? this.settingsTab : 'Invasion';
   }
   /** Manual slot the running game was loaded from or last saved to. */
   private currentSlot: number | undefined;
@@ -907,7 +908,7 @@ export class SceneApplication implements Application {
       foot = 12,
       sectionW = touch ? 370 : 380,
       invasion = this.invasionRows(theme, game),
-      section = this.difficultyPage === 'Odin' ? this.odinRows(theme) : invasion,
+      section = this.difficultyPage === 'Odin' ? this.odinRows(theme) : this.difficultyPage === 'Experiments' ? this.experimentRows(theme) : invasion,
       // The panel keeps the size of the longer section, so switching between them moves nothing.
       sectionRows = invasion.length;
     // The Invasion section stands beside the settings where it fits, else below them.
@@ -946,11 +947,11 @@ export class SceneApplication implements Application {
     this.closeMark(dismiss, close, theme);
     // The difficulty's two sections are tabs in the header, left of the close mark.
     const tabW = touch ? 80 : 96, tabH = touch ? touchTarget : 30;
-    (['Invasion', 'Odin'] as const).forEach((page, index) =>
+    (['Invasion', 'Odin', 'Experiments'] as const).forEach((page, index) =>
       button(
         this.overlay,
         `settings/section/${page}`,
-        new Rect(f(dismiss.x - 12 - (2 - index) * tabW - (1 - index) * 8), f(panel.y + (52 - tabH) / 2), tabW, tabH),
+        new Rect(f(dismiss.x - 12 - (3 - index) * tabW - (2 - index) * 8), f(panel.y + (52 - tabH) / 2), tabW, tabH),
         page,
         () => (this.settingsTab = page),
         ButtonStyle.Default,
@@ -1000,7 +1001,7 @@ export class SceneApplication implements Application {
       w = Math.min(landscape ? 520 : 370, width - 24),
       rowsOf = (part: SettingsPart, labelW: number) =>
         part === 'General' ? this.generalRows(theme, game, true, labelW)
-          : part === 'Odin' ? this.odinRows(theme) : this.invasionRows(theme, game),
+          : part === 'Odin' ? this.odinRows(theme) : part === 'Experiments' ? this.experimentRows(theme) : this.invasionRows(theme, game),
       // The panel keeps the size of the longest part, so switching parts moves nothing.
       longest = Math.max(...settingsParts.map((part) => rowsOf(part, 0).length)),
       h = Math.min(top + longest * pitch + foot, height - 24),
@@ -1017,7 +1018,7 @@ export class SceneApplication implements Application {
     const dismiss = new Rect(panel.x + w - 10 - touchTarget, panel.y + (header - touchTarget) / 2, touchTarget, touchTarget);
     this.closeMark(dismiss, () => this.closeSettings(), theme);
     // The title stands left of the tabs where they still fit beside it at a readable width.
-    const gap = 6, room = (from: number) => Math.min(96, (dismiss.x - 8 - from - 2 * gap) / 3),
+    const n = settingsParts.length, gap = 6, room = (from: number) => Math.min(96, (dismiss.x - 8 - from - (n - 1) * gap) / n),
       titled = room(panel.x + 36 + this.overlay.textWidth('Settings', 18, true)) >= 64,
       tabW = titled ? room(panel.x + 36 + this.overlay.textWidth('Settings', 18, true)) : room(panel.x + 12);
     if (titled) this.overlay.text(new Rect(f(panel.x + 24), f(panel.y + 12), f(w - 80), 28), 'Settings', theme.accent, 18, true);
@@ -1025,8 +1026,9 @@ export class SceneApplication implements Application {
       button(
         this.overlay,
         `settings/section/${part}`,
-        new Rect(f(dismiss.x - 8 - (3 - index) * tabW - (2 - index) * gap), dismiss.y, tabW, touchTarget),
-        part,
+        new Rect(f(dismiss.x - 8 - (n - index) * tabW - (n - 1 - index) * gap), dismiss.y, tabW, touchTarget),
+        // The experiments' tab is named short where four tabs share a phone's width.
+        part === 'Experiments' ? 'Trials' : part,
         () => {
           if (this.settingsTab === part) return;
           this.settingsTab = part;
@@ -1191,6 +1193,14 @@ export class SceneApplication implements Application {
         (levels) => changed({ levels })),
       (row) => this.resetDifficulty(new Rect(f(row.x + (row.w + 8) / 2), row.y, (row.w - 8) / 2, row.h)),
     ];
+  }
+  /** The experiments: one On/Off row each (`experiment-settings.ts`), applied at once. */
+  private experimentRows(theme: Theme): ((row: Rect) => void)[] {
+    return experimentNames.map(([key, name]) => (row: Rect) => {
+      this.overlay.text(new Rect(row.x, row.y, this.settingLabel(row), row.h), name, theme.text, 13);
+      this.settingPair(row, `experiments/${key}/`, ['On', 'Off'], (index) => (index === 0) === experimentOn(key),
+        (index) => changeExperiment(key, index === 0));
+    });
   }
   private invasionRows(theme: Theme, game: boolean): ((row: Rect) => void)[] {
     const dials = invasionDials(),

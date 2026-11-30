@@ -8,10 +8,13 @@ import { landRenewal } from './purified-land';
 import { groveLife } from './shore-life';
 import { enoughMana, spendGiveLife } from './odin-mana';
 import { ownReach, ownStand } from './odin-on-his-own';
-import { refreshPerks, settleUnitStats, treeGives } from './odin-perks';
+import { openTypes, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
+import { experiment } from './experiments';
+import { mashRules } from './odin-mash';
 import { giveBirthGear } from './sprout-gear';
-import { toggledType, typeCalling, unitType, type UnitType } from './unit-types';
-import { isTreeBorn, sproutRules } from './sprout-rules';
+
+import { toggledType, typeCalling, unitType, unitTypeOf, type UnitType } from './unit-types';
+import { isTreeBorn, sproutRules, tierRules } from './sprout-rules';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { treePosition, type WorldMap } from './world-map';
@@ -89,7 +92,8 @@ export function settleSprout(town: TownState, p: Person): void {
   p.calling = typeCalling(p.calling);
   p.autoMode = true;
   p.food = p.hydration = 1;
-  p.level = 1;
+  // A merged unit's tier (`sprout-merge.ts`) is its level; any other tree child stands at the first.
+  p.level = Math.max(1, Math.min(tierRules.most, Math.trunc(p.level) || 1));
   p.experience = p.purse = p.woundDays = 0;
   p.home = p.bed = -1;
   p.loot = sproutStyle(p);
@@ -106,6 +110,25 @@ export function makeSprout(town: Town, species: TreeSpecies, at: Point, type: Un
   return p;
 }
 
+/**
+ * An experiment behind the `randomBirth` switch. The user, 2026-12-01: "giving life to a tree becomes random". A tree
+ * child is born a kind Odin has opened, drawn by `hash01` of the world's seed and the person about to be made; while
+ * workers are fewer than a third of the living tree children it is a worker, so the settlement keeps its builders.
+ */
+export const birthRules = { workers: 1 / 3 };
+export function bornType(town: TownState): UnitType {
+  const open = openTypes(town);
+  if (open.length <= 1) return 'worker';
+  let all = 0,
+    workers = 0;
+  for (const p of town.folk)
+    if (isTreeBorn(p) && p.health > 0) {
+      ++all;
+      if (unitTypeOf(p) === 'worker') ++workers;
+    }
+  if (workers < Math.ceil(all * birthRules.workers)) return 'worker';
+  return open[Math.min(open.length - 1, Math.floor(hash01(town.world.seed(), town.nextPerson, 0xb1e7) * open.length))];
+}
 const ease = (from: number, to: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -201,7 +224,8 @@ export function advanceGiveLife(town: Town): void {
     town.giving = null;
     return;
   }
-  if (swinging(odin, town.time) || activeWorkStroke(odin, town.time)) return;
+  // While mashing his jabs are the presses themselves (`odin-mash.ts`): they do not hold the tree back.
+  if (swinging(odin, town.time) || (!experiment('mashing') && activeWorkStroke(odin, town.time))) return;
   const foot = treePosition(town.world, x, y, giving.index);
   if (giving.since < 0) {
     if (distance(odin.position, foot) > giveReach(town, odin)) {
@@ -217,7 +241,8 @@ export function advanceGiveLife(town: Town): void {
     town.giving = null;
     return;
   }
-  if (town.time - giving.since < sproutRules.giveSeconds) return;
+  // Mashing (`odin-mash.ts`): the tree gives way at the last press, not with time.
+  if (experiment('mashing') ? (giving.presses ?? 0) < mashRules.give : town.time - giving.since < sproutRules.giveSeconds) return;
   town.giving = null;
   if (!spendGiveLife(town)) return;
   const species = treeSpecies(town.world, x, y, giving.index),
@@ -228,7 +253,8 @@ export function advanceGiveLife(town: Town): void {
     // Round the foot of the tree, the first where it stood.
     const turn = (i / Math.max(1, units)) * Math.PI * 2 + 0.6,
       spread = i ? 0.42 : 0;
-    makeSprout(town, species, town.grid.nearestWalkable(point(foot.x + Math.cos(turn) * spread, foot.y + Math.sin(turn) * spread)));
+    makeSprout(town, species, town.grid.nearestWalkable(point(foot.x + Math.cos(turn) * spread, foot.y + Math.sin(turn) * spread)),
+      experiment('randomBirth') ? bornType(town) : toggledType(town));
   }
   town.timberEvents.push({
     serial: town.nextTreeEvent++,
