@@ -261,6 +261,49 @@ const ashMark = (v: number): ParticleShape => {
   };
   return one([patch(1, 0, 0, 140)], [patch(0.42, 0.25 * (bake(v + 141, 3) - 0.5), -0.06, 142)]);
 };
+/**
+ * A stain on the ground where a boss's blow struck: one uneven patch a unit across, pressed to the ground's slant (half
+ * as tall as wide), and its second tone a smaller patch lying on it toward the light on the screen's left.
+ */
+const stain = (v: number): ParticleShape => {
+  const patch = (r0: number, cx: number, cy: number, salt: number) => {
+    const pts: number[] = [],
+      corners = 9,
+      p1 = bake(v + salt, 1) * Math.PI * 2,
+      p2 = bake(v + salt, 2) * Math.PI * 2;
+    for (let i = 0; i < corners; i++) {
+      const a = (i / corners) * Math.PI * 2,
+        r = r0 * (1 + 0.07 * Math.sin(2 * a + p1) + 0.05 * Math.sin(3 * a + p2));
+      pts.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.5);
+    }
+    return smoothLoop(pts);
+  };
+  return one([patch(1, 0, 0, 170)], [patch(0.62, -0.14, -0.06, 171)]);
+};
+/**
+ * A crack running out from where a blow struck, along +x from its root at the origin to its sharp end at 1: a wedge
+ * that narrows with one bend, its near edge lit (the second tone lies inside the first, so they read as one form).
+ */
+const crack = (v: number): ParticleShape => {
+  const bend = (bake(v + 180, 1) - 0.5) * 0.09,
+    w = 0.045 + bake(v + 180, 2) * 0.02;
+  return one(
+    [smoothLoop([0, -w, 0.45, bend - w * 0.55, 1, bend * 0.4, 0.45, bend + w * 0.55, 0, w], [2], 0.75)],
+    [smoothLoop([0.04, w * 0.1, 0.45, bend + w * 0.12, 0.86, bend * 0.45, 0.45, bend + w * 0.55, 0.04, w * 0.85], [2], 0.75)],
+  );
+};
+/**
+ * A tongue of flame standing on its foot at the origin, a unit tall: an outer flame with two tips that lick up, and its
+ * pale core, after the campfire's own (`poseHearth`). Only the tips are sharp.
+ */
+const tongue = (v: number): ParticleShape => {
+  const lean = (bake(v + 190, 1) - 0.5) * 0.16,
+    tall = 0.82 + bake(v + 190, 2) * 0.18;
+  return one(
+    [smoothLoop([-0.3, 0, -0.26, -0.42, -0.06 + lean, -tall * 0.82, 0.04 + lean * 0.5, -0.56, 0.12 + lean, -tall, 0.3, -0.36, 0.3, 0], [2, 4], 0.85)],
+    [smoothLoop([-0.15, 0, -0.13, -0.24, 0.02 + lean * 0.6, -tall * 0.55, 0.15, -0.2, 0.15, 0], [2], 0.85)],
+  );
+};
 // ---- The resources' icons: one silhouette each in a 24-unit box about the origin, its lit face and its shade, the same
 // cubics drawn by the inventory (`resource-icons.ts`) and flown by the magnet (`resource-magnet.ts`). ----
 /** A polygon whose corners are rounded a little: low tension, no corner left sharp. */
@@ -352,6 +395,9 @@ export const particleShapes = {
   burst: varied(burst, 4),
   kick: varied(kick, 4),
   ashMark: varied(ashMark, 4),
+  stain: varied(stain, 4),
+  crack: varied(crack, 4),
+  tongue: varied(tongue, 4),
   woodChipA: traced('woodChipA'),
   woodChipB: traced('woodChipB'),
   barkChipA: traced('barkChipA'),

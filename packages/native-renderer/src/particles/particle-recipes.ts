@@ -174,6 +174,74 @@ export const recipes = {
     sizeCurve: 'pop', end: 0.5, tones: ['fx.ink'], offset: 0, layer: 0, held: 2, tier: Standing, priority: Priority.Blow,
     cap: 200, pales: true, fade: 'shrink',
   },
+  // ---- A boss's slam, its summons and Surtr's line of fire (`boss-strikes.ts`); the caller gives each family's tones ----
+  /** The impact frame of the ground: the struck patch whole in its pale tone for two drawings. */
+  'slam-flash': {
+    shape: 'stain', count: 1, lean: 1, life: 0.05, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 30,
+    sizeCurve: 'steady', tones: ['bone'], toneB: 'bone', still: true, held: 2, layer: 2, tier: Ground,
+    priority: Priority.Moment, cap: 12, fade: 'none',
+  },
+  /** The broken ground it leaves, lying a moment and shrinking away. */
+  'slam-scar': {
+    shape: 'stain', count: 1, lean: 1, life: [1.5, 1.8], motion: 'ease', speed: 0, spread: 0, align: 'upright',
+    size: 24, sizeCurve: 'pop', end: 1, tones: ['soil.shade'], toneB: 'soil', still: true, held: 3, layer: 0,
+    tier: Ground, priority: Priority.Moment, cap: 24, pales: true, fade: 'shrink',
+  },
+  /** A crack run out from the middle in a few drawings, lying with the scar. The caller sets its angle and length. */
+  'slam-crack': {
+    shape: 'crack', count: 1, lean: 1, life: [1.2, 1.5], motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 20,
+    sizeCurve: 'emerge', tones: ['soil.shade'], toneB: 'bone', still: true, held: 2, layer: 1, tier: Ground,
+    priority: Priority.Moment, cap: 90, pales: true, fade: 'shrink',
+  },
+  /** Chunks of the ground thrown up: they hop once where they land and lie as marks in their shade a moment. */
+  'slam-chunk': {
+    shape: 'facet', count: 2, lean: 1, life: [0.9, 1.2], motion: 'ballistic', speed: [55, 95], spread: 1.3,
+    direction: -Math.PI / 2, gravity: 340, drag: 0.6, ground: 'bounce', settle: 'mark', spin: [-6, 6], angle: [0, 3.1],
+    align: 'spin', size: [1.7, 2.6], least: 3, sizeCurve: 'steady', tones: ['soil'], toneB: 'soil.shade', layer: 1,
+    held: 2, tier: Standing, priority: Priority.Moment, cap: 120, pales: true, fade: 'shrink', stagger: 0.012,
+  },
+  /** A low wave of the ground's dust running out from the rim, in two tones, under the figures. */
+  'slam-wave': {
+    shape: 'kick', count: 9, lean: 4, life: [0.4, 0.52], motion: 'ease', travel: 'out', speed: [7, 11], spread: 0.25,
+    even: true, ring: 60, squash: 0.5, rise: -2, align: 'upright', size: [3, 4], uneven: true, sizeCurve: 'swell', start: 0.6,
+    end: 1.5, tones: ['bone.shade@190'], toneB: 'bone@215', layer: 0, held: 3, tier: Ground, priority: Priority.Moment,
+    cap: 120, pales: true, fade: 'alpha',
+  },
+  /** A tongue of fire standing up out of the ground, licking up and guttering down. */
+  'slam-tongue': {
+    shape: 'tongue', count: 3, lean: 2, life: [0.5, 0.8], motion: 'ease', travel: 'out', speed: [2, 5], spread: 0.3,
+    direction: -Math.PI / 2, scatter: [7, 2.5], sway: [1.2, 15], align: 'upright', size: [8, 12], least: 7,
+    sizeCurve: 'pop', end: 0.2, uneven: true, tones: ['lava'], toneB: 'glass', stagger: 0.05, layer: 1, held: 2,
+    tier: Standing, priority: Priority.Moment, cap: 120, pales: true, fade: 'shrink',
+  },
+  /** Embers going up off the fire: small round sparks that cool from flame to ash. */
+  'slam-ember': {
+    shape: 'dot', count: 4, lean: 2, life: [0.6, 1], motion: 'ease', travel: 'out', speed: [18, 30], spread: 0.7,
+    direction: -Math.PI / 2, scatter: [6, 2], flow: [6, 0.08, 1.5], align: 'upright', size: [0.6, 0.9], least: 1.6,
+    sizeCurve: 'blink', tones: ['glass', 'fire', 'ash'], steps: [0, 0.35, 0.8], stagger: 0.04, layer: 2, held: 3,
+    tier: Standing, priority: Priority.Moment, cap: 120, fade: 'none', skipWithReducedMotion: true,
+  },
+  /** Chill on the struck: a fleck of rime clinging to the body a moment and dropping off. */
+  'chill-fleck': {
+    shape: 'facet', count: 1, life: [0.45, 0.6], motion: 'ease', travel: 'out', speed: [2, 4], spread: 0.8,
+    direction: Math.PI / 2, scatter: [3.5, 4], gravity: 4, spin: [-2, 2], angle: [0, 3.1], align: 'spin', size: [0.8, 1.1],
+    least: 2.4, sizeCurve: 'pop', end: 0.4, tones: ['rime'], toneB: 'rime.shade', layer: 2, held: 3, tier: Standing,
+    attachment: 'body', priority: Priority.Crowd, cap: 90, pales: true, fade: 'shrink', skipWithReducedMotion: true,
+  },
+  /** Burn on the struck: a small flame licking up off the body and guttering. */
+  'burn-tongue': {
+    shape: 'tongue', count: 1, life: [0.3, 0.42], motion: 'ease', travel: 'out', speed: [3, 6], spread: 0.3,
+    direction: -Math.PI / 2, scatter: [3, 2.5], align: 'upright', size: [3.2, 4.4], least: 4, sizeCurve: 'pop', end: 0.2,
+    tones: ['lava'], toneB: 'glass', layer: 2, held: 2, tier: Standing, attachment: 'body', priority: Priority.Crowd,
+    cap: 90, pales: true, fade: 'shrink', skipWithReducedMotion: true,
+  },
+  /** A fleck of char rising off what burns. */
+  'burn-char': {
+    shape: 'fleck', count: 1, life: [0.5, 0.7], motion: 'ease', travel: 'out', speed: [8, 13], spread: 0.6,
+    direction: -Math.PI / 2, scatter: [3, 2], flow: [3, 0.1, 1.5], spin: [-3, 3], align: 'spin', size: [0.7, 1],
+    sizeCurve: 'blink', tones: ['ash.shade'], layer: 2, held: 3, tier: Standing, attachment: 'body',
+    priority: Priority.Crowd, cap: 90, fade: 'none', skipWithReducedMotion: true,
+  },
   // ---- A fight between crowds (`crowd-blows.ts`): chips cut from Codex's sheet, a quarter of a second ----
   /** Two chips a blow knocks loose, by the weapon's shape (the caller names the cut). */
   'crowd-chip': blowChip,

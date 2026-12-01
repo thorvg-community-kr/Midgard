@@ -209,3 +209,38 @@ tier: Standing, priority: Priority.Work, cap: 120, fade: 'alpha',
   on every fourth sampled child and at Odin. Leaves draw on threes, clear in under a second and share a cap
   of 28. Sample at most 15 children below zoom 3 or 22 closer in.
 - With reduced motion, `mend-still` puts a still leaf on the body for 0.4 s.
+
+## 16. A boss's slam, summons, line of fire, chill and burn (no strokes)
+
+The user, 2026-12-01: "Polish the bosses' skill effects. Right now they are a little odd: they feel too much like
+vectors... Is a stroke outline really needed on an effect?" What read as "vector" before: a perfect ellipse of even
+translucent red with a thin ring at its rim and twelve straight triangular teeth (`appendArc`, `lineTo`), a fill that
+was the same circle scaled, a mark that appeared and vanished whole; on the strike, rocks standing up each over a
+larger dark copy of itself (`erupt` over `erupt-under`), which reads as an outlined clip-art rock, and round dust puffs.
+
+- **Danger mark** (`ground-telegraphs.ts`, `markRules`; shapes drawn directly, not particles, because the mark lives
+  as long as the engine's wind-up): an uneven loop of eleven points (`stainLoop`, wobble 0.055) in `lava.shade` at
+  alpha 118 whose edge is the blow's true radius; a feather 7.5% wider, leaning down-right, at alpha 64 so the edge
+  reads soft without a line; the same loop in `lava` at alpha 168 scaled from 0.12 to 1 by the engine's fill time
+  (smoothstep), so it touches the edge exactly on the blow; six crack wedges (`appendCracks`, `tone.ink` at 196) scaled
+  in from the middle over the second half. Opens from 0.72 of its size in 0.1 s; broken off or run out, it shrinks
+  away in 0.2 s. Progress is counted on twos. Its tones pale toward `plaster` by `0.45 * night`.
+  **Why:** the boundary stays legible by tone contrast (shade stain against the ground, lit fill against the shade),
+  which is what play needs; a stroke adds nothing a stain's edge does not already say.
+- **Strike** (`boss-strikes.ts`, `breakGround`): `slam-flash` (the `stain` shape at 0.92 of the radius in the family's
+  pale tone, two drawings, ground tier); `slam-scar` (the stain at 0.78, its lit tone lying toward the light, 1.5 to 1.8 s,
+  shrinks); seven `slam-crack`s (`crack` shape, `emerge` from the middle, angle and length from the ground ellipse,
+  0.38 to 0.7 of the radius); six places of `slam-chunk` (ballistic facets, bounce, `settle: 'mark'`); one `slam-wave`
+  (nine `kick`s, `even`, `ring` at 0.72 of the radius, ground tier) in the ground's own dust (`footingAt`: bone, sand,
+  snow, ash, or wet soil). Tones by family (`strikeTones`): thought earth (`soil`, `bone.shade`), frost rime
+  (`rime`, `snow`, `water.shade` cracks), fire ash with `lava` seams plus `slam-tongue` (the `tongue` shape: two licking
+  tips and a `glass` core, after the campfire) and `slam-ember` (round dots stepping `glass`, `fire`, `ash`).
+- **Knock-back:** `groundThump` at each of Odin's thrown, 0.14 s after the blow (six at most).
+- **Summons:** a smaller break at the boss's feet (no flash) and a small break (three cracks, one chunk) under each
+  summoned, sixteen at most, found by `bornAt` equal to the cue's time.
+- **Surtr's line:** each mark breaks small (three cracks, one chunk, no wave) and stands up tongues and embers.
+- **A boss's fall:** a break of 1.3 tiles 0.22 s after the kill, as the body meets the ground; fire adds tongues.
+- **Chill and burn** (`showAfflictions`): streams on the struck while the engine's `chilled` or `burning` holds, the
+  nearest fourteen to Odin within twelve tiles: `chill-fleck` (rime facets, five a second, drop off), `burn-tongue`
+  (seven a second, guttering) and `burn-char` (three a second). `attachment: 'body'`, `Crowd` priority; none with
+  reduced motion.

@@ -390,7 +390,7 @@ describe('health bars', () => {
 });
 
 describe('ground telegraphs', () => {
-  it('fills a danger circle over its duration, then erupts on the slam', () => {
+  it('fills a danger stain over its duration, then breaks the ground on the slam', () => {
     const { town, s } = world(),
       foe = monster(town, point(10.6, 10), MonsterRank.Guardian);
     town.emit(CombatCue.Telegraph, foe.position, { creature: foe.id, radius: 2.4, duration: 1.6 });
@@ -408,12 +408,12 @@ describe('ground telegraphs', () => {
     town.emit(CombatCue.Slam, foe.position, { creature: foe.id, radius: 2.4 });
     frame(s, town);
     expect(telegraphsOf(s).marks).toHaveLength(0);
-    expect(particles(s, 'erupt', 'erupt-under')).toBeGreaterThan(10);
+    expect(particles(s, 'slam-crack', 'slam-chunk', 'slam-scar')).toBeGreaterThan(10);
     expect(s.combatGround.children).not.toContain(mark.node);
     expect(Math.hypot(worldShake(s, town).x, worldShake(s, town).y)).toBeGreaterThan(0);
-    advance(town, 1.2);
+    advance(town, 2);
     frame(s, town);
-    expect(particles(s, 'erupt', 'erupt-under')).toBe(0);
+    expect(particles(s, 'slam-crack', 'slam-chunk', 'slam-scar')).toBe(0);
     expect(besideParticles(s, s.combatGround.children)).toHaveLength(0);
   });
 });
