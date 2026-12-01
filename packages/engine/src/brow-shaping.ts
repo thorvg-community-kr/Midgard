@@ -28,12 +28,19 @@ interface Extra {
   riverEnd: Point | null;
 }
 /** The country beyond the saddle: how much a point lies in it, and how far up from the saddle. */
-function countryAt(brow: Brow, u: number, v: number): { country: number; core: number; up: number } {
+function countryAt(brow: Brow, u: number, v: number): { country: number; core: number; wall: number; up: number } {
   const r = browRules.country, base = crestAt(brow, brow.saddle), up = base - v;
-  if (up < -1 || up > r.far + 3) return { country: 0, core: 0, up };
-  const lateral = Math.abs(u - brow.saddle + r.slant * Math.max(0, up)), breadth = Math.min(r.most, r.from + Math.max(0, up) * r.grow),
-    country = (1 - smooth((lateral - breadth) / 3)) * (1 - smooth((up - r.far) / 3));
-  return { country, core: country * (1 - smooth((lateral - breadth * 0.55) / 2.5)), up };
+  if (up < -1 || up > r.far + 3) return { country: 0, core: 0, wall: 0, up };
+  const lateral = Math.abs(u - brow.saddle), breadth = Math.min(r.most, r.from + Math.max(0, up) * r.grow),
+    country = (1 - smooth((lateral - breadth - r.wall - 1) / 2)) * (1 - smooth((up - r.far) / 3)),
+    // The glen's walls: a ridge either side of its floor, from just past the crest to near its far end.
+    wall = (1 - smooth((Math.abs(lateral - breadth - r.wall / 2) - r.wall / 2) / 0.8)) * smooth((up + 1) / 1.5) * (1 - smooth((up - r.far * 0.8) / 4));
+  return { country, core: country * (1 - smooth((lateral - breadth + 0.5) / 1)), wall, up };
+}
+/** How far a point lies from the lane down from the saddle to the start, in tiles. */
+function laneGap(brow: Brow, u: number, v: number): number {
+  const s = { u: brow.saddle, v: crestAt(brow, brow.saddle) }, k = clamp01((u * s.u + v * s.v) / (s.u * s.u + s.v * s.v));
+  return Math.hypot(u - s.u * k, v - s.v * k);
 }
 /**
  * The lake at the lower left, where the left range's foothills meet the meadow: how deep inside its shore a point lies
@@ -102,8 +109,8 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     rightLine = rightAt(brow, v), rightDies = 1 - smooth((v - r.spurEnd + 3) / 4),
     rightSpur = v > crest - 2 ? across(u - rightLine, r.foot, r.slope - 1.5) * rightDies : 0,
     rightHeight = 0.05 + 0.14 * n(9504, 0.07) * rightDies;
-  const saddle = gap(u, brow.saddle, r.saddle.half) * main, notch = gap(u, brow.notch, r.notch.half) * main;
-  const { country, core, up } = countryAt(brow, u, v);
+  const saddle = gap(u, brow.saddle, r.saddle.half) * main;
+  const { country, core, wall, up } = countryAt(brow, u, v);
   // The sea on the right below the spur's end: the coast where the right side runs, the headland and bay its own.
   const eastSea = seaward ? smooth((u - rightLine - 0.4) / 1.2) : 0, eastShore = seaward ? smooth((u - rightLine + 1.6) / 1) * (1 - eastSea) : 0;
   // The sea along the south: the land runs down to a beach and the water's edge below the settlement, the left range
@@ -132,8 +139,10 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   const floor = smooth((place.inside + 0.6) / 0.6);
   if (floor > 0) {
     ridge = mix(ridge, Math.min(ridge, -0.25), floor);
+    // No stone in the lane down from the saddle: it is open meadow the horde comes down.
     const under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
-      scree = 1 - smooth((under - 0.6) / 2.4);
+      lane = 1 - smooth((laneGap(brow, u, v) - r.saddle.half - 1) / 1.5),
+      scree = (1 - smooth((under - 0.6) / 2.4)) * (1 - lane);
     elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
     moisture = mix(moisture, woodsAt(brow, x, y, place, Math.min(place.top * browRules.woods.under, place.left, place.right + (seaward ? 99 : 0))), floor);
     touched = Math.max(touched, floor);
@@ -144,16 +153,15 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     ridge = mix(ridge, Math.min(ridge, -0.08), worn);
     touched = Math.max(touched, worn);
   }
-  // The range itself, worn through at the saddle and the notch.
-  const highest = Math.max(main * mainHeight, leftSpur * leftHeight, rightSpur * rightHeight, hill * hillHeight);
+  // The range itself, worn through at the saddle; and the glen's walls.
+  const glenWall = wall * (0.06 + 0.12 * n(9507, 0.1)),
+    highest = Math.max(main * mainHeight, leftSpur * leftHeight, rightSpur * rightHeight, hill * hillHeight, glenWall);
   if (highest > 0) {
-    const profile = Math.max(main, leftSpur, rightSpur, hill);
+    const profile = Math.max(main, leftSpur, rightSpur, hill, wall);
     let target = Math.max(ridge, -0.15 + 0.15 * profile + highest);
-    target = mix(target, Math.min(target, -0.3), saddle);
-    target = mix(target, Math.min(target, -0.04), notch);
+    target = mix(target, Math.min(target, -0.3), saddle * (1 - wall));
     ridge = mix(ridge, target, profile);
     elevation = mix(elevation, Math.max(elevation, 0.5 + 0.3 * profile), profile * (1 - saddle));
-    elevation = mix(elevation, 0.78, notch);
     land = Math.max(land, 0.2 * profile * (1 - sea));
     touched = Math.max(touched, profile);
   }
@@ -207,7 +215,7 @@ function laidAlready(map: WorldMap, brow: Brow): boolean {
     { u, v } = browUV(brow, i / 2, j / 2), tree = Math.hypot(u - browRules.tree.u, v - browRules.tree.v);
   return map.layers[Layer.Land][j * stride + i] === f32(-0.45 + 0.15 * (tree / browRules.tree.cove));
 }
-/** The saddle and the notch for this map. */
+/** The saddle for this map. */
 export const browGaps = (map: WorldMap): Brow => browGapsOf(map.camp(), map.seed());
 /** True where the river's course may not run: over the valley, the range over it and the country beyond the saddle. */
 function riverless(brow: Brow, p: Point): boolean {

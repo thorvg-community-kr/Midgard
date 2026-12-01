@@ -8,7 +8,7 @@ import { isTreeBorn } from './sprout-rules';
 import { firstSproutDeed } from './odin-identity';
 import { add, point, project, rotated, scale, sub, type Point } from './geometry';
 import { hash01 } from './numeric';
-import { bounded, inWidestView, nearPlay, playArea, wayFor } from './play-area';
+import { bounded, inWidestView, nearPlay, playArea } from './play-area';
 import { odinOf } from './odin-identity';
 import { besieged, gameMinutes } from './raid-progression';
 import type { Building } from './town-models';
@@ -95,7 +95,7 @@ export function streamMuster(town: TownState, gate: number, group: number, sprea
   if (bounded(town)) {
     const area = playArea(town.world);
     if (area.way >= 0) {
-      const { gate: rim, mouth } = area.entries[wayFor(area, town.world.seed(), group)], lair = wayLair(town);
+      const { gate: rim, mouth } = area.entries[area.way], lair = wayLair(town);
       return { ...nearerMouth(town, mouth, rim, spread), lair: lair >= 0 ? lair : gate };
     }
     // A shore with no way in over land: they rise at its rim, a different side each group.
@@ -110,7 +110,7 @@ export function streamMuster(town: TownState, gate: number, group: number, sprea
  * the shore instead of walking the land beyond; the largest fight's cost is `studies/defence/crowd-cost.ts`'s. */
 export const musterRules = { step: 0.5, rimGap: 2 };
 /** The walk from the mouth to the gate over the open land, kept while that land keeps its shape. */
-// One a mouth: a second way (the notch within Ymir's brow) keeps its own.
+// One a mouth, so a map's walk is found once.
 const wayWalks = new WeakMap<TownState, Map<Point, { shape: number; rim: Point; walk: Point[] }>>();
 function wayWalk(town: TownState, mouth: Point, rim: Point): Point[] {
   const grid = town.grid, all = wayWalks.get(town) ?? new Map(), kept = all.get(mouth);

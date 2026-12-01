@@ -6,7 +6,7 @@
 // come in from the land beyond by one of its entries, the one on the screen's right (`way`).
 import { distance, point, project, type Point } from './geometry';
 import { greenRules, shoreLifeOf } from './shore-life';
-import { browDials, browOf, browPoint, bottomWayOf, crestAt } from './brow-shape';
+import { browOf, bottomWayOf } from './brow-shape';
 import { hash01 } from './numeric';
 import { isWater, Terrain, unsafeGround } from './world-types';
 import { PairMinHeap } from './priority-queue';
@@ -89,8 +89,6 @@ export interface PlayArea {
   lean?: Point;
   /** How far the view leans up the screen everywhere, a share of half the view: within the brow, up the valley. */
   lift?: number;
-  /** Within Ymir's brow, the second way: the higher notch's (an index of `entries`), -1 where there is none. */
-  second?: number;
   /** How far from that shore, in tiles, the view still leans toward the tree: within the brow, from the settlement. */
   treeReach?: number;
   /** Tiles of the play area that can be walked from the starting point. */
@@ -318,24 +316,7 @@ function derive(map: WorldMap): PlayArea {
     const from = project(shore.x, shore.y), to = project(foot.x, foot.y), dx = to.x + 100 - from.x, dy = to.y - 140 - from.y, size = Math.hypot(dx, dy);
     if (size) lean = point(dx / size, dy / size);
   }
-  return { width, height, inside, near, box, entries, way: one, lairs, field, shore, lean, lift: brow ? browLift : 0, treeReach: brow ? 14 : undefined, second: brow ? notchWay(entries, one, map) : -1, land };
-}
-/** The way nearest the brow's notch, other than the one way, where its gate lies on the range (within six tiles). */
-function notchWay(entries: readonly PlayEntry[], one: number, map: WorldMap): number {
-  const brow = browOf(map);
-  if (!brow) return -1;
-  const notch = browPoint(brow, brow.notch, crestAt(brow, brow.notch));
-  let pick = -1, best = 6;
-  entries.forEach((entry, k) => {
-    const d = distance(entry.gate, notch);
-    if (k !== one && d < best) { best = d; pick = k; }
-  });
-  return pick;
-}
-/** The way a group of the stream comes by: now and then the notch (`browDials.notch`), else the one way. */
-export function wayFor(area: PlayArea, seed: number, group: number): number {
-  const second = area.second ?? -1;
-  return second >= 0 && hash01(seed, group, 0x4e07) < browDials.notch ? second : area.way;
+  return { width, height, inside, near, box, entries, way: one, lairs, field, shore, lean, lift: brow ? browLift : 0, treeReach: brow ? 14 : undefined, land };
 }
 /** Within the brow the view leans up the valley this share of half the view, so less of the sea below shows. */
 const browLift = 0.25;

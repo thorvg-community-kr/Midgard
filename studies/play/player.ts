@@ -13,7 +13,7 @@ import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { isSprout, sproutCount, sproutRoom, sproutRoomLeft, canGiveLife, sproutsByDuty } from '../../packages/engine/src/sprouts';
 import { heldGear } from '../../packages/engine/src/sprout-gear';
 import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
-import { inStakeReach, rallyBand, setShare } from '../../packages/engine/src/odin-band';
+import { rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
@@ -162,10 +162,9 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     if (!buildingUnlock(town, kind).available) return null;
     const at = plot(kind, near, from);
     if (!at) return null;
-    if (!inStakeReach(town, at, structureSpec(kind).size)) yield* walk(at, structureSpec(kind).size + 2);
     const { spot, check } = town.buildingSite(kind, at, 0);
     if (new Building(0, kind, spot.center, spot.angle, 0).footprint().contains(odin.position, 1)) return null;
-    if (!check.ok || !inStakeReach(town, spot.center, structureSpec(kind).size) || !town.place(kind, spot.center, spot.angle)) return null;
+    if (!check.ok || !town.place(kind, spot.center, spot.angle)) return null;
     const site = town.placed.at(-1)!;
     app.queueWork(Activity.Building, site.id);
     return site;
@@ -177,7 +176,6 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     for (let a = 0; a < 16; ++a) {
       const dir = point(Math.cos((a * Math.PI) / 8), Math.sin((a * Math.PI) / 8)),
         stroke = [0, 2, 4, 6, 8, 10].map((s) => point(door.x + dir.x * s, door.y + dir.y * s));
-      if (!inStakeReach(town, stroke[0])) yield* walk(stroke[0], 2);
       const path = freehandRoad(stroke, 0.2);
       if (town.canBuildRoad(path).ok && town.buildRoad(path)) {
         app.queueWork(Activity.Roadwork, town.roads().roads().at(-1)!.id);

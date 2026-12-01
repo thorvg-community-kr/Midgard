@@ -228,6 +228,25 @@ try {
         if (gap < 8) break;
       }
       await shot('04-boss', 'A boss walking down to Odin');
+      // A group of the stream coming through the saddle, as it walks in from out of sight.
+      if (!wanted.length || wanted.some((w) => '11-saddle'.startsWith(w))) {
+        await page.evaluate((info) => {
+          const t = town();
+          t.beasts.length = 0;
+          odinTo({ x: info.gate.x + (info.camp.x - info.gate.x) * 0.35, y: info.gate.y + (info.camp.y - info.gate.y) * 0.35 });
+          zoomTo('wide');
+          m.raids.setInvasionDials({ stream: true, size: 3 });
+          for (let i = 0; i < 3; ++i) m.encounters.sendGroupNow(t);
+          m.raids.setInvasionDials({ stream: false });
+        }, info);
+        for (let i = 0; i < 40; ++i) {
+          await frames(4);
+          const near = await page.evaluate((info) => town().beasts.filter((b) => b.health > 0 && Math.hypot(b.position.x - info.gate.x, b.position.y - info.gate.y) < 3).length, info);
+          if (near >= 8) break;
+        }
+        await frames(2);
+        await shot('11-saddle', 'A group coming through the saddle, widest view');
+      }
       // The World Tree from its shore.
       await page.evaluate((info) => { const t = town(); t.beasts.length = 0; odinTo(info.shore ?? info.camp); zoomTo('wide'); }, info);
       await settle(36);

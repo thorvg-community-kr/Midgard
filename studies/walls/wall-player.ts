@@ -4,7 +4,7 @@
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { defences, setOpen } from '../../packages/engine/src/building-sets';
 import { add, distance, scale, type Point } from '../../packages/engine/src/geometry';
-import { inStakeReach, postBand } from '../../packages/engine/src/odin-band';
+import { postBand } from '../../packages/engine/src/odin-band';
 import { odinOf, walkOdin } from '../../packages/engine/src/odin-player';
 import { Activity } from '../../packages/engine/src/person';
 import type { Town } from '../../packages/engine/src/town';
@@ -35,7 +35,6 @@ export function wallPlayer(town: Town, app: { queueWork(kind: Activity, id: numb
     }
     for (const part of runs) {
       const first = tileCentre(part[0]);
-      if (!inStakeReach(town, first)) yield* walk(first, 4);
       // The stroke runs through the middles of its tiles.
       for (const id of stakeWall(town, part.map(tileCentre))) app.queueWork(Activity.Building, id);
     }

@@ -10,6 +10,6 @@ it('ways', () => {
   for (const seed of [5, 11, 42]) {
     const t = newOdinTown(seed), b = browOf(t.world)!, a = playArea(t.world);
     const ways = a.entries.map((e, k) => { const g = browUV(b, e.gate.x, e.gate.y), m = browUV(b, e.mouth.x, e.mouth.y); return `${k === a.way ? '*' : ''}(${g.u.toFixed(0)},${g.v.toFixed(0)})w${e.width}->(${m.u.toFixed(0)},${m.v.toFixed(0)})`; });
-    process.stderr.write(`seed ${seed} land ${a.land} saddle u ${b.saddle.toFixed(1)} v ${crestAt(b, b.saddle).toFixed(1)} notch ${b.notch.toFixed(1)} ways ${ways.join(' ')}\n`);
+    process.stderr.write(`seed ${seed} land ${a.land} saddle u ${b.saddle.toFixed(1)} v ${crestAt(b, b.saddle).toFixed(1)} ways ${ways.join(' ')}\n`);
   }
 });

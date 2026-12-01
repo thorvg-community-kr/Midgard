@@ -56,8 +56,6 @@ export const settingsPhrases: Phrases = {
   'Mash to work': '연타로 일하기',
   'Battle by day, rest by night': '낮에는 싸우고 밤에는 쉬기',
   "Ymir's brow": '이미르의 눈썹',
-  'Over the notch': '높은 고갯길로',
-  '{0}% of the groups': '무리의 {0}%',
   Night: '밤',
   '{0} s': '{0}초',
   'Day lasts': '낮의 길이',

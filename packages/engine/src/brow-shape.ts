@@ -8,8 +8,8 @@
 // So the brow is a main ridge across the top of the screen that runs on beyond the play area to both sides, with a
 // spur coming down on the left into foothills and a short spur on the right diving into the sea; the valley between
 // them is the old bay silted up, open to the sea on its right, where the coast runs with a headland and the World
-// Tree's deep cove at the lower right. The ridge is worn through at a saddle near the top, where the horde comes down
-// out of country beyond that no view shows, and at a higher, rockier notch. Every line is moved by the generator's own
+// Tree's deep cove at the lower right. The ridge is worn through at a wide saddle straight above the start, where the
+// horde comes down a glen out of country beyond that no view shows. Every line is moved by the generator's own
 // noise at three scales and by the world's seed, so no two shores are the same. This file is the shape, in the
 // screen's own measure (`u` tiles across, `v` tiles down the screen from the starting point); `brow-shaping.ts` lays it
 // into the generator's fields.
@@ -38,11 +38,13 @@ export const browRules = {
   bottom: 13,
   /** The sea along the south, from that coast out: how broad before the land beyond comes up again, in tiles. */
   southSea: 7,
-  /** The saddle and the notch, along the main ridge (`u`) about these places, and their half breadths. */
-  saddle: { at: -4, half: 2.4 },
-  notch: { at: -15, half: 1.6 },
-  /** The country beyond the saddle, running up the screen and joined to the continent. */
-  country: { far: 44, from: 3, grow: 0.45, most: 16, slant: 0.25 },
+  /** The saddle: along the main ridge (`u`) straight above the start, and its half breadth, a low wide pass the horde
+   * comes through several abreast (the user, 2026-12-01: "Can't they come down vertically? Right now they come at a
+   * slant, so they catch on the mountains"). */
+  saddle: { at: 0, half: 4 },
+  /** The country beyond the saddle: a glen running straight up the screen between walls of ridge (so the horde walks
+   * straight down it), how far out, its half breadth at the saddle, how it widens and at most, and its walls' breadth. */
+  country: { far: 40, from: 4.5, grow: 0.08, most: 7, wall: 2.4 },
   /** The lake at the lower left of the valley, where the left range's foothills meet the meadow: how far down the screen
    * (`v`), how far in from the range (`off`), its half length and breadth, its turn, how much narrower its upper end is,
    * and how much the noise roughens its shore. */
@@ -63,9 +65,8 @@ export const browRules = {
 export interface Brow {
   camp: Point;
   seed: number;
-  /** Where the saddle and the notch lie along the main ridge (`u`), for this map. */
+  /** Where the saddle lies along the main ridge (`u`), for this map. */
   saddle: number;
-  notch: number;
 }
 const brows = new WeakMap<object, Brow>();
 /** The brow a map has been laid out with, or undefined: the map keeps the shore it was generated with. */
@@ -118,10 +119,10 @@ export function browReach(brow: Brow, x: number, y: number): number {
 }
 /** The World Tree's foot, in tile coordinates. */
 export const browFoot = (brow: Brow): Point => browPoint(brow, browRules.tree.u, browRules.tree.v);
-/** The saddle and the notch for a map: about their places, moved along the ridge by the seed. */
+/** The saddle for a map: straight above the start, moved a little along the ridge by the seed. */
 export function browGapsOf(camp: Point, seed: number): Brow {
-  const probe = { camp, seed, saddle: 0, notch: 0 };
-  return { ...probe, saddle: browRules.saddle.at + 2.5 * wave(probe, 9441, 1.3), notch: browRules.notch.at + 1.5 * wave(probe, 9451, 2.1) };
+  const probe = { camp, seed, saddle: 0 };
+  return { ...probe, saddle: browRules.saddle.at + wave(probe, 9441, 1.3) };
 }
 
 /** Maps whose shore keeps its generated shape with every way but the lowest on the screen closed by mountain (the
@@ -132,7 +133,3 @@ export const setBottomWay = (map: object): void => void bottomWays.add(map);
 /** Which shore the `arena` experiment lays: Ymir's brow round a silted valley, or the generated shore with its way below. */
 export const shoreDesign = { mode: 'brow' as 'brow' | 'bottom' };
 
-/** The share of the stream's groups that come by the higher, rockier notch in place of the saddle (Settings →
- * Invasion "Over the notch", kept in the browser, never saved): a second way to watch, never the main one. */
-export const browDials = { notch: 0.1 };
-export const browDefaults = { notch: 0.1 };
