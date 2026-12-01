@@ -6,7 +6,7 @@
 // the continent (the user: "how about joining the river part above into the continent?"), so the horde walks down out
 // of country no view shows; the river now ends in a moor tarn short of it. Nothing new is saved: the fields, tiles and
 // the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
-import { f32 } from './numeric';
+import { f32, hash01 } from './numeric';
 import {
   browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, rightAt, setBrow, type Brow,
 } from './brow-shape';
@@ -36,6 +36,44 @@ function countryAt(brow: Brow, u: number, v: number): { country: number; core: n
   return { country, core: country * (1 - smooth((lateral - breadth * 0.55) / 2.5)), up };
 }
 /**
+ * The lake at the lower left, where the left spur's foothills meet the meadow: how deep inside its shore a point lies
+ * (1 within, falling to 0 a little past its edge), and how near it lies to the lake or to the stream feeding it (for the
+ * woods along them). Its outline is the generator's noise warping a long oval, so it has a bay and a point and no round
+ * edge; the stream comes down to its upper end from the spur.
+ */
+export function lakeAt(brow: Brow, x: number, y: number): { water: number; near: number } {
+  const r = browRules.lake, { u, v } = browUV(brow, x, y), seed = brow.seed,
+    w = (salt: number, grain: number) => (fractalNoise((seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
+    at = lakeMiddle(brow), du = u - at.u + r.warp * (w(9601, 0.16) + 0.4 * w(9603, 0.42)), dv = v - at.v + r.warp * 0.7 * (w(9611, 0.16) + 0.4 * w(9613, 0.42)),
+    c = Math.cos(r.turn), sn = Math.sin(r.turn), a = (du * c + dv * sn) / r.long, b = (-du * sn + dv * c) / r.broad,
+    reach = Math.hypot(a, b), water = 1 - smooth((reach - 0.92) / 0.16);
+  // The stream: from the lake's upper end up toward the spur's foot, narrowing.
+  const head = { u: at.u - c * r.long * 0.9, v: at.v - sn * r.long * 0.9 }, mouth = { u: leftAt(brow, head.v - 6) + 1.5, v: head.v - 6 },
+    sx = mouth.u - head.u, sy = mouth.v - head.v, k = clamp01(((u - head.u) * sx + (v - head.v) * sy) / (sx * sx + sy * sy)),
+    off = Math.hypot(u - head.u - sx * k, v - head.v - sy * k) + 0.5 * w(9621, 0.3),
+    stream = (1 - smooth((off - 0.45 * (1 - 0.5 * k)) / 0.25)) * (k > 0 && k < 1 ? 1 : 0);
+  return { water: Math.max(water, stream), near: Math.max(1 - smooth((reach - 1.1) / 0.7), 1 - smooth((off - 1) / 2) * (k > 0 && k < 1 ? 1 : 0)) };
+}
+/** The lake's middle, in the screen's measure: where the left spur's foothills meet the meadow. */
+export const lakeMiddle = (brow: Brow): { u: number; v: number } =>
+  ({ u: leftAt(brow, browRules.lake.v) + browRules.lake.off, v: browRules.lake.v });
+/**
+ * How wet the ground is on the valley floor, which decides where trees stand (`wildTrees` grows forest above 0.54): woods
+ * on the lower slopes under the ridges and along the lake and its stream, their edge broken by the generator's noise;
+ * copses here and there on the floor, glades between; the lane from the saddle down to the start and the ground about
+ * the start kept open. No edge is a line: every term is noise-shaped and they overlap.
+ */
+function woodsAt(brow: Brow, x: number, y: number, place: { u: number; v: number }, under: number): number {
+  const r = browRules.woods, seed = brow.seed, n = (salt: number, grain: number) => fractalNoise((seed + salt) >>> 0, x * grain, y * grain),
+    slope = 1 - smooth((under - 1) / r.slope), wet = lakeAt(brow, x, y).near,
+    copse = smooth((n(9209, 0.13) - 0.5) / 0.14), glade = smooth((0.4 - n(9213, 0.08)) / 0.12),
+    s = { u: brow.saddle, v: crestAt(brow, brow.saddle) }, k = clamp01((place.u * s.u + place.v * s.v) / (s.u * s.u + s.v * s.v)),
+    lane = 1 - smooth((Math.hypot(place.u - s.u * k, place.v - s.v * k) - r.lane) / 2.5),
+    home = 1 - smooth((Math.hypot(place.u, place.v) - r.home) / 2),
+    woods = 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
+  return clamp01(0.47 + 0.09 * woods);
+}
+/**
  * The fields at a point, from what the generator laid there (`was`). Returns how much was changed (0 for nothing), so
  * the tiles there are read again.
  */
@@ -52,9 +90,15 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     main = across(crest - v, r.foot, mainBreadth) * runs,
     mainHeight = 0.07 + 0.2 * (0.4 + 0.6 * n(9502, 0.06)) * (1 - 0.35 * smooth((Math.abs(u) - 18) / 12));
   // The left spur, coming down into foothills; the right spur, short, diving into the sea at `spurEnd`.
-  const leftLine = leftAt(brow, v), leftDies = 1 - smooth((v - r.left.dies) / 8),
-    leftSpur = v > crest - 2 ? across(leftLine - u, r.foot, r.slope - 1) * leftDies : 0,
-    leftHeight = 0.05 + 0.16 * n(9503, 0.07) * leftDies,
+  // The left range: carried down the valley's left as a real range, peaks stepping down toward the south, and broken
+  // into peaks of its own heights by the noise; with `hills`, a lower line of hills in front of it, the range behind.
+  const hills = r.left.range === 'hills', leftLine = leftAt(brow, v) - (hills ? r.left.behind : 0),
+    leftDies = 1 - smooth((v - r.left.dies) / 6), down = 1 - 0.55 * clamp01((v - crest) / (r.left.dies - crest)),
+    leftSpur = v > crest - 2 ? across(leftLine - u, r.foot, r.slope + 0.5) * leftDies : 0,
+    leftHeight = (0.06 + 0.2 * (0.35 + 0.65 * n(9503, 0.09))) * leftDies * down,
+    hillLine = leftAt(brow, v), hillRun = hills ? (1 - smooth((v - r.left.dies + 2) / 4)) * smooth((v - crest - 4) / 3) : 0,
+    hill = hillRun * across(hillLine - u, r.foot * 0.8, 2.2) * smooth((n(9505, 0.11) - 0.3) / 0.15),
+    hillHeight = 0.03 + 0.06 * n(9506, 0.14),
     rightLine = rightAt(brow, v), rightDies = 1 - smooth((v - r.spurEnd + 3) / 4),
     rightSpur = v > crest - 2 ? across(u - rightLine, r.foot, r.slope - 1.5) * rightDies : 0,
     rightHeight = 0.05 + 0.14 * n(9504, 0.07) * rightDies;
@@ -83,10 +127,9 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   if (floor > 0) {
     ridge = mix(ridge, Math.min(ridge, -0.25), floor);
     const under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
-      scree = 1 - smooth((under - 0.6) / 2.4), slope = 1 - smooth((under - 1.5) / 4),
-      stand = smooth((n(9209, 0.16) - 0.48) / 0.1), meadow = Math.min(moisture, 0.47 + 0.09 * n(9207, 0.11));
+      scree = 1 - smooth((under - 0.6) / 2.4);
     elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
-    moisture = mix(moisture, clamp01(meadow + 0.12 * slope * stand), floor);
+    moisture = mix(moisture, woodsAt(brow, x, y, place, Math.min(place.top * browRules.woods.under, place.left, place.right + (seaward ? 99 : 0))), floor);
     touched = Math.max(touched, floor);
   }
   // Toward the south the land runs on into worn foothills: nothing tall stands in front of the settlement.
@@ -96,9 +139,9 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     touched = Math.max(touched, worn);
   }
   // The range itself, worn through at the saddle and the notch.
-  const highest = Math.max(main * mainHeight, leftSpur * leftHeight, rightSpur * rightHeight);
+  const highest = Math.max(main * mainHeight, leftSpur * leftHeight, rightSpur * rightHeight, hill * hillHeight);
   if (highest > 0) {
-    const profile = Math.max(main, leftSpur, rightSpur);
+    const profile = Math.max(main, leftSpur, rightSpur, hill);
     let target = Math.max(ridge, -0.15 + 0.15 * profile + highest);
     target = mix(target, Math.min(target, -0.3), saddle);
     target = mix(target, Math.min(target, -0.04), notch);
@@ -115,15 +158,14 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     beach = Math.max(beach, 0.6 * shore);
     touched = Math.max(touched, shore);
   }
-  // A tarn under the right spur's inner foot, its shores wooded.
-  const t = r.tarn, reach = Math.hypot((place.u - t.u) / t.a, (place.v - t.v) / t.b) * (0.9 + 0.2 * n(9206, 0.2)), water = 1 - smooth((reach - 0.9) / 0.2);
-  if (water > 0) {
-    elevation = mix(elevation, 0.12, water);
-    land = Math.max(land, 0.3 * water);
-    ridge = mix(ridge, -0.5, water);
-    touched = Math.max(touched, water);
+  // The lake at the lower left, and the stream that feeds it.
+  const lake = lakeAt(brow, x, y);
+  if (lake.water > 0) {
+    elevation = mix(elevation, 0.1, lake.water);
+    land = Math.max(land, 0.3 * lake.water);
+    ridge = mix(ridge, -0.5, lake.water);
+    touched = Math.max(touched, lake.water);
   }
-  moisture = Math.max(moisture, mix(moisture, 0.62, 1 - smooth((reach - 1.1) / 0.5)));
   // Where the river now ends: a small moor tarn it sinks into.
   if (extra.riverEnd) {
     const sink = Math.hypot(x - extra.riverEnd.x, y - extra.riverEnd.y), pool = 1 - smooth((sink - 1.8) / 0.8);
@@ -235,5 +277,11 @@ export function layBrow(map: WorldMap): void {
         ? Terrain.Grass : map.terrainAt(middle);
       tile.trees = tile.wild = wildTrees(map, x, y);
       tile.quarried = false;
+      // Single old trees on open ground, more of them just short of a wood's edge, so a wood thins out into the meadow.
+      if (!tile.trees && (tile.terrain === Terrain.Grass || tile.terrain === Terrain.Meadow) && browInside(brow, middle.x, middle.y).inside > 0.5) {
+        const wet = map.value(Layer.Moisture, middle), w = browRules.woods,
+          chance = wet < 0.45 ? 0 : w.single + w.edge * clamp01((wet - 0.5) / 0.04);
+        if (hash01(map.seed(), x, y, 0xb17e) < chance) tile.trees = tile.wild = 1;
+      }
     }
 }

@@ -12,7 +12,7 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const out = resolve(process.env.ARENA_SHOTS ?? 'artifacts/refactor/exp-arena/natural/captures');
 await mkdir(out, { recursive: true });
-const all = { designs: ['brow', 'bottom', 'present'], devices: ['desk', 'phone', 'land'] },
+const all = { designs: ['brow', 'brow-hills', 'bottom', 'present'], devices: ['desk', 'phone', 'land'] },
   args = process.argv.slice(2),
   pick = (list) => list.filter((d) => !args.some((a) => list.includes(a)) || args.includes(d)),
   designs = pick(all.designs), devices = pick(all.devices),
@@ -50,6 +50,7 @@ try {
         window.shotClock = Math.max(0, goldfantasy.app.lastFrame || 0);
         const brow = await import('/packages/engine/src/brow-shape.ts');
         brow.shoreDesign.mode = design === 'bottom' ? 'bottom' : 'brow';
+        brow.browRules.left.range = design === 'brow-hills' ? 'hills' : 'range';
       }, design);
       const frames = (n, step = 0.16) =>
         page.evaluate(({ n, step }) => {
@@ -139,13 +140,35 @@ try {
       await page.evaluate(() => zoomTo('wide'));
       await settle(36);
       await shot('05w-settlement', 'From the settlement at the widest view');
-      // Untouched generated land at the same zoom: the coast to the south-west of the start.
-      await page.evaluate((info) => { odinTo({ x: info.camp.x + 4, y: info.camp.y + 34 }, true); }, info);
+      // Untouched generated forest at the same zoom: the nearest stand of five or more forest tiles well out of the play area.
+      await page.evaluate((info) => {
+        const t = town(), map = t.world, a = m.area.playArea(map), W = map.width();
+        let best = null, gap = Infinity;
+        for (let cell = 0; cell < a.inside.length; ++cell) {
+          const x = cell % W, y = Math.floor(cell / W), d = Math.hypot(x - info.camp.x, y - info.camp.y);
+          if (d < 32 || d > gap || map.tiles[cell].terrain !== 2) continue;
+          let stand = 0;
+          for (let dy = -2; dy <= 2; ++dy) for (let dx = -2; dx <= 2; ++dx) if (map.inside(x + dx, y + dy) && map.at(x + dx, y + dy).terrain === 2) ++stand;
+          if (stand >= 14) { best = { x, y }; gap = d; }
+        }
+        odinTo(best ?? { x: info.camp.x + 4, y: info.camp.y + 34 }, true);
+      }, info);
       await settle(30);
       await shot('00b-elsewhere', 'Untouched generated land elsewhere on the map, at the same zoom');
       await page.evaluate((info) => { odinTo(info.camp); zoomTo('usual'); }, info);
       await settle(30);
       await shot('01-start', 'The start, usual zoom');
+      // The lake close up, at the usual zoom, from its shore.
+      if (design.startsWith('brow')) {
+        await page.evaluate(async (info) => {
+          const shaping = await import('/packages/engine/src/brow-shaping.ts'), shape = await import('/packages/engine/src/brow-shape.ts'),
+            b = shape.browOf(town().world), at = shaping.lakeMiddle(b);
+          odinTo(shape.browPoint(b, at.u + 2, at.v + 3));
+          zoomTo('usual');
+        }, info);
+        await settle(36);
+        await shot('01l-lake', 'The lake at the lower left, usual zoom');
+      }
       await page.evaluate((info) => { odinTo({ x: info.camp.x + (info.gate.x - info.camp.x) * 0.4, y: info.camp.y + (info.gate.y - info.camp.y) * 0.4 }); zoomTo('wide'); }, info);
       await settle(30);
       await shot('02-wide', 'The widest view, Odin between the start and the way in');

@@ -25,7 +25,10 @@ export const browRules = {
   foot: 1.2,
   slope: 4.5,
   /** The left spur: where it leaves the main ridge (`u`) and how far it runs out to the left as it comes down. */
-  left: { from: -9, out: 0.12, bend: 0.006, dies: 6 },
+  /** The left range: where it leaves the main ridge (`u`), how far it runs out to the left as it comes down, where
+   * (`v`) it dies into the foothills by the lake; and either one range (`range`) or a lower line of hills in front of the
+   * range (`hills`), the range standing `behind` tiles farther out. */
+  left: { from: -9, out: 0.12, bend: 0.006, dies: 10, range: 'range' as 'range' | 'hills', behind: 4 },
   /** The right spur and the coast below it: its line at the top, its slant, the headland and the bay. */
   right: { from: 8, slant: 0.1, headland: { at: 0, reach: 3.5, half: 4 }, bay: { at: 7, reach: 2, half: 3 } },
   /** Where the right spur ends in the sea, in `v`. */
@@ -37,8 +40,14 @@ export const browRules = {
   notch: { at: -15, half: 1.6 },
   /** The country beyond the saddle, running up the screen and joined to the continent. */
   country: { far: 44, from: 3, grow: 0.45, most: 16, slant: 0.25 },
-  /** A tarn tucked under the right spur's inner foot (`u`, `v`; half breadths). */
-  tarn: { u: 6, v: -14, a: 3.2, b: 2.3 },
+  /** The lake at the lower left of the valley, where the left spur's foothills meet the meadow: how far down the screen
+   * (`v`), how far in from the spur (`off`), its half length and breadth, its turn and how much the noise bends it. */
+  lake: { v: 2, off: 6.5, long: 4.6, broad: 2.2, turn: 0.55, warp: 2.4 },
+  /** The woods: how far up from the ridges' feet the slope woods reach, the open lane from the saddle and the open ground
+   * about the start (tiles), a single old tree's chance on open ground (more just short of a wood's edge), and how much
+   * shallower the woods are under the main ridge than under the spurs (its distance counts this many times), so the
+   * horde's way down from the saddle runs through a thin wood. */
+  woods: { slope: 6, lane: 3.2, home: 5, single: 0.025, edge: 0.3, under: 1.7 },
   /** Where the World Tree rises out of the open sea off the coast at the lower right, and the deep water round it. */
   tree: { u: 18, v: 8, cove: 5 },
   /** How softly the play area's sides meet, in tiles. */
