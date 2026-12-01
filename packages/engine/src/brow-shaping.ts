@@ -80,6 +80,15 @@ function woodsAt(brow: Brow, x: number, y: number, place: { u: number; v: number
     woods = r.base + 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
   return clamp01(0.47 + 0.09 * woods);
 }
+/** How much a point lies in one of the heaps of stone (`browRules.stone`), in play and out of the lake. */
+function stoneAt(brow: Brow, x: number, y: number, place: { u: number; v: number; inside: number }, n: (salt: number, grain: number) => number): number {
+  const r = browRules.stone, lake = lakeMiddle(brow), rightV = r.right.v,
+    patch = Math.max(
+      1 - smooth((Math.hypot(place.u - lake.u - r.lake.du, place.v - lake.v - r.lake.dv) - r.lake.r) / 1),
+      1 - smooth((Math.hypot(place.u - rightAt(brow, rightV) + r.right.in, place.v - rightV) - r.right.r) / 1));
+  if (patch <= 0 || place.inside < 0.5) return 0;
+  return patch * smooth((n(9215, r.grain) - r.cut) / 0.04) * (1 - lakeAt(brow, x, y).water);
+}
 /**
  * The fields at a point, from what the generator laid there (`was`). Returns how much was changed (0 for nothing), so
  * the tiles there are read again.
@@ -146,6 +155,12 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
     moisture = mix(moisture, woodsAt(brow, x, y, place, Math.min(place.top * browRules.woods.under, place.left, place.right + (seaward ? 99 : 0))), floor);
     touched = Math.max(touched, floor);
+  }
+  // Heaps of stone above the lake and at the right flank's foot: clusters of outcrops the noise lifts out of the patch.
+  const heap = stoneAt(brow, x, y, place, n);
+  if (heap > 0) {
+    elevation = mix(elevation, Math.max(elevation, 0.76 + 0.06 * n(9216, 0.3)), heap);
+    touched = Math.max(touched, heap);
   }
   // Toward the south the land runs on into worn foothills: nothing tall stands in front of the settlement.
   const worn = (1 - smooth((-place.bottom - 4) / 2)) * smooth((-place.bottom + 1) / 1.5) * (1 - sea);

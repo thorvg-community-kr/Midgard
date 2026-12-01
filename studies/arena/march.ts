@@ -5,9 +5,10 @@
 // `node studies/defence/run.mjs ../arena/march 5 11 42 [--minutes=15] [--out=DIR]`
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { setExperiments, experimentDefaults } from '../../packages/engine/src/experiments';
-import { newOdinTown } from '../../packages/engine/src/odin-player';
+import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { isSprout } from '../../packages/engine/src/sprouts';
+import { Activity } from '../../packages/engine/src/person';
 import { commands, startPlay } from '../play/player';
 
 const args = process.argv.slice(2),
@@ -23,6 +24,7 @@ for (const seed of seeds.length ? seeds : [5, 11, 42]) {
   const still = new Map<number, { x: number; y: number; since: number; told: boolean }>(), trail: [number, number][] = [];
   const crossed = new Set<number>(), laterals: number[] = [], abreast: number[] = [];
   let stuckRaiders = 0, stuckChildren = 0, atRim = 0;
+  const why = new Map<string, number>();
   // Across the way: perpendicular to the line from the gate to the mouth.
   const ax = way.mouth.x - way.gate.x, ay = way.mouth.y - way.gate.y, al = Math.hypot(ax, ay) || 1, nx = -ay / al, ny = ax / al;
   const steps = Math.round((minutes * 60) / dt);
@@ -54,6 +56,11 @@ for (const seed of seeds.length ? seeds : [5, 11, 42]) {
       if (!s || Math.hypot(s.x - p.position.x, s.y - p.position.y) > 0.3) still.set(key, { x: p.position.x, y: p.position.y, since: now, told: false });
       else if (!s.told && now - s.since > 5) {
         s.told = true; ++stuckChildren;
+        // What it was about and what stood near: its activity, and a building, a site or Odin within two tiles.
+        const near = town.placed.some((b) => Math.hypot(b.center.x - p.position.x, b.center.y - p.position.y) < 2.5) ? 'by a building'
+          : Math.hypot(odinOf(town)!.position.x - p.position.x, odinOf(town)!.position.y - p.position.y) < 3 ? 'by Odin' : 'in the open';
+        const key = `${Activity[p.activity]} ${near}`;
+        why.set(key, (why.get(key) ?? 0) + 1);
         // At the range's edge: ground out of play within a tile and a half.
         if ([[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([dx, dy]) => !inPlay(town.world, { x: p.position.x + dx, y: p.position.y + dy }))) ++atRim;
       }
@@ -66,6 +73,7 @@ for (const seed of seeds.length ? seeds : [5, 11, 42]) {
   const result = {
     seed, felled: town.chronicle.monstersSlain, stuckRaiders, stuckChildren, atRim, crossed: laterals.length,
     spread: +spread.toFixed(1), abreastMedian: abreast[Math.floor(abreast.length / 2)] ?? 0, gate: way.gate, mouth: way.mouth,
+    why: [...why].sort((a, b) => b[1] - a[1]).slice(0, 6),
   };
   writeFileSync(`${out}/march-${seed}.json`, JSON.stringify({ ...result, trail }));
   console.log(JSON.stringify(result));

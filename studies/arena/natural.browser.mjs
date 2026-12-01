@@ -171,6 +171,19 @@ try {
         await page.evaluate(() => zoomTo('wide'));
         await settle(36);
         await shot('01lw-lake', 'The lake at the lower left, widest view');
+        // The heaps of stone above the lake and at the right flank's foot, usual zoom, Odin just below each.
+        for (const [name, label, which] of [['12-stone-lake', 'Heaps of stone above the lake', 'lake'], ['13-stone-right', 'Heaps of stone at the right of the range', 'right']]) {
+          if (wanted.length && !wanted.some((w) => name.startsWith(w))) continue;
+          await page.evaluate(async (which) => {
+            const shaping = await import('/packages/engine/src/brow-shaping.ts'), shape = await import('/packages/engine/src/brow-shape.ts'),
+              b = shape.browOf(town().world), r = shape.browRules.stone, lake = shaping.lakeMiddle(b),
+              at = which === 'lake' ? { u: lake.u + r.lake.du, v: lake.v + r.lake.dv } : { u: shape.rightAt(b, r.right.v) - r.right.in, v: r.right.v };
+            odinTo(shape.browPoint(b, at.u, at.v + 3));
+            zoomTo('usual');
+          }, which);
+          await settle(36);
+          await shot(name, label);
+        }
       }
       await page.evaluate((info) => { odinTo({ x: info.camp.x + (info.gate.x - info.camp.x) * 0.4, y: info.camp.y + (info.gate.y - info.camp.y) * 0.4 }); zoomTo('wide'); }, info);
       await settle(30);

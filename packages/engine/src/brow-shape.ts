@@ -56,6 +56,11 @@ export const browRules = {
   woods: { slope: 6, lane: 3.2, home: 5, single: 0.025, edge: 0.3, under: 1.7, base: 0.6 },
   /** Where the World Tree rises out of the open sea off the coast at the lower right, and the deep water round it. */
   tree: { u: 18, v: 8, cove: 5 },
+  /** Heaps of stone (the user, 2026-12-01: "there seems to be too little stone. I'd like a few heaps of stone above the
+   * lake and to the right of the range"): on the slope above the lake's upper end (from the lake's middle) and at the
+   * foot of the range's right flank (in from its line, down the screen), each a patch of this radius in which the
+   * noise lifts a few clusters of outcrops. */
+  stone: { lake: { du: 0.5, dv: -5, r: 3.2 }, right: { v: -9, in: 3, r: 3.2 }, grain: 0.55, cut: 0.45 },
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,
   /** How far the generator's noise moves the ground under the lines, in tiles. */
