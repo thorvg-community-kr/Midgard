@@ -27,7 +27,7 @@ export function buildDarkness(s: WorldRendererState, map: WorldMap): void {
     lit.add(pool.hole);
     if (pool.warmth[0] + pool.warmth[1] + pool.warmth[2] === 0) continue;
     pool.tint = softDisc(f32(pool.rx * f32(0.8)), pool.warmth, 255);
-    s.warmth.add(pool.tint);
+    s.warmth.add(pool.tint.blend('screen'));
   }
   lightLava(s, lit);
   dark.mask(lit, 'inverseAlpha');
@@ -119,4 +119,5 @@ export function updateVision(s: WorldRendererState, town: Town, seconds = 0): vo
   const shown = s.mistLifted ? 0 : 255;
   if (s.mist.alpha !== shown) s.mist.opacity(shown);
   if (s.cloudMist.alpha !== shown) s.cloudMist.opacity(shown);
+  if (shown && !s.clouds.masking) s.clouds.mask(s.cloudMist, 'inverseAlpha');
 }

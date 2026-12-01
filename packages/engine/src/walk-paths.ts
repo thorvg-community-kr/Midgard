@@ -652,8 +652,10 @@ export class WalkGrid {
         if (this.blockedBy(a, b)) return false;
         if (this.tolls && this.tollAlong(a, b) >= 0) return false;
         const steps = Math.max(1, Math.trunc(f32(distance(a, b) / f32(.25))));
+        // `lerp(a, b, i / steps)` written out, the same f32 steps, without three points a sample.
+        const dx = f32(b.x - a.x), dy = f32(b.y - a.y);
         for (let i = 0; i <= steps; ++i) {
-            const p = lerp(a, b, f32(i / steps)), x = Math.floor(p.x), y = Math.floor(p.y);
+            const t = f32(i / steps), x = Math.floor(f32(a.x + f32(dx * t))), y = Math.floor(f32(a.y + f32(dy * t)));
             if (x < 0 || y < 0 || x >= this.columns || y >= this.rows) return false;
             const cost = footingCost(this.groundCost(x, y), boots);
             if (cost <= 0 || cost > f32(limit + f32(1e-4))) return false;

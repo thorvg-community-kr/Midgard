@@ -168,8 +168,10 @@ export class WorldRendererState {
   cloudMistPicture = new PictureNode(new Uint8Array(4), 1, 1);
   /** Keep the mask scene attached while the fog picture inside it is refreshed. */
   cloudMist = isoLayer().add(this.cloudMistPicture).opacity(0);
-  /** Cloud shadows fall across the land, figures and daylight and fade under the mist. */
-  clouds = new SceneNode().mask(this.cloudMist, 'inverseAlpha');
+  /** Cloud shadows fall across the land, figures and daylight and fade under the mist. The mist's mask is set the
+   * first time the mist shows (`updateVision`): with the mist lifted it hides nothing, and ThorVG composed the clouds
+   * through it every frame all the same. */
+  clouds = new SceneNode();
   sunlight = new SceneNode();
   ornaments = new SceneNode();
   combat = new SceneNode();
@@ -337,7 +339,8 @@ export class WorldRendererState {
     ])
       this.world.add(layer);
     this.world.add(this.precipitation).add(this.overlay);
-    this.warmth.blend('screen');
+    // Each warm pool is screened over the night on its own: ThorVG composes a screened scene in a canvas of its own
+    // every frame, even with no pool in view.
     for (const spec of SUN_PASSES) {
       const pass = new ShapeNode()
         .appendRect(0, 0, 1, 1)

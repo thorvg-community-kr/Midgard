@@ -29,6 +29,24 @@ export const beyondRules = {
 };
 /** How many steps of the dim lie under a point: 0 in play, on the rim and on water. */
 export function beyondStep(map: Pick<TerrainMap, 'value' | 'camp'>, camp: Point, at: Point): number {
+  // Most that stands is well inside the rim: a tile whose four corners all lie clear of the first step is told once.
+  if (clearTile(map, camp, Math.floor(at.x), Math.floor(at.y))) return 0;
+  return exactStep(map, camp, at);
+}
+const clearTiles = new WeakMap<object, { camp: Point; tiles: Map<number, boolean> }>();
+function clearTile(map: Pick<TerrainMap, 'value' | 'camp'>, camp: Point, i: number, j: number): boolean {
+  let kept = clearTiles.get(map);
+  if (!kept || kept.camp.x !== camp.x || kept.camp.y !== camp.y) clearTiles.set(map, (kept = { camp: { ...camp }, tiles: new Map() }));
+  const key = (i + 32768) * 65536 + (j + 32768);
+  let clear = kept.tiles.get(key);
+  if (clear === undefined) {
+    const reachOf = (x: number, y: number) => (map.camp ? shoreReachOf(map, x, y) : shoreReachOf({ camp: () => camp }, x, y));
+    clear = [reachOf(i, j), reachOf(i + 1, j), reachOf(i, j + 1), reachOf(i + 1, j + 1)].every((r) => r < beyondRules.steps[0].reach - 0.03);
+    kept.tiles.set(key, clear);
+  }
+  return clear;
+}
+function exactStep(map: Pick<TerrainMap, 'value' | 'camp'>, camp: Point, at: Point): number {
   const reach = map.camp ? shoreReachOf(map, at.x, at.y) : shoreReachOf({ camp: () => camp }, at.x, at.y);
   if (reach < beyondRules.steps[0].reach || map.value(Layer.Land, at) < 0) return 0;
   let step = 0;

@@ -146,8 +146,6 @@ export class WorldPicker {
   private lookup: 'fresh' | 'scanned' | 'indexed' = 'fresh';
   private buckets = new Map<string, number[]>();
   private geometries = new Map<string, WorldHit>();
-  /** The last drawn object of each key, found when first asked for in a frame. */
-  private drawn: Map<string, Candidate> | null = null;
   private view = new Camera();
   private width = 0;
   private height = 0;
@@ -167,7 +165,6 @@ export class WorldPicker {
     this.lookup = 'fresh';
     this.buckets.clear();
     this.geometries.clear();
-    this.drawn = null;
     this.sightMap = undefined;
     this.sightValues.length = 0;
     this.knownFeet = new WeakMap();
@@ -184,7 +181,6 @@ export class WorldPicker {
     this.lookup = 'fresh';
     this.buckets.clear();
     this.geometries.clear();
-    this.drawn = null;
     if (!this.liveFog()) this.syncExploration(town);
     let rank = 0;
     const layer = (root: SceneNode) => {
@@ -224,7 +220,7 @@ export class WorldPicker {
     this.ready = true;
   }
   selectionGeometry(ref: WorldObjectRef): SelectionGeometry | null {
-    const exact = this.known(worldObjectKey(ref));
+    const exact = this.known(ref);
     if (exact) return exact.geometry;
     // Legacy cell selections have no instance. An explicit missing tree instance
     // must disappear instead of jumping to the last tree remaining in that cell.
@@ -252,9 +248,18 @@ export class WorldPicker {
       current = new Map<string, ResolvedGroundSelectionMarker>(),
       seen = new Set<string>(),
       screen = (p: Point) => s.view.toScreen(project(p.x, p.y), s.viewWidth, s.viewHeight);
+    // The ids asked for, by kind: every tree and building is passed over without making its key.
+    const ids = new Map<string, Set<number>>();
+    for (const marker of markers) {
+      const kind = marker.key.slice(0, marker.key.indexOf(':')),
+        id = parseInt(marker.key.slice(kind.length + 1), 10);
+      let set = ids.get(kind);
+      if (!set) ids.set(kind, (set = new Set()));
+      set.add(id);
+    }
     const resolve = (paint: PaintNode) => {
       const source = pickSource(paint);
-      if (!source?.ref) return;
+      if (!source?.ref || !ids.get(source.ref.kind)?.has(source.ref.id)) return;
       const ref = source.ref,
         marker =
           requested.get(worldObjectKey(ref)) ??
@@ -487,16 +492,17 @@ export class WorldPicker {
     return candidate.hit;
   }
   /** The hit a key stands for this frame: a road or queried scenery first, else the last drawn object of it. */
-  private known(key: string): WorldHit | undefined {
-    const recorded = this.geometries.get(key);
+  private known(ref: WorldObjectRef): WorldHit | undefined {
+    const recorded = this.geometries.get(worldObjectKey(ref));
     if (recorded) return recorded;
-    if (!this.drawn) {
-      this.drawn = new Map();
-      for (const candidate of this.candidates)
-        if (candidate.source?.ref) this.drawn.set(worldObjectKey(candidate.source.ref), candidate);
+    // The last drawn candidate of the same key: a few are asked for a frame, so they are looked for, not indexed.
+    for (let i = this.candidates.length - 1; i >= 0; --i) {
+      const candidate = this.candidates[i],
+        other = candidate.source?.ref;
+      if (other && other.id === ref.id && other.kind === ref.kind && other.instanceIndex === ref.instanceIndex)
+        return this.hitOf(candidate) ?? undefined;
     }
-    const candidate = this.drawn.get(key);
-    return candidate ? (this.hitOf(candidate) ?? undefined) : undefined;
+    return undefined;
   }
   private makeHit(source: PickSource, screen: PickBounds, rank: number, alpha: number, record = true): WorldHit | null {
     if (!source.ref) return null;

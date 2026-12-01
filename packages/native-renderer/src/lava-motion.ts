@@ -268,7 +268,7 @@ export function lightLava(s: WorldRendererState, lit: SceneNode): void {
       ]);
     for (const node of [cut, hole, tint]) node.opacity(0);
     lit.add(cut).add(hole);
-    s.warmth.add(tint);
+    s.warmth.add(tint.blend('screen'));
     patch.lights = { cut, hole, tint };
     patch.shown = patch.cut = false;
   }
@@ -292,7 +292,7 @@ export function lightCrater(s: WorldRendererState, lit: SceneNode): void {
       tint = softDisc(220, warmth, 255).transform([1, 0, v.crater.x, 0, f(0.5), f(v.crater.y + 40), 0, 0, 1]);
     for (const node of [v.cut, hole, tint]) node.opacity(0);
     lit.add(v.cut).add(hole);
-    s.warmth.add(tint);
+    s.warmth.add(tint.blend('screen'));
     v.lights = { cut: v.cut, hole, tint };
     v.shown = v.cutShown = false;
   }
