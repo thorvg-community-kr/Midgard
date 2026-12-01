@@ -53,6 +53,7 @@ export const defencePhrases: Phrases = {
   'Day {0} held': '{0}일째를 지켜 냈습니다',
   'Dawn in {0} s · Call the dawn (N)': '새벽까지 {0}초 · 새벽 부르기 (N)',
   'Dawn in {0} s · Call the dawn': '새벽까지 {0}초 · 새벽 부르기',
+  'Dawn in {0} s': '새벽까지 {0}초',
   'Day {0} · Held {1}': '{0}일째 · 버틴 시간 {1}',
   'Best day {0} · {1}': '최고 기록 {0}일째 · {1}',
   'Best day {0} of {1} · {2}': '최고 기록 {1}일 중 {0}일째 · {2}',

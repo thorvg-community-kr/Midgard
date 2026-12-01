@@ -26,7 +26,8 @@ export const experimentPhrases: Phrases = {
   'The Valkyrie': '발키리',
   'A Valkyrie catches a fallen tree child and sets it down alive again, once for each. Each level she catches more a day and sooner.':
     '발키리가 쓰러진 나무 아이를 붙잡아 다시 살려 내려놓습니다. 아이마다 한 번뿐입니다. 레벨마다 하루에 더 많이, 더 빨리 붙잡습니다.',
-  'Rune of Healing': '치유의 룬',
+  'Rune of Healing': '체력의 룬',
+  'Rune of Health': '체력의 룬',
   'Rune of Mana': '마나의 룬',
   'Odin holds more mana, and more comes back to him.': '오딘이 더 많은 마나를 담고, 더 많은 마나가 돌아옵니다.',
   'Rune of Might': '힘의 룬',

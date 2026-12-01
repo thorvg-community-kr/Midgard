@@ -68,11 +68,22 @@ export function noteWindow(owner: object, key: string, r: Rect | null): void {
 }
 /**
  * The top of the windows that stand at the foot of the screen, or null: the notice feed and the line of guidance there
- * stack above them.
+ * stack above them. A window standing on another at the foot (a window on Odin's menu) counts with it.
  */
 export function footWindowTop(owner: object, height: number): number | null {
-  const tops = [...(windows.get(owner)?.values() ?? [])].filter((r) => r.y + r.h >= height - 40).map((r) => r.y);
-  return tops.length ? Math.min(...tops) : null;
+  const all = [...(windows.get(owner)?.values() ?? [])];
+  let top: number | null = null,
+    reach = height - 40;
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const r of all)
+      if (r.y + r.h >= reach && (top === null || r.y < top)) {
+        top = r.y;
+        reach = r.y - 40;
+        grew = true;
+      }
+  }
+  return top;
 }
 const sheets = new WeakMap<object, Rect | null>();
 /** The sheet on screen this frame, for Odin's arc to stand clear of it. */

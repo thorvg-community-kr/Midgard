@@ -20,6 +20,7 @@ import { actionButton } from './hud-actions';
 import { odinBody, restFeet, type ArcApp } from './odin-arc';
 import { bottomSheet, letGoPanel, noteSheet, noteWindow, panelHeader, placedPanel } from './panel-places';
 import { topBarInset, topBarSize } from './mobile-layout';
+import { menuTop } from './odin-drawer';
 import { roundsRoom, tallyRoom, tallyShown } from './run-tally';
 import { buildMenuSize, drawBuildMenu } from './build-window';
 import { drawInventory, inventorySize } from './inventory-window';
@@ -63,13 +64,15 @@ export function closeOtherWindows(app: Pick<GameAppState, 'globalCard' | 'invent
 /**
  * Where a window the player has never moved first opens with a mouse: at the foot of the screen in the middle (the
  * user, 2026-11-30: "Make the build and inventory interface come up at the bottom centre... that is, the place of the
- * first opening."); where that would cover Odin, under the top band instead. Nothing of his arc is read.
+ * first opening."), standing on the top of Odin's menu there, where the menu stands when shown, so the window does not
+ * move as the menu is shown or hidden; where that would cover Odin, under the top band instead.
  */
 export function panelAtFoot(app: ArcApp & Pick<GameAppState, 'town'>, w: number, h: number): Rect {
   const W = app.viewWidth,
     H = app.viewHeight,
     x = Math.round((W - w) / 2),
-    foot = new Rect(x, Math.round(Math.max(8, H - windowRules.edge - h)), w, h);
+    floor = odinOf(app.town) ? menuTop(app) : H,
+    foot = new Rect(x, Math.round(Math.max(8, floor - windowRules.edge - h)), w, h);
   if (!odinOf(app.town)) return foot;
   const body = odinBody(app, restFeet(app)),
     meet = foot.intersect(body);

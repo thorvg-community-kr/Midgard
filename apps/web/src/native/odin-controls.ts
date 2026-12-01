@@ -1,10 +1,9 @@
 // The one way of playing: the player is Odin. He walks by keys, by a held pointer or by a click; Act does what the
-// thing in front of him calls for; Build opens the build menu; the share, Call and Post lead the band. On touch he
-// walks only by the joystick under a thumb on open ground. With a mouse the buttons stand in an arc beside him
-// (`odin-arc.ts`), shown and hidden by Q or a right click; on touch they live in a drawer at the foot of the screen
-// (`odin-drawer.ts`), slid up and down by its handle. Give life is a press held on the tree (`holdLife`).
+// thing in front of him calls for; Build opens the build menu; Formation places the fighters. On touch he walks only
+// by the joystick under a thumb on open ground. His buttons stand in a menu at the foot of the screen (`odin-drawer.ts`):
+// with a mouse always open while shown, shown and hidden by Q or a right click; on touch a drawer slid up and down by
+// its handle. Give life is a press held on the tree (`holdLife`).
 import { preparing, roundsOn } from '../../../../packages/engine/src/battle-state';
-import { callRound } from '../../../../packages/engine/src/raid-rounds';
 import { nearestLifeTree, panByKeys, panView, placing } from './placement-mode';
 import { closeFormation, formationBar, formationKey, formationOpen, formationPointer, paintingNow, toggleFormation } from './formation-tool';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
@@ -38,8 +37,8 @@ import type { GameAppState } from './game-app-state';
 import { closeInventory, toggleInventory } from './inventory-window';
 import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
-import { arcRules, arcShown, arcSize, arcWords, discFace, keyChip, noteArc, odinBody, odinFeet, pillTile, pillWord } from './odin-arc';
-import { drawerArc, drawerBoard, drawerGrip, drawerLayout, drawerOpen, drawerSize, viewShift } from './odin-drawer';
+import { arcWords, discFace, keyChip, noteArc, odinBody, odinFeet, pillTile, pillWord } from './odin-arc';
+import { drawerArc, drawerBoard, drawerGrip, drawerLayout, drawerOpen, drawerRules, drawerSize, viewShift } from './odin-drawer';
 import { noteWindow, sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
@@ -365,7 +364,7 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     raw = event.text.toLowerCase(),
     key = event.code?.toLowerCase() || (/^[a-z]$/.test(raw) ? 'key' + raw : raw),
     down = event.type === 'KeyDown';
-  // Esc also hides the arc, and goes on to close what else it closes.
+  // Esc also hides the menu, and goes on to close what else it closes.
   if (raw === 'escape' && down && app.arcOpen) app.arcOpen = false;
   // Esc closes the formation tool first (`formation-tool.ts`).
   if (raw === 'escape' && down && closeFormation(town)) return true;
@@ -401,9 +400,6 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
   } else if (key === 'keyf') {
     // F opens the formation tool (`formation-tool.ts`); nobody follows Odin any more.
     if (first) toggleFormation(app);
-  } else if (key === 'keyn') {
-    // With the rounds on, N calls the dawn early at night (`raid-rounds.ts`); the day begins by itself.
-    if (first) callRound(town);
   } else if (key === 'keyi') {
     if (first) toggleInventory(app);
   } else if (key === 'keyq') {
@@ -525,7 +521,7 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   }
   if (event.button !== 1 && !touch) {
     // The right button gives no order and moves no camera: it puts down what is in hand and closes a window, and with
-    // nothing to put down or close it shows or hides the arc as Q does (the user, 2026-11-30).
+    // nothing to put down or close it shows or hides Odin's menu as Q does (the user, 2026-11-30).
     if (inHud) return true;
     if (app.roadPress) app.cancelStroke();
     else if (app.tool !== Tool.Select) app.selectTool(Tool.Select);
@@ -699,7 +695,7 @@ const middleButton = 2;
 const freedView = new WeakSet<Town>();
 /** Where a middle drag of the free view last stood, in placement. */
 const panning = new WeakMap<Town, Point>();
-/** Q or a right click shows and hides the arc; on touch it opens and shuts the drawer. Every key works the same while it is hidden. */
+/** Q or a right click shows and hides the menu at the foot; on touch it opens and shuts the drawer. Every key works the same while it is hidden. */
 export function toggleArc(app: Pick<GameAppState, 'arcOpen'>): void {
   app.arcOpen = !app.arcOpen;
 }
@@ -749,23 +745,23 @@ function actPill(app: GameCommandApp, r: Rect, act: OdinAct | null, prompt: () =
     t = app.theme,
     input = inputOf(app.town),
     held = input.life?.by === 'button',
-    p = pillTile(c, 'odin/act', r, () => actTapped(app, prompt()), { enabled: !!act || held, marked: held });
+    p = pillTile(c, 'odin/act', r, () => actTapped(app, prompt()), { enabled: !!act || held, marked: held, blue: true });
   actButton(app, prompt(), p.pressed);
   const [verb, kind] = (act?.word ?? 'Act').split(': '),
-    ink = act ? t.ink : t.inkMuted;
+    ink = act ? t.text : t.muted;
   if (kind) {
     pillWord(c, r, verb, look.actFont, p.lift, look.keyRoom, look.side, ink, -look.font / 2 - 1, r.h);
     pillWord(c, r, kind, look.font - 1, p.lift, look.keyRoom, look.side, ink, look.actFont / 2 + 1, r.h);
   } else pillWord(c, r, verb, look.actFont, p.lift, look.keyRoom, look.side, ink);
-  if (keysShown(app)) keyChip(c, r, look.side, 'E', p.lift);
+  if (keysShown(app)) keyChip(c, r, look.side, 'E', p.lift, true);
 }
-/** A white pill with its word and, with a mouse, its key and tooltip. */
-function whitePill(app: GameCommandApp, id: string, r: Rect, word: string, key: string, run: () => void, marked: boolean, look: { font: number; keyRoom: number; side: 1 | -1 }): void {
+/** One of the menu's buttons, the windows' raised blue tile, with its word and, with a mouse, its key and tooltip. */
+function menuButton(app: GameCommandApp, id: string, r: Rect, word: string, key: string, run: () => void, marked: boolean, look: { font: number; keyRoom: number; side: 1 | -1 }): void {
   const c = app.context,
-    p = pillTile(c, id, r, run, { marked });
-  pillWord(c, r, word, look.font, p.lift, look.keyRoom, look.side);
+    p = pillTile(c, id, r, run, { marked, blue: true });
+  pillWord(c, r, word, look.font, p.lift, look.keyRoom, look.side, marked ? app.theme.accent : app.theme.text);
   if (keysShown(app)) {
-    keyChip(c, r, look.side, key, p.lift);
+    keyChip(c, r, look.side, key, p.lift, true);
     tooltip(c, id, p.hovered, [withKey(app, word, key)]);
   }
 }
@@ -782,18 +778,22 @@ function whyLine(app: GameCommandApp, act: OdinAct | null, at: Point, side: 1 | 
   if (input.answer) paperTag(app, at.x + 16, at.y - 74, input.answer.text, 12);
 }
 /**
- * On touch: the drawer at the foot of the screen (`odin-drawer.ts`) with the controls the arc has on a desktop. A sheet
- * at the foot stands in its place, handle and all, and closing it brings the drawer back as it was.
+ * Odin's menu at the foot of the screen (`odin-drawer.ts`): his stats, the kinds, Build, Inventory, Act and Formation.
+ * On touch a drawer with its handle; a sheet at the foot stands in its place, handle and all, and closing it brings the
+ * drawer back as it was. With a mouse the same board, always open while shown, with its keys on chips and a little
+ * quieter while the pointer is away from it.
  */
-function odinDrawer(app: GameCommandApp, w: number): void {
+function odinMenu(app: GameCommandApp, w: number): void {
   const town = app.town,
     c = app.context,
+    touch = app.touchMode,
     act = shownAct(app),
     feet = odinFeet(app);
   if (!feet) return;
   whyLine(app, act, app.toScreen(shownPosition(town, odinOf(town)!)), 1);
   const body = odinBody(app, feet);
-  if (sheetOf(app)) {
+  // A sheet on touch stands in the drawer's place; with a mouse the formation's bar stands in the menu's while it is open.
+  if ((touch && sheetOf(app)) || (!touch && formationOpen(town))) {
     noteWindow(app, 'drawer', null);
     noteArc(app, drawerArc(drawerLayout(app, 0), body));
     siteNeedsTags(app);
@@ -802,31 +802,45 @@ function odinDrawer(app: GameCommandApp, w: number): void {
   const open = drawerOpen(app),
     layout = drawerLayout(app, open),
     s = drawerSize(app),
-    look = { font: s.font, actFont: s.actFont, keyRoom: 0, side: 1 as const };
+    look = { font: s.font, actFont: s.actFont, keyRoom: keysShown(app) ? s.key : 0, side: 1 as const };
   noteArc(app, drawerArc(layout, body));
-  // The notices and the line of guidance stack above it.
-  noteWindow(app, 'drawer', new Rect(layout.panel.x, layout.tab.y, layout.panel.w, app.viewHeight - layout.tab.y));
-  siteNeedsTags(app);
+  // The notices, the line of guidance, the tool's strip and the formation's bar stack above it; hidden with a mouse,
+  // nothing of it stands.
+  // A clear gap is kept above the board (`drawerRules.above`).
+  const above = layout.tab.y - drawerRules.above;
+  noteWindow(app, 'drawer', touch || open > 0 ? new Rect(layout.panel.x, above, layout.panel.w, app.viewHeight - above) : null);
+  if (!touch && open <= 0) {
+    letGoLife(app, 'button');
+    siteNeedsTags(app);
+    return;
+  }
+  const input = inputOf(town),
+    near = touch || layout.panel.inset(-drawerRules.near).contains(app.mouse.x, app.mouse.y) || input.life?.by === 'button',
+    strength = touch ? 1 : c.animate('odin/menu', near ? 1 : drawerRules.quiet, 0.2);
   c.layer(new Rect(0, 0, w, app.viewHeight), () => {
-    // Its board is the interface: a finger on it never starts the joystick.
+    // Its board is the interface: a finger on it never starts the joystick, a click on it never walks Odin.
     if (open > 0) c.control('odin/drawer', layout.panel, undefined, true, false);
     drawerBoard(c, layout);
     if (open > 0) {
-      treeBornChip(app, new Rect(layout.stats.x + 8, layout.stats.y + 4, layout.stats.w - 16, layout.stats.h - 8), s.line);
-      whitePill(app, 'odin/build', layout.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0, look);
-      whitePill(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
-      if (roundsOn(town) && preparing(town)) whitePill(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
+      treeBornChip(app, layout.stats, s.line);
+      menuButton(app, 'odin/build', layout.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0, look);
+      menuButton(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
+      if (roundsOn(town) && preparing(town)) menuButton(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
       unitTypeTiles(app, layout.kinds, 1);
-      actPill(app, layout.act, act, () => actInReach(town), look);
+      // Act only on touch, which has no E (the user, 2026-12-02: "there's no need to put the E options like Attack in
+      // the bottom UI"); with a mouse E, a click and a held press act, and the thing a press would touch is ringed.
+      if (touch) actPill(app, layout.act, act, () => actInReach(town), look);
     } else letGoLife(app, 'button');
-    drawerGrip(app, layout);
-  });
+    if (touch) drawerGrip(app, layout);
+  }, Math.round(255 * strength));
+  // A site's needs give way to the menu: laid after it, a tag over it is left out.
+  siteNeedsTags(app);
 }
 const shownForPlacement = new WeakMap<Town, { on: boolean; saved: boolean }>();
 /**
  * At night and in the placement Odin's buttons are shown by themselves and stay shown (the user, 2026-12-01: "And at
- * night and in the placement time always show the menu at the right"): the arc with a mouse, the drawer open on touch.
- * In the battle they go back to what the player last chose (Q, the handle).
+ * night and in the placement time always show the menu at the right"): the menu at the foot with a mouse, the drawer
+ * open on touch. In the battle they go back to what the player last chose (Q, the handle).
  */
 function keepButtonsShown(app: GameCommandApp): void {
   const town = app.town,
@@ -838,57 +852,24 @@ function keepButtonsShown(app: GameCommandApp): void {
   state.on = on;
   shownForPlacement.set(town, state);
 }
+/** A game played with a mouse begins with the menu shown, so the player sees it; Q hides it. */
+const menuShownOnce = new WeakSet<Town>();
 /**
- * Odin's controls: on touch the drawer; with a mouse the arc beside him (`odin-arc.ts`), his stats, Build, Inventory,
- * Act and the share's slider as white buttons with words, the kinds in a column beside them; the answer to a call; on
- * touch the joystick. F and G have no buttons.
+ * Odin's controls: his menu at the foot of the screen (`odinMenu`), on touch a drawer; the answer to a call; on touch
+ * the joystick.
  */
 export function odinHud(app: GameCommandApp, w: number, _h: number): void {
   noteWindow(app, 'drawer', null);
   if (!playingOdin(app)) return;
-  const town = app.town,
-    odin = odinOf(town)!,
-    input = inputOf(town),
-    c = app.context,
-    act = shownAct(app),
-    at = app.toScreen(shownPosition(town, odin));
+  const town = app.town;
   if (app.guide.logOpen) return;
+  if (!app.touchMode && !menuShownOnce.has(town)) {
+    menuShownOnce.add(town);
+    app.arcOpen = true;
+  }
   keepButtonsShown(app);
   acquiredCount(app, town);
   stickMark(app);
   formationBar(app);
-  if (app.touchMode) {
-    odinDrawer(app, w);
-    return;
-  }
-  const arc = arcShown(app);
-  if (!arc) {
-    siteNeedsTags(app);
-    return;
-  }
-  const side = arc.side,
-    s = arcSize(app);
-  // The line stands on the side his arc does not (his left while the arc is at his right).
-  whyLine(app, act, at, side);
-  // Hidden, nothing of the arc stands.
-  if (!app.arcOpen) {
-    letGoLife(app, 'button');
-    siteNeedsTags(app);
-    return;
-  }
-  const near = arc.box.inset(-arcRules.near).contains(app.mouse.x, app.mouse.y) || input.life?.by === 'button',
-    strength = c.animate('odin/arc', near ? 1 : arcRules.quiet, 0.2),
-    look = { font: s.font, actFont: s.actFont, keyRoom: keysShown(app) ? s.key : 0, side };
-  c.layer(new Rect(0, 0, w, app.viewHeight), () => {
-    const tiles = arc.tiles;
-    treeBornChip(app, arc.stats, s.line);
-    whitePill(app, 'odin/build', tiles.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0, look);
-    whitePill(app, 'odin/inventory', tiles.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
-    if (roundsOn(town) && preparing(town)) whitePill(app, 'odin/formation', arc.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
-    unitTypeTiles(app, arc.kinds, side);
-    // Act: the largest, at his hand.
-    actPill(app, tiles.act, act, () => choice(app), look);
-  }, Math.round(255 * strength));
-  // A site's needs give way to the buttons, which never move for them: laid after them, a tag over one is left out.
-  siteNeedsTags(app);
+  odinMenu(app, w);
 }

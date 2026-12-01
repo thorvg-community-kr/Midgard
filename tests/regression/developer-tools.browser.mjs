@@ -22,6 +22,8 @@ try {
       viewport: { width, height }, isMobile: touch, hasTouch: touch, reducedMotion: 'reduce',
     });
     if (touch) await context.addInitScript(() => localStorage.setItem('midgard.locale', 'KR'));
+    // The Combat Simulator's entry is shown only in debug mode.
+    await context.addInitScript(() => localStorage.setItem('midgard.debug', 'on'));
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

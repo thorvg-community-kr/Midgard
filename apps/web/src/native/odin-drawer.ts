@@ -1,23 +1,33 @@
-// On touch Odin's controls live in a drawer at the foot of the screen, not round him (the user, 2026-12-01: "on mobile
-// a long press on the screen should not be the interface; just like before (very long ago...) make the UI show at the
-// bottom when you slide. A completely different way."). Closed, only a small handle shows at the bottom middle; a slide
-// up on it, or a tap, opens the drawer, and a slide down, a tap or Esc closes it. Its openness is `arcOpen`, the same
-// flag Q sets for the arc on a desktop. A sheet at the foot of the screen (the build menu, the inventory, a building's
-// panel) stands in its place while open, and closing the sheet brings the drawer back as it was.
-import { EventType, Rect, board, tag, tone, type Context } from '../../../../packages/native-ui/src';
+// Odin's controls live in a menu at the foot of the screen, not round him. On touch it is a drawer (the user,
+// 2026-12-01: "on mobile a long press on the screen should not be the interface; just like before (very long ago...)
+// make the UI show at the bottom when you slide. A completely different way."): closed, only a small handle shows at the
+// bottom middle; a slide up on it, or a tap, opens the drawer, and a slide down, a tap or Esc closes it. A sheet at the
+// foot of the screen (the build menu, the inventory, a building's panel) stands in its place while open, and closing the
+// sheet brings the drawer back as it was. With a mouse it is the same board, always open while shown, with no handle
+// and no slide (the user, 2026-12-02: "just put Odin's menu at the bottom. Pull it out into a bottom menu. Just like
+// mobile, just at the bottom."); Q and a right click show and hide it. Its openness is `arcOpen` either way.
+import { EventType, Rect, board, tone, type Context } from '../../../../packages/native-ui/src';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
 import { clamp } from '../../../../packages/engine/src/numeric';
 import { choosableTypes } from './odin-perk-hud';
+import { preparing, roundsOn } from '../../../../packages/engine/src/battle-state';
 import type { GameAppState } from './game-app-state';
 import type { ArcLayout } from './odin-arc';
 
-/** Sizes on screen: pills a finger's height, Act taller; the short rules for a phone held sideways. */
+/**
+ * Sizes on screen. The menu is a grid: `pad` inside the board's trim, one `gap` between items, every row's items
+ * centred in its height. `tall` is a phone held upright, `short` a touch screen held sideways, `desk` a mouse.
+ */
 export const drawerRules = {
-  tall: { tile: 44, act: 56, kind: 52, gap: 8, pad: 12, font: 14, actFont: 15, line: 17, track: 44, widest: 420 },
-  short: { tile: 44, act: 48, kind: 44, gap: 8, pad: 10, font: 14, actFont: 15, line: 16, track: 44, widest: 640 },
+  tall: { tile: 44, act: 56, kind: 52, gap: 8, pad: 16, font: 14, actFont: 15, line: 17, key: 0, text: 16 },
+  short: { tile: 44, act: 48, kind: 44, gap: 8, pad: 12, font: 14, actFont: 15, line: 16, key: 0, text: 16 },
+  /** With a mouse: smaller buttons, each with room for its key's chip. */
+  desk: { tile: 34, act: 44, kind: 48, gap: 10, pad: 16, font: 13, actFont: 15, line: 17, key: 18, text: 14 },
   /** The handle: the grip tab drawn, and the strip at the very foot that belongs to it (a finger's height). */
   tab: { w: 72, h: 18, grip: 28 },
   target: { w: 168, h: 44 },
+  /** The touch drawer's widest. */
+  widest: 420,
   /** The drawer settles this share of the way each sixtieth of a second; a slide this far is no tap. */
   settle: 0.25,
   tapSlop: 8,
@@ -27,8 +37,14 @@ export const drawerRules = {
   rest: 0.1,
   /** Room kept between Odin's feet and the drawer's grip when the view lifts him over it. */
   clear: 12,
+  /** With a mouse: a pointer this near the board brings it to full strength; otherwise it stands a little quieter. */
+  near: 56,
+  quiet: 0.8,
+  /** Room kept between the board's top and the notices or a window standing over it. */
+  above: 10,
 };
-export const drawerSize = (app: Pick<GameAppState, 'viewHeight'>) => (app.viewHeight < 500 ? drawerRules.short : drawerRules.tall);
+export const drawerSize = (app: Pick<GameAppState, 'viewHeight' | 'touchMode'>) =>
+  !app.touchMode ? drawerRules.desk : app.viewHeight < 500 ? drawerRules.short : drawerRules.tall;
 
 export interface DrawerLayout {
   /** The panel and the tab on its top edge; with the drawer closed the panel lies below the screen and the tab peeks. */
@@ -40,6 +56,7 @@ export interface DrawerLayout {
   build: Rect;
   inventory: Rect;
   act: Rect;
+  /** Formation's button (empty while it is not shown); `track` is the same rect. */
   slider: Rect;
   track: Rect;
   kinds: Rect[];
@@ -57,82 +74,115 @@ const stateOf = (owner: object): DrawerState => {
   if (!s) states.set(owner, (s = { open: 0, at: -1, drag: null }));
   return s;
 };
-const pill = (c: Context, word: string, size: number, pad: number) => Math.ceil(c.textWidth(word, size, true)) + 2 * pad;
 const actWords = ['Act', 'Attack', 'Build', 'Repair', 'Dig', 'Open', 'Give life', 'Fell', 'Mine', 'Gather', 'Hunt'];
 
-type DrawerApp = Pick<GameAppState, 'town' | 'context' | 'viewWidth' | 'viewHeight' | 'arcOpen'>;
-/** The panel's height for this screen: the stats, the kinds when shown, the buttons and the share's slider. */
-function panelHeight(app: DrawerApp): number {
-  const s = drawerSize(app),
-    wide = app.viewHeight < 500,
-    kinds = choosableTypes(app.town).length > 1;
-  // Portrait: stats; kinds; Build, Inventory, Act; the slider. Sideways: stats and kinds side by side; the buttons and the slider.
-  const rows = wide
-    ? [Math.max(2 * s.line + 8, kinds ? s.kind : 0), Math.max(s.act, s.line + s.track)]
-    : [2 * s.line + 8, ...(kinds ? [s.kind] : []), s.act, s.line + s.track];
-  return drawerRules.tab.grip + rows.reduce((sum, h) => sum + h, 0) + (rows.length - 1) * s.gap + s.pad;
-}
-/** The drawer laid out at `open` (0 closed, 1 open). */
-export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
+type DrawerApp = Pick<GameAppState, 'town' | 'context' | 'viewWidth' | 'viewHeight' | 'arcOpen' | 'touchMode'>;
+/** The room the handle takes over the board: only on touch. */
+const gripRoom = (app: DrawerApp) => (app.touchMode ? drawerRules.tab.grip : 0);
+/** Formation stands in the menu in the player's time (`formation-tool.ts`). */
+export const formationShown = (town: DrawerApp['town']): boolean => roundsOn(town) && preparing(town);
+
+/** Every size the menu is laid out from this frame, measured once. */
+function measure(app: DrawerApp) {
   const s = drawerSize(app),
     c = app.context,
+    desk = !app.touchMode,
+    button = (word: string, size = s.font) => Math.ceil(c.textWidth(word, size, true)) + 2 * s.text + s.key,
+    types = choosableTypes(app.town).length,
+    kinds = types > 1 ? types : 0,
+    // The stats' widest lines, so the board does not change width as the numbers climb.
+    statsW = Math.ceil(Math.max(c.textWidth('Odin · Level 999', 13, true), c.textWidth('Tree children 160 / 160', 13, true))) + 4,
+    statsH = 2 * s.line + 2,
+    kindsW = kinds ? kinds * s.kind + (kinds - 1) * s.gap : 0,
+    formation = formationShown(app.town),
+    build = button('Build'),
+    inventory = button('Inventory'),
+    // With a mouse there is no Act: E, a click and a held press act (the user, 2026-12-02).
+    act = desk ? 0 : Math.max(96, ...actWords.map((word) => button(word, s.actFont))),
+    form = formation ? button('Formation') : 0,
+    buttonsW = build + s.gap + inventory + (act ? s.gap + act : 0) + (desk && form ? s.gap + form : 0);
+  return { s, desk, kinds, statsW, statsH, kindsW, formation, build, inventory, act, form, buttonsW };
+}
+/** The panel's height: the handle's room on touch, then the rows with one gap between them. */
+function panelHeight(app: DrawerApp): number {
+  const m = measure(app),
+    s = m.s,
+    rows = m.desk
+      ? [Math.max(m.statsH, s.kind), s.tile]
+      : [m.statsH, ...(m.kinds ? [s.kind] : []), s.act, ...(m.formation ? [s.tile] : [])];
+  return gripRoom(app) + 2 * s.pad + rows.reduce((sum, h) => sum + h, 0) + (rows.length - 1) * s.gap;
+}
+/**
+ * The drawer laid out at `open` (0 closed, 1 open). With a mouse two rows: the stats at the left and the kinds at the
+ * right, vertically centred together; under them Build, Inventory and Formation from the left, each as wide as its word.
+ * The board is as wide as its widest row. On touch, rows: the stats, the kinds centred, Build, Inventory and Act centred,
+ * Formation centred.
+ */
+export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
+  const m = measure(app),
+    s = m.s,
+    desk = m.desk,
     W = app.viewWidth,
     H = app.viewHeight,
-    wide = H < 500,
-    w = Math.min(W - 24, s.widest),
+    content = desk ? Math.max(m.statsW + (m.kinds ? s.gap + m.kindsW : 0), m.buttonsW) : 0,
+    w = Math.min(W - 24, desk ? content + 2 * s.pad : drawerRules.widest),
     h = panelHeight(app),
     x = Math.round((W - w) / 2),
     shut = H,
     up = H - 8 - h,
     y = Math.round(shut + (up - shut) * open),
     panel = new Rect(x, y, w, h),
-    tab = new Rect(Math.round(W / 2 - drawerRules.tab.w / 2), y - drawerRules.tab.h, drawerRules.tab.w, drawerRules.tab.h),
-    target = new Rect(Math.round(W / 2 - drawerRules.target.w / 2), tab.y + tab.h - drawerRules.target.h + 6, drawerRules.target.w, drawerRules.target.h),
-    grip = open > 0 ? new Rect(x, target.y, w, y + drawerRules.tab.grip - target.y) : target,
-    inner = new Rect(x + s.pad, y + drawerRules.tab.grip, w - 2 * s.pad, h - drawerRules.tab.grip - s.pad),
-    types = choosableTypes(app.town).length,
-    kindRow = (top: number, from: number, to: number): Rect[] => {
-      if (types < 2) return [];
-      const size = s.kind,
-        all = types * size + (types - 1) * s.gap,
-        left = Math.round(from + Math.max(0, (to - from - all) / 2));
-      return Array.from({ length: types }, (_, i) => new Rect(left + i * (size + s.gap), top, size, size));
-    },
-    statsW = Math.min(inner.w, 220),
-    buildW = pill(c, 'Build', s.font, s.pad + 4),
-    invW = pill(c, 'Inventory', s.font, s.pad + 4),
-    actW = Math.max(96, ...actWords.map((word) => pill(c, word, s.actFont, s.pad + 4)));
+    // With a mouse there is no handle: the tab is the board's top edge.
+    tab = desk ? new Rect(x, y, w, 0) : new Rect(Math.round(W / 2 - drawerRules.tab.w / 2), y - drawerRules.tab.h, drawerRules.tab.w, drawerRules.tab.h),
+    target = desk ? tab : new Rect(Math.round(W / 2 - drawerRules.target.w / 2), tab.y + tab.h - drawerRules.target.h + 6, drawerRules.target.w, drawerRules.target.h),
+    grip = open > 0 && !desk ? new Rect(x, target.y, w, y + drawerRules.tab.grip - target.y) : target,
+    inner = new Rect(x + s.pad, y + gripRoom(app) + s.pad, w - 2 * s.pad, h - gripRoom(app) - 2 * s.pad),
+    none = new Rect(inner.x, inner.y, 0, 0),
+    kindRow = (top: number, left: number): Rect[] =>
+      Array.from({ length: m.kinds }, (_, i) => new Rect(Math.round(left + i * (s.kind + s.gap)), Math.round(top), s.kind, s.kind)),
+    // A row of buttons from `left`, each its own width, centred in a row `rowH` tall from `top`.
+    row = (top: number, rowH: number, left: number, items: [number, number][]): Rect[] => {
+      let at = left;
+      return items.map(([bw, bh]) => {
+        const r = bw > 0 ? new Rect(Math.round(at), Math.round(top + (rowH - bh) / 2), bw, bh) : none;
+        if (bw > 0) at += bw + s.gap;
+        return r;
+      });
+    };
   let top = inner.y,
     stats: Rect,
     kinds: Rect[],
     build: Rect,
     inventory: Rect,
     act: Rect,
-    slider: Rect;
-  if (wide) {
-    const rowA = Math.max(2 * s.line + 8, types > 1 ? s.kind : 0);
-    stats = new Rect(inner.x, top + (rowA - 2 * s.line - 8) / 2, statsW, 2 * s.line + 8);
-    kinds = kindRow(top + (rowA - s.kind) / 2, inner.x + statsW + s.gap, inner.x + inner.w);
+    formation: Rect;
+  if (desk) {
+    const rowA = Math.max(m.statsH, s.kind);
+    stats = new Rect(inner.x, Math.round(top + (rowA - m.statsH) / 2), m.statsW, m.statsH);
+    // The kinds at the right of the stats' row, so the row spans the board.
+    kinds = kindRow(top + (rowA - s.kind) / 2, inner.x + inner.w - m.kindsW);
     top += rowA + s.gap;
-    const rowB = Math.max(s.act, s.line + s.track);
-    build = new Rect(inner.x, top + (rowB - s.tile) / 2, buildW, s.tile);
-    inventory = new Rect(build.x + build.w + s.gap, build.y, invW, s.tile);
-    act = new Rect(inventory.x + inventory.w + s.gap, top + (rowB - s.act) / 2, actW, s.act);
-    const sx = act.x + act.w + 2 * s.gap;
-    slider = new Rect(sx, top + (rowB - s.line - s.track) / 2, Math.max(120, inner.x + inner.w - sx), s.line + s.track);
+    [build, inventory, formation] = row(top, s.tile, inner.x, [
+      [m.build, s.tile],
+      [m.inventory, s.tile],
+      [m.form, s.tile],
+    ]);
+    act = none;
   } else {
-    stats = new Rect(inner.x, top, statsW, 2 * s.line + 8);
-    top += stats.h + s.gap;
-    kinds = kindRow(top, inner.x, inner.x + inner.w);
-    if (kinds.length) top += s.kind + s.gap;
-    build = new Rect(inner.x, top + (s.act - s.tile) / 2, buildW, s.tile);
-    inventory = new Rect(build.x + build.w + s.gap, build.y, invW, s.tile);
-    act = new Rect(inventory.x + inventory.w + s.gap, top, Math.max(actW, inner.x + inner.w - inventory.x - inventory.w - s.gap), s.act);
+    stats = new Rect(inner.x, top, Math.min(inner.w, m.statsW), m.statsH);
+    top += m.statsH + s.gap;
+    kinds = kindRow(top, inner.x + (inner.w - m.kindsW) / 2);
+    if (m.kinds) top += s.kind + s.gap;
+    const three = m.build + m.inventory + m.act + 2 * s.gap;
+    [build, inventory, act] = row(top, s.act, inner.x + Math.max(0, (inner.w - three) / 2), [
+      [m.build, s.tile],
+      [m.inventory, s.tile],
+      [m.act, s.act],
+    ]);
     top += s.act + s.gap;
-    slider = new Rect(inner.x, top, inner.w, s.line + s.track);
+    formation = m.form ? new Rect(Math.round(inner.x + (inner.w - m.form) / 2), top, m.form, s.tile) : none;
   }
-  const track = new Rect(slider.x, slider.y + s.line, slider.w, s.track);
-  return { panel, tab, grip, stats, build, inventory, act, slider, track, kinds, open };
+  return { panel, tab, grip, stats, build, inventory, act, slider: formation, track: formation, kinds, open };
 }
 /** The drawer's share open this frame: following the finger while it slides, else settling by the frame's own time. */
 export function drawerOpen(app: DrawerApp & { theme: { reducedMotion: boolean } }): number {
@@ -142,7 +192,8 @@ export function drawerOpen(app: DrawerApp & { theme: { reducedMotion: boolean } 
     dt = state.at < 0 ? 1 : Math.max(0, now - state.at);
   state.at = now;
   if (state.drag) return state.open;
-  if (app.theme.reducedMotion) state.open = target;
+  // With a mouse the menu has no slide: it stands or it does not.
+  if (app.theme.reducedMotion || !app.touchMode) state.open = target;
   else {
     state.open += (target - state.open) * (1 - Math.pow(1 - drawerRules.settle, dt * 60));
     if (Math.abs(target - state.open) < 0.004) state.open = target;
@@ -186,28 +237,28 @@ export function drawerGrip(app: DrawerApp & { theme: { reducedMotion: boolean } 
     true,
   );
 }
-/** The panel's board, its stats on a strip of paper, and the tab with its grip. */
+/** The panel's board, the windows' blue, and the tab with its grip. */
 export function drawerBoard(c: Context, layout: DrawerLayout): void {
   const t = c.theme(),
     tab = layout.tab;
-  if (layout.open > 0) {
-    board(c, layout.panel);
-    tag(c, layout.stats);
-  }
+  if (layout.open > 0) board(c, layout.panel);
+  if (tab.h <= 0) return;
   c.rect(tab, tone(t.surface, t.light, 0.06), 6);
   c.rect(new Rect(tab.x + tab.w / 2 - 16, tab.y + tab.h / 2 - 2, 32, 4), tone(t.surface, t.light, 0.45), 2);
 }
 /** The top of what the drawer covers this frame (its tab), for cards and notices to keep above. */
 export function drawerTop(app: DrawerApp): number {
   const state = states.get(app.town);
-  return drawerLayout(app, state?.open ?? (app.arcOpen ? 1 : 0)).tab.y;
+  return drawerLayout(app, app.touchMode ? (state?.open ?? (app.arcOpen ? 1 : 0)) : app.arcOpen ? 1 : 0).tab.y;
 }
+/** The top of the menu as it stands when shown, for a window to open above whether the menu is shown or not. */
+export const menuTop = (app: DrawerApp): number => drawerLayout(app, 1).tab.y;
 /**
- * How far the view's middle stands from Odin's rest: on touch, lifted just enough that the open drawer does not hide
- * him, else none. `lean` is the view's own lean toward the land beyond (world pixels down the screen), which moves him.
+ * How far the view's middle stands from Odin's rest: lifted just enough that the open menu does not hide him, else
+ * none. `lean` is the view's own lean toward the land beyond (world pixels down the screen), which moves him.
  */
 export function viewShift(app: DrawerApp & Pick<GameAppState, 'touchMode' | 'camera'>, lean = 0): Point {
-  if (!app.touchMode || !app.arcOpen) return point(0, 0);
+  if (!app.arcOpen) return point(0, 0);
   const feet = app.viewHeight / 2 + (32 - lean) * app.camera.zoom,
     top = drawerLayout(app, 1).grip.y - drawerRules.clear;
   return point(0, Math.max(0, Math.round(feet - top)));
@@ -222,7 +273,7 @@ export function drawerArc(layout: DrawerLayout, body: Rect): ArcLayout {
     slider: layout.slider,
     track: layout.track,
     kinds: shut ? [] : layout.kinds,
-    stats: shut ? new Rect(t.x - 40, t.y - 40, t.w + 80, 34) : new Rect(layout.stats.x + 8, layout.stats.y + 4, layout.stats.w - 16, layout.stats.h - 8),
+    stats: shut ? new Rect(t.x - 40, t.y - 40, t.w + 80, 34) : layout.stats,
     box: shut ? t : new Rect(layout.panel.x, t.y, layout.panel.w, layout.panel.y + layout.panel.h - t.y),
     body,
   };

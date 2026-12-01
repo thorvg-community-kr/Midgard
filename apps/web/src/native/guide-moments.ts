@@ -141,12 +141,13 @@ const moments: GuideMoment[] = [
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
     met: () => true,
   },
-  // Odin's buttons wait in an arc beside him until Q shows them; told once, the first time a game is played with a mouse.
+  // Odin's buttons stand in a menu at the foot of the screen, which Q hides and shows; told once, the first time a game
+  // is played with a mouse.
   {
     key: 'odin-buttons',
     title: "Odin's buttons",
     card: true,
-    text: () => ["Q shows Odin's buttons", 'They stand in an arc beside him. Press Q again to hide them; every key works either way.'],
+    text: () => ["Q hides Odin's buttons", 'They stand at the foot of the screen. Press Q again to show them; every key works either way.'],
     spot: (scan) => (!scan.touch && odinOf(scan.town) ? { at: null } : null),
     met: () => false,
   },

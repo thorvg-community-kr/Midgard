@@ -3,7 +3,7 @@
 // numbers that come, for as long as you can: how far can you hold, without limit." Both numbers are saved facts:
 // the game's clock and the chronicle's count.
 import { Align, ButtonStyle, Rect, button, meter } from '../../../../packages/native-ui/src';
-import { callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
+import { roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { withKey } from './key-words';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
@@ -176,6 +176,7 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
           app.cues.push(new Sound(Cue.Growth, 0.8));
         }
         moment(`Day ${rounds.round} held`, rounds.cleared);
-      } else pill('round-call', withKey(app, `Dawn in ${Math.ceil(rounds.wait)} s · Call the dawn`, 'N'), () => callRound(app.town));
+      // The dawn comes by itself; there is no button to call it (the user, 2026-12-02: "remove the call-the-dawn button").
+      } else edgedText(c, line, `Dawn in ${Math.ceil(rounds.wait)} s`, 11, true, Align.Center);
   }
 }

@@ -19,7 +19,7 @@ export interface Rune {
   most: number;
 }
 export const runes: readonly Rune[] = [
-  { id: 'rune:healing', name: 'Rune of Healing', line: 'Odin can take more blows.', sign: 'uruz', members: ['odin:health'], most: Infinity },
+  { id: 'rune:healing', name: 'Rune of Health', line: 'Odin can take more blows.', sign: 'uruz', members: ['odin:health'], most: Infinity },
   { id: 'rune:mana', name: 'Rune of Mana', line: 'Odin holds more mana, and more comes back to him.', sign: 'ansuz',
     members: ['mana:most', 'mana:kill', 'mana:flow'], most: Infinity },
   { id: 'rune:might', name: 'Rune of Might', line: "Odin's spear strikes harder and reaches a little farther.", sign: 'tiwaz',

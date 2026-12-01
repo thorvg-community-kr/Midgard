@@ -26,7 +26,7 @@ import {
 import { fill, guideMoment, line, type Line } from './guide-moments';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { noticeMark, noticeTone, type NoticeRecord } from './notice-toast';
-import { lastArc, odinBody, odinFeet } from './odin-arc';
+import { odinBody, odinFeet } from './odin-arc';
 import { openWindows, topBand } from './game-windows';
 import { drawerTop } from './odin-drawer';
 import { keysShown } from './key-words';
@@ -50,8 +50,8 @@ function bodyRows(app: GameHudApp, entry: GuideEntry, width: number, lines: numb
 }
 /**
  * Where a card stands: always over Odin's head, following where he is drawn (the user, 2026-11-30: "the guide window
- * seems necessary after all. Instead, make it always come up above Odin."), kept on the screen and under the top bar,
- * and clear of his arc: beside it where there is room, else over it.
+ * seems necessary after all. Instead, make it always come up above Odin."), kept on the screen, under the top bar and
+ * above his menu at the foot.
  */
 function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height: number): Rect | null {
   const feet = odinFeet(app);
@@ -59,23 +59,10 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
   const body = odinBody(app, feet),
     // Under the top band: the top bar and the run's tally beneath the clock.
     top = topBand(app),
-    // Hidden, nothing of the arc stands; on touch the arc is the drawer, and the card keeps above its handle too.
-    arc = app.arcOpen ? lastArc(app) : null,
-    floor = app.touchMode ? Math.min(height, drawerTop(app)) : height,
+    // Odin's menu at the foot (on touch the drawer and its handle): the card keeps above it.
+    floor = Math.min(height, drawerTop(app)),
     room = (x: number) => clamp(x, 8, Math.max(8, width - 8 - w));
   let r = new Rect(room(body.x + body.w / 2 - w / 2), Math.max(top, body.y - 10 - h), w, h);
-  const box = arc?.box;
-  if (arc && box && r.intersect(box).w > 0 && r.intersect(box).h > 0) {
-    const x = arc.side > 0 ? box.x - 8 - w : box.x + box.w + 8,
-      beyond = arc.side > 0 ? box.x + box.w + 8 : box.x - 8 - w,
-      fits = (at: number) => at >= 8 && at + w <= width - 8,
-      over = Math.min(r.y, box.y - 8 - h);
-    // Beside the arc on his other side where it fits on the screen, else over the arc's head, else (a short screen)
-    // beyond the arc, so the card never lies over Act.
-    if (fits(x)) r = new Rect(x, r.y, w, h);
-    else if (over >= top || !fits(beyond)) r = new Rect(r.x, Math.max(top, over), w, h);
-    else r = new Rect(beyond, Math.max(top, Math.min(r.y, floor - 8 - h)), w, h);
-  }
   r = new Rect(Math.round(r.x), Math.round(Math.min(r.y, Math.max(top, floor - 8 - h))), w, h);
   // Like everything that only informs, it keeps out of the windows: over one, else under it.
   for (const window of openWindows(app)) {

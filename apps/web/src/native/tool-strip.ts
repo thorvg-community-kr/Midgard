@@ -1,6 +1,6 @@
 // The strip of the tool in hand: what is in hand, its cost or why the spot is refused, and Place, Rotate, Build and
 // Cancel. A strip of its own, laid out by `game-windows.ts` and never opened out of Odin's buttons: at the foot of the
-// screen in the middle (on touch just above the drawer's handle), and under the top band whenever the ghost stands
+// screen in the middle (above Odin's menu, on touch just above the drawer's handle), and under the top band whenever the ghost stands
 // where the strip would cover it, so it never hides the spot being chosen.
 import { Align, ButtonStyle, Rect, board, button } from '../../../../packages/native-ui/src';
 import { Tool, toolStructure } from '../../../../packages/engine/src/game-tools';
@@ -11,7 +11,7 @@ import { actionButton } from './hud-actions';
 import { openBuildMenu } from './build-window';
 import { toolInfo } from './build-menu-tools';
 import { topBand } from './game-windows';
-import { drawerRules } from './odin-drawer';
+import { drawerRules, drawerTop } from './odin-drawer';
 import { withKey } from './key-words';
 
 export const toolStripRules = {
@@ -60,8 +60,8 @@ export function toolStripRect(app: StripApp, width: number, height: number): Rec
     w = Math.min(size.w, width - 24),
     h = size.h,
     x = Math.round((width - w) / 2),
-    // On touch the drawer's handle keeps the very foot of the screen.
-    floor = app.touchMode ? height - drawerRules.target.h - 6 : height - 12,
+    // On touch the drawer's handle keeps the very foot of the screen; with a mouse it stands above Odin's menu.
+    floor = app.touchMode ? height - drawerRules.target.h - 6 : Math.min(height - 12, drawerTop(app as never) - 8),
     foot = new Rect(x, floor - h, w, h),
     top = new Rect(x, topBand(app), w, h),
     ghost = ghostRect(app),

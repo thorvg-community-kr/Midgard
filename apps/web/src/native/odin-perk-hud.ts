@@ -76,13 +76,14 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
     if (!r) return;
     const marked = id === chosen,
       key = 'odin/type-' + id,
-      p = pillTile(c, key, r, () => chooseType(app, id), { marked }),
+      p = pillTile(c, key, r, () => chooseType(app, id), { marked, blue: true }),
       name = unitType(id).name,
-      lip = r.h >= 40 ? 4 : 3;
-    // A picture of the kind holding its weapon, no word: its name shows on hover and in Act's verb ("Give life: warrior").
-    kindPicture(c, id, new Rect(r.x + r.w * 0.08, r.y + r.h * 0.06 + p.lift, r.w * 0.84, (r.h - lip) * 0.88));
-    // With a mouse its key on a chip at the tile's lower outer corner.
-    if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 16, r.w + 7, 14), side, String(i + 1), p.lift);
+      lip = 3;
+    // A picture of the kind holding its weapon, centred on the tile's face inside its trim, no word: its name shows on
+    // hover and in Act's verb ("Give life: warrior").
+    kindPicture(c, id, new Rect(r.x + 5, r.y + 4 + p.lift + lip / 2, r.w - 10, r.h - lip - 8));
+    // With a mouse its key on a small chip straddling the tile's lower outer corner, clear of the figure and the trim.
+    if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 9, r.w + 13, 14), side, String(i + 1), 0, true);
     tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id], ...today]);
     litTileRing(app, id, r);
   });

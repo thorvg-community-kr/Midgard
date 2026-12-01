@@ -1072,16 +1072,19 @@ export class SceneApplication implements Application {
     });
     if (!game) {
       // On the title, first what was moved off it: loading a save and the Combat Simulator, side by side.
+      // The Combat Simulator is for developers only (the user, 2026-12-02: "the Combat Simulator setting too, only in
+      // debug mode"); without it Load Game takes the whole row.
       const moved = (row: Rect) => {
-        const each = (row.w - 8) / 2;
+        const dev = debugMode(), each = dev ? (row.w - 8) / 2 : row.w;
         button(this.overlay, 'load', new Rect(row.x, row.y, each, row.h), 'Load Game', () => {
           this.settingsPage = 'Load';
           this.message = '';
         }, ButtonStyle.Default, this.savedSlots().length > 0);
-        button(this.overlay, 'combat-simulator', new Rect(row.x + each + 8, row.y, each, row.h), 'Combat Simulator', () => {
-          this.closeSettings();
-          this.command('edit.combat');
-        });
+        if (dev)
+          button(this.overlay, 'combat-simulator', new Rect(row.x + each + 8, row.y, each, row.h), 'Combat Simulator', () => {
+            this.closeSettings();
+            this.command('edit.combat');
+          });
       };
       return [moved, ...rows, guide];
     }

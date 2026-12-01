@@ -108,7 +108,8 @@ export function formationBar(app: GameCommandApp): void {
     wordsWide = words.length * (pill + gap) - gap,
     // One row on a desk; on a phone, too narrow for both, the kinds stand over the words.
     rows = kindsWide + gap + wordsWide > app.viewWidth - 24 ? 2 : 1,
-    // On touch above the drawer, which stands open in the player's time.
+    // On touch above the drawer, which stands open in the player's time; with a mouse in the place of Odin's menu,
+    // which gives way to it while the tool is open.
     bottom = (touch ? drawerTop(app as never) : app.viewHeight) - (touch ? 12 : 16),
     y = bottom - tile - (rows === 2 ? high + gap : 0),
     x0 = Math.round((app.viewWidth - (rows === 2 ? kindsWide : kindsWide + gap + wordsWide)) / 2);
@@ -119,23 +120,23 @@ export function formationBar(app: GameCommandApp): void {
   let x = x0;
   kinds.forEach((kind, i) => {
     const r = new Rect(x, y, tile, tile), id = 'formation/kind-' + kind,
-      p = pillTile(c, id, r, () => (tool.kind = kind), { marked: tool.kind === kind });
+      p = pillTile(c, id, r, () => (tool.kind = kind), { marked: tool.kind === kind, blue: true });
     kindPicture(c, kind, new Rect(r.x + r.w * 0.1, r.y + r.h * 0.06 + p.lift, r.w * 0.8, r.h * 0.82));
     tooltip(c, id, p.hovered, [keysShown(app) ? withKey(app, unitType(kind).name, String(i + 1)) : unitType(kind).name]);
     x += tile + gap;
   });
   // The eraser: a whole stroke at a time, of any kind (the user: "add an eraser icon so it erases per stroke").
   {
-    const r = new Rect(x, y, tile, tile), p = pillTile(c, 'formation/eraser', r, () => (tool.kind = 'eraser'), { marked: tool.kind === 'eraser' });
-    hudGlyph(c, 'eraser', r.x + r.w / 2, r.y + r.h / 2 + p.lift - 1, app.theme.ink, tile / 30);
+    const r = new Rect(x, y, tile, tile), p = pillTile(c, 'formation/eraser', r, () => (tool.kind = 'eraser'), { marked: tool.kind === 'eraser', blue: true });
+    hudGlyph(c, 'eraser', r.x + r.w / 2, r.y + r.h / 2 + p.lift - 1, app.theme.text, tile / 30);
     tooltip(c, 'formation/eraser', p.hovered, ['Eraser']);
     x += tile + gap;
   }
   let wy = y + (tile - high) / 2;
   if (rows === 2) [x, wy] = [Math.round((app.viewWidth - wordsWide) / 2), y + tile + gap];
   for (const [id, word, run] of words) {
-    const r = new Rect(x, wy, pill, high), p = pillTile(c, id, r, run);
-    pillWord(c, r, word, touch ? 15 : 13, p.lift, 0, 1);
+    const r = new Rect(x, wy, pill, high), p = pillTile(c, id, r, run, { blue: true });
+    pillWord(c, r, word, touch ? 15 : 13, p.lift, 0, 1, app.theme.text);
     x += pill + gap;
   }
 }

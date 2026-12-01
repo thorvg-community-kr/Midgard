@@ -178,7 +178,7 @@ try {
       // Isolate the construction lessons from combat experience during this walk.
       await page.evaluate(async () => (await import('/packages/engine/src/raid-progression.ts')).setInvasionDials({ stream: false }));
       const first = await state();
-      // The guide's first card stands over Odin's head, on the screen, under the top bar and clear of his arc's buttons.
+      // The guide's first card stands over Odin's head, on the screen, under the top bar and clear of his buttons.
       const guide = await page.evaluate(async () => {
         const { odinBody, odinFeet } = await import('/apps/web/src/native/odin-arc.ts');
         const g = goldfantasy.app.gameSession.game,
@@ -197,17 +197,22 @@ try {
       assert.ok(guide, 'A first-time card shows at the start');
       assert.deepEqual(guide, { above: true, over: true, inside: true, clear: true }, 'The card stands above Odin');
       assert.deepEqual(first.people, ['Odin']);
-      // The arc beside Odin waits for Q, on touch the drawer for its handle; every key works without it.
-      assert.deepEqual(first.controls.filter((id) => id.startsWith('odin/')), touch ? ['odin/drawer-grip'] : [], 'The arc and the drawer begin hidden: only the drawer\'s handle stands');
+      // With a mouse the menu at the foot stands from the start and Q hides and shows it; on touch the drawer waits for
+      // its handle. Every key works without them.
+      if (touch) assert.deepEqual(first.controls.filter((id) => id.startsWith('odin/')), ['odin/drawer-grip'], 'The drawer begins shut: only its handle stands');
+      else assert.ok(first.controls.includes('odin/build') && first.controls.includes('odin/inventory'), 'The menu at the foot stands from the start');
       if (touch) await drawer();
       else {
+        await page.keyboard.press('q');
+        await frames(2);
+        assert.deepEqual((await state()).controls.filter((id) => id.startsWith('odin/')), [], 'Q hides the menu');
         await page.keyboard.press('q');
         await frames(2);
       }
       const shown = await state();
       // White buttons with words; nobody follows Odin, so there is no share, call or post.
-      assert.ok(shown.controls.includes('odin/build') && shown.controls.includes('odin/inventory') && !shown.controls.includes('odin/share') && !shown.controls.includes('odin/rally') && !shown.controls.includes('odin/post'), 'Q shows the arc');
-      assert.ok(!shown.controls.includes('odin/stock'), 'There is no stock in the arc');
+      assert.ok(shown.controls.includes('odin/build') && shown.controls.includes('odin/inventory') && !shown.controls.includes('odin/share') && !shown.controls.includes('odin/rally') && !shown.controls.includes('odin/post'), 'Q shows the menu');
+      assert.ok(!shown.controls.includes('odin/stock'), 'There is no stock in the menu');
       assert.ok(!first.controls.some((id) => /^(objectives|quest)/.test(id)), 'No quest on screen');
       assert.equal(
         await page.evaluate(async () => {

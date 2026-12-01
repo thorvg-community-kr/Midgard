@@ -63,7 +63,6 @@ try {
     await play(1);
     await shot('01-first-night');
     assert.ok(await page.evaluate(() => goldfantasy.app.gameSession.game.arcOpen), 'Odin\'s buttons show by themselves in the first night');
-    assert.ok(await bounds('round-call'), 'The first night counts down to the dawn, with Call the dawn to skip it');
     // Formation: F on a desk, the drawer's button on a phone.
     if (touch) await press('odin/formation');
     else { await page.keyboard.press('KeyF'); await frames(3); }
@@ -137,7 +136,8 @@ try {
     await shot('08-newcomer');
     await press('formation/done');
     // The horn: the dawn called, the day begins and they hold their places.
-    assert.ok(await press('round-call'), 'Call the dawn by its pill');
+    // The dawn comes by itself; the check calls it at once rather than wait out the night.
+    assert.ok(await page.evaluate(async () => (await import('/packages/engine/src/raid-rounds.ts')).callRound(goldfantasy.app.gameSession.game.town)), 'The dawn is called');
     await play(0.5);
     await shot('09-day-begins');
     await play(4);

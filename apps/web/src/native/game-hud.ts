@@ -3,9 +3,9 @@ import { endingHud } from './epilogue';
 import { heldSideways, turnUprightCard } from './turn-upright';
 import { perkCards } from './odin-perk-hud';
 import { closeBuildMenu as closeMenu } from './build-window';
-import { drawWindows, layoutWindows } from './game-windows';
+import { drawWindows, layoutWindows, openWindows } from './game-windows';
 import { reducedMotionPreferred } from './game-theme';
-import { lastArc, odinBody, odinFeet } from './odin-arc';
+import { odinBody, odinFeet } from './odin-arc';
 import { footWindowTop, sheetOf } from './panel-places';
 import { odinHud } from './odin-controls';
 import {
@@ -130,18 +130,18 @@ export function hud(this: GameHudApp, width: number, height: number): void {
     : f32(this.skyBounds.y + this.skyBounds.h + 8);
   // Once Odin has fallen the sheet alone speaks: no notice and no arc over the end.
   const over = runOver(this.town);
-  // Lifted over a window at the foot, the strips stop under Odin and his buttons; the older ones wait in the Log.
-  // On touch the drawer is one of those windows; only a sheet keeps the strips under Odin.
-  const arc = window === null || this.touchMode ? null : lastArc(this),
-    feet = arc || (window !== null && this.touchMode && sheetOf(this)) ? odinFeet(this as never) : null,
-    under = feet ? Math.max(arc ? arc.box.y + arc.box.h : 0, odinBody(this, feet).y + odinBody(this, feet).h) + 4 : 0;
+  // Lifted over a window at the foot, the strips stop under Odin; the older ones wait in the Log. Odin's menu at the
+  // foot is one of those windows, and only a window over it (on touch a sheet) keeps the strips under Odin.
+  const overMenu = window !== null && (this.touchMode ? !!sheetOf(this) : openWindows(this).length > 0),
+    feet = overMenu ? odinFeet(this as never) : null,
+    under = feet ? odinBody(this, feet).y + odinBody(this, feet).h + 4 : 0;
   if (!over) noticeToast(this, width, height, height - 12 - floor + (guided ? 28 : 0), right, Math.max(ceiling, under));
   this.timeControls(width);
   this.campSupplies(width, height);
   this.calendarDetails(width);
   runTally(this, width);
   combatOverlays(this, width, height);
-  // Odin's arc, under the windows.
+  // Odin's menu at the foot, under the windows.
   if (!c.inModal() && !over) odinHud(this as never, width, height);
   // The windows, in one layer over the world and Odin's buttons (`game-windows.ts`).
   drawWindows(this);

@@ -13,7 +13,7 @@ import type { Town } from '../../../../packages/engine/src/town';
 import { tooltip } from './game-combat-hud';
 import type { GameHudApp } from './game-hud-contract';
 import type { GameCommandApp } from './game-commands';
-import { edgedText, lastArc } from './odin-arc';
+import { lastArc } from './odin-arc';
 
 /** "14 / 20": the tree children and the room for them. */
 export const sproutTally = (town: Town): string => `${sproutCount(town)} / ${sproutRoom(town)}`;
@@ -34,7 +34,8 @@ export function treeBornChipBounds(app: Pick<GameHudApp, 'town'>): Rect | null {
 /** The stats' first line, "Odin · Level 3", the level larger and gilt by `pop` (0 to 1) as it ticks up. */
 function levelLine(app: Pick<GameHudApp, 'context' | 'theme'>, r: Rect, level: number, pop = 0): void {
   const size = 13 + Math.round(5 * pop);
-  edgedText(app.context, new Rect(r.x, r.y - (size - 13), r.w + 60, 16 + (size - 13)), `Odin · Level ${level}`, size, true, Align.Start, pop > 0 ? app.theme.accent : undefined);
+  // The windows' header text on the menu's blue board.
+  app.context.text(new Rect(r.x, r.y - (size - 13), r.w + 60, 16 + (size - 13)), `Odin · Level ${level}`, pop > 0 ? app.theme.accent : app.theme.text, size, true, Align.Start);
 }
 /** The level alone, for the moment of a level gained, drawn over the dimmed world where the stats stand. */
 export function odinLevelCell(app: GameHudApp, level: number, pop: number): Rect | null {
@@ -43,7 +44,7 @@ export function odinLevelCell(app: GameHudApp, level: number, pop: number): Rect
   levelLine(app, r, level, pop);
   return new Rect(r.x, r.y, r.w, 16);
 }
-/** Odin's stats in his arc, drawn into `r`: his level and the tree children against their room (the user, 2026-11-30:
+/** Odin's stats on his menu's board, drawn into `r` as the windows' header text: his level and the tree children against their room (the user, 2026-11-30:
  * "Take out '1 follows, 6 work'"); who follows and who works stays in its tooltip. */
 export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
   const town = app.town,
@@ -54,7 +55,7 @@ export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
     full = sproutCount(town) >= sproutRoom(town),
     state = c.control('tree-born-chip', r, undefined, true, false);
   levelLine(app, new Rect(r.x, r.y, r.w, line), chipLevel(app, odin.level));
-  edgedText(c, new Rect(r.x, r.y + line, r.w + 60, line), `Tree children ${sproutTally(town)}`, 13, true, Align.Start, full ? t.inkDanger : undefined);
+  c.text(new Rect(r.x, r.y + line, r.w + 60, line), `Tree children ${sproutTally(town)}`, full ? t.danger : t.muted, 13, true, Align.Start);
   if (!app.touchMode)
     tooltip(c, 'tree-born-chip', state.hovered, [
       `Odin is level ${odin.level}`,

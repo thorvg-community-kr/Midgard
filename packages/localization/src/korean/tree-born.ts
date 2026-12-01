@@ -45,9 +45,9 @@ export const treeBornPhrases: Phrases = {
   'Reach 60 tree children': '나무아이 60명 모으기',
   // The guide.
   "Odin's buttons": '오딘의 버튼',
-  "Q shows Odin's buttons": 'Q를 누르면 오딘의 버튼이 나타납니다',
-  'They stand in an arc beside him. Press Q again to hide them; every key works either way.':
-    '버튼은 오딘 곁에 호를 그리며 섭니다. Q를 다시 누르면 숨겨지며, 어느 쪽이든 모든 키가 그대로 작동합니다.',
+  "Q hides Odin's buttons": 'Q를 누르면 오딘의 버튼이 숨겨집니다',
+  'They stand at the foot of the screen. Press Q again to show them; every key works either way.':
+    '버튼은 화면 아래에 있습니다. Q를 다시 누르면 다시 나타나며, 어느 쪽이든 모든 키가 그대로 작동합니다.',
   Raids: '습격',
   // The chip: who follows and who works.
   '{0} follow': '따름 {0}',
