@@ -15,14 +15,13 @@ import type { MonsterKind } from './monster-look';
 import type { RigSkin } from './rig-skin';
 import { showMonsterCard } from './monster-cards';
 import { familyKind, ownFigure } from './foe-families';
-import { cubicBossKind } from './foe-boss-art';
 import type { FoeLook } from '../../engine/src/campaign-steps';
 
-/** A guardian is a fragment of Ymir or the rime giant of the hall. */
+/** A guardian is a fragment of the giant whatever its lair; the giants' hall keeps its own. */
 export function monsterKind(lair: DungeonKind, rank?: MonsterRank, look?: FoeLook): MonsterKind {
   // The campaign's new families have figures of their own (`foe-families.ts`).
   if (ownFigure(look)) return familyKind(look);
-  if (rank === MonsterRank.Guardian) return lair === DungeonKind.GiantHall ? cubicBossKind('rime') : guardianKind();
+  if (rank === MonsterRank.Guardian && lair !== DungeonKind.GiantHall) return guardianKind();
   switch (lair) {
     case DungeonKind.Cave:
       return wargKind();

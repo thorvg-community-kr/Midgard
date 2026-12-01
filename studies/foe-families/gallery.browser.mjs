@@ -1,7 +1,7 @@
 // The campaign's families drawn by the real renderer, for the gallery (`artifacts/refactor/exp-steps/gallery.html`).
 //   node studies/foe-families/gallery.browser.mjs [scene...] [--out dir]
 // Scenes: lineup (each new body at close and usual zoom on grass and on snow), strips (walking and striking),
-// bosses (each beside Odin and a tree child), side (the three families side by side, and as a horde's pictures at the
+// bosses (each beside Odin and a tree child), studio (flat-lit comparisons and poses), side (the three families side by side, and as a horde's pictures at the
 // widest zoom), weather (each step's sky), surtr (his slam and his line of fire), won (the win and its sheet).
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -93,6 +93,93 @@ try {
   };
   const shot = (page, name, clip) => page.screenshot({ path: resolve(out, name + '.png'), clip }).then(() => console.log(name));
 
+  if (want('studio')) {
+    const { page, context, errors } = await open({ width: 1400, height: 1000 });
+    await page.evaluate(async () => {
+      const { SceneNode, ShapeNode } = await import('/packages/native-renderer/src/paint.ts');
+      const { WebCanvasAdapter } = await import('/packages/native-renderer/src/webcanvas-adapter.ts');
+      const { monsterKind } = await import('/packages/native-renderer/src/monster-figures.ts');
+      const { monsterScale } = await import('/packages/native-renderer/src/monster-rank-look.ts');
+      const { DungeonKind } = await import('/packages/engine/src/world-types.ts');
+      const { bossLevel } = mod.boss, t = goldfantasy.app.gameSession.game.town;
+      const { tvg } = goldfantasy.host;
+      window.monsterStudio = ({ specimens, columns, step, height, zoom, background, action }) => {
+        document.getElementById('monster-studio')?.remove();
+        const width = step * columns, tall = height * Math.ceil(specimens.length / columns);
+        const panel = document.createElement('div'), canvas = document.createElement('canvas');
+        panel.id = 'monster-studio';
+        panel.style.cssText = `position:fixed;z-index:99999;left:0;top:0;width:${width}px;height:${tall}px;background:${background};pointer-events:none`;
+        panel.append(canvas);
+        document.body.append(panel);
+        const canvasView = new tvg.Canvas(canvas, { width, height: tall, enableDevicePixelRatio: false });
+        const adapter = new WebCanvasAdapter(tvg), root = new SceneNode();
+        specimens.forEach(([label, family, rank, body, arms, phase, slot], index) => {
+          window.day(chapterDay(family));
+          const kindRank = mod.ranks.MonsterRank[rank];
+          const id = slot === undefined ? armsId(family, body, arms, kindRank) : 1000 + slot;
+          const giant = slot === 1;
+          const lair = giant ? DungeonKind.GiantHall : DungeonKind.Cave;
+          const hall = t.world.dungeons().findIndex(site => site.kind === DungeonKind.GiantHall);
+          const beast = new mod.person.Monster(id, giant ? hall : mod.gate.beyond, home);
+          beast.raider = true;
+          beast.rank = kindRank;
+          if (slot !== undefined) beast.level = bossLevel + slot;
+          const look = mod.steps.foeLook(t, beast), kind = monsterKind(lair, kindRank, look);
+          const [sx, sy] = monsterScale(t, beast);
+          const { skin, attack } = kind.dress(id, kindRank);
+          const clip = phase === 'walk' ? kind.walk : phase === 'idle' || phase === undefined ? kind.idle : attack;
+          const contact = attack.markers.contact ?? attack.frames * .6;
+          const frame = phase === 'walk' ? kind.walk.frames * .38 : phase === 'raise' ? contact * .70
+            : phase === 'contact' ? contact : phase === 'recover' ? contact + 6 : 0;
+          skin.pose(kind.bank.pose(clip, frame));
+          const x = (index % columns + .5) * step - (slot === 5 ? (action ? 62 : 124) : action ? 14 : 0);
+          const y = (Math.floor(index / columns) + 1) * height - 29;
+          const [rx, ry] = kind.shadow;
+          root.add(new ShapeNode().appendCircle(x, y + 1, rx * sx * zoom, ry * sy * zoom).fill(24, 30, 26, 52));
+          skin.node.transform([sx * zoom, 0, x, 0, sy * zoom, y, 0, 0, 1]);
+          root.add(skin.node);
+          const caption = document.createElement('div');
+          caption.style.cssText = `position:absolute;left:${index % columns * step}px;top:${y + 9}px;width:${step}px;text-align:center;color:#26312c;font:13px system-ui`;
+          caption.textContent = label;
+          panel.append(caption);
+        });
+        canvasView.add(adapter.sync(root)).update().render();
+        canvas.getContext('webgl2').finish();
+      };
+    });
+    const stages = [
+      { name: 'frost', family: 1, ground: '#c5d1d2', weapons: [['Sword', 1], ['Axe', 2], ['Spear and shield', 3]] },
+      { name: 'fire', family: 2, ground: '#a7ad90', weapons: [['Club', 5], ['Sword', 1], ['Spear', 3]] },
+    ];
+    const stage = async (name, specimens, columns, step, height, zoom, background, action = false) => {
+      await page.evaluate(data => monsterStudio(data), { specimens, columns, step, height, zoom, background, action });
+      await page.locator('#monster-studio').screenshot({ path: resolve(out, `studio-${name}.png`) });
+      console.log('studio', name);
+    };
+    for (const { name, family, ground, weapons } of stages) {
+      await stage(name, [
+        ['Wolf', family, 'Grunt', 1, -1],
+        ...weapons.map(([label, arms]) => [label, family, 'Grunt', 2, arms]),
+        ['Bow', family, 'Spitter', 2, 4],
+        ['Giant', family, 'Brute', 3, -1],
+      ], 6, 220, 232, 4.5, ground);
+    }
+    const bossNames = ['Fragment of Ymir', 'Rime Giant', 'Frost Giant Lord', 'Skeleton King', 'Fire Giant Captain', 'Surtr'];
+    const bossAt = (slot, label = bossNames[slot], phase = 'idle') =>
+      [label, Math.floor(slot / 2), 'Guardian', 0, -1, phase, slot];
+    await stage('bosses', bossNames.map((_, slot) => bossAt(slot)), 3, 440, 420, 1.55, '#a7ad90');
+    const poses = [['Stand', 'idle'], ['Walk', 'walk'], ['Raise', 'raise'], ['Contact', 'contact'], ['Recover', 'recover']];
+    for (const [name, arms, rank] of [
+      ['fire-club', 5, 'Grunt'], ['fire-sword', 1, 'Grunt'], ['fire-spear', 3, 'Grunt'], ['fire-bow', 4, 'Spitter'],
+    ]) {
+      await stage(name, poses.map(([label, phase]) => [label, 2, rank, 2, arms, phase]), 5, 264, 208, 4, '#a7ad90', true);
+    }
+    await stage('frost-lord', poses.map(([label, phase]) => bossAt(2, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
+    await stage('surtr', poses.map(([label, phase]) => bossAt(5, label, phase)), 5, 264, 270, .82, '#a7ad90', true);
+    if (errors.length) throw new Error(errors.join('\n'));
+    await context.close();
+  }
+
   if (want('lineup')) {
     const { page, context, errors } = await open();
     for (const [family, fam] of [['frost', 1], ['fire', 2]])
@@ -117,12 +204,13 @@ try {
           ids.forEach((id, i) => foe('Grunt', row, 2.3 + i * 0.6, 0, id));
           foe('Spitter', row, 4.1, 0);
           foe('Brute', row, 5.0, 0);
+          t.editHour(12);
           snow(ground === 'snow');
           hold();
           window.mid = at(row, 2.75, 0);
         }, { fam, ground });
         await shot(page, `lineup-${family}-${ground}-usual`, await page.evaluate(() => clipAt(mid.x, mid.y, 4.2, 860, 220)));
-        await shot(page, `lineup-${family}-${ground}-close`, await page.evaluate(() => clipAt(mid.x, mid.y, 6, 1440, 380)));
+        await shot(page, `lineup-${family}-${ground}-close`, await page.evaluate(() => clipAt(mid.x, mid.y, 5, 1440, 380)));
       }
     if (errors.length) console.log(errors.slice(0, 5));
     await context.close();
@@ -181,6 +269,8 @@ try {
         b.position = at(home, 1.6, 0); b.path = []; b.bornAt = -1; b.ready = t.time + 1e6;
         window.mid = at(home, 0.2, 0);
         live(0.05);
+        t.editHour(12);
+        snow(false);
       }, slot);
       await shot(page, `boss-${name}`, await page.evaluate(() => clipAt(mid.x, mid.y, 2.6, 760, 560, 0.85)));
     }
