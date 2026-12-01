@@ -100,7 +100,7 @@ export function firstHints(app: GameCommandApp): void {
     keys = keysShown(app),
     arc = lastArc(app);
   if (!told(hintTold.life)) {
-    const r = show(keys ? 'Hold E on a tree to give it life' : 'Hold a finger on a tree to give it life', app.viewWidth / 2);
+    const r = show(keys ? 'Hold E or the right button on a tree to give it life' : 'Hold a finger on a tree to give it life', app.viewWidth / 2);
     const tree = nearestLifeTree(town);
     if (tree) {
       const at = app.camera.toScreen(project(tree.at.x, tree.at.y, hintRules.treeTop), app.viewWidth, app.viewHeight);

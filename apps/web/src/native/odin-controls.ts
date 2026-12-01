@@ -523,6 +523,17 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     // The right button gives no order and moves no camera: it puts down what is in hand and closes a window, and with
     // nothing to put down or close it shows or hides Odin's menu as Q does (the user, 2026-11-30).
     if (inHud) return true;
+    // A right press on a tree Odin can give life gives it, held as E is (the user, 2026-12-02: "let units be made with
+    // a right click too, not only E").
+    if (event.button === secondaryButton && app.tool === Tool.Select && !app.roadPress && !formationOpen(town)) {
+      app.pointerMove(screen.x, screen.y);
+      const tree = cachedWorldHit(app),
+        life = tree?.kind === 'tree' ? actOn(town, 'tree', tree.id) : null;
+      if (life?.kind === 'wake') {
+        holdLife(app, life, 'pointer');
+        return true;
+      }
+    }
     if (app.roadPress) app.cancelStroke();
     else if (app.tool !== Tool.Select) app.selectTool(Tool.Select);
     else if (closeInventory(app)) return true;

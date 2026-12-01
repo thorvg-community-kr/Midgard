@@ -32,6 +32,7 @@ export const odinWalkPhrases: Phrases = {
   Needs: '필요',
   // The first hints over the menu at the foot (2026-12-02).
   'Hold E on a tree to give it life': '나무에 E를 길게 눌러 생명을 주세요',
+  'Hold E or the right button on a tree to give it life': '나무에 E나 마우스 오른쪽 버튼을 길게 눌러 생명을 주세요',
   'Hold a finger on a tree to give it life': '나무를 손가락으로 길게 눌러 생명을 주세요',
   'Choose another kind: 1–{0}': '다른 종류 고르기: 1–{0}',
   'Tap another kind': '다른 종류를 누르세요',
