@@ -7,14 +7,15 @@ import { dayCycle } from '../../packages/engine/src/day-cycle';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { point } from '../../packages/engine/src/geometry';
-import { guards, lineFront, placeAlong, placeGroup, placeUnit, shunsFights, slotOf } from '../../packages/engine/src/night-roles';
+import { guards, shunsFights, slotOf } from '../../packages/engine/src/night-roles';
+import { paintable, paintCells } from '../../packages/engine/src/formation-paint';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials } from '../../packages/engine/src/raid-progression';
 import { beginDay, roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
 import { hardnessNow, invasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { canGiveLife, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { gainExperience } from '../../packages/engine/src/level-up';
-import { mergeByHand } from '../../packages/engine/src/sprout-merge';
+import { mergeAll } from '../../packages/engine/src/sprout-merge';
 import { isBoss } from '../../packages/engine/src/boss-raids';
 import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
@@ -49,6 +50,17 @@ const run = (town: Town, seconds: number) => {
     stepRounds(town, beyond);
   }
 };
+/** `n` paintable tiles in a row near Odin, `skip` rows down from him. */
+function rowOf(town: Town, n: number, skip = 2): number[] {
+  const odin = odinOf(town)!, width = town.world.width();
+  for (let dy = skip; dy < skip + 20; ++dy)
+    for (let dx = -8; dx < 8; ++dx) {
+      const y = Math.floor(odin.position.y) + dy, x0 = Math.floor(odin.position.x) + dx,
+        cells = Array.from({ length: n }, (_, i) => y * width + x0 + i);
+      if (cells.every((cell) => paintable(town, cell))) return cells;
+    }
+  throw new Error('no row');
+}
 describe('the day in rounds', () => {
   it('stands at dawn until the player begins the day, pours until dusk, and is held only once all are felled', () => {
     const town = newOdinTown(5);
@@ -103,16 +115,19 @@ describe('the day in rounds', () => {
     expect(daylight(town)).toBe(true);
     expect(town.dayFraction()).toBeGreaterThan(0.6);
   });
-  it('keeps a worker out of fights unless it is placed, and a placed one guards its place by day', () => {
+  it('keeps a worker out of fights: it is never painted into the formation; a painted warrior guards its place by day', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
-    const worker = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y)), 'worker');
+    const worker = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y)), 'worker'),
+      warrior = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y + 1)), 'warrior');
     dawnNow(town);
+    const cells = rowOf(town, 3);
+    expect(paintCells(town, 'worker', cells)).toBe(0);
+    expect(paintCells(town, 'warrior', cells)).toBe(3);
     expect(shunsFights(town, worker)).toBe(true);
-    expect(placeUnit(town, worker.id, point(odin.position.x + 3, odin.position.y + 1))).toBe(true);
-    expect(shunsFights(town, worker)).toBe(false);
     beginDay(town);
     stepRounds(town, beyond);
-    expect(guards(town, worker)).toBe(true);
+    expect(guards(town, warrior)).toBe(true);
+    expect(guards(town, worker)).toBe(false);
   });
   it('gives Odin what he learns at once in the battle, and pays what an older save banked through a day on load', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
@@ -144,15 +159,16 @@ describe('the day in rounds', () => {
     expect(roundOutlook(town)?.phase).toBe('night');
     expect(canGiveLife(town, cell)).toBe(true);
   });
-  it('merges by hand only four of a kind and tier', () => {
+  it("merges every four of a kind and tier by the formation tool's Merge, in the player's time", () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, merge: true });
     const town = newOdinTown(5), odin = odinOf(town)!;
     const at = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 2 + i * 0.4, odin.position.y));
-    const three = [0, 1, 2].map((i) => makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker'));
-    expect(mergeByHand(town, three[0].id, three[1].id)).toBe('needs four');
-    makeSprout(town, TreeSpecies.GreenFir, at(3), 'worker');
-    expect(mergeByHand(town, three[0].id, three[1].id)).toBe('merged');
-    expect(town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length).toBe(1);
+    for (let i = 0; i < 3; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
+    stepRounds(town, beyond);
+    expect(mergeAll(town)).toBe(0);
+    for (let i = 3; i < 9; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
+    expect(mergeAll(town)).toBe(2);
+    expect(town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length).toBe(3);
   });
   it("sends the fifth day's boss in its second half; past dusk the flow goes on while it lives and stops at its fall", () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, bosses: true });
@@ -192,19 +208,30 @@ describe('the day in rounds', () => {
     expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
     expect(invasionDials().roundDay).toBe(100);
   });
-  it('places a selection in ranks facing the way in: blades in front, bows behind, workers last, each a slot of its kind', () => {
+  // The user, 2026-12-01: "If they cannot be divided suitably, put them in from the middle. And if [the drawn formation]
+  // is too large for the number of units, calculate the ratio and place the units sparsely."
+  it('spreads a kind evenly over its painted tiles, packs the extra in from the middle, and lets a newcomer in without moving the others far', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
     const near = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 2 + (i % 3) * 0.5, odin.position.y + Math.floor(i / 3) * 0.5));
-    const kinds = ['worker', 'archer', 'warrior', 'worker', 'archer', 'warrior'] as const,
-      units = kinds.map((kind, i) => makeSprout(town, TreeSpecies.GreenFir, near(i), kind));
+    const warriors = [0, 1, 2].map((i) => makeSprout(town, TreeSpecies.GreenFir, near(i), 'warrior'));
     stepRounds(town, beyond);
-    const at = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y + 4)),
-      toward = point(at.x + 10, at.y);
-    expect(placeGroup(town, units.map((p) => p.id), at, toward)).toBe(6);
-    const depth = (id: number) => +(slotOf(town, id)!.at.x - at.x).toFixed(2);
-    expect(units.map((p) => [slotOf(town, p.id)!.kind, depth(p.id)])).toEqual([
-      ['worker', -1.04], ['archer', -0.52], ['warrior', 0], ['worker', -1.04], ['archer', -0.52], ['warrior', 0],
-    ]);
+    const cells = rowOf(town, 9);
+    paintCells(town, 'warrior', cells);
+    // Three over nine tiles: every third, from the second.
+    const width = town.world.width(), tileOf = (id: number) => { const q = slotOf(town, id)!.at; return Math.floor(q.y) * width + Math.floor(q.x); };
+    expect(warriors.map((p) => tileOf(p.id)).sort((a, b) => a - b)).toEqual([cells[1], cells[4], cells[7]].sort((a, b) => a - b));
+    const before = warriors.map((p) => ({ ...slotOf(town, p.id)!.at }));
+    // A fourth: the others move at most a tile, and it has a place on the painted row.
+    const newcomer = makeSprout(town, TreeSpecies.GreenFir, near(3), 'warrior');
+    for (let i = 0; i < 15; ++i) town.advance(0.1);
+    warriors.forEach((p, i) => expect(Math.hypot(slotOf(town, p.id)!.at.x - before[i].x, slotOf(town, p.id)!.at.y - before[i].y)).toBeLessThanOrEqual(1.01));
+    expect(cells).toContain(tileOf(newcomer.id));
+    // More than tiles: six archers on one tile stand in it and round it, none farther than a tile from its middle.
+    const archers = [0, 1, 2, 3, 4, 5].map((i) => makeSprout(town, TreeSpecies.GreenFir, near(i), 'archer'));
+    const one = rowOf(town, 1, 3)[0], middle = point((one % width) + 0.5, Math.floor(one / width) + 0.5);
+    paintCells(town, 'archer', [one]);
+    for (const p of archers) expect(Math.hypot(slotOf(town, p.id)!.at.x - middle.x, slotOf(town, p.id)!.at.y - middle.y)).toBeLessThanOrEqual(1.1);
+    expect(new Set(archers.map((p) => `${slotOf(town, p.id)!.at.x},${slotOf(town, p.id)!.at.y}`)).size).toBe(6);
   });
   it('fights on into the night when the field is not clear at dusk, and makes the next day a rest day if it is not clear by dawn', () => {
     // A night shorter than the withdrawal of what reaches nobody (`withdraw`), so the field is not clear by its end.
@@ -249,19 +276,5 @@ describe('the day in rounds', () => {
     run(town, 6);
     expect(raiders(town).length).toBe(0);
     expect(roundOutlook(town)?.phase).toBe('night');
-  });
-  it('forms a selection along a line drawn by a drag, facing forward from it, blades in front', () => {
-    const town = newOdinTown(5), odin = odinOf(town)!;
-    const near = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 2 + (i % 3) * 0.5, odin.position.y + Math.floor(i / 3) * 0.5));
-    const kinds = ['archer', 'warrior', 'archer', 'warrior'] as const,
-      units = kinds.map((kind, i) => makeSprout(town, TreeSpecies.GreenFir, near(i), kind));
-    dawnNow(town);
-    // Drawn toward +x of the world (down and to the right on the screen): its front is -y, up and to the right.
-    const front = lineFront(point(1, 0));
-    expect([front.x + 0, front.y]).toEqual([0, -1]);
-    const a = town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y + 4)), b = point(a.x + 2, a.y);
-    expect(placeAlong(town, units.map((p) => p.id), a, b)).toBe(4);
-    const rows = units.map((p) => [slotOf(town, p.id)!.kind, +(slotOf(town, p.id)!.at.y - a.y).toFixed(2)]);
-    expect(rows).toEqual([['archer', 0.52], ['warrior', 0], ['archer', 0.52], ['warrior', 0]]);
   });
 });

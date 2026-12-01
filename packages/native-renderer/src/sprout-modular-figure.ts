@@ -143,7 +143,7 @@ export class ModularSproutFigure {
   pose(p: SproutPose): void {
     this.rise = this.tucked * sproutHeight * .52;
     const crowd = this.size === 'crowd';
-    const card = crowd && !p.previous && (isSproutTravel(p.clip) || p.clip === 'idle' || p.clip === 'sit');
+    const card = crowd && !p.previous && (isSproutTravel(p.clip) || p.clip.startsWith('idle') || p.clip === 'sit');
     if (card && isSproutTravel(p.clip)) {
       const frames = sproutTravelFrames[p.clip];
       const cycle = (p.phase + Number(p.opposite)) / 2;

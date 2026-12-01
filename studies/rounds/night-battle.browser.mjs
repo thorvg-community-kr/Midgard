@@ -77,8 +77,13 @@ try {
     const kinds = ['warrior', 'warrior', 'archer', 'archer', 'breaker', 'mage', 'warrior', 'archer'];
     const kids = kinds.map((kind, i) => sprouts.makeSprout(t, sprouts.TreeSpecies.GreenFir, t.grid.nearestWalkable(geo.point(odin.position.x + 1 + (i % 4) * 0.5, odin.position.y + 1 + Math.floor(i / 4) * 0.5)), kind));
     for (let i = 0; i < 80; ++i) { t.advance(0.1); g.dispatchWork(); }
-    const at = t.grid.nearestWalkable(geo.point(odin.position.x + 2, odin.position.y));
-    roles.placeGroup(t, kids.map((p) => p.id), at, gate);
+    // A formation painted two tiles out from Odin: a row for each kind (`formation-paint.ts`).
+    const paint = await import('/packages/engine/src/formation-paint.ts'), w = t.world.width(),
+      row = (dy) => Array.from({ length: 6 }, (_, i) => Math.floor(odin.position.y + dy) * w + Math.floor(odin.position.x + 2 + i - 3));
+    paint.paintCells(t, 'warrior', row(2));
+    paint.paintCells(t, 'breaker', row(2));
+    paint.paintCells(t, 'archer', row(3));
+    paint.paintCells(t, 'mage', row(3));
     rounds.beginDay(t);
     // The day's hundred seconds, then four into the night.
     for (let i = 0; i < 1040; ++i) { t.advance(0.1); g.dispatchWork(); }

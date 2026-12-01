@@ -5,7 +5,7 @@
 import { Align, ButtonStyle, Rect, button, meter } from '../../../../packages/native-ui/src';
 import { beginDay, callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
-import { withKey } from './key-words';
+import { keysShown, withKey } from './key-words';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { bossAfield, bossName } from '../../../../packages/engine/src/boss-raids';
 import { experiment } from '../../../../packages/engine/src/experiments';
@@ -13,7 +13,9 @@ import { TownState } from '../../../../packages/engine/src/town-state';
 import { treeBornGame } from '../../../../packages/engine/src/sprouts';
 import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { stepNames, stepOfDay, stepRules, stepsOn } from '../../../../packages/engine/src/campaign-steps';
-import { edgedText } from './odin-arc';
+import { edgedText, keyChip, pillTile, pillWord } from './odin-arc';
+import { hudGlyph } from './hud-glyphs';
+import { palette } from '../../../../packages/content/src/midgard-palette';
 import { topBarLayout } from './mobile-layout';
 import { bestRun } from './best-run';
 import type { GameHudApp } from './game-hud-contract';
@@ -36,7 +38,9 @@ export const tallyShown = (town: GameHudApp['town']): boolean =>
 /** The room the tally takes under the top bar, for what must keep clear of it (a guide card over Odin's head). */
 export const tallyRoom = 32;
 /** With the rounds on the line under the tally is a button a finger's height on touch: more room. */
-export const roundsRoom = (touch = false): number => (experiment('rounds') ? (touch ? 40 : 26) : 0);
+export const roundsRoom = (touch = false, town?: GameHudApp['town']): number =>
+  // While the placement waits the large "Begin the day" and its line take more (`beginButton`).
+  !experiment('rounds') ? 0 : town && roundOutlook(town)?.phase === 'dawn' ? (touch ? 76 : 66) : touch ? 40 : 26;
 /**
  * The felled count is the score, so its rising is felt: the line swells a little as the count climbs (once a beat,
  * however many fall in it) and more, in the accent ink, each time it passes a hundred. With reduced motion only the
@@ -90,7 +94,7 @@ export function runTally(app: GameHudApp, width: number): void {
   // With the rounds on the line under it is the day's (`roundLine`) in place of the best, and the boss bar goes below.
   if (rounds) {
     roundLine(app, rounds, new Rect(words.x, clock.y + clock.h + 21, wide, 13));
-    bossBar(app, clock.x + clock.w / 2, clock.y + clock.h + 21 + roundsRoom(app.touchMode));
+    bossBar(app, clock.x + clock.w / 2, clock.y + clock.h + 21 + roundsRoom(app.touchMode, app.town));
     c.requestAnimationFrame();
     return;
   }
@@ -119,6 +123,31 @@ function dawnWords(day: number): string {
   if (stepsOn() && day > 1 && (day - 1) % stepRules.daysPerStep === 0)
     return stepOfDay(day) === 1 ? 'The frost comes down from the mountains.' : "Muspell's fire comes.";
   return 'Day breaks.';
+}
+/**
+ * "Begin the day" while the placement waits (the user, 2026-12-01: "'Begin the day': emphasise this... it would be good
+ * to emphasise it like a tutorial"): a large white pill trimmed in gilt that swells a little, flat, every second and a
+ * half (none with reduced motion), its key N with a mouse; on the first three dawns a short line under it, and in the
+ * first night a gilt chevron beside it pointing at it, whatever the guide's switch, since it is the one thing the player
+ * must do.
+ */
+function beginButton(app: GameHudApp, line: Rect, round: number): void {
+  const c = app.context, t = app.theme, touch = app.touchMode,
+    words = 'Begin the day',
+    swell = t.reducedMotion ? 0 : Math.max(0, Math.sin((c.time() * Math.PI * 2) / 1.5)) * 3,
+    w = Math.ceil(c.textWidth(words, touch ? 17 : 16, true)) + (keysShown(app) ? 64 : 40) + swell * 2,
+    h = (touch ? 48 : 40) + swell,
+    r = new Rect(Math.round(line.x + (line.w - w) / 2), line.y - 2 - swell / 2, w, h),
+    p = pillTile(c, 'round-begin', r, () => beginDay(app.town), { marked: true });
+  pillWord(c, r, words, touch ? 17 : 16, p.lift, keysShown(app) ? 24 : 0, 1);
+  if (keysShown(app)) keyChip(c, r, 1, 'N', p.lift);
+  if (round < 3) edgedText(c, new Rect(line.x - 120, r.y + r.h + 4, line.w + 240, 16), 'When your line is ready, begin the day', 12, true, Align.Center);
+  if (round === 0) {
+    const nudge = t.reducedMotion ? 0 : Math.sin(c.time() * Math.PI * 2) * 4;
+    const [gr, gg, gb] = palette.gilt.lit;
+    hudGlyph(c, 'next', r.x - 18 + nudge, r.y + r.h / 2, { r: gr, g: gg, b: gb, a: 255 }, 1.2, t.ink);
+  }
+  if (!t.reducedMotion) c.requestAnimationFrame();
 }
 /** The rounds of the experiment `rounds`, while it is on and the stream has begun. */
 export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => (experiment('rounds') ? roundOutlook(town) : undefined);
@@ -153,7 +182,7 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
         app.cues.push(new Sound(Cue.DuskHorn, 0.9));
       }
       if (rounds.round > 0 && rounds.since < clearedShown) moment(dawnWords(rounds.round + 1), rounds.since);
-      else pill('round-begin', withKey(app, 'Begin the day', 'N'), () => beginDay(app.town), ButtonStyle.Primary);
+      else beginButton(app, line, rounds.round);
       return;
     case 'round':
       // Day 1 begun from the first night: the horn at its dawn.

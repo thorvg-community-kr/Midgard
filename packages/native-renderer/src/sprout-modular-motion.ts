@@ -63,6 +63,8 @@ export function sproutRelativeMatrix(frame: RigFrame, joint: number, parent: num
 type Body = readonly [x: number, y: number, lean: number];
 type Ends = readonly [nearX: number, nearY: number, farX: number, farY: number];
 type Cloth = readonly [turn: number, stretch: number, capeTurn?: number];
+/** The held item moved from its resting grip: across, down, and turned (degrees). */
+type Grip = readonly [x: number, y: number, turn: number];
 interface Key {
   at: number;
   body: Body;
@@ -70,8 +72,12 @@ interface Key {
   wrists: Ends;
   cloth: Cloth;
   bearing: number;
+  /** The head's nod (degrees, forward down) over the lean it counters. */
+  head: number;
+  grip: Grip;
 }
 const stance: Ends = [hipNear[0], toe, hipFar[0], toe];
+const still: Grip = [0, 0, 0];
 const arms: Ends = [...handNear, ...handFar];
 const key = (
   at: keyof typeof rig.keys | number,
@@ -80,7 +86,9 @@ const key = (
   wrists: Ends = arms,
   cloth: Cloth = [0, 1],
   bearing = 24,
-): Key => ({ at: typeof at === 'number' ? at : rig.keys[at].phase, body, feet, wrists, cloth, bearing });
+  head = 0,
+  grip: Grip = still,
+): Key => ({ at: typeof at === 'number' ? at : rig.keys[at].phase, body, feet, wrists, cloth, bearing, head, grip });
 const rest = key(0);
 
 function strike(
@@ -102,8 +110,70 @@ function strike(
     key(recover, [2, 3, 7], stance, [18, -68, 35, -94], [4, .93, -5], bearing + 20),
   ];
 }
+// Standing at ease: four breaths over one long cycle, the weight carried onto one foot and back, a glance up and about.
+// A kind's gesture takes the cycle's second half in place of its last breaths (`idleGesture` in `world-sprouts.ts`).
+const stand = (at: number, x: number, y: number, lean: number, head = 0, near?: readonly [number, number], grip: Grip = still): Key =>
+  key(at, [x, y, lean], stance, [...(near ?? [handNear[0] + x, handNear[1] + y]), handFar[0] + x, handFar[1] + y] as Ends,
+    [y < 0 ? -1 : y > .2 ? .5 : 0, 1 + Math.min(0, y) * .01], 24, head, grip);
+const atEase: readonly Key[] = [
+  stand(0, 0, 0, 0),
+  stand(.125, .4, -1, 1),
+  stand(.25, 1.4, .2, .5),
+  stand(.32, 2, -.3, 1, -4),
+  stand(.375, 2.1, -1, 1.5, -5),
+  stand(.44, 2, -.4, 1, 3),
+  stand(.5, 1.6, .3, .5, 2),
+  stand(.625, .2, -1, 1),
+  stand(.75, -1.2, .3, 0),
+  stand(.875, -1, -.9, 1, -2),
+  stand(1, 0, 0, 0),
+];
+const gesture = (...inner: Key[]): Key[] => [...atEase.filter(k => k.at <= .5), ...inner, ...atEase.filter(k => k.at >= .875)];
 const clips: Record<string, readonly Key[]> = {
-  idle: [rest, key('breathe-in', [0, -1, 1], stance, [-29, -62, 26, -63], [-1, 1])],
+  breathe: [rest, key('breathe-in', [0, -1, 1], stance, [-29, -62, 26, -63], [-1, 1])],
+  idle: atEase,
+  // A warrior hitches its shield up its arm, tugs it twice and lets it settle.
+  'idle-shield': gesture(
+    stand(.56, 1.2, .4, -1, 4, [-12, -80]),
+    stand(.63, .8, -.6, -2, 6, [-2, -94]),
+    stand(.69, .4, .6, 0, 5, [-16, -72]),
+    stand(.75, 0, -.4, -1, 4, [-6, -88]),
+    stand(.82, -.6, .2, 0, 1, [-24, -66]),
+  ),
+  // An archer lifts its bow, plucks the string twice with its free hand and lowers it.
+  'idle-bow': gesture(
+    stand(.56, 1.2, .2, 0, 3, [-4, -80], [-4, -5, -3]),
+    stand(.62, .9, -.6, -1, 6, [30, -93], [-9, -11, -6]),
+    stand(.67, .7, -.2, -1, 6, [21, -90], [-9, -11, -6]),
+    stand(.72, .4, -.6, -1, 6, [30, -93], [-9, -11, -6]),
+    stand(.77, .1, -.2, -1, 5, [21, -89], [-9, -10, -6]),
+    stand(.83, -.5, .1, 0, 1, [-24, -65], [-3, -3, -2]),
+  ),
+  // A mage lifts its staff, looks up to its head and knocks its foot on the ground twice.
+  'idle-staff': gesture(
+    stand(.56, 1.2, .2, 0, -3, undefined, [0, -10, 0]),
+    stand(.62, .9, -.8, -2, -7, undefined, [1, -22, 4]),
+    stand(.68, .6, .9, 1, -3, undefined, [0, 3, 0]),
+    stand(.73, .3, -.4, 0, -4, undefined, [0, -9, 2]),
+    stand(.78, 0, .9, 1, -1, undefined, [0, 3, 0]),
+    stand(.83, -.5, 0, 0, 0, undefined, [0, 0, 0]),
+  ),
+  // A breaker sets its club's head on the ground before it and leans on it a while.
+  'idle-club': gesture(
+    stand(.56, 1.4, .4, 1, 1, undefined, [3, 2, 24]),
+    stand(.62, 1.8, 1.4, 5, 3, undefined, [9, 8, 46]),
+    stand(.7, 1.8, .8, 5, -2, undefined, [9, 8, 46]),
+    stand(.77, 1.6, 1.4, 4, 2, undefined, [9, 8, 46]),
+    stand(.83, 0, .2, 1, 0, undefined, [1, 2, 10]),
+  ),
+  // A worker stretches: its free arm up over its head, leaning back, and down again.
+  'idle-stretch': gesture(
+    stand(.56, 1.2, -.4, -1, -2, [-36, -96]),
+    stand(.62, .9, -1.6, -4, -7, [-22, -146]),
+    stand(.7, .7, -1.8, -5, -8, [-20, -150]),
+    stand(.76, .4, -.6, -2, -3, [-34, -104]),
+    stand(.83, -.5, .2, 0, 0, [-29, -63]),
+  ),
   walk: [
     key('walk-contact', [0, -1, 6], [25, toe, -22, toe], [-37, -64, 39, -73], [3, .98]),
     key('walk-down', [0, 3, 7], [14, toe, -20, -11], [-33, -64, 34, -69], [5, .93]),
@@ -355,6 +425,8 @@ function blend(a: Key, b: Key, t: number): Key {
     wrists: [mix(a.wrists[0], b.wrists[0]), mix(a.wrists[1], b.wrists[1]), mix(a.wrists[2], b.wrists[2]), mix(a.wrists[3], b.wrists[3])],
     cloth: [mix(a.cloth[0], b.cloth[0]), mix(a.cloth[1], b.cloth[1]), mix(a.cloth[2] ?? 0, b.cloth[2] ?? 0)],
     bearing: mix(a.bearing, b.bearing + 360 * Math.round((a.bearing - b.bearing) / 360)),
+    head: mix(a.head, b.head),
+    grip: a.grip === b.grip ? a.grip : [mix(a.grip[0], b.grip[0]), mix(a.grip[1], b.grip[1]), mix(a.grip[2], b.grip[2])],
   };
 }
 function exchange(k: Key): Key {
@@ -417,15 +489,16 @@ function sample(p: Exposure, item: string | null, left: boolean, shield: boolean
   if (working.has(p.clip) || bowClips.has(p.clip) || p.clip === 'sit' || !item) return k;
   const prop = (left ? leftProps : handProps)[item];
   if (prop) {
-    const restingAxe = left && item === 'axe' && (clip === 'idle' || clip === 'walk');
-    const [x, y, bearing] = restingAxe ? [31, -58, 6 - k.body[2]] : prop;
+    const restingAxe = left && item === 'axe' && (clip.startsWith('idle') || clip === 'walk');
+    const [px, py, rested] = restingAxe ? [31, -58, 6 - k.body[2]] : prop;
+    const [gx, gy, turn] = k.grip, x = px + gx, y = py + gy;
     const [nx, ny, fx, fy] = k.wrists;
     const wrists: Ends = left
       ? [nx, ny, x + (fx - handFar[0]) * .35, y + (fy - handFar[1]) * .3]
       : [x + (nx - handNear[0]) * .35, y + (ny - handNear[1]) * .45, fx, fy];
-    return { ...k, wrists, bearing };
+    return { ...k, wrists, bearing: rested + turn };
   }
-  if (item === 'bow') return { ...k, wrists: [k.wrists[0], k.wrists[1], 47, -77], bearing: 2 };
+  if (item === 'bow') return { ...k, wrists: [k.wrists[0], k.wrists[1], 47 + k.grip[0], -77 + k.grip[1]], bearing: 2 + k.grip[2] };
   return k;
 }
 
@@ -497,7 +570,7 @@ export class ModularSproutMotion {
     pose.shiftX[hips] = x;
     pose.shiftY[hips] = y;
     pose.angle[torso] = lean * rad;
-    pose.angle[head] = -pose.angle[torso] * .46;
+    pose.angle[head] = -pose.angle[torso] * .46 + k.head * rad;
     pose.angle[hem] = k.cloth[0] * rad;
     pose.stretch[hem] = k.cloth[1];
     const clothLag = capeTurn(p);

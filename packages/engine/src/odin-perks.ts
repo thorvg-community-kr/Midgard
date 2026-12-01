@@ -150,14 +150,17 @@ export function perksOf(town: TownState): string[] {
   for (const entry of town.told) if (entry.startsWith(mark)) out.push(entry.slice(mark.length));
   return out;
 }
+/** Rows every game holds from the start (the user, 2026-12-01: "make the warrior unlocked by default. So early on you
+ * get workers + warriors."). Never offered: they are taken as often as they can be. */
+export const givenPerks: readonly string[] = ['type:warrior'];
 export function perkCount(town: TownState, id: string): number {
-  let count = 0;
+  let count = givenPerks.includes(id) ? 1 : 0;
   const entry = mark + id,
     twice = twiceMark + id;
   for (const told of town.told) if (told === entry || told === twice) ++count;
   return count;
 }
-export const hasPerk = (town: TownState, id: string): boolean => town.told.includes(mark + id);
+export const hasPerk = (town: TownState, id: string): boolean => givenPerks.includes(id) || town.told.includes(mark + id);
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;

@@ -307,7 +307,7 @@ try {
   assert(await page.evaluate(() => korean.game.globalCard >= 0), 'B opens the build menu');
   await shot('build-menu');
   await press('b');
-  // The fighters at the dungeon: the rally and its answer, the band's skills, the post.
+  // The fighters by the way in.
   await page.evaluate(() => {
     korean.clear();
     korean.muster();
@@ -315,20 +315,9 @@ try {
   await frames(14);
   await settle();
   await away();
-  // X twice: half of the ten follow, the five born armed first; F calls them.
-  await press('x');
-  await press('x');
-  await press('f');
-  assert.equal(await page.evaluate(() => korean.town.band.members.length), 5, 'F rallies the fighters');
-  assert(await page.evaluate(() => korean.town.band.members.every((id) => korean.town.person(id).calling !== korean.Calling.Settler)), 'The armed follow first');
-  await shot('rally-answer');
-  await away();
-  await press('g');
-  assert(await page.evaluate(() => korean.town.band.posted), 'G posts the band');
-  await shot('post-answer');
-  await press('f');
+  // Nobody follows Odin any more (the user, 2026-12-01: "Also remove the feature of the children following Odin.").
 
-  // A group of the stream walks in at the entry: Act sends Odin and the band against it.
+  // A group of the stream walks in at the entry: Act sends Odin against it.
   await page.evaluate(() => {
     if (!korean.group(8)) throw new Error('No group came in at the entry');
   });

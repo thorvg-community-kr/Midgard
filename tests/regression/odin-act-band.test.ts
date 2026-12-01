@@ -106,7 +106,8 @@ describe('Act', () => {
       before = town.world.tiles[cell].trees;
     odin.position = town.grid.nearestWalkable(point(tree.foot.x + 0.6, tree.foot.y + 0.6));
     const act = actInReach(town)!;
-    expect([act.kind, act.word, act.id]).toEqual(['wake', 'Give life', cell]);
+    // Workers and warriors are open from the start: the verb names the kind it gives.
+    expect([act.kind, act.word, act.id]).toEqual(['wake', 'Give life: worker', cell]);
     expect(performAct(town, act)).toBe(true);
     // His spear is on the tree for a moment: nothing stands there yet.
     advance(town, 0.5);

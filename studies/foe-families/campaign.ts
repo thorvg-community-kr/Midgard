@@ -22,15 +22,14 @@ import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { playArea } from '../../packages/engine/src/play-area';
 import { beginDay, roundOutlook } from '../../packages/engine/src/raid-rounds';
 import { isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
-import { isFighterType } from '../../packages/engine/src/unit-types';
-import { placeGroup, placeUnit } from '../../packages/engine/src/night-roles';
+import { paintCells } from '../../packages/engine/src/formation-paint';
 import { mergeByHand, sproutTier } from '../../packages/engine/src/sprout-merge';
 import { canGiveLife, sproutRoomLeft } from '../../packages/engine/src/sprouts';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { inPlay } from '../../packages/engine/src/play-area';
 import { treePosition } from '../../packages/engine/src/world-map';
 import { unitTypeOf } from '../../packages/engine/src/unit-types';
-import { settlementMight, shoots } from '../../packages/engine/src/town-monsters';
+import { settlementMight } from '../../packages/engine/src/town-monsters';
 import { gainExperience } from '../../packages/engine/src/level-up';
 import { stepNames, stepOfDay } from '../../packages/engine/src/campaign-steps';
 import { commands, startPlay } from '../play/player';
@@ -151,24 +150,18 @@ function playSeed(seed: number) {
       }
       return n;
     },
+    // The formation is painted (`formation-paint.ts`): a row of eight tiles across the way for each fighting kind,
+    // blades in front, bows and staffs a tile behind. Workers are never placed.
     placeLine = () => {
       const at = lineAt();
       if (!at || !gate) return;
-      if (!args.includes('--neck')) {
-        const all = town.folk.filter((p) => isSprout(p) && p.health > 0 && !town.band.has(p.id)),
-          fighters = all.filter(isFighterType), workers = all.filter((p) => !isFighterType(p));
-        placeGroup(town, [...fighters, ...workers.slice(0, allWorkers ? workers.length : Math.floor(workers.length / 2))].map((p) => p.id), at, gate);
-        return;
-      }
-      const h = home(), along = Math.atan2(gate.y - h.y, gate.x - h.x),
-        all = town.folk.filter((p) => isSprout(p) && p.health > 0 && !town.band.has(p.id)),
-        fighters = all.filter(isFighterType), workers = all.filter((p) => !isFighterType(p)),
-        chosen = [...fighters.sort((a, b) => Number(shoots(a)) - Number(shoots(b))), ...workers.slice(0, Math.floor(workers.length / 2))];
-      chosen.forEach((p, i) => {
-        const row = Math.floor(i / 8), col = (i % 8) - 3.5,
-          spot = point(at.x + Math.cos(along) * -row * 0.8 + Math.cos(along + Math.PI / 2) * col * 0.75,
-            at.y + Math.sin(along) * -row * 0.8 + Math.sin(along + Math.PI / 2) * col * 0.75);
-        placeUnit(town, p.id, spot);
+      const h = home(), along = Math.atan2(gate.y - h.y, gate.x - h.x), width = town.world.width();
+      (['warrior', 'breaker', 'archer', 'mage'] as const).forEach((kind, k) => {
+        const back = k < 2 ? 0 : 1.2, side = k % 2 ? 4 : -4, cells: number[] = [];
+        for (let i = 0; i < 8; ++i)
+          cells.push(Math.floor(at.y - Math.sin(along) * back + Math.sin(along + Math.PI / 2) * (side + i - 4)) * width +
+            Math.floor(at.x - Math.cos(along) * back + Math.cos(along + Math.PI / 2) * (side + i - 4)));
+        paintCells(town, kind, cells);
       });
     };
   if (from > 1) {

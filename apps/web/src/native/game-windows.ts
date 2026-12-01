@@ -43,7 +43,7 @@ const bossRoom = 24;
  */
 export function topBand(app: Pick<GameAppState, 'town' | 'touchMode'>): number {
   const tally = tallyShown(app.town)
-    ? tallyRoom + roundsRoom(app.touchMode) + (experiment('bosses') && bossAfield(app.town) ? bossRoom : 0)
+    ? tallyRoom + roundsRoom(app.touchMode, app.town) + (experiment('bosses') && bossAfield(app.town) ? bossRoom : 0)
     : 0;
   return topBarInset + topBarSize(app.touchMode) + 8 + tally;
 }

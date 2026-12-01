@@ -1,8 +1,12 @@
 import { distance, type Point } from './geometry';
 import { Activity, type Person } from './person';
 
-/** The share a game begins with: a quarter, so the first tree children start building the settlement before anyone follows. */
-export const startingShare = 0.25;
+/**
+ * The share a game begins with: none. The user, 2026-12-01: "Also remove the feature of the children following Odin."
+ * Nothing the player has sets it any more; fighting kinds are placed by the formation (`formation-paint.ts`). The band
+ * stays for the Combat Simulator's presets, which set it themselves.
+ */
+export const startingShare = 0;
 /** Those who follow Odin, or stand where he posted them. */
 export class Band {
   members: number[] = [];

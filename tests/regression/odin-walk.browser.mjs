@@ -202,8 +202,8 @@ try {
         await frames(2);
       }
       const shown = await state();
-      // White buttons with words; there are no Call and Post buttons (F and G stay keys) and the share is a slider.
-      assert.ok(shown.controls.includes('odin/build') && shown.controls.includes('odin/inventory') && shown.controls.includes('odin/share') && !shown.controls.includes('odin/rally') && !shown.controls.includes('odin/post'), 'Q shows the arc');
+      // White buttons with words; nobody follows Odin, so there is no share, call or post.
+      assert.ok(shown.controls.includes('odin/build') && shown.controls.includes('odin/inventory') && !shown.controls.includes('odin/share') && !shown.controls.includes('odin/rally') && !shown.controls.includes('odin/post'), 'Q shows the arc');
       assert.ok(!shown.controls.includes('odin/stock'), 'There is no stock in the arc');
       assert.ok(!first.controls.some((id) => /^(objectives|quest)/.test(id)), 'No quest on screen');
       assert.equal(
@@ -339,7 +339,7 @@ try {
       await dismiss();
       if (!touch) await page.mouse.move(900, 200);
       await frames(2);
-      assert.deepEqual(await prompt(), ['wake', 'Give life', '']);
+      assert.deepEqual(await prompt(), ['wake', 'Give life: worker', '']);
       await shot('02-prompt-tree', 'Beside a green fir: the prompt says Give life and the tree is ringed');
       // Odin gives no tree life by himself (the user, 2026-12-01: "The only thing done automatically is attacking."): only
       // the held press does. Give life is a press held ("not mashing: when you press looooong"): let go before the end it
@@ -501,62 +501,8 @@ try {
         await drawer();
       }
 
-      // The band.
-      await page.evaluate(async () => {
-        const t = goldfantasy.app.gameSession.game.town;
-        const { TreeSpecies, makeSprout } = await import('/packages/engine/src/sprouts.ts');
-        const at = t.folk[0].position;
-        // Two more stand by him: a quarter of so few takes nobody along until the player takes more.
-        for (const dx of [-0.8, 0.8]) makeSprout(t, TreeSpecies.RussetFir, t.grid.nearestWalkable({ x: at.x + dx, y: at.y + 0.6 }));
-      });
-      // A quarter of so few takes nobody along; the player takes more until two follow.
-      for (let i = 0; i < 3 && (await state()).band.length < 2; i++) {
-        if (touch) {
-          // The slider's far end: everyone follows.
-          const r = await bounds('odin/share');
-          await page.touchscreen.tap(r.x + r.w - 8, r.y + r.h / 2);
-          await frames(2);
-        } else {
-          await page.keyboard.press('x');
-          await frames(2);
-        }
-      }
-      const taken = (await state()).band;
-      assert.ok(taken.length >= 2, 'Taking more of them along brings a band: ' + taken);
-      // Following Odin they keep what they were born with: nothing is handed out.
-      const arms = await page.evaluate(async () => {
-        const t = goldfantasy.app.gameSession.game.town;
-        const { heldGear } = await import('/packages/engine/src/sprout-gear.ts');
-        for (let i = 0; i < 3; i++) t.advance(0.1);
-        return t.folk.slice(1).filter((p) => t.band.has(p.id)).flatMap((p) => heldGear(p).filter((item) => item.category !== 'tool'));
-      });
-      assert.deepEqual(arms, [], 'The band holds no weapons nobody made');
-      await shot('08-rally-answer', 'Rally: how many answered, beside Odin');
-      await page.evaluate(async () => {
-        const t = goldfantasy.app.gameSession.game.town;
-        const { walkOdin } = await import('/packages/engine/src/odin-player.ts');
-        const p = t.folk[0];
-        walkOdin(t, t.grid.nearestWalkable({ x: p.position.x - 6, y: p.position.y + 4 }));
-        for (let i = 0; i < 120; i++) t.advance(0.1);
-      });
-      await frames(6);
-      await shot('09-band-follows', 'The band follows: a ring under each fighter, the count on Rally');
-      // G posts the band; there is no Post button.
-      await page.keyboard.press('g');
-      await frames(2);
-      assert.equal((await state()).posted, true, 'Post holds the band');
-      await page.evaluate(async () => {
-        const t = goldfantasy.app.gameSession.game.town;
-        const { walkOdin } = await import('/packages/engine/src/odin-player.ts');
-        const p = t.folk[0];
-        walkOdin(t, t.grid.nearestWalkable({ x: p.position.x + 4, y: p.position.y + 1 }));
-        for (let i = 0; i < 60; i++) t.advance(0.1);
-      });
-      await frames(6);
-      await shot('10-band-posted', 'Posted: the standard marks the line; Odin has walked on');
-      // F calls them; there is no Call button.
-      await page.keyboard.press('f');
-      await frames(2);
+      // Nobody follows Odin any more (the user, 2026-12-01: "Also remove the feature of the children following Odin."):
+      // Act on a monster is Odin's own strike.
       const foe = await page.evaluate(async (touch) => {
         const g = goldfantasy.app.gameSession.game,
           t = g.town,
@@ -619,16 +565,15 @@ try {
       const focus = await page.evaluate(async (id) => {
         const t = goldfantasy.app.gameSession.game.town;
         const { Activity } = await import('/packages/engine/src/person.ts');
-        return { on: t.folk.filter((p) => p.ordered && p.task === Activity.Fighting && p.taskSite === id).length, band: t.band.members.length };
+        return { on: t.folk.filter((p) => p.ordered && p.task === Activity.Fighting && p.taskSite === id).length, odin: t.folk[0].ordered && t.folk[0].taskSite === id };
       }, foe.id);
-      // Workers fight by the same rule, so one near may join; Odin and every follower must be on it.
-      assert.ok(focus.band >= 2 && focus.on >= focus.band + 1, 'Odin and all who follow focus the monster: ' + JSON.stringify(focus));
+      assert.ok(focus.odin, 'Odin goes for the monster: ' + JSON.stringify(focus));
       await page.evaluate(() => {
         const t = goldfantasy.app.gameSession.game.town;
         for (let i = 0; i < 25; i++) t.advance(0.1);
       });
       await frames(4);
-      await shot('11-focus', touch ? 'Act on a monster in reach: Odin and the band strike it together' : 'A click on a monster: Odin and the band strike it together');
+      await shot('11-focus', touch ? 'Act on a monster in reach: Odin strikes it' : 'A click on a monster: Odin strikes it');
       assert.deepEqual(errors, []);
       console.log(touch ? 'touch walk passed' : 'desktop walk passed');
     } finally {

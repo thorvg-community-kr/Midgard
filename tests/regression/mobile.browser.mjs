@@ -331,7 +331,7 @@ try {
         const g = window.mobile.game, act = g.context.controls.find((c) => c.id === 'odin/act')?.bounds;
         return g.arcOpen && !!act && act.y > g.viewHeight / 2;
       }));
-      for (const id of ['odin/build', 'odin/inventory', 'odin/share', 'odin/act', 'odin/drawer-grip']) {
+      for (const id of ['odin/build', 'odin/inventory', 'odin/act', 'odin/drawer-grip']) {
         // Every button a finger's height; Act at least 64 wide as well.
         const r = await button(id), least = id === 'odin/act' ? 64 : 44;
         check(id + ' is a finger-sized control inside the view', r.w >= least && r.h >= 44 && r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= width && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= height);
@@ -368,19 +368,19 @@ try {
       const full = await page.evaluate(() => ({ way: window.mobile.game.town.odinDirection, push: window.mobile.game.town.odinPush }));
       check('A thumb pushed on open ground steers Odin that way, faster the farther it is pushed',
         !!half.way && half.push > 0 && half.push < 1 && !!full.way && full.push === undefined && full.way.x > 0);
-      const shareBefore = await page.evaluate(() => window.mobile.game.town.band.share);
-      // The share's slider, pressed toward its far end: more follow.
-      const slider = await button('odin/share'),
-        more = { x: Math.round(slider.x + slider.w / 2 - 6), y: Math.round(slider.y) };
+      // A second thumb on the drawer's Inventory while the first walks Odin.
+      const inventory = await button('odin/inventory'),
+        more = { x: Math.round(inventory.x), y: Math.round(inventory.y) };
       await touch('touchStart', [[pad.x + 80, pad.y, 0], [more.x, more.y, 1]]);
       // The second thumb is lifted; the joystick's stays down.
       await touch('touchEnd', [[more.x, more.y, 1]]);
       await delivered();
       await frames(2);
-      check('A second thumb presses the drawer while the joystick still walks Odin', await page.evaluate((before) => {
-        const town = window.mobile.game.town;
-        return town.band.share > before && !!town.odinDirection;
-      }, shareBefore));
+      check('A second thumb presses the drawer while the joystick still walks Odin', await page.evaluate(() => {
+        const g = window.mobile.game;
+        return g.inventoryOpen && !!g.town.odinDirection;
+      }));
+      await page.evaluate(async () => (await import('/apps/web/src/native/inventory-window.ts')).closeInventory?.(window.mobile.game));
       await touch('touchEnd', []);
       await delivered();
       await frames(2);

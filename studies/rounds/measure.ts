@@ -1,7 +1,7 @@
 // The rounds experiment (`raid-rounds.ts`) against the stream, with the scripted player of `studies/play`:
 //   flow   the stream as it is (rounds off)
 //   none   rounds (day and night), nobody placed; the player as he is
-//   place  rounds; each day the player places every fighting kind and half the workers in a line at the field's neck
+//   place  rounds; each day the player paints a formation for every fighting kind at the field's neck
 //          toward the way in, and stands there himself at night
 // The player walks Odin out of a boss's slam mark, as `studies/boss/run.ts` does, unless `--no-dodge`.
 // `node studies/rounds/run.mjs measure [seed ...] [--minutes=N] [--modes=flow,none,place] [--dawn=S] [--first=S] [--breather=S] [--day=S]`
@@ -16,9 +16,7 @@ import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { beginDay, roundOutlook } from '../../packages/engine/src/raid-rounds';
 import { isSprout } from '../../packages/engine/src/sprouts';
-import { isFighterType } from '../../packages/engine/src/unit-types';
-import { placeUnit } from '../../packages/engine/src/night-roles';
-import { shoots } from '../../packages/engine/src/town-monsters';
+import { paintCells } from '../../packages/engine/src/formation-paint';
 import { enemyAfield } from '../../packages/engine/src/town-encounters';
 import { TownState } from '../../packages/engine/src/town-state';
 import { CombatCue } from '../../packages/engine/src/combat-events';
@@ -61,19 +59,20 @@ function playSeed(seed: number, mode: string) {
       const o = roundOutlook(town);
       return o && (o.phase === 'round' || o.phase === 'dusk') ? neck() : null;
     } : undefined,
-    // The line at the neck: rows of eight across the way from the home to the gate, blades in front.
+    // The formation at the neck, painted as the player paints it (`formation-paint.ts`): a row of eight tiles across
+    // the way from the home to the gate for each fighting kind, blades in front, bows and staffs a tile behind.
     placeLine = () => {
       const at = neck();
       if (!at || !gate) return;
-      const h = home(), along = Math.atan2(gate.y - h.y, gate.x - h.x),
-        kids = town.folk.filter((p) => isSprout(p) && p.health > 0 && !town.band.has(p.id)),
-        fighters = kids.filter(isFighterType), workers = kids.filter((p) => !isFighterType(p)),
-        chosen = [...fighters.sort((a, b) => Number(shoots(a)) - Number(shoots(b))), ...workers.slice(0, Math.floor(workers.length / 2))];
-      chosen.forEach((p, i) => {
-        const row = Math.floor(i / 8), col = (i % 8) - 3.5,
-          spot = point(at.x + Math.cos(along) * -row * 0.8 + Math.cos(along + Math.PI / 2) * col * 0.75,
-            at.y + Math.sin(along) * -row * 0.8 + Math.sin(along + Math.PI / 2) * col * 0.75);
-        placeUnit(town, p.id, spot);
+      const h = home(), along = Math.atan2(gate.y - h.y, gate.x - h.x), width = town.world.width();
+      (['warrior', 'breaker', 'archer', 'mage'] as const).forEach((kind, k) => {
+        const back = k < 2 ? 0 : 1.2, side = k % 2 ? 4 : -4, cells: number[] = [];
+        for (let i = 0; i < 8; ++i) {
+          const x = at.x - Math.cos(along) * back + Math.cos(along + Math.PI / 2) * (side + i - 4),
+            y = at.y - Math.sin(along) * back + Math.sin(along + Math.PI / 2) * (side + i - 4);
+          cells.push(Math.floor(y) * width + Math.floor(x));
+        }
+        paintCells(town, kind, cells);
       });
     },
     play = startPlay(town, app, false, { formAt }),

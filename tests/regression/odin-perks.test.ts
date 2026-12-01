@@ -53,8 +53,8 @@ describe('the kinds of tree child', () => {
     const town = newOdinTown(5);
     giveLife(town);
     expect(children(town).map((p) => p.calling)).toEqual([Calling.Settler]);
-    expect(choosePerk(town, 'units:shields')).toBe(false);
-    expect(choosePerk(town, 'type:warrior')).toBe(true);
+    // Warriors are open from the start (the user, 2026-12-01: "make the warrior unlocked by default"): never offered.
+    expect(choosePerk(town, 'type:warrior')).toBe(false);
     toggleType(town, 'warrior');
     expect(actOnTree(town).word).toBe('Give life: warrior');
     giveLife(town);
@@ -78,7 +78,7 @@ describe('the kinds of tree child', () => {
   it('marks only the kinds affected by each role upgrade as trained', () => {
     const town = newOdinTown(5);
     const trained = () => unitTypes.filter(({ id }) => unitStatsFor(town, id).trained).map(({ id }) => id);
-    for (const { id } of unitTypes) if (id !== 'worker') expect(choosePerk(town, 'type:' + id)).toBe(true);
+    for (const { id } of unitTypes) if (id !== 'worker' && id !== 'warrior') expect(choosePerk(town, 'type:' + id)).toBe(true);
     expect(choosePerk(town, 'units:health')).toBe(true);
     expect(choosePerk(town, 'units:stone')).toBe(true);
     expect(trained()).toEqual([]);
@@ -145,7 +145,8 @@ describe('a level gained', () => {
     expect(ids(town)).toEqual(['set:stores']);
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    expect([odinOf(town)!.level, ids(town)]).toEqual([6, ['type:mage', 'set:homes', 'type:breaker']]);
+    // Warriors are open from the start, so the units' card is a strengthening row, not a new kind.
+    expect([odinOf(town)!.level, ids(town)]).toEqual([6, ['units:work', 'set:homes', 'type:breaker']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);

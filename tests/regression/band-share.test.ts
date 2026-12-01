@@ -19,14 +19,10 @@ function arm(p: Person, held: Held): void {
   p.equipment[held === 'axe' ? 'tool1' : 'weapon'] = p.inventory.findIndex((stack) => stack?.item === item) + 1;
 }
 const sword = 'sword',
-  spear = 'spear',
-  bare = 'bare',
   axe = 'axe';
 // The order is by what is held, never by calling: every stand-in is the same settler.
 const worker = axe,
-  guard = sword,
-  thrower = spear,
-  breaker = bare;
+  guard = sword;
 
 /** Odin on the founding shore with stand-in tree children east of him, each `gap` tiles farther than the one before. */
 function shore(kinds: Held[], gap = 0.6, share: number | null = 0.5): { town: Town; odin: Person; units: Person[] } {
@@ -49,16 +45,6 @@ const advance = (town: Town, seconds: number) => {
 const following = (town: Town, units: Person[]) => units.map((p, i) => (town.band.has(p.id) ? i : -1)).filter((i) => i >= 0);
 
 describe('the share of the tree children that follows Odin', () => {
-  it('begins at a quarter, counted down, so the first three tree children all work', () => {
-    const { town, units } = shore([worker, worker, worker], 0.6, null);
-    advance(town, 1);
-    expect(town.band.share).toBe(0.25);
-    expect(following(town, units)).toEqual([]);
-    const fourth = town.makePerson(Role.Resident, Calling.Settler, units[2].position, Race.TreeBorn);
-    town.folk.push(fourth);
-    advance(town, 1);
-    expect(town.band.members.length).toBe(1);
-  });
   // The user, 2026-11-30: "And the share → have it take the other types of unit evenly (leaving out the worker type;
   // the worker type goes in when there are no other units)."
   it('takes the fighting kinds evenly, and workers only when no fighter is left', () => {
@@ -74,18 +60,6 @@ describe('the share of the tree children that follows Odin', () => {
     expect(kindsFollowing()).toEqual(['archer', 'archer', 'warrior', 'warrior']);
     setShare(town, 0.75);
     expect(kindsFollowing().filter((k) => k === 'worker')).toHaveLength(4);
-  });
-  it('takes workers while there is nothing else, and swaps one out for the first fighter made', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      at = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 1 + i * 0.6, odin.position.y)),
-      workers = [0, 1, 2, 3].map((i) => makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker'));
-    advance(town, 1);
-    // A game begins at a quarter: of four workers one follows.
-    expect(workers.filter((p) => town.band.has(p.id))).toHaveLength(1);
-    const warrior = makeSprout(town, TreeSpecies.GreenFir, at(6), 'warrior');
-    advance(town, 1);
-    expect(town.band.members).toEqual([warrior.id]);
   });
   it('takes the nearest of equals and lets the farthest go', () => {
     const { town, units } = shore([worker, worker, worker, worker], 1.5);

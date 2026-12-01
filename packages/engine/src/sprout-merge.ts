@@ -140,6 +140,34 @@ export function mergeByHand(town: Town, dragged: number, onto: number): HandMerg
   return 'merged';
 }
 /** Who could merge with `p` by hand: its kind and tier, ready, the unplaced first, then the nearest. */
+/**
+ * The merge by hand once units are placed by painting (the user, 2026-12-01: "Take out the feature of dragging units to
+ * move them."): the formation tool's Merge makes every four of a kind and tier one of the next tier, each four the
+ * nearest to one another, in the player's time (`preparing`). How many merges.
+ */
+export function mergeAll(town: Town): number {
+  if (!experiment('merge') || !preparing(town)) return 0;
+  const groups = new Map<string, Person[]>();
+  for (const p of town.folk) {
+    if (!ready(town, p)) continue;
+    const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
+  let made = 0;
+  for (const [key, list] of groups) {
+    const left = [...list].sort((a, b) => a.id - b.id);
+    while (left.length >= 4) {
+      const first = left.shift()!;
+      left.sort((a, b) => distance(a.position, first.position) - distance(b.position, first.position) || a.id - b.id);
+      const three = left.splice(0, 3);
+      kept.push(mergeFour(town, [first, ...three], key.split(':')[0] as UnitType));
+      ++made;
+    }
+  }
+  merges.set(town, kept);
+  return made;
+}
 export function mergePartners(town: Town, p: Person): Person[] {
   const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
   return town.folk

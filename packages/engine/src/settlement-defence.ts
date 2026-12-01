@@ -6,6 +6,7 @@
 // finds who strikes a building or a unit at work (`pictureOf`). From it every fighting kind at the base defends the
 // place struck and keeps at it until it is quiet. Every decision is kept until its goal is reached or
 // clearly gone, with a margin at every edge. Not saved.
+import { placedAt } from './night-roles';
 import { breachedWall } from './wall-breach';
 import { distance, type Point } from './geometry';
 import { meleeTarget, withinWallReach } from './monster-engagement';
@@ -89,7 +90,9 @@ const defenceOf = (town: Town): Map<number, Defence> => {
   return map;
 };
 /** True for a tree child that defends the base: a fighting kind not of the band nor posted. */
-const defends = (town: Town, p: Person): boolean => isSprout(p) && !town.band.has(p.id) && !p.holding && !baseWorker(town, p);
+// A unit with a place in the formation holds it (`formation-paint.ts`): only those without one defend round their homes.
+const defends = (town: Town, p: Person): boolean =>
+  isSprout(p) && !town.band.has(p.id) && !p.holding && !baseWorker(town, p) && !placedAt(town, p.id);
 /**
  * Once a tick for a tree child at the base: answers a place struck within its reach of the base and keeps at it
  * until the place has been quiet a while. True while it defends, so that it takes up no work.

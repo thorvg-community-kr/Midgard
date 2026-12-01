@@ -8,7 +8,7 @@ import { point, project, tileHalfWidth, tileHalfHeight, type Point } from '../..
 import { hash01 } from '../../engine/src/numeric';
 import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../../engine/src/equipment';
 import type { Town } from '../../engine/src/town';
-import { unitTypeOf } from '../../engine/src/unit-types';
+import { unitTypeOf, type UnitType } from '../../engine/src/unit-types';
 import { experiment } from '../../engine/src/experiments';
 import { castOf, kindSkillRules, type KindCast, type KindSkillId } from '../../engine/src/kind-skills';
 import { skillCues } from './sprout-modular-motion';
@@ -87,6 +87,8 @@ export interface SproutSprite {
   shown: boolean;
   easeSpan: number;
   resting: string;
+  /** The crowd's drawing of its idle when its standing picture was kept (`idleBeat`). */
+  restingBeat?: number;
   restingHand?: string;
   restingCargo: number;
   restingCape?: boolean;
@@ -240,6 +242,35 @@ function onCadence(phase: number, seconds: number): number {
   return Math.floor(phase * drawings) / drawings;
 }
 
+/**
+ * Standing at ease: each child plays the long idle cycle (`sprout-modular-motion.ts`) at its own length and from its
+ * own start, both from its seed, and in some cycles its kind's gesture or a look back over its shoulder, so a crowd is
+ * never in step. A crowd draws only the gestures and looks, on `crowdDrawings` a cycle shared by every child of a look
+ * (about seven a second), and a coarse cut on twos.
+ */
+const idleRules = { cycle: 9.5, spread: 3.5, gesture: 0.42, lookBack: 0.22, back: [0.33, 0.46], crowdDrawings: 72, coarseRate: 12 };
+const idleGesture: Record<UnitType, string> = {
+  worker: 'idle-stretch', warrior: 'idle-shield', archer: 'idle-bow', mage: 'idle-staff', breaker: 'idle-club',
+};
+/** Where a standing child is in its idle cycle: kept in one object, since every standing child asks each frame. */
+const idleBeat = { length: 0, phase: 0, gesture: false, back: false, crowd: 0 };
+function beatOf(seed: number, id: number, seconds: number, reduced: boolean): typeof idleBeat {
+  const beat = idleBeat,
+    length = idleRules.cycle + idleRules.spread * hash01(seed, id, 0x1d1e),
+    cycle = seconds / length + hash01(seed, id, 0x1d1f),
+    n = Math.floor(cycle),
+    pick = reduced ? 1 : hash01(seed, id, n, 0x9e57);
+  beat.length = length;
+  beat.phase = cycle - n;
+  beat.gesture = pick < idleRules.gesture;
+  beat.back = !beat.gesture && pick < idleRules.gesture + idleRules.lookBack &&
+    beat.phase >= idleRules.back[0] && beat.phase < idleRules.back[1];
+  // A gesture's drawing in a crowd, -1 a look back, 0 the standing picture.
+  beat.crowd = beat.back ? -1 : beat.gesture && beat.phase > 0.5 && beat.phase < 0.875
+    ? 1 + Math.floor(beat.phase * idleRules.crowdDrawings) : 0;
+  return beat;
+}
+
 /** Starts the frame: every sprite is unseen until its person is met again. */
 export function beginSprouts(s: WorldRendererState): void {
   for (const sprite of s.sprouts.values()) sprite.seen = false;
@@ -380,8 +411,9 @@ export function moveSprout(
     sprite.paint.opacity(255);
     sprite.shown = true;
   }
-  const cargo = sproutLoaded(person) ? person.carriedProduct : -1;
-  if (sprite.resting && same && !entering && !moved && detail === 'crowd' && !person.moving() &&
+  const cargo = sproutLoaded(person) ? person.carriedProduct : -1,
+    beat = beatOf(town.map().seed(), person.id, seconds, s.reducedMotion);
+  if (sprite.resting && sprite.restingBeat === beat.crowd && same && !entering && !moved && detail === 'crowd' && !person.moving() &&
       (person.activity === Activity.Idle || person.activity === Activity.Holding) &&
       !swingShown(person, now) && (!strike || now - strike.at >= .25) &&
       (!wound || now - wound.at >= momentSeconds.struck) &&
@@ -443,7 +475,8 @@ export function moveSprout(
     momentary = false,
     clip = 'idle',
     stroke = false,
-    empty = false;
+    empty = false,
+    lookingBack = false;
   const pose = nextPose;
   let strokeId = -Infinity,
     untilContact = Infinity;
@@ -465,13 +498,14 @@ export function moveSprout(
     (!wound || now - wound.at >= momentSeconds.struck) &&
     (!strike || now - strike.at >= 0.25) &&
     !moved;
-  const rest = settled ? `${item}|${make}|${loaded ? person.carriedProduct : '-'}` : '';
+  const rest = settled ? `${item}|${make}|${loaded ? person.carriedProduct : '-'}|${beat.crowd}` : '';
   if (!capeChanged && rest && rest === sprite.resting) return;
   sprite.resting = rest && now - sprite.changedAt >= ease && sprite.clip === 'idle' ? rest : '';
   if (sprite.resting) {
     sprite.restingHand = worn(person, 'weapon') ?? worn(person, 'tool1');
     sprite.restingCargo = cargo;
     sprite.restingCape = cape;
+    sprite.restingBeat = beat.crowd;
   }
   if (sinceWake < risen + makingTiming.hop && !s.sceneView) {
     // Made this moment: it comes from the tree to where it will stand, rises out of the ground, and hops.
@@ -535,15 +569,21 @@ export function moveSprout(
       const t = (seconds * (0.55 + 0.2 * seed) + seed) % 1;
       sampleClip(pose, 'kneel', t < 0.5 ? t * 1.4 : 0.7 - (t - 0.5) * 1.4, false);
     } else {
-      // At rest it breathes, each at its own pace.
+      // At rest it stands at ease on its own beat (`beatOf`); with reduced motion it only breathes.
       clip = 'idle';
-      // In a crowd the breath is too small to see and would rewrite every standing figure: it stands still there.
-      const breath = (seconds / (2.6 + seed) + seed) % 1;
-      sampleClip(
-        pose,
-        'idle',
-        detail === 'crowd' ? 0 : detail === 'coarse' ? Math.floor(breath * 4) / 4 : onCadence(breath, 2.6 + seed),
-      );
+      const { length, phase } = beat,
+        played = beat.gesture ? idleGesture[look.type ?? 'worker'] : 'idle';
+      lookingBack = beat.back;
+      if (s.reducedMotion) {
+        const breath = (seconds / (2.6 + seed) + seed) % 1;
+        sampleClip(pose, 'breathe', detail === 'crowd' ? 0 : onCadence(breath, 2.6 + seed));
+      } else if (detail === 'crowd')
+        // In a crowd a breath is too small to see and would rewrite every standing figure: only a gesture is drawn.
+        sampleClip(pose, beat.crowd > 0 ? played : 'idle', beat.crowd > 0 ? (beat.crowd - 1) / idleRules.crowdDrawings : 0);
+      else
+        sampleClip(pose, played, detail === 'coarse'
+          ? Math.floor(phase * length * idleRules.coarseRate) / (length * idleRules.coarseRate)
+          : onCadence(phase, length));
     }
     if (!work && item && taken >= 0 && taken < momentSeconds.take && !fighting) {
       // The hand-over: it reaches up with open hands to Odin, takes the item on the share key and settles with it.
@@ -596,7 +636,8 @@ export function moveSprout(
   // Walking faces the actual step. A waiting path or the target of a stroke supplies the other facings.
   const aimX = aim ? project(aim.x, aim.y).x - screen.x : 0;
   const waitingWay = !work && !walking && !swing && person.moving() ? wayAlong(foot, person.path) : null;
-  const facing = walking ? sprite.facing.side : walkerFacing(sprite.facing, waitingWay, aimX, stroke);
+  const facing = walking ? sprite.facing.side
+    : walkerFacing(sprite.facing, waitingWay, aimX, stroke) * (lookingBack && !aim && !waitingWay ? -1 : 1);
   const turned = sprite.figure.face(facing);
   footfall(s, town, sprite, {
     id: person.id,
