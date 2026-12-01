@@ -131,11 +131,11 @@ describe('a tree child', () => {
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
-    expect(raider.health).toBeCloseTo(2.6);
+    expect(raider.health).toBeCloseTo(3.25);
     // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's.
     expect(raider.strength).toBeCloseTo(0.07913, 5);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
-    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([6, 2, 2, 1, 1]);
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([8, 2, 2, 1, 1]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);

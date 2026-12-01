@@ -8,7 +8,7 @@ import { DungeonKind, type Dungeon } from './world-types';
 import { Family, FoeArms, FoeBody, foeLook, stepBossWords } from './campaign-steps';
 import { bossNumber, isBoss, isRimeGiant } from './boss-raids';
 
-export const lastPlaceName = "Ymir's Thought";
+export const lastPlaceName = "Ymir's Remnant";
 /** The place in the snowy mountains, the last of the campaign (the end of `gateOrder`). */
 export const lastPlace = (map: PlaceMap): number => placeOrder(map).at(-1) ?? -1;
 /** The last place is the thought itself; its saved name is kept and only what is shown changes. */
@@ -36,7 +36,7 @@ export function thoughtName(sites: readonly Dungeon[], beast: Monster, town?: To
   if (beast.rank === MonsterRank.Guardian) return isRimeGiant(beast) ? 'Rime giant' : 'Fragment of Ymir';
   if (beast.rank === MonsterRank.Den) return 'Nest';
   // The champion of an elite group (`elite-groups.ts`), whatever kind it is of.
-  if (isChampion(beast)) return 'Champion of the thought';
+  if (isChampion(beast)) return 'Champion of the remnant';
   // The one of the family that fights from range, whatever place it comes from.
   if (beast.rank === MonsterRank.Spitter) return 'Rime spitter';
   switch (sites[beast.lair]?.kind) {

@@ -45,7 +45,8 @@ export function sagaState(town: TownState): Saga {
   const odin = odinOf(town);
   // Won first: Odin struck down after Surtr's fall (in the moment before the ending) does not undo it.
   if (town.told.includes(sagaWon)) return Saga.Won;
-  if (town.told.includes(sagaAlone)) return Saga.Alone;
+  // Only Odin's fall ends a run: the user, 2026-12-02, "It's fine if all the units die; just make it end when Odin
+  // dies." An older save's `saga-alone` entry is ignored, so such a run plays on.
   return odin && odin.downedAt >= 0 ? Saga.Fallen : Saga.Playing;
 }
 /** True once the run is over, fallen, alone or won: the world stands and the sheet tells it. */

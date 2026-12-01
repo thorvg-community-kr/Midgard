@@ -865,13 +865,16 @@ export class SceneApplication implements Application {
       top = touch ? 60 : 68,
       foot = 12,
       sectionW = touch ? 370 : 380,
-      invasion = this.invasionRows(theme, game),
-      section = this.difficultyPage === 'Odin' ? this.odinRows(theme) : this.difficultyPage === 'Experiments' ? this.experimentRows(theme) : invasion,
+      // The difficulty's dials and the experiments are for developers only (the user, 2026-12-02: "remove the
+      // difficulty adjustments and such from the settings; only in debug mode").
+      dev = debugMode(),
+      invasion = dev ? this.invasionRows(theme, game) : [],
+      section = !dev ? [] : this.difficultyPage === 'Odin' ? this.odinRows(theme) : this.difficultyPage === 'Experiments' ? this.experimentRows(theme) : invasion,
       // The panel keeps the size of the longer section, so switching between them moves nothing.
       sectionRows = invasion.length;
     // The Invasion section stands beside the settings where it fits, else below them.
     let mainW = Math.min(touch ? (landscape ? 520 : 370) : 320, width - 24);
-    const beside = width - 24 >= Math.min(mainW, 340) + sectionW;
+    const beside = dev && width - 24 >= Math.min(mainW, 340) + sectionW;
     if (beside) mainW = Math.min(mainW, width - 24 - sectionW);
     const across = landscape || !beside,
       mainRows = game ? 3 + (across ? 2 : 4) : this.generalRows(theme, game, across, 0).length,
@@ -888,7 +891,7 @@ export class SceneApplication implements Application {
     }
     const pitch = Math.min(touch ? 52 : 50, Math.floor((height - 24 - top - foot) / rows)),
       rowHeight = Math.min(touch ? touchTarget : 40, pitch - 4),
-      w = beside ? mainW + sectionW : Math.min(Math.max(mainW, sectionW), width - 24),
+      w = beside ? mainW + sectionW : Math.min(Math.max(mainW, dev ? sectionW : 0), width - 24),
       h = Math.min(top + rows * pitch + foot, height - 24);
     const panel = new Rect(f(f(width - w) / 2), f(f(height - h) / 2), w, h);
     this.overlay.control('settings/panel', panel, () => {}, true, false);
@@ -905,7 +908,7 @@ export class SceneApplication implements Application {
     this.closeMark(dismiss, close, theme);
     // The difficulty's two sections are tabs in the header, left of the close mark.
     const tabW = touch ? 80 : 96, tabH = touch ? touchTarget : 30;
-    (['Invasion', 'Odin', 'Experiments'] as const).forEach((page, index) =>
+    if (dev) (['Invasion', 'Odin', 'Experiments'] as const).forEach((page, index) =>
       button(
         this.overlay,
         `settings/section/${page}`,
@@ -955,13 +958,15 @@ export class SceneApplication implements Application {
    * drag or the wheel inside the panel, a track with a thumb at its right and a chevron while more lies below.
    */
   private drawSettingsParts(width: number, height: number, theme: Theme, game: boolean, landscape: boolean): void {
+    if (!debugMode()) this.settingsTab = 'General';
     const pitch = 52, rowHeight = touchTarget, header = 52, top = 60, foot = 12, pad = 16, track = 10,
       w = Math.min(landscape ? 520 : 370, width - 24),
       rowsOf = (part: SettingsPart, labelW: number) =>
         part === 'General' ? this.generalRows(theme, game, true, labelW)
           : part === 'Odin' ? this.odinRows(theme) : part === 'Experiments' ? this.experimentRows(theme) : this.invasionRows(theme, game),
       // The panel keeps the size of the longest part, so switching parts moves nothing.
-      longest = Math.max(...settingsParts.map((part) => rowsOf(part, 0).length)),
+      parts = debugMode() ? settingsParts : (['General'] as const),
+      longest = Math.max(...parts.map((part) => rowsOf(part, 0).length)),
       h = Math.min(top + longest * pitch + foot, height - 24),
       panel = new Rect(f(f(width - w) / 2), f(f(height - h) / 2), w, h),
       body = new Rect(f(panel.x + 4), f(panel.y + header + 2), f(w - 8), f(h - header - 2 - 6)),
@@ -976,11 +981,11 @@ export class SceneApplication implements Application {
     const dismiss = new Rect(panel.x + w - 10 - touchTarget, panel.y + (header - touchTarget) / 2, touchTarget, touchTarget);
     this.closeMark(dismiss, () => this.closeSettings(), theme);
     // The title stands left of the tabs where they still fit beside it at a readable width.
-    const n = settingsParts.length, gap = 6, room = (from: number) => Math.min(96, (dismiss.x - 8 - from - (n - 1) * gap) / n),
+    const n = parts.length, gap = 6, room = (from: number) => Math.min(96, (dismiss.x - 8 - from - (n - 1) * gap) / n),
       titled = room(panel.x + 36 + this.overlay.textWidth('Settings', 18, true)) >= 64,
       tabW = titled ? room(panel.x + 36 + this.overlay.textWidth('Settings', 18, true)) : room(panel.x + 12);
     if (titled) this.overlay.text(new Rect(f(panel.x + 24), f(panel.y + 12), f(w - 80), 28), 'Settings', theme.accent, 18, true);
-    settingsParts.forEach((part, index) =>
+    if (n > 1) parts.forEach((part, index) =>
       button(
         this.overlay,
         `settings/section/${part}`,

@@ -33,7 +33,7 @@ import { TownState } from './town-state';
 import { poseFirstNight, tellSky } from './round-sky';
 import { roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
 import { gainExperience } from './level-up';
-import { sagaAlone, sagaWon } from './gate-seals';
+import { sagaWon } from './gate-seals';
 import { isTreeBorn } from './sprout-rules';
 
 export { roundReached };
@@ -48,6 +48,8 @@ export const roundRules = {
    * flow, never less than `rampLeast` of it. */
   ramp: 4,
   rampLeast: 0.5,
+  /** Every day's flow is this much thicker (the user, 2026-12-02: "the game is too easy; just let the enemies pour out"). */
+  thick: 1.5,
   /** Within a day the flow thickens from `early` to `late` of its strength, so its last third presses hardest. */
   early: 0.6,
   late: 1.4,
@@ -140,7 +142,7 @@ export function dayFlow(town: CombatTown, day: number, progress: number): number
     ramp = Math.max(roundRules.rampLeast, Math.min(1, (day / roundRules.ramp) ** 2)),
     within = roundRules.early + (roundRules.late - roundRules.early) * Math.max(0, Math.min(1, progress));
   return flowRate(minutes, settlementMight(town), false, town.days) * flowSwell(town.world.seed(), day, minutes) * ramp *
-    (1 + dials.roundGrowth) ** Math.max(0, day - 1) * within;
+    (1 + dials.roundGrowth) ** Math.max(0, day - 1) * within * roundRules.thick;
 }
 /** One group of the day sets out from `gate`, of `size` at most and as much as the cap leaves room for. */
 function sendRoundGroup(town: CombatTown, gate: number, size: number, minutes: number): number {
@@ -163,8 +165,6 @@ export function stepRounds(town: CombatTown, gate: number): void {
     return;
   }
   setPhase(town, state.phase);
-  stepAlone(town, state);
-  if (town.told.includes(sagaAlone)) return;
   const dayLength = battleLength(state.round),
     progress = state.phase === 'round' ? (town.time - state.since) / dayLength : 0;
   // The sky: a battle and a rest day run through the day; after dusk the night runs on to its end whether the field is
@@ -355,24 +355,6 @@ function livingChildren(town: TownState): number {
   let n = 0;
   for (const p of town.folk) if (isTreeBorn(p) && p.health > 0 && p.downedAt < 0) ++n;
   return n;
-}
-/**
- * The second way to lose (the user, 2026-12-01: "Then let's say it is the end when Odin is left alone during the
- * battle. 'The failure of human prosperity'"): in a day's battle and its dusk, the night's fight and a boss's overtime
- * included (`inBattle`), once no tree child of any kind stands, Odin is alone and the run is over (one `saga-alone`
- * entry of `town.told`, so a save made then loads over). Never at dawn, in the night's rest or on a rest day. A day
- * begun with no tree child ends so at once, but the first: its dawn is Odin's first, and a first day begun before any
- * tree was given life ends only once one has stood in it and fallen.
- */
-function stepAlone(town: TownState, state: RoundState): void {
-  if (state.phase !== 'round' && state.phase !== 'dusk') return;
-  const odin = odinOf(town);
-  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.told.includes(sagaAlone)) return;
-  if (livingChildren(town) > 0) {
-    state.hadChildren = true;
-    return;
-  }
-  if (state.hadChildren || state.round > 1) town.told.push(sagaAlone);
 }
 /** The night skipped: the dawn comes now. False when it is not night. */
 export function callRound(town: TownState): boolean {

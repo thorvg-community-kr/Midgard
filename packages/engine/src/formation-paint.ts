@@ -178,6 +178,11 @@ export function formationCount(town: TownState): string {
   return formationKinds.map((kind) => (map.get(kind)?.length ? unitsOf(town, kind).length : 0)).join(',');
 }
 /** The places of each painted kind, laid again by the smallest moves (see the file's head). */
+/** Whether a living unit of a painted kind has no place yet: one just born or merged. */
+export function unplaced(town: TownState): boolean {
+  const map = paintedKinds(town);
+  return formationKinds.some((kind) => !!map.get(kind)?.length && unitsOf(town, kind).some((p) => !placedAt(town, p.id)));
+}
 export function arrange(town: Town): void {
   for (const kind of formationKinds) {
     const units = unitsOf(town, kind),

@@ -320,6 +320,11 @@ try {
   // A group of the stream walks in at the entry: Act sends Odin against it.
   await page.evaluate(() => {
     if (!korean.group(8)) throw new Error('No group came in at the entry');
+    // Act gives a tree in reach life before it strikes (Odin strikes by himself), so no tree may be in reach.
+    const t = korean.town, o = t.folk[0].position;
+    for (let y = Math.floor(o.y) - 3; y <= Math.floor(o.y) + 3; y++)
+      for (let x = Math.floor(o.x) - 3; x <= Math.floor(o.x) + 3; x++)
+        if (t.world.inside(x, y) && t.world.at(x, y).trees) t.world.at(x, y).trees = 0;
   });
   await frames(2);
   assert.equal(await page.evaluate(() => korean.act()), 'attack', 'Act attacks the group at the entry');

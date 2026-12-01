@@ -6,7 +6,6 @@ const storageKey = 'midgard.experiments';
 /** The experiments the Settings window lists, each with its plain name. */
 export const experimentNames: readonly (readonly [string, string])[] = [
   ['merge', 'Merge fours'],
-  ['randomBirth', 'Random births'],
   ['mashing', 'Mash to work'],
   ['walls', 'Walls'],
   ['bosses', 'Bosses'],

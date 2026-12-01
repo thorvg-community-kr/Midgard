@@ -28,7 +28,7 @@ import type { TownState } from './town-state';
 import { isFighterType, type UnitType } from './unit-types';
 import { dayPhase, inBattle, roundsOn } from './battle-state';
 import { Structure } from './building-catalog';
-import { arrange, formationCount, paintedKinds } from './formation-paint';
+import { arrange, formationCount, paintedKinds, unplaced } from './formation-paint';
 
 export const nightRules = {
   /** A worker struck runs from a raider this near. */
@@ -150,13 +150,18 @@ export function tidyPlaces(town: Town): void {
     else if (battle) leashPlaced(town, p, slot.at);
   }
 }
-/** Out of the battle, once a second: a kind's count changed (a birth, a loss, a merge), its places are laid again. */
+/**
+ * Once a second: a kind's count changed (a birth, a loss, a merge), its places are laid again. In the battle only a
+ * newcomer lays them again, so one made in the battle joins at once (the user, 2026-12-02: "units made in battle are
+ * not placed straight away") while a loss leaves its gap rather than moving the line.
+ */
 function keepFormation(town: Town): void {
   const f = formationOf(town);
-  if (inBattle(town) || town.time - f.filled < 1) return;
+  if (town.time - f.filled < 1) return;
   f.filled = town.time;
   const count = formationCount(town);
   if (count === f.count) return;
+  if (inBattle(town) && !unplaced(town)) return;
   f.count = count;
   arrange(town);
 }

@@ -59,6 +59,7 @@ export const defencePhrases: Phrases = {
   'Not during battle': '전투 중에는 할 수 없습니다',
   // The campaign in three steps (the experiment `steps`).
   "Ymir's thought": '이미르의 잔재',
+  "Ymir's remnant": '이미르의 잔재',
   Frost: '서리',
   Fire: '불꽃',
   'The frost comes down from the mountains.': '서리가 산에서 내려옵니다.',

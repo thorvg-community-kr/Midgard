@@ -316,7 +316,7 @@ export function poseStepWeather(town: TownState): void {
 /** The step whose sky is shown, for the picture: the ash of Muspell dims and reddens it. -1 outside the campaign. */
 export const shownStep = (town: TownState): number => (stepWeatherOn(town) ? stepOfDay(roundReached(town)) : -1);
 /** How the tally names the step: plain words. */
-export const stepNames = ["Ymir's thought", 'Frost', 'Fire'] as const;
+export const stepNames = ["Ymir's remnant", 'Frost', 'Fire'] as const;
 /** Each body's size among tree children, as the first family's kinds have theirs (`thoughtSize`): a wolf as the rime
  * hound, an upright one as the rime dead, a giant as the wide giant; a boss keeps the guardian's full size. */
 const bodySize: Readonly<Record<FoeBody, number>> = {

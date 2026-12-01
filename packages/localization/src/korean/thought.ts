@@ -9,6 +9,8 @@ export const thoughtPhrases: Phrases = {
   'Rime flitter': '서리 날개',
   'Rime creeper': '서리 졸개',
   'Champion of the thought': '잔재의 우두머리',
+  'Champion of the remnant': '잔재의 우두머리',
+  "Ymir's Remnant": '이미르의 잔재',
   'Nest': '둥지',
   'Rime spitter': '서리 사수',
   // The seat's fall.

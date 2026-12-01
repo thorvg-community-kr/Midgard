@@ -77,8 +77,9 @@ export const siegeRaids = {
   /** The flow swells and lulls by this share either way, over spells of `swellSeconds` drawn from the world's seed. */
   swell: 0.5,
   swellSeconds: 40,
-  /** Before rank adjustments. A cave grunt has 2.6 health and deals 0.0112 per unarmoured bite. */
-  health: 2,
+  /** Before rank adjustments. A plain raider has 3.25 health and deals 0.0112 per unarmoured bite: a quarter more
+   * health than it had (the user, 2026-12-02: "the game is too easy... raise the grunts' HP 1.25 times"). */
+  health: 2.5,
   strength: 0.0625,
   /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more, while the dial
    * `might` is on (off by default: with the rounds a day is the flow over its span, so a settlement that grew strong

@@ -932,6 +932,9 @@ try {
     await page.setViewportSize({ width: 568, height: 320 });
     await paint(4);
     await page.screenshot({ path: output + '/settings-general-568x320.png', scale: 'css' });
+    // The difficulty's dials are shown only in debug mode.
+    await page.evaluate(async () => (await import('/apps/web/src/native/debug-mode.ts')).setDebugMode(true));
+    await paint(2);
     await tap('settings/section/Invasion');
     const knob = await page.evaluate(() => shell.app.overlay.controls.find((k) => k.id === 'settings/invasion/size/more').bounds);
     const size = () => page.evaluate(async () => (await import('/packages/engine/src/raid-progression.ts')).invasionDials().size);
@@ -945,6 +948,7 @@ try {
     assert.equal(await size(), sizeBefore, 'A drag that began on a button does not press it');
     await page.screenshot({ path: output + '/settings-invasion-scrolled-568x320.png', scale: 'css' });
     await tap('settings/section/General');
+    await page.evaluate(async () => (await import('/apps/web/src/native/debug-mode.ts')).setDebugMode(false));
     await tap('settings/close');
     await page.setViewportSize({ width: 390, height: 844 });
     await paint(4);
