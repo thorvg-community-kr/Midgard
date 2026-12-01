@@ -14,7 +14,7 @@ import { f32 } from './numeric';
 import { NeutralSettlement } from './neutral-state';
 import type { RealmArea, RealmPlan } from './realm-layout';
 import { Chronicle, CombatCue as Cue, type CombatCue, type CombatEvent, type Fallen } from './combat-events';
-import { noteMark } from './danger-marks';
+import { noteMark, round as roundMark } from './danger-marks';
 const CombatCueTelegraph = Cue.Telegraph;
 import { CombatState } from './combat-state';
 import { belongsToFaction } from './faction';
@@ -157,7 +157,8 @@ export class TownState {
     if (this.events.length >= 256) this.events.shift();
     this.events.push({ serial: this.nextEvent++, cue, at: this.time, position: { ...position }, person: -1, creature: -1, amount: 0, radius: 0, duration: 0, text: '', ...fields });
     // A mark that fills is kept until it strikes, so tree children can step out of it (`danger-marks.ts`).
-    if (cue === CombatCueTelegraph && fields.duration) noteMark(this, position, fields.radius ?? 0, this.time + fields.duration);
+    // A boss's pattern lays its own shaped marks (`boss-patterns.ts`); a plain telegraph is a round.
+    if (cue === CombatCueTelegraph && fields.duration && !fields.mark) noteMark(this, roundMark(position, fields.radius ?? 0), this.time + fields.duration);
   }
   roll(): number { this.dice ^= this.dice << 13; this.dice ^= this.dice >>> 17; this.dice ^= this.dice << 5; this.dice >>>= 0; return f32((this.dice >>> 8) / 16777216); }
 }

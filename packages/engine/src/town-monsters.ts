@@ -28,6 +28,7 @@ import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
 import { bossBoon, bossFalls, isBoss, isRimeGiant } from './boss-raids';
+import { crumbleSummoned } from './boss-patterns';
 import { bossFelled, dressForStep, stepToughness, strikeWithFamily } from './campaign-steps';
 import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
@@ -387,6 +388,8 @@ export function tallyKill(this: TownState, foe: Monster): void {
   this.emit(CombatCue.Kill, foe.position, { person: killer?.id ?? -1, creature: foe.id });
   // Surtr's fall wins the campaign (`campaign-steps.ts`): nothing more is given for it.
   if (foe.animal === null && isBoss(foe)) bossFelled(this, foe);
+  // What a boss summoned crumbles with it (`boss-patterns.ts`).
+  if (foe.animal === null && isBoss(foe)) crumbleSummoned(this as unknown as CombatTown, foe);
   // A champion felled, whoever felled it, gives Odin a level (`elite-groups.ts`).
   if (foe.animal === null && (isChampion(foe) || isBoss(foe)) && !runOver(this)) {
     const odin = odinOf(this);

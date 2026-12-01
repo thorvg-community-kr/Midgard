@@ -80,7 +80,7 @@ const outward = (c: { x: number; y: number }, rx: number, ry: number, a: number,
   return { foot: unproject(c.x + x, c.y + y), angle: Math.atan2(y, x), length: Math.hypot(x, y) };
 };
 /** The dust of the ground at `at`: its two tones, or none on water. */
-function groundDust(s: WorldRendererState, town: Town, at: Point): readonly [string, string] | null {
+export function groundDust(s: WorldRendererState, town: Town, at: Point): readonly [string, string] | null {
   switch (footingAt(s, town, at)) {
     case Footing.Dust:
       return ['bone.shade@190', 'bone@215'];
@@ -100,7 +100,7 @@ function groundDust(s: WorldRendererState, town: Town, at: Point): readonly [str
 const tones = (...names: string[]) => names.map(namedTone);
 
 /** The ground at `center` struck over `radius` tiles by a blow of `family`: flash, scar, cracks, chunks and a wave. */
-function breakGround(
+export function breakGround(
   s: WorldRendererState, town: Town, center: Point, radius: number, at: number, seed: number, family: Family,
   { cracks = strikeRules.cracks as number, chunks = strikeRules.chunks as number, wave = true, flash = true }: { cracks?: number; chunks?: number; wave?: boolean; flash?: boolean } = {},
 ): void {
@@ -156,7 +156,7 @@ export function showFall(s: WorldRendererState, town: Town, event: CombatEvent, 
 }
 
 /** Tongues of fire standing up across the struck ground and embers going up off them. */
-function fireOver(s: WorldRendererState, town: Town, center: Point, radius: number, at: number, seed: number, places: number): void {
+export function fireOver(s: WorldRendererState, town: Town, center: Point, radius: number, at: number, seed: number, places: number): void {
   const { rx, ry } = groundRadii(radius),
     c = project(center.x, center.y);
   for (let i = 0; i < places; i++) {
@@ -168,7 +168,7 @@ function fireOver(s: WorldRendererState, town: Town, center: Point, radius: numb
 }
 
 /** One mark of Surtr's line bursting into fire: a small break of scorched ground and tongues licking up off it. */
-function lineFire(s: WorldRendererState, town: Town, center: Point, radius: number, at: number, seed: number): void {
+export function lineFire(s: WorldRendererState, town: Town, center: Point, radius: number, at: number, seed: number): void {
   breakGround(s, town, center, radius, at, seed, Family.Fire, { cracks: 3, chunks: 1, wave: false });
   const { rx } = groundRadii(radius);
   burstAt(s, town, 'slam-tongue', { foot: center, seed: seed + 90, at: at + 0.02, change: { scatter: [rx * 0.45, rx * 0.2] } });
@@ -189,7 +189,7 @@ function showSummons(s: WorldRendererState, town: Town, event: CombatEvent, radi
 }
 
 /** Everyone of Odin's the slam threw back kicks the ground where they land. */
-function thrownBack(s: WorldRendererState, town: Town, event: CombatEvent, radius: number, seed: number): void {
+export function thrownBack(s: WorldRendererState, town: Town, event: CombatEvent, radius: number, seed: number): void {
   const reach = radius + bossRules.throw + 0.3;
   let n = 0;
   for (const p of town.folk) {

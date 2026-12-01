@@ -1,27 +1,107 @@
-// Danger marks on the ground: a boss's slam, Surtr's line of fire. Every telegraph that fills (`CombatCue.Telegraph`
-// with a duration, `TownState.emit`) is kept here until it strikes. A tree child standing in one steps out of it, as
-// Odin's player does, and goes back to what it was about (its place in the line) once the mark has struck: the user's
-// known flaw, "tree children cannot step out of a mark", with the placed standing half a tile apart, so that one slam
-// covered half a line. Transient: nothing is saved, a load forgets the marks.
+// Danger marks on the ground: a boss's slam, its cones, arcs and lines, Surtr's line of fire. Every telegraph that fills
+// (`CombatCue.Telegraph` with a duration, `TownState.emit`, or `noteMark` from a boss's pattern, `boss-patterns.ts`) is
+// kept here until it strikes. A tree child standing in one steps out of it, as Odin's player does, and goes back to
+// what it was about (its place in the line) once the mark has struck: the user's known flaw, "tree children cannot
+// step out of a mark", with the placed standing half a tile apart, so that one slam covered half a line. A mark is a
+// shape (`MarkShape`): a round, a sector (a cone, a wedge or a sweep's arc) or a band (a line); what is inside it is
+// decided here alone (`insideShape`), for the strike and for stepping out alike. Transient: nothing is saved, a load
+// forgets the marks.
 import { distance, point, type Point } from './geometry';
 import { Activity, type Person } from './person';
 // A swing plays to its end (`swinging` in `swing.ts`, not imported: this module is read by `town-state.ts`).
 const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
 
+/** A mark's shape on the ground, in tiles. `tag` ties a pattern's mark to its strike for the picture. */
+export type MarkShape =
+  | { kind: 'round'; at: Point; radius: number; tag?: number }
+  /** From `at` toward `facing` (radians), between `inner` and `radius`, `half` radians either side. */
+  | { kind: 'sector'; at: Point; facing: number; radius: number; inner: number; half: number; tag?: number }
+  /** A straight band `half` tiles either side of the segment from `from` to `to`, square at its ends. */
+  | { kind: 'band'; from: Point; to: Point; half: number; tag?: number };
+export const round = (at: Point, radius: number): MarkShape => ({ kind: 'round', at: { ...at }, radius });
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** True when `p` is inside `shape`, `pad` tiles of grace added round it. */
+export function insideShape(shape: MarkShape, p: Point, pad = 0): boolean {
+  if (shape.kind === 'round') return distance(shape.at, p) <= shape.radius + pad;
+  if (shape.kind === 'sector') {
+    const d = distance(shape.at, p);
+    if (d > shape.radius + pad || d < shape.inner - pad) return false;
+    if (d < 1e-6) return shape.inner <= pad;
+    const off = Math.abs(wrap(Math.atan2(p.y - shape.at.y, p.x - shape.at.x) - shape.facing));
+    // Past the edge by an angle, measured as the distance across to it.
+    return off <= shape.half || (off < Math.PI / 2 + shape.half && Math.sin(off - shape.half) * d <= pad);
+  }
+  const ax = shape.to.x - shape.from.x, ay = shape.to.y - shape.from.y, len = Math.hypot(ax, ay) || 1e-6,
+    ux = ax / len, uy = ay / len, rx = p.x - shape.from.x, ry = p.y - shape.from.y,
+    along = rx * ux + ry * uy, across = Math.abs(-rx * uy + ry * ux);
+  return along >= -pad && along <= len + pad && across <= shape.half + pad;
+}
+/** A point to stand on the middle of a shape: its round's middle, a sector's middle of reach, a band's middle. */
+export function shapeMiddle(shape: MarkShape): Point {
+  if (shape.kind === 'round') return { ...shape.at };
+  if (shape.kind === 'sector') {
+    const r = (shape.inner + shape.radius) / 2;
+    return point(shape.at.x + Math.cos(shape.facing) * r, shape.at.y + Math.sin(shape.facing) * r);
+  }
+  return point((shape.from.x + shape.to.x) / 2, (shape.from.y + shape.to.y) / 2);
+}
+/** The radius of a round about `shapeMiddle` that holds the whole shape: what studies and older readers take it as. */
+export function shapeReach(shape: MarkShape): number {
+  if (shape.kind === 'round') return shape.radius;
+  if (shape.kind === 'band') return distance(shape.from, shape.to) / 2 + shape.half;
+  const m = shapeMiddle(shape);
+  return Math.max(distance(m, shape.at), (shape.radius - shape.inner) / 2 + shape.radius * Math.sin(Math.min(shape.half, Math.PI / 2)));
+}
+/** The near ways out of `shape` from `p`, each `clear` tiles past its edge, the nearest first. */
+export function waysOut(shape: MarkShape, p: Point, clear: number, id = 0): Point[] {
+  const ways: Point[] = [];
+  if (shape.kind === 'round') {
+    const gap = distance(shape.at, p),
+      a = gap > 0.05 ? Math.atan2(p.y - shape.at.y, p.x - shape.at.x) : (id * 2.39996) % (Math.PI * 2),
+      r = shape.radius + clear;
+    ways.push(point(shape.at.x + Math.cos(a) * r, shape.at.y + Math.sin(a) * r));
+  } else if (shape.kind === 'sector') {
+    const d = Math.max(0.05, distance(shape.at, p)),
+      a = d > 0.05 ? Math.atan2(p.y - shape.at.y, p.x - shape.at.x) : shape.facing + ((id % 2) * 2 - 1) * 0.3;
+    // Out past its reach, aside past either edge, or back behind where it starts.
+    const r = shape.radius + clear;
+    ways.push(point(shape.at.x + Math.cos(a) * r, shape.at.y + Math.sin(a) * r));
+    for (const side of [-1, 1]) {
+      const edge = shape.facing + side * shape.half, n = edge + side * Math.PI / 2,
+        along = Math.max(0.3, d * Math.cos(Math.min(Math.PI / 2, Math.abs(wrap(a - edge)))));
+      ways.push(point(shape.at.x + Math.cos(edge) * along + Math.cos(n) * clear, shape.at.y + Math.sin(edge) * along + Math.sin(n) * clear));
+    }
+    if (shape.half < Math.PI * 0.75)
+      ways.push(point(shape.at.x - Math.cos(shape.facing) * (clear + Math.max(0, -shape.inner)), shape.at.y - Math.sin(shape.facing) * (clear + Math.max(0, -shape.inner))));
+  } else {
+    const ax = shape.to.x - shape.from.x, ay = shape.to.y - shape.from.y, len = Math.hypot(ax, ay) || 1e-6,
+      ux = ax / len, uy = ay / len, rx = p.x - shape.from.x, ry = p.y - shape.from.y,
+      along = rx * ux + ry * uy, across = -rx * uy + ry * ux,
+      side = Math.abs(across) > 0.02 ? Math.sign(across) : (id % 2) * 2 - 1;
+    // Aside to the near edge first, then to the far one, then off either end.
+    for (const s of [side, -side]) {
+      const k = s * (shape.half + clear);
+      ways.push(point(shape.from.x + ux * along - uy * k, shape.from.y + uy * along + ux * k));
+    }
+    ways.push(point(shape.from.x - ux * clear - uy * across, shape.from.y - uy * clear + ux * across));
+    ways.push(point(shape.to.x + ux * clear - uy * across, shape.to.y + uy * clear + ux * across));
+  }
+  return ways.sort((a, b) => distance(a, p) - distance(b, p));
+}
+
 export interface DangerMark {
-  at: Point;
-  radius: number;
+  shape: MarkShape;
   /** When it strikes. */
   until: number;
 }
-/** How far past a mark's rim a tree child steps, in tiles; `step` false lets the studies measure the old way. */
+/** How far past a mark's edge a tree child steps, in tiles; `step` false lets the studies measure the old way. */
 export const markRules = { clear: 0.45, step: true };
 const marks = new WeakMap<object, DangerMark[]>();
-/** A telegraph was laid at `at`: kept until `until`. */
-export function noteMark(town: object, at: Point, radius: number, until: number): void {
-  if (radius <= 0) return;
+/** A telegraph of `shape` was laid: kept until `until`. */
+export function noteMark(town: object, shape: MarkShape, until: number): void {
+  if (shape.kind === 'round' && shape.radius <= 0) return;
   const list = marks.get(town) ?? [];
-  list.push({ at: { ...at }, radius, until });
+  list.push({ shape, until });
   marks.set(town, list);
 }
 /** The marks still filling at `now`, the struck ones let go. */
@@ -34,21 +114,21 @@ export function liveMarks(town: object, now: number): readonly DangerMark[] {
 }
 interface MarkTown {
   time: number;
-  grid: { nearestWalkable(at: Point): Point };
+  grid: { nearestWalkable(at: Point): Point; walkable(at: Point): boolean };
   walkTo(p: Person, to: Point): boolean;
 }
 /** Where each tree child stepping out of a mark is going, and the mark it leaves. */
 const outOf = new WeakMap<Person, { mark: DangerMark; goal: Point }>();
 /**
- * One tick of a tree child under a filling mark: it breaks off what it was about and walks straight out of the mark,
- * away from its middle (by its id where it stands on the middle itself). True while it does, so the tick does
- * nothing else with it. A swing plays to its end first. Once the mark has struck it is let be, and its own state
- * takes it back (a placed unit to its place).
+ * One tick of a tree child under a filling mark: it breaks off what it was about and walks the nearest way out of the
+ * mark that lies in no other live mark (by its id where it stands on the middle itself). True while it does, so the
+ * tick does nothing else with it. A swing plays to its end first. Once the mark has struck it is let be, and its own
+ * state takes it back (a placed unit to its place).
  */
 export function stepOutOfMark(town: MarkTown, p: Person): boolean {
   if (!markRules.step || p.inside || p.health <= 0 || p.downedAt >= 0) return false;
   const live = liveMarks(town, town.time),
-    mark = live.find((m) => distance(m.at, p.position) <= m.radius + 0.1);
+    mark = live.find((m) => insideShape(m.shape, p.position, 0.1));
   if (!mark) {
     outOf.delete(p);
     return false;
@@ -56,12 +136,9 @@ export function stepOutOfMark(town: MarkTown, p: Person): boolean {
   if (swinging(p, town.time)) return true;
   const kept = outOf.get(p);
   if (kept?.mark === mark && p.moving()) return true;
-  const gap = distance(mark.at, p.position),
-    angle = gap > 0.05 ? Math.atan2(p.position.y - mark.at.y, p.position.x - mark.at.x) : (p.id * 2.39996) % (Math.PI * 2),
-    reach = mark.radius + markRules.clear,
-    want = point(mark.at.x + Math.cos(angle) * reach, mark.at.y + Math.sin(angle) * reach),
-    // Out of every live mark, not into the next one of a line.
-    goal = town.grid.nearestWalkable(live.reduce((at, m) => (distance(m.at, at) < m.radius + 0.1 && m !== mark ? point(at.x + (at.x - m.at.x), at.y + (at.y - m.at.y)) : at), want));
+  const ways = waysOut(mark.shape, p.position, markRules.clear, p.id),
+    free = ways.find((w) => town.grid.walkable(w) && !live.some((m) => insideShape(m.shape, w, 0.05))),
+    goal = town.grid.nearestWalkable(free ?? ways[0]);
   p.foe = -1;
   p.ordered = p.aggressive = false;
   if (!town.walkTo(p, goal)) return false;

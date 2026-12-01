@@ -1,4 +1,5 @@
 import type { Point } from './geometry';
+import type { MarkShape } from './danger-marks';
 
 /** Tunable combat numbers shared by the engine, the renderer and the HUD. */
 export const combatRules = {
@@ -50,6 +51,8 @@ export interface CombatEvent {
   /** Seconds the cue lasts in the world. */
   duration: number;
   text: string;
+  /** A boss pattern's mark (`boss-patterns.ts`): its shape on the ground, for a telegraph and the strike it lays. */
+  mark?: MarkShape;
 }
 export enum MonsterRank {
   Grunt,

@@ -228,6 +228,74 @@ export const recipes = {
     sizeCurve: 'blink', tones: ['glass', 'fire', 'ash'], steps: [0, 0.35, 0.8], stagger: 0.04, layer: 2, held: 3,
     tier: Standing, priority: Priority.Moment, cap: 120, fade: 'none', skipWithReducedMotion: true,
   },
+  // ---- The bosses' own patterns (`boss-pattern-fx.ts`, `boss-held.ts`): breaths, shards, falling fire, debris ----
+  /** A breath rolling out over its cone in low flat swells, frost or fire by the caller's tones; it thins away. */
+  'boss-breath': {
+    shape: 'puff', count: 18, lean: 8, life: [0.5, 0.7], motion: 'ease', travel: 'out', speed: [70, 120], spread: 0.5,
+    squash: 1, gravity: 30, align: 'upright', size: [7, 12], uneven: true, sizeCurve: 'swell', start: 0.45, end: 1.5,
+    tones: ['rime@225'], toneB: 'snow@235', stagger: 0.018, layer: 1, held: 3, tier: Standing, priority: Priority.Moment,
+    cap: 96, pales: true, fade: 'alpha',
+  },
+  /** Flecks the breath leaves on the ground where it rolled: rime or char, lying a moment. */
+  'boss-breath-fleck': {
+    shape: 'facet', count: 8, lean: 4, life: [0.9, 1.3], motion: 'ease', travel: 'out', speed: [40, 110], spread: 0.5,
+    squash: 1, align: 'spin', angle: [0, 3.1], size: [1.2, 1.9], least: 2.4, sizeCurve: 'steady', tones: ['rime'],
+    toneB: 'rime.shade', settle: 'mark', stagger: 0.015, layer: 0, held: 3, tier: Ground, priority: Priority.Moment, cap: 96,
+    pales: true, fade: 'shrink',
+  },
+  /** An ice shard thrown along its line: one long facet flying flat and fast, breaking where it ends. */
+  'boss-shard': {
+    shape: 'shard', count: 1, lean: 1, life: 0.24, motion: 'ease', travel: 'linear', speed: 0, spread: 0, squash: 1,
+    align: 'velocity', size: [3.2, 3.8], least: 5, aspect: 0.45, sizeCurve: 'steady', tones: ['rime'], toneB: 'snow', layer: 2,
+    held: 2, tier: Standing, priority: Priority.Moment, cap: 24, pales: true, fade: 'none',
+    then: [{ recipe: 'boss-shard-break', at: 1, inherit: 'pose' }],
+  },
+  'boss-shard-break': {
+    shape: 'facet', count: 3, lean: 2, life: [0.3, 0.42], motion: 'ballistic', speed: [30, 55], spread: 2.4,
+    direction: -Math.PI / 2, gravity: 260, ground: 'land', spin: [-6, 6], align: 'spin', size: [1, 1.5], least: 2,
+    sizeCurve: 'steady', tones: ['rime'], toneB: 'rime.shade', layer: 1, held: 2, tier: Standing, priority: Priority.Moment,
+    cap: 60, pales: true, fade: 'shrink',
+  },
+  /** Surtr's fire rain is a meteor storm (the user, 2026-12-02: "make the effects showy like a meteor. Pillars of fire
+   * and so on."): a burning rock falling in at a slant with a thick flame tail, the tail breaking as it lands. */
+  'boss-meteor': {
+    shape: 'rock', count: 1, lean: 1, life: 0.6, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'spin',
+    spin: [-5, 5], size: 4.6, least: 10, sizeCurve: 'steady', tones: ['lava'], toneB: 'ash.shade', layer: 2, tier: Standing,
+    lofted: true, priority: Priority.Moment, cap: 16, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'meteorTail', spine: 'flight', tone: 'fire', light: 'lava', span: [1, 0] },
+    then: [{ recipe: 'boss-meteor-break', at: 1, inherit: 'flight' }],
+  },
+  'boss-meteor-break': {
+    shape: 'none', count: 1, life: 0.34, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1, sizeCurve: 'steady',
+    tones: ['fire.shade'], layer: 2, tier: Standing, priority: Priority.Moment, cap: 16, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'meteorBreak', spine: 'landed', tone: 'fire', light: 'lava', span: [0.4, 0.02] },
+  },
+  /** The meteor's shadow on its mark, growing and darkening as it nears. */
+  'boss-meteor-shadow': {
+    shape: 'dot', count: 1, lean: 1, life: 1, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 9, aspect: 0.45,
+    sizeCurve: 'swell', start: 0.15, end: 1, tones: ['void@40', 'void@80', 'void@120'], steps: [0, 0.5, 0.85], still: true,
+    held: 3, layer: 1, tier: Ground, priority: Priority.Moment, cap: 24, fade: 'none',
+  },
+  /** A short pillar of fire rising off the spot: tall tongues, dark fire under lit, stacked up and guttering down. */
+  'fire-pillar': {
+    shape: 'tongue', count: 5, lean: 3, life: [0.42, 0.62], motion: 'ease', travel: 'out', speed: [26, 62], spread: 0.18,
+    direction: -Math.PI / 2, scatter: [4, 1.5], sway: [1.5, 10], align: 'upright', size: [10, 15], aspect: 1.7, least: 10,
+    sizeCurve: 'pop', end: 0.25, uneven: true, tones: ['fire.shade', 'fire', 'lava'], toneB: 'glass', stagger: 0.035,
+    layer: 1, held: 2, tier: Standing, priority: Priority.Moment, cap: 90, pales: true, fade: 'shrink', skipWithReducedMotion: true,
+  },
+  /** Molten chunks flung off an impact: they hop where they land and lie as char a moment. */
+  'molten-chunk': {
+    shape: 'facet', count: 5, lean: 2, life: [0.8, 1.1], motion: 'ballistic', speed: [80, 140], spread: 1.6,
+    direction: -Math.PI / 2, gravity: 360, drag: 0.5, ground: 'bounce', settle: 'mark', spin: [-7, 7], angle: [0, 3.1],
+    align: 'spin', size: [1.6, 2.4], least: 3, sizeCurve: 'steady', tones: ['lava', 'fire'], toneB: 'ash.shade', layer: 1,
+    held: 2, tier: Standing, priority: Priority.Moment, cap: 90, pales: true, fade: 'shrink', stagger: 0.01, skipWithReducedMotion: true,
+  },
+  /** Leaves torn off a tree a giant swings, breaks or throws. */
+  'boss-leaf': {
+    shape: 'fallenLeaf', count: 5, lean: 3, life: [0.9, 1.3], motion: 'flutter', speed: [18, 42], spread: 0,
+    scatter: [14, 8], align: 'spin', size: [0.8, 1.2], sizeCurve: 'blink', tones: ['pine'], toneB: 'pine.shade', layer: 1,
+    held: 3, tier: Standing, priority: Priority.Moment, cap: 60, fade: 'none',
+  },
   /** Chill on the struck: a fleck of rime clinging to the body a moment and dropping off. */
   'chill-fleck': {
     shape: 'facet', count: 1, life: [0.45, 0.6], motion: 'ease', travel: 'out', speed: [2, 4], spread: 0.8,

@@ -265,12 +265,26 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         }
         break;
       case CombatCue.Telegraph:
+        // A boss pattern's several marks laid at once are one wind-up (`boss-patterns.ts`).
+        if (e.text.startsWith('boss:') && patternHeard.get(app.town)?.telegraph === e.at) break;
+        if (e.text.startsWith('boss:') || e.creature >= 0) heardPattern(app.town).telegraph = e.at;
         sound(app, Cue.Swing, e.position, 1, 0.55);
         break;
-      // A boss's slam, or one of Surtr's marks, lands.
-      case CombatCue.Slam:
-        sound(app, Cue.BossSlam, e.position, combatSoundRules.slamLevel, 1, 0, fiery(app, e.creature) ? 1 : 0);
+      // A boss's slam, or one of its patterns' strikes, lands: a pattern's strikes landing together are heard once.
+      case CombatCue.Slam: {
+        const fire = fiery(app, e.creature) ? 1 : 0;
+        if (!e.text.startsWith('boss:')) {
+          sound(app, Cue.BossSlam, e.position, combatSoundRules.slamLevel, 1, 0, fire);
+          break;
+        }
+        const heard = heardPattern(app.town), key = `${e.text}@${e.at}`;
+        if (heard.slam === key) break;
+        heard.slam = key;
+        const [cue, gain, pitch] = patternCue[e.text.slice(5)] ?? [Cue.BossSlam, 1, 1];
+        if (cue === Cue.BossSlam) sound(app, cue, e.position, combatSoundRules.slamLevel * gain, pitch, 0, fire);
+        else sound(app, cue, e.position, gain, pitch);
         break;
+      }
       // A level gained says nothing aloud: its notice and the growth cue tell it.
       case CombatCue.Kill:
         monsterDeath(app, e);
@@ -282,6 +296,22 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
   }
   skillSounds(app);
 }
+/** What of a boss's pattern was last heard, so marks and strikes laid together sound once. */
+const patternHeard = new WeakMap<object, { telegraph: number; slam: string }>();
+const heardPattern = (town: object) => {
+  let heard = patternHeard.get(town);
+  if (!heard) patternHeard.set(town, (heard = { telegraph: -1, slam: '' }));
+  return heard;
+};
+/** The sound of each pattern's strike, from the bosses' own (`boss-patterns.ts`): the heavy blows slam, what is thrown
+ * or falls crushes, the shards whistle, a breath splashes. */
+const patternCue: Record<string, [Cue, number, number]> = {
+  hammer: [Cue.BossSlam, 1, 0.75], shockwave: [Cue.BossSlam, 0.8, 1], charge: [Cue.BossSlam, 1, 0.95], axe: [Cue.BossSlam, 0.9, 0.9],
+  sweep: [Cue.BossSlam, 1, 0.8], eruption: [Cue.BossSlam, 1, 0.6], treeswing: [Cue.Crush, 1, 0.8], treebreak: [Cue.Crush, 1, 0.7],
+  treethrow: [Cue.Crush, 1, 0.75], pull: [Cue.Crush, 0.8, 0.7], throw: [Cue.Crush, 1, 0.7], boulder: [Cue.Crush, 1, 0.65],
+  rain: [Cue.Crush, 0.7, 0.9], pillars: [Cue.BossSlam, 0.9, 1.1], graves: [Cue.Crush, 0.8, 0.6], shards: [Cue.Arrow, 0.9, 1.2], breath: [Cue.Splash, 1, 0.6],
+  firebreath: [Cue.Splash, 1, 0.5],
+};
 /** Odin's automatic skills (`odin-skills.ts`), each heard once a cast with a sound the game already has. */
 const heardCast = new WeakMap<object, number>();
 const skillCue: Record<SkillCast['skill'], [Cue, number, number]> = {

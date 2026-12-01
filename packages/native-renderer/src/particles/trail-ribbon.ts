@@ -411,6 +411,10 @@ export const trailRecipes = {
   gungnirWake: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.8, head: 0.09, tailPower: 1.55 }, stations: 6, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A staff's bolt: a comet tail of the last third of its flight that breaks into motes behind it. */
   boltComet: { reach: 4, peak: 4, breakAt: 99, life: 99, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.45, offset: 1.6, length: 0.6 }, keep: 0.32 },
+  /** A meteor's thick flame tail of the way it fell (`boss-meteor`), dark fire under a lit companion. */
+  meteorTail: { reach: 3, peak: 3, breakAt: 99, life: 99, held: 2, taper: { width: 12, tail: 0.85, head: 0.2, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.5, offset: 2, length: 0.65 }, keep: 0.4 },
+  /** What is left of the tail as the meteor lands: it breaks into pieces that thin and drift up. */
+  meteorBreak: { reach: 0, peak: 0, breakAt: 0, life: 20, held: 2, taper: { width: 12, tail: 0.85, head: 0.2, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.22, thinning: 0.7, drift: 0.9, companion: { width: 0.5, offset: 2, length: 0.65 } },
   /** A sword's crescent: a sickle over 120° of the swing, reach first, held at the peak, breaks in 2. */
   swordArc: { reach: 3, peak: 4, breakAt: 8, life: 16, held: 2, taper: { width: 3.4, tail: 0.7, head: 0.25, tailPower: 1.4, bias: 0.5 }, stations: 11, thinStart: 0.3, pieces: 2, gaps: 0.12, thinning: 0.7, drift: 0.8, companion: { width: 0.35, offset: 2.2, length: 0.7 } },
   /** An axe's: shorter and heavier, a hooked head, breaks into 2 wedges. */

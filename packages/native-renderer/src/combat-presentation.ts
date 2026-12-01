@@ -6,6 +6,7 @@ import { combatLayers } from './combat-paint';
 import { updateCombatText } from './combat-text';
 import { updateGroundTelegraphs } from './ground-telegraphs';
 import { showAfflictions } from './boss-strikes';
+import { updateBossHeld } from './boss-held';
 import { updateOdinSkillFx } from './odin-skill-fx';
 import { updateKindSkillFx } from './kind-skill-fx';
 import { updateShotsInFlight } from './shots-in-flight';
@@ -22,6 +23,7 @@ export function updateCombatPresentation(
   combatLayers(s);
   updateGroundTelegraphs(s, town);
   showAfflictions(s, town);
+  updateBossHeld(s, town);
   updateUnitBars(s, town, selected);
   updateShotsInFlight(s, town);
   updateCombatEffects(s, town);

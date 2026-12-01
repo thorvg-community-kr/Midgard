@@ -1,5 +1,6 @@
 import { odinPace, steadyOdinSpeed } from './odin-pace';
 import { chilledPace } from './campaign-steps';
+import { frozenPace } from './boss-patterns';
 import { walkSpeed } from './walk-paths';
 import { followerHurry } from './odin-band-state';
 import { steerFollower, stopSteering } from './follower-steering';
@@ -134,7 +135,8 @@ export function walkingSpeed(this: ResidentTown, p: Person): number {
   // Odin feels the ground only a little, and his pace changes gradually.
   if (isOdin(p)) speed = f(steadyOdinSpeed(this.odinGait, this.time, f(walkSpeed.open * odinPace * (p.boost?.pace ?? 1)), speed));
   // A frost blow of the campaign chills for a moment (`campaign-steps.ts`).
-  return f(speed * chilledPace(this, p));
+  // The frost breath all but freezes the struck for a moment (`boss-patterns.ts`).
+  return f(speed * chilledPace(this, p) * frozenPace(this, p));
 }
 export function walk(this: ResidentTown, p: Person, dt: number): void {
   const speed = this.walkingSpeed(p),

@@ -1,28 +1,24 @@
 // Bosses, an experiment behind the switch `bosses` (`experiments.ts`). The user, 2026-12-01: "Bosses appearing now and
 // then (every 5 minutes?)". From minute 5, every 5 minutes, one boss walks in by the way in and goes for Odin, each
 // stronger than the last, by turns of two figures that already exist: the Fragment of Ymir (the guardian, its
-// rise-and-slam) and the Rime giant (the wide giant at full size). It has a pattern the player answers by moving: a
-// slam, a danger mark under its target that fills and then throws back and hurts everyone of Odin's inside it, and the
-// Rime giant also calls a swarm out of the ground round itself at two thirds and one third of its health. Felled, it
+// rise-and-slam) and the Rime giant (the wide giant at full size). Each has patterns of its own the player answers by
+// moving (`boss-patterns.ts`: marks that fill and then strike what is inside them), and the Rime giant also calls a
+// swarm out of the ground round itself at two thirds and one third of its health. Felled, it
 // gives Odin a level and makes every card of his next offer that can be taken again rare (`bossBoon`).
 // A boss is a raider of the Guardian rank, its number kept in its saved level (`bossLevel` + its number), so it is
 // still a boss after a load; its timers are transient.
 import { CombatCue, MonsterRank } from './combat-events';
-import { pushAway } from './combat-shove';
-import { StrikeKind } from './strike-kind';
 import { experiment } from './experiments';
-import { belongsToFaction } from './faction';
-import { distance, point, rotated, add, type Point } from './geometry';
+import { point, rotated, add } from './geometry';
 import { boundForOdin, huntOdin, planRaiderApproach } from './monster-navigation';
 import { rankMonster } from './monster-ranks';
 import { f32 as f, hash01 } from './numeric';
-import { odinOf } from './odin-identity';
-import { bounded, inPlay } from './play-area';
 import { Monster, type Person } from './person';
 import { gameMinutes, hardnessNow, raidRoom, siegeRaids } from './raid-progression';
 import { sendRanks, type CombatTown } from './town-monsters';
 import type { TownState } from './town-state';
-import { FoeBody, foeLook, isSurtr, stepBossHealth, stepBossWords, stepsOn, strikeWithFamily, surtrLine } from './campaign-steps';
+import { isSurtr, stepBossHealth, stepBossWords, stepsOn, surtrLine } from './campaign-steps';
+import { stepPatterns } from './boss-patterns';
 
 export const bossRules = {
   /** The first boss sets out at minute `from`, then one every `every` minutes. */
@@ -107,53 +103,21 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
 }
 
 interface BossState {
-  /** When it may next begin a slam. */
-  slamAt: number;
-  /** Where the slam it winds up will land. */
-  center: Point | null;
   /** How many of its calls it has made. */
   called: number;
 }
 const states = new WeakMap<Monster, BossState>();
-function stateOf(town: TownState, beast: Monster): BossState {
+function stateOf(beast: Monster): BossState {
   let state = states.get(beast);
   if (!state) {
     // After a load it has made the calls its wounds have passed already.
     const share = beast.health / Math.max(1e-6, beast.vigor);
-    states.set(beast, (state = { slamAt: town.time + bossRules.first, center: null, called: bossRules.calls.filter((at) => share <= at).length }));
+    states.set(beast, (state = { called: bossRules.calls.filter((at) => share <= at).length }));
   }
   return state;
 }
 interface BossTown extends CombatTown {
   strikeDown(p: Person, cause: string, notice?: string): void;
-}
-const hittable = (p: Person): boolean => !p.inside && p.health > 0 && p.downedAt < 0 && belongsToFaction(p);
-/** Whom it means to slam: Odin, while he is within its reach. The slam is his to answer by moving; the tree children
- * caught beside him are hurt, but it never singles them out (they cannot step aside). */
-function slamTarget(town: TownState, beast: Monster): Person | null {
-  const odin = odinOf(town);
-  // Only from the living shore itself, where it stands in the open and is seen winding up, not from a pass's rocks.
-  if (bounded(town) && !inPlay(town.world, beast.position)) return null;
-  return odin && hittable(odin) && distance(odin.position, beast.position) <= bossRules.slamReach ? odin : null;
-}
-/** The slam lands at `center`: everyone of Odin's inside is hurt and thrown back. */
-function land(town: BossTown, beast: Monster, center: Point): void {
-  const number = bossNumber(beast), odinShare = Math.min(bossRules.odinMost, bossRules.odinShare + bossRules.odinGrow * number);
-  for (const p of town.folk) {
-    if (!hittable(p) || distance(p.position, center) > bossRules.slamRadius) continue;
-    const odin = p === odinOf(town), share = odin ? odinShare : bossRules.childShare / Math.max(1, p.vitalityMultiplier());
-    town.engage(p);
-    p.health = f(p.health - share);
-    // The campaign's bosses: a frost slam chills, a fire slam burns (`campaign-steps.ts`).
-    strikeWithFamily(town, beast, p, share);
-    town.blows.push({
-      serial: town.nextBlow++, from: { ...beast.position }, to: { ...p.position }, damage: Math.max(1, Math.round(share * 100)),
-      onPerson: true, ranged: false, at: town.time, person: p.id, strike: StrikeKind.Single, primary: true,
-    });
-    if (p.health <= 0) town.strikeDown(p, 'Killed by the guardian', p.name + ' was killed by the guardian');
-    else pushAway(town, p, center, bossRules.throw);
-  }
-  town.emit(CombatCue.Slam, center, { creature: beast.id, radius: bossRules.slamRadius });
 }
 /** The Rime giant's call: a swarm climbs out of the ground round it and goes for Odin. */
 function call(town: BossTown, beast: Monster): void {
@@ -180,39 +144,23 @@ function call(town: BossTown, beast: Monster): void {
   town.emit(CombatCue.Slam, beast.position, { creature: -1, radius: 1.4 });
 }
 /**
- * One tick of a boss's own pattern, before it walks or bites. True while the pattern holds it rooted (winding up a
- * slam), so the tick goes on to the next creature.
+ * One tick of a boss's own patterns (`boss-patterns.ts`), before it walks or bites. True while a pattern holds it rooted
+ * (winding up or charging), so the tick goes on to the next creature.
  */
 export function bossStep(town: BossTown, beast: Monster): boolean {
   if (!experiment('bosses')) return false;
-  const state = stateOf(town, beast);
+  const state = stateOf(beast);
   // After a load it is a raider like any other until it is told to hunt Odin again.
   if (!boundForOdin(beast)) huntOdin(town, [beast]);
   const share = beast.health / Math.max(1e-6, beast.vigor);
-  // The skeleton king of the campaign calls the dead out of the ground as the Rime giant does.
-  const calls = isRimeGiant(beast) || (stepsOn() && foeLook(town, beast).body === FoeBody.King);
-  if (calls && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
+  // The Rime giant calls a swarm at its wounds; the skeleton king raises his dead as a pattern of his own.
+  if (isRimeGiant(beast) && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
     ++state.called;
     call(town, beast);
   }
-  // Surtr's own pattern beside the slam: a line of fire along the ground (`campaign-steps.ts`).
+  // Surtr's line of fire keeps its own clock beside his patterns (`campaign-steps.ts`).
   if (isSurtr(beast)) surtrLine(town, beast);
-  if (beast.windupUntil >= 0) {
-    if (town.time < beast.windupUntil) return true;
-    land(town, beast, state.center ?? beast.position);
-    beast.windupUntil = -1;
-    state.center = null;
-    state.slamAt = town.time + bossRules.pause;
-    return true;
-  }
-  if (town.time < state.slamAt) return false;
-  const target = slamTarget(town, beast);
-  if (!target) return false;
-  state.center = { ...target.position };
-  beast.path = [];
-  beast.windupUntil = town.time + bossRules.windup;
-  town.emit(CombatCue.Telegraph, state.center, { creature: beast.id, radius: bossRules.slamRadius, duration: bossRules.windup });
-  return true;
+  return stepPatterns(town, beast);
 }
 
 /** A boss felled makes every card of the next offer that can be taken again rare: one `boss-boon` in `town.told`,

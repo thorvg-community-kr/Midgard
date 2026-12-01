@@ -12,6 +12,9 @@ import { showFall, showStrike } from './boss-strikes';
 import { bossAfield } from '../../engine/src/boss-raids';
 import { familyOf, type Family } from '../../engine/src/campaign-steps';
 import type { WorldRendererState } from './world-renderer-state';
+import type { MarkShape } from '../../engine/src/danger-marks';
+import { anchorOf, appendShapeCracks, appendShapeOutline } from './boss-mark-shapes';
+import { showPatternStrike } from './boss-pattern-fx';
 
 export enum MarkKind {
   /** A monster's telegraphed blow: the one reserved danger colour. */
@@ -31,6 +34,12 @@ export interface Mark {
   node: SceneNode;
   fill: ShapeNode;
   cracks: ShapeNode;
+  /** A boss pattern's mark that is not a round (`boss-patterns.ts`): its fill and cracks are drawn again as they grow. */
+  shape?: MarkShape;
+  tag?: number;
+  seed?: number;
+  /** The drawing it was last built for. */
+  built?: number;
 }
 interface MarkState {
   town: Town;
@@ -40,7 +49,7 @@ interface MarkState {
   /** The boss afield and its family, so its fall can break the ground in its own look once it is gone. */
   boss: { id: number; family: Family } | null;
 }
-const maxMarks = 12;
+const maxMarks = 24;
 const states = new WeakMap<WorldRendererState, MarkState>();
 /** The look of a danger mark: no ring and no stroke (the user, 2026-12-01: "Is a stroke outline really needed on an
  * effect?"). A stain on the ground in the danger colour's shade, its edge the true reach of the blow and softened by a
@@ -103,6 +112,8 @@ function appendCracks(shape: ShapeNode, rx: number, ry: number, seed: number, co
   }
   return shape;
 }
+/** A mark that holds no danger (a grave about to open, a tree about to be pulled up) is a stain of the earth. */
+const earthy = (event: CombatEvent) => event.text === 'boss:graves' || event.text === 'boss:pull';
 /** The danger colour a step paler at night (as the combat look's particles), so the mark still reads in the dark. */
 function danger(town: Town, which: 'lit' | 'shade'): Rgb {
   const base = which === 'lit' ? lit('lava') : shade('lava'),
@@ -111,10 +122,11 @@ function danger(town: Town, which: 'lit' | 'shade'): Rgb {
   return [base[0] + (pale[0] - base[0]) * k, base[1] + (pale[1] - base[1]) * k, base[2] + (pale[2] - base[2]) * k];
 }
 function mark(town: Town, kind: MarkKind, event: CombatEvent, duration: number): Mark {
+  if (event.mark && event.mark.kind !== 'round') return shapedMark(town, kind, event, event.mark, duration);
   const { rx, ry } = groundRadii(event.radius),
     seed = Number(event.serial % 100000n),
-    deep = danger(town, 'shade'),
-    bright = danger(town, 'lit'),
+    deep = earthy(event) ? shade('soil') : danger(town, 'shade'),
+    bright = earthy(event) ? lit('bone') : danger(town, 'lit'),
     node = new SceneNode(),
     reach = 1 + markRules.featherReach,
     // The feather leans down-right, away from the light on the screen's left, as the shade of every form does.
@@ -133,7 +145,20 @@ function mark(town: Town, kind: MarkKind, event: CombatEvent, duration: number):
     node,
     fill,
     cracks,
+    tag: event.mark?.tag,
   };
+}
+/** A cone, wedge, sweep or line of a boss's pattern: the same stain, anchored where its fill grows out from. */
+function shapedMark(town: Town, kind: MarkKind, event: CombatEvent, shape: MarkShape, duration: number): Mark {
+  const seed = Number(event.serial % 100000n),
+    deep = danger(town, 'shade'),
+    node = new SceneNode(),
+    feather = appendShapeOutline(new ShapeNode(), shape, 0.16, 1, markRules.wobble * 1.6, seed + 3).fill(...deep, markRules.feather),
+    stain = appendShapeOutline(new ShapeNode(), shape, 0, 1, markRules.wobble, seed).fill(...deep, markRules.stain),
+    fill = new ShapeNode().fill(...danger(town, 'lit'), markRules.fill),
+    cracks = new ShapeNode().fill(...tone.ink, markRules.cracks);
+  node.add(feather).add(stain).add(fill).add(cracks);
+  return { kind, at: event.at, duration, center: { ...anchorOf(shape) }, radius: event.radius, creature: event.creature, node, fill, cracks, shape, tag: shape.tag, seed };
 }
 /** Consumes telegraph and slam cues and poses the marks on the ground layer. */
 export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void {
@@ -185,17 +210,20 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
       if (now - event.at < 0.4 && onView(s, event.position, 256)) showFall(s, town, event, state.boss.family, Number(event.serial % 100000n));
       state.boss = null;
     } else if (event.cue === CombatCue.Slam) {
-      const found = state.marks.find(
-        (m) =>
-          m.kind === MarkKind.Danger &&
-          ((event.creature >= 0 && m.creature === event.creature) || distance(m.center, event.position) < 1),
-      );
+      const tag = event.mark?.tag,
+        found = state.marks.find(
+          (m) =>
+            m.kind === MarkKind.Danger &&
+            (tag !== undefined ? m.tag === tag : (event.creature >= 0 && m.creature === event.creature) || distance(m.center, event.position) < 1),
+        );
       if (found) {
         layer.remove(found.node);
         state.marks = state.marks.filter((m) => m !== found);
       }
-      if (now - event.at < 0.4 && onView(s, event.position, 256))
-        showStrike(s, town, event, event.radius || found?.radius || 2, Number(event.serial % 100000n));
+      if (now - event.at < 0.4 && onView(s, event.position, 256)) {
+        if (event.text.startsWith('boss:')) showPatternStrike(s, town, event, Number(event.serial % 100000n));
+        else showStrike(s, town, event, event.radius || found?.radius || 2, Number(event.serial % 100000n));
+      }
     }
     while (state.marks.length > maxMarks) layer.remove(state.marks.shift()!.node);
   }
@@ -218,6 +246,17 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
       q = unit((held / m.duration - markRules.cracksFrom) / (1 - markRules.cracksFrom));
     m.node.transform([size, 0, at.x, 0, size, at.y, 0, 0, 1]);
     m.node.opacity(s.currentVisibility.sample(m.center) >= 119 ? 255 : 128);
+    if (m.shape) {
+      // Drawn again only when a drawing of thirty a second has passed: its fill reaches out from the anchor.
+      const drawing = Math.round(held * 30);
+      if (m.built !== drawing) {
+        m.built = drawing;
+        appendShapeOutline(m.fill.reset(), m.shape, 0, p, markRules.wobble, m.seed ?? 0);
+        appendShapeCracks(m.cracks.reset(), m.shape, q, m.seed ?? 0);
+      }
+      m.cracks.opacity(q > 0 ? 255 : 0);
+      return true;
+    }
     m.fill.transform([p, 0, 0, 0, p, 0, 0, 0, 1]);
     m.cracks.transform([q, 0, 0, 0, q, 0, 0, 0, 1]);
     m.cracks.opacity(q > 0 ? 255 : 0);
