@@ -8,7 +8,7 @@ export const thoughtPhrases: Phrases = {
   'Rime dead': '서리 망자',
   'Rime flitter': '서리 날개',
   'Rime creeper': '서리 졸개',
-  'Champion of the thought': '생각의 우두머리',
+  'Champion of the thought': '사념의 우두머리',
   'Nest': '둥지',
   'Rime spitter': '서리 사수',
   // The seat's fall.
