@@ -3,7 +3,8 @@ import { Align, EventType, Rect, tag, tone, type Color, type Context, type Theme
 import { f32 } from '../../../../packages/engine/src/numeric';
 
 /** How long a notice shows, how many show at once, and how soon the oldest gives way to one waiting. */
-export const noticeRules = { seconds: 8, shown: 3, yieldAfter: 2.5 };
+// One strip at a time (the user, 2026-12-02: "make only one log appear at the foot"); the older wait in the Log.
+export const noticeRules = { seconds: 8, shown: 1, yieldAfter: 2.5 };
 /** What a notice is about: it picks the mark and the ink, so trouble is told from good news at a glance. */
 export type NoticeKind = 'info' | 'good' | 'danger';
 export interface Notice {

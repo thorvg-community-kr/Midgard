@@ -50,13 +50,22 @@ export function connectRoad(this: RoadConstructionTown, road: Road): boolean {
       }
     }
   }
-  return Number.isFinite(best);
+  if (Number.isFinite(best)) return true;
+  // A road need not join anything (the user, 2026-12-02: "road building -> it does not have to be connected"): one
+  // that touches no building or road is laid from its first end.
+  road.constructionStart = 0;
+  road.parent = -1;
+  road.village = this.settlementAt(road.line[0]);
+  return true;
 }
 export function roadReady(this: RoadConstructionTown, id: number): boolean {
   let road = this.network.road(id);
   for (let depth = 0; road && depth <= this.network.list.length; ++depth) {
     if (road.built >= 1) return true;
-    if (road.parent < 0) return !!atBuilding(this, road, road.along(road.constructionStart))?.built();
+    if (road.parent < 0) {
+      const at = atBuilding(this, road, road.along(road.constructionStart));
+      return at ? at.built() : true;
+    }
     const parent = this.network.road(road.parent);
     if (!parent || parent.faction !== road.faction || parent.wear >= 1 || road.parentAt < parent.laidBegin() - 0.0001 ||
       road.parentAt > parent.laidEnd() + 0.0001 || distance(road.along(road.constructionStart), parent.along(road.parentAt)) > TownState.joinReach) return false;

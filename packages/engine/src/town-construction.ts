@@ -487,7 +487,6 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
     for (const p of line)
       connected = connected || this.network.distance(p, ignore).distance < TownState.roadHalfWidth;
   }
-  if (!connected) return refuse(check, 'Must connect to the settlement');
   if (bridged > 0) {
     check.cost.wood = Math.ceil(f32(bridged * 3));
     check.cost.stone = Math.ceil(bridged);
