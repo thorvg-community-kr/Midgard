@@ -1,11 +1,11 @@
 // Odin's marks lie on the ground under every figure, like the hover ring: his own gilt ring while he leads,
-// the standard and a broken rust rim where a posted line holds, and the reach within which he can stake a building.
+// the standard and a broken rust rim where a posted line holds.
 // A handful of fighters still get a ring each; a crowd gets none: eighty rings are noise.
 import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
 import { appendTaperArc, groundRadii, tone } from '../../../../packages/native-renderer/src/combat-paint';
 import { distance, project } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
-import { bandMembers, stakeReach } from '../../../../packages/engine/src/odin-band';
+import { bandMembers } from '../../../../packages/engine/src/odin-band';
 import { Tool } from '../../../../packages/engine/src/game-tools';
 import type { GameAppState } from './game-app-state';
 import type { GameCommandApp } from './game-commands';
@@ -21,7 +21,6 @@ import { unitTypeOf } from '../../../../packages/engine/src/unit-types';
 const ringsUpTo = 8;
 interface Marks {
   root: SceneNode;
-  reach: ShapeNode;
   /** Odin's own ring, wider than a fighter's and gilt: where he is in a crowd. */
   odin: ShapeNode;
   standard: SceneNode;
@@ -40,16 +39,10 @@ interface Marks {
 const retained = new WeakMap<SceneNode, Marks>();
 function build(): Marks {
   const root = new SceneNode(),
-    reach = new ShapeNode(),
     standard = new SceneNode(),
-    { rx, ry } = groundRadii(stakeReach),
     sand = tone.sand,
     ink = tone.ink,
     rust = tone.rust;
-  // The reach: eight brush strokes round the rim.
-  for (let i = 0; i < 8; i++)
-    appendTaperArc(reach, rx, ry, (i * Math.PI) / 4 + 0.08, ((i + 1) * Math.PI) / 4 - 0.08, 3, 0.3, 0.3, 0.5);
-  reach.fill(sand[0], sand[1], sand[2], 170);
   // The standard: a dark patch of ground, a pole and a cloth in two flat tones.
   const patch = new ShapeNode().appendCircle(0, 0, 26, 13).fill(ink[0], ink[1], ink[2], 60),
     rim = new ShapeNode(),
@@ -84,8 +77,8 @@ function build(): Marks {
   dragFrom.fill(sand[0], sand[1], sand[2], 235);
   appendTaperArc(dragTo, 12, 6, -Math.PI * 0.95, Math.PI * 0.85, 3, 0.25, 0.3, 0.5);
   dragTo.fill(gilt[0], gilt[1], gilt[2], 245);
-  root.add(reach).add(line).add(placed).add(standard).add(own).add(dragFrom).add(dragTo);
-  return { root, reach, odin: own, standard, line, lineReach: -1, members: [], placed, spots: [], placedKey: '', dragFrom, dragTo };
+  root.add(line).add(placed).add(standard).add(own).add(dragFrom).add(dragTo);
+  return { root, odin: own, standard, line, lineReach: -1, members: [], placed, spots: [], placedKey: '', dragFrom, dragTo };
 }
 function memberMark(mark: Marks['members'][number], posted: boolean): void {
   if (mark.posted === posted) return;
@@ -121,7 +114,6 @@ export function odinGroundMarks(app: GameAppState): void {
   if (!layer.children.includes(marks.root)) layer.add(marks.root);
   marks.root.opacity(255);
   const here = project(odin.position.x, odin.position.y);
-  marks.reach.translate(here.x, here.y).opacity(app.tool !== Tool.Select ? 255 : 0);
   // Shown while he leads a band: alone on the shore he needs no mark.
   marks.odin.translate(here.x, here.y).opacity(town.band.members.length && !odin.inside ? 255 : 0);
   const band = town.band,

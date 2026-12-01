@@ -28,13 +28,16 @@ export const browRules = {
   /** The left range: where it leaves the main ridge (`u`), how far it runs out to the left as it comes down, where
    * (`v`) it dies into the foothills by the lake; and either one range (`range`) or a lower line of hills in front of the
    * range (`hills`), the range standing `behind` tiles farther out. */
-  left: { from: -9, out: 0.12, bend: 0.006, dies: 10, range: 'range' as 'range' | 'hills', behind: 4 },
+  left: { from: -9, out: 0.12, bend: 0.006, dies: 14, range: 'range' as 'range' | 'hills', behind: 4 },
   /** The right spur and the coast below it: its line at the top, its slant, the headland and the bay. */
   right: { from: 8, slant: 0.1, headland: { at: 0, reach: 3.5, half: 4 }, bay: { at: 7, reach: 2, half: 3 } },
   /** Where the right spur ends in the sea, in `v`. */
   spurEnd: -12,
-  /** The foot of the play area toward the south, where the land runs on into worn foothills. */
-  bottom: 7,
+  /** The south coast: the play area runs down to the water's edge there (the user, 2026-12-01: "it seems one cannot
+   * move in the lower part... fix this part"). */
+  bottom: 13,
+  /** The sea along the south, from that coast out: how broad before the land beyond comes up again, in tiles. */
+  southSea: 7,
   /** The saddle and the notch, along the main ridge (`u`) about these places, and their half breadths. */
   saddle: { at: -4, half: 2.4 },
   notch: { at: -15, half: 1.6 },
@@ -105,7 +108,7 @@ export function browInside(brow: Brow, x: number, y: number): {
     u = at.u + r.warp * (w(9461, 0.045) + 0.4 * w(9463, 0.14)), v = at.v + r.warp * 0.75 * (w(9471, 0.045) + 0.4 * w(9473, 0.14)),
     // The rim of play lies at the foot of the ridges' steep inner faces, so no strip of ground lies between them.
     top = v - crestAt(brow, u) - r.foot * 0.45, left = u - leftAt(brow, v) - r.foot * 0.45,
-    right = rightAt(brow, v) - u + (v < r.spurEnd ? -r.foot * 0.45 : 0), bottom = bottomAt(brow, u) - v,
+    right = rightAt(brow, v) - u + (v < r.spurEnd ? -r.foot * 0.45 : 0), bottom = bottomAt(brow, u) + 0.6 - v,
     k = r.soft, sum = Math.exp(-top / k) + Math.exp(-left / k) + Math.exp(-right / k) + Math.exp(-bottom / k);
   return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v };
 }

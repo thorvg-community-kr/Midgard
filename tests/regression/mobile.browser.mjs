@@ -420,23 +420,6 @@ try {
           return !!g.touchPlacement && g.current.preview.valid && g.town.buildings().length === 0;
         }),
       );
-      await page.evaluate(() => {
-        const { game: g, odin } = window.mobile;
-        window.mobile.stood = { ...odin.position };
-        odin.position = g.town.grid.nearestWalkable({ x: odin.position.x + 11, y: odin.position.y });
-      });
-      await frames(4);
-      check(
-        'A site beyond the reach of Odin cannot be placed',
-        await page.evaluate(() => {
-          const g = window.mobile.game;
-          return !g.current.preview.valid && !g.context.controls.find((c) => c.id === 'placement-confirm').enabled;
-        }),
-      );
-      await page.evaluate(() => {
-        window.mobile.odin.position = window.mobile.stood;
-      });
-      await frames(4);
       check(
         'Placement controls are at least 44 pixels and stay inside the viewport',
         await page.evaluate(() => {
@@ -698,7 +681,6 @@ try {
       const line = await page.evaluate(async () => {
         const { point, add, rotated } = await import('/packages/engine/src/geometry.ts');
         const { sharpAnchor } = await import('/packages/engine/src/road-network.ts');
-        const { inStakeReach } = await import('/packages/engine/src/odin-band.ts');
         const { placementMapBounds } = await import('/apps/web/src/native/mobile-layout.ts');
         const { structureSpec } = await import('/packages/engine/src/building-catalog.ts');
         const g = window.mobile.game,
@@ -707,7 +689,7 @@ try {
           area = placementMapBounds(g.viewWidth, g.viewHeight);
         const free = (p) =>
           p.x > area.x + 8 && p.x < area.x + area.w - 8 && p.y > area.y + 8 && p.y < area.y + area.h - 8 && !g.context.controlAt(p.x, p.y);
-        // A road out of the tent whose first stake is within the reach of Odin and whose stroke is clear of the HUD.
+        // A road out of the tent whose stroke is clear of the HUD.
         // It begins just outside the tent's square of tiles, where a road's end meets the tent wall.
         for (const length of [4, 3, 2.2])
           for (let turn = 0; turn < 8; ++turn) {
@@ -717,7 +699,7 @@ try {
               a = add(tent.center, point(way.x * out, way.y * out)),
               b = add(tent.center, point(way.x * (out + length), way.y * (out + length))),
               screen = { a: g.toScreen(a), b: g.toScreen(b) };
-            if (inStakeReach(g.town, a) && free(screen.a) && free(screen.b) && g.town.canBuildRoad([sharpAnchor(a), sharpAnchor(b)]).ok)
+            if (free(screen.a) && free(screen.b) && g.town.canBuildRoad([sharpAnchor(a), sharpAnchor(b)]).ok)
               return screen;
           }
         throw Error('No road out of the tent can be drawn clear of the HUD');

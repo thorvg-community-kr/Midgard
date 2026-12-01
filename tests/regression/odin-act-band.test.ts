@@ -6,11 +6,9 @@ import {
   bandMembers,
   bandRules,
   dismissBand,
-  inStakeReach,
   postBand,
   rallyBand,
   setShare,
-  stakeReach,
 } from '../../packages/engine/src/odin-band';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { Activity, Calling, Monster, Race, Role, TreeWorkKind, type Person } from '../../packages/engine/src/person';
@@ -254,15 +252,6 @@ describe('the band', () => {
   });
 });
 
-describe('staking where Odin stands', () => {
-  it('measures a footprint by its nearest edge', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    expect(inStakeReach(town, point(odin.position.x + stakeReach - 0.5, odin.position.y))).toBe(true);
-    expect(inStakeReach(town, point(odin.position.x + stakeReach + 1, odin.position.y))).toBe(false);
-    expect(inStakeReach(town, point(odin.position.x + stakeReach + 1, odin.position.y), 4)).toBe(true);
-  });
-});
 
 describe('a save from before Odin', () => {
   it('gets its Odin at the camp on load, once, with its people as tree children', () => {

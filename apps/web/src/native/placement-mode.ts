@@ -2,7 +2,7 @@
 // battle starts, the horn sounds → it goes to placement. The player does not operate Odin; they can set how the units
 // will act (placement, hold)." So at dawn the player does not steer Odin: the movement keys pan the view, which is free
 // within the play area (and a middle drag or two fingers move it too), the left drag is the selection's box and a stake
-// needs no Odin near (`inStakeReach`). A tree is given life only while a press is held on it ("unit creation only
+// needs no Odin near, as everywhere. A tree is given life only while a press is held on it ("unit creation only
 // happens while the button is kept pushed"): Odin walks to it by himself, and a press kept down goes on to the nearest
 // next tree (`nearestLifeTree`). "Begin the day" ends it: the view eases back to Odin and he is the player's again.
 // Transient, never saved.

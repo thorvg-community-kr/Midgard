@@ -32,7 +32,6 @@ import type { AppEvent } from './application-contracts';
 import { cachedWorldHit, refreshHoveredTarget } from './world-targets';
 import { placementMapBounds } from './mobile-layout';
 import { closeOtherWindows } from './game-windows';
-import { inStakeReach } from '../../../../packages/engine/src/odin-band';
 import { draftRoad } from './road-stroke';
 import { planWall, stakeWall, tileCentre } from '../../../../packages/engine/src/wall-stroke';
 import { Footprint as TileFootprint } from '../../../../packages/engine/src/geometry';
@@ -101,7 +100,6 @@ export function roadDraft(this: GameInputApp): RoadPath {
   });
 }
 /** A building is staked where Odin stands; a road or a field begins there. */
-export const tooFarToStake = 'Too far from Odin.';
 export const shovelNeeded = 'Road work needs a resident with a shovel.';
 /** Residents with a shovel take a staked road by themselves. */
 function queueRoad(app: GameInputApp, id: number): void {
@@ -165,7 +163,7 @@ export function plan(this: GameInputApp): Plan {
         drawn = this.town.map().inside(this.cursor) ? planWall(this.town, points) : null;
       if (!drawn) return result;
       preview.tiles = drawn.tiles.map((tile) => new TileFootprint(tileCentre(tile), 0.5, 0).corners());
-      preview.valid = drawn.tiles.length > 0 && (!this.roadPress || inStakeReach(this.town, this.roadStroke[0]));
+      preview.valid = drawn.tiles.length > 0;
       result.problem = drawn.tiles.length ? '' : drawn.problem;
       result.cost = drawn.cost;
       return result;
@@ -208,10 +206,6 @@ export function plan(this: GameInputApp): Plan {
     preview.kind = PreviewKind.Footprint;
     preview.outline = new Footprint(spot.center, f(structureSpec(kind).size / 2), spot.angle).corners();
     take(check);
-    if (check.ok && !inStakeReach(this.town, spot.center, structureSpec(kind).size)) {
-      preview.valid = false;
-      result.problem = tooFarToStake;
-    }
   }
   return result;
 }
@@ -317,19 +311,11 @@ export function press(this: GameInputApp): void {
     case Tool.Select:
       return;
     case Tool.Road:
-      if (!inStakeReach(this.town, this.cursor)) {
-        this.status = tooFarToStake;
-        return;
-      }
       this.roadStroke = [{ ...this.cursor }];
       this.roadPress = { ...this.mouse };
       this.roadMoved = false;
       return;
     case Tool.Wall:
-      if (!inStakeReach(this.town, this.cursor)) {
-        this.status = tooFarToStake;
-        return;
-      }
       this.roadStroke = [{ ...this.cursor }];
       this.roadPress = { ...this.mouse };
       this.roadMoved = false;
@@ -358,11 +344,6 @@ export function press(this: GameInputApp): void {
   if (kind !== undefined) {
     if (!this.town.map().inside(this.cursor) || !buildingUnlock(this.town, kind).available) return;
     const { spot, check } = this.town.buildingSite(kind, this.cursor, this.freeAngle);
-    // The preview reports this plot's refusal for as long as the cursor stays there.
-    if (check.ok && !inStakeReach(this.town, spot.center, structureSpec(kind).size)) {
-      this.status = tooFarToStake;
-      return;
-    }
     if (!check.ok || !this.town.place(kind, spot.center, spot.angle)) return;
     this.queueWork(Activity.Building, this.town.buildings().at(-1)!.id);
     this.cueAt(Cue.Place, spot.center);

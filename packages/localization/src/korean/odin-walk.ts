@@ -26,7 +26,6 @@ export const odinWalkPhrases: Phrases = {
   '1  {0}': '1  {0}',
   '2  {0}': '2  {0}',
   'Walk  WASD or click': '이동  WASD 또는 클릭',
-  'Too far from Odin.': '오딘에게서 너무 멉니다.',
   '{0} follow': '{0}명이 따릅니다',
   '{0} hold here': '{0}명이 이곳을 지킵니다',
   '{0} go back to work': '{0}명이 일터로 돌아갑니다',

@@ -8,7 +8,7 @@
 // the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
 import { f32, hash01 } from './numeric';
 import {
-  browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, rightAt, setBrow, type Brow,
+  bottomAt, browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, rightAt, setBrow, type Brow,
 } from './brow-shape';
 import { Layer, Terrain, DungeonKind } from './world-types';
 import { fractalNoise, wildTrees, type WorldMap } from './world-map';
@@ -105,7 +105,13 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   const saddle = gap(u, brow.saddle, r.saddle.half) * main, notch = gap(u, brow.notch, r.notch.half) * main;
   const { country, core, up } = countryAt(brow, u, v);
   // The sea on the right below the spur's end: the coast where the right side runs, the headland and bay its own.
-  const sea = seaward ? smooth((u - rightLine - 0.4) / 1.2) : 0, shore = seaward ? smooth((u - rightLine + 1.6) / 1) * (1 - sea) : 0;
+  const eastSea = seaward ? smooth((u - rightLine - 0.4) / 1.2) : 0, eastShore = seaward ? smooth((u - rightLine + 1.6) / 1) * (1 - eastSea) : 0;
+  // The sea along the south: the land runs down to a beach and the water's edge below the settlement, the left range
+  // diving into it, and the land beyond comes up again only past the water.
+  const southLine = bottomAt(brow, u), westOf = smooth((u - leftAt(brow, v) + 2) / 2),
+    southSea = smooth((v - southLine - 0.4) / 1.2) * (1 - smooth((v - southLine - r.southSea) / 2)) * westOf,
+    sea = Math.max(eastSea, southSea),
+    shore = Math.max(eastShore, smooth((v - southLine + 1.6) / 1) * (1 - southSea) * westOf * (1 - smooth((v - southLine - 1) / 1)));
   // Land: the valley and the slopes over the old bay, the country beyond the saddle; never where the sea comes in.
   const fill = Math.max(smooth((place.inside + 3) / 2), main, leftSpur, rightSpur, country) * (1 - sea);
   if (fill > 0) {

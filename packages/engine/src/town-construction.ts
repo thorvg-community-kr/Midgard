@@ -1,3 +1,4 @@
+import { browOf } from './brow-shape';
 import { notNowNote, preparing } from './battle-state';
 import { finishedBuilding, finishedRoad } from './level-up';
 import { isOdin, odinOf } from './odin-identity';
@@ -225,9 +226,11 @@ export function groundProblem(this: ConstructionTown, plot: Point[] | Footprint)
     const tile = this.world.cell(p);
     if (!tile || !this.world.revealed(p)) return 'Unexplored land';
     if (!inBounds(this, p)) return beyondNote;
-    if (this.world.giant()?.covers(p)) return 'The World Tree';
+    // Within Ymir's brow the old anchorage lies under the valley's meadow (`brow-shaping.ts`): its tiles are ground.
+    const underMeadow = !!browOf(this.world) && !!this.world.giant()?.covers(p);
+    if (!underMeadow && this.world.giant()?.covers(p)) return 'The World Tree';
     if (inArea(this.realmArea, p)) return 'Another world';
-    const terrain = this.world.terrainAt(plot instanceof Footprint ? lerp(plot.center, p, terrainScale) : p);
+    const terrain = underMeadow ? tile.terrain : this.world.terrainAt(plot instanceof Footprint ? lerp(plot.center, p, terrainScale) : p);
     if (isWater(terrain)) return 'Water';
     if (terrain === Terrain.Mountain) return 'Mountains';
     if (terrain === Terrain.Ice) return 'Ice';
