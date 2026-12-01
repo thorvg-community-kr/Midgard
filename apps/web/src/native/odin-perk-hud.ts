@@ -20,6 +20,7 @@ import { project } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { toggledType, toggleType, unitType, unitTypeOf, type UnitType } from '../../../../packages/engine/src/unit-types';
 import { drawerRules } from './odin-drawer';
+import { kindSwitched } from './first-hints';
 import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { tooltip, wrapText } from './game-combat-hud';
@@ -60,6 +61,7 @@ export function pickTypeByKey(app: GameCommandApp, slot: number): boolean {
 function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: UnitType): void {
   if (chosenType(app.town) === id) return;
   toggleType(app.town, id);
+  kindSwitched(app.town);
   app.cues.push(new Sound(Cue.Click, 0.7));
 }
 /** The open kinds as white buttons with their names in a column beside the arc (`odin-arc.ts`), the chosen one trimmed

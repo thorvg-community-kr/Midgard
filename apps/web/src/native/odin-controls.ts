@@ -43,6 +43,7 @@ import { noteWindow, sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
 import { tooltip } from './game-combat-hud';
+import { firstHints } from './first-hints';
 import { siteNeedsTags } from './site-needs-tag';
 import { shownPosition } from './presented-motion';
 import { setBuildPage } from './game-hud';
@@ -869,4 +870,6 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
   stickMark(app);
   formationBar(app);
   odinMenu(app, w);
+  // What a new player must know, over the menu until done once (`first-hints.ts`).
+  firstHints(app);
 }

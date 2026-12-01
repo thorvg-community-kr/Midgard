@@ -30,6 +30,11 @@ export const odinWalkPhrases: Phrases = {
   '{0} hold here': '{0}명이 이곳을 지킵니다',
   '{0} go back to work': '{0}명이 일터로 돌아갑니다',
   Needs: '필요',
+  // The first hints over the menu at the foot (2026-12-02).
+  'Hold E on a tree to give it life': '나무에 E를 길게 눌러 생명을 주세요',
+  'Hold a finger on a tree to give it life': '나무를 손가락으로 길게 눌러 생명을 주세요',
+  'Choose another kind: 1–{0}': '다른 종류 고르기: 1–{0}',
+  'Tap another kind': '다른 종류를 누르세요',
   // The arc's white buttons, Odin's stats over it and the share's slider (2026-11-30).
   'Odin · Level {0}': '오딘 · 레벨 {0}',
   'How many follow (Z, X)': '따르는 수 (Z, X)',
