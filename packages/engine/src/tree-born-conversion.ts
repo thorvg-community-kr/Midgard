@@ -1,6 +1,6 @@
 // There is one kind of game: Odin and his tree children (the user, 2026-11-29: "Remove the resident system
 // completely. From now on we go with the small units system."). A town that still holds residents (an old save, a
-// map from the map editor) is turned into that game where it stands, deterministically and with nothing new saved.
+// map read from a file) is turned into that game where it stands, deterministically and with nothing new saved.
 import { backpackSize, addInventory, itemSpec } from './equipment';
 import { firstPeopleDeed, firstSproutDeed, odinOf } from './odin-identity';
 import { restoreBand } from './odin-band';

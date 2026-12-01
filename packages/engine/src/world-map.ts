@@ -424,7 +424,7 @@ export class WorldMap {
             found.push(i);
     } return found; }
     static generate(seed: number, width = 176, height = 176, spread = false): WorldMap {
-        // The title, a new game and the map editor each ask for the launch seed's world.
+        // The title and a new game each ask for the launch seed's world.
         if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height && lastGenerated.spread === spread)
             return copyNative(lastGenerated.map);
         const map = WorldMap.generateFresh(seed, width, height, spread);

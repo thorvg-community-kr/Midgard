@@ -8,41 +8,19 @@ import { Traffic } from '../../../../packages/engine/src/traffic';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
 import { Camera, project, point } from '../../../../packages/engine/src/geometry';
 import { Tool } from '../../../../packages/engine/src/game-tools';
-import { Key } from '../../../../packages/native-ui/src';
-import {
-  MapEditor,
-  MapDocument,
-  type MapPreviewRenderer,
-  type DocumentFiles,
-} from '../../../../packages/native-editors/src';
+import { MapDocument, type DocumentFiles } from '../../../../packages/native-editors/src';
 export interface GameFiles extends DocumentFiles, BuildingDocumentFiles {
   readSync(path: string, maxBytes?: number): string;
 }
 export interface EditorServices {
   files: GameFiles;
   buildings: BuildingFiles;
-  mapPreview(): MapPreviewRenderer;
 }
 export interface GameEditorsApp extends GameRenderApp {
   editorServices: EditorServices;
   openBuildingEditor(path?: string): boolean;
 }
-export function openMapEditor(this: GameEditorsApp): void {
-  if (this.atlas || this.buildings) return;
-  this.cancelPointer();
-  this.renderer.scene().opacity(0);
-  this.atlas = new MapEditor(this.town.map(), this.editorServices.mapPreview(), this.editorServices.files);
-}
-export function closeMapEditor(this: GameEditorsApp, play: boolean): void {
-  if (!this.atlas || (play && this.atlas.document().validation())) return;
-  this.atlas.document().endStroke();
-  this.mapDecision = play;
-}
-export function mapKey(this: GameEditorsApp, key: Key, shift = false): void {
-  if (!this.atlas) return;
-  if (key === Key.Escape) this.closeMapEditor(false);
-  else this.context.key(key, shift);
-}
+/** A game on a map read from a file (`map-file=`): maps exported by the map editor before it was removed still load and play. */
 export function startMap(this: GameEditorsApp, map: WorldMap): void {
   this.campResources.reset();
   const seed = map.seed();
@@ -83,7 +61,7 @@ export function loadMapFile(this: GameEditorsApp, path: string, error?: { value:
       doc = new MapDocument(map),
       problem = doc.validation();
     if (problem) throw new Error(problem);
-    this.startMap(doc.gameMap());
+    startMap.call(this, doc.gameMap());
     return true;
   } catch (cause) {
     if (error) error.value = cause instanceof Error ? cause.message : String(cause);

@@ -15,7 +15,6 @@ import { SceneApplication } from './scene-application';
 import { BuildingFiles } from './building-files';
 import { BrowserFiles } from './browser-files';
 import { BrowserHost } from './browser-host';
-import { createMapPreview } from './map-preview';
 import {
   defaultLaunchOptions,
   type Application,
@@ -35,7 +34,6 @@ export function createNativeServices(
     sounds,
     createContext: () => new Context(tvg, fonts),
     createRenderer: () => new WorldRenderer(tvg),
-    mapPreview: () => createMapPreview(tvg),
   };
   const randomDevice = () => crypto.getRandomValues(new Uint32Array(1))[0];
   let titleTown: { seed: number; town: Town } | null = null;
@@ -57,7 +55,7 @@ export function createNativeServices(
     // The title's scene: its town is set once and never moves, so a return to the title reuses it instead of
     // copying the world again.
     createPreview: (seed) => {
-      if (titleTown?.seed !== seed) titleTown = { seed, town: newOdinTown(seed, true) };
+      if (titleTown?.seed !== seed) titleTown = { seed, town: newOdinTown(seed) };
       return new GameApp(titleTown.town, gameServices);
     },
     loadPreview(preview, path) {

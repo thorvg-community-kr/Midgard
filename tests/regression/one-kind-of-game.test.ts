@@ -18,7 +18,7 @@ import { WorldMap } from '../../packages/engine/src/world-map';
 const kinds = (town: Town) => town.folk.map((p) => [p.id, Race[p.race], Calling[p.calling]]);
 
 describe('one kind of game', () => {
-  it('plays a map from the map editor as a new game: Odin alone', () => {
+  it('plays a map read from a file as a new game: Odin alone', () => {
     const town = new Town(WorldMap.generate(5));
     ensureOdin(town);
     expect(treeBornGame(town)).toBe(true);

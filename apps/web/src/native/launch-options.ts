@@ -35,9 +35,6 @@ export function parseLaunchQuery(query: URLSearchParams): Partial<LaunchOptions>
       case 'weather':
         options.weather = value;
         break;
-      case 'map-editor':
-        options.mapEditor = true;
-        break;
       case 'building-studio':
         options.buildingStudio = true;
         break;

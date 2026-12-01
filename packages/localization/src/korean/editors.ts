@@ -2,7 +2,6 @@ import type { Phrases } from '../phrases';
 
 export const editorPhrases: Phrases = {
   // Shared editor chrome
-  'MIDGARD  /  CREATOR TOOLS': '미드가르드  /  제작 도구',
   'MIDGARD': '미드가르드',
   'Undo': '실행 취소',
   'Redo': '다시 실행',
@@ -48,13 +47,7 @@ export const editorPhrases: Phrases = {
   'Mage': '마법사',
   'Cleric': '성직자',
   'Bard': '음유시인',
-  // Map Editor
-  'Map Editor': '맵 에디터',
-  'Unsaved changes': '저장하지 않은 변경 사항',
-  'Landscape draft': '지형 초안',
-  'Play map': '맵 플레이',
-  'Sites': '장소',
-  'Terrain': '지형',
+  // Terrain and place names
   'Grass': '풀밭',
   'Meadow': '초원',
   'Forest': '숲',
@@ -67,127 +60,27 @@ export const editorPhrases: Phrases = {
   'Frost': '서리',
   'Ice': '얼음',
   'Lava': '용암',
-  'Clear trees': '나무 제거',
-  '1  Grass': '1  풀밭',
-  '2  Meadow': '2  초원',
-  '3  Forest': '3  숲',
-  '4  Water': '4  물',
-  '5  Rock': '5  바위',
-  '6  Sand': '6  모래',
-  '7  Sea': '7  바다',
-  '8  Mountain': '8  산',
-  '9  Ash': '9  재',
-  'Start position': '시작 위치',
   'Cave': '동굴',
   'Crypt': '지하 묘지',
   'Portal': '차원문',
   'Ruin': '폐허',
   'Giant hall': '거인의 전당',
-  'Remove dungeon': '던전 제거',
   'Cave {0}': '동굴 {0}',
   'Crypt {0}': '지하 묘지 {0}',
   'Portal {0}': '차원문 {0}',
   'Ruin {0}': '폐허 {0}',
   'Giant hall {0}': '거인의 전당 {0}',
-  'Brush radius': '브러시 반경',
-  '{0} tiles': '{0}칸',
-  'Drag to paint.\nWater can form rivers.': '드래그하여 칠합니다.\n물은 강이 될 수 있습니다.',
-  'Click to place a site.\nA start clears its trees.\nDungeons use 2 x 2 tiles.':
-    '클릭하여 장소를 배치합니다.\n시작 위치 주변 나무는 제거됩니다.\n던전은 2 x 2칸을 차지합니다.',
-  'OVERVIEW': '전체 보기',
-  'Fit island': '섬 전체 보기',
-  'Go to start': '시작 위치로',
-  'ISLAND': '섬',
-  '{0} x {1}': '{0} x {1}',
-  'Generate island': '섬 생성',
-  '{0} x {1} tiles / {2} dungeons': '{0} x {1}칸 / 던전 {2}개',
-  'Ready to play.\nPlay map starts a new settlement.': '플레이할 준비가 되었습니다.\n맵 플레이를 누르면 새 정착지가 시작됩니다.',
-  'START': '시작',
-  'MAP FILE': '맵 파일',
-  'Map saved.': '맵을 저장했습니다.',
-  'Map loaded.': '맵을 불러왔습니다.',
-  'Enter a seed from 0 to 4294967295.': '시드를 0~4294967295 범위로 입력하세요.',
-  'New island generated. Undo restores the previous map.': '새 섬을 생성했습니다. 실행 취소로 이전 맵을 되돌릴 수 있습니다.',
-  'Placement updated.': '배치를 갱신했습니다.',
-  'Choose a dry, level 5 x 5 clearing.': '마르고 평평한 5 x 5 빈터를 선택하세요.',
-  'Click a dungeon entrance to remove it.': '제거할 던전 입구를 클릭하세요.',
-  'Choose a free, dry 2 x 2 area away from the start.': '시작 위치에서 떨어진 비어 있고 마른 2 x 2 구역을 선택하세요.',
-  'Paint: left drag / Pan: right drag / Zoom: wheel / {0}: undo / {1}: save / Esc: cancel draft':
-    '칠하기: 왼쪽 드래그 / 이동: 오른쪽 드래그 / 확대·축소: 휠 / {0}: 실행 취소 / {1}: 저장 / Esc: 초안 취소',
   'Invalid or incomplete Hearthold map file.': '잘못되었거나 불완전한 Hearthold 맵 파일입니다.',
   'Map file exceeds 40 MiB.': '맵 파일이 40MiB를 초과합니다.',
   'Enter a map file path.': '맵 파일 경로를 입력하세요.',
-  // Map validation; the editor wraps the message at a width-dependent space
+  // Map validation, said when a map file does not load
   'Start needs a dry, level 5 x 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start\nneeds a dry, level 5 x 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs\na dry, level 5 x 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs a\ndry, level 5 x 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs a dry,\nlevel 5 x 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs a dry, level\n5 x 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs a dry, level 5\nx 5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs a dry, level 5 x\n5 clearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
-  'Start needs a dry, level 5 x 5\nclearing.': '시작 위치에는 마르고 평평한\n5 x 5 빈터가 필요합니다.',
   'Clear the trees around the start before playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear\nthe trees around the start before playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear the\ntrees around the start before playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear the trees\naround the start before playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear the trees around\nthe start before playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear the trees around the\nstart before playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear the trees around the start\nbefore playing.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
-  'Clear the trees around the start before\nplaying.': '플레이하기 전에 시작 위치\n주변의 나무를 제거하세요.',
   'Dungeon entrances need dry ground away from mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon\nentrances need dry ground away from mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances\nneed dry ground away from mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need\ndry ground away from mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry\nground away from mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry ground\naway from mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry ground away\nfrom mountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry ground away from\nmountains, ice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry ground away from mountains,\nice and lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry ground away from mountains, ice\nand lava.':
-    '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
-  'Dungeon entrances need dry ground away from mountains, ice and\nlava.':
     '던전 입구는 산, 얼음, 용암에서\n떨어진 마른 땅에 두어야 합니다.',
   'Dungeon doorsteps (south of the entrance) need ground delvers can walk.':
     '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon\ndoorsteps (south of the entrance) need ground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps\n(south of the entrance) need ground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south\nof the entrance) need ground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of\nthe entrance) need ground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of the\nentrance) need ground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of the entrance)\nneed ground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of the entrance) need\nground delvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of the entrance) need ground\ndelvers can walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of the entrance) need ground delvers\ncan walk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
-  'Dungeon doorsteps (south of the entrance) need ground delvers can\nwalk.':
-    '던전 문턱(입구 남쪽)에는 탐험가가\n걸을 수 있는 땅이 필요합니다.',
   'Place a dungeon within 12 tiles of the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place\na dungeon within 12 tiles of the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a\ndungeon within 12 tiles of the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a dungeon\nwithin 12 tiles of the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a dungeon within\n12 tiles of the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a dungeon within 12\ntiles of the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a dungeon within 12 tiles\nof the start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a dungeon within 12 tiles of\nthe start.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
-  'Place a dungeon within 12 tiles of the\nstart.': '시작 위치에서 12칸 이내에\n던전을 배치하세요.',
   // Building Studio
   'Building Studio': '건물 스튜디오',
   'Buildings': '건물',

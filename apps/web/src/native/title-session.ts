@@ -9,7 +9,8 @@
 // like wind, the season, rain, wind, trees swaying, leaves: those must be there." and "And this must be independent
 // of the game's save state." So the weather turns by itself on the title's clock (`titleWeather`: a breeze, gusts, a
 // shower, a calm, from the seed), in a fixed early autumn at dusk, and the scene is always the title's own world, never
-// a save's. The view takes in the tents and fire and, where it fits, the World Tree's branch rising from the water.
+// a save's. The world is laid as a new game's is (Ymir's brow: the meadow under the range, the lake, the south shore,
+// the World Tree's branch off the coast), and the view is composed for the title's layout (`stillView`).
 import { Town } from '../../../../packages/engine/src/town';
 import { add, Camera, point, project, unproject, type Point } from '../../../../packages/engine/src/geometry';
 import type { Person } from '../../../../packages/engine/src/person';
@@ -19,7 +20,6 @@ import { daylightHalfSpan, twilightLength } from '../../../../packages/engine/sr
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { walkingObstacles } from '../../../../packages/engine/src/town-models';
-import { worldTreeFoot } from '../../../../packages/engine/src/world-tree-bough';
 import { rebuildGround } from '../../../../packages/engine/src/play-area';
 import type { Preview, PreviewWorld } from './application-contracts';
 
@@ -34,16 +34,19 @@ export const showcaseRules = {
   /** The hour: this share of the evening twilight has passed. The land still reads in the low warm light while the
    * fire's glow and its light on the ground already show. */
   dusk: 0.55,
-  /** The view's zoom: as near as the scene allows within these, so the tents and fire read as a place in its land. */
-  zoom: [1.2, 1.8] as const,
-  /** The zoom when only the tents and fire are framed (the World Tree's branch does not fit with it, or there is none). */
-  campZoom: 1.5,
-  /** World units above the branch's foot that are kept in view, so its limb is seen rising from the water. */
-  branchRise: 70,
-  /** The part of the screen the scene is framed in, as shares of its width and height: left of the wordmark and the
-   * menu on a wide screen, and under the wordmark across the whole width on a narrow one. */
-  frame: { x0: 0.06, x1: 0.62, y0: 0.06, y1: 0.9 },
-  narrowFrame: { x0: 0.06, x1: 0.94, y0: 0.2, y1: 0.95 },
+  /**
+   * How the scene is composed for the title's layout (`title-layout.ts`): where on the screen the camp stands, as
+   * shares of its width and height, and the world pixels the view takes in across and down at least (the nearest
+   * zoom that shows both, within `zoom`). Wide: the camp left of the middle with the lake at the left edge, the open
+   * meadow toward the coast at the right under the wordmark and the entries. Upright: the camp high in the middle, the
+   * woods below it and the south shore's beach and sea under the entries. The new land has about three times the trees
+   * of the old shore and every tree in view costs the frame, so the view stays near (`studies/title-simple`).
+   */
+  wide: { at: point(0.34, 0.6), across: 1000, down: 640 },
+  upright: { at: point(0.5, 0.44), across: 300, down: 700 },
+  /** Held sideways on a short screen: the camp between the wordmark at the left and the entries at the right. */
+  low: { at: point(0.5, 0.55), across: 760, down: 400 },
+  zoom: [0.8, 1.6] as const,
 };
 export interface TitlePlay {
   advance(seconds: number): void;
@@ -53,9 +56,11 @@ export interface TitlePlay {
   /** True once a fresh preview should replace this one; a still scene never ends. */
   finished(): boolean;
 }
-/** Where the scene's eye rests: the campfire or the map's founding spot. */
+/** Where the scene's eye rests: the middle of the camp (its tents and fire), or the map's founding spot. */
 function heart(town: Town): Point {
-  return town.buildings().find((b) => b.kind === Structure.Campfire)?.center ?? town.world.camp();
+  const camp = town.buildings().filter((b) => b.kind === Structure.Campfire || b.kind === Structure.Tent);
+  if (!camp.length) return town.world.camp();
+  return point(camp.reduce((s, b) => s + b.center.x, 0) / camp.length, camp.reduce((s, b) => s + b.center.y, 0) / camp.length);
 }
 /** The title has two tents and one campfire. Odin is in the town, where the world set him, but not drawn. */
 function stageShowcase(town: Town): void {
@@ -75,6 +80,8 @@ function stageShowcase(town: Town): void {
   rebuildGround(town, walkingObstacles(town.placed));
   // A re-creation of the starting area, not the game: nothing of the thought is in it.
   town.beasts.length = 0;
+  // The levels the tents and fire gave Odin would stand over him for good, since the title's clock never runs.
+  town.events.length = 0;
   ++town.changes;
 }
 /** The title's weather: spells that follow each other on the ambient clock, from the seed, eased into each other. */
@@ -149,7 +156,7 @@ export class TitleSession implements TitlePlay {
     this.town.weather().pose(w.weather, w.rain, w.wind);
   }
   camera(width: number, height: number): Camera {
-    return stillView(heart(this.town), worldTreeFoot(this.town.world), width, height);
+    return stillView(heart(this.town), width, height);
   }
   subject(): Person | null {
     return null;
@@ -158,40 +165,14 @@ export class TitleSession implements TitlePlay {
     return false;
   }
 }
-/**
- * The fixed view of the scene: the fire and, if it fits at a zoom of at least `showcaseRules.zoom[0]`, the World
- * Tree's branch rising from the water, framed in the part of the screen the title leaves free.
- */
-export function stillView(fire: Point, branch: Point | null, width: number, height: number): Camera {
-  const frame = width < 680 ? showcaseRules.narrowFrame : showcaseRules.frame,
-    fw = width * (frame.x1 - frame.x0),
-    fh = height * (frame.y1 - frame.y0),
-    a = project(fire.x, fire.y),
-    b = branch ? project(branch.x, branch.y) : null;
-  let left = a.x,
-    right = a.x,
-    top = a.y,
-    bottom = a.y,
-    zoom: number = showcaseRules.campZoom;
-  if (b) {
-    const l = Math.min(left, b.x),
-      r = Math.max(right, b.x),
-      t = Math.min(top, b.y - showcaseRules.branchRise),
-      d = Math.max(bottom, b.y);
-    // Room for the camp's own buildings round the fire: a few tiles each way.
-    const fits = Math.min(fw / (r - l + 160), fh / (d - t + 80));
-    if (fits >= showcaseRules.zoom[0]) {
-      [left, right, top, bottom] = [l, r, t, d];
-      zoom = Math.min(showcaseRules.zoom[1], fits);
-    }
-  }
-  zoom = f(zoom);
-  // The middle of what is framed at the middle of the frame.
-  const mx = (left + right) / 2,
-    my = (top + bottom) / 2,
-    sx = width * (frame.x0 + frame.x1) / 2,
-    sy = height * (frame.y0 + frame.y1) / 2;
-  return new Camera(f(mx + (width / 2 - sx) / zoom), f(my + (height / 2 - sy) / zoom), zoom);
+/** The fixed view of the scene: the camp's heart at its place on the screen for the title's layout. */
+export function stillView(heart: Point, width: number, height: number): Camera {
+  const rules = height < 500 && width >= height ? showcaseRules.low : width < 680 ? showcaseRules.upright : showcaseRules.wide,
+    [least, most] = showcaseRules.zoom,
+    zoom = f(Math.max(least, Math.min(most, width / rules.across, height / rules.down))),
+    a = project(heart.x, heart.y);
+  // The heart at its place on the screen: the view's middle is that far from it the other way.
+  return new Camera(f(a.x + (width / 2 - width * rules.at.x) / zoom), f(a.y + (height / 2 - height * rules.at.y) / zoom), zoom);
 }
 /** World units the built region reaches past the view: sideways and above for sway and drifting leaves, below for
  * what stands south of the view and rises into it (a peak, a tall fir). */
@@ -216,7 +197,7 @@ class StillTitlePlay implements TitlePlay {
   constructor(private world: PreviewWorld) {}
   advance(): void {}
   camera(width: number, height: number): Camera {
-    return stillView(this.world.map().camp(), null, width, height);
+    return stillView(this.world.map().camp(), width, height);
   }
   subject(): Person | null {
     return null;

@@ -1,4 +1,4 @@
-// What a game keeps when it comes to the play area: a new game, an older save and a map from the editor alike.
+// What a game keeps when it comes to the play area: a new game, an older save and a map read from a file alike.
 // Everything of Odin's inside the play area stays as it is. What stood in the lands beyond is given up: buildings
 // and roads there are gone, and anyone of his out there stands again on the shore. Nothing new is saved.
 import { Activity } from './person';

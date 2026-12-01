@@ -78,6 +78,8 @@ try {
       // The Character Studio is gone: tree children's looks come from the seed.
       assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.some(c => c.id === 'character-studio')), false,
         `${name}: the title offers no Character Studio`);
+      // The title's tools stand in its Settings.
+      await press('title-settings');
       await press('combat-simulator');
       assert.equal(await scene(), 'CombatSimulator');
       const forces = () => page.evaluate(() => {
@@ -109,7 +111,7 @@ try {
       await press('simulator/back');
       assert.equal(await scene(), 'Title');
       if (touch) {
-        assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.find(c => c.id === 'continue').enabled), false);
+        assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.some(c => c.id === 'continue' && c.enabled)), false);
       } else {
         assert.ok(await page.evaluate(() =>
           goldfantasy.app.gameSession === campaign && goldfantasy.files.readSync(autoPath) === originalSave));
@@ -138,7 +140,7 @@ try {
         await page.mouse.click(end.x + end.w / 2, end.y + end.h / 2);
         await frames(5);
         assert.equal(await scene(), 'Title');
-        assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.find(c => c.id === 'continue').enabled), false,
+        assert.equal(await page.evaluate(() => goldfantasy.app.overlay.controls.some(c => c.id === 'continue' && c.enabled)), false,
           'Continue does not offer a run that is over');
       }
       assert.deepEqual(errors, []);

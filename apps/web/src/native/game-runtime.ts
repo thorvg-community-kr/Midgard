@@ -37,8 +37,6 @@ export interface GameRuntime extends GameEditorsApp {
   openBuildingEditor(path?: string): boolean;
   buildingCommand(id: string, argument?: string): boolean;
   buildingKey(key: Key, primary: boolean, shift: boolean): void;
-  openMapEditor(): void;
-  mapKey(key: Key, shift?: boolean): void;
   togglePause(): void;
   cycleSpeed(): void;
   setSpeed(value: number): void;

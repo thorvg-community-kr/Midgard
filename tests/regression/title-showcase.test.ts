@@ -3,7 +3,6 @@
 import { expect, it } from 'vitest';
 import { stillView, TitleSession, titleWeather } from '../../apps/web/src/native/title-session';
 import { project } from '../../packages/engine/src/geometry';
-import { worldTreeFoot } from '../../packages/engine/src/world-tree-bough';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Weather } from '../../packages/engine/src/climate';
 import { Structure } from '../../packages/engine/src/building-catalog';
@@ -31,8 +30,9 @@ it('shows nothing of the thought: no monster in the scene and no hostile mouth i
   expect(town.beasts.length).toBe(0);
   const fire = town.buildings().find((b) => b.kind === Structure.Campfire)!.center;
   for (const [w, h] of [[1200, 760], [390, 844], [1920, 1080]]) {
-    const view = stillView(fire, worldTreeFoot(town.world), w, h);
-    for (const place of town.world.dungeons()) {
+    const view = stillView(fire, w, h);
+    // A retired place is not drawn (`settlePlaces`): only one that stands could show.
+    for (const place of town.world.dungeons().filter((site) => !site.retired)) {
       const p = project(place.origin.x + 0.5, place.origin.y + 0.5),
         x = (p.x - view.x) * view.zoom + w / 2,
         y = (p.y - view.y) * view.zoom + h / 2;

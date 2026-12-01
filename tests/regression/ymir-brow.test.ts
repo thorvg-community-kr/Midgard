@@ -52,9 +52,7 @@ describe("Ymir's brow", () => {
     expect(town.world.tiles[cell].trees).toBe(0);
     expect(playArea(town.world).land).toBe(land);
   });
-  it('leaves the title and a game with the switch off as they were', () => {
-    setExperiments({ arena: true });
-    expect(browOf(newOdinTown(5, true).world)).toBeUndefined();
+  it('leaves a game with the switch off as it was', () => {
     setExperiments({ arena: false });
     const game = newOdinTown(5);
     expect(browOf(game.world)).toBeUndefined();

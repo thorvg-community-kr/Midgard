@@ -5,13 +5,13 @@ import type { RenderWorld } from './game-render';
 import type { EditorServices } from './game-editors';
 import { Town } from '../../../../packages/engine/src/town';
 import { Traffic } from '../../../../packages/engine/src/traffic';
-import { Camera, project, point } from '../../../../packages/engine/src/geometry';
+import { Camera, project } from '../../../../packages/engine/src/geometry';
 import { copyNative } from '../../../../packages/engine/src/native-copy';
 import { PointerButton, toolStructure } from '../../../../packages/engine/src/game-tools';
 import { Thunderstorm } from '../../../../packages/engine/src/thunderstorm';
 import { MusicDirector, type MusicLibrary } from '../../../../packages/native-audio/src/music-director';
 import { Context } from '../../../../packages/native-ui/src';
-import { type MapEditor, type BuildingEditor } from '../../../../packages/native-editors/src';
+import { type BuildingEditor } from '../../../../packages/native-editors/src';
 import * as input from './game-input';
 import * as commands from './game-commands';
 import * as ambience from './game-ambience';
@@ -60,8 +60,6 @@ export class GameApp extends GameAppState implements GameRuntime {
   storm = new Thunderstorm();
   buildings: BuildingEditor | null = null;
   buildingClose = false;
-  atlas: MapEditor | null = null;
-  mapDecision: boolean | null = null;
   readonly editorServices: EditorServices;
   constructor(
     seedOrSource: number | Town | GameApp,
@@ -96,7 +94,7 @@ export class GameApp extends GameAppState implements GameRuntime {
     return this.town;
   }
   worldPresented(pixelRatio: number): boolean {
-    if (this.atlas || this.buildings) {
+    if (this.buildings) {
       this.invalidatePresentation();
       return false;
     }
@@ -138,10 +136,6 @@ export class GameApp extends GameAppState implements GameRuntime {
     this.freeAngle = Math.fround(this.freeAngle + Math.fround(radians));
   }
   pointerDown(x: number, y: number, button: PointerButton): void {
-    if (this.atlas) {
-      this.atlas.pointerDown(this.context, point(x, y), button === PointerButton.Secondary);
-      return;
-    }
     if (this.buildings) {
       if (button === PointerButton.Primary) this.context.pointerDown(x, y);
       return;
@@ -149,10 +143,6 @@ export class GameApp extends GameAppState implements GameRuntime {
     rawDown.call(this, x, y, button);
   }
   pointerMove(x: number, y: number): void {
-    if (this.atlas) {
-      this.atlas.pointerMove(this.context, point(x, y));
-      return;
-    }
     if (this.buildings) {
       this.context.pointerMove(x, y);
       return;
@@ -160,10 +150,6 @@ export class GameApp extends GameAppState implements GameRuntime {
     rawMove.call(this, x, y);
   }
   pointerUp(x: number, y: number, button: PointerButton): void {
-    if (this.atlas) {
-      this.atlas.pointerUp(this.context, point(x, y), button === PointerButton.Secondary);
-      return;
-    }
     if (this.buildings) {
       if (button === PointerButton.Primary) this.context.pointerUp(x, y);
       return;
@@ -171,10 +157,6 @@ export class GameApp extends GameAppState implements GameRuntime {
     rawUp.call(this, x, y, button);
   }
   wheel(x: number, y: number, amount: number): void {
-    if (this.atlas) {
-      this.atlas.wheel(this.context, point(x, y), amount);
-      return;
-    }
     if (this.buildings) {
       this.context.pointerMove(x, y);
       this.context.wheel(amount);
@@ -187,10 +169,6 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.buildings.command('close');
       return;
     }
-    if (this.atlas) {
-      this.closeMapEditor(false);
-      return;
-    }
     rawCancel.call(this);
   }
   fork(): GameApp {
@@ -198,7 +176,6 @@ export class GameApp extends GameAppState implements GameRuntime {
   }
   dispose(): void {
     this.context.dispose();
-    this.atlas?.dispose();
     this.buildings?.dispose();
     this.campResources.dispose();
     this.combatHud.dispose();

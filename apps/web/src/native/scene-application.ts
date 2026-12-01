@@ -31,14 +31,15 @@ import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
 import { startTitlePlay, titleRegion, type TitlePlay } from './title-session';
 import { drawTitleWordmark } from './title-wordmark';
+import { titleLayout, titleLayoutRules } from './title-layout';
 import { hudGlyph } from './hud-glyphs';
 import { topBarEndButton, topBarLayout, touchTarget } from './mobile-layout';
 import { IntroSaga } from './intro-saga';
+import { TitleGiant, titleBackdrop } from './title-giant';
+import { palette } from '../../../../packages/content/src/midgard-palette';
 
 /** The arrival on the shore: how wide the world opens (of the play zoom), and the seconds of its two moves. */
 export const arrivalRules = { wide: 0.57, dissolve: 1.4, settle: 2.8 };
-import { structureSpec } from '../../../../packages/engine/src/building-catalog';
-import { Activity, activityName } from '../../../../packages/engine/src/person';
 import { matchingPreset, presetSetup, type CombatSetup } from './combat-simulator';
 import { SimulatorControls } from './combat-simulator-hud';
 const f = Math.fround;
@@ -106,6 +107,8 @@ export class SceneApplication implements Application {
   private introFrom: Camera = { x: 0, y: 0, zoom: 1 };
   private introTo: Camera = { x: 0, y: 0, zoom: 1 };
   private saga: IntroSaga | undefined;
+  /** The title's picture while the live world is off (`titleBackdrop`): the saga's sleeping giant. */
+  private giant: TitleGiant | undefined;
   /** The saga's last picture dissolving into the live shore while the camera settles on Odin. */
   private arrival: { saga: IntroSaga | undefined; time: number; from: number; to: number; set: number } | undefined;
   private sagaWanted = false;
@@ -145,8 +148,7 @@ export class SceneApplication implements Application {
     if (value.combatScenario || value.combatSetup) {
       this.combatSetup = value.combatSetup ?? presetSetup(value.combatScenario);
       this.requested = 'CombatSimulator';
-    } else if (value.mapEditor) this.requested = 'MapEditor';
-    else if (value.buildingStudio || value.buildingFile) this.requested = 'Game';
+    } else if (value.buildingStudio || value.buildingFile) this.requested = 'Game';
     // The ending on its own, for review: one staged game plays it; Begin again after it is an ordinary game.
     else if (value.epilogue !== undefined) {
       this.stagedEnding = value.epilogue;
@@ -231,6 +233,8 @@ export class SceneApplication implements Application {
       if (this.sinceSave >= autosaveInterval || (this.milestoneDue && this.sinceSave >= milestoneSaveGap))
         this.save(autoSlot, true);
     }
+    if (this.current === 'Title' && this.giant && !this.preview && !this.saga && this.intro !== 'Loading')
+      this.giant.advance(seconds, width, height, reducedMotionPreferred());
     if (this.current === 'Title' && this.preview && !this.saga && this.intro !== 'Loading') {
       if (!this.settingsOpen) this.titlePlay?.advance(dt);
       // A run that has ended (or run long) gives way to a fresh world while nobody is starting a game.
@@ -276,63 +280,40 @@ export class SceneApplication implements Application {
       return;
     }
     if (this.current === 'Title') {
-      const low = height < 500 && width >= height,
-        narrow = width < 680,
-        titleCenter = f(width * (low ? 0.28 : narrow ? 0.5 : 0.8)),
-        titleWidth = Math.min(520, low ? width * 0.44 : narrow ? width - 36 : f(width * f(0.36))),
-        top = low
-          ? (height - 248) / 2
-          : Math.min(height * 0.42, height - 300 - (narrow || this.message ? 62 : 14)),
-        // In short landscape views the tool lies below the wordmark in the left column.
-        toolsTop = low ? height - 60 - touchTarget : top + 256,
-        titleLimit = low ? toolsTop : top;
-      drawTitleWordmark(
-        this.overlay, titleCenter,
-        Math.max(4, Math.min(height * (low ? 0.34 : 0.22), titleLimit - titleWidth * 0.24 - 8)),
-        titleWidth,
-      );
-      const subject = this.titlePlay?.subject();
-      if (subject && !this.message) {
-        let activity = activityName(subject.activity);
-        if (subject.task === Activity.Building) {
-          const site = this.preview?.state().building(subject.taskSite);
-          if (site) activity = 'Building ' + structureSpec(site.kind).name;
-        } else if (subject.task === Activity.Roadwork) activity = 'Building a road';
-        this.overlay.text(
-          new Rect(24, f(height - 52), f(f(width * f(0.5)) - 48), 20),
-          'Following ' + subject.name,
-          theme.text,
-          12,
-          true,
-        );
-        this.overlay.text(
-          new Rect(24, f(height - 32), f(f(width * f(0.5)) - 48), 18),
-          activity,
-          theme.accent,
-          11,
-        );
-      }
-      const bw = Math.min(300, low ? width * 0.41 : narrow ? width - 48 : f(width * f(0.32)));
-      const left = f((low ? width * 0.75 : titleCenter) - f(bw / 2)),
-        minorHeight = this.touchInput ? touchTarget : 40;
+      // The title says one thing: the wordmark over Continue (only with a game to continue), New Game and Settings,
+      // and the best run as one small line. Loading a save and the Combat Simulator stand in Settings (the user, 2026-12-01:
+      // "Simplify the title.").
+      const resumable = !!this.gameSession && !this.gameSession.command('session.ended'),
+        entries: [string, string, () => void][] = [];
+      // A run that has ended is not offered to continue, in memory or in the autosave.
+      if (resumable || this.titleSlot() !== undefined) entries.push(['continue', 'Continue', () => this.beginGame(true)]);
+      entries.push(['new-game', 'New Game', () => this.beginGame(false, undefined, true)]);
+      entries.push(['title-settings', 'Settings', () => this.openSettings()]);
+      const [er, eg, eb] = palette.void.shade,
+        edge = { r: er, g: eg, b: eb, a: 220 };
+      const layout = titleLayout(width, height, entries.length, this.touchInput),
+        fontSize = titleLayoutRules.size;
+      drawTitleWordmark(this.overlay, layout.mark.center, layout.mark.top, layout.mark.width);
+      if (layout.plate) this.overlay.rect(layout.plate, { ...edge, a: 150 }, 8);
       let hoveredItem = '';
       // The menu is lettering alone; the item under the pointer is lit and flanked by two studs.
-      const menu = (
-        id: string, bounds: Rect, label: string, activate: () => void,
-        { enabled = true, secondary = false } = {},
-      ) => {
-        const fontSize = secondary ? 15 : 18,
-          lit = enabled && this.hoveredTitleItem === id,
-          state = button(this.overlay, id, bounds, label, activate, ButtonStyle.Quiet, enabled, undefined, false, {
+      // Lettering over the picture keeps a dark edge, so it reads where it crosses the pale giant.
+      const edged = (r: Rect, text: string, size: number, bold: boolean) => {
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]])
+          this.overlay.text(new Rect(r.x + dx, r.y + dy, r.w, r.h), text, edge, size, bold, Align.Center);
+      };
+      const menu = (id: string, bounds: Rect, label: string, activate: () => void) => {
+        edged(bounds, label, fontSize, true);
+        const lit = this.hoveredTitleItem === id,
+          state = button(this.overlay, id, bounds, label, activate, ButtonStyle.Quiet, true, undefined, false, {
             fontSize,
-            bold: !secondary,
+            bold: true,
             text: lit ? theme.accent : theme.text,
           });
-        if (enabled && state.hovered) hoveredItem = id;
-        if (enabled && (state.hovered || state.focused || state.pressed)) {
+        if (state.hovered) hoveredItem = id;
+        if (state.hovered || state.focused || state.pressed) {
           const color = state.pressed ? { r: 255, g: 245, b: 208, a: 255 } : theme.accent,
-            half = Math.min(bounds.w / 2 - 6,
-              this.overlay.textWidth(label, fontSize, !secondary) / 2 + (secondary ? 10 : 20)),
+            half = Math.min(bounds.w / 2 - 6, this.overlay.textWidth(label, fontSize, true) / 2 + 20),
             middle = f(bounds.y + bounds.h / 2 + (state.lift ?? 0)),
             center = f(bounds.x + bounds.w / 2);
           for (const side of [-1, 1])
@@ -348,36 +329,13 @@ export class SceneApplication implements Application {
             });
         }
       };
-      const saves = this.savedSlots().length > 0,
-        // A run that has ended is not offered to continue, in memory or in the autosave.
-        resumable = !!this.gameSession && !this.gameSession.command('session.ended');
-      menu(
-        'continue',
-        new Rect(left, top, bw, 44),
-        'Continue',
-        () => this.beginGame(true),
-        { enabled: resumable || this.titleSlot() !== undefined },
-      );
-      menu('new-game', new Rect(left, f(top + 53), bw, 44), 'Start New Game', () =>
-        this.beginGame(false, undefined, true),
-      );
-      menu('load', new Rect(left, f(top + 106), bw, minorHeight), 'Load Game',
-        () => this.openSettings('Load'), { enabled: saves });
-      menu('map-editor', new Rect(left, f(top + 155), bw, minorHeight), 'Map Editor', () => {
-        this.requested = 'MapEditor';
-      });
-      menu('title-settings', new Rect(left, f(top + 204), bw, minorHeight), 'Settings', () => this.openSettings());
-      const toolWidth = low ? bw : Math.min(176, width - 28),
-        toolsLeft = Math.max(14, Math.min(titleCenter - toolWidth / 2, width - toolWidth - 14));
-      menu('combat-simulator', new Rect(toolsLeft, toolsTop, toolWidth, touchTarget), 'Combat Simulator',
-        () => this.command('edit.combat'), { secondary: true });
-      // The best run kept in this browser (`best-run.ts`), under the tools; beside the menu in a short landscape view.
+      entries.forEach(([id, label, activate], index) => menu(id, layout.entries[index], label, activate));
+      // The best run kept in this browser (`best-run.ts`), under the entries.
       const best = bestRun();
       if (best) {
-        const bestW = Math.min(320, width - 28), bestX = low ? width * 0.75 : titleCenter;
-        this.overlay.text(
-          new Rect(f(Math.max(14, Math.min(bestX - bestW / 2, width - bestW - 14))), f(low ? height - 26 : toolsTop + touchTarget + 10), bestW, 18),
-          `Best ${heldWords(best.held)} · ${best.felled} felled`, theme.text, 13, false, Align.Center);
+        const words = `Best ${heldWords(best.held)} · ${best.felled} felled`;
+        edged(layout.best, words, 14, false);
+        this.overlay.text(layout.best, words, theme.text, 14, false, Align.Center);
       }
       if (hoveredItem !== this.hoveredTitleItem) {
         if (hoveredItem && this.intro === 'None' && this.titleSound)
@@ -387,7 +345,7 @@ export class SceneApplication implements Application {
       if (this.settingsOpen) this.drawSettings(width, height);
       else if (this.message)
         this.overlay.text(
-          new Rect(24, f(height - 52), f((low ? width / 2 : width) - 48), 42),
+          new Rect(24, f(height - 52), f(width - 48), 42),
           this.message,
           theme.danger,
           14,
@@ -407,12 +365,6 @@ export class SceneApplication implements Application {
         this.currentSlot = undefined;
         this.requested = 'Game';
       } else if (asked === 'title') this.requested = 'Title';
-      if (this.current === 'MapEditor' && !session.command('session.authoring')) {
-        this.retire(this.gameSession);
-        this.gameSession = this.editorSession;
-        this.editorSession = undefined;
-        this.requested = 'Game';
-      }
       if (this.current === 'CombatSimulator') this.drawCombatControls(width, height, session);
       else if (this.intro === 'None' && (this.settingsOpen || !session.command('session.modal'))) {
         // In a game Settings stands at the clock's left; elsewhere at the end of the top bar.
@@ -610,11 +562,6 @@ export class SceneApplication implements Application {
       this.combatSetup = presetSetup(undefined);
       this.combatControls.reset();
       this.requested = 'CombatSimulator';
-      return true;
-    }
-    if (id === 'edit.map') {
-      if (this.current !== 'Title') return false;
-      this.requested = 'MapEditor';
       return true;
     }
     return this.active()?.command(id, argument) ?? false;
@@ -922,7 +869,7 @@ export class SceneApplication implements Application {
     const beside = width - 24 >= Math.min(mainW, 340) + sectionW;
     if (beside) mainW = Math.min(mainW, width - 24 - sectionW);
     const across = landscape || !beside,
-      mainRows = 3 + (game ? (across ? 2 : 4) : 0),
+      mainRows = game ? 3 + (across ? 2 : 4) : this.generalRows(theme, game, across, 0).length,
       messageRows = game ? 1 : 0;
     // Beside, the section's last rows go under the settings while that evens the two columns.
     let spill = 0;
@@ -1104,7 +1051,21 @@ export class SceneApplication implements Application {
       setGuidePreference('cards', value === 'On');
       this.invalidatePresentation();
     });
-    if (!game) return [...rows, guide];
+    if (!game) {
+      // On the title, first what was moved off it: loading a save and the Combat Simulator, side by side.
+      const moved = (row: Rect) => {
+        const each = (row.w - 8) / 2;
+        button(this.overlay, 'load', new Rect(row.x, row.y, each, row.h), 'Load Game', () => {
+          this.settingsPage = 'Load';
+          this.message = '';
+        }, ButtonStyle.Default, this.savedSlots().length > 0);
+        button(this.overlay, 'combat-simulator', new Rect(row.x + each + 8, row.y, each, row.h), 'Combat Simulator', () => {
+          this.closeSettings();
+          this.command('edit.combat');
+        });
+      };
+      return [moved, ...rows, guide];
+    }
     const actions = [
       (bounds: Rect) => button(this.overlay, 'settings/save', bounds, 'Save', () => {
         this.settingsPage = 'Save';
@@ -1294,7 +1255,6 @@ export class SceneApplication implements Application {
       if (this.newGame || !this.gameSession || (this.continueGame && this.loadPath)) {
         const candidate = this.services.createApplication({
           ...this.options,
-          mapEditor: false,
           epilogue: this.stagedEnding,
         });
         this.stagedEnding = undefined;
@@ -1320,7 +1280,6 @@ export class SceneApplication implements Application {
         ...this.options,
         buildingStudio: false,
         buildingFile: '',
-        mapEditor: next === 'MapEditor',
         combatScenario: next === 'CombatSimulator' ? (matchingPreset(this.combatSetup) ?? 'custom') : undefined,
         combatSetup: next === 'CombatSimulator' ? this.combatSetup : undefined,
       };
@@ -1373,6 +1332,15 @@ export class SceneApplication implements Application {
   }
   private preparePreview(): void {
     this.preview?.dispose();
+    this.preview = undefined;
+    this.titlePlay = undefined;
+    if (!titleBackdrop.liveWorld) {
+      // The saga's sleeping giant stands in for the live world: no town is made for the title.
+      this.giant ??= new TitleGiant(this.tvg);
+      if (!this.titleSound) this.titleSound = this.services.createSound();
+      this.titleSound.fadeIn();
+      return;
+    }
     // The title is always its own world, the designed founding shore, whatever save or seed the game has (the user,
     // 2026-11-29: "And this must be independent of the game's save state."); a save is read only when it is loaded.
     this.preview = this.services.createPreview(this.services.designedWorldSeed);
@@ -1509,6 +1477,7 @@ export class SceneApplication implements Application {
       // The last saga picture lies over the live world while it thins away.
       if (this.arrival?.saga) this.root.add(this.arrival.saga.paint);
     } else if (this.preview) this.root.add(this.preview.worldScene());
+    else if (this.current === 'Title' && this.giant) this.root.add(this.giant.paint);
     (this.hud ?? this.root).add(this.overlay.scene());
   }
   private advanceIntro(dt: number, width: number, height: number): void {
@@ -1579,6 +1548,8 @@ export class SceneApplication implements Application {
     this.preview = undefined;
     this.saga?.dispose();
     this.saga = undefined;
+    this.giant?.dispose();
+    this.giant = undefined;
     this.arrival?.saga?.dispose();
     this.arrival = undefined;
     this.titleSound?.dispose();

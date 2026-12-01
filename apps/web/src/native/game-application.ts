@@ -51,7 +51,7 @@ export interface SceneObject {
 }
 /** A new game on the founding shore, where Odin makes the first tree children. The other launches get him on their own map. */
 export function startsWithOdin(o: LaunchOptions): boolean {
-  return !(o.mapEditor || o.mapFile || o.buildingStudio || o.buildingFile || o.combatScenario);
+  return !(o.mapFile || o.buildingStudio || o.buildingFile || o.combatScenario);
 }
 export function worldSeed(
   options: LaunchOptions,
@@ -169,7 +169,7 @@ export class GameApplication implements Application {
     return this.game.context.takePaintChanges();
   }
   private authoringTool(): boolean {
-    return !!this.game.atlas || !!this.game.buildings;
+    return !!this.game.buildings;
   }
   private mount(): void {
     this.root.add(this.game.worldScene());
@@ -220,7 +220,6 @@ export class GameApplication implements Application {
         .force(kind, kind === Weather.Clear ? 0 : 1);
     }
     if (this.options.epilogue !== undefined) stageEpilogue(this.game, this.options.epilogue);
-    if (this.options.mapEditor) this.game.openMapEditor();
     if (
       (this.options.buildingStudio || this.options.buildingFile) &&
       !this.game.openBuildingEditor(this.options.buildingFile)
@@ -390,8 +389,7 @@ export class GameApplication implements Application {
     else if (e.type === 'Text') {
       if (this.authoringTool()) this.game.context.textInput(e.text);
     } else if (e.type === 'KeyDown') {
-      const primary = e.control || e.meta,
-        atlas = this.game.atlas;
+      const primary = e.control || e.meta;
       if (this.game.buildings) {
         const buildings = this.game.buildings;
         if (primary && e.text === 's') buildings.save();
@@ -400,22 +398,6 @@ export class GameApplication implements Application {
           else buildings.undo();
         } else if (primary && e.text === 'y') buildings.redo();
         else this.game.buildingKey(e.key, primary, e.shift);
-        return;
-      }
-      if (atlas) {
-        if (primary && e.text === 's') void atlas.save();
-        else if (primary && e.text === 'o') void atlas.load();
-        else if (primary && e.text === 'z') {
-          if (e.shift) atlas.redo();
-          else atlas.undo();
-        } else if (primary && e.text === 'y') atlas.redo();
-        else if (!atlas.textFocused(this.game.context) && e.text === 'f') atlas.fit();
-        else if (!atlas.textFocused(this.game.context) && e.text === 'home') atlas.home();
-        else if (!atlas.textFocused(this.game.context) && /^[1-9]$/.test(e.text))
-          atlas.choose(Number(e.text) - 1);
-        else if (!atlas.textFocused(this.game.context) && e.text === '[') atlas.resizeBrush(-1);
-        else if (!atlas.textFocused(this.game.context) && e.text === ']') atlas.resizeBrush(1);
-        else this.game.mapKey(e.key, e.shift);
         return;
       }
       if (e.text === 'f2' || e.text === 'f3') return;
@@ -681,15 +663,10 @@ export class GameApplication implements Application {
     if (['edit.building', 'asset.editor', 'asset.open', 'asset.save', 'asset.export'].includes(id)) {
       return this.game.buildingCommand(id === 'edit.building' ? 'asset.editor' : id, argument);
     }
-    if (id === 'edit.map') {
-      this.game.openMapEditor();
-      return true;
-    }
     return false;
   }
   actions(): { id: string; label: string }[] {
     return [
-      { id: 'edit.map', label: 'Map Editor' },
       { id: 'edit.building', label: 'Building Studio' },
       { id: 'reset', label: 'Restart game' },
     ];

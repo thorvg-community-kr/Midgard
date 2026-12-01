@@ -154,12 +154,12 @@ function closeWays(town: Town, area: PlayArea, shaping: Shaping): void {
  * from the map alone and done again on every start and load, where it finds the work done and changes nothing. The
  * play area is found again after; the caller rebuilds the ground (`keepToPlayArea`).
  */
-export function shapeShore(town: Town, title = false): void {
+export function shapeShore(town: Town): void {
   // Ymir's brow (experiment): the shore within a ring of mountains, the horde coming down through its saddle at the top.
-  // No strand and no ways closed: the land itself guides them. Never the title's still scene.
+  // No strand and no ways closed: the land itself guides them. The title's still scene is laid the same way.
   // Or, the user's proposal: the generated shore, its lowest way open and the others closed by mountain (`bottom-way.ts`).
-  // Only on a generated founding shore (a map from the editor without Ymir's body keeps the strand).
-  if (experiment('arena') && !title && town.world.giant()) {
+  // Only on a generated founding shore (a map read from a file without Ymir's body keeps the strand).
+  if (experiment('arena') && town.world.giant()) {
     if (shoreDesign.mode === 'bottom') layBottomWay(town.world);
     else layBrow(town.world);
     forgetPlayArea(town.world);

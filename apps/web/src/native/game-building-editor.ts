@@ -4,7 +4,6 @@ import { BuildingEditor } from '../../../../packages/native-editors/src';
 import type { Key } from '../../../../packages/native-ui/src';
 export function openBuildingEditor(this: GameEditorsApp, path = ''): boolean {
   if (this.buildings) return !path || this.buildings.load(path);
-  if (this.atlas) return false;
   const selected = this.town.building(this.selected),
     kind = selected?.kind ?? Structure.Cottage,
     candidate = new BuildingEditor(this.editorServices.buildings.entry(kind), this.editorServices.files);

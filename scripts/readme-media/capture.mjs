@@ -12,7 +12,6 @@ const scenes = {
   army: ['./army-scenes.mjs', 'captureArmy'],
   hunt: ['./hunt-scene.mjs', 'captureHunt'],
   gods: ['./gods-scenes.mjs', 'captureGods'],
-  creative: ['./creative-scenes.mjs', 'captureCreativeTools'],
   buildings: ['./buildings-scene.mjs', 'captureBuildings'],
 };
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith('-'));

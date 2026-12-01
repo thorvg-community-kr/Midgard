@@ -17,7 +17,7 @@ import { Rect } from '../../../../packages/native-ui/src';
 import { queueWorkSounds } from './work-audio';
 import { objectSelectionOverlay } from './selection-overlay';
 import { keepTouchPlacementVisible } from './game-touch';
-import { type BuildingEditor, type MapEditor } from '../../../../packages/native-editors/src';
+import { type BuildingEditor } from '../../../../packages/native-editors/src';
 import { applyBuildingAsset } from '../../../../packages/native-renderer/src/building-assets';
 import type { BuildingFiles } from './building-files';
 import { noticeDue, showNotice } from './notice-toast';
@@ -46,10 +46,6 @@ export interface GameRenderApp extends GameCommandApp {
   editorServices: { buildings: BuildingFiles };
   buildings: BuildingEditor | null;
   buildingClose: boolean;
-  atlas: MapEditor | null;
-  mapDecision: boolean | null;
-  startMap(map: Town['world']): void;
-  closeMapEditor(play: boolean): void;
   spatial(cue: Cue, world: Point): Sound;
   gameSpeed(): number;
   speedLimit(): number;
@@ -101,7 +97,7 @@ export function render(
   this.renderer.reducedMotion = this.theme.reducedMotion;
   width = f(width);
   height = f(height);
-  if (this.atlas || this.buildings) this.campResources.reset();
+  if (this.buildings) this.campResources.reset();
   if (this.buildingClose) {
     this.buildings?.dispose();
     this.buildings = null;
@@ -131,25 +127,6 @@ export function render(
         this.buildingClose = true;
       },
     );
-    this.context.end();
-    return;
-  }
-  if (this.atlas && this.mapDecision !== null) {
-    if (this.mapDecision) this.startMap(this.atlas.document().gameMap());
-    const atlas = this.atlas;
-    // The previous UI clip still holds the preview Scene until Context.end().
-    this.context.deferRelease(() => atlas.dispose());
-    this.atlas = null;
-    this.mapDecision = null;
-    this.renderer.scene().opacity(255);
-    this.last = seconds;
-  }
-  if (this.atlas) {
-    this.viewWidth = width;
-    this.viewHeight = height;
-    this.last = seconds;
-    this.context.begin(this.theme, new Rect(0, 0, width, height), uiSeconds >= 0 ? uiSeconds : seconds);
-    this.atlas.render(this.context, new Rect(0, 0, width, height), (play) => this.closeMapEditor(play));
     this.context.end();
     return;
   }
@@ -233,7 +210,6 @@ export function takeCues(this: GameRenderApp): Sound[] {
 export function nextFrameDelay(this: GameRenderApp): number {
   if (this.animatingUi()) return 1 / 60;
   if (this.buildings) return this.buildings.animating() ? 1 / 60 : 0.1;
-  if (this.atlas) return this.atlas.dragging() ? 1 / 60 : 0.1;
   if (this.touchGesture) return 1 / 60;
   if (this.renderer.animating() || this.town.people().some(
     p => p.activity === Activity.Fighting || (p.moving() && p.id === this.scenePick),

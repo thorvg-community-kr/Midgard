@@ -47,6 +47,7 @@ export const hudPhrases: Phrases = {
   'Maximum speed in battle is 2x': '전투 중에는 최대 2배속',
   Continue: '이어하기',
   'Start New Game': '새 게임 시작',
+  'New Game': '새 게임',
   // Opening saga captions
   Skip: '건너뛰기',
   'Before the world, there was only the void...': '세상이 열리기 전, 오직 공허만이 있었으니...',
@@ -59,7 +60,6 @@ export const hudPhrases: Phrases = {
   'His bones, the mountains.': '뼈는 솟아올라 산맥이 되었다.',
   'Load Game': '게임 불러오기',
   'Save Game': '게임 저장',
-  'Map Editor': '맵 에디터',
   'Combat Simulator': '전투 시뮬레이터',
   'Duel': '결투',
   'Skirmish': '소규모 교전',

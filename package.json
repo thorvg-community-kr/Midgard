@@ -20,7 +20,6 @@
     "predev": "node scripts/prepare-assets.mjs",
     "prebuild": "node scripts/prepare-assets.mjs",
     "test:lifetime": "node tests/regression/webcanvas-lifetime.browser.mjs",
-    "test:editor": "node tests/regression/map-editor-lifecycle.browser.mjs",
     "test:developer-tools": "node tests/regression/developer-tools.browser.mjs",
     "test:splash": "node tests/regression/splash-runtime.browser.mjs",
     "test:splash-resize": "node tests/regression/splash-resize.browser.mjs",

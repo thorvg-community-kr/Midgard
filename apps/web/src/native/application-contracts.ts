@@ -14,7 +14,7 @@ export interface Point {
 export interface Camera extends Point {
   zoom: number;
 }
-export type SceneId = 'Title' | 'Game' | 'MapEditor' | 'CombatSimulator';
+export type SceneId = 'Title' | 'Game' | 'CombatSimulator';
 export type AppEventType =
   'PointerDown' | 'PointerUp' | 'PointerMove' | 'Wheel' | 'KeyDown' | 'KeyUp' | 'Text' | 'PointerCancel' | 'Gesture';
 export interface AppEvent {
@@ -93,7 +93,6 @@ export interface LaunchOptions {
   buildingFile: string;
   titleScreen: boolean;
   saveFile: string;
-  mapEditor: boolean;
   /** The Combat Simulator: a preset's id (an old scenario's name maps to the nearest), or `custom` with `combatSetup`. */
   combatScenario?: string;
   combatSetup?: CombatSetup;
@@ -109,7 +108,6 @@ export const defaultLaunchOptions = (): LaunchOptions => ({
   buildingFile: '',
   titleScreen: false,
   saveFile: '',
-  mapEditor: false,
   buildingStudio: false,
   weather: '',
 });
