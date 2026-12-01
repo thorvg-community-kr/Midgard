@@ -11,7 +11,7 @@ import { palette } from '../../../../packages/content/src/midgard-palette';
 import type { GameCommandApp } from './game-commands';
 import { choosableTypes } from './odin-perk-hud';
 import { nearestLifeTree } from './placement-mode';
-import { drawerRules, formationShown } from './odin-drawer';
+import { drawerRules, formationShown, toolInHand } from './odin-drawer';
 import { formationOpen } from './formation-tool';
 import { lastArc } from './odin-arc';
 import { keysShown } from './key-words';
@@ -87,6 +87,7 @@ export function firstHints(app: GameCommandApp): void {
     c = app.context,
     told = (key: string) => town.told.includes(key);
   noteWindow(app, 'hint', null);
+  if (toolInHand(app)) return;
   if (sproutCount(town) > 0 && !told(hintTold.life)) town.told.push(hintTold.life);
   const bob = app.theme.reducedMotion ? 0 : Math.abs(Math.sin((Math.PI * c.time()) / hintRules.beat)) * hintRules.bob,
     // Over what stands at the foot; the menu's own rect already keeps its gap above the board.

@@ -38,7 +38,7 @@ import { closeInventory, toggleInventory } from './inventory-window';
 import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
 import { arcWords, discFace, keyChip, noteArc, odinBody, odinFeet, pillTile, pillWord } from './odin-arc';
-import { drawerArc, drawerBoard, drawerGrip, drawerLayout, drawerOpen, drawerRules, drawerSize, viewShift } from './odin-drawer';
+import { drawerArc, drawerBoard, drawerGrip, drawerLayout, drawerOpen, drawerRules, drawerSize, toolInHand, viewShift } from './odin-drawer';
 import { noteWindow, sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
@@ -791,7 +791,7 @@ function odinMenu(app: GameCommandApp, w: number): void {
   whyLine(app, act, app.toScreen(shownPosition(town, odinOf(town)!)), 1);
   const body = odinBody(app, feet);
   // A sheet on touch stands in the drawer's place; with a mouse the formation's bar stands in the menu's while it is open.
-  if ((touch && sheetOf(app)) || (!touch && formationOpen(town))) {
+  if ((touch && sheetOf(app)) || (!touch && formationOpen(town)) || toolInHand(app)) {
     noteWindow(app, 'drawer', null);
     noteArc(app, drawerArc(drawerLayout(app, 0), body));
     siteNeedsTags(app);

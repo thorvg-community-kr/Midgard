@@ -99,7 +99,7 @@ export function drawToolStrip(app: GameHudApp, r: Rect): void {
         kind !== undefined
           ? problem || `${describe(structureSpec(kind).cost)} · Tap or drag to position`
           : app.tool === Tool.Road || app.tool === Tool.Wall
-            ? 'Draw with one finger · Move or zoom with two'
+            ? problem || 'Draw with one finger · Move or zoom with two'
             : 'Tap a target · Drag to move the map',
       y = r.y + 56;
     c.text(new Rect(r.x + 12, r.y + 8, r.w - 24, 22), tool.label, t.text, 14, true);
@@ -115,7 +115,7 @@ export function drawToolStrip(app: GameHudApp, r: Rect): void {
   const buttons = kind !== undefined ? 3 : 2,
     room = r.w - 24 - buttons * 74;
   c.text(new Rect(r.x + 12, r.y + 9, room, 22), tool.label, t.text, 14, true);
-  const detail = kind !== undefined ? problem || describe(structureSpec(kind).cost) : tool.hint;
+  const detail = kind !== undefined ? problem || describe(structureSpec(kind).cost) : problem || tool.hint;
   c.text(new Rect(r.x + 12, r.y + 36, r.w - 24, 18), c.elideText(detail, r.w - 24, 11), problem ? t.danger : t.muted, 11);
   let x = r.x + r.w - 12;
   const quiet = (id: string, word: string, run: () => void) => {

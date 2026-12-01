@@ -6,6 +6,7 @@
 // sheet brings the drawer back as it was. With a mouse it is the same board, always open while shown, with no handle
 // and no slide (the user, 2026-12-02: "just put Odin's menu at the bottom. Pull it out into a bottom menu. Just like
 // mobile, just at the bottom."); Q and a right click show and hide it. Its openness is `arcOpen` either way.
+import { Tool } from '../../../../packages/engine/src/game-tools';
 import { EventType, Rect, board, tone, type Context } from '../../../../packages/native-ui/src';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
 import { clamp } from '../../../../packages/engine/src/numeric';
@@ -76,7 +77,9 @@ const stateOf = (owner: object): DrawerState => {
 };
 const actWords = ['Act', 'Attack', 'Build', 'Repair', 'Dig', 'Open', 'Give life', 'Fell', 'Mine', 'Gather', 'Hunt'];
 
-type DrawerApp = Pick<GameAppState, 'town' | 'context' | 'viewWidth' | 'viewHeight' | 'arcOpen' | 'touchMode'>;
+type DrawerApp = Pick<GameAppState, 'town' | 'context' | 'viewWidth' | 'viewHeight' | 'arcOpen' | 'touchMode'> & Partial<Pick<GameAppState, 'tool'>>;
+/** With a mouse the menu stands aside while a tool is in hand, so a stroke or a ghost can start on the ground under it. */
+export const toolInHand = (app: DrawerApp): boolean => !app.touchMode && app.tool !== undefined && app.tool !== Tool.Select;
 /** The room the handle takes over the board: none; its grip reaches over the board's padding and the stats, which take no press. */
 const gripRoom = (_app: DrawerApp) => 0;
 /** Formation stands in the menu in the player's time (`formation-tool.ts`). */
@@ -254,7 +257,7 @@ export function drawerBoard(c: Context, layout: DrawerLayout): void {
 /** The top of what the drawer covers this frame (its tab), for cards and notices to keep above. */
 export function drawerTop(app: DrawerApp): number {
   const state = states.get(app.town);
-  return drawerLayout(app, app.touchMode ? (state?.open ?? (app.arcOpen ? 1 : 0)) : app.arcOpen ? 1 : 0).tab.y;
+  return drawerLayout(app, app.touchMode ? (state?.open ?? (app.arcOpen ? 1 : 0)) : app.arcOpen && !toolInHand(app) ? 1 : 0).tab.y;
 }
 /** The top of the menu as it stands when shown, for a window to open above whether the menu is shown or not. */
 export const menuTop = (app: DrawerApp): number => drawerLayout(app, 1).tab.y;

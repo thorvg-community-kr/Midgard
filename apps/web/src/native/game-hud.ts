@@ -3,6 +3,7 @@ import { endingHud } from './epilogue';
 import { heldSideways, turnUprightCard } from './turn-upright';
 import { perkCards } from './odin-perk-hud';
 import { closeBuildMenu as closeMenu } from './build-window';
+import { drawerTop } from './odin-drawer';
 import { drawWindows, layoutWindows, openWindows } from './game-windows';
 import { reducedMotionPreferred } from './game-theme';
 import { odinBody, odinFeet } from './odin-arc';
@@ -119,8 +120,10 @@ export function hud(this: GameHudApp, width: number, height: number): void {
     guided = !!warning,
     right = width - 12,
     // A window standing at the foot of the screen: the line and the notices stack above it.
-    window = footWindowTop(this, height),
-    floor = window === null ? height - 12 : Math.min(height - 12, window - 8),
+    // Above Odin's menu at the foot, which would cover the line (a road's refusal went unseen under it).
+    base = Math.min(height - 12, drawerTop(this as never) - 8),
+    window = footWindowTop(this, base + 12),
+    floor = window === null ? base : Math.min(base, window - 8),
     line = new Rect(12, f32(floor - 22), f32(right - 12), 22);
   if (warning) strip(c, warning, line, t.inkDanger, 13);
   // The feed stops under the top bar, and on touch under the quests and the chip below it.
