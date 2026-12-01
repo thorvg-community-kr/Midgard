@@ -1,7 +1,7 @@
 // Floating combat numbers and words: outlined, rising on a slight arc, merged per target. Numbers come only
 // where they tell something in a crowd: crits and blows on the few big monsters, never every swarmer's scratch.
-// Where the people are tree children there are numbers for Odin alone: his own blows and the blows he takes.
-// The crowd's blows have none.
+// Where the people are tree children every blow of Odin's side on an enemy has its number, and of the blows taken
+// only Odin's.
 import { distance, type Point } from '../../engine/src/geometry';
 import { CombatCue, MonsterRank } from '../../engine/src/combat-events';
 import type { Hit, Monster } from '../../engine/src/person';
@@ -251,8 +251,9 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
     state.nextHit = hit.serial + 1n;
     if (now - hit.at > 0.5 || !onView(s, hit.to)) continue;
     if (odin >= 0) {
-      // No number for a tree child's blow or a blow on one.
-      if ((hit.onPerson ? hit.person : (hit.attacker ?? hit.person)) !== odin) continue;
+      // Every blow of Odin's side on an enemy shows its number, as Odin's do (the user, 2026-12-02: "I'd like text to
+      // appear for all of the allies' attacks, the attack damage, like Odin's"); of the blows taken, only Odin's.
+      if (hit.onPerson && hit.person !== odin) continue;
     }
     fresh.push(hit);
   }
