@@ -177,8 +177,13 @@ export const trainMark = 'train:';
 export const hasPerk = (town: TownState, id: string): boolean =>
   givenPerks.includes(id) || town.told.includes(mark + id) || town.told.includes(trainMark + id);
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
+/** Odin's skills no longer offered; an older save's levels of them do nothing (`skillLevel`). */
+export const retiredSkills: readonly string[] = ['odinskill:spear', 'odinskill:roots', 'odinskill:call', 'odinskill:mend', 'odinskill:first', 'odinskill:valkyrie'];
 export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;
+  // Odin's skills are chain lightning, the ravens and the wolves (with his runes): the user, 2026-12-02, "take out
+  // Gungnir, lightning [the area ones], all of them... runes / ravens / wolves is enough", and "take out the Valkyrie".
+  if (retiredSkills.includes(row.id)) return false;
   // Mana is spent on nothing: its rows and the Rune of Mana are not offered.
   if (row.id.startsWith('mana:') || row.id === 'rune:mana') return false;
   // The tree children grow stronger at the training ground, never by a level card (the user, 2026-12-02: "Not the way

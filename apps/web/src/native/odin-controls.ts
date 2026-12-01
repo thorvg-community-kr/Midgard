@@ -197,7 +197,7 @@ const urgent = (act: OdinAct): boolean => act.kind === 'attack' || act.kind === 
 function choice(app: GameCommandApp): OdinAct | null {
   const near = actInReach(app.town),
     over = pointed(app);
-  return over && (over.kind === 'wake' || !(near && urgent(near) && !urgent(over))) ? over : near;
+  return over && !(near && urgent(near) && !urgent(over)) ? over : near;
 }
 /** The verb and its recipient the prompt shows now: the locked pair while Act is held, else what a press would do. */
 export function shownAct(app: GameCommandApp): OdinAct | null {

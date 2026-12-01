@@ -32,7 +32,7 @@ import { roundOutlook } from './raid-rounds';
 import { f32 as f } from './numeric';
 import { odinOf } from './odin-identity';
 import { hasten, holdFast } from './odin-skill-rows';
-import { perkCount } from './odin-perks';
+import { perkCount, retiredSkills } from './odin-perks';
 import type { Monster, Person } from './person';
 import { isSprout } from './sprouts';
 import { StrikeKind } from './strike-kind';
@@ -82,7 +82,8 @@ export type SkillId = 'spear' | 'roots' | 'call' | 'mend' | 'chain' | 'ravens' |
 type CastId = 'spear' | 'roots' | 'call' | 'mend';
 export const skillIds: readonly CastId[] = ['spear', 'roots', 'call', 'mend'];
 /** A skill's level: how many times its card was chosen (a rare card counts twice). */
-export const skillLevel = (town: CombatTown, id: SkillId): number => (experiment('odinSkills') ? perkCount(town, 'odinskill:' + id) : 0);
+export const skillLevel = (town: CombatTown, id: SkillId): number =>
+  experiment('odinSkills') && !retiredSkills.includes('odinskill:' + id) ? perkCount(town, 'odinskill:' + id) : 0;
 /** Gungnir's numbers at `level`. */
 export function spearAt(level: number): { every: number; reach: number; power: number; pierce: number } {
   const r = skillRules.spear, n = Math.max(0, level - 1);

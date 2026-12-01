@@ -77,8 +77,8 @@ const stateOf = (owner: object): DrawerState => {
 const actWords = ['Act', 'Attack', 'Build', 'Repair', 'Dig', 'Open', 'Give life', 'Fell', 'Mine', 'Gather', 'Hunt'];
 
 type DrawerApp = Pick<GameAppState, 'town' | 'context' | 'viewWidth' | 'viewHeight' | 'arcOpen' | 'touchMode'>;
-/** The room the handle takes over the board: only on touch. */
-const gripRoom = (app: DrawerApp) => (app.touchMode ? drawerRules.tab.grip : 0);
+/** The room the handle takes over the board: none; its grip reaches over the board's padding and the stats, which take no press. */
+const gripRoom = (_app: DrawerApp) => 0;
 /** Formation stands in the menu in the player's time (`formation-tool.ts`). */
 export const formationShown = (town: DrawerApp['town']): boolean => roundsOn(town) && preparing(town);
 
