@@ -15,8 +15,12 @@ interface PrecipitationMotion {
   rainX: number;
   rainFall: number;
   snowX: number;
+  snowFall: number;
 }
 const precipitationMotion = new WeakMap<WorldRendererState, PrecipitationMotion>();
+/** Falling snow: world pixels a cell of its lattice, its layers of depth, flakes a cell at full fall (as many to the
+ * screen at the usual zoom as when they were laid across it), the most drawn, and its fall in screen pixels a second. */
+export const snowRules = { cell: 128, layers: [0.7, 0.9, 1.1, 1.3] as const, perCell: 10, most: 900, fall: 47 };
 function advancePrecipitation(s: WorldRendererState, wind: number, seconds: number): PrecipitationMotion {
   const scale = f(1 / Math.max(s.view.zoom, f(0.6))),
     rainSpeed = f(f(50 + f(230 * wind)) * scale),
@@ -27,7 +31,8 @@ function advancePrecipitation(s: WorldRendererState, wind: number, seconds: numb
       at: seconds,
       rainX: rainSpeed * seconds,
       rainFall: scale * seconds,
-      snowX: snowSpeed * seconds,
+      snowX: snowSpeed * scale * seconds,
+      snowFall: scale * seconds,
     };
     precipitationMotion.set(s, motion);
   } else {
@@ -36,7 +41,10 @@ function advancePrecipitation(s: WorldRendererState, wind: number, seconds: numb
     // particles jump or travel against the wind when the gust weakens.
     motion.rainX += rainSpeed * elapsed;
     motion.rainFall += scale * elapsed;
-    motion.snowX += snowSpeed * elapsed;
+    // Snow drifts and falls in the world at a pace that reads the same on the screen at any zoom, integrated so a
+    // change of zoom changes only the pace from now on, never where a flake already is.
+    motion.snowX += snowSpeed * scale * elapsed;
+    motion.snowFall += scale * elapsed;
     motion.at = seconds;
   }
   motion.rainX = ((motion.rainX % 320) + 320) % 320;
@@ -158,32 +166,37 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
   s.precipitation.opacity(byte(f(255 * fade)));
   if (s.shownWet < f(0.02) || s.viewWidth <= 0 || fade <= 0) return;
   if (snow) {
+    // Each flake has its place in the world: a lattice of cells for each of a few layers of depth, the layer moved by
+    // the wind and the fall, so a zoom shows more or fewer of the same flakes and none jumps (the user, 2026-12-02:
+    // "When it snows, if I scroll, the snow behaves strangely."; they were laid across the screen, and a zoom slid
+    // the whole fall across it). A flake keeps its size on the screen.
     const pixel = f(1 / Math.max(s.view.zoom, f(0.15))),
-      area = f(f(s.viewWidth * s.viewHeight) / f(1280 * 800)),
-      count = clamp(Math.trunc(f(f(f(420 * clamp(s.fallingIntensity, 0, 1)) * s.shownWet) * area)), 0, 900),
-      wrap = (value: number, span: number) => f(value - Math.floor(value / span) * span);
-    for (let i = 0; i < count; ++i) {
-      const depth = f(f(0.7) + f(f(0.6) * hash01(9, i, 0, 3)));
-      const x = wrap(
-        f(hash01(9, i, 0, 1) * s.viewWidth) +
-          motion.snowX * depth +
-          Math.sin(seconds * 1.3 + i) * 6 -
-          f(s.view.x * s.view.zoom),
-        s.viewWidth,
-      );
-      const y = wrap(
-        f(hash01(9, i, 0, 2) * s.viewHeight) +
-          f(f(34 + f(hash01(9, i, 0, 4) * 26)) * depth) * seconds -
-          f(s.view.y * s.view.zoom),
-        s.viewHeight,
-      );
-      const r = f(f(f(f(0.9) + f(hash01(9, i, 0, 5) * f(1.3))) * depth) * pixel);
-      s.precipitation.appendCircle(
-        f(s.view.x + f(f(x - f(s.viewWidth / 2)) * pixel)),
-        f(s.view.y + f(f(y - f(s.viewHeight / 2)) * pixel)),
-        r,
-        r,
-      );
+      { cell, layers, most, fall } = snowRules,
+      slots = Math.ceil(snowRules.perCell),
+      show = f(f(clamp(s.fallingIntensity, 0, 1) * s.shownWet) * f(snowRules.perCell / slots)),
+      view = viewRect(s);
+    let drawn = 0;
+    for (let layer = 0; layer < layers.length && drawn < most; ++layer) {
+      const depth = layers[layer],
+        ox = f(motion.snowX * depth),
+        oy = f(f(fall * depth) * motion.snowFall),
+        x0 = Math.floor(f(view.x - ox) / cell) - 1,
+        x1 = Math.floor(f(f(view.x + view.w) - ox) / cell) + 1,
+        y0 = Math.floor(f(view.y - oy) / cell) - 1,
+        y1 = Math.floor(f(f(view.y + view.h) - oy) / cell) + 1;
+      for (let cy = y0; cy <= y1 && drawn < most; ++cy)
+        for (let cx = x0; cx <= x1 && drawn < most; ++cx)
+          for (let i = 0; i < slots; ++i) {
+            const salt = (cx * 7919 + cy * 104729 + layer * 31) | 0;
+            // Thinner snow keeps the same flakes and lets some go, one by one.
+            if (hash01(9, i, salt, 4) >= show) continue;
+            const x = f(f(f(f(cx + hash01(9, i, salt, 1)) * cell) + ox) + f(f(Math.sin(f(f(seconds * f(1.3)) + i + cx)) * 6) * pixel)),
+              y = f(f(f(cy + hash01(9, i, salt, 2)) * cell) + oy),
+              r = f(f(f(f(0.9) + f(hash01(9, i, salt, 5) * f(1.3))) * depth) * pixel);
+            if (x < view.x - 8 || x > view.x + view.w + 8 || y < view.y - 8 || y > view.y + view.h + 8) continue;
+            s.precipitation.appendCircle(x, y, r, r);
+            ++drawn;
+          }
     }
     s.precipitation
       .fill(238, 244, 252, 225)

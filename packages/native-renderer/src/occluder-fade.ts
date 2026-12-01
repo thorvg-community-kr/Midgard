@@ -1,7 +1,7 @@
-// Peaks and trees thin where the fight stands behind them (the `arena` experiment). The user wrote on 2026-12-01,
+// Trees and rocks thin where the fight stands behind them (the `arena` experiment). The user wrote on 2026-12-01,
 // "the objects that hide the bosses and so on → adjust them with alpha so that they show (adjust the mountains with
-// alpha, naturally)". Like the World Tree's branch over Odin (`veilRules`), each peak or tree standing in front of
-// Odin, a boss, a knot of the horde or a tree child holding its ground eases to a see-through state and back; nothing
+// alpha, naturally)". Like the World Tree's branch over Odin (`veilRules`), each tree, peak, rib or bed of rock standing in
+// front of Odin, a boss, a knot of the horde or a tree child holding its ground eases to a see-through state and back; nothing
 // is drawn over it, it only thins, its shadow stays, and a click passes through it while it is thin.
 import { project } from '../../engine/src/geometry';
 import { experiment } from '../../engine/src/experiments';
@@ -19,6 +19,9 @@ import { pickSource } from './world-pick-registry';
 export const fadeRules = {
   /** The opacity of a thinned peak or tree, of 255. */
   floor: 110,
+  /** The lowest a layer thinned over others goes, of 255: two over one subject show it about as one alone does, and a
+   * wall of more is not let fade to nothing (their boxes overlap more than their drawings do). */
+  deepest: 60,
   /** Seconds to thin or come back. */
   ease: 0.3,
   /** A subject must stand this many world pixels behind an occluder's foot to be hidden by it. */
@@ -27,6 +30,13 @@ export const fadeRules = {
   hold: 18,
   /** A knot of the horde: raiders are gathered into cells this many world pixels across. */
   knot: 96,
+  /**
+   * At most this many thin at once for the horde's knots and the children holding their ground. A see-through tree or
+   * rock of several shapes is drawn apart and laid over the picture (about three hundredths of a millisecond each on
+   * the desktop measured), so the knots nearest Odin thin first and one already thin keeps its place before a new one.
+   * Whatever stands in front of Odin or a boss always thins, however much of it there is.
+   */
+  most: 12,
 };
 /** A peak or tree that can stand in front of the fight. */
 export interface Occluder {
@@ -34,27 +44,50 @@ export interface Occluder {
   box: Rect;
   foot: number;
   shown: number;
+  /** What it is (`tree:x:y:i`, `peak:x:y`): a row drawn again keeps what was thin thin. */
+  key: string;
 }
 const rows = new WeakMap<WorldRendererState, Occluder[][]>();
-/** Registered as a row of scenery is built; the row's list is laid again with it. */
-export function occludersOf(s: WorldRendererState, row: number): Occluder[] {
+/** Those thin or thinning now, by renderer. */
+const active = new WeakMap<WorldRendererState, Set<Occluder>>();
+const activeOf = (s: WorldRendererState): Set<Occluder> => {
+  let set = active.get(s);
+  if (!set) active.set(s, (set = new Set()));
+  return set;
+};
+/** Registered as a row of scenery is built; `was` (from `clearOccluders`) keeps a thin one as thin as it was. */
+export function addOccluder(s: WorldRendererState, row: number, o: Occluder, was?: ReadonlyMap<string, number>): void {
   let all = rows.get(s);
   if (!all) rows.set(s, (all = []));
-  return (all[row] = all[row] ?? []);
+  (all[row] = all[row] ?? []).push(o);
+  const shown = was?.get(o.key);
+  if (shown === undefined) return;
+  o.shown = shown;
+  o.scene.opacity(Math.round(255 * shown));
+  const pick = pickSource(o.scene);
+  if (pick) thinned.add(pick);
+  activeOf(s).add(o);
 }
-export function clearOccluders(s: WorldRendererState, row: number): void {
-  const all = rows.get(s);
+/** Forgets a row's occluders before it is built again, and tells how thin those that were thin were. */
+export function clearOccluders(s: WorldRendererState, row: number): Map<string, number> {
+  const all = rows.get(s), was = new Map<string, number>(), set = active.get(s);
+  for (const o of all?.[row] ?? []) {
+    if (o.shown >= 1) continue;
+    was.set(o.key, o.shown);
+    set?.delete(o);
+    const pick = pickSource(o.scene);
+    if (pick) thinned.delete(pick);
+  }
   if (all?.[row]) all[row] = [];
+  return was;
 }
-interface Subject { left: number; right: number; top: number; foot: number }
-/** What the fight shows: Odin, bosses, the horde by its knots and tree children holding their ground. */
+interface Subject { left: number; right: number; top: number; foot: number; rank: number }
+/** What the fight shows: Odin, bosses, the horde by its knots and tree children holding their ground; ranked by what
+ * matters first: Odin, a boss, then the nearest to Odin. */
 function subjects(town: Town, view: Rect): Subject[] {
   const out: Subject[] = [], inView = (x: number, y: number) => x > view.x - 80 && x < view.x + view.w + 80 && y > view.y - 40 && y < view.y + view.h + 200;
-  const odin = odinOf(town);
-  if (odin) {
-    const at = project(odin.position.x, odin.position.y);
-    out.push({ left: at.x - 16, right: at.x + 16, top: at.y - 56, foot: at.y });
-  }
+  const odin = odinOf(town), at0 = odin ? project(odin.position.x, odin.position.y) : null;
+  if (at0) out.push({ left: at0.x - 16, right: at0.x + 16, top: at0.y - 56, foot: at0.y, rank: 0 });
   const knots = new Map<number, Subject>();
   for (const beast of town.beasts) {
     // The approach beyond the rim stays behind the ridge: only what has come to the play area is thinned for.
@@ -62,65 +95,93 @@ function subjects(town: Town, view: Rect): Subject[] {
     const at = project(beast.position.x, beast.position.y);
     if (!inView(at.x, at.y)) continue;
     if (isBoss(beast) || beast.rank === MonsterRank.Guardian) {
-      out.push({ left: at.x - 44, right: at.x + 44, top: at.y - 130, foot: at.y });
+      out.push({ left: at.x - 44, right: at.x + 44, top: at.y - 130, foot: at.y, rank: 1 });
       continue;
     }
     const key = Math.floor(at.x / fadeRules.knot) * 4096 + Math.floor(at.y / fadeRules.knot), knot = knots.get(key);
     if (knot) {
       knot.left = Math.min(knot.left, at.x - 10); knot.right = Math.max(knot.right, at.x + 10);
       knot.top = Math.min(knot.top, at.y - 26); knot.foot = Math.min(knot.foot, at.y);
-    } else knots.set(key, { left: at.x - 10, right: at.x + 10, top: at.y - 26, foot: at.y });
+    } else knots.set(key, { left: at.x - 10, right: at.x + 10, top: at.y - 26, foot: at.y, rank: 2 });
   }
-  out.push(...knots.values());
+  const rest: Subject[] = [...knots.values()];
   for (const p of town.folk) {
     if (!p.holding || p.health <= 0) continue;
     const at = project(p.position.x, p.position.y);
-    if (inView(at.x, at.y)) out.push({ left: at.x - 8, right: at.x + 8, top: at.y - 20, foot: at.y });
+    if (inView(at.x, at.y)) rest.push({ left: at.x - 8, right: at.x + 8, top: at.y - 20, foot: at.y, rank: 2 });
   }
-  return out;
+  // The nearer to Odin on the screen, the sooner it is thinned for.
+  for (const w of rest) w.rank = 2 + (at0 ? Math.hypot((w.left + w.right) / 2 - at0.x, w.foot - at0.y) / 4096 : 0);
+  return out.concat(rest);
 }
-/** Eases each occluder in view toward thin where a subject stands behind it, else back to whole. */
+function thinTo(o: Occluder, shown: number): void {
+  if (o.shown === shown) return;
+  o.shown = shown;
+  o.scene.opacity(Math.round(255 * shown));
+  const pick = pickSource(o.scene);
+  if (pick) (shown < 1 ? thinned.add(pick) : thinned.delete(pick));
+}
+/** Eases each occluder in view toward thin where a subject stands behind it, else back to whole. Only the rows in
+ * view are looked at; what is thin is kept apart, so leaving the view or the switch makes it whole at once. */
 export function fadeOccluders(s: WorldRendererState, town: Town, elapsed: number): void {
-  const all = rows.get(s);
+  const all = rows.get(s), set = active.get(s);
   if (!all) return;
   if (!experiment('arena') || town.titleShowcase) {
     // Switched off with something thin: all of it whole again, once.
-    if (thinCount.get(s)) {
-      for (const row of all) for (const o of row ?? []) if (o.shown < 1) { o.shown = 1; o.scene.opacity(255); const pick = pickSource(o.scene); if (pick) thinned.delete(pick); }
-      thinCount.set(s, 0);
+    if (set?.size) {
+      for (const o of set) thinTo(o, 1);
+      set.clear();
     }
     return;
   }
-  let thin = 0;
-  const view = viewRect(s), who = subjects(town, view), step = Math.max(0, elapsed) / fadeRules.ease;
-  for (const row of all) {
-    if (!row) continue;
-    for (const o of row) {
-      const b = o.box;
-      if (b.x > view.x + view.w || b.x + b.w < view.x || b.y > view.y + view.h || b.y + b.h < view.y) {
-        if (o.shown < 1) { o.shown = 1; o.scene.opacity(255); const pick = pickSource(o.scene); if (pick) thinned.delete(pick); }
-        continue;
+  const view = viewRect(s), who = subjects(town, view), step = Math.max(0, elapsed) / fadeRules.ease,
+    floor = fadeRules.floor / 255, inView = (b: Rect) => !(b.x > view.x + view.w || b.x + b.w < view.x || b.y > view.y + view.h || b.y + b.h < view.y);
+  const covering: { o: Occluder; order: number; over: Subject[] }[] = [];
+  if (who.length)
+    for (let row = 0; row < all.length; ++row) {
+      const list = all[row], bounds = s.treeBounds[row];
+      if (!list?.length || !bounds || !inView(bounds)) continue;
+      for (const o of list) {
+        const b = o.box;
+        if (!inView(b)) continue;
+        const grow = o.shown < 1 ? fadeRules.hold : 0;
+        // Each tests every subject on its own: two standing one before the other over the same subject both thin.
+        let rank = Infinity, over: Subject[] | null = null;
+        for (const w of who)
+          if (w.foot < o.foot - fadeRules.behind && w.right > b.x - grow && w.left < b.x + b.w + grow && w.foot > b.y - grow && w.top < b.y + b.h + grow) {
+            rank = Math.min(rank, w.rank);
+            (over ??= []).push(w);
+          }
+        // One already thin keeps its place before a new one of the same standing: no flicker at the cap.
+        if (over) covering.push({ o, order: rank * 2 + (o.shown < 1 ? 0 : 1), over });
       }
-      const grow = o.shown < 1 ? fadeRules.hold : 0;
-      let covers = false;
-      for (const w of who)
-        if (w.foot < o.foot - fadeRules.behind && w.right > b.x - grow && w.left < b.x + b.w + grow && w.foot > b.y - grow && w.top < b.y + b.h + grow) {
-          covers = true;
-          break;
-        }
-      const floor = fadeRules.floor / 255, target = covers ? floor : 1;
-      if (covers || o.shown < 1) ++thin;
-      if (o.shown === target) continue;
-      o.shown = target < o.shown ? Math.max(target, o.shown - step * (1 - floor)) : Math.min(target, o.shown + step * (1 - floor));
-      o.scene.opacity(Math.round(255 * o.shown));
-      const pick = pickSource(o.scene);
-      if (pick) (o.shown < 1 ? thinned.add(pick) : thinned.delete(pick));
     }
+  // All that covers Odin or a boss, then the nearest knots and children up to the cap.
+  covering.sort((a, b) => a.order - b.order);
+  let rest = 0;
+  const kept = covering.filter((c) => c.order < 4 || ++rest <= fadeRules.most);
+  // Layers thinned one over another must not add up to a wall again: over a subject covered by n of them each lets
+  // through the n-th root of what one alone lets through, so together they show it as one does.
+  const layers = new Map<Subject, number>();
+  for (const c of kept) for (const w of c.over) layers.set(w, (layers.get(w) ?? 0) + 1);
+  const thin = activeOf(s), chosen = new Map<Occluder, number>();
+  for (const c of kept) {
+    const n = Math.max(...c.over.map((w) => layers.get(w) ?? 1));
+    chosen.set(c.o, n > 1 ? Math.max(fadeRules.deepest / 255, 1 - Math.pow(1 - floor, 1 / n)) : floor);
+    thin.add(c.o);
   }
-  thinCount.set(s, thin);
+  for (const o of thin) {
+    // Out of view: whole at once.
+    if (!chosen.has(o) && !inView(o.box)) {
+      thinTo(o, 1);
+      thin.delete(o);
+      continue;
+    }
+    const target = chosen.get(o) ?? 1;
+    thinTo(o, target < o.shown ? Math.max(target, o.shown - step * (1 - floor)) : Math.min(target, o.shown + step * (1 - floor)));
+    if (o.shown >= 1) thin.delete(o);
+  }
 }
-/** How many occluders were thin or thinning at the last frame, by renderer. */
-const thinCount = new WeakMap<WorldRendererState, number>();
 /** True for the pick of a tree or peak while it is thinned. */
 const thinned = new WeakSet<object>();
 export const fadedScenery = (source: object): boolean => thinned.has(source);

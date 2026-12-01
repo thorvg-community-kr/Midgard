@@ -108,13 +108,16 @@ describe('after a fight at the base', () => {
     expect(until(town, () => p.task === Activity.Felling && p.taskSite === tree, 4)).toBe(true);
   });
 
-  it.each([false, true])('with nothing to go back to, walks to its own home (with none, the nearest fire) and takes up work there (home: %s)', (housed) => {
+  // A homeless one need not go to the fire (the user, 2026-12-02: "They don't have to be near the campfire."): it takes
+  // up work where it stands, or looks farther for it (`unit-leisure.ts`).
+  it.each([false, true])('with nothing to go back to, walks to its own home (with none, works where it is) and takes up work there (home: %s)', (housed) => {
     const { town, seat, units } = base([{ x: 12, y: 3 }], { x: -4, y: 2 }),
       [p] = units,
       home = housed ? tent(town, point(seat.center.x - 7, seat.center.y + 4)) : null,
       back = (home ?? town.placed[1]).door();
     expect(ownHome(town, p)).toBe(home);
-    fellingTree(town, p);
+    if (housed) fellingTree(town, p);
+    else expect(until(town, () => (p.activity === Activity.Felling || p.activity === Activity.Mining) && p.tree >= 0, 30)).toBe(true);
     // On its side toward the shore: its stand lies at the play area's rim, with nothing walkable beyond it.
     const foe = raider(town, point(p.position.x - 0.8, p.position.y), seat, 0.2);
     expect(until(town, () => p.activity === Activity.Fighting, 10)).toBe(true);
@@ -129,8 +132,8 @@ describe('after a fight at the base', () => {
       }
     expect(until(town, () => foe.health <= 0, 20)).toBe(true);
     p.health = 1;
-    // Back about its home (or the nearest fire), at work there.
-    expect(until(town, () => distance(p.position, back) <= 8 && p.activity !== Activity.Idle && p.activity !== Activity.Holding && p.activity !== Activity.Moving, 35)).toBe(true);
+    // Back about its home, at work there; without one, at work.
+    expect(until(town, () => (!housed || distance(p.position, back) <= 8) && p.activity !== Activity.Idle && p.activity !== Activity.Holding && p.activity !== Activity.Moving, 35)).toBe(true);
   });
 
   it('gives each tree child its own home: the room of the homes filled in the order of ids', () => {

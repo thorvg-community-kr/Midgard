@@ -11,6 +11,7 @@ import { isOdin } from './odin-identity';
 import { equippedItem, isCraftStation } from './equipment';
 import { Terrain } from './world-types';
 import { burdenPace } from './carried-resources';
+import { runHurry } from './sprout-run';
 import { isTreeBorn, sproutStats } from './sprout-rules';
 import { TownState } from './town-state';
 import { Building } from './town-models';
@@ -130,7 +131,8 @@ export function walkingSpeed(this: ResidentTown, p: Person): number {
   if (isOdin(p)) speed = f(speed * odinPace * (p.boost?.pace ?? 1));
   else if (this.band.members.length) speed = f(speed * followerHurry(this.band, p));
   const sprout = sproutStats(p);
-  if (sprout) speed = f(speed * sprout.pace);
+  // Going at a foe or back from a fight it runs (`sprout-run.ts`).
+  if (sprout) speed = f(speed * sprout.pace * runHurry(this, p));
   speed = f(speed * burdenPace(p));
   // Odin feels the ground only a little, and his pace changes gradually.
   if (isOdin(p)) speed = f(steadyOdinSpeed(this.odinGait, this.time, f(walkSpeed.open * odinPace * (p.boost?.pace ?? 1)), speed));

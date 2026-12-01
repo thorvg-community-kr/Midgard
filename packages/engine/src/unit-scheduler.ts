@@ -9,6 +9,7 @@ import { gleanJob } from './behaviour-jobs';
 import { packTotal } from './carried-resources';
 import { behaviourRules } from './behaviour-state';
 import { refuge, homeRules, ownHome } from './own-home';
+import { idleAbout, leisureRules } from './unit-leisure';
 import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, startAutomaticConstruction, waitingForAutoWork } from './automatic-work';
 
 export function orderAutomatic(this: Town, ids: number[]): void {
@@ -131,6 +132,10 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   if (this.startHarvest(p, p.position, 5)) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
+  // A tree child no longer wanders until something comes within reach: before it takes its leisure it looks farther.
+  if (p.race === Race.TreeBorn && this.startHarvest(p, p.position, leisureRules.seek)) {
+    p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
+  }
   // Keep an existing wander route until its destination; reevaluation never
   // creates a fresh random waypoint every half second.
   if (p.moving() || this.time < p.until) return true;
@@ -138,7 +143,20 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     p.activity = Activity.Idle;
     return true;
   }
-  // With nothing to do it stays about its own home, walking back to it from afar; one without a home, near a campfire or its current work.
+  // With nothing to do a tree child is at its leisure: in its home or loose about it, one without a home about where it
+  // stands, never drawn to the fire (`unit-leisure.ts`).
+  if (p.race === Race.TreeBorn) {
+    // One without a home idles where it stands while that is within a few tiles of the settlement (a fire or a home),
+    // else comes in that far, so that the work round the settlement finds it: never into a ring at the fire.
+    const settlement = door ? null : refuge(this, p.position),
+      off = settlement ? distance(p.position, settlement.center) : 0,
+      near = settlement && off > leisureRules.settlement
+        ? add(settlement.center, scale(sub(p.position, settlement.center), leisureRules.settlement / off))
+        : null;
+    idleAbout(this, p, door ?? near, home, true);
+    p.until = this.time + 1;
+    return true;
+  }
   const anchor = door ?? refuge(this, p.position, true)?.door() ?? p.position,
     leash = door ? homeRules.back : 10;
   p.activity = Activity.Idle; p.until = this.time + 3;

@@ -3,7 +3,7 @@ import type { ThorVGNamespace, Scene } from '@thorvg/webcanvas';
 import { Camera, isoMatrix, point, type Point } from '../../engine/src/geometry';
 import { Preview } from '../../engine/src/game-tools';
 import { VisibilityMap } from '../../engine/src/visibility-map';
-import { Weather } from '../../engine/src/climate';
+import { Weather, type Climate } from '../../engine/src/climate';
 import type { Strike } from '../../engine/src/thunderstorm';
 import { Rect } from '../../native-ui/src/types';
 import { PaintNode, ShapeNode, SceneNode, TextNode, AnimationNode, identity, type Matrix, type Rgb, PictureNode } from './paint';
@@ -214,6 +214,12 @@ export class WorldRendererState {
   swayAt = -1;
   swaying = false;
   treeKeys: bigint[] = [];
+  /** Rows of scenery still drawn in an older look of the season, swept to the new one a few a frame (`look-sweep.ts`),
+   * and the climate each row was last drawn in. */
+  lookRows = new Set<number>();
+  /** Device pixels a CSS pixel of the world's canvas, as last presented: the texels of scenery's pictures (`tree-cards.ts`). */
+  pixelRatio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio || 1;
+  rowLook: (Climate | undefined)[] = [];
   miningRevision = 0;
   wisps: { foot: Point; center: Point; color: Rgb; radius: number }[] = [];
   pools: Pool[] = [];

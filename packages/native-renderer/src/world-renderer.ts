@@ -33,7 +33,9 @@ import { paintRoads } from './road-painter';
 import { moveWater } from './water-motion';
 import { lightCrater, updateLava } from './lava-motion';
 import { SceneNode } from './paint';
-import { syncVisuals, buildObjects, buildRoadLights, addVolcano, refreshTreeRow } from './world-objects';
+import { syncVisuals, buildObjects, buildRoadLights, addVolcano, refreshTreeRow, settleOrnaments } from './world-objects';
+import { beginLookSweep, sweepLook } from './look-sweep';
+import { showTreeCards } from './tree-cards';
 import { buildDarkness, updateVision, warmEverywhere } from './world-vision';
 import { cullTrees, swayTrees, updateFelling, updateGrowth } from './world-trees';
 import { WindLeaves } from './wind-leaves';
@@ -143,6 +145,7 @@ export class WorldRenderer extends WorldRendererState {
     if (retired) this.collectPaints();
   }
   presented(dpr: number): void {
+    if (Number.isFinite(dpr) && dpr > 0) this.pixelRatio = dpr;
     if (this.pickedTown) this.picker.presented(this.pickedTown, dpr);
   }
   invalidatePresentation(): void {
@@ -211,6 +214,8 @@ export class WorldRenderer extends WorldRendererState {
     this.rowBuildings = [];
     this.rowLamps = [];
     this.treeKeys = [];
+    this.lookRows.clear();
+    this.rowLook = [];
     this.miningRevision = 0;
     this.treeBounds = [];
     this.rowCanopies = [];
@@ -241,6 +246,7 @@ export class WorldRenderer extends WorldRendererState {
     if (was === region || (was && region && was.x0 === region.x0 && was.y0 === region.y0 && was.x1 === region.x1 && was.y1 === region.y1)) return;
     this.region = region ? { ...region } : null;
     this.treeKeys.fill(-1n);
+    this.lookRows.clear();
     this.revision = this.roadRevision = -1n;
     this.ornamentLook = -1n;
     // The ground is painted again for the new region, and tinted for the season again.
@@ -393,17 +399,26 @@ export class WorldRenderer extends WorldRendererState {
       volcanoOnly = !settling && !this.editorView && this.fireRow < 0 && this.rows.length > 0 &&
         revision === town.volcanoRevision && revision === this.revision + 1n && growth === this.boughGrowth &&
         key === this.climateKey && generation === this.appearanceGeneration,
+      // Only the season's look changed, on scenery already built: the ground is tinted again and the rows of trees,
+      // peaks and rocks take the new look a few a frame (`look-sweep.ts`), nothing else is rebuilt.
+      sweep = !settling && !this.editorView && key !== this.climateKey && this.climateKey !== -1 && this.rows.length > 0,
       objectsChanged =
         !settling && !volcanoOnly &&
         (revision !== this.revision ||
           growth !== this.boughGrowth ||
-          key !== this.climateKey ||
+          (key !== this.climateKey && !sweep) ||
           generation !== this.appearanceGeneration);
     const map = town.map(), miningChanged = !settling && map.miningRevision !== this.miningRevision;
     const roadsChanged = !settling && town.roadRevision() !== this.roadRevision;
     if (volcanoOnly) {
       addVolcano(this, town.map());
       this.revision = revision;
+    }
+    if (sweep) {
+      beginLookSweep(this);
+      this.climateKey = key;
+      tintGround(this.groundTints, this.groundClimate(climate));
+      settleOrnaments(this, town.map(), climate);
     }
     if (objectsChanged) {
       this.appearanceGeneration = generation;
@@ -435,7 +450,10 @@ export class WorldRenderer extends WorldRendererState {
         if (revision > this.miningRevision) refreshTreeRow(this, map, climate, row);
       });
     }
-    if (!this.editorView) this.applyEnding(climate);
+    if (!this.editorView) {
+      sweepLook(this, map, climate);
+      this.applyEnding(climate);
+    }
     if (miningChanged) {
       this.miningRevision = map.miningRevision;
       // A felled tree or a quarried rock may have stood in a fire's light.
@@ -482,6 +500,7 @@ export class WorldRenderer extends WorldRendererState {
     cullTrees(this);
     if (this.wreath) cullWreath(this.wreath, town, viewRect(this), sealProgress(town).sealed);
     swayTrees(this, climate.wind, seconds);
+    showTreeCards(this);
     if (this.editorView) {
       const top = f(camera.y - f(f(height / 2) / camera.zoom)),
         bottom = f(camera.y + f(f(height / 2) / camera.zoom));

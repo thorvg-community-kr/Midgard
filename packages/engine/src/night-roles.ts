@@ -8,16 +8,20 @@
 //   back to work when the danger is past;
 // - a fighting kind never gathers or builds: in the battle it stands about its own home (else a fire) and answers the
 //   defence of its home as before;
-// - at night (the user, 2026-12-01: "At night just showing them resting will do.") everyone at the base comes home and
-//   is seen resting: round the fires, sitting, else by its home;
+// - at night (the user, 2026-12-01: "At night just showing them resting will do.") everyone at the base is seen
+//   resting at its leisure (the user, 2026-12-02: "they can just go into their home, or stay freely in an idle state.
+//   They don't have to be near the campfire."; `unit-leisure.ts`): in its home, or sitting, strolling or standing about
+//   it;
 // - a placed unit (dragged to a spot by the player), worker or fighter, goes to its spot as the day breaks and holds
-//   it, striking what comes within its reach; at night it rests round the fires and does not work. A placed unit is
+//   it, striking what comes within its reach; at night it rests at its leisure and does not work. A placed unit is
 //   out of the band's share.
 // The places are transient: a load forgets them.
-import { free } from './after-fight';
+import { free, mendIfHurt } from './after-fight';
+import { hash01 } from './numeric';
+import { idleAbout } from './unit-leisure';
 import { swinging } from './swing';
 import { strikerOf } from './worker-strikes';
-import { distance, add, point, rotated, scale, sub, type Point } from './geometry';
+import { distance, add, scale, sub, type Point } from './geometry';
 import { creaturesNear } from './nearby-units';
 import { ownHome, refuge } from './own-home';
 import { Activity, type Person } from './person';
@@ -27,7 +31,6 @@ import type { Town } from './town';
 import type { TownState } from './town-state';
 import { isFighterType, type UnitType } from './unit-types';
 import { dayPhase, inBattle, roundsOn } from './battle-state';
-import { Structure } from './building-catalog';
 import { arrange, formationCount, paintedKinds, unplaced } from './formation-paint';
 
 export const nightRules = {
@@ -35,9 +38,6 @@ export const nightRules = {
   flee: 2.6,
   /** Tiles from its place within which a placed unit stands there. */
   there: 0.6,
-  /** Fighters rest in rings round a fire from this far out, a ring every `ringStep`, twelve a ring. */
-  ring: 1.3,
-  ringStep: 0.55,
   /** Tiles from its place a placed unit goes after a foe in the battle before it breaks off and comes back. */
   guard: 5,
 };
@@ -244,34 +244,18 @@ function flee(town: Town, p: Person): boolean | null {
   return false;
 }
 /**
- * Rests round the nearest fire (else its home, else where it stands); `atHome`, in the battle, round its own home first
- * instead, so that it answers the defence there. True while it stands there.
+ * Rests at its leisure (`unit-leisure.ts`): in its home or loose about it (else about its place in the formation, else
+ * where it stands), never in a ring at the fire; hurt, it mends at its home or a fire first. `atHome`, in the battle, it
+ * keeps about its own home and does not go in, so that it answers the defence there. True while it stands there.
  */
 function rest(town: Town, p: Person, atHome: boolean): boolean {
   if (p.task !== Activity.Idle || p.carrying > 0) free(town, p);
-  const fire = refuge(town, p.position, true),
-    home = (atHome ? ownHome(town, p) : null) ?? fire ?? ownHome(town, p) ?? refuge(town, p.position);
-  if (!home) {
-    p.activity = Activity.Idle;
-    return true;
-  }
-  const index = p.id % 72,
-    ring = Math.floor(index / 12),
-    turn = ((index % 12) / 12) * Math.PI * 2 + ring * 0.26,
-    middle = home.kind === Structure.Campfire ? home.center : home.door(),
-    at = town.grid.nearestWalkable(add(middle, rotated(point(nightRules.ring + ring * nightRules.ringStep, 0), turn)));
-  if (distance(p.position, at) <= 0.7) {
-    p.path = [];
-    p.activity = Activity.Idle;
-    // Seen resting: round a fire it sits (`campfireRest`, the sit clip).
-    if (home.kind === Structure.Campfire) p.campfireRest = home.id;
-    return true;
-  }
-  if (p.moving() && p.activity === Activity.Moving) return false;
-  if (!town.walkTo(p, at)) {
-    p.activity = Activity.Idle;
-    return true;
-  }
-  p.activity = Activity.Moving;
-  return false;
+  const mending = mendIfHurt(town, p);
+  if (mending !== null) return mending;
+  const home = ownHome(town, p),
+    spot = slotOf(town, p.id)?.at,
+    // A placed unit rests about its place or its home by turns of its windows.
+    byPlace = !atHome && !!spot && (!home || hash01(town.world.seed(), p.id, Math.floor(town.time / 60), 0x1e40) < 0.5),
+    anchor = byPlace ? spot! : home?.door() ?? null;
+  return idleAbout(town, p, anchor, home, !atHome && !byPlace);
 }

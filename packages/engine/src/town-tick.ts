@@ -31,6 +31,8 @@ import { activeWorkStroke, cutWorkStroke, beginConstructionStroke, beginHarvestS
 import { animalSpec } from './wildlife';
 import { unitsMoved } from './nearby-units';
 import { stepDefence } from './settlement-defence';
+import { stayInside, tidyLeisure } from './unit-leisure';
+import { noteFight, tidyRuns } from './sprout-run';
 import { stepHomeLeash, tidyHomeLeash } from './home-leash';
 import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront, roadLayReach, roadWorkHeading } from './person-navigation';
 import { emptyHanded } from './construction-work';
@@ -170,6 +172,8 @@ export function tick(this: TickTown, dt: number): void {
   tidyLoads(this);
   tidyModes(this as Town);
   tidyHomeLeash(this as Town);
+  tidyLeisure(this);
+  tidyRuns(this);
   stepBand(this as Town);
   tidyPlaces(this as Town);
   tickProbe.lap?.('band');
@@ -226,6 +230,7 @@ export function tick(this: TickTown, dt: number): void {
       }
     }
     const sprout = p.race === Race.TreeBorn;
+    if (sprout && (p.activity === Activity.Fighting || p.task === Activity.Fighting)) noteFight(this, p);
     // Nobody has needs; only Odin, who walks where he likes, minds the lava.
     if (odin && !p.inside && p.health > 0 && this.world.cell(p.position)?.terrain === Terrain.Lava && !equippedItem(p, 'feet')?.lavaProof) {
       p.health = f(p.health - dt * lavaHealthPerSecond);
@@ -239,6 +244,11 @@ export function tick(this: TickTown, dt: number): void {
         step = f(f(this.walkingSpeed(p) * f(dt)) / Math.max(f(0.001), length));
       p.doorway = clamp(f(p.doorway + (p.inside ? step : -step)), 0, 1);
       p.position = lerp(p.entrance, p.threshold, p.doorway);
+      continue;
+    }
+    // A tree child at its leisure in its home stays there until something needs it (`unit-leisure.ts`).
+    if (sprout && p.inside) {
+      stayInside(this as Town, p);
       continue;
     }
     if (tryHealing(this, p)) continue;

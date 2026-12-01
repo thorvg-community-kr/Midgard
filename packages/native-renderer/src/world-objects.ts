@@ -167,7 +167,19 @@ function lightCampfire(s: WorldRendererState, map: ReturnType<Town['map']>, b: B
   s.lastFlicker = -1;
   return [...stones, fire.outer!];
 }
-/** The season's look of trees and ground ornaments. */
+/** The ground's ornaments read only whether snow lies and whether autumn has thinned the flowers. */
+const ornamentLook = (climate: Readonly<Climate>): bigint =>
+  (BigInt(climate.snow > f32(0.3)) << 1n) | BigInt(climate.autumn > f32(0.5));
+/** Paints the ground's ornaments again when what they show of the season has changed. */
+export function settleOrnaments(s: WorldRendererState, map: ReturnType<Town['map']>, climate: Readonly<Climate>): void {
+  const spring = map.hvergelmir(),
+    springSeen = (s.mistLifted || map.revealed(spring)) && isWater(map.terrainAt(spring)),
+    key = ornamentLook(climate) | (BigInt(springSeen) << 40n);
+  if (key === s.ornamentLook) return;
+  s.ornamentLook = key;
+  paintOrnaments(s, map, climate);
+}
+/** The season's look of trees. */
 function treeLook(climate: Readonly<Climate>): bigint {
   return (
     (BigInt(Math.trunc(f32(climate.autumn * 8))) << 1n) |
@@ -196,6 +208,8 @@ export function refreshTreeRow(s: WorldRendererState, map: ReturnType<Town['map'
   if (key === s.treeKeys[row] && (map.miningRowRevision[row] ?? 0) <= s.miningRevision) return;
   const fresh = s.treeKeys[row] === -1n;
   s.treeKeys[row] = key;
+  // Kept for a sweep of the season's look (`look-sweep.ts`): a rebuild before the sweep reaches the row keeps its look.
+  s.rowLook[row] = Object.assign(Object.create(Object.getPrototypeOf(climate)) as Climate, climate);
   if (s.treeCounts.length !== f32(map.width() * map.height())) s.treeCounts = new Uint8Array(f32(map.width() * map.height()));
   for (let x = Math.max(0, f32(f32(row - map.height()) + 1)); x <= Math.min(row, f32(map.width() - 1)); x++) {
     const cell = f32(f32(f32(row - x) * map.width()) + x),
@@ -258,11 +272,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
       (s.mistLifted || map.revealed(spring)) && isWater(map.terrainAt(spring))
         ? Math.min(f32(count - 1), f32(Math.trunc(spring.x) + Math.trunc(spring.y)))
         : -1;
-  const ornamentKey = treeLook(climate) | (BigInt(springRow >= 0) << 40n);
-  if (ornamentKey !== s.ornamentLook) {
-    s.ornamentLook = ornamentKey;
-    paintOrnaments(s, map, climate);
-  }
+  settleOrnaments(s, map, climate);
   // The wreath's pieces lie in the sea, each in the row of its tile: holders only, filled when first seen.
   s.wreath = s.editorView ? null : wreathArt(map, town.realmGate >= 0 ? town.realmArea : null, s.wreath);
   const wreathRows = new Map<number, number[]>();
@@ -429,7 +439,8 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
           (map.seed() ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0,
         );
     }
-    refreshTreeRow(s, map, climate, row);
+    // A row the season's look has not reached yet is built in the look it shows (`look-sweep.ts`).
+    refreshTreeRow(s, map, s.lookRows.has(row) ? (s.rowLook[row] ?? climate) : climate, row);
   }
   for (const wisp of s.wisps) {
     const orb = new SceneNode()

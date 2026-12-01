@@ -153,6 +153,8 @@ function recover(town: Town, s: State, p: Person): boolean | null {
   p.until = p.scheduleAt = town.time;
   return null;
 }
+/** A hurt tree child goes to mend at its own home or a fire (`recover`); null when it need not or cannot. */
+export const mendIfHurt = (town: Town, p: Person): boolean | null => recover(town, stateOf(town), p);
 /** Takes up the kept work again if it is still there and still wanted. True when it did. */
 function takeUp(town: Town, p: Person, kept: Kept): boolean {
   if (kept.load >= 0) {
@@ -197,9 +199,9 @@ function takeUp(town: Town, p: Person, kept: Kept): boolean {
       return false;
   }
 }
-/** Back to its own home, or to a campfire with none; null once it is there, or there is neither. */
+/** Back to its own home; null once it is there, or it has none (it need not go to a fire: `unit-leisure.ts`). */
 function goHome(town: Town, p: Person, after: After): boolean | null {
-  const home = ownHome(town, p) ?? refuge(town, p.position, true);
+  const home = ownHome(town, p);
   if (!home) return null;
   const door = home.door();
   if (distance(p.position, door) <= homeRules.back) return null;

@@ -17,6 +17,8 @@ import { recentMerges, sproutTier, type Merge } from '../../engine/src/sprout-me
 import { burstAt } from './particles/particle-emitters';
 import { treePosition } from '../../engine/src/world-map';
 import { activeWorkStroke, workStrokePhase } from '../../engine/src/work-stroke';
+import { sitsIdle } from '../../engine/src/unit-leisure';
+import { runHurry } from '../../engine/src/sprout-run';
 import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
@@ -425,10 +427,13 @@ export function moveSprout(
   if (entering || step >= 1.2 || (!elapsed && since !== 0)) sprite.pace = 0;
   else if (elapsed > 0) sprite.pace += (travel / elapsed - sprite.pace) * Math.min(1, elapsed / paceRules.smooth);
   sprite.paceAt = seconds;
-  const walkPace = travel || sprite.running
-    ? town.walkingSpeed(person) / followerHurry(town.band, person) * tileHalfWidth * Math.SQRT2
-    : Infinity;
-  if (!sprite.running && sprite.pace > walkPace * paceRules.run) sprite.running = true;
+  const hurried = runHurry(town, person),
+    walkPace = travel || sprite.running
+      ? town.walkingSpeed(person) / followerHurry(town.band, person) / hurried * tileHalfWidth * Math.SQRT2
+      : Infinity;
+  // Running at a foe or back from a fight (`sprout-run.ts`) is a run whichever way it goes on the screen.
+  if (hurried > 1 && travel) sprite.running = true;
+  else if (!sprite.running && sprite.pace > walkPace * paceRules.run) sprite.running = true;
   else if (sprite.running && sprite.pace < walkPace * paceRules.walk) sprite.running = false;
   // A blow or a tool stroke owns this pose through its recovery keys; a blow plays from its start to its end where the
   // child stands (`swing.ts`), and between blows it stands on guard.
@@ -438,7 +443,9 @@ export function moveSprout(
     arriving = action && now - action.start < .035 && (travel > .0001 || (now <= action.start + 1e-6 && person.moving())),
     swing = arriving ? null : action,
     work = activeWorkStroke(person, now),
-    fire = !work && !swing && !person.moving() && !person.ordered ? town.building(person.campfireRest) : null,
+    resting = !work && !swing && !person.moving() && !person.ordered,
+    // It sits round a fire it mends at, or on the ground at its leisure (`unit-leisure.ts`), facing what it looks at.
+    fire = resting ? town.building(person.campfireRest)?.center ?? sitsIdle(town, person) : null,
     walking = !work && !fire && !swing && (travel > .0001 || (since === 0 && person.moving() && isSproutTravel(sprite.clip))),
     guarding = !arriving && !work && !swing && person.activity === Activity.Fighting && !walking,
     fighting = !!swing || guarding,
@@ -449,7 +456,7 @@ export function moveSprout(
         person.activity === Activity.Tending ||
         person.activity === Activity.GatheringEggs ||
         person.activity === Activity.Milking);
-  let aim: Point | null = work?.aim ?? fire?.center ?? null;
+  let aim: Point | null = work?.aim ?? fire ?? null;
   if (!work && (fighting || (strike && now - strike.at < 0.25))) {
     const foe = person.foe >= 0 ? town.creatureTarget(person.foe) : null;
     aim = (swing ? targetPoint(swingTarget(town, swing)) : null) ?? (foe ? foe.position : strike ? strike.to : null);

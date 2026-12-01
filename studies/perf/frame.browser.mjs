@@ -78,6 +78,15 @@ async function install(seed) {
     import('/packages/engine/src/level-up.ts'),
   ]);
   const dayCycle = await import('/packages/engine/src/day-cycle.ts');
+  // The live particles and the footfall dust among them, for the dust's budget.
+  const [psys, pmotion] = await Promise.all([import('/packages/native-renderer/src/particles/particle-system.ts'), import('/packages/native-renderer/src/particles/particle-motion.ts')]);
+  window.particleTally = (r) => {
+    const sys = psys.liveParticles(r);
+    if (!sys) return null;
+    let dust = 0;
+    for (let i = 0; i < sys.pool.count; ++i) if (pmotion.recipeOfId(sys.pool.recipe[i]).name === 'step-dust') ++dust;
+    return { live: sys.pool.count, dust };
+  };
   const gates = await import('/packages/engine/src/gate-progression.ts');
   void ranks;
   const phases = (await import('/packages/native-renderer/src/world-phases.ts').catch(() => null))?.worldPhases;
@@ -451,6 +460,7 @@ async function install(seed) {
         hour: +(town().dayFraction() * 24).toFixed(2),
         why: JSON.stringify({ level: odin().level, perks: town().told.filter((k) => k.startsWith('perk:')).length, auto: game().combatHud?.autoPause ?? null, cards: game().perkCards?.phase ?? game().cards?.phase ?? null }),
         census: p.census(),
+        particles: window.particleTally?.(game().renderer),
         // A probe's own counters, when it keeps any (`window.probeCounts`).
         probe: window.shadowCount ? JSON.parse(JSON.stringify(window.shadowCount)) : undefined,
       };
