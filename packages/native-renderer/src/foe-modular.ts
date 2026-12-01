@@ -1,10 +1,4 @@
-// The upright enemies of the campaign's new families (the skeleton soldier and frost giant, the fire man and fire
-// giant) built as the tree child is built: one rigged body on the tree child's own skeleton and clips
-// (`sprout-modular-motion.ts`), its parts the traced kit cut onto those bones, and the weapon a separate module held on
-// the tool bone at its marked grip, so the same body carries a sword, an axe, a spear and shield, a club or a bow, and
-// the tree child's clip for that weapon plays the blow (cut, axe, thrust, maul, and the bow's draw and loose with its
-// string and a separate arrow). The user, 2026-12-01: "It would be good to work so that the units are rigged and can
-// use the weapons, following the working method of [the tree child's modules]."
+// Upright enemies use the tree child's skeleton and carry interchangeable weapons on its tool bone.
 import { Family, FoeArms, FoeBody, type FoeLook } from '../../engine/src/campaign-steps';
 import { MonsterRank } from '../../engine/src/combat-events';
 import type { Matrix } from './paint';
@@ -17,6 +11,7 @@ import { cuePhase, newPose, sampleClip, sampleTravel } from './sprout-skeleton';
 import type { MonsterKind } from './monster-look';
 import { paints, sheets } from './foe-families';
 import { palette } from '../../content/src/midgard-palette';
+import { fireGiant, frostGiant, giantClub, giantOverdress, giantPaperTop, giantUnderdress, skullPaints, skullPaperTop } from './foe-giant-art';
 
 /** The tree child's bones and three that the bow's string and arrow ride (worked out by `sproutModuleMatrix`). */
 const extra = ['bow-upper', 'bow-lower', 'arrow'] as const;
@@ -97,7 +92,7 @@ const scaled = (m: Matrix, k: number): Matrix => [m[0] * k, m[1] * k, m[2] * k, 
 const farArm = [55, 1] as const,
   farLeg = [31, 0] as const;
 /** Each held item's length from grip to tip in the tree child's paper units, against a figure the tree child's size. */
-const lengths: Record<string, number> = { sword: 66, axe: 46, spear: 96, club: 56, fireSpear: 96 };
+const lengths: Record<string, number> = { sword: 66, axe: 46, spear: 96, fireSpear: 96 };
 /** A string and an arrow along a one-unit axis between two sockets (the tree child's own shapes). */
 const string = [[-0.9, 0], [0.9, 0], [0.9, 1], [-0.9, 1]] as const,
   arrow = [[-1.2, 0], [1.2, 0], [1.2, 0.8], [3.4, 0.8], [0, 1], [-3.4, 0.8], [-1.2, 0.8]] as const;
@@ -105,43 +100,51 @@ const string = [[-0.9, 0], [0.9, 0], [0.9, 1], [-0.9, 1]] as const,
 const heights = { soldier: 17, giant: 41 };
 
 export function modularKind(look: FoeLook): MonsterKind {
-  const body = look.body === FoeBody.Giant ? 'giant' : 'soldier',
-    family = look.family === Family.Frost ? 'frost' : 'fire',
-    sheet = sheets.modular[family][body],
-    scale = heights[body] / sheet.top,
-    arms = body === 'giant' ? FoeArms.None : look.arms,
+  const brute = look.body === FoeBody.Giant,
+    frost = look.family === Family.Frost,
+    giant = brute || !frost,
+    sheet = sheets.modular.frost.soldier,
+    top = giant ? heights.giant : heights.soldier,
+    scale = top / (giant ? giantPaperTop : skullPaperTop),
+    arms = brute ? FoeArms.Club : look.arms,
     [item, blow] = handled[arms],
-    shield = family === 'frost' && arms === FoeArms.Spear,
-    held = item === 'bow' ? (family === 'frost' ? 'bow' : 'fireBow') : item === 'spear' && family === 'fire' ? 'fireSpear' : item,
+    shield = frost && arms === FoeArms.Spear,
+    held = item === 'bow' && !frost ? 'fireBow' : item === 'spear' && !frost ? 'fireSpear' : item,
+    tones = frost ? frostGiant : fireGiant,
     bank = new SproutBank(item, shield, scale);
   return {
     bank,
-    top: heights[body],
-    shadow: body === 'giant' ? [13, 5] : [4.6, 1.9],
+    top,
+    shadow: giant ? [13, 5] : [4.6, 1.9],
     idle,
     walk,
-    run: body === 'giant' ? undefined : run,
+    run: brute ? undefined : run,
     fall,
-    pace: body === 'giant' ? 11 : 21,
+    pace: giant ? 11 : 21,
     dress(_id, rank) {
       const skin = new RigSkin(bones),
         p = sheet.parts,
         // A swarm of them leaves out the far arm: a crowd reads by its heads and weapons.
         swarm = rank === MonsterRank.Swarmer;
-      skin.piece('far-leg', ...paints(p.leg, { far: true, dx: farLeg[0], dy: farLeg[1] }));
-      if (!swarm) skin.piece('far-sleeve', ...paints(p.arm, { far: true, dx: farArm[0], dy: farArm[1] }));
-      skin.piece('near-leg', ...paints(p.leg, { merged: true }));
-      skin.piece('torso', ...paints(p.torso, { merged: true }));
-      if (shield && !swarm) skin.piece('far-hand', ...paints(sheets.modular.arms.shield, { merged: true, scale: 22, dx: 26, dy: -63 }));
-      skin.piece('head', ...paints(p.head, { merged: true }));
+      if (giant) giantUnderdress(skin, tones, !swarm);
+      else {
+        skin.piece('far-leg', ...paints(p.leg, { far: true, dx: farLeg[0], dy: farLeg[1] }));
+        if (!swarm) skin.piece('far-sleeve', ...paints(p.arm, { far: true, dx: farArm[0], dy: farArm[1] }));
+        skin.piece('near-leg', ...paints(p.leg, { merged: true }));
+        skin.piece('torso', ...paints(p.torso, { merged: true }));
+        if (shield && !swarm) skin.piece('far-hand', ...paints(sheets.modular.arms.shield, { merged: true, scale: 22, dx: 26, dy: -63 }));
+        skin.piece('head', ...skullPaints());
+      }
       if (held === 'bow' || held === 'fireBow') {
         const tone = palette.wood.shade;
         skin.piece('tool', ...paints(sheets.modular.arms[held], { merged: true }));
         skin.piece('bow-upper', fills(tone, string));
         skin.piece('bow-lower', fills(tone, string));
         skin.piece('arrow', fills(palette.wood.lit, arrow));
-      } else if (held) skin.piece('tool', ...paints(sheets.modular.arms[held], { merged: true, scale: lengths[held] }));
-      skin.piece('near-sleeve', ...paints(p.arm, { merged: true }));
+      } else if (held === 'club') skin.piece('tool', ...giantClub(frost));
+      else if (held) skin.piece('tool', ...paints(sheets.modular.arms[held], { merged: true, scale: lengths[held] }));
+      if (giant) giantOverdress(skin, tones, !swarm);
+      else skin.piece('near-sleeve', ...paints(p.arm, { merged: true }));
       return { skin, attack: blowOf(blow) };
     },
   };

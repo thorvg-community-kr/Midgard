@@ -5,7 +5,8 @@
 // (`odin-drawer.ts`), slid up and down by its handle. Give life is a press held on the tree (`holdLife`).
 import { beginDay, callRound } from '../../../../packages/engine/src/raid-rounds';
 import { cancelDrag, dragMoved, dragNote, draggedUnit, dragging, endDrag, moveDrag, startDrag, unitUnder } from './unit-drag';
-import { markTree, panByKeys, panView, placing, stepPlacement } from './placement-mode';
+import { nearestLifeTree, panByKeys, panView, placing } from './placement-mode';
+import { endLine, lining, moveLine, startLine } from './unit-select';
 import { boxing, clearSelection, endBox, moveBox, placeSelection, selectKindNear, selectOne, selected, selectionHud, startBox } from './unit-select';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
@@ -271,6 +272,23 @@ function letGoLife(app: GameCommandApp, by: LifeHold['by']): boolean {
   dropLife(app.town, input);
   return true;
 }
+/**
+ * Once a frame while a Give life is held: a tree he walked to adopts the hold when its giving begins; one that gave its
+ * children, the press still down, passes the hold on to the nearest tree he can give life (`nearestLifeTree`), so
+ * "kept pushed" keeps making units tree after tree.
+ */
+function keepLife(app: GameCommandApp): void {
+  const town = app.town, input = inputOf(town), life = input.life;
+  if (!life) return;
+  if (!life.giving) {
+    if (town.giving) life.giving = town.giving;
+    return;
+  }
+  if (town.giving === life.giving) return;
+  const next = nearestLifeTree(town);
+  if (next) holdLife(app, next, life.by);
+  else life.giving = null;
+}
 function dropLife(town: Town, input: OdinInput): void {
   // Only the hold's own giving: one Odin took up by himself after it completed goes on.
   if (input.life?.giving && town.giving === input.life.giving) town.giving = null;
@@ -416,7 +434,7 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (first) toggleArc(app);
   } else if (/^digit[1-5]$/.test(key) || /^[1-5]$/.test(raw)) {
     // The keys choose what a tree is given life as.
-    if (first && !experiment('randomBirth')) pickTypeByKey(app, Number(key.slice(-1) || raw) - 1);
+    if (first) pickTypeByKey(app, Number(key.slice(-1) || raw) - 1);
   } else if (key === 'keyr' && app.tool !== Tool.Select) return false;
   // Every other key is the player's to press without effect: no letter picks a building or gives an order.
   return true;
@@ -435,6 +453,15 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (event.type === 'PointerMove') moveDrag(app, point(event.x, event.y));
     else if (event.type === 'PointerUp') endDrag(app, point(event.x, event.y));
     if (event.type === 'PointerUp') input.stick = null;
+    return true;
+  }
+  // In placement a finger drawn over open ground with a selection draws the line it forms along (`unit-select.ts`).
+  if (lining(town)) {
+    if (event.type === 'PointerMove') moveLine(town, point(event.x, event.y));
+    else if (event.type === 'PointerUp') {
+      endLine(app, point(event.x, event.y), false);
+      input.stick = null;
+    }
     return true;
   }
   // In placement a finger drawn over open ground draws the selection's box (`unit-select.ts`).
@@ -476,10 +503,15 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
       moveDrag(app, stick.at);
       return true;
     }
-    // In placement there is no joystick: the finger draws the box.
+    // In placement there is no joystick: the finger draws the box, or with a selection the line it forms along.
     if (placing(town)) {
-      startBox(town, stick.base);
-      moveBox(town, stick.at);
+      if (selected(town).length) {
+        startLine(town, stick.base);
+        moveLine(town, stick.at);
+      } else {
+        startBox(town, stick.base);
+        moveBox(town, stick.at);
+      }
       return true;
     }
     stick.engaged = true;
@@ -530,6 +562,12 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     }
     return true;
   }
+  // With a selection a right drag draws the line it forms along (`unit-select.ts`).
+  if (lining(town) && !touch) {
+    if (event.type === 'PointerMove') moveLine(town, screen);
+    else if (event.type === 'PointerUp') endLine(app, screen, event.shift);
+    return true;
+  }
   // With the rounds on a drag on open ground draws a box that selects; a click there clears the selection and walks Odin.
   if (boxing(town) && !touch) {
     if (event.type === 'PointerMove') moveBox(town, screen);
@@ -571,7 +609,7 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     else if (app.selected >= 0) closeInspection(app);
     else if (app.globalCard >= 0) closeBuildMenu(app);
     // With a selection a right click places it there, and with shift adds the spot to its path (`unit-select.ts`).
-    else if (event.button === secondaryButton && experiment('rounds') && selected(town).length) placeSelection(app, screen, event.shift);
+    else if (event.button === secondaryButton && experiment('rounds') && selected(town).length) startLine(town, screen);
     else if (event.button === secondaryButton) toggleArc(app);
     return true;
   }
@@ -585,10 +623,8 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (touch) {
     // A finger on a tree Odin can give life: held still a moment it gives it (`odinFrame`).
     const hit = app.renderer.pick(screen),
-      act = hit?.kind === 'tree' ? actOn(town, 'tree', hit.id) : null,
-      // In placement a finger on a tree marks it for Odin to give life (`placement-mode.ts`).
-      marked = act?.kind === 'wake' && placing(town) && markTree(town, act.id);
-    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), tree: act?.kind === 'wake' && !marked ? act : null,
+      act = hit?.kind === 'tree' ? actOn(town, 'tree', hit.id) : null;
+    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), tree: act?.kind === 'wake' ? act : null,
       unit: experiment('rounds') && !!unitUnder(app, screen, true) };
     event.claim = 'stick';
     app.context.setPointerPosition(-1, -1);
@@ -605,7 +641,6 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     // A press on a tree child: a drag, or with no move a selection when it is let go.
     // A press on a building opens its window; a site's own act (build, repair) still goes on.
   } else if (pressBuilding(app, hit) && (!act || opensWindow(act))) return true;
-  else if (act?.kind === 'wake' && placing(town)) markTree(town, act.id);
   else if (act?.kind === 'wake') holdLife(app, act, 'pointer');
   else if (act) input.pressed = act;
   else if (experiment('rounds')) startBox(town, screen);
@@ -645,6 +680,7 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     const act = actStill(town, tree);
     if (act?.kind === 'wake') holdLife(app, act, 'finger');
   }
+  keepLife(app);
   if (input.press && !input.keys.size) {
     if (!input.press.leading && now - input.press.since >= odinRules.leadAfter) input.press.leading = true;
     if (input.press.leading && app.mouse.x >= 0) {
@@ -673,8 +709,7 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   if (input.answer && now > input.answer.until) input.answer = null;
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
   app.easeZoom(elapsed, app.theme.reducedMotion);
-  // In placement Odin goes to the marked trees by himself and the view is free; after it the view eases back to him.
-  stepPlacement(town);
+  // In placement the view is free; after it the view eases back to him.
   if (placing(town)) {
     panByKeys(app, input.keys, elapsed);
     freedView.add(town);

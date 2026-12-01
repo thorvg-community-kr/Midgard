@@ -6,7 +6,7 @@ import { dayCycle } from '../../packages/engine/src/day-cycle';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { point } from '../../packages/engine/src/geometry';
-import { guards, placeGroup, placeUnit, shunsFights, slotOf } from '../../packages/engine/src/night-roles';
+import { guards, lineFront, placeAlong, placeGroup, placeUnit, shunsFights, slotOf } from '../../packages/engine/src/night-roles';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials } from '../../packages/engine/src/raid-progression';
 import { beginDay, roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
@@ -245,5 +245,19 @@ describe('the day in rounds', () => {
     run(town, 6);
     expect(raiders(town).length).toBe(0);
     expect(roundOutlook(town)?.phase).toBe('night');
+  });
+  it('forms a selection along a line drawn by a drag, facing forward from it, blades in front', () => {
+    const town = newOdinTown(5), odin = odinOf(town)!;
+    const near = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 2 + (i % 3) * 0.5, odin.position.y + Math.floor(i / 3) * 0.5));
+    const kinds = ['archer', 'warrior', 'archer', 'warrior'] as const,
+      units = kinds.map((kind, i) => makeSprout(town, TreeSpecies.GreenFir, near(i), kind));
+    dawnNow(town);
+    // Drawn toward +x of the world (down and to the right on the screen): its front is -y, up and to the right.
+    const front = lineFront(point(1, 0));
+    expect([front.x + 0, front.y]).toEqual([0, -1]);
+    const a = town.grid.nearestWalkable(point(odin.position.x + 2, odin.position.y + 4)), b = point(a.x + 2, a.y);
+    expect(placeAlong(town, units.map((p) => p.id), a, b)).toBe(4);
+    const rows = units.map((p) => [slotOf(town, p.id)!.kind, +(slotOf(town, p.id)!.at.y - a.y).toFixed(2)]);
+    expect(rows).toEqual([['archer', 0.52], ['warrior', 0], ['archer', 0.52], ['warrior', 0]]);
   });
 });

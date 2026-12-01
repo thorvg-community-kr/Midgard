@@ -6,7 +6,8 @@ import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { choosePerk, refreshPerks } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { carryLimit, packLimit } from '../../packages/engine/src/carried-resources';
-import { bornType, isSprout, makeSprout, sproutCount, TreeSpecies, treeSpecies } from '../../packages/engine/src/sprouts';
+import { birthPair, bornType, isSprout, makeSprout, sproutCount, TreeSpecies, treeSpecies } from '../../packages/engine/src/sprouts';
+import { toggleType } from '../../packages/engine/src/unit-types';
 import { sproutTier } from '../../packages/engine/src/sprout-merge';
 import { Town } from '../../packages/engine/src/town';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -86,7 +87,7 @@ describe('merging fours', () => {
 });
 
 describe('random births', () => {
-  it('gives workers while they are fewer than a third, then the kinds Odin has opened', () => {
+  it('gives workers while they are fewer than a third, then the chosen of the two kinds drawn for the day', () => {
     setExperiments({ arena: false, merge: false, randomBirth: true, mashing: false });
     const town = newOdinTown(5),
       odin = odinOf(town)!;
@@ -96,12 +97,11 @@ describe('random births', () => {
     for (let i = 0; i < 6; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position, 'warrior');
     expect(bornType(town)).toBe('worker');
     for (let i = 0; i < 3; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position, 'worker');
-    const kinds = new Set<string>();
-    for (let i = 0; i < 12; ++i) {
-      kinds.add(bornType(town));
-      ++town.nextPerson;
-    }
-    expect([...kinds].sort()).toEqual(['archer', 'warrior', 'worker']);
+    // The user, 2026-12-01: "Let's have 2 candidates come out at random." Two kinds, and the chosen one is born.
+    const pair = birthPair(town);
+    expect(pair[0]).not.toBe(pair[1]);
+    toggleType(town, pair[1]);
+    expect(bornType(town)).toBe(pair[1]);
   });
 });
 

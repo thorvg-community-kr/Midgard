@@ -56,6 +56,7 @@ try {
         num: await import('/packages/engine/src/numeric.ts'),
       };
       window.day = (n) => { t.told = t.told.filter((e) => !/^round:/.test(e)); t.told.push('round:' + n); };
+      window.chapterDay = (family) => family * mod.steps.stepRules.daysPerStep + 1;
       // Tiles across (dx, to the right on screen) and down (dy) from a spot.
       window.at = (base, dx, dy) => t.grid.nearestWalkable({ x: base.x + dx / 2 + dy, y: base.y - dx / 2 + dy });
       window.foe = (rank, base, dx, dy, id) => {
@@ -94,24 +95,24 @@ try {
 
   if (want('lineup')) {
     const { page, context, errors } = await open();
-    for (const [family, day] of [['frost', 15], ['fire', 25]])
+    for (const [family, fam] of [['frost', 1], ['fire', 2]])
       for (const ground of ['grass', 'snow']) {
-        await page.evaluate(({ day, ground }) => {
+        await page.evaluate(({ fam, ground }) => {
           const t = goldfantasy.app.gameSession.game.town, base = home;
           t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
-          window.day(day);
+          window.day(chapterDay(fam));
           // Odin and a tree child for scale, then the wolf, the soldier with each weapon, the archer and the giant.
           mod.odin.position = at(base, -4.2, 0); mod.odin.path = [];
           child(mod.odin.position, 0.75, 0);
           const row = { x: mod.odin.position.x, y: mod.odin.position.y };
           // Ids chosen for each weapon (the weapon is drawn from the id).
-          const ids = [], want = day < 20 ? [1, 2, 3] : [5, 1, 3];
+          const ids = [], want = fam === mod.steps.Family.Frost ? [1, 2, 3] : [5, 1, 3];
           const from = (window.idBase = (window.idBase ?? 50000) + 20000);
           for (let id = from; ids.length < 3 && id < from + 10000; ++id) {
-            const look = mod.steps.lookOf(day < 20 ? 1 : 2, id, 0);
+            const look = mod.steps.lookOf(fam, id, mod.ranks.MonsterRank.Grunt);
             if (look.body === 2 && look.arms === want[ids.length]) ids.push(id);
           }
-          let wolfId = from; while (mod.steps.lookOf(day < 20 ? 1 : 2, wolfId, 0).body !== 1) ++wolfId;
+          let wolfId = from; while (mod.steps.lookOf(fam, wolfId, mod.ranks.MonsterRank.Grunt).body !== mod.steps.FoeBody.Wolf) ++wolfId;
           foe('Grunt', row, 1.55, 0, wolfId);
           ids.forEach((id, i) => foe('Grunt', row, 2.3 + i * 0.6, 0, id));
           foe('Spitter', row, 4.1, 0);
@@ -119,7 +120,7 @@ try {
           snow(ground === 'snow');
           hold();
           window.mid = at(row, 2.75, 0);
-        }, { day, ground });
+        }, { fam, ground });
         await shot(page, `lineup-${family}-${ground}-usual`, await page.evaluate(() => clipAt(mid.x, mid.y, 4.2, 860, 220)));
         await shot(page, `lineup-${family}-${ground}-close`, await page.evaluate(() => clipAt(mid.x, mid.y, 6, 1440, 380)));
       }
@@ -131,15 +132,14 @@ try {
   if (want('strips')) {
     const { page, context, errors } = await open();
     await mkdir(resolve(out, 'strips'), { recursive: true });
-    for (const [family, day] of [['frost', 15], ['fire', 25]]) {
-      const fam = day < 20 ? 1 : 2,
-        cast = [['wolf', 'Grunt', 1, -1], ['soldier', 'Grunt', 2, fam === 1 ? 1 : 5], ['axe', 'Grunt', 2, fam === 1 ? 2 : 1], ['spear', 'Grunt', 2, 3], ['archer', 'Spitter', 2, 4], ['giant', 'Brute', 3, -1]];
+    for (const [family, fam] of [['frost', 1], ['fire', 2]]) {
+      const cast = [['wolf', 'Grunt', 1, -1], ['soldier', 'Grunt', 2, fam === 1 ? 1 : 5], ['axe', 'Grunt', 2, fam === 1 ? 2 : 1], ['spear', 'Grunt', 2, 3], ['archer', 'Spitter', 2, 4], ['giant', 'Brute', 3, -1]];
       for (const [name, rank, body, arms] of cast)
         for (const act of ['walk', 'strike']) {
-          await page.evaluate(({ day, rank, body, arms, act, fam }) => {
+          await page.evaluate(({ rank, body, arms, act, fam }) => {
             const t = goldfantasy.app.gameSession.game.town;
             t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
-            window.day(day);
+            window.day(chapterDay(fam));
             mod.odin.position = at(home, -3, 0); mod.odin.path = [];
             const prey = child(home, act === 'walk' ? 4 : 0.6, 0, 'warrior');
             prey.health = 1e4;
@@ -149,7 +149,7 @@ try {
             if (act === 'walk') m.path = [at(home, 4, 0)];
             window.subject = m;
             live(0.1);
-          }, { day, rank, body, arms, act, fam });
+          }, { rank, body, arms, act, fam });
           for (let f = 0; f < 8; ++f) {
             const clip = await page.evaluate(() => {
               const c = view(subject.position.x, subject.position.y, 6.5, 2), s = screenOf(subject.position);
@@ -172,7 +172,8 @@ try {
       await page.evaluate((slot) => {
         const t = goldfantasy.app.gameSession.game.town;
         t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
-        window.day(5 * (slot + 1));
+        const { firstBossDay, secondBossDay } = mod.steps.stepRules;
+        window.day(chapterDay(Math.floor(slot / 2)) - 1 + (slot % 2 ? secondBossDay : firstBossDay));
         mod.odin.position = at(home, -1.4, 0); mod.odin.path = [];
         child(home, -0.7, 0.2);
         mod.boss.sendBoss(t, mod.gate.beyond, slot);
@@ -196,15 +197,15 @@ try {
         t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
         mod.odin.position = at(home, -5, 0); mod.odin.path = [];
         const ranks = ['Grunt', 'Swarmer', 'Grunt', 'Spitter', 'Swarmer', 'Brute'];
-        [5, 15, 25].forEach((day, band) => {
-          window.day(day);
+        for (const band of [0, 1, 2]) {
+          window.day(chapterDay(band));
           for (let i = 0; i < many; ++i) {
             const across = many > 10 ? (i % 10) * 0.5 : i * 0.75, down = many > 10 ? Math.floor(i / 10) * 0.55 : 0;
             foe(ranks[i % ranks.length], home, -2 + across + band * (many > 10 ? 5.5 : 5), down - (many > 10 ? 1.8 : 0));
           }
           // Built now, each in its day's family.
           live(0.05);
-        });
+        }
         window.mid = at(home, many > 10 ? 8 : 5.5, 0);
       }, { many, zoom });
       await shot(page, `side-${name}`, await page.evaluate((zoom) => clipAt(mid.x, mid.y, zoom, 1440, zoom < 3 ? 600 : 300, 0.6), zoom));
@@ -216,13 +217,13 @@ try {
   // Each step's weather at the usual zoom (`weather-`): a storm of the first, the snow of the frost, Muspell's ash.
   if (want('weather')) {
     const { page, context, errors } = await open();
-    for (const [day, name] of [[5, 'thought-storm'], [15, 'frost-snow'], [25, 'fire-ash']]) {
-      await page.evaluate((day) => {
+    for (const [family, name] of [[0, 'thought-storm'], [1, 'frost-snow'], [2, 'fire-ash']]) {
+      await page.evaluate((family) => {
         const t = goldfantasy.app.gameSession.game.town;
         t.beasts = [];
-        window.day(day);
+        window.day(chapterDay(family));
         // A storm spell of the first step: the time of the first spell drawn as a storm.
-        if (day === 5) { let k = Math.ceil(t.time / 40); while (mod.num.hash01(t.world.seed(), k, 0, 0x3ea7) < 0.84) ++k; t.time = k * 40 + 2; }
+        if (family === 0) { let k = Math.ceil(t.time / 40); while (mod.num.hash01(t.world.seed(), k, 0, 0x3ea7) < 0.84) ++k; t.time = k * 40 + 2; }
         const g = goldfantasy.app.gameSession.game;
         g.paused = false;
         for (let i = 0; i < 600; ++i) t.advance(0.1);
@@ -230,7 +231,7 @@ try {
         live(3);
         const r = goldfantasy.app.gameSession.game.renderer, st = r?.state ?? r?.s;
         return { step: mod.steps.shownStep(t), weather: t.climate().weather, snow: t.climate().snow, overcast: st?.overcast?.color, keys: r ? Object.keys(r).slice(0, 12) : null };
-      }, day).then((v) => console.log(JSON.stringify(v)));
+      }, family).then((v) => console.log(JSON.stringify(v)));
       await shot(page, `weather-${name}`, await page.evaluate(() => clipAt(mid.x, mid.y, 4.2, 1440, 900, 0.5)));
     }
     if (errors.length) console.log(errors.slice(0, 5));
@@ -243,7 +244,7 @@ try {
     await page.evaluate(() => {
       const t = goldfantasy.app.gameSession.game.town;
       t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
-      window.day(30);
+      window.day(mod.steps.stepRules.lastDay);
       mod.odin.position = at(home, -1.5, 0); mod.odin.path = [];
       for (let i = 0; i < 5; ++i) child(home, -2.4 + (i % 3) * 0.5, -0.6 + Math.floor(i / 3) * 1.1, 'warrior').health = 1e3;
       mod.odin.health = 1;

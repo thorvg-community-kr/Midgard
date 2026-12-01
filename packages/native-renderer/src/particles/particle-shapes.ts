@@ -78,8 +78,17 @@ const shard = (v: number) => {
     b = 0.25 + bake(v, 2) * 0.3;
   return one([smoothLoop([1, 0, -0.25, -a, -0.5, 0.05, -0.2, b], [0], 0.8)]);
 };
-/** A bolt from the sky (Thor's hammer): a broad flat head narrowing in one kink to a sharp point at +x. */
-const bolt = () => one([smoothLoop([-1, -0.34, -0.1, -0.22, 0.12, -0.36, 1, 0, 0.18, 0.14, -0.02, 0.02, -1, 0.3], [3, 5, 2], 0.6)]);
+/** A bolt from the sky (Thor's hammer): a broad flat head narrowing in one kink to a sharp point at +x; a dark rim,
+ * its body and a pale core, one layer each. */
+const boltLine = [-1, -0.34, -0.1, -0.22, 0.12, -0.36, 1, 0, 0.18, 0.14, -0.02, 0.02, -1, 0.3];
+/** The bolt's outline drawn narrower about its spine and a little short of its point, for its inner tones. */
+const boltInset = (wide: number, along: number, shift: number) =>
+  boltLine.map((v, i) => (i % 2 ? v * wide + shift : v * along - (1 - along) * 0.2));
+const bolt = () => one(
+  [smoothLoop(boltLine, [3, 5, 2], 0.6)],
+  [smoothLoop(boltInset(0.62, 0.86, 0), [3, 5, 2], 0.6)],
+  [smoothLoop(boltInset(0.26, 0.7, -0.05), [3, 5, 2], 0.6)],
+);
 /** A rock standing on y = 0: rounded facets on a flat foot. */
 const rock = (v: number) => {
   const t = (i: number) => 0.75 + bake(v + 11, i) * 0.5;

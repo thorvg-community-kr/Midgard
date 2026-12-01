@@ -1,5 +1,6 @@
 // Odin's choices on screen: the row of unit types to give life as, the three cards of a level gained, and the bar of
 // his mana beside him. The engine's rules are `odin-perks.ts`, `unit-types.ts` and `odin-mana.ts`.
+import { birthPair, bornType } from '../../../../packages/engine/src/sprouts';
 import { experiment } from '../../../../packages/engine/src/experiments';
 import type { Shape } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, EventType, Rect, board, button, tag } from '../../../../packages/native-ui/src';
@@ -45,15 +46,20 @@ const typeLines: Record<UnitType, string> = {
 // ------------------------------------------------------------------ the unit types
 
 /** Keys 1 to 5: what the next tree is given life as. False when that type is not open. */
+/** The kinds the player chooses among for the next tree: with random births today's two (`birthPair`), else every kind
+ * opened. */
+export const choosableTypes = (town: GameCommandApp['town']): UnitType[] => (experiment('randomBirth') ? birthPair(town) : openTypes(town));
+/** The kind the next tree gives. */
+const chosenType = (town: GameCommandApp['town']): UnitType => (experiment('randomBirth') ? bornType(town) : toggledType(town));
 export function pickTypeByKey(app: GameCommandApp, slot: number): boolean {
   const town = app.town;
-  const id = openTypes(town)[slot];
+  const id = choosableTypes(town)[slot];
   if (!id) return true;
   chooseType(app, id);
   return true;
 }
 function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: UnitType): void {
-  if (toggledType(app.town) === id) return;
+  if (chosenType(app.town) === id) return;
   toggleType(app.town, id);
   app.cues.push(new Sound(Cue.Click, 0.7));
 }
@@ -61,10 +67,12 @@ function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: UnitType): voi
  * in gilt. Nothing while only workers can be made. */
 export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1): void {
   const town = app.town;
-  const types = openTypes(town);
+  const types = choosableTypes(town);
   if (types.length < 2) return;
   const c = app.context,
-    chosen = toggledType(town);
+    chosen = chosenType(town),
+    // With random births the two are today's: said in plain words on the tile's hint.
+    today = experiment('randomBirth') ? ["Today's two: every tree gives the one chosen."] : [];
   types.forEach((id, i) => {
     const r = kinds[i];
     if (!r) return;
@@ -77,7 +85,7 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
     kindPicture(c, id, new Rect(r.x + r.w * 0.08, r.y + r.h * 0.06 + p.lift, r.w * 0.84, (r.h - lip) * 0.88));
     // With a mouse its key on a chip at the tile's lower outer corner.
     if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 16, r.w + 7, 14), side, String(i + 1), p.lift);
-    tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id]]);
+    tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id], ...today]);
     litTileRing(app, id, r);
   });
 }

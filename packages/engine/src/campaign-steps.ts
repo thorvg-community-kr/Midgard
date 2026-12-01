@@ -35,7 +35,7 @@ export enum FoeBody {
   /** Drawn as its lair's kind of Ymir's thought. */
   Thought,
   Wolf,
-  /** The upright one of a family: the skeleton soldier of the frost, the fire man of Muspell. */
+  /** The upright one of a family: the skeleton soldier of the frost or an armed giant of Muspell. */
   Soldier,
   Giant,
   /** The bosses of the two new steps. */

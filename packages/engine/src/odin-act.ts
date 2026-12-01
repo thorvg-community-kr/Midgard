@@ -11,7 +11,7 @@ import { odinOf } from './odin-identity';
 import { noteOdinInput } from './odin-on-his-own';
 import { type Person } from './person';
 import { notNowNote, preparing } from './battle-state';
-import { beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
+import { birthPair, bornType, beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
 import { openTypes, unitTypeName } from './odin-perks';
 import { toggledType } from './unit-types';
 import { experiment } from './experiments';
@@ -86,7 +86,9 @@ export const noRoomNote = 'No room: build homes',
   noManaNote = 'Not enough mana';
 /** "Give life", and with more than workers open, what the tree's children will be: "Give life: warrior". */
 export function giveLifeWord(town: TownState): string {
-  return openTypes(town).length > 1 && !experiment('randomBirth') ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
+  // With random births the kind is the chosen of today's two (`birthPair`).
+  if (experiment('randomBirth')) return birthPair(town).length > 1 ? `Give life: ${unitTypeName(bornType(town)).toLowerCase()}` : 'Give life';
+  return openTypes(town).length > 1 ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
 }
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;

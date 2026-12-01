@@ -15,7 +15,7 @@
 //   out of the band's share.
 // The places are transient: a load forgets them.
 import { free } from './after-fight';
-import { distance, add, point, rotated, scale, sub, type Point } from './geometry';
+import { distance, add, point, project, rotated, scale, sub, type Point } from './geometry';
 import { experiment } from './experiments';
 import { creaturesNear } from './nearby-units';
 import { ownHome, refuge } from './own-home';
@@ -132,23 +132,62 @@ export function groupRank(p: Person): number {
  * slot of its kind at its place, to hold, or with `path` to advance along it. Returns how many were placed.
  */
 export function placeGroup(town: Town, ids: readonly number[], at: Point, toward: Point, path: readonly Point[] = []): number {
-  const units = ids.map((id) => town.person(id)).filter((p): p is Person => !!p && isSprout(p) && p.health > 0);
+  const units = livingOf(town, ids);
   if (!units.length || !groundAt(town, at)) return 0;
   const gap = sub(toward, at), long = Math.hypot(gap.x, gap.y) || 1,
-    front = scale(gap, 1 / long), side = point(-front.y, front.x),
     width = Math.max(3, Math.min(groupRules.widest, Math.ceil(Math.sqrt(units.length * 2))));
-  const ranks = [0, 1, 2].map((r) => units.filter((p) => groupRank(p) === r)).filter((rank) => rank.length);
-  let depth = 0, placed = 0;
+  return placeLaid(town, layRanks(units, at, scale(gap, 1 / long), width), path);
+}
+/**
+ * The player draws a line with a right drag (the user, 2026-12-01: "There is no feature to set a line's facing by
+ * dragging"): the selection forms its ranks along the line from `a` to `b`, as wide as the line is long, deeper when it
+ * is short, facing forward from it as an RTS player draws it: drawn from its left end to its right end on the screen,
+ * the front is up the screen from it (`lineFront`). Returns how many were placed.
+ */
+export function placeAlong(town: Town, ids: readonly number[], a: Point, b: Point, path: readonly Point[] = []): number {
+  const laid = layAlong(town, ids, a, b);
+  return laid ? placeLaid(town, laid.places, path) : 0;
+}
+/** Where a line drawn from `a` to `b` would set each of the selection, and its front: the preview while it is drawn. */
+export function layAlong(town: Town, ids: readonly number[], a: Point, b: Point): { places: { unit: Person; at: Point }[]; front: Point; middle: Point } | null {
+  const units = livingOf(town, ids);
+  if (!units.length) return null;
+  const along = sub(b, a), long = Math.hypot(along.x, along.y);
+  if (long < 0.01) return null;
+  const front = lineFront(scale(along, 1 / long)), middle = scale(add(a, b), 0.5),
+    width = Math.max(1, Math.min(40, Math.round(long / groupRules.across) + 1));
+  return { places: layRanks(units, middle, front, width), front, middle };
+}
+/** The front of a line drawn along `dir` (a unit vector in the world): of its two normals, the one that points up the
+ * screen from a line drawn left to right, so a drag from left to right faces up and one from right to left faces down. */
+export function lineFront(dir: Point): Point {
+  const n = point(-dir.y, dir.x), s = project(dir.x, dir.y), ns = project(n.x, n.y);
+  // The screen's left-to-right drag (s) turned a quarter to face up the screen is (s.y, -s.x).
+  return ns.x * s.y - ns.y * s.x >= 0 ? n : scale(n, -1);
+}
+const livingOf = (town: Town, ids: readonly number[]): Person[] =>
+  ids.map((id) => town.person(id)).filter((p): p is Person => !!p && isSprout(p) && p.health > 0);
+/** The ranks of `units` round `middle`, facing `front`, `width` to a rank: blades in front, bows behind, workers last. */
+function layRanks(units: readonly Person[], middle: Point, front: Point, width: number): { unit: Person; at: Point }[] {
+  const side = point(-front.y, front.x),
+    ranks = [0, 1, 2].map((r) => units.filter((p) => groupRank(p) === r)).filter((rank) => rank.length),
+    laid: { unit: Person; at: Point }[] = [];
+  let depth = 0;
   for (const rank of ranks)
     for (let start = 0; start < rank.length; start += width) {
       const line = rank.slice(start, start + width),
         // The larger merged tiers stand as far apart as their size asks, the whole line by its largest.
         size = Math.max(...line.map((p) => groupRules.tierScale[sproutTier(p)] ?? 1)),
-        spots = line.map((_, i) => add(add(at, scale(front, -depth)), scale(side, (i - (line.length - 1) / 2) * groupRules.across * size))),
+        spots = line.map((_, i) => add(add(middle, scale(front, -depth)), scale(side, (i - (line.length - 1) / 2) * groupRules.across * size))),
         seated = seatRank(line, spots);
-      seated.forEach((p, i) => { placed += Number(placeUnit(town, p.id, spots[i], path)); });
+      seated.forEach((unit, i) => laid.push({ unit, at: spots[i] }));
       depth += groupRules.depth * size;
     }
+  return laid;
+}
+function placeLaid(town: Town, laid: readonly { unit: Person; at: Point }[], path: readonly Point[]): number {
+  let placed = 0;
+  for (const { unit, at } of laid) placed += Number(placeUnit(town, unit.id, at, path));
   return placed;
 }
 /** Shift + right click: a point is added to the path of every slot of the selection, which advance along it. */

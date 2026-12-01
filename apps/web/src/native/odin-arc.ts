@@ -10,6 +10,7 @@
 // screen, always at his right as the player sees it (the user, 2026-11-30: "Make it always come on the right as the
 // player sees it."): where the right has no room it is pushed in from the screen's edge, never swung to his left; only
 // the kinds' column may stand on his other side. Windows are not the arc's: they stand on their own (`game-windows.ts`).
+import { choosableTypes } from './odin-perk-hud';
 import { Align, EventType, Rect, tone, litPlane, type Color, type Context, type State } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
@@ -179,8 +180,8 @@ function place(app: ArcApp, feet: Point, side: 1 | -1, kindsAcross: boolean, col
   const over = side > 0 ? Math.max(0, ...real().map((r) => r.x + r.w)) - (app.viewWidth - 4) : 0;
   if (over > 0) laid = lay((cx -= over));
   const flat = real(),
-    // Random births (`randomBirth`) choose the kind: no column to choose it from.
-    types = collapsed || experiment('randomBirth') ? 0 : openTypes(app.town).length,
+    // With random births the column holds today's two (`choosableTypes`).
+    types = collapsed ? 0 : choosableTypes(app.town).length,
     kinds: Rect[] = [];
   if (types > 1) {
     // The kinds stand in a column of their own, level with the arc's buttons: outside them, or on Odin's other side.

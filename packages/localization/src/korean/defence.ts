@@ -36,6 +36,7 @@ export const defencePhrases: Phrases = {
   'Begin the day': '하루 시작',
   'Dusk in {0} s': '해 질 때까지 {0}초',
   'Only at dawn': '새벽에만 할 수 있습니다',
+  "Today's two: every tree gives the one chosen.": '오늘의 두 가지: 모든 나무가 고른 쪽을 낳습니다.',
   // The dawn's placement and the selection (`placement-mode.ts`, `unit-select.ts`).
   Placement: '배치',
   '{0} warrior': '전사 {0}',
@@ -67,8 +68,8 @@ export const defencePhrases: Phrases = {
   'Skeleton archer': '해골 궁수',
   'Frost giant': '얼음 거인',
   'Fire wolf': '불 늑대',
-  'Fire man': '불의 사람',
-  'Fire archer': '불의 궁수',
+  'Fire giant soldier': '불 거인 병사',
+  'Fire giant archer': '불 거인 궁수',
   'Fire giant': '불 거인',
   'Frost giant lord': '얼음 거인 군주',
   'Skeleton king': '해골 왕',

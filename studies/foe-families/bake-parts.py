@@ -7,18 +7,15 @@ every part is mirrored to face +x and laid on the existing rigs in their rest po
 
 - a wolf on the four-legged hunter's skeleton (`quadruped-rig.ts`, its mannequin at scale 1): the kit's head on
   `head`, its trunk cut in two across the back (`hips` and `chest`), one front and one rear kit leg on each leg chain;
-- a skeleton soldier, a fire man and a giant on the tree child's modular rig (`sprout-modular-motion.ts`, its paper
-  units), as the tree child is built: head and torso at the paper's neck and waist, the kit's arm laid straight
-  from shoulder to fist (cut at the elbow along the bend's bisector) and its leg from hip to ankle, so the tree
-  child's own clips swing it;
-- a boss from its selected lineup figure: the whole upper body (head, arms, weapon) as one mass on `spine`, and each
-  leg below the crotch on its own hip, so it strides;
+- the skeleton soldier's torso and limbs on the tree child's modular rig (`sprout-modular-motion.ts`): the arm is
+  fitted between shoulder and fist, and the leg between hip and ankle;
 - held items as separate modules about their grip (the armory's grip diamonds), along the tool bone's +x, one unit
   long from the grip to the tip; a bow with its tips on the tree child's string ends.
 
 Fills keep the trace's own stacking; neighbouring fills of one ink become one shape. Inks are written as palette
 tones ("rime.lit"), so the game paints them from `midgard-palette.json`. Coordinates are the rig's rest pose (world units for
-the monster rigs, paper units for the modular one), y up negative, feet on y = 0. Re-run after a redraw: nothing in the JSON is edited by hand.
+the wolf rig, paper units for the modular one), y up negative, feet on y = 0. Heads for the skeletons and the art for
+giants and bosses are authored as cubics in the renderer.
 """
 import json
 import math
@@ -214,24 +211,6 @@ def wolf(sheet, kit):
     return {"parts": pieces}
 
 
-def boss(sheet, spec, height):
-    """A boss from its lineup figure: the upper mass rigid on `spine`, each leg below the crotch on its own hip."""
-    k = height / (spec["ground"] - spec["top"])
-    place = scaled((spec["mid"], spec["ground"]), (0, 0), k)
-    tol = 0.003 * height
-    pieces = {
-        "mass": part(sheet, spec["group"], place, spec["mass"], tol, 0.02),
-        # The leg nearer the sheet's left steps ahead once mirrored: it is the near (+x) one.
-        "leg.r.1": part(sheet, spec["group"], place, spec["near"], tol, 0.02),
-        "leg.l.1": part(sheet, spec["group"], place, spec["far"], tol, 0.02),
-    }
-    hip = (spec["ground"] - spec["hip"]) * k
-    return {
-        "build": {"hip": round(hip, 3), "stance": round(spec["stance"] * k, 3), "neck": round((spec["ground"] - spec["neck"]) * k, 3)},
-        "top": round(height, 3), "parts": pieces,
-    }
-
-
 def weapon(sheet, group, grip, tip, flip=False, axis=(0.6, -0.8)):
     """A held item one unit long from `grip` to `tip`, turned so that way lies along the hand's `axis`."""
     gx, gy = grip
@@ -275,13 +254,10 @@ def fitted(a, A, b, B, k):
 
 
 def modular(sheet, kit):
-    """An upright enemy as modules on the tree child's bones: head and torso to the paper's neck and waist at one
-    scale, the near arm laid straight from shoulder to fist, the near leg from hip to ankle (the far ones are the same
-    art at the far joints, drawn darker). Returns the parts and the scale (paper units a sheet pixel)."""
-    leg, arm, torso, head = kit["leg"], kit["arm"], kit["torso"], kit["head"]
+    """The skeleton soldier's torso and near limbs, fitted to the tree child's rest joints."""
+    leg, arm, torso = kit["leg"], kit["arm"], kit["torso"]
     k = (paper["hip"] - paper["neck"][1]) / dist(torso["pelvis"], torso["neck"])
     tol = 0.5
-    crown = (paper["neck"][0], paper["neck"][1] - dist(head["neck"], head["crown"]) * k)
     sh, hand = paper["near-shoulder"], paper["near-hand"]
     upper, lower = dist(arm["shoulder"], arm["elbow"]), dist(arm["elbow"], arm["fist"])
     elbow = (sh[0], sh[1] + (hand[1] - sh[1]) * upper / (upper + lower))
@@ -290,15 +266,13 @@ def modular(sheet, kit):
     knee = (hip[0], hip[1] + (ankle[1] - hip[1]) * thigh / (thigh + shin))
     m = kit.get("margin", 14)
     parts = {
-        "head": part(sheet, head["group"], similarity(head["neck"], paper["neck"], head["crown"], crown), tolerance=tol),
         "torso": part(sheet, torso["group"], similarity(torso["pelvis"], (0, paper["hip"]), torso["neck"], paper["neck"]), tolerance=tol),
         "arm": part(sheet, arm["group"], fitted(arm["shoulder"], sh, arm["elbow"], elbow, k), lambda p: limb_cut(p, arm["elbow"], arm["shoulder"], arm["wrist"], m), tol)
         + part(sheet, arm["group"], fitted(arm["elbow"], elbow, arm["fist"], hand, k), lambda p: limb_cut(p, arm["elbow"], arm["wrist"], arm["shoulder"], m), tol),
         "leg": part(sheet, leg["group"], fitted(leg["hip"], hip, leg["knee"], knee, k), lambda p: limb_cut(p, leg["knee"], leg["hip"], leg["ankle"], m), tol)
         + part(sheet, leg["group"], fitted(leg["knee"], knee, leg["ankle"], ankle, k), lambda p: limb_cut(p, leg["knee"], leg["ankle"], leg["hip"], m), tol),
     }
-    top = -min(y for fills in parts.values() for fill in fills for loop in fill["loops"] for _, y in loop)
-    return {"top": round(top, 2), "scale": round(k, 5), "parts": parts}
+    return {"parts": parts}
 
 
 def bow_module(sheet, group, grip, tip_a, tip_b):
@@ -311,8 +285,8 @@ def bow_module(sheet, group, grip, tip_a, tip_b):
     raise ValueError(group)
 
 
-frost_parts, frost_arms, frost_lineup = Sheet("frost-parts.svg"), Sheet("frost-armory.svg"), Sheet("frost-lineup.svg")
-fire_parts, fire_arms, fire_lineup = Sheet("fire-parts.svg"), Sheet("fire-armory.svg"), Sheet("fire-lineup.svg")
+frost_parts, frost_arms = Sheet("frost-parts.svg"), Sheet("frost-armory.svg")
+fire_parts, fire_arms = Sheet("fire-parts.svg"), Sheet("fire-armory.svg")
 
 baked = {
     "frost": {
@@ -322,18 +296,6 @@ baked = {
             "front": {"group": "wolf-front-leg", "top": (1175, 95), "foot": (1135, 268)},
             "rear": {"group": "wolf-rear-leg", "top": (1515, 100), "foot": (1500, 268)},
         }),
-        "lord": boss(frost_lineup, {
-            "group": "frost-giant-lord", "top": 445, "ground": 964, "mid": 712, "hip": 790, "neck": 560, "stance": 60,
-            "mass": [(None, None, None, 805), (None, None, 600, 870), (835, None, None, 870)],
-            "near": [(600, 790, 712, None), (None, 872, 712, None)],
-            "far": [(712, 790, 835, None), (712, 872, None, None)],
-        }, 46),
-        "king": boss(frost_lineup, {
-            "group": "skeleton-king", "top": 461, "ground": 963, "mid": 1270, "hip": 790, "neck": 590, "stance": 70,
-            "mass": [(None, None, None, 800), (1215, None, 1325, 855)],
-            "near": [(None, 785, 1270, None)],
-            "far": [(1270, 785, None, None)],
-        }, 40),
     },
     "fire": {
         "wolf": wolf(fire_parts, {
@@ -342,60 +304,23 @@ baked = {
             "front": {"group": "wolf-front-leg", "top": (1215, 85), "foot": (1150, 262)},
             "rear": {"group": "wolf-rear-leg", "top": (1530, 80), "foot": (1510, 262)},
         }),
-        "captain": boss(fire_lineup, {
-            "group": "fire-giant-captain", "top": 523, "ground": 1002, "mid": 720, "hip": 860, "neck": 610, "stance": 75,
-            "mass": [(None, None, None, 875), (None, None, 575, None)],
-            "near": [(575, 860, 720, None)],
-            "far": [(720, 860, None, None)],
-        }, 48),
-        "surtr": boss(fire_lineup, {
-            "group": "surtr", "top": 18, "ground": 1001, "mid": 1200, "hip": 830, "neck": 560, "stance": 80,
-            "mass": [(None, None, None, 835), (None, None, 1115, 895)],
-            "near": [(1115, 820, 1200, None), (None, 895, 1200, None)],
-            "far": [(1200, 820, None, None)],
-        }, 100),
     },
 }
 
-# The upright enemies on the tree child's rig, and their held items on its tool bone (grip at the origin, tip along +x).
-frost_kits = {
-    "soldier": {
-        "head": {"group": "soldier-head", "neck": (272, 500), "crown": (268, 352)},
-        "torso": {"group": "soldier-torso", "pelvis": (705, 470), "neck": (700, 338)},
-        "arm": {"group": "soldier-arm", "shoulder": (1185, 352), "elbow": (1208, 452), "wrist": (1112, 482), "fist": (1080, 490)},
-        "leg": {"group": "soldier-leg", "hip": (1540, 355), "knee": (1490, 425), "ankle": (1510, 505), "sole": 535},
-    },
-    "giant": {
-        "head": {"group": "giant-head", "neck": (268, 748), "crown": (258, 593)},
-        "torso": {"group": "giant-torso", "pelvis": (705, 795), "neck": (705, 592)},
-        "arm": {"group": "giant-arm", "shoulder": (1160, 628), "elbow": (1150, 718), "wrist": (1118, 790), "fist": (1100, 822)},
-        "leg": {"group": "giant-leg", "hip": (1510, 632), "knee": (1505, 735), "ankle": (1510, 815), "sole": 855},
-    },
-}
-fire_kits = {
-    "soldier": {
-        "head": {"group": "soldier-head", "neck": (228, 520), "crown": (232, 346)},
-        "torso": {"group": "soldier-torso", "pelvis": (695, 505), "neck": (690, 322)},
-        "arm": {"group": "soldier-arm", "shoulder": (1215, 352), "elbow": (1205, 462), "wrist": (1110, 500), "fist": (1065, 505)},
-        "leg": {"group": "soldier-leg", "hip": (1540, 350), "knee": (1560, 430), "ankle": (1520, 520), "sole": 555},
-    },
-    "giant": {
-        "head": {"group": "giant-head", "neck": (262, 790), "crown": (240, 630)},
-        "torso": {"group": "giant-torso", "pelvis": (690, 795), "neck": (690, 602)},
-        "arm": {"group": "giant-arm", "shoulder": (1215, 642), "elbow": (1190, 748), "wrist": (1080, 800), "fist": (1042, 815)},
-        "leg": {"group": "giant-leg", "hip": (1540, 642), "knee": (1555, 740), "ankle": (1530, 830), "sole": 865},
-    },
+# The skeleton's body is on the tree child's rig, and the armory uses the tool bone's origin as its grip.
+soldier = {
+    "torso": {"group": "soldier-torso", "pelvis": (705, 470), "neck": (700, 338)},
+    "arm": {"group": "soldier-arm", "shoulder": (1185, 352), "elbow": (1208, 452), "wrist": (1112, 482), "fist": (1080, 490)},
+    "leg": {"group": "soldier-leg", "hip": (1540, 355), "knee": (1490, 425), "ankle": (1510, 505), "sole": 535},
 }
 baked["modular"] = {
-    "frost": {body: modular(frost_parts, kit) for body, kit in frost_kits.items()},
-    "fire": {body: modular(fire_parts, kit) for body, kit in fire_kits.items()},
+    "frost": {"soldier": modular(frost_parts, soldier)},
     "arms": {
         "sword": weapon(frost_arms, "sword", nearest_grip(frost_arms, (390, 400)), (50, 32), axis=(1, 0)),
         "axe": weapon(frost_arms, "axe", nearest_grip(frost_arms, (805, 338)), (715, 95), axis=(1, 0)),
         "spear": weapon(frost_arms, "spear", nearest_grip(frost_arms, (1283, 315)), (1000, 22), axis=(1, 0)),
         "shield": weapon(frost_arms, "shield", nearest_grip(frost_arms, (265, 772)), (265, 566), axis=(0, -1)),
         "bow": bow_module(frost_arms, "bow", nearest_grip(frost_arms, (765, 745)), (545, 545), (715, 985)),
-        "club": weapon(fire_arms, "club", nearest_grip(fire_arms, (343, 370)), (95, 120), axis=(1, 0)),
         "fireSpear": weapon(fire_arms, "spear", nearest_grip(fire_arms, (1418, 414)), (1048, 44), axis=(1, 0)),
         "fireBow": bow_module(fire_arms, "bow", nearest_grip(fire_arms, (667, 310)), (492, 32), (975, 462)),
     },
@@ -409,28 +334,23 @@ def count(fills):
 
 
 for family in ("frost", "fire"):
-    for body, entry in [*baked[family].items(), *baked["modular"][family].items()]:
+    for body, entry in [*baked[family].items(), *baked["modular"].get(family, {}).items()]:
         print(family, body, {name: (len(fills), count(fills)) for name, fills in entry["parts"].items()})
 print("arms", {name: (len(fills), count(fills)) for name, fills in baked["modular"]["arms"].items()})
 
 if "--preview" in sys.argv:
-    # A quick look at every body in its rest pose, before the game draws it.
+    # Check the baked wolf cuts before the game puts them on the running rig.
     from PIL import Image, ImageDraw
     folder = Path(sys.argv[sys.argv.index("--preview") + 1])
     folder.mkdir(parents=True, exist_ok=True)
-    tone = lambda ink: tuple(palette[ink.split(".")[0]][ink.split(".")[1]])
-    order = {"wolf": ["leg.hl.1", "leg.fl.1", "hips", "leg.hr.1", "chest", "leg.fr.1", "head"],
-             "boss": ["leg.l.1", "leg.r.1", "mass"]}
+    order = ["leg.hl.1", "leg.fl.1", "hips", "leg.hr.1", "chest", "leg.fr.1", "head"]
     for family in ("frost", "fire"):
-        for body, entry in baked[family].items():
-            kind = "wolf" if body == "wolf" else "boss"
-            s = 900 / max(20, entry.get("top", 12) * 1.4)
-            im = Image.new("RGB", (900, 900), (120, 160, 90))
-            cx = 520 if kind == "wolf" else 450
-            d = ImageDraw.Draw(im)
-            for name in order[kind]:
-                for fill in entry["parts"].get(name, []):
-                    for loop in fill["loops"]:
-                        d.polygon([(cx + x * s, 860 + y * s) for x, y in loop], fill=tone(fill["ink"]))
-            d.line([(0, 860), (900, 860)], fill=(0, 0, 0))
-            im.save(folder / f"{family}-{body}.png")
+        im = Image.new("RGB", (900, 900), (120, 160, 90))
+        d = ImageDraw.Draw(im)
+        for name in order:
+            for fill in baked[family]["wolf"]["parts"][name]:
+                material, side = fill["ink"].split(".")
+                for loop in fill["loops"]:
+                    d.polygon([(520 + x * 45, 860 + y * 45) for x, y in loop], fill=tuple(palette[material][side]))
+        d.line([(0, 860), (900, 860)], fill=(0, 0, 0))
+        im.save(folder / f"{family}-wolf.png")

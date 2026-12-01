@@ -7,7 +7,9 @@ import { Activity, Person, Race, Role, TreeWorkKind } from './person';
 import { landRenewal } from './purified-land';
 import { groveLife } from './shore-life';
 import { enoughMana, spendGiveLife } from './odin-mana';
-import { preparing } from './battle-state';
+import { roundReached } from './battle-state';
+import { gameMinutes } from './raid-progression';
+import { inBattle, preparing } from './battle-state';
 import { ownReach, ownStand } from './odin-on-his-own';
 import { openTypes, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
 import { experiment } from './experiments';
@@ -111,23 +113,35 @@ export function makeSprout(town: Town, species: TreeSpecies, at: Point, type: Un
 }
 
 /**
- * An experiment behind the `randomBirth` switch. The user, 2026-12-01: "giving life to a tree becomes random". A tree
- * child is born a kind Odin has opened, drawn by `hash01` of the world's seed and the person about to be made; while
- * workers are fewer than a third of the living tree children it is a worker, so the settlement keeps its builders.
+ * An experiment behind the `randomBirth` switch. The user, 2026-12-01: "giving life to a tree becomes random", then
+ * "Let's have 2 candidates come out at random." So two candidate kinds are drawn from the kinds Odin has opened, by
+ * `hash01` of the world's seed and the day (with the rounds the day a dawn prepares; without them each game minute),
+ * never the same twice (one alone while only one is open), and the player chooses which of the two every tree gives
+ * that day (`toggleType`; keys 1 and 2). While workers are fewer than a third of the living tree children one of the
+ * two is always the worker, so the settlement keeps its builders.
  */
 export const birthRules = { workers: 1 / 3 };
-export function bornType(town: TownState): UnitType {
+export function birthPair(town: TownState): UnitType[] {
   const open = openTypes(town);
-  if (open.length <= 1) return 'worker';
-  let all = 0,
-    workers = 0;
+  if (open.length <= 1) return open.length ? [...open] : ['worker'];
+  const seed = town.world.seed(),
+    key = experiment('rounds') ? roundReached(town) + (inBattle(town) ? 0 : 1) : 1000 + Math.floor(gameMinutes(town)),
+    first = Math.floor(hash01(seed, key, 0xb1e7) * open.length),
+    other = Math.floor(hash01(seed, key, 0xb1e8) * (open.length - 1)),
+    pair = [open[first], open[other >= first ? other + 1 : other]];
+  let all = 0, workers = 0;
   for (const p of town.folk)
     if (isTreeBorn(p) && p.health > 0) {
       ++all;
       if (unitTypeOf(p) === 'worker') ++workers;
     }
-  if (workers < Math.ceil(all * birthRules.workers)) return 'worker';
-  return open[Math.min(open.length - 1, Math.floor(hash01(town.world.seed(), town.nextPerson, 0xb1e7) * open.length))];
+  if (workers < Math.ceil(all * birthRules.workers) && !pair.includes('worker')) pair[1] = 'worker';
+  return pair;
+}
+/** The kind the next tree gives with random births: the chosen of today's two, the first while none is chosen. */
+export function bornType(town: TownState): UnitType {
+  const pair = birthPair(town), chosen = toggledType(town);
+  return pair.includes(chosen) ? chosen : pair[0];
 }
 const ease = (from: number, to: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - from) / (to - from)));

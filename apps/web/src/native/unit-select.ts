@@ -10,7 +10,7 @@
 // Placing only makes or moves slots (`placeGroup`, `appendPath`): no other order comes back. Transient, never saved.
 import { distance, point, project, unproject, type Point } from '../../../../packages/engine/src/geometry';
 import { experiment } from '../../../../packages/engine/src/experiments';
-import { appendPath, placeGroup } from '../../../../packages/engine/src/night-roles';
+import { appendPath, layAlong, placeAlong, placeGroup } from '../../../../packages/engine/src/night-roles';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { playArea } from '../../../../packages/engine/src/play-area';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
@@ -19,22 +19,27 @@ import type { Town } from '../../../../packages/engine/src/town';
 import type { GameCommandApp } from './game-commands';
 import { Align, Rect, type Color } from '../../../../packages/native-ui/src';
 import { edgedText } from './odin-arc';
+import { topBand } from './game-windows';
 
 export const selectRules = {
   /** Screen pixels a press on open ground must move before it is a box. */
   moved: 8,
+  /** Screen pixels a right drag must move before it draws a line. */
+  line: 12,
   /** Tiles round a tapped unit within which its kind is taken on touch. */
   kindNear: 5,
 };
 interface Selection {
   ids: Set<number>;
+  /** A line being drawn by a right drag (or a finger in placement), in screen pixels. */
+  line: { from: Point; at: Point } | null;
   /** The box being drawn, in screen pixels. */
   box: { from: Point; at: Point } | null;
 }
 const selections = new WeakMap<Town, Selection>();
 const selectionOf = (town: Town): Selection => {
   let s = selections.get(town);
-  if (!s) selections.set(town, (s = { ids: new Set(), box: null }));
+  if (!s) selections.set(town, (s = { ids: new Set(), box: null, line: null }));
   return s;
 };
 /** The living tree children selected now. */
@@ -139,9 +144,9 @@ export function selectedWords(town: Town): string[] {
 }
 /**
  * The box being drawn (a flat sheet of gilt with a darker rim, no glow) and, with a selection, how many of each kind,
- * a small line above the foot of the screen (above the drawer's handle on touch).
+ * a small line under the top band, clear of the notices and the drawer at the foot.
  */
-export function selectionHud(app: GameCommandApp & { theme: { inkAccent: Color } }): void {
+export function selectionHud(app: GameCommandApp & { theme: { inkAccent: Color }; touchMode: boolean }): void {
   if (!experiment('rounds')) return;
   const c = app.context, box = shownBox(app.town);
   if (box) {
@@ -151,6 +156,34 @@ export function selectionHud(app: GameCommandApp & { theme: { inkAccent: Color }
   const words = selectedWords(app.town);
   if (!words.length) return;
   // Joined by " · ", which the phrase book translates part by part.
-  const y = app.viewHeight - (app.touchMode ? 96 : 64);
+  // Under the top band (the tally, the rounds' line, a boss's bar), clear of the notices and the drawer at the foot.
+  const y = topBand(app) + 2;
   edgedText(c, new Rect(0, y, app.viewWidth, 16), words.join(' · '), 12, true, Align.Center);
+}
+/**
+ * A line drawn by a right drag (the user, 2026-12-01: "There is no feature to set a line's facing by dragging"): the press
+ * is one end and the release the other; the selection forms its ranks along it, facing forward from it as drawn left to
+ * right (`placeAlong`). A press that does not move places a block facing the way in, as a click does; with shift it adds
+ * the spot to the path.
+ */
+export function startLine(town: Town, screen: Point): void {
+  if (experiment('rounds') && selected(town).length) selectionOf(town).line = { from: screen, at: screen };
+}
+export const lining = (town: Town): boolean => !!selections.get(town)?.line;
+export function moveLine(town: Town, screen: Point): void {
+  const line = selections.get(town)?.line;
+  if (line) line.at = screen;
+}
+export function endLine(app: GameCommandApp, screen: Point, append: boolean): number {
+  const s = selectionOf(app.town), line = s.line;
+  s.line = null;
+  if (!line) return 0;
+  if (append || distance(line.from, screen) <= selectRules.line) return placeSelection(app, line.from, append);
+  return placeAlong(app.town, selected(app.town), worldAt(app, line.from), worldAt(app, screen));
+}
+/** The line being drawn as the ground marks show it: each one's place and the front. */
+export function shownLine(app: GameCommandApp): ReturnType<typeof layAlong> {
+  const line = selections.get(app.town)?.line;
+  if (!line || distance(line.from, line.at) <= selectRules.line) return null;
+  return layAlong(app.town, selected(app.town), worldAt(app, line.from), worldAt(app, line.at));
 }

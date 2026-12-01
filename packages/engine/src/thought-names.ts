@@ -22,7 +22,7 @@ export const placeName = (town: TownState, gate: number): string => placeNameOn(
 let familyNames: Partial<Record<Family, Partial<Record<FoeBody, string>> & { archer: string }>> | undefined;
 const namesOf = () => (familyNames ??= {
   [Family.Frost]: { [FoeBody.Wolf]: 'Frost wolf', [FoeBody.Soldier]: 'Skeleton soldier', [FoeBody.Giant]: 'Frost giant', archer: 'Skeleton archer' },
-  [Family.Fire]: { [FoeBody.Wolf]: 'Fire wolf', [FoeBody.Soldier]: 'Fire man', [FoeBody.Giant]: 'Fire giant', archer: 'Fire archer' },
+  [Family.Fire]: { [FoeBody.Wolf]: 'Fire wolf', [FoeBody.Soldier]: 'Fire giant soldier', [FoeBody.Giant]: 'Fire giant', archer: 'Fire giant archer' },
 });
 /** What the player reads for a raider; with `town`, the campaign's families have their own names. */
 export function thoughtName(sites: readonly Dungeon[], beast: Monster, town?: TownState): string {

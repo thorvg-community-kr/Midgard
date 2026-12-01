@@ -1,14 +1,16 @@
 // The dawn's placement, with the rounds' experiment on (`raid-rounds.ts`). The user, 2026-12-01: "By day, before the
 // battle starts, the horn sounds → it goes to placement. The player does not operate Odin; they can set how the units
 // will act (placement, hold)." So at dawn the player does not steer Odin: the movement keys pan the view, which is free
-// within the play area (and a middle drag or two fingers move it too), the left drag is the selection's box, a stake
-// needs no Odin near (`inStakeReach`), and a press on a tree marks it: Odin walks to the marked trees by himself and
-// gives them life in turn, each still its second. "Begin the day" ends it: the view eases back to Odin and he is the
-// player's again. Transient, never saved.
-import { point, project, type Point } from '../../../../packages/engine/src/geometry';
+// within the play area (and a middle drag or two fingers move it too), the left drag is the selection's box and a stake
+// needs no Odin near (`inStakeReach`). A tree is given life only while a press is held on it ("unit creation only
+// happens while the button is kept pushed"): Odin walks to it by himself, and a press kept down goes on to the nearest
+// next tree (`nearestLifeTree`). "Begin the day" ends it: the view eases back to Odin and he is the player's again.
+// Transient, never saved.
+import { distance, point, project } from '../../../../packages/engine/src/geometry';
+import { canGiveLife } from '../../../../packages/engine/src/sprouts';
 import { atDawn } from '../../../../packages/engine/src/battle-state';
 import { experiment } from '../../../../packages/engine/src/experiments';
-import { actOn, performAct, type OdinAct } from '../../../../packages/engine/src/odin-act';
+import { actOn, type OdinAct } from '../../../../packages/engine/src/odin-act';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { playArea } from '../../../../packages/engine/src/play-area';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -22,41 +24,23 @@ export const placementRules = {
 };
 /** True in the dawn's placement: Odin is not steered and the view is free. */
 export const placing = (town: Town): boolean => experiment('rounds') && atDawn(town);
-interface Marks {
-  /** The trees marked for life, by cell, in the order they were marked. */
-  trees: OdinAct[];
-}
-const marks = new WeakMap<Town, Marks>();
-const marksOf = (town: Town): Marks => {
-  let m = marks.get(town);
-  if (!m) marks.set(town, (m = { trees: [] }));
-  return m;
-};
-/** A press on a tree in placement: marked (or, marked already, unmarked). True when it was a tree he can give life. */
-export function markTree(town: Town, cell: number): boolean {
-  const act = actOn(town, 'tree', cell);
-  if (act?.kind !== 'wake') return false;
-  const m = marksOf(town), at = m.trees.findIndex((t) => t.id === cell);
-  if (at >= 0) m.trees.splice(at, 1);
-  else m.trees.push(act);
-  return true;
-}
-/** The trees marked, for the ground marks. */
-export const markedTrees = (town: Town): readonly Point[] => marks.get(town)?.trees.map((t) => t.at) ?? [];
-/** Once a frame in placement: Odin takes up the next marked tree when he is free. Out of it the marks are let go. */
-export function stepPlacement(town: Town): void {
-  const m = marks.get(town);
-  if (!m?.trees.length) return;
-  if (!placing(town)) {
-    m.trees = [];
-    return;
-  }
+/** Tiles round Odin within which a held Give life goes on to the next tree. */
+export const lifeChain = 6;
+/** The nearest tree round Odin he can give life now, as the act; null for none within `lifeChain`. */
+export function nearestLifeTree(town: Town): OdinAct | null {
   const odin = odinOf(town);
-  if (!odin || town.giving || odin.moving() || odin.ordered) return;
-  while (m.trees.length) {
-    const next = m.trees.shift()!, act = actOn(town, 'tree', next.id);
-    if (act?.kind === 'wake' && performAct(town, act)) return;
-  }
+  if (!odin) return null;
+  const map = town.world, width = map.width();
+  let best: OdinAct | null = null, gap = Infinity;
+  for (let y = Math.max(0, Math.floor(odin.position.y - lifeChain)); y <= Math.min(map.height() - 1, odin.position.y + lifeChain); ++y)
+    for (let x = Math.max(0, Math.floor(odin.position.x - lifeChain)); x <= Math.min(width - 1, odin.position.x + lifeChain); ++x) {
+      if (!map.at(x, y).trees || !canGiveLife(town, y * width + x)) continue;
+      const act = actOn(town, 'tree', y * width + x);
+      if (act?.kind !== 'wake') continue;
+      const d = distance(act.at, odin.position);
+      if (d < gap && d <= lifeChain) [best, gap] = [act, d];
+    }
+  return best;
 }
 /** The bounds the view's middle may take in placement: the play area's box, in world pixels, with a margin. */
 function viewBounds(town: Town): { left: number; right: number; top: number; bottom: number } {

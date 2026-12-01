@@ -1,15 +1,11 @@
-// The campaign's two new families (`campaign-steps.ts`, the experiment `steps`): the frost of the mountains (frost
-// wolves, skeleton soldiers, frost giants, the frost giant lord and the skeleton king) and the fire of Muspell (fire
-// wolves, fire men, fire giants, the fire giant captain and Surtr). Their parts are Codex's traced sheets, cut and laid
-// on rigs by `studies/foe-families/bake-parts.py` (`assets/foe-families.json`, never edited by hand): wolves and the
-// bosses on the monster rigs here, the upright ones on the tree child's modular rig (`foe-modular.ts`). Flat fills of
-// palette tones.
+// Frost and fire enemies, dressed on the wolf and humanoid rigs. The wolves, skeleton limbs and
+// armory use the kit baked by studies/foe-families/bake-parts.py.
 import { MonsterRank } from '../../engine/src/combat-events';
 import { Family, FoeBody, type FoeLook } from '../../engine/src/campaign-steps';
+import { cubicBossKind } from './foe-boss-art';
 import { modularKind } from './foe-modular';
 import { duskInk, mixTone, palette, type MaterialName } from '../../content/src/midgard-palette';
 import { ShapeNode, type Rgb } from './paint';
-import { humanoidClips, humanoidFigure } from './humanoid-rig';
 import { quadrupedClips, quadrupedFigure } from './quadruped-rig';
 import { PoseBank } from './rig-pose-bank';
 import { RigSkin } from './rig-skin';
@@ -24,19 +20,12 @@ export type Parts = Record<string, Fill[]>;
 /** An upright enemy on the tree child's bones, in its paper units: one near arm and one near leg, the far ones the
  * same art at the far joints. */
 export interface Modular {
-  top: number;
-  scale: number;
-  parts: Parts;
-}
-interface Boss {
-  build: { hip: number; stance: number; neck: number };
-  top: number;
   parts: Parts;
 }
 export interface Baked {
-  frost: { wolf: { parts: Parts }; lord: Boss; king: Boss };
-  fire: { wolf: { parts: Parts }; captain: Boss; surtr: Boss };
-  modular: { frost: Record<'soldier' | 'giant', Modular>; fire: Record<'soldier' | 'giant', Modular>; arms: Record<string, Fill[]> };
+  frost: { wolf: { parts: Parts } };
+  fire: { wolf: { parts: Parts } };
+  modular: { frost: { soldier: Modular }; arms: Record<string, Fill[]> };
 }
 export const sheets = baked as unknown as Baked;
 
@@ -97,33 +86,10 @@ function wolfKind(family: Family): MonsterKind {
     },
   };
 }
-function bossKind(family: Family, body: 'lord' | 'king' | 'captain' | 'surtr'): MonsterKind {
-  const sheet = (family === Family.Frost ? (sheets.frost as unknown as Record<string, Boss>) : (sheets.fire as unknown as Record<string, Boss>))[body],
-    { hip, stance, neck } = sheet.build,
-    figure = humanoidFigure({
-      hip, chest: hip + (neck - hip) * 0.5, neck, shoulder: stance, shoulderDrop: 1,
-      upperArm: (neck - hip) * 0.3, forearm: (neck - hip) * 0.3, stance, knee: hip * 0.5, ankle: hip * 0.08,
-    });
-  return {
-    bank: new PoseBank(figure),
-    top: sheet.top,
-    shadow: body === 'surtr' ? [16, 6] : [13, 5],
-    idle: humanoidClips.idle,
-    walk: humanoidClips.walk,
-    fall: humanoidClips.fall,
-    pace: 11,
-    dress() {
-      const skin = new RigSkin(figure.skeleton);
-      skin.piece('leg.l.1', ...paints(sheet.parts['leg.l.1'], { merged: true }));
-      skin.piece('leg.r.1', ...paints(sheet.parts['leg.r.1'], { merged: true }));
-      skin.piece('spine', ...paints(sheet.parts.mass));
-      return { skin, attack: humanoidClips.slam };
-    },
-  };
-}
+type CampaignLook = FoeLook & { body: Exclude<FoeBody, FoeBody.Thought> };
 const kinds = new Map<string, MonsterKind>();
 /** The figure of a raider of a new family. */
-export function familyKind(look: FoeLook): MonsterKind {
+export function familyKind(look: CampaignLook): MonsterKind {
   // An upright one's held item changes how the tree child's clips move it: a kind for each.
   const key = `${look.family}:${look.body}:${look.body === FoeBody.Soldier ? look.arms : 0}`;
   let kind = kinds.get(key);
@@ -132,10 +98,10 @@ export function familyKind(look: FoeLook): MonsterKind {
     kind =
       body === FoeBody.Wolf ? wolfKind(family)
         : body === FoeBody.Soldier || body === FoeBody.Giant ? modularKind(look)
-          : bossKind(family, body === FoeBody.Lord ? 'lord' : body === FoeBody.King ? 'king' : body === FoeBody.Captain ? 'captain' : 'surtr');
+          : cubicBossKind(body);
     kinds.set(key, kind);
   }
   return kind;
 }
 /** True for a look drawn by this file rather than as Ymir's thought. */
-export const ownFigure = (look: FoeLook | undefined): look is FoeLook => !!look && look.body !== FoeBody.Thought;
+export const ownFigure = (look: FoeLook | undefined): look is CampaignLook => !!look && look.body !== FoeBody.Thought;

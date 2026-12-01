@@ -7,7 +7,7 @@
 import { EventType, Rect, board, tag, tone, type Context } from '../../../../packages/native-ui/src';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
 import { clamp } from '../../../../packages/engine/src/numeric';
-import { openTypes } from '../../../../packages/engine/src/odin-perks';
+import { choosableTypes } from './odin-perk-hud';
 import type { GameAppState } from './game-app-state';
 import type { ArcLayout } from './odin-arc';
 
@@ -65,7 +65,7 @@ type DrawerApp = Pick<GameAppState, 'town' | 'context' | 'viewWidth' | 'viewHeig
 function panelHeight(app: DrawerApp): number {
   const s = drawerSize(app),
     wide = app.viewHeight < 500,
-    kinds = openTypes(app.town).length > 1;
+    kinds = choosableTypes(app.town).length > 1;
   // Portrait: stats; kinds; Build, Inventory, Act; the slider. Sideways: stats and kinds side by side; the buttons and the slider.
   const rows = wide
     ? [Math.max(2 * s.line + 8, kinds ? s.kind : 0), Math.max(s.act, s.line + s.track)]
@@ -90,7 +90,7 @@ export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
     target = new Rect(Math.round(W / 2 - drawerRules.target.w / 2), tab.y + tab.h - drawerRules.target.h + 6, drawerRules.target.w, drawerRules.target.h),
     grip = open > 0 ? new Rect(x, target.y, w, y + drawerRules.tab.grip - target.y) : target,
     inner = new Rect(x + s.pad, y + drawerRules.tab.grip, w - 2 * s.pad, h - drawerRules.tab.grip - s.pad),
-    types = openTypes(app.town).length,
+    types = choosableTypes(app.town).length,
     kindRow = (top: number, from: number, to: number): Rect[] => {
       if (types < 2) return [];
       const size = s.kind,

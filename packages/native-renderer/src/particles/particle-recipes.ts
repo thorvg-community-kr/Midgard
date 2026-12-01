@@ -572,11 +572,12 @@ export const recipes = {
     least: 9, sizeCurve: 'steady', tones: ['beam'], toneB: 'iron.shade', lift: 4, layer: 1, held: 4, tier: Standing,
     priority: Priority.Moment, cap: 120, fade: 'shrink',
   },
-  /** Thor's hammer: one thick flat wedge of a bolt falling on its mark, held two drawings. */
+  /** Thor's hammer: one thick flat wedge of a bolt falling on its mark, a dark rim round a gilt body and a pale core,
+   * two tree children tall in the world, held two drawings. */
   'skill-bolt': {
-    shape: 'bolt', count: 1, life: 0.13, motion: 'ease', speed: 0, spread: 0, angle: Math.PI / 2, align: 'fixed',
-    size: 30, least: 70, sizeCurve: 'steady', tones: ['limewash'], toneB: 'slate.shade', lift: 30, layer: 2, held: 2,
-    tier: Standing, priority: Priority.Moment, cap: 8, fade: 'none',
+    shape: 'bolt', count: 1, life: 0.17, motion: 'ease', speed: 0, spread: 0, angle: Math.PI / 2, align: 'fixed',
+    size: 12, least: 22, sizeCurve: 'steady', tones: ['slate.shade'], toneB: 'gilt', layerTones: ['limewash'], lift: 12,
+    layer: 2, held: 2, tier: Standing, priority: Priority.Moment, cap: 8, fade: 'none',
   },
   /** The scorch a bolt leaves on the ground, a few seconds. */
   'skill-scorch': {
