@@ -8,7 +8,6 @@ import { unsourcedMaterial } from './settlement-progression';
 import { digsRoads } from './equipment';
 import { siteHasWork, siteSourceInSight, siteStocked } from './construction-work';
 import { isOdin } from './odin-identity';
-import { odinLeavesSite } from './odin-on-his-own';
 import { scoutForSites } from './sprout-scouting';
 /** Twenty tiles are about ten ordinary two-tile buildings; direct orders have no range limit. */
 export const automaticConstructionRadius = 20;
@@ -94,7 +93,6 @@ export function deferAutomaticConstruction(town: Town, person: Person, unsourced
         until: town.time + blockedRetrySeconds,
         sourceSeen: siteSourceInSight(town, person.task, person.taskSite, person),
     });
-    if (isOdin(person)) odinLeavesSite(town, person.task === Activity.Roadwork ? 'dig' : 'build', person.taskSite);
     assignments.delete(person);
     person.task = person.activity = Activity.Idle;
     person.taskSite = person.target = person.tree = person.supplyTarget = -1;

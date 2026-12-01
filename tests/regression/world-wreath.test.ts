@@ -1,3 +1,4 @@
+import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { describe, expect, it } from 'vitest';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { noteOdinInput } from '../../packages/engine/src/odin-on-his-own';
@@ -13,21 +14,21 @@ import { branchCovers, branchPlan, shoreAround } from '../../packages/native-ren
 import { cullWreath, paintWreathPiece, wreathArt, wreathLeaf, wreathPieces } from '../../packages/native-renderer/src/world-wreath';
 import { SceneNode } from '../../packages/native-renderer/src/paint';
 
-/** Odin, left be, gives the first tree life. */
-/** Odin, set down beside the nearest tree and left be, gives it life where he stands. */
+/** Odin, set down beside the nearest tree, is given the act of giving it life (he does it only when told). */
 function firstTreeChild(town: Town): void {
   const odin = odinOf(town)!,
     map = town.world;
-  let foot: { x: number; y: number } | null = null;
+  let foot: { x: number; y: number } | null = null, cell = -1;
   for (let y = 0; y < map.height(); y++)
     for (let x = 0; x < map.width(); x++) {
       const trees = map.at(x, y).trees;
       if (!trees) continue;
       const at = treePosition(map, x, y, trees - 1);
-      if (map.revealed(at) && (!foot || distance(at, odin.position) < distance(foot, odin.position))) foot = at;
+      if (map.revealed(at) && (!foot || distance(at, odin.position) < distance(foot, odin.position))) [foot, cell] = [at, y * map.width() + x];
     }
   odin.position = town.grid.nearestWalkable(point(foot!.x + 0.6, foot!.y + 0.6));
   noteOdinInput(town);
+  performAct(town, actOn(town, 'tree', cell)!);
   for (let i = 0; i < 60 * 30 && !town.folk.some(isSprout); ++i) town.advance(1 / 60);
   expect(town.folk.some(isSprout)).toBe(true);
 }

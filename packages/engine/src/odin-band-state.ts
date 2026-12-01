@@ -72,8 +72,8 @@ export function followerHurry(band: Band, p: Person): number {
   return hurryForGap(distance(p.position, p.goal));
 }
 /** Odin walks because the player walks him: held keys, a held pointer or the joystick, or a walk to a clicked spot. Not an act. */
-export function playerWalks(town: { odinDirection?: Point; behaviour: { own: unknown } }, odin: Person): boolean {
+export function playerWalks(town: { odinDirection?: Point }, odin: Person): boolean {
   const d = town.odinDirection;
   if (d && (d.x || d.y)) return true;
-  return !town.behaviour.own && odin.ordered && odin.task === Activity.Moving && odin.moving();
+  return odin.ordered && odin.task === Activity.Moving && odin.moving();
 }

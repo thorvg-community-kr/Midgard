@@ -14,7 +14,7 @@ import { distance, normalized, point, type Point } from './geometry';
 import { canControl } from './faction';
 import { screenPace } from './screen-pace';
 import { becomeTreeBorn } from './tree-born-conversion';
-import { actOnHisOwn, keepOdinOwnAct, noteOdinInput, trackOdin } from './odin-on-his-own';
+import { noteOdinInput, trackOdin } from './odin-on-his-own';
 import { recoverAtCampfire } from './campfire';
 export { odinOf } from './odin-identity';
 
@@ -122,11 +122,11 @@ export function steerOdin(town: Town, direction: Point, held = !!(direction.x ||
 }
 
 /**
- * The god's return, direct steering, standing still and what he takes up on his own when the player leaves him be.
- * An act he was given, or took up himself, runs on the ordinary resident tick.
+ * The god's return, direct steering and standing still, where he strikes what comes within his weapon's reach: the one
+ * thing he does by himself (`odin-on-his-own.ts`). An act the player gave him runs on the ordinary resident tick.
  */
 export function stepOdin(town: Town, p: Person, dt: number): boolean {
-  // Odin never works by the settlement's scheduler: the player moves him, or he acts on his own (`odin-on-his-own.ts`).
+  // Odin never works by the settlement's scheduler: the player moves him and gives him his acts.
   p.autoMode = false;
   trackOdin(town, p);
   p.holding = false;
@@ -136,7 +136,6 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
     return true;
   }
   if (p.stressRecovery || p.inside || p.crossingDoorway()) return false;
-  keepOdinOwnAct(town, p);
   const d = town.odinDirection;
   if (d) {
     // Leaving a workplace first follows its doorway path. The keys take over outside.
@@ -170,7 +169,6 @@ export function stepOdin(town: Town, p: Person, dt: number): boolean {
     )
       return false;
     if (!town.giving && recoverAtCampfire(town, p, dt)) return true;
-    if (actOnHisOwn(town, p)) return false;
     // Standing, he strikes back at what comes into reach and never chases; Give life comes first, his spear on the trunk.
     p.activity = Activity.Idle;
     if (!town.giving) {

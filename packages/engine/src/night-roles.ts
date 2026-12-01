@@ -15,13 +15,14 @@
 //   out of the band's share.
 // The places are transient: a load forgets them.
 import { free } from './after-fight';
+import { strikerOf } from './worker-strikes';
 import { distance, add, point, project, rotated, scale, sub, type Point } from './geometry';
 import { experiment } from './experiments';
 import { creaturesNear } from './nearby-units';
 import { ownHome, refuge } from './own-home';
 import { Activity, type Person } from './person';
 import { inPlay } from './play-area';
-import { battleNow } from './raid-rounds';
+import { battleNow, firstPreparation, roundOutlook } from './raid-rounds';
 import { isSprout } from './sprouts';
 import type { Town } from './town';
 import type { TownState } from './town-state';
@@ -32,7 +33,7 @@ import { seatRank } from './formation-places';
 import { sproutTier } from './sprout-rules';
 
 export const nightRules = {
-  /** A raider this near a worker at the base is closing on it: it runs. */
+  /** A worker struck runs from a raider this near. */
   flee: 2.6,
   /** Tiles from its place within which a placed unit stands there. */
   there: 0.6,
@@ -56,6 +57,8 @@ export interface Slot {
   /** With points, the order is to advance: from `at` along them at dawn, holding at the last. Empty: hold. */
   path: Point[];
   unit: number;
+  /** Clock time the player last placed it: one placed in the night goes to its place then, not at dawn. */
+  placed?: number;
 }
 interface Formation {
   slots: Slot[];
@@ -106,6 +109,7 @@ export function placeUnit(town: Town, id: number, at: Point, path: readonly Poin
     slot = slotOf(town, id) ?? { id: f.next++, kind: unitTypeOf(p), at: spot, path: [], unit: -1 };
   if (!f.slots.includes(slot)) f.slots.push(slot);
   slot.at = spot;
+  slot.placed = town.time;
   slot.path = path.map((q) => groundAt(town, q)).filter((q): q is Point => !!q);
   if (slot.unit !== id) take(town, slot, p);
   else free(town, p);
@@ -213,6 +217,7 @@ export function moveSlot(town: Town, slotId: number, at: Point, path: readonly P
   const slot = slotsOf(town).find((s) => s.id === slotId), spot = groundAt(town, at);
   if (!slot || !spot) return false;
   slot.at = spot;
+  slot.placed = town.time;
   slot.path = path.map((q) => groundAt(town, q)).filter((q): q is Point => !!q);
   return true;
 }
@@ -287,16 +292,20 @@ function advance(town: TownState, slot: Slot, p: Person): void {
 export function stepNightRole(town: Town, p: Person): boolean | null {
   if (!experiment('rounds') || !isSprout(p)) return null;
   const slot = slotOf(town, p.id), spot = slot?.at, battle = battleNow(town);
-  if (slot && battle) return holdPlace(town, p, slot);
+  // The user, 2026-12-01: "And they do not go right to that place, the position that was designated." A unit the
+  // player places in the night goes to its place at once and stands there, rather than resting till dawn; the rest of
+  // the formation rests.
+  const sinceNight = town.time - (roundOutlook(town)?.since ?? 0);
+  if (slot && (battle || (slot.placed ?? -Infinity) >= sinceNight)) return holdPlace(town, p, slot);
   if (p.holding) {
     p.holding = false;
     if (p.activity === Activity.Holding) p.activity = Activity.Idle;
   }
   // Workers work by day, through the battle and through a rest day, and rest together with everyone at night, also
   // while the night's battle goes on (the user, 2026-12-01: "Just have the workers work only by day; at night they rest
-  // together."). At dawn the world stands and nobody works, so waiting there gains nothing. A worker at work runs from
-  // what closes on it.
-  const phase = dayPhase(town), byDay = phase === 'round' || phase === 'rest';
+  // together."). At dawn the world stands and nobody works, so waiting there gains nothing. A worker struck runs.
+  // The one exception: in a new game's first night's preparation the workers work, so the first tent rises before day 1.
+  const phase = dayPhase(town), byDay = phase === 'round' || phase === 'rest' || firstPreparation(town);
   if (!isFighterType(p) && !spot) return byDay ? flee(town, p) : rest(town, p, false);
   // A fighting kind, and a placed unit, rests in the calm; while there is fighting it stands about its own home.
   return rest(town, p, (inBattle(town) || phase === 'rest') && !spot);
@@ -309,6 +318,8 @@ export function stepNightRole(town: Town, p: Person): boolean | null {
  */
 function holdPlace(town: Town, p: Person, slot: Slot): boolean {
   const spot = anchorOf(town, slot, p);
+  // Within `there` a walk under way is finished, so it stands on its mark, not short of it.
+  if (distance(p.position, spot) <= nightRules.there && p.moving() && p.activity === Activity.Moving) return false;
   if (distance(p.position, spot) <= nightRules.there) {
     // On an advance, once the day has broken, it goes on to the next point of its path.
     if (slot.path.length && inBattle(town) && spot !== slot.path.at(-1)) {
@@ -338,8 +349,13 @@ function leashPlaced(town: Town, p: Person, spot: Point): void {
   p.activity = Activity.Idle;
   p.path = [];
 }
-/** A worker closed on runs toward the nearest fire or home, else straight away from the raider. Null when safe. */
+/**
+ * A worker struck runs toward the nearest fire or home, else straight away from the raider. Null when it works on: a
+ * raider only near is no reason to stop (the user, 2026-12-01: "And right now the workers aren't working...." They ran
+ * from every raider within reach, and raiders hunt workers, so in the battle they ran and never worked).
+ */
 function flee(town: Town, p: Person): boolean | null {
+  if (strikerOf(town, p) < 0) return null;
   const near = creaturesNear(town, p.position, nightRules.flee).find((m) => m.raider && m.health > 0);
   if (!near) return null;
   const shelter = refuge(town, p.position),

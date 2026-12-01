@@ -35,10 +35,10 @@ export const defencePhrases: Phrases = {
   'Begin the day (N)': '하루 시작 (N)',
   'Begin the day': '하루 시작',
   'Dusk in {0} s': '해 질 때까지 {0}초',
-  'Only at dawn': '새벽에만 할 수 있습니다',
   "Today's two: every tree gives the one chosen.": '오늘의 두 가지: 모든 나무가 고른 쪽을 낳습니다.',
   // The dawn's placement and the selection (`placement-mode.ts`, `unit-select.ts`).
   Placement: '배치',
+  'Day breaks. For Valhalla.': '날이 밝습니다. 발할라를 위하여.',
   '{0} warrior': '전사 {0}',
   '{0} warriors': '전사 {0}',
   '{0} archer': '궁수 {0}',

@@ -110,7 +110,7 @@ try {
   const idle = await page.evaluate(() => {
     const t = goldfantasy.app.gameSession.game.town, n = m.sprouts.sproutCount(t), trees = t.world.at(t.folk[0].position.x | 0, t.folk[0].position.y | 0).trees;
     for (let i = 0; i < 100; ++i) t.advance(0.1);
-    return { made: m.sprouts.sproutCount(t) - n, giving: !!t.giving, own: t.behaviour.own?.kind ?? null };
+    return { made: m.sprouts.sproutCount(t) - n, giving: !!t.giving };
   });
   check('unpressed he takes up no felling of his own', idle.own !== 'fell' && idle.own !== 'mine', JSON.stringify(idle));
   // A long press on Odin still shows his buttons on the phone, and a tap there is not a long press.

@@ -1,6 +1,4 @@
 import { dungeonAttackProblem, targetedDungeon } from './dungeon-siege';
-import { ownStand } from './odin-on-his-own';
-import { gapTo } from './odin-act';
 import { isOdin } from './odin-identity';
 // Explicit resident commands. Absolute order timers remain double precision.
 import { TownState } from './town-state';
@@ -230,9 +228,7 @@ export function orderHarvest(this: OrderTown, ids: number[], cell: number, kind:
       )
     )
       continue;
-    const reachable = isOdin(p) && ownStand(this, p, stone ? 'mine' : 'fell', distance(p.position, foot))
-      ? true
-      : basalt
+    const reachable = basalt
       ? approachBasalt(this, p, foot)
       : this.walkTo(p, this.grid.nearestWalkable(add(foot, point(-0.18, 0.18))));
     if (!reachable) continue;
@@ -250,11 +246,9 @@ export function orderBuild(this: OrderTown, ids: number[], id: number): boolean 
   let any = false;
   for (const p of this.folk) {
     if (!canControl(p, this.controlFaction) || !ids.includes(p.id)) continue;
-    // Odin on his own builds from where he stands when the site lies within his reach.
-    const stand = isOdin(p) ? ownStand(this, p, 'build', gapTo(place, p.position)) : null;
     // A tree child goes straight to its own place round the site, not first to the door the whole crew shares.
-    const own = !stand && isTreeBorn(p) && !place.built() ? siteRingSpot(this, p, place) : null,
-      to = stand ?? own ?? place.door();
+    const own = isTreeBorn(p) && !place.built() ? siteRingSpot(this, p, place) : null,
+      to = own ?? place.door();
     if (!this.walkTo(p, to)) continue;
     this.setOrder(p, Activity.Building, id);
     any = true;

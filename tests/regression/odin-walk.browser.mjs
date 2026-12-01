@@ -254,7 +254,7 @@ try {
         await drawer();
         assert.equal((await state()).controls.includes('odin/build'), !shownBefore, 'The handle opens or shuts the drawer');
         if (shownBefore) await drawer();
-        // Left be meanwhile, Odin gave trees life on his own: the walk to a tree below starts with his mana full again.
+        // The walk to a tree below starts with his mana full.
         await page.evaluate(async () => (await import('/packages/engine/src/odin-mana.ts')).refillMana(goldfantasy.app.gameSession.game.town));
       }
       const walked = await state();
@@ -317,7 +317,7 @@ try {
             })
             .sort((a, b) => distance(a.foot, p.position) - distance(b.foot, p.position));
           const { foot } = grove[0];
-          // Left be on the way, Odin gives trees life on his own: each walk starts with his mana full again.
+          // Each walk starts with his mana full.
           (await import('/packages/engine/src/odin-mana.ts')).refillMana(town);
           walkOdin(town, town.grid.nearestWalkable({ x: foot.x + 0.7, y: foot.y + 0.7 }));
           for (let i = 0; i < 300 && p.moving(); i++) town.advance(0.1);
@@ -341,25 +341,16 @@ try {
       await frames(2);
       assert.deepEqual(await prompt(), ['wake', 'Give life', '']);
       await shot('02-prompt-tree', 'Beside a green fir: the prompt says Give life and the tree is ringed');
-      // Left be, Odin gives trees life on his own as well: count from what stands before the press.
+      // Odin gives no tree life by himself (the user, 2026-12-01: "The only thing done automatically is attacking."): only
+      // the held press does. Give life is a press held ("not mashing: when you press looooong"): let go before the end it
+      // gives nothing.
       const before = (await state()).people.length;
-      // Give life is a press held (the user, 2026-12-01: "not mashing: when you press looooong"): let go before the end it
-      // gives nothing. Odin's own acts are held off meanwhile, so that only the press is seen.
-      const ownActs = (off) =>
-        page.evaluate((off) => {
-          const b = goldfantasy.app.gameSession.game.town.behaviour;
-          if (off) Object.defineProperty(b, 'playedAt', { configurable: true, get: () => goldfantasy.app.gameSession.game.town.time, set() {} });
-          else {
-            delete b.playedAt;
-            b.playedAt = goldfantasy.app.gameSession.game.town.time;
-          }
-        }, off);
-      await ownActs(true);
+      await settle(3);
+      assert.equal((await state()).people.length, before, 'Left be beside a tree, Odin gives it no life');
       await giveLife(0.5);
       await settle(1.5);
       assert.equal((await state()).people.length, before, 'Let go before the end, the tree is not given life');
       await giveLife(1.3, () => shot('03-giving', 'Act held: Odin holds his spear to the tree, which pales'));
-      await ownActs(false);
       await frames(4);
       await dismiss();
       const people = (await state()).people;
@@ -374,7 +365,7 @@ try {
         await frames(2);
       }
       await dismiss();
-      // Odin gives trees life on his own between the presses too: at least four, enough hands for a tent.
+      // Four presses held, four trees given life: enough hands for a tent.
       assert.ok((await state()).people.length >= 5, 'Four tree children at the least');
 
       // Stake the tent on the founding shore.
@@ -451,7 +442,7 @@ try {
       console.log('tent taken up after', building.seconds, 's');
       await frames(4);
       await dismiss();
-      // Left be, Odin does what Act would do (`odin-on-his-own.ts`), building among them; the tree children build unasked.
+      // The tree children build the tent unasked; Odin builds only when the player has him act.
       assert.ok(building.others > 0, 'The tree children build the tent unasked');
       await shot('07-children-build', 'The tree children build the tent unasked; beside it the prompt says Build');
       // Each is born with the wooden tools of work and holds no weapon.

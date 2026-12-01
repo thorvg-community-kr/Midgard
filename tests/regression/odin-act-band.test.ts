@@ -68,7 +68,6 @@ describe('Odin on his own', () => {
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
     advance(town, 10);
     expect(odin.position).toEqual(start);
-    expect(town.behaviour.own).toBeNull();
     noteOdinInput(town);
     advance(town, 10);
     // The camp's site lies beyond his reach: he leaves it to the player.
@@ -90,23 +89,6 @@ describe('Odin on his own', () => {
     advance(town, 1.5);
     expect(m.health).toBeLessThan(400);
     expect(distance(odin.position, start)).toBeLessThan(0.6);
-  });
-  it('gives a tree within his reach life without a step, and any input stops it', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      tree = nearestTree(town, odin);
-    odin.position = town.grid.nearestWalkable(point(tree.foot.x + 0.6, tree.foot.y + 0.6));
-    const at = { ...odin.position };
-    noteOdinInput(town);
-    advance(town, 0.5);
-    expect(town.behaviour.own).toMatchObject({ kind: 'wake', id: tree.cell });
-    advance(town, 2);
-    expect(town.folk.filter(isSprout).length).toBeGreaterThan(0);
-    expect(distance(odin.position, at)).toBeLessThan(0.6);
-    // Any input: what he took up himself is dropped at once.
-    advance(town, 0.3);
-    walkOdin(town, odin.position);
-    expect(town.behaviour.own).toBeNull();
   });
   it('walks faster than a tree child', () => {
     const { town, odin, fighters } = shore(0);

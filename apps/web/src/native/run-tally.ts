@@ -83,7 +83,9 @@ export function runTally(app: GameHudApp, width: number): void {
     words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
   const rounds = shownRounds(town),
     // At dawn the game is in placement (`placement-mode.ts`), and says so with the day it prepares.
-    head = rounds?.phase === 'dawn' ? `Placement · ${dayWords(rounds.round + 1)} · ` : rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
+    // The first night is the first preparation, before day 1 (`firstPreparation`).
+    head = rounds?.phase === 'dawn' && rounds.round === 0 ? 'Night · Placement · '
+      : rounds?.phase === 'dawn' ? `Placement · ${dayWords(rounds.round + 1)} · ` : rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
   edgedText(c, words, `${head}Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
   // With the rounds on the line under it is the day's (`roundLine`) in place of the best, and the boss bar goes below.
   if (rounds) {
@@ -145,15 +147,21 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
   heard.set(app.town, sounds);
   switch (rounds.phase) {
     case 'dawn':
-      if (sounds.dawn !== rounds.round) {
+      // The first night's preparation has no horn and no dawn's words: they come as the player begins day 1.
+      if (rounds.round > 0 && sounds.dawn !== rounds.round) {
         sounds.dawn = rounds.round;
         app.cues.push(new Sound(Cue.DuskHorn, 0.9));
       }
-      if (rounds.since < clearedShown) moment(dawnWords(rounds.round + 1), rounds.since);
+      if (rounds.round > 0 && rounds.since < clearedShown) moment(dawnWords(rounds.round + 1), rounds.since);
       else pill('round-begin', withKey(app, 'Begin the day', 'N'), () => beginDay(app.town), ButtonStyle.Primary);
       return;
     case 'round':
-      if (rounds.since < clearedShown) moment('For Valhalla.', rounds.since);
+      // Day 1 begun from the first night: the horn at its dawn.
+      if (rounds.round === 1 && sounds.dawn < 1) {
+        sounds.dawn = 1;
+        app.cues.push(new Sound(Cue.DuskHorn, 0.9));
+      }
+      if (rounds.since < clearedShown) moment(rounds.round === 1 ? 'Day breaks. For Valhalla.' : 'For Valhalla.', rounds.since);
       else edgedText(c, line, `Dusk in ${Math.ceil(rounds.wait)} s`, 11, false, Align.Center);
       return;
     case 'dusk':

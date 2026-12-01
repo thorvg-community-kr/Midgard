@@ -704,7 +704,7 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   // A click or an act while a movement key is held takes him over; once it is done the held key steers him again.
   if (input.keys.size && !input.stick?.engaged && !town.odinDirection && !input.press && !input.intent && odin.downedAt < 0) {
     const done = !odin.ordered && !odin.moving() && !town.giving;
-    if (done || town.behaviour.own) steerByKeys(town, input.keys);
+    if (done) steerByKeys(town, input.keys);
   }
   if (input.answer && now > input.answer.until) input.answer = null;
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.

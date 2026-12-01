@@ -106,7 +106,7 @@ describe('random births', () => {
 });
 
 describe('mashing', () => {
-  it('gives a tree life by the earlier hold, and by himself, with mashing on', () => {
+  it('gives a tree life by the earlier hold with mashing on, and never by himself', () => {
     setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),
       cell = byTree(town);
@@ -115,10 +115,10 @@ describe('mashing', () => {
     expect(sproutCount(town)).toBe(0);
     advance(town, 1);
     expect(sproutCount(town)).toBe(1);
-    // Left be beside another tree, he gives it life himself.
+    // Left be beside another tree, he gives it no life (the user: "The only thing done automatically is attacking.").
     byTree(town);
     advance(town, 3);
-    expect(sproutCount(town)).toBe(2);
+    expect(sproutCount(town)).toBe(1);
   });
   it('fells a tree at the sixth stroke, and Odin left be fells nothing', () => {
     setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });

@@ -2,8 +2,6 @@ import { odinOf } from './odin-identity';
 import { approachBasalt, roadWorkSpot } from './person-navigation';
 import { reachFor } from './home-leash';
 import { bounded, inBounds, playArea } from './play-area';
-import { isOdin } from './odin-identity';
-import { ownStand } from './odin-on-his-own';
 import { digsRoads } from './equipment';
 import type { Road } from './road-network';
 import { TownState } from './town-state';
@@ -196,11 +194,7 @@ export function harvest(this: HarvestTown, p: Person, cell: number, kind: Produc
   const foot = stone ? mining.position(x, y) : treePosition(this.world, x, y, this.world.at(x, y).trees - 1);
   // Nothing in the land beyond the play area is worked (`play-area.ts`).
   if (!this.world.revealed(foot) || !inBounds(this, foot)) return false;
-  // Odin on his own works it from where he stands when it lies within his reach (`ownStand`).
-  const stand = isOdin(p) ? ownStand(this, p, stone ? 'mine' : 'fell', distance(p.position, foot)) : null;
-  if (stand) {
-    if (!this.walkTo(p, stand)) return false;
-  } else if (basalt) {
+  if (basalt) {
     if (!approachBasalt(this, p, foot)) return false;
   } else {
     // A tree of a road's way is felled from the front's side, so that whoever fells it has no way back to walk.

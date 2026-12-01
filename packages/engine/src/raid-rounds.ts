@@ -57,8 +57,6 @@ export const roundRules = {
   tailShare: 0.05,
   /** Seconds the last few may go without one falling before they withdraw. */
   tailStuck: 25,
-  /** Seconds of the first night, skippable: Odin alone on the shore by starlight before the first dawn's horn. */
-  firstNight: 6,
   /** Past dusk while a boss day's boss lives the flow rises by this share a minute, to this much more at most. */
   bossOvertime: 0.25,
   bossOvertimeMost: 0.75,
@@ -112,9 +110,10 @@ function stateOf(town: TownState): RoundState {
   if (!state) {
     // A load (or the switch turned on) fights out the raiders still afield at a dusk, else stands at a dawn; a new game
     // (no day yet) begins in a short night by starlight (the user: "it would be better just to start from night").
-    const fighting = raidersLeft(town) > 0, fresh = !fighting && roundReached(town) === 0;
-    state = { round: roundReached(town), phase: fighting ? 'dusk' : fresh ? 'night' : 'dawn', since: town.time,
-      until: town.time + (fighting ? nightLength() : fresh ? roundRules.firstNight : 0), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9, hadChildren: livingChildren(town) > 0 };
+    const fighting = raidersLeft(town) > 0;
+    // A new game opens in the first night's preparation: the placement, by starlight (`firstNight`).
+    state = { round: roundReached(town), phase: fighting ? 'dusk' : 'dawn', since: town.time,
+      until: town.time + (fighting ? nightLength() : 0), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9, hadChildren: livingChildren(town) > 0 };
     states.set(town, state);
     // Experience an older save banked through a day is paid at once.
     payBanked(town);
@@ -168,9 +167,12 @@ export function stepRounds(town: CombatTown, gate: number): void {
   // clear or not, and a rest day's own night after it.
   const sky = state.phase === 'rest' ? Math.min(1, (town.time - state.since) / dayLength)
     : state.phase === 'dusk' || state.phase === 'night' || state.duskAt >= 0 ? Math.min(1, 1 - Math.max(0, state.until - town.time) / nightLength()) : progress;
-  // A new game's first night is posed before its first frame (`poseFirstNight`), never eased into from the calendar's day.
-  if (state.round === 0 && state.phase === 'night') poseFirstNight(town);
-  tellSky(town, state.phase === 'rest' ? 'round' : state.phase === 'dusk' || state.duskAt >= 0 ? 'night' : state.phase, sky, (town.time % TownState.secondsPerDay) / TownState.secondsPerDay);
+  // A new game's first night is its first preparation (the user, 2026-12-01: "It would be good to start from night. That
+  // way: build buildings, refine the units and place them → the first starting cycle."): the placement by starlight,
+  // posed before the first frame (`poseFirstNight`); "Begin the day" brings the dawn and day 1's battle at once.
+  const first = firstNight(town, state);
+  if (first) poseFirstNight(town);
+  tellSky(town, first ? 'night' : state.phase === 'rest' ? 'round' : state.phase === 'dusk' || state.duskAt >= 0 ? 'night' : state.phase, first ? 0.9 : sky, (town.time % TownState.secondsPerDay) / TownState.secondsPerDay);
   // The day's main boss fallen: the day is its, and the rest of the horde dies by itself.
   if (bossFallWave(town, state)) return;
   switch (state.phase) {
@@ -366,6 +368,14 @@ export function callRound(town: TownState): boolean {
   dawn(town, state);
   return true;
 }
+/** True in a new game's first night: the placement before day 1, by starlight. */
+const firstNight = (town: TownState, state: RoundState): boolean => state.round === 0 && state.phase === 'dawn';
+/** True in the first night's preparation with the rounds on: the workers work through it, so the first tent can rise
+ * before day 1 (the only time the clock stands and they work). */
+export const firstPreparation = (town: TownState): boolean => {
+  const state = states.get(town);
+  return experiment('rounds') && !!state && firstNight(town, state);
+};
 /** True at dawn with the rounds on: the world's clock stands (no renewal, no shift work, no daily regrowth). */
 export const stands = (town: TownState): boolean => experiment('rounds') && states.get(town)?.phase === 'dawn';
 /** What the interface tells of the days. Undefined before the rounds have looked at the town. */

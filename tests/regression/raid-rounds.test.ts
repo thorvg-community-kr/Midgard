@@ -1,6 +1,7 @@
 // The experiment `rounds`: a dawn where the world stands until the player begins the day, a battle of a fixed length
 // that pours without gaps, a dusk held only once every enemy is felled, then a short night; a worker takes up no foe
 // unless the player has placed it.
+import { preparing } from '../../packages/engine/src/battle-state';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dayCycle } from '../../packages/engine/src/day-cycle';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
@@ -52,17 +53,18 @@ describe('the day in rounds', () => {
   it('stands at dawn until the player begins the day, pours until dusk, and is held only once all are felled', () => {
     const town = newOdinTown(5);
     stepRounds(town, beyond);
-    // A new game begins at night, and the first dawn comes by itself.
-    expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'night' });
-    expect(daylight(town)).toBe(false);
-    expect(beginDay(town)).toBe(false);
-    run(town, 6);
+    // A new game begins in the first night's preparation, the placement by starlight, for as long as the player likes.
     expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'dawn' });
+    town.dayFraction();
+    expect(daylight(town)).toBe(false);
+    expect(preparing(town)).toBe(true);
     run(town, 300);
     expect(roundOutlook(town)?.phase).toBe('dawn');
     expect(raiders(town).length).toBe(0);
     expect(beginDay(town)).toBe(true);
     expect(town.told).toContain('round:1');
+    // The battle is not the player's time: nothing is staked or given life until the night.
+    expect(preparing(town)).toBe(false);
     run(town, 96);
     expect(roundOutlook(town)?.phase).toBe('round');
     // Felling them all ends nothing: the day lasts until dusk.
@@ -78,6 +80,7 @@ describe('the day in rounds', () => {
     for (const m of raiders(town)) m.health = 0;
     run(town, 2);
     expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'night' });
+    expect(preparing(town)).toBe(true);
     run(town, 75);
     expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'dawn' });
   });
@@ -125,7 +128,8 @@ describe('the day in rounds', () => {
     gainExperience(town, odin, 5);
     expect(odin.level * 1000 + odin.experience).toBeGreaterThan(before);
   });
-  it('gives life and stakes only at dawn, free of mana', () => {
+  // The user, 2026-12-01: "Let buildings also be built only in the placement time: in the placement time, or at night."
+  it('gives life and stakes in the placement and the night, never in the battle, free of mana', () => {
     const town = newOdinTown(5);
     const cell = Array.from({ length: town.world.width() * town.world.width() }, (_, i) => i).find((i) => canGiveLife(town, i))!;
     expect(cell).toBeGreaterThanOrEqual(0);
@@ -138,7 +142,7 @@ describe('the day in rounds', () => {
     for (const m of raiders(town)) m.health = 0;
     run(town, 2);
     expect(roundOutlook(town)?.phase).toBe('night');
-    expect(canGiveLife(town, cell)).toBe(false);
+    expect(canGiveLife(town, cell)).toBe(true);
   });
   it('merges by hand only four of a kind and tier', () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, merge: true });

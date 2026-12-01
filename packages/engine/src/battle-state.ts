@@ -7,9 +7,8 @@
 import { experiment } from './experiments';
 import type { TownState } from './town-state';
 
-/** The small lines beside Odin, or on a refused stake: in the day's battle, and in the night. */
+/** The small line beside Odin, or on a refused stake, in the day's battle. */
 export const battleNote = 'Not during battle';
-export const dawnNote = 'Only at dawn';
 /** Where the day stands (`raid-rounds.ts`): the dawn (the player's preparation, the world's clock standing), the day's
  * battle, its dusk (the flow stopped, the last fought out) and the night. */
 export type DayPhase = 'dawn' | 'round' | 'dusk' | 'night' | 'rest';
@@ -23,11 +22,15 @@ export const dayPhase = (town: TownState): DayPhase | undefined => (experiment('
 export const inBattle = (town: TownState): boolean => { const p = dayPhase(town); return p === 'round' || p === 'dusk'; };
 /** True in the dawn with the rounds on: the one time to give life, stake, and merge by hand. */
 export const atDawn = (town: TownState): boolean => dayPhase(town) === 'dawn';
-/** Whether a dawn act (Give life, a stake, a merge by hand) may be done now: always with the rounds off; at dawn, and
- * through a rest day, which has no round waiting. */
-export const preparing = (town: TownState): boolean => !experiment('rounds') || atDawn(town) || dayPhase(town) === 'rest';
-/** Why a dawn act may not be done now. */
-export const notNowNote = (town: TownState): string => (inBattle(town) ? battleNote : dawnNote);
+/**
+ * Whether one of the player's acts of preparation (Give life, a stake, a merge by hand) may be done now: always with the
+ * rounds off; else in the player's time (the user, 2026-12-01: "Let buildings also be built only in the placement time:
+ * in the placement time, or at night."): the placement (the first night's and each dawn's), the night and a rest day;
+ * never in the battle, from "Begin the day" until the field is clear.
+ */
+export const preparing = (town: TownState): boolean => !experiment('rounds') || !inBattle(town);
+/** Why an act of preparation may not be done now: only the battle forbids it. */
+export const notNowNote = (_town: TownState): string => battleNote;
 const roundTag = /^round:(\d+)$/;
 /** The day reached, as the save keeps it (one `round:<n>` entry of `town.told`). */
 export function roundReached(town: TownState): number {

@@ -35,6 +35,8 @@ interface Marks {
   placedKey: string;
   dragFrom: ShapeNode;
   dragTo: ShapeNode;
+  /** Rings that follow a unit (the selection, merge partners): moved every frame to where it is drawn, never laid again. */
+  rings: { node: ShapeNode; look: string }[];
 }
 const retained = new WeakMap<SceneNode, Marks>();
 function build(): Marks {
@@ -78,7 +80,7 @@ function build(): Marks {
   appendTaperArc(dragTo, 12, 6, -Math.PI * 0.95, Math.PI * 0.85, 3, 0.25, 0.3, 0.5);
   dragTo.fill(gilt[0], gilt[1], gilt[2], 245);
   root.add(line).add(placed).add(standard).add(own).add(dragFrom).add(dragTo);
-  return { root, odin: own, standard, line, lineReach: -1, members: [], placed, spots: [], placedKey: '', dragFrom, dragTo };
+  return { root, odin: own, standard, line, lineReach: -1, members: [], placed, spots: [], placedKey: '', dragFrom, dragTo, rings: [] };
 }
 function memberMark(mark: Marks['members'][number], posted: boolean): void {
   if (mark.posted === posted) return;
@@ -176,12 +178,15 @@ function placedMarks(marks: Marks, app: GameAppState): void {
     drag = on ? shownDrag(app as unknown as GameCommandApp) : null,
     partners = on ? mergeShown(app) : null,
     chosen = on ? selected(app.town).map((id) => app.town.person(id)?.position).filter((q): q is Point => !!q) : [],
+    // Rings on units follow them each frame: baked into the laid marks they jumped by tenths of a tile as they moved.
+    rings: { at: Point; r: number; c: readonly number[]; alpha: number }[] = [
+      ...chosen.map((at) => ({ at, r: 5, c: tone.ochre, alpha: 230 })),
+      ...(partners?.at ?? []).map((at) => ({ at, r: 6, c: partners!.four ? tone.ochre : tone.ink, alpha: partners!.four ? 230 : 120 })),
+    ],
     // A line being drawn (`unit-select.ts`): each one's place by its kind, and a flat arrow of its front.
     line = on ? shownLine(app as unknown as GameCommandApp) : null,
     key = slots.map((s) => `${s.kind}${s.unit >= 0 ? '' : '_'}${s.at.x.toFixed(2)},${s.at.y.toFixed(2)}${s.path.map((q) => `>${q.x.toFixed(1)},${q.y.toFixed(1)}`).join('')}`).join(' ') +
       (drag ? `|${drag.at.x.toFixed(2)},${drag.at.y.toFixed(2)}${drag.path.map((q) => `>${q.x.toFixed(1)},${q.y.toFixed(1)}`).join('')}` : '') +
-      (partners ? `|${partners.four}${partners.at.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}` : '') +
-      (chosen.length ? `|s${chosen.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}` : '') +
       (line ? `|l${line.places.map((q) => `${q.at.x.toFixed(2)},${q.at.y.toFixed(2)}`).join(' ')}` : '');
   if (key !== marks.placedKey) {
     marks.placedKey = key;
@@ -204,16 +209,6 @@ function placedMarks(marks: Marks, app: GameAppState): void {
       // The arrow: from the line's middle, a short way forward.
       pathMarks(node('drag'), line.middle, [{ x: line.middle.x + line.front.x * 1.6, y: line.middle.y + line.front.y * 1.6 }]);
     }
-    // The selection (`unit-select.ts`): a small gilt ring at each one's feet.
-    for (const q of chosen) {
-      const at = project(q.x, q.y);
-      node('four').appendCircle(at.x, at.y, 5, 2.5);
-    }
-    // Those it could merge with: rings in gilt when four are there, else in ink.
-    if (partners) for (const q of partners.at) {
-      const at = project(q.x, q.y);
-      node(partners.four ? 'four' : 'empty').appendCircle(at.x, at.y, 6, 3);
-    }
     if (drag) {
       const at = project(drag.at.x, drag.at.y);
       diamond(node('drag'), at.x, at.y, 6);
@@ -228,7 +223,26 @@ function placedMarks(marks: Marks, app: GameAppState): void {
       marks.spots.push(n);
     }
   }
-  marks.placed.opacity(slots.length || drag || chosen.length || line ? 255 : 0);
+  marks.placed.opacity(slots.length || drag || line ? 255 : 0);
+  // The selection (`unit-select.ts`): a small gilt ring at each one's feet; those a drag could merge with: rings in gilt
+  // when four are there, else in ink.
+  while (marks.rings.length < rings.length) {
+    const ring = { node: new ShapeNode(), look: '' };
+    marks.rings.push(ring);
+    marks.placed.add(ring.node);
+  }
+  marks.rings.forEach((ring, i) => {
+    const want = rings[i];
+    if (!want) return void ring.node.opacity(0);
+    const look = `${want.r}:${want.c.join()}:${want.alpha}`;
+    if (ring.look !== look) {
+      ring.look = look;
+      ring.node.reset().appendCircle(0, 0, want.r, want.r / 2).fill(want.c[0], want.c[1], want.c[2], want.alpha);
+    }
+    const at = project(want.at.x, want.at.y);
+    ring.node.translate(at.x, at.y).opacity(255);
+  });
+  if (rings.length) marks.placed.opacity(255);
   const unit = drag && drag.id >= 0 ? app.town.person(drag.id) : undefined;
   if (unit) {
     const from = project(unit.position.x, unit.position.y);

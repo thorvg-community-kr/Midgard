@@ -321,7 +321,7 @@ try {
         goldfantasy.host.stop();
         window.walkClock = Math.max(0, goldfantasy.app.lastFrame || 0);
       });
-      // The player keeps a hand on Odin throughout: he never acts on his own here (that is `odin-act-band.test.ts`'s).
+      // The player keeps a hand on Odin throughout, so the band reads him as played.
       await page.evaluate(() => {
         window.holdOdin = (t) => {
           if (!t?.behaviour || Object.getOwnPropertyDescriptor(t.behaviour, 'playedAt')?.get) return;

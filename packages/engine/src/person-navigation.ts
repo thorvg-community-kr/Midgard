@@ -1,8 +1,5 @@
 import { makeRoom } from './child-walking';
 import { siteRingSpot } from './site-ring';
-import { isOdin } from './odin-identity';
-import { ownStand } from './odin-on-his-own';
-import { gapTo } from './odin-act';
 import { isTreeBorn } from './sprout-rules';
 import { Terrain } from './world-types';
 import { walkSpeed } from './walk-paths';
@@ -300,9 +297,6 @@ export function buildingWorkSpot(
   person: Person,
   building: Building,
 ) {
-  // Odin on his own builds from where he stands while the site lies within his reach.
-  const stand = isOdin(person) ? ownStand(town, person, 'build', gapTo(building, person.position)) : null;
-  if (stand) return stand;
   // Tree children stand round a site's whole outline (`site-ring.ts`).
   if (isTreeBorn(person) && (person.task === Activity.Building || person.activity === Activity.Building) && (!building.built() || building.health < 1)) { const spot = siteRingSpot(town, person, building); if (spot) return spot; }
   const crew = town.folk.filter(

@@ -2,7 +2,6 @@
 // state from the band (itself found again from who holds), and loads lying on the ground go to the stores in a save.
 import type { Product } from './building-catalog';
 import type { Point } from './geometry';
-import type { ActKind } from './odin-act';
 
 export const behaviourRules = {
   /** Tiles within which an idle unit at the base picks up a load lying on the ground. */
@@ -48,14 +47,6 @@ export interface PoolMove {
   at: number;
   count: number;
 }
-/** What Odin does on his own when the player leaves him be. */
-export interface OwnAct {
-  kind: ActKind;
-  /** The creature, person, building, road or map cell, as for Act. */
-  id: number;
-  /** Where he stood when he took it up: he does not chase far from it. */
-  from: Point;
-}
 export class BehaviourState {
   /** Each tree child's state as last seen, so that a change is an edge with its effect. */
   modes = new Map<number, Mode>();
@@ -71,16 +62,10 @@ export class BehaviourState {
   claims = new Map<number, number>();
   /** Clock time of the player's last input to Odin, or of the last moment a walk the player gave him was under way. */
   playedAt = -Infinity;
-  /** Where Odin stood when the player's input last ended: the middle of the ground he works on his own. */
+  /** Where Odin stood when the player's input last ended. */
   leftAt: Point | null = null;
   /** True while the band keeps its ground and works it. */
   foraging = false;
-  /** What Odin took up on his own, or null. */
-  own: OwnAct | null = null;
-  /** When Odin next looks round for something to do on his own. */
-  lookAt = 0;
-  /** Things Odin could not get to on his own, by act and id, and until when he leaves them be. */
-  refused = new Map<string, number>();
   /** Tallies for the player script and the proofs; never read by the game. */
-  tally = { dropped: 0, gleaned: 0, foraged: 0, ownActs: 0, ownByKind: {} as Partial<Record<ActKind, number>> };
+  tally = { dropped: 0, gleaned: 0, foraged: 0, };
 }
