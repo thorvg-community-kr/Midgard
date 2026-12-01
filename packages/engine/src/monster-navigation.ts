@@ -463,6 +463,22 @@ const bodySlack = 0.02;
 const workingGive = 0;
 /** The share of an overlap a body gives way each tick: less than all of it, so that bodies ease apart. */
 const pushShare = 0.5;
+/**
+ * Queue and wait (the user, 2026-12-02: "the crowd moves too much as if sliding ... In collision → resolving the
+ * collision"): a walker the body ahead pushed back last tick takes that much less of its next step, so it stands behind
+ * it and steps in place instead of walking in and being shoved back out, tick after tick. What it walked and how far it
+ * was held are kept for the next tick only: transient, never saved.
+ */
+const walked = new WeakMap<Monster, Point>();
+const held = new WeakMap<Monster, { back: number; at: number }>();
+/** The share of last tick's push back a walker takes off its next step. */
+export const queueRules = { hold: 1 };
+/** `step` less what the body ahead held this walker back by on the last tick. */
+export function queuedStep(town: TownState, beast: Monster, step: number): number {
+  const hold = held.get(beast);
+  if (!hold || town.time - hold.at > 0.05) return step;
+  return Math.max(0, step - hold.back * queueRules.hold);
+}
 export function bodyRadius(rank: MonsterRank): number {
   switch (rank) {
     case MonsterRank.Swarmer: return 0.31;
@@ -564,11 +580,19 @@ function separateBodies(town: TownState, dt: number): void {
     // whole, a body in a crowd is pushed past where it fits and back again on the next tick, the shiver of a horde at
     // a line. Nothing is carried from tick to tick: where bodies stand is all a load needs.
     // Untouched, its shift is nothing and it stays.
+    const from = walked.get(beast);
+    walked.set(beast, { ...beast.position });
     if (!touching[i]) continue;
     const shift = scale({ x: shiftX[i], y: shiftY[i] }, pushShare / Math.max(1, touching[i]));
     const amount = Math.hypot(shift.x, shift.y);
     if (amount < 0.0005) continue;
     const at = add(beast.position, scale(shift, Math.min(1, maxStep / amount)));
+    // Pushed back against the way it walked this tick: it holds back by as much on the next (`queuedStep`).
+    if (from) {
+      const wx = beast.position.x - from.x, wy = beast.position.y - from.y, w = Math.hypot(wx, wy);
+      const back = w > 1e-4 ? -((at.x - beast.position.x) * wx + (at.y - beast.position.y) * wy) / w : 0;
+      if (back > 0) held.set(beast, { back, at: town.time });
+    }
     const contact = contacts[i];
     const target = walls[i];
     const stays = !(contact && distance(at, contact.position) > contactReach) &&
@@ -577,7 +601,21 @@ function separateBodies(town: TownState, dt: number): void {
       // raider around an entirely different side of the ridge. Leave its foot in the pass instead.
       !(beast.raider && beast.prey >= 0 && beast.path.length && !town.grid.clear(at, beast.path[0], Infinity, true)) &&
       town.grid.clear(beast.position, at, Infinity, true);
-    if (stays) beast.position = at;
+    if (stays) {
+      // Shouldered aside on a march, it keeps to its new lane: its next waypoint short of the goal moves over with it,
+      // so it walks on beside the one that pushed it rather than back into it, a glide across and back every tick.
+      if (beast.path.length > 1) {
+        const way = beast.path[0], hx = way.x - beast.position.x, hy = way.y - beast.position.y, h = Math.hypot(hx, hy);
+        if (h > 0.3) {
+          const across = ((at.x - beast.position.x) * -hy + (at.y - beast.position.y) * hx) / h,
+            lane = point(way.x + (-hy / h) * across, way.y + (hx / h) * across);
+          if (town.grid.walkable(lane) && town.grid.clear(at, lane, Infinity, true) && town.grid.clear(lane, beast.path[1], Infinity, true))
+            beast.path[0] = lane;
+        }
+      }
+      beast.position = at;
+      walked.set(beast, { ...at });
+    }
   }
 }
 

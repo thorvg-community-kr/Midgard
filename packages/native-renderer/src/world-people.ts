@@ -172,6 +172,10 @@ function moveOdin(
   }
 }
 // Keep the legacy traffic argument for reference callers; only real simulated actors are drawn.
+/** A monster that comes to rest mid-stride finishes the step it is in: for at most `most` seconds, at no less than
+ * `least` tiles a frame of stride (`settling`, per figure: when it last walked, how fast, and its footfalls then). */
+const settleRules = { most: 0.25, least: 0.012 };
+const settling = new WeakMap<object, { at: number; rate: number; steps: number }>();
 export function moveAgents(
   s: WorldRendererState,
   town: Town,
@@ -260,7 +264,8 @@ export function moveAgents(
         ? monsterFacing(rig, beast, town.clock(), s.sceneView ? null : monsterAim(town, beast))
         : null;
       const walking = drawn ? drawn.walking : beast.path.length > 0 || Math.hypot(moved.x, moved.y) > 0.0001;
-      let blow = -1;
+      let blow = -1,
+        legs = walking;
       if (rig) {
         if (!unseen) rig.body.transform([1, 0, 0, 0, 1, 0, 0, 0, 1]);
         const period = beast.swingAt >= 0 ? Math.max(0.2, beast.ready - beast.swingAt)
@@ -283,19 +288,28 @@ export function moveAgents(
             blow = (town.clock() - hit.at) / period;
           }
         }
+        // A gait's frames a tile were set for the art at the size it was drawn beside residents: shrunk among tree
+        // children it takes shorter steps, so more of them a tile, or its feet glide (the user, 2026-12-02: "as if
+        // sliding"). Never fewer than before.
+        const stride = Math.hypot(moved.x, moved.y) / Math.min(1, Math.max(0.4, monsterSize(town, beast))),
+          windup = s.sceneView ? null : windupOf(town, beast),
+          settle = settling.get(rig.body),
+          // Come to rest mid-stride, it finishes the step it is in, its foot set down, before it stands.
+          settles = !walking && blow < 0 && windup === null && !!settle && town.clock() - settle.at < settleRules.most &&
+            monsterSteps(rig.body) === settle.steps;
+        legs = walking || settles;
         poseMonster(rig.body, {
-          walking,
-          // A gait's frames a tile were set for the art at the size it was drawn beside residents: shrunk among tree
-          // children it takes shorter steps, so more of them a tile, or its feet glide (the user, 2026-12-02: "as if
-          // sliding"). Never fewer than before.
-          moved: Math.hypot(moved.x, moved.y) / Math.min(1, Math.max(0.4, monsterSize(town, beast))),
+          walking: legs,
+          moved: settles ? Math.max(settle!.rate, settleRules.least) : stride,
           blow,
-          windup: s.sceneView ? null : windupOf(town, beast),
+          windup,
           emerged: s.sceneView || beast.bornAt < 0 ? -1 : town.clock() - beast.bornAt,
           clock: town.clock(),
           hold: crowdHold,
           unseen,
         });
+        if (walking) settling.set(rig.body, { at: town.clock(), rate: stride, steps: monsterSteps(rig.body) });
+        else if (!settles) settling.delete(rig.body);
         facing = rig.facing;
       }
       if (unseen) continue;
@@ -303,7 +317,7 @@ export function moveAgents(
         const steps = monsterSteps(rig.body),
           size = Math.max(0.8, Math.min(3, monsterHeight(town, beast, s) / 14));
         footfall(s, town, rig, {
-          id: beast.id + 0x40000, foot: beast.position, steps, walking: walking && blow < 0, running: beast.rank === MonsterRank.Swarmer,
+          id: beast.id + 0x40000, foot: beast.position, steps, walking: legs && blow < 0, running: beast.rank === MonsterRank.Swarmer,
           size, dx: (steps % 2 ? 2.2 : -2.2) * size * facing, dy: 0.5, now: town.clock(),
         }, s.sprouts.size + s.beasts.size);
       }

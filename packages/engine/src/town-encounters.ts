@@ -21,7 +21,7 @@ import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './ra
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { awaitsFirstRaid, beyond, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
-import { boundForOdin, buildingBound, huntOdin, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
+import { boundForOdin, buildingBound, huntOdin, losePrey, planRaiderApproach, pursueResident, queuedStep, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront, meleeTarget, withinWallReach } from './monster-engagement';
 import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
@@ -273,7 +273,7 @@ export function stir(this: EncounterTown, dt: number): void {
       beast.path = this.grid.clear(beast.position, at, Infinity, true) ? [at] : this.grid.path(beast.position, at, true).slice(1);
     }
     this.wreck(beast, dt);
-    let step = f((beast.raider ? f(breed.speed * f(0.8) * pace * (packPaces?.get(beast) ?? 1)) : f(0.5)) * f(dt));
+    let step = queuedStep(this, beast, f((beast.raider ? f(breed.speed * f(0.8) * pace * (packPaces?.get(beast) ?? 1)) : f(0.5)) * f(dt)));
     while (step > 0 && beast.path.length) {
       const gap = distance(beast.position, beast.path[0]),
         next =
