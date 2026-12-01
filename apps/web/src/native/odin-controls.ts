@@ -617,9 +617,12 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     lean = bounded(town)
       ? viewLean(playArea(town.world), odin.position, { w: app.viewWidth / 2 / app.camera.zoom, h: app.viewHeight / 2 / app.camera.zoom })
       : point(0, 0),
-    shift = viewShift(app, lean.y),
-    tx = p.x + shift.x / app.camera.zoom + lean.x,
-    ty = p.y - 32 + shift.y / app.camera.zoom + lean.y;
+    // Odin stands in the very middle of the view (the user, 2026-12-02: "I want the camera to have Odin dead centre"):
+    // no lean toward the land beyond and no lift over the menu; the middle of his figure is the middle of the screen.
+    centred = true,
+    shift = centred ? point(0, 0) : viewShift(app, lean.y),
+    tx = p.x + (centred ? 0 : shift.x / app.camera.zoom + lean.x),
+    ty = p.y - 24 + (centred ? 0 : shift.y / app.camera.zoom + lean.y);
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
   // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
   // camp, cut.
