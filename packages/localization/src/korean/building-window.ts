@@ -1,6 +1,6 @@
 import type { Phrases } from '../phrases';
 
-// A building's window and the strip of the tool in hand (`building-window.ts`, `building-purpose.ts`, `tool-strip.ts`).
+// A building's window, the strip of the tool in hand and the card that asks for a phone upright.
 export const buildingWindowPhrases: Phrases = {
   'Being built · {0}%': '짓는 중 · {0}%',
   'Still needs {0}': '아직 필요: {0}',
@@ -23,4 +23,6 @@ export const buildingWindowPhrases: Phrases = {
   'Waiting for free tree children': '한가한 나무아이를 기다리는 중',
   'Tree children will tear it down.': '나무아이들이 가서 허뭅니다.',
   'Rotate (R)': '회전 (R)',
+  // The card on a phone held sideways (`turn-upright.ts`).
+  'Turn your phone upright': '휴대폰을 세로로 돌려 주세요',
 };

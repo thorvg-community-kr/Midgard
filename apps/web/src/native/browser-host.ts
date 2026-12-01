@@ -1,4 +1,5 @@
 import type { Canvas, ThorVGNamespace } from '@thorvg/webcanvas';
+import { keepPortrait } from './turn-upright';
 import { Key } from '../../../../packages/native-ui/src';
 import { emptyEvent, type Application, type AppEvent } from './application-contracts';
 import { applicationCursor } from './browser-cursor';
@@ -93,6 +94,9 @@ export class BrowserHost {
       };
     this.touch = new BrowserTouch(dispatch);
     this.app.setTouchInput?.(this.touchDisplay);
+    // A phone is played upright: asked now, and again on entering fullscreen, where a lock is honoured.
+    keepPortrait();
+    document.addEventListener('fullscreenchange', keepPortrait, { signal });
     const pointer = (
       type: 'PointerDown' | 'PointerMove' | 'PointerUp' | 'PointerCancel',
       e: PointerEvent,

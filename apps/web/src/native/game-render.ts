@@ -1,4 +1,5 @@
 // Frame ordering, input overlays and sound notifications from native GameApp::render.
+import { heldSideways } from './turn-upright';
 import type { Scene } from '@thorvg/webcanvas';
 import { beforeTick, presentBetweenTicks } from './presented-motion';
 import type { GameCommandApp } from './game-commands';
@@ -261,7 +262,8 @@ export const simulatorSpeeds = [1, 2, 4] as const;
 export function gameSpeed(this: GameRenderApp): number {
   const limit = this.speedLimit();
   if (this.speed > limit) this.speed = limit;
-  return this.paused ? 0 : this.speed;
+  // A phone held sideways stands still behind the card that asks to turn it upright (`turn-upright.ts`).
+  return this.paused || heldSideways(this) ? 0 : this.speed;
 }
 export function togglePause(this: GameRenderApp): void {
   this.paused = !this.paused;

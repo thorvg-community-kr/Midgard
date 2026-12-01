@@ -66,7 +66,7 @@ img {{ width:100%; height:auto; display:block; max-height:640px; object-fit:cont
 <h1>Windows, before and after</h1>
 <p>Every window of a game in every state, desktop 1440×900 with a mouse, phone 390×844 and 844×390 by touch, English and
 Korean (<code>studies/ui-windows/capture.browser.mjs</code>). Under each picture: the windows' controls on screen.
-“Opening” is five frames after the press with the arc shown: before, an empty board grows out of Odin's Act.</p>
+A phone held sideways (844×390) now shows only the card asking to turn it upright, so its other states have no after picture. “Opening” is five frames after the press with the arc shown: before, an empty board grows out of Odin's Act.</p>
 {''.join(parts)}
 </body></html>"""
 open(os.path.join(ROOT, 'gallery.html'), 'w').write(page)

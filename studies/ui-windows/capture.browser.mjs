@@ -184,6 +184,14 @@ try {
         if (!touch) await page.mouse.move(6, Math.round(height * 0.45));
       };
       await away();
+      // A phone is played upright: held sideways the game shows only the card that asks to turn it.
+      if (touch && width > height) {
+        await shot('00-turn-upright', { arc: true }, 'Held sideways: the card asks for the phone upright, the game still behind it');
+        await shot('00-turn-upright-window', { arc: false, building: 'tent' }, 'Held sideways with the tent pressed: still only the card');
+        if (errors.length) rows.push({ file: '', width, height, locale, name: 'errors', note: errors.join('\n') });
+        await context.close();
+        continue;
+      }
       await shot('01-arc', { arc: true }, touch ? 'The drawer open' : 'The arc shown (Q)');
       await shot('02-build', { arc: true, window: 'build' }, 'The build menu');
       await shot('03-inventory', { arc: false, window: 'inventory' }, 'The inventory');

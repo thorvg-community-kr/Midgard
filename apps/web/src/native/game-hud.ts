@@ -1,5 +1,6 @@
 import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { endingHud } from './epilogue';
+import { heldSideways, turnUprightCard } from './turn-upright';
 import { perkCards } from './odin-perk-hud';
 import { closeBuildMenu as closeMenu } from './build-window';
 import { drawWindows, layoutWindows } from './game-windows';
@@ -97,6 +98,11 @@ function strip(c: Context, text: string, area: Rect, ink: Color, size: number, c
   c.text(new Rect(f32(r.x + 10), r.y, f32(r.w - 20), r.h), c.elideText(text, f32(r.w - 20), size, true), ink, size, true, Align.Center);
 }
 export function hud(this: GameHudApp, width: number, height: number): void {
+  // A phone held sideways is asked to turn upright; nothing of the game is laid out for it, and it stands still.
+  if (heldSideways(this)) {
+    turnUprightCard(this, width, height);
+    return;
+  }
   // The ending speaks alone: nothing of the game's own interface stands over it.
   if (this.ending) {
     endingHud(this as never, width, height);

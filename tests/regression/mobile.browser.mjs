@@ -145,6 +145,39 @@ try {
         await page.evaluate(() => window.mobile.game.town.people().length === 3 && !!window.mobile.odin),
       );
       await page.screenshot({ path: `${output}/${width}x${height}-initial.png` });
+      // On a phone the game is played upright (the user, 2026-12-01: "Just make it always played in portrait, that's
+      // all."): held sideways it shows the card that asks to turn it, with the game standing still, and goes on upright.
+      if (width > height) {
+        check(
+          'Held sideways, the card asks for the phone upright over the whole screen and nothing else of the game is laid out',
+          await page.evaluate(() => {
+            const g = window.mobile.game,
+              card = g.context.controls.find((c) => c.id === 'turn-upright');
+            return !!card && card.bounds.w === g.viewWidth && card.bounds.h === g.viewHeight &&
+              !g.context.controls.some((c) => c.id.startsWith('odin/') || c.id === 'speed-toggle');
+          }),
+        );
+        const sideways = await page.evaluate(() => {
+          const g = window.mobile.game;
+          g.paused = false;
+          return { clock: g.town.clock(), speed: g.gameSpeed() };
+        });
+        await frames(30);
+        check('Held sideways the game stands still', sideways.speed === 0 &&
+          (await page.evaluate((clock) => window.mobile.game.town.clock() === clock, sideways.clock)));
+        await page.setViewportSize({ width: height, height: width });
+        await frames(30);
+        check(
+          'Turned upright, the card is gone and the game goes on',
+          await page.evaluate((clock) => {
+            const g = window.mobile.game;
+            return !g.context.controls.some((c) => c.id === 'turn-upright') && g.gameSpeed() > 0 && g.town.clock() > clock &&
+              g.context.controls.some((c) => c.id === 'odin/drawer-grip');
+          }, sideways.clock),
+        );
+        await page.screenshot({ path: `${output}/${width}x${height}-turned-upright.png` });
+        continue;
+      }
       const y = Math.round(height * 0.46);
       await page.touchscreen.tap(width * 0.4, y);
       await frames();
@@ -453,25 +486,28 @@ try {
         const site = await page.evaluate(() => ({ ...window.mobile.game.touchPlacement }));
         await page.setViewportSize({ width: 844, height: 390 });
         await frames(16);
+        // Turned sideways the game is not laid out for it: the card asks for the phone upright and the game stands still.
         check(
-          'Rotation retains the chosen world site and keeps it in the placement area',
-          await page.evaluate(async (site) => {
-            const { placementMapBounds } = await import('/apps/web/src/native/mobile-layout.ts');
-            const g = window.mobile.game,
-              screen = g.toScreen(g.touchPlacement),
-              area = placementMapBounds(g.viewWidth, g.viewHeight);
+          'Turned sideways mid-placement, the card asks for the phone upright, the game stands still and the chosen site is kept',
+          await page.evaluate((site) => {
+            const g = window.mobile.game;
             return (
-              JSON.stringify(site) === JSON.stringify(g.touchPlacement) &&
-              screen.y >= 64 &&
-              screen.y <= area.y + area.h + 0.5 &&
-              screen.x > 12 &&
-              screen.x < innerWidth - 12
+              g.context.controls.some((c) => c.id === 'turn-upright') &&
+              g.gameSpeed() === 0 &&
+              JSON.stringify(site) === JSON.stringify(g.touchPlacement)
             );
           }, site),
         );
         await page.screenshot({ path: `${output}/rotation-placement.png` });
         await page.setViewportSize({ width, height });
         await frames(16);
+        check(
+          'Upright again, the card is gone and the chosen site still waits',
+          await page.evaluate((site) => {
+            const g = window.mobile.game;
+            return !g.context.controls.some((c) => c.id === 'turn-upright') && JSON.stringify(site) === JSON.stringify(g.touchPlacement);
+          }, site),
+        );
         await page.evaluate((camera) => window.mobile.game.setView(camera), camera);
         await frames(4);
       }
@@ -837,6 +873,8 @@ try {
     await paint();
     await tap('new-game');
     await page.evaluate(() => shell.app.command('scene.skip-saga'));
+    // The game itself is played upright on a phone; Settings is checked sideways again below.
+    await page.setViewportSize({ width: 390, height: 844 });
     await paint(30);
     await page.evaluate(() => { shell.app.gameSession.services.frameTime = () => window.stamp; });
     // The Log lives in Settings: its button opens it and closing Settings returns to the game.
@@ -896,6 +934,8 @@ try {
       return full.startsWith('data:image/jpeg;') && full !== world && host.capture() === full;
     }), 'A save thumbnail can omit the interface and the next capture restores the same sharp HUD');
     assert.deepEqual(scriptRuntimeRequests, [], 'Starting the title and playing requires only the rendering runtime');
+    await page.setViewportSize({ width: 568, height: 320 });
+    await paint(4);
     await page.screenshot({ path: output + '/settings-landscape-ko.png', scale: 'css' });
     // Save stands below the guide cards' row: scrolled to where it shows, as the Log is.
     await page.evaluate(() => { shell.app.settingsScroll.offset = 600; });
