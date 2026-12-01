@@ -9,17 +9,16 @@ import type { GameHudApp } from './game-hud-contract';
 import { closeOtherWindows, windowShell } from './game-windows';
 
 type BuildApp = Pick<GameAppState, 'globalCard' | 'selected' | 'inventoryOpen'> & { selectTool(tool: Tool): void };
-/** The page each app's menu was on when it closed, so it reopens there. */
-const pages = new WeakMap<object, number>();
-/** Opens the build menu on `page` (0 is the list of groups), else on the page it was left on; puts down the tool in hand. */
-export function openBuildMenu(app: BuildApp, page?: number): void {
+/**
+ * Opens the build menu on `page`, else on its categories (0, the list of groups) every time; puts down the tool in
+ * hand. The user, 2026-12-02: "when Build is pressed, have the categories come up instead of the remembered UI."
+ */
+export function openBuildMenu(app: BuildApp, page = 0): void {
   app.selectTool(Tool.Select);
   closeOtherWindows(app, 'build');
-  app.globalCard = page ?? pages.get(app) ?? 0;
+  app.globalCard = page;
 }
-/** Closes the build menu, keeping its page for the next time. */
 export function closeBuildMenu(app: Pick<GameAppState, 'globalCard'>): void {
-  if (app.globalCard >= 0) pages.set(app, app.globalCard);
   app.globalCard = -1;
 }
 export function toggleBuildMenu(app: BuildApp): void {

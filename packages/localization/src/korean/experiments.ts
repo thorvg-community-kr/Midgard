@@ -42,7 +42,8 @@ export const experimentPhrases: Phrases = {
   Train: '훈련',
   'Nothing more to train now.': '지금은 더 훈련할 것이 없습니다.',
   'Lv {0} · {1} wood, {2} stone': 'Lv {0} · 나무 {1}, 돌 {2}',
-  'Train: {0} wood, {1} stone': '훈련: 나무 {0}, 돌 {1}',
+  // The cost is a list ("Train: 30 wood, 15 stone"), which the phrase book splits before patterns: each piece is translated.
+  'Train: {0}': '훈련: {0}',
   "Workers' drill": '일꾼 훈련',
   "Merged workers' skills come more often and work harder.": '합쳐진 일꾼의 기술이 더 자주, 더 힘차게 나옵니다.',
   "Warriors' drill": '전사 훈련',

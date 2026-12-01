@@ -3,7 +3,7 @@
 // present game (`building-purpose.ts`) and its actions. The building is ringed in the world while it is open
 // (`selection-overlay.ts`); it closes on its mark, Esc or a right click, when the building is gone, when another
 // window opens, or when the player walks Odin six tiles from where he stood when it opened (`keepBuildingWindow`). Opening another building's window replaces it. `selected` is the building whose window is open.
-import { Align, ButtonStyle, Rect, button, frame, meter, type Color } from '../../../../packages/native-ui/src';
+import { Align, ButtonStyle, Icon, Rect, button, frame, meter, type Color } from '../../../../packages/native-ui/src';
 import { Tool } from '../../../../packages/engine/src/game-tools';
 import { Structure, isStore, structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { affordable, train, trainingCost, trainingRows } from '../../../../packages/engine/src/training-ground';
@@ -126,16 +126,23 @@ function rows(app: GameHudApp, r: Rect, draw: boolean): number {
     if (!offered.length) line({ text: 'Nothing more to train now.', tone: 'muted' }, 12);
     for (const row of offered) {
       const at = y, cost = trainingCost(app.town, row), level = perkCount(app.town, row.id), id = row.id,
-        price = `Lv ${level + 1}`, can = affordable(app.town, row), buyW = touch ? 200 : 170;
+        price = `Lv ${level + 1}`, can = affordable(app.town, row), label = `Train: ${cost.wood} wood, ${cost.stone} stone`,
+        // A narrow window (a phone held upright) gives the name more room: the button narrows to its words, which
+        // shrink a step if they must, and the name may take two lines.
+        wide = inner - 178 >= 120,
+        buyW = wide ? (touch ? 200 : 170) : Math.min(inner - 90, Math.max(120, Math.ceil(c.textWidth(label, 11)) + 16)),
+        fits = c.textWidth(label, 13) <= buyW - 14,
+        words = inner - buyW - 8,
+        names = wrapText(c, row.name, words - 8, 13, wide ? 1 : 2);
       rowsOut.push(() => {
-        c.text(new Rect(left, top + at, inner - buyW - 8, 16), c.elideText(row.name, inner - buyW - 8, 13, true), t.text, 13, true);
-        c.text(new Rect(left, top + at + 16, inner - buyW - 8, 14), c.elideText(price, inner - buyW - 8, 11), can ? t.muted : t.danger, 11);
+        names.forEach((name, i) => c.text(new Rect(left, top + at + i * 15, words, 16), c.elideText(name, words, 13, true), t.text, 13, true));
+        c.text(new Rect(left, top + at + names.length * 15 + 1, words, 14), c.elideText(price, words, 11), can ? t.muted : t.danger, 11);
         // The next level's cost stands on its button, so each step reads dearer than the last.
-        button(c, `train/${id}`, new Rect(left + inner - buyW, top + at, buyW, size), `Train: ${cost.wood} wood, ${cost.stone} stone`, () => {
+        button(c, `train/${id}`, new Rect(left + inner - buyW, top + at, buyW, size), label, () => {
           if (train(app.town, id)) app.cues.push(new Sound(Cue.Growth));
-        }, ButtonStyle.Primary, can);
+        }, ButtonStyle.Primary, can, Icon.None, false, fits ? {} : { fontSize: 11 });
       });
-      y += Math.max(size, 32) + 6;
+      y += Math.max(size, 32, names.length * 15 + 16) + 6;
     }
   }
   if (isPlayerBuilding(b)) {

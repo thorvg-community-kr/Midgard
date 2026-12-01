@@ -18,14 +18,14 @@ it('the build menu opens as the one window, putting down the tool and closing th
   expect([a.globalCard, a.selected, a.inventoryOpen, a.tool]).toEqual([0, -1, false, Tool.Select]);
 });
 
-it('the build menu reopens on the page it was closed on', () => {
+it('the build menu opens on its categories every time, and on the page of a chosen set when one is given', () => {
   const a = app();
   openBuildMenu(a);
   a.globalCard = 3;
   toggleBuildMenu(a);
   expect(a.globalCard).toBe(-1);
   toggleBuildMenu(a);
-  expect(a.globalCard).toBe(3);
+  expect(a.globalCard).toBe(0);
   closeBuildMenu(a);
   // A set chosen at a level-up opens it on that set's page.
   openBuildMenu(a, 2);
