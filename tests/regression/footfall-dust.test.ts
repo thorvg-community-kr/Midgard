@@ -1,3 +1,4 @@
+import { drawRemains, remainsOf } from '../../packages/engine/src/odin-remains';
 import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { ensureOdin } from '../../packages/engine/src/odin-player';
@@ -70,12 +71,16 @@ describe('the remains of a kill', () => {
       odin = ensureOdin(town)!,
       s = view(odin.position),
       at = { x: odin.position.x + 1, y: odin.position.y };
-    leaveRemains(s, town, at, odin.id, 7, town.clock(), 12);
+    // The engine's remains (`odin-remains.ts`) decide when they are drawn in; the picture follows them.
+    remainsOf(town, 40, at);
+    leaveRemains(s, town, 40, at, odin.id, 7, town.clock(), 12);
     town.time += 0.5;
+    drawRemains(town, () => {});
     updateRemains(s, town);
     expect(named(s, 'remains-shard')).toBe(3);
     expect(named(s, 'remains-patch')).toBe(1);
     town.time += 1;
+    drawRemains(town, () => {});
     updateRemains(s, town);
     expect(named(s, 'remains-shard') + named(s, 'remains-patch')).toBe(0);
     expect(pulled(s, odin.id)).toBe(4);
@@ -86,11 +91,14 @@ describe('the remains of a kill', () => {
       far = { x: odin.position.x + 10, y: odin.position.y },
       s = view(far),
       child = makeSprout(town, TreeSpecies.GreenFir, far);
-    leaveRemains(s, town, far, child.id, 9, town.clock(), 12);
+    remainsOf(town, 41, far);
+    leaveRemains(s, town, 41, far, child.id, 9, town.clock(), 12);
     town.time += 5;
+    drawRemains(town, () => {});
     updateRemains(s, town);
     expect(named(s, 'remains-shard')).toBe(3);
     odin.position = { x: far.x - 2, y: far.y };
+    drawRemains(town, () => {});
     updateRemains(s, town);
     expect(named(s, 'remains-shard')).toBe(0);
     expect(pulled(s, odin.id)).toBe(4);
@@ -100,7 +108,7 @@ describe('the remains of a kill', () => {
       odin = ensureOdin(town)!,
       s = view(odin.position),
       at = { x: odin.position.x + 1, y: odin.position.y };
-    for (let k = 0; k < 3; k++) leaveRemains(s, town, at, odin.id, 20 + k, town.clock(), 12);
+    for (let k = 0; k < 3; k++) leaveRemains(s, town, 50 + k, at, odin.id, 20 + k, town.clock(), 12);
     town.time += 0.5;
     updateRemains(s, town);
     expect(named(s, 'remains-shard')).toBe(5);

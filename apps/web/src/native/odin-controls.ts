@@ -10,7 +10,7 @@ import { endLine, lining, moveLine, startLine } from './unit-select';
 import { boxing, clearSelection, endBox, moveBox, placeSelection, selectKindNear, selectOne, selected, selectionHud, startBox } from './unit-select';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
-import { sproutCount } from '../../../../packages/engine/src/sprouts';
+import { holdGiveLife, pressGiveLife, sproutCount } from '../../../../packages/engine/src/sprouts';
 import { experiment } from '../../../../packages/engine/src/experiments';
 import { mashes } from '../../../../packages/engine/src/odin-mash';
 import { manaBar, pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
@@ -262,14 +262,38 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
  */
 function holdLife(app: GameCommandApp, act: OdinAct, by: LifeHold['by']): void {
   const input = inputOf(app.town);
-  commit(app, act);
+  // Mashing: a press on the tree already being given life adds its step and holds it on; else the act begins.
+  const pressed = experiment('mashing') && pressGiveLife(app.town, act.id);
+  if (!pressed) {
+    commit(app, act);
+    if (experiment('mashing')) pressGiveLife(app.town, act.id);
+  }
+  holdGiveLife(app.town, true);
   input.life = { by, giving: app.town.giving };
 }
-/** Let go before the end: nothing is given and the tree goes back to its colour. True when `by` held it. */
+/**
+ * A press on a tree that is not held (a tap on touch): with mashing on, one paling step, the giving begun if it was not;
+ * let go at once, it is kept a moment for the next press (`keepSeconds`).
+ */
+function pressLife(app: GameCommandApp, act: OdinAct): void {
+  if (!experiment('mashing')) return;
+  if (!pressGiveLife(app.town, act.id)) {
+    commit(app, act);
+    pressGiveLife(app.town, act.id);
+  }
+  holdGiveLife(app.town, false);
+}
+/**
+ * Let go before the end: with mashing on the giving keeps what the presses gave for a moment, then the tree eases back;
+ * with it off nothing is given at once. True when `by` held it.
+ */
 function letGoLife(app: GameCommandApp, by: LifeHold['by']): boolean {
   const input = inputOf(app.town);
   if (input.life?.by !== by) return false;
-  dropLife(app.town, input);
+  if (experiment('mashing')) {
+    if (input.life.giving && app.town.giving === input.life.giving) holdGiveLife(app.town, false);
+    input.life = null;
+  } else dropLife(app.town, input);
   return true;
 }
 /**
@@ -480,7 +504,7 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     gap = Math.hypot(dx, dy);
   if (event.type === 'PointerUp') {
     input.stick = null;
-    // A finger lifted from a tree before its children came: nothing is given.
+    // A finger lifted from a tree before its children came: as any press let go (`letGoLife`).
     if (letGoLife(app, 'finger')) return true;
     if (stick.engaged) steerByKeys(town, input.keys);
     else if (app.context.time() - stick.since < odinRules.tap) {
@@ -490,6 +514,9 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
       const act = !under && experiment('mashing') ? actInReach(town) : null;
       if (under && under.id >= 0) selectKindNear(town, under.id);
       else if (act && mashes(act.kind) && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) commit(app, act);
+      // A tap on a tree, or about Odin by one, is a press of Give life: one paling step.
+      else if (experiment('mashing') && stick.tree?.kind === 'wake') pressLife(app, stick.tree);
+      else if (act?.kind === 'wake' && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) pressLife(app, act);
       // Else a short tap on one of the player's buildings opens its window.
       else pressBuilding(app, app.renderer.pick(stick.base));
     }

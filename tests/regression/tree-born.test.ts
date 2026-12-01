@@ -1,4 +1,5 @@
 // The tree-born game: Odin alone on the founding shore gives trees life, and their children are his people.
+import { payAllRemains } from '../../packages/engine/src/town-tick';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { describe, expect, it } from 'vitest';
@@ -189,8 +190,12 @@ describe('Odin', () => {
       return m;
     };
     town.hurtCreature(foe(far), 5, far);
+    // Paid as its remains reach him (`odin-remains.ts`).
+    payAllRemains(town);
     expect([odin.level, odin.experience]).toEqual([2, 4]);
     town.hurtCreature(foe(near), 5, near);
+    // Paid as its remains reach him (`odin-remains.ts`).
+    payAllRemains(town);
     expect([odin.level, odin.experience]).toEqual([3, 3]);
     expect(near.experience).toBe(0);
   });

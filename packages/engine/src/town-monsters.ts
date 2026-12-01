@@ -36,7 +36,7 @@ import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
 import { isOdin, odinOf } from './odin-identity';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
-import { manaFromKill } from './odin-mana';
+import { remainsOf } from './odin-remains';
 import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } from './nearby-units';
 import { isSprout } from './sprouts';
 import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight-reach';
@@ -340,14 +340,17 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (!by) return true;
   this.combatState.slayers.set(foe.id, by.id);
   if (foe.animal !== null) return true;
-  // An enemy that falls to Odin or near him gives a little of his mana back.
-  if (treeBornGame(this) && odinLearnsFrom(odinOf(this), by, foe.position)) manaFromKill(this);
-  const weight = rankWorth(foe), remains = new Resources();
+  // What it teaches Odin lies in its remains and is paid when they are drawn into him (`odin-remains.ts`); an enemy that
+  // falls to Odin or near him gives a little of his mana back the same way.
+  const odinNow = treeBornGame(this) ? odinOf(this) : null,
+    remains = odinNow ? remainsOf(this, foe.id, foe.position) : null;
+  if (remains && odinLearnsFrom(odinNow, by, foe.position)) remains.mana = true;
+  const weight = rankWorth(foe), scraps = new Resources();
   // A swarm leaves scraps: one bone for every few small ones.
-  remains.bones = weight >= 1 ? 2 : foe.id % 3 === 0 ? 1 : 0;
-  if (foe.rank === MonsterRank.Brute) remains.hides = 1;
-  if (this.realmGate >= 0 && inArea(this.realmArea, foe.home)) this.realmLoot.add(remains);
-  else if (!remains.empty()) this.store(remains, this.settlementOf(by));
+  scraps.bones = weight >= 1 ? 2 : foe.id % 3 === 0 ? 1 : 0;
+  if (foe.rank === MonsterRank.Brute) scraps.hides = 1;
+  if (this.realmGate >= 0 && inArea(this.realmArea, foe.home)) this.realmLoot.add(scraps);
+  else if (!scraps.empty()) this.store(scraps, this.settlementOf(by));
   // A raider hardened by the minutes held (`hardness`), or by the campaign's step and family (`stepToughness`),
   // teaches no more than it did unhardened, so the levels keep their pace while the horde grows tougher.
   const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardnessNow(this) * stepToughness(this, foe)) * 1.33)) :
@@ -358,8 +361,10 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (by.race === Race.TreeBorn) {
     const odin = odinOf(this);
     if (odin && odin.health > 0) {
-      const level = Math.min(lesson, odin.level + dungeonLevelsPerTier, Person.maximumLevel - 1);
-      this.rewardExperience(odin, level > 1 ? Math.max(ordinary, Math.round(experienceForLevel(level) * weight / 40)) : ordinary);
+      const level = Math.min(lesson, odin.level + dungeonLevelsPerTier, Person.maximumLevel - 1),
+        points = level > 1 ? Math.max(ordinary, Math.round(experienceForLevel(level) * weight / 40)) : ordinary;
+      if (remains) remains.points += points;
+      else this.rewardExperience(odin, points);
     }
     return true;
   }
@@ -374,7 +379,8 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
     // A junior in a late battle can learn up to one dungeon tier ahead of their own level.
     const level = Math.min(lesson, ally.level + dungeonLevelsPerTier, Person.maximumLevel - 1);
     const points = level > 1 ? Math.max(ordinary, Math.round(experienceForLevel(level) * weight / 40)) : ordinary;
-    this.rewardExperience(ally, points);
+    if (remains && ally === odinNow) remains.points += points;
+    else this.rewardExperience(ally, points);
   }
   return true;
 }

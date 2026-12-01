@@ -1,3 +1,4 @@
+import { payAllRemains } from '../../packages/engine/src/town-tick';
 import { Building } from '../../packages/engine/src/town-models';
 // Odin's level choices, the kinds of tree child he gives life to, and the mana Give life costs.
 import { afterEach, describe, expect, it } from 'vitest';
@@ -234,6 +235,7 @@ describe("Odin's mana", () => {
     foe.health = 1;
     town.beasts.push(foe);
     town.hurtCreature(foe, 5, child);
+    payAllRemains(town);
     expect(odin.level).toBe(1);
     expect(odinMana(town)).toBe(2);
     expect(odinMana(loadSavedTown(encodeTown(town)))).toBe(2);
@@ -282,6 +284,7 @@ describe("Odin's mana", () => {
     foe.health = 1;
     town.beasts.push(foe);
     town.hurtCreature(foe, 5, child);
+    payAllRemains(town);
     expect(odinMana(town)).toBe(125);
     // Back to the game's own: what he has spent stays spent.
     resetOdinDials();

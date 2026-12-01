@@ -63,6 +63,11 @@ export const sproutRules = {
   /** How near Odin must stand to a tree to give it life, and how long he holds his spear to it. */
   giveReach: 1.5,
   giveSeconds: 1,
+  /** Presses that give a tree life while mashing, one paling step each; and the least gap between two that count. */
+  giveSteps: 4,
+  mashGap: 0.12,
+  /** Seconds a giving let go is kept for the next press before the tree eases back. */
+  keepSeconds: 0.8,
   /** Odin learns from every kill a tree-born makes within this many tiles of him. */
   odinLearns: 14,
   /** Levels' worth of experience a purified place gives Odin. */

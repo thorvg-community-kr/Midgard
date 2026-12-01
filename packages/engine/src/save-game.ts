@@ -1,3 +1,4 @@
+import { pendingRemains } from './odin-remains';
 import { gatherOldStores } from './odin-pouch';
 import { loadsOnGround } from './ground-loads';
 import { restoreSprouts, treeBornGame } from './sprouts';
@@ -1156,6 +1157,21 @@ let lastEncodedSize = 1024;
 /** The save without its checksum; sealSave finishes it, on any thread. */
 /** A save counts loose loads into the settlement's stores (`ground-loads.ts`). */
 export function encodeTownPayload(town: SaveTown): Uint8Array {
+  // Remains still lying are not saved: what they hold for Odin is counted into his experience, so a load pays it at once
+  // (`settleLevel`).
+  const odin = odinOf(town), pending = odin ? pendingRemains(town).points : 0;
+  if (odin && pending > 0) {
+    const before = odin.experience;
+    odin.experience = Math.min(2 ** 31 - 1, before + pending);
+    try {
+      return encodeLoads(town);
+    } finally {
+      odin.experience = before;
+    }
+  }
+  return encodeLoads(town);
+}
+function encodeLoads(town: SaveTown): Uint8Array {
   if (!town.behaviour.loads.length) return encodePayload(town);
   const stock = town.settlement(town.camp()?.id ?? -1).stock,
     before = stock.clone();

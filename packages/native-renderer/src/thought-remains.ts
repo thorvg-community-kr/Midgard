@@ -3,12 +3,15 @@
 // absorbed right away." So its body breaks, its pieces fall and lie flat beside a low patch of ash with rime on it,
 // and a while later those same pieces, in the thought's dark and rime, lift and are pulled into Odin one after another
 // in a quick rattle, faster and smaller as they near him, each landing with a tick; nothing is left where they lay.
-// Every enemy's remains within Odin's reach are drawn in, whoever felled it (the mana bar still tells the engine's
-// mana at the kill). Remains he never comes near lie a while and sink away. In a crowd the remains go in a stream.
-// Nothing is saved; a load starts with none. Positions and pieces are `hash01` of the world's seed and the kill.
-import { distance, project, type Point } from '../../engine/src/geometry';
+// The user, 2026-12-01: "rather than accumulating only when the corpses are absorbed": the engine owns when remains are
+// drawn in and pays Odin then (`odin-remains.ts`); the picture pulls exactly those remains as the engine draws them, so
+// the pieces reach him as his experience does. Remains the engine keeps no record of (a kill that teaches him nothing)
+// lie a while and sink away. Nothing is saved; a load starts with none. Positions and pieces are `hash01` of the
+// world's seed and the kill.
+import { project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { odinOf } from '../../engine/src/odin-identity';
+import { remainsDrawn, remainsRules as drawRules } from '../../engine/src/odin-remains';
 import type { Town } from '../../engine/src/town';
 import { odinHeight } from './odin-figure';
 import { burstAt } from './particles/particle-emitters';
@@ -30,19 +33,13 @@ export const remainsRules = {
   sameBlow: 0.05,
   /** Seconds the pieces take to fall from the body to where they lie. */
   fall: 0.3,
-  /** Seconds they lie before Odin draws them in; sooner, `nearLie`, while he stands within `near` tiles. */
+  /** Seconds remains the engine keeps no record of lie, with reduced motion too, before they sink away. */
   lie: 2.5,
-  near: 2.5,
-  nearLie: 0.8,
-  /** Tiles from Odin within which remains are drawn in. */
-  reach: 7,
-  /** Seconds remains lie at most, never drawn in, before they sink away. */
-  most: 20,
-  /** Remains lying at once, and in a crowd view: past it the oldest is drawn in at once if it can be, else it is gone. */
-  cap: 40,
-  crowdCap: 20,
-  /** Seconds between one remains drawn in and the next, and between its pieces. */
-  stream: 0.12,
+  /** Seconds the pieces may lie: as long as the engine lets remains lie, and a little more. */
+  most: drawRules.most + 2,
+  /** Remains drawn lying at once: past it the oldest simply goes (the engine pays it all the same). */
+  cap: 80,
+  /** Seconds between the pieces of one remains drawn in. */
   rattle: 0.06,
   /** How high a piece's pull bows, as a share of its way; where on Odin it vanishes, as a share of his height. */
   arc: 0.22,
@@ -57,6 +54,8 @@ interface Piece {
   seed: number;
 }
 interface Remains {
+  /** The monster that fell, as the engine's remains know it. */
+  creature: number;
   at: number;
   foot: Point;
   pieces: Piece[];
@@ -65,14 +64,14 @@ interface Remains {
 interface RemainsState {
   town: Town;
   lying: Remains[];
-  /** When the next remains may be drawn in, and each striker's last kill for the one-blow rule. */
-  next: number;
+  /** The serial of the engine's last draw already pulled, and each striker's last kill for the one-blow rule. */
+  seen: number;
   blows: Map<number, number>;
 }
 const states = new WeakMap<WorldRendererState, RemainsState>();
 function stateOf(s: WorldRendererState, town: Town): RemainsState {
   let state = states.get(s);
-  if (!state || state.town !== town) states.set(s, (state = { town, lying: [], next: 0, blows: new Map() }));
+  if (!state || state.town !== town) states.set(s, (state = { town, lying: [], seen: 0, blows: new Map() }));
   return state;
 }
 /** Remains lying now, for measurements and tests. */
@@ -82,7 +81,7 @@ export const remainsLying = (s: WorldRendererState): number => states.get(s)?.ly
  * An enemy has fallen at `foot`, its body `height` pixels tall: its pieces fall from it and lie there. `killer` is who
  * felled it (several kills of one blow leave one shard each after the first), `seed` the kill's own.
  */
-export function leaveRemains(s: WorldRendererState, town: Town, foot: Point, killer: number, seed: number, when: number, height: number, guardian = false): void {
+export function leaveRemains(s: WorldRendererState, town: Town, creature: number, foot: Point, killer: number, seed: number, when: number, height: number, guardian = false): void {
   const state = stateOf(s, town),
     crowded = s.view.zoom < particleBudget.wide && s.beasts.size > remainsRules.crowd,
     last = state.blows.get(killer),
@@ -127,32 +126,26 @@ export function leaveRemains(s: WorldRendererState, town: Town, foot: Point, kil
   }
   // Nothing was born (out of view): nothing lies to be drawn in.
   if (!made || s.reducedMotion) return;
-  state.lying.push({ at: when, foot: { ...foot }, pieces, scale });
+  state.lying.push({ creature, at: when, foot: { ...foot }, pieces, scale });
 }
 
-/** Each frame: remains whose time has come, within Odin's reach, are drawn into him in a stream; old ones sink. */
+/** Each frame: the remains the engine has drawn in since the last frame fly into Odin; those it keeps no record of sink. */
 export function updateRemains(s: WorldRendererState, town: Town): void {
   const state = states.get(s);
-  if (!state || state.town !== town || !state.lying.length) return;
-  const now = town.clock(),
-    odin = odinOf(town),
-    rules = remainsRules;
-  // Past the cap the oldest goes first: drawn in at once when it can be, else simply gone.
-  const cap = s.view.zoom < particleBudget.wide && s.beasts.size > rules.crowd ? rules.crowdCap : rules.cap;
-  while (state.lying.length > cap) {
-    const old = state.lying.shift()!;
-    if (!odin || s.reducedMotion || distance(odin.position, old.foot) > rules.reach || !pull(s, town, old, now)) sink(s, town, old);
+  if (!state || state.town !== town) return;
+  const now = town.clock();
+  for (const drawn of remainsDrawn(town)) {
+    if (drawn.serial <= state.seen) continue;
+    state.seen = drawn.serial;
+    const index = state.lying.findIndex((r) => r.creature === drawn.creature);
+    if (index < 0) continue;
+    const [r] = state.lying.splice(index, 1);
+    if (!pull(s, town, r, now)) sink(s, town, r);
   }
+  while (state.lying.length > remainsRules.cap) sink(s, town, state.lying.shift()!);
   let kept = 0;
   for (const r of state.lying) {
-    const age = now - r.at;
-    if (age >= rules.most) continue;
-    const gap = odin && odin.health > 0 ? distance(odin.position, r.foot) : Infinity,
-      due = age >= rules.fall && gap <= rules.reach && (age >= rules.lie || (gap <= rules.near && age >= rules.nearLie));
-    if (due && now >= state.next && pull(s, town, r, now)) {
-      state.next = now + rules.stream;
-      continue;
-    }
+    if (now - r.at >= remainsRules.most) continue;
     state.lying[kept++] = r;
   }
   state.lying.length = kept;

@@ -6,7 +6,7 @@ import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { choosePerk, refreshPerks } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { carryLimit, packLimit } from '../../packages/engine/src/carried-resources';
-import { birthPair, bornType, isSprout, makeSprout, sproutCount, TreeSpecies, treeSpecies } from '../../packages/engine/src/sprouts';
+import { birthPair, bornType, holdGiveLife, isSprout, pressGiveLife, makeSprout, sproutCount, TreeSpecies, treeSpecies } from '../../packages/engine/src/sprouts';
 import { toggleType } from '../../packages/engine/src/unit-types';
 import { sproutTier } from '../../packages/engine/src/sprout-merge';
 import { Town } from '../../packages/engine/src/town';
@@ -106,6 +106,35 @@ describe('random births', () => {
 });
 
 describe('mashing', () => {
+  // The user, 2026-12-01: "the one where mashing builds buildings or gives life → make it the default."
+  it('gives a tree life by four presses, a step each, and a giving let go eases back unpressed', () => {
+    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
+    const town = newOdinTown(5),
+      cell = byTree(town);
+    performAct(town, actOn(town, 'tree', cell)!);
+    holdGiveLife(town, false);
+    advance(town, 0.2);
+    for (let i = 1; i <= 3; ++i) {
+      expect(pressGiveLife(town, cell)).toBe(true);
+      advance(town, 0.2);
+      expect(town.giving?.done).toBe(i / 4);
+    }
+    expect(sproutCount(town)).toBe(0);
+    pressGiveLife(town, cell);
+    advance(town, 0.2);
+    expect(sproutCount(town)).toBe(1);
+    // Two presses on the next tree, then let be: it is kept a moment, then nothing is given.
+    const next = byTree(town);
+    performAct(town, actOn(town, 'tree', next)!);
+    holdGiveLife(town, false);
+    advance(town, 0.2);
+    pressGiveLife(town, next);
+    advance(town, 0.3);
+    expect(town.giving?.done).toBe(0.25);
+    advance(town, 1);
+    expect(town.giving).toBeNull();
+    expect(sproutCount(town)).toBe(1);
+  });
   it('gives a tree life by the earlier hold with mashing on, and never by himself', () => {
     setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),

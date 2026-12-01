@@ -2,8 +2,8 @@
 // mashes -> the tree turns white and the unit is created" and "Odin's resource gathering and building should be done by
 // mashing". With it on, Odin's felling, mining and building go by presses of Act: each press within reach lands one
 // stroke of his spear at once on what he faces (a tree, a rock, a site, a road's front). Unpressed he fells, mines and
-// builds nothing (`odin-on-his-own.ts`). Give life is never mashed: having played it, the user wrote "Mashing seems not
-// good... when giving life to a tree... the earlier way was just better.", so it is the earlier hold, his own too.
+// builds nothing (`odin-on-his-own.ts`). Give life is mashed too (the user, 2026-12-01: "the one where mashing builds
+// buildings or gives life → make it the default"), by its own steps in `sprouts.ts` (`pressGiveLife`).
 import { Product, structureSpec } from './building-catalog';
 import { constructionProducts, resourceBundle } from './construction-materials';
 import { workEfficiency } from './equipment';

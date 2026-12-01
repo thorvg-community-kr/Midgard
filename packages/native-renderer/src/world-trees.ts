@@ -440,7 +440,7 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
 function updateMaking(s: WorldRendererState, town: Town): void {
   const making = makings.get(s)?.town === town ? makings.get(s)! : null,
     now = town.clock(),
-    giving = (town as unknown as { giving?: { cell: number; index: number; since: number } | null }).giving;
+    giving = (town as unknown as { giving?: GivingShown | null }).giving;
   if (!making && !giving) return;
   const state = making ?? makingOf(s, town),
     whole = makingTiming.down + makingTiming.stand + makingTiming.hop;
@@ -516,12 +516,16 @@ function whitePaint(town: Town, x: number, y: number, index: number, step: numbe
   registerDepth(paint, { x: tree.foot.x + 0.02, y: tree.foot.y + 0.02 }, 'making:white', shapesBounds(shapes));
   return paint;
 }
+/** The engine's record of a tree being given life (`town.giving`), as much of it as the picture reads. */
+interface GivingShown { cell: number; index: number; since: number; done?: number }
 function paleGiving(s: WorldRendererState, town: Town, state: Making,
-  giving: { cell: number; index: number; since: number } | null): void {
+  giving: GivingShown | null): void {
   const now = town.clock(),
     steps = whitening.steps.length - 1,
+    // The engine's own progress (`done`): a press of Give life adds a step at once, a held press runs on. The first step
+    // shows as his spear comes to the trunk.
     presses = giving && giving.since >= 0 && !s.reducedMotion
-      ? Math.min(steps, 1 + Math.floor(clamp((now - giving.since) / sproutRules.giveSeconds, 0, 0.999) * steps))
+      ? Math.min(steps, Math.max(1, Math.floor(clamp(giving.done ?? (now - giving.since) / sproutRules.giveSeconds, 0, 0.999) * steps + 1e-6)))
       : 0,
     map = town.map(),
     key = giving ? `${giving.cell}:${giving.index}` : '';

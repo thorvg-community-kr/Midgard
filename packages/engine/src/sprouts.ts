@@ -195,7 +195,7 @@ export function givingLife(town: TownState): GivingLife | null {
     index: giving.index,
     at: treePosition(town.world, x, y, giving.index),
     species: treeSpecies(town.world, x, y, giving.index),
-    progress: giving.since < 0 ? -1 : Math.min(1, (town.time - giving.since) / sproutRules.giveSeconds),
+    progress: giving.since < 0 ? -1 : Math.min(1, giving.done),
   };
 }
 /** Whether Act on this cell's tree would give it life now: a tree stands there, there is room and Odin has the mana. */
@@ -219,8 +219,31 @@ export function beginGiveLife(town: Town, cell: number): boolean {
       );
     if (distance(spot, foot) > sproutRules.giveReach || !town.moveOrder([odin.id], spot, false)) return false;
   } else if (odin.ordered || odin.moving()) town.orderStop([odin.id]);
-  town.giving = { cell, index, since: -1 };
+  town.giving = { cell, index, since: -1, done: 0, held: true, touched: town.time, pending: 0, at: town.time };
   return true;
+}
+/**
+ * Mashing Give life (the user, 2026-12-01: "In the experiments, the one where mashing builds buildings or gives life →
+ * make it the default."): a press on the tree he is giving life adds one of the four paling steps at once, the fourth
+ * bringing the children; while he still walks up it is counted when he gets there. Presses closer than `mashGap` count
+ * once. True when the press was on the giving.
+ */
+export function pressGiveLife(town: TownState, cell: number): boolean {
+  const giving = town.giving;
+  if (!giving || giving.cell !== cell) return false;
+  giving.touched = town.time;
+  if (town.time - (giving.pressedAt ?? -Infinity) < sproutRules.mashGap) return true;
+  giving.pressedAt = town.time;
+  if (giving.since < 0) giving.pending = Math.min(sproutRules.giveSteps, giving.pending + 1);
+  else giving.done = Math.min(1, giving.done + 1 / sproutRules.giveSteps);
+  return true;
+}
+/** The press is held, or let go: let go, the giving keeps what it has for `keepSeconds`, then the tree eases back. */
+export function holdGiveLife(town: TownState, held: boolean): void {
+  const giving = town.giving;
+  if (!giving) return;
+  giving.held = held;
+  giving.touched = town.time;
 }
 /** Each tick: his spear is on the tree for a moment, then the tree is gone and its children stand at its foot. */
 export function advanceGiveLife(town: Town): void {
@@ -234,6 +257,13 @@ export function advanceGiveLife(town: Town): void {
     town.giving = null;
     return;
   }
+  const step = town.time - giving.at;
+  giving.at = town.time;
+  // Let go and not pressed again for a moment: nothing is given and the tree goes back to its colour.
+  if (!giving.held && town.time - giving.touched > sproutRules.keepSeconds) {
+    town.giving = null;
+    return;
+  }
   if (swinging(odin, town.time) || activeWorkStroke(odin, town.time)) return;
   const foot = treePosition(town.world, x, y, giving.index);
   if (giving.since < 0) {
@@ -244,13 +274,16 @@ export function advanceGiveLife(town: Town): void {
     if (odin.ordered || odin.moving()) town.orderStop([odin.id]);
     odin.activity = Activity.Idle;
     giving.since = town.time;
+    giving.done = Math.min(1, giving.pending / sproutRules.giveSteps);
     return;
   }
   if (odin.moving() || odin.ordered || distance(odin.position, foot) > sproutRules.giveReach + 0.3) {
     town.giving = null;
     return;
   }
-  if (town.time - giving.since < sproutRules.giveSeconds) return;
+  // Held, it runs on by itself over `giveSeconds`; every press has already added its step.
+  if (giving.held) giving.done = Math.min(1, giving.done + step / sproutRules.giveSeconds);
+  if (giving.done < 1) return;
   town.giving = null;
   if (!spendGiveLife(town)) return;
   const species = treeSpecies(town.world, x, y, giving.index),

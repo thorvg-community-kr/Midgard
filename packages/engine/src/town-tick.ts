@@ -1,3 +1,7 @@
+import { odinOf } from './odin-identity';
+import type { TownState } from './town-state';
+import { drawRemains, type Remains } from './odin-remains';
+import { manaFromKill } from './odin-mana';
 import { atDawn } from './battle-state';
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
@@ -74,6 +78,15 @@ export interface TickTown extends PeopleTown {
   advanceThor(dt: number): void;
   regrow(minute?: number): void;
 }
+/** What remains drawn into Odin hold is paid to him: experience, and mana where kills give it. */
+export function payRemains(town: TownState, remains: Remains): void {
+  const odin = odinOf(town);
+  if (!odin) return;
+  if (remains.points > 0) (town as unknown as CombatTown).rewardExperience(odin, remains.points);
+  if (remains.mana) manaFromKill(town);
+}
+/** Every remains lying is drawn into Odin and paid at once. */
+export const payAllRemains = (town: TownState): void => drawRemains(town, (remains) => payRemains(town, remains), true);
 export function dangerNear(town: TickTown, p: Person): boolean {
   const notice = p.ordered ? 6 : town.raiding() ? 10 : 5;
   const dangerous = (threat: ReturnType<TickTown['monsters']>[number]): boolean => {
@@ -147,6 +160,8 @@ export function tick(this: TickTown, dt: number): void {
   castOdinSkills(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
   castKindSkills(this as unknown as CombatTown);
+  // Remains drawn into Odin pay him what they hold, then (`odin-remains.ts`).
+  drawRemains(this, (remains) => payRemains(this, remains));
   // At a dawn of the rounds the world stands: the shore does not renew by waiting there (`battle-state.ts`).
   if (!atDawn(this)) renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);

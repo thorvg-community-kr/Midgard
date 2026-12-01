@@ -45,6 +45,25 @@ function lookup<T extends { id: number }>(list: readonly T[], id: number): T | n
   index.at.set(id, found);
   return list[found];
 }
+/** Odin giving a tree life (`sprouts.ts`: `beginGiveLife`, `pressGiveLife`, `advanceGiveLife`). Not saved. */
+export interface Giving {
+  cell: number;
+  index: number;
+  /** Clock time his spear came to the tree, -1 while he walks up. */
+  since: number;
+  /** How far it has come, 0 to 1; at 1 the tree folds into its children. */
+  done: number;
+  /** True while the press is held (or the act was given whole): it runs on by itself. */
+  held: boolean;
+  /** Clock time of the last press or hold on it: let go, it is kept a moment for the next press. */
+  touched: number;
+  /** Presses given while he walked up, counted when he gets there. */
+  pending: number;
+  /** Clock time of the last tick that ran it on. */
+  at: number;
+  /** Clock time of the last press that counted. */
+  pressedAt?: number;
+}
 export class TownState {
   /** Live movement input for the player. It is released on blur, menus and load. */
   odinDirection?: Point;
@@ -75,8 +94,11 @@ export class TownState {
   fallen: Fallen[] = [];
   chronicle = new Chronicle();
   firstExpedition = { departureSeconds: -1, withdrew: false, slam: FirstSlam.Unseen };
-  /** The tree Odin is giving life: its cell and tree, and the clock time his spear came to it (-1 while he walks up). Not saved. */
-  giving: { cell: number; index: number; since: number } | null = null;
+  /**
+   * The tree Odin is giving life: its cell and tree, the clock time his spear came to it (-1 while he walks up), and how
+   * far the giving has come (`done`, 0 to 1: a press adds a step, a held press runs on by itself). Not saved.
+   */
+  giving: Giving | null = null;
   /** A new game in which nothing has been staked yet: the guide's opening still stands. Nobody waits for it. Not saved. */
   unfounded = false;
   /** Keys of the first-time explanations the player has already been given; never shown twice in one game. */

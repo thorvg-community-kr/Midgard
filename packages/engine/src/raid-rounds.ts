@@ -16,6 +16,7 @@
 //          the next comes at the following dawn. The days counted are the rounds fought, never the sunrises.
 // The day reached is one `round:<n>` entry of `town.told` (`roundReached`); the rest is transient: a load begins at
 // dawn, or at dusk to fight out the raiders a save still holds.
+import { sweepRemains } from './odin-remains';
 import { MonsterRank } from './combat-events';
 import { distance, type Point } from './geometry';
 import { eliteSlot, sendElite } from './elite-groups';
@@ -235,6 +236,8 @@ export function stepRounds(town: CombatTown, gate: number): void {
         if (alive === 0 && town.time < state.until) {
           enter(town, state, 'night');
           state.heldAt = town.time;
+          // The day held draws in what is left on the field.
+          sweepRemains(town);
         } else if (town.time >= state.until) {
           enter(town, state, 'rest');
           state.restUntil = town.time + dayLength;

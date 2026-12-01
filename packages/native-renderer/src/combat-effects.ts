@@ -525,7 +525,7 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
       const height = Math.max(8, deadHeight(s, state.town, event.creature)),
         look = state.crowdOdin >= 0 ? thoughtDeath(seed, height) : killBurst(seed);
       add(s, state, EffectKind.Fall, event.at, event.position, 0, look, -1, swarm(rank) ? 0 : 1);
-      if (state.crowdOdin >= 0) leaveRemains(s, state.town, event.position, event.person, seed, event.at, height);
+      if (state.crowdOdin >= 0) leaveRemains(s, state.town, event.creature, event.position, event.person, seed, event.at, height);
       break;
     }
     case CombatCue.DenDestroyed:
@@ -557,7 +557,7 @@ export function releaseBeast(s: WorldRendererState, town: Town, id: number, spri
     effect = add(s, state, EffectKind.Kill, now, kill.position, 0,
       state.crowdOdin >= 0 ? thoughtDeath(seed, height, true) : [...breakup(seed, height), ...dust(seed, 8 * Math.abs(matrix[0]))]);
   if (!effect) return false;
-  if (state.crowdOdin >= 0) leaveRemains(s, town, kill.position, kill.person, seed, kill.at, height, true);
+  if (state.crowdOdin >= 0) leaveRemains(s, town, id, kill.position, kill.person, seed, kill.at, height, true);
   effect.remains = { sprite, matrix: [...matrix] };
   return true;
 }

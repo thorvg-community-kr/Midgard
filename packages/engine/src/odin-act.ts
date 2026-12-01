@@ -114,13 +114,13 @@ function candidates(town: Town, odin: Person, kind: ActKind, around = odin.posit
         .filter((act) => !dungeonAttackProblem(town, act.id));
     case 'build':
     case 'open':
-      // With the rounds on Odin hammers no site: the workers build.
-      if (kind === 'build' && experiment('rounds')) return [];
+      // Odin builds again when the player sends him (the user, 2026-12-01: "Make it so Odin can build buildings
+      // again."), in every phase; never by himself.
       return town.placed
         .filter((b) => isPlayerBuilding(b) && unfinished(b) === (kind === 'build'))
         .map((b) => ({ ...buildingAct(b), at: point(from.x, from.y + gapTo(b, from)) }));
     case 'dig':
-      if (!roadShovel(odin) || experiment('rounds')) return [];
+      if (!roadShovel(odin)) return [];
       return town.network
         .roads()
         .filter((road) => road.faction === odin.faction && (road.built < 1 || road.paving >= 0 || road.wear > 0))
