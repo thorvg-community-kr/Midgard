@@ -63,7 +63,7 @@ export const hordeGround = 4;
  * bite would calm down at once and never meet the band at its door. Null when nobody stands there.
  */
 export function hordeTarget(town: TownState, beast: Monster): Person | null {
-  if (!beast.angry || beast.raider || beast.giant() || beast.animal !== null || beast.insideLair || !town.sieges[beast.lair]) return null;
+  if (!beast.angry || beast.raider || beast.animal !== null || !town.sieges[beast.lair]) return null;
   let best: Person | null = null,
     gap = Infinity;
   for (const p of peopleNear(town, beast.home, hordeGround)) {
@@ -80,9 +80,9 @@ export function strikingAt(beast: Monster): Person | undefined {
 }
 /** A foe that would fight: a raider or anything angry, never a place's sleeping guard. */
 export function hostileFoe(m: Monster): boolean {
-  if (!(m.health > 0) || m.insideLair || m.pen >= 0) return false;
+  if (!(m.health > 0) || m.pen >= 0) return false;
   if (m.animal !== null) return m.angry && animalSpec(m.animal).defends;
-  return (m.raider || m.angry) && (!m.giant() || m.angry);
+  return m.raider || m.angry;
 }
 /**
  * The nearest foe the band has met: one within the recognition range of a follower, or one striking one. Not Odin's:

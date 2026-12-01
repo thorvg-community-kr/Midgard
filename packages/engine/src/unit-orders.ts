@@ -189,7 +189,7 @@ export function orderAttackPerson(this: OrderTown, ids: number[], target: number
 }
 export function orderAttack(this: OrderTown, ids: number[], monster: number): boolean {
   const target = this.creature(monster);
-  if (!target || target.health <= 0 || target.insideLair) return false;
+  if (!target || target.health <= 0) return false;
   if (target.pen >= 0) return false;
   const group = this.folk.filter(p => canControl(p, this.controlFaction) && ids.includes(p.id));
   let any = false;
@@ -366,7 +366,7 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
     return true;
   }
   const foe = p.attackPerson < 0 ? this.creature(p.taskSite) : null;
-  if (p.task === Activity.Fighting && foe && foe.health > 0 && !foe.insideLair) {
+  if (p.task === Activity.Fighting && foe && foe.health > 0) {
     p.foe = p.taskSite;
     p.activity = Activity.Fighting;
     return true;
@@ -476,7 +476,7 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
     }
     case Activity.Fighting: {
       const target = p.attackPerson < 0 ? this.creature(p.taskSite) : null;
-      if (target && target.health > 0 && !target.insideLair) {
+      if (target && target.health > 0) {
         p.foe = p.taskSite;
         p.activity = Activity.Fighting;
         return true;

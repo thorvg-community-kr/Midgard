@@ -105,7 +105,7 @@ function candidates(town: Town, odin: Person, kind: ActKind, around = odin.posit
   switch (kind) {
     case 'attack':
       return [...town.beasts, ...town.animals.filter((m) => m.angry)]
-        .filter((m) => m.health > 0 && !m.insideLair && town.world.revealed(m.position) && withinSight(town, m.position))
+        .filter((m) => m.health > 0 && town.world.revealed(m.position) && withinSight(town, m.position))
         .map((m) => ({ kind, id: m.id, at: m.position, word: 'Attack' }));
     case 'siege':
       return town.world
@@ -195,7 +195,7 @@ export function actOn(town: Town, target: ActTarget, id: number): OdinAct | null
     case 'monster':
     case 'animal': {
       const m = town.creature(id);
-      if (!m || m.health <= 0 || m.insideLair || m.pen >= 0) return null;
+      if (!m || m.health <= 0 || m.pen >= 0) return null;
       return m.animal === null || m.angry
         ? { kind: 'attack', id, at: m.position, word: 'Attack' }
         : { kind: 'hunt', id, at: m.position, word: 'Hunt' };

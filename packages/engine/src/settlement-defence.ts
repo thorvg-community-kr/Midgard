@@ -152,7 +152,7 @@ export function stepDefence(town: Town, p: Person): boolean {
 function endOrder(town: Town, p: Person, always: boolean): void {
   if (!p.ordered || p.task !== Activity.Fighting || p.attackPerson >= 0) return;
   const foe = town.creature(p.taskSite);
-  if (!always && foe && foe.health > 0 && !foe.insideLair) return;
+  if (!always && foe && foe.health > 0) return;
   p.ordered = p.aggressive = p.approachingOrder = false;
   p.task = Activity.Idle;
   p.taskSite = -1;

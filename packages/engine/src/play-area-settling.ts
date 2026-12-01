@@ -10,8 +10,9 @@ import type { Town } from './town';
 
 /**
  * The hostile places are gone (`settlePlaces`), and with them what kept to them in an older save: their dens, guards,
- * guardians and roused hordes, and what was left of their sieges. A raider already on its way comes on as one of the
- * stream. The reader reads the save as it was written; this is what the game then keeps of it.
+ * guardians and roused hordes, and what was left of their sieges. The giants' halls are retired too, so the neutral
+ * giants that lived at them go with them. A raider already on its way comes on as one of the stream. The reader reads
+ * the save as it was written; this is what the game then keeps of it.
  */
 function retirePlaces(town: Town): void {
   const sites = town.world.dungeons();

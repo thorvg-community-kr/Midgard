@@ -28,7 +28,7 @@ import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
-import { bossBoon, bossFalls, isBoss } from './boss-raids';
+import { bossBoon, bossFalls, isBoss, isRimeGiant } from './boss-raids';
 import { bossFelled, dressForStep, stepToughness, strikeWithFamily } from './campaign-steps';
 import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
@@ -101,9 +101,10 @@ export function breedOf(kind: DungeonKind): Breed {
       return { health: 18, bite: f(0.04), speed: 1, pause: 1 };
   }
 }
-/** The kind of the place a monster belongs to; one of no place of this map (a test's, a scene's) is of a ruin. */
+/** The kind of the place a monster belongs to; one of no place of this map (a test's, a scene's) is of a ruin. The Rime
+ * giant boss is of the giants' kind (its figure and its pace) whatever place it came by. */
 export const lairKind = (map: { dungeons(): readonly Dungeon[] }, beast: { lair: number }): DungeonKind =>
-  map.dungeons()[beast.lair]?.kind ?? DungeonKind.Ruin;
+  beast instanceof Monster && isRimeGiant(beast) ? DungeonKind.GiantHall : (map.dungeons()[beast.lair]?.kind ?? DungeonKind.Ruin);
 export const lairBreed = (map: { dungeons(): readonly Dungeon[] }, beast: { lair: number }): Breed =>
   breedOf(lairKind(map, beast));
 export function steps(map: WorldMap, to: Point): boolean {
@@ -310,11 +311,7 @@ export function monsterBite(
   prey.stress = Math.min(1, f(prey.stress + f(0.03 * alarm)));
   town.hurtGuest(prey, prey.health <= 0);
   if (prey.health <= 0) {
-    const cause = beast.giant()
-      ? 'Killed by a provoked giant'
-      : beast.rank === MonsterRank.Guardian
-        ? 'Killed by the guardian'
-        : 'Killed by monsters';
+    const cause = beast.rank === MonsterRank.Guardian ? 'Killed by the guardian' : 'Killed by monsters';
     town.strikeDown(prey, cause, prey.name + ' was ' + cause.toLowerCase());
   }
 }
@@ -347,8 +344,8 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (treeBornGame(this) && odinLearnsFrom(odinOf(this), by, foe.position)) manaFromKill(this);
   const weight = rankWorth(foe), remains = new Resources();
   // A swarm leaves scraps: one bone for every few small ones.
-  remains.bones = foe.giant() ? 6 : weight >= 1 ? 2 : foe.id % 3 === 0 ? 1 : 0;
-  if (foe.rank === MonsterRank.Brute || foe.giant()) remains.hides = 1;
+  remains.bones = weight >= 1 ? 2 : foe.id % 3 === 0 ? 1 : 0;
+  if (foe.rank === MonsterRank.Brute) remains.hides = 1;
   if (this.realmGate >= 0 && inArea(this.realmArea, foe.home)) this.realmLoot.add(remains);
   else if (!remains.empty()) this.store(remains, this.settlementOf(by));
   // A raider hardened by the minutes held (`hardness`), or by the campaign's step and family (`stepToughness`),
@@ -413,7 +410,7 @@ export function breakWindup(this: TownState, beast: Monster): void {
   this.combatState.slamAt.set(beast.id, this.time + rankRules.slamBroken);
 }
 const canCatch = (m: Monster): boolean =>
-  m.animal === null && m.health > 0 && !m.insideLair && (!m.giant() || m.angry);
+  m.animal === null && m.health > 0;
 
 /** Secondary targets beside the impact, or in the narrow lane behind a piercing blow. */
 function nearbyStrikeTargets(town: CombatTown, from: Point, foe: Monster, spec: StrikeSpec): Monster[] {
@@ -460,7 +457,7 @@ function chainTargets(town: CombatTown, first: Monster, splashReach: number): Mo
  * keeps its weapon's old strike.
  */
 export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = p.position): void {
-  if (foe.health <= 0 || foe.insideLair) return;
+  if (foe.health <= 0) return;
   const stats = sproutStats(p), visual = combatItem(p)?.visual;
   const critChance = stats ? (visual === 'axe' ? sproutCombatRules.axeCritChance : 0)
     : combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0);
@@ -492,7 +489,6 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
       share = this.blowAgainst(other, f(power * part));
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
-    if (other.giant()) other.provokedBy = p.id;
     if (stats && stagger > 0) reel(this, other, from, stagger, p);
     if (frost) chill(this, other);
     this.blows.push({
@@ -518,9 +514,9 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
       position: { ...foe.position },
       at: this.time,
     });
-  if ((foe.giant() || foe.animal !== null) && !foe.angry) foe.ready = this.time + 0.15;
+  if (foe.animal !== null && !foe.angry) foe.ready = this.time + 0.15;
   if (!foe.raider) foe.angry = true;
-  if (foe.giant() || foe.animal !== null) foe.provokedBy = p.id;
+  if (foe.animal !== null) foe.provokedBy = p.id;
   if (stats && stagger > 0) reel(this, foe, from, stagger, p);
   if (frost) chill(this, foe);
   this.blows.push({
@@ -548,12 +544,12 @@ function reel(town: CombatTown, m: Monster, from: Point, stagger: number, by: Pe
   const crush = mastered(town, by, 'breaker');
   m.ready = Math.max(m.ready, town.time + stagger * (crush ? masteryRules.stun : 1));
   if (m.rank === MonsterRank.Den) return;
-  const heavy = m.giant() || m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Brute;
+  const heavy = m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Brute;
   pushAway(town, m, from, sproutCombatRules.clubPush * (heavy ? 0.5 : 1) * (crush ? masteryRules.push : 1));
 }
 /** Range to a visible enemy that can be struck from here. */
 function rangeToFoe(town: CombatTown, p: Person, m: Monster, reach: number): number {
-  if (m.health <= 0 || m.insideLair || m.pen >= 0 || (m.giant() && !m.angry)) return Infinity;
+  if (m.health <= 0 || m.pen >= 0) return Infinity;
   if (m.animal !== null && !(m.angry && animalSpec(m.animal).defends)) return Infinity;
   const gap = distance(m.position, p.position);
   return gap <= reach && town.world.revealed(m.position) ? gap : Infinity;
@@ -582,7 +578,7 @@ export function foeInReach(town: CombatTown, p: Person): boolean {
 }
 /** A creature a resident may turn on by themselves. */
 const threat = (m: Monster): boolean =>
-  m.health > 0 && !m.insideLair && (!m.giant() || m.angry) && (m.animal === null || (m.angry && animalSpec(m.animal).defends));
+  m.health > 0 && (m.animal === null || (m.angry && animalSpec(m.animal).defends));
 // Threats interrupt an order without replacing its task/site. When combat ends,
 // the original move, resource or construction transaction resumes.
 export function fight(this: CombatTown, p: Person, dt: number): void {
@@ -674,7 +670,7 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   // A target the player picked is fought before whatever happens to stand closer.
   const picked = p.ordered && p.task === Activity.Fighting && p.attackPerson < 0 ? this.creatureTarget(p.taskSite) : null,
     chosen = picked && (!roam || roam(picked.position)) && (striker === null || picked.id === striker) ? picked : null;
-  let foe: Monster | null = (chosen && chosen.health > 0 && !chosen.insideLair ? chosen : null) ?? engaged ?? nearest;
+  let foe: Monster | null = (chosen && chosen.health > 0 ? chosen : null) ?? engaged ?? nearest;
   let person: Person | null = null;
   if (foe && p.hunting && foe.id !== p.foe) p.hunting = false;
   if (!foe && p.ordered && p.task === Activity.Fighting) {
@@ -684,7 +680,7 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   if (!foe && !person && p.hunting) foe = this.creatureTarget(p.foe);
   if (foe && roam && !roam(foe.position) && foe.id !== striker && strikingAt(foe) !== p) foe = null;
   if (foe && striker !== null && foe.id !== striker) foe = null;
-  if (foe && (foe.health <= 0 || foe.insideLair)) foe = null;
+  if (foe && foe.health <= 0) foe = null;
   if (person && (person.health <= 0 || person.id === p.id || person.activity === Activity.Leaving)) person = null;
   if (!foe && !person) {
     p.foe = -1;

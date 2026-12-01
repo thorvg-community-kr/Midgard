@@ -375,7 +375,7 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       const list = within(town, cast.to, r.lift.reach, r.lift.most);
       strikeAll(list, r.lift.power, StrikeKind.Crush, cast.from);
       for (const m of list) {
-        if (m.health <= 0 || m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Den || m.giant()) continue;
+        if (m.health <= 0 || m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Den) continue;
         state.lifted.set(m, { up: town.time, down: town.time + r.lift.fall });
         holdFast(m, town.time + r.lift.fall);
         state.pending.push({ at: town.time + r.lift.fall, person: p, foe: m, spot: m.position, radius: 0, most: 1, power: r.lift.fallPower, push: 0, from: m.position, pin: 0, slow: false, kind: StrikeKind.Crush });
@@ -409,7 +409,7 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       for (const m of list) {
         if (m.health <= 0 || m.rank === MonsterRank.Den) continue;
         if (m.rank !== MonsterRank.Guardian) holdFast(m, town.time + r.hammer.down);
-        if (m.rank !== MonsterRank.Guardian && !m.giant()) pushAway(town, m, cast.to, r.hammer.push);
+        if (m.rank !== MonsterRank.Guardian) pushAway(town, m, cast.to, r.hammer.push);
       }
       break;
     }

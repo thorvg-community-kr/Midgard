@@ -78,11 +78,10 @@ export function dangerNear(town: TickTown, p: Person): boolean {
   const notice = p.ordered ? 6 : town.raiding() ? 10 : 5;
   const dangerous = (threat: ReturnType<TickTown['monsters']>[number]): boolean => {
     if (threat.animal !== null && (!threat.angry || !animalSpec(threat.animal).defends)) return false;
-    if (!(threat.health > 0) || threat.insideLair) return false;
+    if (!(threat.health > 0)) return false;
     const gap = distance(threat.position, p.position);
     return (
       gap <= notice &&
-      (!threat.giant() || threat.angry) &&
       (threat.raider || threat.angry || gap < f(2.5)) &&
       town.map().revealed(threat.position)
     );
@@ -163,7 +162,7 @@ export function tick(this: TickTown, dt: number): void {
   tickProbe.lap?.('band');
   // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
   const abroad: Point[] = [];
-  for (const m of this.beasts) if (m.health > 0 && !m.insideLair) abroad.push(m.position);
+  for (const m of this.beasts) if (m.health > 0) abroad.push(m.position);
   for (const m of this.animals) if (m.angry && m.health > 0) abroad.push(m.position);
   const foeNear = (at: Point): boolean => {
     for (const foe of abroad) if (Math.abs(foe.x - at.x) <= 10 && Math.abs(foe.y - at.y) <= 10) return true;

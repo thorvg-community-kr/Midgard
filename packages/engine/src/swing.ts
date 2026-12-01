@@ -156,7 +156,7 @@ export function stepSwing(town: SwingTown, p: Person, land: (p: Person, swing: S
 }
 /** Whether a creature can still take a blow from `p` at the contact: alive, out, and within reach and the margin. */
 export function withinBlow(p: Person, foe: Monster | null, reach: number): foe is Monster {
-  return !!foe && foe.health > 0 && !foe.insideLair && distance(p.position, foe.position) <= reach + swingRules.margin;
+  return !!foe && foe.health > 0 && distance(p.position, foe.position) <= reach + swingRules.margin;
 }
 /** Looses `p`'s shot at `foe`: it lands a flight later. */
 export function looseShot(town: TownState, p: Person, foe: Monster): void {
@@ -178,7 +178,7 @@ export function landShots(town: SwingTown, instead?: (shot: Shot) => Monster | n
       continue;
     }
     const foe = town.creatureTarget(shot.foe),
-      mark = foe && foe.health > 0 && !foe.insideLair ? foe : (instead?.(shot) ?? null);
+      mark = foe && foe.health > 0 ? foe : (instead?.(shot) ?? null);
     if (mark) town.strike(shot.shooter, mark, shot.from);
   }
   list.length = kept;

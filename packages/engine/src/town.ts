@@ -20,7 +20,6 @@ import * as ticking from './town-tick';
 import * as combat from './town-monsters';
 import { orderAttackDungeon } from './dungeon-siege';
 import * as encounters from './town-encounters';
-import * as giants from './town-giants';
 import * as wildlife from './town-wildlife';
 import * as economy from './town-economy';
 import * as production from './town-production';
@@ -31,7 +30,7 @@ import { advanceThor } from './thor-visit';
 import { rebuildGround } from './play-area';
 const { population: scopedPopulation, fieldAcres: scopedFields, roadSettlement: scopedRoadSettlement, ...settlementMethods } = settlements;
 const { fieldAcres: totalFields, ...economyMethods } = economy;
-const methods = { ...supplies, ...construction, ...roadConstruction, ...orders, ...scheduler, ...housing, ...residents, ...harvesting, ...people, ...ticking, ...combat, orderAttackDungeon, ...encounters, ...giants, ...wildlife, ...defences, ...downed, ...economyMethods, ...production, ...settlementMethods, advanceThor };
+const methods = { ...supplies, ...construction, ...roadConstruction, ...orders, ...scheduler, ...housing, ...residents, ...harvesting, ...people, ...ticking, ...combat, orderAttackDungeon, ...encounters, ...wildlife, ...defences, ...downed, ...economyMethods, ...production, ...settlementMethods, advanceThor };
 type Bound<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
 export interface Town extends Bound<typeof methods> {}
 export class Town extends TownState {

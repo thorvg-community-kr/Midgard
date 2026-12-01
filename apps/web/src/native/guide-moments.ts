@@ -102,7 +102,7 @@ const notice = (scan: GuideScan, pattern: RegExp) => scan.notices.find((text) =>
 const played = (town: Town) => town.buildings().some((b) => b.built() && isPlayerBuilding(b));
 const builtOf = (town: Town, kind: Structure) =>
   town.buildings().find((b) => b.kind === kind && b.built() && isPlayerBuilding(b)) ?? null;
-const hostile = (m: Monster) => m.animal === null && m.health > 0 && !m.insideLair;
+const hostile = (m: Monster) => m.animal === null && m.health > 0;
 const named = (town: Town, name: string) => residents(town).find((p) => p.name === name) ?? null;
 const bones = (town: Town) =>
   [town.provisions, ...town.settlements().filter((v) => v.faction === town.controlFaction)].reduce(

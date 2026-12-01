@@ -90,7 +90,6 @@ export const combatPhrases: Phrases = {
   // Causes of death
   'Killed by monsters': '몬스터에게 목숨을 잃음',
   'Killed by the guardian': '수호자에게 목숨을 잃음',
-  'Killed by a provoked giant': '성난 거인에게 목숨을 잃음',
   'Killed by {0}': '{0}에게 목숨을 잃음',
   'Killed by a {0}': '{0}에게 목숨을 잃음',
   wolf: '늑대',

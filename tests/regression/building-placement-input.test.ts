@@ -18,8 +18,8 @@ function fixture() {
   map.layers = Array.from({ length: Layer.Count }, () => new Float32Array(65 * 65).fill(0.4));
   map.layer(Layer.Land).fill(1);
   map.layer(Layer.Ridge).fill(-1);
-  // A giants' hall: the one kind of place that still stands (every hostile place is retired).
-  map.sites = [{ name: 'Hall', kind: DungeonKind.GiantHall, origin: point(18, 18), discovered: true }];
+  // The way home from a world beyond a gate: the one kind of place that still stands (`settlePlaces`).
+  map.sites = [{ name: 'Way home', kind: DungeonKind.Return, origin: point(18, 18), discovered: true }];
   map.at(18, 18).dungeon = 0;
   map.reveal(16, 16, 100);
   const town = new Town(map, 32),

@@ -345,16 +345,11 @@ describe('the weapon in hand shapes the blow', () => {
     expect(p.path.at(-1)).toEqual(goal);
     expect(p.position).toEqual(firingSpot);
   });
-  it('passes hidden enemies, sheltered monsters, peaceful giants and livestock during a ranged Move', () => {
+  it('passes hidden enemies and livestock during a ranged Move', () => {
     const town = fixture(), p = fighter(town, point(20, 20), Calling.Settler, 'bow');
     town.world.seen = [];
     town.reveal(20, 20, 1);
     const hidden = foe(town, point(22, 20));
-    const sheltered = foe(town, point(20.5, 20));
-    sheltered.insideLair = true;
-    const giant = foe(town, point(20.6, 20));
-    giant.race = Race.Giant;
-    giant.angry = false;
     const cow = new Monster(town.nextMonster++, -1, point(20.7, 20));
     cow.animal = AnimalKind.Cow;
     cow.angry = true;

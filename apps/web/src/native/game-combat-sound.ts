@@ -201,7 +201,7 @@ function monsterDeath(app: CombatSoundApp, e: CombatEvent, now: number, heard: {
   }
 }
 const pack = (m: Monster): boolean =>
-  m.animal === null && m.health > 0 && !m.insideLair && m.rank !== MonsterRank.Den;
+  m.animal === null && m.health > 0 && m.rank !== MonsterRank.Den;
 /** Notes every monster's rank and every tree child, and sets the pack bed from those in earshot. */
 function remember(app: CombatSoundApp): void {
   const state = app.combatHud.sound,

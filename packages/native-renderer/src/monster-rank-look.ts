@@ -16,14 +16,14 @@ import type { WorldRendererState } from './world-renderer-state';
 
 /** Width and height scale of each rank. The rig draws a den as its own nest at full size, so only
  * this scales a swarmer. */
-export function rankScale(rank: MonsterRank, giant = false): readonly [number, number] {
+export function rankScale(rank: MonsterRank): readonly [number, number] {
   switch (rank) {
     case MonsterRank.Brute:
       return [1.24, 1.18];
     case MonsterRank.Stalker:
       return [0.84, 0.86];
     case MonsterRank.Guardian:
-      return giant ? [1.22, 1.22] : [1.55, 1.55];
+      return [1.55, 1.55];
     case MonsterRank.Swarmer:
       return [0.7, 0.7];
     default:
@@ -43,7 +43,7 @@ export function monsterHeight(town: Town, beast: Monster, s?: WorldRendererState
 }
 /** Width and height scale of this monster's drawing: its rank's, and among tree children its kind's size. */
 export function monsterScale(town: Town, beast: Monster): readonly [number, number] {
-  const [sx, sy] = rankScale(beast.rank ?? MonsterRank.Grunt, beast.giant()),
+  const [sx, sy] = rankScale(beast.rank ?? MonsterRank.Grunt),
     size = monsterSize(town, beast);
   return size === 1 ? [sx, sy] : [sx * size, sy * size];
 }

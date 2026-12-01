@@ -14,6 +14,9 @@ import { encodeTown } from '../../packages/engine/src/save-game';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { TownState } from '../../packages/engine/src/town-state';
 import type { Town } from '../../packages/engine/src/town';
+import { lairKind } from '../../packages/engine/src/town-monsters';
+import { thoughtName } from '../../packages/engine/src/thought-names';
+import { DungeonKind } from '../../packages/engine/src/world-types';
 
 const at = (town: Town, minutes: number) => {
   town.time = TownState.startingTime + minutes * 60;
@@ -95,6 +98,15 @@ describe('bosses', () => {
     at(town, 10);
     town.advance(0.1);
     expect([town.beasts.some(isBoss), town.beasts.some(isChampion)]).toEqual([true, false]);
+  });
+  it('makes the second boss the Rime giant of the giants\' kind on a map where no giants\' hall stands', () => {
+    only({ bosses: true });
+    const town = newOdinTown(5);
+    for (const site of town.world.dungeons()) site.kind = DungeonKind.Cave;
+    at(town, 10);
+    expect(sendBoss(town, beyond)).toBe(true);
+    const boss = town.beasts.find(isBoss)!;
+    expect([thoughtName(town.world.dungeons(), boss), lairKind(town.world, boss)]).toEqual(['Rime giant', DungeonKind.GiantHall]);
   });
   it('sends no boss with the experiment off', () => {
     only({ bosses: false });

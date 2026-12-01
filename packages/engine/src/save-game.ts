@@ -991,7 +991,7 @@ function townFields(a: SaveArchive, v: SaveTown): void {
         // A raider of the stream comes from the land beyond: its lair names its kind, on a map with no place too.
         (beast.lair >= v.world.sites.length && !(beast.raider && beast.lair === beyond)) ||
         !Number.isFinite(beast.health) ||
-        (beast.giant() && (beast.raider || v.world.sites[beast.lair]?.kind !== DungeonKind.GiantHall))
+        (beast.race === Race.Giant && (beast.raider || v.world.sites[beast.lair]?.kind !== DungeonKind.GiantHall))
       )
         throw new Error('Invalid creature lair');
     if (v.animals.length > 128) throw new Error('Too many animals');

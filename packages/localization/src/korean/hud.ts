@@ -389,7 +389,6 @@ export const hudPhrases: Phrases = {
   Tree: '나무',
   Fir: '전나무',
   "Wood +{0}": "목재 +{0}",
-  Giant: '거인',
   Raider: '습격자',
   Monster: '몬스터',
   Paving: '포장 공사',

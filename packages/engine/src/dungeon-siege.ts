@@ -112,7 +112,7 @@ export function dungeonStatus(town: TownState, gate: number) {
 export function dungeonAttackProblem(town: TownState, gate: number): string {
   const site = town.world.dungeons()[gate];
   if (!site?.discovered) return 'No known dungeon there';
-  if (!sealable(site)) return 'A neutral giant dwelling';
+  if (!sealable(site)) return 'No known dungeon there';
   if (gateSealed(town, gate)) return 'This dungeon is purified.';
   if (town.sieges[gate]?.health === 0) return 'Defeat the guardian and its horde.';
   return '';
@@ -166,7 +166,7 @@ function collapse(town: AttackTown, gate: number, siege: DungeonSiege) {
     town.walkTo(p, p.goal);
   }
   for (const group of [town.beasts, town.animals])
-    for (const m of group) if (m.health > 0 && !m.insideLair) pushFrom(town, m, center);
+    for (const m of group) if (m.health > 0) pushFrom(town, m, center);
   ++town.chronicle.partiesLed;
   town.chronicle.largestParty = Math.max(town.chronicle.largestParty, fighters);
   town.emit(CombatCue.Slam, center, { gate, radius: siegeRules.blastRadius });

@@ -219,7 +219,6 @@ export function moveAgents(
   nextCardFrame();
   for (const group of [town.monsters(), town.wildlife()])
     for (const beast of group) {
-      if (beast.insideLair) continue;
       let sprite = s.beasts.get(beast.id);
       if (!sprite) {
         const look = new Agent(beast.id, AgentKind.Monster);
@@ -324,7 +323,7 @@ export function moveAgents(
         monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&
           beast.rank !== MonsterRank.Den && !sprite.paint.shade ? cardDensity(s.view.zoom * rank.sy) : 0);
       const size = monsterSize(town, beast),
-        reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * (beast.giant() ? 7 : 5) * size,
+        reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * 5 * size,
         // Lifted by a merged breaker's rising blow (`kind-skills.ts`), it is drawn up in the air until it falls.
         lifted = liftOf(town as unknown as CombatTown, beast) * liftHeight;
       sprite.paint.transform([
@@ -343,11 +342,11 @@ export function moveAgents(
         ref: { kind: beast.animal == null ? 'monster' : 'animal', id: beast.id },
         body: rig ? [rig.body] : animalBody(sprite.paint),
         foot: { ...beast.position },
-        ellipse: { rx: (beast.giant() ? 14 : 9) * rank.sx, ry: (beast.giant() ? 6 : 3.5) * rank.sy },
+        ellipse: { rx: 9 * rank.sx, ry: 3.5 * rank.sy },
         stand: {
           above: beast.animal == null ? monsterHeight(town, beast, s) + 8 : animalSpec(beast.animal).height,
-          below: (beast.giant() ? 6 : 3.5) * size,
-          half: (beast.giant() ? 14 : 9) * size,
+          below: 3.5 * size,
+          half: 9 * size,
         },
       });
     }

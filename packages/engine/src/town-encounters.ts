@@ -28,15 +28,12 @@ import { inside, peopleNear, unitsMoved } from './nearby-units';
 import { choosePrey, raidRewardHealth, rankPace, rankRules } from './monster-ranks';
 import { withinSight } from './play-area';
 export interface EncounterTown extends TownState {
-  wakeGiants(): void;
   stirWildlife(dt: number): void;
   camp(): Building | null;
   dayFraction(): number;
   sendPack(gate: number, gap?: number, least?: number): number;
   power(p: Person): number;
   raiding(): boolean;
-  giantsAwake(): boolean;
-  roamGiant(beast: Monster, dt: number): void;
   hurtGuest(person: Person, killed: boolean): void;
   wreck(beast: Monster, dt: number): void;
   settlementAt(at: Point): number;
@@ -70,7 +67,7 @@ function streamPlaces(town: EncounterTown): number[] {
 /** Since when no enemy has been afield; not saved. */
 const quietSince = new WeakMap<TownState, number>();
 /** An enemy on its way or fighting: a raider, or one of a place's horde roused by an attack on it. */
-export const enemyAfield = (m: Monster): boolean => m.health > 0 && !m.insideLair && (m.raider || m.angry);
+export const enemyAfield = (m: Monster): boolean => m.health > 0 && (m.raider || m.angry);
 /** True once no enemy has been afield for the longest quiet (`siegeRaids.quietMost`): the next group sets out at once. */
 function tooQuiet(town: EncounterTown): boolean {
   if (town.beasts.some(enemyAfield)) {
@@ -199,7 +196,7 @@ function spit(town: EncounterTown, beast: Monster, candidates: readonly Person[]
 /** Raiders whose way a wall stands across tear at it, once they are against it (`wall-breach.ts`). */
 function tearAtWalls(town: EncounterTown): void {
   for (const beast of town.beasts) {
-    if (!beast.raider || beast.health <= 0 || beast.insideLair || town.time < beast.ready) continue;
+    if (!beast.raider || beast.health <= 0 || town.time < beast.ready) continue;
     const wall = wallInWay(town, beast);
     if (!wall || !withinWallReach(wall.footprint(), beast.position)) continue;
     noteBreach(town, beast, wall);
@@ -212,7 +209,6 @@ export function stir(this: EncounterTown, dt: number): void {
     const lifetime = event.cue === CombatCue.Telegraph ? Math.max(combatRules.eventSeconds, event.duration) : combatRules.eventSeconds;
     return this.time - event.at <= lifetime;
   });
-  this.wakeGiants();
   this.stirWildlife(dt);
   const siege = besieged(this);
   if (siege) sendStream(this);
@@ -223,11 +219,6 @@ export function stir(this: EncounterTown, dt: number): void {
   const front = new MeleeFront(this), packPaces = raidOn || siege ? raidPackPaces(this) : undefined;
   for (const beast of this.beasts) {
     if (beast.health <= 0) continue;
-    if (beast.giant() && (beast.insideLair || (!this.giantsAwake() && !beast.angry))) {
-      front.release(beast);
-      this.roamGiant(beast, dt);
-      continue;
-    }
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
     // Held by Odin's roots (`odin-skills.ts`): it neither walks nor bites until they let go.
@@ -240,7 +231,6 @@ export function stir(this: EncounterTown, dt: number): void {
     const scent = beast.raider && !buildingBound(beast) && !boundForOdin(beast) ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
     const prey = (p: Person): boolean =>
       !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p)) &&
-      (!beast.giant() || (p.id === beast.provokedBy && distance(p.position, beast.home) <= 7)) &&
       inside(p.position, beast.position, scent);
     // A monster already at someone's throat keeps them: it need not look round at everyone else.
     const held = beast.rank === MonsterRank.Guardian ? undefined : front.contact(beast);
@@ -274,13 +264,8 @@ export function stir(this: EncounterTown, dt: number): void {
     const attacker = hordeTarget(this, beast);
     if (attacker && pursueResident(this, beast, attacker, attacker.position, stepToFight)) continue;
     // Dungeon defenders hold outside a full front until a place opens. Raiders have a settlement to reach.
-    if (candidates.length && !beast.raider && !beast.giant()) continue;
+    if (candidates.length && !beast.raider) continue;
     beast.angry = false;
-    beast.provokedBy = -1;
-    if (beast.giant()) {
-      this.roamGiant(beast, dt);
-      continue;
-    }
     if (beast.raider) {
       planRaiderApproach(this, beast);
     } else if (!beast.path.length && this.roll() < dt * 0.3) {
@@ -335,7 +320,7 @@ export function stir(this: EncounterTown, dt: number): void {
     this.economy(village).today.bounty += bounty;
     this.raidBounty += beast.raider ? bounty : 0;
     if (beast.raider) ++this.raidKills;
-    else if (beast.brood < 0) this.notify((beast.giant() ? 'A giant is slain (+' : 'A monster is slain (+') + bounty + ' gold)');
+    else if (beast.brood < 0) this.notify('A monster is slain (+' + bounty + ' gold)');
   }
   this.beasts = this.beasts.filter((m) => m.health > 0);
   // The last raider at a building is down: a raid is beaten off, counted unannounced (the Arms quest asks for one).

@@ -17,7 +17,7 @@ import { addInventory, roadShovel } from './equipment';
 import type { Town } from './town';
 import { canClear, clearNow, clearTargetAt } from './town-clearing';
 import { CampEconomy } from './camp-economy';
-import { Tile, Terrain, DungeonKind, isWater, isStone } from './world-types';
+import { Tile, Terrain, isWater, isStone } from './world-types';
 import { coverDeposits, coverRoadDeposits, position as rockPosition } from './mining';
 import { inArea } from './realm-layout';
 import { bounded, inBounds, playArea } from './play-area';
@@ -877,13 +877,7 @@ export function reveal(this: ConstructionTown, x: number, y: number, radius: num
   if (bounded(this)) return;
   for (const site of discovered) {
     const found = this.world.dungeons()[site];
-    this.notify(
-      'Discovered ' +
-        found.name +
-        (found.kind === DungeonKind.GiantHall
-          ? ', home to neutral coastal giants'
-          : ', a way to ' + worldName(this.world.destination(found))),
-    );
+    this.notify('Discovered ' + found.name + ', a way to ' + worldName(this.world.destination(found)));
   }
 }
 export function takeNotice(this: ConstructionTown): string {

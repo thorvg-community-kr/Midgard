@@ -11,7 +11,7 @@ import { palette, type MaterialName } from '../../content/src/midgard-palette';
 import { point, project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { findRealmArea, inArea, type RealmArea } from '../../engine/src/realm-layout';
-import { DungeonKind, Terrain } from '../../engine/src/world-types';
+import { Terrain } from '../../engine/src/world-types';
 import { sealable } from '../../engine/src/gate-seals';
 import { inPlay } from '../../engine/src/play-area';
 import { boughGrowth, worldTreeFoot } from '../../engine/src/world-tree-bough';
@@ -29,9 +29,8 @@ export const wreathRules = {
   off: 3,
   /** Least tiles between two pieces. */
   spacing: 11,
-  /** Tiles kept clear of the map's edge, round a giant hall, round a raised gate's square and round the great branch. */
+  /** Tiles kept clear of the map's edge, round a raised gate's square and round the great branch. */
   edge: 3,
-  hall: 5,
   gate: 5,
   tree: 16,
   /** A limb's length on the screen and its thickness at its thick end, in world pixels. */
@@ -112,7 +111,6 @@ function layWreath(map: WorldMap, realm: RealmArea | null): WreathPiece[] {
     sea = seaDistance(map, realm),
     distAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 1e6 : sea[Math.floor(y) * w + Math.floor(x)]),
     land = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && map.at(Math.floor(x), Math.floor(y)).terrain !== Terrain.Sea,
-    halls = map.dungeons().filter((site) => site.kind === DungeonKind.GiantHall),
     gate = realm ? { x: realm.x - rules.gate, y: realm.y - rules.gate, size: realm.size + rules.gate * 2 } : null,
     tree = worldTreeFoot(map),
     candidates: Point[] = [];
@@ -122,7 +120,6 @@ function layWreath(map: WorldMap, realm: RealmArea | null): WreathPiece[] {
       if (d < rules.off - 0.5 || d > rules.off + 1.5 || map.at(x, y).terrain !== Terrain.Sea) continue;
       const p = point(x + 0.5, y + 0.5);
       if (inArea(gate, p) || (tree && Math.hypot(p.x - tree.x, p.y - tree.y) < rules.tree)) continue;
-      if (halls.some((site) => Math.hypot(site.origin.x + 1 - p.x, site.origin.y + 1 - p.y) < rules.hall)) continue;
       candidates.push(p);
     }
   const order = candidates.map((p) => ({ p, k: hash01(seed, p.x * 7, p.y * 13, 0x77ee) })).sort((a, b) => a.k - b.k);

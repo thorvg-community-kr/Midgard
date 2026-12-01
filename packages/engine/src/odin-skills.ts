@@ -83,7 +83,7 @@ export function skillCooldowns(town: CombatTown): { id: SkillId; left: number; e
   return skillIds.filter((id) => skillLevel(town, id) > 0)
     .map((id) => ({ id, left: Math.max(0, (state?.ready.get(id) ?? town.time) - town.time), every: everyOf(id, skillLevel(town, id)) }));
 }
-const foe = (m: Monster): boolean => m.health > 0 && !m.insideLair && m.animal === null && (m.raider || m.angry);
+const foe = (m: Monster): boolean => m.health > 0 && m.animal === null && (m.raider || m.angry);
 function record(town: CombatTown, state: SkillState, cast: Omit<SkillCast, 'serial' | 'at'>): void {
   state.casts.push({ ...cast, serial: state.next++, at: town.time });
   while (state.casts.length && town.time - state.casts[0].at > 3) state.casts.shift();

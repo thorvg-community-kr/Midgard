@@ -22,7 +22,6 @@ import { Monster, type Person } from './person';
 import { gameMinutes, hardnessNow, raidRoom, siegeRaids } from './raid-progression';
 import { sendRanks, type CombatTown } from './town-monsters';
 import type { TownState } from './town-state';
-import { DungeonKind } from './world-types';
 import { FoeBody, foeLook, isSurtr, stepBossHealth, stepBossWords, stepsOn, strikeWithFamily, surtrLine } from './campaign-steps';
 
 export const bossRules = {
@@ -66,20 +65,17 @@ export const bossNumber = (beast: Monster): number => beast.level - bossLevel;
 /** The boss due `minutes` into the game: 0 at `from`, one more every `every`; -1 before the first. */
 export const bossSlot = (minutes: number): number =>
   minutes < bossRules.from ? -1 : Math.floor((minutes - bossRules.from) / bossRules.every);
-/** A giant's hall of this map, whose figure is the Rime giant's; -1 when the map has none. */
-const giantHall = (town: TownState): number => town.world.dungeons().findIndex((site) => site.kind === DungeonKind.GiantHall);
-/** Every second boss is the Rime giant where the map has a giant's hall to lend its figure. */
-const giantTurn = (town: TownState, slot: number): boolean =>
-  slot % 2 === 1 && giantHall(town) >= 0 && !(stepsOn() && slot >= 2);
-export const isRimeGiant = (town: TownState, beast: Monster): boolean =>
-  town.world.dungeons()[beast.lair]?.kind === DungeonKind.GiantHall;
+/** Every second boss is the Rime giant, on any map: derived from its saved number, its figure the wide giant's of the
+ * catalog (`lairKind`), never a hall's. */
+const giantTurn = (slot: number): boolean => slot % 2 === 1 && !(stepsOn() && slot >= 2);
+export const isRimeGiant = (beast: Monster): boolean => isBoss(beast) && giantTurn(bossNumber(beast));
 export const bossName = (town: TownState, beast: Monster): string =>
-  stepBossWords(bossNumber(beast))?.[0] ?? (isRimeGiant(town, beast) ? 'Rime giant' : 'Fragment of Ymir');
+  stepBossWords(bossNumber(beast))?.[0] ?? (isRimeGiant(beast) ? 'Rime giant' : 'Fragment of Ymir');
 export const bossComes = (town: TownState, beast: Monster): string =>
-  stepBossWords(bossNumber(beast))?.[1] ?? (isRimeGiant(town, beast) ? 'A rime giant comes.' : 'A fragment of Ymir comes.');
+  stepBossWords(bossNumber(beast))?.[1] ?? (isRimeGiant(beast) ? 'A rime giant comes.' : 'A fragment of Ymir comes.');
 export const bossFalls = (town: TownState, beast: Monster): string =>
   stepBossWords(bossNumber(beast))?.[2] ??
-  (isRimeGiant(town, beast) ? 'The rime giant has fallen. Odin grows stronger.' : 'The fragment of Ymir has fallen. Odin grows stronger.');
+  (isRimeGiant(beast) ? 'The rime giant has fallen. Odin grows stronger.' : 'The fragment of Ymir has fallen. Odin grows stronger.');
 /** The boss afield, if one is. */
 export const bossAfield = (town: TownState): Monster | undefined => town.beasts.find((m) => m.health > 0 && isBoss(m));
 
@@ -97,7 +93,6 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
   if (slot < 0 || sent.get(town)! >= slot || (raidRoom(town) < 1 && daySlot === undefined) || bossAfield(town)) return false;
   const [boss] = sendRanks(town, gate, [MonsterRank.Guardian], true);
   if (!boss) return false;
-  if (giantTurn(town, slot)) boss.lair = giantHall(town);
   boss.brood = boss.id;
   // It walks in from out of every view: the guardian's figure has no climbing out of the ground.
   boss.bornAt = -1;
@@ -125,7 +120,6 @@ export const isEcho = (beast: Monster): boolean => echoes.has(beast);
 export function sendBossEcho(town: CombatTown, gate: number, slot: number): boolean {
   const [boss] = sendRanks(town, gate, [MonsterRank.Guardian], true);
   if (!boss) return false;
-  if (giantTurn(town, slot)) boss.lair = giantHall(town);
   boss.brood = boss.id;
   boss.bornAt = -1;
   boss.level = bossLevel + slot;
@@ -221,7 +215,7 @@ export function bossStep(town: BossTown, beast: Monster): boolean {
   if (!boundForOdin(beast)) huntOdin(town, [beast]);
   const share = beast.health / Math.max(1e-6, beast.vigor);
   // The skeleton king of the campaign calls the dead out of the ground as the Rime giant does.
-  const calls = isRimeGiant(town, beast) || (stepsOn() && foeLook(town, beast).body === FoeBody.King);
+  const calls = isRimeGiant(beast) || (stepsOn() && foeLook(town, beast).body === FoeBody.King);
   if (calls && !echoes.has(beast) && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
     ++state.called;
     call(town, beast);

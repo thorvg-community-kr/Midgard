@@ -229,13 +229,11 @@ function pastime(town: ThorTown, fire: Building): void {
       begin(town, ThorDoing.Strolling, linger(14, 22), spotNear(town, fire.center, 3, 9, beat));
   }
 }
-/** A monster he may hunt: alive and out in Midgard near the settlement, never beyond a gate, never a giant. */
+/** A monster he may hunt: alive and out in Midgard near the settlement, never beyond a gate. */
 function quarry(town: ThorTown, m: Monster, fire: Building, slack = 0): boolean {
   return (
     m.animal === null &&
     m.health > 0 &&
-    !m.insideLair &&
-    !m.giant() &&
     m.rank !== MonsterRank.Den &&
     m.rank !== MonsterRank.Guardian &&
     distance(m.position, fire.center) <= thorRules.huntReach + slack

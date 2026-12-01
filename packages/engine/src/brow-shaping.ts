@@ -10,7 +10,7 @@ import { f32, hash01 } from './numeric';
 import {
   bottomAt, browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, rightAt, setBrow, type Brow,
 } from './brow-shape';
-import { Layer, Terrain, DungeonKind } from './world-types';
+import { Layer, Terrain } from './world-types';
 import { fractalNoise, wildTrees, type WorldMap } from './world-map';
 import { point, type Point } from './geometry';
 
@@ -237,24 +237,10 @@ function riverEnd(map: WorldMap, brow: Brow): Point | null {
   const end = gapTo(a) < gapTo(b) ? a : b;
   return gapTo(end) < 60 ? end : null;
 }
-/**
- * The giants' halls (a round hall under a wide roof) that the reshaped land brings into or over the valley stand back:
- * one on the range, its slopes or in the country beyond the saddle is retired as the hostile places are (`retired`,
- * transient): not drawn, never found. The Rime giant boss keeps its look, which is the hall's kind, not the hall.
- */
-function retireHalls(map: WorldMap, brow: Brow): void {
-  for (const site of map.dungeons()) {
-    if (site.kind !== DungeonKind.GiantHall) continue;
-    const middle = point(site.origin.x + 1, site.origin.y + 1), { wu: u, wv: v } = browInside(brow, middle.x, middle.y);
-    if (browInside(brow, middle.x, middle.y).inside > -14 || (Math.abs(u) < 40 && v > crestAt(brow, u) - 14 && v < 16) || countryAt(brow, u, v).country > 0)
-      site.retired = true;
-  }
-}
 /** Lays the brow round the map's starting point and marks the map for everyone who reads its shape. */
 export function layBrow(map: WorldMap): void {
   const brow = browGaps(map);
   setBrow(map, brow);
-  retireHalls(map, brow);
   if (laidAlready(map, brow)) return;
   cutRiver(map, brow);
   const extra: Extra = { riverEnd: riverEnd(map, brow) };

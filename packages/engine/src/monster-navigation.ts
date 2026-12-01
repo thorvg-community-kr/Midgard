@@ -518,7 +518,7 @@ export function monsterAim(town: TownState, beast: Monster): Point | null {
 /** A measuring study may listen for the monsters' separation; nothing in the game does. */
 export const navigationProbe: { separating: (() => void) | null; separated: (() => void) | null } = { separating: null, separated: null };
 function separateBodies(town: TownState, dt: number): void {
-  const beasts = town.beasts.filter(beast => beast.health > 0 && !beast.insideLair && !beast.giant())
+  const beasts = town.beasts.filter(beast => beast.health > 0)
     .sort((a, b) => a.position.x - b.position.x || a.id - b.id);
   if (!beasts.length || dt <= 0) return;
   const contacts = beasts.map(meleeContact), radii = beasts.map(b => bodyRadius(b.rank) * monsterSize(town, b));

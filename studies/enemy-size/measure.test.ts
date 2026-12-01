@@ -42,7 +42,7 @@ it('measures', () => {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     bounds(body, [1, 0, 0, 0, 1, 0, 0, 0, 1], box);
     for (const treeBorn of [false, true]) {
-    const k = kindSize(treeBorn, lair, rank), [sx, sy] = rankScale(rank, lair === DungeonKind.GiantHall);
+    const k = kindSize(treeBorn, lair, rank), [sx, sy] = rankScale(rank);
     const h = -box[1] * sy * k, w = (box[2] - box[0]) * sx * k;
     rows.push((treeBorn ? 'tree-born ' : 'residents ') + `${ln.padEnd(20)} ${rn.padEnd(9)} height ${h.toFixed(1).padStart(5)} (${(h / sproutHeight).toFixed(2)} tc, ${(h / odinHeight).toFixed(2)} odin)  length ${w.toFixed(1).padStart(5)} (${(w / sproutHeight).toFixed(2)} tc-heights)`);
     }

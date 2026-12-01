@@ -6,7 +6,7 @@ import type { Monster } from './person';
 import type { TownState } from './town-state';
 import { DungeonKind, type Dungeon } from './world-types';
 import { Family, FoeArms, FoeBody, foeLook, stepBossWords } from './campaign-steps';
-import { bossNumber, isBoss } from './boss-raids';
+import { bossNumber, isBoss, isRimeGiant } from './boss-raids';
 
 export const lastPlaceName = "Ymir's Thought";
 /** The place in the snowy mountains, the last of the campaign (the end of `gateOrder`). */
@@ -32,9 +32,8 @@ export function thoughtName(sites: readonly Dungeon[], beast: Monster, town?: To
     const look = foeLook(town, beast), names = namesOf()[look.family];
     if (names) return look.arms === FoeArms.Bow ? names.archer : (names[look.body] ?? names.archer);
   }
-  if (beast.giant()) return 'Giant';
   // A boss of the wide giant's figure (`boss-raids.ts`) is the Rime giant.
-  if (beast.rank === MonsterRank.Guardian) return sites[beast.lair]?.kind === DungeonKind.GiantHall && beast.raider ? 'Rime giant' : 'Fragment of Ymir';
+  if (beast.rank === MonsterRank.Guardian) return isRimeGiant(beast) ? 'Rime giant' : 'Fragment of Ymir';
   if (beast.rank === MonsterRank.Den) return 'Nest';
   // The champion of an elite group (`elite-groups.ts`), whatever kind it is of.
   if (isChampion(beast)) return 'Champion of the thought';

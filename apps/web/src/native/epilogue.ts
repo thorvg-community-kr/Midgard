@@ -167,7 +167,7 @@ function gather(app: GameAppState, ending: Ending, at: number, teleport: boolean
 function crumble(app: GameAppState, ending: Ending, share: number): void {
   const town = app.town,
     odin = odinOf(town),
-    // The horde only: the giants in their halls and the beasts of the land beyond stand as they are.
+    // The horde only: the beasts of the land beyond stand as they are.
     live = town.beasts.filter((m) => m.raider && m.health > 0);
   if (!live.length) return;
   if (odin) live.sort((a, b) => distance(a.position, odin.position) - distance(b.position, odin.position));

@@ -34,7 +34,7 @@ export interface PlaceMap {
   value?(layer: Layer, p: Point): number;
   tiles?: { dungeon: number }[];
 }
-/** Hostile by its kind: neither a giant hall nor the way home from a world beyond a gate. */
+/** Hostile by its kind: neither a giants' hall nor the way home from a world beyond a gate. */
 export const hostileKind = (site: Dungeon): boolean =>
   site.kind !== DungeonKind.GiantHall && site.kind !== DungeonKind.Return;
 const middleOf = (site: Dungeon): Point => ({ x: site.origin.x + 1, y: site.origin.y + 1 });
@@ -112,12 +112,13 @@ export function chooseFour(map: PlaceMap, sites: readonly Dungeon[], among: numb
 /**
  * There are no hostile places any more: the user wrote on 2026-11-30, "Remove the dungeons too." Every one a world
  * holds is retired: not drawn, never raiding, never found, counted nowhere, the ground of its mouth open again
- * (`placeOn`). The world keeps them in its list (map generation is unchanged, and an older save's seals still name
- * the same places).
+ * (`placeOn`). So are the giants' halls, with their giants (the user, 2026-12-01: "For the neutral giants, delete the
+ * neutral function."). The world keeps them in its list (map generation is unchanged, and an older save's seals still
+ * name the same places). Only the way home from a world beyond a gate stands.
  */
 export function settlePlaces(map: PlaceMap): void {
   for (const site of map.dungeons()) {
-    if (hostileKind(site)) site.retired = true;
+    if (site.kind !== DungeonKind.Return) site.retired = true;
     else delete site.retired;
   }
 }

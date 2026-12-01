@@ -57,9 +57,8 @@ export const areaRules = {
 export const areaBlows = (p: Person): boolean => isTreeBorn(p) || isOdin(p);
 /** A bow or a staff: its blow is a shot. */
 const shooting = (visual: string | null | undefined): boolean => visual === 'bow' || visual === 'staff';
-/** An enemy a blow can take: a monster afoot and out, never a peaceful giant or an animal. */
-export const catchable = (m: Monster): boolean =>
-  m.animal === null && m.health > 0 && !m.insideLair && (!m.giant() || m.angry);
+/** An enemy a blow can take: a monster afoot, never an animal. */
+export const catchable = (m: Monster): boolean => m.animal === null && m.health > 0;
 
 /** `p`'s blow's area now, by what it holds and the choices Odin has made. */
 export function blowArea(town: TownState, p: Person): BlowArea {

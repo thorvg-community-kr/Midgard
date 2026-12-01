@@ -12,7 +12,7 @@ import { creaturesNear } from './nearby-units';
 function nearestFoe(town: TownState, from: Building, reach: number): Monster | null {
   let mark: Monster | null = null, best = Infinity;
   for (const beast of creaturesNear(town, from.center, reach, true)) {
-    if (beast.animal !== null || beast.health <= 0 || beast.insideLair || !(beast.raider || (beast.angry && !beast.giant()))) continue;
+    if (beast.animal !== null || beast.health <= 0 || !(beast.raider || beast.angry)) continue;
     const gap = distance(beast.position, from.center);
     if (gap <= reach && gap < best) {
       mark = beast;

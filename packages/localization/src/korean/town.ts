@@ -61,7 +61,6 @@ export const townPhrases: Phrases = {
   // town-construction: notices
   'The chapel now follows the {0}': '예배당이 이제 따르는 신앙: {0}',
   '{0} moves from the {1} to the {2}': '{0}: {1}에서 {2} 쪽으로 일터를 옮깁니다',
-  'Discovered {0}, home to neutral coastal giants': '{0} 발견: 중립 해안 거인들의 거처',
   'Discovered {0}, a way to {1}': '{0} 발견: {1} 방면으로 가는 길',
   '{0} (x{1})': '{0} (x{1})',
 
@@ -99,7 +98,6 @@ export const townPhrases: Phrases = {
   'Four townhouses merged into a manor': '연립주택 4채가 저택으로 합쳐졌습니다',
 
   // town-encounters
-  'A giant is slain (+{0} gold)': '거인을 처치했습니다 (+{0} 골드)',
   'A monster is slain (+{0} gold)': '몬스터를 처치했습니다 (+{0} 골드)',
 
   // town-equipment
@@ -119,7 +117,6 @@ export const townPhrases: Phrases = {
   'A horde pours out of {0}!': '{0}에서 몬스터 무리가 쏟아져 나옵니다!',
   'Raiders close in from {0} and {1}!': '습격대가 두 곳에서 조여 옵니다: {0}, {1}!',
   'Monsters from {0} raid the settlement!': '{0}에서 나온 몬스터들이 정착지를 습격합니다!',
-  '{0} was killed by a provoked giant': '{0}: 성난 거인에게 죽었습니다',
   '{0} was killed by monsters': '{0}: 몬스터에게 죽었습니다',
   '{0} was killed': '{0}: 죽었습니다',
   '{0} reached level {1}!': '{0}: 레벨 {1} 달성!',
@@ -134,7 +131,6 @@ export const townPhrases: Phrases = {
 
   // town-realm: expedition reasons
   'No known dungeon there': '그곳에 알려진 던전이 없습니다',
-  'A neutral giant dwelling': '중립 거인의 거처',
   'This map has no open sea for the world beyond': '이 지도에는 너머의 세계가 자리할 넓은 바다가 없습니다',
   'No party is beyond a gate': '관문 너머에 파티가 없습니다',
   'The party is fighting': '파티가 전투 중입니다',

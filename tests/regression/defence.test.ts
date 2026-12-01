@@ -17,7 +17,7 @@ import { shapingOf } from '../../packages/engine/src/shore-shaping';
 import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { setShare } from '../../packages/engine/src/odin-band';
 import { choosePerk } from '../../packages/engine/src/odin-perks';
-import { Terrain } from '../../packages/engine/src/world-types';
+import { DungeonKind, Terrain } from '../../packages/engine/src/world-types';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { encodeTown } from '../../packages/engine/src/save-game';
@@ -199,6 +199,16 @@ describe('the base under the horde', () => {
   });
 });
 
+describe('the giants', () => {
+  // The user, 2026-12-01: "For the neutral giants, delete the neutral function."
+  it('live nowhere: every giants\' hall is retired and a day in daylight brings no giant', () => {
+    const town = newOdinTown(5);
+    expect(town.world.dungeons().filter((site) => site.kind === DungeonKind.GiantHall).map((site) => !!site.retired)).toEqual([true, true]);
+    town.editHour(10);
+    for (let i = 0; i < 60; ++i) town.advance(1 / 60);
+    expect(town.beasts.filter((m) => m.race === Race.Giant)).toEqual([]);
+  });
+});
 describe('the end of a run', () => {
   it('comes when Odin falls: he lies where he fell, the world stands and nothing raises him', () => {
     const town = newOdinTown(5),
@@ -230,8 +240,8 @@ describe('an older save', () => {
       map = town.world;
     expect(map.dungeons().some(sealable)).toBe(false);
     expect(town.sieges).toEqual([]);
-    // What kept to the places is gone with them: no guardian, no horde of a place.
-    expect(town.beasts.filter((m) => !m.raider && !m.giant())).toEqual([]);
+    // What kept to the places is gone with them: no guardian, no horde of a place, no giant of a hall.
+    expect(town.beasts.filter((m) => !m.raider)).toEqual([]);
     expect(sagaState(town)).toBe(Saga.Playing);
     const ours = town.folk.filter((p) => p.race === Race.God || isSprout(p));
     expect(ours.length).toBeGreaterThan(1);

@@ -407,7 +407,7 @@ export class WorldPicker {
     }
     if (ref?.kind === 'monster' || ref?.kind === 'animal') {
       const p = town.creature(ref.id);
-      return !!p && p.health > 0 && !p.insideLair && this.state.currentVisibility.sample(p.position) >= 119;
+      return !!p && p.health > 0 && this.state.currentVisibility.sample(p.position) >= 119;
     }
     // With zero or one sight, a direct check costs less than a cache lookup.
     const revealed = this.liveFog() || (presenting && this.sightValues.length > 3
