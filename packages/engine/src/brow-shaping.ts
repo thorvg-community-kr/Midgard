@@ -36,30 +36,30 @@ function countryAt(brow: Brow, u: number, v: number): { country: number; core: n
   return { country, core: country * (1 - smooth((lateral - breadth * 0.55) / 2.5)), up };
 }
 /**
- * The lake at the lower left, where the left spur's foothills meet the meadow: how deep inside its shore a point lies
- * (1 within, falling to 0 a little past its edge), and how near it lies to the lake or to the stream feeding it (for the
- * woods along them). Its outline is the generator's noise warping a long oval, so it has a bay and a point and no round
- * edge; the stream comes down to its upper end from the spur.
+ * The lake at the lower left, where the left range's foothills meet the meadow: how deep inside its shore a point lies
+ * (1 within, falling to 0 a little past its edge), and how near it lies to the lake (for the woods along it). Its body is
+ * a long egg lying along the slope, full in the middle and at its lower end and narrowing softly toward its upper end;
+ * the generator's noise only roughens its shore, so it reads as one calm body of water on every map. The user,
+ * 2026-12-01: "it is shaped like a tail at the top, and that is not good" (the stream that ran into it is gone) and,
+ * of the lake they liked, "too wide at the top".
  */
 export function lakeAt(brow: Brow, x: number, y: number): { water: number; near: number } {
   const r = browRules.lake, { u, v } = browUV(brow, x, y), seed = brow.seed,
     w = (salt: number, grain: number) => (fractalNoise((seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
-    at = lakeMiddle(brow), du = u - at.u + r.warp * (w(9601, 0.16) + 0.4 * w(9603, 0.42)), dv = v - at.v + r.warp * 0.7 * (w(9611, 0.16) + 0.4 * w(9613, 0.42)),
-    c = Math.cos(r.turn), sn = Math.sin(r.turn), a = (du * c + dv * sn) / r.long, b = (-du * sn + dv * c) / r.broad,
-    reach = Math.hypot(a, b), water = 1 - smooth((reach - 0.92) / 0.16);
-  // The stream: from the lake's upper end up toward the spur's foot, narrowing.
-  const head = { u: at.u - c * r.long * 0.9, v: at.v - sn * r.long * 0.9 }, mouth = { u: leftAt(brow, head.v - 6) + 1.5, v: head.v - 6 },
-    sx = mouth.u - head.u, sy = mouth.v - head.v, k = clamp01(((u - head.u) * sx + (v - head.v) * sy) / (sx * sx + sy * sy)),
-    off = Math.hypot(u - head.u - sx * k, v - head.v - sy * k) + 0.5 * w(9621, 0.3),
-    stream = (1 - smooth((off - 0.45 * (1 - 0.5 * k)) / 0.25)) * (k > 0 && k < 1 ? 1 : 0);
-  return { water: Math.max(water, stream), near: Math.max(1 - smooth((reach - 1.1) / 0.7), 1 - smooth((off - 1) / 2) * (k > 0 && k < 1 ? 1 : 0)) };
+    at = lakeMiddle(brow), du = u - at.u, dv = v - at.v,
+    c = Math.cos(r.turn), sn = Math.sin(r.turn), a = (du * c + dv * sn) / r.long,
+    // Narrower toward the upper end (negative `a`, up the screen and toward the range), full below.
+    broad = r.broad * (1 - r.taper * smooth(-a)), b = (-du * sn + dv * c) / broad,
+    reach = Math.hypot(a, b) * (1 + r.rough * (w(9601, 0.35) + 0.5 * w(9603, 0.8))),
+    water = 1 - smooth((reach - 0.92) / 0.16);
+  return { water, near: 1 - smooth((reach - 1.1) / 0.7) };
 }
 /** The lake's middle, in the screen's measure: where the left spur's foothills meet the meadow. */
 export const lakeMiddle = (brow: Brow): { u: number; v: number } =>
   ({ u: leftAt(brow, browRules.lake.v) + browRules.lake.off, v: browRules.lake.v });
 /**
  * How wet the ground is on the valley floor, which decides where trees stand (`wildTrees` grows forest above 0.54): woods
- * on the lower slopes under the ridges and along the lake and its stream, their edge broken by the generator's noise;
+ * on the lower slopes under the ridges and along the lake, their edge broken by the generator's noise;
  * copses here and there on the floor, glades between; the lane from the saddle down to the start and the ground about
  * the start kept open. No edge is a line: every term is noise-shaped and they overlap.
  */
@@ -70,7 +70,7 @@ function woodsAt(brow: Brow, x: number, y: number, place: { u: number; v: number
     s = { u: brow.saddle, v: crestAt(brow, brow.saddle) }, k = clamp01((place.u * s.u + place.v * s.v) / (s.u * s.u + s.v * s.v)),
     lane = 1 - smooth((Math.hypot(place.u - s.u * k, place.v - s.v * k) - r.lane) / 2.5),
     home = 1 - smooth((Math.hypot(place.u, place.v) - r.home) / 2),
-    woods = 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
+    woods = r.base + 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
   return clamp01(0.47 + 0.09 * woods);
 }
 /**
@@ -158,7 +158,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     beach = Math.max(beach, 0.6 * shore);
     touched = Math.max(touched, shore);
   }
-  // The lake at the lower left, and the stream that feeds it.
+  // The lake at the lower left.
   const lake = lakeAt(brow, x, y);
   if (lake.water > 0) {
     elevation = mix(elevation, 0.1, lake.water);

@@ -40,14 +40,15 @@ export const browRules = {
   notch: { at: -15, half: 1.6 },
   /** The country beyond the saddle, running up the screen and joined to the continent. */
   country: { far: 44, from: 3, grow: 0.45, most: 16, slant: 0.25 },
-  /** The lake at the lower left of the valley, where the left spur's foothills meet the meadow: how far down the screen
-   * (`v`), how far in from the spur (`off`), its half length and breadth, its turn and how much the noise bends it. */
-  lake: { v: 2, off: 6.5, long: 4.6, broad: 2.2, turn: 0.55, warp: 2.4 },
+  /** The lake at the lower left of the valley, where the left range's foothills meet the meadow: how far down the screen
+   * (`v`), how far in from the range (`off`), its half length and breadth, its turn, how much narrower its upper end is,
+   * and how much the noise roughens its shore. */
+  lake: { v: 2, off: 6.5, long: 4.8, broad: 2.7, turn: 0.55, taper: 0.35, rough: 0.06 },
   /** The woods: how far up from the ridges' feet the slope woods reach, the open lane from the saddle and the open ground
    * about the start (tiles), a single old tree's chance on open ground (more just short of a wood's edge), and how much
    * shallower the woods are under the main ridge than under the spurs (its distance counts this many times), so the
-   * horde's way down from the saddle runs through a thin wood. */
-  woods: { slope: 6, lane: 3.2, home: 5, single: 0.025, edge: 0.3, under: 1.7 },
+   * horde's way down from the saddle runs through a thin wood; `base` is how wooded the floor is everywhere. */
+  woods: { slope: 6, lane: 3.2, home: 5, single: 0.025, edge: 0.3, under: 1.7, base: 0.6 },
   /** Where the World Tree rises out of the open sea off the coast at the lower right, and the deep water round it. */
   tree: { u: 18, v: 8, cove: 5 },
   /** How softly the play area's sides meet, in tiles. */

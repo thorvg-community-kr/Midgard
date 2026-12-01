@@ -168,6 +168,9 @@ try {
         }, info);
         await settle(36);
         await shot('01l-lake', 'The lake at the lower left, usual zoom');
+        await page.evaluate(() => zoomTo('wide'));
+        await settle(36);
+        await shot('01lw-lake', 'The lake at the lower left, widest view');
       }
       await page.evaluate((info) => { odinTo({ x: info.camp.x + (info.gate.x - info.camp.x) * 0.4, y: info.camp.y + (info.gate.y - info.camp.y) * 0.4 }); zoomTo('wide'); }, info);
       await settle(30);
