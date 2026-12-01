@@ -8,7 +8,6 @@ import { point, project, tileHalfWidth, tileHalfHeight, type Point } from '../..
 import { hash01 } from '../../engine/src/numeric';
 import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../../engine/src/equipment';
 import type { Town } from '../../engine/src/town';
-import { sproutStyle } from '../../engine/src/sprouts';
 import { unitTypeOf } from '../../engine/src/unit-types';
 import { experiment } from '../../engine/src/experiments';
 import { castOf, kindSkillRules, type KindCast, type KindSkillId } from '../../engine/src/kind-skills';
@@ -124,14 +123,13 @@ const worn = (person: Person, slot: 'head' | 'body' | 'offhand' | 'weapon' | 'to
 const chosen = (seed: number, person: Person, salt: number, count: number): number =>
   Math.min(count - 1, Math.floor(hash01(seed, person.id, 0x5eed, salt) * count));
 /**
- * The id and world seed select a person. The tree dyes the cloth, and its own equipment supplies the gear.
+ * The id and world seed select a person. Its kind dyes the cloth (`kindColours`), and its own equipment supplies the gear.
  */
 export function sproutLook(person: Person, seed: number): SproutLook {
   const head = equippedItem(person, 'head'),
     body = equippedItem(person, 'body'),
     offhand = equippedItem(person, 'offhand');
   return {
-    tree: sproutStyle(person) % sproutChoices.tree,
     person: chosen(seed, person, 3, sproutChoices.people),
     type: unitTypeOf(person),
     // Iron and better is the domed helmet; anything softer the cap.
@@ -147,7 +145,7 @@ export function sproutLook(person: Person, seed: number): SproutLook {
     tier: sproutTier(person),
   };
 }
-/** How a merged unit's tier reads (`sprout-merge.ts`): its figure a little larger, in its own colours. */
+/** How a merged unit's tier reads (`sprout-merge.ts`): its figure a little larger, in its kind's colours. */
 export const tierLook = { scale: [1, 1, 1.25, 1.5] };
 /** The merge that raised this unit within the last moment, if any. */
 function mergeOf(town: Town, id: number): Merge | undefined {

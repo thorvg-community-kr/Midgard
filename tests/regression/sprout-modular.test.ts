@@ -153,38 +153,42 @@ describe('the modular tree child', () => {
     }
   });
 
-  it.each([0, 4])('keeps white cloth as the base and pairs the birth tree dye with portrait %i’s shield', person => {
+  it.each([0, 4])('keeps white cloth as the base and dyes the cloth and portrait %i’s shield by kind, not by tree', person => {
+    // The user, 2026-12-01: "just make the clothes' colour differ by branch, to tell them apart."
     const dyes = [
-      [TreeSpecies.GreenFir, palette.folkGreen],
-      [TreeSpecies.RussetFir, palette.folkRusset],
-      [TreeSpecies.SnowTree, palette.folkSlate],
-      [TreeSpecies.Snag, palette.bark],
+      ['worker', palette.soil],
+      ['warrior', palette.madder],
+      ['archer', palette.pine],
+      ['mage', palette.heather],
+      ['breaker', palette.ochre],
     ] as const;
-    for (const [tree, dye] of dyes) {
-      for (const { id: type } of unitTypes) {
-        const wears = { ...look, person, tree, type, shield: type === 'warrior' ? 'wood' as const : null };
-        const parts = sproutModules(wears, 'axe', 'wood', null);
-        const ink = (name: string) => parts.find(part => part.name === name)?.ink;
-        const crowd = sproutCrowdInks(wears, 'axe', 'wood');
-        expect(ink('hem')).toEqual(palette.folkOat.lit);
-        expect(ink('near-sleeve')).toEqual(palette.folkOat.lit);
-        expect(ink('far-sleeve')).toEqual(palette.folkOat.shade);
-        expect(ink('bodice')).toEqual(dye.lit);
-        const trim = parts.find(part => part.name === 'hem-facing');
-        if (person === 4) {
-          expect(trim?.ink).toEqual(dye.shade);
-          expect(crowd[trim!.rank]).toEqual(dye.shade);
-        }
-        if (type !== 'archer') expect(ink('shoulder-cape')).toEqual(dye.shade);
-        expect(crowd[parts.find(part => part.name === 'hem')!.rank]).toEqual(palette.folkOat.lit);
-        if (wears.shield) {
-          const face = parts.find(part => part.name === 'shield-face' && part.visibility === 'shield')!;
-          expect(face.ink).toEqual(mixTone(palette.folkOat.shade, dye.shade, .72));
-          expect(ink('shield-rim')).toEqual(palette.folkLeather.shade);
-          expect(crowd[face.rank]).toEqual(face.ink);
-        }
+    for (const [type, dye] of dyes) {
+      const wears = { ...look, person, type, shield: type === 'warrior' ? 'wood' as const : null };
+      const parts = sproutModules(wears, 'axe', 'wood', null);
+      const ink = (name: string) => parts.find(part => part.name === name)?.ink;
+      const crowd = sproutCrowdInks(wears, 'axe', 'wood');
+      expect(ink('hem')).toEqual(palette.folkOat.lit);
+      expect(ink('near-sleeve')).toEqual(palette.folkOat.lit);
+      expect(ink('far-sleeve')).toEqual(palette.folkOat.shade);
+      expect(ink('bodice')).toEqual(dye.lit);
+      expect(crowd[parts.find(part => part.name === 'bodice')!.rank]).toEqual(dye.lit);
+      const trim = parts.find(part => part.name === 'hem-facing');
+      if (person === 4) expect(trim?.ink).toEqual(dye.shade);
+      if (type !== 'archer') expect(ink('shoulder-cape')).toEqual(dye.shade);
+      expect(crowd[parts.find(part => part.name === 'hem')!.rank]).toEqual(palette.folkOat.lit);
+      if (wears.shield) {
+        const face = parts.find(part => part.name === 'shield-face' && part.visibility === 'shield')!;
+        expect(face.ink).toEqual(mixTone(palette.folkOat.shade, dye.shade, .72));
+        expect(ink('shield-rim')).toEqual(palette.folkLeather.shade);
+        expect(crowd[face.rank]).toEqual(face.ink);
       }
     }
+    // Children of every tree, one kind: one dye.
+    const town = newOdinTown(1), at = town.world.camp();
+    const trees = [TreeSpecies.GreenFir, TreeSpecies.RussetFir, TreeSpecies.SnowTree, TreeSpecies.Snag];
+    const cloth = new Set(trees.map(tree => sproutModules(sproutLook(makeSprout(town, tree, at, 'mage'), 1), null, 'wood', null)
+      .find(part => part.name === 'bodice')!.ink.join()));
+    expect([...cloth]).toEqual([palette.heather.lit.join()]);
   });
 
   it('shows the warrior with a shield and spear and gives the staff and shovel distinct shapes', () => {

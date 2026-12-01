@@ -211,7 +211,8 @@ const weaponBehindTorso = (item: string | null, primary: SproutHand): boolean =>
 
 export function sproutCrowdInks(look: SproutLook, item: string | null, make: SproutMake, primary: SproutHand = gameSproutHand): Rgb[] {
   const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('folkOat', look);
-  const dye = sproutInk('cloth.shade', look), tool = sproutInk('work', look, make);
+  // The kind's lit dye, so that kinds are told apart by hue in a crowd (`kindColours`).
+  const dye = sproutInk('cloth', look), tool = sproutInk('work', look, make);
   const board = look.shield ? sproutInk('shield', look) : undefined;
   const leftWeapon = weaponBehindTorso(item, primary);
   const body = leftWeapon ? [leather, tool, linen, dye] : [leather, linen, dye, item ? tool : board ?? tool];

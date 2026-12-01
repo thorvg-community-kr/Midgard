@@ -23,17 +23,18 @@ import { resourcePicture } from './resource-icon-hud';
 
 const width = 120, height = 94;
 const margin = new Rect(4, 3, 112, 88);
-const cast: Record<UnitType, [person: number, tree: number, item: string, clip: string, phase: number]> = {
-  worker: [9, 0, 'axe', 'idle', 0],
-  warrior: [3, 1, 'sword', 'cut', 0.3],
-  archer: [11, 0, 'bow', 'bow', 0.46],
-  mage: [8, 2, 'staff', 'cast', 0.18],
-  breaker: [5, 3, 'club', 'maul', 0.26],
+// Each kind wears its own colour (`kindColours`), as in the world.
+const cast: Record<UnitType, [person: number, item: string, clip: string, phase: number]> = {
+  worker: [9, 'axe', 'idle', 0],
+  warrior: [3, 'sword', 'cut', 0.3],
+  archer: [11, 'bow', 'bow', 0.46],
+  mage: [8, 'staff', 'cast', 0.18],
+  breaker: [5, 'club', 'maul', 0.26],
 };
 
 function child(c: Context, type: UnitType, make: SproutMake = 'wood', item?: string, shield = false, action?: [clip: string, phase: number]): Paint {
-  const [person, tree, held, clip, phase] = cast[type];
-  const figure = new ModularSproutFigure({ person: item ? 2 : person, tree: item ? 1 : tree, type, shield: shield ? make : null });
+  const [person, held, clip, phase] = cast[type];
+  const figure = new ModularSproutFigure({ person: item ? 2 : person, type, shield: shield ? make : null });
   figure.hold(item ?? held, make);
   figure.pose(sampleClip(newPose(), action?.[0] ?? (item ? 'idle' : clip), action?.[1] ?? phase, false));
   return hudPaint(c, figure.root);
@@ -126,7 +127,7 @@ function picture(c: Context, row: PerkSpec): Scene {
     fit(c, scene, child(c, 'warrior', 'wood', 'spear', false, ['thrust', 0.5]), margin);
   } else if (id.startsWith('master-')) {
     // A mastery: the kind itself in the stroke of its own fight.
-    const type = id.slice('master-'.length) as UnitType, [, , , clip, phase] = cast[type];
+    const type = id.slice('master-'.length) as UnitType, [, , clip, phase] = cast[type];
     fit(c, scene, child(c, type, 'iron', undefined, type === 'warrior', [clip, Math.min(0.95, phase + 0.2)]), margin);
   } else if (id === 'healing') {
     pair(c, scene, child(c, 'mage'), child(c, 'worker'));

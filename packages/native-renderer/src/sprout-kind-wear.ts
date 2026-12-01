@@ -1,5 +1,5 @@
 // Clothes by kind and gear by tier for merged tree children. A tier changes the cut of the
-// gear; the equipped make determines its material and the tree determines the cloth dye.
+// gear; the equipped make determines its material and the kind determines the cloth dye (`kindColours`).
 import type { UnitType } from '../../engine/src/unit-types';
 import { contour, ellipse, type Cubic, type Knot } from './sprout-curves';
 

@@ -1,5 +1,6 @@
 import { mixTone, palette, type MaterialName } from '../../content/src/midgard-palette';
 import type { UnitType } from '../../engine/src/unit-types';
+import { kindColours } from '../../engine/src/kind-colours';
 import { experiment } from '../../engine/src/experiments';
 import type { Rgb } from './paint';
 import data from './assets/sprout-metadata.json';
@@ -51,10 +52,9 @@ export function sproutItem(visual: string | null | undefined, make: SproutMake =
   return !part ? null : typeof part === 'string' ? part : part[makeTiers.indexOf(make)];
 }
 export const sproutUse = (item: string | null): SproutUse | null => (item && uses[item]) || null;
-/** The seeded portrait, the tree's dye, the unit type, and its worn gear. */
+/** The seeded portrait, the unit type (which dyes the cloth, `kindColours`), and its worn gear. */
 export interface SproutLook {
   person: number;
-  tree: number;
   type?: UnitType;
   head?: {
     part: 'cap' | 'helmet';
@@ -65,8 +65,8 @@ export interface SproutLook {
   /** A merged unit's tier (`sprout-merge.ts`): it is drawn larger by it (`tierLook`), in its own colours. */
   tier?: number;
 }
-export const sproutChoices = { people: kit.cast.length, tree: kit.inks.cloth.length };
-export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.tree}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}${experiment('kindUpgrades') ? `|k${l.tier ?? 1}` : ''}`;
+export const sproutChoices = { people: kit.cast.length };
+export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}${experiment('kindUpgrades') ? `|k${l.tier ?? 1}` : ''}`;
 const tone = (name: string): Rgb => {
   const [material, shade] = name.split('.'), found = palette[material as MaterialName];
   if (!found)
@@ -76,9 +76,8 @@ const tone = (name: string): Rgb => {
 /** The palette tone a piece's ink stands for on this person, in the make `make`. */
 export function sproutInk(ink: string, look: SproutLook, make: SproutMake = 'iron'): Rgb {
   const [role, shade] = ink.split('.'), tail = shade ? '.shade' : '';
-  const person = kit.cast[look.person];
-  const fabric = (key: string): Rgb => tone((key === 'cloth' ? kit.inks.cloth[look.tree] : key.split('.')[0]) +
-    (shade ? '.shade' : ''));
+  const person = kit.cast[look.person], dye = kindColours[look.type ?? 'worker'];
+  const fabric = (key: string): Rgb => tone((key === 'cloth' ? dye : key.split('.')[0]) + (shade ? '.shade' : ''));
   switch (role) {
     case 'skin':
       return fabric(person.skin);
@@ -92,7 +91,7 @@ export function sproutInk(ink: string, look: SproutLook, make: SproutMake = 'iro
       return fabric('cloth');
     case 'shield':
       return mixTone(shade ? palette.folkLeather.shade : palette.folkOat.shade,
-        tone(kit.inks.cloth[look.tree] + '.shade'), .72);
+        tone(dye + '.shade'), .72);
     case 'work':
       return tone(kit.inks.makes[make] + tail);
     case 'mail':
