@@ -235,7 +235,28 @@ export function wildTrees(map: WorldMap, x: number, y: number): number {
 }
 export function treePosition(map: WorldMap, x: number, y: number, index: number): Point { return point(f32(f32(x + f32(.2)) + f32(hash01(map.seed(), x, y, 30 + index) * f32(.6))), f32(f32(y + f32(.2)) + f32(hash01(map.seed(), x, y, 40 + index) * f32(.6)))); }
 export const worldName = (world: World): string => ['Asgard', 'Vanaheim', 'Alfheim', 'Jotunheim', 'Svartalfheim', 'Niflheim', 'Muspelheim', 'Helheim'][world] || '';
-let lastGenerated: { seed: number; width: number; height: number; spread: boolean; map: WorldMap } | undefined;
+let lastGenerated: { key: string; map: WorldMap } | undefined;
+interface MapGeneration {
+    steps: Generator<void, WorldMap>;
+    lattices: Map<number, NoiseLattice>;
+    readers: number;
+    failure?: { reason: unknown };
+}
+const preparing = new Map<string, MapGeneration>();
+function advanceGeneration(work: MapGeneration, deadline?: number): IteratorResult<void, WorldMap> {
+    const previous = generationNoiseLattices;
+    generationNoiseLattices = work.lattices;
+    try {
+        let step = work.steps.next();
+        while (!step.done && (deadline === undefined || performance.now() < deadline)) step = work.steps.next();
+        return step;
+    } catch (reason) {
+        work.failure = { reason };
+        throw reason;
+    } finally {
+        generationNoiseLattices = previous;
+    }
+}
 const untouchedLand: readonly PurifiedRegion[] = [];
 const noDrifts: ReadonlySet<number> = new Set();
 // Faction views share terrain tiles, including changes to individual boulders.
@@ -424,43 +445,41 @@ export class WorldMap {
             found.push(i);
     } return found; }
     static generate(seed: number, width = 176, height = 176, spread = false): WorldMap {
-        // The title and a new game each ask for the launch seed's world.
-        if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height && lastGenerated.spread === spread)
-            return copyNative(lastGenerated.map);
-        const map = WorldMap.generateFresh(seed, width, height, spread);
-        lastGenerated = { seed, width, height, spread, map: copyNative(map) };
-        return map;
+        const key = `${seed}/${width}/${height}/${spread}`;
+        if (lastGenerated?.key !== key) {
+            // An immediate start can finish the very same rows the title was preparing.
+            const work = preparing.get(key) ?? WorldMap.generation(seed, width, height, spread);
+            preparing.delete(key);
+            const step = advanceGeneration(work);
+            if (!step.done) throw new Error('World generation did not finish.');
+            lastGenerated = { key, map: step.value };
+        }
+        return copyNative(lastGenerated.map);
     }
-    /** Warm the ordinary generation cache without holding the browser's main thread for seconds. */
-    static async prepare(seed: number, width = 176, height = 176, spread = false): Promise<void> {
-        if (lastGenerated?.seed === seed && lastGenerated.width === width && lastGenerated.height === height && lastGenerated.spread === spread)
-            return;
-        const generation = WorldMap.generateMap(seed, width, height, spread), lattices = new Map<number, NoiseLattice>();
-        let step: IteratorResult<void, WorldMap>;
-        do {
-            const until = performance.now() + 8, previous = generationNoiseLattices;
-            generationNoiseLattices = lattices;
-            try {
-                do { step = generation.next(); } while (!step.done && performance.now() < until);
-            } finally {
-                // Other maps and ordinary noise sampling must never inherit a paused generation's cache.
-                generationNoiseLattices = previous;
-            }
-            if (!step.done) await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        } while (!step.done);
-        // The prepared map is private; callers receive independent value copies through generate().
-        lastGenerated = { seed, width, height, spread, map: step.value };
+    private static generation(seed: number, width: number, height: number, spread: boolean): MapGeneration {
+        return { steps: WorldMap.generateMap(seed, width, height, spread), lattices: new Map(), readers: 0 };
     }
-    private static generateFresh(seed: number, width: number, height: number, spread: boolean): WorldMap {
-        const previous = generationNoiseLattices;
-        generationNoiseLattices = new Map();
+    /** Warm the generation cache between frames. Multiple callers share the work until the last one leaves. */
+    static async prepare(seed: number, width = 176, height = 176, spread = false, cancelled?: () => boolean): Promise<void> {
+        const key = `${seed}/${width}/${height}/${spread}`;
+        if (lastGenerated?.key === key) return;
+        const work = preparing.get(key) ?? WorldMap.generation(seed, width, height, spread);
+        preparing.set(key, work);
+        ++work.readers;
         try {
-            const generation = WorldMap.generateMap(seed, width, height, spread);
-            let step = generation.next();
-            while (!step.done) step = generation.next();
-            return step.value;
+            while (preparing.get(key) === work && !cancelled?.()) {
+                const step = advanceGeneration(work, performance.now() + 8);
+                if (step.done) {
+                    lastGenerated = { key, map: step.value };
+                    preparing.delete(key);
+                    return;
+                }
+                await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            }
+            if (work.failure) throw work.failure.reason;
         } finally {
-            generationNoiseLattices = previous;
+            --work.readers;
+            if ((!work.readers || work.failure) && preparing.get(key) === work) preparing.delete(key);
         }
     }
     private static *generateMap(seed: number, width: number, height: number, spread: boolean): Generator<void, WorldMap> {

@@ -659,7 +659,7 @@ export function moveSprout(
     now,
   }, s.sprouts.size + s.beasts.size);
   if (capeChanged || turned || hold === 1 || !walking || momentary || entering || (state.frame + person.id) % hold === 0)
-    sprite.figure.pose(pose);
+    sprite.figure.pose(pose, crowd > crowdSize);
   y += sprite.figure.rise;
   size *= tierLook.scale[sprite.wears.tier ?? 1] ?? 1;
   const m = sprite.paint.matrix;

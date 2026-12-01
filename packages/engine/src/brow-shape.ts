@@ -74,11 +74,17 @@ export interface Brow {
   seed: number;
   /** Where the saddle lies along the main ridge (`u`), for this map. */
   saddle: number;
+  /** One exact shore sample per half-tile cell, shared by terrain bands and by units testing the same positions. */
+  samples?: { width: number; height: number; values: Float64Array };
 }
 const brows = new WeakMap<object, Brow>();
 /** The brow a map has been laid out with, or undefined: the map keeps the shore it was generated with. */
 export const browOf = (map: object | undefined): Brow | undefined => (map ? brows.get(map) : undefined);
-export const setBrow = (map: object, brow: Brow): void => void brows.set(map, brow);
+export function setBrow(map: { width(): number; height(): number }, brow: Brow): void {
+  const width = map.width() * 2 + 1, height = map.height() * 2 + 1;
+  brow.samples = { width, height, values: new Float64Array(width * height * 3).fill(NaN) };
+  brows.set(map, brow);
+}
 
 /** A tile point's place in the screen's measure round the starting point. */
 export function browUV(brow: Brow, x: number, y: number): { u: number; v: number } {
@@ -109,20 +115,31 @@ export const bottomAt = (brow: Brow, u: number): number => browRules.bottom - 0.
 /** How far inside the play area a point lies, in tiles (negative beyond it), and how far inside each side. */
 export function browInside(brow: Brow, x: number, y: number): {
   inside: number; top: number; left: number; right: number; bottom: number; u: number; v: number; wu: number; wv: number;
+  crest: number; leftLine: number; rightLine: number; southLine: number;
 } {
   // The lines are read through the generator's noise warping the ground under them, at two scales, so the outline
   // swells into lobes and bights like a coast and a range do, and no edge runs straight.
   const at = browUV(brow, x, y), r = browRules, w = (salt: number, grain: number) => (fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
     u = at.u + r.warp * (w(9461, 0.045) + 0.4 * w(9463, 0.14)), v = at.v + r.warp * 0.75 * (w(9471, 0.045) + 0.4 * w(9473, 0.14)),
     // The rim of play lies at the foot of the ridges' steep inner faces, so no strip of ground lies between them.
-    top = v - crestAt(brow, u) - r.foot * 0.45, left = u - leftAt(brow, v) - r.foot * 0.45,
-    right = rightAt(brow, v) - u + (v < r.spurEnd ? -r.foot * 0.45 : 0), bottom = bottomAt(brow, u) + 0.6 - v,
+    crest = crestAt(brow, u), leftLine = leftAt(brow, v), rightLine = rightAt(brow, v), southLine = bottomAt(brow, u),
+    top = v - crest - r.foot * 0.45, left = u - leftLine - r.foot * 0.45,
+    right = rightLine - u + (v < r.spurEnd ? -r.foot * 0.45 : 0), bottom = southLine + 0.6 - v,
     k = r.soft, sum = Math.exp(-top / k) + Math.exp(-left / k) + Math.exp(-right / k) + Math.exp(-bottom / k);
-  return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v };
+  return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v, crest, leftLine, rightLine, southLine };
 }
 /** Where the play area lies (`shoreReachOf`): the rim of play where `inside` is 0, as `shoreReach` measures. */
 export function browReach(brow: Brow, x: number, y: number): number {
-  return 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
+  const grid = brow.samples, i = Math.floor(x * 2), j = Math.floor(y * 2);
+  const slot = grid && i >= 0 && j >= 0 && i < grid.width && j < grid.height ? (j * grid.width + i) * 3 : -1;
+  if (grid && slot >= 0 && grid.values[slot] === x && grid.values[slot + 1] === y) return grid.values[slot + 2];
+  const reach = 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
+  if (grid && slot >= 0) {
+    grid.values[slot] = x;
+    grid.values[slot + 1] = y;
+    grid.values[slot + 2] = reach;
+  }
+  return reach;
 }
 /** The World Tree's foot, in tile coordinates. */
 export const browFoot = (brow: Brow): Point => browPoint(brow, browRules.tree.u, browRules.tree.v);

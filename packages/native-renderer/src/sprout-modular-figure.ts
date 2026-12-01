@@ -18,7 +18,7 @@ import {
 } from './sprout-modular-art';
 import { gameSproutHand, ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
 import { sproutPortraits } from './sprout-modular-portrait';
-import { isSproutTravel, newPose, sampleTravel, sproutFrameRate, sproutTravelFrames, type Exposure, type SproutPose } from './sprout-skeleton';
+import { cuePhase, isSproutTravel, newPose, sampleTravel, sproutFrameRate, sproutTravelFrames, type Exposure, type SproutPose } from './sprout-skeleton';
 
 const unit = sproutHeight / 177;
 const poseKey = (p: Exposure) => `${p.clip}/${p.phase}/${+p.loop}/${+p.opposite}`;
@@ -29,6 +29,14 @@ interface Packed {
 }
 const crowdPoses = new Map<string, readonly Packed[]>();
 const heldCrowdPoses = 64;
+/** The reviewed impact divides a stroke into two sets of exposures. Its wind-up never shows the release early. */
+function crowdStrokePhase(phase: number, cue: number): number {
+  if (phase === 1 || phase === cue) return phase;
+  const winding = phase < cue, start = winding ? 0 : cue, span = winding ? cue : 1 - cue;
+  const steps = Math.max(1, Math.round(span * 48));
+  const index = Math.round((phase - start) * steps / span);
+  return start + span * Math.min(winding ? steps - 1 : steps, index) / steps;
+}
 
 /** Outlines are drawn into these and only what was drawn is kept: a fight repacks dozens of figures a frame. */
 const scratch: Rings[] = [];
@@ -140,16 +148,19 @@ export class ModularSproutFigure {
   tuck(amount: number): void {
     this.tucked = amount;
   }
-  pose(p: SproutPose): void {
+  pose(p: SproutPose, crowded = false): void {
     this.rise = this.tucked * sproutHeight * .52;
     const crowd = this.size === 'crowd';
-    const card = crowd && !p.previous && (isSproutTravel(p.clip) || p.clip.startsWith('idle') || p.clip === 'sit');
+    const cue = crowd && crowded && !p.previous && !isSproutTravel(p.clip) ? cuePhase(p.clip) : -1;
+    const stroke = cue > 0 && cue < 1;
+    const card = crowd && !p.previous && (isSproutTravel(p.clip) || p.clip.startsWith('idle') || p.clip === 'sit' || stroke);
     if (card && isSproutTravel(p.clip)) {
       const frames = sproutTravelFrames[p.clip];
       const cycle = (p.phase + Number(p.opposite)) / 2;
       p = sampleTravel(newPose(), p.clip, Math.min(frames - 1, Math.floor(cycle * frames + 1e-6)) / frames);
-    } else if (card && p.clip === 'sit') p = { ...p, phase: Math.round(p.phase * sproutFrameRate) / sproutFrameRate };
-    const key = poseKey(p) + (p.previous ? `|${poseKey(p.previous)}/${p.blend}` : '');
+    } else if (stroke) p = { ...p, phase: crowdStrokePhase(p.phase, cue) };
+    else if (card && p.clip === 'sit') p = { ...p, phase: Math.round(p.phase * sproutFrameRate) / sproutFrameRate };
+    const key = (stroke ? 'stroke:' : '') + poseKey(p) + (p.previous ? `|${poseKey(p.previous)}/${p.blend}` : '');
     if (key === this.last && this.modules) return;
     this.last = key;
     if (!this.modules) {

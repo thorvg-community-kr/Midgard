@@ -80,12 +80,14 @@ export function distantContour(p: Cubic): number[] {
     flat[count++] = y;
   };
   emit(p[0], p[1]);
-  const chordError = (x: number, y: number, ax: number, ay: number, bx: number, by: number): number => {
+  const chordErrorSquared = (x: number, y: number, ax: number, ay: number, bx: number, by: number): number => {
     const dx = bx - ax, dy = by - ay, t = limit(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-    return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+    const ex = x - ax - dx * t, ey = y - ay - dy * t;
+    return ex * ex + ey * ey;
   };
   function segment(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): void {
-    if (Math.max(chordError(bx, by, ax, ay, dx, dy), chordError(cx, cy, ax, ay, dx, dy)) <= .28) {
+    if (chordErrorSquared(bx, by, ax, ay, dx, dy) <= .28 ** 2 &&
+        chordErrorSquared(cx, cy, ax, ay, dx, dy) <= .28 ** 2) {
       emit(dx, dy);
       return;
     }
@@ -106,9 +108,9 @@ export function distantContour(p: Cubic): number[] {
   const points = [samples[0], samples[1]];
   function simplify(first: number, last: number): void {
     const ax = samples[first], ay = samples[first + 1], bx = samples[last], by = samples[last + 1];
-    let worst = .88, at = 0;
+    let worst = .88 ** 2, at = 0;
     for (let i=first+2;i<last;i+=2) {
-      const gap = chordError(samples[i], samples[i + 1], ax, ay, bx, by);
+      const gap = chordErrorSquared(samples[i], samples[i + 1], ax, ay, bx, by);
       if (gap>worst) { worst=gap; at=i; }
     }
     if (at) { simplify(first,at); simplify(at,last); }

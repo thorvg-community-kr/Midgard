@@ -648,6 +648,22 @@ describe('the modular tree child', () => {
     }
   });
 
+  it('reuses neighbouring crowd exposures and releases the arrow on the precise contact pose', () => {
+    const crowded = new ModularSproutFigure(look, 'crowd'), reference = new ModularSproutFigure(look, 'crowd');
+    const cue = cuePhase('bow'), pose = newPose();
+    crowded.hold('bow');
+    reference.hold('bow');
+    const rings = (figure: ModularSproutFigure) => figure.root.children.map(node => (node as ShapeNode).rings);
+    crowded.pose(sampleClip(pose, 'bow', cue - 0.0002), true);
+    const windup = rings(crowded);
+    crowded.pose(sampleClip(pose, 'bow', cue - 0.0001), true);
+    expect(rings(crowded).every((ring, i) => ring === windup[i])).toBe(true);
+    crowded.pose(sampleClip(pose, 'bow', cue), true);
+    reference.pose(sampleClip(pose, 'bow', cue));
+    expect(rings(crowded)).toEqual(rings(reference));
+    expect(rings(crowded)).not.toEqual(windup);
+  });
+
   it('releases the bow on cue and keeps compact figures batchable with gear', () => {
     const modules = sproutModules(look, 'bow', 'wood', null);
     const arrow = modules.find(part => part.name === 'arrow')!;

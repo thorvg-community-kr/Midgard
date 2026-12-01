@@ -382,9 +382,8 @@ export class WebCanvasAdapter {
     band.children!.length = keep;
   }
   /**
-   * A banded scene: every child is synced as in any scene, but a band's native scene is touched only from the
-   * first child whose place in it changed. The paint order is the same: the bands hang in order, each holding its
-   * run of the list.
+   * A band's native scene supports removal and append. Keep the longest prefix of the new order already
+   * present in the old order, even when a unit has left from the middle.
    */
   private syncBands(node: SceneNode, entry: Entry, shade?: Shade): void {
     const scene = entry.paint as Scene,
@@ -435,8 +434,7 @@ export class WebCanvasAdapter {
       shown.push(child);
       bandOf.push(last);
     }
-    // Each band keeps what still stands in its place from its start. The rest leaves BEFORE the children are synced
-    // (see the trap noted in `sync`).
+    // Detach before syncing children (see the trap noted in `sync`).
     const starts = new Array<number>(bands.length + 1).fill(shown.length);
     for (let i = shown.length - 1; i >= 0; i--) starts[bandOf[i]] = i;
     for (let b = bands.length - 1; b >= 0; b--) starts[b] = Math.min(starts[b], starts[b + 1]);
@@ -444,10 +442,19 @@ export class WebCanvasAdapter {
       const band = bands[b],
         from = starts[b],
         length = starts[b + 1] - from,
-        old = band.children!;
+        old = band.children!,
+        natives = band.childPaints!;
       let keep = 0;
-      while (keep < old.length && keep < length && old[keep] === shown[from + keep]) keep++;
-      if (keep < old.length) this.cutBand(band, keep);
+      for (let i = 0; i < old.length; i++) {
+        if (keep < length && old[i] === shown[from + keep]) {
+          old[keep] = old[i];
+          natives[keep++] = natives[i];
+        } else if (this.parents.get(natives[i]) === band) {
+          (band.paint as Scene).remove(natives[i]);
+          this.parents.delete(natives[i]);
+        }
+      }
+      old.length = natives.length = keep;
     }
     const paints = shown.map(syncChild);
     for (let b = 0; b < bands.length; b++) {
@@ -709,6 +716,8 @@ export class WebCanvasAdapter {
       if (node.rings?.count) this.rings(paint, node.rings);
       if (node.curves?.commands) this.curves(paint, node.curves);
     }
+    // Shape.reset() preserves fill and stroke. A height-dependent mist gradient follows the new outline.
+    if (entry.styleVersion === node.styleVersion && !recolour && !shade?.rise) return;
     const local = shadeWithin(shade, node.matrix),
       risen = local?.rise ? this.risen(node, local) : undefined,
       even = local && evenShade(local);

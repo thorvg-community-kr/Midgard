@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { boneRelief, iceShelf, fireSeam, landShift } from '../../packages/engine/src/first-land';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { World, DungeonKind, Terrain, isWater } from '../../packages/engine/src/world-types';
@@ -36,6 +36,36 @@ describe('cooperative world generation', () => {
       expect(digest(WorldMap.generate(5, 64, 64))).toBe(worlds[0][2]);
     } finally {
       clearInterval(heartbeat);
+    }
+  });
+  it('finishes an in-flight seed on an immediate start and stops scheduling its background rows', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      let cancelled = false;
+      const first = WorldMap.prepare(11, 96, 96, false, () => cancelled);
+      const second = WorldMap.prepare(11, 96, 96);
+      cancelled = true;
+      const map = WorldMap.generate(11, 96, 96);
+      const scheduled = timers.mock.calls.length;
+      await Promise.all([first, second]);
+      expect(scheduled).toBeGreaterThan(0);
+      expect(timers).toHaveBeenCalledTimes(scheduled);
+      expect(digest(map)).toBe(worlds[1][2]);
+      map.at(0, 0).trees++;
+      expect(digest(WorldMap.generate(11, 96, 96))).toBe(worlds[1][2]);
+    } finally {
+      timers.mockRestore();
+    }
+  });
+  it('can generate a fresh map after a shared background iterator fails', async () => {
+    const failure = new Error('Interrupted terrain sampling');
+    const sample = vi.spyOn(WorldMap.prototype, 'terrainAt').mockImplementationOnce(() => { throw failure; });
+    try {
+      const requests = await Promise.allSettled([WorldMap.prepare(5, 64, 64), WorldMap.prepare(5, 64, 64)]);
+      for (const request of requests) expect(request).toEqual({ status: 'rejected', reason: failure });
+      expect(digest(WorldMap.generate(5, 64, 64))).toBe(worlds[0][2]);
+    } finally {
+      sample.mockRestore();
     }
   });
 });

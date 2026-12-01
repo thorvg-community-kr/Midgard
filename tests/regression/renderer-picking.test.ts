@@ -15,7 +15,9 @@ import { WorldRendererState } from '../../packages/native-renderer/src/world-ren
 import { paintFields } from '../../packages/native-renderer/src/terrain-painter';
 import { WorldPicker } from '../../packages/native-renderer/src/world-picking';
 import { batchScenery, registerScenery } from '../../packages/native-renderer/src/scenery-batches';
-import { batchSprouts } from '../../packages/native-renderer/src/sprout-batches';
+import { batchSprouts, crowdLayers } from '../../packages/native-renderer/src/sprout-batches';
+import { crowdFrame } from '../../packages/native-renderer/src/sprout-crowd-picture';
+import { Rings } from '../../packages/native-renderer/src/outline-rings';
 import { SproutFigure } from '../../packages/native-renderer/src/sprout-figure';
 import { keyPose, newPose } from '../../packages/native-renderer/src/sprout-skeleton';
 import { Rect } from '../../packages/native-ui/src/types';
@@ -172,6 +174,60 @@ it.each([0.5, 1, 1.75])('keeps distant trees individually pickable inside a shar
     trees[1].shaded(trees[0].shade).translate(1, 0);
     expect(batchScenery(trees, 0.45)).toEqual(trees);
   } finally {
+    v.dispose();
+  }
+});
+it.each([1, 2])('picks through transparent parts of overlapping crowd pictures at DPR %s', (dpr) => {
+  const v = fixture(dpr);
+  try {
+    const people = [false, true].map((front, id) => {
+      const r = new Rings();
+      const rect = (x: number, y: number, w: number, h: number) =>
+        r.corner(x,y).corner(x+w,y).corner(x+w,y+h).corner(x,y+h).close();
+      if (front) { rect(-8,-10,4,10); rect(4,-10,4,3); }
+      else rect(-9,-10,18,10);
+      const ink = [200, 120, 60] as const, shape = new ShapeNode().fill(...ink).outline(r);
+      const root = new SceneNode().add(shape).transform([front ? -1 : 1, 0, 60, 0, 1, 60, 0, 0, 1]);
+      crowdFrame(root, String(id), [{ ink, rings: r }]);
+      crowdLayers(root, [{ rank: 0, shape, rings: r }]);
+      registerPick(root, { ref: { kind: 'person', id }, body: [root], foot: unproject(60,60) });
+      return root;
+    });
+    const order = batchSprouts(people, 1, true);
+    v.s.objects.children = order;
+    v.draw();
+    expect(v.picker.pick(point(66, 56))?.id).toBe(1);
+    expect(v.picker.pick(point(54, 56))?.id).toBe(0);
+    expect(v.picker.pick(point(54, 51))?.id).toBe(1);
+    v.s.objects.children = batchSprouts([...people].reverse(), 1, true);
+    expect(v.s.objects.children).toEqual([...order].reverse());
+    v.draw();
+    expect(v.picker.pick(point(66, 56))?.id).toBe(0);
+  } finally {
+    v.dispose();
+  }
+});
+it('retains the native neighbours and fill when a fighter leaves a painter band', () => {
+  const v = fixture();
+  try {
+    const [a, b, c] = [10, 20, 30].map(x => new ShapeNode().appendRect(x, 10, 8, 8).fill(220, 100, 30));
+    const draw = (nodes: ShapeNode[]) => {
+      v.s.objects.children = nodes;
+      v.s.objects.bands = { count: 1, of: nodes.map(() => 0) };
+      v.draw();
+    };
+    draw([a, b, c]);
+    const adds = vi.spyOn(tvg.Scene.prototype, 'add'), removes = vi.spyOn(tvg.Scene.prototype, 'remove');
+    const fill = vi.spyOn(tvg.Shape.prototype, 'fill');
+    c.reset().appendRect(34, 10, 8, 8);
+    draw([a, c]);
+    expect(adds).not.toHaveBeenCalled();
+    expect(removes).toHaveBeenCalledTimes(1);
+    expect(fill).not.toHaveBeenCalled();
+    const at = (12 * v.surface.width + 36) * 4;
+    expect([...v.surface.pixels.subarray(at, at + 4)]).toEqual([220, 100, 30, 255]);
+  } finally {
+    vi.restoreAllMocks();
     v.dispose();
   }
 });

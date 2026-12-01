@@ -81,12 +81,11 @@ export function reachFor(town: TownState, p: Person): ((at: Point) => boolean) |
  * round its own home (the user, 2026-11-30: "Units should act based on their own home."), and fights what comes near
  * it wherever it works. This is the horde's rule of the base's own ground, folded in here. Null when it may go anywhere.
  */
-export function defendsAt(town: TownState, p: Person): ((at: Point) => boolean) | null {
-  const roam = reachFor(town, p);
+export function defendsAt(town: TownState, p: Person, roam = reachFor(town, p)): ((at: Point) => boolean) | null {
   if (!roam) return null;
   const home = ownHome(town, p) ?? refuge(town, p.position),
     centre = home?.center ?? odinOf(town)?.position ?? null;
-  return (at) => roam(at) && (!centre || distance(centre, at) <= homeLeashRules.defend);
+  return (at) => (!centre || distance(centre, at) <= homeLeashRules.defend) && roam(at);
 }
 
 const returning = new WeakMap<TownState, Set<number>>();

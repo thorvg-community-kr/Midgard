@@ -1,4 +1,6 @@
 import type { ThorVGNamespace } from '@thorvg/webcanvas';
+import { startupPhrases } from '../../../../packages/localization/src/korean/startup';
+import { storedLocale } from '../../../../packages/localization/src/locale';
 import { reducedMotionPreferred } from './motion-preference';
 
 /** A separate worker keeps the supplied animation moving during world generation. */
@@ -49,9 +51,30 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
   const playback = new Promise<void>((resolve) => {
     releasePlayback = resolve;
   });
+  const input = new AbortController();
+  const button = element.querySelector('button');
+  const labels = storedLocale() === 'KR' ? startupPhrases : undefined;
+  const skip = () => {
+    if (button) {
+      button.disabled = true;
+      button.textContent = labels?.['Loading…'] ?? 'Loading…';
+    }
+    releasePlayback();
+  };
+  element.addEventListener('click', skip, { signal: input.signal });
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || !['Enter', ' ', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    skip();
+  }, { signal: input.signal });
+  if (button) {
+    button.textContent = labels?.Skip ?? 'Skip';
+    button.hidden = false;
+  }
   let releaseReady: (() => void) | undefined;
   const startFallback = async () => {
-    const [tvg, response] = await Promise.all([tvgReady, fetch(assetUrl)]);
+    const [tvg, response] = await Promise.all([tvgReady, fetch(assetUrl, { signal: input.signal })]);
     if (!response.ok) throw Error('Cannot load ThorVG splash.');
     const json = await response.text();
     if (closed) return;
@@ -134,7 +157,7 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
         }
         // Keep playback pending: a failed worker must not silently skip the animation.
         void startFallback().catch((cause) => {
-          console.warn('Splash animation is unavailable:', cause);
+          if (!closed) console.warn('Splash animation is unavailable:', cause);
           releasePlayback();
         }).finally(resolve);
       };
@@ -167,7 +190,7 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
       }
     });
   })().catch((error) => {
-    console.warn('Splash animation is unavailable:', error);
+    if (!closed) console.warn('Splash animation is unavailable:', error);
     worker?.terminate();
     worker = undefined;
     releasePlayback();
@@ -175,6 +198,7 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
   function dispose() {
     if (closed) return;
     closed = true;
+    input.abort();
     releaseReady?.();
     releasePlayback();
     worker?.terminate();
@@ -190,9 +214,10 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
   return {
     ready,
     async finish() {
-      await ready;
+      // Playback ends at the last authored frame unless the player has already asked to skip.
       await playback;
       if (closed) return;
+      if (!element.dataset.ready) return dispose();
       element.classList.add('is-ready');
       if (!reducedMotion) await new Promise((resolve) => setTimeout(resolve, 180));
       dispose();

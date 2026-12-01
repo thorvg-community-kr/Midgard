@@ -1,13 +1,14 @@
 import { Camera, point, project, unproject, type Point } from '../../engine/src/geometry';
 import type { Town } from '../../engine/src/town';
 import { Terrain } from '../../engine/src/world-types';
-import { SceneNode, type PaintNode } from './paint';
+import { SceneNode, type PaintNode, type PictureNode } from './paint';
 import { SceneryBatch } from './scenery-batches';
 import { SproutBatch } from './sprout-batches';
+import { shownCrowdPicture } from './sprout-crowd-picture';
 import type { WorldRendererState } from './world-renderer-state';
 import { pickSource, type PickSource, type Stand } from './world-pick-registry';
 import { fadedScenery } from './occluder-fade';
-import { cardCovers } from './monster-cards';
+import { cardCovers, pictureCovers } from './monster-cards';
 import { wornCourse, stretch } from './road-painter';
 import {
   worldObjectKey,
@@ -28,6 +29,8 @@ interface Candidate {
   alpha?: number;
   body?: readonly PaintNode[];
   batch?: SceneryBatch | SproutBatch;
+  picture?: PictureNode;
+  mirrored?: boolean;
   scenery?: PickSource;
   road?: { line: Point[]; halfWidth: number };
 }
@@ -203,6 +206,8 @@ export class WorldPicker {
               this.candidates.push({
                 hit: null, bounds: screen, rank: order, batch: paint,
                 ...(paint instanceof SproutBatch ? { source, alpha: member.alpha } : { scenery: source }),
+                ...(paint instanceof SproutBatch && paint.cards && member instanceof SceneNode
+                  ? { picture: shownCrowdPicture(member), mirrored: member.matrix[0] < 0 } : {}),
               });
           }
           continue;
@@ -590,6 +595,8 @@ export class WorldPicker {
       w: Math.max(1, Math.ceil((region.x + region.w) * this.dpr - 1e-8) - x),
       h: Math.max(1, Math.ceil((region.y + region.h) * this.dpr - 1e-8) - y),
     };
+    if (candidate.picture)
+      return pictureCovers(candidate.picture, physical, this.state.adapter.renderedBounds(candidate.picture), !!candidate.mirrored);
     if (candidate.batch) return this.state.adapter.intersectsRendered(candidate.batch, physical);
     return candidate.body?.some((node) =>
       (node instanceof SceneNode ? cardCovers(node, physical, (picture) => this.state.adapter.renderedBounds(picture)) : undefined) ??

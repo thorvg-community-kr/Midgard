@@ -41,10 +41,22 @@ body {
   width: 100vw !important;
   height: 100dvh !important;
 }
+#startup button {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  min-width: 64px;
+  min-height: 44px;
+  border: 1px solid #665e4e;
+  border-radius: 4px;
+  background: #151515;
+  color: #eee2c4;
+  font: 14px system-ui, sans-serif;
+  cursor: pointer;
+}
 #startup.is-ready {
   opacity: 0;
   transform: scale(1.015);
-  pointer-events: none;
 }
 #startup-audio-hint {
   position: fixed;

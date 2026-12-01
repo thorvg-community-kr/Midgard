@@ -4,7 +4,7 @@
 // keep the shore as it was.
 import { afterEach, describe, expect, it } from 'vitest';
 import { setExperiments } from '../../packages/engine/src/experiments';
-import { browOf, browPoint, crestAt } from '../../packages/engine/src/brow-shape';
+import { browGapsOf, browInside, browOf, browPoint, browReach, crestAt, setBrow } from '../../packages/engine/src/brow-shape';
 import { project } from '../../packages/engine/src/geometry';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { inWidestView, playArea } from '../../packages/engine/src/play-area';
@@ -16,6 +16,20 @@ import { branchCovers, branchPlan } from '../../packages/native-renderer/src/wor
 afterEach(() => setExperiments({ arena: false }));
 
 describe("Ymir's brow", () => {
+  it('keeps exact shore samples as units share and cross a half-tile cell on different maps', () => {
+    const maps = [5, 11].map((seed) => {
+      const map = { width: () => 32, height: () => 24 }, brow = browGapsOf({ x: 12, y: 10 }, seed);
+      setBrow(map, brow);
+      return brow;
+    });
+    for (const [x, y] of [[0, 0], [8.5, 18], [8.51, 18.21], [8.6, 18.49], [8.5, 18], [-0.5, 1], [32, 24], [33, 25]]) {
+      for (const brow of maps) {
+        const expected = 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
+        expect(browReach(brow, x, y)).toBe(expected);
+        expect(browReach(brow, x, y)).toBe(expected);
+      }
+    }
+  });
   it('brings the horde over the saddle at the top, out of country no view of the play area shows', () => {
     setExperiments({ arena: true });
     for (const seed of [5, 11]) {

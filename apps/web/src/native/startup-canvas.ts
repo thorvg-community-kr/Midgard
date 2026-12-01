@@ -1,8 +1,8 @@
-import ThorVG from '@thorvg/webcanvas';
-
 /** The game draws on the GPU only: the software rasterizer cannot keep up with its full-screen layers. */
 export type CanvasBackend = 'gl' | 'wg';
 export async function initializeWebCanvas(renderer: CanvasBackend) {
+  // Let the small startup entry accept input while the WebCanvas bindings download.
+  const { default: ThorVG } = await import('@thorvg/webcanvas');
   if (renderer === 'gl') {
     const probe = document.createElement('canvas'),
       gl = probe.getContext('webgl2');

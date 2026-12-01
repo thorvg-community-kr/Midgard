@@ -125,12 +125,17 @@ export function cardCovers(
 ): boolean | undefined {
   const state = shown.get(body);
   if (!state?.card || !state.holder.alpha) return undefined;
-  const drawn = drawnBox(state.holder);
-  if (!drawn || drawn.w <= 0 || drawn.h <= 0) return false;
-  const { data, width, height } = state.card.picture,
-    holder = body.holders?.find((h) => h instanceof SceneNode && h.children.includes(body)),
+  const holder = body.holders?.find((h) => h instanceof SceneNode && h.children.includes(body)),
     // Turned to face left, the picture is drawn mirrored in its box.
     mirrored = (holder ? Math.sign(holder.matrix[0]) : 1) * Math.sign(body.matrix[0] || 1) < 0;
+  return pictureCovers(state.holder, region, drawnBox(state.holder), mirrored);
+}
+
+type PixelBox = { x: number; y: number; w: number; h: number };
+/** Test the visible texels of a monster or tree child in its actual prepared canvas bounds. */
+export function pictureCovers(picture: PictureNode, region: PixelBox, drawn: PixelBox | null, mirrored: boolean): boolean {
+  if (!drawn || drawn.w <= 0 || drawn.h <= 0) return false;
+  const { data, width, height } = picture;
   const left = Math.max(region.x, drawn.x),
     top = Math.max(region.y, drawn.y),
     right = Math.min(region.x + region.w, drawn.x + drawn.w),

@@ -1,6 +1,6 @@
 import { type PaintNode, SceneNode, ShapeNode } from './paint';
 import { Rings } from './outline-rings';
-import { crowdCard, hasCrowdFrame } from './sprout-crowd-picture';
+import { crowdCard, hasCrowdFrame, prepareCrowdPicture } from './sprout-crowd-picture';
 
 interface Layer {
   rank: number;
@@ -50,12 +50,16 @@ function locate(member: Member): boolean {
     bottom = Math.max(bottom, b.y + b.h);
   }
   if (left === Infinity) return false;
-  const m = member.paint.matrix, b = member.bounds;
-  b.x = m[2] + Math.min(left * m[0], right * m[0]);
-  b.y = m[5] + top * m[4];
-  b.w = (right - left) * Math.abs(m[0]);
-  b.h = (bottom - top) * m[4];
+  placeBounds(member, left, top, right - left, bottom - top);
   return true;
+}
+
+function placeBounds(member: Member, left: number, top: number, width: number, height: number): void {
+  const m = member.paint.matrix, b = member.bounds;
+  b.x = m[2] + Math.min(left * m[0], (left + width) * m[0]);
+  b.y = m[5] + top * m[4];
+  b.w = width * Math.abs(m[0]);
+  b.h = height * m[4];
 }
 
 interface Source {
@@ -82,7 +86,7 @@ export class SproutBatch extends SceneNode {
     super();
     if (cards) {
       this.joined = [];
-      this.children = members.map(m => crowdCard(m.paint));
+      if (members.length > 1) this.children = members.map(m => crowdCard(m.paint));
       return;
     }
     const ranks: Joined[][] = [];
@@ -112,7 +116,11 @@ export class SproutBatch extends SceneNode {
   }
   update(): void {
     if (this.cards) {
-      for (const member of this.members) crowdCard(member.paint);
+      if (this.members.length === 1) {
+        const card = crowdCard(this.members[0].paint);
+        if (this.children !== card.children) this.children = card.children;
+        this.transform(card.matrix);
+      } else for (const member of this.members) crowdCard(member.paint);
       return;
     }
     const anchor = this.members[0].paint.matrix;
@@ -154,15 +162,17 @@ export class SproutBatch extends SceneNode {
 }
 
 const retained = new WeakMap<Member, SproutBatch>();
+const individual = new WeakMap<Member, SproutBatch>();
 /** Each group occupies consecutive painter slots. A gap protects antialiasing and native pixel hit tests. */
-export function batchSprouts(order: PaintNode[], zoom: number): PaintNode[] {
+export function batchSprouts(order: PaintNode[], zoom: number, crowded = false): PaintNode[] {
   const result: PaintNode[] = [];
+  const budget = { left: 12 };
   let run: Member[] = [];
   const flush = () => {
     if (run.length < 3) {
       for (const member of run) result.push(member.paint);
     } else {
-      const cards = run.length >= 6 && run.every(m => hasCrowdFrame(m.paint));
+      const cards = !crowded && run.length >= 6 && run.every(m => hasCrowdFrame(m.paint));
       let batch = retained.get(run[0]);
       if (!batch || batch.cards !== cards || batch.members.length !== run.length || run.some((m, i) => batch!.members[i] !== m)) {
         batch = new SproutBatch(run, cards);
@@ -176,7 +186,26 @@ export function batchSprouts(order: PaintNode[], zoom: number): PaintNode[] {
   const gap = 4 / zoom;
   for (const paint of order) {
     const member = members.get(paint);
-    if (!member || paint.alpha !== 255 || member.paint.shade || !locate(member)) {
+    if (!member || paint.alpha !== 255 || member.paint.shade) {
+      if (run.length) flush();
+      result.push(paint);
+      continue;
+    }
+    // Each picture has its own painter slot. Overlapping fighters can cross without rebuilding one another's art.
+    const picture = crowded ? prepareCrowdPicture(member.paint, budget) : undefined;
+    if (picture) {
+      if (run.length) flush();
+      placeBounds(member, picture.matrix[2], picture.matrix[5], picture.displayWidth!, picture.displayHeight!);
+      let card = individual.get(member);
+      if (!card) {
+        card = new SproutBatch([member], true);
+        individual.set(member, card);
+      }
+      card.update();
+      result.push(card);
+      continue;
+    }
+    if (!locate(member)) {
       if (run.length) flush();
       result.push(paint);
       continue;

@@ -103,18 +103,17 @@ export function stepDefence(town: Town, p: Person): boolean {
     all.delete(p.id);
     return false;
   }
-  const picture = pictureOf(town),
-    // Nothing beyond the green is gone after, and only a place struck near its own home is its to defend (`home-leash.ts`).
-    roam = reachFor(town, p),
-    own = defendsAt(town, p);
+  const picture = pictureOf(town);
   let defence = all.get(p.id);
+  if (!defence && !picture.attacks.length) return false;
+  const roam = reachFor(town, p);
   if (!defence) {
+    const own = defendsAt(town, p, roam);
     let best: Attack | null = null,
       gap = defenceRules.answer;
     for (const attack of picture.attacks) {
-      if ((roam && !roam(attack.at)) || (own && !own(attack.at))) continue;
       const d = distance(attack.at, p.position);
-      if (d <= gap) [best, gap] = [attack, d];
+      if (d <= gap && (!own || own(attack.at))) [best, gap] = [attack, d];
     }
     if (!best) return false;
     defence = { key: best.key, at: best.at, quietSince: -Infinity };

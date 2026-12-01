@@ -1,4 +1,5 @@
 import type { Phrases } from '../phrases';
+import { startupPhrases } from './startup';
 
 export const hudPhrases: Phrases = {
   "Chicken coop": "닭장",
@@ -47,7 +48,7 @@ export const hudPhrases: Phrases = {
   'Start New Game': '새 게임 시작',
   'New Game': '새 게임',
   // Opening saga captions
-  Skip: '건너뛰기',
+  ...startupPhrases,
   'Before the world, there was only the void...': '세상이 열리기 전, 오직 공허만이 있었으니...',
   'and in the void, Ymir, the first giant.': '그 공허 속에, 태초의 거인 이미르가 잠들어 있었다.',
   'Odin and his brothers rose against him...': '오딘과 그의 형제들이 거인에게 창을 겨누었고...',

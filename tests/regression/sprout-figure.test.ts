@@ -151,7 +151,7 @@ describe('the small figure of a tree child', () => {
     people[0].pose(newPose());
     batchSprouts(order, 2.46);
     expect(first.alpha).toBe(255);
-    expect(holder.children).toHaveLength(2);
+    expect(holder.children).toEqual([first]);
   });
   it('preserves the local order when two people wear equipment of different makes in opposite layers', () => {
     const people = [[80, 160], [160, 80], [80, 160]].map((inks, i) => {

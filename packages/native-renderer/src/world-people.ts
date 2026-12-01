@@ -47,8 +47,7 @@ import { worldPhases } from './world-phases';
 const liftHeight = 17;
 const inSight = (s: WorldRendererState, p: { x: number; y: number }) => s.currentVisibility.sample(p) >= 119;
 /** How far a monster's or an animal's drawing can reach round its foot: its height, a blow's lunge, a rearing. */
-function beastReach(town: Town, beast: ReturnType<Town['monsters']>[number], s: WorldRendererState): Reach {
-  const tall = beast.animal !== null && beast.animal !== undefined ? animalSpec(beast.animal).height : monsterHeight(town, beast, s);
+function beastReach(tall: number): Reach {
   return { half: tall * 1.3 + 12, above: tall * 1.4 + 12, below: tall * 0.4 + 8 };
 }
 /** Odin is his own doll (odin-figure.ts), placed, turned and posed from what the engine says he does. */
@@ -239,10 +238,13 @@ export function moveAgents(
       }
       sprite.seen = true;
       const rig = monsterParts(sprite.paint),
-        drawnReach = beastReach(town, beast, s);
+        size = monsterSize(town, beast),
+        height = beast.animal == null ? monsterHeight(town, beast, s) : animalSpec(beast.animal).height,
+        drawnReach = beastReach(height),
+        visible = inSight(s, beast.position);
       // Out of sight or off the screen: switched off, unposed and unsorted. Its facing and stride go on, so it
       // steps into view placed and posed as if it had been watched all along.
-      const unseen = !s.sceneView && (!inSight(s, beast.position) || !reachesView(s, view, beast.position, drawnReach));
+      const unseen = !s.sceneView && (!visible || !reachesView(s, view, beast.position, drawnReach));
       if (unseen) {
         if (sprite.paint.alpha) sprite.paint.opacity(0);
       } else {
@@ -291,7 +293,7 @@ export function moveAgents(
         // A gait's frames a tile were set for the art at the size it was drawn beside residents: shrunk among tree
         // children it takes shorter steps, so more of them a tile, or its feet glide (the user, 2026-12-02: "as if
         // sliding"). Never fewer than before.
-        const stride = Math.hypot(moved.x, moved.y) / Math.min(1, Math.max(0.4, monsterSize(town, beast))),
+        const stride = Math.hypot(moved.x, moved.y) / Math.min(1, Math.max(0.4, size)),
           windup = s.sceneView ? null : windupOf(town, beast),
           settle = settling.get(rig.body),
           // Come to rest mid-stride, it finishes the step it is in, its foot set down, before it stands.
@@ -315,7 +317,7 @@ export function moveAgents(
       if (unseen) continue;
       if (rig && beast.rank !== MonsterRank.Den) {
         const steps = monsterSteps(rig.body),
-          size = Math.max(0.8, Math.min(3, monsterHeight(town, beast, s) / 14));
+          size = Math.max(0.8, Math.min(3, height / 14));
         footfall(s, town, rig, {
           id: beast.id + 0x40000, foot: beast.position, steps, walking: legs && blow < 0, running: beast.rank === MonsterRank.Swarmer,
           size, dx: (steps % 2 ? 2.2 : -2.2) * size * facing, dy: 0.5, now: town.clock(),
@@ -339,8 +341,7 @@ export function moveAgents(
       if (rig)
         monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&
           beast.rank !== MonsterRank.Den && !sprite.paint.shade ? cardDensity(s.view.zoom * rank.sy) : 0);
-      const size = monsterSize(town, beast),
-        reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * 5 * size,
+      const reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * 5 * size,
         // Lifted by a merged breaker's rising blow (`kind-skills.ts`), it is drawn up in the air until it falls.
         lifted = liftOf(town as unknown as CombatTown, beast) * liftHeight;
       sprite.paint.transform([
@@ -354,14 +355,14 @@ export function moveAgents(
         0,
         1,
       ]);
-      sprite.paint.opacity(inSight(s, beast.position) ? 255 : 0);
+      sprite.paint.opacity(visible ? 255 : 0);
       registerPick(sprite.paint, {
         ref: { kind: beast.animal == null ? 'monster' : 'animal', id: beast.id },
         body: rig ? [rig.body] : animalBody(sprite.paint),
         foot: { ...beast.position },
         ellipse: { rx: 9 * rank.sx, ry: 3.5 * rank.sy },
         stand: {
-          above: beast.animal == null ? monsterHeight(town, beast, s) + 8 : animalSpec(beast.animal).height,
+          above: beast.animal == null ? height + 8 : height,
           below: 3.5 * size,
           half: 9 * size,
         },

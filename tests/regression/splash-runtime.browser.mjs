@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 
 const backend = process.env.GOLDFANTASY_TEST_RENDERER ?? 'gl';
 const baseline = process.env.GOLDFANTASY_TEST_BASELINE === '1';
-const modes = (process.env.GOLDFANTASY_TEST_MODES ?? 'worker,fallback').split(',');
+const modes = (process.env.GOLDFANTASY_TEST_MODES ?? (baseline ? 'worker,fallback' : 'worker,fallback,skip-key,skip-tap')).split(',');
 const output = process.env.GOLDFANTASY_TEST_OUTPUT ?? 'artifacts/runtime-lifecycle/splash-runtime';
 let server, browser, deadline;
 const report = { backend, baseline, cases: [], errors: [], passed: false };
@@ -45,7 +45,8 @@ try {
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
   deadline = setTimeout(() => void browser.close().catch(() => {}), 180000);
   for (const mode of modes) {
-    const context = await browser.newContext({ viewport: { width: 800, height: 500 } });
+    const context = await browser.newContext({ viewport: { width: 800, height: 500 }, hasTouch: mode === 'skip-tap' });
+    let releaseLogo;
     try {
       const page = await context.newPage();
       page.on('pageerror', (error) => report.errors.push(error.stack ?? error.message));
@@ -53,16 +54,41 @@ try {
         if (fallback) HTMLCanvasElement.prototype.transferControlToOffscreen = undefined;
         window.gameRenders = [];
         window.addEventListener('test-game-render', (event) => gameRenders.push(event.detail));
-      }, mode === 'fallback');
+      }, mode === 'fallback' || mode === 'skip-tap');
+      if (mode === 'skip-tap') await page.addInitScript(() => localStorage.setItem('midgard.locale', 'KR'));
+      if (mode.startsWith('skip-')) {
+        const held = new Promise((resolve) => { releaseLogo = resolve; });
+        await page.route('**/assets/branding/powered-by-thorvg.json', async (route) => {
+          await held;
+          await route.continue().catch(() => {});
+        });
+      }
       await page.goto(
         `http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=${backend}&seed=5`,
         { waitUntil: 'domcontentloaded' },
       );
+      if (mode === 'skip-tap') {
+        // A first touch while loading is remembered even if the logo never arrives.
+        const skip = await page.evaluate(async () => (await import('/packages/localization/src/korean/startup.ts')).startupPhrases.Skip);
+        await page.getByRole('button', { name: skip }).tap();
+      } else if (mode === 'skip-key') {
+        // A keyboard user can focus Skip even after the hidden title is listening for input.
+        await page.waitForFunction(() => gameRenders.some((frame) => frame.hidden));
+        assert.equal(await page.evaluate(() => !!window.goldfantasy), false);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.getByRole('button', { name: 'Skip' }).evaluate((button) => button === document.activeElement), true);
+        await page.keyboard.down('Enter');
+      }
       await page.waitForFunction(
         () => !!window.goldfantasy || !!document.querySelector('#startup-error'),
         {},
         { timeout: 90000 },
       );
+      if (mode === 'skip-key') {
+        // A held skip key can repeat after the menu is visible. It must still take a fresh press to start a game.
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+      }
       const result = await page.evaluate(() => {
         if (!window.goldfantasy) throw Error(document.querySelector('#startup-error')?.textContent);
         return {
@@ -77,6 +103,7 @@ try {
       report.cases.push(result);
       assert.equal(result.backend, backend);
       assert.equal(result.title, true);
+      assert.equal(await page.evaluate(() => goldfantasy.app.command('scene.is-transitioning')), false);
       assert.equal(result.splashPresent, false);
       const hidden = result.renders.filter((frame) => frame.hidden);
       if (baseline) assert.ok(hidden.length > 1, 'Baseline must reproduce invisible ongoing game work');
@@ -101,6 +128,7 @@ try {
         }),
       );
     } finally {
+      releaseLogo?.();
       await context.close();
     }
   }

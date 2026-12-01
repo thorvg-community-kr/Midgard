@@ -46,9 +46,6 @@ const audioReady = import('../../../../packages/native-audio/src/browser-audio')
 const gameReady = Promise.all([import('./bootstrap'), import('./launch-options'), canvasReady]);
 void gameReady.catch(() => {});
 void (async () => {
-  await splash.ready;
-  // Give browsers without OffscreenCanvas a paint before synchronous world setup.
-  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   const [{ startNativeGame }, { parseLaunchQuery }, tvg] = await gameReady;
   if (abandoned) {
     tvg.term();
@@ -67,6 +64,7 @@ void (async () => {
   runtime.host.render(0);
   startupSound?.fadeOut(0.15);
   await splash.finish();
+  if (abandoned) return;
   startupFinished = true;
   startupSound?.dispose();
   runtime.host.start();

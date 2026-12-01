@@ -162,6 +162,9 @@ export class SceneApplication implements Application {
   /** A debug start at a day's dawn (`day-start.ts`), for the next new game. */
   private stagedDay: number | undefined;
 
+  startsOnTitleArt(): boolean {
+    return this.requested === 'Title' && !titleBackdrop.liveWorld;
+  }
   title(): string {
     return 'Midgard';
   }

@@ -1,4 +1,4 @@
-// A distant marching or resting child occupies at most 36 screen pixels. Store its
+// A child at the crowd cut occupies at most 36 screen pixels. Store its
 // actual painted rings at four texels per world unit. ThorVG draws the finished card.
 import { PictureNode, SceneNode, type Rgb } from './paint';
 import type { Rings } from './outline-rings';
@@ -23,6 +23,17 @@ export function clearCrowdFrame(paint: SceneNode): void {
   frames.delete(paint);
 }
 export const hasCrowdFrame = (paint: SceneNode): boolean => frames.has(paint);
+
+/** New outfits and strokes can arrive together. Draw their outlines until a picture fits this frame's budget. */
+export function prepareCrowdPicture(paint: SceneNode, budget: { left: number }): PictureNode | undefined {
+  const frame = frames.get(paint);
+  if (!frame) return;
+  const saved = pixels.get(frame.inks);
+  if (saved) return saved;
+  if (!budget.left) return;
+  budget.left--;
+  return raster(frame.inks);
+}
 
 function raster(inks: readonly CrowdInk[]): PictureNode {
   const saved = pixels.get(inks);
@@ -82,29 +93,26 @@ function raster(inks: readonly CrowdInk[]): PictureNode {
 }
 
 class CrowdCards extends SceneNode {
-  private held = new Map<string, PictureNode>();
-  private current?: PictureNode;
+  private readonly held = new WeakMap<PictureNode, PictureNode>();
+  current?: PictureNode;
   private key = '';
   show(frame: Frame): void {
     if (this.key === frame.key) return;
     this.key = frame.key;
     this.current?.opacity(0);
-    let picture = this.held.get(frame.key);
+    const source = raster(frame.inks);
+    let picture = this.held.get(source);
     if (!picture) {
-      picture = raster(frame.inks).duplicate();
-      this.held.set(frame.key, picture);
-      this.add(picture);
-      // Enough for both half-strides and idle. A new costume makes room for itself.
-      if (this.held.size > 64) {
-        const first = this.held.keys().next().value!;
-        this.remove(this.held.get(first)!);
-        this.held.delete(first);
-      }
+      picture = source.duplicate();
+      this.held.set(source, picture);
     }
     this.current = picture.opacity(255);
+    // Only the displayed picture needs a native paint at the next resource sweep.
+    this.children = [picture];
   }
 }
 const cards = new WeakMap<SceneNode, CrowdCards>();
+export const shownCrowdPicture = (paint: SceneNode): PictureNode | undefined => cards.get(paint)?.current;
 export function crowdCard(paint: SceneNode): SceneNode {
   let card = cards.get(paint);
   if (!card) { card = new CrowdCards(); cards.set(paint, card); }

@@ -11,7 +11,7 @@ import { beyondShade, beyondStep } from './land-beyond';
 import { Rect } from '../../native-ui/src/types';
 import { batchScenery } from './scenery-batches';
 import { batchSprouts, SproutBatch } from './sprout-batches';
-import { sproutViewCut } from './sprout-appearance';
+import { crowdSize, sproutViewCut } from './sprout-appearance';
 
 export interface GroundBaseline {
   left: Point;
@@ -473,7 +473,7 @@ export function sortWorldObjects(s: WorldRendererState): void {
   if (!unchanged) orderCache.set(s, { entries, order });
   const scenery = mist ? batchScenery(order, s.view.zoom) : order;
   const next = s.sprouts.size >= 3 && sproutViewCut(s.view.zoom, s.sprouts.size) === 'crowd'
-    ? batchSprouts(scenery, s.view.zoom)
+    ? batchSprouts(scenery, s.view.zoom, s.sprouts.size > crowdSize)
     : scenery;
   if (
     !s.objects.bands ||
@@ -485,23 +485,28 @@ export function sortWorldObjects(s: WorldRendererState): void {
     s.objects.version++;
   }
 }
-/** World pixels of depth a band of the painter's list holds: two rows of tiles. */
-const bandDepth = 32;
 /**
  * The band of each object in painter's order, by the depth of its foot and never less than the one before it, so
  * the bands laid end to end are the order itself. A fight reorders only the bands it stands in.
  */
 function depthBands(s: WorldRendererState, order: readonly PaintNode[]): { count: number; of: number[] } {
-  const count = Math.ceil(((s.rows.length + 2) * 16) / bandDepth) + 1,
-    of = new Array<number>(order.length);
-  let band = 0;
+  // A melee can put a hundred moving feet in two rows. Narrow bands limit reattachment to the neighbours
+  // they actually pass. Anchor the first band to a block so a small camera move keeps the same native scenes.
+  const depth = s.sprouts.size + s.beasts.size > 120 ? 4 : 32;
+  const last = Math.ceil(((s.rows.length + 2) * 16) / depth);
+  const of = new Array<number>(order.length);
+  let first: number | undefined, band = 0;
   for (let i = 0; i < order.length; i++) {
     const paint = order[i];
     const item = depthItems.get(paint instanceof SproutBatch ? paint.members[0].paint : paint);
-    if (item) band = Math.max(band, Math.min(count - 1, Math.floor(item.centerY / bandDepth)));
+    if (item) {
+      const at = Math.max(0, Math.min(last, Math.floor(item.centerY / depth)));
+      first ??= Math.floor(at / 32) * 32;
+      band = Math.max(band, at - first);
+    }
     of[i] = band;
   }
-  return { count, of };
+  return { count: band + 1, of };
 }
 export const giantFootprint = (g: Giant): Footprint => new Footprint(g.center(), f32(Giant.size / 2), 0);
 export const volcanoFootprint = (v: Volcano): Footprint =>

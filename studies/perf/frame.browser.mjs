@@ -11,6 +11,7 @@
 //   quiet     a settlement of 60 tree children at work round some 25 buildings, no enemies
 //   walk      160 tree children all following Odin, who walks right
 //   fight240  160 against 240 raiders fighting a few strides from Odin, at the nearest place's mouth
+//   melee240  160 children and 240 living raiders at the camp, with replacements joining the same fight
 //   fight360  the same with 360
 //   horde     240 raiders marching from the nearest place toward Odin, who stands 16 tiles down their way
 //   rain      the settlement at night in heavy rain, ten campfires and six torches
@@ -162,6 +163,34 @@ async function install(seed) {
       const out = [];
       for (let k = 0; k < list.length; k += 40) out.push(...monsters.sendRanks(t, p.gateIndex, list.slice(k, k + 40)));
       return out;
+    },
+    melee() {
+      const t = town(), o = odin(), centre = t.grid.nearestWalkable(t.world.camp());
+      // Approach down the screen, so both wings of the formation fit at the normal playing zoom.
+      const spot = (index, count, offset) => spiral({ x: centre.x + offset, y: centre.y + offset }, index, count, 0, 4.5);
+      const raiders = () => t.beasts.filter(m => m.health > 0 && !m.insideLair && m.animal === null);
+      const place = (m, i) => {
+        m.position = spot(i, 240, -1.5);
+        m.home = { ...m.position };
+        m.path = [];
+      };
+      o.position = centre;
+      o.path = [];
+      t.folk.filter(u => u.race === person.Race.TreeBorn).forEach((u, i) => {
+        u.position = spot(i, 160, 1);
+        u.path = [];
+      });
+      raiders().forEach(place);
+      let next = 0;
+      p.topUp = false;
+      const advance = t.advance.bind(t);
+      t.advance = function (...args) {
+        const result = advance(...args);
+        const missing = 240 - raiders().length;
+        if (missing > 0) for (const m of p.send(missing)) place(m, next++ % 240);
+        return result;
+      };
+      ++t.changes;
     },
     /** The fight: Odin and 160 a few strides out of the nearest place's mouth, `n` raiders coming out of it. */
     fight(n, strides = 6) {
@@ -451,9 +480,18 @@ async function install(seed) {
     },
     count() {
       const t = town();
+      const visible = new Set();
+      const renderer = game().renderer;
+      for (const paint of renderer.objects.children) {
+        visible.add(paint);
+        if (paint.members) for (const member of paint.members) visible.add(member.paint);
+      }
       return {
         units: t.folk.filter((u) => u.race === person.Race.TreeBorn && u.health > 0).length,
         monsters: t.beasts.filter((m) => m.health > 0 && !m.insideLair && m.animal === null).length,
+        visibleUnits: t.folk.filter(u => u.race === person.Race.TreeBorn && u.health > 0 && visible.has(renderer.sprouts.get(u.id)?.paint)).length,
+        visibleMonsters: t.beasts.filter(m => m.health > 0 && !m.insideLair && m.animal === null && visible.has(renderer.beasts.get(m.id)?.paint)).length,
+        recentBlows: t.blows.length,
         zoom: +game().camera.zoom.toFixed(3),
         paused: game().paused,
         speed: game().speed,
@@ -551,7 +589,8 @@ async function open(context, port, view, skills = null) {
 
 async function runScene(page, context, sceneName, view, zoomName, speed, side = "", skills = null) {
   // `--skills` sets Odin's skills for this side and keeps the 160 tree children unmerged.
-  const sideSwitches = skills === null ? switches : { ...switches, odinSkills: Number(skills) > 0, merge: false };
+  const sideSwitches = { ...switches, ...(skills === null ? {} : { odinSkills: Number(skills) > 0, merge: false }) };
+  if (sceneName === 'melee240') sideSwitches.merge = false;
   await page.evaluate(async ({ tiers, switches }) => {
     window.stageTiers = tiers;
     const exp = await import('/packages/engine/src/experiments.ts');
@@ -564,17 +603,25 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     const a = m.playArea(goldfantasy.app.gameSession.game.town.world);
     return { way: a.way, entries: a.entries.map((e) => ({ gate: e.gate })) };
   }) : null;
-  await page.evaluate(([name, zoom, day, level, withSkills, area]) => {
+  await page.evaluate(async ([name, zoom, day, level, withSkills, area]) => {
     if (day) goldfantasy.app.gameSession.game.town.told.push(`round:${day}`);
     perf.clock = window.walkClock;
     perf.zoom = zoom;
     perf.stage(name === 'levelup' || name === 'load' ? 'fight240' : name);
     const t = goldfantasy.app.gameSession.game.town;
-    for (const id of ['spear', 'roots', 'call', 'mend']) for (let i = 0; i < level; ++i) t.told.push(`perk:odinskill:${id}`);
+    if (name === 'melee240' && level > 0) {
+      const [{ odinSkillRows }, { retiredSkills }] = await Promise.all([
+        import('/packages/engine/src/odin-skill-rows.ts'), import('/packages/engine/src/odin-perks.ts'),
+      ]);
+      for (const [id, , , cap] of odinSkillRows) if (!retiredSkills.includes(id))
+        for (let i = 0; i < Math.min(level, cap); i++) t.told.push(`perk:${id}`);
+    } else for (const id of ['spear', 'roots', 'call', 'mend'])
+      for (let i = 0; i < level; ++i) t.told.push(`perk:odinskill:${id}`);
     // With `--skills` (either side) the fight is moved inside the living shore by its way in, where Odin's side sees
     // it (`known` in `nearby-units.ts`): Odin at its middle, his children round him, the raiders before them toward the
     // way in, so the skills have something to cast at. Both sides are staged alike.
-    if (withSkills) {
+    if (name === 'melee240') perf.melee();
+    else if (withSkills) {
       const o = t.folk.find((p) => p.race !== 3), kids = t.folk.filter((p) => p !== o && p.health > 0),
         foes = t.beasts.filter((m) => m.health > 0 && m.animal === null && !m.insideLair),
         gate = area.entries[area.way ?? 0]?.gate ?? area.entries[0].gate, camp = t.world.camp(),
@@ -616,6 +663,10 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
       return { loaded, save: +saved.toFixed(1), load: +read.toFixed(1) };
     });
   const before = await page.evaluate(() => perf.count());
+  if (sceneName === 'melee240') before.graphics = await page.evaluate(() => {
+    const gl = perf.gls[0], info = gl.getExtension('WEBGL_debug_renderer_info');
+    return { backend: goldfantasy.host.world.canvas.renderer, gpu: gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) };
+  });
   let cdp;
   const tracing = live;
   void tracing;
@@ -700,6 +751,10 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
         any: gcs.length,
       },
     };
+    if (sceneName === 'melee240') {
+      const { units, monsters, visibleUnits, visibleMonsters } = await page.evaluate(() => perf.count());
+      liveResult.population = { units, monsters, visibleUnits, visibleMonsters };
+    }
   }
   if (shots) {
     await mkdir(shots, { recursive: true });
@@ -742,9 +797,9 @@ try {
       for (const zoomName of zoomNames)
         for (const speed of speeds) {
           const label = `${sceneName}/${view}/${zoomName}/s${speed}`;
-          // Before and after in turn, so the machine's load falls on both alike; `--repeat N` takes N turns of each.
+          // Reverse the pair on alternate trials to distribute warm-up and changes in workstation load.
           for (let turn = 0; turn < repeat; ++turn)
-          for (let k = 0; k < sides.length; ++k) {
+          for (const k of (turn % 2 ? [...sides.keys()].reverse() : sides.keys())) {
             const context = await browser.newContext(views[view]);
             try {
               const skills = skillsBy ? skillsBy[Math.min(k, skillsBy.length - 1)] : null;

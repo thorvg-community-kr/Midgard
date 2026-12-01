@@ -143,6 +143,7 @@ export async function startNativeGame(
 ): Promise<NativeRuntime> {
   const tvg = preparedCanvas ?? (await initializeWebCanvas(renderer));
   let files: BrowserFiles | undefined, host: BrowserHost | undefined;
+  let closed = false;
   try {
     const fonts = await loadNativeFonts(tvg);
     if (storedLocale() === 'KR')
@@ -155,10 +156,14 @@ export async function startNativeGame(
     const services = createNativeServices(tvg, fonts, files, () => host),
       launch = { ...defaultLaunchOptions(), titleScreen: true, ...options };
     if (launch.world === 'Random' && launch.seed === undefined) launch.seed = services.randomDevice();
-    await WorldMap.prepare(worldSeed(launch, services),176,176,startsWithOdin(launch));
+    const world = WorldMap.prepare(worldSeed(launch, services), 176, 176, startsWithOdin(launch), () => closed);
+    if (!launch.titleScreen) await world;
     const app = services.createApplication(launch);
+    if (app instanceof SceneApplication && app.startsOnTitleArt()) {
+      // The giant needs no terrain. Warm it while the player uses the menu or watches the saga.
+      void world.catch((error) => console.warn('World preparation will be retried on game start.', error));
+    } else await world;
     host = new BrowserHost(element, tvg, app, { autoStart });
-    let closed = false;
     // Hidden is the last state a mobile browser reliably reports before discarding the tab.
     const autosave = () => {
       if (document.visibilityState === 'hidden' && !closed) app.command('session.autosave');
@@ -193,6 +198,7 @@ export async function startNativeGame(
     );
     return runtime;
   } catch (error) {
+    closed = true;
     host?.dispose();
     await files?.close();
     await disposeNativeAudio();
