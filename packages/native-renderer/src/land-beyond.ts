@@ -5,9 +5,10 @@
 // the sea, the World Tree rising from it and the wreath on it stay as they are. What stands beyond (trees, peaks,
 // rocks, halls, creatures walking in) takes the step of the ground under its foot (`beyondShade`, `world-depth.ts`),
 // so a tree inside the rim keeps its colour wherever it rises over the ground beyond on screen.
-import { shoreReach } from '../../engine/src/shore-life';
+import { shoreReachOf } from '../../engine/src/shore-life';
 import type { Point } from '../../engine/src/geometry';
 import { Layer } from '../../engine/src/world-types';
+import { browOf } from '../../engine/src/brow-shape';
 import { duskInk } from '../../content/src/midgard-palette';
 import { groundContours } from './ground-contours';
 import { RESOLUTION } from './contours';
@@ -27,8 +28,8 @@ export const beyondRules = {
   ],
 };
 /** How many steps of the dim lie under a point: 0 in play, on the rim and on water. */
-export function beyondStep(map: Pick<TerrainMap, 'value'>, camp: Point, at: Point): number {
-  const reach = shoreReach(camp, at.x, at.y);
+export function beyondStep(map: Pick<TerrainMap, 'value' | 'camp'>, camp: Point, at: Point): number {
+  const reach = map.camp ? shoreReachOf(map, at.x, at.y) : shoreReachOf({ camp: () => camp }, at.x, at.y);
   if (reach < beyondRules.steps[0].reach || map.value(Layer.Land, at) < 0) return 0;
   let step = 0;
   while (step < beyondRules.steps.length && reach >= beyondRules.steps[step].reach) ++step;
@@ -51,8 +52,8 @@ export function paintBeyond(layer: SceneNode, map: TerrainMap, camp: Point, area
   for (const { reach, dim } of beyondRules.steps) {
     const alpha = Math.round(255 * (1 - (1 - dim) / (1 - before)));
     before = dim;
-    const shape = contour(`beyond:${camp.x},${camp.y}:${reach}`, (i, j) =>
-      Math.min(map.sample(Layer.Land, i, j), shoreReach(camp, i / RESOLUTION, j / RESOLUTION) - reach));
+    const shape = contour(`beyond:${browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${reach}`, (i, j) =>
+      Math.min(map.sample(Layer.Land, i, j), shoreReachOf(map.camp ? map : { camp: () => camp }, i / RESOLUTION, j / RESOLUTION) - reach));
     if (!shape.commands.length) continue;
     layer.add(shape.fill(duskInk[0], duskInk[1], duskInk[2], alpha));
   }

@@ -20,6 +20,7 @@ import { toneOf } from './particles/particle-tones';
 import { burstAt } from './particles/particle-emitters';
 import { formationAt, insideSkullBed, limestone, outcropShapes, skullSite } from './first-land-scenery';
 import { PeakBatch, peakAt } from './mountain-peaks';
+import { clearOccluders, occludersOf } from './occluder-fade';
 import { WorldRendererState, builds } from './world-renderer-state';
 import { registerDepth, viewRect } from './world-depth';
 import { registerPick } from './world-pick-registry';
@@ -70,6 +71,8 @@ export function buildTreeRow(
   const trees = s.rowTrees[row];
   trees.remove();
   s.rowCanopies[row] = [];
+  clearOccluders(s, row);
+  const occluders = occludersOf(s, row);
   const bounds: Rect[] = [],
     casters: Caster[] = [];
   // A rock, an outcrop or a bed of stone: a low mound as wide as it is drawn.
@@ -103,6 +106,8 @@ export function buildTreeRow(
     });
     if (ref?.kind === 'tree' || ref?.kind === 'rock')
       registerResourceHit(scene, ref.kind, ref.id, ref.instanceIndex ?? 0, at);
+    // Trees and peaks may stand in front of the fight and thin there (`occluder-fade.ts`).
+    if (tree || key.startsWith('peak:')) occluders.push({ scene, box, foot: project(at.x, at.y).y, shown: 1 });
     if (tree) {
       s.rowCanopies[row].push(scene);
       canopyBases.set(scene, project(at.x, at.y).y);

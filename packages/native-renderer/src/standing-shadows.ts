@@ -93,7 +93,7 @@ function layBranch(s: WorldRendererState, town: Town): void {
   const growth = boughGrowth(town),
     plan = branchPlan(map),
     base = project(foot.x, foot.y),
-    key = `${base.x}:${base.y}:${growth.leaf}:${growth.sprays}:${plan.lift}:${plan.raised}`;
+    key = `${base.x}:${base.y}:${growth.leaf}:${growth.sprays}:${plan.lift}:${plan.raised}:${plan.grand ?? 1}:${plan.narrow ?? 1}`;
   if (had?.key === key && s.shadows.children.includes(had.holder)) return;
   if (had) s.shadows.remove(had.holder);
   const node = new SceneNode(),

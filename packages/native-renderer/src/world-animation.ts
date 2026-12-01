@@ -13,6 +13,7 @@ import { paintSplashes } from './rain-splash';
 import { behindWorldTree, driftGoldLeaves, stirWorldTree } from './world-tree';
 import { odinOf } from '../../engine/src/odin-identity';
 import { showStanding } from './building-settled';
+import { fadeOccluders } from './occluder-fade';
 /** Whether a pool of light, its glow, its flame's halo and its warm tint can reach the view. */
 function poolInView(s: WorldRendererState, view: Rect, pool: Pool): boolean {
   if (s.viewWidth <= 0 || s.viewHeight <= 0) return true;
@@ -34,6 +35,7 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     stirWorldTree(s.worldTree, town.climate().wind, seconds, s.reducedMotion, s.view, s.viewWidth, s.viewHeight, behind);
     driftGoldLeaves(s, town, s.worldTree, unproject(s.worldTree.base.x, s.worldTree.base.y));
   }
+  fadeOccluders(s, town, elapsed);
   const marks = clearMarks(town);
   for (const b of town.buildings()) {
     const item = s.visuals.get(b.id);

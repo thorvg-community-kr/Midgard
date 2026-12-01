@@ -6,6 +6,7 @@ import { SceneryBatch } from './scenery-batches';
 import { SproutBatch } from './sprout-batches';
 import type { WorldRendererState } from './world-renderer-state';
 import { pickSource, type PickSource, type Stand } from './world-pick-registry';
+import { fadedScenery } from './occluder-fade';
 import { cardCovers } from './monster-cards';
 import { wornCourse, stretch } from './road-painter';
 import {
@@ -392,6 +393,8 @@ export class WorldPicker {
   private eligible(town: Town, source: PickSource, alpha: number, presenting = false): boolean {
     if (!alpha || (this.liveFog() && this.state.currentVisibility.sample(source.foot) < 119)) return false;
     const ref = source.ref;
+    // A tree or peak thinned in front of the fight (`occluder-fade.ts`) lets a click through.
+    if (alpha < 255 && ref?.kind !== 'person' && ref?.kind !== 'building' && fadedScenery(source)) return false;
     if (ref?.kind === 'landmark' && ref.id === 0) return !!town.map().giant();
     if (ref?.kind === 'person') {
       const p = town.person(ref.id);

@@ -23,16 +23,20 @@ const smooth = (t: number): number => {
   return k * k * (3 - 2 * k);
 };
 /** How much of a lean toward a spot of the rim Odin at `at` takes: whole near it, easing to nothing far from it. */
-const nearness = (at: Point, spot: Point): number =>
-  smooth((leanRules.far - distance(at, spot)) / (leanRules.far - leanRules.near));
+const nearness = (at: Point, spot: Point, far = leanRules.far): number =>
+  smooth((far - distance(at, spot)) / (far - leanRules.near));
 /**
  * Where the view leans with Odin at `at`, in world pixels from where it would aim, for a view whose half size in world
  * pixels is `half` (half the screen over the zoom).
  */
 export function viewLean(area: PlayArea, at: Point, half: { w: number; h: number }): Point {
   let x = 0,
-    y = 0;
-  if (area.shore) y -= leanRules.tree * nearness(at, area.shore);
+    y = area.lift ? -area.lift : 0;
+  if (area.shore) {
+    const k = leanRules.tree * nearness(at, area.shore, area.treeReach), toward = area.lean ?? { x: 0, y: -1 };
+    x += k * toward.x;
+    y += k * toward.y;
+  }
   // Only the one way the horde comes in by: the others bring nobody.
   const entry = area.entries[area.way], weight = entry ? nearness(at, entry.gate) : 0;
   if (weight) {

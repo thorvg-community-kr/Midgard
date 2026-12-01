@@ -1,4 +1,5 @@
 import type { Point } from './geometry';
+import { browOf, browReach } from './brow-shape';
 
 /**
  * How far the living shore runs from the starting point, in tiles: along the shore and from the sea inland to the
@@ -38,4 +39,16 @@ export function groveLife(camp: Point, x: number, y: number): number {
   const channel = inland - 2.8 * Math.sin(along * .22) + 1.6 * Math.sin(dx * .32 + dy * .51);
   const reach = Math.hypot(along / 17, channel / 10);
   return Math.max(0, Math.min(1, (1.08 - reach) * 2.8));
+}
+/**
+ * Where a point lies in the living shore of a map: inside Ymir's brow where the map has been laid out with it (the
+ * `arena` experiment, `brow-shape.ts`), else the shore round its starting point.
+ */
+export function shoreReachOf(map: { camp?(): Point }, x: number, y: number): number {
+  const brow = browOf(map);
+  return brow ? browReach(brow, x, y) : map.camp ? shoreReach(map.camp(), x, y) : Infinity;
+}
+/** How alive the land is at a point of a map (`shoreLife`), by its own shape. */
+export function shoreLifeOf(map: { camp?(): Point }, x: number, y: number): number {
+  return Math.max(0, Math.min(1, (1.06 - shoreReachOf(map, x, y)) * 9));
 }

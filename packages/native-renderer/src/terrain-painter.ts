@@ -16,7 +16,8 @@ import {
 import { Layer, Terrain, isWater, isStone, lavaLevel, crestRidge, springSaturation, springWaterLevel } from '../../engine/src/world-types';
 import { ShapeNode, SceneNode, type Rgb, type Rgba } from './paint';
 import { appendPolygon, fill, mix, opaque, sightDisc } from './vector-paint';
-import { shoreLife } from './founding-ground';
+import { shoreLifeOf } from '../../engine/src/shore-life';
+import { browOf } from '../../engine/src/brow-shape';
 import { groundContours } from './ground-contours';
 import { eachCell, appendOutline, RESOLUTION, type Sample } from './contours';
 import type { Climate, TerrainMap, TileRegion, River, Sight } from './render-types';
@@ -232,8 +233,8 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
   };
   const shore: ShoreContour = (name, field, strength, shift) =>
     camp && zone && zone.left < zone.right && zone.top < zone.bottom
-      ? bounded(`${name}:${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
-        shoreLife(camp, i / RESOLUTION, j / RESOLUTION) - strength), 2, shift, zone)
+      ? bounded(`${name}:${browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
+        shoreLifeOf(map, i / RESOLUTION, j / RESOLUTION) - strength), 2, shift, zone)
       : new ShapeNode();
   paintSea(iso, map, tints, bounded);
   paintCliffs(iso, map, area);

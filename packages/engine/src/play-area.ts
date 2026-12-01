@@ -5,7 +5,9 @@
 // on every map, and never saved. Odin's side walks, works and builds only inside it; the creatures of the thought
 // come in from the land beyond by one of its entries, the one on the screen's right (`way`).
 import { distance, point, project, type Point } from './geometry';
-import { greenRules, shoreLife } from './shore-life';
+import { greenRules, shoreLifeOf } from './shore-life';
+import { browDials, browOf, browPoint, bottomWayOf, crestAt } from './brow-shape';
+import { hash01 } from './numeric';
 import { isWater, Terrain, unsafeGround } from './world-types';
 import { PairMinHeap } from './priority-queue';
 import { hostileKind } from './place-order';
@@ -83,6 +85,14 @@ export interface PlayArea {
   field: Uint8Array;
   /** The ground of the play area nearest where the World Tree rises: where the creatures march. Null on a map without it. */
   shore: Point | null;
+  /** Which way the view leans on that shore, on the screen: straight up over the bay, or toward the tree within the brow. */
+  lean?: Point;
+  /** How far the view leans up the screen everywhere, a share of half the view: within the brow, up the valley. */
+  lift?: number;
+  /** Within Ymir's brow, the second way: the higher notch's (an index of `entries`), -1 where there is none. */
+  second?: number;
+  /** How far from that shore, in tiles, the view still leans toward the tree: within the brow, from the settlement. */
+  treeReach?: number;
   /** Tiles of the play area that can be walked from the starting point. */
   land: number;
 }
@@ -106,7 +116,7 @@ function derive(map: WorldMap): PlayArea {
   const box = { left: width, top: height, right: 0, bottom: 0 };
   for (let y = 0; y < height; ++y)
     for (let x = 0; x < width; ++x) {
-      if (shoreLife(camp, x + 0.5, y + 0.5) < playAreaRules.edge) continue;
+      if (shoreLifeOf(map, x + 0.5, y + 0.5) < playAreaRules.edge) continue;
       inside[y * width + x] = 1;
       box.left = Math.min(box.left, x);
       box.top = Math.min(box.top, y);
@@ -114,7 +124,7 @@ function derive(map: WorldMap): PlayArea {
       box.bottom = Math.max(box.bottom, y + 1);
     }
   if (box.right <= box.left)
-    return { width, height, inside, near, box: { left: 0, top: 0, right: 0, bottom: 0 }, entries: [], way: -1, lairs: [], field: new Uint8Array(cells), shore: null, land: 0 };
+    return { width, height, inside, near, box: { left: 0, top: 0, right: 0, bottom: 0 }, entries: [], way: -1, lairs: [], field: new Uint8Array(cells), shore: null, lean: point(0, -1), land: 0 };
   for (let y = Math.max(0, box.top - 1); y < Math.min(height, box.bottom + 1); ++y)
     for (let x = Math.max(0, box.left - 1); x < Math.min(width, box.right + 1); ++x) {
       let touches = false;
@@ -278,8 +288,13 @@ function derive(map: WorldMap): PlayArea {
   const bearing = (entry: PlayEntry): number => Math.atan2(entry.gate.y - camp.y, entry.gate.x - camp.x);
   entries.sort((a, b) => bearing(a) - bearing(b) || a.gate.x - b.gate.x || a.gate.y - b.gate.y);
   lairsOf(map, entries);
-  const one = rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
-  if (one >= 0) {
+  // Within Ymir's brow the horde comes down through its saddle, the highest way on the screen; with the way below
+  // (`bottomWayOf`), up the lowest; else by the way farthest right. Neither has a field cleared of trees.
+  const brow = browOf(map), below = bottomWayOf(map),
+    one = brow ? topmost(entries) : below ? lowest(entries) : rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
+  if (brow || below) {
+    // The land itself decides where trees stand.
+  } else if (one >= 0) {
     // The half of the play area toward the way in, split across the line from its middle to the gate on the screen.
     const from = project(camp.x, camp.y), gate = project(entries[one].gate.x, entries[one].gate.y), tx = gate.x - from.x, ty = gate.y - from.y;
     for (let cell = 0; cell < cells; ++cell) {
@@ -297,7 +312,50 @@ function derive(map: WorldMap): PlayArea {
       if (d < gap) { gap = d; shore = at; }
     }
   }
-  return { width, height, inside, near, box, entries, way: one, lairs, field, shore, land };
+  // Within the brow the view leans from that shore toward the branch rising on the right, over its first climb.
+  let lean = point(0, -1);
+  if (brow && foot && shore) {
+    const from = project(shore.x, shore.y), to = project(foot.x, foot.y), dx = to.x + 100 - from.x, dy = to.y - 140 - from.y, size = Math.hypot(dx, dy);
+    if (size) lean = point(dx / size, dy / size);
+  }
+  return { width, height, inside, near, box, entries, way: one, lairs, field, shore, lean, lift: brow ? browLift : 0, treeReach: brow ? 14 : undefined, second: brow ? notchWay(entries, one, map) : -1, land };
+}
+/** The way nearest the brow's notch, other than the one way, where its gate lies on the range (within six tiles). */
+function notchWay(entries: readonly PlayEntry[], one: number, map: WorldMap): number {
+  const brow = browOf(map);
+  if (!brow) return -1;
+  const notch = browPoint(brow, brow.notch, crestAt(brow, brow.notch));
+  let pick = -1, best = 6;
+  entries.forEach((entry, k) => {
+    const d = distance(entry.gate, notch);
+    if (k !== one && d < best) { best = d; pick = k; }
+  });
+  return pick;
+}
+/** The way a group of the stream comes by: now and then the notch (`browDials.notch`), else the one way. */
+export function wayFor(area: PlayArea, seed: number, group: number): number {
+  const second = area.second ?? -1;
+  return second >= 0 && hash01(seed, group, 0x4e07) < browDials.notch ? second : area.way;
+}
+/** Within the brow the view leans up the valley this share of half the view, so less of the sea below shows. */
+const browLift = 0.25;
+/** The way whose gate lies lowest on the screen. */
+function lowest(entries: readonly PlayEntry[]): number {
+  let pick = -1, most = -Infinity;
+  entries.forEach((entry, k) => {
+    const y = project(entry.gate.x, entry.gate.y).y;
+    if (y > most) { most = y; pick = k; }
+  });
+  return pick;
+}
+/** The way whose gate lies highest on the screen. */
+function topmost(entries: readonly PlayEntry[]): number {
+  let pick = -1, most = Infinity;
+  entries.forEach((entry, k) => {
+    const y = project(entry.gate.x, entry.gate.y).y;
+    if (y < most) { most = y; pick = k; }
+  });
+  return pick;
 }
 
 /**

@@ -21,7 +21,7 @@ import { appendPolygon, ellipse, fill, opaque } from './vector-paint';
 import { appendRoad, roadStrokes } from './road-painter';
 import { paintHvergelmir } from './hvergelmir-painter';
 import { registerPick } from './world-pick-registry';
-import { shoreLife } from './founding-ground';
+import { shoreLifeOf } from '../../engine/src/shore-life';
 import { openSea, paintGround, tintGround } from './terrain-painter';
 import { WorldRendererState, builds, isoLayer, type GroundChunk } from './world-renderer-state';
 import type { TileRegion } from './render-types';
@@ -146,7 +146,7 @@ export function paintOrnaments(s: WorldRendererState, map: WorldMap, climate: Re
         continue;
       }
       const lush = (tile.terrain === Terrain.Grass || tile.terrain === Terrain.Meadow) &&
-        shoreLife(camp, middle.x, middle.y) > .24 &&
+        shoreLifeOf(map, middle.x, middle.y) > .24 &&
         map.value(Layer.Moisture, middle) > f32(0.4) &&
         map.value(Layer.Heat, middle) < f32(0.52) &&
         map.value(Layer.Land, middle) > f32(0.1);

@@ -16,6 +16,10 @@ import { shoreLife } from './shore-life';
 import { isWater, Layer, Terrain, unsafeGround } from './world-types';
 import type { Town } from './town';
 import type { WorldMap } from './world-map';
+import { experiment } from './experiments';
+import { layBrow } from './brow-shaping';
+import { layBottomWay } from './bottom-way';
+import { shoreDesign } from './brow-shape';
 
 export const shapingRules = {
   /** Diagonal steps the strand runs past the last tile of the play area on its row. */
@@ -150,7 +154,17 @@ function closeWays(town: Town, area: PlayArea, shaping: Shaping): void {
  * from the map alone and done again on every start and load, where it finds the work done and changes nothing. The
  * play area is found again after; the caller rebuilds the ground (`keepToPlayArea`).
  */
-export function shapeShore(town: Town): void {
+export function shapeShore(town: Town, title = false): void {
+  // Ymir's brow (experiment): the shore within a ring of mountains, the horde coming down through its saddle at the top.
+  // No strand and no ways closed: the land itself guides them. Never the title's still scene.
+  // Or, the user's proposal: the generated shore, its lowest way open and the others closed by mountain (`bottom-way.ts`).
+  // Only on a generated founding shore (a map from the editor without Ymir's body keeps the strand).
+  if (experiment('arena') && !title && town.world.giant()) {
+    if (shoreDesign.mode === 'bottom') layBottomWay(town.world);
+    else layBrow(town.world);
+    forgetPlayArea(town.world);
+    return;
+  }
   const map = town.world, line = strandLine(map),
     shaping: Shaping = shaped.get(map) ?? { strand: line, crag: [], rocks: [], closed: [] };
   layStrand(map, line);

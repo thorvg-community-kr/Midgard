@@ -4,6 +4,7 @@
 import type { TownState } from './town-state';
 import { point, type Point } from './geometry';
 import type { WorldMap } from './world-map';
+import { browFoot, browOf } from './brow-shape';
 
 /** The sprays of the branch's full crown. */
 export const boughSprays = 8;
@@ -24,6 +25,9 @@ export function boughGrowth(_town?: TownState): BoughGrowth {
  * shore hold where it rises, with half the tarn's reach of water left before the beach. Derived from the map.
  */
 export function worldTreeFoot(map: WorldMap): Point | null {
+  // Within Ymir's brow the branch rises from the deep cove off the shore at the lower right (`brow-shape.ts`).
+  const brow = browOf(map);
+  if (brow) return browFoot(brow);
   const mere = map.mere();
   if (!mere) return null;
   const toward = mere.along * 0.48 * Math.SQRT1_2;

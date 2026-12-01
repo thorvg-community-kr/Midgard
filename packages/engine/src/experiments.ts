@@ -11,6 +11,7 @@ const defaults: Experiments = {
   rounds: false,
   kindUpgrades: true,
   steps: false,
+  arena: true,
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;

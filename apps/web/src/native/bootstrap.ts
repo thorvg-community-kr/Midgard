@@ -57,7 +57,7 @@ export function createNativeServices(
     // The title's scene: its town is set once and never moves, so a return to the title reuses it instead of
     // copying the world again.
     createPreview: (seed) => {
-      if (titleTown?.seed !== seed) titleTown = { seed, town: newOdinTown(seed) };
+      if (titleTown?.seed !== seed) titleTown = { seed, town: newOdinTown(seed, true) };
       return new GameApp(titleTown.town, gameServices);
     },
     loadPreview(preview, path) {

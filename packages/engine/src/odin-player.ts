@@ -19,9 +19,9 @@ import { recoverAtCampfire } from './campfire';
 export { odinOf } from './odin-identity';
 
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
-export function newOdinTown(seed: number): Town {
+export function newOdinTown(seed: number, title = false): Town {
   const town = new Town(WorldMap.generate(seed, 176, 176, true), 176);
-  shapeShore(town);
+  shapeShore(town, title);
   clearField(town);
   placeOdin(town, town.world.camp());
   // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).

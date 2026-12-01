@@ -1,0 +1,125 @@
+// Ymir's brow (experiment, switch `arena`): the founding shore as a piece of the continent's coast under a range of
+// mountains. The user wrote on 2026-12-01, "In the direction that we are at the bottom and the enemies come from above",
+// then, of a laid-out battlefield and of plugged ways, "too contrived a design... I want a design that is a bit like a
+// real map and seems to have freedom, but is well designed", and "this has to be kept: in Norse mythology it says that,
+// to protect [it] from the giants, they surrounded [it] with a part of the body, as mountains" (Midgard walled with
+// Ymir's brows: Gylfaginning 8, Grímnismál 41), and of the ring first shown: "There is no need to put a mountain range
+// on the sea side", "the terrain seems too round. So refine it well into a shape more like a continent, naturally."
+// So the brow is a main ridge across the top of the screen that runs on beyond the play area to both sides, with a
+// spur coming down on the left into foothills and a short spur on the right diving into the sea; the valley between
+// them is the old bay silted up, open to the sea on its right, where the coast runs with a headland and the World
+// Tree's deep cove at the lower right. The ridge is worn through at a saddle near the top, where the horde comes down
+// out of country beyond that no view shows, and at a higher, rockier notch. Every line is moved by the generator's own
+// noise at three scales and by the world's seed, so no two shores are the same. This file is the shape, in the
+// screen's own measure (`u` tiles across, `v` tiles down the screen from the starting point); `brow-shaping.ts` lays it
+// into the generator's fields.
+import { point, type Point } from './geometry';
+import { fractalNoise } from './world-map';
+
+const S = Math.SQRT1_2;
+export const browRules = {
+  /** The main ridge's crest: how high up the screen it runs over the start, and how it leans across. */
+  top: -22,
+  lean: -0.1,
+  /** The inner foot of each ridge below its crest, and the breadth of its outer slope, in tiles. */
+  foot: 1.2,
+  slope: 4.5,
+  /** The left spur: where it leaves the main ridge (`u`) and how far it runs out to the left as it comes down. */
+  left: { from: -9, out: 0.12, bend: 0.006, dies: 6 },
+  /** The right spur and the coast below it: its line at the top, its slant, the headland and the bay. */
+  right: { from: 8, slant: 0.1, headland: { at: 0, reach: 3.5, half: 4 }, bay: { at: 7, reach: 2, half: 3 } },
+  /** Where the right spur ends in the sea, in `v`. */
+  spurEnd: -12,
+  /** The foot of the play area toward the south, where the land runs on into worn foothills. */
+  bottom: 7,
+  /** The saddle and the notch, along the main ridge (`u`) about these places, and their half breadths. */
+  saddle: { at: -4, half: 2.4 },
+  notch: { at: -15, half: 1.6 },
+  /** The country beyond the saddle, running up the screen and joined to the continent. */
+  country: { far: 44, from: 3, grow: 0.45, most: 16, slant: 0.25 },
+  /** A tarn tucked under the right spur's inner foot (`u`, `v`; half breadths). */
+  tarn: { u: 6, v: -14, a: 3.2, b: 2.3 },
+  /** Where the World Tree rises out of the open sea off the coast at the lower right, and the deep water round it. */
+  tree: { u: 18, v: 8, cove: 5 },
+  /** How softly the play area's sides meet, in tiles. */
+  soft: 1.6,
+  /** How far the generator's noise moves the ground under the lines, in tiles. */
+  warp: 5,
+};
+/** The land laid on a map, with what the seed made of its lines. */
+export interface Brow {
+  camp: Point;
+  seed: number;
+  /** Where the saddle and the notch lie along the main ridge (`u`), for this map. */
+  saddle: number;
+  notch: number;
+}
+const brows = new WeakMap<object, Brow>();
+/** The brow a map has been laid out with, or undefined: the map keeps the shore it was generated with. */
+export const browOf = (map: object | undefined): Brow | undefined => (map ? brows.get(map) : undefined);
+export const setBrow = (map: object, brow: Brow): void => void brows.set(map, brow);
+
+/** A tile point's place in the screen's measure round the starting point. */
+export function browUV(brow: Brow, x: number, y: number): { u: number; v: number } {
+  const dx = x - brow.camp.x, dy = y - brow.camp.y;
+  return { u: (dx - dy) * S, v: (dx + dy) * S };
+}
+/** A tile point from the screen's measure. */
+export function browPoint(brow: Brow, u: number, v: number): Point {
+  return point(brow.camp.x + (u + v) * S, brow.camp.y + (v - u) * S);
+}
+/** The generator's noise along a line, from -1 to 1. */
+const wave = (brow: Brow, salt: number, at: number): number => (fractalNoise((brow.seed + salt) >>> 0, at, 3.7) - 0.5) * 2;
+/** Three scales of it: a large lean, medium lobes and small roughness, in tiles. */
+const rough = (brow: Brow, salt: number, at: number, size: number): number =>
+  size * (wave(brow, salt, at * 0.035) + 0.45 * wave(brow, salt + 7, at * 0.11) + 0.15 * wave(brow, salt + 13, at * 0.35));
+/** The main ridge's crest at `u`, in `v`. */
+export const crestAt = (brow: Brow, u: number): number => browRules.top + browRules.lean * u + rough(brow, 9401, u, 4.2);
+/** The left spur's crest at `v`, in `u`. */
+export const leftAt = (brow: Brow, v: number): number =>
+  browRules.left.from - browRules.left.out * Math.max(0, v - browRules.top) - browRules.left.bend * Math.max(0, v - browRules.top) ** 2 + rough(brow, 9411, v, 3.6);
+/** The right side at `v`: the spur above `spurEnd`, the coast below it, with its headland and bay, in `u`. */
+export function rightAt(brow: Brow, v: number): number {
+  const r = browRules.right, bump = (k: { at: number; reach: number; half: number }) => k.reach * Math.exp(-(((v - k.at) / k.half) ** 2));
+  return r.from + r.slant * (v - browRules.top) + bump(r.headland) - bump(r.bay) + rough(brow, 9421, v, 2.8);
+}
+/** The foot of the play area toward the south at `u`, in `v`. */
+export const bottomAt = (brow: Brow, u: number): number => browRules.bottom - 0.08 * u + rough(brow, 9431, u, 2.6);
+/** How far inside the play area a point lies, in tiles (negative beyond it), and how far inside each side. */
+export function browInside(brow: Brow, x: number, y: number): {
+  inside: number; top: number; left: number; right: number; bottom: number; u: number; v: number; wu: number; wv: number;
+} {
+  // The lines are read through the generator's noise warping the ground under them, at two scales, so the outline
+  // swells into lobes and bights like a coast and a range do, and no edge runs straight.
+  const at = browUV(brow, x, y), r = browRules, w = (salt: number, grain: number) => (fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
+    u = at.u + r.warp * (w(9461, 0.045) + 0.4 * w(9463, 0.14)), v = at.v + r.warp * 0.75 * (w(9471, 0.045) + 0.4 * w(9473, 0.14)),
+    // The rim of play lies at the foot of the ridges' steep inner faces, so no strip of ground lies between them.
+    top = v - crestAt(brow, u) - r.foot * 0.45, left = u - leftAt(brow, v) - r.foot * 0.45,
+    right = rightAt(brow, v) - u + (v < r.spurEnd ? -r.foot * 0.45 : 0), bottom = bottomAt(brow, u) - v,
+    k = r.soft, sum = Math.exp(-top / k) + Math.exp(-left / k) + Math.exp(-right / k) + Math.exp(-bottom / k);
+  return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v };
+}
+/** Where the play area lies (`shoreReachOf`): the rim of play where `inside` is 0, as `shoreReach` measures. */
+export function browReach(brow: Brow, x: number, y: number): number {
+  return 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
+}
+/** The World Tree's foot, in tile coordinates. */
+export const browFoot = (brow: Brow): Point => browPoint(brow, browRules.tree.u, browRules.tree.v);
+/** The saddle and the notch for a map: about their places, moved along the ridge by the seed. */
+export function browGapsOf(camp: Point, seed: number): Brow {
+  const probe = { camp, seed, saddle: 0, notch: 0 };
+  return { ...probe, saddle: browRules.saddle.at + 2.5 * wave(probe, 9441, 1.3), notch: browRules.notch.at + 1.5 * wave(probe, 9451, 2.1) };
+}
+
+/** Maps whose shore keeps its generated shape with every way but the lowest on the screen closed by mountain (the
+ * user's proposal, `bottom-way.ts`). */
+const bottomWays = new WeakSet<object>();
+export const bottomWayOf = (map: object | undefined): boolean => !!map && bottomWays.has(map);
+export const setBottomWay = (map: object): void => void bottomWays.add(map);
+/** Which shore the `arena` experiment lays: Ymir's brow round a silted valley, or the generated shore with its way below. */
+export const shoreDesign = { mode: 'brow' as 'brow' | 'bottom' };
+
+/** The share of the stream's groups that come by the higher, rockier notch in place of the saddle (Settings →
+ * Invasion "Over the notch", kept in the browser, never saved): a second way to watch, never the main one. */
+export const browDials = { notch: 0.1 };
+export const browDefaults = { notch: 0.1 };

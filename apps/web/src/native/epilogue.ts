@@ -142,9 +142,11 @@ function gather(app: GameAppState, ending: Ending, at: number, teleport: boolean
     setShare(town, 0);
     const walkers = town.folk.filter((p) => isTreeBorn(p) && p.health > 0 && p.downedAt < 0);
     walkers.sort((a, b) => distance(a.position, odin.position) - distance(b.position, odin.position));
-    const row = shoreRow(app, walkers.length);
-    ending.places.set(odin.id, row.odin);
-    walkers.forEach((p, i) => ending.places.set(p.id, row.places[i]));
+    const row = shoreRow(app, walkers.length),
+      // A place of the row that fell in the water (a beach that bends) is taken on the nearest ground.
+      ground = (at: Point) => (town.grid.walkable(at) ? at : town.grid.nearestWalkable(at));
+    ending.places.set(odin.id, ground(row.odin));
+    walkers.forEach((p, i) => ending.places.set(p.id, ground(row.places[i])));
   }
   if (!teleport && at - ending.sentAt < endingRules.resend) return;
   ending.sentAt = at;

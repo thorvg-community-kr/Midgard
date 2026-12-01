@@ -15,7 +15,7 @@
 import { Activity, type Person } from './person';
 import { distance, type Point } from './geometry';
 import { landRenewal } from './purified-land';
-import { greenRules, shoreLife } from './shore-life';
+import { greenRules, shoreLifeOf } from './shore-life';
 import { ownHome, refuge } from './own-home';
 import { isSprout } from './sprouts';
 import { odinOf } from './odin-identity';
@@ -44,7 +44,7 @@ export const homeLeashRules = {
 /** How green the ground is at `at`: the shore's meadow and the purified country, between 0 and 1. */
 export function greenAt(town: TownState, at: Point): number {
   const map = town.world;
-  return Math.max(shoreLife(map.camp(), at.x, at.y), landRenewal(map.purifiedLand, at.x, at.y));
+  return Math.max(shoreLifeOf(map, at.x, at.y), landRenewal(map.purifiedLand, at.x, at.y));
 }
 const ring = (centre: Point, at: Point, radius: number): number =>
   Math.max(0, Math.min(1, (radius - distance(centre, at)) * homeLeashRules.fade));

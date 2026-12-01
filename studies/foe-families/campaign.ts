@@ -16,7 +16,7 @@ import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
 import { point, type Point } from '../../packages/engine/src/geometry';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { playArea } from '../../packages/engine/src/play-area';
-import { roundOutlook } from '../../packages/engine/src/raid-rounds';
+import { beginDay, roundOutlook } from '../../packages/engine/src/raid-rounds';
 import { isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { isFighterType } from '../../packages/engine/src/unit-types';
 import { placeUnit } from '../../packages/engine/src/night-roles';
@@ -69,7 +69,8 @@ for (const kv of (flag('raids') ?? '').split(',').filter(Boolean)) (siegeRaids a
 interface Day { n: number; at: number; size: number; took: number; lost: number; odinLow: number }
 function playSeed(seed: number) {
   const off = Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false]));
-  setExperiments(args.includes('--user') ? { ...off, steps: true, odinSkills: true, merge: true, randomBirth: true } : { ...off, steps: true });
+  // `--arena` plays on Ymir's brow (`brow-shaping.ts`).
+  setExperiments({ ...(args.includes('--user') ? { ...off, steps: true, odinSkills: true, merge: true, randomBirth: true } : { ...off, steps: true }), arena: args.includes('--arena') });
   const town: Town = loadFrom ? loadSaved(readFileSync(loadFrom, 'utf8')) : newOdinTown(seed),
     app = commands(town),
     odin = odinOf(town)!,
@@ -118,6 +119,8 @@ function playSeed(seed: number) {
     app.dispatchWork();
     play.step(dt);
     const o = roundOutlook(town), now = town.time - begun;
+    // The day waits on the player at dawn (`beginDay`): the scripted player begins it as `studies/rounds/measure.ts` does.
+    if (o?.phase === 'dawn' && o.since >= (o.round === 0 ? 30 : 20)) beginDay(town);
     // The player sees a mark under Odin (a boss's slam, Surtr's line) and walks him out of it, as `studies/boss` does.
     // Each boss: when it came, its health, how long it lived, its slams and (Surtr's) lines of marks.
     const boss = bossAfield(town);

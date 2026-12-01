@@ -1,0 +1,239 @@
+// Lays Ymir's brow (`brow-shape.ts`, the `arena` experiment) into a generated map round its starting point, in the
+// generator's own fields (land, elevation, moisture, ridge, heat, beach) with the generator's own noise, and then reads
+// the tiles again the way the generator does (`terrainAt`, `wildTrees`): so the range is drawn as the map's mountains
+// are, the silted bay's meadow, woods and outcrops come out of the same rules as everywhere else, and every edge fades
+// into the land round it. Beyond the saddle the bay's far water and the river Élivágar's lower course are land joined to
+// the continent (the user: "how about joining the river part above into the continent?"), so the horde walks down out
+// of country no view shows; the river now ends in a moor tarn short of it. Nothing new is saved: the fields, tiles and
+// the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
+import { f32 } from './numeric';
+import {
+  browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, rightAt, setBrow, type Brow,
+} from './brow-shape';
+import { Layer, Terrain, DungeonKind } from './world-types';
+import { fractalNoise, wildTrees, type WorldMap } from './world-map';
+import { point, type Point } from './geometry';
+
+const clamp01 = (k: number): number => Math.max(0, Math.min(1, k));
+const smooth = (k: number): number => { const t = clamp01(k); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+interface Fields { land: number; elevation: number; moisture: number; ridge: number; heat: number; beach: number }
+/** A ridge's height across it: `d` tiles beyond its crest (negative toward the valley), steep inside, long outside. */
+const across = (d: number, foot: number, slope: number): number =>
+  d < -foot ? 0 : d < 0 ? smooth((d + foot) / foot) : 1 - smooth(d / slope);
+/** Where along the ridge a gap lies: 1 in it, falling away over two tiles. */
+const gap = (u: number, at: number, half: number): number => 1 - smooth((Math.abs(u - at) - half) / 2);
+interface Extra {
+  /** Where the river now ends, in a moor tarn; null where it does not reach the box. */
+  riverEnd: Point | null;
+}
+/** The country beyond the saddle: how much a point lies in it, and how far up from the saddle. */
+function countryAt(brow: Brow, u: number, v: number): { country: number; core: number; up: number } {
+  const r = browRules.country, base = crestAt(brow, brow.saddle), up = base - v;
+  if (up < -1 || up > r.far + 3) return { country: 0, core: 0, up };
+  const lateral = Math.abs(u - brow.saddle + r.slant * Math.max(0, up)), breadth = Math.min(r.most, r.from + Math.max(0, up) * r.grow),
+    country = (1 - smooth((lateral - breadth) / 3)) * (1 - smooth((up - r.far) / 3));
+  return { country, core: country * (1 - smooth((lateral - breadth * 0.55) / 2.5)), up };
+}
+/**
+ * The fields at a point, from what the generator laid there (`was`). Returns how much was changed (0 for nothing), so
+ * the tiles there are read again.
+ */
+function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { fields: Fields; touched: number } {
+  // The lines are read in the ground as the noise has moved it (`wu`, `wv`); the tarn and the tree stay where they are.
+  const r = browRules, seed = brow.seed, place = browInside(brow, x, y), u = place.wu, v = place.wv,
+    n = (salt: number, grain: number) => fractalNoise((seed + salt) >>> 0, x * grain, y * grain);
+  let { land, elevation, moisture, ridge, heat, beach } = was, touched = 0;
+  const seaward = v > r.spurEnd - 2;
+  // The main ridge across the top, running on beyond the play area to both sides and fading into the generated land.
+  // Toward the sea it ends: no range stands on the sea side, it dives into the water past the right spur.
+  const crest = crestAt(brow, u), runs = (1 - smooth((-u - 34) / 8)) * (1 - smooth((u - rightAt(brow, crest) - 1) / 3)),
+    mainBreadth = r.slope + 2.5 * (n(9501, 0.05) * 2 - 1),
+    main = across(crest - v, r.foot, mainBreadth) * runs,
+    mainHeight = 0.07 + 0.2 * (0.4 + 0.6 * n(9502, 0.06)) * (1 - 0.35 * smooth((Math.abs(u) - 18) / 12));
+  // The left spur, coming down into foothills; the right spur, short, diving into the sea at `spurEnd`.
+  const leftLine = leftAt(brow, v), leftDies = 1 - smooth((v - r.left.dies) / 8),
+    leftSpur = v > crest - 2 ? across(leftLine - u, r.foot, r.slope - 1) * leftDies : 0,
+    leftHeight = 0.05 + 0.16 * n(9503, 0.07) * leftDies,
+    rightLine = rightAt(brow, v), rightDies = 1 - smooth((v - r.spurEnd + 3) / 4),
+    rightSpur = v > crest - 2 ? across(u - rightLine, r.foot, r.slope - 1.5) * rightDies : 0,
+    rightHeight = 0.05 + 0.14 * n(9504, 0.07) * rightDies;
+  const saddle = gap(u, brow.saddle, r.saddle.half) * main, notch = gap(u, brow.notch, r.notch.half) * main;
+  const { country, core, up } = countryAt(brow, u, v);
+  // The sea on the right below the spur's end: the coast where the right side runs, the headland and bay its own.
+  const sea = seaward ? smooth((u - rightLine - 0.4) / 1.2) : 0, shore = seaward ? smooth((u - rightLine + 1.6) / 1) * (1 - sea) : 0;
+  // Land: the valley and the slopes over the old bay, the country beyond the saddle; never where the sea comes in.
+  const fill = Math.max(smooth((place.inside + 3) / 2), main, leftSpur, rightSpur, country) * (1 - sea);
+  if (fill > 0) {
+    land = mix(land, Math.max(land, 0.2 + 0.14 * n(9201, 0.09)), fill);
+    const cold = clamp01((up - 6) / 30) * country;
+    heat = mix(heat, Math.min(0.6, Math.max(heat, 0.42 - 0.13 * cold + 0.05 * n(9202, 0.05))), fill);
+    touched = Math.max(touched, fill);
+  }
+  if (core > 0) {
+    // Open ground down the middle of the country, older ridges and woods standing at its sides.
+    const away = smooth((up - 1.5) / 2);
+    ridge = mix(ridge, Math.min(ridge, -0.22), core * away);
+    elevation = mix(elevation, Math.min(elevation, 0.48 + 0.1 * n(9208, 0.2)), core * away);
+    moisture = mix(moisture, Math.min(moisture, 0.5 + 0.08 * n(9211, 0.12)), core);
+  }
+  // The valley floor: no ridge, low ground; stone at the foot of the ridges; meadow, a copse here and there, woods in
+  // patches on the slopes under them.
+  const floor = smooth((place.inside + 0.6) / 0.6);
+  if (floor > 0) {
+    ridge = mix(ridge, Math.min(ridge, -0.25), floor);
+    const under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
+      scree = 1 - smooth((under - 0.6) / 2.4), slope = 1 - smooth((under - 1.5) / 4),
+      stand = smooth((n(9209, 0.16) - 0.48) / 0.1), meadow = Math.min(moisture, 0.47 + 0.09 * n(9207, 0.11));
+    elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
+    moisture = mix(moisture, clamp01(meadow + 0.12 * slope * stand), floor);
+    touched = Math.max(touched, floor);
+  }
+  // Toward the south the land runs on into worn foothills: nothing tall stands in front of the settlement.
+  const worn = (1 - smooth((-place.bottom - 4) / 2)) * smooth((-place.bottom + 1) / 1.5) * (1 - sea);
+  if (worn > 0) {
+    ridge = mix(ridge, Math.min(ridge, -0.08), worn);
+    touched = Math.max(touched, worn);
+  }
+  // The range itself, worn through at the saddle and the notch.
+  const highest = Math.max(main * mainHeight, leftSpur * leftHeight, rightSpur * rightHeight);
+  if (highest > 0) {
+    const profile = Math.max(main, leftSpur, rightSpur);
+    let target = Math.max(ridge, -0.15 + 0.15 * profile + highest);
+    target = mix(target, Math.min(target, -0.3), saddle);
+    target = mix(target, Math.min(target, -0.04), notch);
+    ridge = mix(ridge, target, profile);
+    elevation = mix(elevation, Math.max(elevation, 0.5 + 0.3 * profile), profile * (1 - saddle));
+    elevation = mix(elevation, 0.78, notch);
+    land = Math.max(land, 0.2 * profile * (1 - sea));
+    touched = Math.max(touched, profile);
+  }
+  // The open shore toward the sea: a beach where the sea closes the play area.
+  if (shore > 0) {
+    land = mix(land, Math.min(land, 0.04), shore);
+    ridge = mix(ridge, -0.3, shore);
+    beach = Math.max(beach, 0.6 * shore);
+    touched = Math.max(touched, shore);
+  }
+  // A tarn under the right spur's inner foot, its shores wooded.
+  const t = r.tarn, reach = Math.hypot((place.u - t.u) / t.a, (place.v - t.v) / t.b) * (0.9 + 0.2 * n(9206, 0.2)), water = 1 - smooth((reach - 0.9) / 0.2);
+  if (water > 0) {
+    elevation = mix(elevation, 0.12, water);
+    land = Math.max(land, 0.3 * water);
+    ridge = mix(ridge, -0.5, water);
+    touched = Math.max(touched, water);
+  }
+  moisture = Math.max(moisture, mix(moisture, 0.62, 1 - smooth((reach - 1.1) / 0.5)));
+  // Where the river now ends: a small moor tarn it sinks into.
+  if (extra.riverEnd) {
+    const sink = Math.hypot(x - extra.riverEnd.x, y - extra.riverEnd.y), pool = 1 - smooth((sink - 1.8) / 0.8);
+    if (pool > 0) {
+      land = Math.max(land, 0.3 * pool);
+      elevation = mix(elevation, 0.12, pool);
+      ridge = mix(ridge, -0.4, pool);
+      touched = Math.max(touched, pool);
+    }
+  }
+  // The sea, and the World Tree's deep cove at the lower right.
+  const tree = Math.hypot(place.u - r.tree.u, place.v - r.tree.v);
+  if (sea > 0 || tree < r.tree.cove + 2) {
+    const deep = tree < r.tree.cove ? -0.45 + 0.15 * (tree / r.tree.cove) : -0.3 + 0.6 * clamp01((tree - r.tree.cove) / 2);
+    land = Math.min(land, mix(land, -0.3, sea), deep);
+    touched = Math.max(touched, Math.max(sea, tree < r.tree.cove + 2 ? 1 : 0));
+  }
+  return { fields: { land, elevation, moisture, ridge, heat, beach }, touched };
+}
+const order = [Layer.Land, Layer.Elevation, Layer.Moisture, Layer.Ridge, Layer.Heat, Layer.Beach] as const;
+/** The box of tiles it may change. */
+function box(map: WorldMap, brow: Brow): { left: number; top: number; right: number; bottom: number } {
+  const r = browRules, far = r.top - r.country.far - 8,
+    corners = [browPoint(brow, -44, far), browPoint(brow, 44, far), browPoint(brow, -44, 16), browPoint(brow, 44, 16)];
+  return {
+    left: Math.max(0, Math.floor(Math.min(...corners.map((c) => c.x)))), right: Math.min(map.width() - 1, Math.ceil(Math.max(...corners.map((c) => c.x)))),
+    top: Math.max(0, Math.floor(Math.min(...corners.map((c) => c.y)))), bottom: Math.min(map.height() - 1, Math.ceil(Math.max(...corners.map((c) => c.y)))),
+  };
+}
+/** True when the map was laid out already: the deepest of the tree's water holds exactly the value laying it gives. */
+function laidAlready(map: WorldMap, brow: Brow): boolean {
+  const stride = map.width() * 2 + 1, foot = browFoot(brow), i = Math.round(foot.x * 2), j = Math.round(foot.y * 2),
+    { u, v } = browUV(brow, i / 2, j / 2), tree = Math.hypot(u - browRules.tree.u, v - browRules.tree.v);
+  return map.layers[Layer.Land][j * stride + i] === f32(-0.45 + 0.15 * (tree / browRules.tree.cove));
+}
+/** The saddle and the notch for this map. */
+export const browGaps = (map: WorldMap): Brow => browGapsOf(map.camp(), map.seed());
+/** True where the river's course may not run: over the valley, the range over it and the country beyond the saddle. */
+function riverless(brow: Brow, p: Point): boolean {
+  const { wu: u, wv: v } = browInside(brow, p.x, p.y);
+  if (Math.abs(u) < 40 && v > crestAt(brow, u) - 10 && v < 14) return true;
+  return countryAt(brow, u, v).country > 0.05 || countryAt(brow, u + 6, v).country > 0.05 || countryAt(brow, u - 6, v).country > 0.05;
+}
+/**
+ * The river's lower course where it crosses the country beyond the range is gone: the path is cut where it first comes
+ * there, the longer course kept, and the river ends in a moor tarn. Cutting again finds nothing to cut.
+ */
+function cutRiver(map: WorldMap, brow: Brow): void {
+  const river = map.river(), near = (p: Point) => riverless(brow, p), first = river.path.findIndex(near);
+  if (first < 0) return;
+  const last = river.path.length - 1 - [...river.path].reverse().findIndex(near);
+  if (first >= river.path.length - 1 - last) { river.path.length = first; river.width.length = first; }
+  else { river.path.splice(0, last + 1); river.width.splice(0, last + 1); }
+}
+/** Where the river ends now: the end of its course nearest the range, or null. */
+function riverEnd(map: WorldMap, brow: Brow): Point | null {
+  const river = map.river();
+  if (!river.path.length) return null;
+  const a = river.path[0], b = river.path[river.path.length - 1], gapTo = (p: Point) => {
+    const { u, v } = browUV(brow, p.x, p.y);
+    return Math.hypot(u - brow.saddle, v - crestAt(brow, brow.saddle));
+  };
+  const end = gapTo(a) < gapTo(b) ? a : b;
+  return gapTo(end) < 60 ? end : null;
+}
+/**
+ * The giants' halls (a round hall under a wide roof) that the reshaped land brings into or over the valley stand back:
+ * one on the range, its slopes or in the country beyond the saddle is retired as the hostile places are (`retired`,
+ * transient): not drawn, never found. The Rime giant boss keeps its look, which is the hall's kind, not the hall.
+ */
+function retireHalls(map: WorldMap, brow: Brow): void {
+  for (const site of map.dungeons()) {
+    if (site.kind !== DungeonKind.GiantHall) continue;
+    const middle = point(site.origin.x + 1, site.origin.y + 1), { wu: u, wv: v } = browInside(brow, middle.x, middle.y);
+    if (browInside(brow, middle.x, middle.y).inside > -14 || (Math.abs(u) < 40 && v > crestAt(brow, u) - 14 && v < 16) || countryAt(brow, u, v).country > 0)
+      site.retired = true;
+  }
+}
+/** Lays the brow round the map's starting point and marks the map for everyone who reads its shape. */
+export function layBrow(map: WorldMap): void {
+  const brow = browGaps(map);
+  setBrow(map, brow);
+  retireHalls(map, brow);
+  if (laidAlready(map, brow)) return;
+  cutRiver(map, brow);
+  const extra: Extra = { riverEnd: riverEnd(map, brow) };
+  const { left, top, right, bottom } = box(map, brow), stride = map.width() * 2 + 1,
+    touched = new Float32Array(map.width() * map.height());
+  for (let j = top * 2; j <= bottom * 2 + 2 && j <= map.height() * 2; ++j)
+    for (let i = left * 2; i <= right * 2 + 2 && i < stride; ++i) {
+      const k = j * stride + i, was = {
+        land: map.layers[Layer.Land][k], elevation: map.layers[Layer.Elevation][k], moisture: map.layers[Layer.Moisture][k],
+        ridge: map.layers[Layer.Ridge][k], heat: map.layers[Layer.Heat][k], beach: map.layers[Layer.Beach][k],
+      };
+      const laid = shape(brow, extra, i / 2, j / 2, was);
+      if (!laid.touched) continue;
+      const values = [laid.fields.land, laid.fields.elevation, laid.fields.moisture, laid.fields.ridge, laid.fields.heat, laid.fields.beach];
+      order.forEach((layer, n) => void (map.layers[layer][k] = values[n]));
+      const x = Math.min(map.width() - 1, Math.floor(i / 2)), y = Math.min(map.height() - 1, Math.floor(j / 2));
+      touched[y * map.width() + x] = Math.max(touched[y * map.width() + x], laid.touched);
+    }
+  // The tiles read again as the generator reads them; the old anchorage rock, now under the valley's meadow, is ground.
+  const giant = map.giant();
+  for (let y = top; y <= bottom; ++y)
+    for (let x = left; x <= right; ++x) {
+      if (!touched[y * map.width() + x]) continue;
+      const tile = map.at(x, y), middle = point(x + 0.5, y + 0.5);
+      tile.terrain = giant?.covers(middle) && map.value(Layer.Land, middle) > 0.1 && map.value(Layer.Ridge, middle) < 0
+        ? Terrain.Grass : map.terrainAt(middle);
+      tile.trees = tile.wild = wildTrees(map, x, y);
+      tile.quarried = false;
+    }
+}

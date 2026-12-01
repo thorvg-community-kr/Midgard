@@ -38,11 +38,11 @@ const press = (town: Town, cell: number) => {
   performAct(town, act);
   advance(town, 0.2);
 };
-afterEach(() => setExperiments({ merge: false, randomBirth: false, mashing: false }));
+afterEach(() => setExperiments({ arena: false, merge: false, randomBirth: false, mashing: false }));
 
 describe('merging fours', () => {
   it('makes four workers standing together one of the next tier, freeing three places', () => {
-    setExperiments({ merge: true, randomBirth: false, mashing: false });
+    setExperiments({ arena: false, merge: true, randomBirth: false, mashing: false });
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       at = town.grid.nearestWalkable(point(odin.position.x + 3, odin.position.y));
@@ -57,14 +57,14 @@ describe('merging fours', () => {
     expect(carryLimit(kids[0])).toBeGreaterThan(0);
   });
   it('merges nothing of different kinds, and nothing with the switch off', () => {
-    setExperiments({ merge: true, randomBirth: false, mashing: false });
+    setExperiments({ arena: false, merge: true, randomBirth: false, mashing: false });
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       at = town.grid.nearestWalkable(point(odin.position.x + 3, odin.position.y));
     for (const type of ['worker', 'worker', 'worker', 'warrior'] as const) makeSprout(town, TreeSpecies.GreenFir, at, type);
     advance(town, 1.5);
     expect(sproutCount(town)).toBe(4);
-    setExperiments({ merge: false, randomBirth: false, mashing: false });
+    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: false });
     makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
     makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
     makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
@@ -72,7 +72,7 @@ describe('merging fours', () => {
     expect(sproutCount(town)).toBe(7);
   });
   it('loads an older tree child as the first tier and keeps a merged one', () => {
-    setExperiments({ merge: true, randomBirth: false, mashing: false });
+    setExperiments({ arena: false, merge: true, randomBirth: false, mashing: false });
     const town = newOdinTown(5),
       odin = odinOf(town)!,
       p = makeSprout(town, TreeSpecies.GreenFir, odin.position, 'warrior');
@@ -80,14 +80,14 @@ describe('merging fours', () => {
     p.level = 3;
     refreshPerks(town);
     expect(sproutTier(p)).toBe(3);
-    setExperiments({ merge: false, randomBirth: false, mashing: false });
+    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: false });
     expect(sproutTier(p)).toBe(1);
   });
 });
 
 describe('random births', () => {
   it('gives workers while they are fewer than a third, then the kinds Odin has opened', () => {
-    setExperiments({ merge: false, randomBirth: true, mashing: false });
+    setExperiments({ arena: false, merge: false, randomBirth: true, mashing: false });
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(bornType(town)).toBe('worker');
@@ -107,7 +107,7 @@ describe('random births', () => {
 
 describe('mashing', () => {
   it('gives a tree life by the earlier hold, and by himself, with mashing on', () => {
-    setExperiments({ merge: false, randomBirth: false, mashing: true });
+    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),
       cell = byTree(town);
     performAct(town, actOn(town, 'tree', cell)!);
@@ -121,7 +121,7 @@ describe('mashing', () => {
     expect(sproutCount(town)).toBe(2);
   });
   it('fells a tree at the sixth stroke, and Odin left be fells nothing', () => {
-    setExperiments({ merge: false, randomBirth: false, mashing: true });
+    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),
       cell = byTree(town),
       trees = town.world.tiles[cell].trees;
@@ -137,7 +137,7 @@ describe('mashing', () => {
     expect(town.world.tiles[cell].trees).toBe(trees - 1);
   });
   it('counts no more than about eight presses a second', () => {
-    setExperiments({ merge: false, randomBirth: false, mashing: true });
+    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),
       cell = byTree(town);
     odinOf(town)!.purse = 1e6;

@@ -1,4 +1,6 @@
 // Translated from src/game/scene_application.cpp in the pinned native reference.
+import { changeNotch, notchSteps, resetBrowSettings } from './brow-settings';
+import { browDials } from '../../../../packages/engine/src/brow-shape';
 import { heldWords, roundsRoom, tallyRoom } from './run-tally';
 import { bestRun } from './best-run';
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
@@ -1170,6 +1172,7 @@ export class SceneApplication implements Application {
     button(this.overlay, `settings/${this.difficultyPage === 'Odin' ? 'odin' : 'invasion'}/reset`, row, 'Reset to the defaults', () => {
       resetInvasion();
       resetOdin();
+      resetBrowSettings();
       this.message = '';
     });
   }
@@ -1260,6 +1263,11 @@ export class SceneApplication implements Application {
           `+${Math.round(dials.roundGrowth * 100)}% each day`, (roundGrowth) => changed({ roundGrowth })),
         stepper('round-harden', 'Days harden by', invasionSteps.roundHarden, dials.roundHarden,
           `+${Math.round(dials.roundHarden * 100)}% each day`, (roundHarden) => changed({ roundHarden })),
+      ] : []),
+      // Ymir's brow (`brow-shape.ts`): how many of the groups come by the higher notch in place of the saddle.
+      ...(experimentOn('arena') ? [
+        stepper('notch', 'Over the notch', notchSteps, browDials.notch as (typeof notchSteps)[number],
+          `${Math.round(browDials.notch * 100)}% of the groups`, (share) => changeNotch(share)),
       ] : []),
       // The campaign in steps (`campaign-steps.ts`): how much harder each step is than the one before.
       ...(experimentOn('steps') ? [

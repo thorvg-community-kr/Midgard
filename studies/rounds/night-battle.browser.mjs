@@ -64,21 +64,7 @@ try {
   }
   await frames(30);
   if (!touch) await page.mouse.move(viewport.width - 60, viewport.height - 40);
-  // The view is set over the fight (between Odin and the middle of what is left), then the picture is taken.
-  const shot = async (name) => {
-    await page.evaluate(async () => {
-      const g = goldfantasy.app.gameSession.game, t = g.town, geo = await import('/packages/engine/src/geometry.ts');
-      const left = t.beasts.filter((m) => m.raider && m.health > 0);
-      if (!left.length) return;
-      const odin = window.N.odin, x = left.reduce((a, m) => a + m.position.x, 0) / left.length, y = left.reduce((a, m) => a + m.position.y, 0) / left.length;
-      const at = geo.project(x, y);
-      console.log('left at', x.toFixed(1), y.toFixed(1), 'odin', odin.position.x.toFixed(1), odin.position.y.toFixed(1));
-      g.camera.x = at.x;
-      g.camera.y = at.y;
-    });
-    await frames(3);
-    await page.screenshot({ path: resolve(out, `${tag}-${name}.png`) });
-  };
+  const shot = async (name) => { await frames(8); await page.screenshot({ path: resolve(out, `${tag}-${name}.png`) }); };
   const state = await page.evaluate(async () => {
     const g = goldfantasy.app.gameSession.game, t = g.town;
     const sprouts = await import('/packages/engine/src/sprouts.ts'), geo = await import('/packages/engine/src/geometry.ts');
@@ -96,22 +82,15 @@ try {
     rounds.beginDay(t);
     // The day's hundred seconds, then four into the night.
     for (let i = 0; i < 1040; ++i) { t.advance(0.1); g.dispatchWork(); }
-    // The level cards the day brought are taken, so the picture shows the field.
-    const perks = await import('/packages/engine/src/odin-perks.ts');
-    for (let i = 0; i < 200 && perks.pendingPerks(t); ++i) perks.takeOffered(t, 0);
     const o = rounds.roundOutlook(t);
     return { phase: o.phase, left: o.left, round: o.round, groups: t.raidCount, felled: t.chronicle.monstersSlain, begun: rounds.roundOutlook(t).since };
   });
   console.log(tag, 'after dusk', JSON.stringify(state));
   await frames(30);
   await shot('night-battle');
-  await page.evaluate(async () => {
-    const g = goldfantasy.app.gameSession.game, perks = await import('/packages/engine/src/odin-perks.ts');
-    for (let i = 0; i < 25; ++i) { g.town.advance(0.1); g.dispatchWork(); }
-    for (let i = 0; i < 200 && perks.pendingPerks(g.town); ++i) perks.takeOffered(g.town, 0);
-  });
+  await page.evaluate(() => { const g = goldfantasy.app.gameSession.game; for (let i = 0; i < 60; ++i) { g.town.advance(0.1); g.dispatchWork(); } });
   const later = await page.evaluate(() => { const o = window.N.rounds.roundOutlook(goldfantasy.app.gameSession.game.town); return { phase: o.phase, left: o.left }; });
-  console.log(tag, 'two and a half seconds on', JSON.stringify(later));
+  console.log(tag, 'six seconds on', JSON.stringify(later));
   await frames(20);
   await shot('night-battle-2');
   console.log(tag, 'done', JSON.stringify(errors.slice(0, 5)));

@@ -11,6 +11,9 @@ import { Terrain } from '../../engine/src/world-types';
 import type { WorldMap } from '../../engine/src/world-map';
 import { f32, hash01 } from '../../engine/src/numeric';
 import { boughSprays, worldTreeFoot, type BoughGrowth } from '../../engine/src/world-tree-bough';
+import { browOf } from '../../engine/src/brow-shape';
+/** How much larger the branch is drawn where it rises beyond Ymir's brow. */
+export const browTreeGrand = 1.35, browTreeNarrow = 0.5;
 import { SceneNode, ShapeNode, type PaintNode } from './paint';
 import { bakedShapes, stirBough, type BoughLeaf } from './world-tree-bough';
 import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, type SpineSample } from './branch-shape';
@@ -62,8 +65,9 @@ const footRoom = { rx: 240, ry: 84 };
  * The branch's layout for a lift: 1 is its full climb; less draws the stretch over the bay flatter (only the first
  * 600 px above the water are pressed down), for a shore whose far side lies close, so it never lies over that land.
  */
-function layoutFor(lift: number) {
-  const P = (x: number, y: number) => point(x, y >= 0 ? y : y > -600 ? y * lift : y + 600 * (1 - lift));
+function layoutFor(lift: number, narrow = 1) {
+  // Narrowed, the arc runs out less far over the water before it climbs: it surges up nearer its foot.
+  const P = (x: number, y: number) => point(x > 0 ? x * narrow : x, y >= 0 ? y : y > -600 ? y * lift : y + 600 * (1 - lift));
   const main: Limb = {
       chain: [
         P(-110, 110), P(-30, -60), P(120, -190), P(330, -230),
@@ -121,15 +125,21 @@ export interface BranchPlan {
    * bit 16 hangs the first leaf nearer the rising wood.
    */
   raised: number;
+  /** How much larger than its kit the whole branch is drawn about its foot: 1, or more where it stands alone in the
+   * open sea beyond Ymir's brow (the user, 2026-12-01: "make it more magnificent"). */
+  grand?: number;
+  /** How far the arc runs out to the right before it climbs, a share of the kit's: less beside Ymir's brow, so its
+   * climb stands in view of the shore it rises off. */
+  narrow?: number;
 }
 type Layout = ReturnType<typeof layoutFor> & { about: { limb: Limb; samples: SpineSample[] }[] };
 const layouts = new Map<string, Layout>();
 /** The layout for a plan, with every limb's samples about (0, 0) for telling what lies behind or under it. */
 function layout(plan: BranchPlan): Layout {
-  const key = `${plan.lift}:${plan.raised}`;
+  const key = `${plan.lift}:${plan.raised}:${plan.narrow ?? 1}`;
   let found = layouts.get(key);
   if (!found) {
-    const made = layoutFor(plan.lift),
+    const made = layoutFor(plan.lift, plan.narrow ?? 1),
       sprays = made.sprays.map((spray, i) =>
         // A flipped spray hangs where it stood or stands where it hung.
         plan.raised & (1 << i)
@@ -324,7 +334,7 @@ function leafAt(into: SceneNode, part: LeafPart, at: Point, mirror: boolean, tur
  * many the player has seen) open from `seconds` on.
  */
 export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGrowth, shown = -1, seconds = 0, plan = fullPlan): WorldTree {
-  const body = new SceneNode(),
+  const body = grown(new SceneNode(), base, plan),
     veil = new SceneNode(),
     upper = new SceneNode(),
     leaves: BoughLeaf[] = [],
@@ -367,8 +377,9 @@ export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGro
  * The branch's flat silhouette in one tone, as the veil is cut, for its shadow on the water (`branchMatrix` lays it
  * down along the light).
  */
-export function paintBranchSilhouette(into: SceneNode, base: Point, growth: BoughGrowth, plan: BranchPlan, tone: readonly number[]): void {
-  const shape = layout(plan),
+export function paintBranchSilhouette(outer: SceneNode, base: Point, growth: BoughGrowth, plan: BranchPlan, tone: readonly number[]): void {
+  const into = grown(new SceneNode(), base, plan),
+    shape = layout(plan),
     at = (p: Point) => P(base.x + p.x, base.y + p.y);
   limbs(into, base, shape, tone);
   for (const { slot } of wornSprays(growth)) {
@@ -376,14 +387,22 @@ export function paintBranchSilhouette(into: SceneNode, base: Point, growth: Boug
     leafAt(into, 'spray-gold', at(socket.at), !!socket.mirror, socket.turn, tone);
   }
   if (growth.leaf) leafAt(into, 'first-leaf', at(shape.pendantAt), false, 0.2, tone);
+  outer.add(into);
 }
+/** A node drawn `plan.grand` times its size about the branch's foot. */
+function grown(node: SceneNode, base: Point, plan: BranchPlan): SceneNode {
+  const g = plan.grand ?? 1;
+  return g === 1 ? node : node.transform([g, 0, base.x * (1 - g), 0, g, base.y * (1 - g), 0, 0, 1]);
+}
+/** A screen point about the foot, in the branch's own measure. */
+const about = (base: Point, p: Point, plan: BranchPlan): Point => P((p.x - base.x) / (plan.grand ?? 1), (p.y - base.y) / (plan.grand ?? 1));
 /**
  * Whether a figure whose foot is drawn at `at` stands behind the branch: farther off than where it rises from the
  * water, with its body within the outline of a limb.
  */
 export function behindWorldTree(base: Point, at: Point, plan = fullPlan): boolean {
   if (at.y >= base.y) return false;
-  const body = [P(at.x - base.x, at.y - base.y - 8), P(at.x - base.x, at.y - base.y - 36)];
+  const body = [about(base, P(at.x, at.y - 8), plan), about(base, P(at.x, at.y - 36), plan)];
   return layout(plan).about.some(({ limb, samples }) => body.some((p) => inLimb(samples, limb.width, p, veilRules.margin)));
 }
 /**
@@ -403,10 +422,10 @@ export function stirWorldTree(
   const halfWide = width / 2 / view.zoom,
     halfHigh = height / 2 / view.zoom,
     seen =
-      view.x + halfWide > tree.base.x - reach.left &&
-      view.x - halfWide < tree.base.x + reach.right &&
-      view.y + halfHigh > tree.base.y - worldTreeHeight &&
-      view.y - halfHigh < tree.base.y + reach.below;
+      view.x + halfWide > tree.base.x - reach.left * (tree.plan.grand ?? 1) &&
+      view.x - halfWide < tree.base.x + reach.right * (tree.plan.grand ?? 1) &&
+      view.y + halfHigh > tree.base.y - worldTreeHeight * (tree.plan.grand ?? 1) &&
+      view.y - halfHigh < tree.base.y + reach.below * (tree.plan.grand ?? 1);
   if ((tree.body.alpha !== 0) !== seen) tree.body.opacity(seen ? 255 : 0);
   tree.seen = seen;
   if (seen) {
@@ -470,7 +489,7 @@ function woodCovers(shape: Layout, q: Point, margin: number): boolean {
  */
 export function branchCovers(base: Point, p: Point, margin = 0, plan = fullPlan): boolean {
   const shape = layout(plan),
-    q = P(p.x - base.x, p.y - base.y);
+    q = about(base, p, plan);
   return woodCovers(shape, q, margin) || shape.sprays.some((spray) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, margin)));
 }
 /**
@@ -480,33 +499,36 @@ export function branchCovers(base: Point, p: Point, margin = 0, plan = fullPlan)
 export function branchPlan(map: WorldMap): BranchPlan {
   const foot = worldTreeFoot(map);
   if (!foot) return fullPlan;
-  const base = project(foot.x, foot.y),
-    land = shoreAround(map, foot).map((t) => {
+  // Beyond Ymir's brow it rises alone in the open sea, drawn larger (`grand`); its land is measured at that size.
+  const grand = browOf(map) ? browTreeGrand : 1,
+    base = project(foot.x, foot.y),
+    land = shoreAround(map, foot, 24 * grand).map((t) => {
       const at = project(t.x + 0.5, t.y + 0.5);
-      return P(at.x - base.x, at.y - base.y);
+      return P((at.x - base.x) / grand, (at.y - base.y) / grand);
     });
   const lifts = [1, 0.85, 0.7, 0.58, 0.46, 0.36, 0.26, 0.16, 0.08],
-    lift = lifts.find((l) => !land.some((q) => woodCovers(layout({ lift: l, raised: 0 }), q, 0))) ?? lifts[lifts.length - 1],
-    shape = layout({ lift, raised: 0 });
+    narrow = grand === 1 ? undefined : browTreeNarrow,
+    lift = lifts.find((l) => !land.some((q) => woodCovers(layout({ lift: l, raised: 0, narrow }), q, 0))) ?? lifts[lifts.length - 1],
+    shape = layout({ lift, raised: 0, narrow });
   let raised = 0;
   shape.sprays.forEach((spray, i) => {
     if (land.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0)))) raised |= 1 << i;
   });
   if (land.some((q) => inBox(q, leafBox(shape.pendantAt, false, 0.2, 0)))) raised |= 1 << 16;
-  return { lift, raised };
+  return grand === 1 ? { lift, raised } : { lift, raised, grand, narrow };
 }
 /**
  * The tiles of the founding shore round `foot` that the branch must keep off: land within 24 tiles that belongs to
  * a stretch of land of a dozen tiles or more (a lone sea stack or the old anchorage's rock may lie under it).
  */
-export function shoreAround(map: WorldMap, foot: Point): Point[] {
+export function shoreAround(map: WorldMap, foot: Point, within = 24): Point[] {
   const w = map.width(),
     h = map.height(),
     land = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && map.at(x, y).terrain !== Terrain.Sea && map.at(x, y).terrain !== Terrain.Mountain,
     seen = new Uint8Array(w * h),
     out: Point[] = [];
-  for (let y = Math.floor(foot.y - 24); y <= foot.y + 24; ++y)
-    for (let x = Math.floor(foot.x - 24); x <= foot.x + 24; ++x) {
+  for (let y = Math.floor(foot.y - within); y <= foot.y + within; ++y)
+    for (let x = Math.floor(foot.x - within); x <= foot.x + within; ++x) {
       if (!land(x, y) || seen[y * w + x]) continue;
       // One stretch of land, followed a little past the circle so a big shore is known as big.
       const stretch: Point[] = [],
@@ -518,13 +540,13 @@ export function shoreAround(map: WorldMap, foot: Point): Point[] {
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = t.x + dx,
             ny = t.y + dy;
-          if (land(nx, ny) && !seen[ny * w + nx] && Math.hypot(nx - foot.x, ny - foot.y) <= 30) {
+          if (land(nx, ny) && !seen[ny * w + nx] && Math.hypot(nx - foot.x, ny - foot.y) <= within + 6) {
             seen[ny * w + nx] = 1;
             queue.push(P(nx, ny));
           }
         }
       }
-      if (stretch.length >= 12) for (const t of stretch) if (Math.hypot(t.x + 0.5 - foot.x, t.y + 0.5 - foot.y) <= 24) out.push(t);
+      if (stretch.length >= 12) for (const t of stretch) if (Math.hypot(t.x + 0.5 - foot.x, t.y + 0.5 - foot.y) <= within) out.push(t);
     }
   return out;
 }
