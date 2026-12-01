@@ -5,7 +5,9 @@
 // window opens, or when the player walks Odin six tiles from where he stood when it opened (`keepBuildingWindow`). Opening another building's window replaces it. `selected` is the building whose window is open.
 import { Align, ButtonStyle, Rect, button, frame, meter, type Color } from '../../../../packages/native-ui/src';
 import { Tool } from '../../../../packages/engine/src/game-tools';
-import { isStore, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { Structure, isStore, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { affordable, train, trainingCost, trainingRows } from '../../../../packages/engine/src/training-ground';
+import { perkCount } from '../../../../packages/engine/src/odin-perks';
 import { isPlayerBuilding } from '../../../../packages/engine/src/faction';
 import { structureIcon } from '../../../../packages/native-renderer/src/building-icon';
 import { buildingAppearanceRevision } from '../../../../packages/native-renderer/src/building-assets';
@@ -116,6 +118,25 @@ function rows(app: GameHudApp, r: Rect, draw: boolean): number {
       size = touch ? 44 : 28;
     rowsOut.push(() => button(c, 'store/inventory', new Rect(left, top + at, touch ? 150 : 120, size), 'Inventory', () => openInventory(app), ButtonStyle.Primary));
     y += size + 4;
+  }
+  // The training ground (`training-ground.ts`): each strengthening it offers now, its level, its cost and a button to buy.
+  if (b.kind === Structure.TrainingYard && b.built() && isPlayerBuilding(b)) {
+    const size = touch ? 44 : 28, offered = trainingRows(app.town);
+    y += 4;
+    if (!offered.length) line({ text: 'Nothing more to train now.', tone: 'muted' }, 12);
+    for (const row of offered) {
+      const at = y, cost = trainingCost(app.town, row), level = perkCount(app.town, row.id), id = row.id,
+        price = `Lv ${level + 1}`, can = affordable(app.town, row), buyW = touch ? 200 : 170;
+      rowsOut.push(() => {
+        c.text(new Rect(left, top + at, inner - buyW - 8, 16), c.elideText(row.name, inner - buyW - 8, 13, true), t.text, 13, true);
+        c.text(new Rect(left, top + at + 16, inner - buyW - 8, 14), c.elideText(price, inner - buyW - 8, 11), can ? t.muted : t.danger, 11);
+        // The next level's cost stands on its button, so each step reads dearer than the last.
+        button(c, `train/${id}`, new Rect(left + inner - buyW, top + at, buyW, size), `Train: ${cost.wood} wood, ${cost.stone} stone`, () => {
+          if (train(app.town, id)) app.cues.push(new Sound(Cue.Growth));
+        }, ButtonStyle.Primary, can);
+      });
+      y += Math.max(size, 32) + 6;
+    }
   }
   if (isPlayerBuilding(b)) {
     const footer: InspectorRows = { rows: [], left, inner, top: top + y, y: 0 };

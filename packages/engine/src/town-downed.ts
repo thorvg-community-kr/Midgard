@@ -1,5 +1,7 @@
 import { putDown } from './ground-loads';
 import { isOdin } from './odin-identity';
+import { valkyrieCatches } from './odin-skills';
+import type { CombatTown } from './town-monsters';
 import type { Town } from './town';
 import { Activity, Race, type Person } from './person';
 import { dismissBand } from './odin-band';
@@ -27,6 +29,8 @@ function loseSprout(town: Town, p: Person, cause: string): void {
 export function strikeDown(this: Town, p: Person, cause: string, notice = `${p.name}: ${cause.toLowerCase()}`): void {
   // Callers pass the blow that crossed zero, however deep it went.
   if (p.downedAt >= 0 || dead(p)) return;
+  // The Valkyrie (`odin-skills.ts`, an experiment) catches a tree child once and sets it down alive again.
+  if (p.race === Race.TreeBorn && valkyrieCatches(this as unknown as CombatTown, p)) return;
   if (!isOdin(p)) return this.killPerson(p, cause, notice);
   p.health = 0;
   p.downedAt = this.time;

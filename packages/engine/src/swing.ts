@@ -92,7 +92,7 @@ export function swingShape(p: Person): { length: number; contact: number } {
   return (visual && swingRules.shapes[visual]) || swingRules.bare;
 }
 const swingSpeed = (p: Person): number =>
-  (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
+  (p.boost?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
 export const swingInterval = (p: Person): number => swingRules.interval / swingSpeed(p);
 /** Round an authored action offset to the next simulation frame. */
 export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;

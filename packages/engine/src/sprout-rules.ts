@@ -35,6 +35,8 @@ export interface OdinBoost {
   reach: number;
   /** Tiles added to his spear's reach. */
   spear: number;
+  /** His swings quicken by this factor (the Rune of Attack Speed). */
+  quick?: number;
 }
 export const sproutCombatRules = {
   /** The five-health scout against which the weapons were set. Stream health is in siegeRaids. */

@@ -18,6 +18,7 @@ import { chill } from './masteries';
 import { creaturesNear, unitsMoved } from './nearby-units';
 import { f32 as f, hash01 } from './numeric';
 import { holdFast } from './odin-skill-rows';
+import { perkCount } from './odin-perks';
 import { Activity, type Monster, type Person } from './person';
 import { isTreeBorn, sproutTier } from './sprout-rules';
 import { StrikeKind } from './strike-kind';
@@ -156,6 +157,15 @@ export function liftOf(town: CombatTown, m: Monster): number {
 export const kindSkillTally = { casts: 0, struck: 0, fighting: 0, blocked: {} as Record<string, number> };
 const blocked = (why: string) => void (kindSkillTally.blocked[why] = (kindSkillTally.blocked[why] ?? 0) + 1);
 
+/**
+ * The training ground's skill drills (`training-ground.ts`; the user, 2026-12-02: "Make the Train costs increase step by
+ * step. Skills and such too: unit skills."): merging still opens a kind's skills, and each level of its drill
+ * (`units:skill-<kind>`) makes them strike `power` harder and come `wait` sooner.
+ */
+export const drillRules = { power: 0.2, wait: 0.08 };
+const drill = (town: CombatTown, p: Person): number => perkCount(town, 'units:skill-' + unitTypeOf(p));
+const drillPower = (town: CombatTown, p: Person): number => 1 + drillRules.power * drill(town, p);
+const drillWait = (town: CombatTown, p: Person): number => Math.max(0.5, 1 - drillRules.wait * drill(town, p));
 const pair = (v: number | readonly number[], tier: number): number => (typeof v === 'number' ? v : v[Math.min(v.length - 1, tier - 2)]);
 const foeOf = (m: Monster): boolean => catchable(m) && (m.raider || m.angry);
 function readyAt(state: SkillState, town: CombatTown, p: Person, skill: KindSkillId): number {
@@ -174,7 +184,7 @@ const setReady = (state: SkillState, p: Person, skill: KindSkillId, at: number) 
 /** A skill's hit on one enemy: seen, heard and counted as the unit's blow. */
 function hit(town: CombatTown, p: Person, m: Monster, power: number, kind: StrikeKind, from: Point, primary: boolean): void {
   if (!catchable(m)) return;
-  const at = { ...m.position }, damage = town.blowAgainst(m, f(town.blowStrength(p) * power));
+  const at = { ...m.position }, damage = town.blowAgainst(m, f(town.blowStrength(p) * power * drillPower(town, p)));
   p.swingAt = town.time;
   town.hurtCreature(m, damage, p);
   if (!m.raider) m.angry = true;
@@ -486,7 +496,7 @@ function rhythm(town: CombatTown, state: SkillState, p: Person, skills: KindSkil
     playing = state.playing.get(p.id);
   if (playing && town.time < playing.end) return;
   if (!(harvesting || making) || town.time < readyAt(state, town, p, 'timber')) return;
-  setReady(state, p, 'timber', town.time + r.every);
+  setReady(state, p, 'timber', town.time + r.every * drillWait(town, p));
   const cast: KindCast = { serial: state.next++, skill: building ? 'builder' : 'timber', person: p.id, tier: sproutTier(p), start: town.time, contact: town.time,
     end: town.time + r.lasts, from: { ...p.position }, to: { ...p.position }, falls: [], radius: building ? kindSkillRules.builder.crew : 0, touched: [] };
   state.casts.push(cast);
@@ -515,7 +525,7 @@ export function riposte(town: CombatTown, prey: Person, beast: Monster): boolean
   const state = stateOf(town);
   if (town.time < readyAt(state, town, prey, 'riposte')) return false;
   const r = kindSkillRules.riposte;
-  setReady(state, prey, 'riposte', town.time + r.every);
+  setReady(state, prey, 'riposte', town.time + r.every * drillWait(town, prey));
   const to = toward(prey.position, beast.position, r.reach);
   // The answer lands at the swing's contact (`landKindSkill`).
   record(town, state, prey, 'riposte', r.wind, r.length, prey.position, to).foe = beast.id;
@@ -581,7 +591,7 @@ export function castKindSkills(town: CombatTown): void {
       if (skill === 'riposte' || town.time < readyAt(s, town, p, skill)) continue;
       const why = begin(town, s, p, skill);
       if (why === null) {
-        setReady(s, p, skill, town.time + kindSkillRules[skill as 'charge'].every);
+        setReady(s, p, skill, town.time + kindSkillRules[skill as 'charge'].every * drillWait(town, p));
         break;
       }
       blocked(`${skill}: ${why}`);

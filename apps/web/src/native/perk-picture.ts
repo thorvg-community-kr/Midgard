@@ -14,6 +14,8 @@ import { OdinDoll, odinLevel, odinRest, odinStoop, odinStride, odinThrust } from
 import type { SproutMake } from '../../../../packages/native-renderer/src/sprout-appearance';
 import { ModularSproutFigure } from '../../../../packages/native-renderer/src/sprout-modular-figure';
 import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
+import { particleShapes, type ShapeName } from '../../../../packages/native-renderer/src/particles/particle-shapes';
+import { runes } from '../../../../packages/engine/src/odin-runes';
 import { shoreFir } from '../../../../packages/native-renderer/src/shore-cutouts';
 import { fill, opaque } from '../../../../packages/native-renderer/src/vector-paint';
 import { newPose, sampleClip } from '../../../../packages/native-renderer/src/sprout-skeleton';
@@ -50,6 +52,23 @@ function fit(c: Context, scene: Scene, source: Paint, box: Rect): void {
     e21: 0, e22: k, e23: box.y + (box.h - k * b.height) / 2 - k * b.y, e31: 0, e32: 0, e33: 1 });
   scene.add(holder);
   holder.dispose();
+}
+/** A particle's flat shape (`particle-shapes.ts`) as a picture: each layer filled in its palette tone, never stroked,
+ * turned by `angle`. */
+function flatShape(c: Context, name: ShapeName, tones: readonly (readonly [number, number, number])[], angle = 0): Paint {
+  const scene = new SceneNode(), cos = Math.cos(angle), sin = Math.sin(angle);
+  const at = (loop: Float32Array, i: number): [number, number] => [loop[i] * cos - loop[i + 1] * sin, loop[i] * sin + loop[i + 1] * cos];
+  particleShapes[name].layers.forEach((layer, k) => {
+    const shape = new ShapeNode();
+    for (const loop of layer) {
+      shape.moveTo(...at(loop, 0));
+      for (let i = 2; i + 5 < loop.length; i += 6) shape.cubicTo(...at(loop, i), ...at(loop, i + 2), ...at(loop, i + 4));
+      shape.close();
+    }
+    fill(shape, opaque(tones[Math.min(k, tones.length - 1)]));
+    scene.add(shape);
+  });
+  return hudPaint(c, scene);
 }
 function pair(c: Context, scene: Scene, left: Paint, right: Paint): void {
   fit(c, scene, left, new Rect(0, 8, 60, 72));
@@ -88,15 +107,42 @@ function picture(c: Context, row: PerkSpec): Scene {
     doll.pose(p);
     fit(c, scene, hudPaint(c, doll.root), id === 'pull' ? new Rect(10, 3, 82, 88) : margin);
     if (id === 'pull') fit(c, scene, resourcePicture(c, Product.Wood), new Rect(83, 46, 29, 22));
+  } else if (row.kind === 'odinskill' && id === 'valkyrie') {
+    // The Valkyrie lifting a tree child.
+    fit(c, scene, flatShape(c, 'valkyrie', [palette.limewash.lit, palette.woad.lit, palette.gilt.lit]), new Rect(6, 2, 70, 86));
+    fit(c, scene, child(c, 'worker'), new Rect(66, 40, 46, 50));
   } else if (row.kind === 'odinskill') {
     // Odin's own skills (an experiment): Odin in the act, the healing beside a tree child.
     const doll = new OdinDoll(), p = odinRest();
     if (id === 'spear') odinThrust(p, 0.6, 0.55, 460, -20);
+    if (id === 'first') odinThrust(p, 0.62, 0.55, 380, -300);
     if (id === 'roots') odinStoop(p, 0.9);
-    if (id === 'call') odinLevel(p, 0.85, 270, -125);
+    if (id === 'call' || id === 'chain') odinLevel(p, 0.85, 270, -125);
     doll.pose(p);
-    fit(c, scene, hudPaint(c, doll.root), id === 'mend' ? new Rect(0, 3, 80, 88) : margin);
+    const beside = id === 'mend' || id === 'chain' || id === 'ravens' || id === 'wolves';
+    fit(c, scene, hudPaint(c, doll.root), beside ? new Rect(0, 3, 76, 88) : margin);
     if (id === 'mend') fit(c, scene, child(c, 'worker'), new Rect(70, 40, 46, 50));
+    // Odin with lightning leaping from his spear; Odin with his ravens.
+    const bolt = [palette.slate.shade, palette.gilt.lit, palette.limewash.lit] as const;
+    if (id === 'chain') {
+      fit(c, scene, flatShape(c, 'zap', bolt, 0.5), new Rect(62, 14, 30, 30));
+      fit(c, scene, flatShape(c, 'zap', bolt, -0.4), new Rect(84, 30, 32, 26));
+    }
+    const raven = [palette.void.lit, palette.limewash.lit] as const;
+    if (id === 'ravens') {
+      fit(c, scene, flatShape(c, 'ravenUpL', raven), new Rect(72, 6, 40, 30));
+      fit(c, scene, flatShape(c, 'ravenDownL', raven), new Rect(80, 46, 34, 28));
+    }
+    // Odin with Geri and Freki at his side.
+    if (id === 'wolves') {
+      const wolf = [palette.slate.lit, palette.woad.lit] as const;
+      fit(c, scene, flatShape(c, 'wolfAL', wolf), new Rect(64, 50, 52, 38));
+      fit(c, scene, flatShape(c, 'wolfBiteL', wolf), new Rect(70, 18, 44, 30));
+    }
+  } else if (row.kind === 'rune') {
+    // A rune of Odin's: its stone with its sign cut in it (`odin-runes.ts`).
+    const rune = runes.find((r) => r.id === row.id), name = ('rune' + (rune?.sign ?? 'uruz')[0].toUpperCase() + (rune?.sign ?? 'uruz').slice(1)) as ShapeName;
+    fit(c, scene, flatShape(c, name, [palette.stone.lit, palette.stone.shade, palette.void.lit]), new Rect(30, 4, 60, 86));
   } else if (row.kind === 'mana') {
     // Odin's upright crystal meter. The three rows show capacity, a fallen enemy's return and successive drops.
     const { hudWell, crystal } = palette;

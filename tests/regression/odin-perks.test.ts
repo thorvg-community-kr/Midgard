@@ -111,11 +111,11 @@ describe('a level gained', () => {
     const loaded = loadSavedTown(encodeTown(town));
     expect(ids(loaded)).toEqual(['set:roads']);
     takeOffered(loaded, 0);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'rune:mana']);
     takeOffered(loaded, 2);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'rune:mana']);
     takeOffered(loaded, 1);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'rune:mana']);
     expect(swapPerk(loaded, 0)).toBe(false);
     takeOffered(loaded, 0);
     expect(ids(loaded)).toEqual(['set:stores']);
@@ -139,14 +139,14 @@ describe('a level gained', () => {
     const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
     const road = town.roads().add(path, 0.4);
     town.completeConstruction();
-    expect(ids(town)).toEqual(['set:yards', 'life:more', 'mana:flow']);
+    expect(ids(town)).toEqual(['set:yards', 'life:more', 'rune:mana']);
     takeOffered(town, 0);
     build(Structure.Quarry, 5);
     expect(ids(town)).toEqual(['set:stores']);
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    // Warriors are open from the start, so the units' card is a strengthening row, not a new kind.
-    expect([odinOf(town)!.level, ids(town)]).toEqual([6, ['units:work', 'set:homes', 'type:breaker']]);
+    // Warriors are open from the start and the units' rows live at the training ground.
+    expect([odinOf(town)!.level, ids(town)]).toEqual([6, ['type:breaker', 'set:homes', 'type:mage']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);
@@ -263,11 +263,11 @@ describe("Odin's mana", () => {
     advance(town, 10.5);
     expect(odinMana(town)).toBe(70);
     expect(lastManaChange(town)).toBe(spent);
-    town.told.push('perk:mana:flow');
+    // The Rune of Mana (Welling mana is one of its rows now): a larger maximum fills what it adds, and one more a second.
+    town.told.push('perk:rune:mana');
     advance(town, 5);
-    expect(odinMana(town)).toBe(80);
-    // Coming back to another Give life's worth shows the bar.
-    expect(lastManaChange(town)?.after).toBe(80);
+    expect(odinMana(town)).toBe(120);
+    expect(lastManaChange(town)?.after).toBe(120);
   });
   afterEach(resetOdinDials);
   it("takes its cost, refill, maximum and Odin's level pace from the settings, and resets to the game's own", () => {
@@ -297,8 +297,8 @@ describe('the offers after the founding', () => {
   /** A town past the founding sets and Homes, with Workshops the one set left to open and `levels` choices waiting. */
   function pastHomes(levels: number): Town {
     const town = newOdinTown(5);
-    for (const id of ['set:campfire', 'set:roads', 'set:yards', 'set:stores', 'set:homes', 'set:defence']) town.told.push('perk:' + id);
-    odinOf(town)!.level = 1 + 6 + levels;
+    for (const id of ['set:campfire', 'set:roads', 'set:yards', 'set:stores', 'set:homes', 'set:training', 'set:defence']) town.told.push('perk:' + id);
+    odinOf(town)!.level = 1 + 7 + levels;
     return town;
   }
   it('does not hold a building set the player passes over in every offer', () => {
@@ -308,7 +308,8 @@ describe('the offers after the founding', () => {
       offered.push(cards.includes('set:workshops'));
       expect(takeOffered(town, cards.indexOf('set:workshops') === 0 ? 1 : 0)).toBe(true);
     }
-    expect(offered.filter(Boolean).length).toBe(6);
+    // Eight of twelve since the tree children's rows left the cards (2026-12-02): still not every offer.
+    expect(offered.filter(Boolean).length).toBe(8);
   });
   it('counts a rare card twice and takes only one choice for it', () => {
     const town = pastHomes(2);

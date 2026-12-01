@@ -1,5 +1,6 @@
 // Odin and every store share the existing provisions ledger.
 import { Product } from './building-catalog';
+import { runeLevel } from './odin-runes';
 import { drawFromPack } from './carried-resources';
 import { resourceAmount, resourceBundle } from './construction-materials';
 import { attackReach, itemSpec } from './equipment';
@@ -33,7 +34,7 @@ export const drawRules = {
 /** How far round him Odin draws in resources now. */
 export function drawReach(town: TownState): number {
   const odin = odinOf(town);
-  return (odin ? attackReach(odin) : drawRules.reach) + drawRules.step * Math.min(drawRules.picks, perkCount(town, 'odin:pull'));
+  return (odin ? attackReach(odin) : drawRules.reach) + drawRules.step * Math.min(drawRules.picks, runeLevel(town, 'rune:gather'));
 }
 /** How near a tree child must come to give Odin its one or to receive from him. */
 export const handReach = (town: TownState): number => Math.max(drawRules.hand, drawReach(town));

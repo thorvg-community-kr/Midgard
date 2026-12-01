@@ -34,6 +34,7 @@ import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPau
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
 import { isOdin, odinOf } from './odin-identity';
+import { chainFromBlow } from './odin-skills';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
 import { remainsOf } from './odin-remains';
@@ -542,6 +543,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     ...(area && area.spread !== 1 ? { spread: area.spread } : {}),
   });
   if (crit) this.emit(CombatCue.Crit, impact, { person: p.id, creature: foe.id, amount: lround(f(blow * 10)) });
+  // Odin's chain lightning leaps on from his own blow (`odin-skills.ts`, an experiment).
+  if (isOdin(p)) chainFromBlow(this, p, foe, others.map((o) => o.beast));
 }
 /** A tree child's club: what it strikes and survives reels, its next bite put off, and is knocked back. */
 function reel(town: CombatTown, m: Monster, from: Point, stagger: number, by: Person): void {

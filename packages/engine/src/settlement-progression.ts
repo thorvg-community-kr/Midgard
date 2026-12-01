@@ -170,7 +170,7 @@ const residentsOnly = new Set<Structure>([
   Structure.Bazaar, Structure.Portal,
   // Water, drink, faith, healing, training.
   Structure.Well, Structure.Tavern, Structure.Chapel, Structure.Apothecary, Structure.Guild, Structure.GuildHall,
-  Structure.TrainingYard, Structure.MageTower, Structure.Runestone,
+  Structure.MageTower, Structure.Runestone,
   // Food: the tree children do not eat.
   Structure.Farm, Structure.Granary, Structure.ChickenCoop, Structure.Cowshed,
   // The old armorer makes nothing.

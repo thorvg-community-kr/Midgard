@@ -13,6 +13,7 @@ import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { isSprout, sproutCount, sproutRoom, sproutRoomLeft, canGiveLife, sproutsByDuty } from '../../packages/engine/src/sprouts';
 import { heldGear } from '../../packages/engine/src/sprout-gear';
 import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
+import { affordable, train, trainingCost, trainingOpen, trainingRows } from '../../packages/engine/src/training-ground';
 import { rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
@@ -190,7 +191,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     while (pendingPerks(town)) {
       const cards = perkOffer(town)!.cards.map((card) => card.id),
         // A study may also put cards first through `globalThis.playPrefer`, as the boss study does with Odin's skills.
-        pick = [...(extra.prefer ?? []), ...((globalThis as { playPrefer?: string[] }).playPrefer ?? []), 'set:yards', 'set:homes', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
+        pick = [...(extra.prefer ?? []), ...((globalThis as { playPrefer?: string[] }).playPrefer ?? []), 'set:yards', 'set:homes', 'set:training', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
       if (!takeOffered(town, pick)) return;
       mark('chose ' + cards[pick]);
     }
@@ -270,6 +271,17 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         const towers = own(Structure.Watchtower, false).length;
         if (towers < 1 + Math.floor(sproutCount(town) / 20) && town.stock().stone >= 8 && town.stock().wood >= 18)
           yield* stake(Structure.Watchtower, homeAt(), 4);
+        // The training ground, where the tree children grow stronger (the user, 2026-12-02), and its upgrades bought
+        // with what the stores hold: health and blows for all first, then each open kind's strength, then the gear,
+        // then the areas and masteries, the cheapest first.
+        if (!own(Structure.TrainingYard, false).length) yield* stake(Structure.TrainingYard, homeAt(), 6);
+        for (let bought = 0; bought < 3 && trainingOpen(town); ++bought) {
+          const rows = trainingRows(town).filter((row) => affordable(town, row)),
+            rank = (id: string) => (id === 'units:health' || id === 'units:blow' ? 0 : /^units:(warrior|archer|mage|breaker)$/.test(id) ? 1 : id === 'units:stone' || id === 'units:iron' ? 2 : 3),
+            next = rows.sort((a, b) => rank(a.id) - rank(b.id) || trainingCost(town, a).wood - trainingCost(town, b).wood)[0];
+          if (!next || !train(town, next.id)) break;
+          mark('trained ' + next.id);
+        }
       }
       for (const branch of [GoalBranch.Core, GoalBranch.Trade, GoalBranch.Arms]) {
         const goal = everyGoal()[currentGoal(town, branch)];

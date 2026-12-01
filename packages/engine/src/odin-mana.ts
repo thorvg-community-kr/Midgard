@@ -4,6 +4,7 @@
 // Saved as what he has spent in his own `purse`, which nothing else of his reads (Odin is paid no wages): 0 is full,
 // so a new game and a converted save begin full, and a larger maximum fills what it adds.
 import { experiment } from './experiments';
+import { runeLevel, runeRules } from './odin-runes';
 import { odinDials } from './odin-dials';
 import { odinOf } from './odin-identity';
 import { perkCount } from './odin-perks';
@@ -29,9 +30,9 @@ export const manaRules = {
 export const giveLifeCost = (): number => (experiment('rounds') ? 0 : odinDials().giveLife ?? manaRules.giveLife);
 export const manaPerKill = (): number => odinDials().perKill ?? manaRules.perKill;
 export const manaMost = (town: TownState): number =>
-  (odinDials().most ?? manaRules.most) + manaRules.mostPerk * perkCount(town, 'mana:most');
+  (odinDials().most ?? manaRules.most) + manaRules.mostPerk * runeLevel(town, 'rune:mana');
 export const manaPerSecond = (town: TownState): number =>
-  (odinDials().perSecond ?? manaRules.perSecond) + manaRules.secondPerk * perkCount(town, 'mana:flow');
+  (odinDials().perSecond ?? manaRules.perSecond) + manaRules.secondPerk * Math.min(runeRules.flowMost, runeLevel(town, 'rune:mana'));
 const spent = (odin: Person): number => Math.max(0, odin.purse);
 /** Odin's mana now. */
 export function odinMana(town: TownState): number {
@@ -75,7 +76,7 @@ export function manaFromKill(town: TownState): void {
   // With the rounds on mana comes back only with time.
   if (experiment('rounds')) return;
   const odin = odinOf(town);
-  if (odin) set(town, odin, odinMana(town) + manaPerKill() + manaRules.killPerk * perkCount(town, 'mana:kill'));
+  if (odin) set(town, odin, odinMana(town) + manaPerKill() + manaRules.killPerk * runeLevel(town, 'rune:mana'));
 }
 /**
  * Mana comes back with the game's clock: a whole point each time a `manaPerSecond`th of a second passes between `from`

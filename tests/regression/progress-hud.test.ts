@@ -235,15 +235,16 @@ describe("buildings' windows", () => {
     try {
       for (const [kind, says] of [
         [Structure.Watchtower, 'Shoots at raiders that come near.'],
-        // A building that only served residents stands inert.
-        [Structure.TrainingYard, 'Not for the tree children'],
+        // The training ground offers its upgrades (the user, 2026-12-02: "a training ground").
+        [Structure.TrainingYard, 'Train'],
       ] as const) {
         const school = facility(town, kind, 1);
         school.progress = 1;
         inspect(ui, school);
         const text = ui.words().join(' ');
         expect(text).toContain(says);
-        expect(text).not.toMatch(/opens|Ranger|Warrior|bows|spears/i);
+        // The training ground names the kinds it trains ("Stronger warriors"), never what a building opens.
+        expect(text).not.toMatch(kind === Structure.TrainingYard ? /opens/i : /opens|Ranger|Warrior|bows|spears/i);
         expect(text).not.toMatch(/assign a worker|Workers [0-9]/i);
       }
     } finally {

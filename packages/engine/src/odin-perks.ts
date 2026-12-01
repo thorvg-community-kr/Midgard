@@ -9,6 +9,7 @@ import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen, yar
 import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
 import { masteryRules } from './masteries';
+import { runeLevel, runeRules, runes } from './odin-runes';
 import { bossBoon } from './boss-raids';
 import { experiment } from './experiments';
 import { odinSkillRows } from './odin-skill-rows';
@@ -21,7 +22,7 @@ import { raiseGear, restoreBirthGear } from './sprout-gear';
 import { mergeRules, sproutTier } from './sprout-merge';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
-export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill';
+export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill' | 'rune';
 export interface PerkSpec {
   id: string;
   kind: PerkKind;
@@ -73,6 +74,16 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:healing', 'Mending light', 'Mages can heal a wounded ally instead of attacking.', 1, ['type:mage']),
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
   perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
+  // Drills of the merged tree children's skills, bought at the training ground with the kind skills on (`kind-skills.ts`).
+  perk('units:skill-worker', "Workers' drill", "Merged workers' skills come more often and work harder.", 5),
+  perk('units:skill-warrior', "Warriors' drill", "Merged warriors' skills come more often and strike harder.", 5, ['type:warrior']),
+  perk('units:skill-archer', "Archers' drill", "Merged archers' skills come more often and strike harder.", 5, ['type:archer']),
+  perk('units:skill-mage', "Mages' drill", "Merged mages' skills come more often and strike harder.", 5, ['type:mage']),
+  perk('units:skill-breaker', "Breakers' drill", "Merged breakers' skills come more often and strike harder.", 5, ['type:breaker']),
+  // Odin's own upgrades are runes (the user, 2026-12-02; `odin-runes.ts`): the plain `odin:` and `mana:` rows of before
+  // are their members, still counted from older saves.
+  ...runes.map((rune) => perk(rune.id, rune.name, rune.line, rune.most)),
+  // The rows the runes took over: never offered any more, kept so a choice of them (an older save's) still reads.
   perk('odin:pace', 'Swift Odin', 'Odin walks faster.', 3),
   perk('odin:blow', "Odin's might", "Odin's spear strikes harder.", endless),
   perk('odin:health', "Odin's endurance", 'Odin can take more blows.', endless),
@@ -156,21 +167,39 @@ export const givenPerks: readonly string[] = ['type:warrior'];
 export function perkCount(town: TownState, id: string): number {
   let count = givenPerks.includes(id) ? 1 : 0;
   const entry = mark + id,
-    twice = twiceMark + id;
-  for (const told of town.told) if (told === entry || told === twice) ++count;
+    twice = twiceMark + id,
+    trained = trainMark + id;
+  for (const told of town.told) if (told === entry || told === twice || told === trained) ++count;
   return count;
 }
-export const hasPerk = (town: TownState, id: string): boolean => givenPerks.includes(id) || town.told.includes(mark + id);
+/** A level bought at the training ground (`training-ground.ts`): one `train:<row>` entry, read as the row's level. */
+export const trainMark = 'train:';
+export const hasPerk = (town: TownState, id: string): boolean =>
+  givenPerks.includes(id) || town.told.includes(mark + id) || town.told.includes(trainMark + id);
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;
+  // The first spear opens a day, so it is offered only with the days of the rounds.
+  if (row.id === 'odinskill:first' && !experiment('rounds')) return false;
   // With the rounds on mana is spent on nothing: its rows are not offered.
-  if (experiment('rounds') && row.id.startsWith('mana:')) return false;
+  if (experiment('rounds') && (row.id.startsWith('mana:') || row.id === 'rune:mana')) return false;
+  // The tree children grow stronger at the training ground, never by a level card (the user, 2026-12-02: "Not the way
+  // units get stronger [through level cards]. Let units get stronger through buildings: a training ground.").
+  if (row.kind === 'units') return false;
+  // Odin's own rows are runes now (`odin-runes.ts`).
+  if (row.kind === 'odin' || row.kind === 'mana') return false;
   if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
+  return rowOpen(town, row);
+}
+/** A row whose level can still rise: not yet as often as it can, what it waits for taken, a mastery within reach. */
+function rowOpen(town: TownState, row: PerkSpec): boolean {
   if (row.mastery && perkCount(town, row.mastery) < masteryRules.after) return false;
   return perkCount(town, row.id) < row.most && (row.requires ?? []).every((id) => hasPerk(town, id)) &&
     (row.requiresAny?.some((id) => hasPerk(town, id)) ?? true);
 }
+/** Whether the training ground can raise `row` now (`training-ground.ts`). */
+export const canTrain = (town: TownState, row: PerkSpec): boolean =>
+  row.kind === 'units' && rowOpen(town, row) && (!row.id.startsWith('units:skill-') || experiment('kindUpgrades'));
 const takeable = (town: TownState): PerkSpec[] => perkRows().filter((row) => canTake(town, row));
 /** The unit types Odin can give life to now: workers from the start, the others by a choice. */
 export const openTypes = (town: TownState): UnitType[] =>
@@ -233,7 +262,8 @@ function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
   pick(units.length ? units : left(), 0);
   // Homes first: with none, room stays at twelve, which Odin fills within a minute.
   const sets = left().filter((row) => row.kind === 'set'),
-    homes = sets.find((row) => row.id === 'set:homes');
+    // The training ground is where the tree children grow stronger, so it stands in every offer after Homes until taken.
+    homes = sets.find((row) => row.id === 'set:homes') ?? sets.find((row) => row.id === 'set:training');
   if (homes) cards.push(homes);
   else pick(sets.length && n % perkRules.setEvery === 0 ? sets : left(), 1);
   pick(left(), 2);
@@ -251,7 +281,7 @@ export function perkOffer(town: TownState): PerkOffer | null {
   if (!pendingPerks(town)) return null;
   if (!earlierSettlement(town)) {
     const next = foundingSets.find(set => !setOpen(town, set));
-    const lesson = next === yards ? ['set:yards', 'life:more', 'mana:flow'] : next ? ['set:' + next.id] : [];
+    const lesson = next === yards ? ['set:yards', 'life:more', 'rune:mana'] : next ? ['set:' + next.id] : [];
     const cards = lesson.map(id => perkSpec(id)!).filter(row => canTake(town, row));
     if (cards.length) return { cards, swapped: -1, fixed: true, canSwap: false };
   }
@@ -288,7 +318,9 @@ export const firstPerkDeed = 'perk-first';
 /** Takes a choice: one `perk:<id>`, and what it does at once. False when it cannot be taken. */
 export function choosePerk(town: TownState, id: string, twice = false): boolean {
   const row = perkSpec(id);
-  if (!row || !canTake(town, row)) return false;
+  // A row no card offers any more (a tree child's strengthening, Odin's old rows) can still be taken here, as an older
+  // save's choice was: what it does is the same.
+  if (!row || !(canTake(town, row) || ((row.kind === 'units' || row.kind === 'odin' || row.kind === 'mana') && rowOpen(town, row)))) return false;
   town.told = town.told.filter((entry) => !entry.startsWith(swapMark));
   town.told.push(mark + id);
   if (twice && row.most === endless) town.told.push(twiceMark + id);
@@ -337,16 +369,18 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
   };
 }
 function odinBoost(town: TownState): OdinBoost | null {
-  const count = (id: string) => perkCount(town, 'odin:' + id),
-    any = ['pace', 'blow', 'health', 'work', 'reach', 'spear'].some((id) => count(id) > 0);
-  return any
+  const level = (id: string) => runeLevel(town, 'rune:' + id),
+    healing = level('healing'), might = level('might'), quick = Math.min(5, level('quick')), swift = Math.min(3, level('swift')),
+    gather = level('gather');
+  return healing || might || quick || swift || gather
     ? {
-        pace: 1 + perkRules.odinPace * count('pace'),
-        blow: 1 + perkRules.odinBlow * count('blow'),
-        health: 1 + perkRules.odinHealth * count('health'),
-        work: 1 + perkRules.odinWork * count('work'),
-        reach: perkRules.odinReach * count('reach'),
-        spear: perkRules.odinSpear * count('spear'),
+        pace: 1 + perkRules.odinPace * swift,
+        blow: 1 + perkRules.odinBlow * might,
+        health: 1 + perkRules.odinHealth * healing,
+        work: 1 + perkRules.odinWork * Math.min(runeRules.workMost, gather),
+        reach: perkRules.odinReach * Math.min(runeRules.reachMost, gather),
+        spear: perkRules.odinSpear * Math.min(runeRules.spearMost, might),
+        quick: 1 + runeRules.quick * quick,
       }
     : null;
 }

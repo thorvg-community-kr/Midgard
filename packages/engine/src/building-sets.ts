@@ -44,6 +44,8 @@ export const buildingSets: readonly BuildingSet[] = [
   stores,
   defences,
   { id: 'workshops', name: 'Workshops', structures: [Structure.Sawmill, Structure.Stoneworks] },
+  // The user, 2026-12-02: "Let units get stronger through buildings: a training ground." (`training-ground.ts`)
+  { id: 'training', name: 'Training ground', structures: [Structure.TrainingYard], line: 'A training yard, where the tree children are made stronger with wood and stone.' },
 ];
 /** The set a building belongs to, or undefined for a starting building and one no set holds. */
 export const setOf = (kind: Structure): BuildingSet | undefined =>

@@ -89,6 +89,125 @@ const bolt = () => one(
   [smoothLoop(boltInset(0.62, 0.86, 0), [3, 5, 2], 0.6)],
   [smoothLoop(boltInset(0.26, 0.7, -0.05), [3, 5, 2], 0.6)],
 );
+/** Chain lightning's leap (the user, 2026-12-02): a jagged flat wedge from -1 to 1 along x, filled, never a stroke;
+ * a dark rim, a gilt body and a pale core, one layer each, as Thor's hammer is drawn. */
+const zapLine = [-1, 0, -0.62, -0.2, -0.3, 0.04, 0.04, -0.22, 0.36, 0.02, 0.7, -0.16, 1, 0, 0.7, -0.02, 0.36, 0.15,
+  0.04, -0.06, -0.3, 0.18, -0.62, -0.05];
+const zapSharp = Array.from({ length: zapLine.length / 2 }, (_, i) => i);
+const zapInset = (wide: number) => zapLine.map((v, i) => (i % 2 ? v * wide : v * (0.94 + 0.06 * wide)));
+const zap = () => one(
+  [smoothLoop(zapLine, zapSharp, 0.6)],
+  [smoothLoop(zapInset(0.6), zapSharp, 0.6)],
+  [smoothLoop(zapInset(0.24), zapSharp, 0.6)],
+);
+/**
+ * Chain lightning, reworked (the user, 2026-12-02, of the first: "it looks like an earthworm"): an angular bolt along x
+ * from -1 to 1, straight steps between sharp kinks drawn from the variant's seed, its width swelling in the middle and
+ * pinched at both ends, with short forks off the main line. `style` picks how it is laid: `snap` a dark rim, a gilt
+ * body and a thin pale core with two forks; `crisp` only the gilt body and the core, thinner, three forks; `crackle`
+ * two thin bolts side by side, no forks. Polygons, every corner sharp: lightning is truly sharp.
+ */
+const boltRules = { rim: 0.11, body: 0.065, core: 0.024 };
+function jagged(v: number, salt: number, steps: number, amp: number): number[][] {
+  const pts: number[][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, x = -1 + 2 * t + (i && i < steps ? (bake(v + salt, i) - 0.5) * (1.2 / steps) : 0),
+      y = i && i < steps ? (bake(v + salt, i + 40) - 0.5) * 2 * amp : 0;
+    pts.push([x, y]);
+  }
+  return pts;
+}
+/** A ribbon round a polyline: `w` the half width at its middle, pinched to a fifth at both ends. */
+function ribbon(line: number[][], w: number, pinch = 0.2): Float32Array {
+  const top: number[] = [], bottom: number[] = [], n = line.length - 1;
+  line.forEach(([x, y], i) => {
+    const t = i / n, half = w * (pinch + (1 - pinch) * Math.sin(Math.PI * t));
+    top.push(x, y - half);
+    bottom.unshift(x, y + half);
+  });
+  const pts = [...top, ...bottom];
+  return smoothLoop(pts, Array.from({ length: pts.length / 2 }, (_, i) => i), 0);
+}
+function fork(line: number[][], v: number, k: number, salt: number): number[][] {
+  const at = line[k], up = bake(v + salt, 3) < 0.5 ? -1 : 1, a = up * (0.45 + 0.4 * bake(v + salt, 4)),
+    len = 0.22 + 0.18 * bake(v + salt, 5), mid = [at[0] + Math.cos(a) * len * 0.5, at[1] + Math.sin(a) * len * 0.5 + up * 0.04];
+  return [at, mid, [at[0] + Math.cos(a * 0.7) * len, at[1] + Math.sin(a * 0.7) * len]];
+}
+const chainBolt = (style: 'snap' | 'crisp' | 'crackle') => (v: number): ParticleShape => {
+  const r = boltRules, main = style === 'crisp' ? jagged(v, 900, 9, 0.11) : jagged(v, 900, 7, 0.17);
+  if (style === 'crackle') {
+    const second = jagged(v, 950, 6, 0.15);
+    return one([ribbon(main, r.body * 0.8), ribbon(second, r.body * 0.55)], [ribbon(main, r.core * 0.8), ribbon(second, r.core * 0.6)]);
+  }
+  const forks = (style === 'crisp' ? [2, 5, 7] : [2, 5]).map((k, i) => fork(main, v, k, 70 + i * 9));
+  const body = style === 'crisp' ? r.body * 0.75 : r.body;
+  const layers: Float32Array[][] = [];
+  if (style === 'snap') layers.push([ribbon(main, r.rim), ...forks.map((f) => ribbon(f, r.rim * 0.55, 0.15))]);
+  layers.push([ribbon(main, body), ...forks.map((f) => ribbon(f, body * 0.55, 0.15))]);
+  layers.push([ribbon(main, r.core)]);
+  return one(...layers);
+};
+/** A raven of Odin's (the user, 2026-12-02: "Summon ravens"), facing +x when `side` is 1, -x when -1, in pixels: a
+ * dark body with its wings in one of a few poses of a beat, and a pale glint at its beak and eye. */
+const ravenBody = [5.4, 0.3, 3.6, -0.9, 1.2, -1.1, -2, -0.5, -4.6, -1, -3.8, 0.3, -4.6, 1.3, -2, 0.9, 1.2, 1, 3.4, 0.9];
+const ravenWings: Record<string, readonly number[]> = {
+  up: [1.2, -0.6, -0.2, -4.8, -1.4, -6, -1.2, -3, -1, -0.4],
+  mid: [1.2, -0.4, -1.5, -2.2, -4.2, -2.4, -1.4, -0.6],
+  down: [1.2, 0.2, -0.4, 3.6, -1.6, 4.6, -1.2, 2, -1, 0.4],
+  rest: [1.4, -0.3, -1, -1, -3.6, -0.2, -1, 0.5],
+};
+const flip = (points: readonly number[], side: number) => points.map((v, i) => (i % 2 ? v : v * side));
+const raven = (pose: string, side: number) => one(
+  [smoothLoop(flip(ravenBody, side), [0, 4, 6], 0.8), smoothLoop(flip(ravenWings[pose], side), [0, 2], 0.8)],
+  [smoothLoop(flip([5.8, 0.3, 4.3, -0.1, 4.5, 0.6], side), [0, 1, 2], 0.6), ellipse(0.38, 0.38, 3.5 * side, -0.25)],
+);
+/** A raven's feather in flight: a sharp flat vane with its quill, pointing along +x. */
+const feather = () => one(
+  [smoothLoop([4.2, 0, 1.5, -1.1, -2.4, -0.8, -3.6, 0, -2.4, 0.7, 1.5, 0.9], [0, 3], 0.8)],
+  [smoothLoop([4, 0, 0, -0.18, -4.6, 0, 0, 0.18], [0, 2], 0.6)],
+);
+/** Geri and Freki (the user, 2026-12-02: "Add the two wolves"), in pixels, feet on y = 0, facing +x (or -x with `side`
+ * -1): a lean slate body in one of two strides or a lunge, and a woad saddle down its back. */
+const wolfBody: Record<string, readonly number[]> = {
+  a: [9.2, -3.6, 8.6, -4.6, 6.6, -5, 5.9, -7, 5.2, -5.4, 3.6, -4.6, -3.2, -4.8, -6.4, -6.6, -6.9, -5.8, -4.8, -3.6, -5.6, 0,
+    -4.4, 0, -3.2, -2.4, 2, -2.4, 3.4, 0, 4.6, 0, 4.4, -2.6, 6.4, -3.2],
+  b: [9.2, -3.4, 8.6, -4.4, 6.6, -4.8, 5.9, -6.8, 5.2, -5.2, 3.6, -4.4, -3.2, -4.6, -6.6, -5.9, -6.9, -5.1, -4.6, -3.4, -7, -0.6,
+    -5.8, 0, -3.2, -2.4, 2, -2.4, 5.6, -0.4, 6.6, 0, 4.4, -2.6, 6.4, -3],
+  bite: [10.4, -2.6, 9.6, -4, 7.4, -4.8, 6.6, -6.8, 5.8, -5.2, 4, -4.2, -2.8, -4.2, -6, -5, -6.4, -4.2, -4.2, -3, -5.2, 0,
+    -4, 0, -2.6, -2, 2.4, -2, 4.4, 0, 5.6, 0, 5, -2.2, 7.2, -2.6],
+};
+const wolfSaddle = [5.4, -4.8, 3.6, -4.2, -3, -4.4, -4.6, -5, -3, -5.6, 3.4, -5.4];
+const wolf = (pose: string, side: number) => one(
+  [smoothLoop(flip(wolfBody[pose], side), [0, 3, 7, 10, 11, 16], 0.7)],
+  [smoothLoop(flip(wolfSaddle, side), [], 0.8)],
+);
+/** The Valkyrie (2026-12-02: "Add the Valkyrie → when [a unit] dies, it is revived once"): a winged figure in pixels,
+ * about two tree children tall, wings spread, feet at y = 0: pale wings, a woad figure with a gilt helm. */
+const valkyrie = () => one(
+  [smoothLoop([0, -18, -6, -28, -15, -30, -10, -22, -15, -20, -6, -16], [1, 2, 4], 0.8),
+    smoothLoop([0, -18, 6, -28, 15, -30, 10, -22, 15, -20, 6, -16], [1, 2, 4], 0.8)],
+  [smoothLoop([0, -27, 2.6, -22, 3.4, -12, 2.4, 0, -2.4, 0, -3.4, -12, -2.6, -22], [3, 4], 0.9)],
+  [smoothLoop([0, -31, 2.4, -27.5, 0, -25.6, -2.4, -27.5], [], 0.9)],
+);
+/** A rune stone (2026-12-02: "Runes → rune stones"): a small upright stone, its shaded side and its sign cut in it, in
+ * pixels, foot on y = 0. A sign is a few strokes of the Elder Futhark, each a filled bar, never a line. */
+const runeSigns: Record<string, readonly (readonly number[])[]> = {
+  uruz: [[-2, -11, -2, -2], [-2, -11, 2, -8.5], [2, -8.5, 2, -2]],
+  ansuz: [[-1.6, -11, -1.6, -2], [-1.6, -11, 2, -8.4], [-1.6, -8, 2, -5.4]],
+  tiwaz: [[0, -11, 0, -2], [0, -11, -2.6, -7.8], [0, -11, 2.6, -7.8]],
+  sowilo: [[1.8, -11, -1.6, -7.6], [-1.6, -7.6, 1.6, -5.4], [1.6, -5.4, -1.8, -2]],
+  raidho: [[-1.8, -11, -1.8, -2], [-1.8, -11, 1.8, -8.6], [1.8, -8.6, -1.8, -6.4], [-1.8, -6.4, 2, -2]],
+  fehu: [[-1.6, -11, -1.6, -2], [-1.6, -7.4, 2.2, -10.4], [-1.6, -4.6, 2.2, -7.6]],
+};
+const bar = (x0: number, y0: number, x1: number, y1: number, w = 0.65): Float32Array => {
+  const len = Math.hypot(x1 - x0, y1 - y0) || 1, nx = (-(y1 - y0) / len) * w, ny = ((x1 - x0) / len) * w;
+  return smoothLoop([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny], [0, 1, 2, 3], 0);
+};
+const runeStone = (sign: string) => one(
+  [smoothLoop([-4.6, 0, -5, -8, -3.4, -12.6, 0.6, -13.6, 4, -11, 4.8, -4, 4.4, 0], [0, 6], 0.8)],
+  [smoothLoop([3, -12, 4, -11, 4.8, -4, 4.4, 0, 2.8, 0, 3.4, -6], [3, 4], 0.8)],
+  runeSigns[sign].map(([x0, y0, x1, y1]) => bar(x0, y0, x1, y1)),
+);
 /** A rock standing on y = 0: rounded facets on a flat foot. */
 const rock = (v: number) => {
   const t = (i: number) => 0.75 + bake(v + 11, i) * 0.5;
@@ -392,6 +511,32 @@ export const particleShapes = {
   arrow: arrow(),
   teardrop: teardrop(),
   bolt: bolt(),
+  zap: zap(),
+  boltSnap: varied(chainBolt('snap'), 6),
+  boltCrisp: varied(chainBolt('crisp'), 6),
+  boltCrackle: varied(chainBolt('crackle'), 6),
+  ravenUpR: raven('up', 1),
+  ravenMidR: raven('mid', 1),
+  ravenDownR: raven('down', 1),
+  ravenRestR: raven('rest', 1),
+  ravenUpL: raven('up', -1),
+  ravenMidL: raven('mid', -1),
+  ravenDownL: raven('down', -1),
+  ravenRestL: raven('rest', -1),
+  feather: feather(),
+  wolfAR: wolf('a', 1),
+  wolfBR: wolf('b', 1),
+  wolfBiteR: wolf('bite', 1),
+  wolfAL: wolf('a', -1),
+  wolfBL: wolf('b', -1),
+  wolfBiteL: wolf('bite', -1),
+  valkyrie: valkyrie(),
+  runeUruz: runeStone('uruz'),
+  runeAnsuz: runeStone('ansuz'),
+  runeTiwaz: runeStone('tiwaz'),
+  runeSowilo: runeStone('sowilo'),
+  runeRaidho: runeStone('raidho'),
+  runeFehu: runeStone('fehu'),
   burst: varied(burst, 4),
   kick: varied(kick, 4),
   ashMark: varied(ashMark, 4),

@@ -290,13 +290,34 @@ const skillCue: Record<SkillCast['skill'], [Cue, number, number]> = {
   roots: [Cue.Crush, 0.9, 0.75],
   call: [Cue.RallyCall, 0.9, 1],
   mend: [Cue.Growth, 0.6, 1.1],
+  // Chain lightning's thunder is heard once a blow; a raven's feather is a small, high whistle.
+  chain: [Cue.ThunderCrack, 0.45, 1.25],
+  ravens: [Cue.Arrow, 0.35, 1.4],
+  // The first spear: the air of the throw as it leaves his hand; its landing's thunder is heard once, as it lands.
+  first: [Cue.Swing, 0.9, 0.8],
+  // A wolf falling is a short howl; the Valkyrie's catch and her setting down are the rise of living wood.
+  wolves: [Cue.Howl, 0.5, 1.2],
+  valkyrie: [Cue.LifeRise, 0.7, 1.1],
 };
+/** The first spear's landings still to be heard, by town: the cast's serial and when it lands. */
+const landings = new WeakMap<object, { serial: number; at: number; to: Point }[]>();
 function skillSounds(app: CombatSoundApp): void {
   const casts = skillCasts(app.town as unknown as CombatTown), last = heardCast.get(app.town) ?? -1;
   for (const cast of casts) {
     if (cast.serial <= last) continue;
     const [cue, gain, pitch] = skillCue[cast.skill];
     if (app.renderer.visible(cast.from)) sound(app, cue, cast.from, gain, pitch);
+    if (cast.skill === 'first' && cast.to && cast.release !== undefined && cast.flight !== undefined) {
+      let list = landings.get(app.town);
+      if (!list) landings.set(app.town, (list = []));
+      list.push({ serial: cast.serial, at: cast.release + cast.flight, to: cast.to });
+    }
   }
   if (casts.length) heardCast.set(app.town, casts.at(-1)!.serial);
+  const list = landings.get(app.town);
+  if (list?.length) {
+    const now = app.town.clock();
+    for (const landing of list.filter((l) => now >= l.at)) sound(app, Cue.ThunderStrike, landing.to, 1, 0.9, 0.5);
+    landings.set(app.town, list.filter((l) => now < l.at));
+  }
 }

@@ -5,11 +5,13 @@ import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { heldFast } from '../../packages/engine/src/odin-skill-rows';
-import { castOdinSkills, skillCasts, spearAt } from '../../packages/engine/src/odin-skills';
+import { castOdinSkills, chainFromBlow, skillCasts, spearAt, wolvesOf } from '../../packages/engine/src/odin-skills';
+import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { canTake, perkSpec } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { sendRanks, type CombatTown } from '../../packages/engine/src/town-monsters';
 import { TownState } from '../../packages/engine/src/town-state';
+import { beginDay, stepRounds } from '../../packages/engine/src/raid-rounds';
 
 /** Every experiment off but the ones named, as the suite's setup (`experiments-off.ts`) leaves them. */
 const only = (on: Record<string, boolean> = {}) =>
@@ -62,6 +64,78 @@ describe("Odin's automatic skills", () => {
     castOdinSkills(crowd.town as unknown as CombatTown);
     expect(crowd.foes.map((m) => heldFast(m, crowd.town.time + 1))).toEqual([true, true, true, true]);
     expect(crowd.foes.map((m) => heldFast(m, crowd.town.time + 1.5))).toEqual([false, false, false, false]);
+  });
+  it('leaps chain lightning of the second level from the struck enemy to exactly four more, nearest in turn', () => {
+    only({ odinSkills: true });
+    const { town, odin, foes } = standing([[1, 0], [2.5, 0], [4, 0], [5.5, 0], [7, 0], [8.5, 0]]);
+    for (const m of foes) m.health = m.vigor = 100;
+    town.told.push('perk:odinskill:chain', 'perk:odinskill:chain');
+    chainFromBlow(town as unknown as CombatTown, odin, foes[0], []);
+    expect(foes.map((m) => m.health < 100)).toEqual([false, true, true, true, true, false]);
+    // Each leap deals less than the one before.
+    const lost = foes.slice(1, 5).map((m) => 100 - m.health);
+    expect(lost.every((x, i) => i === 0 || x < lost[i - 1])).toBe(true);
+  });
+  it("lands a raven's feather on an enemy within its reach, and on none beyond it", () => {
+    only({ odinSkills: true });
+    const { town, foes } = standing([[3, 0], [0, 12]]);
+    for (const m of foes) m.health = m.vigor = 100;
+    town.told.push('perk:odinskill:ravens');
+    for (let k = 0; k < 60; ++k) {
+      castOdinSkills(town as unknown as CombatTown);
+      town.time += 0.05;
+    }
+    expect(foes.map((m) => m.health < 100)).toEqual([true, false]);
+    expect(skillCasts(town as unknown as CombatTown).some((c) => c.skill === 'ravens')).toBe(true);
+  });
+  it('hurls the first spear once as the day begins, striking the creatures in its round and none beyond', () => {
+    only({ odinSkills: true, rounds: true });
+    const town = newOdinTown(5), odin = odinOf(town)!;
+    stepRounds(town, beyond);
+    expect(beginDay(town)).toBe(true);
+    town.told.push('perk:odinskill:first');
+    const foes = sendRanks(town, beyond, [0, 1, 2, 3, 4].map(() => MonsterRank.Grunt));
+    [[6, 0], [6.5, 0.5], [6, -0.6], [5.6, 0.3], [6, 7]].forEach(([dx, dy], i) => {
+      foes[i].position = { x: odin.position.x + dx, y: odin.position.y + dy };
+      foes[i].path = [];
+      foes[i].health = foes[i].vigor = 100;
+    });
+    for (let k = 0; k < 80; ++k) {
+      castOdinSkills(town as unknown as CombatTown);
+      town.time += 0.05;
+    }
+    expect(skillCasts(town as unknown as CombatTown).filter((c) => c.skill === 'first').length).toBe(1);
+    expect(foes.map((m) => m.health < 100)).toEqual([true, true, true, true, false]);
+  });
+  it("sends Geri and Freki at a foe near Odin, and their bites wound it", () => {
+    only({ odinSkills: true });
+    const { town, foes } = standing([[2.5, 0], [0, 12]]);
+    for (const m of foes) m.health = m.vigor = 100;
+    town.told.push('perk:odinskill:wolves');
+    for (let k = 0; k < 180; ++k) {
+      castOdinSkills(town as unknown as CombatTown);
+      town.time += 1 / 60;
+    }
+    expect(foes.map((m) => m.health < 100)).toEqual([true, false]);
+    expect(wolvesOf(town as unknown as CombatTown).length).toBe(2);
+  });
+  it('lets the Valkyrie catch a fallen tree child once and set it down alive, and not again', () => {
+    only({ odinSkills: true });
+    const town = newOdinTown(5), odin = odinOf(town)!;
+    town.time = TownState.startingTime + 60;
+    town.told.push('perk:odinskill:valkyrie');
+    const child = makeSprout(town, TreeSpecies.GreenFir, { x: odin.position.x + 2, y: odin.position.y }, 'warrior');
+    child.health = 0;
+    town.strikeDown(child, 'test');
+    expect(child.health).toBeGreaterThan(0);
+    for (let k = 0; k < 40; ++k) {
+      castOdinSkills(town as unknown as CombatTown);
+      town.time += 0.25;
+    }
+    expect([child.inside, child.health]).toEqual([false, 0.5]);
+    child.health = 0;
+    town.strikeDown(child, 'test');
+    expect(child.health).toBeLessThanOrEqual(0);
   });
   it('is never offered with the experiment off', () => {
     const town = newOdinTown(5);
