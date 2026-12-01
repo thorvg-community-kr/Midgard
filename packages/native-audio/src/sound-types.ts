@@ -112,6 +112,8 @@ export class Sound {
   track = '';
   /** Music only: the track starts over at its end instead of fading out. */
   loop = false;
+  /** A boss's blow or pattern: it has room of its own in the mixer, never yielding to the melee's crowd. */
+  boss = false;
   constructor(
     public cue: Cue,
     gain = 1,

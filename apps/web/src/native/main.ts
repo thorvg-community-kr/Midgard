@@ -37,7 +37,7 @@ const audioReady = import('../../../../packages/native-audio/src/browser-audio')
     void module.prepareNativeAudio(audio.context);
     if (!startupFinished) {
       startupSound = new module.BrowserSoundDevice();
-      startupSound.setAmbience(Object.assign(new Ambience(), { wind: 0.15, birds: 0.2, music: 0.12 }));
+      startupSound.setAmbience(Object.assign(new Ambience(), { wind: 0.15, birds: 0.2, music: 0.12, dark: 1 }));
       startupSound.fadeIn(0.4);
     }
     audio.handoff();

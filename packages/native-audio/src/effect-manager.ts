@@ -10,8 +10,12 @@ interface Slot {
   token: bigint;
   cue: Cue;
   priority: number;
+  boss: boolean;
 }
-const slot = (): Slot => ({ token: 0n, cue: Cue.Place, priority: 0 });
+const slot = (): Slot => ({ token: 0n, cue: Cue.Place, priority: 0, boss: false });
+/** A boss's blows and patterns (the user, 2026-12-02: "when the giants attack / use skills, make sound effects play"):
+ * above the melee and the horde's arrival, two voices of a cue at once, keyed apart from the same cue of the crowd. */
+export const bossVoice = { priority: 7, most: 2, interval: 0.12, keyOffset: 128 } as const;
 const statistics = (): EffectStatistics => ({
   effects: 0,
   accepted: 0,
@@ -183,7 +187,9 @@ export class EffectManager {
       !Number.isFinite(sound.pan)
     )
       return reject();
-    const key = sound.cue;
+    const boss = sound.boss === true,
+      key = boss ? sound.cue + bossVoice.keyOffset : sound.cue,
+      rank = boss ? bossVoice.priority : priority(sound.cue);
     let chosen = -1;
     if (this.now + 1e-9 < this.nextAllowed[key]) return reject();
     let same = 0,
@@ -194,19 +200,20 @@ export class EffectManager {
     for (let i = 0; i < EffectManager.maxEffects; ++i) {
       const s = this.slots[i];
       if (!s.token && chosen < 0) chosen = i;
-      if (s.token && s.cue === sound.cue) {
+      if (s.token && s.cue === sound.cue && s.boss === boss) {
         ++same;
         if (oldest < 0 || s.token < this.slots[oldest].token) oldest = i;
       }
-      if (s.token && hordeCue(s.cue)) ++horde;
-      if (s.token && crowdCue(s.cue)) {
+      if (s.token && !s.boss && hordeCue(s.cue)) ++horde;
+      if (s.token && !s.boss && crowdCue(s.cue)) {
         ++crowd;
         const q = quietest >= 0 ? this.slots[quietest] : null;
         if (!q || s.priority < q.priority || (s.priority === q.priority && s.token < q.token)) quietest = i;
       }
     }
-    const limit =
-      interaction(sound.cue) ||
+    const limit = boss
+      ? bossVoice.most
+      : interaction(sound.cue) ||
       sound.cue === Cue.Alarm ||
       sound.cue === Cue.TreeFall ||
       sound.cue === Cue.Raven ||
@@ -232,9 +239,9 @@ export class EffectManager {
       if (!interaction(sound.cue)) return reject();
       chosen = oldest;
     }
-    if (hordeCue(sound.cue) && horde >= EffectManager.maxHorde) return reject();
+    if (!boss && hordeCue(sound.cue) && horde >= EffectManager.maxHorde) return reject();
     // A full crowd yields only to a more important crowd sound, never to one of its own rank.
-    if (crowdCue(sound.cue) && crowd >= EffectManager.maxCrowd) {
+    if (!boss && crowdCue(sound.cue) && crowd >= EffectManager.maxCrowd) {
       if (priority(sound.cue) <= this.slots[quietest].priority) return reject();
       chosen = quietest;
     }
@@ -245,7 +252,7 @@ export class EffectManager {
           b = this.slots[lowest];
         if (a.priority < b.priority || (a.priority === b.priority && a.token < b.token)) lowest = i;
       }
-      if (priority(sound.cue) <= this.slots[lowest].priority) return reject();
+      if (rank <= this.slots[lowest].priority) return reject();
       chosen = lowest;
     }
     if (this.slots[chosen].token) ++this.totals.replaced;
@@ -255,8 +262,8 @@ export class EffectManager {
       token = this.serial;
       this.serial = BigInt.asUintN(64, this.serial + 1n);
     }
-    this.slots[chosen] = { token, cue: sound.cue, priority: priority(sound.cue) };
-    this.nextAllowed[key] = this.now + interval(sound.cue);
+    this.slots[chosen] = { token, cue: sound.cue, priority: rank, boss };
+    this.nextAllowed[key] = this.now + (boss ? bossVoice.interval : interval(sound.cue));
     ++this.totals.accepted;
     return token;
   }

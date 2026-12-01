@@ -35,6 +35,10 @@ export const odinWalkPhrases: Phrases = {
   'Hold a finger on a tree to give it life': '나무를 손가락으로 길게 눌러 생명을 주세요',
   'Choose another kind: 1–{0}': '다른 종류 고르기: 1–{0}',
   'Tap another kind': '다른 종류를 누르세요',
+  'Press F and draw a line for your fighters': 'F를 누르고 전사들이 설 선을 그리세요',
+  'Tap Formation and draw a line for your fighters': '진형을 누르고 전사들이 설 선을 그리세요',
+  'Drag on the ground to draw where they stand': '땅 위를 끌어 그들이 설 자리를 그리세요',
+  'Drag a finger on the ground to draw where they stand': '손가락으로 땅 위를 끌어 그들이 설 자리를 그리세요',
   // The arc's white buttons, Odin's stats over it and the share's slider (2026-11-30).
   'Odin · Level {0}': '오딘 · 레벨 {0}',
   'How many follow (Z, X)': '따르는 수 (Z, X)',

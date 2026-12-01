@@ -229,6 +229,17 @@ describe('combat sound: what cuts through the crowd', () => {
     expect(effects.statistics().effects).toBe(8);
     expect(effects.request(new Sound(Cue.RallyCall))).not.toBe(0n);
   });
+  it("hears a boss's pattern over a full crowd", () => {
+    const effects = new EffectManager();
+    for (const cue of [Cue.Bite, Cue.Bite, Cue.Spit, Cue.Crush, Cue.Clash, Cue.Splash]) {
+      effects.request(new Sound(cue));
+      effects.advance(0.06);
+    }
+    expect(effects.request(new Sound(Cue.Crush))).toBe(0n);
+    const boss = new Sound(Cue.Crush);
+    boss.boss = true;
+    expect(effects.request(boss)).not.toBe(0n);
+  });
   it('keeps three voices of one hit cue', () => {
     const effects = new EffectManager();
     for (let i = 0; i < 3; ++i) {

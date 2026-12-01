@@ -5,18 +5,20 @@
 // `town.told`, so a load does not bring it back. Flat two tones, no glow; with reduced motion the chevron stands still.
 import { Align, Rect, board, type Color, type Context } from '../../../../packages/native-ui/src';
 import { project } from '../../../../packages/engine/src/geometry';
-import { sproutCount } from '../../../../packages/engine/src/sprouts';
+import { isSprout, sproutCount } from '../../../../packages/engine/src/sprouts';
+import { unitTypeOf } from '../../../../packages/engine/src/unit-types';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import type { GameCommandApp } from './game-commands';
 import { choosableTypes } from './odin-perk-hud';
 import { nearestLifeTree } from './placement-mode';
-import { drawerRules, drawerTop } from './odin-drawer';
+import { drawerRules, formationShown } from './odin-drawer';
+import { formationOpen } from './formation-tool';
 import { lastArc } from './odin-arc';
 import { keysShown } from './key-words';
-import { noteWindow } from './panel-places';
+import { footWindowTop, noteWindow } from './panel-places';
 
 /** What each hint keeps in `town.told` once done. */
-export const hintTold = { life: 'hint:give-life', kind: 'hint:switch-kind' } as const;
+export const hintTold = { life: 'hint:give-life', formation: 'hint:formation', kind: 'hint:switch-kind' } as const;
 export const hintRules = {
   /** The chevron's size, how far it bobs and how long a bob takes. */
   chevron: 18,
@@ -28,6 +30,10 @@ export const hintRules = {
 /** Marks the switch of kind as done; called where the kind is chosen. */
 export function kindSwitched(town: GameCommandApp['town']): void {
   if (!town.told.includes(hintTold.kind)) town.told.push(hintTold.kind);
+}
+/** Marks the first stroke of a formation as drawn; called where a stroke is added (`formation-tool.ts`). */
+export function formationDrawn(town: GameCommandApp['town']): void {
+  if (!town.told.includes(hintTold.formation)) town.told.push(hintTold.formation);
 }
 /** A gilt chevron pointing down with its tip at `x`, `y`. */
 function chevron(c: Context, x: number, y: number, size: number): void {
@@ -61,27 +67,39 @@ function chevron(c: Context, x: number, y: number, size: number): void {
 function strip(app: GameCommandApp, words: string, middle: number, bottom: number): Rect {
   const c = app.context,
     t = app.theme,
-    size = app.touchMode ? 15 : 14,
+    // Under 14 pixels the bold face stays the reading face, not the capitals of the titles.
+    size = 13,
     h = app.touchMode ? 34 : 30,
-    w = Math.ceil(c.textWidth(words, size, true)) + 32,
+    w = Math.min(app.viewWidth - 16, Math.ceil(c.textWidth(words, size, true)) + 32),
     x = Math.round(Math.max(8, Math.min(app.viewWidth - 8 - w, middle - w / 2))),
     r = new Rect(x, Math.round(bottom - h), w, h);
   board(c, r);
-  c.text(r, words, t.text, size, true, Align.Center);
+  c.text(r, c.elideText(words, w - 16, size, true), t.text, size, true, Align.Center);
   return r;
 }
-/** Once a frame, after Odin's menu: the hint due, if any. */
+/**
+ * Once a frame, after Odin's menu: the one hint due, if any, in this order: give life; then, once a fighter stands and
+ * Formation is in the menu, draw a formation (the user, 2026-12-02: "a tutorial for Formation in a similar way"); then
+ * choose another kind. Each stands over what stands at the foot (the menu, the formation's bar, a window there).
+ */
 export function firstHints(app: GameCommandApp): void {
   const town = app.town,
-    c = app.context;
+    c = app.context,
+    told = (key: string) => town.told.includes(key);
   noteWindow(app, 'hint', null);
-  if (sproutCount(town) > 0 && !town.told.includes(hintTold.life)) town.told.push(hintTold.life);
+  if (sproutCount(town) > 0 && !told(hintTold.life)) town.told.push(hintTold.life);
   const bob = app.theme.reducedMotion ? 0 : Math.abs(Math.sin((Math.PI * c.time()) / hintRules.beat)) * hintRules.bob,
-    // Over the menu, with the gap the notices keep (on touch over the drawer's handle).
-    bottom = drawerTop(app as never) - drawerRules.above;
-  if (!town.told.includes(hintTold.life)) {
-    const r = strip(app, keysShown(app) ? 'Hold E on a tree to give it life' : 'Hold a finger on a tree to give it life', app.viewWidth / 2, bottom);
-    noteWindow(app, 'hint', new Rect(r.x, r.y - drawerRules.above, r.w, app.viewHeight - r.y + drawerRules.above));
+    // Over what stands at the foot; the menu's own rect already keeps its gap above the board.
+    bottom = (footWindowTop(app, app.viewHeight) ?? app.viewHeight) - 6,
+    show = (words: string, middle: number, foot = bottom): Rect => {
+      const r = strip(app, words, middle, foot);
+      noteWindow(app, 'hint', new Rect(r.x, r.y - drawerRules.above, r.w, app.viewHeight - r.y + drawerRules.above));
+      return r;
+    },
+    keys = keysShown(app),
+    arc = lastArc(app);
+  if (!told(hintTold.life)) {
+    const r = show(keys ? 'Hold E on a tree to give it life' : 'Hold a finger on a tree to give it life', app.viewWidth / 2);
     const tree = nearestLifeTree(town);
     if (tree) {
       const at = app.camera.toScreen(project(tree.at.x, tree.at.y, hintRules.treeTop), app.viewWidth, app.viewHeight);
@@ -89,13 +107,28 @@ export function firstHints(app: GameCommandApp): void {
     }
     return;
   }
-  const kinds = lastArc(app)?.kinds ?? [];
-  if (town.told.includes(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !app.arcOpen) return;
+  const fighters = town.folk.some((p) => isSprout(p) && p.health > 0 && unitTypeOf(p) !== 'worker');
+  if (!told(hintTold.formation) && fighters && formationShown(town)) {
+    if (formationOpen(town)) {
+      show(keys ? 'Drag on the ground to draw where they stand' : 'Drag a finger on the ground to draw where they stand', app.viewWidth / 2);
+      return;
+    }
+    const button = arc?.track;
+    if (button && button.w > 0 && app.arcOpen) {
+      const middle = button.x + button.w / 2;
+      show(keys ? 'Press F and draw a line for your fighters' : 'Tap Formation and draw a line for your fighters', middle, bottom - hintRules.chevron);
+      chevron(c, middle, button.y - 3 - bob, hintRules.chevron);
+      return;
+    }
+    if (app.touchMode) {
+      show('Tap Formation and draw a line for your fighters', app.viewWidth / 2);
+      return;
+    }
+  }
+  const kinds = arc?.kinds ?? [];
+  if (told(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !app.arcOpen) return;
   const left = kinds[0].x,
-    right = kinds[kinds.length - 1].x + kinds[kinds.length - 1].w,
-    top = kinds[0].y,
-    above = drawerTop(app as never) - drawerRules.above - hintRules.chevron,
-    r = strip(app, keysShown(app) ? `Choose another kind: 1–${kinds.length}` : 'Tap another kind', (left + right) / 2, above);
-  noteWindow(app, 'hint', new Rect(r.x, r.y - drawerRules.above, r.w, app.viewHeight - r.y + drawerRules.above));
-  chevron(c, (left + right) / 2, top - 3 - bob, hintRules.chevron);
+    right = kinds[kinds.length - 1].x + kinds[kinds.length - 1].w;
+  show(keys ? `Choose another kind: 1–${kinds.length}` : 'Tap another kind', (left + right) / 2, bottom - hintRules.chevron);
+  chevron(c, (left + right) / 2, kinds[0].y - 3 - bob, hintRules.chevron);
 }

@@ -641,19 +641,47 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
 }
 
 /**
- * The trauma each big moment adds to the view (0 to 1): a guardian roused or slamming, a guardian or a den falling,
- * Ordinary blows and kills never shake.
+ * The trauma each big moment adds to the view (0 to 1): a guardian roused, a guardian or a den falling, and a boss's
+ * heavy strikes landing (the user, 2026-12-02: "when there is a shockwave → shake the screen"), the heavier the more and
+ * the nearer Odin the more. Ordinary blows, kills and a boss's light patterns never shake.
  */
 export const traumaRules = {
   [CombatCue.SiegeHorde]: 0.6,
-  [CombatCue.Slam]: 0.35,
   [CombatCue.DenDestroyed]: 0.8,
   guardianFalls: 0.8,
+  /** A boss's own slam (a slam event with its creature). */
+  slam: 0.8,
+  /** Surtr's line burning or a swarm called out of the ground (a slam event with neither creature nor pattern). */
+  line: 0.45,
+  /** A boss's patterns by name (`boss:<name>`); one not named here does not shake. */
+  patterns: {
+    eruption: 1, shockwave: 0.75, hammer: 0.75, pillars: 0.7, boulder: 0.7, throw: 0.65, charge: 0.6, treebreak: 0.6,
+    treethrow: 0.55, sweep: 0.55, axe: 0.5, rain: 0.5, treeswing: 0.45,
+  } as Readonly<Record<string, number>>,
+  /** Full within `near` tiles of Odin, thinning to `far` of it at `farthest` tiles and beyond. */
+  near: 3,
+  farthest: 12,
+  far: 0.35,
   /** Trauma lost a second. */
   decay: 1.5,
   /** Pixels of the strongest shake (trauma 1); the shake is trauma squared. */
   most: 6,
 } as const;
+/** How much a boss's strike shakes the view: its weight, less the farther it lands from Odin. */
+function strikeTrauma(town: Town, event: CombatEvent): number {
+  const r = traumaRules,
+    weight = event.text.startsWith('boss:')
+      ? (r.patterns[event.text.slice(5)] ?? 0)
+      : event.creature >= 0
+        ? r.slam
+        : r.line;
+  if (!weight) return 0;
+  const odin = odinOf(town);
+  if (!odin) return weight;
+  const d = distance(odin.position, event.position),
+    t = Math.min(1, Math.max(0, (d - r.near) / (r.farthest - r.near)));
+  return weight * (1 - t * (1 - r.far));
+}
 /** The view's shake now, from the biggest recent moment; none with reduced motion. */
 export function worldShake(s: WorldRendererState, town: Town): Point {
   if (s.reducedMotion || s.sceneView || s.editorView) return { x: 0, y: 0 };
@@ -662,14 +690,17 @@ export function worldShake(s: WorldRendererState, town: Town): Point {
     ranks = state?.town === town ? state.ranks : undefined;
   let trauma = 0;
   for (const event of cuesOf(town)) {
-    const age = now - event.at,
-      strength =
-        event.cue === CombatCue.Kill
-          ? ranks?.get(event.creature) === MonsterRank.Guardian
-            ? traumaRules.guardianFalls
-            : 0
-          : ((traumaRules as Record<number, number>)[event.cue] ?? 0);
-    if (!strength || age < 0) continue;
+    const age = now - event.at;
+    if (age < 0 || age > 1) continue;
+    const strength =
+      event.cue === CombatCue.Kill
+        ? ranks?.get(event.creature) === MonsterRank.Guardian
+          ? traumaRules.guardianFalls
+          : 0
+        : event.cue === CombatCue.Slam
+          ? strikeTrauma(town, event)
+          : ((traumaRules as unknown as Record<number, number>)[event.cue] ?? 0);
+    if (!strength) continue;
     trauma = Math.max(trauma, strength - traumaRules.decay * age);
   }
   if (trauma <= 0) return { x: 0, y: 0 };

@@ -53,6 +53,23 @@ export const combatSoundRules = {
   /** A boss coming into view, its slam and its fall. */
   bossArriveLevel: 0.95,
   slamLevel: 0.9,
+  /** Every blow and pattern of a boss in view is heard at least this loud (the user, 2026-12-02: "when the giants
+   * attack / use skills, make sound effects play... Right now it seems they only play on their entrance"). */
+  bossFloor: 0.3,
+  /** A boss's own bite: heavier than the horde's, and never more than one in this many seconds. */
+  bossBiteLevel: 1,
+  bossBitePitch: 0.7,
+  bossBiteGap: 0.3,
+  /** A pattern's strikes landing within this many seconds of each other are one sound (a rolling shockwave, a rain of
+   * fire, a volley of boulders). */
+  patternGap: 0.7,
+  /** A boss's wind-up or throw: the air of a swing, low. */
+  windupLevel: 1,
+  windupPitch: 0.55,
+  /** Its roar into its second phase is its arrival's growl. */
+  roarPitch: 0.9,
+  /** A boss within this many tiles of where a blow comes from struck it. */
+  bossReach: 0.6,
 };
 const strikeCues: Partial<Record<StrikeKind, Cue>> = {
   [StrikeKind.Crush]: Cue.Crush,
@@ -76,6 +93,8 @@ export class CombatSoundState {
   /** Bosses already heard coming, and whether each is of the fire (Surtr's own sounds), kept for its fall. */
   bossesHeard = new Set<number>();
   bossFire = new Map<number, boolean>();
+  /** Where each living boss stands this frame, so its bites are told from the horde's. */
+  bossAt: Point[] = [];
 }
 export interface CombatSoundApp {
   town: Town;
@@ -91,13 +110,24 @@ function push(app: CombatSoundApp, s: Sound): boolean {
   app.cues.push(s);
   return true;
 }
-function sound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1, floor = 0, variant = -1): boolean {
+function sound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1, floor = 0, variant = -1, boss = false): boolean {
   const s = app.spatial(cue, at);
   s.gain = f32(Math.min(1, Math.max(floor, s.gain * gain)));
   s.pitch = pitch;
   s.variant = variant;
+  s.boss = boss;
   return push(app, s);
 }
+/** A boss's blow or pattern in view: never quieter than `bossFloor`, with its own room in the mixer. */
+function bossSound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1, variant = -1): boolean {
+  if (!app.renderer.visible(at)) return false;
+  return sound(app, cue, at, gain, pitch, combatSoundRules.bossFloor, variant, true);
+}
+/** True when a blow on one of Odin's came from where a boss stands: its bite or its pattern's strike. */
+const fromBoss = (state: CombatSoundState, hit: Hit): boolean =>
+  hit.onPerson &&
+  hit.person >= 0 &&
+  state.bossAt.some((at) => Math.hypot(at.x - hit.from.x, at.y - hit.from.y) <= combatSoundRules.bossReach);
 /** The family the horde's sounds take their takes from: the day's, in the campaign (`Family` is the group's index). */
 const familyNow = (town: Town): Family => dayFamily(town);
 /** True when a slam is Surtr's fire: its boss's family, else a boss afield of the fire (Surtr's line of marks has no
@@ -164,6 +194,12 @@ function blowSounds(app: CombatSoundApp, now: number): void {
   }
   fresh.sort((a, b) => blowWeight(app, b) - blowWeight(app, a));
   for (const hit of fresh) {
+    // A boss's bite is its own, heavy and low, outside the horde's share; a pattern's strike was heard as the pattern.
+    if (fromBoss(state, hit)) {
+      if (!quiet(state, 'boss-bite', rules.bossBiteGap, now))
+        bossSound(app, Cue.Bite, hit.to, rules.bossBiteLevel, rules.bossBitePitch, familyNow(app.town));
+      continue;
+    }
     const cue = blowCue(app.town, hit);
     groups.set(cue, [...(groups.get(cue) ?? []), hit]);
   }
@@ -212,12 +248,14 @@ function remember(app: CombatSoundApp): void {
   const state = app.combatHud.sound,
     town = app.town,
     ranks = new Map<number, MonsterRank>();
+  state.bossAt = [];
   state.lastSmall = state.small;
   state.small = new Set();
   for (const p of town.people()) if (isSprout(p)) state.small.add(p.id);
   for (const m of town.monsters()) {
     ranks.set(m.id, m.rank);
     if (!isBoss(m) || m.health <= 0) continue;
+    state.bossAt.push(m.position);
     const fire = familyOf(town, m) === Family.Fire;
     state.bossFire.set(m.id, fire);
     if (!state.bossesHeard.has(m.id) && app.spatial(Cue.BossArrive, m.position).gain > f32(0.05)) {
@@ -246,7 +284,6 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
     state.bossFire.clear();
   }
   remember(app);
-  blowSounds(app, now);
   let heard = 0;
   for (const e of events) {
     const seen = app.renderer.visible(e.position);
@@ -264,25 +301,30 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
           sound(app, Cue.Parry, e.position, 0.75);
         }
         break;
-      case CombatCue.Telegraph:
-        // A boss pattern's several marks laid at once are one wind-up (`boss-patterns.ts`).
-        if (e.text.startsWith('boss:') && patternHeard.get(app.town)?.telegraph === e.at) break;
-        if (e.text.startsWith('boss:') || e.creature >= 0) heardPattern(app.town).telegraph = e.at;
-        sound(app, Cue.Swing, e.position, 1, 0.55);
-        break;
-      // A boss's slam, or one of its patterns' strikes, lands: a pattern's strikes landing together are heard once.
-      case CombatCue.Slam: {
-        const fire = fiery(app, e.creature) ? 1 : 0;
-        if (!e.text.startsWith('boss:')) {
-          sound(app, Cue.BossSlam, e.position, combatSoundRules.slamLevel, 1, 0, fire);
+      case CombatCue.Telegraph: {
+        // A boss's turn into its second phase roars as it came.
+        if (e.text === 'boss:roar') {
+          bossSound(app, Cue.BossArrive, e.position, combatSoundRules.bossArriveLevel, combatSoundRules.roarPitch, fiery(app, e.creature) ? 1 : 0);
           break;
         }
-        const heard = heardPattern(app.town), key = `${e.text}@${e.at}`;
-        if (heard.slam === key) break;
-        heard.slam = key;
-        const [cue, gain, pitch] = patternCue[e.text.slice(5)] ?? [Cue.BossSlam, 1, 1];
-        if (cue === Cue.BossSlam) sound(app, cue, e.position, combatSoundRules.slamLevel * gain, pitch, 0, fire);
-        else sound(app, cue, e.position, gain, pitch);
+        // A wind-up or a throw: its marks laid together (a pattern's, Surtr's line) are one swing.
+        const heard = heardPattern(app.town);
+        if (heard.telegraph === e.at) break;
+        heard.telegraph = e.at;
+        bossSound(app, Cue.Swing, e.position, combatSoundRules.windupLevel, combatSoundRules.windupPitch);
+        break;
+      }
+      // A boss's slam, one of its patterns' strikes, Surtr's line burning or a swarm called up lands: a pattern's
+      // strikes landing together or rolling one after another are heard once.
+      case CombatCue.Slam: {
+        const fire = fiery(app, e.creature) ? 1 : 0,
+          pattern = e.text.startsWith('boss:') ? e.text.slice(5) : e.creature >= 0 ? 'slam' : 'line';
+        if (quiet(state, `boss:${pattern}`, combatSoundRules.patternGap, now)) break;
+        // Its strike covers the bites it lands with.
+        state.quietUntil.set('boss-bite', now + combatSoundRules.bossBiteGap);
+        const [cue, gain, pitch] = patternCue[pattern] ?? [Cue.BossSlam, 1, 1];
+        if (cue === Cue.BossSlam) bossSound(app, cue, e.position, combatSoundRules.slamLevel * gain, pitch, fire);
+        else bossSound(app, cue, e.position, gain, pitch);
         break;
       }
       // A level gained says nothing aloud: its notice and the growth cue tell it.
@@ -294,22 +336,25 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         break;
     }
   }
+  // After the events, so a pattern's strike covers the bites it lands with.
+  blowSounds(app, now);
   skillSounds(app);
 }
 /** What of a boss's pattern was last heard, so marks and strikes laid together sound once. */
-const patternHeard = new WeakMap<object, { telegraph: number; slam: string }>();
+const patternHeard = new WeakMap<object, { telegraph: number }>();
 const heardPattern = (town: object) => {
   let heard = patternHeard.get(town);
-  if (!heard) patternHeard.set(town, (heard = { telegraph: -1, slam: '' }));
+  if (!heard) patternHeard.set(town, (heard = { telegraph: -1 }));
   return heard;
 };
 /** The sound of each pattern's strike, from the bosses' own (`boss-patterns.ts`): the heavy blows slam, what is thrown
  * or falls crushes, the shards whistle, a breath splashes. */
 const patternCue: Record<string, [Cue, number, number]> = {
+  slam: [Cue.BossSlam, 1, 1], line: [Cue.BossSlam, 0.85, 1.05], graves: [Cue.Crush, 0.8, 0.6], pull: [Cue.Crush, 0.8, 0.7],
   hammer: [Cue.BossSlam, 1, 0.75], shockwave: [Cue.BossSlam, 0.8, 1], charge: [Cue.BossSlam, 1, 0.95], axe: [Cue.BossSlam, 0.9, 0.9],
   sweep: [Cue.BossSlam, 1, 0.8], eruption: [Cue.BossSlam, 1, 0.6], treeswing: [Cue.Crush, 1, 0.8], treebreak: [Cue.Crush, 1, 0.7],
-  treethrow: [Cue.Crush, 1, 0.75], pull: [Cue.Crush, 0.8, 0.7], throw: [Cue.Crush, 1, 0.7], boulder: [Cue.Crush, 1, 0.65],
-  rain: [Cue.Crush, 0.7, 0.9], pillars: [Cue.BossSlam, 0.9, 1.1], graves: [Cue.Crush, 0.8, 0.6], shards: [Cue.Arrow, 0.9, 1.2], breath: [Cue.Splash, 1, 0.6],
+  treethrow: [Cue.Crush, 1, 0.75], throw: [Cue.Crush, 1, 0.7], boulder: [Cue.Crush, 1, 0.65],
+  rain: [Cue.Crush, 0.7, 0.9], pillars: [Cue.BossSlam, 0.9, 1.1], shards: [Cue.Arrow, 0.9, 1.2], breath: [Cue.Splash, 1, 0.6],
   firebreath: [Cue.Splash, 1, 0.5],
 };
 /** Odin's automatic skills (`odin-skills.ts`), each heard once an act with a sound the game already has. */

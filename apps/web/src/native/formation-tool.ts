@@ -24,6 +24,7 @@ import { hudGlyph } from './hud-glyphs';
 import { noteWindow } from './panel-places';
 import { drawerTop } from './odin-drawer';
 import { keysShown, withKey } from './key-words';
+import { formationDrawn } from './first-hints';
 
 /** What the tool draws with: a kind's pen, or the eraser that takes a whole stroke away. */
 type Pen = UnitType | 'eraser';
@@ -80,7 +81,10 @@ export function formationPointer(app: GameCommandApp, type: 'down' | 'move' | 'u
   tool.stroke.push(at);
   if (tool.kind === 'eraser') {
     if (eraseStroke(town, at)) app.cues.push(new Sound(Cue.Click, 0.6));
-  } else if (type === 'up' && addStroke(town, tool.kind, tool.stroke)) app.cues.push(new Sound(Cue.Order, 0.6));
+  } else if (type === 'up' && addStroke(town, tool.kind, tool.stroke)) {
+    app.cues.push(new Sound(Cue.Order, 0.6));
+    formationDrawn(town);
+  }
   if (type === 'up') tool.stroke = null;
   return true;
 }

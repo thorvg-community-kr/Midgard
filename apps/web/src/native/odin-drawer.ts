@@ -21,8 +21,9 @@ import type { ArcLayout } from './odin-arc';
 export const drawerRules = {
   tall: { tile: 44, act: 56, kind: 52, gap: 8, pad: 16, font: 14, actFont: 15, line: 17, key: 0, text: 16, count: 16 },
   short: { tile: 44, act: 48, kind: 44, gap: 8, pad: 12, font: 14, actFont: 15, line: 16, key: 0, text: 16, count: 14 },
-  /** With a mouse: smaller buttons, each with room for its key's chip. */
-  desk: { tile: 34, act: 44, kind: 48, gap: 10, pad: 16, font: 13, actFont: 15, line: 17, key: 18, text: 14, count: 14 },
+  /** With a mouse: one slim row (the user, 2026-12-02: "just show it as one single line"), compact buttons with room for
+   * their keys' chips, the kinds' counts on their tiles. */
+  desk: { tile: 30, act: 44, kind: 36, gap: 6, pad: 9, font: 13, actFont: 15, line: 18, key: 18, text: 10, count: 0 },
   /** The handle: the grip tab drawn, and the strip at the very foot that belongs to it (a finger's height). */
   tab: { w: 72, h: 18, grip: 28 },
   target: { w: 168, h: 44 },
@@ -89,9 +90,11 @@ function measure(app: DrawerApp) {
     button = (word: string, size = s.font) => Math.ceil(c.textWidth(word, size, true)) + 2 * s.text + s.key,
     types = choosableTypes(app.town).length,
     kinds = types > 1 ? types : 0,
-    // The stats' widest lines, so the board does not change width as the numbers climb.
-    statsW = Math.ceil(Math.max(c.textWidth('Odin · Level 999', 13, true), c.textWidth('Tree children 160 / 160', 13, true))) + 4,
-    statsH = 2 * s.line + 2,
+    // The stats' widest lines, so the board does not change width as the numbers climb: with a mouse one short line.
+    statsW = desk
+      ? Math.ceil(c.textWidth('Lv 999 · 160 / 160', 13, true)) + 4
+      : Math.ceil(Math.max(c.textWidth('Odin · Level 999', 13, true), c.textWidth('Tree children 160 / 160', 13, true))) + 4,
+    statsH = desk ? s.line : 2 * s.line + 2,
     kindsW = kinds ? kinds * s.kind + (kinds - 1) * s.gap : 0,
     formation = formationShown(app.town),
     build = button('Build'),
@@ -109,14 +112,13 @@ function panelHeight(app: DrawerApp): number {
     // A kind's row holds its tile and the count under it; with a mouse that row's height never changes.
     kindRow = s.kind + drawerRules.countGap + s.count,
     rows = m.desk
-      ? [Math.max(m.statsH, kindRow), s.tile]
+      ? [Math.max(m.statsH, s.kind, s.tile)]
       : [m.statsH, ...(m.kinds ? [kindRow] : []), s.act, ...(m.formation ? [s.tile] : [])];
   return gripRoom(app) + 2 * s.pad + rows.reduce((sum, h) => sum + h, 0) + (rows.length - 1) * s.gap;
 }
 /**
- * The drawer laid out at `open` (0 closed, 1 open). With a mouse two rows: the stats at the left and the kinds at the
- * right, vertically centred together; under them Build, Inventory and Formation from the left, each as wide as its word.
- * The board is as wide as its widest row. On touch, rows: the stats, the kinds centred, Build, Inventory and Act centred,
+ * The drawer laid out at `open` (0 closed, 1 open). With a mouse one row on a slim board as wide as it: the stats as
+ * one short line, the kinds, then Build, Inventory and Formation, each as wide as its word. On touch, rows: the stats, the kinds centred, Build, Inventory and Act centred,
  * Formation centred.
  */
 export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
@@ -125,7 +127,8 @@ export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
     desk = m.desk,
     W = app.viewWidth,
     H = app.viewHeight,
-    content = desk ? Math.max(m.statsW + (m.kinds ? s.gap + m.kindsW : 0), m.buttonsW) : 0,
+    // With a mouse one row: the stats, the kinds, the buttons, a wider gutter between the three groups.
+    content = desk ? m.statsW + (m.kinds ? 2 * s.gap + m.kindsW : 0) + 2 * s.gap + m.buttonsW : 0,
     w = Math.min(W - 24, desk ? content + 2 * s.pad : drawerRules.widest),
     h = panelHeight(app),
     x = Math.round((W - w) / 2),
@@ -159,12 +162,12 @@ export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
     formation: Rect;
   const kindH = s.kind + drawerRules.countGap + s.count;
   if (desk) {
-    const rowA = Math.max(m.statsH, kindH);
-    stats = new Rect(inner.x, Math.round(top + (rowA - m.statsH) / 2), m.statsW, m.statsH);
-    // The kinds at the right of the stats' row, so the row spans the board; their counts under them.
-    kinds = kindRow(top + (rowA - kindH) / 2, inner.x + inner.w - m.kindsW);
-    top += rowA + s.gap;
-    [build, inventory, formation] = row(top, s.tile, inner.x, [
+    const rowH = Math.max(m.statsH, s.kind, s.tile);
+    stats = new Rect(inner.x, Math.round(top + (rowH - m.statsH) / 2), m.statsW, m.statsH);
+    // The kinds after the stats, their counts on their tiles; then the buttons.
+    kinds = kindRow(top + (rowH - s.kind) / 2, stats.x + stats.w + 2 * s.gap);
+    const from = m.kinds ? kinds[kinds.length - 1].x + s.kind + 2 * s.gap : stats.x + stats.w + 2 * s.gap;
+    [build, inventory, formation] = row(top, rowH, from, [
       [m.build, s.tile],
       [m.inventory, s.tile],
       [m.form, s.tile],

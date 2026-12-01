@@ -3,7 +3,7 @@
 import { birthPair, bornType, isSprout } from '../../../../packages/engine/src/sprouts';
 import { experiment } from '../../../../packages/engine/src/experiments';
 import type { Shape } from '@thorvg/webcanvas';
-import { Align, ButtonStyle, EventType, Rect, board, button, tag } from '../../../../packages/native-ui/src';
+import { Align, ButtonStyle, EventType, Rect, board, button, tag, well } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -91,9 +91,16 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
     if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 9, r.w + 13, 14), side, String(i + 1), 0, true);
     // Under the tile, how many living tree children of the kind there are now (the user, 2026-12-02: "How about
     // putting the count of each kind under the tree child icons?"), muted at none.
+    // On touch on a line under the tile; with a mouse, where the menu is one row, on a small recess at its upper corner.
     const count = counts.get(id) ?? 0,
-      size = app.touchMode ? 13 : 12;
-    c.text(new Rect(r.x, r.y + r.h + drawerRules.countGap, r.w, size + 3), String(count), count ? app.theme.text : app.theme.muted, size, true, Align.Center);
+      ink = count ? app.theme.text : app.theme.muted;
+    if (app.touchMode) c.text(new Rect(r.x, r.y + r.h + drawerRules.countGap, r.w, 16), String(count), ink, 13, true, Align.Center);
+    else {
+      const w = Math.max(14, Math.ceil(c.textWidth(String(count), 9, true)) + 6),
+        badge = new Rect(r.x + r.w - w + 5, r.y - 5, w, 14);
+      well(c, badge);
+      c.text(badge, String(count), ink, 9, true, Align.Center);
+    }
     tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id], ...today]);
     litTileRing(app, id, r);
   });
