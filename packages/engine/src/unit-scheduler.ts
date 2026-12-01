@@ -5,9 +5,7 @@ import { add, distance, normalized, point, rotated, scale, sub, type Point } fro
 import { f32 as f } from './numeric';
 import type { Road } from './road-network';
 import { outScouting, scoutForSites } from './sprout-scouting';
-import { gleanJob } from './behaviour-jobs';
 import { packTotal } from './carried-resources';
-import { behaviourRules } from './behaviour-state';
 import { refuge, homeRules, ownHome } from './own-home';
 import { idleAbout, leisureRules } from './unit-leisure';
 import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, startAutomaticConstruction, waitingForAutoWork } from './automatic-work';
@@ -81,10 +79,6 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   if (p.activity === Activity.Collecting || p.activity === Activity.Hauling) return true;
   // A tree child with its one takes it to the stores (an older save's may hold more in its pack).
   if ((p.carrying > 0 || (p.race === Race.TreeBorn && packTotal(p) > 0)) && !this.keepCargo(p) && this.haulCargo(p)) return true;
-  // A load lying near is nearer work than a tree: an empty-handed tree child picks it up (`ground-loads.ts`). A foe
-  // near does not stop it, as it stops no felling: the horde never rests, and workers work until struck.
-  const glean = (): boolean =>
-    p.race === Race.TreeBorn && !p.carrying && !!gleanJob(this, p, p.position, behaviourRules.gleanReach);
   const automatic = (accepted: boolean): boolean => {
     if (accepted) {
       registerAutomaticConstruction(this, p, p.task, p.taskSite);
@@ -110,8 +104,6 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   // The selected resource is a finite transaction: gather, deliver, then reevaluate.
   if (p.task === Activity.Felling || p.task === Activity.Mining) {
     if (p.activity === p.task) return true;
-    // Between trips a load lying near is taken up before the next tree is felled.
-    if (glean()) return true;
     if (this.resumeOrder(p) && Number(p.task) !== Activity.Idle) return true;
   }
   const job = p.job < 0 ? null : this.building(p.job);
@@ -124,7 +116,6 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   }
   if (p.task !== Activity.Idle) { p.task = Activity.Idle; p.taskSite = -1; p.tree = -1; p.path = []; p.activity = Activity.Idle; }
   if (outScouting(this, p)) return true;
-  if (glean()) return true;
   // Round its home first, then where it stands.
   if (door && this.startHarvest(p, door, homeRules.work)) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...door }; return true;

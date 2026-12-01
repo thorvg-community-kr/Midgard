@@ -14,7 +14,6 @@
 // while the rest crumble in the ending. What a day's horde is made of is derived from the day reached (`round:<n>` of `town.told`) and
 // each raider's id and rank, a boss's from its number: nothing new is saved. Chill and burn on the struck are kept in
 // memory only, as the weather is.
-import { sweepRemains } from './odin-remains';
 import { CombatCue, MonsterRank } from './combat-events';
 import { experiment } from './experiments';
 import { bossNumber, isBoss } from './boss-raids';
@@ -258,8 +257,6 @@ export function bossFelled(town: TownState, beast: Monster): void {
   // The war is over: no group sets out any more. What is left of the day crumbles in the ending (`epilogue.ts`).
   town.told.push(sagaWon);
   town.peace = true;
-  // The win draws in all that lies on the field.
-  sweepRemains(town);
   wonAt.set(town, town.time);
 }
 /** When the run was won in this session; a won run loaded has no such moment. */

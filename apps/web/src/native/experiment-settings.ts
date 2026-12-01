@@ -13,6 +13,7 @@ export const experimentNames: readonly (readonly [string, string])[] = [
   ['kindUpgrades', 'Merged gear and skills'],
   ['steps', 'Nine-day campaign'],
   ['arena', "Ymir's brow"],
+  ['flights', 'Flights to Odin'],
 ];
 function stored(): Experiments {
   try {

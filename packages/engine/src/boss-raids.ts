@@ -14,7 +14,7 @@ import { boundForOdin, huntOdin, planRaiderApproach } from './monster-navigation
 import { rankMonster } from './monster-ranks';
 import { f32 as f, hash01 } from './numeric';
 import { Monster, type Person } from './person';
-import { gameMinutes, hardnessNow, raidRoom, siegeRaids } from './raid-progression';
+import { gameMinutes, hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { sendRanks, type CombatTown } from './town-monsters';
 import type { TownState } from './town-state';
 import { isSurtr, stepBossHealth, stepBossWords, stepsOn, surtrLine } from './campaign-steps';
@@ -85,7 +85,8 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
     const fresh = minutes - bossRules.from - slot * bossRules.every < 0.25;
     sent.set(town, fresh ? slot - 1 : slot);
   }
-  if (slot < 0 || sent.get(town)! >= slot || (raidRoom(town) < 1 && daySlot === undefined) || bossAfield(town)) return false;
+  // A boss stands outside the cap (`raidRoom`).
+  if (slot < 0 || sent.get(town)! >= slot || bossAfield(town)) return false;
   const [boss] = sendRanks(town, gate, [MonsterRank.Guardian], true);
   if (!boss) return false;
   boss.brood = boss.id;
@@ -123,7 +124,8 @@ interface BossTown extends CombatTown {
 }
 /** The Rime giant's call: a swarm climbs out of the ground round it and goes for Odin. */
 function call(town: BossTown, beast: Monster): void {
-  const count = Math.min(raidRoom(town), bossRules.swarm + bossRules.swarmGrow * bossNumber(beast));
+  // What a boss calls stands outside the cap with it (`outsideCap`).
+  const count = bossRules.swarm + bossRules.swarmGrow * bossNumber(beast);
   if (count < 1) return;
   const lair = town.beasts.find((m) => m.raider && m.health > 0 && !isBoss(m))?.lair ?? 0,
     swarm: Monster[] = [];
@@ -138,6 +140,7 @@ function call(town: BossTown, beast: Monster): void {
     m.strength = siegeRaids.strength;
     m.bornAt = town.time;
     rankMonster(m, MonsterRank.Swarmer);
+    outsideCap(m);
     town.beasts.push(m);
     swarm.push(m);
   }

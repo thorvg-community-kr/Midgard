@@ -9,14 +9,12 @@ import { constructionProducts, resourceBundle } from './construction-materials';
 import { workEfficiency } from './equipment';
 import { experiment } from './experiments';
 import { distance, point, type Point } from './geometry';
-import { layLoad } from './ground-loads';
 import { canHarvest, harvestAmount, harvestProduct } from './harvest-material';
 import { sourceGone, takenFrom } from './harvest-trips';
 import * as mining from './mining';
 import type { ActKind, OdinAct } from './odin-act';
 import { odinOf } from './odin-identity';
-import { drawReach, fromPool } from './odin-pouch';
-import { sendGleaner } from './behaviour-jobs';
+import { fromPool, straightToOdin } from './odin-pouch';
 import { Activity, TreeWorkKind, type Person } from './person';
 import type { ConstructionMaterials } from './construction-materials';
 import type { Town } from './town';
@@ -162,9 +160,8 @@ function pressSource(town: Town, odin: Person, act: OdinAct, state: MashState): 
     serial: town.nextTreeEvent++, kind: stone ? TreeWorkKind.Shatter : TreeWorkKind.Fall, person: odin.id, cell,
     index: map.at(x, y).trees, worker: { ...odin.position }, at,
   });
-  // What he fells lies at its foot and flies into the stores while it lies within his reach, as when he works it himself.
-  const load = layLoad(town, aim, product, left);
-  if (load && distance(load.at, odin.position) > drawReach(town)) sendGleaner(town, load);
+  // What he fells goes straight into the stores, his pouch (`straightToOdin`), as when he works it himself.
+  straightToOdin(town, product, left, aim);
   town.sceneryChanged(cell);
   return true;
 }

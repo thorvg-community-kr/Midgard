@@ -64,6 +64,8 @@ describe('raiders and buildings', () => {
       expect(town.sendPack(gate)).toBeGreaterThan(0);
       const aim = raidAim(town.beasts[before])!;
       ++kinds['building' in aim ? 'building' : 'person' in aim ? 'person' : 'shore'];
+      // Fallen before the next sets out, so the cap (`mostRaiders`) never holds a group back.
+      for (const m of town.beasts.slice(before)) m.health = 0;
     }
     expect(kinds).toEqual({ building: 9, person: 8, shore: 7 });
   });

@@ -355,7 +355,7 @@ export const catalogPhrases: Phrases = {
   "Draw fresh water.": "물을 긷습니다.",
   "Grow grain in nearby fields.": "주변 밭에서 곡식을 기릅니다.",
   "Treat the wounded.": "부상자를 치료합니다.",
-  "Tree children bring what they carry here, so they walk less.": "나무아이들이 나르는 것을 이곳에 내려놓아 덜 걷게 됩니다.",
+  "Holds the settlement's goods.": "정착지의 물자를 보관합니다.",
   "Quarry nearby stone.": "주변의 돌을 캡니다.",
   "Store food.": "식량을 보관합니다.",
   "A fortified camp.": "울타리로 둘러싼 야영지입니다.",

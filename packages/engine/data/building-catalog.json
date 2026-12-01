@@ -389,7 +389,7 @@
   },
   {
     "name": "Storehouse",
-    "description": "Tree children bring what they carry here, so they walk less.",
+    "description": "Holds the settlement's goods.",
     "size": 2,
     "cost": {
       "gold": 0,
@@ -1041,7 +1041,7 @@
   },
   {
     "name": "Timber store",
-    "description": "Tree children bring what they carry here, so they walk less.",
+    "description": "Holds the settlement's goods.",
     "size": 1.2,
     "cost": {
       "gold": 0,
@@ -1105,7 +1105,7 @@
   },
   {
     "name": "Stone store",
-    "description": "Tree children bring what they carry here, so they walk less.",
+    "description": "Holds the settlement's goods.",
     "size": 1.2,
     "cost": {
       "gold": 0,

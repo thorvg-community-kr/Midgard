@@ -1,4 +1,3 @@
-import { drawRemains, remainsOf } from '../../packages/engine/src/odin-remains';
 import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { ensureOdin } from '../../packages/engine/src/odin-player';
@@ -6,7 +5,7 @@ import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { Camera, project, type Point } from '../../packages/engine/src/geometry';
 import type { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { footfall, footingAt, Footing } from '../../packages/native-renderer/src/footfall-dust';
-import { leaveRemains, updateRemains } from '../../packages/native-renderer/src/thought-remains';
+import { leaveRemains } from '../../packages/native-renderer/src/thought-remains';
 import { liveParticles } from '../../packages/native-renderer/src/particles/particle-system';
 import { recipeOfId } from '../../packages/native-renderer/src/particles/particle-motion';
 
@@ -60,49 +59,6 @@ describe('dust underfoot', () => {
 });
 
 describe('the remains of a kill', () => {
-  const pulled = (s: WorldRendererState, odin: number) => {
-    const pool = liveParticles(s)!.pool;
-    let n = 0;
-    for (let i = 0; i < pool.count; i++) if (recipeOfId(pool.recipe[i]).name === 'remains-pull' && pool.follow[i] === odin) n++;
-    return n;
-  };
-  it('lie where it fell, then are drawn into Odin when he is near, and nothing is left on the ground', () => {
-    const town = new Town(5, 64),
-      odin = ensureOdin(town)!,
-      s = view(odin.position),
-      at = { x: odin.position.x + 1, y: odin.position.y };
-    // The engine's remains (`odin-remains.ts`) decide when they are drawn in; the picture follows them.
-    remainsOf(town, 40, at);
-    leaveRemains(s, town, 40, at, odin.id, 7, town.clock(), 12);
-    town.time += 0.5;
-    drawRemains(town, () => {});
-    updateRemains(s, town);
-    expect(named(s, 'remains-shard')).toBe(3);
-    expect(named(s, 'remains-patch')).toBe(1);
-    town.time += 1;
-    drawRemains(town, () => {});
-    updateRemains(s, town);
-    expect(named(s, 'remains-shard') + named(s, 'remains-patch')).toBe(0);
-    expect(pulled(s, odin.id)).toBe(4);
-  });
-  it('wait beyond his reach until he comes to them', () => {
-    const town = new Town(5, 64),
-      odin = ensureOdin(town)!,
-      far = { x: odin.position.x + 10, y: odin.position.y },
-      s = view(far),
-      child = makeSprout(town, TreeSpecies.GreenFir, far);
-    remainsOf(town, 41, far);
-    leaveRemains(s, town, 41, far, child.id, 9, town.clock(), 12);
-    town.time += 5;
-    drawRemains(town, () => {});
-    updateRemains(s, town);
-    expect(named(s, 'remains-shard')).toBe(3);
-    odin.position = { x: far.x - 2, y: far.y };
-    drawRemains(town, () => {});
-    updateRemains(s, town);
-    expect(named(s, 'remains-shard')).toBe(0);
-    expect(pulled(s, odin.id)).toBe(4);
-  });
   it('leave one shard for each further kill of the same blow', () => {
     const town = new Town(5, 64),
       odin = ensureOdin(town)!,
@@ -110,7 +66,6 @@ describe('the remains of a kill', () => {
       at = { x: odin.position.x + 1, y: odin.position.y };
     for (let k = 0; k < 3; k++) leaveRemains(s, town, 50 + k, at, odin.id, 20 + k, town.clock(), 12);
     town.time += 0.5;
-    updateRemains(s, town);
     expect(named(s, 'remains-shard')).toBe(5);
   });
 });

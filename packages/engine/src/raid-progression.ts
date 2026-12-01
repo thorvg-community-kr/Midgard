@@ -108,8 +108,20 @@ export const siegeRaids = {
   rangedFrom: 7,
   rangedGrowth: 0.01,
   rangedMost: 0.15,
-  /** Raiders alive at once (the user, 2026-11-30: "Make the enemy cap 240."). */
-  mostRaiders: 240,
+  /** Raiders alive at once, bosses and what a boss calls apart (the user, 2026-12-02: "What do you think of limiting
+   * allies to 60 and enemies to 100?" ... "Yes, do it that way. And anyway, when they die the next enemies keep coming
+   * without end..."). */
+  mostRaiders: 100,
+  /** Past the cap the horde grows in bulk and toughness, not count: every raider the flow would send while the cap
+   * holds it back is pressure, a sum that fades over `pressSeconds` (`pressure`). Each point of it raises a brute's
+   * share of the next groups by `pressBrutes`, up to `pressBrutesMost` more (a brute's share never past `brutesAll`),
+   * and the health and bite of each raider that sets out by `pressTough`, up to `pressToughMost` more. */
+  pressSeconds: 60,
+  pressBrutes: 0.001,
+  pressBrutesMost: 0.3,
+  brutesAll: 0.5,
+  pressTough: 0.001,
+  pressToughMost: 0.5,
   /** A raider is at the gates within this many tiles of a standing building: what the game calls a raid on. */
   alarmReach: 16,
   /** Tree children are small: a raider that keeps its low level bites this much harder than a scout of the old raids. */
@@ -250,20 +262,21 @@ export function groupSize(rate: number, gap: number, roll: number): number {
   const due = (rate * gap) / 60;
   return Math.min(siegeRaids.groupMost, Math.floor(due) + Number(roll < due - Math.floor(due)));
 }
-/** The rank of one raider `minutes` into the game, by `roll` in [0, 1): brutes and spitters grow in share with time. */
-export function flowRank(minutes: number, roll: number): MonsterRank {
+/** The rank of one raider `minutes` into the game, by `roll` in [0, 1): brutes and spitters grow in share with time,
+ * and brutes by `press` more while the cap holds the flow back (`pressBrutes`). */
+export function flowRank(minutes: number, roll: number, press = 0): MonsterRank {
   const share = (from: number, growth: number, most: number) => Math.min(most, Math.max(0, (minutes - from) * growth)),
     late = Math.max(0, minutes - siegeRaids.bruteLateFrom) * siegeRaids.bruteLate,
-    brutes = dials.brutes ? Math.min(siegeRaids.bruteLateMost, share(siegeRaids.brutesFrom, siegeRaids.bruteGrowth, siegeRaids.bruteMost) + late) : 0,
+    brutes = dials.brutes ? Math.min(siegeRaids.brutesAll, Math.min(siegeRaids.bruteLateMost, share(siegeRaids.brutesFrom, siegeRaids.bruteGrowth, siegeRaids.bruteMost) + late) + press) : 0,
     ranged = dials.ranged ? share(siegeRaids.rangedFrom, siegeRaids.rangedGrowth, siegeRaids.rangedMost) : 0;
   if (roll < brutes) return MonsterRank.Brute;
   if (roll < brutes + ranged) return MonsterRank.Spitter;
   return roll < brutes + ranged + siegeRaids.plain ? MonsterRank.Grunt : MonsterRank.Swarmer;
 }
 /** The ranks of a group, each drawn by `roll(i)`, in the order they leave: brutes, the plain and the swarm, spitters last. */
-export function groupRanks(size: number, minutes: number, roll: (i: number) => number): MonsterRank[] {
+export function groupRanks(size: number, minutes: number, roll: (i: number) => number, press = 0): MonsterRank[] {
   const order = [MonsterRank.Brute, MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter],
-    ranks = Array.from({ length: size }, (_, i) => flowRank(minutes, roll(i)));
+    ranks = Array.from({ length: size }, (_, i) => flowRank(minutes, roll(i), press));
   return ranks.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 /** What a raider setting out `minutes` into the game has of health and bite against one of the first ten minutes. */
@@ -274,11 +287,30 @@ export const roundHardenFrom = 5;
  * length and the dawn stands, so nothing hardens by waiting), else by the minutes held. */
 export const hardnessNow = (town: TownState): number =>
   (1 + dials.roundHarden) ** Math.max(0, roundReached(town) - roundHardenFrom);
-/** Raiders still on the field share the population limit with the next night's reinforcements. */
+/** What a boss calls (its swarm, its raised dead) stands outside the cap with the boss; kept in memory only, so after a
+ * load they count as any raider. */
+const freeOfCap = new WeakSet<object>();
+export const outsideCap = (m: object): void => void freeOfCap.add(m);
+/** Raiders still on the field share the population limit with the next night's reinforcements; a boss (a raider of the
+ * Guardian rank) and what it called do not count. */
 export function raidRoom(town: TownState): number {
-  const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0), 0);
+  const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0 && m.rank !== MonsterRank.Guardian && !freeOfCap.has(m)), 0);
   return Math.max(0, (besieged(town) ? siegeRaids.mostRaiders : TownState.maxRaiders) - alive);
 }
+/** The cap's pressure, by town: raiders held back, fading over `pressSeconds`. Kept in memory only. */
+const pressed = new WeakMap<TownState, { sum: number; at: number }>();
+/** Raiders held back by the cap now, faded by the time since. */
+export function pressure(town: TownState): number {
+  const press = pressed.get(town);
+  return press ? press.sum * Math.exp(-(town.time - press.at) / siegeRaids.pressSeconds) : 0;
+}
+/** `count` raiders the flow would have sent were held back by the cap. */
+export function pressOn(town: TownState, count: number): void {
+  if (count > 0) pressed.set(town, { sum: pressure(town) + count, at: town.time });
+}
+/** A brute's share more, and the health and bite a raider setting out has more, for the cap's pressure now. */
+export const pressBrutes = (town: TownState): number => Math.min(siegeRaids.pressBrutesMost, siegeRaids.pressBrutes * pressure(town));
+export const pressToughness = (town: TownState): number => 1 + Math.min(siegeRaids.pressToughMost, siegeRaids.pressTough * pressure(town));
 /** How a raid answers what the settlement has. */
 export const raidMuster = {
   /** Might of each resident at home: their blow times their vitality, so arms and levels count. */

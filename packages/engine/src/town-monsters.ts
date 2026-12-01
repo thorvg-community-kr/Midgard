@@ -20,7 +20,7 @@ import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
-import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
+import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, pressBrutes, pressOn, pressToughness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
@@ -38,7 +38,7 @@ import { chainFromBlow } from './odin-skills';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
 import { payBossLevel } from './battle-state';
-import { remainsOf } from './odin-remains';
+import { drawIn, type Remains } from './odin-remains';
 import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } from './nearby-units';
 import { isSprout } from './sprouts';
 import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight-reach';
@@ -158,8 +158,11 @@ export function sendPack(this: CombatTown, gate: number, gap = groupGap(this.day
   const seed = this.world.seed(),
     count = this.raidCount,
     size = Math.max(least, groupSize(placeFlow(this, gate), gap, hash01(seed, count, gate, 0x6a3))),
-    ranks = groupRanks(size, gameMinutes(this), (i) => hash01(seed, count, i, 0x7b1));
-  const sent = sendRanks(this, gate, ranks.slice(0, raidRoom(this)));
+    room = raidRoom(this),
+    ranks = groupRanks(Math.min(size, room), gameMinutes(this), (i) => hash01(seed, count, i, 0x7b1), pressBrutes(this));
+  // What the cap holds back presses on: the next groups come bulkier and tougher (`pressure`).
+  pressOn(this, size - ranks.length);
+  const sent = sendRanks(this, gate, ranks);
   ++this.raidCount;
   firstRaidSent(this, gate);
   return sent.length;
@@ -186,7 +189,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     entrance = behind && town.grid.walkable(behind) && town.grid.clear(mouth, behind, Infinity, true) ? behind : mouth,
     bite = muster.lair === gate ? 1 : kindBite(town.world, muster.lair),
     // Later is harder: health and bite by the minutes held (`hardness`), never more raiders.
-    hard = town.combatField ? 1 : hardnessNow(town);
+    hard = town.combatField ? 1 : hardnessNow(town) * (forOdin ? 1 : pressToughness(town));
   const group = ranks.map((rank, i) => {
     const slot = add(entrance, rotated(point(0.48 * Math.sqrt(i), 0), i * 2.39996)),
       at = town.grid.walkable(slot) && town.grid.clear(entrance, slot, Infinity, true) ? slot : entrance;
@@ -334,10 +337,13 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (!by) return true;
   this.combatState.slayers.set(foe.id, by.id);
   if (foe.animal !== null) return true;
-  // What it teaches Odin lies in its remains and is paid when they are drawn into him (`odin-remains.ts`); an enemy that
-  // falls to Odin or near him gives a little of his mana back the same way.
+  // What it teaches Odin is drawn into him at once, wherever it fell (`odin-remains.ts`); an enemy that falls to Odin or
+  // near him gives a little of his mana back the same way.
   const odinNow = treeBornGame(this) ? odinOf(this) : null,
-    remains = odinNow ? remainsOf(this, foe.id, foe.position) : null;
+    remains: Remains | null = odinNow ? { points: 0, mana: false } : null,
+    paid = () => {
+      if (remains && odinNow && remains.points > 0) drawIn(this, foe.id, foe.position, remains, (r) => this.rewardExperience(odinNow, r.points));
+    };
   if (remains && odinLearnsFrom(odinNow, by, foe.position)) remains.mana = true;
   const weight = rankWorth(foe), scraps = new Resources();
   // A swarm leaves scraps: one bone for every few small ones.
@@ -360,6 +366,7 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
       if (remains) remains.points += points;
       else this.rewardExperience(odin, points);
     }
+    paid();
     return true;
   }
   // Only who fights near the fall learns from it, and whoever struck the blow from any distance.
@@ -376,6 +383,7 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
     if (remains && ally === odinNow) remains.points += points;
     else this.rewardExperience(ally, points);
   }
+  paid();
   return true;
 }
 /** Counts a dead creature once, for the killer, the chronicle and the presentation. */

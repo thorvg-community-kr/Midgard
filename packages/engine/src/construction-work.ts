@@ -13,8 +13,6 @@ import {
 import { distance, point, type Point } from './geometry';
 import { f32 as f } from './numeric';
 import { TownState } from './town-state';
-import { gleanJob } from './behaviour-jobs';
-import { behaviourRules } from './behaviour-state';
 import { canHarvest } from './harvest-material';
 import { belongsToFaction, sameFaction } from './faction';
 import { deferAutomaticConstruction } from './automatic-work';
@@ -392,9 +390,6 @@ function supplyConstruction(
       reuse.push({ id: -lane.id - 2, at: lane.workPoint() });
   nativeSort(reuse, (a, b) => distance(p.position, a.at) < distance(p.position, b.at));
   for (const source of reuse) if (go(Activity.FetchingMaterials, source.id, source.at)) return true;
-  // What lies on the ground by the site (the rest of a tree a clearer felled, a fighter's drop) is taken up before
-  // anything more is felled or fetched: the claim makes the walk a glean (`behaviour-jobs.ts`), and its one comes here.
-  if (isTreeBorn(p) && !p.carrying && gleanJob(town, p, at, behaviourRules.gleanReach, wanted, true)) return true;
   // Before any store stands Odin is the stores' only door, and a crew in the thick of the horde never reached him
   // (54 wood held while a campfire lacked one for a minute and a half): he hands it over wherever the builder stands,
   // before anyone chases a mate on its way to put its one into him.

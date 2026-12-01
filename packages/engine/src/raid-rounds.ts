@@ -16,7 +16,6 @@
 //          the next comes at the following dawn. The days counted are the rounds fought, never the sunrises.
 // The day reached is one `round:<n>` entry of `town.told` (`roundReached`); the rest is transient: a load begins at
 // dawn, or at dusk to fight out the raiders a save still holds.
-import { sweepRemains } from './odin-remains';
 import { MonsterRank } from './combat-events';
 import { distance, type Point } from './geometry';
 import { eliteSlot, sendElite } from './elite-groups';
@@ -26,7 +25,7 @@ import { experiment } from './experiments';
 import { firstRaidSent } from './gate-progression';
 import { hash01 } from './numeric';
 import { odinOf } from './odin-identity';
-import { flowRate, flowSwell, gameMinutes, groupRanks, invasionDials, raidRoom, siegeRaids } from './raid-progression';
+import { flowRate, flowSwell, gameMinutes, groupRanks, invasionDials, pressBrutes, pressOn, raidRoom, siegeRaids } from './raid-progression';
 import { boundForOdin, huntOdin } from './monster-navigation';
 import { sendRanks, settlementMight, type CombatTown } from './town-monsters';
 import { TownState } from './town-state';
@@ -168,8 +167,10 @@ function sendRoundGroup(town: CombatTown, gate: number, size: number, minutes: n
   const seed = town.world.seed(),
     count = town.raidCount,
     room = Math.min(size, raidRoom(town));
+  // What the cap holds back presses on: the next groups come bulkier and tougher (`pressure`).
+  pressOn(town, size - room);
   if (room < 1) return 0;
-  const ranks: MonsterRank[] = groupRanks(room, minutes, (i) => hash01(seed, count, i, 0x7b1)),
+  const ranks: MonsterRank[] = groupRanks(room, minutes, (i) => hash01(seed, count, i, 0x7b1), pressBrutes(town)),
     sent = sendRanks(town, gate, ranks);
   ++town.raidCount;
   firstRaidSent(town, gate);
@@ -262,8 +263,6 @@ export function stepRounds(town: CombatTown, gate: number): void {
         if (alive === 0 && town.time < state.until) {
           enter(town, state, 'night');
           state.heldAt = town.time;
-          // The day held draws in what is left on the field.
-          sweepRemains(town);
         } else if (town.time >= state.until) dawn(town, state);
       } else if (alive === 0 && town.time >= state.restUntil) {
         // The rest day over and its field clear: its night, then a dawn with a round.

@@ -1,6 +1,4 @@
-import { odinOf } from './odin-identity';
 import type { TownState } from './town-state';
-import { drawRemains, type Remains } from './odin-remains';
 import { atDawn } from './battle-state';
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
@@ -43,8 +41,8 @@ import { processingRecipe } from './town-production';
 import { digsRoads, equippedItem, workEfficiency } from './equipment';
 import { keepsLoadAfield, runMode, tidyModes, updateMode } from './unit-behaviour';
 import { layLoad, tidyLoads } from './ground-loads';
-import { drawReach, drawToOdin, stowOdin } from './odin-pouch';
-import { sendGleaner } from './behaviour-jobs';
+import { drawToOdin, stowOdin, straightToOdin } from './odin-pouch';
+import { packTotal } from './carried-resources';
 import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-trips';
 import { isTreeBorn } from './sprout-rules';
 import { landHeal, tryHealing } from './sprout-healing';
@@ -79,14 +77,6 @@ export interface TickTown extends PeopleTown {
   advanceThor(dt: number): void;
   regrow(minute?: number): void;
 }
-/** What remains drawn into Odin hold is paid to him. */
-export function payRemains(town: TownState, remains: Remains): void {
-  const odin = odinOf(town);
-  if (!odin) return;
-  if (remains.points > 0) (town as unknown as CombatTown).rewardExperience(odin, remains.points);
-}
-/** Every remains lying is drawn into Odin and paid at once. */
-export const payAllRemains = (town: TownState): void => drawRemains(town, (remains) => payRemains(town, remains), true);
 export function dangerNear(town: TickTown, p: Person): boolean {
   const notice = p.ordered ? 6 : town.raiding() ? 10 : 5;
   const dangerous = (threat: ReturnType<TickTown['monsters']>[number]): boolean => {
@@ -160,8 +150,6 @@ export function tick(this: TickTown, dt: number): void {
   castOdinSkills(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
   castKindSkills(this as unknown as CombatTown);
-  // Remains drawn into Odin pay him what they hold, then (`odin-remains.ts`).
-  drawRemains(this, (remains) => payRemains(this, remains));
   // At a dawn of the rounds the world stands: the shore does not renew by waiting there (`battle-state.ts`).
   if (!atDawn(this)) renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);
@@ -417,6 +405,8 @@ export function tick(this: TickTown, dt: number): void {
           p.activity = Activity.Idle;
           p.until = this.time;
           if ([Activity.Building, Activity.Roadwork].includes(p.task)) this.resumeOrder(p);
+          // What it gathered went straight to Odin: nothing to carry, it goes back to work.
+          else if (p.carrying <= 0 && packTotal(p) <= 0) break;
           // A forager of the band keeps its one and brings it to Odin (`unit-behaviour.ts`); Odin never walks to the stores.
           else if (sprout && keepsLoadAfield(this as Town, p)) break;
           else if (odin) stowOdin(this as Town, p);
@@ -562,7 +552,8 @@ function harvestWork(town: TickTown, p: Person, dt: number): void {
     if (!reached) return;
     takeOne(town, p.tree);
     p.carriedProduct = product;
-    p.carrying += 1;
+    // Gathered, it goes straight to Odin (`straightToOdin`); a builder keeps what it gathered for its site.
+    if (construction || !straightToOdin(town, product, 1, p.position)) p.carrying += 1;
     p.tree = -1;
     p.activity = Activity.Collecting;
     p.until = restingAt + collectSeconds(stone);
@@ -593,13 +584,12 @@ function harvestWork(town: TickTown, p: Person, dt: number): void {
   if (odin && !construction) {
     // What Odin fells or mines himself lies at its foot and flies into the stores, his pouch (`odin-pouch.ts`); out of
     // his reach a free tree child is sent for it.
-    const load = layLoad(town, foot, product, left);
-    if (load && distance(load.at, p.position) > drawReach(town)) sendGleaner(town as Town, load);
+    layLoad(town, foot, product, left);
   } else if (isTreeBorn(p) && left > 1) {
     // A tree child clearing a way fells the whole tree, carries its one and leaves the rest at the stump.
     p.carrying += 1;
     layLoad(town, foot, product, left - 1);
-  } else p.carrying += left;
+  } else if (construction || !straightToOdin(town, product, left, foot)) p.carrying += left;
   // A felled tree or a broken rock redraws its row; the basalt passage opens ground and is a change of its own.
   if (p.tree === town.world.basaltCell) ++town.changes;
   else town.sceneryChanged(p.tree);

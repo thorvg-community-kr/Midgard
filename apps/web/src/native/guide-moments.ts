@@ -425,7 +425,7 @@ const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (
   title: line('New building: {0}', structureSpec(kind).name),
   text: () => {
     if (kind === Structure.Tent) return ['Finish a tent to learn Campfire. Finish the fire to learn Roads.'];
-    if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ['A storehouse near the work lets tree children walk less with what they carry.'];
+    if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ["A storehouse holds the settlement's goods."];
     return [];
   },
   spot: (scan: GuideScan) => {

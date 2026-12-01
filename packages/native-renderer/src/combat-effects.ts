@@ -45,7 +45,7 @@ import {
 import { monsterHeight } from './monster-rank-look';
 import { cleave, crush, pierce, splash, type Offset } from './strike-effects';
 import { denCollapse, killBurst, thoughtDeath } from './swarm-effects';
-import { leaveRemains, updateRemains } from './thought-remains';
+import { leaveRemains } from './thought-remains';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
 import { crowdBlow, smearRules, wallHit } from './crowd-blows';
@@ -574,7 +574,6 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
     const live = new Set(monsters.map((m) => m.id));
     for (const id of state.ranks.keys()) if (!live.has(id)) state.ranks.delete(id);
   }
-  updateRemains(s, town);
   for (const event of cuesOf(town)) {
     if (event.serial < state.nextCue) continue;
     state.nextCue = event.serial + 1n;

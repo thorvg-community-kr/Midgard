@@ -65,6 +65,28 @@ export function fromPool(town: Town, product: Product, count: number): number {
   if (taken > 0) stock.subtract(resourceBundle(product, taken));
   return taken;
 }
+/**
+ * Resources go straight to Odin (the user, 2026-12-02: "And make the resources go straight to Odin."): what a tree
+ * child gathers, what Odin fells or mines and what is put down on the ground goes into the pool at once from `from`,
+ * however far he stands. True when it went (a game with Odin); else the caller keeps it.
+ */
+export function straightToOdin(town: TownState, product: Product, count: number, from: Point): boolean {
+  if (count <= 0 || !odinOf(town)) return false;
+  const put = intoPool(town as unknown as Town, product, count);
+  if (put > 0) notePoolMove(town, 'into', product, from, put);
+  return true;
+}
+/** Everything `p` holds of resources, hands and pack, goes straight to Odin. False outside a game with him. */
+export function emptyIntoPool(town: TownState, p: Person): boolean {
+  if (!odinOf(town)) return false;
+  if (p.carrying > 0) straightToOdin(town, p.carriedProduct, p.carrying, p.position);
+  p.carrying = 0;
+  for (const stack of p.inventory) {
+    const item = stack && itemSpec(stack.item);
+    if (stack && item?.category === 'resource' && stack.quantity > 0) straightToOdin(town, item.product, drawFromPack(p, item.product, stack.quantity), p.position);
+  }
+  return true;
+}
 export function notePoolMove(town: TownState, kind: 'into' | 'give' | 'store', product: Product, from: Point, count: number, to?: number): void {
   const behaviour = town.behaviour;
   behaviour.poolMoves.push({ serial: behaviour.nextPoolMove++, kind, product, from: { ...from }, to, at: town.time, count });

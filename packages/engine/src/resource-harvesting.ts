@@ -15,7 +15,7 @@ import * as mining from './mining';
 import { canHarvest, harvestProduct, minedProduct, supplies } from './harvest-material';
 import { acceptsCargo, processingRecipe } from './town-production';
 import { packFull, stowCargo } from './carried-resources';
-import { odinNearer, walkToOdin } from './odin-pouch';
+import { emptyIntoPool } from './odin-pouch';
 import type { Town } from './town';
 import { itemSpec } from './equipment';
 import { isTreeBorn } from './sprout-rules';
@@ -74,12 +74,12 @@ function depotSpot(town: HarvestTown, depot: Building, p: Person): Point {
     ? door
     : spot;
 }
-/** A tree child deposits its load through Odin or the nearer store door. */
+/** A carrier takes its load to the nearer store door; a tree child's goes straight to Odin, with no walk (the user,
+ * 2026-12-02: "And make the resources go straight to Odin."), and it is free for other work at once. */
 export function haulCargo(this: HarvestTown, p: Person): boolean {
+  if (isTreeBorn(p) && emptyIntoPool(this, p)) return false;
   const product = cargoProduct(p),
     depot = this.cargoStorage(p.position, product);
-  if (isTreeBorn(p) && p.carrying > 0 && odinNearer(this as unknown as Town, p, depot?.door() ?? null))
-    return walkToOdin(this as unknown as Town, p);
   if (!depot || !this.walkTo(p, depotSpot(this, depot, p))) return false;
   p.activity = Activity.Hauling;
   p.target = depot.id;

@@ -1,5 +1,4 @@
 // The tree-born game: Odin alone on the founding shore gives trees life, and their children are his people.
-import { payAllRemains } from '../../packages/engine/src/town-tick';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { describe, expect, it } from 'vitest';
@@ -188,12 +187,10 @@ describe('Odin', () => {
       return m;
     };
     town.hurtCreature(foe(far), 5, far);
-    // Paid as its remains reach him (`odin-remains.ts`).
-    payAllRemains(town);
+    // Paid at once, however far off (`odin-remains.ts`).
     expect([odin.level, odin.experience]).toEqual([2, 4]);
     town.hurtCreature(foe(near), 5, near);
-    // Paid as its remains reach him (`odin-remains.ts`).
-    payAllRemains(town);
+    // Paid at once, however far off (`odin-remains.ts`).
     expect([odin.level, odin.experience]).toEqual([2, 18]);
     expect(near.experience).toBe(0);
   });
@@ -269,7 +266,7 @@ describe('Give life', () => {
 });
 
 describe('room', () => {
-  it('is 20 with nothing, more with every home, and never above 160', () => {
+  it('is 20 with nothing, more with every home, and never above 60', () => {
     const town = newOdinTown(5),
       at = town.world.camp();
     expect(sproutRoom(town)).toBe(20);
@@ -281,11 +278,11 @@ describe('room', () => {
     stand(town, Structure.Townhouse, point(at.x + 9, at.y));
     stand(town, Structure.Manor, point(at.x + 12, at.y));
     expect(sproutRoom(town)).toBe(60);
-    // An unfinished home gives none.
+    // An unfinished home gives none, and nothing more passes 60.
     stand(town, Structure.Tent, point(at.x + 3, at.y + 4)).progress = 0.5;
     expect(sproutRoom(town)).toBe(60);
     for (let i = 0; i < 12; ++i) stand(town, Structure.Manor, point(at.x + i, at.y + 8));
-    expect(sproutRoom(town)).toBe(160);
+    expect(sproutRoom(town)).toBe(60);
   });
 });
 

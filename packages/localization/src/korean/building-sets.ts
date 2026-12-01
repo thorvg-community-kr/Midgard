@@ -15,7 +15,7 @@ export const buildingSetPhrases: Phrases = {
   'Finish a tent to learn Campfire. Finish the fire to learn Roads.': '천막을 완성하면 모닥불을, 모닥불을 완성하면 길을 배울 수 있습니다.',
   'The first road offers resource yards, another child per tree, or more mana each second. Finish a yard to learn Stores.': '첫 길을 완성하면 자원 작업장, 나무마다 아이 하나 더, 초당 마나 회복 중 하나를 고릅니다. 작업장을 완성하면 저장고를 배웁니다.',
   'Tents can grow into cottages, townhouses and manors, making room for more tree children.': '천막이 오두막, 연립 주택, 저택으로 자라 더 많은 나무아이들이 살 수 있습니다.',
-  'A storehouse near the work lets tree children walk less with what they carry.': '일하는 곳 가까이에 저장고를 지으면 나무아이들이 짐을 들고 덜 걷습니다.',
+  "A storehouse holds the settlement's goods.": '저장고는 정착지의 물자를 보관합니다.',
   'Odin and the stores share these supplies': '오딘과 저장고가 함께 쓰는 자원',
   'Raid on a settlement': '정착지 습격',
   'Build a resource yard': '자원 작업장 짓기',

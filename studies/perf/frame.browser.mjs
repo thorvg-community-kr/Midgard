@@ -244,14 +244,15 @@ async function install(seed) {
         band.setShare(t, 1);
         band.postBand(t);
         p.raiders = 240;
-      } else if (/^battle\d+$/.test(name)) {
+      } else if (/^battle\d+(c\d+)?$/.test(name)) {
         // battle<N>: the defence as crowd-frame stages it, a real melee at the camp: 160 tree children round the camp
-        // (half follow Odin), raiders of the stream's mix sent in by the first way in for thirty seconds of the world
+        // (half follow Odin; battle<N>c<C> stages C of them), raiders of the stream's mix sent in by the first way in for thirty seconds of the world
         // until N stand afield, then Odin among them. Raiders can be felled; the top-up sends more as they fall.
         const { campAt } = p.settlement();
         const mix = [R.Swarmer, R.Grunt, R.Swarmer, R.Brute, R.Swarmer, R.Grunt, R.Spitter, R.Swarmer];
         const kindsOf = ['warrior', 'warrior', 'archer', 'worker', 'breaker', 'mage', 'worker', 'archer'];
-        for (let i = 0; i < 160; ++i) {
+        const many = +(/c(\d+)$/.exec(name)?.[1] ?? 160);
+        for (let i = 0; i < many; ++i) {
           const spread = 2 + 0.45 * Math.sqrt(i);
           sprouts.makeSprout(t, i % 2, t.grid.nearestWalkable({ x: campAt.x + Math.cos(i * 2.4) * spread, y: campAt.y + Math.sin(i * 2.4) * spread }), kindsOf[i % kindsOf.length]);
         }
@@ -259,7 +260,7 @@ async function install(seed) {
         o.position = t.grid.nearestWalkable({ x: campAt.x, y: campAt.y + 1 });
         o.path = [];
         p.gateIndex = gates.gateOrder(t)[0];
-        const want = +/^battle(\d+)$/.exec(name)[1];
+        const want = +/^battle(\d+)/.exec(name)[1];
         let group = 0;
         const keepUp = () => {
           for (const u of t.folk) {

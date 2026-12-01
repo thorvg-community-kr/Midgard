@@ -1,7 +1,7 @@
 // What the engine's tick costs in a melee, without a browser: `battle<N>` of `frame.browser.mjs` played tick by tick in
 // Node, each tick timed. Bundle and run (a CPU profile with `--cpu-prof`):
 //   npx esbuild studies/perf/tick-cost.ts --bundle --platform=node --format=esm --outfile=/tmp/tick-cost.mjs
-//   node [--cpu-prof] /tmp/tick-cost.mjs [raiders] [ticks]
+//   node [--cpu-prof] /tmp/tick-cost.mjs [raiders] [ticks] [children]
 import * as odinPlayer from '../../packages/engine/src/odin-player';
 import * as sprouts from '../../packages/engine/src/sprouts';
 import * as band from '../../packages/engine/src/odin-band';
@@ -12,7 +12,8 @@ import * as raids from '../../packages/engine/src/raid-progression';
 import * as gates from '../../packages/engine/src/gate-progression';
 
 const raiders = Number(process.argv[2] ?? 240),
-  ticks = Number(process.argv[3] ?? 4500);
+  ticks = Number(process.argv[3] ?? 4500),
+  children = Number(process.argv[4] ?? 160);
 raids.resetInvasionDials();
 raids.setInvasionDials({ stream: false });
 const t = odinPlayer.newOdinTown(5),
@@ -35,7 +36,7 @@ for (const id of ['homes', 'stores', 'defence', 'workshops', 'type:warrior', 'ty
   t.told.push(`perk:${id.includes(':') ? id : `set:${id}`}`);
 odin.level = 9;
 const kinds = ['warrior', 'warrior', 'archer', 'worker', 'breaker', 'mage', 'worker', 'archer'] as const;
-for (let i = 0; i < 160; ++i) {
+for (let i = 0; i < children; ++i) {
   const spread = 2 + 0.45 * Math.sqrt(i);
   sprouts.makeSprout(t, i % 2, t.grid.nearestWalkable({ x: campAt.x + Math.cos(i * 2.4) * spread, y: campAt.y + Math.sin(i * 2.4) * spread }), kinds[i % kinds.length]);
 }
@@ -73,6 +74,6 @@ for (let tick = 0; tick < ticks; ++tick) {
 const held = times.slice(Math.min(2100, Math.floor(ticks / 2))).sort((a, b) => a - b),
   at = (q: number) => held[Math.min(held.length - 1, Math.floor(q * held.length))].toFixed(2);
 console.log(
-  `${raiders} raiders, ${ticks} ticks: afield ${t.beasts.filter((m) => m.raider && m.health > 0).length}, slain ${t.chronicle.monstersSlain}` +
+  `${children} children, ${raiders} raiders, ${ticks} ticks: afield ${t.beasts.filter((m) => m.raider && m.health > 0).length}, slain ${t.chronicle.monstersSlain}` +
     ` | tick median ${at(0.5)} p95 ${at(0.95)} p99 ${at(0.99)} max ${held[held.length - 1].toFixed(2)} mean ${(held.reduce((a, b) => a + b, 0) / held.length).toFixed(2)} ms`,
 );

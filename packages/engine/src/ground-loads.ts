@@ -1,9 +1,12 @@
 // Loads put down on the ground: a follower drops what it carries to fight, a fallen tree child leaves its load, and an
 // idle unit picks a load up. One unit claims a load at a time. Not saved: a save counts every load into the shared stores.
+// In a game with Odin nothing lies any more: what would be put down goes straight into the pool (`straightToOdin`), so
+// loads remain only for a town without him.
 import { Product, Resources } from './building-catalog';
 import { packRoom, stowCargo } from './carried-resources';
 import { resourceBundle } from './construction-materials';
 import { itemSpec } from './equipment';
+import { straightToOdin } from './odin-pouch';
 import { distance, point, type Point } from './geometry';
 import type { Person } from './person';
 import type { GroundLoad } from './behaviour-state';
@@ -16,7 +19,8 @@ export const loadLife = 600;
 
 /** Puts `amount` of a product down at `at`, onto a load of the same product lying there if there is one; returns that load. */
 export function layLoad(town: TownState, at: Point, product: Product, amount: number): GroundLoad | null {
-  if (amount <= 0) return null;
+  // In a game with Odin nothing lies: it goes straight into the pool (`straightToOdin`).
+  if (amount <= 0 || straightToOdin(town, product, amount, at)) return null;
   const behaviour = town.behaviour,
     same = behaviour.loads.find((load) => load.product === product && distance(load.at, at) <= heap);
   if (same) {

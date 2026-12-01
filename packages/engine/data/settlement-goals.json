@@ -76,7 +76,7 @@
   },
   {
     "title": "Build a store",
-    "description": "A storehouse near the work lets tree children walk less with what they carry.",
+    "description": "A storehouse holds the settlement's goods.",
     "kind": "Building",
     "building": "Storehouse",
     "residents": 0,

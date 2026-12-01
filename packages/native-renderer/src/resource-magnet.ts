@@ -4,6 +4,7 @@
 // resource's own icon: drawn into Odin it lifts where it lay, hangs a beat and is pulled into him faster and faster,
 // shrinking into him with two small flecks of its material (no ring: the user disliked the circle at Odin, 2026-11-30);
 // handed to a builder it flies from him into its hands; put in at a store it pops up off the door. The count over Odin is the interface's (`acquired-count.ts`). Nothing of the game waits for it.
+import { experiment } from '../../engine/src/experiments';
 import { project } from '../../engine/src/geometry';
 import { odinOf } from '../../engine/src/odin-identity';
 import type { PoolMove } from '../../engine/src/behaviour-state';
@@ -38,7 +39,9 @@ export function updateResourceMagnet(s: WorldRendererState, town: Town): void {
   for (const move of behaviour.poolMoves) {
     if (move.serial < mark.next) continue;
     mark.next = move.serial + 1;
-    if (!s.reducedMotion) loose(s, town, move);
+    // Into Odin a resource simply arrives: its flight is behind the experiment `flights` (the user, 2026-12-02: "Make
+    // the pulling off by default"); a builder receiving from him still sees it come.
+    if (!s.reducedMotion && (move.kind === 'give' || experiment('flights'))) loose(s, town, move);
   }
 }
 function loose(s: WorldRendererState, town: Town, move: PoolMove): void {

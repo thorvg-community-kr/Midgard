@@ -10,8 +10,6 @@ import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { Activity, type Person } from '../../packages/engine/src/person';
 import { Product, Resources, Structure } from '../../packages/engine/src/building-catalog';
-import { drawReach, odinNearer } from '../../packages/engine/src/odin-pouch';
-import { attackReach } from '../../packages/engine/src/equipment';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -46,21 +44,18 @@ function east(town: Town, from: Point, gap: number): Point {
 describe('a pack of one', () => {
   beforeAll(() => setInvasionDials({ stream: false }));
   afterAll(resetInvasionDials);
-  it('takes one unit from a tree to the stores, and goes back to the same tree for the next', () => {
+  it('puts each unit it gathers straight into the stores, carrying none, and goes back to the same tree for the next', () => {
     const { town, units } = shore(1),
       [p] = units,
       deposits: number[] = [];
     let most = 0,
       cell = -1,
       trees = 0,
-      held = 0,
       wood = town.stock().wood;
     for (let i = 0; i < 1200 && deposits.length < 2; ++i) {
       advance(town, 0.1);
       most = Math.max(most, p.carrying);
-      // Put in at the store or given to Odin: either way into the stores.
-      if (held > 0 && p.carrying === 0) deposits.push(town.stock().wood - wood);
-      held = p.carrying;
+      if (town.stock().wood !== wood) deposits.push(town.stock().wood - wood);
       wood = town.stock().wood;
       if (cell < 0 && p.activity === Activity.Felling) {
         cell = p.tree;
@@ -68,77 +63,18 @@ describe('a pack of one', () => {
       }
     }
     expect(deposits).toEqual([1, 1]);
-    expect(most).toBe(1);
-    // Two trips taken, the tree it began on still stands.
+    expect(most).toBe(0);
+    // Two units taken, the tree it began on still stands.
     expect(town.world.tiles[cell].trees).toBe(trees);
     expect(p.task).toBe(Activity.Felling);
     expect(p.taskSite).toBe(cell);
-  });
-  it('brings what a follower gathers to Odin, into the stores within his reach', () => {
-    const { town, odin, units } = shore(3, 1);
-    // Odin off the camp, where the band settles round him, the camp farther than he is.
-    odin.position = town.grid.nearestWalkable(point(odin.position.x + 8, odin.position.y - 5));
-    odin.path = [];
-    advance(town, 3);
-    const follower = units[0],
-      stock = town.stock(town.placed[0].id),
-      before = stock.stone;
-    // Beyond Odin from the camp, on open ground: the field toward the way in stands cleared of trees (`clearField`).
-    follower.position = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y - 1));
-    follower.path = [];
-    follower.activity = Activity.Idle;
-    follower.tree = -1;
-    follower.carriedProduct = Product.Stone;
-    follower.carrying = 1;
-    for (let i = 0; i < 100 && follower.carrying > 0; ++i) advance(town, 0.1);
-    expect(follower.carrying).toBe(0);
-    const reach = distance(follower.position, odin.position);
-    expect(stock.stone).toBe(before + 1);
-    // It walks until it is within the distance a one is handed over at, and no nearer than it must.
-    expect(reach).toBeLessThanOrEqual(3);
-    expect(reach).toBeGreaterThan(2);
-    expect(town.behaviour.poolMoves.at(-1)).toMatchObject({ kind: 'into', product: Product.Stone, count: 1 });
-  });
-  it('takes its one to the nearer of Odin and the store', () => {
-    const { town, odin, units } = shore(1),
-      [p] = units,
-      camp = town.placed[0],
-      door = camp.door();
-    const carry = (at: Point) => {
-      p.position = town.grid.nearestWalkable(at);
-      p.path = [];
-      p.task = p.activity = Activity.Idle;
-      p.carriedProduct = Product.Wood;
-      p.carrying = 1;
-      expect(town.haulCargo(p)).toBe(true);
-    };
-    // Odin twelve tiles off the store, the worker four from him: to Odin.
-    odin.position = town.grid.nearestWalkable(point(door.x + 12, door.y));
-    odin.path = [];
-    carry(point(odin.position.x - 4, odin.position.y));
-    expect(odinNearer(town, p, door)).toBe(true);
-    expect(p.target).toBe(-1);
-    expect(distance(p.path.at(-1)!, odin.position)).toBeLessThan(1);
-    // The worker two tiles from the store: to the store.
-    carry(point(door.x + 2, door.y));
-    expect(odinNearer(town, p, door)).toBe(false);
-    expect(p.target).toBe(camp.id);
-    // The same door takes uncapped resources into the shared pool.
-    p.position = door;
-    p.path = [];
-    p.carriedProduct = Product.Goods;
-    p.carrying = 1;
-    town.stock().gold = 200;
-    expect(town.cargoStorage(p.position, Product.Goods)?.id).toBe(camp.id);
-    town.arrive(p);
-    expect([p.carrying, town.stock().gold]).toEqual([0, 201]);
   });
 });
 
 describe("Odin's pouch and the shared stores", () => {
   beforeAll(() => setInvasionDials({ stream: false }));
   afterAll(resetInvasionDials);
-  it('takes a child’s load to Odin before any store stands, and keeps a lost store’s stock in the one pool', () => {
+  it('puts a child’s load into the stores where it stands, and keeps a lost store’s stock in the one pool', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
     const at = town.world.camp(), p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
     const build = (kind: Structure, dx: number) => {
@@ -150,9 +86,10 @@ describe("Odin's pouch and the shared stores", () => {
     p.position = town.grid.nearestWalkable(point(odin.position.x + 5, odin.position.y));
     p.carriedProduct = Product.Stone;
     p.carrying = 1;
-    expect(town.haulCargo(p)).toBe(true);
-    expect(p.target).toBe(-1);
-    expect(distance(p.path.at(-1)!, odin.position)).toBeLessThan(1);
+    const stone = town.stock().stone;
+    // No walk: what it holds goes into the stores where it stands.
+    expect(town.haulCargo(p)).toBe(false);
+    expect([p.carrying, town.stock().stone]).toEqual([0, stone + 1]);
     const timber = build(Structure.WoodStore, 3);
     build(Structure.StoneStore, 6);
     build(Structure.Storehouse, 9);
@@ -160,22 +97,13 @@ describe("Odin's pouch and the shared stores", () => {
     town.raze(timber.id);
     expect(town.stock().wood).toBe(610);
   });
-  it('draws a load within his spear\'s reach into the stores, not one just past it until "Odin\'s pull" widens his reach', () => {
+  it('takes a load put down however far from Odin straight into the stores, laying nothing on the ground', () => {
     const { town, odin } = shore(0),
       stock = town.stock(town.placed[0].id);
-    stock.wood = stock.stone = 0;
-    const reach = drawReach(town);
-    expect(reach).toBe(attackReach(odin));
-    layLoad(town, east(town, odin.position, reach - 0.3), Product.Wood, 3);
-    layLoad(town, east(town, odin.position, reach + 0.3), Product.Stone, 2);
-    advance(town, 0.1);
-    expect([stock.wood, stock.stone]).toEqual([3, 0]);
-    expect(town.behaviour.loads.map((load) => [load.product, load.amount])).toEqual([[Product.Stone, 2]]);
-    town.told.push('perk:odin:pull');
-    advance(town, 0.1);
-    expect(stock.stone).toBe(2);
+    stock.wood = 0;
+    layLoad(town, east(town, odin.position, 9), Product.Wood, 3);
+    expect(stock.wood).toBe(3);
     expect(town.behaviour.loads).toHaveLength(0);
-    expect(odin.carrying).toBe(0);
   });
   it('draws in a load however much the stores hold, and empties what an older save left in his pack', () => {
     const { town, odin } = shore(0),

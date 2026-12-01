@@ -4,8 +4,6 @@ import type { Product } from './building-catalog';
 import type { Point } from './geometry';
 
 export const behaviourRules = {
-  /** Tiles within which an idle unit at the base picks up a load lying on the ground. */
-  gleanReach: 6,
   /** Seconds between a forager's looks for work when it found none. */
   lookAgain: 0.1,
 };

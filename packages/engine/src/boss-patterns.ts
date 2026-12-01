@@ -25,7 +25,7 @@ import { f32 as f, hash01 } from './numeric';
 import { odinOf } from './odin-identity';
 import { bounded, inPlay } from './play-area';
 import { Calling, Monster, type Person } from './person';
-import { hardnessNow, raidRoom, siegeRaids } from './raid-progression';
+import { hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { StrikeKind } from './strike-kind';
 import { treePosition } from './world-map';
 import { Terrain } from './world-types';
@@ -414,7 +414,6 @@ function raiseDead(town: PatternTown, beast: Monster, graves: readonly Point[]):
     hard = town.combatField ? 1 : hardnessNow(town),
     raised: Monster[] = [];
   for (const [i, at] of graves.entries()) {
-    if (raidRoom(town) < 1) break;
     const rank = i % patternRules.graves.archers === patternRules.graves.archers - 1 ? MonsterRank.Spitter : MonsterRank.Grunt;
     // Of the frost's upright ones only (no wolf climbs out of a grave): the look is the id's (`lookOf`).
     while (lookOf(family, town.nextMonster, rank).body === FoeBody.Wolf) ++town.nextMonster;
@@ -431,6 +430,7 @@ function raiseDead(town: PatternTown, beast: Monster, graves: readonly Point[]):
     m.strength = f(m.strength * hard);
     dressForStep(town, m);
     summonedBy.set(m, beast.id);
+    outsideCap(m);
     town.beasts.push(m);
     raised.push(m);
   }
@@ -565,7 +565,7 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
       }];
     }
     case 'graves': {
-      if (gap > r.graves.reach || summonedAlive(town, beast) >= r.graves.most || raidRoom(town) < 1) return null;
+      if (gap > r.graves.reach || summonedAlive(town, beast) >= r.graves.most) return null;
       return [{
         gap: 0, root: r.graves.windup,
         lay: (town, beast) => {
