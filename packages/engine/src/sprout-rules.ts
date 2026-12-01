@@ -55,10 +55,11 @@ export const sproutCombatRules = {
 export const sproutRules = {
   /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this. */
   mostPerTree: 5,
-  /** Room for the tree-born with nothing but the camp. */
-  campRoom: 20,
-  /** Room each home adds; nobody is assigned to one. */
-  homeRoom: { tent: 4, cottage: 8, townhouse: 12, manor: 16 },
+  /** Room for the tree-born with no home standing (the user, 2026-12-02: "the starting headcount 10"). */
+  campRoom: 10,
+  /** Room each home adds; nobody is assigned to one. A tent 5 ("+5 when a tent is set up"), and each step a home is
+   * upgraded by hand three more (`home-upgrade.ts`); an older save's grown homes count by these numbers. */
+  homeRoom: { tent: 5, cottage: 8, townhouse: 11, manor: 14 },
   /** Room never grows past this (the user, 2026-12-02: "What do you think of limiting allies to 60 and enemies to
    * 100?" ... "Yes, do it that way."). */
   mostRoom: 60,

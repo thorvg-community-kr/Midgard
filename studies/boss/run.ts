@@ -1,7 +1,7 @@
 // The bosses and Odin's automatic skills (`boss-raids.ts`, `odin-skills.ts`) with the scripted player of `studies/play`:
 // every boss (when it set out, how long it lived, how many slams landed on Odin, his lowest health while it lived and
 // the tree children lost meanwhile), the skills' casts and kills, and when Odin fell.
-//   node studies/defence/run.mjs ../boss/run 5 11 42 --minutes=45 [--off] [--no-dodge] [--prefer=odinskill:roots,...] [--harden=0.1]
+//   node studies/defence/run.mjs ../boss/run 5 11 42 --minutes=45 [--off] [--no-dodge] [--prefer=odinskill:ravens,...] [--harden=0.1]
 // `--off` plays with both experiments off (`--no-bosses`, `--no-skills` with one); the player dodges a slam aimed at Odin unless `--no-dodge`, and sends Odin
 // at a boss within ten tiles between its slams unless `--no-engage`.
 import { CombatCue } from '../../packages/engine/src/combat-events';

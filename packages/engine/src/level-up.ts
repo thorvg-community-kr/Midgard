@@ -21,7 +21,7 @@ export const firstRoadDeed = 'road';
 
 const yardDeeds = ['built:Lumberyard', 'built:Quarry'];
 const storeDeeds = ['built:Storehouse', 'built:WoodStore', 'built:StoneStore'];
-export const foundingDeeds = ['built:Tent', 'built:Campfire', firstRoadDeed, ...yardDeeds, ...storeDeeds];
+export const foundingDeeds = ['built:Tent', firstRoadDeed, ...yardDeeds, ...storeDeeds];
 
 function completeLesson(town: TownState, deed: string, alternatives: readonly string[]): void {
   const odin = odinOf(town);
@@ -34,7 +34,7 @@ function completeLesson(town: TownState, deed: string, alternatives: readonly st
 export function finishedBuilding(town: TownState, site: Building): void {
   if (!belongsToFaction(site, town.controlFaction)) return;
   const deed = 'built:' + Structure[site.kind];
-  if (site.kind === Structure.Tent || site.kind === Structure.Campfire) completeLesson(town, deed, [deed]);
+  if (site.kind === Structure.Tent) completeLesson(town, deed, [deed]);
   else if (yardDeeds.includes(deed)) completeLesson(town, deed, yardDeeds);
   else if (storeDeeds.includes(deed)) completeLesson(town, deed, storeDeeds);
 }

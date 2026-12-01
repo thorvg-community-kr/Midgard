@@ -1,3 +1,4 @@
+import { fireGiven } from '../../packages/engine/src/building-sets';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
@@ -59,6 +60,8 @@ function settlement(): Town {
   town.placed.push(camp);
   town.nextId = 1;
   town.notices = [];
+  // A game begun with Odin's fire given (`first-fire.ts`), whose first choice is Roads.
+  town.told.push(fireGiven);
   return town;
 }
 function facility(town: Town, kind: Structure, workers = 0): Building {
@@ -153,18 +156,18 @@ describe('build menu unlocks', () => {
       trackUnlocks(ui.app);
       expect(waiting()).toEqual([]);
       camp.progress = 1;
-      town.told.push('perk:set:campfire');
+      town.told.push('perk:set:roads');
       trackUnlocks(ui.app);
-      expect(waiting()).toEqual(['Unlocked: Campfire']);
-      town.told.push('built:Campfire', 'perk:set:roads');
+      expect(waiting()).toEqual(['Unlocked: Road']);
+      town.told.push('road', 'perk:set:yards');
       trackUnlocks(ui.app);
-      expect(waiting()).toEqual(['Unlocked: Campfire', 'Unlocked: Road']);
+      expect(waiting()).toEqual(['Unlocked: Road', 'Opened: Resource yards: Lumberyard, Quarry']);
       expect(ui.app.guide.card).toBeNull();
       expect(ui.app.guide.queue).toEqual([]);
       expect(town.notices).toEqual([]);
       trackUnlocks(ui.app);
       expect(waiting()).toHaveLength(2);
-      const housing = buildGroups(town).find((g) => g.tools.includes(Tool.Campfire))!;
+      const housing = buildGroups(town).find((g) => g.tools.includes(Tool.Quarry))!;
       expect(freshGroup(ui.app, housing.tools)).toBe(true);
       page(ui, housing.name);
       expect(ui.words()).toContain('New');
@@ -182,10 +185,10 @@ describe('build menu unlocks', () => {
       ui.app.town = other;
       trackUnlocks(ui.app);
       other.placed[0].progress = 1;
-      other.told.push('perk:set:campfire');
+      other.told.push('perk:set:roads');
       trackUnlocks(ui.app);
       expect(other.notices).toHaveLength(1);
-      expect(other.notices[0]).toBe('Unlocked: Campfire');
+      expect(other.notices[0]).toBe('Unlocked: Road');
       // A loaded game is read silently.
       const loaded = settlement();
       ui.app.town = loaded;
@@ -206,14 +209,14 @@ describe('new mark clearing', () => {
     town.placed[0].progress = 0.5;
     trackUnlocks(ui.app);
     town.placed[0].progress = 1;
-    town.told.push('perk:set:campfire');
+    town.told.push('perk:set:yards');
     trackUnlocks(ui.app);
     return { town, ui };
   };
   it('keeps a truly new kind marked', () => {
     const { ui } = unlocked();
     try {
-      expect(ui.app.unlockFresh.has(Tool.Campfire)).toBe(true);
+      expect(ui.app.unlockFresh.has(Tool.Quarry)).toBe(true);
     } finally {
       ui.dispose();
     }
@@ -221,9 +224,9 @@ describe('new mark clearing', () => {
   it('clears the mark once a building of that kind exists, however it got there', () => {
     const { town, ui } = unlocked();
     try {
-      facility(town, Structure.Campfire);
+      facility(town, Structure.Quarry);
       trackUnlocks(ui.app);
-      expect(ui.app.unlockFresh.has(Tool.Campfire)).toBe(false);
+      expect(ui.app.unlockFresh.has(Tool.Quarry)).toBe(false);
     } finally {
       ui.dispose();
     }

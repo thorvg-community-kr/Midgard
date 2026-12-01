@@ -312,41 +312,22 @@ const patternCue: Record<string, [Cue, number, number]> = {
   rain: [Cue.Crush, 0.7, 0.9], pillars: [Cue.BossSlam, 0.9, 1.1], graves: [Cue.Crush, 0.8, 0.6], shards: [Cue.Arrow, 0.9, 1.2], breath: [Cue.Splash, 1, 0.6],
   firebreath: [Cue.Splash, 1, 0.5],
 };
-/** Odin's automatic skills (`odin-skills.ts`), each heard once a cast with a sound the game already has. */
+/** Odin's automatic skills (`odin-skills.ts`), each heard once an act with a sound the game already has. */
 const heardCast = new WeakMap<object, number>();
 const skillCue: Record<SkillCast['skill'], [Cue, number, number]> = {
-  spear: [Cue.Arrow, 0.9, 0.7],
-  roots: [Cue.Crush, 0.9, 0.75],
-  call: [Cue.RallyCall, 0.9, 1],
-  mend: [Cue.Growth, 0.6, 1.1],
-  // Chain lightning's thunder is heard once a blow; a raven's feather is a small, high whistle.
+  // Chain lightning's thunder is heard once a blow; a raven's feather is a small, high whistle; a wolf falling is a
+  // short howl.
   chain: [Cue.ThunderCrack, 0.45, 1.25],
   ravens: [Cue.Arrow, 0.35, 1.4],
-  // The first spear: the air of the throw as it leaves his hand; its landing's thunder is heard once, as it lands.
-  first: [Cue.Swing, 0.9, 0.8],
-  // A wolf falling is a short dull blow (the howl went with the horde's voices); the Valkyrie's catch and her setting down are the rise of living wood.
+  // A wolf falling is a short dull blow (the howl went with the horde's voices).
   wolves: [Cue.Crush, 0.4, 1.3],
-  valkyrie: [Cue.LifeRise, 0.7, 1.1],
 };
-/** The first spear's landings still to be heard, by town: the cast's serial and when it lands. */
-const landings = new WeakMap<object, { serial: number; at: number; to: Point }[]>();
 function skillSounds(app: CombatSoundApp): void {
   const casts = skillCasts(app.town as unknown as CombatTown), last = heardCast.get(app.town) ?? -1;
   for (const cast of casts) {
     if (cast.serial <= last) continue;
     const [cue, gain, pitch] = skillCue[cast.skill];
     if (app.renderer.visible(cast.from)) sound(app, cue, cast.from, gain, pitch);
-    if (cast.skill === 'first' && cast.to && cast.release !== undefined && cast.flight !== undefined) {
-      let list = landings.get(app.town);
-      if (!list) landings.set(app.town, (list = []));
-      list.push({ serial: cast.serial, at: cast.release + cast.flight, to: cast.to });
-    }
   }
   if (casts.length) heardCast.set(app.town, casts.at(-1)!.serial);
-  const list = landings.get(app.town);
-  if (list?.length) {
-    const now = app.town.clock();
-    for (const landing of list.filter((l) => now >= l.at)) sound(app, Cue.ThunderStrike, landing.to, 1, 0.9, 0.5);
-    landings.set(app.town, list.filter((l) => now < l.at));
-  }
 }

@@ -178,7 +178,10 @@ const residentsOnly = new Set<Structure>([
 ]);
 /** True for a building no tree child uses (it only served residents, or made their gear): inert in an older save. */
 export const servesResidentsOnly = (kind: Structure): boolean =>
-  residentsOnly.has(kind) || (!setOf(kind) && !startingStructures.includes(kind));
+  residentsOnly.has(kind) || (!setOf(kind) && !startingStructures.includes(kind) && !ownedOutsideSets.includes(kind));
+/** In no set yet the tree children's: Odin's given fire (`first-fire.ts`) and the homes a tent grows into by hand
+ * (`home-upgrade.ts`). */
+const ownedOutsideSets: readonly Structure[] = [Structure.Campfire, Structure.Cottage, Structure.Townhouse, Structure.Manor];
 /** Every condition for placing `kind`, in the order `buildingUnlock` checks them. */
 export function unlockRequirements(town: Town, kind: Structure): UnlockRequirement[] {
   const out: UnlockRequirement[] = [];

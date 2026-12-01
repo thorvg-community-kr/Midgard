@@ -19,6 +19,13 @@ import { treePosition } from '../../packages/engine/src/world-map';
 import { isSprout, makeSprout, TreeSpecies, treeBornGame } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
+/** A new game without the fire it is given (`first-fire.ts`): what this file tests stands on bare ground. */
+const bareTown = (seed: number) => {
+  const town = newOdinTown(seed);
+  town.placed.length = 0;
+  ++town.changes;
+  return town;
+};
 
 function advance(town: Town, seconds: number): void {
   for (let i = 0; i < Math.round(seconds * 10); ++i) town.advance(0.1);
@@ -29,7 +36,7 @@ function until(town: Town, done: () => boolean, seconds = 240): void {
 }
 /** A settled shore: Odin and two tree children, all of whom follow him unless `share` says otherwise. */
 function shore(share = 1): { town: Town; odin: Person; fighters: Person[] } {
-  const town = newOdinTown(5),
+  const town = bareTown(5),
     odin = odinOf(town)!;
   for (const dx of [1, -1]) makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + dx, odin.position.y)));
   const fighters = town.folk.slice(1);
@@ -61,7 +68,7 @@ function nearestTree(town: Town, odin: Person): { cell: number; foot: { x: numbe
 describe('Odin on his own', () => {
   it('waits to be met, then never takes a step on his own: he strikes what comes to his side and lets the rest pass', () => {
     // The user: "Make Odin not move on his own."
-    const town = newOdinTown(5),
+    const town = bareTown(5),
       odin = odinOf(town)!,
       start = { ...odin.position };
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
@@ -97,7 +104,7 @@ describe('Odin on his own', () => {
 
 describe('Act', () => {
   it('names nothing until Odin is near a thing, and gives a tree life when he stands by it', () => {
-    const town = newOdinTown(5),
+    const town = bareTown(5),
       odin = odinOf(town)!;
     expect(actInReach(town)).toBeNull();
     const tree = nearestTree(town, odin),

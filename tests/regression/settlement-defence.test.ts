@@ -61,11 +61,15 @@ describe('the base under attack', () => {
   it('steadies every unit: no unit changes its mind more than five times in the minute of a raid', () => {
     const { town } = base(12, { plain: 2, swarm: 3, brute: 1, spitter: 1 });
     const last = new Map<number, string>(),
-      flips = new Map<number, number>();
+      flips = new Map<number, number>(),
+      struck = new Map<number, number>();
     run(town, 60, () => {
+      for (const h of town.hits()) if (h.onPerson && h.person >= 0) struck.set(h.person, Math.max(struck.get(h.person) ?? -1, h.at));
       for (const p of town.folk.filter(isSprout)) {
         const d = decisionOf(town, p);
-        if (last.has(p.id) && last.get(p.id) !== d) flips.set(p.id, (flips.get(p.id) ?? 0) + 1);
+        // A worker fights back only when struck (`worker-strikes.ts`): that turn is the blow's, not a change of mind.
+        const answered = p.calling === Calling.Settler && (d === 'fight' || last.get(p.id) === 'fight') && town.time - (struck.get(p.id) ?? -Infinity) < 5;
+        if (last.has(p.id) && last.get(p.id) !== d && !answered) flips.set(p.id, (flips.get(p.id) ?? 0) + 1);
         last.set(p.id, d);
       }
     });

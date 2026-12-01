@@ -266,7 +266,7 @@ function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
   // Homes first: with none, room stays at twelve, which Odin fills within a minute.
   const sets = left().filter((row) => row.kind === 'set'),
     // The training ground is where the tree children grow stronger, so it stands in every offer after Homes until taken.
-    homes = sets.find((row) => row.id === 'set:homes') ?? sets.find((row) => row.id === 'set:training');
+    homes = sets.find((row) => row.id === 'set:training');
   if (homes) cards.push(homes);
   else pick(sets.length && n % perkRules.setEvery === 0 ? sets : left(), 1);
   pick(left(), 2);

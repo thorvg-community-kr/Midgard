@@ -3,7 +3,7 @@ import type { Town } from './town';
 import { Activity, Person, Role } from './person';
 import { frameWorkSpot } from './person-navigation';
 import { Check } from './town-models';
-import { buildWork, isSeat } from './building-catalog';
+import { Structure, buildWork, isSeat } from './building-catalog';
 import { isCraftStation, workEfficiency } from './equipment';
 import { Point, area, centroid, distance, point } from './geometry';
 import { TownState } from './town-state';
@@ -66,6 +66,8 @@ export function canClear(town: Town, kind: ClearKind, id: number): Check {
     const b = town.building(id);
     if (!b) return refuse('Nothing to clear');
     if (b.faction !== town.controlFaction) return refuse('This building belongs to a neutral settlement');
+    // Odin's fire is given and cannot be built again (`first-fire.ts`): it stays.
+    if (b.kind === Structure.Campfire) return refuse("Odin's fire stays");
     if (isCraftStation(b.kind) && town.folk.some((p) => p.craftWorkshop === id && p.craftItem !== null))
       return refuse('Someone is working at this station');
   } else if (kind === 'field') {

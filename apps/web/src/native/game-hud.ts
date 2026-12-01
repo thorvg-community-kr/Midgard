@@ -82,7 +82,6 @@ export function openGroups(town: Town): { group: BuildGroup; page: number }[] {
 export function setBuildPage(town: Town, setId: string): { page: number; tool: Tool | null } {
   const set = buildingSets.find((entry) => entry.id === setId);
   if (!set) return { page: 0, tool: null };
-  if (set.id === 'homes') return { page: openGroups(town).find(({ group }) => group.tools.includes(Tool.Tent))?.page ?? 0, tool: null };
   const tools = buildMenuGroups.flatMap(group => group.tools.filter(tool => setForTool(tool) === set && toolAvailable(town, tool)));
   if (tools.length === 1) return { page: 0, tool: tools[0] };
   const page = openGroups(town).find(({ group }) => tools.length > 0 && group.tools.includes(tools[0]))?.page ?? 0;

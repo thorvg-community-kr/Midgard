@@ -241,6 +241,8 @@ export function grow(this: EconomyTown): void {
     const treasury = this.reserves(this.settlementOf(item)),
       spec = structureSpec(item.kind);
     if (spec.next === Structure.Count || (odinOf(this) && !structureOpen(this, spec.next)) || !item.built() || !this.needMet(item)) continue;
+    // Odin's homes grow only by the player's Upgrade (`home-upgrade.ts`).
+    if (odinOf(this) && isHome(item.kind)) continue;
     const blessed = isHome(item.kind) && this.near(item.center, 6, (kind) => kind === Structure.Shrine, item.faction);
     item.growth = Math.min(spec.growthDays, item.growth + (blessed ? 2 : 1));
     if (item.growth < spec.growthDays || !treasury.covers(spec.upgradeCost)) continue;

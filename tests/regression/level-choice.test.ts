@@ -159,16 +159,16 @@ describe('a level that brings a choice', () => {
     expect(ui.has('perk-cards/card-0/take')).toBe(false);
     ui.dispose();
   });
-  it('puts the campfire in hand as soon as its card is chosen', () => {
+  it('puts the road in hand as soon as its card is chosen', () => {
     const town = newOdinTown(5), ui = fixture(town);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
     ui.draw();
-    expect(perkOffer(town)!.cards.map(card => card.id)[0]).toBe('set:campfire');
+    expect(perkOffer(town)!.cards.map(card => card.id)[0]).toBe('set:roads');
     ui.click('perk-cards/card-0/take');
     ui.draw();
     ui.draw();
-    expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Campfire);
+    expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Road);
     expect(ui.app.paused).toBe(false);
     ui.dispose();
   });

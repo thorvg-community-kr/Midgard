@@ -19,9 +19,8 @@ export interface BuildingSet {
   requires?: readonly string[];
 }
 export const startingStructures: readonly Structure[] = [Structure.Tent];
-export const fire: BuildingSet = {
-  id: 'campfire', name: 'Campfire', structures: [Structure.Campfire], line: 'Build a campfire where your tree children can rest.',
-};
+/** Kept in `town.told` by a game begun with Odin's fire standing (`first-fire.ts`). */
+export const fireGiven = 'fire-given';
 export const roads: BuildingSet = {
   id: 'roads', name: 'Roads', structures: [], tool: Tool.Road, line: 'Lay a road from a building or extend a finished road.',
 };
@@ -36,11 +35,13 @@ export const defences: BuildingSet = {
   id: 'defence', name: 'Defences',
   get structures() { return experiment('walls') ? walled : towers; },
 };
-export const foundingSets: readonly BuildingSet[] = [fire, roads, yards, stores];
+// The campfire is no set: Odin's fire is given, not built (`first-fire.ts`; the user, 2026-12-02: "Remove the campfire
+// construction feature."). Older saves' 'perk:set:campfire' still counts as a choice made.
+export const foundingSets: readonly BuildingSet[] = [roads, yards, stores];
 /** The workbench, the smithy and the foundry serve no tree child and are in no set. */
 export const buildingSets: readonly BuildingSet[] = [
-  fire, roads, yards,
-  { id: 'homes', name: 'Homes', structures: [Structure.Cottage, Structure.Townhouse, Structure.Manor], line: 'Tents can grow into cottages, townhouses and manors, making room for more tree children.' },
+  roads, yards,
+  // No Homes set: a home grows by its window's Upgrade from the start (`home-upgrade.ts`, the user, 2026-12-02).
   stores,
   defences,
   { id: 'workshops', name: 'Workshops', structures: [Structure.Sawmill, Structure.Stoneworks] },
@@ -61,6 +62,8 @@ export const strokeStructure = (tool: Tool): Structure | undefined => (tool === 
 
 /** The previous games started with a camp or took a different first choice. */
 export function earlierSettlement(town: TownState): boolean {
+  // A game begun with Odin's fire given (`first-fire.ts`) is a new one, whatever it has done since.
+  if (town.told.includes(fireGiven)) return false;
   const first = town.told.find(entry => entry.startsWith('perk:'));
   if (first) return first !== 'perk:set:campfire';
   return town.told.some(key => key === 'road' || key === 'built:Camp' || key === 'built:Palisade' ||
@@ -71,7 +74,7 @@ export function earlierSettlement(town: TownState): boolean {
 /** An owned site counts too, so a save can always finish building what it started. */
 export function setOpen(town: TownState, set: BuildingSet): boolean {
   if (hasPerk(town, 'set:' + set.id)) return true;
-  if ((set === fire || set === roads || set === yards) && earlierSettlement(town)) return true;
+  if ((set === roads || set === yards) && earlierSettlement(town)) return true;
   return town.placed.some(b => set.structures.includes(b.kind) && belongsToFaction(b, town.controlFaction));
 }
 /** Whether a tree-born game may build `kind` at all: a starting building, or one of a set that is open. */

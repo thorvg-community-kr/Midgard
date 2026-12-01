@@ -11,6 +11,13 @@ import { Activity, type Person } from '../../packages/engine/src/person';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { siteRingSpot } from '../../packages/engine/src/site-ring';
 import type { Town } from '../../packages/engine/src/town';
+/** A new game without the fire it is given (`first-fire.ts`): what this file tests stands on bare ground. */
+const bareTown = (seed: number) => {
+  const town = newOdinTown(seed);
+  town.placed.length = 0;
+  ++town.changes;
+  return town;
+};
 
 /** With `played`, the player keeps a hand on Odin, so that he takes nothing up himself and only the band is watched. */
 function advance(town: Town, seconds: number, played = false): void {
@@ -28,7 +35,7 @@ function until(town: Town, done: () => boolean, seconds: number, played = false)
 }
 /** Odin on the founding shore with his camp and `count` tree children round him. */
 function shore(count: number, share: number, camp = true): { town: Town; odin: Person; units: Person[] } {
-  const town = newOdinTown(5),
+  const town = bareTown(5),
     odin = odinOf(town)!;
   if (camp) expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
   const units = Array.from({ length: count }, (_, i) =>

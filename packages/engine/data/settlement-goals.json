@@ -8,24 +8,6 @@
     "branch": "Core"
   },
   {
-    "title": "Choose Campfire",
-    "description": "Choose Campfire at a new level",
-    "kind": "Told",
-    "building": "Count",
-    "residents": 0,
-    "branch": "Core",
-    "told": "perk:set:campfire",
-    "done": "A choice is made"
-  },
-  {
-    "title": "Build a campfire",
-    "description": "Build a campfire where your tree children can rest.",
-    "kind": "Building",
-    "building": "Campfire",
-    "residents": 0,
-    "branch": "Core"
-  },
-  {
     "title": "Choose Roads",
     "description": "Choose Roads at a new level",
     "kind": "Told",

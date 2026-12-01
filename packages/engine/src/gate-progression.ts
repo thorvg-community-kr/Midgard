@@ -167,5 +167,7 @@ function nearerMouth(town: TownState, mouth: Point, rim: Point, spread: number):
   return { at, back };
 }
 export function raidableBuilding(town: TownState, b: Building): boolean {
-  return b.faction === town.controlFaction && b.built() && b.health > 0 && b.kind !== Structure.Torch;
+  return b.faction === town.controlFaction && b.built() && b.health > 0 && b.kind !== Structure.Torch &&
+    // Odin's fire is never razed: there is always a place to mend (the user, 2026-12-02, made it given, not built).
+    b.kind !== Structure.Campfire;
 }

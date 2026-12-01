@@ -89,25 +89,13 @@ const bolt = () => one(
   [smoothLoop(boltInset(0.62, 0.86, 0), [3, 5, 2], 0.6)],
   [smoothLoop(boltInset(0.26, 0.7, -0.05), [3, 5, 2], 0.6)],
 );
-/** Chain lightning's leap (the user, 2026-12-02): a jagged flat wedge from -1 to 1 along x, filled, never a stroke;
- * a dark rim, a gilt body and a pale core, one layer each, as Thor's hammer is drawn. */
-const zapLine = [-1, 0, -0.62, -0.2, -0.3, 0.04, 0.04, -0.22, 0.36, 0.02, 0.7, -0.16, 1, 0, 0.7, -0.02, 0.36, 0.15,
-  0.04, -0.06, -0.3, 0.18, -0.62, -0.05];
-const zapSharp = Array.from({ length: zapLine.length / 2 }, (_, i) => i);
-const zapInset = (wide: number) => zapLine.map((v, i) => (i % 2 ? v * wide : v * (0.94 + 0.06 * wide)));
-const zap = () => one(
-  [smoothLoop(zapLine, zapSharp, 0.6)],
-  [smoothLoop(zapInset(0.6), zapSharp, 0.6)],
-  [smoothLoop(zapInset(0.24), zapSharp, 0.6)],
-);
 /**
- * Chain lightning, reworked (the user, 2026-12-02, of the first: "it looks like an earthworm"): an angular bolt along x
- * from -1 to 1, straight steps between sharp kinks drawn from the variant's seed, its width swelling in the middle and
- * pinched at both ends, with short forks off the main line. `style` picks how it is laid: `snap` a dark rim, a gilt
- * body and a thin pale core with two forks; `crisp` only the gilt body and the core, thinner, three forks; `crackle`
- * two thin bolts side by side, no forks. Polygons, every corner sharp: lightning is truly sharp.
+ * Chain lightning (the user, 2026-12-02, of a first filled wedge: "it looks like an earthworm"): an angular bolt along
+ * x from -1 to 1, straight steps between nine sharp kinks drawn from the variant's seed, its width swelling in the
+ * middle and pinched at both ends, three short forks off the main line, a gilt body and a thin pale core. Polygons,
+ * every corner sharp: lightning is truly sharp.
  */
-const boltRules = { rim: 0.11, body: 0.065, core: 0.024 };
+const boltRules = { body: 0.065, core: 0.024 };
 function jagged(v: number, salt: number, steps: number, amp: number): number[][] {
   const pts: number[][] = [];
   for (let i = 0; i <= steps; i++) {
@@ -133,61 +121,15 @@ function fork(line: number[][], v: number, k: number, salt: number): number[][] 
     len = 0.22 + 0.18 * bake(v + salt, 5), mid = [at[0] + Math.cos(a) * len * 0.5, at[1] + Math.sin(a) * len * 0.5 + up * 0.04];
   return [at, mid, [at[0] + Math.cos(a * 0.7) * len, at[1] + Math.sin(a * 0.7) * len]];
 }
-const chainBolt = (style: 'snap' | 'crisp' | 'crackle') => (v: number): ParticleShape => {
-  const r = boltRules, main = style === 'crisp' ? jagged(v, 900, 9, 0.11) : jagged(v, 900, 7, 0.17);
-  if (style === 'crackle') {
-    const second = jagged(v, 950, 6, 0.15);
-    return one([ribbon(main, r.body * 0.8), ribbon(second, r.body * 0.55)], [ribbon(main, r.core * 0.8), ribbon(second, r.core * 0.6)]);
-  }
-  const forks = (style === 'crisp' ? [2, 5, 7] : [2, 5]).map((k, i) => fork(main, v, k, 70 + i * 9));
-  const body = style === 'crisp' ? r.body * 0.75 : r.body;
-  const layers: Float32Array[][] = [];
-  if (style === 'snap') layers.push([ribbon(main, r.rim), ...forks.map((f) => ribbon(f, r.rim * 0.55, 0.15))]);
-  layers.push([ribbon(main, body), ...forks.map((f) => ribbon(f, body * 0.55, 0.15))]);
-  layers.push([ribbon(main, r.core)]);
-  return one(...layers);
+const chainBolt = (v: number): ParticleShape => {
+  const r = boltRules, main = jagged(v, 900, 9, 0.11), body = r.body * 0.75,
+    forks = [2, 5, 7].map((k, i) => fork(main, v, k, 70 + i * 9));
+  return one([ribbon(main, body), ...forks.map((f) => ribbon(f, body * 0.55, 0.15))], [ribbon(main, r.core)]);
 };
-/** A raven of Odin's (the user, 2026-12-02: "Summon ravens"), facing +x when `side` is 1, -x when -1, in pixels: a
- * dark body with its wings in one of a few poses of a beat, and a pale glint at its beak and eye. */
-const ravenBody = [5.4, 0.3, 3.6, -0.9, 1.2, -1.1, -2, -0.5, -4.6, -1, -3.8, 0.3, -4.6, 1.3, -2, 0.9, 1.2, 1, 3.4, 0.9];
-const ravenWings: Record<string, readonly number[]> = {
-  up: [1.2, -0.6, -0.2, -4.8, -1.4, -6, -1.2, -3, -1, -0.4],
-  mid: [1.2, -0.4, -1.5, -2.2, -4.2, -2.4, -1.4, -0.6],
-  down: [1.2, 0.2, -0.4, 3.6, -1.6, 4.6, -1.2, 2, -1, 0.4],
-  rest: [1.4, -0.3, -1, -1, -3.6, -0.2, -1, 0.5],
-};
-const flip = (points: readonly number[], side: number) => points.map((v, i) => (i % 2 ? v : v * side));
-const raven = (pose: string, side: number) => one(
-  [smoothLoop(flip(ravenBody, side), [0, 4, 6], 0.8), smoothLoop(flip(ravenWings[pose], side), [0, 2], 0.8)],
-  [smoothLoop(flip([5.8, 0.3, 4.3, -0.1, 4.5, 0.6], side), [0, 1, 2], 0.6), ellipse(0.38, 0.38, 3.5 * side, -0.25)],
-);
 /** A raven's feather in flight: a sharp flat vane with its quill, pointing along +x. */
 const feather = () => one(
   [smoothLoop([4.2, 0, 1.5, -1.1, -2.4, -0.8, -3.6, 0, -2.4, 0.7, 1.5, 0.9], [0, 3], 0.8)],
   [smoothLoop([4, 0, 0, -0.18, -4.6, 0, 0, 0.18], [0, 2], 0.6)],
-);
-/** Geri and Freki (the user, 2026-12-02: "Add the two wolves"), in pixels, feet on y = 0, facing +x (or -x with `side`
- * -1): a lean slate body in one of two strides or a lunge, and a woad saddle down its back. */
-const wolfBody: Record<string, readonly number[]> = {
-  a: [9.2, -3.6, 8.6, -4.6, 6.6, -5, 5.9, -7, 5.2, -5.4, 3.6, -4.6, -3.2, -4.8, -6.4, -6.6, -6.9, -5.8, -4.8, -3.6, -5.6, 0,
-    -4.4, 0, -3.2, -2.4, 2, -2.4, 3.4, 0, 4.6, 0, 4.4, -2.6, 6.4, -3.2],
-  b: [9.2, -3.4, 8.6, -4.4, 6.6, -4.8, 5.9, -6.8, 5.2, -5.2, 3.6, -4.4, -3.2, -4.6, -6.6, -5.9, -6.9, -5.1, -4.6, -3.4, -7, -0.6,
-    -5.8, 0, -3.2, -2.4, 2, -2.4, 5.6, -0.4, 6.6, 0, 4.4, -2.6, 6.4, -3],
-  bite: [10.4, -2.6, 9.6, -4, 7.4, -4.8, 6.6, -6.8, 5.8, -5.2, 4, -4.2, -2.8, -4.2, -6, -5, -6.4, -4.2, -4.2, -3, -5.2, 0,
-    -4, 0, -2.6, -2, 2.4, -2, 4.4, 0, 5.6, 0, 5, -2.2, 7.2, -2.6],
-};
-const wolfSaddle = [5.4, -4.8, 3.6, -4.2, -3, -4.4, -4.6, -5, -3, -5.6, 3.4, -5.4];
-const wolf = (pose: string, side: number) => one(
-  [smoothLoop(flip(wolfBody[pose], side), [0, 3, 7, 10, 11, 16], 0.7)],
-  [smoothLoop(flip(wolfSaddle, side), [], 0.8)],
-);
-/** The Valkyrie (2026-12-02: "Add the Valkyrie → when [a unit] dies, it is revived once"): a winged figure in pixels,
- * about two tree children tall, wings spread, feet at y = 0: pale wings, a woad figure with a gilt helm. */
-const valkyrie = () => one(
-  [smoothLoop([0, -18, -6, -28, -15, -30, -10, -22, -15, -20, -6, -16], [1, 2, 4], 0.8),
-    smoothLoop([0, -18, 6, -28, 15, -30, 10, -22, 15, -20, 6, -16], [1, 2, 4], 0.8)],
-  [smoothLoop([0, -27, 2.6, -22, 3.4, -12, 2.4, 0, -2.4, 0, -3.4, -12, -2.6, -22], [3, 4], 0.9)],
-  [smoothLoop([0, -31, 2.4, -27.5, 0, -25.6, -2.4, -27.5], [], 0.9)],
 );
 /** A rune stone (2026-12-02: "Runes → rune stones"): a small upright stone, its shaded side and its sign cut in it, in
  * pixels, foot on y = 0. A sign is a few strokes of the Elder Futhark, each a filled bar, never a line. */
@@ -291,42 +233,6 @@ const arrow = (): ParticleShape => ({
   ],
   variants: [],
 });
-/** The thrown spear shares Odin's dark haft and pale, broad blade. Its point leads along +x. */
-const gungnir = () => one(
-  [lens(-15, 9.5, 0.93)],
-  [smoothLoop([15, 0, 9.5, -2.15, 6, 0, 9.5, 2.15], [0], 0.75)],
-);
-/** A hooked fork with the trunk at the anchor. The upper face follows its grain. */
-const rootFork = (v: number) => {
-  const lean = [1, -1, 0.58, -0.7][v];
-  const hook = (points: number[], sharp: number[]) => {
-    const n = points.length / 2;
-    const orient = (i: number) => lean > 0 ? i : n - 1 - i;
-    const outline = Array.from({ length: n }, (_, i) => [points[2 * orient(i)] * lean, points[2 * orient(i) + 1]]);
-    // Preserve winding where two mirrored roots overlap in the same colour bucket.
-    return smoothLoop(outline.flat(), sharp.map(orient), 0.8);
-  };
-  return one(
-    [hook([-0.3, 0, -0.42, -0.38, -0.94, -0.9, -0.53, -1.28, -0.66, -0.83, -0.28, -0.64,
-      0.05, -1.15, 0.83, -1.48, 0.44, -1.07, 0.41, -0.62, 0.25, 0], [3, 7])],
-    [hook([-0.28, -0.09, 0.04, -0.86, 0.36, -1.26, 0.83, -1.48, 0.38, -1.03, 0.18, -0.37], [3])],
-  );
-};
-/** A narrow crease in turned soil, with a lit edge on one side. */
-const rootSeam = () => one(
-  [smoothLoop([-1.35, 0, -0.48, -0.23, 0.38, -0.27, 1.25, -0.1, 0.48, 0.12, -0.51, 0.23], [0, 3], 0.75)],
-  [smoothLoop([-1.31, 0, -0.5, 0.06, 0.46, -0.03, 1.19, -0.1, 0.42, 0.12, -0.48, 0.2], [0, 3], 0.75)],
-);
-/** A short dry-brush cut, read as a streak while moving and a pennant when pinned to a coat. */
-const cryCut = () => one(
-  [smoothLoop([-1.4, 0.22, -0.21, -0.24, 0.57, -0.38, 1.2, -0.05, 0.51, 0.26, -0.25, 0.3], [0, 3], 0.85)],
-  [smoothLoop([-1.3, 0.21, -0.17, -0.17, 0.57, -0.31, 1.2, -0.05, 0.29, 0.06], [0, 3], 0.8)],
-);
-/** A leaf with a curved spine, broad at its heel and curled at its tip. */
-const pulseLeaf = () => one(
-  [smoothLoop([-0.75, 0.15, -0.22, -0.48, 0.38, -0.46, 1, -0.21, 0.46, 0.24, -0.18, 0.34], [0, 3], 0.9)],
-  [smoothLoop([-0.75, 0.15, -0.19, -0.39, 0.38, -0.39, 1, -0.21, 0.34, -0.15, -0.17, -0.03], [0, 3], 0.82)],
-);
 /** A teardrop shot, its round head at the origin pointing along +x, with two thin slivers trailing it and a core. */
 const teardrop = (): ParticleShape => ({
   layers: [
@@ -503,34 +409,11 @@ export const particleShapes = {
   iconCrystal: iconCrystal(),
   fleck: fleck(),
   print: print(),
-  gungnir: gungnir(),
-  rootFork: varied(rootFork, 4),
-  rootSeam: rootSeam(),
-  cryCut: cryCut(),
-  pulseLeaf: pulseLeaf(),
   arrow: arrow(),
   teardrop: teardrop(),
   bolt: bolt(),
-  zap: zap(),
-  boltSnap: varied(chainBolt('snap'), 6),
-  boltCrisp: varied(chainBolt('crisp'), 6),
-  boltCrackle: varied(chainBolt('crackle'), 6),
-  ravenUpR: raven('up', 1),
-  ravenMidR: raven('mid', 1),
-  ravenDownR: raven('down', 1),
-  ravenRestR: raven('rest', 1),
-  ravenUpL: raven('up', -1),
-  ravenMidL: raven('mid', -1),
-  ravenDownL: raven('down', -1),
-  ravenRestL: raven('rest', -1),
+  boltCrisp: varied(chainBolt, 6),
   feather: feather(),
-  wolfAR: wolf('a', 1),
-  wolfBR: wolf('b', 1),
-  wolfBiteR: wolf('bite', 1),
-  wolfAL: wolf('a', -1),
-  wolfBL: wolf('b', -1),
-  wolfBiteL: wolf('bite', -1),
-  valkyrie: valkyrie(),
   runeUruz: runeStone('uruz'),
   runeAnsuz: runeStone('ansuz'),
   runeTiwaz: runeStone('tiwaz'),

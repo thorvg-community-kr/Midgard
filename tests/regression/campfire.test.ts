@@ -5,9 +5,12 @@ import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { campfireRules } from '../../packages/engine/src/campfire';
-import { Camera, point, project } from '../../packages/engine/src/geometry';
+import { Camera, distance, point, project } from '../../packages/engine/src/geometry';
 import { Preview } from '../../packages/engine/src/game-tools';
-import { ensureOdin, steerOdin } from '../../packages/engine/src/odin-player';
+import { ensureOdin, newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
+import { raidableBuilding } from '../../packages/engine/src/gate-progression';
+import { canClear } from '../../packages/engine/src/town-clearing';
+import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { setShare } from '../../packages/engine/src/odin-band';
 import { Monster } from '../../packages/engine/src/person';
 import { decodeTown, encodeTown } from '../../packages/engine/src/save-game';
@@ -38,20 +41,20 @@ function stake(town: Town): number {
 }
 
 describe('the campfire, a building of its own', () => {
-  it('keeps campfires buildable by children in an earlier settlement', () => {
-    // Tree children with no raids on them: a town of their own without Odin.
-    const town = new Town(5),
-      at = town.map().camp();
-    for (const dx of [0, 1]) makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable({ x: at.x + dx, y: at.y + 3 }));
+  // The user, 2026-12-02: "At the start, have a campfire next to Odin by default. Remove the campfire construction
+  // feature." (`first-fire.ts`)
+  it('stands finished by Odin in a new game, is never built, razed or cleared, and is given to a save without one', () => {
+    const town = newOdinTown(5), odin = odinOf(town)!,
+      fires = town.placed.filter((b) => b.kind === Structure.Campfire);
+    expect(fires.length).toBe(1);
+    expect(fires[0].built()).toBe(true);
+    expect(distance(fires[0].center, odin.position)).toBeLessThan(7);
     expect(buildingUnlock(town, Structure.Campfire).available).toBe(false);
-    town.place(Structure.Camp, town.map().camp(), 0);
-    town.completeConstruction();
-    expect(buildingUnlock(town, Structure.Campfire).available).toBe(true);
-    const first = stake(town),
-      second = stake(town);
-    expect(first).not.toBe(second);
-    for (let i = 0; i < 3000 && !town.building(second)!.built(); i++) town.advance(0.1);
-    expect([town.building(first)!.built(), town.building(second)!.built()]).toEqual([true, true]);
+    expect(raidableBuilding(town, fires[0])).toBe(false);
+    expect(canClear(town, 'building', fires[0].id).ok).toBe(false);
+    town.placed.length = 0;
+    const loaded = loadSavedTown(encodeTown(town));
+    expect(loaded.placed.filter((b) => b.kind === Structure.Campfire && b.built()).length).toBe(1);
   });
 
   it('writes a game without a campfire at its old version, and one with a campfire round trip', () => {

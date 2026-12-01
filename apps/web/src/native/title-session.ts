@@ -65,7 +65,9 @@ function heart(town: Town): Point {
 /** The title has two tents and one campfire. Odin is in the town, where the world set him, but not drawn. */
 function stageShowcase(town: Town): void {
   const odin = ensureOdin(town);
-  if (!odin || town.placed.length) return;
+  if (!odin || town.placed.some((b) => b.kind === Structure.Tent)) return;
+  // The title's own composed fire stands in place of a game's given one (`first-fire.ts`).
+  town.placed = town.placed.filter((b) => b.kind !== Structure.Campfire);
   const centre = town.world.camp();
   for (let i = 0; i < showcaseRules.tents; ++i) {
     const tent = town.fit(Structure.Tent, add(centre, point(-2.6 + i * 1.6, 2.6)), 0);

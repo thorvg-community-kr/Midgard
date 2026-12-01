@@ -15,10 +15,17 @@ import { rankMonster } from '../../packages/engine/src/monster-ranks';
 import { flowRank, flowRate, flowSwell, groupGap, groupRanks, groupSize, resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { sendGroupNow } from '../../packages/engine/src/town-encounters';
 import { odinOf } from '../../packages/engine/src/odin-identity';
+/** A new game without the fire it is given (`first-fire.ts`): what this file tests stands on bare ground. */
+const bareTown = (seed: number) => {
+  const town = newOdinTown(seed);
+  town.placed.length = 0;
+  ++town.changes;
+  return town;
+};
 
 /** Odin's new game with a finished camp and, when asked, tree children standing by it. */
 function besiegedTown(children = 0) {
-  const town = newOdinTown(5),
+  const town = bareTown(5),
     camp = new Building(town.nextId++, Structure.Tent, town.grid.nearestWalkable(add(town.map().camp(), point(3, 0))), 0, 0);
   town.placed.push(camp);
   for (let i = 0; i < children; ++i) child(town, add(camp.center, point(2 + (i % 4) * 0.5, 2 + Math.floor(i / 4) * 0.5)));

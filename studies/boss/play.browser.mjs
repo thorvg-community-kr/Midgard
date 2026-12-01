@@ -2,7 +2,7 @@
 // answers a boss as a player would: walks Odin out of a slam's mark aimed at him and sends him at the boss with Act
 // between its slams. Captures every 30 s of game time, a boss's slam winding up, its fall, an offer a boss made rare,
 // and the skills in flight; a line of the run's state each half minute.
-//   node studies/boss/play.browser.mjs <desk|phone> <seed> [minutes] [--out dir] [--prefer=odinskill:roots,...] [--off]
+//   node studies/boss/play.browser.mjs <desk|phone> <seed> [minutes] [--out dir] [--prefer=odinskill:ravens,...] [--off]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -15,7 +15,7 @@ const args = process.argv.slice(2),
   minutes = Number(args[2] ?? 12),
   outAt = args.indexOf('--out'),
   out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/exp-boss/play'),
-  prefer = (args.find((a) => a.startsWith('--prefer='))?.slice(9) ?? 'odinskill:spear,odinskill:roots').split(','),
+  prefer = (args.find((a) => a.startsWith('--prefer='))?.slice(9) ?? 'odinskill:ravens,odinskill:wolves').split(','),
   off = args.includes('--off');
 await mkdir(out, { recursive: true });
 const touch = device === 'phone',

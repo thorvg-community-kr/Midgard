@@ -12,6 +12,13 @@ import { Activity, type Person } from '../../packages/engine/src/person';
 import { Product, Resources, Structure } from '../../packages/engine/src/building-catalog';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import type { Town } from '../../packages/engine/src/town';
+/** A new game without the fire it is given (`first-fire.ts`): what this file tests stands on bare ground. */
+const bareTown = (seed: number) => {
+  const town = newOdinTown(seed);
+  town.placed.length = 0;
+  ++town.changes;
+  return town;
+};
 
 /** The player keeps a hand on Odin: he takes nothing up himself. */
 function advance(town: Town, seconds: number): void {
@@ -22,7 +29,7 @@ function advance(town: Town, seconds: number): void {
 }
 /** The founding shore with its camp built and `count` tree children beside Odin. */
 function shore(count: number, share = 0): { town: Town; odin: Person; units: Person[] } {
-  const town = newOdinTown(5),
+  const town = bareTown(5),
     odin = odinOf(town)!;
   expect(town.place(Structure.Storehouse, town.world.camp(), 0)).toBe(true);
   town.placed.at(-1)!.progress = 1;

@@ -50,7 +50,7 @@ import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
 import { crowdBlow, smearRules, wallHit } from './crowd-blows';
 import { impactRules } from './hit-response';
-import { isOdinSkillHit, showSpearHit } from './odin-skill-fx';
+import { isOdinSkillHit } from './odin-skill-fx';
 import { odinOf } from '../../engine/src/odin-identity';
 import { treeBornGame } from '../../engine/src/sprouts';
 
@@ -586,10 +586,8 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
     state.nextHit = hit.serial + 1n;
     if (now - hit.at > 0.3) continue;
     if (!isOdinSkillHit(hit, state.crowdOdin)) fresh.push(hit);
-    else if (hit.strike === StrikeKind.Pierce) showSpearHit(s, town, hit);
-    // The other skills' hits (chain lightning, feathers, the wolves' bites, the first spear) read as the crowd's chips;
-    // roots and the first spear have pictures of their own.
-    else if (hit.strike !== StrikeKind.Crush) crowdBlow(s, town, hit, monsters);
+    // The ravens' feathers and the wolves' bites read as the crowd's chips.
+    else crowdBlow(s, town, hit, monsters);
   }
   for (const swing of swingsOf(fresh)) onSwing(s, state, swing, monsters);
   const visible = (at: Point) => s.currentVisibility.sample(at) >= 119;

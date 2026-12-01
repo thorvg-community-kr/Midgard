@@ -5,8 +5,9 @@
 // window opens, or when the player walks Odin six tiles from where he stood when it opened (`keepBuildingWindow`). Opening another building's window replaces it. `selected` is the building whose window is open.
 import { Align, ButtonStyle, EventType, Rect, button, faded, frame, meter, scrollArea, slab, well, type Color, type ScrollState } from '../../../../packages/native-ui/src';
 import { Tool } from '../../../../packages/engine/src/game-tools';
-import { Product, Structure, isStore, structureSpec } from '../../../../packages/engine/src/building-catalog';
-import { train, trainingCost, trainingRows } from '../../../../packages/engine/src/training-ground';
+import { Product, Structure, isHome, isStore, structureSpec } from '../../../../packages/engine/src/building-catalog';
+import { affordable, train, trainingCost, trainingRows } from '../../../../packages/engine/src/training-ground';
+import { upgradeCost, upgradeHome, upgradeProblem } from '../../../../packages/engine/src/home-upgrade';
 import { perkCount, type PerkSpec } from '../../../../packages/engine/src/odin-perks';
 import type { Building } from '../../../../packages/engine/src/town-models';
 import { isPlayerBuilding } from '../../../../packages/engine/src/faction';
@@ -161,6 +162,18 @@ function buildingRows(app: GameHudApp, b: Building, body: Rect, training: boolea
         trainingUpgrade(app, perk, new Rect(left, top, inner, height - 1), stock);
         c.line(left, top + height - 1, left + inner, top + height - 1, faded(t.border, 78));
       });
+  }
+  // A home grows by hand (`home-upgrade.ts`): its next step's cost stands on the button, greyed with why it cannot.
+  if (isPlayerBuilding(b) && b.built() && isHome(b.kind)) {
+    const size = touch ? 44 : 28, cost = upgradeCost(b.kind), problem = upgradeProblem(app.town, b), id = b.id,
+      buyW = touch ? 220 : 190;
+    y += 4;
+    add((cost ? size + 2 : 0) + (problem ? 18 : 0), (top) => {
+      if (cost) button(c, 'home/upgrade', new Rect(left, top, buyW, size), `Upgrade: ${cost.wood} wood, ${cost.stone} stone`, () => {
+        if (upgradeHome(app.town, id)) app.cues.push(new Sound(Cue.Growth));
+      }, ButtonStyle.Primary, !problem);
+      if (problem) c.text(new Rect(left, top + (cost ? size + 2 : 0), inner, 16), c.elideText(problem, inner, 12), t.muted, 12);
+    }, 4);
   }
   if (isPlayerBuilding(b)) {
     const footer: InspectorRows = { rows: [], left, inner, top: 0, y: 0 };

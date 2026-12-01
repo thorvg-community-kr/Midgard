@@ -1,5 +1,5 @@
 // A tree child's own home. The user, 2026-11-30: "Units should act based on their own home." Nobody is assigned a home
-// and nothing is saved: the standing homes' room (tent 4, cottage 8, townhouse 12, manor 16), homes in the order of
+// and nothing is saved: the standing homes' room (tent 5, cottage 8, townhouse 11, manor 14), homes in the order of
 // their ids, is filled by the living tree children in the order of theirs. The home whose room a child fills is its own;
 // a child beyond all the room, or with no home standing, has none.
 import { Structure } from './building-catalog';

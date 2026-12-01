@@ -126,10 +126,9 @@ describe('Odin in the settlement world', () => {
       p = odinOf(town)!,
       home = town.world.camp();
     expect(town.place(Structure.Tent, home, 0)).toBe(true);
-    const camp = town.placed[0];
+    const camp = town.placed.at(-1)!;
     expect(town.orderBuild([p.id], camp.id)).toBe(true);
     workUntil(town, () => camp.built(), 360);
-    choosePerk(town, 'set:campfire');
     const from = camp.door(),
       to = point(from.x + 4, from.y);
     const road = town.network.road(town.network.add([sharpAnchor(from), sharpAnchor(to)]))!;

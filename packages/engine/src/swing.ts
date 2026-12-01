@@ -8,7 +8,6 @@
 import { combatItem } from './equipment';
 import { distance, project, type Point } from './geometry';
 import { isOdin } from './odin-identity';
-import { hasteOf } from './odin-skill-rows';
 import type { Monster, Person } from './person';
 import { isTreeBorn, sproutCombatRules, sproutTier, tierRules } from './sprout-rules';
 import type { TownState } from './town-state';
@@ -110,8 +109,7 @@ export function swingTally(town: TownState): Tally {
 export const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
 /** Starts an attack or healing cast at a target the caller has checked is within reach. */
 export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number; ally?: Person }, ranged: boolean): void {
-  // A war cry of Odin's quickens it (`odin-skills.ts`).
-  const shape = swingShape(p), speed = swingSpeed(p) * hasteOf(p, town.time),
+  const shape = swingShape(p), speed = swingSpeed(p),
     length = Math.min(shape.length, swingRules.interval) / speed,
     start = town.time;
   p.swing = {

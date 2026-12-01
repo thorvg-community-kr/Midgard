@@ -27,7 +27,8 @@ export class Building {
   threshold(): Point { return add(this.center, rotated(this.entrance(), this.angle)); }
 }
 export function walkingObstacles(buildings: readonly Building[]): Footprint[] {
-  return buildings.filter(b => b.built() && b.kind !== Structure.Torch).map(b => b.footprint());
+  // A torch and the low ring of a campfire's hearth stones stand in nobody's way.
+  return buildings.filter(b => b.built() && b.kind !== Structure.Torch && b.kind !== Structure.Campfire).map(b => b.footprint());
 }
 export class Field {
   faction = 0;

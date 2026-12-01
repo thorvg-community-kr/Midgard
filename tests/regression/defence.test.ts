@@ -152,10 +152,10 @@ describe('the living shore renewing itself', () => {
   }
   // The user, 2026-12-01: "on the left side, trees; on the right side, the one place the enemies swarm in from."
   it('comes back faster with every "Quickening land", trees only away from the way in', () => {
-    expect(renewed(newOdinTown(5))).toEqual([9, 7, 0]);
+    expect(renewed(newOdinTown(5))).toEqual([8, 7, 0]); // One renewable tile lies under Odin's given fire (`first-fire.ts`).
     const quick = newOdinTown(5);
     expect([choosePerk(quick, 'land:renew'), choosePerk(quick, 'land:renew')]).toEqual([true, true]);
-    expect(renewed(quick)).toEqual([15, 11, 0]);
+    expect(renewed(quick)).toEqual([14, 11, 0]);
   });
 });
 describe('the base under the horde', () => {

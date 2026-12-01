@@ -34,7 +34,6 @@ import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPau
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
 import { isOdin, odinOf } from './odin-identity';
-import { chainFromBlow } from './odin-skills';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
 import { payBossLevel } from './battle-state';
@@ -43,6 +42,7 @@ import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } 
 import { isSprout } from './sprouts';
 import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight-reach';
 import { crowdedBy, standToFight } from './fighter-ring';
+import { chainFromBlow } from './odin-skills';
 import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
 import { sproutCombatRules, sproutStats } from './sprout-rules';
@@ -824,7 +824,7 @@ export function strikeBuilding(town: TownState & Pick<CombatTown, 'engage' | 'ra
     const footprint = item.footprint(), wall = footprint.closestPoint(beast.position);
     town.engage(item);
     const blow = f(breed.bite * beast.strength * 0.25 * (beast.raider ? siegeRaids.wallBite : 1) *
-      (boon(town, Boon.Bulwark) ? boonRules.bulwarkBuildingDamage : 1) * (item.kind === Structure.Wall ? wallRules.frailty : 1));
+      (boon(town, Boon.Bulwark) ? boonRules.bulwarkBuildingDamage : 1) * (item.kind === Structure.Wall ? wallRules.frailty : item.kind === Structure.Campfire ? 0 : 1));
     beast.ready = town.time + breed.pause;
     beast.swingAt = town.time;
     beast.swingHeading = sub(wall, beast.position);

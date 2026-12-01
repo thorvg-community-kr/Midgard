@@ -407,8 +407,6 @@ export class TrailHistory {
 export const trailRecipes = {
   /** An arrow's pale speed sliver behind the head; the caller gives the stretch of the arc it covers (about a shaft's length). */
   arrowStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.1, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
-  /** Gungnir thrown: a strong, short wake on the one spear's flight (the user, 2026-12-01: "it should throw only one"). */
-  gungnirWake: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.8, head: 0.09, tailPower: 1.55 }, stations: 6, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A staff's bolt: a comet tail of the last third of its flight that breaks into motes behind it. */
   boltComet: { reach: 4, peak: 4, breakAt: 99, life: 99, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.45, offset: 1.6, length: 0.6 }, keep: 0.32 },
   /** A meteor's thick flame tail of the way it fell (`boss-meteor`), dark fire under a lit companion. */

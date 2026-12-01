@@ -16,6 +16,7 @@ import { screenPace } from './screen-pace';
 import { becomeTreeBorn } from './tree-born-conversion';
 import { noteOdinInput, trackOdin } from './odin-on-his-own';
 import { recoverAtCampfire } from './campfire';
+import { giveFirstFire } from './first-fire';
 export { odinOf } from './odin-identity';
 
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
@@ -26,6 +27,7 @@ export function newOdinTown(seed: number): Town {
   placeOdin(town, town.world.camp());
   // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).
   keepToPlayArea(town);
+  giveFirstFire(town, true);
   town.unfounded = true;
   return town;
 }
@@ -67,6 +69,7 @@ export function ensureOdin(town: Town): Person | null {
   // The shore is shaped on every load as at the start (`shore-shaping.ts`): done already, it changes nothing.
   if (bounded(town)) shapeShore(town);
   keepToPlayArea(town);
+  giveFirstFire(town);
   if (bounded(town)) bringRaidersToTheWay(town);
   // A save from before his quicker curve may hold a level's worth or more: it is taken, and its choices wait.
   odin?.settleLevel();

@@ -168,7 +168,7 @@ const moments: GuideMoment[] = [
       'Each level Odin gains brings a choice: new kinds of tree children, stronger ones, new buildings, or his own strength.',
       'The cards come as soon as he gains the level, and the game waits while you choose.',
     ] : [
-      'Finish a tent to learn Campfire. Finish the fire to learn Roads.',
+      'Finish a tent to learn Roads.',
       'The first road offers resource yards, another child per tree, or more mana each second. Finish a yard to learn Stores.',
     ],
     spot: (scan) => (pendingPerks(scan.town) > 0 ? { at: null } : null),
@@ -424,7 +424,7 @@ const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (
   key: `built:${Structure[kind]}`,
   title: line('New building: {0}', structureSpec(kind).name),
   text: () => {
-    if (kind === Structure.Tent) return ['Finish a tent to learn Campfire. Finish the fire to learn Roads.'];
+    if (kind === Structure.Tent) return ['Finish a tent to learn Roads.'];
     if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ["A storehouse holds the settlement's goods."];
     return [];
   },

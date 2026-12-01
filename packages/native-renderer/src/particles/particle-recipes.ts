@@ -13,109 +13,7 @@ const blowChip: Recipe = {
 };
 
 export const recipes = {
-  // ---- Odin's automatic skills ----
-  /** Gungnir thrown: the one spear in flight with its strong short wake; at the end of its flight it buries itself. */
-  'gungnir-flight': {
-    shape: 'gungnir', count: 1, lean: 1, life: 0.25, motion: 'ease', travel: 'linear', speed: 0, spread: 0,
-    align: 'velocity', size: 1.15, sizeCurve: 'steady', tones: ['iron.shade'], toneB: 'rime', layer: 1,
-    tier: Standing, priority: Priority.Odin, cap: 4, pales: true, fade: 'none', skipWithReducedMotion: true,
-    trail: { name: 'gungnirWake', spine: 'flight', tone: 'linen', span: [0.3, 0.02] },
-    then: [{ recipe: 'gungnir-bury', at: 1, inherit: 'pose' }, { recipe: 'gungnir-break', at: 1, inherit: 'pose' }],
-  },
-  /** The first spear hurled high: the same spear, larger, with a longer strong wake. */
-  'first-flight': {
-    shape: 'gungnir', count: 1, lean: 1, life: 1.1, motion: 'ease', travel: 'linear', speed: 0, spread: 0,
-    align: 'velocity', size: 1.6, sizeCurve: 'steady', tones: ['iron.shade'], toneB: 'rime', layer: 2,
-    tier: Standing, lofted: true, priority: Priority.Odin, cap: 2, pales: true, fade: 'none', skipWithReducedMotion: true,
-    trail: { name: 'gungnirWake', spine: 'flight', tone: 'linen', span: [0.22, 0.02] },
-  },
-  /** Its shadow on the ground, running under it to where it lands. */
-  'first-shadow': {
-    shape: 'gungnir', count: 1, lean: 1, life: 1.1, motion: 'ease', travel: 'linear', speed: 0, spread: 0,
-    align: 'velocity', size: 1.6, aspect: 0.45, sizeCurve: 'steady', tones: ['void.shade'], toneB: 'void.shade', layer: 0,
-    tier: Ground, priority: Priority.Odin, cap: 2, fade: 'none', skipWithReducedMotion: true,
-  },
 
-  /** Rime flung up from the struck, falling as it flies. */
-  'first-rime': {
-    shape: 'shard', count: 3, lean: 2, life: [0.4, 0.6], motion: 'ballistic', speed: [40, 70], spread: 1.8,
-    direction: -Math.PI / 2, gravity: 200, spin: [-3, 3], align: 'spin', size: [2.2, 3.4], sizeCurve: 'shrink',
-    tones: ['rime'], toneB: 'void', layer: 1, held: 2, tier: Standing, priority: Priority.Moment, cap: 24, pales: true,
-    fade: 'shrink', skipWithReducedMotion: true,
-  },
-  /** Where it ends: the spear stands buried a moment and sinks away in a few flat steps (held on threes). */
-  'gungnir-bury': {
-    shape: 'gungnir', count: 1, lean: 1, life: 0.42, motion: 'ease', speed: 0, spread: 0, align: 'velocity',
-    size: 1.15, sizeCurve: 'shrink', tones: ['iron.shade'], toneB: 'rime', layer: 1, held: 3, tier: Standing,
-    priority: Priority.Odin, cap: 4, pales: true, fade: 'shrink',
-  },
-  /** Its wake breaks at the end into a few cut pieces, and earth kicks up where it went in. */
-  'gungnir-break': {
-    shape: 'cryCut', count: 3, lean: 2, life: [0.16, 0.24], motion: 'ease', travel: 'out', speed: [8, 16],
-    spread: 1.6, align: 'velocity', size: [2.2, 3.6], sizeCurve: 'pop', end: 0.35, tones: ['linen'], toneB: 'soil.shade',
-    layer: 2, tier: Standing, held: 2, priority: Priority.Moment, cap: 8, pales: true, fade: 'shrink',
-    skipWithReducedMotion: true,
-  },
-  /** Each enemy it runs through: a cold chip; the caller makes the first the biggest. */
-  'gungnir-chip': {
-    ...blowChip, shapes: ['coldChipA', 'coldChipB'], count: 2, lean: 1, life: 0.2, spread: 0.52,
-    priority: Priority.Blow, cap: 96,
-  },
-  /** His hand has its spear again: a quick two-tone flick of cuts at the hand. */
-  'gungnir-regrip': {
-    shape: 'cryCut', count: 2, lean: 1, life: [0.1, 0.16], motion: 'ease', travel: 'out', speed: [6, 12],
-    spread: 1.4, align: 'velocity', size: [2, 3], sizeCurve: 'pop', end: 0.38, tones: ['bronze.shade'],
-    toneB: 'rime', layer: 2, tier: Standing, attachment: 'body', held: 2, priority: Priority.Moment, cap: 4,
-    pales: true, fade: 'shrink', skipWithReducedMotion: true,
-  },
-  'root-fork': {
-    shape: 'rootFork', count: 1, lean: 1, life: 1.68, motion: 'ease', speed: 0, spread: 0,
-    align: 'fixed', angle: [-0.13, 0.13], size: [7.4, 9.8], sizeCurve: 'emerge', tones: ['bark.shade'],
-    toneB: 'pine', tier: Standing, layer: 1, held: 2, priority: Priority.Moment, cap: 24, pales: true, fade: 'none',
-    skipWithReducedMotion: true,
-  },
-  'root-seam': {
-    shape: 'rootSeam', count: 1, lean: 1, life: 1.68, motion: 'ease', speed: 0, spread: 0,
-    align: 'spin', angle: [-0.23, 0.23], size: [6.4, 8.5], sizeCurve: 'steady', tones: ['soil.shade'],
-    toneB: 'bark.shade', tier: Ground, layer: 0, held: 3, priority: Priority.Crowd, cap: 24, fade: 'shrink',
-  },
-  'root-earth': {
-    shape: 'facet', count: 2, lean: 1, life: [0.26, 0.42], motion: 'ballistic', speed: [34, 65],
-    direction: -Math.PI / 2, spread: 1.46, gravity: 335, drag: 1.8, ground: 'bounce', settle: 'mark',
-    align: 'spin', spin: [-2, 2], size: [1.35, 2.2], sizeCurve: 'pop', end: 0.55, tones: ['bark'],
-    toneB: 'bark.shade', tier: Standing, layer: 1, held: 3, priority: Priority.Crowd, cap: 30, fade: 'shrink',
-    skipWithReducedMotion: true,
-  },
-  'cry-dash': {
-    shape: 'cryCut', count: 1, lean: 1, life: 0.23, motion: 'ease', travel: 'linear', speed: 0, spread: 0,
-    align: 'velocity', size: [4.7, 6.6], aspect: 0.68, thin: 0.22, sizeCurve: 'pop', end: 0.6, tones: ['bronze.shade'],
-    toneB: 'gilt', tier: Ground, layer: 1, held: 2, priority: Priority.Crowd, cap: 16, pales: true, fade: 'shrink',
-    skipWithReducedMotion: true,
-  },
-  'cry-mark': {
-    shape: 'cryCut', count: 1, lean: 1, life: 4, motion: 'ease', speed: 0, spread: 0, align: 'fixed',
-    angle: -0.67, size: 2.65, sizeCurve: 'steady', tones: ['bronze.shade'], toneB: 'gilt', least: 4,
-    tier: Standing, layer: 2, attachment: 'body', still: true, priority: Priority.Moment, cap: 18, pales: true, fade: 'none',
-  },
-  'mend-wave': {
-    shape: 'pulseLeaf', count: 1, lean: 1, life: 0.34, motion: 'ease', travel: 'out', speed: 0, spread: 0,
-    align: 'spin', spin: [-0.65, 0.65], flow: [3, 0.072, 1.1], size: [3.2, 5.6], sizeCurve: 'pop', end: 0.6,
-    tones: ['folkGreen.shade'], toneB: 'gilt', tier: Standing, layer: 0, held: 3, priority: Priority.Crowd,
-    cap: 12, pales: true, fade: 'shrink',
-    skipWithReducedMotion: true,
-  },
-  'mend-leaf': {
-    shape: 'pulseLeaf', count: 1, lean: 1, life: [0.56, 0.86], motion: 'ease', travel: 'out', speed: [15, 24],
-    spread: 0.66, direction: -Math.PI / 2, align: 'spin', spin: [-1.1, 1.1], flow: [6, 0.065, 1.4], sway: [1.6, 5, 1],
-    size: [3.0, 4.4], sizeCurve: 'pop', end: 0.75, tones: ['folkGreen.shade'], toneB: 'folkGreen',
-    tier: Standing, layer: 1, held: 3, priority: Priority.Crowd, cap: 28, pales: true, fade: 'shrink',
-    skipWithReducedMotion: true,
-  },
-  'mend-still': {
-    shape: 'pulseLeaf', count: 1, lean: 1, life: 0.4, motion: 'ease', speed: 0, spread: 0,
-    align: 'fixed', angle: -0.8, size: 3.9, sizeCurve: 'steady', tones: ['folkGreen.shade'], toneB: 'gilt',
-    tier: Standing, layer: 2, held: 3, still: true, priority: Priority.Moment, cap: 18, fade: 'none',
-  },
   // ---- Blows of the combat look (`combat-effects.ts`, `strike-effects.ts`, `swarm-effects.ts`) ----
   /** Small warm accent shards flung along the blow: two to seven a blow. */
   shard: {
@@ -722,27 +620,10 @@ export const recipes = {
     size: 12, least: 22, sizeCurve: 'steady', tones: ['slate.shade'], toneB: 'gilt', layerTones: ['limewash'], lift: 12,
     layer: 2, held: 2, tier: Standing, priority: Priority.Moment, cap: 8, fade: 'none',
   },
-  /** Chain lightning: one jagged filled leap between two bodies, a dark rim round a gilt body and a pale core, held on
-   * twos (the caller sets its length and keeps its width). */
-  'chain-zap': {
-    shape: 'zap', count: 1, life: 0.12, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 20, aspect: 0.3,
-    sizeCurve: 'steady', tones: ['slate.shade'], toneB: 'gilt', layerTones: ['limewash'], lift: 9, layer: 2, held: 2,
-    tier: Standing, priority: Priority.Blow, cap: 24, fade: 'none',
-  },
-  /** Chain lightning, reworked: one angular snap a leap, there for two drawings and gone (variants `snap`, `crisp`,
-   * `crackle`; the caller sets its length and keeps its width). */
-  'chain-snap': {
-    shape: 'boltSnap', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 20,
-    sizeCurve: 'steady', tones: ['slate.shade'], toneB: 'gilt', layerTones: ['limewash'], lift: 9, layer: 2, held: 2,
-    tier: Standing, priority: Priority.Blow, cap: 24, fade: 'none',
-  },
+  /** Chain lightning: one angular snap a leap, there for two drawings and gone (the caller sets its length and keeps
+   * its width). */
   'chain-crisp': {
     shape: 'boltCrisp', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 20,
-    sizeCurve: 'steady', tones: ['gilt'], toneB: 'limewash', lift: 9, layer: 2, held: 2,
-    tier: Standing, priority: Priority.Blow, cap: 24, fade: 'none',
-  },
-  'chain-crackle': {
-    shape: 'boltCrackle', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 20,
     sizeCurve: 'steady', tones: ['gilt'], toneB: 'limewash', lift: 9, layer: 2, held: 2,
     tier: Standing, priority: Priority.Blow, cap: 24, fade: 'none',
   },
@@ -752,29 +633,12 @@ export const recipes = {
     least: 8, sizeCurve: 'steady', tones: ['limewash'], toneB: 'gilt', lift: 9, layer: 2, held: 2, tier: Standing,
     priority: Priority.Blow, cap: 24, fade: 'none',
   },
-  /** One of Odin's ravens for this drawing (the caller names its pose and side): it is drawn anew each frame where it
-   * flies, so it follows him. */
-  raven: {
-    shape: 'ravenMidR', count: 1, life: 0.04, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 1.3, least: 7,
-    sizeCurve: 'steady', tones: ['void'], toneB: 'limewash', layer: 2, tier: Standing, priority: Priority.Odin, cap: 8, fade: 'none',
-  },
   /** A raven's feather flung like an arrow, with a short pale streak. */
   'raven-feather': {
     shape: 'feather', count: 1, life: 0.3, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
     size: 1.3, least: 6, sizeCurve: 'steady', tones: ['void'], toneB: 'rime', layer: 2, tier: Standing, lofted: true,
     priority: Priority.Blow, cap: 24, fade: 'none',
     trail: { name: 'arrowStreak', spine: 'flight', tone: 'bone', span: [0.12, 0.03] },
-  },
-  /** One of Odin's wolves for this drawing (the caller names its pose and side), drawn anew each frame where it runs. */
-  wolf: {
-    shape: 'wolfAR', count: 1, life: 0.04, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 1.2, least: 8,
-    sizeCurve: 'steady', tones: ['slate'], toneB: 'woad', layer: 1, tier: Standing, priority: Priority.Odin, cap: 6, fade: 'none',
-  },
-  /** The Valkyrie swooping down to a fallen tree child or setting it down, along a flight the caller gives. */
-  valkyrie: {
-    shape: 'valkyrie', count: 1, life: 0.25, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'fixed', size: 0.55,
-    least: 8, sizeCurve: 'steady', tones: ['limewash'], toneB: 'woad', layerTones: ['gilt'], layer: 2, tier: Standing,
-    lofted: true, priority: Priority.Moment, cap: 6, fade: 'none',
   },
   /** A rune stone of Odin's by his camp (the caller names its rune), drawn again every second. */
   'rune-stone': {

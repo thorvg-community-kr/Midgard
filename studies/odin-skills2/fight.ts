@@ -11,10 +11,8 @@ import { refreshPerks } from '../../packages/engine/src/odin-perks';
 setExperiments({ odinSkills: true, merge: false, randomBirth: false });
 const rows: [string, string, number][] = [
   ['nothing', '', 0],
-  ...[1, 2, 3].map((n) => ['chain lightning', 'odinskill:chain', n] as [string, string, number]),
   ...[1, 3, 5].map((n) => ['ravens', 'odinskill:ravens', n] as [string, string, number]),
   ...[1, 3, 5].map((n) => ['Geri and Freki', 'odinskill:wolves', n] as [string, string, number]),
-  ...[1, 3].map((n) => ['the Valkyrie', 'odinskill:valkyrie', n] as [string, string, number]),
   ...[2, 5].map((n) => ['rune of attack speed', 'rune:quick', n] as [string, string, number]),
   ...[3].map((n) => ['rune of might', 'rune:might', n] as [string, string, number]),
   ...[3].map((n) => ['trained health and blows', 'train-both', n] as [string, string, number]),

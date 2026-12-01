@@ -168,7 +168,7 @@ export function stir(this: EncounterTown, dt: number): void {
     if (beast.health <= 0) continue;
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
-    // Held by Odin's roots (`odin-skills.ts`): it neither walks nor bites until they let go.
+    // Held (a merged breaker's blow, `kind-skills.ts`): it neither walks nor bites until it is let go.
     if (heldFast(beast, this.time)) continue;
     const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast) * familyPace(this, beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people

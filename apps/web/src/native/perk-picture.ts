@@ -15,6 +15,8 @@ import type { SproutMake } from '../../../../packages/native-renderer/src/sprout
 import { ModularSproutFigure } from '../../../../packages/native-renderer/src/sprout-modular-figure';
 import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
 import { particleShapes, type ShapeName } from '../../../../packages/native-renderer/src/particles/particle-shapes';
+import { RavenFigure } from '../../../../packages/native-renderer/src/raven-figure';
+import { wolfPicture } from '../../../../packages/native-renderer/src/odin-wolf-figures';
 import { runes } from '../../../../packages/engine/src/odin-runes';
 import { shoreFir } from '../../../../packages/native-renderer/src/shore-cutouts';
 import { fill, opaque } from '../../../../packages/native-renderer/src/vector-paint';
@@ -107,37 +109,30 @@ function picture(c: Context, row: PerkSpec): Scene {
     doll.pose(p);
     fit(c, scene, hudPaint(c, doll.root), id === 'pull' ? new Rect(10, 3, 82, 88) : margin);
     if (id === 'pull') fit(c, scene, resourcePicture(c, Product.Wood), new Rect(83, 46, 29, 22));
-  } else if (row.kind === 'odinskill' && id === 'valkyrie') {
-    // The Valkyrie lifting a tree child.
-    fit(c, scene, flatShape(c, 'valkyrie', [palette.limewash.lit, palette.woad.lit, palette.gilt.lit]), new Rect(6, 2, 70, 86));
-    fit(c, scene, child(c, 'worker'), new Rect(66, 40, 46, 50));
   } else if (row.kind === 'odinskill') {
-    // Odin's own skills (an experiment): Odin in the act, the healing beside a tree child.
-    const doll = new OdinDoll(), p = odinRest();
-    if (id === 'spear') odinThrust(p, 0.6, 0.55, 460, -20);
-    if (id === 'first') odinThrust(p, 0.62, 0.55, 380, -300);
-    if (id === 'roots') odinStoop(p, 0.9);
-    if (id === 'call' || id === 'chain') odinLevel(p, 0.85, 270, -125);
-    doll.pose(p);
-    const beside = id === 'mend' || id === 'chain' || id === 'ravens' || id === 'wolves';
-    fit(c, scene, hudPaint(c, doll.root), beside ? new Rect(0, 3, 76, 88) : margin);
-    if (id === 'mend') fit(c, scene, child(c, 'worker'), new Rect(70, 40, 46, 50));
-    // Odin with lightning leaping from his spear; Odin with his ravens.
-    const bolt = [palette.slate.shade, palette.gilt.lit, palette.limewash.lit] as const;
+    // Odin's own skills (an experiment): Odin with his ravens, or with Geri and Freki at his side.
+    const doll = new OdinDoll();
+    doll.pose(odinRest());
+    fit(c, scene, hudPaint(c, doll.root), new Rect(0, 3, 76, 88));
+    // Odin with lightning leaping from his spear.
     if (id === 'chain') {
-      fit(c, scene, flatShape(c, 'zap', bolt, 0.5), new Rect(62, 14, 30, 30));
-      fit(c, scene, flatShape(c, 'zap', bolt, -0.4), new Rect(84, 30, 32, 26));
+      const bolt = [palette.gilt.lit, palette.limewash.lit] as const;
+      fit(c, scene, flatShape(c, 'boltCrisp', bolt, 0.5), new Rect(62, 14, 30, 30));
+      fit(c, scene, flatShape(c, 'boltCrisp', bolt, -0.4), new Rect(84, 30, 32, 26));
     }
-    const raven = [palette.void.lit, palette.limewash.lit] as const;
+    // Odin with Huginn and Muninn (`raven-figure.ts`), one in the downstroke and one gliding.
     if (id === 'ravens') {
-      fit(c, scene, flatShape(c, 'ravenUpL', raven), new Rect(72, 6, 40, 30));
-      fit(c, scene, flatShape(c, 'ravenDownL', raven), new Rect(80, 46, 34, 28));
+      const huginn = new RavenFigure('huginn'), muninn = new RavenFigure('muninn');
+      huginn.beat(0.4);
+      muninn.hold('glide');
+      for (const raven of [huginn, muninn]) raven.node.transform([-1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      fit(c, scene, hudPaint(c, huginn.node), new Rect(72, 4, 40, 34));
+      fit(c, scene, hudPaint(c, muninn.node), new Rect(78, 46, 36, 24));
     }
     // Odin with Geri and Freki at his side.
     if (id === 'wolves') {
-      const wolf = [palette.slate.lit, palette.woad.lit] as const;
-      fit(c, scene, flatShape(c, 'wolfAL', wolf), new Rect(64, 50, 52, 38));
-      fit(c, scene, flatShape(c, 'wolfBiteL', wolf), new Rect(70, 18, 44, 30));
+      fit(c, scene, hudPaint(c, wolfPicture('geri', false)), new Rect(62, 48, 56, 40));
+      fit(c, scene, hudPaint(c, wolfPicture('freki', true)), new Rect(68, 12, 48, 34));
     }
   } else if (row.kind === 'rune') {
     // A rune of Odin's: its stone with its sign cut in it (`odin-runes.ts`).

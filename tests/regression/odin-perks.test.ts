@@ -104,11 +104,10 @@ describe('a level gained', () => {
   it('keeps the founding offers in order when combat earns them before the first tent', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
     town.rewardExperience(odin, 1000);
-    expect(ids(town)).toEqual(['set:campfire', 'type:archer', 'set:homes']);
+    // The campfire is given, not chosen (`first-fire.ts`): Roads comes first.
+    expect(first(town)).toBe('set:roads');
     expect(takeOffered(town, 0)).toBe(true);
     const loaded = loadSavedTown(encodeTown(town));
-    expect(first(loaded)).toBe('set:roads');
-    takeOffered(loaded, 0);
     expect(first(loaded)).toBe('set:yards');
     takeOffered(loaded, 2);
     expect(first(loaded)).toBe('set:yards');
@@ -131,10 +130,7 @@ describe('a level gained', () => {
     };
     town.rewardExperience(odinOf(town)!, 3);
     build(Structure.Tent, 0);
-    expect([odinOf(town)!.level, odinOf(town)!.experience, first(town)]).toEqual([2, 0, 'set:campfire']);
-    takeOffered(town, 0);
-    build(Structure.Campfire, 2);
-    expect(first(town)).toBe('set:roads');
+    expect([odinOf(town)!.level, odinOf(town)!.experience, first(town)]).toEqual([2, 0, 'set:roads']);
     takeOffered(town, 0);
     const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
     const road = town.roads().add(path, 0.4);
@@ -145,8 +141,7 @@ describe('a level gained', () => {
     expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    // Warriors are open from the start and the units' rows live at the training ground.
-    expect([odinOf(town)!.level, ids(town)]).toEqual([6, ['type:breaker', 'set:homes', 'type:mage']]);
+    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:archer', 'set:training', 'rune:healing']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);
@@ -154,12 +149,11 @@ describe('a level gained', () => {
     town.roads().remove(road);
     town.roads().add(path, 0.5);
     build(Structure.Tent, 11);
-    build(Structure.Campfire, 13);
     build(Structure.Lumberyard, 15);
     build(Structure.Storehouse, 18);
-    expect([odinOf(town)!.level, pendingPerks(town)]).toEqual([6, 0]);
+    expect([odinOf(town)!.level, pendingPerks(town)]).toEqual([5, 0]);
     town.rewardExperience(odinOf(town)!, odinOf(town)!.experienceToNextLevel());
-    expect(ids(town)![1]).toBe('set:homes');
+    expect(ids(town)![1]).toBe('set:training');
   });
   it('still gives a construction level after Odin chose its card in combat', () => {
     const town = newOdinTown(11), odin = odinOf(town)!;
@@ -167,7 +161,7 @@ describe('a level gained', () => {
     takeOffered(town, 0);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
-    expect([odin.level, first(town)]).toEqual([3, 'set:roads']);
+    expect([odin.level, first(town)]).toEqual([3, 'set:yards']);
   });
   it('loads old camp and ringfort stock into the same pouch and keeps it through clearing and reloading', () => {
     const old = new Town(5), at = old.map().camp();
@@ -180,7 +174,8 @@ describe('a level gained', () => {
     }
     old.provisions.stock.wood = 7;
     const town = loadSavedTown(encodeTown(old));
-    expect(town.placed.map(b => b.kind)).toEqual([Structure.Camp, Structure.Palisade]);
+    // A save without a campfire is given one as it loads (`first-fire.ts`).
+    expect(town.placed.map(b => b.kind)).toEqual([Structure.Camp, Structure.Palisade, Structure.Campfire]);
     expect(town.stock().wood).toBe(147);
     expect(town.villages.map(v => v.stock.wood)).toEqual([0, 0]);
     town.raze(town.placed[0].id);
@@ -190,15 +185,17 @@ describe('a level gained', () => {
   it('keeps starting tools from an older save with a choice or an existing road', () => {
     for (const hadRoad of [false, true]) {
       const town = newOdinTown(5);
+      // An older save: begun before Odin's fire was given (`first-fire.ts`).
+      town.told = town.told.filter((entry) => entry !== 'fire-given');
       odinOf(town)!.level = 3;
       if (hadRoad) {
         const at = town.world.camp();
         town.roads().add([sharpAnchor(at), sharpAnchor(point(at.x + 4, at.y))], 0.25);
       } else town.told.push('perk:mana:flow');
       const loaded = loadSavedTown(encodeTown(town));
-      expect(buildingSets.filter(set => setOpen(loaded, set)).map(set => set.id)).toEqual(['campfire', 'roads', 'yards']);
+      expect(buildingSets.filter(set => setOpen(loaded, set)).map(set => set.id)).toEqual(['roads', 'yards']);
       expect(perkOffer(loaded)?.fixed).toBe(false);
-      expect(ids(loaded)![1]).toBe('set:homes');
+      expect(ids(loaded)![1]).toBe('set:training');
     }
   });
 });

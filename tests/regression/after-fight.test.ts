@@ -41,6 +41,8 @@ function tent(town: Town, at: Point): Building {
 /** The founding shore with its seat standing and the workers given, at work by themselves; Odin leads nobody. */
 function base(spots: Point[], fire?: Point): { town: Town; seat: Building; units: Person[] } {
   const town = newOdinTown(5);
+  // The fire a new game is given (`first-fire.ts`) is set aside: each test lays its own, or none.
+  town.placed.length = 0;
   const seat = built(town, Structure.WoodStore, town.world.camp());
   if (fire) built(town, Structure.Campfire, point(seat.center.x + fire.x, seat.center.y + fire.y));
   const units = spots.map((at) => makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(seat.center.x + at.x, seat.center.y + at.y))));
@@ -139,10 +141,10 @@ describe('after a fight at the base', () => {
   it('gives each tree child its own home: the room of the homes filled in the order of ids', () => {
     const { town, seat, units } = base(Array.from({ length: 6 }, (_, i) => ({ x: 2 + i * 0.5, y: 2 }))),
       first = tent(town, point(seat.center.x - 6, seat.center.y + 3));
-    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, first, null, null]);
+    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, first, first, null]);
     const second = tent(town, point(seat.center.x - 6, seat.center.y + 6));
     town.advance(0.1);
-    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, first, second, second]);
+    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, first, first, second]);
   });
 
   it('leaves no base tree child idle a few seconds after the last raider falls', () => {

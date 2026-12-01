@@ -1,17 +1,14 @@
-// Odin's automatic skills, an experiment behind `odinSkills` (`odin-skills.ts`): each casts by itself from where Odin
-// stands when there is something for it, and none is ever offered with the experiment off.
+// Odin's automatic skills, an experiment behind `odinSkills` (`odin-skills.ts`): chain lightning, the ravens and Geri and
+// Freki act by themselves, and none is ever offered with the experiment off.
 import { afterEach, describe, expect, it } from 'vitest';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
-import { heldFast } from '../../packages/engine/src/odin-skill-rows';
-import { castOdinSkills, chainFromBlow, skillCasts, spearAt, wolvesOf } from '../../packages/engine/src/odin-skills';
-import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
+import { castOdinSkills, chainFromBlow, skillCasts, wolvesOf } from '../../packages/engine/src/odin-skills';
 import { canTake, perkSpec } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { sendRanks, type CombatTown } from '../../packages/engine/src/town-monsters';
 import { TownState } from '../../packages/engine/src/town-state';
-import { callRound, stepRounds } from '../../packages/engine/src/raid-rounds';
 
 /** Every experiment off but the ones named, as the suite's setup (`experiments-off.ts`) leaves them. */
 const only = (on: Record<string, boolean> = {}) =>
