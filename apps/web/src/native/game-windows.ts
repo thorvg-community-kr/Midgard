@@ -122,7 +122,8 @@ export function layoutWindows(app: WindowsApp, width: number, height: number): v
   const key = openWindow(app);
   let window: Rect | null = null;
   if (key) {
-    const size = key === 'build' ? buildMenuSize(app, width, height) : key === 'inventory' ? inventorySize(app, width) : buildingWindowSize(app, width);
+    const size = key === 'build' ? buildMenuSize(app, width, height) : key === 'inventory' ? inventorySize(app, width)
+      : buildingWindowSize(app, width, height - topBand(app) - windowRules.edge);
     window = windowFrame(app, key, size.w, size.h);
   }
   for (const other of ['build', 'inventory', 'building'] as const) if (other !== key) letGoPanel(app, other);

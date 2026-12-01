@@ -162,7 +162,8 @@ export class GameApp extends GameAppState implements GameRuntime {
       this.context.wheel(amount);
       return;
     }
-    rawWheel.call(this, x, y, amount);
+    this.context.setPointerPosition(x, y);
+    if (!this.context.wheel(amount)) rawWheel.call(this, x, y, amount);
   }
   cancel(): void {
     if (this.buildings) {

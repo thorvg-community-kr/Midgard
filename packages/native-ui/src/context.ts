@@ -407,11 +407,11 @@ export class Context {
     this.setPointerPosition(x, y);
     this.pressX = x;
     this.pressY = y;
-    const target = this.hit(x, y);
-    if (!target?.enabled) {
-      this.focusId = '';
-      return;
-    }
+    const hit = this.hit(x, y);
+    if (!hit?.enabled) this.focusId = '';
+    // A disabled button still belongs to the scroll area the player can drag from it.
+    const target = hit?.enabled ? hit : this.dragArea(x, y);
+    if (!target) return;
     this.pressedId = target.id;
     if (target.focusable) this.focusId = target.id;
     this.send(this.pressedId, event(EventType.Press, x, y));

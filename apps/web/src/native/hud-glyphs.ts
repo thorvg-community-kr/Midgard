@@ -32,6 +32,14 @@ export type HudGlyph =
   | 'bow'
   | 'staff'
   | 'club'
+  | 'heart'
+  | 'sweep'
+  | 'spear'
+  | 'burst'
+  | 'volley'
+  | 'twin-arrows'
+  | 'lightning'
+  | 'heal'
   | 'mana'
   | 'eraser';
 
@@ -88,6 +96,12 @@ function sword(pen: Pen, side: number): void {
   pen.poly(...at(-5.2, -4.6), ...at(-3.4, -4.6), ...at(-3.4, 4.6), ...at(-5.2, 4.6));
   pen.poly(...at(-9.5, -1.1), ...at(-5.2, -1.1), ...at(-5.2, 1.1), ...at(-9.5, 1.1));
   pen.poly(...at(-11.6, -1.7), ...at(-9.5, -1.7), ...at(-9.5, 1.7), ...at(-11.6, 1.7));
+}
+function arrow(pen: Pen, ax: number, ay: number, bx: number, by: number): void {
+  const length = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / length, dy = (by - ay) / length,
+    x = bx - 4.5 * dx, y = by - 4.5 * dy;
+  pen.bar(ax, ay, x + dx, y + dy, 1.05);
+  pen.poly(bx, by, x - 2.7 * dy, y + 2.7 * dx, x + 2.7 * dy, y - 2.7 * dx);
 }
 const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> = {
   build: (pen) => hammer(pen),
@@ -206,6 +220,35 @@ const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> 
     pen.bar(-7.4, 9.6, -1.2, 1, 1.5);
     pen.poly(-3.6, -0.4, -2.4, -6.4, 2, -10.4, 7.6, -9.2, 9.6, -4.4, 6.2, 0.6, 1, 3);
   },
+  heart: ({ shape }) => {
+    shape.moveTo(0, 9.5).cubicTo(-3, 7, -10, 2.5, -10, -2.8)
+      .cubicTo(-10, -8.4, -4, -10.1, 0, -5.8).cubicTo(4, -10.1, 10, -8.4, 10, -2.8)
+      .cubicTo(10, 2.5, 3, 7, 0, 9.5).close();
+  },
+  sweep: ({ shape }) => {
+    shape.moveTo(-10.5, 6.8).cubicTo(-4.8, 7, 3.7, 3.4, 5.6, -4.8)
+      .lineTo(1.4, -5.5).lineTo(10.4, -10).lineTo(10.2, -0.2).lineTo(8.4, -2.4)
+      .cubicTo(5, 5.7, -3.3, 10.6, -10.5, 6.8).close();
+  },
+  spear: (pen) => {
+    pen.bar(-8.6, 9.4, 4, -3.3, 1.45);
+    pen.poly(1.8, -5.2, 10.4, -10.4, 7.4, -1.5, 3.6, -0.8);
+  },
+  burst: (pen) => pen.poly(0, -10.8, 2.8, -4.2, 8.4, -6.6, 6.5, -1.4, 10.8, 1.2, 4.6, 3.1,
+    4.5, 9.1, 0, 6.4, -5.4, 9.8, -4.5, 3.5, -10.7, 1.4, -6.2, -1.4, -8.2, -7.2, -2.8, -4.3),
+  volley: (pen) => {
+    arrow(pen, -9.6, 4.4, 6.3, -10);
+    arrow(pen, -9.6, 6, 10.2, -1.2);
+    arrow(pen, -9.6, 8.5, 9.8, 8.5);
+  },
+  'twin-arrows': (pen) => {
+    arrow(pen, -10, -4, 10, -4);
+    arrow(pen, -10, 4, 10, 4);
+  },
+  lightning: (pen) => pen.poly(1.2, -10.5, -7.6, 0.9, -1.8, 0.9, -3.2, 10.1, 2.2, 3.8, 8.9, 7.4,
+    5.8, 0.8, 10.8, -2.2, 1.1, -2.2, 5.1, -10.5),
+  heal: (pen) => pen.poly(-2.8, -9, 2.8, -9, 2.8, -2.8, 9, -2.8, 9, 2.8, 2.8, 2.8,
+    2.8, 9, -2.8, 9, -2.8, 2.8, -9, 2.8, -9, -2.8, -2.8, -2.8),
   // A drop of mana.
   mana: (pen) => pen.poly(0, -10.4, 4.6, -3.6, 6.8, 1.4, 5.6, 6, 2.4, 9, -2.4, 9, -5.6, 6, -6.8, 1.4, -4.6, -3.6),
   cog: (pen) => {
