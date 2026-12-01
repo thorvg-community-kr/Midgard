@@ -98,6 +98,8 @@ export interface LaunchOptions {
   combatSetup?: CombatSetup;
   /** Plays the ending at once on a staged shore, for review: empty, or `held,felled[,round]` for its sheet. */
   epilogue?: string;
+  /** A debug start at the dawn of day 1 to 9 of the campaign (`day-start.ts`). */
+  startDay?: number;
   buildingStudio: boolean;
   weather: string;
 }

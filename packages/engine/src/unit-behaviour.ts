@@ -2,9 +2,7 @@
 // transitions, and the effects of each edge in one place (`enter`). What a state does is a job (`behaviour-jobs.ts`)
 // or the settlement's scheduler; the work itself runs on the ordinary tick. Residents keep their own scheduler.
 import { stepNightRole } from './night-roles';
-import { experiment } from './experiments';
-import { isFighterType } from './unit-types';
-import { gatherJob, gleanJob, jobOf, stepJob } from './behaviour-jobs';
+import { jobOf, stepJob } from './behaviour-jobs';
 import { forgetAfterFight, keepWork, stepAfterFight, tidyAfterFight } from './after-fight';
 import { Mode, behaviourRules } from './behaviour-state';
 import { claimOf, putDown, releaseClaim } from './ground-loads';
@@ -195,13 +193,6 @@ function forage(town: Town, p: Person): boolean {
   if (town.time < p.scheduleAt) {
     p.activity = Activity.Idle;
     return true;
-  }
-  const reach = bandLeash(town.band.members.length) - 0.5,
-    middle = bandMiddle(town, odin);
-  // With the rounds on a band keeping its ground does not work the trees: workers on shift do.
-  if (!experiment('rounds') && (gleanJob(town, p, middle, reach) || gatherJob(town, p, middle, reach))) {
-    ++town.behaviour.tally.foraged;
-    return false;
   }
   p.scheduleAt = town.time + behaviourRules.lookAgain + (p.id % 8) * 0.125;
   // Nothing at hand: back to its own place in the crowd, so that a fight or a felling never leaves the band in a heap.

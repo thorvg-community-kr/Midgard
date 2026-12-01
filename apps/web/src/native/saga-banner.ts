@@ -4,6 +4,7 @@ import { Saga, sagaState } from '../../../../packages/engine/src/gate-seals';
 import { windowBackdrop } from './hud-window';
 import { dayWords, felled, heldSeconds, heldWords, shownRounds } from './run-tally';
 import { bestRun, keepRun, type RunBeaten } from './best-run';
+import { stepRules, stepsOn } from '../../../../packages/engine/src/campaign-steps';
 import { topBarLayout } from './mobile-layout';
 import type { GameHudApp } from './game-hud-contract';
 
@@ -55,7 +56,8 @@ export function runLines(held: number, slain: number, round: number, beaten: Run
       [`${slain} felled`, 'count'],
     ];
   if (beaten && (beaten.held || beaten.felled || beaten.round)) lines.push(['New best', 'best']);
-  else if (best && round && best.round) lines.push([`Best day ${best.round} · ${heldWords(best.held)}`, 'note']);
+  // In the campaign the best is the day reached of its nine.
+  else if (best && round && best.round) lines.push([stepsOn() ? `Best day ${best.round} of ${stepRules.lastDay} · ${heldWords(best.held)}` : `Best day ${best.round} · ${heldWords(best.held)}`, 'note']);
   else if (best) lines.push([`Best ${heldWords(best.held)} · ${best.felled} felled`, 'note']);
   return lines;
 }

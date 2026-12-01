@@ -8,7 +8,7 @@ import { Structure } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
-import { beginDay, roundOutlook } from '../../packages/engine/src/raid-rounds';
+import { callRound, roundOutlook } from '../../packages/engine/src/raid-rounds';
 import { isSprout } from '../../packages/engine/src/sprouts';
 import { commands, startPlay } from '../play/player';
 
@@ -30,7 +30,7 @@ for (const seed of seeds.length ? seeds : [5, 11, 42])
       if (staked < 0 && town.placed.some((b) => isPlayerBuilding(b) && b.kind === Structure.Tent)) staked = now;
       if (town.placed.some((b) => isPlayerBuilding(b) && b.built() && b.kind === Structure.Tent)) tent = now;
       if (o?.phase === 'dawn' && o.round === 0 && (tent >= 0 || now >= first)) {
-        beginDay(town);
+        callRound(town);
         day1 = now;
       }
     }

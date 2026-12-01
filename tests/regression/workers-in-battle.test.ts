@@ -7,7 +7,7 @@ import { point } from '../../packages/engine/src/geometry';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Activity, Monster } from '../../packages/engine/src/person';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
-import { beginDay, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { callRound, stepRounds } from '../../packages/engine/src/raid-rounds';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 
@@ -29,7 +29,7 @@ it('in the battle a worker with a raider at its side keeps building until it is 
   expect(placed).toBe(true);
   setInvasionDials({ size: 0.0001 });
   stepRounds(town, beyond);
-  beginDay(town);
+  callRound(town);
   // A raider that never bites shadows the worker.
   const raider = new Monster(town.nextMonster++, 0, worker.position);
   raider.raider = true;

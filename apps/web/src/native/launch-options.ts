@@ -48,6 +48,10 @@ export function parseLaunchQuery(query: URLSearchParams): Partial<LaunchOptions>
         // The ending on a staged shore, for review; `held,felled[,round]` fills its sheet.
         options.epilogue = value;
         break;
+      case 'day':
+        // A debug start at the dawn of a day of the campaign (`day-start.ts`).
+        options.startDay = Math.max(1, Math.min(9, Math.trunc(Number(value)) || 1));
+        break;
       case 'combat-simulator':
         // A preset of the Combat Simulator; an old scenario's name maps to the nearest.
         options.combatScenario = value || 'first-one';

@@ -7,7 +7,7 @@ import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { point } from '../../packages/engine/src/geometry';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
-import { beginDay, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { callRound, stepRounds } from '../../packages/engine/src/raid-rounds';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 
@@ -28,7 +28,7 @@ function atDawn(children: number) {
 describe('Odin alone', () => {
   it('ends the run once the last tree child falls in the battle, and the world stands', () => {
     const { town, kids } = atDawn(1);
-    expect(beginDay(town)).toBe(true);
+    expect(callRound(town)).toBe(true);
     stepRounds(town, beyond);
     expect(sagaState(town)).toBe(Saga.Playing);
     kids[0].health = 0;
@@ -45,7 +45,7 @@ describe('Odin alone', () => {
   });
   it('keeps the end in a save made then', () => {
     const { town, kids } = atDawn(1);
-    beginDay(town);
+    callRound(town);
     kids[0].health = 0;
     stepRounds(town, beyond);
     expect(sagaState(loadSavedTown(encodeTown(town)))).toBe(Saga.Alone);

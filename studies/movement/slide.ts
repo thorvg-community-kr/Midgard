@@ -22,7 +22,7 @@ import { experimentDefaults, setExperiments } from '../../packages/engine/src/ex
 import { playArea } from '../../packages/engine/src/play-area';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { paintCells } from '../../packages/engine/src/formation-paint';
-import { beginDay } from '../../packages/engine/src/raid-rounds';
+import { callRound } from '../../packages/engine/src/raid-rounds';
 import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { activeWorkStroke } from '../../packages/engine/src/work-stroke';
@@ -63,7 +63,7 @@ const along = Math.atan2(gate.y - home.y, gate.x - home.x), width = town.world.w
   }
   paintCells(town, kind, cells);
 });
-beginDay(town);
+callRound(town);
 // The horde: groups of the stream's make from the way in, sent at once so that 100+ meet the line together.
 const ranks = (n: number, i0: number) => Array.from({ length: n }, (_, i) => ((i + i0) % 7 === 0 ? MonsterRank.Brute : (i + i0) % 3 === 0 ? MonsterRank.Plain : MonsterRank.Swarmer));
 for (let sent = 0; sent < raiders; sent += 30) sendRanks(town, beyond, ranks(Math.min(30, raiders - sent), sent));

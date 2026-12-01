@@ -1,3 +1,4 @@
+import { startAtDay } from '../../../../packages/engine/src/day-start';
 import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
 import { stageEpilogue } from './epilogue';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
@@ -220,6 +221,7 @@ export class GameApplication implements Application {
         .force(kind, kind === Weather.Clear ? 0 : 1);
     }
     if (this.options.epilogue !== undefined) stageEpilogue(this.game, this.options.epilogue);
+    if (this.options.startDay) startAtDay(this.game.town, this.options.startDay);
     if (
       (this.options.buildingStudio || this.options.buildingFile) &&
       !this.game.openBuildingEditor(this.options.buildingFile)

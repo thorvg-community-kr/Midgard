@@ -1,7 +1,6 @@
 import { odinOf } from './odin-identity';
 import type { TownState } from './town-state';
 import { drawRemains, type Remains } from './odin-remains';
-import { manaFromKill } from './odin-mana';
 import { atDawn } from './battle-state';
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
@@ -78,12 +77,11 @@ export interface TickTown extends PeopleTown {
   advanceThor(dt: number): void;
   regrow(minute?: number): void;
 }
-/** What remains drawn into Odin hold is paid to him: experience, and mana where kills give it. */
+/** What remains drawn into Odin hold is paid to him. */
 export function payRemains(town: TownState, remains: Remains): void {
   const odin = odinOf(town);
   if (!odin) return;
   if (remains.points > 0) (town as unknown as CombatTown).rewardExperience(odin, remains.points);
-  if (remains.mana) manaFromKill(town);
 }
 /** Every remains lying is drawn into Odin and paid at once. */
 export const payAllRemains = (town: TownState): void => drawRemains(town, (remains) => payRemains(town, remains), true);

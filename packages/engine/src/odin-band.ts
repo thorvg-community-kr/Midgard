@@ -1,8 +1,7 @@
 // The band: those who follow Odin and fight what comes near; posted, they hold where he stood.
 // In a game with tree children the band is a share of them, kept by itself. In a game of residents it is rallied.
 import { placedAt } from './night-roles';
-import { inBattle } from './battle-state';
-import { experiment } from './experiments';
+import { inBattle, roundsOn } from './battle-state';
 import { Activity, Calling, type Person } from './person';
 import { canControl } from './faction';
 import { distance, point, type Point } from './geometry';
@@ -161,7 +160,7 @@ function keepShare(town: Town, odin: Person): void {
     free = pool.filter((p) => !band.has(p.id)),
     // With the rounds on (`raid-rounds.ts`) the band follows Odin in the day's battle and goes home to rest at night
     // with the others; a unit in a slot of the formation is never drafted (`sharePool`).
-    want = experiment('rounds') && !inBattle(town) ? 0 : shareCount(band.share, pool.length),
+    want = roundsOn(town) && !inBattle(town) ? 0 : shareCount(band.share, pool.length),
     gap = (p: Person) => distance(p.position, odin.position),
     drafted: Person[] = [],
     freed: Person[] = [];

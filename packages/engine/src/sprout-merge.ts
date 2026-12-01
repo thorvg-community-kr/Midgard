@@ -9,7 +9,6 @@ import { slotOf } from './night-roles';
 import { experiment } from './experiments';
 import { distance, type Point } from './geometry';
 import { putDown, releaseClaim } from './ground-loads';
-import { odinOf } from './odin-identity';
 import { settleUnitStats } from './odin-perks';
 import { Activity, type Person } from './person';
 import { isTreeBorn, sproutTier, tierRules } from './sprout-rules';
@@ -44,8 +43,7 @@ export interface Merge {
   tier: number;
   absorbed: { id: number; from: Point }[];
 }
-const merges = new WeakMap<TownState, Merge[]>(),
-  lookAt = new WeakMap<TownState, number>();
+const merges = new WeakMap<TownState, Merge[]>();
 /** The merges of the last two seconds. Not saved. */
 export const recentMerges = (town: TownState): readonly Merge[] => merges.get(town) ?? [];
 
@@ -55,54 +53,6 @@ function ready(town: Town, p: Person): boolean {
     isTreeBorn(p) && p.health >= mergeRules.whole && p.downedAt < 0 && !p.inside && p.faction === town.controlFaction &&
     sproutTier(p) < mergeRules.most && !swinging(p, town.time) && !activeWorkStroke(p, town.time) && !busy.has(p.activity)
   );
-}
-/** Once a tick: every second, merges every four of a kind and tier that stand tight together. */
-export function stepMerges(town: Town): void {
-  // With the rounds on the merge is by hand, as part of placing (`mergeByHand`).
-  if (!experiment('merge') || experiment('rounds') || town.combatField || town.titleShowcase || !odinOf(town)) return;
-  const due = lookAt.get(town) ?? town.time;
-  if (town.time < due) return;
-  lookAt.set(town, town.time + mergeRules.every);
-  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
-  merges.set(town, kept);
-  const groups = new Map<string, Person[]>();
-  for (const p of town.folk) {
-    if (!ready(town, p)) continue;
-    const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
-    const list = groups.get(key);
-    if (list) list.push(p);
-    else groups.set(key, [p]);
-  }
-  for (const [key, list] of groups) {
-    const used = new Set<number>();
-    for (;;) {
-      const four = tightest(list.filter((p) => !used.has(p.id)));
-      if (!four) break;
-      for (const p of four) used.add(p.id);
-      kept.push(mergeFour(town, four, key.split(':')[0] as UnitType));
-    }
-  }
-}
-/** The four standing tightest together within `mergeRules.reach` of their middle, the one most central first. */
-function tightest(list: Person[]): Person[] | null {
-  if (list.length < 4) return null;
-  let best: Person[] | null = null,
-    spread = Infinity;
-  for (const p of list) {
-    const near = list
-      .map((q) => ({ q, d: distance(p.position, q.position) }))
-      .filter(({ d }) => d <= mergeRules.reach * 2)
-      .sort((a, b) => a.d - b.d || a.q.id - b.q.id)
-      .slice(0, 4);
-    if (near.length < 4) continue;
-    const four = near.map(({ q }) => q),
-      middle = { x: four.reduce((s, q) => s + q.position.x, 0) / 4, y: four.reduce((s, q) => s + q.position.y, 0) / 4 },
-      far = Math.max(...four.map((q) => distance(q.position, middle)));
-    if (far > mergeRules.reach || far >= spread) continue;
-    spread = far;
-    best = four.sort((a, b) => distance(a.position, middle) - distance(b.position, middle) || a.id - b.id);
-  }
-  return best;
 }
 function mergeFour(town: Town, four: Person[], _type: UnitType): Merge {
   const [keeper, ...rest] = four,

@@ -5,8 +5,7 @@ import { distance, point } from '../../packages/engine/src/geometry';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { choosePerk, refreshPerks } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
-import { carryLimit, packLimit } from '../../packages/engine/src/carried-resources';
-import { birthPair, bornType, holdGiveLife, isSprout, pressGiveLife, makeSprout, sproutCount, TreeSpecies, treeSpecies } from '../../packages/engine/src/sprouts';
+import { birthPair, bornType, holdGiveLife, pressGiveLife, makeSprout, sproutCount, TreeSpecies, treeSpecies } from '../../packages/engine/src/sprouts';
 import { toggleType } from '../../packages/engine/src/unit-types';
 import { sproutTier } from '../../packages/engine/src/sprout-merge';
 import { Town } from '../../packages/engine/src/town';
@@ -42,36 +41,6 @@ const press = (town: Town, cell: number) => {
 afterEach(() => setExperiments({ arena: false, merge: false, randomBirth: false, mashing: false }));
 
 describe('merging fours', () => {
-  it('makes four workers standing together one of the next tier, freeing three places', () => {
-    setExperiments({ arena: false, merge: true, randomBirth: false, mashing: false });
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      at = town.grid.nearestWalkable(point(odin.position.x + 3, odin.position.y));
-    for (let i = 0; i < 4; ++i) makeSprout(town, TreeSpecies.GreenFir, at, 'worker');
-    advance(town, 1.5);
-    const kids = town.folk.filter((p) => isSprout(p) && p.health > 0);
-    expect(kids.length).toBe(1);
-    expect(sproutTier(kids[0])).toBe(2);
-    // Three and a half times a worker's health, and it carries four.
-    expect(kids[0].unitStats!.health).toBeCloseTo(1.4, 5);
-    expect(packLimit(kids[0])).toBe(4);
-    expect(carryLimit(kids[0])).toBeGreaterThan(0);
-  });
-  it('merges nothing of different kinds, and nothing with the switch off', () => {
-    setExperiments({ arena: false, merge: true, randomBirth: false, mashing: false });
-    const town = newOdinTown(5),
-      odin = odinOf(town)!,
-      at = town.grid.nearestWalkable(point(odin.position.x + 3, odin.position.y));
-    for (const type of ['worker', 'worker', 'worker', 'warrior'] as const) makeSprout(town, TreeSpecies.GreenFir, at, type);
-    advance(town, 1.5);
-    expect(sproutCount(town)).toBe(4);
-    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: false });
-    makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
-    makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
-    makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
-    advance(town, 1.5);
-    expect(sproutCount(town)).toBe(7);
-  });
   it('loads an older tree child as the first tier and keeps a merged one', () => {
     setExperiments({ arena: false, merge: true, randomBirth: false, mashing: false });
     const town = newOdinTown(5),
@@ -148,35 +117,5 @@ describe('mashing', () => {
     byTree(town);
     advance(town, 3);
     expect(sproutCount(town)).toBe(1);
-  });
-  it('fells a tree at the sixth stroke, and Odin left be fells nothing', () => {
-    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
-    const town = newOdinTown(5),
-      cell = byTree(town),
-      trees = town.world.tiles[cell].trees;
-    // With no mana left, a press on the tree fells it.
-    odinOf(town)!.purse = 1e6;
-    const act = actOn(town, 'tree', cell)!;
-    expect(act.kind).toBe('fell');
-    advance(town, 3);
-    expect(town.world.tiles[cell].trees).toBe(trees);
-    for (let i = 0; i < 5; ++i) press(town, cell);
-    expect(town.world.tiles[cell].trees).toBe(trees);
-    press(town, cell);
-    expect(town.world.tiles[cell].trees).toBe(trees - 1);
-  });
-  it('counts no more than about eight presses a second', () => {
-    setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
-    const town = newOdinTown(5),
-      cell = byTree(town);
-    odinOf(town)!.purse = 1e6;
-    const trees = town.world.tiles[cell].trees;
-    // Six presses within one tick land one stroke.
-    for (let i = 0; i < 6; ++i) performAct(town, actOn(town, 'tree', cell)!);
-    advance(town, 0.2);
-    for (let i = 0; i < 4; ++i) press(town, cell);
-    expect(town.world.tiles[cell].trees).toBe(trees);
-    press(town, cell);
-    expect(town.world.tiles[cell].trees).toBe(trees - 1);
   });
 });

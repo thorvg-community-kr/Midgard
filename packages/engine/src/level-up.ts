@@ -5,9 +5,7 @@ import type { Road } from './road-network';
 import { belongsToFaction } from './faction';
 import { giveRoadShovel } from './equipment';
 import { earlierSettlement, roads, setOpen } from './building-sets';
-import { isOdin, odinOf } from './odin-identity';
-import { refillMana } from './odin-mana';
-import { experiment } from './experiments';
+import { odinOf } from './odin-identity';
 import type { Person } from './person';
 import type { TownState } from './town-state';
 
@@ -16,7 +14,6 @@ export function gainExperience(town: TownState, person: Person, points: number, 
   if (!person.gainExperience(points, includeDowned)) return;
   town.notify(person.name + ' reached level ' + person.level + '!');
   town.emit(CombatCue.LevelUp, person.position, { person: person.id, amount: person.level });
-  if (isOdin(person) && !experiment('rounds')) refillMana(town);
 }
 
 /** This is also the existing first-road entry in the Log. It survives removal or reshaping of the road. */

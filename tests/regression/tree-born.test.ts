@@ -11,7 +11,6 @@ import { armorProtection, attackDamage, attackReach, raisedShield, workEfficienc
 import { dealGear, heldGear } from '../../packages/engine/src/sprout-gear';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
-import { setShare } from '../../packages/engine/src/odin-band';
 import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
 import { Activity, Calling, Monster, Race, TreeWorkKind, type Person } from '../../packages/engine/src/person';
 import { sharpAnchor } from '../../packages/engine/src/road-network';
@@ -267,15 +266,6 @@ describe('Give life', () => {
     giveLife(town);
     expect(sproutCount(town)).toBe(20);
     expect(town.timberEvents.at(-1)!.units).toBe(1);
-  });
-  it('fells the tree for wood when there is no room, and the prompt says so', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    for (let i = 0; i < 20; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
-    const tree = nearest(town, TreeSpecies.GreenFir);
-    town.reveal(tree.foot.x, tree.foot.y, 3);
-    const act = actOn(town, 'tree', tree.cell)!;
-    expect([act.kind, act.word, act.note]).toEqual(['fell', 'Fell', 'No room: build homes']);
   });
 });
 

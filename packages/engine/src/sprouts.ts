@@ -8,7 +8,6 @@ import { landRenewal } from './purified-land';
 import { groveLife } from './shore-life';
 import { enoughMana, spendGiveLife } from './odin-mana';
 import { roundReached } from './battle-state';
-import { gameMinutes } from './raid-progression';
 import { inBattle, preparing } from './battle-state';
 import { openTypes, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
 import { experiment } from './experiments';
@@ -124,7 +123,7 @@ export function birthPair(town: TownState): UnitType[] {
   const open = openTypes(town);
   if (open.length <= 1) return open.length ? [...open] : ['worker'];
   const seed = town.world.seed(),
-    key = experiment('rounds') ? roundReached(town) + (inBattle(town) ? 0 : 1) : 1000 + Math.floor(gameMinutes(town)),
+    key = roundReached(town) + (inBattle(town) ? 0 : 1),
     first = Math.floor(hash01(seed, key, 0xb1e7) * open.length),
     other = Math.floor(hash01(seed, key, 0xb1e8) * (open.length - 1)),
     pair = [open[first], open[other >= first ? other + 1 : other]];

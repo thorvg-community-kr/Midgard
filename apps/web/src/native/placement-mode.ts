@@ -1,15 +1,12 @@
-// The dawn's placement, with the rounds' experiment on (`raid-rounds.ts`). The user, 2026-12-01: "By day, before the
-// battle starts, the horn sounds → it goes to placement. The player does not operate Odin; they can set how the units
-// will act (placement, hold)." So at dawn the player does not steer Odin: the movement keys pan the view, which is free
-// within the play area (and a middle drag or two fingers move it too), the left drag is the selection's box and a stake
-// needs no Odin near, as everywhere. A tree is given life only while a press is held on it ("unit creation only
-// happens while the button is kept pushed"): Odin walks to it by himself, and a press kept down goes on to the nearest
-// next tree (`nearestLifeTree`). "Begin the day" ends it: the view eases back to Odin and he is the player's again.
-// Transient, never saved.
+// The free view of the formation tool (`formation-tool.ts`). The user first had the whole dawn's placement take Odin's
+// keys, then wrote on 2026-12-02: "In the rounds' preparation phase... let me control Odin directly, the same as in
+// battle... just when I press the Formation button it goes to a free view → placing." So only while the formation tool
+// is open the movement keys pan the view, which is free within the play area (a middle drag or two fingers move it
+// too), and Odin stands; closing it eases the view back to him. A press kept down on a tree goes on to the nearest next
+// tree (`nearestLifeTree`). Transient, never saved.
 import { distance, point, project } from '../../../../packages/engine/src/geometry';
 import { canGiveLife } from '../../../../packages/engine/src/sprouts';
-import { atDawn } from '../../../../packages/engine/src/battle-state';
-import { experiment } from '../../../../packages/engine/src/experiments';
+import { formationOpen } from './formation-tool';
 import { actOn, type OdinAct } from '../../../../packages/engine/src/odin-act';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { playArea } from '../../../../packages/engine/src/play-area';
@@ -22,8 +19,8 @@ export const placementRules = {
   /** World pixels of margin round the play area's box the view may show. */
   margin: 120,
 };
-/** True in the dawn's placement: Odin is not steered and the view is free. */
-export const placing = (town: Town): boolean => experiment('rounds') && atDawn(town);
+/** True while the formation tool is open: Odin is not steered and the view is free. */
+export const placing = (town: Town): boolean => formationOpen(town);
 /** Tiles round Odin within which a held Give life goes on to the next tree. */
 export const lifeChain = 6;
 /** The nearest tree round Odin he can give life now, as the act; null for none within `lifeChain`. */

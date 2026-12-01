@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newOdinTown, odinOf, steerOdin, walkOdin } from '../../packages/engine/src/odin-player';
+import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
 import { noteOdinInput } from '../../packages/engine/src/odin-on-his-own';
 import { actInReach, actOn, actStill, performAct } from '../../packages/engine/src/odin-act';
 import {
@@ -11,9 +11,8 @@ import {
   setShare,
 } from '../../packages/engine/src/odin-band';
 import { distance, point } from '../../packages/engine/src/geometry';
-import { Activity, Calling, Monster, Race, Role, TreeWorkKind, type Person } from '../../packages/engine/src/person';
-import { Product, Structure } from '../../packages/engine/src/building-catalog';
-import { packAmount } from '../../packages/engine/src/carried-resources';
+import { Activity, Calling, Monster, Race, Role, type Person } from '../../packages/engine/src/person';
+import { Structure } from '../../packages/engine/src/building-catalog';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -156,84 +155,6 @@ describe('Act', () => {
   });
 });
 
-describe('the band', () => {
-  it('follows Odin, keeps inside the leash and fights what comes near', () => {
-    const { town, odin, fighters } = shore();
-    expect(rallyBand(town)).toBe(2);
-    walkOdin(town, town.grid.nearestWalkable(point(odin.position.x + 12, odin.position.y + 3)));
-    until(town, () => !odin.ordered);
-    advance(town, 6);
-    for (const p of fighters) expect(distance(p.position, odin.position)).toBeLessThan(bandRules.leash);
-    const foe = monster(town, point(odin.position.x + 2.2, odin.position.y));
-    foe.angry = true;
-    until(town, () => foe.health < 400, 20);
-    // A second rally in a panic is the same rally: nobody is sent away by it (Odin may have given trees life meanwhile).
-    const following = bandMembers(town).length;
-    expect(following).toBeGreaterThanOrEqual(2);
-    expect(rallyBand(town)).toBe(following);
-    expect(town.band.posted).toBe(false);
-  });
-  it('posted, holds its ground when Odin leaves and when he strikes a target', () => {
-    const { town, odin, fighters } = shore();
-    rallyBand(town);
-    advance(town, 3);
-    expect(postBand(town)).toBe(2);
-    expect(postBand(town)).toBe(2);
-    const held = fighters.map((p) => ({ ...p.position }));
-    const foe = monster(town, point(odin.position.x + 9, odin.position.y));
-    expect(performAct(town, actOn(town, 'monster', foe.id)!)).toBe(true);
-    expect(odin.task).toBe(Activity.Fighting);
-    advance(town, 4);
-    fighters.forEach((p, i) => expect(distance(p.position, held[i])).toBeLessThan(0.6));
-    expect(fighters.every((p) => p.holding)).toBe(true);
-    // Rally breaks the hold and any focus at once.
-    rallyBand(town);
-    expect(fighters.every((p) => !p.holding && p.task === Activity.Moving && !p.aggressive)).toBe(true);
-  });
-  it('focuses the target Odin acts on while it follows', () => {
-    const { town, odin, fighters } = shore();
-    rallyBand(town);
-    const foe = monster(town, point(odin.position.x + 5, odin.position.y));
-    expect(performAct(town, actOn(town, 'monster', foe.id)!)).toBe(true);
-    expect(fighters.every((p) => p.ordered && p.task === Activity.Fighting && p.taskSite === foe.id)).toBe(true);
-  });
-  it('called by a rally, comes to Odin through a fight and does not stop to strike back', () => {
-    const { town, odin, fighters } = shore();
-    rallyBand(town);
-    advance(town, 3);
-    const foe = monster(town, point(odin.position.x + 1.5, odin.position.y));
-    foe.angry = true;
-    until(town, () => fighters.some((p) => p.activity === Activity.Fighting), 20);
-    rallyBand(town);
-    walkOdin(town, town.grid.nearestWalkable(point(odin.position.x - 12, odin.position.y + 2)));
-    // A blow already swung plays to its end and may land; none is begun after it.
-    advance(town, 1);
-    const health = foe.health;
-    // Nobody strikes it while they come: once he stands, Odin may take it up himself.
-    const walking = () => odin.ordered && odin.task === Activity.Moving;
-    for (let i = 0; i < 960 && walking(); ++i) {
-      town.advance(0.25);
-      if (walking()) expect(foe.health).toBe(health);
-    }
-    advance(town, 1);
-    for (const p of fighters) expect(distance(p.position, odin.position)).toBeLessThan(bandRules.leash);
-  });
-  it('goes back to work when released, and a save keeps a posted line and nothing else', () => {
-    const { town, fighters } = shore();
-    rallyBand(town);
-    postBand(town);
-    const loaded = loadSavedTown(encodeTown(town));
-    expect(loaded.band.posted).toBe(true);
-    expect(loaded.band.members).toEqual(fighters.map((p) => p.id));
-    expect(dismissBand(loaded)).toBe(2);
-    expect(loaded.folk.slice(1).every((p) => p.autoMode && !p.holding)).toBe(true);
-    rallyBand(town);
-    const following = loadSavedTown(encodeTown(town));
-    expect(following.band.members).toEqual([]);
-    advance(following, 3);
-    expect(following.folk.slice(1).every((p) => p.autoMode)).toBe(true);
-  });
-});
 
 
 describe('a save from before Odin', () => {

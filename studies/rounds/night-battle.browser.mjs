@@ -84,7 +84,7 @@ try {
     paint.paintCells(t, 'breaker', row(2));
     paint.paintCells(t, 'archer', row(3));
     paint.paintCells(t, 'mage', row(3));
-    rounds.beginDay(t);
+    rounds.callRound(t);
     // The day's hundred seconds, then four into the night.
     for (let i = 0; i < 1040; ++i) { t.advance(0.1); g.dispatchWork(); }
     const o = rounds.roundOutlook(t);

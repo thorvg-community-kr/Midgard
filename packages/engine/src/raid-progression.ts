@@ -8,7 +8,6 @@ import { treeBornGame } from './sprouts';
 import { Season } from './town-models';
 import { MonsterRank } from './combat-events';
 import { hash01 } from './numeric';
-import { experiment } from './experiments';
 
 export function campTier(kind: Structure): number {
   return kind === Structure.Castle ? 3 : kind === Structure.Keep ? 2 : kind === Structure.Palisade ? 1 : 0;
@@ -178,10 +177,11 @@ export interface InvasionDials {
   /** Elite groups with a champion set out every `eliteEvery` minutes. */
   elites: boolean;
   /** With the experiment `rounds` (`raid-rounds.ts`): seconds of the night between a day held and the next dawn,
-   * seconds a day's battle lasts from the player's "Begin the day" to dusk, and how much thicker each day's flow is than
+   * how much each day's battle is lengthened or shortened over its own length, and how much thicker each day's flow is than
    * the one before, compounded. */
   roundBreather: number;
-  roundDay: number;
+  /** A multiplier over each day's own length (`dayLength` in `campaign-steps.ts`). */
+  dayScale: number;
   roundGrowth: number;
   /** With the experiment `steps` (`campaign-steps.ts`): how much tougher and harder-biting each step of the campaign
    * is than the one before, compounded. */
@@ -205,7 +205,7 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   might: false,
   elites: true,
   roundBreather: 75,
-  roundDay: 100,
+  dayScale: 1,
   roundGrowth: 0.05,
   roundHarden: 0.25,
   stepHarden: 1,
@@ -272,7 +272,7 @@ export const roundHardenFrom = 5;
 /** How tough and hard-biting a raider setting out now is: with the rounds on by the day reached (the days are of one
  * length and the dawn stands, so nothing hardens by waiting), else by the minutes held. */
 export const hardnessNow = (town: TownState): number =>
-  experiment('rounds') ? (1 + dials.roundHarden) ** Math.max(0, roundReached(town) - roundHardenFrom) : hardness(gameMinutes(town));
+  (1 + dials.roundHarden) ** Math.max(0, roundReached(town) - roundHardenFrom);
 /** Raiders still on the field share the population limit with the next night's reinforcements. */
 export function raidRoom(town: TownState): number {
   const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0), 0);

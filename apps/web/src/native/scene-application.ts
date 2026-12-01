@@ -153,9 +153,14 @@ export class SceneApplication implements Application {
     else if (value.epilogue !== undefined) {
       this.stagedEnding = value.epilogue;
       this.requested = 'Game';
+    } else if (value.startDay) {
+      this.stagedDay = value.startDay;
+      this.requested = 'Game';
     }
   }
   private stagedEnding: string | undefined;
+  /** A debug start at a day's dawn (`day-start.ts`), for the next new game. */
+  private stagedDay: number | undefined;
 
   title(): string {
     return 'Midgard';
@@ -1046,6 +1051,15 @@ export class SceneApplication implements Application {
         this.invalidatePresentation();
       }),
     );
+    // With Debug mode on, a new game at the dawn of any day of the campaign (`day-start.ts`; also `?day=N`).
+    if (debugMode())
+      rows.push(choices('start-day', 'Start at day', ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const, (value) => value, () => false, (value) => {
+        this.stagedDay = Number(value);
+        this.newGame = true;
+        this.continueGame = false;
+        this.settingsOpen = false;
+        this.requested = 'Game';
+      }));
     // Last, so the rows above keep their places on a short screen.
     const guide = choices('guide', 'Guide cards', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === guidePreferences().cards, (value) => {
       setGuidePreference('cards', value === 'On');
@@ -1211,17 +1225,15 @@ export class SceneApplication implements Application {
         pair(row, 'mix/', ['Brutes', 'Spitters'], (index) => (index === 0 ? dials.brutes : dials.ranged),
           (index) => changed(index === 0 ? { brutes: !dials.brutes } : { ranged: !dials.ranged }));
       },
-      // The experiment of rounds (`raid-rounds.ts`): its night, its day's length, growth and hardening, only while it is on.
-      ...(experimentOn('rounds') || experimentOn('steps') ? [
-        stepper('round-breather', 'Night', invasionSteps.roundBreather, dials.roundBreather, `${dials.roundBreather} s`,
+      // The days of battle (`raid-rounds.ts`): the night, the day's length, growth and hardening.
+      stepper('round-breather', 'Night', invasionSteps.roundBreather, dials.roundBreather, `${dials.roundBreather} s`,
           (roundBreather) => changed({ roundBreather })),
-        stepper('round-day', 'Day lasts', invasionSteps.roundDay, dials.roundDay, `${dials.roundDay} s`,
-          (roundDay) => changed({ roundDay })),
+        stepper('round-day', 'Day length', invasionSteps.dayScale, dials.dayScale, `×${dials.dayScale}`,
+          (dayScale) => changed({ dayScale })),
         stepper('round-growth', 'Growth each day', invasionSteps.roundGrowth, dials.roundGrowth,
           `+${Math.round(dials.roundGrowth * 100)}% each day`, (roundGrowth) => changed({ roundGrowth })),
         stepper('round-harden', 'Days harden by', invasionSteps.roundHarden, dials.roundHarden,
           `+${Math.round(dials.roundHarden * 100)}% each day`, (roundHarden) => changed({ roundHarden })),
-      ] : []),
       // The campaign in steps (`campaign-steps.ts`): how much harder each step is than the one before.
       ...(experimentOn('steps') ? [
         stepper('step-harden', 'Each step harder by', invasionSteps.stepHarden, dials.stepHarden,
@@ -1256,8 +1268,10 @@ export class SceneApplication implements Application {
         const candidate = this.services.createApplication({
           ...this.options,
           epilogue: this.stagedEnding,
+          startDay: this.stagedDay,
         });
         this.stagedEnding = undefined;
+        this.stagedDay = undefined;
         if (this.continueGame && !candidate.command('session.load', this.loadPath)) {
           this.message = 'Could not load the saved game.';
           next = 'Title';

@@ -7,7 +7,6 @@ import { Align, ButtonStyle, EventType, Rect, board, button, tag } from '../../.
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
-import { lastManaChange, manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
 import {
   openTypes,
   pendingPerks,
@@ -20,7 +19,6 @@ import {
 import { project } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { toggledType, toggleType, unitType, type UnitType } from '../../../../packages/engine/src/unit-types';
-import type { Town } from '../../../../packages/engine/src/town';
 import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { tooltip, wrapText } from './game-combat-hud';
@@ -608,51 +606,4 @@ function litTileRing(app: GameHudApp | GameCommandApp, id: UnitType, r: Rect): v
   app.context.requestAnimationFrame();
 }
 
-// ------------------------------------------------------------------ the mana bar
-
-export const manaBarRules = {
-  /** Seconds the bar stands after a change, and the fade after that. */
-  stands: 3,
-  fades: 0.8,
-};
 const tone = (rgb: readonly number[], a = 255) => ({ r: rgb[0], g: rgb[1], b: rgb[2], a });
-/**
- * Beside Odin, on the side away from the Act tag: a short upright bar of what is left of his mana, the part just spent
- * (or just gained) in its pale tone, for a few seconds after every change.
- */
-export function manaBar(app: GameCommandApp, town: Town): void {
-  const change = lastManaChange(town),
-    odin = odinOf(town);
-  // With the rounds on mana is spent on nothing, so its bar is not shown.
-  if (!change || !odin || experiment('rounds')) return;
-  const age = town.time - change.at;
-  if (age < 0 || age > manaBarRules.stands + manaBarRules.fades) return;
-  const fade = age <= manaBarRules.stands ? 1 : 1 - (age - manaBarRules.stands) / manaBarRules.fades,
-    alpha = Math.round(255 * Math.max(0, Math.min(1, fade))),
-    most = manaMost(town),
-    now = odinMana(town),
-    at = app.toScreen(shownPosition(town, odin)),
-    // Odin stands 34 world units tall: the bar is most of his height, a little off his left side.
-    zoom = app.camera.zoom,
-    scale = Math.max(0.8, Math.min(1.8, zoom / 1.4)),
-    h = Math.round(Math.max(24, Math.min(64, 26 * zoom))),
-    bw = Math.round(6 * Math.min(1.4, scale)),
-    x = Math.round(at.x - Math.max(12, 9 * zoom) - bw),
-    y = Math.round(at.y - h - 2),
-    c = app.context,
-    inner = new Rect(x + 1.5, y + 1.5, bw - 3, h - 3),
-    left = Math.round((inner.h * Math.min(most, now)) / most),
-    moved = Math.round((inner.h * Math.abs(change.before - change.after)) / most),
-    crystal = palette.crystal,
-    well = palette.hudWell;
-  c.rect(new Rect(x, y, bw, h), tone(well.shade, alpha), 2);
-  c.rect(new Rect(x + 1, y + 1, bw - 2, h - 2), tone(well.lit, alpha), 1.5);
-  if (left > 0) c.rect(new Rect(inner.x, inner.y + inner.h - left, inner.w, left), tone(crystal.shade, alpha), 1);
-  // What was just spent stands above what is left; what was just gained is the top of what is left.
-  if (moved > 0) {
-    const spent = change.after < change.before,
-      top = spent ? inner.y + inner.h - left - moved : inner.y + inner.h - left;
-    c.rect(new Rect(inner.x, Math.max(inner.y, top), inner.w, Math.min(moved, inner.h)), tone(spent ? palette.rime.lit : crystal.lit, alpha), 1);
-  }
-  hudGlyph(c, 'mana', x + bw / 2, y - 7 * scale, tone(crystal.lit, alpha), 0.32 * scale);
-}

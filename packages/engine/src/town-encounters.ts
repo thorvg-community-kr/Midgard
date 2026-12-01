@@ -8,20 +8,18 @@ import type { Building } from './town-models';
 import type { CampEconomy } from './camp-economy';
 import { point, add, sub, scale, distance, rotated, type Point } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
-import { lairBreed, lastStand, monsterBite, placeFlow, strikeBuilding, type Breed, type CombatTown } from './town-monsters';
+import { lairBreed, monsterBite, placeFlow, strikeBuilding, type Breed, type CombatTown } from './town-monsters';
 import { noteBreach, wallBetween, wallInWay } from './wall-breach';
-import { eliteSlot, sendElite } from './elite-groups';
 import { chillPace } from './masteries';
 import { familyPace, stepBurns } from './campaign-steps';
-import { bossSlot, bossStep, isBoss, sendBoss } from './boss-raids';
-import { experiment } from './experiments';
+import { bossStep, isBoss } from './boss-raids';
 import { stepRounds } from './raid-rounds';
 import { heldFast } from './odin-skill-rows';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
-import { awaitsFirstRaid, beyond, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
+import { beyond, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
-import { boundForOdin, buildingBound, huntOdin, losePrey, planRaiderApproach, pursueResident, queuedStep, raidPackPaces, separateMonsters } from './monster-navigation';
+import { boundForOdin, buildingBound, losePrey, planRaiderApproach, pursueResident, queuedStep, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront, meleeTarget, withinWallReach } from './monster-engagement';
 import { commonNotice, hordeTarget, monsterNotice, noticeRules } from './fight-reach';
 import { inside, peopleNear, unitsMoved } from './nearby-units';
@@ -49,39 +47,11 @@ export interface EncounterTown extends TownState {
 }
 /** When each place's next group sets out; not saved, so a load sends the next groups at once. */
 const nextGroup = new WeakMap<TownState, Map<number, number>>();
-/** When each place woke; not saved, so a place still keeping still across a load keeps still for its grace again. */
-const wokeAt = new WeakMap<TownState, Map<number, number>>();
-/** The open places whose stream has begun: the first keeps still for a short grace after it wakes. */
-function streamPlaces(town: EncounterTown): number[] {
-  let woke = wokeAt.get(town);
-  if (!woke) wokeAt.set(town, (woke = new Map()));
-  const map = woke;
-  return gateOrder(town).filter((gate) => {
-    if (!gateActive(town, gate)) return false;
-    // Only the stream's first place keeps still: a place that wakes later sends at once.
-    if (!awaitsFirstRaid(town, gate) || town.raidCount > 0) return true;
-    if (!map.has(gate)) map.set(gate, town.time);
-    return town.time - map.get(gate)! >= siegeRaids.grace;
-  });
-}
 /** Since when no enemy has been afield; not saved. */
 const quietSince = new WeakMap<TownState, number>();
 /** An enemy on its way or fighting: a raider, or one of a place's horde roused by an attack on it. */
 export const enemyAfield = (m: Monster): boolean => m.health > 0 && (m.raider || m.angry);
-/** True once no enemy has been afield for the longest quiet (`siegeRaids.quietMost`): the next group sets out at once. */
-function tooQuiet(town: EncounterTown): boolean {
-  if (town.beasts.some(enemyAfield)) {
-    quietSince.delete(town);
-    return false;
-  }
-  if (!quietSince.has(town)) quietSince.set(town, town.time);
-  return town.time - quietSince.get(town)! >= invasionDials().quiet;
-}
-/**
- * Besieged, the invasion never stops: every open place sends a few raiders every few seconds, its flow thickening with
- * the minutes, a newly woken place's first among them, and when nobody is afield every place sends at once. It begins
- * with the first tree child, before there is a camp.
- */
+/** Besieged, the day's battle sends the horde (`raid-rounds.ts`). */
 function sendStream(town: EncounterTown): void {
   if (town.combatField || town.peace) return;
   updateGateOpenings(town);
@@ -91,32 +61,9 @@ function sendStream(town: EncounterTown): void {
     quietSince.delete(town);
     return;
   }
-  // The experiment of rounds: the days begin when the player is ready, not with the first tree child (`raid-rounds.ts`).
-  if (experiment('rounds')) return stepRounds(town as unknown as CombatTown, beyond);
-  const places = streamPlaces(town);
-  if (!places.length) return;
-  // An elite group that is due goes first, through the ways in by turn.
-  const elite = eliteSlot(gameMinutes(town));
-  const last = elite >= 0 && lastStand(town as unknown as CombatTown);
-  // With the bosses' experiment on, a boss takes the five-minute elite group's place (`boss-raids.ts`); the last
-  // stand's elite groups still come.
-  const boss = experiment('bosses') ? bossSlot(gameMinutes(town)) : -1;
-  if (boss >= 0) sendBoss(town as unknown as CombatTown, places[boss % places.length]);
-  if (elite >= 0 && (!experiment('bosses') || last)) sendElite(town as unknown as CombatTown, places[elite % places.length], last);
-  // In the last stand the whole horde turns on Odin, a few a tick so their new ways are not all searched at once.
-  if (last) {
-    let turned = 0;
-    for (const m of town.beasts)
-      if (m.raider && m.health > 0 && !boundForOdin(m)) {
-        huntOdin(town, [m]);
-        m.path = [];
-        if (++turned >= siegeRaids.lastStandTurns) break;
-      }
-  }
-  const quiet = tooQuiet(town);
-  let due = nextGroup.get(town);
-  if (!due) nextGroup.set(town, (due = new Map()));
-  for (const gate of places) if (quiet || town.time >= (due.get(gate) ?? town.time)) sendGroup(town, gate, due, quiet || awaitsFirstRaid(town, gate));
+  // The days of battle: they begin when the player is ready, not with the first tree child (`raid-rounds.ts`). The
+  // unending stream's own clock, its elite groups, bosses on the clock and the last stand went with the constant flow.
+  stepRounds(town as unknown as CombatTown, beyond);
 }
 function sendGroup(town: EncounterTown, gate: number, due: Map<number, number>, needed: boolean): number {
   const uneven = hash01(town.world.seed(), town.raidCount, gate, 413),

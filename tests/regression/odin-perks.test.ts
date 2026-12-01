@@ -1,7 +1,6 @@
-import { payAllRemains } from '../../packages/engine/src/town-tick';
 import { Building } from '../../packages/engine/src/town-models';
 // Odin's level choices, the kinds of tree child he gives life to, and the mana Give life costs.
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { buildingSets, setOpen } from '../../packages/engine/src/building-sets';
@@ -9,13 +8,11 @@ import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { equippedItem, raisedShield } from '../../packages/engine/src/equipment';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
-import { lastManaChange, manaMost, odinMana, spendGiveLife } from '../../packages/engine/src/odin-mana';
-import { resetOdinDials, setOdinDials } from '../../packages/engine/src/odin-dials';
 import { choosePerk, pendingPerks, perkOffer, swapPerk, takeOffered, unitStatsFor } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
-import { Calling, Monster } from '../../packages/engine/src/person';
+import { Calling } from '../../packages/engine/src/person';
 import { encodeTown } from '../../packages/engine/src/save-game';
-import { TreeSpecies, isSprout, makeSprout, sproutsPerTree } from '../../packages/engine/src/sprouts';
+import { isSprout, sproutsPerTree } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
 import { toggleType, unitTypes } from '../../packages/engine/src/unit-types';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -111,11 +108,11 @@ describe('a level gained', () => {
     const loaded = loadSavedTown(encodeTown(town));
     expect(ids(loaded)).toEqual(['set:roads']);
     takeOffered(loaded, 0);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'rune:mana']);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more']);
     takeOffered(loaded, 2);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'rune:mana']);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more']);
     takeOffered(loaded, 1);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more', 'rune:mana']);
+    expect(ids(loaded)).toEqual(['set:yards', 'life:more']);
     expect(swapPerk(loaded, 0)).toBe(false);
     takeOffered(loaded, 0);
     expect(ids(loaded)).toEqual(['set:stores']);
@@ -139,7 +136,7 @@ describe('a level gained', () => {
     const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
     const road = town.roads().add(path, 0.4);
     town.completeConstruction();
-    expect(ids(town)).toEqual(['set:yards', 'life:more', 'rune:mana']);
+    expect(ids(town)).toEqual(['set:yards', 'life:more']);
     takeOffered(town, 0);
     build(Structure.Quarry, 5);
     expect(ids(town)).toEqual(['set:stores']);
@@ -216,82 +213,6 @@ describe('levels that keep coming', () => {
   });
 });
 
-describe("Odin's mana", () => {
-  it('is spent by Give life, refused without enough, given back a little by a kill near him and kept by a save', () => {
-    // What comes back with time is held here: its own test is below.
-    setOdinDials({ perSecond: 0 });
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    expect(odinMana(town)).toBe(100);
-    giveLife(town);
-    expect(odinMana(town)).toBe(80);
-    for (let i = 0; i < 4; ++i) giveLife(town);
-    expect(odinMana(town)).toBe(0);
-    const act = actOnTree(town);
-    expect([act.kind, act.note]).toEqual(['fell', 'Not enough mana']);
-    // A level gained would fill the mana: keep the next level out of this kill's reach.
-    setOdinDials({ levels: 0.01 });
-    const child = makeSprout(town, TreeSpecies.GreenFir, point(odin.position.x + 2, odin.position.y));
-    const foe = new Monster(town.nextMonster++, 0, { ...child.position });
-    foe.health = 1;
-    town.beasts.push(foe);
-    town.hurtCreature(foe, 5, child);
-    payAllRemains(town);
-    expect(odin.level).toBe(1);
-    expect(odinMana(town)).toBe(2);
-    expect(odinMana(loadSavedTown(encodeTown(town)))).toBe(2);
-  });
-  // The user, 2026-11-29: "When he levels up, fill the mana completely."
-  it('fills up when Odin gains a level', () => {
-    // What comes back with time is held here: its own test is below.
-    setOdinDials({ perSecond: 0 });
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    giveLife(town);
-    giveLife(town);
-    expect(odinMana(town)).toBe(60);
-    town.rewardExperience(odin, odin.experienceToNextLevel());
-    expect(odin.level).toBe(2);
-    expect(odinMana(town)).toBe(100);
-  });
-  it('comes back with time, one a second and one more for each Welling mana, the bar only at a Give life\'s worth', () => {
-    const town = newOdinTown(5);
-    expect(spendGiveLife(town) && spendGiveLife(town)).toBe(true);
-    expect(odinMana(town)).toBe(60);
-    const spent = lastManaChange(town);
-    // Ten seconds and a half give back ten, quietly.
-    advance(town, 10.5);
-    expect(odinMana(town)).toBe(70);
-    expect(lastManaChange(town)).toBe(spent);
-    // The Rune of Mana (Welling mana is one of its rows now): a larger maximum fills what it adds, and one more a second.
-    town.told.push('perk:rune:mana');
-    advance(town, 5);
-    expect(odinMana(town)).toBe(120);
-    expect(lastManaChange(town)?.after).toBe(120);
-  });
-  afterEach(resetOdinDials);
-  it("takes its cost, refill, maximum and Odin's level pace from the settings, and resets to the game's own", () => {
-    setOdinDials({ giveLife: 30, perKill: 5, most: 150, levels: 2 });
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    expect([odinMana(town), manaMost(town), odin.experienceToNextLevel()]).toEqual([150, 150, 5]);
-    setOdinDials({ levels: 1 });
-    expect(odin.experienceToNextLevel()).toBe(10);
-    giveLife(town);
-    expect(odinMana(town)).toBe(120);
-    setOdinDials({ levels: 0.01 });
-    const child = makeSprout(town, TreeSpecies.GreenFir, point(odin.position.x + 2, odin.position.y));
-    const foe = new Monster(town.nextMonster++, 0, { ...child.position });
-    foe.health = 1;
-    town.beasts.push(foe);
-    town.hurtCreature(foe, 5, child);
-    payAllRemains(town);
-    expect(odinMana(town)).toBe(125);
-    // Back to the game's own: what he has spent stays spent.
-    resetOdinDials();
-    expect([manaMost(town), odinMana(town)]).toEqual([100, 75]);
-  });
-});
 
 describe('the offers after the founding', () => {
   /** A town past the founding sets and Homes, with Workshops the one set left to open and `levels` choices waiting. */
@@ -308,8 +229,9 @@ describe('the offers after the founding', () => {
       offered.push(cards.includes('set:workshops'));
       expect(takeOffered(town, cards.indexOf('set:workshops') === 0 ? 1 : 0)).toBe(true);
     }
-    // Eight of twelve since the tree children's rows left the cards (2026-12-02): still not every offer.
-    expect(offered.filter(Boolean).length).toBe(8);
+    // Nine of twelve since the tree children's rows left the cards and the Rune of Mana with mana (2026-12-02): still not
+    // every offer.
+    expect(offered.filter(Boolean).length).toBe(9);
   });
   it('counts a rare card twice and takes only one choice for it', () => {
     const town = pastHomes(2);

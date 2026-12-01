@@ -3,11 +3,9 @@
 // "And make mana increase over time, and as an upgrade add something like mana +1 per second" ("per second, not per hour").
 // Saved as what he has spent in his own `purse`, which nothing else of his reads (Odin is paid no wages): 0 is full,
 // so a new game and a converted save begin full, and a larger maximum fills what it adds.
-import { experiment } from './experiments';
 import { runeLevel, runeRules } from './odin-runes';
 import { odinDials } from './odin-dials';
 import { odinOf } from './odin-identity';
-import { perkCount } from './odin-perks';
 import type { Person } from './person';
 import type { TownState } from './town-state';
 
@@ -27,7 +25,8 @@ export const manaRules = {
 };
 /** The numbers in play: the settings' dials over `manaRules`. */
 // With the rounds on Give life is free (`battle-state.ts`): room, trees and the night's time limit it.
-export const giveLifeCost = (): number => (experiment('rounds') ? 0 : odinDials().giveLife ?? manaRules.giveLife);
+/** Give life costs nothing (the user, 2026-12-01: "make Give life not consume mana either"). */
+export const giveLifeCost = (): number => 0;
 export const manaPerKill = (): number => odinDials().perKill ?? manaRules.perKill;
 export const manaMost = (town: TownState): number =>
   (odinDials().most ?? manaRules.most) + manaRules.mostPerk * runeLevel(town, 'rune:mana');
@@ -70,13 +69,6 @@ export function spendGiveLife(town: TownState): boolean {
 export function refillMana(town: TownState): void {
   const odin = odinOf(town);
   if (odin) set(town, odin, manaMost(town));
-}
-/** An enemy has fallen to Odin or near him: a little comes back. */
-export function manaFromKill(town: TownState): void {
-  // With the rounds on mana comes back only with time.
-  if (experiment('rounds')) return;
-  const odin = odinOf(town);
-  if (odin) set(town, odin, odinMana(town) + manaPerKill() + manaRules.killPerk * runeLevel(town, 'rune:mana'));
 }
 /**
  * Mana comes back with the game's clock: a whole point each time a `manaPerSecond`th of a second passes between `from`

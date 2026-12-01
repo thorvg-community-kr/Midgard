@@ -32,7 +32,8 @@ export type HudGlyph =
   | 'bow'
   | 'staff'
   | 'club'
-  | 'mana';
+  | 'mana'
+  | 'eraser';
 
 /** Draws inside a 24 px box centred on the origin; the caller places and tints it. */
 class Pen {
@@ -128,6 +129,11 @@ const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> 
     pen.box(-1.2, 2, 2.4, 6.4);
     pen.poly(-7.5, 3.4, -3.6, 3.4, -3.6, 8.2, -7.5, 6);
     pen.poly(7.5, 3.4, 3.6, 3.4, 3.6, 8.2, 7.5, 6);
+  },
+  // A block eraser lying aslant, its worn end a darker band.
+  eraser: (pen) => {
+    pen.poly(-9, 3, -2, -6, 9, 2, 2, 11);
+    pen.poly(-9, 3, -5.5, -1.5, 5.5, 6.5, 2, 11);
   },
   back: (pen) => pen.poly(9, -2.4, -1, -2.4, -1, -7.4, -10, 0, -1, 7.4, -1, 2.4, 9, 2.4),
   next: (pen) => pen.poly(-4.4, -7, -0.6, -7, 6, 0, -0.6, 7, -4.4, 7, 2.2, 0),

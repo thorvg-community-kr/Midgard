@@ -1,5 +1,4 @@
-import { atDawn, roundReached } from './battle-state';
-import { experiment } from './experiments';
+import { atDawn, roundReached, roundsOn } from './battle-state';
 import { poseFirstNight, shownHour } from './round-sky';
 import { odinOf } from './odin-identity';
 import { structureOpen } from './building-sets';
@@ -19,7 +18,6 @@ import { poseStepWeather } from './campaign-steps';
 import { coverDeposits } from './mining';
 import { waitingForAutoWork } from './automatic-work';
 import { advanceGiveLife } from './sprouts';
-import { stepMerges } from './sprout-merge';
 import type { Town } from './town';
 export interface Reason {
   value: string;
@@ -55,8 +53,8 @@ const monthsPerYear = 12;
 export function dayFraction(this: TownState): number {
   // With the rounds' experiment the hour shown follows the rounds: the day is the breather, the night the round.
   // A new game (no day reached, no raider afield) opens at night (`poseFirstNight`).
-  if (experiment('rounds') && roundReached(this) === 0 && !this.beasts.some((m) => m.raider && m.health > 0)) poseFirstNight(this);
-  const shown = experiment('rounds') ? shownHour(this, yearFraction.call(this)) : undefined;
+  if (roundsOn(this) && roundReached(this) === 0 && !this.beasts.some((m) => m.raider && m.health > 0)) poseFirstNight(this);
+  const shown = roundsOn(this) ? shownHour(this, yearFraction.call(this)) : undefined;
   if (shown !== undefined) return f(shown);
   return f((this.time % TownState.secondsPerDay) / TownState.secondsPerDay);
 }
@@ -137,7 +135,6 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
     this.time += dt;
     regainMana(this as unknown as TownState, was, this.time);
     if (this.giving) advanceGiveLife(this as unknown as Town);
-    stepMerges(this as unknown as Town);
     if (this.titleSky) this.sky.advance(0, TownState.secondsPerDay, this.titleSky.year, this.titleSky.day);
     else {
       this.sky.advance(dt, TownState.secondsPerDay, this.yearFraction(), this.dayFraction());

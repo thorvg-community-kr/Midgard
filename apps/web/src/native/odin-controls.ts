@@ -3,8 +3,8 @@
 // walks only by the joystick under a thumb on open ground. With a mouse the buttons stand in an arc beside him
 // (`odin-arc.ts`), shown and hidden by Q or a right click; on touch they live in a drawer at the foot of the screen
 // (`odin-drawer.ts`), slid up and down by its handle. Give life is a press held on the tree (`holdLife`).
-import { preparing } from '../../../../packages/engine/src/battle-state';
-import { beginDay, callRound } from '../../../../packages/engine/src/raid-rounds';
+import { preparing, roundsOn } from '../../../../packages/engine/src/battle-state';
+import { callRound } from '../../../../packages/engine/src/raid-rounds';
 import { nearestLifeTree, panByKeys, panView, placing } from './placement-mode';
 import { closeFormation, formationBar, formationKey, formationOpen, formationPointer, paintingNow, toggleFormation } from './formation-tool';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
@@ -12,7 +12,7 @@ import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
 import { holdGiveLife, pressGiveLife } from '../../../../packages/engine/src/sprouts';
 import { experiment } from '../../../../packages/engine/src/experiments';
 import { mashes } from '../../../../packages/engine/src/odin-mash';
-import { manaBar, pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
+import { pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
 import { project, point, unproject, distance, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { heldAtRim, rimNote, steerOdin, walkOdin } from '../../../../packages/engine/src/odin-player';
@@ -402,8 +402,8 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     // F opens the formation tool (`formation-tool.ts`); nobody follows Odin any more.
     if (first) toggleFormation(app);
   } else if (key === 'keyn') {
-    // With the rounds on, N begins the day at dawn and calls the dawn at night (`raid-rounds.ts`).
-    if (first && experiment('rounds') && !beginDay(town)) callRound(town);
+    // With the rounds on, N calls the dawn early at night (`raid-rounds.ts`); the day begins by itself.
+    if (first) callRound(town);
   } else if (key === 'keyi') {
     if (first) toggleInventory(app);
   } else if (key === 'keyq') {
@@ -532,6 +532,8 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     else if (closeInventory(app)) return true;
     else if (app.selected >= 0) closeInspection(app);
     else if (app.globalCard >= 0) closeBuildMenu(app);
+    // A right click closes the formation tool first, and the view goes back to Odin.
+    else if (event.button === secondaryButton && closeFormation(town)) return true;
     else if (event.button === secondaryButton) toggleArc(app);
     return true;
   }
@@ -628,7 +630,7 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   if (input.answer && now > input.answer.until) input.answer = null;
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
   app.easeZoom(elapsed, app.theme.reducedMotion);
-  // In placement the view is free; after it the view eases back to him.
+  // With the formation tool open the view is free; after it the view eases back to him.
   if (placing(town)) {
     panByKeys(app, input.keys, elapsed);
     freedView.add(town);
@@ -813,7 +815,7 @@ function odinDrawer(app: GameCommandApp, w: number): void {
       treeBornChip(app, new Rect(layout.stats.x + 8, layout.stats.y + 4, layout.stats.w - 16, layout.stats.h - 8), s.line);
       whitePill(app, 'odin/build', layout.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0, look);
       whitePill(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
-      if (experiment('rounds') && preparing(town)) whitePill(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
+      if (roundsOn(town) && preparing(town)) whitePill(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
       unitTypeTiles(app, layout.kinds, 1);
       actPill(app, layout.act, act, () => actInReach(town), look);
     } else letGoLife(app, 'button');
@@ -828,7 +830,7 @@ const shownForPlacement = new WeakMap<Town, { on: boolean; saved: boolean }>();
  */
 function keepButtonsShown(app: GameCommandApp): void {
   const town = app.town,
-    on = experiment('rounds') && preparing(town),
+    on = roundsOn(town) && preparing(town),
     state = shownForPlacement.get(town) ?? { on: false, saved: app.arcOpen };
   if (on && !state.on) state.saved = app.arcOpen;
   if (on) app.arcOpen = true;
@@ -852,7 +854,6 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     at = app.toScreen(shownPosition(town, odin));
   if (app.guide.logOpen) return;
   keepButtonsShown(app);
-  manaBar(app, town);
   acquiredCount(app, town);
   stickMark(app);
   formationBar(app);
@@ -883,7 +884,7 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     treeBornChip(app, arc.stats, s.line);
     whitePill(app, 'odin/build', tiles.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0, look);
     whitePill(app, 'odin/inventory', tiles.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
-    if (experiment('rounds') && preparing(town)) whitePill(app, 'odin/formation', arc.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
+    if (roundsOn(town) && preparing(town)) whitePill(app, 'odin/formation', arc.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
     unitTypeTiles(app, arc.kinds, side);
     // Act: the largest, at his hand.
     actPill(app, tiles.act, act, () => choice(app), look);

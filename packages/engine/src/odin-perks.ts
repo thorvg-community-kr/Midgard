@@ -179,10 +179,8 @@ export const hasPerk = (town: TownState, id: string): boolean =>
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;
-  // The first spear opens a day, so it is offered only with the days of the rounds.
-  if (row.id === 'odinskill:first' && !experiment('rounds')) return false;
-  // With the rounds on mana is spent on nothing: its rows are not offered.
-  if (experiment('rounds') && (row.id.startsWith('mana:') || row.id === 'rune:mana')) return false;
+  // Mana is spent on nothing: its rows and the Rune of Mana are not offered.
+  if (row.id.startsWith('mana:') || row.id === 'rune:mana') return false;
   // The tree children grow stronger at the training ground, never by a level card (the user, 2026-12-02: "Not the way
   // units get stronger [through level cards]. Let units get stronger through buildings: a training ground.").
   if (row.kind === 'units') return false;

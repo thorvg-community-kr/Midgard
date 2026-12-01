@@ -5,8 +5,8 @@
 // Clear, Merge and Done; a press dragged over the ground paints tiles for the chosen kind, like a road, and on release
 // the kind's units are given their places (`formation-paint.ts`). It is open in the player's time only (the night and
 // the placement, `preparing`): the battle closes it. Transient, never saved.
-import { preparing } from '../../../../packages/engine/src/battle-state';
-import { clearPaint, formationKinds, paintable, paintCells } from '../../../../packages/engine/src/formation-paint';
+import { preparing, roundsOn } from '../../../../packages/engine/src/battle-state';
+import { addStroke, clearPaint, eraseStroke, formationKinds } from '../../../../packages/engine/src/formation-paint';
 import { distance, unproject, type Point } from '../../../../packages/engine/src/geometry';
 import { openTypes } from '../../../../packages/engine/src/odin-perks';
 import { mergeAll } from '../../../../packages/engine/src/sprout-merge';
@@ -20,24 +20,27 @@ import { tooltip } from './game-combat-hud';
 import type { GameCommandApp } from './game-commands';
 import { edgedText, pillTile, pillWord } from './odin-arc';
 import { kindPicture } from './perk-picture';
+import { hudGlyph } from './hud-glyphs';
+import { noteWindow } from './panel-places';
 import { drawerTop } from './odin-drawer';
 import { keysShown, withKey } from './key-words';
 
+/** What the tool draws with: a kind's pen, or the eraser that takes a whole stroke away. */
+type Pen = UnitType | 'eraser';
 interface Tool {
-  kind: UnitType;
-  /** The stroke being painted: its tiles, and the last world point it passed. */
-  stroke: number[] | null;
-  last: Point | null;
+  kind: Pen;
+  /** The drag being drawn, in world tiles. */
+  stroke: Point[] | null;
 }
 const tools = new WeakMap<Town, Tool>();
 /** True while the formation tool is open. */
-export const formationOpen = (town: Town): boolean => tools.has(town) && experiment('rounds') && preparing(town);
-/** The stroke being painted, for the marks on the ground. */
-export const paintingNow = (town: Town): { kind: UnitType; cells: readonly number[] } | null => {
+export const formationOpen = (town: Town): boolean => tools.has(town) && roundsOn(town) && preparing(town);
+/** The stroke being drawn, for the marks on the ground. */
+export const paintingNow = (town: Town): { kind: UnitType; points: readonly Point[] } | null => {
   const tool = tools.get(town);
-  return tool?.stroke ? { kind: tool.kind, cells: tool.stroke } : null;
+  return tool?.stroke && tool.kind !== 'eraser' ? { kind: tool.kind, points: tool.stroke } : null;
 };
-/** The kinds a formation can be painted for now: those open, and any that stands. */
+/** The kinds a formation can be drawn for now: those open, and any that stands. */
 export function paintableKinds(town: Town): UnitType[] {
   const open = new Set<UnitType>(openTypes(town));
   for (const p of town.folk) if (isSprout(p) && p.health > 0) open.add(unitTypeOf(p));
@@ -50,28 +53,20 @@ export function toggleFormation(app: GameCommandApp): void {
     tools.delete(town);
     return;
   }
-  if (!experiment('rounds') || !preparing(town)) return;
+  if (!roundsOn(town) || !preparing(town)) return;
   const kinds = paintableKinds(town);
-  tools.set(town, { kind: kinds[0] ?? 'warrior', stroke: null, last: null });
+  tools.set(town, { kind: kinds[0] ?? 'warrior', stroke: null });
   app.cues.push(new Sound(Cue.Click, 0.7));
 }
 export const closeFormation = (town: Town): boolean => tools.delete(town);
-/** The tiles a stroke passes from `a` to `b`, a quarter tile at a time. */
-function tilesAlong(town: Town, a: Point, b: Point): number[] {
-  const width = town.world.width(), n = Math.max(1, Math.ceil(distance(a, b) / 0.25)), cells: number[] = [];
-  for (let i = 0; i <= n; ++i) {
-    const x = Math.floor(a.x + ((b.x - a.x) * i) / n), y = Math.floor(a.y + ((b.y - a.y) * i) / n), cell = y * width + x;
-    if (!cells.includes(cell)) cells.push(cell);
-  }
-  return cells;
-}
 function worldOf(app: GameCommandApp, screen: Point): Point {
   const pos = app.camera.toWorld(screen, app.viewWidth, app.viewHeight);
   return unproject(pos.x, pos.y);
 }
 /**
- * A press, a move or a release on the world while the tool is open: the press starts a stroke, moving paints, and the
- * release lays the kind's places. True when it was the tool's.
+ * A press, a move or a release on the world while the tool is open. With a kind's pen the press starts a stroke, the
+ * drag draws it like a road and the release lays the kind's places along it; with the eraser every stroke the press and
+ * the drag pass over is taken away whole. True when it was the tool's.
  */
 export function formationPointer(app: GameCommandApp, type: 'down' | 'move' | 'up', screen: Point): boolean {
   const town = app.town, tool = tools.get(town);
@@ -80,37 +75,36 @@ export function formationPointer(app: GameCommandApp, type: 'down' | 'move' | 'u
     return false;
   }
   const at = worldOf(app, screen);
-  if (type === 'down') {
-    tool.stroke = [];
-    tool.last = at;
-  }
-  if (!tool.stroke || !tool.last) return type !== 'up' ? false : true;
-  for (const cell of tilesAlong(town, tool.last, at)) if (!tool.stroke.includes(cell) && paintable(town, cell)) tool.stroke.push(cell);
-  tool.last = at;
-  if (type === 'up') {
-    if (tool.stroke.length && paintCells(town, tool.kind, tool.stroke)) app.cues.push(new Sound(Cue.Order, 0.6));
-    tool.stroke = tool.last = null;
-  }
+  if (type === 'down') tool.stroke = [];
+  if (!tool.stroke) return type === 'up';
+  tool.stroke.push(at);
+  if (tool.kind === 'eraser') {
+    if (eraseStroke(town, at)) app.cues.push(new Sound(Cue.Click, 0.6));
+  } else if (type === 'up' && addStroke(town, tool.kind, tool.stroke)) app.cues.push(new Sound(Cue.Order, 0.6));
+  if (type === 'up') tool.stroke = null;
   return true;
 }
-/** The bar at the foot of the screen: the kinds' tiles, Clear, Merge and Done, and a short line of what to do. */
+/**
+ * The bar at the foot of the screen: the kinds' tiles and the eraser's, Clear, Merge and Done, and a short line of what
+ * to do. It is one of the windows the notices stack above (`noteWindow`), so neither covers the other.
+ */
 export function formationBar(app: GameCommandApp): void {
   const town = app.town, tool = tools.get(town);
-  if (!tool) return;
-  if (!preparing(town)) {
-    tools.delete(town);
+  if (!tool || !preparing(town)) {
+    if (tool) tools.delete(town);
+    noteWindow(app, 'formation', null);
     return;
   }
   const c = app.context, touch = app.touchMode, kinds = paintableKinds(town),
     tile = touch ? 48 : 44, pill = touch ? 76 : 80, high = touch ? 44 : 36, gap = touch ? 6 : 8,
     words = [
-      ['formation/clear', 'Clear', () => clearPaint(town, tool.kind)],
+      ['formation/clear', 'Clear', () => (tool.kind === 'eraser' ? clearPaint(town) : clearPaint(town, tool.kind))],
       ...(experiment('merge') ? [['formation/merge', 'Merge', () => {
         if (mergeAll(town)) app.cues.push(new Sound(Cue.Growth, 0.7));
       }] as const] : []),
       ['formation/done', 'Done', () => tools.delete(town)],
     ] as const,
-    kindsWide = kinds.length * (tile + gap) - gap,
+    kindsWide = (kinds.length + 1) * (tile + gap) - gap,
     wordsWide = words.length * (pill + gap) - gap,
     // One row on a desk; on a phone, too narrow for both, the kinds stand over the words.
     rows = kindsWide + gap + wordsWide > app.viewWidth - 24 ? 2 : 1,
@@ -118,9 +112,10 @@ export function formationBar(app: GameCommandApp): void {
     bottom = (touch ? drawerTop(app as never) : app.viewHeight) - (touch ? 12 : 16),
     y = bottom - tile - (rows === 2 ? high + gap : 0),
     x0 = Math.round((app.viewWidth - (rows === 2 ? kindsWide : kindsWide + gap + wordsWide)) / 2);
-  if (!kinds.length) tool.kind = 'warrior';
-  else if (!kinds.includes(tool.kind)) tool.kind = kinds[0];
-  edgedText(c, new Rect(0, y - 22, app.viewWidth, 18), `Paint the ground where your ${unitType(tool.kind).name.toLowerCase()}s stand`, 12, true, Align.Center);
+  if (tool.kind !== 'eraser' && !kinds.includes(tool.kind)) tool.kind = kinds[0] ?? 'warrior';
+  noteWindow(app, 'formation', new Rect(0, y - 26, app.viewWidth, app.viewHeight - (y - 26)));
+  edgedText(c, new Rect(0, y - 22, app.viewWidth, 18), tool.kind === 'eraser' ? 'Draw over a line to erase it'
+    : `Draw where your ${unitType(tool.kind).name.toLowerCase()}s stand`, 12, true, Align.Center);
   let x = x0;
   kinds.forEach((kind, i) => {
     const r = new Rect(x, y, tile, tile), id = 'formation/kind-' + kind,
@@ -129,6 +124,13 @@ export function formationBar(app: GameCommandApp): void {
     tooltip(c, id, p.hovered, [keysShown(app) ? withKey(app, unitType(kind).name, String(i + 1)) : unitType(kind).name]);
     x += tile + gap;
   });
+  // The eraser: a whole stroke at a time, of any kind (the user: "add an eraser icon so it erases per stroke").
+  {
+    const r = new Rect(x, y, tile, tile), p = pillTile(c, 'formation/eraser', r, () => (tool.kind = 'eraser'), { marked: tool.kind === 'eraser' });
+    hudGlyph(c, 'eraser', r.x + r.w / 2, r.y + r.h / 2 + p.lift - 1, app.theme.ink, tile / 30);
+    tooltip(c, 'formation/eraser', p.hovered, ['Eraser']);
+    x += tile + gap;
+  }
   let wy = y + (tile - high) / 2;
   if (rows === 2) [x, wy] = [Math.round((app.viewWidth - wordsWide) / 2), y + tile + gap];
   for (const [id, word, run] of words) {

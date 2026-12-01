@@ -1,6 +1,7 @@
 // The sounds of the tree children: Give life (the wood rising, the tree folding down, a pop for each one that stands
 // up), their small voices, the band's answer to a rally, and the budget that keeps a hundred of them a handful of
 // voices. Their voices are tones in the mixer's effect slots (`Cue.SproutVoice`), never a resident's speech.
+import { slotOf } from '../../../../packages/engine/src/night-roles';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { distance } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
@@ -68,6 +69,8 @@ class SproutSoundState {
   nextWork = -1;
   /** The tree Odin holds his spear to, once its rising wood has been started; -1 with none. */
   rising = -1;
+  /** A day has begun and its cheer is still to be heard (`dawnCheer`). */
+  cheer = false;
   constructor(readonly town: Town) {}
 }
 const states = new WeakMap<SproutSoundApp, SproutSoundState>();
@@ -134,11 +137,32 @@ function answer(app: SproutSoundApp, state: SproutSoundState, seconds: number): 
       if (sound) state.waiting.push({ at: seconds + rules.answerAfter + i * rules.answerSpread, sound, voice: true });
     });
 }
+/**
+ * The day begins: the tree children of the formation cheer as they run to their places (the user, 2026-12-02: "the horn
+ * sounds and they go 'wa-wa-wa-wa' into the formation"), a short chorus of the answer's lines, rationed as the answer is.
+ */
+export function dawnCheer(app: SproutSoundApp): void {
+  stateOf(app).cheer = true;
+}
+function cheerNow(app: SproutSoundApp, state: SproutSoundState, seconds: number): void {
+  state.cheer = false;
+  const rules = sproutSoundRules, odin = odinOf(app.town);
+  if (!odin) return;
+  app.town.people()
+    .filter((p) => standing(p) && slotOf(app.town, p.id))
+    .sort((a, b) => distance(a.position, odin.position) - distance(b.position, odin.position) || a.id - b.id)
+    .slice(0, rules.answerVoices)
+    .forEach((p, i) => {
+      const sound = line(app, VoiceLine.SproutAnswer, seedOf(p), odin.position, rules.answerLevel);
+      if (sound) state.waiting.push({ at: seconds + 0.4 + i * rules.answerSpread, sound, voice: true });
+    });
+}
 /** Hears what became of the tree children this frame. `seconds` is the presentation clock. */
 export function sproutSounds(app: SproutSoundApp, seconds: number): void {
   const state = stateOf(app),
     rules = sproutSoundRules,
     town = app.town;
+  if (state.cheer) cheerNow(app, state, seconds);
   // Give life begins: the wood rises while Odin holds his spear to the trunk.
   const giving = givingLife(town),
     rising = giving && giving.progress >= 0 ? giving.cell * 8 + giving.index : -1;

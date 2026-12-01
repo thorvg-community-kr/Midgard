@@ -5,14 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { loadSavedTown } from '../../apps/web/src/native/game-application';
 import { distance, point, project, type Point } from '../../packages/engine/src/geometry';
 import { deposit } from '../../packages/engine/src/mining';
-import { isChampion } from '../../packages/engine/src/monster-ranks';
-import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
+import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { shapeShore, shapingOf } from '../../packages/engine/src/shore-shaping';
-import { TownState } from '../../packages/engine/src/town-state';
 import { Terrain } from '../../packages/engine/src/world-types';
-import type { Town } from '../../packages/engine/src/town';
 
 const screen = (p: Point) => project(p.x, p.y);
 
@@ -56,26 +53,4 @@ describe('the shore shaped for the one way', () => {
     expect(loaded.world.tiles.map((t) => t.terrain).join()).toBe(terrain);
     expect(playArea(loaded.world).entries.map((e) => e.gate)).toEqual(playArea(map).entries.map((e) => e.gate));
   });
-  it('lets nothing hostile of twenty minutes, champions included, come in but by the one way', () => {
-    const town: Town = newOdinTown(5), odin = odinOf(town)!, area = playArea(town.world), gate = area.entries[area.way].gate;
-    const outside = new Map<number, Point>(), came: { by: number; champion: boolean }[] = [];
-    for (let t = 0; t < 20 * 600; ++t) {
-      odin.health = 1;
-      odin.downedAt = -1;
-      town.advance(0.1);
-      if (t % 5) continue;
-      for (const m of town.beasts) {
-        if (!m.raider || m.health <= 0) continue;
-        if (!inPlay(town.world, m.position)) outside.set(m.id, { ...m.position });
-        else if (outside.has(m.id)) {
-          came.push({ by: distance(outside.get(m.id)!, gate), champion: isChampion(m) });
-          outside.delete(m.id);
-        }
-      }
-    }
-    expect(town.time - TownState.startingTime).toBeGreaterThan(20 * 60 - 1);
-    expect(came.length).toBeGreaterThan(500);
-    expect(came.filter((c) => c.champion).length).toBeGreaterThan(0);
-    expect(Math.max(...came.map((c) => c.by))).toBeLessThan(4);
-  }, 300000);
 });

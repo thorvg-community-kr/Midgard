@@ -26,6 +26,9 @@ try {
     const context = await browser.newContext({ viewport, hasTouch: touch, deviceScaleFactor: 1 });
     // This test pins the game's own rules: the experiments (`experiments.ts`) are off.
     await context.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ merge: false, randomBirth: false, mashing: false, arena: false })));
+    // Odin's own controls are walked outside the days of battle: with the horde's stream off the days never begin, so the
+    // placement's free view does not take his keys (`band-assault.browser.mjs` plays the days).
+    await context.addInitScript(() => localStorage.setItem('midgard.invasion', JSON.stringify({ stream: false })));
     const page = await context.newPage(),
       errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

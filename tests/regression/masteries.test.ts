@@ -3,12 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { beyond } from '../../packages/engine/src/gate-progression';
-import { boundForOdin } from '../../packages/engine/src/monster-navigation';
 import { canTake, choosePerk, perkSpec, canTrain } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { makeSprout } from '../../packages/engine/src/sprouts';
 import { lairBreed, monsterBite, sendRanks } from '../../packages/engine/src/town-monsters';
-import { TownState } from '../../packages/engine/src/town-state';
 import { point } from '../../packages/engine/src/geometry';
 
 describe('masteries', () => {
@@ -41,13 +39,3 @@ describe('masteries', () => {
   });
 });
 
-describe('the last stand', () => {
-  it('sends the horde at Odin once fewer than ten tree children stand past the tenth minute', () => {
-    const town = newOdinTown(5);
-    town.time = TownState.startingTime + 12 * 60;
-    for (let i = 0; i < 10; ++i) makeSprout(town, 0, odinOf(town)!.position);
-    expect(sendRanks(town, beyond, [MonsterRank.Grunt]).some(boundForOdin)).toBe(false);
-    town.folk.find((p) => p !== odinOf(town))!.health = 0;
-    expect(sendRanks(town, beyond, [MonsterRank.Grunt]).every(boundForOdin)).toBe(true);
-  });
-});

@@ -3,9 +3,9 @@
 // numbers that come, for as long as you can: how far can you hold, without limit." Both numbers are saved facts:
 // the game's clock and the chronicle's count.
 import { Align, ButtonStyle, Rect, button, meter } from '../../../../packages/native-ui/src';
-import { beginDay, callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
+import { callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
-import { keysShown, withKey } from './key-words';
+import { withKey } from './key-words';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { bossAfield, bossName } from '../../../../packages/engine/src/boss-raids';
 import { experiment } from '../../../../packages/engine/src/experiments';
@@ -13,9 +13,8 @@ import { TownState } from '../../../../packages/engine/src/town-state';
 import { treeBornGame } from '../../../../packages/engine/src/sprouts';
 import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { stepNames, stepOfDay, stepRules, stepsOn } from '../../../../packages/engine/src/campaign-steps';
-import { edgedText, keyChip, pillTile, pillWord } from './odin-arc';
-import { hudGlyph } from './hud-glyphs';
-import { palette } from '../../../../packages/content/src/midgard-palette';
+import { edgedText } from './odin-arc';
+import { dawnCheer } from './sprout-sound';
 import { topBarLayout } from './mobile-layout';
 import { bestRun } from './best-run';
 import type { GameHudApp } from './game-hud-contract';
@@ -40,7 +39,7 @@ export const tallyRoom = 32;
 /** With the rounds on the line under the tally is a button a finger's height on touch: more room. */
 export const roundsRoom = (touch = false, town?: GameHudApp['town']): number =>
   // While the placement waits the large "Begin the day" and its line take more (`beginButton`).
-  !experiment('rounds') ? 0 : town && roundOutlook(town)?.phase === 'dawn' ? (touch ? 76 : 66) : touch ? 40 : 26;
+  town && roundOutlook(town)?.phase === 'dawn' ? (touch ? 76 : 66) : touch ? 40 : 26;
 /**
  * The felled count is the score, so its rising is felt: the line swells a little as the count climbs (once a beat,
  * however many fall in it) and more, in the accent ink, each time it passes a hundred. With reduced motion only the
@@ -86,10 +85,8 @@ export function runTally(app: GameHudApp, width: number): void {
     // It swells about its own middle, so nothing beside it moves.
     words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
   const rounds = shownRounds(town),
-    // At dawn the game is in placement (`placement-mode.ts`), and says so with the day it prepares.
-    // The first night is the first preparation, before day 1 (`firstPreparation`).
-    head = rounds?.phase === 'dawn' && rounds.round === 0 ? 'Night · Placement · '
-      : rounds?.phase === 'dawn' ? `Placement · ${dayWords(rounds.round + 1)} · ` : rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
+    // The first night, before day 1, is the timed first preparation (`firstNight`).
+    head = rounds?.phase === 'night' && rounds.round === 0 ? 'Night · ' : rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
   edgedText(c, words, `${head}Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
   // With the rounds on the line under it is the day's (`roundLine`) in place of the best, and the boss bar goes below.
   if (rounds) {
@@ -124,33 +121,8 @@ function dawnWords(day: number): string {
     return stepOfDay(day) === 1 ? 'The frost comes down from the mountains.' : "Muspell's fire comes.";
   return 'Day breaks.';
 }
-/**
- * "Begin the day" while the placement waits (the user, 2026-12-01: "'Begin the day': emphasise this... it would be good
- * to emphasise it like a tutorial"): a large white pill trimmed in gilt that swells a little, flat, every second and a
- * half (none with reduced motion), its key N with a mouse; on the first three dawns a short line under it, and in the
- * first night a gilt chevron beside it pointing at it, whatever the guide's switch, since it is the one thing the player
- * must do.
- */
-function beginButton(app: GameHudApp, line: Rect, round: number): void {
-  const c = app.context, t = app.theme, touch = app.touchMode,
-    words = 'Begin the day',
-    swell = t.reducedMotion ? 0 : Math.max(0, Math.sin((c.time() * Math.PI * 2) / 1.5)) * 3,
-    w = Math.ceil(c.textWidth(words, touch ? 17 : 16, true)) + (keysShown(app) ? 64 : 40) + swell * 2,
-    h = (touch ? 48 : 40) + swell,
-    r = new Rect(Math.round(line.x + (line.w - w) / 2), line.y - 2 - swell / 2, w, h),
-    p = pillTile(c, 'round-begin', r, () => beginDay(app.town), { marked: true });
-  pillWord(c, r, words, touch ? 17 : 16, p.lift, keysShown(app) ? 24 : 0, 1);
-  if (keysShown(app)) keyChip(c, r, 1, 'N', p.lift);
-  if (round < 3) edgedText(c, new Rect(line.x - 120, r.y + r.h + 4, line.w + 240, 16), 'When your line is ready, begin the day', 12, true, Align.Center);
-  if (round === 0) {
-    const nudge = t.reducedMotion ? 0 : Math.sin(c.time() * Math.PI * 2) * 4;
-    const [gr, gg, gb] = palette.gilt.lit;
-    hudGlyph(c, 'next', r.x - 18 + nudge, r.y + r.h / 2, { r: gr, g: gg, b: gb, a: 255 }, 1.2, t.ink);
-  }
-  if (!t.reducedMotion) c.requestAnimationFrame();
-}
 /** The rounds of the experiment `rounds`, while it is on and the stream has begun. */
-export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => (experiment('rounds') ? roundOutlook(town) : undefined);
+export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => roundOutlook(town);
 /** The last day whose dawn's horn and whose holding were heard, by town. */
 const heard = new WeakMap<object, { dawn: number; held: number }>();
 /** Seconds the moments under the tally stand ("Day breaks.", "For Valhalla.", "Day 7 held"). */
@@ -176,21 +148,16 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
   heard.set(app.town, sounds);
   switch (rounds.phase) {
     case 'dawn':
-      // The first night's preparation has no horn and no dawn's words: they come as the player begins day 1.
-      if (rounds.round > 0 && sounds.dawn !== rounds.round) {
-        sounds.dawn = rounds.round;
-        app.cues.push(new Sound(Cue.DuskHorn, 0.9));
-      }
-      if (rounds.round > 0 && rounds.since < clearedShown) moment(dawnWords(rounds.round + 1), rounds.since);
-      else beginButton(app, line, rounds.round);
+      // A dawn stands only while the stream is off: no day can begin.
       return;
     case 'round':
-      // Day 1 begun from the first night: the horn at its dawn.
-      if (rounds.round === 1 && sounds.dawn < 1) {
-        sounds.dawn = 1;
+      // The day begins by itself at the night's end: the horn, and the formation's cheer as it runs to its places.
+      if (sounds.dawn !== rounds.round) {
+        sounds.dawn = rounds.round;
         app.cues.push(new Sound(Cue.DuskHorn, 0.9));
+        dawnCheer(app as never);
       }
-      if (rounds.since < clearedShown) moment(rounds.round === 1 ? 'Day breaks. For Valhalla.' : 'For Valhalla.', rounds.since);
+      if (rounds.since < clearedShown) moment(`${dawnWords(rounds.round)} For Valhalla.`, rounds.since);
       else edgedText(c, line, `Dusk in ${Math.ceil(rounds.wait)} s`, 11, false, Align.Center);
       return;
     case 'dusk':

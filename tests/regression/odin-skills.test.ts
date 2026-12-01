@@ -11,7 +11,7 @@ import { canTake, perkSpec } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { sendRanks, type CombatTown } from '../../packages/engine/src/town-monsters';
 import { TownState } from '../../packages/engine/src/town-state';
-import { beginDay, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { callRound, stepRounds } from '../../packages/engine/src/raid-rounds';
 
 /** Every experiment off but the ones named, as the suite's setup (`experiments-off.ts`) leaves them. */
 const only = (on: Record<string, boolean> = {}) =>
@@ -92,7 +92,7 @@ describe("Odin's automatic skills", () => {
     only({ odinSkills: true, rounds: true });
     const town = newOdinTown(5), odin = odinOf(town)!;
     stepRounds(town, beyond);
-    expect(beginDay(town)).toBe(true);
+    expect(callRound(town)).toBe(true);
     town.told.push('perk:odinskill:first');
     const foes = sendRanks(town, beyond, [0, 1, 2, 3, 4].map(() => MonsterRank.Grunt));
     [[6, 0], [6.5, 0.5], [6, -0.6], [5.6, 0.3], [6, 7]].forEach(([dx, dy], i) => {

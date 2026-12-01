@@ -11,8 +11,8 @@ import { guards, shunsFights, slotOf } from '../../packages/engine/src/night-rol
 import { paintable, paintCells } from '../../packages/engine/src/formation-paint';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials } from '../../packages/engine/src/raid-progression';
-import { beginDay, roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
-import { hardnessNow, invasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
+import { callRound, roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { hardnessNow, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { canGiveLife, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { gainExperience } from '../../packages/engine/src/level-up';
 import { mergeAll } from '../../packages/engine/src/sprout-merge';
@@ -38,11 +38,8 @@ const daylight = (town: Town) => {
 
 /** One raider of the stream's make set out now. */
 const makeRaider = (town: Town) => sendRanks(town, beyond, [MonsterRank.Grunt])[0];
-/** A new game begins in a short night; this lets it run out to the first dawn. */
-const dawnNow = (town: Town) => {
-  stepRounds(town, beyond);
-  run(town, 6);
-};
+/** The days begun in a new game: its first night, which `callRound` cuts short. */
+const dawnNow = (town: Town) => stepRounds(town, beyond);
 /** Steps the rounds `seconds` on, two seconds at a time, as the town's tick would. */
 const run = (town: Town, seconds: number) => {
   for (let t = 0; t < seconds; t += 2) {
@@ -62,28 +59,28 @@ function rowOf(town: Town, n: number, skip = 2): number[] {
   throw new Error('no row');
 }
 describe('the day in rounds', () => {
-  it('stands at dawn until the player begins the day, pours until dusk, and is held only once all are felled', () => {
+  // The user, 2026-12-02: "Remove the start button we press. Just: round end → spending the night, with a time limit"
+  it('opens in a timed first night, begins each day by itself, pours until dusk, and is held only once all are felled', () => {
     const town = newOdinTown(5);
     stepRounds(town, beyond);
-    // A new game begins in the first night's preparation, the placement by starlight, for as long as the player likes.
-    expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'dawn' });
+    // A new game opens in its first night, a timed preparation by starlight.
+    expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'night' });
     town.dayFraction();
     expect(daylight(town)).toBe(false);
-    expect(preparing(town)).toBe(true);
-    run(town, 300);
-    expect(roundOutlook(town)?.phase).toBe('dawn');
+    run(town, 86);
+    expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'night' });
     expect(raiders(town).length).toBe(0);
-    expect(beginDay(town)).toBe(true);
+    // Ninety seconds in, day 1 begins by itself.
+    run(town, 6);
+    expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'round' });
     expect(town.told).toContain('round:1');
-    // The battle is not the player's time: nothing is staked or given life until the night.
-    expect(preparing(town)).toBe(false);
-    run(town, 96);
+    const begun = town.time - roundOutlook(town)!.since;
+    // Day 1 lasts sixty seconds (`dayLength`).
+    run(town, Math.ceil((begun + 56 - town.time) / 2) * 2);
     expect(roundOutlook(town)?.phase).toBe('round');
     // Felling them all ends nothing: the day lasts until dusk.
     for (const m of raiders(town)) m.health = 0;
-    run(town, 2);
-    expect(roundOutlook(town)?.phase).toBe('round');
-    run(town, 2);
+    run(town, 6);
     expect(roundOutlook(town)?.phase).toBe('dusk');
     // At dusk the flow has stopped, and the day is held once the last is felled.
     makeRaider(town);
@@ -92,28 +89,18 @@ describe('the day in rounds', () => {
     for (const m of raiders(town)) m.health = 0;
     run(town, 2);
     expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'night' });
-    expect(preparing(town)).toBe(true);
     run(town, 75);
-    expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'dawn' });
+    expect(roundOutlook(town)).toMatchObject({ round: 2, phase: 'round' });
   });
-  it('stands the sky at dawn and runs it to the evening through the day', () => {
+  it('runs the sky to the evening through the day', () => {
     const town = newOdinTown(5);
     dawnNow(town);
-    for (let i = 0; i < 10; ++i) {
-      town.time += 1;
-      town.dayFraction();
-    }
-    const before = town.dayFraction();
-    for (let i = 0; i < 60; ++i) {
-      town.time += 1;
-      town.dayFraction();
-    }
-    expect(town.dayFraction()).toBe(before);
-    beginDay(town);
-    run(town, 90);
+    callRound(town);
+    // Nine tenths of day 1's sixty seconds.
+    run(town, 54);
     town.dayFraction();
     expect(daylight(town)).toBe(true);
-    expect(town.dayFraction()).toBeGreaterThan(0.6);
+    expect(town.dayFraction()).toBeGreaterThan(0.5);
   });
   it('keeps a worker out of fights: it is never painted into the formation; a painted warrior guards its place by day', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
@@ -124,7 +111,7 @@ describe('the day in rounds', () => {
     expect(paintCells(town, 'worker', cells)).toBe(0);
     expect(paintCells(town, 'warrior', cells)).toBe(3);
     expect(shunsFights(town, worker)).toBe(true);
-    beginDay(town);
+    callRound(town);
     stepRounds(town, beyond);
     expect(guards(town, warrior)).toBe(true);
     expect(guards(town, worker)).toBe(false);
@@ -137,26 +124,22 @@ describe('the day in rounds', () => {
     expect(odin.level * 1000 + odin.experience).toBeGreaterThan(level * 1000 + experience);
     expect(town.told.some((entry) => entry.startsWith('lore:'))).toBe(false);
     run(town, 6);
-    beginDay(town);
+    callRound(town);
     stepRounds(town, beyond);
     const before = odin.level * 1000 + odin.experience;
     gainExperience(town, odin, 5);
     expect(odin.level * 1000 + odin.experience).toBeGreaterThan(before);
   });
-  // The user, 2026-12-01: "Let buildings also be built only in the placement time: in the placement time, or at night."
-  it('gives life and stakes in the placement and the night, never in the battle, free of mana', () => {
+  // The user, 2026-12-02: "Let the user keep using buildings and other options during battle too"
+  it('gives life in every phase, the battle too, free of mana', () => {
     const town = newOdinTown(5);
     const cell = Array.from({ length: town.world.width() * town.world.width() }, (_, i) => i).find((i) => canGiveLife(town, i))!;
     expect(cell).toBeGreaterThanOrEqual(0);
     dawnNow(town);
     expect(canGiveLife(town, cell)).toBe(true);
-    beginDay(town);
+    callRound(town);
     stepRounds(town, beyond);
-    expect(canGiveLife(town, cell)).toBe(false);
-    run(town, 100);
-    for (const m of raiders(town)) m.health = 0;
-    run(town, 2);
-    expect(roundOutlook(town)?.phase).toBe('night');
+    expect(roundOutlook(town)?.phase).toBe('round');
     expect(canGiveLife(town, cell)).toBe(true);
   });
   it("merges every four of a kind and tier by the formation tool's Merge, in the player's time", () => {
@@ -177,7 +160,7 @@ describe('the day in rounds', () => {
     // A tree child stands with Odin: alone in the battle, the run would end (`stepAlone`).
     makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'worker');
     stepRounds(town, beyond);
-    beginDay(town);
+    callRound(town);
     run(town, 40);
     expect(town.beasts.find(isBoss)).toBeUndefined();
     run(town, 20);
@@ -206,7 +189,6 @@ describe('the day in rounds', () => {
     expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
     town.time += 3600;
     expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
-    expect(invasionDials().roundDay).toBe(100);
   });
   // The user, 2026-12-01: "If they cannot be divided suitably, put them in from the middle. And if [the drawn formation]
   // is too large for the number of units, calculate the ratio and place the units sparsely."
@@ -233,13 +215,14 @@ describe('the day in rounds', () => {
     for (const p of archers) expect(Math.hypot(slotOf(town, p.id)!.at.x - middle.x, slotOf(town, p.id)!.at.y - middle.y)).toBeLessThanOrEqual(1.1);
     expect(new Set(archers.map((p) => `${slotOf(town, p.id)!.at.x},${slotOf(town, p.id)!.at.y}`)).size).toBe(6);
   });
-  it('fights on into the night when the field is not clear at dusk, and makes the next day a rest day if it is not clear by dawn', () => {
+  // The user, 2026-12-02: "Apart from level-ups, let the play continue linearly."
+  it('fights on into the night when the field is not clear at dusk, and begins the next day on time if it is not clear by then', () => {
     // A night shorter than the withdrawal of what reaches nobody (`withdraw`), so the field is not clear by its end.
     setInvasionDials({ roundBreather: 40 });
     const town = newOdinTown(5);
     dawnNow(town);
-    beginDay(town);
-    run(town, 100);
+    callRound(town);
+    run(town, 60);
     expect(roundOutlook(town)?.phase).toBe('dusk');
     const left = raiders(town).length;
     expect(left).toBeGreaterThan(0);
@@ -249,17 +232,10 @@ describe('the day in rounds', () => {
     expect(daylight(town)).toBe(false);
     expect(roundOutlook(town)?.phase).toBe('dusk');
     expect(raiders(town).length).toBe(left);
-    // Not clear when the night ends: a day of rest, with no round; the day counted stays.
+    // Not clear when the night ends: the next day begins all the same, what is left fighting on.
     run(town, 12);
-    expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'rest' });
-    expect(beginDay(town)).toBe(false);
-    for (const m of raiders(town)) m.health = 0;
-    run(town, 100);
-    expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'night' });
-    run(town, 40);
-    expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'dawn' });
-    expect(beginDay(town)).toBe(true);
-    expect(roundOutlook(town)?.round).toBe(2);
+    expect(roundOutlook(town)).toMatchObject({ round: 2, phase: 'round' });
+    expect(raiders(town).length).toBeGreaterThan(0);
   });
   it("ends a boss day when its boss falls: the rest of the horde crumbles, counted as felled, and the day is held", () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, bosses: true });
@@ -268,7 +244,7 @@ describe('the day in rounds', () => {
     // A tree child stands with Odin: alone in the battle, the run would end (`stepAlone`).
     makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'worker');
     stepRounds(town, beyond);
-    beginDay(town);
+    callRound(town);
     run(town, 60);
     const boss = town.beasts.find(isBoss)!, others = raiders(town).filter((m) => m !== boss);
     expect(others.length).toBeGreaterThan(0);

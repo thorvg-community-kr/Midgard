@@ -10,8 +10,7 @@ import { bandAttack } from './odin-band';
 import { odinOf } from './odin-identity';
 import { noteOdinInput } from './odin-on-his-own';
 import { type Person } from './person';
-import { notNowNote, preparing } from './battle-state';
-import { birthPair, bornType, beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
+import { birthPair, bornType, beginGiveLife, canGiveLife } from './sprouts';
 import { openTypes, unitTypeName } from './odin-perks';
 import { toggledType } from './unit-types';
 import { experiment } from './experiments';
@@ -74,12 +73,8 @@ function treeAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
   if (!map.revealed(at) || !inBounds(town, at)) return null;
   // While there is room a tree is given life; with none it is felled for wood, and the prompt says why.
   if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: giveLifeWord(town) };
-  // With the rounds on Odin does no work: a tree he cannot give life is left to the workers.
-  if (experiment('rounds')) return null;
-  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : !preparing(town) ? notNowNote(town) : noManaNote;
-  return canHarvest(odin, harvestProduct(map, x, y, false))
-    ? { kind: 'fell', id: cell, at, word: 'Fell', ...(treeBornGame(town) ? { note } : {}) }
-    : null;
+  // Odin fells nothing: a tree he cannot give life is left to the workers.
+  return null;
 }
 /** Under "Fell" when a tree would be given life if there were room, or mana. */
 export const noRoomNote = 'No room: build homes',
@@ -93,7 +88,8 @@ export function giveLifeWord(town: TownState): string {
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;
   if (!map.inside(x, y) || !mining.deposit(map, x, y)) return null;
-  if (!inBounds(town, point(x + 0.5, y + 0.5)) || experiment('rounds')) return null;
+  // Odin mines nothing: the workers do.
+  return null;
   const at = mining.position(x, y),
     product = harvestProduct(map, x, y, true);
   return map.revealed(at) && canHarvest(odin, product, cellOf(town, x, y) === map.basaltCell)

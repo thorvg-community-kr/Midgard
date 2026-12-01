@@ -9,8 +9,9 @@ import { bandMembers } from '../../../../packages/engine/src/odin-band';
 import type { GameAppState } from './game-app-state';
 import { slotsOf } from '../../../../packages/engine/src/night-roles';
 import type { UnitType } from '../../../../packages/engine/src/unit-types';
-import { paintingNow } from './formation-tool';
-import { paintedKinds } from '../../../../packages/engine/src/formation-paint';
+import { formationOpen, paintingNow } from './formation-tool';
+import { formationStrokes } from '../../../../packages/engine/src/formation-paint';
+import type { Point } from '../../../../packages/engine/src/geometry';
 import { kindColour } from '../../../../packages/engine/src/kind-colours';
 
 /** Up to this many of the band have a ring each; a larger band is read as a crowd round Odin's own ring. */
@@ -143,21 +144,27 @@ export function odinGroundMarks(app: GameAppState): void {
     mark.node.translate(at.x, at.y).opacity(255);
   });
 }
+/** How a formation's stroke is drawn: its band's width in world pixels (a tile is 64 across). */
+const formationRules = { band: 30 };
 /** A slot's mark: a small flat diamond lying on the ground, at `x`, `y` (world pixels). */
 const diamond = (node: ShapeNode, x: number, y: number, r = 4) => node.moveTo(x - r, y).lineTo(x, y - r / 2).lineTo(x + r, y).lineTo(x, y + r / 2).close();
 /**
- * The painted formation (`formation-paint.ts`): each kind's tiles as a faint flat sheet in its own colour, like a road
- * (the user, 2026-12-01: "Make this placement a little translucent, with a different colour for each unit [kind]."),
- * the stroke being painted a little stronger, and each unit's place a small diamond in its kind's shade. Laid again
- * only on a change.
+ * The drawn formation (`formation-paint.ts`): each stroke as a faint flat band in its kind's own colour, drawn like a
+ * road along the line (the user, 2026-12-01: "Make this placement a little translucent, with a different colour for each
+ * unit [kind]."; 2026-12-02: "I said to draw the formation the way I draw roads, so why is it tile-shaped"), the stroke
+ * being drawn a little stronger, and each unit's place a small diamond in its kind's shade. Shown only while the
+ * formation tool is open and in the player's time; from "Begin the day" until the field is clear it is not drawn (the
+ * user: "during battle make the formation not visible"), while the places still hold the units. Laid again only on a
+ * change.
  */
 function placedMarks(marks: Marks, app: GameAppState): void {
   const town = app.town,
-    painted = paintedKinds(town),
-    stroke = paintingNow(town as never),
-    slots = slotsOf(town),
-    key = [...painted].map(([kind, cells]) => `${kind}:${cells.join(',')}`).join('|') +
-      (stroke ? `#${stroke.kind}:${stroke.cells.join(',')}` : '') +
+    // Only while the tool is open (the user, 2026-12-02: "during battle make the formation not visible").
+    shown = formationOpen(town as never),
+    strokes = shown ? formationStrokes(town) : [],
+    stroke = shown ? paintingNow(town as never) : null,
+    slots = shown ? slotsOf(town) : [],
+    key = strokes.map((s) => s.id).join(',') + (stroke ? `#${stroke.kind}:${stroke.points.length}` : '') +
       '@' + slots.map((s) => `${s.kind}${s.at.x.toFixed(2)},${s.at.y.toFixed(2)}`).join(' ');
   if (key !== marks.placedKey) {
     marks.placedKey = key;
@@ -166,14 +173,19 @@ function placedMarks(marks: Marks, app: GameAppState): void {
       if (!n) nodes.set(name, (n = new ShapeNode()));
       return n;
     };
-    const width = town.world.width(),
-      tile = (n: ShapeNode, cell: number) => {
-        const x = cell % width, y = Math.trunc(cell / width),
-          a = project(x, y), b = project(x + 1, y), c = project(x + 1, y + 1), d = project(x, y + 1);
-        n.moveTo(a.x, a.y).lineTo(b.x, b.y).lineTo(c.x, c.y).lineTo(d.x, d.y).close();
-      };
-    for (const [kind, cells] of painted) for (const cell of cells) tile(node('sheet:' + kind), cell);
-    if (stroke) for (const cell of stroke.cells) tile(node('stroke:' + stroke.kind), cell);
+    const line = (n: ShapeNode, points: readonly Point[]) => {
+      if (!points.length) return;
+      const first = project(points[0].x, points[0].y);
+      n.moveTo(first.x, first.y);
+      // A stroke of one point is a dot: a short line round its point.
+      if (points.length === 1) n.lineTo(first.x + 0.5, first.y);
+      for (const q of points.slice(1)) {
+        const at = project(q.x, q.y);
+        n.lineTo(at.x, at.y);
+      }
+    };
+    for (const s of strokes) line(node('sheet:' + s.kind), s.points);
+    if (stroke) line(node('stroke:' + stroke.kind), stroke.points);
     for (const slot of slots) {
       const at = project(slot.at.x, slot.at.y);
       diamond(node('place:' + slot.kind), at.x, at.y);
@@ -182,14 +194,15 @@ function placedMarks(marks: Marks, app: GameAppState): void {
     marks.spots = [];
     for (const [name, n] of nodes) {
       const [part, kind] = name.split(':') as [string, UnitType],
-        colour = kindColour(kind),
-        c = part === 'place' ? colour.shade : colour.lit;
-      n.fill(c[0], c[1], c[2], part === 'sheet' ? 90 : part === 'stroke' ? 130 : 230);
+        colour = kindColour(kind);
+      if (part === 'place') n.fill(colour.shade[0], colour.shade[1], colour.shade[2], 230);
+      // A band about a tile across, round at its ends and turns, one path a kind so its overlaps never darken twice.
+      else n.strokeWidth(formationRules.band).strokeCap('round').strokeJoin('round').strokeFill(colour.lit[0], colour.lit[1], colour.lit[2], part === 'sheet' ? 95 : 140);
       marks.placed.add(n);
       marks.spots.push(n);
     }
   }
-  marks.placed.opacity(painted.size || stroke || slots.length ? 255 : 0);
+  marks.placed.opacity(strokes.length || stroke || slots.length ? 255 : 0);
   marks.dragFrom.opacity(0);
   marks.dragTo.opacity(0);
 }

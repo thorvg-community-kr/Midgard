@@ -4,7 +4,6 @@
 // imports of the game's systems) so that the rules that ask can import it. An older save of the rounds may still hold
 // experience banked through a day (one `lore:<points>` entry of `town.told`, from when the day's experience was paid at
 // its end): it is paid on load (`takeBanked`) and the entry dropped; nothing is banked any more.
-import { experiment } from './experiments';
 import type { TownState } from './town-state';
 
 /** The small line beside Odin, or on a refused stake, in the day's battle. */
@@ -16,19 +15,27 @@ const phases = new WeakMap<TownState, DayPhase>();
 export function setPhase(town: TownState, phase: DayPhase): void {
   phases.set(town, phase);
 }
-/** The phase with the rounds on; a town the rounds have not yet looked at stands at its first dawn. */
-export const dayPhase = (town: TownState): DayPhase | undefined => (experiment('rounds') ? phases.get(town) ?? 'dawn' : undefined);
+/**
+ * The days of battle are the game (the user, 2026-12-02: "Make the rounds way fixed, as the default."): every town the
+ * player is in plays by them once they have begun; the Combat Simulator's field and the title's showcase keep their own
+ * rules.
+ */
+export const roundsOn = (town: TownState): boolean => !town.combatField && !town.titleShowcase && phases.has(town);
+/**
+ * The phase, once the days have begun in this town (`stepRounds`, from the first tick of a game with its stream); a
+ * town the days have not looked at (the stream switched off, a stand-in of a test or a tool) keeps the calendar's rules.
+ */
+export const dayPhase = (town: TownState): DayPhase | undefined => (roundsOn(town) ? phases.get(town) : undefined);
 /** True while the day's battle is on with the rounds on: its battle and its dusk. */
 export const inBattle = (town: TownState): boolean => { const p = dayPhase(town); return p === 'round' || p === 'dusk'; };
 /** True in the dawn with the rounds on: the one time to give life, stake, and merge by hand. */
 export const atDawn = (town: TownState): boolean => dayPhase(town) === 'dawn';
 /**
- * Whether one of the player's acts of preparation (Give life, a stake, a merge by hand) may be done now: always with the
- * rounds off; else in the player's time (the user, 2026-12-01: "Let buildings also be built only in the placement time:
- * in the placement time, or at night."): the placement (the first night's and each dawn's), the night and a rest day;
- * never in the battle, from "Begin the day" until the field is clear.
+ * Whether one of the player's acts (Give life, a stake, a merge by hand, the formation) may be done now: always. The
+ * user first kept them to the placement and the night, then wrote on 2026-12-02, "Let the user keep using buildings and
+ * other options during battle too, and let the formation be set up during battle too." Kept as the one place to ask.
  */
-export const preparing = (town: TownState): boolean => !experiment('rounds') || !inBattle(town);
+export const preparing = (_town: TownState): boolean => true;
 /** Why an act of preparation may not be done now: only the battle forbids it. */
 export const notNowNote = (_town: TownState): string => battleNote;
 const roundTag = /^round:(\d+)$/;

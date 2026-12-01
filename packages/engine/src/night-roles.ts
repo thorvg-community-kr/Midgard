@@ -18,16 +18,15 @@ import { free } from './after-fight';
 import { swinging } from './swing';
 import { strikerOf } from './worker-strikes';
 import { distance, add, point, rotated, scale, sub, type Point } from './geometry';
-import { experiment } from './experiments';
 import { creaturesNear } from './nearby-units';
 import { ownHome, refuge } from './own-home';
 import { Activity, type Person } from './person';
-import { battleNow, firstPreparation, roundOutlook } from './raid-rounds';
+import { battleNow } from './raid-rounds';
 import { isSprout } from './sprouts';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { isFighterType, type UnitType } from './unit-types';
-import { dayPhase, inBattle } from './battle-state';
+import { dayPhase, inBattle, roundsOn } from './battle-state';
 import { Structure } from './building-catalog';
 import { arrange, formationCount, paintedKinds } from './formation-paint';
 
@@ -120,16 +119,31 @@ export function setKindPlaces(town: Town, kind: UnitType, places: ReadonlyMap<nu
 }
 /** True for a worker at the base with the rounds on that has no place: it never takes up a foe. */
 export const shunsFights = (town: TownState, p: Person): boolean =>
-  experiment('rounds') && isSprout(p) && !isFighterType(p) && !town.band.has(p.id) && !placedAt(town, p.id);
+  roundsOn(town) && isSprout(p) && !isFighterType(p) && !town.band.has(p.id) && !placedAt(town, p.id);
+/**
+ * Where a placed unit in the battle is still walking to (its place), or null once it stands there. On the way it takes
+ * up only a foe lying ahead (`ahead`): the user, 2026-12-02, "if enemies are on the way (in the direction they pass),
+ * they attack the enemies while forming up".
+ */
+export function wayTo(town: TownState, p: Person): Point | null {
+  const slot = roundsOn(town) && battleNow(town) ? slotOf(town, p.id) : undefined;
+  return slot && distance(p.position, slot.at) > nightRules.there ? slot.at : null;
+}
+/** True for a foe at `at` within 60 degrees of the way from `from` to `to`. */
+export function ahead(from: Point, to: Point, at: Point): boolean {
+  const wx = to.x - from.x, wy = to.y - from.y, fx = at.x - from.x, fy = at.y - from.y,
+    lw = Math.hypot(wx, wy), lf = Math.hypot(fx, fy);
+  return !lw || !lf || (wx * fx + wy * fy) / (lw * lf) >= 0.5;
+}
 /** True for a placed unit in the battle with the rounds on: it takes up any foe it recognises, worker or not. */
-export const guards = (town: TownState, p: Person): boolean => experiment('rounds') && !!placedAt(town, p.id) && battleNow(town);
+export const guards = (town: TownState, p: Person): boolean => roundsOn(town) && !!placedAt(town, p.id) && battleNow(town);
 /** Once a tick: slots whose unit fell are empty, an empty slot is filled out of the battle, a placed unit's fight is
  * kept near its place, and an advance goes on from point to point. */
 export function tidyPlaces(town: Town): void {
   if (paintedKinds(town).size) keepFormation(town);
   const f = formations.get(town);
   if (!f?.slots.length) return;
-  const battle = experiment('rounds') && battleNow(town);
+  const battle = roundsOn(town) && battleNow(town);
   for (const slot of f.slots) {
     const p = slot.unit >= 0 ? town.person(slot.unit) : undefined;
     if (!p || p.health <= 0) slot.unit = -1;
@@ -151,23 +165,19 @@ function keepFormation(town: Town): void {
  * day's and night's rules applies (the switch off, a worker with nothing near), else what `runMode` returns.
  */
 export function stepNightRole(town: Town, p: Person): boolean | null {
-  if (!experiment('rounds') || !isSprout(p)) return null;
+  if (!roundsOn(town) || !isSprout(p)) return null;
   const slot = slotOf(town, p.id), spot = slot?.at, battle = battleNow(town);
-  // The user, 2026-12-01: "And they do not go right to that place, the position that was designated." A unit the
-  // player places in the night goes to its place at once and stands there, rather than resting till dawn; the rest of
-  // the formation rests.
-  const sinceNight = town.time - (roundOutlook(town)?.since ?? 0);
-  if (slot && (battle || (slot.placed ?? -Infinity) >= sinceNight)) return holdPlace(town, p, slot);
+  // A placed unit goes to its place as the day begins and holds it through the battle (the user, 2026-12-02: "Moving
+  // into the formation: just in the morning when the battle starts"); at night it rests with everyone.
+  if (slot && battle) return holdPlace(town, p, slot);
   if (p.holding) {
     p.holding = false;
     if (p.activity === Activity.Holding) p.activity = Activity.Idle;
   }
-  // Workers work by day, through the battle and through a rest day, and rest together with everyone at night, also
-  // while the night's battle goes on (the user, 2026-12-01: "Just have the workers work only by day; at night they rest
-  // together."). At dawn the world stands and nobody works, so waiting there gains nothing. A worker struck runs.
-  // The one exception: in a new game's first night's preparation the workers work, so the first tent rises before day 1.
-  const phase = dayPhase(town), byDay = phase === 'round' || phase === 'rest' || firstPreparation(town);
-  if (!isFighterType(p) && !spot) return byDay ? flee(town, p) : rest(town, p, false);
+  // Workers work, and a worker struck runs. They once worked only by day; since 2026-12-02 they work at night too (the user: "And just let the units keep gathering resources during
+  // the night too, the workers working."): every hour of the cycle.
+  const phase = dayPhase(town);
+  if (!isFighterType(p) && !spot) return flee(town, p);
   // A fighting kind, and a placed unit, rests in the calm; while there is fighting it stands about its own home.
   return rest(town, p, (inBattle(town) || phase === 'rest') && !spot);
 }

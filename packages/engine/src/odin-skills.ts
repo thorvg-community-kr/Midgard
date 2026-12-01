@@ -329,7 +329,7 @@ function hurlFirstSpear(town: CombatTown, odin: Person, state: SkillState): void
     }
   }
   const level = Math.min(3, skillLevel(town, 'first'));
-  if (!level || !experiment('rounds')) return;
+  if (!level) return;
   const day = roundOutlook(town);
   if (!day || day.phase !== 'round' || state.firstDay === day.round) return;
   const r = skillRules.first, radius = r.radius[level - 1],

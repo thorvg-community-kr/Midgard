@@ -63,7 +63,7 @@ try {
     await play(1);
     await shot('01-first-night');
     assert.ok(await page.evaluate(() => goldfantasy.app.gameSession.game.arcOpen), 'Odin\'s buttons show by themselves in the first night');
-    assert.ok(await bounds('round-begin'), 'Begin the day stands while the placement waits');
+    assert.ok(await bounds('round-call'), 'The first night counts down to the dawn, with Call the dawn to skip it');
     // Formation: F on a desk, the drawer's button on a phone.
     if (touch) await press('odin/formation');
     else { await page.keyboard.press('KeyF'); await frames(3); }
@@ -98,7 +98,21 @@ try {
     await shot('03-warriors-painted');
     // Archers: choose their tile, a short stroke, overfull for eight.
     await press('formation/kind-archer');
-    await stroke([[-1, -1.6], [0.6, -1.6]]);
+    // A short stroke on free ground of the play area near Odin, clear of what the warriors hold and of his buttons.
+    const free = await page.evaluate(() => {
+      const g = goldfantasy.app.gameSession.game, t = g.town, o = t.folk[0], w = t.world.width(),
+        taken = new Set(F.paint.formationStrokes(t).flatMap((st) => st.points.map((q) => Math.floor(q.y) * w + Math.floor(q.x))));
+      for (let k = 0; k < 400; ++k) {
+        const dx = (k % 20) - 10, dy = Math.floor(k / 20) - 10;
+        const x = Math.floor(o.position.x + dx), y = Math.floor(o.position.y + dy), cells = [0, 1, 2].map((i) => y * w + x + i);
+        const at = F.geo.project(x + 1.5, y + 0.5), s = g.camera.toScreen(at, g.viewWidth, g.viewHeight);
+        if (cells.every((c) => F.paint.paintable(t, c) && !taken.has(c)) && !g.context.controlAt(s.x, s.y) && s.x > 40 && s.x < g.viewWidth - 40 && s.y > 180 && s.y < g.viewHeight * 0.5)
+          return [[x + 0.5 - o.position.x, y + 0.5 - o.position.y], [x + 2.5 - o.position.x, y + 0.5 - o.position.y]];
+      }
+      return null;
+    });
+    assert.ok(free, 'Free ground near Odin for the archers');
+    await stroke(free);
     await shot('04-archers-painted');
     const first = await placed();
     const painted = await page.evaluate(() => Object.fromEntries([...F.paint.paintedKinds(goldfantasy.app.gameSession.game.town)].map(([k, c]) => [k, c.length])));
@@ -122,8 +136,8 @@ try {
     assert.ok(after.some((q) => q.kind === 'warrior' && !before.some((b) => b.unit === q.unit)), 'The newcomer has a place');
     await shot('08-newcomer');
     await press('formation/done');
-    // The horn: the day begins and they hold their places.
-    assert.ok(await press('round-begin'), 'Begin the day by its button');
+    // The horn: the dawn called, the day begins and they hold their places.
+    assert.ok(await press('round-call'), 'Call the dawn by its pill');
     await play(0.5);
     await shot('09-day-begins');
     await play(4);

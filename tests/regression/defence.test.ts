@@ -1,6 +1,7 @@
 // The defence of the World Tree. The user, 2026-11-30: "The green part now is the starting area: let work happen only
 // in this zone.", "Remove the dungeons too. It is simply a game of holding off all the numbers that come", and "the
 // game ends when Odin dies."
+import { callRound } from '../../packages/engine/src/raid-rounds';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -233,7 +234,7 @@ describe('the end of a run', () => {
 });
 
 describe('an older save', () => {
-  it('loads into the defence: its places are gone, its people stand in the play area and the stream comes from beyond', () => {
+  it('loads into the defence: its places are gone, its people stand in the play area and the day\'s horde comes from beyond', () => {
     // Written when two dungeons stood damaged, one with its guardian and horde out.
     const text = gunzipSync(readFileSync(new URL('./fixtures/outdoor-siege-v25.goldfantasy.gz', import.meta.url))).toString(),
       town = loadSavedTown(text),
@@ -247,7 +248,10 @@ describe('an older save', () => {
     expect(ours.length).toBeGreaterThan(1);
     expect(ours.every((p) => inPlay(map, p.position))).toBe(true);
     expect(town.placed.every((b) => inPlay(map, b.center))).toBe(true);
-    // It plays on: the stream sets out at once, coming out in the land beyond.
+    // It plays on in days (the user, 2026-12-02: "Make the rounds way fixed, as the default."): it loads into the first
+    // night's preparation, and once the day is begun the horde sets out, coming out in the land beyond.
+    town.advance(0.1);
+    expect(callRound(town)).toBe(true);
     const before = new Set(town.beasts.map((m) => m.id));
     run(town, 6);
     const fresh = town.beasts.filter((m) => m.raider && !before.has(m.id));

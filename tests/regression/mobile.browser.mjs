@@ -46,6 +46,9 @@ try {
     });
     // This test pins the game's own rules: the experiments (`experiments.ts`) are off.
     await context.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ merge: false, randomBirth: false, mashing: false })));
+    // Odin's own controls are walked outside the days of battle: with the horde's stream off the days never begin, so the
+    // placement's free view does not take his keys (`band-assault.browser.mjs` plays the days).
+    await context.addInitScript(() => localStorage.setItem('midgard.invasion', JSON.stringify({ stream: false })));
     const page = await context.newPage();
     const row = { width, height, density, renderer, checks: [] };
     report.cases.push(row);
@@ -908,7 +911,7 @@ try {
         const app = shell.app, best = {};
         for (const part of ['General', 'Invasion', 'Odin']) {
           app.settingsTab = part;
-          for (let offset = 0; offset <= 600; offset += 13) {
+          for (let offset = 0; offset <= 1200; offset += 13) {
             app.settingsScroll.offset = offset;
             // These samples inspect logical control bounds across the scroll range.
             app.render(shell.host.width, shell.host.height, window.stamp += .1);

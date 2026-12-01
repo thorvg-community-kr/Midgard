@@ -1,7 +1,6 @@
-import { experiment } from './experiments';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
-import { guards, shunsFights } from './night-roles';
+import { ahead, guards, shunsFights, wayTo } from './night-roles';
 import { reachFor } from './home-leash';
 import { belongsToFaction, sameFaction } from './faction';
 import { runOver, sealProgress } from './gate-seals';
@@ -21,7 +20,7 @@ import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
-import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, invasionDials, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
+import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
@@ -44,7 +43,7 @@ import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight
 import { crowdedBy, standToFight } from './fighter-ring';
 import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
-import { isTreeBorn, sproutCombatRules, sproutStats } from './sprout-rules';
+import { sproutCombatRules, sproutStats } from './sprout-rules';
 import { pushAway } from './combat-shove';
 import { wallRules } from './wall-breach';
 export interface CombatTown extends TownState {
@@ -210,19 +209,11 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     return beast;
   });
   // Choose the group's destination before making any paths. Building-bound raiders share its approach.
-  if (forOdin || lastStand(town)) huntOdin(town, group);
+  if (forOdin) huntOdin(town, group);
   else aimGroup(town, group, entrance, town.raidCount);
   const routes = new Map<number, Point[]>();
   for (const beast of group) planRaiderApproach(town, beast, routes);
   return group;
-}
-/** With the settlement all but gone (`siegeRaids.lastStandBelow`) past the first minutes, the horde turns on Odin. */
-export function lastStand(town: CombatTown): boolean {
-  // With the rounds on (`raid-rounds.ts`) there is no last stand: placement decides the run and a day ends by itself.
-  if (town.combatField || !besieged(town) || gameMinutes(town) < invasionDials().hardenFrom || experiment('rounds')) return false;
-  let standing = 0;
-  for (const p of town.folk) if (isTreeBorn(p) && p.health > 0 && ++standing >= siegeRaids.lastStandBelow) return false;
-  return true;
 }
 /**
  * A raider of another kind than the land beyond's first bites so that it takes as much a second as the first kind
@@ -641,8 +632,11 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   // A worker at the base takes up only the monster that struck it, lately (`worker-strikes.ts`).
   // With the rounds on, a worker that has no place takes up none at all (`night-roles.ts`).
   const striker = shunsFights(this as unknown as TownState, p) ? -2 : baseWorker(this as unknown as TownState, p) && !guards(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
+  // A placed unit still on its way to its place takes up only what lies ahead of it (`wayTo`).
+  const way = isSprout(p) ? wayTo(this as unknown as TownState, p) : null;
   const threatens = (m: Monster, gap: number, engaged = false): boolean =>
     (striker === null || m.id === striker) &&
+    (!way || engaged || gap <= reachOf(p) + noticeRules.margin || ahead(p.position, way, m.position)) &&
     gap <= personNotice(p, m, engaged) && (m.raider || m.angry || gap < 2.5) && this.world.revealed(m.position) &&
     (!roam || roam(m.position) || gap <= reachOf(p) + noticeRules.margin || strikingAt(m) === p);
   const dungeon = targetedDungeon(p);

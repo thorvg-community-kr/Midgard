@@ -10,7 +10,6 @@ import { monsterSize } from '../../packages/engine/src/monster-size';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials } from '../../packages/engine/src/raid-progression';
 import { encodeTown } from '../../packages/engine/src/save-game';
-import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { TownState } from '../../packages/engine/src/town-state';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -20,16 +19,6 @@ const at = (town: Town, minutes: number) => {
 afterEach(() => resetInvasionDials());
 
 describe('later is harder', () => {
-  it('sends tougher raiders the longer the run has held', () => {
-    // Hardened a fifth a minute from minute five: minutes six and thirty bring the same kind (`wayLair`), so only the minutes held tell them apart.
-    const town = newOdinTown(5);
-    at(town, 6);
-    const early = sendRanks(town, beyond, [MonsterRank.Grunt])[0];
-    at(town, 30);
-    const late = sendRanks(town, beyond, [MonsterRank.Grunt])[0];
-    expect(+(late.vigor / early.vigor).toFixed(2)).toBe(79.5);
-    expect(+(late.strength / early.strength).toFixed(2)).toBe(79.5);
-  });
   it('sends an elite group for Odin at minute ten, whose champion gives him a level', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
     at(town, 9.9);

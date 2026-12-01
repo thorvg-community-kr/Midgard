@@ -1,5 +1,5 @@
 // The formation painted like a road, in the real app (the user, 2026-12-01: "Let's just make it possible to draw a
-// formation."): the first night with Odin's buttons shown and "Begin the day" pointed at; Formation opened from his
+// formation."): the first night with Odin's buttons shown and its count to the dawn; Formation opened from his
 // buttons (F on a desk, the drawer's button on a phone); a kind chosen and a stroke painted with the mouse or a finger;
 // the translucent coloured sheet; Clear and paint again; a sparse fill and an overfull one; the horn and the units
 // running to their places; a unit born at dawn joining while the others stay put.
@@ -61,7 +61,7 @@ try {
     });
     await play(1);
     await shot('01-first-night');
-    log.push(`${device}: buttons shown in the first night: ${await page.evaluate(() => goldfantasy.app.gameSession.game.arcOpen)}; Begin control ${JSON.stringify(await bounds('round-begin'))}`);
+    log.push(`${device}: buttons shown in the first night: ${await page.evaluate(() => goldfantasy.app.gameSession.game.arcOpen)}; Call the dawn ${JSON.stringify(await bounds('round-call'))}`);
     // Formation: F on a desk, the drawer's button on a phone.
     if (touch) await press('odin/formation');
     else { await page.keyboard.press('KeyF'); await frames(3); }
@@ -118,7 +118,7 @@ try {
     await shot('08-newcomer');
     await press('formation/done');
     // The horn: the day begins and they hold their places.
-    await press('round-begin');
+    await press('round-call');
     await play(0.5);
     await shot('09-day-begins');
     await play(4);

@@ -1,16 +1,17 @@
-// The campaign in three steps, an experiment behind the switch `steps` (`experiments.ts`; it needs the rounds and the
-// bosses, which it turns on with it). The user wrote on 2026-12-01, "I would like there to be 3 kinds of enemy. The
+// The campaign in three steps, on by default behind the switch `steps` (`experiments.ts`; it needs the bosses, which it
+// turns on with it; off, the days go on without end). The user wrote on 2026-12-01, "I would like there to be 3 kinds of enemy. The
 // bone-based ones, as now, are the first step. Bosses come at rounds 5 and 10. The next step is snowy-mountain based,
 // ice based / death based (skeletons or frost-giant kinds ...). The next step would be good as fire / Ragnarök based.",
 // "And when the last one is beaten [an ending plays] ... the end has a Ragnarök-based boss come out, and 'the age of
 // humans has begun'.", "And at the ice step make it snow. / Yes [ash and embers in the fire step]. And in step 1 rain
 // and lightning come now and then. / I like it hard."
 //
-// Then: "the rounds could be 5 rounds, each step short... Have bosses come out at 3 and 5; especially at 5 it would be
-// good to have a weakened version of the boss of 3 come out too." So fifteen days in three steps of five
-// (`raid-rounds.ts`): Ymir's thought, then the frost family of the mountains, then the fire family of Muspell; a step's
-// first boss on its third day, its second with a weakened echo of the first on its fifth (`bossesOfDay`); Surtr on day
-// 15, whose fall wins the run (`Saga.Won`) while the rest crumble in the ending. What a day's horde is made of is derived from the day reached (`round:<n>` of `town.told`) and
+// Then, on 2026-12-02: "And let's make the rounds 9. Round 1 → basic; round 2 → mid-boss; round 3 → boss; round 4 →
+// frost/skeletal basic; round 5 → mid-boss; round 6 → boss; ... like this, so that it matches 9, the special number in
+// Norse mythology." and "Just have the boss alone come out." So nine days in three steps of three (`raid-rounds.ts`):
+// Ymir's thought, then the frost family of the mountains, then the fire family of Muspell; a step's plain day, its
+// mid-boss's day, its boss's day, each boss alone (`bossesOfDay`); Surtr on day 9, whose fall wins the run (`Saga.Won`)
+// while the rest crumble in the ending. What a day's horde is made of is derived from the day reached (`round:<n>` of `town.told`) and
 // each raider's id and rank, a boss's from its number: nothing new is saved. Chill and burn on the struck are kept in
 // memory only, as the weather is.
 import { sweepRemains } from './odin-remains';
@@ -61,15 +62,14 @@ export interface FoeLook {
 }
 /** The campaign's own numbers; the difficulty of each step is a row of the Invasion settings (`stepHarden`). */
 export const stepRules = {
-  /** The user, 2026-12-01: "the rounds could be 5 rounds, each step short... Have bosses come out at 3 and 5". */
-  daysPerStep: 5,
+  /** Three days a step (the user, 2026-12-02: "let's make the rounds 9"). */
+  daysPerStep: 3,
   steps: 3,
   /** The day of the last boss: Surtr. */
-  lastDay: 15,
-  /** The days of a step that bring its bosses: its first on the one, its second with a weakened echo of the first on
-   * the other (`bossesOfDay`). */
-  firstBossDay: 3,
-  secondBossDay: 5,
+  lastDay: 9,
+  /** The days of a step that bring its bosses, each alone: its mid-boss on the one, its boss on the other (`bossesOfDay`). */
+  firstBossDay: 2,
+  secondBossDay: 3,
   /** Of the plain fighters and of the swarm, the share that are wolves; the rest stand upright. A stalker is a wolf, a
    * brute a giant, a spitter an archer. */
   wolves: { plain: 0.35, swarm: 0.6 },
@@ -96,7 +96,16 @@ export const familyRules = {
   [Family.Fire]: { health: 1.1, pace: 1.2, chill: 1, chillSeconds: 0, burn: 0.5, burnSeconds: 2 },
 };
 export const stepsOn = (): boolean => experiment('steps');
-/** The step a day belongs to: 0 for days 1 to 10, 1 for 11 to 20, 2 from 21. */
+/**
+ * Seconds each day's battle lasts, from "Begin the day" to dusk (the user, 2026-12-02: "Now each round's time can
+ * differ."): a step's first day shortest and its boss's day the longest, the first step short so the first battle comes
+ * and goes quickly, each step longer than the last. Days past nine (the days without end) grow by five seconds a day to
+ * three minutes. The Invasion row "Day length" multiplies it (`dayScale`).
+ */
+export const dayLengths: readonly number[] = [60, 80, 90, 90, 100, 110, 110, 120, 130];
+export const dayLength = (day: number): number =>
+  day <= dayLengths.length ? dayLengths[Math.max(1, day) - 1] : Math.min(180, dayLengths.at(-1)! + 5 * (day - dayLengths.length));
+/** The step a day belongs to: 0 for days 1 to 3, 1 for 4 to 6, 2 from 7. */
 export const stepOfDay = (day: number): number =>
   clamp(Math.floor((Math.max(1, day) - 1) / stepRules.daysPerStep), 0, stepRules.steps - 1);
 /** The family of the day reached, in a game of the campaign; the thought otherwise. */
@@ -225,20 +234,19 @@ export const stepBossWords = (n: number): readonly [string, string, string] | un
   stepsOn() ? (bossWords[n] ?? undefined) : undefined;
 /** The number of the last boss: Surtr, a step's second boss of the last step. */
 export const lastBoss = stepRules.steps * 2 - 1;
-/** A boss of a day: its number (`bossNumber`), and whether it is the weakened echo of an earlier one. */
+/** A boss of a day: its number (`bossNumber`). */
 export interface DayBoss {
   slot: number;
-  echo: boolean;
 }
-/** The bosses day `day` brings: in the campaign a step's first on its third day, its second and a weakened echo of the
- * first on its fifth; in plain rounds one every fifth day. */
+/** The boss day `day` brings: in the campaign a step's mid-boss on its second day and its boss on its third, each alone;
+ * in plain rounds one every fifth day. */
 export function bossesOfDay(day: number): DayBoss[] {
   if (day < 1) return [];
-  if (!stepsOn()) return day % 5 === 0 ? [{ slot: day / 5 - 1, echo: false }] : [];
+  if (!stepsOn()) return day % 5 === 0 ? [{ slot: day / 5 - 1 }] : [];
   const step = stepOfDay(day), k = ((day - 1) % stepRules.daysPerStep) + 1;
   if (day > stepRules.lastDay) return [];
-  if (k === stepRules.firstBossDay) return [{ slot: 2 * step, echo: false }];
-  if (k === stepRules.secondBossDay) return [{ slot: 2 * step + 1, echo: false }, { slot: 2 * step, echo: true }];
+  if (k === stepRules.firstBossDay) return [{ slot: 2 * step }];
+  if (k === stepRules.secondBossDay) return [{ slot: 2 * step + 1 }];
   return [];
 }
 export const isSurtr = (beast: Monster): boolean => stepsOn() && isBoss(beast) && bossNumber(beast) >= lastBoss;

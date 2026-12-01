@@ -112,18 +112,25 @@ describe('Odin left be: the only thing he does by himself is attacking', () => {
   it("gives way to the player's walk in the middle of a stroke the player gave him: he steps on the next tick and the stroke gives nothing", () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    odin.purse = 1000;
-    const { cell } = besideTree(town, odin);
+    town.stock().wood = 40;
+    // A tent staked at his side: Odin builds only when sent (he fells nothing any more).
+    let site = null;
+    for (let r = 2; r < 8 && !site; ++r)
+      for (let a = 0; a < 12 && !site; ++a) {
+        const { spot, check } = town.buildingSite(Structure.Tent, point(odin.position.x + Math.cos(a) * r, odin.position.y + Math.sin(a) * r), 0);
+        if (check.ok && town.place(Structure.Tent, spot.center, spot.angle)) site = town.placed.at(-1)!;
+      }
+    expect(site).not.toBeNull();
     noteOdinInput(town);
-    performAct(town, actOn(town, 'tree', cell)!);
+    performAct(town, actOn(town, 'building', site!.id)!);
     let stroke = activeWorkStroke(odin, town.time);
-    for (let i = 0; i < 600 && !(stroke && town.time < stroke.contact - 0.1); ++i) {
+    for (let i = 0; i < 1200 && !(stroke && town.time < stroke.contact - 0.1); ++i) {
       town.advance(1 / 60);
       stroke = activeWorkStroke(odin, town.time);
     }
     expect(stroke).not.toBeNull();
     const at = { ...odin.position },
-      wood = town.stock().wood;
+      progress = site!.progress;
     steerOdin(town, point(-1, 0));
     town.advance(1 / 60);
     expect(distance(odin.position, at)).toBeGreaterThan(0.001);
@@ -131,6 +138,6 @@ describe('Odin left be: the only thing he does by himself is attacking', () => {
       steerOdin(town, point(-1, 0));
       town.advance(1 / 60);
     }
-    expect(town.stock().wood).toBe(wood);
+    expect(site!.progress).toBe(progress);
   });
 });

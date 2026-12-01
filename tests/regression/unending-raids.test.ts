@@ -5,15 +5,12 @@ import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { Building } from '../../packages/engine/src/town-models';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Calling, Monster, Race, Role } from '../../packages/engine/src/person';
-import { gateOrder, kindOfSpell, streamMuster, wayLair } from '../../packages/engine/src/gate-progression';
-import { lairBreed } from '../../packages/engine/src/town-monsters';
+import { gateOrder, kindOfSpell, wayLair } from '../../packages/engine/src/gate-progression';
 import { thoughtName } from '../../packages/engine/src/thought-names';
-import { encodeTown } from '../../packages/engine/src/save-game';
-import { loadSavedTown } from '../../apps/web/src/native/game-application';
-import { inPlay, inWidestView, playArea } from '../../packages/engine/src/play-area';
+import { playArea } from '../../packages/engine/src/play-area';
 import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
-import { add, distance, point, project, type Point } from '../../packages/engine/src/geometry';
-import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
+import { add, distance, point } from '../../packages/engine/src/geometry';
+import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { rankMonster } from '../../packages/engine/src/monster-ranks';
 import { flowRank, flowRate, flowSwell, groupGap, groupRanks, groupSize, resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { sendGroupNow } from '../../packages/engine/src/town-encounters';
@@ -73,74 +70,6 @@ describe('raids that never stop', () => {
     expect(swells.every((v, i) => v >= 0.5 && v <= 1.5 && (i === 0 || Math.abs(v - swells[i - 1]) < 0.05))).toBe(true);
     expect(swells).toEqual([...Array(2000).keys()].map((hundredth) => flowSwell(5, 0, hundredth / 100)));
   });
-  // The user, 2026-12-01: "on the left side, trees; on the right side, the one place the enemies swarm in from. Limit
-  // the place the enemies come from to one place."
-  it('comes out of the land beyond out of sight, every group by the one way in on the screen\'s right, and walks in by it', () => {
-    const { town } = besiegedTown(4),
-      area = playArea(town.world),
-      odin = odinOf(town)!;
-    town.editHour(9);
-    // Seed 5: the strand laid out to the screen's right (`shore-shaping.ts`), the generated ways closed. Its mouth lies
-    // out of the widest views from the play area (`playAreaRules.sight`).
-    expect(area.entries.map((entry) => [entry.gate, entry.width, entry.mouth])).toEqual([[point(113.5, 42.5), 3, point(120.5, 35.5)]]);
-    expect(area.way).toBe(0);
-    const cameOut = new Map<number, number>(),
-      cameIn = new Map<number, number>(),
-      outside = new Map<number, { x: number; y: number }>(),
-      onLeg = (from: Point, to: Point, at: Point): number => {
-        const dx = to.x - from.x, dy = to.y - from.y,
-          t = Math.max(0, Math.min(1, ((at.x - from.x) * dx + (at.y - from.y) * dy) / (dx * dx + dy * dy || 1)));
-        return distance(at, point(from.x + dx * t, from.y + dy * t));
-      },
-      // The walk from each way's mouth to its gate over the open land: where its groups come out along.
-      walks = area.entries.map((entry) => {
-        town.afield = true;
-        const path = town.grid.path(entry.mouth, entry.gate, true);
-        town.afield = false;
-        return [entry.mouth, ...path];
-      }),
-      onWay = (k: number, at: Point): number => Math.min(...walks[k].slice(1).map((to, i) => onLeg(walks[k][i], to, at)));
-    for (let i = 0; i < 5 * 120; ++i) {
-      town.advance(0.2);
-      for (const m of raiders(town)) {
-        if (!cameOut.has(m.id)) {
-          // Where a raider came out: on the way in, between its mouth and its gate, in the land beyond, climbing out,
-          // and out of every widest view round where Odin stands (`nearerMouth`).
-          cameOut.set(m.id, area.entries.findIndex((_, k) => onWay(k, m.home) < 3));
-          expect(inPlay(town.world, m.home)).toBe(false);
-          expect(inWidestView(project(odin.position.x, odin.position.y), project(m.home.x, m.home.y))).toBe(false);
-          expect(m.bornAt).toBeGreaterThan(0);
-        }
-        if (!inPlay(town.world, m.position)) outside.set(m.id, { ...m.position });
-        else if (!cameIn.has(m.id) && outside.has(m.id)) {
-          const last = outside.get(m.id)!,
-            gaps = area.entries.map((entry) => distance(entry.gate, last));
-          cameIn.set(m.id, gaps.indexOf(Math.min(...gaps)));
-        }
-      }
-    }
-    expect(cameOut.size).toBeGreaterThan(100);
-    expect(new Set(cameOut.values())).toEqual(new Set([0]));
-    expect(cameIn.size).toBeGreaterThan(20);
-    expect(new Set(cameIn.values())).toEqual(new Set([0]));
-    // Every group of twenty minutes would come out there too, whatever the minute.
-    const start = town.time;
-    for (let group = 0; group < 400; ++group) {
-      town.time = start + group * 3;
-      expect(onWay(0, streamMuster(town, 0, group).at)).toBeLessThan(1);
-    }
-    town.time = start;
-    // A raider of another kind takes as much a second from whom it bites as a hound does, at its own pace and rhythm.
-    const bite = (m: Monster) => (lairBreed(town.world, m).bite * m.strength) / lairBreed(town.world, m).pause;
-    const plain = town.monsters().filter((m) => m.raider && m.rank === MonsterRank.Grunt);
-    expect(new Set(plain.map((m) => thoughtName(town.world.dungeons(), m))).size).toBe(2);
-    expect(new Set(plain.map((m) => bite(m).toFixed(6))).size).toBe(1);
-    // A save keeps them as they are, nothing new written.
-    const loaded = loadSavedTown(encodeTown(town));
-    expect(loaded.monsters().filter((m) => m.raider).map((m) => [m.lair, m.strength])).toEqual(
-      town.monsters().filter((m) => m.raider).map((m) => [m.lair, m.strength]),
-    );
-  });
   it('brings every kind the ways in brought, a kind a minute in turn, never the same twice running', () => {
     // Seed 5's one way brings every kind of place the land holds, the nearest to its mouth first.
     const town = newOdinTown(5), start = town.time, area = playArea(town.world),
@@ -157,37 +86,6 @@ describe('raids that never stop', () => {
       expect(kinds.every((k, i) => i === 0 || k !== kinds[i - 1])).toBe(true);
       for (let round = 0; round + count <= 60; round += count) expect(new Set(kinds.slice(round, round + count)).size).toBe(count);
     }
-  });
-  it('begins with the first tree child, before any camp, and is never quiet for long; it says nothing of it', () => {
-    const town = newOdinTown(5),
-      odin = odinOf(town)!;
-    town.notices.length = 0;
-    run(town, 60);
-    // Odin alone: nothing has come yet.
-    expect([town.raidCount, raiders(town).length]).toEqual([0, 0]);
-    child(town, add(odin.position, point(1, 0)));
-    run(town, 20);
-    // The land beyond keeps still for a short grace, then the first set out.
-    expect(town.raidCount).toBeGreaterThanOrEqual(1);
-    expect(raiders(town).length).toBeGreaterThanOrEqual(1);
-    // Every group struck down at once: the next one sets out a few seconds later, not a gap later.
-    let groups = 0;
-    for (let i = 0; i < 100 && groups < 10; ++i) {
-      const out = raiders(town);
-      groups += out.length ? 1 : 0;
-      for (const m of out) m.health = 0;
-      town.advance(0.2);
-    }
-    expect(groups).toBeGreaterThanOrEqual(10);
-    // Nothing announces an invasion.
-    expect(town.notices.filter((text) => /raid|wave|pack|tonight|gather|sets out|beaten/i.test(text))).toEqual([]);
-  });
-  it('begins by itself two minutes in, tree child or none', () => {
-    const town = newOdinTown(5);
-    run(town, 115);
-    expect(town.raidCount).toBe(0);
-    run(town, 15);
-    expect(town.raidCount).toBeGreaterThanOrEqual(1);
   });
   it('lets a spitter fight from range and keep its distance', () => {
     const { town, camp, nearest } = besiegedTown(),
