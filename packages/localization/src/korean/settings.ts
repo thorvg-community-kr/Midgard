@@ -63,7 +63,7 @@ export const settingsPhrases: Phrases = {
   'Day lasts': '낮의 길이',
   '{0} s of the stream': '침공 {0}초 분량',
   'Growth each day': '하루마다 성장',
-  'Fifteen days in three steps': '세 단계의 열닷새',
+  'Fifteen-day campaign': '15일 캠페인',
   'Each step harder by': '단계마다 더 어렵게',
   '+{0}% each step': '단계마다 +{0}%',
   'Days harden by': '낮의 강해지는 정도',

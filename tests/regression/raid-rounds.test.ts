@@ -154,6 +154,8 @@ describe('the day in rounds', () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, bosses: true });
     const town = newOdinTown(5);
     town.told.push('round:4');
+    // A tree child stands with Odin: alone in the battle, the run would end (`stepAlone`).
+    makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'worker');
     stepRounds(town, beyond);
     beginDay(town);
     run(town, 40);
@@ -232,6 +234,8 @@ describe('the day in rounds', () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, bosses: true });
     const town = newOdinTown(5);
     town.told.push('round:4');
+    // A tree child stands with Odin: alone in the battle, the run would end (`stepAlone`).
+    makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'worker');
     stepRounds(town, beyond);
     beginDay(town);
     run(town, 60);

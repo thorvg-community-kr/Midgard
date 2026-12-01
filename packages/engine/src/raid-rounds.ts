@@ -32,7 +32,8 @@ import { TownState } from './town-state';
 import { poseFirstNight, tellSky } from './round-sky';
 import { roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
 import { gainExperience } from './level-up';
-import { sagaWon } from './gate-seals';
+import { sagaAlone, sagaWon } from './gate-seals';
+import { isTreeBorn } from './sprout-rules';
 
 export { roundReached };
 export const roundRules = {
@@ -90,6 +91,8 @@ interface RoundState {
   bossFell: number;
   /** In a rest day, when it ends. */
   restUntil: number;
+  /** Whether a living tree child has stood in this day's battle (`stepAlone`). */
+  hadChildren: boolean;
   /** After dusk: the chronicle's count of the felled when it last rose, and when. */
   felled: number;
   felledAt: number;
@@ -111,7 +114,7 @@ function stateOf(town: TownState): RoundState {
     // (no day yet) begins in a short night by starlight (the user: "it would be better just to start from night").
     const fighting = raidersLeft(town) > 0, fresh = !fighting && roundReached(town) === 0;
     state = { round: roundReached(town), phase: fighting ? 'dusk' : fresh ? 'night' : 'dawn', since: town.time,
-      until: town.time + (fighting ? nightLength() : fresh ? roundRules.firstNight : 0), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9 };
+      until: town.time + (fighting ? nightLength() : fresh ? roundRules.firstNight : 0), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9, hadChildren: livingChildren(town) > 0 };
     states.set(town, state);
     // Experience an older save banked through a day is paid at once.
     payBanked(town);
@@ -157,6 +160,8 @@ export function stepRounds(town: CombatTown, gate: number): void {
     return;
   }
   setPhase(town, state.phase);
+  stepAlone(town, state);
+  if (town.told.includes(sagaAlone)) return;
   const dayLength = Math.max(10, invasionDials().roundDay),
     progress = state.phase === 'round' ? (town.time - state.since) / dayLength : 0;
   // The sky: a battle and a rest day run through the day; after dusk the night runs on to its end whether the field is
@@ -327,7 +332,32 @@ export function beginDay(town: TownState): boolean {
   state.sent = state.groups = 0;
   state.bossSent = 0;
   state.mainBoss = state.bossFell = state.duskAt = -1;
+  state.hadChildren = livingChildren(town) > 0;
   return true;
+}
+/** Tree children standing, of every kind. */
+function livingChildren(town: TownState): number {
+  let n = 0;
+  for (const p of town.folk) if (isTreeBorn(p) && p.health > 0 && p.downedAt < 0) ++n;
+  return n;
+}
+/**
+ * The second way to lose (the user, 2026-12-01: "Then let's say it is the end when Odin is left alone during the
+ * battle. 'The failure of human prosperity'"): in a day's battle and its dusk, the night's fight and a boss's overtime
+ * included (`inBattle`), once no tree child of any kind stands, Odin is alone and the run is over (one `saga-alone`
+ * entry of `town.told`, so a save made then loads over). Never at dawn, in the night's rest or on a rest day. A day
+ * begun with no tree child ends so at once, but the first: its dawn is Odin's first, and a first day begun before any
+ * tree was given life ends only once one has stood in it and fallen.
+ */
+function stepAlone(town: TownState, state: RoundState): void {
+  if (state.phase !== 'round' && state.phase !== 'dusk') return;
+  const odin = odinOf(town);
+  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.told.includes(sagaAlone)) return;
+  if (livingChildren(town) > 0) {
+    state.hadChildren = true;
+    return;
+  }
+  if (state.hadChildren || state.round > 1) town.told.push(sagaAlone);
 }
 /** The night skipped: the dawn comes now. False when it is not night. */
 export function callRound(town: TownState): boolean {

@@ -265,7 +265,7 @@ function playSeed(seed: number) {
     if (cur && cur.took < 0) cur.odinLow = Math.min(cur.odinLow, odin.health);
     const saga = sagaState(town);
     if (saga !== Saga.Playing) {
-      end = saga === Saga.Won ? `won at ${mmss(now)}` : `Odin fell at ${mmss(now)}`;
+      end = saga === Saga.Won ? `won at ${mmss(now)}` : saga === Saga.Alone ? `Odin left alone at ${mmss(now)}` : `Odin fell at ${mmss(now)}`;
       if (cur && cur.took < 0) [cur.took, cur.lost] = [now - cur.at, killed - lost0];
       break;
     }

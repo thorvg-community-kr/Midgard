@@ -119,9 +119,11 @@ export function dailyOutput(this: EconomyTown, item: Building): Resources {
 export function advance(this: EconomyTown, seconds: number, playSeconds = seconds): boolean {
   const step = 0.1;
   let newDayBegan = false;
-  // The run is over once Odin has fallen: the world and its clock stand, so the time he held is the clock's. A won
-  // campaign's world goes on under its ending (`epilogue.ts`), which keeps the time held from Surtr's fall.
-  if (sagaState(this) === Saga.Fallen) return false;
+  // The run is over once Odin has fallen or stands alone in a battle: the world and its clock stand, so the time he
+  // held is the clock's. A won campaign's world goes on under its ending (`epilogue.ts`), which keeps the time held
+  // from Surtr's fall.
+  const saga = sagaState(this);
+  if (saga === Saga.Fallen || saga === Saga.Alone) return false;
   for (let left = seconds; left > 1e-9; left -= step) {
     const dt = Math.min(step, left);
     const playDt = playSeconds === seconds ? dt : dt * (playSeconds / seconds);

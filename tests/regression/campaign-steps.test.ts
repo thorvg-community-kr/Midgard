@@ -29,6 +29,8 @@ const makeRaiders = (town: Town) => sendRanks(town, beyond, [MonsterRank.Grunt, 
 function dawnOf(day: number): Town {
   const town = newOdinTown(5);
   town.told.push(`round:${day - 1}`);
+  // A tree child stands with Odin: alone in the battle, the run would end (`stepAlone`).
+  makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'worker');
   stepRounds(town, beyond);
   beginDay(town);
   for (let t = 0; t < 60; t += 2) {

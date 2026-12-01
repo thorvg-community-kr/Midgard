@@ -6,6 +6,8 @@ export const defencePhrases: Phrases = {
   'Held {0}': '버틴 시간 {0}',
   '{0} felled': '쓰러뜨린 적 {0}',
   'Odin has fallen': '오딘이 쓰러졌습니다',
+  'Odin stands alone': '오딘이 홀로 남았습니다',
+  'The age of humans did not come': '인간 번영의 실패',
   'Begin again': '다시 시작',
   'Beyond the living shore': '살아 있는 해안 밖',
   'Hold the shore': '해안을 지키세요',

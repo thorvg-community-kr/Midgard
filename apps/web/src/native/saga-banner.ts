@@ -20,7 +20,8 @@ const easeOut = (v: number) => 1 - (1 - Math.min(1, Math.max(0, v))) ** 3;
  * stands under the top bar, clear of the middle of the screen where the view keeps Odin, so he is seen where he fell.
  */
 export function sagaBanner(this: GameHudApp, width: number, height: number): void {
-  if (sagaState(this.town) !== Saga.Fallen) {
+  const saga = sagaState(this.town);
+  if (saga !== Saga.Fallen && saga !== Saga.Alone) {
     this.fallenAt = -1;
     return;
   }
@@ -33,9 +34,16 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
   }
   const since = t.reducedMotion ? 1e9 : now - this.fallenAt,
     lines = runLines(heldSeconds(this.town), felled(this.town), shownRounds(this.town)?.round ?? 0, this.runBeaten);
-  runEndSheet(c, width, height, this.touchMode, since, 'Odin has fallen', t.danger, lines, () => { this.runRequest = 'again'; }, () => { this.runRequest = 'title'; });
+  // Odin left alone in a battle (the user, 2026-12-01: "'The failure of human prosperity'"): the counterpart of the
+  // win's "The age of humans has begun". He is seen standing alone among the horde before the sheet rises.
+  const alone = saga === Saga.Alone;
+  if (alone) lines.unshift([aloneLine, 'note']);
+  runEndSheet(c, width, height, this.touchMode, since, alone ? aloneHeading : 'Odin has fallen', t.danger, lines, () => { this.runRequest = 'again'; }, () => { this.runRequest = 'title'; });
 }
 
+/** The heading and the line under it when Odin stands alone in a battle. */
+export const aloneHeading = 'Odin stands alone';
+export const aloneLine = 'The age of humans did not come';
 /**
  * The lines of a sheet that ends a run: the time held (with the rounds on, the day reached is the headline), the
  * enemies felled, and "New best" in gilt when this run beat the best kept in this browser, else that best.
@@ -75,7 +83,9 @@ export function runEndSheet(
     dim = easeOut((since - fallRules.wait) / fallRules.dim),
     rise = easeOut((since - fallRules.wait - fallRules.dim * 0.5) / fallRules.rise),
     w = Math.min(420, f32(width - 32)),
-    h = (touch ? 196 : 184) + 24,
+    // A fourth line (the alone end's words under the heading) makes the sheet a row taller.
+    extra = lines.length > 3 ? 24 : 0,
+    h = (touch ? 196 : 184) + 24 + extra,
     top = topBarLayout(width, touch).clock,
     // `beside` stands it at the right of a short wide screen, clear of what the picture shows at its left.
     y = (beside ? Math.max(8, (height - h) / 2) : top.y + top.h + (touch ? 20 : 28)) + Math.round((1 - rise) * fallRules.lift),
@@ -88,8 +98,8 @@ export function runEndSheet(
   c.layer(screen, () => {
     board(c, bounds, { trim, trimWidth: 2 });
     c.text(new Rect(bounds.x, f32(bounds.y + 18), w, 28), heading, t.text, 22, true, Align.Center);
-    const rows = [58, 84, 108];
-    lines.slice(0, 3).forEach(([text, kind], i) => {
+    const rows = extra ? [52, 80, 106, 130] : [58, 84, 108];
+    lines.slice(0, rows.length).forEach(([text, kind], i) => {
       const row = new Rect(bounds.x, f32(bounds.y + rows[i]), w, kind === 'held' ? 22 : 18);
       if (kind === 'held') c.text(row, text, t.text, 17, true, Align.Center);
       else if (kind === 'best') c.text(row, text, t.accent, 15, true, Align.Center);
