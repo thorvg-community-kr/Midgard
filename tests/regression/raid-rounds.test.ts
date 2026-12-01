@@ -178,12 +178,12 @@ describe('the day in rounds', () => {
     expect(raiders(town).length).toBe(0);
     expect(roundOutlook(town)?.phase).toBe('night');
   });
-  it('hardens the raiders by the day reached, not by the minutes', () => {
+  it('hardens the raiders by the day reached, not by the minutes: a quarter a day from day 5', () => {
     const town = newOdinTown(5);
     town.told.push('round:15');
-    expect(+hardnessNow(town).toFixed(3)).toBe(1.791);
+    expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
     town.time += 3600;
-    expect(+hardnessNow(town).toFixed(3)).toBe(1.791);
+    expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
     expect(invasionDials().roundDay).toBe(100);
   });
   it('places a selection in ranks facing the way in: blades in front, bows behind, workers last, each a slot of its kind', () => {

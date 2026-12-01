@@ -207,8 +207,8 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   roundBreather: 75,
   roundDay: 100,
   roundGrowth: 0.05,
-  roundHarden: 0.06,
-  stepHarden: 0.75,
+  roundHarden: 0.25,
+  stepHarden: 1,
 });
 let dials: Readonly<InvasionDials> = invasionDefaults;
 export const invasionDials = (): Readonly<InvasionDials> => dials;

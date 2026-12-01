@@ -79,7 +79,12 @@ export const stepRules = {
   snowLies: 50,
   /** A boss of the frost or the fire stands this much longer than the slot's own health, before its step's hardening;
    * without it Surtr fell in sixteen seconds to a settlement that had held twenty days. */
-  bossHealth: 3,
+  bossHealth: 12,
+  /** Every boss of the campaign, the first step's too, stands this much longer than the stream's boss of its slot: a
+   * line that merged and stood together felled the fragment of Ymir in twelve to seventeen seconds, before its first
+   * slam, and Surtr in under twenty (the user, 2026-12-01: "I like it hard."). `bossHealth` is on top for the frost and
+   * the fire. */
+  bossFirst: 4,
 };
 /** What sets each family apart, on top of the days that grow harder: the frost is slow and tough and its blows chill
  * (the struck walks at `chill` of its pace for `chillSeconds`); the fire is quick and its blows burn (the struck loses
@@ -131,11 +136,17 @@ export const shootsArrows = (town: TownState, beast: Monster): boolean =>
 export function dressForStep(town: TownState, beast: Monster): void {
   const family = familyOf(town, beast);
   if (family === Family.Thought) return;
-  const hard = familyRules[family].health * (1 + invasionDials().stepHarden) ** family,
+  const hard = stepToughness(town, beast),
     bite = (1 + invasionDials().stepHarden) ** family;
   beast.health = f(beast.health * hard);
   beast.vigor = f(beast.vigor * hard);
   beast.strength = f(beast.strength * bite);
+}
+/** How much tougher a raider of the campaign is for its family and its step (`dressForStep`); what it teaches when
+ * felled is taken from its health without it, as without the days' hardening (`hardnessNow`). */
+export function stepToughness(town: TownState, beast: Monster): number {
+  const family = familyOf(town, beast);
+  return family === Family.Thought ? 1 : familyRules[family].health * (1 + invasionDials().stepHarden) ** family;
 }
 /** The share of its pace a raider walks at: its family's, a wolf's quicker. */
 export function familyPace(town: TownState, beast: Monster): number {
@@ -203,7 +214,8 @@ const bossWords: readonly (readonly [string, string, string] | null)[] = [
 ];
 /** The share of its slot's health a boss of the campaign has: the frost's and the fire's are tougher. */
 export function stepBossHealth(slot: number): number {
-  if (!stepsOn() || slot < 2) return 1;
+  if (!stepsOn()) return 1;
+  if (slot < 2) return stepRules.bossFirst;
   const family = Math.min(stepRules.steps - 1, Math.floor(slot / 2)) as Family;
   return stepRules.bossHealth * familyRules[family].health * (1 + invasionDials().stepHarden) ** family;
 }

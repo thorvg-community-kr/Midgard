@@ -10,6 +10,7 @@ import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { castOdinSkills } from './odin-skills';
 import { castKindSkills, landKindSkill } from './kind-skills';
 import type { CombatTown } from './town-monsters';
+import { stepOutOfMark } from './danger-marks';
 import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
 import { playerWalks } from './odin-band-state';
 import { aimAt, areaBlows, areaRules, blowArea, nearestCatchable } from './blow-area';
@@ -229,6 +230,11 @@ export function tick(this: TickTown, dt: number): void {
       continue;
     }
     if (tryHealing(this, p)) continue;
+    // A tree child under a filling danger mark steps out of it first (`danger-marks.ts`).
+    if (sprout && stepOutOfMark(this as Town, p)) {
+      if (p.moving()) this.walk(p, dt);
+      continue;
+    }
     // Out past the green round its home, a tree child at the base breaks off and comes back (`home-leash.ts`).
     if (sprout && stepHomeLeash(this as Town, p)) {
       if (p.moving()) this.walk(p, dt);

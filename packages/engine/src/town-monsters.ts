@@ -29,7 +29,7 @@ import { Boon, boon, boonRules } from './gate-boons';
 import { inArea } from './realm-layout';
 import { FirstSlam } from './first-slam';
 import { bossBoon, bossFalls, isBoss } from './boss-raids';
-import { bossFelled, dressForStep, strikeWithFamily } from './campaign-steps';
+import { bossFelled, dressForStep, stepToughness, strikeWithFamily } from './campaign-steps';
 import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
@@ -351,9 +351,9 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (foe.rank === MonsterRank.Brute || foe.giant()) remains.hides = 1;
   if (this.realmGate >= 0 && inArea(this.realmArea, foe.home)) this.realmLoot.add(remains);
   else if (!remains.empty()) this.store(remains, this.settlementOf(by));
-  // A raider hardened by the minutes held (`hardness`) teaches no more than it did unhardened, so the levels keep
-  // their pace while the horde grows tougher.
-  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardnessNow(this)) * 1.33)) :
+  // A raider hardened by the minutes held (`hardness`), or by the campaign's step and family (`stepToughness`),
+  // teaches no more than it did unhardened, so the levels keep their pace while the horde grows tougher.
+  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardnessNow(this) * stepToughness(this, foe)) * 1.33)) :
     lround(f(lairBreed(this.world, foe).health * weight));
   // Nightly raids keep training the army between dungeon tiers. Opening scouts always teach the base amount.
   const lesson = foe.raider && foe.level > 1 ? foe.level + sealProgress(this).sealed * dungeonLevelsPerTier : foe.level;

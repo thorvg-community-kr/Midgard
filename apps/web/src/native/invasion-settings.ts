@@ -59,7 +59,7 @@ export const invasionSteps = {
   roundDay: [60, 75, 90, 100, 120, 150, 180],
   roundGrowth: [0, 0.02, 0.05, 0.1, 0.15, 0.2],
   stepHarden: [0, 0.1, 0.25, 0.5, 0.75, 1],
-  roundHarden: [0, 0.03, 0.05, 0.06, 0.08, 0.1, 0.15],
+  roundHarden: [0, 0.03, 0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3],
 } as const;
 /** The step `by` places from `value` in `steps` (ascending, `undefined` first); a value off the steps moves to its neighbour. */
 export function stepped<T extends number | undefined>(steps: readonly T[], value: T, by: number): T {
