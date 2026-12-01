@@ -64,7 +64,7 @@ export const odinRules = {
   /** Share of the way the camera closes on Odin each frame. */
   follow: 0.18,
   /** The joystick: a thumb moved this far from where it was set down walks Odin; pushed this far he walks at full pace. */
-  stickDead: 10,
+  stickDead: 16,
   stickReach: 56,
   /** On touch a finger shorter than this on the world is a tap (a press while mashing). */
   tap: 0.5,
@@ -691,7 +691,9 @@ function paperTag(app: GameCommandApp, x: number, y: number, text: string, size 
 function stickMark(app: GameCommandApp): void {
   const input = inputOf(app.town),
     stick = input.stick;
-  if (!stick || (!stick.engaged && (stick.tree || input.life?.by === 'finger'))) return;
+  // Only a thumb pushed past the dead zone shows the joystick: a tap shows nothing (the user, 2026-12-02: "show the
+  // joystick only past a threshold; it is uncomfortable that it appears when I tap").
+  if (!stick || !stick.engaged) return;
   const c = app.context,
     t = app.theme,
     reach = odinRules.stickReach,
