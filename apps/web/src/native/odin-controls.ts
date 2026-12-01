@@ -693,7 +693,7 @@ function stickMark(app: GameCommandApp): void {
     stick = input.stick;
   // Only a thumb pushed past the dead zone shows the joystick: a tap shows nothing (the user, 2026-12-02: "show the
   // joystick only past a threshold; it is uncomfortable that it appears when I tap").
-  if (!stick || !stick.engaged) return;
+  if (!stick || !stick.engaged || app.tool !== Tool.Select || formationOpen(app.town)) return;
   const c = app.context,
     t = app.theme,
     reach = odinRules.stickReach,
