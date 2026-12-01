@@ -18,6 +18,8 @@ import { fractalNoise } from './world-map';
 
 const S = Math.SQRT1_2;
 export const browRules = {
+  /** The share of the tiles that grew trees left open (the user, 2026-12-02: "reduce the trees by about 30%"). */
+  thin: 0.3,
   /** The main ridge's crest: how high up the screen it runs over the start, and how it leans across. */
   top: -22,
   lean: -0.1,

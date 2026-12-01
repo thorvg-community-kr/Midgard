@@ -295,7 +295,7 @@ function valkyrie(s: WorldRendererState, town: Town, cast: SkillCast): void {
 /** The camp's rune stones: one for each rune Odin has taken, in a row beside his first campfire or home. */
 let stonesDrawn = -1;
 function runeStones(s: WorldRendererState, town: Town, now: number): void {
-  if (now - stonesDrawn < 1 && now >= stonesDrawn) return;
+  if (now - stonesDrawn < 2 && now >= stonesDrawn) return;
   stonesDrawn = now;
   const taken = runesTaken(town);
   if (!taken.length) return;

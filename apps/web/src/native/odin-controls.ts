@@ -780,8 +780,8 @@ function whyLine(app: GameCommandApp, act: OdinAct | null, at: Point, side: 1 | 
 /**
  * Odin's menu at the foot of the screen (`odin-drawer.ts`): his stats, the kinds, Build, Inventory, Act and Formation.
  * On touch a drawer with its handle; a sheet at the foot stands in its place, handle and all, and closing it brings the
- * drawer back as it was. With a mouse the same board, always open while shown, with its keys on chips and a little
- * quieter while the pointer is away from it.
+ * drawer back as it was. With a mouse the same board, always open while shown, with its keys on chips. Always drawn
+ * whole: nothing of it is see-through (the user, 2026-12-02: "I don't like transparent UI.").
  */
 function odinMenu(app: GameCommandApp, w: number): void {
   const town = app.town,
@@ -814,9 +814,6 @@ function odinMenu(app: GameCommandApp, w: number): void {
     siteNeedsTags(app);
     return;
   }
-  const input = inputOf(town),
-    near = touch || layout.panel.inset(-drawerRules.near).contains(app.mouse.x, app.mouse.y) || input.life?.by === 'button',
-    strength = touch ? 1 : c.animate('odin/menu', near ? 1 : drawerRules.quiet, 0.2);
   c.layer(new Rect(0, 0, w, app.viewHeight), () => {
     // Its board is the interface: a finger on it never starts the joystick, a click on it never walks Odin.
     if (open > 0) c.control('odin/drawer', layout.panel, undefined, true, false);
@@ -832,7 +829,7 @@ function odinMenu(app: GameCommandApp, w: number): void {
       if (touch) actPill(app, layout.act, act, () => actInReach(town), look);
     } else letGoLife(app, 'button');
     if (touch) drawerGrip(app, layout);
-  }, Math.round(255 * strength));
+  });
   // A site's needs give way to the menu: laid after it, a tag over it is left out.
   siteNeedsTags(app);
 }

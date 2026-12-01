@@ -83,6 +83,6 @@ it('with a mouse a window never moved first opens at the foot of the screen in t
     renderer: null,
     toScreen: (at: { x: number; y: number }) => at,
   } as never;
-  // The menu at the foot stands 8 from the bottom and 124 tall; the window 12 over it.
-  expect(panelAtFoot(view, 480, 148)).toEqual(new Rect(480, 608, 480, 148));
+  // The menu at the foot stands 8 from the bottom and 142 tall; the window 12 over it.
+  expect(panelAtFoot(view, 480, 148)).toEqual(new Rect(480, 590, 480, 148));
 });

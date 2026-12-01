@@ -71,15 +71,22 @@ export const roundRules = {
   /** Odin's levels a day at most, its bosses' and the founding buildings' among them (the user, 2026-12-02: "about 3
    * level-ups per round"); the first night counts as day 1's. */
   levelsPerDay: 3,
+  /** The first days give one level more (the user, 2026-12-02: "about 30 by round 9", then "the first, 4 levels"), so day 9
+   * ends at level 30. */
+  firstDays: 2,
+  firstDaysMore: 1,
 };
 /**
  * The highest level Odin reaches by felling and building before day `day` (0: the first night, which is day 1's) is
  * over: `levelsPerDay` a day, less a place kept for each of the day's bosses not yet felled, whose fall always gives
  * its level.
  */
+/** Odin's levels gained by the end of day `day`: three a day, four on each of the first days. */
+export const levelsBy = (day: number): number =>
+  roundRules.levelsPerDay * day + roundRules.firstDaysMore * Math.min(day, roundRules.firstDays);
 export function dayLevelCap(town: TownState, day: number): number {
   const d = Math.max(1, day), bosses = bossesOfDay(d).length;
-  return 1 + roundRules.levelsPerDay * d - bosses + Math.min(bosses, bossLevelsPaid(town));
+  return 1 + levelsBy(d) - bosses + Math.min(bosses, bossLevelsPaid(town));
 }
 /** Seconds of a new game's first night: long enough for the first tent to rise before day 1 begins by itself. */
 export const firstNightLength = 90;

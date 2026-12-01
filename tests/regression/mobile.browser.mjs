@@ -343,7 +343,10 @@ try {
         const { guideMoment } = await import('/apps/web/src/native/guide-moments.ts');
         const { fill } = await import('/apps/web/src/native/guide-moments.ts');
         const keyed = /^([A-Z]|[1-5]|Q|F1)$|\((?:[A-Z]|[1-5]|F\d|Space|Z, X)\)|WASD|W, A, S, D|press [EQ]\b|^[EQ]  /;
-        const shown = window.mobile.labels.map((l) => String(l.text));
+        // The counts under the kinds' tiles are numbers, not keys.
+        const tiles = window.mobile.game.context.controls.filter((c) => c.id.startsWith('odin/type-')).map((c) => c.bounds),
+          count = (l) => /^\d+$/.test(String(l.text)) && tiles.some((t) => l.bounds.y >= t.y + t.h && l.bounds.x >= t.x - 1 && l.bounds.x + l.bounds.w <= t.x + t.w + 1);
+        const shown = window.mobile.labels.filter((l) => !count(l)).map((l) => String(l.text));
         const told = ['odin', 'give-life'].flatMap((key) => guideMoment(key).text(window.mobile.game.town, true).map((line) => fill(line)));
         return ![...shown, ...told].some((text) => keyed.test(text));
       }));

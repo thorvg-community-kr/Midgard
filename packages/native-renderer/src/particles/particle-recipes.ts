@@ -778,9 +778,11 @@ export const recipes = {
   },
   /** A rune stone of Odin's by his camp (the caller names its rune), drawn again every second. */
   'rune-stone': {
-    shape: 'runeUruz', count: 1, life: 1.05, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 1.2, least: 8,
+    // Each stone lives well past the next one's birth and outranks the work and the crowd, so it never blinks out when
+    // the pool is busy or the cap is reached (the user, 2026-12-02: "the runes feel like they are twinkling").
+    shape: 'runeUruz', count: 1, life: 2.4, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 1.2, least: 8,
     sizeCurve: 'steady', tones: ['stone'], toneB: 'stone.shade', layerTones: ['void'], layer: 1, tier: Standing,
-    priority: Priority.Work, cap: 8, fade: 'none',
+    priority: Priority.Moment, cap: 24, fade: 'none',
   },
   /** The scorch a bolt leaves on the ground, a few seconds. */
   'skill-scorch': {

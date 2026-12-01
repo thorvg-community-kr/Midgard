@@ -94,7 +94,7 @@ it("with a mouse a window first opens at the foot of the screen in the middle, o
   const hidden = windowFrame(app as never, 'building', 440, 140);
   app.arcOpen = true;
   expect(windowFrame(app as never, 'building', 440, 140)).toEqual(hidden);
-  expect(hidden).toEqual(new Rect(500, 616, 440, 140));
+  expect(hidden).toEqual(new Rect(500, 598, 440, 140));
 });
 
 it('the strip of the tool in hand goes under the top band while the ghost stands where it would be at the foot', () => {

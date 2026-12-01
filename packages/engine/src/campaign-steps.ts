@@ -340,7 +340,7 @@ export function campaignSize(town: TownState, beast: Monster): number | undefine
 export const surtrLineRules = {
   /** Seconds before the first line and between lines, how long a line fills, and how far off Odin must stand. */
   first: 6,
-  every: 7,
+  every: 12,
   windup: 1.4,
   reach: 7,
   /** The line's marks: how many, how far apart (tiles) and their radius. */

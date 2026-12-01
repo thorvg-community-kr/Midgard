@@ -35,7 +35,9 @@ export const bossRules = {
    * far off it picks someone to slam. */
   slamRadius: 2.4,
   windup: 1.6,
-  pause: 4,
+  // At least five seconds between two patterns (the user, 2026-12-02: "the bosses use only their skills too much;
+  // there must be at least 5 s before the next skill").
+  pause: 7,
   first: 2.5,
   slamReach: 5,
   /** What a slam takes of Odin's health (more for each boss after the first, up to `odinMost`) and of a tree child's,

@@ -1,10 +1,15 @@
 // Velocities and the room a neighbour asks for during this step belong to the current
 // walk. A restored person begins from rest. Neither changes the route, task or save.
 import { distance, point, type Point } from './geometry';
-import type { Person } from './person';
+import { Activity, type Person } from './person';
 import type { WalkGrid } from './walk-paths';
 
 const riseSeconds = .13;
+/** How near its goal (tiles, two foot widths) a walker that is being shoved aside counts as arrived. */
+export const shovedArrival = .08;
+const shovedWork = new Set([
+  Activity.DeliveringMaterials, Activity.FetchingMaterials, Activity.Felling, Activity.Mining, Activity.Roadwork, Activity.Building,
+]);
 interface Step { x: number; y: number; time: number }
 const strides = new WeakMap<Person, Step>();
 const avoidance = new WeakMap<Person, Step>();
@@ -81,6 +86,14 @@ export function walkChild(grid: WalkGrid, p: Person, pace: number, dt: number, n
     speed += (pace - speed) * Math.max(0, along);
   }
   const room = takeRoom(p, now, dt);
+  // Shoved on its last inch, it is there: two sent to one point, or one sent beside a planted worker, would
+  // otherwise circle each other round it for good, turning left and right at every half turn. Only at work: a fighter's
+  // place round its foe and a follower's in the band are kept by their own rules.
+  if (room && p.path.length === 1 && gap <= shovedArrival && shovedWork.has(p.activity)) {
+    p.path.shift();
+    endStride(p);
+    return;
+  }
   let vx = ux * speed + (room?.x ?? 0), vy = uy * speed + (room?.y ?? 0);
   const wanted = Math.hypot(vx, vy);
   if (wanted > pace) { vx *= pace / wanted; vy *= pace / wanted; }

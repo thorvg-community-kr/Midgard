@@ -19,10 +19,10 @@ import type { ArcLayout } from './odin-arc';
  * centred in its height. `tall` is a phone held upright, `short` a touch screen held sideways, `desk` a mouse.
  */
 export const drawerRules = {
-  tall: { tile: 44, act: 56, kind: 52, gap: 8, pad: 16, font: 14, actFont: 15, line: 17, key: 0, text: 16 },
-  short: { tile: 44, act: 48, kind: 44, gap: 8, pad: 12, font: 14, actFont: 15, line: 16, key: 0, text: 16 },
+  tall: { tile: 44, act: 56, kind: 52, gap: 8, pad: 16, font: 14, actFont: 15, line: 17, key: 0, text: 16, count: 16 },
+  short: { tile: 44, act: 48, kind: 44, gap: 8, pad: 12, font: 14, actFont: 15, line: 16, key: 0, text: 16, count: 14 },
   /** With a mouse: smaller buttons, each with room for its key's chip. */
-  desk: { tile: 34, act: 44, kind: 48, gap: 10, pad: 16, font: 13, actFont: 15, line: 17, key: 18, text: 14 },
+  desk: { tile: 34, act: 44, kind: 48, gap: 10, pad: 16, font: 13, actFont: 15, line: 17, key: 18, text: 14, count: 14 },
   /** The handle: the grip tab drawn, and the strip at the very foot that belongs to it (a finger's height). */
   tab: { w: 72, h: 18, grip: 28 },
   target: { w: 168, h: 44 },
@@ -37,9 +37,8 @@ export const drawerRules = {
   rest: 0.1,
   /** Room kept between Odin's feet and the drawer's grip when the view lifts him over it. */
   clear: 12,
-  /** With a mouse: a pointer this near the board brings it to full strength; otherwise it stands a little quieter. */
-  near: 56,
-  quiet: 0.8,
+  /** Between a kind's tile and the line under it that counts its living tree children. */
+  countGap: 4,
   /** Room kept between the board's top and the notices or a window standing over it. */
   above: 10,
 };
@@ -107,9 +106,11 @@ function measure(app: DrawerApp) {
 function panelHeight(app: DrawerApp): number {
   const m = measure(app),
     s = m.s,
+    // A kind's row holds its tile and the count under it; with a mouse that row's height never changes.
+    kindRow = s.kind + drawerRules.countGap + s.count,
     rows = m.desk
-      ? [Math.max(m.statsH, s.kind), s.tile]
-      : [m.statsH, ...(m.kinds ? [s.kind] : []), s.act, ...(m.formation ? [s.tile] : [])];
+      ? [Math.max(m.statsH, kindRow), s.tile]
+      : [m.statsH, ...(m.kinds ? [kindRow] : []), s.act, ...(m.formation ? [s.tile] : [])];
   return gripRoom(app) + 2 * s.pad + rows.reduce((sum, h) => sum + h, 0) + (rows.length - 1) * s.gap;
 }
 /**
@@ -156,11 +157,12 @@ export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
     inventory: Rect,
     act: Rect,
     formation: Rect;
+  const kindH = s.kind + drawerRules.countGap + s.count;
   if (desk) {
-    const rowA = Math.max(m.statsH, s.kind);
+    const rowA = Math.max(m.statsH, kindH);
     stats = new Rect(inner.x, Math.round(top + (rowA - m.statsH) / 2), m.statsW, m.statsH);
-    // The kinds at the right of the stats' row, so the row spans the board.
-    kinds = kindRow(top + (rowA - s.kind) / 2, inner.x + inner.w - m.kindsW);
+    // The kinds at the right of the stats' row, so the row spans the board; their counts under them.
+    kinds = kindRow(top + (rowA - kindH) / 2, inner.x + inner.w - m.kindsW);
     top += rowA + s.gap;
     [build, inventory, formation] = row(top, s.tile, inner.x, [
       [m.build, s.tile],
@@ -172,7 +174,7 @@ export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
     stats = new Rect(inner.x, top, Math.min(inner.w, m.statsW), m.statsH);
     top += m.statsH + s.gap;
     kinds = kindRow(top, inner.x + (inner.w - m.kindsW) / 2);
-    if (m.kinds) top += s.kind + s.gap;
+    if (m.kinds) top += kindH + s.gap;
     const three = m.build + m.inventory + m.act + 2 * s.gap;
     [build, inventory, act] = row(top, s.act, inner.x + Math.max(0, (inner.w - three) / 2), [
       [m.build, s.tile],

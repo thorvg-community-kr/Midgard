@@ -1,6 +1,6 @@
 // Odin's choices on screen: the row of unit types to give life as, the three cards of a level gained, and the bar of
 // his mana beside him. The engine's rules are `odin-perks.ts`, `unit-types.ts` and `odin-mana.ts`.
-import { birthPair, bornType } from '../../../../packages/engine/src/sprouts';
+import { birthPair, bornType, isSprout } from '../../../../packages/engine/src/sprouts';
 import { experiment } from '../../../../packages/engine/src/experiments';
 import type { Shape } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, EventType, Rect, board, button, tag } from '../../../../packages/native-ui/src';
@@ -18,7 +18,8 @@ import {
 } from '../../../../packages/engine/src/odin-perks';
 import { project } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
-import { toggledType, toggleType, unitType, type UnitType } from '../../../../packages/engine/src/unit-types';
+import { toggledType, toggleType, unitType, unitTypeOf, type UnitType } from '../../../../packages/engine/src/unit-types';
+import { drawerRules } from './odin-drawer';
 import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { tooltip, wrapText } from './game-combat-hud';
@@ -71,6 +72,8 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
     chosen = chosenType(town),
     // With random births the two are today's: said in plain words on the tile's hint.
     today = experiment('randomBirth') ? ["Today's two: every tree gives the one chosen."] : [];
+  const counts = new Map<UnitType, number>();
+  for (const p of town.folk) if (isSprout(p) && p.health > 0) counts.set(unitTypeOf(p), (counts.get(unitTypeOf(p)) ?? 0) + 1);
   types.forEach((id, i) => {
     const r = kinds[i];
     if (!r) return;
@@ -84,6 +87,11 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
     kindPicture(c, id, new Rect(r.x + 5, r.y + 4 + p.lift + lip / 2, r.w - 10, r.h - lip - 8));
     // With a mouse its key on a small chip straddling the tile's lower outer corner, clear of the figure and the trim.
     if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 9, r.w + 13, 14), side, String(i + 1), 0, true);
+    // Under the tile, how many living tree children of the kind there are now (the user, 2026-12-02: "How about
+    // putting the count of each kind under the tree child icons?"), muted at none.
+    const count = counts.get(id) ?? 0,
+      size = app.touchMode ? 13 : 12;
+    c.text(new Rect(r.x, r.y + r.h + drawerRules.countGap, r.w, size + 3), String(count), count ? app.theme.text : app.theme.muted, size, true, Align.Center);
     tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id], ...today]);
     litTileRing(app, id, r);
   });

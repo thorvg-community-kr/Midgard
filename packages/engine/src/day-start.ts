@@ -8,6 +8,7 @@ import { point } from './geometry';
 import { odinOf } from './odin-identity';
 import { choosePerk } from './odin-perks';
 import { makeSprout, TreeSpecies } from './sprouts';
+import { levelsBy } from './raid-rounds';
 import type { Town } from './town';
 import type { UnitType } from './unit-types';
 
@@ -30,9 +31,10 @@ const choices = [
   'units:warrior', 'units:iron', 'rune:healing',
   'units:mage', 'units:breaker', 'units:health',
   'rune:might', 'units:archer', 'units:warrior',
+  'units:mage', 'units:health',
 ];
-/** Day `day`'s dawn: what days 1 to `day` - 1 have given (Odin at level 1 + 3 a day held). */
-const chosen = (day: number): readonly string[] => choices.slice(0, 3 * (day - 1));
+/** Day `day`'s dawn: what days 1 to `day` - 1 have given (Odin at level 1 + `levelsBy` the days held). */
+const chosen = (day: number): readonly string[] => choices.slice(0, levelsBy(day - 1));
 /** The set-up of each day's dawn, 1 to 9. */
 export const daySetups: readonly DaySetup[] = [
   { tents: 0, stores: 0, kids: {}, perks: chosen(1), wood: 0, stone: 0 },

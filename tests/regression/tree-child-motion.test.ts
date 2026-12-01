@@ -50,6 +50,27 @@ describe('a tree child walks into place', () => {
     expect(p.position.x).toBeLessThan(turnedAt);
   });
 
+  it('arrives when shoved on its last inch instead of circling the one point it shares with a crew mate', () => {
+    // Two of a road crew sent to the front's one point used to shove each other round it for good, turning left and
+    // right at every half turn, and the road was never laid.
+    const town = meadow();
+    town.walkingSpeed = () => 2.1;
+    const goal = point(31, 31),
+      pair = [makeSprout(town, 0, point(30, 31.4)), makeSprout(town, 0, point(31.6, 30.7))];
+    for (const p of pair) {
+      p.path = [goal];
+      p.activity = Activity.DeliveringMaterials;
+    }
+    for (let i = 0; i < 120 && pair.some((p) => p.moving()); i++) {
+      separatePeople(town, 1 / 60);
+      for (const p of pair) town.walk(p, 1 / 60);
+    }
+    for (const p of pair) {
+      expect(p.moving()).toBe(false);
+      expect(distance(p.position, goal)).toBeLessThan(.09);
+    }
+  });
+
   it('takes neighbour clearance on its next moving step while a worker stays planted', () => {
     const town = meadow();
     const a = makeSprout(town, 0, point(31, 30));

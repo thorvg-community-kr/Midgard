@@ -298,5 +298,7 @@ export function layBrow(map: WorldMap): void {
           chance = wet < 0.45 ? 0 : w.single + w.edge * clamp01((wet - 0.5) / 0.04);
         if (hash01(map.seed(), x, y, 0xb17e) < chance) tile.trees = tile.wild = 1;
       }
+      // About three in ten of the tiles that grew trees stand open (the user, 2026-12-02: "reduce the trees by about 30%").
+      if (tile.trees && hash01(map.seed(), x, y, 0x7417) < browRules.thin) tile.trees = tile.wild = 0;
     }
 }

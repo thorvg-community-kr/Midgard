@@ -86,7 +86,7 @@ export const phaseTwoOnly: Readonly<Record<BossKind, readonly PatternId[]>> = {
   [BossKind.Surtr]: ['rain', 'pillars'],
 };
 /** Phase two: from this share of its health, after a roar of `roar` seconds; its patterns come `pause` apart. */
-export const phaseRules = { at: 0.5, roar: 1.3, pause: 3, volley: 3, fan: 7, fanSpread: 0.78 };
+export const phaseRules = { at: 0.5, roar: 1.3, pause: 5, volley: 3, fan: 7, fanSpread: 0.78 };
 /** True once `beast` is in its second phase: derived from its health, so a load knows it. */
 export const phaseTwo = (beast: Monster): boolean => beast.health / Math.max(1e-6, beast.vigor) <= phaseRules.at;
 /** What a pattern's strike does to whom it catches, against the slam's: `power` times its shares, thrown `push` tiles
