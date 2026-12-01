@@ -524,6 +524,10 @@ try {
         for (let i = 0; i < 30; i++) t.advance(0.1);
         if (touch) {
           m.position = t.grid.nearestWalkable({ x: p.position.x + 4, y: p.position.y - 2 });
+          // Act gives a tree in reach life before it strikes (Odin strikes by himself), so no tree may be in reach.
+          for (let y = Math.floor(p.position.y) - 3; y <= Math.floor(p.position.y) + 3; y++)
+            for (let x = Math.floor(p.position.x) - 3; x <= Math.floor(p.position.x) + 3; x++)
+              if (t.world.inside(x, y) && t.world.at(x, y).trees) t.world.at(x, y).trees = 0;
         } else {
           // Stage the click on visible ground. At the playable zoom the old fixed offset can be outside the window.
           const { project } = await import('/packages/engine/src/geometry.ts');

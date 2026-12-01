@@ -46,9 +46,12 @@ export const actReach: Record<ActKind, number> = {
   mine: 2,
   hunt: 3.5,
 };
-/** The order of the kinds: the first kind with something in reach is the act. */
+/**
+ * The order of the kinds: the first kind with something in reach is the act. Giving life comes first, since Odin
+ * strikes by himself (the user, 2026-12-02: "make unit creation possible during battle too").
+ */
 export const actOrder: readonly ActKind[] = [
-  'attack', 'siege', 'build', 'dig', 'open', 'wake', 'fell', 'mine', 'hunt',
+  'wake', 'attack', 'siege', 'build', 'dig', 'open', 'fell', 'mine', 'hunt',
 ];
 const cellOf = (town: Town, x: number, y: number) => y * town.world.width() + x;
 /** How far Odin is from the nearest wall or the door of a building. */
