@@ -11,7 +11,7 @@ import { palette } from '../../../../packages/content/src/midgard-palette';
 import type { GameCommandApp } from './game-commands';
 import { choosableTypes } from './odin-perk-hud';
 import { nearestLifeTree } from './placement-mode';
-import { drawerRules, formationShown, toolInHand } from './odin-drawer';
+import { drawerRules, formationShown, menuShown, toolInHand } from './odin-drawer';
 import { formationOpen } from './formation-tool';
 import { lastArc } from './odin-arc';
 import { keysShown } from './key-words';
@@ -100,7 +100,8 @@ export function firstHints(app: GameCommandApp): void {
     keys = keysShown(app),
     arc = lastArc(app);
   if (!told(hintTold.life)) {
-    const r = show(keys ? 'Hold E or the right button on a tree to give it life' : 'Hold a finger on a tree to give it life', app.viewWidth / 2);
+    // Mashing is the way (the user, 2026-12-02: "tap-tap-tap mashing creates units").
+    const r = show(keys ? 'Tap E on a tree again and again to give it life' : 'Tap a tree again and again to give it life', app.viewWidth / 2);
     const tree = nearestLifeTree(town);
     if (tree) {
       const at = app.camera.toScreen(project(tree.at.x, tree.at.y, hintRules.treeTop), app.viewWidth, app.viewHeight);
@@ -115,7 +116,7 @@ export function firstHints(app: GameCommandApp): void {
       return;
     }
     const button = arc?.track;
-    if (button && button.w > 0 && app.arcOpen) {
+    if (button && button.w > 0 && menuShown(app)) {
       const middle = button.x + button.w / 2;
       show(keys ? 'Press F and draw a line for your fighters' : 'Tap Formation and draw a line for your fighters', middle, bottom - hintRules.chevron);
       chevron(c, middle, button.y - 3 - bob, hintRules.chevron);
@@ -127,7 +128,7 @@ export function firstHints(app: GameCommandApp): void {
     }
   }
   const kinds = arc?.kinds ?? [];
-  if (told(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !app.arcOpen) return;
+  if (told(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !menuShown(app)) return;
   const left = kinds[0].x,
     right = kinds[kinds.length - 1].x + kinds[kinds.length - 1].w;
   show(keys ? `Choose another kind: 1–${kinds.length}` : 'Tap another kind', (left + right) / 2, bottom - hintRules.chevron);

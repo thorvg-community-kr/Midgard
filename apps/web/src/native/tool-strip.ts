@@ -11,7 +11,7 @@ import { actionButton } from './hud-actions';
 import { openBuildMenu } from './build-window';
 import { toolInfo } from './build-menu-tools';
 import { topBand } from './game-windows';
-import { drawerRules, drawerTop } from './odin-drawer';
+import { drawerTop } from './odin-drawer';
 import { withKey } from './key-words';
 
 export const toolStripRules = {
@@ -61,7 +61,7 @@ export function toolStripRect(app: StripApp, width: number, height: number): Rec
     h = size.h,
     x = Math.round((width - w) / 2),
     // On touch the drawer's handle keeps the very foot of the screen; with a mouse it stands above Odin's menu.
-    floor = app.touchMode ? height - drawerRules.target.h - 6 : Math.min(height - 12, drawerTop(app as never) - 8),
+    floor = Math.min(height - 12, drawerTop(app as never) - 8),
     foot = new Rect(x, floor - h, w, h),
     top = new Rect(x, topBand(app), w, h),
     ghost = ghostRect(app),

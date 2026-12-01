@@ -86,7 +86,8 @@ export function windowFrame(app: ArcApp & Pick<GameAppState, 'town'>, key: Windo
   const W = app.viewWidth,
     H = app.viewHeight,
     top = topBand(app);
-  if (app.touchMode) return bottomSheet(W, H, w, h, top);
+  // On touch a sheet standing on the thin bar at the foot.
+  if (app.touchMode) return bottomSheet(W, menuTop(app) + 4, w, h, top);
   const at = placedPanel(app, key, panelAtFoot(app, w, h), W, H);
   return new Rect(at.x, Math.max(Math.min(top, Math.max(0, H - h)), at.y), at.w, at.h);
 }

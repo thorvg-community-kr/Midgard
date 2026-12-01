@@ -31,11 +31,13 @@ export function treeBornChipBounds(app: Pick<GameHudApp, 'town'>): Rect | null {
   if (!odinOf(app.town) || app.town.isTitleAutoplay()) return null;
   return lastArc(app)?.stats ?? null;
 }
-/** The stats' first line, "Odin · Level 3", the level larger and gilt by `pop` (0 to 1) as it ticks up. */
+/** The level as the menu's one line says it: "Lv 7" with a mouse, "7" on the touch bar. */
+const levelWords = (app: Pick<GameHudApp, 'touchMode'>, level: number): string => (app.touchMode ? String(level) : `Lv ${level}`);
+/** The stats' level, the level larger and gilt by `pop` (0 to 1) as it ticks up. */
 function levelLine(app: Pick<GameHudApp, 'context' | 'theme' | 'touchMode'>, r: Rect, level: number, pop = 0): void {
   const size = 13 + Math.round(5 * pop);
   // The windows' header text on the menu's blue board; with a mouse the menu's one row says it short ("Lv 7").
-  app.context.text(new Rect(r.x, r.y - (size - 13), r.w + 60, 16 + (size - 13)), app.touchMode ? `Odin · Level ${level}` : `Lv ${level}`, pop > 0 ? app.theme.accent : app.theme.text, size, true, Align.Start);
+  app.context.text(new Rect(r.x, r.y - (size - 13), r.w + 60, 16 + (size - 13)), levelWords(app, level), pop > 0 ? app.theme.accent : app.theme.text, size, true, Align.Start);
 }
 /** The level alone, for the moment of a level gained, drawn over the dimmed world where the stats stand. */
 export function odinLevelCell(app: GameHudApp, level: number, pop: number): Rect | null {
@@ -54,16 +56,15 @@ export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
     t = app.theme,
     full = sproutCount(town) >= sproutRoom(town),
     state = c.control('tree-born-chip', r, undefined, true, false);
-  if (app.touchMode) {
-    levelLine(app, new Rect(r.x, r.y, r.w, line), chipLevel(app, odin.level));
-    c.text(new Rect(r.x, r.y + line, r.w + 60, line), `Tree children ${sproutTally(town)}`, full ? t.danger : t.muted, 13, true, Align.Start);
-  } else {
-    // One short line in the menu's one row (the user, 2026-12-02: "just show it as one single line"): "Lv 7 · 18 / 24".
+  {
+    // One short line in the menu's one row (the user, 2026-12-02: "just show it as one single line"): "Lv 7 · 18 / 24",
+    // on the touch bar smaller and "7 · 18 / 24".
     const level = chipLevel(app, odin.level),
-      head = `Lv ${level}`,
-      at = Math.ceil(c.textWidth(head, 13, true));
-    levelLine(app, new Rect(r.x, r.y, r.w, line), level);
-    c.text(new Rect(r.x + at + 4, r.y, r.w + 60 - at, line), `· ${sproutTally(town)}`, full ? t.danger : t.muted, 13, true, Align.Start);
+      size = app.touchMode ? 11 : 13,
+      at = Math.ceil(c.textWidth(levelWords(app, level), size, true));
+    if (app.touchMode) c.text(new Rect(r.x, r.y, r.w, line), levelWords(app, level), t.text, size, true, Align.Start);
+    else levelLine(app, new Rect(r.x, r.y, r.w, line), level);
+    c.text(new Rect(r.x + at + 3, r.y, r.w + 60 - at, line), `· ${sproutTally(town)}`, full ? t.danger : t.muted, size, true, Align.Start);
   }
   if (!app.touchMode)
     tooltip(c, 'tree-born-chip', state.hovered, [

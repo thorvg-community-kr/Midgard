@@ -13,7 +13,7 @@ import { updateShotsInFlight } from './shots-in-flight';
 import { updateUnitBars } from './unit-bars';
 import type { WorldRendererState } from './world-renderer-state';
 
-export { worldShake } from './combat-effects';
+export { viewTrauma, worldShake } from './combat-effects';
 
 export function updateCombatPresentation(
   s: WorldRendererState,

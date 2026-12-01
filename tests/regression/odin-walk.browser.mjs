@@ -105,43 +105,20 @@ try {
           const { project } = await import('/packages/engine/src/geometry.ts');
           return g.camera.toScreen(project(world.x, world.y), g.viewWidth, g.viewHeight);
         }, world);
-      /** On touch a tap on the drawer's handle opens or shuts Odin's drawer at the foot of the screen. */
-      const drawer = async () => {
-        await click('odin/drawer-grip');
-        // The drawer settles on the interface's wall clock.
-        for (let i = 0; i < 4; i++) {
-          await page.waitForTimeout(100);
-          await frames(1);
+      /** Give life is mashed (the user, 2026-12-02): `presses` taps of E on a desktop or of the bar's Act on touch. */
+      const giveLife = async (presses, during = null) => {
+        for (let i = 0; i < presses; i++) {
+          if (touch) {
+            assert.ok(await bounds('odin/act'), 'Act stands on the bar');
+            await click('odin/act');
+          } else {
+            await page.keyboard.press('e');
+            await frames(2);
+          }
+          await settle(0.25);
+          if (during && i === 1) await during();
         }
-      };
-      /** Give life is a press held: E on a desktop, the drawer's Act on touch, let go once the world has moved on `seconds`. */
-      const giveLife = async (seconds, during = null) => {
-        const wait = async () => {
-          if (!during) return settle(seconds);
-          await settle(seconds / 2);
-          await frames(1);
-          await during();
-          await settle(seconds / 2);
-        };
-        if (touch) {
-          const r = await bounds('odin/act'),
-            cdp = await context.newCDPSession(page);
-          assert.ok(r, 'Act stands in the drawer');
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.w / 2, y: r.y + r.h / 2, id: 0 }] });
-          await frames(2);
-          await wait();
-          await frames(1);
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-          await frames(2);
-          await cdp.detach();
-        } else {
-          await page.keyboard.down('e');
-          await frames(2);
-          await wait();
-          await frames(1);
-          await page.keyboard.up('e');
-          await frames(2);
-        }
+        await settle(0.5);
       };
       const act = async () => {
         if (touch) await click('odin/act');
@@ -197,12 +174,10 @@ try {
       assert.ok(guide, 'A first-time card shows at the start');
       assert.deepEqual(guide, { above: true, over: true, inside: true, clear: true }, 'The card stands above Odin');
       assert.deepEqual(first.people, ['Odin']);
-      // With a mouse the menu at the foot stands from the start and Q hides and shows it; on touch the drawer waits for
-      // its handle. Every key works without them.
-      if (touch) assert.deepEqual(first.controls.filter((id) => id.startsWith('odin/')), ['odin/drawer-grip'], 'The drawer begins shut: only its handle stands');
-      else assert.ok(first.controls.includes('odin/build') && first.controls.includes('odin/inventory'), 'The menu at the foot stands from the start');
-      if (touch) await drawer();
-      else {
+      // The menu at the foot stands from the start: with a mouse Q hides and shows it, on touch it is a bar always shown.
+      // Every key works without it.
+      assert.ok(first.controls.includes('odin/build') && first.controls.includes('odin/inventory'), 'The menu at the foot stands from the start');
+      if (!touch) {
         await page.keyboard.press('q');
         await frames(2);
         assert.deepEqual((await state()).controls.filter((id) => id.startsWith('odin/')), [], 'Q hides the menu');
@@ -257,11 +232,6 @@ try {
         await frames(10);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await frames(2);
-        // The drawer's handle opens and shuts it, as Q does the arc.
-        const shownBefore = (await state()).controls.includes('odin/build');
-        await drawer();
-        assert.equal((await state()).controls.includes('odin/build'), !shownBefore, 'The handle opens or shuts the drawer');
-        if (shownBefore) await drawer();
         // The walk to a tree below starts with his mana full.
         await page.evaluate(async () => (await import('/packages/engine/src/odin-mana.ts')).refillMana(goldfantasy.app.gameSession.game.town));
       }
@@ -350,15 +320,14 @@ try {
       assert.deepEqual(await prompt(), ['wake', 'Give life: worker', '']);
       await shot('02-prompt-tree', 'Beside a green fir: the prompt says Give life and the tree is ringed');
       // Odin gives no tree life by himself (the user, 2026-12-01: "The only thing done automatically is attacking."): only
-      // the held press does. Give life is a press held ("not mashing: when you press looooong"): let go before the end it
-      // gives nothing.
+      // the presses do, four of them; fewer, and the tree eases back and gives nothing.
       const before = (await state()).people.length;
       await settle(3);
       assert.equal((await state()).people.length, before, 'Left be beside a tree, Odin gives it no life');
-      await giveLife(0.5);
+      await giveLife(2);
       await settle(1.5);
-      assert.equal((await state()).people.length, before, 'Let go before the end, the tree is not given life');
-      await giveLife(1.3, () => shot('03-giving', 'Act held: Odin holds his spear to the tree, which pales'));
+      assert.equal((await state()).people.length, before, 'Two presses only: the tree eases back and is not given life');
+      await giveLife(4, () => shot('03-giving', 'Mashing: Odin holds his spear to the tree, which pales a step a press'));
       await frames(4);
       await dismiss();
       const people = (await state()).people;
@@ -369,11 +338,11 @@ try {
         await walkToTree();
         await frames(2);
         await dismiss();
-        await giveLife(1.6);
+        await giveLife(4);
         await frames(2);
       }
       await dismiss();
-      // Four presses held, four trees given life: enough hands for a tent.
+      // Four trees mashed into life: enough hands for a tent.
       assert.ok((await state()).people.length >= 5, 'Four tree children at the least');
 
       // Stake the tent on the founding shore.
@@ -505,11 +474,6 @@ try {
       await shot('07d-campfire-in-hand', 'Campfire puts the fire in hand');
       await page.evaluate(() => goldfantasy.app.gameSession.game.selectTool(0));
       await frames(2);
-      // On touch the drawer closed for the fire in hand; its handle opens it again.
-      if (touch) {
-        assert.ok(!(await state()).controls.includes('odin/build'), 'The drawer closed for the tool in hand');
-        await drawer();
-      }
 
       // Nobody follows Odin any more (the user, 2026-12-01: "Also remove the feature of the children following Odin."):
       // Act on a monster is Odin's own strike.

@@ -1,4 +1,5 @@
 // Native soundscape timing with recorded environmental reactions.
+import { shakeBuzz } from './haptics';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import type { GameAppState } from './game-app-state';
 import { f32 as f, clamp, hash01 } from '../../../../packages/engine/src/numeric';
@@ -33,6 +34,8 @@ export function playMoment(this: GameSoundApp, moment: Moment, seconds: number):
 }
 export function soundscape(this: GameSoundApp, seconds: number): void {
   sproutSounds(this, seconds);
+  // The phone pulses with the view's shake (`haptics.ts`).
+  shakeBuzz(this, (this.renderer as { trauma?: number }).trauma ?? 0);
   const sky = this.town.climate(),
     dark = sky.night > f(0.5),
     roll = (salt: number) => hash01(this.town.map().seed(), Math.trunc(seconds * 10), salt, 0x4a7e);

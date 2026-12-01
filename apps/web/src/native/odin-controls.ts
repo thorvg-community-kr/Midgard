@@ -2,7 +2,7 @@
 // thing in front of him calls for; Build opens the build menu; Formation places the fighters. On touch he walks only
 // by the joystick under a thumb on open ground. His buttons stand in a menu at the foot of the screen (`odin-drawer.ts`):
 // with a mouse always open while shown, shown and hidden by Q or a right click; on touch a drawer slid up and down by
-// its handle. Give life is a press held on the tree (`holdLife`).
+// its handle. Give life is mashed: each press on the tree is one step (`holdLife`).
 import { preparing, roundsOn } from '../../../../packages/engine/src/battle-state';
 import { nearestLifeTree, panByKeys, panView, placing } from './placement-mode';
 import { closeFormation, formationBar, formationKey, formationOpen, formationPointer, paintingNow, toggleFormation } from './formation-tool';
@@ -38,11 +38,13 @@ import { closeInventory, toggleInventory } from './inventory-window';
 import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
 import { arcWords, discFace, keyChip, noteArc, odinBody, odinFeet, pillTile, pillWord } from './odin-arc';
-import { drawerArc, drawerBoard, drawerGrip, drawerLayout, drawerOpen, drawerRules, drawerSize, toolInHand, viewShift } from './odin-drawer';
+import { drawerArc, drawerBoard, drawerLayout, drawerOpen, drawerRules, drawerSize, toolInHand, viewShift } from './odin-drawer';
 import { noteWindow, sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
 import { tooltip } from './game-combat-hud';
+import { hudGlyph, type HudGlyph } from './hud-glyphs';
+import { buzz, hapticRules } from './haptics';
 import { firstHints } from './first-hints';
 import { siteNeedsTags } from './site-needs-tag';
 import { shownPosition } from './presented-motion';
@@ -66,8 +68,6 @@ export const odinRules = {
   stickReach: 56,
   /** On touch a finger shorter than this on the world is a tap (a press while mashing). */
   tap: 0.5,
-  /** On touch a finger held still this long on a tree begins Give life; pushed sooner it is the joystick, lifted a tap. */
-  lifeStill: 0.15,
   /** Screen pixels round Odin, or round the thing he stands by, within which a tap is a press while mashing. */
   mashTap: 72,
 };
@@ -253,72 +253,45 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
   if (performAct(town, act)) app.cue(Cue.Order);
 }
 /**
- * Give life by a press held on the tree (the user, 2026-12-01: "And when creating a unit, not mashing: when you press
- * looooong (mouse or screen)."): the act begins on the press, the tree pales as the hold goes on and its children come
- * when it completes (`advanceGiveLife`); a tree farther off he walks to first and the hold begins when he is there.
+ * Give life by mashing, the only way now (the user, 2026-12-02: "change it so tap-tap-tap mashing creates units, on PC
+ * and mobile. Not as an experimental feature but by default (not the old holding down; mashing)."): each press on the
+ * tree (E going down, a left or right click on it, a tap on it, Act) adds one of the four paling steps, the fourth
+ * bringing the children; a press held adds nothing more. After the last press the giving keeps what it has a moment
+ * (`keepSeconds`) and then eases back. A tree farther off he walks to first, and the presses made meanwhile count when
+ * he gets there. `by` is what pressed, so letting it go is known.
  */
 function holdLife(app: GameCommandApp, act: OdinAct, by: LifeHold['by']): void {
-  const input = inputOf(app.town);
-  // Mashing: a press on the tree already being given life adds its step and holds it on; else the act begins.
-  const pressed = experiment('mashing') && pressGiveLife(app.town, act.id);
-  if (!pressed) {
-    commit(app, act);
-    if (experiment('mashing')) pressGiveLife(app.town, act.id);
-  }
-  holdGiveLife(app.town, true);
-  input.life = { by, giving: app.town.giving };
+  pressLife(app, act);
+  inputOf(app.town).life = { by, giving: app.town.giving };
 }
-/**
- * A press on a tree that is not held (a tap on touch): with mashing on, one paling step, the giving begun if it was not;
- * let go at once, it is kept a moment for the next press (`keepSeconds`).
- */
+/** One press of Give life on the tree: the giving begun if it was not, one step, and never held to run on by itself. */
 function pressLife(app: GameCommandApp, act: OdinAct): void {
-  if (!experiment('mashing')) return;
   if (!pressGiveLife(app.town, act.id)) {
     commit(app, act);
     pressGiveLife(app.town, act.id);
   }
   holdGiveLife(app.town, false);
+  // The phone feels each press (`haptics.ts`).
+  buzz(hapticRules.press, true);
 }
-/**
- * Let go before the end: with mashing on the giving keeps what the presses gave for a moment, then the tree eases back;
- * with it off nothing is given at once. True when `by` held it.
- */
+/** The press let go: the giving keeps what the presses gave for a moment, then the tree eases back. True when `by` pressed it. */
 function letGoLife(app: GameCommandApp, by: LifeHold['by']): boolean {
   const input = inputOf(app.town);
   if (input.life?.by !== by) return false;
-  if (experiment('mashing')) {
-    if (input.life.giving && app.town.giving === input.life.giving) holdGiveLife(app.town, false);
-    input.life = null;
-  } else dropLife(app.town, input);
+  input.life = null;
   return true;
 }
-/**
- * Once a frame while a Give life is held: a tree he walked to adopts the hold when its giving begins; one that gave its
- * children, the press still down, passes the hold on to the nearest tree he can give life (`nearestLifeTree`), so
- * "kept pushed" keeps making units tree after tree.
- */
+/** Once a frame: a press on a tree he walked to belongs to its giving once it begins. */
 function keepLife(app: GameCommandApp): void {
-  const town = app.town, input = inputOf(town), life = input.life;
-  if (!life) return;
-  if (!life.giving) {
-    if (town.giving) life.giving = town.giving;
-    return;
-  }
-  if (town.giving === life.giving) return;
-  const next = nearestLifeTree(town);
-  if (next) holdLife(app, next, life.by);
-  else life.giving = null;
+  const town = app.town, life = inputOf(town).life;
+  if (life && !life.giving && town.giving) life.giving = town.giving;
 }
 function dropLife(town: Town, input: OdinInput): void {
   // Only the hold's own giving: one Odin took up by himself after it completed goes on.
   if (input.life?.giving && town.giving === input.life.giving) town.giving = null;
   input.life = null;
 }
-/**
- * An Act button held (`pressed`): Give life lasts as long as the button is down; any other act is done by the tap
- * (`tapped`), and a tap on Give life does nothing.
- */
+/** An Act button pressed on a tree is one press of Give life; any other act is done by the tap (`tapped`). */
 function actButton(app: GameCommandApp, act: OdinAct | null, pressed: boolean): void {
   const input = inputOf(app.town);
   if (pressed && !input.life && act?.kind === 'wake') holdLife(app, act, 'button');
@@ -437,12 +410,14 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (letGoLife(app, 'finger')) return true;
     if (stick.engaged) steerByKeys(town, input.keys);
     else if (app.context.time() - stick.since < odinRules.tap) {
+      // A short tap on a tree is a press of Give life: one paling step (mashing is the way, 2026-12-02).
+      const tree = stick.tree ? actStill(town, stick.tree) : null,
+        act = actInReach(town),
+        near = !!act && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act));
+      if (tree?.kind === 'wake') pressLife(app, tree);
       // Mashing on touch: a short tap on or about Odin, or on the thing he stands by, is a press.
-      const act = experiment('mashing') ? actInReach(town) : null;
-      if (act && mashes(act.kind) && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) commit(app, act);
-      // A tap on a tree, or about Odin by one, is a press of Give life: one paling step.
-      else if (experiment('mashing') && stick.tree?.kind === 'wake') pressLife(app, stick.tree);
-      else if (act?.kind === 'wake' && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) pressLife(app, act);
+      else if (act && near && mashes(act.kind)) commit(app, act);
+      else if (act?.kind === 'wake' && near) pressLife(app, act);
       // Else a short tap on one of the player's buildings opens its window.
       else pressBuilding(app, app.renderer.pick(stick.base));
     }
@@ -600,14 +575,6 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     odin = odinOf(town)!,
     input = inputOf(town),
     now = app.context.time();
-  // A finger held still on a tree gives it life while it stays.
-  const stick = input.stick;
-  if (stick?.tree && !stick.engaged && !input.life && now - stick.since >= odinRules.lifeStill) {
-    const tree = stick.tree;
-    stick.tree = null;
-    const act = actStill(town, tree);
-    if (act?.kind === 'wake') holdLife(app, act, 'finger');
-  }
   keepLife(app);
   if (input.press && !input.keys.size) {
     if (!input.press.leading && now - input.press.since >= odinRules.leadAfter) input.press.leading = true;
@@ -748,21 +715,25 @@ function stickMark(app: GameCommandApp): void {
   });
   discFace(c, knob, stick.engaged);
 }
-/** Act: worded with its verb ("Give life" over the kind); a tap does the act, Give life lasts while it is held. */
-function actPill(app: GameCommandApp, r: Rect, act: OdinAct | null, prompt: () => OdinAct | null, look: { font: number; actFont: number; keyRoom: number; side: 1 | -1 }): void {
+/** The glyph of an act on touch, where the bar shows icons only. */
+const actGlyphs: Partial<Record<OdinAct['kind'], HudGlyph>> = {
+  attack: 'attack', siege: 'attack', hunt: 'attack', wake: 'wake', build: 'build', dig: 'roads', open: 'housing',
+  fell: 'work', mine: 'work',
+};
+/** Act on the touch bar: the act's glyph on a raised tile, muted with nothing to do; each tap is one press. */
+function actIcon(app: GameCommandApp, r: Rect, act: OdinAct | null): void {
   const c = app.context,
     t = app.theme,
-    input = inputOf(app.town),
-    held = input.life?.by === 'button',
-    p = pillTile(c, 'odin/act', r, () => actTapped(app, prompt()), { enabled: !!act || held, marked: held, blue: true });
-  actButton(app, prompt(), p.pressed);
-  const [verb, kind] = (act?.word ?? 'Act').split(': '),
-    ink = act ? t.text : t.muted;
-  if (kind) {
-    pillWord(c, r, verb, look.actFont, p.lift, look.keyRoom, look.side, ink, -look.font / 2 - 1, r.h);
-    pillWord(c, r, kind, look.font - 1, p.lift, look.keyRoom, look.side, ink, look.actFont / 2 + 1, r.h);
-  } else pillWord(c, r, verb, look.actFont, p.lift, look.keyRoom, look.side, ink);
-  if (keysShown(app)) keyChip(c, r, look.side, 'E', p.lift, true);
+    held = inputOf(app.town).life?.by === 'button',
+    p = pillTile(c, 'odin/act', r, () => actTapped(app, actInReach(app.town)), { enabled: !!act || held, marked: held, blue: true });
+  actButton(app, actInReach(app.town), p.pressed);
+  hudGlyph(c, act ? (actGlyphs[act.kind] ?? 'work') : 'work', r.x + r.w / 2, r.y + r.h / 2 + p.lift, act ? t.text : t.muted, r.w / 30);
+}
+/** A button of the touch bar: a solid glyph on a raised tile, no word. */
+function iconButton(app: GameCommandApp, id: string, r: Rect, glyph: HudGlyph, run: () => void, marked: boolean): void {
+  const c = app.context,
+    p = pillTile(c, id, r, run, { marked, blue: true });
+  hudGlyph(c, glyph, r.x + r.w / 2, r.y + r.h / 2 + p.lift, marked ? app.theme.accent : app.theme.text, r.w / 30);
 }
 /** One of the menu's buttons, the windows' raised blue tile, with its word and, with a mouse, its key and tooltip. */
 function menuButton(app: GameCommandApp, id: string, r: Rect, word: string, key: string, run: () => void, marked: boolean, look: { font: number; keyRoom: number; side: 1 | -1 }): void {
@@ -787,10 +758,10 @@ function whyLine(app: GameCommandApp, act: OdinAct | null, at: Point, side: 1 | 
   if (input.answer) paperTag(app, at.x + 16, at.y - 74, input.answer.text, 12);
 }
 /**
- * Odin's menu at the foot of the screen (`odin-drawer.ts`): his stats, the kinds, Build, Inventory, Act and Formation.
- * On touch a drawer with its handle; a sheet at the foot stands in its place, handle and all, and closing it brings the
- * drawer back as it was. With a mouse the same board, always open while shown, with its keys on chips. Always drawn
- * whole: nothing of it is see-through (the user, 2026-12-02: "I don't like transparent UI.").
+ * Odin's menu at the foot of the screen (`odin-drawer.ts`), one line: his stats, the kinds, then on touch Act, Build,
+ * Inventory and Formation as icons on a thin bar always shown, with a mouse Build, Inventory and Formation with their
+ * words and keys on a slim board Q shows and hides. Always drawn whole: nothing of it is see-through (the user,
+ * 2026-12-02: "I don't like transparent UI.").
  */
 function odinMenu(app: GameCommandApp, w: number): void {
   const town = app.town,
@@ -801,8 +772,8 @@ function odinMenu(app: GameCommandApp, w: number): void {
   if (!feet) return;
   whyLine(app, act, app.toScreen(shownPosition(town, odinOf(town)!)), 1);
   const body = odinBody(app, feet);
-  // A sheet on touch stands in the drawer's place; with a mouse the formation's bar stands in the menu's while it is open.
-  if ((touch && sheetOf(app)) || (!touch && formationOpen(town)) || toolInHand(app)) {
+  // With a mouse the formation's bar stands in the menu's place while it is open; a tool in hand puts it aside.
+  if ((!touch && formationOpen(town)) || toolInHand(app)) {
     noteWindow(app, 'drawer', null);
     noteArc(app, drawerArc(drawerLayout(app, 0), body));
     siteNeedsTags(app);
@@ -811,14 +782,14 @@ function odinMenu(app: GameCommandApp, w: number): void {
   const open = drawerOpen(app),
     layout = drawerLayout(app, open),
     s = drawerSize(app),
-    look = { font: s.font, actFont: s.actFont, keyRoom: keysShown(app) ? s.key : 0, side: 1 as const };
+    look = { font: s.font, keyRoom: keysShown(app) ? s.key : 0, side: 1 as const };
   noteArc(app, drawerArc(layout, body));
   // The notices, the line of guidance, the tool's strip and the formation's bar stack above it; hidden with a mouse,
   // nothing of it stands.
   // A clear gap is kept above the board (`drawerRules.above`).
   const above = layout.tab.y - drawerRules.above;
-  noteWindow(app, 'drawer', touch || open > 0 ? new Rect(layout.panel.x, above, layout.panel.w, app.viewHeight - above) : null);
-  if (!touch && open <= 0) {
+  noteWindow(app, 'drawer', open > 0 ? new Rect(layout.panel.x, above, layout.panel.w, app.viewHeight - above) : null);
+  if (open <= 0) {
     letGoLife(app, 'button');
     siteNeedsTags(app);
     return;
@@ -829,15 +800,23 @@ function odinMenu(app: GameCommandApp, w: number): void {
     drawerBoard(c, layout);
     if (open > 0) {
       treeBornChip(app, layout.stats, s.line);
-      menuButton(app, 'odin/build', layout.build, arcWords.build, 'B', () => toggleBuild(app), app.globalCard >= 0 || app.unlockFresh.size > 0, look);
-      menuButton(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
-      if (roundsOn(town) && preparing(town)) menuButton(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
+      const fresh = app.globalCard >= 0 || app.unlockFresh.size > 0,
+        formation = roundsOn(town) && preparing(town);
+      if (touch) {
+        // Icons only (the user, 2026-12-02: "one line, shown with icons"); Act only on touch, which has no E.
+        actIcon(app, layout.act, act);
+        iconButton(app, 'odin/build', layout.build, 'build', () => toggleBuild(app), fresh);
+        iconButton(app, 'odin/inventory', layout.inventory, 'bag', () => toggleInventory(app), app.inventoryOpen);
+        if (formation) iconButton(app, 'odin/formation', layout.track, 'banner', () => toggleFormation(app), formationOpen(town));
+      } else {
+        // With a mouse E, a click and a held press act (the user, 2026-12-02: "there's no need to put the E options
+        // like Attack in the bottom UI"), and the thing a press would touch is ringed.
+        menuButton(app, 'odin/build', layout.build, arcWords.build, 'B', () => toggleBuild(app), fresh, look);
+        menuButton(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
+        if (formation) menuButton(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
+      }
       unitTypeTiles(app, layout.kinds, 1);
-      // Act only on touch, which has no E (the user, 2026-12-02: "there's no need to put the E options like Attack in
-      // the bottom UI"); with a mouse E, a click and a held press act, and the thing a press would touch is ringed.
-      if (touch) actPill(app, layout.act, act, () => actInReach(town), look);
     } else letGoLife(app, 'button');
-    if (touch) drawerGrip(app, layout);
   });
   // A site's needs give way to the menu: laid after it, a tag over it is left out.
   siteNeedsTags(app);

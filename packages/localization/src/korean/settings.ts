@@ -11,6 +11,7 @@ export const settingsPhrases: Phrases = {
   'Debug mode': '디버그 모드',
   'Start at day': '이 날부터 시작',
   'Guide cards': '안내 카드',
+  Vibration: '진동',
   Invasion: '침공',
   Stream: '흐름',
   'Give life costs': '생명 주기 비용',

@@ -1,6 +1,7 @@
 // The sounds of the tree children: Give life (the wood rising, the tree folding down, a pop for each one that stands
 // up), their small voices, the band's answer to a rally, and the budget that keeps a hundred of them a handful of
 // voices. Their voices are tones in the mixer's effect slots (`Cue.SproutVoice`), never a resident's speech.
+import { buzz, hapticRules } from './haptics';
 import { slotOf } from '../../../../packages/engine/src/night-roles';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { distance } from '../../../../packages/engine/src/geometry';
@@ -173,6 +174,8 @@ export function sproutSounds(app: SproutSoundApp, seconds: number): void {
     if (event.serial < state.heardTree) continue;
     state.heardTree = event.serial + 1n;
     if (event.kind !== TreeWorkKind.Wake) continue;
+    // The phone feels the children stand up (`haptics.ts`).
+    buzz(hapticRules.born, true);
     const width = town.map().width(),
       at = treePosition(town.map(), event.cell % width, Math.trunc(event.cell / width), event.index);
     if (!app.renderer.visible(at)) continue;

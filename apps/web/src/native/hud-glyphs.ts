@@ -41,7 +41,8 @@ export type HudGlyph =
   | 'lightning'
   | 'heal'
   | 'mana'
-  | 'eraser';
+  | 'eraser'
+  | 'banner';
 
 /** Draws inside a 24 px box centred on the origin; the caller places and tints it. */
 class Pen {
@@ -143,6 +144,11 @@ const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> 
     pen.box(-1.2, 2, 2.4, 6.4);
     pen.poly(-7.5, 3.4, -3.6, 3.4, -3.6, 8.2, -7.5, 6);
     pen.poly(7.5, 3.4, 3.6, 3.4, 3.6, 8.2, 7.5, 6);
+  },
+  // A banner on its pole, the swallow-tailed cloth to the right: Formation on the touch bar.
+  banner: (pen) => {
+    pen.box(-8.4, -10.5, 2.4, 21);
+    pen.poly(-6, -10, 9.6, -10, 5.2, -5, 9.6, 0, -6, 0);
   },
   // A block eraser lying aslant, its worn end a darker band.
   eraser: (pen) => {

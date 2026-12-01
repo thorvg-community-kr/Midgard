@@ -43,7 +43,7 @@ import { WindLeaves } from './wind-leaves';
 import { moveAgents, markDamage } from './world-people';
 import { resetSproutRows } from './world-sprouts';
 import { updateThor } from './world-thor';
-import { updateCombatPresentation, worldShake } from './combat-presentation';
+import { updateCombatPresentation, viewTrauma, worldShake } from './combat-presentation';
 import { clearParticles, drawParticles } from './particles/particle-draw';
 import { liveParticles, particlesOf } from './particles/particle-system';
 import { burstAt } from './particles/particle-emitters';
@@ -101,6 +101,8 @@ export class WorldRenderer extends WorldRendererState {
    * steps, so the ground is only re-tinted, never repainted, and only when one changes.
    */
   ending = { sea: 0, land: 0, beyond: 0 };
+  /** The trauma behind this frame's shake (`viewTrauma`), for the phone's pulse. */
+  trauma = 0;
   private endingKey = '';
   private readonly beyondAlpha = new WeakMap<ShapeNode, number>();
   /** The climate the ground is tinted with: the town's, with the ending's tones. */
@@ -368,6 +370,7 @@ export class WorldRenderer extends WorldRendererState {
     else if (liveParticles(this)) liveParticles(this)!.standing = null;
     fitToView(this);
     const shake = worldShake(this, town);
+    this.trauma = viewTrauma(this, town);
     this.world.transform([
       camera.zoom,
       0,

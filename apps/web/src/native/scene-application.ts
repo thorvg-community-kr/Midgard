@@ -26,6 +26,7 @@ import { changeInvasion, invasionSteps, resetInvasion, stepped } from './invasio
 import { changeExperiment, experimentNames, experimentOn } from './experiment-settings';
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
+import { setVibration, vibrationOn } from './haptics';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
@@ -1073,6 +1074,11 @@ export class SceneApplication implements Application {
       setGuidePreference('cards', value === 'On');
       this.invalidatePresentation();
     });
+    // The phone's pulses (`haptics.ts`), kept in this browser.
+    const vibration = choices('vibration', 'Vibration', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === vibrationOn(), (value) => {
+      setVibration(value === 'On');
+      this.invalidatePresentation();
+    });
     if (!game) {
       // On the title, first what was moved off it: loading a save and the Combat Simulator, side by side.
       // The Combat Simulator is for developers only (the user, 2026-12-02: "the Combat Simulator setting too, only in
@@ -1089,7 +1095,7 @@ export class SceneApplication implements Application {
             this.command('edit.combat');
           });
       };
-      return [moved, ...rows, guide];
+      return [moved, ...rows, guide, vibration];
     }
     const actions = [
       (bounds: Rect) => button(this.overlay, 'settings/save', bounds, 'Save', () => {
@@ -1113,11 +1119,11 @@ export class SceneApplication implements Application {
         this.active()?.command('guide.log');
       });
     };
-    if (!across) return [...rows, ...actions, log, guide];
+    if (!across) return [...rows, ...actions, log, guide, vibration];
     rows.push((row) => {
       const each = (row.w - 16) / 3;
       actions.forEach((draw, index) => draw(new Rect(row.x + index * (each + 8), row.y, each, row.h)));
-    }, log, guide);
+    }, log, guide, vibration);
     return rows;
   }
   /**

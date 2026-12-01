@@ -684,7 +684,15 @@ function strikeTrauma(town: Town, event: CombatEvent): number {
 }
 /** The view's shake now, from the biggest recent moment; none with reduced motion. */
 export function worldShake(s: WorldRendererState, town: Town): Point {
-  if (s.reducedMotion || s.sceneView || s.editorView) return { x: 0, y: 0 };
+  const trauma = viewTrauma(s, town),
+    now = town.clock();
+  if (trauma <= 0) return { x: 0, y: 0 };
+  const k = trauma * trauma * traumaRules.most;
+  return { x: Math.sin(now * 95) * Math.sin(now * 13 + 1) * k, y: Math.cos(now * 77) * Math.sin(now * 11 + 2) * k * 0.7 };
+}
+/** The trauma behind the view's shake now (0 to 1); none with reduced motion. The phone's pulse follows it too. */
+export function viewTrauma(s: WorldRendererState, town: Town): number {
+  if (s.reducedMotion || s.sceneView || s.editorView) return 0;
   const now = town.clock(),
     state = states.get(s),
     ranks = state?.town === town ? state.ranks : undefined;
@@ -703,7 +711,5 @@ export function worldShake(s: WorldRendererState, town: Town): Point {
     if (!strength) continue;
     trauma = Math.max(trauma, strength - traumaRules.decay * age);
   }
-  if (trauma <= 0) return { x: 0, y: 0 };
-  const k = trauma * trauma * traumaRules.most;
-  return { x: Math.sin(now * 95) * Math.sin(now * 13 + 1) * k, y: Math.cos(now * 77) * Math.sin(now * 11 + 2) * k * 0.7 };
+  return Math.max(0, trauma);
 }

@@ -134,7 +134,7 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   const over = runOver(this.town);
   // Lifted over a window at the foot, the strips stop under Odin; the older ones wait in the Log. Odin's menu at the
   // foot is one of those windows, and only a window over it (on touch a sheet) keeps the strips under Odin.
-  const overMenu = window !== null && (this.touchMode ? !!sheetOf(this) : openWindows(this).length > 0),
+  const overMenu = window !== null && (openWindows(this).length > 0),
     feet = overMenu ? odinFeet(this as never) : null,
     under = feet ? odinBody(this, feet).y + odinBody(this, feet).h + 4 : 0;
   if (!over) noticeToast(this, width, height, height - 12 - floor + (guided ? 28 : 0), right, Math.max(ceiling, under));
