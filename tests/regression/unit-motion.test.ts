@@ -155,6 +155,15 @@ describe('how a monster is drawn', () => {
     expect(new Set(sides)).toEqual(new Set([1]));
   });
 
+  it('steps without turning while the crowd jostles it slowly with no path of its own', () => {
+    const state = { facing: 1, last: null as Point | null },
+      // Pushed toward the screen's left at a fifth of a tile a second: a slow jostle, not a walk.
+      frames = Array.from({ length: 6 }, (_, i) =>
+        monsterFacing(state, { position: point(10 - i * 0.0035, 10 + i * 0.0035), path: [], swingAt: -1, ready: 0, windupUntil: -1 }, i / 60, null));
+    expect(frames.slice(1).map((f) => f.walking)).toEqual([true, true, true, true, true]);
+    expect(frames.map((f) => f.facing)).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
   it('turns a walker only for a clear walk the other way', () => {
     const state = { facing: 1, last: null as Point | null };
     // Walking down the screen (toward +x +y), wobbling a hair either side of straight down.

@@ -281,7 +281,7 @@ describe('monsters and tree children outside the picture', () => {
       folk: [child],
       band: { has: () => false },
       walkingSpeed: () => 1,
-      map: () => ({ giant: () => null, volcano: () => null, dungeons: () => [{ kind: DungeonKind.Cave }], seed: () => 5, width: () => 64 }),
+      map: () => ({ giant: () => null, volcano: () => null, dungeons: () => [{ kind: DungeonKind.Cave }], seed: () => 5, width: () => 64, inside: () => false }),
       world: { dungeons: () => [{ kind: DungeonKind.Cave }] },
     });
     return { s, beast, child, draw: () => (moveAgents(s, town, new Traffic(5), 0.2, []), sortWorldObjects(s)) };

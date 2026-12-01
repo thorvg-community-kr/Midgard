@@ -13,10 +13,15 @@ export function makeRoom(p: Person, x: number, y: number, now: number): void {
   avoidance.set(p, { x, y, time: now });
 }
 
+/** A measuring study may listen for the room a walker makes; nothing in the game does. */
+export const roomProbe: { took: ((p: Person, x: number, y: number) => void) | null } = { took: null };
+
 export function takeRoom(p: Person, now: number, dt: number): Step | undefined {
   const step = avoidance.get(p);
   if (step) avoidance.delete(p);
-  return step && now - step.time <= dt * 1.5 + .0001 ? step : undefined;
+  const fresh = step && now - step.time <= dt * 1.5 + .0001 ? step : undefined;
+  if (fresh) roomProbe.took?.(p, fresh.x, fresh.y);
+  return fresh;
 }
 
 /** Approach velocity in both axes. A reversal spends its first steps braking. */

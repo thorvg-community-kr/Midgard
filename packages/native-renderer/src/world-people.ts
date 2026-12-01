@@ -285,7 +285,10 @@ export function moveAgents(
         }
         poseMonster(rig.body, {
           walking,
-          moved: Math.hypot(moved.x, moved.y),
+          // A gait's frames a tile were set for the art at the size it was drawn beside residents: shrunk among tree
+          // children it takes shorter steps, so more of them a tile, or its feet glide (the user, 2026-12-02: "as if
+          // sliding"). Never fewer than before.
+          moved: Math.hypot(moved.x, moved.y) / Math.min(1, Math.max(0.4, monsterSize(town, beast))),
           blow,
           windup: s.sceneView ? null : windupOf(town, beast),
           emerged: s.sceneView || beast.bornAt < 0 ? -1 : town.clock() - beast.bornAt,

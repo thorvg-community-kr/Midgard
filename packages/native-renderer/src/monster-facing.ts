@@ -3,8 +3,10 @@ import { distance, point, tileHalfHeight, tileHalfWidth, type Point } from '../.
 
 /** A figure turns to a new side only when the way it faces has this much of its length across the screen. */
 export const turnShare = 0.3;
-/** Tiles a frame below which a monster with no path is pushed, not walking: a shove is never a step. */
+/** Tiles a frame below which a monster with no path is pushed, not walking: a shove never turns it. */
 export const walkFloor = 0.006;
+/** Tiles a frame from which a body with no path that is moved is drawn stepping, so the crowd never glides footless. */
+export const stepFloor = 0.0015;
 /** A target this near the vertical line through the figure keeps the side it faces. */
 const aimFloor = 2 / tileHalfWidth;
 
@@ -48,10 +50,14 @@ export function monsterFacing(state: MonsterFacing, beast: MonsterMotion, clock:
     target = striking && beast.swingHeading ? beast.swingHeading : aim ? point(aim.x - beast.position.x, aim.y - beast.position.y) : null,
     // The first waypoint can lie a hair away: then the one after it tells the way.
     next = beast.path.find((at) => distance(at, beast.position) > 0.05),
-    walking = !!next || (!target && Math.hypot(moved.x, moved.y) > walkFloor);
+    shift = Math.hypot(moved.x, moved.y),
+    // Jostled in a crowd it sidesteps with its legs moving (the user, 2026-12-02: "the crowd moves too much as if
+    // sliding"); only a clear walk turns it.
+    walking = !!next || (!target && shift > stepFloor),
+    turning = !!next || (!target && shift > walkFloor);
   state.last = { ...beast.position };
   if (target) {
     if (Math.abs(target.x - target.y) > aimFloor) state.facing = target.x - target.y < 0 ? -1 : 1;
-  } else if (walking) state.facing = turnToward(state.facing, next ? point(next.x - beast.position.x, next.y - beast.position.y) : moved);
+  } else if (turning) state.facing = turnToward(state.facing, next ? point(next.x - beast.position.x, next.y - beast.position.y) : moved);
   return { facing: state.facing, walking };
 }
