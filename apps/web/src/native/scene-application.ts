@@ -27,6 +27,7 @@ import { changeExperiment, experimentNames, experimentOn } from './experiment-se
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { setVibration, vibrationOn } from './haptics';
+import { setVolume, volume, volumeSteps, type VolumePart } from '../../../../packages/native-audio/src/audio-volume';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
@@ -851,6 +852,12 @@ export class SceneApplication implements Application {
     });
   }
   private drawSettingsPage(width: number, height: number, theme: Theme): void {
+    // Without debug mode one clean column of the essentials (the user, 2026-12-02: "The mobile settings window is far
+    // too cluttered right now."); the developers' tabs and dials stand only in debug mode.
+    if (!debugMode()) {
+      this.drawPlainSettings(width, height, theme);
+      return;
+    }
     const game = this.current === 'Game';
     const close = () => this.closeSettings();
     this.overlay.modal(game ? 'settings/save' : `settings/language/${locale()}`, close);
@@ -1027,6 +1034,147 @@ export class SceneApplication implements Application {
       tag(this.overlay, slip);
       this.overlay.text(slip, this.message, theme.ink, 12, false, Align.Center);
     }
+  }
+  /**
+   * Settings without debug mode: one column of the essentials in groups, each with a small title. In a game: Resume,
+   * Save and Load in one row, the Log and Back to Title in the next; on the title, Load Game. Then Sound (music and
+   * effects in steps), then Preferences (language, vibration on a touch screen, guide cards, animations), and last,
+   * small under a thin line, Debug mode. Labels at the left, values at the right, every row a finger's height on touch;
+   * it scrolls only where a screen is too short for it.
+   */
+  private drawPlainSettings(width: number, height: number, theme: Theme): void {
+    const game = this.current === 'Game',
+      touch = this.touchInput,
+      close = () => this.closeSettings(),
+      o = this.overlay;
+    o.modal(game ? 'settings/resume' : `settings/language/${locale()}`, close);
+    const viewport = new Rect(0, 0, width, height);
+    o.control('settings/backdrop', viewport, (event) => {
+      if (event.type === EventType.Activate) close();
+    }, true, false);
+    o.rect(viewport, { r: 14, g: 12, b: 28, a: 150 });
+    const row = touch ? touchTarget : 34,
+      pitch = row + (touch ? 8 : 8),
+      title = 24,
+      groupGap = 10,
+      header = 52,
+      pad = 16,
+      small = touch ? 30 : 26,
+      w = Math.min(touch ? 380 : 400, width - 24),
+      inner = w - 2 * pad;
+    type Line = { h: number; draw: (r: Rect) => void };
+    const lines: Line[] = [],
+      group = (name: string) => lines.push({ h: title, draw: (r) => o.text(new Rect(r.x, r.y + 2, r.w, r.h - 4), name, theme.muted, 12, true) }),
+      gap = () => lines.push({ h: groupGap, draw: () => {} }),
+      label = (r: Rect, words: string, size = 14, ink = theme.text) => o.text(new Rect(r.x, r.y, r.w * 0.45, r.h), words, ink, size, false),
+      // Values at the right: a run of equal buttons as wide as the widest word needs.
+      choices = <T,>(id: string, words: string, values: readonly T[], name: (value: T) => string, chosen: (value: T) => boolean,
+        choose: (value: T) => void, h = row, size = 14) => lines.push({ h: h + (pitch - row), draw: (r) => {
+          const line = new Rect(r.x, r.y, r.w, h);
+          label(line, words, size, size < 14 ? theme.muted : theme.text);
+          const each = Math.max(touch ? 64 : 56, ...values.map((v) => Math.ceil(o.textWidth(name(v), 13, false)) + 24)),
+            room = Math.min(each, (r.w * 0.55 - (values.length - 1) * 6) / values.length);
+          values.forEach((value, index) => {
+            const x = r.x + r.w - (values.length - index) * room - (values.length - 1 - index) * 6;
+            button(o, `settings/${id}/${name(value)}`, new Rect(f(x), r.y, f(room), h), name(value), () => choose(value), ButtonStyle.Default, true, undefined, chosen(value));
+          });
+        } }),
+      // A volume: − and + round its level, at the right.
+      steps = (part: VolumePart, words: string) => lines.push({ h: pitch, draw: (r) => {
+        const line = new Rect(r.x, r.y, r.w, row);
+        label(line, words);
+        const level = volume(part),
+          at = volumeSteps.findIndex((step) => Math.abs(step - level) < 0.01),
+          index = at < 0 ? volumeSteps.length - 1 : at,
+          box = row,
+          valueW = touch ? 64 : 56,
+          plus = new Rect(f(r.x + r.w - box), r.y, box, row),
+          shown = new Rect(f(plus.x - 6 - valueW), r.y, valueW, row),
+          minus = new Rect(f(shown.x - 6 - box), r.y, box, row);
+        button(o, `settings/${part}/down`, minus, '−', () => setVolume(part, volumeSteps[Math.max(0, index - 1)]), ButtonStyle.Default, index > 0);
+        well(o, shown);
+        o.text(shown, level <= 0 ? 'Off' : `${Math.round(level * 100)}%`, theme.text, 13, true, Align.Center);
+        button(o, `settings/${part}/up`, plus, '+', () => setVolume(part, volumeSteps[Math.min(volumeSteps.length - 1, index + 1)]), ButtonStyle.Default, index < volumeSteps.length - 1);
+      } }),
+      // A row of equal buttons across the column.
+      buttons = (items: [string, string, () => void, ButtonStyle?, boolean?][]) => lines.push({ h: pitch, draw: (r) => {
+        const each = (r.w - (items.length - 1) * 8) / items.length;
+        items.forEach(([id, words, run, style, enabled], index) =>
+          button(o, id, new Rect(f(r.x + index * (each + 8)), r.y, f(each), row), words, run, style ?? ButtonStyle.Default, enabled ?? true));
+      } });
+    if (game) {
+      group('Game');
+      buttons([
+        ['settings/resume', 'Resume', close, ButtonStyle.Primary],
+        ['settings/save', 'Save', () => {
+          this.settingsPage = 'Save';
+          this.message = '';
+        }],
+        ['settings/load', 'Load', () => {
+          this.settingsPage = 'Load';
+          this.message = '';
+        }, ButtonStyle.Default, this.savedSlots().length > 0],
+      ]);
+      const unread = this.active()?.logUnread?.() ?? 0;
+      buttons([
+        ['settings/log', unread > 0 ? `Log (${unread} new)` : 'Log', () => {
+          this.closeSettings();
+          this.active()?.command('guide.log');
+        }],
+        ['settings/title', 'Back to Title', () => (this.requested = 'Title')],
+      ]);
+      if (this.message) lines.push({ h: 22, draw: (r) => o.text(r, this.message, theme.accent, 12, false, Align.Center) });
+    } else {
+      group('Game');
+      buttons([['load', 'Load Game', () => {
+        this.settingsPage = 'Load';
+        this.message = '';
+      }, ButtonStyle.Default, this.savedSlots().length > 0]]);
+    }
+    gap();
+    group('Sound');
+    steps('music', 'Music');
+    steps('effects', 'Effects');
+    gap();
+    group('Preferences');
+    choices('language', 'Language', locales, (name) => name, (name) => locale() === name, (name) => this.chooseLanguage(name));
+    if (touch)
+      choices('vibration', 'Vibration', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === vibrationOn(), (value) => {
+        setVibration(value === 'On');
+        this.invalidatePresentation();
+      });
+    choices('guide', 'Guide cards', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === guidePreferences().cards, (value) => {
+      setGuidePreference('cards', value === 'On');
+      this.invalidatePresentation();
+    });
+    choices('motion', 'Animations', motionPreferences, (value) => value, (value) => motionPreference() === value, (value) => {
+      setMotionPreference(value);
+      this.invalidatePresentation();
+    });
+    // Last and small, under a thin line: the developers' switch.
+    lines.push({ h: 13, draw: (r) => o.rect(new Rect(r.x, f(r.y + 6), r.w, 1), tone(theme.surface, theme.light, 0.18)) });
+    choices('debug', 'Debug mode', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === debugMode(), (value) => {
+      setDebugMode(value === 'On');
+      this.invalidatePresentation();
+    }, small, 12);
+    const content = lines.reduce((sum, line) => sum + line.h, 0) + 8,
+      h = Math.min(header + content + 8, height - 24),
+      panel = new Rect(f(f(width - w) / 2), f(f(height - h) / 2), w, h);
+    o.control('settings/panel', panel, () => {}, true, false);
+    board(o, panel, { header });
+    o.text(new Rect(f(panel.x + 24), f(panel.y + 12), f(w - 80), 28), 'Settings', theme.accent, 18, true);
+    const closeSize = touch ? touchTarget : 28,
+      dismiss = new Rect(panel.x + w - 10 - closeSize, panel.y + (header - closeSize) / 2, closeSize, closeSize);
+    this.closeMark(dismiss, close, theme);
+    const body = new Rect(f(panel.x + 4), f(panel.y + header + 4), f(w - 8), f(h - header - 12)),
+      offset = content > body.h ? scrollArea(o, 'settings/scroll', body, content, this.settingsScroll, pitch) : 0;
+    o.clip(body, () => {
+      let y = body.y + 4 - offset;
+      for (const line of lines) {
+        line.draw(new Rect(f(panel.x + pad), f(y), inner, line.h));
+        y += line.h;
+      }
+    });
   }
   /** The general settings, one row each: language, animations, debug mode and, in a game, Save, Load and Back to Title. */
   private generalRows(theme: Theme, game: boolean, across: boolean, labelW: number): ((row: Rect) => void)[] {

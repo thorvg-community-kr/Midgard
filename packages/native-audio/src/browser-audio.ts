@@ -1,3 +1,4 @@
+import { volume } from './audio-volume';
 import { SoundLibrary } from './sound-library';
 import { cueSignature } from './cue-signature';
 import effectEndings from './data/effect-endings.json';
@@ -163,6 +164,9 @@ export class BrowserSoundDevice {
     // Transient effects belong to the moment they occur, not a burst after a slow download.
   }
   play(sound: Sound): void {
+    // The player's volumes (`audio-volume.ts`): the music's for a track, the effects' for everything else.
+    const level = volume(sound.cue === Cue.Music ? 'music' : 'effects');
+    if (level < 1) sound = { ...sound, gain: sound.gain * level } as Sound;
     if (sound.cue === Cue.Music && sound.track) {
       if (!this.acceptMusic || this.disposed || this.failed) return;
       const serial = ++this.musicSerial;

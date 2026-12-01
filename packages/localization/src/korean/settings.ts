@@ -12,6 +12,12 @@ export const settingsPhrases: Phrases = {
   'Start at day': '이 날부터 시작',
   'Guide cards': '안내 카드',
   Vibration: '진동',
+  // The plain settings column (2026-12-02).
+  Game: '게임',
+  Sound: '소리',
+  Music: '음악',
+  Effects: '효과음',
+  Preferences: '환경',
   Invasion: '침공',
   Stream: '흐름',
   'Give life costs': '생명 주기 비용',
