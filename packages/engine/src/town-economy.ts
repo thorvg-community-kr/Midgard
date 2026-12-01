@@ -1,5 +1,6 @@
+import { atDawn, roundReached } from './battle-state';
 import { experiment } from './experiments';
-import { shownHour } from './round-sky';
+import { poseFirstNight, shownHour } from './round-sky';
 import { odinOf } from './odin-identity';
 import { structureOpen } from './building-sets';
 // Translated from src/game/town_economy.cpp.
@@ -53,6 +54,8 @@ export interface EconomyTown extends TownState {
 const monthsPerYear = 12;
 export function dayFraction(this: TownState): number {
   // With the rounds' experiment the hour shown follows the rounds: the day is the breather, the night the round.
+  // A new game (no day reached, no raider afield) opens at night (`poseFirstNight`).
+  if (experiment('rounds') && roundReached(this) === 0 && !this.beasts.some((m) => m.raider && m.health > 0)) poseFirstNight(this);
   const shown = experiment('rounds') ? shownHour(this, yearFraction.call(this)) : undefined;
   if (shown !== undefined) return f(shown);
   return f((this.time % TownState.secondsPerDay) / TownState.secondsPerDay);
@@ -166,7 +169,8 @@ export function newDay(this: EconomyTown): void {
       seasonName(date.season) + (date.season === Season.Spring ? ` of year ${date.year}` : '') + ' begins',
     );
   updateGateOpenings(this);
-  this.regrow();
+  // At a dawn of the rounds the world stands: nothing grows back by waiting there (`battle-state.ts`).
+  if (!atDawn(this)) this.regrow();
   this.staff();
   this.grow();
   ++this.changes;

@@ -14,6 +14,8 @@ import { slotsOf } from '../../../../packages/engine/src/night-roles';
 import type { UnitType } from '../../../../packages/engine/src/unit-types';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { mergeShown, shownDrag } from './unit-drag';
+import { selected } from './unit-select';
+import { markedTrees } from './placement-mode';
 
 /** Up to this many of the band have a ring each; a larger band is read as a crowd round Odin's own ring. */
 const ringsUpTo = 8;
@@ -181,9 +183,13 @@ function placedMarks(marks: Marks, app: GameAppState): void {
     slots = on ? slotsOf(app.town) : [],
     drag = on ? shownDrag(app as unknown as GameCommandApp) : null,
     partners = on ? mergeShown(app) : null,
+    chosen = on ? selected(app.town).map((id) => app.town.person(id)?.position).filter((q): q is Point => !!q) : [],
+    trees = on ? markedTrees(app.town) : [],
     key = slots.map((s) => `${s.kind}${s.unit >= 0 ? '' : '_'}${s.at.x.toFixed(2)},${s.at.y.toFixed(2)}${s.path.map((q) => `>${q.x.toFixed(1)},${q.y.toFixed(1)}`).join('')}`).join(' ') +
       (drag ? `|${drag.at.x.toFixed(2)},${drag.at.y.toFixed(2)}${drag.path.map((q) => `>${q.x.toFixed(1)},${q.y.toFixed(1)}`).join('')}` : '') +
-      (partners ? `|${partners.four}${partners.at.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}` : '');
+      (partners ? `|${partners.four}${partners.at.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}` : '') +
+      (chosen.length ? `|s${chosen.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}` : '') +
+      (trees.length ? `|t${trees.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}` : '');
   if (key !== marks.placedKey) {
     marks.placedKey = key;
     const nodes = new Map<string, ShapeNode>(), node = (name: string) => {
@@ -196,6 +202,16 @@ function placedMarks(marks: Marks, app: GameAppState): void {
       if (slot.unit >= 0) diamond(node(slot.kind), at.x, at.y);
       else node('empty').appendCircle(at.x, at.y, 5, 2.5);
       if (slot.path.length) pathMarks(node('path'), slot.at, slot.path);
+    }
+    // The trees marked for life in placement (`placement-mode.ts`): a gilt ring at each foot.
+    for (const q of trees) {
+      const at = project(q.x, q.y);
+      node('four').appendCircle(at.x, at.y, 9, 4.5);
+    }
+    // The selection (`unit-select.ts`): a small gilt ring at each one's feet.
+    for (const q of chosen) {
+      const at = project(q.x, q.y);
+      node('four').appendCircle(at.x, at.y, 5, 2.5);
     }
     // Those it could merge with: rings in gilt when four are there, else in ink.
     if (partners) for (const q of partners.at) {
@@ -216,7 +232,7 @@ function placedMarks(marks: Marks, app: GameAppState): void {
       marks.spots.push(n);
     }
   }
-  marks.placed.opacity(slots.length || drag ? 255 : 0);
+  marks.placed.opacity(slots.length || drag || chosen.length || trees.length ? 255 : 0);
   const unit = drag && drag.id >= 0 ? app.town.person(drag.id) : undefined;
   if (unit) {
     const from = project(unit.position.x, unit.position.y);

@@ -19,7 +19,7 @@ import { stepRounds } from './raid-rounds';
 import { heldFast } from './odin-skill-rows';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
-import { awaitsFirstRaid, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
+import { awaitsFirstRaid, beyond, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
 import { boundForOdin, buildingBound, huntOdin, losePrey, planRaiderApproach, pursueResident, raidPackPaces, separateMonsters } from './monster-navigation';
 import { MeleeFront, meleeTarget, withinWallReach } from './monster-engagement';
@@ -94,10 +94,10 @@ function sendStream(town: EncounterTown): void {
     quietSince.delete(town);
     return;
   }
+  // The experiment of rounds: the days begin when the player is ready, not with the first tree child (`raid-rounds.ts`).
+  if (experiment('rounds')) return stepRounds(town as unknown as CombatTown, beyond);
   const places = streamPlaces(town);
   if (!places.length) return;
-  // The experiment of rounds: a day's horde, then a night; its bosses come on its boss days (`raid-rounds.ts`).
-  if (experiment('rounds')) return stepRounds(town as unknown as CombatTown, places[0]);
   // An elite group that is due goes first, through the ways in by turn.
   const elite = eliteSlot(gameMinutes(town));
   const last = elite >= 0 && lastStand(town as unknown as CombatTown);

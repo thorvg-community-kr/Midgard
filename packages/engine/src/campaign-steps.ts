@@ -6,9 +6,11 @@
 // humans has begun'.", "And at the ice step make it snow. / Yes [ash and embers in the fire step]. And in step 1 rain
 // and lightning come now and then. / I like it hard."
 //
-// Thirty days in three steps of ten (`raid-rounds.ts`): Ymir's thought, then the frost family of the mountains, then the
-// fire family of Muspell, a boss on the fifth and tenth day of each (`bossRound`), and Surtr on day 30, whose fall wins
-// the run (`Saga.Won`). What a day's horde is made of is derived from the day reached (`round:<n>` of `town.told`) and
+// Then: "the rounds could be 5 rounds, each step short... Have bosses come out at 3 and 5; especially at 5 it would be
+// good to have a weakened version of the boss of 3 come out too." So fifteen days in three steps of five
+// (`raid-rounds.ts`): Ymir's thought, then the frost family of the mountains, then the fire family of Muspell; a step's
+// first boss on its third day, its second with a weakened echo of the first on its fifth (`bossesOfDay`); Surtr on day
+// 15, whose fall wins the run (`Saga.Won`) while the rest crumble in the ending. What a day's horde is made of is derived from the day reached (`round:<n>` of `town.told`) and
 // each raider's id and rank, a boss's from its number: nothing new is saved. Chill and burn on the struck are kept in
 // memory only, as the weather is.
 import { CombatCue, MonsterRank } from './combat-events';
@@ -18,7 +20,7 @@ import { hash01, f32 as f, clamp } from './numeric';
 import { odinOf } from './odin-identity';
 import { Weather } from './climate';
 import { invasionDials } from './raid-progression';
-import { roundReached } from './raid-rounds';
+import { roundReached } from './battle-state';
 import { sagaWon } from './gate-seals';
 import type { Monster, Person } from './person';
 import type { TownState } from './town-state';
@@ -58,10 +60,15 @@ export interface FoeLook {
 }
 /** The campaign's own numbers; the difficulty of each step is a row of the Invasion settings (`stepHarden`). */
 export const stepRules = {
-  daysPerStep: 10,
+  /** The user, 2026-12-01: "the rounds could be 5 rounds, each step short... Have bosses come out at 3 and 5". */
+  daysPerStep: 5,
   steps: 3,
   /** The day of the last boss: Surtr. */
-  lastDay: 30,
+  lastDay: 15,
+  /** The days of a step that bring its bosses: its first on the one, its second with a weakened echo of the first on
+   * the other (`bossesOfDay`). */
+  firstBossDay: 3,
+  secondBossDay: 5,
   /** Of the plain fighters and of the swarm, the share that are wolves; the rest stand upright. A stalker is a wolf, a
    * brute a giant, a spitter an archer. */
   wolves: { plain: 0.35, swarm: 0.6 },
@@ -203,8 +210,24 @@ export function stepBossHealth(slot: number): number {
 /** The words of boss number `n` in the campaign: [name, comes, falls], or undefined for the first step's own. */
 export const stepBossWords = (n: number): readonly [string, string, string] | undefined =>
   stepsOn() ? (bossWords[n] ?? undefined) : undefined;
-/** The number of the last boss: Surtr. */
-export const lastBoss = stepRules.lastDay / 5 - 1;
+/** The number of the last boss: Surtr, a step's second boss of the last step. */
+export const lastBoss = stepRules.steps * 2 - 1;
+/** A boss of a day: its number (`bossNumber`), and whether it is the weakened echo of an earlier one. */
+export interface DayBoss {
+  slot: number;
+  echo: boolean;
+}
+/** The bosses day `day` brings: in the campaign a step's first on its third day, its second and a weakened echo of the
+ * first on its fifth; in plain rounds one every fifth day. */
+export function bossesOfDay(day: number): DayBoss[] {
+  if (day < 1) return [];
+  if (!stepsOn()) return day % 5 === 0 ? [{ slot: day / 5 - 1, echo: false }] : [];
+  const step = stepOfDay(day), k = ((day - 1) % stepRules.daysPerStep) + 1;
+  if (day > stepRules.lastDay) return [];
+  if (k === stepRules.firstBossDay) return [{ slot: 2 * step, echo: false }];
+  if (k === stepRules.secondBossDay) return [{ slot: 2 * step + 1, echo: false }, { slot: 2 * step, echo: true }];
+  return [];
+}
 export const isSurtr = (beast: Monster): boolean => stepsOn() && isBoss(beast) && bossNumber(beast) >= lastBoss;
 /** A boss has fallen: Surtr's fall wins the run (`Saga.Won`), kept as one entry of `town.told`. */
 export function bossFelled(town: TownState, beast: Monster): void {

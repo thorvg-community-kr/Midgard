@@ -26,8 +26,10 @@ import { isSprout } from './sprouts';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { isFighterType, unitTypeOf, type UnitType } from './unit-types';
-import { inBattle } from './battle-state';
+import { dayPhase, inBattle } from './battle-state';
 import { Structure } from './building-catalog';
+import { seatRank } from './formation-places';
+import { sproutTier } from './sprout-rules';
 
 export const nightRules = {
   /** A raider this near a worker at the base is closing on it: it runs. */
@@ -110,6 +112,63 @@ export function placeUnit(town: Town, id: number, at: Point, path: readonly Poin
   ++town.changes;
   return true;
 }
+/**
+ * How a selection is set out (`placeGroup`): places across and ranks apart, in tiles, and the widest rank. The user,
+ * 2026-12-01: "the spacing seems too wide ... they gather tightly, densely." Shoulder to shoulder, as close as a place
+ * can be and still be one's own: a walker coming to a spot within `standingRoom` (0.48) of one standing there is turned
+ * aside (`arrivalSpot`), so a place is just over that apart, more for the larger merged tiers (`tierScale`). It was
+ * 0.75 across and 0.85 between ranks.
+ */
+export const groupRules = { across: 0.5, depth: 0.52, widest: 10, tierScale: [1, 1, 1.25, 1.5] as readonly number[] };
+/** The rank a tree child takes in a placed group: blades and breakers in front, then bows and staffs, workers last. */
+export function groupRank(p: Person): number {
+  const kind = unitTypeOf(p);
+  return kind === 'warrior' || kind === 'breaker' ? 0 : kind === 'archer' || kind === 'mage' ? 1 : 2;
+}
+/**
+ * The player places a selection at `at` (the user, 2026-12-01: "like an RTS: select units by dragging, and place
+ * them"): a formation facing `toward` (the way in), ranks by `groupRank` front to back, each rank as wide as the
+ * selection's square root allows (at most `widest`), its places taken without crossings (`seatRank`). Each unit gets a
+ * slot of its kind at its place, to hold, or with `path` to advance along it. Returns how many were placed.
+ */
+export function placeGroup(town: Town, ids: readonly number[], at: Point, toward: Point, path: readonly Point[] = []): number {
+  const units = ids.map((id) => town.person(id)).filter((p): p is Person => !!p && isSprout(p) && p.health > 0);
+  if (!units.length || !groundAt(town, at)) return 0;
+  const gap = sub(toward, at), long = Math.hypot(gap.x, gap.y) || 1,
+    front = scale(gap, 1 / long), side = point(-front.y, front.x),
+    width = Math.max(3, Math.min(groupRules.widest, Math.ceil(Math.sqrt(units.length * 2))));
+  const ranks = [0, 1, 2].map((r) => units.filter((p) => groupRank(p) === r)).filter((rank) => rank.length);
+  let depth = 0, placed = 0;
+  for (const rank of ranks)
+    for (let start = 0; start < rank.length; start += width) {
+      const line = rank.slice(start, start + width),
+        // The larger merged tiers stand as far apart as their size asks, the whole line by its largest.
+        size = Math.max(...line.map((p) => groupRules.tierScale[sproutTier(p)] ?? 1)),
+        spots = line.map((_, i) => add(add(at, scale(front, -depth)), scale(side, (i - (line.length - 1) / 2) * groupRules.across * size))),
+        seated = seatRank(line, spots);
+      seated.forEach((p, i) => { placed += Number(placeUnit(town, p.id, spots[i], path)); });
+      depth += groupRules.depth * size;
+    }
+  return placed;
+}
+/** Shift + right click: a point is added to the path of every slot of the selection, which advance along it. */
+export function appendPath(town: Town, ids: readonly number[], to: Point): number {
+  if (!groundAt(town, to)) return 0;
+  const slots = ids.map((id) => slotOf(town, id)).filter((slot): slot is Slot => !!slot);
+  if (!slots.length) return 0;
+  // Each keeps its place in the line: its point is the clicked one shifted as its last place is from the line's middle.
+  const last = (slot: Slot) => slot.path.at(-1) ?? slot.at,
+    middle = scale(slots.reduce((sum, slot) => add(sum, last(slot)), point(0, 0)), 1 / slots.length);
+  let n = 0;
+  for (const slot of slots) {
+    const spot = groundAt(town, add(to, sub(last(slot), middle))) ?? groundAt(town, to);
+    if (spot) {
+      slot.path.push(spot);
+      ++n;
+    }
+  }
+  return n;
+}
 /** The player drags a slot's mark: it moves there (an empty one waits there for its kind). */
 export function moveSlot(town: Town, slotId: number, at: Point, path: readonly Point[] = []): boolean {
   const slot = slotsOf(town).find((s) => s.id === slotId), spot = groundAt(town, at);
@@ -139,20 +198,6 @@ export const shunsFights = (town: TownState, p: Person): boolean =>
   experiment('rounds') && isSprout(p) && !isFighterType(p) && !town.band.has(p.id) && !placedAt(town, p.id);
 /** True for a placed unit in the battle with the rounds on: it takes up any foe it recognises, worker or not. */
 export const guards = (town: TownState, p: Person): boolean => experiment('rounds') && !!placedAt(town, p.id) && battleNow(town);
-/** The day's half of the workers without a place: every other one of them in the order of their ids, so the halves
- * stay even as workers are made and lost. Found once a tick, never saved. */
-const shifts = new WeakMap<TownState, { at: number; day: Set<number> }>();
-export function dayShift(town: TownState, p: Person): boolean {
-  let shift = shifts.get(town);
-  if (!shift || shift.at !== town.time) {
-    const day = new Set<number>();
-    let i = 0;
-    for (const w of town.folk)
-      if (isSprout(w) && w.health > 0 && !isFighterType(w) && !placedAt(town, w.id) && !town.band.has(w.id)) if (i++ % 2 === 0) day.add(w.id);
-    shifts.set(town, (shift = { at: town.time, day }));
-  }
-  return shift.day.has(p.id);
-}
 /** Once a tick: slots whose unit fell are empty, an empty slot is filled out of the battle, a placed unit's fight is
  * kept near its place, and an advance goes on from point to point. */
 export function tidyPlaces(town: Town): void {
@@ -208,16 +253,19 @@ export function stepNightRole(town: Town, p: Person): boolean | null {
     p.holding = false;
     if (p.activity === Activity.Holding) p.activity = Activity.Idle;
   }
-  // Workers work in two shifts (the user, 2026-12-01: "Workers do shift work: morning and night, only half the units
-  // work."): one half by day, the other by night; the half off shift rests. A worker at work runs from what closes on it.
-  if (!isFighterType(p) && !spot) return dayShift(town, p) === battle ? flee(town, p) : rest(town, p, false);
-  // A fighting kind, and a placed unit, rests by night.
-  return rest(town, p, battle && !spot);
+  // Workers work by day, through the battle and through a rest day, and rest together with everyone at night, also
+  // while the night's battle goes on (the user, 2026-12-01: "Just have the workers work only by day; at night they rest
+  // together."). At dawn the world stands and nobody works, so waiting there gains nothing. A worker at work runs from
+  // what closes on it.
+  const phase = dayPhase(town), byDay = phase === 'round' || phase === 'rest';
+  if (!isFighterType(p) && !spot) return byDay ? flee(town, p) : rest(town, p, false);
+  // A fighting kind, and a placed unit, rests in the calm; while there is fighting it stands about its own home.
+  return rest(town, p, (inBattle(town) || phase === 'rest') && !spot);
 }
 /**
  * A placed unit in the battle guards its place: it stands there and takes up any foe it recognises (`fight`, the
  * common range), and comes back to its place after, or when the fight would take it farther than `guard`. With the
- * order to advance it goes from its place along its path at dawn, fighting what it meets, and holds at the path's end;
+ * order to advance it goes from its place along its path as the day begins, fighting what it meets, and holds at the path's end;
  * hurt, it fights on (the night mends it); when the day is held it comes home with everyone.
  */
 function holdPlace(town: Town, p: Person, slot: Slot): boolean {

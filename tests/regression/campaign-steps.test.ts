@@ -1,15 +1,16 @@
 // The campaign in three steps, an experiment behind `steps` (`campaign-steps.ts`): thirty days, the frost family from
 // day 11 and the fire family from day 21, and Surtr's fall on day 30 wins the run.
 import { afterEach, describe, expect, it } from 'vitest';
-import { isBoss } from '../../packages/engine/src/boss-raids';
+import { bossNumber, isBoss, isEcho } from '../../packages/engine/src/boss-raids';
 import { Family, FoeBody, foeLook, shootsArrows } from '../../packages/engine/src/campaign-steps';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
+import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { experiment, experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
-import { roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { beginDay, roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { Monster } from '../../packages/engine/src/person';
 import type { Town } from '../../packages/engine/src/town';
@@ -21,13 +22,19 @@ afterEach(() => {
   resetInvasionDials();
 });
 const raiders = (town: Town) => town.beasts.filter((m) => m.raider && m.health > 0);
-/** A town on the dawn of `day`: the day before it is kept as reached, and its night is let run out. */
+/** A few raiders of the stream's make, set out now. */
+const makeRaiders = (town: Town) => sendRanks(town, beyond, [MonsterRank.Grunt, MonsterRank.Grunt, MonsterRank.Grunt]);
+/** A town in the second half of `day`'s battle: the day before it is kept as reached, the player begins the day at its
+ * dawn and its first sixty seconds pour in. */
 function dawnOf(day: number): Town {
   const town = newOdinTown(5);
   town.told.push(`round:${day - 1}`);
   stepRounds(town, beyond);
-  town.time += 60;
-  stepRounds(town, beyond);
+  beginDay(town);
+  for (let t = 0; t < 60; t += 2) {
+    town.time += 2;
+    stepRounds(town, beyond);
+  }
   expect(roundOutlook(town)).toMatchObject({ round: day, phase: 'round' });
   return town;
 }
@@ -37,9 +44,9 @@ describe('the campaign in steps', () => {
     only({ steps: true });
     expect([experiment('rounds'), experiment('bosses')]).toEqual([true, true]);
   });
-  it("makes day 12's horde of the frost: wolves, skeleton soldiers and frost giants, no creepers or flitters", () => {
+  it("makes day 7's horde of the frost: wolves, skeleton soldiers and frost giants, no creepers or flitters", () => {
     only({ steps: true });
-    const town = dawnOf(12);
+    const town = dawnOf(7);
     const sent = raiders(town);
     expect(sent.length).toBeGreaterThan(5);
     for (const m of sent) {
@@ -52,7 +59,7 @@ describe('the campaign in steps', () => {
   });
   it("lands a skeleton archer's arrow on a tree child from range", () => {
     only({ steps: true });
-    const town = dawnOf(15), odin = odinOf(town)!;
+    const town = dawnOf(7), odin = odinOf(town)!;
     town.beasts = [];
     setInvasionDials({ stream: false });
     const child = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable({ x: odin.position.x + 3, y: odin.position.y }), 'worker');
@@ -69,9 +76,9 @@ describe('the campaign in steps', () => {
     expect(shot).toBeDefined();
     expect(child.health).toBeLessThan(50);
   });
-  it("wins the run when Surtr falls on day 30, and no day comes after", () => {
+  it("wins the run when Surtr falls on day 15, and no day comes after", () => {
     only({ steps: true });
-    const town = dawnOf(30);
+    const town = dawnOf(15);
     const surtr = town.beasts.find(isBoss)!;
     expect(foeLook(town, surtr).body).toBe(FoeBody.Surtr);
     expect(sagaState(town)).toBe(Saga.Playing);
@@ -82,7 +89,7 @@ describe('the campaign in steps', () => {
     expect(town.peace).toBe(true);
     town.time += 600;
     stepRounds(town, beyond);
-    expect(roundOutlook(town)?.round).toBe(30);
+    expect(roundOutlook(town)?.round).toBe(15);
   });
   it('changes nothing with the switch off: day 30 is still Ymir\'s thought and its fallen boss wins nothing', () => {
     only({ rounds: true, bosses: true });
@@ -91,5 +98,29 @@ describe('the campaign in steps', () => {
     town.beasts.find(isBoss)!.health = 0;
     town.advance(0.1);
     expect(sagaState(town)).toBe(Saga.Playing);
+  });
+  it("brings the step's second boss and a weakened echo of its first on day 5, and ends the day when the second falls", () => {
+    only({ steps: true });
+    const town = dawnOf(5),
+      bosses = town.beasts.filter((m) => isBoss(m) && m.health > 0);
+    expect(bosses.map((m) => [bossNumber(m), isEcho(m)])).toEqual([[1, false], [0, true]]);
+    const run = (seconds: number) => { for (let t = 0; t < seconds; t += 2) { town.time += 2; stepRounds(town, beyond); } };
+    run(50);
+    for (let i = 0; i < 8; ++i) {
+      for (const m of raiders(town)) if (!isBoss(m)) m.health = 0;
+      run(2);
+    }
+    // The echo's fall alone ends nothing; the main boss's fall ends the day and takes the rest with it.
+    bosses[1].health = 0;
+    run(2);
+    expect(roundOutlook(town)?.phase).toBe('round');
+    expect(bosses[0].health).toBeGreaterThan(0);
+    makeRaiders(town);
+    bosses[0].health = 0;
+    stepRounds(town, beyond);
+    expect(raiders(town).length).toBeGreaterThan(2);
+    run(6);
+    expect(raiders(town).length).toBe(0);
+    expect(roundOutlook(town)?.phase).toBe('night');
   });
 });

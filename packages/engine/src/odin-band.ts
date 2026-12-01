@@ -1,7 +1,7 @@
 // The band: those who follow Odin and fight what comes near; posted, they hold where he stood.
 // In a game with tree children the band is a share of them, kept by itself. In a game of residents it is rallied.
 import { placedAt } from './night-roles';
-import { inBattle } from './battle-state';
+import { atDawn, inBattle } from './battle-state';
 import { experiment } from './experiments';
 import { Activity, Calling, type Person } from './person';
 import { canControl } from './faction';
@@ -877,6 +877,8 @@ function runsDown(town: Town, p: Person, odin: Person): boolean {
 export const stakeReach = 7;
 /** True when a footprint of `size` centred on `center`, or a stroke's first point, is within Odin's reach. */
 export function inStakeReach(town: Town, center: Point, size = 0): boolean {
+  // In the rounds' placement at dawn Odin is not steered: a stake is set anywhere in the play area (`raid-rounds.ts`).
+  if (atDawn(town)) return true;
   const odin = odinOf(town);
   return !odin || distance(odin.position, center) - size / 2 <= stakeReach;
 }

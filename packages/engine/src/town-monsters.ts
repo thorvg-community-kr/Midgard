@@ -21,7 +21,7 @@ import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
-import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardness, invasionDials, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
+import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, invasionDials, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
@@ -183,7 +183,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     entrance = behind && town.grid.walkable(behind) && town.grid.clear(mouth, behind, Infinity, true) ? behind : mouth,
     bite = muster.lair === gate ? 1 : kindBite(town.world, muster.lair),
     // Later is harder: health and bite by the minutes held (`hardness`), never more raiders.
-    hard = town.combatField ? 1 : hardness(gameMinutes(town));
+    hard = town.combatField ? 1 : hardnessNow(town);
   const group = ranks.map((rank, i) => {
     const slot = add(entrance, rotated(point(0.48 * Math.sqrt(i), 0), i * 2.39996)),
       at = town.grid.walkable(slot) && town.grid.clear(entrance, slot, Infinity, true) ? slot : entrance;
@@ -353,7 +353,7 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   else if (!remains.empty()) this.store(remains, this.settlementOf(by));
   // A raider hardened by the minutes held (`hardness`) teaches no more than it did unhardened, so the levels keep
   // their pace while the horde grows tougher.
-  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardness(gameMinutes(this))) * 1.33)) :
+  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardnessNow(this)) * 1.33)) :
     lround(f(lairBreed(this.world, foe).health * weight));
   // Nightly raids keep training the army between dungeon tiers. Opening scouts always teach the base amount.
   const lesson = foe.raider && foe.level > 1 ? foe.level + sealProgress(this).sealed * dungeonLevelsPerTier : foe.level;

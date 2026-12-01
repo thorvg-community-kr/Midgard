@@ -100,7 +100,7 @@ try {
     };
     window.player = startPlay(t, g, false, { formAt: () => {
       const o = R.rounds.roundOutlook(t);
-      return o && (o.phase === 'round' || o.wait < 8) ? neck() : null;
+      return o && (o.phase === 'round' || o.phase === 'dusk') ? neck() : null;
     } });
     window.begun = t.time;
     window.placedFor = -1;
@@ -117,11 +117,10 @@ try {
         g.dispatchWork();
         window.player.step(0.1);
         const o = R.rounds.roundOutlook(t);
-        if (o?.phase === 'breather' && o.round !== window.placedFor && o.wait < 15) {
-          window.placedFor = o.round;
-          window.placeLine();
-        }
-        if (want && o && was && o.phase !== was && (want === 'any' || o.phase === want)) break;
+        // At dawn the player prepares (the scripted player gives life and stakes as it can) and stops here when `want` is
+        // 'ready', a dawn twelve seconds old (the first thirty), for the picture of its button.
+        if (want === 'ready' && o?.phase === 'dawn' && o.since >= (o.round ? 12 : 30)) break;
+        if (want && want !== 'ready' && o && was && o.phase !== was && o.phase === want) break;
         was = o?.phase;
       }
       const o = R.rounds.roundOutlook(t);
@@ -132,22 +131,39 @@ try {
     await frames(12);
     await page.screenshot({ path: resolve(out, `${tag}-${name}.png`) });
   };
+  // Places the line at the field's neck and begins the day, as the player would at the end of a dawn.
+  const begin = () => page.evaluate(() => {
+    const t = goldfantasy.app.gameSession.game.town;
+    window.placeLine();
+    return window.r.rounds.beginDay(t);
+  });
+  // A new game opens at night, by starlight, before its first dawn.
+  await frames(10);
+  await page.screenshot({ path: resolve(out, `${tag}-a0-first-night.png`) });
   let shots = 0;
-  while (shots < 12) {
-    const dawn = await play(minutes * 60, 'round');
+  while (shots < 16) {
+    const dawn = await play(minutes * 60, 'ready');
     log.push(dawn);
     console.log(tag, 'dawn', JSON.stringify(dawn));
     if (dawn.fallen || dawn.at >= minutes) break;
-    await shot(`d${dawn.round}-a-dawn`);
-    const mid = await play(25, 'breather');
-    await shot(`d${dawn.round}-b-day`);
-    const held = mid.phase === 'breather' ? mid : await play(240, 'breather');
+    await shot(`d${dawn.round + 1}-a-dawn`);
+    await begin();
+    await play(40, null);
+    await shot(`d${dawn.round + 1}-b-day`);
+    // Dusk: the flow stops and what is left is fought on into the night.
+    await play(400, 'dusk');
+    await play(12, null);
+    // Still fighting after dusk: the night's battle, seen twice.
+    const night = await play(0.1, null);
+    await shot(`d${dawn.round + 1}-c-night${night.left ? '-battle' : ''}`);
+    if (night.left) {
+      await play(15, null);
+      await shot(`d${dawn.round + 1}-c-night-battle-2`);
+    }
+    const held = await play(400, 'night');
     log.push(held);
-    await shot(`d${dawn.round}-c-held`);
-    const night = await play(6, 'round');
-    await shot(`d${dawn.round}-d-night`);
+    await shot(`d${dawn.round + 1}-d-held`);
     shots += 4;
-    void night;
   }
   // Any level cards still open are taken first, as the player would.
   await page.evaluate(() => { const t = goldfantasy.app.gameSession.game.town; for (let i = 0; i < 20 && window.r.perks.perkOffer(t); ++i) window.player.step(0); });

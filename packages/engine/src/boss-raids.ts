@@ -19,7 +19,7 @@ import { f32 as f, hash01 } from './numeric';
 import { odinOf } from './odin-identity';
 import { bounded, inPlay } from './play-area';
 import { Monster, type Person } from './person';
-import { gameMinutes, hardness, raidRoom, siegeRaids } from './raid-progression';
+import { gameMinutes, hardnessNow, raidRoom, siegeRaids } from './raid-progression';
 import { sendRanks, type CombatTown } from './town-monsters';
 import type { TownState } from './town-state';
 import { DungeonKind } from './world-types';
@@ -54,6 +54,9 @@ export const bossRules = {
   calls: [2 / 3, 1 / 3] as readonly number[],
   swarm: 12,
   swarmGrow: 4,
+  /** The weakened echo of a step's first boss that comes with its second (`sendBossEcho`): its share of the health it
+   * would have; it slams but never calls a swarm. */
+  echo: 0.5,
 };
 /** A boss's saved level is this plus its number, so a load knows it (stream raiders are 1, a champion 2). */
 export const bossLevel = 10;
@@ -91,7 +94,7 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
     const fresh = minutes - bossRules.from - slot * bossRules.every < 0.25;
     sent.set(town, fresh ? slot - 1 : slot);
   }
-  if (slot < 0 || sent.get(town)! >= slot || raidRoom(town) < 1 || bossAfield(town)) return false;
+  if (slot < 0 || sent.get(town)! >= slot || (raidRoom(town) < 1 && daySlot === undefined) || bossAfield(town)) return false;
   const [boss] = sendRanks(town, gate, [MonsterRank.Guardian], true);
   if (!boss) return false;
   if (giantTurn(town, slot)) boss.lair = giantHall(town);
@@ -100,7 +103,7 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
   boss.bornAt = -1;
   boss.level = bossLevel + slot;
   // Later is harder for a boss as for every raider that sets out (`hardness`), besides its own growth.
-  const grown = Math.pow(bossRules.grow, slot) * (town.combatField ? 1 : hardness(minutes));
+  const grown = Math.pow(bossRules.grow, slot) * (town.combatField ? 1 : hardnessNow(town));
   // The campaign's later bosses are tougher by their step (`campaign-steps.ts`).
   boss.health = boss.vigor = f(bossRules.health * grown * stepBossHealth(slot));
   boss.strength = f(siegeRaids.strength * bossRules.bite * grown);
@@ -111,6 +114,29 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
   return true;
 }
 
+/** The weakened echoes afield; not saved, so a loaded one is a boss like any other. */
+const echoes = new WeakSet<Monster>();
+export const isEcho = (beast: Monster): boolean => echoes.has(beast);
+/**
+ * The campaign's fifth day of a step (the user, 2026-12-01: "especially at 5 it would be good to have a weakened version
+ * of the boss of 3 come out too."): a weakened echo of boss `slot` sets out with the day's own boss, whatever else is
+ * afield. True when it set out.
+ */
+export function sendBossEcho(town: CombatTown, gate: number, slot: number): boolean {
+  const [boss] = sendRanks(town, gate, [MonsterRank.Guardian], true);
+  if (!boss) return false;
+  if (giantTurn(town, slot)) boss.lair = giantHall(town);
+  boss.brood = boss.id;
+  boss.bornAt = -1;
+  boss.level = bossLevel + slot;
+  const grown = Math.pow(bossRules.grow, slot) * (town.combatField ? 1 : hardnessNow(town));
+  boss.health = boss.vigor = f(bossRules.health * grown * stepBossHealth(slot) * bossRules.echo);
+  boss.strength = f(siegeRaids.strength * bossRules.bite * grown);
+  echoes.add(boss);
+  planRaiderApproach(town, boss);
+  ++town.raidCount;
+  return true;
+}
 interface BossState {
   /** When it may next begin a slam. */
   slamAt: number;
@@ -196,7 +222,7 @@ export function bossStep(town: BossTown, beast: Monster): boolean {
   const share = beast.health / Math.max(1e-6, beast.vigor);
   // The skeleton king of the campaign calls the dead out of the ground as the Rime giant does.
   const calls = isRimeGiant(town, beast) || (stepsOn() && foeLook(town, beast).body === FoeBody.King);
-  if (calls && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
+  if (calls && !echoes.has(beast) && state.called < bossRules.calls.length && share <= bossRules.calls[state.called]) {
     ++state.called;
     call(town, beast);
   }

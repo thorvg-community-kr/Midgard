@@ -1,97 +1,104 @@
-// Rounds: an experiment behind the switch `rounds` (`experiments.ts`). The user wrote on 2026-12-01, "And it would be
-// good to have them come with a gap in between: Odin stops and the units hold → take up a formation → the next round →
-// hold off the round (a round is [over] when all the enemies are felled". So the horde comes in rounds instead of a
-// flow that never rests: a breather, then a round that crashes in by the way in as a few large groups, and the round is
-// over when every one of its enemies is felled; then the next breather. A round brings what the stream would have
-// poured out over `roundSpan` seconds at that minute, so the totals stay near the stream's.
-// The round reached is kept in `town.told` as one `round:<n>` entry; the round in progress is transient: a load begins
-// a breather, or fights out the raiders the save still holds.
+// Rounds: an experiment behind the switch `rounds` (`experiments.ts`). The horde comes by days. The user wrote on
+// 2026-12-01: "It would be better to have units created by day. And by day time stops for a while: when day comes a
+// horn sounds, and it is unit placement time → the player is ready → the round starts → the battle goes on until night
+// comes (the enemies must come out without end. They must come pressing in, as if pushing)." So a day is:
+//   dawn   the horn sounds and the world's clock stands (`stands`): the player gives life, stakes, places and merges;
+//          nothing presses, no timer runs out. Levels come in the battle as kills teach Odin, their cards at once;
+//   round  the player begins the day ("Begin the day"); for `roundDay` seconds the horde pours in by the way in as a
+//          flow without gaps, thickening through the day; a boss day's boss comes in its second half;
+//   dusk   the flow stops but the battle goes on into the night (the user: "when it takes long, let the battle go on
+//          continuing into the night"); what is left presses on Odin and his line; nothing withdraws but what reaches
+//          nobody (after `withdraw` with none felled, the last few after `tailStuck`; never a boss); the day is held when
+//          the field is clear;
+//   night  the rest, from then until the night's end (`roundBreather` after dusk), skippable; then the next dawn;
+//   rest   a field not clear when the night ends: "if the sync does not fit, that day just does not run a round and they
+//          rest". The fight is finished; the settlement works, the player may prepare; no round comes this day, and
+//          the next comes at the following dawn. The days counted are the rounds fought, never the sunrises.
+// The day reached is one `round:<n>` entry of `town.told` (`roundReached`); the rest is transient: a load begins at
+// dawn, or at dusk to fight out the raiders a save still holds.
 import { MonsterRank } from './combat-events';
+import { distance, type Point } from './geometry';
 import { eliteSlot, sendElite } from './elite-groups';
-import { isBoss, sendBoss } from './boss-raids';
+import { isBoss, isEcho, sendBoss, sendBossEcho } from './boss-raids';
+import { bossesOfDay } from './campaign-steps';
 import { experiment } from './experiments';
 import { firstRaidSent } from './gate-progression';
 import { hash01 } from './numeric';
 import { odinOf } from './odin-identity';
-import { gameMinutes, groupRanks, invasionDials, raidRoom, siegeRaids } from './raid-progression';
+import { flowRate, flowSwell, gameMinutes, groupRanks, invasionDials, raidRoom, siegeRaids } from './raid-progression';
 import { boundForOdin, huntOdin } from './monster-navigation';
-import { placeFlow, sendRanks, type CombatTown } from './town-monsters';
+import { sendRanks, settlementMight, type CombatTown } from './town-monsters';
 import { TownState } from './town-state';
-import { roundSkyRules, tellSky } from './round-sky';
-import { setBattle, takeBanked } from './battle-state';
+import { poseFirstNight, tellSky } from './round-sky';
+import { roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
 import { gainExperience } from './level-up';
 import { sagaWon } from './gate-seals';
-import type { Person } from './person';
 
+export { roundReached };
 export const roundRules = {
-  /** Seconds between two groups of one round: a round of three hundred comes in over about fifteen seconds. */
+  /** Seconds between two groups of the day's flow, half again early or late by the world's seed. */
   groupGap: 2,
-  /** Raiders in one group of a round at most. */
+  /** Raiders in one group at most. */
   groupMost: 40,
-  /** Raiders in a round at least. */
-  least: 6,
-  /** The first rounds come smaller, while the first tree children are only workers: round n brings (n / `ramp`)²
-   * of its share of the stream, the full share from round `ramp` on. */
-  ramp: 6,
-  /** Experience a second of the breather skipped is worth when the next round is called early, as a share of the
-   * raiders the stream would have sent in that second. */
-  callReward: 0.5,
-  /** Once all of a round has set out and no more than this many of it (or this share) are left, the last of it go for
-   * Odin himself, so a round never ends in a long hunt for stragglers about the buildings. */
+  /** The day's flow is the stream's at `minutesPerDay` of play a day (day 1 at the stream's first minute). */
+  minutesPerDay: 2,
+  /** The first days come thinner, while the first tree children are only workers: day n brings (n / `ramp`)² of the
+   * flow, never less than `rampLeast` of it. */
+  ramp: 4,
+  rampLeast: 0.5,
+  /** Within a day the flow thickens from `early` to `late` of its strength, so its last third presses hardest. */
+  early: 0.6,
+  late: 1.4,
+  /** After dusk, with none felled for `withdraw` seconds what still keeps away withdraws, unfelled; never a boss. */
+  withdraw: 60,
+  /** After dusk no more than this many (or this share of the day's sending) are the last few (`tailStuck`). */
   tailMost: 5,
   tailShare: 0.05,
-  /** Seconds the last of a round may keep away once they go for Odin, and seconds a day may last in all once all of
-   * it has set out: then dusk comes and what is left of it withdraws into the land, unfelled (`crumble`). */
-  tailSeconds: 20,
-  /** Once all of a round has set out and had `walkIn` seconds to come in, a spell this long with nobody of it felled
-   * sends all that is left at Odin. */
-  stale: 15,
-  walkIn: 40,
-  dayMost: 150,
-  /** Seconds of the first night, before the first dawn: Odin gives the first trees life and stakes the first tent. */
-  firstNight: 45,
-  /** A day held before dusk earns a longer night: this share of the day's seconds left (`roundSkyRules.day`). */
-  earned: 0.25,
-  /** Seconds after the day is held before the remains' experience is paid, as Odin draws them in. */
-  payDelay: 1.6,
-  /** The hour the first night stands at, as a share of the day: a little before the earliest sunrise. */
-  firstHour: 0.15,
-  /** Every `bossEvery`th round is a boss round (`bossRound`). */
-  bossEvery: 5,
+  /** Seconds the last few may go without one falling before they withdraw. */
+  tailStuck: 25,
+  /** Seconds of the first night, skippable: Odin alone on the shore by starlight before the first dawn's horn. */
+  firstNight: 6,
+  /** Past dusk while a boss day's boss lives the flow rises by this share a minute, to this much more at most. */
+  bossOvertime: 0.25,
+  bossOvertimeMost: 0.75,
+  /** After the main boss falls, a beat in seconds, then the wave of crumbling spreads this many tiles a second. */
+  bossBeat: 0.6,
+  bossWave: 14,
+  /** A boss day's bosses set out at this share of the day. */
+  bossAt: 0.5,
 };
-export type RoundPhase = 'breather' | 'round';
+export type RoundPhase = DayPhase;
 interface RoundState {
   round: number;
   phase: RoundPhase;
-  /** In a breather, when the next round sets out; its length, for the countdown. */
+  /** When the phase began. */
+  since: number;
+  /** In a night, when the dawn comes. */
   until: number;
-  span: number;
-  /** Raiders of the round still to send, and when the next group sets out. */
-  left: number;
+  /** The day's groups: when the next sets out, and how many have set out today. */
   nextGroup: number;
-  /** Raiders the round brings in all; when it set out, and since when only its last few are left. */
-  size: number;
-  startedAt: number;
-  tailSince: number;
-  /** The chronicle's count of the felled when it last rose, and when. */
+  sent: number;
+  /** Groups due today, sent or not: what draws each one's size and gap from the world's seed. */
+  groups: number;
+  /** How many of a boss day's bosses have set out; the main one's id (-1 none), where it stood last, and when it fell
+   * (-1 while it stands). */
+  bossSent: number;
+  mainBoss: number;
+  /** When the day reached its dusk (-1 before): a boss day's flow goes on past it while its boss lives. */
+  duskAt: number;
+  bossAt: Point;
+  bossFell: number;
+  /** In a rest day, when it ends. */
+  restUntil: number;
+  /** After dusk: the chronicle's count of the felled when it last rose, and when. */
   felled: number;
   felledAt: number;
-  /** When the last round was cleared, and the seconds the last early call skipped. */
-  clearedAt: number;
-  called: number;
+  /** When the last day was held. */
+  heldAt: number;
 }
 const states = new WeakMap<TownState, RoundState>();
-const roundTag = /^round:(\d+)$/;
-/** The round reached, as the save keeps it. */
-export function roundReached(town: TownState): number {
-  for (const entry of town.told) {
-    const m = roundTag.exec(entry);
-    if (m) return Number(m[1]);
-  }
-  return 0;
-}
 function keepRound(town: TownState, round: number): void {
-  const at = town.told.findIndex((entry) => roundTag.test(entry));
+  const at = town.told.findIndex((entry) => /^round:\d+$/.test(entry));
   if (at >= 0) town.told[at] = `round:${round}`;
   else town.told.push(`round:${round}`);
 }
@@ -100,161 +107,267 @@ const raidersLeft = (town: TownState): number =>
 function stateOf(town: TownState): RoundState {
   let state = states.get(town);
   if (!state) {
-    // A load (or the switch turned on) fights out the raiders still afield, else begins a breather.
-    const fighting = raidersLeft(town) > 0, round = roundReached(town),
-      breather = round ? invasionDials().roundBreather : Math.max(roundRules.firstNight, invasionDials().roundBreather);
-    // Experience banked in a battle a save was made in is paid at once.
-    payBanked(town);
-    state = { round, phase: fighting ? 'round' : 'breather', until: town.time + breather, span: breather, left: 0, nextGroup: town.time, size: 0, startedAt: town.time, tailSince: -1, felled: town.chronicle.monstersSlain, felledAt: town.time, clearedAt: -1e9, called: 0 };
+    // A load (or the switch turned on) fights out the raiders still afield at a dusk, else stands at a dawn; a new game
+    // (no day yet) begins in a short night by starlight (the user: "it would be better just to start from night").
+    const fighting = raidersLeft(town) > 0, fresh = !fighting && roundReached(town) === 0;
+    state = { round: roundReached(town), phase: fighting ? 'dusk' : fresh ? 'night' : 'dawn', since: town.time,
+      until: town.time + (fighting ? nightLength() : fresh ? roundRules.firstNight : 0), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9 };
     states.set(town, state);
+    // Experience an older save banked through a day is paid at once.
+    payBanked(town);
   }
   return state;
 }
-/** True for a boss round: every fifth. A hook for the bosses' experiment; rounds send no boss of their own. */
-export const bossRound = (round: number): boolean => round > 0 && round % roundRules.bossEvery === 0;
-/** Raiders in round `round` when it sets out: the stream's flow at this minute over `roundSpan`, grown per round. */
-export function roundSize(town: CombatTown, gate: number, round: number): number {
-  const dials = invasionDials();
-  const ramp = Math.min(1, (round / roundRules.ramp) ** 2);
-  return Math.max(roundRules.least, Math.round((placeFlow(town, gate) * dials.roundSpan) / 60 * ramp * (1 + dials.roundGrowth) ** Math.max(0, round - 1)));
+const enter = (town: TownState, state: RoundState, phase: RoundPhase): void => {
+  state.phase = phase;
+  state.since = town.time;
+  setPhase(town, phase);
+};
+/** True for a boss day (`bossesOfDay`: with the campaign the third and fifth of each step, else every fifth). */
+export const bossRound = (round: number): boolean => bossesOfDay(round).length > 0;
+/** Minutes of the stream a day stands for (day 1 at its first minute): what sets its ranks and its flow. */
+export const dayMinutes = (day: number, progress = 0): number => (Math.max(1, day) - 1 + progress) * roundRules.minutesPerDay;
+/** Raiders a minute in day `day` at `progress` of its battle (0 to 1): the stream's flow at the day's minutes, thinner in
+ * the first days, thicker by `roundGrowth` each day and from early to late within the day. */
+export function dayFlow(town: CombatTown, day: number, progress: number): number {
+  const dials = invasionDials(), minutes = dayMinutes(day, progress),
+    ramp = Math.max(roundRules.rampLeast, Math.min(1, (day / roundRules.ramp) ** 2)),
+    within = roundRules.early + (roundRules.late - roundRules.early) * Math.max(0, Math.min(1, progress));
+  return flowRate(minutes, settlementMight(town), false, town.days) * flowSwell(town.world.seed(), day, minutes) * ramp *
+    (1 + dials.roundGrowth) ** Math.max(0, day - 1) * within;
 }
-/** One group of a round sets out from `gate`, of `size` at most and as much as the cap leaves room for. */
-function sendRoundGroup(town: CombatTown, gate: number, size: number): number {
+/** One group of the day sets out from `gate`, of `size` at most and as much as the cap leaves room for. */
+function sendRoundGroup(town: CombatTown, gate: number, size: number, minutes: number): number {
   const seed = town.world.seed(),
     count = town.raidCount,
     room = Math.min(size, raidRoom(town));
   if (room < 1) return 0;
-  const ranks: MonsterRank[] = groupRanks(room, gameMinutes(town), (i) => hash01(seed, count, i, 0x7b1)),
+  const ranks: MonsterRank[] = groupRanks(room, minutes, (i) => hash01(seed, count, i, 0x7b1)),
     sent = sendRanks(town, gate, ranks);
   ++town.raidCount;
   firstRaidSent(town, gate);
   return sent.length;
 }
-/** The stream in rounds, in place of the flow (`sendStream`): `gate` is the way in that is open. */
+/** The stream in days, in place of the flow (`sendStream`): `gate` is the way in. */
 export function stepRounds(town: CombatTown, gate: number): void {
   const state = stateOf(town);
   // The campaign won (`campaign-steps.ts`): no day comes after Surtr's.
   if (town.told.includes(sagaWon)) {
-    setBattle(town, false);
+    setPhase(town, 'night');
     return;
   }
-  setBattle(town, state.phase === 'round');
-  if (state.phase === 'breather' && town.time - state.clearedAt >= roundRules.payDelay) payBanked(town);
-  // A new game opens in the last of the night before its first day.
-  tellSky(town, state.phase === 'round', state.until, state.round ? (town.time % TownState.secondsPerDay) / TownState.secondsPerDay : roundRules.firstHour);
-  if (state.phase === 'breather') {
-    if (town.time < state.until) return;
-    state.round += 1;
-    keepRound(town, state.round);
-    state.phase = 'round';
-    state.left = state.size = roundSize(town, gate, state.round);
-    state.nextGroup = state.startedAt = town.time;
-    state.tailSince = -1;
-    setBattle(town, true);
-    tellSky(town, true, state.until, roundRules.firstHour);
-  }
-  // With the bosses on (`boss-raids.ts`) a boss day's boss comes with its first groups, as soon as there is room; the
-  // clock's bosses and elite groups do not come.
-  if (experiment('bosses') && bossRound(state.round)) sendBoss(town, gate, state.round / roundRules.bossEvery - 1);
-  if (state.left > 0 && town.time >= state.nextGroup) {
-    // Without the bosses an elite group due by the clock comes with a day, never into a night.
-    if (!experiment('bosses')) {
-      const elite = eliteSlot(gameMinutes(town));
-      if (elite >= 0) sendElite(town, gate);
+  setPhase(town, state.phase);
+  const dayLength = Math.max(10, invasionDials().roundDay),
+    progress = state.phase === 'round' ? (town.time - state.since) / dayLength : 0;
+  // The sky: a battle and a rest day run through the day; after dusk the night runs on to its end whether the field is
+  // clear or not, and a rest day's own night after it.
+  const sky = state.phase === 'rest' ? Math.min(1, (town.time - state.since) / dayLength)
+    : state.phase === 'dusk' || state.phase === 'night' || state.duskAt >= 0 ? Math.min(1, 1 - Math.max(0, state.until - town.time) / nightLength()) : progress;
+  // A new game's first night is posed before its first frame (`poseFirstNight`), never eased into from the calendar's day.
+  if (state.round === 0 && state.phase === 'night') poseFirstNight(town);
+  tellSky(town, state.phase === 'rest' ? 'round' : state.phase === 'dusk' || state.duskAt >= 0 ? 'night' : state.phase, sky, (town.time % TownState.secondsPerDay) / TownState.secondsPerDay);
+  // The day's main boss fallen: the day is its, and the rest of the horde dies by itself.
+  if (bossFallWave(town, state)) return;
+  switch (state.phase) {
+    case 'dawn':
+      // The world stands; the player begins the day (`beginDay`).
+      return;
+    case 'round': {
+      // A boss day's boss comes in the day's second half; while the cap keeps it back, the flow waits for it.
+      const bossWaits = !sendDayBoss(town, state, gate, progress);
+      if (town.time >= state.nextGroup && !bossWaits) {
+        if (!experiment('bosses')) {
+          const elite = eliteSlot(gameMinutes(town));
+          if (elite >= 0) sendElite(town, gate);
+        }
+        const seed = town.world.seed(), n = ++state.groups,
+          gap = roundRules.groupGap * (0.75 + 0.5 * hash01(seed, state.round, n, 0x40d)),
+          // Past dusk (a boss day whose boss lives) at the day's late strength, rising by `bossOvertime` a minute to
+          // `bossOvertimeMost` more, so stalling is punished but a line that holds is not simply erased.
+          overtime = state.duskAt >= 0 ? 1 + Math.min(roundRules.bossOvertimeMost, (roundRules.bossOvertime * (town.time - state.duskAt)) / 60) : 1,
+          due = (dayFlow(town, state.round, Math.min(1, progress)) * overtime * gap) / 60,
+          size = Math.floor(due) + Number(hash01(seed, state.round, n, 0x40e) < due - Math.floor(due));
+        if (size > 0) state.sent += sendRoundGroup(town, gate, Math.min(roundRules.groupMost, siegeRaids.groupMost, size), dayMinutes(state.round, Math.min(1, progress)));
+        state.nextGroup = town.time + gap;
+      }
+      // Dusk; but on a boss day while its main boss lives the flow goes on into the night ("if the boss is caught late,
+      // the enemies keep coming out without end"), and the night's end is still counted from the dusk.
+      if (progress >= 1 && state.duskAt < 0) {
+        state.duskAt = town.time;
+        state.until = town.time + nightLength();
+      }
+      if (progress >= 1 && !bossLives(town, state)) {
+        enter(town, state, 'dusk');
+        state.felledAt = town.time;
+      }
+      return;
     }
-    const uneven = hash01(town.world.seed(), town.raidCount, 0x40d);
-    state.left -= sendRoundGroup(town, gate, Math.min(roundRules.groupMost, siegeRaids.groupMost, state.left));
-    state.nextGroup = town.time + roundRules.groupGap * (0.75 + 0.5 * uneven);
-  }
-  let alive = raidersLeft(town);
-  if (town.chronicle.monstersSlain !== state.felled) [state.felled, state.felledAt] = [town.chronicle.monstersSlain, town.time];
-  // The last few, or all that is left once nobody of it has fallen for a while (gone round the line after the workers,
-  // who only run), go for Odin himself: the round comes to him and to those he leads.
-  if (state.left <= 0 && alive > 0 && (alive <= Math.max(roundRules.tailMost, state.size * roundRules.tailShare) ||
-    town.time - Math.max(state.felledAt, state.nextGroup + roundRules.walkIn) > roundRules.stale)) {
-    if (state.tailSince < 0) state.tailSince = town.time;
-    const tail = town.beasts.filter((m) => m.raider && m.health > 0 && !boundForOdin(m));
-    huntOdin(town, tail);
-    for (const m of tail) m.path = [];
-  }
-  // The last few that keep away (one stuck at the rim, out of every reach), or a night that outlasts the dark: dawn
-  // comes and they crumble, so a round never stands open for ever.
-  if (state.left <= 0 && alive > 0 && town.time > state.nextGroup + roundRules.walkIn && ((state.tailSince >= 0 && town.time - state.tailSince > roundRules.tailSeconds) ||
-    town.time - state.startedAt > roundRules.dayMost)) {
-    crumble(town);
-    alive = raidersLeft(town);
-  }
-  if (state.left <= 0 && alive === 0) {
-    // Held: every enemy of the day is felled. The night begins, the longer the sooner the day was held; what Odin
-    // learned is paid as he draws the remains in (`payDelay`).
-    state.phase = 'breather';
-    state.span = Math.round(invasionDials().roundBreather + roundRules.earned * Math.max(0, roundSkyRules.day - (town.time - state.startedAt)));
-    state.until = town.time + state.span;
-    state.clearedAt = town.time;
-    setBattle(town, false);
-    tellSky(town, false, state.until, roundRules.firstHour);
+    case 'dusk':
+    case 'rest': {
+      sendDayBoss(town, state, gate, 1);
+      let alive = raidersLeft(town);
+      if (town.chronicle.monstersSlain !== state.felled) [state.felled, state.felledAt] = [town.chronicle.monstersSlain, town.time];
+      // After dusk what is left presses on Odin and those with him: none stands about the base in the dark.
+      if (alive > 0) {
+        const left = town.beasts.filter((m) => m.raider && m.health > 0 && !boundForOdin(m));
+        if (left.length) {
+          huntOdin(town, left);
+          for (const m of left) m.path = [];
+        }
+      }
+      // The last few that reach nobody (a spitter standing off at the rim, seen on day 4) withdraw once none has fallen
+      // for `tailStuck`; any number of them after `withdraw`. Never a boss.
+      const fewLeft = alive <= Math.max(roundRules.tailMost, state.sent * roundRules.tailShare);
+      if (alive > 0 && town.time - state.felledAt > (fewLeft ? roundRules.tailStuck : roundRules.withdraw)) {
+        town.beasts = town.beasts.filter((m) => !(m.raider && m.health > 0) || isBoss(m));
+        alive = raidersLeft(town);
+      }
+      if (state.phase === 'dusk') {
+        // The field clear before the night's end: the day is held and the rest of the night is rest. Still fighting when
+        // the night ends: the day after is a rest day, with no round.
+        if (alive === 0 && town.time < state.until) {
+          enter(town, state, 'night');
+          state.heldAt = town.time;
+        } else if (town.time >= state.until) {
+          enter(town, state, 'rest');
+          state.restUntil = town.time + dayLength;
+        }
+      } else if (alive === 0 && town.time >= state.restUntil) {
+        // The rest day over and its field clear: its night, then a dawn with a round.
+        enter(town, state, 'night');
+        state.until = town.time + nightLength();
+      }
+      return;
+    }
+    case 'night':
+      if (town.time >= state.until) dawn(town, state);
+      return;
   }
 }
-/** Pays Odin what he learned in the battle. */
+/** Sends a boss day's bosses (`bossesOfDay`) once `progress` has passed `bossAt`, the day's own first. False only while
+ * one is due and has not set out. */
+function sendDayBoss(town: CombatTown, state: RoundState, gate: number, progress: number): boolean {
+  const bosses = experiment('bosses') ? bossesOfDay(state.round) : [];
+  if (state.bossSent >= bosses.length || progress < roundRules.bossAt) return true;
+  while (state.bossSent < bosses.length) {
+    const boss = bosses[state.bossSent];
+    if (!(boss.echo ? sendBossEcho(town, gate, boss.slot) : sendBoss(town, gate, boss.slot))) break;
+    // The day's main boss (not an echo): its fall ends the day (`bossFallWave`).
+    if (!boss.echo) state.mainBoss = [...town.beasts].reverse().find((m) => isBoss(m) && !isEcho(m) && m.health > 0)?.id ?? -1;
+    ++state.bossSent;
+  }
+  return state.bossSent >= bosses.length;
+}
+/**
+ * A boss day is its boss's (the user, 2026-12-01: "Make it so that when just the boss is felled, the rest all die by
+ * themselves."): when the day's main boss falls, the flow stops, and every raider afield (the echo too) crumbles where it
+ * stands in a wave spreading from where the boss fell (`bossWave` tiles a second, after a beat of `bossBeat`); they
+ * count as felled, leave their remains for Odin to draw in and teach him as any kill of his (the user: "It is right that
+ * the crumbled enemies ... give experience too."). Then the day is held as any other. True while the wave runs.
+ */
+function bossFallWave(town: CombatTown, state: RoundState): boolean {
+  if (state.mainBoss < 0) return false;
+  const boss = town.beasts.find((m) => m.id === state.mainBoss);
+  if (boss && boss.health > 0) {
+    state.bossAt = { ...boss.position };
+    return false;
+  }
+  if (state.bossFell < 0) state.bossFell = town.time;
+  const reach = Math.max(0, town.time - state.bossFell - roundRules.bossBeat) * roundRules.bossWave,
+    odin = odinOf(town);
+  let left = 0;
+  for (const m of town.beasts) {
+    if (!m.raider || m.health <= 0) continue;
+    // Felled as by Odin's own hand: counted, and his to learn from (the user: "the crumbled enemies ... give
+    // experience too").
+    if (distance(m.position, state.bossAt) <= reach) town.hurtCreature(m, m.health + 1, odin);
+    else ++left;
+  }
+  if (left) {
+    // The flow stops at once: the day goes to its dusk, its night counted from now.
+    if (state.phase === 'round') {
+      enter(town, state, 'dusk');
+      state.felledAt = town.time;
+      if (state.duskAt < 0) state.until = town.time + nightLength();
+    }
+    return true;
+  }
+  state.mainBoss = -1;
+  if (state.phase === 'round') {
+    enter(town, state, 'dusk');
+    if (state.duskAt < 0) state.until = town.time + nightLength();
+  }
+  return false;
+}
+/** A boss day's main boss is due or afield and not yet fallen. */
+function bossLives(town: TownState, state: RoundState): boolean {
+  if (!experiment('bosses') || !bossesOfDay(state.round).length) return false;
+  if (state.mainBoss < 0) return state.bossSent === 0;
+  return town.beasts.some((m) => m.id === state.mainBoss && m.health > 0);
+}
+/** Seconds from dusk to the next dawn (`roundBreather`): the night's battle, then its rest. */
+const nightLength = (): number => Math.max(1, invasionDials().roundBreather);
+/** The dawn: the horn (the interface's, on the phase) and the world stands. */
+function dawn(town: TownState, state: RoundState): void {
+  enter(town, state, 'dawn');
+}
+/** Pays Odin what an older save banked through a day (`takeBanked`). */
 function payBanked(town: TownState): void {
   const odin = odinOf(town), points = odin ? takeBanked(town) : 0;
   if (odin && points > 0) gainExperience(town, odin, points);
 }
-/** What is left of a round at dusk withdraws into the land: gone, not felled. */
-function crumble(town: TownState): void {
-  // A boss never withdraws: the day is not held until it is felled.
-  town.beasts = town.beasts.filter((m) => !(m.raider && m.health > 0) || isBoss(m));
-}
-/**
- * The player calls the next round now: the breather's seconds left are paid to Odin as a little experience (half of
- * what the stream would have brought in them). Returns the seconds skipped; 0 when there was no breather to cut.
- */
-export function callRound(town: CombatTown): number {
+/** The player is ready: the day begins. False when it is not dawn. */
+export function beginDay(town: TownState): boolean {
   const state = states.get(town);
-  if (!state || state.phase !== 'breather' || !invasionDials().stream) return 0;
-  const skipped = Math.max(0, state.until - town.time),
-    odin: Person | null = odinOf(town);
-  if (skipped <= 0) return 0;
-  if (odin) {
-    const points = Math.round((skipped * placeFlow(town, 0) / 60) * roundRules.callReward);
-    if (points > 0) town.rewardExperience(odin, points);
-  }
-  state.until = town.time;
-  state.called = skipped;
-  return skipped;
+  if (!state || state.phase !== 'dawn' || !invasionDials().stream || town.told.includes(sagaWon)) return false;
+  state.round += 1;
+  keepRound(town, state.round);
+  enter(town, state, 'round');
+  state.nextGroup = town.time;
+  state.sent = state.groups = 0;
+  state.bossSent = 0;
+  state.mainBoss = state.bossFell = state.duskAt = -1;
+  return true;
 }
-/** What the interface tells of the rounds. Undefined before the stream has begun in a game of rounds. */
+/** The night skipped: the dawn comes now. False when it is not night. */
+export function callRound(town: TownState): boolean {
+  const state = states.get(town);
+  if (!state || state.phase !== 'night') return false;
+  dawn(town, state);
+  return true;
+}
+/** True at dawn with the rounds on: the world's clock stands (no renewal, no shift work, no daily regrowth). */
+export const stands = (town: TownState): boolean => experiment('rounds') && states.get(town)?.phase === 'dawn';
+/** What the interface tells of the days. Undefined before the rounds have looked at the town. */
 export interface RoundOutlook {
   round: number;
   phase: RoundPhase;
-  /** Seconds of the breather left, and its length. */
+  /** Seconds the phase has lasted; in the battle, to dusk; in the night, to dawn. */
+  since: number;
   wait: number;
-  span: number;
-  /** Enemies of the round still to come or afield. */
+  /** Enemies afield. */
   left: number;
-  /** Seconds since the last round was cleared, and since the round now or last set out. */
+  /** Seconds since the last day was held. */
   cleared: number;
-  begun: number;
+  /** A boss day: the day now, or at dawn and night the next. */
   boss: boolean;
 }
 export function roundOutlook(town: TownState): RoundOutlook | undefined {
   const state = states.get(town);
   if (!state) return undefined;
+  const day = Math.max(10, invasionDials().roundDay);
   return {
     round: state.round,
     phase: state.phase,
-    wait: Math.max(0, state.until - town.time),
-    span: state.span,
-    left: state.left + raidersLeft(town),
-    cleared: town.time - state.clearedAt,
-    begun: state.round ? town.time - state.startedAt : Infinity,
-    boss: bossRound(state.round + (state.phase === 'breather' ? 1 : 0)),
+    since: town.time - state.since,
+    wait: state.phase === 'round' ? Math.max(0, state.since + day - town.time) : state.phase === 'night' ? Math.max(0, state.until - town.time) : 0,
+    left: raidersLeft(town),
+    cleared: town.time - state.heldAt,
+    boss: bossRound(state.round + (state.phase === 'dawn' || state.phase === 'night' ? 1 : 0)),
   };
 }
-/** Seconds before dawn in which the placed go to their places. */
-export const duskSeconds = 5;
-/** True in the day's battle with the rounds on (a round open, or dawn a few seconds off): the placed stand to their places. */
+/** True from dawn to dusk with the rounds on: the placed stand to their places. */
 export function battleNow(town: TownState): boolean {
   const state = states.get(town);
-  return !!state && (state.phase === 'round' || state.until - town.time < duskSeconds);
+  return !!state && state.phase !== 'night';
 }

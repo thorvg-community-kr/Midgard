@@ -1,3 +1,4 @@
+import { roundReached } from './battle-state';
 import { Structure, isSeat } from './building-catalog';
 import type { Building } from './town-models';
 import type { Point } from './geometry';
@@ -176,16 +177,17 @@ export interface InvasionDials {
   might: boolean;
   /** Elite groups with a champion set out every `eliteEvery` minutes. */
   elites: boolean;
-  /** With the experiment `rounds` (`raid-rounds.ts`): seconds of the breather between two rounds, the seconds of the
-   * stream's flow a round brings, and how much larger each round is than the one before, compounded. */
+  /** With the experiment `rounds` (`raid-rounds.ts`): seconds of the night between a day held and the next dawn,
+   * seconds a day's battle lasts from the player's "Begin the day" to dusk, and how much thicker each day's flow is than
+   * the one before, compounded. */
   roundBreather: number;
-  roundSpan: number;
+  roundDay: number;
   roundGrowth: number;
   /** With the experiment `steps` (`campaign-steps.ts`): how much tougher and harder-biting each step of the campaign
    * is than the one before, compounded. */
   stepHarden: number;
-  /** With the rounds on, the hardening's share a minute in place of `harden`: a day is fought over a minute and a
-   * half or more, so the stream's hardening ended the rounds by day ten to fourteen. */
+  /** With the rounds on, the hardening's share a day (from day `roundRules.hardenFrom`) in place of `harden` a minute:
+   * the days are of a fixed length and the dawn stands, so the run hardens by the day, never by the clock. */
   roundHarden: number;
 }
 export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
@@ -202,10 +204,10 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   hardenFrom: siegeRaids.hardenFrom,
   might: false,
   elites: true,
-  roundBreather: 25,
-  roundSpan: 75,
+  roundBreather: 75,
+  roundDay: 100,
   roundGrowth: 0.05,
-  roundHarden: 0.1,
+  roundHarden: 0.06,
   stepHarden: 0.75,
 });
 let dials: Readonly<InvasionDials> = invasionDefaults;
@@ -264,8 +266,13 @@ export function groupRanks(size: number, minutes: number, roll: (i: number) => n
   return ranks.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 /** What a raider setting out `minutes` into the game has of health and bite against one of the first ten minutes. */
-export const hardness = (minutes: number): number =>
-  (1 + (experiment('rounds') ? dials.roundHarden : dials.harden)) ** Math.max(0, minutes - dials.hardenFrom);
+export const hardness = (minutes: number): number => (1 + dials.harden) ** Math.max(0, minutes - dials.hardenFrom);
+/** The day from which the rounds harden (`roundHarden` a day, compounded). */
+export const roundHardenFrom = 5;
+/** How tough and hard-biting a raider setting out now is: with the rounds on by the day reached (the days are of one
+ * length and the dawn stands, so nothing hardens by waiting), else by the minutes held. */
+export const hardnessNow = (town: TownState): number =>
+  experiment('rounds') ? (1 + dials.roundHarden) ** Math.max(0, roundReached(town) - roundHardenFrom) : hardness(gameMinutes(town));
 /** Raiders still on the field share the population limit with the next night's reinforcements. */
 export function raidRoom(town: TownState): number {
   const alive = town.beasts.reduce((count, m) => count + Number(m.raider && m.health > 0), 0);

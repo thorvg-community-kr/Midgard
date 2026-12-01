@@ -10,7 +10,7 @@ import { bandAttack } from './odin-band';
 import { odinOf } from './odin-identity';
 import { noteOdinInput } from './odin-on-his-own';
 import { type Person } from './person';
-import { battleNote, inBattle } from './battle-state';
+import { notNowNote, preparing } from './battle-state';
 import { beginGiveLife, canGiveLife, sproutRoomLeft, treeBornGame } from './sprouts';
 import { openTypes, unitTypeName } from './odin-perks';
 import { toggledType } from './unit-types';
@@ -76,7 +76,7 @@ function treeAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
   if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: giveLifeWord(town) };
   // With the rounds on Odin does no work: a tree he cannot give life is left to the workers.
   if (experiment('rounds')) return null;
-  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : inBattle(town) ? battleNote : noManaNote;
+  const note = sproutRoomLeft(town) <= 0 ? noRoomNote : !preparing(town) ? notNowNote(town) : noManaNote;
   return canHarvest(odin, harvestProduct(map, x, y, false))
     ? { kind: 'fell', id: cell, at, word: 'Fell', ...(treeBornGame(town) ? { note } : {}) }
     : null;

@@ -1,4 +1,4 @@
-import { battleNote, inBattle } from './battle-state';
+import { notNowNote, preparing } from './battle-state';
 import { finishedBuilding, finishedRoad } from './level-up';
 import { isOdin, odinOf } from './odin-identity';
 // Native town.cpp placement, construction, staffing and land rules. No tutorial policy is added here.
@@ -333,8 +333,8 @@ export function canPlace(this: ConstructionTown, kind: Structure, center: Point,
   const check = new Check(false, '', spec.cost.clone()),
     village = this.settlementAt(center);
   if (!spec.buildable) return refuse(check, 'Grows from an earlier stage');
-  // With the rounds on nothing new is staked in the day's battle (`battle-state.ts`).
-  if (inBattle(this)) return refuse(check, battleNote);
+  // With the rounds on a stake is a dawn act (`battle-state.ts`).
+  if (!preparing(this)) return refuse(check, notNowNote(this));
   if (this.population(village) < spec.requiredPopulation)
     return refuse(check, 'Needs ' + spec.requiredPopulation + ' people in this village');
   if (isSeat(kind) && odinOf(this)) return refuse(check, 'Choose a building');
@@ -437,7 +437,7 @@ export function completeConstruction(this: ConstructionTown): void {
 export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number): Check {
   const check = new Check();
   if (path.length < 2) return refuse(check, 'Hold and draw a road');
-  if (inBattle(this)) return refuse(check, battleNote);
+  if (!preparing(this)) return refuse(check, notNowNote(this));
   const total = pathLength(path);
   if (total < f32(0.5)) return refuse(check, 'Too short');
   if (total > TownState.maxRoadLength) return refuse(check, 'Too long');

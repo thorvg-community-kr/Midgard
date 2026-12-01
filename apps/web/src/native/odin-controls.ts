@@ -3,8 +3,10 @@
 // walks only by the joystick under a thumb on open ground. With a mouse the buttons stand in an arc beside him
 // (`odin-arc.ts`), shown and hidden by Q or a right click; on touch they live in a drawer at the foot of the screen
 // (`odin-drawer.ts`), slid up and down by its handle. Give life is a press held on the tree (`holdLife`).
-import { callRound } from '../../../../packages/engine/src/raid-rounds';
-import { cancelDrag, dragMoved, dragNote, dragging, endDrag, moveDrag, startDrag, unitUnder } from './unit-drag';
+import { beginDay, callRound } from '../../../../packages/engine/src/raid-rounds';
+import { cancelDrag, dragMoved, dragNote, draggedUnit, dragging, endDrag, moveDrag, startDrag, unitUnder } from './unit-drag';
+import { markTree, panByKeys, panView, placing, stepPlacement } from './placement-mode';
+import { boxing, clearSelection, endBox, moveBox, placeSelection, selectKindNear, selectOne, selected, selectionHud, startBox } from './unit-select';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
 import { sproutCount } from '../../../../packages/engine/src/sprouts';
@@ -347,6 +349,8 @@ const movement = new Set(['keyw', 'keya', 'keys', 'keyd', 'arrowup', 'arrowdown'
 /** Keys the game keeps for itself whoever plays: pause, speed, cancel, the drawing keys and the log. */
 const gameKeys = new Set(['space', 'tab', 'escape', 'return', 'backspace', 'f1', 'f2', 'f3', 'f4']);
 function steerByKeys(town: Town, keys: Set<string>): void {
+  // In the dawn's placement the keys pan the view (`placement-mode.ts`): Odin is not steered.
+  if (placing(town)) return steerOdin(town, point(0, 0), false);
   const has = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   steerOdin(
     town,
@@ -362,6 +366,8 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     down = event.type === 'KeyDown';
   // Esc also hides the arc, and goes on to close what else it closes.
   if (raw === 'escape' && down && app.arcOpen) app.arcOpen = false;
+  // Esc clears a selection first (`unit-select.ts`).
+  if (raw === 'escape' && down && clearSelection(town)) return true;
   if (gameKeys.has(raw)) return false;
   if (event.control || event.meta || event.alt) return !down && input.keys.delete(key) ? (steerByKeys(town, input.keys), true) : false;
   if (movement.has(key)) {
@@ -402,8 +408,8 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
   } else if (key === 'keyz' || key === 'keyx') {
     if (first) share(app, key === 'keyz' ? -1 : 1);
   } else if (key === 'keyn') {
-    // With the rounds on, N calls the dawn now (`raid-rounds.ts`).
-    if (first && experiment('rounds')) callRound(town as unknown as CombatTown);
+    // With the rounds on, N begins the day at dawn and calls the dawn at night (`raid-rounds.ts`).
+    if (first && experiment('rounds') && !beginDay(town)) callRound(town);
   } else if (key === 'keyi') {
     if (first) toggleInventory(app);
   } else if (key === 'keyq') {
@@ -431,6 +437,15 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (event.type === 'PointerUp') input.stick = null;
     return true;
   }
+  // In placement a finger drawn over open ground draws the selection's box (`unit-select.ts`).
+  if (boxing(town)) {
+    if (event.type === 'PointerMove') moveBox(town, point(event.x, event.y));
+    else if (event.type === 'PointerUp') {
+      endBox(app, point(event.x, event.y), false);
+      input.stick = null;
+    }
+    return true;
+  }
   if (!stick) return true;
   stick.at = point(event.x, event.y);
   const dx = stick.at.x - stick.base.x,
@@ -442,9 +457,12 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (letGoLife(app, 'finger')) return true;
     if (stick.engaged) steerByKeys(town, input.keys);
     else if (app.context.time() - stick.since < odinRules.tap) {
+      // With the rounds on a tap on a unit selects its kind near it (`unit-select.ts`); it comes before the rest.
+      const under = experiment('rounds') && stick.unit ? unitUnder(app, stick.base, true) : null;
       // Mashing on touch: a short tap on or about Odin, or on the thing he stands by, is a press.
-      const act = experiment('mashing') ? actInReach(town) : null;
-      if (act && mashes(act.kind) && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) commit(app, act);
+      const act = !under && experiment('mashing') ? actInReach(town) : null;
+      if (under && under.id >= 0) selectKindNear(town, under.id);
+      else if (act && mashes(act.kind) && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) commit(app, act);
       // Else a short tap on one of the player's buildings opens its window.
       else pressBuilding(app, app.renderer.pick(stick.base));
     }
@@ -456,6 +474,12 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     if (stick.unit && startDrag(app, stick.base, true)) {
       letGoLife(app, 'finger');
       moveDrag(app, stick.at);
+      return true;
+    }
+    // In placement there is no joystick: the finger draws the box.
+    if (placing(town)) {
+      startBox(town, stick.base);
+      moveBox(town, stick.at);
       return true;
     }
     stick.engaged = true;
@@ -480,17 +504,39 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     return false;
   }
   if (event.type === 'Gesture') {
-    // Two fingers only zoom: the view stays on Odin.
+    // Two fingers only zoom: the view stays on Odin; in placement they also move the free view.
     if (event.gesture) app.zoomBy(event.gesture.scale, screen);
+    if (event.gesture && placing(town)) panView(app, -event.gesture.dx, -event.gesture.dy);
+    return true;
+  }
+  // In placement a middle drag moves the free view.
+  const pan = panning.get(town);
+  if (pan && !touch) {
+    if (event.type === 'PointerMove') {
+      panView(app, pan.x - screen.x, pan.y - screen.y);
+      panning.set(town, screen);
+    } else if (event.type === 'PointerUp') panning.delete(town);
     return true;
   }
   // With the rounds on a press on a tree child dragged and let go places it (`unit-drag.ts`); held still on a tree under
-  // it, Give life goes on until the drag moves; a press that never moves walks Odin there as before.
+  // it, Give life goes on until the drag moves; a press that never moves selects it (`unit-select.ts`; shift adds).
   if (dragging(town) && !touch) {
     if (event.type === 'PointerMove') {
       moveDrag(app, screen);
       if (dragMoved(town)) letGoLife(app, 'pointer');
-    } else if (event.type === 'PointerUp' && !endDrag(app, screen) && !letGoLife(app, 'pointer')) walkOdin(town, worldPoint(app, screen));
+    } else if (event.type === 'PointerUp') {
+      const id = draggedUnit(town);
+      if (!endDrag(app, screen) && !letGoLife(app, 'pointer') && id >= 0) selectOne(town, id, event.shift);
+    }
+    return true;
+  }
+  // With the rounds on a drag on open ground draws a box that selects; a click there clears the selection and walks Odin.
+  if (boxing(town) && !touch) {
+    if (event.type === 'PointerMove') moveBox(town, screen);
+    else if (event.type === 'PointerUp' && !endBox(app, screen, event.shift)) {
+      if (!event.shift) clearSelection(town);
+      if (!placing(town)) walkOdin(town, worldPoint(app, screen));
+    }
     return true;
   }
   if (event.type === 'PointerMove') {
@@ -511,6 +557,10 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   }
   if (event.type !== 'PointerDown') return false;
   const inHud = app.context.controlAt(screen.x, screen.y);
+  if (event.button === middleButton && !touch && placing(town)) {
+    panning.set(town, screen);
+    return true;
+  }
   if (event.button !== 1 && !touch) {
     // The right button gives no order and moves no camera: it puts down what is in hand and closes a window, and with
     // nothing to put down or close it shows or hides the arc as Q does (the user, 2026-11-30).
@@ -520,6 +570,8 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     else if (closeInventory(app)) return true;
     else if (app.selected >= 0) closeInspection(app);
     else if (app.globalCard >= 0) closeBuildMenu(app);
+    // With a selection a right click places it there, and with shift adds the spot to its path (`unit-select.ts`).
+    else if (event.button === secondaryButton && experiment('rounds') && selected(town).length) placeSelection(app, screen, event.shift);
     else if (event.button === secondaryButton) toggleArc(app);
     return true;
   }
@@ -533,8 +585,10 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
   if (touch) {
     // A finger on a tree Odin can give life: held still a moment it gives it (`odinFrame`).
     const hit = app.renderer.pick(screen),
-      act = hit?.kind === 'tree' ? actOn(town, 'tree', hit.id) : null;
-    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), tree: act?.kind === 'wake' ? act : null,
+      act = hit?.kind === 'tree' ? actOn(town, 'tree', hit.id) : null,
+      // In placement a finger on a tree marks it for Odin to give life (`placement-mode.ts`).
+      marked = act?.kind === 'wake' && placing(town) && markTree(town, act.id);
+    input.stick = { base: screen, at: screen, engaged: false, since: app.context.time(), tree: act?.kind === 'wake' && !marked ? act : null,
       unit: experiment('rounds') && !!unitUnder(app, screen, true) };
     event.claim = 'stick';
     app.context.setPointerPosition(-1, -1);
@@ -545,12 +599,16 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     target = hit ? actTargets[hit.kind] : undefined,
     act = hit && target ? actOn(town, target, hit.id) : null;
   const unit = experiment('rounds') && startDrag(app, screen, false);
-  // A press on a building opens its window; a site's own act (build, repair) still goes on.
-  if (pressBuilding(app, hit) && (!act || opensWindow(act))) return true;
-  if (act?.kind === 'wake') holdLife(app, act, 'pointer');
-  else if (unit) {
-    // A press on a tree child: a drag, or with no move a walk when it is let go.
-  } else if (act) input.pressed = act;
+  // Overlapping, a unit comes first (a drag, or a click that selects it), then a building's window, then a tree, then
+  // the ground (with the rounds a box or, a plain click, a walk).
+  if (unit) {
+    // A press on a tree child: a drag, or with no move a selection when it is let go.
+    // A press on a building opens its window; a site's own act (build, repair) still goes on.
+  } else if (pressBuilding(app, hit) && (!act || opensWindow(act))) return true;
+  else if (act?.kind === 'wake' && placing(town)) markTree(town, act.id);
+  else if (act?.kind === 'wake') holdLife(app, act, 'pointer');
+  else if (act) input.pressed = act;
+  else if (experiment('rounds')) startBox(town, screen);
   else {
     input.press = { at: screen, since: app.context.time(), leading: false };
     walkOdin(town, worldPoint(app, screen));
@@ -615,6 +673,13 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   if (input.answer && now > input.answer.until) input.answer = null;
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
   app.easeZoom(elapsed, app.theme.reducedMotion);
+  // In placement Odin goes to the marked trees by himself and the view is free; after it the view eases back to him.
+  stepPlacement(town);
+  if (placing(town)) {
+    panByKeys(app, input.keys, elapsed);
+    freedView.add(town);
+    return;
+  }
   if (app.touchPlacement && app.tool !== Tool.Select) return;
   // On touch the view lifts him over the open drawer where it would hide him (`viewShift`).
   const p = project(odin.position.x, odin.position.y),
@@ -629,11 +694,12 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
   // camp, cut.
   const far = Math.hypot(tx - app.camera.x, ty - app.camera.y) * app.camera.zoom > Math.max(app.viewWidth, app.viewHeight),
-    cut = !input.followed || far || app.theme.reducedMotion,
+    cut = !input.followed || (far && !freedView.has(town)) || app.theme.reducedMotion,
     from = input.aim ?? point(tx, ty);
   input.followed = true;
   input.aim = point(tx, ty);
   if (Math.abs(tx - app.camera.x) + Math.abs(ty - app.camera.y) < 0.02) return;
+  if (Math.abs(tx - app.camera.x) + Math.abs(ty - app.camera.y) < 8) freedView.delete(town);
   if (cut) {
     app.camera.x = tx;
     app.camera.y = ty;
@@ -670,6 +736,11 @@ function tappedOn(app: GameCommandApp, at: Point, act: OdinAct): boolean {
 }
 /** The right mouse button as events number it (the browser's button plus one). */
 const secondaryButton = 3;
+const middleButton = 2;
+/** A view set free in placement, eased back to Odin rather than cut to him however far it stands. */
+const freedView = new WeakSet<Town>();
+/** Where a middle drag of the free view last stood, in placement. */
+const panning = new WeakMap<Town, Point>();
 /** Q or a right click shows and hides the arc; on touch it opens and shuts the drawer. Every key works the same while it is hidden. */
 export function toggleArc(app: Pick<GameAppState, 'arcOpen'>): void {
   app.arcOpen = !app.arcOpen;
@@ -861,6 +932,7 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
   manaBar(app, town);
   acquiredCount(app, town);
   stickMark(app);
+  selectionHud(app as Parameters<typeof selectionHud>[0]);
   if (app.touchMode) {
     odinDrawer(app, w);
     return;

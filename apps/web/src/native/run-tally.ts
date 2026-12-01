@@ -3,7 +3,7 @@
 // numbers that come, for as long as you can: how far can you hold, without limit." Both numbers are saved facts:
 // the game's clock and the chronicle's count.
 import { Align, ButtonStyle, Rect, button, meter } from '../../../../packages/native-ui/src';
-import { callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
+import { beginDay, callRound, roundOutlook, type RoundOutlook } from '../../../../packages/engine/src/raid-rounds';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { withKey } from './key-words';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
@@ -82,7 +82,8 @@ export function runTally(app: GameHudApp, width: number): void {
     // It swells about its own middle, so nothing beside it moves.
     words = new Rect(Math.round(clock.x + clock.w / 2 - wide / 2), clock.y + clock.h + 5 - grow / 2, wide, 16 + grow);
   const rounds = shownRounds(town),
-    head = rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
+    // At dawn the game is in placement (`placement-mode.ts`), and says so with the day it prepares.
+    head = rounds?.phase === 'dawn' ? `Placement · ${dayWords(rounds.round + 1)} · ` : rounds && rounds.round > 0 ? `${dayWords(rounds.round)} · ` : '';
   edgedText(c, words, `${head}Held ${heldWords(heldSeconds(town))} · ${count} felled`, 12 + grow, true, Align.Center, inked ? app.theme.inkAccent : undefined);
   // With the rounds on the line under it is the day's (`roundLine`) in place of the best, and the boss bar goes below.
   if (rounds) {
@@ -115,42 +116,62 @@ export const dayWords = (day: number): string => (stepsOn() ? `${stepNames[stepO
 function dawnWords(day: number): string {
   if (stepsOn() && day > 1 && (day - 1) % stepRules.daysPerStep === 0)
     return stepOfDay(day) === 1 ? 'The frost comes down from the mountains.' : "Muspell's fire comes.";
-  return 'Day breaks. For Valhalla.';
+  return 'Day breaks.';
 }
 /** The rounds of the experiment `rounds`, while it is on and the stream has begun. */
 export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => (experiment('rounds') ? roundOutlook(town) : undefined);
-/** The last round whose clearing was heard, by town. */
-const heard = new WeakMap<object, number>();
-/** Seconds "Day breaks" and "Day 7 held" stand under the tally. */
+/** The last day whose dawn's horn and whose holding were heard, by town. */
+const heard = new WeakMap<object, { dawn: number; held: number }>();
+/** Seconds the moments under the tally stand ("Day breaks.", "For Valhalla.", "Day 7 held"). */
 export const clearedShown = 2.5;
 /**
- * Under the tally with the rounds on (`raid-rounds.ts`): as the day breaks, "Day breaks. For Valhalla." in the accent
- * ink; in the day's battle how many of it are left; when it is held, "Day 7 held", swelling once; then through the
- * night the countdown to dawn on a small button that calls the dawn now (N), a finger's height on touch.
+ * Under the tally with the rounds on (`raid-rounds.ts`; the user, 2026-12-01: "when day comes a horn sounds, and it is
+ * unit placement time → the player is ready → the round starts → the battle goes on until night comes"):
+ * at dawn the horn and "Day breaks.", then the button that begins the day (N), a finger's height on touch, where
+ * the drawer may be closed; as it begins "For Valhalla."; through the battle the seconds to dusk; at dusk how many are
+ * left; held, "Day 7 held"; through the night the seconds to dawn on a button that calls it now (N).
  */
 function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
   const c = app.context, t = app.theme,
+    sounds = heard.get(app.town) ?? { dawn: -1, held: -1 },
     moment = (words: string, since: number) => {
       const swell = t.reducedMotion ? 0 : Math.sin(Math.PI * Math.min(1, since / 0.6)) * 3;
       edgedText(c, new Rect(line.x - 40, line.y - swell / 2, line.w + 80, 18 + swell), words, 15 + swell, true, Align.Center, t.inkAccent);
+    },
+    pill = (id: string, words: string, act: () => unknown, style = ButtonStyle.Default) => {
+      const w = Math.max(line.w, Math.ceil(c.textWidth(words, 14, false)) + 32), h = app.touchMode ? 36 : 22;
+      button(c, id, new Rect(Math.round(line.x + (line.w - w) / 2), line.y - 2, w, h), words, () => act(), style);
     };
-  if (rounds.phase === 'round') {
-    if (rounds.begun < clearedShown) moment(dawnWords(rounds.round), rounds.begun);
-    else edgedText(c, line, `${rounds.left} left`, 11, false, Align.Center);
-    return;
+  heard.set(app.town, sounds);
+  switch (rounds.phase) {
+    case 'dawn':
+      if (sounds.dawn !== rounds.round) {
+        sounds.dawn = rounds.round;
+        app.cues.push(new Sound(Cue.DuskHorn, 0.9));
+      }
+      if (rounds.since < clearedShown) moment(dawnWords(rounds.round + 1), rounds.since);
+      else pill('round-begin', withKey(app, 'Begin the day', 'N'), () => beginDay(app.town), ButtonStyle.Primary);
+      return;
+    case 'round':
+      if (rounds.since < clearedShown) moment('For Valhalla.', rounds.since);
+      else edgedText(c, line, `Dusk in ${Math.ceil(rounds.wait)} s`, 11, false, Align.Center);
+      return;
+    case 'dusk':
+      // The flow has stopped; what is left is fought on into the night.
+      if (rounds.since < clearedShown) moment('Night falls. Hold on.', rounds.since);
+      else edgedText(c, line, `${rounds.left} left`, 11, false, Align.Center);
+      return;
+    case 'rest':
+      // The field was not clear when the night ended: a day of rest, no round; the next comes at the following dawn.
+      edgedText(c, line, rounds.left ? `Rest · ${rounds.left} left · Day ${rounds.round + 1} comes at dawn` : `Rest · Day ${rounds.round + 1} comes at dawn`, 11, true, Align.Center);
+      return;
+    case 'night':
+      if (rounds.cleared < clearedShown) {
+        if (sounds.held !== rounds.round) {
+          sounds.held = rounds.round;
+          app.cues.push(new Sound(Cue.Growth, 0.8));
+        }
+        moment(`Day ${rounds.round} held`, rounds.cleared);
+      } else pill('round-call', withKey(app, `Dawn in ${Math.ceil(rounds.wait)} s · Call the dawn`, 'N'), () => callRound(app.town));
   }
-  if (rounds.round > 0 && rounds.cleared < clearedShown) {
-    if (heard.get(app.town) !== rounds.round) {
-      heard.set(app.town, rounds.round);
-      app.cues.push(new Sound(Cue.Growth, 0.8));
-    }
-    moment(`Day ${rounds.round} held`, rounds.cleared);
-    return;
-  }
-  const touch = app.touchMode,
-    words = withKey(app, `Dawn in ${Math.ceil(rounds.wait)} s · Call the dawn`, 'N'),
-    w = Math.max(line.w, Math.ceil(c.textWidth(words, 14, false)) + 32),
-    h = touch ? 36 : 22;
-  button(c, 'round-call', new Rect(Math.round(line.x + (line.w - w) / 2), line.y - 2, w, h), words,
-    () => callRound(app.town as unknown as CombatTown), ButtonStyle.Default);
 }

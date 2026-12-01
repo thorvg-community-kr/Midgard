@@ -11,7 +11,7 @@ import { experiment } from '../../../../packages/engine/src/experiments';
 import { moveSlot, placeUnit, removeSlot, slotOf, slotsOf } from '../../../../packages/engine/src/night-roles';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { mergeByHand, mergePartners } from '../../../../packages/engine/src/sprout-merge';
-import { battleNote } from '../../../../packages/engine/src/battle-state';
+import { notNowNote } from '../../../../packages/engine/src/battle-state';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import type { Town } from '../../../../packages/engine/src/town';
 import type { GameCommandApp } from './game-commands';
@@ -78,6 +78,8 @@ export function startDrag(app: GameCommandApp, screen: Point, touch: boolean): b
   return true;
 }
 export const dragging = (town: Town): boolean => drags.has(town);
+/** The tree child the press took up (-1 for an empty slot's mark), or -1 when none. */
+export const draggedUnit = (town: Town): number => drags.get(town)?.id ?? -1;
 /** True once the press on a tree child has moved far enough to be a drag. */
 export const dragMoved = (town: Town): boolean => !!drags.get(town)?.moved;
 export function moveDrag(app: GameCommandApp, screen: Point): void {
@@ -109,7 +111,7 @@ export function endDrag(app: GameCommandApp, screen: Point): boolean {
     const merged = mergeByHand(town, drag.id, onto.id);
     if (merged === 'merged') return true;
     if (merged !== 'not alike') {
-      notes.set(town, { text: merged === 'not now' ? battleNote : needsFour, at: app.context.time() });
+      notes.set(town, { text: merged === 'not now' ? notNowNote(town) : needsFour, at: app.context.time() });
       return true;
     }
   }

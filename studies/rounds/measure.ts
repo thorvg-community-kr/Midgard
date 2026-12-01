@@ -4,16 +4,17 @@
 //   place  rounds; each day the player places every fighting kind and half the workers in a line at the field's neck
 //          toward the way in, and stands there himself at night
 // The player walks Odin out of a boss's slam mark, as `studies/boss/run.ts` does, unless `--no-dodge`.
-// `node studies/rounds/run.mjs measure [seed ...] [--minutes=N] [--modes=flow,none,place] [--breather=S] [--span=S]`
+// `node studies/rounds/run.mjs measure [seed ...] [--minutes=N] [--modes=flow,none,place] [--dawn=S] [--first=S] [--breather=S] [--day=S]`
+import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
 import { distance, point, type Point } from '../../packages/engine/src/geometry';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
-import { playArea } from '../../packages/engine/src/play-area';
+import { inPlay, playArea } from '../../packages/engine/src/play-area';
 import { setInvasionDials } from '../../packages/engine/src/raid-progression';
-import { roundOutlook } from '../../packages/engine/src/raid-rounds';
+import { beginDay, roundOutlook } from '../../packages/engine/src/raid-rounds';
 import { isSprout } from '../../packages/engine/src/sprouts';
 import { isFighterType } from '../../packages/engine/src/unit-types';
 import { placeUnit } from '../../packages/engine/src/night-roles';
@@ -31,12 +32,13 @@ const args = process.argv.slice(2),
   modes = (flag('modes') ?? 'flow,none,place').split(','),
   dt = 0.1;
 if (flag('breather')) setInvasionDials({ roundBreather: Number(flag('breather')) });
-if (flag('span')) setInvasionDials({ roundSpan: Number(flag('span')) });
+if (flag('day')) setInvasionDials({ roundDay: Number(flag('day')) });
+const dawnSeconds = Number(flag('dawn') ?? 20), firstDawn = Number(flag('first') ?? 30);
 if (flag('growth')) setInvasionDials({ roundGrowth: Number(flag('growth')) });
 // `--dials=harden:0.15,size:1.2` sets any of the invasion's dials.
 for (const kv of (flag('dials') ?? '').split(',').filter(Boolean)) setInvasionDials({ [kv.split(':')[0]]: Number(kv.split(':')[1]) });
 
-interface Round { n: number; at: number; size: number; took: number; lost: number; odinLow: number }
+interface Round { n: number; at: number; size: number; took: number; dusk: number; lost: number; odinLow: number; made: number; staked: number }
 function playSeed(seed: number, mode: string) {
   // `--user` plays the set the user will play: rounds with bosses, Odin's skills, merge and random births.
   const off = Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false]));
@@ -54,10 +56,10 @@ function playSeed(seed: number, mode: string) {
       const h = home(), at = point(h.x + (gate.x - h.x) * 0.45, h.y + (gate.y - h.y) * 0.45);
       return town.grid.nearestWalkable(at);
     },
-    // He goes to the neck for the round and the last seconds of a breather, else builds and gives life as before.
+    // He goes to the neck for the day's battle and its dusk; at dawn and at night he builds and gives life as before.
     formAt = mode === 'place' ? () => {
       const o = roundOutlook(town);
-      return o && (o.phase === 'round' || o.wait < 8) ? neck() : null;
+      return o && (o.phase === 'round' || o.phase === 'dusk') ? neck() : null;
     } : undefined,
     // The line at the neck: rows of eight across the way from the home to the gate, blades in front.
     placeLine = () => {
@@ -78,6 +80,9 @@ function playSeed(seed: number, mode: string) {
     begun = town.time;
   const rounds: Round[] = [], felledAt: number[] = [], levelAt: number[] = [], kidsAt: number[] = [], levelTimes: number[] = [];
   let seenEvent = -1n;
+  const living = () => town.folk.filter((p) => isSprout(p) && p.health > 0).length,
+    staked = () => town.placed.filter((b) => isPlayerBuilding(b)).length + town.network.list.length;
+  let kids0 = 0, sites0 = 0, restDays = 0;
   let placedFor = -1, phase = '', cur: Round | null = null, lost0 = 0, level = odin.level, fell = -1, afield = 0, samples = 0, breatherAfield = 0, breatherSamples = 0;
   const steps = Math.round((minutes * 60) / dt);
   for (let t = 1; t <= steps; ++t) {
@@ -97,22 +102,39 @@ function playSeed(seed: number, mode: string) {
       }
     }
     if (odin.level !== level) { level = odin.level; levelTimes.push(now); }
-    if (mode === 'place' && o?.phase === 'breather' && o.round !== placedFor && o.wait < 15) {
-      placedFor = o.round;
-      placeLine();
+    // The dawn: the player gives life and stakes (the scripted player does that whenever it can), places the line in its
+    // last seconds and then begins the day (`--dawn=S`, the first dawn `--first=S`).
+    if (o?.phase === 'dawn') {
+      const prep = o.round === 0 ? firstDawn : dawnSeconds;
+      if (mode === 'place' && o.round !== placedFor && o.since >= prep - 3) {
+        placedFor = o.round;
+        placeLine();
+      }
+      if (o.since >= prep) beginDay(town);
     }
     if (o && o.phase !== phase) {
+      if (o.phase === 'dawn') [kids0, sites0] = [living(), staked()];
       if (o.phase === 'round') {
-        cur = { n: o.round, at: now, size: o.left, took: -1, lost: 0, odinLow: 1 };
+        cur = { n: o.round, at: now, size: town.chronicle.monstersSlain, took: -1, dusk: now, lost: 0, odinLow: 1, made: living() - kids0 + (play.tally.lost - lost0), staked: staked() - sites0 };
         lost0 = play.tally.lost;
         rounds.push(cur);
-      } else if (cur) {
+      } else if (o.phase === 'dusk' && cur) cur.dusk = now;
+      else if (o.phase === 'rest') ++restDays;
+      else if (o.phase === 'night' && cur && cur.took < 0) {
         cur.took = now - cur.at;
+        cur.dusk = now - cur.dusk;
+        cur.size = town.chronicle.monstersSlain - cur.size;
         cur.lost = play.tally.lost - lost0;
       }
       phase = o.phase;
     }
     if (cur && cur.took < 0) cur.odinLow = Math.min(cur.odinLow, odin.health);
+    // `--trace` prints what is left on the field every five seconds after dusk: how many, where, of what rank.
+    if (args.includes('--trace') && o && (o.phase === 'dusk' || o.phase === 'rest') && t % 50 === 0) {
+      const left = town.beasts.filter((m) => m.raider && m.health > 0);
+      console.log(`    ${o.phase} day ${o.round} +${o.since.toFixed(0)}s: ${left.length} left; ` +
+        left.slice(0, 6).map((m) => `${MonsterRank[m.rank]}@${m.position.x.toFixed(0)},${m.position.y.toFixed(0)} d${distance(m.position, odin.position).toFixed(0)}${m.path.length ? 'p' : ''}${inPlay(town.world, m.position) ? '' : 'X'}`).join(' '));
+    }
     if (t % 10 === 0) {
       const n = town.beasts.filter(enemyAfield).length;
       afield += n; ++samples;
@@ -129,7 +151,7 @@ function playSeed(seed: number, mode: string) {
   const gaps = levelTimes.slice(1).map((v, i) => v - levelTimes[i]).sort((a, b) => a - b),
     median = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0,
     perMinute = felledAt.map((v, i) => v - (felledAt[i - 1] ?? 0));
-  return { rounds, felledAt, perMinute, levelAt, kidsAt, fell, felled: town.chronicle.monstersSlain, lost: play.tally.lost, median, afield: afield / Math.max(1, samples), breatherSamples, marks: play.marks };
+  return { restDays, rounds, felledAt, perMinute, levelAt, kidsAt, fell, felled: town.chronicle.monstersSlain, lost: play.tally.lost, median, afield: afield / Math.max(1, samples), breatherSamples, marks: play.marks };
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 for (const seed of seeds.length ? seeds : [5, 11])
@@ -141,7 +163,8 @@ for (const seed of seeds.length ? seeds : [5, 11])
     console.log(`  kids      ${r.kidsAt.join(' ')}`);
     console.log(`  marks     ${Object.entries(r.marks).filter(([k]) => !k.startsWith('chose')).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     if (r.rounds.length) {
-      console.log(`  rounds reached ${r.rounds.at(-1)!.n}; round: start size took(s) lost OdinLow`);
-      console.log('   ' + r.rounds.map((x) => `${x.n}@${mmss(x.at)} ${x.size} ${x.took < 0 ? 'open' : x.took.toFixed(0)}s -${x.lost} ${Math.round(x.odinLow * 100)}%`).join(' | '));
+      console.log(`  rest days ${r.restDays}`);
+      console.log(`  days reached ${r.rounds.at(-1)!.n}; day@start felled day+dusk(s) dusk(s) lost OdinLow | made/staked at its dawn`);
+      console.log('   ' + r.rounds.map((x) => `${x.n}@${mmss(x.at)} ${x.size} ${x.took < 0 ? 'open' : x.took.toFixed(0)}s ${x.took < 0 ? '' : x.dusk.toFixed(0) + 's'} -${x.lost} ${Math.round(x.odinLow * 100)}% | +${x.made}/${x.staked}`).join('\n   '));
     }
   }

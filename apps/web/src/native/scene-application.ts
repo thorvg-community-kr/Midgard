@@ -1250,16 +1250,16 @@ export class SceneApplication implements Application {
         pair(row, 'mix/', ['Brutes', 'Spitters'], (index) => (index === 0 ? dials.brutes : dials.ranged),
           (index) => changed(index === 0 ? { brutes: !dials.brutes } : { ranged: !dials.ranged }));
       },
-      // The experiment of rounds (`raid-rounds.ts`): its breather, its size and its growth, shown only while it is on.
+      // The experiment of rounds (`raid-rounds.ts`): its night, its day's length, growth and hardening, only while it is on.
       ...(experimentOn('rounds') || experimentOn('steps') ? [
         stepper('round-breather', 'Night', invasionSteps.roundBreather, dials.roundBreather, `${dials.roundBreather} s`,
           (roundBreather) => changed({ roundBreather })),
-        stepper('round-span', 'Each day brings', invasionSteps.roundSpan, dials.roundSpan, `${dials.roundSpan} s of the stream`,
-          (roundSpan) => changed({ roundSpan })),
+        stepper('round-day', 'Day lasts', invasionSteps.roundDay, dials.roundDay, `${dials.roundDay} s`,
+          (roundDay) => changed({ roundDay })),
         stepper('round-growth', 'Growth each day', invasionSteps.roundGrowth, dials.roundGrowth,
           `+${Math.round(dials.roundGrowth * 100)}% each day`, (roundGrowth) => changed({ roundGrowth })),
         stepper('round-harden', 'Days harden by', invasionSteps.roundHarden, dials.roundHarden,
-          `+${Math.round(dials.roundHarden * 100)}% each minute`, (roundHarden) => changed({ roundHarden })),
+          `+${Math.round(dials.roundHarden * 100)}% each day`, (roundHarden) => changed({ roundHarden })),
       ] : []),
       // The campaign in steps (`campaign-steps.ts`): how much harder each step is than the one before.
       ...(experimentOn('steps') ? [

@@ -1,3 +1,4 @@
+import { atDawn } from './battle-state';
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
 import { stepBand } from './odin-band';
@@ -146,7 +147,8 @@ export function tick(this: TickTown, dt: number): void {
   castOdinSkills(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
   castKindSkills(this as unknown as CombatTown);
-  renewShore(this);
+  // At a dawn of the rounds the world stands: the shore does not renew by waiting there (`battle-state.ts`).
+  if (!atDawn(this)) renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);
   if (this.controlFaction === playerFaction) {
     advanceClearing(this as unknown as Town, dt);

@@ -39,7 +39,7 @@ try {
       import('/packages/engine/src/sprouts.ts'), import('/packages/engine/src/level-up.ts'),
       import('/packages/engine/src/odin-identity.ts'), import('/packages/engine/src/geometry.ts')]);
     const o = odin.odinOf(t);
-    t.told.push('round:28');
+    t.told.push('round:14');
     for (let i = 0; i < 90; ++i) levels.gainExperience(t, o, o.experienceToNextLevel());
     t.told = t.told.filter((e) => !e.startsWith('perk-offer'));
     const camp = t.world.camp(), kinds = ['warrior', 'archer', 'mage', 'breaker', 'worker'];
