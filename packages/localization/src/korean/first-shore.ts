@@ -5,8 +5,8 @@ export const firstShorePhrases: Phrases = {
   'Two trees': '두 나무',
   'Unlocked: {0}': '새로 열림: {0}',
   // The goal
-  "Lay Ymir's thought to rest": '이미르의 사념 잠재우기',
-  'Purify every place where it lingers.': '사념이 남은 곳을 모두 정화하세요.',
+  "Lay Ymir's thought to rest": '이미르의 잔재 잠재우기',
+  'Purify every place where it lingers.': '잔재가 남은 곳을 모두 정화하세요.',
   '{0} / {1} places purified': '정화한 곳 {0} / {1}',
   Purified: '정화됨',
   'Purifying grants the boon of {0}': '정화하면 {0}의 축복을 받습니다',

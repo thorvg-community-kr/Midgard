@@ -2,13 +2,13 @@ import type { Phrases } from '../phrases';
 
 // Ymir's thought: the enemies, the places it lingers and their purifying.
 export const thoughtPhrases: Phrases = {
-  "Ymir's Thought": '이미르의 사념',
+  "Ymir's Thought": '이미르의 잔재',
   'Fragment of Ymir': '이미르의 조각',
   'Rime hound': '서리 사냥개',
   'Rime dead': '서리 망자',
   'Rime flitter': '서리 날개',
   'Rime creeper': '서리 졸개',
-  'Champion of the thought': '사념의 우두머리',
+  'Champion of the thought': '잔재의 우두머리',
   'Nest': '둥지',
   'Rime spitter': '서리 사수',
   // The seat's fall.

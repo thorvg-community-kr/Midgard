@@ -54,7 +54,7 @@ export const defencePhrases: Phrases = {
   'Best day {0} · {1}': '최고 기록 {0}일째 · {1}',
   'Not during battle': '전투 중에는 할 수 없습니다',
   // The campaign in three steps (the experiment `steps`).
-  "Ymir's thought": '이미르의 사념',
+  "Ymir's thought": '이미르의 잔재',
   Frost: '서리',
   Fire: '불꽃',
   'The frost comes down from the mountains.': '서리가 산에서 내려옵니다.',
