@@ -11,7 +11,8 @@ import { point } from '../../packages/engine/src/geometry';
 import { Tool } from '../../packages/engine/src/game-tools';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
-import { commandCard, inspector, buildMenuBounds, buildGroups, openGroups } from '../../apps/web/src/native/game-hud';
+import { commandCard, buildMenuBounds, buildGroups, openGroups } from '../../apps/web/src/native/game-hud';
+import { drawBuildingWindow } from '../../apps/web/src/native/building-window';
 import { trackUnlocks, freshGroup } from '../../apps/web/src/native/game-progress-hud';
 import { setGuidePreference } from '../../apps/web/src/native/guide-preferences';
 
@@ -224,20 +225,24 @@ describe('new mark clearing', () => {
   });
 });
 
-describe('inspectors', () => {
+describe("buildings' windows", () => {
   const inspect = (ui: ReturnType<typeof fixture>, building: Building) => {
     ui.app.selected = building.id;
-    ui.draw(() => inspector.call(ui.app, new Rect(100, 100, 620, 560), true));
+    ui.draw(() => drawBuildingWindow(ui.app as never, new Rect(100, 100, 620, 560)));
   };
-  it('describes each military building without a list of unlocks or a staffing control', () => {
+  it('tells what each military building does now, without a list of unlocks or a staffing control', () => {
     const town = settlement(), ui = fixture(town);
     try {
-      for (const kind of [Structure.Watchtower, Structure.TrainingYard]) {
+      for (const [kind, says] of [
+        [Structure.Watchtower, 'Shoots at raiders that come near.'],
+        // A building that only served residents stands inert.
+        [Structure.TrainingYard, 'Not for the tree children'],
+      ] as const) {
         const school = facility(town, kind, 1);
         school.progress = 1;
         inspect(ui, school);
         const text = ui.words().join(' ');
-        expect(text).toContain(structureSpec(kind).description);
+        expect(text).toContain(says);
         expect(text).not.toMatch(/opens|Ranger|Warrior|bows|spears/i);
         expect(text).not.toMatch(/assign a worker|Workers [0-9]/i);
       }

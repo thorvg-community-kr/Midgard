@@ -271,7 +271,11 @@ try {
       await page.waitForTimeout(50);
       await frames(2, 0.05);
     }
-    await hover((await controls()).some((c) => c.id === 'odin/build') ? 'odin/build' : 'context-dock');
+    if ((await controls()).some((c) => c.id === 'odin/build')) await hover('odin/build');
+    else {
+      await page.mouse.move(5, 400);
+      await frames(3, 0.001);
+    }
   };
   const press = async (key) => {
     await page.keyboard.press(key);

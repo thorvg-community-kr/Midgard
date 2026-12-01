@@ -1,7 +1,6 @@
 import { runOver } from '../../../../packages/engine/src/gate-seals';
 // The guide on screen: one card at a time, standing over Odin's head wherever he is, and the Log of everything that
 // has happened so far.
-import { roundsRoom, tallyRoom, tallyShown } from './run-tally';
 import { localeRevision, translate } from '../../../../packages/localization/src/index';
 import { windowBackdrop } from './hud-window';
 import { Align, ButtonStyle, EventType, Rect, board, button, frame, groove, tag } from '../../../../packages/native-ui/src';
@@ -28,8 +27,8 @@ import { fill, guideMoment, line, type Line } from './guide-moments';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { noticeMark, noticeTone, type NoticeRecord } from './notice-toast';
 import { lastArc, odinBody, odinFeet } from './odin-arc';
+import { openWindows, topBand } from './game-windows';
 import { drawerTop } from './odin-drawer';
-import { topBarInset, topBarSize } from './mobile-layout';
 import { keysShown } from './key-words';
 
 const sentence = (value: Line) => translate(fill(value));
@@ -58,8 +57,8 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
   const feet = odinFeet(app);
   if (!feet) return null;
   const body = odinBody(app, feet),
-    // Under the top bar and the run's tally beneath the clock.
-    top = topBarInset + topBarSize(app.touchMode) + 8 + (tallyShown(app.town) ? tallyRoom + roundsRoom(app.touchMode) : 0),
+    // Under the top band: the top bar and the run's tally beneath the clock.
+    top = topBand(app),
     // Hidden, nothing of the arc stands; on touch the arc is the drawer, and the card keeps above its handle too.
     arc = app.arcOpen ? lastArc(app) : null,
     floor = app.touchMode ? Math.min(height, drawerTop(app)) : height,
@@ -77,7 +76,15 @@ function aboveOdin(app: GameHudApp, w: number, h: number, width: number, height:
     else if (over >= top || !fits(beyond)) r = new Rect(r.x, Math.max(top, over), w, h);
     else r = new Rect(beyond, Math.max(top, Math.min(r.y, floor - 8 - h)), w, h);
   }
-  return new Rect(Math.round(r.x), Math.round(Math.min(r.y, Math.max(top, floor - 8 - h))), w, h);
+  r = new Rect(Math.round(r.x), Math.round(Math.min(r.y, Math.max(top, floor - 8 - h))), w, h);
+  // Like everything that only informs, it keeps out of the windows: over one, else under it.
+  for (const window of openWindows(app)) {
+    const meet = r.intersect(window);
+    if (meet.w <= 0 || meet.h <= 0) continue;
+    const over = window.y - 8 - h;
+    r = new Rect(r.x, over >= top ? over : Math.min(height - h, window.y + window.h + 8), w, h);
+  }
+  return r;
 }
 /**
  * A building that has just come into the build menu: its picture, what it is for, what it costs, and a button

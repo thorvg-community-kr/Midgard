@@ -9,7 +9,6 @@ import { isPlayerBuilding } from '../../../../packages/engine/src/faction';
 import { Boon, boon, boonOfWorld, boonName, boonText, boonsHeld } from '../../../../packages/engine/src/gate-boons';
 import { sealable } from '../../../../packages/engine/src/gate-seals';
 import { DungeonKind } from '../../../../packages/engine/src/world-types';
-import { DockView } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { buildMenuGroups, toolName } from './build-menu-tools';
 import { announceSet, announceUnlock } from './game-guide';

@@ -9,20 +9,18 @@
 // child stand in a column of their own beside it. It follows where he is drawn (`shownPosition`) at a fixed size on
 // screen, always at his right as the player sees it (the user, 2026-11-30: "Make it always come on the right as the
 // player sees it."): where the right has no room it is pushed in from the screen's edge, never swung to his left; only
-// the kinds' column may stand on his other side. Windows open beside it (`panelBeside`), on touch at the foot of the
-// screen.
+// the kinds' column may stand on his other side. Windows are not the arc's: they stand on their own (`game-windows.ts`).
 import { Align, EventType, Rect, tone, litPlane, type Color, type Context, type State } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { point, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { openTypes } from '../../../../packages/engine/src/odin-perks';
 import { experiment } from '../../../../packages/engine/src/experiments';
-import { clamp } from '../../../../packages/engine/src/numeric';
 import type { GameAppState } from './game-app-state';
 import { shownPosition } from './presented-motion';
 import { sheetOf } from './panel-places';
 import { sproutTally } from './tree-born-hud';
-import { topBarInset, topBarSize, touchHudTop } from './mobile-layout';
+import { topBarInset, topBarSize } from './mobile-layout';
 import { viewShift } from './odin-drawer';
 
 export type ArcSlot = 'build' | 'inventory' | 'act';
@@ -262,7 +260,7 @@ export function odinFeet(app: ArcApp): Point | null {
   const at = app.toScreen(shownPosition(app.town, odin));
   return point(Math.round(at.x), Math.round(at.y));
 }
-/** Where Odin stands on screen once the view has caught up with him: steady, for the panels beside the arc. */
+/** Where Odin stands on screen once the view has caught up with him: steady, for a window to keep off him. */
 export function restFeet(app: ArcApp): Point {
   const at = app.camera.toScreen(point(app.camera.x, app.camera.y + 32), app.viewWidth, app.viewHeight);
   const shift = viewShift(app);
@@ -284,58 +282,6 @@ export const lastArc = (app: Pick<GameAppState, 'town'>): ArcLayout | null => sh
 export function noteArc(app: Pick<GameAppState, 'town'>, layout: ArcLayout): void {
   shown.set(app.town, layout);
 }
-/** A tile of the arc at rest, for a panel to open out of. */
-export function restTile(app: ArcApp, slot: ArcSlot): Rect {
-  return arcAt(app, restFeet(app), [], true).tiles[slot];
-}
-/**
- * Where a window the player has never moved first opens with a mouse: at the foot of the screen in the middle, as on
- * touch (the user, 2026-11-30: "Make the build and inventory interface come up at the bottom centre... that is, the
- * place of the first opening."). Where that would cover Odin it opens beside the arc instead.
- */
-export function panelAtFoot(app: ArcApp, w: number, h: number): Rect {
-  const r = new Rect(Math.round((app.viewWidth - w) / 2), Math.round(Math.max(8, app.viewHeight - 12 - h)), w, h);
-  return meet(r, odinBody(app, restFeet(app))) > 0 ? panelBeside(app, w, h) : r;
-}
-/**
- * A panel of `w` by `h` beside the arc at rest: outside it where there is room, else on Odin's other side, else over
- * his head, else at the top; clamped to the screen and never at its foot.
- */
-export function panelBeside(app: ArcApp, w: number, h: number): Rect {
-  const arc = arcAt(app, restFeet(app), [], true),
-    W = app.viewWidth,
-    top = app.touchMode ? touchHudTop(W, app.timeExpanded) + topBarSize(true) + 8 : topBarInset + topBarSize(false) + 12,
-    bottom = app.viewHeight - 12,
-    middle = arc.body.y + arc.body.h * 0.55,
-    y = clamp(middle - h / 2, top, Math.max(top, bottom - h)),
-    centred = clamp(arc.body.x + arc.body.w / 2 - w / 2, 12, Math.max(12, W - 12 - w)),
-    outside = arc.side > 0 ? arc.box.x + arc.box.w + 14 : arc.box.x - 14 - w,
-    across = arc.side > 0 ? arc.body.x - 14 - w : arc.body.x + arc.body.w + 14,
-    candidates = [
-      new Rect(outside, y, w, h),
-      new Rect(across, y, w, h),
-      new Rect(centred, clamp(arc.body.y - 12 - h, top, Math.max(top, bottom - h)), w, h),
-      new Rect(centred, top, w, h),
-    ],
-    screen = new Rect(12, top, W - 24, Math.max(1, bottom - top)),
-    avoid = keepOff(app),
-    cost = (r: Rect) =>
-      8 * (area(r) - meet(r, screen)) + 3 * meet(r, arc.box) + 3 * meet(r, arc.body) + avoid.reduce((sum, a) => sum + meet(r, a), 0);
-  let best = candidates[0],
-    least = cost(best);
-  for (const r of candidates.slice(1)) {
-    const c = cost(r);
-    if (c < least) [best, least] = [r, c];
-  }
-  return new Rect(
-    clamp(best.x, 12, Math.max(12, W - 12 - w)),
-    clamp(best.y, Math.min(top, Math.max(0, bottom - h)), Math.max(0, bottom - h)),
-    w,
-    h,
-  );
-}
-
-
 // ------------------------------------------------------------------ painting
 
 export interface PillState extends State {

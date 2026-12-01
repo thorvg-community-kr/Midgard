@@ -44,12 +44,6 @@ export interface WorldRenderer {
   lightning(strike: Strike): void;
   dispose(): void;
 }
-/** What stands beside Odin's arc: nothing but the arc, or one panel (`game-context-dock.ts`). */
-export enum DockView {
-  Arc,
-  Inspector,
-  Placement,
-}
 export class Plan {
   preview = new Preview();
   problem = '';
@@ -106,19 +100,6 @@ export class GameAppState {
   fixedTicks = false;
   /** The build menu's page, -1 while it is closed (`build-window.ts`). */
   globalCard = -1;
-  dockView = DockView.Arc;
-  dockKey = '';
-  dockBounds = new Rect();
-  dockFrom = new Rect();
-  dockTarget = new Rect();
-  dockGhostBounds = new Rect();
-  dockStarted = -1;
-  dockProgress = 1;
-  dockViewportWidth = 0;
-  dockViewportHeight = 0;
-  dockDuration = Math.fround(0.24);
-  dockContent: Paint | null = null;
-  dockGhost: Paint | null = null;
   campResources = new CampResourceHud();
   cues: Sound[] = [];
   heardSelected = -1;

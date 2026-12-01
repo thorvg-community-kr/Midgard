@@ -1,5 +1,5 @@
-// Windows the player moves: a panel beside Odin's arc (the build menu, a building's panel) or the inventory can be
-// dragged by its header to anywhere on screen, and opens again where it was left when it was last closed. Kept for the
+// Windows the player moves: the build menu, the inventory and a building's window (`game-windows.ts`) can be dragged
+// by their header to anywhere on screen, and opens again where it was left when it was last closed. Kept for the
 // session in memory; nothing is saved. The user, 2026-11-30: "Windows like the inventory should be closable and
 // movable.", then "Make windows such as the build menu and the inventory open where they were when last closed."
 import { EventType, Rect, type Context } from '../../../../packages/native-ui/src';
@@ -50,13 +50,12 @@ export function panelHeader(c: Context, owner: object, key: string, r: Rect, h: 
 /**
  * On touch a window of `w` by `h` stands at the foot of the screen in the middle, 12 pixels up, as the windows did
  * before the arc (the user, 2026-11-30: "on mobile, just make them appear at the bottom, as it was a very long time
- * ago."). One stands at a time; the newest replaces the old.
+ * ago."). One stands at a time; the newest replaces the old. It is never taller than the screen under `top`, the top
+ * band, so nothing of it is cut off on a short screen.
  */
-export function bottomSheet(width: number, height: number, w: number, h: number): Rect {
-  // Room is left over it for the top bar and for Act's row, so the thumb never loses them and nothing of the window is
-  // cut off on a short screen.
+export function bottomSheet(width: number, height: number, w: number, h: number, top = 64): Rect {
   const wide = Math.max(1, Math.min(w, width - 24)),
-    tall = Math.max(120, Math.min(h, height - 64 - 68));
+    tall = Math.max(120, Math.min(h, height - 12 - top));
   return new Rect(Math.round((width - wide) / 2), height - 12 - tall, wide, tall);
 }
 const windows = new WeakMap<object, Map<string, Rect>>();

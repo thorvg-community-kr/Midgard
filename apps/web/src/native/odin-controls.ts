@@ -36,6 +36,7 @@ import type { AppEvent } from './application-contracts';
 import { cachedWorldHit, worldTarget, type WorldObjectRef } from './world-targets';
 import type { GameAppState } from './game-app-state';
 import { closeInventory, toggleInventory } from './inventory-window';
+import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
 import { arcRules, arcShown, arcSize, arcWords, discFace, edgedText, keyChip, noteArc, odinBody, odinFeet, pillFace, pillTile, pillWord } from './odin-arc';
 import { drawerArc, drawerBoard, drawerGrip, drawerLayout, drawerOpen, drawerSize, viewShift } from './odin-drawer';
@@ -228,11 +229,13 @@ function closeInspection(app: GameCommandApp): void {
   app.selected = -1;
 }
 function openWindow(app: GameCommandApp, act: OdinAct): void {
-  const place = app.town.building(act.id);
-  if (!place) return;
-  closeInventory(app);
-  app.selectBuilding(place.id);
-  app.cue(Cue.Click);
+  openBuildingWindow(app, act.id);
+}
+/** A press on one of the player's buildings opens its window at once, wherever Odin stands (`building-window.ts`). */
+function pressBuilding(app: GameCommandApp, hit: { kind: string; id: number } | null): boolean {
+  if (hit?.kind !== 'building' || !hasWindow(app, hit.id)) return false;
+  openBuildingWindow(app, hit.id);
+  return true;
 }
 /** Does the act if its recipient is still there. A window waits until Odin has walked up to the thing. */
 function commit(app: GameCommandApp, locked: OdinAct | null): void {
@@ -242,7 +245,6 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
     act = locked ? actStill(town, locked) : null;
   input.intent = null;
   if (!odin || !act) return;
-  closeInspection(app);
   if (opensWindow(act)) {
     if (distance(odin.position, act.at) <= actReach[act.kind] + 0.5) openWindow(app, act);
     else if (walkOdin(town, town.grid.nearestWalkable(act.at))) input.intent = act;
@@ -439,10 +441,12 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
     // A finger lifted from a tree before its children came: nothing is given.
     if (letGoLife(app, 'finger')) return true;
     if (stick.engaged) steerByKeys(town, input.keys);
-    // Mashing on touch: a short tap on or about Odin, or on the thing he stands by, is a press.
-    else if (experiment('mashing') && app.context.time() - stick.since < odinRules.tap) {
-      const act = actInReach(town);
+    else if (app.context.time() - stick.since < odinRules.tap) {
+      // Mashing on touch: a short tap on or about Odin, or on the thing he stands by, is a press.
+      const act = experiment('mashing') ? actInReach(town) : null;
       if (act && mashes(act.kind) && (aboutOdin(app, stick.base, odinRules.mashTap) || tappedOn(app, stick.base, act))) commit(app, act);
+      // Else a short tap on one of the player's buildings opens its window.
+      else pressBuilding(app, app.renderer.pick(stick.base));
     }
     return true;
   }
@@ -524,7 +528,6 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     app.timeExpanded = false;
   }
   input.intent = null;
-  closeInspection(app);
   // On touch every thumb on open ground is the joystick's base, and a tap neither walks nor acts: Act and its stick
   // do the acting (the user, 2026-11-30: "On mobile, moving is not by touch but by the joystick").
   if (touch) {
@@ -542,6 +545,8 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     target = hit ? actTargets[hit.kind] : undefined,
     act = hit && target ? actOn(town, target, hit.id) : null;
   const unit = experiment('rounds') && startDrag(app, screen, false);
+  // A press on a building opens its window; a site's own act (build, repair) still goes on.
+  if (pressBuilding(app, hit) && (!act || opensWindow(act))) return true;
   if (act?.kind === 'wake') holdLife(app, act, 'pointer');
   else if (unit) {
     // A press on a tree child: a drag, or with no move a walk when it is let go.
@@ -607,9 +612,6 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     const done = !odin.ordered && !odin.moving() && !town.giving;
     if (done || town.behaviour.own) steerByKeys(town, input.keys);
   }
-  // A panel Odin opened closes when he has walked away from its building.
-  const looked = town.building(app.selected);
-  if (looked && distance(looked.door(), odin.position) > 6 && distance(looked.center, odin.position) > 8) closeInspection(app);
   if (input.answer && now > input.answer.until) input.answer = null;
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
   app.easeZoom(elapsed, app.theme.reducedMotion);

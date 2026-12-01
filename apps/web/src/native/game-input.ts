@@ -31,6 +31,7 @@ import { Key } from '../../../../packages/native-ui/src';
 import type { AppEvent } from './application-contracts';
 import { cachedWorldHit, refreshHoveredTarget } from './world-targets';
 import { placementMapBounds } from './mobile-layout';
+import { closeOtherWindows } from './game-windows';
 import { inStakeReach } from '../../../../packages/engine/src/odin-band';
 import { draftRoad } from './road-stroke';
 import { planWall, stakeWall, tileCentre } from '../../../../packages/engine/src/wall-stroke';
@@ -242,8 +243,10 @@ export function selectTool(this: GameInputApp, value: Tool): void {
     this.cursor = { ...this.touchPlacement };
   }
 }
+/** Opens the window of building `id`; one window stands at a time (`game-windows.ts`). */
 export function selectBuilding(this: GameInputApp, id: number): void {
   this.selectTool(Tool.Select);
+  closeOtherWindows(this, 'building');
   this.selected = id;
 }
 export function cancel(this: GameInputApp): void {

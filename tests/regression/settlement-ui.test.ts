@@ -1,5 +1,7 @@
 import { beforeAll, afterAll, expect, it, vi } from 'vitest';
-import { buildWindow } from '../../apps/web/src/native/build-window';
+import { drawBuildMenu } from '../../apps/web/src/native/build-window';
+import { drawToolStrip, toolStripRect } from '../../apps/web/src/native/tool-strip';
+import { buildingWindowSize, drawBuildingWindow } from '../../apps/web/src/native/building-window';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
@@ -13,18 +15,7 @@ import { Calling, Role, Person, Race } from '../../packages/engine/src/person';
 import { point } from '../../packages/engine/src/geometry';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { koreanFont, locale } from '../../packages/localization/src';
-import {
-  renderDockContent,
-  closeBuildMenu,
-} from '../../apps/web/src/native/game-context-dock';
-import {
-  commandCard,
-  inspector,
-  buildMenuBounds,
-  openGroups,
-  placementPanel,
-  placementPanelBounds,
-} from '../../apps/web/src/native/game-hud';
+import { commandCard, buildMenuBounds, openGroups, closeBuildMenu } from '../../apps/web/src/native/game-hud';
 import { skyMural } from '../../apps/web/src/native/game-sky-hud';
 import * as input from '../../apps/web/src/native/game-input';
 import { PointerButton, Tool } from '../../packages/engine/src/game-tools';
@@ -35,7 +26,7 @@ import {
   worldNameplateStyle,
 } from '../../apps/web/src/native/world-nameplate';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
-import { closeInventory, inventoryWindow, toggleInventory } from '../../apps/web/src/native/inventory-window';
+import { closeInventory, drawInventory, inventorySize, toggleInventory } from '../../apps/web/src/native/inventory-window';
 class Pixels {
   constructor(
     public data: Uint8ClampedArray,
@@ -141,8 +132,8 @@ it.each([
     ui.app.current.preview.valid = true;
     ui.app.confirmTouchPlacement = vi.fn();
     ui.app.rotate = vi.fn();
-    const bounds = placementPanelBounds.call(ui.app, width, height);
-    ui.draw(() => placementPanel.call(ui.app, bounds));
+    const bounds = toolStripRect(ui.app, width, height)!;
+    ui.draw(() => drawToolStrip(ui.app, bounds));
     const controls = ui.controls.mock.calls.filter(([id]) => id.startsWith('placement-'));
     expect(controls.map(([id]) => id)).toContain('placement-confirm');
     for (const [, r] of controls) {
@@ -161,7 +152,7 @@ it.each([
     ui.dispose();
   }
 });
-it('opens the same inventory from the store panel and from the dock: the shared stores, a slot an icon and its count', () => {
+it('opens the same inventory from the store window and from the arc: the shared stores, a slot an icon and its count', () => {
   const ui = fixture(390, 844);
   try {
     const camp = new Building(20, Structure.Storehouse, point(16, 16), 0, 0);
@@ -171,7 +162,8 @@ it('opens the same inventory from the store panel and from the dock: the shared 
     Object.assign(ui.town.stock(), { wood: 7, stone: 0, bones: 2, gold: 0, food: 0, water: 0 });
     ui.app.touchMode = true;
     const shown = () => {
-      ui.draw(() => inventoryWindow(ui.app, 390, 844));
+      const size = inventorySize(ui.app, 390);
+      ui.draw(() => drawInventory(ui.app, new Rect(12, 844 - 12 - size.h, size.w, size.h)));
       return {
         slots: ui.controls.mock.calls.map(([id]) => id).filter((id) => id.startsWith('inventory/') && id !== 'inventory/close'),
         counts: ui.labels.mock.calls.map(([, text]) => text).filter((text) => /^\d+$/.test(text)),
@@ -179,9 +171,9 @@ it('opens the same inventory from the store panel and from the dock: the shared 
     };
     // The store's Inventory button.
     ui.app.selected = camp.id;
-    const height = inspector.call(ui.app, new Rect(0, 0, 366, 0), false),
-      panel = new Rect(12, 844 - 12 - height, 366, height);
-    ui.draw(() => inspector.call(ui.app, panel));
+    const size = buildingWindowSize(ui.app, 390),
+      panel = new Rect(12, 844 - 12 - size.h, size.w, size.h);
+    ui.draw(() => drawBuildingWindow(ui.app, panel));
     const button = ui.controls.mock.calls.find(([id]) => id === 'store/inventory')![1];
     ui.context.pointerDown(button.x + 10, button.y + 10);
     ui.context.pointerUp(button.x + 10, button.y + 10);
@@ -189,7 +181,7 @@ it('opens the same inventory from the store panel and from the dock: the shared 
     const fromSeat = shown();
     // Wood and stone always stand, bones while held: icons and counts, no moves.
     expect(fromSeat).toEqual({ slots: ['inventory/2', 'inventory/3', 'inventory/9'], counts: ['7', '0', '2'] });
-    // The dock's tile and I do the same.
+    // The arc's Inventory and I do the same.
     closeInventory(ui.app);
     toggleInventory(ui.app);
     expect(ui.app.inventoryOpen).toBe(true);
@@ -198,7 +190,7 @@ it('opens the same inventory from the store panel and from the dock: the shared 
     ui.dispose();
   }
 });
-it('keeps mobile workplace staffing controls inside the inspector', () => {
+it("keeps mobile workplace staffing controls inside the building's window", () => {
   const ui = fixture(390, 844);
   try {
     const camp = new Building(0, Structure.Camp, point(16, 16), 0, 0),
@@ -208,7 +200,7 @@ it('keeps mobile workplace staffing controls inside the inspector', () => {
     ui.app.touchMode = true;
     ui.app.selected = yard.id;
     const panel = new Rect(12, 500, 366, 332);
-    ui.draw(() => inspector.call(ui.app, panel));
+    ui.draw(() => drawBuildingWindow(ui.app, panel));
     for (const id of ['workers-less', 'workers-more']) {
       const r = ui.controls.mock.calls.find(([key]) => key === id)![1];
       expect(r.w).toBeGreaterThanOrEqual(44);
@@ -362,7 +354,6 @@ it('keeps the build menu, a window like the inventory, open on an empty-world cl
       sampleRoad: input.sampleRoad.bind(ui.app as any),
       press: input.press.bind(ui.app as any),
       closeBuildMenu: closeBuildMenu.bind(ui.app),
-      renderDockContent: renderDockContent.bind(ui.app),
       commandCard: commandCard.bind(ui.app),
       buildMenuBounds: buildMenuBounds.bind(ui.app),
     });
@@ -370,9 +361,9 @@ it('keeps the build menu, a window like the inventory, open on an empty-world cl
     app.viewWidth = 390;
     app.viewHeight = 844;
     app.globalCard = 0;
-    ui.draw(() => buildWindow(app, 390, 844));
+    ui.draw(() => drawBuildMenu(app, new Rect(18, 600, 354, 160)));
     const ids = ui.controls.mock.calls.map(([id]) => id);
-    expect(ids).toContain('build-window');
+    expect(ids).toContain('window/build');
     expect(ids).toContain('panel-close');
     input.pointerDown.call(app as any, 100, 200, PointerButton.Primary);
     input.pointerUp.call(app as any, 100, 200, PointerButton.Primary);
@@ -380,8 +371,6 @@ it('keeps the build menu, a window like the inventory, open on an empty-world cl
     app.closeBuildMenu();
     expect(app.globalCard).toBe(-1);
   } finally {
-    ui.app.dockContent?.dispose();
-    ui.app.dockContent = null;
     ui.dispose();
   }
 });

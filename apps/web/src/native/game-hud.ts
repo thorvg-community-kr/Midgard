@@ -1,7 +1,9 @@
 import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { endingHud } from './epilogue';
 import { perkCards } from './odin-perk-hud';
-import { buildWindow, openBuildMenu } from './build-window';
+import { closeBuildMenu as closeMenu } from './build-window';
+import { drawWindows, layoutWindows } from './game-windows';
+import { reducedMotionPreferred } from './game-theme';
 import { lastArc, odinBody, odinFeet } from './odin-arc';
 import { footWindowTop, sheetOf } from './panel-places';
 import { odinHud } from './odin-controls';
@@ -11,7 +13,6 @@ import {
   ButtonStyle,
   Icon,
   button,
-  frame as pictureFrame,
   tag,
   type Color,
   type Context,
@@ -21,22 +22,19 @@ import { noticeToast } from './notice-toast';
 import { toolInfo, buildMenuGroups, type BuildGroup } from './build-menu-tools';
 import { toolAvailable } from '../../../../packages/engine/src/settlement-progression';
 import {
-  Product,
   structureSpec,
   isStore,
   describe,
 } from '../../../../packages/engine/src/building-catalog';
-import { point, project, distance } from '../../../../packages/engine/src/geometry';
+import { project } from '../../../../packages/engine/src/geometry';
 import { f32, clamp } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
-import { structureIcon } from '../../../../packages/native-renderer/src/building-icon';
 import { constructionIcon } from '../../../../packages/native-renderer/src/construction-icon';
 import { buildingAppearanceRevision } from '../../../../packages/native-renderer/src/building-assets';
 import type { GameHudApp } from './game-hud-contract';
 import { isPlayerBuilding } from '../../../../packages/engine/src/faction';
 import { hudPaint } from './hud-paint';
 import { type CampMarker } from './camp-resource-hud';
-import { inventoryWindow, openInventory } from './inventory-window';
 import { runTally } from './run-tally';
 import { actionButton } from './hud-actions';
 import {
@@ -45,15 +43,11 @@ import {
   noteBuildPage,
   freshGroup,
   freshMark,
-  progressInspector,
-  type InspectorRows,
 } from './game-progress-hud';
-import { clearRows } from './clear-order-hud';
-import { topBarSize, touchHudTop, touchPlacementHeight } from './mobile-layout';
+import { topBarSize, touchHudTop } from './mobile-layout';
 import { combatOverlays } from './game-combat-hud';
 import { guideHud } from './game-guide-panel';
 import { debugReadout } from './debug-readout';
-import { roomOfHome } from '../../../../packages/engine/src/sprouts';
 import { buildingSets, setForTool } from '../../../../packages/engine/src/building-sets';
 const tools = toolInfo;
 /** Every group, in page order: a group's page number never changes while the settlement grows. */
@@ -108,16 +102,15 @@ export function hud(this: GameHudApp, width: number, height: number): void {
     endingHud(this as never, width, height);
     return;
   }
-  this.updateContextDock(width, height);
+  // The windows are laid out first, so everything that keeps clear of them knows where they stand this frame.
+  layoutWindows(this, width, height);
   trackUnlocks(this);
   const c = this.context,
     t = this.theme;
   this.skyMural(width);
   // One line of guidance stands at the foot of the screen in the middle; the notice feed stacks above it.
-  const warning =
-      (this.status || this.current.problem) && !(this.touchMode && this.toolStructure() !== undefined)
-        ? this.status || this.current.problem
-        : '',
+  // Why a spot is refused stands on the tool's strip, not here.
+  const warning = this.status && !(this.touchMode && this.toolStructure() !== undefined) ? this.status : '',
     guided = !!warning,
     right = width - 12,
     // A window standing at the foot of the screen: the line and the notices stack above it.
@@ -142,13 +135,10 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   this.calendarDetails(width);
   runTally(this, width);
   combatOverlays(this, width, height);
-  // Odin's arc, under the panels opened beside it: a panel that must cover a tile on a small screen is the one pressed.
+  // Odin's arc, under the windows.
   if (!c.inModal() && !over) odinHud(this as never, width, height);
-  this.taskbar(width, height);
-  // The inventory is a window of its own, over the world, whatever the dock shows (`inventory-window.ts`).
-  inventoryWindow(this, width, height);
-  // After the inventory, which clears the touch sheet while it is closed.
-  buildWindow(this, width, height);
+  // The windows, in one layer over the world and Odin's buttons (`game-windows.ts`).
+  drawWindows(this);
   debugReadout(this);
   guideHud(this, width, height);
   perkCards(this, width, height);
@@ -192,144 +182,12 @@ export function campSupplies(this: GameHudApp, width: number, height: number): v
     this.reducedMotion(),
   );
 }
-export function inspector(this: GameHudApp, panel: Rect, draw = true): number {
-  const c = this.context,
-    t = this.theme,
-    building = this.selected >= 0 ? this.town.building(this.selected) : null;
-  if (!building) return 0;
-  let y = 12;
-  const left = f32(panel.x + 112),
-    inner = f32(panel.w - 128),
-    top = panel.y,
-    frame = new Rect(f32(panel.x + 12), f32(top + y), 84, 94),
-    rows: (() => void)[] = [],
-    textRow = (text: string, color: Color, size = 13, bold = false, lineHeight = size + 9) => {
-      const at = y;
-      rows.push(() => c.text(new Rect(left, f32(top + at), inner, f32(lineHeight - 1)), text, color, size, bold));
-      y = f32(y + lineHeight);
-    };
-  if (building) {
-    const spec = structureSpec(building.kind);
-    textRow(spec.name, t.text, 17, true);
-    if (building.faction > 0)
-      textRow(`Neutral settlement #${building.faction}`, t.accent, 12, true);
-    // Every store shares Odin's pouch: its button opens the same inventory as the dock's tile.
-    if (isStore(building.kind) && building.built() && isPlayerBuilding(building)) {
-      const at = y,
-        size = this.touchMode ? 44 : 28;
-      rows.push(() => button(c, 'store/inventory', new Rect(left, f32(top + at), this.touchMode ? 150 : 120, size), 'Inventory', () => openInventory(this), ButtonStyle.Primary));
-      y = f32(y + size + 8);
-    }
-    if (building.built() && building.health < 1)
-      textRow(
-        `Damaged · ${Math.trunc(f32(building.health * 100))}%`,
-        t.danger,
-        12,
-        true,
-      );
-    for (const line of wrap(c, spec.description, inner, 12)) textRow(line, t.muted, 12, false, 21);
-    y = f32(y + 4);
-    if (!building.built()) {
-      textRow(`Under construction: ${Math.trunc(f32(building.progress * 100))}%`, t.accent, 13, true);
-      textRow('On site: ' + describe(building.materials.delivered), t.text, 12);
-      textRow('Required: ' + describe(building.materials.required), t.muted, 12);
-    }
-    // A home is room for tree children; nobody lives in one.
-    if (roomOfHome(building.kind)) textRow(`Room for ${roomOfHome(building.kind)} tree children`, t.text);
-    if (spec.jobs) {
-      const at = y,
-        id = building.id,
-        workers = building.workers,
-        hands = this.town.idle() > 0 || this.town.employed() > workers;
-      rows.push(() => {
-        const labelWidth = this.touchMode ? inner - 100 : 200,
-          size = this.touchMode ? 44 : 30,
-          rowHeight = this.touchMode ? 44 : 26;
-        c.text(
-          new Rect(left, f32(top + at), labelWidth, rowHeight),
-          `Workers ${workers} / ${spec.jobs}`,
-          t.text,
-          13,
-        );
-        button(
-          c,
-          'workers-less',
-          new Rect(f32(left + (this.touchMode ? inner - 94 : 200)), f32(top + at), size, rowHeight),
-          '-',
-          () => {
-            if (isPlayerBuilding(this.town.building(id))) this.town.setWorkers(id, f32(workers - 1));
-          },
-          ButtonStyle.Default,
-          isPlayerBuilding(building) && workers > 0,
-        );
-        button(
-          c,
-          'workers-more',
-          new Rect(f32(left + (this.touchMode ? inner - 44 : 234)), f32(top + at), size, rowHeight),
-          '+',
-          () => {
-            if (isPlayerBuilding(this.town.building(id))) this.town.setWorkers(id, f32(workers + 1));
-          },
-          ButtonStyle.Default,
-          isPlayerBuilding(building) && workers < spec.jobs && hands,
-        );
-      });
-      y = f32(y + (this.touchMode ? 50 : 32));
-      const output = this.town.dailyOutput(building);
-      if (spec.product === Product.Wood) {
-        let standing = 0;
-        const map = this.town.map();
-        for (let y = f32(Math.trunc(building.center.y) - 5); y <= f32(Math.trunc(building.center.y) + 5); y++)
-          for (
-            let x = f32(Math.trunc(building.center.x) - 5);
-            x <= f32(Math.trunc(building.center.x) + 5);
-            x++
-          )
-            if (
-              map.inside(x, y) &&
-              distance(point(f32(x + f32(0.5)), f32(y + f32(0.5))), building.center) < f32(4.6)
-            )
-              standing = f32(standing + map.at(x, y).trees);
-        textRow(
-          standing
-            ? `Nearby trees: ${standing}`
-            : 'No nearby trees',
-          standing ? t.success : t.danger,
-          12,
-        );
-      } else if (!output.empty()) textRow(`Makes ${describe(output)} a day`, t.success, 12);
-      else if (spec.product !== Product.None && !building.workers) textRow('Assign a worker.', t.muted, 12);
-    }
-    const footer: InspectorRows = { rows: [], left, inner, top, y: 0 };
-    if (isPlayerBuilding(building)) clearRows(this, { kind: 'building', id: building.id }, footer);
-    const progress: InspectorRows = { rows, left, inner, top, y };
-    progressInspector(this, building, -1, progress);
-    y = progress.y;
-    // A building's growth to its next stage is not shown: the user found it information a player does not need.
-    footer.top = f32(top + y);
-    rows.push(...footer.rows);
-    y = f32(y + footer.y);
-  }
-  const h = Math.max(126, f32(y + 10));
-  if (!draw) return h;
-  if (building) {
-    pictureFrame(c, frame);
-    const art = frame.inset(10),
-      kind = building.kind;
-    c.paint(
-      `inspect-${buildingAppearanceRevision(kind)}-${kind}-${art.w}-${Math.trunc(art.x)}-${Math.trunc(art.y)}`,
-      () => {
-        const holder = new c.tvg.Scene(),
-          icon = hudPaint(c, structureIcon(kind, art.w, art.h));
-        holder.add(icon);
-        icon.dispose();
-        holder.translate(art.x, art.y);
-        return holder;
-      },
-    );
-  }
-  for (const row of rows) row();
-  return h;
+export function reducedMotion(): boolean {
+  return reducedMotionPreferred();
+}
+/** Closes the build menu (`build-window.ts`), which every close goes through. */
+export function closeBuildMenu(this: GameHudApp): void {
+  closeMenu(this);
 }
 export function buildMenuBounds(this: GameHudApp, width: number, height: number): Rect {
   const groups = buildGroups(this.town),
@@ -488,104 +346,5 @@ export function commandCard(
     c.elideText(detail, f32(area.w - 24), 11),
     t.muted,
     11,
-  );
-}
-export function placementPanelBounds(this: GameHudApp, width: number, height: number): Rect {
-  const w = Math.min(this.touchMode ? 380 : 360, f32(width - 24)),
-    h = this.touchMode ? touchPlacementHeight : 70;
-  return new Rect(f32(f32(width - w) / 2), f32(height - 12 - h), w, h);
-}
-export function placementPanel(this: GameHudApp, panel: Rect): void {
-  const c = this.context,
-    t = this.theme;
-  if (this.touchMode) {
-    const kind = this.toolStructure(),
-      detail =
-        kind !== undefined
-          ? this.current.problem || `${describe(structureSpec(kind).cost)} · Tap or drag to position`
-          : this.tool === Tool.Road || this.tool === Tool.Wall
-            ? 'Draw with one finger · Move or zoom with two'
-            : 'Tap a target · Drag to move the map',
-      y = panel.y + 56;
-    c.text(new Rect(panel.x + 12, panel.y + 8, panel.w - 24, 22), tools[this.tool].label, t.text, 14, true);
-    c.text(
-      new Rect(panel.x + 12, panel.y + 32, panel.w - 24, 18),
-      c.elideText(detail, panel.w - 24, 11),
-      this.current.problem ? t.danger : t.muted,
-      11,
-    );
-    actionButton(c, 'placement-build', new Rect(panel.x + 10, y, 44, 44), 'build', 'Buildings', () => {
-      openBuildMenu(this);
-    });
-    if (kind !== undefined) {
-      actionButton(c, 'placement-rotate', new Rect(panel.x + 62, y, 44, 44), 'rotate', 'Rotate', () =>
-        this.rotate(Math.PI / 12),
-      );
-      button(
-        c,
-        'placement-confirm',
-        new Rect(panel.x + 116, y, panel.w - 180, 44),
-        'Place',
-        () => this.confirmTouchPlacement(),
-        ButtonStyle.Primary,
-        !!this.touchPlacement && this.current.preview.valid,
-      );
-    } else
-      c.text(
-        new Rect(panel.x + 60, y, panel.w - 124, 44),
-        'Two fingers to move / zoom',
-        t.muted,
-        11,
-        false,
-        Align.Center,
-      );
-    actionButton(
-      c,
-      'placement-cancel',
-      new Rect(panel.x + panel.w - 54, y, 44, 44),
-      'close',
-      'Cancel placement',
-      () => this.selectTool(Tool.Select),
-      false,
-      true,
-      false,
-    );
-    return;
-  }
-  c.text(
-    new Rect(f32(panel.x + 12), f32(panel.y + 9), f32(panel.w - 172), 22),
-    tools[this.tool].label,
-    t.text,
-    14,
-    true,
-  );
-  const kind = toolStructure(this.tool),
-    detail =
-      kind !== undefined
-        ? `${describe(structureSpec(kind).cost)} · R rotates`
-        : tools[this.tool].hint;
-  c.text(
-    new Rect(f32(panel.x + 12), f32(panel.y + 36), f32(panel.w - 24), 18),
-    c.elideText(detail, f32(panel.w - 24), 11),
-    t.muted,
-    11,
-  );
-  button(
-    c,
-    'placement-build',
-    new Rect(f32(f32(panel.x + panel.w) - 156), f32(panel.y + 9), 68, 24),
-    'Build',
-    () => {
-      openBuildMenu(this);
-    },
-    ButtonStyle.Quiet,
-  );
-  button(
-    c,
-    'placement-cancel',
-    new Rect(f32(f32(panel.x + panel.w) - 82), f32(panel.y + 9), 70, 24),
-    'Cancel',
-    () => this.selectTool(Tool.Select),
-    ButtonStyle.Quiet,
   );
 }

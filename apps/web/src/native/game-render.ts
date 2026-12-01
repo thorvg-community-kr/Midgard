@@ -241,7 +241,6 @@ export function nextFrameDelay(this: GameRenderApp): number {
 }
 export function animatingUi(this: GameRenderApp): boolean {
   return (
-    this.dockProgress < 1 ||
     this.campResources.animating() ||
     this.context.motionActive() ||
     Math.abs(f(this.timeReveal - (this.timeExpanded ? 1 : 0))) > f(0.001)

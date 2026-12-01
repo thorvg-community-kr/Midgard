@@ -40,12 +40,6 @@ export function speedPanelBounds(width: number, touch: boolean): { panel: Rect; 
 export const touchHudTop = (width: number, expanded: boolean): number =>
   expanded && speedPanelBounds(width, true).below ? 70 + (6 / speedColumns(width)) * 46 : 64;
 export const compactViewport = (width: number, height: number): boolean => width < 600 || height < 500;
-/** In landscape a station or dungeon can use the space immediately below the sky controls. */
-export function inspectorHeightLimit(height: number, expanded = false): number {
-  const spaceAbove = expanded ? Math.min(180, Math.max(60, height - 360)) : 180;
-  return Math.max(120, Math.fround(height - spaceAbove));
-}
-export const touchPlacementHeight = 110;
 /** Where the reticle may stand: under the top bar and clear of the screen's foot, where the fingertip is. */
 export function placementMapBounds(width: number, height: number): Rect {
   const top = Math.min(120, height * 0.3),

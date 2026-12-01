@@ -553,13 +553,13 @@ try {
       await frames(40);
       await tapControl('odin/act');
       check(
-        'Act beside a completed Tent opens its panel at the foot of the screen in the middle, with a close control',
+        'Act beside a completed Tent opens its window at the foot of the screen in the middle, with a close control',
         await page.evaluate(() => {
           const g = window.mobile.game,
-            d = g.dockTarget,
+            d = g.context.controls.find((c) => c.id === 'window/building')?.bounds,
             close = g.context.controls.find((c) => c.id === 'panel-close')?.bounds;
           return (
-            g.selected === g.town.placed[0].id &&
+            g.selected === g.town.placed[0].id && !!d &&
             d.x >= 12 && Math.abs(d.x + d.w / 2 - g.viewWidth / 2) <= 1 && Math.abs(d.y + d.h - (g.viewHeight - 12)) < 1 &&
             !!close && close.w >= 44 && close.h >= 44
           );
@@ -567,6 +567,35 @@ try {
       );
       // The store shares Odin's pouch: its button opens the inventory beside the arc, icons and counts within the screen.
       await tapControl('panel-close');
+      // A tap on the tent itself opens its window too, the drawer shut, the window at the foot all the same.
+      await tapControl('odin/drawer-grip');
+      await frames(40);
+      const onTent = await page.evaluate(() => {
+        const g = window.mobile.game,
+          tent = g.town.placed[0],
+          at = g.toScreen(tent.center);
+        for (let up = 0; up < 60; up += 4)
+          for (const dx of [0, -8, 8]) {
+            const p = { x: at.x + dx, y: at.y - up };
+            const hit = g.renderer.pick(p);
+            if (hit?.kind === 'building' && hit.id === tent.id && !g.context.controlAt(p.x, p.y)) return p;
+          }
+        return null;
+      });
+      check('The finished tent can be found under a finger', !!onTent);
+      await page.touchscreen.tap(onTent.x, onTent.y);
+      await frames(16);
+      check(
+        'A tap on the tent opens its window at the foot of the screen in the middle, the drawer shut',
+        await page.evaluate(() => {
+          const g = window.mobile.game,
+            d = g.context.controls.find((c) => c.id === 'window/building')?.bounds;
+          return !g.arcOpen && g.selected === g.town.placed[0].id && !!d && Math.abs(d.x + d.w / 2 - g.viewWidth / 2) <= 1 && Math.abs(d.y + d.h - (g.viewHeight - 12)) < 1;
+        }),
+      );
+      await tapControl('panel-close');
+      await tapControl('odin/drawer-grip');
+      await frames(40);
       await page.evaluate(async () => {
         const { Structure } = await import('/packages/engine/src/building-catalog.ts');
         const { Building } = await import('/packages/engine/src/town-models.ts');
@@ -584,7 +613,7 @@ try {
         await page.evaluate(() => {
           const g = window.mobile.game,
             slots = g.context.controls.filter((k) => k.enabled && /^inventory\/\d+$/.test(k.id)),
-            board = g.context.controls.find((k) => k.id === 'inventory').bounds,
+            board = g.context.controls.find((k) => k.id === 'window/inventory').bounds,
             act = g.context.controls.find((k) => k.id === 'odin/act')?.bounds,
             meet = act ? board.intersect(act) : null;
           return (
@@ -597,7 +626,7 @@ try {
         }),
       );
       await page.screenshot({ path: `${output}/${width}x${height}-stores.png` });
-      await tapControl('inventory/close');
+      await tapControl('panel-close');
       await frames(8);
       await page.evaluate(() => {
         const g = window.mobile.game;

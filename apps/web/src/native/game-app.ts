@@ -19,7 +19,6 @@ import * as rendering from './game-render';
 import * as editors from './game-editors';
 import * as buildingEditors from './game-building-editor';
 import * as hud from './game-hud';
-import * as dock from './game-context-dock';
 import * as sagaBanner from './saga-banner';
 import * as skyHud from './game-sky-hud';
 import * as soundscape from './game-soundscape';
@@ -43,7 +42,6 @@ const methods = {
   ...editors,
   ...buildingEditors,
   ...hudMethods,
-  ...dock,
   ...sagaBanner,
   ...skyHud,
   ...soundscape,
@@ -136,9 +134,6 @@ export class GameApp extends GameAppState implements GameRuntime {
   toolStructure() {
     return toolStructure(this.tool);
   }
-  contextPanelBounds() {
-    return this.dockBounds;
-  }
   rotate(radians: number): void {
     this.freeAngle = Math.fround(this.freeAngle + Math.fround(radians));
   }
@@ -206,8 +201,6 @@ export class GameApp extends GameAppState implements GameRuntime {
     this.atlas?.dispose();
     this.buildings?.dispose();
     this.campResources.dispose();
-    this.dockContent?.dispose();
-    this.dockGhost?.dispose();
     this.combatHud.dispose();
     this.skyArtwork?.dispose();
     this.renderer.dispose();

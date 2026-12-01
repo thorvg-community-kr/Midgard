@@ -217,13 +217,13 @@ try {
       await shot('01-first', 'First frame: the guide card, the quest, the arc shown by Q, and no prompt yet');
       await dismiss();
       if (!touch) {
-        // With no window open a zoom moves the arc's tiles; no empty window board is drawn following them.
+        // With no window open a zoom moves the arc's tiles; no window board is drawn following them.
         const boards = [];
         for (const notch of [120, 120, -120, -120]) {
           await page.mouse.wheel(0, notch);
           for (let i = 0; i < 3; i++) {
             await frames(1);
-            boards.push(await page.evaluate(() => goldfantasy.app.gameSession.game.context.controls.some((c) => c.id === 'context-dock')));
+            boards.push(await page.evaluate(() => goldfantasy.app.gameSession.game.context.controls.some((c) => c.id.startsWith('window/'))));
           }
         }
         assert.deepEqual(boards.filter(Boolean), [], 'No empty board while nothing is open');
@@ -429,7 +429,7 @@ try {
         await page.mouse.click(spot.x, spot.y);
       } else {
         await frames(3);
-        await shot('06-ghost', 'Touch: the placement reticle and its panel beside the arc');
+        await shot('06-ghost', 'Touch: the placement reticle and the strip of the tool in hand');
         await page.evaluate(async (home) => {
           const g = goldfantasy.app.gameSession.game;
           g.touchPlacement = { ...home };

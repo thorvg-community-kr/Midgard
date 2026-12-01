@@ -14,7 +14,7 @@ import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { Tool } from '../../packages/engine/src/game-tools';
 import { advanceClearing, canClear, clearMarkOf, keepClear, markClear } from '../../packages/engine/src/town-clearing';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
-import { inspector } from '../../apps/web/src/native/game-hud';
+import { drawBuildingWindow } from '../../apps/web/src/native/building-window';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
 import { press } from '../../apps/web/src/native/game-input';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
@@ -283,7 +283,7 @@ function hud(width = 1024, height = 768) {
       context.end();
       canvas.update().render();
     },
-    building: () => inspector.call(app, panel),
+    building: () => drawBuildingWindow(app as never, panel),
     click(id: string) {
       const found = controls.mock.calls.find((call) => call[0] === id);
       if (!found) throw new Error(`Missing control ${id}`);
@@ -301,7 +301,7 @@ function hud(width = 1024, height = 768) {
   };
 }
 
-describe('the Clear button in the inspector', () => {
+describe("the Clear button in a building's window", () => {
   it('a finished building asks twice, then marks it and shows the crew and Keep it', () => {
     const ui = hud();
     try {
@@ -319,7 +319,7 @@ describe('the Clear button in the inspector', () => {
       const mark = clearMarkOf(town, 'building', b.id)!;
       expect(mark.crew).toEqual([a.id]);
       ui.draw(ui.building);
-      expect(ui.text()).toContain('Tearing it down: Res0');
+      expect(ui.text()).toContain('Tree children tearing it down: 1');
       expect(ui.text().some((t) => t.startsWith('Marked for clearing'))).toBe(true);
       ui.click('clear-keep');
       expect(clearMarkOf(town, 'building', b.id)).toBeNull();

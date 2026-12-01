@@ -4,7 +4,7 @@ import { Tool } from '../../packages/engine/src/game-tools';
 import { EventType, Rect, type Context } from '../../packages/native-ui/src';
 import { odinEvent } from '../../apps/web/src/native/odin-controls';
 import { letGoPanel, panelHeader, placedPanel } from '../../apps/web/src/native/panel-places';
-import { panelAtFoot } from '../../apps/web/src/native/odin-arc';
+import { panelAtFoot } from '../../apps/web/src/native/game-windows';
 import { Camera } from '../../packages/engine/src/geometry';
 import type { GameCommandApp } from '../../apps/web/src/native/game-commands';
 import type { AppEvent } from '../../packages/native-ui/src';
@@ -67,7 +67,7 @@ it('a window moved by its header opens where it was left after it is closed', ()
   // Kept on the screen when the window has shrunk since.
   expect(placedPanel(owner, 'inventory', beside, 250, 260)).toEqual(new Rect(50, 140, 200, 120));
   // A window never moved opens where it first opens (`panelAtFoot`).
-  expect(placedPanel(owner, 'dock/Build', beside, 1280, 800)).toBe(beside);
+  expect(placedPanel(owner, 'build', beside, 1280, 800)).toBe(beside);
 });
 
 it('with a mouse a window never moved first opens at the foot of the screen in the middle', () => {

@@ -1,4 +1,4 @@
-// The Clear button in a building's panel and the Clear tool's order.
+// The Clear button in a building's window and the Clear tool's order.
 import { Rect, ButtonStyle, button } from '../../../../packages/native-ui/src';
 import { f32 } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -18,7 +18,7 @@ import { wrapText } from './game-progress-hud';
 const confirming = new WeakMap<object, { key: string; until: number }>();
 const confirmSeconds = 4;
 
-/** One path for the inspector button and the Clear tool: free residents tear it down. */
+/** One path for a building window's button and the Clear tool: free tree children tear it down. */
 export function orderClear(town: Town, target: ClearTarget): ClearResult {
   return markClear(town, target.kind, target.id, []);
 }
@@ -56,8 +56,8 @@ export function clearRows(app: GameHudApp, target: ClearTarget, out: InspectorRo
   const mark = clearMarkOf(town, target.kind, target.id);
   if (mark) {
     line(`Marked for clearing: ${Math.trunc(f32(mark.done * 100))}% torn down`, t.accent);
-    const names = clearCrewNames(town, mark);
-    line(names.length ? `Tearing it down: ${names.join(', ')}` : 'Waiting for free residents', t.muted);
+    const crew = clearCrewNames(town, mark).length;
+    line(crew ? `Tree children tearing it down: ${crew}` : 'Waiting for free tree children', t.muted);
     place('clear-keep', 'Keep it', () => keepClear(town, target.kind, target.id));
     return;
   }
@@ -79,5 +79,5 @@ export function clearRows(app: GameHudApp, target: ClearTarget, out: InspectorRo
     confirming.delete(app);
     orderClear(town, target);
   });
-  if (armed) line('Residents will tear it down.', t.muted);
+  if (armed) line('Tree children will tear it down.', t.muted);
 }
