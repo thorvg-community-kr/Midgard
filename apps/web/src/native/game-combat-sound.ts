@@ -1,6 +1,10 @@
 // What a fight sounds like: every blow as it sounded on 2026-11-27 (the user preferred those to the hit matrix that
-// replaced them), swarms, dens and guardians, thinned so a crowd stays legible while no blow goes unheard.
-import type { Person, Hit, Monster } from '../../../../packages/engine/src/person';
+// replaced them), thinned so a crowd stays legible while no blow goes unheard. The horde is heard only in its blows
+// and the bosses (the user, 2026-12-02: "Let's just take out the monster sounds. It would be good to have only the
+// boss sounds. Let's just put in only striking / being struck / attacking and the like."): a monster's blow on one of
+// Odin's or on a wall, rime spat, and a boss's arrival, slam and fall, Surtr's his own. No bed, no voice, and a
+// monster's death is heard only through the blow that felled it.
+import type { Person, Hit } from '../../../../packages/engine/src/person';
 import {
   CombatCue,
   MonsterRank,
@@ -11,15 +15,13 @@ import { combatItem } from '../../../../packages/engine/src/equipment';
 import { isOdin } from '../../../../packages/engine/src/odin-identity';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import type { Point } from '../../../../packages/engine/src/geometry';
-import { f32, clamp } from '../../../../packages/engine/src/numeric';
+import { f32 } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
 import { skillCasts, type SkillCast } from '../../../../packages/engine/src/odin-skills';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
-import {
-  Cue,
-  Sound,
-  effectVolume,
-} from '../../../../packages/native-audio/src';
+import { isBoss } from '../../../../packages/engine/src/boss-raids';
+import { Family, dayFamily, familyOf } from '../../../../packages/engine/src/campaign-steps';
+import { Cue, Sound } from '../../../../packages/native-audio/src';
 
 /** Tuning for how much of a crowd is heard. */
 export const combatSoundRules = {
@@ -44,12 +46,13 @@ export const combatSoundRules = {
   sproutBreakerPitch: 1.04,
   /** A monster's blow on a tree child: small. */
   sproutStruckLevel: 0.58,
-  /** Monster deaths heard in any one second, and in one frame. */
-  deathsPerSecond: 5,
-  deathsPerFrame: 2,
-  /** Monsters in earshot (weighted by distance) before the pack bed starts, and where it is full. */
-  bedFrom: 4,
-  bedFull: 28,
+  /** A monster's blow on one of Odin's or on a wall, and rime spat, against a blow of his side. */
+  biteLevel: 1,
+  wallLevel: 0.9,
+  spitLevel: 0.9,
+  /** A boss coming into view, its slam and its fall. */
+  bossArriveLevel: 0.95,
+  slamLevel: 0.9,
 };
 const strikeCues: Partial<Record<StrikeKind, Cue>> = {
   [StrikeKind.Crush]: Cue.Crush,
@@ -70,11 +73,9 @@ export class CombatSoundState {
   /** Ranks of the monsters listed this frame and the last, so a death can be told after the body is gone. */
   ranks = new Map<number, MonsterRank>();
   lastRanks = new Map<number, MonsterRank>();
-  /** When the recent swarm deaths were heard. */
-  deaths: number[] = [];
-  /** The pack bed's level and pan, for the ambience mix. */
-  swarm = 0;
-  swarmPan = 0;
+  /** Bosses already heard coming, and whether each is of the fire (Surtr's own sounds), kept for its fall. */
+  bossesHeard = new Set<number>();
+  bossFire = new Map<number, boolean>();
 }
 export interface CombatSoundApp {
   town: Town;
@@ -90,11 +91,22 @@ function push(app: CombatSoundApp, s: Sound): boolean {
   app.cues.push(s);
   return true;
 }
-function sound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1, floor = 0): boolean {
+function sound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1, floor = 0, variant = -1): boolean {
   const s = app.spatial(cue, at);
   s.gain = f32(Math.min(1, Math.max(floor, s.gain * gain)));
   s.pitch = pitch;
+  s.variant = variant;
   return push(app, s);
+}
+/** The family the horde's sounds take their takes from: the day's, in the campaign (`Family` is the group's index). */
+const familyNow = (town: Town): Family => dayFamily(town);
+/** True when a slam is Surtr's fire: its boss's family, else a boss afield of the fire (Surtr's line of marks has no
+ * creature), else the day's. */
+function fiery(app: CombatSoundApp, creature: number): boolean {
+  const known = app.combatHud.sound.bossFire;
+  if (known.has(creature)) return known.get(creature)!;
+  const afield = app.town.monsters().find((m) => m.health > 0 && isBoss(m));
+  return afield ? familyOf(app.town, afield) === Family.Fire : familyNow(app.town) === Family.Fire;
 }
 function quiet(state: CombatSoundState, key: string, seconds: number, now: number): boolean {
   const until = state.quietUntil.get(key) ?? -1;
@@ -117,8 +129,11 @@ const smallOne = (state: CombatSoundState, town: Town | undefined, id: number): 
   isSprout(town?.person(id)) || state.small.has(id) || state.lastSmall.has(id);
 const strikerOf = (town: Town, hit: Hit): Person | null =>
   hit.onPerson ? null : (town.person(hit.attacker ?? hit.person) ?? null);
-/** A monster's blow bites; a mace crushes, a staff's bolt splashes, a shot is an arrow and any other blow clashes. */
+/** A monster's blow bites one of Odin's, or knocks on a wall; a spitter's rime splats and an archer's arrow is an arrow.
+ * A mace crushes, a staff's bolt splashes, a shot is an arrow and any other blow clashes. */
 export function blowCue(town: Town, hit: Hit): Cue {
+  if (hit.onPerson && hit.person < 0) return Cue.WallHit;
+  if (hit.onPerson && hit.ranged) return familyNow(town) === Family.Thought ? Cue.Spit : Cue.Arrow;
   if (hit.onPerson) return Cue.Bite;
   return strikeCues[hit.strike ?? StrikeKind.Single] ?? (hit.ranged ? Cue.Arrow : Cue.Clash);
 }
@@ -165,8 +180,8 @@ function blowSounds(app: CombatSoundApp, now: number): void {
       more = Math.min(rules.foldMost, kept + hits.length - 1),
       small = smallBlow(app.town, state, lead),
       pitch = (1 - rules.foldWeight * more) * small.pitch,
-      gain = rules.blowGain * (1 + rules.foldGain * more) * small.level;
-    if (!sound(app, cue, lead.to, gain, pitch)) {
+      gain = rules.blowGain * (1 + rules.foldGain * more) * small.level * hordeLevel(cue);
+    if (!sound(app, cue, lead.to, gain, pitch, 0, cue === Cue.Bite ? familyNow(app.town) : -1)) {
       fold(kept + hits.length);
       continue;
     }
@@ -175,57 +190,43 @@ function blowSounds(app: CombatSoundApp, now: number): void {
     state.folded.delete(cue);
   }
 }
-function monsterDeath(app: CombatSoundApp, e: CombatEvent, now: number, heard: { deaths: number }): void {
+const hordeLevel = (cue: Cue): number =>
+  cue === Cue.Bite
+    ? combatSoundRules.biteLevel
+    : cue === Cue.WallHit
+      ? combatSoundRules.wallLevel
+      : cue === Cue.Spit
+        ? combatSoundRules.spitLevel
+        : 1;
+/** A boss has fallen in view: its fall is heard as its slam. Any other monster's death is heard only through the blow
+ * that felled it. */
+function monsterDeath(app: CombatSoundApp, e: CombatEvent): void {
   const state = app.combatHud.sound,
     rank = state.ranks.get(e.creature) ?? state.lastRanks.get(e.creature);
-  // Animals (never ranked) are hunted, not fought; a den's end is its own cue.
-  if (rank === undefined || rank === MonsterRank.Den || !app.renderer.visible(e.position)) return;
-  if (rank === MonsterRank.Guardian) {
-    sound(app, Cue.Slam, e.position, 1, 0.75);
-    return;
-  }
-  state.deaths = state.deaths.filter((t) => now - t < 1 && t <= now);
-  const big = rank === MonsterRank.Brute || rank === MonsterRank.Grunt || rank === MonsterRank.Stalker;
-  if (
-    !big &&
-    (heard.deaths >= combatSoundRules.deathsPerFrame ||
-      state.deaths.length >= combatSoundRules.deathsPerSecond)
-  )
-    return;
-  // Each death in a busy second is a little quieter, so ten read as a rout, not a roar.
-  const thin = 1 / (1 + 0.15 * state.deaths.length),
-    pitch = rank === MonsterRank.Brute ? 0.7 : big ? 0.85 : 1;
-  if (sound(app, Cue.SwarmDeath, e.position, (big ? 0.85 : 0.6) * thin, pitch)) {
-    ++heard.deaths;
-    if (!big) state.deaths.push(now);
-  }
+  if (rank !== MonsterRank.Guardian || !app.renderer.visible(e.position)) return;
+  const fire = state.bossFire.get(e.creature) ?? familyNow(app.town) === Family.Fire;
+  sound(app, Cue.BossSlam, e.position, combatSoundRules.slamLevel, 0.8, 0, fire ? 1 : 0);
 }
-const pack = (m: Monster): boolean =>
-  m.animal === null && m.health > 0 && m.rank !== MonsterRank.Den;
-/** Notes every monster's rank and every tree child, and sets the pack bed from those in earshot. */
+/** Notes every monster's rank and every tree child, and hears a boss come into view: its heavy steps and a growl, once. */
 function remember(app: CombatSoundApp): void {
   const state = app.combatHud.sound,
+    town = app.town,
     ranks = new Map<number, MonsterRank>();
   state.lastSmall = state.small;
   state.small = new Set();
-  for (const p of app.town.people()) if (isSprout(p)) state.small.add(p.id);
-  let weight = 0,
-    pan = 0;
-  const volume = Math.max(f32(0.05), effectVolume(app.camera.zoom));
-  for (const m of app.town.monsters()) {
+  for (const p of town.people()) if (isSprout(p)) state.small.add(p.id);
+  for (const m of town.monsters()) {
     ranks.set(m.id, m.rank);
-    if (!pack(m)) continue;
-    const s = app.spatial(Cue.Place, m.position),
-      w = Math.min(1, s.gain / volume);
-    weight += w;
-    pan += w * s.pan;
+    if (!isBoss(m) || m.health <= 0) continue;
+    const fire = familyOf(town, m) === Family.Fire;
+    state.bossFire.set(m.id, fire);
+    if (!state.bossesHeard.has(m.id) && app.spatial(Cue.BossArrive, m.position).gain > f32(0.05)) {
+      state.bossesHeard.add(m.id);
+      sound(app, Cue.BossArrive, m.position, combatSoundRules.bossArriveLevel, 1, 0.25, fire ? 1 : 0);
+    }
   }
   state.lastRanks = state.ranks;
   state.ranks = ranks;
-  const rules = combatSoundRules,
-    level = clamp((weight - rules.bedFrom) / (rules.bedFull - rules.bedFrom), 0, 1);
-  state.swarm = f32(level ** 0.75 * Math.min(1, volume / f32(0.45)));
-  state.swarmPan = weight > 0 ? f32(clamp(pan / weight, -1, 1)) : 0;
 }
 /** Hears this frame's blows and combat events once each and keeps the pack bed's level. `events` are the events
  * new this frame, none during the title autoplay. */
@@ -241,12 +242,12 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
     state.folded.clear();
     state.ranks.clear();
     state.lastRanks.clear();
-    state.deaths = [];
+    state.bossesHeard.clear();
+    state.bossFire.clear();
   }
   remember(app);
   blowSounds(app, now);
   let heard = 0;
-  const counted = { deaths: 0 };
   for (const e of events) {
     const seen = app.renderer.visible(e.position);
     switch (e.cue) {
@@ -266,18 +267,16 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
       case CombatCue.Telegraph:
         sound(app, Cue.Swing, e.position, 1, 0.55);
         break;
+      // A boss's slam, or one of Surtr's marks, lands.
       case CombatCue.Slam:
-        sound(app, Cue.Slam, e.position, 1, 0.85);
+        sound(app, Cue.BossSlam, e.position, combatSoundRules.slamLevel, 1, 0, fiery(app, e.creature) ? 1 : 0);
         break;
       // A level gained says nothing aloud: its notice and the growth cue tell it.
       case CombatCue.Kill:
-        monsterDeath(app, e, now, counted);
+        monsterDeath(app, e);
         break;
       case CombatCue.DenDestroyed:
         sound(app, Cue.DenFall, e.position, 1, 1, seen ? 0.4 : 0);
-        break;
-      case CombatCue.SiegeHorde:
-        if (seen) sound(app, Cue.Howl, e.position, 0.8);
         break;
     }
   }
@@ -295,8 +294,8 @@ const skillCue: Record<SkillCast['skill'], [Cue, number, number]> = {
   ravens: [Cue.Arrow, 0.35, 1.4],
   // The first spear: the air of the throw as it leaves his hand; its landing's thunder is heard once, as it lands.
   first: [Cue.Swing, 0.9, 0.8],
-  // A wolf falling is a short howl; the Valkyrie's catch and her setting down are the rise of living wood.
-  wolves: [Cue.Howl, 0.5, 1.2],
+  // A wolf falling is a short dull blow (the howl went with the horde's voices); the Valkyrie's catch and her setting down are the rise of living wood.
+  wolves: [Cue.Crush, 0.4, 1.3],
   valkyrie: [Cue.LifeRise, 0.7, 1.1],
 };
 /** The first spear's landings still to be heard, by town: the cast's serial and when it lands. */

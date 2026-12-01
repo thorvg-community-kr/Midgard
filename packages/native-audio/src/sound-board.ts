@@ -5,7 +5,7 @@ import { Clip, MusicStream, SoundLibrary, sounds, onsets } from './sound-library
 import { EffectManager, crowdCue } from './effect-manager';
 import { ToneState, sproutVoice, tonePhrase } from './tone-voice';
 import { Score } from './music-score';
-import { animalCallWindows, workClipWindows, cueClips, swarmBedPrefix } from './sound-catalog';
+import { animalCallWindows, workClipWindows, cueClips } from './sound-catalog';
 import { ambient, voice, clipEnd, effectDuration, type Voice, type Stereo } from './sound-synthesis';
 export enum Playback {
   Playing,
@@ -19,8 +19,7 @@ const rate = 44100,
   musicEnding = 6,
   thunderReleaseFrames = (rate * 3) / 4,
   thunderRainFloor = f(0.15),
-  // Music gives way to a pressing swarm and, for a moment, to the stings of a fight.
-  swarmDuck = f(0.4),
+  // Music gives way, for a moment, to the stings of a fight.
   stingDuck = f(0.45),
   stingSeconds = 2.5,
   duckFall = f(1 / f(rate * f(0.3))),
@@ -37,7 +36,7 @@ export function softLimit(x: number, knee: number, ceiling: number): number {
   return Math.sign(x) * (knee + room * Math.tanh((size - knee) / room));
 }
 const stingCue = (cue: Cue) =>
-    cue === Cue.DenFall || cue === Cue.WaveHorn || cue === Cue.DuskHorn,
+    cue === Cue.DenFall || cue === Cue.WaveHorn || cue === Cue.DuskHorn || cue === Cue.BossArrive,
   interfaceCue = (cue: Cue) =>
     [
       Cue.Click,
@@ -97,7 +96,7 @@ export class SoundBoard {
   private stingUntil = -1;
   private tune = new Float32Array(2048);
   private tuneFading = new Float32Array(2048);
-  private lastTake = new Uint8Array(128);
+  private lastTake = new Uint8Array(512);
   private picking = 0x2545f491;
   private target = new Ambience();
   level = new Ambience();
@@ -130,7 +129,6 @@ export class SoundBoard {
   owlPan = 0;
   songPan = 0;
   song = Array(5).fill(0) as number[];
-  swarmBed = new Clip();
   private score = new Score(rate);
   constructor(private readonly library: SoundLibrary = sounds) {
     this.refreshHammer();
@@ -169,11 +167,13 @@ export class SoundBoard {
         this.picking = (Math.imul(this.picking, 1664525) + 1013904223) >>> 0;
         return (this.picking >>> 8) / 16777216;
       },
-      group = groups[Math.min(groups.length - 1, Math.trunc(f(next() * groups.length)))],
+      // A cue's variant names its group of takes (a family of the horde); without one a group is picked at random.
+      pickedGroup = Math.trunc(f(next() * groups.length)),
+      group = groups[Math.min(groups.length - 1, sound.variant >= 0 ? sound.variant : pickedGroup)],
       calls = animalCallWindows[sound.cue] ?? workClipWindows[sound.cue],
       takes = calls?.length ?? this.library.count(group);
     if (!takes) return { clip: new Clip(), rate: 1 };
-    const key = sound.cue % this.lastTake.length;
+    const key = (sound.cue * 4 + Math.min(3, Math.max(0, sound.variant + 1))) % this.lastTake.length;
     let take = Math.trunc(f(next() * takes)) % takes;
     if (takes > 1 && take === this.lastTake[key]) take = (take + 1) % takes;
     this.lastTake[key] = take;
@@ -284,9 +284,6 @@ export class SoundBoard {
       this.musicLevel = 0;
       this.silence = false;
     }
-    // The bed's clip may arrive after the board starts; look again only while it is wanted.
-    if (!this.swarmBed.pcm && (goal.swarm > 0 || this.level.swarm > 0))
-      this.swarmBed = this.library.clip(swarmBedPrefix, 0);
     const glide = f(4 / f(rate * f(0.8))),
       swell = f(4 / f(rate * 3)),
       workGlide = f(4 / f(rate * f(0.02))),
@@ -330,8 +327,6 @@ export class SoundBoard {
         );
         background('fire');
         for (const key of ['hammerPan', 'firePan', 'raid', 'dark', 'winter', 'gloom'] as const) ease(key);
-        background('swarm', 1.5, 2.5);
-        ease('swarmPan');
         background('water');
         ease('waterPan');
         background('woods');
@@ -355,7 +350,7 @@ export class SoundBoard {
           frame.left = f(frame.left + f(tune.left * this.level.music));
           frame.right = f(frame.right + f(tune.right * this.level.music));
         }
-        const duckTo = this.clock < this.stingUntil ? stingDuck : f(1 - f(swarmDuck * this.level.swarm));
+        const duckTo = this.clock < this.stingUntil ? stingDuck : 1;
         if (Math.abs(duckTo - this.duck) < 1e-4) this.duck = duckTo;
         else
           this.duck = f(

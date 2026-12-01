@@ -45,14 +45,18 @@ export const cueClips: Partial<Record<Cue, string[]>> = {
   [Cue.StockClose]: ['sfx/stock/stock_close_'],
   [Cue.StockArrive]: ['sfx/stock/stock_arrive_'],
   [Cue.DuskHorn]: ['sfx/combat/dusk_horn_'],
-  [Cue.SwarmDeath]: ['sfx/combat/swarm_death_'],
+  // The horde's blows and the bosses (`scripts/audio/horde_audio.py`): a bite has one group of takes for each family,
+  // picked by `Sound.variant` (`Family`: Ymir's thought, the frost, the fire); a boss's second group is Surtr's.
+  [Cue.Bite]: ['sfx/horde/bite_', 'sfx/horde/frost_bite_', 'sfx/horde/fire_bite_'],
+  [Cue.WallHit]: ['sfx/horde/wall_'],
+  [Cue.Spit]: ['sfx/horde/spit_'],
+  [Cue.BossArrive]: ['sfx/horde/boss_arrive_', 'sfx/horde/surtr_arrive_'],
+  [Cue.BossSlam]: ['sfx/horde/boss_slam_', 'sfx/horde/surtr_slam_'],
   [Cue.DenFall]: ['sfx/combat/den_fall_'],
   [Cue.WaveHorn]: ['sfx/combat/wave_horn_'],
 };
 /** Seconds of living wood rising before a tree wakes: the lead-in is started this long ahead. */
 export const lifeRiseSeconds = 1;
-/** The loop under a large pack nearby: skitter, breath and a low growl, seamless end to start. */
-export const swarmBedPrefix = 'sfx/combat/swarm_bed_';
 interface ClipWindow {
   source: string;
   from: number;

@@ -6,11 +6,9 @@ import { CombatCue, MonsterRank, type CombatEvent } from '../../packages/engine/
 import { StrikeKind } from '../../packages/engine/src/strike-kind';
 import type { Point } from '../../packages/engine/src/geometry';
 import type { Town } from '../../packages/engine/src/town';
-import { Ambience, Cue, Sound, VoiceLine } from '../../packages/native-audio/src/sound-types';
+import { Cue, Sound, VoiceLine } from '../../packages/native-audio/src/sound-types';
 import { EffectManager } from '../../packages/native-audio/src/effect-manager';
-import { cueClips, swarmBedPrefix } from '../../packages/native-audio/src/sound-catalog';
-import { SoundBoard } from '../../packages/native-audio/src/sound-board';
-import { SoundLibrary } from '../../packages/native-audio/src/sound-library';
+import { cueClips } from '../../packages/native-audio/src/sound-catalog';
 import {
   CombatSoundState,
   combatSounds,
@@ -126,10 +124,10 @@ describe('combat sound: a blow sounds as it did on 2026-11-27', () => {
     // No hand behind it: a seat's volley is arrows, Thor's hammer crushes.
     expect(heard({ person: -1, attacker: undefined, ranged: true }, 6)).toEqual([Cue.Arrow]);
     expect(heard({ person: -1, attacker: undefined, ranged: true, strike: StrikeKind.Crush }, 7)).toEqual([Cue.Crush]);
-    // A monster's blow bites a resident or a wall, shot or struck.
+    // A monster's blow bites one of Odin's and knocks on a wall; a spitter of the thought splats rime.
     expect(heard({ onPerson: true, person: 1 }, 8)).toEqual([Cue.Bite]);
-    expect(heard({ onPerson: true, person: 1, ranged: true }, 9)).toEqual([Cue.Bite]);
-    expect(heard({ onPerson: true, person: -1 }, 10)).toEqual([Cue.Bite]);
+    expect(heard({ onPerson: true, person: 1, ranged: true }, 9)).toEqual([Cue.Spit]);
+    expect(heard({ onPerson: true, person: -1 }, 10)).toEqual([Cue.WallHit]);
   });
   it('rings a crit out as a low clash and hears a block as the shield, over the blow itself', () => {
     const { event, frame } = fakeApp();
@@ -183,87 +181,47 @@ describe('combat sound: a blow sounds as it did on 2026-11-27', () => {
   });
 });
 
-describe('combat sound: swarms and dens', () => {
-  it('thins ten swarm deaths in one second to a few, each quieter than the last', () => {
-    const { monster, event, frame } = fakeApp();
-    for (let i = 0; i < 40; ++i) monster(i, MonsterRank.Swarmer);
-    frame();
-    const all = frame(
-      Array.from({ length: 10 }, (_, i) => event(CombatCue.Kill, { creature: i })),
-      0,
-    );
-    expect(all.length).toBe(combatSoundRules.deathsPerFrame);
-    let total = all.length;
-    const gains = all.map((s) => s.gain);
-    for (let k = 1; k < 10; ++k) {
-      const cues = frame([event(CombatCue.Kill, { creature: 10 + k })], k * 0.09);
-      total += cues.length;
-      gains.push(...cues.map((s) => s.gain));
-    }
-    expect(total).toBe(combatSoundRules.deathsPerSecond);
-    for (let i = 1; i < gains.length; ++i) expect(gains[i]).toBeLessThanOrEqual(gains[i - 1]);
-    // A second later the rout is heard again.
-    expect(frame([event(CombatCue.Kill, { creature: 30 })], 2.2)).toHaveLength(1);
-  });
-  it('tells a death by the rank seen before the body was cleared away; animals and dens make none', () => {
+describe('combat sound: the horde is heard in its blows and its bosses', () => {
+  it('makes no sound for an ordinary death, and hears a boss fall by the rank seen before the body was cleared away', () => {
     const { monsters, monster, event, frame } = fakeApp();
-    monster(1, MonsterRank.Brute);
-    monster(2, MonsterRank.Den);
+    for (const rank of [MonsterRank.Swarmer, MonsterRank.Grunt, MonsterRank.Brute, MonsterRank.Spitter]) monster(rank + 1, rank);
+    monster(50, MonsterRank.Guardian);
     frame();
     monsters.length = 0;
-    const cues = frame([
-      event(CombatCue.Kill, { creature: 1 }),
-      event(CombatCue.Kill, { creature: 2 }),
-      event(CombatCue.Kill, { creature: 99 }),
-    ]);
-    expect(cuesOf(cues)).toEqual([Cue.SwarmDeath]);
-    expect(cues[0].pitch).toBeLessThan(1);
+    const kills = [1, 2, 3, 5, 99, 50].map((creature) => event(CombatCue.Kill, { creature }));
+    expect(cuesOf(frame(kills, 1))).toEqual([Cue.BossSlam]);
+  });
+  it('hears a boss come into view once, and its slam', () => {
+    const { monster, event, frame } = fakeApp();
+    const boss = monster(7, MonsterRank.Guardian, { x: edge + 20, y: 0 });
+    boss.raider = true;
+    boss.level = 10;
+    expect(frame([], 1)).toEqual([]);
+    boss.position = { x: 4, y: 4 };
+    expect(cuesOf(frame([], 2))).toEqual([Cue.BossArrive]);
+    expect(frame([], 3)).toEqual([]);
+    expect(cuesOf(frame([event(CombatCue.Slam, { creature: 7 })], 4))).toEqual([Cue.BossSlam]);
   });
   it('sounds the den falling', () => {
     const { event, frame } = fakeApp();
     expect(cuesOf(frame([event(CombatCue.DenDestroyed)]))).toEqual([Cue.DenFall]);
   });
-  it('raises the pack bed with the monsters in earshot and leaves out dens and the dead', () => {
-    const { app, monsters, monster, frame } = fakeApp();
-    for (let i = 0; i < 3; ++i) monster(i, MonsterRank.Swarmer);
-    frame();
-    expect(app.combatHud.sound.swarm).toBe(0);
-    for (let i = 3; i < 15; ++i) monster(i, MonsterRank.Swarmer);
-    frame();
-    const some = app.combatHud.sound.swarm;
-    expect(some).toBeGreaterThan(0);
-    for (let i = 15; i < 60; ++i) monster(i, MonsterRank.Swarmer);
-    for (let i = 60; i < 70; ++i) monster(i, MonsterRank.Swarmer, { x: edge + 10, y: 0 });
-    frame();
-    expect(app.combatHud.sound.swarm).toBeGreaterThan(some);
-    expect(app.combatHud.sound.swarm).toBeLessThanOrEqual(1);
-    monsters.length = 0;
-    for (let i = 0; i < 30; ++i) monster(i, MonsterRank.Den);
-    for (let i = 30; i < 60; ++i) monster(i, MonsterRank.Swarmer).health = 0;
-    frame();
-    expect(app.combatHud.sound.swarm).toBe(0);
-  });
 });
 
 describe('combat sound: what cuts through the crowd', () => {
-  it('keeps the crowd to six slots and a hit cue to three, yields a slot to a den and lets a blow displace a death', () => {
+  it('keeps the crowd to six slots and the horde to three of them, so blows always have room', () => {
     const effects = new EffectManager();
-    for (let i = 0; i < 3; ++i) {
-      expect(effects.request(new Sound(Cue.Bite))).not.toBe(0n);
+    for (const cue of [Cue.Bite, Cue.Bite, Cue.Spit, Cue.Crush, Cue.Clash, Cue.Splash]) {
+      expect(effects.request(new Sound(cue)), Cue[cue]).not.toBe(0n);
       effects.advance(0.06);
     }
-    expect(effects.request(new Sound(Cue.Bite))).toBe(0n);
-    for (const cue of [Cue.SwarmDeath, Cue.SwarmDeath, Cue.Crush]) {
-      expect(effects.request(new Sound(cue))).not.toBe(0n);
-      effects.advance(0.09);
-    }
     expect(effects.statistics().effects).toBe(6);
-    // A full crowd: its own rank finds no room, a den does, and a blow takes the place of a lesser sound.
+    // The horde has its three: no more bites, whatever their room; a full crowd finds no room for its own rank.
     effects.advance(0.4);
-    expect(effects.request(new Sound(Cue.SwarmDeath))).toBe(0n);
+    expect(effects.request(new Sound(Cue.WallHit))).toBe(0n);
+    expect(effects.request(new Sound(Cue.Arrow))).toBe(0n);
+    // A den does.
     expect(effects.request(new Sound(Cue.DenFall))).not.toBe(0n);
-    expect(effects.statistics().effects).toBe(7);
-    expect(effects.request(new Sound(Cue.Clash))).not.toBe(0n);
     expect(effects.statistics().effects).toBe(7);
     effects.advance(1);
     // A full mixer: the rally call still finds room.
@@ -271,12 +229,20 @@ describe('combat sound: what cuts through the crowd', () => {
     expect(effects.statistics().effects).toBe(8);
     expect(effects.request(new Sound(Cue.RallyCall))).not.toBe(0n);
   });
+  it('keeps three voices of one hit cue', () => {
+    const effects = new EffectManager();
+    for (let i = 0; i < 3; ++i) {
+      expect(effects.request(new Sound(Cue.Clash))).not.toBe(0n);
+      effects.advance(0.06);
+    }
+    expect(effects.request(new Sound(Cue.Clash))).toBe(0n);
+  });
   it('limits each crowd cue by its own interval', () => {
     const effects = new EffectManager();
-    expect(effects.request(new Sound(Cue.SwarmDeath))).not.toBe(0n);
-    expect(effects.request(new Sound(Cue.SwarmDeath))).toBe(0n);
-    effects.advance(0.1);
-    expect(effects.request(new Sound(Cue.SwarmDeath))).not.toBe(0n);
+    expect(effects.request(new Sound(Cue.Bite))).not.toBe(0n);
+    expect(effects.request(new Sound(Cue.Bite))).toBe(0n);
+    effects.advance(0.06);
+    expect(effects.request(new Sound(Cue.Bite))).not.toBe(0n);
   });
 });
 
@@ -289,7 +255,11 @@ describe('combat sound assets', () => {
       [Cue.Parry, 1, 0.7],
       [Cue.Crush, 4, 0.35],
       [Cue.Splash, 4, 0.25],
-      [Cue.SwarmDeath, 6, 0.3],
+      [Cue.Bite, 14, 0.25],
+      [Cue.WallHit, 4, 0.27],
+      [Cue.Spit, 3, 0.23],
+      [Cue.BossArrive, 3, 3.1],
+      [Cue.BossSlam, 3, 1.25],
       [Cue.DenFall, 1, 2],
       [Cue.WaveHorn, 1, 2.5],
     ];
@@ -302,8 +272,6 @@ describe('combat sound assets', () => {
         expect(e.frames / e.rate, e.name).toBeLessThanOrEqual(longest);
       }
     }
-    const bed = manifest.filter((e) => e.name.startsWith(swarmBedPrefix));
-    expect(bed).toHaveLength(1);
   });
   it('ships a file for every cue that names a sample, so none falls back to synthesis or silence', () => {
     for (const [cue, prefixes] of Object.entries(cueClips))
@@ -312,31 +280,5 @@ describe('combat sound assets', () => {
         expect(files.length, `${Cue[Number(cue)]}: ${prefix}`).toBeGreaterThan(0);
         for (const file of files) expect(existsSync(`public/assets/audio/${file.name}.ogg`), file.name).toBe(true);
       }
-  });
-  it('plays the pack bed round and round at the ambience level, silent at zero', () => {
-    const library = new SoundLibrary(),
-      pcm = new Int16Array(22050).map((_, i) => Math.round(8000 * Math.sin((2 * Math.PI * 200 * i) / 22050)));
-    library.setClip('sfx/combat/swarm_bed_01', pcm, 22050);
-    const render = (level: number) => {
-      const board = new SoundBoard(library),
-        mix = new Ambience();
-      mix.swarm = level;
-      board.setAmbience(mix);
-      const out = new Float32Array(44100 * 3 * 2);
-      for (let first = 0; first < out.length / 2; first += 512)
-        board.render(out.subarray(first * 2, (first + 512) * 2), 512);
-      let energy = 0,
-        jump = 0;
-      for (let i = 44100 * 2; i < out.length / 2; ++i) {
-        energy += out[i * 2] ** 2;
-        jump = Math.max(jump, Math.abs(out[i * 2] - out[(i - 1) * 2]));
-      }
-      return { energy, jump };
-    };
-    expect(render(0).energy).toBe(0);
-    const full = render(1);
-    expect(full.energy).toBeGreaterThan(1);
-    // The one-second clip wraps twice in the window without a step.
-    expect(full.jump).toBeLessThan(0.02);
   });
 });

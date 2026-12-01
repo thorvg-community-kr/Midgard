@@ -52,7 +52,6 @@ export interface SynthesisState {
   songAt: number;
   songPan: number;
   song: number[];
-  swarmBed: Clip;
   noise(): number;
 }
 const nativeDouble = <T>(value: T): T => value;
@@ -283,17 +282,6 @@ export function ambient(this: SynthesisState, out: Stereo): void {
       }
     }
   }
-  if (this.level.swarm > f32(0.001)) swarmBed(this, out);
-}
-/** The pack bed, read round and round: its end was authored to flow into its start. */
-function swarmBed(state: SynthesisState, out: Stereo): void {
-  const bed = state.swarmBed;
-  if (!bed.pcm || bed.frames < 2) return;
-  const at = (state.clock * bed.rate) % bed.frames,
-    i = Math.trunc(at),
-    next = i + 1 < bed.frames ? i + 1 : 0,
-    sample = (bed.pcm[i] + (bed.pcm[next] - bed.pcm[i]) * (at - i)) / 32768;
-  place(f32(f32(sample * f32(0.6)) * state.level.swarm), state.level.swarmPan, out);
 }
 /** How loud a tone voice sits against the clips before its own gain. */
 export const toneLevel = 0.55;
@@ -387,15 +375,6 @@ export function voice(this: SynthesisState, v: Voice): number {
           ) * f32(0.12),
         ) + f32(f32(this.noise() * decay(a, f32(0.008))) * f32(0.25)),
       );
-    case Cue.Bite: // A snarl and a thud.
-      return f32(
-        f32(
-          f32(
-            f32(this.noise() * f32(f32(0.5) + f32(f32(0.5) * f32(Math.sin(f32(f32(tau * 38) * a)))))) *
-              decay(a, f32(0.12)),
-          ) * f32(0.3),
-        ) + f32(f32(f32(Math.sin(f32(f32(tau * 85) * a))) * decay(a, f32(0.1))) * f32(0.3)),
-      );
     case Cue.Arrow: // A whistle that falls away.
       return f32(
         f32(
@@ -452,41 +431,6 @@ export function voice(this: SynthesisState, v: Voice): number {
           bell = f32(bell + f32(f32(Math.sin(f32(f32(tau * tones[i]) * local))) * decay(local, f32(0.5))));
       }
       return f32(bell * f32(0.07));
-    }
-    case Cue.Howl: {
-      // A pack's long cry and a lower answer, far off in the dark.
-      let cry = 0;
-      for (let k = 0; k < 2; ++k) {
-        let local = f32(a - f32(k * f32(0.5))),
-          length = k ? f32(0.9) : f32(1.05);
-        if (local <= 0 || local >= length) continue;
-        let low = k ? 270 : 310,
-          high = k ? 440 : 520,
-          sag = Math.max(0, f32(local - f32(0.6)));
-        // Rising fast to its pitch, then sagging, with a slight waver: the phase integrates the pitch.
-        let phase = f32(
-          f32(
-            f32(
-              f32(high * local) -
-                f32(f32(f32(high - low) * f32(0.18)) * f32(1 - f32(Math.exp(f32(-local / f32(0.18)))))),
-            ) - f32(f32(120 * sag) * sag),
-          ) - f32(f32(6 / f32(tau * f32(5.5))) * f32(Math.cos(f32(f32(tau * f32(5.5)) * local)))),
-        );
-        let shape = f32(
-          Math.min(1, f32(local / f32(0.15))) * Math.min(1, f32(f32(length - local) / f32(0.3))),
-        );
-        cry = f32(
-          cry +
-            f32(
-              f32(
-                f32(
-                  f32(Math.sin(f32(tau * phase))) + f32(f32(0.25) * f32(Math.sin(f32(f32(2 * tau) * phase)))),
-                ) * shape,
-              ) * (k ? f32(0.6) : 1),
-            ),
-        );
-      }
-      return f32(cry * f32(0.07));
     }
     case Cue.Refuse:
     case Cue.Open:

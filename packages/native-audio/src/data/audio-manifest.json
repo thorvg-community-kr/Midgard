@@ -414,60 +414,6 @@
     "channels": 1
   },
   {
-    "name": "sfx/combat/swarm_bed_01",
-    "frames": 176400,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_01",
-    "frames": 2904,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_02",
-    "frames": 2908,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_03",
-    "frames": 2908,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_04",
-    "frames": 2906,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_05",
-    "frames": 2882,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_06",
-    "frames": 2892,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_07",
-    "frames": 2888,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
-    "name": "sfx/combat/swarm_death_08",
-    "frames": 2907,
-    "rate": 22050,
-    "channels": 1
-  },
-  {
     "name": "sfx/combat/wave_horn_01",
     "frames": 26648,
     "rate": 22050,
@@ -476,6 +422,168 @@
   {
     "name": "sfx/combat/wave_horn_02",
     "frames": 47855,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/bite_01",
+    "frames": 2642,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/bite_02",
+    "frames": 2588,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/bite_03",
+    "frames": 2625,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/bite_04",
+    "frames": 2636,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/bite_05",
+    "frames": 2643,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/bite_06",
+    "frames": 2639,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/boss_arrive_01",
+    "frames": 65596,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/boss_arrive_02",
+    "frames": 65380,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/boss_slam_01",
+    "frames": 16827,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/boss_slam_02",
+    "frames": 16826,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/fire_bite_01",
+    "frames": 3252,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/fire_bite_02",
+    "frames": 3246,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/fire_bite_03",
+    "frames": 3238,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/fire_bite_04",
+    "frames": 3259,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/frost_bite_01",
+    "frames": 2598,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/frost_bite_02",
+    "frames": 2605,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/frost_bite_03",
+    "frames": 2595,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/frost_bite_04",
+    "frames": 2593,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/spit_01",
+    "frames": 2701,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/spit_02",
+    "frames": 2686,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/spit_03",
+    "frames": 2627,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/surtr_arrive_01",
+    "frames": 66415,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/surtr_slam_01",
+    "frames": 22629,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/wall_01",
+    "frames": 2738,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/wall_02",
+    "frames": 2236,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/wall_03",
+    "frames": 2721,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/wall_04",
+    "frames": 2477,
     "rate": 22050,
     "channels": 1
   },

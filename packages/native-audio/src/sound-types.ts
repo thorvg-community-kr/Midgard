@@ -7,7 +7,6 @@ export enum Cue {
   Alarm,
   Order,
   Complete,
-  Howl,
   Chop,
   TreeFall,
   Refuse,
@@ -37,8 +36,12 @@ export enum Cue {
   // A blow as it sounded before the audio refactor (2026-11-27), by the weapon that lands.
   /** A melee blow: steel on steel, a shield's knock. */
   Clash,
-  /** A monster's blow on a person or a wall: a snarl and a thud, synthesised. */
+  /** A monster's blow on one of Odin's: a short dry blow into flesh and bone, in the family's own takes (`variant`). */
   Bite,
+  /** A monster's blow on a wall: a claw or a club on timber. */
+  WallHit,
+  /** Rime spat on one of Odin's by a spitter of the thought. */
+  Spit,
   /** A shot striking: a whistle that falls away, synthesised. */
   Arrow,
   /** A shield turning a blow aside. */
@@ -47,8 +50,10 @@ export enum Cue {
   Crush,
   /** A staff bolt's muffled burst. */
   Splash,
-  /** One monster of a swarm falling: short and dull, made to be heard in numbers. */
-  SwarmDeath,
+  /** A boss comes into view: two heavy steps and a low growl; `variant` 1 is Surtr's, with fire. */
+  BossArrive,
+  /** A boss's slam lands, or a boss falls; `variant` 1 is Surtr's, with fire. */
+  BossSlam,
   /** A den caving in. */
   DenFall,
   /** A low horn as a raid wave sets out. */
@@ -97,6 +102,8 @@ export class Sound {
   line = VoiceLine.None;
   /** A tree child's voice only: its own seed, from which the mixer builds its tone voice. */
   seed = 0;
+  /** Which of a cue's groups of takes plays (a family of the horde, Surtr's own); -1 picks among them at random. */
+  variant = -1;
   take = 0;
   pitch = 1;
   delay = 0;
@@ -133,9 +140,6 @@ export class Ambience {
   dark = 0;
   winter = 0;
   gloom = 0;
-  /** A large pack of monsters close by: 0 for none, 1 for a swarm filling the view. */
-  swarm = 0;
-  swarmPan = 0;
 }
 export function effectVolume(zoom: number): number {
   zoom = Math.fround(zoom);

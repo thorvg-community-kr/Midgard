@@ -26,7 +26,10 @@ function priority(cue: Cue): number {
       return 10;
     case Cue.DenFall:
     case Cue.WaveHorn:
+    case Cue.BossArrive:
       return 6;
+    case Cue.BossSlam:
+      return 5;
     case Cue.GearClack:
     case Cue.SproutVoice:
       return 2;
@@ -57,7 +60,6 @@ function priority(cue: Cue): number {
       return 4;
     case Cue.Place:
     case Cue.Demolish:
-    case Cue.Howl:
     case Cue.TreeFall:
     case Cue.Coins:
     case Cue.ThunderClap:
@@ -106,7 +108,6 @@ function interval(cue: Cue): number {
     case Cue.Unseal:
       return 0.5;
     case Cue.Alarm:
-    case Cue.Howl:
       return 1;
     case Cue.Chop:
     case Cue.Mine:
@@ -115,8 +116,10 @@ function interval(cue: Cue): number {
     case Cue.TreeFall:
     case Cue.Slam:
       return 0.4;
-    case Cue.SwarmDeath:
-      return 0.08;
+    case Cue.BossArrive:
+      return 2;
+    case Cue.BossSlam:
+      return 0.3;
     case Cue.DenFall:
       return 0.6;
     case Cue.WaveHorn:
@@ -150,10 +153,14 @@ const interaction = (cue: Cue): boolean =>
 const thunder = (cue: Cue): boolean => cue >= Cue.ThunderCrack && cue <= Cue.ThunderRumble;
 /** The many small sounds of a melee; together they never hold more than `maxCrowd` slots. */
 export const crowdCue = (cue: Cue): boolean =>
-  isHitCue(cue) || cue === Cue.SwarmDeath;
+  isHitCue(cue);
+/** The horde's share of the melee: its bites and spit never hold more than `maxHorde` of the crowd's slots, so the
+ * blows of Odin and his tree children always have room. */
+export const hordeCue = (cue: Cue): boolean => cue === Cue.Bite || cue === Cue.WallHit || cue === Cue.Spit;
 export class EffectManager {
   static readonly maxEffects = 8;
   static readonly maxCrowd = 6;
+  static readonly maxHorde = 3;
   /** Voices of one hit cue at once; a clip is short, so three is a flurry and not a smear. */
   static readonly maxPerHit = 3;
   /** Tree-child voices at once, and pops at once: a hundred units are a handful of voices. */
@@ -182,6 +189,7 @@ export class EffectManager {
     let same = 0,
       oldest = -1,
       crowd = 0,
+      horde = 0,
       quietest = -1;
     for (let i = 0; i < EffectManager.maxEffects; ++i) {
       const s = this.slots[i];
@@ -190,6 +198,7 @@ export class EffectManager {
         ++same;
         if (oldest < 0 || s.token < this.slots[oldest].token) oldest = i;
       }
+      if (s.token && hordeCue(s.cue)) ++horde;
       if (s.token && crowdCue(s.cue)) {
         ++crowd;
         const q = quietest >= 0 ? this.slots[quietest] : null;
@@ -199,7 +208,6 @@ export class EffectManager {
     const limit =
       interaction(sound.cue) ||
       sound.cue === Cue.Alarm ||
-      sound.cue === Cue.Howl ||
       sound.cue === Cue.TreeFall ||
       sound.cue === Cue.Raven ||
       sound.cue === Cue.Pig ||
@@ -208,6 +216,8 @@ export class EffectManager {
       sound.cue === Cue.Growth ||
       sound.cue === Cue.WaveHorn ||
       sound.cue === Cue.DenFall ||
+      sound.cue === Cue.BossArrive ||
+      sound.cue === Cue.BossSlam ||
       sound.cue === Cue.RallyCall ||
       sound.cue === Cue.DuskHorn ||
       sound.cue === Cue.StockArrive ||
@@ -222,6 +232,7 @@ export class EffectManager {
       if (!interaction(sound.cue)) return reject();
       chosen = oldest;
     }
+    if (hordeCue(sound.cue) && horde >= EffectManager.maxHorde) return reject();
     // A full crowd yields only to a more important crowd sound, never to one of its own rank.
     if (crowdCue(sound.cue) && crowd >= EffectManager.maxCrowd) {
       if (priority(sound.cue) <= this.slots[quietest].priority) return reject();

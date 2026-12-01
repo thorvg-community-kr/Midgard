@@ -278,48 +278,120 @@
       "sha256": "a78359b48f26d8c22adc2dd345542aa391d34a5df847bdb272e640368958cfe7"
     },
     {
-      "path": "sfx/combat/swarm_bed_01.ogg",
-      "sha256": "f811cd5dbf35bbc954ec4ca4e069a0904a89ee741d8cc538fa1c18b02a55f201"
-    },
-    {
-      "path": "sfx/combat/swarm_death_01.ogg",
-      "sha256": "66da63b04822bcdce641940450e059b1f15a73417dffe0fdea50956b5ea0b925"
-    },
-    {
-      "path": "sfx/combat/swarm_death_02.ogg",
-      "sha256": "7b38063c0355e5cb75ba91c5c0751d4742ca19bcb154ea27c00a7be366897c6e"
-    },
-    {
-      "path": "sfx/combat/swarm_death_03.ogg",
-      "sha256": "7261e127b9af85367f92d1c4f8d742407883e8603647dfb7d4e7e44a6b554e2b"
-    },
-    {
-      "path": "sfx/combat/swarm_death_04.ogg",
-      "sha256": "11958fd7a0df7b34b9c3a6b083302288d52db3b61799e7c854e171514db257ed"
-    },
-    {
-      "path": "sfx/combat/swarm_death_05.ogg",
-      "sha256": "99a5f000fe0f21c63dbca288cdfe414cad873f066d95cad81e90114c78bcfc34"
-    },
-    {
-      "path": "sfx/combat/swarm_death_06.ogg",
-      "sha256": "2a7bd24e687e1a3e7408807f7b16d7eab32c7277137e2e38fcd167d9ec6c669c"
-    },
-    {
-      "path": "sfx/combat/swarm_death_07.ogg",
-      "sha256": "1e8a20ce30ffa9a9bdd3b7623c33c33f8448d8f6be388ebfb14c5d36f1effb5f"
-    },
-    {
-      "path": "sfx/combat/swarm_death_08.ogg",
-      "sha256": "bc31ed1d387185448b1ce26b6d855a181f7d2c713823cc51af5edc11d7e5f861"
-    },
-    {
       "path": "sfx/combat/wave_horn_01.ogg",
       "sha256": "3f5d1b6d9df9e3498b2b889d253362ab0d1a7e26b9fa499231dfab30c48978b1"
     },
     {
       "path": "sfx/combat/wave_horn_02.ogg",
       "sha256": "7c4138e91b2e0a2edb660177ffb38ecfcf238626712e4eb689174adb459ae6e8"
+    },
+    {
+      "path": "sfx/horde/bite_01.ogg",
+      "sha256": "a0fe2fec693fc0c02def4c1dd67ba2b5c934ab04caf4c6e57e96e45c82eb7be5"
+    },
+    {
+      "path": "sfx/horde/bite_02.ogg",
+      "sha256": "6aaf35329f4a9e36fdd24985d6fab13359cc2f53944f6a76b4b033734d25345c"
+    },
+    {
+      "path": "sfx/horde/bite_03.ogg",
+      "sha256": "80157adf0f8ea4b63d474e7b93efaabb1e2c0d7ab30fb8842c6ce2115d870094"
+    },
+    {
+      "path": "sfx/horde/bite_04.ogg",
+      "sha256": "a8c72b2e5d5177ee1b8a0768598eb163f0d439708dde94e017a8b3a57277eac4"
+    },
+    {
+      "path": "sfx/horde/bite_05.ogg",
+      "sha256": "c8bd9dcf0d2d3e2d24ac60c54f3c8add9e703cf9e4ae5e4c5f05335e26dd3cda"
+    },
+    {
+      "path": "sfx/horde/bite_06.ogg",
+      "sha256": "926d205ad8a4175c5cdbfc2f95e7f171af166fd1fbd92957beebf0f5afb7ff76"
+    },
+    {
+      "path": "sfx/horde/boss_arrive_01.ogg",
+      "sha256": "ba205059da223903f1ef1622dfe132e1c70e2fa6330859d0ae2b1be34fff8463"
+    },
+    {
+      "path": "sfx/horde/boss_arrive_02.ogg",
+      "sha256": "6d566e8a827dd1186c95b56ec5d8a5b39dcf932b410df1a686b68bc8eeeb3741"
+    },
+    {
+      "path": "sfx/horde/boss_slam_01.ogg",
+      "sha256": "d320e87c8215ccdbf76d90f902c8b368349f00f595b9b74b6aad9a6c6005405e"
+    },
+    {
+      "path": "sfx/horde/boss_slam_02.ogg",
+      "sha256": "3331b56008654e835d070b9206c6e0f92ca10179456ff808bff4f29c1b6be522"
+    },
+    {
+      "path": "sfx/horde/fire_bite_01.ogg",
+      "sha256": "f97c5ebe0f1aac2919bbe86861a20d890659b2f4aaab79b7e4354879d188e22e"
+    },
+    {
+      "path": "sfx/horde/fire_bite_02.ogg",
+      "sha256": "ba6db6d5b4c2c73b0e1d3727ac10547f8a1926877da46be914ab51819b69c423"
+    },
+    {
+      "path": "sfx/horde/fire_bite_03.ogg",
+      "sha256": "16056afc8e40ca3d34cc9d249e016afb3ab8b5e516eb206fef7cd13636151adb"
+    },
+    {
+      "path": "sfx/horde/fire_bite_04.ogg",
+      "sha256": "d5574a6ba27f02ad8e0034276e9867ad7455bab922275633675236e7b4ff5437"
+    },
+    {
+      "path": "sfx/horde/frost_bite_01.ogg",
+      "sha256": "25ade3f4bd16805182b9259edea2a16ee8264fa44843ebbfda05aa602d9008a1"
+    },
+    {
+      "path": "sfx/horde/frost_bite_02.ogg",
+      "sha256": "a52eaff3e6ebc4c79dea2444e84aca93224f1a9ab5bc16750ef7763805666ffb"
+    },
+    {
+      "path": "sfx/horde/frost_bite_03.ogg",
+      "sha256": "fed374c89525185804281ca3dee5a3f8fa197b5b671765e336614bdfc907083c"
+    },
+    {
+      "path": "sfx/horde/frost_bite_04.ogg",
+      "sha256": "35d674668923f49d67efd470b23e3eb5835ca8059decd38dc98686f1217b7f01"
+    },
+    {
+      "path": "sfx/horde/spit_01.ogg",
+      "sha256": "e5ba15c11999fa28f3b98716ccd3c36892fd73b8ee403da601699600920ccf2c"
+    },
+    {
+      "path": "sfx/horde/spit_02.ogg",
+      "sha256": "b7201f4b149c87fdfba4000fbfe9d3bd0b854c7689ac282cde2ba268537193c4"
+    },
+    {
+      "path": "sfx/horde/spit_03.ogg",
+      "sha256": "981206d6d84284301fc3ab515c79378586d828b0aa341539ebd6a2e5ce02cb02"
+    },
+    {
+      "path": "sfx/horde/surtr_arrive_01.ogg",
+      "sha256": "dbc2974eb6818992658caf483c07ecf87c74750c5719e275a2b0390f4b6f5627"
+    },
+    {
+      "path": "sfx/horde/surtr_slam_01.ogg",
+      "sha256": "ab40b4306bec6e087fced63a5aab21cc916925f9434f9f5a14fbc35c3647ed5e"
+    },
+    {
+      "path": "sfx/horde/wall_01.ogg",
+      "sha256": "69694b05674a53eebdcbdd9ad37e79de1d5abeb3843bf7edac7b00ae210b6d09"
+    },
+    {
+      "path": "sfx/horde/wall_02.ogg",
+      "sha256": "2bcb1a80d4386ebe5db909603d709bc49ee65c887d7166658d3c6dc4f8ade2f7"
+    },
+    {
+      "path": "sfx/horde/wall_03.ogg",
+      "sha256": "36b025215237652cea9efb1ab3bc62febf1e7e2ac9cc9b74671cf55b1da10a5d"
+    },
+    {
+      "path": "sfx/horde/wall_04.ogg",
+      "sha256": "b6fa0271c1108009ac6d0dc59f3e0279f7fbb3b77802cf8e8fa06d46dbbde482"
     },
     {
       "path": "sfx/sprout/life_fold_01.ogg",
@@ -518,7 +590,7 @@
       "sha256": "65ab89ce2b9ff0f4e1e4c35697b5552b861dc843fd047e9214b3d755d137a62a"
     }
   ],
-  "endingsSha256": "431f8a1cbfda6b386e7d16e27709a642aa7ff03ba28427486bea789c3b7fc582",
+  "endingsSha256": "27b6f6d62a9e1f626c7df5fc7ddcc2ff1f1d6ddb58b934f9f1f283287952ecfc",
   "offeringProvenance": {
     "repository": "GoldFantasy loach worktree",
     "revision": "f1046aec01fdaebfa74edfec6ab3bc1e342ab921",
