@@ -8,6 +8,7 @@ export interface GameHudApp extends GameAppState {
   animatingUi(): boolean;
   gameSpeed(): number;
   speedLimit(): number;
+  speedChoices(): readonly number[];
   setSpeed(value: number): void;
   togglePause(): void;
   selectBuilding(id: number): void;

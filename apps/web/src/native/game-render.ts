@@ -3,7 +3,7 @@ import { heldSideways } from './turn-upright';
 import type { Scene } from '@thorvg/webcanvas';
 import { beforeTick, presentBetweenTicks } from './presented-motion';
 import type { GameCommandApp } from './game-commands';
-import { GameAppState, type Plan, type WorldRenderer } from './game-app-state';
+import { GameAppState, gameSpeeds, type Plan, type WorldRenderer } from './game-app-state';
 import type { Traffic } from '../../../../packages/engine/src/traffic';
 import type { Town } from '../../../../packages/engine/src/town';
 import { Preview } from '../../../../packages/engine/src/game-tools';
@@ -57,16 +57,19 @@ export interface GameRenderApp extends GameCommandApp {
   reducedMotion(): boolean;
 }
 function advanceSettlement(app: GameRenderApp, elapsed: number): void {
-  // A 30 Hz presentation takes two ordinary 60 Hz steps. AI and work orders keep the same cadence.
+  // A 30 Hz presentation takes two ordinary 60 Hz steps. AI and work orders keep the same cadence. A speed takes more
+  // ticks of the same length, never longer ones: ×1.25 is five ticks for every four, the part left over carried to the
+  // next frame, so a fractional speed steps whole ticks.
   const frequency = 60;
   const speed = app.gameSpeed(),
-    ticks = app.pendingSimulationTicks + (speed > 0 ? elapsed * frequency * (app.fixedTicks ? speed : 1) : 0);
+    ticks = app.pendingSimulationTicks + (speed > 0 ? elapsed * frequency * speed : 0);
   const steps = Math.floor(ticks + 1e-8);
   app.pendingSimulationTicks = Math.max(0, ticks - steps);
   if (!steps) app.dispatchWork();
   for (let i = 0; i < steps; i++) {
     if (i === steps - 1) beforeTick(app.town);
-    app.town.advance((app.fixedTicks ? 1 : app.gameSpeed()) / frequency, 1 / frequency);
+    // The player's own deadlines run on the clock the player sees (`advance`'s `playSeconds`), as they did with longer ticks.
+    app.town.advance(1 / frequency, app.fixedTicks ? 1 / frequency : 1 / (frequency * speed));
     app.dispatchWork();
   }
 }
@@ -244,14 +247,17 @@ export function gameSpeed(this: GameRenderApp): number {
 export function togglePause(this: GameRenderApp): void {
   this.paused = !this.paused;
 }
+/** The speeds the player chooses among: the Combat Simulator's, else the game's (`gameSpeeds`). */
+export function speedChoices(this: Pick<GameRenderApp, 'fixedTicks'>): readonly number[] {
+  return this.fixedTicks ? simulatorSpeeds : gameSpeeds;
+}
 export function cycleSpeed(this: GameRenderApp): void {
-  const limit = this.speedLimit();
-  this.speed = this.speed >= limit ? 1 : this.speed + 1;
+  const choices = speedChoices.call(this), at = choices.indexOf(this.speed);
+  this.speed = choices[(at + 1) % choices.length];
   this.paused = false;
 }
 export function setSpeed(this: GameRenderApp, value: number): void {
-  const limit = this.speedLimit();
-  if (value > limit || value < 1) return;
+  if (!speedChoices.call(this).includes(value)) return;
   this.speed = value;
   this.paused = false;
 }

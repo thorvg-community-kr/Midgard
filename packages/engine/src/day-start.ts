@@ -20,19 +20,30 @@ interface DaySetup {
   wood: number;
   stone: number;
 }
-const opening = ['set:campfire', 'set:roads', 'set:yards', 'set:stores'];
+/** Odin's choices in the order the set-ups make them: three a day, as his levels come (`roundRules.levelsPerDay`). */
+const choices = [
+  'set:campfire', 'set:roads', 'set:yards',
+  'set:stores', 'type:archer', 'units:warrior',
+  'set:homes', 'life:more', 'type:mage',
+  'units:stone', 'rune:might', 'units:archer',
+  'units:health', 'type:breaker', 'set:training',
+  'units:warrior', 'units:iron', 'rune:healing',
+  'units:mage', 'units:breaker', 'units:health',
+  'rune:might', 'units:archer', 'units:warrior',
+];
+/** Day `day`'s dawn: what days 1 to `day` - 1 have given (Odin at level 1 + 3 a day held). */
+const chosen = (day: number): readonly string[] => choices.slice(0, 3 * (day - 1));
 /** The set-up of each day's dawn, 1 to 9. */
 export const daySetups: readonly DaySetup[] = [
-  { tents: 0, stores: 0, kids: {}, perks: [], wood: 0, stone: 0 },
-  { tents: 1, stores: 0, kids: { worker: 5, warrior: 4 }, perks: opening.slice(0, 2), wood: 30, stone: 10 },
-  { tents: 2, stores: 1, kids: { worker: 6, warrior: 6, archer: 3 }, perks: [...opening, 'type:archer'], wood: 60, stone: 30 },
-  { tents: 3, stores: 1, kids: { worker: 6, warrior: 8, archer: 5 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more'], wood: 90, stone: 40 },
-  { tents: 4, stores: 1, kids: { worker: 7, warrior: 9, archer: 6, mage: 3 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more', 'type:mage', 'units:stone'], wood: 120, stone: 60 },
-  { tents: 5, stores: 2, kids: { worker: 7, warrior: 10, archer: 7, mage: 4 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more', 'type:mage', 'units:stone', 'units:archer', 'units:health'], wood: 150, stone: 80 },
-  { tents: 6, stores: 2, kids: { worker: 8, warrior: 11, archer: 8, mage: 5, breaker: 3 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more', 'type:mage', 'units:stone', 'units:archer', 'units:health', 'type:breaker', 'units:warrior'], wood: 180, stone: 100 },
-  { tents: 7, stores: 2, kids: { worker: 8, warrior: 12, archer: 9, mage: 6, breaker: 4 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more', 'type:mage', 'units:stone', 'units:archer', 'units:health', 'type:breaker', 'units:warrior', 'units:iron', 'units:mage'], wood: 210, stone: 120 },
-  { tents: 8, stores: 3, kids: { worker: 9, warrior: 13, archer: 10, mage: 7, breaker: 5 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more', 'type:mage', 'units:stone', 'units:archer', 'units:health', 'type:breaker', 'units:warrior', 'units:iron', 'units:mage', 'units:breaker', 'units:health'], wood: 240, stone: 140 },
-  { tents: 9, stores: 3, kids: { worker: 9, warrior: 14, archer: 11, mage: 8, breaker: 6 }, perks: [...opening, 'type:archer', 'units:warrior', 'life:more', 'type:mage', 'units:stone', 'units:archer', 'units:health', 'type:breaker', 'units:warrior', 'units:iron', 'units:mage', 'units:breaker', 'units:health', 'units:archer', 'units:warrior'], wood: 270, stone: 160 },
+  { tents: 0, stores: 0, kids: {}, perks: chosen(1), wood: 0, stone: 0 },
+  { tents: 1, stores: 0, kids: { worker: 5, warrior: 4 }, perks: chosen(2), wood: 30, stone: 10 },
+  { tents: 2, stores: 1, kids: { worker: 6, warrior: 6, archer: 3 }, perks: chosen(3), wood: 60, stone: 30 },
+  { tents: 3, stores: 1, kids: { worker: 6, warrior: 8, archer: 5 }, perks: chosen(4), wood: 90, stone: 40 },
+  { tents: 4, stores: 1, kids: { worker: 7, warrior: 9, archer: 6, mage: 3 }, perks: chosen(5), wood: 120, stone: 60 },
+  { tents: 5, stores: 2, kids: { worker: 7, warrior: 10, archer: 7, mage: 4 }, perks: chosen(6), wood: 150, stone: 80 },
+  { tents: 6, stores: 2, kids: { worker: 8, warrior: 11, archer: 8, mage: 5, breaker: 3 }, perks: chosen(7), wood: 180, stone: 100 },
+  { tents: 7, stores: 2, kids: { worker: 8, warrior: 12, archer: 9, mage: 6, breaker: 4 }, perks: chosen(8), wood: 210, stone: 120 },
+  { tents: 8, stores: 3, kids: { worker: 9, warrior: 13, archer: 10, mage: 7, breaker: 5 }, perks: chosen(9), wood: 240, stone: 140 },
 ];
 /** Stakes `kind` built and whole on the first free ground round the founding shore. */
 function raise(town: Town, kind: Structure): boolean {

@@ -428,7 +428,7 @@ export class GameApplication implements Application {
   }
   properties(): Property[] {
     return [
-      property('speed', 'Simulation speed', this.game.gameSpeed(), 0, this.game.speedLimit(), 1),
+      property('speed', 'Simulation speed', this.game.gameSpeed(), 0, this.game.speedLimit(), 0.25),
       property('zoom', 'Camera zoom', this.game.view().zoom, widestZoom(this.game), GameAppState.maxZoom, 0.1),
       property('camera.x', 'Camera X', this.game.view().x, -20000, 20000, 10),
       property('camera.y', 'Camera Y', this.game.view().y, -20000, 20000, 10),
@@ -452,7 +452,8 @@ export class GameApplication implements Application {
         (!this.editorAttached || this.playback === Playback.Stopped) && this.game.state().editHour(value)
       );
     if (id === 'speed') {
-      const speed = Math.trunc(clamp(value, 0, 5));
+      // The nearest of the speeds the player can choose (`speedChoices`), or the pause.
+      const speed = value <= 0 ? 0 : this.game.speedChoices().reduce((best, s) => (Math.abs(s - value) < Math.abs(best - value) ? s : best));
       if (!speed) {
         if (this.game.gameSpeed()) this.game.togglePause();
       } else this.game.setSpeed(speed);

@@ -149,4 +149,16 @@ export const odinPerkPhrases: Phrases = {
   'Tree children {0}/{1}': '나무아이 {0}/{1}',
   // Restored with the first-time guide.
   'A choice for Odin': '오딘의 선택',
+  // The merged tree children's skills (`kind-skills.ts`). A charge reads as a rush, not a loanword (the user, 2026-12-02).
+  'Piercing charge': '관통 돌진',
+  'Passing thrust': '스쳐 찌르기',
+  'Guard riposte': '막고 반격',
+  'Leaping chop': '도약 내려찍기',
+  'Leaping slam': '도약 강타',
+  'Rising blow': '올려치기',
+  'Pinning shot': '꿰뚫는 사격',
+  'Arrow storm': '화살 폭풍',
+  'Fire runner': '불길 질주',
+  "Thor's hammer": '토르의 망치',
+  'Timber rhythm': '벌목 박자',
 };

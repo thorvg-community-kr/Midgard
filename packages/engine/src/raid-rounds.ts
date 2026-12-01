@@ -31,7 +31,7 @@ import { boundForOdin, huntOdin } from './monster-navigation';
 import { sendRanks, settlementMight, type CombatTown } from './town-monsters';
 import { TownState } from './town-state';
 import { poseFirstNight, tellSky } from './round-sky';
-import { roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
+import { bossLevelsPaid, roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
 import { gainExperience } from './level-up';
 import { sagaWon } from './gate-seals';
 import { isTreeBorn } from './sprout-rules';
@@ -68,7 +68,19 @@ export const roundRules = {
   bossWave: 14,
   /** A boss day's bosses set out at this share of the day. */
   bossAt: 0.5,
+  /** Odin's levels a day at most, its bosses' and the founding buildings' among them (the user, 2026-12-02: "about 3
+   * level-ups per round"); the first night counts as day 1's. */
+  levelsPerDay: 3,
 };
+/**
+ * The highest level Odin reaches by felling and building before day `day` (0: the first night, which is day 1's) is
+ * over: `levelsPerDay` a day, less a place kept for each of the day's bosses not yet felled, whose fall always gives
+ * its level.
+ */
+export function dayLevelCap(town: TownState, day: number): number {
+  const d = Math.max(1, day), bosses = bossesOfDay(d).length;
+  return 1 + roundRules.levelsPerDay * d - bosses + Math.min(bosses, bossLevelsPaid(town));
+}
 /** Seconds of a new game's first night: long enough for the first tent to rise before day 1 begins by itself. */
 export const firstNightLength = 90;
 export type RoundPhase = DayPhase;
@@ -165,6 +177,8 @@ export function stepRounds(town: CombatTown, gate: number): void {
     return;
   }
   setPhase(town, state.phase);
+  const odin = odinOf(town);
+  if (odin) odin.dayCap = dayLevelCap(town, state.round);
   const dayLength = battleLength(state.round),
     progress = state.phase === 'round' ? (town.time - state.since) / dayLength : 0;
   // The sky: a battle and a rest day run through the day; after dusk the night runs on to its end whether the field is

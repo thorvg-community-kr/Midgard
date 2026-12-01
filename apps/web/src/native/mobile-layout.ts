@@ -25,11 +25,13 @@ export function topBarLayout(width: number, touch: boolean): { clock: Rect; sett
   };
 }
 export const speedColumns = (width: number): number => width < 300 ? 3 : 6;
+/** One button of the speeds' panel and the gap after it, on a desktop: wide enough for "×1.75". */
+export const speedStep = 44;
 /** The speeds' panel, whole: beside the speed button where it fits, else under it. */
 export function speedPanelBounds(width: number, touch: boolean): { panel: Rect; below: boolean } {
   const { speed } = topBarLayout(width, touch),
     columns = touch ? speedColumns(width) : 6,
-    w = touch ? columns * 46 + 8 : 6 * 34 + 8,
+    w = touch ? columns * 46 + 8 : 6 * speedStep + 8,
     h = touch ? (6 / columns) * 46 + 6 : 36,
     beside = speed.x + speed.w + topBarGap;
   if (beside + w <= width - topBarInset) return { panel: new Rect(beside, topBarInset, w, h), below: false };

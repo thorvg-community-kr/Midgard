@@ -490,8 +490,10 @@ try {
       await frames(2);
       assert.ok(await bounds('perk-cards/card-0/take'), 'Esc does not put the choice off');
       await shot('07c-level-cards', 'A level gained: the world dimmed, the cards dealt, the game stopped');
-      assert.deepEqual(offer.cards, ['set:campfire']);
-      assert.equal(await bounds('perk-cards/card-0/swap'), undefined);
+      // Always three cards, the founding chain's first, and one may be swapped (the user, 2026-12-02).
+      assert.equal(offer.cards.length, 3);
+      assert.equal(offer.cards[0], 'set:campfire');
+      assert.ok(await bounds('perk-cards/card-0/swap'));
       await click('perk-cards/card-0/take');
       for (let i = 0; i < 40 && (await cards()).paused; i++) {
         await page.waitForTimeout(50);

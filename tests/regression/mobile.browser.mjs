@@ -546,9 +546,10 @@ try {
         window.mobile.odin.position = g.town.grid.nearestWalkable(tent.door());
       });
       await frames(90);
-      check('Finishing the tent offers only Campfire on touch', await page.evaluate(async () => {
+      check('Finishing the tent offers Campfire first of three on touch', await page.evaluate(async () => {
         const { perkOffer } = await import('/packages/engine/src/odin-perks.ts');
-        return perkOffer(window.mobile.game.town)?.cards.map(row => row.id).join(',') === 'set:campfire';
+        const cards = perkOffer(window.mobile.game.town)?.cards ?? [];
+        return cards.length === 3 && cards[0].id === 'set:campfire';
       }));
       await tapControl('perk-cards/card-0/take');
       await frames(45);
@@ -846,15 +847,16 @@ try {
     assert.ok(await page.evaluate(() => !shell.app.gameSession.game.guide.logOpen), 'Closing the Log returns to the game');
     assert.ok(await page.evaluate(() => {
       const game = shell.app.gameSession.game, town = game.town, advance = town.advance;
-      const step = game.gameSpeed() / 60, ticks = [];
+      // A speed takes more ticks of one length (×2: sixty in half a second), never longer ones.
+      const speed = game.gameSpeed(), ticks = [];
       town.advance = function (dt) { ticks.push(dt); return advance.call(this, dt); };
       try {
         return [30, 60, 120].every(rate => {
           ticks.length = 0;
           const start = town.clock();
           for (let i = 0; i < rate / 2; i++) shell.host.render(window.stamp += 1 / rate);
-          return ticks.length === 30 && ticks.every(dt => dt === step) &&
-            Math.abs(town.clock() - start - 30 * step) < 1e-6;
+          return ticks.length === Math.round(30 * speed) && ticks.every(dt => dt === 1 / 60) &&
+            Math.abs(town.clock() - start - (30 * speed) / 60) < 1e-6;
         });
       } finally { town.advance = advance; }
     }), 'Half a second of live play takes the same simulation steps at 30, 60 and 120 Hz');

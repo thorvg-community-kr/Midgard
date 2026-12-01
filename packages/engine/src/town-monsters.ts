@@ -37,6 +37,7 @@ import { isOdin, odinOf } from './odin-identity';
 import { chainFromBlow } from './odin-skills';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
+import { payBossLevel } from './battle-state';
 import { remainsOf } from './odin-remains';
 import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } from './nearby-units';
 import { isSprout } from './sprouts';
@@ -394,6 +395,9 @@ export function tallyKill(this: TownState, foe: Monster): void {
   if (foe.animal === null && (isChampion(foe) || isBoss(foe)) && !runOver(this)) {
     const odin = odinOf(this);
     if (odin && odin.health > 0 && odin.downedAt < 0) {
+      // Its level is kept for it among the day's (`dayLevelCap`), so it comes whatever the kills have given.
+      if (isBoss(foe)) payBossLevel(this);
+      odin.dayCap = Math.max(odin.dayCap, odin.level + 1);
       rewardExperience.call(this, odin, odin.experienceToNextLevel());
       // A boss felled also makes his next offer rare (`boss-raids.ts`).
       if (isBoss(foe)) this.told.push(bossBoon);

@@ -176,7 +176,6 @@ describe('a tree child', () => {
 });
 
 describe('Odin', () => {
-  // The user, 2026-11-30: "about once every 10 to 30 seconds one should be able to level up (in the late game too)".
   it('learns from what his tree children kill, near him or far off', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,
@@ -195,7 +194,7 @@ describe('Odin', () => {
     town.hurtCreature(foe(near), 5, near);
     // Paid as its remains reach him (`odin-remains.ts`).
     payAllRemains(town);
-    expect([odin.level, odin.experience]).toEqual([3, 3]);
+    expect([odin.level, odin.experience]).toEqual([2, 18]);
     expect(near.experience).toBe(0);
   });
 });

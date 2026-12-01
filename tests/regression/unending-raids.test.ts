@@ -159,7 +159,7 @@ describe("the invasion's settings", () => {
 describe('speed in the besieged game', () => {
   function app() {
     const { town, camp, nearest } = besiegedTown(1);
-    const a = { town, speed: 5, paused: false, ...rendering };
+    const a = { town, speed: 2, paused: false, ...rendering };
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the speed functions read only town, speed and paused.
     return { a: a as unknown as typeof a & typeof rendering, town, camp, nearest };
   }
@@ -174,12 +174,12 @@ describe('speed in the besieged game', () => {
     scout.position = { ...far };
     town.strike(scout, foe);
     expect(town.inCombat()).toBe(true);
-    expect(a.gameSpeed()).toBe(5);
+    expect(a.gameSpeed()).toBe(2);
     // The same blow beside Odin.
     odinOf(town)!.position = town.grid.nearestWalkable(add(far, point(3, 0)));
     town.tick(0);
     expect(town.inCombat()).toBe(true);
-    expect(a.gameSpeed()).toBe(5);
+    expect(a.gameSpeed()).toBe(2);
   });
 });
 

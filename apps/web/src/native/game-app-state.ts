@@ -62,8 +62,10 @@ export function widestZoom(app: Pick<GameAppState, 'touchMode' | 'viewWidth' | '
   return Math.fround(GameAppState.minZoom * Math.min(1, Math.min(app.viewWidth, app.viewHeight) / touchSide));
 }
 /** State shared by direct translations of the native GameApp translation units. */
+/** The game's speeds (the user, 2026-12-02: "Maximum 2x speed, subdivided as 1.25, 1.5, 1.75, 2."). */
+export const gameSpeeds: readonly number[] = [1, 1.25, 1.5, 1.75, 2];
 export class GameAppState {
-  static readonly maxSpeed = 5;
+  static readonly maxSpeed = gameSpeeds[gameSpeeds.length - 1];
   /** One notch of the mouse wheel zooms by this factor. */
   static readonly zoomStep = 1.12;
   /** Close enough to see one small unit well. */

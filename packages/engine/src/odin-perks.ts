@@ -5,7 +5,7 @@
 // Every choice is one `perk:<id>` in `town.told`, in the order chosen (twice taken, twice there); a swap of the
 // offer waiting is one `perk-swap:<card>` until the choice is made, and a rare card taken one `perk-twice:<id>` beside
 // its `perk:<id>`. Nothing more is saved.
-import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen, yards } from './building-sets';
+import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen } from './building-sets';
 import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
 import { masteryRules } from './masteries';
@@ -276,21 +276,28 @@ export interface PerkOffer {
   cards: PerkSpec[];
   /** The card swapped for another, or -1 while the swap is still to be used. */
   swapped: number;
+  /** False: every offer is drawn now, the founding chain's too (kept for the studies that read it). */
   fixed: boolean;
   canSwap: boolean;
 }
-/** The choice waiting, or null. */
+/** The founding chain's card waiting (Campfire, Roads, Resource yards, Stores in turn), or null once it is over. */
+function foundingCard(town: TownState): PerkSpec | null {
+  if (earlierSettlement(town)) return null;
+  const next = foundingSets.find(set => !setOpen(town, set)), row = next ? perkSpec('set:' + next.id) : null;
+  return row && canTake(town, row) ? row : null;
+}
+/** The choice waiting, or null. Always three cards (the user, 2026-12-02: "And the level-up choices always 3."): while
+ * the founding chain runs its card comes first and two drawn cards stand beside it, so it is never forced. */
 export function perkOffer(town: TownState): PerkOffer | null {
   if (!pendingPerks(town)) return null;
-  if (!earlierSettlement(town)) {
-    const next = foundingSets.find(set => !setOpen(town, set));
-    const lesson = next === yards ? ['set:yards', 'life:more', 'rune:mana'] : next ? ['set:' + next.id] : [];
-    const cards = lesson.map(id => perkSpec(id)!).filter(row => canTake(town, row));
-    if (cards.length) return { cards, swapped: -1, fixed: true, canSwap: false };
-  }
-  const pool = takeable(town), cards = rolled(town, pool),
+  const lesson = foundingCard(town),
+    // While the chain runs its later sets wait for their turn.
+    pool = takeable(town).filter(row => !lesson || !(row.kind === 'set' && foundingSets.some(set => 'set:' + set.id === row.id))),
+    cards = lesson ? [lesson, ...rolled(town, pool).slice(0, 2)] : rolled(town, pool),
     swap = town.told.find((entry) => entry.startsWith(swapMark)),
     swapped = swap ? Number(swap.slice(swapMark.length)) : -1;
+  // Fewer rows to draw from than three: the rows chosen without end fill the offer.
+  for (const row of takeable(town)) if (cards.length < 3 && row.most === endless && !cards.some(card => card.id === row.id)) cards.push(row);
   if (swapped >= 0 && swapped < cards.length) {
     const others = pool.filter((row) => !cards.some((card) => card.id === row.id)),
       other = draw(town, others, hash01(town.world.seed(), perksOf(town).length, 7, 0x5a3b));
@@ -307,7 +314,7 @@ export function perkOffer(town: TownState): PerkOffer | null {
     if (cards[2] && cards[2].most !== endless && again.length) cards[2] = again[Math.floor(hash01(town.world.seed(), perksOf(town).length, 0xb0) * again.length)];
     for (let i = 0; i < cards.length; ++i) if (cards[i].most === endless) cards[i] = { ...cards[i], rare: true };
   }
-  return { cards, swapped, fixed: false, canSwap: swapped < 0 && pool.length > cards.length };
+  return { cards, swapped, fixed: false, canSwap: swapped < 0 && pool.filter(row => !cards.some(card => card.id === row.id)).length > 0 };
 }
 /** Swaps one card of the offer for another, once an offer. */
 export function swapPerk(town: TownState, card: number): boolean {

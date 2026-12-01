@@ -40,6 +40,7 @@ export interface GameRuntime extends GameEditorsApp {
   togglePause(): void;
   cycleSpeed(): void;
   setSpeed(value: number): void;
+  speedChoices(): readonly number[];
   rotate(radians: number): void;
   cancel(): void;
   undoPoint(): void;

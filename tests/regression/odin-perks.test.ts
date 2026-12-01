@@ -99,23 +99,26 @@ describe('the kinds of tree child', () => {
 
 describe('a level gained', () => {
   const ids = (town: Town) => perkOffer(town)?.cards.map(card => card.id);
+  // The user, 2026-12-02: "And the level-up choices always 3." The founding card comes first beside two drawn ones.
+  const first = (town: Town) => ids(town)?.[0];
   it('keeps the founding offers in order when combat earns them before the first tent', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
-    town.rewardExperience(odin, 250);
-    expect(ids(town)).toEqual(['set:campfire']);
-    expect(swapPerk(town, 0)).toBe(false);
+    town.rewardExperience(odin, 1000);
+    expect(ids(town)).toEqual(['set:campfire', 'type:archer', 'set:homes']);
     expect(takeOffered(town, 0)).toBe(true);
     const loaded = loadSavedTown(encodeTown(town));
-    expect(ids(loaded)).toEqual(['set:roads']);
+    expect(first(loaded)).toBe('set:roads');
     takeOffered(loaded, 0);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more']);
+    expect(first(loaded)).toBe('set:yards');
     takeOffered(loaded, 2);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more']);
+    expect(first(loaded)).toBe('set:yards');
+    expect(swapPerk(loaded, 1)).toBe(true);
+    expect(first(loaded)).toBe('set:yards');
     takeOffered(loaded, 1);
-    expect(ids(loaded)).toEqual(['set:yards', 'life:more']);
-    expect(swapPerk(loaded, 0)).toBe(false);
+    expect(ids(loaded)).toHaveLength(3);
+    expect(first(loaded)).toBe('set:yards');
     takeOffered(loaded, 0);
-    expect(ids(loaded)).toEqual(['set:stores']);
+    expect(first(loaded)).toBe('set:stores');
   });
   it('gives one level for each first completion and deals the fifth offer by seed', () => {
     let town = newOdinTown(5);
@@ -128,18 +131,18 @@ describe('a level gained', () => {
     };
     town.rewardExperience(odinOf(town)!, 3);
     build(Structure.Tent, 0);
-    expect([odinOf(town)!.level, odinOf(town)!.experience, ids(town)]).toEqual([2, 0, ['set:campfire']]);
+    expect([odinOf(town)!.level, odinOf(town)!.experience, first(town)]).toEqual([2, 0, 'set:campfire']);
     takeOffered(town, 0);
     build(Structure.Campfire, 2);
-    expect(ids(town)).toEqual(['set:roads']);
+    expect(first(town)).toBe('set:roads');
     takeOffered(town, 0);
     const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
     const road = town.roads().add(path, 0.4);
     town.completeConstruction();
-    expect(ids(town)).toEqual(['set:yards', 'life:more']);
+    expect(first(town)).toBe('set:yards');
     takeOffered(town, 0);
     build(Structure.Quarry, 5);
-    expect(ids(town)).toEqual(['set:stores']);
+    expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
     // Warriors are open from the start and the units' rows live at the training ground.
@@ -164,7 +167,7 @@ describe('a level gained', () => {
     takeOffered(town, 0);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
-    expect([odin.level, ids(town)]).toEqual([3, ['set:roads']]);
+    expect([odin.level, first(town)]).toEqual([3, 'set:roads']);
   });
   it('loads old camp and ringfort stock into the same pouch and keeps it through clearing and reloading', () => {
     const old = new Town(5), at = old.map().camp();
@@ -201,14 +204,14 @@ describe('a level gained', () => {
 });
 
 describe('levels that keep coming', () => {
-  // The user, 2026-11-30: "A level-up interval of about 15 to 20 seconds would be good." Levels go on far past a hundred.
+  // Levels go on past the ninth day's thirty, far past a hundred.
   it('takes Odin past a hundred levels, keeps them in a save and always has three choices to offer', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    town.rewardExperience(odin, 30000);
-    expect(odin.level).toBeGreaterThan(200);
+    town.rewardExperience(odin, 100000);
+    expect(odin.level).toBeGreaterThan(100);
     expect(loadSavedTown(encodeTown(town)).folk.find((p) => p.id === odin.id)!.level).toBe(odin.level);
-    for (let i = 0; i < 150; ++i) expect(takeOffered(town, 0)).toBe(true);
+    for (let i = 0; i < 100; ++i) expect(takeOffered(town, 0)).toBe(true);
     expect(perkOffer(town)?.cards).toHaveLength(3);
   });
 });

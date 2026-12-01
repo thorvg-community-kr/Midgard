@@ -17,9 +17,8 @@ import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric
 import type { GameHudApp } from './game-hud-contract';
 import { skyMural as mural } from './hud-assets';
 import { tooltip } from './game-combat-hud';
-import { speedColumns, speedPanelBounds, topBarLayout } from './mobile-layout';
-const revealDuration = f(0.18),
-  controlStep = 34;
+import { speedColumns, speedPanelBounds, speedStep, topBarLayout } from './mobile-layout';
+const revealDuration = f(0.18);
 const unfold = (value: number) => f(1 - f(f(f(1 - value) * f(1 - value)) * f(1 - value)));
 enum MuralPart {
   Remaining = 1,
@@ -274,7 +273,7 @@ function touchClock(app: GameHudApp): void {
 export function timeControls(this: GameHudApp, width: number): void {
   const c = this.context,
     t = this.theme,
-    step = this.touchMode ? 46 : controlStep,
+    step = this.touchMode ? 46 : speedStep,
     columns = this.touchMode ? speedColumns(width) : 6;
   if (this.timeReveal > 0) {
     const full = speedPanelBounds(width, this.touchMode).panel;
@@ -283,30 +282,28 @@ export function timeControls(this: GameHudApp, width: number): void {
     c.clip(new Rect(reveal.x, reveal.y, reveal.w, f(reveal.h + 10)), () => {
       c.control('time-controls-panel', this.timePanelBounds, undefined, true, false);
       board(c, full);
-      const labels = ['||', '1x', '2x', '3x', '4x', '5x'],
+      // Pause, then the speeds (`gameSpeeds`): "×1.25" reads as the game's speed and its control is `speed-1.25x`.
+      const speeds = [0, ...this.speedChoices()],
         limit = this.speedLimit(), speed = this.gameSpeed();
-      for (let i = 0; i <= 5; i++) {
-        const bounds = new Rect(full.x + 4 + i % columns * step, full.y + 4 + Math.floor(i / columns) * step,
-          this.touchMode ? 44 : controlStep - 4, this.touchMode ? 44 : 28);
+      for (let i = 0; i < speeds.length; i++) {
+        const label = i ? '×' + speeds[i] : '||',
+          bounds = new Rect(full.x + 4 + i % columns * step, full.y + 4 + Math.floor(i / columns) * step,
+          this.touchMode ? 44 : step - 4, this.touchMode ? 44 : 28);
         button(
           c,
-          'speed-' + labels[i],
+          i ? 'speed-' + speeds[i] + 'x' : 'speed-||',
           bounds,
-          labels[i],
+          label,
           () => {
-            if (i) this.setSpeed(i);
+            if (i) this.setSpeed(speeds[i]);
             else this.togglePause();
           },
-          speed === i ? ButtonStyle.Primary : ButtonStyle.Default,
-          this.timeExpanded && i <= limit,
+          speed === speeds[i] ? ButtonStyle.Primary : ButtonStyle.Default,
+          this.timeExpanded && speeds[i] <= limit,
           Icon.None,
           false,
           { fontSize: this.touchMode ? 14 : 11 },
         );
-        if (this.timeExpanded && i > limit) {
-          const reason = limit === 1 ? 'Normal speed beyond a gate' : 'Maximum speed in battle is 2x';
-          tooltip(c, 'speed-' + labels[i], bounds.intersect(reveal).contains(this.mouse.x, this.mouse.y), [reason]);
-        }
       }
     });
   }

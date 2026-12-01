@@ -47,6 +47,15 @@ export function roundReached(town: TownState): number {
   }
   return 0;
 }
+/** The levels bosses have given Odin on the day reached (`dayLevelCap` in `raid-rounds.ts`); kept in memory only. */
+const bossLevels = new WeakMap<TownState, { day: number; paid: number }>();
+export function bossLevelsPaid(town: TownState): number {
+  const kept = bossLevels.get(town);
+  return kept && kept.day === roundReached(town) ? kept.paid : 0;
+}
+export function payBossLevel(town: TownState): void {
+  bossLevels.set(town, { day: roundReached(town), paid: bossLevelsPaid(town) + 1 });
+}
 const loreTag = /^lore:(\d+)$/;
 /** Experience banked for Odin, not yet paid. */
 export function banked(town: TownState): number {

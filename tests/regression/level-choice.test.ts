@@ -120,9 +120,9 @@ describe('a level that brings a choice', () => {
     ui.draw();
     ui.draw();
     expect(ui.app.paused).toBe(true);
-    expect(ui.has('perk-cards/card-0/take')).toBe(true);
-    expect(ui.has('perk-cards/card-1/take')).toBe(false);
-    expect(ui.has('perk-cards/card-0/swap')).toBe(false);
+    // Always three cards, the founding chain's first, and one may be swapped (the user, 2026-12-02).
+    expect(ui.has('perk-cards/card-2/take')).toBe(true);
+    expect(ui.has('perk-cards/card-0/swap')).toBe(true);
     expect(pendingPerks(town)).toBe(1);
     ui.dispose();
   });
@@ -164,7 +164,7 @@ describe('a level that brings a choice', () => {
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
     ui.draw();
-    expect(perkOffer(town)!.cards.map(card => card.id)).toEqual(['set:campfire']);
+    expect(perkOffer(town)!.cards.map(card => card.id)[0]).toBe('set:campfire');
     ui.click('perk-cards/card-0/take');
     ui.draw();
     ui.draw();
