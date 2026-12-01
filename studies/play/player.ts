@@ -118,7 +118,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
     return best;
   };
   // What Odin took up on his own does not keep the player waiting: Act or a walk takes him off it at once.
-  const busyOdin = () => (!town.behaviour.own && (!!town.giving || odin.moving() || odin.ordered)) || odin.downedAt >= 0;
+  const busyOdin = () => !!town.giving || odin.moving() || odin.ordered || odin.downedAt >= 0;
   function* idle(seconds: number): Generator<void> {
     const until = town.time + seconds;
     while (town.time < until) yield;
