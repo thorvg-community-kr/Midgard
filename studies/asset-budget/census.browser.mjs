@@ -35,7 +35,7 @@ async function install() {
   const [person, catalog, guide, sprouts, treePainter, peaks, bough] = await Promise.all([
     import('/packages/engine/src/person.ts'),
     import('/packages/engine/src/building-catalog.ts'),
-    import('/apps/web/src/native/notice-log.ts'),
+    import('/apps/web/src/native/notice-toast.ts'),
     import('/packages/engine/src/sprouts.ts'),
     import('/packages/native-renderer/src/tree-painter.ts'),
     import('/packages/native-renderer/src/mountain-peaks.ts'),

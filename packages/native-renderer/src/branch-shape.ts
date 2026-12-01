@@ -5,7 +5,9 @@
 import { palette, type MaterialName } from '../../content/src/midgard-palette';
 import { point, type Point } from '../../engine/src/geometry';
 import { f32, hash01 } from '../../engine/src/numeric';
-import { ShapeNode } from './paint';
+import { SceneNode, ShapeNode, type PaintNode, type Rgb } from './paint';
+import { mix } from './vector-paint';
+import { bandCalm } from './terrain-painter';
 import { fitClosedCatmullRom } from './outline-fit';
 
 export interface SpineSample {
@@ -82,6 +84,25 @@ function band(
     ...run.reverse().map((s) => edgeAt(s, width(s.u), b(s.u), dy, turned)),
   ]);
 }
+/**
+ * How far the sea has turned blue in the ending (`seaCalm`, set by the renderer with the ground's tones): a limb's
+ * shadow and lip of foam on the water are of the sea's tones and turn with it, as the offshore band does.
+ */
+export const waterCalm = { value: 0 };
+/** The limbs' water lines drawn, with which of the two each is. */
+const waterLines = new WeakMap<ShapeNode, 'shadow' | 'foam'>();
+const waterTone = (kind: 'shadow' | 'foam', calm: number): Rgb => {
+  const turned = bandCalm(calm, 1, 5);
+  return kind === 'shadow' ? mix(palette.sea.shade, palette.seaBlue.shade, turned) : mix(palette.surf.lit, palette.rime.lit, turned);
+};
+/** Gives every limb's water line under `root` the sea's present tones: a few times in the ending, never a frame. */
+export function tintWaterLines(root: PaintNode, calm: number): void {
+  if (root instanceof SceneNode) for (const child of root.children) tintWaterLines(child, calm);
+  else if (root instanceof ShapeNode) {
+    const kind = waterLines.get(root);
+    if (kind) root.fill(...waterTone(kind, calm), 255);
+  }
+}
 export interface LimbLook {
   material: MaterialName;
   /** Fissures in the bark: how many, and the seed that places them. */
@@ -103,8 +124,10 @@ export function paintLimb(samples: readonly SpineSample[], width: (u: number) =>
     return [one];
   }
   if (look.water) {
-    const shadow = fill(palette.sea.shade),
-      foam = fill(palette.surf.lit);
+    const shadow = fill(waterTone('shadow', waterCalm.value)),
+      foam = fill(waterTone('foam', waterCalm.value));
+    waterLines.set(shadow, 'shadow');
+    waterLines.set(foam, 'foam');
     for (const [from, to] of look.water.on) {
       // The shadow and the foam keep to a thin line under the limb, however thick it is.
       const w = Math.min(40, width((from + to) / 2));

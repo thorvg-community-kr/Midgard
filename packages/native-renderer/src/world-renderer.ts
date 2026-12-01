@@ -49,6 +49,7 @@ import { animate } from './world-animation';
 import { paintStorm } from './world-weather';
 import { boughLeaves } from './world-tree-bough';
 import { worldTreeHeight } from './world-tree';
+import { tintWaterLines, waterCalm } from './branch-shape';
 import { cullWreath } from './world-wreath';
 import { sealProgress } from '../../engine/src/gate-seals';
 import { boughGrowth } from '../../engine/src/world-tree-bough';
@@ -112,6 +113,12 @@ export class WorldRenderer extends WorldRendererState {
     if (key === this.endingKey) return;
     this.endingKey = key;
     tintGround(this.groundTints, this.groundClimate(climate));
+    // The World Tree's limbs and the wreath's lay their shadow and foam on the sea: they turn with it.
+    if (waterCalm.value !== sea) {
+      waterCalm.value = sea;
+      if (this.worldTreePaint.paint) tintWaterLines(this.worldTreePaint.paint, sea);
+      for (const holder of this.wreath?.holders ?? []) tintWaterLines(holder, sea);
+    }
     this.background.fill(...openSeaAt(sea));
     let step = 0;
     for (const shape of this.beyond.children) {

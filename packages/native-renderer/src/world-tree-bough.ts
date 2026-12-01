@@ -113,7 +113,7 @@ const stalkWidth =
   (u: number) =>
     scale * Math.sqrt(Math.min(1, 0.04 + u / 0.07)) * (tip + (middle - tip) * (1 - u) + (root - middle) * Math.max(0, 1 - u / 0.3) ** 2);
 /** The stalks of a leaf part set on `at` (as `bakedShapes` sets it), ready for `paintTwigs`. */
-export function stalksOf(part: LeafPart, at: Point, set: Setting): Twig[] {
+export function stalksOf(part: LeafPart, at: Point, set: Setting, drop: readonly number[] = []): Twig[] {
   const cos = Math.cos(set.turn ?? 0),
     sin = Math.sin(set.turn ?? 0),
     place = ([u, v]: readonly number[]) => point(at.x + u * set.wide * cos - v * set.high * sin, at.y + u * set.wide * sin + v * set.high * cos),
@@ -126,9 +126,41 @@ export function stalksOf(part: LeafPart, at: Point, set: Setting): Twig[] {
       return sampleSpine(throughKnots([...knots, [b[0] + ((b[0] - a[0]) / len) * tuck, b[1] + ((b[1] - a[1]) / len) * tuck]].map(place)), 6);
     },
     main: Twig = { samples: spine(plan.main.knots), width: stalkWidth(plan.main.width, scale) };
-  const sides = plan.sides.map((side): Twig => ({ samples: spine(side.knots), width: stalkWidth(side.width, scale) }));
+  const sides = plan.sides.filter((_, i) => !drop.includes(i)).map((side): Twig => ({ samples: spine(side.knots), width: stalkWidth(side.width, scale) }));
   return [...sides, main];
 }
+/**
+ * A spray of the kit is four leaves: one at the tip of its stalk and one at the end of each of its three side stalks
+ * (`stalkPlans`' sides: up near the root, down in the middle, up toward the tip). Which side each baked path belongs to,
+ * -1 for the tip's.
+ */
+const pathSides: Record<'spray-green' | 'spray-gold', number[]> = {
+  'spray-gold': [-1, -1, 1, 0, 1, 2, 2, 0],
+  'spray-green': [-1, -1, 1, 0, 1, 2, 2, 0, 0],
+};
+/** A spray's baked paths without the leaves of the dropped side stalks. */
+export function sprayPaths<T>(part: 'spray-green' | 'spray-gold', paths: readonly T[], drop: readonly number[]): T[] {
+  return paths.filter((_, i) => !drop.includes(pathSides[part][i]));
+}
+/**
+ * How sparse the leaves are. The user, 2026-12-01: "the earlier leaves and branches were better. Only, they were stuck
+ * together too tightly, and that is what is creepy ... make the leaves sparse, in the earlier way." So of the sixteen
+ * sprays only some are out, unevenly spaced along the limbs with bare wood between them, and each carries three of
+ * its four leaves (one side stalk and its leaf left out), so every leaf has air round it. `level` is about the share
+ * of the earlier leaves that are drawn: 0.7, 0.5 or 0.35 (the studies set it; the game draws 0.5).
+ */
+export const sprayDensity = { level: 0.5 };
+const keptSlots: Record<string, number[]> = {
+  '0.7': [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15],
+  '0.5': [1, 2, 3, 6, 9, 11, 12, 13, 14, 15],
+  '0.35': [1, 3, 6, 9, 11, 13, 15],
+};
+/** Whether the spray in `slot` (0 to 15) is out at the present density. */
+export const sprayKept = (slot: number): boolean => (keptSlots[String(sprayDensity.level)] ?? keptSlots['0.5']).includes(slot);
+/** Which side stalk of a spray is left out, by its place: each in turn, so neighbouring sprays differ. */
+export const sprayDrop = (place: number): number[] => [(place * 2 + 1) % 3];
+/** How much larger or smaller than the kit a spray is drawn, by its place: its size varies. */
+export const spraySize = (place: number): number => 0.84 + 0.32 * (((place * 7 + 3) % 11) / 10);
 /** Leaves seen for a growth: the hanging leaf first, then the sprays. */
 export const boughLeaves = (growth: BoughGrowth): number => (growth.leaf ? 1 + Math.min(boughSprays, growth.sprays) : 0);
 

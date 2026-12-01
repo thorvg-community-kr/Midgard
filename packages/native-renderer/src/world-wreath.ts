@@ -21,7 +21,7 @@ import { Rect } from '../../native-ui/src/types';
 import { SceneNode, ShapeNode } from './paint';
 import { seaDistance } from './sea-distance';
 import { inLimb, limbBox, paintLimb, paintTwigs, sampleSpine, type SpineSample } from './branch-shape';
-import { stalksOf, type BakedPath } from './world-tree-bough';
+import { sprayDensity, sprayDrop, sprayPaths, spraySize, stalksOf, type BakedPath } from './world-tree-bough';
 import kit from './assets/world-wreath.json';
 
 export const wreathRules = {
@@ -61,7 +61,7 @@ export interface WreathPiece {
   /** The limb. */
   limbs: WreathLimb[];
   /** Where each spray's stalk leaves the limb, which way it reaches and how it is turned. */
-  leaves: { at: Point; mirror: boolean; turn: number }[];
+  leaves: { at: Point; mirror: boolean; turn: number; place: number }[];
   /** What it covers on the screen, in world pixels. */
   bounds: Rect;
 }
@@ -97,7 +97,7 @@ function ownerOf(map: WorldMap, at: Point): number {
 const layouts = new WeakMap<WorldMap, { key: string; pieces: WreathPiece[] }>();
 /** The wreath of this map: the same pieces for the same map, seed and raised gate. */
 export function wreathPieces(map: WorldMap, realm: RealmArea | null = findRealmArea(map)): WreathPiece[] {
-  const key = `${map.seed()}:${realm ? `${realm.x},${realm.y},${realm.size}` : '-'}`,
+  const key = `${map.seed()}:${realm ? `${realm.x},${realm.y},${realm.size}` : '-'}:${sprayDensity.level}`,
     cached = layouts.get(map);
   if (cached?.key === key) return cached.pieces;
   const pieces = layWreath(map, realm);
@@ -195,11 +195,13 @@ function pieceAt(
       }),
       main: WreathLimb = { chain: spine, thick: rules.thick * (0.85 + 0.3 * r(4)), water: true },
       mainSamples = samplesOf(main),
-      leaves: { at: Point; mirror: boolean; turn: number }[] = [];
-    // Two or three of the kit's sprays leave the limb, turned up or hanging, each on its own stalk from within it.
-    const count = 2 + Math.floor(r(5) * 2);
+      leaves: WreathPiece['leaves'] = [];
+    // One to three of the kit's sprays leave the limb, turned up or hanging, each on its own stalk from within it: as
+    // sparse as the great branch's (`sprayDensity`).
+    const level = sprayDensity.level,
+      count = level >= 0.7 ? 2 + (r(5) < 0.35 ? 1 : 0) : level >= 0.5 ? 1 + (r(5) < 0.5 ? 1 : 0) : 1;
     for (let i = 0; i < count; ++i) {
-      const u = 0.3 + (0.55 * i) / Math.max(1, count - 1),
+      const u = count === 1 ? 0.5 + 0.15 * r(6) : 0.3 + (0.55 * i) / Math.max(1, count - 1),
         s = mainSamples.reduce((best, x) => (Math.abs(x.u - u) < Math.abs(best.u - u) ? x : best)),
         up = i % 2 === 0,
         across = (main.thick * (1 - 0.62 * u)) / 2,
@@ -208,6 +210,7 @@ function pieceAt(
         at: point(s.at.x - s.dir.y * across * side * mirror * 0.3, s.at.y + Math.abs(s.dir.x) * across * side * 0.3),
         mirror: along.x < 0,
         turn: (up ? -0.55 : 0.45) * (along.x < 0 ? -1 : 1) + Math.atan2(s.dir.y, Math.abs(s.dir.x)) * 0.5,
+        place: Math.floor(p.x * 3 + p.y * 5) + i,
       });
     }
     const limbs = [main];
@@ -226,7 +229,7 @@ function pieceAt(
       if (coversLand(samples, widthOf(limb), land)) clear = false;
     }
     // A spray reaches out from its stalk: its box must keep off the land too.
-    const reachOut = 390 * rules.leaves,
+    const reachOut = 390 * rules.leaves * 1.16,
       leafBox = (q: Point, mirror: boolean) => new Rect(mirror ? q.x - reachOut : q.x, q.y - 100 * rules.leaves * 1.6, reachOut, 180 * rules.leaves * 1.6);
     for (const leaf of leaves) {
       const b = leafBox(leaf.at, leaf.mirror);
@@ -281,7 +284,15 @@ export function paintWreathPiece(into: SceneNode, piece: WreathPiece, leaf: Wrea
   const k = wreathRules.leaves,
     part = leaf === 'gold' ? 'spray-gold' : 'spray-green',
     stalks =
-      leaf === 'bare' ? [] : paintTwigs(piece.leaves.flatMap((at) => stalksOf(part, at.at, { wide: at.mirror ? -k : k, high: k, turn: at.turn })), 'bark');
+      leaf === 'bare'
+        ? []
+        : paintTwigs(
+            piece.leaves.flatMap((at) => {
+              const size = k * spraySize(at.place);
+              return stalksOf(part, at.at, { wide: at.mirror ? -size : size, high: size, turn: at.turn }, sprayDrop(at.place));
+            }),
+            'bark',
+          );
   piece.limbs.forEach((limb, i) => {
     const shapes = paintLimb(samplesOf(limb), widthOf(limb), {
       material: 'bark',
@@ -298,14 +309,20 @@ export function paintWreathPiece(into: SceneNode, piece: WreathPiece, leaf: Wrea
   if (leaf === 'bare') return;
   // The kit's leaves in the state its place has reached, one fill a tone.
   const fills = new Map<string, ShapeNode>();
-  for (const path of kit[part].leaves) {
+  const paths: readonly BakedPath[] = kit[part].leaves;
+  paths.forEach((path, index) => {
     const key = `${path.ink}.${path.tone}`;
     if (!fills.has(key)) {
       const c = palette[path.ink as MaterialName][path.tone as 'lit' | 'shade'];
       fills.set(key, new ShapeNode().fill(c[0], c[1], c[2], 255));
     }
-    for (const at of piece.leaves) trace(fills.get(key)!, [path], at.at, at.mirror ? -k : k, k, at.turn);
-  }
+    for (const at of piece.leaves) {
+      // Each spray without the leaf of its dropped side stalk, at its own size.
+      if (!sprayPaths(part, paths.map((_, i) => i), sprayDrop(at.place)).includes(index)) continue;
+      const size = k * spraySize(at.place);
+      trace(fills.get(key)!, [path], at.at, at.mirror ? -size : size, size, at.turn);
+    }
+  });
   for (const fill of fills.values()) into.add(fill);
 }
 /** Appends baked loops set about `at`, scaled and turned. */
