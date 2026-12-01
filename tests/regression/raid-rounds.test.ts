@@ -11,7 +11,7 @@ import { guards, shunsFights, slotOf } from '../../packages/engine/src/night-rol
 import { paintable, paintCells } from '../../packages/engine/src/formation-paint';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials } from '../../packages/engine/src/raid-progression';
-import { callRound, roundOutlook, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { callRound, roundOutlook, roundReached, stepRounds } from '../../packages/engine/src/raid-rounds';
 import { hardnessNow, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { canGiveLife, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { gainExperience } from '../../packages/engine/src/level-up';
@@ -59,6 +59,16 @@ function rowOf(town: Town, n: number, skip = 2): number[] {
   throw new Error('no row');
 }
 describe('the day in rounds', () => {
+  it('reads the first valid saved day when entries are replaced or removed in place', () => {
+    const town = { told: ['perk:life:more', 'round:invalid', 'round:04', 'round:8'] } as Town;
+    expect(roundReached(town)).toBe(4);
+    town.told[0] = 'round:3';
+    expect(roundReached(town)).toBe(3);
+    town.told.splice(0, 3);
+    expect(roundReached(town)).toBe(8);
+    town.told.length = 0;
+    expect(roundReached(town)).toBe(0);
+  });
   // The user, 2026-12-02: "Remove the start button we press. Just: round end → spending the night, with a time limit"
   it('opens in a timed first night, begins each day by itself, pours until dusk, and is held only once all are felled', () => {
     const town = newOdinTown(5);

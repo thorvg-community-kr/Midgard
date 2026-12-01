@@ -5,7 +5,8 @@
 // lies exactly where the rise lay, and holds only what the last frame draws: the faces' paths, a flat fill where the
 // gradient is one tone, and a stroke only where one shows.
 import { f32 } from '../../engine/src/numeric';
-import { AnimationNode } from './paint';
+import { AnimationNode, PictureNode } from './paint';
+import type { BuildingPictures } from './building-pictures';
 import type { Visual } from './world-renderer-state';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -157,12 +158,17 @@ function stillOf(json: string, frame: number): string {
  * Shows the still of a building's last frame while `standing`, and its rise otherwise (going up, being taken down),
  * in the scene it is drawn in and the list it is picked by.
  */
-export function showStanding(item: Visual, standing: boolean): void {
-  const last = f32(item.layout.frames - 1),
-    want = standing ? (item.settled ??= new AnimationNode(stillOf(item.rise.json, last))) : item.rise;
-  if (want === item.picture || !item.holder) return;
-  const shown = item.picture;
-  want.transform(shown.matrix);
+export function showStanding(item: Visual, standing: boolean, cache?: Pick<BuildingPictures, 'get'>, pixels = 0): void {
+  if (!item.holder) return;
+  const shown = item.picture, last = f32(item.layout.frames - 1);
+  let want: AnimationNode | PictureNode = item.rise;
+  if (standing) {
+    if (shown instanceof PictureNode && pixels > 0 && pixels <= shown.width / shown.displayWidth!) return;
+    want = item.settled ??= new AnimationNode(stillOf(item.rise.json, last)).transform(item.rise.matrix);
+    const cached = cache?.get(want.json, item.layout.width, item.layout.height, pixels);
+    if (cached) want = cached.source.duplicate().transform(item.rise.matrix);
+  }
+  if (want === shown) return;
   if (want === item.rise) want.frame(Math.min(item.frame, last));
   item.holder.children = item.holder.children.map((paint) => (paint === shown ? want : paint));
   const at = item.body?.indexOf(shown) ?? -1;

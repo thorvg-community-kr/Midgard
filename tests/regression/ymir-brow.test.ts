@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setExperiments } from '../../packages/engine/src/experiments';
 import { browGapsOf, browInside, browOf, browPoint, browReach, crestAt, setBrow } from '../../packages/engine/src/brow-shape';
 import { project } from '../../packages/engine/src/geometry';
+import { fractalNoise, noiseLine } from '../../packages/engine/src/world-map';
 import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { inWidestView, playArea } from '../../packages/engine/src/play-area';
 import { shapeShore } from '../../packages/engine/src/shore-shaping';
@@ -16,6 +17,13 @@ import { branchCovers, branchPlan } from '../../packages/native-renderer/src/wor
 afterEach(() => setExperiments({ arena: false }));
 
 describe("Ymir's brow", () => {
+  it('samples the exact noise field on both sides of lattice and lookup boundaries', () => {
+    for (const seed of [5, 0xfffffff9]) for (const y of [3.7, -0.83]) {
+      const sample = noiseLine(seed, y);
+      for (const x of [-300, -16.00001, -16, -15.99999, -1, -0.001, 0, 12 / Math.fround(2.03), 15.99999, 16, 16.00001, 300])
+        expect(sample(x)).toBe(fractalNoise(seed, x, y));
+    }
+  });
   it('keeps exact shore samples as units share and cross a half-tile cell on different maps', () => {
     const maps = [5, 11].map((seed) => {
       const map = { width: () => 32, height: () => 24 }, brow = browGapsOf({ x: 12, y: 10 }, seed);

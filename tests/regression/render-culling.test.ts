@@ -67,6 +67,76 @@ function world(people: Person[], sight: (p: { x: number; y: number }) => number 
 }
 
 describe('the native tree holds only what shows', () => {
+  it('keeps neighbouring paints attached when an effect appears or disappears', () => {
+    const adapter = new WebCanvasAdapter(tvg), scene = new SceneNode();
+    const leaves = Array.from({ length: 4 }, () => new ShapeNode().appendRect(0, 0, 3, 3));
+    scene.children = leaves.slice(0, 3);
+    adapter.sync(scene);
+    const add = vi.spyOn(tvg.Scene.prototype, 'add'), remove = vi.spyOn(tvg.Scene.prototype, 'remove');
+    try {
+      scene.add(leaves[3]);
+      adapter.sync(scene);
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(remove).not.toHaveBeenCalled();
+      add.mockClear();
+      leaves[1].opacity(0);
+      adapter.sync(scene);
+      expect(add).not.toHaveBeenCalled();
+      expect(remove).toHaveBeenCalledTimes(1);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+      adapter.dispose();
+    }
+  });
+  it('inserts a fighter at a depth boundary without reattaching the rank behind it', () => {
+    const adapter = new WebCanvasAdapter(tvg), scene = new SceneNode(), accessor = new tvg.Accessor();
+    const [back, one, two, three, arrival] = Array.from({ length: 5 }, () => new ShapeNode().appendRect(0, 0, 3, 3));
+    [back, one, two, three, arrival].forEach((paint, i) => { adapter.sync(paint).id = i + 1; });
+    const drawOrder = () => {
+      const ids: number[] = [];
+      accessor.set(adapter.sync(scene), paint => {
+        if (paint instanceof tvg.Shape) ids.push(paint.id);
+        return true;
+      });
+      return ids;
+    };
+    scene.children = [back, one, two, three];
+    scene.bands = { count: 2, of: [0, 1, 1, 1] };
+    adapter.sync(scene);
+    const add = vi.spyOn(tvg.Scene.prototype, 'add'), remove = vi.spyOn(tvg.Scene.prototype, 'remove');
+    try {
+      scene.children = [back, arrival, one, two, three];
+      scene.bands = { count: 2, of: [0, 1, 1, 1, 1] };
+      expect(drawOrder()).toEqual([1, 5, 2, 3, 4]);
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(remove).not.toHaveBeenCalled();
+      scene.children = [three, two, arrival, back, one];
+      scene.bands = { count: 3, of: [0, 0, 1, 2, 2] };
+      expect(drawOrder()).toEqual([4, 3, 5, 1, 2]);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+      accessor.dispose();
+      adapter.dispose();
+    }
+  });
+  it('can replace the art of a hidden figure across a native resource sweep', () => {
+    const adapter = new WebCanvasAdapter(tvg), figure = new SceneNode();
+    const root = new SceneNode().add(figure.add(new ShapeNode().appendRect(0, 0, 4, 4)));
+    try {
+      adapter.sync(root);
+      figure.opacity(0);
+      adapter.sync(root);
+      figure.children = [new ShapeNode().appendRect(2, 2, 8, 8)];
+      adapter.collect([root]);
+      figure.opacity(255);
+      adapter.sync(root);
+      expect(adapter.retainedPaintCount).toBe(3);
+    } finally {
+      adapter.dispose();
+    }
+  });
   it('leaves a fully transparent child out until it shows, then attaches it', () => {
     const adapter = new WebCanvasAdapter(tvg),
       root = new SceneNode(),

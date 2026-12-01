@@ -35,6 +35,7 @@ import { lightCrater, updateLava } from './lava-motion';
 import { SceneNode } from './paint';
 import { syncVisuals, buildObjects, buildRoadLights, addVolcano, refreshTreeRow, settleOrnaments } from './world-objects';
 import { beginLookSweep, sweepLook } from './look-sweep';
+import { spareMonsterPictures } from './monster-cards';
 import { showTreeCards } from './tree-cards';
 import { buildDarkness, updateVision, warmEverywhere } from './world-vision';
 import { cullTrees, swayTrees, updateFelling, updateGrowth } from './world-trees';
@@ -583,6 +584,7 @@ export class WorldRenderer extends WorldRendererState {
     // Native caches hold independent references even while their rows are culled.
     this.adapter.collect([
       this.root,
+      ...spareMonsterPictures(),
       ...[...this.visuals.values()].map(v => v.picture),
       ...[...this.figures.values(), ...this.beasts.values(), ...this.sprouts.values()].map((v) => v.paint),
       ...[this.worldTreePaint.paint, this.volcanoPaint.paint, this.skullPaint.paint].filter((p) => p !== undefined),

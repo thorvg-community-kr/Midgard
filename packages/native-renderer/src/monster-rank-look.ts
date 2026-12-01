@@ -35,17 +35,16 @@ export function artHeight(lair: DungeonKind, body?: SceneNode, rank?: MonsterRan
   return body ? monsterTop(body) : monsterKind(lair, rank, look).top;
 }
 /** Drawn height above the feet, for bars and floating text. Pass the renderer to read the posed figure. */
-export function monsterHeight(town: Town, beast: Monster, s?: WorldRendererState): number {
+export function monsterHeight(town: Town, beast: Monster, s?: WorldRendererState, scaleY = monsterScale(town, beast)[1]): number {
   const lair = lairKind(town.map(), beast),
     sprite = s?.beasts.get(beast.id),
     body = sprite ? monsterParts(sprite.paint)?.body : undefined;
-  return artHeight(lair, body, beast.rank, body ? undefined : foeLook(town, beast)) * monsterScale(town, beast)[1];
+  return artHeight(lair, body, beast.rank, body ? undefined : foeLook(town, beast)) * scaleY;
 }
 /** Width and height scale of this monster's drawing: its rank's, and among tree children its kind's size. */
-export function monsterScale(town: Town, beast: Monster): readonly [number, number] {
-  const [sx, sy] = rankScale(beast.rank ?? MonsterRank.Grunt),
-    size = monsterSize(town, beast);
-  return size === 1 ? [sx, sy] : [sx * size, sy * size];
+export function monsterScale(town: Town, beast: Monster, size = monsterSize(town, beast)): readonly [number, number] {
+  const scale = rankScale(beast.rank ?? MonsterRank.Grunt);
+  return size === 1 ? scale : [scale[0] * size, scale[1] * size];
 }
 
 /**
@@ -122,11 +121,11 @@ export function windupOf(town: Town, beast: Monster): number | null {
 }
 
 /** Poses rank, recoil and wind-up over whatever the body already holds; returns the sprite's own scale (rank and size) and shift. */
-export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined, reducedMotion = false): RankPose {
+export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined, reducedMotion = false, scale?: readonly [number, number]): RankPose {
   // A den is a still nest: no size, crown, recoil or rearing of ours.
   if ((beast.animal !== null && beast.animal !== undefined) || beast.rank === MonsterRank.Den) return still;
   const rank = beast.rank ?? MonsterRank.Grunt,
-    [sx, sy] = monsterScale(town, beast);
+    [sx, sy] = scale ?? monsterScale(town, beast);
   let rig = rigs.get(root);
   if (!rig || rig.rank !== rank) {
     rig = { rank };

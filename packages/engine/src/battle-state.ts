@@ -39,11 +39,19 @@ export const preparing = (_town: TownState): boolean => true;
 /** Why an act of preparation may not be done now: only the battle forbids it. */
 export const notNowNote = (_town: TownState): string => battleNote;
 const roundTag = /^round:(\d+)$/;
+let lastRoundTag: string | undefined, lastRound = 0;
 /** The day reached, as the save keeps it (one `round:<n>` entry of `town.told`). */
 export function roundReached(town: TownState): number {
   for (const entry of town.told) {
+    if (!entry.startsWith('round:')) continue;
+    // The whole horde reads this tag. Cache only its parsed number so edits, removals and old saves are read in order.
+    if (entry === lastRoundTag) return lastRound;
     const m = roundTag.exec(entry);
-    if (m) return Number(m[1]);
+    if (m) {
+      lastRoundTag = entry;
+      lastRound = Number(m[1]);
+      return lastRound;
+    }
   }
   return 0;
 }

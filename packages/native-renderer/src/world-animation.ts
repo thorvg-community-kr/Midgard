@@ -36,7 +36,8 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     driftGoldLeaves(s, town, s.worldTree, unproject(s.worldTree.base.x, s.worldTree.base.y));
   }
   fadeOccluders(s, town, elapsed);
-  const marks = clearMarks(town);
+  const marks = clearMarks(town), view = viewRect(s),
+    pixels = s.editorView || town.titleShowcase ? 0 : s.view.zoom * s.pixelRatio;
   for (const b of town.buildings()) {
     const item = s.visuals.get(b.id);
     if (!item) continue;
@@ -58,7 +59,10 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
       item.rise.frame(Math.min(frame, f32(item.layout.frames - 1)));
       item.frame = frame;
     }
-    showStanding(item, b.built() && !removed && frame >= item.layout.frames);
+    const at = item.rise.matrix, inView = at[2] + item.layout.width >= view.x && at[2] <= view.x + view.w &&
+      at[5] + item.layout.height >= view.y && at[5] <= view.y + view.h;
+    showStanding(item, b.built() && !removed && frame >= item.layout.frames,
+      inView && pixels > 0 ? s.buildingPictures : undefined, pixels);
   }
   const climate = town.climate(),
     dark = climate.night > f32(0.002);
@@ -79,7 +83,6 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     if (s.wispPaints[i].alpha !== alpha) s.wispPaints[i].opacity(alpha);
   }
   // A pool of light off the screen is left out of the scene and not flickered; one coming into view is lit at once.
-  const view = viewRect(s);
   let entered = false;
   for (const pool of s.pools) {
     const seen = poolInView(s, view, pool);

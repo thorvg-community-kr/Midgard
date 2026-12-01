@@ -245,17 +245,9 @@ export class WebCanvasAdapter {
       if (visible !== entry.children?.length) reordered = true;
       // Reuse the retained list while only poses change; a figure has many scenes with hidden tools.
       const shown = reordered ? node.children.filter((child) => child.alpha !== 0) : entry.children!;
-      // Empty a changed scene BEFORE its children are synced. ThorVG traps ("null
-      // function") when an attached scene is cleared while a nested scene already
-      // holds paints it has never prepared, which is what syncing the children first
-      // produced whenever a kept layer received new shapes in the same pass.
-      if (reordered && entry.childPaints?.length && entry.paint instanceof this.tvg.Scene) {
-        for (const previous of entry.childPaints)
-          if (this.parents.get(previous) === entry) this.parents.delete(previous);
-        entry.paint.clear();
-        entry.children = undefined;
-        entry.childPaints = [];
-      }
+      // Detach before syncing nested scenes. ThorVG cannot clear a parent while
+      // an attached child holds new, unprepared paints.
+      if (reordered) this.retainChildren(entry, shown, 0, shown.length);
       const below = node.shade ? (node.shade.whole ? undefined : node.shade) : shade;
       let children: Paint[] | undefined;
       for (let i = 0; i < shown.length; i++) {
@@ -271,11 +263,17 @@ export class WebCanvasAdapter {
         (reordered || !entry.children || children) &&
         entry.paint instanceof this.tvg.Scene
       ) {
-        for (const previous of entry.childPaints ?? [])
-          if (this.parents.get(previous) === entry) this.parents.delete(previous);
-        entry.paint.clear();
         const paints = children ?? entry.childPaints ?? [];
-        for (const child of paints) {
+        const old = entry.childPaints ?? [];
+        let keep = 0;
+        while (keep < old.length && old[keep] === paints[keep] && this.parents.get(old[keep]) === entry) ++keep;
+        for (let i = keep; i < old.length; ++i) {
+          if (this.parents.get(old[i]) !== entry) continue;
+          entry.paint.remove(old[i]);
+          this.parents.delete(old[i]);
+        }
+        for (let i = keep; i < paints.length; ++i) {
+          const child = paints[i];
           // Native detach happens immediately; the retained TS tree reconciles at
           // frame end. Detach a reused figure from its previous native row first.
           const previous = this.parents.get(child);
@@ -381,6 +379,29 @@ export class WebCanvasAdapter {
     paints.length = keep;
     band.children!.length = keep;
   }
+  /** Keep the prefix of the desired draw list that already exists in native order. */
+  private retainChildren(entry: Entry, shown: PaintNode[], from: number, to: number): void {
+    const old = entry.children ??= [], natives = entry.childPaints ??= [];
+    if (!entry.band && natives.length > 1 && (from === to || !old.includes(shown[from]))) {
+      for (const paint of natives) if (this.parents.get(paint) === entry) this.parents.delete(paint);
+      (entry.paint as Scene).clear();
+      old.length = natives.length = 0;
+      return;
+    }
+    let keep = 0;
+    for (let i = 0; i < natives.length; ++i) {
+      const paint = natives[i];
+      if (this.parents.get(paint) !== entry) continue;
+      if (from + keep < to && old[i] === shown[from + keep]) {
+        old[keep] = old[i];
+        natives[keep++] = paint;
+      } else {
+        (entry.paint as Scene).remove(paint);
+        this.parents.delete(paint);
+      }
+    }
+    old.length = natives.length = keep;
+  }
   /**
    * A band's native scene supports removal and append. Keep the longest prefix of the new order already
    * present in the old order, even when a unit has left from the middle.
@@ -438,24 +459,24 @@ export class WebCanvasAdapter {
     const starts = new Array<number>(bands.length + 1).fill(shown.length);
     for (let i = shown.length - 1; i >= 0; i--) starts[bandOf[i]] = i;
     for (let b = bands.length - 1; b >= 0; b--) starts[b] = Math.min(starts[b], starts[b + 1]);
-    for (let b = 0; b < bands.length; b++) {
-      const band = bands[b],
-        from = starts[b],
-        length = starts[b + 1] - from,
-        old = band.children!,
-        natives = band.childPaints!;
-      let keep = 0;
-      for (let i = 0; i < old.length; i++) {
-        if (keep < length && old[i] === shown[from + keep]) {
-          old[keep] = old[i];
-          natives[keep++] = natives[i];
-        } else if (this.parents.get(natives[i]) === band) {
-          (band.paint as Scene).remove(natives[i]);
-          this.parents.delete(natives[i]);
+    // The seam between two native scenes can move without changing painter order.
+    // Append arrivals to the preceding scene so the longest surviving run stays attached.
+    for (let b = 1; b < count; ++b) {
+      const old = bands[b].children!;
+      if (old.length < 2) continue;
+      const positions = old.length > 32 ? new Map(old.map((child, i) => [child, i])) : null;
+      let previous = -1, run = 0, longest = 0;
+      for (let i = starts[b]; i < starts[b + 1]; ++i) {
+        const index = positions ? positions.get(shown[i]) ?? -1 : old.indexOf(shown[i]);
+        run = index < 0 ? 0 : index > previous ? run + 1 : 1;
+        if (run > longest) {
+          longest = run;
+          starts[b] = i - run + 1;
         }
+        previous = index;
       }
-      old.length = natives.length = keep;
     }
+    for (let b = 0; b < bands.length; ++b) this.retainChildren(bands[b], shown, starts[b], starts[b + 1]);
     const paints = shown.map(syncChild);
     for (let b = 0; b < bands.length; b++) {
       const band = bands[b],
@@ -563,6 +584,9 @@ export class WebCanvasAdapter {
     roots.forEach(visit);
     for (const [node, entry] of this.entries)
       if (!live.has(node)) {
+        // A hidden scene can keep its old native children until it next becomes visible.
+        const parent = this.parents.get(entry.paint);
+        if (parent) this.detachFrom(parent, entry.paint);
         this.release(entry);
         this.entries.delete(node);
       }

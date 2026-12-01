@@ -1,9 +1,9 @@
 // What a frame of the endless defence costs, scene by scene, in the real app: headless Chromium on the real GPU.
 //   node studies/perf/frame.browser.mjs [--roots BEFORE,AFTER | --root DIR] [--scenes fight240,...] [--views desk,phone]
 //       [--zooms usual,wide,close] [--speeds 1,3] [--frames 240] [--live 0|1] [--json FILE] [--shots DIR]
-//       [--profile SCENE] [--seed 5] [--tiers 1] [--experiments key=0|1,...]
+//       [--profile SCENE] [--seed 5] [--tiers 1] [--experiments key=0|1,...] [--hz 30] [--day 1 --begin-day 1]
 // --tiers 1 merges a share of every staged crowd (a quarter at the second tier, a tenth at the third, `sprout-merge.ts`);
-// --experiments sets switches of `experiments.ts` for the run.
+// --experiments sets switches of `experiments.ts` for the run. --begin-day 1 starts combat after staging the town.
 // `--skills N`: with N above 0 Odin's skills (the experiment `odinSkills`) are on and every one of them is at level N,
 // casting by itself in the scene, merging off; with 0 the experiment is off. `--skills 5,0 --roots .,.` takes one for
 // each side, in turn, on the same tree.
@@ -12,6 +12,7 @@
 //   walk      160 tree children all following Odin, who walks right
 //   fight240  160 against 240 raiders fighting a few strides from Odin, at the nearest place's mouth
 //   melee240  160 children and 240 living raiders at the camp, with replacements joining the same fight
+//   melee100c60  the same formation with 60 children and 100 raiders, the current gameplay caps
 //   fight360  the same with 360
 //   horde     240 raiders marching from the nearest place toward Odin, who stands 16 tiles down their way
 //   rain      the settlement at night in heavy rain, ten campfires and six torches
@@ -20,7 +21,7 @@
 //   build     the settlement with the build menu open
 //   load      fight240 saved and loaded: the first three seconds after
 // Two ways of driving frames:
-//   driven  host.render with a clock of exactly 1/60 s a frame (one engine tick a frame at speed 1), gl.finish after
+//   driven  host.render at --hz (default 60). At 30 Hz and speed 1 each draw advances two normal simulation ticks. gl.finish after
 //           each frame, every part timed on its own: the split.
 //   live    the real frame loop (requestAnimationFrame): the intervals between frames, the ticks each frame ran,
 //           long tasks and garbage collection (CDP tracing).
@@ -43,6 +44,8 @@ const viewNames = arg('views', 'desk').split(',');
 const zoomNames = arg('zooms', 'usual').split(',');
 const speeds = arg('speeds', '1').split(',').map(Number);
 const count = Number(arg('frames', 240));
+const hz = Number(arg('hz', 60)), beginDay = arg('begin-day', '0') === '1';
+if (!Number.isFinite(hz) || hz <= 0) throw Error('--hz must be a positive frame rate.');
 const repeat = Number(arg('repeat', 1));
 const live = arg('live', '1') !== '0';
 const seed = Number(arg('seed', 5));
@@ -170,14 +173,15 @@ async function install(seed) {
       const spot = (index, count, offset) => spiral({ x: centre.x + offset, y: centre.y + offset }, index, count, 0, 4.5);
       const raiders = () => t.beasts.filter(m => m.health > 0 && !m.insideLair && m.animal === null);
       const place = (m, i) => {
-        m.position = spot(i, 240, -1.5);
+        m.position = spot(i, p.raiders, -1.5);
         m.home = { ...m.position };
         m.path = [];
       };
       o.position = centre;
       o.path = [];
-      t.folk.filter(u => u.race === person.Race.TreeBorn).forEach((u, i) => {
-        u.position = spot(i, 160, 1);
+      const children = t.folk.filter(u => u.race === person.Race.TreeBorn);
+      children.forEach((u, i) => {
+        u.position = spot(i, children.length, 1);
         u.path = [];
       });
       raiders().forEach(place);
@@ -186,8 +190,8 @@ async function install(seed) {
       const advance = t.advance.bind(t);
       t.advance = function (...args) {
         const result = advance(...args);
-        const missing = 240 - raiders().length;
-        if (missing > 0) for (const m of p.send(missing)) place(m, next++ % 240);
+        const missing = p.raiders - raiders().length;
+        if (missing > 0) for (const m of p.send(missing)) place(m, next++ % p.raiders);
         return result;
       };
       ++t.changes;
@@ -217,7 +221,7 @@ async function install(seed) {
       p.raiders = n;
       return o.position;
     },
-    stage(name) {
+    stage(name, melee) {
       const t = town(),
         o = odin();
       raids.setInvasionDials({ stream: false });
@@ -294,8 +298,8 @@ async function install(seed) {
       } else {
         p.settlement();
         // fight<N>: any number of raiders (fight240, fight300, fight360...).
-        const at = p.fight(+(/^fight(\d+)$/.exec(name)?.[1] ?? 240));
-        p.children(160, at, 0.6, 5);
+        const at = p.fight(melee?.raiders ?? +(/^fight(\d+)$/.exec(name)?.[1] ?? 240));
+        p.children(melee?.children ?? 160, at, 0.6, 5);
         band.setShare(t, 1);
       }
       for (const u of t.folk) p.keep.push([u, u.health]);
@@ -417,7 +421,7 @@ async function install(seed) {
       return p.parts;
     },
     frameNo: 0,
-    run(n, dt = 1 / 60) {
+    run(n, dt = p.frameSeconds ?? 1 / 60) {
       const out = [];
       for (let i = 0; i < n; ++i) out.push(p.frame(p.frameNo++, dt));
       return out;
@@ -488,6 +492,7 @@ async function install(seed) {
         if (paint.members) for (const member of paint.members) visible.add(member.paint);
       }
       return {
+        outlook: p.roundOutlook?.(),
         units: t.folk.filter((u) => u.race === person.Race.TreeBorn && u.health > 0).length,
         monsters: t.beasts.filter((m) => m.health > 0 && !m.insideLair && m.animal === null).length,
         visibleUnits: t.folk.filter(u => u.race === person.Race.TreeBorn && u.health > 0 && visible.has(renderer.sprouts.get(u.id)?.paint)).length,
@@ -589,9 +594,11 @@ async function open(context, port, view, skills = null) {
 }
 
 async function runScene(page, context, sceneName, view, zoomName, speed, side = "", skills = null) {
-  // `--skills` sets Odin's skills for this side and keeps the 160 tree children unmerged.
+  // `--skills` sets Odin's skills for this side and keeps the staged tree children unmerged.
   const sideSwitches = { ...switches, ...(skills === null ? {} : { odinSkills: Number(skills) > 0, merge: false }) };
-  if (sceneName === 'melee240') sideSwitches.merge = false;
+  const counts = /^melee(\d+)(?:c(\d+))?$/.exec(sceneName);
+  const melee = counts ? { raiders: Number(counts[1]), children: Number(counts[2] ?? 160) } : null;
+  if (melee) sideSwitches.merge = false;
   await page.evaluate(async ({ tiers, switches }) => {
     window.stageTiers = tiers;
     const exp = await import('/packages/engine/src/experiments.ts');
@@ -604,13 +611,13 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     const a = m.playArea(goldfantasy.app.gameSession.game.town.world);
     return { way: a.way, entries: a.entries.map((e) => ({ gate: e.gate })) };
   }) : null;
-  await page.evaluate(async ([name, zoom, day, level, withSkills, area]) => {
+  await page.evaluate(async ([name, zoom, day, level, withSkills, area, melee, hz, beginDay]) => {
     if (day) goldfantasy.app.gameSession.game.town.told.push(`round:${day}`);
     perf.clock = window.walkClock;
     perf.zoom = zoom;
-    perf.stage(name === 'levelup' || name === 'load' ? 'fight240' : name);
+    perf.stage(name === 'levelup' || name === 'load' ? 'fight240' : name, melee);
     const t = goldfantasy.app.gameSession.game.town;
-    if (name === 'melee240' && level > 0) {
+    if (melee && level > 0) {
       const [{ odinSkillRows }, { retiredSkills }] = await Promise.all([
         import('/packages/engine/src/odin-skill-rows.ts'), import('/packages/engine/src/odin-perks.ts'),
       ]);
@@ -621,7 +628,7 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     // With `--skills` (either side) the fight is moved inside the living shore by its way in, where Odin's side sees
     // it (`known` in `nearby-units.ts`): Odin at its middle, his children round him, the raiders before them toward the
     // way in, so the skills have something to cast at. Both sides are staged alike.
-    if (name === 'melee240') perf.melee();
+    if (melee) perf.melee();
     else if (withSkills) {
       const o = t.folk.find((p) => p.race !== 3), kids = t.folk.filter((p) => p !== o && p.health > 0),
         foes = t.beasts.filter((m) => m.health > 0 && m.animal === null && !m.insideLair),
@@ -635,13 +642,28 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
       foes.forEach((m, i) => { m.position = disc({ x: mid.x - dx * 3, y: mid.y - dy * 3 }, i, 6); m.home = { ...m.position }; m.path = []; });
       ++t.changes;
     }
+    if (beginDay) {
+      const [{ callRound, roundOutlook }, { setInvasionDials }] = await Promise.all([
+        import('/packages/engine/src/raid-rounds.ts'), import('/packages/engine/src/raid-progression.ts'),
+      ]);
+      setInvasionDials({ stream: true });
+      if (!callRound(t) || roundOutlook(t)?.phase !== 'round') throw Error('The staged battle did not start.');
+      perf.roundOutlook = () => roundOutlook(t);
+    }
+    perf.frameSeconds = 1 / hz;
     perf.instrument();
-  }, [sceneName, zoom, day, Number(skills ?? 0), skills !== null, area]);
+  }, [sceneName, zoom, day, Number(skills ?? 0), skills !== null, area, melee, hz, beginDay]);
   if (sceneName === 'walk') await page.keyboard.down('ArrowRight');
   // `--probe FILE`: a module of the study's own, run in the page once the scene is staged (counters of one's own).
   if (arg('probe', null)) await page.evaluate(async (code) => { await eval(code); }, (await import('node:fs')).readFileSync(arg('probe'), 'utf8'));
   // Settle: the crowd meets, paints are made, the first kills fall.
-  await page.evaluate((dt) => perf.run(150, dt), speed / 60 > 0 ? 1 / 60 : 0);
+  await page.evaluate(async (dt) => {
+    for (let i = 0; i < 150; i += 2) {
+      perf.run(2, dt);
+      // Let the same asynchronous picture preparations arrive as during normal play.
+      await new Promise(done => setTimeout(done, 0));
+    }
+  }, speed > 0 ? 1 / 60 : 0);
   await page.evaluate((speed) => { goldfantasy.app.gameSession.game.speed = speed; }, speed);
   if (sceneName === 'build') {
     await page.keyboard.press('b');
@@ -664,7 +686,7 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
       return { loaded, save: +saved.toFixed(1), load: +read.toFixed(1) };
     });
   const before = await page.evaluate(() => perf.count());
-  if (sceneName === 'melee240') before.graphics = await page.evaluate(() => {
+  if (melee) before.graphics = await page.evaluate(() => {
     const gl = perf.gls[0], info = gl.getExtension('WEBGL_debug_renderer_info');
     return { backend: goldfantasy.host.world.canvas.renderer, gpu: gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) };
   });
@@ -752,7 +774,7 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
         any: gcs.length,
       },
     };
-    if (sceneName === 'melee240') {
+    if (melee) {
       const { units, monsters, visibleUnits, visibleMonsters } = await page.evaluate(() => perf.count());
       liveResult.population = { units, monsters, visibleUnits, visibleMonsters };
     }
@@ -762,7 +784,7 @@ async function runScene(page, context, sceneName, view, zoomName, speed, side = 
     await page.screenshot({ path: resolve(shots, `${sceneName}-${view}-${zoomName}-s${speed}-${side}.png`) });
   }
   if (sceneName === 'walk') await page.keyboard.up('ArrowRight');
-  return { before, after, mark, driven, live: liveResult, profile };
+  return { before, after, mark, drivenHz: hz, beginDay, driven, live: liveResult, profile };
 }
 
 function profileText(profile, frames) {

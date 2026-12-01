@@ -50,6 +50,8 @@ interface Posed {
   id: number;
   stride: number;
   shown: readonly Matrix[] | null;
+  picture: boolean;
+  prepareSkin(): void;
 }
 const posed = new WeakMap<SceneNode, Posed>(),
   tops = new WeakMap<SceneNode, number>();
@@ -65,17 +67,24 @@ export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank
     return oval([0, 0], den.shadow[0], den.shadow[1], [0, 0, 0, 70]);
   }
   const kind = monsterKind(lair, rank, look),
-    dress = kind.dress(id, rank, whole),
-    state: Posed = {
-      kind,
-      skin: dress.skin,
-      attack: dress.attack,
-      gait: rank === MonsterRank.Swarmer ? (kind.run ?? kind.walk) : kind.walk,
-      rank,
-      id,
-      stride: 0,
-      shown: null,
-    };
+    dress = kind.dress(id, rank, whole);
+  let applied: readonly Matrix[] | null = null;
+  const state: Posed = {
+    kind,
+    skin: dress.skin,
+    attack: dress.attack,
+    gait: rank === MonsterRank.Swarmer ? (kind.run ?? kind.walk) : kind.walk,
+    rank,
+    id,
+    stride: 0,
+    shown: null,
+    picture: false,
+    prepareSkin() {
+      if (!state.shown || applied === state.shown) return;
+      dress.skin.pose(state.shown);
+      applied = state.shown;
+    },
+  };
   body.add(dress.skin.node);
   posed.set(body, state);
   tops.set(body, kind.top);
@@ -87,7 +96,7 @@ function showPose(state: Posed, clip: RigClip, frame: number, step: number): voi
   // A pack in step shares its poses; a figure whose pose has not moved on is left alone.
   if (matrices === state.shown) return;
   state.shown = matrices;
-  state.skin.pose(matrices);
+  if (!state.picture) state.prepareSkin();
 }
 export interface MonsterMoment {
   walking: boolean;
@@ -139,7 +148,8 @@ export function monsterCard(body: SceneNode, density: number): boolean {
   const state = posed.get(body);
   if (!state) return false;
   if (density && state.signature === undefined) state.signature = state.skin.signature();
-  return showMonsterCard(body, state.skin.node, state.signature ?? null, state.shown, density);
+  state.picture = showMonsterCard(body, state.skin.node, state.signature ?? null, state.shown, density, state.prepareSkin);
+  return state.picture;
 }
 /** Footfalls of a monster's gait so far: two a cycle of its walk or run (`footfall-dust.ts`). */
 export function monsterSteps(body: SceneNode): number {

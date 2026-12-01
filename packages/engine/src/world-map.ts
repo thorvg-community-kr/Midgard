@@ -49,7 +49,11 @@ function valueNoise(seed: number, x: number, y: number): number {
         c = hash01(seed, ix, iy + 1);
         d = hash01(seed, ix + 1, iy + 1);
     }
-    return f32(f32(a + f32((f32(b - a)) * fx)) + f32((f32(f32(c + f32((f32(d - c)) * fx)) - (f32(a + f32((f32(b - a)) * fx))))) * fy));
+    return interpolateNoise(a, b, c, d, fx, fy);
+}
+function interpolateNoise(a: number, b: number, c: number, d: number, fx: number, fy: number): number {
+    const lower = f32(a + f32(f32(b - a) * fx)), upper = f32(c + f32(f32(d - c) * fx));
+    return f32(lower + f32(f32(upper - lower) * fy));
 }
 export function fractalNoise(seed: number, x: number, y: number): number {
     let sum = 0, amplitude = f32(.5), total = 0;
@@ -61,6 +65,37 @@ export function fractalNoise(seed: number, x: number, y: number): number {
         amplitude = f32(amplitude * f32(.5));
     }
     return f32(sum / total);
+}
+/** A horizontal slice of the same noise field. Only horizontal interpolation varies along the slice. */
+export function noiseLine(seed: number, y: number): (x: number) => number {
+    // The valley uses the middle of each line most often. Cap the table independently of the map size.
+    const extent = 16;
+    let span = extent, row = y;
+    const octaves = Array.from({ length: 4 }, (_, octave) => {
+        const first = Math.floor(-span), last = Math.floor(span) + 1, iy = Math.floor(row);
+        const fy = smooth(f32(row - iy)), corners = new Float32Array((last - first + 1) * 2);
+        const salt = u32(seed + octave * 101);
+        for (let ix = first; ix <= last; ix++) {
+            const i = (ix - first) * 2;
+            corners[i] = hash01(salt, ix, iy);
+            corners[i + 1] = hash01(salt, ix, iy + 1);
+        }
+        span = f32(span * f32(2.03));
+        row = f32(row * f32(2.03));
+        return { first, fy, corners };
+    });
+    return (x) => {
+        if (!(Math.abs(x) <= extent)) return fractalNoise(seed, x, y);
+        let sum = 0, amplitude = 0.5;
+        for (const { first, fy, corners } of octaves) {
+            const ix = Math.floor(x), i = (ix - first) * 2;
+            const value = interpolateNoise(corners[i], corners[i + 2], corners[i + 1], corners[i + 3], smooth(f32(x - ix)), fy);
+            sum = f32(sum + f32(value * amplitude));
+            x = f32(x * f32(2.03));
+            amplitude *= 0.5;
+        }
+        return f32(sum / 0.9375); // Sum of the four octave weights.
+    };
 }
 const screenOf = (p: Point, width: number, height: number): Point => { const u = f32(p.x / width), v = f32(p.y / height); return point(f32(u - v), f32(f32(u + v) - 1)); };
 const mapOf = (s: Point, width: number, height: number): Point => point(f32(f32(width * (f32(f32(s.x + s.y) + 1))) / 2), f32(f32(height * (f32(f32(s.y - s.x) + 1))) / 2));

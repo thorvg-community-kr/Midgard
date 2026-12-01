@@ -33,7 +33,7 @@ export function nextCardFrame(): void {
 }
 
 /** Whether a card of this art in this pose (and tint) is kept, or can be made this frame. */
-function cardOf(art: string, density: number, shade: Shade | undefined, pose: readonly Matrix[], skin: SceneNode): Card | null {
+function cardOf(art: string, density: number, shade: Shade | undefined, pose: readonly Matrix[], skin: SceneNode, prepare: () => void): Card | null {
   const signature = `${density}@${art}`;
   let byShade = cards.get(signature);
   if (!byShade) cards.set(signature, (byShade = new Map()));
@@ -49,6 +49,7 @@ function cardOf(art: string, density: number, shade: Shade | undefined, pose: re
   ++madeNow;
   let picture: PictureNode | null = null;
   try {
+    prepare();
     picture = raster(skin, shade, density);
   } catch {
     // A page without a drawing canvas (a test, an old browser) draws the outlines.
@@ -69,9 +70,39 @@ function cardOf(art: string, density: number, shade: Shade | undefined, pose: re
 
 interface Shown {
   holder: PictureNode;
-  card: Card | null;
+  card: Card;
 }
 const shown = new WeakMap<SceneNode, Shown>();
+/** Detached instances of an immutable pose already uploaded to ThorVG. A paint can only be attached to one body. */
+const spare = new Map<Card, PictureNode[]>();
+let spareBytes = 0;
+/** Keep uploaded copies across the world's native resource sweep while another creature can use them. */
+export function* spareMonsterPictures(): Iterable<PictureNode> {
+  for (const copies of spare.values()) yield* copies;
+}
+function takePicture(card: Card): PictureNode {
+  const copies = spare.get(card);
+  if (!copies?.length) return card.picture.duplicate();
+  const picture = copies.pop()!;
+  spareBytes -= card.bytes;
+  if (!copies.length) spare.delete(card);
+  return picture;
+}
+function returnPicture(card: Card, picture: PictureNode): void {
+  // This copy has just left its only body. A pooled picture must not keep the departed monster alive.
+  picture.holders = undefined;
+  let copies = spare.get(card);
+  if (copies && copies.length >= 4) return;
+  while (spareBytes + card.bytes > 8 * 1024 * 1024 && spare.size) {
+    const [oldest, held] = spare.entries().next().value!;
+    spare.delete(oldest);
+    spareBytes -= oldest.bytes * held.length;
+    if (oldest === card) copies = undefined;
+  }
+  if (!copies) spare.set(card, (copies = []));
+  copies.push(picture);
+  spareBytes += card.bytes;
+}
 /** The texels a unit a card is made at for art drawn `pixels` screen pixels a unit, or 0 for none. */
 export const cardDensity = (pixels: number): number => cardRules.densities.find((d) => pixels <= d) ?? 0;
 /**
@@ -79,33 +110,24 @@ export const cardDensity = (pixels: number): number => cardRules.densities.find(
  * that is 0 or no card can be had. `signature` is the skin's art (`RigSkin.signature`); the body's own tint is baked
  * into the card.
  */
-export function showMonsterCard(body: SceneNode, skin: SceneNode, signature: string | null, pose: readonly Matrix[] | null, density: number): boolean {
+export function showMonsterCard(body: SceneNode, skin: SceneNode, signature: string | null, pose: readonly Matrix[] | null, density: number, prepare: () => void): boolean {
   let state = shown.get(body);
-  const card = density && signature && pose ? cardOf(signature, density, body.shade, pose, skin) : null;
+  const card = density && signature && pose ? cardOf(signature, density, body.shade, pose, skin, prepare) : null;
   if (!card) {
-    if (state?.card) {
-      state.card = null;
-      state.holder.opacity(0);
-    }
+    prepare();
+    if (state?.holder.alpha) state.holder.opacity(0);
     if (!skin.alpha) skin.opacity(255);
     return false;
   }
   if (!state) {
-    const holder = card.picture.duplicate();
+    const holder = takePicture(card);
     shown.set(body, (state = { holder, card }));
     body.add(holder);
   } else if (state.card !== card) {
-    const { holder } = state,
-      source = card.picture;
-    holder.source = source;
-    holder.data = source.data;
-    holder.width = source.width;
-    holder.height = source.height;
-    holder.displayWidth = source.displayWidth;
-    holder.displayHeight = source.displayHeight;
-    holder.matrix = source.matrix;
-    holder.dataVersion++;
-    holder.version++;
+    const holder = takePicture(card), previous = state.holder;
+    body.children = body.children.map(child => child === previous ? holder : child);
+    returnPicture(state.card, previous);
+    state.holder = holder;
     state.card = card;
   }
   if (state.holder.alpha !== 255) state.holder.opacity(255);
@@ -124,7 +146,7 @@ export function cardCovers(
   drawnBox: (node: PictureNode) => { x: number; y: number; w: number; h: number } | null,
 ): boolean | undefined {
   const state = shown.get(body);
-  if (!state?.card || !state.holder.alpha) return undefined;
+  if (!state?.holder.alpha) return undefined;
   const holder = body.holders?.find((h) => h instanceof SceneNode && h.children.includes(body)),
     // Turned to face left, the picture is drawn mirrored in its box.
     mirrored = (holder ? Math.sign(holder.matrix[0]) : 1) * Math.sign(body.matrix[0] || 1) < 0;

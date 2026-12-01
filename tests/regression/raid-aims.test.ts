@@ -17,7 +17,7 @@ describe('the stream of raids', () => {
       odin = odinOf(town)!,
       camp = town.world.camp();
     expect(town.place(Structure.Tent, camp, 0)).toBe(true);
-    const seat = town.placed[0];
+    const seat = town.placed.at(-1)!;
     seat.progress = 1;
     for (const [dx, dy] of [[5, 0], [-5, 1], [1, 5]])
       if (town.place(Structure.Campfire, town.grid.nearestWalkable(point(camp.x + dx, camp.y + dy)), 0)) {
@@ -75,7 +75,7 @@ describe('raiders and buildings', () => {
       odin = odinOf(town)!,
       camp = town.world.camp();
     expect(town.place(Structure.Tent, camp, 0)).toBe(true);
-    const tent = town.placed[0];
+    const tent = town.placed.at(-1)!;
     tent.progress = 1;
     ++town.changes;
     odin.position = town.grid.nearestWalkable(point(camp.x - 12, camp.y));
@@ -89,7 +89,8 @@ describe('raiders and buildings', () => {
     // A worker held in place within the common range of sight, out of the raider's bite.
     const child = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(foe.position.x + 3.5, foe.position.y)), 'worker')!,
       spot = { ...child.position };
-    for (let group = 0; !('building' in (raidAim(foe) ?? {})); ++group) aimGroup(town, [foe], foe.position, group);
+    for (let group = 0; group < 24 && !('building' in (raidAim(foe) ?? {})); ++group)
+      aimGroup(town, [foe], foe.position, group);
     expect(raidAim(foe)).toEqual({ building: tent.id });
     for (let i = 0; i < 200; ++i) {
       town.advance(0.1);

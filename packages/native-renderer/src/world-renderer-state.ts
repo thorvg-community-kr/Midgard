@@ -9,6 +9,7 @@ import { Rect } from '../../native-ui/src/types';
 import { PaintNode, ShapeNode, SceneNode, TextNode, AnimationNode, identity, type Matrix, type Rgb, PictureNode } from './paint';
 import { SUN_PASSES, blendLayer } from './vector-paint';
 import { WebCanvasAdapter } from './webcanvas-adapter';
+import { BuildingPictures } from './building-pictures';
 import { Flicker } from './light-flicker';
 import type { RiseAnimation } from './building-animation';
 import type { TextBounds } from './world-sprites';
@@ -25,7 +26,7 @@ import { shadowState } from './cast-shadows';
 export const isoLayer = (): SceneNode => new SceneNode().transform(isoMatrix() as unknown as Matrix);
 export interface Visual {
   /** What is shown: the rise while it goes up or comes down, the still of its last frame once it stands. */
-  picture: AnimationNode;
+  picture: AnimationNode | PictureNode;
   rise: AnimationNode;
   settled?: AnimationNode;
   /** The scene it is drawn in and the list it is picked by, where the shown picture is swapped. */
@@ -130,6 +131,7 @@ export interface TileBox {
 export const builds = (s: { region: TileBox | null }, x: number, y: number): boolean =>
   !s.region || (x >= s.region.x0 && x <= s.region.x1 && y >= s.region.y0 && y <= s.region.y1);
 export class WorldRendererState {
+  readonly buildingPictures = new BuildingPictures();
   readonly adapter: WebCanvasAdapter;
   editorView = false;
   sceneView = false;
@@ -375,6 +377,7 @@ export class WorldRendererState {
     }
   };
   dispose(): void {
+    this.buildingPictures.dispose();
     this.adapter.dispose();
   }
 }

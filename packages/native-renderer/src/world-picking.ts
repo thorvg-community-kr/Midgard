@@ -1,7 +1,7 @@
 import { Camera, point, project, unproject, type Point } from '../../engine/src/geometry';
 import type { Town } from '../../engine/src/town';
 import { Terrain } from '../../engine/src/world-types';
-import { SceneNode, type PaintNode, type PictureNode } from './paint';
+import { PictureNode, SceneNode, type PaintNode } from './paint';
 import { SceneryBatch } from './scenery-batches';
 import { SproutBatch } from './sprout-batches';
 import { shownCrowdPicture } from './sprout-crowd-picture';
@@ -604,10 +604,12 @@ export class WorldPicker {
     if (candidate.picture)
       return pictureCovers(candidate.picture, physical, this.state.adapter.renderedBounds(candidate.picture), !!candidate.mirrored);
     if (candidate.batch) return this.state.adapter.intersectsRendered(candidate.batch, physical);
-    return candidate.body?.some((node) =>
-      (node instanceof SceneNode ? cardCovers(node, physical, (picture) => this.state.adapter.renderedBounds(picture)) : undefined) ??
-        this.state.adapter.intersectsRendered(node, physical),
-    ) ?? false;
+    return candidate.body?.some((node) => {
+      if (node instanceof PictureNode && candidate.source?.ref?.kind === 'building')
+        return pictureCovers(node, physical, this.state.adapter.renderedBounds(node), false);
+      return (node instanceof SceneNode ? cardCovers(node, physical, (picture) => this.state.adapter.renderedBounds(picture)) : undefined) ??
+        this.state.adapter.intersectsRendered(node, physical);
+    }) ?? false;
   }
   private roadSpans(town: Town): RoadSpan[] {
     const revision = town.roadRevision(),

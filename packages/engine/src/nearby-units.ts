@@ -77,8 +77,18 @@ class Buckets<T extends { position: Point }> {
       bottom = Math.min(Math.floor((at.y + span) / block), this.top + this.rows - 1),
       limit = tight ? reach * reach * 1.001 : span * span,
       { starts, items, units } = this,
-      found: number[] = [],
-      marks = ordered ? (this.marks ??= new Uint8Array(units.length)) : null;
+      out: T[] = [];
+    // In a melee the search often covers every occupied block. The roster is
+    // already in tie-breaking order. Only scan it directly if every unit was indexed.
+    if (ordered && items.length === units.length && left === this.left && right - left + 1 === this.columns &&
+        top === this.top && bottom - top + 1 === this.rows) {
+      for (const unit of units) {
+        const dx = unit.position.x - at.x, dy = unit.position.y - at.y;
+        if (dx * dx + dy * dy <= limit && (!accepts || accepts(unit))) out.push(unit);
+      }
+      return out;
+    }
+    const marks = ordered ? (this.marks ??= new Uint8Array(units.length)) : null;
     let first = units.length,
       last = -1;
     for (let cy = top; cy <= bottom; ++cy)
@@ -89,7 +99,7 @@ class Buckets<T extends { position: Point }> {
             dx = p.x - at.x,
             dy = p.y - at.y;
           if (dx * dx + dy * dy <= limit && (!accepts || accepts(units[index]))) {
-            if (!marks) found.push(index);
+            if (!marks) out.push(units[index]);
             else {
               // In the list's order without sorting: each found one is marked, and the marks are read in order.
               marks[index] = 1;
@@ -98,8 +108,7 @@ class Buckets<T extends { position: Point }> {
             }
           }
         }
-    if (!marks) return found.map((index) => units[index]);
-    const out: T[] = [];
+    if (!marks) return out;
     for (let index = first; index <= last; ++index)
       if (marks[index]) {
         marks[index] = 0;

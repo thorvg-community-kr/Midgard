@@ -39,7 +39,7 @@ import { footfall } from './footfall-dust';
 import { CombatCue } from '../../engine/src/combat-events';
 import { updateBuildingDamage } from './building-damage';
 import { releaseBeast } from './combat-effects';
-import { lunge, monsterHeight, poseRank, windupOf } from './monster-rank-look';
+import { lunge, monsterHeight, monsterScale, poseRank, windupOf } from './monster-rank-look';
 import { gateOrder } from '../../engine/src/gate-progression';
 import { hitReaction, recoilSeconds } from './hit-response';
 import { worldPhases } from './world-phases';
@@ -239,7 +239,8 @@ export function moveAgents(
       sprite.seen = true;
       const rig = monsterParts(sprite.paint),
         size = monsterSize(town, beast),
-        height = beast.animal == null ? monsterHeight(town, beast, s) : animalSpec(beast.animal).height,
+        scale = monsterScale(town, beast, size),
+        height = beast.animal == null ? monsterHeight(town, beast, s, scale[1]) : animalSpec(beast.animal).height,
         drawnReach = beastReach(height),
         visible = inSight(s, beast.position);
       // Out of sight or off the screen: switched off, unposed and unsorted. Its facing and stride go on, so it
@@ -336,7 +337,7 @@ export function moveAgents(
       // Rank size, a blow's recoil and a wind-up's rear, over the pose above.
       const rank = s.sceneView
         ? { sx: 1, sy: 1, dx: 0, dy: 0 }
-        : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion);
+        : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion, scale);
       // A horde seen from afar is drawn as pictures of its poses: one quad a monster (`monster-cards.ts`).
       if (rig)
         monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&
@@ -376,7 +377,7 @@ export function moveAgents(
       s.rows[sprite.row].remove(sprite.paint);
     s.beasts.delete(id);
   }
-  poseFallen(s, town);
+  poseFallen(s, town, crowdHold > 1);
 }
 interface FallenBeast {
   paint: SceneNode;
@@ -397,14 +398,13 @@ function fellMonster(
   const now = town.clock(),
     kill = town.combatEvents().find((e) => e.cue === CombatCue.Kill && e.creature === id && now - e.at < 1);
   if (!kill || !poseFallenMonster(rig.body, 0)) return false;
-  monsterCard(rig.body, 0);
   let list = fallen.get(s);
   if (!list) fallen.set(s, (list = []));
   list.push({ paint: sprite.paint, body: rig.body, row: sprite.row, at: kill.at });
   return true;
 }
 /** Plays every kept fall, fades the body out as it settles and lets it go. */
-function poseFallen(s: WorldRendererState, town: Town): void {
+function poseFallen(s: WorldRendererState, town: Town, crowd: boolean): void {
   const list = fallen.get(s);
   if (!list?.length) return;
   const now = town.clock();
@@ -413,6 +413,7 @@ function poseFallen(s: WorldRendererState, town: Town): void {
     list.filter((beast) => {
       const age = now - beast.at;
       if (age >= 0 && poseFallenMonster(beast.body, age)) {
+        monsterCard(beast.body, crowd && !beast.paint.shade ? cardDensity(s.view.zoom * Math.abs(beast.paint.matrix[4])) : 0);
         beast.paint.opacity(lround(f(255 * clamp((fallSeconds - age) / 0.2, 0, 1))));
         return true;
       }

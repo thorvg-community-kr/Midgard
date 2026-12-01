@@ -14,7 +14,7 @@
 // screen's own measure (`u` tiles across, `v` tiles down the screen from the starting point); `brow-shaping.ts` lays it
 // into the generator's fields.
 import { point, type Point } from './geometry';
-import { fractalNoise } from './world-map';
+import { fractalNoise, noiseLine } from './world-map';
 
 const S = Math.SQRT1_2;
 export const browRules = {
@@ -75,14 +75,14 @@ export interface Brow {
   /** Where the saddle lies along the main ridge (`u`), for this map. */
   saddle: number;
   /** One exact shore sample per half-tile cell, shared by terrain bands and by units testing the same positions. */
-  samples?: { width: number; height: number; values: Float64Array };
+  samples?: { width: number; height: number; values: Float64Array; lines: Map<number, (at: number) => number> };
 }
 const brows = new WeakMap<object, Brow>();
 /** The brow a map has been laid out with, or undefined: the map keeps the shore it was generated with. */
 export const browOf = (map: object | undefined): Brow | undefined => (map ? brows.get(map) : undefined);
 export function setBrow(map: { width(): number; height(): number }, brow: Brow): void {
   const width = map.width() * 2 + 1, height = map.height() * 2 + 1;
-  brow.samples = { width, height, values: new Float64Array(width * height * 3).fill(NaN) };
+  brow.samples = { width, height, values: new Float64Array(width * height * 3).fill(NaN), lines: new Map() };
   brows.set(map, brow);
 }
 
@@ -96,7 +96,16 @@ export function browPoint(brow: Brow, u: number, v: number): Point {
   return point(brow.camp.x + (u + v) * S, brow.camp.y + (v - u) * S);
 }
 /** The generator's noise along a line, from -1 to 1. */
-const wave = (brow: Brow, salt: number, at: number): number => (fractalNoise((brow.seed + salt) >>> 0, at, 3.7) - 0.5) * 2;
+function wave(brow: Brow, salt: number, at: number): number {
+  const seed = (brow.seed + salt) >>> 0, lines = brow.samples?.lines;
+  if (!lines) return (fractalNoise(seed, at, 3.7) - 0.5) * 2;
+  let line = lines.get(seed);
+  if (!line) {
+    line = noiseLine(seed, 3.7);
+    lines.set(seed, line);
+  }
+  return (line(at) - 0.5) * 2;
+}
 /** Three scales of it: a large lean, medium lobes and small roughness, in tiles. */
 const rough = (brow: Brow, salt: number, at: number, size: number): number =>
   size * (wave(brow, salt, at * 0.035) + 0.45 * wave(brow, salt + 7, at * 0.11) + 0.15 * wave(brow, salt + 13, at * 0.35));

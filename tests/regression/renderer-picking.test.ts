@@ -9,6 +9,7 @@ import {
   SceneNode,
   ShapeNode,
   AnimationNode,
+  PictureNode,
   SvgPictureNode,
 } from '../../packages/native-renderer/src/paint';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
@@ -117,7 +118,7 @@ function fixture(dpr = 1, liveSight = false) {
       trees = value;
     },
     add(
-      body: SceneNode | ShapeNode | AnimationNode | SvgPictureNode,
+      body: SceneNode | ShapeNode | AnimationNode | SvgPictureNode | PictureNode,
       ref: WorldObjectRef,
       foot = unproject(50, 60),
       parts: readonly SceneNode[] = [body as SceneNode],
@@ -448,6 +449,22 @@ it('queries exactly one physical pixel for fractional logical pointer positions'
     v.picker.pick(point(40.2, 45.3));
     expect(query).toHaveBeenCalled();
     expect(query.mock.calls[0][1]).toEqual({ x: 70, y: 79, w: 1, h: 1 });
+  } finally {
+    v.dispose();
+  }
+});
+it.each([1, 1.75])('picks through the clear padding of a cached building at DPR %s', (dpr) => {
+  const v = fixture(dpr);
+  try {
+    v.add(rectangle(24, 32, 24, 16), { kind: 'person', id: 11 });
+    const rgba = new Uint8Array(6 * 4 * 4);
+    for (let y = 1; y < 3; y++) rgba.fill(255, (y * 6 + 2) * 4, (y * 6 + 4) * 4);
+    const picture = new PictureNode(rgba, 6, 4).size(24, 16).translate(24, 32);
+    v.add(picture, { kind: 'building', id: 3 });
+    v.draw();
+    expect(v.picker.pick(point(35, 39))?.key).toBe('building:3');
+    expect(v.picker.pick(point(26, 39))?.key).toBe('person:11');
+    expect(v.picker.selectionGeometry({ kind: 'building', id: 3 })?.bounds).toEqual({ x: 24, y: 32, w: 24, h: 16 });
   } finally {
     v.dispose();
   }

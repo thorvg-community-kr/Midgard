@@ -133,8 +133,7 @@ export function lookOf(family: Family, id: number, rank: MonsterRank, boss = -1)
   return { family, body: FoeBody.Soldier, arms };
 }
 /** How a raider looks in the campaign: its family's body and arms. */
-export function foeLook(town: TownState, beast: Monster): FoeLook {
-  const family = familyOf(town, beast);
+export function foeLook(town: TownState, beast: Monster, family = familyOf(town, beast)): FoeLook {
   return lookOf(family, beast.id, beast.rank, isBoss(beast) ? bossNumber(beast) : -1);
 }
 /** True for a raider of a new family that shoots arrows in place of spitting rime. */
@@ -328,8 +327,9 @@ const bodySize: Readonly<Record<FoeBody, number>> = {
 };
 /** The size of a raider of the campaign's new families among tree children; undefined for the thought. */
 export function campaignSize(town: TownState, beast: Monster): number | undefined {
-  if (!stepsOn() || !beast.raider) return undefined;
-  return bodySize[foeLook(town, beast).body] || undefined;
+  const family = familyOf(town, beast);
+  if (family === Family.Thought) return undefined;
+  return bodySize[foeLook(town, beast, family).body];
 }
 
 /** Surtr's second pattern: a line of fire laid along the ground from him toward Odin, marked as it fills and then

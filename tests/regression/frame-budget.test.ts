@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { DungeonKind } from '../../packages/engine/src/world-types';
-import { inside, peopleNear } from '../../packages/engine/src/nearby-units';
+import { inside, peopleNear, unitsMoved } from '../../packages/engine/src/nearby-units';
 import { point } from '../../packages/engine/src/geometry';
 import type { Person } from '../../packages/engine/src/person';
 import type { TownState } from '../../packages/engine/src/town-state';
@@ -41,5 +41,16 @@ describe('frame budget', () => {
     };
     expect(peopleNear(town, at, 4, prey, true).map((p) => p.id)).toEqual([0, 1]);
     expect(offered).toEqual([0, 1]);
+  });
+  it('preserves roster order and excludes unindexed people until the next spatial update', () => {
+    const folk = [8, 1, NaN, 5].map((x, id) => ({ id, position: point(x, 1) } as Person));
+    const town = { folk, beasts: [], animals: [] } as unknown as TownState;
+    const crowd = () => peopleNear(town, point(4, 1), 12).map(p => p.id);
+    expect(crowd()).toEqual([0, 1, 3]);
+    folk[2].position = point(3, 1);
+    expect(crowd()).toEqual([0, 1, 3]);
+    unitsMoved(town);
+    expect(crowd()).toEqual([0, 1, 2, 3]);
+    expect(peopleNear(town, point(1, 1), 0).map(p => p.id)).toEqual([1, 2]);
   });
 });
