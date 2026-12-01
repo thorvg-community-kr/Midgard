@@ -742,7 +742,7 @@ const busy = (state: PatternState, time: number): boolean =>
  * dashing), so the tick goes on to the next creature.
  */
 export function stepPatterns(town: PatternTown, beast: Monster): boolean {
-  const state = stateOf(town, beast), time = town.time, odin = odinOf(town);
+  const state = stateOf(town, beast), time = town.time, odin = odinOf(town), was = busy(state, time);
   // What has come due lands, in the order it was laid.
   if (state.strikes.length) {
     const due = state.strikes.filter((s) => s.lands <= time + 1e-6);
@@ -758,6 +758,9 @@ export function stepPatterns(town: PatternTown, beast: Monster): boolean {
     state.rootUntil = -1;
     beast.windupUntil = -1;
   }
+  // The pause runs from the end of an attack, however it ended: a slam's root ends with its landing, so the landing
+  // alone still found it busy and the next slam came at once.
+  if (was && !busy(state, time)) state.next = Math.max(state.next, time + pauseOf(beast));
   if (state.dash) {
     const { from, to, start, end } = state.dash, u = Math.min(1, (time - start) / Math.max(1e-6, end - start));
     beast.position = town.grid.nearestWalkable(point(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u));
@@ -776,6 +779,7 @@ export function stepPatterns(town: PatternTown, beast: Monster): boolean {
     else {
       state.steps = [];
       state.held = null;
+      if (!busy(state, time)) state.next = Math.max(state.next, time + pauseOf(beast));
     }
     if (state.steps.length) state.stepAt = Math.max(state.rootUntil, ...state.strikes.map((s) => s.lands), time) + state.steps[0].gap;
   } else if (!busy(state, time) && time >= state.next && open && hittable(odin)) {
@@ -806,3 +810,5 @@ function burn(town: PatternTown, beast: Monster, state: PatternState): void {
   }
   state.burning = state.burning.filter((g) => g.until > town.time);
 }
+/** What a boss's patterns are doing now, for the studies that time them. */
+export const patternStateOf = (beast: Monster): Readonly<PatternState> | undefined => states.get(beast);
