@@ -29,6 +29,8 @@ import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { setVibration, vibrationOn } from './haptics';
 import { setVolume, volume, volumeSteps, type VolumePart } from '../../../../packages/native-audio/src/audio-volume';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
+import { WorldMap } from '../../../../packages/engine/src/world-map';
+import { worldSeed } from './game-application';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
 import { startTitlePlay, titleRegion, type TitlePlay } from './title-session';
@@ -116,6 +118,9 @@ export class SceneApplication implements Application {
   private sagaWanted = false;
   /** The new game made while the saga plays, so its end does not stall on building the world. */
   private prepared: { app: Application; drawn: boolean } | undefined;
+  /** The new game's seed, and whether its map has been generated between frames (`WorldMap.prepare`). */
+  private newSeed: number | undefined;
+  private mapReady = false;
   private previewWidth = 0;
   private previewHeight = 0;
   private previewDirty = true;
@@ -1440,6 +1445,7 @@ export class SceneApplication implements Application {
       } else if (this.newGame || !this.gameSession || (this.continueGame && this.loadPath)) {
         const candidate = this.services.createApplication({
           ...this.options,
+          ...(this.newGame && this.newSeed !== undefined ? { seed: this.newSeed } : {}),
           epilogue: this.stagedEnding,
           startDay: this.stagedDay,
         });
@@ -1559,6 +1565,15 @@ export class SceneApplication implements Application {
     if (this.intro !== 'None' || this.current !== 'Title') return;
     this.sagaWanted = saga && !continuing;
     this.newGame = !continuing;
+    this.mapReady = false;
+    this.newSeed = undefined;
+    if (!continuing && !this.options.mapFile) {
+      // The map is generated a few milliseconds a frame from now on, so neither the saga nor its end stalls on it.
+      const seed = (this.newSeed = worldSeed(this.options, this.services));
+      void WorldMap.prepare(seed, 176, 176, true, () => this.newSeed !== seed).then(() => {
+        if (this.newSeed === seed) this.mapReady = true;
+      });
+    }
     this.continueGame = continuing;
     slot = continuing ? (slot ?? this.titleSlot()) : undefined;
     this.loadPath = slot === undefined ? '' : this.slotPath(slot);
@@ -1673,9 +1688,9 @@ export class SceneApplication implements Application {
    * saga's end then only swaps it in.
    */
   private prepareGame(width: number, height: number): void {
-    if (!this.newGame || this.introTime < 0.3) return;
+    if (!this.newGame || this.introTime < 0.3 || (this.newSeed !== undefined && !this.mapReady)) return;
     if (!this.prepared) {
-      const app = this.services.createApplication({ ...this.options, epilogue: this.stagedEnding, startDay: this.stagedDay });
+      const app = this.services.createApplication({ ...this.options, ...(this.newSeed !== undefined ? { seed: this.newSeed } : {}), epilogue: this.stagedEnding, startDay: this.stagedDay });
       this.stagedEnding = undefined;
       this.stagedDay = undefined;
       app.command('session.suspend');
@@ -1759,6 +1774,7 @@ export class SceneApplication implements Application {
     this.saga = undefined;
     this.prepared?.app.dispose();
     this.prepared = undefined;
+    this.newSeed = undefined;
     this.giant?.dispose();
     this.giant = undefined;
     this.arrival?.saga?.dispose();
