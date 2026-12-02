@@ -170,6 +170,13 @@ function picture(c: Context, row: PerkSpec): Scene {
     // A mastery: the kind itself in the stroke of its own fight.
     const type = id.slice('master-'.length) as UnitType, [, , clip, phase] = cast[type];
     fit(c, scene, child(c, type, 'iron', undefined, type === 'warrior', [clip, Math.min(0.95, phase + 0.2)]), margin);
+  } else if (id === 'born-2' || id === 'born-3' || id === 'rise') {
+    // A born tier, or a tier grown: a child of the first tier beside a larger one.
+    fit(c, scene, child(c, 'worker'), new Rect(0, 40, 44, 50));
+    fit(c, scene, child(c, 'warrior'), id === 'born-3' ? new Rect(36, 0, 84, 90) : new Rect(40, 16, 72, 74));
+  } else if (id.startsWith('disengage-') && perkUnit(row)) {
+    // Disengage: the kind running off.
+    fit(c, scene, child(c, perkUnit(row)!, 'wood', undefined, false, ['run', 0.3]), margin);
   } else if (/^(tough|pace|quick|skill)-/.test(id) && perkUnit(row)) {
     // A kind's own endless rows and its drill: two of the kind standing, one running, or one in its stroke.
     const type = perkUnit(row)!, [, , clip, phase] = cast[type];

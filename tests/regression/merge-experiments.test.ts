@@ -50,8 +50,9 @@ describe('merging fours', () => {
     p.level = 3;
     refreshPerks(town);
     expect(sproutTier(p)).toBe(3);
+    // A tier counts with the merging switched off: a child may be born at it (`bornTier`).
     setExperiments({ arena: false, merge: false, randomBirth: false, mashing: false });
-    expect(sproutTier(p)).toBe(1);
+    expect(sproutTier(p)).toBe(3);
   });
 });
 

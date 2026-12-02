@@ -101,6 +101,15 @@ export const odinPerkPhrases: Phrases = {
   'Mending light': '치유의 빛',
   'Mages can heal a wounded ally instead of attacking.':
     '마법사가 공격 대신 다친 아군을 치유할 수 있습니다.',
+  'Stout births': '굳센 탄생',
+  'Now and then a tree child is born already merged once.': '가끔 나무아이가 한 번 합쳐진 모습으로 태어납니다.',
+  'Mighty births': '위대한 탄생',
+  'Now and then a tree child is born already merged twice.': '가끔 나무아이가 두 번 합쳐진 모습으로 태어납니다.',
+  'Rise up': '성장',
+  'A tenth of your tree children grow a size.': '나무아이 열에 하나가 한 단계 커집니다.',
+  Disengage: '거리 벌리기',
+  'Archers struck up close run back a way and shoot again.': '가까이서 공격받은 궁수가 달려서 물러난 뒤 다시 쏩니다.',
+  'Mages struck up close run back a way and cast again.': '가까이서 공격받은 마법사가 달려서 물러난 뒤 다시 마법을 씁니다.',
   'Stone gear': '돌 장비',
   'Tree children are born with stone weapons and tools, and those living now get them too.':
     '나무아이가 돌 무기와 도구를 들고 태어나고, 지금 있는 나무아이도 받습니다.',

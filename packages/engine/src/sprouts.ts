@@ -9,7 +9,7 @@ import { groveLife } from './shore-life';
 import { enoughMana, spendGiveLife } from './odin-mana';
 import { roundReached } from './battle-state';
 import { inBattle, preparing } from './battle-state';
-import { openTypes, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
+import { openTypes, perkCount, perkRules, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
 import { experiment } from './experiments';
 import { giveBirthGear } from './sprout-gear';
 
@@ -104,10 +104,23 @@ export function makeSprout(town: Town, species: TreeSpecies, at: Point, type: Un
   const p = town.makePerson(Role.Resident, unitType(type).calling, at, Race.TreeBorn);
   p.name = sproutName();
   p.loot = species;
+  p.level = bornTier(town, p);
   settleSprout(town, p);
   town.folk.push(p);
   giveBirthGear(town, p);
   return p;
+}
+
+/**
+ * The tier a tree child is born at. The user, 2026-12-02: "add to the choices: +10% chance a unit is born at size step
+ * 2 (the existing merge assets), +5% chance a unit is born at size step 3, a draw like that." By `hash01` of the seed
+ * and the child's id: the third tier first, else the second, else the first. Kept as its level, as a merge keeps it.
+ */
+export function bornTier(town: TownState, p: Person): number {
+  const roll = hash01(town.world.seed(), p.id, 0x7b1e);
+  const mighty = perkCount(town, 'units:born-3') * perkRules.bornMighty,
+    stout = perkCount(town, 'units:born-2') * perkRules.bornStout;
+  return roll < mighty ? 3 : roll < mighty + stout ? 2 : 1;
 }
 
 /**

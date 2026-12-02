@@ -8,6 +8,7 @@ import { preparing } from './battle-state';
 import { slotOf } from './night-roles';
 import { experiment } from './experiments';
 import { distance, type Point } from './geometry';
+import { hash01 } from './numeric';
 import { putDown, releaseClaim } from './ground-loads';
 import { settleUnitStats } from './odin-perks';
 import { Activity, type Person } from './person';
@@ -123,4 +124,27 @@ export function mergePartners(town: Town, p: Person): Person[] {
   return town.folk
     .filter((q) => q !== p && ready(town, q) && `${unitTypeOf(q)}:${sproutTier(q)}` === key)
     .sort((x, y) => Number(!!slotOf(town, x.id)) - Number(!!slotOf(town, y.id)) || distance(x.position, p.position) - distance(y.position, p.position) || x.id - y.id);
+}
+/**
+ * "Rise up" (`units:rise`, `odin-perks.ts`). The user, 2026-12-02: "Level-up → strengthen 10% of the current units →
+ * size up." A tenth of the living tree children, rounded up and at least one, grow one tier, drawn by `hash01` of the
+ * seed and the choices made among those below the highest, fighters before workers; each plays the merge's rise with
+ * nothing drawn in. Works with merging switched off, as a tier born does. How many grew.
+ */
+export const riseRules = { share: 0.1 };
+export function riseUp(town: TownState, draw: number): number {
+  const living = town.folk.filter((p) => isTreeBorn(p) && p.health > 0 && p.downedAt < 0 && p.faction === town.controlFaction);
+  const want = Math.max(1, Math.ceil(living.length * riseRules.share)),
+    seed = town.world.seed(),
+    key = (p: Person) => (unitTypeOf(p) === 'worker' ? 1 : 0) + hash01(seed, draw, p.id, 0x5153);
+  const chosen = living.filter((p) => sproutTier(p) < mergeRules.most).sort((a, b) => key(a) - key(b)).slice(0, want);
+  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
+  for (const p of chosen) {
+    p.level = sproutTier(p) + 1;
+    p.health = 1;
+    settleUnitStats(town, p);
+    kept.push({ at: town.time, keeper: p.id, tier: p.level, absorbed: [] });
+  }
+  merges.set(town, kept);
+  return chosen.length;
 }

@@ -41,6 +41,7 @@ import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } 
 import { isSprout } from './sprouts';
 import { noticeRules, personNotice, personNoticeMost, strikingAt } from './fight-reach';
 import { crowdedBy, standToFight } from './fighter-ring';
+import { disengage } from './ranged-disengage';
 import { chainFromBlow } from './odin-skills';
 import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
@@ -641,6 +642,8 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
     }
     return;
   }
+  // With the Disengage card an archer or a mage pressed in melee runs off a way first (`ranged-disengage.ts`).
+  if (isSprout(p) && disengage(this, p, dt)) return;
   // A foe is noticed only within reach (`fight-reach.ts`).
   const notice = personNoticeMost(p);
   // Only who stands near is asked: the one already being fought, else the nearest threat.

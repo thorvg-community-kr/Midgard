@@ -1,6 +1,5 @@
 // The numbers of the tree-born. A leaf module: the person, equipment and pack rules read it, so it imports no values.
 import type { Person } from './person';
-import { experiment } from './experiments';
 
 /** The one row of a tree child's own numbers. Everything more comes from what it holds and wears. */
 export interface SproutStats {
@@ -95,11 +94,11 @@ export function sproutStats(p: Person): SproutStats | null {
   return isTreeBorn(p) ? (p.unitStats ?? sproutRules.unit) : null;
 }
 /**
- * A merged tree child's tier (`sprout-merge.ts`), kept in `Person.level`: 1 to `tierRules.most` with the `merge`
- * experiment on, else always 1. Each tier past the first quickens its blows by `speed` and widens their area as
- * `picks` choices of its weapon's area would (`blow-area.ts`): none, since a wider blow made a merged unit worth far
+ * A merged tree child's tier (`sprout-merge.ts`), or the tier it was born at (`bornTier` in `sprouts.ts`), kept in
+ * `Person.level`: 1 to `tierRules.most`, whether or not the `merge` experiment is on (that switch is the merging only).
+ * Each tier past the first quickens its blows by `speed` and widens their area as `picks` choices of its weapon's area would (`blow-area.ts`): none, since a wider blow made a merged unit worth far
  * more than the four it was made from.
  */
 export const tierRules = { most: 3, speed: 0.1, picks: 0 };
 export const sproutTier = (p: Person): number =>
-  experiment('merge') && isTreeBorn(p) ? Math.max(1, Math.min(tierRules.most, Math.trunc(p.level) || 1)) : 1;
+  isTreeBorn(p) ? Math.max(1, Math.min(tierRules.most, Math.trunc(p.level) || 1)) : 1;

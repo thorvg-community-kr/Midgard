@@ -141,7 +141,7 @@ describe('a level gained', () => {
     expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:archer', 'set:training', 'rune:healing']]);
+    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:archer', 'set:training', 'rune:swift']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);

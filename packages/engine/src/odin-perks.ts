@@ -19,7 +19,7 @@ import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './spr
 import { treeBornGame, treeGivesNotice } from './sprouts';
 import type { TownState } from './town-state';
 import { raiseGear, restoreBirthGear } from './sprout-gear';
-import { mergeRules, sproutTier } from './sprout-merge';
+import { mergeRules, riseUp, sproutTier } from './sprout-merge';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
 export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill' | 'rune';
@@ -73,6 +73,16 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
   perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
   perk('units:healing', 'Mending light', 'Mages can heal a wounded ally instead of attacking.', 1, ['type:mage']),
+  // Born tiers (`bornTier` in `sprouts.ts`): the user, 2026-12-02, "+10% chance a unit is born at size step 2 ... +5%
+  // chance a unit is born at size step 3".
+  perk('units:born-2', 'Stout births', 'Now and then a tree child is born already merged once.', 5),
+  perk('units:born-3', 'Mighty births', 'Now and then a tree child is born already merged twice.', 3),
+  // Disengage (`ranged-disengage.ts`): the user, 2026-12-02, "Ranged units: when they are attacked in melee, have them
+  // open distance, by running. Make this a skill, and make it appear on the cards".
+  // The user, 2026-12-02: "Level-up → strengthen 10% of the current units → size up." (`riseUp` in `sprout-merge.ts`)
+  perk('units:rise', 'Rise up', 'A tenth of your tree children grow a size.', endless),
+  perk('units:disengage-archer', 'Disengage', 'Archers struck up close run back a way and shoot again.', 5, ['type:archer']),
+  perk('units:disengage-mage', 'Disengage', 'Mages struck up close run back a way and cast again.', 5, ['type:mage']),
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
   perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
   // Drills of the merged tree children's skills (`kind-skills.ts`): cards while merging and the kind skills are on.
@@ -164,6 +174,9 @@ export const perkRules = {
    * a set the player passes over does not hold a card of every offer (it did: Workshops stood in nearly every offer
    * from the fourth minute on). */
   setEvery: 3,
+  /** Chance a level that a tree child is born at the second tier (`units:born-2`) and at the third (`units:born-3`). */
+  bornStout: 0.1,
+  bornMighty: 0.05,
   /** The share of offers whose third card, a row that can be chosen without end, comes rare: it counts twice. */
   rareChance: 0.15,
 };
@@ -224,7 +237,9 @@ export function canTake(town: TownState, row: PerkSpec): boolean {
   // kind upgrade cards.").
   if (trainedRows.includes(row.id)) return false;
   // The skill drills sharpen merged units' tier skills: with merging or the kind skills off there are none to sharpen.
-  if (row.id.startsWith('units:skill-') && !(experiment('merge') && experiment('kindUpgrades'))) return false;
+  if (row.id.startsWith('units:skill-') && !((experiment('merge') || hasPerk(town, 'units:born-2') || hasPerk(town, 'units:born-3') || hasPerk(town, 'units:rise')) && experiment('kindUpgrades'))) return false;
+  // Rise up needs a living tree child that can still grow.
+  if (row.id === 'units:rise' && !town.folk.some((p) => isTreeBorn(p) && p.health > 0 && sproutTier(p) < mergeRules.most)) return false;
   // Odin's own rows are runes now (`odin-runes.ts`).
   if (row.kind === 'odin' || row.kind === 'mana') return false;
   if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
@@ -387,6 +402,7 @@ export function choosePerk(town: TownState, id: string, twice = false): boolean 
   if (id === 'units:stone' || id === 'units:iron')
     for (const p of town.folk) if (isTreeBorn(p) && p.health > 0) raiseGear(p, birthMake(town));
   if (id === 'units:shields') restoreBirthGear(town);
+  if (id === 'units:rise') for (let i = twice && row.most === endless ? 2 : 1; i > 0; --i) riseUp(town, perksOf(town).length * 2 + i);
   refreshPerks(town);
   return true;
 }
