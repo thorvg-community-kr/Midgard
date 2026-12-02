@@ -1,4 +1,5 @@
-// The count that rises over Odin as resources come into the pool through him: "+1" with the resource's icon, and
+// The count that rises over the menu's Inventory button (the user, 2026-12-02: "not over Odin's head, over the
+// Inventory button"), else over Odin while the menu is hidden, as resources come into the pool through him: "+1" with the resource's icon, and
 // several of one kind that land together merged ("+3"). It shows as each flight lands (`resource-magnet.ts`); with
 // reduced motion there is no flight and the count shows at once.
 import { Align, Rect, tag } from '../../../../packages/native-ui/src';
@@ -43,16 +44,17 @@ export function acquiredCounts(town: Town, reduced: boolean): Count[] {
     .sort((a, b) => b.lands - a.lands)
     .slice(0, countRules.most);
 }
-export function acquiredCount(app: GameCommandApp, town: Town): void {
+export function acquiredCount(app: GameCommandApp, town: Town, over: Rect | null = null): void {
   const odin = odinOf(town);
   if (!odin || !town.behaviour.poolMoves.length) return;
   const c = app.context,
     counts = acquiredCounts(town, app.renderer.reducedMotion);
   if (!counts.length) return;
-  const at = app.toScreen(shownPosition(town, odin)),
+  const odinAt = app.toScreen(shownPosition(town, odin)),
     // While he is hurt his health bar stands over his hat: the count rises from above it.
     bar = odin.health < 0.995 ? (odinBar.gap + odinBar.height + odinBar.edge) * Math.sqrt(barRules.at * app.camera.zoom) + 16 : 0,
-    head = at.y - odinHeight * app.camera.zoom - 10 - bar;
+    at = over ? { x: over.x + over.w / 2, y: over.y } : odinAt,
+    head = over ? over.y - 28 : odinAt.y - odinHeight * app.camera.zoom - 10 - bar;
   counts.forEach((count, i) => {
     const age = (town.time - count.lands) / countRules.shows,
       text = `+${count.count}`,

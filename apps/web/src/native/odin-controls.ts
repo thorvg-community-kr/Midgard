@@ -822,12 +822,15 @@ function odinMenu(app: GameCommandApp, w: number): void {
         if (formation) menuButton(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
       }
       unitTypeTiles(app, layout.kinds, 1);
+      inventoryShown.set(town, layout.inventory);
     } else letGoLife(app, 'button');
   });
   // A site's needs give way to the menu: laid after it, a tag over it is left out.
   siteNeedsTags(app);
 }
 const shownForPlacement = new WeakMap<Town, { on: boolean; saved: boolean }>();
+/** Where the menu's Inventory button stood this frame, for the count of what came in (`acquired-count.ts`). */
+const inventoryShown = new WeakMap<Town, Rect>();
 /**
  * At night and in the placement Odin's buttons are shown by themselves and stay shown (the user, 2026-12-01: "And at
  * night and in the placement time always show the menu at the right"): the menu at the foot with a mouse, the drawer
@@ -859,10 +862,11 @@ export function odinHud(app: GameCommandApp, w: number, _h: number): void {
     app.arcOpen = true;
   }
   keepButtonsShown(app);
-  acquiredCount(app, town);
   stickMark(app);
   formationBar(app);
+  inventoryShown.delete(town);
   odinMenu(app, w);
+  acquiredCount(app, town, inventoryShown.get(town) ?? null);
   // What a new player must know, over the menu until done once (`first-hints.ts`).
   firstHints(app);
 }
