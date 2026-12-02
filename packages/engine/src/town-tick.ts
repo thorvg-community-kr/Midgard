@@ -11,6 +11,7 @@ import { PeopleTown } from './town-people';
 import { Person, Activity, Race, TreeWorkKind } from './person';
 import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { castOdinSkills } from './odin-skills';
+import { castAesir } from './aesir-heroes';
 import { castKindSkills, landKindSkill } from './kind-skills';
 import type { CombatTown } from './town-monsters';
 import { markToFlee, stepOutOfMark } from './danger-marks';
@@ -152,6 +153,8 @@ export function tick(this: TickTown, dt: number): void {
   }
   // Odin's automatic skills (`odin-skills.ts`), an experiment behind `odinSkills`.
   castOdinSkills(this as unknown as CombatTown);
+  // The Æsir who have joined fight beside him (`aesir-heroes.ts`).
+  castAesir(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
   castKindSkills(this as unknown as CombatTown);
   // At a dawn of the rounds the world stands: the shore does not renew by waiting there (`battle-state.ts`).

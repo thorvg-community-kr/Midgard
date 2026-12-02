@@ -8,6 +8,7 @@ import { updateGroundTelegraphs } from './ground-telegraphs';
 import { showAfflictions } from './boss-strikes';
 import { updateBossHeld } from './boss-held';
 import { updateOdinSkillFx } from './odin-skill-fx';
+import { updateAesir } from './world-aesir';
 import { updateKindSkillFx } from './kind-skill-fx';
 import { updateShotsInFlight } from './shots-in-flight';
 import { updateUnitBars } from './unit-bars';
@@ -28,6 +29,7 @@ export function updateCombatPresentation(
   updateShotsInFlight(s, town);
   updateCombatEffects(s, town);
   updateOdinSkillFx(s, town);
+  updateAesir(s, town);
   updateKindSkillFx(s, town);
   updateCombatText(s, town);
 }

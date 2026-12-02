@@ -18,6 +18,9 @@ import { particleShapes, type ShapeName } from '../../../../packages/native-rend
 import { RavenFigure } from '../../../../packages/native-renderer/src/raven-figure';
 import { wolfPicture } from '../../../../packages/native-renderer/src/odin-wolf-figures';
 import { runes } from '../../../../packages/engine/src/odin-runes';
+import type { AesirId } from '../../../../packages/engine/src/aesir';
+import { aesirParts, AesirPose, poseAesir } from '../../../../packages/native-renderer/src/aesir-figures';
+import { flyingHammer } from '../../../../packages/native-renderer/src/thor-figure';
 import { shoreFir } from '../../../../packages/native-renderer/src/shore-cutouts';
 import { fill, opaque } from '../../../../packages/native-renderer/src/vector-paint';
 import { newPose, sampleClip } from '../../../../packages/native-renderer/src/sprout-skeleton';
@@ -86,9 +89,55 @@ function fir(c: Context, halfWidth: number, height: number, flip: boolean): Pain
   tree.add(stem).add(shade).add(lit);
   return hudPaint(c, tree);
 }
+/** A god of the Æsir (`aesir-figures.ts`) standing, striking or calling his skill, facing the card's middle. */
+function god(c: Context, id: AesirId, pose: AesirPose): Paint {
+  const parts = aesirParts(id);
+  poseAesir(parts, pose, pose === AesirPose.Strike ? 0.32 : pose === AesirPose.Call ? 0.5 : 0, 0, 1);
+  parts.node.transform([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  return hudPaint(c, parts.node);
+}
+/** A card of the Æsir: the god, and beside him the sign of what he brings. */
+function aesirPicture(c: Context, scene: Scene, row: PerkSpec): void {
+  const up = row.id.startsWith('aesir-up:'), key = row.id.slice(row.id.indexOf(':') + 1), id = (up ? key.split('-')[0] : key) as AesirId,
+    gilt = [palette.gilt.lit, palette.gilt.shade] as const, bolt = [palette.gilt.lit, palette.limewash.lit] as const,
+    flame = [palette.fire.lit, palette.fire.shade] as const, stone = [palette.stone.lit, palette.stone.shade, palette.void.lit] as const;
+  fit(c, scene, god(c, id, up ? (key === 'thor-girdle' || key === 'tyr-shield' ? AesirPose.Strike : AesirPose.Call) : AesirPose.Idle), new Rect(2, 3, 70, 88));
+  const sign = (name: ShapeName, tones: readonly (readonly [number, number, number])[], box: Rect, angle = 0) => fit(c, scene, flatShape(c, name, tones, angle), box);
+  switch (up ? key : id) {
+    case 'thor': sign('bolt', bolt, new Rect(74, 6, 36, 54), 0.2); break;
+    case 'thor-storm':
+      sign('bolt', bolt, new Rect(68, 2, 22, 40), 0.15);
+      sign('bolt', bolt, new Rect(92, 14, 22, 40), 0.3);
+      sign('bolt', bolt, new Rect(76, 44, 22, 40), 0.2);
+      break;
+    case 'thor-mjolnir': fit(c, scene, hudPaint(c, flyingHammer()), new Rect(76, 18, 34, 34)); break;
+    case 'thor-girdle': sign('runeUruz', stone, new Rect(80, 40, 30, 46)); break;
+    case 'loki': sign('tongue', flame, new Rect(76, 34, 34, 50)); break;
+    case 'loki-bewilder': sign('wisp', [palette.heather.lit, palette.heather.shade], new Rect(74, 20, 38, 40)); break;
+    case 'loki-twin':
+      sign('tongue', flame, new Rect(70, 38, 24, 44));
+      sign('tongue', flame, new Rect(92, 30, 24, 50));
+      break;
+    case 'loki-logi': sign('tongue', flame, new Rect(68, 14, 46, 74)); break;
+    case 'freyja': sign('feather', [palette.leather.lit, palette.leather.shade], new Rect(74, 10, 40, 60), 0.6); break;
+    case 'freyja-valkyries':
+      sign('arrow', [palette.iron.lit, palette.iron.shade], new Rect(74, 8, 20, 60), Math.PI / 2 + 0.2);
+      sign('arrow', [palette.iron.lit, palette.iron.shade], new Rect(94, 20, 20, 60), Math.PI / 2 - 0.1);
+      break;
+    case 'freyja-necklace': sign('dot', gilt, new Rect(78, 30, 30, 30)); break;
+    case 'freyja-falcon':
+      sign('feather', [palette.leather.lit, palette.leather.shade], new Rect(70, 8, 32, 44), 0.5);
+      sign('feather', [palette.leather.lit, palette.leather.shade], new Rect(86, 40, 32, 44), 0.8);
+      break;
+    case 'tyr': case 'tyr-oath': sign('runeTiwaz', stone, new Rect(78, 30, 30, 54)); break;
+    case 'tyr-gleipnir': sign('wisp', [palette.limewash.lit, palette.rime.shade], new Rect(74, 24, 38, 40)); break;
+    case 'tyr-shield': sign('runeTiwaz', stone, new Rect(84, 40, 24, 44)); break;
+  }
+}
 function picture(c: Context, row: PerkSpec): Scene {
   const scene = new c.tvg.Scene(), id = row.id.split(':')[1];
-  if (row.kind === 'set') {
+  if (row.kind === 'aesir') aesirPicture(c, scene, row);
+  else if (row.kind === 'set') {
     const set = buildingSets.find(s => s.id === id)!;
     if (set.tool === Tool.Road) fit(c, scene, hudPaint(c, constructionIcon(Tool.Road, 120, 94)), margin);
     else if (set.structures.length === 1) fit(c, scene, hudPaint(c, structureIcon(set.structures[0], 82, 82)), margin);

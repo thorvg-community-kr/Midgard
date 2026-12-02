@@ -37,6 +37,8 @@ import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
 import { shownPosition } from './presented-motion';
 import { bossFallHolds, takeFallLevel } from './boss-fall-moment';
+import { aesirLacks, deferAesir } from '../../../../packages/engine/src/aesir';
+import type { Town } from '../../../../packages/engine/src/town';
 
 const typeLines: Record<UnitType, string> = {
   worker: 'Works faster than the others and uses tools well.',
@@ -173,6 +175,8 @@ interface CardsView {
   /** What the player held when the cards came: the tool in hand and the build window's page, -1 while it is closed
    * (the pack holds the cards back until it closes, `mayPresent`). */
   held: { tool: Tool; page: number } | null;
+  /** What the cards in hand are: a level's, the opening choice or an offer of the Æsir. */
+  kind: 'level' | 'opening' | 'aesir';
 }
 const views = new WeakMap<object, CardsView>();
 const viewOf = (app: object): CardsView => {
@@ -180,7 +184,7 @@ const viewOf = (app: object): CardsView => {
   if (!view)
     views.set(app, (view = {
       town: null, phase: 'closed', at: 0, burst: false, previousPaused: false, shown: -1, from: -1, rects: [], cards: [],
-      chosen: null, more: false, taken: [], swap: null, lit: null, held: null,
+      chosen: null, more: false, taken: [], swap: null, lit: null, held: null, kind: 'level',
     }));
   return view;
 };
@@ -343,7 +347,9 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
     top = narrow ? face.y + 6 : art.y + art.h + 8,
     taken = perkCount(app.town, row.id),
     counted = row.most > 1 && (taken > 0 || rare),
-    available = face.y + face.h - (counted ? 22 : 6) - top,
+    // A card of the Æsir: what it costs, or what the stores still lack, on its foot.
+    lacks = row.cost ? aesirLacks(app.town as unknown as Town, row.cost) : null,
+    available = face.y + face.h - (counted || row.cost ? 22 : 6) - top,
     lines = wrapText(c, row.line, textW, bodySize, Math.max(1, Math.floor((available - title.length * titleH - 3) / lineH))),
     y = top + (narrow ? Math.max(0, (available - title.length * titleH - 3 - lines.length * lineH) / 2) : 0);
   c.rect(art, tone(palette.hudPaper.shade), 4);
@@ -363,6 +369,11 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
   }
   title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
+  if (row.cost) {
+    const words = (c: { wood: number; stone: number }) => [c.wood ? `${c.wood} wood` : '', c.stone ? `${c.stone} stone` : ''].filter(Boolean).join(', ');
+    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), lacks ? `Needs ${words(lacks)} more` : `Costs ${words(row.cost)}`,
+      lacks ? t.inkDanger : t.inkAccent, 11, true, align);
+  }
   if (counted)
     // The level this card would bring (the user, 2026-11-30: "none of that 'chosen 1 of 4'; just show Lv1, Lv2, Lv3").
     c.text(new Rect(textX, face.y + face.h - 20, textW, 16), rare ? `Rare · Lv ${taken + 2}` : `Lv ${taken + 1}`, rare ? tone(palette.gilt.shade) : t.inkMuted, 11, true, align);
@@ -402,7 +413,8 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
       by = at.y + cr.h - look.bh,
       choose = new Rect(at.x, by, bw, look.bh),
       style = { fontSize: app.touchMode ? 14 : 13 };
-    button(c, id + '/take', choose, 'Choose', () => take(app, i), ButtonStyle.Primary, true, undefined, false, style);
+    const payable = !row.cost || !aesirLacks(app.town as unknown as Town, row.cost);
+    button(c, id + '/take', choose, 'Choose', () => take(app, i), ButtonStyle.Primary, payable, undefined, false, style);
     if (keysShown(app) && bw >= 80) keyChip(c, choose, -1, String(i + 1));
     if (!fixed) button(c, id + '/swap', new Rect(at.x + bw + 8, by, bw, look.bh), swapped ? 'Swapped' : 'Swap', () => swap(app, i), ButtonStyle.Default, canSwap, undefined, false, style);
   }, alpha);
@@ -540,6 +552,8 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     }
     // A boss's fall holds its levels until its moment is over, then deals them in one (`boss-fall-moment.ts`).
     if (!mayPresent(app) || bossFallHolds(app)) return;
+    // The opening choice waits for the arrival on the shore to settle.
+    if (perkOffer(town)?.kind === 'opening' && openingHeld(app)) return;
     begin(app, view, true);
   }
   const t = phaseTime(app, view),
@@ -559,6 +573,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       return;
     }
     view.cards = offer.cards;
+    view.kind = offer.kind ?? 'level';
   }
   const look = layout(app, width, height, view.cards.length),
     screen = new Rect(0, 0, width, height);
@@ -578,16 +593,27 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     const waiting = pendingPerks(town),
       tt = app.theme;
     // Several levels at once say whence they came: "From level 14 to 18".
-    const title = view.from >= 0 && odin.level - view.from > 1 ? `From level ${view.from} to ${odin.level}` : `Odin reached level ${odin.level}`;
-    c.text(new Rect(look.panel.x + 16, look.panel.y + 10, look.panel.w - 32, 26), title, tt.accent, 18, true);
+    const title = view.kind === 'opening' ? 'Odin wakes on the shore' : view.kind === 'aesir' ? 'The Æsir answer' :
+      view.from >= 0 && odin.level - view.from > 1 ? `From level ${view.from} to ${odin.level}` : `Odin reached level ${odin.level}`;
+    // An offer of the Æsir may be put by until the next day's battle is over.
+    const later = view.kind === 'aesir' && view.phase === 'in', lw = later ? 96 : 0;
+    c.text(new Rect(look.panel.x + 16, look.panel.y + 10, look.panel.w - 32 - lw, 26), title, tt.accent, 18, true);
     if (view.phase === 'in')
       c.text(
-        new Rect(look.panel.x + 16, look.panel.y + 38, look.panel.w - 32, 18),
-        offer?.fixed ? 'Choose how your settlement grows.' :
+        new Rect(look.panel.x + 16, look.panel.y + 38, look.panel.w - 32 - lw, 18),
+        view.kind === 'opening' ? 'Choose how you begin. Each level brings another choice.' :
+          view.kind === 'aesir' ? 'One god joins the defence, paid from the stores.' :
+          offer?.fixed ? 'Choose how your settlement grows.' :
           waiting > 1 ? `Choose one. ${waiting} choices wait.` : 'Choose one. You may swap one card once.',
         tt.muted,
         11,
       );
+    if (later)
+      button(c, 'perk-cards/later', new Rect(look.panel.x + look.panel.w - 16 - lw, look.panel.y + 14, lw, app.touchMode ? 44 : 32), 'Later', () => {
+        deferAesir(town);
+        app.cues.push(new Sound(Cue.Click, 0.8));
+        finish(app, view);
+      });
   }, Math.round(255 * Math.min(dim, rise)));
   if (view.phase === 'in') {
     view.cards.forEach((row, i) =>
@@ -622,6 +648,16 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     }, Math.round(255 * (m < 0.8 ? 1 : 1 - (m - 0.8) / 0.2)));
   });
   c.requestAnimationFrame();
+}
+/** The interface time each town was first shown: the opening choice waits for the arrival to settle. */
+const firstShown = new WeakMap<object, number>();
+const openingWait = 4.6;
+function openingHeld(app: GameHudApp): boolean {
+  const now = app.context.time(), first = firstShown.get(app.town) ?? now;
+  if (!firstShown.has(app.town)) firstShown.set(app.town, now);
+  if (now - first >= openingWait) return false;
+  app.context.requestAnimationFrame();
+  return true;
 }
 /** The chosen kind's tile is ringed in gilt for a moment after the choice. */
 function litTileRing(app: GameHudApp | GameCommandApp, id: UnitType, r: Rect): void {

@@ -13,6 +13,7 @@ import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { isSprout, sproutCount, sproutRoom, sproutRoomLeft, canGiveLife, sproutsByDuty } from '../../packages/engine/src/sprouts';
 import { heldGear } from '../../packages/engine/src/sprout-gear';
 import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
+import { aesirLacks, deferAesir } from '../../packages/engine/src/aesir';
 import { affordable, train, trainingCost, trainingOpen, trainingRows } from '../../packages/engine/src/training-ground';
 import { rallyBand, setShare } from '../../packages/engine/src/odin-band';
 import { GoalBranch, GoalKind, scoutPoint, unsourcedMaterial, buildingUnlock, currentGoal, everyGoal } from '../../packages/engine/src/settlement-progression';
@@ -189,7 +190,29 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
   /** A choice waiting is taken at once: Homes first, then warriors, more from each tree, archers, defences. */
   const choose = () => {
     while (pendingPerks(town)) {
-      const cards = perkOffer(town)!.cards.map((card) => card.id),
+      const offer = perkOffer(town)!;
+      // An offer of the Æsir (`aesir.ts`): the god named by `AESIR` (or `none` to pass them by), else the first the
+      // stores can pay; with none payable it is put by.
+      if (offer.kind === 'aesir') {
+        const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}, want = env.AESIR;
+        // `AESIR_FREE`: the price is paid into the stores first, so a god's worth is measured apart from the economy.
+        if (env.AESIR_FREE && want !== 'none') {
+          const card = offer.cards.find((c) => want && c.id.includes(want)) ?? offer.cards[0], stock = town.stock();
+          stock.wood += card.cost!.wood;
+          stock.stone += card.cost!.stone;
+        }
+        const payable = offer.cards.map((card, i) => [card, i] as const).filter(([card]) => !aesirLacks(town, card.cost!)),
+          named = payable.find(([card]) => want && card.id.includes(want)),
+          pick = want === 'none' ? undefined : (named ?? payable[0]);
+        if (!pick) {
+          deferAesir(town);
+          return;
+        }
+        if (!takeOffered(town, pick[1])) return;
+        mark('chose ' + pick[0].id);
+        continue;
+      }
+      const cards = offer.cards.map((card) => card.id),
         // A study may also put cards first through `globalThis.playPrefer`, as the boss study does with Odin's skills.
         pick = [...(extra.prefer ?? []), ...((globalThis as { playPrefer?: string[] }).playPrefer ?? []), 'set:yards', 'set:homes', 'set:training', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
       if (!takeOffered(town, pick)) return;

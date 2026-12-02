@@ -29,6 +29,7 @@ import { wallPhrases } from './walls';
 import { experimentPhrases } from './experiments';
 import { epiloguePhrases } from './epilogue';
 import { buildingWindowPhrases } from './building-window';
+import { aesirPhrases } from './aesir';
 
 // Later tables win, so shared UI terms follow the game HUD's wording.
 export const koreanPhrases = [
@@ -62,5 +63,6 @@ export const koreanPhrases = [
   experimentPhrases,
   epiloguePhrases,
   buildingWindowPhrases,
+  aesirPhrases,
 ];
 export const korean = new PhraseBook(...koreanPhrases);

@@ -6,7 +6,7 @@ import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { parseFontMetrics } from '../../packages/native-ui/src/fonts';
 import { Context, Key, Rect } from '../../packages/native-ui/src';
 import { Tool } from '../../packages/engine/src/game-tools';
-import { choosePerk, pendingPerks, perkOffer, perkSpec } from '../../packages/engine/src/odin-perks';
+import { choosePerk, pendingPerks, perkOffer, perkSpec, takeOffered } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { Building } from '../../packages/engine/src/town-models';
@@ -88,6 +88,12 @@ function fixture(town: Town) {
   };
 }
 
+/** A new game whose opening choice (Busy workers) is made. */
+function begun(): Town {
+  const town = newOdinTown(5);
+  takeOffered(town, 2);
+  return town;
+}
 describe('a level that brings a choice', () => {
   it('illustrates unit choices with the current game rigs and their weapons', () => {
     const ui = fixture(newOdinTown(5)), context = ui.app.context;
@@ -106,7 +112,7 @@ describe('a level that brings a choice', () => {
   });
 
   it('pauses the game and opens the cards at once, and nothing puts them off', () => {
-    const town = newOdinTown(5),
+    const town = begun(),
       ui = fixture(town);
     ui.draw();
     expect(ui.app.paused).toBe(false);
@@ -127,7 +133,7 @@ describe('a level that brings a choice', () => {
     ui.dispose();
   });
   it('waits for the Log to close, then comes', () => {
-    const town = newOdinTown(5),
+    const town = begun(),
       ui = fixture(town);
     ui.app.guide.logOpen = true;
     odinOf(town)!.level = 2;
@@ -141,7 +147,7 @@ describe('a level that brings a choice', () => {
     ui.dispose();
   });
   it('deals the next three cards when several levels came, and play goes on after the last choice', () => {
-    const town = newOdinTown(5),
+    const town = begun(),
       ui = fixture(town);
     odinOf(town)!.level = 3;
     ui.draw();
@@ -160,7 +166,7 @@ describe('a level that brings a choice', () => {
     ui.dispose();
   });
   it('puts the road in hand as soon as its card is chosen', () => {
-    const town = newOdinTown(5), ui = fixture(town);
+    const town = begun(), ui = fixture(town);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
     ui.draw();

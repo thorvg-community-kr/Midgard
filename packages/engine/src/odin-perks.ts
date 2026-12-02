@@ -5,7 +5,7 @@
 // Every choice is one `perk:<id>` in `town.told`, in the order chosen (twice taken, twice there); a swap of the
 // offer waiting is one `perk-swap:<card>` until the choice is made, and a rare card taken one `perk-twice:<id>` beside
 // its `perk:<id>`. Nothing more is saved.
-import { buildingSets, earlierSettlement, foundingSets, setMembers, setOpen } from './building-sets';
+import { buildingSets, earlierSettlement, fireGiven, foundingSets, setMembers, setOpen } from './building-sets';
 import { giveRoadShovel } from './equipment';
 import { hash01 } from './numeric';
 import { masteryRules } from './masteries';
@@ -13,6 +13,8 @@ import { runeLevel, runeRules, runes } from './odin-runes';
 import { bossBoon } from './boss-raids';
 import { experiment } from './experiments';
 import { odinSkillRows } from './odin-skill-rows';
+import { aesirDue, aesirOffer, takeAesir, type AesirCost } from './aesir';
+import type { Town } from './town';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
 import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
@@ -22,7 +24,7 @@ import { raiseGear, restoreBirthGear } from './sprout-gear';
 import { mergeRules, riseUp, sproutTier } from './sprout-merge';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
 
-export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill' | 'rune';
+export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill' | 'rune' | 'aesir';
 export interface PerkSpec {
   id: string;
   kind: PerkKind;
@@ -39,6 +41,8 @@ export interface PerkSpec {
   rare?: boolean;
   /** A mastery: offered only once this row has been chosen `masteryRules.after` times (`masteries.ts`). */
   mastery?: string;
+  /** A card of the Æsir (`aesir.ts`): what it costs from the stores. */
+  cost?: AesirCost;
 }
 const perk = (id: string, name: string, line: string, most = 1, requires?: readonly string[]): PerkSpec => ({
   id,
@@ -267,12 +271,35 @@ export const treeGives = (town: TownState): number => Math.min(sproutRules.mostP
 /** Makes of birth gear: 0 wood, 1 stone, 2 iron. */
 export const birthMake = (town: TownState): number => (hasPerk(town, 'units:iron') ? 2 : hasPerk(town, 'units:stone') ? 1 : 0);
 
-/** Choices waiting: one a level Odin has gained beyond the first, less those made. None outside a tree-born game. */
-export function pendingPerks(town: TownState): number {
+/** Levels' choices waiting: one a level Odin has gained beyond the first, less those made (the opening choice is no
+ * level's). None outside a tree-born game. */
+function levelsWaiting(town: TownState): number {
   const odin = odinOf(town);
   if (!odin || !treeBornGame(town)) return 0;
-  const waiting = Math.max(0, odin.level - 1 - perksOf(town).length);
+  const waiting = Math.max(0, odin.level - 1 - levelChoices(town));
   return waiting && perkRows().some(row => canTake(town, row)) ? waiting : 0;
+}
+/** The choices made at levels: every `perk:<id>` but the opening choice's. The offers are drawn by this count, so a game
+ * draws the same cards at a level whichever opening it chose. */
+const levelChoices = (town: TownState): number => perksOf(town).length - Number(town.told.includes(openingMark));
+/** Choices waiting: the levels', the opening's and an offer of the Æsir (`aesir.ts`). */
+export function pendingPerks(town: TownState): number {
+  const levels = levelsWaiting(town);
+  if (!odinOf(town) || !treeBornGame(town)) return 0;
+  return levels + Number(openingDue(town)) + Number(aesirDue(town));
+}
+/**
+ * The opening choice (the user, 2026-12-03: "Right at the very start of the game, after the opening presentation → a
+ * choice of cards (tutorial-like: Roads | a random unit kind | worker stats boost)."): a new game (Odin's fire given)
+ * with nothing chosen yet offers Roads, one fighting kind drawn from the world's seed and Busy workers. Taken, it is one
+ * `perk:<id>` beside `perk-opening`, and no level's choice is spent on it.
+ */
+const openingMark = 'perk-opening';
+const openingDue = (town: TownState): boolean =>
+  town.told.includes(fireGiven) && !town.told.includes(openingMark) && perksOf(town).length === 0;
+function openingCards(town: TownState): PerkSpec[] {
+  const kinds = ['archer', 'mage', 'breaker'], kind = kinds[Math.floor(hash01(town.world.seed(), 0, 0, 0x0be1) * kinds.length)];
+  return ['set:roads', 'type:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
 }
 const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
 /** The kinds with a living tree child: their rows are drawn more often. */
@@ -318,7 +345,7 @@ function draw(town: TownState, pool: PerkSpec[], roll: number): PerkSpec | null 
  */
 function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
   const seed = town.world.seed(),
-    n = perksOf(town).length,
+    n = levelChoices(town),
     cards: PerkSpec[] = [],
     left = () => pool.filter((row) => !cards.some((card) => card.id === row.id)),
     pick = (rows: PerkSpec[], slot: number) => {
@@ -339,6 +366,8 @@ function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
 }
 export interface PerkOffer {
   cards: PerkSpec[];
+  /** A level's choice, the opening choice of a new game, or an offer of the Æsir (`aesir.ts`). */
+  kind?: 'level' | 'opening' | 'aesir';
   /** The card swapped for another, or -1 while the swap is still to be used. */
   swapped: number;
   /** False: every offer is drawn now, the founding chain's too (kept for the studies that read it). */
@@ -354,7 +383,15 @@ function foundingCard(town: TownState): PerkSpec | null {
 /** The choice waiting, or null. Always three cards (the user, 2026-12-02: "And the level-up choices always 3."): while
  * the founding chain runs its card comes first and two drawn cards stand beside it, so it is never forced. */
 export function perkOffer(town: TownState): PerkOffer | null {
-  if (!pendingPerks(town)) return null;
+  if (!odinOf(town) || !treeBornGame(town)) return null;
+  if (openingDue(town)) return { cards: openingCards(town), swapped: -1, fixed: true, canSwap: false, kind: 'opening' };
+  if (!levelsWaiting(town)) {
+    const aesir = aesirOffer(town);
+    return aesir ? {
+      cards: aesir.map((c) => ({ id: c.id, kind: 'aesir', name: c.name, line: c.line, most: 1, cost: c.cost })),
+      swapped: -1, fixed: true, canSwap: false, kind: 'aesir',
+    } : null;
+  }
   const lesson = foundingCard(town),
     // While the chain runs its later sets wait for their turn.
     pool = takeable(town).filter(row => !lesson || !(row.kind === 'set' && foundingSets.some(set => 'set:' + set.id === row.id))),
@@ -365,21 +402,21 @@ export function perkOffer(town: TownState): PerkOffer | null {
   for (const row of takeable(town)) if (cards.length < 3 && row.most === endless && !cards.some(card => card.id === row.id)) cards.push(row);
   if (swapped >= 0 && swapped < cards.length) {
     const others = pool.filter((row) => !cards.some((card) => card.id === row.id)),
-      other = draw(town, others, hash01(town.world.seed(), perksOf(town).length, 7, 0x5a3b));
+      other = draw(town, others, hash01(town.world.seed(), levelChoices(town), 7, 0x5a3b));
     if (other) cards[swapped] = other;
   }
   // The third card is now and then rare, if it is a row that can be chosen without end: it counts twice.
   const third = cards[2];
-  if (third?.most === endless && hash01(town.world.seed(), perksOf(town).length, 3, 0x7a11) < perkRules.rareChance)
+  if (third?.most === endless && hash01(town.world.seed(), levelChoices(town), 3, 0x7a11) < perkRules.rareChance)
     cards[2] = { ...third, rare: true };
   // A boss felled (`boss-raids.ts`): every card that can be chosen again is rare, the third one such a row. A
   // mastery can be chosen once only, so it is never one of them.
   if (town.told.includes(bossBoon)) {
     const again = pool.filter((row) => row.most === endless && !cards.some((card) => card.id === row.id));
-    if (cards[2] && cards[2].most !== endless && again.length) cards[2] = again[Math.floor(hash01(town.world.seed(), perksOf(town).length, 0xb0) * again.length)];
+    if (cards[2] && cards[2].most !== endless && again.length) cards[2] = again[Math.floor(hash01(town.world.seed(), levelChoices(town), 0xb0) * again.length)];
     for (let i = 0; i < cards.length; ++i) if (cards[i].most === endless) cards[i] = { ...cards[i], rare: true };
   }
-  return { cards, swapped, fixed: false, canSwap: swapped < 0 && pool.filter(row => !cards.some(card => card.id === row.id)).length > 0 };
+  return { cards, swapped, fixed: false, kind: 'level', canSwap: swapped < 0 && pool.filter(row => !cards.some(card => card.id === row.id)).length > 0 };
 }
 /** Swaps one card of the offer for another, once an offer. */
 export function swapPerk(town: TownState, card: number): boolean {
@@ -414,7 +451,9 @@ export function choosePerk(town: TownState, id: string, twice = false): boolean 
 /** Takes card `card` of the offer waiting. */
 export function takeOffered(town: TownState, card: number): boolean {
   const offer = perkOffer(town), row = offer?.cards[card];
+  if (offer?.kind === 'aesir') return !!row && takeAesir(town as Town, row.id);
   if (!row || !choosePerk(town, row.id, row.rare)) return false;
+  if (offer?.kind === 'opening') town.told.push(openingMark);
   // A boss's boon is spent by the drawn offer it made rare.
   const boon = offer!.fixed ? -1 : town.told.indexOf(bossBoon);
   if (boon >= 0) town.told.splice(boon, 1);

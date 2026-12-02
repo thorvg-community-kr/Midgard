@@ -14,6 +14,7 @@
 // while the rest crumble in the ending. What a day's horde is made of is derived from the day reached (`round:<n>` of `town.told`) and
 // each raider's id and rank, a boss's from its number: nothing new is saved. Chill and burn on the struck are kept in
 // memory only, as the weather is.
+import { noteBossDay } from './aesir';
 import { CombatCue, MonsterRank } from './combat-events';
 import { experiment } from './experiments';
 import { bossNumber, isBoss } from './boss-raids';
@@ -253,6 +254,8 @@ export function bossesOfDay(day: number): DayBoss[] {
 export const isSurtr = (beast: Monster): boolean => stepsOn() && isBoss(beast) && bossNumber(beast) >= lastBoss;
 /** A boss has fallen: Surtr's fall wins the run (`Saga.Won`), kept as one entry of `town.told`. */
 export function bossFelled(town: TownState, beast: Monster): void {
+  // Its day is told: the Æsir answer the step's boss (`aesir.ts`).
+  noteBossDay(town);
   if (!isSurtr(beast) || town.told.includes(sagaWon)) return;
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0) return;

@@ -121,6 +121,7 @@ describe('a level gained', () => {
   });
   it('gives one level for each first completion and deals the fifth offer by seed', () => {
     let town = newOdinTown(5);
+    takeOffered(town, 2);
     const at = town.map().camp();
     const build = (kind: Structure, dx: number) => {
       const b = new Building(town.nextId++, kind, point(at.x + dx, at.y), 0, 0);

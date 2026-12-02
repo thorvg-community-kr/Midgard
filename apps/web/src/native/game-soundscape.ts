@@ -8,7 +8,7 @@ import { Thunderstorm } from '../../../../packages/engine/src/thunderstorm';
 import { Town } from '../../../../packages/engine/src/town';
 import { AnimalKind, type Monster } from '../../../../packages/engine/src/person';
 import { sproutSounds } from './sprout-sound';
-import { thorThunder } from './god-sounds';
+import { aesirSounds, thorThunder } from './god-sounds';
 import { thunderFactor } from '../../../../packages/engine/src/thor-visit';
 import {
   Cue,
@@ -126,6 +126,7 @@ export function soundscape(this: GameSoundApp, seconds: number): void {
       this.cues.push(thunder);
     }
     this.cues.push(...thorThunder(this.town, (at) => this.renderer.visible(at), (cue, at) => this.spatial(cue, at)));
+    this.cues.push(...aesirSounds(this.town, (at) => this.renderer.visible(at), (cue, at) => this.spatial(cue, at)));
   }
   this.soundscaping = true;
 }

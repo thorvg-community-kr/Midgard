@@ -1,3 +1,4 @@
+import { auraBlow } from './aesir-aura';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
 import { ahead, guards, shunsFights, wayTo } from './night-roles';
@@ -328,7 +329,7 @@ export function rewardExperience(this: TownState, p: Person, points: number, inc
 /** The weapon and its wielder's attributes set the blow before songs, rally, Valor and crits. */
 export function blowStrength(this: CombatTown, p: Person): number {
   return f(
-    blowOf(p) * (boon(this, Boon.Valor) ? boonRules.valorAttack : 1),
+    blowOf(p) * (boon(this, Boon.Valor) ? boonRules.valorAttack : 1) * auraBlow(this, p),
   );
 }
 /** What a blow of `damage` leaves after the hide of a monster beyond a gate. */
