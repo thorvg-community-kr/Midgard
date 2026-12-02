@@ -13,6 +13,7 @@ import { hash01 } from '../../engine/src/numeric';
 import { odinOf } from '../../engine/src/odin-identity';
 import type { Town } from '../../engine/src/town';
 import { groundRadii } from './combat-paint';
+import { monsterHeight } from './monster-rank-look';
 import { Footing, footingAt, groundThump } from './footfall-dust';
 import { burstAt, streamAt } from './particles/particle-emitters';
 import { namedTone } from './particles/particle-tones';
@@ -153,6 +154,49 @@ export function showFall(s: WorldRendererState, town: Town, event: CombatEvent, 
   const at = event.at + strikeRules.fallLands;
   breakGround(s, town, event.position, strikeRules.fallRadius, at, seed, family, { cracks: 5, chunks: 4, flash: false });
   if (family === Family.Fire) fireOver(s, town, event.position, strikeRules.fallRadius, at, seed, 3);
+  bossBreak(s, town, event, family, seed);
+}
+/** What a felled boss's body breaks into, by its family: its pieces, the cloud it sinks into and what tumbles out. */
+const breakTones: Record<Family, { piece: string; pieceShade: string; cloud: [string, string]; crack: [string, string] }> = {
+  [Family.Thought]: { piece: 'rime', pieceShade: 'void', cloud: ['rime', 'rime.shade'], crack: ['void', 'rime'] },
+  [Family.Frost]: { piece: 'rime', pieceShade: 'water.shade', cloud: ['snow', 'rime.shade'], crack: ['water.shade', 'snow'] },
+  [Family.Fire]: { piece: 'ash', pieceShade: 'ash.shade', cloud: ['ash', 'ash.shade'], crack: ['ash.shade', 'lava'] },
+};
+/**
+ * A boss's own end, larger and slower than any kill (the user, 2026-12-03: "a boss's death must have a proper
+ * presentation"): cracks run across its brow, then its body breaks into large faceted pieces that are thrown up and fall
+ * slowly to lie a moment, as it sinks into a heavy cloud; the frost's dead spill bones, the fire collapses into embers
+ * and ash. Flat two tones, all particles; the world's clock is slowed under it by the app (`boss-fall-moment.ts`).
+ */
+export function bossBreak(s: WorldRendererState, town: Town, event: CombatEvent, family: Family, seed: number): void {
+  const beast = town.creature?.(event.creature),
+    tall = Math.max(30, beast ? monsterHeight(town, beast) : 56),
+    t = breakTones[family],
+    foot = event.position,
+    at = event.at;
+  for (let i = 0; i < 3; i++)
+    burstAt(s, town, 'boss-crack', {
+      foot, seed: seed + 500 + i, at: at + 0.02 + i * 0.05, lift: tall * (0.72 + 0.08 * i), dx: (i - 1) * tall * 0.12,
+      angle: -Math.PI / 2 + (i - 1) * 0.9 + (hash01(seed, i, 0xb0c) - 0.5) * 0.4, tones: tones(t.crack[0]), toneB: namedTone(t.crack[1]),
+      change: { size: tall * 0.28 },
+    });
+  burstAt(s, town, 'boss-piece', {
+    foot, seed: seed + 520, at: at + 0.12, lift: tall * 0.5, tones: tones(t.piece, t.piece, t.pieceShade), toneB: namedTone(t.pieceShade),
+    change: { scatter: [tall * 0.28, tall * 0.3] },
+  });
+  burstAt(s, town, 'boss-cloud', {
+    foot, seed: seed + 530, at: at + 0.2, lift: tall * 0.15, tones: tones(...t.cloud), change: { scatter: [tall * 0.3, 4] },
+  });
+  if (family === Family.Frost)
+    burstAt(s, town, 'boss-bone', { foot, seed: seed + 540, at: at + 0.16, lift: tall * 0.45, change: { scatter: [tall * 0.2, tall * 0.2] } });
+  if (family === Family.Fire)
+    burstAt(s, town, 'boss-ember', { foot, seed: seed + 550, at: at + 0.1, lift: tall * 0.4, change: { scatter: [tall * 0.3, tall * 0.25] } });
+  // A low wave of its stuff running out over the ground from where it fell.
+  const dust = groundDust(s, town, foot) ?? ['bone.shade@190', 'bone@215'];
+  burstAt(s, town, 'slam-wave', {
+    foot, seed: seed + 560, at: at + strikeRules.fallLands + 0.04, scale: 1.8, tones: [namedTone(dust[0])], toneB: namedTone(dust[1]),
+    change: { ring: 70 },
+  });
 }
 
 /** Tongues of fire standing up across the struck ground and embers going up off them. */

@@ -78,6 +78,9 @@ export const defencePhrases: Phrases = {
   'Skeleton king': '해골 왕',
   'Fire giant captain': '불 거인 대장',
   Surtr: '수르트',
+  // A boss's fall: its name over this word (`boss-fall-moment.ts`), and the levels it brought on the cards' panel.
+  Felled: '쓰러뜨렸다',
+  'From level {0} to {1}': '레벨 {0}에서 {1}로',
   'The frost giant lord comes.': '얼음 거인 군주가 다가옵니다.',
   'The skeleton king comes.': '해골 왕이 다가옵니다.',
   'The fire giant captain comes.': '불 거인 대장이 다가옵니다.',

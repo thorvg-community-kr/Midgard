@@ -140,6 +140,8 @@ interface EffectState {
   serial: number;
   /** A fight between crowds: Odin's id where his people are tree children, else -1. Told once a frame. */
   crowdOdin: number;
+  /** When Odin's last gold leaves rose: several levels at once (a boss's fall) raise them once. */
+  leavesAt: number;
 }
 /** What Odin's own blows weigh above anything of the crowd, so his effects are the last to give way. */
 const odinBonus = 6;
@@ -152,6 +154,8 @@ export const maxSorted = 40;
 const sortTick = 1 / 30;
 const onTick = (t: number) => Math.ceil(t / sortTick - 1e-6) * sortTick;
 const leanPieces = 6;
+/** Seconds within which Odin's further levels raise no more leaves: a burst of levels reads as one. */
+const levelLeavesGap = 2.5;
 const states = new WeakMap<WorldRendererState, EffectState>();
 
 /** The rank a monster had when last seen, so its death can still be told after it is gone. */
@@ -173,6 +177,7 @@ function stateOf(s: WorldRendererState, town: Town): EffectState {
       ranks: new Map(),
       serial: 0,
       crowdOdin: -1,
+      leavesAt: -Infinity,
     };
     states.set(s, state);
   }
@@ -508,7 +513,8 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
   switch (event.cue) {
     case CombatCue.LevelUp:
       // Odin's level: gold leaves rise about him.
-      if (event.person !== state.crowdOdin) break;
+      if (event.person !== state.crowdOdin || Math.abs(event.at - state.leavesAt) < levelLeavesGap) break;
+      state.leavesAt = event.at;
       add(s, state, EffectKind.LevelUp, event.at, event.position, 14, [
         ...inTier(Tier.Overhead, chevrons(lit('bronze'), 2)),
         { recipe: 'level-leaf', seed, x: 0, y: 6 },
@@ -655,7 +661,7 @@ export function updateCombatEffects(s: WorldRendererState, town: Town): void {
 export const traumaRules = {
   [CombatCue.SiegeHorde]: 0.6,
   [CombatCue.DenDestroyed]: 0.8,
-  guardianFalls: 0.8,
+  guardianFalls: 1,
   /** A kick when Odin's own blow fells two or more at once, or fells with a crit: small, gone in a quarter second. */
   odinKill: 0.42,
   /** A boss's own slam (a slam event with its creature). */

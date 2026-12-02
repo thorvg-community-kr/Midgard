@@ -266,7 +266,15 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
     if (odin >= 0 && event.person !== odin) continue;
     const key = event.person >= 0 ? `p${event.person}` : `x${event.position.x},${event.position.y}`;
     switch (event.cue) {
-      case CombatCue.LevelUp:
+      case CombatCue.LevelUp: {
+        // Several levels at once (a boss's fall) count up on one word instead of stacking.
+        const shown = state.floaters.find((f) => f.key === key && f.kind === TextKind.Level && now - f.at < textStyles[f.kind].life);
+        if (shown) {
+          shown.value = event.amount;
+          shown.text = labelOf(shown.kind, shown.value, (shown.words = `Level ${event.amount}`));
+          restyle(s, shown);
+          break;
+        }
         spawn(
           s,
           state,
@@ -279,6 +287,7 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
           38,
         );
         break;
+      }
       case CombatCue.Crit:
       case CombatCue.Block: {
         // The blow itself normally carries the flag; this only covers a cue without one.

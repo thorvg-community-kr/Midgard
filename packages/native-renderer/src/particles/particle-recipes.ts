@@ -364,6 +364,41 @@ export const recipes = {
     end: 1.15, tones: ['rime', 'rime.shade'], delay: 0.033, held: 3, layer: 0, tier: Standing,
     priority: Priority.Moment, cap: 120, fade: 'alpha',
   },
+  // ---- A boss felled (`bossBreak` in `boss-strikes.ts`): its body breaks big and slow by its family; the caller gives the tones ----
+  /** Large faceted pieces of its body thrown up off it, falling slowly, hopping once and lying a moment in their shade. */
+  'boss-piece': {
+    shape: 'facet', count: 9, lean: 5, life: [1.6, 2.1], motion: 'ballistic', speed: [45, 90], spread: 2.3,
+    direction: -Math.PI / 2, scatter: [9, 10], gravity: 150, drag: 0.5, ground: 'bounce', settle: 'mark', spin: [-2.2, 2.2],
+    angle: [0, 3.1], align: 'spin', size: [3, 5], least: 4, sizeCurve: 'steady', tones: ['rime'], toneB: 'void',
+    stagger: 0.035, layer: 1, held: 2, tier: Standing, priority: Priority.Moment, cap: 60, pales: true, fade: 'shrink',
+  },
+  /** A crack running across its brow before it breaks: a dark wedge with a pale lip on the body. */
+  'boss-crack': {
+    shape: 'crack', count: 1, lean: 1, life: 0.55, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 16,
+    sizeCurve: 'emerge', tones: ['void'], toneB: 'rime', still: true, held: 2, layer: 2, tier: Standing,
+    priority: Priority.Moment, cap: 12, fade: 'shrink',
+  },
+  /** The frost's dead: bones tumbling out of the broken body, lying a moment where they land. */
+  'boss-bone': {
+    shape: 'iconBone', count: 4, lean: 2, life: [1.5, 1.9], motion: 'ballistic', speed: [40, 75], spread: 2,
+    direction: -Math.PI / 2, scatter: [6, 8], gravity: 160, drag: 0.5, ground: 'bounce', settle: 'mark', spin: [-4, 4],
+    angle: [0, 3.1], align: 'spin', size: 0.4, least: 8, sizeCurve: 'steady', tones: ['bone'], toneB: 'bone.shade',
+    stagger: 0.05, layer: 1, held: 2, tier: Standing, priority: Priority.Moment, cap: 20, pales: true, fade: 'shrink',
+  },
+  /** The body sinking into a heavy cloud of its own stuff, rising slowly and thinning (rime, snow or ash). */
+  'boss-cloud': {
+    shape: 'puff', count: 5, lean: 3, life: [1.1, 1.5], motion: 'ease', travel: 'out', speed: [8, 16], spread: 1.6,
+    direction: -Math.PI / 2, scatter: [12, 4], align: 'upright', size: [7, 10], uneven: true, sizeCurve: 'swell',
+    start: 0.5, end: 1.35, tones: ['rime', 'rime.shade'], stagger: 0.06, held: 3, layer: 0, tier: Standing,
+    priority: Priority.Moment, cap: 30, fade: 'alpha',
+  },
+  /** A fire boss collapsing: embers going up off it, cooling from flame to ash. */
+  'boss-ember': {
+    shape: 'dot', count: 14, lean: 6, life: [1, 1.6], motion: 'ease', travel: 'out', speed: [20, 42], spread: 1.1,
+    direction: -Math.PI / 2, scatter: [12, 6], flow: [8, 0.08, 1.5], align: 'upright', size: [0.8, 1.2], least: 1.8,
+    sizeCurve: 'blink', tones: ['glass', 'fire', 'ash'], steps: [0, 0.35, 0.8], stagger: 0.03, layer: 2, held: 3,
+    tier: Standing, priority: Priority.Moment, cap: 60, fade: 'none',
+  },
   /**
    * The remains of a fallen enemy (`thought-remains.ts`): its pieces fall from where its body broke to where they lie,
    * lie flat on the ground with a low patch of ash, and a while later lift and are pulled into Odin one after another,

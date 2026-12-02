@@ -2,6 +2,7 @@ import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { endingHud } from './epilogue';
 import { heldSideways, turnUprightCard } from './turn-upright';
 import { perkCards } from './odin-perk-hud';
+import { bossFallHud } from './boss-fall-moment';
 import { closeBuildMenu as closeMenu } from './build-window';
 import { drawerTop } from './odin-drawer';
 import { drawWindows, layoutWindows, openWindows } from './game-windows';
@@ -143,6 +144,8 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   this.calendarDetails(width);
   runTally(this, width);
   combatOverlays(this, width, height);
+  // A boss's fall: its name, and a press to cut the moment short (`boss-fall-moment.ts`).
+  bossFallHud(this as never, width, height);
   // Odin's menu at the foot, under the windows.
   if (!c.inModal() && !over) odinHud(this as never, width, height);
   // The windows, in one layer over the world and Odin's buttons (`game-windows.ts`).

@@ -36,6 +36,7 @@ import { keyChip, lastArc, pillTile } from './odin-arc';
 import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
 import { shownPosition } from './presented-motion';
+import { bossFallHolds, takeFallLevel } from './boss-fall-moment';
 
 const typeLines: Record<UnitType, string> = {
   worker: 'Works faster than the others and uses tools well.',
@@ -135,6 +136,8 @@ export const levelMomentRules = {
   /** When the chip's level ticks up, and how long it stands large. */
   tick: 0.12,
   pop: 0.4,
+  /** Several levels gained at once tick up one after another, this far apart. */
+  step: 0.09,
   /** When the first card is dealt, the gap to the next and how long one takes to slide in and turn up. */
   deal: 0.22,
   dealGap: 0.07,
@@ -186,7 +189,10 @@ export const perkCardsOpen = (app: object): boolean => (views.get(app)?.phase ??
 export function chipLevel(app: object, level: number): number {
   const view = views.get(app);
   if (!view || view.phase === 'closed' || !view.burst || view.from < 0) return level;
-  return view.phase === 'in' && (app as GameHudApp).context.time() - view.at < levelMomentRules.tick ? view.from : level;
+  if (view.phase !== 'in') return level;
+  // Several levels at once (a boss's fall) tick up one by one, a step each `step`.
+  const t = (app as GameHudApp).context.time() - view.at - levelMomentRules.tick;
+  return t < 0 ? view.from : Math.min(level, view.from + 1 + Math.floor(t / levelMomentRules.step));
 }
 /** Nothing else stands in the way: no window, the Log, a building's panel or the pack open, and Odin played. */
 function mayPresent(app: GameHudApp): boolean {
@@ -214,7 +220,9 @@ function begin(app: GameHudApp, view: CardsView, burst: boolean): void {
   view.swap = null;
   if (burst) {
     view.previousPaused = app.paused;
-    view.from = view.shown >= 0 ? view.shown : (odin?.level ?? 1);
+    // After a boss's fall, the level before it: the chip ticks up through every level it brought.
+    const fell = takeFallLevel(app);
+    view.from = fell >= 0 ? fell : view.shown >= 0 ? view.shown : (odin?.level ?? 1);
     view.taken = [];
     view.held = { tool: app.tool, page: app.globalCard };
     app.cues.push(new Sound(Cue.Notice, 0.7));
@@ -530,7 +538,8 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       view.shown = odin.level;
       return;
     }
-    if (!mayPresent(app)) return;
+    // A boss's fall holds its levels until its moment is over, then deals them in one (`boss-fall-moment.ts`).
+    if (!mayPresent(app) || bossFallHolds(app)) return;
     begin(app, view, true);
   }
   const t = phaseTime(app, view),
@@ -568,7 +577,9 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     board(c, look.panel, { header: 64 });
     const waiting = pendingPerks(town),
       tt = app.theme;
-    c.text(new Rect(look.panel.x + 16, look.panel.y + 10, look.panel.w - 32, 26), `Odin reached level ${odin.level}`, tt.accent, 18, true);
+    // Several levels at once say whence they came: "From level 14 to 18".
+    const title = view.from >= 0 && odin.level - view.from > 1 ? `From level ${view.from} to ${odin.level}` : `Odin reached level ${odin.level}`;
+    c.text(new Rect(look.panel.x + 16, look.panel.y + 10, look.panel.w - 32, 26), title, tt.accent, 18, true);
     if (view.phase === 'in')
       c.text(
         new Rect(look.panel.x + 16, look.panel.y + 38, look.panel.w - 32, 18),

@@ -23,6 +23,7 @@ import type { BuildingFiles } from './building-files';
 import { noticeDue, showNotice } from './notice-toast';
 import { odinFrame } from './odin-controls';
 import { endingFrame, endingPace, playEpilogue } from './epilogue';
+import { bossFallFrame, bossFallPace } from './boss-fall-moment';
 import { endingDue, wonTime } from '../../../../packages/engine/src/campaign-steps';
 import { TownState } from '../../../../packages/engine/src/town-state';
 import { guideFrame } from './game-guide';
@@ -142,7 +143,9 @@ export function render(
   this.last = seconds;
   // The ending slows the world's clock for a moment as the last boss falls.
   if (elapsed > 0 && this.gameSpeed() > 0) this.unitSeconds += elapsed;
-  if (simulate) advanceSettlement(this, this.ending ? elapsed * endingPace(this as never) : elapsed);
+  // A boss's fall stops the world for a beat and slows it a moment (`boss-fall-moment.ts`).
+  if (simulate) advanceSettlement(this, (this.ending ? elapsed * endingPace(this as never) : elapsed) * bossFallPace(this));
+  if (simulate) bossFallFrame(this, seconds);
   // The campaign won (`campaign-steps.ts`): once Surtr's body has broken, the ending plays, the time held stopping
   // where he fell.
   if (!this.ending && endingDue(this.town)) {
