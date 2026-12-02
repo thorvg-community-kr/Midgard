@@ -587,11 +587,14 @@ export function attackDamage(person: Person, item: ItemSpec | null = combatItem(
  * first enemies that come, about one blow."
  */
 export const odinStrike = 3;
+/** Odin's spear reaches a fifth farther than a spear in other hands (the user, 2026-12-02: "add a little more to Odin's
+ * range, 1.2 times (by default)"). */
+export const odinReachScale = 1.2;
 export function attackReach(person: Person): number {
   const item = combatItem(person), sprout = sproutStats(person);
   if (!item) return bareReach;
   const reach = sprout && item.visual === 'spear' ? swordReach * sproutCombatRules.spearReach : item.reach;
-  return isOdin(person) ? reach + (person.boost?.spear ?? 0) : reach;
+  return isOdin(person) ? reach * odinReachScale + (person.boost?.spear ?? 0) : reach;
 }
 export const armorProtection = (person: Person): number =>
   Math.min(
