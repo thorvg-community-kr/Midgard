@@ -6,7 +6,12 @@ The source is Codex's static assembly (`artifacts/art-refactor/vectors/odin-wolv
 `rest-fit.svg`): every part already registered to the four-legged mannequin of `quadruped-rig.ts` in its rest pose
 (world units, +x forward, +y down), with the small offsets of that fit. Each part goes on its bone as the notes ask:
 the body cut across the back into `hips` and `chest` with an overlap, ruff and collar on `neck`, head and ears on
-`head`, the lower jaw on `jaw`, the plume on `tail`, and each whole leg on its chain's upper bone.
+`head` (the lower jaw too, closed), the plume on `tail`, and each whole leg on its chain's upper bone.
+
+Simplified for the game (the user, 2026-12-02: "far too much detail... no mouth on the wolf"): the lower jaw is
+drawn on the head, closed, its mouth filled with the coat (a bite reads by the lunge); the claws of the near feet are left out, the
+near ear is one shaded tone; every outline is blurred along its length so fur tufts round away (`smoothing`, rig units) and
+written again with few points (`outline_smoothing.py`).
 
 Two changes from the sheet, after Codex's own critique (they blend at 16 px on snow, Geri sinks in firelight): the
 woad collar is larger and a step darker (its light plane takes woad's shade, its shade plane the void's), and under
@@ -20,6 +25,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from outline_smoothing import oriented, smooth, thin
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
@@ -54,26 +61,6 @@ def outline(d):
                     points.append(tuple((1 - t) ** 3 * p0[j] + 3 * (1 - t) ** 2 * t * p1[j] + 3 * (1 - t) * t * t * p2[j] + t ** 3 * p3[j] for j in (0, 1)))
                 at = p3
     return points
-
-
-def thin(points, tolerance):
-    """Ramer-Douglas-Peucker on a closed outline."""
-    def run(a, b):
-        if b <= a + 1:
-            return []
-        (ax, ay), (bx, by) = points[a], points[b]
-        span = math.hypot(bx - ax, by - ay) or 1e-9
-        far, worst = a, 0
-        for i in range(a + 1, b):
-            gap = abs((bx - ax) * (ay - points[i][1]) - (ax - points[i][0]) * (by - ay)) / span
-            if gap > worst:
-                far, worst = i, gap
-        return run(a, far) + [far] + run(far, b) if worst > tolerance else []
-    if len(points) < 4:
-        return points
-    half = max(range(len(points)), key=lambda i: math.dist(points[0], points[i]))
-    keep = [0] + run(0, half) + [half] + run(half, len(points) - 1) + [len(points) - 1]
-    return [points[i] for i in keep]
 
 
 def clip_plane(points, side):
@@ -129,18 +116,23 @@ groups = {g.get("id"): g for g in sheet.iter(ns + "g") if g.get("id")}
 
 # Bone of each part, in the fit's drawing order; the body's two halves meet across the back at `cut`.
 bones = {"ear-far": "head", "leg-hind-far": "leg.hl.1", "leg-fore-far": "leg.fl.1", "tail": "tail", "body": None,
-         "leg-hind-near": "leg.hr.1", "leg-fore-near": "leg.fr.1", "ruff": "neck", "jaw": "jaw", "head": "head",
+         "leg-hind-near": "leg.hr.1", "leg-fore-near": "leg.fr.1", "ruff": "neck", "head": "head",
          "collar": "neck", "ear-near": "head"}
-cut, overlap, tolerance = -2.5, 0.45, 0.02
+cut, overlap, tolerance = -2.5, 0.45, 0.035
+# How much each part's outline is rounded, and which of its paths stay (by index in the sheet; all if not named): the
+# near legs lose their claws, the near ear its pale rim, the collar the thin shadow under its clasp.
+smoothing = {"ear-far": 0.12, "leg-hind-far": 0.18, "leg-fore-far": 0.18, "tail": 0.4, "body": 0.35, "leg-hind-near": 0.18,
+             "leg-fore-near": 0.18, "ruff": 0.4, "jaw": 0.12, "head": 0.12, "collar": 0.08, "ear-near": 0.12}
+kept = {"leg-hind-near": {0}, "leg-fore-near": {0}, "ear-near": {0}, "collar": {0, 1, 2}}
 
 
-def fills_of(group, edit=lambda p: p, keep=None, ink_map=lambda ink: ink):
+def fills_of(group, part, edit=lambda p: p, keep=None, ink_map=lambda ink: ink, fills=None):
     m = transform(group.get("transform"))
-    fills = []
-    for path in group.iter(ns + "path"):
-        if path.get("fill", "").lower() == paper:
+    fills = [] if fills is None else fills
+    for index, path in enumerate(group.iter(ns + "path")):
+        if path.get("fill", "").lower() == paper or (part in kept and index not in kept[part]):
             continue
-        loop = [edit(apply(m, p)) for p in outline(path.get("d"))]
+        loop = oriented(smooth([edit(apply(m, p)) for p in outline(path.get("d"))], smoothing[part]))
         if keep:
             loop = clip_plane(loop, keep)
         loop = thin(loop, tolerance)
@@ -148,8 +140,9 @@ def fills_of(group, edit=lambda p: p, keep=None, ink_map=lambda ink: ink):
             continue
         ink = ink_map(ink_of(path.get("fill")))
         loop = [[round(x, 3), round(y, 3)] for x, y in loop]
-        if fills and fills[-1]["ink"] == ink:
-            fills[-1]["loops"].append(loop)
+        same = next((f for f in fills if f["ink"] == ink), None) if part == "head" else (fills[-1] if fills and fills[-1]["ink"] == ink else None)
+        if same:
+            same["loops"].append(loop)
         else:
             fills.append({"ink": ink, "loops": [loop]})
     return fills
@@ -164,18 +157,25 @@ def wolf(name):
             box = [apply(transform(group.get("transform")), p) for path in group.iter(ns + "path") for p in outline(path.get("d"))]
             mx = sum(x for x, _ in box) / len(box)
             for half, bone_, keep in (("hips", "hips", lambda p: cut + overlap - p[0]), ("chest", "chest", lambda p: p[0] - (cut - overlap))):
-                edge = fills_of(group, lambda p: (mx + (p[0] - mx) * 1.04, p[1] + 0.55), keep, lambda ink: ink.split(".")[0] + ".edge")
+                edge = fills_of(group, part, lambda p: (mx + (p[0] - mx) * 1.04, p[1] + 0.55), keep, lambda ink: ink.split(".")[0] + ".edge")
                 pieces.append([bone_, [{"ink": edge[0]["ink"], "loops": [l for f in edge for l in f["loops"]]}]])
             for half, bone_, keep in (("hips", "hips", lambda p: cut + overlap - p[0]), ("chest", "chest", lambda p: p[0] - (cut - overlap))):
-                pieces.append([bone_, fills_of(group, keep=keep)])
+                pieces.append([bone_, fills_of(group, part, keep=keep)])
         elif part == "collar":
             box = [apply(transform(group.get("transform")), p) for path in group.iter(ns + "path") for p in outline(path.get("d"))]
             cx = (min(x for x, _ in box) + max(x for x, _ in box)) / 2
             cy = (min(y for _, y in box) + max(y for _, y in box)) / 2
-            pieces.append([bone, fills_of(group, lambda p: (cx + (p[0] - cx) * collar_size, cy + (p[1] - cy) * collar_size),
+            pieces.append([bone, fills_of(group, part, lambda p: (cx + (p[0] - cx) * collar_size, cy + (p[1] - cy) * collar_size),
                                           ink_map=lambda ink: darker.get(ink, ink))])
+        elif part == "head":
+            coat = ink_of(next(p for p in group.iter(ns + "path")).get("fill"))
+            # The closed jaw is part of the head: its coat merges into the head's, and no mouth is drawn.
+            pieces.append([bone, fills_of(group, part, fills=fills_of(groups[f"{name}-jaw"], "jaw", ink_map=lambda ink: coat))])
+        elif part == "ear-near":
+            # One tone, the coat's shade, in place of the pale rim round a shaded inner ear.
+            pieces.append([bone, fills_of(group, part, ink_map=lambda ink: ink.replace(".lit", ".shade"))])
         else:
-            pieces.append([bone, fills_of(group)])
+            pieces.append([bone, fills_of(group, part)])
     # The edge pieces belong under the body: move them just before the first body half.
     edges = [p for p in pieces if p[1] and p[1][0]["ink"].endswith(".edge")]
     rest = [p for p in pieces if p not in edges]
