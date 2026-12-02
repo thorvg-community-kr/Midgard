@@ -355,6 +355,7 @@ export class WorldRenderer extends WorldRendererState {
     seconds: number,
     preview: Preview,
     selected: readonly number[] = [],
+    unitSeconds = seconds,
   ): void {
     const count = town.world.purifiedLand.length;
     // A place purified while the player watches: gold fountains up over Odin.
@@ -545,9 +546,9 @@ export class WorldRenderer extends WorldRendererState {
       worldPhases.mark?.('vision and trees');
       markDamage(this, town);
       // The title's scene is a still landscape: nobody is drawn in it (the user, 2026-11-29: "no units").
-      if (!town.titleShowcase) moveAgents(this, town, traffic, seconds, selected);
+      if (!town.titleShowcase) moveAgents(this, town, traffic, unitSeconds, selected);
       worldPhases.mark?.('monsters');
-      updateThor(this, town);
+      updateThor(this, town, unitSeconds);
       updateCombatPresentation(this, town, selected);
       worldPhases.mark?.('combat effects');
       updateFelling(this, town);

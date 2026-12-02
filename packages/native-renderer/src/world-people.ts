@@ -3,10 +3,11 @@ import { foeLook } from '../../engine/src/campaign-steps';
 import { isOdin } from '../../engine/src/odin-identity';
 import { isSprout } from '../../engine/src/sprouts';
 import { beginSprouts, endSprouts, moveSprout } from './world-sprouts';
-import { poseOdin } from './world-odin';
+import { poseLyingOdin, poseOdin } from './world-odin';
 import { cutShown, swingShown, swingTarget, targetPoint } from './swing-shown';
 import { odinFacing, wayAlong } from './figure-facing';
-import { OdinDoll, odinRest } from './odin-figure';
+import { OdinDoll } from './odin-figure';
+import { smallUnitFps, unitAnimationFps, unitAnimationFrame } from './unit-animation';
 // World agents: Odin, the tree children (world-sprouts.ts), monsters and animals, combat feedback and footprints.
 import { Town } from '../../engine/src/town';
 import { Agent, AgentKind, type Traffic } from '../../engine/src/traffic';
@@ -87,6 +88,8 @@ function moveOdin(
     figure.last = { ...foot };
     figure.striding = false;
     figure.shown = seconds;
+    figure.animationFrame = undefined;
+    figure.sampledAt = undefined;
     return;
   }
   const screen = project(foot.x, foot.y),
@@ -150,11 +153,14 @@ function moveOdin(
     stand: { above: person.downedAt >= 0 ? 26 : 38, below: 2.6, half: 9 },
   });
   const down = !s.sceneView && (person.downedAt ?? -1) >= 0,
-    lying = clamp((figure.lying ?? (down ? 1 : 0)) + (down ? 1 : -1) * elapsed * 2.6, 0, 1),
-    cut = swing ? null : cutShown(person, town.clock()),
+    lying = clamp((figure.lying ?? (down ? 1 : 0)) + (down ? 1 : -1) * elapsed * 2.6, 0, 1);
+  figure.lying = lying;
+  const frame = unitAnimationFrame(seconds, person.id);
+  if (figure.animationFrame === frame) return;
+  figure.animationFrame = frame;
+  const cut = swing ? null : cutShown(person, town.clock()),
     target = swing || cut ? swingTarget(town, (swing ?? cut)!) : null,
     foe = person.foe >= 0 ? town.creatureTarget(person.foe) : person.attackPerson >= 0 ? town.person(person.attackPerson) : null;
-  figure.lying = lying;
   const turn = poseOdin(town, person, figure, figure.doll, {
     seconds,
     striding,
@@ -166,7 +172,7 @@ function moveOdin(
     work,
   });
   if (turn && turn !== figure.facing) {
-    figure.facing = turn;
+    figure.facing = odinFacing(figure, null, turn * tileHalfWidth, false);
     figure.paint.transform([turn, 0, screen.x + dx, 0, 1, screen.y + dy, 0, 0, 1]);
   }
 }
@@ -199,7 +205,7 @@ export function moveAgents(
       moveSprout(s, town, person, seconds, view, count, strikes.get(person.id), s.reducedMotion ? undefined : wounds.get(person.id));
     else if (isOdin(person)) moveOdin(s, town, person, seconds, view, count, strikes.get(person.id), wounds.get(person.id));
   }
-  endSprouts(s, town);
+  endSprouts(s, town, seconds);
   for (const [id, figure] of s.figures) {
     if (figure.seen) continue;
     // Struck down for good, he lies where he fell for a breath and fades from the field.
@@ -207,7 +213,11 @@ export function moveAgents(
       age = record ? town.clock() - record.at : -1;
     if (age >= 0 && age < 2.4) {
       figure.lying = Math.max(figure.lying ?? 0, clamp(age / 0.4, 0, 1));
-      figure.doll.pose({ ...odinRest(), lie: figure.lying * figure.lying });
+      const frame = unitAnimationFrame(seconds, id);
+      if (figure.animationFrame !== frame) {
+        figure.animationFrame = frame;
+        poseLyingOdin(figure, figure.lying * figure.lying);
+      }
       figure.paint.opacity(lround(f(255 * clamp((2.4 - age) / 0.9, 0, 1))));
       continue;
     }
@@ -218,6 +228,7 @@ export function moveAgents(
   for (const sprite of s.beasts.values()) sprite.seen = false;
   // A horde is posed on fewer frames a second, so its size never sets the frame rate.
   const horde = town.monsters().length,
+    smallFps = s.editorView ? unitAnimationFps : smallUnitFps(s.view.zoom),
     crowdHold = horde > 90 ? 3 : horde > 40 ? 2 : 1;
   nextCardFrame();
   for (const group of [town.monsters(), town.wildlife()])
@@ -237,15 +248,28 @@ export function moveAgents(
         s.beasts.set(beast.id, sprite);
       }
       sprite.seen = true;
+      const fps = beast.rank === MonsterRank.Guardian ? unitAnimationFps : smallFps,
+        frame = unitAnimationFrame(seconds, beast.id, fps),
+        sampleDue = sprite.animationFrame !== frame || sprite.animationFps !== fps || sprite.reducedMotion !== s.reducedMotion,
+        visible = inSight(s, beast.position);
+      if (fps < unitAnimationFps && !sampleDue && sprite.reach) {
+        const unseen = !s.sceneView && (!visible || !reachesView(s, view, beast.position, sprite.reach));
+        if (sprite.unseen === unseen && (unseen || sprite.row >= 0)) continue;
+      }
       const rig = monsterParts(sprite.paint),
         size = monsterSize(town, beast),
         scale = monsterScale(town, beast, size),
         height = beast.animal == null ? monsterHeight(town, beast, s, scale[1]) : animalSpec(beast.animal).height,
-        drawnReach = beastReach(height),
-        visible = inSight(s, beast.position);
+        drawnReach = beastReach(height);
       // Out of sight or off the screen: switched off, unposed and unsorted. Its facing and stride go on, so it
       // steps into view placed and posed as if it had been watched all along.
       const unseen = !s.sceneView && (!visible || !reachesView(s, view, beast.position, drawnReach));
+      const due = sampleDue || sprite.unseen !== unseen;
+      sprite.animationFrame = frame;
+      sprite.animationFps = fps;
+      sprite.unseen = unseen;
+      sprite.reach = drawnReach;
+      sprite.reducedMotion = s.reducedMotion;
       if (unseen) {
         if (sprite.paint.alpha) sprite.paint.opacity(0);
       } else {
@@ -310,7 +334,7 @@ export function moveAgents(
           clock: town.clock(),
           hold: crowdHold,
           unseen,
-        });
+        }, seconds, fps);
         if (walking) settling.set(rig.body, { at: town.clock(), rate: stride, steps: monsterSteps(rig.body) });
         else if (!settles) settling.delete(rig.body);
         facing = rig.facing;
@@ -333,7 +357,7 @@ export function moveAgents(
       // A sleeping animal breathes from the ground up in its lying pose.
       const asleep = town.animalAsleep(beast),
         lying = asleep ? f(1 + 0.03 * Math.sin(town.clock() * 1.6 + beast.id)) : 1;
-      poseAnimal(sprite.paint, asleep, walking, town.clock(), beast.id, facing, attackAge);
+      if (!rig && due) poseAnimal(sprite.paint, asleep, walking, town.clock(), beast.id, facing, attackAge);
       // Rank size, a blow's recoil and a wind-up's rear, over the pose above.
       const rank = s.sceneView
         ? { sx: 1, sy: 1, dx: 0, dy: 0 }
@@ -376,17 +400,20 @@ export function moveAgents(
     if (sprite.seen) continue;
     // A slain monster crumples where it stood; a guardian breaks apart instead. Either way the body is
     // kept in its row until it is done.
-    if (!fellMonster(s, town, id, sprite) && !releaseBeast(s, town, id, sprite) && sprite.row >= 0)
+    if (!fellMonster(s, town, id, sprite, seconds, smallFps) && !releaseBeast(s, town, id, sprite) && sprite.row >= 0)
       s.rows[sprite.row].remove(sprite.paint);
     s.beasts.delete(id);
   }
-  poseFallen(s, town, crowdHold > 1);
+  poseFallen(s, town, crowdHold > 1, seconds, smallFps);
 }
 interface FallenBeast {
+  id: number;
   paint: SceneNode;
   body: SceneNode;
   row: number;
   at: number;
+  animationFrame?: number;
+  animationFps?: number;
 }
 const fallen = new WeakMap<WorldRendererState, FallenBeast[]>();
 /** Keeps a slain monster's sprite to play its fall; false when it simply left or does not fall. */
@@ -395,19 +422,21 @@ function fellMonster(
   town: Town,
   id: number,
   sprite: { paint: SceneNode; row: number },
+  seconds: number,
+  fps: number,
 ): boolean {
   const rig = monsterParts(sprite.paint);
   if (s.sceneView || !rig || sprite.row < 0 || !sprite.paint.alpha) return false;
   const now = town.clock(),
     kill = town.combatEvents().find((e) => e.cue === CombatCue.Kill && e.creature === id && now - e.at < 1);
-  if (!kill || !poseFallenMonster(rig.body, 0)) return false;
+  if (!kill || !poseFallenMonster(rig.body, now - kill.at, seconds, fps)) return false;
   let list = fallen.get(s);
   if (!list) fallen.set(s, (list = []));
-  list.push({ paint: sprite.paint, body: rig.body, row: sprite.row, at: kill.at });
+  list.push({ id, paint: sprite.paint, body: rig.body, row: sprite.row, at: kill.at });
   return true;
 }
 /** Plays every kept fall, fades the body out as it settles and lets it go. */
-function poseFallen(s: WorldRendererState, town: Town, crowd: boolean): void {
+function poseFallen(s: WorldRendererState, town: Town, crowd: boolean, seconds: number, fps: number): void {
   const list = fallen.get(s);
   if (!list?.length) return;
   const now = town.clock();
@@ -415,7 +444,12 @@ function poseFallen(s: WorldRendererState, town: Town, crowd: boolean): void {
     s,
     list.filter((beast) => {
       const age = now - beast.at;
-      if (age >= 0 && poseFallenMonster(beast.body, age)) {
+      if (age >= 0 && age < fallSeconds) {
+        const frame = unitAnimationFrame(seconds, beast.id, fps);
+        if (beast.animationFrame === frame && beast.animationFps === fps) return true;
+        beast.animationFrame = frame;
+        beast.animationFps = fps;
+        poseFallenMonster(beast.body, age, seconds, fps);
         monsterCard(beast.body, crowd && !beast.paint.shade ? cardDensity(s.view.zoom * Math.abs(beast.paint.matrix[4])) : 0);
         beast.paint.opacity(lround(f(255 * clamp((fallSeconds - age) / 0.2, 0, 1))));
         return true;

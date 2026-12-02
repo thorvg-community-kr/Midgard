@@ -16,6 +16,7 @@ import { WorldRendererState } from '../../packages/native-renderer/src/world-ren
 import { moveSprout } from '../../packages/native-renderer/src/world-sprouts';
 
 const dt = 1 / 60;
+const drawingSpan = Math.ceil(60 / 24) * dt;
 
 function meadow() {
   const map = WorldMap.generate(5, 48, 40);
@@ -55,7 +56,8 @@ describe('work plays through its recovery keys', () => {
     expect(town.buildRoad([sharpAnchor(point(13.2, 20)), sharpAnchor(point(20, 20))])).toBe(true);
     const road = town.roads().roads()[0];
     expect(town.orderRoadwork(workers.map(p => p.id), road.id)).toBe(true);
-    const seen = new Map<number, { started: number; position: Person['position']; phase: number }>();
+    const seen = new Map<number, { started: number; position: Person['position']; phase: number; nearEnd: number }>();
+    const pending = new Map<number, number>();
     let serial = 0n, hits = 0, finished = 0;
     for (let i = 0; i < 45 * 60; i++) {
       const before = road.built;
@@ -66,26 +68,36 @@ describe('work plays through its recovery keys', () => {
       for (const p of workers) {
         const sprite = draw(p), stroke = activeWorkStroke(p, town.clock()), previous = seen.get(p.id);
         if (previous && (!stroke || previous.started !== stroke.start)) {
-          expect(previous.phase).toBeCloseTo(1, 4);
+          expect(previous.phase).toBeGreaterThanOrEqual(previous.nearEnd - 1e-5);
           ++finished;
         }
         if (!stroke) {
           seen.delete(p.id);
           continue;
         }
-        expect(sprite.clip).toBe('dig');
+        if (town.clock() - stroke.start >= drawingSpan) expect(sprite.clip).toBe('dig');
         if (previous?.started === stroke.start) expect(p.position).toEqual(previous.position);
-        seen.set(p.id, { started: stroke.start, position: { ...p.position }, phase: sprite.pose.phase });
+        const nearEnd = 1 - drawingSpan * (1 - cuePhase('dig')) / (stroke.end - stroke.contact);
+        seen.set(p.id, { started: stroke.start, position: { ...p.position }, phase: sprite.pose.phase, nearEnd });
         for (const contact of contacts.filter(event => event.person === p.id)) {
           expect(contact.at).toBe(stroke.contact);
-          expect(sprite.pose.phase).toBeCloseTo(cuePhase('dig'), 4);
+          pending.set(p.id, contact.at);
           ++hits;
+        }
+        const impact = pending.get(p.id);
+        if (impact !== undefined) {
+          expect(town.clock() - impact).toBeLessThan(drawingSpan + 1e-6);
+          if (sprite.sampledAt! >= impact) {
+            expect(sprite.pose.phase).toBeCloseTo(cuePhase('dig'), 4);
+            pending.delete(p.id);
+          }
         }
       }
       if (road.built >= 1 && seen.size === 0) break;
     }
     expect(road.built).toBe(1);
     expect(hits).toBeGreaterThan(10);
+    expect(pending.size).toBe(0);
     expect(finished).toBeGreaterThanOrEqual(hits);
   });
 
@@ -108,7 +120,7 @@ describe('work plays through its recovery keys', () => {
       const shown = draw(builder);
       if (!activeWorkStroke(builder, town.clock())) break;
       expect(builder.position).toEqual(planted);
-      expect(shown.clip).toBe('hammer');
+      if (town.clock() - stroke.start >= drawingSpan) expect(shown.clip).toBe('hammer');
       expect(site.built()).toBe(town.clock() >= stroke.contact - 1e-6);
       if (site.built()) sawContact = true;
       clip = shown.clip;
@@ -116,8 +128,9 @@ describe('work plays through its recovery keys', () => {
     }
     expect(sawContact).toBe(true);
     expect(clip).toBe('hammer');
-    expect(phase).toBeCloseTo(1, 4);
+    expect(phase).toBeGreaterThanOrEqual(1 - drawingSpan * (1 - cuePhase('hammer')) / (stroke.end - stroke.contact) - 1e-5);
     expect(distance(builder.position, planted)).toBeGreaterThan(0);
+    for (let i = 0; i < 3 && draw(builder).clip !== 'walk'; ++i) step();
     expect(draw(builder).clip).toBe('walk');
   });
 
@@ -142,7 +155,8 @@ describe('work plays through its recovery keys', () => {
       expect(shown.clip).toBe('axe');
       phase = shown.pose.phase;
     }
-    expect(phase).toBeGreaterThan(.98);
+    expect(phase).toBeGreaterThanOrEqual(1 - drawingSpan * (1 - cuePhase('axe')) / (stroke!.end - stroke!.contact) - 1e-5);
+    for (let i = 0; i < 3 && draw(child).clip !== 'kneel'; ++i) step();
     expect(draw(child).clip).toBe('kneel');
   });
 });

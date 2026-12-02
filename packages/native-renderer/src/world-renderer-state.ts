@@ -14,6 +14,7 @@ import { BuildingPictures } from './building-pictures';
 import { Flicker } from './light-flicker';
 import type { RiseAnimation } from './building-animation';
 import type { TextBounds } from './world-sprites';
+import type { Reach } from './world-depth';
 import type { OdinDoll } from './odin-figure';
 import type { Tinted } from './terrain-painter';
 import type { TileRegion } from './render-types';
@@ -49,6 +50,13 @@ export interface Sprite {
   seen: boolean;
   /** What picks it, kept and refreshed in place each frame (a monster's). */
   pick?: PickSource;
+  animationFrame?: number;
+}
+interface BeastSprite extends Sprite {
+  animationFps?: number;
+  reach?: Reach;
+  unseen?: boolean;
+  reducedMotion?: boolean;
 }
 /** Odin in the world; the tree children have their own sprites (world-sprouts.ts). */
 export interface Figure extends Sprite {
@@ -57,6 +65,9 @@ export interface Figure extends Sprite {
   stride: number;
   facing: number;
   striding: boolean;
+  /** The final held pose, if its clip has stopped moving. */
+  heldPose?: string;
+  sampledAt?: number;
   /** When the figure was last drawn. */
   shown?: number;
   /** 0 standing, 1 flat on the ground: eased toward whichever he is. */
@@ -279,7 +290,7 @@ export class WorldRendererState {
   weatherAt = -1;
   visuals = new Map<number, Visual>();
   figures = new Map<number, Figure>();
-  beasts = new Map<number, Sprite>();
+  beasts = new Map<number, BeastSprite>();
   /** The tree children, drawn by their own small figure (world-sprouts.ts). */
   sprouts = new Map<number, SproutSprite>();
   climateKey = -1;

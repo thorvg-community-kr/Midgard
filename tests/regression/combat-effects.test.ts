@@ -426,7 +426,9 @@ describe('monster rank', () => {
       brute = monster(town, point(12, 10), MonsterRank.Brute),
       stalker = monster(town, point(14, 10), MonsterRank.Stalker),
       guardian = monster(town, point(16, 10), MonsterRank.Guardian);
-    moveAgents(s, town, new Traffic(), 0, []);
+    s.view.zoom = 6;
+    const traffic = new Traffic(5), draw = () => moveAgents(s, town, traffic, town.clock(), []);
+    draw();
     const width = (m: Monster) => Math.abs(s.beasts.get(m.id)!.paint.matrix[0]);
     // A cave's kind stands at 0.72 of its drawing beside tree children; a brute 1.24 times that.
     expect(width(grunt)).toBeCloseTo(0.72);
@@ -440,20 +442,20 @@ describe('monster rank', () => {
     // Recoil: pushed away from the attacker for a moment.
     const before = gruntPaint.matrix[2];
     const bystander = monster(town, point(grunt.position.x + 0.09, grunt.position.y));
-    moveAgents(s, town, new Traffic(), 0, []);
+    draw();
     const still = s.beasts.get(bystander.id)!.paint.matrix[2];
     blow(town, hero.position, grunt.position, 10, { person: hero.id, creature: grunt.id });
     advance(town, 0.04);
-    moveAgents(s, town, new Traffic(), 0, []);
+    draw();
     expect(Math.abs(gruntPaint.matrix[2] - before)).toBeGreaterThan(1);
     expect(s.beasts.get(bystander.id)!.paint.matrix[2]).toBe(still);
     advance(town, 0.3);
-    moveAgents(s, town, new Traffic(), 0, []);
+    draw();
     expect(gruntPaint.matrix[2]).toBeCloseTo(before, 3);
     // Wind-up: the body leans back.
     guardian.windupUntil = town.clock() + 0.8;
     town.emit(CombatCue.Telegraph, guardian.position, { creature: guardian.id, radius: 2.4, duration: 1.6 });
-    moveAgents(s, town, new Traffic(), 0, []);
+    draw();
     const body = rigOf(guardianPaint)!.body;
     expect(body.matrix[1]).toBeGreaterThan(0.1);
     expect(body.matrix[4]).toBeGreaterThan(1.05);

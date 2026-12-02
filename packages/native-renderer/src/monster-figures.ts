@@ -4,6 +4,8 @@ import { DungeonKind } from '../../engine/src/world-types';
 import type { Matrix, PaintNode, SceneNode } from './paint';
 import { oval } from './sprite-primitives';
 import type { RigClip } from './rig-clip';
+import { drawingFrame } from './rig-pose-bank';
+import { unitAnimationFps, unitAnimationFrame } from './unit-animation';
 import { denArt } from './monster-dens';
 import { draugrKind } from './monster-draugr';
 import { goblinKind } from './monster-goblin';
@@ -49,6 +51,9 @@ interface Posed {
   rank: MonsterRank;
   id: number;
   stride: number;
+  animationFrame?: number;
+  clip?: RigClip;
+  drawing?: number;
   shown: readonly Matrix[] | null;
   picture: boolean;
   prepareSkin(): void;
@@ -92,10 +97,11 @@ export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank
   return oval([0, 0], kind.shadow[0], kind.shadow[1], [0, 0, 0, 110]);
 }
 function showPose(state: Posed, clip: RigClip, frame: number, step: number): void {
-  const matrices = state.kind.bank.pose(clip, frame, step);
-  // A pack in step shares its poses; a figure whose pose has not moved on is left alone.
-  if (matrices === state.shown) return;
-  state.shown = matrices;
+  const drawing = drawingFrame(clip, frame, step);
+  if (clip === state.clip && drawing === state.drawing) return;
+  state.clip = clip;
+  state.drawing = drawing;
+  state.shown = state.kind.bank.pose(clip, drawing);
   if (!state.picture) state.prepareSkin();
 }
 export interface MonsterMoment {
@@ -115,33 +121,42 @@ export interface MonsterMoment {
   unseen?: boolean;
 }
 /** Picks the clip for what the monster is doing and poses its art. */
-export function poseMonster(body: SceneNode, moment: MonsterMoment): void {
+export function poseMonster(body: SceneNode, moment: MonsterMoment, seconds = moment.clock, fps = unitAnimationFps): void {
   const state = posed.get(body);
   if (!state) return;
   const { kind } = state,
-    show = moment.unseen ? () => {} : showPose,
     hold = moment.hold ?? 1,
-    emerged = moment.emerged ?? -1;
-  if (emerged >= 0 && emerged < emergeSeconds)
+    emerged = moment.emerged ?? -1,
+    emerging = emerged >= 0 && emerged < emergeSeconds;
+  if (!emerging && moment.windup == null && moment.blow < 0 && moment.walking)
+    state.stride += moment.moved * kind.pace * (state.gait === kind.walk ? 1 : 0.6);
+  if (moment.unseen) {
+    state.animationFrame = undefined;
+    return;
+  }
+  const frame = unitAnimationFrame(seconds, state.id, fps);
+  if (frame === state.animationFrame) return;
+  state.animationFrame = frame;
+  if (emerging)
     // Climbing out: the fall run backward, from folded on the ground up to its feet.
-    show(state, kind.fall, (1 - emerged / emergeSeconds) * kind.fall.frames * 0.7, 1);
+    showPose(state, kind.fall, (1 - emerged / emergeSeconds) * kind.fall.frames * 0.7, 1);
   else if (moment.windup !== null && moment.windup !== undefined) {
     // A telegraphed blow: the weapon rises as the warning runs out and hangs there until it falls.
     const clip = state.attack,
       peak = (clip.markers.contact ?? clip.frames) - 5;
-    show(state, clip, Math.min(1, moment.windup * 1.25) * peak, 1);
+    showPose(state, clip, Math.min(1, moment.windup * 1.25) * peak, 1);
   } else if (moment.blow >= 0) {
     // The blow's cycle starts on contact: follow through, recover, then gather for the next.
     const clip = state.attack;
     const elapsed = moment.blow * clip.frames;
-    show(state, clip, (clip.markers.contact ?? 0) + elapsed, elapsed < hold ? 1 : hold);
+    showPose(state, clip, (clip.markers.contact ?? 0) + elapsed, elapsed < hold ? 1 : hold);
   } else if (moment.walking) {
-    state.stride += moment.moved * kind.pace * (state.gait === kind.walk ? 1 : 0.6);
-    show(state, state.gait, state.stride, hold);
+    showPose(state, state.gait, state.stride, hold);
   }
   // Standing breath is slow: a few poses a second are plenty.
-  else show(state, kind.idle, moment.clock * 30 + state.id * 37, (kind.idleHold ?? 3) * hold);
+  else showPose(state, kind.idle, moment.clock * 30 + state.id * 37, (kind.idleHold ?? 3) * hold);
 }
+
 /** Shows the posed monster as its picture (`monster-cards.ts`) made at `density` texels a unit, or as its outlines
  * when that is 0. */
 export function monsterCard(body: SceneNode, density: number): boolean {
@@ -160,10 +175,14 @@ export function monsterSteps(body: SceneNode): number {
  * Poses a slain monster `age` seconds after the kill. False when this body does not fall (a den, or
  * a guardian, which breaks apart instead) or has finished falling.
  */
-export function poseFallenMonster(body: SceneNode, age: number): boolean {
+export function poseFallenMonster(body: SceneNode, age: number, seconds = age, fps = unitAnimationFps): boolean {
   const state = posed.get(body);
   if (!state || state.rank === MonsterRank.Guardian || age >= fallSeconds) return false;
-  showPose(state, state.kind.fall, (age / fallSeconds) * state.kind.fall.frames, 1);
+  const frame = unitAnimationFrame(seconds, state.id, fps);
+  if (frame !== state.animationFrame) {
+    state.animationFrame = frame;
+    showPose(state, state.kind.fall, (age / fallSeconds) * state.kind.fall.frames, 1);
+  }
   return true;
 }
 /** How far this monster's art rises above its feet, for bars and marks drawn over it. */

@@ -2,6 +2,7 @@
 import { heldSideways } from './turn-upright';
 import type { Scene } from '@thorvg/webcanvas';
 import { beforeTick, presentBetweenTicks } from './presented-motion';
+import { smallUnitFps, unitAnimationFps } from '../../../../packages/native-renderer/src/unit-animation';
 import type { GameCommandApp } from './game-commands';
 import { GameAppState, gameSpeeds, type Plan, type WorldRenderer } from './game-app-state';
 import type { Traffic } from '../../../../packages/engine/src/traffic';
@@ -38,6 +39,7 @@ export interface RenderWorld extends WorldRenderer {
     seconds: number,
     preview: Preview,
     selected?: readonly number[],
+    unitSeconds?: number,
   ): void;
 }
 export interface GameRenderApp extends GameCommandApp {
@@ -56,7 +58,7 @@ export interface GameRenderApp extends GameCommandApp {
   animatingUi(): boolean;
   reducedMotion(): boolean;
 }
-function advanceSettlement(app: GameRenderApp, elapsed: number): void {
+function advanceSettlement(app: GameRenderApp, elapsed: number, smoothSmallUnits: boolean): void {
   // A 30 Hz presentation takes two ordinary 60 Hz steps. AI and work orders keep the same cadence. A speed takes more
   // ticks of the same length, never longer ones: ×1.25 is five ticks for every four, the part left over carried to the
   // next frame, so a fractional speed steps whole ticks.
@@ -67,7 +69,7 @@ function advanceSettlement(app: GameRenderApp, elapsed: number): void {
   app.pendingSimulationTicks = Math.max(0, ticks - steps);
   if (!steps) app.dispatchWork();
   for (let i = 0; i < steps; i++) {
-    if (i === steps - 1) beforeTick(app.town);
+    if (i === steps - 1) beforeTick(app.town, smoothSmallUnits);
     // The player's own deadlines run on the clock the player sees (`advance`'s `playSeconds`), as they did with longer ticks.
     app.town.advance(1 / frequency, app.fixedTicks ? 1 / frequency : 1 / (frequency * speed));
     app.dispatchWork();
@@ -140,7 +142,9 @@ export function render(
   const elapsed = !simulate || this.last < 0 ? 0 : clamp(seconds - this.last, 0, maxDelta);
   this.last = seconds;
   // The ending slows the world's clock for a moment as the last boss falls.
-  if (simulate) advanceSettlement(this, this.ending ? elapsed * endingPace(this as never) : elapsed);
+  if (elapsed > 0 && this.gameSpeed() > 0) this.unitSeconds += elapsed;
+  const smoothSmallUnits = smallUnitFps(this.camera.zoom) === unitAnimationFps;
+  if (simulate) advanceSettlement(this, this.ending ? elapsed * endingPace(this as never) : elapsed, smoothSmallUnits);
   // The campaign won (`campaign-steps.ts`): once Surtr's body has broken, the ending plays, the time held stopping
   // where he fell.
   if (!this.ending && endingDue(this.town)) {
@@ -149,7 +153,7 @@ export function render(
     this.paused = false;
   }
   // Units are drawn between the last tick and the next one; put back once the world is drawn.
-  const backToTicks = simulate && this.gameSpeed() > 0 ? presentBetweenTicks(this.town, this.pendingSimulationTicks) : null;
+  const backToTicks = simulate && this.gameSpeed() > 0 ? presentBetweenTicks(this.town, this.pendingSimulationTicks, smoothSmallUnits) : null;
   if (!worldOnly) odinFrame(this, elapsed);
   if (this.ending && !worldOnly) endingFrame(this as never, seconds);
   if (!this.town.person(this.scenePick)) this.scenePick = -1;
@@ -191,6 +195,7 @@ export function render(
     seconds,
     this.current.preview,
     this.scenePick >= 0 ? [this.scenePick] : [],
+    this.unitSeconds,
   );
   backToTicks?.();
   if (worldOnly) {

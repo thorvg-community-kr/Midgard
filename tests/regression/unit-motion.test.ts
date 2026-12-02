@@ -16,6 +16,7 @@ import { Terrain } from '../../packages/engine/src/world-types';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { monsterFacing } from '../../packages/native-renderer/src/monster-facing';
 import { beforeTick, presentBetweenTicks } from '../../apps/web/src/native/presented-motion';
+import { makeSprout } from '../../packages/engine/src/sprouts';
 import type { Town } from '../../packages/engine/src/town';
 
 const dt = 1 / 60;
@@ -179,6 +180,20 @@ describe('how a monster is drawn', () => {
 });
 
 describe('drawing between ticks', () => {
+  it('uses whole simulation positions for distant small units while Odin and guardians interpolate', () => {
+    const town = newOdinTown(5), odin = odinOf(town)!, at = { ...odin.position };
+    const child = makeSprout(town, 0, { ...at });
+    const small = new Monster(101, -1, { ...at }), boss = new Monster(102, -1, { ...at });
+    boss.rank = MonsterRank.Guardian;
+    town.beasts.push(small, boss);
+    beforeTick(town, false);
+    for (const unit of [odin, child, small, boss]) unit.position = point(at.x + .2, at.y);
+    const restore = presentBetweenTicks(town, .5, false);
+    for (const unit of [odin, boss]) expect(unit.position.x).toBeCloseTo(at.x + .1);
+    for (const unit of [child, small]) expect(unit.position.x).toBeCloseTo(at.x + .2);
+    restore();
+    for (const unit of [odin, child, small, boss]) expect(unit.position.x).toBeCloseTo(at.x + .2);
+  });
   it('draws a walker part of the way through its last step and puts it back', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!,

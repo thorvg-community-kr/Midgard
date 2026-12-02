@@ -5,6 +5,12 @@ import { clipFrame, type RigClip } from './rig-clip';
 import type { RigFigure } from './rig-figure';
 import type { RigPose } from './rig-skeleton';
 
+/** The authored drawing to show, including clips held for several frames in a crowd. */
+export function drawingFrame(clip: RigClip, frame: number, step: number): number {
+  const at = Math.round(clipFrame(clip, frame) / step) * step;
+  return clip.loop && at >= clip.frames ? 0 : Math.min(clip.frames, at);
+}
+
 export class PoseBank {
   private readonly solved = new Map<RigClip, (readonly Matrix[] | undefined)[]>();
   /** `habit` is the creature's standing manner (a hunch, say), laid over every clip pose. */
@@ -17,18 +23,15 @@ export class PoseBank {
    * the same step, so a caller can tell at a glance that nothing changed since it last asked.
    */
   pose(clip: RigClip, frame: number, step = 1): readonly Matrix[] {
-    const at = clipFrame(clip, frame),
-      slot = Math.min(Math.round(clip.frames / step), Math.round(at / step)),
-      index = clip.loop && slot * step >= clip.frames ? 0 : slot;
+    const time = drawingFrame(clip, frame, step);
     let frames = this.solved.get(clip);
     if (!frames) this.solved.set(clip, (frames = []));
-    let matrices = frames[index];
+    let matrices = frames[time];
     if (!matrices) {
-      const { figure, habit } = this,
-        time = index * step;
+      const { figure, habit } = this;
       figure.play(clip, time, 0, 0, habit ? (pose) => habit(pose, clip, time) : undefined);
       matrices = Array.from({ length: figure.skeleton.count }, (_, bone) => figure.frame.matrix(bone));
-      frames[index] = matrices;
+      frames[time] = matrices;
     }
     return matrices;
   }

@@ -205,7 +205,7 @@ describe('a tree child walks into place', () => {
       part.name === 'near-leg' || part.name === 'far-leg' ? [{ mount, bone: part.binding as number }] : []
     );
     const reviewed = new ModularSproutMotion(sprite.figure.primary, sproutPortraits[sprite.wears.person].presentation);
-    let previousPhase = 0, cycles = 0;
+    let previousPhase = 0, cycles = 0, drawings = 0;
     for (let frame = 1; frame <= 140; frame++) {
       const side = frame < 70 ? 1 : -1;
       at.x += dx * side;
@@ -214,12 +214,16 @@ describe('a tree child walks into place', () => {
       p.position = unproject(at.x, at.y);
       moveSprout(state, town, p, frame / 60, view, state.rows.length, undefined);
       expect(sprite.facing.side).toBe(side);
+      expect(sprite.paint.matrix[2]).toBeCloseTo(at.x, 4);
+      expect(sprite.paint.matrix[5]).toBeCloseTo(at.y, 4);
       if (frame < 32) continue;
       expect(sprite.pose.clip).toBe(clip);
       const phase = (sprite.pose.phase + Number(sprite.pose.opposite)) / 2;
       if (frame > 32) {
         const advance = (phase - previousPhase + 1) % 1;
-        expect(advance).toBeLessThanOrEqual(24 / frames / 60 + 1e-6);
+        // A 24 fps drawing spans two or three refreshes on a 60 Hz display.
+        expect(advance).toBeLessThanOrEqual(3 * 24 / frames / 60 + 1e-6);
+        if (advance > 0 && frame > 60 && frame <= 120) ++drawings;
         cycles += advance;
       }
       previousPhase = phase;
@@ -231,5 +235,6 @@ describe('a tree child walks into place', () => {
       }
     }
     expect(cycles).toBeGreaterThan(1);
+    expect(drawings).toBe(24);
   });
 });

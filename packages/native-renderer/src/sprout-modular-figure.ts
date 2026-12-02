@@ -117,8 +117,8 @@ export class ModularSproutFigure {
     this.facing = direction;
     return true;
   }
-  detail(size: SproutDetail): void {
-    if (this.size === size) return;
+  detail(size: SproutDetail): boolean {
+    if (this.size === size) return false;
     this.size = size;
     this.last = '';
     if (size !== 'crowd') {
@@ -126,6 +126,7 @@ export class ModularSproutFigure {
       clearCrowdFrame(this.root);
       this.packed = undefined;
     }
+    return true;
   }
   hold(item: string | null, make: SproutMake = 'wood'): void {
     if (item === this.item && make === this.make) return;
@@ -133,11 +134,12 @@ export class ModularSproutFigure {
     this.make = make;
     this.modules = undefined;
   }
-  carry(loaded: boolean, timber = false): void {
+  carry(loaded: boolean, timber = false): boolean {
     const load = loaded ? (timber ? 'logs' : 'load') : null;
-    if (load === this.load) return;
+    if (load === this.load) return false;
     this.load = load;
     this.modules = undefined;
+    return true;
   }
   showCape(cape: boolean): boolean {
     if (cape === this.cape) return false;

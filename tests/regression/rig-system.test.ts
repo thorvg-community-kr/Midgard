@@ -145,6 +145,7 @@ describe('rigged monsters', () => {
     expect(kind.bank.pose(clip, 7)).not.toBe(kind.bank.pose(clip, 8));
     // Held poses: a horde steps on fewer frames.
     expect(kind.bank.pose(clip, 7, 3)).toBe(kind.bank.pose(clip, 5.6, 3));
+    expect(kind.bank.pose(clip, 7, 3)).toBe(kind.bank.pose(clip, 6));
     expect(kind.bank.pose(clip, clip.frames + 3)).toBe(kind.bank.pose(clip, 3));
   });
   it('draws a den as a nest that no clip moves, and folds a slain monster to the ground', () => {

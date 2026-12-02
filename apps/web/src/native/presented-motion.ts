@@ -1,8 +1,7 @@
-// Draws moving units between two simulation ticks. The world steps at a fixed 60 a second while frames come when
-// they come: at 144 Hz, or at 40 frames a second in a siege, a frame shows zero, one or two steps of a walk, and
-// every walker judders against the softly following view. Each frame instead shows every unit the share of the way
-// from where it stood before the last tick to where it stands now that the next tick has already been waited for.
+// Smooths movement between the 60 Hz simulation ticks for Odin, guardians and small units seen up close.
 import { point, type Point } from '../../../../packages/engine/src/geometry';
+import { MonsterRank } from '../../../../packages/engine/src/combat-events';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { Town } from '../../../../packages/engine/src/town';
 
 interface Moving {
@@ -15,15 +14,17 @@ const before = new WeakMap<Town, Map<Moving, Point>>();
 /** Where each unit drawn between ticks was shown in the last frame. */
 const shownAt = new WeakMap<Town, Map<Moving, Point>>();
 
-function units(town: Town): Moving[][] {
-  return [town.folk, town.beasts, town.animals];
+function units(town: Town, smoothSmallUnits: boolean): Moving[][] {
+  if (smoothSmallUnits) return [town.folk, town.beasts, town.animals];
+  const odin = odinOf(town);
+  return [odin ? [odin] : [], town.beasts.filter(beast => beast.rank === MonsterRank.Guardian)];
 }
 
-/** Remembers where every unit stands: called before the last tick of a frame. */
-export function beforeTick(town: Town): void {
+/** Remembers the units that need interpolation just before the last tick of a frame. */
+export function beforeTick(town: Town, smoothSmallUnits = true): void {
   const known = before.get(town),
     kept = new Map<Moving, Point>();
-  for (const group of units(town))
+  for (const group of units(town, smoothSmallUnits))
     for (const unit of group) {
       const at = known?.get(unit);
       if (at) {
@@ -44,13 +45,13 @@ export function forgetTicks(town: Town): void {
  * Puts every unit `share` (0 to 1) of the way from where it stood before the last tick to where it stands, for
  * drawing; the returned function puts them back. A unit whose place was changed meanwhile keeps the new place.
  */
-export function presentBetweenTicks(town: Town, share: number): () => void {
+export function presentBetweenTicks(town: Town, share: number, smoothSmallUnits = true): () => void {
   const known = before.get(town),
     drawn = new Map<Moving, Point>();
   shownAt.set(town, drawn);
   if (!known || !(share < 1)) return () => {};
   const shown: [Moving, Point, Point][] = [];
-  for (const group of units(town))
+  for (const group of units(town, smoothSmallUnits))
     for (const unit of group) {
       const was = known.get(unit),
         now = unit.position;

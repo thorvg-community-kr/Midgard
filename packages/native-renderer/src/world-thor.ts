@@ -10,6 +10,7 @@ import { DepthSlot, boxAt, inFront } from './combat-depth';
 import { registerPick } from './world-pick-registry';
 import type { WorldRendererState } from './world-renderer-state';
 import { flyingHammer, poseThor, thorHands, thorParts, ThorPose, type ThorParts } from './thor-figure';
+import { unitAnimationFrame } from './unit-animation';
 
 /** Pick id of Thor among the landmarks (0 the World Tree, 1 Fire Mountain, 2 Hvergelmir). */
 export const thorLandmark = 3;
@@ -46,6 +47,7 @@ interface ThorArt {
   stride: number;
   last: Point;
   clock: number;
+  animationFrame?: number;
 }
 const arts = new WeakMap<WorldRendererState, ThorArt>();
 /** Copies a shape's outline as a white cut for the night veil's mask. */
@@ -279,7 +281,7 @@ function poseOf(art: ThorArt, town: Town, now: number, walking: boolean): { pose
   return { pose: ThorPose.Idle, t: 0 };
 }
 /** Places, poses and picks Thor for this frame. Costs nothing before his first visit. */
-export function updateThor(s: WorldRendererState, town: Town): void {
+export function updateThor(s: WorldRendererState, town: Town, seconds = s.renderedAt): void {
   const thor = town.thor;
   let art = arts.get(s);
   if (!art) {
@@ -298,14 +300,12 @@ export function updateThor(s: WorldRendererState, town: Town): void {
   if (!thor.present || !sight(thor.position)) {
     art.slot.node.opacity(0);
     art.last = { ...thor.position };
-    art.clock = s.renderedAt;
+    art.clock = seconds;
+    art.animationFrame = undefined;
     return;
   }
-  // Poses ease on the screen's clock, so a paused game still settles into the pose it shows.
-  const elapsed = art.clock < 0 ? 1 : Math.max(0, Math.min(0.25, s.renderedAt - art.clock)),
-    moved = art.last.x >= 0 ? distance(thor.position, art.last) : 0,
+  const moved = art.last.x >= 0 ? distance(thor.position, art.last) : 0,
     walking = moved > 0.0004;
-  art.clock = s.renderedAt;
   if (walking) {
     const step = sub(thor.position, art.last);
     if (Math.abs(step.x - step.y) > 0.0001) art.facing = step.x - step.y < 0 ? -1 : 1;
@@ -320,7 +320,13 @@ export function updateThor(s: WorldRendererState, town: Town): void {
     parts = art.parts,
     away = thor.throwAt >= 0 && now >= thor.throwAt + thorRules.windup && now < thor.throwAt + thorRules.windup + thorRules.flight * 2 + 0.15,
     drinking = thor.doing === ThorDoing.Drinking && thorSettled(town) && !walking;
-  poseThor(parts, pose, t, now, elapsed);
+  const frame = unitAnimationFrame(seconds);
+  if (art.animationFrame !== frame) {
+    const elapsed = art.clock < 0 ? 1 : Math.max(0, Math.min(0.25, seconds - art.clock));
+    poseThor(parts, pose, t, now, elapsed);
+    art.animationFrame = frame;
+    art.clock = seconds;
+  }
   parts.hammer.opacity(away || drinking ? 0 : 255);
   parts.belted.opacity(drinking ? 255 : 0);
   parts.horn.opacity(drinking ? 255 : 0);

@@ -128,6 +128,8 @@ export class GameAppState {
   viewWidth = 1;
   viewHeight = 1;
   last = -1;
+  /** Real seconds of play for unit drawings, independent of game speed and time spent in pause menus. */
+  unitSeconds = 0;
   /** Fraction of the next live simulation tick accumulated between presentations. */
   pendingSimulationTicks = 0;
   current = new Plan();
