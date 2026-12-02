@@ -44,8 +44,11 @@ import { IntroSaga } from './intro-saga';
 import { TitleGiant, titleBackdrop } from './title-giant';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 
-/** The arrival on the shore: how wide the world opens (of the play zoom), and the seconds of its two moves. */
-export const arrivalRules = { zoom: GameAppState.maxZoom, dissolve: 1.4, settle: 2.8 };
+/**
+ * The arrival on the shore: the closest view it opens at (the least to build), the view it then draws back to for
+ * play, and the seconds of the saga's dissolve, the wait before drawing back and the drawing back.
+ */
+export const arrivalRules = { zoom: GameAppState.maxZoom, play: 4, dissolve: 1.4, wait: 0.8, settle: 2.4 };
 /** Milliseconds a saga frame gives to building the new game's first drawing. */
 const prebuildBudget = 8;
 import { matchingPreset, presetSetup, type CombatSetup } from './combat-simulator';
@@ -1634,10 +1637,11 @@ export class SceneApplication implements Application {
       return;
     }
     session.command('session.focus-settlement');
-    // No drawing back and settling in (the user, 2026-12-03: "remove the zoom-out; just zoom in as far as it goes so
-    // it loads faster"): the game opens at its closest view, the least to build, as it was drawn behind the saga.
+    // The game opens at its closest view, the least to build, as it was drawn behind the saga (the user, 2026-12-03:
+    // "zoom in as far as it goes so it loads faster"), then draws back to a view fit for play once the saga has thinned
+    // (the user, the same day: "after the game starts, adjust the camera to show a suitable view").
     session.property('zoom', arrivalRules.zoom);
-    this.arrival = { saga, time: 0, from: arrivalRules.zoom, to: arrivalRules.zoom, set: arrivalRules.zoom };
+    this.arrival = { saga, time: 0, from: arrivalRules.zoom, to: arrivalRules.play, set: arrivalRules.zoom };
     this.stage();
   }
   private advanceArrival(dt: number, width: number, height: number): void {
@@ -1657,12 +1661,12 @@ export class SceneApplication implements Application {
     // A player who takes the zoom keeps it: the settling camera lets go.
     const zoom = session?.properties().find((property) => property.id === 'zoom')?.value ?? arrival.to,
       taken = Math.abs(zoom - arrival.set) > 1e-3,
-      t = SceneApplication.ease(f(arrival.time / arrivalRules.settle));
+      t = SceneApplication.ease(f(Math.max(0, arrival.time - arrivalRules.wait) / arrivalRules.settle));
     if (!taken && session && this.current === 'Game') {
       arrival.set = f(arrival.from * (arrival.to / arrival.from) ** t);
       session.property('zoom', arrival.set);
     }
-    if (!arrival.saga && (taken || arrival.time >= arrivalRules.settle || this.current !== 'Game')) this.arrival = undefined;
+    if (!arrival.saga && (taken || arrival.time >= arrivalRules.wait + arrivalRules.settle || this.current !== 'Game')) this.arrival = undefined;
   }
   private clearStage(): void {
     this.root.remove();
