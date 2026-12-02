@@ -76,17 +76,17 @@ describe('random births', () => {
 
 describe('mashing', () => {
   // The user, 2026-12-01: "the one where mashing builds buildings or gives life → make it the default."
-  it('gives a tree life by four presses, a step each, and a giving let go eases back unpressed', () => {
+  it('gives a tree life by eight presses, a step each, and a giving let go eases back unpressed', () => {
     setExperiments({ arena: false, merge: false, randomBirth: false, mashing: true });
     const town = newOdinTown(5),
       cell = byTree(town);
     performAct(town, actOn(town, 'tree', cell)!);
     holdGiveLife(town, false);
     advance(town, 0.2);
-    for (let i = 1; i <= 3; ++i) {
+    for (let i = 1; i <= 7; ++i) {
       expect(pressGiveLife(town, cell)).toBe(true);
       advance(town, 0.2);
-      expect(town.giving?.done).toBe(i / 4);
+      expect(town.giving?.done).toBe(i / 8);
     }
     expect(sproutCount(town)).toBe(0);
     pressGiveLife(town, cell);
@@ -99,7 +99,7 @@ describe('mashing', () => {
     advance(town, 0.2);
     pressGiveLife(town, next);
     advance(town, 0.3);
-    expect(town.giving?.done).toBe(0.25);
+    expect(town.giving?.done).toBe(0.125);
     advance(town, 1);
     expect(town.giving).toBeNull();
     expect(sproutCount(town)).toBe(1);

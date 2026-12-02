@@ -69,7 +69,8 @@ export const sproutRules = {
   giveReach: 1.5,
   giveSeconds: 1,
   /** Presses that give a tree life while mashing, one paling step each; and the least gap between two that count. */
-  giveSteps: 4,
+  // Eight presses give a tree life (the user, 2026-12-02: "make it take more taps to create units").
+  giveSteps: 8,
   mashGap: 0.12,
   /** Seconds a giving let go is kept for the next press before the tree eases back. */
   keepSeconds: 0.8,

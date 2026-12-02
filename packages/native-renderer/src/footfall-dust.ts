@@ -19,7 +19,8 @@ import type { WorldRendererState } from './world-renderer-state';
 export const footfallRules = {
   /** The share of footfalls that kick dust, walking and running; Odin's every one. */
   walk: 0.3,
-  run: 0.5,
+  // Every running footfall kicks (the user, 2026-12-02: "make more dust clouds when the units run").
+  run: 1,
   /** More drawn walkers than this is a crowd: under the wide zoom it keeps `wideKeep` of that share, else `crowdKeep`. */
   crowd: 40,
   wideKeep: 0.25,
@@ -130,7 +131,7 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
     snowPrint(s, town, f, tread.heading);
   // Kicked back from the way it goes; a stop throws forward.
   const back = (tread.heading === tread.heading ? tread.heading : 0) + (stopped ? 0 : Math.PI),
-    size = f.size * (kick ? 1.4 : f.running ? 1.15 : 1),
+    size = f.size * (kick ? 1.4 : f.running ? 1.35 : 1),
     // Behind the foot along the way it threw, so the figure over it does not hide it.
     behind = footfallRules.behind * f.size,
     burst = { foot: f.foot, dx: (f.dx ?? 0) + Math.cos(back) * behind, dy: (f.dy ?? 0) + Math.sin(back) * behind * 0.5, seed, angle: back };
@@ -143,7 +144,7 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
         scale: size * (footing === Footing.Road ? 1.15 : 1),
         tones: [namedTone(`${tone}.shade@165`)],
         toneB: namedTone(`${tone}@195`),
-        change: kick ? { count: 2, scatter: [1.6, 0.5] } : undefined,
+        change: kick ? { count: 2, scatter: [1.6, 0.5] } : f.running ? { count: 2, scatter: [1.2, 0.4] } : undefined,
       });
       break;
     }

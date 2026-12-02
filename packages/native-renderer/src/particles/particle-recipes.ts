@@ -522,7 +522,7 @@ export const recipes = {
   'step-dust': {
     shape: 'kick', count: 1, life: [0.28, 0.36], motion: 'ease', travel: 'out', speed: [1.5, 3], spread: 0.5, squash: 0.45,
     rise: -1.5, align: 'upright', size: [1.6, 2.1], uneven: true, sizeCurve: 'swell', start: 0.55, end: 1.45,
-    tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Ground, priority: Priority.Ambient, cap: 160,
+    tones: ['bone.shade'], toneB: 'bone', layer: 0, held: 3, tier: Ground, priority: Priority.Ambient, cap: 320,
     fade: 'alpha',
   },
   /** Snow, ash or a splash a foot throws: two round flecks that hop and are gone. */
