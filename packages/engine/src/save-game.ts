@@ -199,6 +199,18 @@ const worldCodec: Codec<WorldMap> = {
     worldFields(a, value);
   },
 };
+/** A map alone, as a save writes it: a world made on another thread comes back this way (`unpackWorld`). */
+export function packWorld(map: WorldMap): Uint8Array {
+  const a = new SaveArchive(false, new Uint8Array(1 << 22));
+  a.formatVersion = 34;
+  worldCodec.write(a, map);
+  return a.buffer();
+}
+export function unpackWorld(bytes: Uint8Array): WorldMap {
+  const a = new SaveArchive(true, bytes);
+  a.formatVersion = 34;
+  return worldCodec.read(a);
+}
 const skyCodec: Codec<Sky> = {
   read(a) {
     const sky = new Sky(0),

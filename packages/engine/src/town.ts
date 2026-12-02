@@ -35,8 +35,9 @@ type Bound<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (
 export interface Town extends Bound<typeof methods> {}
 export class Town extends TownState {
   // `preview` is the native MapPreview overload. A town begins with nobody: Odin is set down by `ensureOdin`.
-  constructor(mapOrSeed: WorldMap | number = 5, mapSize = 176, preview = false) {
-    super(typeof mapOrSeed === 'number' ? WorldMap.generate(mapOrSeed, mapSize, mapSize) : copyNative(mapOrSeed));
+  // `own`: the map is the town's to keep, not copied (a fresh one nobody else holds).
+  constructor(mapOrSeed: WorldMap | number = 5, mapSize = 176, preview = false, own = false) {
+    super(typeof mapOrSeed === 'number' ? WorldMap.generate(mapOrSeed, mapSize, mapSize) : own ? mapOrSeed : copyNative(mapOrSeed));
     if (preview) return;
     rebuildGround(this, []);
   }

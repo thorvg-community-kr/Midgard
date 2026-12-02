@@ -20,6 +20,7 @@ const defaults: Experiments = {
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;
+export const currentExperiments = (): Experiments => ({ ...current });
 export const experimentDefaults = (): Experiments => ({ ...defaults });
 export function setExperiments(next: Experiments): void {
   // A stored switch of the rounds, which are the game now (`battle-state.ts`), is ignored.

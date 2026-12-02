@@ -29,8 +29,8 @@ import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { setVibration, vibrationOn } from './haptics';
 import { setVolume, volume, volumeSteps, type VolumePart } from '../../../../packages/native-audio/src/audio-volume';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
-import { WorldMap } from '../../../../packages/engine/src/world-map';
 import { worldSeed } from './game-application';
+import { layWorldInBackground } from './laid-world-request';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
 import { startTitlePlay, titleRegion, type TitlePlay } from './title-session';
@@ -1568,9 +1568,9 @@ export class SceneApplication implements Application {
     this.mapReady = false;
     this.newSeed = undefined;
     if (!continuing && !this.options.mapFile) {
-      // The map is generated a few milliseconds a frame from now on, so neither the saga nor its end stalls on it.
+      // The map is laid on a worker (begun at startup), so neither the saga nor its end stalls on it.
       const seed = (this.newSeed = worldSeed(this.options, this.services));
-      void WorldMap.prepare(seed, 176, 176, true, () => this.newSeed !== seed).then(() => {
+      void layWorldInBackground(seed).then(() => {
         if (this.newSeed === seed) this.mapReady = true;
       });
     }

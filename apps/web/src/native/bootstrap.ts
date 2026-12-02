@@ -8,6 +8,7 @@ import { BrowserSoundDevice, disposeNativeAudio } from '../../../../packages/nat
 import { WorldMap } from '../../../../packages/engine/src/world-map';
 import { newOdinTown } from '../../../../packages/engine/src/odin-player';
 import { Town } from '../../../../packages/engine/src/town';
+import { layWorldInBackground } from './laid-world-request';
 import { designedWorldSeed } from '../../../../packages/engine/src/ymir-born';
 import { GameApp } from './game-app';
 import { GameApplication, loadSavedTown, startsWithOdin, worldSeed } from './game-application';
@@ -156,7 +157,10 @@ export async function startNativeGame(
     const services = createNativeServices(tvg, fonts, files, () => host),
       launch = { ...defaultLaunchOptions(), titleScreen: true, ...options };
     if (launch.world === 'Random' && launch.seed === undefined) launch.seed = services.randomDevice();
-    const world = WorldMap.prepare(worldSeed(launch, services), 176, 176, startsWithOdin(launch), () => closed);
+    // A new game's map is laid on a worker, so neither the title nor the saga stalls on it (`laid-world-request.ts`).
+    const world = startsWithOdin(launch)
+      ? layWorldInBackground(worldSeed(launch, services))
+      : WorldMap.prepare(worldSeed(launch, services), 176, 176, false, () => closed);
     if (!launch.titleScreen) await world;
     const app = services.createApplication(launch);
     if (app instanceof SceneApplication && app.startsOnTitleArt()) {
