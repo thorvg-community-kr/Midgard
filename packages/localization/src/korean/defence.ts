@@ -29,7 +29,7 @@ export const defencePhrases: Phrases = {
   'Day {0} · Held {1} · {2} felled': '{0}일째 · 버틴 시간 {1} · 쓰러뜨린 적 {2}',
   'Day breaks.': '날이 밝습니다.',
   'For Valhalla.': '발할라를 위하여.',
-  'Night falls. Hold on.': '밤이 옵니다. 버티세요.',
+  'The horde stops coming. Finish them.': '적의 행렬이 끊겼습니다. 마무리하세요.',
   Rest: '휴식',
   'Day {0} comes at dawn': '새벽에 {0}일째가 옵니다',
   'Begin the day (N)': '하루 시작 (N)',

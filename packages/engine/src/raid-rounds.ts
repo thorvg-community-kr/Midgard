@@ -174,16 +174,20 @@ export function stepRounds(town: CombatTown, gate: number): void {
   setPhase(town, state.phase);
   const dayLength = battleLength(state.round),
     progress = state.phase === 'round' ? (town.time - state.since) / dayLength : 0;
-  // The sky: a battle and a rest day run through the day; after dusk the night runs on to its end whether the field is
-  // clear or not, and a rest day's own night after it.
-  const sky = state.phase === 'rest' ? Math.min(1, (town.time - state.since) / dayLength)
-    : state.phase === 'dusk' || state.phase === 'night' || state.duskAt >= 0 ? Math.min(1, 1 - Math.max(0, state.until - town.time) / nightLength()) : progress;
+  // The sky: a battle and a rest day run through the day, and a battle fought on past its day (what is left after dusk,
+  // a boss day's overtime) stays in the day's last light (the user, 2026-12-03: "when the battle runs long it turns to
+  // night... better to keep it day all through the battle"); night comes once the field is clear, its hour running on to
+  // the night's end.
+  const fightingOn = state.phase === 'dusk' || (state.phase === 'round' && state.duskAt >= 0),
+    sky = state.phase === 'rest' ? Math.min(1, (town.time - state.since) / dayLength)
+      : fightingOn ? 1
+      : state.phase === 'night' ? Math.min(1, 1 - Math.max(0, state.until - town.time) / nightLength()) : progress;
   // A new game's first night is its first preparation (the user, 2026-12-01: "It would be good to start from night. That
   // way: build buildings, refine the units and place them → the first starting cycle."), timed like every night since
   // the user's 2026-12-02 word (see `dawn`), posed before the first frame (`poseFirstNight`).
   const first = firstNight(town, state);
   if (first) poseFirstNight(town);
-  tellSky(town, first ? 'night' : state.phase === 'rest' ? 'round' : state.phase === 'dusk' || state.duskAt >= 0 ? 'night' : state.phase, first ? 0.9 : sky, (town.time % TownState.secondsPerDay) / TownState.secondsPerDay);
+  tellSky(town, first ? 'night' : state.phase === 'rest' || fightingOn ? 'round' : state.phase, first ? 0.9 : sky, (town.time % TownState.secondsPerDay) / TownState.secondsPerDay);
   // The day's main boss fallen: the day is its, and the rest of the horde dies by itself.
   if (bossFallWave(town, state)) return;
   switch (state.phase) {

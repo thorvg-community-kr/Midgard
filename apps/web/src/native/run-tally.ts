@@ -161,8 +161,8 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook, line: Rect): void {
       else edgedText(c, line, `Dusk in ${Math.ceil(rounds.wait)} s`, 11, false, Align.Center);
       return;
     case 'dusk':
-      // The flow has stopped; what is left is fought on into the night.
-      if (rounds.since < clearedShown) moment('Night falls. Hold on.', rounds.since);
+      // The flow has stopped; what is left is fought on in the day's last light, and night comes once it is cleared.
+      if (rounds.since < clearedShown) moment('The horde stops coming. Finish them.', rounds.since);
       else edgedText(c, line, `${rounds.left} left`, 11, false, Align.Center);
       return;
     case 'rest':
