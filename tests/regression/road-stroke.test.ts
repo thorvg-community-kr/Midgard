@@ -199,10 +199,13 @@ describe('drawing roads on rocky ground', () => {
     const next = [start, { point: at(4.5, 4.05), in: at(3.8, 3.45), out: at(5.3, 4.75) }, end];
     const touched = (line: readonly Point[], x: number, y: number) =>
       line.some((b, i) => i > 0 && segmentDistance(rockPosition(x, y), line[i - 1], b) <= Town.roadHalfWidth);
-    map.layer(Layer.Ridge).fill(0.2);
+    // A mountain is read from the tile (`checkRoad`): the start's tile made a mountain refuses the stroke.
+    const startTile = map.cell(start.point)!, was = startTile.terrain;
+    startTile.terrain = Terrain.Mountain;
     expect(town.canBuildRoad(first).reason).toBe('Mountains');
     expect(town.buildRoad(first)).toBe(false);
     expect(rocks.every(({ x, y }) => deposit(map, x, y))).toBe(true);
+    startTile.terrain = was;
     map.layer(Layer.Ridge).fill(-1);
     expect(town.buildRoad(first)).toBe(true);
     const road = town.network.roads()[0], before = road.line;
