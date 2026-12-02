@@ -17,6 +17,7 @@
 import { CombatCue, MonsterRank } from './combat-events';
 import { experiment } from './experiments';
 import { bossNumber, isBoss } from './boss-raids';
+import { beginBossMotion } from './boss-motion';
 import { hash01, f32 as f, clamp } from './numeric';
 import { odinOf } from './odin-identity';
 import { Weather } from './climate';
@@ -391,4 +392,5 @@ export function surtrLine(town: LineTown, beast: Monster): void {
     town.emit(CombatCue.Telegraph, at, { creature: -1, radius: rules.radius, duration: rules.windup });
   }
   line.lands = town.time + rules.windup;
+  beginBossMotion(beast, true, town.time, line.lands, odin.position);
 }

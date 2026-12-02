@@ -127,6 +127,24 @@ export const recipes = {
     tier: Standing, priority: Priority.Moment, cap: 120, fade: 'none', skipWithReducedMotion: true,
   },
   // ---- The bosses' own patterns (`boss-pattern-fx.ts`, `boss-held.ts`): breaths, shards, falling fire, debris ----
+  /** Flame that lifts off the edge of Surtr's sword; its socket follows the grip. */
+  'surtr-edge-fire': {
+    shape: 'tongue', count: 1, lean: 1, life: [0.26, 0.4], motion: 'ease', travel: 'out', speed: [3, 7], spread: 0.4,
+    direction: -Math.PI / 2, size: [3.4, 5], least: 3, align: 'upright', sizeCurve: 'pop', end: 0.18, uneven: true,
+    tones: ['fire'], toneB: 'lava', layer: 1, held: 2, tier: Standing, priority: Priority.Work, cap: 16, fade: 'shrink', pales: true,
+  },
+  /** A small flat wisp left in the air as the burning blade moves on. */
+  'surtr-edge-smoke': {
+    shape: 'wisp', count: 1, lean: 1, life: [0.8, 1.15], motion: 'ease', travel: 'linear', speed: [12, 19], spread: 0.16,
+    direction: -Math.PI / 2, sway: [2.6, 6, 1], wind: 7, align: 'upright', size: [0.46, 0.66], sizeCurve: 'swell', start: 0.5, end: 1.35,
+    tones: ['ash.shade@140', 'shingle@120'], layer: 0, held: 4, tier: Standing, priority: Priority.Ambient, cap: 10, fade: 'wisp',
+  },
+  /** Hot flecks shed by the blade, carried along its tangent when it strikes. */
+  'surtr-edge-spark': {
+    shape: 'dot', count: 1, lean: 1, life: [0.34, 0.52], motion: 'ease', travel: 'out', speed: [7, 16], spread: 1.2,
+    direction: -Math.PI / 2, size: [0.75, 1.3], least: 1.5, align: 'upright', sizeCurve: 'blink',
+    tones: ['glass', 'fire', 'ash'], steps: [0, 0.42, 0.82], layer: 2, held: 2, tier: Standing, priority: Priority.Work, cap: 20, fade: 'none',
+  },
   /** A breath rolling out over its cone in low flat swells, frost or fire by the caller's tones; it thins away. */
   'boss-breath': {
     shape: 'puff', count: 18, lean: 8, life: [0.5, 0.7], motion: 'ease', travel: 'out', speed: [70, 120], spread: 0.5,

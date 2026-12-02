@@ -27,7 +27,9 @@ import { structureSpec } from '../../engine/src/building-catalog';
 import { activeWorkStroke } from '../../engine/src/work-stroke';
 import { monsterAim } from '../../engine/src/monster-navigation';
 import { monsterSize } from '../../engine/src/monster-size';
+import { bossProps } from '../../engine/src/boss-patterns';
 import { monsterFacing } from './monster-facing';
+import { visibleBossMotion } from './boss-poses';
 import { SceneNode, ShapeNode } from './paint';
 import { registerPick } from './world-pick-registry';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
@@ -302,8 +304,9 @@ export function moveAgents(
       const moved = rig && rig.last.x >= 0 ? sub(beast.position, rig.last) : point();
       // A monster faces what it strikes or stands against, however the crowd jostles it, and turns only for a clear
       // walk the other way; a shove is no step (monster-facing.ts).
+      const action = rig && !s.sceneView && beast.rank === MonsterRank.Guardian ? visibleBossMotion(beast, town.clock()) : undefined;
       const drawn = rig
-        ? monsterFacing(rig, beast, town.clock(), s.sceneView ? null : monsterAim(town, beast))
+        ? monsterFacing(rig, beast, town.clock(), s.sceneView || action ? null : monsterAim(town, beast), action?.heading)
         : null;
       const walking = drawn ? drawn.walking : beast.path.length > 0 || Math.hypot(moved.x, moved.y) > 0.0001;
       let blow = -1,
@@ -313,9 +316,9 @@ export function moveAgents(
         const period = beast.swingAt >= 0 ? Math.max(0.2, beast.ready - beast.swingAt)
           : lairBreed(town.map(), beast).pause;
         // The engine stamps each blow or spit; the cycle runs from that contact to the next.
-        if (!s.sceneView && beast.swingAt >= 0 && town.clock() - beast.swingAt < period) {
+        if (!action && !s.sceneView && beast.swingAt >= 0 && town.clock() - beast.swingAt < period) {
           blow = (town.clock() - beast.swingAt) / period;
-        } else if (!walking && !s.sceneView) {
+        } else if (!action && !walking && !s.sceneView) {
           const hitAt = beast.ready - period;
           // A ready timestamp can also schedule roaming. Require its actual damage event.
           const hit = town
@@ -337,7 +340,7 @@ export function moveAgents(
           windup = s.sceneView ? null : windupOf(town, beast),
           settle = settling.get(rig.body),
           // Come to rest mid-stride, it finishes the step it is in, its foot set down, before it stands.
-          settles = !walking && blow < 0 && windup === null && !!settle && town.clock() - settle.at < settleRules.most &&
+          settles = !walking && !action && blow < 0 && windup === null && !!settle && town.clock() - settle.at < settleRules.most &&
             monsterSteps(rig.body) === settle.steps;
         legs = walking || settles;
         poseMonster(rig.body, {
@@ -345,6 +348,8 @@ export function moveAgents(
           moved: settles ? Math.max(settle!.rate, settleRules.least) : stride,
           blow,
           windup,
+          boss: action,
+          carryingTree: beast.rank === MonsterRank.Guardian && bossProps(beast)?.held?.item === 'tree',
           emerged: s.sceneView || beast.bornAt < 0 ? -1 : town.clock() - beast.bornAt,
           clock: town.clock(),
           hold: crowdHold,
@@ -376,7 +381,7 @@ export function moveAgents(
       // Rank size, a blow's recoil and a wind-up's rear, over the pose above.
       const rank = s.sceneView
         ? { sx: 1, sy: 1, dx: 0, dy: 0 }
-        : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion, scale);
+        : poseRank(town, beast, sprite.paint, rig?.body, s.reducedMotion, scale, !!action);
       // A horde seen from afar is drawn as pictures of its poses: one quad a monster (`monster-cards.ts`).
       if (rig)
         monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&

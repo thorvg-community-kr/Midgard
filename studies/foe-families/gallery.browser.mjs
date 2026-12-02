@@ -3,6 +3,7 @@
 // Scenes: lineup (each new body at close and usual zoom on grass and on snow), strips (walking and striking),
 // bosses (each beside Odin and a tree child), studio (flat-lit comparisons and poses), side (the three families side by side, and as a horde's pictures at the
 // widest zoom), weather (each step's sky), surtr (his slam and his line of fire), won (the win and its sheet).
+// Explicitly select surtr-motion to capture the sword rig at 24 frames per second.
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -129,7 +130,7 @@ try {
           const { skin, attack } = kind.dress(id, kindRank);
           const clip = phase === 'walk' ? kind.walk : phase === 'idle' || phase === undefined ? kind.idle : attack;
           const contact = attack.markers.contact ?? attack.frames * .6;
-          const frame = phase === 'walk' ? kind.walk.frames * .38 : phase === 'raise' ? contact * .70
+          const frame = phase === 'walk' ? kind.walk.frames * .38 : phase === 'raise' ? attack.markers.raised ?? contact * .70
             : phase === 'contact' ? contact : phase === 'recover' ? contact + 6 : 0;
           skin.pose(kind.bank.pose(clip, frame));
           const x = (index % columns + .5) * step - (slot === 5 ? (action ? 62 : 124) : action ? 14 : 0);
@@ -175,9 +176,67 @@ try {
       await stage(name, poses.map(([label, phase]) => [label, 2, rank, 2, arms, phase]), 5, 264, 208, 4, '#a7ad90', true);
     }
     await stage('frost-lord', poses.map(([label, phase]) => bossAt(2, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
+    await stage('skeleton-king', poses.map(([label, phase]) => bossAt(3, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
+    await stage('fire-captain', poses.map(([label, phase]) => bossAt(4, label, phase)), 5, 264, 270, 1.38, '#a7ad90', true);
     await stage('surtr', poses.map(([label, phase]) => bossAt(5, label, phase)), 5, 264, 270, .82, '#a7ad90', true);
     if (errors.length) throw new Error(errors.join('\n'));
     await context.close();
+  }
+
+  if (only.includes('surtr-motion')) {
+    const { page, context, errors } = await open({ width: 800, height: 520 });
+    const fps = 24, count = 88, folder = resolve(out, 'frames');
+    await mkdir(folder, { recursive: true });
+    await page.evaluate(async (fps) => {
+      const { SceneNode, ShapeNode } = await import('/packages/native-renderer/src/paint.ts');
+      const { WebCanvasAdapter } = await import('/packages/native-renderer/src/webcanvas-adapter.ts');
+      const { monsterKind } = await import('/packages/native-renderer/src/monster-figures.ts');
+      const { bossDrawing } = await import('/packages/native-renderer/src/boss-poses.ts');
+      const { patternRules } = await import('/packages/engine/src/boss-patterns.ts');
+      const { DungeonKind } = await import('/packages/engine/src/world-types.ts');
+      const { Family, FoeArms, FoeBody } = mod.steps, { Guardian } = mod.ranks.MonsterRank;
+      const kind = monsterKind(DungeonKind.Cave, Guardian, { family: Family.Fire, body: FoeBody.Surtr, arms: FoeArms.None });
+      const { skin, attack } = kind.dress(0, Guardian), { tvg } = goldfantasy.host;
+      const canvas = document.createElement('canvas'), label = document.createElement('output'), panel = document.createElement('div');
+      panel.id = 'surtr-motion';
+      panel.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#bec2a8';
+      label.style.cssText = 'position:absolute;left:28px;bottom:24px;color:#2a2d26;font:600 18px system-ui';
+      panel.append(canvas, label);
+      document.body.append(panel);
+      const canvasView = new tvg.Canvas(canvas, { width: 800, height: 520, enableDevicePixelRatio: false });
+      const adapter = new WebCanvasAdapter(tvg), root = new SceneNode(), x = 375, y = 446, zoom = 3.8;
+      root.add(new ShapeNode().appendCircle(x, y + 3, 67, 12).fill(24, 30, 26, 52));
+      skin.node.transform([zoom, 0, x, 0, zoom, y, 0, 0, 1]);
+      root.add(skin.node);
+      canvasView.add(adapter.sync(root));
+      const start = 1.25, contact = start + patternRules.sweep.windup;
+      const swing = { swing: true, start, contact, heading: { x: 1, y: 0 } };
+      window.drawSurtr = (time) => {
+        let clip = kind.idle, frame = time * 24, phase = 'Stand';
+        if (time >= 0.5 && time < start) {
+          clip = kind.walk;
+          frame = (time - 0.5) * 32;
+          phase = 'Walk';
+        } else if (time >= start && time < contact + 0.48) {
+          clip = attack;
+          const sample = time >= contact && time - 1 / fps < contact ? contact : time;
+          frame = bossDrawing(attack, swing, sample);
+          phase = time < contact ? 'Raise' : time < contact + 0.12 ? 'Contact' : 'Recover';
+        }
+        skin.pose(kind.bank.pose(clip, frame));
+        adapter.sync(root);
+        canvasView.update().render();
+        canvas.getContext('webgl2').finish();
+        label.textContent = phase;
+      };
+    }, fps);
+    for (let i = 0; i < count; ++i) {
+      await page.evaluate((time) => drawSurtr(time), i / fps);
+      await page.locator('#surtr-motion').screenshot({ path: resolve(folder, `${String(i).padStart(3, '0')}.png`) });
+    }
+    if (errors.length) throw new Error(errors.join('\n'));
+    await context.close();
+    console.log(`surtr-motion · ${count} frames at ${fps} fps`);
   }
 
   if (want('lineup')) {

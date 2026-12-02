@@ -3,8 +3,7 @@
 // behind it as it winds up and swept down as the swing lands; a rock lifted over its head and thrown in an arc with its
 // shadow running on the ground under it; molten rock the same in lava and ash; the frost lord's ice shards and Surtr's
 // fire seen in flight as their marks fill; burning ground licking with flame until it goes out; the frozen breathing
-// rime. The bosses' own figures are not touched: what they hold is a piece of its own, set at the hand by the figure's
-// size and facing. Flat two tones, no stroke; every time is the engine's.
+// rime. A held tree follows the rig's hand, and a thrown prop keeps that release point for its flight.
 import { bossAfield } from '../../engine/src/boss-raids';
 import { bossProps, frozenNow, phaseTwo, type Flight, type Held } from '../../engine/src/boss-patterns';
 import { Family, familyOf } from '../../engine/src/campaign-steps';
@@ -18,10 +17,13 @@ import { Rect } from '../../native-ui/src/types';
 import { appendSmooth, cuesOf, ease, jitter, unit } from './combat-paint';
 import { DepthSlot, inFront } from './combat-depth';
 import { monsterHeight, windupOf } from './monster-rank-look';
-import { SceneNode, ShapeNode } from './paint';
+import { SceneNode, ShapeNode, type Matrix } from './paint';
+import { monsterHand } from './monster-figures';
+import { monsterParts } from './world-sprites';
 import { burstAt, streamAt } from './particles/particle-emitters';
 import { namedTone } from './particles/particle-tones';
 import { screenWay } from './boss-pattern-fx';
+import { updateSurtrSword } from './surtr-sword-fx';
 import { treeAt, TreeBatch } from './tree-painter';
 import type { WorldRendererState } from './world-renderer-state';
 
@@ -56,6 +58,7 @@ interface Piece {
   /** The screen point of the picture's own foot, which the transform carries to the hand. */
   foot: Point;
   shadow?: ShapeNode;
+  release?: Point;
 }
 interface HeldState {
   town: Town;
@@ -105,14 +108,18 @@ function pose(piece: Piece, hand: Point, angle: number, facing: number, k: numbe
     a = facing * c, b = -facing * sn, cc = sn, d = c;
   piece.slot.node.transform([a, b, hand.x - a * piece.foot.x - b * piece.foot.y, cc, d, hand.y - cc * piece.foot.x - d * piece.foot.y, 0, 0, 1]);
 }
-/** The boss's drawn foot, facing and height. */
-function figureOf(s: WorldRendererState, town: Town, boss: Monster): { foot: Point; facing: number; height: number } {
-  const sprite = s.beasts.get(boss.id), m = sprite?.paint.matrix;
+const placed = ([a, b, x, c, d, y]: Matrix, p: Point): Point => ({ x: a * p.x + b * p.y + x, y: c * p.x + d * p.y + y });
+/** The boss's drawn hand and foot, facing and height. */
+function figureOf(s: WorldRendererState, town: Town, boss: Monster) {
+  const sprite = s.beasts.get(boss.id), m = sprite?.paint.matrix,
+    body = sprite && monsterParts(sprite.paint)?.body,
+    joint = body && monsterHand(body);
   const foot = m ? { x: m[2], y: m[5] } : project(boss.position.x, boss.position.y);
-  return { foot, facing: m && m[0] < 0 ? -1 : 1, height: monsterHeight(town, boss, s) };
+  const hand = body && joint && m ? placed(m, placed(body.matrix, joint)) : undefined;
+  return { foot, hand, facing: m && m[0] < 0 ? -1 : 1, height: monsterHeight(town, boss, s) };
 }
-const handOf = (fig: { foot: Point; facing: number; height: number }, up = 0.55): Point =>
-  ({ x: fig.foot.x + fig.facing * fig.height * 0.28, y: fig.foot.y - fig.height * up });
+const handOf = (fig: { foot: Point; facing: number; height: number }): Point =>
+  ({ x: fig.foot.x + fig.facing * fig.height * 0.28, y: fig.foot.y - fig.height * 0.55 });
 
 /** One frame of what bosses hold, throw and leave burning. */
 export function updateBossHeld(s: WorldRendererState, town: Town): void {
@@ -154,6 +161,7 @@ export function updateBossHeld(s: WorldRendererState, town: Town): void {
     for (const ground of props.burning) burnGround(s, town, state, ground.shape, ground.from, ground.until, now);
   }
   if (boss && phaseTwo(boss)) fiercer(s, town, boss, figureOf(s, town, boss).height);
+  updateSurtrSword(s, town, boss);
   for (const [key, piece] of state.pieces) {
     if (wanted.has(key)) continue;
     piece.slot.detach();
@@ -182,9 +190,8 @@ function holdItem(s: WorldRendererState, town: Town, state: HeldState, boss: Mon
     if (wind !== null && now - held.since > 0.9) angle = rest + (raised - rest) * ease.smooth(wind);
     else if (since < sweep) angle = raised + (swept - raised) * ease.out(since / sweep);
     else if (since < sweep + back) angle = swept + (rest - swept) * ease.smooth((since - sweep) / back);
-    // The hand rises with the figure's own wind-up (it has no pose of holding: the tree follows where its arm goes).
-    const lifted = wind !== null && now - held.since > 0.9 ? 0.55 + 0.35 * ease.smooth(wind) : 0.55,
-      hand = rise < 1 ? { x: fig.foot.x + fig.facing * fig.height * 0.3, y: fig.foot.y - fig.height * 0.55 * ease.out(rise) } : handOf(fig, lifted);
+    const grip = fig.hand ?? handOf(fig), u = ease.out(rise),
+      hand = { x: fig.foot.x + (grip.x - fig.foot.x) * u, y: fig.foot.y + (grip.y - fig.foot.y) * u };
     pose(piece, hand, angle, fig.facing, heldRules.treeScale * scale * (0.7 + 0.3 * ease.out(rise)));
   } else {
     // A rock comes up from the ground at the boss's feet to over its head.
@@ -200,7 +207,8 @@ function fly(s: WorldRendererState, town: Town, state: HeldState, boss: Monster,
   const key = `flight-${boss.id}-${flight.start}-${i}`, piece = pieceFor(s, town, state, key, flight.item, flight.cell, flight.index);
   wanted.add(key);
   const u = unit((now - flight.start) / Math.max(1e-6, flight.lands - flight.start)),
-    from = flight.item === 'tree' ? handOf(fig) : { x: fig.foot.x + fig.facing * fig.height * 0.1, y: fig.foot.y - fig.height * 1.08 },
+    from = (piece.release ??= flight.item === 'tree' ? fig.hand ?? handOf(fig)
+      : { x: fig.foot.x + fig.facing * fig.height * 0.1, y: fig.foot.y - fig.height * 1.08 }),
     to = project(flight.to.x, flight.to.y),
     ground = { x: flight.from.x + (flight.to.x - flight.from.x) * u, y: flight.from.y + (flight.to.y - flight.from.y) * u },
     gp = project(ground.x, ground.y),

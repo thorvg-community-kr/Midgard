@@ -1,7 +1,7 @@
 // Every boss pattern (`boss-patterns.ts`) drawn by the real renderer at the usual zoom, as a strip across its life
 // (the mark filling, the strike, what it leaves), for `artifacts/refactor/boss-patterns/gallery.html`. Each boss is set
 // down by Odin and a handful of tree children, the stream off, and made to take up the pattern (`forcePattern`).
-//   node studies/boss-patterns/capture.browser.mjs [--root DIR] [--out DIR] [pattern ...]
+//   node studies/boss-patterns/capture.browser.mjs [--root DIR] [--out DIR] [--animate] [pattern ...]
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -12,7 +12,7 @@ const args = process.argv.slice(2),
   opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args[i + 1]; },
   root = resolve(opt('root', '.')),
   out = resolve(opt('out', 'artifacts/refactor/boss-patterns')),
-  valued = new Set(['--root', '--out']),
+  valued = new Set(['--root', '--out']), animate = args.includes('--animate'),
   only = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 await mkdir(resolve(out, 'shots'), { recursive: true });
 /** [boss slot, pattern, how far off the boss stands, the strip's offsets from the moment it begins] */
@@ -28,7 +28,7 @@ const scenes = [
   [5, 'eruption', 2, [0.1, 0.9, 1.6, 2.2, 2.45, 2.6, 2.9, 3.6], true],
 ].filter(([, id]) => !only.length || only.includes(id));
 const server = await createServer({
-  root, configFile: resolve(root, 'vite.config.ts'), cacheDir: resolve(root, '.vite-bosspatterns'), logLevel: 'error',
+  root, configFile: resolve(root, 'vite.config.ts'), cacheDir: resolve(out, '.vite'), logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } },
 });
 let browser;
@@ -88,11 +88,11 @@ try {
       }
       g.paused = true;
     };
-    window.shoot = (p, zoom, w, h) => {
+    window.shoot = (p, zoom, w, h, up = 0.6) => {
       const c = g.camera, q = mod.geo.project(p.x, p.y);
       for (let i = 0; i < 3; ++i) { c.zoom = zoom; g.zoomGoal = zoom; c.x = q.x; c.y = q.y; goldfantasy.host.render((window.shotClock += 1 / 600)); }
       const sx = (q.x - c.x) * c.zoom + goldfantasy.host.width / 2, sy = (q.y - c.y) * c.zoom + goldfantasy.host.height / 2;
-      return { x: Math.max(0, Math.min(goldfantasy.host.width - w, Math.round(sx - w / 2))), y: Math.max(0, Math.min(goldfantasy.host.height - h, Math.round(sy - h * 0.6))), width: w, height: h };
+      return { x: Math.max(0, Math.min(goldfantasy.host.width - w, Math.round(sx - w / 2))), y: Math.max(0, Math.min(goldfantasy.host.height - h, Math.round(sy - h * up))), width: w, height: h };
     };
     window.bosses = {};
     window.bossOf = (slot) => {
@@ -151,16 +151,17 @@ try {
       return { boss: mod.boss.bossName(t, b), begun: !!begun };
     })(slot, id, dx), { slot, id, dx });
     console.log(slot, id, staged);
-    const frames = [];
-    for (const [i, offset] of offsets.entries()) {
+    const frames = [], fps = 24;
+    const samples = animate ? Array.from({ length: Math.ceil(offsets.at(-1) * fps) + 1 }, (_, i) => i / fps) : offsets;
+    for (const [i, offset] of samples.entries()) {
       await page.evaluate((offset) => { const t = goldfantasy.app.gameSession.game.town; step(Math.max(0, window.t0 + offset - t.time)); }, offset);
-      const clip = await page.evaluate(() => shoot(window.focus, usualZoom, 720, 460));
-      const file = `shots/${staged.boss.replace(/\W+/g, '-').toLowerCase()}-${id}-${i}.png`;
+      const clip = await page.evaluate((animate) => animate ? shoot(window.focus, usualZoom * 0.73, 800, 520, 0.72) : shoot(window.focus, usualZoom, 720, 460), animate);
+      const file = `shots/${staged.boss.replace(/\W+/g, '-').toLowerCase()}-${id}-${animate ? String(i).padStart(3, '0') : i}.png`;
       await page.screenshot({ path: resolve(out, file), clip });
       frames.push({ file, offset });
     }
     strips.push({ boss: staged.boss, pattern: id, begun: staged.begun, frames });
-    if (close) {
+    if (close && !animate) {
       // The same moments again, close in: staged afresh so the pattern runs as before.
       const near = [];
       await page.evaluate(({ slot, id, dx }) => window.restage(slot, id, dx), { slot, id, dx });

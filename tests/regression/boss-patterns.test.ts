@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { bossStep, isBoss, sendBoss } from '../../packages/engine/src/boss-raids';
 import { BossKind, bossKind, forcePattern, kindPatterns, summonerOf, type PatternId } from '../../packages/engine/src/boss-patterns';
 import { CombatCue } from '../../packages/engine/src/combat-events';
+import { bossMotion } from '../../packages/engine/src/boss-motion';
 import { insideShape, markRules, round, type MarkShape } from '../../packages/engine/src/danger-marks';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
@@ -74,6 +75,24 @@ function play(town: Town, boss: ReturnType<typeof staged>['boss'], id: PatternId
 }
 
 describe('boss patterns', () => {
+  it('plays the axe contact even when nobody is inside the swing', () => {
+    const { town, boss, odin } = staged(3);
+    town.folk = [odin];
+    forcePattern(town, boss, 'axe');
+    bossStep(town as never, boss);
+    const motion = bossMotion(boss)!;
+    const mark = town.events.find(event => event.cue === CombatCue.Telegraph && event.text === 'boss:axe')!;
+    expect(motion.swing).toBe(true);
+    expect(motion.contact).toBeCloseTo(mark.at + mark.duration);
+    odin.position = point(boss.position.x + 30, boss.position.y);
+    town.time = motion.contact;
+    const health = odin.health;
+    bossStep(town as never, boss);
+    expect(odin.health).toBe(health);
+    expect(town.events.some(event => event.cue === CombatCue.Slam && event.text === 'boss:axe')).toBe(true);
+    expect(bossMotion(boss)).toBe(motion);
+  });
+
   it('strikes exactly the units its marks covered, by their shape, for every pattern of every boss', () => {
     markRules.step = false;
     const kinds = [BossKind.Fragment, BossKind.RimeGiant, BossKind.Lord, BossKind.King, BossKind.Captain, BossKind.Surtr];

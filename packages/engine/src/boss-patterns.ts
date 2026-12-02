@@ -27,6 +27,7 @@ import { bounded, inPlay } from './play-area';
 import { Calling, Monster, type Person } from './person';
 import { hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { StrikeKind } from './strike-kind';
+import { beginBossMotion } from './boss-motion';
 import { treePosition } from './world-map';
 import { Terrain } from './world-types';
 import { bossNumber, bossRules, isRimeGiant } from './boss-raids';
@@ -716,7 +717,7 @@ function begin(town: PatternTown, beast: Monster, state: PatternState): void {
   const step = state.steps.shift()!,
     aim = (state.stepsBegun++ > 0 && state.pattern && state.pattern !== 'roar' && state.pattern !== 'eruption' ? aimFor(town, beast, state.pattern) : null) ?? state.aim,
     strikes = aim ? step.lay(town, beast, aim) : null;
-  if (!strikes) {
+  if (!aim || !strikes) {
     state.steps = [];
     state.held = null;
     if (!busy(state, town.time)) state.next = town.time + pauseOf(beast);
@@ -726,6 +727,10 @@ function begin(town: PatternTown, beast: Monster, state: PatternState): void {
     state.rootUntil = town.time + step.root;
     beast.windupUntil = state.rootUntil;
     beast.path = [];
+    const { pattern, fx, lands } = strikes[0];
+    const swing = pattern === 'slam' || pattern === 'hammer' || pattern === 'shockwave' || pattern === 'axe' ||
+      pattern === 'charge' || pattern === 'sweep' || fx === 'treeswing' || fx === 'treebreak' || fx === 'treethrow';
+    beginBossMotion(beast, swing, town.time, Math.min(lands, state.rootUntil), aim.position);
     // The boss's own wind-up, so its figure rises to the blow (`windupOf`): no mark of its own.
     if (strikes[0].pattern !== 'slam') town.emit(CombatCue.Telegraph, beast.position, { creature: beast.id, radius: 0, duration: step.root, text: strikes[0].pattern === 'roar' ? 'boss:roar' : '' });
   }

@@ -1,13 +1,17 @@
 // What every kind of monster provides: one shared set of solved poses, and art dressed per creature.
 import type { MonsterRank } from '../../engine/src/combat-events';
 import type { RigClip } from './rig-clip';
-import type { Matrix } from './paint';
+import type { Matrix, PaintNode } from './paint';
 import type { RigSkin } from './rig-skin';
 
 /** One creature's own art and the blow that suits what it carries. */
 export interface MonsterDress {
   skin: RigSkin;
   attack: RigClip;
+  /** A boss's breath, summons and other actions that leave its weapon at rest. */
+  cast?: RigClip;
+  /** A carried weapon that can give way to a prop picked up during an action. */
+  weapon?: PaintNode;
 }
 /** A lair's creature. Every one of them shares the bank; only the art differs from one to the next. */
 /** Solved poses shared by every figure of a kind (`PoseBank`, or the tree child's clips for an upright enemy of the

@@ -121,7 +121,8 @@ export function windupOf(town: Town, beast: Monster): number | null {
 }
 
 /** Poses rank, recoil and wind-up over whatever the body already holds; returns the sprite's own scale (rank and size) and shift. */
-export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined, reducedMotion = false, scale?: readonly [number, number]): RankPose {
+export function poseRank(town: Town, beast: Monster, root: SceneNode, body: SceneNode | undefined, reducedMotion = false,
+  scale?: readonly [number, number], acting = false): RankPose {
   // A den is a still nest: no size, crown, recoil or rearing of ours.
   if ((beast.animal !== null && beast.animal !== undefined) || beast.rank === MonsterRank.Den) return still;
   const rank = beast.rank ?? MonsterRank.Grunt,
@@ -132,7 +133,7 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
     rigs.set(root, rig);
   }
   const recoil = reducedMotion ? hitReaction(town.clock()) : recoilOf(town, beast),
-    rear = windupOf(town, beast);
+    rear = acting ? null : windupOf(town, beast);
   if (body) {
     body.shaded(root.shade ? undefined : recoil.tint);
     let pose: Matrix = [1 + recoil.squash * 0.07, 0, 0, 0, 1 - recoil.squash * 0.07, 0, 0, 0, 1];

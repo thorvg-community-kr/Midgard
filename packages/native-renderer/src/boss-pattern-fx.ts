@@ -59,14 +59,22 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
     case 'shockwave':
       breakGround(s, town, middle, shape.kind === 'band' ? shape.half * 1.1 : 0.7, at, seed, family, { cracks: 4, chunks: 2, flash: false });
       break;
-    case 'axe':
     case 'sweep':
+      // The blade's own trail carries the swing. The ground catches along the rim after the first contact.
+      for (const [i, p] of along(shape, 5, 0.78).entries()) {
+        const contact = at + Math.abs(i - 2) * 0.034;
+        breakGround(s, town, p, 0.59, contact, seed + i * 31, Family.Fire, { cracks: 2, chunks: 1, wave: i === 2, flash: i === 2 });
+        burstAt(s, town, 'slam-tongue', { foot: p, seed: seed + 500 + i, at: contact, scale: 0.85, change: { count: 1 } });
+      }
+      thrownBack(s, town, { ...event, position: shape.kind === 'sector' ? shape.at : middle }, 2.2, seed);
+      break;
+    case 'axe':
     case 'treeswing': {
       // Broken ground along the arc the blow swept, the struck thrown off it.
-      const points = along(shape, name === 'sweep' ? 5 : 4);
+      const points = along(shape, 4);
       for (const [i, p] of points.entries())
         breakGround(s, town, p, 0.6, at + i * 0.025, seed + i * 31, family, { cracks: 3, chunks: 1, wave: i % 2 === 0, flash: i === 0 });
-      if (name === 'sweep' || family === Family.Fire) for (const [i, p] of points.entries()) burstAt(s, town, 'slam-tongue', { foot: p, seed: seed + 500 + i, at: at + 0.03 * i });
+      if (family === Family.Fire) for (const [i, p] of points.entries()) burstAt(s, town, 'slam-tongue', { foot: p, seed: seed + 500 + i, at: at + 0.03 * i });
       if (name === 'treeswing') for (const [i, p] of points.entries()) if (i % 2) burstAt(s, town, 'boss-leaf', { foot: p, lift: 18, seed: seed + 600 + i, at });
       thrownBack(s, town, { ...event, position: shape.kind === 'sector' ? shape.at : middle }, 2.2, seed);
       break;

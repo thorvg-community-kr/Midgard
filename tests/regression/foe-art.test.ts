@@ -4,7 +4,8 @@ import { Family, FoeArms, FoeBody, type FoeLook } from '../../packages/engine/sr
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { DungeonKind } from '../../packages/engine/src/world-types';
 import { paints, sheets } from '../../packages/native-renderer/src/foe-families';
-import { monsterKind } from '../../packages/native-renderer/src/monster-figures';
+import { bossDrawing } from '../../packages/native-renderer/src/boss-poses';
+import { monsterBody, monsterHand, monsterKind, poseMonster } from '../../packages/native-renderer/src/monster-figures';
 import { rankScale } from '../../packages/native-renderer/src/monster-rank-look';
 import { SceneNode, ShapeNode, type Matrix, type PaintNode } from '../../packages/native-renderer/src/paint';
 import { sproutSockets } from '../../packages/native-renderer/src/sprout-modular-motion';
@@ -112,12 +113,94 @@ describe('campaign enemy art', () => {
   it('preserves Surtr’s original blade outline and flame planes during path cleanup', () => {
     const surtr = kindOf(foe(Family.Fire, FoeBody.Surtr), MonsterRank.Guardian);
     const { skin } = surtr.dress(0, MonsterRank.Guardian);
-    const upperBody = shapesOf(skin.node.children.at(-1)!);
-    const originalBlade = sheets.fire.surtr.parts.mass.filter(fill => fill.ink === 'fire.lit' || fill.ink === 'sea.lit');
+    const upperBody = shapesOf(skin.node);
+    const originalBlade = sheets.fire.surtr.wield!.layers.filter(layer => layer.bone === 'weapon-grip').flatMap(layer => layer.fills)
+      .filter(fill => fill.ink === 'fire.lit' || fill.ink === 'sea.lit');
+    expect(originalBlade).toHaveLength(2);
     for (const original of paints(originalBlade)) {
       expect(upperBody.find(shape => shape.color?.join() === original.color?.join())?.commands).toEqual(original.commands);
     }
     expect(upperBody.some(shape => shape.commands.some(([verb]) => verb === 'C'))).toBe(true);
     expect(upperBody.some(shape => shape.color?.slice(0, 3).join() === palette.fire.lit.join())).toBe(true);
+  });
+
+  it.each([
+    [Family.Frost, FoeBody.King], [Family.Fire, FoeBody.Captain], [Family.Fire, FoeBody.Surtr],
+  ])('seats boss %s/%s’s weapon arm on the body through the entire swing', (family, body) => {
+    const kind = kindOf(foe(family, body), MonsterRank.Guardian);
+    const { skin, attack } = kind.dress(0, MonsterRank.Guardian), arm = skin.skeleton.bone('weapon-arm'), torso = skin.skeleton.bone('spine');
+    const joint: Point = [skin.skeleton.restX[arm], skin.skeleton.restY[arm]];
+    const motion = { swing: true, start: 5, contact: 6.3, heading: { x: 1, y: 0 } };
+    const contact = bossDrawing(attack, motion, motion.contact);
+    expect(contact).toBe(attack.markers.contact);
+    expect(bossDrawing(attack, motion, 6.25)).toBeGreaterThan(contact - 5);
+    expect(bossDrawing(attack, motion, 6.5)).toBeGreaterThan(contact);
+    for (let frame = 0; frame <= attack.frames; frame++) {
+      const pose = kind.bank.pose(attack, frame);
+      expectPoint(at(pose[arm], joint), at(pose[torso], joint));
+      if (frame === contact) {
+        skin.pose(pose);
+        expect(pose[arm]).not.toEqual(pose[torso]);
+        expect(skin.node.children.some(piece => piece.matrix.every((value, i) => value === Math.fround(pose[arm][i])))).toBe(true);
+      }
+    }
+    const rest = kind.bank.pose(attack, 0)[arm];
+    kind.bank.pose(attack, attack.frames)[arm].forEach((value, i) => expect(value).toBeCloseTo(rest[i]));
+  });
+
+  it('keeps Surtr’s left grip behind his torso and returns the sword from contact to a low carry', () => {
+    const kind = kindOf(foe(Family.Fire, FoeBody.Surtr), MonsterRank.Guardian);
+    const { skin, attack } = kind.dress(0, MonsterRank.Guardian), { skeleton } = skin;
+    const upper = skeleton.bone('weapon-arm'), elbow = skeleton.bone('weapon-forearm'), wrist = skeleton.bone('weapon-grip'), torso = skeleton.bone('spine');
+    const joint = (bone: number): Point => [skeleton.restX[bone], skeleton.restY[bone]];
+    const bladePoint: Point = [-23.16, -99.984];
+    const bladeAngle = (pose: readonly Matrix[]) => {
+      const [x, y] = at(pose[wrist], joint(wrist)), [tipX, tipY] = at(pose[wrist], bladePoint);
+      return Math.atan2(tipY - y, tipX - x) * 180 / Math.PI;
+    };
+    const idle = kind.bank.pose(kind.idle, 0), walk = kind.bank.pose(kind.walk, kind.walk.frames * 0.38);
+    expect(skeleton.restX[upper]).toBeLessThan(skeleton.restX[torso]);
+    skin.pose(idle);
+    expect(skin.node.children.at(-1)!.matrix).toEqual(idle[torso]);
+    expect(bladeAngle(idle)).toBeGreaterThan(10);
+    expect(bladeAngle(walk)).toBeLessThan(30);
+    const raised = kind.bank.pose(attack, attack.markers.raised);
+    expectPoint(at(raised[wrist], bladePoint), at(raised[torso], bladePoint));
+    const strike = kind.bank.pose(attack, attack.markers.contact);
+    expect(bladeAngle(strike)).toBeGreaterThan(40);
+    for (let frame = 0; frame <= attack.frames; frame++) {
+      const pose = kind.bank.pose(attack, frame);
+      expectPoint(at(pose[upper], joint(elbow)), at(pose[elbow], joint(elbow)));
+      expectPoint(at(pose[elbow], joint(wrist)), at(pose[wrist], joint(wrist)));
+      if (frame >= attack.markers.contact) expect(bladeAngle(pose)).toBeGreaterThan(10);
+    }
+    expect(bladeAngle(kind.bank.pose(attack, attack.frames))).toBeCloseTo(bladeAngle(idle));
+  });
+
+  it('draws Surtr’s contact as the hit lands inside a held animation frame', () => {
+    const look = foe(Family.Fire, FoeBody.Surtr), body = new SceneNode(), rank = MonsterRank.Guardian;
+    const kind = kindOf(look, rank), { skin, attack } = kind.dress(32, rank);
+    monsterBody(body, DungeonKind.Cave, 32, rank, false, look);
+    const blade = shapesOf(body).find(shape => shape.color?.slice(0, 3).join() === palette.fire.lit.join())!;
+    const boss = { swing: true, start: 4, contact: 5.3, heading: { x: 1, y: 0 } };
+    const before = { walking: false, moved: 0, blow: -1, clock: 5.2, boss };
+    const impact = kind.bank.pose(attack, attack.markers.contact)[skin.skeleton.bone('weapon-grip')];
+    poseMonster(body, before, 1);
+    expect(blade.matrix).not.toEqual(impact);
+    poseMonster(body, { ...before, clock: 5.3 - 1e-7 }, 1);
+    expect(blade.matrix).toEqual(impact);
+  });
+
+  it('moves the rime giant’s hand and replaces its club while it swings a tree', () => {
+    const body = new SceneNode();
+    monsterBody(body, DungeonKind.GiantHall, 42, MonsterRank.Guardian);
+    const hand = monsterHand(body), club = (body.children[0] as SceneNode).children.at(-2)!;
+    expect(club.alpha).toBe(255);
+    const boss = { swing: true, start: 4, contact: 5, heading: { x: 1, y: 0 } };
+    poseMonster(body, { walking: false, moved: 0, blow: -1, clock: 5, boss, carryingTree: true });
+    expect(monsterHand(body)).not.toEqual(hand);
+    expect(club.alpha).toBe(0);
+    poseMonster(body, { walking: false, moved: 0, blow: -1, clock: 6 });
+    expect(club.alpha).toBe(255);
   });
 });

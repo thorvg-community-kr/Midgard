@@ -61,9 +61,9 @@ export function jotunnKind(): MonsterKind {
       if (rank === MonsterRank.Brute) face.push(crest(-1.5, -38.6, 4.4));
       skin.piece('head', ...face);
       const forearm = arm(8.6, thought.body);
-      if (armed) skin.piece('hand.r', ...boughClub(8.6, -12.6, 17, 6));
+      const weapon = armed ? skin.piece('hand.r', ...boughClub(8.6, -12.6, 17, 6)) : undefined;
       skin.piece('arm.r.2', forearm);
-      return { skin, attack: armed ? humanoidClips.chop : humanoidClips.slam };
+      return { skin, attack: armed ? humanoidClips.chop : humanoidClips.slam, weapon };
     },
   };
   return kind;

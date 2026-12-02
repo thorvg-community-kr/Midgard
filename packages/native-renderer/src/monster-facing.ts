@@ -42,12 +42,13 @@ export interface MonsterMotion {
  * one it is planted against, or the wall it wrecks) it faces them, however the crowd jostles it; a shove with no
  * path is not a walk and turns nothing. Updates `state`.
  */
-export function monsterFacing(state: MonsterFacing, beast: MonsterMotion, clock: number, aim: Point | null): { facing: number; walking: boolean } {
+export function monsterFacing(state: MonsterFacing, beast: MonsterMotion, clock: number, aim: Point | null,
+  stroke?: Point): { facing: number; walking: boolean } {
   const last = state.last,
     moved = last && last.x >= 0 ? point(beast.position.x - last.x, beast.position.y - last.y) : point(),
     period = beast.swingAt >= 0 ? Math.max(0.2, beast.ready - beast.swingAt) : 0,
     striking = beast.swingAt >= 0 && clock - beast.swingAt < period,
-    target = striking && beast.swingHeading ? beast.swingHeading : aim ? point(aim.x - beast.position.x, aim.y - beast.position.y) : null,
+    target = stroke ?? (striking && beast.swingHeading ? beast.swingHeading : aim ? point(aim.x - beast.position.x, aim.y - beast.position.y) : null),
     // The first waypoint can lie a hair away: then the one after it tells the way.
     next = beast.path.find((at) => distance(at, beast.position) > 0.05),
     shift = Math.hypot(moved.x, moved.y),

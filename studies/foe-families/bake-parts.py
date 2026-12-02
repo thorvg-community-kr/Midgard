@@ -11,8 +11,8 @@ every part is mirrored to face +x and laid on the existing rigs in their rest po
   units), as the tree child is built: head and torso at the paper's neck and waist, the kit's arm laid straight
   from shoulder to fist (cut at the elbow along the bend's bisector) and its leg from hip to ankle, so the tree
   child's own clips swing it;
-- a boss from its selected lineup figure: the whole upper body (head, arms, weapon) as one mass on `spine`, and each
-  leg below the crotch on its own hip, so it strides;
+- a boss from its selected lineup figure: the body on `spine`, each leg below the crotch on its own hip, and a held
+  weapon with its arm bound to a separate hinge while the source layers keep their order;
 - held items as separate modules about their grip (the armory's grip diamonds), along the tool bone's +x, one unit
   long from the grip to the tip; a bow with its tips on the tree child's string ends.
 
@@ -144,8 +144,12 @@ def scaled(a, A, k):
 
 def part(sheet, group, place, keep=None, tolerance=0.004, smallest=0.0):
     """The fills of `group`, cut by `keep` (a list of boxes, or a function on sheet points), mapped by `place`."""
+    return mapped_part(sheet.groups[group], place, keep, tolerance, smallest)
+
+
+def mapped_part(paths, place, keep=None, tolerance=0.004, smallest=0.0):
     fills = []
-    for color, points in sheet.groups[group]:
+    for color, points in paths:
         loops = []
         if keep is None:
             loops = [points]
@@ -214,22 +218,109 @@ def wolf(sheet, kit):
     return {"parts": pieces}
 
 
+def box(x, y, right, bottom):
+    return [(x, y), (right, y), (right, bottom), (x, bottom)]
+
+
+def split_region(points, region):
+    """Take a convex region from a fill and return its cut along with disjoint pieces of the rest."""
+    outside = []
+    for (ax, ay), (bx, by) in zip(region, region[1:] + region[:1]):
+        def side(p):
+            return (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
+        outside.append(clip_plane(points, lambda p: -side(p)))
+        points = clip_plane(points, side)
+    return points, outside
+
+
+def arm_layers(held, bend):
+    if bend is None:
+        return [("weapon-arm", held)]
+    elbow, wrist = bend
+    dx, dy = wrist[0] - elbow[0], wrist[1] - elbow[1]
+    length = math.hypot(dx, dy)
+    dx, dy = dx / length, dy / length
+
+    # Overlap the cuts around the joint so turning the forearm cannot expose a seam.
+    def seat(points, joint, direction):
+        return clip_plane(points, lambda p: 5 + direction * ((p[0] - joint[0]) * dx + (p[1] - joint[1]) * dy))
+
+    return [
+        ("weapon-arm", [seat(points, elbow, -1) for points in held]),
+        ("weapon-forearm", [seat(seat(points, elbow, 1), wrist, -1) for points in held]),
+        ("weapon-grip", [seat(points, wrist, 1) for points in held]),
+    ]
+
+
+def boss_upper(paths, spec, rig, place, scale, tolerance):
+    """Keep the source fill order where a cut moves the hand and the weapon together."""
+    standing = []
+    layers = []
+    remap = {}
+    if "bend" in rig:
+        elbow, wrist = [(x, y) for x, y, _ in rig["bend"]]
+        shoulder_at, elbow_at = place(rig["shoulder"]), place(rig["elbow"])
+        remap["weapon-arm"] = fitted(rig["at"], shoulder_at, elbow, elbow_at, scale * 1.12)
+        remap["weapon-forearm"] = fitted(elbow, elbow_at, wrist, place(wrist), scale)
+    for index, (color, points) in enumerate(paths):
+        held = []
+        rest = [points]
+        if index in rig["whole"]:
+            rest, held = [], [points]
+        for region in rig.get("cuts", {}).get(index, []):
+            remaining = []
+            for piece in rest:
+                inside, outside = split_region(piece, region)
+                held.append(inside)
+                remaining.extend(outside)
+            rest = remaining
+        # A haft can cross a solid loin or chest on the source sheet. Keep that surface under the lifted weapon.
+        for region in rig.get("haft", {}).get(index, []):
+            held.append(split_region(points, region)[0])
+        standing.extend((color, piece) for piece in rest)
+        pieces = [("spine", rest, spec["mass"])]
+        pieces.extend((bone, loops, None) for bone, loops in arm_layers(held, rig.get("bend")))
+        for bone, loops, keep in pieces:
+            fills = mapped_part([(color, loop) for loop in loops], remap.get(bone, place), keep, tolerance, 0.02)
+            if not fills:
+                continue
+            if layers and layers[-1]["bone"] == bone:
+                layers[-1]["fills"].extend(fills)
+            else:
+                layers.append({"bone": bone, "fills": fills})
+    return standing, layers
+
+
 def boss(sheet, spec, height):
-    """A boss from its lineup figure: the upper mass rigid on `spine`, each leg below the crotch on its own hip."""
+    """Keep the lineup's fills at rest and bind the weapon and its forearm to their hinge."""
     k = height / (spec["ground"] - spec["top"])
     place = scaled((spec["mid"], spec["ground"]), (0, 0), k)
     tol = 0.003 * height
+    paths = sheet.groups[spec["group"]]
+    rig = spec.get("wield")
+    if rig:
+        paths, layers = boss_upper(paths, spec, rig, place, k, tol)
     pieces = {
-        "mass": part(sheet, spec["group"], place, spec["mass"], tol, 0.02),
         # The leg nearer the sheet's left steps ahead once mirrored: it is the near (+x) one.
-        "leg.r.1": part(sheet, spec["group"], place, spec["near"], tol, 0.02),
-        "leg.l.1": part(sheet, spec["group"], place, spec["far"], tol, 0.02),
+        "leg.r.1": mapped_part(paths, place, spec["near"], tol, 0.02),
+        "leg.l.1": mapped_part(paths, place, spec["far"], tol, 0.02),
     }
     hip = (spec["ground"] - spec["hip"]) * k
-    return {
+    figure = {
         "build": {"hip": round(hip, 3), "stance": round(spec["stance"] * k, 3), "neck": round((spec["ground"] - spec["neck"]) * k, 3)},
         "top": round(height, 3), "parts": pieces,
     }
+    if rig:
+        wield = {"at": [round(v, 3) for v in place(rig.get("shoulder", rig["at"]))], "cap": round(rig["cap"] * k, 3), "layers": layers}
+        if "bend" in rig:
+            elbow, wrist = rig["bend"]
+            wield["bend"] = [[round(px, 3), round(py, 3), round(radius * k, 3)] for (px, py), radius in [
+                (place(rig["elbow"]), elbow[2]), (place(wrist[:2]), wrist[2]),
+            ]]
+        figure["wield"] = wield
+    else:
+        pieces["mass"] = mapped_part(paths, place, spec["mass"], tol, 0.02)
+    return figure
 
 
 def weapon(sheet, group, grip, tip, flip=False, axis=(0.6, -0.8), setback=0.0):
@@ -344,6 +435,12 @@ baked = {
             "mass": [(None, None, None, 800), (1215, None, 1325, 855)],
             "near": [(None, 785, 1270, None)],
             "far": [(1270, 785, None, None)],
+            "wield": {
+                # Blade, lit hand and knuckle shading. The dark base connects the shaft and its front fist.
+                "at": (1205, 629), "cap": 19, "whole": [1, 9, 12, 24],
+                "cuts": {0: [box(1080, 612, 1212, 752), box(1376, 783, 1460, 877)]},
+                "haft": {0: [[(1116, 651), (1432, 799), (1440, 858), (1116, 729)]]},
+            },
         }, 40),
     },
     "fire": {
@@ -358,12 +455,25 @@ baked = {
             "mass": [(None, None, None, 875), (None, None, 575, None)],
             "near": [(575, 860, 720, None)],
             "far": [(720, 860, None, None)],
+            "wield": {
+                # The ember and dark lip of the mace head and the forearm that holds its haft.
+                "at": (827, 731), "cap": 24, "whole": [7, 10],
+                "cuts": {0: [box(441, 825, 624, 980)], 1: [box(761, 724, 910, 850)]},
+                "haft": {0: [[(570, 882), (844, 814), (850, 848), (570, 912)], box(798, 811, 855, 849)]},
+            },
         }, 48),
         "surtr": boss(fire_lineup, {
             "group": "surtr", "top": 18, "ground": 1001, "mid": 1200, "hip": 830, "neck": 560, "stance": 80,
             "mass": [(None, None, None, 835), (None, None, 1115, 895)],
             "near": [(1115, 820, 1200, None), (None, 895, 1200, None)],
             "far": [(1200, 820, None, None)],
+            "wield": {
+                # The flame planes stay whole on the wrist with the fist and guard.
+                "at": (1266, 540), "cap": 23, "bend": [(1292, 477, 18), (1302, 444, 15)],
+                # The left shoulder sits behind the chest. The overhead wrist stays at the sword's original grip.
+                "shoulder": (1253, 577), "elbow": (1339, 556), "whole": [2, 4, 6],
+                "cuts": {0: [[(1241, 350), (1440, 350), (1440, 589), (1241, 529)]]},
+            },
         }, 100),
     },
 }
@@ -444,6 +554,10 @@ if "--preview" in sys.argv:
             d = ImageDraw.Draw(im)
             for name in order[kind]:
                 for fill in entry["parts"].get(name, []):
+                    for loop in fill["loops"]:
+                        d.polygon([(cx + x * s, 860 + y * s) for x, y in loop], fill=tone(fill["ink"]))
+            for layer in entry.get("wield", {}).get("layers", []):
+                for fill in layer["fills"]:
                     for loop in fill["loops"]:
                         d.polygon([(cx + x * s, 860 + y * s) for x, y in loop], fill=tone(fill["ink"]))
             d.line([(0, 860), (900, 860)], fill=(0, 0, 0))
