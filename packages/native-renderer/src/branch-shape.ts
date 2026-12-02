@@ -53,6 +53,8 @@ const edgeAt = (s: SpineSample, width: number, side: number, dy = 0, turned = un
  * Appends a smooth closed outline through `points` (cubics by Catmull-Rom tangents), always wound the same way, so
  * outlines that overlap in one shape fill as one.
  */
+// The branch, its veil and its shadow trace the same outlines in different tones: each is fitted once.
+const fits = new Map<string, ReturnType<typeof fitClosedCatmullRom>>();
 function smoothClosed(shape: ShapeNode, given: readonly Point[]): void {
   const n = given.length;
   if (n < 3) return;
@@ -60,7 +62,12 @@ function smoothClosed(shape: ShapeNode, given: readonly Point[]): void {
   for (let i = 0; i < n; ++i) area += given[i].x * given[(i + 1) % n].y - given[(i + 1) % n].x * given[i].y;
   const points = area < 0 ? [...given].reverse() : given;
   // The curve through every point, refitted with the fewest cubics that keep to it (outline-fit.ts).
-  const pieces = fitClosedCatmullRom(points);
+  const key = points.map((p) => `${p.x},${p.y}`).join(' ');
+  let pieces = fits.get(key);
+  if (!pieces) {
+    if (fits.size >= 4096) fits.clear();
+    fits.set(key, (pieces = fitClosedCatmullRom(points)));
+  }
   shape.moveTo(f32(pieces[0][0].x), f32(pieces[0][0].y));
   for (const [, a, b, c] of pieces) shape.cubicTo(f32(a.x), f32(a.y), f32(b.x), f32(b.y), f32(c.x), f32(c.y));
   shape.close();

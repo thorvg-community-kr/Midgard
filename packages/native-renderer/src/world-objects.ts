@@ -16,7 +16,7 @@ import { WorldRendererState, builds, pool, type Pool, type Landmark, type Visual
 import { rowOf, drawRow, volcanoFootprint, registerDepth } from './world-depth';
 import { Footprint } from '../../engine/src/geometry';
 import { boughLeaves } from './world-tree-bough';
-import { branchPlan, paintWorldTree } from './world-tree';
+import { branchPlan, paintWorldTreeSteps } from './world-tree';
 import { wreathArt } from './world-wreath';
 import { boughGrowth, worldTreeFoot } from '../../engine/src/world-tree-bough';
 import { lightVolcano, paintVolcano, paintSteam, volcanoHeight, volcanoSmoke } from './volcano-painter';
@@ -221,6 +221,10 @@ export function refreshTreeRow(s: WorldRendererState, map: ReturnType<Town['map'
   buildTreeRow(s, map, climate, row);
 }
 export function buildObjects(s: WorldRendererState, town: Town, climate: Readonly<Climate>): void {
+  for (const _ of buildObjectSteps(s, town, climate));
+}
+/** `buildObjects` a row at a time, so a first drawing can be built over several frames. */
+export function* buildObjectSteps(s: WorldRendererState, town: Town, climate: Readonly<Climate>): Generator<void, void> {
   settlePeaks(town.map(), town.realmGate >= 0 ? town.realmArea : null);
   s.lights.remove();
   s.effects.remove();
@@ -299,7 +303,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
       // Leaves that come while the player watches this map open slowly; a loaded game shows them grown.
       const shown = s.boughShown.place === place ? Math.min(s.boughShown.leaves, leaves) : -1;
       if (renew(s.worldTreePaint, key)) {
-        s.worldTreeGrown = paintWorldTree(
+        s.worldTreeGrown = yield* paintWorldTreeSteps(
           s.worldTreePaint.paint!,
           project(heart.x, heart.y),
           growth,
@@ -441,6 +445,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
     }
     // A row the season's look has not reached yet is built in the look it shows (`look-sweep.ts`).
     refreshTreeRow(s, map, s.lookRows.has(row) ? (s.rowLook[row] ?? climate) : climate, row);
+    yield;
   }
   for (const wisp of s.wisps) {
     const orb = new SceneNode()
@@ -449,6 +454,7 @@ export function buildObjects(s: WorldRendererState, town: Town, climate: Readonl
     s.effects.add(orb);
     s.wispPaints.push(orb);
   }
+  yield;
   castStanding(s, town);
   s.buildingPools = s.pools.length;
   s.roadLights = new SceneNode();

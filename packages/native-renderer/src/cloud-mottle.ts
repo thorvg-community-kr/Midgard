@@ -28,12 +28,14 @@ class WrappedNoise {
     return f32(top + f32(f32(bottom - top) * sy));
   }
 }
-export function cloudBlotches(width: number, height: number, seed: number): Uint32Array {
+function blotchOctaves(seed: number): WrappedNoise[] {
   const octaves: WrappedNoise[] = [];
   for (let octave = 0, period = 6; octave < 4; octave++, period = f32(period * 2))
     octaves.push(new WrappedNoise(period, u32(seed + octave) >>> 0));
-  const pixels = new Uint32Array(f32(width * height));
-  for (let y = 0; y < height; y++)
+  return octaves;
+}
+function blotchRows(pixels: Uint32Array, width: number, height: number, octaves: readonly WrappedNoise[], from: number, to: number): void {
+  for (let y = from; y < to; y++)
     for (let x = 0; x < width; x++) {
       const u = f32(x / f32(width - 1)),
         v = f32(y / f32(height - 1));
@@ -50,9 +52,23 @@ export function cloudBlotches(width: number, height: number, seed: number): Uint
         alpha = lround(f32(f32(f32(255 * t) * t) * f32(3 - f32(2 * t))));
       pixels[f32(f32(y * width) + x)] = ((alpha << 24) | (8 << 16) | (14 << 8) | 24) >>> 0;
     }
+}
+export function cloudBlotches(width: number, height: number, seed: number): Uint32Array {
+  const pixels = new Uint32Array(f32(width * height));
+  blotchRows(pixels, width, height, blotchOctaves(seed), 0, height);
   return pixels;
 }
 let field: Uint8Array | undefined;
+/** Makes the clouds' field a band of rows a step, ahead of the first game that shows it. */
+export function* warmCloudField(): Generator<void, void> {
+  if (field) return;
+  const pixels = new Uint32Array(1024 * 512), octaves = blotchOctaves(53);
+  for (let y = 0; y < 512; y += 16) {
+    blotchRows(pixels, 1024, 512, octaves, y, y + 16);
+    yield;
+  }
+  field ??= new Uint8Array(pixels.buffer);
+}
 export class CloudMottle {
   static readonly tileWidth = 2048;
   static readonly tileHeight = 1024;

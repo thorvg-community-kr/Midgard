@@ -44,6 +44,22 @@ function unpack(points: Float32Array): ShapeNode {
   return shape;
 }
 
+// While set, a contour not yet kept is only noted as a job and drawn empty (`contourJobs`).
+let planned: Map<string, () => void> | null = null;
+/**
+ * The contours of the whole map that `paint` would make and none has kept yet, each one job to run on its own, so a
+ * first drawing can make them a few a frame; what `paint` draws meanwhile is thrown away.
+ */
+export function contourJobs(paint: () => void): (() => void)[] {
+  planned = new Map();
+  try {
+    paint();
+    return [...planned.values()];
+  } finally {
+    planned = null;
+  }
+}
+
 export function groundContours(map: TerrainMap, area?: TileRegion) {
   let paths: Map<string, Float32Array> | undefined;
   if (!area && map.layer) {
@@ -66,6 +82,11 @@ export function groundContours(map: TerrainMap, area?: TileRegion) {
     const key = zone ? `${name}@${zone.left},${zone.top},${zone.right},${zone.bottom}` : name;
     const saved = paths?.get(key);
     if (saved) return unpack(saved);
+    if (planned && paths) {
+      const kept = paths;
+      if (!planned.has(key)) planned.set(key, () => void (kept.has(key) || kept.set(key, pack(region(map, margin, sample, shift, zone)))));
+      return new ShapeNode();
+    }
     const shape = region(map, margin, sample, shift, zone);
     paths?.set(key, pack(shape));
     return shape;

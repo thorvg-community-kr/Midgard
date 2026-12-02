@@ -37,6 +37,8 @@ export interface WorldRenderer {
   invalidateMap(): void;
   /** Builds only the scenery of these tiles (null: the whole map). */
   buildOnly(region: { x0: number; y0: number; x1: number; y1: number } | null): void;
+  /** Builds the first drawing ahead, a slice a call; true once built (`WorldRenderer.prebuild`). */
+  prebuild?(town: Town, camera: Camera, width: number, height: number, seconds: number, budget: number): boolean;
   reducedMotion: boolean;
   /** The ending's tones of the ground (`epilogue.ts`): sea turned blue, land come to life, steps beyond lifted. */
   ending: { sea: number; land: number; beyond: number };

@@ -376,6 +376,14 @@ function leafAt(into: SceneNode, part: LeafPart, at: Point, mirror: boolean, tur
  * many the player has seen) open from `seconds` on.
  */
 export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGrowth, shown = -1, seconds = 0, plan = fullPlan): WorldTree {
+  const steps = paintWorldTreeSteps(objects, base, growth, shown, seconds, plan);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+/** `paintWorldTree` a limb or a spray a step, so a first drawing can be built over several frames. */
+export function* paintWorldTreeSteps(objects: SceneNode, base: Point, growth: BoughGrowth, shown = -1, seconds = 0, plan = fullPlan): Generator<void, WorldTree> {
   const body = grown(new SceneNode(), base, plan),
     veil = new SceneNode(),
     upper = new SceneNode(),
@@ -387,7 +395,9 @@ export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGro
   const shape = layout(plan),
     { sprays, pendantAt } = shape;
   limbs(upper, base, shape);
+  yield;
   limbs(veil, base, shape, palette.bark.lit);
+  yield;
   const open = (index: number, node: SceneNode, pivot: Point, swing: number, mirror: boolean) =>
     leaves.push({ node, pivot, phase: index * 1.9 + (mirror ? 0.8 : 0), swing: mirror ? -swing : swing, opened: shown >= 0 && index >= shown ? seconds : -1 });
   for (const { slot, leaf } of wornSprays(growth)) {
@@ -395,6 +405,7 @@ export function paintWorldTree(objects: SceneNode, base: Point, growth: BoughGro
       p = at(socket.at);
     open(leaf, leafAt(upper, 'spray-gold', p, !!socket.mirror, socket.turn, undefined, slot), p, 1, !!socket.mirror);
     leafAt(veil, 'spray-gold', p, !!socket.mirror, socket.turn, palette.bark.lit, slot);
+    yield;
   }
   // The first tree child's leaf hangs on its own stalk from the low bend, against open water.
   if (growth.leaf) {

@@ -239,6 +239,10 @@ export class GameApplication implements Application {
     this.configure();
     this.mount();
   }
+  prebuild(width: number, height: number, seconds: number, budget: number): boolean {
+    const game = this.game;
+    return !game.town || (game.renderer.prebuild?.(game.town, game.camera, f(width), f(height), seconds, budget) ?? true);
+  }
   render(width: number, height: number, seconds: number): void {
     if (this.remount) {
       this.unmount();

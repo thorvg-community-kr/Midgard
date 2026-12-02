@@ -32,6 +32,7 @@ import { odinDials } from '../../../../packages/engine/src/odin-dials';
 import { worldSeed } from './game-application';
 import { GameAppState } from './game-app-state';
 import { layWorldInBackground } from './laid-world-request';
+import { readLaidWorld } from '../../../../packages/engine/src/laid-worlds';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
 import { startTitlePlay, titleRegion, type TitlePlay } from './title-session';
@@ -45,6 +46,8 @@ import { palette } from '../../../../packages/content/src/midgard-palette';
 
 /** The arrival on the shore: how wide the world opens (of the play zoom), and the seconds of its two moves. */
 export const arrivalRules = { zoom: GameAppState.maxZoom, dissolve: 1.4, settle: 2.8 };
+/** Milliseconds a saga frame gives to building the new game's first drawing. */
+const prebuildBudget = 8;
 import { matchingPreset, presetSetup, type CombatSetup } from './combat-simulator';
 import { SimulatorControls } from './combat-simulator-hud';
 const f = Math.fround;
@@ -122,6 +125,7 @@ export class SceneApplication implements Application {
   /** The new game's seed, and whether its map has been generated between frames (`WorldMap.prepare`). */
   private newSeed: number | undefined;
   private mapReady = false;
+  private mapRead = false;
   private previewWidth = 0;
   private previewHeight = 0;
   private previewDirty = true;
@@ -1566,7 +1570,7 @@ export class SceneApplication implements Application {
     if (this.intro !== 'None' || this.current !== 'Title') return;
     this.sagaWanted = saga && !continuing;
     this.newGame = !continuing;
-    this.mapReady = false;
+    this.mapReady = this.mapRead = false;
     this.newSeed = undefined;
     if (!continuing && !this.options.mapFile) {
       // The map is laid on a worker (begun at startup), so neither the saga nor its end stalls on it.
@@ -1685,12 +1689,16 @@ export class SceneApplication implements Application {
   }
   /**
    * While the saga plays (the user, 2026-12-03: "load in the background while the saga plays"), the new game is made
-   * a moment in, once its first picture stands, and drawn once off screen on a later frame, frozen and silent; the
-   * saga's end then only swaps it in.
+   * a moment in, once its first picture stands, its world's first drawing built a few milliseconds a frame after it
+   * (`prebuild`), and drawn once off screen, frozen and silent; the saga's end then only swaps it in.
    */
   private prepareGame(width: number, height: number): void {
     if (!this.newGame || this.introTime < 0.3 || (this.newSeed !== undefined && !this.mapReady)) return;
-    if (!this.prepared) {
+    if (!this.prepared && this.newSeed !== undefined && !this.mapRead) {
+      // The laid map is read on a frame of its own, the game made on the next.
+      this.mapRead = true;
+      readLaidWorld(this.newSeed);
+    } else if (!this.prepared) {
       const app = this.services.createApplication({ ...this.options, ...(this.newSeed !== undefined ? { seed: this.newSeed } : {}), epilogue: this.stagedEnding, startDay: this.stagedDay });
       this.stagedEnding = undefined;
       this.stagedDay = undefined;
@@ -1700,7 +1708,7 @@ export class SceneApplication implements Application {
       app.command('session.focus-settlement');
       app.property('zoom', arrivalRules.zoom);
       this.prepared = { app, drawn: false };
-    } else if (!this.prepared.drawn) {
+    } else if (!this.prepared.drawn && (this.prepared.app.prebuild?.(width, height, this.lastFrame, prebuildBudget) ?? true)) {
       this.prepared.drawn = true;
       this.prepared.app.render(width, height, this.lastFrame);
     }

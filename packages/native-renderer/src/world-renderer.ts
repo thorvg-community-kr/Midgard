@@ -4,6 +4,7 @@ import { f32 as f } from '../../engine/src/numeric';
 import { Preview } from '../../engine/src/game-tools';
 import { VisibilityMap } from '../../engine/src/visibility-map';
 import type { Town } from '../../engine/src/town';
+import type { Climate } from '../../engine/src/climate';
 import type { Traffic } from '../../engine/src/traffic';
 import type { Building } from '../../engine/src/town-models';
 import type { Strike } from '../../engine/src/thunderstorm';
@@ -29,12 +30,14 @@ import { ShapeNode } from './paint';
 import { GroundViewport } from './ground-viewport';
 import { GroundBake } from './ground-bake';
 import { paintBeyond } from './land-beyond';
+import { contourJobs } from './ground-contours';
+import { warmCloudField } from './cloud-mottle';
 import { bounded } from '../../engine/src/play-area';
 import { paintRoads } from './road-painter';
 import { moveWater } from './water-motion';
 import { lightCrater, lavaPatches, updateLava } from './lava-motion';
 import { SceneNode } from './paint';
-import { syncVisuals, buildObjects, buildRoadLights, addVolcano, refreshTreeRow, settleOrnaments } from './world-objects';
+import { syncVisuals, buildObjectSteps, buildRoadLights, addVolcano, refreshTreeRow, settleOrnaments } from './world-objects';
 import { beginLookSweep, sweepLook } from './look-sweep';
 import { spareMonsterPictures } from './monster-cards';
 import { showTreeCards } from './tree-cards';
@@ -85,6 +88,12 @@ const intersects = (a: TileRegion, b: TileRegion) =>
 
 export { worldPhases };
 const terrainSettle = 0.15;
+/** What of the season's look the ground and the scenery are built in. */
+const lookKey = (climate: Readonly<Climate>): number =>
+  Math.trunc(f(climate.summer * 8)) |
+  (Math.trunc(f(climate.autumn * 8)) << 4) |
+  (Math.trunc(f(climate.snow * 10)) << 8) |
+  (Math.trunc(f(climate.frost * 4)) << 12);
 export class WorldRenderer extends WorldRendererState {
   private purifiedCount = 0;
   private groundViewport?: GroundViewport;
@@ -346,6 +355,73 @@ export class WorldRenderer extends WorldRendererState {
       this.viewHeight,
     );
   }
+  private ahead: Generator<void, void> | null = null;
+  private builtAhead = false;
+  /** The map's first drawing, built in steps: its ground's outlines, the clouds' field, then the ground and the rows. */
+  private *firstDrawing(town: Town, seconds: number): Generator<void, void> {
+    const map = town.map(),
+      camp = bounded(town) ? map.camp() : null;
+    for (const job of contourJobs(() => {
+      paintGround(new SceneNode(), map);
+      if (camp) paintBeyond(new SceneNode(), map, camp);
+    })) {
+      job();
+      yield;
+    }
+    yield* warmCloudField();
+    const climate = town.climate();
+    this.appearanceGeneration = buildingCatalogGeneration();
+    this.revision = town.objectRevision();
+    this.boughGrowth = boughLeaves(boughGrowth(town));
+    yield* this.buildMap(town, climate, seconds, lookKey(climate));
+    this.builtAhead = true;
+  }
+  /**
+   * Builds the first drawing of a town not yet shown, `budget` milliseconds a call, so that the frame that first shows
+   * it does only a frame's work (the new game made behind the saga, `scene-application.ts`). True once it is built.
+   */
+  prebuild(town: Town, camera: Camera, width: number, height: number, seconds: number, budget: number): boolean {
+    if (this.pickedTown) return true;
+    resize(this, width, height);
+    this.view = new Camera(camera.x, camera.y, camera.zoom);
+    fitToView(this);
+    this.ahead ??= this.firstDrawing(town, seconds);
+    const end = performance.now() + budget;
+    do if (this.ahead.next().done) {
+      this.pickedTown = town;
+      return true;
+    } while (performance.now() < end);
+    return false;
+  }
+  private *buildMap(town: Town, climate: Climate, seconds: number, key: number): Generator<void, void> {
+    syncVisuals(this, town, seconds);
+    yield;
+    if (!this.editorView && !this.groundTints.length) {
+      const r = this.region;
+      this.groundTints = paintGround(this.ground, town.map(), r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
+      this.groundBake = new GroundBake(this.ground, new Set<object>([
+        ...this.groundTints.filter((tint) => tint.drift).map((tint) => tint.shape),
+        ...lavaPatches(this.ground).flatMap((patch) => [...patch.bands.map((band) => band.shape), patch.outline, patch.glow]),
+      ]));
+      this.groundViewport = new GroundViewport(this.ground, this.groundBake.group);
+      yield;
+      // In a game with bounds the land beyond the play area lies dim, it and all that stands on it.
+      this.beyond.remove();
+      this.beyondCamp = bounded(town) ? town.map().camp() : null;
+      this.beyondMap = this.beyondCamp ? town.map() : null;
+      if (this.beyondCamp)
+        paintBeyond(this.beyond, town.map(), this.beyondCamp, r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
+      this.beyondViewport = new GroundViewport(this.beyond);
+    }
+    if (key !== this.climateKey) {
+      this.climateKey = key;
+      tintGround(this.groundTints, this.groundClimate(climate));
+    }
+    this.farmland.remove();
+    paintFields(this.farmland, town);
+    yield;
+    yield* buildObjectSteps(this, town, climate);
+  }
   update(
     town: Town,
     traffic: Traffic,
@@ -357,6 +433,11 @@ export class WorldRenderer extends WorldRendererState {
     selected: readonly number[] = [],
     unitSeconds = seconds,
   ): void {
+    // A drawing begun ahead is finished first.
+    if (this.ahead) {
+      for (const _ of this.ahead);
+      this.ahead = null;
+    }
     const count = town.world.purifiedLand.length;
     // A place purified while the player watches: gold fountains up over Odin.
     const purified = count > this.purifiedCount && this.pickedTown === town;
@@ -389,11 +470,7 @@ export class WorldRenderer extends WorldRendererState {
     ]);
     const climate = town.climate();
     paintStorm(this, seconds, climate.night);
-    const key =
-      Math.trunc(f(climate.summer * 8)) |
-      (Math.trunc(f(climate.autumn * 8)) << 4) |
-      (Math.trunc(f(climate.snow * 10)) << 8) |
-      (Math.trunc(f(climate.frost * 4)) << 12);
+    const key = lookKey(climate);
     if (this.editorView) updateGroundChunks(this, town.map(), climate, key !== this.climateKey);
     if (this.terrainEditPending) {
       this.terrainEditPending = false;
@@ -417,6 +494,9 @@ export class WorldRenderer extends WorldRendererState {
           growth !== this.boughGrowth ||
           (key !== this.climateKey && !sweep) ||
           generation !== this.appearanceGeneration);
+    // What `prebuild` built ahead counts as built in this frame.
+    const built = objectsChanged || this.builtAhead;
+    this.builtAhead = false;
     const map = town.map(), miningChanged = !settling && map.miningRevision !== this.miningRevision;
     const roadsChanged = !settling && town.roadRevision() !== this.roadRevision;
     if (volcanoOnly) {
@@ -433,31 +513,8 @@ export class WorldRenderer extends WorldRendererState {
       this.appearanceGeneration = generation;
       this.revision = revision;
       this.boughGrowth = growth;
-      syncVisuals(this, town, seconds);
-      if (!this.editorView && !this.groundTints.length) {
-        const r = this.region;
-        this.groundTints = paintGround(this.ground, town.map(), r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
-        this.groundBake = new GroundBake(this.ground, new Set<object>([
-          ...this.groundTints.filter((tint) => tint.drift).map((tint) => tint.shape),
-          ...lavaPatches(this.ground).flatMap((patch) => [...patch.bands.map((band) => band.shape), patch.outline, patch.glow]),
-        ]));
-        this.groundViewport = new GroundViewport(this.ground, this.groundBake.group);
-        // In a game with bounds the land beyond the play area lies dim, it and all that stands on it.
-        this.beyond.remove();
-        this.beyondCamp = bounded(town) ? town.map().camp() : null;
-        this.beyondMap = this.beyondCamp ? town.map() : null;
-        if (this.beyondCamp)
-          paintBeyond(this.beyond, town.map(), this.beyondCamp, r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
-        this.beyondViewport = new GroundViewport(this.beyond);
-      }
-      if (key !== this.climateKey) {
-        this.climateKey = key;
-        tintGround(this.groundTints, this.groundClimate(climate));
-      }
-      this.farmland.remove();
-      paintFields(this.farmland, town);
-      buildObjects(this, town, climate);
-    } else if (miningChanged) {
+      for (const _ of this.buildMap(town, climate, seconds, key));
+    } else if (miningChanged && !built) {
       // A felled tree or a chipped rock changes its own scenery row, including the outlines used for picking and distant fog.
       map.miningRowRevision.forEach((revision, row) => {
         if (revision > this.miningRevision) refreshTreeRow(this, map, climate, row);
@@ -477,8 +534,8 @@ export class WorldRenderer extends WorldRendererState {
       this.roads.remove();
       paintRoads(this.roads, town.roads(), town.map());
     }
-    if (objectsChanged || roadsChanged || volcanoOnly) {
-      const lightsChanged = (objectsChanged || roadsChanged) && buildRoadLights(this, town, traffic, objectsChanged);
+    if (built || roadsChanged || volcanoOnly) {
+      const lightsChanged = (built || roadsChanged) && buildRoadLights(this, town, traffic, built);
       if (lightsChanged) {
         if (!this.editorView) {
           buildDarkness(this, town.map());

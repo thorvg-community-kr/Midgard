@@ -9,6 +9,7 @@ const key = (seed: number): string => `${seed >>> 0}/${experiment('arena') ? 'br
 const packed = new Map<string, { bytes: Uint8Array; shore?: Float64Array }>();
 const shores = new WeakMap<WorldMap, Float64Array>();
 const coming = new Map<string, Promise<void>>();
+const read = new Map<string, WorldMap>();
 
 /** A map made elsewhere for `seed` under the switches of `arena`, packed by `packWorld`. */
 export function offerLaidWorld(seed: number, arena: boolean, bytes: Uint8Array, shore?: Float64Array): void {
@@ -39,8 +40,24 @@ export function expectLaidWorld(seed: number, arena: boolean, done: Promise<void
 export function laidWorldComing(seed: number): Promise<void> | undefined {
   return packed.has(key(seed)) ? Promise.resolve() : coming.get(key(seed));
 }
+/** Reads the laid map for `seed` ahead, on a frame of its own, for the next `takeLaidWorld`; true when it is here. */
+export function readLaidWorld(seed: number): boolean {
+  const k = key(seed), laid = packed.get(k);
+  if (!laid) return false;
+  if (!read.has(k)) {
+    const map = unpackWorld(laid.bytes);
+    if (laid.shore) shores.set(map, laid.shore);
+    read.set(k, map);
+  }
+  return true;
+}
 /** A fresh copy of the laid map for `seed`, or undefined when none was made. */
 export function takeLaidWorld(seed: number): WorldMap | undefined {
+  const ahead = read.get(key(seed));
+  if (ahead) {
+    read.delete(key(seed));
+    return ahead;
+  }
   const laid = packed.get(key(seed));
   if (!laid) return undefined;
   const map = unpackWorld(laid.bytes);

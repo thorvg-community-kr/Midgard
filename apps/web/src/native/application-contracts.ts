@@ -59,6 +59,8 @@ export interface Application {
   /** Whether the HUD has changed since its last presentation. */
   takeHudChanges?(): boolean;
   render(width: number, height: number, seconds: number): void;
+  /** Builds the world's first drawing ahead, `budget` milliseconds a call, before it is first shown; true once built. */
+  prebuild?(width: number, height: number, seconds: number, budget: number): boolean;
   /** Desired seconds until another presentation; user input can wake it earlier. */
   nextFrameDelay?(): number;
   /** Native hit geometry is valid only after the host has presented the Canvas. */
