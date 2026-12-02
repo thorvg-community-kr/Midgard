@@ -60,9 +60,10 @@ export const sproutRules = {
   /** Room for the tree-born with no home standing. Small armies where every child counts (2026-12-03; it was 10, a tent
    * 5 and 100 at most): about 30 by day 9. */
   campRoom: 8,
-  /** Room each home adds; nobody is assigned to one. A tent 3, and each step a home is upgraded by hand two more
-   * (`home-upgrade.ts`); an older save's grown homes count by these numbers. */
-  homeRoom: { tent: 3, cottage: 5, townhouse: 7, manor: 9 },
+  /** Room each home adds; nobody is assigned to one. A tent 3, and each step a home is upgraded by hand three more
+   * (`home-upgrade.ts`; the user, 2026-12-03: "tent → +3, and the upgrade too"); an older save's grown homes count by
+   * these numbers. */
+  homeRoom: { tent: 3, cottage: 6, townhouse: 9, manor: 12 },
   /** Room never grows past this. */
   mostRoom: 40,
   /** The shares of the tree-born the player can have follow Odin. */
