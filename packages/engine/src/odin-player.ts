@@ -5,7 +5,7 @@ import { bringRaidersToTheWay, shapeShore } from './shore-shaping';
 import { gatherOldStores } from './odin-pouch';
 import { Town } from './town';
 import { WorldMap } from './world-map';
-import { takeLaidWorld } from './laid-worlds';
+import { restoreShoreSamples, takeLaidWorld } from './laid-worlds';
 import { odinOf, odinPast } from './odin-identity';
 import { Person, Role, Calling, Race, Activity } from './person';
 import { Headwear, Whiskers } from './person-appearance';
@@ -25,6 +25,7 @@ export function newOdinTown(seed: number): Town {
   // A map laid on another thread (`laid-worlds.ts`) comes shaped and cleared; both find their work done.
   const town = new Town(takeLaidWorld(seed) ?? WorldMap.generate(seed, 176, 176, true), 176, false, true);
   shapeShore(town);
+  restoreShoreSamples(town.world);
   clearField(town);
   placeOdin(town, town.world.camp());
   // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).

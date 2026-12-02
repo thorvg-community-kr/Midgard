@@ -30,6 +30,7 @@ import { setVibration, vibrationOn } from './haptics';
 import { setVolume, volume, volumeSteps, type VolumePart } from '../../../../packages/native-audio/src/audio-volume';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
 import { worldSeed } from './game-application';
+import { GameAppState } from './game-app-state';
 import { layWorldInBackground } from './laid-world-request';
 import { manaRules } from '../../../../packages/engine/src/odin-mana';
 import { invasionDials, siegeRaids } from '../../../../packages/engine/src/raid-progression';
@@ -43,7 +44,7 @@ import { TitleGiant, titleBackdrop } from './title-giant';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 
 /** The arrival on the shore: how wide the world opens (of the play zoom), and the seconds of its two moves. */
-export const arrivalRules = { wide: 0.57, dissolve: 1.4, settle: 2.8 };
+export const arrivalRules = { zoom: GameAppState.maxZoom, dissolve: 1.4, settle: 2.8 };
 import { matchingPreset, presetSetup, type CombatSetup } from './combat-simulator';
 import { SimulatorControls } from './combat-simulator-hud';
 const f = Math.fround;
@@ -1629,10 +1630,10 @@ export class SceneApplication implements Application {
       return;
     }
     session.command('session.focus-settlement');
-    const to = session.properties().find((property) => property.id === 'zoom')?.value ?? 1.4,
-      from = f(to * arrivalRules.wide);
-    session.property('zoom', from);
-    this.arrival = { saga, time: 0, from, to, set: from };
+    // No drawing back and settling in (the user, 2026-12-03: "remove the zoom-out; just zoom in as far as it goes so
+    // it loads faster"): the game opens at its closest view, the least to build, as it was drawn behind the saga.
+    session.property('zoom', arrivalRules.zoom);
+    this.arrival = { saga, time: 0, from: arrivalRules.zoom, to: arrivalRules.zoom, set: arrivalRules.zoom };
     this.stage();
   }
   private advanceArrival(dt: number, width: number, height: number): void {
@@ -1697,6 +1698,7 @@ export class SceneApplication implements Application {
       app.command('session.freeze', 'on');
       app.setTouchInput?.(this.touchInput);
       app.command('session.focus-settlement');
+      app.property('zoom', arrivalRules.zoom);
       this.prepared = { app, drawn: false };
     } else if (!this.prepared.drawn) {
       this.prepared.drawn = true;

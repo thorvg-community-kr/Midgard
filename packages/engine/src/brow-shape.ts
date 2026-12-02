@@ -81,7 +81,14 @@ const brows = new WeakMap<object, Brow>();
 /** The brow a map has been laid out with, or undefined: the map keeps the shore it was generated with. */
 export const browOf = (map: object | undefined): Brow | undefined => (map ? brows.get(map) : undefined);
 export function setBrow(map: { width(): number; height(): number }, brow: Brow): void {
-  const width = map.width() * 2 + 1, height = map.height() * 2 + 1;
+  const width = map.width() * 2 + 1, height = map.height() * 2 + 1,
+    was = brows.get(map);
+  // Laid again on the same map (a load, `ensureOdin`), the same brow keeps the samples already read.
+  if (was?.samples && was.seed === brow.seed && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
+    brow.samples = was.samples;
+    brows.set(map, brow);
+    return;
+  }
   brow.samples = { width, height, values: new Float64Array(width * height * 3).fill(NaN), lines: new Map() };
   brows.set(map, brow);
 }

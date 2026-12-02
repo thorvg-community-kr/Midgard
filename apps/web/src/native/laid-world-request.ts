@@ -24,13 +24,13 @@ export function layWorldInBackground(seed: number): Promise<void> {
       worker.terminate();
       void WorldMap.prepare(seed, 176, 176, true).finally(resolve);
     };
-    worker.onmessage = ({ data }: MessageEvent<{ bytes?: Uint8Array; error?: string }>) => {
+    worker.onmessage = ({ data }: MessageEvent<{ bytes?: Uint8Array; shore?: Float64Array; error?: string }>) => {
       if (!data.bytes) {
         console.warn('Could not lay the world on a worker:', data.error);
         fallBack();
         return;
       }
-      offerLaidWorld(seed, arena, data.bytes);
+      offerLaidWorld(seed, arena, data.bytes, data.shore);
       worker.terminate();
       resolve();
     };
