@@ -135,7 +135,7 @@ const moments: GuideMoment[] = [
     title: 'Trees can be given life',
     card: true,
     text: (_town, touch) => [
-      touch ? 'Tap a tree near Odin again and again. He gives it life.' : 'Tap E or click a tree again and again. Odin gives it life.',
+      touch ? 'Tap a tree near Odin again and again. He gives it life.' : 'Tap Shift or click a tree again and again. Odin gives it life.',
       'The tree becomes a tree child. Tree children work by themselves.',
     ],
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),

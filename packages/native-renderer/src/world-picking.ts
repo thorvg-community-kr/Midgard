@@ -403,8 +403,9 @@ export class WorldPicker {
   private eligible(town: Town, source: PickSource, alpha: number, presenting = false): boolean {
     if (!alpha || (this.liveFog() && this.state.currentVisibility.sample(source.foot) < 119)) return false;
     const ref = source.ref;
-    // A tree or peak thinned in front of the fight (`occluder-fade.ts`) lets a click through.
-    if (alpha < 255 && ref?.kind !== 'person' && ref?.kind !== 'building' && fadedScenery(source)) return false;
+    // A peak thinned in front of the fight (`occluder-fade.ts`) lets a click through; a thinned tree is still pressed
+    // to give it life (the user, 2026-12-02: a faded tree took no right click).
+    if (alpha < 255 && ref?.kind !== 'person' && ref?.kind !== 'building' && ref?.kind !== 'tree' && fadedScenery(source)) return false;
     if (ref?.kind === 'landmark' && ref.id === 0) return !!town.map().giant();
     if (ref?.kind === 'person') {
       const p = town.person(ref.id);

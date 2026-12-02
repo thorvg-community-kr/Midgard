@@ -297,7 +297,7 @@ try {
   // Act while paused: the fallen resident comes before everything else in reach, and someone is sent to kneel.
   await park();
   assert.equal(await page.evaluate(() => loop.act()), 'raise', 'The prompt offers to raise the fallen');
-  await press('e');
+  await press('Shift');
   state = await snapshot();
   const tending = await page.evaluate(() => loop.game.town.folk.filter((p) => p.task === 30 /* Activity.Tending */).length);
   assert.equal(tending, 1, `E sends one helper to tend (${state.status})`);
@@ -331,7 +331,7 @@ try {
   assert.equal((await snapshot()).band.length, 5, 'The healed warrior answers the rally again');
   assert.equal(await page.evaluate(() => loop.act()), 'siege', 'The prompt offers the dungeon');
   await shot('dungeon-prompt');
-  await press('e');
+  await press('Shift');
   state = await snapshot();
   assert.equal(state.sieging.length, 6, 'E sends Odin and the band against the dungeon');
   await page.evaluate(() => {

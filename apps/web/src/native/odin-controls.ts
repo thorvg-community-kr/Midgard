@@ -353,7 +353,8 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
     return true;
   }
   const first = down && !event.repeat;
-  if (key === 'keye') {
+  // Act is Shift, either one (the user, 2026-12-02: "not E, make it Shift").
+  if (key === 'shiftleft' || key === 'shiftright') {
     // Mashing (`odin-mash.ts`): every press lands at once on its key going down; a held key's repeats are no presses.
     const mash = first && experiment('mashing') ? choice(app) : null;
     const chosen = first ? (mash ?? choice(app)) : null;

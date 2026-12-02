@@ -112,7 +112,7 @@ try {
             assert.ok(await bounds('odin/act'), 'Act stands on the bar');
             await click('odin/act');
           } else {
-            await page.keyboard.press('e');
+            await page.keyboard.press('Shift');
             await frames(2);
           }
           await settle(0.25);
@@ -123,7 +123,7 @@ try {
       const act = async () => {
         if (touch) await click('odin/act');
         else {
-          await page.keyboard.press('e');
+          await page.keyboard.press('Shift');
           await frames(2);
         }
       };

@@ -328,7 +328,7 @@ try {
   });
   await frames(2);
   assert.equal(await page.evaluate(() => korean.act()), 'attack', 'Act attacks the group at the entry');
-  await press('e');
+  await press('Shift');
   await page.evaluate(() => {
     korean.game.paused = false;
     for (let i = 0; i < 8; ++i) korean.town.advance(0.1);
