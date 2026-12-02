@@ -111,7 +111,7 @@ export const siegeRaids = {
   /** Raiders alive at once, bosses and what a boss calls apart (the user, 2026-12-02: "What do you think of limiting
    * allies to 60 and enemies to 100?" ... "Yes, do it that way. And anyway, when they die the next enemies keep coming
    * without end..."). */
-  mostRaiders: 200,
+  mostRaiders: 150,
   /** Past the cap the horde grows in bulk and toughness, not count: every raider the flow would send while the cap
    * holds it back is pressure, a sum that fades over `pressSeconds` (`pressure`). Each point of it raises a brute's
    * share of the next groups by `pressBrutes`, up to `pressBrutesMost` more (a brute's share never past `brutesAll`),
