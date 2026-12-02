@@ -114,6 +114,8 @@ export class SceneApplication implements Application {
   /** The saga's last picture dissolving into the live shore while the camera settles on Odin. */
   private arrival: { saga: IntroSaga | undefined; time: number; from: number; to: number; set: number } | undefined;
   private sagaWanted = false;
+  /** The new game made while the saga plays, so its end does not stall on building the world. */
+  private prepared: { app: Application; drawn: boolean } | undefined;
   private previewWidth = 0;
   private previewHeight = 0;
   private previewDirty = true;
@@ -1429,7 +1431,13 @@ export class SceneApplication implements Application {
     }
     this.message = '';
     if (next === 'Game') {
-      if (this.newGame || !this.gameSession || (this.continueGame && this.loadPath)) {
+      const prepared = this.newGame ? this.prepared?.app : undefined;
+      this.prepared = undefined;
+      if (prepared) {
+        prepared.command('session.freeze', 'off');
+        this.retire(this.gameSession);
+        this.gameSession = prepared;
+      } else if (this.newGame || !this.gameSession || (this.continueGame && this.loadPath)) {
         const candidate = this.services.createApplication({
           ...this.options,
           epilogue: this.stagedEnding,
@@ -1659,9 +1667,31 @@ export class SceneApplication implements Application {
     else if (this.current === 'Title' && this.giant) this.root.add(this.giant.paint);
     (this.hud ?? this.root).add(this.overlay.scene());
   }
+  /**
+   * While the saga plays (the user, 2026-12-03: "load in the background while the saga plays"), the new game is made
+   * a moment in, once its first picture stands, and drawn once off screen on a later frame, frozen and silent; the
+   * saga's end then only swaps it in.
+   */
+  private prepareGame(width: number, height: number): void {
+    if (!this.newGame || this.introTime < 0.3) return;
+    if (!this.prepared) {
+      const app = this.services.createApplication({ ...this.options, epilogue: this.stagedEnding, startDay: this.stagedDay });
+      this.stagedEnding = undefined;
+      this.stagedDay = undefined;
+      app.command('session.suspend');
+      app.command('session.freeze', 'on');
+      app.setTouchInput?.(this.touchInput);
+      app.command('session.focus-settlement');
+      this.prepared = { app, drawn: false };
+    } else if (!this.prepared.drawn) {
+      this.prepared.drawn = true;
+      this.prepared.app.render(width, height, this.lastFrame);
+    }
+  }
   private advanceIntro(dt: number, width: number, height: number): void {
     this.introTime += dt;
     if (this.intro === 'Saga') {
+      this.prepareGame(width, height);
       if (this.saga?.advance(dt, width, height)) return;
       this.arrive(width, height);
       return;
@@ -1727,6 +1757,8 @@ export class SceneApplication implements Application {
     this.preview = undefined;
     this.saga?.dispose();
     this.saga = undefined;
+    this.prepared?.app.dispose();
+    this.prepared = undefined;
     this.giant?.dispose();
     this.giant = undefined;
     this.arrival?.saga?.dispose();
