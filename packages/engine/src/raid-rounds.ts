@@ -48,7 +48,7 @@ export const roundRules = {
    * make it about 100 at once even early on."): what falls is sent again at the next group, and what the day's flow
    * would send past it presses on as the cap's pressure (`pressOn`), bulkier and tougher rather than more. */
   fillFirst: 100,
-  fillPerDay: 6.25,
+  fillPerDay: 12.5,
   /** Every day's flow is this much thicker (the user, 2026-12-02: "the game is too easy; just let the enemies pour out"). */
   thick: 1.5,
   /** Within a day the flow thickens from `early` to `late` of its strength, so its last third presses hardest. */
