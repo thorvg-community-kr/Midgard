@@ -342,6 +342,22 @@
       "sha256": "d5574a6ba27f02ad8e0034276e9867ad7455bab922275633675236e7b4ff5437"
     },
     {
+      "path": "sfx/horde/fire_shatter_01.ogg",
+      "sha256": "94f28458c1c65ef9eaf9dcec3e05c4a368742698cbfe75bfb0d1fa0ef5f547ec"
+    },
+    {
+      "path": "sfx/horde/fire_shatter_02.ogg",
+      "sha256": "b49e00fd32326957f99957bb8a439b12e259be85bc42cff30079126f03c4d1e1"
+    },
+    {
+      "path": "sfx/horde/fire_shatter_03.ogg",
+      "sha256": "8543b582093e451772298c1a6afbf44a33228a69e078b06e99c3dfe80c518ea3"
+    },
+    {
+      "path": "sfx/horde/fire_shatter_04.ogg",
+      "sha256": "0740a6f1b92a4c83a8ac22450f00a6282d655eef8a529bc8e615a0fbfc914134"
+    },
+    {
       "path": "sfx/horde/frost_bite_01.ogg",
       "sha256": "25ade3f4bd16805182b9259edea2a16ee8264fa44843ebbfda05aa602d9008a1"
     },
@@ -356,6 +372,38 @@
     {
       "path": "sfx/horde/frost_bite_04.ogg",
       "sha256": "35d674668923f49d67efd470b23e3eb5835ca8059decd38dc98686f1217b7f01"
+    },
+    {
+      "path": "sfx/horde/frost_shatter_01.ogg",
+      "sha256": "f58abb5ffcad1a98fd050f54df10e77625c623f3e9efad32475ced7a649ea139"
+    },
+    {
+      "path": "sfx/horde/frost_shatter_02.ogg",
+      "sha256": "820532dd2e5fd21fe1519cf0cf037d0d9ed087f3ba13fab5cc2c73f18a1e81d6"
+    },
+    {
+      "path": "sfx/horde/frost_shatter_03.ogg",
+      "sha256": "975f51f1a02b87a137261ddba6f799d872f7773a1412b4c93f9fe2c6faeb0463"
+    },
+    {
+      "path": "sfx/horde/frost_shatter_04.ogg",
+      "sha256": "f3c683e2e407218e0df4e2fb10551c82b6171b02b3acf054e63d8b8aea4da302"
+    },
+    {
+      "path": "sfx/horde/shatter_01.ogg",
+      "sha256": "09dfabd6a555d6cc9cb93b056365934f1c3baa840f5d81512233bb708b43f411"
+    },
+    {
+      "path": "sfx/horde/shatter_02.ogg",
+      "sha256": "02fc3b380c6af1d31b9a9c7b34c0781a660abf5aab8410168a1cab15de6a4073"
+    },
+    {
+      "path": "sfx/horde/shatter_03.ogg",
+      "sha256": "53caf08d4db11d8cf5539492edc97d22899f4888bba5d8807eb4f476a9331ee9"
+    },
+    {
+      "path": "sfx/horde/shatter_04.ogg",
+      "sha256": "9b768fae22f5a854f7d3d38a989dfa071902fd6369dcbb4387617b42cd40f96a"
     },
     {
       "path": "sfx/horde/spit_01.ogg",
@@ -590,7 +638,7 @@
       "sha256": "65ab89ce2b9ff0f4e1e4c35697b5552b861dc843fd047e9214b3d755d137a62a"
     }
   ],
-  "endingsSha256": "27b6f6d62a9e1f626c7df5fc7ddcc2ff1f1d6ddb58b934f9f1f283287952ecfc",
+  "endingsSha256": "16885c82a73f6457373bee57cb3edbbb60aef9aa322a7862160e40c190515e7f",
   "offeringProvenance": {
     "repository": "GoldFantasy loach worktree",
     "revision": "f1046aec01fdaebfa74edfec6ab3bc1e342ab921",

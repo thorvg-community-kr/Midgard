@@ -393,7 +393,7 @@ export class SoundBoard {
                   ? 1
                   : clamp(f(f(f(1.6) - v.age) / f(0.01)), 0, 1),
             sample = tail > 0 ? f(f(f(voice.call(this, v) * tail) * v.sound.gain) * release) : 0;
-          const bus = crowdCue(v.sound.cue) ? blows : frame;
+          const bus = crowdCue(v.sound.cue) || v.sound.cue === Cue.Shatter ? blows : frame;
           bus.left = f(bus.left + f(sample * v.left));
           bus.right = f(bus.right + f(sample * v.right));
           v.age = f(v.age + f(1 / rate));

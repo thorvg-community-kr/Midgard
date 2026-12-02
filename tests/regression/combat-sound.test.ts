@@ -182,14 +182,29 @@ describe('combat sound: a blow sounds as it did on 2026-11-27', () => {
 });
 
 describe('combat sound: the horde is heard in its blows and its bosses', () => {
-  it('makes no sound for an ordinary death, and hears a boss fall by the rank seen before the body was cleared away', () => {
+  it('hears a death as the body breaking, rationed in a crowd, and a boss fall by the rank seen before the body was cleared away', () => {
     const { monsters, monster, event, frame } = fakeApp();
     for (const rank of [MonsterRank.Swarmer, MonsterRank.Grunt, MonsterRank.Brute, MonsterRank.Spitter]) monster(rank + 1, rank);
     monster(50, MonsterRank.Guardian);
     frame();
     monsters.length = 0;
+    // Five deaths in one frame are one break; an animal (99, never seen as a monster) is not heard.
     const kills = [1, 2, 3, 5, 99, 50].map((creature) => event(CombatCue.Kill, { creature }));
-    expect(cuesOf(frame(kills, 1))).toEqual([Cue.BossSlam]);
+    expect(cuesOf(frame(kills, 1))).toEqual([Cue.Shatter, Cue.BossSlam]);
+    // Inside the gap a death waits; after it the next is heard, fuller for the one that waited.
+    monster(6, MonsterRank.Grunt);
+    monster(7, MonsterRank.Grunt);
+    monster(8, MonsterRank.Grunt);
+    frame([], 1.01);
+    expect(frame([event(CombatCue.Kill, { creature: 6 })], 1.02)).toEqual([]);
+    const [next] = frame([event(CombatCue.Kill, { creature: 7 })], 1.2);
+    expect(next.cue).toBe(Cue.Shatter);
+    const [lone] = frame([event(CombatCue.Kill, { creature: 8 })], 3);
+    expect(next.gain).toBeGreaterThan(lone.gain);
+    // Off screen nothing breaks aloud.
+    monster(9, MonsterRank.Grunt);
+    frame([], 4);
+    expect(frame([event(CombatCue.Kill, { creature: 9, position: { x: edge + 5, y: 0 } })], 5)).toEqual([]);
   });
   it('hears a boss come into view once, and its slam', () => {
     const { monster, event, frame } = fakeApp();
@@ -248,6 +263,19 @@ describe('combat sound: what cuts through the crowd', () => {
     }
     expect(effects.request(new Sound(Cue.Clash))).toBe(0n);
   });
+  it('keeps deaths to two voices beside a full crowd, spaced by their own gap', () => {
+    const effects = new EffectManager();
+    for (const cue of [Cue.Bite, Cue.Bite, Cue.Spit, Cue.Crush, Cue.Clash, Cue.Splash]) {
+      effects.request(new Sound(cue));
+      effects.advance(0.06);
+    }
+    expect(effects.request(new Sound(Cue.Shatter))).not.toBe(0n);
+    expect(effects.request(new Sound(Cue.Shatter))).toBe(0n);
+    effects.advance(0.08);
+    expect(effects.request(new Sound(Cue.Shatter))).not.toBe(0n);
+    effects.advance(0.08);
+    expect(effects.request(new Sound(Cue.Shatter))).toBe(0n);
+  });
   it('limits each crowd cue by its own interval', () => {
     const effects = new EffectManager();
     expect(effects.request(new Sound(Cue.Bite))).not.toBe(0n);
@@ -269,6 +297,7 @@ describe('combat sound assets', () => {
       [Cue.Bite, 14, 0.25],
       [Cue.WallHit, 4, 0.27],
       [Cue.Spit, 3, 0.23],
+      [Cue.Shatter, 12, 0.35],
       [Cue.BossArrive, 3, 3.1],
       [Cue.BossSlam, 3, 1.25],
       [Cue.DenFall, 1, 2],

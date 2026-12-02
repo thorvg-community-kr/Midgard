@@ -77,6 +77,8 @@ export enum Cue {
   StockArrive,
   /** The dusk warning of a night wave: the raid horn, far off. */
   DuskHorn,
+  /** An enemy's end: its body breaking, a short rime crack in the family's own takes (`variant`, as `Bite`). */
+  Shatter,
   Count,
 }
 /** One blow. */

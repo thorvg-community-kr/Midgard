@@ -2,8 +2,8 @@
 // replaced them), thinned so a crowd stays legible while no blow goes unheard. The horde is heard only in its blows
 // and the bosses (the user, 2026-12-02: "Let's just take out the monster sounds. It would be good to have only the
 // boss sounds. Let's just put in only striking / being struck / attacking and the like."): a monster's blow on one of
-// Odin's or on a wall, rime spat, and a boss's arrival, slam and fall, Surtr's his own. No bed, no voice, and a
-// monster's death is heard only through the blow that felled it.
+// Odin's or on a wall, rime spat, and a boss's arrival, slam and fall, Surtr's his own. No bed and no voice. A monster's
+// end is heard as it breaks (the user, 2026-12-03, removing the rule that it was heard only through its blow).
 import type { Person, Hit } from '../../../../packages/engine/src/person';
 import {
   CombatCue,
@@ -75,13 +75,24 @@ export const combatSoundRules = {
   /** Each blow's pitch is off by up to this share, either way, so a crowd's repeats never sound alike. */
   pitchSpread: 0.08,
   /** A blow that fells is heard fuller and lower; a heavy one (`kill-fling.ts`) also lands with a low crush under it,
-   * never more often than `killGap` seconds, so a crowd's kills are busy, not loud. It is the blow heard, not the
-   * monster: a death has no sound of its own. */
+   * never more often than `killGap` seconds, so a crowd's kills are busy, not loud. */
   killGain: 1.3,
   killPitch: 0.9,
   heavyKillLevel: 0.5,
   heavyKillPitch: 0.72,
   killGap: 0.09,
+  /** A monster breaking in view (`Cue.Shatter`): one voice in `deathGap` seconds at most, the deaths between folded in
+   * as a little more level, up to `deathFoldMost`; its pitch off by up to `deathSpread` either way, a brute's lower and
+   * a swarmer's higher. */
+  deathLevel: 0.75,
+  deathGap: 0.07,
+  deathFoldGain: 0.06,
+  deathFoldMost: 5,
+  deathSpread: 0.1,
+  deathPitch: {
+    [MonsterRank.Brute]: 0.82,
+    [MonsterRank.Swarmer]: 1.12,
+  } as Partial<Record<MonsterRank, number>>,
 };
 /** A pitch a little off 1 for a blow, from its serial. */
 const spread = (serial: bigint, salt: number): number =>
@@ -105,6 +116,8 @@ export class CombatSoundState {
   /** Ranks of the monsters listed this frame and the last, so a death can be told after the body is gone. */
   ranks = new Map<number, MonsterRank>();
   lastRanks = new Map<number, MonsterRank>();
+  /** Deaths in view not yet voiced, carried into the next one. */
+  deathsWaiting = 0;
   /** Bosses already heard coming, and whether each is of the fire (Surtr's own sounds), kept for its fall. */
   bossesHeard = new Set<number>();
   bossFire = new Map<number, boolean>();
@@ -261,14 +274,28 @@ const hordeLevel = (cue: Cue): number =>
       : cue === Cue.Spit
         ? combatSoundRules.spitLevel
         : 1;
-/** A boss has fallen in view: its fall is heard as its slam. Any other monster's death is heard only through the blow
- * that felled it. */
-function monsterDeath(app: CombatSoundApp, e: CombatEvent): void {
+/** A monster has fallen in view: a boss's fall is heard as its slam, any other breaks in its family's takes, the
+ * crowd's deaths rationed to one voice in `deathGap`. An animal (no rank seen) is not heard. */
+function monsterDeath(app: CombatSoundApp, e: CombatEvent, now: number): void {
   const state = app.combatHud.sound,
+    rules = combatSoundRules,
     rank = state.ranks.get(e.creature) ?? state.lastRanks.get(e.creature);
-  if (rank !== MonsterRank.Guardian || !app.renderer.visible(e.position)) return;
-  const fire = state.bossFire.get(e.creature) ?? familyNow(app.town) === Family.Fire;
-  sound(app, Cue.BossSlam, e.position, combatSoundRules.slamLevel, 0.8, 0, fire ? 1 : 0);
+  if (rank === undefined || !app.renderer.visible(e.position)) return;
+  if (rank === MonsterRank.Guardian) {
+    const fire = state.bossFire.get(e.creature) ?? familyNow(app.town) === Family.Fire;
+    sound(app, Cue.BossSlam, e.position, rules.slamLevel, 0.8, 0, fire ? 1 : 0);
+    return;
+  }
+  const lastAt = (state.quietUntil.get('death') ?? -Infinity) - rules.deathGap;
+  if (quiet(state, 'death', rules.deathGap, now)) {
+    ++state.deathsWaiting;
+    return;
+  }
+  // Deaths left waiting through a lull are forgotten, as folded blows are.
+  const more = now - lastAt <= rules.foldKeep ? Math.min(rules.deathFoldMost, state.deathsWaiting) : 0,
+    pitch = (rules.deathPitch[rank] ?? 1) * (1 + rules.deathSpread * (2 * hash01(e.creature, 0xdea7, 0x5eed) - 1));
+  state.deathsWaiting = 0;
+  sound(app, Cue.Shatter, e.position, rules.deathLevel * (1 + rules.deathFoldGain * more), pitch, 0, familyNow(app.town));
 }
 /** Notes every monster's rank and every tree child, and hears a boss come into view: its heavy steps and a growl, once. */
 function remember(app: CombatSoundApp): void {
@@ -309,6 +336,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
     state.lastRanks.clear();
     state.bossesHeard.clear();
     state.bossFire.clear();
+    state.deathsWaiting = 0;
   }
   remember(app);
   let heard = 0;
@@ -357,7 +385,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
       }
       // A level gained says nothing aloud: its notice and the growth cue tell it.
       case CombatCue.Kill:
-        monsterDeath(app, e);
+        monsterDeath(app, e, now);
         if (seen) felled.push(e);
         break;
       case CombatCue.DenDestroyed:

@@ -41,6 +41,7 @@ function priority(cue: Cue): number {
       return 5;
     case Cue.LifeFold:
     case Cue.SproutPop:
+    case Cue.Shatter:
       return 3;
     case Cue.Click:
     case Cue.Order:
@@ -92,6 +93,8 @@ function interval(cue: Cue): number {
       return 0;
     case Cue.SproutPop:
       return 0.03;
+    case Cue.Shatter:
+      return EffectManager.deathGap;
     case Cue.LifeRise:
     case Cue.LifeFold:
       return 0.15;
@@ -169,6 +172,10 @@ export class EffectManager {
   static readonly maxPerHit = 3;
   /** Tree-child voices at once, and pops at once: a hundred units are a handful of voices. */
   static readonly maxSprout = 4;
+  /** Enemies breaking at once, and the least time between two: thirty deaths a second are busy, not loud. They sit
+   * beside the crowd's slots, never taking a blow's. */
+  static readonly maxDeaths = 2;
+  static readonly deathGap = 0.07;
   private slots: Slot[] = Array.from({ length: EffectManager.maxEffects }, slot);
   private nextAllowed = new Float64Array(256);
   private now = 0;
@@ -234,7 +241,9 @@ export class EffectManager {
           ? EffectManager.maxPerHit
           : sound.cue === Cue.SproutVoice || sound.cue === Cue.SproutPop
             ? EffectManager.maxSprout
-            : 2;
+            : sound.cue === Cue.Shatter
+              ? EffectManager.maxDeaths
+              : 2;
     if (same >= limit) {
       if (!interaction(sound.cue)) return reject();
       chosen = oldest;
