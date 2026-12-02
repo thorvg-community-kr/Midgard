@@ -30,10 +30,10 @@ interface Packed {
 const crowdPoses = new Map<string, readonly Packed[]>();
 const heldCrowdPoses = 64;
 /** The reviewed impact divides a stroke into two sets of exposures. Its wind-up never shows the release early. */
-function crowdStrokePhase(phase: number, cue: number): number {
+function crowdStrokePhase(phase: number, cue: number, drawings: number): number {
   if (phase === 1 || phase === cue) return phase;
   const winding = phase < cue, start = winding ? 0 : cue, span = winding ? cue : 1 - cue;
-  const steps = Math.max(1, Math.round(span * 48));
+  const steps = Math.max(1, Math.round(span * drawings));
   const index = Math.round((phase - start) * steps / span);
   return start + span * Math.min(winding ? steps - 1 : steps, index) / steps;
 }
@@ -150,7 +150,7 @@ export class ModularSproutFigure {
   tuck(amount: number): void {
     this.tucked = amount;
   }
-  pose(p: SproutPose, crowded = false): void {
+  pose(p: SproutPose, crowded = false, strokeDrawings = 48): void {
     this.rise = this.tucked * sproutHeight * .52;
     const crowd = this.size === 'crowd';
     const cue = crowd && crowded && !p.previous && !isSproutTravel(p.clip) ? cuePhase(p.clip) : -1;
@@ -160,7 +160,7 @@ export class ModularSproutFigure {
       const frames = sproutTravelFrames[p.clip];
       const cycle = (p.phase + Number(p.opposite)) / 2;
       p = sampleTravel(newPose(), p.clip, Math.min(frames - 1, Math.floor(cycle * frames + 1e-6)) / frames);
-    } else if (stroke) p = { ...p, phase: crowdStrokePhase(p.phase, cue) };
+    } else if (stroke) p = { ...p, phase: crowdStrokePhase(p.phase, cue, strokeDrawings) };
     else if (card && p.clip === 'sit') p = { ...p, phase: Math.round(p.phase * sproutFrameRate) / sproutFrameRate };
     const key = (stroke ? 'stroke:' : '') + poseKey(p) + (p.previous ? `|${poseKey(p.previous)}/${p.blend}` : '');
     if (key === this.last && this.modules) return;

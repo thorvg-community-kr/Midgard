@@ -66,8 +66,8 @@ class Buckets<T extends { position: Point }> {
     return col < 0 || row < 0 || col >= this.columns || row >= this.rows ? -1 : row * this.columns + col;
   }
   /**
-   * Everyone who may stand within `reach`, in the order of the list when `ordered`. With `tight`, `accepts` itself
-   * demands `inside(position, at, reach)`, so whoever is clearly farther is not even offered to it.
+   * Everyone who may stand within `reach`, in the order of the list when `ordered`. A tight query matches the
+   * strict radius of `inside`, while still visiting blocks whose occupants may have moved since indexing.
    */
   near(at: Point, reach: number, ordered: boolean, accepts?: (unit: T) => boolean, tight = false): T[] {
     const span = reach + slack,
@@ -75,7 +75,9 @@ class Buckets<T extends { position: Point }> {
       right = Math.min(Math.floor((at.x + span) / block), this.left + this.columns - 1),
       top = Math.max(Math.floor((at.y - span) / block), this.top),
       bottom = Math.min(Math.floor((at.y + span) / block), this.top + this.rows - 1),
-      limit = tight ? reach * reach * 1.001 : span * span,
+      edge = reach * reach,
+      limit = tight ? edge * 1.001 : span * span,
+      nearEdge = edge * 0.999,
       { starts, items, units } = this,
       out: T[] = [];
     // In a melee the search often covers every occupied block. The roster is
@@ -83,8 +85,8 @@ class Buckets<T extends { position: Point }> {
     if (ordered && items.length === units.length && left === this.left && right - left + 1 === this.columns &&
         top === this.top && bottom - top + 1 === this.rows) {
       for (const unit of units) {
-        const dx = unit.position.x - at.x, dy = unit.position.y - at.y;
-        if (dx * dx + dy * dy <= limit && (!accepts || accepts(unit))) out.push(unit);
+        const p = unit.position, dx = p.x - at.x, dy = p.y - at.y, square = dx * dx + dy * dy;
+        if (square <= limit && (!tight || square < nearEdge || distance(p, at) < reach) && (!accepts || accepts(unit))) out.push(unit);
       }
       return out;
     }
@@ -97,8 +99,9 @@ class Buckets<T extends { position: Point }> {
           const index = items[k],
             p = units[index].position,
             dx = p.x - at.x,
-            dy = p.y - at.y;
-          if (dx * dx + dy * dy <= limit && (!accepts || accepts(units[index]))) {
+            dy = p.y - at.y,
+            square = dx * dx + dy * dy;
+          if (square <= limit && (!tight || square < nearEdge || distance(p, at) < reach) && (!accepts || accepts(units[index]))) {
             if (!marks) out.push(units[index]);
             else {
               // In the list's order without sorting: each found one is marked, and the marks are read in order.
@@ -203,8 +206,7 @@ export function creaturesNear(town: TownState, at: Point, reach: number, ordered
   state.creatures ??= new Buckets(known(town));
   return state.creatures.near(at, reach, ordered);
 }
-/** People that may stand within `reach` of `at`, in the town's own order. `tight`: `accepts` itself asks for
- * `inside(position, at, reach)` (see `Buckets.near`). */
+/** People that may stand within `reach` of `at`, in the town's own order. Tight queries check the exact radius. */
 export function peopleNear(town: TownState, at: Point, reach: number, accepts?: (person: Person) => boolean, tight = false): Person[] {
   const state = current(town);
   state.people ??= new Buckets(town.folk);

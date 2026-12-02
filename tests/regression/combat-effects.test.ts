@@ -826,18 +826,18 @@ describe('a fight between crowds', () => {
     town.folk.push(odin, child);
     return { town, s, odin, child, foe: monster(town, point(11, 10)) };
   }
-  it("shows a tree child's blow and a blow on one as a few chips and never a number", () => {
+  it("shows damage dealt by a tree child and only chips for damage it takes", () => {
     const { town, s, child, foe } = crowd();
     blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
     frame(s, town);
-    expect(combatTextOf(s)).toHaveLength(0);
+    expect(combatTextOf(s).map((item) => item.text)).toEqual(['1.2']);
     expect(combatEffectsOf(s)).toHaveLength(0);
     expect(particles(s, 'crowd-chip', 'crowd-rime')).toBe(4);
     // The hit itself reads at any zoom: a flash, a burst and wedges.
     expect(particles(s, 'hit-flash', 'hit-burst')).toBe(2);
     blow(town, foe.position, child.position, 3, { person: child.id, onPerson: true });
     frame(s, town);
-    expect(combatTextOf(s)).toHaveLength(0);
+    expect(combatTextOf(s).map((item) => item.text)).toEqual(['1.2']);
     expect(combatEffectsOf(s)).toHaveLength(0);
     expect(particles(s, 'crowd-chip', 'crowd-rime')).toBe(6);
     advance(town, 0.3);
@@ -870,14 +870,14 @@ describe('a fight between crowds', () => {
     expect(particles(s, 'arrow')).toBe(0);
     expect(particles(s, 'shot-break') + particles(s, 'hit-burst')).toBeGreaterThan(0);
   });
-  it("keeps the number and the effect of Odin's own blow, however many blows the crowd lands", () => {
+  it("adds Odin's blow to the target's damage number and keeps its effect when the crowd hits", () => {
     const { town, s, odin, child, foe } = crowd();
     for (let i = 0; i < 200; i++) blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
     blow(town, odin.position, foe.position, 40, { person: odin.id, attacker: odin.id, creature: foe.id });
     frame(s, town);
-    // The crowd's chips stop at their recipe's cap; Odin's blow keeps its effect and its number.
+    // The crowd's chips stop at their recipe's cap. The total still includes all 200 hits and Odin's blow.
     expect(particles(s, 'crowd-chip')).toBe(240);
     expect(combatEffectsOf(s)).toHaveLength(1);
-    expect(combatTextOf(s).map((item) => item.text)).toEqual(['4']);
+    expect(combatTextOf(s).map((item) => item.text)).toEqual(['244']);
   });
 });

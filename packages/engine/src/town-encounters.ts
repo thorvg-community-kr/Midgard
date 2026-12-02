@@ -177,11 +177,10 @@ export function stir(this: EncounterTown, dt: number): void {
     // does an elite bound for Odin, so it reaches him.
     const scent = beast.raider && !buildingBound(beast) && !boundForOdin(beast) ? commonNotice() + (meleeTarget(beast) ? noticeRules.hold : 0) : monsterNotice(beast);
     const prey = (p: Person): boolean =>
-      !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p)) &&
-      inside(p.position, beast.position, scent);
+      !p.inside && p.health > 0 && p.downedAt < 0 && (!beast.raider || belongsToFaction(p));
     // A monster already at someone's throat keeps them: it need not look round at everyone else.
     const held = beast.rank === MonsterRank.Guardian ? undefined : front.contact(beast);
-    const candidates = held && prey(held) ? [held]
+    const candidates = held && prey(held) && inside(held.position, beast.position, scent) ? [held]
       : peopleNear(this, beast.position, scent, prey, true);
     // The guardian can strike the ground from behind its own front rank.
     if (beast.rank === MonsterRank.Guardian &&

@@ -661,7 +661,8 @@ export function moveSprout(
     dy: 0.4,
     now,
   }, s.sprouts.size + s.beasts.size);
-  sprite.figure.pose(pose, s.sprouts.size > crowdSize);
+  // Share whole drawings of the wind-up and recovery between distant units. The impact keeps its own drawing.
+  sprite.figure.pose(pose, s.sprouts.size > crowdSize, distant ? fps : undefined);
   placeSprout(sprite, screen, facing);
 }
 function release(s: WorldRendererState, state: SproutState, id: number, sprite: SproutSprite): void {

@@ -490,9 +490,9 @@ export function sortWorldObjects(s: WorldRendererState): void {
  * the bands laid end to end are the order itself. A fight reorders only the bands it stands in.
  */
 function depthBands(s: WorldRendererState, order: readonly PaintNode[]): { count: number; of: number[] } {
-  // A melee can put a hundred moving feet in two rows. Narrow bands limit reattachment to the neighbours
-  // they actually pass. Anchor the first band to a block so a small camera move keeps the same native scenes.
-  const depth = s.sprouts.size + s.beasts.size > 120 ? 4 : 32;
+  // In a crowded fight, two world pixels keep a unit's change of order local to its nearest neighbours.
+  // Anchor the bands so a small camera move can keep their native scenes.
+  const depth = s.sprouts.size + s.beasts.size > 120 ? 2 : 32;
   const last = Math.ceil(((s.rows.length + 2) * 16) / depth);
   const of = new Array<number>(order.length);
   let first: number | undefined, band = 0;

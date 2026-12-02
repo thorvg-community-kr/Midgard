@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { DungeonKind } from '../../packages/engine/src/world-types';
-import { inside, peopleNear, unitsMoved } from '../../packages/engine/src/nearby-units';
+import { peopleNear, unitsMoved } from '../../packages/engine/src/nearby-units';
 import { point } from '../../packages/engine/src/geometry';
 import type { Person } from '../../packages/engine/src/person';
 import type { TownState } from '../../packages/engine/src/town-state';
@@ -31,13 +31,13 @@ describe('frame budget', () => {
     expect(shape.version).toBe(version + 1);
   });
   it('a raider looking for prey offers only those within its scent to its test', () => {
-    const folk = [1, 3, 5.5, 7].map((x, id) => ({ id, position: point(10 + x, 10) }) as unknown as Person);
+    const folk = [1, 3.999, 4, 4.001, 5.5, 7].map((x, id) => ({ id, position: point(10 + x, 10) }) as unknown as Person);
     const town = { folk, beasts: [], animals: [] } as unknown as TownState,
       at = point(10, 10),
       offered: number[] = [];
     const prey = (p: Person) => {
       offered.push(p.id);
-      return inside(p.position, at, 4);
+      return true;
     };
     expect(peopleNear(town, at, 4, prey, true).map((p) => p.id)).toEqual([0, 1]);
     expect(offered).toEqual([0, 1]);

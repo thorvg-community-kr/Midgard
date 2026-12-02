@@ -648,17 +648,17 @@ describe('the modular tree child', () => {
     }
   });
 
-  it('reuses neighbouring crowd exposures and releases the arrow on the precise contact pose', () => {
+  it.each([48, 18, 12, 8])('keeps the exact bow release with %i crowd drawings', (drawings) => {
     const crowded = new ModularSproutFigure(look, 'crowd'), reference = new ModularSproutFigure(look, 'crowd');
     const cue = cuePhase('bow'), pose = newPose();
     crowded.hold('bow');
     reference.hold('bow');
     const rings = (figure: ModularSproutFigure) => figure.root.children.map(node => (node as ShapeNode).rings);
-    crowded.pose(sampleClip(pose, 'bow', cue - 0.0002), true);
+    crowded.pose(sampleClip(pose, 'bow', cue - 0.0002), true, drawings);
     const windup = rings(crowded);
-    crowded.pose(sampleClip(pose, 'bow', cue - 0.0001), true);
+    crowded.pose(sampleClip(pose, 'bow', cue - 0.0001), true, drawings);
     expect(rings(crowded).every((ring, i) => ring === windup[i])).toBe(true);
-    crowded.pose(sampleClip(pose, 'bow', cue), true);
+    crowded.pose(sampleClip(pose, 'bow', cue), true, drawings);
     reference.pose(sampleClip(pose, 'bow', cue));
     expect(rings(crowded)).toEqual(rings(reference));
     expect(rings(crowded)).not.toEqual(windup);
