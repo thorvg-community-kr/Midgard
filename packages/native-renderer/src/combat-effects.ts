@@ -46,6 +46,7 @@ import { monsterHeight } from './monster-rank-look';
 import { cleave, crush, pierce, splash, type Offset } from './strike-effects';
 import { denCollapse, killBurst, thoughtDeath } from './swarm-effects';
 import { leaveRemains } from './thought-remains';
+import { killFling, killingBlow } from './kill-fling';
 import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { boxAt, DepthSlot, inFront, Tier, type Extent } from './combat-depth';
 import { crowdBlow, smearRules, wallHit } from './crowd-blows';
@@ -153,6 +154,8 @@ const onTick = (t: number) => Math.ceil(t / sortTick - 1e-6) * sortTick;
 const leanPieces = 6;
 const states = new WeakMap<WorldRendererState, EffectState>();
 
+/** The rank a monster had when last seen, so its death can still be told after it is gone. */
+export const fallenRank = (s: WorldRendererState, id: number): MonsterRank | undefined => states.get(s)?.ranks.get(id);
 export function combatEffectsOf(s: WorldRendererState): readonly Effect[] {
   return states.get(s)?.effects ?? [];
 }
@@ -523,9 +526,13 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
       if (rank === undefined || rank === MonsterRank.Guardian || rank === MonsterRank.Den) break;
       // In a fight between crowds a monster's end breaks its body and leaves a mark on the ground.
       const height = Math.max(8, deadHeight(s, state.town, event.creature)),
-        look = state.crowdOdin >= 0 ? thoughtDeath(seed, height) : killBurst(seed);
-      add(s, state, EffectKind.Fall, event.at, event.position, 0, look, -1, swarm(rank) ? 0 : 1);
-      if (state.crowdOdin >= 0) leaveRemains(s, state.town, event.creature, event.position, event.person, seed, event.at, height);
+        // Thrown by a heavy blow, it breaks where it lands (`kill-fling.ts`, the body drawn by `world-people.ts`).
+        fling = s.reducedMotion ? null : killFling(state.town, event, rank),
+        at = fling ? fling.lands : event.at,
+        where = fling ? fling.landing : event.position,
+        look = state.crowdOdin >= 0 ? thoughtDeath(seed, height, false, !!fling) : killBurst(seed);
+      add(s, state, EffectKind.Fall, at, where, 0, look, -1, swarm(rank) ? 0 : 1);
+      if (state.crowdOdin >= 0) leaveRemains(s, state.town, event.creature, where, event.person, seed, at, height);
       break;
     }
     case CombatCue.DenDestroyed:
@@ -649,6 +656,8 @@ export const traumaRules = {
   [CombatCue.SiegeHorde]: 0.6,
   [CombatCue.DenDestroyed]: 0.8,
   guardianFalls: 0.8,
+  /** A kick when Odin's own blow fells two or more at once, or fells with a crit: small, gone in a quarter second. */
+  odinKill: 0.42,
   /** A boss's own slam (a slam event with its creature). */
   slam: 0.8,
   /** Surtr's line burning or a swarm called out of the ground (a slam event with neither creature nor pattern). */
@@ -682,6 +691,12 @@ function strikeTrauma(town: Town, event: CombatEvent): number {
     t = Math.min(1, Math.max(0, (d - r.near) / (r.farthest - r.near)));
   return weight * (1 - t * (1 - r.far));
 }
+/** Whether Odin's blow that made `kill` felled several at once or was a crit. */
+function odinFells(town: Town, cues: readonly CombatEvent[], kill: CombatEvent): boolean {
+  let fell = 0;
+  for (const e of cues) if (e.cue === CombatCue.Kill && e.person === kill.person && Math.abs(e.at - kill.at) < 0.02) ++fell;
+  return fell >= 2 || !!killingBlow(town, kill)?.crit;
+}
 /** The view's shake now, from the biggest recent moment; none with reduced motion. */
 export function worldShake(s: WorldRendererState, town: Town): Point {
   const trauma = viewTrauma(s, town),
@@ -697,14 +712,18 @@ export function viewTrauma(s: WorldRendererState, town: Town): number {
     state = states.get(s),
     ranks = state?.town === town ? state.ranks : undefined;
   let trauma = 0;
-  for (const event of cuesOf(town)) {
+  const odin = odinOf(town)?.id ?? -1,
+    cues = cuesOf(town);
+  for (const event of cues) {
     const age = now - event.at;
     if (age < 0 || age > 1) continue;
     const strength =
       event.cue === CombatCue.Kill
         ? ranks?.get(event.creature) === MonsterRank.Guardian
           ? traumaRules.guardianFalls
-          : 0
+          : event.person === odin && odin >= 0 && odinFells(town, cues, event)
+            ? traumaRules.odinKill
+            : 0
         : event.cue === CombatCue.Slam
           ? strikeTrauma(town, event)
           : ((traumaRules as unknown as Record<number, number>)[event.cue] ?? 0);

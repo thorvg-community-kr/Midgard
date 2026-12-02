@@ -22,6 +22,8 @@ import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { isBoss } from '../../../../packages/engine/src/boss-raids';
 import { Family, dayFamily, familyOf } from '../../../../packages/engine/src/campaign-steps';
 import { Cue, Sound } from '../../../../packages/native-audio/src';
+import { hash01 } from '../../../../packages/engine/src/numeric';
+import { heavyBlow, killingBlow } from '../../../../packages/native-renderer/src/kill-fling';
 
 /** Tuning for how much of a crowd is heard. */
 export const combatSoundRules = {
@@ -70,7 +72,20 @@ export const combatSoundRules = {
   roarPitch: 0.9,
   /** A boss within this many tiles of where a blow comes from struck it. */
   bossReach: 0.6,
+  /** Each blow's pitch is off by up to this share, either way, so a crowd's repeats never sound alike. */
+  pitchSpread: 0.08,
+  /** A blow that fells is heard fuller and lower; a heavy one (`kill-fling.ts`) also lands with a low crush under it,
+   * never more often than `killGap` seconds, so a crowd's kills are busy, not loud. It is the blow heard, not the
+   * monster: a death has no sound of its own. */
+  killGain: 1.3,
+  killPitch: 0.9,
+  heavyKillLevel: 0.5,
+  heavyKillPitch: 0.72,
+  killGap: 0.09,
 };
+/** A pitch a little off 1 for a blow, from its serial. */
+const spread = (serial: bigint, salt: number): number =>
+  1 + combatSoundRules.pitchSpread * (2 * hash01(Number(serial % 1000003n), salt, 0x5eed) - 1);
 const strikeCues: Partial<Record<StrikeKind, Cue>> = {
   [StrikeKind.Crush]: Cue.Crush,
   [StrikeKind.Splash]: Cue.Splash,
@@ -181,7 +196,7 @@ function smallBlow(town: Town, state: CombatSoundState, hit: Hit): { level: numb
     : { level: 1, pitch: 1 };
 }
 /** Every blow in view is heard: one voice a cue at a time, and the blows it cannot voice add to the one it does. */
-function blowSounds(app: CombatSoundApp, now: number): void {
+function blowSounds(app: CombatSoundApp, now: number, felled: readonly CombatEvent[] = []): void {
   const state = app.combatHud.sound,
     rules = combatSoundRules,
     groups = new Map<Cue, Hit[]>();
@@ -192,7 +207,18 @@ function blowSounds(app: CombatSoundApp, now: number): void {
     // A blow whose area caught several is heard once, at its first.
     if (hit.primary !== false && app.renderer.visible(hit.to)) fresh.push(hit);
   }
-  fresh.sort((a, b) => blowWeight(app, b) - blowWeight(app, a));
+  // The blows that felled, and the heaviest of them, which lands with a crush under it.
+  const fells = new Set<Hit>();
+  let heaviest: Hit | undefined;
+  for (const e of felled) {
+    const hit = killingBlow(app.town, e);
+    if (!hit) continue;
+    fells.add(hit);
+    if (!heaviest && heavyBlow(app.town, hit)) heaviest = hit;
+  }
+  if (heaviest && !quiet(state, 'kill', rules.killGap, now))
+    sound(app, Cue.Crush, heaviest.to, rules.heavyKillLevel, rules.heavyKillPitch * spread(heaviest.serial, 7));
+  fresh.sort((a, b) => blowWeight(app, b) - blowWeight(app, a) + (fells.has(b) ? 50 : 0) - (fells.has(a) ? 50 : 0));
   for (const hit of fresh) {
     // A boss's bite is its own, heavy and low, outside the horde's share; a pattern's strike was heard as the pattern.
     if (fromBoss(state, hit)) {
@@ -215,8 +241,9 @@ function blowSounds(app: CombatSoundApp, now: number): void {
     const lead = hits[0],
       more = Math.min(rules.foldMost, kept + hits.length - 1),
       small = smallBlow(app.town, state, lead),
-      pitch = (1 - rules.foldWeight * more) * small.pitch,
-      gain = rules.blowGain * (1 + rules.foldGain * more) * small.level * hordeLevel(cue);
+      fell = fells.has(lead),
+      pitch = (1 - rules.foldWeight * more) * small.pitch * spread(lead.serial, cue) * (fell ? rules.killPitch : 1),
+      gain = rules.blowGain * (1 + rules.foldGain * more) * small.level * hordeLevel(cue) * (fell ? rules.killGain : 1);
     if (!sound(app, cue, lead.to, gain, pitch, 0, cue === Cue.Bite ? familyNow(app.town) : -1)) {
       fold(kept + hits.length);
       continue;
@@ -285,6 +312,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
   }
   remember(app);
   let heard = 0;
+  const felled: CombatEvent[] = [];
   for (const e of events) {
     const seen = app.renderer.visible(e.position);
     switch (e.cue) {
@@ -330,6 +358,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
       // A level gained says nothing aloud: its notice and the growth cue tell it.
       case CombatCue.Kill:
         monsterDeath(app, e);
+        if (seen) felled.push(e);
         break;
       case CombatCue.DenDestroyed:
         sound(app, Cue.DenFall, e.position, 1, 1, seen ? 0.4 : 0);
@@ -337,7 +366,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
     }
   }
   // After the events, so a pattern's strike covers the bites it lands with.
-  blowSounds(app, now);
+  blowSounds(app, now, felled);
   skillSounds(app);
 }
 /** What of a boss's pattern was last heard, so marks and strikes laid together sound once. */

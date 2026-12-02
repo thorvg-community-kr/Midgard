@@ -136,7 +136,7 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
     rear = acting ? null : windupOf(town, beast);
   if (body) {
     body.shaded(root.shade ? undefined : recoil.tint);
-    let pose: Matrix = [1 + recoil.squash * 0.07, 0, 0, 0, 1 - recoil.squash * 0.07, 0, 0, 0, 1];
+    let pose: Matrix = [1 + recoil.squash * 0.1, 0, 0, 0, 1 - recoil.squash * 0.1, 0, 0, 0, 1];
     if (rear !== null) {
       // Rises to its full height and holds there, trembling, until the blow falls.
       const p = Math.sin((Math.PI / 2) * Math.min(1, rear * 1.8)),

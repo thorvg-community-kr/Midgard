@@ -49,9 +49,11 @@ export function denCollapse(seed: number): Look {
  * as its remains (`thought-remains.ts`, started beside this). A guardian's body also bursts into pieces that fly off.
  * `height` is the monster's height in pixels; a guardian's end is the same three times as large.
  */
-export function thoughtDeath(seed: number, height: number, guardian = false): Look {
+export function thoughtDeath(seed: number, height: number, guardian = false, thrown = false): Look {
   return [
     ...(guardian ? [{ recipe: 'death-piece' as const, seed, x: 0, y: -height * 0.45, change: { count: 12, speed: [70, 110] as [number, number], size: [3, 4.5] as [number, number] } }] : []),
+    // The body breaks into a few pieces of its own void and rime that hop off it; a thrown one bursts wider.
+    ...(guardian ? [] : [{ recipe: 'death-piece' as const, seed: seed + 2, x: 0, y: -height * 0.45, change: thrown ? { count: 5, speed: [50, 80] as [number, number] } : { count: 3 } }]),
     { recipe: 'death-puff', seed: seed + 1, x: 0, y: -height * 0.4, change: guardian ? { size: [9, 12], speed: [18, 26] } : undefined },
   ];
 }

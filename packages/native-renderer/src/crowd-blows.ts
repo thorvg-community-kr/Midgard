@@ -11,6 +11,7 @@ import type { Town } from '../../engine/src/town';
 import { onView } from './combat-paint';
 import { inkOf } from './fight-shapes';
 import { monsterHeight } from './monster-rank-look';
+import { heavyBlow } from './kill-fling';
 import { burstAt } from './particles/particle-emitters';
 import { flewIn, looseLate, shotOf } from './shots-in-flight';
 import { sheetScale, type RecipeName } from './particles/particle-recipes';
@@ -52,11 +53,19 @@ function mayFlash(town: Town, hit: Hit): boolean {
 }
 /** The hit itself, seen at any zoom: a pale flash (rationed), a warm burst and a few wedges along the blow. */
 function spark(s: WorldRendererState, town: Town, hit: Hit, lift: number, way: number, seed: number): void {
-  const burst = { foot: hit.to, lift, seed, at: hit.at };
-  if (mayFlash(town, hit) && !s.reducedMotion) burstAt(s, town, 'hit-flash', burst);
-  burstAt(s, town, 'hit-burst', burst);
-  burstAt(s, town, 'hit-wedge', { ...burst, angle: way });
+  const burst = { foot: hit.to, lift, seed, at: hit.at },
+    // A heavy blow (`kill-fling.ts`) lands with a larger burst and more wedges, and always flashes.
+    heavy = heavyBlow(town, hit) ? sparkRules : undefined;
+  if ((mayFlash(town, hit) || heavy) && !s.reducedMotion) burstAt(s, town, 'hit-flash', heavy ? { ...burst, change: heavy.flash } : burst);
+  burstAt(s, town, 'hit-burst', heavy ? { ...burst, change: heavy.burst } : burst);
+  burstAt(s, town, 'hit-wedge', { ...burst, angle: way, ...(heavy ? { change: heavy.wedge } : {}) });
 }
+/** What a heavy blow's spark is beside an ordinary one's. */
+export const sparkRules = {
+  flash: { size: 5.6, least: 12 },
+  burst: { size: 4.8, least: 11 },
+  wedge: { count: 5, speed: [7, 12] as [number, number], size: [2.2, 3.2] as [number, number] },
+};
 /** A monster's blow on a building: two chips of its wall and a curl of dust. */
 export function wallHit(s: WorldRendererState, town: Town, hit: Hit): void {
   if (!onView(s, hit.to)) return;

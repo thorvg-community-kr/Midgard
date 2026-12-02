@@ -42,7 +42,8 @@ import { cardDensity, nextCardFrame } from './monster-cards';
 import { footfall } from './footfall-dust';
 import { CombatCue } from '../../engine/src/combat-events';
 import { updateBuildingDamage } from './building-damage';
-import { releaseBeast } from './combat-effects';
+import { fallenRank, releaseBeast } from './combat-effects';
+import { flingRules, flungAt, killFling, type Fling } from './kill-fling';
 import { lunge, monsterHeight, monsterScale, poseRank, windupOf } from './monster-rank-look';
 import { gateOrder } from '../../engine/src/gate-progression';
 import { hitReaction, recoilSeconds } from './hit-response';
@@ -440,6 +441,9 @@ interface FallenBeast {
   at: number;
   animationFrame?: number;
   animationFps?: number;
+  /** Thrown by a heavy blow (`kill-fling.ts`): the body's matrix as it fell, and its throw. */
+  base?: number[];
+  fling?: Fling;
 }
 const fallen = new WeakMap<WorldRendererState, FallenBeast[]>();
 /** Keeps a slain monster's sprite to play its fall; false when it simply left or does not fall. */
@@ -458,7 +462,10 @@ function fellMonster(
   if (!kill || !poseFallenMonster(rig.body, now - kill.at, seconds, fps)) return false;
   let list = fallen.get(s);
   if (!list) fallen.set(s, (list = []));
-  list.push({ id, paint: sprite.paint, body: rig.body, row: sprite.row, at: kill.at });
+  const fling = s.reducedMotion ? null : killFling(town, kill, fallenRank(s, id));
+  // Its ground shadow would turn with it: a thrown body leaves it behind.
+  if (fling) rig.shadow.opacity(0);
+  list.push({ id, paint: sprite.paint, body: rig.body, row: sprite.row, at: kill.at, ...(fling ? { fling, base: [...sprite.paint.matrix] } : {}) });
   return true;
 }
 /** Plays every kept fall, fades the body out as it settles and lets it go. */
@@ -469,21 +476,35 @@ function poseFallen(s: WorldRendererState, town: Town, crowd: boolean, seconds: 
   fallen.set(
     s,
     list.filter((beast) => {
-      const age = now - beast.at;
-      if (age >= 0 && age < fallSeconds) {
+      const age = now - beast.at,
+        fling = beast.fling,
+        life = fling ? fling.lands - beast.at + flingRules.vanish : fallSeconds;
+      if (age >= 0 && age < life) {
+        if (fling) throwBody(beast, fling, now);
+        // A thrown body crumples over its flight, after the blow's stop.
+        const shown = fling ? Math.min(fallSeconds - 1e-3, ((now - fling.from) / (fling.lands - fling.from + flingRules.vanish)) * fallSeconds) : age;
         const frame = unitAnimationFrame(seconds, beast.id, fps);
         if (beast.animationFrame === frame && beast.animationFps === fps) return true;
         beast.animationFrame = frame;
         beast.animationFps = fps;
-        poseFallenMonster(beast.body, age, seconds, fps);
+        poseFallenMonster(beast.body, Math.max(0, shown), seconds, fps);
         monsterCard(beast.body, crowd && !beast.paint.shade ? cardDensity(s.view.zoom * Math.abs(beast.paint.matrix[4])) : 0);
-        beast.paint.opacity(lround(f(255 * clamp((fallSeconds - age) / 0.2, 0, 1))));
+        beast.paint.opacity(lround(f(255 * clamp(fling ? (fling.lands + flingRules.vanish - now) / flingRules.vanish : (fallSeconds - age) / 0.2, 0, 1))));
         return true;
       }
       s.rows[beast.row]?.remove(beast.paint);
       return false;
     }),
   );
+}
+/** Draws a thrown body along its arc, turned about its middle. */
+function throwBody(beast: FallenBeast, fling: Fling, now: number): void {
+  const m = beast.base!,
+    { x, y, angle } = flungAt(fling, now),
+    c = Math.cos(angle),
+    sn = Math.sin(angle),
+    half = 9 * Math.abs(m[4]);
+  beast.paint.transform([c * m[0], -sn * m[4], m[2] + x - sn * half, sn * m[0], c * m[4], m[5] + y - half + c * half, 0, 0, 1]);
 }
 export function markDamage(s: WorldRendererState, town: Town): void {
   updateBuildingDamage(s, town);
