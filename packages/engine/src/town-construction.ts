@@ -460,7 +460,10 @@ export function checkRoad(this: ConstructionTown, path: RoadPath, ignore: number
       bridged = f32(bridged + step);
       if (span > TownState.maxBridgeSpan) return refuse(check, 'Bridge too long');
     } else span = 0;
-    if (terrain === Terrain.Mountain) return refuse(check, 'Mountains');
+    // A mountain is the tile's own ground, as walking reads it: the smooth field can call a point at a ridge's foot a
+    // mountain while its tile is open grass (the user, 2026-12-02: "it says I can't build because of mountains though
+    // it is not a mountain").
+    if (tile.terrain === Terrain.Mountain) return refuse(check, 'Mountains');
     if (terrain === Terrain.Ice) return refuse(check, 'Ice');
     if (terrain === Terrain.Lava) return refuse(check, 'Lava');
     if (placeOn(this.world.dungeons(), tile) >= 0) return refuse(check, 'A dungeon entrance');
