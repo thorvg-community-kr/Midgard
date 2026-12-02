@@ -44,7 +44,8 @@ export const buildingSets: readonly BuildingSet[] = [
   // No Homes set: a home grows by its window's Upgrade from the start (`home-upgrade.ts`, the user, 2026-12-02).
   stores,
   defences,
-  { id: 'workshops', name: 'Workshops', structures: [Structure.Sawmill, Structure.Stoneworks] },
+  // No Workshops: nothing is built of planks or cut stone any more (the user, 2026-12-02); an older save's
+  // 'perk:set:workshops' counts as a choice made and its sawmill or stoneworks stands.
   // The user, 2026-12-02: "Let units get stronger through buildings: a training ground." (`training-ground.ts`)
   { id: 'training', name: 'Training ground', structures: [Structure.TrainingYard], line: 'A training yard, where the tree children are made stronger with wood and stone.' },
 ];

@@ -141,7 +141,7 @@ describe('a level gained', () => {
     expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:archer', 'set:training', 'rune:swift']]);
+    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:archer', 'set:training', 'units:born-3']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);
@@ -224,10 +224,12 @@ describe('the offers after the founding', () => {
   }
   it('does not hold a building set the player passes over in every offer', () => {
     const town = pastHomes(12), offered: boolean[] = [];
+    // Defences, the one set left once Workshops went (2026-12-02), not yet chosen.
+    town.told.splice(town.told.indexOf('perk:set:defence'), 1);
     for (let i = 0; i < 12; ++i) {
       const cards = perkOffer(town)!.cards.map((card) => card.id);
-      offered.push(cards.includes('set:workshops'));
-      expect(takeOffered(town, cards.indexOf('set:workshops') === 0 ? 1 : 0)).toBe(true);
+      offered.push(cards.includes('set:defence'));
+      expect(takeOffered(town, cards.indexOf('set:defence') === 0 ? 1 : 0)).toBe(true);
     }
     // Six of twelve since each kind's rows came back to the cards (2026-12-02): not every offer.
     expect(offered.filter(Boolean).length).toBe(6);

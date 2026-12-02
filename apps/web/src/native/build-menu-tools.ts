@@ -71,31 +71,14 @@ export interface BuildGroup {
   glyph: HudGlyph;
   tools: Tool[];
 }
+// Only what the tree children's game builds (the user, 2026-12-02: "the build categories have no food any more ...
+// review it again").
 export const buildMenuGroups: readonly BuildGroup[] = [
+  { name: 'Housing', glyph: 'housing', tools: [Tool.Tent] },
   { name: 'Roads', glyph: 'roads', tools: [Tool.Road, Tool.Pave, Tool.Torch] },
-  { name: 'Housing', glyph: 'housing', tools: [Tool.Tent, Tool.Workbench, Tool.Weaponsmith] },
-  {
-    name: 'Food & materials',
-    glyph: 'materials',
-    tools: [Tool.Lumberyard, Tool.Quarry, Tool.Sawmill, Tool.Stoneworks, Tool.Foundry],
-  },
-  {
-    name: 'Water & storage',
-    glyph: 'storage',
-    tools: [Tool.Well, Tool.Storehouse, Tool.WoodStore, Tool.Granary, Tool.StoneStore],
-  },
-  { name: 'Trade & outfitters', glyph: 'trade', tools: [Tool.Market, Tool.Apothecary] },
-  { name: 'Lodging & leisure', glyph: 'lodging', tools: [Tool.Inn, Tool.Tavern] },
-  {
-    name: 'Arms & defence',
-    glyph: 'attack',
-    tools: [Tool.Guild, Tool.TrainingYard, Tool.Watchtower, Tool.Wall],
-  },
-  {
-    name: 'Faith & arcane',
-    glyph: 'faith',
-    tools: [Tool.Shrine, Tool.Runestone, Tool.Chapel, Tool.MageTower, Tool.Portal],
-  },
+  { name: 'Materials', glyph: 'materials', tools: [Tool.Lumberyard, Tool.Quarry] },
+  { name: 'Storage', glyph: 'storage', tools: [Tool.Storehouse, Tool.WoodStore, Tool.StoneStore] },
+  { name: 'Arms & defence', glyph: 'attack', tools: [Tool.TrainingYard, Tool.Watchtower, Tool.Wall] },
 ];
 /** The full name a notice or a requirement list uses ("Training yard", not the card's "Yard"). */
 export function toolName(tool: Tool): string {

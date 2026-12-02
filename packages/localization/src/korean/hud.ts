@@ -140,6 +140,7 @@ export const hudPhrases: Phrases = {
   Roads: '길',
   Housing: '주거',
   'Food & materials': '식량과 자재',
+  Materials: '자재',
   'Water & storage': '물과 저장',
   'Trade & outfitters': '교역과 장비점',
   'Lodging & leisure': '숙박과 여가',
