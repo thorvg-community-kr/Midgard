@@ -20,9 +20,10 @@ interface DaySetup {
   wood: number;
   stone: number;
 }
-/** Odin's levels gained a day: what the scripted player's honest campaign gains (about twelve a day, the bosses' and
- * the founding buildings' among them; `studies/foe-families/campaign.ts`). */
-export const dayLevels = 12;
+/** Odin's levels gained a day: what the scripted player's honest campaign gains (about five a day since a level asks
+ * more, 2026-12-03, the bosses' and the founding buildings' among them; it was twelve;
+ * `studies/foe-families/campaign.ts`). */
+export const dayLevels = 5;
 /** Odin's choices in the order the set-ups make them, as his levels come; past the list, the rows that never run out. */
 const endless = ['units:health', 'units:warrior', 'units:archer', 'units:mage', 'units:breaker', 'rune:might'];
 const choices = [
@@ -43,14 +44,14 @@ const chosen = (day: number): readonly string[] => choices.slice(0, dayLevels * 
  * children about nine in ten of it. */
 export const daySetups: readonly DaySetup[] = [
   { tents: 0, stores: 0, kids: {}, perks: chosen(1), wood: 0, stone: 0 },
-  { tents: 1, stores: 0, kids: { worker: 3, warrior: 6 }, perks: chosen(2), wood: 30, stone: 10 },
-  { tents: 2, stores: 1, kids: { worker: 3, warrior: 6, archer: 3 }, perks: chosen(3), wood: 60, stone: 30 },
-  { tents: 3, stores: 1, kids: { worker: 4, warrior: 7, archer: 4 }, perks: chosen(4), wood: 90, stone: 40 },
-  { tents: 4, stores: 1, kids: { worker: 4, warrior: 7, archer: 4, mage: 3 }, perks: chosen(5), wood: 120, stone: 60 },
-  { tents: 5, stores: 2, kids: { worker: 4, warrior: 8, archer: 5, mage: 3 }, perks: chosen(6), wood: 150, stone: 80 },
-  { tents: 6, stores: 2, kids: { worker: 5, warrior: 8, archer: 5, mage: 3, breaker: 2 }, perks: chosen(7), wood: 180, stone: 100 },
-  { tents: 7, stores: 2, kids: { worker: 5, warrior: 9, archer: 5, mage: 4, breaker: 3 }, perks: chosen(8), wood: 210, stone: 120 },
-  { tents: 8, stores: 3, kids: { worker: 5, warrior: 10, archer: 6, mage: 4, breaker: 3 }, perks: chosen(9), wood: 240, stone: 140 },
+  { tents: 1, stores: 0, kids: { worker: 3, warrior: 6 }, perks: chosen(2), wood: 60, stone: 20 },
+  { tents: 2, stores: 1, kids: { worker: 3, warrior: 6, archer: 3 }, perks: chosen(3), wood: 120, stone: 60 },
+  { tents: 3, stores: 1, kids: { worker: 4, warrior: 7, archer: 4 }, perks: chosen(4), wood: 180, stone: 80 },
+  { tents: 4, stores: 1, kids: { worker: 4, warrior: 7, archer: 4, mage: 3 }, perks: chosen(5), wood: 240, stone: 120 },
+  { tents: 5, stores: 2, kids: { worker: 4, warrior: 8, archer: 5, mage: 3 }, perks: chosen(6), wood: 300, stone: 160 },
+  { tents: 6, stores: 2, kids: { worker: 5, warrior: 8, archer: 5, mage: 3, breaker: 2 }, perks: chosen(7), wood: 360, stone: 200 },
+  { tents: 7, stores: 2, kids: { worker: 5, warrior: 9, archer: 5, mage: 4, breaker: 3 }, perks: chosen(8), wood: 420, stone: 240 },
+  { tents: 8, stores: 3, kids: { worker: 5, warrior: 10, archer: 6, mage: 4, breaker: 3 }, perks: chosen(9), wood: 480, stone: 280 },
 ];
 /** Stakes `kind` built and whole on the first free ground round the founding shore. */
 function raise(town: Town, kind: Structure): boolean {

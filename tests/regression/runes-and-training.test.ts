@@ -23,7 +23,7 @@ describe('runes', () => {
     town.told.push('perk:odin:health', 'perk:rune:healing', 'perk:odin:pull', 'perk:mana:most');
     refreshPerks(town);
     expect([runeLevel(town, 'rune:healing'), runeLevel(town, 'rune:gather'), runeLevel(town, 'rune:mana')]).toEqual([2, 1, 1]);
-    expect(odin.boost?.health).toBe(1.5);
+    expect(odin.boost?.health).toBe(2);
   });
   it("offers runes and each kind's rows on the level cards, never the training ground's attack and health", () => {
     const town = newOdinTown(5);
@@ -44,12 +44,12 @@ describe('the training ground', () => {
     yard.progress = 1;
     town.placed.push(yard);
     const before = child.vitalityMultiplier(), wood = town.stock().wood;
-    expect(trainingCost(town, perkSpec('units:health')!)).toEqual({ wood: 20, stone: 10 });
+    expect(trainingCost(town, perkSpec('units:health')!)).toEqual({ wood: 40, stone: 20 });
     expect(train(town, 'units:health')).toBe(true);
     expect(+(child.vitalityMultiplier() / before).toFixed(2)).toBe(1.25);
-    expect(wood - town.stock().wood).toBe(20);
+    expect(wood - town.stock().wood).toBe(40);
     // The next level costs half again.
-    expect(trainingCost(town, perkSpec('units:health')!)).toEqual({ wood: 30, stone: 15 });
+    expect(trainingCost(town, perkSpec('units:health')!)).toEqual({ wood: 60, stone: 30 });
     // Speed: every tree child goes 8% faster at its first level.
     const pace = child.unitStats!.pace;
     expect(train(town, 'units:pace')).toBe(true);

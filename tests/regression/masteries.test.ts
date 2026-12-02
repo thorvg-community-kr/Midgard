@@ -10,12 +10,12 @@ import { lairBreed, monsterBite, sendRanks } from '../../packages/engine/src/tow
 import { point } from '../../packages/engine/src/geometry';
 
 describe('masteries', () => {
-  it('offers a kind\'s mastery only once its strength has been raised three times', () => {
+  it('offers a kind\'s mastery only once its strength has been raised twice', () => {
     const town = newOdinTown(5), row = perkSpec('units:master-warrior')!;
     expect(canTake(town, row)).toBe(false);
     choosePerk(town, 'type:warrior');
     choosePerk(town, 'units:shields');
-    for (let i = 0; i < 2; ++i) choosePerk(town, 'units:warrior');
+    choosePerk(town, 'units:warrior');
     expect(canTake(town, row)).toBe(false);
     choosePerk(town, 'units:warrior');
     expect(canTake(town, row)).toBe(true);

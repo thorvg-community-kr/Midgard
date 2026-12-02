@@ -1,7 +1,7 @@
 // Homes grow by the player's hand (the user, 2026-12-02: "limit each tent to 5, the starting headcount 10, +5 when a
 // tent is set up; the tent upgrade not automatic but upgradable by a manual button → upgrade button → resources
 // consumed → headcount +3"): a home's window has Upgrade, which pays from the stores and makes it the next home of the
-// catalog, a tent a cottage, a cottage a townhouse, a townhouse a manor, each step two more places (it was three). Nothing new is
+// catalog, a tent a cottage, a cottage a townhouse, a townhouse a manor, each step three more places. Nothing new is
 // saved: the step is the building's kind.
 import { Product, Structure, structureSpec } from './building-catalog';
 import { f32 } from './numeric';
@@ -16,9 +16,9 @@ import type { Town } from './town';
 export const homeUpgradeRules = {
   steps: [Structure.Tent, Structure.Cottage, Structure.Townhouse, Structure.Manor] as readonly Structure[],
   costs: [
-    { wood: 15, stone: 5 },
-    { wood: 30, stone: 15 },
-    { wood: 50, stone: 30 },
+    { wood: 35, stone: 10 },
+    { wood: 65, stone: 35 },
+    { wood: 110, stone: 65 },
   ] as const,
 };
 /** The home `kind` grows into next, or null at the last step or for anything that is no home. */

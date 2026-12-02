@@ -25,7 +25,7 @@ export const bossRules = {
   from: 5,
   every: 5,
   /** Its health at the first, and the factor for each boss after it. */
-  health: 150,
+  health: 250,
   grow: 1.5,
   /** How much larger it stands than the guardian's own size among tree children, so it towers over Odin. */
   size: 1.5,

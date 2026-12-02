@@ -37,7 +37,7 @@ describe('bosses', () => {
     expect(sendBoss(town, beyond)).toBe(true);
     expect(sendBoss(town, beyond)).toBe(false);
     const bosses = town.beasts.filter(isBoss);
-    expect(bosses.map((m) => [m.rank, m.raider, m.vigor])).toEqual([[MonsterRank.Guardian, true, 150]]);
+    expect(bosses.map((m) => [m.rank, m.raider, m.vigor])).toEqual([[MonsterRank.Guardian, true, 250]]);
     expect(loadSavedTown(encodeTown(town)).beasts.filter(isBoss).length).toBe(1);
   });
   it('slams where Odin stood: inside the mark he is hurt and thrown back, a step out he is not', () => {

@@ -13,7 +13,7 @@
 // them. A save keeps what the game saves: the scripted player starts again on it, and the dials of the run are the
 // ones given now. `--dials=roundHarden:0.1,...` sets any of the invasion's dials; `--families=1.35,1.1` the frost's and
 // the fire's toughness; `--boss-health=3` the step bosses' share.
-import { Structure } from '../../packages/engine/src/building-catalog';
+import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
 import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
@@ -22,7 +22,7 @@ import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { playArea } from '../../packages/engine/src/play-area';
 import { beginDay, roundOutlook, roundRules } from '../../packages/engine/src/raid-rounds';
 import { isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
-import { paintCells } from '../../packages/engine/src/formation-paint';
+import { clearPaint, paintCells } from '../../packages/engine/src/formation-paint';
 import { mergeByHand, sproutTier } from '../../packages/engine/src/sprout-merge';
 import { birthPair, canGiveLife, sproutRoom, sproutRoomLeft } from '../../packages/engine/src/sprouts';
 import { toggleType } from '../../packages/engine/src/unit-types';
@@ -67,6 +67,8 @@ const args = process.argv.slice(2),
   saveTo = flag('save'),
   saveAfter = Number(flag('save-after') ?? 10),
   loadFrom = flag('load'),
+  // `--worker-share=0.5`: the player keeps this share of its tree children workers (a third by default).
+  workerShare = Number(flag('worker-share') ?? 1 / 3),
   dt = 0.1;
 /** As the game loads a save (`loadSavedTown` in `game-application.ts`), without the app. */
 function loadSaved(encoded: string): Town {
@@ -101,8 +103,10 @@ for (const kv of (flag('round') ?? '').split(',').filter(Boolean)) (roundRules a
 
 // `--old-stone`: the heaps of stone as they were before 2026-12-02 (`browRules.stone`), to compare what is quarried.
 if (args.includes('--old-stone')) Object.assign(browRules.stone, { lake: { du: 0.5, dv: -5, r: 3.2 }, right: { v: -9, in: 3, r: 3.2 }, left: { v: 2, in: 3, r: -9 }, cut: 0.45 });
-interface Day { n: number; at: number; size: number; took: number; lost: number; odinLow: number; level: number }
+interface Day { n: number; at: number; size: number; took: number; lost: number; odinLow: number; level: number; woodIn: number; woodOut: number; stoneIn: number; stoneOut: number }
 function playSeed(seed: number) {
+  // Where the line was drawn again to meet a boss that came past it (a player draws the formation where it fights).
+  let chase: Point | null = null;
   const off = Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false]));
   // `--arena` plays on Ymir's brow (`brow-shaping.ts`).
   // The user's set: the campaign, merging, random births, Odin's skills, the kinds' upgrades, on Ymir's brow (`--old-map`
@@ -125,7 +129,7 @@ function playSeed(seed: number) {
       const h = home(), d = Math.hypot(h.x - gate.x, h.y - gate.y) || 1;
       return town.grid.nearestWalkable(point(gate.x + ((h.x - gate.x) / d) * 5, gate.y + ((h.y - gate.y) / d) * 5));
     },
-    lineAt = () => (args.includes('--neck') ? neck() : foot()),
+    lineAt = () => chase ?? (args.includes('--neck') ? neck() : foot()),
     // In the battle Odin stands a step and a half behind the line's middle.
     formAt = () => {
       const o = roundOutlook(town), at = lineAt();
@@ -205,6 +209,13 @@ function playSeed(seed: number) {
     for (let i = 0; i < kids; ++i)
       makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(camp.x + (i % 8) * 0.5 - 2, camp.y + Math.floor(i / 8) * 0.5 - 2)), types[i % types.length]);
   }
+  if (!args.includes('--setup') && flag('add')) {
+    for (const kv of flag('add')!.split(',').filter(Boolean)) {
+      const [id, n] = kv.split('*');
+      for (let i = 0; i < Number(n ?? 1); ++i) town.told.push('perk:' + id);
+    }
+    refreshPerks(town);
+  }
   const play = startPlay(town, app, false, { formAt }), begun = town.time;
   const days: Day[] = [];
   let killed = 0;
@@ -214,6 +225,8 @@ function playSeed(seed: number) {
   let saved = false, lastCount = -1, lastGrowth = 0, merged = 0;
   const sproutCount = () => town.folk.filter((p) => isSprout(p) && p.health > 0).length;
   const bosses = new Map<number, { name: string; day: number; from: number; health: number; fell: number; slams: number; lines: number; ref: { health: number } }>();
+  let lastWood = town.stock().wood, lastStone = town.stock().stone;
+  const firstBuilt = new Map<Structure, number>();
   let placedFor = -1, phase = '', cur: Day | null = null, lost0 = 0, end = 'time', seen = -1n, dodged = 0;
   const steps = Math.round((minutes * 60) / dt);
   const level0 = odin.level, xp0 = odin.experience;
@@ -236,7 +249,16 @@ function playSeed(seed: number) {
     if (t % 10 === 0) {
       const pair = birthPair(town), kids = town.folk.filter((p) => isSprout(p) && p.health > 0),
         workers = kids.filter((p) => unitTypeOf(p) === 'worker').length;
-      toggleType(town, workers * 3 < kids.length && pair.includes('worker') ? 'worker' : (pair.find((k) => k !== 'worker') ?? pair[0]));
+      toggleType(town, workers < kids.length * workerShare && pair.includes('worker') ? 'worker' : (pair.find((k) => k !== 'worker') ?? pair[0]));
+    }
+    // Honest runs: `--strip=` takes back every choice of those rows as it is made (the level is spent on nothing), and
+    // `--add=` gives some at the start (below).
+    if (!args.includes('--setup') && flag('strip') && t % 10 === 0) {
+      const strip = flag('strip')!.split(',').filter(Boolean), hit = (e: string) => strip.some((x) => e.startsWith('perk:' + x) || e.startsWith('train:' + x));
+      if (town.told.some(hit)) {
+        town.told = town.told.map((e) => (hit(e) ? 'perk:spent' : e));
+        refreshPerks(town);
+      }
     }
     town.advance(dt);
     app.dispatchWork();
@@ -272,6 +294,17 @@ function playSeed(seed: number) {
       bosses.set(boss.id, { name: `${bossName(town, boss)}${way === area.way ? '' : ' (by another way)'}`, day: o?.round ?? 0, from: now, health: boss.vigor, fell: -1, slams: 0, lines: 0, ref: boss });
     }
     for (const b of bosses.values()) if (b.fell < 0 && b.ref.health <= 0) b.fell = now;
+    // A boss come more than eight tiles past the line: the line is drawn again round it every five seconds, and back at
+    // its foot once it falls (`--no-chase` leaves it).
+    if (!args.includes('--no-chase') && placedFor >= 0 && t % 50 === 0) {
+      const at = boss && inPlay(town.world, boss.position) ? boss.position : null,
+        redraw = at ? distance(at, chase ?? foot() ?? at) > 8 : !!chase;
+      if (redraw) {
+        chase = at ? town.grid.nearestWalkable(at) : null;
+        clearPaint(town);
+        placeLine();
+      }
+    }
     for (const m of town.beasts) if (m.raider && !rankOf.has(m.id)) rankOf.set(m.id, m.rank);
     for (const h of town.blows) {
       if (h.serial <= seenBlow) continue;
@@ -323,7 +356,7 @@ function playSeed(seed: number) {
     if (o && o.phase !== phase) {
       if (o.phase === 'round') {
         if (cur && cur.took < 0) [cur.took, cur.lost, cur.level] = [now - cur.at, killed - lost0, odin.level];
-        cur = { n: o.round, at: now, size: o.left, took: -1, lost: 0, odinLow: 1, level: 0 };
+        cur = { n: o.round, at: now, size: o.left, took: -1, lost: 0, odinLow: 1, level: 0, woodIn: 0, woodOut: 0, stoneIn: 0, stoneOut: 0 };
         lost0 = killed;
         days.push(cur);
         if (args.includes('--live')) console.log(`  s${seed} day ${cur.n} at ${mmss(now)} size ${cur.size} kids ${town.folk.filter((p) => isSprout(p) && p.health > 0).length} L${odin.level} might ${Math.round(settlementMight(town))} rocks broken ${rocksBroken} stone ${Math.round(town.stock().stone)} wood ${Math.round(town.stock().wood)} room ${sproutRoom(town)}`);
@@ -336,6 +369,18 @@ function playSeed(seed: number) {
       phase = o.phase;
     }
     if (cur && cur.took < 0) cur.odinLow = Math.min(cur.odinLow, odin.health);
+    // What came into the stores and went out of them, day by day (its night with it), and when each kind of building
+    // first stood.
+    {
+      const stock = town.stock(), dw = stock.wood - lastWood, ds = stock.stone - lastStone;
+      if (cur) {
+        if (dw > 0) cur.woodIn += dw; else cur.woodOut -= dw;
+        if (ds > 0) cur.stoneIn += ds; else cur.stoneOut -= ds;
+      }
+      [lastWood, lastStone] = [stock.wood, stock.stone];
+      for (const b of town.placed)
+        if (isPlayerBuilding(b) && b.built() && !firstBuilt.has(b.kind)) firstBuilt.set(b.kind, now);
+    }
     if (o && (o.phase === 'round' || o.phase === 'dusk')) {
       if (battleFrom < 0) [battleFrom, battleKills0, battlePoints0] = [town.time, town.chronicle.monstersSlain, points()];
       [battleEnd, battleKills, battlePoints] = [town.time, town.chronicle.monstersSlain, points()];
@@ -344,6 +389,8 @@ function playSeed(seed: number) {
         const kinds: Record<string, number> = {};
         for (const p of town.folk) if (isSprout(p) && p.health > 0) kinds[unitTypeOf(p)] = (kinds[unitTypeOf(p)] ?? 0) + 1;
         const live = town.beasts.filter((m) => m.raider && m.health > 0), near = live.filter((m) => inPlay(town.world, m.position)).length;
+        const bb = bossAfield(town), la = lineAt();
+        if (bb && la) console.log(`   boss hp ${Math.round(bb.health)} ${Math.round(distance(bb.position, la))} tiles from the line, ${Math.round(distance(bb.position, odin.position))} from Odin, ${town.folk.filter((p) => isSprout(p) && p.health > 0 && distance(p.position, bb.position) < 3).length} children within 3`);
         console.log(`   ${o.phase} ${Math.round(town.time - battleFrom)}s afield ${live.length} (in play ${near}) hp ${live[0]?.health.toFixed(2)} felled ${town.chronicle.monstersSlain - battleKills0} kids ${JSON.stringify(kinds)} L${odin.level} Odin ${Math.round(odin.health * 100)}%`);
       }
     }
@@ -368,7 +415,7 @@ function playSeed(seed: number) {
   if (oneDay) oneDay += `; blows/kill ` + Object.entries(killBlows).map(([r, xs]) => `${['grunt', 'brute', 'stalker', 'guardian', 'swarm', 'spitter', 'den'][Number(r)]} ${med(xs)} (n${xs.length})`).join(' ') +
     `; child lives ${med(lifeStruck).toFixed(1)} s after first struck (n${lifeStruck.length})`;
   if (oneDay) console.log(`  s${seed} ${oneDay}`);
-  return { caught, merged, bosses: [...bosses.values()], days, end, dodged, felled: town.chronicle.monstersSlain, lost: killed, level: odin.level, kids: town.folk.filter((p) => isSprout(p) && p.health > 0).length };
+  return { firstBuilt, caught, merged, bosses: [...bosses.values()], days, end, dodged, felled: town.chronicle.monstersSlain, lost: killed, level: odin.level, kids: town.folk.filter((p) => isSprout(p) && p.health > 0).length };
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 for (const seed of seeds.length ? seeds : [5, 11]) {
@@ -377,5 +424,7 @@ for (const seed of seeds.length ? seeds : [5, 11]) {
   if (r.caught.marks) console.log(`  marks over tree children: ${r.caught.marks}, ${r.caught.first} inside as they were laid, ${r.caught.last} still inside as they struck`);
   for (const b of r.bosses)
     console.log(`  ${b.name} (day ${b.day}) came at ${mmss(b.from)} with ${Math.round(b.health)} health: ${b.fell >= 0 ? `lived ${Math.round(b.fell - b.from)} s` : 'still afield'}, ${b.slams} slams, ${Math.round(b.lines / 6)} lines`);
+  console.log('  first built: ' + [...r.firstBuilt].sort((a, b) => a[1] - b[1]).map(([k, at]) => `${structureSpec(k).name} ${mmss(at)}`).join(', '));
+  console.log('  wood in/out, stone in/out a day: ' + r.days.map((x) => `${x.n}: ${Math.round(x.woodIn)}/${Math.round(x.woodOut)} ${Math.round(x.stoneIn)}/${Math.round(x.stoneOut)}`).join(' | '));
   console.log('  day@start size took lost OdinLow: ' + r.days.map((x) => `${x.n}@${mmss(x.at)} ${x.size} ${x.took < 0 ? 'open' : x.took.toFixed(0) + 's'} -${x.lost} ${Math.round(x.odinLow * 100)}% L${x.level}`).join(' | '));
 }

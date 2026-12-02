@@ -106,7 +106,7 @@ export function streamMuster(town: TownState, gate: number, group: number, sprea
 }
 
 /** How a group comes out nearer than its way's mouth: in steps of this many tiles toward the rim, never nearer than
- * `rimGap` tiles to it; `gather` spaces its members where it gathers (`musterRanks`). It does so however many are afield, so that a thick horde presses on
+ * `rimGap` tiles and its gathering's spread to it; `gather` spaces its members where it gathers (`musterRanks`). It does so however many are afield, so that a thick horde presses on
  * the shore instead of walking the land beyond; the largest fight's cost is `studies/defence/crowd-cost.ts`'s. */
 export const musterRules = { step: 0.5, rimGap: 2, gather: 0.75 };
 /** The walk from the mouth to the gate over the open land, kept while that land keeps its shape. */
@@ -155,7 +155,7 @@ function nearerMouth(town: TownState, mouth: Point, rim: Point, spread: number):
     // Every half tile of the leg, and its end.
     for (let d = musterRules.step; ; d += musterRules.step) {
       const step = Math.min(d, length);
-      if (left - (gone + step) < musterRules.rimGap) return { at, back };
+      if (left - (gone + step) < musterRules.rimGap + spread) return { at, back };
       const next = add(from, scale(ahead, step));
       if (seen(next, ahead) || nearPlay(town.world, next) || !town.grid.walkable(next)) return { at, back };
       at = next;

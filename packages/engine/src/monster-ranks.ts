@@ -13,7 +13,7 @@ export const rankRules = {
   stalkerHealth: 0.6,
   stalkerPace: 1.4,
   /** The smallest body in a brood. A raiding pack also has the endurance of its march. */
-  swarmerHealth: 0.3,
+  swarmerHealth: 0.45,
   swarmerStrength: 1.4,
   swarmerPace: 1.3,
   swarmerPause: 0.6,

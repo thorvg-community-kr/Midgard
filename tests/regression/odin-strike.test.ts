@@ -7,14 +7,17 @@ import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 
 describe("Odin's blow", () => {
-  // The user, 2026-11-29: "Odin's attack: the first enemies that come, about one blow."
-  it.each([MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter])('fells a first raider (%s) with one blow', (rank) => {
+  // The user, 2026-11-29: "Odin's attack: the first enemies that come, about one blow."; then, 2026-12-03, harder from
+  // day 1: a plain raider of the first day takes two of his thrusts.
+  it.each([MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter])('fells a first raider (%s) within two blows', (rank) => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     // The first raiders come on day 1 (`earlyRaiders`).
     town.told.push('round:1');
     sendRanks(town, gateOrder(town)[0], [rank]);
     const raider = town.beasts.at(-1)!;
+    town.strike(odin, raider);
+    if (rank === MonsterRank.Grunt) expect(raider.health).toBeGreaterThan(0);
     town.strike(odin, raider);
     expect(raider.health).toBeLessThanOrEqual(0);
   });
@@ -27,7 +30,7 @@ describe("Odin's blow", () => {
     while (town.world.dungeons()[wayLair(town)].kind !== DungeonKind.Crypt) town.time += 60;
     const group = sendRanks(town, gates[0], ranks);
     expect(group.map(m => [m.level, +m.health.toFixed(3), +m.strength.toFixed(4)])).toEqual([
-      [1, 9.75, 0.119], [1, 17.55, 0.1785], [1, 2.925, 0.0766], [1, 2.925, 0.0833],
+      [1, 13, 0.1393], [1, 23.4, 0.2089], [1, 5.85, 0.0897], [1, 3.9, 0.0975],
     ]);
   });
 

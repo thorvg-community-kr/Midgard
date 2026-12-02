@@ -12,8 +12,8 @@ import type { Town } from './town';
 
 export const trainingRules = {
   /** The first level's wood and stone, and how much dearer each further level of the same row is (rounded to fives). */
-  wood: 20,
-  stone: 10,
+  wood: 40,
+  stone: 20,
   rise: 1.5,
 };
 /** A standing training yard of Odin's: the upgrades can be bought. */

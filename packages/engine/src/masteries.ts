@@ -11,7 +11,7 @@ import { unitTypeOf, type UnitType } from './unit-types';
 
 export const masteryRules = {
   /** Times the kind's own strength row must be chosen before its mastery is offered. */
-  after: 3,
+  after: 2,
   /** A warrior's shield turns the first blow of a fight: one struck after this many seconds without a blow. */
   freshFight: 6,
   /** A mage's bolt chills what it strikes: its pace is this share of its own for `chillSeconds`. */

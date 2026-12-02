@@ -146,7 +146,7 @@ describe('work contacts use one simulation timeline', () => {
     expect(town.orderBuild([p.id], site.id)).toBe(true);
     const events: TreeWorkEvent[] = [];
     let heard = 0n;
-    for (let i = 0; i < 900 && site.progress < 0.92; i++) {
+    for (let i = 0; i < 2400 && site.progress < 0.92; i++) {
       town.advance(0.1);
       for (const event of town.treeEvents())
         if (event.serial >= heard) {

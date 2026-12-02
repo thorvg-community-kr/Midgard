@@ -583,10 +583,10 @@ export function attackDamage(person: Person, item: ItemSpec | null = combatItem(
   return person.boost ? blow * person.boost.blow : blow;
 }
 /**
- * Odin strikes with a god's arm: a first raider falls to one blow of his (the first days' raiders are weak enough,
- * `earlyRaiders`). The user, 2026-11-29: "Odin's attack: the first enemies that come, about one blow."
+ * Odin strikes with a god's arm. The user, 2026-11-29: "Odin's attack: the first enemies that come, about one blow."; on
+ * 2026-12-03 the first day was made harder and a first plain raider takes two of his thrusts (it was 3).
  */
-export const odinStrike = 3;
+export const odinStrike = 4;
 /** Odin's spear reaches a fifth farther than a spear in other hands (the user, 2026-12-02: "add a little more to Odin's
  * range, 1.2 times (by default)"). */
 export const odinReachScale = 1.2;

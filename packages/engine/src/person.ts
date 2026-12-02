@@ -192,7 +192,7 @@ export function experienceForLevel(level: number): number {
  */
 export function odinExperienceForLevel(level: number): number {
   const n = level - 1;
-  return level >= Person.odinMaximumLevel ? 0 : Math.round(85 + 2.5 * n);
+  return level >= Person.odinMaximumLevel ? 0 : Math.round(250 + 35 * n);
 }
 /** What Odin's next level asks for in play: his curve divided by the settings' level pace, never below one point. */
 export function odinLevelNeed(level: number): number {

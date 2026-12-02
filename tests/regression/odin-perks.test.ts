@@ -103,7 +103,7 @@ describe('a level gained', () => {
   const first = (town: Town) => ids(town)?.[0];
   it('keeps the founding offers in order when combat earns them before the first tent', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
-    town.rewardExperience(odin, 1000);
+    town.rewardExperience(odin, 2000);
     // The campfire is given, not chosen (`first-fire.ts`): Roads comes first.
     expect(first(town)).toBe('set:roads');
     expect(takeOffered(town, 0)).toBe(true);
@@ -206,7 +206,7 @@ describe('levels that keep coming', () => {
   it('takes Odin past a hundred levels, keeps them in a save and always has three choices to offer', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
-    town.rewardExperience(odin, 100000);
+    town.rewardExperience(odin, 400000);
     expect(odin.level).toBeGreaterThan(100);
     expect(loadSavedTown(encodeTown(town)).folk.find((p) => p.id === odin.id)!.level).toBe(odin.level);
     for (let i = 0; i < 100; ++i) expect(takeOffered(town, 0)).toBe(true);

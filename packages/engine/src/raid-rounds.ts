@@ -46,10 +46,10 @@ export const roundRules = {
   /** The day keeps this many raiders afield through its battle, `fillPerDay` more each day up to the cap: what falls is
    * sent again at the next group, and what the day's flow would send past it presses on as the cap's pressure
    * (`pressOn`), bulkier and tougher rather than more. Few and tough since 2026-12-03 (the user: "the enemies die far
-   * too easily while ours barely die, or we don't really need so many units"): 30 on day 1 to 78 on day 9, each
+   * too easily while ours barely die, or we don't really need so many units"): 36 on day 1 to 92 on day 9 (30 to 78 until a harder day 1 was asked for), each
    * raider several blows; it was 100 to 200, most of them felled in one. */
-  fillFirst: 30,
-  fillPerDay: 6,
+  fillFirst: 36,
+  fillPerDay: 7,
   /** The day's flow against the stream's (it was 1.5 while 100 to 200 stood afield): with few afield most of the flow is
    * the cap's pressure, so a thin flow keeps the first days from hardening at once and the late ones pressing hard. */
   thick: 0.2,

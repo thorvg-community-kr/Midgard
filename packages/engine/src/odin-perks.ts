@@ -150,13 +150,15 @@ export function perkUnit(row: PerkSpec): UnitType | null {
 export const perkRules = {
   unitHealth: 0.25,
   unitBlow: 0.2,
-  workerWork: 0.25,
-  typeHealth: 0.2,
-  typeBlow: 0.2,
-  odinPace: 0.08,
-  odinBlow: 0.25,
-  odinHealth: 0.25,
-  odinWork: 0.25,
+  /** A level's choice is rarer since 2026-12-03 (a level every 45 to 75 s of battle, the user: "each choice precious,
+   * but never starved"), so each card counts about twice what it did. */
+  workerWork: 0.5,
+  typeHealth: 0.4,
+  typeBlow: 0.4,
+  odinPace: 0.12,
+  odinBlow: 0.5,
+  odinHealth: 0.5,
+  odinWork: 0.5,
   /** Tiles added to his own acts' ground. */
   odinReach: 3,
   /** What each choice adds to a blow's area (`blow-area.ts`): radians to a blade's arc, tiles to its radius, to a
@@ -171,10 +173,10 @@ export const perkRules = {
   odinSpear: 0.4,
   /** A kind's own health a level; its pace and its blows' quickness rise toward `paceMost` and `quickMost` more, each
    * level closing `close` of what is left, so the endless rows never run away. */
-  kindHealth: 0.3,
+  kindHealth: 0.5,
   paceMost: 0.3,
   quickMost: 0.4,
-  close: 0.3,
+  close: 0.45,
   /** The training ground's Speed (`units:pace`): every tree child's pace rises toward `unitPaceMost` more, each level
    * closing `unitPaceClose` of what is left (8% at the first level, about 25% at the fourth, never past half again). */
   unitPaceMost: 0.5,
@@ -184,8 +186,8 @@ export const perkRules = {
    * from the fourth minute on). */
   setEvery: 3,
   /** Chance a level that a tree child is born at the second tier (`units:born-2`) and at the third (`units:born-3`). */
-  bornStout: 0.1,
-  bornMighty: 0.05,
+  bornStout: 0.15,
+  bornMighty: 0.08,
   /** The share of offers whose third card, a row that can be chosen without end, comes rare: it counts twice. */
   rareChance: 0.15,
 };

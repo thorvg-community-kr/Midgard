@@ -45,5 +45,6 @@ it('in the battle a worker with a raider at its side keeps building until it is 
     if (worker.task === Activity.Building) ++built;
   }
   expect(built).toBeGreaterThan(100);
-  expect(site.built()).toBe(true);
+  // Most of a tent's work done in that minute (a tent asks more since 2026-12-03).
+  expect(site.progress).toBeGreaterThan(0.6);
 });

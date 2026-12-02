@@ -188,11 +188,13 @@ export function buildWork(kind: Structure): number {
   // A tile of palisade is a few stakes driven in, not a house raised.
   if (kind === Structure.Wall) return 2;
   const cost = structureSpec(kind).cost;
+  // Dearer since 2026-12-03 (the user: "building costs should be higher ... so producing and upgrading workers
+  // matters"): ten and seven tenths of the cost, where it was eight and three fifths.
   return f32(
-    8 +
+    10 +
       f32(
         f32(f32(cost.wood + cost.stone + cost.planks * 2 + cost.cutStone * 2) + f32(cost.gold / 2)) *
-          f32(0.6),
+          f32(0.7),
       ),
   );
 }

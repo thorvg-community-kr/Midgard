@@ -79,8 +79,10 @@ export const siegeRaids = {
   swellSeconds: 40,
   /** Before rank adjustments. Three times the health and half again the bite of the horde of 200 (2026-12-03), so a
    * plain raider takes three to six blows of a tree child and a held line loses some of its children each day. */
-  health: 7.5,
-  strength: 0.094,
+  health: 10,
+  /** Tougher and harder biting again on 2026-12-03 (the user: "harder from day 1, stronger enemies"; they were 7.5 and
+   * 0.094). */
+  strength: 0.11,
   /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more, while the dial
    * `might` is on (off by default: with the rounds a day is the flow over its span, so a settlement that grew strong
    * brought ever larger days, levels and might again, and a day sixteen of a hundred thousand raiders that lasted half an
@@ -108,9 +110,9 @@ export const siegeRaids = {
   rangedFrom: 7,
   rangedGrowth: 0.01,
   rangedMost: 0.15,
-  /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200), the days' own
+  /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200, then 80), the days' own
    * numbers under it (`dayFill`). */
-  mostRaiders: 80,
+  mostRaiders: 100,
   /** Past the cap the horde grows in bulk and toughness, not count: every raider the flow would send while the cap
    * holds it back is pressure, a sum that fades over `pressSeconds` (`pressure`). Each point of it raises a brute's
    * share of the next groups by `pressBrutes`, up to `pressBrutesMost` more (a brute's share never past `brutesAll`),
@@ -288,9 +290,10 @@ export const hardnessNow = (town: TownState): number => {
   const day = roundReached(town);
   return earlyWeakness(day) * (1 + dials.roundHarden) ** Math.max(0, day - roundHardenFrom);
 };
-/** The first days' raiders are weak: day 1 at `first` of their health and bite, rising evenly
- * to whole by day `whole`, so Odin's thrust still fells a first raider in one blow (`odinStrike`). */
-export const earlyRaiders = { first: 0.6, whole: 3 };
+/** The first days' raiders may be weaker: day 1 at `first` of their health and bite, rising evenly to whole by day
+ * `whole`. Whole from day 1 since 2026-12-03 (the user: "harder from day 1, stronger enemies"; it was 0.6, so that
+ * Odin's thrust felled a first raider in one blow: now it takes two). */
+export const earlyRaiders = { first: 1, whole: 3 };
 const earlyWeakness = (day: number): number =>
   day < 1 ? 1 : Math.min(1, earlyRaiders.first + ((1 - earlyRaiders.first) * (day - 1)) / (earlyRaiders.whole - 1));
 /** What a boss calls (its swarm, its raised dead) stands outside the cap with the boss; kept in memory only, so after a

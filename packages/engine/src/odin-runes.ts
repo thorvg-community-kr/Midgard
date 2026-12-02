@@ -31,7 +31,7 @@ export const runes: readonly Rune[] = [
 ];
 export const runeRules = {
   /** Attack speed: his swings quicken by this share a level. */
-  quick: 0.1,
+  quick: 0.15,
   /** The levels that still add to what was capped as its own row before: Welling mana, Gungnir's reach, Odin's hands,
    * Odin's eye and Odin's pull. */
   flowMost: 3,
