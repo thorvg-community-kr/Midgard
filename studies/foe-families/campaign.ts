@@ -20,7 +20,7 @@ import { Saga, sagaState } from '../../packages/engine/src/gate-seals';
 import { point, type Point } from '../../packages/engine/src/geometry';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { playArea } from '../../packages/engine/src/play-area';
-import { beginDay, roundOutlook } from '../../packages/engine/src/raid-rounds';
+import { beginDay, roundOutlook, roundRules } from '../../packages/engine/src/raid-rounds';
 import { isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { paintCells } from '../../packages/engine/src/formation-paint';
 import { mergeByHand, sproutTier } from '../../packages/engine/src/sprout-merge';
@@ -46,11 +46,12 @@ import { spotVolcano } from '../../packages/engine/src/town-vision';
 import { Town } from '../../packages/engine/src/town';
 import { startAtDay } from '../../packages/engine/src/day-start';
 import { refreshPerks } from '../../packages/engine/src/odin-perks';
-import { setInvasionDials, siegeRaids } from '../../packages/engine/src/raid-progression';
+import { earlyRaiders, setInvasionDials, siegeRaids } from '../../packages/engine/src/raid-progression';
 import { familyRules, Family, stepRules } from '../../packages/engine/src/campaign-steps';
-import { markRules } from '../../packages/engine/src/danger-marks';
+import { insideShape, liveMarks, markRules, type DangerMark } from '../../packages/engine/src/danger-marks';
 import { browRules } from '../../packages/engine/src/brow-shape';
 import { TreeWorkKind } from '../../packages/engine/src/person';
+import { rankRules } from '../../packages/engine/src/monster-ranks';
 
 const args = process.argv.slice(2),
   flag = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1],
@@ -85,10 +86,18 @@ if (flag('boss-health')) stepRules.bossHealth = Number(flag('boss-health'));
 // `--no-line` places nobody (as the study did before: it waited for a phase the days no longer have); `--no-step-out`
 // leaves the tree children standing in a mark (`markRules.step`).
 if (args.includes('--no-step-out')) markRules.step = false;
+// `--old-dodge`: the step out as it was before 2026-12-03 (no reaction, no hold at the edge, no cut swing, a walk).
+if (args.includes('--old-dodge')) Object.assign(markRules, { wary: 0, react: 0, reactMore: 0, cut: false, run: false });
 // `--boss=health:450,grow:1.5` sets any number of the bosses' table (`bossRules`).
 for (const kv of (flag('boss') ?? '').split(',').filter(Boolean)) (bossRules as unknown as Record<string, number>)[kv.split(':')[0]] = Number(kv.split(':')[1]);
 // `--raids=flowMight:0.05` sets any number of `siegeRaids`.
 for (const kv of (flag('raids') ?? '').split(',').filter(Boolean)) (siegeRaids as unknown as Record<string, number>)[kv.split(':')[0]] = Number(kv.split(':')[1]);
+
+// `--early=first:1`, `--ranks=swarmerHealth:0.4` and `--round=fillFirst:36` set any number of `earlyRaiders`,
+// `rankRules` and `roundRules`.
+for (const kv of (flag('early') ?? '').split(',').filter(Boolean)) (earlyRaiders as unknown as Record<string, number>)[kv.split(':')[0]] = Number(kv.split(':')[1]);
+for (const kv of (flag('ranks') ?? '').split(',').filter(Boolean)) (rankRules as unknown as Record<string, number>)[kv.split(':')[0]] = Number(kv.split(':')[1]);
+for (const kv of (flag('round') ?? '').split(',').filter(Boolean)) (roundRules as unknown as Record<string, number>)[kv.split(':')[0]] = Number(kv.split(':')[1]);
 
 // `--old-stone`: the heaps of stone as they were before 2026-12-02 (`browRules.stone`), to compare what is quarried.
 if (args.includes('--old-stone')) Object.assign(browRules.stone, { lake: { du: 0.5, dv: -5, r: 3.2 }, right: { v: -9, in: 3, r: 3.2 }, left: { v: 2, in: 3, r: -9 }, cut: 0.45 });
@@ -199,8 +208,8 @@ function playSeed(seed: number) {
   const play = startPlay(town, app, false, { formAt }), begun = town.time;
   const days: Day[] = [];
   let killed = 0;
-  const pending: { at: Point; r: number; lands: number; first: number }[] = [], caught = { marks: 0, first: 0, last: 0 };
-  const inside = (at: Point, r: number) => town.folk.filter((p) => isSprout(p) && p.health > 0 && Math.hypot(p.position.x - at.x, p.position.y - at.y) <= r).length;
+  const pending: { mark: DangerMark; first: number }[] = [], caught = { marks: 0, first: 0, last: 0 }, known = new WeakSet<DangerMark>();
+  const insideMark = (m: DangerMark) => town.folk.filter((p) => isSprout(p) && p.health > 0 && !p.inside && insideShape(m.shape, p.position)).length;
   let rocksBroken = 0, seenWork = -1n;
   let saved = false, lastCount = -1, lastGrowth = 0, merged = 0;
   const sproutCount = () => town.folk.filter((p) => isSprout(p) && p.health > 0).length;
@@ -279,9 +288,6 @@ function playSeed(seed: number) {
       if (event.cue === CombatCue.SproutLost) ++killed;
       if (event.cue === CombatCue.Kill && bosses.has(event.creature)) ++bossLevels;
       if (event.cue === CombatCue.LevelUp && (o?.phase === 'round' || o?.phase === 'dusk')) levelAt.push(town.time);
-      // Every mark that fills: the tree children inside it when it is laid, and (below) when it strikes.
-      if (event.cue === CombatCue.Telegraph && event.duration > 0)
-        pending.push({ at: event.position, r: event.radius, lands: event.at + event.duration, first: inside(event.position, event.radius) });
       const b = boss && bosses.get(boss.id);
       if (b && event.cue === CombatCue.Slam && event.creature === boss.id) ++b.slams;
       // Surtr's line is six marks laid at once, each its own telegraph with no creature.
@@ -297,10 +303,17 @@ function playSeed(seed: number) {
         }
       }
     }
+    // Every mark that fills (its own shape, `danger-marks.ts`): the tree children inside it when it is laid, and when it
+    // strikes. Burning ground that lingers is left out.
+    for (const m of liveMarks(town, town.time))
+      if (!known.has(m)) {
+        known.add(m);
+        if (m.until - m.at < 3) pending.push({ mark: m, first: insideMark(m) });
+      }
     for (let i = pending.length - 1; i >= 0; --i)
-      if (town.time >= pending[i].lands - 0.05) {
+      if (town.time + dt > pending[i].mark.until) {
         const m = pending.splice(i, 1)[0];
-        if (m.first) [caught.marks, caught.first, caught.last] = [caught.marks + 1, caught.first + m.first, caught.last + inside(m.at, m.r)];
+        if (m.first) [caught.marks, caught.first, caught.last] = [caught.marks + 1, caught.first + m.first, caught.last + insideMark(m.mark)];
       }
     if (saveTo && !saved && o?.phase === 'dawn' && o.round >= saveAfter) {
       saved = true;

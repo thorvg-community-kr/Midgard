@@ -13,7 +13,7 @@ import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { castOdinSkills } from './odin-skills';
 import { castKindSkills, landKindSkill } from './kind-skills';
 import type { CombatTown } from './town-monsters';
-import { stepOutOfMark } from './danger-marks';
+import { markToFlee, stepOutOfMark } from './danger-marks';
 import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
 import { playerWalks } from './odin-band-state';
 import { aimAt, areaBlows, areaRules, blowArea, nearestCatchable } from './blow-area';
@@ -189,6 +189,11 @@ export function tick(this: TickTown, dt: number): void {
     if (odin && (p.swing || p.workStroke) && playerWalks(this, p)) {
       cutSwing(this, p);
       cutWorkStroke(p, this.time);
+    }
+    // A tree child that has seen a mark under it breaks off its swing or its stroke to step out (`danger-marks.ts`).
+    if ((p.swing || p.workStroke) && p.race === Race.TreeBorn && markToFlee(this as Town, p)) {
+      cutSwing(this, p);
+      p.workStroke = null;
     }
     if (p.swing && stepSwing(this as unknown as Town, p, land)) continue;
     if (p.workStroke) {

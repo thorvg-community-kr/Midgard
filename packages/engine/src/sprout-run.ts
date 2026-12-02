@@ -4,6 +4,7 @@
 // a place struck it defends, to its place in the formation as the day begins or after the player draws it again, and
 // back to its work or home for a few seconds after a fight, goes at `runRules.pace` of its walk. Work, hauling and
 // leisure stay a walk. Nothing is saved: a load forgets the fights just ended.
+import { fleeingMark } from './danger-marks';
 import { distance } from './geometry';
 import { slotOf, wayTo } from './night-roles';
 import { Activity, type Person } from './person';
@@ -30,6 +31,8 @@ export function noteFight(town: TownState, p: Person): void {
 /** How much faster than its walk a tree child goes now: `runRules.pace` while it runs, else 1. */
 export function runHurry(town: TownState, p: Person): number {
   if (!isSprout(p) || p.inside || !p.moving()) return 1;
+  // Out of a danger mark it runs (`danger-marks.ts`).
+  if (fleeingMark(p)) return runRules.pace;
   if (p.activity === Activity.Fighting || p.task === Activity.Fighting) return runRules.pace;
   const fought = fights.get(town)?.get(p.id);
   if (fought !== undefined && town.time - fought <= runRules.after) return runRules.pace;

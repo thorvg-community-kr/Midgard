@@ -15,10 +15,13 @@ describe('danger marks', () => {
       child = makeSprout(town, TreeSpecies.GreenFir, at, 'warrior');
     town.emit(CombatCue.Telegraph, child.position, { creature: -1, radius: 2.4, duration: 1.6 });
     expect(liveMarks(town, town.time).length).toBe(1);
+    // It sees the mark only after a moment's reaction.
+    expect(stepOutOfMark(town, child)).toBe(false);
+    town.time += 0.6;
     expect(stepOutOfMark(town, child)).toBe(true);
     // It walks to a spot past the rim (2.4 tiles and 0.45 more).
     expect(distance(child.path.at(-1)!, at)).toBeGreaterThan(2.4);
-    town.time += 1.7;
+    town.time += 1.1;
     expect([liveMarks(town, town.time).length, stepOutOfMark(town, child)]).toEqual([0, false]);
   });
 });

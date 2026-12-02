@@ -7,6 +7,7 @@
 // decided here alone (`insideShape`), for the strike and for stepping out alike. Transient: nothing is saved, a load
 // forgets the marks.
 import { distance, point, type Point } from './geometry';
+import { hash01 } from './numeric';
 import { Activity, type Person } from './person';
 // A swing plays to its end (`swinging` in `swing.ts`, not imported: this module is read by `town-state.ts`).
 const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
@@ -91,17 +92,26 @@ export function waysOut(shape: MarkShape, p: Point, clear: number, id = 0): Poin
 
 export interface DangerMark {
   shape: MarkShape;
-  /** When it strikes. */
+  /** When it was laid and when it strikes. */
+  at: number;
   until: number;
+  /** Its number among the town's marks, for each unit's reaction to it. */
+  n: number;
 }
-/** How far past a mark's edge a tree child steps, in tiles; `step` false lets the studies measure the old way. */
-export const markRules = { clear: 0.45, step: true };
-const marks = new WeakMap<object, DangerMark[]>();
+/** How a tree child minds a mark (the user, 2026-12-03: "add units dodging out of the warning ranges"). It steps `clear`
+ * tiles past the edge, at the run's pace (`runHurry`), breaking off a swing or a stroke; it sees the mark only after a
+ * reaction of `react` seconds and `reactMore` more by `hash01` of the seed, its id and the mark, so the slow and the
+ * hemmed in are still caught; and one outside within `wary` of a live mark's edge stands for the last `holdFor` seconds
+ * before it strikes, so its fight or its work does not walk it back in (burning ground that lingers holds nobody). `step` false (and `wary`, `react`, `reactMore` 0, `cut` and `run` false) let
+ * the studies measure the older ways. */
+export const markRules = { clear: 0.45, step: true, wary: 0.6, holdFor: 1.2, react: 0.15, reactMore: 0.4, cut: true, run: true };
+const marks = new WeakMap<object, DangerMark[]>(), counts = new WeakMap<object, number>();
 /** A telegraph of `shape` was laid: kept until `until`. */
 export function noteMark(town: object, shape: MarkShape, until: number): void {
   if (shape.kind === 'round' && shape.radius <= 0) return;
-  const list = marks.get(town) ?? [];
-  list.push({ shape, until });
+  const list = marks.get(town) ?? [], n = (counts.get(town) ?? 0) + 1;
+  counts.set(town, n);
+  list.push({ shape, at: (town as { time?: number }).time ?? 0, until, n });
   marks.set(town, list);
 }
 /** The marks still filling at `now`, the struck ones let go. */
@@ -114,28 +124,51 @@ export function liveMarks(town: object, now: number): readonly DangerMark[] {
 }
 interface MarkTown {
   time: number;
+  world: { seed(): number };
   grid: { nearestWalkable(at: Point): Point; walkable(at: Point): boolean };
   walkTo(p: Person, to: Point): boolean;
 }
 /** Where each tree child stepping out of a mark is going, and the mark it leaves. */
 const outOf = new WeakMap<Person, { mark: DangerMark; goal: Point }>();
+/** True once `p` has seen `mark`: its reaction is over. */
+const seen = (town: MarkTown, p: Person, mark: DangerMark): boolean =>
+  town.time - mark.at >= markRules.react + markRules.reactMore * hash01(town.world.seed(), p.id, mark.n, 0xd0d6);
+/** The live mark `p` stands in and has seen, if any: what breaks off its swing or its stroke (`town-tick.ts`). */
+export function markToFlee(town: MarkTown, p: Person): DangerMark | null {
+  if (!markRules.step || !markRules.cut || p.inside || p.health <= 0 || p.downedAt >= 0) return null;
+  for (const m of liveMarks(town, town.time)) if (insideShape(m.shape, p.position, 0.1) && seen(town, p, m)) return m;
+  return null;
+}
+/** True while `p` steps out of a mark: it runs (`sprout-run.ts`). */
+export const fleeingMark = (p: Person): boolean => markRules.run && outOf.has(p);
 /**
- * One tick of a tree child under a filling mark: it breaks off what it was about and walks the nearest way out of the
- * mark that lies in no other live mark (by its id where it stands on the middle itself). True while it does, so the
- * tick does nothing else with it. A swing plays to its end first. Once the mark has struck it is let be, and its own
- * state takes it back (a placed unit to its place).
+ * One tick of a tree child under a filling mark: once it has seen it, it breaks off what it was about and runs the
+ * nearest way out of the mark that lies in no other live mark (by its id where it stands on the middle itself). One just
+ * outside a live mark's edge stands until it strikes. True while it does either, so the tick does nothing else with it.
+ * Once the mark has struck it is let be, and its own state takes it back (a placed unit to its place).
  */
 export function stepOutOfMark(town: MarkTown, p: Person): boolean {
   if (!markRules.step || p.inside || p.health <= 0 || p.downedAt >= 0) return false;
   const live = liveMarks(town, town.time),
-    mark = live.find((m) => insideShape(m.shape, p.position, 0.1));
+    mark = live.find((m) => insideShape(m.shape, p.position, 0.1) && seen(town, p, m)),
+    kept = outOf.get(p);
+  // On its way out it goes on to the spot it chose, past the edge.
+  if (kept && p.moving() && live.includes(kept.mark) && (!mark || mark === kept.mark)) return true;
   if (!mark) {
     outOf.delete(p);
+    // About to walk in: it stands where it is until the mark has struck.
+    if (markRules.wary > 0 && !live.some((m) => insideShape(m.shape, p.position, 0.1)) &&
+      live.some((m) => m.until - town.time <= markRules.holdFor && insideShape(m.shape, p.position, markRules.wary) && seen(town, p, m))) {
+      if (swinging(p, town.time)) return false;
+      if (p.moving()) {
+        p.path = [];
+        p.activity = Activity.Idle;
+      }
+      return true;
+    }
     return false;
   }
   if (swinging(p, town.time)) return true;
-  const kept = outOf.get(p);
-  if (kept?.mark === mark && p.moving()) return true;
   const ways = waysOut(mark.shape, p.position, markRules.clear, p.id),
     free = ways.find((w) => town.grid.walkable(w) && !live.some((m) => insideShape(m.shape, w, 0.05))),
     goal = town.grid.nearestWalkable(free ?? ways[0]);
