@@ -619,7 +619,8 @@ export function demolish(this: ConstructionTown, p: Point): boolean {
  * builds from must come back within the play area, and soon enough for a game that never ends. Each "Quickening land"
  * adds `quicken` draws to the minute's one: a chance c taken n times is 1 - (1 - c)^(1 + quicken * n), always below 1.
  */
-export const shoreRenewal = { rock: 0.5, tree: 0.15, quicken: 0.5 };
+// A quarried rock of the play area is whole again every minute (the user, 2026-12-02: "there is far too little stone").
+export const shoreRenewal = { rock: 1, tree: 0.15, quicken: 0.5 };
 /** The minute's chance of `chance` after `picks` of "Quickening land". */
 export const renewalChance = (chance: number, picks: number): number =>
   1 - Math.pow(1 - chance, 1 + shoreRenewal.quicken * picks);
