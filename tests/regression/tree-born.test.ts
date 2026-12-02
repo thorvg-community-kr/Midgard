@@ -190,10 +190,10 @@ describe('Odin', () => {
     };
     town.hurtCreature(foe(far), 5, far);
     // Paid at once, however far off (`odin-remains.ts`).
-    expect([odin.level, odin.experience]).toEqual([2, 4]);
+    expect([odin.level, odin.experience]).toEqual([1, 14]);
     town.hurtCreature(foe(near), 5, near);
     // Paid at once, however far off (`odin-remains.ts`).
-    expect([odin.level, odin.experience]).toEqual([2, 18]);
+    expect([odin.level, odin.experience]).toEqual([1, 28]);
     expect(near.experience).toBe(0);
   });
 });
@@ -270,7 +270,7 @@ describe('Give life', () => {
 describe('room', () => {
   // The user, 2026-12-02: "limit each tent to 5, the starting headcount 10, +5 when a tent is set up ... upgrade
   // button → resources consumed → headcount +3".
-  it('is 10 with nothing, 5 more a tent and 3 more each step a home grows, and never above 60', () => {
+  it('is 10 with nothing, 5 more a tent and 3 more each step a home grows, and never above 100', () => {
     const town = newOdinTown(5),
       at = town.world.camp();
     expect(sproutRoom(town)).toBe(10);
@@ -286,7 +286,7 @@ describe('room', () => {
     stand(town, Structure.Tent, point(at.x + 3, at.y + 4)).progress = 0.5;
     expect(sproutRoom(town)).toBe(48);
     for (let i = 0; i < 12; ++i) stand(town, Structure.Manor, point(at.x + i, at.y + 8));
-    expect(sproutRoom(town)).toBe(60);
+    expect(sproutRoom(town)).toBe(100);
   });
 });
 

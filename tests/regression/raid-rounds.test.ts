@@ -193,12 +193,12 @@ describe('the day in rounds', () => {
     expect(raiders(town).length).toBe(0);
     expect(roundOutlook(town)?.phase).toBe('night');
   });
-  it('hardens the raiders by the day reached, not by the minutes: a quarter a day from day 5', () => {
+  it('hardens the raiders by the day reached, not by the minutes: 10% a day from day 5', () => {
     const town = newOdinTown(5);
     town.told.push('round:15');
-    expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
+    expect(+hardnessNow(town).toFixed(3)).toBe(2.594);
     town.time += 3600;
-    expect(+hardnessNow(town).toFixed(3)).toBe(9.313);
+    expect(+hardnessNow(town).toFixed(3)).toBe(2.594);
   });
   // The user, 2026-12-01: "If they cannot be divided suitably, put them in from the middle. And if [the drawn formation]
   // is too large for the number of units, calculate the ratio and place the units sparsely."

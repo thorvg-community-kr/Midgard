@@ -30,7 +30,7 @@ import { boundForOdin, huntOdin } from './monster-navigation';
 import { sendRanks, settlementMight, type CombatTown } from './town-monsters';
 import { TownState } from './town-state';
 import { poseFirstNight, tellSky } from './round-sky';
-import { bossLevelsPaid, roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
+import { roundReached, setPhase, takeBanked, type DayPhase } from './battle-state';
 import { gainExperience } from './level-up';
 import { sagaWon } from './gate-seals';
 import { isTreeBorn } from './sprout-rules';
@@ -43,10 +43,12 @@ export const roundRules = {
   groupMost: 40,
   /** The day's flow is the stream's at `minutesPerDay` of play a day (day 1 at the stream's first minute). */
   minutesPerDay: 3,
-  /** The first days come thinner, while the first tree children are only workers: day n brings (n / `ramp`)² of the
-   * flow, never less than `rampLeast` of it. */
-  ramp: 4,
-  rampLeast: 0.5,
+  /** The day keeps this many raiders afield through its battle, `fillPerDay` more each day up to the cap (the user,
+   * 2026-12-02: "It seems they come out far too sparsely. Since the units are balanced by individual strength anyway,
+   * make it about 100 at once even early on."): what falls is sent again at the next group, and what the day's flow
+   * would send past it presses on as the cap's pressure (`pressOn`), bulkier and tougher rather than more. */
+  fillFirst: 100,
+  fillPerDay: 12.5,
   /** Every day's flow is this much thicker (the user, 2026-12-02: "the game is too easy; just let the enemies pour out"). */
   thick: 1.5,
   /** Within a day the flow thickens from `early` to `late` of its strength, so its last third presses hardest. */
@@ -67,26 +69,7 @@ export const roundRules = {
   bossWave: 14,
   /** A boss day's bosses set out at this share of the day. */
   bossAt: 0.5,
-  /** Odin's levels a day at most, its bosses' and the founding buildings' among them (the user, 2026-12-02: "about 3
-   * level-ups per round"); the first night counts as day 1's. */
-  levelsPerDay: 3,
-  /** The first days give one level more (the user, 2026-12-02: "about 30 by round 9", then "the first, 4 levels"), so day 9
-   * ends at level 30. */
-  firstDays: 2,
-  firstDaysMore: 1,
 };
-/**
- * The highest level Odin reaches by felling and building before day `day` (0: the first night, which is day 1's) is
- * over: `levelsPerDay` a day, less a place kept for each of the day's bosses not yet felled, whose fall always gives
- * its level.
- */
-/** Odin's levels gained by the end of day `day`: three a day, four on each of the first days. */
-export const levelsBy = (day: number): number =>
-  roundRules.levelsPerDay * day + roundRules.firstDaysMore * Math.min(day, roundRules.firstDays);
-export function dayLevelCap(town: TownState, day: number): number {
-  const d = Math.max(1, day), bosses = bossesOfDay(d).length;
-  return 1 + levelsBy(d) - bosses + Math.min(bosses, bossLevelsPaid(town));
-}
 /** Seconds of a new game's first night: long enough for the first tent to rise before day 1 begins by itself. */
 export const firstNightLength = 90;
 export type RoundPhase = DayPhase;
@@ -153,20 +136,22 @@ const enter = (town: TownState, state: RoundState, phase: RoundPhase): void => {
 export const bossRound = (round: number): boolean => bossesOfDay(round).length > 0;
 /** Minutes of the stream a day stands for (day 1 at its first minute): what sets its ranks and its flow. */
 export const dayMinutes = (day: number, progress = 0): number => (Math.max(1, day) - 1 + progress) * roundRules.minutesPerDay;
-/** Raiders a minute in day `day` at `progress` of its battle (0 to 1): the stream's flow at the day's minutes, thinner in
- * the first days, thicker by `roundGrowth` each day and from early to late within the day. */
+/** Raiders a minute in day `day` at `progress` of its battle (0 to 1): the stream's flow at the day's minutes,
+ * thicker by `roundGrowth` each day and from early to late within the day. */
 export function dayFlow(town: CombatTown, day: number, progress: number): number {
   const dials = invasionDials(), minutes = dayMinutes(day, progress),
-    ramp = Math.max(roundRules.rampLeast, Math.min(1, (day / roundRules.ramp) ** 2)),
     within = roundRules.early + (roundRules.late - roundRules.early) * Math.max(0, Math.min(1, progress));
-  return flowRate(minutes, settlementMight(town), false, town.days) * flowSwell(town.world.seed(), day, minutes) * ramp *
+  return flowRate(minutes, settlementMight(town), false, town.days) * flowSwell(town.world.seed(), day, minutes) *
     (1 + dials.roundGrowth) ** Math.max(0, day - 1) * within * roundRules.thick;
 }
+/** Raiders the day keeps afield through its battle (`fillFirst`), never past the cap: its floor and its own cap. */
+export const dayFill = (day: number): number =>
+  Math.min(siegeRaids.mostRaiders, roundRules.fillFirst + roundRules.fillPerDay * (Math.max(1, day) - 1));
 /** One group of the day sets out from `gate`, of `size` at most and as much as the cap leaves room for. */
 function sendRoundGroup(town: CombatTown, gate: number, size: number, minutes: number): number {
   const seed = town.world.seed(),
     count = town.raidCount,
-    room = Math.min(size, raidRoom(town));
+    room = Math.min(size, raidRoom(town) - (siegeRaids.mostRaiders - dayFill(roundReached(town))));
   // What the cap holds back presses on: the next groups come bulkier and tougher (`pressure`).
   pressOn(town, size - room);
   if (room < 1) return 0;
@@ -185,8 +170,6 @@ export function stepRounds(town: CombatTown, gate: number): void {
     return;
   }
   setPhase(town, state.phase);
-  const odin = odinOf(town);
-  if (odin) odin.dayCap = dayLevelCap(town, state.round);
   const dayLength = battleLength(state.round),
     progress = state.phase === 'round' ? (town.time - state.since) / dayLength : 0;
   // The sky: a battle and a rest day run through the day; after dusk the night runs on to its end whether the field is
@@ -220,7 +203,9 @@ export function stepRounds(town: CombatTown, gate: number): void {
           // `bossOvertimeMost` more, so stalling is punished but a line that holds is not simply erased.
           overtime = state.duskAt >= 0 ? 1 + Math.min(roundRules.bossOvertimeMost, (roundRules.bossOvertime * (town.time - state.duskAt)) / 60) : 1,
           due = (dayFlow(town, state.round, Math.min(1, progress)) * overtime * gap) / 60,
-          size = Math.floor(due) + Number(hash01(seed, state.round, n, 0x40e) < due - Math.floor(due));
+          flowed = Math.floor(due) + Number(hash01(seed, state.round, n, 0x40e) < due - Math.floor(due)),
+          // Below the day's floor afield (`dayFill`) the group makes up what is missing.
+          size = Math.max(flowed, Math.ceil(dayFill(state.round) - (siegeRaids.mostRaiders - raidRoom(town))));
         if (size > 0) state.sent += sendRoundGroup(town, gate, Math.min(roundRules.groupMost, siegeRaids.groupMost, size), dayMinutes(state.round, Math.min(1, progress)));
         state.nextGroup = town.time + gap;
       }

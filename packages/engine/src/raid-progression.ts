@@ -111,7 +111,7 @@ export const siegeRaids = {
   /** Raiders alive at once, bosses and what a boss calls apart (the user, 2026-12-02: "What do you think of limiting
    * allies to 60 and enemies to 100?" ... "Yes, do it that way. And anyway, when they die the next enemies keep coming
    * without end..."). */
-  mostRaiders: 100,
+  mostRaiders: 200,
   /** Past the cap the horde grows in bulk and toughness, not count: every raider the flow would send while the cap
    * holds it back is pressure, a sum that fades over `pressSeconds` (`pressure`). Each point of it raises a brute's
    * share of the next groups by `pressBrutes`, up to `pressBrutesMost` more (a brute's share never past `brutesAll`),
@@ -220,8 +220,8 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   roundBreather: 75,
   dayScale: 1,
   roundGrowth: 0.05,
-  roundHarden: 0.25,
-  stepHarden: 1,
+  roundHarden: 0.1,
+  stepHarden: 0.5,
 });
 let dials: Readonly<InvasionDials> = invasionDefaults;
 export const invasionDials = (): Readonly<InvasionDials> => dials;
@@ -285,8 +285,15 @@ export const hardness = (minutes: number): number => (1 + dials.harden) ** Math.
 export const roundHardenFrom = 5;
 /** How tough and hard-biting a raider setting out now is: with the rounds on by the day reached (the days are of one
  * length and the dawn stands, so nothing hardens by waiting), else by the minutes held. */
-export const hardnessNow = (town: TownState): number =>
-  (1 + dials.roundHarden) ** Math.max(0, roundReached(town) - roundHardenFrom);
+export const hardnessNow = (town: TownState): number => {
+  const day = roundReached(town);
+  return earlyWeakness(day) * (1 + dials.roundHarden) ** Math.max(0, day - roundHardenFrom);
+};
+/** The first days' raiders are weak, many and weak rather than few (the user, 2026-12-02: "make it about 100 at once even
+ * early on"): day 1 at `first` of their health and bite, rising evenly to whole by day `whole`. */
+export const earlyRaiders = { first: 0.8, whole: 3 };
+const earlyWeakness = (day: number): number =>
+  day < 1 ? 1 : Math.min(1, earlyRaiders.first + ((1 - earlyRaiders.first) * (day - 1)) / (earlyRaiders.whole - 1));
 /** What a boss calls (its swarm, its raised dead) stands outside the cap with the boss; kept in memory only, so after a
  * load they count as any raider. */
 const freeOfCap = new WeakSet<object>();

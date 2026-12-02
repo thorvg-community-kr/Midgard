@@ -64,7 +64,7 @@ export const sproutRules = {
   homeRoom: { tent: 5, cottage: 8, townhouse: 11, manor: 14 },
   /** Room never grows past this (the user, 2026-12-02: "What do you think of limiting allies to 60 and enemies to
    * 100?" ... "Yes, do it that way."). */
-  mostRoom: 60,
+  mostRoom: 100,
   /** The shares of the tree-born the player can have follow Odin. */
   shares: [0, 0.25, 0.5, 0.75, 1],
   /** How near Odin must stand to a tree to give it life, and how long he holds his spear to it. */

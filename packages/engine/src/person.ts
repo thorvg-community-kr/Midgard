@@ -117,8 +117,6 @@ export class Person {
   unitStats: SproutStats | null = null;
   /** What Odin's own choices add to him (`odin-perks.ts`); not saved. */
   boost: OdinBoost | null = null;
-  /** The highest level Odin may reach before the day ends (`dayLevelCap` in `raid-rounds.ts`), set each tick; not saved. */
-  dayCap = Infinity;
   get hasFatigue(): boolean { return this.race !== Race.God && this.race !== Race.TreeBorn; }
   get rest(): number { return this.hasFatigue ? this.restReserve : 1; }
   set rest(value: number) { this.restReserve = this.hasFatigue ? value : 1; }
@@ -152,7 +150,7 @@ export class Person {
   }
   gainExperience(points: number, includeDowned = false): number {
     const downedSurvivor = includeDowned && this.downedAt >= 0 && this.health > -0.5;
-    if (points <= 0 || (this.health <= 0 && !downedSurvivor) || this.level >= Math.min(this.levelCap(), this.dayCap)) return 0;
+    if (points <= 0 || (this.health <= 0 && !downedSurvivor) || this.level >= this.levelCap()) return 0;
     // The tree-born are flat: they have no levels.
     if (this.race === Race.TreeBorn) return 0;
     this.experience += points;
@@ -160,9 +158,8 @@ export class Person {
   }
   /** Takes every level the experience held reaches (also a save's Odin from before his quicker curve); the count. */
   settleLevel(): number {
-    // What lies past the day's last level is not kept (`dayCap`): the next day's levels come from the next day's kills.
     let gained = 0, remaining = this.experience;
-    const top = Math.min(this.levelCap(), this.dayCap);
+    const top = this.levelCap();
     while (this.level < top && remaining >= this.experienceToNextLevel()) {
       remaining -= this.experienceToNextLevel();
       this.level++;
@@ -188,14 +185,14 @@ export function experienceForLevel(level: number): number {
   return level >= Person.maximumLevel ? 0 : 40 + 30 * n + 3 * n * n;
 }
 /**
- * Odin's experience curve: about three levels a day of battle (the user, 2026-12-02: "Levels rise far too fast... let's
- * make it about 30 by round 9.... about 10 levels per step, about 3 level-ups per round."). What a level asks rises by 15
- * a level from 10, so a day's horde fills its three from the early days to the last, and no more than three come in a
- * day whatever is felled (`dayLevelCap`).
+ * Odin's experience curve: a level about every 20 to 30 seconds of battle, early and late alike (the user, 2026-12-02:
+ * "don't keep 3 levels a day; just make it a level-up about once every 20 to 30 seconds"). The days keep 100 to 200
+ * raiders afield, so what is felled a minute rises only slowly with the days: what a level asks rises by 2.5 a level from
+ * 85. There is no cap on a day's levels.
  */
 export function odinExperienceForLevel(level: number): number {
   const n = level - 1;
-  return level >= Person.odinMaximumLevel ? 0 : 10 + 15 * n;
+  return level >= Person.odinMaximumLevel ? 0 : Math.round(85 + 2.5 * n);
 }
 /** What Odin's next level asks for in play: his curve divided by the settings' level pace, never below one point. */
 export function odinLevelNeed(level: number): number {

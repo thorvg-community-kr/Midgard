@@ -157,7 +157,7 @@ describe('a level gained', () => {
   });
   it('still gives a construction level after Odin chose its card in combat', () => {
     const town = newOdinTown(11), odin = odinOf(town)!;
-    town.rewardExperience(odin, 12);
+    town.rewardExperience(odin, odin.experienceToNextLevel());
     takeOffered(town, 0);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();

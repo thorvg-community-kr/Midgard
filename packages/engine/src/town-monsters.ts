@@ -36,7 +36,6 @@ import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
 import { isOdin, odinOf } from './odin-identity';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
-import { payBossLevel } from './battle-state';
 import { drawIn, type Remains } from './odin-remains';
 import { creatureById, creaturesNear, creaturesOutward, peopleNear, raidAfoot } from './nearby-units';
 import { isSprout } from './sprouts';
@@ -207,6 +206,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     if (bounded(town)) beast.bornAt = town.time;
     rankMonster(beast, rank);
     if (hard !== 1) {
+      setOutHardness.set(beast, hard);
       beast.health = f(beast.health * hard);
       beast.vigor = f(beast.vigor * hard);
       beast.strength = f(beast.strength * hard);
@@ -223,6 +223,9 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
   for (const beast of group) planRaiderApproach(town, beast, routes);
   return group;
 }
+/** The hardening a raider set out with (the day's and the cap's pressure, `pressToughness`), so what it teaches is
+ * taken from its health without either; kept in memory only (after a load, the day's alone). */
+const setOutHardness = new WeakMap<Monster, number>();
 /**
  * A raider of another kind than the land beyond's first bites so that it takes as much a second as the first kind
  * does: each kind keeps its own pace and the rhythm of its blows, and the stream's weight stays the horde's.
@@ -356,7 +359,7 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   else if (!scraps.empty()) this.store(scraps, this.settlementOf(by));
   // A raider hardened by the minutes held (`hardness`), or by the campaign's step and family (`stepToughness`),
   // teaches no more than it did unhardened, so the levels keep their pace while the horde grows tougher.
-  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, hardnessNow(this) * stepToughness(this, foe)) * 1.33)) :
+  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, (setOutHardness.get(foe) ?? hardnessNow(this)) * stepToughness(this, foe)) * 1.33)) :
     lround(f(lairBreed(this.world, foe).health * weight));
   // Nightly raids keep training the army between dungeon tiers. Opening scouts always teach the base amount.
   const lesson = foe.raider && foe.level > 1 ? foe.level + sealProgress(this).sealed * dungeonLevelsPerTier : foe.level;
@@ -406,9 +409,6 @@ export function tallyKill(this: TownState, foe: Monster): void {
   if (foe.animal === null && (isChampion(foe) || isBoss(foe)) && !runOver(this)) {
     const odin = odinOf(this);
     if (odin && odin.health > 0 && odin.downedAt < 0) {
-      // Its level is kept for it among the day's (`dayLevelCap`), so it comes whatever the kills have given.
-      if (isBoss(foe)) payBossLevel(this);
-      odin.dayCap = Math.max(odin.dayCap, odin.level + 1);
       rewardExperience.call(this, odin, odin.experienceToNextLevel());
       // A boss felled also makes his next offer rare (`boss-raids.ts`).
       if (isBoss(foe)) this.told.push(bossBoon);

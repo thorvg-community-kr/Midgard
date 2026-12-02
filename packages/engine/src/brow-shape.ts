@@ -62,7 +62,7 @@ export const browRules = {
    * lake and to the right of the range"): on the slope above the lake's upper end (from the lake's middle) and at the
    * foot of the range's right flank (in from its line, down the screen), each a patch of this radius in which the
    * noise lifts a few clusters of outcrops. */
-  stone: { lake: { du: 0.5, dv: -5, r: 3.2 }, right: { v: -9, in: 3, r: 3.2 }, grain: 0.55, cut: 0.45 },
+  stone: { lake: { du: 0.5, dv: -5, r: 4.6 }, right: { v: -9, in: 3, r: 4.6 }, left: { v: 2, in: 3, r: 3.6 }, grain: 0.55, cut: 0.3 },
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,
   /** How far the generator's noise moves the ground under the lines, in tiles. */

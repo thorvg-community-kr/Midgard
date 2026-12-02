@@ -29,6 +29,7 @@ interface Extra {
   saddle: { u: number; v: number };
   lake: { u: number; v: number };
   stoneRight: number;
+  stoneLeft: number;
 }
 /** The country beyond the saddle: how much a point lies in it, and how far up from the saddle. */
 function countryAt(brow: Brow, u: number, v: number, base = crestAt(brow, brow.saddle)): { country: number; core: number; wall: number; up: number } {
@@ -87,7 +88,8 @@ function stoneAt(extra: Extra, place: { u: number; v: number; inside: number }, 
   const r = browRules.stone, lake = extra.lake, rightV = r.right.v,
     patch = Math.max(
       1 - smooth((Math.hypot(place.u - lake.u - r.lake.du, place.v - lake.v - r.lake.dv) - r.lake.r) / 1),
-      1 - smooth((Math.hypot(place.u - extra.stoneRight + r.right.in, place.v - rightV) - r.right.r) / 1));
+      1 - smooth((Math.hypot(place.u - extra.stoneRight + r.right.in, place.v - rightV) - r.right.r) / 1),
+      1 - smooth((Math.hypot(place.u - extra.stoneLeft - r.left.in, place.v - r.left.v) - r.left.r) / 1));
   if (patch <= 0 || place.inside < 0.5) return 0;
   return patch * smooth((n(9215, r.grain) - r.cut) / 0.04) * (1 - water);
 }
@@ -274,6 +276,7 @@ export function layBrow(map: WorldMap): void {
     saddle: { u: brow.saddle, v: crestAt(brow, brow.saddle) },
     lake: lakeMiddle(brow),
     stoneRight: rightAt(brow, browRules.stone.right.v),
+    stoneLeft: leftAt(brow, browRules.stone.left.v),
   };
   const { left, top, right, bottom } = box(map, brow), stride = map.width() * 2 + 1,
     touched = new Float32Array(map.width() * map.height());
