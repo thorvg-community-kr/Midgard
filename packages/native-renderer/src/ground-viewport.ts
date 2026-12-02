@@ -94,8 +94,9 @@ export class GroundViewport {
   private prepared?: Bounds;
   private distant = false;
 
-  constructor(private readonly ground: SceneNode) {
-    for (const child of ground.children) {
+  constructor(private readonly ground: SceneNode, still?: SceneNode) {
+    // The still bands a bake has gathered (`ground-bake.ts`) are culled as the ground's own.
+    for (const child of [...ground.children, ...(still?.children ?? [])]) {
       if (!(child instanceof ShapeNode)) continue;
       this.index(child);
       if (child.clipper instanceof ShapeNode) this.index(child.clipper);
@@ -117,6 +118,11 @@ export class GroundViewport {
       bounds.bottom = Math.max(bounds.bottom, y);
     }
     this.paths.push({ shape, source, bounds });
+  }
+
+  /** World pixels inside which every band is whole (outside, a run may be cut to its chord); none while far out. */
+  get whole(): { left: number; top: number; right: number; bottom: number } | undefined {
+    return this.distant ? undefined : this.prepared;
   }
 
   update(view: Rect, clear?: Pick<Rect, 'x' | 'y' | 'w' | 'h'> | null, zoom = 1): void {

@@ -27,11 +27,12 @@ import { resize, fitToView, paintMapName, buildPreview, updateGroundChunks } fro
 import { openSeaAt, paintGround, tintGround, paintFields } from './terrain-painter';
 import { ShapeNode } from './paint';
 import { GroundViewport } from './ground-viewport';
+import { GroundBake } from './ground-bake';
 import { paintBeyond } from './land-beyond';
 import { bounded } from '../../engine/src/play-area';
 import { paintRoads } from './road-painter';
 import { moveWater } from './water-motion';
-import { lightCrater, updateLava } from './lava-motion';
+import { lightCrater, lavaPatches, updateLava } from './lava-motion';
 import { SceneNode } from './paint';
 import { syncVisuals, buildObjects, buildRoadLights, addVolcano, refreshTreeRow, settleOrnaments } from './world-objects';
 import { beginLookSweep, sweepLook } from './look-sweep';
@@ -87,6 +88,7 @@ const terrainSettle = 0.15;
 export class WorldRenderer extends WorldRendererState {
   private purifiedCount = 0;
   private groundViewport?: GroundViewport;
+  private groundBake?: GroundBake;
   private beyondViewport?: GroundViewport;
   private framesSinceCollection = 0;
   /** A rebuild's leftovers wait for the next frame's sweep. */
@@ -192,6 +194,7 @@ export class WorldRenderer extends WorldRendererState {
     this.ground.remove();
     this.ground.opacity(255);
     this.groundViewport = undefined;
+    this.groundBake = undefined;
     this.groundTints = [];
     this.beyond.remove();
     this.beyondViewport = undefined;
@@ -255,6 +258,7 @@ export class WorldRenderer extends WorldRendererState {
     // The ground is painted again for the new region, and tinted for the season again.
     this.ground.remove();
     this.groundViewport = undefined;
+    this.groundBake = undefined;
     this.groundTints = [];
     this.climateKey = -1;
     this.beyond.remove();
@@ -432,7 +436,11 @@ export class WorldRenderer extends WorldRendererState {
       if (!this.editorView && !this.groundTints.length) {
         const r = this.region;
         this.groundTints = paintGround(this.ground, town.map(), r ? { left: r.x0, top: r.y0, right: r.x1 + 1, bottom: r.y1 + 1 } : undefined);
-        this.groundViewport = new GroundViewport(this.ground);
+        this.groundBake = new GroundBake(this.ground, new Set<object>([
+          ...this.groundTints.filter((tint) => tint.drift).map((tint) => tint.shape),
+          ...lavaPatches(this.ground).flatMap((patch) => [...patch.bands.map((band) => band.shape), patch.outline, patch.glow]),
+        ]));
+        this.groundViewport = new GroundViewport(this.ground, this.groundBake.group);
         // In a game with bounds the land beyond the play area lies dim, it and all that stands on it.
         this.beyond.remove();
         this.beyondCamp = bounded(town) ? town.map().camp() : null;
@@ -560,6 +568,14 @@ export class WorldRenderer extends WorldRendererState {
     worldPhases.mark?.('shadows');
     this.groundViewport?.update(viewRect(this),
       this.mist.alpha === 255 && this.mistPicture ? this.mistField?.clearGround : undefined, camera.zoom);
+    if (this.groundBake) {
+      const view = viewRect(this);
+      this.groundBake.update(
+        { left: view.x, top: view.y, right: view.x + view.w, bottom: view.y + view.h },
+        camera.zoom * (this.pixelRatio || 1),
+        this.ground.alpha && !this.sceneView ? this.groundViewport?.whole : undefined,
+      );
+    }
     this.beyondViewport?.update(viewRect(this), undefined, camera.zoom);
     sortWorldObjects(this);
     worldPhases.mark?.('depth sort');

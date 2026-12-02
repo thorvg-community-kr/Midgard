@@ -17,6 +17,8 @@ const retained = new WeakMap<Member, SceneryBatch>();
 const materials = new WeakMap<ShapeNode, { key: string; gradient?: Gradient }>();
 
 /** The row owns these filled, immutable outlines. Work reactions and wind move their parent. */
+/** The world box a piece of scenery was registered with. */
+export const sceneryBox = (paint: PaintNode): Rect | undefined => scenery.get(paint)?.bounds;
 export function registerScenery(paint: SceneNode, bounds: Rect, footY = bounds.y + bounds.h): void {
   // A batch shares one rise of the mist: its members' feet lie within a band, so it sits at all their knees.
   scenery.set(paint, { paint, bounds, band: Math.floor(footY / 16) });

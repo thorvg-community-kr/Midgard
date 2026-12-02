@@ -7,6 +7,7 @@ import { Weather, type Climate } from '../../engine/src/climate';
 import type { Strike } from '../../engine/src/thunderstorm';
 import { Rect } from '../../native-ui/src/types';
 import { PaintNode, ShapeNode, SceneNode, TextNode, AnimationNode, identity, type Matrix, type Rgb, PictureNode } from './paint';
+import type { PickSource } from './world-pick-registry';
 import { SUN_PASSES, blendLayer } from './vector-paint';
 import { WebCanvasAdapter } from './webcanvas-adapter';
 import { BuildingPictures } from './building-pictures';
@@ -46,6 +47,8 @@ export interface Sprite {
   paint: SceneNode;
   row: number;
   seen: boolean;
+  /** What picks it, kept and refreshed in place each frame (a monster's). */
+  pick?: PickSource;
 }
 /** Odin in the world; the tree children have their own sprites (world-sprouts.ts). */
 export interface Figure extends Sprite {

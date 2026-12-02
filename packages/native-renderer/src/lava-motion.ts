@@ -367,6 +367,9 @@ export function updateLava(
       patch.shown = visible;
       show(patch.lights, patch.glow, visible);
     }
+    // A cell out of view is not drawn: ThorVG walked its bands every frame wherever it lay.
+    for (const band of patch.bands)
+      if (band.shape !== patch.glow.clipper && (band.shape.alpha > 0) !== visible) band.shape.opacity(visible ? 255 : 0);
     if (!visible) continue;
     ++updated;
     if (!still || !patch.rested) {

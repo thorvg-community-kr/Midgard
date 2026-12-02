@@ -357,17 +357,20 @@ export function moveAgents(
         1,
       ]);
       sprite.paint.opacity(visible ? 255 : 0);
-      registerPick(sprite.paint, {
-        ref: { kind: beast.animal == null ? 'monster' : 'animal', id: beast.id },
-        body: rig ? [rig.body] : animalBody(sprite.paint),
-        foot: { ...beast.position },
-        ellipse: { rx: 9 * rank.sx, ry: 3.5 * rank.sy },
-        stand: {
-          above: beast.animal == null ? height + 8 : height,
-          below: 3.5 * size,
-          half: 9 * size,
-        },
-      });
+      // Kept and refreshed in place: a horde made a dozen small objects a monster every frame.
+      const kind = beast.animal == null ? 'monster' : 'animal',
+        pick = (sprite.pick ??= { ref: { kind, id: beast.id }, body: [], foot: { x: 0, y: 0 }, ellipse: { rx: 0, ry: 0 }, stand: { above: 0, below: 0, half: 0 } });
+      pick.ref!.kind = kind;
+      pick.ref!.id = beast.id;
+      pick.body = rig ? (pick.body[0] === rig.body && pick.body.length === 1 ? pick.body : [rig.body]) : animalBody(sprite.paint);
+      pick.foot.x = beast.position.x;
+      pick.foot.y = beast.position.y;
+      pick.ellipse!.rx = 9 * rank.sx;
+      pick.ellipse!.ry = 3.5 * rank.sy;
+      pick.stand!.above = beast.animal == null ? height + 8 : height;
+      pick.stand!.below = 3.5 * size;
+      pick.stand!.half = 9 * size;
+      registerPick(sprite.paint, pick);
     }
   for (const [id, sprite] of s.beasts) {
     if (sprite.seen) continue;

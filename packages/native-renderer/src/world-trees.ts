@@ -24,7 +24,7 @@ import { addOccluder, clearOccluders } from './occluder-fade';
 import { WorldRendererState, builds } from './world-renderer-state';
 import { registerDepth, viewRect } from './world-depth';
 import { registerPick } from './world-pick-registry';
-import { distantSceneryZoom, fullyRemembered, registerScenery } from './scenery-batches';
+import { distantSceneryZoom, fullyRemembered, registerScenery, sceneryBox } from './scenery-batches';
 import type { WorldObjectRef } from './world-picking-types';
 import { registerResourceHit, setResourceWind } from './resource-hit';
 import { castRow, moundShadow, peakShadow, shadowRules, treeShadow, type Caster } from './cast-shadows';
@@ -184,8 +184,11 @@ export function cullTrees(s: WorldRendererState): void {
   // This far out a tree is a few pixels, yet most of the map's trees are in view.
   const distant = s.editorView && s.view.zoom < distantTreesZoom;
   for (let i = 0; i < s.rowTrees.length; i++) {
-    const overlap = s.treeBounds[i].intersect(visible);
-    const alpha = !distant && overlap.w > 0 && overlap.h > 0 ? 255 : 0;
+    // `intersect` written out, without a rectangle a row a frame.
+    const b = s.treeBounds[i],
+      w = Math.fround(Math.min(Math.fround(b.x + b.w), Math.fround(visible.x + visible.w)) - Math.max(b.x, visible.x)),
+      h = Math.fround(Math.min(Math.fround(b.y + b.h), Math.fround(visible.y + visible.h)) - Math.max(b.y, visible.y));
+    const alpha = !distant && w > 0 && h > 0 ? 255 : 0;
     if (s.rowTrees[i].alpha !== alpha) s.rowTrees[i].opacity(alpha);
   }
 }
@@ -206,7 +209,15 @@ export function swayTrees(s: WorldRendererState, wind: number, seconds: number):
     amplitude = f32(f32(0.012) + f32(f32(f32(0.07) * wind) * wind)),
     lean = f32(f32(f32(0.45) * amplitude) * wind),
     pace = f32(f32(0.35) + f32(f32(0.3) * wind)),
-    t = f32(seconds);
+    t = f32(seconds),
+    // A row runs right across the map: only what stands near the view sways. Off it, a tree keeps its last lean until
+    // it comes this near, a step of the wind before it can show.
+    view = viewRect(s),
+    near = 96 / s.view.zoom,
+    left = view.x - near,
+    right = view.x + view.w + near,
+    top = view.y - near,
+    bottom = view.y + view.h + near;
   for (let i = 0; i < s.rowCanopies.length; i++) {
     const canopies = s.rowCanopies[i];
     if (!canopies.length || s.rowTrees[i].alpha === 0) continue;
@@ -229,6 +240,8 @@ export function swayTrees(s: WorldRendererState, wind: number, seconds: number):
         if (canopy.matrix[1] !== 0 || canopy.matrix[2] !== 0) setResourceWind(canopy, identity);
         continue;
       }
+      const box = sceneryBox(canopy);
+      if (box && (box.x > right || box.x + box.w < left || box.y > bottom || box.y + box.h < top)) continue;
       const base = canopyBases.get(canopy)!;
       setResourceWind(canopy, [1, -k, f32(k * base), 0, 1, 0, 0, 0, 1]);
     }

@@ -9,6 +9,8 @@
 import { PictureNode, SceneNode, ShapeNode, type Shade } from './paint';
 import { toned } from './webcanvas-adapter';
 import type { WorldRendererState } from './world-renderer-state';
+import { sceneryBox } from './scenery-batches';
+import { viewRect } from './world-depth';
 
 export const cardRules = {
   /** At this zoom and wider, scenery is drawn from its pictures: the game held on a phone (1.06 at three device pixels
@@ -16,10 +18,15 @@ export const cardRules = {
    * game (2.46 at its widest and usual) keeps the outlines of the play area, where a picture's edge would be a soft
    * pixel, and draws the dimmed forests beyond from their pictures. */
   zoom: 2,
+  /** Closer in too, every piece of scenery in view is drawn from its picture (made at the screen's own texels a
+   * pixel, so its edge is as sharp as its outlines but for half a pixel of resampling): a swaying canopy is a picture
+   * skewed about its foot, where its three or four outlines were prepared again by ThorVG at every step of the wind.
+   * False draws what is near as outlines, as before. */
+  close: true,
   /** Milliseconds a frame spent making pictures at most; what has none yet is drawn as outlines meanwhile. */
   budget: 3,
   /** Texels a world unit, by the screen pixels one is drawn at: the first that is at least as many. */
-  densities: [1, 1.5, 2, 3, 4, 6] as const,
+  densities: [1, 1.5, 2, 2.5, 3, 4, 6] as const,
   /** A picture is kept while the screen shows it at no more than this many of its texels a pixel, or this many times
    * fewer: a zoom easing between notches does not make every picture again. */
   keep: [0.9, 2.2] as const,
@@ -43,7 +50,14 @@ export function showTreeCards(s: WorldRendererState): void {
     wide = on && s.view.zoom <= cardRules.zoom,
     pixels = s.view.zoom * (s.pixelRatio || 1),
     density = cardRules.densities.find((d) => pixels <= d) ?? cardRules.densities[cardRules.densities.length - 1],
-    from = performance.now();
+    from = performance.now(),
+    close = on && !wide && cardRules.close,
+    view = close ? viewRect(s) : null,
+    // What stands in view, its sway's reach to either side included.
+    inView = (scene: SceneNode) => {
+      const box = sceneryBox(scene);
+      return !!box && !!view && box.x - 16 < view.x + view.w && box.x + box.w + 16 > view.x && box.y < view.y + view.h && box.y + box.h > view.y;
+    };
   let shown = 0;
   for (let i = 0; i < s.rowTrees.length; i++) {
     const row = s.rowTrees[i];
@@ -53,7 +67,7 @@ export function showTreeCards(s: WorldRendererState): void {
       if (!(child instanceof SceneNode)) continue;
       let card = cards.get(child);
       // Closer in, what stands in the land beyond keeps its picture: dimmed under the dusk, never worked or picked.
-      if (!wide && !(on && child.shade && !child.shade.rise && child.shade.strength > 0)) {
+      if (!wide && !(on && child.shade && !child.shade.rise && child.shade.strength > 0) && !(close && (card || inView(child)))) {
         if (card) outlines(child, card);
         continue;
       }
