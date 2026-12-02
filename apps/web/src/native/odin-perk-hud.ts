@@ -12,6 +12,7 @@ import {
   pendingPerks,
   perkCount,
   perkOffer,
+  perkUnit,
   swapPerk,
   takeOffered,
   type PerkSpec,
@@ -339,6 +340,14 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
     y = top + (narrow ? Math.max(0, (available - title.length * titleH - 3 - lines.length * lineH) / 2) : 0);
   c.rect(art, tone(palette.hudPaper.shade), 4);
   perkPicture(c, row, art.inset(4));
+  // A row of one kind names it on its picture (the user, 2026-12-02: "as individual kind upgrade cards").
+  const unit = perkUnit(row);
+  if (unit) {
+    const word = unitType(unit).name + 's', w = Math.min(art.w, c.textWidth(word, 11, true) + 14),
+      label = new Rect(art.x + art.w - w, art.y + art.h - 18, w, 18);
+    c.rect(label, tone(palette.hudPaper.lit), 3);
+    c.text(label, word, t.ink, 11, true, Align.Center);
+  }
   if (rare || mastery) {
     const word = rare ? 'Counts twice' : 'Mastery', ribbon = new Rect(art.x, art.y, Math.min(art.w, c.textWidth(word, 11, true) + 14), 18);
     c.rect(ribbon, tone(rare ? palette.gilt.lit : palette.woad.lit), 3);

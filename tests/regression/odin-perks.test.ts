@@ -229,9 +229,8 @@ describe('the offers after the founding', () => {
       offered.push(cards.includes('set:workshops'));
       expect(takeOffered(town, cards.indexOf('set:workshops') === 0 ? 1 : 0)).toBe(true);
     }
-    // Nine of twelve since the tree children's rows left the cards and the Rune of Mana with mana (2026-12-02): still not
-    // every offer.
-    expect(offered.filter(Boolean).length).toBe(9);
+    // Six of twelve since each kind's rows came back to the cards (2026-12-02): not every offer.
+    expect(offered.filter(Boolean).length).toBe(6);
   });
   it('counts a rare card twice and takes only one choice for it', () => {
     const town = pastHomes(2);

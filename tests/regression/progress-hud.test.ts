@@ -11,7 +11,6 @@ import { Town } from '../../packages/engine/src/town';
 import { point } from '../../packages/engine/src/geometry';
 import { Tool } from '../../packages/engine/src/game-tools';
 import { intoPool } from '../../packages/engine/src/odin-pouch';
-import { trainingRows } from '../../packages/engine/src/training-ground';
 import { GameAppState } from '../../apps/web/src/native/game-app-state';
 import { GameApp } from '../../apps/web/src/native/game-app';
 import type { GameHudApp } from '../../apps/web/src/native/game-hud-contract';
@@ -275,54 +274,20 @@ describe("buildings' windows", () => {
     return { town, yard, ui, show, wheel };
   };
 
-  it('fits the training window below the HUD and scrolls its purchases without zooming the map', () => {
-    const width = 920, height = 410, { town, yard, ui, show, wheel } = trainingPanel(width, height, false);
+  it('fits the training window below the HUD with its two rows, attack and health, and buys a level', () => {
+    const width = 920, height = 410, { town, ui, show, wheel } = trainingPanel(width, height, false);
     try {
       intoPool(town, Product.Wood, 200);
       intoPool(town, Product.Stone, 200);
       show();
-      const panel = ui.control('window/building')![1], close = ui.control('panel-close')![1],
-        scroll = ui.control('training/scroll')![1], last = trainingRows(town).at(-1)!.id;
+      const panel = ui.control('window/building')![1];
       expect(panel.y).toBeGreaterThanOrEqual(topBand(ui.app));
       expect(panel.y + panel.h).toBeLessThanOrEqual(height);
-      expect(ui.control('train/' + last)).toBeUndefined();
-      wheel(scroll.x + 10, scroll.y + 10, -100);
-      expect(ui.app.zoomBy).not.toHaveBeenCalled();
-      show();
-      expect(ui.control('train/units:health')).toBeUndefined();
-      expect(ui.control('panel-close')![1]).toEqual(close);
-      expect(ui.context.controlBounds('train/').every(bounds => bounds.y >= scroll.y && bounds.y + bounds.h <= scroll.y + scroll.h)).toBe(true);
-      ui.click('train/' + last);
-      expect(town.told).toContain('train:' + last);
-      const rail = ui.control('training/scrollbar')![1];
-      ui.context.pointerDown(rail.x + rail.w / 2, rail.y + 1);
-      ui.context.pointerUp(rail.x + rail.w / 2, rail.y + 1);
-      show();
-      expect(ui.control('train/units:health')).toBeDefined();
-      wheel(scroll.x + 10, scroll.y + 10, -100);
-      show();
-      ui.click('panel-close');
-      openBuildingWindow(ui.app, yard.id);
-      show();
-      expect(ui.control('train/units:health')).toBeDefined();
+      expect(ui.context.controlBounds('train/').length).toBe(2);
+      ui.click('train/units:blow');
+      expect(town.told).toContain('train:units:blow');
       wheel(4, 4, -1);
       expect(ui.app.zoomBy).toHaveBeenCalledTimes(1);
-    } finally {
-      ui.dispose();
-    }
-  });
-
-  it('lets a touch swipe start on an unaffordable upgrade', () => {
-    const { town, ui, show } = trainingPanel(568, 320, true);
-    try {
-      const first = ui.control('train/units:health')!, button = first[1], x = button.x + button.w / 2, y = button.y + button.h / 2;
-      expect(first[3]).toBe(false);
-      ui.context.pointerDown(x, y);
-      ui.context.pointerMove(x, y - 90);
-      ui.context.pointerUp(x, y - 90);
-      show();
-      expect(ui.control('train/units:health')).toBeUndefined();
-      expect(town.told.some(mark => mark.startsWith('train:'))).toBe(false);
     } finally {
       ui.dispose();
     }

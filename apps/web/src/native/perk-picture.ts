@@ -4,7 +4,7 @@ import type { Paint, Scene } from '@thorvg/webcanvas';
 import { Product } from '../../../../packages/engine/src/building-catalog';
 import { buildingSets } from '../../../../packages/engine/src/building-sets';
 import { Tool } from '../../../../packages/engine/src/game-tools';
-import type { PerkSpec } from '../../../../packages/engine/src/odin-perks';
+import { perkUnit, type PerkSpec } from '../../../../packages/engine/src/odin-perks';
 import type { UnitType } from '../../../../packages/engine/src/unit-types';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { buildingAppearanceRevision } from '../../../../packages/native-renderer/src/building-assets';
@@ -170,6 +170,11 @@ function picture(c: Context, row: PerkSpec): Scene {
     // A mastery: the kind itself in the stroke of its own fight.
     const type = id.slice('master-'.length) as UnitType, [, , clip, phase] = cast[type];
     fit(c, scene, child(c, type, 'iron', undefined, type === 'warrior', [clip, Math.min(0.95, phase + 0.2)]), margin);
+  } else if (/^(tough|pace|quick|skill)-/.test(id) && perkUnit(row)) {
+    // A kind's own endless rows and its drill: two of the kind standing, one running, or one in its stroke.
+    const type = perkUnit(row)!, [, , clip, phase] = cast[type];
+    if (id.startsWith('tough-')) pair(c, scene, child(c, type), child(c, type));
+    else fit(c, scene, child(c, type, 'wood', undefined, false, id.startsWith('pace-') ? ['run', 0.3] : [clip, Math.min(0.95, phase + 0.2)]), margin);
   } else if (id === 'healing') {
     pair(c, scene, child(c, 'mage'), child(c, 'worker'));
   } else {

@@ -25,6 +25,8 @@ export interface SproutStats {
   pack?: number;
   /** Whether Odin has chosen an upgrade for this kind of unit. */
   trained?: boolean;
+  /** Its blows come this many times as often (its kind's "Quick" card); absent is one. */
+  quick?: number;
 }
 /** What Odin's own choices add to him: each a factor on his own number, but `reach`, tiles added to his own acts. */
 export interface OdinBoost {

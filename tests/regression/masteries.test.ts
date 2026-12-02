@@ -3,25 +3,25 @@
 import { describe, expect, it } from 'vitest';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { beyond } from '../../packages/engine/src/gate-progression';
-import { canTake, choosePerk, perkSpec, canTrain } from '../../packages/engine/src/odin-perks';
+import { canTake, choosePerk, perkSpec } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { makeSprout } from '../../packages/engine/src/sprouts';
 import { lairBreed, monsterBite, sendRanks } from '../../packages/engine/src/town-monsters';
 import { point } from '../../packages/engine/src/geometry';
 
 describe('masteries', () => {
-  it('trains a kind\'s mastery only once its strength has been raised three times', () => {
+  it('offers a kind\'s mastery only once its strength has been raised three times', () => {
     const town = newOdinTown(5), row = perkSpec('units:master-warrior')!;
-    expect(canTrain(town, row)).toBe(false);
+    expect(canTake(town, row)).toBe(false);
     choosePerk(town, 'type:warrior');
     choosePerk(town, 'units:shields');
     for (let i = 0; i < 2; ++i) choosePerk(town, 'units:warrior');
-    expect(canTrain(town, row)).toBe(false);
+    expect(canTake(town, row)).toBe(false);
     choosePerk(town, 'units:warrior');
-    expect(canTrain(town, row)).toBe(true);
+    expect(canTake(town, row)).toBe(true);
     expect(choosePerk(town, 'units:master-warrior', true)).toBe(true);
     // Never more than once, and a rare pick never doubles it.
-    expect([canTrain(town, row), town.told.filter((entry) => entry.endsWith('master-warrior')).length]).toEqual([false, 1]);
+    expect([canTake(town, row), town.told.filter((entry) => entry.endsWith('master-warrior')).length]).toEqual([false, 1]);
   });
   it("turns a mastered warrior's first blow of each fight with its shield", () => {
     const town = newOdinTown(5), at = odinOf(town)!.position;

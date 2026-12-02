@@ -1,15 +1,16 @@
-// Odin's own upgrades are runes, and the tree children grow stronger at the training ground, never by a level card
-// (the user, 2026-12-02). An older save's `perk:odin:*`, `perk:mana:*` and `perk:units:*` entries keep their effect.
+// Odin's own upgrades are runes, and the training ground sells only attack and health for every tree child; the rest
+// are each kind's level cards (the user, 2026-12-02). An older save's `perk:odin:*`, `perk:mana:*`, `perk:units:*` and
+// `train:*` entries keep their effect.
 import { afterEach, describe, expect, it } from 'vitest';
 import { Product, Structure } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { point } from '../../packages/engine/src/geometry';
 import { intoPool } from '../../packages/engine/src/odin-pouch';
-import { canTake, perkRows, perkSpec, refreshPerks } from '../../packages/engine/src/odin-perks';
+import { canTake, perkSpec, refreshPerks } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { runeLevel } from '../../packages/engine/src/odin-runes';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
-import { train, trainingCost } from '../../packages/engine/src/training-ground';
+import { train, trainingCost, trainingRows } from '../../packages/engine/src/training-ground';
 import { Building } from '../../packages/engine/src/town-models';
 
 const only = (on: Record<string, boolean> = {}) =>
@@ -24,11 +25,12 @@ describe('runes', () => {
     expect([runeLevel(town, 'rune:healing'), runeLevel(town, 'rune:gather'), runeLevel(town, 'rune:mana')]).toEqual([2, 1, 1]);
     expect(odin.boost?.health).toBe(1.5);
   });
-  it('offers runes on the level cards and never a row that strengthens the tree children', () => {
+  it("offers runes and each kind's rows on the level cards, never the training ground's attack and health", () => {
     const town = newOdinTown(5);
     expect(canTake(town, perkSpec('rune:quick')!)).toBe(true);
-    expect(perkRows().filter((row) => row.kind === 'units').some((row) => canTake(town, row))).toBe(false);
-    expect(canTake(town, perkSpec('odin:health')!)).toBe(false);
+    expect(['units:blow', 'units:health', 'odin:health', 'units:shields', 'units:quick-warrior', 'units:quick-archer']
+      .map((id) => canTake(town, perkSpec(id)!))).toEqual([false, false, false, true, true, false]);
+    expect(trainingRows(town).map((row) => row.id)).toEqual(['units:health', 'units:blow']);
   });
 });
 describe('the training ground', () => {

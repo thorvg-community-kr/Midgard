@@ -58,8 +58,9 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('type:mage', 'Mages', 'Tree children can be born as mages with a staff. Its bolts burst among the foes.'),
   perk('type:breaker', 'Breakers', 'Tree children can be born as breakers with a club. What it strikes reels.'),
   perk('life:more', 'One more from each tree', 'Every tree Odin gives life gives one more tree child.', sproutRules.mostPerTree - 1),
-  perk('units:health', 'Hardy tree children', 'Every tree child can take more blows.', endless),
-  perk('units:blow', 'Harder blows', 'Every tree child strikes harder.', endless),
+  // Bought only at the training ground (`training-ground.ts`), never on a card.
+  perk('units:health', 'Health', 'Every tree child can take more blows.', endless),
+  perk('units:blow', 'Attack', 'Every tree child strikes harder.', endless),
   perk('units:work', 'Busy workers', 'Workers fell, mine, build and lay roads faster.', endless),
   perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', endless, ['type:warrior']),
   perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', endless, ['type:archer']),
@@ -74,7 +75,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:healing', 'Mending light', 'Mages can heal a wounded ally instead of attacking.', 1, ['type:mage']),
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
   perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
-  // Drills of the merged tree children's skills, bought at the training ground with the kind skills on (`kind-skills.ts`).
+  // Drills of the merged tree children's skills (`kind-skills.ts`): cards while merging and the kind skills are on.
   perk('units:skill-worker', "Workers' drill", "Merged workers' skills come more often and work harder.", 5),
   perk('units:skill-warrior', "Warriors' drill", "Merged warriors' skills come more often and strike harder.", 5, ['type:warrior']),
   perk('units:skill-archer', "Archers' drill", "Merged archers' skills come more often and strike harder.", 5, ['type:archer']),
@@ -103,7 +104,33 @@ export const perkCatalog: readonly PerkSpec[] = [
   { ...perk('units:master-breaker', 'Crushing blows', "A breaker's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:breaker']), mastery: 'units:breaker' },
   // Odin's own skills, an experiment behind `odinSkills` (`odin-skills.ts`): each casts by itself.
   ...odinSkillRows.map(([id, name, line, most]) => perk(id, name, line, most)),
+  // Endless rows of each kind, so a late offer has many to draw from (the user, 2026-12-02: "Let's increase the number
+  // of possible cards to choose from in the late game.").
+  ...unitTypes.flatMap(({ id, name }) => {
+    const needs = id === 'worker' ? undefined : ['type:' + id];
+    return [
+      perk('units:tough-' + id, `Tough ${name.toLowerCase()}s`, `${name}s can take more blows.`, endless, needs),
+      perk('units:pace-' + id, `Fleet ${name.toLowerCase()}s`, `${name}s walk and run faster.`, endless, needs),
+      ...(id === 'worker' ? [] : [perk('units:quick-' + id, `Quick ${name.toLowerCase()}s`, `${name}s strike more often.`, endless, needs)]),
+    ];
+  }),
 ];
+/** Rows bought only at the training ground (the user, 2026-12-02: "Training ground → just make it separate
+ * attack/health upgrades, simply."). */
+export const trainedRows: readonly string[] = ['units:blow', 'units:health'];
+/** The kind of tree child a row strengthens, for its card's label and picture; null for a row of every kind. */
+export function perkUnit(row: PerkSpec): UnitType | null {
+  if (row.kind !== 'units') return null;
+  const id = row.id.slice('units:'.length), tail = id.slice(id.indexOf('-') + 1) as UnitType;
+  if (unitTypes.some(type => type.id === tail)) return tail;
+  switch (id) {
+    case 'work': return 'worker';
+    case 'shields': case 'sweeps': case 'thrust': return 'warrior';
+    case 'arrows': return 'archer';
+    case 'burst': case 'chain': case 'healing': return 'mage';
+    default: return null;
+  }
+}
 /** The numbers behind the rows: factors on a unit's or Odin's own, for each time chosen. */
 export const perkRules = {
   unitHealth: 0.25,
@@ -127,6 +154,12 @@ export const perkRules = {
   burstRadius: 0.3,
   /** Tiles added to Odin's spear. */
   odinSpear: 0.4,
+  /** A kind's own health a level; its pace and its blows' quickness rise toward `paceMost` and `quickMost` more, each
+   * level closing `close` of what is left, so the endless rows never run away. */
+  kindHealth: 0.15,
+  paceMost: 0.3,
+  quickMost: 0.4,
+  close: 0.15,
   /** Once Homes is taken, the second card is a building set only every `setEvery` choices and one of anything else, so
    * a set the player passes over does not hold a card of every offer (it did: Workshops stood in nearly every offer
    * from the fourth minute on). */
@@ -186,9 +219,12 @@ export function canTake(town: TownState, row: PerkSpec): boolean {
   if (retiredSkills.includes(row.id)) return false;
   // Mana is spent on nothing: its rows and the Rune of Mana are not offered.
   if (row.id.startsWith('mana:') || row.id === 'rune:mana') return false;
-  // The tree children grow stronger at the training ground, never by a level card (the user, 2026-12-02: "Not the way
-  // units get stronger [through level cards]. Let units get stronger through buildings: a training ground.").
-  if (row.kind === 'units') return false;
+  // Attack and health of every tree child are the training ground's (the user, 2026-12-02: "Training ground → just make
+  // it separate attack/health upgrades, simply. And skill-related upgrades, shield upgrades and so on → as individual
+  // kind upgrade cards.").
+  if (trainedRows.includes(row.id)) return false;
+  // The skill drills sharpen merged units' tier skills: with merging or the kind skills off there are none to sharpen.
+  if (row.id.startsWith('units:skill-') && !(experiment('merge') && experiment('kindUpgrades'))) return false;
   // Odin's own rows are runes now (`odin-runes.ts`).
   if (row.kind === 'odin' || row.kind === 'mana') return false;
   if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
@@ -201,8 +237,7 @@ function rowOpen(town: TownState, row: PerkSpec): boolean {
     (row.requiresAny?.some((id) => hasPerk(town, id)) ?? true);
 }
 /** Whether the training ground can raise `row` now (`training-ground.ts`). */
-export const canTrain = (town: TownState, row: PerkSpec): boolean =>
-  row.kind === 'units' && rowOpen(town, row) && (!row.id.startsWith('units:skill-') || experiment('kindUpgrades'));
+export const canTrain = (town: TownState, row: PerkSpec): boolean => trainedRows.includes(row.id) && rowOpen(town, row);
 const takeable = (town: TownState): PerkSpec[] => perkRows().filter((row) => canTake(town, row));
 /** The unit types Odin can give life to now: workers from the start, the others by a choice. */
 export const openTypes = (town: TownState): UnitType[] =>
@@ -220,8 +255,14 @@ export function pendingPerks(town: TownState): number {
   return waiting && perkRows().some(row => canTake(town, row)) ? waiting : 0;
 }
 const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
-/** How likely a row is drawn: new kinds of unit first while few are open. */
-function weight(town: TownState, row: PerkSpec): number {
+/** The kinds with a living tree child: their rows are drawn more often. */
+function kindsLiving(town: TownState): Set<UnitType> {
+  const out = new Set<UnitType>();
+  for (const p of town.folk) if (isTreeBorn(p) && p.health > 0) out.add(unitTypeOf(p));
+  return out;
+}
+/** How likely a row is drawn: new kinds of unit first while few are open, the rows of kinds the player has before others. */
+function weight(town: TownState, row: PerkSpec, living: Set<UnitType>): number {
   switch (row.kind) {
     case 'type':
       return openTypes(town).length < 3 ? 4 : 2;
@@ -231,7 +272,11 @@ function weight(town: TownState, row: PerkSpec): number {
       return 2;
     case 'units':
       // A mastery that has come within reach is offered soon.
-      return row.mastery ? 5 : 1.5;
+      if (row.mastery) return 5;
+      {
+        const unit = perkUnit(row);
+        return unit && living.has(unit) ? 2 : 1;
+      }
     case 'odinskill':
       return perkCount(town, row.id) ? 1.5 : 2.5;
     default:
@@ -240,9 +285,9 @@ function weight(town: TownState, row: PerkSpec): number {
 }
 /** One row of `pool` by lot, by `roll` in 0..1. */
 function draw(town: TownState, pool: PerkSpec[], roll: number): PerkSpec | null {
-  const total = pool.reduce((sum, row) => sum + weight(town, row), 0);
+  const living = kindsLiving(town), total = pool.reduce((sum, row) => sum + weight(town, row, living), 0);
   let at = roll * total;
-  for (const row of pool) if ((at -= weight(town, row)) < 0) return row;
+  for (const row of pool) if ((at -= weight(town, row, living)) < 0) return row;
   return pool[pool.length - 1] ?? null;
 }
 /**
@@ -362,17 +407,22 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
     health = 1 + perkRules.unitHealth * perkCount(town, 'units:health') + perkRules.typeHealth * own,
     blow = 1 + perkRules.unitBlow * perkCount(town, 'units:blow') + perkRules.typeBlow * own,
     workTraining = type === 'worker' ? perkCount(town, 'units:work') : 0,
-    work = 1 + perkRules.workerWork * workTraining;
+    work = 1 + perkRules.workerWork * workTraining,
+    tough = perkCount(town, 'units:tough-' + type), fleet = perkCount(town, 'units:pace-' + type),
+    quickened = type === 'worker' ? 0 : perkCount(town, 'units:quick-' + type),
+    toward = (most: number, n: number) => 1 + most * (1 - (1 - perkRules.close) ** n);
   const melee = meleeUnitTypes.includes(type),
     sweep = melee && hasPerk(town, 'units:sweeps'),
     chain = type === 'mage' && hasPerk(town, 'units:chain'),
     heal = type === 'mage' && hasPerk(town, 'units:healing'),
-    trained = own > 0 || workTraining > 0 || sweep || chain || heal || (melee && hasPerk(town, 'units:shields'));
+    trained = own > 0 || workTraining > 0 || tough > 0 || fleet > 0 || quickened > 0 || sweep || chain || heal || (melee && hasPerk(town, 'units:shields'));
   const merged = {
     health: mergeRules.health[tier] ?? 1, blow: mergeRules.blow[tier] ?? 1, work: mergeRules.work[tier] ?? 1,
   };
   return {
-    ...stats, health: stats.health * health * merged.health, blow: stats.blow * blow * merged.blow, gear: stats.gear * blow * merged.blow,
+    ...stats, health: stats.health * health * (1 + perkRules.kindHealth * tough) * merged.health,
+    pace: stats.pace * toward(perkRules.paceMost, fleet),
+    ...(quickened ? { quick: toward(perkRules.quickMost, quickened) } : {}), blow: stats.blow * blow * merged.blow, gear: stats.gear * blow * merged.blow,
     work: stats.work * work * merged.work, tools: stats.tools * work * merged.work,
     sweep, chain, heal, trained,
     ...(tier > 1 ? { pack: mergeRules.carries[tier] ?? 1 } : {}),
