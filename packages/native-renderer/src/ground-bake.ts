@@ -206,7 +206,8 @@ export class GroundBake {
     const size = groundBakeRules.tile,
       left = tx * step,
       top = ty * step,
-      box = { left, top, right: left + step, bottom: top + step };
+      // The same sums as the tiles' edges in `update`, so a tile's own edge is never a hair outside it.
+      box = { left, top, right: (tx + 1) * step, bottom: (ty + 1) * step };
     if (!canvas) {
       try {
         canvas = new OffscreenCanvas(size, size);

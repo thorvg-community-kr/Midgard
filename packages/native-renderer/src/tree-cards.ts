@@ -67,7 +67,13 @@ export function showTreeCards(s: WorldRendererState): void {
       if (!(child instanceof SceneNode)) continue;
       let card = cards.get(child);
       // Closer in, what stands in the land beyond keeps its picture: dimmed under the dusk, never worked or picked.
-      if (!wide && !(on && child.shade && !child.shade.rise && child.shade.strength > 0) && !(close && (card || inView(child)))) {
+      const beyond = on && !!child.shade && !child.shade.rise && child.shade.strength > 0;
+      // Close in, a picture off the view is left as it is: it is looked at again when it comes into view.
+      if (close && card && !wide && !beyond && !inView(child)) {
+        ++shown;
+        continue;
+      }
+      if (!wide && !beyond && !(close && (card || inView(child)))) {
         if (card) outlines(child, card);
         continue;
       }
