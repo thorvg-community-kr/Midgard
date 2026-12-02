@@ -43,14 +43,16 @@ export const roundRules = {
   groupMost: 40,
   /** The day's flow is the stream's at `minutesPerDay` of play a day (day 1 at the stream's first minute). */
   minutesPerDay: 3,
-  /** The day keeps this many raiders afield through its battle, `fillPerDay` more each day up to the cap (the user,
-   * 2026-12-02: "It seems they come out far too sparsely. Since the units are balanced by individual strength anyway,
-   * make it about 100 at once even early on."): what falls is sent again at the next group, and what the day's flow
-   * would send past it presses on as the cap's pressure (`pressOn`), bulkier and tougher rather than more. */
-  fillFirst: 100,
-  fillPerDay: 12.5,
-  /** Every day's flow is this much thicker (the user, 2026-12-02: "the game is too easy; just let the enemies pour out"). */
-  thick: 1.5,
+  /** The day keeps this many raiders afield through its battle, `fillPerDay` more each day up to the cap: what falls is
+   * sent again at the next group, and what the day's flow would send past it presses on as the cap's pressure
+   * (`pressOn`), bulkier and tougher rather than more. Few and tough since 2026-12-03 (the user: "the enemies die far
+   * too easily while ours barely die, or we don't really need so many units"): 30 on day 1 to 78 on day 9, each
+   * raider several blows; it was 100 to 200, most of them felled in one. */
+  fillFirst: 30,
+  fillPerDay: 6,
+  /** The day's flow against the stream's (it was 1.5 while 100 to 200 stood afield): with few afield most of the flow is
+   * the cap's pressure, so a thin flow keeps the first days from hardening at once and the late ones pressing hard. */
+  thick: 0.2,
   /** Within a day the flow thickens from `early` to `late` of its strength, so its last third presses hardest. */
   early: 0.6,
   late: 1.4,

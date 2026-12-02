@@ -1,7 +1,7 @@
 // Homes grow by the player's hand (the user, 2026-12-02: "limit each tent to 5, the starting headcount 10, +5 when a
 // tent is set up; the tent upgrade not automatic but upgradable by a manual button → upgrade button → resources
 // consumed → headcount +3"): a home's window has Upgrade, which pays from the stores and makes it the next home of the
-// catalog, a tent a cottage, a cottage a townhouse, a townhouse a manor, each step three more places. Nothing new is
+// catalog, a tent a cottage, a cottage a townhouse, a townhouse a manor, each step two more places (it was three). Nothing new is
 // saved: the step is the building's kind.
 import { Product, Structure, structureSpec } from './building-catalog';
 import { f32 } from './numeric';

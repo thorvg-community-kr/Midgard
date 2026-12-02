@@ -11,6 +11,8 @@ describe("Odin's blow", () => {
   it.each([MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter])('fells a first raider (%s) with one blow', (rank) => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
+    // The first raiders come on day 1 (`earlyRaiders`).
+    town.told.push('round:1');
     sendRanks(town, gateOrder(town)[0], [rank]);
     const raider = town.beasts.at(-1)!;
     town.strike(odin, raider);
@@ -25,7 +27,7 @@ describe("Odin's blow", () => {
     while (town.world.dungeons()[wayLair(town)].kind !== DungeonKind.Crypt) town.time += 60;
     const group = sendRanks(town, gates[0], ranks);
     expect(group.map(m => [m.level, +m.health.toFixed(3), +m.strength.toFixed(4)])).toEqual([
-      [1, 3.25, 0.0791], [1, 5.85, 0.1187], [1, 0.425, 0.051], [1, 0.75, 0.0554],
+      [1, 9.75, 0.119], [1, 17.55, 0.1785], [1, 2.925, 0.0766], [1, 2.925, 0.0833],
     ]);
   });
 

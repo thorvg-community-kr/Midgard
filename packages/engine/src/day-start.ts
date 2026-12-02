@@ -20,9 +20,9 @@ interface DaySetup {
   wood: number;
   stone: number;
 }
-/** Odin's levels gained by the end of day `day` at the pace of a level every 20 to 30 seconds of battle
- * (`odinExperienceForLevel`), the founding buildings' among them. */
-export const dayLevels = 6;
+/** Odin's levels gained a day: what the scripted player's honest campaign gains (about twelve a day, the bosses' and
+ * the founding buildings' among them; `studies/foe-families/campaign.ts`). */
+export const dayLevels = 12;
 /** Odin's choices in the order the set-ups make them, as his levels come; past the list, the rows that never run out. */
 const endless = ['units:health', 'units:warrior', 'units:archer', 'units:mage', 'units:breaker', 'rune:might'];
 const choices = [
@@ -35,22 +35,22 @@ const choices = [
   'units:mage', 'units:breaker', 'units:health',
   'rune:might', 'units:archer', 'units:warrior',
   'units:mage', 'units:health',
-  ...Array.from({ length: 40 }, (_, i) => endless[i % endless.length]),
+  ...Array.from({ length: 100 }, (_, i) => endless[i % endless.length]),
 ];
 /** Day `day`'s dawn: what days 1 to `day` - 1 have given (Odin at level 1 + `dayLevels` a day held). */
 const chosen = (day: number): readonly string[] => choices.slice(0, dayLevels * (day - 1));
-/** The set-up of each day's dawn, 1 to 9: two tents a day, so the room (`sproutRoom`) is 10 more each day, and the
- * tree children nine in ten of it. */
+/** The set-up of each day's dawn, 1 to 9: a tent a day, so the room (`sproutRoom`) is 3 more each day, and the tree
+ * children about nine in ten of it. */
 export const daySetups: readonly DaySetup[] = [
   { tents: 0, stores: 0, kids: {}, perks: chosen(1), wood: 0, stone: 0 },
-  { tents: 2, stores: 0, kids: { worker: 6, warrior: 12 }, perks: chosen(2), wood: 30, stone: 10 },
-  { tents: 4, stores: 1, kids: { worker: 8, warrior: 13, archer: 6 }, perks: chosen(3), wood: 60, stone: 30 },
-  { tents: 6, stores: 1, kids: { worker: 10, warrior: 16, archer: 10 }, perks: chosen(4), wood: 90, stone: 40 },
-  { tents: 8, stores: 1, kids: { worker: 11, warrior: 16, archer: 11, mage: 7 }, perks: chosen(5), wood: 120, stone: 60 },
-  { tents: 10, stores: 2, kids: { worker: 12, warrior: 18, archer: 14, mage: 10 }, perks: chosen(6), wood: 150, stone: 80 },
-  { tents: 12, stores: 2, kids: { worker: 13, warrior: 19, archer: 14, mage: 10, breaker: 7 }, perks: chosen(7), wood: 180, stone: 100 },
-  { tents: 14, stores: 2, kids: { worker: 14, warrior: 21, archer: 16, mage: 12, breaker: 9 }, perks: chosen(8), wood: 210, stone: 120 },
-  { tents: 16, stores: 3, kids: { worker: 15, warrior: 23, archer: 18, mage: 14, breaker: 11 }, perks: chosen(9), wood: 240, stone: 140 },
+  { tents: 1, stores: 0, kids: { worker: 3, warrior: 6 }, perks: chosen(2), wood: 30, stone: 10 },
+  { tents: 2, stores: 1, kids: { worker: 3, warrior: 6, archer: 3 }, perks: chosen(3), wood: 60, stone: 30 },
+  { tents: 3, stores: 1, kids: { worker: 4, warrior: 7, archer: 4 }, perks: chosen(4), wood: 90, stone: 40 },
+  { tents: 4, stores: 1, kids: { worker: 4, warrior: 7, archer: 4, mage: 3 }, perks: chosen(5), wood: 120, stone: 60 },
+  { tents: 5, stores: 2, kids: { worker: 4, warrior: 8, archer: 5, mage: 3 }, perks: chosen(6), wood: 150, stone: 80 },
+  { tents: 6, stores: 2, kids: { worker: 5, warrior: 8, archer: 5, mage: 3, breaker: 2 }, perks: chosen(7), wood: 180, stone: 100 },
+  { tents: 7, stores: 2, kids: { worker: 5, warrior: 9, archer: 5, mage: 4, breaker: 3 }, perks: chosen(8), wood: 210, stone: 120 },
+  { tents: 8, stores: 3, kids: { worker: 5, warrior: 10, archer: 6, mage: 4, breaker: 3 }, perks: chosen(9), wood: 240, stone: 140 },
 ];
 /** Stakes `kind` built and whole on the first free ground round the founding shore. */
 function raise(town: Town, kind: Structure): boolean {

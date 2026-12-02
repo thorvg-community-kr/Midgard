@@ -115,7 +115,7 @@ describe('a tree child', () => {
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('musters a group of the flow, and a plain one in it takes six blows from a worker', () => {
+  it('musters a group of the flow, and a plain one in it takes three blows of a wooden sword', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
@@ -132,11 +132,11 @@ describe('a tree child', () => {
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
-    expect(raider.health).toBeCloseTo(3.25);
+    expect(raider.health).toBeCloseTo(9.75);
     // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's.
-    expect(raider.strength).toBeCloseTo(0.07913, 5);
+    expect(raider.strength).toBeCloseTo(0.11901, 5);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
-    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([8, 2, 2, 1, 1]);
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([22, 6, 6, 3, 2]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);
@@ -259,10 +259,10 @@ describe('Give life', () => {
     choosePerk(town, 'life:more');
     giveLife(town);
     expect(sproutCount(town)).toBe(2);
-    for (let i = 0; i < 7; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
-    expect(sproutCount(town)).toBe(9);
+    for (let i = 0; i < 5; ++i) makeSprout(town, TreeSpecies.GreenFir, odin.position);
+    expect(sproutCount(town)).toBe(7);
     giveLife(town);
-    expect(sproutCount(town)).toBe(10);
+    expect(sproutCount(town)).toBe(8);
     expect(town.timberEvents.at(-1)!.units).toBe(1);
   });
 });
@@ -270,23 +270,23 @@ describe('Give life', () => {
 describe('room', () => {
   // The user, 2026-12-02: "limit each tent to 5, the starting headcount 10, +5 when a tent is set up ... upgrade
   // button → resources consumed → headcount +3".
-  it('is 10 with nothing, 5 more a tent and 3 more each step a home grows, and never above 100', () => {
+  it('is 8 with nothing, 3 more a tent and 2 more each step a home grows, and never above 40', () => {
     const town = newOdinTown(5),
       at = town.world.camp();
-    expect(sproutRoom(town)).toBe(10);
+    expect(sproutRoom(town)).toBe(8);
     stand(town, Structure.Camp);
-    expect(sproutRoom(town)).toBe(10);
+    expect(sproutRoom(town)).toBe(8);
     stand(town, Structure.Tent, point(at.x + 3, at.y));
-    expect(sproutRoom(town)).toBe(15);
+    expect(sproutRoom(town)).toBe(11);
     stand(town, Structure.Cottage, point(at.x + 6, at.y));
     stand(town, Structure.Townhouse, point(at.x + 9, at.y));
     stand(town, Structure.Manor, point(at.x + 12, at.y));
-    expect(sproutRoom(town)).toBe(48);
+    expect(sproutRoom(town)).toBe(32);
     // An unfinished home gives none.
     stand(town, Structure.Tent, point(at.x + 3, at.y + 4)).progress = 0.5;
-    expect(sproutRoom(town)).toBe(48);
+    expect(sproutRoom(town)).toBe(32);
     for (let i = 0; i < 12; ++i) stand(town, Structure.Manor, point(at.x + i, at.y + 8));
-    expect(sproutRoom(town)).toBe(100);
+    expect(sproutRoom(town)).toBe(40);
   });
 });
 
@@ -323,14 +323,14 @@ describe('the founding chain of a tree-born game', () => {
     expect(quest(town)).toBe('Build a store');
     stand(town, Structure.StoneStore, point(at.x+7, at.y));
     expect(quest(town)).toBe('Grow the band');
-    // No Homes card: a home grows by its Upgrade from the start, paid from the stores, three more places a step.
+    // No Homes card: a home grows by its Upgrade from the start, paid from the stores, two more places a step.
     expect(structureOpen(town, Structure.Cottage)).toBe(false);
     const room = sproutRoom(town);
     expect(upgradeHome(town, tent.id)).toBe(false);
     intoPool(town, Product.Wood, 15);
     intoPool(town, Product.Stone, 5);
     expect(upgradeHome(town, tent.id)).toBe(true);
-    expect([tent.kind, sproutRoom(town) - room, town.stock().wood, town.stock().stone]).toEqual([Structure.Cottage, 3, 0, 0]);
+    expect([tent.kind, sproutRoom(town) - room, town.stock().wood, town.stock().stone]).toEqual([Structure.Cottage, 2, 0, 0]);
   });
 });
 

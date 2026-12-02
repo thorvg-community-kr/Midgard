@@ -45,6 +45,7 @@ import { ensureOdin } from '../../packages/engine/src/odin-player';
 import { spotVolcano } from '../../packages/engine/src/town-vision';
 import { Town } from '../../packages/engine/src/town';
 import { startAtDay } from '../../packages/engine/src/day-start';
+import { refreshPerks } from '../../packages/engine/src/odin-perks';
 import { setInvasionDials, siegeRaids } from '../../packages/engine/src/raid-progression';
 import { familyRules, Family, stepRules } from '../../packages/engine/src/campaign-steps';
 import { markRules } from '../../packages/engine/src/danger-marks';
@@ -174,6 +175,14 @@ function playSeed(seed: number) {
   // what Odin earned over that one day, its night included (levels, points, bosses).
   if (args.includes('--setup')) {
     startAtDay(town, from);
+    // `--strip=units:,odin:`: the set-up's choices of those rows are taken back; `--add=units:health*3,...` adds some.
+    const strip = (flag('strip') ?? '').split(',').filter(Boolean);
+    if (strip.length) town.told = town.told.filter((e) => !strip.some((s) => e.startsWith('perk:' + s) || e.startsWith('train:' + s)));
+    for (const kv of (flag('add') ?? '').split(',').filter(Boolean)) {
+      const [id, n] = kv.split('*');
+      for (let i = 0; i < Number(n ?? 1); ++i) town.told.push('perk:' + id);
+    }
+    refreshPerks(town);
     // `--extra=N`: N more tree children of every fighting kind about the start, so the day's whole horde is felled
     // and what it teaches is the day's whole worth.
     const camp = town.world.camp(), types = ['warrior', 'archer', 'mage', 'breaker'] as const, extra = Number(flag('extra') ?? 0);
@@ -203,6 +212,10 @@ function playSeed(seed: number) {
   // `--setup`: when each level came in the day's battle (its round and dusk), and the battle's numbers.
   const levelAt: number[] = [], afield: number[] = [];
   let battleFrom = -1, battleKills0 = 0, battleEnd = -1, battleKills = 0, battlePoints0 = 0, battlePoints = 0;
+  // Blows a raider of each rank took from Odin's side before it fell, and how long a tree child lived once first struck.
+  const rankOf = new Map<number, number>(), blowsOn = new Map<number, number>(), firstStruck = new Map<number, number>(),
+    killBlows: Record<number, number[]> = {}, lifeStruck: number[] = [];
+  let seenBlow = -1n;
   const points = () => odin.experienceForLevels(level0, odin.level - level0) + odin.experience;
   for (let t = 1; t <= steps; ++t) {
     if (args.includes('--setup') && (roundOutlook(town)?.round ?? 0) > from) {
@@ -234,6 +247,13 @@ function playSeed(seed: number) {
         beginDay(town);
       }
     }
+    // The dawn no longer stands (it begins the day by itself), so the line is painted at the first battle and every
+    // four of a kind are merged as each day begins.
+    if (o && o.phase === 'round' && placedFor !== o.round) {
+      merged += mergeAll();
+      if (placedFor < 0 && !args.includes('--no-line')) placeLine();
+      placedFor = o.round;
+    }
     // The player sees a mark under Odin (a boss's slam, Surtr's line) and walks him out of it, as `studies/boss` does.
     // Each boss: when it came, its health, how long it lived, its slams and (Surtr's) lines of marks.
     const boss = bossAfield(town);
@@ -243,8 +263,17 @@ function playSeed(seed: number) {
       bosses.set(boss.id, { name: `${bossName(town, boss)}${way === area.way ? '' : ' (by another way)'}`, day: o?.round ?? 0, from: now, health: boss.vigor, fell: -1, slams: 0, lines: 0, ref: boss });
     }
     for (const b of bosses.values()) if (b.fell < 0 && b.ref.health <= 0) b.fell = now;
+    for (const m of town.beasts) if (m.raider && !rankOf.has(m.id)) rankOf.set(m.id, m.rank);
+    for (const h of town.blows) {
+      if (h.serial <= seenBlow) continue;
+      seenBlow = h.serial;
+      if (!h.onPerson && (h.creature ?? -1) >= 0 && h.damage > 0) blowsOn.set(h.creature!, (blowsOn.get(h.creature!) ?? 0) + 1);
+      if (h.onPerson && h.damage > 0 && h.person >= 0 && h.person !== odin.id && !firstStruck.has(h.person)) firstStruck.set(h.person, town.time);
+    }
     for (const event of town.events) {
       if (event.serial <= seen) continue;
+      if (event.cue === CombatCue.Kill && rankOf.has(event.creature)) (killBlows[rankOf.get(event.creature)!] ??= []).push(blowsOn.get(event.creature) ?? 0);
+      if (event.cue === CombatCue.SproutLost && firstStruck.has(event.person)) lifeStruck.push(town.time - firstStruck.get(event.person)!);
       seen = event.serial;
       // Struck down (merged ones are not: `play.tally.lost` counts those too).
       if (event.cue === CombatCue.SproutLost) ++killed;
@@ -280,11 +309,12 @@ function playSeed(seed: number) {
     }
     if (o && o.phase !== phase) {
       if (o.phase === 'round') {
+        if (cur && cur.took < 0) [cur.took, cur.lost, cur.level] = [now - cur.at, killed - lost0, odin.level];
         cur = { n: o.round, at: now, size: o.left, took: -1, lost: 0, odinLow: 1, level: 0 };
         lost0 = killed;
         days.push(cur);
         if (args.includes('--live')) console.log(`  s${seed} day ${cur.n} at ${mmss(now)} size ${cur.size} kids ${town.folk.filter((p) => isSprout(p) && p.health > 0).length} L${odin.level} might ${Math.round(settlementMight(town))} rocks broken ${rocksBroken} stone ${Math.round(town.stock().stone)} wood ${Math.round(town.stock().wood)} room ${sproutRoom(town)}`);
-      } else if (cur && cur.took < 0 && (o.phase === 'dawn' || o.phase === 'rest')) {
+      } else if (cur && cur.took < 0 && (o.phase === 'dawn' || o.phase === 'rest' || o.phase === 'night')) {
         // A day is counted from its battle to the next dawn: its dusk and night fight with it.
         cur.took = now - cur.at;
         cur.lost = killed - lost0;
@@ -321,6 +351,9 @@ function playSeed(seed: number) {
     oneDay += `; battle ${Math.round(battle)} s, ${Math.round(kpm)} felled/min, ${Math.round(((battlePoints - battlePoints0) / Math.max(1, battle)) * 60)} points/min, ${levelAt.length} levels in it, gap median ${gaps.length ? gaps[gaps.length >> 1].toFixed(1) : '-'} s` +
       ` (${levelAt.length ? Math.round(battle / levelAt.length) : '-'} s a level); afield mean ${Math.round(mean)} max ${Math.max(0, ...afield)}; kids at end ${sproutCount()}, lost ${killed}, Odin low ${Math.round(Math.min(...days.map((d) => d.odinLow), 1) * 100)}%`;
   }
+  const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[xs.length >> 1] : NaN);
+  if (oneDay) oneDay += `; blows/kill ` + Object.entries(killBlows).map(([r, xs]) => `${['grunt', 'brute', 'stalker', 'guardian', 'swarm', 'spitter', 'den'][Number(r)]} ${med(xs)} (n${xs.length})`).join(' ') +
+    `; child lives ${med(lifeStruck).toFixed(1)} s after first struck (n${lifeStruck.length})`;
   if (oneDay) console.log(`  s${seed} ${oneDay}`);
   return { caught, merged, bosses: [...bosses.values()], days, end, dodged, felled: town.chronicle.monstersSlain, lost: killed, level: odin.level, kids: town.folk.filter((p) => isSprout(p) && p.health > 0).length };
 }

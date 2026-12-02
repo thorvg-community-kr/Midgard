@@ -80,7 +80,7 @@ export const stepRules = {
   snowLies: 50,
   /** A boss of the frost or the fire stands this much longer than the slot's own health, before its step's hardening;
    * without it Surtr fell in sixteen seconds to a settlement that had held twenty days. */
-  bossHealth: 6,
+  bossHealth: 4,
   /** Every boss of the campaign, the first step's too, stands this much longer than the stream's boss of its slot: a
    * line that merged and stood together felled the fragment of Ymir in twelve to seventeen seconds, before its first
    * slam, and Surtr in under twenty (the user, 2026-12-01: "I like it hard."). `bossHealth` is on top for the frost and
@@ -349,7 +349,7 @@ export const surtrLineRules = {
   radius: 0.75,
   /** What it takes of Odin's health and of a tree child's (before its vitality); it also burns (`familyRules`). */
   odinShare: 0.16,
-  childShare: 0.3,
+  childShare: 0.15,
 };
 interface LineState {
   at: number;

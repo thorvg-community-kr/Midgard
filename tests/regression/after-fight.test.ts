@@ -141,10 +141,10 @@ describe('after a fight at the base', () => {
   it('gives each tree child its own home: the room of the homes filled in the order of ids', () => {
     const { town, seat, units } = base(Array.from({ length: 6 }, (_, i) => ({ x: 2 + i * 0.5, y: 2 }))),
       first = tent(town, point(seat.center.x - 6, seat.center.y + 3));
-    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, first, first, null]);
+    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, null, null, null]);
     const second = tent(town, point(seat.center.x - 6, seat.center.y + 6));
     town.advance(0.1);
-    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, first, first, second]);
+    expect(units.map((p) => ownHome(town, p))).toEqual([first, first, first, second, second, second]);
   });
 
   it('leaves no base tree child idle a few seconds after the last raider falls', () => {

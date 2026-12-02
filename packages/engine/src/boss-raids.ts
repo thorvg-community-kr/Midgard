@@ -45,7 +45,7 @@ export const bossRules = {
   odinShare: 0.3,
   odinGrow: 0.05,
   odinMost: 0.5,
-  childShare: 0.25,
+  childShare: 0.12,
   throw: 1.6,
   /** The Rime giant calls a swarm at these shares of its health: `swarm` swarmers, `swarmGrow` more for each boss. */
   calls: [2 / 3, 1 / 3] as readonly number[],

@@ -224,6 +224,8 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
   for (const beast of group) planRaiderApproach(town, beast, routes);
   return group;
 }
+/** What a raider teaches Odin at least: few and tough, each one felled is worth a few of the old swarm's. */
+const raidLeastLesson = 3;
 /** The hardening a raider set out with (the day's and the cap's pressure, `pressToughness`), so what it teaches is
  * taken from its health without either; kept in memory only (after a load, the day's alone). */
 const setOutHardness = new WeakMap<Monster, number>();
@@ -360,7 +362,7 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   else if (!scraps.empty()) this.store(scraps, this.settlementOf(by));
   // A raider hardened by the minutes held (`hardness`), or by the campaign's step and family (`stepToughness`),
   // teaches no more than it did unhardened, so the levels keep their pace while the horde grows tougher.
-  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(1, Math.round(raidRewardHealth(foe, (setOutHardness.get(foe) ?? hardnessNow(this)) * stepToughness(this, foe)) * 1.33)) :
+  const ordinary = foe.raider && foe.vigor > 0 ? Math.max(raidLeastLesson, Math.round(raidRewardHealth(foe, (setOutHardness.get(foe) ?? hardnessNow(this)) * stepToughness(this, foe)) * 1.33)) :
     lround(f(lairBreed(this.world, foe).health * weight));
   // Nightly raids keep training the army between dungeon tiers. Opening scouts always teach the base amount.
   const lesson = foe.raider && foe.level > 1 ? foe.level + sealProgress(this).sealed * dungeonLevelsPerTier : foe.level;

@@ -101,7 +101,7 @@ describe('owned equipment, personal inventory and crafting', () => {
     expect(recruit.experience).toBeGreaterThan(0);
     expect(recruit.experience).toBeLessThan(recruit.experienceToNextLevel() / 10);
     killRaider(2, 1);
-    expect(veteran.experience).toBe(early + late + 1);
+    expect(veteran.experience).toBe(early + late + 3);
   });
   it('rewards a trained settler through the final dungeon tier and saves the higher level', () => {
     const { town, person } = fixture();

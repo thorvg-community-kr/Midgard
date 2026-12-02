@@ -166,10 +166,10 @@ export const perkRules = {
   odinSpear: 0.4,
   /** A kind's own health a level; its pace and its blows' quickness rise toward `paceMost` and `quickMost` more, each
    * level closing `close` of what is left, so the endless rows never run away. */
-  kindHealth: 0.15,
+  kindHealth: 0.3,
   paceMost: 0.3,
   quickMost: 0.4,
-  close: 0.15,
+  close: 0.3,
   /** Once Homes is taken, the second card is a building set only every `setEvery` choices and one of anything else, so
    * a set the player passes over does not hold a card of every offer (it did: Workshops stood in nearly every offer
    * from the fourth minute on). */

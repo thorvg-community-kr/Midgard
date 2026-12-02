@@ -54,16 +54,17 @@ export const sproutCombatRules = {
   heal: { share: 0.2, below: 0.7, reach: 2.6, interval: 3 },
 };
 export const sproutRules = {
-  /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this. */
-  mostPerTree: 5,
-  /** Room for the tree-born with no home standing (the user, 2026-12-02: "the starting headcount 10"). */
-  campRoom: 10,
-  /** Room each home adds; nobody is assigned to one. A tent 5 ("+5 when a tent is set up"), and each step a home is
-   * upgraded by hand three more (`home-upgrade.ts`); an older save's grown homes count by these numbers. */
-  homeRoom: { tent: 5, cottage: 8, townhouse: 11, manor: 14 },
-  /** Room never grows past this (the user, 2026-12-02: "What do you think of limiting allies to 60 and enemies to
-   * 100?" ... "Yes, do it that way."). */
-  mostRoom: 100,
+  /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this (it was 5:
+   * with armies of thirty a tree of five filled a day's losses in one press). */
+  mostPerTree: 3,
+  /** Room for the tree-born with no home standing. Small armies where every child counts (2026-12-03; it was 10, a tent
+   * 5 and 100 at most): about 30 by day 9. */
+  campRoom: 8,
+  /** Room each home adds; nobody is assigned to one. A tent 3, and each step a home is upgraded by hand two more
+   * (`home-upgrade.ts`); an older save's grown homes count by these numbers. */
+  homeRoom: { tent: 3, cottage: 5, townhouse: 7, manor: 9 },
+  /** Room never grows past this. */
+  mostRoom: 40,
   /** The shares of the tree-born the player can have follow Odin. */
   shares: [0, 0.25, 0.5, 0.75, 1],
   /** How near Odin must stand to a tree to give it life, and how long he holds his spear to it. */
