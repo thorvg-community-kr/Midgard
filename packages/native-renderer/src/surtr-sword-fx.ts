@@ -7,7 +7,7 @@ import { lit } from '../../content/src/midgard-palette';
 import { Rect } from '../../native-ui/src/types';
 import { bossStrokeStart, visibleBossMotion } from './boss-poses';
 import { DepthSlot, inFront } from './combat-depth';
-import { surtrBlade } from './foe-families';
+import { surtrBlade } from './surtr-arm';
 import { monsterWeaponGrip } from './monster-figures';
 import { ShapeNode, type Matrix } from './paint';
 import { burstAt, streamAt } from './particles/particle-emitters';

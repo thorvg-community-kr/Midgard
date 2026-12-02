@@ -69,6 +69,7 @@ export const defencePhrases: Phrases = {
   'Skeleton soldier': '해골 병사',
   'Skeleton archer': '해골 궁수',
   'Frost giant': '얼음 거인',
+  'Frost giant archer': '얼음 거인 궁수',
   'Fire wolf': '불 늑대',
   'Fire giant soldier': '불 거인 병사',
   'Fire giant archer': '불 거인 궁수',

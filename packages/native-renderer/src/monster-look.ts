@@ -12,6 +12,8 @@ export interface MonsterDress {
   cast?: RigClip;
   /** A carried weapon that can give way to a prop picked up during an action. */
   weapon?: PaintNode;
+  /** Decorative motion on art carried by the rig, timed independently of its clip. */
+  animate?: (frame: number) => void;
 }
 /** A lair's creature. Every one of them shares the bank; only the art differs from one to the next. */
 /** Solved poses shared by every figure of a kind (`PoseBank`, or the tree child's clips for an upright enemy of the
@@ -33,6 +35,8 @@ export interface MonsterKind {
   fall: RigClip;
   /** Walk-cycle frames per tile travelled: short legs take more steps. */
   pace: number;
+  /** Ground travel in figure units per gait cycle, as measured from the planted foot's sweep. */
+  stepTravel?: Readonly<{ walk: number; run?: number }>;
   /** Frames a standing pose is held (default 3). Slow breathing needs few poses; beating wings need every one. */
   idleHold?: number;
   /** `whole` is the guardian of the last place, the thought itself: the fullest profile. */

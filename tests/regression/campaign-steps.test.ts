@@ -3,7 +3,7 @@
 // and Surtr's fall on day 9 wins the run.
 import { afterEach, describe, expect, it } from 'vitest';
 import { bossNumber, isBoss } from '../../packages/engine/src/boss-raids';
-import { Family, FoeBody, foeLook, shootsArrows } from '../../packages/engine/src/campaign-steps';
+import { Family, FoeArms, FoeBody, foeLook, lookOf, shootsArrows } from '../../packages/engine/src/campaign-steps';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { sendRanks } from '../../packages/engine/src/town-monsters';
 import { experiment, experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
@@ -61,6 +61,19 @@ describe('the campaign in steps', () => {
     // The first step's days stay Ymir's thought.
     expect(foeLook(dawnOf(1), raiders(dawnOf(1))[0]).family).toBe(Family.Thought);
   });
+  it.each([Family.Frost, Family.Fire])('fields only unarmed, club and bow giants in family %s', family => {
+    const gear = new Set<FoeArms>();
+    for (let id = 0; id < 300; id++) {
+      for (const rank of [MonsterRank.Grunt, MonsterRank.Brute, MonsterRank.Swarmer, MonsterRank.Spitter]) {
+        const look = lookOf(family, id, rank);
+        if (look.body !== FoeBody.Giant && !(family === Family.Fire && look.body === FoeBody.Soldier)) continue;
+        expect(look.arms === FoeArms.Bow).toBe(rank === MonsterRank.Spitter);
+        gear.add(look.arms);
+      }
+    }
+    expect(gear).toEqual(new Set([FoeArms.None, FoeArms.Club, FoeArms.Bow]));
+  });
+
   it("lands a skeleton archer's arrow on a tree child from range", () => {
     only({ steps: true });
     const town = dawnOf(4), odin = odinOf(town)!;
@@ -68,6 +81,7 @@ describe('the campaign in steps', () => {
     setInvasionDials({ stream: false });
     const child = makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable({ x: odin.position.x + 3, y: odin.position.y }), 'worker');
     child.health = 50;
+    while (lookOf(Family.Frost, town.nextMonster, MonsterRank.Spitter).body !== FoeBody.Soldier) town.nextMonster++;
     const archer = new Monster(town.nextMonster++, beyond, town.grid.nearestWalkable({ x: child.position.x + 3.2, y: child.position.y }));
     archer.raider = true;
     archer.rank = MonsterRank.Spitter;

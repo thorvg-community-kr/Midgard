@@ -38,6 +38,8 @@ export interface HumanoidBuild {
   /** Knee height above the ground; the ankle sits at `ankle`. */
   knee: number;
   ankle: number;
+  /** Projected ground height for each leg, in the figure's units. */
+  footGround?: Partial<Record<'l' | 'r', number>>;
   /** Bones of this creature alone, such as a tail or wings. Clips leave them at rest. */
   extra?: readonly BoneSpec[];
 }
@@ -98,6 +100,7 @@ export function humanoidFigure(build: HumanoidBuild): RigFigure {
       foot: skeleton.bone(`foot.${side}`),
       step: `step.${side}`,
       bend: -1,
+      ground: build.footGround?.[side],
     });
   return new RigFigure(skeleton, [leg('l'), leg('r')], build.hip / mannequinHip);
 }

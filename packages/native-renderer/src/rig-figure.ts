@@ -11,6 +11,8 @@ export interface RigLeg {
   step: string;
   /** Side the knee folds to: -1 ahead (+x), +1 behind. */
   bend: number;
+  /** Screen y of the planted sole relative to the figure's anchor. */
+  ground?: number;
 }
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -64,7 +66,8 @@ export class RigFigure {
     const { skeleton, frame } = this;
     solveRig(skeleton, this.pose, frame);
     let sunk = -Infinity;
-    for (const leg of this.legs) sunk = Math.max(sunk, frame.jointY[leg.foot] - skeleton.restY[leg.foot]);
+    for (const leg of this.legs)
+      sunk = Math.max(sunk, frame.jointY[leg.foot] - skeleton.restY[leg.foot] - (leg.ground ?? 0));
     const rise = (this.legs.length ? sunk : 0) + this.hover;
     if (Math.abs(rise) < 1e-6) return;
     for (let i = 0; i < skeleton.count; i++) {
@@ -85,7 +88,7 @@ export class RigFigure {
         turns = reachTurns(
           [rest[0], rest[1], rest[2]],
           trunk.joint(leg.hip),
-          point(rest[2].x + step.x * this.unit, rest[2].y + step.y * this.unit),
+          point(rest[2].x + step.x * this.unit, rest[2].y + (leg.ground ?? 0) + step.y * this.unit),
           leg.bend,
           parentTurn,
         );

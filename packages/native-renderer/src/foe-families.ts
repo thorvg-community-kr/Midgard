@@ -12,10 +12,20 @@ import { ShapeNode, type Rgb } from './paint';
 import { humanoidClips, humanoidFigure } from './humanoid-rig';
 import { quadrupedClips, quadrupedFigure } from './quadruped-rig';
 import { PoseBank } from './rig-pose-bank';
-import { discs, RigSkin } from './rig-skin';
-import type { RigClip } from './rig-clip';
+import { capsules, RigSkin } from './rig-skin';
+import type { BoneSpec } from './rig-skeleton';
+import { clipTurn, type RigClip } from './rig-clip';
 import type { MonsterKind } from './monster-look';
 import type { BowPins } from './sprout-kind-wear';
+import { dressSurtrForearm, surtrBladeAngle, surtrFlameMotion, surtrSwordHilt, surtrUpperArm } from './surtr-arm';
+import { bossKneeJoints, dressSurtrLegs, giantBossWalk, poseBossKnees } from './surtr-legs';
+import {
+  armedBossFootGround, armedBossTravel, armedBossWalk, dressBossLegs, dressKingLegs,
+  kingThighTrim, kingTravel, kingWalk, lordArm, lordArms, lordSlam, lordTorso, lowerKingStance,
+} from './foe-boss-limbs';
+import { bossFist, bossHand, bossWeapon, bossWeaponJoints, bossWeaponPaint, captainChest, dressCaptainArm, dressKingArm, poseArmedBoss, type ArmedBoss } from './foe-boss-weapons';
+import { dressGiantWrap, dressLordWrap } from './foe-giant-wrap';
+import { boughClubAngle } from './thought-parts';
 import baked from './assets/foe-families.json';
 
 export interface Fill {
@@ -30,11 +40,13 @@ export interface Modular {
   scale: number;
   parts: Parts;
 }
-type SwordBend = [elbow: [number, number, number], wrist: [number, number, number]];
+type SwordBend = [elbow: [number, number], wrist: [number, number]];
+type ArmJoints = [shoulder: [number, number], ...SwordBend];
 interface BossWield {
   at: [number, number];
   cap: number;
   bend?: SwordBend;
+  nearArm?: ArmJoints;
   layers: { bone: string; fills: Fill[] }[];
 }
 interface Boss {
@@ -49,8 +61,6 @@ export interface Baked {
   modular: { frost: { soldier: Modular }; fire: { giant: Modular }; fireBowPins: BowPins; arms: Record<string, Fill[]> };
 }
 export const sheets = baked as unknown as Baked;
-/** Rest-pose sockets on the flame edge, in the grip bone's drawing coordinates. */
-export const surtrBlade = { heel: { x: -10.4, y: -64.1 }, tip: { x: -23.16, y: -99.984 } };
 
 const toneOf = (ink: string): Rgb => {
   const [name, side] = ink.split('.') as [MaterialName, 'lit' | 'shade'];
@@ -64,10 +74,10 @@ const farTone = (ink: string): Rgb => {
 /** The fills of a part as paints: neighbouring loops of one ink are one shape. With `merged`, every loop of an ink is
  * one shape whatever lies between them (the order of first appearance): fewer shapes for a crowd. With `far`, all of it
  * is one shape in the part's darkest tone. */
-export function paints(fills: readonly Fill[], { merged = false, far = false, scale = 1, dx = 0, dy = 0, soften = false, colorOf = toneOf } = {}): ShapeNode[] {
+export function paints(fills: readonly Fill[], { merged = false, far = false, scale = 1, dx = 0, dy = 0, soften = false } = {}): ShapeNode[] {
   const groups: { color: Rgb; loops: number[][][] }[] = [];
   for (const fill of fills) {
-    const color = far ? farTone(fill.ink) : colorOf(fill.ink);
+    const color = far ? farTone(fill.ink) : toneOf(fill.ink);
     const into = far ? groups[0] : merged ? groups.find((g) => g.color === color) : groups.at(-1)?.color === color ? groups.at(-1) : undefined;
     if (into) into.loops.push(...fill.loops);
     else groups.push({ color, loops: [...fill.loops] });
@@ -134,115 +144,197 @@ function wolfKind(family: Family): MonsterKind {
 }
 type BossBody = 'lord' | 'king' | 'captain' | 'surtr';
 const weaponArm = 'weapon-arm', weaponForearm = 'weapon-forearm', weaponGrip = 'weapon-grip', radians = Math.PI / 180;
-const surtrCarry = { arm: 217, elbow: -124, wrist: 38 };
-const swings = {
-  king: { ready: -67, strike: 45, settle: 52 },
-  captain: { ready: -100, strike: 3, settle: 7 },
-  surtr: { carry: surtrCarry.arm, ready: 0, strike: 180, settle: 184 },
-};
-interface Swing {
-  carry?: number;
-  ready: number;
-  strike: number;
-  settle: number;
+const restArm = 'rest-arm';
+const surtrWield = sheets.fire.surtr.wield!, [surtrElbow, surtrWrist] = surtrWield.bend!,
+  [nearShoulder, , nearWrist] = surtrWield.nearArm!;
+const heading = (from: readonly [number, number], to: readonly [number, number]) =>
+  Math.atan2(to[1] - from[1], to[0] - from[0]) / radians;
+const surtrRestArm = heading(surtrWield.at, surtrElbow),
+  surtrRestForearm = heading(surtrElbow, surtrWrist), surtrStraightElbow = surtrRestArm - surtrRestForearm;
+const carryArm = 82 - surtrRestArm,
+  carryForearm = surtrStraightElbow - 3,
+  carryWrist = 16 - surtrBladeAngle / radians - carryArm - carryForearm,
+  restArmHang = 94 - heading(nearShoulder, nearWrist);
+/** Let the legs take the blow with a shallow bend and both soles planted. */
+const bossSlam = (() => {
+  const base = humanoidClips.slam, tracks = new Map(base.tracks), hips = tracks.get('hips')!;
+  tracks.set('hips', { shiftX: hips.shiftX?.map(x => x * 0.55), shiftY: hips.shiftY?.map(y => y * 0.38) });
+  return { ...base, name: 'giant slam', tracks };
+})();
+const shortBossWalk = (() => {
+  const tracks = new Map(giantBossWalk.tracks);
+  for (const name of ['hips', 'step.l', 'step.r']) {
+    const { shiftX, shiftY } = tracks.get(name)!;
+    tracks.set(name, { shiftX: shiftX?.map(x => x * 0.78), shiftY: shiftY?.map(y => y * 0.68) });
+  }
+  return { ...giantBossWalk, name: 'grounded boss walk', tracks };
+})();
+const armedBossIdle = { ...humanoidClips.idle, planted: true };
+
+/** Retarget the rime giant's overhead blow to Surtr's left shoulder, elbow, and sword grip. */
+function surtrAttack(): RigClip {
+  const source = humanoidClips.chop, tracks = new Map(source.tracks);
+  const turn = (bone: string, carry: number, sample: (frame: number) => number) => {
+    tracks.set(bone, { turn: Float32Array.from({ length: source.frames + 1 }, (_, frame) => {
+      const t = Math.min(1, frame / 5, (source.frames - frame) / 5);
+      return carry * radians + (sample(frame) - carry * radians) * t * t * (3 - 2 * t);
+    }) });
+  };
+  turn(weaponArm, carryArm, frame => (90 - surtrRestArm - 2) * radians +
+    clipTurn(source, 'chest', frame) + clipTurn(source, 'arm.r.1', frame));
+  turn(weaponForearm, carryForearm, frame => surtrStraightElbow * radians + clipTurn(source, 'arm.r.2', frame));
+  turn(weaponGrip, carryWrist, frame => boughClubAngle - surtrBladeAngle +
+    (surtrRestForearm - 90) * radians + clipTurn(source, 'hand.r', frame));
+  turn(restArm, restArmHang, frame => clipTurn(source, 'arm.l.1', frame) * 0.55);
+  return { ...source, name: 'surtr overhead stroke', loop: false,
+    markers: { ...source.markers, raised: source.markers.contact - 5 }, tracks };
 }
 
-/** Surtr bends his arm to carry his sword low, then extends it into the blow. The grip and sword turn together. */
-function weaponAttack(body: Exclude<BossBody, 'lord'>): RigClip {
-  const base = humanoidClips.slam, contact = base.markers.contact,
-    surtr = body === 'surtr', raised = contact - (surtr ? 7 : 5), follow = contact + 2;
-  const turns = ({ carry = 0, ready, strike, settle }: Swing) => Float32Array.from({ length: base.frames + 1 }, (_, frame) => {
-    if (frame <= raised) {
-      const t = frame / raised;
-      return (carry + (ready - carry) * t * (2 - t)) * radians;
-    }
-    if (frame <= contact) {
-      const t = (frame - raised) / (contact - raised);
-      return (ready + (strike - ready) * t * t) * radians;
-    }
-    if (frame <= follow) return (strike + (settle - strike) * (frame - contact) / (follow - contact)) * radians;
-    const t = (frame - follow) / (base.frames - follow);
-    return (settle + (carry - settle) * t * t * (3 - 2 * t)) * radians;
-  });
-  const tracks = new Map([
-    [weaponArm, { turn: turns(swings[body]) }],
-    ['spine', { turn: turns(surtr ? { ready: 4, strike: 12, settle: 13 } : { ready: -5, strike: 7, settle: 8 }) }],
-  ]);
-  if (surtr) {
-    tracks.set(weaponForearm, { turn: turns({ carry: surtrCarry.elbow, ready: 0, strike: -106, settle: -111 }) });
-    tracks.set(weaponGrip, { turn: turns({ carry: surtrCarry.wrist, ready: 0, strike: 64, settle: 64 }) });
-  }
+function weaponAttack(body: ArmedBoss): RigClip {
+  const base = bossSlam, tracks = new Map(base.tracks), spine = tracks.get('spine')!;
+  tracks.set('spine', { turn: spine.turn?.map(turn => turn * 0.53) });
   return {
     ...base,
     name: body + ' weapon stroke',
     loop: false,
-    planted: false,
-    markers: surtr ? { ...base.markers, raised } : base.markers,
+    markers: { ...base.markers, raised: base.markers.contact - 5 },
     tracks,
   };
 }
 
-const swordArmLight = mixTone(palette.ash.shade, palette.ash.lit, 0.73),
-  swordForearmLight = mixTone(palette.ash.shade, palette.ash.lit, 0.9),
-  swordHandLight = mixTone(palette.ash.lit, palette.ink.shade, 0.21);
-const armTones = (light: Rgb) => (ink: string): Rgb => ink === 'ash.lit' ? light : toneOf(ink);
+export function surtrSwordPaint() {
+  let animate: ((frame: number) => void) | undefined;
+  const bladeFills = surtrWield.layers.filter(layer => layer.bone === weaponGrip).flatMap(layer => layer.fills);
+  const blade = bladeFills.map(fill => {
+    const [plane] = paints([fill]);
+    if (fill.ink === 'sea.lit') animate = surtrFlameMotion(plane);
+    return plane;
+  });
+  return { blade, hilt: surtrSwordHilt(), animate };
+}
+
+/** One skin plane continues under the moving shoulder. The original dark silhouette still carries the hair and wrap. */
+function surtrChest(): ShapeNode {
+  return new ShapeNode().fill(...palette.ash.lit, 255)
+    .moveTo(-6.45, -25.98)
+    .cubicTo(-7.16, -28.36, -8.1, -32.2, -7.08, -34.9)
+    .cubicTo(-5.35, -36.55, -5.02, -39.55, -2.38, -41.08)
+    .cubicTo(-0.38, -42.15, 2.14, -40.61, 3.26, -38.35)
+    .cubicTo(3.9, -34.72, 1.26, -29.25, 2.21, -26.06)
+    .cubicTo(-0.52, -25.76, -3.77, -25.71, -6.45, -25.98)
+    .close();
+}
 
 /** The sword is in Surtr's far left hand. The torso and near right arm cover its shoulder as it swings. */
-function dressSurtrArm(skin: RigSkin, wield: BossWield, bend: SwordBend): void {
-  const pieces = (bone: string) => wield.layers.filter(layer => layer.bone === bone).flatMap(layer => layer.fills);
-  skin.piece('spine', discs(palette.ash.shade, [wield.at[0], wield.at[1], wield.cap]));
-  skin.piece(weaponArm, discs(palette.ash.shade, bend[0]), ...paints(pieces(weaponArm), { soften: true, colorOf: armTones(swordArmLight) }));
-  skin.piece(weaponForearm, discs(palette.ash.shade, bend[1]), ...paints(pieces(weaponForearm), { soften: true, colorOf: armTones(swordForearmLight) }));
-  const grip = pieces(weaponGrip), isBlade = ({ ink }: Fill) => ink === 'fire.lit' || ink === 'sea.lit';
-  for (const blade of paints(grip.filter(isBlade))) skin.piece(weaponGrip, blade);
-  skin.piece(weaponGrip, ...paints(grip.filter(fill => !isBlade(fill)), { soften: true, colorOf: armTones(swordHandLight) }));
+function dressSurtrBody(skin: RigSkin, wield: BossWield, bend: SwordBend, near: ArmJoints) {
+  dressSurtrLegs(skin);
+  skin.piece(weaponArm, ...surtrUpperArm(wield.at, bend[0], true));
+  const sword = surtrSwordPaint();
+  for (const plane of sword.blade) skin.piece(weaponGrip, plane);
+  skin.piece(weaponGrip, ...sword.hilt);
+  dressSurtrForearm(skin, bend[0], bend[1], weaponForearm, weaponGrip);
   for (const layer of wield.layers) if (layer.bone === 'spine')
     skin.piece('spine', ...paints(layer.fills, { soften: true }));
+  skin.piece('spine', surtrChest());
+  skin.piece(restArm, ...surtrUpperArm(near[0], near[1]));
+  dressSurtrForearm(skin, near[1], near[2], restArm);
+  return sword.animate;
+}
+
+function dressArmedBoss(skin: RigSkin, body: ArmedBoss, parts: Parts): void {
+  if (body === 'king') {
+    skin.piece('spine', capsules(3.5, palette.bone.shade, [0.8, -30.9, -0.2, -24.8]), ...paints(parts.mass, { soften: true }));
+    skin.piece('hips', ...paints(parts.wrap, { soften: true }));
+    dressKingArm(skin, 'l');
+    dressKingArm(skin, 'r');
+  } else {
+    dressCaptainArm(skin, 'r');
+    skin.piece(bossHand('r'), bossFist(skin.skeleton, body, 'r'));
+    skin.piece('spine', ...captainChest());
+    dressGiantWrap(skin, 'captain');
+    dressCaptainArm(skin, 'l');
+  }
+  const head = paints(parts.head, { soften: true });
+  if (body === 'king') skin.piece('spine', ...head);
+  skin.piece(bossWeapon, ...bossWeaponPaint(body, parts.weapon ? paints(parts.weapon, { soften: true }) : []));
+  skin.piece(bossHand('l'), bossFist(skin.skeleton, body, 'l'));
+  if (body === 'king') skin.piece(bossHand('r'), bossFist(skin.skeleton, body, 'r'));
+  else skin.piece('spine', ...head);
 }
 
 function bossKind(family: Family, body: BossBody): MonsterKind {
   const sheet = (family === Family.Frost ? (sheets.frost as unknown as Record<string, Boss>) : (sheets.fire as unknown as Record<string, Boss>))[body],
     { wield } = sheet, bend = wield?.bend,
     { hip, stance, neck } = sheet.build,
-    extra = wield ? [{ name: weaponArm, parent: 'spine', x: wield.at[0], y: wield.at[1] }] : [];
+    extra: BoneSpec[] = wield ? [{ name: weaponArm, parent: 'spine', x: wield.at[0], y: wield.at[1] }] : [];
   if (bend) {
     const [elbow, wrist] = bend;
     extra.push({ name: weaponForearm, parent: weaponArm, x: elbow[0], y: elbow[1] });
     extra.push({ name: weaponGrip, parent: weaponForearm, x: wrist[0], y: wrist[1] });
   }
+  if (wield?.nearArm) {
+    const [[x, y]] = wield.nearArm;
+    extra.push({ name: restArm, parent: 'spine', x, y });
+  }
+  if (body === 'lord') extra.push(...lordArms);
+  if (body === 'king' || body === 'captain') extra.push(...bossWeaponJoints(body));
+  if (body !== 'king') extra.push(...bossKneeJoints(stance, hip * 0.5));
+  const king = body === 'king', armed = king || body === 'captain', trim = king ? kingThighTrim : 0;
+  const footGround = armed ? { l: armedBossFootGround.l + trim, r: armedBossFootGround.r + trim } : undefined;
   const figure = humanoidFigure({
       hip, chest: hip + (neck - hip) * 0.5, neck, shoulder: stance, shoulderDrop: 1,
-      upperArm: (neck - hip) * 0.3, forearm: (neck - hip) * 0.3, stance, knee: hip * 0.5, ankle: hip * 0.08,
-      extra,
+      upperArm: (neck - hip) * 0.3, forearm: (neck - hip) * 0.3, stance, knee: hip * 0.5 + trim, ankle: hip * 0.08 + trim,
+      extra, footGround,
     }),
-    attack = body === 'lord' ? humanoidClips.slam : weaponAttack(body);
+    fit = (clip: RigClip) => king ? lowerKingStance(clip, figure.unit) : clip,
+    attack = fit(body === 'surtr' ? surtrAttack() : body === 'lord' ? lordSlam(bossSlam, figure) : weaponAttack(body)),
+    walk = fit(king ? kingWalk : body === 'captain' ? armedBossWalk : body === 'surtr' ? giantBossWalk : shortBossWalk),
+    cast = body === 'lord' ? undefined : fit(bossSlam);
   return {
-    bank: new PoseBank(figure, bend ? (pose, clip) => {
-      if (clip === attack) return;
+    bank: new PoseBank(figure, (pose, clip, frame) => {
       const { skeleton } = figure;
-      pose.angle[skeleton.bone(weaponArm)] = surtrCarry.arm * radians;
-      pose.angle[skeleton.bone(weaponForearm)] = surtrCarry.elbow * radians;
-      pose.angle[skeleton.bone(weaponGrip)] = surtrCarry.wrist * radians;
-    } : undefined),
-    top: sheet.top,
+      if (body !== 'king') poseBossKnees(skeleton, pose);
+      const step = clip === walk ? Math.cos(2 * Math.PI * frame / clip.frames) : 0;
+      if (body === 'lord') {
+        if (clip === walk) for (const side of ['l', 'r'] as const)
+          pose.angle[skeleton.bone(`lord-arm.${side}`)] = (side === 'l' ? 1 : -1) * 6 * step * radians;
+        // The leg solver sets the ankle position. The rear boot and knee keep the clip's roll on top of it.
+        if (clip === attack) for (const bone of ['foot.l', 'knee-outline.l'])
+          pose.angle[skeleton.bone(bone)] += clipTurn(clip, bone, frame);
+        return;
+      }
+      if (body !== 'surtr') {
+        poseArmedBoss(skeleton, pose, body, clip, frame, clip === attack, step);
+        return;
+      }
+      if (clip === attack) return;
+      pose.angle[skeleton.bone(weaponForearm)] = carryForearm * radians;
+      const sway = 6 * step;
+      // Both arms hang from the shoulders. A small counter-swing leaves the sword clear of the ground.
+      pose.angle[skeleton.bone(restArm)] = (restArmHang - 7 * step) * radians;
+      pose.angle[skeleton.bone(weaponArm)] = (carryArm + sway) * radians;
+      pose.angle[skeleton.bone(weaponGrip)] = (carryWrist - sway * 0.55) * radians;
+    }),
+    top: sheet.top - trim,
     shadow: body === 'surtr' ? [16, 6] : [13, 5],
-    idle: humanoidClips.idle,
-    walk: humanoidClips.walk,
-    fall: humanoidClips.fall,
-    pace: 11,
+    idle: fit(armed ? armedBossIdle : humanoidClips.idle),
+    walk,
+    fall: fit(humanoidClips.fall),
+    pace: body === 'surtr' ? 14 : 11,
+    stepTravel: armed ? { walk: (king ? kingTravel : armedBossTravel) * figure.unit } : undefined,
     dress() {
       const skin = new RigSkin(figure.skeleton);
-      skin.piece('leg.l.1', ...paints(sheet.parts['leg.l.1'], { merged: true, soften: true }));
-      skin.piece('leg.r.1', ...paints(sheet.parts['leg.r.1'], { merged: true, soften: true }));
-      if (wield && bend) dressSurtrArm(skin, wield, bend);
-      else if (wield) {
-        // The underside at the hinge sits under both pieces as they turn apart.
-        const tone = body === 'king' ? palette.bone.shade : body === 'captain' ? palette.ash.lit : palette.ash.shade;
-        skin.piece('spine', discs(tone, [wield.at[0], wield.at[1], wield.cap]));
-        for (const layer of wield.layers)
-          skin.piece(layer.bone, ...paints(layer.fills, { soften: layer.bone === 'spine' }));
-      } else skin.piece('spine', ...paints(sheet.parts.mass, { soften: true }));
-      return { skin, attack, cast: wield ? humanoidClips.slam : undefined };
+      if (body === 'surtr') return { skin, attack, animate: dressSurtrBody(skin, wield!, bend!, wield!.nearArm!) };
+      if (body === 'lord') skin.piece('lord-arm.r', ...lordArm('r'));
+      if (body === 'king') dressKingLegs(skin);
+      else dressBossLegs(skin, body);
+      if (body === 'lord') {
+        skin.piece('spine', ...lordTorso());
+        dressLordWrap(skin);
+        skin.piece('spine', ...paints(sheet.parts.mass, { soften: true }), ...paints(sheet.parts.head, { soften: true }));
+        skin.piece('lord-arm.l', ...lordArm('l'));
+      } else dressArmedBoss(skin, body, sheet.parts);
+      return { skin, attack, cast };
     },
   };
 }
@@ -250,7 +342,7 @@ const kinds = new Map<string, MonsterKind>();
 /** The figure of a raider of a new family. */
 export function familyKind(look: FoeLook): MonsterKind {
   // An upright one's held item changes how the tree child's clips move it: a kind for each.
-  const key = `${look.family}:${look.body}:${look.body === FoeBody.Soldier ? look.arms : 0}`;
+  const key = `${look.family}:${look.body}:${look.arms}`;
   let kind = kinds.get(key);
   if (!kind) {
     const { family, body } = look;

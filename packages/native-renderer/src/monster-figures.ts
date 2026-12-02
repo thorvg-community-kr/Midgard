@@ -20,6 +20,7 @@ import type { RigSkin } from './rig-skin';
 import { showMonsterCard } from './monster-cards';
 import { familyKind, ownFigure } from './foe-families';
 import { bossDrawing } from './boss-poses';
+import { giantStomp } from './sprout-modular-motion';
 import type { FoeLook } from '../../engine/src/campaign-steps';
 
 /** A guardian is a fragment of the giant whatever its lair; the giants' hall keeps its own. */
@@ -51,6 +52,7 @@ interface Posed {
   attack: RigClip;
   cast?: RigClip;
   weapon?: PaintNode;
+  animate?: (frame: number) => void;
   /** Swarms run where the rest walk. */
   gait: RigClip;
   rank: MonsterRank;
@@ -59,6 +61,7 @@ interface Posed {
   animationFrame?: number;
   boss?: BossMotion;
   bossContact?: boolean;
+  stompProgress?: number;
   clip?: RigClip;
   drawing?: number;
   shown: readonly Matrix[] | null;
@@ -87,6 +90,7 @@ export function monsterBody(body: SceneNode, lair: DungeonKind, id: number, rank
     attack: dress.attack,
     cast: dress.cast,
     weapon: dress.weapon,
+    animate: dress.animate,
     gait: rank === MonsterRank.Swarmer ? (kind.run ?? kind.walk) : kind.walk,
     rank,
     id,
@@ -117,6 +121,8 @@ export interface MonsterMoment {
   walking: boolean;
   /** Tiles moved since the last frame. */
   moved: number;
+  /** Projected ground travel in the figure's drawing units, for a distance-driven gait. */
+  groundAdvance?: number;
   /** Share of the pause since this monster's last blow landed (0 at contact), or negative when it has not struck. */
   blow: number;
   /** How far a telegraphed blow has been wound up (0..1), or null when none is coming. */
@@ -130,6 +136,7 @@ export interface MonsterMoment {
   hold?: number;
   /** Off the screen: its stride goes on, nothing is posed. */
   unseen?: boolean;
+  reducedMotion?: boolean;
 }
 /** Picks the clip for what the monster is doing and poses its art. */
 export function poseMonster(body: SceneNode, moment: MonsterMoment, seconds = moment.clock, fps = unitAnimationFps): void {
@@ -140,19 +147,31 @@ export function poseMonster(body: SceneNode, moment: MonsterMoment, seconds = mo
     hold = moment.hold ?? 1,
     emerged = moment.emerged ?? -1,
     emerging = emerged >= 0 && emerged < emergeSeconds;
-  if (!emerging && !moment.boss && moment.windup == null && moment.blow < 0 && moment.walking)
-    state.stride += moment.moved * kind.pace * (state.gait === kind.walk ? 1 : 0.6);
+  if (!emerging && !moment.boss && moment.windup == null && moment.blow < 0 && moment.walking) {
+    const walking = state.gait === kind.walk, travel = walking ? kind.stepTravel?.walk : kind.stepTravel?.run;
+    state.stride += travel && moment.groundAdvance !== undefined
+      ? moment.groundAdvance * state.gait.frames / travel : moment.moved * kind.pace * (walking ? 1 : .6);
+  }
   if (moment.unseen) {
     state.animationFrame = undefined;
+    state.stompProgress = undefined;
     return;
   }
   const frame = unitAnimationFrame(seconds, state.id, fps), { boss } = moment,
     sameAction = boss === state.boss,
     contact = !!boss && moment.clock >= boss.contact - 1e-6,
     impact = contact && sameAction && !state.bossContact;
-  // Land the weapon with the hit, even between two 24 Hz drawings.
-  if (frame === state.animationFrame && sameAction && !impact) return;
+  let stompLanded = false;
+  if (state.attack.name === giantStomp.name) {
+    const progress = !emerging && !boss && moment.windup == null ? moment.blow : -1;
+    const previous = state.stompProgress;
+    stompLanded = progress >= 0 && previous !== undefined && (previous < 0 || progress < previous);
+    state.stompProgress = progress;
+  }
+  // Show the contact on the hit even between held drawings.
+  if (frame === state.animationFrame && sameAction && !impact && !stompLanded) return;
   state.animationFrame = frame;
+  state.animate?.(moment.reducedMotion ? 0 : frame);
   state.boss = boss;
   state.bossContact = contact;
   if (emerging)
@@ -162,14 +181,14 @@ export function poseMonster(body: SceneNode, moment: MonsterMoment, seconds = mo
     const clip = boss.swing ? state.attack : state.cast ?? state.attack;
     showPose(state, clip, bossDrawing(clip, boss, impact ? boss.contact : moment.clock), 1);
   } else if (moment.windup !== null && moment.windup !== undefined) {
-    // A telegraphed blow: the weapon rises as the warning runs out and hangs there until it falls.
+    // Hold the raised pose until the telegraphed blow falls.
     const clip = state.attack,
       peak = (clip.markers.contact ?? clip.frames) - 5;
     showPose(state, clip, Math.min(1, moment.windup * 1.25) * peak, 1);
   } else if (moment.blow >= 0) {
     // The blow's cycle starts on contact: follow through, recover, then gather for the next.
     const clip = state.attack;
-    const elapsed = moment.blow * clip.frames;
+    const elapsed = stompLanded ? 0 : moment.blow * clip.frames;
     showPose(state, clip, (clip.markers.contact ?? 0) + elapsed, elapsed < hold ? 1 : hold);
   } else if (moment.walking) {
     showPose(state, state.gait, state.stride, hold);

@@ -46,7 +46,7 @@ export class RigSkin {
   readonly node = new SceneNode();
   private readonly bound: [paint: PaintNode, bone: number][] = [];
   private readonly outlines: [shape: ShapeNode, path: SkinnedPath][] = [];
-  constructor(readonly skeleton: Skeleton) {}
+  constructor(readonly skeleton: Skeleton, private readonly sharedOutlineArt?: string) {}
   /** Adds art drawn in the rest pose and lets `bone` carry it. One paint is bound as it is; several share a group. */
   piece(bone: string, ...paints: PaintNode[]): PaintNode {
     let carried = paints[0];
@@ -67,11 +67,11 @@ export class RigSkin {
     return shape;
   }
   /**
-   * What this art is apart from its pose: two skins with the same signature draw alike in every pose. Null when an
-   * outline bends with the bones (its points are not told by the pieces alone).
+   * Two skins with the same signature draw alike in every pose. A skinned outfit can share cards when it supplies a
+   * key that identifies the outlines and all their layers.
    */
   signature(): string | null {
-    if (this.outlines.length) return null;
+    if (this.outlines.length) return this.sharedOutlineArt ?? null;
     return this.bound.map(([paint, bone]) => `${bone}:${artOf(paint, false)}`).join(';');
   }
   /** Poses every piece from one matrix per bone, and redraws each outline through its moved points. */

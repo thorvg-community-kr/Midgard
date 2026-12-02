@@ -3,8 +3,8 @@
 // Scenes: lineup (each new body at close and usual zoom on grass and on snow), strips (walking and striking),
 // bosses (each beside Odin and a tree child), studio (flat-lit comparisons and poses), side (the three families side by side, and as a horde's pictures at the
 // widest zoom), weather (each step's sky), surtr (his slam and his line of fire), won (the win and its sheet).
-// Explicitly select surtr-motion to capture the sword rig at 24 frames per second.
-import { mkdir } from 'node:fs/promises';
+// Select surtr-motion, rime-surtr-motion, or giant-motion for 24 fps animation captures.
+import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -78,7 +78,14 @@ try {
       };
       // Screen point of a world point under the camera as it stands.
       window.screenOf = (p) => { const q = mod.geo.project(p.x, p.y), c = g.camera; return { x: (q.x - c.x) * c.zoom + goldfantasy.host.width / 2, y: (q.y - c.y) * c.zoom + goldfantasy.host.height / 2 }; };
-      window.armsId = (family, body, arms, rank = 0) => { let id = (window.idBase = (window.idBase ?? 50000) + 997); while (true) { const l = mod.steps.lookOf(family, id, rank); if (l.body === body && (arms < 0 || l.arms === arms)) return id; ++id; } };
+      window.armsId = (family, body, arms, rank = 0) => {
+        const first = (window.idBase = (window.idBase ?? 50000) + 997);
+        for (let id = first; id < first + 10000; id++) {
+          const look = mod.steps.lookOf(family, id, rank);
+          if (look.body === body && (arms < 0 || look.arms === arms)) return id;
+        }
+        throw new Error(`No raider for family ${family}, body ${body}, arms ${arms} and rank ${rank}`);
+      };
       window.home = { ...mod.odin.position };
       window.view = (x, y, zoom, n = 14) => {
         const p = mod.geo.project(x, y);
@@ -94,7 +101,8 @@ try {
   };
   const shot = (page, name, clip) => page.screenshot({ path: resolve(out, name + '.png'), clip }).then(() => console.log(name));
 
-  if (want('studio')) {
+  const giantMotion = only.includes('giant-motion');
+  if (want('studio') || giantMotion) {
     const { page, context, errors } = await open({ width: 1400, height: 1000 });
     await page.evaluate(async () => {
       const { SceneNode, ShapeNode } = await import('/packages/native-renderer/src/paint.ts');
@@ -113,7 +121,7 @@ try {
         panel.append(canvas);
         document.body.append(panel);
         const canvasView = new tvg.Canvas(canvas, { width, height: tall, enableDevicePixelRatio: false });
-        const adapter = new WebCanvasAdapter(tvg), root = new SceneNode();
+        const adapter = new WebCanvasAdapter(tvg), root = new SceneNode(), figures = [];
         specimens.forEach(([label, family, rank, body, arms, phase, slot], index) => {
           window.day(chapterDay(family));
           const kindRank = mod.ranks.MonsterRank[rank];
@@ -127,7 +135,7 @@ try {
           if (slot !== undefined) beast.level = bossLevel + slot;
           const look = mod.steps.foeLook(t, beast), kind = monsterKind(lair, kindRank, look);
           const [sx, sy] = monsterScale(t, beast);
-          const { skin, attack } = kind.dress(id, kindRank);
+          const { skin, attack, animate } = kind.dress(id, kindRank);
           const clip = phase === 'walk' ? kind.walk : phase === 'idle' || phase === undefined ? kind.idle : attack;
           const contact = attack.markers.contact ?? attack.frames * .6;
           const frame = phase === 'walk' ? kind.walk.frames * .38 : phase === 'raise' ? attack.markers.raised ?? contact * .70
@@ -139,55 +147,96 @@ try {
           root.add(new ShapeNode().appendCircle(x, y + 1, rx * sx * zoom, ry * sy * zoom).fill(24, 30, 26, 52));
           skin.node.transform([sx * zoom, 0, x, 0, sy * zoom, y, 0, 0, 1]);
           root.add(skin.node);
+          figures.push({ kind, skin, attack, animate });
           const caption = document.createElement('div');
           caption.style.cssText = `position:absolute;left:${index % columns * step}px;top:${y + 9}px;width:${step}px;text-align:center;color:#26312c;font:13px system-ui`;
           caption.textContent = label;
           panel.append(caption);
         });
-        canvasView.add(adapter.sync(root)).update().render();
-        canvas.getContext('webgl2').finish();
+        const render = () => {
+          canvasView.update().render();
+          canvas.getContext('webgl2').finish();
+        };
+        canvasView.add(adapter.sync(root));
+        render();
+        window.drawMonsterStudio = (action, frame, count) => {
+          for (const { kind, skin, attack, animate } of figures) {
+            const clip = action === 'attack' ? attack : action === 'walk' ? kind.walk : kind.idle;
+            const impact = Math.round(count * 0.64), contact = clip.markers.contact ?? clip.frames * 0.65;
+            const drawing = action !== 'attack' ? frame / count * clip.frames
+              : frame <= impact ? frame / impact * contact
+                : contact + (frame - impact) / (count - impact) * (clip.frames - contact);
+            skin.pose(kind.bank.pose(clip, drawing));
+            animate?.(frame);
+          }
+          adapter.sync(root);
+          render();
+        };
       };
     });
-    const stages = [
-      { name: 'frost', family: 1, ground: '#c5d1d2', weapons: [['Sword', 1], ['Axe', 2], ['Spear and shield', 3]] },
-      { name: 'fire', family: 2, ground: '#a7ad90', weapons: [['Club', 5], ['Sword', 1], ['Spear', 3]] },
+    const raiders = [
+      ['Frost unarmed', 1, 'Brute', 3, 0], ['Frost club', 1, 'Brute', 3, 5], ['Frost bow', 1, 'Spitter', 3, 4],
+      ['Fire unarmed', 2, 'Brute', 3, 0], ['Fire club', 2, 'Grunt', 2, 5], ['Fire bow', 2, 'Spitter', 2, 4],
     ];
     const stage = async (name, specimens, columns, step, height, zoom, background, action = false) => {
       await page.evaluate(data => monsterStudio(data), { specimens, columns, step, height, zoom, background, action });
       await page.locator('#monster-studio').screenshot({ path: resolve(out, `studio-${name}.png`) });
       console.log('studio', name);
     };
-    for (const { name, family, ground, weapons } of stages) {
-      await stage(name, [
-        ['Wolf', family, 'Grunt', 1, -1],
-        ...weapons.map(([label, arms]) => [label, family, 'Grunt', 2, arms]),
-        ['Bow', family, 'Spitter', 2, 4],
-        ['Giant', family, 'Brute', 3, -1],
-      ], 6, 220, 232, 4.5, ground);
-    }
     const bossNames = ['Fragment of Ymir', 'Rime Giant', 'Frost Giant Lord', 'Skeleton King', 'Fire Giant Captain', 'Surtr'];
     const bossAt = (slot, label = bossNames[slot], phase = 'idle') =>
       [label, Math.floor(slot / 2), 'Guardian', 0, -1, phase, slot];
-    await stage('bosses', bossNames.map((_, slot) => bossAt(slot)), 3, 440, 420, 1.55, '#a7ad90');
-    const poses = [['Stand', 'idle'], ['Walk', 'walk'], ['Raise', 'raise'], ['Contact', 'contact'], ['Recover', 'recover']];
-    for (const [name, arms, rank] of [
-      ['fire-club', 5, 'Grunt'], ['fire-sword', 1, 'Grunt'], ['fire-spear', 3, 'Grunt'], ['fire-bow', 4, 'Spitter'],
-    ]) {
-      await stage(name, poses.map(([label, phase]) => [label, 2, rank, 2, arms, phase]), 5, 264, 208, 4, '#a7ad90', true);
+    if (want('studio')) {
+      await stage('frost', [
+        ['Wolf', 1, 'Grunt', 1, -1],
+        ['Sword', 1, 'Grunt', 2, 1], ['Axe', 1, 'Grunt', 2, 2], ['Spear and shield', 1, 'Grunt', 2, 3],
+        ['Skeleton bow', 1, 'Spitter', 2, 4], ...raiders.slice(0, 3),
+      ], 4, 260, 232, 4.5, '#c5d1d2');
+      await stage('fire', [['Wolf', 2, 'Grunt', 1, -1], ...raiders.slice(3)], 4, 260, 232, 4.5, '#a7ad90');
+      await stage('bosses', bossNames.map((_, slot) => bossAt(slot)), 3, 440, 420, 1.55, '#a7ad90');
+      const poses = [['Stand', 'idle'], ['Walk', 'walk'], ['Raise', 'raise'], ['Contact', 'contact'], ['Recover', 'recover']];
+      for (const [name, family, rank, body, arms] of raiders) {
+        const background = family === 1 ? '#c5d1d2' : '#a7ad90';
+        await stage(name.toLowerCase().replace(' ', '-'), poses.map(([label, phase]) => [label, family, rank, body, arms, phase]),
+          5, 264, 232, 3.6, background, true);
+      }
+      await stage('frost-lord', poses.map(([label, phase]) => bossAt(2, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
+      await stage('skeleton-king', poses.map(([label, phase]) => bossAt(3, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
+      await stage('fire-captain', poses.map(([label, phase]) => bossAt(4, label, phase)), 5, 264, 310, 1.38, '#a7ad90', true);
+      await stage('surtr', poses.map(([label, phase]) => bossAt(5, label, phase)), 5, 264, 270, .82, '#a7ad90', true);
     }
-    await stage('frost-lord', poses.map(([label, phase]) => bossAt(2, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
-    await stage('skeleton-king', poses.map(([label, phase]) => bossAt(3, label, phase)), 5, 264, 243, 1.38, '#c5d1d2', true);
-    await stage('fire-captain', poses.map(([label, phase]) => bossAt(4, label, phase)), 5, 264, 270, 1.38, '#a7ad90', true);
-    await stage('surtr', poses.map(([label, phase]) => bossAt(5, label, phase)), 5, 264, 270, .82, '#a7ad90', true);
+    if (giantMotion) {
+      const clips = [['idle', 24], ['walk', 24], ['attack', 42]];
+      const galleries = [
+        ['raiders', raiders, 3.7, 280],
+        ['bosses', bossNames.map((_, slot) => bossAt(slot)), 1.48, 408],
+      ];
+      for (const [name, specimens, zoom, height] of galleries) {
+        await page.evaluate(data => monsterStudio(data), {
+          specimens, columns: 3, step: 380, height, zoom, background: '#bec2a8', action: true,
+        });
+        const panel = page.locator('#monster-studio');
+        for (const [action, count] of clips) {
+          const folder = resolve(out, name, action);
+          await mkdir(folder, { recursive: true });
+          for (let frame = 0; frame < count; ++frame) {
+            await page.evaluate(([action, frame, count]) => drawMonsterStudio(action, frame, count), [action, frame, count]);
+            await panel.screenshot({ path: resolve(folder, `${String(frame).padStart(3, '0')}.png`) });
+          }
+          console.log(`${name} ${action} · ${count} frames at 24 fps`);
+        }
+      }
+    }
     if (errors.length) throw new Error(errors.join('\n'));
     await context.close();
   }
 
-  if (only.includes('surtr-motion')) {
+  const rimeBody = only.includes('rime-surtr-motion');
+  if (rimeBody || only.includes('surtr-motion')) {
     const { page, context, errors } = await open({ width: 800, height: 520 });
     const fps = 24, count = 88, folder = resolve(out, 'frames');
     await mkdir(folder, { recursive: true });
-    await page.evaluate(async (fps) => {
+    await page.evaluate(async ({ fps, rimeBody }) => {
       const { SceneNode, ShapeNode } = await import('/packages/native-renderer/src/paint.ts');
       const { WebCanvasAdapter } = await import('/packages/native-renderer/src/webcanvas-adapter.ts');
       const { monsterKind } = await import('/packages/native-renderer/src/monster-figures.ts');
@@ -195,8 +244,10 @@ try {
       const { patternRules } = await import('/packages/engine/src/boss-patterns.ts');
       const { DungeonKind } = await import('/packages/engine/src/world-types.ts');
       const { Family, FoeArms, FoeBody } = mod.steps, { Guardian } = mod.ranks.MonsterRank;
-      const kind = monsterKind(DungeonKind.Cave, Guardian, { family: Family.Fire, body: FoeBody.Surtr, arms: FoeArms.None });
-      const { skin, attack } = kind.dress(0, Guardian), { tvg } = goldfantasy.host;
+      const kind = rimeBody ? (await import('/studies/foe-families/rime-surtr.ts')).rimeSurtrKind()
+        : monsterKind(DungeonKind.Cave, Guardian, { family: Family.Fire, body: FoeBody.Surtr, arms: FoeArms.None });
+      const { skin, attack, animate } = kind.dress(0, Guardian), { tvg } = goldfantasy.host;
+      const { skeleton } = skin, wrist = skeleton.bone(rimeBody ? 'hand.l' : 'weapon-grip');
       const canvas = document.createElement('canvas'), label = document.createElement('output'), panel = document.createElement('div');
       panel.id = 'surtr-motion';
       panel.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#bec2a8';
@@ -204,7 +255,7 @@ try {
       panel.append(canvas, label);
       document.body.append(panel);
       const canvasView = new tvg.Canvas(canvas, { width: 800, height: 520, enableDevicePixelRatio: false });
-      const adapter = new WebCanvasAdapter(tvg), root = new SceneNode(), x = 375, y = 446, zoom = 3.8;
+      const adapter = new WebCanvasAdapter(tvg), root = new SceneNode(), x = 375, y = 446, zoom = rimeBody ? 4.75 : 3.8;
       root.add(new ShapeNode().appendCircle(x, y + 3, 67, 12).fill(24, 30, 26, 52));
       skin.node.transform([zoom, 0, x, 0, zoom, y, 0, 0, 1]);
       root.add(skin.node);
@@ -223,20 +274,26 @@ try {
           frame = bossDrawing(attack, swing, sample);
           phase = time < contact ? 'Raise' : time < contact + 0.12 ? 'Contact' : 'Recover';
         }
-        skin.pose(kind.bank.pose(clip, frame));
+        const pose = kind.bank.pose(clip, frame);
+        skin.pose(pose);
+        animate?.(Math.round(time * fps));
         adapter.sync(root);
         canvasView.update().render();
         canvas.getContext('webgl2').finish();
         label.textContent = phase;
+        const [a, b, tx, c, d, ty] = pose[wrist], wx = skeleton.restX[wrist], wy = skeleton.restY[wrist];
+        return [Math.round(x + zoom * (a * wx + b * wy + tx)), Math.round(y + zoom * (c * wx + d * wy + ty))];
       };
-    }, fps);
+    }, { fps, rimeBody });
+    const gripCenters = [];
     for (let i = 0; i < count; ++i) {
-      await page.evaluate((time) => drawSurtr(time), i / fps);
+      gripCenters.push(await page.evaluate((time) => drawSurtr(time), i / fps));
       await page.locator('#surtr-motion').screenshot({ path: resolve(folder, `${String(i).padStart(3, '0')}.png`) });
     }
+    await writeFile(resolve(out, 'grip-centers.json'), JSON.stringify(gripCenters));
     if (errors.length) throw new Error(errors.join('\n'));
     await context.close();
-    console.log(`surtr-motion · ${count} frames at ${fps} fps`);
+    console.log(`${rimeBody ? 'rime-surtr-motion' : 'surtr-motion'} · ${count} frames at ${fps} fps`);
   }
 
   if (want('lineup')) {
@@ -247,22 +304,18 @@ try {
           const t = goldfantasy.app.gameSession.game.town, base = home;
           t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
           window.day(chapterDay(fam));
-          // Odin and a tree child for scale, then the wolf, the soldier with each weapon, the archer and the giant.
+          // Odin and a tree child for scale, then the wolf and the upright raiders.
           mod.odin.position = at(base, -4.2, 0); mod.odin.path = [];
           child(mod.odin.position, 0.75, 0);
           const row = { x: mod.odin.position.x, y: mod.odin.position.y };
-          // Ids chosen for each weapon (the weapon is drawn from the id).
-          const ids = [], want = fam === mod.steps.Family.Frost ? [1, 2, 3] : [5, 1, 3];
-          const from = (window.idBase = (window.idBase ?? 50000) + 20000);
-          for (let id = from; ids.length < 3 && id < from + 10000; ++id) {
-            const look = mod.steps.lookOf(fam, id, mod.ranks.MonsterRank.Grunt);
-            if (look.body === 2 && look.arms === want[ids.length]) ids.push(id);
-          }
-          let wolfId = from; while (mod.steps.lookOf(fam, wolfId, mod.ranks.MonsterRank.Grunt).body !== mod.steps.FoeBody.Wolf) ++wolfId;
-          foe('Grunt', row, 1.55, 0, wolfId);
-          ids.forEach((id, i) => foe('Grunt', row, 2.3 + i * 0.6, 0, id));
-          foe('Spitter', row, 4.1, 0);
-          foe('Brute', row, 5.0, 0);
+          // Spawning these looks uses the same deterministic choice as battle.
+          const upright = fam === mod.steps.Family.Frost
+            ? [['Grunt', 2, 1], ['Grunt', 2, 2], ['Grunt', 2, 3], ['Spitter', 2, 4], ['Brute', 3, 0], ['Brute', 3, 5], ['Spitter', 3, 4]]
+            : [['Grunt', 2, 5], ['Spitter', 2, 4], ['Brute', 3, 0]];
+          [['Grunt', 1, 0], ...upright].forEach(([rank, body, arms], i) => {
+            const id = armsId(fam, body, arms, mod.ranks.MonsterRank[rank]);
+            foe(rank, row, 1.55 + i * 0.6, 0, id);
+          });
           t.editHour(12);
           snow(ground === 'snow');
           hold();
@@ -280,7 +333,10 @@ try {
     const { page, context, errors } = await open();
     await mkdir(resolve(out, 'strips'), { recursive: true });
     for (const [family, fam] of [['frost', 1], ['fire', 2]]) {
-      const cast = [['wolf', 'Grunt', 1, -1], ['soldier', 'Grunt', 2, fam === 1 ? 1 : 5], ['axe', 'Grunt', 2, fam === 1 ? 2 : 1], ['spear', 'Grunt', 2, 3], ['archer', 'Spitter', 2, 4], ['giant', 'Brute', 3, -1]];
+      const cast = [['wolf', 'Grunt', 1, 0], ...(fam === 1
+        ? [['soldier', 'Grunt', 2, 1], ['axe', 'Grunt', 2, 2], ['spear', 'Grunt', 2, 3], ['archer', 'Spitter', 2, 4],
+          ['giant-club', 'Brute', 3, 5], ['giant-bow', 'Spitter', 3, 4]]
+        : [['giant-club', 'Grunt', 2, 5], ['giant-bow', 'Spitter', 2, 4]]), ['giant', 'Brute', 3, 0]];
       for (const [name, rank, body, arms] of cast)
         for (const act of ['walk', 'strike']) {
           await page.evaluate(({ rank, body, arms, act, fam }) => {

@@ -5,17 +5,19 @@ import type { Matrix } from './paint';
 import type { RigClip } from './rig-clip';
 import { RigSkin, fills } from './rig-skin';
 import { Skeleton } from './rig-skeleton';
-import { longGrip, ModularSproutMotion, sproutBones } from './sprout-modular-motion';
+import { giantStepTravel, giantStomp, ModularSproutMotion, sproutBones } from './sprout-modular-motion';
 import { sproutModuleMatrix } from './sprout-modular-art';
 import type { BowPins } from './sprout-kind-wear';
 import { cuePhase, newPose, sampleClip, sampleTravel } from './sprout-skeleton';
 import type { MonsterKind } from './monster-look';
 import { paints, sheets, type Parts } from './foe-families';
 import { palette } from '../../content/src/midgard-palette';
+import { giantFist, giantLegBones, giantLegMatrices, giantLegPaths, giantLimbTone, giantSleeve, giantTorso } from './foe-giant';
+import { dressGiantWrap } from './foe-giant-wrap';
 
 /** The tree child's bones and three that the bow's string and arrow ride (worked out by `sproutModuleMatrix`). */
 const extra = ['bow-upper', 'bow-lower', 'arrow'] as const;
-const bones = new Skeleton([
+const specs = [
   ...sproutBones.names.map((name, i) => ({
     name,
     parent: sproutBones.parents[i] >= 0 ? sproutBones.names[sproutBones.parents[i]] : undefined,
@@ -23,20 +25,23 @@ const bones = new Skeleton([
     y: sproutBones.restY[i],
   })),
   ...extra.map((name) => ({ name, x: 0, y: 0 })),
-]);
+];
+const bones = new Skeleton(specs), giantBones = new Skeleton([...specs, ...giantLegBones]);
+const [nearGiantLeg, farGiantLeg] = giantLegPaths(giantBones);
 /** A clip of the tree child's as the monsters' figures ask for one: frames, and the blow's contact. */
-const clip = (name: string, frames: number, loop: boolean): RigClip => ({
+const clip = (name: string, frames: number, loop: boolean, contact = cuePhase(name)): RigClip => ({
   name,
   frames,
   loop,
-  markers: { contact: Math.max(0, cuePhase(name)) * frames },
+  markers: { contact: Math.max(0, contact) * frames },
   planted: false,
   tracks: new Map(),
 });
 const idle = clip('idle', 60, true),
   walk = clip('walk', 46, true),
   run = clip('run', 32, true),
-  fall = clip('struck', 16, false);
+  fall = clip('struck', 16, false),
+  stomp = clip(giantStomp.name, 30, true, giantStomp.contact);
 /** The held item's name in the tree child's clips, and the clip of its blow. */
 const handled: Record<FoeArms, readonly [item: string | null, blow: string]> = {
   [FoeArms.None]: [null, 'maul'],
@@ -57,15 +62,18 @@ const blowOf = (name: string): RigClip => {
 
 /** Solved poses shared by every figure of one kind and item, as the monsters' `PoseBank` shares its own. */
 class SproutBank {
-  private readonly motion = new ModularSproutMotion('right');
+  private readonly motion: ModularSproutMotion;
   private readonly solved = new Map<string, readonly Matrix[]>();
   private readonly exposure = newPose();
   constructor(
     private readonly item: string | null,
     private readonly shield: boolean,
     private readonly scale: number,
+    private readonly giant: boolean,
     private readonly bowPins?: BowPins,
-  ) {}
+  ) {
+    this.motion = new ModularSproutMotion('right', 'male', giant);
+  }
   pose(rig: RigClip, frame: number, step = 1): readonly Matrix[] {
     const { frames } = rig,
       at = rig.loop ? ((frame % frames) + frames) % frames : Math.max(0, Math.min(frames, frame)),
@@ -86,6 +94,7 @@ class SproutBank {
       // The arrow is seen only while it is drawn.
       out.push(motion.bowDrawn ? scaled(sproutModuleMatrix('arrow', motion), scale) : hidden);
     } else out.push(hidden, hidden, hidden);
+    if (this.giant) for (const matrix of giantLegMatrices(motion.frame)) out.push(scaled(matrix, scale));
     matrices = out;
     this.solved.set(key, matrices);
     return matrices;
@@ -98,7 +107,10 @@ const scaled = (m: Matrix, k: number): Matrix => [m[0] * k, m[1] * k, m[2] * k, 
 const farArm = [55, 1] as const,
   farLeg = [31, 0] as const;
 /** Each held item's length from grip to tip in the tree child's paper units, against a figure the tree child's size. */
-const lengths: Record<string, number> = { sword: 66, axe: 46, spear: 96, club: 56, fireSpear: 96 };
+const lengths: Record<string, number> = { sword: 66, axe: 46, spear: 96, club: 56 };
+const frostGearInk: Readonly<Record<string, string>> = {
+  'fire.lit': 'rimeCrest.shade', 'ash.lit': 'wood.shade', 'ash.shade': 'wood.shade', 'sea.lit': 'rime.lit',
+};
 /** A string and an arrow along a one-unit axis between two sockets (the tree child's own shapes). */
 const string = [[-0.9, 0], [0.9, 0], [0.9, 1], [-0.9, 1]] as const,
   arrow = [[-1.2, 0], [1.2, 0], [1.2, 0.8], [3.4, 0.8], [0, 1], [-3.4, 0.8], [-1.2, 0.8]] as const;
@@ -113,57 +125,64 @@ function frostParts(parts: Parts): Parts {
 }
 
 export function modularKind(look: FoeLook): MonsterKind {
-  const brute = look.body === FoeBody.Giant,
-    frost = look.family === Family.Frost,
-    giant = brute || !frost,
+  const { arms } = look, frost = look.family === Family.Frost,
+    giant = look.body === FoeBody.Giant || !frost,
     sheet = giant ? sheets.modular.fire.giant : sheets.modular.frost.soldier,
     parts = giant && frost ? frostParts(sheet.parts) : sheet.parts,
     top = giant ? heights.giant : heights.soldier,
     scale = top / sheet.top,
-    arms = brute ? FoeArms.None : look.arms,
     [item, blow] = handled[arms],
-    shield = frost && arms === FoeArms.Spear,
-    held = item === 'bow' && !frost ? 'fireBow' : item === 'spear' && !frost ? 'fireSpear' : item,
+    shield = !giant && arms === FoeArms.Spear,
+    held = item === 'bow' && giant ? 'fireBow' : item,
     armedGiant = giant && !!held,
-    support = armedGiant && (item === 'bow' || longGrip(item)),
-    bank = new SproutBank(item, shield, scale, held === 'fireBow' ? sheets.modular.fireBowPins : undefined);
+    support = giant && item === 'bow',
+    bank = new SproutBank(item, shield, scale, giant, held === 'fireBow' ? sheets.modular.fireBowPins : undefined);
+  const originalGear = held ? sheets.modular.arms[held] : [];
+  const gear = giant && frost ? originalGear.map(fill => ({ ...fill, ink: frostGearInk[fill.ink] ?? fill.ink })) : originalGear;
   return {
     bank,
     top,
     shadow: giant ? [13, 5] : [4.6, 1.9],
     idle,
     walk,
-    run: brute ? undefined : run,
+    run,
     fall,
     pace: giant ? 11 : 21,
+    stepTravel: giant ? { walk: giantStepTravel.walk * scale, run: giantStepTravel.run * scale } : undefined,
     dress(_id, rank) {
-      const skin = new RigSkin(bones),
-        swarm = rank === MonsterRank.Swarmer,
-        nearArm = () => skin.piece('near-sleeve', ...paints(parts.arm, { merged: true }));
-      skin.piece('far-leg', ...paints(parts.leg, { far: true, dx: farLeg[0], dy: farLeg[1] }));
-      if (!swarm || support) skin.piece('far-sleeve', ...paints(parts.arm, { far: true, dx: farArm[0], dy: farArm[1] }));
-      skin.piece('near-leg', ...paints(parts.leg, { merged: true }));
-      skin.piece('torso', ...paints(parts.torso, { merged: true }));
+      const swarm = rank === MonsterRank.Swarmer,
+        skin = giant ? new RigSkin(giantBones, `giant:${look.family}:${look.body}:${arms}:${swarm}`) : new RigSkin(bones);
+      const nearArm = () => skin.piece('near-sleeve', ...(giant ? [giantSleeve(frost, 'near')] : paints(parts.arm, { merged: true })));
+      if (giant) skin.outline(giantLimbTone(frost, 'far'), farGiantLeg);
+      else skin.piece('far-leg', ...paints(parts.leg, { far: true, dx: farLeg[0], dy: farLeg[1] }));
+      if (!swarm || support) {
+        skin.piece('far-sleeve', ...(giant ? [giantSleeve(frost, 'far')] : paints(parts.arm, { far: true, dx: farArm[0], dy: farArm[1] })));
+        if (giant && !support) skin.piece('far-hand', giantFist(frost, 'far'));
+      }
+      if (giant) skin.outline(giantLimbTone(frost, 'near'), nearGiantLeg);
+      else skin.piece('near-leg', ...paints(parts.leg, { merged: true }));
+      skin.piece('torso', ...(giant ? giantTorso(frost) : paints(parts.torso, { merged: true })));
+      if (giant) dressGiantWrap(skin, frost ? 'frost' : 'fire');
       if (shield && !swarm) skin.piece('far-hand', ...paints(sheets.modular.arms.shield, { merged: true, scale: 22, dx: 26, dy: -63 }));
-      skin.piece('head', ...paints(parts.head, { merged: true }));
+      skin.piece('head', ...paints(parts.head, { merged: true, soften: giant }));
 
-      // The weapon passes in front of an armed giant's forearms. Only the original fist cuts
-      // return above it, moving with the same sleeve matrices so the hands close over their grips.
+      // The haft sits between the forearms and the fists, whose separate wrist joints keep the grip closed.
       if (armedGiant) nearArm();
       if (held === 'bow' || held === 'fireBow') {
         const tone = palette.wood.shade;
-        const stave = () => skin.piece('tool', ...paints(sheets.modular.arms[held], { merged: true }));
+        const stave = () => skin.piece('tool', ...paints(gear, { merged: true }));
         if (!armedGiant) stave();
         skin.piece('bow-upper', fills(tone, string));
         skin.piece('bow-lower', fills(tone, string));
         skin.piece('arrow', fills(palette.wood.lit, arrow));
         if (armedGiant) stave();
-      } else if (held) skin.piece('tool', ...paints(sheets.modular.arms[held], { merged: true, scale: lengths[held] }));
-      if (armedGiant) {
-        if (support) skin.piece('far-sleeve', ...paints(parts.grip, { far: true, dx: farArm[0], dy: farArm[1] }));
-        skin.piece('near-sleeve', ...paints(parts.grip, { merged: true }));
-      } else nearArm();
-      return { skin, attack: blowOf(blow) };
+      } else if (held) skin.piece('tool', ...paints(gear, { merged: true, scale: lengths[held] }));
+      if (!armedGiant) nearArm();
+      if (giant) {
+        if (support) skin.piece('far-hand', giantFist(frost, 'far'));
+        skin.piece('near-hand', giantFist(frost, 'near'));
+      }
+      return { skin, attack: giant && !item ? stomp : blowOf(blow) };
     },
   };
 }

@@ -144,6 +144,8 @@ export function limb(color: Rgb, width: number, ...joints: readonly (readonly [n
   if (joints.length === 1) shape.lineTo(joints[0][0] + 0.01, joints[0][1]);
   return shape;
 }
+export const boughClubAngle = Math.atan2(-0.8, 0.6);
+
 /** A plain heavy club: a bough gripped at (`x`, `y`), thickest at its far end under a cap of rime. */
 export function boughClub(x: number, y: number, length: number, girth: number): [ShapeNode, ShapeNode] {
   const at = (shaft: number, across: number, corner = 0): Knot => [x + shaft * 0.6 + across * 0.8, y + shaft * -0.8 + across * 0.6, corner];

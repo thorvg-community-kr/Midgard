@@ -30,6 +30,7 @@ export function thoughtName(sites: readonly Dungeon[], beast: Monster, town?: To
     const boss = isBoss(beast) ? stepBossWords(bossNumber(beast)) : undefined;
     if (boss) return boss[0];
     const look = foeLook(town, beast), names = namesOf()[look.family];
+    if (look.family === Family.Frost && look.body === FoeBody.Giant && look.arms === FoeArms.Bow) return 'Frost giant archer';
     if (names) return look.arms === FoeArms.Bow ? names.archer : (names[look.body] ?? names.archer);
   }
   // A boss of the wide giant's figure (`boss-raids.ts`) is the Rime giant.

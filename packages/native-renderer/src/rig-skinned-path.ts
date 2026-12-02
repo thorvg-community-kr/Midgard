@@ -1,15 +1,16 @@
-// An outline that bends with a skeleton: every point rides one bone, and a single smooth curve is
+// An outline that bends with a skeleton: each point follows the rig, and a single smooth curve is
 // drawn through them all, so a body reads as one shape instead of parts laid side by side.
 import type { Command, Matrix } from './paint';
 import type { Skeleton } from './rig-skeleton';
 
-/** A point of the outline in the rest pose, the bone that carries it, and whether the curve turns sharply there. */
-export type OutlinePoint = readonly [x: number, y: number, bone: string, corner?: boolean];
+/** A rest point, its main bone, an optional corner and an optional share carried by a second bone. */
+export type OutlinePoint = readonly [x: number, y: number, bone: string, corner?: boolean, blend?: readonly [bone: string, weight: number]];
 interface Loop {
   x: Float32Array;
   y: Float32Array;
   bone: Int16Array;
   corner: Uint8Array;
+  blend?: { bone: Int16Array; weight: Float32Array };
 }
 export class SkinnedPath {
   private readonly loops: Loop[];
@@ -21,6 +22,10 @@ export class SkinnedPath {
       y: Float32Array.from(points, (p) => p[1]),
       bone: Int16Array.from(points, (p) => skeleton.bone(p[2])),
       corner: Uint8Array.from(points, (p) => (p[3] ? 1 : 0)),
+      blend: points.some(p => p[4]) ? {
+        bone: Int16Array.from(points, p => p[4] ? skeleton.bone(p[4][0]) : 0),
+        weight: Float32Array.from(points, p => p[4]?.[1] ?? 0),
+      } : undefined,
     }));
   }
   /** The outline for one pose. Worked out once per pose and shared by every figure standing in it. */
@@ -36,6 +41,12 @@ export class SkinnedPath {
         const m = matrices[loop.bone[i]];
         px[i] = m[0] * loop.x[i] + m[1] * loop.y[i] + m[2];
         py[i] = m[3] * loop.x[i] + m[4] * loop.y[i] + m[5];
+        const weight = loop.blend?.weight[i];
+        if (weight) {
+          const other = matrices[loop.blend!.bone[i]];
+          px[i] += (other[0] * loop.x[i] + other[1] * loop.y[i] + other[2] - px[i]) * weight;
+          py[i] += (other[3] * loop.x[i] + other[4] * loop.y[i] + other[5] - py[i]) * weight;
+        }
       }
       commands.push(['M', px[0], py[0]]);
       for (let i = 0; i < count; i++) {

@@ -71,7 +71,7 @@ export const stepRules = {
   firstBossDay: 2,
   secondBossDay: 3,
   /** Of the plain fighters and of the swarm, the share that are wolves; the rest stand upright. A stalker is a wolf, a
-   * brute a giant, a spitter an archer. */
+   * brute a giant, a spitter an archer. Some frost archers are giants. */
   wolves: { plain: 0.35, swarm: 0.6 },
   /** A wolf runs this much faster than its family's upright ones. */
   wolfPace: 1.2,
@@ -124,13 +124,15 @@ export function lookOf(family: Family, id: number, rank: MonsterRank, boss = -1)
     return { family, body, arms: FoeArms.None };
   }
   const roll = hash01(id, rank, 0x57e95);
-  if (rank === MonsterRank.Brute) return { family, body: FoeBody.Giant, arms: FoeArms.None };
-  if (rank === MonsterRank.Spitter) return { family, body: FoeBody.Soldier, arms: FoeArms.Bow };
+  if (rank === MonsterRank.Brute) return { family, body: FoeBody.Giant, arms: roll < 0.5 ? FoeArms.Club : FoeArms.None };
+  if (rank === MonsterRank.Spitter) {
+    return { family, body: family === Family.Frost && roll < 1 / 3 ? FoeBody.Giant : FoeBody.Soldier, arms: FoeArms.Bow };
+  }
   const wolves = rank === MonsterRank.Stalker ? 1 : rank === MonsterRank.Swarmer ? stepRules.wolves.swarm : stepRules.wolves.plain;
   if (roll < wolves) return { family, body: FoeBody.Wolf, arms: FoeArms.None };
-  // The upright ones carry a blade, an axe or a spear in the frost, a club, a blade or a spear in the fire.
-  const pick = Math.floor(hash01(id, 0x5a1d, 0) * 3),
-    arms = family === Family.Frost ? [FoeArms.Sword, FoeArms.Axe, FoeArms.Spear][pick] : [FoeArms.Club, FoeArms.Sword, FoeArms.Spear][pick];
+  const gear = hash01(id, 0x5a1d, 0),
+    arms = family === Family.Frost ? [FoeArms.Sword, FoeArms.Axe, FoeArms.Spear][Math.floor(gear * 3)]
+      : gear < 0.5 ? FoeArms.Club : FoeArms.None;
   return { family, body: FoeBody.Soldier, arms };
 }
 /** How a raider looks in the campaign: its family's body and arms. */

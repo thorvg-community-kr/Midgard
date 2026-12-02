@@ -16,6 +16,7 @@ import {
   sub,
   distance,
   project,
+  tileHalfHeight,
   tileHalfWidth,
 } from '../../engine/src/geometry';
 import { f32 as f, clamp, lround } from '../../engine/src/numeric';
@@ -337,6 +338,9 @@ export function moveAgents(
         // children it takes shorter steps, so more of them a tile, or its feet glide (the user, 2026-12-02: "as if
         // sliding"). Never fewer than before.
         const stride = Math.hypot(moved.x, moved.y) / Math.min(1, Math.max(0.4, size)),
+          // Match the support sole to the projected ground. A vertical path still needs a visible gait.
+          groundAdvance = Math.max(Math.abs(moved.x - moved.y) * tileHalfWidth,
+            Math.abs(moved.x + moved.y) * tileHalfHeight * .55) / (s.sceneView ? 1 : scale[0]),
           windup = s.sceneView ? null : windupOf(town, beast),
           settle = settling.get(rig.body),
           // Come to rest mid-stride, it finishes the step it is in, its foot set down, before it stands.
@@ -346,6 +350,7 @@ export function moveAgents(
         poseMonster(rig.body, {
           walking: legs,
           moved: settles ? Math.max(settle!.rate, settleRules.least) : stride,
+          groundAdvance: settles ? undefined : groundAdvance,
           blow,
           windup,
           boss: action,
@@ -354,6 +359,7 @@ export function moveAgents(
           clock: town.clock(),
           hold: crowdHold,
           unseen,
+          reducedMotion: s.reducedMotion,
         }, seconds, fps);
         if (walking) settling.set(rig.body, { at: town.clock(), rate: stride, steps: monsterSteps(rig.body) });
         else if (!settles) settling.delete(rig.body);

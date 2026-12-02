@@ -1,6 +1,7 @@
 import { RigFrame, RigPose, Skeleton, solveRig, type BoneSpec } from './rig-skeleton';
 import type { Matrix } from './paint';
 import { rig, cuePhase, type Exposure, type SproutPose } from './sprout-skeleton';
+import { plantedStep } from './planted-step';
 
 const shoulderNear = [-29, -102] as const;
 const shoulderFar = [26, -101] as const;
@@ -8,7 +9,10 @@ const handNear = [-29, -62] as const;
 const handFar = [26, -63] as const;
 const hipNear = [-17, -63] as const;
 const hipFar = [14, -63] as const;
-const toe = -5;
+export const sproutFootY = -5;
+export const giantFootDepth = 6.2;
+export const giantStepTravel = { walk: 76, run: 96 } as const;
+const toe = sproutFootY;
 const waist = -78;
 const carryBearing = 136;
 
@@ -79,6 +83,15 @@ interface Key {
 const stance: Ends = [hipNear[0], toe, hipFar[0], toe];
 const still: Grip = [0, 0, 0];
 const arms: Ends = [...handNear, ...handFar];
+const giantCarryWrists: Ends = [handNear[0] + 3, handNear[1] + 10, handFar[0] - 1, handFar[1] + 10];
+const giantClubCarry = 26;
+function giantTravel(p: Exposure): Ends {
+  const cycle = (p.phase + Number(p.opposite)) / 2, running = p.clip === 'run';
+  const travel = giantStepTravel[running ? 'run' : 'walk'];
+  const [nx, ny] = plantedStep(cycle, running ? .56 : .625, travel, running ? 16 : 11.5);
+  const [fx, fy] = plantedStep(cycle + .5, running ? .53 : 13 / 23, travel, running ? 13 : 9.5);
+  return [-13 + nx, toe - ny, 12 + fx, toe - fy];
+}
 const key = (
   at: keyof typeof rig.keys | number,
   body: Body = [0, 0, 0],
@@ -90,6 +103,37 @@ const key = (
   grip: Grip = still,
 ): Key => ({ at: typeof at === 'number' ? at : rig.keys[at].phase, body, feet, wrists, cloth, bearing, head, grip });
 const rest = key(0);
+
+// The club head meets the plane of both soles. Hold the braced pose through the first drawings after contact.
+const giantClubImpact = key('axe-strike', [13, 10, 13], [-23, toe, 20, toe], [21, -69.67, 43, -92], [3, .93], 44);
+const giantClubStroke: readonly Key[] = [
+  key('axe-windup', [0, 0, 0], stance, giantCarryWrists, [0, 1], giantClubCarry),
+  key(.16, [-4, 0, -8], [-18, toe, 15, toe], [-52, -78, 34, -66], [-2, .99], -22),
+  key('axe-overhead', [-3, -3, -10], [-20, toe, 16, toe], [-45, -134, 34, -74], [-4, 1], -66),
+  key(.45, [-3, -2, -5], [-21, toe, 18, toe], [-46, -106, 32, -75], [-3, .99], -42),
+  key(.54, [0, -1, 3], [-22, toe, 19, toe], [-22, -80, 44, -96], [-1, .98], -7),
+  giantClubImpact,
+  { ...giantClubImpact, at: .69 },
+  key('axe-follow', [3, 2, 5], [-20, toe, 18, toe], [-7, -64, 31, -77], [2, .96], 41),
+  key(.97, [0, 0, 0], stance, giantCarryWrists, [0, 1], giantClubCarry),
+];
+
+export const giantStomp = { name: 'stomp', contact: 2 / 3 } as const;
+const stompFeet = (lift: number, x = 38): Ends => [hipNear[0], toe, x, toe - lift];
+const giantStompImpact = key(giantStomp.contact, [7, 9, 12], stompFeet(0), [-34, -53, 27, -56], [4, .93], 24, 5);
+// Shift onto the rear leg, lift the leading foot over its landing spot, then drive it straight down.
+const giantStompKeys: readonly Key[] = [
+  key(0, [0, 0, 0], stance, giantCarryWrists),
+  key(.18, [-5, 3, -5], stance, [-32, -53, 28, -55], [-1, .98]),
+  key(.35, [-7, -1, -9], stompFeet(23, 29), [-39, -61, 28, -63], [-3, 1], 24, 3),
+  key(.48, [-6, -3, -9], stompFeet(37), [-42, -60, 29, -62], [-3, 1], 24, 3),
+  key(.54, [-4, -2, -7], stompFeet(36), [-41, -59, 28, -60], [-2, 1], 24, 3),
+  giantStompImpact,
+  { ...giantStompImpact, at: .74 },
+  key(.8, [4, 6, 6], stompFeet(0), [-31, -53, 26, -54], [2, .96]),
+  key(.91, [0, 1, 2], stompFeet(13, 25), [-28, -53, 25, -54], [1, .98]),
+  key(.99, [0, 0, 0], stance, giantCarryWrists),
+];
 
 function strike(
   names: readonly [string, string, string, string],
@@ -219,6 +263,7 @@ const clips: Record<string, readonly Key[]> = {
   hammer: strike(['hammer-gather', 'hammer-up', 'hammer-hit', 'hammer-follow'], [-61, -106], [27, -79], 51, .7),
   cut: strike(['sword-gather', 'sword-lift', 'sword-cut', 'sword-finish'], [-60, -109], [37, -94], 13, .75),
   maul: strike(['maul-gather', 'maul-overhead', 'maul-strike', 'maul-follow'], [-65, -110], [24, -77], 35, 1.3),
+  [giantStomp.name]: giantStompKeys,
   thrust: [
     key('spear-chamber', [-4, 0, -8], [-22, toe, 23, toe], [-19, -73, 18, -83], [-3, .99], -13),
     key('spear-thrust', [6, 4, 14], [-27, toe, 25, toe], [38, -88, 22, -85], [10, .9], -8),
@@ -463,10 +508,11 @@ function capeTurn(p: Exposure): number {
   return 0;
 }
 
-function sample(p: Exposure, item: string | null, left: boolean, shield: boolean): Key {
+function sample(p: Exposure, item: string | null, left: boolean, shield: boolean, giantClub: boolean): Key {
   const gait = p.clip === 'walk' || p.clip === 'run' || p.clip === 'carry';
   const clip = p.clip === 'carry' ? 'walk' : p.clip;
-  const keys = (left ? leftClips[clip] : undefined) ?? clips[clip] ?? skillKeys[clip] ?? clips.idle;
+  const keys = giantClub && clip === 'axe' ? giantClubStroke
+    : (left ? leftClips[clip] : undefined) ?? clips[clip] ?? skillKeys[clip] ?? clips.idle;
   let i = keys.length - 1;
   while (i && keys[i].at > p.phase) i--;
   const last = i === keys.length - 1;
@@ -477,10 +523,9 @@ function sample(p: Exposure, item: string | null, left: boolean, shield: boolean
   }
   const t = last && !p.loop ? 0 : (p.phase - a.at) / ((last ? 1 : b.at) - a.at || 1);
   let ease = t * t * (3 - 2 * t);
-  if (p.clip === 'axe') {
-    if (b.at === axeImpact) ease = t * t;
-    else if (a.at === axeImpact) ease = t * (2 - t);
-  }
+  const impact = clip === 'axe' ? axeImpact : clip === giantStomp.name ? giantStomp.contact : -1;
+  if (b.at === impact) ease = t * t;
+  else if (a.at === impact) ease = t * (2 - t);
   let k = t === 0 ? a : blend(a, b, ease);
   if (left && shield && clip !== 'brace' && clip !== 'sit' && item !== 'bow' && !longGrip(item, shield)) {
     const [x, y, fx, fy] = k.wrists;
@@ -496,7 +541,7 @@ function sample(p: Exposure, item: string | null, left: boolean, shield: boolean
     const wrists: Ends = left
       ? [nx, ny, x + (fx - handFar[0]) * .35, y + (fy - handFar[1]) * .3]
       : [x + (nx - handNear[0]) * .35, y + (ny - handNear[1]) * .45, fx, fy];
-    return { ...k, wrists, bearing: rested + turn };
+    return { ...k, wrists, bearing: (giantClub ? giantClubCarry : rested) + turn };
   }
   if (item === 'bow') return { ...k, wrists: [k.wrists[0], k.wrists[1], 47 + k.grip[0], -77 + k.grip[1]], bearing: 2 + k.grip[2] };
   return k;
@@ -517,7 +562,7 @@ export class ModularSproutMotion {
   bowDrawn = false;
   shieldBack = false;
 
-  constructor(readonly primary: SproutHand = gameSproutHand, presentation: 'male' | 'female' = 'male') {
+  constructor(readonly primary: SproutHand = gameSproutHand, presentation: 'male' | 'female' = 'male', private readonly giant = false) {
     const compact = presentation === 'female';
     this.bones = compact ? compactBones : sproutBones;
     this.cuffs = compact ? compactCuffs : standardCuffs;
@@ -526,13 +571,27 @@ export class ModularSproutMotion {
   }
 
   sample(p: SproutPose, item: string | null, shield: boolean): void {
-    const left = this.primary === 'left';
-    let k = sample(p, item, left, shield);
+    const left = this.primary === 'left', giantClub = this.giant && item === 'club';
+    let k = sample(p, item, left, shield, giantClub);
     if (p.previous && p.blend < 1)
-      k = blend(sample(p.previous, item, left, shield), k, p.blend);
-    const { bones, pose } = this;
-    const [x, y, lean] = k.body, [nearX, nearY, farX, farY] = k.feet;
+      k = blend(sample(p.previous, item, left, shield, giantClub), k, p.blend);
+    const giantStride = this.giant && (p.clip === 'walk' || p.clip === 'run');
+    const { bones, pose } = this, [x, bob, lean] = k.body;
+    const y = giantStride ? 1.4 + bob * .65 : bob;
+    const [nearX, nearY, farX, farY] = giantStride ? giantTravel(p) : k.feet;
     let [nx, ny, fx, fy] = k.wrists;
+    const restingGiant = this.giant && (giantStride || p.clip === 'idle');
+    const sway = giantStride ? 7 * Math.cos(Math.PI * (p.phase + Number(p.opposite))) : 0;
+    if (restingGiant && (!item || giantClub)) {
+      const lift = Math.abs(sway) * 0.14;
+      nx = giantCarryWrists[0] + sway;
+      ny = giantCarryWrists[1] - lift;
+      fx = giantCarryWrists[2] - sway;
+      fy = giantCarryWrists[3] - lift;
+    } else if (restingGiant) {
+      ny += 4;
+      fy += 4;
+    }
     if (bones === compactBones && !item && !shield) {
       nx *= .82;
       fx *= .82;
@@ -569,7 +628,7 @@ export class ModularSproutMotion {
     this.bowDrawn = bow && bowClips.has(p.clip) && p.phase < bowRelease;
     pose.shiftX[hips] = x;
     pose.shiftY[hips] = y;
-    pose.angle[torso] = lean * rad;
+    pose.angle[torso] = lean * rad * (giantStride ? 0.68 : 1);
     pose.angle[head] = -pose.angle[torso] * .46 + k.head * rad;
     pose.angle[hem] = k.cloth[0] * rad;
     pose.stretch[hem] = k.cloth[1];
@@ -577,13 +636,13 @@ export class ModularSproutMotion {
     const travelCape = p.previous ? lerp(capeTurn(p.previous), clothLag, p.blend) : clothLag;
     pose.angle[cape] = (travelCape + (k.cloth[2] ?? 0)) * rad;
     aim(bones, pose, legN, toe, nearX - x, nearY - y);
-    aim(bones, pose, legF, toe, farX - x, farY - y);
+    aim(bones, pose, legF, toe, farX - x, farY - y - (this.giant ? giantFootDepth : 0));
     aim(bones, pose, armN, handNear[1], nx, ny);
     aim(bones, pose, armF, handFar[1], fx, fy);
     pose.shiftX[handN] = nx - handNear[0];
     pose.shiftY[handN] = ny - handNear[1];
     const grip = item ? (left ? leftProps : handProps)[item] : undefined;
-    const gripAngle = grip ? bearing - grip[2] * rad : 0;
+    const gripAngle = grip ? bearing - (giantClub ? giantClubCarry : grip[2]) * rad : 0;
     const shieldTilt = left && shield && !this.shieldBack ? .22 : .5;
     pose.angle[handN] = !left && grip ? gripAngle : pose.angle[armN] * shieldTilt;
     pose.shiftX[handF] = fx - handFar[0];
