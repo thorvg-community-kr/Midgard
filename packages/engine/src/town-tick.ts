@@ -1,4 +1,6 @@
 import type { TownState } from './town-state';
+import { shoreRenewal } from './town-construction';
+import { perkCount } from './odin-perks';
 import { atDawn } from './battle-state';
 import { isOdin } from './odin-identity';
 import { stepOdin } from './odin-player';
@@ -96,7 +98,9 @@ const renewedAt = new WeakMap<TickTown, number>();
 /** Once a minute of the game's clock the play area's felled trees and quarried rocks come back (`shoreRenewal`). */
 function renewShore(town: TickTown): void {
   if (!bounded(town)) return;
-  const minute = Math.floor(town.time / 60);
+  // Every "Quickening land" shortens the beat: 60 s, then 40, 30, 24... (no chance in it, the user's 2026-12-02 word).
+  const beat = 60 / (1 + shoreRenewal.quicken * perkCount(town, 'land:renew')),
+    minute = Math.floor(town.time / beat);
   if (renewedAt.get(town) === minute) return;
   if (renewedAt.has(town)) town.regrow(minute);
   renewedAt.set(town, minute);
