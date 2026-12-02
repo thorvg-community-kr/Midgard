@@ -228,7 +228,7 @@ describe('the day in rounds', () => {
     expect(new Set(archers.map((p) => `${slotOf(town, p.id)!.at.x},${slotOf(town, p.id)!.at.y}`)).size).toBe(6);
   });
   // The user, 2026-12-02: "Apart from level-ups, let the play continue linearly."
-  it('fights on into the night when the field is not clear at dusk, and begins the next day on time if it is not clear by then', () => {
+  it('fights on in the day\'s last light when the field is not clear at dusk, and begins the next day on time if it is not clear by then', () => {
     // A night shorter than the withdrawal of what reaches nobody (`withdraw`), so the field is not clear by its end.
     setInvasionDials({ roundBreather: 40 });
     const town = newOdinTown(5);
@@ -238,10 +238,11 @@ describe('the day in rounds', () => {
     expect(roundOutlook(town)?.phase).toBe('dusk');
     const left = raiders(town).length;
     expect(left).toBeGreaterThan(0);
-    // Under the night sky the fight goes on: nothing withdraws.
+    // The fight goes on in the day's last light (the user, 2026-12-03: "keep it day all through the battle"): nothing
+    // withdraws.
     run(town, 30);
     town.dayFraction();
-    expect(daylight(town)).toBe(false);
+    expect(daylight(town)).toBe(true);
     expect(roundOutlook(town)?.phase).toBe('dusk');
     expect(raiders(town).length).toBe(left);
     // Not clear when the night ends: the next day begins all the same, what is left fighting on.
