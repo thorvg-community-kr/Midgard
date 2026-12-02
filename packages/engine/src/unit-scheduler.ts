@@ -98,8 +98,13 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   }
   for (const road of roads)
     if (automaticConstructionAllowed(this,p,Activity.Roadwork,road.id) && roadWorthJoining(this, p, road) && automatic(this.orderRoadwork([p.id], road.id))) return true;
+  // A standing building is mended by one tree child at a time; when it leaves, the next free one takes it (the user,
+  // 2026-12-02: "only one gets assigned to repair per building. When that place is empty, one is assigned again"), so
+  // the rest keep gathering.
+  const mending = (b: (typeof sites)[number]): boolean =>
+    b.built() && this.folk.some((q) => q !== p && q.health > 0 && q.task === Activity.Building && q.taskSite === b.id);
   for (const b of sites)
-    if (automaticConstructionAllowed(this,p,Activity.Building,b.id) && automatic(this.orderBuild([p.id], b.id)) && startAutomaticConstruction(this, p)) return true;
+    if (!mending(b) && automaticConstructionAllowed(this,p,Activity.Building,b.id) && automatic(this.orderBuild([p.id], b.id)) && startAutomaticConstruction(this, p)) return true;
 
   // The selected resource is a finite transaction: gather, deliver, then reevaluate.
   if (p.task === Activity.Felling || p.task === Activity.Mining) {
