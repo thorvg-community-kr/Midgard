@@ -4,15 +4,12 @@ import { worldTreeFoot } from '../../../../packages/engine/src/world-tree-bough'
 import type { Town } from '../../../../packages/engine/src/town';
 import { firstSproutDeed, sproutRoomLeft } from '../../../../packages/engine/src/sprouts';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
-import { manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
 import { firstRoadDeed } from '../../../../packages/engine/src/level-up';
-import { earlierSettlement } from '../../../../packages/engine/src/building-sets';
 import { pendingPerks } from '../../../../packages/engine/src/odin-perks';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { centroid } from '../../../../packages/engine/src/geometry';
 import { Product, Structure, structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { TreeWorkKind, type Monster, type Person, type TreeWorkEvent } from '../../../../packages/engine/src/person';
-import { isWater } from '../../../../packages/engine/src/world-types';
 import { CombatCue, MonsterRank, type CombatEvent } from '../../../../packages/engine/src/combat-events';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { Season } from '../../../../packages/engine/src/town-models';
@@ -122,9 +119,7 @@ const moments: GuideMoment[] = [
     title: 'You are Odin',
     card: true,
     text: (_town, touch) => [
-      'Build a tent for your first tree children.',
       touch ? 'Put a thumb on open ground and push it to walk.' : 'Walk with W, A, S, D, or click where to go.',
-      ...(touch ? ["Slide up the handle at the bottom for Odin's buttons."] : []),
     ],
     // At the edge of the play area: the shore, the trees and Odin himself stay in plain view.
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
@@ -141,35 +136,13 @@ const moments: GuideMoment[] = [
     spot: (scan) => (unpeopled(scan.town) ? { at: null } : null),
     met: () => true,
   },
-  // Odin's buttons stand in a menu at the foot of the screen, which Q hides and shows; told once, the first time a game
-  // is played with a mouse.
-  {
-    key: 'odin-buttons',
-    title: "Odin's buttons",
-    card: true,
-    text: () => ["Q hides Odin's buttons", 'They stand at the foot of the screen. Press Q again to show them; every key works either way.'],
-    spot: (scan) => (!scan.touch && odinOf(scan.town) ? { at: null } : null),
-    met: () => false,
-  },
-  {
-    key: 'mana',
-    title: "Odin's mana",
-    card: true,
-    // The user, 2026-11-30: "The mana explanation is too complex. Just: acts use mana, and it comes back over time."
-    text: () => ['Acts use mana, and it comes back over time.'],
-    spot: (scan) => (odinOf(scan.town) && odinMana(scan.town) < manaMost(scan.town) ? { at: null } : null),
-    met: () => false,
-  },
   {
     key: 'level-choice',
     title: 'A choice for Odin',
     // The cards themselves come at once: the explanation waits in the Log and does not compete with them.
-    text: (town) => earlierSettlement(town) ? [
+    text: () => [
       'Each level Odin gains brings a choice: new kinds of tree children, stronger ones, new buildings, or his own strength.',
       'The cards come as soon as he gains the level, and the game waits while you choose.',
-    ] : [
-      'Finish a tent to learn Roads.',
-      'The first road offers resource yards, another child per tree, or more mana each second. Finish a yard to learn Stores.',
     ],
     spot: (scan) => (pendingPerks(scan.town) > 0 ? { at: null } : null),
     met: () => false,
@@ -178,7 +151,7 @@ const moments: GuideMoment[] = [
     key: 'room',
     title: 'No more room',
     card: true,
-    text: () => ['There is no room for more tree children.', 'Build homes for room. Until then a tree is felled for wood.'],
+    text: () => ['There is no room for more tree children.', 'Build or upgrade homes for room. Until then a tree is felled for wood.'],
     spot: (scan) => (scan.town.told.includes(firstSproutDeed) && sproutRoomLeft(scan.town) <= 0 ? { at: null } : null),
     met: () => false,
   },
@@ -261,8 +234,7 @@ const moments: GuideMoment[] = [
   {
     key: firstRoadDeed,
     title: 'The first road',
-    text: (town) => [earlierSettlement(town) ? 'Lay a road from a building or extend a finished road.' :
-      'The first road offers resource yards, another child per tree, or more mana each second. Finish a yard to learn Stores.'],
+    text: () => ['Lay a road from a building or extend a finished road.'],
     spot: (scan) => {
       const road = playerRoad(scan.town);
       return road ? { at: road } : null;
@@ -275,7 +247,7 @@ const moments: GuideMoment[] = [
     key: 'defence',
     title: 'Hold the shore',
     card: true,
-    text: () => ['Creatures come from the wild land, without end. Hold the shore of the World Tree for as long as you can.',
+    text: () => ['Creatures come from the wild land every day. Hold the shore of the World Tree.',
       'The run ends when Odin falls.'],
     spot: (scan) => {
       const foe = scan.town.monsters().find((m) => hostile(m) && m.raider && inBounds(scan.town, m.position) && scan.sees(m.position));
@@ -309,30 +281,6 @@ const moments: GuideMoment[] = [
       return thor.present && scan.shows(thor.position) ? { at: { ...thor.position }, about: [landmark(3)] } : null;
     },
     met: (town) => town.thor.visits > 0,
-  },
-  {
-    key: 'volcano',
-    title: 'Fire Mountain',
-    card: true,
-    text: () => ['Smoke rises from the southern slopes.'],
-    spot: (scan) => {
-      const at = volcano(scan.town);
-      return at && scan.shows(at) ? { at, about: [landmark(1)] } : null;
-    },
-    met: (town) => !!volcano(town),
-    where: volcano,
-  },
-  {
-    key: 'spring',
-    title: 'Hvergelmir',
-    card: true,
-    text: () => ['The rivers of Midgard rise here.'],
-    spot: (scan) => {
-      const at = spring(scan.town);
-      return at && scan.shows(at) ? { at, about: [landmark(2)] } : null;
-    },
-    met: (town) => !!spring(town),
-    where: spring,
   },
   {
     key: 'night',
@@ -409,22 +357,12 @@ function worldTree(town: Town): Point | null {
   const foot = worldTreeFoot(town.map());
   return foot && town.map().revealed(foot) ? foot : null;
 }
-function volcano(town: Town): Point | null {
-  const fire = town.map().volcano();
-  return fire && town.map().revealed(fire.center()) ? fire.center() : null;
-}
-function spring(town: Town): Point | null {
-  const map = town.map(),
-    at = map.hvergelmir();
-  return map.giant() && map.inside(Math.floor(at.x), Math.floor(at.y)) && map.revealed(at) && isWater(map.terrainAt(at)) ? at : null;
-}
 // One entry for the first finished building of each kind, from the catalog. What it opens is told by the
 // card each new building gets when it comes into the build menu.
 const buildingMoments: GuideMoment[] = Array.from({ length: Structure.Count }, (_, kind: Structure) => ({
   key: `built:${Structure[kind]}`,
   title: line('New building: {0}', structureSpec(kind).name),
   text: () => {
-    if (kind === Structure.Tent) return ['Finish a tent to learn Roads.'];
     if (kind === Structure.Lumberyard || kind === Structure.Quarry) return ["A storehouse holds the settlement's goods."];
     return [];
   },

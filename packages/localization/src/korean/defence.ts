@@ -11,8 +11,8 @@ export const defencePhrases: Phrases = {
   'Begin again': '다시 시작',
   'Beyond the living shore': '살아 있는 해안 밖',
   'Hold the shore': '해안을 지키세요',
-  'Creatures come from the wild land, without end. Hold the shore of the World Tree for as long as you can.':
-    '거친 땅에서 적이 끝없이 몰려옵니다. 세계수의 해안을 최대한 오래 지키세요.',
+  'Creatures come from the wild land every day. Hold the shore of the World Tree.':
+    '날마다 거친 땅에서 적이 몰려옵니다. 세계수의 해안을 지키세요.',
   'The run ends when Odin falls.': '오딘이 쓰러지면 게임이 끝납니다.',
   'Homes give room.': '집이 자리를 줍니다.',
   'A tower shoots at the raiders that come near it.': '망루는 가까이 온 적을 쏩니다.',

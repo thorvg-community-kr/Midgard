@@ -357,7 +357,7 @@ describe('words', () => {
       const korean = translate(text);
       expect(hasHangul(korean), text).toBe(true);
       // Only keys and units stay in Latin letters.
-      expect(korean.match(/[A-Za-z]{2,}/g)?.filter((w) => !['kg', 'Space'].includes(w)) ?? [], text).toEqual([]);
+      expect(korean.match(/[A-Za-z]{2,}/g)?.filter((w) => !['kg', 'Space', 'Shift'].includes(w)) ?? [], text).toEqual([]);
     }
     expect(guideMoments.map((m) => m.key)).toContain('built:Workbench');
     for (const text of [

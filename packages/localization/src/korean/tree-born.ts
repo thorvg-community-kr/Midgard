@@ -65,5 +65,5 @@ export const treeBornPhrases: Phrases = {
   'The tree becomes a tree child. Tree children work by themselves.': '나무는 나무아이가 됩니다. 나무아이는 스스로 일합니다.',
   'No more room': '자리가 없습니다',
   'There is no room for more tree children.': '나무아이가 더 살 자리가 없습니다.',
-  'Build homes for room. Until then a tree is felled for wood.': '집을 지어 자리를 만드세요. 그때까지 나무는 베어 목재가 됩니다.',
+  'Build or upgrade homes for room. Until then a tree is felled for wood.': '집을 짓거나 업그레이드해 자리를 만드세요. 그때까지 나무는 베어 목재가 됩니다.',
 };
