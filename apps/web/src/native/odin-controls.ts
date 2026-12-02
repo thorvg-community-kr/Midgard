@@ -47,6 +47,7 @@ import { hudGlyph, type HudGlyph } from './hud-glyphs';
 import { buzz, hapticRules } from './haptics';
 import { firstHints } from './first-hints';
 import { siteNeedsTags } from './site-needs-tag';
+import { mergeTitles } from './merge-title';
 import { shownPosition } from './presented-motion';
 import { setBuildPage } from './game-hud';
 import { viewLean } from './view-lean';
@@ -786,6 +787,7 @@ function odinMenu(app: GameCommandApp, w: number): void {
     noteWindow(app, 'drawer', null);
     noteArc(app, drawerArc(drawerLayout(app, 0), body));
     siteNeedsTags(app);
+    mergeTitles(app);
     return;
   }
   const open = drawerOpen(app),
@@ -801,6 +803,7 @@ function odinMenu(app: GameCommandApp, w: number): void {
   if (open <= 0) {
     letGoLife(app, 'button');
     siteNeedsTags(app);
+    mergeTitles(app);
     return;
   }
   c.layer(new Rect(0, 0, w, app.viewHeight), () => {
@@ -830,6 +833,7 @@ function odinMenu(app: GameCommandApp, w: number): void {
   });
   // A site's needs give way to the menu: laid after it, a tag over it is left out.
   siteNeedsTags(app);
+  mergeTitles(app);
 }
 const shownForPlacement = new WeakMap<Town, { on: boolean; saved: boolean }>();
 /** Where the menu's Inventory button stood this frame, for the count of what came in (`acquired-count.ts`). */

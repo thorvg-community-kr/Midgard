@@ -6,6 +6,7 @@
 // leisure stay a walk. Nothing is saved: a load forgets the fights just ended.
 import { fleeingMark } from './danger-marks';
 import { distance } from './geometry';
+import { callOf } from './merge-calls';
 import { slotOf, wayTo } from './night-roles';
 import { Activity, type Person } from './person';
 import { defending } from './settlement-defence';
@@ -33,6 +34,8 @@ export function runHurry(town: TownState, p: Person): number {
   if (!isSprout(p) || p.inside || !p.moving()) return 1;
   // Out of a danger mark it runs (`danger-marks.ts`).
   if (fleeingMark(p)) return runRules.pace;
+  // Called to merge, it runs to the meeting (`sprout-merge.ts`).
+  if (callOf(town, p.id)) return runRules.pace;
   if (p.activity === Activity.Fighting || p.task === Activity.Fighting) return runRules.pace;
   const fought = fights.get(town)?.get(p.id);
   if (fought !== undefined && town.time - fought <= runRules.after) return runRules.pace;

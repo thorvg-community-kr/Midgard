@@ -2,6 +2,9 @@ import { experimentDefaults, setExperiments, type Experiments } from '../../../.
 
 // The experiments' switches: a setting of this browser, never of a save, applied at start and at once on a change.
 const storageKey = 'midgard.experiments';
+// Merging came back on by default on 2026-12-03 (`experiments.ts`): a switch stored before then is not read, and a new
+// one is stored under its own name.
+const mergeKey = 'merge.called';
 
 /** The experiments the Settings window lists, each with its plain name. */
 export const experimentNames: readonly (readonly [string, string])[] = [
@@ -20,7 +23,10 @@ function stored(): Experiments {
     const saved: unknown = JSON.parse(globalThis.localStorage?.getItem(storageKey) ?? '{}');
     if (!saved || typeof saved !== 'object') return {};
     const kept: Experiments = {};
-    for (const [key, value] of Object.entries(saved as Record<string, unknown>)) if (typeof value === 'boolean') kept[key] = value;
+    for (const [key, value] of Object.entries(saved as Record<string, unknown>)) {
+      if (typeof value !== 'boolean' || key === 'merge') continue;
+      kept[key === mergeKey ? 'merge' : key] = value;
+    }
     return kept;
   } catch {
     return {};
@@ -33,7 +39,8 @@ export const experimentOn = (key: string): boolean => changed[key] ?? experiment
 export function changeExperiment(key: string, on: boolean): void {
   changed = { ...changed, [key]: on };
   try {
-    globalThis.localStorage?.setItem(storageKey, JSON.stringify(changed));
+    const { merge, ...rest } = changed;
+    globalThis.localStorage?.setItem(storageKey, JSON.stringify(merge === undefined ? rest : { ...rest, [mergeKey]: merge }));
   } catch {
     // The switch still applies for this session when storage is unavailable.
   }

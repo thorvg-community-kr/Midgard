@@ -10,6 +10,9 @@ export const treeBornPhrases: Phrases = {
   'Green fir': '푸른 전나무',
   'Russet fir': '붉은 전나무',
   'Snow tree': '눈나무',
+  // A merge (`sprout-merge.ts`): the notice and the title over the one that stood up.
+  'Merged: {0} rank {1}': '합체: {0} {1}단계',
+  'Rank {0}': '{0}단계',
   // Act.
   'No room: build homes': '자리 없음: 집을 지으세요',
   // Odin.

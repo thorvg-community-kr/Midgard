@@ -2,8 +2,9 @@
 // (`experiment-settings.ts`), never in a save. With a switch off the game plays exactly as before.
 export interface Experiments { [key: string]: boolean }
 const defaults: Experiments = {
-  // Merging is kept but off (the user, 2026-12-02: "keep the merge feature, just disable it").
-  merge: false,
+  // Merging is on again, called and played as a moment (the user, 2026-12-03: "change it back so that when enough
+  // troops have gathered, they merge -- but it needs a presentation"; `sprout-merge.ts`).
+  merge: true,
   // Random births are gone (the user, 2026-12-02: "don't limit it to 2 at random a round; let the user make
   // every kind, strategically"): every kind Odin has opened can be chosen.
   randomBirth: false,

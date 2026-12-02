@@ -3,6 +3,8 @@
 // voices. Their voices are tones in the mixer's effect slots (`Cue.SproutVoice`), never a resident's speech.
 import { buzz, hapticRules } from './haptics';
 import { slotOf } from '../../../../packages/engine/src/night-roles';
+import { mergeCalls, type MergeCall } from '../../../../packages/engine/src/merge-calls';
+import { recentMerges, type Merge } from '../../../../packages/engine/src/sprout-merge';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { distance } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
@@ -47,6 +49,9 @@ export const sproutSoundRules = {
   popLevel: 0.8,
   riseLevel: 0.9,
   foldLevel: 0.8,
+  /** A merge: the fold's growth over its pop, this long after the fold (the three running in). */
+  mergeStand: 0.32,
+  growthLevel: 0.6,
 };
 export interface SproutSoundApp {
   town: Town;
@@ -72,6 +77,9 @@ class SproutSoundState {
   rising = -1;
   /** A day has begun and its cheer is still to be heard (`dawnCheer`). */
   cheer = false;
+  /** The merge calls whose rise, and the merges whose fold, have been heard. */
+  risen = new WeakSet<MergeCall>();
+  folded = new WeakSet<Merge>();
   constructor(readonly town: Town) {}
 }
 const states = new WeakMap<SproutSoundApp, SproutSoundState>();
@@ -201,8 +209,30 @@ export function sproutSounds(app: SproutSoundApp, seconds: number): void {
     known.at.y = person.position.y;
     now.set(person.id, known);
   }
+  // A merge (`sprout-merge.ts`): the wood rises while the four stand in their ring, the three fold into the one, it
+  // stands up with its pop, the growth over it, and a glad little rise in its voice. The three drawn in make no peep.
+  const merges = recentMerges(town),
+    absorbed = new Set(merges.flatMap((m) => m.absorbed.map((a) => a.id)));
+  for (const call of mergeCalls(town)) {
+    if (call.ringAt < 0 || state.risen.has(call)) continue;
+    state.risen.add(call);
+    if (app.renderer.visible(call.spot)) push(app, placed(app, Cue.LifeRise, call.spot, rules.riseLevel));
+  }
+  for (const merge of merges) {
+    if (!merge.kind || state.folded.has(merge)) continue;
+    state.folded.add(merge);
+    const keeper = town.person(merge.keeper);
+    if (!keeper || !app.renderer.visible(keeper.position)) continue;
+    push(app, placed(app, Cue.LifeFold, keeper.position, rules.foldLevel));
+    for (const [cue, level] of [[Cue.SproutPop, rules.popLevel], [Cue.Growth, rules.growthLevel]] as const) {
+      const sound = placed(app, cue, keeper.position, level);
+      if (sound) state.waiting.push({ at: seconds + rules.mergeStand, sound, voice: false });
+    }
+    const voice = line(app, VoiceLine.SproutMade, seedOf(keeper), keeper.position, rules.madeLevel);
+    if (voice) state.waiting.push({ at: seconds + rules.mergeStand + 0.08, sound: voice, voice: true });
+  }
   for (const [id, known] of state.alive) {
-    if (now.has(id) || !app.renderer.visible(known.at)) continue;
+    if (now.has(id) || absorbed.has(id) || !app.renderer.visible(known.at)) continue;
     // Its end: one tiny falling peep. Many ends in a moment are a few peeps; the rest go unheard.
     if (admit(state, seconds, true)) push(app, line(app, VoiceLine.SproutGone, known.seed, known.at, rules.goneLevel));
   }

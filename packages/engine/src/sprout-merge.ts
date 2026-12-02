@@ -1,10 +1,17 @@
-// An experiment behind the `merge` switch (`experiments.ts`). The user, 2026-12-01: "a unit level-up system (a merge
-// system: 4 of the same unit -> one strengthened unit, and so on ...) / with the merge system, each single unit matters
-// more?", then "Merge -> automatic." Once a second the four tree children of one kind and one tier that stand tightest
-// together, all at rest from any blow or stroke and none bringing a site its material, become one of the next tier:
-// the three are drawn into the one standing most in their middle. A tier is kept in `Person.level`, which a tree child
-// never used, so nothing new is saved and an older save loads as the first tier.
+// Merging fours (`experiments.ts`, the `merge` switch, on). The user, 2026-12-01: "a unit level-up system (a merge
+// system: 4 of the same unit -> one strengthened unit, and so on ...)", then "Merge -> automatic."; after a day of it by
+// hand: "change it back so that when enough troops have gathered, they merge -- but it needs a presentation; right now
+// it just happens by chance" (2026-12-03). So four of one kind and tier are called together at a calm moment (no foe
+// near any of them; in the day's battle only those without a place in the formation), run to the one standing most in
+// their middle, stand in a ring round it a moment and fold into it (`stepMerges`, `stepMergeCall`, the calls in
+// `merge-calls.ts`). A tier is kept in `Person.level`, which a tree child never used, so nothing new is saved and an
+// older save loads as the first tier; a call is transient, and a load simply forgets it.
 import { preparing } from './battle-state';
+import { free } from './after-fight';
+import { callOf, callSpot, mergeCalls, type MergeCall } from './merge-calls';
+import { creaturesNear } from './nearby-units';
+import { odinOf } from './odin-identity';
+import { battleNow } from './raid-rounds';
 import { slotOf } from './night-roles';
 import { experiment } from './experiments';
 import { distance, type Point } from './geometry';
@@ -16,7 +23,7 @@ import { isTreeBorn, sproutTier, tierRules } from './sprout-rules';
 import { swinging } from './swing';
 import type { Town } from './town';
 import type { TownState } from './town-state';
-import { unitTypeOf, type UnitType } from './unit-types';
+import { unitType, unitTypeOf, type UnitType } from './unit-types';
 import { activeWorkStroke } from './work-stroke';
 
 export const mergeRules = {
@@ -35,6 +42,31 @@ export const mergeRules = {
   carries: [1, 1, 4, 16],
   /** Only a unit at least this whole merges. */
   whole: 0.5,
+  /** Seconds a merge is kept for the picture (`recentMerges`): the fold, the rise and the title over it. */
+  shown: 3,
+};
+/** The call to merge, as the moment plays it. */
+export const callRules = {
+  /** Tiles from their middle the four may stand at to be called: a call never runs across the shore. */
+  reach: 12,
+  /** No foe within `calm` tiles of any of the four, or of where they meet, for a call to be given; one within `broken`
+   * ends it. */
+  calm: 10,
+  broken: 7,
+  /** Tiles from the keeper the three stand on, a ring round it. */
+  ring: 0.9,
+  /** Within this of its place in the ring a unit has come. */
+  there: 0.1,
+  /** Seconds to come before the call is given up, and how long its four are not called again after. */
+  late: 14,
+  rest: 20,
+  /** Seconds from the ring closing to the rise of gilt and limewash, and to the fold into one. */
+  rise: 0.45,
+  fold: 1.05,
+  /** Seconds the one that stood up stands still after the fold, its title over it. */
+  stand: 2,
+  /** Seconds after an automatic merge before the next call: one moment at a time. */
+  gap: 2.5,
 };
 export { sproutTier };
 /** One merge as the picture plays it: the three drawn in, from where they stood, into the one that rose. */
@@ -43,9 +75,11 @@ export interface Merge {
   keeper: number;
   tier: number;
   absorbed: { id: number; from: Point }[];
+  /** The kind, for the words that tell it; a rise (`riseUp`) draws nothing in. */
+  kind?: UnitType;
 }
 const merges = new WeakMap<TownState, Merge[]>();
-/** The merges of the last two seconds. Not saved. */
+/** The merges of the last few seconds (`mergeRules.shown`). Not saved. */
 export const recentMerges = (town: TownState): readonly Merge[] => merges.get(town) ?? [];
 
 const busy = new Set([Activity.DeliveringMaterials, Activity.FetchingMaterials]);
@@ -55,7 +89,7 @@ function ready(town: Town, p: Person): boolean {
     sproutTier(p) < mergeRules.most && !swinging(p, town.time) && !activeWorkStroke(p, town.time) && !busy.has(p.activity)
   );
 }
-function mergeFour(town: Town, four: Person[], _type: UnitType): Merge {
+function mergeFour(town: Town, four: Person[], kind: UnitType): Merge {
   const [keeper, ...rest] = four,
     gone = new Set(rest.map((p) => p.id));
   for (const p of rest) {
@@ -67,7 +101,172 @@ function mergeFour(town: Town, four: Person[], _type: UnitType): Merge {
   keeper.level = sproutTier(keeper) + 1;
   keeper.health = 1;
   settleUnitStats(town, keeper);
-  return { at: town.time, keeper: keeper.id, tier: keeper.level, absorbed: rest.map((p) => ({ id: p.id, from: { ...p.position } })) };
+  town.notify(`Merged: ${unitType(kind).name} rank ${rankWord(keeper.level)}`);
+  return { at: town.time, keeper: keeper.id, tier: keeper.level, kind, absorbed: rest.map((p) => ({ id: p.id, from: { ...p.position } })) };
+}
+/** A tier as the player reads it: II, III. */
+export const rankWord = (tier: number): string => ['I', 'I', 'II', 'III', 'IV'][tier] ?? String(tier);
+const keepMerge = (town: TownState, merge: Merge): void => {
+  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < mergeRules.shown);
+  kept.push(merge);
+  merges.set(town, kept);
+};
+interface CallState {
+  /** When the next automatic call may be given. */
+  next: number;
+  /** Units not called again before this time: their last call was given up. */
+  resting: Map<number, number>;
+}
+const callStates = new WeakMap<TownState, CallState>();
+const callState = (town: TownState): CallState => {
+  let s = callStates.get(town);
+  if (!s) callStates.set(town, (s = { next: town.time + mergeRules.every, resting: new Map() }));
+  return s;
+};
+/** True while no foe stands within `reach` of `at`. */
+function calmAt(town: Town, at: Point, reach = callRules.calm): boolean {
+  for (const m of creaturesNear(town, at, reach)) {
+    if (m.health <= 0 || distance(m.position, at) > reach) continue;
+    if (m.animal === null || m.angry) return false;
+  }
+  return true;
+}
+const key = (p: Person): string => `${unitTypeOf(p)}:${sproutTier(p)}`;
+/** Whether `p` may be called now: ready, calm, answering no call, not resting from one, and in the day's battle
+ * not holding a place in the formation (a call never pulls a unit out of a held line). */
+function callable(town: Town, p: Person, byHand: boolean): boolean {
+  if (!ready(town, p) || callOf(town, p.id) || !calmAt(town, p.position)) return false;
+  if (!byHand && (callState(town).resting.get(p.id) ?? -Infinity) > town.time) return false;
+  return byHand || !(battleNow(town) && slotOf(town, p.id));
+}
+/** Calls four: the keeper stands where it is, the three take the ring round it on the sides they come from. */
+function call(town: Town, four: Person[], byHand: boolean): MergeCall | null {
+  const [keeper, ...three] = four,
+    spot = town.grid.nearestWalkable(keeper.position);
+  if (!calmAt(town, spot)) return null;
+  const angle = (p: Person) => Math.atan2(p.position.y - spot.y, p.position.x - spot.x);
+  three.sort((a, b) => angle(a) - angle(b) || a.id - b.id);
+  const base = angle(three[0]),
+    ring = three.map((_, i) => {
+      const a = base + (i * 2 * Math.PI) / 3;
+      return town.grid.nearestWalkable({ x: spot.x + Math.cos(a) * callRules.ring, y: spot.y + Math.sin(a) * callRules.ring });
+    });
+  const made: MergeCall = {
+    kind: unitTypeOf(keeper), tier: sproutTier(keeper), keeper: keeper.id, three: three.map((p) => p.id), spot, ring,
+    calledAt: town.time, ringAt: -1, byHand,
+  };
+  mergeCalls(town).push(made);
+  return made;
+}
+/** The four of one list standing tightest together within `callRules.reach` of their middle, the most central first. */
+function tightest(list: Person[]): Person[] | null {
+  if (list.length < 4) return null;
+  let best: Person[] | null = null,
+    spread = Infinity;
+  for (const p of list) {
+    const four = list
+      .map((q) => ({ q, d: distance(p.position, q.position) }))
+      .sort((a, b) => a.d - b.d || a.q.id - b.q.id)
+      .slice(0, 4)
+      .map(({ q }) => q);
+    const middle = { x: four.reduce((s, q) => s + q.position.x, 0) / 4, y: four.reduce((s, q) => s + q.position.y, 0) / 4 },
+      far = Math.max(...four.map((q) => distance(q.position, middle)));
+    if (far > callRules.reach || far >= spread) continue;
+    spread = far;
+    best = four.sort((a, b) => distance(a.position, middle) - distance(b.position, middle) || a.id - b.id);
+  }
+  return best;
+}
+/** Why a call ends before its fold, or null while it holds. */
+function broken(town: Town, c: MergeCall): boolean {
+  if (!experiment('merge')) return true;
+  if (c.ringAt < 0 && town.time - c.calledAt > callRules.late) return true;
+  const holding = battleNow(town);
+  for (const id of [c.keeper, ...c.three]) {
+    const p = town.person(id);
+    if (!p || p.health <= 0 || p.downedAt >= 0 || p.inside || sproutTier(p) !== c.tier) return true;
+    if (!c.byHand && holding && slotOf(town, id)) return true;
+    if (!calmAt(town, p.position, callRules.broken)) return true;
+  }
+  return !calmAt(town, c.spot, callRules.broken);
+}
+/**
+ * Once a tick: the calls under way go on (the four come, stand in the ring, fold into one), and at a calm moment, one
+ * at a time, four of a kind and tier are called. Deterministic: the four are the tightest of their kind and tier, the
+ * kinds in their order, ties by id.
+ */
+export function stepMerges(town: Town): void {
+  const list = mergeCalls(town);
+  const state = callState(town);
+  for (const c of [...list]) {
+    if (broken(town, c)) {
+      list.splice(list.indexOf(c), 1);
+      if (c.ringAt < 0 && town.time - c.calledAt > callRules.late)
+        for (const id of [c.keeper, ...c.three]) state.resting.set(id, town.time + callRules.rest);
+      for (const id of [c.keeper, ...c.three]) {
+        const p = town.person(id);
+        if (p && p.health > 0 && p.activity === Activity.Moving) free(town, p);
+      }
+      state.next = Math.max(state.next, town.time + callRules.gap);
+      continue;
+    }
+    if (c.ringAt < 0) {
+      const all = [c.keeper, ...c.three].every((id) => {
+        const p = town.person(id)!;
+        return distance(p.position, callSpot(c, id)) <= callRules.there;
+      });
+      if (all) c.ringAt = town.time;
+      continue;
+    }
+    if (town.time < c.ringAt + callRules.fold) continue;
+    list.splice(list.indexOf(c), 1);
+    const four = [c.keeper, ...c.three].map((id) => town.person(id)!);
+    keepMerge(town, mergeFour(town, four, c.kind));
+    if (!c.byHand) state.next = Math.max(state.next, town.time + callRules.gap);
+  }
+  if (!experiment('merge') || town.combatField || town.titleShowcase || !odinOf(town)) return;
+  if (list.some((c) => !c.byHand) || town.time < state.next) return;
+  state.next = town.time + mergeRules.every;
+  for (const [id, until] of state.resting) if (until <= town.time) state.resting.delete(id);
+  const groups = new Map<string, Person[]>();
+  for (const p of town.folk) {
+    if (!isTreeBorn(p) || p.faction !== town.controlFaction || !callable(town, p, false)) continue;
+    const k = key(p);
+    const g = groups.get(k);
+    if (g) g.push(p);
+    else groups.set(k, [p]);
+  }
+  for (const k of [...groups.keys()].sort()) {
+    const four = tightest(groups.get(k)!);
+    if (four && call(town, four, false)) return;
+  }
+}
+/**
+ * Once a tick for a tree child answering a call: it runs to its place in the ring (`sprout-run.ts`) and stands there
+ * until the fold. True while the call has it; the caller walks it.
+ */
+export function stepMergeCall(town: Town, p: Person): boolean {
+  const c = callOf(town, p.id);
+  if (!c) {
+    // Just stood up: it stays a moment where it rose, so the merge is seen.
+    const merged = merges.get(town)?.find((m) => m.keeper === p.id && m.kind && town.time - m.at < callRules.stand);
+    if (!merged || !calmAt(town, p.position, callRules.broken)) return false;
+    p.path = [];
+    p.activity = Activity.Idle;
+    return true;
+  }
+  const to = callSpot(c, p.id);
+  if (distance(p.position, to) <= callRules.there) {
+    p.path = [];
+    p.activity = Activity.Idle;
+    return true;
+  }
+  if (p.moving() && distance(p.goal, to) < 0.05) return true;
+  free(town, p);
+  if (!town.walkTo(p, to)) return false;
+  p.goal = { ...to };
+  p.activity = Activity.Moving;
+  return true;
 }
 /**
  * The merge by hand, with the rounds on (the user, 2026-12-01: "Let's make the merge manual too, done when placing."):
@@ -84,41 +283,37 @@ export function mergeByHand(town: Town, dragged: number, onto: number): HandMerg
   if (key(a) !== key(b)) return 'not alike';
   const others = mergePartners(town, b).filter((p) => p !== a).slice(0, 2);
   if (others.length < 2) return 'needs four';
-  const merge = mergeFour(town, [b, a, ...others], unitTypeOf(b));
-  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
-  kept.push(merge);
-  merges.set(town, kept);
+  keepMerge(town, mergeFour(town, [b, a, ...others], unitTypeOf(b)));
   return 'merged';
 }
-/** Who could merge with `p` by hand: its kind and tier, ready, the unplaced first, then the nearest. */
 /**
- * The merge by hand once units are placed by painting (the user, 2026-12-01: "Take out the feature of dragging units to
- * move them."): the formation tool's Merge makes every four of a kind and tier one of the next tier, each four the
- * nearest to one another, in the player's time (`preparing`). How many merges.
+ * The formation tool's Merge (the user, 2026-12-01: "Take out the feature of dragging units to move them."): every four
+ * of a kind and tier, each four the nearest to one another, are called at once and merge as the automatic calls do, in
+ * the player's time (`preparing`), wherever no foe is near. How many calls were given.
  */
 export function mergeAll(town: Town): number {
   if (!experiment('merge') || !preparing(town)) return 0;
   const groups = new Map<string, Person[]>();
   for (const p of town.folk) {
-    if (!ready(town, p)) continue;
-    const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
-    groups.set(key, [...(groups.get(key) ?? []), p]);
+    if (!isTreeBorn(p) || p.faction !== town.controlFaction || !callable(town, p, true)) continue;
+    groups.set(key(p), [...(groups.get(key(p)) ?? []), p]);
   }
-  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
   let made = 0;
-  for (const [key, list] of groups) {
-    const left = [...list].sort((a, b) => a.id - b.id);
+  for (const k of [...groups.keys()].sort()) {
+    const left = [...groups.get(k)!].sort((a, b) => a.id - b.id);
     while (left.length >= 4) {
       const first = left.shift()!;
       left.sort((a, b) => distance(a.position, first.position) - distance(b.position, first.position) || a.id - b.id);
-      const three = left.splice(0, 3);
-      kept.push(mergeFour(town, [first, ...three], key.split(':')[0] as UnitType));
-      ++made;
+      const three = left.splice(0, 3),
+        four = [first, ...three],
+        middle = { x: four.reduce((s, q) => s + q.position.x, 0) / 4, y: four.reduce((s, q) => s + q.position.y, 0) / 4 };
+      four.sort((a, b) => distance(a.position, middle) - distance(b.position, middle) || a.id - b.id);
+      if (call(town, four, true)) ++made;
     }
   }
-  merges.set(town, kept);
   return made;
 }
+/** Who could merge with `p` by hand: its kind and tier, ready, the unplaced first, then the nearest. */
 export function mergePartners(town: Town, p: Person): Person[] {
   const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
   return town.folk
@@ -138,13 +333,11 @@ export function riseUp(town: TownState, draw: number): number {
     seed = town.world.seed(),
     key = (p: Person) => (unitTypeOf(p) === 'worker' ? 1 : 0) + hash01(seed, draw, p.id, 0x5153);
   const chosen = living.filter((p) => sproutTier(p) < mergeRules.most).sort((a, b) => key(a) - key(b)).slice(0, want);
-  const kept = (merges.get(town) ?? []).filter((m) => town.time - m.at < 2);
   for (const p of chosen) {
     p.level = sproutTier(p) + 1;
     p.health = 1;
     settleUnitStats(town, p);
-    kept.push({ at: town.time, keeper: p.id, tier: p.level, absorbed: [] });
+    keepMerge(town, { at: town.time, keeper: p.id, tier: p.level, absorbed: [] });
   }
-  merges.set(town, kept);
   return chosen.length;
 }

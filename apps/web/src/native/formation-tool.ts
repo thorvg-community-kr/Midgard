@@ -104,7 +104,8 @@ export function formationBar(app: GameCommandApp): void {
     words = [
       ['formation/clear', 'Clear', () => (tool.kind === 'eraser' ? clearPaint(town) : clearPaint(town, tool.kind))],
       ...(experiment('merge') ? [['formation/merge', 'Merge', () => {
-        if (mergeAll(town)) app.cues.push(new Sound(Cue.Growth, 0.7));
+        // The fours are called and run together; the fold is heard when it comes (`sprout-sound.ts`).
+        if (mergeAll(town)) app.cues.push(new Sound(Cue.RallyCall, 0.6));
       }] as const] : []),
       ['formation/done', 'Done', () => tools.delete(town)],
     ] as const,

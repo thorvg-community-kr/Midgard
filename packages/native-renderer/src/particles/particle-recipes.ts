@@ -437,6 +437,19 @@ export const recipes = {
     size: 5, aspect: 0.66, sizeCurve: 'pop', end: 0.6, tones: ['gilt', 'gilt.shade'], stagger: 0.05, held: 3, layer: 2,
     tier: Standing, priority: Priority.Odin, cap: 20, fade: 'shrink',
   },
+  /** Four tree children stand in a ring to merge: slips of gilt and limewash rise out of it (`sprout-merge.ts`). */
+  'merge-rise': {
+    shape: 'diamond', count: 18, lean: 8, life: [0.6, 0.85], motion: 'ease', travel: 'out', speed: [30, 46], spread: 0.18,
+    direction: -Math.PI / 2, scatter: [12, 4], align: 'upright', size: [3, 4.4], aspect: 0.5, sizeCurve: 'pop', end: 0.3,
+    tones: ['gilt', 'limewash', 'gilt.shade'], stagger: 0.03, held: 2, layer: 2, tier: Standing, priority: Priority.Moment,
+    cap: 60, fade: 'shrink',
+  },
+  /** The merged one stands up: a flat ring of gilt spreading on the ground under it. */
+  'merge-ring': {
+    shape: 'kick', count: 10, life: [0.45, 0.55], motion: 'ease', travel: 'out', speed: [8, 11], spread: 0.2, even: true,
+    ring: 8, squash: 0.5, align: 'upright', size: [2.6, 3.4], sizeCurve: 'swell', start: 0.6, end: 1.3,
+    tones: ['gilt.shade'], toneB: 'gilt', layer: 0, held: 3, tier: Ground, priority: Priority.Moment, cap: 40, fade: 'alpha',
+  },
   /** A building struck: two chips of its wall and a curl of dust. */
   'wall-chip': {
     shape: 'shard', count: 2, lean: 1, life: 0.24, motion: 'ballistic', speed: [40, 70], spread: 1.6,

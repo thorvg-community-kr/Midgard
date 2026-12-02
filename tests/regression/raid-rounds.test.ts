@@ -161,6 +161,8 @@ describe('the day in rounds', () => {
     expect(mergeAll(town)).toBe(0);
     for (let i = 3; i < 9; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
     expect(mergeAll(town)).toBe(2);
+    // The two fours are called together and fold into one each once they stand in their rings.
+    for (let i = 0; i < 300 && town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length > 3; ++i) town.advance(1 / 60);
     expect(town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length).toBe(3);
   });
   it("sends the fifth day's boss in its second half; past dusk the flow goes on while it lives and stops at its fall", () => {

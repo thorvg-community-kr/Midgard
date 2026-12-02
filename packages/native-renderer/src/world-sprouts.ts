@@ -13,7 +13,8 @@ import { experiment } from '../../engine/src/experiments';
 import { castOf, kindSkillRules, type KindCast, type KindSkillId } from '../../engine/src/kind-skills';
 import { skillCues } from './sprout-modular-motion';
 import type { CombatTown } from '../../engine/src/town-monsters';
-import { recentMerges, sproutTier, type Merge } from '../../engine/src/sprout-merge';
+import { callRules, recentMerges, sproutTier, type Merge } from '../../engine/src/sprout-merge';
+import { callOf, type MergeCall } from '../../engine/src/merge-calls';
 import { burstAt } from './particles/particle-emitters';
 import { treePosition } from '../../engine/src/world-map';
 import { activeWorkStroke, workStrokePhase } from '../../engine/src/work-stroke';
@@ -163,6 +164,9 @@ function mergeOf(town: Town, id: number): Merge | undefined {
 }
 /** The three drawn into a merge run to the one that rises: how long they are seen going. */
 const mergeRun = 0.32;
+/** The calls whose call and rise out of the ring have been sent to the particles. */
+const risenCalls = new WeakSet<MergeCall>(),
+  calledCalls = new WeakSet<MergeCall>();
 /** Whether it walks with gathered goods on its back. */
 export const sproutLoaded = (person: Person): boolean =>
   person.carrying > 0 && person.activity !== Activity.Collecting;
@@ -384,8 +388,23 @@ export function moveSprout(
   if (merged && sprite.wakeAt < merged.at - makingTiming.down - makingTiming.stand) {
     sprite.wakeAt = merged.at + mergeRun - makingTiming.down - makingTiming.stand;
     sprite.wakeFrom = project(foot.x, foot.y);
+    if (!s.reducedMotion) {
+      const seed = (person.id * 2654435761) >>> 0;
+      burstAt(s, town, 'level-leaf', { foot, seed, at: merged.at + mergeRun, lift: 4 });
+      burstAt(s, town, 'merge-ring', { foot, seed: seed ^ 0x6e72, at: merged.at + mergeRun });
+    }
+  }
+  // Called to merge and standing in its ring (`sprout-merge.ts`): gilt and limewash rise out of the ring.
+  const called = callOf(town, person.id);
+  // Called: a small ring of gilt opens under the one the others run to.
+  if (called && called.keeper === person.id && !calledCalls.has(called)) {
+    calledCalls.add(called);
+    if (!s.reducedMotion) burstAt(s, town, 'merge-ring', { foot: called.spot, seed: (person.id * 7919) >>> 0, at: called.calledAt });
+  }
+  if (called && called.keeper === person.id && called.ringAt >= 0 && !risenCalls.has(called)) {
+    risenCalls.add(called);
     if (!s.reducedMotion)
-      burstAt(s, town, 'level-leaf', { foot, seed: (person.id * 2654435761) >>> 0, at: merged.at + mergeRun, lift: 4 });
+      burstAt(s, town, 'merge-rise', { foot: called.spot, seed: (person.id * 40503) >>> 0, at: called.ringAt + callRules.rise, lift: 2 });
   }
   if (!same) {
     sprite.calling = person.calling;

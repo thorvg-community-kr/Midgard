@@ -35,6 +35,7 @@ import { stepDefence } from './settlement-defence';
 import { stayInside, tidyLeisure } from './unit-leisure';
 import { noteFight, tidyRuns } from './sprout-run';
 import { stepHomeLeash, tidyHomeLeash } from './home-leash';
+import { stepMergeCall, stepMerges } from './sprout-merge';
 import { separatePeople, roadWorkSpot, buildingWorkSpot, waitsForFront, roadLayReach, roadWorkHeading } from './person-navigation';
 import { emptyHanded } from './construction-work';
 import type { Town } from './town';
@@ -171,6 +172,8 @@ export function tick(this: TickTown, dt: number): void {
   tidyRuns(this);
   stepBand(this as Town);
   tidyPlaces(this as Town);
+  // Fours of a kind called together to merge, at a calm moment (`sprout-merge.ts`).
+  stepMerges(this as Town);
   tickProbe.lap?.('band');
   // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
   const abroad: Point[] = [];
@@ -259,6 +262,11 @@ export function tick(this: TickTown, dt: number): void {
     }
     // Out past the green round its home, a tree child at the base breaks off and comes back (`home-leash.ts`).
     if (sprout && stepHomeLeash(this as Town, p)) {
+      if (p.moving()) this.walk(p, dt);
+      continue;
+    }
+    // Called to merge, it runs to its place in the ring and stands there until the fold (`sprout-merge.ts`).
+    if (sprout && stepMergeCall(this as Town, p)) {
       if (p.moving()) this.walk(p, dt);
       continue;
     }
