@@ -73,6 +73,7 @@ export const odinPerkPhrases: Phrases = {
   'Every tree child can take more blows.': '모든 나무아이가 더 많은 공격을 버팁니다.',
   'Harder blows': '더 센 공격',
   'Every tree child strikes harder.': '모든 나무아이가 더 세게 칩니다.',
+  'Every tree child walks and runs faster.': '모든 나무아이가 더 빨리 걷고 달립니다.',
   'Busy workers': '부지런한 일꾼',
   'Workers fell, mine, build and lay roads faster.': '일꾼이 나무를 베고, 돌을 캐고, 짓고, 길을 더 빨리 놓습니다.',
   'Stronger warriors': '더 강한 전사',

@@ -61,6 +61,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   // Bought only at the training ground (`training-ground.ts`), never on a card.
   perk('units:health', 'Health', 'Every tree child can take more blows.', endless),
   perk('units:blow', 'Attack', 'Every tree child strikes harder.', endless),
+  perk('units:pace', 'Speed', 'Every tree child walks and runs faster.', endless),
   perk('units:work', 'Busy workers', 'Workers fell, mine, build and lay roads faster.', endless),
   perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', endless, ['type:warrior']),
   perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', endless, ['type:archer']),
@@ -126,8 +127,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   }),
 ];
 /** Rows bought only at the training ground (the user, 2026-12-02: "Training ground → just make it separate
- * attack/health upgrades, simply."). */
-export const trainedRows: readonly string[] = ['units:blow', 'units:health'];
+ * attack/health upgrades, simply."; 2026-12-03, "add upgrading the units' movement speed"). */
+export const trainedRows: readonly string[] = ['units:blow', 'units:health', 'units:pace'];
 /** The kind of tree child a row strengthens, for its card's label and picture; null for a row of every kind. */
 export function perkUnit(row: PerkSpec): UnitType | null {
   if (row.kind !== 'units') return null;
@@ -170,6 +171,10 @@ export const perkRules = {
   paceMost: 0.3,
   quickMost: 0.4,
   close: 0.3,
+  /** The training ground's Speed (`units:pace`): every tree child's pace rises toward `unitPaceMost` more, each level
+   * closing `unitPaceClose` of what is left (8% at the first level, about 25% at the fourth, never past half again). */
+  unitPaceMost: 0.5,
+  unitPaceClose: 0.16,
   /** Once Homes is taken, the second card is a building set only every `setEvery` choices and one of anything else, so
    * a set the player passes over does not hold a card of every offer (it did: Workshops stood in nearly every offer
    * from the fourth minute on). */
@@ -437,7 +442,8 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
   };
   return {
     ...stats, health: stats.health * health * (1 + perkRules.kindHealth * tough) * merged.health,
-    pace: stats.pace * toward(perkRules.paceMost, fleet),
+    pace: stats.pace * toward(perkRules.paceMost, fleet) *
+      (1 + perkRules.unitPaceMost * (1 - (1 - perkRules.unitPaceClose) ** perkCount(town, 'units:pace'))),
     ...(quickened ? { quick: toward(perkRules.quickMost, quickened) } : {}), blow: stats.blow * blow * merged.blow, gear: stats.gear * blow * merged.blow,
     work: stats.work * work * merged.work, tools: stats.tools * work * merged.work,
     sweep, chain, heal, trained,

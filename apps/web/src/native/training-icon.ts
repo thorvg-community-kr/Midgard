@@ -12,6 +12,7 @@ const kinds: Readonly<Record<UnitType, HudGlyph>> = {
 const upgrades: Readonly<Record<string, readonly [HudGlyph, MaterialName]>> = {
   health: ['heart', 'fire'],
   blow: ['attack', 'linen'],
+  pace: ['move', 'pine'],
   work: ['work', 'thatch'],
   shields: ['hold', 'bronze'],
   sweeps: ['sweep', 'gilt'],

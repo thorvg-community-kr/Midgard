@@ -30,7 +30,7 @@ describe('runes', () => {
     expect(canTake(town, perkSpec('rune:quick')!)).toBe(true);
     expect(['units:blow', 'units:health', 'odin:health', 'units:shields', 'units:quick-warrior', 'units:quick-archer']
       .map((id) => canTake(town, perkSpec(id)!))).toEqual([false, false, false, true, true, false]);
-    expect(trainingRows(town).map((row) => row.id)).toEqual(['units:health', 'units:blow']);
+    expect(trainingRows(town).map((row) => row.id)).toEqual(['units:health', 'units:blow', 'units:pace']);
   });
 });
 describe('the training ground', () => {
@@ -50,5 +50,9 @@ describe('the training ground', () => {
     expect(wood - town.stock().wood).toBe(20);
     // The next level costs half again.
     expect(trainingCost(town, perkSpec('units:health')!)).toEqual({ wood: 30, stone: 15 });
+    // Speed: every tree child goes 8% faster at its first level.
+    const pace = child.unitStats!.pace;
+    expect(train(town, 'units:pace')).toBe(true);
+    expect(+(child.unitStats!.pace / pace).toFixed(2)).toBe(1.08);
   });
 });
