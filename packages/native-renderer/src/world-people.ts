@@ -19,7 +19,7 @@ import {
   tileHalfWidth,
 } from '../../engine/src/geometry';
 import { f32 as f, clamp, lround } from '../../engine/src/numeric';
-import { Activity, type Hit, type Person } from '../../engine/src/person';
+import { Activity, type Hit, type Monster, type Person } from '../../engine/src/person';
 import { lairBreed, lairKind, type CombatTown } from '../../engine/src/town-monsters';
 import { liftOf } from '../../engine/src/kind-skills';
 import { animalSpec } from '../../engine/src/wildlife';
@@ -30,7 +30,7 @@ import { monsterSize } from '../../engine/src/monster-size';
 import { monsterFacing } from './monster-facing';
 import { SceneNode, ShapeNode } from './paint';
 import { registerPick } from './world-pick-registry';
-import { WorldRendererState } from './world-renderer-state';
+import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { standingRow, registerDepth, cullAround, standsInView, viewRect, reachesView, type Reach } from './world-depth';
 import { agentSprite, monsterParts } from './world-sprites';
 import { animalBody, animalSprite, poseAnimal } from './wildlife-sprites';
@@ -50,6 +50,16 @@ const inSight = (s: WorldRendererState, p: { x: number; y: number }) => s.curren
 /** How far a monster's or an animal's drawing can reach round its foot: its height, a blow's lunge, a rearing. */
 function beastReach(tall: number): Reach {
   return { half: tall * 1.3 + 12, above: tall * 1.4 + 12, below: tall * 0.4 + 8 };
+}
+function placeBeast(s: WorldRendererState, town: Town, sprite: Sprite, beast: Monster, reach: Reach): void {
+  const foot = beast.position;
+  registerDepth(sprite.paint, foot, `beast:${beast.id}`);
+  cullAround(sprite.paint, foot, reach);
+  const row = standingRow(town, foot, s.rows.length);
+  if (row === sprite.row) return;
+  if (sprite.row >= 0) s.rows[sprite.row].remove(sprite.paint);
+  s.rows[row].add(sprite.paint);
+  sprite.row = row;
 }
 /** Odin is his own doll (odin-figure.ts), placed, turned and posed from what the engine says he does. */
 function moveOdin(
@@ -205,7 +215,7 @@ export function moveAgents(
       moveSprout(s, town, person, seconds, view, count, strikes.get(person.id), s.reducedMotion ? undefined : wounds.get(person.id));
     else if (isOdin(person)) moveOdin(s, town, person, seconds, view, count, strikes.get(person.id), wounds.get(person.id));
   }
-  endSprouts(s, town, seconds);
+  endSprouts(s, town);
   for (const [id, figure] of s.figures) {
     if (figure.seen) continue;
     // Struck down for good, he lies where he fell for a breath and fades from the field.
@@ -253,8 +263,22 @@ export function moveAgents(
         sampleDue = sprite.animationFrame !== frame || sprite.animationFps !== fps || sprite.reducedMotion !== s.reducedMotion,
         visible = inSight(s, beast.position);
       if (fps < unitAnimationFps && !sampleDue && sprite.reach) {
-        const unseen = !s.sceneView && (!visible || !reachesView(s, view, beast.position, sprite.reach));
-        if (sprite.unseen === unseen && (unseen || sprite.row >= 0)) continue;
+        const at = beast.position,
+          unseen = !s.sceneView && (!visible || !reachesView(s, view, at, sprite.reach));
+        if (unseen && sprite.unseen) continue;
+        const foot = sprite.pick?.foot;
+        if (!unseen && !sprite.unseen && sprite.row >= 0 && foot) {
+          // Carry the held drawing and its contact offset along with the interpolated position.
+          if (foot.x !== at.x || foot.y !== at.y) {
+            const from = project(foot.x, foot.y), to = project(at.x, at.y),
+              matrix = sprite.paint.matrix;
+            placeBeast(s, town, sprite, beast, sprite.reach);
+            sprite.paint.translate(matrix[2] + (to.x - from.x), matrix[5] + (to.y - from.y));
+            foot.x = at.x;
+            foot.y = at.y;
+          }
+          continue;
+        }
       }
       const rig = monsterParts(sprite.paint),
         size = monsterSize(town, beast),
@@ -272,16 +296,7 @@ export function moveAgents(
       sprite.reducedMotion = s.reducedMotion;
       if (unseen) {
         if (sprite.paint.alpha) sprite.paint.opacity(0);
-      } else {
-        registerDepth(sprite.paint, beast.position, `beast:${beast.id}`);
-        cullAround(sprite.paint, beast.position, drawnReach);
-        const row = standingRow(town, beast.position, count);
-        if (row !== sprite.row) {
-          if (sprite.row >= 0) s.rows[sprite.row].remove(sprite.paint);
-          s.rows[row].add(sprite.paint);
-          sprite.row = row;
-        }
-      }
+      } else placeBeast(s, town, sprite, beast, drawnReach);
       const screen = project(beast.position.x, beast.position.y);
       let facing = rig?.facing ?? (sprite.paint.matrix[0] < 0 ? -1 : 1);
       const moved = rig && rig.last.x >= 0 ? sub(beast.position, rig.last) : point();

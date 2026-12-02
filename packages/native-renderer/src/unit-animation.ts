@@ -1,6 +1,6 @@
 export const unitAnimationFps = 24;
 
-/** The small units share one world scale. Below the close view their feet and bodies hold the same drawing. */
+/** Rate of the small units' pose drawings at this zoom. Placement follows the presented position every frame. */
 export function smallUnitFps(zoom: number): number {
   if (zoom >= 4) return unitAnimationFps;
   if (zoom >= 3) return 18;

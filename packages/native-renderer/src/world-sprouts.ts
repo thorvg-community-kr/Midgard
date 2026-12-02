@@ -417,8 +417,7 @@ export function moveSprout(
     frozen = seconds === sprite.presentedAt,
     moved = foot.x !== sprite.at.x || foot.y !== sprite.at.y;
   sprite.presentedAt = seconds;
-  // The retained root, depth and pick target all stay at the last displayed foot until the next drawing.
-  if (!due && !frozen && (distant || !moved)) return;
+  if (!due && !frozen && !moved) return;
   const loaded = sproutLoaded(person);
   let changed = viewChanged;
   if (due || frozen) {
@@ -430,7 +429,7 @@ export function moveSprout(
     sprite.hand = hand;
   }
   const draw = due || changed;
-  if (!draw && (distant || !moved)) return;
+  if (!draw && !moved) return;
   const step = moved && !entering ? Math.hypot(foot.x - sprite.at.x, foot.y - sprite.at.y) : 0,
     went = step > 0 ? point(foot.x - sprite.at.x, foot.y - sprite.at.y) : null,
     screen = project(foot.x, foot.y);
@@ -682,13 +681,13 @@ function recentLoss(events: readonly CombatEvent[], id: number, now: number): Co
 }
 
 /** Ends the frame: whoever was not met is gone, with a puff where it stood if it went in a fight. */
-export function endSprouts(s: WorldRendererState, town: Town, seconds = town.clock()): void {
+export function endSprouts(s: WorldRendererState, town: Town): void {
   if (!s.sprouts.size) return;
   const state = stateOf(s, town),
     now = town.clock();
   for (const [id, sprite] of s.sprouts) {
     if (sprite.seen) continue;
-    if (sprite.shown && !s.reducedMotion && mergeRunning(s, town, id, sprite, now, seconds)) continue;
+    if (sprite.shown && !s.reducedMotion && mergeRunning(town, id, sprite, now)) continue;
     // Only a recorded loss makes a puff, including a worker lost to its very first blow.
     const lost =
       sprite.shown &&
@@ -701,20 +700,13 @@ export function endSprouts(s: WorldRendererState, town: Town, seconds = town.clo
 
 }
 /** One of three drawn into a merge: it runs to the one that rises, smaller as it goes, and is gone on arriving. */
-function mergeRunning(s: WorldRendererState, town: Town, id: number, sprite: SproutSprite, now: number, seconds: number): boolean {
+function mergeRunning(town: Town, id: number, sprite: SproutSprite, now: number): boolean {
   for (const m of recentMerges(town)) {
     const from = m.absorbed.find((a) => a.id === id);
     if (!from) continue;
     const t = (now - m.at) / mergeRun,
       keeper = town.person(m.keeper);
     if (t >= 1 || t < 0 || !keeper) return false;
-    const fps = smallUnitFps(s.view.zoom);
-    if (fps < unitAnimationFps) {
-      const frame = unitAnimationFrame(seconds, id, fps);
-      if (frame === sprite.animationFrame && fps === sprite.animationFps) return true;
-      sprite.animationFrame = frame;
-      sprite.animationFps = fps;
-    }
     const a = project(from.from.x, from.from.y),
       b = project(keeper.position.x, keeper.position.y),
       e = t * t,

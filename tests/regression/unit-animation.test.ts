@@ -57,8 +57,8 @@ describe('unit animation playback', () => {
     expect(guardDraw).toHaveBeenCalledTimes(1);
   });
 
-  it.each([[6, 120], [3.5, 18], [2.5, 12], [1.5, 8]])(
-    'updates small units and their pick targets together at zoom %s', (zoom, moves) => {
+  it.each([6, 3.5, 2.45, 1.5, 0.75])(
+    'moves small units and their pick targets on every refresh at zoom %s', (zoom) => {
       const town = newOdinTown(5), at = odinOf(town)!.position;
       const child = makeSprout(town, 0, { ...at });
       const foe = new Monster(1200, -1, { ...at });
@@ -71,19 +71,17 @@ describe('unit animation playback', () => {
       const traffic = new Traffic(5), start = town.clock();
       moveAgents(state, town, traffic, 0, []);
       const figures = [state.sprouts.get(child.id)!.paint, state.beasts.get(foe.id)!.paint];
-      const previous = figures.map(p => p.matrix[2]), changes = [0, 0];
       for (let i = 1; i <= 120; ++i) {
         town.time = start + i / 120;
         child.position = foe.position = point(at.x + i / 120, at.y);
         moveAgents(state, town, traffic, i / 120, []);
-        figures.forEach((p, j) => {
+        for (const p of figures) {
           const foot = pickSource(p)!.foot;
+          expect(foot.x).toBeCloseTo(at.x + i / 120, 4);
           expect(p.matrix[2]).toBeCloseTo(project(foot.x, foot.y).x, 3);
-          if (p.matrix[2] !== previous[j]) ++changes[j];
-          previous[j] = p.matrix[2];
-        });
+          expect(p.matrix[5]).toBeCloseTo(project(foot.x, foot.y).y, 3);
+        }
       }
-      expect(changes).toEqual([moves, moves]);
       state.rows = Array.from({ length: 256 }, () => new SceneNode());
       resetSproutRows(state);
       const beast = state.beasts.get(foe.id)!;

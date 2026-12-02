@@ -1,7 +1,5 @@
-// Smooths movement between the 60 Hz simulation ticks for Odin, guardians and small units seen up close.
+// Smooths world movement between the 60 Hz simulation ticks.
 import { point, type Point } from '../../../../packages/engine/src/geometry';
-import { MonsterRank } from '../../../../packages/engine/src/combat-events';
-import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { Town } from '../../../../packages/engine/src/town';
 
 interface Moving {
@@ -14,17 +12,11 @@ const before = new WeakMap<Town, Map<Moving, Point>>();
 /** Where each unit drawn between ticks was shown in the last frame. */
 const shownAt = new WeakMap<Town, Map<Moving, Point>>();
 
-function units(town: Town, smoothSmallUnits: boolean): Moving[][] {
-  if (smoothSmallUnits) return [town.folk, town.beasts, town.animals];
-  const odin = odinOf(town);
-  return [odin ? [odin] : [], town.beasts.filter(beast => beast.rank === MonsterRank.Guardian)];
-}
-
-/** Remembers the units that need interpolation just before the last tick of a frame. */
-export function beforeTick(town: Town, smoothSmallUnits = true): void {
+/** Remembers where units stood just before the last tick of a frame. */
+export function beforeTick(town: Town): void {
   const known = before.get(town),
     kept = new Map<Moving, Point>();
-  for (const group of units(town, smoothSmallUnits))
+  for (const group of [town.folk, town.beasts, town.animals])
     for (const unit of group) {
       const at = known?.get(unit);
       if (at) {
@@ -45,13 +37,13 @@ export function forgetTicks(town: Town): void {
  * Puts every unit `share` (0 to 1) of the way from where it stood before the last tick to where it stands, for
  * drawing; the returned function puts them back. A unit whose place was changed meanwhile keeps the new place.
  */
-export function presentBetweenTicks(town: Town, share: number, smoothSmallUnits = true): () => void {
+export function presentBetweenTicks(town: Town, share: number): () => void {
   const known = before.get(town),
     drawn = new Map<Moving, Point>();
   shownAt.set(town, drawn);
   if (!known || !(share < 1)) return () => {};
   const shown: [Moving, Point, Point][] = [];
-  for (const group of units(town, smoothSmallUnits))
+  for (const group of [town.folk, town.beasts, town.animals])
     for (const unit of group) {
       const was = known.get(unit),
         now = unit.position;
