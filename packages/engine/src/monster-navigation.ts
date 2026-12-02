@@ -34,13 +34,18 @@ function attackPoints(building: Building): Point[] {
   return points;
 }
 const packSize = 8;
+/** A group's spread: a hunt or a march keeps its shoulder until this many tiles from its end, and each raider's own
+ * pace is within this share of the stream's. */
+export const spreadRules = { taper: 5, near: 4, pace: 0.08 };
 
-/** Each pack favours part of the trail. Its members take different shoulders within it. */
+/** Each pack favours part of the trail. Its members take different shoulders within it, so a group walks in as a
+ * loose body several tiles across rather than a file (the user, 2026-12-02: "The enemy units come out far too much
+ * in a single line. I'd like them to come out a bit more spread."). */
 function flank(town: TownState, beast: Monster): number {
   const pack = Math.floor(beast.id / packSize), seed = town.world.seed();
   const middle = (variation(pack ^ seed, beast.lair) - 0.5) * 3.2;
-  const shoulder = ((beast.id * 3) % packSize - 3.5) * 0.74;
-  return middle + shoulder + (variation(beast.id, seed) - 0.5) * 0.42;
+  const shoulder = ((beast.id * 3) % packSize - 3.5) * 0.85;
+  return middle + shoulder + (hash01(seed, beast.id, 0x5f1a) - 0.5) * 0.8;
 }
 
 function marchTrail(path: readonly Point[]): Point[] {
@@ -58,17 +63,21 @@ function marchTrail(path: readonly Point[]): Point[] {
 
 /** Carry a shoulder through bends and short legs. Check a route back to the shared trail at each
  * sample so the pack can fold into a real pass and fan out as soon as the ground opens again. */
-function spreadMarch(town: TownState, beast: Monster, path: Point[]): Point[] {
+function spreadMarch(town: TownState, beast: Monster, path: Point[], taper = 0): Point[] {
   const trail = marchTrail(path), side = flank(town, beast);
   if (trail.length < 3) return trail;
+  // Tiles left to the end at each sample: a hunt closes in on its prey from its shoulder over the last `taper`.
+  const left = new Array<number>(trail.length).fill(0);
+  for (let i = trail.length - 2; i >= 0; --i) left[i] = left[i + 1] + distance(trail[i], trail[i + 1]);
   const route = [trail[0]];
   for (let i = 1; i < trail.length - 1; ++i) {
     const at = trail[i], next = trail[i + 1], prev = trail[i - 1];
     const dx = next.x - prev.x, dy = next.y - prev.y, span = Math.hypot(dx, dy);
+    const narrow = taper > 0 ? Math.min(1, left[i] / taper) : 1;
     let foot = at;
-    if (span > 0.01) {
+    if (span > 0.01 && narrow > 0) {
       for (const width of [1, 0.65, 0.32]) {
-        const offset = side * width / span;
+        const offset = side * width * narrow / span;
         const candidate = point(at.x - dy * offset, at.y + dx * offset);
         if (town.grid.clear(route[route.length - 1], candidate, Infinity, true) &&
             town.grid.clear(candidate, next, Infinity, true)) {
@@ -88,7 +97,9 @@ function spreadMarch(town: TownState, beast: Monster, path: Point[]): Point[] {
 export function raidPackPaces(town: TownState): Map<Monster, number> {
   const bands = new Map<number, Monster[]>(), paces = new Map<Monster, number>();
   for (const beast of town.beasts) {
-    if (!beast.raider || beast.health <= 0 || beast.prey < 0 || !beast.path.length) continue;
+    if (!beast.raider || beast.health <= 0 || !beast.path.length) continue;
+    // Each walks at its own pace a little, so a group strings out into depth as well as across.
+    paces.set(beast, 1 + (hash01(town.world.seed(), beast.id, 0x9a7e) - 0.5) * 2 * spreadRules.pace);
     const band = Math.floor(beast.id / packSize), members = bands.get(band);
     if (members) members.push(beast);
     else bands.set(band, [beast]);
@@ -109,7 +120,7 @@ export function raidPackPaces(town: TownState): Map<Monster, number> {
       }
       if (count) {
         const depth = (variation(beast.id, beast.lair) - 0.5) * 1.8;
-        paces.set(beast, Math.max(0.66, Math.min(1.25, 1 + 0.17 * (depth - lead / (len * count)))));
+        paces.set(beast, (paces.get(beast) ?? 1) * Math.max(0.66, Math.min(1.25, 1 + 0.17 * (depth - lead / (len * count)))));
       }
     }
   }
@@ -276,15 +287,23 @@ function reaim(town: TownState, beast: Monster): void {
 }
 
 /** Goes for `p`: straight while the way is open, else by a search now and then. */
-function hunt(town: TownState, beast: Monster, p: Person): void {
+function hunt(town: TownState, beast: Monster, p: Person, routes?: Map<number, Point[]>): void {
   beast.prey = -1;
   // A hunter far off needs its way only roughly: a horde of them must not search again for every step its prey takes.
-  const end = beast.path.at(-1),
-    near = Math.max(1.5, raidAimRules.roughly * distance(beast.position, p.position));
+  const end = beast.path.at(-1), gap = distance(beast.position, p.position),
+    near = Math.max(1.5, raidAimRules.roughly * gap);
   if (end && distance(end, p.position) < near && town.grid.clear(beast.position, beast.path[0], Infinity, true)) return;
-  if (town.grid.clear(beast.position, p.position, Infinity, true)) beast.path = [{ ...p.position }];
+  if (town.grid.clear(beast.position, p.position, Infinity, true))
+    beast.path = gap > spreadRules.near ? spreadMarch(town, beast, [beast.position, { ...p.position }], spreadRules.taper).slice(1) : [{ ...p.position }];
   else {
-    beast.path = town.grid.path(beast.position, p.position, true).slice(1);
+    // A group hunting one of Odin's searches once and its members join that way, each on its own shoulder.
+    const key = huntRoute(p.id), shared = routes?.get(key);
+    let way = shared ? joinMarch(town, beast.position, p.position, shared) : [];
+    if (!way.length) {
+      way = town.grid.path(beast.position, p.position, true);
+      if (routes && !shared && way.length >= 2) routes.set(key, marchTrail(way));
+    }
+    beast.path = way.length ? spreadMarch(town, beast, way, spreadRules.taper).slice(1) : [];
     if (!beast.path.length) {
       if (!noWay.has(town)) noWay.set(town, new Map());
       noWay.get(town)!.set(p.id, { revision: town.walkRevision, until: town.time + 2 * raidAimRules.retry });
@@ -294,6 +313,8 @@ function hunt(town: TownState, beast: Monster, p: Person): void {
 }
 /** A group's shared way to the World Tree's shore among its routes, which are otherwise kept by building id. */
 const shoreRoute = -1;
+/** A group's shared way to one of Odin's people it hunts. */
+const huntRoute = (person: number): number => -2 - person;
 /**
  * Marches on a point of the ground: straight while the way is open, else by a search now and then. A group setting
  * out together (`routes`) searches once and its members join that way, as a group bound for a building does.
@@ -304,13 +325,12 @@ function marchOn(town: TownState, beast: Monster, at: Point, routes?: Map<number
   if (end && distance(end, at) < 1.5 && town.grid.clear(beast.position, beast.path[0], Infinity, true)) return true;
   const shared = routes?.get(shoreRoute);
   let way: Point[] = [];
-  if (town.grid.clear(beast.position, at, Infinity, true)) beast.path = [{ ...at }];
-  else if (shared && (way = joinMarch(town, beast.position, at, shared)).length) beast.path = way.slice(1);
-  else {
-    const path = town.grid.path(beast.position, at, true);
-    if (routes && !shared && path.length >= 2) routes.set(shoreRoute, marchTrail(path));
-    beast.path = path.slice(1);
+  if (town.grid.clear(beast.position, at, Infinity, true)) way = [beast.position, { ...at }];
+  else if (!shared || !(way = joinMarch(town, beast.position, at, shared)).length) {
+    way = town.grid.path(beast.position, at, true);
+    if (routes && !shared && way.length >= 2) routes.set(shoreRoute, marchTrail(way));
   }
+  beast.path = way.length ? spreadMarch(town, beast, way, spreadRules.taper).slice(1) : [];
   stalledRaiders.set(beast, { revision: town.walkRevision, retry: town.time + raidAimRules.retry + (beast.id % 7) * 0.1 });
   if (beast.path.length) return true;
   shoreBlocked.set(town, { revision: town.walkRevision, until: town.time + 2 * raidAimRules.retry });
@@ -323,9 +343,9 @@ function shoreOpen(town: TownState): boolean {
   return !lately || lately.revision !== town.walkRevision || town.time >= lately.until;
 }
 /** Before any building stands a raider goes for Odin, round whom his people are; it looks again every few seconds. */
-function seekOdin(town: TownState, beast: Monster): void {
+function seekOdin(town: TownState, beast: Monster, routes?: Map<number, Point[]>): void {
   const odin = town.folk.find(isOdin);
-  if (odin && odin.downedAt < 0 && !wayless(town, odin) && town.grid.sharesLand(beast.position, odin.position)) hunt(town, beast, odin);
+  if (odin && odin.downedAt < 0 && !wayless(town, odin) && town.grid.sharesLand(beast.position, odin.position)) hunt(town, beast, odin, routes);
   else {
     beast.prey = -1;
     beast.path = [];
@@ -353,11 +373,11 @@ export function planRaiderApproach(town: TownState, beast: Monster, waveRoutes?:
   }
   const hunted = huntedOf(town, beast);
   if (hunted) {
-    hunt(town, beast, hunted);
+    hunt(town, beast, hunted, waveRoutes);
     return;
   }
   if (!aim) {
-    seekOdin(town, beast);
+    seekOdin(town, beast, waveRoutes);
     return;
   }
   const eligible = (b: Building): boolean => raidableBuilding(town, b) && b.kind !== Structure.Wall;

@@ -21,7 +21,7 @@ import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
 import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, pressBrutes, pressOn, pressToughness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
-import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster } from './gate-progression';
+import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster, musterRules } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
 import { Boon, boon, boonRules } from './gate-boons';
@@ -183,7 +183,8 @@ export function sendRanks(town: CombatTown, gate: number, ranks: readonly Monste
 function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank[], forOdin: boolean): Monster[] {
   if (!besieged(town) && !town.placed.some(b => raidableBuilding(town, b))) return [];
   // The group gathers behind its mouth, farther out, so that none of it stands nearer the play area than the mouth.
-  const spread = 0.48 * Math.sqrt(Math.max(0, ranks.length - 1)),
+  // It gathers loosely, not on one point, so that it sets out as a body (`musterRules.gather` tiles between members).
+  const spread = musterRules.gather * Math.sqrt(Math.max(0, ranks.length - 1)),
     muster = streamMuster(town, gate, town.raidCount, spread), mouth = town.grid.nearestWalkable(muster.at),
     behind = muster.back && add(mouth, scale(muster.back, spread)),
     entrance = behind && town.grid.walkable(behind) && town.grid.clear(mouth, behind, Infinity, true) ? behind : mouth,
@@ -191,8 +192,10 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     // Later is harder: health and bite by the minutes held (`hardness`), never more raiders.
     hard = town.combatField ? 1 : hardnessNow(town) * (forOdin ? 1 : pressToughness(town));
   const group = ranks.map((rank, i) => {
-    const slot = add(entrance, rotated(point(0.48 * Math.sqrt(i), 0), i * 2.39996)),
-      at = town.grid.walkable(slot) && town.grid.clear(entrance, slot, Infinity, true) ? slot : entrance;
+    const out = rotated(point(musterRules.gather * Math.sqrt(i), 0), i * 2.39996),
+      fits = (q: Point) => town.grid.walkable(q) && town.grid.clear(entrance, q, Infinity, true),
+      slot = add(entrance, out), half = add(entrance, scale(out, 0.5)),
+      at = fits(slot) ? slot : fits(half) ? half : entrance;
     const beast = new Monster(town.nextMonster++, muster.lair, at);
     beast.raider = true;
     beast.home = { ...at };

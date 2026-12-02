@@ -106,9 +106,9 @@ export function streamMuster(town: TownState, gate: number, group: number, sprea
 }
 
 /** How a group comes out nearer than its way's mouth: in steps of this many tiles toward the rim, never nearer than
- * `rimGap` tiles to it. It does so however many are afield, so that a thick horde presses on
+ * `rimGap` tiles to it; `gather` spaces its members where it gathers (`musterRanks`). It does so however many are afield, so that a thick horde presses on
  * the shore instead of walking the land beyond; the largest fight's cost is `studies/defence/crowd-cost.ts`'s. */
-export const musterRules = { step: 0.5, rimGap: 2 };
+export const musterRules = { step: 0.5, rimGap: 2, gather: 0.75 };
 /** The walk from the mouth to the gate over the open land, kept while that land keeps its shape. */
 // One a mouth, so a map's walk is found once.
 const wayWalks = new WeakMap<TownState, Map<Point, { shape: number; rim: Point; walk: Point[] }>>();
