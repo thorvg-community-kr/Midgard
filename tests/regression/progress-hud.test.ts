@@ -274,7 +274,7 @@ describe("buildings' windows", () => {
     return { town, yard, ui, show, wheel };
   };
 
-  it('fits the training window below the HUD with its two rows, attack and health, and buys a level', () => {
+  it('fits the training window below the HUD with its three rows, attack, health and speed, and buys a level', () => {
     const width = 920, height = 410, { town, ui, show, wheel } = trainingPanel(width, height, false);
     try {
       intoPool(town, Product.Wood, 200);
@@ -283,7 +283,7 @@ describe("buildings' windows", () => {
       const panel = ui.control('window/building')![1];
       expect(panel.y).toBeGreaterThanOrEqual(topBand(ui.app));
       expect(panel.y + panel.h).toBeLessThanOrEqual(height);
-      expect(ui.context.controlBounds('train/').length).toBe(2);
+      expect(ui.context.controlBounds('train/').length).toBe(3);
       ui.click('train/units:blow');
       expect(town.told).toContain('train:units:blow');
       wheel(4, 4, -1);
