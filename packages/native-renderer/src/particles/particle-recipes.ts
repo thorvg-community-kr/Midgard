@@ -145,31 +145,33 @@ export const recipes = {
     direction: -Math.PI / 2, size: [0.75, 1.3], least: 1.5, align: 'upright', sizeCurve: 'blink',
     tones: ['glass', 'fire', 'ash'], steps: [0, 0.42, 0.82], layer: 2, held: 2, tier: Standing, priority: Priority.Work, cap: 20, fade: 'none',
   },
-  /** A breath rolling out over its cone in low flat swells, frost or fire by the caller's tones; it thins away. */
+  /** A breath rolling out over its cone in low flat swells, frost or fire by the caller's tones; it thins away. The
+   * frost's is deep ice blue, never rime white, so it reads on the snow of its own step (the user, 2026-12-03: the
+   * lord's frost "can't be seen, the background is too white"). */
   'boss-breath': {
     shape: 'puff', count: 18, lean: 8, life: [0.5, 0.7], motion: 'ease', travel: 'out', speed: [70, 120], spread: 0.5,
     squash: 1, gravity: 30, align: 'upright', size: [7, 12], uneven: true, sizeCurve: 'swell', start: 0.45, end: 1.5,
-    tones: ['rime@225'], toneB: 'snow@235', stagger: 0.018, layer: 1, held: 3, tier: Standing, priority: Priority.Moment,
+    tones: ['rimeCrest@230'], toneB: 'bannerBlue@240', stagger: 0.018, layer: 1, held: 3, tier: Standing, priority: Priority.Moment,
     cap: 96, pales: true, fade: 'alpha',
   },
   /** Flecks the breath leaves on the ground where it rolled: rime or char, lying a moment. */
   'boss-breath-fleck': {
     shape: 'facet', count: 8, lean: 4, life: [0.9, 1.3], motion: 'ease', travel: 'out', speed: [40, 110], spread: 0.5,
-    squash: 1, align: 'spin', angle: [0, 3.1], size: [1.2, 1.9], least: 2.4, sizeCurve: 'steady', tones: ['rime'],
-    toneB: 'rime.shade', settle: 'mark', stagger: 0.015, layer: 0, held: 3, tier: Ground, priority: Priority.Moment, cap: 96,
+    squash: 1, align: 'spin', angle: [0, 3.1], size: [1.2, 1.9], least: 2.4, sizeCurve: 'steady', tones: ['rimeCrest'],
+    toneB: 'bannerBlue.shade', settle: 'mark', stagger: 0.015, layer: 0, held: 3, tier: Ground, priority: Priority.Moment, cap: 96,
     pales: true, fade: 'shrink',
   },
   /** An ice shard thrown along its line: one long facet flying flat and fast, breaking where it ends. */
   'boss-shard': {
     shape: 'shard', count: 1, lean: 1, life: 0.24, motion: 'ease', travel: 'linear', speed: 0, spread: 0, squash: 1,
-    align: 'velocity', size: [3.2, 3.8], least: 5, aspect: 0.45, sizeCurve: 'steady', tones: ['rime'], toneB: 'snow', layer: 2,
+    align: 'velocity', size: [4.4, 5.2], least: 7, aspect: 0.45, sizeCurve: 'steady', tones: ['rimeCrest'], toneB: 'woad', layer: 2,
     held: 2, tier: Standing, priority: Priority.Moment, cap: 24, pales: true, fade: 'none',
     then: [{ recipe: 'boss-shard-break', at: 1, inherit: 'pose' }],
   },
   'boss-shard-break': {
     shape: 'facet', count: 3, lean: 2, life: [0.3, 0.42], motion: 'ballistic', speed: [30, 55], spread: 2.4,
-    direction: -Math.PI / 2, gravity: 260, ground: 'land', spin: [-6, 6], align: 'spin', size: [1, 1.5], least: 2,
-    sizeCurve: 'steady', tones: ['rime'], toneB: 'rime.shade', layer: 1, held: 2, tier: Standing, priority: Priority.Moment,
+    direction: -Math.PI / 2, gravity: 260, ground: 'land', spin: [-6, 6], align: 'spin', size: [1.3, 1.9], least: 2.6,
+    sizeCurve: 'steady', tones: ['rimeCrest'], toneB: 'woad', layer: 1, held: 2, tier: Standing, priority: Priority.Moment,
     cap: 60, pales: true, fade: 'shrink',
   },
   /** Surtr's fire rain is a meteor storm (the user, 2026-12-02: "make the effects showy like a meteor. Pillars of fire

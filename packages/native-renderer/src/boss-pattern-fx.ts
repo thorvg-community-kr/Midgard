@@ -112,7 +112,7 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       if (shape.kind !== 'sector') break;
       const way = screenWay(shape.at, toward(shape.at, shape.facing, shape.radius)),
         fire = name === 'firebreath',
-        cloud = fire ? ['fire@225', 'lava@235'] : ['rime@225', 'snow@235'];
+        cloud = fire ? ['fire@225', 'lava@235'] : ['rimeCrest@230', 'bannerBlue@240'];
       const boss = bossAfield(town), mouth = boss ? monsterHeight(town, boss, s) * 0.45 : 20;
       burstAt(s, town, 'boss-breath', {
         foot: shape.at, lift: mouth, angle: way.angle, seed, at: at - 0.12, tones: [namedTone(cloud[0])], toneB: namedTone(cloud[1]),
@@ -120,7 +120,7 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       });
       burstAt(s, town, 'boss-breath-fleck', {
         foot: shape.at, angle: way.angle, seed: seed + 1, at,
-        tones: fire ? [namedTone('ash')] : [namedTone('rime')], toneB: namedTone(fire ? 'ash.shade' : 'rime.shade'),
+        tones: fire ? [namedTone('ash')] : [namedTone('rimeCrest')], toneB: namedTone(fire ? 'ash.shade' : 'bannerBlue.shade'),
         change: { speed: [way.length * 0.3, way.length * 0.95], spread: shape.half * 0.9 },
       });
       if (fire) for (const [i, p] of along(shape, 3, 0.6).entries()) burstAt(s, town, 'slam-tongue', { foot: p, seed: seed + 500 + i, at: at + 0.05 * i });

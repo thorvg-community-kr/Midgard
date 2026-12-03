@@ -240,7 +240,7 @@ function meteor(s: WorldRendererState, town: Town, at: Point, laid: number, land
  * rock, the frost's with rime thrown over the ground, Ymir's thought's with the ground's dust. */
 function roar(s: WorldRendererState, town: Town, boss: Monster, seed: number, at: number): void {
   const family = familyOf(town, boss), tall = figureOf(s, town, boss).height,
-    cloud = family === Family.Fire ? ['fire@225', 'lava@235'] : family === Family.Frost ? ['rime@225', 'snow@235'] : ['void@210', 'rime@225'];
+    cloud = family === Family.Fire ? ['fire@225', 'lava@235'] : family === Family.Frost ? ['rimeCrest@230', 'bannerBlue@240'] : ['void@210', 'rime@225'];
   for (let k = 0; k < 2; ++k)
     burstAt(s, town, 'boss-breath', {
       foot: boss.position, lift: tall * (0.5 + 0.25 * k), angle: k ? 0 : Math.PI, seed: seed + k, at: at + 0.1,
@@ -252,7 +252,7 @@ function roar(s: WorldRendererState, town: Town, boss: Monster, seed: number, at
   } else
     burstAt(s, town, 'boss-breath-fleck', {
       foot: boss.position, seed: seed + 3, at: at + 0.15, change: { spread: Math.PI, speed: [40, 120], count: 12 },
-      tones: [namedTone(family === Family.Frost ? 'rime' : 'bone')], toneB: namedTone(family === Family.Frost ? 'rime.shade' : 'bone.shade'),
+      tones: [namedTone(family === Family.Frost ? 'rimeCrest' : 'bone')], toneB: namedTone(family === Family.Frost ? 'bannerBlue.shade' : 'bone.shade'),
     });
 }
 /** In its second phase a boss's look is a step fiercer: flames lick up off the fire's, rime clings and spreads about
