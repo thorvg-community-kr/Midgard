@@ -1,5 +1,7 @@
 import { backpackSize, equippedItem, isShield, itemCatalog, itemSpec, lineOf, type EquipmentSlot, type ItemSpec } from './equipment';
 import { hash01 } from './numeric';
+import { favourOf } from './hero-favour';
+import { armsVariety } from './kind-varieties';
 import { birthMake, hasPerk } from './odin-perks';
 import type { Person } from './person';
 import { isTreeBorn } from './sprout-rules';
@@ -77,8 +79,10 @@ export function giveBirthGear(town: TownState, p: Person): void {
 export function armsLot(town: TownState, p: Person): string | null {
   const arms = sproutGearRules.arms[unitTypeOf(p)];
   if (!arms.length) return null;
-  let roll = hash01(town.world.seed(), p.id, arms.length, 0x7a11);
-  for (const [id, share] of arms) {
+  // A warrior's weapons each weighted by the favour of the gods joined (`hero-favour.ts`); none joined, the lot alone.
+  const weighed = arms.map(([id, share]) => [id, share * (unitTypeOf(p) === 'warrior' ? favourOf(town, armsVariety(id)) : 1)] as const);
+  let roll = hash01(town.world.seed(), p.id, arms.length, 0x7a11) * weighed.reduce((sum, [, w]) => sum + w, 0);
+  for (const [id, share] of weighed) {
     if (roll < share) return id;
     roll -= share;
   }

@@ -34,10 +34,13 @@ export const varietyRules = {
 export const varietyOf = (town: TownState, p: Person): Variety | null => varietyBySeed(town.world.seed(), p);
 /** The same by the world's seed alone, for the picture. */
 export function varietyBySeed(seed: number, p: Person): Variety | null {
-  if (!isTreeBorn(p)) return null;
-  const lots = varietyRules.lots[unitTypeOf(p)];
+  return isTreeBorn(p) ? varietyFor(seed, p.id, unitTypeOf(p)) : null;
+}
+/** The variety a tree child of id `id` would have as a `kind`, else null for a kind without varieties. */
+export function varietyFor(seed: number, id: number, kind: UnitType): Variety | null {
+  const lots = varietyRules.lots[kind];
   if (!lots) return null;
-  let roll = hash01(seed, p.id, 0x5a7e);
+  let roll = hash01(seed, id, 0x5a7e);
   for (const [id, share] of lots) {
     if (roll < share) return id;
     roll -= share;
@@ -78,6 +81,9 @@ export function warriorVarietyOf(p: Person): WarriorVariety | null {
   }
 }
 export const isMaulWarrior = (p: Person): boolean => warriorVarietyOf(p) === 'maul';
+/** A warrior's variety by the line of the weapon it is born with (`sproutGearRules.arms`). */
+export const armsVariety = (id: string): WarriorVariety =>
+  id.includes('sword') ? 'sword' : id.includes('spear') ? 'spear' : id.includes('club') || id.includes('mace') ? 'maul' : 'axe';
 /** The names the player reads, by a warrior's variety. */
 export const warriorVarietyNames: Record<WarriorVariety, string> = {
   sword: 'Sword Warrior', axe: 'Axe Warrior', spear: 'Spear Warrior', maul: 'Maul Warrior',

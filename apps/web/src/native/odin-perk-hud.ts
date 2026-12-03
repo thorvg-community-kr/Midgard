@@ -4,6 +4,7 @@ import { isSprout, nextBirths } from '../../../../packages/engine/src/sprouts';
 import { birthShort, fighterRules, fighterWeights } from '../../../../packages/engine/src/fighter-births';
 import { Product } from '../../../../packages/engine/src/building-catalog';
 import { drawResourceIcon } from './resource-icon-hud';
+import { favourWords } from '../../../../packages/engine/src/hero-favour';
 import type { Shape } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, EventType, Rect, board, button, tag, well } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
@@ -370,9 +371,11 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
   c.rect(art, tone(palette.hudPaper.shade), 4);
   perkPicture(c, row, art.inset(4));
   // A row of one kind names it on its picture (the user, 2026-12-02: "as individual kind upgrade cards").
-  const unit = perkUnit(row);
-  if (unit) {
-    const word = unitType(unit).name + 's', w = Math.min(art.w, c.textWidth(word, 11, true) + 14),
+  const unit = perkUnit(row),
+    // A god's card of the Æsir says which fighters it makes more likely (`hero-favour.ts`).
+    favour = row.id.startsWith('aesir:') ? favourWords(row.id.slice('aesir:'.length)) : null;
+  if (unit || favour) {
+    const word = favour ?? unitType(unit!).name + 's', w = Math.min(art.w, c.textWidth(word, 11, true) + 14),
       label = new Rect(art.x + art.w - w, art.y + art.h - 18, w, 18);
     c.rect(label, tone(palette.hudPaper.lit), 3);
     c.text(label, word, t.ink, 11, true, Align.Center);

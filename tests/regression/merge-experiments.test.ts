@@ -10,6 +10,7 @@ import { chooseBirth, unitTypeOf } from '../../packages/engine/src/unit-types';
 import { Product } from '../../packages/engine/src/building-catalog';
 import { intoPool, poolAmount } from '../../packages/engine/src/odin-pouch';
 import { mergeKey } from '../../packages/engine/src/sprout-merge';
+import { fighterKind } from '../../packages/engine/src/fighter-births';
 import { sproutTier } from '../../packages/engine/src/sprout-merge';
 import { Town } from '../../packages/engine/src/town';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -84,6 +85,15 @@ describe('worker and fighter births', () => {
     expect(poolAmount(town, Product.Wood)).toBe(1);
     expect(poolAmount(town, Product.Stone)).toBe(0);
     expect(town.folk.filter((p) => p.health > 0 && unitTypeOf(p) !== 'worker' && p !== odinOf(town)).length).toBe(1);
+  });
+  it('draws fighters by the kinds alone until a god joins, then favours what the god favours', () => {
+    const town = newOdinTown(5),
+      mages = () => Array.from({ length: 300 }, (_, i) => fighterKind(town, 10_000 + i)).filter((k) => k === 'mage').length;
+    const plain = mages();
+    expect(plain).toBeGreaterThan(70);
+    expect(plain).toBeLessThan(130);
+    town.told.push('aesir:loki');
+    expect(mages()).toBeGreaterThan(plain * 1.3);
   });
   it('merges fighters only with the same weapon', () => {
     const town = newOdinTown(5),

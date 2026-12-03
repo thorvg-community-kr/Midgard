@@ -5,6 +5,9 @@
 // has made of that kind's own rows, so taking a kind's cards tilts the births toward it. Nothing is saved.
 import { Product } from './building-catalog';
 import { hash01 } from './numeric';
+import { favourOf } from './hero-favour';
+import { armsVariety, varietyFor } from './kind-varieties';
+import { sproutGearRules } from './sprout-gear';
 import { openTypes, perkCount, perkRows, breakerRows } from './odin-perks';
 import { fromPool, poolAmount } from './odin-pouch';
 import type { Town } from './town';
@@ -35,9 +38,17 @@ export function fighterWeights(town: TownState): { kind: UnitType; weight: numbe
   return fighterTypes.filter((kind) => open.includes(kind))
     .map((kind) => ({ kind, weight: fighterRules.weight + fighterRules.perPick * kindPicks(town, kind) }));
 }
-/** The kind a fighter with id `id` is born as. */
+/** The kind a fighter with id `id` is born as. The gods joined tilt it toward what they favour (`hero-favour.ts`): a
+ * warrior by its weapons' favour over their lot (the weapon is then drawn by it, `armsLot`), an archer or a mage by the
+ * favour of the variety this id would have as one (`varietyFor`). With no god joined every favour is 1. */
 export function fighterKind(town: TownState, id: number): UnitType {
-  const weights = fighterWeights(town);
+  const seed = town.world.seed(),
+    weights = fighterWeights(town).map(({ kind, weight }) => ({
+      kind,
+      weight: weight * (kind === 'warrior'
+        ? sproutGearRules.arms.warrior.reduce((sum, [arm, share]) => sum + share * favourOf(town, armsVariety(arm)), 0)
+        : favourOf(town, varietyFor(seed, id, kind))),
+    }));
   if (!weights.length) return 'warrior';
   let at = hash01(town.world.seed(), id, 0xf16e) * weights.reduce((sum, w) => sum + w.weight, 0);
   for (const w of weights) if ((at -= w.weight) < 0) return w.kind;
