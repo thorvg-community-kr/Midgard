@@ -2,6 +2,7 @@ import { startAtDay } from '../../../../packages/engine/src/day-start';
 import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
 import { stageEpilogue } from './epilogue';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
+import { perkOffer } from '../../../../packages/engine/src/odin-perks';
 import { clearOdinInput, heldKeyEvent, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
 import { holdOpening, perkCardsOpen, startOpeningWait } from './odin-perk-hud';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -344,6 +345,13 @@ export class GameApplication implements Application {
     this.lastHeight = height;
   }
   event(e: AppEvent): void {
+    // Until the opening choice is taken, the arrival's camera settling and its cards standing, Odin does not move (the
+    // user, 2026-12-04): only the interface's own controls take a press.
+    if (this.game.town && !this.game.town.titleShowcase && !this.options?.combatScenario && perkOffer(this.game.town)?.kind === 'opening' && !perkCardsOpen(this.game)) {
+      clearOdinInput(this.game.town);
+      const control = e.type.startsWith('Pointer') && e.finger !== 'stick' && this.game.context.controlAt(e.x, e.y);
+      if (!control) return;
+    }
     // A finger held as Odin's joystick is Odin's alone, never the interface's.
     if (e.finger === 'stick') {
       if (this.game.town && !this.authoringTool()) odinEvent(this.game, e);
