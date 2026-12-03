@@ -3,7 +3,7 @@ import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
 import { ahead, guards, shunsFights, wayTo } from './night-roles';
 import { reachFor } from './home-leash';
-import { belongsToFaction, sameFaction } from './faction';
+import { sameFaction } from './faction';
 import { runOver, sealProgress } from './gate-seals';
 // Native town_monsters.cpp combat, raids, expeditions and damage. Native RNG order is retained.
 import { TownState } from './town-state';
@@ -818,37 +818,8 @@ export function hurtGuest(this: CombatTown, p: Person, killed: boolean): void {
   this.changeRenown(this.settlementOf(p), killed ? -8 : f(-0.4));
   if (killed) this.notify('A guest was killed');
 }
-/** Each road's box, grown by the reach at which a monster tears at it; found once a tick for a whole horde. */
-const roadBoxes = new WeakMap<TownState, { time: number; boxes: number[] }>();
-function nearRoad(town: TownState, at: Point, margin: number): boolean {
-  let known = roadBoxes.get(town);
-  if (known?.time !== town.time) {
-    const boxes: number[] = [];
-    for (const road of town.network.list) {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const q of road.line) [x0, y0, x1, y1] = [Math.min(x0, q.x), Math.min(y0, q.y), Math.max(x1, q.x), Math.max(y1, q.y)];
-      boxes.push(x0 - margin, y0 - margin, x1 + margin, y1 + margin);
-    }
-    roadBoxes.set(town, (known = { time: town.time, boxes }));
-  }
-  const b = known.boxes;
-  for (let i = 0; i < b.length; i += 4) if (at.x >= b[i] && at.y >= b[i + 1] && at.x <= b[i + 2] && at.y <= b[i + 3]) return true;
-  return false;
-}
 export function wreck(this: CombatTown, beast: Monster, dt: number): void {
-  const breed = lairBreed(this.world, beast),
-    match = nearRoad(this, beast.position, 0.6) ? this.network.distance(beast.position) : { distance: Infinity, id: undefined },
-    lane = match.id ?? -1;
-  if (match.distance < f(0.6) && lane >= 0) {
-    const road = this.network.road(lane);
-    if (road && (!beast.raider || belongsToFaction(road)) && road.built >= 1 && road.wear < 1) {
-      road.wear = Math.min(1, f(road.wear + f(f(dt) * (road.paved ? f(0.012) : f(0.025)))));
-      if (road.wear >= 1) {
-        this.notify(road.paved ? 'Monsters tore up a paved road' : 'Monsters tore up a road');
-        this.roadChanged();
-      }
-    }
-  }
+  const breed = lairBreed(this.world, beast);
   if (this.time < beast.ready) return;
   const target = beast.raider ? this.building(beast.prey) : null;
   // The building it came for is tried first, then whatever else it stands against.

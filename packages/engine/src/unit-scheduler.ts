@@ -93,12 +93,8 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   // their own home."); one without takes it in the order it was asked for.
   const home = ownHome(this, p),
     door = home?.door() ?? null;
-  // A laid road is taken up to mend only once it is torn, by one tree child at a time, as a building is: the horde's feet
-  // wear every road it crosses a little all through the battle, wear that changes nothing until the road is torn, and
-  // every worker went to mend it and stood there while the stores stood still.
-  const mender = (road: Road): boolean =>
-    this.folk.some((q) => q !== p && q.health > 0 && q.task === Activity.Roadwork && q.taskSite === road.id);
-  let roads = this.network.roads().filter((road) => road.built < 1 || road.paving >= 0 || (road.wear >= 1 && !mender(road))),
+  // Roads never wear (the user, 2026-12-03), so a road is work only while it is laid or paved.
+  let roads = this.network.roads().filter((road) => road.built < 1 || road.paving >= 0),
     sites = this.placed.filter((b) => !b.built() || b.health < 1);
   if (door) {
     roads = nearestFirst(roads, (road) => road.workPoint(), door);

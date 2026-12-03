@@ -1044,7 +1044,11 @@ function townFields(a: SaveArchive, v: SaveTown): void {
       coverDeposits(v.world, b.pasture);
     }
     for (const field of v.farmland) coverDeposits(v.world, field.outline);
-    for (const road of v.network.list) coverRoadDeposits(v.world, road.line, TownState.roadHalfWidth);
+    // Roads no longer wear (the user, 2026-12-03: "Make roads not wear at all."): an older save's torn road loads whole.
+    for (const road of v.network.list) {
+      road.wear = 0;
+      coverRoadDeposits(v.world, road.line, TownState.roadHalfWidth);
+    }
     const obstacles = walkingObstacles(v.placed);
     for (const [gate, depth] of v.depth.entries()) if (depth >= sealFloors) purifyDungeon(v.world,gate);
     rebuildGround(v, obstacles);

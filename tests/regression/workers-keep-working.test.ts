@@ -6,10 +6,12 @@ import { ensureOdin, newOdinTown } from '../../packages/engine/src/odin-player'
 import { Activity } from '../../packages/engine/src/person'
 import { freehandRoad } from '../../packages/engine/src/road-network'
 import { makeSprout } from '../../packages/engine/src/sprouts'
+import { sendRanks } from '../../packages/engine/src/town-monsters'
+import { MonsterRank } from '../../packages/engine/src/combat-events'
 
 // The user, 2026-12-03: "At some point the workers gather in one place and stop working." Workers stood about their
 // homes once all within reach was felled though the rest of the shore stood, and went to mend roads the horde had only
-// scuffed, standing there through the battle.
+// scuffed, standing there through the battle; since the same day roads do not wear at all.
 describe('workers keep working', () => {
   const town = () => {
     const t = newOdinTown(5)
@@ -41,8 +43,8 @@ describe('workers keep working', () => {
     }
     for (const p of workers) expect([Activity.Felling, Activity.Mining]).toContain(p.task)
   })
-  it('leave a laid road the horde has only worn to its mending by nobody', () => {
-    const { t, fire, workers } = town()
+  it('find a laid road the horde has walked still whole', () => {
+    const { t, fire } = town()
     const door = fire.door()
     let road = null
     for (let a = 0; a < 16 && !road; ++a) {
@@ -55,8 +57,10 @@ describe('workers keep working', () => {
       if (t.canBuildRoad(path).ok && t.buildRoad(path)) road = t.network.roads().at(-1)!
     }
     road!.built = 1
-    road!.wear = 0.4
-    for (let k = 0; k < 50; ++k) t.advance(0.1)
-    for (const p of workers) expect(p.task).not.toBe(Activity.Roadwork)
+    const [raider] = sendRanks(t, -1, [MonsterRank.Grunt])
+    raider.position = road!.along(0.5)
+    raider.ready = Infinity
+    for (let k = 0; k < 600; ++k) t.wreck(raider, 0.1)
+    expect(road!.wear).toBe(0)
   })
 })
