@@ -16,6 +16,7 @@ import { formationOpen } from './formation-tool';
 import { lastArc } from './odin-arc';
 import { keysShown } from './key-words';
 import { footWindowTop, noteWindow } from './panel-places';
+import { noticeStrip } from './notice-toast';
 
 /** What each hint keeps in `town.told` once done. */
 export const hintTold = { life: 'hint:give-life', formation: 'hint:formation', kind: 'hint:switch-kind' } as const;
@@ -63,19 +64,45 @@ function chevron(c: Context, x: number, y: number, size: number): void {
     return scene;
   });
 }
-/** The line on its board, centred on `middle` with its foot at `bottom`; its rect, for the notices to stack above. */
+/**
+ * The line on its card, centred on `middle` with its foot at `bottom`; its rect, for the notices to stack above. The
+ * card is the notices' shape (`notice-toast.ts`: as tall, a mark at the left, the words after it) on the windows' blue,
+ * its mark a gilt stud, so a hint reads as the same family as a notice and as something to do.
+ */
 function strip(app: GameCommandApp, words: string, middle: number, bottom: number): Rect {
   const c = app.context,
     t = app.theme,
     // Under 14 pixels the bold face stays the reading face, not the capitals of the titles.
     size = 13,
-    h = app.touchMode ? 34 : 30,
-    w = Math.min(app.viewWidth - 16, Math.ceil(c.textWidth(words, size, true)) + 32),
+    h = app.touchMode ? 34 : noticeStrip,
+    w = Math.min(app.viewWidth - 16, Math.ceil(c.textWidth(words, size, true)) + 50),
     x = Math.round(Math.max(8, Math.min(app.viewWidth - 8 - w, middle - w / 2))),
     r = new Rect(x, Math.round(bottom - h), w, h);
-  board(c, r);
-  c.text(r, c.elideText(words, w - 16, size, true), t.text, size, true, Align.Center);
+  board(c, r, { cut: 5 });
+  hintStud(c, r.x + 18, r.y + r.h / 2);
+  c.text(new Rect(r.x + 32, r.y, r.w - 42, r.h), c.elideText(words, w - 44, size, true), t.text, size, true, Align.Start);
   return r;
+}
+/** The hint's mark: a small gilt diamond, two flat tones. */
+function hintStud(c: Context, x: number, y: number): void {
+  const gilt = palette.gilt;
+  c.paint(JSON.stringify(['hint-stud', Math.round(x), Math.round(y)]), () => {
+    const scene = new c.tvg.Scene(),
+      piece = (dy: number, tone: readonly number[]) => {
+        const shape = new c.tvg.Shape()
+          .moveTo(x, y - 5 + dy)
+          .lineTo(x + 5, y + dy)
+          .lineTo(x, y + 5 + dy)
+          .lineTo(x - 5, y + dy)
+          .close()
+          .fill(tone[0], tone[1], tone[2], 255);
+        scene.add(shape);
+        shape.dispose();
+      };
+    piece(1, gilt.shade);
+    piece(0, gilt.lit);
+    return scene;
+  });
 }
 /**
  * Once a frame, after Odin's menu: the one hint due, if any, in this order: give life; then, once a fighter stands and

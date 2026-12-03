@@ -32,7 +32,7 @@ import { windowBackdrop } from './hud-window';
 import { holdOdinInput, openBuildOnSet } from './odin-controls';
 import { Tool } from '../../../../packages/engine/src/game-tools';
 import { openBuildMenu } from './build-window';
-import { keyChip, lastArc, pillTile } from './odin-arc';
+import { cornerKey, keyChip, lastArc, pillTile } from './odin-arc';
 import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
 import { shownPosition } from './presented-motion';
@@ -90,18 +90,20 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
       lip = 3;
     // A picture of the kind holding its weapon, centred on the tile's face inside its trim, no word: its name shows on
     // hover and in Act's verb ("Give life: warrior").
-    kindPicture(c, id, new Rect(r.x + 5, r.y + 4 + p.lift + lip / 2, r.w - 10, r.h - lip - 8));
-    // With a mouse its key on a small chip straddling the tile's lower outer corner, clear of the figure and the trim.
-    if (keysShown(app)) keyChip(c, new Rect(r.x, r.y + r.h - 9, r.w + 13, 14), side, String(i + 1), 0, true);
-    // Under the tile, how many living tree children of the kind there are now (the user, 2026-12-02: "How about
-    // putting the count of each kind under the tree child icons?"), muted at none.
-    // On a small recess at the tile's upper corner, the menu being one row (on the thin touch bar inside the corner).
+    kindPicture(c, id, new Rect(r.x + 4, r.y + 3 + p.lift + lip / 2, r.w - 8, r.h - lip - 6));
+    // With a mouse its key on a small chip in the tile's upper left corner, as the buttons beside it have theirs.
+    if (keysShown(app)) cornerKey(c, r, String(i + 1), p.lift, -1);
+    // How many living tree children of the kind there are now (the user, 2026-12-02: "How about putting the count of
+    // each kind under the tree child icons?"), muted at none: with a mouse plain under the tile, on the thin touch bar
+    // on a small recess in its lower right corner.
     const count = counts.get(id) ?? 0,
-      ink = count ? app.theme.text : app.theme.muted,
-      w = Math.max(14, Math.ceil(c.textWidth(String(count), 9, true)) + 6),
-      badge = app.touchMode ? new Rect(r.x + r.w - w, r.y, w, 13) : new Rect(r.x + r.w - w + 5, r.y - 5, w, 14);
-    well(c, badge);
-    c.text(badge, String(count), ink, 9, true, Align.Center);
+      ink = count ? app.theme.text : app.theme.muted;
+    if (app.touchMode) {
+      const w = Math.max(13, Math.ceil(c.textWidth(String(count), 9, true)) + 5),
+        badge = new Rect(r.x + r.w - w, r.y + r.h - 13, w, 13);
+      well(c, badge);
+      c.text(badge, String(count), ink, 9, true, Align.Center);
+    } else c.text(new Rect(r.x - 4, r.y + r.h + 1, r.w + 8, 13), String(count), ink, 11, true, Align.Center);
     tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id], ...today]);
     litTileRing(app, id, r);
   });

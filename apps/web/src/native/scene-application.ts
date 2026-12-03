@@ -1,5 +1,5 @@
 // Translated from src/game/scene_application.cpp in the pinned native reference.
-import { heldWords, roundsRoom, tallyRoom } from './run-tally';
+import { heldWords, tallyRoom } from './run-tally';
 import { bestRun } from './best-run';
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
@@ -415,7 +415,7 @@ export class SceneApplication implements Application {
         else if (this.message && this.current === 'Game' && seconds < this.messageUntil) {
           const w = Math.min(300, f(width - 32)),
             // Under the top bar and the run's tally beneath the clock.
-            toast = new Rect(f(f(width - w) / 2), 58 + tallyRoom + roundsRoom(), w, 30);
+            toast = new Rect(f(f(width - w) / 2), 58 + tallyRoom, w, 30);
           tag(this.overlay, toast, { cut: 5, lip: 3 });
           this.overlay.text(toast.inset(4), this.message, theme.ink, 12, true, Align.Center);
           this.overlay.requestFrameAt(this.messageUntil);

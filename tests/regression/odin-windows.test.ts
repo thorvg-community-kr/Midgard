@@ -84,6 +84,6 @@ it('with a mouse a window never moved first opens at the foot of the screen in t
     renderer: null,
     toScreen: (at: { x: number; y: number }) => at,
   } as never;
-  // The single-row menu is 54 pixels tall, eight above the bottom. The window opens 12 pixels above it.
-  expect(panelAtFoot(view, 480, 148)).toEqual(new Rect(480, 678, 480, 148));
+  // The menu's cards are 64 pixels tall, eight above the bottom. The window opens 12 pixels above it.
+  expect(panelAtFoot(view, 480, 148)).toEqual(new Rect(480, 668, 480, 148));
 });

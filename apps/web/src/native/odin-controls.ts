@@ -37,8 +37,8 @@ import type { GameAppState } from './game-app-state';
 import { closeInventory, toggleInventory } from './inventory-window';
 import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
-import { arcWords, discFace, keyChip, noteArc, odinBody, odinFeet, pillTile, pillWord } from './odin-arc';
-import { drawerArc, drawerBoard, drawerLayout, drawerOpen, drawerRules, drawerSize, toolInHand, viewShift } from './odin-drawer';
+import { arcWords, cornerKey, discFace, noteArc, odinBody, odinFeet, pillTile } from './odin-arc';
+import { drawerArc, drawerBoard, drawerLayout, drawerOpen, drawerRules, toolInHand, viewShift } from './odin-drawer';
 import { noteWindow, sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
@@ -745,13 +745,20 @@ function iconButton(app: GameCommandApp, id: string, r: Rect, glyph: HudGlyph, r
     p = pillTile(c, id, r, run, { marked, blue: true });
   hudGlyph(c, glyph, r.x + r.w / 2, r.y + r.h / 2 + p.lift, marked ? app.theme.accent : app.theme.text, r.w / 30);
 }
-/** One of the menu's buttons, the windows' raised blue tile, with its word and, with a mouse, its key and tooltip. */
-function menuButton(app: GameCommandApp, id: string, r: Rect, word: string, key: string, run: () => void, marked: boolean, look: { font: number; keyRoom: number; side: 1 | -1 }): void {
+/**
+ * One of the menu's buttons with a mouse, the windows' raised blue tile: its glyph over its word, gilt while what it
+ * opens stands open, its key on a small chip in the upper corner and its tooltip.
+ */
+function menuButton(app: GameCommandApp, id: string, r: Rect, word: string, key: string, glyph: HudGlyph, run: () => void, marked: boolean): void {
   const c = app.context,
-    p = pillTile(c, id, r, run, { marked, blue: true });
-  pillWord(c, r, word, look.font, p.lift, look.keyRoom, look.side, marked ? app.theme.accent : app.theme.text);
+    t = app.theme,
+    s = drawerRules.desk,
+    p = pillTile(c, id, r, run, { marked, blue: true }),
+    ink = marked ? t.accent : t.text;
+  hudGlyph(c, glyph, r.x + r.w / 2, r.y + r.h / 2 - 7 + p.lift, ink, s.glyph);
+  c.text(new Rect(r.x + 2, r.y + r.h - 21 + p.lift, r.w - 4, 15), c.elideText(word, r.w - 6, s.font, true), ink, s.font, true, Align.Center);
   if (keysShown(app)) {
-    keyChip(c, r, look.side, key, p.lift, true);
+    cornerKey(c, r, key, p.lift, 1);
     tooltip(c, id, p.hovered, [withKey(app, word, key)]);
   }
 }
@@ -791,9 +798,7 @@ function odinMenu(app: GameCommandApp, w: number): void {
     return;
   }
   const open = drawerOpen(app),
-    layout = drawerLayout(app, open),
-    s = drawerSize(app),
-    look = { font: s.font, keyRoom: keysShown(app) ? s.key : 0, side: 1 as const };
+    layout = drawerLayout(app, open);
   noteArc(app, drawerArc(layout, body));
   // The notices, the line of guidance, the tool's strip and the formation's bar stack above it; hidden with a mouse,
   // nothing of it stands.
@@ -809,9 +814,9 @@ function odinMenu(app: GameCommandApp, w: number): void {
   c.layer(new Rect(0, 0, w, app.viewHeight), () => {
     // Its board is the interface: a finger on it never starts the joystick, a click on it never walks Odin.
     if (open > 0) c.control('odin/drawer', layout.panel, undefined, true, false);
-    drawerBoard(c, layout);
+    drawerBoard(c, layout, touch);
     if (open > 0) {
-      treeBornChip(app, layout.stats, s.line);
+      treeBornChip(app, layout.stats);
       const fresh = app.globalCard >= 0 || app.unlockFresh.size > 0,
         formation = roundsOn(town) && preparing(town);
       if (touch) {
@@ -823,9 +828,9 @@ function odinMenu(app: GameCommandApp, w: number): void {
       } else {
         // With a mouse E, a click and a held press act (the user, 2026-12-02: "there's no need to put the E options
         // like Attack in the bottom UI"), and the thing a press would touch is ringed.
-        menuButton(app, 'odin/build', layout.build, arcWords.build, 'B', () => toggleBuild(app), fresh, look);
-        menuButton(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', () => toggleInventory(app), app.inventoryOpen, look);
-        if (formation) menuButton(app, 'odin/formation', layout.track, 'Formation', 'F', () => toggleFormation(app), formationOpen(town), look);
+        menuButton(app, 'odin/build', layout.build, arcWords.build, 'B', 'build', () => toggleBuild(app), fresh);
+        menuButton(app, 'odin/inventory', layout.inventory, arcWords.inventory, 'I', 'bag', () => toggleInventory(app), app.inventoryOpen);
+        if (formation) menuButton(app, 'odin/formation', layout.track, 'Formation', 'F', 'banner', () => toggleFormation(app), formationOpen(town));
       }
       unitTypeTiles(app, layout.kinds, 1);
       inventoryShown.set(town, layout.inventory);

@@ -15,6 +15,7 @@ export const defencePhrases: Phrases = {
     '날마다 거친 땅에서 적이 몰려옵니다. 세계수의 해안을 지키세요.',
   'The run ends when Odin falls.': '오딘이 쓰러지면 게임이 끝납니다.',
   'Homes give room.': '집이 자리를 줍니다.',
+  'The gold bar fills toward his next level.': '금빛 막대가 차면 다음 레벨이 됩니다.',
   'A tower shoots at the raiders that come near it.': '망루는 가까이 온 적을 쏩니다.',
   'Defend the World Tree': '세계수를 지키세요',
   'Hold off all that comes for as long as you can.': '몰려오는 적을 최대한 오래 막아 내세요.',

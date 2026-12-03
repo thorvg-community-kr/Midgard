@@ -14,11 +14,11 @@ import { isSprout } from '../../../../packages/engine/src/sprouts';
 import type { Town } from '../../../../packages/engine/src/town';
 import { unitType, unitTypeOf, type UnitType } from '../../../../packages/engine/src/unit-types';
 import { experiment } from '../../../../packages/engine/src/experiments';
-import { Align, Rect } from '../../../../packages/native-ui/src';
+import { Align, Rect, board } from '../../../../packages/native-ui/src';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { tooltip } from './game-combat-hud';
 import type { GameCommandApp } from './game-commands';
-import { edgedText, pillTile, pillWord } from './odin-arc';
+import { cornerKey, pillTile, pillWord } from './odin-arc';
 import { kindPicture } from './perk-picture';
 import { hudGlyph } from './hud-glyphs';
 import { noteWindow } from './panel-places';
@@ -109,24 +109,33 @@ export function formationBar(app: GameCommandApp): void {
       }] as const] : []),
       ['formation/done', 'Done', () => tools.delete(town)],
     ] as const,
+    // Two cards, as Odin's menu is cut (`odin-drawer.ts`): the kinds and the eraser on one, the words on the other,
+    // each a board `pad` round its tiles; the line that says what a drag does on a small card over them.
+    pad = touch ? 4 : 7,
+    split = 2 * pad + (touch ? 6 : 10),
     kindsWide = (kinds.length + 1) * (tile + gap) - gap,
     wordsWide = words.length * (pill + gap) - gap,
     // One row on a desk; on a phone, too narrow for both, the kinds stand over the words.
-    rows = kindsWide + gap + wordsWide > app.viewWidth - 24 ? 2 : 1,
+    rows = kindsWide + split + wordsWide > app.viewWidth - 24 - 2 * pad ? 2 : 1,
     // On touch above the drawer, which stands open in the player's time; with a mouse in the place of Odin's menu,
     // which gives way to it while the tool is open.
-    bottom = (touch ? drawerTop(app as never) : app.viewHeight) - (touch ? 12 : 16),
-    y = bottom - tile - (rows === 2 ? high + gap : 0),
-    x0 = Math.round((app.viewWidth - (rows === 2 ? kindsWide : kindsWide + gap + wordsWide)) / 2);
+    bottom = (touch ? drawerTop(app as never) : app.viewHeight) - (touch ? 12 : 8) - pad,
+    y = bottom - tile - (rows === 2 ? high + split : 0),
+    x0 = Math.round((app.viewWidth - (rows === 2 ? kindsWide : kindsWide + split + wordsWide)) / 2),
+    line = tool.kind === 'eraser' ? 'Draw over a line to erase it' : `Draw where your ${unitType(tool.kind).name.toLowerCase()}s stand`,
+    lineW = Math.min(app.viewWidth - 16, Math.ceil(c.textWidth(line, 12, true)) + 28),
+    label = new Rect(Math.round((app.viewWidth - lineW) / 2), y - pad - 34, lineW, 26);
   if (tool.kind !== 'eraser' && !kinds.includes(tool.kind)) tool.kind = kinds[0] ?? 'warrior';
-  noteWindow(app, 'formation', new Rect(0, y - 26, app.viewWidth, app.viewHeight - (y - 26)));
-  edgedText(c, new Rect(0, y - 22, app.viewWidth, 18), tool.kind === 'eraser' ? 'Draw over a line to erase it'
-    : `Draw where your ${unitType(tool.kind).name.toLowerCase()}s stand`, 12, true, Align.Center);
+  noteWindow(app, 'formation', new Rect(0, label.y - 6, app.viewWidth, app.viewHeight - (label.y - 6)));
+  board(c, label, { cut: 4 });
+  c.text(label, c.elideText(line, lineW - 16, 12, true), app.theme.text, 12, true, Align.Center);
+  board(c, new Rect(x0 - pad, y - pad, kindsWide + 2 * pad, tile + 2 * pad));
   let x = x0;
   kinds.forEach((kind, i) => {
     const r = new Rect(x, y, tile, tile), id = 'formation/kind-' + kind,
       p = pillTile(c, id, r, () => (tool.kind = kind), { marked: tool.kind === kind, blue: true });
     kindPicture(c, kind, new Rect(r.x + r.w * 0.1, r.y + r.h * 0.06 + p.lift, r.w * 0.8, r.h * 0.82));
+    if (keysShown(app)) cornerKey(c, r, String(i + 1), p.lift, -1);
     tooltip(c, id, p.hovered, [keysShown(app) ? withKey(app, unitType(kind).name, String(i + 1)) : unitType(kind).name]);
     x += tile + gap;
   });
@@ -135,10 +144,11 @@ export function formationBar(app: GameCommandApp): void {
     const r = new Rect(x, y, tile, tile), p = pillTile(c, 'formation/eraser', r, () => (tool.kind = 'eraser'), { marked: tool.kind === 'eraser', blue: true });
     hudGlyph(c, 'eraser', r.x + r.w / 2, r.y + r.h / 2 + p.lift - 1, app.theme.text, tile / 30);
     tooltip(c, 'formation/eraser', p.hovered, ['Eraser']);
-    x += tile + gap;
+    x += tile + split;
   }
   let wy = y + (tile - high) / 2;
-  if (rows === 2) [x, wy] = [Math.round((app.viewWidth - wordsWide) / 2), y + tile + gap];
+  if (rows === 2) [x, wy] = [Math.round((app.viewWidth - wordsWide) / 2), y + tile + split];
+  board(c, rows === 2 ? new Rect(x - pad, wy - pad, wordsWide + 2 * pad, high + 2 * pad) : new Rect(x - pad, y - pad, wordsWide + 2 * pad, tile + 2 * pad));
   for (const [id, word, run] of words) {
     const r = new Rect(x, wy, pill, high), p = pillTile(c, id, r, run, { blue: true });
     pillWord(c, r, word, touch ? 15 : 13, p.lift, 0, 1, app.theme.text);

@@ -13,30 +13,35 @@ import type { GameAppState } from './game-app-state';
 import type { ArcLayout } from './odin-arc';
 
 /**
- * Sizes on screen. One row: `pad` inside the board's trim, one `gap` between items and two between the groups (the
- * stats, the kinds, the buttons). `desk` a mouse: compact buttons with their words and keys' chips. `touch` a phone: a
- * bar 44 pixels tall, square icon tiles, no words.
+ * Sizes on screen. The menu is three cards side by side, `gap` apart, each a board of its own with `pad` inside its
+ * trim (the user, 2026-12-03: "show it separated into card-shaped pieces, cleaner and more intuitive"): Odin (his level,
+ * the experience to the next, the room), the kinds of tree child, and what the player opens. `desk` a mouse: cards
+ * `card` tall, the kinds' tiles with their counts under them, the buttons a glyph over a word. `touch` a phone: one
+ * bar `card` tall of small cards, square icon tiles, no words.
  */
 export const drawerRules = {
-  desk: { tile: 30, kind: 36, gap: 6, pad: 9, font: 13, statsFont: 13, line: 18, key: 18, text: 10 },
-  touch: { tile: 36, kind: 36, gap: 4, pad: 4, font: 11, statsFont: 11, line: 14, key: 0, text: 0 },
+  desk: { card: 64, tile: 48, kind: 34, gap: 10, inner: 6, pad: 8, odin: 118, button: 64, font: 12, glyph: 0.85, count: 13 },
+  touch: { card: 44, tile: 36, kind: 36, gap: 5, inner: 3, pad: 4, odin: 0, button: 0, font: 10, glyph: 0, count: 0 },
   /** The least an icon tile shrinks to where a phone is too narrow for every kind. */
   least: 28,
   /** Room kept between Odin's feet and the menu when the view lifts him over it. */
   clear: 12,
-  /** Room kept between the board's top and the notices or a window standing over it. */
+  /** Room kept between the cards' top and the notices or a window standing over them. */
   above: 10,
-  /** Between the screen's foot and the board. */
+  /** Between the screen's foot and the cards. */
   foot: 8,
 };
 export const drawerSize = (app: Pick<GameAppState, 'touchMode'>) => (app.touchMode ? drawerRules.touch : drawerRules.desk);
 
 export interface DrawerLayout {
-  /** The board; `tab` is its top edge, for what stacks above it. */
+  /** Everything the cards cover, the gaps between them included; `tab` is its top edge, for what stacks above it. */
   panel: Rect;
   tab: Rect;
-  /** The board's rect where a press is the menu's, not the world's. */
+  /** The rect where a press is the menu's, not the world's. */
   grip: Rect;
+  /** The cards' boards: Odin's, the kinds' (while more than workers are open) and the buttons'. */
+  cards: Rect[];
+  /** Odin's card inside its trim: his level, the experience bar and the room. */
   stats: Rect;
   build: Rect;
   inventory: Rect;
@@ -56,6 +61,8 @@ export const toolInHand = (app: DrawerApp): boolean => app.tool !== undefined &&
 export const formationShown = (town: DrawerApp['town']): boolean => roundsOn(town) && preparing(town);
 /** Whether the menu stands now: on touch always, with a mouse while Q shows it; never with a tool in hand. */
 export const menuShown = (app: DrawerApp): boolean => !toolInHand(app) && (app.touchMode || app.arcOpen);
+/** The words of the buttons with a mouse, the widest of which sets every button's width. */
+export const menuWords = ['Build', 'Inventory', 'Formation'] as const;
 
 /** Every size the menu is laid out from this frame, measured once. */
 function measure(app: DrawerApp) {
@@ -65,83 +72,83 @@ function measure(app: DrawerApp) {
     types = choosableTypes(app.town).length,
     kinds = types > 1 ? types : 0,
     formation = formationShown(app.town),
-    // The stats as one short line, measured at their widest so the board does not change width as the numbers climb.
-    statsW = Math.ceil(c.textWidth(touch ? '999 · 160 / 160' : 'Lv 999 · 160 / 160', base.statsFont, true)) + 4,
-    words = (word: string) => Math.ceil(c.textWidth(word, base.font, true)) + 2 * base.text + base.key,
-    icons = 3 + (formation ? 1 : 0),
+    buttons = (touch ? 3 : 2) + (formation ? 1 : 0),
+    // Odin's card on touch: the level over the room in small type, as wide as its widest so it never changes width.
+    odinW = touch ? Math.ceil(Math.max(c.textWidth('Lv 999', 11, true), c.textWidth('160/160', 10, true))) + 4 : base.odin,
+    // Every button with a mouse as wide as the widest word, so the three read as one set.
+    buttonW = touch ? 0 : Math.max(base.button, ...menuWords.map((word) => Math.ceil(c.textWidth(word, base.font, true)) + 20)),
+    row = (n: number, size: number) => (n ? n * size + (n - 1) * base.inner + 2 * base.pad : 0),
     width = (tile: number, kind: number) =>
-      statsW +
-      (kinds ? 2 * base.gap + kinds * kind + (kinds - 1) * base.gap : 0) +
-      2 * base.gap +
-      (touch ? icons * tile + (icons - 1) * base.gap : words('Build') + base.gap + words('Inventory') + (formation ? base.gap + words('Formation') : 0)),
-    room = app.viewWidth - 16 - 2 * base.pad;
+      odinW + 2 * base.pad + (touch ? 4 : 0) + (kinds ? base.gap + row(kinds, kind) : 0) + base.gap + row(buttons, touch ? tile : buttonW),
+    room = app.viewWidth - 16;
   // On a narrow phone the icon tiles shrink together until the row fits, never below `least`.
   let s = base;
   if (touch && width(base.tile, base.kind) > room) {
     const fixed = width(0, 0),
-      count = icons + kinds,
+      count = buttons + kinds,
       size = Math.max(drawerRules.least, Math.floor((room - fixed) / Math.max(1, count)));
     s = { ...base, tile: size, kind: size };
   }
-  return {
-    s,
-    touch,
-    kinds,
-    statsW,
-    formation,
-    build: touch ? s.tile : words('Build'),
-    inventory: touch ? s.tile : words('Inventory'),
-    act: touch ? s.tile : 0,
-    form: formation ? (touch ? s.tile : words('Formation')) : 0,
-    content: width(s.tile, s.kind),
-  };
-}
-/** The board's height: one row. */
-function panelHeight(app: DrawerApp): number {
-  const m = measure(app);
-  return 2 * m.s.pad + Math.max(m.s.line, m.s.kind, m.s.tile);
+  return { s, touch, kinds, formation, buttons, odinW, buttonW, row, content: width(s.tile, s.kind) };
 }
 /**
- * The menu laid out at `open` (0 hidden, 1 shown): one row on a board as wide as it, centred at the foot. From the
- * left: the stats as one short line, the kinds, then (touch) Act, Build, Inventory and Formation as icons, or (mouse)
- * Build, Inventory and Formation with their words.
+ * The menu laid out at `open` (0 hidden, 1 shown): its cards in one row centred at the foot. From the left: Odin's card,
+ * the kinds' card, then the buttons' card, on touch Act, Build, Inventory and Formation as icons, with a mouse Build,
+ * Inventory and Formation as a glyph over a word.
  */
 export function drawerLayout(app: DrawerApp, open: number): DrawerLayout {
   const m = measure(app),
     s = m.s,
     W = app.viewWidth,
     H = app.viewHeight,
-    w = Math.min(W - 16, m.content + 2 * s.pad),
-    h = panelHeight(app),
+    w = Math.min(W - 16, m.content),
+    h = s.card,
     x = Math.round((W - w) / 2),
     y = open > 0 ? H - drawerRules.foot - h : H,
     panel = new Rect(x, y, w, h),
     tab = new Rect(x, y, w, 0),
-    rowH = h - 2 * s.pad,
     top = y + s.pad,
+    inner = h - 2 * s.pad,
     none = new Rect(x + s.pad, top, 0, 0),
-    stats = new Rect(x + s.pad, Math.round(top + (rowH - s.line) / 2), m.statsW, s.line),
-    kinds = Array.from({ length: m.kinds }, (_, i) => new Rect(Math.round(stats.x + stats.w + 2 * s.gap + i * (s.kind + s.gap)), Math.round(top + (rowH - s.kind) / 2), s.kind, s.kind));
-  let at = m.kinds ? kinds[kinds.length - 1].x + s.kind + 2 * s.gap : stats.x + stats.w + 2 * s.gap;
-  const next = (bw: number): Rect => {
-    if (bw <= 0) return none;
-    const r = new Rect(Math.round(at), Math.round(top + (rowH - s.tile) / 2), bw, s.tile);
-    at += bw + s.gap;
+    cards: Rect[] = [];
+  let at = x;
+  const card = (cw: number): Rect => {
+    const r = new Rect(Math.round(at), y, Math.round(cw), h);
+    cards.push(r);
+    at += cw + s.gap;
     return r;
   };
-  const act = next(m.act),
-    build = next(m.build),
-    inventory = next(m.inventory),
-    formation = next(m.form);
-  return { panel, tab, grip: panel, stats, build, inventory, act, slider: formation, track: formation, kinds, open };
+  // Odin's words keep a little more room from the card's edge than the tiles do.
+  const odin = card(m.odinW + 2 * s.pad + (m.touch ? 4 : 0)),
+    stats = new Rect(odin.x + s.pad + (m.touch ? 2 : 0), top + (m.touch ? 1 : 0), m.odinW, inner - (m.touch ? 2 : 0)),
+    kindCard = m.kinds ? card(m.row(m.kinds, s.kind)) : null,
+    // With a mouse a kind's count stands under its tile; on touch the tile fills the bar.
+    kindTop = m.touch ? Math.round(top + (inner - s.kind) / 2) : top,
+    kinds = kindCard ? Array.from({ length: m.kinds }, (_, i) => new Rect(kindCard.x + s.pad + i * (s.kind + s.inner), kindTop, s.kind, s.kind)) : [],
+    tileW = m.touch ? s.tile : m.buttonW,
+    tileH = m.touch ? s.tile : inner,
+    buttonCard = card(m.row(m.buttons, tileW));
+  let slot = 0;
+  const next = (shown: boolean): Rect => {
+    if (!shown) return none;
+    const r = new Rect(buttonCard.x + s.pad + slot * (tileW + s.inner), Math.round(top + (inner - tileH) / 2), tileW, tileH);
+    ++slot;
+    return r;
+  };
+  const act = next(m.touch),
+    build = next(true),
+    inventory = next(true),
+    formation = next(m.formation);
+  return { panel, tab, grip: panel, cards, stats, build, inventory, act, slider: formation, track: formation, kinds, open };
 }
 /** Whether the menu stands this frame (1) or not (0). */
 export function drawerOpen(app: DrawerApp): number {
   return menuShown(app) ? 1 : 0;
 }
-/** The menu's board, the windows' blue. */
-export function drawerBoard(c: Context, layout: DrawerLayout): void {
-  if (layout.open > 0) board(c, layout.panel);
+/** The menu's cards, each a board of the windows' blue; on the thin touch bar without the painted trim, which would
+ * crowd their tiles. */
+export function drawerBoard(c: Context, layout: DrawerLayout, touch = false): void {
+  if (layout.open > 0) for (const card of layout.cards) board(c, card, touch ? { trim: { r: 0, g: 0, b: 0, a: 0 } } : {});
 }
 /** The top of what the menu covers this frame, for cards, notices and the tool's strip to keep above. */
 export function drawerTop(app: DrawerApp): number {

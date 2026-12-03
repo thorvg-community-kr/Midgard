@@ -12,8 +12,6 @@
 // modal windows stand over all of them.
 import { Rect, board, type Context } from '../../../../packages/native-ui/src';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
-import { experiment } from '../../../../packages/engine/src/experiments';
-import { bossAfield } from '../../../../packages/engine/src/boss-raids';
 import type { GameAppState } from './game-app-state';
 import type { GameHudApp } from './game-hud-contract';
 import { actionButton } from './hud-actions';
@@ -21,7 +19,7 @@ import { odinBody, restFeet, type ArcApp } from './odin-arc';
 import { bottomSheet, letGoPanel, noteSheet, noteWindow, panelHeader, placedPanel } from './panel-places';
 import { topBarInset, topBarSize } from './mobile-layout';
 import { menuTop } from './odin-drawer';
-import { roundsRoom, tallyRoom, tallyShown } from './run-tally';
+import { tallyHeight } from './run-tally';
 import { buildMenuSize, drawBuildMenu } from './build-window';
 import { drawInventory, inventorySize } from './inventory-window';
 import { buildingWindowSize, drawBuildingWindow, keepBuildingWindow } from './building-window';
@@ -36,17 +34,12 @@ export const windowRules = {
   edge: 12,
 };
 export const windowHeader = (touch: boolean): number => (touch ? windowRules.header.touch : windowRules.header.desk);
-/** Room a boss's name and bar take under the tally (`bossBar` in `run-tally.ts`). */
-const bossRoom = 24;
 /**
  * The foot of the top band: the top bar, and in a game being played the run's tally under the clock with the rounds'
  * line and a boss's bar. No window covers it, and a guide card stands under it.
  */
 export function topBand(app: Pick<GameAppState, 'town' | 'touchMode'>): number {
-  const tally = tallyShown(app.town)
-    ? tallyRoom + roundsRoom(app.touchMode, app.town) + (experiment('bosses') && bossAfield(app.town) ? bossRoom : 0)
-    : 0;
-  return topBarInset + topBarSize(app.touchMode) + 8 + tally;
+  return topBarInset + topBarSize(app.touchMode) + 8 + tallyHeight(app);
 }
 /** The window that is open, if any: one at a time. */
 export function openWindow(app: Pick<GameAppState, 'globalCard' | 'inventoryOpen' | 'selected'>): WindowKey | null {

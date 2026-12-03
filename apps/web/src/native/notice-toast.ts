@@ -61,7 +61,9 @@ export function showNotice(feed: NoticeFeed, text: string, now: number): void {
 /** The newest notice on screen, or '' with none: what older callers and checks read. */
 export const newestNotice = (feed: NoticeFeed): string => feed.noticeFeed.at(-1)?.text ?? '';
 
-const stripHeight = 30,
+/** A notice's strip and the gap between strips; a first hint (`first-hints.ts`) is a card of the same height. */
+export const noticeStrip = 32;
+const stripHeight = noticeStrip,
   gap = 6;
 /** The paper and the ink of a notice of a kind, in the feed and in the log. */
 export const noticeTone = (t: Theme, kind: NoticeKind): { paper: Color; ink: Color } =>

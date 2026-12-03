@@ -199,19 +199,18 @@ export function keyChip(c: Context, r: Rect, side: 1 | -1, key: string, lift = 0
   c.rect(chip, t.ink, 3);
   c.text(chip, key, t.paper, 9, true, Align.Center);
 }
+/**
+ * A key's letter on a small recess (the windows' `well`) in a tile's upper corner, `side` 1 the right one, -1 the left:
+ * the way the menu's tiles name their keys.
+ */
+export function cornerKey(c: Context, r: Rect, key: string, lift = 0, side: 1 | -1 = 1): void {
+  const size = 13,
+    chip = new Rect(Math.round(side > 0 ? r.x + r.w - size - 3 : r.x + 3), Math.round(r.y + 3 + lift), size, size);
+  well(c, chip);
+  c.text(chip, key, c.theme().muted, 9, true, Align.Center);
+}
 /** A button's word, centred on its face beside the key's chip. */
 export function pillWord(c: Context, r: Rect, word: string, size: number, lift: number, keyRoom: number, side: 1 | -1, ink?: Color, dy = 0, h = 0): void {
   const face = new Rect(side > 0 ? r.x : r.x + keyRoom, r.y + lift + dy, r.w - keyRoom, h || r.h);
   c.text(face, word, ink ?? c.theme().ink, size, true, Align.Center);
-}
-/**
- * Plain words over any ground with no board behind them: dark ink edged by a one-pixel line of the paper's light, so
- * they read on grass, sand, snow and the dark alike.
- */
-export function edgedText(c: Context, r: Rect, text: string, size: number, bold: boolean, align: Align, ink?: Color): void {
-  const t = c.theme(),
-    lit = t.paper;
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]])
-    c.text(new Rect(r.x + dx, r.y + dy, r.w, r.h), text, lit, size, bold, align);
-  c.text(r, text, ink ?? t.ink, size, bold, align);
 }

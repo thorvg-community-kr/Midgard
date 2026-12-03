@@ -1,5 +1,6 @@
 // What a tree-born game always shows: Odin's level, and how many tree children there are of the room they have.
-import { Align, Rect } from '../../../../packages/native-ui/src';
+import { Align, Rect, meter } from '../../../../packages/native-ui/src';
+import { hudGlyph } from './hud-glyphs';
 import { manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
 import { chipLevel } from './odin-perk-hud';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -31,44 +32,82 @@ export function treeBornChipBounds(app: Pick<GameHudApp, 'town'>): Rect | null {
   if (!odinOf(app.town) || app.town.isTitleAutoplay()) return null;
   return lastArc(app)?.stats ?? null;
 }
-/** The level as the menu's one line says it: "Lv 7" with a mouse, "7" on the touch bar. */
-const levelWords = (app: Pick<GameHudApp, 'touchMode'>, level: number): string => (app.touchMode ? String(level) : `Lv ${level}`);
-/** The stats' level, the level larger and gilt by `pop` (0 to 1) as it ticks up. */
-function levelLine(app: Pick<GameHudApp, 'context' | 'theme' | 'touchMode'>, r: Rect, level: number, pop = 0): void {
-  const size = 13 + Math.round(5 * pop);
-  // The windows' header text on the menu's blue board; with a mouse the menu's one row says it short ("Lv 7").
-  app.context.text(new Rect(r.x, r.y - (size - 13), r.w + 60, 16 + (size - 13)), levelWords(app, level), pop > 0 ? app.theme.accent : app.theme.text, size, true, Align.Start);
+/** Where the level stands on Odin's card `r` (`stats` of the menu's layout): large with a mouse, small on touch. */
+function levelRect(app: Pick<GameHudApp, 'touchMode'>, r: Rect): Rect {
+  return app.touchMode ? new Rect(r.x, r.y + 1, r.w, 14) : new Rect(r.x, r.y + 13, r.w, 22);
 }
-/** The level alone, for the moment of a level gained, drawn over the dimmed world where the stats stand. */
+const levelSize = (app: Pick<GameHudApp, 'touchMode'>): number => (app.touchMode ? 11 : 18);
+/**
+ * The card's level, larger and gilt by `pop` (0 to 1) as it ticks up. With a mouse "Lv" small in the muted ink and the
+ * number large beside it; on touch "Lv 7" small.
+ */
+function levelLine(app: Pick<GameHudApp, 'context' | 'theme' | 'touchMode'>, r: Rect, level: number, pop = 0): void {
+  const c = app.context,
+    t = app.theme,
+    base = levelSize(app),
+    size = base + Math.round(5 * pop),
+    at = levelRect(app, r),
+    ink = pop > 0 ? t.accent : t.text;
+  if (app.touchMode) {
+    c.text(new Rect(at.x, at.y - (size - base), at.w + 60, at.h + (size - base)), `Lv ${level}`, ink, size, true, Align.Start);
+    return;
+  }
+  const lv = Math.ceil(c.textWidth('Lv', 11, true)) + 3;
+  c.text(new Rect(at.x, at.y + 4, lv, at.h - 4), 'Lv', t.muted, 11, true, Align.Start);
+  c.text(new Rect(at.x + lv, at.y - (size - base), at.w, at.h + (size - base)), String(level), ink, size, true, Align.Start);
+}
+/** The level alone, for the moment of a level gained, drawn over the dimmed world where the card's level stands. */
 export function odinLevelCell(app: GameHudApp, level: number, pop: number): Rect | null {
   const r = treeBornChipBounds(app);
   if (!r) return null;
+  // The card's own face under it, so the level that ticks up is never read over the one it was.
+  const at = levelRect(app, r);
+  app.context.rect(new Rect(at.x - 2, at.y - 1, Math.round(app.touchMode ? at.w + 4 : at.w * 0.55), at.h + 2), { ...app.theme.surface, a: 255 });
   levelLine(app, r, level, pop);
-  return new Rect(r.x, r.y, r.w, 16);
+  return at;
 }
-/** Odin's stats on his menu's board, drawn into `r` as the windows' header text: his level and the tree children against their room (the user, 2026-11-30:
- * "Take out '1 follows, 6 work'"); who follows and who works stays in its tooltip. */
-export function treeBornChip(app: GameCommandApp, r: Rect, line: number): void {
+/** How far Odin has come toward his next level, 0 to 1. */
+function toNextLevel(town: Town): number {
+  const odin = odinOf(town);
+  if (!odin) return 0;
+  const need = odin.experienceToNextLevel();
+  return need > 0 ? Math.max(0, Math.min(1, odin.experience / need)) : 1;
+}
+/**
+ * Odin's card on his menu (`odin-drawer.ts`), drawn into `r` inside its trim: with a mouse his name small, his level
+ * large and the tree children against their room beside it, a house before them, and a gilt bar of the experience to
+ * his next level along its foot; on touch the level over the room and the bar, small. Who follows and who works stays
+ * in its tooltip (the user, 2026-11-30: "Take out '1 follows, 6 work'").
+ */
+export function treeBornChip(app: GameCommandApp, r: Rect): void {
   const town = app.town,
     odin = odinOf(town);
   if (!odin) return;
   const c = app.context,
     t = app.theme,
     full = sproutCount(town) >= sproutRoom(town),
-    state = c.control('tree-born-chip', r, undefined, true, false);
-  {
-    // One short line in the menu's one row (the user, 2026-12-02: "just show it as one single line"): "Lv 7 · 18 / 24",
-    // on the touch bar smaller and "7 · 18 / 24".
-    const level = chipLevel(app, odin.level),
-      size = app.touchMode ? 11 : 13,
-      at = Math.ceil(c.textWidth(levelWords(app, level), size, true));
-    if (app.touchMode) c.text(new Rect(r.x, r.y, r.w, line), levelWords(app, level), t.text, size, true, Align.Start);
-    else levelLine(app, new Rect(r.x, r.y, r.w, line), level);
-    c.text(new Rect(r.x + at + 3, r.y, r.w + 60 - at, line), `· ${sproutTally(town)}`, full ? t.danger : t.muted, size, true, Align.Start);
+    roomInk = full ? t.danger : t.text,
+    state = c.control('tree-born-chip', r, undefined, true, false),
+    level = chipLevel(app, odin.level),
+    share = toNextLevel(town);
+  if (app.touchMode) {
+    levelLine(app, r, level);
+    c.text(new Rect(r.x, r.y + 15, r.w, 13), `${sproutCount(town)}/${sproutRoom(town)}`, full ? t.danger : t.muted, 10, true, Align.Start);
+    meter(c, new Rect(r.x, r.y + r.h - 5, r.w, 4), share, t.accent);
+  } else {
+    c.text(new Rect(r.x, r.y, r.w, 13), 'Odin', t.muted, 11, true, Align.Start);
+    levelLine(app, r, level);
+    const tally = sproutTally(town),
+      w = Math.ceil(c.textWidth(tally, 12, true)),
+      line = new Rect(r.x + r.w - w, r.y + 16, w, 16);
+    hudGlyph(c, 'housing', line.x - 9, line.y + 8, full ? t.danger : t.muted, 0.5);
+    c.text(line, tally, roomInk, 12, true, Align.End);
+    meter(c, new Rect(r.x, r.y + r.h - 7, r.w, 6), share, t.accent);
   }
   if (!app.touchMode)
     tooltip(c, 'tree-born-chip', state.hovered, [
       `Odin is level ${odin.level}`,
+      'The gold bar fills toward his next level.',
       `Mana ${odinMana(town)} / ${manaMost(town)}`,
       sproutsPerTree(town) > 1 ? `A tree gives ${sproutsPerTree(town)} tree children.` : 'A tree gives one tree child.',
       `Tree children ${sproutTally(town)}`,
