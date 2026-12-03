@@ -2,7 +2,6 @@ import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { endingHud } from './epilogue';
 import { heldSideways, turnUprightCard } from './turn-upright';
 import { perkCards } from './odin-perk-hud';
-import { odinDanger } from './odin-danger';
 import { bossFallHud } from './boss-fall-moment';
 import { closeBuildMenu as closeMenu } from './build-window';
 import { drawerTop } from './odin-drawer';
@@ -115,8 +114,6 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   trackUnlocks(this);
   const c = this.context,
     t = this.theme;
-  // Odin in danger: the edges close in under all of the interface (`odin-danger.ts`).
-  odinDanger(this, width, height);
   this.skyMural(width);
   // One line of guidance stands at the foot of the screen in the middle; the notice feed stacks above it.
   // Why a spot is refused stands on the tool's strip, not here.
