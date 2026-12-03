@@ -589,8 +589,9 @@ export function moveSprout(
     sprite.figure.tuck(1 - up);
     clip = 'hop';
     sampleClip(pose, 'hop', Math.max(0, sinceWake - risen) / makingTiming.hop, false);
-    // Its landing kicks up a little of the ground, timed to the hop's own touch down.
-    if (sinceWake >= risen && landings.get(sprite) !== sprite.wakeAt) {
+    // A merged one's landing kicks up a little of the ground, timed to the hop's own touch down; a newborn's rune is
+    // written on the ground instead (birth-runes.ts).
+    if (merged && sinceWake >= risen && landings.get(sprite) !== sprite.wakeAt) {
       landings.set(sprite, sprite.wakeAt);
       groundThump(s, town, foot, (person.id * 2654435761) >>> 0, sprite.wakeAt + risen + makingTiming.hop * hopLands);
     }

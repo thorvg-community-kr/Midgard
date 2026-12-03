@@ -143,10 +143,7 @@ export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
       holdNewborns(town, r.stand);
       if (!town.told.includes(firstLifeTold)) town.told.push(firstLifeTold);
       kick(m, r.punchKick, r.punchSeconds);
-      if (!still) {
-        burstAt(app.renderer as never, town, 'level-leaf', { foot: child.position, lift: 10, seed: 104729 + child.id, change: { count: 10, size: 4 } });
-        burstAt(app.renderer as never, town, 'merge-ring', { foot: child.position, seed: 1299709 + child.id });
-      }
+      if (!still) burstAt(app.renderer as never, town, 'level-leaf', { foot: child.position, lift: 10, seed: 104729 + child.id, change: { count: 10, size: 4 } });
     } else if (!town.giving) {
       // Let go before the end: the view eases back, and the moment waits for the next first giving.
       if (m.lapsedAt < 0) m.lapsedAt = m.now;

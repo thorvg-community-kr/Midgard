@@ -5,6 +5,7 @@ import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
 import { TreeWorkKind, type TreeWorkEvent } from '../../engine/src/person';
 import { makingTiming } from './world-sprouts';
+import { beginBirthRune, updateBirthRunes } from './birth-runes';
 import { sproutRules } from '../../engine/src/sprout-rules';
 import { treeFallTiming } from '../../engine/src/work-timing';
 import { harvestProduct } from '../../engine/src/harvest-material';
@@ -351,12 +352,10 @@ export function updateGrowth(s: WorldRendererState, town: Town, seconds: number)
 }
 // The making of tree children. Odin's spear rests on the trunk: a notch of fresh wood opens there. The tree gives
 // way: it draws down into its own foot while its caps go out to where the children will stand (world-sprouts.ts
-// brings each cap out, stands it up and has it hop), and the bare earth where it stood closes.
+// brings each cap out, stands it up and has it hop), and their kind's rune is written on the ground (birth-runes.ts).
 interface WakingTree {
   paint: SceneNode;
   body: SceneNode;
-  /** The bare earth at the foot: flat on the ground, under every unit. */
-  earth: ShapeNode;
   /** Its shadow, drawn down with it. */
   shadow: ShapeNode | null;
   pivot: Point;
@@ -402,7 +401,7 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   const now = town.clock(),
     making = makingOf(s, town),
     map = town.map();
-  if (now - event.at >= makingTiming.down || making.trees.length >= 16 || s.reducedMotion) return;
+  if (now - event.at >= makingTiming.down || making.trees.length >= 16) return;
   const x = event.cell % map.width(),
     y = Math.trunc(event.cell / map.width()),
     row = clamp(x + y, 0, s.rows.length - 1);
@@ -410,6 +409,8 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   const tree = treeAt(map, x, y, event.index),
     pivot = project(tree.foot.x, tree.foot.y);
   if (s.currentVisibility.sample(tree.foot) < 119 || !viewRect(s).contains(pivot.x, pivot.y)) return;
+  beginBirthRune(s, town, event, tree.foot);
+  if (s.reducedMotion) return;
   const paint = new SceneNode(),
     body = new SceneNode(),
     batch = new TreeBatch(town.climate(), tree.shoreLife);
@@ -421,8 +422,6 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   paint.add(body);
   registerDepth(paint, tree.foot, `making:${event.serial}`, shapesBounds(shapes));
   s.rows[row].add(paint);
-  const earth = new ShapeNode().appendCircle(pivot.x, pivot.y, 7.5 * tree.size + 3, 3 * tree.size + 1.3).fill(...palette.soil.shade);
-  s.combatGround.add(earth);
   // Its own shadow stands in for the row's, which went with the tree, and fades as it draws down.
   const light = s.castShadows.light;
   let shadow: ShapeNode | null = null;
@@ -433,8 +432,8 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
     shadow = new ShapeNode().fill(r, g, b, 255).curved(curves);
     s.shadows.add(shadow);
   }
-  making.trees.push({ paint, body, earth, shadow, pivot, row, at: event.at });
-  // A few of its leaves come down from where its crown was, and a curl of earth at its foot.
+  making.trees.push({ paint, body, shadow, pivot, row, at: event.at });
+  // A few of its leaves come down from where its crown was.
   const crown = treeCrown(tree),
     climate = town.climate(),
     seed = Number(BigInt.asUintN(32, event.serial));
@@ -448,12 +447,12 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
         change: { speed: (u(5) - 0.5) * 16, life: 0.6 + 0.25 * u(6), size: 0.7 + 0.3 * u(7) },
       });
     }
-  burstAt(s, town, 'work-dust', { foot: tree.foot, seed, at: event.at + makingTiming.down * 0.6, tones: [toneOf(palette.soil.lit)], change: { rise: -2, size: 5 } });
 }
 function updateMaking(s: WorldRendererState, town: Town): void {
   const making = makings.get(s)?.town === town ? makings.get(s)! : null,
     now = town.clock(),
     giving = (town as unknown as { giving?: GivingShown | null }).giving;
+  updateBirthRunes(s, town);
   if (!making && !giving) return;
   const state = making ?? makingOf(s, town),
     whole = makingTiming.down + makingTiming.stand + makingTiming.hop;
@@ -461,7 +460,6 @@ function updateMaking(s: WorldRendererState, town: Town): void {
     const age = now - tree.at;
     if (age >= whole || age < 0 || !s.rows[tree.row]) {
       s.rows[tree.row]?.remove(tree.paint);
-      s.combatGround.remove(tree.earth);
       if (tree.shadow) s.shadows.remove(tree.shadow);
       return false;
     }
@@ -479,9 +477,6 @@ function updateMaking(s: WorldRendererState, town: Town): void {
       // The shadow shortens with the tree and fades out.
       tree.shadow?.transform([tall, 0, p.x * (1 - tall), 0, wide, p.y * (1 - wide), 0, 0, 1]).opacity(Math.round(255 * (1 - e)));
     }
-    // The earth it stood in closes while the children stand up and hop.
-    const close = 1 - clamp((age - makingTiming.down) / (whole - makingTiming.down), 0, 1);
-    tree.earth.transform([close, 0, p.x * (1 - close), 0, close, p.y * (1 - close), 0, 0, 1]);
     return true;
   });
   paleGiving(s, town, state, giving ?? null);
