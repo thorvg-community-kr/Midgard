@@ -145,8 +145,9 @@ function build(rune: Rune, age: number): void {
   const layers: [ShapeNode, number, number][] = [[rune.groove, r.groove, 0.3], [rune.face, 0, 0]];
   for (const [shape, dy, grow] of layers) {
     // The circle, drawn round from its back, written over `circle` seconds.
+    // The circle is gilt alone, no groove under it (the user, 2026-12-04: "no shading on the rune circle").
     const round = clamp(age / r.circle, 0, 1);
-    if (round > 0.02) {
+    if (round > 0.02 && shape === rune.face) {
       const a0 = -Math.PI * 0.55, ring = new ShapeNode();
       appendTaperArc(ring, r.radius, r.radius * 0.5, a0, a0 + Math.PI * 2 * round * 0.97, r.ring + grow, 0.12, 0.12, 0.5);
       copyInto(shape, ring, cx, cy + dy);
