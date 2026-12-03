@@ -1,8 +1,9 @@
 // The mages' thrown spells (`kind-skills.ts`, `shots-in-flight.ts`, `kind-skill-fx.ts`) on the Combat Simulator's field
 // in the real app: for each element a mage before a held line of raiders, frame by frame on twos (cast, flight, impact),
 // first its plain bolt, then at the third tier with its skills and the common spells, and a crowd at the widest zoom.
-// `--only runner,deaths,launch` takes only those sections: the runners at two zooms, a fight where heavy and plain blows
-// fell raiders, and the staff's launch close up for both facings and every tier.
+// `--only runner,deaths,launch,live` takes only those sections: the runners at two zooms, a fight where heavy and plain blows
+// fell raiders, the staff's launch close up for both facings and every tier, and the fire runner in a live fight at real
+// speed and in slow motion (`live`).
 //   node studies/mage-fx/strip.browser.mjs [--out dir] [--only sections]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -22,7 +23,8 @@ const strips = [], errors = [];
 try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  // The live section is framed for a wider page; a resize after load is not taken up by the stopped host.
+  const page = await browser.newPage({ viewport: only?.has('live') ? { width: 1800, height: 900 } : { width: 1280, height: 800 } });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&combat-simulator=first-one`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy && (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession)?.game?.town, undefined, { timeout: 180000 });
@@ -104,6 +106,8 @@ try {
       odin.position = { x: mid.x - 1.5, y: mid.y + 1.5 };
       t.advance(1 / 60);
     }
+    // The figures pose on the unpaused clock (`unitSeconds`), which a paused game does not run: run it by hand.
+    (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game.unitSeconds += ticks / 60;
     goldfantasy.host.render((window.clock += ticks / 60));
     const cast = m.skills.castOf(t, mage);
     return cast ? cast.skill : mage.swing ? 'bolt' : '';
@@ -152,6 +156,105 @@ try {
       await stage(v, 2, true, 0, 1, false, true);
       await view(zoom, ahead, -ahead);
       await strip(`${v}-runner2${tag}`, `${v} runner at zoom ${zoom}`, 50, 0, 'runner', { x: 40, y: 140, width: 1200, height: 520 });
+    }
+  }
+  // The runner live: nothing held, allies and raiders walk, fight and bite; the camera keeps the casting mage in frame.
+  // Real speed records one frame every four ticks (15 fps plays 1:1); slow motion one a tick from the runner's wind-up.
+  if (wants('live')) {
+    const liveArea = { x: 50, y: 150, width: 1700, height: 640 };
+    const liveStage = (tier) => page.evaluate((tier) => {
+      const g = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game, t = g.town;
+      m.exp.setExperiments({ ...m.exp.experimentDefaults(), merge: false, kindUpgrades: true });
+      t.folk.splice(0, t.folk.length, odin);
+      t.beasts.length = 0;
+      odin.position = { x: mid.x - 1.2, y: mid.y + 1.2 };
+      odin.path = [];
+      let p = null;
+      for (let i = 0; i < 400 && !p; ++i) {
+        const q = m.sprouts.makeSprout(t, i % 3, mid, 'mage');
+        if (m.varieties.varietyOf(t, q) === 'fire') p = q;
+        else t.folk.splice(t.folk.indexOf(q), 1);
+      }
+      p.level = tier;
+      p.position = { ...mid };
+      ++p.lookRevision;
+      window.mage = p;
+      // Along the run is (+1, -1) in tiles, across it (+1, +1).
+      const at = (along, across) => ({ x: mid.x + (along + across) / Math.SQRT2, y: mid.y + (across - along) / Math.SQRT2 });
+      const allies = [['warrior', 0.9, -0.7], ['warrior', 1.0, 0.7], ['archer', -0.4, -1.1], ['archer', -0.4, 1.1], ['warrior', 0.6, 0]];
+      for (const [kind, along, across] of allies) {
+        const q = m.sprouts.makeSprout(t, Math.floor(along * 10) & 3, mid, kind);
+        q.position = at(along, across);
+      }
+      const foes = m.monsters.sendRanks(t, 0, Array.from({ length: 12 }, () => m.combat.MonsterRank.Grunt));
+      foes.forEach((f, i) => {
+        f.position = at(3.2 + (i % 4) * 0.6, (Math.floor(i / 4) - 1) * 0.8 + ((i * 7) % 5 - 2) * 0.1);
+        f.path = [];
+        f.health = 60;
+      });
+      window.foes = foes;
+      for (const q of t.folk) if (q !== odin) { q.activity = m.person.Activity.Fighting; q.ready = t.time + 0.2; }
+      m.perks.refreshPerks(t);
+      window.liveCam = null;
+    }, tier);
+    /** Ticks with nothing held or cleared; the camera eases to keep the mage and the whole run in frame. */
+    const liveStep = (ticks) => page.evaluate((ticks) => {
+      const g = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game, t = g.town;
+      for (let k = 0; k < ticks; ++k) t.advance(1 / 60);
+      g.unitSeconds += ticks / 60;
+      const want = m.geometry.project(mage.position.x + 2.3 / Math.SQRT2, mage.position.y - 2.3 / Math.SQRT2);
+      window.liveCam = liveCam ? { x: liveCam.x + (want.x - liveCam.x) * 0.15, y: liveCam.y + (want.y - liveCam.y) * 0.15 } : want;
+      g.camera.zoom = g.zoomGoal = 5;
+      g.camera.x = liveCam.x;
+      g.camera.y = liveCam.y;
+      goldfantasy.host.render((window.clock += ticks / 60));
+      // The simulator's results sheet opens once a fight is decided and would cover the run's end: shut it.
+      const sheet = goldfantasy.app.combatControls;
+      if (sheet?.results) {
+        sheet.results = false;
+        goldfantasy.host.render(window.clock);
+      }
+      const cast = m.skills.castOf(t, mage);
+      const pose = (q) => [q.swing ? 'S' : '', q.path?.length ? 'W' : '', Math.round(q.position.x * 100), Math.round(q.position.y * 100)].join('');
+      return { act: cast ? cast.skill : mage.swing ? 'bolt' : '', mage: pose(mage), folk: t.folk.filter((q) => q !== odin).map(pose).join(' '),
+        foes: foes.filter((f) => f.health > 0).length, alive: t.folk.length - 1 };
+    }, ticks);
+    async function liveStrip(name, label, frames, ticks, preroll) {
+      const files = [], acts = [];
+      for (let i = 0; i < preroll; ++i) await liveStep(1);
+      for (let i = 0; i < frames; ++i) {
+        const s = await liveStep(ticks);
+        acts.push(JSON.stringify(s));
+        const file = `${name}-${String(i).padStart(3, '0')}.png`;
+        await page.screenshot({ path: resolve(out, file), clip: liveArea });
+        files.push(file);
+      }
+      strips.push({ name, label, files, acts });
+    }
+    for (const tier of [2, 3]) {
+      await liveStage(tier);
+      await liveStrip(`live-t${tier}`, `fire mage tier ${tier}, real speed (4 ticks a frame, 15 fps)`, 165, 4, 0);
+    }
+    // Slow motion: from a quarter second before the runner's wind-up, one frame a tick. While it waits for the cast the
+    // last quarter second of drawings is kept, so the strip opens on the stand before the hurl.
+    for (const tier of [2, 3]) {
+      await liveStage(tier);
+      const name = `live-t${tier}-slow`, kept = [];
+      for (let i = 0; i < 900; ++i) {
+        const s = await liveStep(1);
+        kept.push({ s, png: await page.screenshot({ clip: liveArea }) });
+        if (kept.length > 15) kept.shift();
+        if (s.act === 'runner') break;
+      }
+      const files = [], acts = [];
+      for (let i = 0; i < kept.length + 165; ++i) {
+        const { s, png } = i < kept.length ? kept[i] : { s: await liveStep(1), png: await page.screenshot({ clip: liveArea }) };
+        const file = `${name}-${String(i).padStart(3, '0')}.png`;
+        await writeFile(resolve(out, file), png);
+        files.push(file);
+        acts.push(JSON.stringify(s));
+      }
+      strips.push({ name, label: `fire mage tier ${tier}, slow motion (1 tick a frame, 15 fps = 1/4 speed)`, files, acts });
     }
   }
   // Deaths: raiders that fall to the mage's bolts (plain kills) and to Odin's thrust and merged warriors (heavy kills).
