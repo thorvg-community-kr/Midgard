@@ -92,30 +92,31 @@ function fakeApp() {
 }
 const said = (sent: { t: number; sound: Sound }[], line: VoiceLine) =>
   sent.filter(({ sound }) => sound.cue === Cue.SproutVoice && sound.line === line);
-const seedOf = (style: TreeSpecies, n = 0) => sproutSeed(voiceSeed(700 + 131 * n, 20 + n), style);
+const seedOf = (kind: number, n = 0) => sproutSeed(voiceSeed(700 + 131 * n, 20 + n), kind);
 
 describe('a tree child has a small voice of its own', () => {
-  it('sits far above any resident, never shrill, the four tree styles a little apart', () => {
-    const pitch = (style: TreeSpecies) => [0, 1, 2, 3, 4, 5].map((n) => sproutVoice(seedOf(style, n)).pitch),
+  it('sits far above any resident, never shrill, the four kinds a little apart', () => {
+    // A kind's index in `unitTypes`: worker 0, warrior 1, archer 2, mage 3.
+    const pitch = (kind: number) => [0, 1, 2, 3, 4, 5].map((n) => sproutVoice(seedOf(kind, n)).pitch),
       mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length,
-      worker = pitch(TreeSpecies.GreenFir),
-      guard = pitch(TreeSpecies.RussetFir),
-      thrower = pitch(TreeSpecies.SnowTree),
-      breaker = pitch(TreeSpecies.Snag);
-    for (const value of [...worker, ...guard, ...thrower, ...breaker]) {
+      worker = pitch(0),
+      warrior = pitch(1),
+      archer = pitch(2),
+      mage = pitch(3);
+    for (const value of [...worker, ...warrior, ...archer, ...mage]) {
       // The highest resident rests at 217 Hz.
       expect(value).toBeGreaterThan(260);
       expect(value).toBeLessThan(620);
     }
-    expect(mean(thrower)).toBeGreaterThan(mean(worker));
-    expect(mean(worker)).toBeGreaterThan(mean(guard));
-    expect(mean(guard)).toBeGreaterThan(mean(breaker));
+    expect(mean(archer)).toBeGreaterThan(mean(worker));
+    expect(mean(worker)).toBeGreaterThan(mean(warrior));
+    expect(mean(warrior)).toBeGreaterThan(mean(mage));
     // A crowd is a chorus: no two of a kind on one pitch, and one unit the same every time.
     expect(new Set(worker.map((value) => Math.round(value))).size).toBe(worker.length);
-    expect(sproutVoice(seedOf(TreeSpecies.GreenFir, 2))).toEqual(sproutVoice(seedOf(TreeSpecies.GreenFir, 2)));
-    // Airy thrower, slow breaker.
-    expect(sproutVoice(seedOf(TreeSpecies.SnowTree)).breath).toBeGreaterThan(sproutVoice(seedOf(TreeSpecies.RussetFir)).breath + 0.15);
-    expect(sproutVoice(seedOf(TreeSpecies.Snag)).pace).toBeGreaterThan(sproutVoice(seedOf(TreeSpecies.GreenFir)).pace + 0.15);
+    expect(sproutVoice(seedOf(0, 2))).toEqual(sproutVoice(seedOf(0, 2)));
+    // A breathy, unhurried mage.
+    expect(sproutVoice(seedOf(3)).breath).toBeGreaterThan(sproutVoice(seedOf(1)).breath + 0.15);
+    expect(sproutVoice(seedOf(3)).pace).toBeGreaterThan(sproutVoice(seedOf(0)).pace + 0.15);
   });
   it('says short round lines: made rises, its end is one small falling peep of under half a second', () => {
     for (const line of [VoiceLine.SproutMade, VoiceLine.SproutAnswer, VoiceLine.SproutWork, VoiceLine.SproutAlarm, VoiceLine.SproutGone]) {

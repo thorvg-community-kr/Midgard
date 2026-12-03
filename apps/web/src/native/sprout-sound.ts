@@ -10,8 +10,9 @@ import { distance } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { Activity, TreeWorkKind, type Person } from '../../../../packages/engine/src/person';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
-import { givingLife, isSprout, sproutStyle } from '../../../../packages/engine/src/sprouts';
+import { givingLife, isSprout } from '../../../../packages/engine/src/sprouts';
 import type { Town } from '../../../../packages/engine/src/town';
+import { unitTypeOf, unitTypes } from '../../../../packages/engine/src/unit-types';
 import { treePosition } from '../../../../packages/engine/src/world-map';
 import {
   Cue,
@@ -83,8 +84,8 @@ class SproutSoundState {
   constructor(readonly town: Town) {}
 }
 const states = new WeakMap<SproutSoundApp, SproutSoundState>();
-// A voice is a little apart by the tree its child came from: four colours of one small chorus.
-const seedOf = (person: Person): number => sproutSeed(voiceSeed(person.look, person.id), sproutStyle(person));
+// A voice is a little apart by its kind (worker, warrior, archer, mage): four colours of one small chorus.
+const seedOf = (person: Person): number => sproutSeed(voiceSeed(person.look, person.id), unitTypes.findIndex((t) => t.id === unitTypeOf(person)));
 const standing = (person: Person): boolean => isSprout(person) && person.health > 0 && person.downedAt < 0;
 
 function placed(app: SproutSoundApp, cue: Cue, at: Point, level: number): Sound | null {

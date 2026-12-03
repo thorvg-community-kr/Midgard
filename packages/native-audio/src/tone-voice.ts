@@ -75,24 +75,24 @@ export const voiceSeed = (look: number, id: number): number => (Math.imul(look |
 export const sproutSeed = (seed: number, kind: number): number => (((seed >>> 0) & ~3) | (kind & 3)) >>> 0;
 /**
  * A tree child's voice: high and quick, small in the mouth, round, never shrill. The four
- * kinds sit a little apart, so a crowd is a small chorus: the worker bright, the guard a little lower and firmer,
- * the thrower thin and airy, the breaker the lowest and slow.
+ * kinds sit a little apart, so a crowd is a small chorus: the worker bright, the warrior a little lower and firmer,
+ * the archer thin and quick, the mage lower, breathy and unhurried.
  */
 export function sproutVoice(seed: number): ToneVoice {
   const kind = seed & 3,
     own = unit(seed >>> 2, 11),
     // Resting pitch in Hz, with about three semitones of each one's own.
-    base = [470, 395, 530, 310][kind] * 2 ** ((own - 0.5) * 0.26),
-    mouth = [1.0, 0.94, 1.08, 0.86][kind] * (0.96 + 0.08 * unit(seed >>> 2, 12));
+    base = [470, 380, 540, 335][kind] * 2 ** ((own - 0.5) * 0.26),
+    mouth = [1.0, 0.92, 1.1, 0.88][kind] * (0.96 + 0.08 * unit(seed >>> 2, 12));
   return {
     pitch: base,
     f1: 880 * mouth,
     f2: 1750 * mouth,
-    breath: [0.14, 0.1, 0.42, 0.2][kind] + 0.08 * unit(seed >>> 2, 13),
+    breath: [0.14, 0.08, 0.22, 0.4][kind] + 0.08 * unit(seed >>> 2, 13),
     vibrato: 0.004 + 0.006 * unit(seed >>> 2, 14),
     vibratoRate: 5.5 + 1.5 * unit(seed >>> 2, 15),
-    pace: [0.8, 0.88, 0.74, 1.12][kind] * (0.94 + 0.12 * unit(seed >>> 2, 16)),
-    edge: [0.6, 0.72, 0.45, 0.8][kind],
+    pace: [0.8, 0.9, 0.7, 1.1][kind] * (0.94 + 0.12 * unit(seed >>> 2, 16)),
+    edge: [0.6, 0.78, 0.5, 0.42][kind],
   };
 }
 /** The notes of a line for one speaker, timed from the start of the phrase. */
