@@ -52,6 +52,7 @@ export const cueClips: Partial<Record<Cue, string[]>> = {
   [Cue.Spit]: ['sfx/horde/spit_'],
   [Cue.Shatter]: ['sfx/horde/shatter_', 'sfx/horde/frost_shatter_', 'sfx/horde/fire_shatter_'],
   [Cue.BossArrive]: ['sfx/horde/boss_arrive_', 'sfx/horde/surtr_arrive_'],
+  [Cue.GiantCry]: ['sfx/horde/frost_giant_cry_', 'sfx/horde/fire_giant_cry_'],
   [Cue.BossSlam]: ['sfx/horde/boss_slam_', 'sfx/horde/surtr_slam_'],
   [Cue.DenFall]: ['sfx/combat/den_fall_'],
   [Cue.WaveHorn]: ['sfx/combat/wave_horn_'],

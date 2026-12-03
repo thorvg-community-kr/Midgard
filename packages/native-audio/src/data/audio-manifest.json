@@ -510,6 +510,18 @@
     "channels": 1
   },
   {
+    "name": "sfx/horde/fire_giant_cry_01",
+    "frames": 35545,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/fire_giant_cry_02",
+    "frames": 35545,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
     "name": "sfx/horde/fire_shatter_01",
     "frames": 4646,
     "rate": 22050,
@@ -554,6 +566,18 @@
   {
     "name": "sfx/horde/frost_bite_04",
     "frames": 2593,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/frost_giant_cry_01",
+    "frames": 35545,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/horde/frost_giant_cry_02",
+    "frames": 35545,
     "rate": 22050,
     "channels": 1
   },

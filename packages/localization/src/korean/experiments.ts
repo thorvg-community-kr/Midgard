@@ -8,6 +8,7 @@ export const experimentPhrases: Phrases = {
   'Rime giant': '서리 거인',
   'A rime giant comes.': '서리 거인이 다가옵니다.',
   'A fragment of Ymir comes.': '이미르의 조각이 다가옵니다.',
+  "A giant's cry rouses the horde. Strike a giant hard as it rears to cut its cry short.": '거인의 외침이 무리를 북돋웁니다. 거인이 몸을 젖힐 때 세게 내리쳐 외침을 끊으세요.',
   'The rime giant has fallen. Odin grows stronger.': '서리 거인이 쓰러졌습니다. 오딘이 더 강해집니다.',
   'The fragment of Ymir has fallen. Odin grows stronger.': '이미르의 조각이 쓰러졌습니다. 오딘이 더 강해집니다.',
   'Gungnir thrown': '궁니르 투척',

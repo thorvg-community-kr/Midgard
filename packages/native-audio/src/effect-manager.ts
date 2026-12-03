@@ -16,6 +16,8 @@ const slot = (): Slot => ({ token: 0n, cue: Cue.Place, priority: 0, boss: false 
 /** A boss's blows and patterns (the user, 2026-12-02: "when the giants attack / use skills, make sound effects play"):
  * above the melee and the horde's arrival, two voices of a cue at once, keyed apart from the same cue of the crowd. */
 export const bossVoice = { priority: 7, most: 2, interval: 0.12, keyOffset: 128 } as const;
+/** A giant's war cry: an event above the melee and the bosses' blows, two at most, one a second, never in the crowd. */
+export const giantCry = { priority: 9, most: 2, interval: 1 } as const;
 const statistics = (): EffectStatistics => ({
   effects: 0,
   accepted: 0,
@@ -28,6 +30,8 @@ function priority(cue: Cue): number {
     case Cue.Alarm:
     case Cue.RallyCall:
       return 10;
+    case Cue.GiantCry:
+      return giantCry.priority;
     case Cue.DenFall:
     case Cue.WaveHorn:
     case Cue.BossArrive:
@@ -88,6 +92,8 @@ function interval(cue: Cue): number {
       return 0.3;
     case Cue.DuskHorn:
       return 4;
+    case Cue.GiantCry:
+      return giantCry.interval;
     // A chorus is several voices in one instant; the page spaces them, the mixer only counts them.
     case Cue.SproutVoice:
       return 0;
@@ -194,7 +200,7 @@ export class EffectManager {
       !Number.isFinite(sound.pan)
     )
       return reject();
-    const boss = sound.boss === true,
+    const boss = sound.boss === true && sound.cue !== Cue.GiantCry,
       key = boss ? sound.cue + bossVoice.keyOffset : sound.cue,
       rank = boss ? bossVoice.priority : priority(sound.cue);
     let chosen = -1;
@@ -243,7 +249,9 @@ export class EffectManager {
             ? EffectManager.maxSprout
             : sound.cue === Cue.Shatter
               ? EffectManager.maxDeaths
-              : 2;
+              : sound.cue === Cue.GiantCry
+                ? giantCry.most
+                : 2;
     if (same >= limit) {
       if (!interaction(sound.cue)) return reject();
       chosen = oldest;

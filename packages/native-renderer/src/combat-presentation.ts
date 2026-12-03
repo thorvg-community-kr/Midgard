@@ -7,6 +7,7 @@ import { updateCombatText } from './combat-text';
 import { updateGroundTelegraphs } from './ground-telegraphs';
 import { showAfflictions } from './boss-strikes';
 import { updateBossHeld } from './boss-held';
+import { updateGiantCryLook } from './giant-cry-look';
 import { updateOdinSkillFx } from './odin-skill-fx';
 import { updateAesir } from './world-aesir';
 import { updateKindSkillFx } from './kind-skill-fx';
@@ -25,6 +26,7 @@ export function updateCombatPresentation(
   updateGroundTelegraphs(s, town);
   showAfflictions(s, town);
   updateBossHeld(s, town);
+  updateGiantCryLook(s, town);
   updateUnitBars(s, town, selected);
   updateShotsInFlight(s, town);
   updateCombatEffects(s, town);

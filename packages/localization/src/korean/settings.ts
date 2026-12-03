@@ -63,6 +63,7 @@ export const settingsPhrases: Phrases = {
   'Random births': '무작위로 태어나기',
   'Mash to work': '연타로 일하기',
   "Ymir's brow": '이미르의 눈썹',
+  "Giants' war cry": '거인의 함성',
   Night: '밤',
   '{0} s': '{0}초',
   'Day length': '낮의 길이',

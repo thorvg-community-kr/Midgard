@@ -11,6 +11,7 @@ import { f32 as f, hash01, lround } from './numeric';
 import { lairBreed, monsterBite, placeFlow, strikeBuilding, type Breed, type CombatTown } from './town-monsters';
 import { noteBreach, wallBetween, wallInWay } from './wall-breach';
 import { chillPace } from './masteries';
+import { cryBite, cryPace, cryQuick, stepCry } from './giant-cry';
 import { familyPace, stepBurns } from './campaign-steps';
 import { bossStep, isBoss } from './boss-raids';
 import { stepRounds } from './raid-rounds';
@@ -170,7 +171,9 @@ export function stir(this: EncounterTown, dt: number): void {
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
     // Held (a merged breaker's blow, `kind-skills.ts`): it neither walks nor bites until it is let go.
     if (heldFast(beast, this.time)) continue;
-    const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast) * familyPace(this, beast);
+    // A giant rearing for its war cry stands (`giant-cry.ts`).
+    if (stepCry(this, beast)) continue;
+    const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast) * familyPace(this, beast) * cryPace(this, beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
     // One bound for a building turns only on whoever comes within its bite, so it reaches the wall and tears at it; so
@@ -188,7 +191,7 @@ export function stir(this: EncounterTown, dt: number): void {
     const stepToFight = f(f(breed.speed * f(0.8) * pace) * f(dt));
     if (beast.rank === MonsterRank.Spitter) {
       front.release(beast);
-      if (spit(this, beast, candidates, breed, stepToFight, beast.raider ? raiderBite : 1)) continue;
+      if (spit(this, beast, candidates, breed, stepToFight, (beast.raider ? raiderBite : 1) * cryBite(this, beast))) continue;
     }
     let claim = front.pick(beast, candidates);
     while (claim) {
@@ -197,7 +200,12 @@ export function stir(this: EncounterTown, dt: number): void {
         this.engage(claim.person);
         beast.prey = -1;
         if (beast.path.length) beast.path = [];
-        if (this.time >= beast.ready) monsterBite(this, beast, claim.person, breed, beast.raider ? raiderBite : 1);
+        if (this.time >= beast.ready) {
+          monsterBite(this, beast, claim.person, breed, (beast.raider ? raiderBite : 1) * cryBite(this, beast));
+          // Heartened by a cry, its next blow comes sooner.
+          const quick = cryQuick(this, beast);
+          if (quick > 1) beast.ready = this.time + (beast.ready - this.time) / quick;
+        }
         break;
       }
       if (pursueResident(this, beast, claim.person, goal, stepToFight)) break;

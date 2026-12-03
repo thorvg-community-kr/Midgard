@@ -68,6 +68,12 @@ export const combatSoundRules = {
   /** A boss's wind-up or throw: the air of a swing, low. */
   windupLevel: 1,
   windupPitch: 0.55,
+  /** A giant's war cry: louder than the fight, heard wherever it is in view, a brute's a little higher than a boss's. */
+  cryLevel: 1,
+  cryFloor: 0.55,
+  cryPitch: 1.06,
+  bossCryPitch: 0.88,
+  cryGap: 1,
   /** Its roar into its second phase is its arrival's growl. */
   roarPitch: 0.9,
   /** A boss within this many tiles of where a blow comes from struck it. */
@@ -358,6 +364,17 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         }
         break;
       case CombatCue.Telegraph: {
+        // A giant rears for its war cry in silence; the cry itself is its own bellow, its family's, never two within a
+        // second (`giant-cry.ts`).
+        if (e.text === 'cry:rear') break;
+        if (e.text === 'cry' || e.text === 'cry:boss') {
+          if (!quiet(state, 'giant-cry', combatSoundRules.cryGap, now) && app.renderer.visible(e.position)) {
+            const fire = app.town.creature(e.creature);
+            sound(app, Cue.GiantCry, e.position, combatSoundRules.cryLevel, e.text === 'cry' ? combatSoundRules.cryPitch : combatSoundRules.bossCryPitch,
+              combatSoundRules.cryFloor, fire && familyOf(app.town, fire) === Family.Fire ? 1 : 0);
+          }
+          break;
+        }
         // A boss's turn into its second phase roars as it came.
         if (e.text === 'boss:roar') {
           bossSound(app, Cue.BossArrive, e.position, combatSoundRules.bossArriveLevel, combatSoundRules.roarPitch, fiery(app, e.creature) ? 1 : 0);

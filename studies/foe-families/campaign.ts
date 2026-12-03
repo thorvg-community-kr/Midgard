@@ -13,6 +13,7 @@
 // them. A save keeps what the game saves: the scripted player starts again on it, and the dials of the run are the
 // ones given now. `--dials=roundHarden:0.1,...` sets any of the invasion's dials; `--families=1.35,1.1` the frost's and
 // the fire's toughness; `--boss-health=3` the step bosses' share.
+import { criesLetOut } from '../../packages/engine/src/giant-cry';
 import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
@@ -111,7 +112,7 @@ function playSeed(seed: number) {
   // `--arena` plays on Ymir's brow (`brow-shaping.ts`).
   // The user's set: the campaign, merging, random births, Odin's skills, the kinds' upgrades, on Ymir's brow (`--old-map`
   // plays the old shore).
-  setExperiments({ ...(args.includes('--user') ? { ...off, steps: true, odinSkills: true, merge: true, randomBirth: true, kindUpgrades: true } : { ...off, steps: true }), arena: !args.includes('--old-map') });
+  setExperiments({ ...(args.includes('--user') ? { ...off, steps: true, odinSkills: true, merge: true, randomBirth: true, kindUpgrades: true } : { ...off, steps: true }), giantCry: !args.includes('--no-cry'), arena: !args.includes('--old-map') });
   const town: Town = loadFrom ? loadSaved(readFileSync(loadFrom, 'utf8')) : newOdinTown(seed),
     app = commands(town),
     odin = odinOf(town)!,
@@ -415,12 +416,12 @@ function playSeed(seed: number) {
   if (oneDay) oneDay += `; blows/kill ` + Object.entries(killBlows).map(([r, xs]) => `${['grunt', 'brute', 'stalker', 'guardian', 'swarm', 'spitter', 'den'][Number(r)]} ${med(xs)} (n${xs.length})`).join(' ') +
     `; child lives ${med(lifeStruck).toFixed(1)} s after first struck (n${lifeStruck.length})`;
   if (oneDay) console.log(`  s${seed} ${oneDay}`);
-  return { firstBuilt, caught, merged, bosses: [...bosses.values()], days, end, dodged, felled: town.chronicle.monstersSlain, lost: killed, level: odin.level, kids: town.folk.filter((p) => isSprout(p) && p.health > 0).length };
+  return { firstBuilt, caught, merged, bosses: [...bosses.values()], days, end, dodged, felled: town.chronicle.monstersSlain, lost: killed, cries: criesLetOut(town), level: odin.level, kids: town.folk.filter((p) => isSprout(p) && p.health > 0).length };
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 for (const seed of seeds.length ? seeds : [5, 11]) {
   const started = Date.now(), r = playSeed(seed), last = r.days.at(-1)?.n ?? 0;
-  console.log(`seed ${seed} from day ${from}: day ${last} (${stepNames[stepOfDay(last)]}) reached, ${r.end}, ${r.felled} felled, ${r.lost} tree children lost, Odin level ${r.level}, ${r.kids} tree children standing, ${r.merged} merges, ${r.dodged} dodges (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+  console.log(`seed ${seed} from day ${from}: day ${last} (${stepNames[stepOfDay(last)]}) reached, ${r.end}, ${r.felled} felled, ${r.lost} tree children lost, Odin level ${r.level}, ${r.kids} tree children standing, ${r.merged} merges, ${r.dodged} dodges, ${r.cries} cries (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   if (r.caught.marks) console.log(`  marks over tree children: ${r.caught.marks}, ${r.caught.first} inside as they were laid, ${r.caught.last} still inside as they struck`);
   for (const b of r.bosses)
     console.log(`  ${b.name} (day ${b.day}) came at ${mmss(b.from)} with ${Math.round(b.health)} health: ${b.fell >= 0 ? `lived ${Math.round(b.fell - b.from)} s` : 'still afield'}, ${b.slams} slams, ${Math.round(b.lines / 6)} lines`);

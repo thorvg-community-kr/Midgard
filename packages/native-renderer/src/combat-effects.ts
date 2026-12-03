@@ -671,6 +671,9 @@ export const traumaRules = {
   slam: 0.8,
   /** Surtr's line burning or a swarm called out of the ground (a slam event with neither creature nor pattern). */
   line: 0.45,
+  /** A giant's war cry (`giant-cry.ts`): a brute's small, a boss's more. */
+  cry: 0.35,
+  bossCry: 0.55,
   /** A boss's patterns by name (`boss:<name>`); one not named here does not shake. */
   patterns: {
     eruption: 1, shockwave: 0.75, hammer: 0.75, pillars: 0.7, boulder: 0.7, throw: 0.65, charge: 0.6, lunge: 0.4, treebreak: 0.6,
@@ -693,8 +696,11 @@ function strikeTrauma(town: Town, event: CombatEvent): number {
       : event.creature >= 0
         ? r.slam
         : r.line;
-  if (!weight) return 0;
-  const odin = odinOf(town);
+  return weight ? nearOdin(town, event, weight) : 0;
+}
+/** `weight`, less the farther `event` is from Odin. */
+function nearOdin(town: Town, event: CombatEvent, weight: number): number {
+  const r = traumaRules, odin = odinOf(town);
   if (!odin) return weight;
   const d = distance(odin.position, event.position),
     t = Math.min(1, Math.max(0, (d - r.near) / (r.farthest - r.near)));
@@ -735,6 +741,8 @@ export function viewTrauma(s: WorldRendererState, town: Town): number {
             : 0
         : event.cue === CombatCue.Slam
           ? strikeTrauma(town, event)
+          : event.cue === CombatCue.Telegraph && (event.text === 'cry' || event.text === 'cry:boss')
+            ? nearOdin(town, event, event.text === 'cry' ? traumaRules.cry : traumaRules.bossCry)
           : ((traumaRules as unknown as Record<number, number>)[event.cue] ?? 0);
     if (!strength) continue;
     trauma = Math.max(trauma, strength - traumaRules.decay * age);

@@ -15,6 +15,8 @@ const defaults: Experiments = {
   kindUpgrades: true,
   steps: true,
   arena: true,
+  // Giants rear and cry, heartening the horde about them (the user, 2026-12-03; `giant-cry.ts`).
+  giantCry: true,
   // Resources and remains go to Odin at once from any distance; their flights to him are pictures only, kept behind
   // this switch (the user, 2026-12-02: "Make the pulling off by default / always absorbed into Odin even when far away").
   flights: false,

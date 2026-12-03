@@ -24,6 +24,11 @@ const rate = 44100,
   stingSeconds = 2.5,
   duckFall = f(1 / f(rate * f(0.3))),
   duckRise = f(1 / f(rate * f(1.5))),
+  // A giant's war cry cuts through the melee: the blows' bus gives way a few dB while it swells.
+  cryDuck = f(0.6),
+  crySeconds = 0.5,
+  cryFall = f(1 / f(rate * f(0.05))),
+  cryRise = f(1 / f(rate * f(0.3))),
   // The blows share one bus, rounded off softly where a flurry would pass its ceiling.
   busKnee = 0.5,
   busCeiling = 0.8,
@@ -36,7 +41,11 @@ export function softLimit(x: number, knee: number, ceiling: number): number {
   return Math.sign(x) * (knee + room * Math.tanh((size - knee) / room));
 }
 const stingCue = (cue: Cue) =>
-    cue === Cue.DenFall || cue === Cue.WaveHorn || cue === Cue.DuskHorn || cue === Cue.BossArrive,
+    cue === Cue.DenFall ||
+    cue === Cue.WaveHorn ||
+    cue === Cue.DuskHorn ||
+    cue === Cue.BossArrive ||
+    cue === Cue.GiantCry,
   interfaceCue = (cue: Cue) =>
     [
       Cue.Click,
@@ -94,6 +103,8 @@ export class SoundBoard {
   private fadingLevel = 0;
   private duck = 1;
   private stingUntil = -1;
+  private blowDuck = 1;
+  private cryUntil = -1;
   private tune = new Float32Array(2048);
   private tuneFading = new Float32Array(2048);
   private lastTake = new Uint8Array(512);
@@ -152,6 +163,7 @@ export class SoundBoard {
     const token = this.effects.request(sound);
     if (!token) return;
     if (stingCue(sound.cue)) this.stingUntil = this.clock + stingSeconds;
+    if (sound.cue === Cue.GiantCry) this.cryUntil = this.clock + Math.max(0, sound.delay) + crySeconds;
     this.voices = this.voices.filter((v) => this.effects.active(v.token));
     const age = f(Math.max(0, sound.offset) - Math.max(0, sound.delay)),
       v = makeVoice(sound, age, token);
@@ -398,6 +410,14 @@ export class SoundBoard {
           bus.right = f(bus.right + f(sample * v.right));
           v.age = f(v.age + f(1 / rate));
         }
+        const blowTo = this.clock < this.cryUntil ? cryDuck : 1;
+        if (Math.abs(blowTo - this.blowDuck) < 1e-4) this.blowDuck = blowTo;
+        else
+          this.blowDuck = f(
+            this.blowDuck + f(f(blowTo - this.blowDuck) * f(4 * (blowTo < this.blowDuck ? cryFall : cryRise))),
+          );
+        blows.left = f(blows.left * this.blowDuck);
+        blows.right = f(blows.right * this.blowDuck);
         out[2 * i] = softLimit(frame.left + softLimit(blows.left, busKnee, busCeiling), masterKnee, 1);
         out[2 * i + 1] = softLimit(frame.right + softLimit(blows.right, busKnee, busCeiling), masterKnee, 1);
         this.clock += 1 / rate;

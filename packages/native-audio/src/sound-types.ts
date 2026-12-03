@@ -79,6 +79,9 @@ export enum Cue {
   DuskHorn,
   /** An enemy's end: its body breaking, a short rime crack in the family's own takes (`variant`, as `Bite`). */
   Shatter,
+  /** A frost or fire giant's war cry: a long, eerie bellow in a cave's tail; `variant` 0 is the frost's, 1 the fire's.
+   * The blows give way a few dB under it for a moment. */
+  GiantCry,
   Count,
 }
 /** One blow. */

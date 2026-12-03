@@ -342,6 +342,14 @@
       "sha256": "d5574a6ba27f02ad8e0034276e9867ad7455bab922275633675236e7b4ff5437"
     },
     {
+      "path": "sfx/horde/fire_giant_cry_01.ogg",
+      "sha256": "b04d6e5186696f10ac2cdc35ba645626cad837fe2c8b93975a5d98aa90087d17"
+    },
+    {
+      "path": "sfx/horde/fire_giant_cry_02.ogg",
+      "sha256": "db13f9550fd0f0facc3d48c2cd419f43bfdc42877033658ed2b868caff6db358"
+    },
+    {
       "path": "sfx/horde/fire_shatter_01.ogg",
       "sha256": "94f28458c1c65ef9eaf9dcec3e05c4a368742698cbfe75bfb0d1fa0ef5f547ec"
     },
@@ -372,6 +380,14 @@
     {
       "path": "sfx/horde/frost_bite_04.ogg",
       "sha256": "35d674668923f49d67efd470b23e3eb5835ca8059decd38dc98686f1217b7f01"
+    },
+    {
+      "path": "sfx/horde/frost_giant_cry_01.ogg",
+      "sha256": "d11614097a2429eb9f9a1fb7a1bda9c58ffed31fc7e1d6dd3b91feb53fef350a"
+    },
+    {
+      "path": "sfx/horde/frost_giant_cry_02.ogg",
+      "sha256": "3ac7eb8843ffc973a1482be114d403bc33da124f138882415fbe56a7b379961b"
     },
     {
       "path": "sfx/horde/frost_shatter_01.ogg",
@@ -638,7 +654,7 @@
       "sha256": "65ab89ce2b9ff0f4e1e4c35697b5552b861dc843fd047e9214b3d755d137a62a"
     }
   ],
-  "endingsSha256": "16885c82a73f6457373bee57cb3edbbb60aef9aa322a7862160e40c190515e7f",
+  "endingsSha256": "6289b6bdf8483233f15b69371867f41eb3591ac351b09f4d654645f03286f8f5",
   "offeringProvenance": {
     "repository": "GoldFantasy loach worktree",
     "revision": "f1046aec01fdaebfa74edfec6ab3bc1e342ab921",
