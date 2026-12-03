@@ -298,6 +298,21 @@ function knock(t: number, k: { from: number; to: number; decay: number; level: n
     body = Math.sin(tau * phase) + 0.5 * Math.sin(2 * tau * phase);
   return body * Math.min(1, t / 0.004) * decay(t, k.decay) * k.level;
 }
+/** The skald's lyre: four plucked strings rising one after another, each a few harmonics that die away. */
+const lyreNotes = [293.66, 440, 523.25, 587.33],
+  lyreGap = 0.12;
+function lyre(a: number, pitch: number): number {
+  const key = Number.isFinite(pitch) && pitch > 0 ? pitch : 1;
+  let sum = 0;
+  for (let i = 0; i < lyreNotes.length; ++i) {
+    const t = a - i * lyreGap;
+    if (t < 0) break;
+    const f = lyreNotes[i] * key,
+      body = Math.sin(tau * f * t) + 0.45 * Math.sin(tau * 2 * f * t) * decay(t, 0.2) + 0.2 * Math.sin(tau * 3.01 * f * t) * decay(t, 0.1);
+    sum += body * Math.min(1, t / 0.003) * decay(t, i === lyreNotes.length - 1 ? 0.6 : 0.35);
+  }
+  return f32(sum * 0.11 * clamp((effectDuration(Cue.Lyre) - a) / 0.05, 0, 1));
+}
 function heartbeat(a: number, pitch: number): number {
   const quick = Number.isFinite(pitch) && pitch > 0 ? pitch : 1,
     end = effectDuration(Cue.Heartbeat);
@@ -401,6 +416,8 @@ export function voice(this: SynthesisState, v: Voice): number {
       );
     case Cue.Heartbeat:
       return heartbeat(a, v.sound.pitch);
+    case Cue.Lyre:
+      return lyre(a, v.sound.pitch);
     case Cue.Chop:
       return f32(
         woodImpact(

@@ -410,12 +410,13 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         monsterDeath(app, e, now);
         if (seen) felled.push(e);
         break;
-      // A healer's mend is a soft rise of living wood, a skald's song the growth's chime; each at most twice a second.
+      // A healer's mend is a soft rise of living wood, a skald's song its plucked lyre (the user, 2026-12-04: "the skald's
+      // instrument sounds when it uses its skill"), in one of three keys by the skald; each at most twice a second.
       case CombatCue.SproutHeal:
         if (seen && !quiet(state, 'mend', 0.5, now)) sound(app, Cue.LifeRise, e.position, 0.3, 1.5);
         break;
       case CombatCue.SkaldSong:
-        if (seen && !quiet(state, 'song', 0.5, now)) sound(app, Cue.Growth, e.position, 0.35, 1.2);
+        if (seen && !quiet(state, 'song', 0.5, now)) sound(app, Cue.Lyre, e.position, 0.6, [1, 1.122, 0.891][Math.abs(e.person ?? 0) % 3]);
         break;
       case CombatCue.DenDestroyed:
         sound(app, Cue.DenFall, e.position, 1, 1, seen ? 0.4 : 0);

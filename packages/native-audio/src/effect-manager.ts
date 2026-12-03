@@ -87,6 +87,8 @@ function interval(cue: Cue): number {
       return 0.5;
     case Cue.Heartbeat:
       return 0.3;
+    case Cue.Lyre:
+      return 0.5;
     case Cue.GearClack:
       return 0.12;
     case Cue.StockOpen:
