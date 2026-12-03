@@ -18,6 +18,7 @@ import type { CombatTown } from '../../engine/src/town-monsters';
 import type { Town } from '../../engine/src/town';
 import { burstAt, burstOver, streamAt } from './particles/particle-emitters';
 import { followCreature } from './particles/particle-system';
+import { staffLaunch } from './staff-head';
 import type { WorldRendererState } from './world-renderer-state';
 
 /** Pixels above the ground a tree child's hands are: where a bow looses and a lance is held. */
@@ -79,18 +80,25 @@ function storm(s: WorldRendererState, town: Town, cast: KindCast): void {
     burstAt(s, town, 'land-dust', { foot, seed: seed + 70 + i, at: fall.at, change: { count: 1 } });
   });
 }
+/** Pixels above the ground a runner's head skims, and the tiles between the blazes it leaves (in a crowd view, double). */
+export const runnerLook = { skim: 3, every: 0.38, clear: 0.45 };
 function runner(s: WorldRendererState, town: Town, cast: KindCast): void {
-  // Fewer, larger tongues; in a crowd view fewer still, so a few casts never fill the screen with fire.
-  const crowd = s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4,
-    length = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y), steps = Math.max(1, Math.round(length / (crowd ? 1.5 : 0.85))),
+  // The user, 2026-12-03: "just shoot a projectile with a trail, and as that projectile passes, fire blazes up along its
+  // path (ice the same)". The head leaves the staff on the hurl's contact and skims the ground at the engine's pace
+  // (`kindSkillRules.runner.speed`, the same pace its blows land at); the ground blazes up behind it as it passes.
+  const caster = town.person(cast.person),
+    ice = !!caster && varietyBySeed(town.map().seed(), caster) === 'ice',
+    length = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y),
+    speed = kindSkillRules.runner.speed,
     seed = cast.serial * 19,
-    // An ice mage's runner is rime (`kind-varieties.ts`).
-    caster = town.person(cast.person),
-    tongue = caster && varietyBySeed(town.map().seed(), caster) === 'ice' ? 'skill-frost' : 'skill-flame';
-  burstAt(s, town, 'land-dust', { foot: cast.from, seed, at: cast.contact });
-  for (let k = 1; k <= steps; ++k) {
-    const u = k / steps, foot = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
-    burstAt(s, town, tongue, { foot, seed: seed + k, at: cast.contact + (u * length) / kindSkillRules.runner.speed });
+    every = runnerLook.every * (crowdView(s) ? 2 : 1),
+    steps = Math.max(1, Math.floor((length - runnerLook.clear) / every));
+  throwShot(s, town, ice ? 'runner-ice' : 'runner-fire', cast.from, staffLaunch(caster, cast.from, cast.to, 'hurl'), cast.to, runnerLook.skim,
+    cast.contact, cast.contact + length / speed, seed);
+  for (let k = 0; k <= steps; ++k) {
+    const along = Math.min(length, runnerLook.clear + k * every), u = along / (length || 1),
+      foot = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
+    burstAt(s, town, ice ? 'runner-spike' : 'runner-blaze', { foot, seed: seed + 1 + k, at: cast.contact + along / speed - 0.02 });
   }
 }
 function hammer(s: WorldRendererState, town: Town, cast: KindCast): void {
@@ -102,13 +110,13 @@ function hammer(s: WorldRendererState, town: Town, cast: KindCast): void {
   burstOver(s, town, 'erupt', cast.to, cast.radius * 0.8, 7, { seed: seed + 3, at, dx: -0.5, dy: -0.6 });
   burstOver(s, town, 'clod', cast.to, cast.radius * 0.6, 4, { seed: seed + 4, at });
 }
+const crowdView = (s: WorldRendererState) => s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4;
+/** Where a mage's thrown skill leaves its staff's head, at the hurl's contact (`staff-head.ts`). */
+const launch = (town: Town, cast: KindCast) => staffLaunch(town.person(cast.person), cast.from, cast.to, 'hurl');
 // ---- A mage's thrown skills and common spells (the user, 2026-12-03: "I'd like them to be thrown/flown rather than
 // falling from above"): each is sent from the staff's head at the contact and seen in flight to what it strikes. ----
-/** Pixels above its foot a tree child's staff head is, where a spell leaves it. */
-const staffHead = 13;
 /** Pixels above its foot a spell strikes an enemy. */
 const body = 7;
-const crowdView = (s: WorldRendererState) => s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4;
 /** A mage's element, by the variety it was born as: the tones its missiles take. */
 function elementOf(town: Town, cast: KindCast): 'fire' | 'ice' | 'lightning' | 'healer' {
   const caster = town.person(cast.person), variety = caster ? varietyBySeed(town.map().seed(), caster) : null;
@@ -122,17 +130,17 @@ const moteTones = {
 } as const;
 function orb(s: WorldRendererState, town: Town, cast: KindCast): void {
   // Ball lightning rolls slowly along its line and snaps at what it passes; it bursts where it ends.
-  const r = kindSkillRules.orb, seed = cast.serial * 41, a = px(cast.from), b = px(cast.to),
+  const r = kindSkillRules.orb, seed = cast.serial * 41, a = px(cast.from), b = px(cast.to), head = launch(town, cast),
     lasts = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y) / r.speed;
   if (!s.reducedMotion)
     burstAt(s, town, 'ball-lightning', {
-      foot: cast.to, visibleFrom: cast.from, dx: a.x - b.x, dy: a.y - b.y - staffHead, seed, at: cast.contact, arc: 0, angle: Math.atan2(b.y - a.y, b.x - a.x),
+      foot: cast.to, visibleFrom: cast.from, dx: a.x + head.x - b.x, dy: a.y + head.y - b.y, seed, at: cast.contact, arc: 0, angle: Math.atan2(b.y - a.y, b.x - a.x),
       change: { speed: Math.hypot(b.x - a.x, b.y - a.y), life: lasts },
     });
   cast.falls.forEach((fall, i) => {
     const u = Math.min(1, (fall.at - cast.contact) / lasts),
       at = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
-    leapSnap(s, town, at, staffHead, { x: fall.x, y: fall.y }, body, fall.at, seed + 10 + i * 3);
+    leapSnap(s, town, at, { x: head.x, y: head.y - 9 }, { x: fall.x, y: fall.y }, body, fall.at, seed + 10 + i * 3);
   });
   burstAt(s, town, 'chain-flash', { foot: cast.to, seed: seed + 1, at: cast.contact + lasts, change: { size: 7 } });
   burstAt(s, town, 'land-dust', { foot: cast.to, seed: seed + 2, at: cast.contact + lasts });
@@ -141,14 +149,14 @@ function fan(s: WorldRendererState, town: Town, cast: KindCast): void {
   // Icicles thrown in a fan, each along its own ray to the first it meets.
   const seed = cast.serial * 43;
   cast.falls.forEach((fall, i) =>
-    throwShot(s, town, 'icicle', cast.from, staffHead, { x: fall.x, y: fall.y }, body, cast.contact + i * 0.012, fall.at, seed + i * 5, { size: 6 }));
+    throwShot(s, town, 'icicle', cast.from, launch(town, cast), { x: fall.x, y: fall.y }, body, cast.contact + i * 0.012, fall.at, seed + i * 5, { size: 6 }));
 }
 function greatFireball(s: WorldRendererState, town: Town, cast: KindCast): void {
   // A big fireball lobbed at the thickest of them: it bursts into a pillar of fire and molten chunks and leaves a scorch.
   const fall = cast.falls[0], seed = cast.serial * 53;
   if (!fall) return;
   const at = fall.at;
-  throwShot(s, town, 'fireball', cast.from, staffHead + 2, cast.to, 4, cast.contact, at, seed, { size: 4.4, least: 14 });
+  throwShot(s, town, 'fireball', cast.from, launch(town, cast), cast.to, 4, cast.contact, at, seed, { size: 4.4, least: 14 });
   burstAt(s, town, 'skill-scorch', { foot: cast.to, seed: seed + 1, at, change: { size: 2.4 * cast.radius } });
   burstOver(s, town, 'fire-pillar', cast.to, cast.radius * 0.45, crowdView(s) ? 2 : 3, { seed: seed + 2, at });
   burstAt(s, town, 'molten-chunk', { foot: cast.to, seed: seed + 3, at, change: { count: crowdView(s) ? 3 : 5 } });
@@ -159,11 +167,11 @@ function missiles(s: WorldRendererState, town: Town, cast: KindCast): void {
   const seed = cast.serial * 59, tint = moteTones[elementOf(town, cast)],
     extra = { tones: tint.tones, trail: { name: 'arrowStreak' as const, spine: 'flight' as const, tone: tint.trail, span: [0.3, 0.03] as const } };
   cast.falls.forEach((fall, i) =>
-    throwShot(s, town, 'arcane-mote', cast.from, staffHead, { x: fall.x, y: fall.y }, body, cast.contact + i * 0.05, fall.at + i * 0.05, seed + i * 3, extra));
+    throwShot(s, town, 'arcane-mote', cast.from, launch(town, cast), { x: fall.x, y: fall.y }, body, cast.contact + i * 0.05, fall.at + i * 0.05, seed + i * 3, extra));
 }
 function ward(s: WorldRendererState, town: Town, cast: KindCast): void {
   const fall = cast.falls[0];
-  if (fall) throwShot(s, town, 'ward-rune', cast.from, staffHead, { x: fall.x, y: fall.y }, 9, cast.contact, fall.at, cast.serial * 61);
+  if (fall) throwShot(s, town, 'ward-rune', cast.from, launch(town, cast), { x: fall.x, y: fall.y }, 9, cast.contact, fall.at, cast.serial * 61);
 }
 /** What burns and what is chilled, near Odin: small flames licking up, rime flecks clinging; a ward's gilt glint. */
 export const spellMarkRules = { reach: 12, most: 14, crowdMost: 8, burnRate: 6, charRate: 2, chillRate: 5, glintRate: 2.5 };

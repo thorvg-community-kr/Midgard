@@ -66,6 +66,6 @@ describe('the remains of a kill', () => {
       at = { x: odin.position.x + 1, y: odin.position.y };
     for (let k = 0; k < 3; k++) leaveRemains(s, town, 50 + k, at, odin.id, 20 + k, town.clock(), 12);
     town.time += 0.5;
-    expect(named(s, 'remains-shard')).toBe(5);
+    expect(named(s, 'remains-shard')).toBe(4);
   });
 });

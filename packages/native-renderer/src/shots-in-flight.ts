@@ -21,6 +21,12 @@ import { burstAt } from './particles/particle-emitters';
 import type { RecipeName } from './particles/particle-recipes';
 import type { Recipe } from './particles/particle-recipe';
 import type { WorldRendererState } from './world-renderer-state';
+import { staffLaunch } from './staff-head';
+
+/** Where a shot leaves its shooter: pixels above its foot, or a shift from its foot (a staff's head, `staff-head.ts`). */
+export type Rise = number | { x: number; y: number };
+const lifted = (a: { x: number; y: number }, rise: Rise) =>
+  typeof rise === 'number' ? { x: a.x, y: a.y - rise } : { x: a.x + rise.x, y: a.y + rise.y };
 
 export const shotRules = {
   /** Pixels a second an arrow flies, and the shortest and longest flight. */
@@ -85,9 +91,9 @@ function snapPx(s: WorldRendererState, town: Town, foot: Point, sx: number, sy: 
  * A chain's leap: one angular snap from body to body as the engine lands it, and a small pale flash on the body (the
  * snap of Odin's chain lightning, `odin-skill-fx.ts`). Returns the time it takes.
  */
-function snap(s: WorldRendererState, town: Town, from: Point, rise: number, to: Point, drop: number, at: number, seed: number): number {
-  const a = project(from.x, from.y), b = project(to.x, to.y);
-  snapPx(s, town, to, a.x, a.y - rise, b.x, b.y - drop, at, seed);
+function snap(s: WorldRendererState, town: Town, from: Point, rise: Rise, to: Point, drop: number, at: number, seed: number): number {
+  const a = lifted(project(from.x, from.y), rise), b = project(to.x, to.y);
+  snapPx(s, town, to, a.x, a.y, b.x, b.y - drop, at, seed);
   burstAt(s, town, 'chain-flash', { foot: to, dy: -drop, seed: seed + 1, at: at + 1 / 60 });
   return shotRules.snap;
 }
@@ -125,20 +131,20 @@ function shedEmbers(s: WorldRendererState, town: Town, foot: Point, sx: number, 
  * Looses one shot from `from` (lifted `rise` pixels) at `to` (lifted `drop`), to arrive at clock time `arrive`; its
  * flight in seconds. With `start` it is loosed then: it arrives at `arrive` when `exact`, else a flight later.
  */
-function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: number, to: Point, drop: number, arrive: number, seed: number, start?: number, exact = false, extra?: Partial<Recipe>): number {
+function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: Rise, to: Point, drop: number, arrive: number, seed: number, start?: number, exact = false, extra?: Partial<Recipe>): number {
   // A chain's leap does not fly: it snaps as it lands, or now and is read a snap later.
   if (kind === 'chain-crisp') return snap(s, town, from, rise, to, drop, exact || start === undefined ? arrive : start, seed);
-  const a = project(from.x, from.y),
+  const a = lifted(project(from.x, from.y), rise),
     b = project(to.x, to.y),
     sx = a.x,
-    sy = a.y - rise,
+    sy = a.y,
     ex = b.x,
     ey = b.y - drop,
     way = Math.hypot(ex - sx, ey - sy),
     pace = shotRules.pace[kind] ?? 1,
     flight = start !== undefined && exact ? Math.max(1e-3, arrive - start)
       : Math.min(shotRules.longest / pace, Math.max(shotRules.shortest / pace, way / (shotRules.arrowSpeed * pace))),
-    arc = way * (kind === 'arrow' || kind === 'note-shot' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : kind === 'fireball' ? shotRules.fireArc : kind === 'icicle' || kind === 'volt-head' ? 0 : shotRules.boltArc),
+    arc = way * (kind === 'arrow' || kind === 'note-shot' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : kind === 'fireball' ? shotRules.fireArc : kind === 'icicle' || kind === 'volt-head' || kind === 'runner-fire' || kind === 'runner-ice' ? 0 : shotRules.boltArc),
     shot = { foot: to, dx: sx - b.x, dy: sy - b.y, angle: Math.atan2(ey - sy, ex - sx), seed, at: start ?? arrive - flight, arc };
   if (start !== undefined && !exact) arrive = start + flight;
   if (kind === 'volt-head') crackle(s, town, to, sx, sy, ex, ey, shot.at, arrive, seed);
@@ -154,17 +160,17 @@ function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point,
 }
 /** A spell's shot thrown from `from` (lifted `rise`) at `to` (lifted `drop`), loosed at `start` and arriving at `arrive`
  * (`kind-skill-fx.ts`); `extra` changes the recipe (a larger icicle, an element's tones). */
-export const throwShot = (s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: number, to: Point, drop: number, start: number, arrive: number, seed: number, extra?: Partial<Recipe>): number =>
+export const throwShot = (s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: Rise, to: Point, drop: number, start: number, arrive: number, seed: number, extra?: Partial<Recipe>): number =>
   s.reducedMotion ? 0 : loose(s, town, kind, from, rise, to, drop, arrive, seed, start, true, extra);
 /** A chain's leap from body to body at `at` (`kind-skill-fx.ts`). */
-export const leapSnap = (s: WorldRendererState, town: Town, from: Point, rise: number, to: Point, drop: number, at: number, seed: number): void => {
+export const leapSnap = (s: WorldRendererState, town: Town, from: Point, rise: Rise, to: Point, drop: number, at: number, seed: number): void => {
   if (!s.reducedMotion) snap(s, town, from, rise, to, drop, at, seed);
 };
 /**
  * A shot whose loose could not be read ahead (the first at a new mark): it is loosed now, at the hit, and arrives a
  * flight later; the impact waits for it. Returns the flight in seconds.
  */
-export function looseLate(s: WorldRendererState, town: Town, hit: Hit, kind: RecipeName, rise: number, drop: number): number {
+export function looseLate(s: WorldRendererState, town: Town, hit: Hit, kind: RecipeName, rise: Rise, drop: number): number {
   if (s.reducedMotion) return 0;
   return loose(s, town, kind, hit.from, rise, hit.to, drop, hit.at, Number(hit.serial % 1000000n) * 7, hit.at);
 }
@@ -182,15 +188,17 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
       foe = kind ? town.creature(shot.foe) : undefined;
     if (!kind || !foe) continue;
     f.arrives.set(shot.shooter.id, shot.lands);
-    const small = shot.shooter.race === Race.TreeBorn;
-    loose(s, town, kind, shot.from, small ? 9 : 14, foe.position, monsterHeight(town, foe, s) * 0.62, shot.lands, shot.shooter.id * 131 + Math.round(shot.lands * 60), shot.loosed, true);
+    const small = shot.shooter.race === Race.TreeBorn,
+      // A tree child's staff throws from its head as the cast's contact holds it.
+      rise = small && combatItem(shot.shooter)?.visual === 'staff' ? staffLaunch(shot.shooter, shot.from, foe.position) : small ? 9 : 14;
+    loose(s, town, kind, shot.from, rise, foe.position, monsterHeight(town, foe, s) * 0.62, shot.lands, shot.shooter.id * 131 + Math.round(shot.lands * 60), shot.loosed, true);
   }
   // A healer's mend flies to the one it mends (`sprout-healing.ts`).
   for (const mend of healFlights(town)) {
     if (f.shots.has(mend) || mend.lands <= now) continue;
     f.shots.add(mend);
     const tall = isOdin(mend.ally) ? 24 : 8;
-    loose(s, town, 'heal-mote', mend.from, 10, mend.ally.position, tall, mend.lands, mend.healer * 173 + mend.ally.id * 7 + Math.round(mend.lands * 60), mend.loosed, true);
+    loose(s, town, 'heal-mote', mend.from, staffLaunch(town.person(mend.healer), mend.from, mend.ally.position), mend.ally.position, tall, mend.lands, mend.healer * 173 + mend.ally.id * 7 + Math.round(mend.lands * 60), mend.loosed, true);
   }
   for (const beast of town.monsters()) {
     if (beast.rank !== MonsterRank.Spitter || beast.health <= 0) continue;

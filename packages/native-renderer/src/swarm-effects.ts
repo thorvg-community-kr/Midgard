@@ -52,8 +52,9 @@ export function denCollapse(seed: number): Look {
 export function thoughtDeath(seed: number, height: number, guardian = false, thrown = false): Look {
   return [
     ...(guardian ? [{ recipe: 'death-piece' as const, seed, x: 0, y: -height * 0.45, change: { count: 12, speed: [70, 110] as [number, number], size: [3, 4.5] as [number, number] } }] : []),
-    // The body breaks into a few pieces of its own void and rime that hop off it; a thrown one bursts wider.
-    ...(guardian ? [] : [{ recipe: 'death-piece' as const, seed: seed + 2, x: 0, y: -height * 0.45, change: thrown ? { count: 5, speed: [50, 80] as [number, number] } : { count: 3 } }]),
+    // The body breaks into a few small pale flecks of its rime, never dark stones (the user, 2026-12-03: "there is a
+    // stone(?) effect: that effect is bad"); a thrown one bursts a little wider.
+    ...(guardian ? [] : [{ recipe: 'death-fleck' as const, seed: seed + 2, x: 0, y: -height * 0.45, change: thrown ? { count: 4, speed: [36, 56] as [number, number] } : undefined }]),
     { recipe: 'death-puff', seed: seed + 1, x: 0, y: -height * 0.4, change: guardian ? { size: [9, 12], speed: [18, 26] } : undefined },
   ];
 }

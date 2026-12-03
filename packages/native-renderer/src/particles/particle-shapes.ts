@@ -365,6 +365,23 @@ const tongue = (v: number): ParticleShape => {
     [smoothLoop([-0.15, 0, -0.13, -0.24, 0.02 + lean * 0.6, -tall * 0.55, 0.15, -0.2, 0.15, 0], [2], 0.85)],
   );
 };
+/**
+ * Ice jutting up out of the ground behind a frost runner: a tall spike between two lesser ones leaning out, standing on
+ * y = 0, about a unit tall. Ice is truly sharp, so every corner is. The whole in shade, each spike's left face lit.
+ */
+const iceSpike = (v: number): ParticleShape => {
+  const lean = (bake(v + 230, 1) - 0.5) * 0.18,
+    tall = 0.85 + bake(v + 230, 2) * 0.15,
+    side = 0.5 + bake(v + 230, 3) * 0.18,
+    spikes: [number, number, number, number][] = [
+      [-0.24, 0.12, tall * side, -0.2 + lean * 0.5],
+      [0.25, 0.11, tall * side * 0.85, 0.18 + lean * 0.5],
+      [0, 0.17, tall, lean],
+    ],
+    whole = (x: number, w: number, h: number, l: number) => smoothLoop([x - w, 0, x + l, -h, x + w, 0], [0, 1, 2], 0),
+    lit = (x: number, w: number, h: number, l: number) => smoothLoop([x - w, 0, x + l, -h, x + l * 0.4 - w * 0.15, 0], [0, 1, 2], 0);
+  return one(spikes.map(([x, w, h, l]) => whole(x, w, h, l)), spikes.map(([x, w, h, l]) => lit(x, w, h, l)));
+};
 // ---- The resources' icons: one silhouette each in a 24-unit box about the origin, its lit face and its shade, the same
 // cubics drawn by the inventory (`resource-icons.ts`) and flown by the magnet (`resource-magnet.ts`). ----
 /** A polygon whose corners are rounded a little: low tension, no corner left sharp. */
@@ -472,6 +489,7 @@ export const particleShapes = {
   stain: varied(stain, 4),
   crack: varied(crack, 4),
   tongue: varied(tongue, 4),
+  iceSpike: varied(iceSpike, 4),
   woodChipA: traced('woodChipA'),
   woodChipB: traced('woodChipB'),
   barkChipA: traced('barkChipA'),

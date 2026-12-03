@@ -14,6 +14,7 @@ import { monsterHeight } from './monster-rank-look';
 import { heavyBlow } from './kill-fling';
 import { burstAt } from './particles/particle-emitters';
 import { flewIn, looseLate, shotOf } from './shots-in-flight';
+import { staffLaunch } from './staff-head';
 import { sheetScale, type RecipeName } from './particles/particle-recipes';
 import type { ShapeName } from './particles/particle-shapes';
 import { toneOf } from './particles/particle-tones';
@@ -200,7 +201,7 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     late = hit.strike === StrikeKind.Chain && hit.primary === false
       // A lightning bolt's leap snaps from body to body; any other bolt's flies.
       ? looseLate(s, town, hit, leapOf(shotOf(town, striker)), height, height)
-      : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, tower ? towerLoose : 9, height) : 0,
+      : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, tower ? towerLoose : striker && item?.visual === 'staff' ? staffLaunch(striker, hit.from, hit.to) : 9, height) : 0,
     struck = { ...hit, at: hit.at + late };
   if (striker && !hit.ranged && hit.primary !== false) smear(s, town, hit, striker, crush ? 'mace' : item?.visual, seed);
   spark(s, town, struck, crush ? 4 : height, way, seed);

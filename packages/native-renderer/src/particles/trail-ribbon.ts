@@ -427,6 +427,10 @@ export const trailRecipes = {
   fireBreak: { reach: 0, peak: 0, breakAt: 0, life: 16, held: 2, taper: { width: 4.6, tail: 0.8, head: 0.3, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.24, thinning: 0.7, drift: 1, companion: { width: 0.5, offset: 1.4, length: 0.65 } },
   /** An icicle's streak: a thin straight pale sliver, crisp, kept short. */
   iceStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.5, tail: 0.9, head: 0.1, tailPower: 1.6 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  /** A runner's long tail along the ground behind its low head (`runner-fire`): flame under a lit companion. */
+  runnerTail: { reach: 3, peak: 3, breakAt: 99, life: 99, held: 2, taper: { width: 3.8, tail: 0.85, head: 0.25, tailPower: 1.4, bulge: 0.25 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.45, offset: 1.3, length: 0.7 }, keep: 0.3 },
+  /** A frost runner's streak: a pale sliver behind its shard, crisp, longer than an icicle's. */
+  runnerStreak: { reach: 2, peak: 2, breakAt: 99, life: 99, held: 2, taper: { width: 2.4, tail: 0.9, head: 0.1, tailPower: 1.5 }, stations: 7, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.4, offset: 1, length: 0.6 }, keep: 0.3 },
   /** A ground shockwave's arc: a quarter of a ring that thins as it widens (the caller grows its radius). */
   shockArc: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.4, head: 0.4, tailPower: 1.2 }, stations: 7, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A spear's thrust: one straight sliver along the thrust, longer than the spear, gone fast. */

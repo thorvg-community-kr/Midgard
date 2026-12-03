@@ -224,7 +224,7 @@ const clipOf: Record<SproutUse, string> = {
 /** The clip each skill of a merged unit plays (`kind-skills.ts`, authored in `sprout-modular-motion.ts`). */
 const skillClip: Record<KindSkillId, string> = {
   timber: 'axe', builder: 'hammer', charge: 'lance', glide: 'thrust', riposte: 'parry', leap: 'leap', slam: 'slam',
-  lift: 'uppercut', pin: 'bow-kneel', storm: 'bow-sky', runner: 'stamp', hammer: 'call-down',
+  lift: 'uppercut', pin: 'bow-kneel', storm: 'bow-sky', runner: 'hurl', hammer: 'call-down',
   orb: 'hurl', fan: 'hurl', fireball: 'hurl', missiles: 'hurl', ward: 'hurl',
 };
 /** A skill's clip phase now, its contact key on the cast's contact; a glide holds its thrust through the glide. */

@@ -513,11 +513,18 @@ export const recipes = {
     size: [1.2, 1.7], sizeCurve: 'shrink', tones: ['rime'], toneB: 'void', held: 2, layer: 1,
     tier: Standing, priority: Priority.Moment, cap: 200, fade: 'shrink',
   },
+  /** A monster of the crowd breaking: a few small pale flecks of its rime hopping off it, gone at once. */
+  'death-fleck': {
+    shape: 'diamond', count: 3, lean: 1, life: [0.18, 0.26], motion: 'ballistic', speed: [28, 46], spread: 2.2,
+    direction: -Math.PI / 2, gravity: 200, spin: [-6, 6], angle: [0, 3.1], align: 'spin', size: [1.1, 1.5], aspect: 0.6,
+    least: 2.5, sizeCurve: 'shrink', tones: ['rime', 'limewash'], held: 2, layer: 1, tier: Standing,
+    priority: Priority.Crowd, cap: 160, fade: 'shrink',
+  },
   /** A puff of rime rising off it and breaking up. */
   'death-puff': {
     shape: 'puff', count: 2, life: 0.4, motion: 'ease', travel: 'out', speed: [6, 10], spread: 1.4,
-    direction: -Math.PI / 2, scatter: [3, 1], align: 'upright', size: [3.2, 4.2], uneven: true, sizeCurve: 'swell', start: 0.55,
-    end: 1.15, tones: ['rime', 'rime.shade'], delay: 0.033, held: 3, layer: 0, tier: Standing,
+    direction: -Math.PI / 2, scatter: [3, 1], align: 'upright', size: [3.6, 4.6], uneven: true, sizeCurve: 'swell', start: 0.55,
+    end: 1.15, tones: ['limewash', 'rime'], delay: 0.033, held: 3, layer: 0, tier: Standing,
     priority: Priority.Moment, cap: 120, fade: 'alpha',
   },
   // ---- A boss felled (`bossBreak` in `boss-strikes.ts`): its body breaks big and slow by its family; the caller gives the tones ----
@@ -562,22 +569,22 @@ export const recipes = {
    */
   'remains-fall': {
     shape: 'facet', count: 1, life: 0.3, motion: 'ease', travel: 'out', speed: 0, spread: 0, spin: [-3, 3], angle: [0, 6.2],
-    align: 'fixed', size: [1.2, 1.6], sizeCurve: 'steady', tones: ['rime'], toneB: 'void', held: 2, layer: 1, tier: Standing,
+    align: 'fixed', size: [1.2, 1.6], sizeCurve: 'steady', tones: ['rime'], toneB: 'rimeCrest', held: 2, layer: 1, tier: Standing,
     priority: Priority.Moment, cap: 240, fade: 'none',
   },
   'remains-shard': {
     shape: 'facet', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 6.2],
-    size: [1.2, 1.6], sizeCurve: 'steady', tones: ['rime'], toneB: 'void', still: true, layer: 1, tier: Ground,
+    size: [1.2, 1.6], sizeCurve: 'steady', tones: ['rime'], toneB: 'rimeCrest', still: true, layer: 1, tier: Ground,
     priority: Priority.Work, cap: 200, fade: 'shrink',
   },
   'remains-patch': {
-    shape: 'ashMark', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: [6.5, 8],
-    sizeCurve: 'steady', tones: ['stone'], toneB: 'rime', still: true, layer: 0, tier: Ground, priority: Priority.Work,
+    shape: 'ashMark', count: 1, life: 20, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: [3.6, 4.6],
+    sizeCurve: 'steady', tones: ['bone.shade'], toneB: 'rime', still: true, layer: 0, tier: Ground, priority: Priority.Work,
     cap: 60, fade: 'shrink',
   },
   'remains-pull': {
     shape: 'facet', count: 1, life: 0.5, motion: 'ease', travel: 'magnet', lift: 5, speed: 0, spread: 0, align: 'fixed',
-    angle: [0, 6.2], size: [1.2, 1.6], least: 3, sizeCurve: 'magnet', tones: ['rime'], toneB: 'void', layer: 2, held: 2,
+    angle: [0, 6.2], size: [1.2, 1.6], least: 3, sizeCurve: 'magnet', tones: ['rime'], toneB: 'rimeCrest', layer: 2, held: 2,
     tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'none',
   },
   /** A piece landing in Odin: two rime specks that part and are gone. */
@@ -835,6 +842,49 @@ export const recipes = {
     direction: -Math.PI / 2, scatter: [3, 1], angle: Math.PI / 2, align: 'fixed', size: [4.2, 5.4], least: 9,
     sizeCurve: 'pop', end: 0.3, tones: ['rime', 'rimeCrest'], toneB: 'rimeCrest', layer: 1, held: 2, tier: Standing,
     priority: Priority.Moment, cap: 160, pales: true, fade: 'shrink',
+  },
+  // The runner (`kind-skill-fx.ts`; the user, 2026-12-03: "just shoot a projectile with a trail, and as that projectile
+  // passes, fire blazes up along its path (ice the same)"): a low fast shot skimming the ground with a long tail, and
+  // behind its head the ground blazes up, tongue after tongue, or ice juts up and shatters.
+  /** A fire runner's head: a small fireball flying flat and low, its tail long behind it. */
+  'runner-fire': {
+    shape: 'fireball', count: 1, life: 0.6, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.9, least: 8, sizeCurve: 'steady', tones: ['fire.shade'], toneB: 'lava', layerTones: ['glass'],
+    layer: 2, tier: Standing, priority: Priority.Moment, cap: 24, pales: true, fade: 'none',
+    trail: { name: 'runnerTail', spine: 'flight', tone: 'fire.shade', light: 'lava', span: [1, 0] },
+    then: [
+      { recipe: 'fireball-break', at: 1, inherit: 'flight' },
+      { recipe: 'fire-pop', at: 0.999 },
+    ],
+  },
+  /** The ground blazing up where the fire runner's head has passed: tongues rising, standing a moment and dying down. */
+  'runner-blaze': {
+    shape: 'tongue', count: 2, lean: 1, life: [0.5, 0.7], motion: 'ease', travel: 'out', speed: [2, 4], spread: 0.3,
+    direction: -Math.PI / 2, scatter: [5, 1.5], align: 'upright', size: [8.5, 11.5], aspect: 1.1, least: 9,
+    sizeCurve: 'emerge', tones: ['fire', 'lava'], toneB: 'glass', stagger: 0.04, layer: 1, held: 2, tier: Standing,
+    priority: Priority.Moment, cap: 120, pales: true, fade: 'shrink',
+  },
+  /** An ice runner's head: a long shard flying flat and low, its pale streak long behind it. */
+  'runner-ice': {
+    shape: 'icicle', count: 1, life: 0.6, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 4.6, least: 12, sizeCurve: 'steady', tones: ['rimeCrest.shade'], toneB: 'rime', layerTones: ['limewash'],
+    layer: 2, tier: Standing, priority: Priority.Moment, cap: 24, pales: true, fade: 'none',
+    trail: { name: 'runnerStreak', spine: 'flight', tone: 'rime', light: 'limewash', span: [1, 0] },
+    then: [{ recipe: 'icicle-shatter', at: 0.999 }],
+  },
+  /** Ice jutting up where the ice runner's head has passed: a cluster of spikes, standing a moment, then shattering. */
+  'runner-spike': {
+    shape: 'iceSpike', count: 1, lean: 1, life: [0.55, 0.7], motion: 'ease', speed: 0, spread: 0, scatter: [3, 1],
+    align: 'upright', size: [10, 13], least: 10, sizeCurve: 'emerge', tones: ['rimeCrest'], toneB: 'rime', layer: 1,
+    held: 2, tier: Standing, priority: Priority.Moment, cap: 80, pales: true, fade: 'shrink',
+    then: [{ recipe: 'spike-shatter', at: 0.8 }],
+  },
+  /** A spike breaking: a few pale shards hopping off it and gone. */
+  'spike-shatter': {
+    shape: 'shard', count: 3, lean: 1, life: [0.22, 0.3], motion: 'ballistic', speed: [16, 30], spread: 2.2,
+    direction: -Math.PI / 2, gravity: 220, ground: 'land', spin: [-7, 7], align: 'spin', size: [1, 1.5], least: 2.5,
+    sizeCurve: 'steady', tones: ['rime', 'limewash'], lift: 4, layer: 2, held: 2, tier: Standing, priority: Priority.Crowd,
+    cap: 120, fade: 'shrink',
   },
   /** An arrow of the storm, or the pinning shot, standing in the ground where it fell, until it shrinks away. */
   'skill-stuck': {

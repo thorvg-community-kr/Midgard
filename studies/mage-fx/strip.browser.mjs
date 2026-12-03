@@ -1,7 +1,9 @@
 // The mages' thrown spells (`kind-skills.ts`, `shots-in-flight.ts`, `kind-skill-fx.ts`) on the Combat Simulator's field
 // in the real app: for each element a mage before a held line of raiders, frame by frame on twos (cast, flight, impact),
 // first its plain bolt, then at the third tier with its skills and the common spells, and a crowd at the widest zoom.
-//   node studies/mage-fx/strip.browser.mjs [--out dir]
+// `--only runner,deaths,launch` takes only those sections: the runners at two zooms, a fight where heavy and plain blows
+// fell raiders, and the staff's launch close up for both facings and every tier.
+//   node studies/mage-fx/strip.browser.mjs [--out dir] [--only sections]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -11,6 +13,9 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 const outAt = process.argv.indexOf('--out'),
   out = resolve(outAt >= 0 ? process.argv[outAt + 1] : 'artifacts/refactor/mage-fx');
 await mkdir(out, { recursive: true });
+const onlyAt = process.argv.indexOf('--only'),
+  only = onlyAt >= 0 ? new Set(process.argv[onlyAt + 1].split(',')) : null,
+  wants = (section) => !only || only.has(section);
 const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 let browser;
 const strips = [], errors = [];
@@ -41,7 +46,7 @@ try {
     window.mid = t.grid.nearestWalkable({ x: t.map().width() / 2, y: t.map().height() / 2 });
   });
   /** A mage of `variety` at `tier` before ten held raiders; with `skills` its tier skills and common spells cast. */
-  const stage = (variety, tier, skills, crowd = 0) => page.evaluate(({ variety, tier, skills, crowd }) => {
+  const stage = (variety, tier, skills, crowd = 0, side = 1, frail = false, line = false) => page.evaluate(({ variety, tier, skills, crowd, side, frail, line }) => {
     const g = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game, t = g.town;
     m.exp.setExperiments({ ...m.exp.experimentDefaults(), merge: false, kindUpgrades: skills });
     t.folk.splice(0, t.folk.length, odin);
@@ -72,15 +77,17 @@ try {
     }
     const foes = m.monsters.sendRanks(t, 0, Array.from({ length: 10 + crowd }, () => m.combat.MonsterRank.Grunt));
     foes.forEach((f, i) => {
-      f.position = i < 10 ? { x: mid.x + 2 + Math.floor(i / 5) * 0.5 + (i % 5 - 2) * 0.45, y: mid.y - 2 + Math.floor(i / 5) * 0.5 + (i % 5 - 2) * 0.45 }
+      f.position = i < 10 ? { x: mid.x + side * (2 + Math.floor(i / 5) * 0.5 + (i % 5 - 2) * 0.45), y: mid.y - side * (2 - Math.floor(i / 5) * 0.5 - (i % 5 - 2) * 0.45) }
         : { x: mid.x - 1 + ((i - 10) % 10) * 0.45, y: mid.y - 3.5 - ((i - 10) % 10) * 0.45 + Math.floor((i - 10) / 10) * 0.6 };
+      // In a line the raiders stand across the screen to the right of the mage, a little apart, for a runner to cross.
+      if (line && i < 10) f.position = { x: mid.x + 0.9 + i * 0.32, y: mid.y - 0.9 - i * 0.32 + ((i % 3) - 1) * 0.25 };
       f.path = [];
-      f.health = 1e4;
+      f.health = frail ? 0.6 : 1e4;
     });
     window.foes = foes;
     for (const q of t.folk) if (q !== odin) { q.activity = m.person.Activity.Fighting; q.ready = t.time + 0.2; }
     m.perks.refreshPerks(t);
-  }, { variety, tier, skills, crowd });
+  }, { variety, tier, skills, crowd, side, frail, line });
   const view = (zoom, dx = 0, dy = 0) => page.evaluate(({ zoom, dx, dy }) => {
     const g = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game, p = m.geometry.project(mid.x + dx, mid.y + dy);
     g.camera.zoom = zoom;
@@ -108,7 +115,7 @@ try {
     return Object.fromEntries(Object.entries(all).filter(([k, n]) => n > 0 && /fireball|icicle|volt|ball|chain|arcane|heal-mote|ward|patch|burn|chill|flame/.test(k)));
   });
   const clip = { x: 280, y: 190, width: 720, height: 420 };
-  async function strip(name, label, frames, wait = 0, until = null) {
+  async function strip(name, label, frames, wait = 0, until = null, area = clip) {
     const files = [];
     for (let i = 0; i < wait; ++i) await step();
     // Wait for the act wanted to begin, so the strip opens on its anticipation.
@@ -118,27 +125,72 @@ try {
       acts.push(await step());
       if (i % 6 === 5) acts.push(JSON.stringify(await live()));
       const file = `${name}-${String(i).padStart(2, '0')}.png`;
-      await page.screenshot({ path: resolve(out, file), clip });
+      await page.screenshot({ path: resolve(out, file), clip: area });
       files.push(file);
     }
     strips.push({ name, label, files, acts });
   }
   // Plain bolts, each element: the staff's draw, the flight and the impact.
-  for (const v of ['fire', 'lightning', 'ice', 'healer']) {
+  for (const v of wants('bolts') ? ['fire', 'lightning', 'ice', 'healer'] : []) {
     await stage(v, 1, false);
     await view(4.5, 1.1, -1.1);
     await strip(`bolt-${v}`, `${v}: its plain shot (frames on twos, 1/30 s apart)`, 22, 0, 'bolt');
   }
   // Skills at the third tier: each element's tier skills and the common spells, as they come.
   const skills = { fire: ['runner', 'fireball', 'missiles', 'ward'], lightning: ['hammer', 'orb', 'missiles'], ice: ['runner', 'fan', 'missiles'] };
-  for (const [v, list] of Object.entries(skills)) {
+  for (const [v, list] of wants('skills') ? Object.entries(skills) : []) {
     for (const skill of list) {
       await stage(v, 3, true);
       await view(4.2, 1.1, -1.1);
       await strip(`${v}-${skill}`, `${v} mage, third tier: ${skill}`, 36, 0, skill);
     }
   }
+  // The runners: a low shot with a long tail, the ground blazing (or ice jutting) behind it as it passes.
+  for (const v of wants('runner') ? ['fire', 'ice'] : []) {
+    for (const [zoom, tag] of [[4.2, ''], [7, '-close']]) {
+      await stage(v, 2, true, 0, 1, false, true);
+      await view(zoom, 1.6, -1.6);
+      await strip(`${v}-runner2${tag}`, `${v} runner at zoom ${zoom}`, 24, 0, 'runner', { x: 140, y: 160, width: 1000, height: 480 });
+    }
+  }
+  // Deaths: raiders that fall to the mage's bolts (plain kills) and to Odin's thrust and merged warriors (heavy kills).
+  if (wants('deaths')) {
+    await stage('fire', 1, false, 0, 1, true);
+    await page.evaluate(() => {
+      const t = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game.town;
+      for (let i = 0; i < 3; ++i) {
+        const w = m.sprouts.makeSprout(t, i, mid, 'warrior');
+        w.level = 2 + (i % 2);
+        w.position = { x: mid.x + 1.6 + i * 0.4, y: mid.y - 1.2 - i * 0.4 };
+        ++w.lookRevision;
+        w.activity = m.person.Activity.Fighting;
+        w.ready = t.time + 0.1;
+      }
+    });
+    await view(5, 1.6, -1.6);
+    await strip('deaths', 'raiders falling to plain and heavy blows', 40);
+    await view(2.6, 1.6, -1.6);
+    await strip('deaths-wide', 'the same, zoomed out', 24);
+  }
+  // The launch: close up, a plain bolt and a hurled skill leave the staff's head, both facings, every tier.
+  const launchTiers = process.env.TIERS ? process.env.TIERS.split(',').map(Number) : [1, 2, 3];
+  if (wants('launch'))
+    for (const side of [1, -1])
+      for (const tier of launchTiers) {
+        await stage('fire', tier, tier === 3, 0, side, false, true);
+        if (side < 0) await page.evaluate(() => { for (const f of foes) f.position = { x: 2 * mid.x - f.position.x, y: 2 * mid.y - f.position.y }; });
+        await view(6, side * 0.7, -side * 0.7);
+        const name = `launch-${side > 0 ? 'right' : 'left'}-t${tier}`;
+        await strip(name, `staff launch, tier ${tier}, facing ${side > 0 ? 'right' : 'left'}`, 36, 0, tier === 3 ? 'missiles' : 'bolt', { x: 240, y: 180, width: 800, height: 400 });
+      }
+  if (!wants('crowd')) {
+    await writeFile(resolve(out, 'strips.json'), JSON.stringify({ strips, errors }, null, 1));
+    console.log(JSON.stringify({ count: strips.length, errors }));
+    for (const s of strips) console.log(s.name, [...new Set(s.acts)].join(' | '));
+    process.exitCode = 0;
+  }
   // A crowd: forty more of the kinds against forty more raiders, at the widest zoom and at zoom 4.
+  if (wants('crowd')) {
   await stage('fire', 3, true, 40);
   for (let i = 0; i < 90; ++i) await step();
   await view(2.46, 0, -1);
@@ -153,6 +205,7 @@ try {
   await writeFile(resolve(out, 'strips.json'), JSON.stringify({ strips, errors, census }, null, 1));
   console.log(JSON.stringify({ count: strips.length, errors }));
   for (const s of strips) console.log(s.name, [...new Set(s.acts)].join(' | '));
+  }
 } finally {
   await browser?.close();
   await server.close();

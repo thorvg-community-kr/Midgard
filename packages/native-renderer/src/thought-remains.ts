@@ -22,7 +22,7 @@ import type { WorldRendererState } from './world-renderer-state';
 export const remainsRules = {
   /** Shards a kill leaves beside its patch; a guardian's (a boss's, `boss-raids.ts`: a big rattle into Odin); in a crowd
    * view; each further kill of one blow. */
-  shards: 3,
+  shards: 2,
   guardian: 16,
   crowdShards: 1,
   blowShards: 1,
@@ -32,8 +32,8 @@ export const remainsRules = {
   sameBlow: 0.05,
   /** Seconds the pieces take to fall from the body to where they lie. */
   fall: 0.3,
-  /** Seconds the pieces lie before they sink away. */
-  lie: 2.5,
+  /** Seconds the pieces lie before they sink away: a pale mark, gone soon, never a heap of stones. */
+  lie: 1.4,
   /** With `flights`, in a crowd view one kill in this many sends a piece flying into Odin. */
   crowdEvery: 3,
   /** How high a piece's pull bows, as a share of its way; where on Odin it vanishes, as a share of his height. */
@@ -99,7 +99,7 @@ export function leaveRemains(s: WorldRendererState, town: Town, creature: number
       dy: p.dy,
       seed: p.seed,
       at: p.recipe === 'remains-patch' ? when + remainsRules.fall * 0.5 : landed,
-      change: { life: lie, ...(p.recipe === 'remains-patch' ? { size: [6.5 * scale, 8 * scale] } : { size: [1.2 * scale, 1.6 * scale] }) },
+      change: { life: lie, ...(p.recipe === 'remains-patch' ? { size: [3.6 * scale, 4.6 * scale] } : { size: [1.2 * scale, 1.6 * scale] }) },
     });
   }
   // Out of view nothing was born, and nothing flies.
@@ -127,7 +127,7 @@ function pull(s: WorldRendererState, town: Town, foot: Point, p: Piece, scale: n
     seed: p.seed,
     at: born,
     change: p.recipe === 'remains-patch'
-      ? { speed: way, shape: 'ashMark', tones: ['stone'], toneB: 'rime', size: [4 * scale, 5 * scale], align: 'upright' }
+      ? { speed: way, shape: 'ashMark', tones: ['bone.shade'], toneB: 'rime', size: [3 * scale, 3.8 * scale], align: 'upright' }
       : { speed: way, size: [1.2 * scale, 1.6 * scale] },
   });
   burstAt(s, town, 'remains-tick', { foot: odin.position, follow: odin.id, lift: -end, seed: p.seed + 0x51, at: born + life });
