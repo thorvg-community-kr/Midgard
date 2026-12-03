@@ -5,7 +5,6 @@ import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
 import { TreeWorkKind, type TreeWorkEvent } from '../../engine/src/person';
 import { makingTiming } from './world-sprouts';
-import { beginBirthRune, updateBirthRunes } from './birth-runes';
 import { sproutRules } from '../../engine/src/sprout-rules';
 import { treeFallTiming } from '../../engine/src/work-timing';
 import { harvestProduct } from '../../engine/src/harvest-material';
@@ -352,7 +351,7 @@ export function updateGrowth(s: WorldRendererState, town: Town, seconds: number)
 }
 // The making of tree children. Odin's spear rests on the trunk: a notch of fresh wood opens there. The tree gives
 // way: it draws down into its own foot while its caps go out to where the children will stand (world-sprouts.ts
-// brings each cap out, stands it up and has it hop), and their kind's rune is written on the ground (birth-runes.ts).
+// brings each cap out, stands it up and has it hop in a small cloud of the ground's dust, gilt leaves rising).
 interface WakingTree {
   paint: SceneNode;
   body: SceneNode;
@@ -401,7 +400,7 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   const now = town.clock(),
     making = makingOf(s, town),
     map = town.map();
-  if (now - event.at >= makingTiming.down || making.trees.length >= 16) return;
+  if (now - event.at >= makingTiming.down || making.trees.length >= 16 || s.reducedMotion) return;
   const x = event.cell % map.width(),
     y = Math.trunc(event.cell / map.width()),
     row = clamp(x + y, 0, s.rows.length - 1);
@@ -409,8 +408,6 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   const tree = treeAt(map, x, y, event.index),
     pivot = project(tree.foot.x, tree.foot.y);
   if (s.currentVisibility.sample(tree.foot) < 119 || !viewRect(s).contains(pivot.x, pivot.y)) return;
-  beginBirthRune(s, town, event, tree.foot);
-  if (s.reducedMotion) return;
   const paint = new SceneNode(),
     body = new SceneNode(),
     batch = new TreeBatch(town.climate(), tree.shoreLife);
@@ -452,7 +449,6 @@ function updateMaking(s: WorldRendererState, town: Town): void {
   const making = makings.get(s)?.town === town ? makings.get(s)! : null,
     now = town.clock(),
     giving = (town as unknown as { giving?: GivingShown | null }).giving;
-  updateBirthRunes(s, town);
   if (!making && !giving) return;
   const state = making ?? makingOf(s, town),
     whole = makingTiming.down + makingTiming.stand + makingTiming.hop;

@@ -600,6 +600,17 @@ export const recipes = {
     size: 5, aspect: 0.66, sizeCurve: 'pop', end: 0.6, tones: ['gilt', 'gilt.shade'], stagger: 0.05, held: 3, layer: 2,
     tier: Standing, priority: Priority.Odin, cap: 20, fade: 'shrink',
   },
+  /**
+   * A tree child born out of a tree (`moveSprout` in `world-sprouts.ts`): gilt leaves rising from its feet as it
+   * stands up, swaying, larger and fewer than a level's. Moment priority and a cap of their own, so many births never
+   * take Odin's level leaves.
+   */
+  'birth-leaf': {
+    shape: 'lens', count: 6, lean: 3, life: [0.95, 1.2], motion: 'ease', travel: 'out', speed: [24, 32], spread: 0.7,
+    direction: -Math.PI / 2, scatter: [7, 2], sway: [4, 8], align: 'fixed', angle: [-0.8, 0.8], spin: [-2, 2],
+    size: [4.6, 5.6], aspect: 0.62, sizeCurve: 'pop', end: 0.55, tones: ['gilt', 'gilt.shade'], stagger: 0.04, held: 3,
+    layer: 2, tier: Standing, priority: Priority.Moment, cap: 36, fade: 'shrink',
+  },
   /** Four tree children stand in a ring to merge: slips of gilt and limewash rise out of it (`sprout-merge.ts`). */
   'merge-rise': {
     shape: 'diamond', count: 18, lean: 8, life: [0.6, 0.85], motion: 'ease', travel: 'out', speed: [30, 46], spread: 0.18,
@@ -761,8 +772,7 @@ export const recipes = {
     tones: ['snow', 'snow.shade'], layer: 1, held: 3, tier: Ground, priority: Priority.Ambient, cap: 120, fade: 'none',
   },
   /**
-   * Something meeting the ground (`groundThump` in `footfall-dust.ts`): a load put down, a new tree child landing from
-   * its hop. A low flat kick out to both sides in two tones of the ground's dust; the caller gives the ground's tones.
+   * Something meeting the ground (`groundThump` in `footfall-dust.ts`): a load put down, a boss's strike landing. A low flat kick out to both sides in two tones of the ground's dust; the caller gives the ground's tones.
    */
   'land-kick': {
     shape: 'kick', count: 2, lean: 1, life: [0.26, 0.34], motion: 'ease', travel: 'out', speed: [2.5, 4], spread: 0.3,
@@ -788,6 +798,23 @@ export const recipes = {
     direction: -Math.PI / 2, drift: 5, wind: 8, align: 'upright', size: [10.5, 13], aspect: 1.2, uneven: true, sizeCurve: 'swell',
     start: 0.45, end: 1.32, tones: ['bone.shade@235'], delay: 0.03, layer: 0, held: 3, tier: Standing,
     priority: Priority.Moment, cap: 40, fade: 'alpha',
+  },
+  /**
+   * A small cloud at a tree child's feet (`smallCloud` in `footfall-dust.ts`): a newborn coming out of its tree, a merged
+   * one standing up. The building's cloud made small: a puff of the ground's dust no taller than a tree child, rising a
+   * little and thinning on threes; the caller gives the tones and scales it. `small-cloud-under` is the shade beneath.
+   */
+  'small-cloud': {
+    shape: 'puff', count: 1, life: [0.56, 0.68], motion: 'ease', travel: 'out', speed: [6, 10], spread: 0.35,
+    direction: -Math.PI / 2, drift: 2, wind: 4, align: 'upright', size: [3.8, 4.8], aspect: 1.25, uneven: true, sizeCurve: 'swell',
+    start: 0.45, end: 1.25, tones: ['bone@230'], layer: 1, held: 3, tier: Standing, priority: Priority.Moment, cap: 24,
+    fade: 'alpha',
+  },
+  'small-cloud-under': {
+    shape: 'puff', count: 1, life: [0.6, 0.72], motion: 'ease', travel: 'out', speed: [5.5, 9], spread: 0.35,
+    direction: -Math.PI / 2, drift: 2, wind: 4, align: 'upright', size: [4.1, 5.2], aspect: 1.25, uneven: true, sizeCurve: 'swell',
+    start: 0.48, end: 1.27, tones: ['bone.shade@230'], delay: 0.03, layer: 0, held: 3, tier: Standing,
+    priority: Priority.Moment, cap: 24, fade: 'alpha',
   },
   /** A few chips of what it is built of thrown up off its walls and roof, landing round its foot. */
   'finish-chip': {

@@ -1,6 +1,7 @@
-// A tree given life in the real app, frame by frame at a close zoom: the newborns of each kind (worker, warrior, archer,
-// mage) and their rune written on the ground (birth-runes.ts), desktop and phone.
-//   node studies/birth-rune/capture.browser.mjs [--out dir] [--tag name]
+// A tree given life in the real app, frame by frame at a close zoom round the newborn: a worker and three fighters, the
+// small cloud of the ground's dust they stand up in and the gilt leaves rising (`smallCloud` in footfall-dust.ts, the
+// `birth-leaf` burst in world-sprouts.ts), desktop and phone.
+//   node studies/birth-dust/capture.browser.mjs [--out dir] [--tag name] [--cache dir]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -11,13 +12,14 @@ const args = process.argv.slice(2),
   outAt = args.indexOf('--out'),
   tagAt = args.indexOf('--tag'),
   tag = tagAt >= 0 ? args[tagAt + 1] : 'after',
-  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/birth-rune');
+  cacheAt = args.indexOf('--cache'),
+  out = resolve(outAt >= 0 ? args[outAt + 1] : 'artifacts/refactor/birth-dust');
 await mkdir(out, { recursive: true });
-const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
+const server = await createServer({ logLevel: 'error', cacheDir: resolve(cacheAt >= 0 ? args[cacheAt + 1] : '.vite-birthdust'), server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 let browser;
 const log = [];
 // Seconds after the tree gives way at which a frame is kept.
-const marks = [0.1, 0.25, 0.4, 0.55, 0.75, 1.0, 1.3, 1.6, 1.9];
+const marks = [0.1, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85, 1.0, 1.3];
 try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -42,7 +44,8 @@ try {
       window.m = {
         sprouts: await import('/packages/engine/src/sprouts.ts'), map: await import('/packages/engine/src/world-map.ts'),
         geo: await import('/packages/engine/src/geometry.ts'), gear: await import('/packages/engine/src/sprout-gear.ts'),
-        person: await import('/packages/engine/src/person.ts'),
+        person: await import('/packages/engine/src/person.ts'), kinds: await import('/packages/engine/src/unit-types.ts'),
+        pouch: await import('/packages/engine/src/odin-pouch.ts'), catalog: await import('/packages/engine/src/building-catalog.ts'),
       };
       const t = goldfantasy.app.gameSession.game.town;
       // No first-life moment, no hints: the plain making.
@@ -59,10 +62,14 @@ try {
       }
       await frames(20);
     }
+    // Close whatever the choices opened (the build menu, a tool) and clear the notices.
+    for (let i = 0; i < 3; ++i) { await page.keyboard.press('Escape'); await frames(4); }
+    await page.evaluate(() => { const g = goldfantasy.app.gameSession.game; g.town.notices.length = 0; g.noticeFeed = []; });
     if (!phone) await page.mouse.move(8, 8);
     const used = [];
-    for (const kind of ['worker', 'warrior', 'archer', 'mage']) {
-      const found = await page.evaluate(({ used }) => {
+    // A worker, then fighters as the toggle makes them (their kind drawn by lot), paid from the stores.
+    for (const [n, kind] of ['worker', 'fighter', 'fighter', 'fighter'].entries()) {
+      const found = await page.evaluate(({ used, phone }) => {
         const g = goldfantasy.app.gameSession.game, t = g.town, o = t.folk.find((p) => p.name === 'Odin') ?? t.folk[0], w = t.world.width();
         t.beasts.length = 0;
         t.giving = null;
@@ -71,64 +78,64 @@ try {
           const n = t.world.at(x, y).trees;
           if (!n || used.includes(y * w + x) || !m.sprouts.canGiveLife(t, y * w + x)) continue;
           const f = m.map.treePosition(t.world, x, y, n - 1), d = Math.hypot(f.x - o.position.x, f.y - o.position.y);
-          const stand = t.grid.nearestWalkable({ x: f.x + 0.9, y: f.y + 0.6 });
+          const stand = t.grid.nearestWalkable({ x: f.x - 1.1, y: f.y + 0.3 });
           if (d < gap && Math.hypot(stand.x - f.x, stand.y - f.y) < 1.4) [best, gap] = [{ cell: y * w + x, foot: f, stand }, d];
         }
         if (!best) return null;
         o.position = best.stand;
         o.path = [];
         o.purse = 0;
-        g.zoomGoal = 7;
+        g.zoomGoal = phone ? 4.5 : 7;
         return best;
-      }, { used });
+      }, { used, phone });
       if (!found) { log.push(`${device} ${kind}: no tree`); continue; }
       used.push(found.cell);
       await frames(50);
       const shots = [];
-      const ok = await page.evaluate(({ cell }) => {
+      const ok = await page.evaluate(({ cell, kind }) => {
         const t = goldfantasy.app.gameSession.game.town;
         t.giving = null;
+        m.kinds.chooseBirth(t, kind);
+        m.pouch.intoPool(t, m.catalog.Product.Wood, 20);
+        m.pouch.intoPool(t, m.catalog.Product.Stone, 10);
         return m.sprouts.beginGiveLife(t, cell);
-      }, found);
+      }, { ...found, kind });
       if (!ok) { log.push(`${device} ${kind}: could not give life`); continue; }
-      // Mash until the tree gives way; the newborns are made the kind wanted before the picture first sees them.
+      // Mash until the tree gives way.
       let wake = null;
       for (let k = 0; k < 400 && !wake; ++k) {
-        wake = await page.evaluate(({ cell, kind }) => {
+        wake = await page.evaluate(({ cell }) => {
           const g = goldfantasy.app.gameSession.game, t = g.town;
           if (t.giving) m.sprouts.pressGiveLife(t, cell);
           const before = t.nextTreeEvent;
           t.advance(1 / 60);
           goldfantasy.host.render((window.clock += 1 / 60));
           const ev = t.timberEvents.find((e) => e.serial >= before && e.kind === m.person.TreeWorkKind.Wake);
-          if (ev) {
-            const calling = { worker: 0, warrior: 0, archer: 0, mage: 0 };
-            for (const id of ev.born ?? []) {
-              const p = t.person(id), C = m.person.Calling;
-              p.calling = { worker: C.Settler, warrior: C.Warrior, archer: C.Ranger, mage: C.Mage }[kind];
-              m.gear.giveBirthGear(t, p);
-              calling[kind]++;
-            }
-          }
-          return ev ? { at: ev.at, born: ev.born?.length ?? 0 } : null;
-        }, { cell: found.cell, kind });
+          return ev ? { at: ev.at, born: ev.born?.length ?? 0, ids: [...(ev.born ?? [])] } : null;
+        }, { cell: found.cell });
       }
       if (!wake) { log.push(`${device} ${kind}: no wake ${await page.evaluate(() => JSON.stringify(goldfantasy.app.gameSession.game.town.giving))}`); continue; }
-      const crop = async () => page.evaluate((foot) => {
-        const g = goldfantasy.app.gameSession.game, s = m.geo.project(foot.x, foot.y), c = g.camera;
-        return { x: (s.x - c.x) * c.zoom + g.viewWidth / 2, y: (s.y - c.y) * c.zoom + g.viewHeight / 2, zoom: c.zoom };
-      }, found.foot);
+      // Round where the newborn stood up (it comes out a little way from the tree and may walk off after), in CSS pixels.
+      const stood = await page.evaluate(({ foot, born }) => {
+        const child = born.map((id) => goldfantasy.app.gameSession.game.town.person(id)).find(Boolean);
+        return child ? { ...child.position } : foot;
+      }, { foot: found.foot, born: wake.ids });
+      const crop = async () => page.evaluate((at) => {
+        const g = goldfantasy.app.gameSession.game, s = m.geo.project(at.x, at.y), c = g.camera, k = innerWidth / g.viewWidth;
+        return { x: ((s.x - c.x) * c.zoom + g.viewWidth / 2) * k, y: ((s.y - c.y) * c.zoom + g.viewHeight / 2) * k, zoom: c.zoom };
+      }, stood);
       for (const mark of marks) {
         await page.evaluate((until) => {
           const g = goldfantasy.app.gameSession.game, t = g.town;
-          while (t.clock() < until) { t.advance(1 / 60); goldfantasy.host.render((window.clock += 1 / 60)); }
+          // The app advances the world as it renders, so what is drawn is what the engine holds (no stepping beside it).
+          for (let i = 0; i < 600 && t.clock() < until; ++i) goldfantasy.host.render((window.clock += 1 / 60));
         }, wake.at + mark);
         const c = await crop(), half = 150;
-        const file = `${tag}-${device}-${kind}-${String(Math.round(mark * 100)).padStart(3, '0')}.png`;
+        const file = `${tag}-${device}-${kind}${n || ''}-${String(Math.round(mark * 100)).padStart(3, '0')}.png`;
         await page.screenshot({ path: resolve(out, file), clip: { x: Math.max(0, c.x - half), y: Math.max(0, c.y - half * 1.1), width: half * 2, height: half * 1.6 } });
         shots.push(file);
       }
-      log.push(`${device} ${kind}: ${wake.born} born, zoom ${(await crop()).zoom.toFixed(2)}`);
+      log.push(`${device} ${kind}${n || ''}: ${wake.born} born (${await page.evaluate((ids) => ids.map((id) => m.kinds.unitTypeOf(goldfantasy.app.gameSession.game.town.person(id))).join(' '), wake.ids)}), zoom ${(await crop()).zoom.toFixed(2)}`);
     }
     await context.close();
   }

@@ -4,9 +4,10 @@
 // What is kicked is the ground's: pale dust on dry ground and roads, a little snow on frost or under snow, a fleck of
 // ash on ash, a small splash on wet ground, nothing on water. The crowd's cheapest effect: ambient priority, a cap of
 // its own, nothing out of view, one footfall in several by `hash01` in a crowd view, none with reduced motion. In snow
-// every footfall of everyone also leaves a print (`snow-trails.ts`), and whatever else meets the ground (a load put
-// down, a new tree child landing from its hop) kicks the same ground's dust (`groundThump`).
-import { project, type Point } from '../../engine/src/geometry';
+// every footfall of everyone also leaves a print (`snow-trails.ts`), whatever else meets the ground (a load put down,
+// a boss's landing) kicks the same ground's dust (`groundThump`), and a birth or a merge puffs a small cloud of it
+// (`smallCloud`).
+import { project, tileHalfHeight, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { Town } from '../../engine/src/town';
 import { walkSpeed } from '../../engine/src/walk-paths';
@@ -168,7 +169,7 @@ function snowPrint(s: WorldRendererState, town: Town, f: Footfall, heading: numb
 /** Thumps already given this frame, by the frame's clock. */
 const thumped = new WeakMap<WorldRendererState, { at: number; n: number }>();
 /**
- * Something meets the ground at `foot` at clock time `at` (a load put down, a tree child landing from its hop): a low
+ * Something meets the ground at `foot` at clock time `at` (a load put down, a boss's strike landing): a low
  * kick of the ground's own dust out to both sides, or a few flecks of snow, ash or water. At most `thumps` a frame;
  * none with reduced motion. `size` is against a tree child's footfall; `apart` is pixels from the foot each kick
  * starts at (wider for a load, so that it shows on either side of it).
@@ -196,4 +197,55 @@ export function groundThump(s: WorldRendererState, town: Town, foot: Point, seed
     tones: [namedTone(tone), namedTone(`${tone}.shade`)],
     change: { count: 3, spread: 2.2, ...(footing === Footing.Ash ? { shape: 'fleck' as const } : {}) },
   });
+}
+/** The two tones of the dust a ground raises in a cloud: bone on dry ground, sand on a road, snow, ash. */
+export function cloudTonesAt(s: WorldRendererState, town: Town, at: Point): [string, string] {
+  const footing = footingAt(s, town, at),
+    tone = footing === Footing.Snow ? 'snow' : footing === Footing.Ash ? 'ash' : footing === Footing.Road ? 'sand' : 'bone';
+  return [tone, `${tone}.shade`];
+}
+export const smallCloudRules = {
+  /** Pixels (times its size) its puffs stand apart across the ground, and up to how high each is lifted, unevenly. */
+  across: 5.5,
+  rise: 2.5,
+  /** Seconds within which they are born, one after another. */
+  stagger: 0.06,
+  /** Small clouds begun within `window` seconds of the clock: at most `most`, `crowdMost` in a crowd view. */
+  window: 0.5,
+  most: 6,
+  crowdMost: 2,
+  /** Rows of the ground it is sorted behind its foot, so the newborn or merged one standing in it is drawn over it. */
+  behind: 1,
+};
+const smallClouds = new WeakMap<WorldRendererState, number[]>();
+/**
+ * A small cloud of the ground's own dust at a tree child's feet (a birth out of a tree, a merge standing up): `count`
+ * uneven two-tone puffs about `foot`, lit over shade, billowing a little and thinning on threes, sorted with the world
+ * like a finished building's cloud but a row behind its foot, so the one standing in it and whoever stands in front
+ * are drawn over it. Rationed (false when it was left
+ * out); none with reduced motion.
+ */
+export function smallCloud(s: WorldRendererState, town: Town, foot: Point, seed: number, at: number, count = 3, size = 1): boolean {
+  if (s.reducedMotion || footingAt(s, town, foot) === Footing.None) return false;
+  const now = town.clock(),
+    r = smallCloudRules,
+    begun = (smallClouds.get(s) ?? []).filter((t) => t > now - r.window && t <= now + r.window),
+    crowd = s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4;
+  smallClouds.set(s, begun);
+  if (begun.length >= (crowd ? r.crowdMost : r.most)) return false;
+  begun.push(at);
+  const [lit, shade] = cloudTonesAt(s, town, foot),
+    n = crowd ? Math.min(2, count) : count,
+    back = { x: foot.x - r.behind / 2, y: foot.y - r.behind / 2 };
+  for (let k = 0; k < n; ++k) {
+    const u = (salt: number) => hash01(seed, k, salt),
+      across = ((k + 0.5) / n - 0.5) * 2 * r.across * size + (u(1) - 0.5) * 1.6,
+      burst = {
+        foot: back, dx: across, dy: r.behind * tileHalfHeight + (u(2) - 0.5) * 1.5, lift: 0.5 + r.rise * size * u(3), seed: (seed + k * 7919) >>> 0,
+        at: at + r.stagger * u(4), scale: size, angle: -Math.PI / 2 + across * 0.03,
+      };
+    burstAt(s, town, 'small-cloud-under', { ...burst, dx: burst.dx + 1, dy: burst.dy + 1, tones: [namedTone(`${shade}@230`)] });
+    burstAt(s, town, 'small-cloud', { ...burst, tones: [namedTone(`${lit}@230`)] });
+  }
+  return true;
 }

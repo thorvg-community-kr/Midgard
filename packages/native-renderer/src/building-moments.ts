@@ -13,7 +13,7 @@ import type { Town } from '../../engine/src/town';
 import { buildingAssetId } from './building-assets';
 import { roofOf } from './building-materials';
 import { burstAt } from './particles/particle-emitters';
-import { Footing, footingAt } from './footfall-dust';
+import { cloudTonesAt } from './footfall-dust';
 import { namedTone } from './particles/particle-tones';
 import type { Recipe } from './particles/particle-recipe';
 import type { WorldRendererState } from './world-renderer-state';
@@ -85,12 +85,6 @@ function front(kind: Structure, center: Point, angle: number): [Point, Point, Po
   for (let i = 1; i < 4; ++i) if (corners[i].x + corners[i].y > corners[near].x + corners[near].y) near = i;
   return [corners[(near + 3) % 4], corners[near], corners[(near + 1) % 4]];
 }
-/** Which dust a building's foot raises, by the ground it stands on: its two tones. */
-function dustOf(s: WorldRendererState, town: Town, center: Point): [string, string] {
-  const footing = footingAt(s, town, center),
-    tone = footing === Footing.Snow ? 'snow' : footing === Footing.Ash ? 'ash' : footing === Footing.Road ? 'sand' : 'bone';
-  return [tone, `${tone}.shade`];
-}
 /**
  * A few big puffs of dust billowing up off the front of its foot, in front of it, so for a moment they veil its lower
  * half: `cloud.base` for a building one tile across and one more for each further tile, each sized by its width.
@@ -103,7 +97,7 @@ function dustCloud(s: WorldRendererState, town: Town, kind: Structure, center: P
     whole = first + Math.hypot(c.x - b.x, c.y - b.y),
     middle = project(center.x, center.y),
     half = size * 32,
-    [lit, shade] = dustOf(s, town, center),
+    [lit, shade] = cloudTonesAt(s, town, center),
     // As wide as it is, but no taller than it stands: a campfire's cloud stays low.
     scale = Math.min(Math.max(1, size), Math.max(buildingMomentRules.cloud.least, height / buildingMomentRules.cloud.tall)) * grow;
   for (let k = 0; k < count; ++k) {

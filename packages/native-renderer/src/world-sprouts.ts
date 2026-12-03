@@ -26,7 +26,7 @@ import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
 import type { SceneNode } from './paint';
 import { beginRigPictures } from './sprout-rig-pictures';
-import { footfall, groundThump } from './footfall-dust';
+import { footfall, smallCloud } from './footfall-dust';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
 import type { WorldRendererState } from './world-renderer-state';
@@ -62,10 +62,6 @@ const sproutPickBox = {
 };
 /** The making, from the instant the tree gives way: the little people come down to the ground, stand up, and hop. */
 export const makingTiming = { down: 0.42, stand: 0.2, hop: hopSeconds };
-/** The share of the hop at which its feet are back on the ground (the hop clip's rise, `sprout-modular-motion.ts`). */
-const hopLands = 0.95;
-/** Whose landing from its hop has been kicked up, by the making it belongs to. */
-const landings = new WeakMap<object, number>();
 export interface SproutSprite {
   figure: ModularSproutFigure;
   paint: SceneNode;
@@ -170,9 +166,10 @@ function mergeOf(town: Town, id: number): Merge | undefined {
 }
 /** The three drawn into a merge run to the one that rises: how long they are seen going. */
 const mergeRun = 0.32;
-/** The calls whose call and rise out of the ring have been sent to the particles. */
-const risenCalls = new WeakSet<MergeCall>(),
-  calledCalls = new WeakSet<MergeCall>();
+/** The calls whose rise out of the ring has been sent to the particles. */
+const risenCalls = new WeakSet<MergeCall>();
+/** Whose standing up out of its tree has had its dust and leaves, by the making it belongs to. */
+const stood = new WeakMap<object, number>();
 /** Whether it walks with gathered goods on its back. */
 export const sproutLoaded = (person: Person): boolean =>
   person.carrying > 0 && person.activity !== Activity.Collecting;
@@ -400,16 +397,13 @@ export function moveSprout(
     if (!s.reducedMotion) {
       const seed = (person.id * 2654435761) >>> 0;
       burstAt(s, town, 'level-leaf', { foot, seed, at: merged.at + mergeRun, lift: 4 });
-      burstAt(s, town, 'merge-ring', { foot, seed: seed ^ 0x6e72, at: merged.at + mergeRun });
+      // A small cloud of the ground's dust as it stands up, a puff more and a little larger at the third tier; no ring.
+      const tier = sproutTier(person);
+      smallCloud(s, town, foot, seed ^ 0x6e72, merged.at + mergeRun, tier >= 3 ? 4 : 3, tier >= 3 ? 1.25 : 1.1);
     }
   }
   // Called to merge and standing in its ring (`sprout-merge.ts`): gilt and limewash rise out of the ring.
   const called = callOf(town, person.id);
-  // Called: a small ring of gilt opens under the one the others run to.
-  if (called && called.keeper === person.id && !calledCalls.has(called)) {
-    calledCalls.add(called);
-    if (!s.reducedMotion) burstAt(s, town, 'merge-ring', { foot: called.spot, seed: (person.id * 7919) >>> 0, at: called.calledAt });
-  }
   if (called && called.keeper === person.id && called.ringAt >= 0 && !risenCalls.has(called)) {
     risenCalls.add(called);
     if (!s.reducedMotion)
@@ -525,6 +519,15 @@ export function moveSprout(
     risen = makingTiming.down + makingTiming.stand,
     waking = !s.sceneView && sinceWake < risen + makingTiming.hop,
     travelClip = loaded ? 'carry' : sprite.running ? 'run' : 'walk';
+  // A newborn standing up where it came out to: a small cloud of the ground's dust at its feet and gilt leaves rising
+  // from them (the user, 2026-12-04: "just make it a dust cloud" and the gold leaves at every birth).
+  if (waking && !merged && sinceWake >= makingTiming.down && stood.get(sprite) !== sprite.wakeAt) {
+    stood.set(sprite, sprite.wakeAt);
+    const seed = (person.id * 2654435761) >>> 0,
+      at = sprite.wakeAt + makingTiming.down;
+    if (smallCloud(s, town, foot, seed ^ 0xb1d7, at, 3, 0.9))
+      burstAt(s, town, 'birth-leaf', { foot, lift: 3, seed: seed ^ 0x1eaf, at: at + makingTiming.stand * 0.3 });
+  }
   if (walking && !waking) {
     if (Math.abs(dx) > Math.max(.0001, Math.min(.04, since || 0) * .55)) sprite.facing.side = dx < 0 ? -1 : 1;
     const rate = Math.min(1, sprite.pace / Math.max(1, walkPace)),
@@ -589,12 +592,6 @@ export function moveSprout(
     sprite.figure.tuck(1 - up);
     clip = 'hop';
     sampleClip(pose, 'hop', Math.max(0, sinceWake - risen) / makingTiming.hop, false);
-    // A merged one's landing kicks up a little of the ground, timed to the hop's own touch down; a newborn's rune is
-    // written on the ground instead (birth-runes.ts).
-    if (merged && sinceWake >= risen && landings.get(sprite) !== sprite.wakeAt) {
-      landings.set(sprite, sprite.wakeAt);
-      groundThump(s, town, foot, (person.id * 2654435761) >>> 0, sprite.wakeAt + risen + makingTiming.hop * hopLands);
-    }
   } else {
     sprite.figure.tuck(0);
     if (walking) {
