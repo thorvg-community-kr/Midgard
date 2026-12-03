@@ -670,6 +670,8 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
 /** The interface time each town was first shown: the opening choice waits for the arrival to settle. */
 const firstShown = new WeakMap<object, number>();
 const openingWait = 4.6;
+/** Play begins (the frozen game drawn behind the saga is let go): the opening choice's wait starts over from now. */
+export const startOpeningWait = (town: object): boolean => firstShown.delete(town);
 function openingHeld(app: GameHudApp): boolean {
   const now = app.context.time(), first = firstShown.get(app.town) ?? now;
   if (!firstShown.has(app.town)) firstShown.set(app.town, now);
