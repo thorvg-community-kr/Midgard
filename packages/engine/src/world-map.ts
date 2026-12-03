@@ -55,9 +55,10 @@ function interpolateNoise(a: number, b: number, c: number, d: number, fx: number
     const lower = f32(a + f32(f32(b - a) * fx)), upper = f32(c + f32(f32(d - c) * fx));
     return f32(lower + f32(f32(upper - lower) * fy));
 }
-export function fractalNoise(seed: number, x: number, y: number): number {
+/** The generator's noise: `octaves` layers of value noise, each 2.03 times finer and half as strong (four by default). */
+export function fractalNoise(seed: number, x: number, y: number, octaves = 4): number {
     let sum = 0, amplitude = f32(.5), total = 0;
-    for (let octave = 0; octave < 4; octave++) {
+    for (let octave = 0; octave < octaves; octave++) {
         sum = f32(sum + f32(valueNoise(u32(seed + f32(octave * 101)), x, y) * amplitude));
         total = f32(total + amplitude);
         x = f32(x * f32(2.03));

@@ -83,15 +83,22 @@ function woodsAt(brow: Brow, x: number, y: number, under: number, wet: number, l
     woods = r.base + 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
   return clamp01(0.47 + 0.09 * woods);
 }
-/** How much a point lies in one of the heaps of stone (`browRules.stone`), in play and out of the lake. */
-function stoneAt(extra: Extra, place: { u: number; v: number; inside: number }, water: number, n: (salt: number, grain: number) => number): number {
+/**
+ * How much a point lies in one of the heaps of stone (`browRules.stone`), in play and out of the lake. The fields are
+ * read every half tile and their outlines traced through those samples, so the outcrops' noise keeps only octaves a few
+ * samples across and rises over a soft step: finer grain or a sharp cut left single samples standing up or sunk, which
+ * the ground drew as little rectangles in the rock.
+ */
+function stoneAt(seed: number, extra: Extra, place: { u: number; v: number; inside: number }, x: number, y: number, water: number): number {
   const r = browRules.stone, lake = extra.lake, rightV = r.right.v,
     patch = Math.max(
       1 - smooth((Math.hypot(place.u - lake.u - r.lake.du, place.v - lake.v - r.lake.dv) - r.lake.r) / 1),
       1 - smooth((Math.hypot(place.u - extra.stoneRight + r.right.in, place.v - rightV) - r.right.r) / 1),
-      1 - smooth((Math.hypot(place.u - extra.stoneLeft - r.left.in, place.v - r.left.v) - r.left.r) / 1));
-  if (patch <= 0 || place.inside < 0.5) return 0;
-  return patch * smooth((n(9215, r.grain) - r.cut) / 0.04) * (1 - water);
+      1 - smooth((Math.hypot(place.u - extra.stoneLeft - r.left.in, place.v - r.left.v) - r.left.r) / 1)) *
+      smooth((place.inside - r.rim) / r.rimSoft);
+  if (patch <= 0) return 0;
+  const grain = fractalNoise((seed + 9215) >>> 0, x * r.grain, y * r.grain, r.octaves);
+  return patch * smooth((grain - r.cut) / r.soft) * (1 - water);
 }
 /**
  * The fields at a point, from what the generator laid there (`was`). Returns how much was changed (0 for nothing), so
@@ -163,7 +170,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     touched = Math.max(touched, floor);
   }
   // Heaps of stone above the lake and at the right flank's foot: clusters of outcrops the noise lifts out of the patch.
-  const heap = stoneAt(extra, place, lake.water, n);
+  const heap = stoneAt(seed, extra, place, x, y, lake.water);
   if (heap > 0) {
     elevation = mix(elevation, Math.max(elevation, 0.76 + 0.06 * n(9216, 0.3)), heap);
     touched = Math.max(touched, heap);
