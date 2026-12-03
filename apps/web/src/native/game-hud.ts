@@ -4,6 +4,7 @@ import { heldSideways, turnUprightCard } from './turn-upright';
 import { perkCards } from './odin-perk-hud';
 import { bossFallHud } from './boss-fall-moment';
 import { bossArrivalHud } from './boss-arrival-moment';
+import { dayMomentsHud } from './day-moments';
 import { closeBuildMenu as closeMenu } from './build-window';
 import { drawerTop } from './odin-drawer';
 import { drawWindows, layoutWindows, openWindows } from './game-windows';
@@ -145,7 +146,8 @@ export function hud(this: GameHudApp, width: number, height: number): void {
   this.calendarDetails(width);
   runTally(this, width);
   combatOverlays(this, width, height);
-  // A boss coming into view: its name, for a moment (`boss-arrival-moment.ts`).
+  // A day's card, a day held's summary and a boss coming into view (`day-moments.ts`, `boss-arrival-moment.ts`).
+  dayMomentsHud(this as never, width, height);
   bossArrivalHud(this as never, width, height);
   // A boss's fall: its name, and a press to cut the moment short (`boss-fall-moment.ts`).
   bossFallHud(this as never, width, height);

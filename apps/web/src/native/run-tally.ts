@@ -11,7 +11,7 @@ import { experiment } from '../../../../packages/engine/src/experiments';
 import { TownState } from '../../../../packages/engine/src/town-state';
 import { treeBornGame } from '../../../../packages/engine/src/sprouts';
 import { runOver } from '../../../../packages/engine/src/gate-seals';
-import { stepNames, stepOfDay, stepRules, stepsOn } from '../../../../packages/engine/src/campaign-steps';
+import { stepNames, stepOfDay, stepsOn } from '../../../../packages/engine/src/campaign-steps';
 import { dawnCheer } from './sprout-sound';
 import { topBarLayout } from './mobile-layout';
 import { bestRun } from './best-run';
@@ -139,24 +139,19 @@ export function bossBar(app: GameHudApp, r: Rect): void {
 }
 /** The day as the tally and the end's sheet tell it: with the campaign in steps (`campaign-steps.ts`), its step too. */
 export const dayWords = (day: number): string => (stepsOn() ? `${stepNames[stepOfDay(day)]} · Day ${day}` : `Day ${day}`);
-/** What is told as a day breaks: the first day of a step says which family comes. */
-function dawnWords(day: number): string {
-  if (stepsOn() && day > 1 && (day - 1) % stepRules.daysPerStep === 0)
-    return stepOfDay(day) === 1 ? 'The frost comes down from the mountains.' : "Muspell's fire comes.";
-  return 'Day breaks.';
-}
 /** The rounds of the experiment `rounds`, while it is on and the stream has begun. */
 export const shownRounds = (town: GameHudApp['town']): RoundOutlook | undefined => roundOutlook(town);
 /** The last day whose dawn's horn and whose holding were heard, by town. */
 const heard = new WeakMap<object, { dawn: number; held: number }>();
-/** Seconds the moments under the tally stand ("Day breaks.", "For Valhalla.", "Day 7 held"). */
+/** Seconds the dusk's words stand under the tally, and within which a day held is heard. A day's dawn and its holding
+ * are told by their own cards (`day-moments.ts`). */
 export const clearedShown = 2.5;
 /**
  * What the run's card says of the day with the rounds on (`raid-rounds.ts`; the user, 2026-12-01: "when day comes a horn
  * sounds, and it is unit placement time → the player is ready → the round starts → the battle goes on until night
  * comes"): through the battle the seconds to dusk, at dusk how many are left, through the night the seconds to dawn,
- * each with how far its span has gone; for a moment as a day breaks and as it is held, the words of that moment in
- * place of the day's line. The day's horn and the formation's cheer are heard here.
+ * each with how far its span has gone; for a moment at dusk, its words in place of the day's line. The day's horn and
+ * the formation's cheer are heard here, on the frame its card rises (`day-moments.ts`).
  */
 function roundLine(app: GameHudApp, rounds: RoundOutlook): { next: string; share: number; moment: string } {
   const sounds = heard.get(app.town) ?? { dawn: -1, held: -1 },
@@ -176,7 +171,7 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook): { next: string; share
       return {
         next: `Dusk in ${Math.ceil(rounds.wait)} s`,
         share: span(rounds.since, rounds.wait),
-        moment: rounds.since < clearedShown ? `${dawnWords(rounds.round)} For Valhalla.` : '',
+        moment: '',
       };
     case 'dusk':
       // The flow has stopped; what is left is fought on in the day's last light, and night comes once it is cleared.
@@ -193,7 +188,7 @@ function roundLine(app: GameHudApp, rounds: RoundOutlook): { next: string; share
       return {
         next: `Dawn in ${Math.ceil(rounds.wait)} s`,
         share: span(rounds.since, rounds.wait),
-        moment: rounds.cleared < clearedShown && rounds.round > 0 ? `Day ${rounds.round} held` : '',
+        moment: '',
       };
   }
   return { next: '', share: 0, moment: '' };

@@ -26,6 +26,7 @@ import { firstLifeShake } from './first-life-moment';
 import { endingFrame, endingPace, playEpilogue } from './epilogue';
 import { bossFallFrame, bossFallPace } from './boss-fall-moment';
 import { bossArrivalFrame, bossArrivalPace } from './boss-arrival-moment';
+import { dayMomentsFrame, punchZoom } from './day-moments';
 import { endingDue, wonTime } from '../../../../packages/engine/src/campaign-steps';
 import { TownState } from '../../../../packages/engine/src/town-state';
 import { guideFrame } from './game-guide';
@@ -153,6 +154,7 @@ export function render(
   if (simulate) {
     bossFallFrame(this, seconds);
     bossArrivalFrame(this as never, seconds);
+    dayMomentsFrame(this as never, seconds);
   }
   // The campaign won (`campaign-steps.ts`): once Surtr's body has broken, the ending plays, the time held stopping
   // where he fell.
@@ -195,6 +197,10 @@ export function render(
   this.current = this.plan();
   odinGroundMarks(this);
   groundLoadMarks(this);
+  // The view's small kick as the horde meets the formation (`day-moments.ts`), for this frame's drawing only.
+  const kick = worldOnly ? 1 : punchZoom(this as never),
+    zoomed = this.camera.zoom;
+  if (kick !== 1) this.camera.zoom = f(zoomed * kick);
   // The first tree given life kicks the world's view (`first-life-moment.ts`), for its drawing only.
   const shaken = worldOnly ? { x: 0, y: 0 } : firstLifeShake(this);
   this.camera.x += shaken.x;
@@ -213,7 +219,9 @@ export function render(
   this.camera.x -= shaken.x;
   this.camera.y -= shaken.y;
   backToTicks?.();
+  if (kick !== 1) this.renderer.invalidatePresentation();
   if (worldOnly) {
+    if (kick !== 1) this.camera.zoom = zoomed;
     this.renderer.setGroundSelection(this.scenePick >= 0 ? [{ key: `person:${this.scenePick}`, kind: 'person', hover: false }] : []);
     return;
   }
@@ -221,6 +229,7 @@ export function render(
   objectSelectionOverlay(this);
   this.hud(width, height);
   this.context.end();
+  if (kick !== 1) this.camera.zoom = zoomed;
 }
 export function renderTitle(this: GameRenderApp, width: number, height: number, seconds: number): void {
   render.call(this, width, height, seconds, false, 0.25, -1, true);
