@@ -25,6 +25,8 @@ import { StrikeKind } from './strike-kind';
 import { actionTick, swinging } from './swing';
 import type { CombatTown } from './town-monsters';
 import { unitTypeOf } from './unit-types';
+import { varietyOf } from './kind-varieties';
+import type { TownState } from './town-state';
 import { activeWorkStroke } from './work-stroke';
 import { setRhythm } from './work-rhythm';
 
@@ -68,8 +70,11 @@ const ranged: ReadonlySet<KindSkillId> = new Set(['pin', 'storm', 'runner', 'ham
 const moving: ReadonlySet<KindSkillId> = new Set(['charge', 'glide', 'leap', 'slam']);
 
 /** The skills a tree child has by its kind, the weapon it was born with and its tier, the first first. */
-export function kindSkillsOf(p: Person): KindSkillId[] {
+export function kindSkillsOf(town: TownState, p: Person): KindSkillId[] {
   if (!experiment('kindUpgrades') || !isTreeBorn(p)) return [];
+  // A healer and a skald grow their own gifts with their tier instead (`sprout-healing.ts`, `skald-song.ts`).
+  const variety = varietyOf(town, p);
+  if (variety === 'healer' || variety === 'skald') return [];
   const tier = sproutTier(p);
   if (tier < 2) return [];
   const third = tier >= 3;
@@ -519,7 +524,7 @@ function rhythm(town: CombatTown, state: SkillState, p: Person, skills: KindSkil
  * child (`monsterBite` in `town-monsters.ts`); true when the bite was parried.
  */
 export function riposte(town: CombatTown, prey: Person, beast: Monster): boolean {
-  if (!experiment('kindUpgrades') || !isTreeBorn(prey) || !kindSkillsOf(prey).includes('riposte')) return false;
+  if (!experiment('kindUpgrades') || !isTreeBorn(prey) || !kindSkillsOf(town, prey).includes('riposte')) return false;
   // A plain blow in hand gives way to the parry; a skill does not.
   if ((prey.swing?.skill && swinging(prey, town.time)) || prey.health <= 0) return false;
   const state = stateOf(town);
@@ -560,7 +565,7 @@ export function castKindSkills(town: CombatTown): void {
   const called = town.band.called;
   for (const p of town.folk) {
     if (p.level < 2 || !isTreeBorn(p) || p.health <= 0 || p.inside || p.downedAt >= 0 || p.faction !== town.controlFaction) continue;
-    const skills = kindSkillsOf(p);
+    const skills = kindSkillsOf(town, p);
     if (!skills.length) continue;
     if (skills[0] === 'timber') {
       rhythm(town, s, p, skills);

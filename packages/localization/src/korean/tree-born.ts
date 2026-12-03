@@ -7,6 +7,16 @@ export const treeBornPhrases: Phrases = {
   // The one unit and the trees that give it its look.
   'Tree child': '나무아이',
   'Tree child: {0}': '나무아이: {0}',
+  // The varieties a mage or an archer is born as by lot (`kind-varieties.ts`).
+  'Fire mage': '불 마법사',
+  'Ice mage': '얼음 마법사',
+  Healer: '힐러',
+  Skald: '음유시인',
+  'Fire mage: {0}': '불 마법사: {0}',
+  'Ice mage: {0}': '얼음 마법사: {0}',
+  'Healer: {0}': '힐러: {0}',
+  'Archer: {0}': '궁수: {0}',
+  'Skald: {0}': '음유시인: {0}',
   'Green fir': '푸른 전나무',
   'Russet fir': '붉은 전나무',
   'Snow tree': '눈나무',

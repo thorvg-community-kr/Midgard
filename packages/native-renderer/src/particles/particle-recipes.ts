@@ -276,6 +276,92 @@ export const recipes = {
       { recipe: 'comet-mote', at: 0.999 },
     ],
   },
+  // The mages' varieties (`kind-varieties.ts`): each bolt in its own two tones.
+  'bolt-fire': {
+    shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.3, least: 8, sizeCurve: 'steady', tones: ['fire'], toneB: 'fire.shade', layerTones: ['limewash'],
+    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
+    trail: { name: 'boltComet', spine: 'flight', tone: 'fire.shade', light: 'fire', span: [1, 0] },
+    then: [
+      { recipe: 'bolt-fire-break', at: 1, inherit: 'flight' },
+      { recipe: 'ember-mote', at: 0.999 },
+    ],
+  },
+  'bolt-fire-break': {
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
+    sizeCurve: 'steady', tones: ['fire.shade'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'cometBreak', spine: 'landed', tone: 'fire.shade', light: 'fire', span: [0.3, 0.02] },
+  },
+  'bolt-ice': {
+    shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.3, least: 8, sizeCurve: 'steady', tones: ['rime'], toneB: 'rimeCrest', layerTones: ['limewash'],
+    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
+    trail: { name: 'boltComet', spine: 'flight', tone: 'rimeCrest', light: 'rime', span: [1, 0] },
+    then: [
+      { recipe: 'bolt-ice-break', at: 1, inherit: 'flight' },
+      { recipe: 'frost-mote', at: 0.999 },
+    ],
+  },
+  'bolt-ice-break': {
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
+    sizeCurve: 'steady', tones: ['rimeCrest'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'cometBreak', spine: 'landed', tone: 'rimeCrest', light: 'rime', span: [0.3, 0.02] },
+  },
+  'bolt-heal': {
+    shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.3, least: 8, sizeCurve: 'steady', tones: ['folkGreen'], toneB: 'folkGreen.shade', layerTones: ['limewash'],
+    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
+    trail: { name: 'boltComet', spine: 'flight', tone: 'folkGreen.shade', light: 'folkGreen', span: [1, 0] },
+    then: [
+      { recipe: 'bolt-heal-break', at: 1, inherit: 'flight' },
+      { recipe: 'comet-mote', at: 0.999 },
+    ],
+  },
+  'bolt-heal-break': {
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
+    sizeCurve: 'steady', tones: ['folkGreen.shade'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'cometBreak', spine: 'landed', tone: 'folkGreen.shade', light: 'folkGreen', span: [0.3, 0.02] },
+  },
+  /** Embers a fire bolt sheds at the hit: round, rising and winking out. */
+  'ember-mote': {
+    shape: 'dot', count: 4, lean: 0, life: [0.25, 0.45], motion: 'ease', travel: 'out', speed: [5, 11], spread: 2.4,
+    direction: -Math.PI / 2, scatter: [6, 2], flow: [4, 0.08, 2], align: 'upright', size: [0.5, 0.8],
+    sizeCurve: 'blink', tones: ['fire', 'bannerGold'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 160,
+    fade: 'none',
+  },
+  /** Rime an ice bolt sheds at the hit: small facets falling as they part. */
+  'frost-mote': {
+    shape: 'diamond', count: 4, lean: 0, life: [0.3, 0.45], motion: 'ease', travel: 'out', speed: [4, 8], spread: 2.8,
+    gravity: 3, scatter: [6, 2], align: 'upright', size: [0.9, 1.3], aspect: 0.6, sizeCurve: 'shrink', tones: ['rime', 'limewash'],
+    layer: 2, held: 2, tier: Standing, priority: Priority.Crowd, cap: 160, fade: 'none',
+  },
+  /** A skald's shot: a note flying flat, gone with a pair of specks where it lands. */
+  'note-shot': {
+    shape: 'note', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'upright',
+    size: 2.4, least: 6, sizeCurve: 'steady', tones: ['bannerGold.shade'], layer: 2, tier: Standing, lofted: true,
+    priority: Priority.Blow, cap: 120, fade: 'none',
+    then: [{ recipe: 'remains-tick', at: 0.999 }],
+  },
+  /** A skald's song: notes rising about it and drifting apart. */
+  'song-note': {
+    shape: 'note', count: 5, lean: 2, life: [0.9, 1.3], motion: 'ease', travel: 'out', speed: [12, 20], spread: 1.2,
+    direction: -Math.PI / 2, scatter: [9, 3], sway: [3, 7], align: 'upright', size: [2.2, 3], sizeCurve: 'pop', end: 0.5,
+    tones: ['bannerGold', 'limewash', 'bannerGold.shade'], stagger: 0.08, held: 3, layer: 2, tier: Standing,
+    priority: Priority.Moment, cap: 60, fade: 'shrink',
+  },
+  /** A heartened tree child: one small note rising off it. */
+  'heart-note': {
+    shape: 'note', count: 1, life: [0.7, 0.9], motion: 'ease', travel: 'out', speed: [10, 14], spread: 0.6,
+    direction: -Math.PI / 2, sway: [2, 4], align: 'upright', size: [1.6, 2], sizeCurve: 'pop', end: 0.5,
+    tones: ['bannerGold'], held: 3, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 60, fade: 'shrink',
+  },
+  /** A healer's mend: small leaves rising off the mended one and swaying away. */
+  'mend-leaf': {
+    shape: 'lens', count: 3, lean: 1, life: [0.7, 0.95], motion: 'ease', travel: 'out', speed: [10, 16], spread: 1,
+    direction: -Math.PI / 2, scatter: [4, 2], sway: [3, 6], align: 'fixed', angle: [-0.8, 0.8], spin: [-2, 2],
+    size: 3.2, aspect: 0.6, sizeCurve: 'pop', end: 0.5, tones: ['folkGreen', 'limewash', 'folkGreen.shade'], stagger: 0.06,
+    held: 3, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 60, fade: 'shrink',
+  },
   'comet-break': {
     shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
     sizeCurve: 'steady', tones: ['crystal.shade'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,

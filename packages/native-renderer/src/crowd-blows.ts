@@ -194,9 +194,9 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     shapes = chipsOf(item?.visual, crush),
     // A watchtower's volley has no shooter of flesh: its arrow is loosed from the top of the tower.
     tower = hit.ranged && !striker && hit.person < 0 && hit.attacker === undefined,
-    shot = hit.ranged ? (tower ? 'arrow' : shotOf(striker)) : null,
+    shot = hit.ranged ? (tower ? 'arrow' : shotOf(town, striker)) : null,
     late = hit.strike === StrikeKind.Chain && hit.primary === false
-      ? looseLate(s, town, hit, 'bolt', height, height)
+      ? looseLate(s, town, hit, shotOf(town, striker) ?? 'bolt', height, height)
       : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, tower ? towerLoose : 9, height) : 0,
     struck = { ...hit, at: hit.at + late };
   if (striker && !hit.ranged && hit.primary !== false) smear(s, town, hit, striker, crush ? 'mace' : item?.visual, seed);

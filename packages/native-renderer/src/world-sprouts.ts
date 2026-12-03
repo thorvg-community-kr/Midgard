@@ -9,6 +9,7 @@ import { hash01 } from '../../engine/src/numeric';
 import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../../engine/src/equipment';
 import type { Town } from '../../engine/src/town';
 import { unitTypeOf, type UnitType } from '../../engine/src/unit-types';
+import { varietyBySeed } from '../../engine/src/kind-varieties';
 import { experiment } from '../../engine/src/experiments';
 import { castOf, kindSkillRules, type KindCast, type KindSkillId } from '../../engine/src/kind-skills';
 import { skillCues } from './sprout-modular-motion';
@@ -142,6 +143,7 @@ export function sproutLook(person: Person, seed: number): SproutLook {
   return {
     person: chosen(seed, person, 3, sproutChoices.people),
     type: unitTypeOf(person),
+    variety: varietyBySeed(seed, person),
     // Iron and better is the domed helmet; anything softer the cap.
     head: head
       ? {

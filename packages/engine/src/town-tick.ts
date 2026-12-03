@@ -50,6 +50,7 @@ import { packTotal } from './carried-resources';
 import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-trips';
 import { isTreeBorn } from './sprout-rules';
 import { landHeal, tryHealing } from './sprout-healing';
+import { landSong, trySong } from './skald-song';
 import { treePosition } from './world-map';
 import { prepareBuildingRepair } from './building-repair';
 import { playerFaction } from './faction';
@@ -117,6 +118,7 @@ export const tickProbe: { lap: ((part: string) => void) | null } = { lap: null }
 export function landSwing(town: Town, p: Person, swing: Swing): boolean {
   if (swing.skill) return landKindSkill(town as unknown as CombatTown, p);
   if (swing.ally !== undefined) return landHeal(town, p, town.person(swing.ally));
+  if (swing.song) return landSong(town, p);
   if (swing.gate >= 0) return landOnDungeon(town, p, swing.gate);
   const reach = reachOf(p),
     target = town.creatureTarget(swing.foe);
@@ -254,7 +256,8 @@ export function tick(this: TickTown, dt: number): void {
       stayInside(this as Town, p);
       continue;
     }
-    if (tryHealing(this, p)) continue;
+    // A healer mends and a skald sings on their own cooldowns (`kind-varieties.ts`).
+    if (sprout && (tryHealing(this, p) || trySong(this, p))) continue;
     // A tree child under a filling danger mark steps out of it first (`danger-marks.ts`).
     if (sprout && stepOutOfMark(this as Town, p)) {
       if (p.moving()) this.walk(p, dt);

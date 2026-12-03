@@ -379,6 +379,13 @@ function traced(name: keyof typeof shapes): ParticleShape {
   return { layers: [cut.loops.map((l) => cubics(l))], variants: [], inks: [cut.ink] };
 }
 
+/** A note of a skald's song: a round head, its stem and a flag, one flat form standing upright, about two units tall. */
+const note = () => one([
+  ellipse(0.42, 0.32, -0.2, 0.62),
+  smoothLoop([0.1, 0.6, 0.1, -1.05, 0.26, -1.05, 0.26, 0.6], [0, 1, 2, 3], 0),
+  smoothLoop([0.18, -1.05, 0.72, -0.62, 0.66, -0.12, 0.5, -0.42, 0.18, -0.68], [0], 0.8),
+]);
+
 export const particleShapes = {
   /** Nothing of its own: a particle that only draws its trail. */
   none: { layers: [], variants: [] } as ParticleShape,
@@ -414,6 +421,7 @@ export const particleShapes = {
   bolt: bolt(),
   boltCrisp: varied(chainBolt, 6),
   feather: feather(),
+  note: note(),
   runeUruz: runeStone('uruz'),
   runeAnsuz: runeStone('ansuz'),
   runeTiwaz: runeStone('tiwaz'),

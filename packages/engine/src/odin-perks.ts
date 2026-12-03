@@ -77,7 +77,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
   perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
   perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
-  perk('units:healing', 'Mending light', 'Mages can heal a wounded ally instead of attacking.', 1, ['type:mage']),
+  perk('units:healing', 'Mending light', 'Healers mend more, and one more of the wounded at a time.', 1, ['type:mage']),
   // Born tiers (`bornTier` in `sprouts.ts`): the user, 2026-12-02, "+10% chance a unit is born at size step 2 ... +5%
   // chance a unit is born at size step 3".
   perk('units:born-2', 'Stout births', 'Now and then a tree child is born already merged once.', 5),
@@ -115,7 +115,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   // Masteries (`masteries.ts`): each changes how a kind fights, once its strength has been chosen a few times.
   { ...perk('units:master-warrior', 'Shield wall', "A warrior's shield turns the first blow of every fight.", 1, ['type:warrior', 'units:shields']), mastery: 'units:warrior' },
   { ...perk('units:master-archer', 'Twin arrows', 'Archers loose two arrows at a time, at two marks.', 1, ['type:archer']), mastery: 'units:archer' },
-  { ...perk('units:master-mage', 'Frost bolts', "What a mage's bolt strikes is chilled and walks slower for a moment.", 1, ['type:mage']), mastery: 'units:mage' },
+  { ...perk('units:master-mage', 'Frost bolts', "What a mage's bolt strikes is chilled: an ice mage's deeply, the others' lightly.", 1, ['type:mage']), mastery: 'units:mage' },
   { ...perk('units:master-breaker', 'Crushing blows', "A breaker's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:breaker']), mastery: 'units:breaker' },
   // Odin's own skills, an experiment behind `odinSkills` (`odin-skills.ts`): each casts by itself.
   ...odinSkillRows.map(([id, name, line, most]) => perk(id, name, line, most)),

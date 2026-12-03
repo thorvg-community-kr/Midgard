@@ -37,11 +37,16 @@ export function turnsFirstBlow(town: TownState, p: Person): boolean {
   return town.time - last > masteryRules.freshFight;
 }
 
-/** Until when each enemy struck by a mastered mage walks slower. */
-const chilledUntil = new WeakMap<Monster, number>();
-export function chill(town: TownState, m: Monster): void {
-  chilledUntil.set(m, town.time + masteryRules.chillSeconds);
+/** Until when each chilled enemy walks slower, and the share of its pace it keeps meanwhile. */
+const chilledUntil = new WeakMap<Monster, { until: number; pace: number }>();
+/** Chills `m`: a deeper chill takes the place of a lighter one, and the same or a lighter one lasts the longer. */
+export function chill(town: TownState, m: Monster, pace = masteryRules.chill, seconds = masteryRules.chillSeconds): void {
+  const was = chilledUntil.get(m), until = town.time + seconds;
+  if (!was || was.until <= town.time || pace < was.pace) chilledUntil.set(m, { until, pace });
+  else was.until = Math.max(was.until, until);
 }
 /** The share of its pace an enemy keeps: less while it is chilled. */
-export const chillPace = (town: TownState, m: Monster): number =>
-  (chilledUntil.get(m) ?? -Infinity) > town.time ? masteryRules.chill : 1;
+export const chillPace = (town: TownState, m: Monster): number => {
+  const was = chilledUntil.get(m);
+  return was && was.until > town.time ? was.pace : 1;
+};

@@ -1,3 +1,4 @@
+import type { Variety } from '../../engine/src/kind-varieties';
 import { mixTone, palette, type MaterialName } from '../../content/src/midgard-palette';
 import type { UnitType } from '../../engine/src/unit-types';
 import { kindColours } from '../../engine/src/kind-colours';
@@ -64,9 +65,11 @@ export interface SproutLook {
   shield?: SproutMake | null;
   /** A merged unit's tier (`sprout-merge.ts`): it is drawn larger by it (`tierLook`), in its own colours. */
   tier?: number;
+  /** The variety a mage or an archer was born as (`kind-varieties.ts`): its own staff or lyre and accents. */
+  variety?: Variety | null;
 }
 export const sproutChoices = { people: kit.cast.length };
-export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.type ?? 'worker'}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}${experiment('kindUpgrades') ? `|k${l.tier ?? 1}` : ''}`;
+export const sproutLookKey = (l: SproutLook): string => `${l.person}/${l.type ?? 'worker'}${l.variety ? ':' + l.variety : ''}|${l.head ? l.head.part + l.head.make : ''}|${l.mail ?? ''}|${l.shield ?? ''}${experiment('kindUpgrades') ? `|k${l.tier ?? 1}` : ''}`;
 const tone = (name: string): Rgb => {
   const [material, shade] = name.split('.'), found = palette[material as MaterialName];
   if (!found)

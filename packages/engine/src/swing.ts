@@ -7,6 +7,7 @@
 // a load ends every swing and every shot in flight.
 import { combatItem } from './equipment';
 import { distance, project, type Point } from './geometry';
+import { heartQuick } from './heartening';
 import { isOdin } from './odin-identity';
 import type { Monster, Person } from './person';
 import { isTreeBorn, sproutCombatRules, sproutTier, tierRules } from './sprout-rules';
@@ -31,6 +32,8 @@ export interface Swing {
   cut?: { at: number; end: number };
   /** A merged unit's skill (`kind-skills.ts`), which lands at the contact in place of a blow. */
   skill?: string;
+  /** A skald's song (`skald-song.ts`), which lands at the contact in place of a blow. */
+  song?: true;
 }
 /** A shot in flight from its loose to the moment it lands. */
 export interface Shot {
@@ -91,7 +94,7 @@ export function swingShape(p: Person): { length: number; contact: number } {
   return (visual && swingRules.shapes[visual]) || swingRules.bare;
 }
 const swingSpeed = (p: Person): number =>
-  (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
+  heartQuick(p) * (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
 export const swingInterval = (p: Person): number => swingRules.interval / swingSpeed(p);
 /** Round an authored action offset to the next simulation frame. */
 export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
@@ -108,7 +111,7 @@ export function swingTally(town: TownState): Tally {
 /** `p` is in the middle of a swing. */
 export const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
 /** Starts an attack or healing cast at a target the caller has checked is within reach. */
-export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number; ally?: Person }, ranged: boolean): void {
+export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number; ally?: Person; song?: true }, ranged: boolean): void {
   const shape = swingShape(p), speed = swingSpeed(p),
     length = Math.min(shape.length, swingRules.interval) / speed,
     start = town.time;
@@ -121,8 +124,10 @@ export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate
     ally: at.ally?.id,
     ranged,
     landed: null,
+    ...(at.song ? { song: true as const } : {}),
   };
-  p.ready = start + (at.ally ? sproutCombatRules.heal.interval : swingRules.interval / speed);
+  // A mend or a song keeps its own cooldown (`sprout-healing.ts`, `skald-song.ts`); the next blow waits as after any.
+  p.ready = start + swingRules.interval / speed;
 }
 /** Seconds a shot flies from `from` to `to`: its way over the drawn ground at the shot's pace. */
 export function shotFlight(from: Point, to: Point): number {

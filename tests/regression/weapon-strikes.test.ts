@@ -14,6 +14,9 @@ import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { breedOf, monsterBite } from '../../packages/engine/src/town-monsters';
 import { CombatCue } from '../../packages/engine/src/combat-events';
 import type { UnitType } from '../../packages/engine/src/unit-types';
+import { varietyOf, type Variety } from '../../packages/engine/src/kind-varieties';
+import { chillPace } from '../../packages/engine/src/masteries';
+import { swingInterval } from '../../packages/engine/src/swing';
 import { landBlow } from './fixtures/land-blow';
 
 function fixture() {
@@ -72,6 +75,14 @@ function child(town: Town, type: UnitType, weapon?: string, at = point(20, 20)):
   if (weapon === 'wooden-axe') p.equipment.weapon = -1;
   else if (weapon) expect(bear(p, weapon, 'weapon')).toBe(true);
   return p;
+}
+/** A tree child of `type` born by lot as `variety` (`kind-varieties.ts`); the others made on the way are taken back. */
+function born(town: Town, type: UnitType, variety: Variety, at = point(20, 20)): Person {
+  for (;;) {
+    const p = child(town, type, undefined, at);
+    if (varietyOf(town, p) === variety) return p;
+    town.folk.splice(town.folk.indexOf(p), 1);
+  }
 }
 
 describe('tree-born weapon profiles and training', () => {
@@ -153,7 +164,7 @@ describe('tree-born weapon profiles and training', () => {
   });
 
   it('bursts a staff bolt over tight foes and forks it on to two beyond the burst', () => {
-    const town = fixture(), mage = child(town, 'mage');
+    const town = fixture(), mage = born(town, 'mage', 'ice');
     const target = foe(town, point(21, 20)), close = foe(town, point(21.5, 20));
     const first = foe(town, point(22.4, 20)), second = foe(town, point(23.7, 20));
     town.strike(mage, target);
@@ -175,31 +186,58 @@ describe('tree-born weapon profiles and training', () => {
     expect(town.hits().at(-1)?.strike).toBe(StrikeKind.Splash);
   });
 
-  it('lets a trained mage heal a living ally at the cast contact and checks range again', () => {
-    const town = fixture(), mage = child(town, 'mage');
+  it('a fire mage sparks on to one beyond its burst; an ice mage chills what its burst takes', () => {
+    const town = fixture(), fire = born(town, 'mage', 'fire'), ice = born(town, 'mage', 'ice');
+    const target = foe(town, point(21, 20)), beyond = foe(town, point(22.4, 20));
+    town.strike(fire, target);
+    expect(beyond.health).toBeLessThan(100);
+    expect(town.hits().at(-2)).toMatchObject({ strike: StrikeKind.Chain, creature: beyond.id });
+    expect(chillPace(town, target)).toBe(1);
+    town.strike(ice, target);
+    expect(chillPace(town, target)).toBe(0.6);
+  });
+
+  it('a skald with a foe near sings, and the tree children about it swing quicker for a while', () => {
+    const town = fixture(), skald = born(town, 'archer', 'skald'), warrior = child(town, 'warrior', 'wooden-sword', point(21, 20));
+    foe(town, point(23.5, 20));
+    const before = swingInterval(warrior);
+    town.tick(0);
+    expect(skald.swing?.song).toBe(true);
+    landBlow(town, skald);
+    expect(town.events.at(-1)).toMatchObject({ cue: CombatCue.SkaldSong, person: skald.id });
+    expect(swingInterval(warrior)).toBeCloseTo(before / 1.2, 6);
+    town.time += 10;
+    expect(swingInterval(warrior)).toBeCloseTo(before, 6);
+  });
+
+  it('lets a healer, and only a healer, mend a living ally at the cast contact and checks range again', () => {
+    const town = fixture(), fire = born(town, 'mage', 'fire', point(19, 21)), mage = born(town, 'mage', 'healer');
     const hurt = child(town, 'worker', undefined, point(20.7, 20));
     const stranger = child(town, 'worker', undefined, point(21, 20));
     hurt.health = 0.4;
     stranger.health = 0.2;
     stranger.faction = 1;
     town.tick(0);
-    expect(mage.swing).toBeNull();
-    choosePerk(town, 'type:mage');
-    expect(choosePerk(town, 'units:healing')).toBe(true);
-    town.tick(0);
+    expect(fire.swing).toBeNull();
     expect(mage.swing?.ally).toBe(hurt.id);
     expect(hurt.health).toBe(0.4);
     landBlow(town, mage);
-    expect(hurt.health).toBeCloseTo(0.6, 6);
+    expect(hurt.health).toBeCloseTo(0.54, 6);
     expect(stranger.health).toBe(0.2);
-    expect(town.events.at(-1)).toMatchObject({ cue: CombatCue.SproutHeal, person: hurt.id, amount: 20 });
+    expect(town.events.at(-1)).toMatchObject({ cue: CombatCue.SproutHeal, person: hurt.id, amount: 14 });
+    // Its mend has its own cooldown: the next comes only after it.
+    const cast = mage.swing!.start;
     town.time = mage.ready;
     town.tick(0);
+    expect(mage.swing?.start).toBe(cast);
+    town.time += 4;
+    town.tick(0);
+    expect(mage.swing?.start).toBeGreaterThan(cast);
     expect(mage.swing?.ally).toBe(hurt.id);
     hurt.position = point(28, 20);
     landBlow(town, mage);
     expect(mage.swing?.landed).toBe(false);
-    expect(hurt.health).toBeCloseTo(0.6, 6);
+    expect(hurt.health).toBeCloseTo(0.54, 6);
   });
 });
 

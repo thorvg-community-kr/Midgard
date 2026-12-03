@@ -12,6 +12,7 @@ import type { Town } from '../../engine/src/town';
 import { shotsInFlight } from '../../engine/src/swing';
 import { spitMarkOf } from '../../engine/src/town-encounters';
 import { shootsArrows } from '../../engine/src/campaign-steps';
+import { varietyBySeed } from '../../engine/src/kind-varieties';
 import { monsterHeight } from './monster-rank-look';
 import { burstAt } from './particles/particle-emitters';
 import type { RecipeName } from './particles/particle-recipes';
@@ -47,9 +48,12 @@ function flightsOf(s: WorldRendererState, town: Town): Flights {
   }
   return f;
 }
-const kindOf = (person: Person): RecipeName | null => {
-  const visual = combatItem(person)?.visual;
-  return visual === 'bow' ? 'arrow' : visual === 'staff' ? 'bolt' : null;
+/** What a shooter looses, by what it holds and the variety it was born as (`kind-varieties.ts`). */
+const kindOf = (town: Town, person: Person): RecipeName | null => {
+  const visual = combatItem(person)?.visual, variety = varietyBySeed(town.map().seed(), person);
+  if (visual === 'bow') return variety === 'skald' ? 'note-shot' : 'arrow';
+  if (visual !== 'staff') return null;
+  return variety === 'fire' ? 'bolt-fire' : variety === 'ice' ? 'bolt-ice' : variety === 'healer' ? 'bolt-heal' : 'bolt';
 };
 /**
  * Looses one shot from `from` (lifted `rise` pixels) at `to` (lifted `drop`), to arrive at clock time `arrive`; its
@@ -64,7 +68,7 @@ function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point,
     ey = b.y - drop,
     way = Math.hypot(ex - sx, ey - sy),
     flight = start !== undefined && exact ? Math.max(1e-3, arrive - start) : Math.min(shotRules.longest, Math.max(shotRules.shortest, way / shotRules.arrowSpeed)),
-    arc = way * (kind === 'arrow' ? shotRules.arrowArc : kind === 'bolt' ? shotRules.boltArc : shotRules.spitArc),
+    arc = way * (kind === 'arrow' || kind === 'note-shot' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : shotRules.boltArc),
     shot = { foot: to, dx: sx - b.x, dy: sy - b.y, angle: Math.atan2(ey - sy, ex - sx), seed, at: start ?? arrive - flight, arc };
   if (start !== undefined && !exact) arrive = start + flight;
   if (kind !== 'spit') burstAt(s, town, kind, { ...shot, change: { speed: way, life: flight } });
@@ -83,7 +87,7 @@ export function looseLate(s: WorldRendererState, town: Town, hit: Hit, kind: Rec
   return loose(s, town, kind, hit.from, rise, hit.to, drop, hit.at, Number(hit.serial % 1000000n) * 7, hit.at);
 }
 /** What a shooter looses, by what it holds. */
-export const shotOf = (person: Person | null | undefined): RecipeName | null => (person ? kindOf(person) : null);
+export const shotOf = (town: Town, person: Person | null | undefined): RecipeName | null => (person ? kindOf(town, person) : null);
 /** Reads who is about to shoot and looses their shots; call once a frame before the particles are drawn. */
 export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
   if (s.reducedMotion) return;
@@ -92,7 +96,7 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
   for (const shot of shotsInFlight(town)) {
     if (f.shots.has(shot) || shot.lands <= now) continue;
     f.shots.add(shot);
-    const kind = kindOf(shot.shooter),
+    const kind = kindOf(town, shot.shooter),
       foe = kind ? town.creature(shot.foe) : undefined;
     if (!kind || !foe) continue;
     f.arrives.set(shot.shooter.id, shot.lands);

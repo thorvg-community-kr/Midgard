@@ -51,7 +51,10 @@ export const sproutCombatRules = {
   spearReach: 1.5,
   clubPush: 0.5 * 1.5,
   shieldDamage: 0.5,
-  heal: { share: 0.2, below: 0.7, reach: 2.6, interval: 3 },
+  /** A healer's mend (`sprout-healing.ts`): the share of health it gives back, to the most wounded below `below` within
+   * `reach`, `most` of them a cast (one more a tier past the first), every `interval` seconds; Odin takes `odin` of it.
+   * Mending light gives `trained` times as much and one more. */
+  heal: { share: 0.14, below: 0.8, reach: 3.4, interval: 4, most: 2, odin: 0.25, trained: 1.4 },
 };
 export const sproutRules = {
   /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this (it was 5:

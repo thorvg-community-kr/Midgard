@@ -5,6 +5,7 @@ import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { castKindSkills, kindCasts, landKindSkill } from '../../packages/engine/src/kind-skills';
+import { varietyOf } from '../../packages/engine/src/kind-varieties';
 import { heldFast } from '../../packages/engine/src/odin-skill-rows';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Activity } from '../../packages/engine/src/person';
@@ -20,8 +21,13 @@ afterEach(() => only());
 function standing(type: UnitType, offsets: readonly [number, number][], tier = 2) {
   const town = newOdinTown(5), odin = odinOf(town)!;
   town.time = TownState.startingTime + 60;
-  const at = { x: odin.position.x + 1, y: odin.position.y + 1 },
+  const at = { x: odin.position.x + 1, y: odin.position.y + 1 };
+  let p = makeSprout(town, TreeSpecies.GreenFir, at, type);
+  // A healer or a skald grows its own gift instead of a tier skill (`kind-varieties.ts`): one of the fighting lot is used.
+  while (varietyOf(town, p) === 'healer' || varietyOf(town, p) === 'skald') {
+    town.folk.splice(town.folk.indexOf(p), 1);
     p = makeSprout(town, TreeSpecies.GreenFir, at, type);
+  }
   p.level = tier;
   p.position = { ...at };
   p.activity = Activity.Fighting;

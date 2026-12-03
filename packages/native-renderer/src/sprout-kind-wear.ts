@@ -1,7 +1,8 @@
 // Clothes by kind and gear by tier for merged tree children. A tier changes the cut of the
 // gear; the equipped make determines its material and the kind determines the cloth dye (`kindColours`).
+import type { Variety } from '../../engine/src/kind-varieties';
 import type { UnitType } from '../../engine/src/unit-types';
-import { contour, ellipse, type Cubic, type Knot } from './sprout-curves';
+import { contour, ellipse, mapped, type Cubic, type Knot } from './sprout-curves';
 
 export interface WearLayer<Ink> {
   name: string;
@@ -9,9 +10,11 @@ export interface WearLayer<Ink> {
   path: Cubic;
   detail?: true;
 }
-export type ClothInk = 'dye' | 'dyeShade' | 'dyeLight' | 'linen' | 'linenShade' | 'pin' | 'leather' | 'shearling';
+export type ClothInk = 'dye' | 'dyeShade' | 'dyeLight' | 'linen' | 'linenShade' | 'pin' | 'leather' | 'shearling' |
+  'ember' | 'soot' | 'rime' | 'rimeShade' | 'lime' | 'limeShade' | 'leaf' | 'gold';
 export type GearInk = 'wood' | 'woodShade' | 'leather' | 'iron' | 'ironShade' | 'edge' |
-  'bronze' | 'cord' | 'stone' | 'seed' | 'seedShade' | 'dye' | 'stain' | 'birch';
+  'bronze' | 'cord' | 'stone' | 'seed' | 'seedShade' | 'dye' | 'stain' | 'birch' |
+  'ember' | 'emberShade' | 'soot' | 'rime' | 'rimeShade' | 'leaf' | 'leafShade' | 'lime' | 'gilt';
 export type Body = 'male' | 'female';
 
 interface Outfit {
@@ -119,6 +122,40 @@ const outfits: Record<UnitType, Record<Body, Outfit>> = {
         [19, -24, .28], [-1, -35], [-33, -31, .28]))],
       cuffs: 'dye',
     },
+  },
+};
+
+// The varieties of a kind (`kind-varieties.ts`) wear its outfit with their own accents over it, so the three mages and
+// the archer and the skald read apart at the close cuts; in the crowd they fold into the kind's cloth fills.
+const emberSash = layer('ember sash', 'ember', curve(
+  [-26, -104], [-18, -108], [22, -84, .4], [21, -77], [12, -79], [-24, -97, .4],
+));
+const rimeMantle = layer('rime mantle', 'rime', curve(
+  [-33, -101, .26], [-22, -110, .26], [2, -104], [26, -110, .3], [33, -100, .3], [22, -93], [2, -97], [-22, -93],
+));
+const rimeClasp = { ...layer('rime clasp', 'rimeShade', ellipse(2, -98, 3.6, 3.6)), detail: true as const };
+const stole = (x: number) => layer('herb stole', 'lime', curve([x - 3.5, -108, .3], [x + 3.5, -108, .3], [x + 3.5, -77, .2], [x - 3.5, -77, .2]));
+const stoleTail = (x: number) => layer('stole tail', 'lime', curve([x - 3.5, -74], [x + 3.5, -74], [x + 3.2, -36], [x, -31, .5], [x - 3.2, -36]));
+const leafPin = { ...layer('leaf brooch', 'leaf', curve([-15, -97, .6], [-11, -102, .6], [-7, -97, .6], [-11, -92, .6])), detail: true as const };
+const skaldSash = layer('skald’s sash', 'gold', curve(
+  [24, -106], [30, -101], [-17, -79, .4], [-26, -81], [-20, -88, .4],
+));
+const varietyOutfits: Partial<Record<Variety, Record<Body, Outfit>>> = {
+  fire: {
+    male: { bodice: [runeFront, emberSash], lower: outfits.mage.male.lower.map((l) => ({ ...l, ink: 'soot' as ClothInk })) },
+    female: { bodice: [runeFront, emberSash], lower: outfits.mage.female.lower.map((l) => ({ ...l, ink: 'soot' as ClothInk })) },
+  },
+  ice: {
+    male: { bodice: [runeFront, rimeMantle, rimeClasp], lower: outfits.mage.male.lower.map((l) => ({ ...l, ink: 'rimeShade' as ClothInk })) },
+    female: { bodice: [runeFront, rimeMantle, rimeClasp], lower: outfits.mage.female.lower.map((l) => ({ ...l, ink: 'rimeShade' as ClothInk })) },
+  },
+  healer: {
+    male: { bodice: [runeFront, stole(-11), stole(11), leafPin], lower: [...outfits.mage.male.lower, stoleTail(-11), stoleTail(11)] },
+    female: { bodice: [runeFront, stole(-11), stole(11), leafPin], lower: [...outfits.mage.female.lower, stoleTail(-11), stoleTail(11)] },
+  },
+  skald: {
+    male: { bodice: [skaldSash, pin(-15, -100)], lower: outfits.archer.male.lower },
+    female: { bodice: [skaldSash, pin(-15, -100)], lower: outfits.archer.female.lower },
   },
 };
 
@@ -359,6 +396,71 @@ const staffs: Cut = tier => {
   ];
 };
 
+/** A closed path of straight cubics through the points: for what is truly sharp, a crystal's facets. */
+const facets = (...points: [number, number][]): Cubic => {
+  const out: Cubic = [...points[0]];
+  for (let i = 1; i <= points.length; i++) {
+    const [ax, ay] = points[i - 1], [bx, by] = points[i % points.length];
+    out.push(ax + (bx - ax) / 3, ay + (by - ay) / 3, ax + (bx - ax) * 2 / 3, ay + (by - ay) * 2 / 3, bx, by);
+  }
+  return out;
+};
+// The mages' varieties hold their own staffs (`kind-varieties.ts`); the tier sets the cut as for every line.
+/** Fire and lightning: a charred staff forking at its head round a tongue of flame. */
+const fireStaffs: Cut = tier => {
+  const k = 1 + (tier - 1) * .18;
+  return [
+    shaft(-25, 60, 4.3),
+    part('charred end', 'soot', curve([38, -4.5, .3], [60, -4.5, .3], [60, 4.5, .3], [38, 4.5, .3])),
+    part('forked head', 'soot', curve([55, -4], [65, -7], [74, -14 * k, .3], [80, -13 * k, .3], [70, -3],
+      [70, 3], [80, 13 * k, .3], [74, 14 * k, .3], [65, 7], [55, 4])),
+    part('flame', 'emberShade', curve([66, -6 * k, .45], [79, -9 * k, .4], [70 + 26 * k, 0, .08], [79, 9 * k, .4], [66, 6 * k, .45])),
+    part('flame heart', 'ember', curve([69, -3.5 * k, .45], [78, -5 * k, .4], [68 + 19 * k, 0, .08], [78, 5 * k, .4], [69, 3.5 * k, .45])),
+    ...(tier > 1 ? [ferrule(55, 5.4, tier === 3 ? 'gilt' : 'bronze')] : []),
+    ...(tier === 3 ? [part('second tongue', 'emberShade', curve([74, -9, .4], [86, -18, .1], [80, -7, .4]))] : []),
+  ];
+};
+/** Water and ice: a pale staff crowned with a shard of rime between two small ones. */
+const iceStaffs: Cut = tier => {
+  const k = 1 + (tier - 1) * .2;
+  return [
+    shaft(-25, 62, 4.2), ferrule(0, 5),
+    part('near shard', 'rimeShade', facets([60, -2], [64, -7], [74 + 4 * k, -19 * k], [79 + 4 * k, -16 * k], [68, -1])),
+    part('far shard', 'rimeShade', facets([60, 2], [68, 1], [79 + 4 * k, 16 * k], [74 + 4 * k, 19 * k], [64, 7])),
+    part('crystal', 'rimeShade', facets([60, -6], [70, -9 * k], [76 + 12 * k, -5 * k], [80 + 12 * k, 0], [76 + 12 * k, 5 * k], [70, 9 * k], [60, 6])),
+    part('lit facet', 'rime', facets([62, -5], [70, -8 * k], [76 + 12 * k, -4.5 * k], [80 + 12 * k, 0], [68, 0])),
+    part('lit shard', 'rime', facets([64, -6], [74 + 4 * k, -18 * k], [70, -6]), true),
+    ferrule(58, 5.4, tier === 1 ? 'cord' : 'bronze'),
+  ];
+};
+/** The healer: a crooked wooden staff in bud, a pouch of herbs hung at its neck. */
+const healerStaffs: Cut = tier => {
+  const leaf = (x: number, y: number, dx: number, dy: number, ink: GearInk) => part('leaf', ink, curve(
+    [x, y, .6], [x + dx * .5 - dy * .35, y + dy * .5 + dx * .35, .6], [x + dx, y + dy, .1], [x + dx * .5 + dy * .35, y + dy * .5 - dx * .35, .6]));
+  return [
+    shaft(-25, 64, 4.3), ferrule(0, 5),
+    part('crooked crown', 'woodShade', curve([55, -3], [64, -5], [70, -11, .4], [76, -9, .4], [72, -3], [66, 2], [58, 4])),
+    leaf(70, -10, 15, -15, 'leafShade'),
+    leaf(75, -8, 21, 2, 'leaf'),
+    leaf(64, -4, 4, -19, 'leaf'),
+    ...(tier > 1 ? [leaf(60, 3, 12, 13, 'leafShade'), ferrule(52, 5.2, 'gilt')] : []),
+    ...(tier === 3 ? [part('pale bud', 'lime', ellipse(82, -15, 4.6, 4.6))] : []),
+    part('herb pouch', 'leather', curve([46, 4], [54, 4], [56, 14, .5], [50, 19, .5], [44, 14, .5])),
+    part('pouch cord', 'cord', curve([47, 3], [53, 3], [53, 6], [47, 6]), true),
+  ];
+};
+/** The skald's lyre, held where an archer holds a bow and plucked with the bow's draw. */
+const lyres: Cut = tier => lyreParts(tier).map((layer) => ({ ...layer, path: mapped(layer.path, (x, y) => [x * 1.3 - 4, y * 1.3]) }));
+const lyreParts: Cut = tier => [
+  part('near arm', 'woodShade', curve([-25, 8], [-30, -16, .4], [-27, -33, .3], [-20, -33, .3], [-22, -16, .4], [-18, 6])),
+  part('far arm', 'woodShade', curve([-1, 6], [3, -16, .4], [-1, -33, .3], [6, -33, .3], [9, -16, .4], [5, 8])),
+  part('yoke', tier === 3 ? 'gilt' : 'wood', curve([-29, -35, .3], [8, -35, .3], [8, -29, .3], [-29, -29, .3])),
+  ...[-16, -11, -6].map((x) => part('lyre string', 'cord', curve([x - .7, -29, .1], [x + .7, -29, .1], [x + .7, 8, .1], [x - .7, 8, .1]), true)),
+  part('sound box', 'wood', curve([-26, 5, .4], [5, 5, .4], [6, 20, .5], [-10, 28, .5], [-27, 20, .5])),
+  part('bridge', tier === 1 ? 'woodShade' : 'bronze', curve([-19, 11, .2], [-2, 11, .2], [-2, 14, .2], [-19, 14, .2])),
+  ...(tier > 1 ? [part('arm cap', 'bronze', ellipse(-24, -33, 3.2, 3.2), true), part('arm cap', 'bronze', ellipse(2, -33, 3.2, 3.2), true)] : []),
+];
+
 const bowPins: readonly BowPins[] = [{ tip: -24, span: 37 }, { tip: -27, span: 48 }, { tip: -30, span: 58 }];
 const bows: Cut = tier => {
   if (tier === 2) return fromStudy('bow');
@@ -413,12 +515,21 @@ function shieldCut(tier: number): GearLayers {
 
 
 /** The outfit a tree child of `type` wears, by its figure's cut. */
-export const kindOutfit = (type: UnitType, body: Body): Outfit => outfits[type][body];
+export const kindOutfit = (type: UnitType, body: Body, variety?: Variety | null): Outfit =>
+  (variety && varietyOutfits[variety]?.[body]) || outfits[type][body];
 /** The gear lines with a cut a tier, by the game's held item. */
 const lines: Record<string, Cut> = {
   axe: axes, pick: picks, hammer: hammers, shovel: shovels, spear: spears,
   sword: swords, club: maces, maul: maces, staff: staffs, bow: bows,
+  'staff-fire': fireStaffs, 'staff-ice': iceStaffs, 'staff-healer': healerStaffs, lyre: lyres,
 };
+/** The line a variety holds in place of its kind's (`kind-varieties.ts`): a mage's own staff, a skald's lyre. */
+export function varietyLine(item: string | null, variety: Variety | null | undefined): string | null {
+  if (!item || !variety) return item;
+  if (item === 'staff' && (variety === 'fire' || variety === 'ice' || variety === 'healer')) return 'staff-' + variety;
+  if (item === 'bow' && variety === 'skald') return 'lyre';
+  return item;
+}
 /** Shorten the working end without shrinking the grip or thinning the head. */
 export const lineScale: Record<string, number> = { axe: 0.8, hammer: 0.8, shovel: 0.75 };
 const cutCache = new Map<string, GearLayers | null>();

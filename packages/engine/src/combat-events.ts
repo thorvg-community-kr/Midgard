@@ -32,6 +32,9 @@ export enum CombatCue {
   SproutLost,
   /** A mage restored an ally's health. `person` is the ally and `amount` is the percentage restored. */
   SproutHeal,
+  /** A skald's song heartened those about it. `person` is the skald, `radius` the song's reach, `amount` how many it
+   * heartened and `duration` how long. */
+  SkaldSong,
 }
 export interface CombatEvent {
   serial: bigint;

@@ -8,7 +8,7 @@ import { bow, equipment, pack, shield } from './sprout-equipment';
 import { sproutInk, type SproutLook, type SproutMake } from './sprout-appearance';
 import { compactSproutTorso, gameSproutHand, longGrip, sproutBones, sproutRelativeMatrix, sproutSockets, type ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
 import { modularHeads, pilotPortrait, sproutPortraits } from './sprout-modular-portrait';
-import { bowPinsAt, kindHem, kindOutfit, lineScale, tierCut, tierShield, type BowPins, type ClothInk, type GearInk, type WearLayer } from './sprout-kind-wear';
+import { bowPinsAt, kindHem, kindOutfit, lineScale, tierCut, tierShield, varietyLine, type BowPins, type ClothInk, type GearInk, type WearLayer } from './sprout-kind-wear';
 
 export type SproutCargo = 'load' | 'logs' | null;
 type Visibility = 'shield' | 'stowed' | 'arrow';
@@ -146,7 +146,8 @@ const wardrobes: Record<UnitType, { flare: number; cape: boolean }> = {
   mage: { flare: 1.09, cape: true },
   breaker: { flare: 1.13, cape: true },
 };
-export const sproutWearsCape = (look: SproutLook): boolean => wardrobes[look.type ?? 'worker'].cape;
+// A skald wears the cloak an archer goes without.
+export const sproutWearsCape = (look: SproutLook): boolean => look.variety === 'skald' || wardrobes[look.type ?? 'worker'].cape;
 
 interface LowerGarment { hem: Cut; trim?: Cut; lining?: Cut }
 const splitHems = new Map<number, LowerGarment>();
@@ -183,11 +184,11 @@ function lowerGarment(flare: number, compact: boolean): LowerGarment {
 
 interface KindClothes extends LowerGarment { bodice: Cut[]; lower: Cut[] }
 const kindClothes = new Map<string, KindClothes>();
-function clothesFor(type: UnitType, compact: boolean): KindClothes {
-  const body = compact ? 'female' : 'male', key = `${type}:${body}`;
+function clothesFor(type: UnitType, compact: boolean, variety: SproutLook['variety']): KindClothes {
+  const body = compact ? 'female' : 'male', key = `${type}:${body}:${variety ?? ''}`;
   const cached = kindClothes.get(key);
   if (cached) return cached;
-  const outfit = kindOutfit(type, body), fit = kindHem[type];
+  const outfit = kindOutfit(type, body, variety), fit = kindHem[type];
   const map = hemMap(fit.width, compact, fit.length, fit.slant);
   // The skirt facing is fully on the hem joint. Its shared outer edge is beyond this point.
   const freeY = compact ? -36 : -30;
@@ -212,7 +213,7 @@ const weaponBehindTorso = (item: string | null, primary: SproutHand): boolean =>
 export function sproutCrowdInks(look: SproutLook, item: string | null, make: SproutMake, primary: SproutHand = gameSproutHand): Rgb[] {
   const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('folkOat', look);
   // The kind's lit dye, so that kinds are told apart by hue in a crowd (`kindColours`).
-  const dye = sproutInk('cloth', look), tool = sproutInk('work', look, make);
+  const dye = sproutInk('cloth', look), tool = varietyTool(look) ?? sproutInk('work', look, make);
   const board = look.shield ? sproutInk('shield', look) : undefined;
   const leftWeapon = weaponBehindTorso(item, primary);
   const body = leftWeapon ? [leather, tool, linen, dye] : [leather, linen, dye, item ? tool : board ?? tool];
@@ -225,6 +226,17 @@ export function sproutCrowdInks(look: SproutLook, item: string | null, make: Spr
   return [...body, sproutInk('skin', look), hair, shieldInk ?? sproutInk('ink', look)];
 }
 
+/** The crowd's gear fill of a variety (`kind-varieties.ts`): the tone of its staff's head or its lyre, so the varieties
+ * read apart in a crowd without a fill more. */
+function varietyTool(look: SproutLook): Rgb | null {
+  switch (look.variety) {
+    case 'fire': return palette.fire.lit;
+    case 'ice': return palette.rime.lit;
+    case 'healer': return palette.folkGreen.lit;
+    case 'skald': return palette.bannerGold.lit;
+    default: return null;
+  }
+}
 /** Seams stay in torso space as the loose cloth follows its joint. */
 export function sproutModulePath(part: SproutModule, motion: ModularSproutMotion): Cubic {
   const { path, drape } = part, { frame } = motion;
@@ -309,6 +321,14 @@ function clothInk(ink: ClothInk, look: SproutLook): string | Rgb {
     case 'pin': return 'bronze';
     case 'leather': return 'folkLeather.shade';
     case 'shearling': return 'sand';
+    case 'ember': return 'fire';
+    case 'soot': return 'ash';
+    case 'rime': return 'rime';
+    case 'rimeShade': return 'rime.shade';
+    case 'lime': return 'limewash';
+    case 'limeShade': return 'limewash.shade';
+    case 'leaf': return 'folkGreen';
+    case 'gold': return 'bannerGold';
   }
 }
 /** The tones of a tier's gear: the shape is the tier's, the head's material the make's (`work`). */
@@ -328,6 +348,15 @@ function gearInk(ink: GearInk, look: SproutLook, make: SproutMake, wooden: boole
     case 'dye': return 'shield';
     case 'stain': return 'shield.shade';
     case 'birch': return 'folkWood';
+    case 'ember': return 'fire';
+    case 'emberShade': return 'fire.shade';
+    case 'soot': return 'ash.shade';
+    case 'rime': return 'rime';
+    case 'rimeShade': return 'rimeCrest';
+    case 'leaf': return 'folkGreen';
+    case 'leafShade': return 'folkGreen.shade';
+    case 'lime': return 'limewash';
+    case 'gilt': return 'gilt';
   }
 }
 const scaledCuts = new Map<string, Cut[]>();
@@ -364,9 +393,11 @@ export function sproutModules(
   const type = look.type ?? 'worker', bodyCut = compact ? 'female' : 'male', wardrobe = wardrobes[type];
   // Merged gear and kind clothes (`sprout-kind-wear.ts`), an experiment behind `kindUpgrades`.
   const kinded = experiment('kindUpgrades'), tier = Math.max(1, Math.min(3, look.tier ?? 1));
-  const outfit = kinded ? kindOutfit(type, bodyCut) : null;
-  const clothes = kinded ? clothesFor(type, compact) : null;
-  const tierGear = kinded && item ? tierCut(item, tier) : null;
+  const outfit = kinded ? kindOutfit(type, bodyCut, look.variety) : null;
+  const clothes = kinded ? clothesFor(type, compact, look.variety) : null;
+  // A variety's own staff or lyre is cut by tier with or without the experiment (`kind-varieties.ts`).
+  const line = varietyLine(item, look.variety), own = line !== item, lyre = line === 'lyre';
+  const tierGear = (kinded || own) && line ? tierCut(line, kinded ? tier : 1) : null;
   const shieldCut = kinded && look.shield ? tierShield(tier) : null;
   const garment = clothes ?? lowerGarment(wardrobe.flare + (compact ? .05 : 0), compact);
   const leftWeapon = weaponBehindTorso(item, primary);
@@ -376,7 +407,7 @@ export function sproutModules(
   const hand = (name: 'near-hand' | 'far-hand', ink: string, rank: number) =>
     add(name, cuts[name], name, ink, rank, look.shield && name === shieldArm ? 'stowed' : undefined);
   const heldGear = (rank: number) => {
-    if (item === 'bow') {
+    if (item === 'bow' && !lyre) {
       const pins = tierGear ? bowPinsAt(tier) : undefined;
       add('upper string', pins ? tierString : string, 'bow-upper', 'folkSlate.shade', rank, undefined, make, pins && true);
       add('lower string', pins ? tierString : string, 'bow-lower', 'folkSlate.shade', rank, undefined, make, pins && true);
@@ -385,7 +416,7 @@ export function sproutModules(
     }
     if (tierGear && item) {
       const scale = lineScale[item] ?? 1, wooden = item === 'bow' || item === 'staff';
-      kindCut(`${item}${tier}`, tierGear, (x, y) => [x - Math.max(0, x - 6) * (1 - scale), y]).forEach((art, i) =>
+      kindCut(`${line}${kinded ? tier : 1}`, tierGear, (x, y) => [x - Math.max(0, x - 6) * (1 - scale), y]).forEach((art, i) =>
         add(tierGear[i].name, art, 'tool', gearInk(tierGear[i].ink, look, make, wooden), rank, undefined, make, tierGear[i].detail));
     } else if (item) gear(item === 'axe' && leftWeapon ? leftAxe : weapons.get(item), 'tool', rank);
   };
@@ -401,7 +432,7 @@ export function sproutModules(
       layer.name, cuts[i], 'torso', clothInk(layer.ink, look), rank, undefined, make, layer.detail,
     ));
   };
-  gear(cargo.get(load ?? (item === 'bow' ? 'quiver' : item === 'load' ? 'load' : '')), 'torso', 0);
+  gear(cargo.get(load ?? (item === 'bow' && !lyre ? 'quiver' : item === 'load' ? 'load' : '')), 'torso', 0);
   if (shieldCut) shieldLayers(false, 0, 'stowed');
   else if (look.shield) gear(shieldBack, 'torso', 0, 'stowed', look.shield);
   for (const head of portrait) if (head.name === 'nape') add(head.name, head.art, 'head', head.ink, 0);

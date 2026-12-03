@@ -8,7 +8,7 @@ import { StrikeKind, strikeOf } from '../../engine/src/strike-kind';
 import type { Town } from '../../engine/src/town';
 import { SceneNode, type Rgb } from './paint';
 import { lit } from '../../content/src/midgard-palette';
-import { burstAt } from './particles/particle-emitters';
+import { burstAt, burstOver } from './particles/particle-emitters';
 import { ParticleTier, Priority, type Range, type Recipe } from './particles/particle-recipe';
 import { recipes } from './particles/particle-recipes';
 import { toneOf } from './particles/particle-tones';
@@ -521,10 +521,13 @@ function onCue(s: WorldRendererState, state: EffectState, event: CombatEvent): v
       ], event.person);
       break;
     case CombatCue.SproutHeal:
-      burstAt(s, state.town, 'hit-burst', {
-        foot: event.position, lift: event.person === state.crowdOdin ? 21 : 9, seed, at: event.at,
-        tones: [toneOf(lit('folkGreen'))], change: { life: 0.18 },
-      });
+      // A healer's mend: small leaves rise off the one mended (`sprout-healing.ts`).
+      burstAt(s, state.town, 'mend-leaf', { foot: event.position, lift: event.person === state.crowdOdin ? 21 : 9, seed, at: event.at });
+      break;
+    case CombatCue.SkaldSong:
+      // A skald's song: notes rise about it, and one off a few of those it heartened (`skald-song.ts`).
+      burstAt(s, state.town, 'song-note', { foot: event.position, lift: 12, seed, at: event.at });
+      burstOver(s, state.town, 'heart-note', event.position, event.radius * 0.6, Math.min(6, event.amount), { lift: 10, seed, at: event.at + 0.1 });
       break;
     case CombatCue.Kill: {
       const rank = state.ranks.get(event.creature);

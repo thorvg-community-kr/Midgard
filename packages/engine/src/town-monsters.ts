@@ -19,6 +19,8 @@ import { contactReach, withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
 import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
 import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
+import { varietyOf, varietyPower, varietyRules } from './kind-varieties';
+import { heartBlow } from './heartening';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
 import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, pressBrutes, pressOn, pressToughness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
@@ -345,7 +347,7 @@ export function rewardExperience(this: TownState, p: Person, points: number, inc
 /** The weapon and its wielder's attributes set the blow before songs, rally, Valor and crits. */
 export function blowStrength(this: CombatTown, p: Person): number {
   return f(
-    blowOf(p) * (boon(this, Boon.Valor) ? boonRules.valorAttack : 1) * auraBlow(this, p),
+    blowOf(p) * (boon(this, Boon.Valor) ? boonRules.valorAttack : 1) * auraBlow(this, p) * heartBlow(p),
   );
 }
 /** What a blow of `damage` leaves after the hide of a monster beyond a gate. */
@@ -468,11 +470,12 @@ function nearbyStrikeTargets(town: CombatTown, from: Point, foe: Monster, spec: 
     .slice(0, spec.most - 1)
     .map((entry) => entry.beast);
 }
-/** A trained mage follows openings beyond the ordinary splash. Each hop starts at the last target. */
-function chainTargets(town: CombatTown, first: Monster, splashReach: number): Monster[] {
+/** A trained mage, or a fire mage's spark, follows openings beyond the ordinary splash. Each hop starts at the last
+ * target; `leaps` hops at most. */
+function chainTargets(town: CombatTown, first: Monster, splashReach: number, leaps = chainStrike.most - 1): Monster[] {
   const targets: Monster[] = [];
   let from = first;
-  for (let hop = 1; hop < chainStrike.most; ++hop) {
+  for (let hop = 1; hop <= leaps; ++hop) {
     let next: Monster | null = null, best = chainStrike.reach;
     for (const m of creaturesNear(town, from.position, chainStrike.reach)) {
       if (m === first || targets.includes(m) || !canCatch(m) || distance(first.position, m.position) <= splashReach) continue;
@@ -498,7 +501,9 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   const critChance = stats ? (visual === 'axe' ? sproutCombatRules.axeCritChance : 0)
     : combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0);
   const crit = critChance > 0 && this.roll() < critChance;
-  const power = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1));
+  // A mage's or an archer's variety sets how hard it strikes (`kind-varieties.ts`).
+  const power = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p));
+  const variety = varietyOf(this, p);
   const blow = this.blowAgainst(foe, power);
   const area = areaBlows(p) ? blowArea(this, p) : null;
   const base = area ? null : strikeOf(visual);
@@ -507,13 +512,19 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (area) for (const m of areaTargets(this, area, from, foe)) others.push({ beast: m, share: 1, kind: area.kind });
   else if (base!.most > 1) for (const m of nearbyStrikeTargets(this, from, foe, base!)) others.push({ beast: m, share: base!.share, kind: base!.kind });
   // Forked bolts leap on from the burst to enemies outside it.
-  if (stats?.chain && visual === 'staff')
-    for (const m of chainTargets(this, foe, area?.reach ?? base!.reach)) others.push({ beast: m, share: chainStrike.share, kind: StrikeKind.Chain });
+  // Forked bolts' leaps, and a fire mage's spark beside them.
+  const leaps = visual !== 'staff' ? 0 : (stats?.chain ? chainStrike.most - 1 : 0) + (variety === 'fire' ? varietyRules.fire.leaps : 0);
+  if (leaps > 0)
+    for (const m of chainTargets(this, foe, area?.reach ?? base!.reach, leaps)) others.push({ beast: m, share: chainStrike.share, kind: StrikeKind.Chain });
   const kind = area?.kind ?? base!.kind,
     stagger = area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger;
   const ranged = visual === 'bow' || visual === 'staff';
-  // A mastered mage's bolt chills what it strikes (`masteries.ts`).
-  const frost = visual === 'staff' && mastered(this, p, 'mage');
+  // An ice mage's bolt chills what it strikes; with Frost bolts deeper, and the other mages' bolts lightly (`masteries.ts`).
+  const frostBolts = visual === 'staff' && mastered(this, p, 'mage'),
+    chillBy = visual !== 'staff' ? null
+      : variety === 'ice' ? (frostBolts ? varietyRules.ice.mastered : varietyRules.ice)
+      : frostBolts ? (variety ? varietyRules.ice.light : { chill: masteryRules.chill, chillSeconds: masteryRules.chillSeconds }) : null,
+    frost = chillBy !== null;
   const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);
@@ -526,7 +537,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
     if (stats && stagger > 0) reel(this, other, from, stagger, p);
-    if (frost) chill(this, other);
+    if (frost) chill(this, other, chillBy!.chill, chillBy!.chillSeconds);
     this.blows.push({
       serial: this.nextBlow++,
       from: { ...(chained ? hopFrom : from) },
@@ -554,7 +565,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (!foe.raider) foe.angry = true;
   if (foe.animal !== null) foe.provokedBy = p.id;
   if (stats && stagger > 0) reel(this, foe, from, stagger, p);
-  if (frost) chill(this, foe);
+  if (frost) chill(this, foe, chillBy!.chill, chillBy!.chillSeconds);
   this.blows.push({
     serial: this.nextBlow++,
     from: { ...from },

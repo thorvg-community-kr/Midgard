@@ -8,6 +8,7 @@
 import { combatItem, attackReach } from './equipment';
 import { distance, type Point } from './geometry';
 import { creaturesNear } from './nearby-units';
+import { varietyOf, varietyRules } from './kind-varieties';
 import { perkCount, perkRules } from './odin-perks';
 import { isOdin } from './odin-identity';
 import type { Monster, Person } from './person';
@@ -91,7 +92,9 @@ export function blowArea(town: TownState, p: Person): BlowArea {
       return { shape: 'landing', kind: StrikeKind.Single, reach: radius + n * perkRules.landingRadius, half: 0, most: most + n, spread: 1 + (n * perkRules.landingRadius) / radius };
     }
     case 'staff': {
-      const n = count('units:burst'), { radius, most } = areaRules.staff;
+      const n = count('units:burst'), { most } = areaRules.staff,
+        // An ice mage's burst is wider (`kind-varieties.ts`).
+        radius = areaRules.staff.radius * (varietyOf(town, p) === 'ice' ? varietyRules.ice.burst : 1);
       return { shape: 'burst', kind: StrikeKind.Splash, reach: radius + n * perkRules.burstRadius, half: 0, most: most + n, spread: 1 + (n * perkRules.burstRadius) / radius };
     }
     default: {

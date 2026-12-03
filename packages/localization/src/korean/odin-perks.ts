@@ -100,8 +100,8 @@ export const odinPerkPhrases: Phrases = {
   'Mages can send a bolt jumping to two enemies outside the blast.':
     '마법탄이 폭발 범위 밖의 적에게 최대 두 번 연쇄됩니다.',
   'Mending light': '치유의 빛',
-  'Mages can heal a wounded ally instead of attacking.':
-    '마법사가 공격 대신 다친 아군을 치유할 수 있습니다.',
+  'Healers mend more, and one more of the wounded at a time.':
+    '힐러가 더 많이 치유하고, 한 번에 다친 아군 하나를 더 치유합니다.',
   'Stout births': '굳센 탄생',
   'Now and then a tree child is born already merged once.': '가끔 나무아이가 한 번 합쳐진 모습으로 태어납니다.',
   'Mighty births': '위대한 탄생',
@@ -163,8 +163,9 @@ export const odinPerkPhrases: Phrases = {
   "A warrior's shield turns the first blow of every fight.": '전사의 방패가 매 싸움의 첫 공격을 막아 냅니다.',
   'Twin arrows': '쌍화살',
   'Archers loose two arrows at a time, at two marks.': '궁수가 한 번에 화살 두 발을 서로 다른 적에게 쏩니다.',
+  "What a mage's bolt strikes is chilled: an ice mage's deeply, the others' lightly.":
+    '마탄에 맞은 적이 얼어붙습니다: 얼음 마법사는 깊게, 다른 마법사는 가볍게.',
   'Frost bolts': '서리 마탄',
-  "What a mage's bolt strikes is chilled and walks slower for a moment.": '마법사의 마탄에 맞은 적은 얼어붙어 잠시 느리게 걷습니다.',
   'Crushing blows': '분쇄 일격',
   "A breaker's blow knocks enemies farther back and keeps them reeling longer.": '분쇄병의 일격이 적을 더 멀리 밀쳐 내고 더 오래 비틀거리게 합니다.',
   'Rare · Lv {0}': '희귀 · Lv {0}',
