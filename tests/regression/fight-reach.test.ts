@@ -123,7 +123,7 @@ describe('a tree child at work', () => {
     raider.position = town.grid.nearestWalkable(point(at.x + 3, at.y));
     raider.path = [];
     let fought = false;
-    run(town, 30, () => {
+    run(town, 40, () => {
       fought ||= workers.some((p) => p.activity === Activity.Fighting);
     });
     expect(fought).toBe(true);

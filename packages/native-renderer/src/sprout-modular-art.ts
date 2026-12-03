@@ -211,7 +211,7 @@ const weaponBehindTorso = (item: string | null, primary: SproutHand): boolean =>
 
 export function sproutCrowdInks(look: SproutLook, item: string | null, make: SproutMake, primary: SproutHand = gameSproutHand): Rgb[] {
   const leather = sproutInk('folkLeather.shade', look), linen = sproutInk('folkOat', look);
-  // The kind's lit dye, so that kinds are told apart by hue in a crowd (`kindColours`).
+  // Keep the rig's dye in the reduced crowd palette.
   const dye = sproutInk('cloth', look), tool = varietyTool(look) ?? sproutInk('work', look, make);
   const board = look.shield ? sproutInk('shield', look) : undefined;
   const leftWeapon = weaponBehindTorso(item, primary);
@@ -368,6 +368,8 @@ function kindCut(key: string, layers: readonly WearLayer<unknown>[], map: (x: nu
   return cuts;
 }
 
+const farSleeveInk = mixTone(palette.folkOat.shade, palette.folkSlate.shade, 0.5);
+
 /** Module order is painter order. Clothes cover hip and shoulder pivots even when a limb turns. */
 export function sproutModules(
   look: SproutLook,
@@ -442,7 +444,7 @@ export function sproutModules(
   part('near-leg', 'near-leg', 'folkBoot', 0);
   if (kinded && cape && tier > 1) add('cape-tail', tierCape[bodyCut][tier - 2], 'torso', 'cloth.shade', 0);
   if (!supportingHand && !leftWeapon) hand('far-hand', 'skin.shade', 1);
-  part('far-sleeve', 'far-sleeve', 'folkOat.shade', leftWeapon ? 0 : 1);
+  part('far-sleeve', 'far-sleeve', farSleeveInk, leftWeapon ? 0 : 1);
   if (leftWeapon) {
     hand('far-hand', 'skin.shade', 0);
     heldGear(1);

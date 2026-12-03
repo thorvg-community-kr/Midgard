@@ -89,6 +89,7 @@ const intersects = (a: TileRegion, b: TileRegion) =>
 
 export { worldPhases };
 const terrainSettle = 0.15;
+const nightVignetteOpacity = 162;
 /** What of the season's look the ground and the scenery are built in. */
 const lookKey = (climate: Readonly<Climate>): number =>
   Math.trunc(f(climate.summer * 8)) |
@@ -474,6 +475,7 @@ export class WorldRenderer extends WorldRendererState {
       1,
     ]);
     const climate = town.climate();
+    this.vignette.opacity(this.editorView ? 255 : Math.round(255 + (nightVignetteOpacity - 255) * climate.night));
     paintStorm(this, seconds, climate.night);
     const key = lookKey(climate);
     if (this.editorView) updateGroundChunks(this, town.map(), climate, key !== this.climateKey);

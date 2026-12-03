@@ -156,7 +156,7 @@ describe('the modular tree child', () => {
     const dyes = [
       ['worker', palette.soil],
       ['warrior', palette.madder],
-      ['archer', palette.pine],
+      ['archer', { lit: palette.pine.shade, shade: mixTone(palette.pine.shade, palette.void.lit, 0.32) }],
       ['mage', palette.heather],
     ] as const;
     for (const [type, dye] of dyes) {
@@ -166,7 +166,7 @@ describe('the modular tree child', () => {
       const crowd = sproutCrowdInks(wears, 'axe', 'wood');
       expect(ink('hem')).toEqual(palette.folkOat.lit);
       expect(ink('near-sleeve')).toEqual(palette.folkOat.lit);
-      expect(ink('far-sleeve')).toEqual(palette.folkOat.shade);
+      expect(ink('far-sleeve')).toEqual(mixTone(palette.folkOat.shade, palette.folkSlate.shade, 0.5));
       expect(ink('bodice')).toEqual(dye.lit);
       expect(crowd[parts.find(part => part.name === 'bodice')!.rank]).toEqual(dye.lit);
       const trim = parts.find(part => part.name === 'hem-facing');

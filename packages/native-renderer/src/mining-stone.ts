@@ -73,7 +73,7 @@ export function depositPaint(product: Product, base: Point, map: WorldMap, x: nu
   const lit = new ShapeNode(), shade = new ShapeNode(), colors = depositColors(product, basalt);
   if (product === Product.Stone && !basalt) {
     boulder(lit, shade, base, size, map, x, y);
-    return [lit.fill(...colors.lit), shade.fill(...colors.shade)];
+    return [lit.fill(...palette.stone.lit), shade.fill(...colors.shade)];
   }
   if (basalt) {
     // Three cooling columns interlock across the pass. Their broken tops show where the pick can bite.

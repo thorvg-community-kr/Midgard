@@ -132,6 +132,23 @@ describe('a level that brings a choice', () => {
     expect(pendingPerks(town)).toBe(1);
     ui.dispose();
   });
+  it('uses a lighter backdrop as the world darkens', () => {
+    const town = begun(),
+      ui = fixture(town),
+      rectangles = vi.spyOn(ui.app.context, 'rect');
+    odinOf(town)!.level = 2;
+    try {
+      for (const [day, alpha] of [[0.5, 132], [5 / 24, 92], [0, 85]]) {
+        town.weather().previewTime(town.yearFraction(), day);
+        rectangles.mockClear();
+        ui.draw();
+        const backdrop = rectangles.mock.calls.find(([r]) => r.x === 0 && r.y === 0 && r.w === 1024 && r.h === 768);
+        expect(backdrop?.[1].a).toBe(alpha);
+      }
+    } finally {
+      ui.dispose();
+    }
+  });
   it('waits for the Log to close, then comes', () => {
     const town = begun(),
       ui = fixture(town);

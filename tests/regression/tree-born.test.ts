@@ -115,7 +115,7 @@ describe('a tree child', () => {
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('musters a group of the flow, and a plain one in it takes four blows of a wooden sword', () => {
+  it('musters a group of the flow, and a plain one in it takes five blows of a wooden sword', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
@@ -132,11 +132,11 @@ describe('a tree child', () => {
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
-    expect(raider.health).toBeCloseTo(13);
+    expect(raider.health).toBeCloseTo(15.6);
     // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's.
     expect(raider.strength).toBeCloseTo(0.13927, 4);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
-    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([29, 8, 8, 4, 3]);
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([35, 10, 10, 5, 3]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);

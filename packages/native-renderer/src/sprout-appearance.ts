@@ -1,5 +1,5 @@
 import type { Variety } from '../../engine/src/kind-varieties';
-import { mixTone, palette, type MaterialName } from '../../content/src/midgard-palette';
+import { duskInk, mixTone, palette, type MaterialName } from '../../content/src/midgard-palette';
 import type { UnitType } from '../../engine/src/unit-types';
 import { kindColours } from '../../engine/src/kind-colours';
 import { experiment } from '../../engine/src/experiments';
@@ -76,6 +76,8 @@ const tone = (name: string): Rgb => {
     throw new Error(`The tree children name an unknown material '${name}'`);
   return shade === 'shade' ? found.shade : found.lit;
 };
+const archerCloth = palette[kindColours.archer].shade;
+const archerClothShade = mixTone(archerCloth, duskInk, 0.32);
 /** The palette tone a piece's ink stands for on this person, in the make `make`. */
 export function sproutInk(ink: string, look: SproutLook, make: SproutMake = 'iron'): Rgb {
   const [role, shade] = ink.split('.'), tail = shade ? '.shade' : '';
@@ -91,6 +93,7 @@ export function sproutInk(ink: string, look: SproutLook, make: SproutMake = 'iro
     case 'cuff':
       return fabric(person.cuff);
     case 'cloth':
+      if (look.type === 'archer') return shade ? archerClothShade : archerCloth;
       return fabric('cloth');
     case 'shield':
       return mixTone(shade ? palette.folkLeather.shade : palette.folkOat.shade,

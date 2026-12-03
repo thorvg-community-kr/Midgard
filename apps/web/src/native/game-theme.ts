@@ -17,7 +17,7 @@ export function gameTheme(): Theme {
   t.well = tone(hudWell.lit);
   t.border = tone(gilt.shade, 150);
   t.text = tone(limewash.lit);
-  t.muted = tone(limewash.shade);
+  t.muted = tone(mixTone(limewash.shade, limewash.lit, 0.17));
   t.accent = tone(gilt.lit);
   t.accentText = tone(ink.lit);
   t.selection = tone(mixTone(hudBoard.lit, palette.heather.shade, 0.5));

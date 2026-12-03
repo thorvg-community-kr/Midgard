@@ -10,6 +10,9 @@ import { brightest } from './light-flicker';
 import { fitToView } from './world-ground';
 import { lightLava } from './lava-motion';
 import { MistField, mistRules } from './mist-bands';
+
+export const nightVeil = { color: [14, 22, 42] as const, maxAlpha: 120 };
+
 export function buildDarkness(s: WorldRendererState, map: WorldMap): void {
   s.darkness.remove();
   const top = project(0, 0),
@@ -18,7 +21,7 @@ export function buildDarkness(s: WorldRendererState, map: WorldMap): void {
     bottom = project(map.width(), map.height()),
     dark = new ShapeNode()
       .appendRect(left.x, top.y, f32(right.x - left.x), f32(bottom.y - top.y))
-      .fill(4, 6, 22, 170);
+      .fill(...nightVeil.color, nightVeil.maxAlpha);
   s.darkVeil = dark;
   const lit = new SceneNode();
   s.warmth.remove();

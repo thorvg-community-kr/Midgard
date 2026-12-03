@@ -5,7 +5,7 @@
 import { shownStep } from '../../engine/src/campaign-steps';
 import { unproject } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
-import { duskInk, mixTone, palette } from '../../content/src/midgard-palette';
+import { mixTone, palette } from '../../content/src/midgard-palette';
 import type { Town } from '../../engine/src/town';
 import { particlesOf } from './particles/particle-system';
 import { viewRect } from './world-depth';
@@ -18,12 +18,12 @@ export const ashRules = {
   embers: 0.2,
   /** How high above the ground a flake starts, in pixels. */
   high: 120,
-  /** The overcast's dim at its fullest, and its tone: the fire's shade fallen toward dusk. */
-  dim: 110,
-  /** Seconds the reddened sky takes to come and go. */
+  /** Peak opacity of the ash veil. */
+  dim: 75,
+  /** Seconds the ash veil takes to come and go. */
   ease: 4,
 };
-const sky = mixTone(palette.fire.shade, duskInk, 0.35);
+const sky = mixTone(palette.ash.lit, palette.fire.shade, 0.33);
 const shown = new WeakMap<WorldRendererState, { dim: number; at: number }>();
 /** Ash and embers, and the reddened overcast, while Muspell's step is shown; call after the weather each frame. */
 export function ashfall(s: WorldRendererState, town: Town, seconds: number): void {

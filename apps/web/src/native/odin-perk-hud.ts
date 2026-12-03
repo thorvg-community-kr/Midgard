@@ -143,8 +143,9 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], _side: 1 | -1)
 export const levelMomentRules = {
   /** The world dims a step over this. */
   dim: 0.18,
-  /** How dark the dimmed world is, of the windows' backdrop. */
+  /** The share of the window backdrop used in daylight and at full night. */
   shade: 0.85,
+  nightShade: 0.55,
   /** The leaves and the ring round Odin, under the cards as they rise over him. */
   burst: 1.1,
   ring: 0.75,
@@ -704,9 +705,10 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     screen = new Rect(0, 0, width, height);
   if (view.phase === 'in') view.rects = look.cards;
   const tin = view.phase === 'in' ? phaseTime(app, view) : 1e9,
-    dim = view.phase === 'in' ? (view.burst ? easeOut(tin / rules.dim) : 1) : view.more ? 1 : 1 - easeInOut(k);
+    dim = view.phase === 'in' ? (view.burst ? easeOut(tin / rules.dim) : 1) : view.more ? 1 : 1 - easeInOut(k),
+    shade = rules.shade + (rules.nightShade - rules.shade) * town.climate().night;
   const rise = view.phase === 'in' && view.burst ? easeOut((tin - rules.panel) / rules.panelTime) : 1;
-  windowBackdrop(c, new Rect(0, 0, width, height), look.block, 'perk-cards', 'perk-cards/card-0', () => {}, dim * rules.shade);
+  windowBackdrop(c, screen, look.block, 'perk-cards', 'perk-cards/card-0', () => {}, dim * shade);
   if (view.burst && view.phase === 'in') levelBurst(app, tin);
   // His level on the chip reads over the dim, and ticks up a moment after the level is gained.
   const popAt = view.burst && view.phase === 'in' ? tin - rules.tick : -1,

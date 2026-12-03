@@ -14,6 +14,7 @@ import { behindWorldTree, driftGoldLeaves, stirWorldTree } from './world-tree';
 import { odinOf } from '../../engine/src/odin-identity';
 import { showStanding } from './building-settled';
 import { fadeOccluders } from './occluder-fade';
+import { nightVeil } from './world-vision';
 /** Whether a pool of light, its glow, its flame's halo and its warm tint can reach the view. */
 function poolInView(s: WorldRendererState, view: Rect, pool: Pool): boolean {
   if (s.viewWidth <= 0 || s.viewHeight <= 0) return true;
@@ -68,9 +69,9 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     dark = climate.night > f32(0.002);
   s.darkness.opacity(dark ? 255 : 0);
   s.warmth.opacity(dark ? 255 : 0);
-  // Only when the night has deepened a step: a fill given again is sent to ThorVG again.
-  const veil = Math.trunc(f32(170 * climate.night));
-  if (s.darkVeil && s.darkVeil.color?.[3] !== veil) s.darkVeil.fill(4, 6, 22, veil);
+  // Update the ThorVG fill only when the light crosses an opacity step.
+  const alpha = Math.trunc(f32(nightVeil.maxAlpha * climate.night));
+  if (s.darkVeil && s.darkVeil.color?.[3] !== alpha) s.darkVeil.fill(...nightVeil.color, alpha);
   s.lights.opacity(Math.trunc(f32(70 + f32(100 * climate.night))));
   weather(s, climate, seconds);
   // Muspell's step of the campaign: ash and embers, and a reddened overcast (`step-sky.ts`).
