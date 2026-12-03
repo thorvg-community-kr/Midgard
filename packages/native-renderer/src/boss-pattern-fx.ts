@@ -142,6 +142,30 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       thrownBack(s, town, { ...event, position: middle }, length / 2, seed);
       break;
     }
+    case 'lunge': {
+      // The lord's short lunge: snow kicked up in clods along the way it slid, a burst of snow where it stops. Snow
+      // tones edged in deep ice blue, so they read on the snow of its step.
+      if (shape.kind !== 'band') break;
+      const length = distance(shape.from, shape.to), few = crowded(town),
+        snow = [namedTone('rimeCrest'), namedTone('snow')], edge = namedTone('bannerBlue.shade');
+      for (let i = 1, n = Math.max(2, Math.ceil(length / 0.8)); i <= n; ++i) {
+        const u = i / n, p = { x: shape.from.x + (shape.to.x - shape.from.x) * u, y: shape.from.y + (shape.to.y - shape.from.y) * u };
+        burstAt(s, town, 'slam-chunk', { foot: p, seed: seed + i * 17, at: at + u * 0.25, tones: snow, toneB: edge, change: { count: few ? 2 : 3, speed: [35, 70], size: [2.2, 3.2] } });
+      }
+      burstAt(s, town, 'slam-chunk', { foot: shape.to, seed: seed + 700, at: at + 0.25, tones: snow, toneB: edge, change: { count: few ? 6 : 12, speed: [60, 120], size: [2.4, 3.6] } });
+      // A low cloud of snow thrown up where it stops.
+      burstAt(s, town, 'boss-breath', { foot: shape.to, lift: 6, seed: seed + 703, at: at + 0.25, change: { spread: Math.PI, speed: [30, 70], count: few ? 6 : 10 } });
+      burstAt(s, town, 'slam-wave', {
+        foot: shape.to, seed: seed + 701, at: at + 0.27, tones: [namedTone('bannerBlue.shade@200')], toneB: namedTone('snow@230'),
+        change: { ring: 8, count: few ? 6 : 10 },
+      });
+      burstAt(s, town, 'boss-breath-fleck', {
+        foot: shape.to, seed: seed + 702, at: at + 0.27, tones: [namedTone('rimeCrest')], toneB: edge,
+        change: { spread: Math.PI, speed: [30, 80], count: few ? 5 : 9 },
+      });
+      thrownBack(s, town, { ...event, position: middle }, length / 2, seed);
+      break;
+    }
     case 'graves': {
       // A grave breaks open: the earth heaves and cracks where the dead climb out.
       const p = shape.kind === 'round' ? shape.at : middle;

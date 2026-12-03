@@ -62,7 +62,7 @@ export type PatternId =
   | 'slam' | 'hammer' | 'shockwave'
   | 'uproot' | 'throw'
   | 'breath' | 'shards'
-  | 'graves' | 'charge' | 'axe'
+  | 'graves' | 'charge' | 'axe' | 'lunge'
   | 'firebreath' | 'boulder'
   | 'sweep' | 'rain' | 'pillars' | 'eruption' | 'roar';
 /** Each boss's patterns, in the order they come round. Surtr's line of fire keeps its own clock (`surtrLine`) and his
@@ -70,7 +70,7 @@ export type PatternId =
 export const kindPatterns: Readonly<Record<BossKind, readonly PatternId[]>> = {
   [BossKind.Fragment]: ['slam', 'hammer', 'shockwave'],
   [BossKind.RimeGiant]: ['throw', 'uproot', 'slam'],
-  [BossKind.Lord]: ['breath', 'shards', 'slam'],
+  [BossKind.Lord]: ['breath', 'lunge', 'shards', 'slam'],
   [BossKind.King]: ['charge', 'graves', 'axe'],
   [BossKind.Captain]: ['charge', 'firebreath', 'boulder'],
   [BossKind.Surtr]: ['sweep', 'rain', 'pillars'],
@@ -118,6 +118,9 @@ export const patternRules = {
   shards: { reach: 8, near: 1.5, count: 5, spread: 0.5, length: 7.2, half: 0.32, windup: 1.1, hit: { power: 0.5, push: 0.7, from: 'across' } as Hit },
   graves: { reach: 12, count: 8, most: 4, archers: 4, ring: [1.7, 2.8] as const, windup: 1.4, radius: 0.42 },
   charge: { reach: 9, near: 2.8, past: 2.2, half: 0.75, windup: 1.2, dash: 0.4, hit: { power: 0.8, push: 1.7, from: 'across' } as Hit },
+  /** The frost giant lord's short lunge (the user, 2026-12-03: "a sideways dash too (just a slight dash)"): a dash of at
+   * most `length` tiles through a knot of Odin's people, turned `side` radians off the straight way, either side. */
+  lunge: { reach: 6, near: 1.2, length: 2.8, least: 1.2, side: 0.55, half: 0.6, windup: 0.9, dash: 0.25, hit: { power: 0.55, push: 1.0, from: 'across' } as Hit },
   axe: { reach: 3.8, radius: 3.0, inner: 0.3, half: 1.0, windup: 1.2, hit: { power: 1.1, push: 1.6, from: 'start' } as Hit },
   firebreath: { reach: 4.6, radius: 4.4, inner: 0.3, half: 0.5, windup: 1.3, hit: { power: 0.5, push: 0.4, from: 'start', ground: 3 } as Hit },
   boulder: { reach: 9.5, near: 3.4, lift: 0.9, flight: 1.0, radius: 1.35, hit: { power: 0.9, push: 1.1, from: 'middle', ground: 2.5 } as Hit },
@@ -359,6 +362,7 @@ const aimRules: Partial<Record<PatternId, { reach: number; near?: number; knot: 
   shards: { reach: patternRules.shards.reach, near: patternRules.shards.near, knot: 1.2 },
   graves: { reach: patternRules.graves.reach, knot: 1 },
   charge: { reach: patternRules.charge.reach, near: patternRules.charge.near, knot: 1.5 },
+  lunge: { reach: patternRules.lunge.reach, near: patternRules.lunge.near, knot: 1.4 },
   axe: { reach: patternRules.axe.reach, knot: 1.6 },
   firebreath: { reach: patternRules.firebreath.reach, knot: 1.6 },
   boulder: { reach: patternRules.boulder.reach, near: patternRules.boulder.near, knot: patternRules.boulder.radius, ground: true },
@@ -565,6 +569,24 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
         },
       }];
     }
+    case 'lunge': {
+      if (gap > r.lunge.reach || gap < r.lunge.near) return null;
+      return [{
+        gap: 0, root: r.lunge.windup,
+        lay: (town, beast, aim) => {
+          // Aslant across the knot it is aimed at, the side drawn from the seed and its turn.
+          const turn = stateOf(town, beast).turn,
+            side = hash01(town.world.seed(), beast.id, turn, 0x1a9e) < 0.5 ? -1 : 1,
+            facing = facingTo(beast.position, aim.position) + side * r.lunge.side,
+            end = clearRun(town, beast.position, facing, Math.min(r.lunge.length, distance(beast.position, aim.position) + 0.8));
+          if (distance(end, beast.position) < r.lunge.least) return null;
+          const from = { ...beast.position };
+          return [now(town, 'lunge', band(from, end, r.lunge.half), r.lunge.windup, r.lunge.hit, (town, beast) => {
+            stateOf(town, beast).dash = { from, to: end, start: town.time, end: town.time + r.lunge.dash };
+          })];
+        },
+      }];
+    }
     case 'graves': {
       if (gap > r.graves.reach || summonedAlive(town, beast) >= r.graves.most) return null;
       return [{
@@ -729,7 +751,7 @@ function begin(town: PatternTown, beast: Monster, state: PatternState): void {
     beast.path = [];
     const { pattern, fx, lands } = strikes[0];
     const swing = pattern === 'slam' || pattern === 'hammer' || pattern === 'shockwave' || pattern === 'axe' ||
-      pattern === 'charge' || pattern === 'sweep' || fx === 'treeswing' || fx === 'treebreak' || fx === 'treethrow';
+      pattern === 'charge' || pattern === 'lunge' || pattern === 'sweep' || fx === 'treeswing' || fx === 'treebreak' || fx === 'treethrow';
     beginBossMotion(beast, swing, town.time, Math.min(lands, state.rootUntil), aim.position);
     // The boss's own wind-up, so its figure rises to the blow (`windupOf`): no mark of its own.
     if (strikes[0].pattern !== 'slam') town.emit(CombatCue.Telegraph, beast.position, { creature: beast.id, radius: 0, duration: step.root, text: strikes[0].pattern === 'roar' ? 'boss:roar' : '' });

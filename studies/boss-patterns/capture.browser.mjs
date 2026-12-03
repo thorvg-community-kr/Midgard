@@ -20,7 +20,7 @@ const single = (f) => [0.05, f * 0.45, f * 0.88, f + 0.04, f + 0.2, f + 0.6];
 const scenes = [
   [0, 'slam', 2.6, single(1.6)], [0, 'hammer', 2.4, single(1.3)], [0, 'shockwave', 4.5, [0.1, 0.6, 1.15, 1.3, 1.5, 1.85]],
   [1, 'uproot', 0, [0.1, 0.6, 1.2, 1.9, 2.3, 3.0, 3.6, 4.2, 5.0, 5.8]], [1, 'throw', 5.5, [0.1, 0.5, 0.95, 1.3, 1.7, 1.95, 2.4]], [1, 'slam', 2.6, single(1.6)],
-  [2, 'breath', 2.8, single(1.3)], [2, 'shards', 4.5, single(1.1)], [2, 'slam', 2.6, single(1.6)],
+  [2, 'breath', 2.8, single(1.3)], [2, 'lunge', 3.2, [0.1, 0.45, 0.85, 0.95, 1.1, 1.5]], [2, 'shards', 4.5, single(1.1)], [2, 'slam', 2.6, single(1.6)],
   [3, 'graves', 3, [0.1, 0.7, 1.3, 1.45, 1.8, 2.6]], [3, 'charge', 5, [0.1, 0.6, 1.1, 1.25, 1.45, 1.9]], [3, 'axe', 2.4, single(1.2)],
   [4, 'charge', 5, [0.1, 0.6, 1.1, 1.25, 1.45, 1.9]], [4, 'firebreath', 2.8, [...single(1.3), 2.6]], [4, 'boulder', 5.5, [0.1, 0.5, 0.95, 1.3, 1.7, 1.95, 2.6]],
   [5, 'sweep', 2.6, single(1.3)], [5, 'rain', 3, [0.1, 0.8, 1.2, 1.38, 1.5, 1.7, 2.0, 2.4, 3.0], true], [5, 'pillars', 3, [0.1, 0.8, 1.5, 1.65, 1.8, 2.1, 2.6], true],
@@ -69,7 +69,8 @@ try {
       odin: (await import('/packages/engine/src/odin-identity.ts')).odinOf(t),
       gate: await import('/packages/engine/src/gate-progression.ts'),
     };
-    window.usualZoom = g.camera.zoom;
+    // The game opens at its closest view (the arrival); the strips are shot at the usual play zoom.
+    window.usualZoom = 3.2;
     window.home = { ...mod.odin.position };
     window.at = (base, dx, dy) => t.grid.nearestWalkable({ x: base.x + dx / 2 + dy, y: base.y - dx / 2 + dy });
     window.child = (base, dx, dy, kind) => { const p = mod.sprouts.makeSprout(t, 0, at(base, dx, dy), kind); p.path = []; p.health = 1e3; return p; };
@@ -122,7 +123,7 @@ try {
       mod.odin.position = { ...home }; mod.odin.path = [];
       const { daysPerStep, firstBossDay, secondBossDay } = mod.steps.stepRules;
       t.told = t.told.filter((e) => !/^round:/.test(e));
-      t.told.push('round:' + (Math.floor(slot / 2) * daysPerStep + (slot % 2 ? secondBossDay : firstBossDay)));
+      t.told.push('round:' + (Math.floor(slot / 2) * daysPerStep + (slot % 2 ? secondBossDay : firstBossDay)), 'aesir-later:99', 'perk-opening', 'perk:study');
       t.editHour(12);
       const kinds = ['warrior', 'archer', 'breaker', 'mage'];
       for (let i = 0; i < 10; ++i) child(home, -1.2 + (i % 5) * 0.7, (i < 5 ? -0.7 : 0.7) + (i % 2) * 0.2, kinds[i % 4]);

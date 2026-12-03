@@ -415,7 +415,7 @@ const heardPattern = (town: object) => {
  * or falls crushes, the shards whistle, a breath splashes. */
 const patternCue: Record<string, [Cue, number, number]> = {
   slam: [Cue.BossSlam, 1, 1], line: [Cue.BossSlam, 0.85, 1.05], graves: [Cue.Crush, 0.8, 0.6], pull: [Cue.Crush, 0.8, 0.7],
-  hammer: [Cue.BossSlam, 1, 0.75], shockwave: [Cue.BossSlam, 0.8, 1], charge: [Cue.BossSlam, 1, 0.95], axe: [Cue.BossSlam, 0.9, 0.9],
+  hammer: [Cue.BossSlam, 1, 0.75], shockwave: [Cue.BossSlam, 0.8, 1], charge: [Cue.BossSlam, 1, 0.95], lunge: [Cue.BossSlam, 0.8, 1.15], axe: [Cue.BossSlam, 0.9, 0.9],
   sweep: [Cue.BossSlam, 1, 0.8], eruption: [Cue.BossSlam, 1, 0.6], treeswing: [Cue.Crush, 1, 0.8], treebreak: [Cue.Crush, 1, 0.7],
   treethrow: [Cue.Crush, 1, 0.75], throw: [Cue.Crush, 1, 0.7], boulder: [Cue.Crush, 1, 0.65],
   rain: [Cue.Crush, 0.7, 0.9], pillars: [Cue.BossSlam, 0.9, 1.1], shards: [Cue.Arrow, 0.9, 1.2], breath: [Cue.Splash, 1, 0.6],
