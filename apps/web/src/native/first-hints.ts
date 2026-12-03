@@ -128,7 +128,7 @@ export function firstHints(app: GameCommandApp): void {
     arc = lastArc(app);
   if (!told(hintTold.life)) {
     // Mashing is the way (the user, 2026-12-02: "tap-tap-tap mashing creates units").
-    const r = show(keys ? 'Tap Shift on a tree again and again to give it life' : 'Tap a tree again and again to give it life', app.viewWidth / 2);
+    const r = show(keys ? 'Tap Shift again and again to give the nearest tree life' : 'Tap a tree again and again to give it life', app.viewWidth / 2);
     const tree = nearestLifeTree(town);
     if (tree) {
       const at = app.camera.toScreen(project(tree.at.x, tree.at.y, hintRules.treeTop), app.viewWidth, app.viewHeight);

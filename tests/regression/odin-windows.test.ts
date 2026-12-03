@@ -3,6 +3,8 @@ import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { Tool } from '../../packages/engine/src/game-tools';
 import { EventType, Rect, type Context } from '../../packages/native-ui/src';
 import { odinEvent } from '../../apps/web/src/native/odin-controls';
+import { nearestLifeTree } from '../../apps/web/src/native/placement-mode';
+import { odinOf } from '../../packages/engine/src/odin-identity';
 import { letGoPanel, panelHeader, placedPanel } from '../../apps/web/src/native/panel-places';
 import { panelAtFoot } from '../../apps/web/src/native/game-windows';
 import { Camera } from '../../packages/engine/src/geometry';
@@ -27,22 +29,42 @@ function playing() {
     closeBuildMenu() {
       this.globalCard = -1;
     },
+    cue: vi.fn(),
   };
+  return app;
+}
+/** No tree Odin could give life stands near him, so a right click has nothing to give. */
+function bare(app: ReturnType<typeof playing>) {
+  const odin = odinOf(app.town)!,
+    world = app.town.world;
+  for (let y = Math.floor(odin.position.y) - 8; y <= odin.position.y + 8; ++y)
+    for (let x = Math.floor(odin.position.x) - 8; x <= odin.position.x + 8; ++x) world.tiles[y * world.width() + x].trees = 0;
   return app;
 }
 const rightClick = (app: object) =>
   odinEvent(app as unknown as GameCommandApp, { type: 'PointerDown', x: 400, y: 300, button: 3 } as AppEvent);
 
-it('a right click with nothing in hand shows and hides the arc as Q does', () => {
-  const app = playing();
+it('a right click with nothing in hand and no tree near shows and hides the arc as Q does', () => {
+  const app = bare(playing());
   rightClick(app);
   expect(app.arcOpen).toBe(true);
   rightClick(app);
   expect(app.arcOpen).toBe(false);
 });
 
+// The user, 2026-12-03: right click and Shift no longer go by the pointer; mashed, they give the nearest tree life.
+it('a right click with a tree near gives the nearest tree life wherever the pointer is, and keeps to it', () => {
+  const app = playing(),
+    tree = nearestLifeTree(app.town)!;
+  expect(tree).not.toBeNull();
+  rightClick(app);
+  expect([app.town.giving?.cell, app.arcOpen]).toEqual([tree.id, false]);
+  rightClick(app);
+  expect(app.town.giving?.cell).toBe(tree.id);
+});
+
 it('a right click puts down the tool in hand or closes a window before it touches the arc', () => {
-  const app = playing();
+  const app = bare(playing());
   app.tool = Tool.Road;
   rightClick(app);
   expect([app.tool, app.arcOpen]).toEqual([Tool.Select, false]);

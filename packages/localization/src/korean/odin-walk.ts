@@ -35,7 +35,7 @@ export const odinWalkPhrases: Phrases = {
   'Hold E or the right button on a tree to give it life': '나무에 E나 마우스 오른쪽 버튼을 길게 눌러 생명을 주세요',
   'Hold a finger on a tree to give it life': '나무를 손가락으로 길게 눌러 생명을 주세요',
   // Mashing is the way to give life (2026-12-02).
-  'Tap Shift on a tree again and again to give it life': '나무에 Shift를 연달아 눌러 생명을 주세요',
+  'Tap Shift again and again to give the nearest tree life': 'Shift를 연달아 눌러 가장 가까운 나무에 생명을 주세요',
   'Tap a tree again and again to give it life': '나무를 연달아 톡톡 눌러 생명을 주세요',
   'Tap a tree near Odin again and again. He gives it life.': '오딘 곁의 나무를 연달아 누르세요. 오딘이 생명을 줍니다.',
   'Tap Shift or click a tree again and again. Odin gives it life.': '나무에 Shift를 연달아 누르거나 나무를 연달아 클릭하세요. 오딘이 생명을 줍니다.',

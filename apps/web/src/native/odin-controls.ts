@@ -185,22 +185,18 @@ const actTargets: Partial<Record<WorldObjectRef['kind'], ActTarget>> = {
   dungeon: 'dungeon',
   road: 'road',
 };
-/** What Act would do to the thing under the mouse pointer. */
-function pointed(app: GameCommandApp): OdinAct | null {
-  if (app.touchMode || app.mouse.x < 0 || app.context.controlAt(app.mouse.x, app.mouse.y)) return null;
-  const hit = cachedWorldHit(app),
-    target = hit ? actTargets[hit.kind] : undefined;
-  return hit && target ? actOn(app.town, target, hit.id) : null;
-}
-const urgent = (act: OdinAct): boolean => act.kind === 'attack' || act.kind === 'siege';
 /**
- * What a press of Act would do now: the thing under the pointer, else the nearest in reach. A pointer that only
- * rests on a tree or a house never takes Act from something to strike.
+ * The tree Shift or a right press gives life, never by the pointer (the user, 2026-12-03: "just mashing should give
+ * life to the nearest tree around"): the tree being given life until its children come, else the nearest within
+ * `lifeChain`, which he walks to if it is out of reach.
  */
+function lifeChoice(town: Town): OdinAct | null {
+  const locked = town.giving ? actOn(town, 'tree', town.giving.cell) : null;
+  return locked?.kind === 'wake' ? locked : nearestLifeTree(town);
+}
+/** What a press of Act would do now: Give life to the nearest tree, else the nearest thing in reach by Act's order. */
 function choice(app: GameCommandApp): OdinAct | null {
-  const near = actInReach(app.town),
-    over = pointed(app);
-  return over && (over.kind === 'wake' || !(near && urgent(near) && !urgent(over))) ? over : near;
+  return (app.touchMode ? null : lifeChoice(app.town)) ?? actInReach(app.town);
 }
 /** The verb and its recipient the prompt shows now: the locked pair while Act is held, else what a press would do. */
 export function shownAct(app: GameCommandApp): OdinAct | null {
@@ -502,17 +498,6 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     // The right button gives no order and moves no camera: it puts down what is in hand and closes a window, and with
     // nothing to put down or close it shows or hides Odin's menu as Q does (the user, 2026-11-30).
     if (inHud) return true;
-    // A right press on a tree Odin can give life gives it, held as E is (the user, 2026-12-02: "let units be made with
-    // a right click too, not only E").
-    if (event.button === secondaryButton && app.tool === Tool.Select && !app.roadPress && !formationOpen(town)) {
-      app.pointerMove(screen.x, screen.y);
-      const tree = cachedWorldHit(app),
-        life = tree?.kind === 'tree' ? actOn(town, 'tree', tree.id) : null;
-      if (life?.kind === 'wake') {
-        holdLife(app, life, 'pointer');
-        return true;
-      }
-    }
     if (app.roadPress) app.cancelStroke();
     else if (app.tool !== Tool.Select) app.selectTool(Tool.Select);
     else if (closeInventory(app)) return true;
@@ -520,7 +505,13 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     else if (app.globalCard >= 0) closeBuildMenu(app);
     // A right click closes the formation tool first, and the view goes back to Odin.
     else if (event.button === secondaryButton && closeFormation(town)) return true;
-    else if (event.button === secondaryButton) toggleArc(app);
+    else if (event.button === secondaryButton) {
+      // With nothing to put down or close, a right press is one press of Give life on the tree Shift would give
+      // (`lifeChoice`, wherever the pointer is); with no such tree near it shows or hides the menu as before.
+      const life = lifeChoice(town);
+      if (life) holdLife(app, life, 'pointer');
+      else toggleArc(app);
+    }
     return true;
   }
   if (inHud || app.tool !== Tool.Select || event.control || event.meta || event.alt) return false;
@@ -589,10 +580,8 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     }
   }
   if (input.holding) {
-    // Held, Act may be turned on purpose to the thing under the pointer; a recipient that is gone cancels it.
-    const over = pointed(app),
-      still = input.held ? actStill(town, input.held) : null;
-    input.held = over && !(still && urgent(still) && !urgent(over)) ? over : still;
+    // Held, Act keeps its recipient; one that is gone cancels it.
+    input.held = input.held ? actStill(town, input.held) : null;
   }
   if (input.intent) {
     const act = actStill(town, input.intent);
