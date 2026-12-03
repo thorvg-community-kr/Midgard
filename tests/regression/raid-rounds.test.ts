@@ -194,12 +194,12 @@ describe('the day in rounds', () => {
     for (let i = 0; i < 2; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
     stepRounds(town, beyond);
     expect(mergeAll(town)).toBe(0);
-    // Born by turns woodcutters and miners, which merge each with their own: two threes of each.
+    // Born eight woodcutters to four miners, which merge each with their own: two threes and one.
     for (let i = 2; i < 12; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
-    expect(mergeAll(town)).toBe(4);
-    // The four threes are called together and fold into one each once they stand in their rings.
-    for (let i = 0; i < 300 && town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length > 4; ++i) town.advance(1 / 60);
-    expect(town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length).toBe(4);
+    expect(mergeAll(town)).toBe(3);
+    // The three threes are called together and fold into one each once they stand in their rings; three stay apart.
+    for (let i = 0; i < 300 && town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length > 6; ++i) town.advance(1 / 60);
+    expect(town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length).toBe(6);
   });
   it("sends the fifth day's boss in its second half; past dusk the flow goes on while it lives and stops at its fall", () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, bosses: true });

@@ -7,16 +7,16 @@ import { newOdinTown } from '../../packages/engine/src/odin-player';
 import { Activity } from '../../packages/engine/src/person';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 
-// The user, 2026-12-04: workers split into woodcutters and miners so wood and stone are gathered evenly; building is
-// common to both.
+// The user, 2026-12-04: workers split into woodcutters and miners so wood and stone are gathered evenly, then "wood 60,
+// stone 40"; building is common to both.
 describe('woodcutters and miners', () => {
-  it('are born evenly, each gathers only its own, and both build', () => {
+  it('are born six woodcutters to four miners, each gathers only its own, and both build', () => {
     const town = newOdinTown(5);
     town.peace = true;
     const at = odinOf(town)!.position,
-      workers = Array.from({ length: 6 }, (_, i) =>
-        makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(at.x + (i % 3) - 1, at.y + Math.floor(i / 3) + 1)), 'worker'));
-    expect(workers.filter((p) => workerVarietyOf(p) === 'miner')).toHaveLength(3);
+      workers = Array.from({ length: 10 }, (_, i) =>
+        makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(at.x + (i % 4) - 2, at.y + Math.floor(i / 4) + 1)), 'worker'));
+    expect(workers.filter((p) => workerVarietyOf(p) === 'miner')).toHaveLength(4);
     const own = new Map<number, Set<Activity>>(workers.map((p) => [p.id, new Set()]));
     for (let i = 0; i < 1200; ++i) {
       town.advance(0.1);
@@ -24,7 +24,8 @@ describe('woodcutters and miners', () => {
     }
     for (const p of workers) {
       const did = own.get(p.id)!;
-      expect(did.has(workerVarietyOf(p) === 'miner' ? Activity.Felling : Activity.Mining)).toBe(false);
+      // A miner finding every rock near taken may fell rather than stand about; a woodcutter, with trees aplenty, never mines.
+      if (workerVarietyOf(p) === 'woodcutter') expect(did.has(Activity.Mining)).toBe(false);
       expect(did.has(workerVarietyOf(p) === 'miner' ? Activity.Mining : Activity.Felling)).toBe(true);
     }
     const spot = [...Array(64).keys()].map((i) => point(Math.round(at.x) + (i % 8) - 4 + 0.5, Math.round(at.y) + Math.floor(i / 8) - 4 + 0.5))

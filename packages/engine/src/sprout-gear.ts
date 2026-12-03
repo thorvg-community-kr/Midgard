@@ -81,9 +81,11 @@ function holdTool(p: Person, index: number): void {
   p.equipment.tool1 = slot + 1;
   ++p.lookRevision;
 }
+/** The share of the workers born miners; the rest are woodcutters (the user, 2026-12-04: "wood 60, stone 40"). */
+export const minerShare = 0.4;
 /**
- * The variety a worker is born as: the fewer among the living workers, so wood and stone are gathered evenly however
- * few there are; on a tie a woodcutter, since the first tent wants wood.
+ * The variety a worker is born as: a miner while that keeps the miners within `minerShare` of the living workers, else a
+ * woodcutter, so the split holds however few there are and the first born are woodcutters, since the first tent wants wood.
  */
 export function workerVarietyAt(town: TownState, p: Person): WorkerVariety {
   let miners = 0,
@@ -92,7 +94,7 @@ export function workerVarietyAt(town: TownState, p: Person): WorkerVariety {
     if (q !== p && q.health > 0 && isTreeBorn(q))
       if (workerVarietyOf(q) === 'miner') ++miners;
       else if (workerVarietyOf(q) === 'woodcutter') ++woodcutters;
-  return miners < woodcutters ? 'miner' : 'woodcutter';
+  return miners + 1 <= minerShare * (miners + woodcutters + 1) + 1e-9 ? 'miner' : 'woodcutter';
 }
 /** The arms of its kind a tree child is born to by lot (its first make), null for a kind born with none. */
 export function armsLot(town: TownState, p: Person): string | null {
@@ -158,10 +160,10 @@ export function restoreBirthGear(town: TownState): void {
     }
     giveBirthGear(town, p);
   }
-  // An older save's workers all hold the axe: every second of them by id becomes a miner.
+  // An older save's workers all hold the axe: by id, the same split as births (`minerShare`).
   const workers = town.folk.filter((p) => p.health > 0 && workerVarietyOf(p) !== null).sort((a, b) => a.id - b.id);
   if (workers.length >= 2 && workers.every((p) => workerVarietyOf(p) === 'woodcutter'))
-    workers.forEach((p, i) => i % 2 && holdTool(p, 1));
+    workers.forEach((p, i) => Math.floor((i + 1) * minerShare + 1e-9) > Math.floor(i * minerShare + 1e-9) && holdTool(p, 1));
 }
 
 /** What a tree child holds and wears: one thing a slot, each in its own pack slot. */
