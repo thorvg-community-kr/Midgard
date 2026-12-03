@@ -48,8 +48,10 @@ export const firstLifeRules = {
   punchKick: 6,
   kickSeconds: 0.22,
   punchSeconds: 0.42,
-  /** The view leans this share of the way from Odin toward the tree, then the newborn. */
+  /** The view leans this share of the way from Odin toward the tree; the newborn it centres. */
   lean: 0.45,
+  /** The newborn's middle over its feet, in world pixels. */
+  childMiddle: 8,
   /** Seconds of the town's clock the newborn stands for its moment at most, should the card never close. */
   stand: 8,
   /** The ring at the tree's foot: its radii in world pixels and its breath. */
@@ -214,8 +216,12 @@ export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>): Point 
     to = child ? child.position : m.tree,
     k = m.away >= 0 ? 1 - ease((m.now - m.away) / r.back) : m.born || m.presses ? ease(m.now / 0.4) : 0,
     a = project(odin.position.x, odin.position.y),
-    b = project(to.x, to.y - 0.3);
-  return { x: (b.x - a.x) * r.lean * k, y: (b.y - a.y) * r.lean * k };
+    b = project(to.x, to.y - (child ? 0 : 0.3)),
+    // Once it stands the newborn is the middle of the view (the user, 2026-12-04): the follow aims at Odin's middle, 24
+    // px over his feet, and the child's middle stands `childMiddle` over its own.
+    share = child ? 1 : r.lean,
+    dy = child ? 24 - r.childMiddle : 0;
+  return { x: (b.x - a.x) * share * k, y: (b.y - a.y + dy) * share * k };
 }
 /** Whether the first child's card stands or the view is still on it: the hints wait meanwhile. */
 export const firstLifeShowing = (town: Town): boolean => {
@@ -258,10 +264,12 @@ export function firstLifeCard(app: GameCommandApp): void {
     at = app.camera.toScreen(project(shownPosition(town, child).x, shownPosition(town, child).y), app.viewWidth, app.viewHeight),
     top = topBand(app),
     floor = Math.min(app.viewHeight, drawerTop(app)) - 8,
-    // Beside the newborn at its right and over its head, kept on the screen.
-    x = clamp(at.x + 26, 8, Math.max(8, app.viewWidth - 8 - w)),
+    // Beside the newborn at its right and over its head, kept on the screen; where its right has no room (a phone), over
+    // its head in the middle, clear of the figure.
+    beside = at.x + 26 + w <= app.viewWidth - 8,
+    x = beside ? at.x + 26 : clamp(at.x - w / 2, 8, Math.max(8, app.viewWidth - 8 - w)),
     rise = (1 - shown) * 10,
-    y = clamp(at.y - 40 - h, top + 4, Math.max(top + 4, floor - h)) + rise,
+    y = clamp(at.y - (beside ? 40 : 22 * app.camera.zoom + 14) - h, top + 4, Math.max(top + 4, floor - h)) + rise,
     card = new Rect(Math.round(x), Math.round(y), w, h);
   c.layer(card, () => {
     c.control('first-life-card', card, (event) => {
