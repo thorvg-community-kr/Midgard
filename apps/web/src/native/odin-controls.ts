@@ -52,6 +52,7 @@ import { shownPosition } from './presented-motion';
 import { setBuildPage } from './game-hud';
 import { viewLean } from './view-lean';
 import { bossFallLean } from './boss-fall-moment';
+import { mergeLean } from './merge-lean';
 import { bounded, playArea } from '../../../../packages/engine/src/play-area';
 
 export const odinRules = {
@@ -624,8 +625,10 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     // no lean toward the land beyond and no lift over the menu; the middle of his figure is the middle of the screen.
     centred = true,
     shift = centred ? point(0, 0) : viewShift(app, lean.y),
-    // A boss's fall draws the view toward it for a moment (`boss-fall-moment.ts`).
-    fallLean = bossFallLean(app),
+    // A boss's fall draws the view toward it for a moment (`boss-fall-moment.ts`), and so does a merge (`merge-lean.ts`).
+    bossLean = bossFallLean(app),
+    merged = bossLean.x || bossLean.y ? { x: 0, y: 0 } : mergeLean(app),
+    fallLean = { x: bossLean.x + merged.x, y: bossLean.y + merged.y },
     tx = p.x + fallLean.x + (centred ? 0 : shift.x / app.camera.zoom + lean.x),
     ty = p.y - 24 + fallLean.y + (centred ? 0 : shift.y / app.camera.zoom + lean.y);
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,

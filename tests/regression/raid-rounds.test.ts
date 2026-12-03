@@ -152,16 +152,16 @@ describe('the day in rounds', () => {
     expect(roundOutlook(town)?.phase).toBe('round');
     expect(canGiveLife(town, cell)).toBe(true);
   });
-  it("merges every four of a kind and tier by the formation tool's Merge, in the player's time", () => {
+  it("merges every three of a kind and tier by the formation tool's Merge, in the player's time", () => {
     setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), rounds: true, merge: true });
     const town = newOdinTown(5), odin = odinOf(town)!;
     const at = (i: number) => town.grid.nearestWalkable(point(odin.position.x + 2 + i * 0.4, odin.position.y));
-    for (let i = 0; i < 3; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
+    for (let i = 0; i < 2; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
     stepRounds(town, beyond);
     expect(mergeAll(town)).toBe(0);
-    for (let i = 3; i < 9; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
-    expect(mergeAll(town)).toBe(2);
-    // The two fours are called together and fold into one each once they stand in their rings.
+    for (let i = 2; i < 9; ++i) makeSprout(town, TreeSpecies.GreenFir, at(i), 'worker');
+    expect(mergeAll(town)).toBe(3);
+    // The three threes are called together and fold into one each once they stand in their rings.
     for (let i = 0; i < 300 && town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length > 3; ++i) town.advance(1 / 60);
     expect(town.folk.filter((p) => p.health > 0 && p.id !== odin.id).length).toBe(3);
   });

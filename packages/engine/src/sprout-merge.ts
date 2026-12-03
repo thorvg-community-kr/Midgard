@@ -27,6 +27,9 @@ import { unitType, unitTypeOf, type UnitType } from './unit-types';
 import { activeWorkStroke } from './work-stroke';
 
 export const mergeRules = {
+  /** How many of one kind and tier merge into one of the next: three (the user, 2026-12-03: "make merging 3: 3 → 1,
+   * 3 → 1, 3 → 1, so nine in all for a third-tier merge"; it was four). */
+  size: 3,
   /** The highest tier. */
   most: tierRules.most,
   /** Tiles every one of the four may stand from their middle. */
@@ -34,12 +37,13 @@ export const mergeRules = {
   /** Seconds between looks for four to merge. */
   every: 1,
   /** A tier's factors on its unit's own health and blow, work and the units it carries, by tier. A merged fighter is
-   * worth a little more than the four (or sixteen) it was made from, never free power: one body stands fewer bites at
-   * once than four, so its health and blow are under four times (`studies/merge/fight.ts`). */
-  health: [1, 1, 3.5, 10],
-  blow: [1, 1, 3.5, 10],
-  work: [1, 1, 4, 16],
-  carries: [1, 1, 4, 16],
+   * worth a little more than the three (or nine) it was made from, never free power: one body stands fewer bites at
+   * once than three, so its health and blow are under three times (`studies/merge/fight.ts`; with fours they were 3.5
+   * and 10). */
+  health: [1, 1, 2.7, 7.5],
+  blow: [1, 1, 2.7, 7.5],
+  work: [1, 1, 3, 9],
+  carries: [1, 1, 3, 9],
   /** Only a unit at least this whole merges. */
   whole: 0.5,
   /** Seconds a merge is kept for the picture (`recentMerges`): the fold, the rise and the title over it. */
@@ -148,7 +152,7 @@ function call(town: Town, four: Person[], byHand: boolean): MergeCall | null {
   three.sort((a, b) => angle(a) - angle(b) || a.id - b.id);
   const base = angle(three[0]),
     ring = three.map((_, i) => {
-      const a = base + (i * 2 * Math.PI) / 3;
+      const a = base + (i * 2 * Math.PI) / three.length;
       return town.grid.nearestWalkable({ x: spot.x + Math.cos(a) * callRules.ring, y: spot.y + Math.sin(a) * callRules.ring });
     });
   const made: MergeCall = {
@@ -160,16 +164,17 @@ function call(town: Town, four: Person[], byHand: boolean): MergeCall | null {
 }
 /** The four of one list standing tightest together within `callRules.reach` of their middle, the most central first. */
 function tightest(list: Person[]): Person[] | null {
-  if (list.length < 4) return null;
+  const n = mergeRules.size;
+  if (list.length < n) return null;
   let best: Person[] | null = null,
     spread = Infinity;
   for (const p of list) {
     const four = list
       .map((q) => ({ q, d: distance(p.position, q.position) }))
       .sort((a, b) => a.d - b.d || a.q.id - b.q.id)
-      .slice(0, 4)
+      .slice(0, n)
       .map(({ q }) => q);
-    const middle = { x: four.reduce((s, q) => s + q.position.x, 0) / 4, y: four.reduce((s, q) => s + q.position.y, 0) / 4 },
+    const middle = { x: four.reduce((s, q) => s + q.position.x, 0) / n, y: four.reduce((s, q) => s + q.position.y, 0) / n },
       far = Math.max(...four.map((q) => distance(q.position, middle)));
     if (far > callRules.reach || far >= spread) continue;
     spread = far;
@@ -281,8 +286,8 @@ export function mergeByHand(town: Town, dragged: number, onto: number): HandMerg
   if (!preparing(town)) return 'not now';
   const key = (p: Person) => `${unitTypeOf(p)}:${sproutTier(p)}`;
   if (key(a) !== key(b)) return 'not alike';
-  const others = mergePartners(town, b).filter((p) => p !== a).slice(0, 2);
-  if (others.length < 2) return 'needs four';
+  const others = mergePartners(town, b).filter((p) => p !== a).slice(0, mergeRules.size - 2);
+  if (others.length < mergeRules.size - 2) return 'needs four';
   keepMerge(town, mergeFour(town, [b, a, ...others], unitTypeOf(b)));
   return 'merged';
 }
@@ -301,12 +306,13 @@ export function mergeAll(town: Town): number {
   let made = 0;
   for (const k of [...groups.keys()].sort()) {
     const left = [...groups.get(k)!].sort((a, b) => a.id - b.id);
-    while (left.length >= 4) {
+    const n = mergeRules.size;
+    while (left.length >= n) {
       const first = left.shift()!;
       left.sort((a, b) => distance(a.position, first.position) - distance(b.position, first.position) || a.id - b.id);
-      const three = left.splice(0, 3),
+      const three = left.splice(0, n - 1),
         four = [first, ...three],
-        middle = { x: four.reduce((s, q) => s + q.position.x, 0) / 4, y: four.reduce((s, q) => s + q.position.y, 0) / 4 };
+        middle = { x: four.reduce((s, q) => s + q.position.x, 0) / n, y: four.reduce((s, q) => s + q.position.y, 0) / n };
       four.sort((a, b) => distance(a.position, middle) - distance(b.position, middle) || a.id - b.id);
       if (call(town, four, true)) ++made;
     }
