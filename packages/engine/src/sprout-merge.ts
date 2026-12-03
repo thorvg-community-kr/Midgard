@@ -24,6 +24,7 @@ import { swinging } from './swing';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { unitType, unitTypeOf, type UnitType } from './unit-types';
+import { varietyOf, warriorVarietyOf } from './kind-varieties';
 import { activeWorkStroke } from './work-stroke';
 
 export const mergeRules = {
@@ -135,7 +136,10 @@ function calmAt(town: Town, at: Point, reach = callRules.calm): boolean {
   }
   return true;
 }
-const key = (p: Person): string => `${unitTypeOf(p)}:${sproutTier(p)}`;
+/** What merges with what: the same kind, tier and weapon variety (the user, 2026-12-03: fighters merge only when their
+ * weapon is the same: sword with sword, a skald with a skald, a fire mage with a fire mage); workers with workers. */
+export const mergeKey = (town: TownState, p: Person): string =>
+  `${unitTypeOf(p)}:${warriorVarietyOf(p) ?? varietyOf(town, p) ?? ''}:${sproutTier(p)}`;
 /** Whether `p` may be called now: ready, calm, answering no call, not resting from one, and in the day's battle
  * not holding a place in the formation (a call never pulls a unit out of a held line). */
 function callable(town: Town, p: Person, byHand: boolean): boolean {
@@ -236,7 +240,7 @@ export function stepMerges(town: Town): void {
   const groups = new Map<string, Person[]>();
   for (const p of town.folk) {
     if (!isTreeBorn(p) || p.faction !== town.controlFaction || !callable(town, p, false)) continue;
-    const k = key(p);
+    const k = mergeKey(town, p);
     const g = groups.get(k);
     if (g) g.push(p);
     else groups.set(k, [p]);
@@ -284,8 +288,7 @@ export function mergeByHand(town: Town, dragged: number, onto: number): HandMerg
   const a = town.person(dragged), b = town.person(onto);
   if (!a || !b || a === b || !experiment('merge') || !ready(town, a) || !ready(town, b)) return 'not alike';
   if (!preparing(town)) return 'not now';
-  const key = (p: Person) => `${unitTypeOf(p)}:${sproutTier(p)}`;
-  if (key(a) !== key(b)) return 'not alike';
+  if (mergeKey(town, a) !== mergeKey(town, b)) return 'not alike';
   const others = mergePartners(town, b).filter((p) => p !== a).slice(0, mergeRules.size - 2);
   if (others.length < mergeRules.size - 2) return 'needs four';
   keepMerge(town, mergeFour(town, [b, a, ...others], unitTypeOf(b)));
@@ -301,7 +304,7 @@ export function mergeAll(town: Town): number {
   const groups = new Map<string, Person[]>();
   for (const p of town.folk) {
     if (!isTreeBorn(p) || p.faction !== town.controlFaction || !callable(town, p, true)) continue;
-    groups.set(key(p), [...(groups.get(key(p)) ?? []), p]);
+    groups.set(mergeKey(town, p), [...(groups.get(mergeKey(town, p)) ?? []), p]);
   }
   let made = 0;
   for (const k of [...groups.keys()].sort()) {
@@ -321,9 +324,9 @@ export function mergeAll(town: Town): number {
 }
 /** Who could merge with `p` by hand: its kind and tier, ready, the unplaced first, then the nearest. */
 export function mergePartners(town: Town, p: Person): Person[] {
-  const key = `${unitTypeOf(p)}:${sproutTier(p)}`;
+  const key = mergeKey(town, p);
   return town.folk
-    .filter((q) => q !== p && ready(town, q) && `${unitTypeOf(q)}:${sproutTier(q)}` === key)
+    .filter((q) => q !== p && ready(town, q) && mergeKey(town, q) === key)
     .sort((x, y) => Number(!!slotOf(town, x.id)) - Number(!!slotOf(town, y.id)) || distance(x.position, p.position) - distance(y.position, p.position) || x.id - y.id);
 }
 /**

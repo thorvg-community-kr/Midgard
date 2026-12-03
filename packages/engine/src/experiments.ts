@@ -5,9 +5,6 @@ const defaults: Experiments = {
   // Merging is on again, called and played as a moment (the user, 2026-12-03: "change it back so that when enough
   // troops have gathered, they merge -- but it needs a presentation"; `sprout-merge.ts`).
   merge: true,
-  // Random births are gone (the user, 2026-12-02: "don't limit it to 2 at random a round; let the user make
-  // every kind, strategically"): every kind Odin has opened can be chosen.
-  randomBirth: false,
   mashing: true,
   walls: false,
   bosses: true,
@@ -27,7 +24,7 @@ export const currentExperiments = (): Experiments => ({ ...current });
 export const experimentDefaults = (): Experiments => ({ ...defaults });
 export function setExperiments(next: Experiments): void {
   // A stored switch of the rounds, which are the game now (`battle-state.ts`), is ignored.
-  // A stored switch of random births is ignored too: every opened kind can be chosen.
+  // A stored switch of random births is ignored too: births are workers or fighters (`fighter-births.ts`).
   const { rounds: _rounds, randomBirth: _random, ...kept } = next;
   current = { ...defaults, ...kept };
   // The campaign in steps (`campaign-steps.ts`) is made of the days and their bosses.

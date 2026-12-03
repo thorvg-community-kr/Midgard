@@ -25,8 +25,8 @@ import { beginDay, roundOutlook, roundRules } from '../../packages/engine/src/ra
 import { isSprout, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { clearPaint, paintCells } from '../../packages/engine/src/formation-paint';
 import { mergeByHand, sproutTier } from '../../packages/engine/src/sprout-merge';
-import { birthPair, canGiveLife, sproutRoom, sproutRoomLeft } from '../../packages/engine/src/sprouts';
-import { toggleType } from '../../packages/engine/src/unit-types';
+import { canGiveLife, sproutRoom, sproutRoomLeft } from '../../packages/engine/src/sprouts';
+import { chooseBirth } from '../../packages/engine/src/unit-types';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { inPlay } from '../../packages/engine/src/play-area';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -246,12 +246,11 @@ function playSeed(seed: number) {
       oneDay = `day ${from}: L${level0} -> L${odin.level} (+${odin.level - level0}, ${bossLevels} from bosses), ${Math.round(odin.experienceForLevels(level0, odin.level - level0) + odin.experience - xp0)} points`;
       break;
     }
-    // Of the day's two kinds a worker while workers are fewer than a third, else the fighting one (what the player's
-    // kind toggle does).
+    // A worker while workers are fewer than their share, else a fighter (what the player's toggle does).
     if (t % 10 === 0) {
-      const pair = birthPair(town), kids = town.folk.filter((p) => isSprout(p) && p.health > 0),
+      const kids = town.folk.filter((p) => isSprout(p) && p.health > 0),
         workers = kids.filter((p) => unitTypeOf(p) === 'worker').length;
-      toggleType(town, workers < kids.length * workerShare && pair.includes('worker') ? 'worker' : (pair.find((k) => k !== 'worker') ?? pair[0]));
+      chooseBirth(town, workers < kids.length * workerShare ? 'worker' : 'fighter');
     }
     // Honest runs: `--strip=` takes back every choice of those rows as it is made (the level is spent on nothing), and
     // `--add=` gives some at the start (below).

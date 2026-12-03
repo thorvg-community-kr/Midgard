@@ -10,10 +10,9 @@ import { bandAttack } from './odin-band';
 import { odinOf } from './odin-identity';
 import { noteOdinInput } from './odin-on-his-own';
 import { type Person } from './person';
-import { birthPair, bornType, beginGiveLife, canGiveLife } from './sprouts';
-import { openTypes, unitTypeName } from './odin-perks';
-import { toggledType } from './unit-types';
-import { experiment } from './experiments';
+import { beginGiveLife, canGiveLife, nextBirths } from './sprouts';
+import { birthShort, shortNote } from './fighter-births';
+import { birthChoice } from './unit-types';
 import { mashAct, mashes } from './odin-mash';
 import type { Town } from './town';
 import type { TownState } from './town-state';
@@ -75,18 +74,20 @@ function treeAct(town: Town, odin: Person, x: number, y: number): OdinAct | null
   // A tree in the land beyond is not Odin's to work.
   if (!map.revealed(at) || !inBounds(town, at)) return null;
   // While there is room a tree is given life; with none it is felled for wood, and the prompt says why.
-  if (canGiveLife(town, cell)) return { kind: 'wake', id: cell, at, word: giveLifeWord(town) };
+  if (canGiveLife(town, cell)) {
+    // A fighter the stores cannot pay for: nothing is given, and the line beside Odin says what they lack.
+    const short = birthShort(town, nextBirths(town));
+    return { kind: 'wake', id: cell, at, word: giveLifeWord(town), ...(short ? { note: shortNote(short) } : {}) };
+  }
   // Odin fells nothing: a tree he cannot give life is left to the workers.
   return null;
 }
 /** Under "Fell" when a tree would be given life if there were room, or mana. */
 export const noRoomNote = 'No room: build homes',
   noManaNote = 'Not enough mana';
-/** "Give life", and with more than workers open, what the tree's children will be: "Give life: warrior". */
+/** What the tree's children will be: "Give life: worker" or "Give life: fighter". */
 export function giveLifeWord(town: TownState): string {
-  // With random births the kind is the chosen of today's two (`birthPair`).
-  if (experiment('randomBirth')) return birthPair(town).length > 1 ? `Give life: ${unitTypeName(bornType(town)).toLowerCase()}` : 'Give life';
-  return openTypes(town).length > 1 ? `Give life: ${unitTypeName(toggledType(town)).toLowerCase()}` : 'Give life';
+  return birthChoice(town) === 'fighter' ? 'Give life: fighter' : 'Give life: worker';
 }
 function rockAct(town: Town, odin: Person, x: number, y: number): OdinAct | null {
   const map = town.world;

@@ -232,21 +232,11 @@ export function perksOf(town: TownState): string[] {
   for (const entry of town.told) if (entry.startsWith(mark)) out.push(entry.slice(mark.length));
   return out;
 }
-/** Rows every game holds from the start. Never offered: they are taken as often as they can be. Warriors were given from
- * 2026-12-01 ("make the warrior unlocked by default") until the user wrote on 2026-12-03, "let the warrior too not be
- * chosen by default, like archers and mages": now only workers are open at the start. */
-export const givenPerks: readonly string[] = [];
-/** Games begun while warriors were given: warriors stay open (`keepOldWarriors`). Derived on load, never saved. */
-const oldWarriors = new WeakSet<TownState>();
-/** After a load: a game that has a warrior (a breaker's too) or a choice that only warriors could use, and no choice of
- * warriors, began while they were given, and keeps them open. */
-export function keepOldWarriors(town: TownState): void {
-  if (town.told.includes(mark + 'type:warrior')) return;
-  if (town.folk.some((p) => isTreeBorn(p) && unitTypeOf(p) === 'warrior') ||
-    town.told.some((e) => /^(perk|perk-twice|train):(type:breaker|units:(\w+-)?(warrior|breaker)|units:(shields|sweeps|thrust))$/.test(e)))
-    oldWarriors.add(town);
-}
-const given = (town: TownState, id: string): boolean => givenPerks.includes(id) || (id === 'type:warrior' && oldWarriors.has(town));
+/** Rows every game holds from the start. Never offered: they are taken as often as they can be. Since 2026-12-03 every
+ * fighting kind is open from the start (the user: remove the cards that open kinds; a fighter is drawn among all
+ * three, `fighter-births.ts`). An older save's `perk:type:*` entries count as choices made and do nothing more. */
+export const givenPerks: readonly string[] = ['type:warrior', 'type:archer', 'type:mage'];
+const given = (town: TownState, id: string): boolean => givenPerks.includes(id);
 export function perkCount(town: TownState, id: string): number {
   let count = given(town, id) ? 1 : 0;
   const entry = mark + id,
@@ -323,15 +313,16 @@ export function pendingPerks(town: TownState): number {
 /**
  * The opening choice (the user, 2026-12-03: "Right at the very start of the game, after the opening presentation → a
  * choice of cards (tutorial-like: Roads | a random unit kind | worker stats boost)."): a new game (Odin's fire given)
- * with nothing chosen yet offers Roads, one fighting kind drawn from the world's seed and Busy workers. Taken, it is one
+ * with nothing chosen yet offers Roads, one fighting kind's strength drawn from the world's seed (every kind is open since 2026-12-03) and Busy workers. Taken, it is one
  * `perk:<id>` beside `perk-opening`, and no level's choice is spent on it.
  */
 const openingMark = 'perk-opening';
 const openingDue = (town: TownState): boolean =>
   town.told.includes(fireGiven) && !town.told.includes(openingMark) && perksOf(town).length === 0;
 function openingCards(town: TownState): PerkSpec[] {
+  // Every kind is open, so the unit's card is one kind's strength, which also tilts the fighters' births toward it.
   const kinds = ['warrior', 'archer', 'mage'], kind = kinds[Math.floor(hash01(town.world.seed(), 0, 0, 0x0be1) * kinds.length)];
-  return ['set:roads', 'type:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
+  return ['set:roads', 'units:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
 }
 const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
 /** The kinds with a living tree child: their rows are drawn more often. */

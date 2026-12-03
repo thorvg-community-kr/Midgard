@@ -74,7 +74,6 @@ describe('the modular tree child', () => {
     state.view.zoom = zoom;
     state.rows = Array.from({ length: 256 }, () => new SceneNode());
     const view = { x: -100, y: -100, w: 200, h: 200 };
-    expect(choosePerk(town, 'type:archer')).toBe(true);
     const archer = makeSprout(town, TreeSpecies.GreenFir, at, 'archer');
     const draw = () => moveSprout(state, town, archer, 0, view, state.rows.length, undefined);
     const outlineCount = (scene: SceneNode): number => scene.children.reduce((sum, node) => {

@@ -12,9 +12,9 @@ import { choosePerk, openTypes, pendingPerks, perkCount, perkOffer, swapPerk, ta
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Calling } from '../../packages/engine/src/person';
 import { encodeTown } from '../../packages/engine/src/save-game';
-import { isSprout, sproutsPerTree } from '../../packages/engine/src/sprouts';
+import { isSprout, makeSprout, sproutsPerTree, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
-import { toggleType, unitTypeOf, unitTypes } from '../../packages/engine/src/unit-types';
+import { unitTypeOf, unitTypes } from '../../packages/engine/src/unit-types';
 import { isMaulWarrior } from '../../packages/engine/src/kind-varieties';
 import { bear } from '../../packages/engine/src/sprout-gear';
 import { treePosition } from '../../packages/engine/src/world-map';
@@ -52,14 +52,10 @@ describe('the kinds of tree child', () => {
     const town = newOdinTown(5);
     giveLife(town);
     expect(children(town).map((p) => p.calling)).toEqual([Calling.Settler]);
-    // Warriors are opened by a choice, like archers and mages (the user, 2026-12-03), and only once.
-    expect(openTypes(town)).toEqual(['worker']);
-    expect(choosePerk(town, 'type:warrior')).toBe(true);
+    // Every kind is open from the start and no card opens one (2026-12-03); the toggle is worker or fighter.
+    expect(openTypes(town)).toEqual(['worker', 'warrior', 'archer', 'mage']);
     expect(choosePerk(town, 'type:warrior')).toBe(false);
-    toggleType(town, 'warrior');
-    expect(actOnTree(town).word).toBe('Give life: warrior');
-    giveLife(town);
-    const warrior = children(town).at(-1)!;
+    const warrior = makeSprout(town, TreeSpecies.GreenFir, odinOf(town)!.position, 'warrior');
     expect(warrior.calling).toBe(Calling.Warrior);
     expect(raisedShield(warrior)).toBeNull();
     expect(warrior.unitStats?.trained).toBe(false);
@@ -88,12 +84,11 @@ describe('the kinds of tree child', () => {
     const loaded = loadSavedTown(encodeTown(town)), p = loaded.person(old.id)!;
     expect([unitTypeOf(p), isMaulWarrior(p), equippedItem(p, 'weapon')?.id]).toEqual(['warrior', true, 'wooden-club']);
     expect([perkCount(loaded, 'units:warrior'), perkCount(loaded, 'units:tough-warrior')]).toEqual([1, 1]);
-    expect(openTypes(loaded)).toEqual(['worker', 'warrior']);
+    expect(openTypes(loaded)).toEqual(['worker', 'warrior', 'archer', 'mage']);
   });
   it('marks only the kinds affected by each role upgrade as trained', () => {
     const town = newOdinTown(5);
     const trained = () => unitTypes.filter(({ id }) => unitStatsFor(town, id).trained).map(({ id }) => id);
-    for (const { id } of unitTypes) if (id !== 'worker') expect(choosePerk(town, 'type:' + id)).toBe(true);
     expect(choosePerk(town, 'units:health')).toBe(true);
     expect(choosePerk(town, 'units:stone')).toBe(true);
     expect(trained()).toEqual([]);
@@ -160,7 +155,7 @@ describe('a level gained', () => {
     expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:warrior', 'set:training', 'units:born-3']]);
+    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['life:more', 'set:training', 'rune:swift']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);

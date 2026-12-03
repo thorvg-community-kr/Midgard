@@ -41,6 +41,8 @@ export const odinWalkPhrases: Phrases = {
   'Tap Shift or click a tree again and again. Odin gives it life.': '나무에 Shift를 연달아 누르거나 나무를 연달아 클릭하세요. 오딘이 생명을 줍니다.',
   'Choose another kind: 1–{0}': '다른 종류 고르기: 1–{0}',
   'Tap another kind': '다른 종류를 누르세요',
+  'Choose Fighter: 2': '전투병 고르기: 2',
+  'Tap Fighter': '전투병을 누르세요',
   'Press F and draw a line for your fighters': 'F를 누르고 전사들이 설 선을 그리세요',
   'Tap Formation and draw a line for your fighters': '진형을 누르고 전사들이 설 선을 그리세요',
   'Drag on the ground to draw where they stand': '땅 위를 끌어 그들이 설 자리를 그리세요',

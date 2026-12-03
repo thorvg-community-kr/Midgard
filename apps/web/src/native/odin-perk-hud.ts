@@ -1,7 +1,9 @@
 // Odin's choices on screen: the row of unit types to give life as, the three cards of a level gained, and the bar of
 // his mana beside him. The engine's rules are `odin-perks.ts`, `unit-types.ts` and `odin-mana.ts`.
-import { birthPair, bornType, isSprout } from '../../../../packages/engine/src/sprouts';
-import { experiment } from '../../../../packages/engine/src/experiments';
+import { isSprout, nextBirths } from '../../../../packages/engine/src/sprouts';
+import { birthShort, fighterRules, fighterWeights } from '../../../../packages/engine/src/fighter-births';
+import { Product } from '../../../../packages/engine/src/building-catalog';
+import { drawResourceIcon } from './resource-icon-hud';
 import type { Shape } from '@thorvg/webcanvas';
 import { Align, ButtonStyle, EventType, Rect, board, button, tag, well } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
@@ -19,7 +21,7 @@ import {
 } from '../../../../packages/engine/src/odin-perks';
 import { project } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
-import { toggledType, toggleType, unitType, unitTypeOf, type UnitType } from '../../../../packages/engine/src/unit-types';
+import { birthChoice, chooseBirth, fighterTypes, unitType, unitTypeOf, type BirthChoice, type UnitType } from '../../../../packages/engine/src/unit-types';
 import { drawerRules } from './odin-drawer';
 import { kindSwitched } from './first-hints';
 import type { GameAppState } from './game-app-state';
@@ -40,62 +42,71 @@ import { bossFallHolds, takeFallLevel } from './boss-fall-moment';
 import { aesirLacks, deferAesir } from '../../../../packages/engine/src/aesir';
 import type { Town } from '../../../../packages/engine/src/town';
 
-const typeLines: Record<UnitType, string> = {
-  worker: 'Works faster than the others and uses tools well.',
-  warrior: 'Born with a sword, an axe, a spear or a maul.',
-  archer: 'Born with a bow.',
-  mage: 'Born with a staff.',
-};
-// ------------------------------------------------------------------ the unit types
+// ------------------------------------------------------------------ worker or fighter
 
-/** Keys 1 to 4: what the next tree is given life as. False when that type is not open. */
-/** The kinds the player chooses among for the next tree: with random births today's two (`birthPair`), else every kind
- * opened. */
-export const choosableTypes = (town: GameCommandApp['town']): UnitType[] => (experiment('randomBirth') ? birthPair(town) : openTypes(town));
-/** The kind the next tree gives. */
-const chosenType = (town: GameCommandApp['town']): UnitType => (experiment('randomBirth') ? bornType(town) : toggledType(town));
+/** Keys 1 and 2: whether the next tree gives workers or fighters. The user, 2026-12-03: "Fighter → costs resources /
+ * worker → no resource cost."; a fighter's kind is drawn at its birth (`fighter-births.ts`). */
+const choiceLines: Record<BirthChoice, string> = {
+  worker: 'Works faster than the others and uses tools well. Costs nothing.',
+  fighter: 'Born a warrior, an archer or a mage by lot. Your cards of a kind make it come more often.',
+};
+/** The choices for the next tree: the worker, and the fighter while any fighting kind is open. */
+export const choosableTypes = (town: GameCommandApp['town']): BirthChoice[] =>
+  fighterWeights(town).length ? ['worker', 'fighter'] : ['worker'];
 export function pickTypeByKey(app: GameCommandApp, slot: number): boolean {
-  const town = app.town;
-  const id = choosableTypes(town)[slot];
-  if (!id) return true;
-  chooseType(app, id);
+  const id = choosableTypes(app.town)[slot];
+  if (id) chooseType(app, id);
   return true;
 }
-function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: UnitType): void {
-  if (chosenType(app.town) === id) return;
-  toggleType(app.town, id);
+function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: BirthChoice): void {
+  if (birthChoice(app.town) === id) return;
+  chooseBirth(app.town, id);
   kindSwitched(app.town);
   app.cues.push(new Sound(Cue.Click, 0.7));
 }
-/** The open kinds as white buttons with their names in a column beside the arc (`odin-arc.ts`), the chosen one trimmed
- * in gilt. Nothing while only workers can be made. */
-export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1): void {
+/** The fighter tile's cost a child, on a small recess straddling the tile's top edge; in the danger ink while the
+ * stores lack it for the next tree. */
+function fighterCost(app: GameCommandApp, r: Rect, short: boolean): void {
+  const c = app.context,
+    cost = fighterRules.cost,
+    px = 10,
+    words = [String(cost.wood), String(cost.stone)],
+    w = Math.ceil(c.textWidth(words[0], 9, true) + c.textWidth(words[1], 9, true)) + 2 * px + 12,
+    badge = new Rect(Math.round(r.x + (r.w - w) / 2), r.y - 7, w, 13),
+    ink = short ? app.theme.danger : app.theme.text;
+  well(c, badge);
+  let x = badge.x + 3;
+  ([[Product.Wood, words[0]], [Product.Stone, words[1]]] as const).forEach(([product, word]) => {
+    drawResourceIcon(c, product, x + px / 2, badge.y + badge.h / 2, px);
+    x += px + 1;
+    const tw = Math.ceil(c.textWidth(word, 9, true));
+    c.text(new Rect(x, badge.y, tw + 2, badge.h), word, ink, 9, true, Align.Start);
+    x += tw + 3;
+  });
+}
+/** The two tiles, Worker and Fighter, with a picture and no word, the chosen one trimmed in gilt: under each how many
+ * live now (the fighters' tooltip tells them by kind), and on the fighter's what one costs. Nothing while only workers
+ * can be made. */
+export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], _side: 1 | -1): void {
   const town = app.town;
   const types = choosableTypes(town);
   if (types.length < 2) return;
   const c = app.context,
-    chosen = chosenType(town),
-    // With random births the two are today's: said in plain words on the tile's hint.
-    today = experiment('randomBirth') ? ["Today's two: every tree gives the one chosen."] : [];
+    chosen = birthChoice(town);
   const counts = new Map<UnitType, number>();
   for (const p of town.folk) if (isSprout(p) && p.health > 0) counts.set(unitTypeOf(p), (counts.get(unitTypeOf(p)) ?? 0) + 1);
+  const short = birthShort(town, Math.max(1, nextBirths(town)), 'fighter') !== null;
   types.forEach((id, i) => {
     const r = kinds[i];
     if (!r) return;
     const marked = id === chosen,
       key = 'odin/type-' + id,
       p = pillTile(c, key, r, () => chooseType(app, id), { marked, blue: true }),
-      name = unitType(id).name,
       lip = 3;
-    // A picture of the kind holding its weapon, centred on the tile's face inside its trim, no word: its name shows on
-    // hover and in Act's verb ("Give life: warrior").
-    kindPicture(c, id, new Rect(r.x + 4, r.y + 3 + p.lift + lip / 2, r.w - 8, r.h - lip - 6));
-    // With a mouse its key on a small chip in the tile's upper left corner, as the buttons beside it have theirs.
+    // A worker, or a warrior standing for the fighters, centred on the tile's face inside its trim.
+    kindPicture(c, id === 'fighter' ? 'warrior' : 'worker', new Rect(r.x + 4, r.y + 3 + p.lift + lip / 2, r.w - 8, r.h - lip - 6));
     if (keysShown(app)) cornerKey(c, r, String(i + 1), p.lift, -1);
-    // How many living tree children of the kind there are now (the user, 2026-12-02: "How about putting the count of
-    // each kind under the tree child icons?"), muted at none: with a mouse plain under the tile, on the thin touch bar
-    // on a small recess in its lower right corner.
-    const count = counts.get(id) ?? 0,
+    const count = id === 'worker' ? counts.get('worker') ?? 0 : fighterTypes.reduce((sum, kind) => sum + (counts.get(kind) ?? 0), 0),
       ink = count ? app.theme.text : app.theme.muted;
     if (app.touchMode) {
       const w = Math.max(13, Math.ceil(c.textWidth(String(count), 9, true)) + 5),
@@ -103,11 +114,14 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], side: 1 | -1):
       well(c, badge);
       c.text(badge, String(count), ink, 9, true, Align.Center);
     } else c.text(new Rect(r.x - 4, r.y + r.h + 1, r.w + 8, 13), String(count), ink, 11, true, Align.Center);
-    tooltip(c, key, p.hovered, [withKey(app, `Give life: ${name.toLowerCase()}`, String(i + 1)), typeLines[id], ...today]);
+    if (id === 'fighter') fighterCost(app, r, short);
+    const byKind = id === 'fighter'
+      ? [fighterTypes.map((kind) => `${unitType(kind).name}s ${counts.get(kind) ?? 0}`).join(' · ')]
+      : [];
+    tooltip(c, key, p.hovered, [withKey(app, id === 'fighter' ? 'Give life: fighter' : 'Give life: worker', String(i + 1)), choiceLines[id], ...byKind]);
     litTileRing(app, id, r);
   });
 }
-
 // ------------------------------------------------------------------ the choice of a level gained
 
 // The user, 2026-11-29: "when Odin levels up, don't let the choice be put off: make the window come up together with
@@ -661,7 +675,7 @@ function openingHeld(app: GameHudApp): boolean {
   return true;
 }
 /** The chosen kind's tile is ringed in gilt for a moment after the choice. */
-function litTileRing(app: GameHudApp | GameCommandApp, id: UnitType, r: Rect): void {
+function litTileRing(app: GameHudApp | GameCommandApp, id: string, r: Rect): void {
   const lit = views.get(app)?.lit,
     now = app.context.time();
   if (!lit || lit.type !== id || now >= lit.until) return;

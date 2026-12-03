@@ -27,10 +27,9 @@ describe('runes', () => {
   });
   it("offers runes and each kind's rows on the level cards, never the training ground's attack and health", () => {
     const town = newOdinTown(5);
-    choosePerk(town, 'type:warrior');
     expect(canTake(town, perkSpec('rune:quick')!)).toBe(true);
     expect(['units:blow', 'units:health', 'odin:health', 'units:shields', 'units:quick-warrior', 'units:quick-archer']
-      .map((id) => canTake(town, perkSpec(id)!))).toEqual([false, false, false, true, true, false]);
+      .map((id) => canTake(town, perkSpec(id)!))).toEqual([false, false, false, true, true, true]);
     expect(trainingRows(town).map((row) => row.id)).toEqual(['units:health', 'units:blow', 'units:pace']);
   });
 });

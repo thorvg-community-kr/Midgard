@@ -8,10 +8,10 @@ import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { encodeTown } from '../../packages/engine/src/save-game';
 
 describe('the opening choice', () => {
-  it('offers Roads, a fighting kind and Busy workers once, and spends no level on it', () => {
+  it('offers Roads, a strength row of one kind and Busy workers once, and spends no level on it', () => {
     let town = newOdinTown(5);
     expect(perkOffer(town)?.kind).toBe('opening');
-    expect(perkOffer(town)!.cards.map((card) => card.id)).toEqual(['set:roads', 'type:archer', 'units:work']);
+    expect(perkOffer(town)!.cards.map((card) => card.id)).toEqual(['set:roads', 'units:archer', 'units:work']);
     expect(takeOffered(town, 1)).toBe(true);
     expect(pendingPerks(town)).toBe(0);
     town = loadSavedTown(encodeTown(town));

@@ -156,8 +156,9 @@ export function firstHints(app: GameCommandApp): void {
   }
   const kinds = arc?.kinds ?? [];
   if (told(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !menuShown(app)) return;
-  const left = kinds[0].x,
-    right = kinds[kinds.length - 1].x + kinds[kinds.length - 1].w;
-  show(keys ? `Choose another kind: 1–${kinds.length}` : 'Tap another kind', (left + right) / 2, bottom - hintRules.chevron);
-  chevron(c, (left + right) / 2, kinds[0].y - 3 - bob, hintRules.chevron);
+  // The fighter's tile, the second: its cost stands on its top edge, so the chevron stands over that.
+  const tile = kinds[1] ?? kinds[0],
+    middle = tile.x + tile.w / 2;
+  show(keys ? 'Choose Fighter: 2' : 'Tap Fighter', middle, bottom - hintRules.chevron);
+  chevron(c, middle, tile.y - 9 - bob, hintRules.chevron);
 }

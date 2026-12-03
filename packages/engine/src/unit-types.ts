@@ -43,12 +43,19 @@ export const unitCalling = (calling: Calling): Calling =>
   calling === Calling.Warrior || calling === Calling.Ranger || calling === Calling.Mage ? calling : Calling.Settler;
 export const isFighterType = (p: Person): boolean => isTreeBorn(p) && unitTypeOf(p) !== 'worker';
 
-// The toggle: what the next tree is given life as. Not saved.
-const toggles = new WeakMap<TownState, UnitType>();
-export const toggledType = (town: TownState): UnitType => toggles.get(town) ?? 'worker';
-export function toggleType(town: TownState, id: UnitType): void {
-  toggles.set(town, id);
+// The toggle: what the next tree is given life as, a worker or a fighter (the user, 2026-12-03: "Fighter → costs
+// resources / worker → no resource cost."). A fighter's kind is drawn at its birth (`fighterKind` in `sprouts.ts`). Not
+// saved: a load toggles workers again.
+export type BirthChoice = 'worker' | 'fighter';
+/** The fighting kinds a fighter is drawn among. */
+export const fighterTypes: readonly UnitType[] = ['warrior', 'archer', 'mage'];
+const toggles = new WeakMap<TownState, BirthChoice>();
+export const birthChoice = (town: TownState): BirthChoice => toggles.get(town) ?? 'worker';
+export function chooseBirth(town: TownState, choice: BirthChoice): void {
+  toggles.set(town, choice);
 }
+/** The toggle by a kind, for the tools and studies: a worker, else a fighter. */
+export const toggleType = (town: TownState, id: UnitType): void => chooseBirth(town, id === 'worker' ? 'worker' : 'fighter');
 
 /** A type's own row over the one row of a tree child. */
 export const typeStats = (id: UnitType): SproutStats => ({ ...sproutRules.unit, ...unitType(id).stats });

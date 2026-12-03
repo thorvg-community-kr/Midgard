@@ -28,10 +28,10 @@ export const dayLevels = 5;
  * Since the breaker became the maul warrior (2026-12-03) its choices are the warrior's. */
 const endless = ['units:health', 'units:warrior', 'units:archer', 'units:mage', 'units:warrior', 'rune:might'];
 const choices = [
-  // Warriors are opened by a choice since 2026-12-03 (it was the given campfire's place, a choice no longer taken).
-  'type:warrior', 'set:roads', 'set:yards',
-  'set:stores', 'type:archer', 'units:warrior',
-  'set:homes', 'life:more', 'type:mage',
+  // Every fighting kind is open from the start since 2026-12-03; the kinds' strength rows stand where their opening was.
+  'units:warrior', 'set:roads', 'set:yards',
+  'set:stores', 'units:archer', 'units:warrior',
+  'set:homes', 'life:more', 'units:mage',
   'units:stone', 'rune:might', 'units:archer',
   'units:health', 'units:warrior', 'set:training',
   'units:warrior', 'units:iron', 'rune:healing',

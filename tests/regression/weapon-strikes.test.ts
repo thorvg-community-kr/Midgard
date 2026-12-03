@@ -140,7 +140,6 @@ describe('tree-born weapon profiles and training', () => {
     monsterBite(town, target, p, breed);
     const loss = 1 - p.health;
     p.health = 1;
-    expect(choosePerk(town, 'type:warrior')).toBe(true);
     expect(choosePerk(town, 'units:shields')).toBe(true);
     expect(raisedShield(p)?.id).toBe('shield');
     monsterBite(town, target, p, breed);
@@ -170,8 +169,6 @@ describe('tree-born weapon profiles and training', () => {
     town.strike(mage, target);
     expect(close.health).toBeLessThan(100);
     expect(first.health).toBe(100);
-    expect(choosePerk(town, 'units:chain')).toBe(false);
-    choosePerk(town, 'type:mage');
     expect(choosePerk(town, 'units:chain')).toBe(true);
     town.strike(mage, target);
     expect(second.health).toBeLessThan(100);
