@@ -48,6 +48,7 @@ import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
 import { sproutCombatRules, sproutStats } from './sprout-rules';
 import { pushAway } from './combat-shove';
+import { foeAreaRules, foeAreaVictims, foeBlowArea, throwsBack } from './foe-blow-area';
 import { wallRules } from './wall-breach';
 export interface CombatTown extends TownState {
   strikeDown(p: Person, cause: string, notice?: string): void;
@@ -268,16 +269,31 @@ export function monsterBite(
   slam = false,
   ranged = false,
 ): void {
-  town.engage(prey);
-  noteStruck(town as unknown as TownState, prey, beast);
   beast.ready = town.time + breed.pause * rankPause(beast);
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
   // A merged sword ready for it parries and answers at once (`kind-skills.ts`).
   if (!slam && riposte(town as unknown as CombatTown, prey, beast)) {
+    town.engage(prey);
+    noteStruck(town as unknown as TownState, prey, beast);
     town.emit(CombatCue.Block, prey.position, { person: prey.id, creature: beast.id });
     return;
   }
+  // The blow takes everyone of Odin's its weapon and body reach, each whole (`foe-blow-area.ts`).
+  const area = slam ? null : foeBlowArea(town, beast, prey, ranged),
+    others = area ? foeAreaVictims(town, beast, area, prey) : [];
+  biteOne(town, beast, prey, breed, power, slam, ranged, area?.kind ?? StrikeKind.Single, true);
+  for (const other of others) {
+    biteOne(town, beast, other, breed, power, slam, ranged, area!.kind, false);
+    if (throwsBack(area!) && other.health > 0 && !other.swing) pushAway(town, other, prey.position, foeAreaRules.brute.push);
+  }
+  if (area && throwsBack(area) && prey.health > 0 && !prey.swing) pushAway(town, prey, beast.position, foeAreaRules.brute.push);
+}
+/** One of Odin's people takes `beast`'s blow: turned by a shield or hurt. */
+function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, power: number, slam: boolean, ranged: boolean,
+  strike: StrikeKind, primary: boolean): void {
+  town.engage(prey);
+  noteStruck(town as unknown as TownState, prey, beast);
   const shield = raisedShield(prey);
   // A mastered warrior's shield turns the first blow of every fight (`masteries.ts`).
   if (!slam && shield && (turnsFirstBlow(town, prey) || town.roll() < shield.block)) {
@@ -291,8 +307,8 @@ export function monsterBite(
       at: town.time,
       person: prey.id,
       blocked: true,
-      strike: StrikeKind.Single,
-      primary: true,
+      strike,
+      primary,
     });
     town.emit(CombatCue.Block, prey.position, { person: prey.id, creature: beast.id });
     return;
@@ -311,8 +327,8 @@ export function monsterBite(
     ranged,
     at: town.time,
     person: prey.id,
-    strike: StrikeKind.Single,
-    primary: true,
+    strike,
+    primary,
   });
   const alarm = beast.raider ? Math.min(1, beast.strength) : 1;
   prey.stress = Math.min(1, f(prey.stress + f(0.03 * alarm)));

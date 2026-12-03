@@ -116,6 +116,50 @@ function smear(s: WorldRendererState, town: Town, hit: Hit, striker: Person, vis
     flight: { x: shoulder.x, y: shoulder.y, vx: kind.rx * size, vy: side * kind.sweep, arc: kind.ry * size },
   });
 }
+/** An enemy's swing in its family's tones: the thought's void edged in rime, the frost's rime, the fire's embers. */
+const foeTrail = {
+  [Family.Thought]: { tone: 'void', light: 'rime' },
+  [Family.Frost]: { tone: 'rime.shade', light: 'rime' },
+  [Family.Fire]: { tone: 'fire.shade', light: 'fire' },
+};
+/**
+ * An enemy's blow that takes an area (`foe-blow-area.ts`) reads as its shape: a blade's, an axe's or a boss's sweep
+ * an arc about its shoulder, a spear's a sliver, a brute's round a small ring on the ground where it lands. Rationed
+ * in a crowd view as the tree children's smears are; a bite has none.
+ */
+function foeSmear(s: WorldRendererState, town: Town, hit: Hit, seed: number): void {
+  const strike = hit.strike ?? StrikeKind.Single;
+  if (strike === StrikeKind.Single || (s.view.zoom < smearRules.crowdZoom && seed % smearRules.crowdShare)) return;
+  const family = dayFamily(town), ink = foeTrail[family],
+    from = project(hit.from.x, hit.from.y),
+    to = project(hit.to.x, hit.to.y),
+    way = Math.atan2(to.y - from.y, to.x - from.x || 1e-6),
+    side = Math.cos(way) >= 0 ? 1 : -1,
+    // A larger body stands farther off and sweeps wider.
+    size = Math.min(2.6, Math.max(1, Math.hypot(hit.to.x - hit.from.x, hit.to.y - hit.from.y) / 0.6)),
+    shoulder = { x: from.x, y: from.y - 7 * size },
+    behind = { x: hit.from.x - 0.5, y: hit.from.y - 0.5 },
+    base = project(behind.x, behind.y),
+    at = hit.at - 3 / 60;
+  if (strike === StrikeKind.Crush) {
+    burstAt(s, town, 'shock-arc', { foot: hit.to, seed, at: hit.at, angle: way, change: { tones: [ink.tone], trail: { name: 'shockArc', spine: 'ring', tone: ink.tone } } });
+    return;
+  }
+  if (strike === StrikeKind.Pierce) {
+    const reach = (Math.hypot(to.x - from.x, to.y - from.y) + 8) * size;
+    burstAt(s, town, 'smear-thrust', {
+      foot: behind, seed, at, angle: way, change: { trail: { name: 'spearThrust', spine: 'line', tone: ink.light } },
+      flight: { x: shoulder.x - Math.cos(way) * 6, y: shoulder.y - Math.sin(way) * 6, vx: Math.cos(way) * (reach + 6), vy: Math.sin(way) * (reach + 6), arc: 0 },
+    });
+    return;
+  }
+  const kind = smearOf.axe!;
+  burstAt(s, town, kind.recipe, {
+    foot: behind, dx: shoulder.x - base.x, dy: shoulder.y - base.y, seed, at, angle: way - side * kind.sweep * 0.78,
+    change: { trail: { name: 'axeArc', spine: 'arc', tone: ink.tone, light: ink.light } },
+    flight: { x: shoulder.x, y: shoulder.y, vx: kind.rx * size, vy: side * kind.sweep, arc: kind.ry * size },
+  });
+}
 /**
  * One blow in a crowd. By a tree child on an enemy: its swing's smear, two chips by its weapon and two of rime off
  * the brow, and the hit itself; every shot flies (one whose loose was not read ahead is loosed at the hit and the
@@ -136,6 +180,7 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     const shot = dayFamily(town) === Family.Thought ? 'spit' : 'arrow',
       late = hit.ranged && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, 8, height) : 0;
     if (hit.ranged) burstAt(s, town, 'hit-burst', { foot: hit.to, lift: height, seed, at: hit.at + late, tones: [rime] });
+    else if (hit.primary !== false) foeSmear(s, town, hit, seed);
     // Struck: two warm chips fly off the tree child, back along the blow.
     burstAt(s, town, 'crowd-chip', {
       foot: hit.to, lift: height, angle: way, seed, at: hit.at + late, tones: [sand, wood],
