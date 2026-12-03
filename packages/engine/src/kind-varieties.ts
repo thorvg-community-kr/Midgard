@@ -3,7 +3,7 @@
 // by lot as either an Archer or a Bard", and later "Thor would be better as a lightning mage: add a lightning mage", so
 // fire and lightning are two varieties. The variety comes from `hash01` of the world's seed and the child's id, so it
 // is derived and never saved, and a load keeps it. The player toggles only the kind; the lot picks the variety.
-import { equippedItem } from './equipment';
+import { equippedItem, itemSpec } from './equipment';
 import { hash01 } from './numeric';
 import type { Person } from './person';
 import { isTreeBorn } from './sprout-rules';
@@ -112,3 +112,23 @@ export const armsVariety = (id: string): WarriorVariety =>
 export const warriorVarietyNames: Record<WarriorVariety, string> = {
   sword: 'Sword Warrior', axe: 'Axe Warrior', spear: 'Spear Warrior', maul: 'Maul Warrior',
 };
+
+// A worker's variety is the tool it holds in hand, as a warrior's is its weapon. The user, 2026-12-04: "Let's add
+// varieties to the worker too: stone and wood, pickaxe and axe ... Building is common", since wood and stone were not
+// gathered evenly. A woodcutter gathers only wood and a miner only stone (and ore and bones); both build, dig roads
+// and fetch a site's materials. The variety is chosen at birth to keep the living workers even (`workerVarietyAt` in
+// `sprout-gear.ts`) and kept as the tool in hand, so nothing new is saved.
+export type WorkerVariety = 'woodcutter' | 'miner';
+/** The variety of a worker by the tool in its hand: a pick makes it a miner, anything else a woodcutter; else null. */
+export function workerVarietyOf(p: Person): WorkerVariety | null {
+  if (!isTreeBorn(p) || unitTypeOf(p) !== 'worker') return null;
+  const tool = p.inventory[p.equipment.tool1 - 1];
+  return tool && itemSpec(tool.item)?.work.includes('mining') ? 'miner' : 'woodcutter';
+}
+/** The names the player reads, by a worker's variety. */
+export const workerVarietyNames: Record<WorkerVariety, string> = { woodcutter: 'Woodcutter', miner: 'Miner' };
+/** Whether `p` gathers `product` of itself (not for a site): a worker only its variety's, anyone else anything. */
+export function gathersOwn(p: Person, mined: boolean): boolean {
+  const variety = workerVarietyOf(p);
+  return variety === null || (variety === 'miner') === mined;
+}

@@ -10,6 +10,7 @@ import { Building, Field, Check, Placement } from './town-models';
 import type { WalkGrid } from './walk-paths';
 import { Resources, Structure, structureSpec, isSeat } from './building-catalog';
 import { Activity, Person, Role, TreeWorkKind } from './person';
+import { gathersOwn } from './kind-varieties';
 import { footBlockedBy } from './person-collision';
 import { canControl } from './faction';
 import { addInventory, roadShovel } from './equipment';
@@ -724,6 +725,7 @@ export function borrowWorker(this: ConstructionTown, to: Building): void {
     if (
       p.job === donor.id && p.faction === to.faction &&
       p.role === Role.Resident &&
+      yardFits(p, to.kind) &&
       p.autoMode &&
       !p.ordered
     ) {
@@ -743,6 +745,9 @@ export function borrowWorker(this: ConstructionTown, to: Building): void {
     }
   }
 }
+/** A lumberyard takes no miner and a quarry no woodcutter (`kind-varieties.ts`). */
+const yardFits = (p: Person, kind: Structure): boolean =>
+  kind === Structure.Lumberyard ? gathersOwn(p, false) : kind === Structure.Quarry ? gathersOwn(p, true) : true;
 export function recount(this: ConstructionTown): void {
   for (const item of this.placed) item.workers = 0;
   for (const person of this.folk)
@@ -768,7 +773,8 @@ export function staff(this: ConstructionTown): void {
         person.job >= 0 ||
         !person.autoMode ||
         person.ordered ||
-        this.settlementOf(person) !== this.settlementOf(item)
+        this.settlementOf(person) !== this.settlementOf(item) ||
+        !yardFits(person, item.kind)
       )
         continue;
       person.job = item.id;

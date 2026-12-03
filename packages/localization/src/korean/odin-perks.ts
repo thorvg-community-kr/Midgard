@@ -16,12 +16,15 @@ export const odinPerkPhrases: Phrases = {
   'Give life: fighter': '생명 주기: 전투병',
   Fighter: '전투병',
   fighter: '전투병',
-  'Works faster than the others and uses tools well. Costs nothing.': '다른 이들보다 빨리 일하고 도구를 잘 씁니다. 비용이 들지 않습니다.',
+  'Works faster than the others and uses tools well. Born a woodcutter or a miner, whichever there are fewer of. Costs nothing.':
+    '다른 이들보다 빨리 일하고 도구를 잘 씁니다. 나무꾼과 광부 중 적은 쪽으로 태어납니다. 비용이 들지 않습니다.',
   'Born a warrior, an archer or a mage by lot. Your cards of a kind make it come more often.':
     '전사, 궁수, 마법사 중 하나로 무작위로 태어납니다. 한 종류의 카드를 고를수록 그 종류가 더 자주 나옵니다.',
   'Warriors {0}': '전사 {0}',
   'Archers {0}': '궁수 {0}',
   'Mages {0}': '마법사 {0}',
+  'Woodcutters {0}': '나무꾼 {0}',
+  'Miners {0}': '광부 {0}',
   // What a god of the Æsir makes more likely among the fighters (`hero-favour.ts`).
   'More warriors and lightning mages': '전사와 번개 마법사가 더 자주',
   'More fire mages, ice mages and healers': '불·얼음 마법사와 힐러가 더 자주',

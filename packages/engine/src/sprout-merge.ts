@@ -24,7 +24,7 @@ import { swinging } from './swing';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { unitType, unitTypeOf, type UnitType } from './unit-types';
-import { varietyOf, warriorVarietyOf } from './kind-varieties';
+import { varietyOf, warriorVarietyOf, workerVarietyOf } from './kind-varieties';
 import { activeWorkStroke } from './work-stroke';
 
 export const mergeRules = {
@@ -137,9 +137,10 @@ function calmAt(town: Town, at: Point, reach = callRules.calm): boolean {
   return true;
 }
 /** What merges with what: the same kind, tier and weapon variety (the user, 2026-12-03: fighters merge only when their
- * weapon is the same: sword with sword, a skald with a skald, a fire mage with a fire mage); workers with workers. */
+ * weapon is the same: sword with sword, a skald with a skald, a fire mage with a fire mage); a woodcutter with a
+ * woodcutter, a miner with a miner. */
 export const mergeKey = (town: TownState, p: Person): string =>
-  `${unitTypeOf(p)}:${warriorVarietyOf(p) ?? varietyOf(town, p) ?? ''}:${sproutTier(p)}`;
+  `${unitTypeOf(p)}:${warriorVarietyOf(p) ?? workerVarietyOf(p) ?? varietyOf(town, p) ?? ''}:${sproutTier(p)}`;
 /** Whether `p` may be called now: ready, calm, answering no call, not resting from one, and in the day's battle
  * not holding a place in the formation (a call never pulls a unit out of a held line). */
 function callable(town: Town, p: Person, byHand: boolean): boolean {

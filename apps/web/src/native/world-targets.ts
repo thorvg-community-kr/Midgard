@@ -1,4 +1,4 @@
-import { varietyNames, varietyOf } from '../../../../packages/engine/src/kind-varieties';
+import { varietyNames, varietyOf, workerVarietyNames, workerVarietyOf } from '../../../../packages/engine/src/kind-varieties';
 import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { placeNameOn, thoughtName } from '../../../../packages/engine/src/thought-names';
@@ -73,6 +73,8 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
         // A mage or an archer is named by the variety it was born as (`kind-varieties.ts`).
         const variety = p && isSprout(p) ? varietyOf(town, p) : null;
         if (variety) name = varietyNames[variety];
+        const worker = p && isSprout(p) ? workerVarietyOf(p) : null;
+        if (worker) name = workerVarietyNames[worker];
         if (held) name = `${name}: ${held.name}`;
       }
       break;

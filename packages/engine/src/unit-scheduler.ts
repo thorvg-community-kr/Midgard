@@ -1,3 +1,5 @@
+import { Product } from './building-catalog';
+import { workerVarietyOf } from './kind-varieties';
 import { canControl } from './faction';
 import type { Town } from './town';
 import { Person, Race, Role, Activity } from './person';
@@ -135,7 +137,10 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   // A tree child no longer wanders until something comes within reach: before it takes its leisure it looks farther.
   // Nothing even there: anywhere it may go, before its leisure, so that the workers never stand about while what lies
   // round the homes is felled and quarried bare and the rest of the shore still stands.
-  if (p.race === Race.TreeBorn && (this.startHarvest(p, p.position, leisureRules.seek) || this.startHarvest(p, p.position, anywhere(this)))) {
+  // A woodcutter or a miner with none of its own left anywhere gathers the other rather than stand about.
+  const variety = workerVarietyOf(p);
+  if (p.race === Race.TreeBorn && (this.startHarvest(p, p.position, leisureRules.seek) || this.startHarvest(p, p.position, anywhere(this)) ||
+      (variety && this.startHarvest(p, p.position, anywhere(this), variety === 'miner' ? Product.Wood : Product.Stone)))) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
   // Keep an existing wander route until its destination; reevaluation never

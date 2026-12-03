@@ -19,6 +19,7 @@ import { emptyIntoPool } from './odin-pouch';
 import type { Town } from './town';
 import { itemSpec } from './equipment';
 import { isTreeBorn } from './sprout-rules';
+import { gathersOwn } from './kind-varieties';
 export interface HarvestTown extends TownState {
   settlementAt(p: Point): number;
   settlementOf(b: Building | Person): number;
@@ -130,7 +131,9 @@ export function startHarvest(
 ): boolean {
   // A tree child with its one is full: it takes it home before it gathers more.
   if (p.carrying || !canHarvest(p, kind) || (isTreeBorn(p) && packFull(p))) return false;
-  const products = kind === Product.None ? [Product.Wood, Product.Stone] : [kind];
+  // Gathering of itself, a woodcutter takes only wood and a miner only stone (`kind-varieties.ts`); what a site or a
+  // yard asks for by name is anyone's.
+  const products = kind === Product.None ? [Product.Wood, Product.Stone].filter((product) => gathersOwn(p, minedProduct(product))) : [kind];
   // Nothing beyond the play area is worked (`inBounds` below): a search over the whole map for a site's stone, by every
   // builder at every decision, looks only at the play area's box.
   const box = bounded(this as unknown as TownState) ? playArea(this.world).box : null;
@@ -142,7 +145,7 @@ export function startHarvest(
     village = this.settlementAt(around);
   // Idle hands gather for the buildings that use the bones. A direct mining order works from the first day.
   if (kind === Product.None && this.placed.some(b => (b.kind === Structure.Weaponsmith || b.kind === Structure.Shrine) &&
-      b.built() && b.faction === p.faction && this.settlementOf(b) === village)) products.push(Product.Bones);
+      b.built() && b.faction === p.faction && this.settlementOf(b) === village) && gathersOwn(p, true)) products.push(Product.Bones);
   // A tree child at the base gathers for the stores only within the green round its home (`home-leash.ts`); what a site
   // needs is fetched from wherever it is.
   const building = p.task === Activity.Building || p.task === Activity.Roadwork,

@@ -23,6 +23,7 @@ import {
 import { project } from '../../../../packages/engine/src/geometry';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { birthChoice, chooseBirth, fighterTypes, unitType, unitTypeOf, type BirthChoice, type UnitType } from '../../../../packages/engine/src/unit-types';
+import { workerVarietyOf, type WorkerVariety } from '../../../../packages/engine/src/kind-varieties';
 import { drawerRules } from './odin-drawer';
 import { kindSwitched } from './first-hints';
 import type { GameAppState } from './game-app-state';
@@ -51,7 +52,7 @@ import type { Town } from '../../../../packages/engine/src/town';
 /** Keys 1 and 2: whether the next tree gives workers or fighters. The user, 2026-12-03: "Fighter → costs resources /
  * worker → no resource cost."; a fighter's kind is drawn at its birth (`fighter-births.ts`). */
 const choiceLines: Record<BirthChoice, string> = {
-  worker: 'Works faster than the others and uses tools well. Costs nothing.',
+  worker: 'Works faster than the others and uses tools well. Born a woodcutter or a miner, whichever there are fewer of. Costs nothing.',
   fighter: 'Born a warrior, an archer or a mage by lot. Your cards of a kind make it come more often.',
 };
 /** The choices for the next tree: the worker, and the fighter while any fighting kind is open. */
@@ -88,6 +89,8 @@ function fighterCost(app: GameCommandApp, r: Rect, short: boolean): void {
     x += tw + 3;
   });
 }
+const workerCount = (town: GameCommandApp['town'], variety: WorkerVariety): number =>
+  town.folk.filter((p) => p.health > 0 && workerVarietyOf(p) === variety).length;
 /** The two tiles, Worker and Fighter, with a picture and no word, the chosen one trimmed in gilt: under each how many
  * live now (the fighters' tooltip tells them by kind), and on the fighter's what one costs. Nothing while only workers
  * can be made. */
@@ -121,7 +124,7 @@ export function unitTypeTiles(app: GameCommandApp, kinds: Rect[], _side: 1 | -1)
     if (id === 'fighter') fighterCost(app, r, short);
     const byKind = id === 'fighter'
       ? [fighterTypes.map((kind) => `${unitType(kind).name}s ${counts.get(kind) ?? 0}`).join(' · ')]
-      : [];
+      : [`Woodcutters ${workerCount(town, 'woodcutter')} · Miners ${workerCount(town, 'miner')}`];
     tooltip(c, key, p.hovered, [withKey(app, id === 'fighter' ? 'Give life: fighter' : 'Give life: worker', String(i + 1)), choiceLines[id], ...byKind]);
     litTileRing(app, id, r);
   });

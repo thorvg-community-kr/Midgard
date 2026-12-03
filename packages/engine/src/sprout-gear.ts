@@ -1,7 +1,7 @@
 import { backpackSize, equippedItem, isShield, itemCatalog, itemSpec, lineOf, type EquipmentSlot, type ItemSpec } from './equipment';
 import { hash01 } from './numeric';
 import { favourOf } from './hero-favour';
-import { armsVariety } from './kind-varieties';
+import { armsVariety, workerVarietyOf, type WorkerVariety } from './kind-varieties';
 import { birthMake, hasPerk } from './odin-perks';
 import type { Person } from './person';
 import { isTreeBorn } from './sprout-rules';
@@ -69,11 +69,30 @@ export function giveBirthGear(town: TownState, p: Person): void {
     }
   }
   for (const id of sproutGearRules.tools) if (!bearsLine(p, id)) bear(p, atMake(id, make));
-  if (p.equipment.tool1 < 0 && p.equipment.weapon < 0) {
-    const axe = p.inventory.findIndex((stack, i) => i < backpackSize && !!stack && lineOf(itemSpec(stack.item)!) === lineOf(itemSpec(sproutGearRules.tools[0])!));
-    if (axe >= 0) p.equipment.tool1 = axe + 1;
-  }
+  // In hand the axe, or a worker born a miner the pick (`workerVarietyOf`).
+  if (p.equipment.tool1 < 0 && p.equipment.weapon < 0) holdTool(p, type === 'worker' && workerVarietyAt(town, p) === 'miner' ? 1 : 0);
   raiseGear(p, make);
+}
+/** Puts the tool of `sproutGearRules.tools[index]`'s line, which it bears, in its hand. */
+function holdTool(p: Person, index: number): void {
+  const line = lineOf(itemSpec(sproutGearRules.tools[index])!),
+    slot = p.inventory.findIndex((stack, i) => i < backpackSize && !!stack && lineOf(itemSpec(stack.item)!) === line);
+  if (slot < 0 || p.equipment.tool1 === slot + 1) return;
+  p.equipment.tool1 = slot + 1;
+  ++p.lookRevision;
+}
+/**
+ * The variety a worker is born as: the fewer among the living workers, so wood and stone are gathered evenly however
+ * few there are; on a tie a woodcutter, since the first tent wants wood.
+ */
+export function workerVarietyAt(town: TownState, p: Person): WorkerVariety {
+  let miners = 0,
+    woodcutters = 0;
+  for (const q of town.folk)
+    if (q !== p && q.health > 0 && isTreeBorn(q))
+      if (workerVarietyOf(q) === 'miner') ++miners;
+      else if (workerVarietyOf(q) === 'woodcutter') ++woodcutters;
+  return miners < woodcutters ? 'miner' : 'woodcutter';
 }
 /** The arms of its kind a tree child is born to by lot (its first make), null for a kind born with none. */
 export function armsLot(town: TownState, p: Person): string | null {
@@ -139,6 +158,10 @@ export function restoreBirthGear(town: TownState): void {
     }
     giveBirthGear(town, p);
   }
+  // An older save's workers all hold the axe: every second of them by id becomes a miner.
+  const workers = town.folk.filter((p) => p.health > 0 && workerVarietyOf(p) !== null).sort((a, b) => a.id - b.id);
+  if (workers.length >= 2 && workers.every((p) => workerVarietyOf(p) === 'woodcutter'))
+    workers.forEach((p, i) => i % 2 && holdTool(p, 1));
 }
 
 /** What a tree child holds and wears: one thing a slot, each in its own pack slot. */

@@ -19,6 +19,11 @@ export const treeBornPhrases: Phrases = {
   'Healer: {0}': '힐러: {0}',
   'Archer: {0}': '궁수: {0}',
   'Skald: {0}': '음유시인: {0}',
+  // A worker's variety, the tool in its hand (`workerVarietyOf`).
+  Woodcutter: '나무꾼',
+  Miner: '광부',
+  'Woodcutter: {0}': '나무꾼: {0}',
+  'Miner: {0}': '광부: {0}',
   'Green fir': '푸른 전나무',
   'Russet fir': '붉은 전나무',
   'Snow tree': '눈나무',
