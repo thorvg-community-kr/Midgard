@@ -7,6 +7,7 @@ import type { Road } from './road-network';
 import { outScouting, scoutForSites } from './sprout-scouting';
 import { packTotal } from './carried-resources';
 import { refuge, homeRules, ownHome } from './own-home';
+import { bounded } from './play-area';
 import { idleAbout, leisureRules } from './unit-leisure';
 import { automaticConstructionAllowed, hasUnfinishedRoadwork, registerAutomaticConstruction, startAutomaticConstruction, waitingForAutoWork } from './automatic-work';
 
@@ -44,6 +45,8 @@ function nearestFirst<T>(items: T[], at: (item: T) => Point, to: Point): T[] {
   if (items.length < 2) return items;
   return items.map((item, i) => ({ item, i, d: distance(at(item), to) })).sort((a, b) => a.d - b.d || a.i - b.i).map((e) => e.item);
 }
+/** A reach that takes in the whole play area (`startHarvest` keeps to its box); none in a town without bounds. */
+const anywhere = (town: Town): number => (bounded(town) ? Math.hypot(town.world.width(), town.world.height()) : 0);
 export function scheduleAutomatic(this: Town, p: Person): boolean {
   if (p.role !== Role.Resident || p.health <= 0 || p.activity === Activity.Leaving) return false;
   if (p.faction !== this.controlFaction) return false;
@@ -90,7 +93,12 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
   // their own home."); one without takes it in the order it was asked for.
   const home = ownHome(this, p),
     door = home?.door() ?? null;
-  let roads = this.network.roads().filter((road) => road.built < 1 || road.paving >= 0 || road.wear > 0),
+  // A laid road is taken up to mend only once it is torn, by one tree child at a time, as a building is: the horde's feet
+  // wear every road it crosses a little all through the battle, wear that changes nothing until the road is torn, and
+  // every worker went to mend it and stood there while the stores stood still.
+  const mender = (road: Road): boolean =>
+    this.folk.some((q) => q !== p && q.health > 0 && q.task === Activity.Roadwork && q.taskSite === road.id);
+  let roads = this.network.roads().filter((road) => road.built < 1 || road.paving >= 0 || (road.wear >= 1 && !mender(road))),
     sites = this.placed.filter((b) => !b.built() || b.health < 1);
   if (door) {
     roads = nearestFirst(roads, (road) => road.workPoint(), door);
@@ -129,7 +137,9 @@ export function scheduleAutomatic(this: Town, p: Person): boolean {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
   // A tree child no longer wanders until something comes within reach: before it takes its leisure it looks farther.
-  if (p.race === Race.TreeBorn && this.startHarvest(p, p.position, leisureRules.seek)) {
+  // Nothing even there: anywhere it may go, before its leisure, so that the workers never stand about while what lies
+  // round the homes is felled and quarried bare and the rest of the shore still stands.
+  if (p.race === Race.TreeBorn && (this.startHarvest(p, p.position, leisureRules.seek) || this.startHarvest(p, p.position, anywhere(this)))) {
     p.task = p.activity; p.taskSite = p.tree; p.goal = { ...p.position }; return true;
   }
   // Keep an existing wander route until its destination; reevaluation never

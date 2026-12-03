@@ -404,10 +404,8 @@ export function resumeOrder(this: OrderTown, p: Person): boolean {
         break;
       }
       if (this.startHarvest(p, p.goal, f(3.5), product)) return true;
-      if (this.resourceNearby(p.goal, f(3.5), product)) {
-        wait();
-        return true;
-      }
+      // Nothing near it can take: it goes back to the scheduler, which finds work farther off. It once waited while any
+      // source stood near, and one it may never take (past its ground, or with no way to it) held it there for good.
       break;
     }
     case Activity.Building: {
