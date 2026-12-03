@@ -24,6 +24,9 @@ export const odinPerkPhrases: Phrases = {
   'Archers {0}': '궁수 {0}',
   'Mages {0}': '마법사 {0}',
   'Woodcutters {0}': '나무꾼 {0}',
+  // Workers fight back (`worker-self-defence.ts`).
+  'Workers fight back': '일꾼 자기방어',
+  'Workers strike foes that come near them, lightly, and go back to work.': '일꾼이 가까이 온 적을 약하게 공격하고 다시 일하러 갑니다.',
   'Miners {0}': '광부 {0}',
   // What a god of the Æsir makes more likely among the fighters (`hero-favour.ts`).
   'More warriors and lightning mages': '전사와 번개 마법사가 더 자주',

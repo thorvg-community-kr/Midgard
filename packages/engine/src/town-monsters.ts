@@ -1,6 +1,7 @@
 import { auraBlow } from './aesir-aura';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
+import { defendsItself, selfDefenceBlow, workerFightRules } from './worker-self-defence';
 import { ahead, guards, shunsFights, wayTo } from './night-roles';
 import { reachFor } from './home-leash';
 import { sameFaction } from './faction';
@@ -352,7 +353,7 @@ export function rewardExperience(this: TownState, p: Person, points: number, inc
 /** The weapon and its wielder's attributes set the blow before songs, rally, Valor and crits. */
 export function blowStrength(this: CombatTown, p: Person): number {
   return f(
-    blowOf(p) * (boon(this, Boon.Valor) ? boonRules.valorAttack : 1) * auraBlow(this, p) * heartBlow(p),
+    (selfDefenceBlow(this as unknown as TownState, p) ?? blowOf(p)) * (boon(this, Boon.Valor) ? boonRules.valorAttack : 1) * auraBlow(this, p) * heartBlow(p),
   );
 }
 /** What a blow of `damage` leaves after the hide of a monster beyond a gate. */
@@ -694,11 +695,15 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   const roam = reachFor(this as unknown as TownState, p);
   // A worker at the base takes up only the monster that struck it, lately (`worker-strikes.ts`).
   // With the rounds on, a worker that has no place takes up none at all (`night-roles.ts`).
-  const striker = shunsFights(this as unknown as TownState, p) ? -2 : baseWorker(this as unknown as TownState, p) && !guards(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
+  // With Workers fight back such a worker also strikes a foe that comes close to it (`worker-self-defence.ts`).
+  const self = defendsItself(this as unknown as TownState, p) && (shunsFights(this as unknown as TownState, p) || (baseWorker(this as unknown as TownState, p) && !guards(this as unknown as TownState, p)));
+  const striker = self ? strikerOf(this as unknown as TownState, p) : shunsFights(this as unknown as TownState, p) ? -2 : baseWorker(this as unknown as TownState, p) && !guards(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
+  const close = (_m: Monster, gap: number, engaged = false): boolean =>
+    self && gap <= workerFightRules.close + (engaged ? workerFightRules.keep : 0);
   // A placed unit still on its way to its place takes up only what lies ahead of it (`wayTo`).
   const way = isSprout(p) ? wayTo(this as unknown as TownState, p) : null;
   const threatens = (m: Monster, gap: number, engaged = false): boolean =>
-    (striker === null || m.id === striker) &&
+    (striker === null || m.id === striker || close(m, gap, engaged)) &&
     (!way || engaged || gap <= reachOf(p) + noticeRules.margin || ahead(p.position, way, m.position)) &&
     gap <= personNotice(p, m, engaged) && (m.raider || m.angry || gap < 2.5) && this.world.revealed(m.position) &&
     (!roam || roam(m.position) || gap <= reachOf(p) + noticeRules.margin || strikingAt(m) === p);
@@ -745,7 +750,7 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   }
   if (!foe && !person && p.hunting) foe = this.creatureTarget(p.foe);
   if (foe && roam && !roam(foe.position) && foe.id !== striker && strikingAt(foe) !== p) foe = null;
-  if (foe && striker !== null && foe.id !== striker) foe = null;
+  if (foe && striker !== null && foe.id !== striker && !close(foe, distance(foe.position, p.position), foe.id === p.foe)) foe = null;
   if (foe && foe.health <= 0) foe = null;
   if (person && (person.health <= 0 || person.id === p.id || person.activity === Activity.Leaving)) person = null;
   if (!foe && !person) {

@@ -21,6 +21,7 @@ import { hash01 } from './numeric';
 import { idleAbout } from './unit-leisure';
 import { swinging } from './swing';
 import { strikerOf } from './worker-strikes';
+import { workersFight } from './worker-self-defence';
 import { distance, add, scale, sub, type Point } from './geometry';
 import { creaturesNear } from './nearby-units';
 import { ownHome, refuge } from './own-home';
@@ -182,7 +183,8 @@ export function stepNightRole(town: Town, p: Person): boolean | null {
   // Workers work, and a worker struck runs. They once worked only by day; since 2026-12-02 they work at night too (the user: "And just let the units keep gathering resources during
   // the night too, the workers working."): every hour of the cycle.
   const phase = dayPhase(town);
-  if (!isFighterType(p) && !spot) return flee(town, p);
+  // With Workers fight back a struck worker stands and strikes instead (`worker-self-defence.ts`).
+  if (!isFighterType(p) && !spot) return workersFight(town) ? null : flee(town, p);
   // A fighting kind, and a placed unit, rests in the calm; while there is fighting it stands about its own home.
   return rest(town, p, (inBattle(town) || phase === 'rest') && !spot);
 }

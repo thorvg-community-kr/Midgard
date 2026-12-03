@@ -101,6 +101,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:rise', 'Rise up', 'A tenth of your tree children grow a size.', endless),
   perk('units:disengage-archer', 'Disengage', 'Archers struck up close run back a way and shoot again.', 5, ['type:archer']),
   perk('units:disengage-mage', 'Disengage', 'Mages struck up close run back a way and cast again.', 5, ['type:mage']),
+  // Self-defence for workers (`worker-self-defence.ts`): the user, 2026-12-04.
+  perk('units:workers-fight', 'Workers fight back', 'Workers strike foes that come near them, lightly, and go back to work.'),
   perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
   perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
   // Drills of the merged tree children's skills (`kind-skills.ts`): cards while merging and the kind skills are on.
@@ -155,7 +157,7 @@ export function perkUnit(row: PerkSpec): UnitType | null {
   const id = row.id.slice('units:'.length), tail = id.slice(id.indexOf('-') + 1) as UnitType;
   if (unitTypes.some(type => type.id === tail)) return tail;
   switch (id) {
-    case 'work': return 'worker';
+    case 'work': case 'workers-fight': return 'worker';
     case 'shields': case 'sweeps': case 'thrust': case 'master-breaker': return 'warrior';
     case 'arrows': return 'archer';
     case 'burst': case 'chain': case 'healing': return 'mage';

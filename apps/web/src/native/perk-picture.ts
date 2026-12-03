@@ -260,6 +260,9 @@ function picture(c: Context, row: PerkSpec): Scene {
     const type = perkUnit(row)!, [, , clip, phase] = cast[type];
     if (id.startsWith('tough-')) pair(c, scene, child(c, type), child(c, type));
     else fit(c, scene, child(c, type, 'wood', undefined, false, id.startsWith('pace-') ? ['run', 0.3] : [clip, Math.min(0.95, phase + 0.2)]), margin);
+  } else if (id === 'workers-fight') {
+    // A worker swinging its axe at what came near it.
+    fit(c, scene, child(c, 'worker', 'wood', 'axe', false, ['axe', 0.5]), margin);
   } else if (id === 'healing') {
     pair(c, scene, child(c, 'mage'), child(c, 'worker'));
   } else {
