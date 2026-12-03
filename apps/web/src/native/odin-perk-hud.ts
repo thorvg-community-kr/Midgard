@@ -667,15 +667,31 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
   });
   c.requestAnimationFrame();
 }
-/** The interface time each town was first shown: the opening choice waits for the arrival to settle. */
-const firstShown = new WeakMap<object, number>();
-const openingWait = 4.6;
+/**
+ * The opening choice waits for the arrival on the shore to come to rest (the user, 2026-12-03: "once the camera has
+ * finished moving"): until the arrival's drawing back is over (`holdOpening`) and the view has then stood still a beat.
+ * If the view never settles, the cards come anyway once `most` has passed since play began.
+ */
+const openingRules = { beat: 0.3, most: 8 };
+const openingWaits = new WeakMap<object, { begun: number; still: number; settling: boolean; view: string }>();
 /** Play begins (the frozen game drawn behind the saga is let go): the opening choice's wait starts over from now. */
-export const startOpeningWait = (town: object): boolean => firstShown.delete(town);
+export function startOpeningWait(town: object): void {
+  const wait = openingWaits.get(town);
+  if (wait) Object.assign(wait, { begun: NaN, still: NaN });
+}
+/** The arrival's camera is moving (true) or has let go (false). */
+export function holdOpening(town: object, settling: boolean): void {
+  const wait = openingWaits.get(town);
+  if (wait) wait.settling = settling;
+  else openingWaits.set(town, { begun: NaN, still: NaN, settling, view: '' });
+}
 function openingHeld(app: GameHudApp): boolean {
-  const now = app.context.time(), first = firstShown.get(app.town) ?? now;
-  if (!firstShown.has(app.town)) firstShown.set(app.town, now);
-  if (now - first >= openingWait) return false;
+  const now = app.context.time(), camera = app.camera, view = `${camera.x},${camera.y},${camera.zoom}`;
+  let wait = openingWaits.get(app.town);
+  if (!wait) openingWaits.set(app.town, (wait = { begun: now, still: now, settling: false, view }));
+  if (Number.isNaN(wait.begun)) Object.assign(wait, { begun: now, still: now, view });
+  if (wait.settling || view !== wait.view) Object.assign(wait, { still: now, view });
+  if (now - wait.still >= openingRules.beat || now - wait.begun >= openingRules.most) return false;
   app.context.requestAnimationFrame();
   return true;
 }

@@ -3,7 +3,7 @@ import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
 import { stageEpilogue } from './epilogue';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { clearOdinInput, heldKeyEvent, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
-import { perkCardsOpen, startOpeningWait } from './odin-perk-hud';
+import { holdOpening, perkCardsOpen, startOpeningWait } from './odin-perk-hud';
 import { firstPeopleDeed, firstSproutDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
 // Native application.cpp window/session/input boundary, independent of DOM layout.
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
@@ -490,6 +490,10 @@ export class GameApplication implements Application {
       this.presentationFrozen = argument !== 'off';
       if (this.presentationFrozen) clearOdinInput(this.game.town);
       else if (this.game.town) startOpeningWait(this.game.town);
+      return true;
+    }
+    if (id === 'session.arrival') {
+      if (this.game.town) holdOpening(this.game.town, argument !== 'off');
       return true;
     }
     if (id === 'session.focus-settlement') {

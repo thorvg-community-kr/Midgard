@@ -1642,6 +1642,7 @@ export class SceneApplication implements Application {
     // (the user, the same day: "after the game starts, adjust the camera to show a suitable view").
     session.property('zoom', arrivalRules.zoom);
     this.arrival = { saga, time: 0, from: arrivalRules.zoom, to: arrivalRules.play, set: arrivalRules.zoom };
+    session.command('session.arrival', 'on');
     this.stage();
   }
   private advanceArrival(dt: number, width: number, height: number): void {
@@ -1666,7 +1667,10 @@ export class SceneApplication implements Application {
       arrival.set = f(arrival.from * (arrival.to / arrival.from) ** t);
       session.property('zoom', arrival.set);
     }
-    if (!arrival.saga && (taken || arrival.time >= arrivalRules.wait + arrivalRules.settle || this.current !== 'Game')) this.arrival = undefined;
+    if (!arrival.saga && (taken || arrival.time >= arrivalRules.wait + arrivalRules.settle || this.current !== 'Game')) {
+      this.arrival = undefined;
+      session?.command('session.arrival', 'off');
+    }
   }
   private clearStage(): void {
     this.root.remove();
