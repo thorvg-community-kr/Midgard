@@ -219,13 +219,19 @@ const print = () =>
     [smoothLoop([-0.5, 0, -0.38, -0.2, 0.1, -0.26, 0.46, -0.16, 0.5, 0.04, 0.3, 0.22, -0.1, 0.2, -0.4, 0.15], [], 1)],
     [smoothLoop([-0.42, 0.17, 0.05, 0.22, 0.4, 0.2, 0.06, 0.32, -0.32, 0.27], [], 1)],
   );
+/** A straight-sided box from (x0, -h) to (x1, h), as one closed loop of straight cubics with square corners. */
+const box = (x0: number, x1: number, h: number): Float32Array => {
+  const edge = (ax: number, ay: number, bx: number, by: number) => [ax + (bx - ax) / 3, ay + (by - ay) / 3, ax + ((bx - ax) * 2) / 3, ay + ((by - ay) * 2) / 3, bx, by];
+  return Float32Array.from([x0, -h, ...edge(x0, -h, x1, -h), ...edge(x1, -h, x1, h), ...edge(x1, h, x0, h), ...edge(x0, h, x0, -h)]);
+};
 /**
  * An arrow in flight, in pixels at zoom 1 (three quarters of a tree child long), pointing along +x with its middle
- * at the origin: the shaft, then the head and the fletching (its pale streak is a trail drawn from its own arc).
+ * at the origin: the shaft, a straight rod (the user, 2026-12-03: "make the arrow's body a rectangle"), then the head
+ * and the fletching (its pale streak is a trail drawn from its own arc).
  */
 const arrow = (): ParticleShape => ({
   layers: [
-    [lens(-4.6, 4.2, 0.42)],
+    [box(-4.6, 4.2, 0.36)],
     [
       smoothLoop([6.4, 0, 3.6, -1.05, 4.1, 0, 3.6, 1.05], [0, 1, 3], 0.8),
       smoothLoop([-2.6, 0, -4.9, -1.5, -4.2, 0, -4.9, 1.5], [1, 3], 0.8),
