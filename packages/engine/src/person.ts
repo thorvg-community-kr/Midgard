@@ -188,11 +188,12 @@ export function experienceForLevel(level: number): number {
  * Odin's experience curve: a level about every 20 to 30 seconds of battle, early and late alike (the user, 2026-12-02:
  * "don't keep 3 levels a day; just make it a level-up about once every 20 to 30 seconds"). The days keep 100 to 200
  * raiders afield, so what is felled a minute rises only slowly with the days: what a level asks rises by 2.5 a level from
- * 85. There is no cap on a day's levels.
+ * 85. There is no cap on a day's levels. Then (the user, 2026-12-04) a quarter more levels: each asks four fifths of
+ * what it asked (250 + 35 a level).
  */
 export function odinExperienceForLevel(level: number): number {
   const n = level - 1;
-  return level >= Person.odinMaximumLevel ? 0 : Math.round(250 + 35 * n);
+  return level >= Person.odinMaximumLevel ? 0 : Math.round(200 + 28 * n);
 }
 /** What Odin's next level asks for in play: his curve divided by the settings' level pace, never below one point. */
 export function odinLevelNeed(level: number): number {
