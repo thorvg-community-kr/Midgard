@@ -7,8 +7,7 @@ import { aesirCasts, aesirRules, heroesOf, type AesirCast, type Hero } from '../
 import type { CombatTown } from '../../engine/src/town-monsters';
 import type { Town } from '../../engine/src/town';
 import { SceneNode } from './paint';
-import { aesirParts, AesirPose, poseAesir, type AesirParts } from './aesir-figures';
-import { flyingHammer } from './thor-figure';
+import { aesirFlyingHammer, aesirParts, AesirPose, aesirPoseSpan, poseAesir, type AesirParts } from './aesir-figures';
 import { unitAnimationFrame } from './unit-animation';
 import { cullAround, registerDepth, standingRow } from './world-depth';
 import { burstAt, burstOver, inSight } from './particles/particle-emitters';
@@ -116,8 +115,8 @@ function flyHammer(s: WorldRendererState, town: Town, p: Pantheon, now: number):
   return true;
 }
 function poseOf(h: Hero, drawn: Drawn, moved: number, now: number): { pose: AesirPose; t: number } {
-  if (h.struckAt >= 0 && now - h.struckAt < 0.55) return { pose: AesirPose.Strike, t: now - h.struckAt };
-  if (h.castAt >= 0 && now - h.castAt < 0.8) return { pose: AesirPose.Call, t: now - h.castAt };
+  if (h.struckAt >= 0 && now - h.struckAt < aesirPoseSpan.strike) return { pose: AesirPose.Strike, t: now - h.struckAt };
+  if (h.castAt >= 0 && now - h.castAt < aesirPoseSpan.call) return { pose: AesirPose.Call, t: now - h.castAt };
   if (moved > 0.0005) {
     drawn.stride += moved * 13;
     return { pose: AesirPose.Run, t: drawn.stride };
@@ -137,7 +136,7 @@ export function updateAesir(s: WorldRendererState, town: Town, seconds = s.rende
   }
   if (!p) {
     if (!heroes.length) return;
-    pantheons.set(s, (p = { town, rows: s.rows, drawn: [], hammer: { node: flyingHammer(), row: -1 }, seen: -1 }));
+    pantheons.set(s, (p = { town, rows: s.rows, drawn: [], hammer: { node: aesirFlyingHammer(), row: -1 }, seen: -1 }));
     p.hammer.node.opacity(0);
   }
   const now = town.clock();

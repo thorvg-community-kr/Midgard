@@ -19,8 +19,7 @@ import { RavenFigure } from '../../../../packages/native-renderer/src/raven-figu
 import { wolfPicture } from '../../../../packages/native-renderer/src/odin-wolf-figures';
 import { runes } from '../../../../packages/engine/src/odin-runes';
 import type { AesirId } from '../../../../packages/engine/src/aesir';
-import { aesirParts, AesirPose, poseAesir } from '../../../../packages/native-renderer/src/aesir-figures';
-import { flyingHammer } from '../../../../packages/native-renderer/src/thor-figure';
+import { aesirFlyingHammer, aesirParts, AesirPose, poseAesir } from '../../../../packages/native-renderer/src/aesir-figures';
 import { shoreFir } from '../../../../packages/native-renderer/src/shore-cutouts';
 import { fill, opaque } from '../../../../packages/native-renderer/src/vector-paint';
 import { newPose, sampleClip } from '../../../../packages/native-renderer/src/sprout-skeleton';
@@ -93,8 +92,7 @@ function fir(c: Context, halfWidth: number, height: number, flip: boolean): Pain
 function god(c: Context, id: AesirId, pose: AesirPose): Paint {
   const parts = aesirParts(id);
   poseAesir(parts, pose, pose === AesirPose.Strike ? 0.32 : pose === AesirPose.Call ? 0.5 : 0, 0, 1);
-  parts.node.transform([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-  return hudPaint(c, parts.node);
+  return hudPaint(c, parts.skin.node);
 }
 /** A card of the Æsir: the god, and beside him the sign of what he brings. */
 function aesirPicture(c: Context, scene: Scene, row: PerkSpec): void {
@@ -110,7 +108,7 @@ function aesirPicture(c: Context, scene: Scene, row: PerkSpec): void {
       sign('bolt', bolt, new Rect(92, 14, 22, 40), 0.3);
       sign('bolt', bolt, new Rect(76, 44, 22, 40), 0.2);
       break;
-    case 'thor-mjolnir': fit(c, scene, hudPaint(c, flyingHammer()), new Rect(76, 18, 34, 34)); break;
+    case 'thor-mjolnir': fit(c, scene, hudPaint(c, aesirFlyingHammer()), new Rect(76, 18, 34, 34)); break;
     case 'thor-girdle': sign('runeUruz', stone, new Rect(80, 40, 30, 46)); break;
     case 'loki': sign('tongue', flame, new Rect(76, 34, 34, 50)); break;
     case 'loki-bewilder': sign('wisp', [palette.heather.lit, palette.heather.shade], new Rect(74, 20, 38, 40)); break;

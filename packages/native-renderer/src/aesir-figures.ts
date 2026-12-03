@@ -1,171 +1,219 @@
-// The Æsir who join the defence (`aesir.ts`), as figures on the residents' skeleton and clips: Thor is his visiting
-// figure (`thor-figure.ts`); Loki, Freyja and Týr are cut here in the same build, in the palette's materials, their
-// outlines smooth closed curves through a few points. Loki green-cloaked and dark-haired with a knife; Freyja fair-haired
-// in a heather gown with Brísingamen at her throat and a seiðr staff; Týr bearded under a helmet with a sword in his one
-// hand and a round shield strapped to the arm whose hand the wolf took.
+// Companion heroes share the planted humanoid rig and are drawn from the same parts in the world and on cards.
 import type { AesirId } from '../../engine/src/aesir';
-import { palette, mixTone, duskInk, type MaterialName } from '../../content/src/midgard-palette';
-import { SceneNode, ShapeNode, type PaintNode, type Rgb, type Rgba } from './paint';
-import { humanoidClips, humanoidFigure } from './humanoid-rig';
-import { capsules, discs, RigSkin } from './rig-skin';
-import type { RigFigure } from './rig-figure';
+import { duskInk, lit, mixTone, shade, type MaterialName } from '../../content/src/midgard-palette';
+import { aesirAttire, aesirCape, aesirClothes, aesirHead, aesirMantle, aesirWeapon, tyrShield } from './aesir-attire';
+import { humanoidClips, humanoidFigure, type HumanoidBuild } from './humanoid-rig';
+import { SceneNode, ShapeNode } from './paint';
 import type { RigClip } from './rig-clip';
-import { poseThor, thorParts, ThorPose, type ThorParts } from './thor-figure';
+import type { RigFigure } from './rig-figure';
+import type { RigPose } from './rig-skeleton';
+import { capsules, discs, RigSkin } from './rig-skin';
+import { SkinnedPath } from './rig-skinned-path';
 
-const lit = (m: MaterialName): Rgb => palette[m].lit as Rgb;
-const shade = (m: MaterialName): Rgb => palette[m].shade as Rgb;
-/** A far limb: the material's shade a step toward dusk. */
-const far = (m: MaterialName): Rgb => mixTone(palette[m].shade, duskInk, 0.25) as Rgb;
-/** A closed smooth outline through `points` (Catmull-Rom as cubics), filled in `color`. */
-function smooth(color: Rgb | Rgba, points: readonly (readonly [number, number])[]): ShapeNode {
-  const shape = new ShapeNode().fill(color[0], color[1], color[2], color[3] ?? 255), n = points.length,
-    at = (i: number) => points[(i + n) % n];
-  shape.moveTo(points[0][0], points[0][1]);
-  for (let i = 0; i < n; ++i) {
-    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
-    shape.cubicTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
-  }
-  return shape.close();
-}
-const build = { hip: 8, chest: 12.4, neck: 17.6, shoulder: 3.7, shoulderDrop: 1, upperArm: 4.1, forearm: 3.9, stance: 1.7, knee: 4.3, ankle: 1 };
+const build: HumanoidBuild = {
+  hip: 8,
+  chest: 12.4,
+  neck: 17.6,
+  shoulder: 3.7,
+  shoulderDrop: 1,
+  upperArm: 4.1,
+  forearm: 3.9,
+  stance: 1.9,
+  knee: 4.2,
+  ankle: 0.92,
+  footGround: { l: -0.64 },
+  extra: [
+    { name: 'cape', parent: 'chest', x: -2.4, y: -17.9 },
+    { name: 'hem', parent: 'hips', x: 0, y: -10.1 },
+  ],
+};
 
 export interface AesirParts {
+  id: AesirId;
   node: SceneNode;
   figure: RigFigure;
   skin: RigSkin;
-  /** What the near hand holds: hidden while Thor's hammer flies. */
-  held: PaintNode;
-  /** Thor's own parts, posed by his own clips. */
-  thor?: ThorParts;
+  /** The weapon on the far side of the body. Hidden while Mjölnir is in flight. */
+  held: SceneNode;
 }
-interface Look {
-  cloak: MaterialName;
-  tunic: MaterialName;
-  legs: MaterialName;
-  hair: MaterialName;
-  skin: MaterialName;
-  beard: boolean;
-  gown?: boolean;
-  helmet?: boolean;
-  shield?: boolean;
-  /** One hand only: the far arm ends at the wrist. */
-  oneHand?: boolean;
-  necklace?: boolean;
-  item: 'knife' | 'staff' | 'sword';
+type Side = 'l' | 'r';
+
+const limbTone = (material: MaterialName, far: boolean) =>
+  far ? mixTone(shade(material), duskInk, 0.15) : lit(material);
+
+function leg(skin: RigSkin, id: AesirId, side: Side): void {
+  const fit = aesirAttire[id], { skeleton } = skin;
+  const thigh = `leg.${side}.1`, shin = `leg.${side}.2`, foot = `foot.${side}`;
+  const x = skeleton.restX[skeleton.bone(foot)], w = fit.legWidth * (side === 'r' ? 1 : 0.88);
+  const bend = [shin, 0.44] as const, ankle = [foot, 0.58] as const;
+  // One outline from the overlapping thigh to the sole. The ankle shares its weight with the foot.
+  skin.outline(limbTone(fit.legs, side === 'l'), new SkinnedPath(skeleton, [[
+    [x - w, -9.25, thigh], [x + w, -9.25, thigh],
+    [x + w * 0.92, -4.2, thigh, false, bend], [x + w * 0.77, -1.65, shin, false, ankle],
+    [x + w * 1.54, -0.85, foot], [x + w * 1.36, 0, foot, true], [x - w * 0.83, 0, foot, true],
+    [x - w * 0.94, -1.6, shin, false, ankle], [x - w * 0.97, -4.2, thigh, false, bend],
+  ]]));
 }
-const looks: Record<Exclude<AesirId, 'thor'>, Look> = {
-  loki: { cloak: 'bannerGreen', tunic: 'ochre', legs: 'folkSlate', hair: 'hairDark', skin: 'skinFair', beard: false, item: 'knife' },
-  freyja: { cloak: 'bone', tunic: 'heather', legs: 'heather', hair: 'hairFair', skin: 'skinFair', beard: false, gown: true, necklace: true, item: 'staff' },
-  tyr: { cloak: 'bannerRed', tunic: 'woad', legs: 'folkSlate', hair: 'hairBrown', skin: 'skin', beard: true, helmet: true, shield: true, oneHand: true, item: 'sword' },
-};
-function item(kind: Look['item']): SceneNode {
-  const node = new SceneNode(), x = 3.7, y = -8.6;
-  if (kind === 'knife') {
-    // A long knife held point down, its blade pale against the cloak.
-    node.add(capsules(1.1, lit('leather'), [x, y - 0.8, x, y + 1.2]));
-    node.add(capsules(0.8, lit('bronze'), [x - 1.4, y + 1.3, x + 1.4, y + 1.3]));
-    node.add(smooth(lit('limewash'), [[x - 0.95, y + 1.5], [x + 0.95, y + 1.5], [x + 0.6, y + 6.2], [x, y + 7.4], [x - 0.6, y + 6.2]]));
-    node.add(smooth(shade('iron'), [[x + 0.05, y + 1.5], [x + 0.95, y + 1.5], [x + 0.6, y + 6.2], [x, y + 7.4]]));
-  } else if (kind === 'staff') {
-    // A seiðr staff taller than she is, a gilt crown and a crystal over her head.
-    node.add(capsules(1.1, lit('wood'), [x, y - 14, x, y + 8.4]));
-    node.add(capsules(0.6, shade('wood'), [x + 0.3, y - 13.6, x + 0.3, y + 8.2]));
-    node.add(discs(lit('gilt'), [x, y - 14.8, 1.8]));
-    node.add(discs(lit('crystal'), [x - 0.3, y - 15.1, 0.9]));
-  } else {
-    node.add(capsules(1, lit('leather'), [x, y - 0.6, x, y + 1.4]));
-    node.add(capsules(0.9, lit('bronze'), [x - 1.8, y + 1.4, x + 1.8, y + 1.4]));
-    node.add(smooth(lit('iron'), [[x - 0.85, y + 1.6], [x + 0.85, y + 1.6], [x + 0.6, y + 9.6], [x, y + 10.6], [x - 0.6, y + 9.6]]));
-    node.add(smooth(shade('iron'), [[x + 0.05, y + 1.6], [x + 0.85, y + 1.6], [x + 0.6, y + 9.6], [x, y + 10.6]]));
-  }
-  return node;
+
+function sleeve(skin: RigSkin, id: AesirId, side: Side): void {
+  const fit = aesirAttire[id], { skeleton } = skin;
+  const upper = `arm.${side}.1`, fore = `arm.${side}.2`;
+  const x = skeleton.restX[skeleton.bone(upper)], w = fit.sleeveWidth;
+  const hinge = [fore, 0.48] as const;
+  const far = side === 'r';
+  // A half tone between sleeve and body keeps the arm readable over the tunic.
+  const nearTone = id === 'tyr'
+    ? mixTone(lit(fit.sleeve), lit('iron'), 0.33)
+    : mixTone(lit(fit.sleeve), shade(fit.sleeve), 0.28);
+  skin.outline(far ? limbTone(fit.sleeve, true) : nearTone, new SkinnedPath(skeleton, [[
+    [x - w, -17.33, upper], [x, -18.1, upper], [x + w, -17.33, upper],
+    [x + w * 0.88, -12.5, upper, false, hinge],
+    [x + w * 0.72, -9.36, fore], [x, -8.99, fore], [x - w * 0.72, -9.36, fore],
+    [x - w * 0.88, -12.5, upper, false, hinge],
+  ]]));
+  skin.piece(fore, capsules(0.95, limbTone(fit.cuff, far), [x - w * 0.62, -9.54, x + w * 0.62, -9.54]));
 }
-function figureOf(look: Look): AesirParts {
-  const figure = humanoidFigure(build), skin = new RigSkin(figure.skeleton), node = new SceneNode();
-  node.add(discs([0, 0, 0, 90], [0, 0, 8, 3])).add(skin.node);
-  // Far side first: the cloak, the far arm and leg, then the body, the head and the near arm.
-  skin.piece('chest', smooth(shade(look.cloak), [[-3.6, -17.8], [2.4, -17.6], [0.2, -9.6], [-4.6, -7.4], [-7.4, -8.6]]),
-    smooth(lit(look.cloak), [[-4, -17.6], [-1.4, -17.8], [-3, -10.4], [-5.4, -8.2], [-7.8, -9.4], [-6.4, -13.8]]));
-  skin.piece('arm.l.1', capsules(2.5, far(look.tunic), [-3.7, -16.6, -3.7, -12.6]));
-  skin.piece('arm.l.2', capsules(2.2, far(look.tunic), [-3.7, -12.6, -3.7, -9.6]), ...(look.oneHand ? [] : [discs(far(look.skin), [-3.7, -8.8, 1.2])]));
-  if (look.shield) {
-    skin.piece('arm.l.2', discs(shade(look.cloak), [-4.6, -11.4, 3.9, 4.3]), discs(lit(look.cloak), [-4.9, -11.6, 3.4, 3.8]), discs(lit('iron'), [-4.9, -11.6, 1.1]));
-  }
-  const leg = (side: 'l' | 'r', x: number, back: boolean) => {
-    const ink = back ? far(look.legs) : lit(look.legs);
-    skin.piece(`leg.${side}.1`, capsules(2.6, ink, [x, -8, x, -4.4]));
-    skin.piece(`leg.${side}.2`, capsules(2.4, ink, [x, -4.4, x, -2]), capsules(2.6, back ? far('leather') : lit('leather'), [x, -2.6, x, -0.6]));
-    skin.piece(`foot.${side}`, capsules(1.6, back ? far('leather') : shade('leather'), [x - 0.3, -0.5, x + 1.5, -0.5]));
-  };
-  leg('l', -1.7, true);
-  leg('r', 1.7, false);
-  skin.piece('spine',
-    smooth(lit(look.tunic), [[-3.6, -17.8], [3.8, -17.8], [4.4, -8.6], [2.4, -7.2], [-2.6, -7.2], [-4.2, -8.6]]),
-    smooth(shade(look.tunic), [[-3.6, -17.8], [-1.4, -17.8], [-1.8, -7.2], [-2.6, -7.2], [-4.2, -8.6]]),
-    capsules(1.2, lit('leather'), [-4, -10, 4.2, -10]),
-    discs(lit('gilt'), [-3, -17.2, 0.7], [3, -17.2, 0.7]));
-  // A gown falls from the belt to the ankles over the legs, and sways with the hips.
-  if (look.gown)
-    skin.piece('spine', smooth(lit(look.tunic), [[-4.2, -10], [4.4, -10], [5.6, -1.4], [0.4, -0.8], [-5.2, -1.4]]),
-      smooth(shade(look.tunic), [[-4.2, -10], [-1.6, -10], [-1.2, -0.9], [-5.2, -1.4]]));
-  if (look.necklace) skin.piece('chest', discs(lit('gilt'), [-1.6, -16.6, 0.7], [0, -16.1, 0.8], [1.6, -16.6, 0.7]), discs(lit('madder'), [0, -16, 0.4]));
-  // The head: a round face and two dot eyes, no mouth or nose; the hair falls behind and over the brow.
-  const hair = lit(look.hair), hairShade = shade(look.hair), ink = lit('ink');
-  skin.piece('head',
-    smooth(hairShade, look.gown ? [[-5, -26], [-1, -28], [-0.6, -15.6], [-3.4, -12.6], [-5.8, -16.4]] : [[-4.6, -26], [-1, -27.6], [-1.4, -20], [-4.2, -18.8], [-5.4, -21.4]]),
-    discs(lit(look.skin), [0.6, -23.4, 5.2, 5.1]),
-    smooth(hair, [[-4.6, -24], [-3.4, -27.6], [0.4, -29.2], [4, -28.6], [6, -26.2], [4, -26.4], [1.4, -26.4], [-1.6, -25], [-2.8, -22.6]]),
-    ...(look.beard ? [smooth(hair, [[-0.8, -21.4], [1.8, -21], [4.4, -21.4], [5.9, -22.2], [5.6, -19.2], [3.6, -16.6], [1.4, -16.2], [-0.6, -17.8]])] : []),
-    ...(look.helmet ? [smooth(lit('iron'), [[-4.6, -25], [-2.8, -28.8], [1, -30], [4.8, -28.8], [6.2, -25.6], [0.6, -26.2]]),
-      smooth(shade('iron'), [[-4.6, -25], [-2.8, -28.8], [-0.4, -29.6], [-1.2, -26]]), capsules(0.7, lit('bronze'), [-4.4, -25.4, 6, -25.8])] : []),
-    discs(ink, [2.2, -23.7, 0.6, 0.66], [4.6, -23.6, 0.55, 0.62]));
-  skin.piece('arm.r.1', capsules(2.7, lit(look.tunic), [3.7, -16.6, 3.7, -12.6]));
-  const held = item(look.item);
-  skin.piece('hand.r', held);
-  skin.piece('arm.r.2', capsules(2.4, lit(look.tunic), [3.7, -12.6, 3.7, -9.6]), discs(lit(look.skin), [3.7, -8.6, 1.35]));
-  return { node, figure, skin, held };
+
+function fist(skin: RigSkin, id: AesirId, side: Side): void {
+  const joint = `hand.${side}`, bone = skin.skeleton.bone(joint);
+  const x = skin.skeleton.restX[bone], y = skin.skeleton.restY[bone], w = id === 'thor' ? 1.33 : 1.14;
+  const thumb = side === 'r' && (id === 'thor' || id === 'tyr') ? 0.38 : 0;
+  skin.piece(joint, new ShapeNode().fill(...limbTone(aesirAttire[id].skin, side === 'r'))
+    .moveTo(x - w, y - 0.6)
+    .cubicTo(x - 0.8, y - 1.4 - thumb, x + 0.78, y - 1.32, x + w, y - 0.35)
+    .cubicTo(x + w + 0.2, y + 0.48, x + 0.73, y + 1.23, x - 0.08, y + 1.19)
+    .cubicTo(x - 1, y + 1.2, x - w - 0.12, y + 0.42, x - w, y - 0.6).close());
 }
-/** A god's figure, built once. */
+
+/** Mjölnir in flight, centred on the head so it can turn as it travels. */
+export const aesirFlyingHammer = (): SceneNode => new SceneNode().add(aesirWeapon('thor').translate(0, 4.3));
+
 export function aesirParts(id: AesirId): AesirParts {
-  if (id === 'thor') {
-    const t = thorParts();
-    // Only what he needs on the field: no seat, no boulder, no horn.
-    t.boulder.opacity(0);
-    t.horn.opacity(0);
-    t.belted.opacity(0);
-    return { node: t.node, figure: t.figure, skin: t.skin, held: t.hammer, thor: t };
-  }
-  return figureOf(looks[id]);
+  const figure = humanoidFigure(build), skin = new RigSkin(figure.skeleton);
+  const node = new SceneNode().add(discs([0, 0, 0, 90], [0, 0.2, 7.2, 2.6])).add(skin.node);
+  const { skeleton } = figure, hand = skeleton.bone('hand.r');
+  const weapon = aesirWeapon(id).translate(skeleton.restX[hand], skeleton.restY[hand]);
+  const held = new SceneNode().add(weapon);
+
+  // The .r arm reaches toward +x on the far side of the torso. The .l arm is nearest the camera.
+  aesirCape(skin, id);
+  sleeve(skin, id, 'r');
+  skin.piece('hand.r', held);
+  fist(skin, id, 'r');
+  leg(skin, id, 'l');
+  leg(skin, id, 'r');
+  aesirClothes(skin, id);
+  sleeve(skin, id, 'l');
+  aesirMantle(skin, id);
+  aesirHead(skin, id);
+  // The shield covers Týr's near forearm below the elbow and rides it through both facings.
+  if (id === 'tyr') skin.piece('arm.l.2', tyrShield(-4.8, -10.9));
+  else fist(skin, id, 'l');
+  return { id, node, figure, skin, held };
 }
+
 export enum AesirPose {
   Idle,
   Walk,
   Run,
-  /** His blow; `t` seconds into it. */
   Strike,
-  /** His skill called: an arm raised; `t` seconds into it. */
   Call,
 }
+export const aesirPoseSpan = { strike: 0.55, call: 0.8 };
 const clips = humanoidClips;
-/** Poses a god; `elapsed` seconds since the last frame ease one motion into the next. */
-export function poseAesir(parts: AesirParts, pose: AesirPose, t: number, clock: number, elapsed: number): void {
-  if (parts.thor) {
-    // Thor's own poses: his throw is his blow, his cheer the lightning's call.
-    const as = pose === AesirPose.Strike ? ThorPose.Throw : pose === AesirPose.Call ? ThorPose.Cheer : pose === AesirPose.Run ? ThorPose.Run : pose === AesirPose.Walk ? ThorPose.Walk : ThorPose.Idle;
-    poseThor(parts.thor, as, t, clock, elapsed);
-    return;
+const actions: Record<AesirId, { strike: RigClip; call: RigClip }> = {
+  thor: { strike: clips.chop, call: clips.shout },
+  loki: { strike: clips.thrust, call: clips.offer },
+  freyja: { strike: clips.offer, call: clips.offer },
+  tyr: { strike: clips.slash, call: clips.slash },
+};
+const carrying = {
+  thor: { upper: -0.16, fore: -0.27, grip: 0.78, runGrip: 1.15, steadiness: 0.44, cape: 0.24 },
+  loki: { upper: -0.26, fore: -0.25, grip: -0.37, runGrip: -0.66, steadiness: 0.34, cape: 0.37 },
+  freyja: { upper: -0.33, fore: -0.3, grip: 0.18, runGrip: 0.18, steadiness: 0.94, cape: 0.15 },
+  tyr: { upper: -0.24, fore: -0.29, grip: 1.02, runGrip: 1.29, steadiness: 0.63, cape: 0.2 },
+};
+const attackGrip = {
+  thor: [0.76, 2.09],
+  loki: [-0.65, -1.48],
+  tyr: [0.99, 1.86],
+} as const;
+const mix = (from: number, to: number, u: number) => from + (to - from) * u;
+const progress = (t: number) => Math.max(0, Math.min(1, t));
+const impactPhase = 0.22;
+
+/** Combat starts the pose when the engine hits or casts. Read its contact early, then play out the recovery. */
+function actionFrame(clip: RigClip, t: number, span: number): number {
+  const hit = clip.markers.contact;
+  if (hit === undefined) return clip.frames * progress(t / span);
+  const accent = span * impactPhase;
+  return t < accent
+    ? mix(Math.max(0, hit - 9), hit, progress(t / accent))
+    : mix(hit, clip.frames, progress((t - accent) / (span - accent)));
+}
+
+function followThrough(parts: AesirParts, pose: AesirPose, clock: number, t: number, p: RigPose): void {
+  const { id, figure: { skeleton } } = parts;
+  const look = carrying[id], running = pose === AesirPose.Run, travelling = running || pose === AesirPose.Walk;
+  const acting = pose === AesirPose.Strike || pose === AesirPose.Call;
+  const stride = travelling ? t * 2 * Math.PI / (running ? clips.run.frames : clips.walk.frames) : 0;
+  const span = pose === AesirPose.Strike ? aesirPoseSpan.strike : aesirPoseSpan.call;
+  const phase = progress(t / span);
+  const gesture = acting ? Math.sin(Math.PI * phase) : 0;
+  p.angle[skeleton.bone('cape')] = travelling
+    ? look.cape * ((running ? 0.87 : 0.46) + 0.22 * Math.sin(stride - 0.8))
+    : 0.016 * Math.sin(clock * 2.6) + 0.17 * gesture;
+  p.angle[skeleton.bone('hem')] = travelling ? 0.115 * Math.sin(stride - 0.6) : 0.08 * gesture;
+
+  const upper = skeleton.bone('arm.r.1'), fore = skeleton.bone('arm.r.2'), grip = skeleton.bone('hand.r');
+  if (id === 'tyr') {
+    const arm = skeleton.bone('arm.l.1'), elbow = skeleton.bone('arm.l.2');
+    p.angle[arm] = mix(p.angle[arm], -0.1, 0.82);
+    p.angle[elbow] = mix(p.angle[elbow], -0.25, 0.8);
   }
-  const { figure } = parts, frame = (clip: RigClip, at: number) => Math.max(0, Math.min(clip.frames - 0.01, at));
+  const castingFire = id === 'loki' && pose === AesirPose.Call;
+  if (!acting || castingFire) {
+    p.angle[upper] = mix(p.angle[upper], look.upper, look.steadiness);
+    p.angle[fore] = mix(p.angle[fore], look.fore, look.steadiness);
+  }
+  if (id === 'freyja' && travelling) {
+    p.shiftY[skeleton.bone('hem')] -= running ? 0.36 : 0.18;
+    for (const side of ['l', 'r']) {
+      p.angle[skeleton.bone(`leg.${side}.1`)] *= 0.65;
+      p.angle[skeleton.bone(`leg.${side}.2`)] *= 0.7;
+    }
+  }
+  // Turn the prop about the grip. The blade or hammer head leads the motion past the wrist at contact.
+  let angle = running ? look.runGrip : look.grip;
+  if (id === 'freyja') angle = look.grip + gesture * 0.44;
+  else if (pose === AesirPose.Strike || (id === 'tyr' && pose === AesirPose.Call)) {
+    const [raised, impact] = attackGrip[id];
+    angle = phase < impactPhase
+      ? mix(raised, impact, phase / impactPhase)
+      : mix(impact, look.grip, (phase - impactPhase) / (1 - impactPhase));
+  } else if (id === 'thor' && pose === AesirPose.Call) {
+    angle = look.grip - 0.62 * gesture;
+  }
+  let parentTurn = 0;
+  for (let bone = fore; bone >= 0; bone = skeleton.parents[bone])
+    parentTurn += Math.max(skeleton.min[bone], Math.min(skeleton.max[bone], p.angle[bone]));
+  p.angle[grip] = angle - parentTurn;
+}
+
+/** Plays the existing 24 fps world rig poses with an attached garment hem and cape. */
+export function poseAesir(parts: AesirParts, pose: AesirPose, t: number, clock: number, elapsed: number): void {
+  const { id, figure } = parts;
+  const follow = (p: RigPose) => followThrough(parts, pose, clock, t, p);
   switch (pose) {
-    case AesirPose.Walk: figure.play(clips.walk, t, elapsed); break;
-    case AesirPose.Run: figure.play(clips.run, t, elapsed); break;
-    case AesirPose.Strike: {
-      const contact = clips.slash.markers.contact ?? 26;
-      figure.play(clips.slash, frame(clips.slash, contact - 9 + t * 30), elapsed, 0.08);
+    case AesirPose.Walk: figure.play(clips.walk, t, elapsed, 0.14, follow); break;
+    case AesirPose.Run: figure.play(clips.run, t, elapsed, 0.14, follow); break;
+    case AesirPose.Strike:
+    case AesirPose.Call: {
+      const move = pose === AesirPose.Strike ? 'strike' : 'call', clip = actions[id][move];
+      figure.play(clip, actionFrame(clip, t, aesirPoseSpan[move]), elapsed, 0.075, follow);
       break;
     }
-    case AesirPose.Call: figure.play(clips.raise, frame(clips.raise, t * 30), elapsed, 0.15); break;
-    default: figure.play(clips.idle, (clock * 30) % clips.idle.frames, elapsed, 0.3);
+    default: figure.play(clips.idle, clock * 30, elapsed, 0.22, follow);
   }
   parts.skin.pose(Array.from({ length: figure.skeleton.count }, (_, bone) => figure.frame.matrix(bone)));
 }
