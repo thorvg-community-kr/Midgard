@@ -43,13 +43,14 @@ export const kindRunes: Readonly<Record<UnitType, readonly Stroke[]>> = {
   ],
 };
 export const birthRuneRules = {
-  /** The circle's radius across the ground, in world pixels; the ground is seen at 2:1. */
-  radius: 16,
+  /** The circle's radius across the ground, in world pixels; the ground is seen at 2:1. About a tree child's size (the
+   * user, 2026-12-04: "as big as a unit, and thin"). */
+  radius: 9,
   /** The glyph's half-size against the circle's radius. */
   glyph: 0.62,
   /** Stroke widths in world pixels: the glyph's and the circle's. */
-  stroke: 2.6,
-  ring: 1.6,
+  stroke: 1.1,
+  ring: 0.7,
   /** From the tree giving way: the writing begins, the circle takes, each stroke takes; then it holds and fades in steps. */
   begin: 0.12,
   circle: 0.34,
@@ -61,7 +62,7 @@ export const birthRuneRules = {
   most: 8,
   crowdMost: 3,
   /** The groove under the gilt: down this many world pixels, in the kind's shade. */
-  groove: 0.9,
+  groove: 0.5,
 };
 interface Rune {
   node: SceneNode;
@@ -141,7 +142,7 @@ function build(rune: Rune, age: number): void {
     { x: cx, y: cy } = rune.at;
   rune.groove.reset();
   rune.face.reset();
-  const layers: [ShapeNode, number, number][] = [[rune.groove, r.groove, 0.5], [rune.face, 0, 0]];
+  const layers: [ShapeNode, number, number][] = [[rune.groove, r.groove, 0.3], [rune.face, 0, 0]];
   for (const [shape, dy, grow] of layers) {
     // The circle, drawn round from its back, written over `circle` seconds.
     const round = clamp(age / r.circle, 0, 1);

@@ -49,10 +49,12 @@ try {
       t.told.push('hint:first-life', 'hint:give-life', 'hint:tent', 'hint:switch-kind', 'hint:formation');
     });
     // Take the opening choice, and any other, so no card stands over the world.
-    for (let i = 0; i < 60; ++i) {
+    // The opening choice waits for the arrival's camera to rest, so wait for it to come and be taken.
+    for (let i = 0, taken = false; i < 120; ++i) {
       const open = await page.evaluate(async () => (await import('/apps/web/src/native/odin-perk-hud.ts')).perkCardsOpen(goldfantasy.app.gameSession.game));
-      if (!open && i > 10) break;
+      if (!open && taken && i > 10) break;
       if (open) {
+        taken = true;
         await page.evaluate(async () => (await import('/apps/web/src/native/odin-perk-hud.ts')).perkCardsKey(goldfantasy.app.gameSession.game, '1'));
       }
       await frames(20);
