@@ -147,10 +147,11 @@ try {
   }
   // The runners: a low shot with a long tail, the ground blazing (or ice jutting) behind it as it passes.
   for (const v of wants('runner') ? ['fire', 'ice'] : []) {
-    for (const [zoom, tag] of [[4.2, ''], [7, '-close']]) {
+    // The close view looks at the far end of the run, where the fire runner's blaze spreads.
+    for (const [zoom, tag, ahead] of [[4.2, '', 2.4], [7, '-close', 3.6]]) {
       await stage(v, 2, true, 0, 1, false, true);
-      await view(zoom, 1.6, -1.6);
-      await strip(`${v}-runner2${tag}`, `${v} runner at zoom ${zoom}`, 24, 0, 'runner', { x: 140, y: 160, width: 1000, height: 480 });
+      await view(zoom, ahead, -ahead);
+      await strip(`${v}-runner2${tag}`, `${v} runner at zoom ${zoom}`, 50, 0, 'runner', { x: 40, y: 140, width: 1200, height: 520 });
     }
   }
   // Deaths: raiders that fall to the mage's bolts (plain kills) and to Odin's thrust and merged warriors (heavy kills).

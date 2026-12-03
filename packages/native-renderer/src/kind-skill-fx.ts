@@ -18,6 +18,8 @@ import type { CombatTown } from '../../engine/src/town-monsters';
 import type { Town } from '../../engine/src/town';
 import { burstAt, burstOver, streamAt } from './particles/particle-emitters';
 import { followCreature } from './particles/particle-system';
+import { recipes } from './particles/particle-recipes';
+import { hash01 } from '../../engine/src/numeric';
 import { staffLaunch } from './staff-head';
 import type { WorldRendererState } from './world-renderer-state';
 
@@ -100,6 +102,30 @@ function runner(s: WorldRendererState, town: Town, cast: KindCast): void {
       foot = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
     burstAt(s, town, ice ? 'runner-spike' : 'runner-blaze', { foot, seed: seed + 1 + k, at: cast.contact + along / speed - 0.02 });
   }
+  if (!ice) spreadAtEnd(s, town, cast, length, cast.contact + length / speed, seed + 200);
+}
+/** The fire runner's end (the user, 2026-12-03, of the older runner: "the projectile passes and at the end it spreads"):
+ * where the head stops, the fire spills out over the ground ring by ring, tall tongues popping up and dying down. */
+export const runnerSpread = { rings: [0, 0.45, 0.9], counts: [1, 5, 7], sizes: [1, 0.9, 0.72], gap: 0.07, fan: 1.6 };
+function spreadAtEnd(s: WorldRendererState, town: Town, cast: KindCast, length: number, at: number, seed: number): void {
+  const r = runnerSpread, crowd = crowdView(s),
+    dx = (cast.to.x - cast.from.x) / (length || 1), dy = (cast.to.y - cast.from.y) / (length || 1), ahead = Math.atan2(dy, dx);
+  burstAt(s, town, 'skill-scorch', { foot: cast.to, seed, at, change: { size: 2.6, life: 1.6 } });
+  r.rings.forEach((radius, ring) => {
+    if (crowd && ring === 2) return;
+    const count = crowd ? Math.ceil(r.counts[ring] / 2) : r.counts[ring];
+    for (let k = 0; k < count; ++k) {
+      // Rings fan out forward and to the sides, the way the head was going, never back over the path it blazed.
+      const a = ahead + (count > 1 ? (k / (count - 1) - 0.5) * r.fan * 2 : 0),
+        jitter = (hash01(seed, ring, k) - 0.5) * 0.2,
+        foot = { x: cast.to.x + Math.cos(a + jitter) * radius, y: cast.to.y + Math.sin(a + jitter) * radius },
+        base = recipes['runner-spread'].size;
+      burstAt(s, town, 'runner-spread', {
+        foot, seed: seed + 1 + ring * 16 + k, at: at + ring * r.gap + hash01(seed, ring, k, 2) * 0.03,
+        change: { size: [base[0] * r.sizes[ring], base[1] * r.sizes[ring]] },
+      });
+    }
+  });
 }
 function hammer(s: WorldRendererState, town: Town, cast: KindCast): void {
   const seed = cast.serial * 23, at = cast.contact;

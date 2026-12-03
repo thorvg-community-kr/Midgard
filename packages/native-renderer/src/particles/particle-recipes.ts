@@ -864,6 +864,13 @@ export const recipes = {
     sizeCurve: 'emerge', tones: ['fire', 'lava'], toneB: 'glass', stagger: 0.04, layer: 1, held: 2, tier: Standing,
     priority: Priority.Moment, cap: 120, pales: true, fade: 'shrink',
   },
+  /** The fire runner's end: where its head stops the fire spills out over the ground, tall tongues popping up and down. */
+  'runner-spread': {
+    shape: 'tongue', count: 2, lean: 1, life: [0.42, 0.6], motion: 'ease', travel: 'out', speed: [4, 9], spread: 0.35,
+    direction: -Math.PI / 2, scatter: [3, 1], align: 'upright', size: [11, 15], aspect: 1.45, least: 10, uneven: true,
+    sizeCurve: 'pop', end: 0.25, tones: ['fire.shade', 'fire', 'lava'], toneB: 'glass', stagger: 0.03, layer: 1, held: 2,
+    tier: Standing, priority: Priority.Moment, cap: 90, pales: true, fade: 'shrink', skipWithReducedMotion: true,
+  },
   /** An ice runner's head: a long shard flying flat and low, its pale streak long behind it. */
   'runner-ice': {
     shape: 'icicle', count: 1, life: 0.6, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
