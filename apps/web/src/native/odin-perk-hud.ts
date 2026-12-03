@@ -6,7 +6,7 @@ import { Product } from '../../../../packages/engine/src/building-catalog';
 import { drawResourceIcon } from './resource-icon-hud';
 import { favourWords } from '../../../../packages/engine/src/hero-favour';
 import type { Shape } from '@thorvg/webcanvas';
-import { Align, ButtonStyle, EventType, Rect, board, button, tag, well } from '../../../../packages/native-ui/src';
+import { Align, EventType, Rect, board, button, tag, well, type Color } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -31,13 +31,14 @@ import { tooltip, wrapText } from './game-combat-hud';
 import type { GameCommandApp } from './game-commands';
 import { hudGlyph } from './hud-glyphs';
 import { kindPicture, perkPicture } from './perk-picture';
+import { cardBackPaths, type CardBackTone } from './card-back';
 import { windowBackdrop } from './hud-window';
 import { floatingWords } from './floating-words';
 import { topBand } from './game-windows';
 import { holdOdinInput, openBuildOnSet } from './odin-controls';
 import { Tool } from '../../../../packages/engine/src/game-tools';
 import { openBuildMenu } from './build-window';
-import { cornerKey, keyChip, lastArc, pillTile } from './odin-arc';
+import { cornerKey, lastArc, pillTile } from './odin-arc';
 import { keysShown, withKey } from './key-words';
 import { odinLevelCell, treeBornChipBounds } from './tree-born-hud';
 import { shownPosition } from './presented-motion';
@@ -183,6 +184,8 @@ interface CardsView {
   /** Where the cards stood in the last frame drawn, and what they were. */
   rects: Rect[];
   cards: PerkSpec[];
+  /** The offer in hand could be swapped, so its cards stand over a row of swap buttons (kept as one is chosen). */
+  swappable: boolean;
   chosen: { card: number; row: PerkSpec; to: Rect | null } | null;
   /** Another choice follows the one just made. */
   more: boolean;
@@ -201,7 +204,7 @@ const viewOf = (app: object): CardsView => {
   let view = views.get(app);
   if (!view)
     views.set(app, (view = {
-      town: null, phase: 'closed', at: 0, burst: false, previousPaused: false, shown: -1, from: -1, rects: [], cards: [],
+      town: null, phase: 'closed', at: 0, burst: false, previousPaused: false, shown: -1, from: -1, rects: [], cards: [], swappable: false,
       chosen: null, more: false, taken: [], swap: null, lit: null, held: null, kind: 'level',
     }));
   return view;
@@ -321,40 +324,48 @@ function dealtShare(app: GameHudApp, view: CardsView, i: number): number {
 }
 
 interface CardsLayout {
-  /** The heading over the row, and all that the cards and the heading cover. */
+  /** The heading over the row, and all that the cards, their swap buttons and the heading cover. */
   title: Rect;
   block: Rect;
-  /** Each card whole: its board, its paper face and its buttons. */
+  /** Each card whole, its board and its paper face; the whole card is what a press takes. */
   cards: Rect[];
+  /** A phone held upright: three small cards side by side. */
   narrow: boolean;
-  /** The height of the Choose and Swap row at the foot of each card. */
-  bh: number;
+  /** The round swap button under each card (its width and height), 0 when the offer cannot be swapped. */
+  sb: number;
 }
-/** Each card is a board of its own, and nothing stands behind them: a row on a wide screen, a column on a phone. */
-const cardRules = { pad: 8, gap: 20, narrowGap: 14, titleH: 54, lift: 6 };
-function layout(app: GameHudApp, width: number, height: number, count: number): CardsLayout {
+/** Each card is a board of its own, and nothing stands behind them: always a row of upright cards, small on a phone. */
+const cardRules = { pad: 8, narrowPad: 5, gap: 20, narrowGap: 8, margin: 24, narrowMargin: 10, titleH: 54, lift: 6, swapGap: 10, tall: 1.18, narrowTall: 1.62 };
+function layout(app: GameHudApp, width: number, height: number, count: number, swappable: boolean): CardsLayout {
   const r = cardRules,
     narrow = count > 1 && width < 640 && height > width,
     gap = narrow ? r.narrowGap : r.gap,
-    bh = app.touchMode ? 44 : 28,
-    cardW = narrow ? Math.min(396, width - 32) : Math.min(count === 1 ? 304 : 260, (width - 48 - gap * (count - 1)) / count),
+    sb = swappable ? (app.touchMode ? 44 : 34) : 0,
+    below = sb ? sb + r.swapGap : 0,
     // The heading keeps under the top band, so it never lies over the clock or the tally dimmed behind it.
     band = Math.min(topBand(app), height / 4),
     room = height - band - 16,
-    cardH = narrow ? Math.min(204, Math.floor((room - r.titleH - gap * (count - 1)) / count)) : Math.min(344, room - r.titleH - 24),
-    innerW = narrow ? cardW : cardW * count + gap * (count - 1),
-    innerH = narrow ? cardH * count + gap * (count - 1) : cardH,
+    most = room - r.titleH - below - (narrow ? 8 : 24),
+    wide = Math.min(count === 1 ? 304 : 260, (width - (narrow ? r.narrowMargin : r.margin) * 2 - gap * (count - 1)) / count),
+    cardH = Math.floor(Math.min(narrow ? wide * r.narrowTall : 310, most)),
+    // A card stays upright however short the window: never wider than it is tall.
+    cardW = Math.floor(narrow ? wide : Math.min(wide, cardH / r.tall)),
+    innerW = cardW * count + gap * (count - 1),
+    innerH = cardH + below,
     x = Math.round((width - innerW) / 2),
     y = Math.round(Math.max(band, (height - innerH - r.titleH) / 2)),
     top = y + r.titleH;
-  const cards = Array.from({ length: count }, (_, i) =>
-    narrow ? new Rect(x, top + i * (cardH + gap), cardW, cardH) : new Rect(x + i * (cardW + gap), top, cardW, cardH),
-  );
-  return { title: new Rect(x, y, innerW, r.titleH - 10), block: new Rect(x, y, innerW, r.titleH + innerH), cards, narrow, bh };
+  const cards = Array.from({ length: count }, (_, i) => new Rect(x + i * (cardW + gap), top, cardW, cardH));
+  return { title: new Rect(x, y, innerW, r.titleH - 10), block: new Rect(x, y, innerW, r.titleH + innerH), cards, narrow, sb };
 }
-/** The paper face of a card, above its row of buttons. */
-const faceOf = (card: Rect, look: CardsLayout): Rect =>
-  new Rect(card.x + cardRules.pad, card.y + cardRules.pad, card.w - cardRules.pad * 2, card.h - cardRules.pad * 2 - look.bh - 6);
+/** The paper face of a card, inside its board. */
+const faceOf = (card: Rect, look: CardsLayout): Rect => {
+  const pad = look.narrow ? cardRules.narrowPad : cardRules.pad;
+  return new Rect(card.x + pad, card.y + pad, card.w - pad * 2, card.h - pad * 2);
+};
+/** The round swap button under a card. */
+const swapOf = (card: Rect, look: CardsLayout): Rect =>
+  new Rect(Math.round(card.x + card.w / 2 - look.sb / 2), card.y + card.h + cardRules.swapGap, look.sb, look.sb);
 /** A card's own board: dusk, gilt for a rare card, woad for a mastery, with its thickness and hard shadow. */
 function cardBoard(app: GameHudApp, r: Rect, row: PerkSpec | null, hovered = false): void {
   const rare = !!row?.rare, mastery = !!row?.mastery;
@@ -367,31 +378,32 @@ function cardBody(app: GameHudApp, row: PerkSpec, card: Rect, look: CardsLayout,
   if (lift > 0) app.context.rect(new Rect(card.x + 2, card.y + 6, card.w - 4, card.h), app.theme.shadow, 8);
   const at = new Rect(card.x, card.y - lift, card.w, card.h);
   cardBoard(app, at, row, hovered);
-  cardFace(app, row, faceOf(at, look), look.narrow, hovered);
+  cardFace(app, row, faceOf(at, look), hovered);
 }
-/** The figure stays together beside the words on a phone and above them on a wide card. */
-function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, hovered: boolean): void {
+/** The picture above the words; a phone's small card sets them smaller, never under 11 pixels. */
+function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, hovered: boolean): void {
   const c = app.context, t = app.theme, rare = !!row.rare, mastery = !!row.mastery;
   // A rare card's board is gilt and it counts twice; a mastery's is woad (`cardBoard`).
   tag(c, face, { cut: 5 });
   if (hovered) c.rect(new Rect(face.x + 4, face.y + face.h - 4, face.w - 8, 2), t.inkAccent, 1);
-  const compact = face.h < 190 || face.w < 180,
-    art = narrow ? new Rect(face.x + 6, face.y + 6, Math.min(104, face.w * 0.29), face.h - 12) :
-      new Rect(face.x + 6, face.y + 6, face.w - 12, Math.min(142, face.h * (compact ? 0.38 : 0.53))),
-    textX = narrow ? art.x + art.w + 10 : face.x + 12,
-    textW = face.x + face.w - 12 - textX,
-    align = narrow ? Align.Start : Align.Center,
-    titleSize = compact ? 14 : 16, bodySize = compact ? 12 : 13,
-    titleH = titleSize + 5, lineH = bodySize + 4,
-    title = wrapText(c, row.name, textW, titleSize, 2, true),
-    top = narrow ? face.y + 6 : art.y + art.h + 8,
+  const small = face.w < 140,
+    compact = small || face.h < 190 || face.w < 180,
+    edge = small ? 4 : 6,
+    art = new Rect(face.x + edge, face.y + edge, face.w - edge * 2, Math.min(164, face.h * (small ? 0.4 : compact ? 0.42 : 0.56))),
+    textX = face.x + (small ? 5 : 12),
+    textW = face.x + face.w - (small ? 5 : 12) - textX,
+    align = Align.Center,
+    titleSize = small ? 13 : compact ? 14 : 16, bodySize = small ? 11 : compact ? 12 : 13,
+    titleH = titleSize + (small ? 3 : 5), lineH = bodySize + (small ? 3 : 4),
+    title = wrapText(c, row.name, textW, titleSize, small ? 3 : 2, true),
+    top = art.y + art.h + (small ? 5 : 8),
     taken = perkCount(app.town, row.id),
     counted = row.most > 1 && (taken > 0 || rare),
     // A card of the Æsir: what it costs, or what the stores still lack, on its foot.
     lacks = row.cost ? aesirLacks(app.town as unknown as Town, row.cost) : null,
     available = face.y + face.h - (counted || row.cost ? 22 : 6) - top,
     lines = wrapText(c, row.line, textW, bodySize, Math.max(1, Math.floor((available - title.length * titleH - 3) / lineH))),
-    y = top + (narrow ? Math.max(0, (available - title.length * titleH - 3 - lines.length * lineH) / 2) : 0);
+    y = top;
   c.rect(art, tone(palette.hudPaper.shade), 4);
   perkPicture(c, row, art.inset(4));
   // A row of one kind names it on its picture (the user, 2026-12-02: "as individual kind upgrade cards").
@@ -420,13 +432,49 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, narrow: boolean, h
     // The level this card would bring (the user, 2026-11-30: "none of that 'chosen 1 of 4'; just show Lv1, Lv2, Lv3").
     c.text(new Rect(textX, face.y + face.h - 20, textW, 16), rare ? `Rare · Lv ${taken + 2}` : `Lv ${taken + 1}`, rare ? tone(palette.gilt.shade) : t.inkMuted, 11, true, align);
 }
-/** The back of a card: a dusk board with a gilt leaf. */
-function cardBack(app: GameHudApp, back: Rect): void {
-  board(app.context, back, { cut: 8 });
-  if (back.w > 24) hudGlyph(app.context, 'wake', back.x + back.w / 2, back.y + back.h / 2, tone(palette.gilt.lit), Math.min(1.4, back.w / 60));
+/** The back of a card: a dusk board, Odin's knot in a gilt roundel and a band of lozenges round it (`card-back.ts`).
+ * Its outlines are built once for the card's size and squeezed across as it turns. */
+function cardBack(app: GameHudApp, card: Rect, share: number): void {
+  const c = app.context,
+    w = Math.round(card.w),
+    h = Math.round(card.h),
+    narrowed = new Rect(card.x + (card.w * (1 - share)) / 2, card.y, card.w * share, card.h);
+  board(c, narrowed, { cut: 8, trim: { r: 0, g: 0, b: 0, a: 0 } });
+  if (narrowed.w < 6) return;
+  const ink: Record<CardBackTone, readonly [number, number, number]> = {
+    field: palette.hudBoard.shade,
+    well: palette.hudWell.lit,
+    gilt: palette.gilt.lit,
+    giltShade: palette.gilt.shade,
+  };
+  c.paint(JSON.stringify(['card-back', w, h]), () => {
+    const scene = new c.tvg.Scene(),
+      outline = (d: (string | number)[], evenOdd: boolean) => {
+        const shape = new c.tvg.Shape();
+        for (let i = 0; i < d.length; ) {
+          const op = d[i++], n = (k: number) => d[i + k] as number;
+          if (op === 'M') shape.moveTo(n(0), n(1)), (i += 2);
+          else if (op === 'L') shape.lineTo(n(0), n(1)), (i += 2);
+          else if (op === 'C') shape.cubicTo(n(0), n(1), n(2), n(3), n(4), n(5)), (i += 6);
+          else shape.close();
+        }
+        if (evenOdd) shape.fillRule(c.tvg.FillRule.EvenOdd);
+        return shape;
+      };
+    for (const p of cardBackPaths(w, h)) {
+      const shape = outline(p.d, !!p.evenOdd);
+      const [r, g, b] = ink[p.tone];
+      shape.fill(r, g, b, 255);
+      if (p.clip) shape.clip(outline(p.clip, true).fill(0, 0, 0, 255));
+      scene.add(shape);
+      shape.dispose();
+    }
+    return scene;
+  }, { e11: share, e12: 0, e13: narrowed.x, e21: 0, e22: 1, e23: card.y, e31: 0, e32: 0, e33: 1 });
 }
-/** A card as it is dealt: it slides up into its place and turns face up; under the pointer it lifts. `u` runs 0 to 1. */
-function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: Rect, look: CardsLayout, u: number, fixed: boolean, canSwap: boolean, swapped: boolean): void {
+/** A card as it is dealt: it slides up into its place and turns face up; under the pointer it lifts, and a press
+ * anywhere on it takes it. `u` runs 0 to 1. */
+function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: Rect, look: CardsLayout, u: number, canSwap: boolean): void {
   if (u <= 0) return;
   const c = app.context,
     id = 'perk-cards/card-' + i,
@@ -436,37 +484,64 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
     width = Math.abs(Math.cos(Math.PI * easeInOut(turn))),
     alpha = Math.round(255 * clamp01(u * 4));
   c.layer(screen, () => {
-    const narrowed = new Rect(at.x + (at.w * (1 - width)) / 2, at.y, at.w * width, at.h);
     if (turn < 0.5) {
-      cardBack(app, narrowed);
+      cardBack(app, at, width);
       return;
     }
-    const face = faceOf(at, look),
-      s = c.control(id, new Rect(at.x, at.y, at.w, face.y + face.h - at.y), (e) => {
-        if (e.type === EventType.Activate) take(app, i);
-      }),
-      // The whole card lifts under the pointer, its buttons too; a finger presses it down instead.
-      pointer = c.pointer(),
-      over = !app.touchMode && turn >= 1 && at.contains(pointer.x, pointer.y),
-      lift = s.pressed ? 0 : over || s.focused ? cardRules.lift : 0,
-      lifted = new Rect(at.x, at.y - lift, at.w, at.h);
+    const face = faceOf(at, look);
     if (turn < 1) {
+      const narrowed = new Rect(at.x + (at.w * (1 - width)) / 2, at.y, at.w * width, at.h);
       cardBoard(app, narrowed, row);
-      c.clip(narrowed, () => cardFace(app, row, face, look.narrow, false));
+      c.clip(narrowed, () => cardFace(app, row, face, false));
       return;
     }
+    // A card of the Æsir the stores cannot pay for cannot be taken.
+    const payable = !row.cost || !aesirLacks(app.town as unknown as Town, row.cost),
+      s = c.control(id, at, (e) => {
+        if (e.type === EventType.Activate) take(app, i);
+      }, payable),
+      // The whole card lifts under the pointer; a finger presses it down instead.
+      pointer = c.pointer(),
+      over = payable && !app.touchMode && at.contains(pointer.x, pointer.y),
+      lift = s.pressed ? 0 : over || s.focused ? cardRules.lift : 0;
     cardBody(app, row, at, look, lift, over || s.focused);
-    // At the card's foot: take it, or swap it once.
-    const inner = lifted.w - cardRules.pad * 2,
-      bw = fixed ? inner : (inner - 8) / 2,
-      by = lifted.y + lifted.h - cardRules.pad - look.bh,
-      choose = new Rect(lifted.x + cardRules.pad, by, bw, look.bh),
-      style = { fontSize: app.touchMode ? 14 : 13 };
-    const payable = !row.cost || !aesirLacks(app.town as unknown as Town, row.cost);
-    button(c, id + '/take', choose, 'Choose', () => take(app, i), ButtonStyle.Primary, payable, undefined, false, style);
-    if (keysShown(app) && bw >= 80) keyChip(c, choose, -1, String(i + 1));
-    if (!fixed) button(c, id + '/swap', new Rect(choose.x + bw + 8, by, bw, look.bh), swapped ? 'Swapped' : 'Swap', () => swap(app, i), ButtonStyle.Default, canSwap, undefined, false, style);
+    // Its key on a chip standing off the card's top right corner.
+    if (keysShown(app)) {
+      const chip = new Rect(at.x + at.w - 14, at.y - lift - 7, 20, 20);
+      tag(c, chip, { cut: 4 });
+      c.text(chip, String(i + 1), app.theme.ink, 12, true, Align.Center);
+    }
+    if (look.sb) swapButton(app, id + '/swap', swapOf(at, look), canSwap, () => swap(app, i));
   }, alpha);
+}
+/** Under a card, a round tile with the circling arrows: deal another card in its place, once an offer. */
+function swapButton(app: GameHudApp, id: string, r: Rect, enabled: boolean, run: () => void): void {
+  const c = app.context,
+    s = c.control(id, r, (e) => {
+      if (e.type === EventType.Activate) run();
+    }, enabled),
+    radius = r.w / 2,
+    sink = enabled ? (s.pressed ? 1 : 3) : 0,
+    face = new Rect(r.x, r.y + 3 - sink, r.w, r.h),
+    hot = enabled && (s.hovered || s.focused),
+    disc = (x: number, y: number, rr: number, ink: Color) => {
+      c.paint(JSON.stringify(['swap-disc', x, y, rr, ink]), () => new c.tvg.Shape().appendCircle(x, y, rr, rr).fill(ink.r, ink.g, ink.b, ink.a));
+    },
+    cx = face.x + radius, cy = face.y + radius;
+  // A round tile: its hard shadow and thickness under it while it can be pressed, a gilt rim under the pointer.
+  if (enabled) {
+    disc(cx, r.y + radius + 4, radius, app.theme.shadow);
+    disc(cx, r.y + radius + 3, radius, tone(palette.hudBoard.shade));
+  }
+  disc(cx, cy, radius, hot ? tone(palette.gilt.lit) : tone(palette.hudBoard.shade));
+  disc(cx, cy, radius - 2, tone(enabled ? palette.hudBoard.lit : palette.hudWell.lit));
+  hudGlyph(c, 'swap', face.x + face.w / 2, face.y + face.h / 2, enabled ? tone(hot ? palette.gilt.lit : palette.limewash.lit) : app.theme.muted, (r.w * 0.62) / 24);
+  // Its word under it while the pointer is on it.
+  if (!app.touchMode && hot) {
+    const w = c.textWidth('Swap', 12, true) + 16, label = new Rect(Math.round(cx - w / 2), r.y + r.h + 8, w, 20);
+    tag(c, label, { cut: 4 });
+    c.text(label, 'Swap', app.theme.ink, 12, true, Align.Center);
+  }
 }
 /**
  * A band along an ellipse from angle `from` to `to` (screen radians, the lower side between 0 and pi), `width` wide
@@ -624,7 +699,8 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     view.cards = offer.cards;
     view.kind = offer.kind ?? 'level';
   }
-  const look = layout(app, width, height, view.cards.length),
+  if (offer) view.swappable = !offer.fixed;
+  const look = layout(app, width, height, view.cards.length, view.swappable),
     screen = new Rect(0, 0, width, height);
   if (view.phase === 'in') view.rects = look.cards;
   const tin = view.phase === 'in' ? phaseTime(app, view) : 1e9,
@@ -668,7 +744,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
   }, Math.round(255 * Math.min(dim, rise)));
   if (view.phase === 'in') {
     view.cards.forEach((row, i) =>
-      dealtCard(app, screen, row, i, look.cards[i], look, dealtShare(app, view, i), offer!.fixed, offer!.canSwap, offer!.swapped === i),
+      dealtCard(app, screen, row, i, look.cards[i], look, dealtShare(app, view, i), offer!.canSwap),
     );
     if (tin < rules.deal + rules.dealGap * 3 + rules.dealTime + rules.burst || view.swap) c.requestAnimationFrame();
     return;

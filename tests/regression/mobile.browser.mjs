@@ -529,7 +529,7 @@ try {
         const cards = perkOffer(window.mobile.game.town)?.cards ?? [];
         return cards.length === 3 && cards[0].id === 'set:campfire';
       }));
-      await tapControl('perk-cards/card-0/take');
+      await tapControl('perk-cards/card-0');
       await frames(45);
       check('Choosing Campfire puts the fire in hand', await page.evaluate(() => window.mobile.game.tool === window.mobile.Tool.Campfire));
       await page.evaluate(async () => {
@@ -543,7 +543,7 @@ try {
         const { perkOffer } = await import('/packages/engine/src/odin-perks.ts');
         return perkOffer(window.mobile.game.town)?.cards[0].id === 'set:roads';
       }));
-      await tapControl('perk-cards/card-0/take');
+      await tapControl('perk-cards/card-0');
       await frames(45);
       check('Choosing Roads puts the road in hand', await page.evaluate(() => window.mobile.game.tool === window.mobile.Tool.Road));
       await page.evaluate(() => window.mobile.game.selectTool(window.mobile.Tool.Select));

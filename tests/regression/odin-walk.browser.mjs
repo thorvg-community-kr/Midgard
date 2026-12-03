@@ -450,20 +450,20 @@ try {
       const offer = await cards();
       assert.equal(offer.paused, true, 'A level gained stops the game');
       // The cards are dealt on the interface's own clock, which is the wall clock here.
-      for (let i = 0; i < 60 && !(await bounds('perk-cards/card-0/take')); i++) {
+      for (let i = 0; i < 60 && !(await bounds('perk-cards/card-0')); i++) {
         await page.waitForTimeout(50);
         await frames(1);
       }
-      assert.ok(await bounds('perk-cards/card-0/take'), 'The cards are open at once');
+      assert.ok(await bounds('perk-cards/card-0'), 'The cards are open at once');
       await page.keyboard.press('Escape');
       await frames(2);
-      assert.ok(await bounds('perk-cards/card-0/take'), 'Esc does not put the choice off');
+      assert.ok(await bounds('perk-cards/card-0'), 'Esc does not put the choice off');
       await shot('07c-level-cards', 'A level gained: the world dimmed, the cards dealt, the game stopped');
       // Always three cards, the founding chain's first, and one may be swapped (the user, 2026-12-02).
       assert.equal(offer.cards.length, 3);
       assert.equal(offer.cards[0], 'set:campfire');
       assert.ok(await bounds('perk-cards/card-0/swap'));
-      await click('perk-cards/card-0/take');
+      await click('perk-cards/card-0');
       for (let i = 0; i < 40 && (await cards()).paused; i++) {
         await page.waitForTimeout(50);
         await frames(1);

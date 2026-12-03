@@ -265,7 +265,7 @@ try {
   const away = async () => {
     // A level gained on the way stops the game with its cards: the first is taken, as a player would.
     for (let i = 0; i < 60 && (await controls()).some((c) => c.id === 'perk-cards'); ++i) {
-      const take = (await controls()).find((c) => c.id === 'perk-cards/card-0/take' && c.enabled);
+      const take = (await controls()).find((c) => c.id === 'perk-cards/card-0' && c.enabled);
       if (take) await page.mouse.click(take.bounds.x + take.bounds.w / 2, take.bounds.y + take.bounds.h / 2);
       // The cards are dealt on the interface's own clock, the wall clock here.
       await page.waitForTimeout(50);

@@ -111,7 +111,7 @@ try {
   const pick = async (page, frames, click, want) => {
     await settle(page, frames);
     const i = await page.evaluate((want) => mod.perks.perkOffer(goldfantasy.app.gameSession.game.town).cards.findIndex((c) => c.id.includes(want)), want);
-    if (!(await click(`perk-cards/card-${Math.max(0, i)}/take`)))
+    if (!(await click(`perk-cards/card-${Math.max(0, i)}`)))
       await page.evaluate((i) => mod.hud.perkCardsKey(goldfantasy.app.gameSession.game, String(i + 1)), Math.max(0, i));
     await settle(page, frames);
   };

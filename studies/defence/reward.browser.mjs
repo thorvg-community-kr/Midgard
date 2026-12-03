@@ -248,13 +248,13 @@ try {
         for (let f = 1; f <= 120; ++f) {
           await frames(1);
           t = f / 60;
-          const r = await page.evaluate(() => ['perk-cards/card-0/take', 'perk-cards/card-2/take', 'perk-cards/card-0'].map((id) => !!game.context.controls.find((c) => c.enabled && c.id === id)));
+          const r = await page.evaluate(() => ['perk-cards/card-0', 'perk-cards/card-2', 'perk-cards/card-0'].map((id) => !!game.context.controls.find((c) => c.enabled && c.id === id)));
           if (first < 0 && r[2]) first = t;
           if (all < 0 && r[1]) all = t;
           if (scene === 'level' && marks.some((m) => Math.abs(m - t) < 1 / 120)) await shot(`in-${t.toFixed(2)}`);
         }
         const card = await page.evaluate(() => window.plainCard());
-        const take = await bounds(`perk-cards/card-${card}/take`);
+        const take = await bounds(`perk-cards/card-${card}`);
         await press(take);
         let back = -1;
         const outMarks = [0.1, 0.2, 0.35];
@@ -284,11 +284,11 @@ try {
         if (!touch) await page.keyboard.down('d');
         await frames(10);
         await page.evaluate(() => window.levelUp());
-        for (let i = 0; i < 300 && !(await bounds('perk-cards/card-0/take')); ++i) await frames(1);
+        for (let i = 0; i < 300 && !(await bounds('perk-cards/card-0')); ++i) await frames(1);
         await frames(10);
         await shot('1-cards');
         console.log(device, 'tool at the cards', await state());
-        const take = await bounds(`perk-cards/card-${await page.evaluate(() => window.plainCard())}/take`);
+        const take = await bounds(`perk-cards/card-${await page.evaluate(() => window.plainCard())}`);
         await press(take);
         await frames(8);
         await shot('2-chosen');

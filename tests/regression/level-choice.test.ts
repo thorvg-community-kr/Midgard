@@ -119,7 +119,7 @@ describe('a level that brings a choice', () => {
     odinOf(town)!.level = 2;
     ui.draw();
     expect(ui.app.paused).toBe(true);
-    expect(ui.has('perk-cards/card-0/take')).toBe(true);
+    expect(ui.has('perk-cards/card-0')).toBe(true);
     expect(ui.has('perk-cards/later')).toBe(false);
     ui.escape();
     ui.outside();
@@ -127,7 +127,7 @@ describe('a level that brings a choice', () => {
     ui.draw();
     expect(ui.app.paused).toBe(true);
     // Always three cards, the founding chain's first, and one may be swapped (the user, 2026-12-02).
-    expect(ui.has('perk-cards/card-2/take')).toBe(true);
+    expect(ui.has('perk-cards/card-2')).toBe(true);
     expect(ui.has('perk-cards/card-0/swap')).toBe(true);
     expect(pendingPerks(town)).toBe(1);
     ui.dispose();
@@ -139,11 +139,11 @@ describe('a level that brings a choice', () => {
     odinOf(town)!.level = 2;
     ui.draw();
     expect(ui.app.paused).toBe(false);
-    expect(ui.has('perk-cards/card-0/take')).toBe(false);
+    expect(ui.has('perk-cards/card-0')).toBe(false);
     ui.app.guide.logOpen = false;
     ui.draw();
     expect(ui.app.paused).toBe(true);
-    expect(ui.has('perk-cards/card-0/take')).toBe(true);
+    expect(ui.has('perk-cards/card-0')).toBe(true);
     ui.dispose();
   });
   it('deals the next three cards when several levels came, and play goes on after the last choice', () => {
@@ -151,18 +151,18 @@ describe('a level that brings a choice', () => {
       ui = fixture(town);
     odinOf(town)!.level = 3;
     ui.draw();
-    ui.click('perk-cards/card-0/take');
+    ui.click('perk-cards/card-0');
     ui.draw();
     ui.draw();
     expect(ui.app.paused).toBe(true);
     expect(pendingPerks(town)).toBe(1);
-    expect(ui.has('perk-cards/card-0/take')).toBe(true);
-    ui.click('perk-cards/card-0/take');
+    expect(ui.has('perk-cards/card-0')).toBe(true);
+    ui.click('perk-cards/card-0');
     ui.draw();
     ui.draw();
     expect(pendingPerks(town)).toBe(0);
     expect(ui.app.paused).toBe(false);
-    expect(ui.has('perk-cards/card-0/take')).toBe(false);
+    expect(ui.has('perk-cards/card-0')).toBe(false);
     ui.dispose();
   });
   it('puts the road in hand as soon as its card is chosen', () => {
@@ -171,7 +171,7 @@ describe('a level that brings a choice', () => {
     town.completeConstruction();
     ui.draw();
     expect(perkOffer(town)!.cards.map(card => card.id)[0]).toBe('set:roads');
-    ui.click('perk-cards/card-0/take');
+    ui.click('perk-cards/card-0');
     ui.draw();
     ui.draw();
     expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Road);

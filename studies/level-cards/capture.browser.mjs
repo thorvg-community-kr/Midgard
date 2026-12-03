@@ -1,8 +1,10 @@
-// The level's cards in the real app, each a card of its own over the dimmed world: dealt, face up, one under the
-// pointer, a rare offer (a boss's boon) and the choice flying off, on a desk window and on a phone held upright.
+// The level's cards in the real app, each a card of its own over the dimmed world: their backs as they are dealt, face
+// up, one under the pointer, the round swap button unused, under the pointer and used, a rare offer (a boss's boon)
+// and the choice flying off, on a desk window, a phone held upright and a touch screen held sideways (a tablet; a phone sideways is asked to turn upright); `back2x`
+// is the desk window at twice the pixels, for a close look at a card's back.
 //   node studies/level-cards/capture.browser.mjs [--out dir]
 // Pictures are <device>-<name>.png in --out (default artifacts/refactor/level-cards).
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -17,10 +19,14 @@ let browser;
 try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
-  for (const device of ['desk', 'phone']) {
-    const touch = device === 'phone',
-      viewport = touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
-      context = await browser.newContext({ viewport, hasTouch: touch, deviceScaleFactor: 1 }),
+  const devices = {
+    desk: { viewport: { width: 1440, height: 900 }, touch: false, scale: 1 },
+    phone: { viewport: { width: 390, height: 844 }, touch: true, scale: 1 },
+    short: { viewport: { width: 1024, height: 600 }, touch: true, scale: 1 },
+    back2x: { viewport: { width: 1440, height: 900 }, touch: false, scale: 2 },
+  };
+  for (const [device, { viewport, touch, scale }] of Object.entries(devices)) {
+    const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: scale }),
       page = await context.newPage();
     page.on('pageerror', (e) => console.log('page error', e.message));
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=5`, { waitUntil: 'domcontentloaded' });
@@ -48,7 +54,7 @@ try {
       if (touch) await page.touchscreen.tap(r.x + r.w / 2, r.y + r.h / 2);
       else await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
     };
-    const shot = (name) => page.screenshot({ path: resolve(out, `${device}-${name}.png`) });
+    const shot = (name, clip) => page.screenshot({ path: resolve(out, `${device}-${name}.png`), clip });
     await frames(4, 0.16);
     await press(await bounds('new-game', true));
     await frames(8, 0.16);
@@ -81,27 +87,43 @@ try {
       };
     });
     // Let the opening choice come and take it, then deal a plain offer of three.
-    for (let i = 0; i < 600 && !(await bounds('perk-cards/card-0/take')); ++i) await frames(1, 0.05);
-    if (await bounds('perk-cards/card-0/take')) {
-      await press(await bounds('perk-cards/card-0/take'));
+    for (let i = 0; i < 600 && !(await bounds('perk-cards/card-0')); ++i) await frames(1, 0.05);
+    if (await bounds('perk-cards/card-0')) {
+      await press(await bounds('perk-cards/card-0'));
       await frames(60);
     }
     await page.evaluate(() => window.ready());
     await frames(30, 0.16);
     await page.evaluate(() => window.levelUp());
-    for (const [t, name] of [[20, 'deal-a'], [8, 'deal-b'], [6, 'deal-c']]) {
+    // The backs: at 0.4 s the second card lies flat on its back, the first turning and the third rising.
+    for (const [t, name] of [[24, 'deal-a'], [6, 'deal-b'], [6, 'deal-c']]) {
       await frames(t);
       await shot(name);
     }
-    await frames(40);
+    // Where the second card stands once dealt: a close crop of `deal-a` round it shows its back.
+    for (let i = 0; i < 60 && !(await bounds('perk-cards/card-1')); ++i) await frames(1);
+    await writeFile(resolve(out, `${device}-back.json`), JSON.stringify({ card: await bounds('perk-cards/card-1'), scale }));
+    if (device === 'back2x') {
+      await context.close();
+      continue;
+    }
+    await frames(30);
     await shot('cards');
     if (!touch) {
       const card = await bounds('perk-cards/card-1');
       await page.mouse.move(card.x + card.w / 2, card.y + card.h / 3);
       await frames(2);
       await shot('hover');
+      const swap = await bounds('perk-cards/card-2/swap');
+      await page.mouse.move(swap.x + swap.w / 2, swap.y + swap.h / 2);
+      await frames(2);
+      await shot('swap-hover');
     }
-    await press(await bounds('perk-cards/card-1/take'));
+    await press(await bounds('perk-cards/card-2/swap'));
+    for (let i = 0; i < 40; ++i) await frames(1);
+    if (!touch) await page.mouse.move(viewport.width - 60, viewport.height - 40), await frames(2);
+    await shot('swapped');
+    await press(await bounds('perk-cards/card-1'));
     await frames(6);
     await shot('chosen-a');
     await frames(6);
@@ -112,7 +134,7 @@ try {
       game.town.told.push(mods.boss.bossBoon);
       window.levelUp();
     });
-    for (let i = 0; i < 120 && !(await bounds('perk-cards/card-2/take')); ++i) await frames(1);
+    for (let i = 0; i < 120 && !(await bounds('perk-cards/card-2')); ++i) await frames(1);
     await frames(30);
     if (!touch) await page.mouse.move(viewport.width - 60, viewport.height - 40), await frames(2);
     await shot('rare');

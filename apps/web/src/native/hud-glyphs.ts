@@ -42,7 +42,8 @@ export type HudGlyph =
   | 'heal'
   | 'mana'
   | 'eraser'
-  | 'banner';
+  | 'banner'
+  | 'swap';
 
 /** Draws inside a 24 px box centred on the origin; the caller places and tints it. */
 class Pen {
@@ -149,6 +150,21 @@ const figures: Record<Exclude<HudGlyph, 'rotate' | 'hold'>, (pen: Pen) => void> 
   banner: (pen) => {
     pen.box(-8.4, -10.5, 2.4, 21);
     pen.poly(-6, -10, 9.6, -10, 5.2, -5, 9.6, 0, -6, 0);
+  },
+  // Two arrows chasing each other round a circle: deal another in its place.
+  swap: (pen) => {
+    const ring = 7.2, half = 1.7, at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
+    for (const start of [Math.PI * 0.9, -Math.PI * 0.1]) {
+      const end = start + Math.PI * 0.66, steps = 14, outer: [number, number][] = [], inner: [number, number][] = [];
+      for (let i = 0; i <= steps; ++i) {
+        const a = start + ((end - start) * i) / steps;
+        outer.push(at(a, ring + half));
+        inner.push(at(a, ring - half));
+      }
+      pen.poly(...outer.flat(), ...inner.reverse().flat());
+      // The head, pointing on round the circle.
+      pen.poly(...at(end - 0.02, ring + 4.4), ...at(end + 0.5, ring), ...at(end - 0.02, ring - 4.4));
+    }
   },
   // A block eraser lying aslant, its worn end a darker band.
   eraser: (pen) => {
