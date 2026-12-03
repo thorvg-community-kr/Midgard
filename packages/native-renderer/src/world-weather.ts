@@ -130,8 +130,8 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
       cloudy = 1;
       break;
     case Weather.Rain:
-      grey = f(20 + f(55 * climate.intensity));
-      sun = f(0.15);
+      grey = f(12 + f(34 * climate.intensity));
+      sun = f(0.4);
       shade = 0;
       break;
     case Weather.Snow:
@@ -140,8 +140,8 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
       shade = 0;
       break;
     case Weather.Storm:
-      grey = 78;
-      sun = f(0.1);
+      grey = 60;
+      sun = f(0.25);
       shade = 0;
       break;
     case Weather.Clear:
