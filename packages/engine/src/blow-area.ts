@@ -47,8 +47,8 @@ export const areaRules = {
   mace: { radius: 0.6, most: 4 },
   /** An arrow takes what stands where it lands. */
   bow: { radius: 0.45, most: 3 },
-  /** A staff's bolt bursts. */
-  staff: { radius: 0.9, most: 5 },
+  /** A staff's bolt bursts; a lightning mage's strike takes only its mark, found within `strike` of where it falls. */
+  staff: { radius: 0.9, most: 5, strike: 0.3 },
   /** Tiles from the spot a shot was going to within which it still finds an enemy when its mark has fallen. */
   catch: 0.5,
   /** The nearest enemies a bow or a staff weighs as its mark. */
@@ -92,9 +92,12 @@ export function blowArea(town: TownState, p: Person): BlowArea {
       return { shape: 'landing', kind: StrikeKind.Single, reach: radius + n * perkRules.landingRadius, half: 0, most: most + n, spread: 1 + (n * perkRules.landingRadius) / radius };
     }
     case 'staff': {
+      const variety = varietyOf(town, p);
+      // A lightning mage's strike does not burst: it takes its mark and leaps on (`kind-varieties.ts`, `strike`).
+      if (variety === 'lightning') return { shape: 'burst', kind: StrikeKind.Splash, reach: areaRules.staff.strike, half: 0, most: 1, spread: 1 };
       const n = count('units:burst'), { most } = areaRules.staff,
         // An ice mage's burst is wider (`kind-varieties.ts`).
-        radius = areaRules.staff.radius * (varietyOf(town, p) === 'ice' ? varietyRules.ice.burst : 1);
+        radius = areaRules.staff.radius * (variety === 'ice' ? varietyRules.ice.burst : 1);
       return { shape: 'burst', kind: StrikeKind.Splash, reach: radius + n * perkRules.burstRadius, half: 0, most: most + n, spread: 1 + (n * perkRules.burstRadius) / radius };
     }
     default: {

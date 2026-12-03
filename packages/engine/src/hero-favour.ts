@@ -12,8 +12,8 @@ export const favourRules = {
   patronFavour: 2,
   /** By the ids of `aesirGods` (`aesir.ts`): the varieties each god favours, and the words its card says. */
   gods: {
-    thor: { favours: [...warriors, 'fire'], words: 'More warriors and fire mages' },
-    loki: { favours: ['fire', 'ice', 'healer'], words: 'More mages' },
+    thor: { favours: [...warriors, 'lightning'], words: 'More warriors and lightning mages' },
+    loki: { favours: ['fire', 'ice', 'healer'], words: 'More fire mages, ice mages and healers' },
     freyja: { favours: ['archer', 'skald', 'healer'], words: 'More archers, skalds and healers' },
     tyr: { favours: ['sword', 'spear', 'archer'], words: 'More swords, spears and archers' },
     heimdall: { favours: ['skald', ...warriors], words: 'More warriors and skalds' },

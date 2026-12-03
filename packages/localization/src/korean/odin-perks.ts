@@ -23,8 +23,8 @@ export const odinPerkPhrases: Phrases = {
   'Archers {0}': '궁수 {0}',
   'Mages {0}': '마법사 {0}',
   // What a god of the Æsir makes more likely among the fighters (`hero-favour.ts`).
-  'More warriors and fire mages': '전사와 화염 마법사가 더 자주',
-  'More mages': '마법사가 더 자주',
+  'More warriors and lightning mages': '전사와 번개 마법사가 더 자주',
+  'More fire mages, ice mages and healers': '불·얼음 마법사와 힐러가 더 자주',
   'More archers, skalds and healers': '궁수, 음유시인, 치유사가 더 자주',
   'More swords, spears and archers': '검, 창, 궁수가 더 자주',
   'More warriors and skalds': '전사와 음유시인이 더 자주',

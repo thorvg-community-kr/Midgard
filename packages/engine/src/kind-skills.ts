@@ -55,10 +55,12 @@ export const kindSkillRules = {
   /** Arrow storm (archer, third tier): looses high three times; a strip of arrows falls across the thickest of them,
    * stays stuck in the ground a moment and what stands in it stumbles. */
   storm: { every: 7, start: 8, wind: 0.7, after: 0.3, fall: 0.45, arrows: 9, length: 3.4, spread: 0.06, radius: 0.55, most: 2, power: 0.9 },
-  /** Fire runner (mage): strikes the ground; a low wall of flame runs out along it, burning and knocking aside. */
-  runner: { every: 5, start: 4.6, wind: 0.5, after: 0.3, reach: 4.6, width: 0.6, speed: 7, power: 1.3, push: 0.4 },
-  /** Thor's hammer (mage, third tier): a held cast; one thick bolt falls on the thickest of them and knocks them flat. */
-  hammer: { every: 8, start: 7, wind: 0.9, after: 0.35, radius: 1.5, most: 10, power: 2.5, push: 0.6, down: 0.7 },
+  /** Fire runner (fire and ice mages): strikes the ground; a low wall of flame runs out along it, burning and knocking
+   * aside; an ice mage's wall is rime and chills what it takes. Longer, wider and harder at the third tier. */
+  runner: { every: 5, start: 4.6, wind: 0.5, after: 0.3, reach: [4.6, 5.6], width: [0.6, 0.8], speed: 7, power: [1.3, 1.7], push: 0.4 },
+  /** Thor's hammer (lightning mage): a held cast; one thick bolt falls on the thickest of them and knocks them flat.
+   * Wider and harder at the third tier. */
+  hammer: { every: 8, start: 7, wind: 0.9, after: 0.35, radius: [1.2, 1.5], most: [7, 10], power: [2, 2.5], push: 0.6, down: 0.7 },
   /** Enemies within this of a mark count toward the thickest place. */
   crowd: 1.3,
   /** The nearest enemies weighed for the thickest place. */
@@ -81,7 +83,9 @@ export function kindSkillsOf(town: TownState, p: Person): KindSkillId[] {
   switch (unitTypeOf(p)) {
     case 'worker': return third ? ['timber', 'builder'] : ['timber'];
     case 'archer': return third ? ['pin', 'storm'] : ['pin'];
-    case 'mage': return third ? ['runner', 'hammer'] : ['runner'];
+    // A lightning mage calls Thor's hammer down; fire and ice mages send a runner along the ground, each stronger at
+    // the third tier.
+    case 'mage': return variety === 'lightning' ? ['hammer'] : ['runner'];
     case 'warrior': {
       const visual = combatItem(p)?.visual;
       if (visual === 'spear') return ['charge'];
@@ -313,14 +317,15 @@ function begin(town: CombatTown, state: SkillState, p: Person, skill: KindSkillI
     case 'runner': {
       const foe = thickest(town, p, r.runner.start);
       if (!foe) return 'none';
-      record(town, state, p, skill, r.runner.wind, r.runner.after, p.position, toward(p.position, foe.position, r.runner.reach));
+      record(town, state, p, skill, r.runner.wind, r.runner.after, p.position, toward(p.position, foe.position, pair(r.runner.reach, tier)));
       return null;
     }
     case 'hammer': {
       const foe = thickest(town, p, r.hammer.start);
       if (!foe) return 'none';
-      if (within(town, foe.position, r.hammer.radius, 3).length < 3) return 'thin';
-      record(town, state, p, skill, r.hammer.wind, r.hammer.after, p.position, { ...foe.position }, r.hammer.radius);
+      const radius = pair(r.hammer.radius, tier);
+      if (within(town, foe.position, radius, 3).length < 3) return 'thin';
+      record(town, state, p, skill, r.hammer.wind, r.hammer.after, p.position, { ...foe.position }, radius);
       return null;
     }
     case 'storm': {
@@ -413,15 +418,17 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       for (const fall of cast.falls)
         state.pending.push({ at: fall.at, person: p, foe: null, spot: { x: fall.x, y: fall.y }, radius: r.storm.radius, most: r.storm.most, power: r.storm.power, push: 0, from: cast.from, pin: 0, slow: true, kind: StrikeKind.Single });
       break;
-    case 'runner':
-      for (const { m, along } of alongLine(town, cast.from, cast.to, r.runner.width, 12)) {
+    case 'runner': {
+      const rime = varietyOf(town, p) === 'ice';
+      for (const { m, along } of alongLine(town, cast.from, cast.to, pair(r.runner.width, tier), 12)) {
         cast.touched.push({ ...m.position });
-        state.pending.push({ at: town.time + actionTick(along / r.runner.speed), person: p, foe: m, spot: { ...m.position }, radius: 0, most: 1, power: r.runner.power, push: r.runner.push, from: aside(cast.from, cast.to, m.position), pin: 0, slow: false, kind: StrikeKind.Splash });
+        state.pending.push({ at: town.time + actionTick(along / r.runner.speed), person: p, foe: m, spot: { ...m.position }, radius: 0, most: 1, power: pair(r.runner.power, tier), push: r.runner.push, from: aside(cast.from, cast.to, m.position), pin: 0, slow: rime, kind: StrikeKind.Splash });
       }
       break;
+    }
     case 'hammer': {
-      const list = within(town, cast.to, cast.radius, r.hammer.most);
-      strikeAll(list, r.hammer.power, StrikeKind.Crush, cast.to);
+      const list = within(town, cast.to, cast.radius, pair(r.hammer.most, tier));
+      strikeAll(list, pair(r.hammer.power, tier), StrikeKind.Crush, cast.to);
       for (const m of list) {
         if (m.health <= 0 || m.rank === MonsterRank.Den) continue;
         if (m.rank !== MonsterRank.Guardian) holdFast(m, town.time + r.hammer.down);

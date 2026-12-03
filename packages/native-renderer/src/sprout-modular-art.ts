@@ -230,6 +230,7 @@ export function sproutCrowdInks(look: SproutLook, item: string | null, make: Spr
 function varietyTool(look: SproutLook): Rgb | null {
   switch (look.variety) {
     case 'fire': return palette.fire.lit;
+    case 'lightning': return palette.gilt.lit;
     case 'ice': return palette.rime.lit;
     case 'healer': return palette.folkGreen.lit;
     case 'skald': return palette.bannerGold.lit;
@@ -328,6 +329,7 @@ function clothInk(ink: ClothInk, look: SproutLook): string | Rgb {
     case 'limeShade': return 'limewash.shade';
     case 'leaf': return 'folkGreen';
     case 'gold': return 'bannerGold';
+    case 'storm': return 'bannerBlue.shade';
   }
 }
 /** The tones of a tier's gear: the shape is the tier's, the head's material the make's (`work`). */
@@ -356,6 +358,7 @@ function gearInk(ink: GearInk, look: SproutLook, make: SproutMake, wooden: boole
     case 'leafShade': return 'folkGreen.shade';
     case 'lime': return 'limewash';
     case 'gilt': return 'gilt';
+    case 'storm': return 'bannerBlue.shade';
   }
 }
 const scaledCuts = new Map<string, Cut[]>();

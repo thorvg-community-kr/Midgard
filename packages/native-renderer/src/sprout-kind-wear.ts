@@ -11,10 +11,10 @@ export interface WearLayer<Ink> {
   detail?: true;
 }
 export type ClothInk = 'dye' | 'dyeShade' | 'dyeLight' | 'linen' | 'linenShade' | 'pin' | 'leather' | 'shearling' |
-  'ember' | 'soot' | 'rime' | 'rimeShade' | 'lime' | 'limeShade' | 'leaf' | 'gold';
+  'ember' | 'soot' | 'rime' | 'rimeShade' | 'lime' | 'limeShade' | 'leaf' | 'gold' | 'storm';
 export type GearInk = 'wood' | 'woodShade' | 'leather' | 'iron' | 'ironShade' | 'edge' |
   'bronze' | 'cord' | 'stone' | 'seed' | 'seedShade' | 'dye' | 'stain' | 'birch' |
-  'ember' | 'emberShade' | 'soot' | 'rime' | 'rimeShade' | 'leaf' | 'leafShade' | 'lime' | 'gilt';
+  'ember' | 'emberShade' | 'soot' | 'rime' | 'rimeShade' | 'leaf' | 'leafShade' | 'lime' | 'gilt' | 'storm';
 export type Body = 'male' | 'female';
 
 interface Outfit {
@@ -114,6 +114,9 @@ const rimeClasp = { ...layer('rime clasp', 'rimeShade', ellipse(2, -98, 3.6, 3.6
 const stole = (x: number) => layer('herb stole', 'lime', curve([x - 3.5, -108, .3], [x + 3.5, -108, .3], [x + 3.5, -77, .2], [x - 3.5, -77, .2]));
 const stoleTail = (x: number) => layer('stole tail', 'lime', curve([x - 3.5, -74], [x + 3.5, -74], [x + 3.2, -36], [x, -31, .5], [x - 3.2, -36]));
 const leafPin = { ...layer('leaf brooch', 'leaf', curve([-15, -97, .6], [-11, -102, .6], [-7, -97, .6], [-11, -92, .6])), detail: true as const };
+const boltSash = layer('bolt sash', 'gold', curve(
+  [-26, -104], [-18, -108], [0, -98, .1], [-3, -94, .1], [22, -84], [21, -77], [12, -79], [-9, -87, .1], [-6, -91, .1], [-24, -97],
+));
 const skaldSash = layer('skald’s sash', 'gold', curve(
   [24, -106], [30, -101], [-17, -79, .4], [-26, -81], [-20, -88, .4],
 ));
@@ -121,6 +124,10 @@ const varietyOutfits: Partial<Record<Variety, Record<Body, Outfit>>> = {
   fire: {
     male: { bodice: [runeFront, emberSash], lower: outfits.mage.male.lower.map((l) => ({ ...l, ink: 'soot' as ClothInk })) },
     female: { bodice: [runeFront, emberSash], lower: outfits.mage.female.lower.map((l) => ({ ...l, ink: 'soot' as ClothInk })) },
+  },
+  lightning: {
+    male: { bodice: [runeFront, boltSash], lower: outfits.mage.male.lower.map((l) => ({ ...l, ink: 'storm' as ClothInk })) },
+    female: { bodice: [runeFront, boltSash], lower: outfits.mage.female.lower.map((l) => ({ ...l, ink: 'storm' as ClothInk })) },
   },
   ice: {
     male: { bodice: [runeFront, rimeMantle, rimeClasp], lower: outfits.mage.male.lower.map((l) => ({ ...l, ink: 'rimeShade' as ClothInk })) },
@@ -382,7 +389,7 @@ const facets = (...points: [number, number][]): Cubic => {
   return out;
 };
 // The mages' varieties hold their own staffs (`kind-varieties.ts`); the tier sets the cut as for every line.
-/** Fire and lightning: a charred staff forking at its head round a tongue of flame. */
+/** Fire: a charred staff forking at its head round a tongue of flame. */
 const fireStaffs: Cut = tier => {
   const k = 1 + (tier - 1) * .18;
   return [
@@ -394,6 +401,19 @@ const fireStaffs: Cut = tier => {
     part('flame heart', 'ember', curve([69, -3.5 * k, .45], [78, -5 * k, .4], [68 + 19 * k, 0, .08], [78, 5 * k, .4], [69, 3.5 * k, .45])),
     ...(tier > 1 ? [ferrule(55, 5.4, tier === 3 ? 'gilt' : 'bronze')] : []),
     ...(tier === 3 ? [part('second tongue', 'emberShade', curve([74, -9, .4], [86, -18, .1], [80, -7, .4]))] : []),
+  ];
+};
+/** Lightning: a staff bound in storm-blue under a gilt bolt, sharp as a bolt is, its upper arm lit. */
+const lightningStaffs: Cut = tier => {
+  const k = 1 + (tier - 1) * .16, w = 2.3 * (1 + (tier - 1) * .1),
+    at = (u: number, v: number): [number, number] => [60 + v * 2.1 * k, (u - 3) * w];
+  return [
+    shaft(-25, 60, 4.3), ferrule(0, 5),
+    part('storm collar', 'storm', curve([50, -5, .3], [62, -5.5, .3], [62, 5.5, .3], [50, 5, .3])),
+    part('bolt', 'gilt', facets(at(0, 0), at(6, 0), at(3, 7), at(8, 7), at(-1, 18), at(2, 9), at(-2, 9))),
+    part('lit arm', 'lime', facets(at(0, 0), at(2, 0), at(1.5, 7), at(-2, 9))),
+    ...(tier > 1 ? [ferrule(48, 5.4, tier === 3 ? 'gilt' : 'bronze')] : []),
+    ...(tier === 3 ? [part('spark', 'gilt', facets([68, 10], [77, 15], [73, 16], [80, 23], [68, 15], [72, 14]))] : []),
   ];
 };
 /** Water and ice: a pale staff crowned with a shard of rime between two small ones. */
@@ -497,12 +517,12 @@ export const kindOutfit = (type: UnitType, body: Body, variety?: Variety | null)
 const lines: Record<string, Cut> = {
   axe: axes, pick: picks, hammer: hammers, shovel: shovels, spear: spears,
   sword: swords, club: maces, maul: maces, staff: staffs, bow: bows,
-  'staff-fire': fireStaffs, 'staff-ice': iceStaffs, 'staff-healer': healerStaffs, lyre: lyres,
+  'staff-fire': fireStaffs, 'staff-lightning': lightningStaffs, 'staff-ice': iceStaffs, 'staff-healer': healerStaffs, lyre: lyres,
 };
 /** The line a variety holds in place of its kind's (`kind-varieties.ts`): a mage's own staff, a skald's lyre. */
 export function varietyLine(item: string | null, variety: Variety | null | undefined): string | null {
   if (!item || !variety) return item;
-  if (item === 'staff' && (variety === 'fire' || variety === 'ice' || variety === 'healer')) return 'staff-' + variety;
+  if (item === 'staff' && (variety === 'fire' || variety === 'lightning' || variety === 'ice' || variety === 'healer')) return 'staff-' + variety;
   if (item === 'bow' && variety === 'skald') return 'lyre';
   return item;
 }

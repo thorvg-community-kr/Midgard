@@ -761,6 +761,13 @@ export const recipes = {
     sizeCurve: 'pop', end: 0.3, tones: ['fire', 'fire.shade'], toneB: 'fire.shade', layer: 1, held: 2, tier: Standing,
     priority: Priority.Moment, cap: 160, pales: true, fade: 'shrink',
   },
+  /** A tongue of an ice mage's runner: the same flat tongue in rime (`kind-varieties.ts`). */
+  'skill-frost': {
+    shape: 'teardrop', count: 1, lean: 1, life: [0.42, 0.56], motion: 'ease', travel: 'out', speed: [5, 9], spread: 0.4,
+    direction: -Math.PI / 2, scatter: [3, 1], angle: Math.PI / 2, align: 'fixed', size: [4.2, 5.4], least: 9,
+    sizeCurve: 'pop', end: 0.3, tones: ['rime', 'rimeCrest'], toneB: 'rimeCrest', layer: 1, held: 2, tier: Standing,
+    priority: Priority.Moment, cap: 160, pales: true, fade: 'shrink',
+  },
   /** An arrow of the storm, or the pinning shot, standing in the ground where it fell, until it shrinks away. */
   'skill-stuck': {
     shape: 'arrow', count: 1, life: 2.4, motion: 'ease', speed: 0, spread: 0, angle: 1.2, align: 'fixed', size: 1.1,

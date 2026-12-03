@@ -1,6 +1,7 @@
 // Varieties of a kind, drawn by lot at birth as a warrior's weapon is. The user, 2026-12-03: "Like warriors, let mages
 // be born as several varieties by lot: a fire/lightning mage, a water/ice mage, and a healer", then "archers are born
-// by lot as either an Archer or a Bard". The variety comes from `hash01` of the world's seed and the child's id, so it
+// by lot as either an Archer or a Bard", and later "Thor would be better as a lightning mage: add a lightning mage", so
+// fire and lightning are two varieties. The variety comes from `hash01` of the world's seed and the child's id, so it
 // is derived and never saved, and a load keeps it. The player toggles only the kind; the lot picks the variety.
 import { equippedItem } from './equipment';
 import { hash01 } from './numeric';
@@ -9,18 +10,21 @@ import { isTreeBorn } from './sprout-rules';
 import type { TownState } from './town-state';
 import { unitTypeOf, type UnitType } from './unit-types';
 
-export type MageVariety = 'fire' | 'ice' | 'healer';
+export type MageVariety = 'fire' | 'lightning' | 'ice' | 'healer';
 export type ArcherVariety = 'archer' | 'skald';
 export type Variety = MageVariety | ArcherVariety;
 
 export const varietyRules = {
   /** The lot: each variety's share of a kind's births. */
   lots: {
-    mage: [['fire', 0.4], ['ice', 0.3], ['healer', 0.3]],
+    mage: [['fire', 0.3], ['lightning', 0.25], ['ice', 0.25], ['healer', 0.2]],
     archer: [['archer', 0.65], ['skald', 0.35]],
   } as Partial<Record<UnitType, readonly (readonly [Variety, number])[]>>,
-  /** Fire and lightning: the strongest bolt, and a spark that leaps on from its burst to one more enemy outside it. */
-  fire: { power: 1.25, leaps: 1 },
+  /** Fire: the strongest bolt, bursting as every mage's does. */
+  fire: { power: 1.3 },
+  /** Lightning: no burst; a crisp strike on its mark that leaps on to `leaps` enemies near it, each taking `share` of
+   * the blow (`chainStrike`'s reach). */
+  lightning: { power: 1.1, leaps: 2, share: 0.6 },
   /** Water and ice: a weaker bolt whose burst is wider and chills what it takes (its pace a share of its own). With
    * Frost bolts the ice mage's chill is deeper and longer, and the other mages' bolts chill lightly. */
   ice: { power: 0.8, burst: 1.3, chill: 0.6, chillSeconds: 1.5, mastered: { chill: 0.4, chillSeconds: 2.5 }, light: { chill: 0.75, chillSeconds: 1 } },
@@ -54,6 +58,7 @@ export const isSkald = (town: TownState, p: Person): boolean => varietyOf(town, 
 export function varietyPower(town: TownState, p: Person): number {
   switch (varietyOf(town, p)) {
     case 'fire': return varietyRules.fire.power;
+    case 'lightning': return varietyRules.lightning.power;
     case 'ice': return varietyRules.ice.power;
     case 'healer': return varietyRules.healer.power;
     case 'skald': return varietyRules.skald.power;
@@ -62,7 +67,7 @@ export function varietyPower(town: TownState, p: Person): number {
 }
 /** The names the player reads, by variety. */
 export const varietyNames: Record<Variety, string> = {
-  fire: 'Fire mage', ice: 'Ice mage', healer: 'Healer', archer: 'Archer', skald: 'Skald',
+  fire: 'Fire mage', lightning: 'Lightning mage', ice: 'Ice mage', healer: 'Healer', archer: 'Archer', skald: 'Skald',
 };
 
 // A warrior's variety is the weapon it was born with by lot (`sproutGearRules.arms` in `sprout-gear.ts`), read from what

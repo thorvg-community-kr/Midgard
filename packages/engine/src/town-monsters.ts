@@ -514,11 +514,11 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   const others: { beast: Monster; share: number; kind: StrikeKind }[] = [];
   if (area) for (const m of areaTargets(this, area, from, foe)) others.push({ beast: m, share: 1, kind: area.kind });
   else if (base!.most > 1) for (const m of nearbyStrikeTargets(this, from, foe, base!)) others.push({ beast: m, share: base!.share, kind: base!.kind });
-  // Forked bolts leap on from the burst to enemies outside it.
-  // Forked bolts' leaps, and a fire mage's spark beside them.
-  const leaps = visual !== 'staff' ? 0 : (stats?.chain ? chainStrike.most - 1 : 0) + (variety === 'fire' ? varietyRules.fire.leaps : 0);
+  // Forked bolts leap on from the burst to enemies outside it, and a lightning mage's strike leaps on beside them.
+  const leaps = visual !== 'staff' ? 0 : (stats?.chain ? chainStrike.most - 1 : 0) + (variety === 'lightning' ? varietyRules.lightning.leaps : 0),
+    leapShare = variety === 'lightning' ? varietyRules.lightning.share : chainStrike.share;
   if (leaps > 0)
-    for (const m of chainTargets(this, foe, area?.reach ?? base!.reach, leaps)) others.push({ beast: m, share: chainStrike.share, kind: StrikeKind.Chain });
+    for (const m of chainTargets(this, foe, area?.reach ?? base!.reach, leaps)) others.push({ beast: m, share: leapShare, kind: StrikeKind.Chain });
   const kind = area?.kind ?? base!.kind,
     stagger = area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger;
   const ranged = visual === 'bow' || visual === 'staff';

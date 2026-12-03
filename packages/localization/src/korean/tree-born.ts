@@ -9,10 +9,12 @@ export const treeBornPhrases: Phrases = {
   'Tree child: {0}': '나무아이: {0}',
   // The varieties a mage or an archer is born as by lot (`kind-varieties.ts`).
   'Fire mage': '불 마법사',
+  'Lightning mage': '번개 마법사',
   'Ice mage': '얼음 마법사',
   Healer: '힐러',
   Skald: '음유시인',
   'Fire mage: {0}': '불 마법사: {0}',
+  'Lightning mage: {0}': '번개 마법사: {0}',
   'Ice mage: {0}': '얼음 마법사: {0}',
   'Healer: {0}': '힐러: {0}',
   'Archer: {0}': '궁수: {0}',
@@ -29,6 +31,7 @@ export const treeBornPhrases: Phrases = {
   'Spear Warrior': '창 전사',
   'Maul Warrior': '철퇴 전사',
   'Fire Mage': '불 마법사',
+  'Lightning Mage': '번개 마법사',
   'Ice Mage': '얼음 마법사',
   // Act.
   'No room: build homes': '자리 없음: 집을 지으세요',

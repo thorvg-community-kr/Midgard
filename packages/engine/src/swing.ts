@@ -9,6 +9,7 @@ import { combatItem } from './equipment';
 import { distance, project, type Point } from './geometry';
 import { heartQuick } from './heartening';
 import { isOdin } from './odin-identity';
+import { varietyOf } from './kind-varieties';
 import type { Monster, Person } from './person';
 import { isTreeBorn, sproutCombatRules, sproutTier, tierRules } from './sprout-rules';
 import type { TownState } from './town-state';
@@ -86,6 +87,8 @@ export const swingRules = {
   shotSpeed: 340,
   shotShortest: 0.22,
   shotLongest: 0.7,
+  /** A lightning mage's strike does not fly: it lands this soon after its loose (`kind-varieties.ts`). */
+  snap: 1 / 30,
 };
 /** How long `p`'s swing lasts and where in it the blow lands, by what it holds. */
 export function swingShape(p: Person): { length: number; contact: number } {
@@ -161,11 +164,12 @@ export function stepSwing(town: SwingTown, p: Person, land: (p: Person, swing: S
 export function withinBlow(p: Person, foe: Monster | null, reach: number): foe is Monster {
   return !!foe && foe.health > 0 && distance(p.position, foe.position) <= reach + swingRules.margin;
 }
-/** Looses `p`'s shot at `foe`: it lands a flight later. */
+/** Looses `p`'s shot at `foe`: it lands a flight later, a lightning mage's at once. */
 export function looseShot(town: TownState, p: Person, foe: Monster): void {
   let list = shots.get(town);
   if (!list) shots.set(town, (list = []));
-  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, to: { ...foe.position }, loosed: town.time, lands: town.time + actionTick(shotFlight(p.position, foe.position)) });
+  const flight = varietyOf(town, p) === 'lightning' ? swingRules.snap : shotFlight(p.position, foe.position);
+  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, to: { ...foe.position }, loosed: town.time, lands: town.time + actionTick(flight) });
 }
 /**
  * Lands the shots whose flight is over: on their mark wherever it now stands, while it lives and is out; else on

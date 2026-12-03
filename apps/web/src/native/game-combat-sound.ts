@@ -14,6 +14,7 @@ import { StrikeKind } from '../../../../packages/engine/src/strike-kind';
 import { combatItem } from '../../../../packages/engine/src/equipment';
 import { isOdin } from '../../../../packages/engine/src/odin-identity';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
+import { varietyOf } from '../../../../packages/engine/src/kind-varieties';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { f32 } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -194,11 +195,15 @@ const smallOne = (state: CombatSoundState, town: Town | undefined, id: number): 
 const strikerOf = (town: Town, hit: Hit): Person | null =>
   hit.onPerson ? null : (town.person(hit.attacker ?? hit.person) ?? null);
 /** A monster's blow bites one of Odin's, or knocks on a wall; a spitter's rime splats and an archer's arrow is an arrow.
- * A mace crushes, a staff's bolt splashes, a shot is an arrow and any other blow clashes. */
+ * A mace crushes, a staff's bolt splashes, a lightning mage's strike thunders, a shot is an arrow and any other blow
+ * clashes. */
 export function blowCue(town: Town, hit: Hit): Cue {
   if (hit.onPerson && hit.person < 0) return Cue.WallHit;
   if (hit.onPerson && hit.ranged) return familyNow(town) === Family.Thought ? Cue.Spit : Cue.Arrow;
   if (hit.onPerson) return Cue.Bite;
+  // A lightning mage's strike and its leaps are thunder, as Odin's chain lightning is (`kind-varieties.ts`).
+  const by = strikerOf(town, hit);
+  if (by && isSprout(by) && varietyOf(town, by) === 'lightning') return Cue.ThunderCrack;
   return strikeCues[hit.strike ?? StrikeKind.Single] ?? (hit.ranged ? Cue.Arrow : Cue.Clash);
 }
 /** How a small blow sits beside a grown one: level and pitch, for a tree child striking and for one struck. */

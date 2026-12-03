@@ -1,12 +1,13 @@
 // The picture of merged tree children's skills (`kind-skills.ts`, the experiment `kindUpgrades`): flat two-tone
 // particles of the one system. Each cast is shown twice: when it begins (what its geometry already says: a lance along
-// the way of a charge, the flames of a fire runner, a storm's falling arrows, a bolt), and at its contact (what it
+// the way of a charge, the flames of a fire runner (rime for an ice mage's), a storm's falling arrows, a bolt), and at its contact (what it
 // struck: a slam's ground, a pinning shot's arrow to the last it struck). What it strikes reads as its blows do
 // (`crowd-blows.ts`, from the engine's blows), and is heard as blows. Casts are few (a merged unit's cooldown is four and
 // a half seconds or more), so nothing needs rationing beyond each recipe's cap; with reduced motion only the marks that stay
 // are drawn (stuck arrows, a scorch), never a flight or a lance.
 import { project } from '../../engine/src/geometry';
 import { kindCasts, kindSkillRules, type KindCast } from '../../engine/src/kind-skills';
+import { varietyBySeed } from '../../engine/src/kind-varieties';
 import type { CombatTown } from '../../engine/src/town-monsters';
 import type { Town } from '../../engine/src/town';
 import { burstAt, burstOver } from './particles/particle-emitters';
@@ -75,11 +76,14 @@ function runner(s: WorldRendererState, town: Town, cast: KindCast): void {
   // Fewer, larger tongues; in a crowd view fewer still, so a few casts never fill the screen with fire.
   const crowd = s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4,
     length = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y), steps = Math.max(1, Math.round(length / (crowd ? 1.5 : 0.85))),
-    seed = cast.serial * 19;
+    seed = cast.serial * 19,
+    // An ice mage's runner is rime (`kind-varieties.ts`).
+    caster = town.person(cast.person),
+    tongue = caster && varietyBySeed(town.map().seed(), caster) === 'ice' ? 'skill-frost' : 'skill-flame';
   burstAt(s, town, 'land-dust', { foot: cast.from, seed, at: cast.contact });
   for (let k = 1; k <= steps; ++k) {
     const u = k / steps, foot = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
-    burstAt(s, town, 'skill-flame', { foot, seed: seed + k, at: cast.contact + (u * length) / kindSkillRules.runner.speed });
+    burstAt(s, town, tongue, { foot, seed: seed + k, at: cast.contact + (u * length) / kindSkillRules.runner.speed });
   }
 }
 function hammer(s: WorldRendererState, town: Town, cast: KindCast): void {

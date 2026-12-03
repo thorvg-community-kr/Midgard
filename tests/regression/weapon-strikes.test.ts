@@ -183,12 +183,17 @@ describe('tree-born weapon profiles and training', () => {
     expect(town.hits().at(-1)?.strike).toBe(StrikeKind.Splash);
   });
 
-  it('a fire mage sparks on to one beyond its burst; an ice mage chills what its burst takes', () => {
-    const town = fixture(), fire = born(town, 'mage', 'fire'), ice = born(town, 'mage', 'ice');
-    const target = foe(town, point(21, 20)), beyond = foe(town, point(22.4, 20));
+  it('a lightning mage strikes only its mark and leaps on to two; a fire mage does not leap; an ice mage chills', () => {
+    const town = fixture(), lightning = born(town, 'mage', 'lightning'), fire = born(town, 'mage', 'fire'), ice = born(town, 'mage', 'ice');
+    const target = foe(town, point(21, 20)), near = foe(town, point(21.6, 20)), beyond = foe(town, point(22.4, 20));
+    town.strike(lightning, target);
+    expect(town.hits().slice(-3).map((h) => [h.creature, h.strike])).toEqual([
+      [near.id, StrikeKind.Chain], [beyond.id, StrikeKind.Chain], [target.id, StrikeKind.Splash],
+    ]);
+    near.health = beyond.health = 100;
     town.strike(fire, target);
-    expect(beyond.health).toBeLessThan(100);
-    expect(town.hits().at(-2)).toMatchObject({ strike: StrikeKind.Chain, creature: beyond.id });
+    expect(near.health).toBeLessThan(100);
+    expect(beyond.health).toBe(100);
     expect(chillPace(town, target)).toBe(1);
     town.strike(ice, target);
     expect(chillPace(town, target)).toBe(0.6);

@@ -45,7 +45,7 @@ try {
     odin.position = { x: odin.position.x - 30, y: odin.position.y - 30 };
     window.mid = t.grid.nearestWalkable({ x: t.map().width() / 2, y: t.map().height() / 2 });
     // Tree children of each variety, by lot: made until each variety has its three, one a tier.
-    const want = ['fire', 'ice', 'healer', 'archer', 'skald'], got = Object.fromEntries(want.map((v) => [v, []]));
+    const want = ['fire', 'lightning', 'ice', 'healer', 'archer', 'skald'], got = Object.fromEntries(want.map((v) => [v, []]));
     for (let i = 0; i < 400 && want.some((v) => got[v].length < 3); ++i) {
       const type = i % 2 ? 'archer' : 'mage', p = m.sprouts.makeSprout(t, i % 3, mid, type), v = m.varieties.varietyOf(t, p);
       if (got[v].length < 3) got[v].push(p);
@@ -72,7 +72,7 @@ try {
   const place = () => page.evaluate(() => {
     const t = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game.town;
     for (let k = 0; k < 3; ++k) {
-      ['fire', 'ice', 'healer', 'archer', 'skald'].forEach((v, col) => cast[v].forEach((p, row) => {
+      ['fire', 'lightning', 'ice', 'healer', 'archer', 'skald'].forEach((v, col) => cast[v].forEach((p, row) => {
         p.position = { x: mid.x + (col - 2) * 0.4 + (row - 1) * 0.6, y: mid.y - (col - 2) * 0.4 + (row - 1) * 0.6 };
         p.path = [];
       }));
@@ -90,7 +90,7 @@ try {
   await view(5.5, 0, 0);
   await place();
   await shoot('standing.png', 'Standing, tiers 1 to 3 down each column: fire mage, ice mage, healer, archer, skald');
-  for (const [i, v] of ['fire', 'ice', 'healer', 'archer', 'skald'].entries()) {
+  for (const [i, v] of ['fire', 'lightning', 'ice', 'healer', 'archer', 'skald'].entries()) {
     await view(12, (i - 2) * 0.4, -(i - 2) * 0.4);
     await place();
     await shoot(`close-${v}.png`, `${v}, close: tiers 1 to 3`);

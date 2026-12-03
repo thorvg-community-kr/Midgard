@@ -27,6 +27,8 @@ export const shotRules = {
   arrowArc: 0.22,
   boltArc: 0.08,
   spitArc: 0.14,
+  /** Seconds a lightning mage's snap is drawn before its hit reads. */
+  snap: 1 / 30,
   /** Tiles a shooter can reach: a mark farther off is not shot at. */
   reach: 9,
 };
@@ -53,13 +55,31 @@ const kindOf = (town: Town, person: Person): RecipeName | null => {
   const visual = combatItem(person)?.visual, variety = varietyBySeed(town.map().seed(), person);
   if (visual === 'bow') return variety === 'skald' ? 'note-shot' : 'arrow';
   if (visual !== 'staff') return null;
-  return variety === 'fire' ? 'bolt-fire' : variety === 'ice' ? 'bolt-ice' : variety === 'healer' ? 'bolt-heal' : 'bolt';
+  return variety === 'fire' ? 'bolt-fire' : variety === 'lightning' ? 'chain-crisp' : variety === 'ice' ? 'bolt-ice' : variety === 'healer' ? 'bolt-heal' : 'bolt';
 };
+/**
+ * A lightning mage's strike: no flight, one angular snap from the staff's head to the body it strikes, there for two
+ * drawings as the engine lands it, and a small pale flash on the body (the snap of Odin's chain lightning,
+ * `odin-skill-fx.ts`). A leap of its chain snaps the same way from body to body. Returns the time it takes.
+ */
+function snap(s: WorldRendererState, town: Town, from: Point, rise: number, to: Point, drop: number, at: number, seed: number): number {
+  const a = project(from.x, from.y), b = project(to.x, to.y),
+    sx = a.x, sy = a.y - rise, ex = b.x, ey = b.y - drop,
+    half = Math.max(4, Math.hypot(ex - sx, ey - sy) / 2);
+  burstAt(s, town, 'chain-crisp', {
+    foot: to, dx: (sx + ex) / 2 - b.x, dy: (sy + ey) / 2 - b.y, seed, at, angle: Math.atan2(ey - sy, ex - sx),
+    change: { size: half, aspect: Math.max(0.4, Math.min(2, 4.5 / (0.11 * half))) },
+  });
+  burstAt(s, town, 'chain-flash', { foot: to, dy: -drop, seed: seed + 1, at: at + 1 / 60 });
+  return shotRules.snap;
+}
 /**
  * Looses one shot from `from` (lifted `rise` pixels) at `to` (lifted `drop`), to arrive at clock time `arrive`; its
  * flight in seconds. With `start` it is loosed then: it arrives at `arrive` when `exact`, else a flight later.
  */
 function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: number, to: Point, drop: number, arrive: number, seed: number, start?: number, exact = false): number {
+  // Lightning does not fly: it snaps as it lands, or now and is read a snap later.
+  if (kind === 'chain-crisp') return snap(s, town, from, rise, to, drop, exact || start === undefined ? arrive : start, seed);
   const a = project(from.x, from.y),
     b = project(to.x, to.y),
     sx = a.x,
