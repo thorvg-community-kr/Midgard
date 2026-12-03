@@ -165,13 +165,16 @@ export class TreeBatch {
         reach = f(f(f(11 - f(5 * fraction)) * s) * broad);
       const from = { x: f(b.x + f(lean * fraction)), y: f(b.y - f(height * fraction)) },
         tip = { x: f(from.x + f(f(side * reach) * f(0.8))), y: f(from.y - f(reach * f(0.75))) };
-      appendPolygon(this.parts[Dead], [
+      // Every piece of dead wood winds the same way as the trunk: a bough turned the other way cancelled it where
+      // they overlap and left a hole at the joint.
+      const wound = (points: Point[]) => appendPolygon(this.parts[Dead], side > 0 ? points : points.reverse());
+      wound([
         { x: from.x, y: f(from.y - f(f(1.5) * s)) },
         tip,
         { x: from.x, y: f(from.y + f(f(0.7) * s)) },
       ]);
       const fork = lerp(from, tip, f(0.55));
-      appendPolygon(this.parts[Dead], [
+      wound([
         { x: fork.x, y: f(fork.y - f(f(0.7) * s)) },
         { x: f(fork.x + f(f(side * f(1.6)) * s)), y: f(fork.y - f(f(4.5) * s)) },
         { x: f(fork.x + f(f(side * f(0.3)) * s)), y: f(fork.y + f(f(0.4) * s)) },
