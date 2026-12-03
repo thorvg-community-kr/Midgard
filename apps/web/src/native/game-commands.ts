@@ -7,6 +7,7 @@ import { treePosition } from '../../../../packages/engine/src/world-map';
 import * as mining from '../../../../packages/engine/src/mining';
 import { cachedWorldHit } from './world-targets';
 import { roadShovel } from '../../../../packages/engine/src/equipment';
+import { newbornHeld } from '../../../../packages/engine/src/newborn-pose';
 import { canControl, isPlayerBuilding, belongsToFaction } from '../../../../packages/engine/src/faction';
 import {
   automaticConstructionAllowed,
@@ -93,6 +94,7 @@ export function dispatchWork(this: GameCommandApp, force = false): void {
           if (site?.built() && site.health >= 1 && p.activity === Activity.Building) this.town.resumeOrder(p);
         }
         if (p.ordered) continue;
+        if (newbornHeld(this.town, p)) continue;
         if (!clicked && waitingForAutoWork(p, this.town.time)) continue;
         if (
           (work.activity === Activity.Building || work.activity === Activity.Roadwork) &&

@@ -34,6 +34,7 @@ import { animalSpec } from './wildlife';
 import { unitsMoved } from './nearby-units';
 import { stepDefence } from './settlement-defence';
 import { stayInside, tidyLeisure } from './unit-leisure';
+import { standForMoment } from './newborn-pose';
 import { noteFight, tidyRuns } from './sprout-run';
 import { stepHomeLeash, tidyHomeLeash } from './home-leash';
 import { stepMergeCall, stepMerges } from './sprout-merge';
@@ -255,6 +256,8 @@ export function tick(this: TickTown, dt: number): void {
       p.position = lerp(p.entrance, p.threshold, p.doorway);
       continue;
     }
+    // The first children of a game stand for their moment, at ease where they were born (`newborn-pose.ts`).
+    if (sprout && standForMoment(this, p)) continue;
     // A tree child at its leisure in its home stays there until something needs it (`unit-leisure.ts`).
     if (sprout && p.inside) {
       stayInside(this as Town, p);

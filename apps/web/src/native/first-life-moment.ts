@@ -17,6 +17,7 @@ import { clamp } from '../../../../packages/engine/src/numeric';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { sproutRules } from '../../../../packages/engine/src/sprout-rules';
+import { holdNewborns, releaseNewborns } from '../../../../packages/engine/src/newborn-pose';
 import { unitType, unitTypeOf } from '../../../../packages/engine/src/unit-types';
 import { workerVarietyNames, workerVarietyOf } from '../../../../packages/engine/src/kind-varieties';
 import type { Person } from '../../../../packages/engine/src/person';
@@ -49,6 +50,8 @@ export const firstLifeRules = {
   punchSeconds: 0.42,
   /** The view leans this share of the way from Odin toward the tree, then the newborn. */
   lean: 0.45,
+  /** Seconds of the town's clock the newborn stands for its moment at most, should the card never close. */
+  stand: 8,
   /** The ring at the tree's foot: its radii in world pixels and its breath. */
   ring: { rx: 22, ry: 11, beat: 1.1, swell: 0.14 },
 };
@@ -113,6 +116,8 @@ export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
   if (!m.born) {
     const n = presses(town);
     if (town.giving) {
+      // The children it makes stand for the moment from their first tick (`newborn-pose.ts`).
+      holdNewborns(town, r.stand);
       m.lapsedAt = -1;
       if (town.giving.cell !== m.cell) {
         m.cell = town.giving.cell;
@@ -133,6 +138,7 @@ export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
     const child = newest(town);
     if (child) {
       m.born = { id: child.id, at: m.now };
+      holdNewborns(town, r.stand);
       if (!town.told.includes(firstLifeTold)) town.told.push(firstLifeTold);
       kick(m, r.punchKick, r.punchSeconds);
       if (!still) {
@@ -145,6 +151,7 @@ export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
       if (m.now - m.lapsedAt > r.lapse || !m.presses) {
         m.presses = 0;
         if (m.now - m.lapsedAt > r.lapse + r.back) {
+          releaseNewborns(town);
           moments.delete(town);
           return;
         }
@@ -154,6 +161,8 @@ export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
     const shownFor = m.now - m.born.at - r.hold;
     if (shownFor > r.card || (shownFor > r.least && (town.odinDirection || town.giving)) || !town.person(m.born.id)) m.away = m.now;
   }
+  // The card put away: the newborn goes about its work.
+  if (m.away >= 0) releaseNewborns(town);
   steerZoom(app, m);
   if (m.away >= 0 && m.now - m.away > r.back) m.over = true;
 }
