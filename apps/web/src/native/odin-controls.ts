@@ -53,6 +53,7 @@ import { setBuildPage } from './game-hud';
 import { viewLean } from './view-lean';
 import { bossFallLean } from './boss-fall-moment';
 import { mergeLean } from './merge-lean';
+import { firstLifeFrame, firstLifeLean } from './first-life-moment';
 import { bounded, playArea } from '../../../../packages/engine/src/play-area';
 
 export const odinRules = {
@@ -595,6 +596,8 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     if (done) steerByKeys(town, input.keys);
   }
   if (input.answer && now > input.answer.until) input.answer = null;
+  // The first tree given life draws the view in, press by press (`first-life-moment.ts`).
+  firstLifeFrame(app, elapsed);
   // A zoom the player asked for eases in by the frame's own time, before the follow reads the view.
   app.easeZoom(elapsed, app.theme.reducedMotion);
   // With the formation tool open the view is free; after it the view eases back to him.
@@ -617,7 +620,8 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     // A boss's fall draws the view toward it for a moment (`boss-fall-moment.ts`), and so does a merge (`merge-lean.ts`).
     bossLean = bossFallLean(app),
     merged = bossLean.x || bossLean.y ? { x: 0, y: 0 } : mergeLean(app),
-    fallLean = { x: bossLean.x + merged.x, y: bossLean.y + merged.y },
+    first = firstLifeLean(app),
+    fallLean = { x: bossLean.x + merged.x + first.x, y: bossLean.y + merged.y + first.y },
     tx = p.x + fallLean.x + (centred ? 0 : shift.x / app.camera.zoom + lean.x),
     ty = p.y - 24 + fallLean.y + (centred ? 0 : shift.y / app.camera.zoom + lean.y);
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,

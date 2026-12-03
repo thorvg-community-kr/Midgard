@@ -1,0 +1,303 @@
+// The first tree given life is a moment of its own (the user, 2026-12-04: "on the tree a 'Tap' arrow; the more you
+// tap-tap, the more it zooms in, with emphasis + screen shake. And when the first unit comes out: a presentation → zoom
+// in + an explanation window pops up (Worker)"). Only the first giving of a game, before any tree child stands: each
+// press draws the view a step nearer the tree and kicks it a little, the tree sheds a few leaves; when the children
+// stand the view punches in, gilt leaves rise, and after a beat a paper card beside the newborn says what it is and does.
+// A press on it, a walk, the next giving or five seconds put it away and the view eases back to the zoom it had. Kept
+// once in `town.told`, so a load never plays it again; it never pauses the game or holds Odin. With reduced motion
+// nothing zooms, shakes or bursts: the card simply appears. While the life hint stands a gilt ring breathes on the
+// ground at the foot of the tree a press would give life (`first-hints.ts` points at it from above).
+import { Align, EventType, Rect, tag } from '../../../../packages/native-ui/src';
+import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
+import { appendTaperArc, tone } from '../../../../packages/native-renderer/src/combat-paint';
+import { burstAt } from '../../../../packages/native-renderer/src/particles/particle-emitters';
+import { localeRevision, translate } from '../../../../packages/localization/src/index';
+import { project, type Point } from '../../../../packages/engine/src/geometry';
+import { clamp } from '../../../../packages/engine/src/numeric';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
+import { isSprout } from '../../../../packages/engine/src/sprouts';
+import { sproutRules } from '../../../../packages/engine/src/sprout-rules';
+import { unitType, unitTypeOf } from '../../../../packages/engine/src/unit-types';
+import { workerVarietyNames, workerVarietyOf } from '../../../../packages/engine/src/kind-varieties';
+import type { Person } from '../../../../packages/engine/src/person';
+import type { Town } from '../../../../packages/engine/src/town';
+import { GameAppState } from './game-app-state';
+import type { GameCommandApp } from './game-commands';
+import { nearestLifeTree } from './placement-mode';
+import { shownPosition } from './presented-motion';
+import { topBand } from './game-windows';
+import { drawerTop } from './odin-drawer';
+import { wrapText } from './game-progress-hud';
+
+/** Kept in `town.told` once the first children have stood. */
+export const firstLifeTold = 'hint:first-life';
+export const firstLifeRules = {
+  /** The zoom the presses reach by the last one, and the punch as the children stand, as shares of the zoom at the first. */
+  reach: 1.45,
+  punch: 1.6,
+  /** Seconds on the newborn before its card, the card's longest stay, the least before a walk puts it away, and the ease back. */
+  hold: 0.8,
+  card: 5,
+  least: 1,
+  back: 0.9,
+  /** A giving let go before its end: the view eases back after this many seconds without a press. */
+  lapse: 1.4,
+  /** The kick of a press, from the first to the last, and of the children standing, in screen pixels; and how long each lasts. */
+  kick: [1.2, 3.4] as const,
+  punchKick: 6,
+  kickSeconds: 0.22,
+  punchSeconds: 0.42,
+  /** The view leans this share of the way from Odin toward the tree, then the newborn. */
+  lean: 0.45,
+  /** The ring at the tree's foot: its radii in world pixels and its breath. */
+  ring: { rx: 22, ry: 11, beat: 1.1, swell: 0.14 },
+};
+interface Moment {
+  /** Seconds of the frame clock since it began. */
+  now: number;
+  base: number;
+  presses: number;
+  pressedAt: number;
+  tree: Point;
+  cell: number;
+  kickAt: number;
+  kick: number;
+  kickSeconds: number;
+  born: { id: number; at: number } | null;
+  /** When the card was put away (seconds of `now`), -1 while it stands. */
+  away: number;
+  /** The zoom this moment last asked for; another means the player took the zoom. */
+  asked: number;
+  free: boolean;
+  /** Fully over: the view is back. */
+  over: boolean;
+  /** Since the moment last saw a giving end without children. */
+  lapsedAt: number;
+}
+const moments = new WeakMap<Town, Moment>();
+const presses = (town: Town): number => {
+  const g = town.giving;
+  return g ? (g.since < 0 ? g.pending : Math.round(g.done * sproutRules.giveSteps)) : 0;
+};
+const ease = (v: number): number => {
+  const t = clamp(v, 0, 1);
+  return t * t * (3 - 2 * t);
+};
+/** The newest tree child standing. */
+function newest(town: Town): Person | null {
+  let best: Person | null = null;
+  for (const p of town.folk) if (isSprout(p) && p.health > 0 && (!best || p.id > best.id)) best = p;
+  return best;
+}
+function treeFoot(town: Town, cell: number): Point {
+  const w = town.world.width();
+  return nearestLifeTree(town)?.at ?? { x: (cell % w) + 0.5, y: Math.trunc(cell / w) + 0.5 };
+}
+/** Once a frame, before the zoom eases and the view follows: the moment's zoom, kicks and bursts. */
+export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
+  const town = app.town;
+  groundRing(app);
+  let m = moments.get(town);
+  if (!m) {
+    if (!town.giving || town.told.includes(firstLifeTold) || town.folk.some((p) => isSprout(p) && p.health > 0)) return;
+    m = {
+      now: 0, base: app.zoomGoal > 0 ? app.zoomGoal : app.camera.zoom, presses: 0, pressedAt: 0, cell: town.giving.cell,
+      tree: treeFoot(town, town.giving.cell), kickAt: -9, kick: 0, kickSeconds: 0, born: null, away: -1, asked: -1, free: false,
+      over: false, lapsedAt: -1,
+    };
+    moments.set(town, m);
+  }
+  if (m.over) return;
+  m.now += Math.max(0, elapsed);
+  const r = firstLifeRules, still = app.theme.reducedMotion;
+  if (!m.born) {
+    const n = presses(town);
+    if (town.giving) {
+      m.lapsedAt = -1;
+      if (town.giving.cell !== m.cell) {
+        m.cell = town.giving.cell;
+        m.tree = treeFoot(town, m.cell);
+      }
+    }
+    if (n > m.presses) {
+      m.presses = n;
+      m.pressedAt = m.now;
+      const share = (n - 1) / Math.max(1, sproutRules.giveSteps - 1);
+      kick(m, r.kick[0] + (r.kick[1] - r.kick[0]) * share, r.kickSeconds);
+      if (!still)
+        burstAt(app.renderer as never, town, 'shed-leaf', {
+          foot: m.tree, lift: 40, seed: 7919 * (m.cell + 1) + n,
+          change: { count: 2 + Math.round(share * 3), speed: [20, 46], spread: 1.6, direction: -Math.PI / 2 },
+        });
+    }
+    const child = newest(town);
+    if (child) {
+      m.born = { id: child.id, at: m.now };
+      if (!town.told.includes(firstLifeTold)) town.told.push(firstLifeTold);
+      kick(m, r.punchKick, r.punchSeconds);
+      if (!still) {
+        burstAt(app.renderer as never, town, 'level-leaf', { foot: child.position, lift: 10, seed: 104729 + child.id, change: { count: 10, size: 4 } });
+        burstAt(app.renderer as never, town, 'merge-ring', { foot: child.position, seed: 1299709 + child.id });
+      }
+    } else if (!town.giving) {
+      // Let go before the end: the view eases back, and the moment waits for the next first giving.
+      if (m.lapsedAt < 0) m.lapsedAt = m.now;
+      if (m.now - m.lapsedAt > r.lapse || !m.presses) {
+        m.presses = 0;
+        if (m.now - m.lapsedAt > r.lapse + r.back) {
+          moments.delete(town);
+          return;
+        }
+      }
+    }
+  } else if (m.away < 0) {
+    const shownFor = m.now - m.born.at - r.hold;
+    if (shownFor > r.card || (shownFor > r.least && (town.odinDirection || town.giving)) || !town.person(m.born.id)) m.away = m.now;
+  }
+  steerZoom(app, m);
+  if (m.away >= 0 && m.now - m.away > r.back) m.over = true;
+}
+function kick(m: Moment, pixels: number, seconds: number): void {
+  m.kickAt = m.now;
+  m.kick = pixels;
+  m.kickSeconds = seconds;
+}
+/** The zoom the moment wants now, as a share of where it began. */
+function zoomShare(m: Moment): number {
+  const r = firstLifeRules;
+  if (m.born) {
+    if (m.away >= 0) return 1 + (r.punch - 1) * (1 - ease((m.now - m.away) / r.back));
+    return r.punch;
+  }
+  const pressed = 1 + ((r.reach - 1) * m.presses) / sproutRules.giveSteps;
+  if (m.lapsedAt >= 0 && m.now - m.lapsedAt > r.lapse) return 1 + (pressed - 1) * (1 - ease((m.now - m.lapsedAt - r.lapse) / r.back));
+  return pressed;
+}
+function steerZoom(app: GameCommandApp, m: Moment): void {
+  if (m.free || app.theme.reducedMotion) return;
+  // The player wheeled or pinched meanwhile: the zoom is theirs.
+  if (m.asked > 0 && app.zoomGoal > 0 && Math.abs(app.zoomGoal - m.asked) > 1e-3) {
+    m.free = true;
+    return;
+  }
+  const goal = clamp(m.base * zoomShare(m), m.base, GameAppState.maxZoom);
+  if (Math.abs(goal - app.camera.zoom) < 1e-3 && app.zoomGoal <= 0) return;
+  app.zoomGoal = goal;
+  app.zoomAnchor = null;
+  m.asked = goal;
+}
+/** The view's kick now, in world pixels to add to the camera for the world's drawing; none with reduced motion. */
+export function firstLifeShake(app: Pick<GameAppState, 'town' | 'camera' | 'theme'>): Point {
+  const m = moments.get(app.town);
+  if (!m || m.over || app.theme.reducedMotion) return { x: 0, y: 0 };
+  const age = m.now - m.kickAt;
+  if (age < 0 || age > m.kickSeconds) return { x: 0, y: 0 };
+  const k = (m.kick * (1 - age / m.kickSeconds) ** 2) / Math.max(0.5, app.camera.zoom),
+    t = m.kickAt * 7 + age;
+  return { x: Math.sin(t * 90) * k, y: Math.cos(t * 71 + 1) * k * 0.7 };
+}
+/** Where the follow leans: toward the tree while it is given life, then toward the newborn, in world pixels from Odin. */
+export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>): Point {
+  const m = moments.get(app.town), odin = odinOf(app.town);
+  if (!m || m.over || !odin || app.theme.reducedMotion) return { x: 0, y: 0 };
+  const r = firstLifeRules,
+    child = m.born ? app.town.person(m.born.id) : null,
+    to = child ? child.position : m.tree,
+    k = m.away >= 0 ? 1 - ease((m.now - m.away) / r.back) : m.born || m.presses ? ease(m.now / 0.4) : 0,
+    a = project(odin.position.x, odin.position.y),
+    b = project(to.x, to.y - 0.3);
+  return { x: (b.x - a.x) * r.lean * k, y: (b.y - a.y) * r.lean * k };
+}
+/** Whether the first child's card stands or the view is still on it: the hints wait meanwhile. */
+export const firstLifeShowing = (town: Town): boolean => {
+  const m = moments.get(town);
+  return !!m && !m.over && !!m.born;
+};
+/** What the card says of the first child: its kind, its name and two lines of what it does. */
+function cardWords(p: Person): { kind: string; name: string; lines: string[] } {
+  const variety = workerVarietyOf(p);
+  if (variety === 'miner') return { kind: 'Worker', name: workerVarietyNames.miner, lines: ['Breaks rocks for stone by itself.', 'Builds whatever you stake.'] };
+  if (variety === 'woodcutter') return { kind: 'Worker', name: workerVarietyNames.woodcutter, lines: ['Fells trees for wood by itself.', 'Builds whatever you stake.'] };
+  return { kind: 'Fighter', name: unitType(unitTypeOf(p)).name, lines: ['Fights the horde when day comes.', 'Draw a formation to say where it stands.'] };
+}
+const wrapped = new Map<string, string[]>();
+/** The card beside the newborn, drawn with the HUD. */
+export function firstLifeCard(app: GameCommandApp): void {
+  const town = app.town, m = moments.get(town);
+  if (!m || m.over || !m.born) return;
+  const r = firstLifeRules,
+    since = m.now - m.born.at - r.hold,
+    child = town.person(m.born.id);
+  if (since < 0 || !child) {
+    if (child) app.context.requestAnimationFrame();
+    return;
+  }
+  const c = app.context,
+    t = app.theme,
+    touch = app.touchMode,
+    out = m.away >= 0 ? clamp((m.now - m.away) / 0.18, 0, 1) : 0,
+    shown = app.theme.reducedMotion ? (out > 0 ? 0 : 1) : Math.min(ease(since / 0.18), 1 - out);
+  c.requestAnimationFrame();
+  if (shown <= 0) return;
+  const words = cardWords(child),
+    w = Math.min(app.viewWidth - 24, touch ? 260 : 280),
+    inner = w - 28,
+    key = `${words.name}|${inner}|${localeRevision()}`;
+  let rows = wrapped.get(key);
+  if (!rows) wrapped.set(key, (rows = wrapText(c, words.lines.map((l) => translate(l)).join(' '), inner, 12, 4)));
+  const h = 14 + 16 + 24 + rows.length * 17 + 12,
+    at = app.camera.toScreen(project(shownPosition(town, child).x, shownPosition(town, child).y), app.viewWidth, app.viewHeight),
+    top = topBand(app),
+    floor = Math.min(app.viewHeight, drawerTop(app)) - 8,
+    // Beside the newborn at its right and over its head, kept on the screen.
+    x = clamp(at.x + 26, 8, Math.max(8, app.viewWidth - 8 - w)),
+    rise = (1 - shown) * 10,
+    y = clamp(at.y - 40 - h, top + 4, Math.max(top + 4, floor - h)) + rise,
+    card = new Rect(Math.round(x), Math.round(y), w, h);
+  c.layer(card, () => {
+    c.control('first-life-card', card, (event) => {
+      if (event.type === EventType.Activate && m.away < 0) m.away = m.now;
+    }, true, false);
+    tag(c, card, { cut: 5, lip: 3 });
+    const left = card.x + 14;
+    let ty = card.y + 12;
+    c.text(new Rect(left, ty, inner, 16), words.kind, t.inkAccent, 10, true);
+    ty += 16;
+    c.text(new Rect(left, ty, inner, 24), c.elideText(words.name, inner, 15, true), t.ink, 15, true);
+    ty += 26;
+    for (const row of rows) {
+      c.text(new Rect(left, ty, inner, 17), row, t.ink, 12, false, Align.Start);
+      ty += 17;
+    }
+    // What is left of its time, a thin line along its foot.
+    const left01 = m.away >= 0 ? 0 : clamp(1 - since / r.card, 0, 1);
+    c.rect(new Rect(card.x + 6, card.y + card.h - 5, (card.w - 12) * left01, 2), { ...t.inkAccent, a: 170 }, 0);
+  }, Math.round(255 * shown));
+}
+/** The gilt ring breathing on the ground at the foot of the tree the life hint points at. */
+const rings = new WeakMap<SceneNode, ShapeNode>();
+function groundRing(app: GameCommandApp): void {
+  const renderer = app.renderer,
+    layer = 'combatGround' in renderer && renderer.combatGround instanceof SceneNode ? renderer.combatGround : null;
+  if (!layer) return;
+  let ring = rings.get(layer);
+  const town = app.town,
+    due = !town.told.includes('hint:give-life') && !town.folk.some((p) => isSprout(p) && p.health > 0),
+    tree = due ? nearestLifeTree(town) : null;
+  if (!tree) {
+    ring?.opacity(0);
+    return;
+  }
+  const r = firstLifeRules.ring;
+  if (!ring) {
+    ring = new ShapeNode();
+    appendTaperArc(ring, r.rx, r.ry, -Math.PI * 0.95, Math.PI * 0.85, 3.4, 0.25, 0.3, 0.5);
+    const gilt = tone.ochre;
+    ring.fill(gilt[0], gilt[1], gilt[2], 235);
+    rings.set(layer, ring);
+  }
+  if (!layer.children.includes(ring)) layer.add(ring);
+  const at = project(tree.at.x, tree.at.y),
+    s = app.theme.reducedMotion ? 1 : 1 + r.swell * Math.sin((Math.PI * 2 * app.context.time()) / r.beat);
+  ring.transform([s, 0, at.x, 0, s, at.y, 0, 0, 1]).opacity(255);
+}

@@ -22,6 +22,7 @@ import { applyBuildingAsset } from '../../../../packages/native-renderer/src/bui
 import type { BuildingFiles } from './building-files';
 import { noticeDue, showNotice } from './notice-toast';
 import { odinFrame } from './odin-controls';
+import { firstLifeShake } from './first-life-moment';
 import { endingFrame, endingPace, playEpilogue } from './epilogue';
 import { bossFallFrame, bossFallPace } from './boss-fall-moment';
 import { endingDue, wonTime } from '../../../../packages/engine/src/campaign-steps';
@@ -189,6 +190,10 @@ export function render(
   this.current = this.plan();
   odinGroundMarks(this);
   groundLoadMarks(this);
+  // The first tree given life kicks the world's view (`first-life-moment.ts`), for its drawing only.
+  const shaken = worldOnly ? { x: 0, y: 0 } : firstLifeShake(this);
+  this.camera.x += shaken.x;
+  this.camera.y += shaken.y;
   this.renderer.update(
     this.town,
     this.traffic,
@@ -200,6 +205,8 @@ export function render(
     this.scenePick >= 0 ? [this.scenePick] : [],
     this.unitSeconds,
   );
+  this.camera.x -= shaken.x;
+  this.camera.y -= shaken.y;
   backToTicks?.();
   if (worldOnly) {
     this.renderer.setGroundSelection(this.scenePick >= 0 ? [{ key: `person:${this.scenePick}`, kind: 'person', hover: false }] : []);

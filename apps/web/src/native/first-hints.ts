@@ -1,9 +1,12 @@
 // The two things a new player must know, told on the screen until they have done them once (the user, 2026-12-02: "I'd
 // like a quick tutorial-like hint added: hold the E key down (unit creation). And unit switching → other kinds of units
 // can be summoned."). Shown whatever the guide cards' switch, since nothing else teaches them: a line on a small board
-// just above Odin's menu at the foot, with a gilt chevron at what it speaks of. Each is told once and kept in
-// `town.told`, so a load does not bring it back. Flat two tones, no glow; with reduced motion the chevron stands still.
-import { Align, Rect, board, type Color, type Context } from '../../../../packages/native-ui/src';
+// just above Odin's menu at the foot, with a gilt arrow at what it speaks of and the key or the touch to use on a paper
+// chip behind it (the user, 2026-12-04: "on the tree a 'Tap' arrow"). A tree out of view is pointed at from the edge of
+// the screen. Each is told once and kept in `town.told`, so a load does not bring it back. Flat two tones, no glow;
+// with reduced motion the arrow stands still. In the first night they go in order: give life (and the first child's
+// moment, `first-life-moment.ts`), build a tent, choose Fighter, draw a formation.
+import { Align, Rect, board, tag, type Color, type Context } from '../../../../packages/native-ui/src';
 import { project } from '../../../../packages/engine/src/geometry';
 import { isSprout, sproutCount } from '../../../../packages/engine/src/sprouts';
 import { unitTypeOf } from '../../../../packages/engine/src/unit-types';
@@ -17,9 +20,13 @@ import { lastArc } from './odin-arc';
 import { keysShown } from './key-words';
 import { footWindowTop, noteWindow } from './panel-places';
 import { noticeStrip } from './notice-toast';
+import { birthShort } from '../../../../packages/engine/src/fighter-births';
+import { homeUpgradeRules } from '../../../../packages/engine/src/home-upgrade';
+import { topBand } from './game-windows';
+import { firstLifeCard, firstLifeShowing } from './first-life-moment';
 
 /** What each hint keeps in `town.told` once done. */
-export const hintTold = { life: 'hint:give-life', formation: 'hint:formation', kind: 'hint:switch-kind' } as const;
+export const hintTold = { life: 'hint:give-life', tent: 'hint:tent', formation: 'hint:formation', kind: 'hint:switch-kind' } as const;
 export const hintRules = {
   /** The chevron's size, how far it bobs and how long a bob takes. */
   chevron: 18,
@@ -27,6 +34,10 @@ export const hintRules = {
   beat: 1.2,
   /** Above a tree's foot, in world pixels, where the chevron at it stands. */
   treeTop: 64,
+  /** A tree out of view is pointed at from this far inside the screen's edge. */
+  edge: 34,
+  /** How far above the top a crown may rise and still be pointed at over its tree, in screen pixels. */
+  crown: 160,
 };
 /** Marks the switch of kind as done; called where the kind is chosen. */
 export function kindSwitched(town: GameCommandApp['town']): void {
@@ -36,26 +47,30 @@ export function kindSwitched(town: GameCommandApp['town']): void {
 export function formationDrawn(town: GameCommandApp['town']): void {
   if (!town.told.includes(hintTold.formation)) town.told.push(hintTold.formation);
 }
-/** A gilt chevron pointing down with its tip at `x`, `y`. */
-function chevron(c: Context, x: number, y: number, size: number): void {
+/** A gilt chevron with its tip at `x`, `y`, pointing along `angle` (screen radians; down is a quarter turn). */
+function chevron(c: Context, x: number, y: number, size: number, angle = Math.PI / 2): void {
   const gilt = palette.gilt,
     lit: Color = { r: gilt.lit[0], g: gilt.lit[1], b: gilt.lit[2], a: 255 },
     shade: Color = { r: gilt.shade[0], g: gilt.shade[1], b: gilt.shade[2], a: 255 },
     w = size,
     h = size * 0.7,
-    t = size * 0.32;
-  c.paint(JSON.stringify(['hint-chevron', Math.round(x), Math.round(y), size]), () => {
+    t = size * 0.32,
+    ux = Math.cos(angle),
+    uy = Math.sin(angle),
+    // Across the way it points, and the outline in that frame: (across, along) with the tip at the origin.
+    vx = uy,
+    vy = -ux,
+    outline: [number, number][] = [[-w / 2, -h], [0, 0], [w / 2, -h], [w / 2, -h - t], [0, -t], [-w / 2, -h - t]];
+  c.paint(JSON.stringify(['hint-chevron', Math.round(x), Math.round(y), size, Math.round(angle * 100)]), () => {
     const scene = new c.tvg.Scene(),
       v = (dy: number, color: Color) => {
-        const shape = new c.tvg.Shape()
-          .moveTo(x - w / 2, y - h + dy)
-          .lineTo(x, y + dy)
-          .lineTo(x + w / 2, y - h + dy)
-          .lineTo(x + w / 2, y - h - t + dy)
-          .lineTo(x, y - t + dy)
-          .lineTo(x - w / 2, y - h - t + dy)
-          .close()
-          .fill(color.r, color.g, color.b, color.a);
+        const shape = new c.tvg.Shape();
+        outline.forEach(([across, along], i) => {
+          const px = x + across * vx + along * ux, py = y + dy + across * vy + along * uy;
+          if (i) shape.lineTo(px, py);
+          else shape.moveTo(px, py);
+        });
+        shape.close().fill(color.r, color.g, color.b, color.a);
         scene.add(shape);
         shape.dispose();
       };
@@ -63,6 +78,51 @@ function chevron(c: Context, x: number, y: number, size: number): void {
     v(0, lit);
     return scene;
   });
+}
+/**
+ * What points at a thing: the gilt chevron with its tip at `x`, `y` and, behind it, a paper chip naming the key or the
+ * touch ("Shift", "Tap"). `angle` is the way it points; it bobs along it.
+ */
+function pointer(app: GameCommandApp, x: number, y: number, label: string, bob: number, angle = Math.PI / 2): void {
+  const c = app.context,
+    size = hintRules.chevron,
+    ux = Math.cos(angle),
+    uy = Math.sin(angle),
+    tx = x - ux * bob,
+    ty = y - uy * bob;
+  chevron(c, tx, ty, size, angle);
+  if (!label) return;
+  const font = 12,
+    w = Math.ceil(c.textWidth(label, font, true)) + 14,
+    h = 20,
+    // Behind the chevron, along the way back from its tip.
+    back = size * 1.05 + 4 + Math.abs(ux) * (w / 2) + Math.abs(uy) * (h / 2),
+    cx = tx - ux * back,
+    cy = ty - uy * back,
+    r = new Rect(Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
+  tag(c, r, { cut: 3, lip: 2 });
+  c.text(r, label, app.theme.ink, font, true, Align.Center);
+}
+/**
+ * Points at a place in the world (screen `at`): over it when it is in view (`floor` the lowest it may stand), else from
+ * the edge of the screen toward it.
+ */
+function pointAtWorld(app: GameCommandApp, at: { x: number; y: number }, label: string, bob: number, floor: number): void {
+  const top = topBand(app) + 8;
+  // A crown that rises past the top while its foot stands in view is pointed at from just under the top.
+  if (at.x > 12 && at.x < app.viewWidth - 12 && at.y > top - hintRules.crown && at.y < floor) {
+    pointer(app, at.x, Math.max(at.y, top + 44), label, bob);
+    return;
+  }
+  const m = hintRules.edge,
+    cx = app.viewWidth / 2,
+    cy = (top + floor) / 2,
+    dx = at.x - cx,
+    dy = at.y - cy,
+    halfW = Math.max(1, cx - m),
+    halfH = Math.max(1, (floor - top) / 2 - m),
+    k = Math.min(halfW / Math.max(1e-3, Math.abs(dx)), halfH / Math.max(1e-3, Math.abs(dy)), 1);
+  pointer(app, cx + dx * k, cy + dy * k, label, bob, Math.atan2(dy, dx));
 }
 /**
  * The line on its card, centred on `middle` with its foot at `bottom`; its rect, for the notices to stack above. The
@@ -114,8 +174,12 @@ export function firstHints(app: GameCommandApp): void {
     c = app.context,
     told = (key: string) => town.told.includes(key);
   noteWindow(app, 'hint', null);
+  // The first child's card stands over everything of the hints; they wait for it.
+  firstLifeCard(app);
+  if (firstLifeShowing(town)) return;
   if (toolInHand(app)) return;
   if (sproutCount(town) > 0 && !told(hintTold.life)) town.told.push(hintTold.life);
+  if (!told(hintTold.tent) && town.buildings().some((b) => homeUpgradeRules.steps.includes(b.kind))) town.told.push(hintTold.tent);
   const bob = app.theme.reducedMotion ? 0 : Math.abs(Math.sin((Math.PI * c.time()) / hintRules.beat)) * hintRules.bob,
     // Over what stands at the foot; the menu's own rect already keeps its gap above the board.
     bottom = (footWindowTop(app, app.viewHeight) ?? app.viewHeight) - 6,
@@ -125,6 +189,7 @@ export function firstHints(app: GameCommandApp): void {
       return r;
     },
     keys = keysShown(app),
+    tap = keys ? '' : 'Tap',
     arc = lastArc(app);
   if (!told(hintTold.life)) {
     // Mashing is the way (the user, 2026-12-02: "tap-tap-tap mashing creates units").
@@ -132,9 +197,27 @@ export function firstHints(app: GameCommandApp): void {
     const tree = nearestLifeTree(town);
     if (tree) {
       const at = app.camera.toScreen(project(tree.at.x, tree.at.y, hintRules.treeTop), app.viewWidth, app.viewHeight);
-      if (at.x > 0 && at.x < app.viewWidth && at.y > 0 && at.y < r.y) chevron(c, at.x, at.y - bob, hintRules.chevron);
+      pointAtWorld(app, at, keys ? 'Shift' : 'Tap', bob, r.y - 8);
     }
     return;
+  }
+  if (!told(hintTold.tent)) {
+    if (app.globalCard >= 0) {
+      show(keys ? 'Choose the tent, then click open ground' : 'Choose the tent, then tap Place', app.viewWidth / 2);
+      // The menu's tiles are laid after the hints: pointed at once they are all down.
+      c.deferOverlay((_, controls) => {
+        const tile = controls.find((k) => k.id === 'global/card-pick-Tent') ?? controls.find((k) => k.id === 'global/card-group-Housing');
+        if (tile) pointer(app, tile.bounds.x + tile.bounds.w / 2, tile.bounds.y + 4, tap, bob);
+      }, 'hint-tent');
+      return;
+    }
+    const button = arc?.tiles.build;
+    if (button && button.w > 0 && menuShown(app)) {
+      const middle = button.x + button.w / 2;
+      show(keys ? 'Press B and build a tent for more room' : 'Tap Build and build a tent for more room', middle, bottom - hintRules.chevron - 22);
+      pointer(app, middle, button.y - 3, keys ? 'B' : 'Tap', bob);
+      return;
+    }
   }
   const fighters = town.folk.some((p) => isSprout(p) && p.health > 0 && unitTypeOf(p) !== 'worker');
   if (!told(hintTold.formation) && fighters && formationShown(town)) {
@@ -145,8 +228,8 @@ export function firstHints(app: GameCommandApp): void {
     const button = arc?.track;
     if (button && button.w > 0 && menuShown(app)) {
       const middle = button.x + button.w / 2;
-      show(keys ? 'Press F and draw a line for your fighters' : 'Tap Formation and draw a line for your fighters', middle, bottom - hintRules.chevron);
-      chevron(c, middle, button.y - 3 - bob, hintRules.chevron);
+      show(keys ? 'Press F and draw a line for your fighters' : 'Tap Formation and draw a line for your fighters', middle, bottom - hintRules.chevron - 22);
+      pointer(app, middle, button.y - 3, keys ? 'F' : 'Tap', bob);
       return;
     }
     if (app.touchMode) {
@@ -155,10 +238,11 @@ export function firstHints(app: GameCommandApp): void {
     }
   }
   const kinds = arc?.kinds ?? [];
-  if (told(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !menuShown(app)) return;
+  // Once a fighter can be paid for: until then the toggle would only say what the stores lack.
+  if (told(hintTold.kind) || choosableTypes(town).length < 2 || !kinds.length || !menuShown(app) || birthShort(town, 1, 'fighter')) return;
   // The fighter's tile, the second: its cost stands on its top edge, so the chevron stands over that.
   const tile = kinds[1] ?? kinds[0],
     middle = tile.x + tile.w / 2;
-  show(keys ? 'Choose Fighter: 2' : 'Tap Fighter', middle, bottom - hintRules.chevron);
-  chevron(c, middle, tile.y - 9 - bob, hintRules.chevron);
+  show(keys ? 'Choose Fighter: 2' : 'Tap Fighter', middle, bottom - hintRules.chevron - 22);
+  pointer(app, middle, tile.y - 9, keys ? '2' : 'Tap', bob);
 }
