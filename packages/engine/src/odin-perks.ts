@@ -53,14 +53,26 @@ const perk = (id: string, name: string, line: string, most = 1, requires?: reado
   requires,
 });
 const meleeTraining = meleeUnitTypes.map(type => 'type:' + type);
+/** The breaker's rows (an older save's), and the warrior's row each now counts toward; `type:breaker` toward none, since
+ * warriors are open from the start: it stands as a choice made. The user, 2026-12-03: "let the breaker go in as a
+ * warrior too". */
+export const breakerRows: Readonly<Record<string, string | null>> = {
+  'type:breaker': null,
+  'units:breaker': 'units:warrior',
+  'units:skill-breaker': 'units:skill-warrior',
+  'units:tough-breaker': 'units:tough-warrior',
+  'units:pace-breaker': 'units:pace-warrior',
+  'units:quick-breaker': 'units:quick-warrior',
+};
+/** The breaker's row that counts toward `id`, if any. */
+const breakerOf = (id: string): string | undefined => Object.keys(breakerRows).find((old) => breakerRows[old] === id);
 /** A strengthening row can be chosen again and again: Odin levels every few seconds all game (the user, 2026-11-30). */
 const endless = Infinity;
 /** The rows that do not come from the building sets. */
 export const perkCatalog: readonly PerkSpec[] = [
-  perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a spear, an axe or a sword.'),
+  perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a sword, an axe, a spear or a maul.'),
   perk('type:archer', 'Archers', 'Tree children can be born as archers with a bow. They shoot from behind the others.'),
   perk('type:mage', 'Mages', 'Tree children can be born as mages with a staff. Its bolts burst among the foes.'),
-  perk('type:breaker', 'Breakers', 'Tree children can be born as breakers with a club. What it strikes reels.'),
   perk('life:more', 'One more from each tree', 'Every tree Odin gives life gives one more tree child.', sproutRules.mostPerTree - 1),
   // Bought only at the training ground (`training-ground.ts`), never on a card.
   perk('units:health', 'Health', 'Every tree child can take more blows.', endless),
@@ -70,8 +82,7 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', endless, ['type:warrior']),
   perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', endless, ['type:archer']),
   perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', endless, ['type:mage']),
-  perk('units:breaker', 'Stronger breakers', 'Breakers take more blows and strike harder.', endless, ['type:breaker']),
-  { ...perk('units:shields', 'Shield training', 'Warriors and breakers raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
+  { ...perk('units:shields', 'Shield training', 'Warriors raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
   { ...perk('units:sweeps', 'Wider sweeps', "Swords, axes and clubs catch more of the enemies round the blow.", 3), requiresAny: meleeTraining },
   perk('units:thrust', 'Longer thrusts', 'A spear runs through more of the enemies behind its first.', 2, ['type:warrior']),
   perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
@@ -95,7 +106,6 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:skill-warrior', "Warriors' drill", "Merged warriors' skills come more often and strike harder.", 5, ['type:warrior']),
   perk('units:skill-archer', "Archers' drill", "Merged archers' skills come more often and strike harder.", 5, ['type:archer']),
   perk('units:skill-mage', "Mages' drill", "Merged mages' skills come more often and strike harder.", 5, ['type:mage']),
-  perk('units:skill-breaker', "Breakers' drill", "Merged breakers' skills come more often and strike harder.", 5, ['type:breaker']),
   // Odin's own upgrades are runes (the user, 2026-12-02; `odin-runes.ts`): the plain `odin:` and `mana:` rows of before
   // are their members, still counted from older saves.
   ...runes.map((rune) => perk(rune.id, rune.name, rune.line, rune.most)),
@@ -116,7 +126,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   { ...perk('units:master-warrior', 'Shield wall', "A warrior's shield turns the first blow of every fight.", 1, ['type:warrior', 'units:shields']), mastery: 'units:warrior' },
   { ...perk('units:master-archer', 'Twin arrows', 'Archers loose two arrows at a time, at two marks.', 1, ['type:archer']), mastery: 'units:archer' },
   { ...perk('units:master-mage', 'Frost bolts', "What a mage's bolt strikes is chilled: an ice mage's deeply, the others' lightly.", 1, ['type:mage']), mastery: 'units:mage' },
-  { ...perk('units:master-breaker', 'Crushing blows', "A breaker's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:breaker']), mastery: 'units:breaker' },
+  // The maul warrior's mastery keeps the breaker's id, so an older save's choice of it still counts (`masteries.ts`).
+  { ...perk('units:master-breaker', 'Crushing blows', "A maul warrior's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:warrior']), mastery: 'units:warrior' },
   // Odin's own skills, an experiment behind `odinSkills` (`odin-skills.ts`): each casts by itself.
   ...odinSkillRows.map(([id, name, line, most]) => perk(id, name, line, most)),
   // Endless rows of each kind, so a late offer has many to draw from (the user, 2026-12-02: "Let's increase the number
@@ -129,6 +140,9 @@ export const perkCatalog: readonly PerkSpec[] = [
       ...(id === 'worker' ? [] : [perk('units:quick-' + id, `Quick ${name.toLowerCase()}s`, `${name}s strike more often.`, endless, needs)]),
     ];
   }),
+  // The breaker's rows, kept only so an older save's choices of them read: never offered or taken, and each counts as
+  // a level of the warrior's row it became (`breakerRows`).
+  ...Object.keys(breakerRows).map((id) => perk(id, 'Breakers', 'Breakers are maul warriors now.', endless)),
 ];
 /** Rows bought only at the training ground (the user, 2026-12-02: "Training ground → just make it separate
  * attack/health upgrades, simply."; 2026-12-03, "add upgrading the units' movement speed"). */
@@ -140,7 +154,7 @@ export function perkUnit(row: PerkSpec): UnitType | null {
   if (unitTypes.some(type => type.id === tail)) return tail;
   switch (id) {
     case 'work': return 'worker';
-    case 'shields': case 'sweeps': case 'thrust': return 'warrior';
+    case 'shields': case 'sweeps': case 'thrust': case 'master-breaker': return 'warrior';
     case 'arrows': return 'archer';
     case 'burst': case 'chain': case 'healing': return 'mage';
     default: return null;
@@ -218,25 +232,41 @@ export function perksOf(town: TownState): string[] {
   for (const entry of town.told) if (entry.startsWith(mark)) out.push(entry.slice(mark.length));
   return out;
 }
-/** Rows every game holds from the start (the user, 2026-12-01: "make the warrior unlocked by default. So early on you
- * get workers + warriors."). Never offered: they are taken as often as they can be. */
-export const givenPerks: readonly string[] = ['type:warrior'];
+/** Rows every game holds from the start. Never offered: they are taken as often as they can be. Warriors were given from
+ * 2026-12-01 ("make the warrior unlocked by default") until the user wrote on 2026-12-03, "let the warrior too not be
+ * chosen by default, like archers and mages": now only workers are open at the start. */
+export const givenPerks: readonly string[] = [];
+/** Games begun while warriors were given: warriors stay open (`keepOldWarriors`). Derived on load, never saved. */
+const oldWarriors = new WeakSet<TownState>();
+/** After a load: a game that has a warrior (a breaker's too) or a choice that only warriors could use, and no choice of
+ * warriors, began while they were given, and keeps them open. */
+export function keepOldWarriors(town: TownState): void {
+  if (town.told.includes(mark + 'type:warrior')) return;
+  if (town.folk.some((p) => isTreeBorn(p) && unitTypeOf(p) === 'warrior') ||
+    town.told.some((e) => /^(perk|perk-twice|train):(type:breaker|units:(\w+-)?(warrior|breaker)|units:(shields|sweeps|thrust))$/.test(e)))
+    oldWarriors.add(town);
+}
+const given = (town: TownState, id: string): boolean => givenPerks.includes(id) || (id === 'type:warrior' && oldWarriors.has(town));
 export function perkCount(town: TownState, id: string): number {
-  let count = givenPerks.includes(id) ? 1 : 0;
+  let count = given(town, id) ? 1 : 0;
   const entry = mark + id,
     twice = twiceMark + id,
-    trained = trainMark + id;
+    trained = trainMark + id,
+    old = breakerOf(id);
   for (const told of town.told) if (told === entry || told === twice || told === trained) ++count;
+  if (old) for (const told of town.told) if (told === mark + old || told === twiceMark + old || told === trainMark + old) ++count;
   return count;
 }
 /** A level bought at the training ground (`training-ground.ts`): one `train:<row>` entry, read as the row's level. */
 export const trainMark = 'train:';
 export const hasPerk = (town: TownState, id: string): boolean =>
-  givenPerks.includes(id) || town.told.includes(mark + id) || town.told.includes(trainMark + id);
+  given(town, id) || town.told.includes(mark + id) || town.told.includes(trainMark + id) ||
+  (!!breakerOf(id) && perkCount(town, id) > 0);
 /** Whether a row can be chosen now: not yet chosen as often as it can be, and what it waits for chosen. */
 /** Odin's skills no longer offered; an older save's levels of them do nothing (`skillLevel`). */
 export const retiredSkills: readonly string[] = ['odinskill:spear', 'odinskill:roots', 'odinskill:call', 'odinskill:mend', 'odinskill:first', 'odinskill:valkyrie'];
 export function canTake(town: TownState, row: PerkSpec): boolean {
+  if (row.id in breakerRows) return false;
   if (row.kind === 'odinskill' && !experiment('odinSkills')) return false;
   // Odin's skills are chain lightning, the ravens and the wolves (with his runes): the user, 2026-12-02, "take out
   // Gungnir, lightning [the area ones], all of them... runes / ravens / wolves is enough", and "take out the Valkyrie".
@@ -300,7 +330,7 @@ const openingMark = 'perk-opening';
 const openingDue = (town: TownState): boolean =>
   town.told.includes(fireGiven) && !town.told.includes(openingMark) && perksOf(town).length === 0;
 function openingCards(town: TownState): PerkSpec[] {
-  const kinds = ['archer', 'mage', 'breaker'], kind = kinds[Math.floor(hash01(town.world.seed(), 0, 0, 0x0be1) * kinds.length)];
+  const kinds = ['warrior', 'archer', 'mage'], kind = kinds[Math.floor(hash01(town.world.seed(), 0, 0, 0x0be1) * kinds.length)];
   return ['set:roads', 'type:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
 }
 const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
@@ -434,7 +464,7 @@ export function choosePerk(town: TownState, id: string, twice = false): boolean 
   const row = perkSpec(id);
   // A row no card offers any more (a tree child's strengthening, Odin's old rows) can still be taken here, as an older
   // save's choice was: what it does is the same.
-  if (!row || !(canTake(town, row) || ((row.kind === 'units' || row.kind === 'odin' || row.kind === 'mana') && rowOpen(town, row)))) return false;
+  if (!row || row.id in breakerRows || !(canTake(town, row) || ((row.kind === 'units' || row.kind === 'odin' || row.kind === 'mana') && rowOpen(town, row)))) return false;
   town.told = town.told.filter((entry) => !entry.startsWith(swapMark));
   town.told.push(mark + id);
   if (twice && row.most === endless) town.told.push(twiceMark + id);

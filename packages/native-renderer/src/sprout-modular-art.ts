@@ -144,7 +144,6 @@ const wardrobes: Record<UnitType, { flare: number; cape: boolean }> = {
   warrior: { flare: 1.04, cape: true },
   archer: { flare: 1, cape: false },
   mage: { flare: 1.09, cape: true },
-  breaker: { flare: 1.13, cape: true },
 };
 // A skald wears the cloak an archer goes without.
 export const sproutWearsCape = (look: SproutLook): boolean => look.variety === 'skald' || wardrobes[look.type ?? 'worker'].cape;

@@ -589,8 +589,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
 /** A tree child's club: what it strikes and survives reels, its next bite put off, and is knocked back. */
 function reel(town: CombatTown, m: Monster, from: Point, stagger: number, by: Person): void {
   if (m.health <= 0) return;
-  // A mastered breaker's blow keeps it reeling longer and knocks it farther (`masteries.ts`).
-  const crush = mastered(town, by, 'breaker');
+  // A mastered maul warrior's blow keeps it reeling longer and knocks it farther (`masteries.ts`).
+  const crush = mastered(town, by, 'maul');
   m.ready = Math.max(m.ready, town.time + stagger * (crush ? masteryRules.stun : 1));
   if (m.rank === MonsterRank.Den) return;
   const heavy = m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Brute;

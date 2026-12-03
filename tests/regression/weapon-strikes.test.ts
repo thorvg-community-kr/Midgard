@@ -126,7 +126,7 @@ describe('tree-born weapon profiles and training', () => {
   });
 
   it('pushes a surviving foe with a club at contact and keeps the hit at its original spot', () => {
-    const town = fixture(), p = child(town, 'breaker'), target = foe(town, point(20.4, 20));
+    const town = fixture(), p = child(town, 'warrior', 'wooden-club'), target = foe(town, point(20.4, 20));
     const at = { ...target.position };
     town.strike(p, target);
     expect(distance(at, target.position)).toBeCloseTo(0.75, 5);
@@ -134,18 +134,18 @@ describe('tree-born weapon profiles and training', () => {
     expect(town.hits().at(-1)?.to).toEqual(at);
   });
 
-  it('unlocks shields from breakers alone and halves any bite that gets through', () => {
-    const town = fixture(), p = child(town, 'breaker'), target = foe(town, point(20.4, 20)), breed = breedOf(DungeonKind.Cave);
+  it('raises shields for maul warriors too and halves any bite that gets through', () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-club'), target = foe(town, point(20.4, 20)), breed = breedOf(DungeonKind.Cave);
     expect(raisedShield(p)).toBeNull();
     monsterBite(town, target, p, breed);
     const loss = 1 - p.health;
     p.health = 1;
-    expect(choosePerk(town, 'type:breaker')).toBe(true);
+    expect(choosePerk(town, 'type:warrior')).toBe(true);
     expect(choosePerk(town, 'units:shields')).toBe(true);
     expect(raisedShield(p)?.id).toBe('shield');
     monsterBite(town, target, p, breed);
     expect(1 - p.health).toBeCloseTo(loss / 2, 6);
-    expect(raisedShield(child(town, 'breaker'))?.id).toBe('shield');
+    expect(raisedShield(child(town, 'warrior', 'wooden-club'))?.id).toBe('shield');
   });
 
   it('runs a spear through the foe behind in its line, and farther with Longer thrusts', () => {

@@ -14,7 +14,7 @@ afterEach(() => only({}));
 /** A town with every kind opened and `workers` workers among `fighters` warriors. */
 function opened(workers: number, fighters: number): Town {
   const town = newOdinTown(5), odin = odinOf(town)!;
-  for (const id of ['type:warrior', 'type:archer', 'type:mage', 'type:breaker']) town.told.push('perk:' + id);
+  for (const id of ['type:warrior', 'type:archer', 'type:mage']) town.told.push('perk:' + id);
   for (let i = 0; i < workers + fighters; ++i)
     makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(odin.position.x + 2 + (i % 5) * 0.5, odin.position.y + Math.floor(i / 5) * 0.5)), i < workers ? 'worker' : 'warrior');
   return town;

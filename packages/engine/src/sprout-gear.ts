@@ -18,16 +18,16 @@ export const sproutGearRules = {
    */
   tools: ['wooden-axe', 'wooden-pick', 'wooden-mallet', 'wooden-shovel'] as readonly string[],
   /**
-   * What each kind of tree child is born holding besides (`unit-types.ts`), as the first make of each line; one of
-   * several is drawn by lot. An axe doubles as a tool and a weapon.
+   * What each kind of tree child is born holding besides (`unit-types.ts`), as the first make of each line with its
+   * share of the lot. An axe doubles as a tool and a weapon. A warrior's club makes it a maul warrior, the old breaker
+   * (`kind-varieties.ts`).
    */
   arms: {
     worker: [],
-    warrior: ['wooden-spear', 'wooden-axe', 'wooden-sword'],
-    archer: ['short-bow'],
-    mage: ['wooden-staff'],
-    breaker: ['wooden-club'],
-  } as Record<UnitType, readonly string[]>,
+    warrior: [['wooden-sword', 0.3], ['wooden-axe', 0.25], ['wooden-spear', 0.25], ['wooden-club', 0.2]],
+    archer: [['short-bow', 1]],
+    mage: [['wooden-staff', 1]],
+  } as Record<UnitType, readonly (readonly [string, number])[]>,
   /** The kinds equipped with a shield by the Shield training choice. */
   shielded: meleeUnitTypes,
 };
@@ -53,8 +53,8 @@ export function giveBirthGear(town: TownState, p: Person): void {
     type = unitTypeOf(p),
     arms = sproutGearRules.arms[type];
   // Its kind's arms, unless it bears them already (a load): a warrior's by lot, at the make the choices have raised.
-  if (arms.length && !arms.some((id) => bearsLine(p, id))) {
-    const pick = arms[Math.min(arms.length - 1, Math.floor(hash01(town.world.seed(), p.id, arms.length, 0x7a11) * arms.length))],
+  if (arms.length && !arms.some(([id]) => bearsLine(p, id))) {
+    const pick = armsLot(town, p)!,
       weapon = itemSpec(atMake(pick, make))!;
     bear(p, weapon.id, weapon.category === 'tool' ? 'tool1' : 'weapon');
   }
@@ -72,6 +72,17 @@ export function giveBirthGear(town: TownState, p: Person): void {
     if (axe >= 0) p.equipment.tool1 = axe + 1;
   }
   raiseGear(p, make);
+}
+/** The arms of its kind a tree child is born to by lot (its first make), null for a kind born with none. */
+export function armsLot(town: TownState, p: Person): string | null {
+  const arms = sproutGearRules.arms[unitTypeOf(p)];
+  if (!arms.length) return null;
+  let roll = hash01(town.world.seed(), p.id, arms.length, 0x7a11);
+  for (const [id, share] of arms) {
+    if (roll < share) return id;
+    roll -= share;
+  }
+  return arms[arms.length - 1][0];
 }
 /** Bears an item of `id`'s line, of any make. */
 const bearsLine = (p: Person, id: string): boolean => {

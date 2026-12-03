@@ -8,13 +8,15 @@ import { sharpAnchor } from '../../packages/engine/src/road-network';
 import { equippedItem, raisedShield } from '../../packages/engine/src/equipment';
 import { distance, point } from '../../packages/engine/src/geometry';
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
-import { choosePerk, pendingPerks, perkOffer, swapPerk, takeOffered, unitStatsFor } from '../../packages/engine/src/odin-perks';
+import { choosePerk, openTypes, pendingPerks, perkCount, perkOffer, swapPerk, takeOffered, unitStatsFor } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Calling } from '../../packages/engine/src/person';
 import { encodeTown } from '../../packages/engine/src/save-game';
 import { isSprout, sproutsPerTree } from '../../packages/engine/src/sprouts';
 import { Town } from '../../packages/engine/src/town';
-import { toggleType, unitTypes } from '../../packages/engine/src/unit-types';
+import { toggleType, unitTypeOf, unitTypes } from '../../packages/engine/src/unit-types';
+import { isMaulWarrior } from '../../packages/engine/src/kind-varieties';
+import { bear } from '../../packages/engine/src/sprout-gear';
 import { treePosition } from '../../packages/engine/src/world-map';
 
 function advance(town: Town, seconds: number): void {
@@ -50,7 +52,9 @@ describe('the kinds of tree child', () => {
     const town = newOdinTown(5);
     giveLife(town);
     expect(children(town).map((p) => p.calling)).toEqual([Calling.Settler]);
-    // Warriors are open from the start (the user, 2026-12-01: "make the warrior unlocked by default"): never offered.
+    // Warriors are opened by a choice, like archers and mages (the user, 2026-12-03), and only once.
+    expect(openTypes(town)).toEqual(['worker']);
+    expect(choosePerk(town, 'type:warrior')).toBe(true);
     expect(choosePerk(town, 'type:warrior')).toBe(false);
     toggleType(town, 'warrior');
     expect(actOnTree(town).word).toBe('Give life: warrior');
@@ -60,7 +64,7 @@ describe('the kinds of tree child', () => {
     expect(raisedShield(warrior)).toBeNull();
     expect(warrior.unitStats?.trained).toBe(false);
     const arms = [equippedItem(warrior, 'weapon')?.id, equippedItem(warrior, 'tool1')?.id];
-    expect(arms.some((id) => ['wooden-spear', 'wooden-axe', 'wooden-sword'].includes(id ?? ''))).toBe(true);
+    expect(arms.some((id) => ['wooden-spear', 'wooden-axe', 'wooden-sword', 'wooden-club'].includes(id ?? ''))).toBe(true);
     expect(choosePerk(town, 'units:shields')).toBe(true);
     expect(raisedShield(warrior)?.id).toBe('shield');
     expect(warrior.unitStats?.trained).toBe(true);
@@ -72,19 +76,33 @@ describe('the kinds of tree child', () => {
     expect(raisedShield(loaded.person(warrior.id)!)?.id).toBe('reinforced-shield');
     expect(loaded.person(warrior.id)?.unitStats?.trained).toBe(true);
   });
+  it("loads an older save's breaker as a maul warrior and its breaker choices as the warrior's", () => {
+    const town = newOdinTown(5);
+    town.told.push('perk:type:breaker', 'perk:units:breaker', 'perk:units:tough-breaker');
+    giveLife(town);
+    const old = children(town)[0];
+    old.calling = Calling.Traveller;
+    old.inventory = old.inventory.map(() => null);
+    old.equipment.weapon = old.equipment.tool1 = -1;
+    expect(bear(old, 'wooden-club', 'weapon')).toBe(true);
+    const loaded = loadSavedTown(encodeTown(town)), p = loaded.person(old.id)!;
+    expect([unitTypeOf(p), isMaulWarrior(p), equippedItem(p, 'weapon')?.id]).toEqual(['warrior', true, 'wooden-club']);
+    expect([perkCount(loaded, 'units:warrior'), perkCount(loaded, 'units:tough-warrior')]).toEqual([1, 1]);
+    expect(openTypes(loaded)).toEqual(['worker', 'warrior']);
+  });
   it('marks only the kinds affected by each role upgrade as trained', () => {
     const town = newOdinTown(5);
     const trained = () => unitTypes.filter(({ id }) => unitStatsFor(town, id).trained).map(({ id }) => id);
-    for (const { id } of unitTypes) if (id !== 'worker' && id !== 'warrior') expect(choosePerk(town, 'type:' + id)).toBe(true);
+    for (const { id } of unitTypes) if (id !== 'worker') expect(choosePerk(town, 'type:' + id)).toBe(true);
     expect(choosePerk(town, 'units:health')).toBe(true);
     expect(choosePerk(town, 'units:stone')).toBe(true);
     expect(trained()).toEqual([]);
     expect(choosePerk(town, 'units:sweeps')).toBe(true);
-    expect(trained()).toEqual(['warrior', 'breaker']);
+    expect(trained()).toEqual(['warrior']);
     expect(choosePerk(town, 'units:healing')).toBe(true);
-    expect(trained()).toEqual(['warrior', 'mage', 'breaker']);
+    expect(trained()).toEqual(['warrior', 'mage']);
     expect(choosePerk(town, 'units:work')).toBe(true);
-    expect(trained()).toEqual(['worker', 'warrior', 'mage', 'breaker']);
+    expect(trained()).toEqual(['worker', 'warrior', 'mage']);
     expect(choosePerk(town, 'units:archer')).toBe(true);
     expect(trained()).toEqual(unitTypes.map(({ id }) => id));
   });
@@ -142,7 +160,7 @@ describe('a level gained', () => {
     expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:archer', 'set:training', 'units:born-3']]);
+    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['type:warrior', 'set:training', 'units:born-3']]);
     expect(swapPerk(town, 2)).toBe(true);
     town = loadSavedTown(encodeTown(town));
     expect(swapPerk(town, 1)).toBe(false);

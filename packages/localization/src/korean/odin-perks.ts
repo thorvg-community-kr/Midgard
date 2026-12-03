@@ -7,23 +7,19 @@ export const odinPerkPhrases: Phrases = {
   Warrior: '전사',
   Archer: '궁수',
   Mage: '마법사',
-  Breaker: '분쇄병',
   // The Act button on touch: the verb, and under it what the tree's children will be.
   worker: '일꾼',
   warrior: '전사',
   archer: '궁수',
   mage: '마법사',
-  breaker: '분쇄병',
   'Give life: worker': '생명 주기: 일꾼',
   'Give life: warrior': '생명 주기: 전사',
   'Give life: archer': '생명 주기: 궁수',
   'Give life: mage': '생명 주기: 마법사',
-  'Give life: breaker': '생명 주기: 분쇄병',
   'Works faster than the others and uses tools well.': '다른 이들보다 빨리 일하고 도구를 잘 씁니다.',
-  'Born with a spear, an axe or a sword.': '창, 도끼, 검 중 하나를 들고 태어납니다.',
+  'Born with a sword, an axe, a spear or a maul.': '검, 도끼, 창, 철퇴 중 하나를 들고 태어납니다.',
   'Born with a bow.': '활을 들고 태어납니다.',
   'Born with a staff.': '지팡이를 들고 태어납니다.',
-  'Born with a club that knocks foes back.': '적을 밀어내는 몽둥이를 들고 태어납니다.',
   // The cards.
   // Each kind's own endless cards.
   Workers: '일꾼',
@@ -49,24 +45,18 @@ export const odinPerkPhrases: Phrases = {
   'Mages walk and run faster.': '마법사가 더 빨리 걷고 달립니다.',
   'Quick mages': '재빠른 마법사',
   'Mages strike more often.': '마법사가 더 자주 공격합니다.',
-  'Tough breakers': '튼튼한 분쇄병',
-  'Breakers can take more blows.': '분쇄병이 더 많은 공격을 버팁니다.',
-  'Fleet breakers': '날랜 분쇄병',
-  'Breakers walk and run faster.': '분쇄병이 더 빨리 걷고 달립니다.',
-  'Quick breakers': '재빠른 분쇄병',
-  'Breakers strike more often.': '분쇄병이 더 자주 공격합니다.',
   Warriors: '전사',
   Archers: '궁수',
   Mages: '마법사',
   Breakers: '분쇄병',
-  'Tree children can be born as warriors with a spear, an axe or a sword.':
-    '나무아이가 창, 도끼, 검 중 하나를 든 전사로 태어날 수 있습니다.',
+  'Tree children can be born as warriors with a sword, an axe, a spear or a maul.':
+    '나무아이가 검, 도끼, 창, 철퇴 중 하나를 든 전사로 태어날 수 있습니다.',
   'Tree children can be born as archers with a bow. They shoot from behind the others.':
     '나무아이가 활을 든 궁수로 태어날 수 있습니다. 다른 이들 뒤에서 쏩니다.',
   'Tree children can be born as mages with a staff. Its bolts burst among the foes.':
     '나무아이가 지팡이를 든 마법사로 태어날 수 있습니다. 마법이 적들 사이에서 터집니다.',
-  'Tree children can be born as breakers with a club. What it strikes reels.':
-    '나무아이가 몽둥이를 든 분쇄병으로 태어날 수 있습니다. 맞은 적은 비틀거립니다.',
+  // The breaker's retired rows of an older save (`breakerRows`).
+  'Breakers are maul warriors now.': '분쇄병은 이제 철퇴 전사입니다.',
   'One more from each tree': '나무마다 하나 더',
   'Every tree Odin gives life gives one more tree child.': '오딘이 생명을 주는 나무마다 나무아이가 하나 더 나옵니다.',
   'Hardy tree children': '튼튼한 나무아이',
@@ -82,11 +72,9 @@ export const odinPerkPhrases: Phrases = {
   'Archers take more blows and shoot harder.': '궁수가 더 많은 공격을 버티고 더 세게 쏩니다.',
   'Stronger mages': '더 강한 마법사',
   'Mages take more blows and their bolts strike harder.': '마법사가 더 많은 공격을 버티고 마법이 더 세게 맞습니다.',
-  'Stronger breakers': '더 강한 분쇄병',
-  'Breakers take more blows and strike harder.': '분쇄병이 더 많은 공격을 버티고 더 세게 칩니다.',
   'Shield training': '방패 훈련',
-  'Warriors and breakers raise shields that halve damage from hits that get through.':
-    '전사와 분쇄병이 방패를 장착합니다. 방패로 막지 못한 공격도 피해가 절반으로 줄어듭니다.',
+  'Warriors raise shields that halve damage from hits that get through.':
+    '전사가 방패를 장착합니다. 방패로 막지 못한 공격도 피해가 절반으로 줄어듭니다.',
   'Wider sweeps': '더 넓은 휩쓸기',
   'Swords, axes and clubs catch more of the enemies round the blow.':
     '검, 도끼, 몽둥이가 한 번에 주위의 적을 더 많이 맞힙니다.',
@@ -142,7 +130,6 @@ export const odinPerkPhrases: Phrases = {
   'Warriors can now be born.': '이제 전사가 태어날 수 있습니다.',
   'Archers can now be born.': '이제 궁수가 태어날 수 있습니다.',
   'Mages can now be born.': '이제 마법사가 태어날 수 있습니다.',
-  'Breakers can now be born.': '이제 분쇄병이 태어날 수 있습니다.',
   'Can now be built: {0}.': '이제 지을 수 있습니다: {0}.',
   // The building sets' names, as the building sets' own table has them (theirs is wired after this one).
   Homes: '집',
@@ -167,7 +154,7 @@ export const odinPerkPhrases: Phrases = {
     '마탄에 맞은 적이 얼어붙습니다: 얼음 마법사는 깊게, 다른 마법사는 가볍게.',
   'Frost bolts': '서리 마탄',
   'Crushing blows': '분쇄 일격',
-  "A breaker's blow knocks enemies farther back and keeps them reeling longer.": '분쇄병의 일격이 적을 더 멀리 밀쳐 내고 더 오래 비틀거리게 합니다.',
+  "A maul warrior's blow knocks enemies farther back and keeps them reeling longer.": '철퇴 전사의 일격이 적을 더 멀리 밀쳐 내고 더 오래 비틀거리게 합니다.',
   'Rare · Lv {0}': '희귀 · Lv {0}',
   Choose: '고르기',
   Swap: '바꾸기',

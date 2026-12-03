@@ -42,14 +42,13 @@ import type { Town } from '../../../../packages/engine/src/town';
 
 const typeLines: Record<UnitType, string> = {
   worker: 'Works faster than the others and uses tools well.',
-  warrior: 'Born with a spear, an axe or a sword.',
+  warrior: 'Born with a sword, an axe, a spear or a maul.',
   archer: 'Born with a bow.',
   mage: 'Born with a staff.',
-  breaker: 'Born with a club that knocks foes back.',
 };
 // ------------------------------------------------------------------ the unit types
 
-/** Keys 1 to 5: what the next tree is given life as. False when that type is not open. */
+/** Keys 1 to 4: what the next tree is given life as. False when that type is not open. */
 /** The kinds the player chooses among for the next tree: with random births today's two (`birthPair`), else every kind
  * opened. */
 export const choosableTypes = (town: GameCommandApp['town']): UnitType[] => (experiment('randomBirth') ? birthPair(town) : openTypes(town));

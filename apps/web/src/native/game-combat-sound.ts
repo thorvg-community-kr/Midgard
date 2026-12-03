@@ -43,7 +43,7 @@ export const combatSoundRules = {
   /** A tree child's blow against a grown fighter's: smaller and a little higher, so sixty are not sixty warriors. */
   sproutLevel: 0.58,
   sproutPitch: 1.18,
-  /** The breaker's maul is the heaviest of the small blows. */
+  /** A maul warrior's maul is the heaviest of the small blows. */
   sproutBreakerLevel: 0.7,
   sproutBreakerPitch: 1.04,
   /** A monster's blow on a tree child: small. */

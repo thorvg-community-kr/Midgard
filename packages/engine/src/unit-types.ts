@@ -8,8 +8,10 @@ import { isTreeBorn, sproutRules, type SproutStats } from './sprout-rules';
 import type { TownState } from './town-state';
 // What each kind is born holding is `sproutGearRules.arms` in `sprout-gear.ts`.
 
-export type UnitType = 'worker' | 'warrior' | 'archer' | 'mage' | 'breaker';
-export const meleeUnitTypes: readonly UnitType[] = ['warrior', 'breaker'];
+// The breaker is folded into the warrior (the user, 2026-12-03: "let the breaker go in as a warrior too"): a warrior is
+// born by lot with a sword, an axe, a spear or a maul, and a maul warrior is the old breaker (`kind-varieties.ts`).
+export type UnitType = 'worker' | 'warrior' | 'archer' | 'mage';
+export const meleeUnitTypes: readonly UnitType[] = ['warrior'];
 export interface UnitTypeSpec {
   id: UnitType;
   /** The saved calling that keeps the type. */
@@ -24,15 +26,15 @@ export const unitTypes: readonly UnitTypeSpec[] = [
   { id: 'warrior', calling: Calling.Warrior, name: 'Warrior', stats: { health: 0.5 } },
   { id: 'archer', calling: Calling.Ranger, name: 'Archer', stats: {} },
   { id: 'mage', calling: Calling.Mage, name: 'Mage', stats: {} },
-  // A club crushes: what it strikes is staggered (`strikeOf`).
-  { id: 'breaker', calling: Calling.Traveller, name: 'Breaker', stats: { health: 0.45 } },
 ];
 export const unitType = (id: UnitType): UnitTypeSpec => unitTypes.find((type) => type.id === id)!;
-/** The type of a tree child, read from its calling; anything else is a worker. */
-export const unitTypeOf = (p: Person): UnitType => unitTypes.find((type) => type.calling === p.calling)?.id ?? 'worker';
+/** The type of a tree child, read from its calling; anything else is a worker. A saved breaker (a traveller's calling)
+ * is a warrior, its club keeping it a maul warrior. */
+export const unitTypeOf = (p: Person): UnitType =>
+  p.calling === Calling.Traveller ? 'warrior' : unitTypes.find((type) => type.calling === p.calling)?.id ?? 'worker';
 /** A calling that keeps a type, else the worker's. */
 export const typeCalling = (calling: Calling): Calling =>
-  unitTypes.some((type) => type.calling === calling) ? calling : Calling.Settler;
+  calling === Calling.Traveller ? Calling.Warrior : unitTypes.some((type) => type.calling === calling) ? calling : Calling.Settler;
 /**
  * The kind a resident becomes when an old game turns tree-born (`tree-born-conversion.ts`): a warrior, a ranger (an
  * archer) and a mage keep theirs; every other calling, a traveller's too, is a worker's.

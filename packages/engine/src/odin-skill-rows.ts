@@ -11,7 +11,7 @@ export const odinSkillRows: readonly (readonly [string, string, string, number])
   ['odinskill:wolves', 'Geri and Freki', "Odin's two wolves fight beside him and come back after a while when they fall. Each level they bite harder, last longer and come back sooner.", 5],
   ['odinskill:ravens', 'Ravens', 'Two ravens fight beside Odin, flinging their feathers at the enemies. Each level they throw faster or throw more feathers.', 5],
 ];
-/** Enemies held still (a merged breaker's rising blow and the like, `kind-skills.ts`), until when. */
+/** Enemies held still (a merged maul warrior's rising blow and the like, `kind-skills.ts`), until when. */
 const held = new WeakMap<Monster, number>();
 export const holdFast = (m: Monster, until: number): void => void held.set(m, Math.max(held.get(m) ?? -1, until));
 export const heldFast = (m: Monster, now: number): boolean => (held.get(m) ?? -1) > now;

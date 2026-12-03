@@ -10,7 +10,6 @@ export const kindColours: Readonly<Record<UnitType, MaterialName>> = {
   warrior: 'madder',
   archer: 'pine',
   mage: 'heather',
-  breaker: 'ochre',
 };
 /** A kind's colour: its material's lit and shade tones. */
 export const kindColour = (type: UnitType): Material => palette[kindColours[type]];

@@ -54,8 +54,6 @@ export const experimentPhrases: Phrases = {
   "Merged archers' skills come more often and strike harder.": '합쳐진 궁수의 기술이 더 자주, 더 세게 나옵니다.',
   "Mages' drill": '마법사 훈련',
   "Merged mages' skills come more often and strike harder.": '합쳐진 마법사의 기술이 더 자주, 더 세게 나옵니다.',
-  "Breakers' drill": '분쇄병 훈련',
-  "Merged breakers' skills come more often and strike harder.": '합쳐진 분쇄병의 기술이 더 자주, 더 세게 나옵니다.',
   "Odin's spear calls lightning that leaps from the enemy he strikes to more enemies.":
     '오딘의 창이 번개를 불러, 그가 친 적에게서 더 많은 적에게로 튀어 갑니다.',
   Ravens: '까마귀',

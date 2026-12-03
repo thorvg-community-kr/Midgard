@@ -279,7 +279,7 @@ export function stageEpilogue(app: GameAppState, tally: string): void {
   if (Number.isFinite(round)) app.endingRound = round;
   town.weather().force(Weather.Rain, 0.6);
   const map = town.world,
-    kinds: UnitType[] = ['worker', 'warrior', 'archer', 'worker', 'mage', 'breaker'];
+    kinds: UnitType[] = ['worker', 'warrior', 'archer', 'worker', 'mage', 'warrior'];
   for (let i = 0, count = Number.isFinite(crowd) ? Math.min(160, crowd) : endingRules.staged; i < count; i++) {
     const turn = i * 2.399,
       reach = 1.5 + Math.sqrt(i) * 0.7,

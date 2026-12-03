@@ -34,20 +34,19 @@ const examples: Record<UnitType, readonly Example[]> = {
     { person: 4, gear: sproutGearRules.tools[3], clip: 'dig', phase: .56 },
   ],
   warrior: [
-    { person: 5, gear: sproutGearRules.arms.warrior[0], clip: 'thrust', phase: .48 },
-    { person: 11, gear: sproutGearRules.arms.warrior[2], clip: 'cut', phase: .58 },
+    { person: 5, gear: 'wooden-spear', clip: 'thrust', phase: .48 },
+    { person: 11, gear: 'wooden-sword', clip: 'cut', phase: .58 },
+    // The maul warrior, the old breaker.
+    { person: 7, gear: 'wooden-club', clip: 'maul', phase: .38 },
+    { person: 2, gear: 'wooden-club', clip: 'maul', phase: .67 },
   ],
   archer: [
-    { person: 1, gear: sproutGearRules.arms.archer[0], clip: 'bow', phase: .46 },
-    { person: 6, gear: sproutGearRules.arms.archer[0], clip: 'bow', phase: .58 },
+    { person: 1, gear: sproutGearRules.arms.archer[0][0], clip: 'bow', phase: .46 },
+    { person: 6, gear: sproutGearRules.arms.archer[0][0], clip: 'bow', phase: .58 },
   ],
   mage: [
-    { person: 10, gear: sproutGearRules.arms.mage[0], clip: 'cast', phase: .48 },
-    { person: 9, gear: sproutGearRules.arms.mage[0], clip: 'cast', phase: .29 },
-  ],
-  breaker: [
-    { person: 7, gear: sproutGearRules.arms.breaker[0], clip: 'maul', phase: .38 },
-    { person: 2, gear: sproutGearRules.arms.breaker[0], clip: 'maul', phase: .67 },
+    { person: 10, gear: sproutGearRules.arms.mage[0][0], clip: 'cast', phase: .48 },
+    { person: 9, gear: sproutGearRules.arms.mage[0][0], clip: 'cast', phase: .29 },
   ],
 };
 
@@ -150,7 +149,7 @@ export function mixedRoster(count: number): RosterLoadout[] {
   return Array.from({ length: count }, (_, i) => {
     const { id: type } = unitTypes[i % unitTypes.length];
     const row = Math.floor(i / unitTypes.length);
-    const arms = type === 'worker' ? sproutGearRules.tools : sproutGearRules.arms[type];
+    const arms = type === 'worker' ? sproutGearRules.tools : sproutGearRules.arms[type].map(([id]) => id);
     const gear = itemSpec(arms[row % arms.length])!;
     const make = gear.visual === 'bow' ? 'wood' : sproutMake(1 + row % 3);
     return {

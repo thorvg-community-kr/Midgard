@@ -7,7 +7,7 @@ import { hudGlyph, type HudGlyph } from './hud-glyphs';
 import { drawResourceIcon } from './resource-icon-hud';
 
 const kinds: Readonly<Record<UnitType, HudGlyph>> = {
-  worker: 'work', warrior: 'warrior', archer: 'bow', mage: 'staff', breaker: 'club',
+  worker: 'work', warrior: 'warrior', archer: 'bow', mage: 'staff',
 };
 const upgrades: Readonly<Record<string, readonly [HudGlyph, MaterialName]>> = {
   health: ['heart', 'fire'],

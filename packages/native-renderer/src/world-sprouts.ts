@@ -263,7 +263,7 @@ function onCadence(phase: number, seconds: number): number {
  */
 const idleRules = { cycle: 9.5, spread: 3.5, gesture: 0.42, lookBack: 0.22, back: [0.33, 0.46], crowdDrawings: 72, coarseRate: 12 };
 const idleGesture: Record<UnitType, string> = {
-  worker: 'idle-stretch', warrior: 'idle-shield', archer: 'idle-bow', mage: 'idle-staff', breaker: 'idle-club',
+  worker: 'idle-stretch', warrior: 'idle-shield', archer: 'idle-bow', mage: 'idle-staff',
 };
 /** Where a standing child is in its idle cycle: kept in one object, since every standing child asks each frame. */
 const idleBeat = { length: 0, phase: 0, gesture: false, back: false, crowd: 0 };
@@ -620,7 +620,8 @@ export function moveSprout(
       // At rest it stands at ease on its own beat (`beatOf`); with reduced motion it only breathes.
       clip = 'idle';
       const { length, phase } = beat,
-        played = beat.gesture ? idleGesture[look.type ?? 'worker'] : 'idle';
+        // A maul warrior (the old breaker) leans on its club.
+        played = beat.gesture ? (held?.visual === 'mace' ? 'idle-club' : idleGesture[look.type ?? 'worker']) : 'idle';
       lookingBack = beat.back;
       if (s.reducedMotion) {
         const breath = (seconds / (2.6 + seed) + seed) % 1;

@@ -202,7 +202,7 @@ const clips: Record<string, readonly Key[]> = {
     stand(.78, 0, .9, 1, -1, undefined, [0, 3, 0]),
     stand(.83, -.5, 0, 0, 0, undefined, [0, 0, 0]),
   ),
-  // A breaker sets its club's head on the ground before it and leans on it a while.
+  // A maul warrior sets its club's head on the ground before it and leans on it a while.
   'idle-club': gesture(
     stand(.56, 1.4, .4, 1, 1, undefined, [3, 2, 24]),
     stand(.62, 1.8, 1.4, 5, 3, undefined, [9, 8, 46]),

@@ -2,6 +2,7 @@
 // be born as several varieties by lot: a fire/lightning mage, a water/ice mage, and a healer", then "archers are born
 // by lot as either an Archer or a Bard". The variety comes from `hash01` of the world's seed and the child's id, so it
 // is derived and never saved, and a load keeps it. The player toggles only the kind; the lot picks the variety.
+import { equippedItem } from './equipment';
 import { hash01 } from './numeric';
 import type { Person } from './person';
 import { isTreeBorn } from './sprout-rules';
@@ -59,4 +60,25 @@ export function varietyPower(town: TownState, p: Person): number {
 /** The names the player reads, by variety. */
 export const varietyNames: Record<Variety, string> = {
   fire: 'Fire mage', ice: 'Ice mage', healer: 'Healer', archer: 'Archer', skald: 'Skald',
+};
+
+// A warrior's variety is the weapon it was born with by lot (`sproutGearRules.arms` in `sprout-gear.ts`), read from what
+// it holds, so a saved breaker (a warrior now) with its club is a maul warrior. The user, 2026-12-03: "let the breaker
+// go in as a warrior too". A maul warrior's blow makes what it strikes reel and knocks it back, it has the old
+// breaker's tier skills (Leaping slam, Rising blow) and Crushing blows is its mastery.
+export type WarriorVariety = 'sword' | 'axe' | 'spear' | 'maul';
+/** The weapon-born variety of a warrior, else null. An axe is held as a tool, so a warrior with no weapon bears it. */
+export function warriorVarietyOf(p: Person): WarriorVariety | null {
+  if (!isTreeBorn(p) || unitTypeOf(p) !== 'warrior') return null;
+  switch (equippedItem(p, 'weapon')?.visual) {
+    case 'sword': return 'sword';
+    case 'spear': return 'spear';
+    case 'mace': return 'maul';
+    default: return 'axe';
+  }
+}
+export const isMaulWarrior = (p: Person): boolean => warriorVarietyOf(p) === 'maul';
+/** The names the player reads, by a warrior's variety. */
+export const warriorVarietyNames: Record<WarriorVariety, string> = {
+  sword: 'Sword Warrior', axe: 'Axe Warrior', spear: 'Spear Warrior', maul: 'Maul Warrior',
 };

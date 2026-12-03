@@ -169,7 +169,7 @@ export function stir(this: EncounterTown, dt: number): void {
     if (beast.health <= 0) continue;
     // Old saves and newly finished buildings can leave a creature on an impassable tile.
     if (!this.grid.walkable(beast.position)) beast.position = this.grid.nearestWalkable(beast.position);
-    // Held (a merged breaker's blow, `kind-skills.ts`): it neither walks nor bites until it is let go.
+    // Held (a merged maul warrior's blow, `kind-skills.ts`): it neither walks nor bites until it is let go.
     if (heldFast(beast, this.time)) continue;
     // A giant rearing for its war cry stands (`giant-cry.ts`).
     if (stepCry(this, beast)) continue;

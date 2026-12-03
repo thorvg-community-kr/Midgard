@@ -262,7 +262,7 @@ describe("buildings' windows", () => {
   const trainingPanel = (width: number, height: number, touch: boolean) => {
     const town = settlement(), yard = facility(town, Structure.TrainingYard), ui = fixture(town, width, height);
     yard.progress = 1;
-    town.told.push('perk:type:archer', 'perk:type:mage', 'perk:type:breaker');
+    town.told.push('perk:type:archer', 'perk:type:mage');
     Object.assign(ui.app, { viewWidth: width, viewHeight: height, touchMode: touch, zoomBy: vi.fn() });
     const show = () => ui.draw(() => {
       layoutWindows(ui.app, width, height);

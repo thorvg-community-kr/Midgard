@@ -46,9 +46,9 @@ export const kindSkillRules = {
   riposte: { every: 4, wind: 0.14, length: 0.36, reach: 1.7, width: 0.45, most: 3, power: 2 },
   /** Leaping chop (axe): leaps onto the thickest of them and chops as it lands. */
   leap: { every: 4.5, start: 4, wind: 0.18, go: 0.36, after: 0.3, travel: [2.4, 3], radius: [0.95, 1.35], most: [4, 7], power: 1.6 },
-  /** Leaping slam (breaker): leaps, smashes down and a shockwave throws them back. */
+  /** Leaping slam (maul warrior): leaps, smashes down and a shockwave throws them back. */
   slam: { every: 5, start: 4.2, wind: 0.22, go: 0.38, after: 0.36, travel: [2.2, 2.6], radius: [1.6, 1.9], most: [6, 8], power: 1.2, push: 0.6, stun: 0.8 },
-  /** Rising blow (breaker, third tier): lifts the enemies before it; they fall back and are hurt again. */
+  /** Rising blow (maul warrior, third tier): lifts the enemies before it; they fall back and are hurt again. */
   lift: { every: 6, start: 2, wind: 0.3, after: 0.35, reach: 1.4, most: 3, power: 1, fall: 0.9, fallPower: 0.8 },
   /** Pinning shot (archer): a long draw on one knee; one heavy arrow flies flat through a line and pins the last. */
   pin: { every: 4.5, start: 7, wind: 0.6, after: 0.3, reach: 7, width: 0.45, most: [4, 6], power: 1.4, push: 0.3, pin: 1.5, speed: 16 },
@@ -82,11 +82,12 @@ export function kindSkillsOf(town: TownState, p: Person): KindSkillId[] {
     case 'worker': return third ? ['timber', 'builder'] : ['timber'];
     case 'archer': return third ? ['pin', 'storm'] : ['pin'];
     case 'mage': return third ? ['runner', 'hammer'] : ['runner'];
-    case 'breaker': return third ? ['slam', 'lift'] : ['slam'];
     case 'warrior': {
       const visual = combatItem(p)?.visual;
       if (visual === 'spear') return ['charge'];
       if (visual === 'axe') return ['leap'];
+      // A maul warrior, the old breaker: a leaping slam, and at the third tier a rising blow.
+      if (visual === 'mace') return third ? ['slam', 'lift'] : ['slam'];
       return third ? ['glide', 'riposte'] : ['glide'];
     }
   }

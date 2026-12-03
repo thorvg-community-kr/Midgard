@@ -46,13 +46,6 @@ const runeFront = layer('woven chest facing', 'dye', curve(
   [-20, -108], [-9, -107], [2, -101], [13, -108], [22, -108], [15, -95],
   [13, -78], [-15, -78], [-16, -97],
 ));
-const fleece = layer('folded shearling yoke', 'shearling', curve(
-  [-33, -101, .26], [-24, -109, .26], [-12, -108], [2, -102], [17, -108],
-  [28, -107, .32], [33, -100, .32], [28, -91, .36], [12, -94], [3, -91], [-14, -94], [-30, -91, .37],
-));
-const hewerStrap = layer('leather carrying strap', 'leather', curve(
-  [22, -106], [29, -101], [15, -92], [-9, -77], [-25, -81], [-15, -88], [5, -97],
-));
 
 // The tops of these panels reach into the belt. The garment and its facings share the same hem map.
 const outfits: Record<UnitType, Record<Body, Outfit>> = {
@@ -107,22 +100,6 @@ const outfits: Record<UnitType, Record<Body, Outfit>> = {
         [1, -13, .32], [-23, -16, .28], [-17, -51]))],
     },
   },
-  breaker: {
-    male: {
-      bodice: [hewerStrap, fleece, pin(18, -96)],
-      lower: [
-        layer('turned coat panel', 'dyeShade', curve([-24, -73], [-3, -70], [-8, -45], [-16, -34], [-33, -37, .32])),
-        layer('heavy coat facing', 'linenShade', curve([9, -71], [25, -74], [34, -33, .24], [17, -32])),
-      ],
-      cuffs: 'dye',
-    },
-    female: {
-      bodice: [hewerStrap, fleece, pin(18, -96)],
-      lower: [layer('folded coat face', 'dyeShade', curve([-21, -74], [17, -74], [28, -44], [33, -33, .3],
-        [19, -24, .28], [-1, -35], [-33, -31, .28]))],
-      cuffs: 'dye',
-    },
-  },
 };
 
 // The varieties of a kind (`kind-varieties.ts`) wear its outfit with their own accents over it, so the three mages and
@@ -164,7 +141,6 @@ export const kindHem: Record<UnitType, { width: number; length: number; slant: n
   warrior: { width: 1.07, length: 0, slant: 0 },
   archer: { width: .91, length: -2, slant: 7 },
   mage: { width: .91, length: 3, slant: 0 },
-  breaker: { width: 1.17, length: -1, slant: 0 },
 };
 
 const studyHaft = (from: number, to: number, width = 3.6) => gearPart('haft', 'woodShade', curve(

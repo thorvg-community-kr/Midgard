@@ -35,7 +35,6 @@ const cast: Record<UnitType, [person: number, item: string, clip: string, phase:
   warrior: [3, 'sword', 'cut', 0.3],
   archer: [11, 'bow', 'bow', 0.46],
   mage: [8, 'staff', 'cast', 0.18],
-  breaker: [5, 'club', 'maul', 0.26],
 };
 
 function child(c: Context, type: UnitType, make: SproutMake = 'wood', item?: string, shield = false, action?: [clip: string, phase: number]): Paint {
@@ -215,8 +214,10 @@ function picture(c: Context, row: PerkSpec): Scene {
     fit(c, scene, child(c, 'warrior', 'wood', 'spear', false, ['thrust', 0.5]), margin);
   } else if (id.startsWith('master-')) {
     // A mastery: the kind itself in the stroke of its own fight.
-    const type = id.slice('master-'.length) as UnitType, [, , clip, phase] = cast[type];
-    fit(c, scene, child(c, type, 'iron', undefined, type === 'warrior', [clip, Math.min(0.95, phase + 0.2)]), margin);
+    // Crushing blows (`master-breaker`) is the maul warrior's: a warrior swinging its maul.
+    const maul = id === 'master-breaker', type = maul ? 'warrior' : id.slice('master-'.length) as UnitType,
+      [, , clip, phase] = maul ? [0, 'club', 'maul', 0.26] as const : cast[type];
+    fit(c, scene, child(c, type, 'iron', maul ? 'club' : undefined, type === 'warrior' && !maul, [clip, Math.min(0.95, phase + 0.2)]), margin);
   } else if (id === 'born-2' || id === 'born-3' || id === 'rise') {
     // A born tier, or a tier grown: a child of the first tier beside a larger one.
     fit(c, scene, child(c, 'worker'), new Rect(0, 40, 44, 50));

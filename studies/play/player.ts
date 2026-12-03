@@ -12,7 +12,7 @@ import { newOdinTown, odinOf, walkOdin } from '../../packages/engine/src/odin-pl
 import { actOn, performAct } from '../../packages/engine/src/odin-act';
 import { isSprout, sproutCount, sproutRoom, sproutRoomLeft, canGiveLife, sproutsByDuty } from '../../packages/engine/src/sprouts';
 import { heldGear } from '../../packages/engine/src/sprout-gear';
-import { pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
+import { openTypes, pendingPerks, perkOffer, takeOffered } from '../../packages/engine/src/odin-perks';
 import { aesirLacks, deferAesir } from '../../packages/engine/src/aesir';
 import { affordable, train, trainingCost, trainingOpen, trainingRows } from '../../packages/engine/src/training-ground';
 import { rallyBand, setShare } from '../../packages/engine/src/odin-band';
@@ -214,7 +214,9 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
       }
       const cards = offer.cards.map((card) => card.id),
         // A study may also put cards first through `globalThis.playPrefer`, as the boss study does with Odin's skills.
-        pick = [...(extra.prefer ?? []), ...((globalThis as { playPrefer?: string[] }).playPrefer ?? []), 'set:yards', 'set:homes', 'set:training', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
+        // Only workers are open at the start: the first fighting kind offered is taken before anything else.
+        first = openTypes(town).length <= 1 ? ['type:warrior', 'type:archer', 'type:mage'] : [],
+        pick = [...first, ...(extra.prefer ?? []), ...((globalThis as { playPrefer?: string[] }).playPrefer ?? []), 'set:yards', 'set:homes', 'set:training', 'type:warrior', 'life:more', 'type:archer', 'set:defence'].map((id) => cards.indexOf(id)).find((i) => i >= 0) ?? 0;
       if (!takeOffered(town, pick)) return;
       mark('chose ' + cards[pick]);
     }
@@ -300,7 +302,7 @@ export function startPlay(town: Town, app: Pick<GameCommandApp, 'queueWork' | 'd
         if (!own(Structure.TrainingYard, false).length) yield* stake(Structure.TrainingYard, homeAt(), 6);
         for (let bought = 0; bought < 3 && trainingOpen(town); ++bought) {
           const rows = trainingRows(town).filter((row) => affordable(town, row)),
-            rank = (id: string) => (id === 'units:health' || id === 'units:blow' ? 0 : /^units:(warrior|archer|mage|breaker)$/.test(id) ? 1 : id === 'units:stone' || id === 'units:iron' ? 2 : 3),
+            rank = (id: string) => (id === 'units:health' || id === 'units:blow' ? 0 : /^units:(warrior|archer|mage)$/.test(id) ? 1 : id === 'units:stone' || id === 'units:iron' ? 2 : 3),
             next = rows.sort((a, b) => rank(a.id) - rank(b.id) || trainingCost(town, a).wood - trainingCost(town, b).wood)[0];
           if (!next || !train(town, next.id)) break;
           mark('trained ' + next.id);

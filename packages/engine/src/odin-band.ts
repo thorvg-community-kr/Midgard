@@ -87,7 +87,7 @@ export function bandMembers(town: Town): Person[] {
 // The share: how many of the tree children follow.
 
 /** The fighting kinds, in the turn they are taken when as many of each follow. */
-const fightingKinds: readonly UnitType[] = ['warrior', 'archer', 'mage', 'breaker'];
+const fightingKinds: readonly UnitType[] = ['warrior', 'archer', 'mage'];
 const kindTurn = (kind: UnitType): number => fightingKinds.indexOf(kind);
 const ofKind = (list: readonly Person[], kind: UnitType): Person[] => list.filter((p) => unitTypeOf(p) === kind);
 /**
@@ -218,7 +218,7 @@ export function stepShare(town: Town, by: 1 | -1): number {
 /** Who stands nearest Odin and toward the threat: those who fight hand to hand, then those who shoot, then the rest. */
 function frontRank(p: Person): number {
   if (isSprout(p)) {
-    // Warriors and breakers to the front, archers and mages behind them, workers by what they hold.
+    // Warriors to the front, archers and mages behind them, workers by what they hold.
     const type = unitTypeOf(p);
     if (type !== 'worker') return type === 'archer' || type === 'mage' ? 2 : 0;
     const weapon = equippedItem(p, 'weapon');

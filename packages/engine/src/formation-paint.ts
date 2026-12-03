@@ -29,7 +29,7 @@ export const paintRules = {
   erase: 0.7,
 };
 /** The kinds a formation is drawn for. */
-export const formationKinds: readonly UnitType[] = ['warrior', 'archer', 'mage', 'breaker'];
+export const formationKinds: readonly UnitType[] = ['warrior', 'archer', 'mage'];
 /** One stroke of a formation: its smoothed points, in tiles. */
 export interface FormationStroke {
   id: number;

@@ -61,9 +61,8 @@ describe('the modular tree child', () => {
       expect(sprite.pick.body).toEqual([sprite.figure.root]);
       if (id === 'mage') expect(sprite.clip).toBe('cast');
       if (id === 'archer') expect(sprite.clip).toBe('bow');
-      if (id === 'breaker') expect(sprite.clip).toBe('maul');
       if (id === 'worker') expect(sprite.clip).toBe('dig');
-      if (id === 'warrior' || id === 'breaker') expect(sprite.wears.shield).toBe('wood');
+      if (id === 'warrior') expect(sprite.wears.shield).toBe('wood');
     }
     expect(portraits.size).toBeGreaterThan(1);
   });
@@ -160,7 +159,6 @@ describe('the modular tree child', () => {
       ['warrior', palette.madder],
       ['archer', palette.pine],
       ['mage', palette.heather],
-      ['breaker', palette.ochre],
     ] as const;
     for (const [type, dye] of dyes) {
       const wears = { ...look, person, type, shield: type === 'warrior' ? 'wood' as const : null };

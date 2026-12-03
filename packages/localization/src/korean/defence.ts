@@ -44,7 +44,6 @@ export const defencePhrases: Phrases = {
   'Draw where your warriors stand': '전사가 설 자리를 그리세요',
   'Draw where your archers stand': '궁수가 설 자리를 그리세요',
   'Draw where your mages stand': '마법사가 설 자리를 그리세요',
-  'Draw where your breakers stand': '분쇄병이 설 자리를 그리세요',
   'Draw over a line to erase it': '지울 선 위를 그으세요',
   Eraser: '지우개',
   'Day breaks. For Valhalla.': '날이 밝습니다. 발할라를 위하여.',

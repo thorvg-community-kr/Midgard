@@ -177,11 +177,12 @@ function playSeed(seed: number) {
       const at = lineAt();
       if (!at || !gate) return;
       const h = home(), along = Math.atan2(gate.y - h.y, gate.x - h.x), width = town.world.width();
-      (['warrior', 'breaker', 'archer', 'mage'] as const).forEach((kind, k) => {
-        const back = k < 2 ? 0 : 1.2, side = k % 2 ? 4 : -4, cells: number[] = [];
-        for (let i = 0; i < 8; ++i)
-          cells.push(Math.floor(at.y - Math.sin(along) * back + Math.sin(along + Math.PI / 2) * (side + i - 4)) * width +
-            Math.floor(at.x - Math.cos(along) * back + Math.cos(along + Math.PI / 2) * (side + i - 4)));
+      // Warriors (maul warriors among them since the breaker was folded in) hold the whole front.
+      ([['warrior', 0, 0, 16], ['archer', 1.2, -4, 8], ['mage', 1.2, 4, 8]] as const).forEach(([kind, back, side, span]) => {
+        const cells: number[] = [];
+        for (let i = 0; i < span; ++i)
+          cells.push(Math.floor(at.y - Math.sin(along) * back + Math.sin(along + Math.PI / 2) * (side + i - span / 2)) * width +
+            Math.floor(at.x - Math.cos(along) * back + Math.cos(along + Math.PI / 2) * (side + i - span / 2)));
         paintCells(town, kind, cells);
       });
     };
@@ -199,14 +200,14 @@ function playSeed(seed: number) {
     refreshPerks(town);
     // `--extra=N`: N more tree children of every fighting kind about the start, so the day's whole horde is felled
     // and what it teaches is the day's whole worth.
-    const camp = town.world.camp(), types = ['warrior', 'archer', 'mage', 'breaker'] as const, extra = Number(flag('extra') ?? 0);
+    const camp = town.world.camp(), types = ['warrior', 'archer', 'mage', 'warrior'] as const, extra = Number(flag('extra') ?? 0);
     for (let i = 0; i < extra; ++i)
       makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(camp.x + (i % 10) * 0.5 - 2.5, camp.y + Math.floor(i / 10) * 0.5 - 2)), types[i % types.length]);
   } else if (from > 1) {
     town.told.push(`round:${from - 1}`);
     // What a run brings to that day: Odin's levels and a settlement of every kind (the run's own choices are not made).
     for (let i = 0; i < from * 3; ++i) gainExperience(town, odin, odin.experienceToNextLevel());
-    const camp = town.world.camp(), types = ['warrior', 'archer', 'mage', 'breaker', 'worker'] as const;
+    const camp = town.world.camp(), types = ['warrior', 'archer', 'mage', 'warrior', 'worker'] as const;
     for (let i = 0; i < kids; ++i)
       makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(camp.x + (i % 8) * 0.5 - 2, camp.y + Math.floor(i / 8) * 0.5 - 2)), types[i % types.length]);
   }

@@ -8,6 +8,7 @@ import { hasPerk } from './odin-perks';
 import { isTreeBorn } from './sprout-rules';
 import type { TownState } from './town-state';
 import { unitTypeOf, type UnitType } from './unit-types';
+import { isMaulWarrior } from './kind-varieties';
 
 export const masteryRules = {
   /** Times the kind's own strength row must be chosen before its mastery is offered. */
@@ -17,15 +18,17 @@ export const masteryRules = {
   /** A mage's bolt chills what it strikes: its pace is this share of its own for `chillSeconds`. */
   chill: 0.5,
   chillSeconds: 2,
-  /** A breaker's blow puts off the next bite this many times as long and knocks back this many times as far. */
+  /** A maul warrior's blow (Crushing blows) puts off the next bite this many times as long and knocks back this many times as far. */
   stun: 2,
   push: 2,
 };
-export type MasteredKind = Exclude<UnitType, 'worker'>;
-export const masteryId = (type: MasteredKind): string => 'units:master-' + type;
-/** Whether `p` is a tree child of `type` whose mastery Odin has chosen. */
+/** The kinds with a mastery, and the maul warrior's Crushing blows, whose row keeps the breaker's id so an older save's
+ * choice of it still counts. */
+export type MasteredKind = Exclude<UnitType, 'worker'> | 'maul';
+export const masteryId = (type: MasteredKind): string => 'units:master-' + (type === 'maul' ? 'breaker' : type);
+/** Whether `p` is a tree child of `type` (a maul warrior for `maul`) whose mastery Odin has chosen. */
 export const mastered = (town: TownState, p: Person, type: MasteredKind): boolean =>
-  isTreeBorn(p) && unitTypeOf(p) === type && hasPerk(town, masteryId(type));
+  isTreeBorn(p) && (type === 'maul' ? isMaulWarrior(p) : unitTypeOf(p) === type) && hasPerk(town, masteryId(type));
 
 /** When each mastered warrior last took a blow. */
 const struckAt = new WeakMap<Person, number>();

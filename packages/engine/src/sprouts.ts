@@ -9,7 +9,7 @@ import { groveLife } from './shore-life';
 import { enoughMana, spendGiveLife } from './odin-mana';
 import { roundReached } from './battle-state';
 import { inBattle, preparing } from './battle-state';
-import { openTypes, perkCount, perkRules, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
+import { keepOldWarriors, openTypes, perkCount, perkRules, refreshPerks, settleUnitStats, treeGives } from './odin-perks';
 import { experiment } from './experiments';
 import { giveBirthGear } from './sprout-gear';
 
@@ -338,6 +338,7 @@ export function odinLearnsFrom(odin: Person | null, by: Person, at: Point): bool
  */
 export function restoreSprouts(town: TownState): void {
   for (const p of town.folk) settleSprout(town, p);
+  keepOldWarriors(town);
   refreshPerks(town);
   for (const event of town.timberEvents) {
     if (event.kind !== TreeWorkKind.Wake || event.species !== undefined) continue;

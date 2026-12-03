@@ -6,7 +6,7 @@ import { Product, Structure } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { point } from '../../packages/engine/src/geometry';
 import { intoPool } from '../../packages/engine/src/odin-pouch';
-import { canTake, perkSpec, refreshPerks } from '../../packages/engine/src/odin-perks';
+import { canTake, choosePerk, perkSpec, refreshPerks } from '../../packages/engine/src/odin-perks';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { runeLevel } from '../../packages/engine/src/odin-runes';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
@@ -27,6 +27,7 @@ describe('runes', () => {
   });
   it("offers runes and each kind's rows on the level cards, never the training ground's attack and health", () => {
     const town = newOdinTown(5);
+    choosePerk(town, 'type:warrior');
     expect(canTake(town, perkSpec('rune:quick')!)).toBe(true);
     expect(['units:blow', 'units:health', 'odin:health', 'units:shields', 'units:quick-warrior', 'units:quick-archer']
       .map((id) => canTake(town, perkSpec(id)!))).toEqual([false, false, false, true, true, false]);

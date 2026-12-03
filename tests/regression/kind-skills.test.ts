@@ -5,7 +5,7 @@ import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { beyond } from '../../packages/engine/src/gate-progression';
 import { castKindSkills, kindCasts, landKindSkill } from '../../packages/engine/src/kind-skills';
-import { varietyOf } from '../../packages/engine/src/kind-varieties';
+import { isMaulWarrior, varietyOf } from '../../packages/engine/src/kind-varieties';
 import { heldFast } from '../../packages/engine/src/odin-skill-rows';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { Activity } from '../../packages/engine/src/person';
@@ -18,13 +18,14 @@ const only = (on: Record<string, boolean> = {}) =>
   setExperiments({ ...Object.fromEntries(Object.keys(experimentDefaults()).map((key) => [key, false])), ...on });
 afterEach(() => only());
 /** A second-tier unit of `type` with plain raiders at `offsets` from it, past its first cooldown. */
-function standing(type: UnitType, offsets: readonly [number, number][], tier = 2) {
+function standing(type: UnitType, offsets: readonly [number, number][], tier = 2, maul = false) {
   const town = newOdinTown(5), odin = odinOf(town)!;
   town.time = TownState.startingTime + 60;
   const at = { x: odin.position.x + 1, y: odin.position.y + 1 };
   let p = makeSprout(town, TreeSpecies.GreenFir, at, type);
   // A healer or a skald grows its own gift instead of a tier skill (`kind-varieties.ts`): one of the fighting lot is used.
-  while (varietyOf(town, p) === 'healer' || varietyOf(town, p) === 'skald') {
+  // A maul warrior (the old breaker) is a warrior born with a club by lot.
+  while (varietyOf(town, p) === 'healer' || varietyOf(town, p) === 'skald' || (maul && !isMaulWarrior(p))) {
     town.folk.splice(town.folk.indexOf(p), 1);
     p = makeSprout(town, TreeSpecies.GreenFir, at, type);
   }
@@ -55,9 +56,9 @@ function land({ town, combat, p }: ReturnType<typeof standing>): void {
 }
 
 describe("merged tree children's skills", () => {
-  it('a breaker leaps onto the enemies and its slam strikes them where it lands', () => {
+  it('a maul warrior leaps onto the enemies and its slam strikes them where it lands', () => {
     only({ merge: true, kindUpgrades: true });
-    const fight = standing('breaker', [[2.4, 0], [2.6, 0.4], [2.6, -0.4], [-3, 0]]);
+    const fight = standing('warrior', [[2.4, 0], [2.6, 0.4], [2.6, -0.4], [-3, 0]], 2, true);
     expect(kindCasts(fight.combat).map((c) => c.skill)).toEqual(['slam']);
     const before = fight.foes.map((m) => m.health), from = { ...fight.p.position };
     land(fight);
@@ -78,8 +79,8 @@ describe("merged tree children's skills", () => {
   });
   it('casts nothing at the first tier or with the experiment off', () => {
     only({ merge: true, kindUpgrades: false });
-    expect(kindCasts(standing('breaker', [[2.4, 0], [2.6, 0.4]]).combat)).toEqual([]);
+    expect(kindCasts(standing('warrior', [[2.4, 0], [2.6, 0.4]], 2, true).combat)).toEqual([]);
     only({ merge: true, kindUpgrades: true });
-    expect(kindCasts(standing('breaker', [[2.4, 0], [2.6, 0.4]], 1).combat)).toEqual([]);
+    expect(kindCasts(standing('warrior', [[2.4, 0], [2.6, 0.4]], 1, true).combat)).toEqual([]);
   });
 });

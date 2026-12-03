@@ -394,7 +394,7 @@ export function moveAgents(
         monsterCard(rig.body, !s.sceneView && crowdHold > 1 && beast.rank !== MonsterRank.Guardian &&
           beast.rank !== MonsterRank.Den && !sprite.paint.shade ? cardDensity(s.view.zoom * rank.sy) : 0);
       const reach = s.sceneView || s.reducedMotion || beast.rank === MonsterRank.Den ? 0 : lunge(blow) * 5 * size,
-        // Lifted by a merged breaker's rising blow (`kind-skills.ts`), it is drawn up in the air until it falls.
+        // Lifted by a merged maul warrior's rising blow (`kind-skills.ts`), it is drawn up in the air until it falls.
         lifted = liftOf(town as unknown as CombatTown, beast) * liftHeight;
       sprite.paint.transform([
         facing * rank.sx,
