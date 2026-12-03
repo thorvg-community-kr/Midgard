@@ -369,7 +369,7 @@ export function moveAgents(
       if (unseen) continue;
       if (rig && beast.rank !== MonsterRank.Den) {
         const steps = monsterSteps(rig.body),
-          size = Math.max(0.8, Math.min(3, height / 14));
+          size = Math.max(0.8, Math.min(beast.rank === MonsterRank.Guardian ? 5 : 3, height / 14));
         footfall(s, town, rig, {
           id: beast.id + 0x40000, foot: beast.position, steps, walking: legs && blow < 0, running: beast.rank === MonsterRank.Swarmer,
           size, dx: (steps % 2 ? 2.2 : -2.2) * size * facing, dy: 0.5, now: town.clock(),

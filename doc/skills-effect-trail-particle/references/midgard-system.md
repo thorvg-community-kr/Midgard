@@ -276,7 +276,7 @@ not held.
 | `nr/building-damage.ts` | three `ruin-smoke` streams at 0.22 per second |
 | `nr/ground-telegraphs.ts` | `erupt`, `erupt-under`, `shard`, `dust`, `dust-light` for slams |
 | `nr/strike-effects.ts` | `shardRing` and dust for Odin's strikes |
-| `nr/footfall-dust.ts` | `step-dust` and `step-fleck` at footfalls, `snow-print` in snow, and `groundThump` (`land-kick`, or `step-fleck` on snow, ash and wet ground) for anything that meets the ground |
+| `nr/footfall-dust.ts` | `step-dust` and `step-fleck` at footfalls, every footfall's print in snow (`snow-trails.ts`, not a particle), and `groundThump` (`land-kick`, or `step-fleck` on snow, ash and wet ground) for anything that meets the ground |
 | `nr/building-moments.ts` | a building finished (four or more `finish-cloud` over `finish-cloud-under` puffs billowing off the middle of its front, a few `finish-chip` of its walls and its shingle or slate roof, two `finish-straw` off a thatched or turfed roof) and razed (a bigger cloud, more chips) |
 | `nr/ground-load-thumps.ts` | `groundThump` for every load put down on the ground, at the load's `since` |
 | `nr/world-sprouts.ts` | `groundThump` at a new tree child's landing from its hop (`hopLands` 0.95 of the hop) |
@@ -356,7 +356,6 @@ means every frame).
 | `gold-leaf` | lens | 1 | 26–36 | ease linear, sway 26 | S | Ambient | 24 | 4 | none | world-tree | World Tree leaf drifting down |
 | `step-dust` | kick | 1 | 0.28–0.36 | ease out, squash 0.45 | G | Ambient | 160 | 3 | alpha | `footfall` | a footfall's dust, toned by the ground |
 | `step-fleck` | dot | 2 (1) | 0.2–0.28 | ease out | G | Ambient | 120 | 3 | none | `footfall`, `groundThump` | snow, ash or a splash a foot throws |
-| `snow-print` | print | 1 | 3.2–4 | still, spin to the way | G | Ambient | 90 (replace) | – (still) | shrink | `footfall` in snow | a footprint: dent in `rime.shade`, lip in `snow` |
 | `land-kick` | kick | 2 (1) | 0.26–0.34 | ease out, even, offset 2.5 | G | Work | 60 | 3 | alpha | `groundThump` | a load put down, a hop landing: dust out to both sides |
 | `finish-cloud` | puff, aspect 1.2 | 1 a burst | 0.74–0.86 | ease out 10–15 px up, drift 5 | S | Moment | 40 | 3 | alpha | `buildingMoments` | a big dust puff before a finished building, scaled by its width |
 | `finish-cloud-under` | puff | 1 a burst | 0.78–0.9 | ease out 9–13 px, 0.03 s late | S | Moment | 40 | 3 | alpha | `buildingMoments` | the shade under each puff, 2 px right and 1.5 down |
@@ -434,7 +433,7 @@ Checked on 2026-11-30, when the user asked to "add the missing effects".
 | A building finished or razed | Done (`building-moments.ts`): a big dust cloud in front of it (reworked on 2026-12-01 from small kicks along the foot, which the user found odd). A repair has no moment of its own. |
 | A load put down | Done (`ground-load-thumps.ts`). Odin's own felling is usually drawn into him the same tick, so only its magnet shows. |
 | A hop's landing | Done (the making's hop, the only hop there is). |
-| Footprints in snow | Done (`snow-print`); the old per-step circles of `tread` are gone. |
+| Footprints in snow | Done: trails of every walker (`snow-trails.ts`, batched by the half second, not particles); the old per-step circles of `tread` and the `snow-print` recipe are gone. |
 | A watchtower's arrow | Done: it flies from the tower top. A torch has no attack. |
 | Wading, ripples at a ford | Not possible: water is shut to walking (`walk-paths.ts`), so nobody stands in it. Rain rings stay on open water only. |
 | A tree falling, a rock breaking | Already there: `fell-dust` where the trunk lands and the tree's shed leaves; the last pick blow throws seven `stone-chip`s. |

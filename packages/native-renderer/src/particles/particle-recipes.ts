@@ -761,15 +761,6 @@ export const recipes = {
     tones: ['snow', 'snow.shade'], layer: 1, held: 3, tier: Ground, priority: Priority.Ambient, cap: 120, fade: 'none',
   },
   /**
-   * A footprint left in snow (`footfall-dust.ts`): the dent in the cold shade of rime with the snow it pushed up lit
-   * beside it; it lies a few seconds and shrinks away, the oldest giving way.
-   */
-  'snow-print': {
-    shape: 'print', count: 1, life: [3.2, 4], motion: 'ease', speed: 0, spread: 0, align: 'spin', size: [2.6, 3],
-    aspect: 0.8, sizeCurve: 'steady', tones: ['rime.shade'], toneB: 'snow', still: true, layer: 0, tier: Ground,
-    priority: Priority.Ambient, cap: 90, replace: true, fade: 'shrink',
-  },
-  /**
    * Something meeting the ground (`groundThump` in `footfall-dust.ts`): a load put down, a new tree child landing from
    * its hop. A low flat kick out to both sides in two tones of the ground's dust; the caller gives the ground's tones.
    */

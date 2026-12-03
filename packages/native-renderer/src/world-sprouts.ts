@@ -693,7 +693,7 @@ export function moveSprout(
     steps: sprite.steps,
     walking,
     running: sprite.running && !loaded,
-    size: 1,
+    size: tierLook.scale[sprite.wears.tier ?? 1] ?? 1,
     // The planted foot is the leading one, a little ahead of the hips on the side it walks.
     dx: (sprite.steps % 2 ? 1.6 : 0.6) * facing,
     dy: 0.4,

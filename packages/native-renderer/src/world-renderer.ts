@@ -49,6 +49,7 @@ import { resetSproutRows } from './world-sprouts';
 import { updateThor } from './world-thor';
 import { updateCombatPresentation, viewTrauma, worldShake } from './combat-presentation';
 import { clearParticles, drawParticles } from './particles/particle-draw';
+import { updateSnowTrails } from './snow-trails';
 import { liveParticles, particlesOf } from './particles/particle-system';
 import { burstAt } from './particles/particle-emitters';
 import { odinOf } from '../../engine/src/odin-identity';
@@ -623,6 +624,7 @@ export class WorldRenderer extends WorldRendererState {
       if (odin) burstAt(this, town, 'reward', { foot: odin.position, lift: 40, seed: count * 7919 });
       updateResourceMagnet(this, town);
       drawParticles(this, town);
+      updateSnowTrails(this, town);
     }
     worldPhases.mark?.('animation');
     lightShadows(this, town);

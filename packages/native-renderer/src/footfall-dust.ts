@@ -4,14 +4,15 @@
 // What is kicked is the ground's: pale dust on dry ground and roads, a little snow on frost or under snow, a fleck of
 // ash on ash, a small splash on wet ground, nothing on water. The crowd's cheapest effect: ambient priority, a cap of
 // its own, nothing out of view, one footfall in several by `hash01` in a crowd view, none with reduced motion. In snow
-// a foot also leaves a print that lies a few seconds (Odin's every one, the crowd's few), and whatever else meets the
-// ground (a load put down, a new tree child landing from its hop) kicks the same ground's dust (`groundThump`).
+// every footfall of everyone also leaves a print (`snow-trails.ts`), and whatever else meets the ground (a load put
+// down, a new tree child landing from its hop) kicks the same ground's dust (`groundThump`).
 import { project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { Town } from '../../engine/src/town';
 import { walkSpeed } from '../../engine/src/walk-paths';
 import { Terrain, isWater } from '../../engine/src/world-types';
 import { burstAt } from './particles/particle-emitters';
+import { pressPrint } from './snow-trails';
 import { particleBudget } from './particles/particle-budget';
 import { namedTone } from './particles/particle-tones';
 import { sharedRecipeChange } from './particles/particle-motion';
@@ -36,11 +37,6 @@ export const footfallRules = {
   behind: 2.4,
   /** Wet ground from this share of the rain on splashes instead of raising dust. */
   wet: 0.35,
-  /**
-   * Footprints in snow: Odin leaves one at every footfall; anyone else at the footfalls that kick, and in a crowd only
-   * this share of those, so a band crossing the snow leaves a few tracks and never a trampled field.
-   */
-  crowdPrints: 0.3,
   /** Pixels a print lies to either side of the way, by the foot (times the walker's size). */
   stride: 0.9,
   /** Most thumps of something meeting the ground in one frame: a band dropping its loads to fight is a few, not all. */
@@ -121,8 +117,7 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
   tread.y = at.y;
   if (heading === heading) tread.heading = heading;
   if (s.reducedMotion || !(stepped || started || stopped || turned)) return;
-  const crowded = walkers > footfallRules.crowd;
-  if (stepped && f.odin) snowPrint(s, town, f, tread.heading);
+  if (stepped) snowPrint(s, town, f, tread.heading);
   const kick = started || stopped || turned,
     share = (f.odin ? 1 : f.running ? footfallRules.run : footfallRules.walk) * keepOf(s, walkers),
     seed = (hash01(town.map().seed(), f.id, f.steps, kick ? 0x4b1c : 0x57e9) * 4294967295) >>> 0;
@@ -130,8 +125,6 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
   if (kick && !f.odin && hash01(seed, f.id, 0xf01) >= Math.min(1, share * 2)) return;
   const footing = footingAt(s, town, f.foot);
   if (footing === Footing.None) return;
-  if (stepped && !f.odin && footing === Footing.Snow && (!crowded || hash01(seed, f.id, 0xf02) < footfallRules.crowdPrints))
-    snowPrint(s, town, f, tread.heading);
   // Kicked back from the way it goes; a stop throws forward.
   const back = (tread.heading === tread.heading ? tread.heading : 0) + (stopped ? 0 : Math.PI),
     size = f.size * (kick ? 1.4 : f.running ? 1.35 : 1),
@@ -165,18 +158,12 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
     }
   }
 }
-/** A print of the planted foot in snow, pointing the way it goes, to the side of the way by the foot. */
+/** A print of the planted foot in snow, every footfall's, pointing the way it goes, to the side of the way by the foot. */
 function snowPrint(s: WorldRendererState, town: Town, f: Footfall, heading: number): void {
   if (heading !== heading || footingAt(s, town, f.foot) !== Footing.Snow) return;
-  const side = (f.steps % 2 ? 1 : -1) * footfallRules.stride * f.size;
-  burstAt(s, town, 'snow-print', {
-    foot: f.foot,
-    dx: (f.dx ?? 0) - Math.sin(heading) * side,
-    dy: (f.dy ?? 0) + Math.cos(heading) * side * 0.5,
-    angle: heading,
-    scale: f.size,
-    seed: (hash01(town.map().seed(), f.id, f.steps, 0x9a1d) * 4294967295) >>> 0,
-  });
+  const foot = f.steps % 2 ? 1 : -1,
+    side = foot * footfallRules.stride * f.size;
+  pressPrint(s, town, f.foot, (f.dx ?? 0) - Math.sin(heading) * side, (f.dy ?? 0) + Math.cos(heading) * side * 0.5, heading, foot, f.size, f.id, f.steps);
 }
 /** Thumps already given this frame, by the frame's clock. */
 const thumped = new WeakMap<WorldRendererState, { at: number; n: number }>();
