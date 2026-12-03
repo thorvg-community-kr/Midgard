@@ -23,8 +23,10 @@ import { applyMonsterBalance, choosePrey, hardenRaider, rankRules } from './mons
 import {
   SaveArchive,
   sealSave,
+  readFloats,
   writeFloats,
   raw,
+  numeric,
   record,
   vector,
   optional,
@@ -42,6 +44,10 @@ import {
   type Codec,
 } from './save-archive';
 import { TownState } from './town-state';
+import { CheckpointArchive } from './checkpoint-archive';
+import { parseCheckpoint, type PlayerCheckpoint } from './checkpoint-json';
+import { captureShore, restoreShore } from './saved-shore';
+import { restoreRoundBoundary, type RoundBoundary } from './raid-rounds';
 import { livestockRecipe, pastureRules, produceCapacity } from './pasture-geometry';
 import { WorldMap } from './world-map';
 import {
@@ -51,7 +57,7 @@ import {
   Volcano,
   DungeonKind,
   Region,
-  makeTile,
+  type Tile,
   type Dungeon,
   type River,
 } from './world-types';
@@ -113,8 +119,7 @@ const ledgerCodec = raw('CampEconomy::Ledger', () => new Ledger());
 const appearanceCodec = raw('Appearance', defaultAppearance),
   climateCodec = raw('Climate', () => new Climate());
 const stageCodec = raw<Stage>('Stage', () => ({ kind: Structure.Camp, variant: 0, dx: 0, dy: 0 }));
-const tileCodec = raw('Tile', makeTile),
-  sightCodec = raw('Sight', () => ({ center: point(), radius: 0 }));
+const sightCodec = raw('Sight', () => ({ center: point(), radius: 0 }));
 const anchorCodec = raw<RoadAnchor>('RoadAnchor', () => ({ point: point(), in: point(), out: point() }));
 const giantCodec = raw('Giant', () => new Giant({ x: 0, y: 0 })),
   volcanoCodec = raw('Volcano', () => new Volcano({ x: 0, y: 0 }));
@@ -149,14 +154,53 @@ const riverCodec = record((): River => ({ path: [], width: [] }), {
   width: vector(f32),
 });
 const minedStoneCodec = record(() => ({ cell: 0, stage: 0 }), { cell: u32, stage: u8 });
+/** Native Tile is seven consecutive bytes. A whole map uses one buffer view for the run. */
+function mapTiles(a: SaveArchive, map: WorldMap): void {
+  const count = a.value(u32, map.tiles.length);
+  if (count !== map.columns * map.rows) throw new Error('Invalid world data');
+  const bytes = a.take(count * 7);
+  if (a.reading) {
+    const tiles: Tile[] = [];
+    const signed = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+    for (let at = 0; at < bytes.length; at += 7) {
+      tiles.push({
+        terrain: bytes[at],
+        shade: bytes[at + 1],
+        trees: bytes[at + 2],
+        wild: bytes[at + 3],
+        revealed: bytes[at + 4] !== 0,
+        dungeon: signed[at + 5],
+        quarried: bytes[at + 6] !== 0,
+      });
+    }
+    map.tiles = tiles;
+  } else {
+    let at = 0;
+    for (const tile of map.tiles) {
+      if (typeof tile.revealed !== 'boolean' || typeof tile.quarried !== 'boolean')
+        throw new Error('Invalid boolean save field');
+      bytes[at++] = numeric(tile.terrain);
+      bytes[at++] = numeric(tile.shade);
+      bytes[at++] = numeric(tile.trees);
+      bytes[at++] = numeric(tile.wild);
+      bytes[at++] = Number(tile.revealed);
+      bytes[at++] = numeric(tile.dungeon);
+      bytes[at++] = Number(tile.quarried);
+    }
+  }
+}
 function worldFields(a: SaveArchive, v: WorldMap): void {
   a.fields(v, { columns: i32, rows: i32, mapSeed: u32, origin: coordCodec });
   if (v.columns < 32 || v.columns > 256 || v.rows < 32 || v.rows > 256)
     throw new Error('Invalid world dimensions');
-  v.tiles = a.value(vector(tileCodec), v.tiles);
+  mapTiles(a, v);
+  const layerLength = (v.columns * 2 + 1) * (v.rows * 2 + 1);
   for (let i = 0; i < Layer.Count; ++i) {
-    if (a.reading) v.layers[i] = new Float32Array(vector(f32).read(a));
-    else writeFloats(a, v.layers[i]);
+    if (a.reading) v.layers[i] = readFloats(a, layerLength);
+    else {
+      if (v.layers[i].length !== layerLength) throw new Error('Invalid world layers');
+      writeFloats(a, v.layers[i]);
+    }
   }
   a.fields(v, {
     stream: riverCodec,
@@ -166,11 +210,8 @@ function worldFields(a: SaveArchive, v: WorldMap): void {
     fire: optional(volcanoCodec),
     laidOut: boolean,
   });
-  if (v.tiles.length !== v.columns * v.rows || v.stream.path.length !== v.stream.width.length)
-    throw new Error('Invalid world data');
+  if (v.stream.path.length !== v.stream.width.length) throw new Error('Invalid world data');
   if (a.reading) settlePlaces(v);
-  for (const layer of v.layers)
-    if (layer.length !== (v.columns * 2 + 1) * (v.rows * 2 + 1)) throw new Error('Invalid world layers');
   if (a.formatVersion >= 31) {
     const boulders: { cell: number; stage: number }[] = [];
     if (!a.reading) v.tiles.forEach((tile, cell) => {
@@ -633,11 +674,11 @@ const neutralCodec = record(
       throw new Error('Invalid neutral settlement');
   },
 );
-function townFields(a: SaveArchive, v: SaveTown): void {
+function townFields(a: SaveArchive, v: SaveTown, includeWorld = true): void {
   const legacy = a.reading ? new CampEconomy() : v.settlement(v.camp()?.id ?? -1);
   const mayContainWalls = a.reading && a.formatVersion >= 25 && a.formatVersion <= 27;
+  if (includeWorld) a.fields(v, { world: worldCodec });
   a.fields(v, {
-    world: worldCodec,
     network: networkCodec,
     placed: vector(buildingCodec),
     farmland: vector(fieldCodec),
@@ -1172,18 +1213,26 @@ let lastEncodedSize = 1024;
 /** The save without its checksum; sealSave finishes it, on any thread. */
 /** A save counts loose loads into the settlement's stores (`ground-loads.ts`). */
 export function encodeTownPayload(town: SaveTown): Uint8Array {
-  return encodeLoads(town);
+  return withGroundLoads(town, encodePayload);
 }
-function encodeLoads(town: SaveTown): Uint8Array {
-  if (!town.behaviour.loads.length) return encodePayload(town);
+function withGroundLoads<T>(town: SaveTown, encode: (town: SaveTown) => T): T {
+  if (!town.behaviour.loads.length) return encode(town);
   const stock = town.settlement(town.camp()?.id ?? -1).stock,
     before = stock.clone();
   stock.add(loadsOnGround(town));
   try {
-    return encodePayload(town);
+    return encode(town);
   } finally {
     Object.assign(stock, before);
   }
+}
+/** Send to the save worker or stringify during this tick, while the named entity fields still describe it. */
+export function playerCheckpoint(town: SaveTown, boundary?: RoundBoundary): PlayerCheckpoint {
+  const entities = { units: [], creatures: [], buildings: [] };
+  const archive = new CheckpointArchive(entities);
+  const shore = captureShore(town.world);
+  withGroundLoads(town, (state) => townFields(archive, state, false));
+  return { format: 'GoldFantasy-round-1', shore, boundary, ...entities, state: archive.buffer() };
 }
 function encodePayload(town: SaveTown): Uint8Array {
   // Saves of one session are about the same size; starting there skips the regrowth copies.
@@ -1346,6 +1395,18 @@ export function encodeTown(town: SaveTown): string {
 }
 export function decodeTown<T extends SaveTown>(encoded: string, create: (map: WorldMap) => T): T {
   if (encoded.length > maxSaveBytes) throw new Error('Save exceeds size limit');
+  if (encoded.startsWith('{')) {
+    const data = parseCheckpoint(encoded);
+    const archive = new CheckpointArchive(data, true, data.state);
+    const town = create(new WorldMap());
+    town.world = restoreShore(data.shore);
+    townFields(archive, town, false);
+    archive.checkEnd();
+    if (town.folk.some(isOdin)) gatherOldStores(town);
+    restoreSprouts(town);
+    restoreRoundBoundary(town, data.boundary);
+    return town;
+  }
   if (!encoded.startsWith('GoldFantasy-save\n')) throw new Error('Not a GoldFantasy save');
   const data = encoded.slice(17);
   if (data.length % 2 || data.length < 40) throw new Error('Invalid save length');

@@ -1,42 +1,47 @@
 import './experiment-settings';
 import { currentExperiments } from '../../../../packages/engine/src/experiments';
-import { expectLaidWorld, laidWorldComing, offerLaidWorld } from '../../../../packages/engine/src/laid-worlds';
+import {
+  expectLaidWorld, foundingShore, laidWorldComing, offerLaidWorld, ShoreLayout, validShoreRecipe, type ShoreRecipe,
+} from '../../../../packages/engine/src/laid-worlds';
+import { unpackWorld } from '../../../../packages/engine/src/save-game';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
 
-/**
- * Starts making the new game's map for `seed` on a worker; the main thread only reads it when the game begins. Where
- * no worker can run, the map is generated a few milliseconds a frame instead (`WorldMap.prepare`).
- */
-export function layWorldInBackground(seed: number): Promise<void> {
-  const already = laidWorldComing(seed);
+/** Prepare the founding shore for a new game, or the exact seed, dimensions and layout from a saved game. */
+export function layWorldInBackground(source: number | ShoreRecipe): Promise<void> {
+  const { seed, width, height, layout } = typeof source === 'number' ? foundingShore(source) : source;
+  const recipe = { seed, width, height, layout };
+  if (!validShoreRecipe(recipe)) return Promise.resolve();
+  const already = laidWorldComing(recipe);
   if (already) return already;
-  const experiments = currentExperiments(),
-    arena = !!experiments.arena;
+  const experiments = currentExperiments();
   const done = new Promise<void>((resolve) => {
+    const prepare = () => void WorldMap.prepare(recipe.seed, recipe.width, recipe.height, recipe.layout !== ShoreLayout.Raw)
+      .then(resolve, () => resolve());
     let worker: Worker;
     try {
       worker = new Worker(new URL('./laid-world-worker.ts', import.meta.url), { type: 'module' });
     } catch {
-      void WorldMap.prepare(seed, 176, 176, true).finally(resolve);
+      prepare();
       return;
     }
     const fallBack = () => {
       worker.terminate();
-      void WorldMap.prepare(seed, 176, 176, true).finally(resolve);
+      prepare();
     };
     worker.onmessage = ({ data }: MessageEvent<{ bytes?: Uint8Array; shore?: Float64Array; error?: string }>) => {
-      if (!data.bytes) {
+      const bytes = data.bytes;
+      if (!bytes) {
         console.warn('Could not lay the world on a worker:', data.error);
         fallBack();
         return;
       }
-      offerLaidWorld(seed, arena, data.bytes, data.shore);
+      offerLaidWorld(recipe, () => unpackWorld(bytes), data.shore);
       worker.terminate();
       resolve();
     };
     worker.onerror = fallBack;
-    worker.postMessage({ seed, experiments });
+    worker.postMessage({ recipe, experiments });
   });
-  expectLaidWorld(seed, arena, done);
+  expectLaidWorld(recipe, done);
   return done;
 }

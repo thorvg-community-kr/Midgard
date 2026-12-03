@@ -56,11 +56,6 @@ import { SimulatorControls } from './combat-simulator-hud';
 const f = Math.fround;
 type Intro = 'None' | 'Cover' | 'Saga' | 'Loading' | 'Reveal';
 
-/** Real seconds of unpaused play between automatic saves. */
-export const autosaveInterval = 120;
-/** Milestones in quick succession, like a row of placed buildings, share one autosave. */
-export const milestoneSaveGap = 4;
-const milestoneSaveDelay = 1.5;
 export const saveSlotCount = 8;
 /** Manual slots are 0..saveSlotCount-1; automatic saves never touch them. */
 const autoSlot = -1;
@@ -87,8 +82,6 @@ export class SceneApplication implements Application {
   private touchInput = false;
   private settingsOpen = false;
   private readonly savePath: string;
-  private sinceSave = 0;
-  private milestoneDue = false;
   private settingsPage: SettingsPage = 'Main';
   /**
    * The settings window's part: on a short touch screen it shows one part at a time; otherwise the general settings
@@ -103,6 +96,7 @@ export class SceneApplication implements Application {
   /** Manual slot the running game was loaded from or last saved to. */
   private currentSlot: number | undefined;
   private loadPath = '';
+  private preparingSave?: Promise<void>;
   /** True while the autosave slot holds the run being played: once that run ends, Continue no longer offers it. */
   private autosaveOfRun = false;
   private message = '';
@@ -241,23 +235,13 @@ export class SceneApplication implements Application {
       session.app.dispose();
       return false;
     });
-    if (this.requested) {
+    if (this.requested && !(this.requested === 'Game' && this.preparingSave)) {
       this.transition(this.requested);
       this.requested = undefined;
     }
     if (this.intro !== 'None') this.advanceIntro(dt, width, height);
     if (this.arrival) this.advanceArrival(dt, width, height);
-    else if (this.current === 'Game' && !this.settingsOpen) {
-      this.retireEndedRun();
-      this.sinceSave += dt;
-      if (this.gameSession?.command('session.milestone')) {
-        this.milestoneDue = true;
-        // Saving a moment later keeps its pause off the click that placed the building.
-        this.sinceSave = Math.min(this.sinceSave, milestoneSaveGap - milestoneSaveDelay);
-      }
-      if (this.sinceSave >= autosaveInterval || (this.milestoneDue && this.sinceSave >= milestoneSaveGap))
-        this.save(autoSlot, true);
-    }
+    else if (this.current === 'Game' && !this.settingsOpen) this.retireEndedRun();
     if (this.current === 'Title' && this.giant && !this.preview && !this.saga && this.intro !== 'Loading')
       this.giant.advance(seconds, width, height, reducedMotionPreferred());
     if (this.current === 'Title' && this.preview && !this.saga && this.intro !== 'Loading') {
@@ -580,8 +564,7 @@ export class SceneApplication implements Application {
     if (id === 'ui.text-input') return argument === 'off' && !this.takesTyping();
     if (id === 'ui.cursor' && this.settingsOpen) return false;
     if (id === 'session.save')
-      return this.save(argument ? this.slotFromArgument(argument) : (this.currentSlot ?? 0));
-    if (id === 'session.autosave') return this.save(autoSlot);
+      return argument !== 'auto' && this.save(argument ? this.slotFromArgument(argument) : (this.currentSlot ?? 0));
     if (id === 'edit.combat') {
       if (this.current !== 'Title') return false;
       this.combatSetup = presetSetup(undefined);
@@ -741,6 +724,7 @@ export class SceneApplication implements Application {
             this.newGame = false;
             this.continueGame = true;
             this.loadPath = path;
+            this.prepareSave(path);
             this.currentSlot = slot === autoSlot ? undefined : slot;
             this.requested = 'Game';
           }
@@ -1438,7 +1422,8 @@ export class SceneApplication implements Application {
     this.titleSound?.fadeOut();
     const active = this.active();
     if (active) {
-      if (next !== 'Game') this.save(autoSlot);
+      active.onRoundBoundary = undefined;
+      if (this.current === 'Game') this.retireEndedRun();
       active.event(emptyEvent('PointerCancel'));
       active.command('session.suspend');
     }
@@ -1450,6 +1435,7 @@ export class SceneApplication implements Application {
         prepared.command('session.freeze', 'off');
         this.retire(this.gameSession);
         this.gameSession = prepared;
+        this.autosaveOfRun = false;
       } else if (this.newGame || !this.gameSession || (this.continueGame && this.loadPath)) {
         const candidate = this.services.createApplication({
           ...this.options,
@@ -1490,6 +1476,7 @@ export class SceneApplication implements Application {
     this.current = next;
     const session = this.active();
     if (session) {
+      if (next === 'Game') session.onRoundBoundary = () => this.save(autoSlot);
       session.setTouchInput?.(this.touchInput);
       session.command('session.resume');
     }
@@ -1500,16 +1487,11 @@ export class SceneApplication implements Application {
     }
     this.stage();
   }
-  /** background finishes the file on a worker; saves that must land before the page goes do not use it. */
-  private save(slot: number, background = false): boolean {
+  private save(slot: number): boolean {
     const auto = slot === autoSlot;
     if (this.current !== 'Game' || !this.gameSession) return false;
     if (this.retireEndedRun()) return false;
-    // An unfinished intro has nothing worth replacing the previous save with.
-    if (auto && this.intro !== 'None') return false;
-    this.sinceSave = 0;
-    this.milestoneDue = false;
-    const ok = this.gameSession.command(background ? 'session.save-later' : 'session.save', this.slotPath(slot));
+    const ok = this.gameSession.command(auto ? 'session.save-later' : 'session.save', this.slotPath(slot));
     if (ok) {
       // Only a save the player asked for pays for a picture of the scene.
       if (auto) this.services.clearSaveShot(this.slotPath(slot));
@@ -1568,6 +1550,13 @@ export class SceneApplication implements Application {
     const p = this.preview.state().map().camp();
     return { x: f(f(p.x - p.y) * 32), y: f(f(f(p.x + p.y) * 16) - 32), zoom: f(1.4) };
   }
+  private prepareSave(path: string): void {
+    const pending = path ? this.services.prepareSavedWorld?.(path) : undefined;
+    this.preparingSave = pending;
+    if (!pending) return;
+    const ready = () => { if (this.preparingSave === pending) this.preparingSave = undefined; };
+    void pending.then(ready, ready);
+  }
   /** `saga` tells the opening story first; scripted starts go straight to the shore. */
   private beginGame(continuing: boolean, slot?: number, saga = false): void {
     if (this.intro !== 'None' || this.current !== 'Title') return;
@@ -1583,10 +1572,12 @@ export class SceneApplication implements Application {
       });
     }
     this.continueGame = continuing;
-    slot = continuing ? (slot ?? this.titleSlot()) : undefined;
-    this.loadPath = slot === undefined ? '' : this.slotPath(slot);
+    const inMemory = this.gameSession && !this.gameSession.command('session.ended');
+    const loadSlot = continuing ? (slot ?? (inMemory ? undefined : this.titleSlot())) : undefined;
+    this.loadPath = loadSlot === undefined ? '' : this.slotPath(loadSlot);
+    this.prepareSave(this.loadPath);
     // Without a save, Continue resumes the session already in memory and keeps its slot.
-    if (this.loadPath || !continuing) this.currentSlot = slot === autoSlot ? undefined : slot;
+    if (this.loadPath || !continuing) this.currentSlot = loadSlot === autoSlot ? undefined : loadSlot;
     this.intro = 'Cover';
     this.introTime = 0;
     this.overlay.cancelPointer();
@@ -1654,7 +1645,8 @@ export class SceneApplication implements Application {
       const shown = 1 - SceneApplication.ease(f(arrival.time / arrivalRules.dissolve));
       if (shown > 0 && this.current === 'Game') arrival.saga.leave(shown, width, height);
       else {
-        this.root.remove(arrival.saga.paint);
+        // Leaving the game already detached the saga when the title was staged.
+        if (this.current === 'Game') this.root.remove(arrival.saga.paint);
         arrival.saga.dispose();
         arrival.saga = undefined;
       }
@@ -1745,7 +1737,7 @@ export class SceneApplication implements Application {
       }
     } else if (this.intro === 'Loading') {
       this.fog = 1;
-      if (this.introTime < 0.18) return;
+      if (this.introTime < 0.18 || this.preparingSave) return;
       this.transition('Game');
       if (this.current !== 'Game') {
         this.intro = 'None';

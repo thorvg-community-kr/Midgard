@@ -73,7 +73,7 @@ export function keepToPlayArea(town: Town): void {
  * in (`onField`), so the right of the shore is ground to fight on and the wood is on the left, and none grows back
  * there. The map is generated as before; this is what the game makes of it, in the tiles a save already keeps.
  */
-export function clearField(town: Town): void {
+export function clearField(town: Pick<Town, 'world'>): void {
   const area = playArea(town.world);
   for (let cell = 0; cell < area.field.length; ++cell)
     if (area.field[cell]) town.world.tiles[cell].trees = 0;

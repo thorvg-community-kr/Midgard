@@ -43,7 +43,7 @@ describe('the shore shaped for the one way', () => {
     // Quarried, they come back with the play area's rocks.
     for (const cell of shaping.rocks) map.tiles[cell].quarried = true;
     town.regrow(7);
-    expect(shaping.rocks.filter((cell) => !map.tiles[cell].quarried).length).toBe(5);
+    expect(shaping.rocks.every((cell) => !map.tiles[cell].quarried)).toBe(true);
   });
   it('is the same on a load, and shaping again changes nothing', () => {
     const town = newOdinTown(5), map = town.world, terrain = map.tiles.map((t) => t.terrain).join();

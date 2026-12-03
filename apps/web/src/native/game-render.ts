@@ -58,7 +58,7 @@ export interface GameRenderApp extends GameCommandApp {
   animatingUi(): boolean;
   reducedMotion(): boolean;
 }
-function advanceSettlement(app: GameRenderApp, elapsed: number): void {
+function advanceSettlement(app: GameRenderApp, elapsed: number, afterTick?: () => void): void {
   // A 30 Hz presentation takes two ordinary 60 Hz steps. AI and work orders keep the same cadence. A speed takes more
   // ticks of the same length, never longer ones: ×1.25 is five ticks for every four, the part left over carried to the
   // next frame, so a fractional speed steps whole ticks.
@@ -73,6 +73,7 @@ function advanceSettlement(app: GameRenderApp, elapsed: number): void {
     // The player's own deadlines run on the clock the player sees (`advance`'s `playSeconds`), as they did with longer ticks.
     app.town.advance(1 / frequency, app.fixedTicks ? 1 / frequency : 1 / (frequency * speed));
     app.dispatchWork();
+    afterTick?.();
   }
 }
 export function renderScene(this: GameRenderApp, width: number, height: number): void {
@@ -96,6 +97,7 @@ export function render(
   maxDelta = 0.25,
   uiSeconds = -1,
   worldOnly = false,
+  afterTick?: () => void,
 ): void {
   this.theme.reducedMotion = this.reducedMotion();
   // The in-game setting, not only the OS preference, stills the water and the world shake.
@@ -144,7 +146,7 @@ export function render(
   // The ending slows the world's clock for a moment as the last boss falls.
   if (elapsed > 0 && this.gameSpeed() > 0) this.unitSeconds += elapsed;
   // A boss's fall stops the world for a beat and slows it a moment (`boss-fall-moment.ts`).
-  if (simulate) advanceSettlement(this, (this.ending ? elapsed * endingPace(this as never) : elapsed) * bossFallPace(this));
+  if (simulate) advanceSettlement(this, (this.ending ? elapsed * endingPace(this as never) : elapsed) * bossFallPace(this), afterTick);
   if (simulate) bossFallFrame(this, seconds);
   // The campaign won (`campaign-steps.ts`): once Surtr's body has broken, the ending plays, the time held stopping
   // where he fell.

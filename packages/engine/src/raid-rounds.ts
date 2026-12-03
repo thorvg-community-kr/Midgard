@@ -75,7 +75,10 @@ export const roundRules = {
 /** Seconds of a new game's first night: long enough for the first tent to rise before day 1 begins by itself. */
 export const firstNightLength = 90;
 export type RoundPhase = DayPhase;
+/** Set on the tick a battle starts or its field clears. */
+export type RoundBoundary = { round: number; phase: 'round' } | { round: number; phase: 'night'; nightLeft: number };
 interface RoundState {
+  boundary?: RoundBoundary;
   round: number;
   phase: RoundPhase;
   /** When the phase began. */
@@ -106,6 +109,7 @@ interface RoundState {
   heldAt: number;
 }
 const states = new WeakMap<TownState, RoundState>();
+export const lastRoundBoundary = (town: TownState): RoundBoundary | undefined => states.get(town)?.boundary;
 function keepRound(town: TownState, round: number): void {
   const at = town.told.findIndex((entry) => /^round:\d+$/.test(entry));
   if (at >= 0) town.told[at] = `round:${round}`;
@@ -254,6 +258,7 @@ export function stepRounds(town: CombatTown, gate: number): void {
         if (alive === 0 && town.time < state.until) {
           enter(town, state, 'night');
           state.heldAt = town.time;
+          state.boundary = { round: state.round, phase: 'night', nightLeft: state.until - town.time };
         } else if (town.time >= state.until) dawn(town, state);
       } else if (alive === 0 && town.time >= state.restUntil) {
         // The rest day over and its field clear: its night, then a dawn with a round.
@@ -359,7 +364,24 @@ export function beginDay(town: TownState): boolean {
   state.bossSent = 0;
   state.mainBoss = state.bossFell = state.duskAt = -1;
   state.hadChildren = livingChildren(town) > 0;
+  state.boundary = { round: state.round, phase: 'round' };
   return true;
+}
+/** A boundary save is taken on the transition tick itself. Resume its phase without beginning another day. */
+export function restoreRoundBoundary(town: TownState, value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  const { round, phase, nightLeft } = value as Record<string, unknown>;
+  if (typeof round !== 'number' || !Number.isInteger(round) || round < 1 ||
+      round !== roundReached(town) || town.told.includes(sagaWon)) return;
+  if (phase === 'round') {
+    enter(town, stateOf(town), phase);
+    return;
+  }
+  if (phase !== 'night' || typeof nightLeft !== 'number' || !Number.isFinite(nightLeft) || nightLeft < 0) return;
+  const state = stateOf(town);
+  enter(town, state, phase);
+  state.until = town.time + nightLeft;
+  state.heldAt = town.time;
 }
 /** Tree children standing, of every kind. */
 function livingChildren(town: TownState): number {

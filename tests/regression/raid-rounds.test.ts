@@ -11,7 +11,7 @@ import { guards, shunsFights, slotOf } from '../../packages/engine/src/night-rol
 import { paintable, paintCells } from '../../packages/engine/src/formation-paint';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { resetInvasionDials } from '../../packages/engine/src/raid-progression';
-import { callRound, roundOutlook, roundReached, stepRounds } from '../../packages/engine/src/raid-rounds';
+import { battleLength, callRound, lastRoundBoundary, restoreRoundBoundary, roundOutlook, roundReached, stepRounds } from '../../packages/engine/src/raid-rounds';
 import { hardnessNow, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { canGiveLife, makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 import { gainExperience } from '../../packages/engine/src/level-up';
@@ -59,6 +59,41 @@ function rowOf(town: Town, n: number, skip = 2): number[] {
   throw new Error('no row');
 }
 describe('the day in rounds', () => {
+  it('sets checkpoints only on a real start or clear and resumes the saved phase without repeating either edge', () => {
+    const town = newOdinTown(5);
+    stepRounds(town, beyond);
+    expect(lastRoundBoundary(town)).toBeUndefined();
+    expect(callRound(town)).toBe(true);
+    const start = lastRoundBoundary(town);
+    expect(start).toEqual({ round: 1, phase: 'round' });
+    const loaded = newOdinTown(5);
+    loaded.told.push('round:1');
+    restoreRoundBoundary(loaded, { round: 2, phase: 'round' });
+    expect(roundOutlook(loaded)).toBeUndefined();
+    restoreRoundBoundary(loaded, start);
+    expect(roundOutlook(loaded)).toMatchObject({ round: 1, phase: 'round', wait: battleLength(1), left: 0 });
+    expect(lastRoundBoundary(loaded)).toBeUndefined();
+    stepRounds(loaded, beyond);
+    stepRounds(town, beyond);
+    expect(raiders(loaded).length).toBe(raiders(town).length);
+    expect(raiders(loaded).length).toBeGreaterThan(0);
+    town.time += battleLength(1) + 1;
+    stepRounds(town, beyond);
+    expect(roundOutlook(town)?.phase).toBe('dusk');
+    expect(lastRoundBoundary(town)).toBe(start);
+    for (const m of raiders(town)) m.health = 0;
+    town.time += 1;
+    stepRounds(town, beyond);
+    const end = lastRoundBoundary(town);
+    expect(end).toEqual({ round: 1, phase: 'night', nightLeft: roundOutlook(town)!.wait });
+    const atNight = newOdinTown(5);
+    atNight.told.push('round:1');
+    restoreRoundBoundary(atNight, end);
+    expect(roundOutlook(atNight)).toMatchObject({ round: 1, phase: 'night', wait: roundOutlook(town)!.wait });
+    expect(lastRoundBoundary(atNight)).toBeUndefined();
+    stepRounds(town, beyond);
+    expect(lastRoundBoundary(town)).toBe(end);
+  });
   it('reads the first valid saved day when entries are replaced or removed in place', () => {
     const town = { told: ['perk:life:more', 'round:invalid', 'round:04', 'round:8'] } as Town;
     expect(roundReached(town)).toBe(4);

@@ -109,7 +109,9 @@ const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
  * within `rockReach` of it, off the field and free of anything built, rocks stand apart from each other, each one a
  * quarry (`deposit` in `mining.ts`) that comes back like the play area's rocks.
  */
-function closeWays(town: Town, area: PlayArea, shaping: Shaping): void {
+type ShoreTown = Pick<Town, 'world' | 'placed' | 'network'>;
+
+function closeWays(town: ShoreTown, area: PlayArea, shaping: Shaping): void {
   const map = town.world, width = map.width(), seed = map.seed();
   const held = new Set<number>();
   for (const b of town.placed) for (const c of b.footprint().corners().concat([b.center])) held.add(Math.floor(c.y) * width + Math.floor(c.x));
@@ -154,13 +156,13 @@ function closeWays(town: Town, area: PlayArea, shaping: Shaping): void {
  * from the map alone and done again on every start and load, where it finds the work done and changes nothing. The
  * play area is found again after; the caller rebuilds the ground (`keepToPlayArea`).
  */
-export function shapeShore(town: Town): void {
+export function shapeShore(town: ShoreTown, design: 'strand' | 'brow' | 'bottom' = experiment('arena') ? shoreDesign.mode : 'strand'): void {
   // Ymir's brow (experiment): the shore within a ring of mountains, the horde coming down through its saddle at the top.
   // No strand and no ways closed: the land itself guides them. The title's still scene is laid the same way.
   // Or, the user's proposal: the generated shore, its lowest way open and the others closed by mountain (`bottom-way.ts`).
   // Only on a generated founding shore (a map read from a file without Ymir's body keeps the strand).
-  if (experiment('arena') && town.world.giant()) {
-    if (shoreDesign.mode === 'bottom') layBottomWay(town.world);
+  if (design !== 'strand' && town.world.giant()) {
+    if (design === 'bottom') layBottomWay(town.world);
     else layBrow(town.world);
     forgetPlayArea(town.world);
     return;

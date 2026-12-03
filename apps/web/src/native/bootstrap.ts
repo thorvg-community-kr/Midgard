@@ -6,12 +6,13 @@ import { WorldRenderer } from '../../../../packages/native-renderer/src/world-re
 import { sounds } from '../../../../packages/native-audio/src/sound-library';
 import { BrowserSoundDevice, disposeNativeAudio } from '../../../../packages/native-audio/src/browser-audio';
 import { WorldMap } from '../../../../packages/engine/src/world-map';
+import { validateShoreRecipe } from '../../../../packages/engine/src/saved-shore';
 import { newOdinTown } from '../../../../packages/engine/src/odin-player';
 import { Town } from '../../../../packages/engine/src/town';
 import { layWorldInBackground } from './laid-world-request';
 import { designedWorldSeed } from '../../../../packages/engine/src/ymir-born';
 import { GameApp } from './game-app';
-import { GameApplication, loadSavedTown, startsWithOdin, worldSeed } from './game-application';
+import { GameApplication, finishPendingSaves, loadSavedTown, startsWithOdin, worldSeed } from './game-application';
 import { SceneApplication } from './scene-application';
 import { BuildingFiles } from './building-files';
 import { BrowserFiles } from './browser-files';
@@ -58,6 +59,20 @@ export function createNativeServices(
     createPreview: (seed) => {
       if (titleTown?.seed !== seed) titleTown = { seed, town: newOdinTown(seed) };
       return new GameApp(titleTown.town, gameServices);
+    },
+    prepareSavedWorld(path) {
+      try {
+        const text = files.readSync(path);
+        if (!text.startsWith('{')) return;
+        const data = JSON.parse(text);
+        if (data?.format !== 'GoldFantasy-round-1') return;
+        validateShoreRecipe(data.shore);
+        const { seed, width, height, layout } = data.shore;
+        return layWorldInBackground({ seed, width, height, layout });
+      } catch {
+        // The normal slot reader reports an invalid or unavailable save when it is opened.
+        return;
+      }
     },
     loadPreview(preview, path) {
       if (!(preview instanceof GameApp)) return false;
@@ -168,11 +183,6 @@ export async function startNativeGame(
       void world.catch((error) => console.warn('World preparation will be retried on game start.', error));
     } else await world;
     host = new BrowserHost(element, tvg, app, { autoStart });
-    // Hidden is the last state a mobile browser reliably reports before discarding the tab.
-    const autosave = () => {
-      if (document.visibilityState === 'hidden' && !closed) app.command('session.autosave');
-    };
-    document.addEventListener('visibilitychange', autosave);
     const runtime: NativeRuntime = {
       host,
       app,
@@ -181,9 +191,9 @@ export async function startNativeGame(
       async dispose() {
         if (closed) return;
         closed = true;
-        document.removeEventListener('visibilitychange', autosave);
         try {
           host!.dispose();
+          await finishPendingSaves(files!);
           await files!.sync();
         } finally {
           await files!.close();
@@ -195,7 +205,6 @@ export async function startNativeGame(
     window.addEventListener(
       'pagehide',
       () => {
-        if (!closed) app.command('session.autosave');
         void runtime.dispose();
       },
       { once: true },

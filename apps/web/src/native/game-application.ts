@@ -4,7 +4,8 @@ import { stageEpilogue } from './epilogue';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { clearOdinInput, heldKeyEvent, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
 import { holdOpening, perkCardsOpen, startOpeningWait } from './odin-perk-hud';
-import { firstPeopleDeed, firstSproutDeed, odinOf } from '../../../../packages/engine/src/odin-identity';
+import { odinOf } from '../../../../packages/engine/src/odin-identity';
+import { lastRoundBoundary, type RoundBoundary } from '../../../../packages/engine/src/raid-rounds';
 // Native application.cpp window/session/input boundary, independent of DOM layout.
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
 import type { Application, AppEvent, CombatStatus, LaunchOptions, NativeSound, Point, Property } from './application-contracts';
@@ -15,9 +16,10 @@ import { spotVolcano } from '../../../../packages/engine/src/town-vision';
 import { sendGroupNow } from '../../../../packages/engine/src/town-encounters';
 import { Camera, project } from '../../../../packages/engine/src/geometry';
 import { Weather } from '../../../../packages/engine/src/climate';
-import { encodeTown, encodeTownPayload, decodeTown } from '../../../../packages/engine/src/save-game';
+import { playerCheckpoint, decodeTown } from '../../../../packages/engine/src/save-game';
 import { sealSaveInBackground } from './background-save-seal';
-import { runOver, sealProgress } from '../../../../packages/engine/src/gate-seals';
+import { checkpointText } from '../../../../packages/engine/src/checkpoint-json';
+import { runOver } from '../../../../packages/engine/src/gate-seals';
 import { structureSpec } from '../../../../packages/engine/src/building-catalog';
 import { clamp, f32 as f } from '../../../../packages/engine/src/numeric';
 import { applyBuildingAsset } from '../../../../packages/native-renderer/src/building-assets';
@@ -87,6 +89,10 @@ const property = (
   readOnly = false,
 ): Property => ({ id, label, value, minimum, maximum, step, readOnly });
 const saveSerials = new Map<string, number>();
+const pendingSaves = new WeakMap<ApplicationFiles, Set<Promise<void>>>();
+export async function finishPendingSaves(files: ApplicationFiles): Promise<void> {
+  await Promise.all(pendingSaves.get(files) ?? []);
+}
 export class GameApplication implements Application {
   private readonly root: Scene;
   private hud: Scene | undefined;
@@ -103,7 +109,15 @@ export class GameApplication implements Application {
   private dirty = true;
   // A menu can present the same world again with all its hit geometry still valid.
   private needsHitGeometry = false;
-  private milestones = '';
+  onRoundBoundary?: () => void;
+  private boundary?: RoundBoundary;
+  private readonly checkRoundBoundary = () => {
+    const boundary = lastRoundBoundary(this.game.state());
+    if (boundary && boundary !== this.boundary) {
+      this.boundary = boundary;
+      this.onRoundBoundary?.();
+    }
+  };
   private remount = false;
   private singleStep = false;
   private lastWidth = 0;
@@ -318,6 +332,7 @@ export class GameApplication implements Application {
         this.editorAttached ? 2 : 0.25,
         this.services.frameTime(),
         !!this.options.combatScenario,
+        this.onRoundBoundary ? this.checkRoundBoundary : undefined,
       );
     this.needsHitGeometry = true;
     this.combatRecord?.observe(this.game.state());
@@ -419,17 +434,6 @@ export class GameApplication implements Application {
   takesTyping(at?: Point): boolean {
     return this.game.context.textFocused(at);
   }
-  /** Changes whenever the settlement passes a point worth an autosave. */
-  private milestoneMark(): string {
-    const town = this.game.state();
-    return [
-      town.placed.length,
-      town.placed.filter((building) => building.built()).length,
-      town.days,
-      sealProgress(town).sealed,
-      Number(!!odinOf(town) && (town.told.includes(firstPeopleDeed) || town.told.includes(firstSproutDeed))),
-    ].join('/');
-  }
   properties(): Property[] {
     return [
       property('speed', 'Simulation speed', this.game.gameSpeed(), 0, this.game.speedLimit(), 0.25),
@@ -527,6 +531,8 @@ export class GameApplication implements Application {
     if (id === 'session.ended') return !!this.game.town && (runOver(this.game.state()) || !!this.game.ending);
     if ((id === 'session.save' || id === 'session.save-later') && this.command('session.ended')) return false;
     if (id === 'session.retire-save') {
+      // An earlier checkpoint may still be sealing when the run ends.
+      saveSerials.set(argument, (saveSerials.get(argument) ?? 0) + 1);
       let time: unknown = 0;
       try {
         time = (JSON.parse(this.services.files.readSync(argument + '.meta', 4096)) as { time?: unknown }).time;
@@ -543,18 +549,21 @@ export class GameApplication implements Application {
     if (id === 'session.save-later') {
       // A later save of the same file, from any session, makes this one stale.
       const serial = (saveSerials.get(argument) ?? 0) + 1,
-        time = Date.now(),
+        metadata = JSON.stringify({ time: Date.now() }),
         files = this.services.files;
       saveSerials.set(argument, serial);
       try {
-        void sealSaveInBackground(encodeTownPayload(this.game.state())).then(
+        const write = sealSaveInBackground(playerCheckpoint(this.game.state(), this.boundary)).then(
           (text) => {
             if (saveSerials.get(argument) !== serial) return;
             files.stage(argument, text);
-            files.stage(argument + '.meta', JSON.stringify({ time }));
+            files.stage(argument + '.meta', metadata);
           },
-          (error) => console.error(error),
-        );
+        ).catch(error => console.error(error));
+        let pending = pendingSaves.get(files);
+        if (!pending) pendingSaves.set(files, (pending = new Set()));
+        pending.add(write);
+        void write.then(() => pending.delete(write));
         return true;
       } catch {
         return false;
@@ -563,7 +572,7 @@ export class GameApplication implements Application {
     if (id === 'session.save') {
       try {
         saveSerials.set(argument, (saveSerials.get(argument) ?? 0) + 1);
-        this.services.files.stage(argument, encodeTown(this.game.state()));
+        this.services.files.stage(argument, checkpointText(playerCheckpoint(this.game.state())));
         this.services.files.stage(argument + '.meta', JSON.stringify({ time: Date.now() }));
         return true;
       } catch {
@@ -583,19 +592,13 @@ export class GameApplication implements Application {
         const p = hero?.position ?? loaded.map().camp(),
           at = project(p.x, p.y);
         this.game.setView(new Camera(at.x, at.y, 1));
-        this.milestones = this.milestoneMark();
+        this.boundary = undefined;
         this.dirty = true;
         this.lastTime = -1;
         return true;
       } catch {
         return false;
       }
-    }
-    if (id === 'session.milestone') {
-      const mark = this.milestoneMark(),
-        reached = this.milestones !== '' && mark !== this.milestones;
-      this.milestones = mark;
-      return reached;
     }
     if (id === 'session.authoring') return this.authoringTool();
     if (id === 'ui.cursor') return false;

@@ -67,6 +67,8 @@ export interface Application {
   presented?(pixelRatio: number): void;
   invalidatePresentation?(): void;
   setTouchInput?(enabled: boolean): void;
+  /** Called after the simulation tick that starts or ends a battle. */
+  onRoundBoundary?: () => void;
   /** Whether an editable control owns text input. A point also has to hit that control. */
   takesTyping?(at?: Point): boolean;
   combatStatus?(): CombatStatus | undefined;
@@ -152,6 +154,7 @@ export interface SceneServices {
   createApplication(options: LaunchOptions): Application;
   createPreview(seed: number): Preview;
   loadPreview(preview: Preview, path: string): boolean;
+  prepareSavedWorld?(path: string): Promise<void> | undefined;
   createSound(): NativeSound;
   exists(path: string): boolean;
   /** Wall-clock milliseconds of the save at path; 0 when unknown. */

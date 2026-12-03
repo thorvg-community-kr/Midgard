@@ -18,6 +18,7 @@ import { becomeTreeBorn } from './tree-born-conversion';
 import { noteOdinInput, trackOdin } from './odin-on-his-own';
 import { recoverAtCampfire } from './campfire';
 import { giveFirstFire } from './first-fire';
+import { rememberShoreResources, restoredShoreShape } from './saved-shore';
 export { odinOf } from './odin-identity';
 
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
@@ -27,6 +28,7 @@ export function newOdinTown(seed: number): Town {
   shapeShore(town);
   restoreShoreSamples(town.world);
   clearField(town);
+  rememberShoreResources(town.world);
   placeOdin(town, town.world.camp());
   // The whole play area is his from the first frame: known, and fenced (`play-area-settling.ts`).
   keepToPlayArea(town);
@@ -70,7 +72,7 @@ export function ensureOdin(town: Town): Person | null {
   gatherOldStores(town);
   becomeTreeBorn(town);
   // The shore is shaped on every load as at the start (`shore-shaping.ts`): done already, it changes nothing.
-  if (bounded(town)) shapeShore(town);
+  if (bounded(town) && !restoredShoreShape(town.world)) shapeShore(town);
   keepToPlayArea(town);
   giveFirstFire(town);
   if (bounded(town)) bringRaidersToTheWay(town);

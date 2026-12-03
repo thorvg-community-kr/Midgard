@@ -152,13 +152,30 @@ export const string: Codec<string> = {
     a.take(bytes.length).set(bytes);
   },
 };
-/** A length-prefixed f32 run, byte-identical to vector(f32) without a codec call per value. */
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+/** The save is little-endian. Its terrain layers can start at an unaligned offset. */
 export function writeFloats(a: SaveArchive, values: Float32Array): void {
   if (values.length > 2000000) throw new Error('Save collection too large');
   u32.write(a, values.length);
+  if (littleEndian) {
+    a.take(values.byteLength).set(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
+    return;
+  }
   const at = a.reserve(values.length * 4),
     view = a.data();
   for (let i = 0; i < values.length; ++i) view.setFloat32(at + i * 4, values[i], true);
+}
+export function readFloats(a: SaveArchive, length: number): Float32Array {
+  if (u32.read(a) !== length) throw new Error('Invalid world layers');
+  const bytes = a.take(length * 4);
+  const values = new Float32Array(length);
+  if (littleEndian) new Uint8Array(values.buffer).set(bytes);
+  else {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let i = 0; i < length; ++i) values[i] = view.getFloat32(i * 4, true);
+  }
+  return values;
 }
 export function vector<T>(item: Codec<T>, limit = 2000000): Codec<T[]> {
   return {
