@@ -218,7 +218,7 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   hardenFrom: siegeRaids.hardenFrom,
   might: false,
   elites: true,
-  roundBreather: 75,
+  roundBreather: 150,
   dayScale: 1,
   roundGrowth: 0.05,
   roundHarden: 0.1,

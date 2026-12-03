@@ -99,7 +99,7 @@ describe('the day in rounds', () => {
     for (const m of raiders(town)) m.health = 0;
     run(town, 2);
     expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'night' });
-    run(town, 75);
+    run(town, 150);
     expect(roundOutlook(town)).toMatchObject({ round: 2, phase: 'round' });
   });
   it('runs the sky to the evening through the day', () => {
