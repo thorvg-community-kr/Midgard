@@ -114,6 +114,8 @@ export function updateBirthRunes(s: WorldRendererState, town: Town): void {
     if (!rune.strokes && age >= 0) {
       const kind = unitTypeOf(town.person(rune.first) ?? ({} as Person));
       rune.strokes = kindRunes[kind];
+      // Drawn in the kind's own colour (the user, 2026-12-04: "draw the rune in each unit's colour").
+      rune.face.fill(...kindColour(kind).lit);
       rune.groove.fill(...kindColour(kind).shade);
     }
     const strokes = rune.strokes ?? kindRunes.worker,
@@ -145,7 +147,7 @@ function build(rune: Rune, age: number): void {
   const layers: [ShapeNode, number, number][] = [[rune.groove, r.groove, 0.3], [rune.face, 0, 0]];
   for (const [shape, dy, grow] of layers) {
     // The circle, drawn round from its back, written over `circle` seconds.
-    // The circle is gilt alone, no groove under it (the user, 2026-12-04: "no shading on the rune circle").
+    // The circle is the kind's colour alone, no groove under it (the user, 2026-12-04: "no shading on the rune circle").
     const round = clamp(age / r.circle, 0, 1);
     if (round > 0.02 && shape === rune.face) {
       const a0 = -Math.PI * 0.55, ring = new ShapeNode();
