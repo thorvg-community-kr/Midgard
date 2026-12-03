@@ -88,6 +88,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
   perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
   perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
+  // A common spell of every mage (`kind-skills.ts`): the user, 2026-12-03, "I'd like there to be common spells too."
+  perk('units:ward', 'Rune ward', 'Mages throw a rune to a hurt ally in a fight; it takes the worst of the next blow.', 3, ['type:mage']),
   perk('units:healing', 'Mending light', 'Healers mend more, and one more of the wounded at a time.', 1, ['type:mage']),
   // Born tiers (`bornTier` in `sprouts.ts`): the user, 2026-12-02, "+10% chance a unit is born at size step 2 ... +5%
   // chance a unit is born at size step 3".

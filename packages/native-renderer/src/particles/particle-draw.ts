@@ -313,13 +313,15 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
     let dx = 0,
       dy = 0;
     const who = p.follow[i];
-    if (who >= 0) {
+    if (who >= 0 || who <= -2) {
       let at = d.followed.get(who);
       if (at === undefined) {
-        const person = town.person?.(who);
+        // A person by its id, or a creature as minus its id less two (`followCreature`).
+        const person = who >= 0 ? town.person?.(who) : undefined,
+          beast = who <= -2 ? town.creature?.(-who - 2) : undefined;
         at = person ? {
           ...project(person.position.x, person.position.y), active: person.health > 0 && !person.inside && person.downedAt < 0,
-        } : null;
+        } : beast ? { ...project(beast.position.x, beast.position.y), active: beast.health > 0 } : null;
         d.followed.set(who, at);
       }
       if (r.attachment === 'body' && !at?.active) {

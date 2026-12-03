@@ -422,6 +422,11 @@ export const trailRecipes = {
   /** A shot's last stretch after it lands: the streak or the comet left in the air breaks into pieces and is gone. */
   shotBreak: { reach: 0, peak: 0, breakAt: 0, life: 14, held: 2, taper: { width: 1.1, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 2, gaps: 0.25, thinning: 0.7, drift: 0.5 },
   cometBreak: { reach: 0, peak: 0, breakAt: 0, life: 18, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.2, thinning: 0.72, drift: 0.7, companion: { width: 0.45, offset: 1.6, length: 0.6 } },
+  /** A fireball's tail: thicker and swelling, its dark flame under a lit companion, broken into licks as it lands. */
+  fireTail: { reach: 3, peak: 3, breakAt: 99, life: 99, held: 2, taper: { width: 4.6, tail: 0.8, head: 0.3, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.5, offset: 1.4, length: 0.65 }, keep: 0.42 },
+  fireBreak: { reach: 0, peak: 0, breakAt: 0, life: 16, held: 2, taper: { width: 4.6, tail: 0.8, head: 0.3, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.24, thinning: 0.7, drift: 1, companion: { width: 0.5, offset: 1.4, length: 0.65 } },
+  /** An icicle's streak: a thin straight pale sliver, crisp, kept short. */
+  iceStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.5, tail: 0.9, head: 0.1, tailPower: 1.6 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A ground shockwave's arc: a quarter of a ring that thins as it widens (the caller grows its radius). */
   shockArc: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.4, head: 0.4, tailPower: 1.2 }, stations: 7, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A spear's thrust: one straight sliver along the thrust, longer than the spear, gone fast. */

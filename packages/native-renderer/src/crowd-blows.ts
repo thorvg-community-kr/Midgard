@@ -36,6 +36,8 @@ function chipsOf(visual: string | null | undefined, crush: boolean): [ShapeName,
       return ['woodChipA', 'woodChipB'];
   }
 }
+/** What a chain's leap is drawn as, by the shot that made it. */
+const leapOf = (shot: RecipeName | null): RecipeName => (shot === 'volt-head' ? 'chain-crisp' : shot ?? 'bolt');
 const seedOf = (hit: Hit) => Number(hit.serial % 1000000n);
 /** A target flashes at most once in this many seconds, so a crowd's blows never strobe (three flashes a second). */
 export const flashGap = 0.33;
@@ -196,7 +198,8 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     tower = hit.ranged && !striker && hit.person < 0 && hit.attacker === undefined,
     shot = hit.ranged ? (tower ? 'arrow' : shotOf(town, striker)) : null,
     late = hit.strike === StrikeKind.Chain && hit.primary === false
-      ? looseLate(s, town, hit, shotOf(town, striker) ?? 'bolt', height, height)
+      // A lightning bolt's leap snaps from body to body; any other bolt's flies.
+      ? looseLate(s, town, hit, leapOf(shotOf(town, striker)), height, height)
       : shot && hit.primary !== false && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, tower ? towerLoose : 9, height) : 0,
     struck = { ...hit, at: hit.at + late };
   if (striker && !hit.ranged && hit.primary !== false) smear(s, town, hit, striker, crush ? 'mace' : item?.visual, seed);

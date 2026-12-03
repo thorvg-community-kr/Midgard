@@ -96,8 +96,8 @@ export function blowArea(town: TownState, p: Person): BlowArea {
       // A lightning mage's strike does not burst: it takes its mark and leaps on (`kind-varieties.ts`, `strike`).
       if (variety === 'lightning') return { shape: 'burst', kind: StrikeKind.Splash, reach: areaRules.staff.strike, half: 0, most: 1, spread: 1 };
       const n = count('units:burst'), { most } = areaRules.staff,
-        // An ice mage's burst is wider (`kind-varieties.ts`).
-        radius = areaRules.staff.radius * (variety === 'ice' ? varietyRules.ice.burst : 1);
+        // An icicle's shatter is wider, a fireball's burst smaller (`kind-varieties.ts`).
+        radius = areaRules.staff.radius * (variety === 'ice' ? varietyRules.ice.burst : variety === 'fire' ? varietyRules.fire.burst : 1);
       return { shape: 'burst', kind: StrikeKind.Splash, reach: radius + n * perkRules.burstRadius, half: 0, most: most + n, spread: 1 + (n * perkRules.burstRadius) / radius };
     }
     default: {

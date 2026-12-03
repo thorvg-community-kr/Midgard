@@ -52,19 +52,54 @@ export function tryHealing(town: TownState, healer: Person): boolean {
   return true;
 }
 
-/** The mend lands at the cast's contact: the one it was cast at first, then the most wounded, a few a cast. */
+/** A mend thrown from a healer to one it mends: it lands, and mends, a flight later (the user, 2026-12-03: "I'd like
+ * them to be thrown/flown rather than falling from above"). */
+export interface HealFlight {
+  healer: number;
+  ally: Person;
+  from: { x: number; y: number };
+  loosed: number;
+  lands: number;
+  share: number;
+}
+/** Tiles a second a mend flies. */
+export const healSpeed = 7;
+const flights = new WeakMap<TownState, HealFlight[]>();
+/** The mends in flight, for the picture. */
+export const healFlights = (town: TownState): readonly HealFlight[] => flights.get(town) ?? [];
+
+/** The mend is thrown at the cast's contact: to the one it was cast at first, then the most wounded, a few a cast. */
 export function landHeal(town: TownState, healer: Person, ally: Person | null): boolean {
   const trained = !!healer.unitStats?.heal,
     most = heal.most + (sproutTier(healer) - 1) + (trained ? 1 : 0),
     share = heal.share * (trained ? heal.trained : 1),
     rest = woundedFor(town, healer).filter((p) => p !== ally),
     mended = (ally && canMend(town, healer, ally) ? [ally, ...rest] : rest).slice(0, most);
+  let list = flights.get(town);
+  if (!list) flights.set(town, (list = []));
   for (const p of mended) {
-    const before = p.health;
-    p.health = f32(Math.min(1, before + share * (isOdin(p) ? heal.odin : 1)));
-    healTally.mended += p.health - before;
-    town.emit(CombatCue.SproutHeal, p.position, { person: p.id, amount: Math.round((p.health - before) * 100) });
+    const flight = Math.max(2, Math.ceil((Math.hypot(p.position.x - healer.position.x, p.position.y - healer.position.y) / healSpeed) * 60)) / 60;
+    list.push({ healer: healer.id, ally: p, from: { ...healer.position }, loosed: town.time, lands: town.time + flight, share });
   }
   if (mended.length) ++healTally.casts;
   return mended.length > 0;
+}
+/** Each tick: the mends whose flight is over mend the one they were thrown to, if it still stands. */
+export function landHealFlights(town: TownState): void {
+  const list = flights.get(town);
+  if (!list?.length) return;
+  let kept = 0;
+  for (const f of list) {
+    if (town.time < f.lands - 1e-6) {
+      list[kept++] = f;
+      continue;
+    }
+    const p = f.ally;
+    if (p.health <= 0 || p.downedAt >= 0 || p.inside) continue;
+    const before = p.health;
+    p.health = f32(Math.min(1, before + f.share * (isOdin(p) ? heal.odin : 1)));
+    healTally.mended += p.health - before;
+    town.emit(CombatCue.SproutHeal, p.position, { person: p.id, amount: Math.round((p.health - before) * 100) });
+  }
+  list.length = kept;
 }

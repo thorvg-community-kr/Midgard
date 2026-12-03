@@ -19,18 +19,21 @@ import { creaturesNear, unitsMoved } from './nearby-units';
 import { f32 as f, hash01 } from './numeric';
 import { holdFast } from './odin-skill-rows';
 import { perkCount } from './odin-perks';
-import { Activity, type Monster, type Person } from './person';
+import { Activity, Calling, type Monster, type Person } from './person';
 import { isTreeBorn, sproutTier } from './sprout-rules';
 import { StrikeKind } from './strike-kind';
 import { actionTick, swinging } from './swing';
 import type { CombatTown } from './town-monsters';
 import { unitTypeOf } from './unit-types';
-import { varietyOf } from './kind-varieties';
+import { varietyOf, varietyPower } from './kind-varieties';
+import { giveRuneWard, runeWarded } from './aesir-guard';
+import { lightPatch, setBurning } from './mage-spells';
 import type { TownState } from './town-state';
 import { activeWorkStroke } from './work-stroke';
 import { setRhythm } from './work-rhythm';
 
-export type KindSkillId = 'timber' | 'builder' | 'charge' | 'glide' | 'riposte' | 'leap' | 'slam' | 'lift' | 'pin' | 'storm' | 'runner' | 'hammer';
+export type KindSkillId = 'timber' | 'builder' | 'charge' | 'glide' | 'riposte' | 'leap' | 'slam' | 'lift' | 'pin' | 'storm'
+  | 'runner' | 'hammer' | 'orb' | 'fan' | 'fireball' | 'missiles' | 'ward';
 /** A pair is [second tier, third tier]. Times in seconds, ways in tiles, `power` against the unit's own blow. */
 export const kindSkillRules = {
   /** Timber rhythm: for `lasts` its felling and mining count `factor` times; a third tier's builds and roads too, and
@@ -61,6 +64,23 @@ export const kindSkillRules = {
   /** Thor's hammer (lightning mage): a held cast; one thick bolt falls on the thickest of them and knocks them flat.
    * Wider and harder at the third tier. */
   hammer: { every: 8, start: 7, wind: 0.9, after: 0.35, radius: [1.2, 1.5], most: [7, 10], power: [2, 2.5], push: 0.6, down: 0.7 },
+  // Each element's third-tier skill is thrown and flies (the user, 2026-12-03: "I'd like them to be thrown/flown rather
+  // than falling from above. Lightning: chain / speed. Ice: debuff / icicle. Fire: damage over time (burning) /
+  // fireball. And I'd like there to be common spells too."); every mage has Arcane missiles, and Rune ward once chosen.
+  /** Ball lightning (lightning mage, third tier): a slow orb thrown along a line; every `zap` seconds it snaps at the
+   * `zaps` nearest within `near` of it, and it bursts where it ends. */
+  orb: { every: 8, start: 6, wind: 0.45, after: 0.3, reach: 5.5, speed: 4, zap: 0.25, near: 1.4, zaps: 2, power: 0.7, burst: 1.2, most: 5, burstPower: 1 },
+  /** Icicle fan (ice mage, third tier): seven icicles thrown in a fan over `arc` radians; each strikes the first it
+   * meets and chills it deep. */
+  fan: { every: 6, start: 5, wind: 0.42, after: 0.3, icicles: 7, arc: 1.1, reach: 5, width: 0.35, speed: 14, power: 0.9, chill: 0.45, chillSeconds: 2 },
+  /** Great fireball (fire mage, third tier): a big fireball lobbed at the thickest of them; it bursts, sets what it
+   * takes burning (`burn` of the blow a second) and leaves the ground burning for `patch` seconds. */
+  fireball: { every: 7, start: 6.5, wind: 0.48, after: 0.3, speed: 7, radius: 1.5, most: 8, power: 1.6, burn: 0.3, burnSeconds: 3, patch: 3 },
+  /** Arcane missiles (every mage): a volley of small motes, each at a different enemy near, at the mage's own share. */
+  missiles: { every: 7, start: 5, wind: 0.3, after: 0.25, count: 3, speed: 9, power: 0.3 },
+  /** Rune ward (every mage, once chosen): a rune thrown to a hurt ally in a fight; its next blow comes through at
+   * `share` by the card's level, within `lasts` seconds. */
+  ward: { every: 9, reach: 4.5, below: 0.7, foe: 2, wind: 0.3, after: 0.25, speed: 8, lasts: 8, share: [0.4, 0.3, 0.2] },
   /** Enemies within this of a mark count toward the thickest place. */
   crowd: 1.3,
   /** The nearest enemies weighed for the thickest place. */
@@ -68,24 +88,29 @@ export const kindSkillRules = {
   /** Seconds the casts are kept for the picture. */
   kept: 4,
 };
-const ranged: ReadonlySet<KindSkillId> = new Set(['pin', 'storm', 'runner', 'hammer']);
+const ranged: ReadonlySet<KindSkillId> = new Set(['pin', 'storm', 'runner', 'hammer', 'orb', 'fan', 'fireball', 'missiles', 'ward']);
 const moving: ReadonlySet<KindSkillId> = new Set(['charge', 'glide', 'leap', 'slam']);
 
 /** The skills a tree child has by its kind, the weapon it was born with and its tier, the first first. */
 export function kindSkillsOf(town: TownState, p: Person): KindSkillId[] {
   if (!experiment('kindUpgrades') || !isTreeBorn(p)) return [];
-  // A healer and a skald grow their own gifts with their tier instead (`sprout-healing.ts`, `skald-song.ts`).
-  const variety = varietyOf(town, p);
-  if (variety === 'healer' || variety === 'skald') return [];
-  const tier = sproutTier(p);
-  if (tier < 2) return [];
-  const third = tier >= 3;
+  const variety = varietyOf(town, p), tier = sproutTier(p), third = tier >= 3;
+  // Every mage has the common spells from its birth; each element its own skill at the second tier and another at the
+  // third. A healer has only the common ones beside its mend (`sprout-healing.ts`).
+  if (unitTypeOf(p) === 'mage') {
+    const common: KindSkillId[] = perkCount(town, 'units:ward') > 0 ? ['missiles', 'ward'] : ['missiles'];
+    if (variety === 'healer' || tier < 2) return common;
+    // A lightning mage calls Thor's hammer down; fire and ice mages send a runner along the ground, each stronger at
+    // the third tier, where each element also throws its own: ball lightning, an icicle fan, a great fireball.
+    const first: KindSkillId = variety === 'lightning' ? 'hammer' : 'runner',
+      thrown: KindSkillId = variety === 'lightning' ? 'orb' : variety === 'ice' ? 'fan' : 'fireball';
+    return third ? [...common, first, thrown] : [...common, first];
+  }
+  // A skald grows its own gift with its tier instead (`skald-song.ts`).
+  if (variety === 'skald' || tier < 2) return [];
   switch (unitTypeOf(p)) {
     case 'worker': return third ? ['timber', 'builder'] : ['timber'];
     case 'archer': return third ? ['pin', 'storm'] : ['pin'];
-    // A lightning mage calls Thor's hammer down; fire and ice mages send a runner along the ground, each stronger at
-    // the third tier.
-    case 'mage': return variety === 'lightning' ? ['hammer'] : ['runner'];
     case 'warrior': {
       const visual = combatItem(p)?.visual;
       if (visual === 'spear') return ['charge'];
@@ -117,6 +142,8 @@ export interface KindCast {
   touched: Point[];
   /** Guard riposte: the enemy whose bite it parried. */
   foe?: number;
+  /** Arcane missiles and rune ward: who each of `falls` flies to (a creature's id, or the warded ally's). */
+  marks?: number[];
 }
 interface Pending {
   at: number;
@@ -131,6 +158,16 @@ interface Pending {
   pin: number;
   slow: boolean;
   kind: StrikeKind;
+  /** A fire spell's burn on what it takes: its share of the blow a second, and for how long. */
+  burn?: number;
+  burnSeconds?: number;
+  /** An ice spell's chill (pace kept, seconds) and a frost nova's hold. */
+  chill?: readonly [number, number];
+  hold?: number;
+  /** A great fireball leaves its ground burning: the patch's radius and how long. */
+  patch?: readonly [number, number];
+  /** A rune ward thrown to this ally. */
+  ward?: Person;
 }
 interface SkillState {
   ready: WeakMap<Person, Map<KindSkillId, number>>;
@@ -264,6 +301,18 @@ const toward = (from: Point, to: Point, length: number): Point => {
   return { x: from.x + ((to.x - from.x) / gap) * length, y: from.y + ((to.y - from.y) / gap) * length };
 };
 
+/** The hurt ally a rune ward is for: one of Odin's within reach, under `below` of its health, not warded and with a
+ * foe at its side; the most hurt first. */
+function wardFor(town: CombatTown, p: Person): Person | null {
+  const r = kindSkillRules.ward;
+  let best: Person | null = null;
+  for (const q of town.folk) {
+    if (q.health <= 0 || q.health >= r.below || q.inside || q.downedAt >= 0 || q.faction !== p.faction || runeWarded(q, town.time) ||
+      distance(q.position, p.position) > r.reach || !within(town, q.position, r.foe, 1).length) continue;
+    if (!best || q.health < best.health || (q.health === best.health && q.id < best.id)) best = q;
+  }
+  return best;
+}
 function record(town: CombatTown, state: SkillState, p: Person, skill: KindSkillId, wind: number, after: number, from: Point, to: Point,
   radius = 0, falls: KindCast['falls'] = []): KindCast {
   const start = town.time, contact = start + actionTick(wind), end = contact + actionTick(after),
@@ -326,6 +375,35 @@ function begin(town: CombatTown, state: SkillState, p: Person, skill: KindSkillI
       const radius = pair(r.hammer.radius, tier);
       if (within(town, foe.position, radius, 3).length < 3) return 'thin';
       record(town, state, p, skill, r.hammer.wind, r.hammer.after, p.position, { ...foe.position }, radius);
+      return null;
+    }
+    case 'orb': {
+      const foe = thickest(town, p, r.orb.start);
+      if (!foe) return 'none';
+      record(town, state, p, skill, r.orb.wind, r.orb.after, p.position, toward(p.position, foe.position, r.orb.reach), r.orb.burst);
+      return null;
+    }
+    case 'fan': {
+      const foe = thickest(town, p, r.fan.start);
+      if (!foe) return 'none';
+      record(town, state, p, skill, r.fan.wind, r.fan.after, p.position, toward(p.position, foe.position, r.fan.reach));
+      return null;
+    }
+    case 'fireball': {
+      const foe = thickest(town, p, r.fireball.start);
+      if (!foe) return 'none';
+      record(town, state, p, skill, r.fireball.wind, r.fireball.after, p.position, { ...foe.position }, r.fireball.radius);
+      return null;
+    }
+    case 'missiles': {
+      if (!within(town, p.position, r.missiles.start, 1).length) return 'none';
+      record(town, state, p, skill, r.missiles.wind, r.missiles.after, p.position, p.position);
+      return null;
+    }
+    case 'ward': {
+      const ally = wardFor(town, p);
+      if (!ally) return 'none';
+      record(town, state, p, skill, r.ward.wind, r.ward.after, p.position, { ...ally.position }).marks = [ally.id];
       return null;
     }
     case 'storm': {
@@ -436,6 +514,61 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       }
       break;
     }
+    case 'orb': {
+      // The orb rolls along its line snapping at what it passes, and bursts where it ends.
+      const rules = r.orb, length = distance(cast.from, cast.to), lasts = length / rules.speed;
+      for (let k = 1; k * rules.zap < lasts; ++k) {
+        const u = (k * rules.zap) / lasts, at = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
+        for (const m of within(town, at, rules.near, rules.zaps)) {
+          cast.falls.push({ at: town.time + k * rules.zap, x: m.position.x, y: m.position.y });
+          state.pending.push({ at: town.time + actionTick(k * rules.zap), person: p, foe: m, spot: { ...m.position }, radius: 0, most: 1, power: rules.power, push: 0, from: at, pin: 0, slow: false, kind: StrikeKind.Chain });
+        }
+      }
+      state.pending.push({ at: town.time + actionTick(lasts), person: p, foe: null, spot: { ...cast.to }, radius: rules.burst, most: rules.most, power: rules.burstPower, push: 0, from: cast.to, pin: 0, slow: false, kind: StrikeKind.Splash });
+      break;
+    }
+    case 'fan': {
+      // Each icicle flies its own ray of the fan and strikes the first it meets, else falls at its end.
+      const rules = r.fan, n = rules.icicles, way = Math.atan2(cast.to.y - cast.from.y, cast.to.x - cast.from.x), taken: Monster[] = [];
+      for (let i = 0; i < n; ++i) {
+        const a = way + (i / (n - 1) - 0.5) * rules.arc,
+          end = { x: cast.from.x + Math.cos(a) * rules.reach, y: cast.from.y + Math.sin(a) * rules.reach },
+          first = alongLine(town, cast.from, end, rules.width, 4).find((e) => !taken.includes(e.m));
+        if (first) {
+          taken.push(first.m);
+          cast.touched.push({ ...first.m.position });
+          cast.falls.push({ at: town.time + first.along / rules.speed, x: first.m.position.x, y: first.m.position.y });
+          state.pending.push({ at: town.time + actionTick(first.along / rules.speed), person: p, foe: first.m, spot: { ...first.m.position }, radius: 0, most: 1, power: rules.power, push: 0, from: cast.from, pin: 0, slow: false, kind: StrikeKind.Pierce, chill: [rules.chill, rules.chillSeconds] });
+        } else cast.falls.push({ at: town.time + rules.reach / rules.speed, x: end.x, y: end.y });
+      }
+      break;
+    }
+    case 'fireball': {
+      const rules = r.fireball, flight = distance(cast.from, cast.to) / rules.speed;
+      cast.falls.push({ at: town.time + flight, x: cast.to.x, y: cast.to.y });
+      state.pending.push({ at: town.time + actionTick(flight), person: p, foe: null, spot: { ...cast.to }, radius: cast.radius, most: rules.most, power: rules.power, push: 0, from: cast.to, pin: 0, slow: false, kind: StrikeKind.Splash, burn: rules.burn, burnSeconds: rules.burnSeconds, patch: [cast.radius * 0.8, rules.patch] });
+      break;
+    }
+    case 'missiles': {
+      // Each mote at a different enemy among the nearest, round again if there are fewer; at the mage's own share.
+      const rules = r.missiles, near = within(town, cast.from, rules.start, kindSkillRules.weigh), power = rules.power * varietyPower(town, p);
+      cast.marks = [];
+      for (let i = 0; i < rules.count && near.length; ++i) {
+        const m = near[i % near.length], flight = distance(cast.from, m.position) / rules.speed;
+        cast.marks.push(m.id);
+        cast.falls.push({ at: town.time + flight, x: m.position.x, y: m.position.y });
+        state.pending.push({ at: town.time + actionTick(flight), person: p, foe: m, spot: { ...m.position }, radius: 0, most: 1, power, push: 0, from: cast.from, pin: 0, slow: false, kind: StrikeKind.Single });
+      }
+      break;
+    }
+    case 'ward': {
+      const ally = town.person(cast.marks?.[0] ?? -1);
+      if (!ally || ally.health <= 0) break;
+      const flight = distance(cast.from, ally.position) / r.ward.speed;
+      cast.falls.push({ at: town.time + flight, x: ally.position.x, y: ally.position.y });
+      state.pending.push({ at: town.time + actionTick(flight), person: p, foe: null, spot: ally.position, radius: 0, most: 0, power: 0, push: 0, from: cast.from, pin: 0, slow: false, kind: StrikeKind.Single, ward: ally });
+      break;
+    }
   }
   if (struck.length) unitsMoved(town);
   return true;
@@ -457,6 +590,17 @@ function landPending(town: CombatTown, state: SkillState): void {
       continue;
     }
     const p = hitting.person;
+    if (hitting.ward) {
+      // A rune ward lands on the ally it was thrown to.
+      if (hitting.ward.health > 0) giveRuneWard(hitting.ward, town.time + kindSkillRules.ward.lasts, pair(kindSkillRules.ward.share, Math.min(3, perkCount(town, 'units:ward')) + 1));
+      continue;
+    }
+    const after = (m: Monster) => {
+      if (m.health <= 0) return;
+      if (hitting.burn) setBurning(town, m, f(town.blowStrength(p) * drillPower(town, p) * hitting.burn), hitting.burnSeconds ?? 2, p);
+      if (hitting.chill) chill(town, m, hitting.chill[0], hitting.chill[1]);
+      if (hitting.hold && m.rank !== MonsterRank.Guardian && m.rank !== MonsterRank.Den) holdFast(m, town.time + hitting.hold);
+    };
     if (hitting.foe) {
       const m = hitting.foe;
       if (!catchable(m)) continue;
@@ -465,11 +609,16 @@ function landPending(town: CombatTown, state: SkillState): void {
         if (hitting.push > 0) pushAway(town, m, hitting.from, hitting.push);
         if (hitting.pin > 0) holdFast(m, town.time + hitting.pin);
       }
-    } else
+      after(m);
+    } else {
       within(town, hitting.spot, hitting.radius, hitting.most).forEach((m, i) => {
         hit(town, p, m, hitting.power, hitting.kind, hitting.from, i === 0);
         if (hitting.slow && m.health > 0) chill(town, m);
+        after(m);
       });
+      if (hitting.patch && hitting.burn)
+        lightPatch(town, hitting.spot, hitting.patch[0], hitting.patch[1], f(town.blowStrength(p) * drillPower(town, p) * hitting.burn), 1, p);
+    }
   }
   state.pending.length = kept;
 }
@@ -572,7 +721,8 @@ export function castKindSkills(town: CombatTown): void {
   landPending(town, s);
   const called = town.band.called;
   for (const p of town.folk) {
-    if (p.level < 2 || !isTreeBorn(p) || p.health <= 0 || p.inside || p.downedAt >= 0 || p.faction !== town.controlFaction) continue;
+    // Below the second tier only a mage has skills: the common spells.
+    if ((p.level < 2 && p.calling !== Calling.Mage) || !isTreeBorn(p) || p.health <= 0 || p.inside || p.downedAt >= 0 || p.faction !== town.controlFaction) continue;
     const skills = kindSkillsOf(town, p);
     if (!skills.length) continue;
     if (skills[0] === 'timber') {

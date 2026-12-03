@@ -443,6 +443,16 @@ const skillKeys: Record<string, readonly Key[]> = {
     key(.86, [3, 5, 10], lunge, [-24, -66, 48, -80], [4, .9], 80),
     key(1, [0, 0, 2], stance, [-25, -65, 43, -73], [0, .98], -46),
   ],
+  // A mage's thrown spell: the staff drawn back over the shoulder, then flung forward toward the mark, its head
+  // leading, the spell leaving it on the contact (the user, 2026-12-03: "I'd like them to be thrown/flown").
+  hurl: [
+    key(0, [-2, 0, -4], stance, [-27, -64, 37, -68], [-2, 1], -49),
+    key(.3, [-5, -2, -12], [-22, toe, 18, toe], [-22, -74, 10, -112], [-6, 1, 8], -128),
+    key(.48, [-5, -2, -13], [-22, toe, 18, toe], [-22, -74, 6, -114], [-6, 1, 8], -132),
+    key(.62, [6, 4, 14], [-28, toe, 26, toe], [-24, -68, 66, -92], [6, .9, 6], -22),
+    key(.8, [3, 3, 8], lunge, [-24, -66, 56, -82], [4, .94], -4),
+    key(1, [0, 0, 2], stance, [-25, -65, 43, -73], [0, .98], -46),
+  ],
   // Thor's hammer: the staff held up to the sky through a long call, then brought down toward the mark.
   'call-down': [
     key(0, [-2, 0, -4], stance, [-27, -64, 37, -68], [-2, 1], -49),
@@ -455,7 +465,7 @@ const skillKeys: Record<string, readonly Key[]> = {
 /** Where on each skill clip its blow lands (`kind-skills.ts` contact). */
 export const skillCues: Readonly<Record<string, number>> = {
   lance: .74, parry: .62, leap: .78, slam: .78, uppercut: .48,
-  'bow-kneel': rig.keys['bow-loose'].phase, 'bow-sky': rig.keys['bow-loose'].phase, stamp: .7, 'call-down': .82,
+  'bow-kneel': rig.keys['bow-loose'].phase, 'bow-sky': rig.keys['bow-loose'].phase, stamp: .7, 'call-down': .82, hurl: .62,
 };
 const bowClips = new Set(['bow', 'bow-kneel', 'bow-sky']);
 

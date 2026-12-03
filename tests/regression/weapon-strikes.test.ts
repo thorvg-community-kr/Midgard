@@ -16,6 +16,7 @@ import { CombatCue } from '../../packages/engine/src/combat-events';
 import type { UnitType } from '../../packages/engine/src/unit-types';
 import { varietyOf, type Variety } from '../../packages/engine/src/kind-varieties';
 import { chillPace } from '../../packages/engine/src/masteries';
+import { burningUntil, tickMageSpells } from '../../packages/engine/src/mage-spells';
 import { swingInterval } from '../../packages/engine/src/swing';
 import { landBlow } from './fixtures/land-blow';
 
@@ -197,6 +198,24 @@ describe('tree-born weapon profiles and training', () => {
     expect(chillPace(town, target)).toBe(1);
     town.strike(ice, target);
     expect(chillPace(town, target)).toBe(0.6);
+  });
+
+  it("a fire mage's fireball leaves what it takes burning; lightning leaps farther at a higher tier; icicles deepen a chill", () => {
+    const town = fixture(), fire = born(town, 'mage', 'fire'), ice = born(town, 'mage', 'ice'), lightning = born(town, 'mage', 'lightning');
+    const target = foe(town, point(21, 20));
+    town.strike(fire, target);
+    const struck = target.health;
+    expect(burningUntil(town as never, target)).toBeCloseTo(town.time + 2.5, 6);
+    for (let i = 0; i < 60; i++) { town.time += 1 / 60; tickMageSpells(town as never); }
+    expect(target.health).toBeLessThan(struck);
+    const foes = [21.5, 22, 22.5, 23, 23.5].map((x) => foe(town, point(x, 21)));
+    lightning.level = 3;
+    town.strike(lightning, foes[0]);
+    expect(town.hits().filter((h) => h.strike === StrikeKind.Chain && h.at === town.time).length).toBe(4);
+    town.strike(ice, target);
+    expect(chillPace(town, target)).toBe(0.6);
+    town.strike(ice, target);
+    expect(chillPace(town, target)).toBeCloseTo(0.52, 6);
   });
 
   it('a skald with a foe near sings, and the tree children about it swing quicker for a while', () => {

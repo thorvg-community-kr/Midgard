@@ -36,7 +36,7 @@ export interface Burst {
   toneB?: number;
   /** One number that sizes the whole burst: its particles, their ways, offsets and scatter (a small fire). */
   scale?: number;
-  /** The person it follows, or -1. */
+  /** The person it follows, or -1; a creature as `followCreature` of its id. */
   follow?: number;
   /** Its priority, the recipe's when unset. */
   priority?: Priority;
@@ -55,6 +55,8 @@ interface Stream {
   /** When it was last asked for, so a stream that comes back into view starts full. */
   seen: number;
 }
+/** The `follow` of a burst that rides on a creature. */
+export const followCreature = (id: number): number => -id - 2;
 export class ParticleSystem {
   readonly pool = new ParticlePool(particleBudget.capacity);
   readonly clock = new ParticleClock();

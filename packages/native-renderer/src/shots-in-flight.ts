@@ -10,12 +10,16 @@ import { rankRules } from '../../engine/src/monster-ranks';
 import { Race, type Hit, type Person } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { shotsInFlight } from '../../engine/src/swing';
+import { healFlights } from '../../engine/src/sprout-healing';
+import { isOdin } from '../../engine/src/odin-identity';
 import { spitMarkOf } from '../../engine/src/town-encounters';
 import { shootsArrows } from '../../engine/src/campaign-steps';
-import { varietyBySeed } from '../../engine/src/kind-varieties';
+import { varietyBySeed, varietyRules } from '../../engine/src/kind-varieties';
+import { hash01 } from '../../engine/src/numeric';
 import { monsterHeight } from './monster-rank-look';
 import { burstAt } from './particles/particle-emitters';
 import type { RecipeName } from './particles/particle-recipes';
+import type { Recipe } from './particles/particle-recipe';
 import type { WorldRendererState } from './world-renderer-state';
 
 export const shotRules = {
@@ -23,12 +27,21 @@ export const shotRules = {
   arrowSpeed: 340,
   shortest: 0.22,
   longest: 0.7,
-  /** How high an arc bows over its way, as a share of the way: an arrow lobs, a bolt and spit fly flatter. */
+  /** How high an arc bows over its way, as a share of the way: an arrow lobs, a bolt and spit fly flatter, a fireball
+   * lobs a little, an icicle and lightning fly straight. */
   arrowArc: 0.22,
   boltArc: 0.08,
   spitArc: 0.14,
-  /** Seconds a lightning mage's snap is drawn before its hit reads. */
+  fireArc: 0.12,
+  /** How fast each shot flies beside an arrow: the engine's own paces (`shotPace` in `kind-varieties.ts`). */
+  pace: { fireball: varietyRules.fire.pace, icicle: varietyRules.ice.pace, 'volt-head': varietyRules.lightning.pace } as Partial<Record<RecipeName, number>>,
+  /** Seconds a chain's leap is drawn before its hit reads. */
   snap: 1 / 30,
+  /** Screen pixels a stretch of a lightning bolt's crackle covers, and the most stretches. */
+  crackle: 16,
+  crackles: 6,
+  /** Embers a fireball sheds behind it on its way, at most. */
+  embers: 3,
   /** Tiles a shooter can reach: a mark farther off is not shot at. */
   reach: 9,
 };
@@ -55,30 +68,65 @@ const kindOf = (town: Town, person: Person): RecipeName | null => {
   const visual = combatItem(person)?.visual, variety = varietyBySeed(town.map().seed(), person);
   if (visual === 'bow') return variety === 'skald' ? 'note-shot' : 'arrow';
   if (visual !== 'staff') return null;
-  return variety === 'fire' ? 'bolt-fire' : variety === 'lightning' ? 'chain-crisp' : variety === 'ice' ? 'bolt-ice' : variety === 'healer' ? 'bolt-heal' : 'bolt';
+  return variety === 'fire' ? 'fireball' : variety === 'lightning' ? 'volt-head' : variety === 'ice' ? 'icicle' : variety === 'healer' ? 'bolt-heal' : 'bolt';
 };
+/** One angular snap of lightning between two screen points, there for two drawings (`chain-crisp`), `width` times as
+ * thick as a leap's. */
+function snapPx(s: WorldRendererState, town: Town, foot: Point, sx: number, sy: number, ex: number, ey: number, at: number, seed: number, width = 1): void {
+  const b = project(foot.x, foot.y), half = Math.max(4, Math.hypot(ex - sx, ey - sy) / 2),
+    // Its width stays the same whatever its length: a few steps of thickness, so the rows it makes stay few.
+    aspect = Math.round(Math.max(0.4, Math.min(2.5, (4.5 * width) / (0.11 * half))) * 4) / 4;
+  burstAt(s, town, 'chain-crisp', {
+    foot, dx: (sx + ex) / 2 - b.x, dy: (sy + ey) / 2 - b.y, seed, at, angle: Math.atan2(ey - sy, ex - sx),
+    change: { size: half, aspect },
+  });
+}
 /**
- * A lightning mage's strike: no flight, one angular snap from the staff's head to the body it strikes, there for two
- * drawings as the engine lands it, and a small pale flash on the body (the snap of Odin's chain lightning,
- * `odin-skill-fx.ts`). A leap of its chain snaps the same way from body to body. Returns the time it takes.
+ * A chain's leap: one angular snap from body to body as the engine lands it, and a small pale flash on the body (the
+ * snap of Odin's chain lightning, `odin-skill-fx.ts`). Returns the time it takes.
  */
 function snap(s: WorldRendererState, town: Town, from: Point, rise: number, to: Point, drop: number, at: number, seed: number): number {
-  const a = project(from.x, from.y), b = project(to.x, to.y),
-    sx = a.x, sy = a.y - rise, ex = b.x, ey = b.y - drop,
-    half = Math.max(4, Math.hypot(ex - sx, ey - sy) / 2);
-  burstAt(s, town, 'chain-crisp', {
-    foot: to, dx: (sx + ex) / 2 - b.x, dy: (sy + ey) / 2 - b.y, seed, at, angle: Math.atan2(ey - sy, ex - sx),
-    change: { size: half, aspect: Math.max(0.4, Math.min(2, 4.5 / (0.11 * half))) },
-  });
+  const a = project(from.x, from.y), b = project(to.x, to.y);
+  snapPx(s, town, to, a.x, a.y - rise, b.x, b.y - drop, at, seed);
   burstAt(s, town, 'chain-flash', { foot: to, dy: -drop, seed: seed + 1, at: at + 1 / 60 });
   return shotRules.snap;
+}
+/**
+ * A lightning bolt racing from (sx, sy) to (ex, ey) between `start` and `arrive` (the user, 2026-12-03: "Lightning:
+ * chain / speed"): a small pale star at its head, and behind it the bolt crackling forward stretch by stretch, each
+ * stretch a jagged snap held two drawings, so a few stand at once; as it arrives the whole way snaps once more and the
+ * body it strikes flashes. `width` thickens it for a hurled thunderbolt.
+ */
+export function crackle(s: WorldRendererState, town: Town, foot: Point, sx: number, sy: number, ex: number, ey: number, start: number, arrive: number, seed: number, width = 1): void {
+  const b = project(foot.x, foot.y), way = Math.hypot(ex - sx, ey - sy), flight = Math.max(1 / 60, arrive - start),
+    n = Math.max(2, Math.min(shotRules.crackles, Math.round(way / shotRules.crackle))),
+    nx = -(ey - sy) / (way || 1), ny = (ex - sx) / (way || 1);
+  burstAt(s, town, 'volt-head', { foot, dx: sx - b.x, dy: sy - b.y, angle: Math.atan2(ey - sy, ex - sx), seed, at: start, arc: 0, change: { speed: way, life: flight, size: 3 * width } });
+  let px = sx, py = sy;
+  for (let k = 1; k <= n; k++) {
+    const u = k / n, off = k < n ? (hash01(seed, k, 0x7a17) - 0.5) * 6 * width : 0,
+      qx = sx + (ex - sx) * u + nx * off, qy = sy + (ey - sy) * u + ny * off;
+    snapPx(s, town, foot, px, py, qx, qy, start + (flight * (k - 1)) / n, seed + k, width);
+    px = qx;
+    py = qy;
+  }
+  snapPx(s, town, foot, sx, sy, ex, ey, arrive, seed + 40, width);
+  burstAt(s, town, 'chain-flash', { foot, dx: ex - b.x, dy: ey - b.y, seed: seed + 41, at: arrive + 1 / 60, change: width > 1 ? { size: 6 } : undefined });
+}
+/** A fireball sheds a few embers behind it on its way: each where the ball is when it is born, hanging a moment. */
+function shedEmbers(s: WorldRendererState, town: Town, foot: Point, sx: number, sy: number, ex: number, ey: number, arc: number, start: number, flight: number, seed: number, count = shotRules.embers): void {
+  const b = project(foot.x, foot.y);
+  for (let k = 1; k <= count; k++) {
+    const u = k / (count + 1), x = sx + (ex - sx) * u, y = sy + (ey - sy) * u - arc * 4 * u * (1 - u);
+    burstAt(s, town, 'fireball-ember', { foot, dx: x - b.x, dy: y - b.y, seed: seed + 50 + k, at: start + flight * u });
+  }
 }
 /**
  * Looses one shot from `from` (lifted `rise` pixels) at `to` (lifted `drop`), to arrive at clock time `arrive`; its
  * flight in seconds. With `start` it is loosed then: it arrives at `arrive` when `exact`, else a flight later.
  */
-function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: number, to: Point, drop: number, arrive: number, seed: number, start?: number, exact = false): number {
-  // Lightning does not fly: it snaps as it lands, or now and is read a snap later.
+function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: number, to: Point, drop: number, arrive: number, seed: number, start?: number, exact = false, extra?: Partial<Recipe>): number {
+  // A chain's leap does not fly: it snaps as it lands, or now and is read a snap later.
   if (kind === 'chain-crisp') return snap(s, town, from, rise, to, drop, exact || start === undefined ? arrive : start, seed);
   const a = project(from.x, from.y),
     b = project(to.x, to.y),
@@ -87,17 +135,31 @@ function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point,
     ex = b.x,
     ey = b.y - drop,
     way = Math.hypot(ex - sx, ey - sy),
-    flight = start !== undefined && exact ? Math.max(1e-3, arrive - start) : Math.min(shotRules.longest, Math.max(shotRules.shortest, way / shotRules.arrowSpeed)),
-    arc = way * (kind === 'arrow' || kind === 'note-shot' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : shotRules.boltArc),
+    pace = shotRules.pace[kind] ?? 1,
+    flight = start !== undefined && exact ? Math.max(1e-3, arrive - start)
+      : Math.min(shotRules.longest / pace, Math.max(shotRules.shortest / pace, way / (shotRules.arrowSpeed * pace))),
+    arc = way * (kind === 'arrow' || kind === 'note-shot' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : kind === 'fireball' ? shotRules.fireArc : kind === 'icicle' || kind === 'volt-head' ? 0 : shotRules.boltArc),
     shot = { foot: to, dx: sx - b.x, dy: sy - b.y, angle: Math.atan2(ey - sy, ex - sx), seed, at: start ?? arrive - flight, arc };
   if (start !== undefined && !exact) arrive = start + flight;
-  if (kind !== 'spit') burstAt(s, town, kind, { ...shot, change: { speed: way, life: flight } });
+  if (kind === 'volt-head') crackle(s, town, to, sx, sy, ex, ey, shot.at, arrive, seed);
+  else if (kind !== 'spit') {
+    burstAt(s, town, kind, { ...shot, change: { ...extra, speed: way, life: flight } });
+    if (kind === 'fireball') shedEmbers(s, town, to, sx, sy, ex, ey, arc, shot.at, flight, seed);
+  }
   // Spit is a liquid: three droplets one after another, the first the largest.
   else
     for (let k = 0; k < 3; k++)
       burstAt(s, town, 'spit', { ...shot, seed: seed + k, at: shot.at + k * 0.035, change: { speed: way, life: flight, size: [1.8, 1.2, 0.8][k] } });
   return flight;
 }
+/** A spell's shot thrown from `from` (lifted `rise`) at `to` (lifted `drop`), loosed at `start` and arriving at `arrive`
+ * (`kind-skill-fx.ts`); `extra` changes the recipe (a larger icicle, an element's tones). */
+export const throwShot = (s: WorldRendererState, town: Town, kind: RecipeName, from: Point, rise: number, to: Point, drop: number, start: number, arrive: number, seed: number, extra?: Partial<Recipe>): number =>
+  s.reducedMotion ? 0 : loose(s, town, kind, from, rise, to, drop, arrive, seed, start, true, extra);
+/** A chain's leap from body to body at `at` (`kind-skill-fx.ts`). */
+export const leapSnap = (s: WorldRendererState, town: Town, from: Point, rise: number, to: Point, drop: number, at: number, seed: number): void => {
+  if (!s.reducedMotion) snap(s, town, from, rise, to, drop, at, seed);
+};
 /**
  * A shot whose loose could not be read ahead (the first at a new mark): it is loosed now, at the hit, and arrives a
  * flight later; the impact waits for it. Returns the flight in seconds.
@@ -122,6 +184,13 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
     f.arrives.set(shot.shooter.id, shot.lands);
     const small = shot.shooter.race === Race.TreeBorn;
     loose(s, town, kind, shot.from, small ? 9 : 14, foe.position, monsterHeight(town, foe, s) * 0.62, shot.lands, shot.shooter.id * 131 + Math.round(shot.lands * 60), shot.loosed, true);
+  }
+  // A healer's mend flies to the one it mends (`sprout-healing.ts`).
+  for (const mend of healFlights(town)) {
+    if (f.shots.has(mend) || mend.lands <= now) continue;
+    f.shots.add(mend);
+    const tall = isOdin(mend.ally) ? 24 : 8;
+    loose(s, town, 'heal-mote', mend.from, 10, mend.ally.position, tall, mend.lands, mend.healer * 173 + mend.ally.id * 7 + Math.round(mend.lands * 60), mend.loosed, true);
   }
   for (const beast of town.monsters()) {
     if (beast.rank !== MonsterRank.Spitter || beast.health <= 0) continue;

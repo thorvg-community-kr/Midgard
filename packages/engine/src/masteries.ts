@@ -42,11 +42,18 @@ export function turnsFirstBlow(town: TownState, p: Person): boolean {
 
 /** Until when each chilled enemy walks slower, and the share of its pace it keeps meanwhile. */
 const chilledUntil = new WeakMap<Monster, { until: number; pace: number }>();
-/** Chills `m`: a deeper chill takes the place of a lighter one, and the same or a lighter one lasts the longer. */
-export function chill(town: TownState, m: Monster, pace = masteryRules.chill, seconds = masteryRules.chillSeconds): void {
+/**
+ * Chills `m`: a deeper chill takes the place of a lighter one, and the same or a lighter one lasts the longer. With
+ * `deepen`, a chill on one already chilled goes `deepen` deeper than the deeper of the two, never below `floor` (an ice
+ * mage's icicles, `kind-varieties.ts`).
+ */
+export function chill(town: TownState, m: Monster, pace = masteryRules.chill, seconds = masteryRules.chillSeconds, deepen = 0, floor = pace): void {
   const was = chilledUntil.get(m), until = town.time + seconds;
-  if (!was || was.until <= town.time || pace < was.pace) chilledUntil.set(m, { until, pace });
-  else was.until = Math.max(was.until, until);
+  if (!was || was.until <= town.time) chilledUntil.set(m, { until, pace });
+  else {
+    was.pace = Math.min(was.pace, deepen > 0 ? Math.max(floor, Math.min(was.pace, pace) - deepen) : pace);
+    was.until = Math.max(was.until, until);
+  }
 }
 /** The share of its pace an enemy keeps: less while it is chilled. */
 export const chillPace = (town: TownState, m: Monster): number => {

@@ -276,36 +276,104 @@ export const recipes = {
       { recipe: 'comet-mote', at: 0.999 },
     ],
   },
-  // The mages' varieties (`kind-varieties.ts`): each bolt in its own two tones.
-  'bolt-fire': {
-    shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
-    size: 1.3, least: 8, sizeCurve: 'steady', tones: ['fire'], toneB: 'fire.shade', layerTones: ['limewash'],
-    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
-    trail: { name: 'boltComet', spine: 'flight', tone: 'fire.shade', light: 'fire', span: [1, 0] },
+  // The mages' varieties (`kind-varieties.ts`): each element throws its own shot, seen in flight from the staff to the
+  // hit (the user, 2026-12-03: "I'd like them to be thrown/flown rather than falling from above").
+  /** A fire mage's fireball: a round flame with tongues trailing, its dark flame under a lit tail; it bursts into a
+   * few tongues and embers where it lands. */
+  fireball: {
+    shape: 'fireball', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 2.3, least: 9, sizeCurve: 'steady', tones: ['fire.shade'], toneB: 'lava', layerTones: ['glass'],
+    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, pales: true, fade: 'none',
+    trail: { name: 'fireTail', spine: 'flight', tone: 'fire.shade', light: 'lava', span: [1, 0] },
     then: [
-      { recipe: 'bolt-fire-break', at: 1, inherit: 'flight' },
+      { recipe: 'fireball-break', at: 1, inherit: 'flight' },
+      { recipe: 'fire-pop', at: 0.999 },
       { recipe: 'ember-mote', at: 0.999 },
     ],
   },
-  'bolt-fire-break': {
-    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
+  'fireball-break': {
+    shape: 'none', count: 1, life: 0.27, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
     sizeCurve: 'steady', tones: ['fire.shade'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none', trail: { name: 'cometBreak', spine: 'landed', tone: 'fire.shade', light: 'fire', span: [0.3, 0.02] },
+    fade: 'none', trail: { name: 'fireBreak', spine: 'landed', tone: 'fire.shade', light: 'lava', span: [0.32, 0.02] },
   },
-  'bolt-ice': {
-    shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
-    size: 1.3, least: 8, sizeCurve: 'steady', tones: ['rime'], toneB: 'rimeCrest', layerTones: ['limewash'],
-    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
-    trail: { name: 'boltComet', spine: 'flight', tone: 'rimeCrest', light: 'rime', span: [1, 0] },
+  /** A fireball's burst: three tongues standing up off the hit, dark flame and lit, and gone. */
+  'fire-pop': {
+    shape: 'tongue', count: 3, lean: 2, life: [0.24, 0.34], motion: 'ease', travel: 'out', speed: [3, 7], spread: 2.4,
+    direction: -Math.PI / 2, scatter: [4, 1.5], align: 'upright', size: [5, 6.5], aspect: 1.2, least: 6, sizeCurve: 'pop',
+    end: 0.2, tones: ['lava', 'fire', 'lava'], toneB: 'glass', stagger: 0.02, layer: 2, held: 2, tier: Standing,
+    priority: Priority.Blow, cap: 150, pales: true, fade: 'shrink',
+  },
+  /** An ember a fireball sheds behind it in flight: round, hanging a moment and winking out. */
+  'fireball-ember': {
+    shape: 'dot', count: 1, lean: 0, life: [0.28, 0.42], motion: 'ease', travel: 'out', speed: [3, 6], spread: 1.2,
+    direction: -Math.PI / 2, flow: [3, 0.1, 1.5], align: 'upright', size: [0.55, 0.8], sizeCurve: 'blink',
+    tones: ['lava', 'glass'], layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 200, fade: 'none',
+  },
+  /** An ice mage's icicle: a long faceted shard flying flat with a short pale streak; it shatters where it lands. */
+  icicle: {
+    shape: 'icicle', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 5.5, least: 14, sizeCurve: 'steady', tones: ['rimeCrest.shade'], toneB: 'rime', layerTones: ['limewash'],
+    layer: 2, tier: Standing, lofted: true, priority: Priority.Blow, cap: 140, pales: true, fade: 'none',
+    trail: { name: 'iceStreak', spine: 'flight', tone: 'rime', span: [0.35, 0.05] },
     then: [
-      { recipe: 'bolt-ice-break', at: 1, inherit: 'flight' },
+      { recipe: 'icicle-shatter', at: 0.999 },
       { recipe: 'frost-mote', at: 0.999 },
     ],
   },
-  'bolt-ice-break': {
-    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1,
-    sizeCurve: 'steady', tones: ['rimeCrest'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none', trail: { name: 'cometBreak', spine: 'landed', tone: 'rimeCrest', light: 'rime', span: [0.3, 0.02] },
+  /** An icicle shattering: shards thrown on along its way, landing and gone. */
+  'icicle-shatter': {
+    shape: 'shard', count: 4, lean: 2, life: [0.28, 0.4], motion: 'ballistic', speed: [40, 75], spread: 1.7,
+    gravity: 260, ground: 'land', spin: [-7, 7], align: 'spin', size: [1.5, 2.3], least: 3, sizeCurve: 'steady',
+    tones: ['rime', 'rimeCrest', 'limewash'], layer: 2, held: 2, tier: Standing, priority: Priority.Blow, cap: 200, pales: true,
+    fade: 'shrink',
+  },
+  /** The head of a lightning mage's bolt racing from its staff: a small pale star, gone as it strikes. */
+  'volt-head': {
+    shape: 'burst', count: 1, life: 0.2, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'fixed',
+    angle: [0, 1.2], spin: [-6, 6], size: 3, least: 7, sizeCurve: 'steady', tones: ['limewash'], toneB: 'gilt', layer: 2,
+    tier: Standing, lofted: true, priority: Priority.Blow, cap: 120, fade: 'none',
+  },
+  /** Ball lightning: a larger star rolling slowly along its line, turning as it goes. */
+  'ball-lightning': {
+    shape: 'burst', count: 1, life: 1, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'fixed',
+    angle: [0, 1.2], spin: [-14, 14], size: 6, least: 12, sizeCurve: 'steady', tones: ['gilt'], toneB: 'limewash', lift: 9,
+    layer: 2, held: 2, tier: Standing, priority: Priority.Moment, cap: 16, fade: 'none',
+  },
+  /** A mote of a mage's arcane missiles (the caller gives it its element's tones): a small diamond with a streak. */
+  'arcane-mote': {
+    shape: 'diamond', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 2.4, least: 6, sizeCurve: 'steady', tones: ['crystal'], layer: 2, tier: Standing, lofted: true,
+    priority: Priority.Blow, cap: 120, fade: 'none',
+    trail: { name: 'arrowStreak', spine: 'flight', tone: 'limewash', span: [0.3, 0.03] },
+    then: [{ recipe: 'comet-mote', at: 0.999 }],
+  },
+  /** A healer's mend thrown to the one it mends: a green leaf turning over in flight with a short streak. */
+  'heal-mote': {
+    shape: 'fallenLeaf', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 0.75, least: 8, sizeCurve: 'steady', tones: ['folkGreen'], toneB: 'folkGreen.shade', layer: 2, tier: Standing,
+    lofted: true, priority: Priority.Blow, cap: 60, fade: 'none',
+    trail: { name: 'arrowStreak', spine: 'flight', tone: 'folkGreen', span: [0.3, 0.03] },
+  },
+  /** A rune ward thrown to a hurt ally: a gilt diamond with a short streak. */
+  'ward-rune': {
+    shape: 'diamond', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 3, least: 8, sizeCurve: 'steady', tones: ['gilt'], layer: 2, tier: Standing, lofted: true,
+    priority: Priority.Moment, cap: 24, fade: 'none',
+    trail: { name: 'arrowStreak', spine: 'flight', tone: 'gilt', span: [0.3, 0.03] },
+  },
+  /** A rune ward on an ally while it holds: a small gilt glint rising off it now and then. */
+  'ward-glint': {
+    shape: 'diamond', count: 1, life: [0.45, 0.6], motion: 'ease', travel: 'out', speed: [4, 7], spread: 0.6,
+    direction: -Math.PI / 2, scatter: [3, 2], align: 'upright', size: [1.8, 2.4], least: 3, sizeCurve: 'pop', end: 0.3,
+    tones: ['gilt', 'limewash'], layer: 2, held: 3, tier: Standing, attachment: 'body', priority: Priority.Crowd,
+    cap: 60, fade: 'shrink', skipWithReducedMotion: true,
+  },
+  /** A burning patch of ground a great fireball leaves: tongues standing up here and there over it while it lasts. */
+  'patch-flame': {
+    shape: 'tongue', count: 1, life: [0.36, 0.5], motion: 'ease', travel: 'out', speed: [3, 6], spread: 0.3,
+    direction: -Math.PI / 2, scatter: [26, 13], align: 'upright', size: [5, 7], aspect: 1.3, least: 5, sizeCurve: 'pop',
+    end: 0.2, tones: ['fire', 'lava'], toneB: 'glass', layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 90,
+    pales: true, fade: 'shrink', skipWithReducedMotion: true,
   },
   'bolt-heal': {
     shape: 'teardrop', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
@@ -786,13 +854,13 @@ export const recipes = {
   'chain-crisp': {
     shape: 'boltCrisp', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', size: 20,
     sizeCurve: 'steady', tones: ['gilt'], toneB: 'limewash', lift: 9, layer: 2, held: 2,
-    tier: Standing, priority: Priority.Blow, cap: 24, fade: 'none',
+    tier: Standing, priority: Priority.Blow, cap: 120, fade: 'none',
   },
   /** A small flash where the lightning strikes a body. */
   'chain-flash': {
     shape: 'burst', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2], size: 4,
     least: 8, sizeCurve: 'steady', tones: ['limewash'], toneB: 'gilt', lift: 9, layer: 2, held: 2, tier: Standing,
-    priority: Priority.Blow, cap: 24, fade: 'none',
+    priority: Priority.Blow, cap: 60, fade: 'none',
   },
   /** A raven's feather flung like an arrow, with a short pale streak. */
   'raven-feather': {

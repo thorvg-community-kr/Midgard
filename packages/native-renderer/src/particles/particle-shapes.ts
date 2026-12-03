@@ -78,7 +78,7 @@ const shard = (v: number) => {
     b = 0.25 + bake(v, 2) * 0.3;
   return one([smoothLoop([1, 0, -0.25, -a, -0.5, 0.05, -0.2, b], [0], 0.8)]);
 };
-/** A bolt from the sky (Thor's hammer): a broad flat head narrowing in one kink to a sharp point at +x; a dark rim,
+/** A bolt (the cards of Thor and Heimdall): a broad flat head narrowing in one kink to a sharp point at +x; a dark rim,
  * its body and a pale core, one layer each. */
 const boltLine = [-1, -0.34, -0.1, -0.22, 0.12, -0.36, 1, 0, 0.18, 0.14, -0.02, 0.02, -1, 0.3];
 /** The bolt's outline drawn narrower about its spine and a little short of its point, for its inner tones. */
@@ -125,6 +125,36 @@ const chainBolt = (v: number): ParticleShape => {
   const r = boltRules, main = jagged(v, 900, 9, 0.11), body = r.body * 0.75,
     forks = [2, 5, 7].map((k, i) => fork(main, v, k, 70 + i * 9));
   return one([ribbon(main, body), ...forks.map((f) => ribbon(f, body * 0.55, 0.15))], [ribbon(main, r.core)]);
+};
+/**
+ * An icicle thrown by an ice mage (the user, 2026-12-03: "Ice: debuff / icicle"): a long faceted shard along x from -1
+ * to its point at 1. Ice is truly sharp, so its facet corners are: the whole in shade, the upper facet lit toward the
+ * light and a thin pale glint along it.
+ */
+const icicle = (v: number): ParticleShape => {
+  const back = 0.92 + bake(v + 210, 1) * 0.12, w = 0.3 + bake(v + 210, 2) * 0.06;
+  return one(
+    [smoothLoop([1, 0, 0.34, -w, -0.55, -w * 1.1, -back, -w * 0.45, -back, w * 0.3, -0.6, w * 1.05, 0.34, w * 0.9], [0, 1, 2, 5, 6], 0.5)],
+    [smoothLoop([1, 0, 0.34, -w, -0.55, -w * 1.1, -back * 0.95, -w * 0.4, -0.45, -w * 0.05, 0.36, -w * 0.08], [0, 1, 2, 3, 4, 5], 0)],
+    [lens(-0.25, 0.62, 0.035, -w * 0.52)],
+  );
+};
+/**
+ * A fireball flying along +x (the user, 2026-12-03: "Fire: damage over time (burning) / fireball"), after the look
+ * guide's teardrop with tongues: a round front of radius one and three tongues trailing behind it, long, short, long,
+ * their tips the only sharp points. Three layers: the dark of the flame a little larger and lower-right, its body, and
+ * a smaller pale core moved forward.
+ */
+const fireball = (v: number): ParticleShape => {
+  const loop = (k: number, dx: number, dy: number, salt: number) => {
+    const j = (i: number) => (bake(v + salt, i) - 0.5) * 0.35,
+      pts = [
+        -0.09, -1, 0.64, -0.77, 1, 0, 0.64, 0.77, -0.09, 1,
+        -0.78, 0.82, -2.35 + j(1), 0.48 + j(2) * 0.3, -1.18, 0.24, -1.55 + j(3), 0.02, -1.18, -0.22, -2.45 + j(4), -0.46 + j(5) * 0.3, -0.78, -0.82,
+      ];
+    return smoothLoop(pts.map((n, i) => n * k + (i % 2 ? dy : dx)), [6, 8, 10], 0.9);
+  };
+  return one([loop(1.14, -0.12, 0.12, 220)], [loop(1, 0, 0, 221)], [loop(0.5, 0.28, -0.08, 222)]);
 };
 /** A raven's feather in flight: a sharp flat vane with its quill, pointing along +x. */
 const feather = () => one(
@@ -424,9 +454,11 @@ export const particleShapes = {
   print: print(),
   arrow: arrow(),
   teardrop: teardrop(),
-  bolt: bolt(),
   boltCrisp: varied(chainBolt, 6),
+  bolt: bolt(),
   feather: feather(),
+  icicle: varied(icicle, 4),
+  fireball: varied(fireball, 4),
   note: note(),
   runeUruz: runeStone('uruz'),
   runeAnsuz: runeStone('ansuz'),

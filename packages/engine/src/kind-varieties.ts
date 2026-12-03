@@ -20,14 +20,22 @@ export const varietyRules = {
     mage: [['fire', 0.3], ['lightning', 0.25], ['ice', 0.25], ['healer', 0.2]],
     archer: [['archer', 0.65], ['skald', 0.35]],
   } as Partial<Record<UnitType, readonly (readonly [Variety, number])[]>>,
-  /** Fire: the strongest bolt, bursting as every mage's does. */
-  fire: { power: 1.3 },
-  /** Lightning: no burst; a crisp strike on its mark that leaps on to `leaps` enemies near it, each taking `share` of
-   * the blow (`chainStrike`'s reach). */
-  lightning: { power: 1.1, leaps: 2, share: 0.6 },
-  /** Water and ice: a weaker bolt whose burst is wider and chills what it takes (its pace a share of its own). With
-   * Frost bolts the ice mage's chill is deeper and longer, and the other mages' bolts chill lightly. */
-  ice: { power: 0.8, burst: 1.3, chill: 0.6, chillSeconds: 1.5, mastered: { chill: 0.4, chillSeconds: 2.5 }, light: { chill: 0.75, chillSeconds: 1 } },
+  // Every mage's bolt is thrown and flies (the user, 2026-12-03: "I'd like them to be thrown/flown rather than falling
+  // from above. Lightning: chain / speed. Ice: debuff / icicle. Fire: damage over time (burning) / fireball"). `pace` is
+  // how fast its shot flies beside an arrow (`shotFlight` in `swing.ts`).
+  /** Fire: a fireball, slower in the air, that bursts over a small area and sets what it takes burning: `burn` of the
+   * blow a second for `burnSeconds` (`mage-spells.ts`), a burn already on it kept at the stronger. */
+  fire: { power: 1, pace: 0.8, burst: 0.8, burn: 0.25, burnSeconds: 2.5 },
+  /** Lightning: the fastest shot in the game and a quicker cast (`quick`), no burst; it strikes its mark and leaps on to
+   * `leaps` enemies near it by tier (first, second, third), each taking `share` of the blow (`chainStrike`'s reach). */
+  lightning: { power: 0.9, pace: 2.6, quick: 1.25, leaps: [2, 3, 4], share: 0.6 },
+  /** Water and ice: an icicle whose shatter is wider and chills what it takes (its pace a share of its own) by tier; a
+   * further icicle on one already chilled deepens it by `deepen`, down to the tier's `floor`. With Frost bolts the ice
+   * mage's chill is deeper and longer, and the other mages' bolts chill lightly. */
+  ice: {
+    power: 0.8, pace: 1.15, burst: 1.3, chill: [0.6, 0.5, 0.42], chillSeconds: [1.5, 2, 2.5], deepen: 0.08, floor: [0.45, 0.38, 0.3],
+    mastered: { chill: 0.4, chillSeconds: 2.5 }, light: { chill: 0.75, chillSeconds: 1 },
+  },
   /** The healer: a faint bolt, and on its own cooldown it mends the most wounded near it (`sprout-healing.ts`). */
   healer: { power: 0.35 },
   /** The skald: a faint shot of notes, and on its own cooldown a song that heartens those near it (`skald-song.ts`). */
@@ -62,6 +70,17 @@ export function varietyPower(town: TownState, p: Person): number {
     case 'ice': return varietyRules.ice.power;
     case 'healer': return varietyRules.healer.power;
     case 'skald': return varietyRules.skald.power;
+    default: return 1;
+  }
+}
+/** A value of a tier-indexed row: the first tier's, the second's, the third's. */
+export const byTier = (row: readonly number[], tier: number): number => row[Math.max(0, Math.min(row.length - 1, tier - 1))];
+/** How fast a shot of `p`'s flies beside an arrow: a fireball slower, an icicle a little quicker, lightning fastest. */
+export function shotPace(town: TownState, p: Person): number {
+  switch (varietyOf(town, p)) {
+    case 'fire': return varietyRules.fire.pace;
+    case 'lightning': return varietyRules.lightning.pace;
+    case 'ice': return varietyRules.ice.pace;
     default: return 1;
   }
 }

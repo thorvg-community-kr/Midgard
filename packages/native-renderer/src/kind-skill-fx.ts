@@ -1,16 +1,23 @@
 // The picture of merged tree children's skills (`kind-skills.ts`, the experiment `kindUpgrades`): flat two-tone
 // particles of the one system. Each cast is shown twice: when it begins (what its geometry already says: a lance along
-// the way of a charge, the flames of a fire runner (rime for an ice mage's), a storm's falling arrows, a bolt), and at its contact (what it
-// struck: a slam's ground, a pinning shot's arrow to the last it struck). What it strikes reads as its blows do
+// the way of a charge, the flames of a fire runner (rime for an ice mage's), a storm's falling arrows, a bolt), and at its
+// contact (what it struck or sent: a slam's ground, a pinning shot's arrow; a mage's thrown spells, seen in flight). What it strikes reads as its blows do
 // (`crowd-blows.ts`, from the engine's blows), and is heard as blows. Casts are few (a merged unit's cooldown is four and
 // a half seconds or more), so nothing needs rationing beyond each recipe's cap; with reduced motion only the marks that stay
 // are drawn (stuck arrows, a scorch), never a flight or a lance.
-import { project } from '../../engine/src/geometry';
+import { distance, project } from '../../engine/src/geometry';
+import { odinOf } from '../../engine/src/odin-identity';
+import { runeWarded } from '../../engine/src/aesir-guard';
+import { burningPatches, burningUntil } from '../../engine/src/mage-spells';
+import { chillPace } from '../../engine/src/masteries';
+import { monsterHeight } from './monster-rank-look';
+import { leapSnap, throwShot } from './shots-in-flight';
 import { kindCasts, kindSkillRules, type KindCast } from '../../engine/src/kind-skills';
 import { varietyBySeed } from '../../engine/src/kind-varieties';
 import type { CombatTown } from '../../engine/src/town-monsters';
 import type { Town } from '../../engine/src/town';
-import { burstAt, burstOver } from './particles/particle-emitters';
+import { burstAt, burstOver, streamAt } from './particles/particle-emitters';
+import { followCreature } from './particles/particle-system';
 import type { WorldRendererState } from './world-renderer-state';
 
 /** Pixels above the ground a tree child's hands are: where a bow looses and a lance is held. */
@@ -95,6 +102,102 @@ function hammer(s: WorldRendererState, town: Town, cast: KindCast): void {
   burstOver(s, town, 'erupt', cast.to, cast.radius * 0.8, 7, { seed: seed + 3, at, dx: -0.5, dy: -0.6 });
   burstOver(s, town, 'clod', cast.to, cast.radius * 0.6, 4, { seed: seed + 4, at });
 }
+// ---- A mage's thrown skills and common spells (the user, 2026-12-03: "I'd like them to be thrown/flown rather than
+// falling from above"): each is sent from the staff's head at the contact and seen in flight to what it strikes. ----
+/** Pixels above its foot a tree child's staff head is, where a spell leaves it. */
+const staffHead = 13;
+/** Pixels above its foot a spell strikes an enemy. */
+const body = 7;
+const crowdView = (s: WorldRendererState) => s.sprouts.size + s.beasts.size > 120 && s.view.zoom < 4;
+/** A mage's element, by the variety it was born as: the tones its missiles take. */
+function elementOf(town: Town, cast: KindCast): 'fire' | 'ice' | 'lightning' | 'healer' {
+  const caster = town.person(cast.person), variety = caster ? varietyBySeed(town.map().seed(), caster) : null;
+  return variety === 'fire' || variety === 'ice' || variety === 'lightning' ? variety : 'healer';
+}
+const moteTones = {
+  fire: { tones: ['lava'], trail: 'fire' },
+  ice: { tones: ['rime'], trail: 'rimeCrest' },
+  lightning: { tones: ['gilt'], trail: 'limewash' },
+  healer: { tones: ['folkGreen'], trail: 'folkGreen' },
+} as const;
+function orb(s: WorldRendererState, town: Town, cast: KindCast): void {
+  // Ball lightning rolls slowly along its line and snaps at what it passes; it bursts where it ends.
+  const r = kindSkillRules.orb, seed = cast.serial * 41, a = px(cast.from), b = px(cast.to),
+    lasts = Math.hypot(cast.to.x - cast.from.x, cast.to.y - cast.from.y) / r.speed;
+  if (!s.reducedMotion)
+    burstAt(s, town, 'ball-lightning', {
+      foot: cast.to, visibleFrom: cast.from, dx: a.x - b.x, dy: a.y - b.y - staffHead, seed, at: cast.contact, arc: 0, angle: Math.atan2(b.y - a.y, b.x - a.x),
+      change: { speed: Math.hypot(b.x - a.x, b.y - a.y), life: lasts },
+    });
+  cast.falls.forEach((fall, i) => {
+    const u = Math.min(1, (fall.at - cast.contact) / lasts),
+      at = { x: cast.from.x + (cast.to.x - cast.from.x) * u, y: cast.from.y + (cast.to.y - cast.from.y) * u };
+    leapSnap(s, town, at, staffHead, { x: fall.x, y: fall.y }, body, fall.at, seed + 10 + i * 3);
+  });
+  burstAt(s, town, 'chain-flash', { foot: cast.to, seed: seed + 1, at: cast.contact + lasts, change: { size: 7 } });
+  burstAt(s, town, 'land-dust', { foot: cast.to, seed: seed + 2, at: cast.contact + lasts });
+}
+function fan(s: WorldRendererState, town: Town, cast: KindCast): void {
+  // Icicles thrown in a fan, each along its own ray to the first it meets.
+  const seed = cast.serial * 43;
+  cast.falls.forEach((fall, i) =>
+    throwShot(s, town, 'icicle', cast.from, staffHead, { x: fall.x, y: fall.y }, body, cast.contact + i * 0.012, fall.at, seed + i * 5, { size: 6 }));
+}
+function greatFireball(s: WorldRendererState, town: Town, cast: KindCast): void {
+  // A big fireball lobbed at the thickest of them: it bursts into a pillar of fire and molten chunks and leaves a scorch.
+  const fall = cast.falls[0], seed = cast.serial * 53;
+  if (!fall) return;
+  const at = fall.at;
+  throwShot(s, town, 'fireball', cast.from, staffHead + 2, cast.to, 4, cast.contact, at, seed, { size: 4.4, least: 14 });
+  burstAt(s, town, 'skill-scorch', { foot: cast.to, seed: seed + 1, at, change: { size: 2.4 * cast.radius } });
+  burstOver(s, town, 'fire-pillar', cast.to, cast.radius * 0.45, crowdView(s) ? 2 : 3, { seed: seed + 2, at });
+  burstAt(s, town, 'molten-chunk', { foot: cast.to, seed: seed + 3, at, change: { count: crowdView(s) ? 3 : 5 } });
+  burstAt(s, town, 'land-dust', { foot: cast.to, seed: seed + 4, at });
+}
+function missiles(s: WorldRendererState, town: Town, cast: KindCast): void {
+  // Small motes of the mage's element, each to its own enemy, a little apart.
+  const seed = cast.serial * 59, tint = moteTones[elementOf(town, cast)],
+    extra = { tones: tint.tones, trail: { name: 'arrowStreak' as const, spine: 'flight' as const, tone: tint.trail, span: [0.3, 0.03] as const } };
+  cast.falls.forEach((fall, i) =>
+    throwShot(s, town, 'arcane-mote', cast.from, staffHead, { x: fall.x, y: fall.y }, body, cast.contact + i * 0.05, fall.at + i * 0.05, seed + i * 3, extra));
+}
+function ward(s: WorldRendererState, town: Town, cast: KindCast): void {
+  const fall = cast.falls[0];
+  if (fall) throwShot(s, town, 'ward-rune', cast.from, staffHead, { x: fall.x, y: fall.y }, 9, cast.contact, fall.at, cast.serial * 61);
+}
+/** What burns and what is chilled, near Odin: small flames licking up, rime flecks clinging; a ward's gilt glint. */
+export const spellMarkRules = { reach: 12, most: 14, crowdMost: 8, burnRate: 6, charRate: 2, chillRate: 5, glintRate: 2.5 };
+function showSpellMarks(s: WorldRendererState, town: Town): void {
+  const odin = odinOf(town);
+  if (!odin || s.reducedMotion) return;
+  const r = spellMarkRules, now = town.clock(), combat = town as unknown as CombatTown, most = crowdView(s) ? r.crowdMost : r.most;
+  let n = 0;
+  for (const m of town.monsters()) {
+    if (n >= most) break;
+    if (m.health <= 0 || distance(m.position, odin.position) > r.reach) continue;
+    const hot = burningUntil(combat, m) > now, cold = chillPace(combat, m) < 1;
+    if (!hot && !cold) continue;
+    ++n;
+    const tall = monsterHeight(town, m, s), follow = followCreature(m.id), key = `spell-${m.id}`;
+    if (hot) {
+      streamAt(s, town, key + '-burn', 'burn-tongue', r.burnRate, { foot: m.position, lift: tall * 0.4, seed: m.id * 29 + 3, follow });
+      streamAt(s, town, key + '-char', 'burn-char', r.charRate, { foot: m.position, lift: tall * 0.7, seed: m.id * 29 + 5, follow });
+    }
+    if (cold) streamAt(s, town, key + '-chill', 'chill-fleck', r.chillRate, { foot: m.position, lift: tall * 0.55, seed: m.id * 29 + 7, follow });
+  }
+  let w = 0;
+  for (const p of town.folk) {
+    if (w >= most) break;
+    if (p.health <= 0 || p.inside || !runeWarded(p, now) || distance(p.position, odin.position) > r.reach) continue;
+    ++w;
+    streamAt(s, town, `ward-${p.id}`, 'ward-glint', r.glintRate, { foot: p.position, lift: p === odin ? 26 : 10, seed: p.id * 31 + 9, follow: p.id });
+  }
+  // A great fireball's burning ground: tongues here and there over it while it lasts.
+  for (const patch of burningPatches(combat)) {
+    if (patch.until <= now) continue;
+    streamAt(s, town, `patch-${patch.from}-${patch.at.x}`, 'patch-flame', crowdView(s) ? 4 : 8, { foot: patch.at, seed: Math.round(patch.from * 60), scale: patch.radius / 1.1 });
+  }
+}
 function rhythm(s: WorldRendererState, town: Town, cast: KindCast): void {
   const seed = cast.serial * 29;
   burstAt(s, town, 'level-leaf', { foot: cast.from, lift: 10, seed, at: cast.start, change: { count: 3, size: 2.6 } });
@@ -118,6 +221,11 @@ function begun(s: WorldRendererState, town: Town, cast: KindCast): void {
 function landed(s: WorldRendererState, town: Town, cast: KindCast): void {
   const seed = cast.serial * 31;
   if (cast.skill === 'pin') pinShot(s, town, cast);
+  else if (cast.skill === 'orb') orb(s, town, cast);
+  else if (cast.skill === 'fan') fan(s, town, cast);
+  else if (cast.skill === 'fireball') greatFireball(s, town, cast);
+  else if (cast.skill === 'missiles') missiles(s, town, cast);
+  else if (cast.skill === 'ward') ward(s, town, cast);
   else if (cast.skill === 'lift') {
     burstOver(s, town, 'erupt', cast.to, 0.5, 3, { seed, at: cast.contact, dx: -0.5, dy: -0.6 });
     cast.touched.forEach((at, i) => burstAt(s, town, 'land-dust', { foot: at, seed: seed + i, at: cast.contact + kindSkillRules.lift.fall, change: { count: 2 } }));
@@ -146,5 +254,6 @@ export function updateKindSkillFx(s: WorldRendererState, town: Town): void {
       if (now - cast.contact < 0.5) landed(s, town, cast);
     }
   }
+  showSpellMarks(s, town);
   if (state.landed.size > 256) for (const serial of [...state.landed].slice(0, 128)) state.landed.delete(serial);
 }

@@ -9,7 +9,7 @@ import { combatItem } from './equipment';
 import { distance, project, type Point } from './geometry';
 import { heartQuick } from './heartening';
 import { isOdin } from './odin-identity';
-import { varietyOf } from './kind-varieties';
+import { shotPace, varietyOf, varietyRules } from './kind-varieties';
 import type { Monster, Person } from './person';
 import { isTreeBorn, sproutCombatRules, sproutTier, tierRules } from './sprout-rules';
 import type { TownState } from './town-state';
@@ -87,8 +87,6 @@ export const swingRules = {
   shotSpeed: 340,
   shotShortest: 0.22,
   shotLongest: 0.7,
-  /** A lightning mage's strike does not fly: it lands this soon after its loose (`kind-varieties.ts`). */
-  snap: 1 / 30,
 };
 /** How long `p`'s swing lasts and where in it the blow lands, by what it holds. */
 export function swingShape(p: Person): { length: number; contact: number } {
@@ -96,9 +94,12 @@ export function swingShape(p: Person): { length: number; contact: number } {
   const visual = combatItem(p)?.visual;
   return (visual && swingRules.shapes[visual]) || swingRules.bare;
 }
-const swingSpeed = (p: Person): number =>
-  heartQuick(p) * (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
-export const swingInterval = (p: Person): number => swingRules.interval / swingSpeed(p);
+/** A lightning mage casts quicker (`kind-varieties.ts`); `town` names its variety. */
+const varietyQuick = (town: TownState | undefined, p: Person): number =>
+  town && isTreeBorn(p) && combatItem(p)?.visual === 'staff' && varietyOf(town, p) === 'lightning' ? varietyRules.lightning.quick : 1;
+const swingSpeed = (p: Person, town?: TownState): number =>
+  varietyQuick(town, p) * heartQuick(p) * (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
+export const swingInterval = (p: Person, town?: TownState): number => swingRules.interval / swingSpeed(p, town);
 /** Round an authored action offset to the next simulation frame. */
 export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
 const shots = new WeakMap<TownState, Shot[]>();
@@ -115,7 +116,7 @@ export function swingTally(town: TownState): Tally {
 export const swinging = (p: Person, now: number): boolean => !!p.swing && now < p.swing.end - 1e-6;
 /** Starts an attack or healing cast at a target the caller has checked is within reach. */
 export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate?: number; ally?: Person; song?: true }, ranged: boolean): void {
-  const shape = swingShape(p), speed = swingSpeed(p),
+  const shape = swingShape(p), speed = swingSpeed(p, town),
     length = Math.min(shape.length, swingRules.interval) / speed,
     start = town.time;
   p.swing = {
@@ -132,11 +133,12 @@ export function beginSwing(town: TownState, p: Person, at: { foe?: Monster; gate
   // A mend or a song keeps its own cooldown (`sprout-healing.ts`, `skald-song.ts`); the next blow waits as after any.
   p.ready = start + swingRules.interval / speed;
 }
-/** Seconds a shot flies from `from` to `to`: its way over the drawn ground at the shot's pace. */
-export function shotFlight(from: Point, to: Point): number {
+/** Seconds a shot flies from `from` to `to`: its way over the drawn ground at the shot's pace, `pace` times an arrow's
+ * (its shortest and longest flights by the same share). */
+export function shotFlight(from: Point, to: Point, pace = 1): number {
   const a = project(from.x, from.y),
     b = project(to.x, to.y);
-  return Math.min(swingRules.shotLongest, Math.max(swingRules.shotShortest, Math.hypot(b.x - a.x, b.y - a.y) / swingRules.shotSpeed));
+  return Math.min(swingRules.shotLongest / pace, Math.max(swingRules.shotShortest / pace, Math.hypot(b.x - a.x, b.y - a.y) / (swingRules.shotSpeed * pace)));
 }
 export interface SwingTown extends TownState {
   creatureTarget(id: number): Monster | null;
@@ -164,11 +166,11 @@ export function stepSwing(town: SwingTown, p: Person, land: (p: Person, swing: S
 export function withinBlow(p: Person, foe: Monster | null, reach: number): foe is Monster {
   return !!foe && foe.health > 0 && distance(p.position, foe.position) <= reach + swingRules.margin;
 }
-/** Looses `p`'s shot at `foe`: it lands a flight later, a lightning mage's at once. */
+/** Looses `p`'s shot at `foe`: it lands a flight later, at its variety's pace (`shotPace`). */
 export function looseShot(town: TownState, p: Person, foe: Monster): void {
   let list = shots.get(town);
   if (!list) shots.set(town, (list = []));
-  const flight = varietyOf(town, p) === 'lightning' ? swingRules.snap : shotFlight(p.position, foe.position);
+  const flight = shotFlight(p.position, foe.position, shotPace(town, p));
   list.push({ shooter: p, foe: foe.id, from: { ...p.position }, to: { ...foe.position }, loosed: town.time, lands: town.time + actionTick(flight) });
 }
 /**

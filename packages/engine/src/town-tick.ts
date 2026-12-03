@@ -13,6 +13,7 @@ import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { castOdinSkills } from './odin-skills';
 import { castAesir } from './aesir-heroes';
 import { castKindSkills, landKindSkill } from './kind-skills';
+import { tickMageSpells } from './mage-spells';
 import type { CombatTown } from './town-monsters';
 import { markToFlee, stepOutOfMark } from './danger-marks';
 import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
@@ -49,7 +50,7 @@ import { drawToOdin, stowOdin, straightToOdin } from './odin-pouch';
 import { packTotal } from './carried-resources';
 import { partTrip, sourceGone, takeOne, takenFrom, tripShare } from './harvest-trips';
 import { isTreeBorn } from './sprout-rules';
-import { landHeal, tryHealing } from './sprout-healing';
+import { landHeal, landHealFlights, tryHealing } from './sprout-healing';
 import { landSong, trySong } from './skald-song';
 import { treePosition } from './world-map';
 import { prepareBuildingRepair } from './building-repair';
@@ -160,6 +161,9 @@ export function tick(this: TickTown, dt: number): void {
   castAesir(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
   castKindSkills(this as unknown as CombatTown);
+  // What a mage's spells leave burning on the enemies and the ground (`mage-spells.ts`).
+  tickMageSpells(this as unknown as CombatTown);
+  landHealFlights(this);
   // At a dawn of the rounds the world stands: the shore does not renew by waiting there (`battle-state.ts`).
   if (!atDawn(this)) renewShore(this);
   if (this.controlFaction === playerFaction) this.advanceThor(dt);

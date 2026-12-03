@@ -18,8 +18,9 @@ import { animalSpec, huntsWildlife } from './wildlife';
 import { contactReach, withinWallReach } from './monster-engagement';
 import { spreadFighter } from './person-navigation';
 import { aimGroup, huntOdin, planRaiderApproach } from './monster-navigation';
-import { chill, mastered, masteryRules, turnsFirstBlow } from './masteries';
-import { varietyOf, varietyPower, varietyRules } from './kind-varieties';
+import { chill, chillPace, mastered, masteryRules, turnsFirstBlow } from './masteries';
+import { setBurning } from './mage-spells';
+import { byTier, varietyOf, varietyPower, varietyRules } from './kind-varieties';
 import { heartBlow } from './heartening';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
@@ -48,7 +49,7 @@ import { disengage } from './ranged-disengage';
 import { chainFromBlow } from './odin-skills';
 import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
-import { sproutCombatRules, sproutStats } from './sprout-rules';
+import { sproutCombatRules, sproutStats, sproutTier } from './sprout-rules';
 import { pushAway } from './combat-shove';
 import { spendHornGuard } from './aesir-guard';
 import { foeAreaRules, foeAreaVictims, foeBlowArea, throwsBack } from './foe-blow-area';
@@ -272,7 +273,8 @@ export function monsterBite(
   slam = false,
   ranged = false,
 ): void {
-  beast.ready = town.time + breed.pause * rankPause(beast);
+  // A chilled enemy's bites come slower too, by the root of its chill (`masteries.ts`).
+  beast.ready = town.time + (breed.pause * rankPause(beast)) / Math.sqrt(chillPace(town as unknown as TownState, beast));
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
   // A merged sword ready for it parries and answers at once (`kind-skills.ts`).
@@ -515,7 +517,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (area) for (const m of areaTargets(this, area, from, foe)) others.push({ beast: m, share: 1, kind: area.kind });
   else if (base!.most > 1) for (const m of nearbyStrikeTargets(this, from, foe, base!)) others.push({ beast: m, share: base!.share, kind: base!.kind });
   // Forked bolts leap on from the burst to enemies outside it, and a lightning mage's strike leaps on beside them.
-  const leaps = visual !== 'staff' ? 0 : (stats?.chain ? chainStrike.most - 1 : 0) + (variety === 'lightning' ? varietyRules.lightning.leaps : 0),
+  const leaps = visual !== 'staff' ? 0 : (stats?.chain ? chainStrike.most - 1 : 0) + (variety === 'lightning' ? byTier(varietyRules.lightning.leaps, sproutTier(p)) : 0),
     leapShare = variety === 'lightning' ? varietyRules.lightning.share : chainStrike.share;
   if (leaps > 0)
     for (const m of chainTargets(this, foe, area?.reach ?? base!.reach, leaps)) others.push({ beast: m, share: leapShare, kind: StrikeKind.Chain });
@@ -523,11 +525,16 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     stagger = area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger;
   const ranged = visual === 'bow' || visual === 'staff';
   // An ice mage's bolt chills what it strikes; with Frost bolts deeper, and the other mages' bolts lightly (`masteries.ts`).
-  const frostBolts = visual === 'staff' && mastered(this, p, 'mage'),
+  // An ice mage's icicle chills deeper by its tier and deeper again on one already chilled.
+  const frostBolts = visual === 'staff' && mastered(this, p, 'mage'), tier = sproutTier(p), ice = varietyRules.ice,
     chillBy = visual !== 'staff' ? null
-      : variety === 'ice' ? (frostBolts ? varietyRules.ice.mastered : varietyRules.ice)
-      : frostBolts ? (variety ? varietyRules.ice.light : { chill: masteryRules.chill, chillSeconds: masteryRules.chillSeconds }) : null,
-    frost = chillBy !== null;
+      : variety === 'ice' ? (frostBolts ? { ...ice.mastered, deepen: ice.deepen, floor: Math.min(ice.mastered.chill, byTier(ice.floor, tier)) }
+        : { chill: byTier(ice.chill, tier), chillSeconds: byTier(ice.chillSeconds, tier), deepen: ice.deepen, floor: byTier(ice.floor, tier) })
+      : frostBolts ? (variety ? ice.light : { chill: masteryRules.chill, chillSeconds: masteryRules.chillSeconds }) : null,
+    frost = chillBy !== null,
+    chillIt = (m: Monster) => chill(this, m, chillBy!.chill, chillBy!.chillSeconds, 'deepen' in chillBy! ? chillBy.deepen : 0, 'floor' in chillBy! ? chillBy.floor : chillBy!.chill),
+    // A fire mage's fireball sets what it takes burning (`mage-spells.ts`).
+    burnRate = visual === 'staff' && variety === 'fire' ? f(power * varietyRules.fire.burn) : 0;
   const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);
@@ -540,7 +547,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
     if (stats && stagger > 0) reel(this, other, from, stagger, p);
-    if (frost) chill(this, other, chillBy!.chill, chillBy!.chillSeconds);
+    if (frost) chillIt(other);
+    if (burnRate > 0) setBurning(this, other, f(burnRate * part), varietyRules.fire.burnSeconds, p);
     this.blows.push({
       serial: this.nextBlow++,
       from: { ...(chained ? hopFrom : from) },
@@ -568,7 +576,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (!foe.raider) foe.angry = true;
   if (foe.animal !== null) foe.provokedBy = p.id;
   if (stats && stagger > 0) reel(this, foe, from, stagger, p);
-  if (frost) chill(this, foe, chillBy!.chill, chillBy!.chillSeconds);
+  if (frost) chillIt(foe);
+  if (burnRate > 0) setBurning(this, foe, burnRate, varietyRules.fire.burnSeconds, p);
   this.blows.push({
     serial: this.nextBlow++,
     from: { ...from },
@@ -786,7 +795,7 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
     this.engage(p);
     const damage = f(this.blowStrength(p) * .1 * damageTakenMultiplier(person!) / person!.vitalityMultiplier());
     person!.health = f(person!.health - damage);
-    p.ready = this.time + swingInterval(p);
+    p.ready = this.time + swingInterval(p, this);
     p.swingAt = this.time;
     this.blows.push({serial:this.nextBlow++,from:{...p.position},to:{...person!.position},damage:lround(damage*100),onPerson:true,ranged:shoots(p),at:this.time,person:person!.id,attacker:p.id,strike:StrikeKind.Single,primary:true});
     this.hurtGuest(person!,person!.health <= 0);

@@ -77,6 +77,17 @@ describe("merged tree children's skills", () => {
     expect(heldFast(fight.foes[2], fight.town.time + 0.5)).toBe(true);
     expect(heldFast(fight.foes[0], fight.town.time + 0.5)).toBe(false);
   });
+  it("every mage throws arcane missiles from its first tier, each at its own enemy, landing a flight later", () => {
+    only({ merge: true, kindUpgrades: true });
+    const fight = standing('mage', [[2, 0], [3, 0.5], [3, -0.5]], 1);
+    expect(kindCasts(fight.combat).map((c) => c.skill)).toEqual(['missiles']);
+    const before = fight.foes.map((m) => m.health);
+    land(fight);
+    expect(fight.foes.map((m, i) => m.health < before[i])).toEqual([false, false, false]);
+    fight.town.time += 0.5;
+    castKindSkills(fight.combat);
+    expect(fight.foes.map((m, i) => m.health < before[i])).toEqual([true, true, true]);
+  });
   it('casts nothing at the first tier or with the experiment off', () => {
     only({ merge: true, kindUpgrades: false });
     expect(kindCasts(standing('warrior', [[2.4, 0], [2.6, 0.4]], 2, true).combat)).toEqual([]);

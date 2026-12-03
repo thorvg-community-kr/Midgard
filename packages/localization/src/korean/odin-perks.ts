@@ -207,5 +207,15 @@ export const odinPerkPhrases: Phrases = {
   'Arrow storm': '화살 폭풍',
   'Fire runner': '불길 질주',
   "Thor's hammer": '토르의 망치',
+  // A mage's thrown skills and its common spells (`kind-skills.ts`).
+  Thunderbolt: '벼락 투척',
+  'Ball lightning': '구전',
+  'Icicle fan': '고드름 부채',
+  'Frost nova': '서리 폭발',
+  'Great fireball': '거대 화염구',
+  'Arcane missiles': '마력 화살',
+  'Rune ward': '룬 수호',
+  'Mages throw a rune to a hurt ally in a fight; it takes the worst of the next blow.':
+    '마법사가 싸우는 중 다친 아군에게 룬을 던져, 다음 일격의 대부분을 막아 줍니다.',
   'Timber rhythm': '벌목 박자',
 };
