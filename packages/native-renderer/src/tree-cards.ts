@@ -5,7 +5,8 @@
 // each, so the wide title cost several times the old one. Below `cardRules.zoom` a piece of scenery is rasterised
 // once, at the texels a world unit the screen shows it at, into a picture held in its own scene: the wind, the fade
 // in front of the fight and the felling still move and thin that scene, and a picture costs nothing to move. At the
-// usual zoom and closer every piece is its outlines, as before. Like the horde's cards (`monster-cards.ts`).
+// closest view, nearby scenery keeps its outlines if the card would have to be stretched. Like the horde's cards
+// (`monster-cards.ts`).
 import { PictureNode, SceneNode, ShapeNode, type Shade } from './paint';
 import { toned } from './webcanvas-adapter';
 import type { WorldRendererState } from './world-renderer-state';
@@ -18,10 +19,8 @@ export const cardRules = {
    * game (2.46 at its widest and usual) keeps the outlines of the play area, where a picture's edge would be a soft
    * pixel, and draws the dimmed forests beyond from their pictures. */
   zoom: 2,
-  /** Closer in too, every piece of scenery in view is drawn from its picture (made at the screen's own texels a
-   * pixel, so its edge is as sharp as its outlines but for half a pixel of resampling): a swaying canopy is a picture
-   * skewed about its foot, where its three or four outlines were prepared again by ThorVG at every step of the wind.
-   * False draws what is near as outlines, as before. */
+  /** Closer in too, a canopy in view uses a picture while its edge can stay as sharp as its outlines. A picture
+   * skews about its foot, where ThorVG would prepare its three or four outlines at every step of the wind. */
   close: true,
   /** Milliseconds a frame spent making pictures at most; what has none yet is drawn as outlines meanwhile. */
   budget: 3,
@@ -49,9 +48,13 @@ export function showTreeCards(s: WorldRendererState): void {
   const on = !s.editorView && !s.sceneView,
     wide = on && s.view.zoom <= cardRules.zoom,
     pixels = s.view.zoom * (s.pixelRatio || 1),
-    density = cardRules.densities.find((d) => pixels <= d) ?? cardRules.densities[cardRules.densities.length - 1],
+    most = cardRules.densities[cardRules.densities.length - 1],
+    density = cardRules.densities.find((d) => pixels <= d) ?? most,
+    minimum = pixels * cardRules.keep[0],
     from = performance.now(),
-    close = on && !wide && cardRules.close,
+    // At maximum zoom even the highest density can be too low for nearby scenery. Baking it would fail the
+    // density check on the next frame. Distant scenery can keep a picture at the highest available density.
+    close = on && !wide && cardRules.close && minimum <= most,
     view = close ? viewRect(s) : null,
     // What stands in view, its sway's reach to either side included.
     inView = (scene: SceneNode) => {
@@ -77,7 +80,7 @@ export function showTreeCards(s: WorldRendererState): void {
         if (card) outlines(child, card);
         continue;
       }
-      if (card && (card.density < pixels * cardRules.keep[0] || card.density > pixels * cardRules.keep[1] || card.shade !== child.shade || !sameShapes(child, card))) {
+      if (card && (card.density < Math.min(minimum, most) || card.density > pixels * cardRules.keep[1] || card.shade !== child.shade || !sameShapes(child, card))) {
         drop(child, card);
         card = undefined;
       }

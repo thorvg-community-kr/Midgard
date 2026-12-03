@@ -269,6 +269,11 @@ export class WalkGrid {
         }
         // A walking step touches at most four adjacent tiles. Only nearby building footprints can intercept it.
         const ax = Math.floor(a.x), ay = Math.floor(a.y), bx = Math.floor(b.x), by = Math.floor(b.y);
+        if (ax === bx && ay === by && ax >= 0 && ay >= 0 && ax < this.columns && ay < this.rows) {
+            const walls = this.cellWalls[ay * this.columns + ax];
+            if (walls) for (let i = 0; i < walls.length; ++i) if (footSegmentBlockedBy(a, b, walls[i])) return true;
+            return false;
+        }
         if (Math.abs(ax - bx) <= 1 && Math.abs(ay - by) <= 1 &&
             Math.min(ax, bx) >= 0 && Math.min(ay, by) >= 0 && Math.max(ax, bx) < this.columns && Math.max(ay, by) < this.rows) {
             for (let y = Math.min(ay, by); y <= Math.max(ay, by); ++y)
@@ -290,9 +295,7 @@ export class WalkGrid {
                 for (const k of this.wallsBy[y * columns + x]) {
                     if (this.wallSeen[k] === seen) continue;
                     this.wallSeen[k] = seen;
-                    const wall = this.obstacles[k], radius = wall.half * Math.SQRT2 + Math.hypot(footBounds.halfX, footBounds.halfY);
-                    if (Math.max(a.x, b.x) < wall.center.x - radius || Math.min(a.x, b.x) > wall.center.x + radius || Math.max(a.y, b.y) < wall.center.y - radius || Math.min(a.y, b.y) > wall.center.y + radius) continue;
-                    if (footSegmentBlockedBy(a, b, wall)) return true;
+                    if (footSegmentBlockedBy(a, b, this.obstacles[k])) return true;
                 }
         return false;
     }
@@ -553,11 +556,18 @@ export class WalkGrid {
                 const reach = f32(f32(f.half * f32(1.415)) + 1), x0 = Math.max(0, Math.floor(f32(f.center.x - reach))), x1 = Math.min(f32(this.columns - 1), Math.floor(f32(f.center.x + reach))), y0 = Math.max(0, Math.floor(f32(f.center.y - reach))), y1 = Math.min(f32(this.rows - 1), Math.floor(f32(f.center.y + reach)));
                 for (let y = y0; y <= y1; ++y)
                     for (let x = x0; x <= x1; ++x) {
-                        const cell = y * this.columns + x, walls = this.cellWalls[cell];
-                        this.nearObstacle[cell] = 1;
-                        if (walls) walls.push(f);
-                        else this.cellWalls[cell] = [f];
+                        this.nearObstacle[y * this.columns + x] = 1;
                     }
+                // A foot can only meet the wall within its rotated outline, expanded by the width of the foot.
+                const span = f.half * (Math.abs(Math.cos(f.angle)) + Math.abs(Math.sin(f.angle)));
+                const left = Math.max(0, Math.floor(f.center.x - span - footBounds.halfX));
+                const right = Math.min(this.columns - 1, Math.floor(f.center.x + span + footBounds.halfX));
+                const top = Math.max(0, Math.floor(f.center.y - span - footBounds.halfY));
+                const bottom = Math.min(this.rows - 1, Math.floor(f.center.y + span + footBounds.halfY));
+                for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+                    const cell = y * this.columns + x;
+                    (this.cellWalls[cell] ??= []).push(f);
+                }
             }
         }
         // Route only through traversable geometry. Rejecting a shortest route

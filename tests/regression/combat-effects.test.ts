@@ -8,7 +8,7 @@ import { Calling, Monster, Role, type Hit, type Person } from '../../packages/en
 import { CombatCue, MonsterRank } from '../../packages/engine/src/combat-events';
 import { point, type Point } from '../../packages/engine/src/geometry';
 import { Traffic } from '../../packages/engine/src/traffic';
-import { SceneNode, TextNode } from '../../packages/native-renderer/src/paint';
+import { identity, SceneNode, ShapeNode, TextNode } from '../../packages/native-renderer/src/paint';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { moveAgents } from '../../packages/native-renderer/src/world-people';
 import { tone, combatLayers } from '../../packages/native-renderer/src/combat-paint';
@@ -34,7 +34,9 @@ import { updateCombatPresentation } from '../../packages/native-renderer/src/com
 import { monsterParts as rigOf } from '../../packages/native-renderer/src/world-sprites';
 import { afterContact, hitReaction, recoilSeconds } from '../../packages/native-renderer/src/hit-response';
 import { drawParticles, particleCensus, particleLayerNodes, particleNodes, particleRowNode } from '../../packages/native-renderer/src/particles/particle-draw';
-import { liveParticles } from '../../packages/native-renderer/src/particles/particle-system';
+import { liveParticles, particlesOf } from '../../packages/native-renderer/src/particles/particle-system';
+import { toneOf } from '../../packages/native-renderer/src/particles/particle-tones';
+import { ParticleTier } from '../../packages/native-renderer/src/particles/particle-recipe';
 import { odinPast } from '../../packages/engine/src/odin-identity';
 import { Race } from '../../packages/engine/src/person';
 
@@ -232,6 +234,53 @@ describe('combat text', () => {
 });
 
 describe('contact effects', () => {
+  it('keeps a subpixel fleck alive as zoom and pixel density reveal its original outline', () => {
+    const { s, town } = world(), sys = particlesOf(s, town);
+    sys.burst('remains-shard', { foot: point(5, 5), seed: 7,
+      change: { shape: 'dot', size: .008, life: 2, delay: 0, fade: 'none' } });
+    s.view.zoom = 1;
+    s.pixelRatio = 1;
+    drawParticles(s, town);
+    expect(sys.live).toBe(1);
+    expect(particleNodes(s).shapes).toBe(0);
+    sys.pool.size[0] = .4;
+    s.view.zoom = 4;
+    drawParticles(s, town);
+    const group = particleLayerNodes(s)[0], shape = group.children.find(node => node.alpha) as ShapeNode;
+    expect([...shape.curves!.codes.slice(0, shape.curves!.commands)]).toEqual([0, 1, 1, 1, 3]);
+    s.view.zoom = 12;
+    s.pixelRatio = 4;
+    drawParticles(s, town);
+    expect(shape.curves!.codes.slice(0, shape.curves!.commands)).toContain(2);
+    sys.pool.tone[0] = toneOf([80, 40, 20], 0);
+    drawParticles(s, town);
+    expect(particleNodes(s).shapes).toBe(0);
+    expect(sys.live).toBe(1);
+  });
+  it('moves a lone dust shape without sending its cubics again and folds a second into the same painter slot', () => {
+    const { s, town } = world(), sys = particlesOf(s, town);
+    const emit = (x: number) => sys.burst('dust-light', { foot: point(x, 5), seed: 51,
+      change: { tier: ParticleTier.Ground, fade: 'none', sizeCurve: 'steady', delay: 0, life: 2 } });
+    emit(5);
+    advance(town, .1);
+    drawParticles(s, town);
+    const group = particleLayerNodes(s)[0], shape = group.children.find(node => node.alpha) as ShapeNode;
+    const local = shape.curves, version = shape.pathVersion, matrix = shape.matrix;
+    advance(town, .1);
+    drawParticles(s, town);
+    expect(shape.pathVersion).toBe(version);
+    expect(shape.matrix).not.toEqual(matrix);
+    emit(6);
+    advance(town, .1);
+    drawParticles(s, town);
+    expect(group.children.filter(node => node.alpha)).toEqual([shape]);
+    expect(shape.matrix).toEqual(identity);
+    expect(shape.curves!.commands).toBe(local!.commands * 2);
+    sys.end(1);
+    drawParticles(s, town);
+    expect(shape.curves).toBe(local);
+    expect(shape.matrix).not.toEqual(identity);
+  });
   it('holds a melee contact and briefly inks only the creature struck', () => {
     const { town, s } = world(), hero = resident(town, point(10, 10)),
       foe = monster(town, point(10.6, 10)), bystander = monster(town, point(10.2, 10.8));
@@ -346,6 +395,31 @@ describe('contact effects', () => {
 });
 
 describe('health bars', () => {
+  it('leaves empty bar paths alone between showing a bar and hiding it again', () => {
+    const { town, s } = world(), hero = resident(town, point(10, 10));
+    frame(s, town);
+    const back = barShapesOf(s)!.back, quiet = back.pathVersion;
+    frame(s, town);
+    expect(back.pathVersion).toBe(quiet);
+    expect(back.alpha).toBe(0);
+    frame(s, town, [hero.id]);
+    expect(back.alpha).toBe(255);
+    expect(back.commands).toHaveLength(1);
+    const visible = back.pathVersion;
+    frame(s, town, [hero.id]);
+    expect(back.pathVersion).toBe(visible);
+    hero.position.x += 0.25;
+    frame(s, town, [hero.id]);
+    expect(back.pathVersion).toBeGreaterThan(visible);
+    frame(s, town);
+    const hidden = back.pathVersion;
+    expect(back.commands).toHaveLength(0);
+    frame(s, town);
+    expect(back.pathVersion).toBe(hidden);
+    frame(s, town, [hero.id]);
+    expect(back.alpha).toBe(255);
+    expect(back.commands).toHaveLength(1);
+  });
   it('shows the delayed damage chip only on a wounded settler', () => {
     const { town, s } = world(), hero = resident(town, point(10, 10)),
       boss = monster(town, point(10.6, 10), MonsterRank.Guardian);

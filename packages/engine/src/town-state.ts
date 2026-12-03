@@ -28,7 +28,7 @@ const indexes = new WeakMap<readonly unknown[], { size: number; at: Map<number, 
  * Finds by id through an index of the list. The lists are replaced, cut and spliced all over the engine, so the
  * index is trusted only for an entry that still holds that id; anything else is looked for in the list itself.
  */
-function lookup<T extends { id: number }>(list: readonly T[], id: number): T | null {
+export function lookupById<T extends { id: number }>(list: readonly T[], id: number): T | null {
   if (id < 0) return null;
   let index = indexes.get(list);
   if (!index) indexes.set(list, (index = { size: -1, at: new Map() }));
@@ -129,7 +129,7 @@ export class TownState {
   static readonly startingTime = TownState.secondsPerDay * .3;
   constructor(public world: WorldMap) { settlePlaces(world); this.sky = new Sky(world.seed()); this.dice = (Math.imul(world.seed(), 2246822519) + 7) >>> 0; this.open = new Uint8Array(world.dungeons().length); this.time = TownState.startingTime; }
   map(): WorldMap { return this.world; } roads(): RoadNetwork { return this.network; } walking(): WalkGrid { return this.grid; } buildings(): readonly Building[] { return this.placed; } fields(): readonly Field[] { return this.farmland; } people(): readonly Person[] { return this.folk; }
-  building(id: number): Building | null { return lookup(this.placed, id); } person(id: number): Person | null { return lookup(this.folk, id); }
+  building(id: number): Building | null { return lookupById(this.placed, id); } person(id: number): Person | null { return lookupById(this.folk, id); }
   opened(dungeon: number): boolean { return dungeon >= 0 && dungeon < this.open.length && !!this.open[dungeon]; }
   settlements(): readonly CampEconomy[] { return this.villages; } receipts(): readonly CampReceipt[] { return this.deliveries; } monsters(): readonly Monster[] { return this.beasts; } wildlife(): readonly Monster[] { return this.animals; } wildlifeCalls(): readonly AnimalCall[] { return this.animalCalls; } hits(): readonly Hit[] { return this.blows; } treeEvents(): readonly TreeWorkEvent[] { return this.timberEvents; } expeditions(): readonly Expedition[] { return this.parties; }
   raids(): number { return this.raidCount; } clock(): number { return this.time; } climate() { return this.sky.now(); } weather(): Sky { return this.sky; } isTitleAutoplay(): boolean { return this.titleShowcase; } titleAutoplaySubject(): Person | null { return this.person(this.titleBuilder); }

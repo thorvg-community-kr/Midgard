@@ -25,6 +25,7 @@ import type { Rect } from '../../native-ui/src/types';
 import { sproutGone } from './crowd-blows';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
 import type { SceneNode } from './paint';
+import { beginRigPictures } from './sprout-rig-pictures';
 import { footfall, groundThump } from './footfall-dust';
 import { registerPick, type PickSource } from './world-pick-registry';
 import { registerDepth, cullAround, standingRow, reachesView, type Reach } from './world-depth';
@@ -287,6 +288,7 @@ function beatOf(seed: number, id: number, seconds: number, reduced: boolean): ty
 
 /** Starts the frame: every sprite is unseen until its person is met again. */
 export function beginSprouts(s: WorldRendererState): void {
+  beginRigPictures();
   for (const sprite of s.sprouts.values()) sprite.seen = false;
 }
 /** Keep the foot on its interpolated world position between drawings. */
@@ -430,6 +432,11 @@ export function moveSprout(
     sprite.at.y = sprite.pick.foot.y = foot.y;
     return;
   }
+  // The art is 177 units tall. Keep the original curves when the screen would magnify its texels.
+  const scale = tierLook.scale[sprite.wears.tier ?? 1] ?? 1;
+  const pixels = s.view.zoom * s.pixelRatio * scale;
+  sprite.figure.root.showPictures(!s.sceneView && detail !== 'crowd' && s.sprouts.size > crowdSize &&
+    pixels * sproutHeight <= 150, pixels <= 6 ? 6 : pixels <= 12 ? 12 : 0);
   const entering = !sprite.shown || sprite.row < 0,
     fps = s.editorView ? unitAnimationFps : smallUnitFps(s.view.zoom),
     distant = fps < unitAnimationFps,

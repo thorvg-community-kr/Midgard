@@ -30,6 +30,9 @@ interface Band {
   shape: ShapeNode;
   /** The band's matrix into the ground layer (a scene's child carries the scene's). */
   m: Matrix;
+  /** The last contour sent to the baking canvas. Culling may replace it as the view moves. */
+  pathVersion: number;
+  path?: Path2D;
   /** World pixels it covers, or null when it has no outline. */
   box: Box | null;
 }
@@ -106,7 +109,7 @@ export class GroundBake {
     const toWorld: Affine = [g[0], g[1], g[2], g[3], g[4], g[5]];
     const collect = (node: ShapeNode | SceneNode, m: Affine) => {
       if (node instanceof SceneNode) for (const child of node.children) collect(child as ShapeNode | SceneNode, times(m, child.matrix));
-      else this.bands.push({ shape: node, m: [m[0], m[1], m[2], m[3], m[4], m[5], 0, 0, 1], box: null });
+      else this.bands.push({ shape: node, m: [m[0], m[1], m[2], m[3], m[4], m[5], 0, 0, 1], pathVersion: -1, box: null });
     };
     for (const node of run) collect(node as ShapeNode | SceneNode, toWorld);
   }
@@ -226,13 +229,18 @@ export class GroundBake {
     for (const band of this.bands) {
       const shape = band.shape;
       if (!shape.alpha || !shape.color || !shape.commands.length) continue;
-      const b = (band.box = bandBox(band));
+      if (band.pathVersion !== shape.pathVersion) {
+        band.pathVersion = shape.pathVersion;
+        band.box = bandBox(band);
+        band.path = undefined;
+      }
+      const b = band.box;
       if (!b || b.right < box.left || b.left > box.right || b.bottom < box.top || b.top > box.bottom) continue;
       const m = band.m;
       g.setTransform(m[0] * d, m[3] * d, m[1] * d, m[4] * d, (m[2] - left) * d, (m[5] - top) * d);
       const c = shape.color;
       g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${(c[3] ?? 255) / 255})`;
-      g.fill(path(shape.commands), shape.rule === 'evenOdd' ? 'evenodd' : 'nonzero');
+      g.fill(band.path ??= path(shape.commands), shape.rule === 'evenOdd' ? 'evenodd' : 'nonzero');
     }
     const data = g.getImageData(0, 0, size, size).data,
       rgba = new Uint8Array(data.buffer, data.byteOffset, data.length);

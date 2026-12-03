@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { Climate, Weather, Sky } from '../../packages/engine/src/climate';
 import { Camera } from '../../packages/engine/src/geometry';
-import { ShapeNode } from '../../packages/native-renderer/src/paint';
+import { PictureNode, ShapeNode } from '../../packages/native-renderer/src/paint';
+import { cloudBlotches, CloudMottle, warmCloudField } from '../../packages/native-renderer/src/cloud-mottle';
 import type { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { weather } from '../../packages/native-renderer/src/world-weather';
+
+it('preserves the seeded cloud pattern across wrapped lattice rows and loading slices', () => {
+  const digest = (pixels: Uint8Array | Uint32Array) => createHash('sha256').update(pixels).digest('hex');
+  // A short field skips lattice rows, while the full field reuses each one over several slices.
+  expect(digest(cloudBlotches(93, 5, 33))).toBe('2472f6051542315440ba5fe63160845432425a2a81573e3a227a9612ba9332fb');
+  for (const _ of warmCloudField()) { /* Finish the same slices used during loading. */ }
+  const first = new CloudMottle().layer().children[0] as PictureNode;
+  expect(digest(first.data)).toBe('d0d76bc9867b1c8a86993b10ce7fcc80f9ede173aa968ef3a6f9d0acccf4f361');
+});
 
 function fixture(kind: Weather, intensity = 1, wind = 0.5, zoom = 1) {
   const climate = Object.assign(new Climate(), { weather: kind, intensity, wind });
@@ -11,6 +22,7 @@ function fixture(kind: Weather, intensity = 1, wind = 0.5, zoom = 1) {
     view: new Camera(0, 0, zoom),
     viewWidth: 1280,
     viewHeight: 800,
+    pixelRatio: 1,
     weatherAt: -1,
     shownGrey: 0,
     shownSun: 1,
@@ -73,13 +85,46 @@ describe('precipitation motion follows the current wind', () => {
     },
   );
   it('keeps falling snow downwind through the same weakening gust', () => {
-    const { draw, climate } = fixture(Weather.Snow, 1, 1);
-    const before = draw(100)[0];
+    const { draw, state, climate } = fixture(Weather.Snow, 1, 1);
+    draw(100);
+    const flakes = state.precipitation.rings!, before = flakes.points[0];
     climate.wind = 0.999;
-    const after = draw(100.01)[0];
-    expect(before[0]).toBe('E');
-    expect(after[0]).toBe('E');
-    expect(wrappedDelta(Number(after[1]), Number(before[1]), 1280)).toBeGreaterThan(0);
+    draw(100.01);
+    expect(state.precipitation.rings).toBe(flakes);
+    expect(wrappedDelta(flakes.points[0], before, 1280)).toBeGreaterThan(0);
+  });
+  it('shares one flat path across flakes, rounding larger flakes on denser screens', () => {
+    const { draw, state } = fixture(Weather.Snow);
+    draw(0);
+    const snow = state.precipitation, flakes = snow.rings!;
+    expect(new Set(flakes.sizes.subarray(0, flakes.count))).toEqual(new Set([4, 8]));
+    expect(snow.width).toBe(0);
+    expect(snow.commands).toHaveLength(0);
+    state.pixelRatio = 3;
+    draw(0);
+    expect(new Set(flakes.sizes.subarray(0, flakes.count))).toEqual(new Set([8]));
+    expect(snow.width).toBeCloseTo(0.55);
+    const style = snow.styleVersion;
+    draw(0.01);
+    expect(snow.styleVersion).toBe(style);
+  });
+  it('clears snow outlines when rain starts and keeps settled dry weather clean', () => {
+    const { draw, state, climate } = fixture(Weather.Snow);
+    draw(0);
+    climate.weather = Weather.Rain;
+    expect(draw(1).length).toBeGreaterThan(0);
+    expect(state.precipitation.rings).toBeUndefined();
+    climate.weather = Weather.Clear;
+    draw(90);
+    expect(state.precipitation.alpha).toBe(0);
+    const path = state.precipitation.version, overcast = state.overcast.version;
+    draw(93);
+    expect(state.precipitation.version).toBe(path);
+    expect(state.overcast.version).toBe(overcast);
+    climate.weather = Weather.Snow;
+    draw(120);
+    expect(state.precipitation.commands).toHaveLength(0);
+    expect(state.precipitation.rings?.count).toBeGreaterThan(0);
   });
   it('stays downwind through actual changing Sky gusts after a long-running presentation clock', () => {
     const { draw, climate } = fixture(Weather.Storm, 1, 1),

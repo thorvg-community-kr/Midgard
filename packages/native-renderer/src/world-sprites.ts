@@ -6,6 +6,7 @@ import { DungeonKind, type Dungeon } from '../../engine/src/world-types';
 import { SceneNode, TextNode, PaintNode, type Rgb } from './paint';
 import { poly, oval, stroke, opaque, scale, glow } from './sprite-primitives';
 import { monsterBody } from './monster-figures';
+import { registerMonsterShadow } from './monster-cards';
 import { MonsterRank } from '../../engine/src/combat-events';
 import type { FoeLook } from '../../engine/src/campaign-steps';
 export interface TextBounds {
@@ -70,6 +71,7 @@ function monster(root: SceneNode, lair: DungeonKind, id: number, rank: MonsterRa
     // The figure is a rig posed by shared clips (monster-figures.ts); `body` stays free for recoil and the like.
     shadow = monsterBody(body, lair, id, rank, whole, look);
   root.add(shadow).add(body);
+  registerMonsterShadow(root, body, shadow);
   monsterRigs.set(root, { body, shadow, last: point(-1, -1), facing: 1 });
 }
 function dungeonCenter(site: Dungeon): Point {

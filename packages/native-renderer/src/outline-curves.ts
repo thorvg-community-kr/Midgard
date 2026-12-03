@@ -58,21 +58,37 @@ export class Curves {
   }
   /** Appends commands and their points as `codes` and `points` hold them (another `Curves`' own, copied). */
   append(codes: Uint8Array, points: Float32Array): this {
-    while (this.commands + codes.length > this.codes.length) {
-      const grown = new Uint8Array(this.codes.length * 2);
-      grown.set(this.codes);
-      this.codes = grown;
-    }
-    if (this.used + points.length > this.points.length) {
-      const grown = new Float32Array(Math.max(this.points.length * 2, this.used + points.length));
-      grown.set(this.points.subarray(0, this.used));
-      this.points = grown;
-    }
+    this.reserve(codes.length, points.length);
     this.codes.set(codes, this.commands);
     this.points.set(points, this.used);
     this.commands += codes.length;
     this.used += points.length;
     return this;
+  }
+  private reserve(commands: number, coordinates: number): void {
+    if (this.commands + commands > this.codes.length) {
+      const grown = new Uint8Array(Math.max(this.codes.length * 2, this.commands + commands));
+      grown.set(this.codes);
+      this.codes = grown;
+    }
+    if (this.used + coordinates > this.points.length) {
+      const grown = new Float32Array(Math.max(this.points.length * 2, this.used + coordinates));
+      grown.set(this.points.subarray(0, this.used));
+      this.points = grown;
+    }
+  }
+  /** Appends an immutable outline whose arrays hold just its commands and coordinates. */
+  appendTransformed(codes: Uint8Array, src: Float32Array, frame: { x: number; y: number; a: number; b: number; c: number; d: number }): void {
+    this.reserve(codes.length, src.length);
+    this.codes.set(codes, this.commands);
+    this.commands += codes.length;
+    const dst = this.points, { a, b, c, d, x, y } = frame;
+    let at = this.used;
+    for (let i = 0; i < src.length; i += 2) {
+      dst[at++] = x + a * src[i] + c * src[i + 1];
+      dst[at++] = y + b * src[i] + d * src[i + 1];
+    }
+    this.used = at;
   }
   /** How many points the commands hold. */
   get pointCount(): number {

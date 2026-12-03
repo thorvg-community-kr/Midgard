@@ -1,4 +1,4 @@
-// Settlers show a delayed chip when hurt and a bleed-out ring when downed; a tree child a small bar while hurt.
+// Settlers show a delayed health chip when hurt; a tree child shows a small bar while hurt.
 import { odinOf } from '../../engine/src/odin-identity';
 import { project, type Point } from '../../engine/src/geometry';
 import { viewRect } from './world-depth';
@@ -21,15 +21,32 @@ export interface BarTrack {
   hurtAt: number;
   seen: number;
 }
+/** A colour's rectangles in painter order. Unchanged bars keep their native path between frames. */
+class BarShape extends ShapeNode {
+  private used = 0;
+  rect(x: number, y: number, w: number, h: number, radius = 0): void {
+    const index = this.used++, old = this.commands[index];
+    if (old?.[0] === 'R' && old[1] === Math.fround(x) && old[2] === Math.fround(y) &&
+        old[3] === Math.fround(w) && old[4] === Math.fround(h) && old[5] === Math.fround(radius)) return;
+    this.commands.length = index;
+    this.appendRect(x, y, w, h, radius, radius);
+  }
+  finish(): void {
+    if (this.commands.length > this.used) {
+      this.commands.length = this.used;
+      this.pathVersion++;
+      this.version++;
+    }
+    this.opacity(this.used ? 255 : 0);
+    this.used = 0;
+  }
+}
 interface Shapes {
-  back: ShapeNode;
-  chip: ShapeNode;
-  friend: ShapeNode;
+  back: BarShape;
+  chip: BarShape;
+  friend: BarShape;
   /** Odin's bar when little is left. */
-  low: ShapeNode;
-  ringBack: ShapeNode;
-  ring: ShapeNode;
-  ringUrgent: ShapeNode;
+  low: BarShape;
 }
 interface BarState {
   town: Town;
@@ -75,10 +92,10 @@ function bar(
   edge = 1,
   fill = shapes.friend,
 ): void {
-  shapes.back.appendRect(x - width / 2 - edge, y - edge, width + 2 * edge, height + 2 * edge, edge, edge);
+  shapes.back.rect(x - width / 2 - edge, y - edge, width + 2 * edge, height + 2 * edge, edge);
   if (t.chip > t.shown)
-    shapes.chip.appendRect(x - width / 2 + width * t.shown, y, width * (t.chip - t.shown), height);
-  if (t.shown > 0) fill.appendRect(x - width / 2, y, width * t.shown, height);
+    shapes.chip.rect(x - width / 2 + width * t.shown, y, width * (t.chip - t.shown), height);
+  if (t.shown > 0) fill.rect(x - width / 2, y, width * t.shown, height);
 }
 /**
  * Bars grow with the zoom only as its square root about `at` (the widest view of a desktop), so they read at the
@@ -92,18 +109,15 @@ const barShrink = (zoom: number): number => Math.sqrt(barRules.at / (zoom || bar
 export const odinBar = { width: 18, height: 2.05, edge: 0.6, gap: 2.4, low: 1 / 3 };
 const player = (p: Person) => p.faction === 0 && p.role === Role.Resident;
 
-/** Redraws every bar and ring in a handful of shared shapes. */
+/** The visible health bars share one shape per colour. */
 export function updateUnitBars(s: WorldRendererState, town: Town, selected: readonly number[] = []): void {
   let state = states.get(s);
   if (!state || state.town !== town) {
     const shapes: Shapes = {
-      back: new ShapeNode().fill(...tone.ink, 215),
-      chip: new ShapeNode().fill(...tone.peach),
-      friend: new ShapeNode().fill(...tone.leaf),
-      low: new ShapeNode().fill(...tone.rust),
-      ringBack: new ShapeNode().fill(...tone.ink, 200),
-      ring: new ShapeNode().fill(...tone.peach),
-      ringUrgent: new ShapeNode().fill(...tone.rust),
+      back: new BarShape().fill(...tone.ink, 215),
+      chip: new BarShape().fill(...tone.peach),
+      friend: new BarShape().fill(...tone.leaf),
+      low: new BarShape().fill(...tone.rust),
     };
     if (state) for (const shape of Object.values(state.shapes)) combatLayers(s).bars.remove(shape);
     state = { town, tracks: new Map(), small: new Set(), shapes };
@@ -112,14 +126,13 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
   const { shapes } = state,
     layer = combatLayers(s).bars;
   for (const shape of Object.values(shapes)) {
-    shape.reset();
     if (!layer.children.includes(shape)) layer.add(shape);
   }
   const now = town.clock(),
     seen = new Set<string>(),
     chosen = new Set(selected),
     view = viewRect(s),
-    // A bar or ring over someone off the screen is not drawn (its health is still followed).
+    // A bar over someone off the screen is not drawn (its health is still followed).
     offScreen = (foot: Point, above: number) =>
       s.viewWidth > 0 && (foot.x + 16 < view.x || foot.x - 16 > view.x + view.w || foot.y + 8 < view.y || foot.y - above > view.y + view.h);
   const k = barShrink(s.view.zoom),
@@ -184,5 +197,6 @@ export function updateUnitBars(s: WorldRendererState, town: Town, selected: read
   wanted.push(...smalls.slice(0, crowdBars.most));
   if (wanted.length > maxBars) wanted.sort((a, b) => b.priority - a.priority);
   for (let i = 0; i < Math.min(maxBars, wanted.length); i++) wanted[i].draw();
+  for (const shape of Object.values(shapes)) shape.finish();
   for (const key of state.tracks.keys()) if (!seen.has(key)) state.tracks.delete(key);
 }

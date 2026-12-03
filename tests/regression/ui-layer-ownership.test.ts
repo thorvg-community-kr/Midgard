@@ -84,6 +84,35 @@ it('reuses a static portrait and repaints it when its position, clip or opacity 
     portrait.dispose();
   }
 });
+it('updates a changing HUD slot without detaching its clipped and overlapping siblings', () => {
+  const target = new MemoryCanvas(40, 20), view = new Rect(0, 0, 40, 20);
+  const canvas = new tvg.Canvas(target as unknown as OffscreenCanvas, { width: 40, height: 20, enableDevicePixelRatio: false });
+  const c = new Context(tvg, {}), theme = Theme.dark();
+  canvas.add(c.scene());
+  const draw = (red: number) => {
+    c.begin(theme, view, 1);
+    c.rect(view, rgba(red, 0, 0));
+    c.clip(new Rect(10, 0, 20, 20), () => c.rect(view, rgba(0, 128, 0)));
+    c.rect(new Rect(20, 0, 20, 20), rgba(0, 0, 128));
+    c.end();
+    canvas.update().render();
+  };
+  try {
+    draw(60);
+    draw(120);
+    const remove = vi.spyOn(c.scene(), 'remove');
+    draw(180);
+    expect(remove).not.toHaveBeenCalled();
+    const pixel = (x: number) => Array.from(target.pixels.subarray(x * 4, x * 4 + 4));
+    expect(pixel(5)).toEqual([180, 0, 0, 255]);
+    expect(pixel(15)).toEqual([0, 128, 0, 255]);
+    expect(pixel(25)).toEqual([0, 0, 128, 255]);
+  } finally {
+    canvas.remove();
+    c.destroy();
+    canvas.destroy();
+  }
+});
 it('keeps unique Paint ownership when retained icons move between dynamic nested clips', () => {
   const canvas = new tvg.Canvas(new OffscreenCanvas(160, 120), {
       width: 160,

@@ -1,7 +1,7 @@
 import { contactReach } from './monster-engagement';
 import { noteStruck } from './worker-strikes';
 import { placeOn } from './place-order';
-import { TownState } from './town-state';
+import { TownState, lookupById } from './town-state';
 import type { CampEconomy } from './camp-economy';
 import { Person, Monster, AnimalKind, Activity } from './person';
 import { Resources, Product } from './building-catalog';
@@ -28,9 +28,7 @@ export interface WildlifeTown extends TownState {
   calendar(): Calendar;
 }
 export function creature(this: TownState, id: number): Monster | null {
-  for (const group of [this.beasts, this.animals])
-    for (const creature of group) if (creature.id === id) return creature;
-  return null;
+  return lookupById(this.beasts, id) ?? lookupById(this.animals, id);
 }
 export function creatureTarget(this: TownState, id: number): Monster | null {
   return creature.call(this, id);

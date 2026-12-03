@@ -35,6 +35,9 @@ export function prepareCrowdPicture(paint: SceneNode, budget: { left: number }):
   return raster(frame.inks);
 }
 
+// Only the final card is retained. The scanlines and supersampled image can serve the next pose.
+const rows: { edges: number[]; count: number }[] = [];
+let samples = new Uint32Array();
 function raster(inks: readonly CrowdInk[]): PictureNode {
   const saved = pixels.get(inks);
   if (saved) return saved;
@@ -46,12 +49,13 @@ function raster(inks: readonly CrowdInk[]): PictureNode {
   }
   const x0 = Math.floor(left * density) - 1, y0 = Math.floor(top * density) - 1;
   const w = Math.ceil(right * density) + 1 - x0, h = Math.ceil(bottom * density) + 1 - y0;
-  const width = w * subpixels, height = h * subpixels, samples = new Uint32Array(width * height);
+  const width = w * subpixels, height = h * subpixels;
+  if (samples.length < width * height) samples = new Uint32Array(width * height);
+  else samples.fill(0, 0, width * height);
   // A row can cross several disconnected rings, including the eye window in the face.
   // Accumulating signed crossings gives exactly the nonzero rule of the native shape.
   for (const { ink, rings } of inks) {
-    const rows: number[][] = [];
-    let offset = 0;
+    let offset = 0, firstRow = height, stopRow = 0;
     for (let n = 0; n < rings.count; n++) {
       const end = offset + rings.sizes[n] * 2;
       let last = end - 2;
@@ -59,33 +63,55 @@ function raster(inks: readonly CrowdInk[]): PictureNode {
         const ax = rings.points[last] * grid - x0 * subpixels, ay = rings.points[last + 1] * grid - y0 * subpixels;
         const bx = rings.points[i] * grid - x0 * subpixels, by = rings.points[i + 1] * grid - y0 * subpixels;
         const first = Math.ceil(Math.min(ay, by) - .5), stop = Math.ceil(Math.max(ay, by) - .5);
+        firstRow = Math.min(firstRow, first);
+        stopRow = Math.max(stopRow, stop);
         for (let y = first; y < stop; y++) {
           const x = Math.ceil(ax + (y + .5 - ay) * (bx - ax) / (by - ay) - .5);
-          (rows[y] ??= []).push(x * 2 + Number(by > ay));
+          const row = rows[y] ??= { edges: [], count: 0 };
+          row.edges[row.count++] = x * 2 + Number(by > ay);
         }
       }
       offset = end;
     }
     const colour = (255 << 24) | (ink[2] << 16) | (ink[1] << 8) | ink[0];
-    rows.forEach((row, y) => {
-      row.sort((a, b) => a - b);
+    for (let y = firstRow; y < stopRow; y++) {
+      const row = rows[y];
+      if (!row?.count) continue;
+      const { edges, count } = row;
+      // The usual scanline crosses just two edges. Keep the short crossing lists sorted in place.
+      for (let i = 1; i < count; i++) {
+        const edge = edges[i];
+        let j = i;
+        while (j && edges[j - 1] > edge) {
+          edges[j] = edges[j - 1];
+          j--;
+        }
+        edges[j] = edge;
+      }
       let winding = 0, start = 0;
-      for (const edge of row) {
+      for (let i = 0; i < count; i++) {
+        const edge = edges[i];
         const x = Math.floor(edge / 2);
         if (!winding) start = x;
         winding += (edge & 1) ? 1 : -1;
         if (!winding) samples.fill(colour, y * width + start, y * width + x);
       }
-    });
+      row.count = 0;
+    }
   }
   const rgba = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * 2 * width + x * 2, at = (y * w + x) * 4;
     const a = samples[i], b = samples[i + 1], c = samples[i + width], d = samples[i + width + 1];
-    for (let channel = 0; channel < 4; channel++) {
-      const shift = channel * 8;
-      rgba[at + channel] = Math.round((((a >>> shift) & 255) + ((b >>> shift) & 255) + ((c >>> shift) & 255) + ((d >>> shift) & 255)) / 4);
-    }
+    if (!(a | b | c | d)) continue;
+    // Sum two channels at a time in separate 16-bit fields. Two in each field rounds the four-sample average.
+    const mask = 0x00ff00ff;
+    const rb = (a & mask) + (b & mask) + (c & mask) + (d & mask) + 0x00020002;
+    const ga = ((a >>> 8) & mask) + ((b >>> 8) & mask) + ((c >>> 8) & mask) + ((d >>> 8) & mask) + 0x00020002;
+    rgba[at] = rb >>> 2;
+    rgba[at + 1] = ga >>> 2;
+    rgba[at + 2] = rb >>> 18;
+    rgba[at + 3] = ga >>> 18;
   }
   const image = new PictureNode(rgba, w, h, 'ABGR8888').size(w / density, h / density).translate(x0 / density, y0 / density);
   pixels.set(inks, image);

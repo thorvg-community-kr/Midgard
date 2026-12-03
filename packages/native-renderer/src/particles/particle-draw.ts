@@ -9,7 +9,8 @@ import { Rect } from '../../../native-ui/src/types';
 import { DepthSlot } from '../combat-depth';
 import { combatLayers, tone as combatTone } from '../combat-paint';
 import { Curves } from '../outline-curves';
-import { SceneNode, ShapeNode } from '../paint';
+import { fleckPixels, particleFleck, particleOutline, smallParticleDiameter } from './particle-outline';
+import { identity, SceneNode, ShapeNode } from '../paint';
 import type { WorldRendererState } from '../world-renderer-state';
 import { viewRect } from '../world-depth';
 import { inSight } from './particle-emitters';
@@ -30,9 +31,12 @@ export const rowLimit = 48;
 
 interface Bucket {
   shape: ShapeNode;
+  single?: Curves;
+  mixed: boolean;
+  frame: Affine;
   /** The outlines the shape shows, and the ones being drawn this frame: they change places only when they differ. */
-  rings: Curves;
-  next: Curves;
+  rings?: Curves;
+  next?: Curves;
   /** What is in it this frame and was in it when last sent: an order-free sum over its particles' drawings. */
   sum: number;
   sent: number;
@@ -146,7 +150,7 @@ function rowGroup(s: WorldRendererState, d: Drawing, row: number, x: number, y: 
 function bucketOf(g: Group, key: number): Bucket {
   let b = g.buckets.get(key);
   if (!b) {
-    b = { shape: new ShapeNode(), rings: new Curves(), next: new Curves(), sum: 0, sent: -1, key, used: false, shown: false, pale: -1 };
+    b = { shape: new ShapeNode(), mixed: false, frame: { ...unitFrame }, sum: 0, sent: -1, key, used: false, shown: false, pale: -1 };
     b.shape.opacity(0);
     g.buckets.set(key, b);
     // Kept back to front by depth, then tone, so dark masses lie under their lighter companions.
@@ -156,7 +160,9 @@ function bucketOf(g: Group, key: number): Bucket {
   }
   if (!b.used) {
     b.used = true;
-    b.next.clear();
+    b.next?.clear();
+    b.single = undefined;
+    b.mixed = false;
     b.sum = 0;
   }
   return b;
@@ -176,20 +182,35 @@ function reachOf(shape: ParticleShape): number {
   return r;
 }
 /** A shape's cubic loops, posed by the particle's frame, into a batch's curves (an affine frame keeps them cubics). */
-function append(curves: Curves, loops: readonly Float32Array[], p: Pose): void {
-  const { x, y, a, b, c, d } = p;
-  for (const loop of loops) {
-    curves.moveTo(x + a * loop[0] + c * loop[1], y + b * loop[0] + d * loop[1]);
-    for (let j = 2; j + 5 < loop.length; j += 6)
-      curves.cubicTo(
-        x + a * loop[j] + c * loop[j + 1],
-        y + b * loop[j] + d * loop[j + 1],
-        x + a * loop[j + 2] + c * loop[j + 3],
-        y + b * loop[j + 2] + d * loop[j + 3],
-        x + a * loop[j + 4] + c * loop[j + 5],
-        y + b * loop[j + 4] + d * loop[j + 5],
-      );
-    curves.close();
+type Affine = Pick<Pose, 'x' | 'y' | 'a' | 'b' | 'c' | 'd'>;
+const unitFrame: Affine = { x: 0, y: 0, a: 1, b: 0, c: 0, d: 1 };
+/** An isolated particle moves one outline. Multiple particles of a tone still share one world-space path. */
+function addLayer(bucket: Bucket, path: Curves, p: Pose): void {
+  if (!bucket.single && !bucket.mixed) {
+    bucket.single = path;
+    const f = bucket.frame;
+    f.x = p.x; f.y = p.y; f.a = p.a; f.b = p.b; f.c = p.c; f.d = p.d;
+  } else batchCurves(bucket).appendTransformed(path.codes, path.points, p);
+}
+function batchCurves(bucket: Bucket): Curves {
+  const curves = bucket.next ??= new Curves();
+  if (bucket.single) {
+    curves.appendTransformed(bucket.single.codes, bucket.single.points, bucket.frame);
+    bucket.single = undefined;
+  }
+  bucket.mixed = true;
+  return curves;
+}
+function showBucket(b: Bucket): void {
+  if (b.single) {
+    if (b.shape.curves !== b.single) b.shape.curved(b.single);
+    const f = b.frame;
+    b.shape.transform([f.a, f.c, f.x, f.b, f.d, f.y, 0, 0, 1]);
+  } else {
+    const drawn = b.next!;
+    b.next = b.rings;
+    b.rings = drawn;
+    b.shape.curved(drawn).transform(identity);
   }
 }
 const flightSpine = new FlightSpine(),
@@ -237,7 +258,7 @@ function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, no
     drawing = Math.floor((age * 60) / recipe.held) + (trail.spine === 'flight' ? Math.round(t * 997) : 0),
     endpoint = movingEnd ? Math.round(dx * 16) * 31 + Math.round(dy * 16) : 0,
     mark = Math.imul(Math.imul(drawing + 1, 0x9e3779b1) ^ Math.imul(p.seed[i], 0x85ebca6b) ^ Math.round(p.born[i] * 4096) ^ endpoint, 0x27d4eb2f);
-  drawTrail(main.next, light?.next ?? null, recipe, spine, age, p.seed[i], width);
+  drawTrail(batchCurves(main), light ? batchCurves(light) : null, recipe, spine, age, p.seed[i], width);
   main.sum = (main.sum + mark) | 0;
   if (light) light.sum = (light.sum + mark + 1) | 0;
 }
@@ -384,15 +405,30 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
       }
       continue;
     }
+    const pixelScale = zoom * s.pixelRatio,
+      scale = scratch.reach * pixelScale,
+      diameter = 2 * reachOf(shape) * scale,
+      detail = diameter <= smallParticleDiameter / 2 ? smallParticleDiameter / 2 : diameter <= smallParticleDiameter ? smallParticleDiameter : 0;
     const second = scratch.toneB === 0xffff ? scratch.tone : scratch.toneB;
     for (let layer = 0; layer < shape.layers.length; layer++) {
       let tone = layer === 0 ? scratch.tone : layer === 1 ? second : (r.layerToneIds[layer - 2] ?? scratch.tone);
       // A leaf turned over shows its other side; a mark at rest lies in its second tone.
       if (scratch.flip && layer < 2) tone = layer === 0 ? second : scratch.tone;
       if (scratch.settled) tone = second;
+      const alpha = toneAt(tone).alpha;
+      if (!alpha) continue;
+      const loops = shape.layers[layer], fleck = detail && !r.trail && r.priority <= Priority.Crowd ? particleFleck(loops) : null;
+      let rectangle: Curves | undefined;
+      if (fleck && Math.max(Math.abs(scratch.a) * fleck.width + Math.abs(scratch.c) * fleck.height,
+          Math.abs(scratch.b) * fleck.width + Math.abs(scratch.d) * fleck.height) * pixelScale <= fleckPixels) {
+        // Even fully contrasting ink contributes under one colour value across the entire projected box.
+        if (fleck.boxArea * Math.abs(scratch.a * scratch.d - scratch.b * scratch.c) * pixelScale * pixelScale * alpha < 1)
+          continue;
+        rectangle = fleck.path;
+      }
       const b = bucketOf(g, ((depth + layer) * 2 + paleBit) * 1024 + tone);
-      append(b.next, shape.layers[layer], scratch);
-      b.sum = (b.sum + mark + layer) | 0;
+      addLayer(b, rectangle ?? particleOutline(loops, detail), scratch);
+      b.sum = (b.sum + mark + layer + (rectangle ? 1 : detail) * 0x6f31) | 0;
     }
     if (r.trail) drawParticleTrail(g, r, p, i, now, dx, dy, depth, paleBit, scratch.t);
   }
@@ -412,8 +448,7 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
         if (b.shown) {
           b.shown = false;
           b.sent = -1;
-          b.rings.clear();
-          b.shape.curved(b.rings).opacity(0);
+          b.shape.opacity(0);
         }
         continue;
       }
@@ -427,11 +462,8 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
       }
       // Held drawings are not sent again: ThorVG prepares a shape anew only when its outline changed.
       if (b.sum !== b.sent || !b.shown) {
-        const shown = b.rings;
-        b.rings = b.next;
-        b.next = shown;
         b.sent = b.sum;
-        b.shape.curved(b.rings);
+        showBucket(b);
       }
       if (!b.shown) {
         b.shown = true;

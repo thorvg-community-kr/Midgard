@@ -189,8 +189,10 @@ export const mereShape = (width: number, height: number): { wide: number; front:
     back: clamp(f32((f32(width + height)) * f32(.037)), f32(8.5), 13),
 });
 const clearingRadius = (width: number, height: number): number => clamp(f32((f32(width + height)) * f32(.055)), 11, 15);
+const northBorder = fromLogo(point(0, 36)).y, southBorder = fromLogo(point(0, f32(105.7))).y;
+const borderRange = 0.071; // The two centred noise bands span at most 0.04 + 0.03, with room for float rounding.
 function border(seed: number, u: number, north: boolean): number {
-    const salt = u32(seed + (north ? 710 : 720)), line = fromLogo(point(0, north ? 36 : f32(105.7))).y;
+    const salt = u32(seed + (north ? 710 : 720)), line = north ? northBorder : southBorder;
     const sway = f32((f32(fractalNoise(salt, f32(f32(u * f32(2.5)) + 20), north ? 3 : 9) - f32(.5))) * f32(.08));
     return f32(f32(line + sway) + f32((f32(fractalNoise(u32(salt + 5), f32(f32(u * 14) + 3), north ? 3 : 9) - f32(.5))) * f32(.06)));
 }
@@ -403,8 +405,19 @@ export class WorldMap {
             return Terrain.Forest;
         return moisture < f32(.38) ? Terrain.Meadow : Terrain.Grass;
     }
-    regionAt(p: Point): Region { if (!this.columns || !this.rows)
-        return Region.Middle; const depth = depthOf(this.mapSeed, screenOf(p, this.columns, this.rows)); return depth.north > 0 ? Region.North : depth.south > 0 ? Region.South : Region.Middle; }
+    regionAt(p: Point): Region {
+        if (!this.columns || !this.rows) return Region.Middle;
+        const s = screenOf(p, this.columns, this.rows);
+        // The regional field is continuous near each border. Away from both noise bands the region is certain.
+        if (Math.abs(s.x) <= 1) {
+            if (s.y < northBorder - borderRange) return Region.North;
+            if (s.y > southBorder + borderRange) return Region.South;
+            if (s.y > northBorder + borderRange && s.y < southBorder - borderRange) return Region.Middle;
+        }
+        const depth = depthOf(this.mapSeed, s);
+        return depth.north > 0 ? Region.North : depth.south > 0 ? Region.South : Region.Middle;
+    }
+
     regionCenter(region: Region): Point { return mapOf(fromLogo(centreLogos[region]), this.columns, this.rows); }
     hvergelmir(): Point { return mapOf(fromLogo(springLogo), this.columns, this.rows); }
     fireMountain(): Point { return mapOf(fromLogo(fireLogo), this.columns, this.rows); }

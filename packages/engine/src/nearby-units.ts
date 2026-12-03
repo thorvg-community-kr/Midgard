@@ -65,19 +65,54 @@ class Buckets<T extends { position: Point }> {
       row = cy - this.top;
     return col < 0 || row < 0 || col >= this.columns || row >= this.rows ? -1 : row * this.columns + col;
   }
-  /**
-   * Everyone who may stand within `reach`, in the order of the list when `ordered`. A tight query matches the
-   * strict radius of `inside`, while still visiting blocks whose occupants may have moved since indexing.
-   */
-  near(at: Point, reach: number, ordered: boolean, accepts?: (unit: T) => boolean, tight = false): T[] {
+  private masks?: { columns: Uint32Array; rows: Uint32Array };
+  /** Mask each block's roster slots along both axes. Prefixes let two lookups select a whole interval. */
+  private rangeMasks(words: number): { columns: Uint32Array; rows: Uint32Array } {
+    if (this.masks) return this.masks;
+    const columns = new Uint32Array((this.columns + 1) * words), rows = new Uint32Array((this.rows + 1) * words);
+    for (let cell = 0; cell < this.starts.length - 1; ++cell) {
+      const col = (cell % this.columns + 1) * words, row = (Math.floor(cell / this.columns) + 1) * words;
+      for (let k = this.starts[cell]; k < this.starts[cell + 1]; ++k) {
+        const index = this.items[k], word = index >>> 5, bit = 1 << (index & 31);
+        columns[col + word] |= bit;
+        rows[row + word] |= bit;
+      }
+    }
+    for (const axis of [columns, rows])
+      for (let i = words; i < axis.length; ++i) axis[i] |= axis[i - words];
+    return this.masks = { columns, rows };
+  }
+  /** Prey still moves or falls after the buckets are built. Filter its current state after reading the ordered indices. */
+  inScent(at: Point, reach: number, accepts?: (unit: T) => boolean): T[] {
+    const span = reach + slack,
+      left = Math.max(0, Math.floor((at.x - span) / block) - this.left),
+      right = Math.min(this.columns - 1, Math.floor((at.x + span) / block) - this.left),
+      top = Math.max(0, Math.floor((at.y - span) / block) - this.top),
+      bottom = Math.min(this.rows - 1, Math.floor((at.y + span) / block) - this.top),
+      out: T[] = [];
+    if (left > right || top > bottom) return out;
+    const words = Math.ceil(this.units.length / 32), { columns, rows } = this.rangeMasks(words),
+      x0 = left * words, x1 = (right + 1) * words,
+      y0 = top * words, y1 = (bottom + 1) * words;
+    for (let word = 0; word < words; ++word) {
+      let bits = (columns[x1 + word] ^ columns[x0 + word]) & (rows[y1 + word] ^ rows[y0 + word]);
+      // Taking the lowest set bit first keeps the town's tie-breaking order.
+      while (bits) {
+        const unit = this.units[word * 32 + 31 - Math.clz32(bits & -bits)];
+        if (inside(unit.position, at, reach) && (!accepts || accepts(unit))) out.push(unit);
+        bits &= bits - 1;
+      }
+    }
+    return out;
+  }
+  /** Everyone who may stand within `reach`, in the order of the list when `ordered`. */
+  near(at: Point, reach: number, ordered: boolean, accepts?: (unit: T) => boolean): T[] {
     const span = reach + slack,
       left = Math.max(Math.floor((at.x - span) / block), this.left),
       right = Math.min(Math.floor((at.x + span) / block), this.left + this.columns - 1),
       top = Math.max(Math.floor((at.y - span) / block), this.top),
       bottom = Math.min(Math.floor((at.y + span) / block), this.top + this.rows - 1),
-      edge = reach * reach,
-      limit = tight ? edge * 1.001 : span * span,
-      nearEdge = edge * 0.999,
+      limit = span * span,
       { starts, items, units } = this,
       out: T[] = [];
     // In a melee the search often covers every occupied block. The roster is
@@ -86,7 +121,7 @@ class Buckets<T extends { position: Point }> {
         top === this.top && bottom - top + 1 === this.rows) {
       for (const unit of units) {
         const p = unit.position, dx = p.x - at.x, dy = p.y - at.y, square = dx * dx + dy * dy;
-        if (square <= limit && (!tight || square < nearEdge || distance(p, at) < reach) && (!accepts || accepts(unit))) out.push(unit);
+        if (square <= limit && (!accepts || accepts(unit))) out.push(unit);
       }
       return out;
     }
@@ -101,7 +136,7 @@ class Buckets<T extends { position: Point }> {
             dx = p.x - at.x,
             dy = p.y - at.y,
             square = dx * dx + dy * dy;
-          if (square <= limit && (!tight || square < nearEdge || distance(p, at) < reach) && (!accepts || accepts(units[index]))) {
+          if (square <= limit && (!accepts || accepts(units[index]))) {
             if (!marks) out.push(units[index]);
             else {
               // In the list's order without sorting: each found one is marked, and the marks are read in order.
@@ -211,7 +246,7 @@ export function peopleNear(town: TownState, at: Point, reach: number, accepts?: 
   const state = current(town);
   state.people ??= new Buckets(town.folk);
   // Only order the people the caller can use. Preserve the town order for ties.
-  return state.people.near(at, reach, true, accepts, tight);
+  return tight ? state.people.inScent(at, reach, accepts) : state.people.near(at, reach, true, accepts);
 }
 /** Whether any of the people who may stand within `reach` of `at` passes `test`: `peopleNear(...).some(test)`. */
 export function personNearWhere(town: TownState, at: Point, reach: number, test: (person: Person) => boolean): boolean {
@@ -262,7 +297,8 @@ export function raidAfoot(town: TownState): boolean {
   const state = current(town);
   if (state.raid !== null) return state.raid;
   if (!besieged(town)) return (state.raid = town.beasts.some((m) => m.raider));
+  if (!town.beasts.length && !town.animals.length) return (state.raid = false);
   return (state.raid = town.placed.some(b => raidableBuilding(town, b) &&
-    creaturesNear(town, b.center, siegeRaids.alarmReach).some(m => m.raider && m.health > 0 &&
+    (state.creatures ??= new Buckets(known(town))).any(b.center, siegeRaids.alarmReach, m => m.raider && m.health > 0 &&
       within(m.position, b.center, siegeRaids.alarmReach))));
 }

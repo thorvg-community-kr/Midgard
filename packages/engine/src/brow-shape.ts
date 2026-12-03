@@ -78,9 +78,18 @@ export interface Brow {
   seed: number;
   /** Where the saddle lies along the main ridge (`u`), for this map. */
   saddle: number;
-  /** One exact shore sample per half-tile cell, shared by terrain bands and by units testing the same positions. */
-  samples?: { width: number; height: number; values: Float64Array; lines: Map<number, (at: number) => number> };
+  /** Exact samples on the half-tile grid, prepared with the terrain and restored with a prepared map. */
+  samples?: ShoreSamples;
 }
+interface ShoreSamples {
+  width: number;
+  height: number;
+  values: Float64Array;
+  lines: Map<number, (at: number) => number>;
+}
+/** Moving units share a bounded cache without displacing the prepared terrain samples. */
+const movingSamples = new WeakMap<ShoreSamples, Float64Array>();
+const movingBuckets = 2048;
 const brows = new WeakMap<object, Brow>();
 /** The brow a map has been laid out with, or undefined: the map keeps the shore it was generated with. */
 export const browOf = (map: object | undefined): Brow | undefined => (map ? brows.get(map) : undefined);
@@ -88,7 +97,8 @@ export function setBrow(map: { width(): number; height(): number }, brow: Brow):
   const width = map.width() * 2 + 1, height = map.height() * 2 + 1,
     was = brows.get(map);
   // Laid again on the same map (a load, `ensureOdin`), the same brow keeps the samples already read.
-  if (was?.samples && was.seed === brow.seed && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
+  if (was?.samples && was.samples.width === width && was.samples.height === height &&
+      was.seed === brow.seed && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
     brow.samples = was.samples;
     brows.set(map, brow);
     return;
@@ -148,17 +158,33 @@ export function browInside(brow: Brow, x: number, y: number): {
     k = r.soft, sum = Math.exp(-top / k) + Math.exp(-left / k) + Math.exp(-right / k) + Math.exp(-bottom / k);
   return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v, crest, leftLine, rightLine, southLine };
 }
+const measureReach = (brow: Brow, x: number, y: number) => 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
 /** Where the play area lies (`shoreReachOf`): the rim of play where `inside` is 0, as `shoreReach` measures. */
 export function browReach(brow: Brow, x: number, y: number): number {
-  const grid = brow.samples, i = Math.floor(x * 2), j = Math.floor(y * 2);
-  const slot = grid && i >= 0 && j >= 0 && i < grid.width && j < grid.height ? (j * grid.width + i) * 3 : -1;
-  if (grid && slot >= 0 && grid.values[slot] === x && grid.values[slot + 1] === y) return grid.values[slot + 2];
-  const reach = 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
-  if (grid && slot >= 0) {
-    grid.values[slot] = x;
-    grid.values[slot + 1] = y;
-    grid.values[slot + 2] = reach;
+  const grid = brow.samples, gx = x * 2, gy = y * 2, i = Math.floor(gx), j = Math.floor(gy);
+  if (!grid || !(i >= 0 && j >= 0 && i < grid.width && j < grid.height))
+    return measureReach(brow, x, y);
+  let values = grid.values, slot = (j * grid.width + i) * 3;
+  if (gx !== i || gy !== j) {
+    let moving = movingSamples.get(grid);
+    if (!moving) movingSamples.set(grid, (moving = new Float64Array(movingBuckets * 6).fill(NaN)));
+    values = moving;
+    // Nearby coordinates choose different slots. The hit test still compares the exact coordinates.
+    const hash = Math.imul(Math.floor(x * 2048), 0x9e3779b1) ^ Math.imul(Math.floor(y * 2048), 0x85ebca6b);
+    slot = ((hash ^ (hash >>> 16)) & (movingBuckets - 1)) * 6;
+    if (values[slot] === x && values[slot + 1] === y) return values[slot + 2];
+    if (values[slot + 3] === x && values[slot + 4] === y) return values[slot + 5];
+    // Keep the preceding sample when two units share this bucket.
+    values[slot + 3] = values[slot];
+    values[slot + 4] = values[slot + 1];
+    values[slot + 5] = values[slot + 2];
+  } else if (values[slot] === x && values[slot + 1] === y) {
+    return values[slot + 2];
   }
+  const reach = measureReach(brow, x, y);
+  values[slot] = x;
+  values[slot + 1] = y;
+  values[slot + 2] = reach;
   return reach;
 }
 /** The World Tree's foot, in tile coordinates. */

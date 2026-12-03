@@ -79,6 +79,24 @@ function grant(town: Town, which: Boon) {
 }
 
 describe('monster body spacing', () => {
+  it('separates bodies across adjacent strips and picks up a replacement with the same slot and id', () => {
+    const { town } = fixture();
+    const anchor = monster(town, point(30, 20)), left = monster(town, point(20, 20.43)),
+      right = monster(town, point(20, 20.46));
+    for (const body of [anchor, left, right]) body.rank = MonsterRank.Swarmer;
+    separateMonsters(town, 0.05);
+    expect(left.position.y).toBeLessThan(20.43);
+    expect(right.position.y).toBeGreaterThan(20.46);
+    const oldPosition = { ...right.position };
+    const fresh = new Monster(right.id, 0, point(20, left.position.y + 0.01));
+    fresh.rank = MonsterRank.Swarmer;
+    town.beasts[town.beasts.indexOf(right)] = fresh;
+    const start = { ...fresh.position };
+    separateMonsters(town, 0.05);
+    expect(fresh.position.y).toBeGreaterThan(start.y);
+    expect(right.position).toEqual(oldPosition);
+  });
+
   it('gives heavy fighters more ground and leaves a den where it stands', () => {
     const { town } = fixture();
     const gaps = [MonsterRank.Swarmer, MonsterRank.Grunt, MonsterRank.Brute].map((rank, row) => {

@@ -2,18 +2,21 @@ import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
 import { Town } from '../../packages/engine/src/town';
+import { Structure } from '../../packages/engine/src/building-catalog';
+import { Building } from '../../packages/engine/src/town-models';
 import { Camera, Footprint, point, project } from '../../packages/engine/src/geometry';
 import { Traffic } from '../../packages/engine/src/traffic';
 import { Preview } from '../../packages/engine/src/game-tools';
 import { treeAt } from '../../packages/native-renderer/src/tree-painter';
-import { footprintBaseline, compareBaselines, registerDepth, sortWorldObjects } from '../../packages/native-renderer/src/world-depth';
+import { footprintBaseline, compareBaselines, drawRow, registerDepth, rowOf, sortWorldObjects, standingRow } from '../../packages/native-renderer/src/world-depth';
 import { Terrain, DungeonKind } from '../../packages/engine/src/world-types';
 import { Monster, AnimalKind, Calling, Role } from '../../packages/engine/src/person';
 import { WorldRendererState } from '../../packages/native-renderer/src/world-renderer-state';
 import { Rect } from '../../packages/native-ui/src/types';
 import { odinPast } from '../../packages/engine/src/odin-identity';
 import { WorldRenderer } from '../../packages/native-renderer/src/world-renderer';
-import { SceneNode, type PaintNode } from '../../packages/native-renderer/src/paint';
+import { SceneNode, ShapeNode, type PaintNode } from '../../packages/native-renderer/src/paint';
+import { WebCanvasAdapter } from '../../packages/native-renderer/src/webcanvas-adapter';
 class PixelBuffer {
   constructor(
     public data: Uint8ClampedArray,
@@ -49,6 +52,115 @@ beforeAll(async () => {
 afterAll(() => {
   tvg.term();
   vi.unstubAllGlobals();
+});
+it('keeps a moving group attached across depth bands and reorders the one crossing figure', () => {
+  const adapter = new WebCanvasAdapter(tvg), scene = new SceneNode(), target = new MemoryCanvas(16, 16);
+  const canvas = new tvg.Canvas(target as any, { width: 16, height: 16, enableDevicePixelRatio: false });
+  const [a, b, c, d] = [20, 40, 60, 80].map(red => new ShapeNode().appendRect(0, 0, 16, 16).fill(red, 0, 0));
+  const draw = (order: ShapeNode[], of: number[]) => {
+    scene.children = order;
+    scene.bands = { count: 4, of };
+    adapter.sync(scene);
+    canvas.update().render();
+    return target.pixels[(8 * 16 + 8) * 4];
+  };
+  try {
+    canvas.add(adapter.sync(scene));
+    expect(draw([a, b, c, d], [0, 1, 2, 3])).toBe(80);
+    const adds = vi.spyOn(tvg.Scene.prototype, 'add'), removes = vi.spyOn(tvg.Scene.prototype, 'remove');
+    expect(draw([a, b, d, c], [2, 3, 3, 3])).toBe(60);
+    expect(adds).toHaveBeenCalledTimes(1);
+    expect(removes).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.restoreAllMocks();
+    canvas.remove();
+    adapter.dispose();
+    canvas.destroy();
+  }
+});
+it('preserves every overlapping pair as a pan adds and removes figures and changes the band count', () => {
+  const adapter = new WebCanvasAdapter(tvg), scene = new SceneNode(), target = new MemoryCanvas(32, 8);
+  const canvas = new tvg.Canvas(target as any, { width: 32, height: 8, enableDevicePixelRatio: false });
+  const figures = Array.from({ length: 6 }, (_, i) => new ShapeNode().fill(20 * (i + 1), 0, 0));
+  const pairs: number[][] = [];
+  for (let a = 0; a < figures.length; a++)
+    for (let b = a + 1; b < figures.length; b++) {
+      const x = pairs.length * 2;
+      figures[a].appendRect(x, 0, 2, 8);
+      figures[b].appendRect(x, 0, 2, 8);
+      pairs.push([a, b]);
+    }
+  try {
+    canvas.add(adapter.sync(scene));
+    for (const order of [[0, 1, 2, 3], [4, 2, 3, 1, 5], [5, 2], [], [4, 1, 0, 3, 2, 5], [1]]) {
+      scene.children = order.map(i => figures[i]);
+      scene.bands = { count: Math.max(1, Math.ceil(order.length / 2)), of: order.map((_, i) => i >>> 1) };
+      adapter.sync(scene);
+      canvas.update().render();
+      for (const [x, pair] of pairs.entries()) {
+        const top = order.filter(i => pair.includes(i)).at(-1) ?? -1;
+        expect(target.pixels[(4 * 32 + x * 2 + 1) * 4]).toBe(20 * (top + 1));
+      }
+    }
+  } finally {
+    canvas.remove();
+    adapter.dispose();
+    canvas.destroy();
+  }
+});
+it.each([false, true])('reuses visible membership during pose changes with banded scenes %s', (banded) => {
+  const adapter = new WebCanvasAdapter(tvg), scene = new SceneNode(), target = new MemoryCanvas(8, 8);
+  const canvas = new tvg.Canvas(target as any, { width: 8, height: 8, enableDevicePixelRatio: false });
+  const back = new ShapeNode().appendRect(0, 0, 8, 8).fill(32, 0, 0),
+    front = new ShapeNode().appendRect(0, 0, 8, 8).fill(64, 0, 0).opacity(0);
+  scene.children = [back, front];
+  if (banded) scene.bands = { count: 2, of: [0, 1] };
+  const draw = () => {
+    adapter.sync(scene);
+    canvas.update().render();
+    return target.pixels[(4 * 8 + 4) * 4];
+  };
+  try {
+    canvas.add(adapter.sync(scene));
+    expect(draw()).toBe(32);
+    const visits = vi.spyOn(back, 'heldBy');
+    back.translate(1, 0);
+    expect(draw()).toBe(32);
+    expect(visits).not.toHaveBeenCalled();
+    front.opacity(255);
+    expect(draw()).toBe(64);
+    front.translate(-1, 0);
+    expect(draw()).toBe(64);
+    front.alpha = 0;
+    expect(draw()).toBe(32);
+    front.opacity(255);
+    expect(draw()).toBe(64);
+  } finally {
+    vi.restoreAllMocks();
+    canvas.remove();
+    adapter.dispose();
+    canvas.destroy();
+  }
+});
+it('spreads a newly visible crowd across bands even when the scenery in front was already attached', () => {
+  const adapter = new WebCanvasAdapter(tvg), scene = new SceneNode();
+  const figures = Array.from({ length: 96 }, () => new ShapeNode().appendRect(0, 0, 2, 2));
+  function show(order: ShapeNode[], count: number, of: number[]) {
+    scene.children = order;
+    scene.bands = { count, of };
+    adapter.sync(scene);
+  }
+  try {
+    show([figures[95]], 2, [1]);
+    const preferred = figures.map((_, i) => i >>> 1);
+    show(figures, 48, preferred);
+    const adds = vi.spyOn(tvg.Scene.prototype, 'add');
+    show([figures[1], figures[0], ...figures.slice(2)], 48, preferred);
+    expect(adds.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally {
+    vi.restoreAllMocks();
+    adapter.dispose();
+  }
 });
 const flatten = (p: PaintNode): PaintNode[] => [
   p,
@@ -123,6 +235,23 @@ it('uses the near-horizontal footprint diagonal at every building orientation', 
     expect(compareBaselines({ left: { x, y: y - 1 }, right: { x, y: y - 1 } }, baseline)).toBeLessThan(0);
     expect(compareBaselines({ left: { x, y: y + 1 }, right: { x, y: y + 1 } }, baseline)).toBeGreaterThan(0);
   }
+});
+it('uses the current footprint across a depth column boundary after construction changes', () => {
+  const plots: Building[] = [];
+  let revision = 0n;
+  const map = { giant: () => null, volcano: () => null } as ReturnType<Town['map']>;
+  const town = { map: () => map, buildings: () => plots, objectRevision: () => revision } as Town;
+  const tent = new Building(1, Structure.Tent, point(12, 20), 0, 0), footprint = tent.footprint();
+  const rows = 64, own = drawRow(map, footprint, rows);
+  const left = point(12 + footprint.half - 0.09, 20 + footprint.half - 0.07),
+    right = point(12 + footprint.half - 0.07, 20 + footprint.half - 0.09);
+  for (const foot of [left, right]) expect(standingRow(town, foot, rows)).toBe(rowOf(foot, rows));
+  plots.push(tent);
+  ++revision;
+  for (const foot of [left, right]) expect(standingRow(town, foot, rows)).toBe(own - 1);
+  tent.center = point(30, 17);
+  ++revision;
+  for (const foot of [left, right]) expect(standingRow(town, foot, rows)).toBe(rowOf(foot, rows));
 });
 it('interleaves trees, residents, monsters and animals by their foot positions', () => {
   const town = peopled(),

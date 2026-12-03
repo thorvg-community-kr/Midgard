@@ -27,6 +27,9 @@ from vzlib.params import Options
 from vzlib.pipeline import vectorize_file
 
 here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here.parent / "asset-budget"))
+from closed_contours import compact_contour
+
 master = ET.parse(here / "shore.svg")
 output = here.parents[1] / "packages/native-renderer/src/assets/shore-cutouts.json"
 svg = "{http://www.w3.org/2000/svg}"
@@ -184,7 +187,7 @@ def bake():
         rows.append(f'  "{name}": {{')
         for i, (material, loops) in enumerate(materials.items()):
             rows.append(f'    "{material}": [')
-            rows.append(",\n".join("      " + json.dumps(loop, separators=(",", ":")) for loop in loops))
+            rows.append(",\n".join("      " + json.dumps(compact_contour(loop), separators=(",", ":")) for loop in loops))
             rows.append("    ]" + ("," if i < len(materials)-1 else ""))
         rows.append("  }" + ("," if index < len(result)-1 else ""))
     output.write_text("\n".join(rows + ["}", ""]))
@@ -228,7 +231,7 @@ def bake_landforms():
                 loops = paths(material, Path(temp))
                 if not loops:
                     raise ValueError(f"Empty landform ink {form}.{name}")
-                result[form]["inks"][name] = loops
+                result[form]["inks"][name] = [compact_contour(loop) for loop in loops]
                 d = []
                 for loop in loops:
                     for j, row in enumerate(loop):

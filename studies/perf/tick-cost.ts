@@ -32,10 +32,10 @@ for (let i = 0, placed = 0; i < 1500 && placed < 24; ++i) {
   if (t.place(list[i % list.length], { x: campAt.x + Math.cos(i * 2.39996) * r, y: campAt.y + Math.sin(i * 2.39996) * r }, 0)) placed++;
 }
 for (const b of t.placed) b.progress = 1;
-for (const id of ['homes', 'stores', 'defence', 'workshops', 'type:warrior', 'type:archer', 'type:mage', 'type:breaker'])
+for (const id of ['homes', 'stores', 'defence', 'workshops', 'type:warrior', 'type:archer', 'type:mage'])
   t.told.push(`perk:${id.includes(':') ? id : `set:${id}`}`);
 odin.level = 9;
-const kinds = ['warrior', 'warrior', 'archer', 'worker', 'breaker', 'mage', 'worker', 'archer'] as const;
+const kinds = ['warrior', 'warrior', 'archer', 'worker', 'warrior', 'mage', 'worker', 'archer'] as const;
 for (let i = 0; i < children; ++i) {
   const spread = 2 + 0.45 * Math.sqrt(i);
   sprouts.makeSprout(t, i % 2, t.grid.nearestWalkable({ x: campAt.x + Math.cos(i * 2.4) * spread, y: campAt.y + Math.sin(i * 2.4) * spread }), kinds[i % kinds.length]);

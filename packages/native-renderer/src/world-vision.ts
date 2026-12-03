@@ -108,13 +108,16 @@ export function updateVision(s: WorldRendererState, town: Town, seconds = 0): vo
     s.mistView = [0, 0, 0, 0];
     fitToView(s, true);
   }
-  s.vision = currentSights(town);
-  // With the mist lifted the whole map is in sight: no unit, effect or landmark is hidden by distance.
-  s.currentVisibility.assign(s.mistLifted ? [wholeMap(map)] : s.vision);
-  if (!s.mistLifted) {
+  if (s.mistLifted) {
+    // The whole map is visible. Moving units cannot change this mask.
+    s.currentVisibility.assign([wholeMap(map)]);
+    warmEverywhere(s);
+  } else {
+    s.vision = currentSights(town);
+    s.currentVisibility.assign(s.vision);
     flowMist(s, seconds);
     warmThroughMist(s);
-  } else warmEverywhere(s);
+  }
   // Only on a change: a paint touched every frame is prepared again every frame.
   const shown = s.mistLifted ? 0 : 255;
   if (s.mist.alpha !== shown) s.mist.opacity(shown);

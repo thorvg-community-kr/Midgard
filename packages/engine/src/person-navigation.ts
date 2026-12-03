@@ -59,6 +59,13 @@ export function arrivalSpot(town: TownState, person: Person, next: Point): Point
   return person.position;
 }
 
+interface NeighbourColumn {
+  all: number[];
+  moving: number[];
+  nextAll: number;
+  nextMoving: number;
+}
+
 // Reserve a way around neighbours for the next footstep. A child at work or in a swing stays planted.
 export function separatePeople(town: TownState, dt: number): void {
   const people = town.folk.filter(
@@ -68,6 +75,7 @@ export function separatePeople(town: TownState, dt: number): void {
       !p.crossingDoorway() &&
       p.activity !== Activity.Leaving,
   );
+  if (people.length < 2) return;
   // Committed swings and tool strokes plant the worker's feet while others walk around them.
   const movable = (p: Person) =>
     !(p.swing && town.time < p.swing.end - 1e-6) && !activeWorkStroke(p, town.time) &&
@@ -76,19 +84,21 @@ export function separatePeople(town: TownState, dt: number): void {
   if (!moves.some(Boolean)) return;
   const shifts = people.map(() => point()),
     limits = people.map(() => 0.4);
-  // Only neighbours can touch: people are sorted into cells wider than any pair's reach, and each is tried
-  // against the later ones of the cells round it, in the order of the list, as the pair-by-pair loop did.
-  // The farthest two can be and still matter: shoulder room on the march, or the next footfalls of the fastest walker.
-  const cell = Math.max(standingRoom, walkSpeed.paved * Math.max(0, dt) * 2 + footBounds.halfX * 4) + 0.1,
-    cells = new Map<number, number[]>(),
-    column = people.map((p) => Math.floor(p.position.x / cell)),
-    row = people.map((p) => Math.floor(p.position.y / cell)),
-    key = (x: number, y: number) => x * 65536 + y;
+  // A cell spans the farthest a pair can interact on its next step. Place each resident into all
+  // three columns that might query it, in roster order so simultaneous pushes keep their order.
+  const cell = Math.max(standingRoom, walkSpeed.paved * Math.max(0, dt) * 2 + footBounds.halfX * 4) + 0.1;
+  const columns = new Map<number, NeighbourColumn>(), nearby: NeighbourColumn[] = [], rows: number[] = [];
   for (let i = 0; i < people.length; ++i) {
-    const k = key(column[i], row[i]),
-      list = cells.get(k);
-    if (list) list.push(i);
-    else cells.set(k, [i]);
+    const at = people[i].position, column = Math.floor(at.x / cell);
+    rows.push(Math.floor(at.y / cell));
+    for (let offset = -1; offset <= 1; ++offset) {
+      const k = column + offset;
+      let band = columns.get(k);
+      if (!band) columns.set(k, band = { all: [], moving: [], nextAll: 0, nextMoving: 0 });
+      band.all.push(i);
+      if (moves[i]) band.moving.push(i);
+      if (offset === 0) nearby[i] = band;
+    }
   }
   // A walker's next footfalls and a stander's foot are the same against everyone: worked out once each.
   const strides: ({ side: Point; ahead: Point } | undefined)[] = [],
@@ -98,29 +108,18 @@ export function separatePeople(town: TownState, dt: number): void {
         reach = Math.max(footBounds.halfX * 2, town.grid.speedAt(mover.position) * Math.max(0, dt) * 2);
       return { side: point(-forward.y, forward.x), ahead: add(mover.position, scale(forward, reach)) };
     };
-  const near = new Uint8Array(people.length);
   for (let i = 0; i < people.length; ++i) {
-    let first = people.length,
-      last = -1;
-    for (let dx = -1; dx <= 1; ++dx)
-      for (let dy = -1; dy <= 1; ++dy) {
-        const list = cells.get(key(column[i] + dx, row[i] + dy));
-        if (list)
-          for (const j of list)
-            if (j > i && (moves[i] || moves[j])) {
-              near[j] = 1;
-              if (j < first) first = j;
-              if (j > last) last = j;
-            }
-      }
-    for (let j = first; j <= last; ++j) {
-      if (!near[j]) continue;
-      near[j] = 0;
+    const band = nearby[i], movesA = moves[i], list = movesA ? band.all : band.moving;
+    let first = movesA ? band.nextAll : band.nextMoving;
+    while (first < list.length && list[first] <= i) ++first;
+    if (movesA) band.nextAll = first;
+    else band.nextMoving = first;
+    for (let k = first; k < list.length; ++k) {
+      const j = list[k];
+      if (Math.abs(rows[j] - rows[i]) > 1) continue;
       const a = people[i],
         b = people[j],
-        movesA = moves[i],
         movesB = moves[j];
-      if (!movesA && !movesB) continue;
       if (movesA !== movesB) {
         // Predict only the next few footfalls. Body-sized personal space used to
         // steer walkers away while their boots were still far from another unit.

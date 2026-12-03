@@ -2,7 +2,7 @@
 // day 4 and the fire family from day 7, each step's mid-boss alone on its second day and its boss alone on its third,
 // and Surtr's fall on day 9 wins the run.
 import { afterEach, describe, expect, it } from 'vitest';
-import { bossNumber, isBoss } from '../../packages/engine/src/boss-raids';
+import { bossLevel, bossNumber, isBoss } from '../../packages/engine/src/boss-raids';
 import { Family, FoeArms, FoeBody, foeLook, lookOf, shootsArrows } from '../../packages/engine/src/campaign-steps';
 import { MonsterRank } from '../../packages/engine/src/combat-events';
 import { sendRanks } from '../../packages/engine/src/town-monsters';
@@ -47,6 +47,24 @@ describe('the campaign in steps', () => {
   it('brings the bosses with it', () => {
     only({ steps: true });
     expect(experiment('bosses')).toBe(true);
+  });
+  it('refreshes a raider’s shared look when its day, rank or boss slot changes', () => {
+    only({ steps: true });
+    const town = { told: ['round:4'] } as Town;
+    const beast = new Monster(2, 0, { x: 0, y: 0 });
+    beast.raider = true;
+    const frost = foeLook(town, beast);
+    expect(frost.family).toBe(Family.Frost);
+    expect(foeLook(town, beast)).toBe(frost);
+    town.told[0] = 'round:7';
+    expect(foeLook(town, beast).family).toBe(Family.Fire);
+    beast.rank = MonsterRank.Brute;
+    expect(foeLook(town, beast).body).toBe(FoeBody.Giant);
+    beast.rank = MonsterRank.Guardian;
+    beast.level = bossLevel + 4;
+    expect(foeLook(town, beast).body).toBe(FoeBody.Captain);
+    ++beast.level;
+    expect(foeLook(town, beast).body).toBe(FoeBody.Surtr);
   });
   it("makes day 4's horde of the frost: wolves, skeleton soldiers and frost giants, no creepers or flitters", () => {
     only({ steps: true });

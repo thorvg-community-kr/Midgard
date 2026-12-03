@@ -33,6 +33,12 @@ const posed = [
 ] as const;
 /** Rows a changed recipe may add before changes share the nearest row already made. */
 const variantRows = 240;
+const sharedChanges = new WeakMap<Partial<Recipe>, Map<RecipeName, Compiled>>();
+/** A fixed variation used by many hits or footfalls. Compile it on first use, in the usual recipe and palette order. */
+export function sharedRecipeChange(change: Partial<Recipe>): Readonly<Partial<Recipe>> {
+  sharedChanges.set(change, new Map());
+  return Object.freeze(change);
+}
 /** A recipe by name, with any of its numbers changed for one burst. */
 export function compile(name: RecipeName, change?: Partial<Recipe>): Compiled {
   let base = compiled.get(name);
@@ -54,6 +60,8 @@ export function compile(name: RecipeName, change?: Partial<Recipe>): Compiled {
     compiledList.push(base);
   }
   if (!change) return base;
+  const shared = sharedChanges.get(change), kept = shared?.get(name);
+  if (kept) return kept;
   let row = base;
   if (posed.some((key) => change[key] !== undefined)) {
     const key = name + JSON.stringify(posed.map((k) => change[k] ?? null)) + (change.steps ? JSON.stringify(change.tones) : '');
@@ -65,7 +73,9 @@ export function compile(name: RecipeName, change?: Partial<Recipe>): Compiled {
     }
     row = found ?? base;
   }
-  return named({ ...row, ...change, id: row.id, base: base.id }, change);
+  const result = named({ ...row, ...change, id: row.id, base: base.id }, change);
+  shared?.set(name, result);
+  return result;
 }
 /** Turns the names a change gives into indices. */
 function named(out: Compiled, change: Partial<Recipe>): Compiled {

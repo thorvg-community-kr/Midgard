@@ -14,8 +14,11 @@ import { Terrain, isWater } from '../../engine/src/world-types';
 import { burstAt } from './particles/particle-emitters';
 import { particleBudget } from './particles/particle-budget';
 import { namedTone } from './particles/particle-tones';
+import { sharedRecipeChange } from './particles/particle-motion';
 import type { WorldRendererState } from './world-renderer-state';
 
+const kickDust = sharedRecipeChange({ count: 2, scatter: [1.6, 0.5] });
+const runningDust = sharedRecipeChange({ count: 2, scatter: [1.2, 0.4] });
 export const footfallRules = {
   /** The share of footfalls that kick dust, walking and running; Odin's every one. */
   walk: 0.3,
@@ -144,7 +147,7 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
         scale: size * (footing === Footing.Road ? 1.15 : 1),
         tones: [namedTone(`${tone}.shade@165`)],
         toneB: namedTone(`${tone}@195`),
-        change: kick ? { count: 2, scatter: [1.6, 0.5] } : f.running ? { count: 2, scatter: [1.2, 0.4] } : undefined,
+        change: kick ? kickDust : f.running ? runningDust : undefined,
       });
       break;
     }

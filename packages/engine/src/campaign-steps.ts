@@ -58,9 +58,9 @@ export enum FoeArms {
   Club,
 }
 export interface FoeLook {
-  family: Family;
-  body: FoeBody;
-  arms: FoeArms;
+  readonly family: Family;
+  readonly body: FoeBody;
+  readonly arms: FoeArms;
 }
 /** The campaign's own numbers; the difficulty of each step is a row of the Invasion settings (`stepHarden`). */
 export const stepRules = {
@@ -137,9 +137,15 @@ export function lookOf(family: Family, id: number, rank: MonsterRank, boss = -1)
       : gear < 0.5 ? FoeArms.Club : FoeArms.None;
   return { family, body: FoeBody.Soldier, arms };
 }
-/** How a raider looks in the campaign: its family's body and arms. */
+const foeLooks = new WeakMap<Monster, { id: number; rank: MonsterRank; boss: number; look: FoeLook }>();
+/** Body and arms are shared by the monster's movement, combat and rig until its defining fields change. */
 export function foeLook(town: TownState, beast: Monster, family = familyOf(town, beast)): FoeLook {
-  return lookOf(family, beast.id, beast.rank, isBoss(beast) ? bossNumber(beast) : -1);
+  const { id, rank } = beast, boss = isBoss(beast) ? bossNumber(beast) : -1;
+  const cached = foeLooks.get(beast);
+  if (cached && cached.look.family === family && cached.id === id && cached.rank === rank && cached.boss === boss) return cached.look;
+  const look = lookOf(family, id, rank, boss);
+  foeLooks.set(beast, { id, rank, boss, look });
+  return look;
 }
 /** True for a raider of a new family that shoots arrows in place of spitting rime. */
 export const shootsArrows = (town: TownState, beast: Monster): boolean =>
@@ -165,7 +171,7 @@ export function stepToughness(town: TownState, beast: Monster): number {
 export function familyPace(town: TownState, beast: Monster): number {
   const family = familyOf(town, beast);
   if (family === Family.Thought) return 1;
-  return familyRules[family].pace * (foeLook(town, beast).body === FoeBody.Wolf ? stepRules.wolfPace : 1);
+  return familyRules[family].pace * (foeLook(town, beast, family).body === FoeBody.Wolf ? stepRules.wolfPace : 1);
 }
 
 interface Struck {

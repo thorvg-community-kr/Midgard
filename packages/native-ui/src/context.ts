@@ -43,6 +43,8 @@ type OverlayDraw = (viewport: Rect, controls: readonly OverlayControl[]) => void
 interface Drawn {
   key: string;
   paint: Paint;
+  /** Once a slot changes, keep its place among the layer's other paints. */
+  slot?: Scene;
 }
 class Layer {
   readonly scene: Scene;
@@ -88,6 +90,7 @@ export class Context {
   private paintChanged = true;
   private target: Layer;
   private readonly paintLayers = new Map<Paint, Layer>();
+  private readonly changedSlots: Drawn[] = [];
   private readonly frames = new FrameRequest();
   private readonly textWidths = new Map<string, number>();
   private localize = translate;
@@ -207,6 +210,10 @@ export class Context {
       this.clipBounds = previousClip;
     }
     this.finishLayer(this.rootLayer);
+    // The layer may have moved while drawing a later panel. Attach fresh children only after all
+    // such moves; ThorVG needs prepared bounds when detaching an existing ancestor.
+    for (const entry of this.changedSlots) entry.slot!.add(entry.paint);
+    this.changedSlots.length = 0;
     for (const release of this.deferredReleases.splice(0)) release();
     this.icons.end();
     if (this.icons.animating()) this.requestAnimationFrame();
@@ -252,7 +259,10 @@ export class Context {
   private finishLayer(layer: Layer): void {
     this.syncLayer(layer, true);
     layer.pending.length = 0;
-    for (const entry of layer.drawn.splice(layer.usedDrawn)) entry.paint.dispose();
+    for (const entry of layer.drawn.splice(layer.usedDrawn)) {
+      entry.slot?.dispose();
+      entry.paint.dispose();
+    }
     for (const paint of layer.retired) paint.dispose();
     layer.retired = [];
     for (const clip of layer.clips.splice(layer.usedClips)) this.discardLayer(clip);
@@ -261,7 +271,10 @@ export class Context {
     for (const paint of layer.attached) this.paintLayers.delete(paint);
     layer.scene.remove();
     for (const clip of layer.clips) this.discardLayer(clip);
-    for (const entry of layer.drawn) entry.paint.dispose();
+    for (const entry of layer.drawn) {
+      entry.slot?.dispose();
+      entry.paint.dispose();
+    }
     for (const paint of layer.retired) paint.dispose();
     layer.scene.dispose();
   }
@@ -530,18 +543,23 @@ export class Context {
     this.target.pending.push(paint);
   }
   paint(key: string, make: () => Paint | null, transform?: Matrix): void {
-    const index = this.target.usedDrawn++,
-      entry = this.target.drawn[index];
+    const index = this.target.usedDrawn++;
+    let entry = this.target.drawn[index];
     if (!entry || entry.key !== key) {
       const paint = make();
       if (!paint) return;
       this.paintChanged = true;
-      if (entry) this.target.retired.push(entry.paint);
-      this.target.drawn[index] = { key, paint };
+      if (entry) {
+        if (entry.slot) entry.slot.remove(entry.paint);
+        else entry.slot = new this.tvg.Scene();
+        this.target.retired.push(entry.paint);
+        entry.key = key;
+        entry.paint = paint;
+        this.changedSlots.push(entry);
+      } else this.target.drawn[index] = entry = { key, paint };
     }
-    const paint = this.target.drawn[index].paint;
-    if (transform && setTransform(paint, transform)) this.paintChanged = true;
-    this.queue(paint);
+    if (transform && setTransform(entry.paint, transform)) this.paintChanged = true;
+    this.queue(entry.slot ?? entry.paint);
   }
   rect(bounds: Rect, fill: Color, radius = 0, border = transparent, stroke = 1): void {
     if (bounds.w <= 0 || bounds.h <= 0) return;

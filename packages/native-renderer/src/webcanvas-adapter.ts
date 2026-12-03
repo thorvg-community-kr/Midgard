@@ -44,6 +44,9 @@ interface Entry {
   opacity?: number;
   blending?: Blend;
   children?: PaintNode[];
+  childrenRevision?: number;
+  /** Shade last sent into the children of an ordinary scene. */
+  childShade?: Shade;
   clipper?: PaintNode;
   masking?: PaintNode;
   maskMethod?: 'alpha' | 'inverseAlpha';
@@ -232,59 +235,8 @@ export class WebCanvasAdapter {
       if (node instanceof StaticShapeLayer && entry.children && entry.version === node.version &&
           entry.shade === shade && !node.clipper && !node.masking)
         return entry.paint;
-      // A fully transparent child is switched off: not attached natively, nor even visited,
-      // until it shows again. Most of a figure is tools and loads it is not holding.
-      let visible = 0, reordered = !entry.children;
-      for (const child of node.children) {
-        child.heldBy(node);
-        if (child.alpha !== 0) {
-          if (child !== entry.children?.[visible]) reordered = true;
-          visible++;
-        }
-      }
-      if (visible !== entry.children?.length) reordered = true;
-      // Reuse the retained list while only poses change; a figure has many scenes with hidden tools.
-      const shown = reordered ? node.children.filter((child) => child.alpha !== 0) : entry.children!;
-      // Detach before syncing nested scenes. ThorVG cannot clear a parent while
-      // an attached child holds new, unprepared paints.
-      if (reordered) this.retainChildren(entry, shown, 0, shown.length);
       const below = node.shade ? (node.shade.whole ? undefined : node.shade) : shade;
-      let children: Paint[] | undefined;
-      for (let i = 0; i < shown.length; i++) {
-        const child = shown[i],
-          paint = this.sync(child, child instanceof SceneNode ? shadeWithin(below, child.matrix) : below);
-        if (this.changed(this.entries.get(child))) entry.changedAt = this.pass;
-        if (paint !== entry.childPaints?.[i]) {
-          children ??= [...(entry.childPaints ?? [])];
-          children[i] = paint;
-        }
-      }
-      if (
-        (reordered || !entry.children || children) &&
-        entry.paint instanceof this.tvg.Scene
-      ) {
-        const paints = children ?? entry.childPaints ?? [];
-        const old = entry.childPaints ?? [];
-        let keep = 0;
-        while (keep < old.length && old[keep] === paints[keep] && this.parents.get(old[keep]) === entry) ++keep;
-        for (let i = keep; i < old.length; ++i) {
-          if (this.parents.get(old[i]) !== entry) continue;
-          entry.paint.remove(old[i]);
-          this.parents.delete(old[i]);
-        }
-        for (let i = keep; i < paints.length; ++i) {
-          const child = paints[i];
-          // Native detach happens immediately; the retained TS tree reconciles at
-          // frame end. Detach a reused figure from its previous native row first.
-          const previous = this.parents.get(child);
-          if (previous && previous !== entry) this.detachFrom(previous, child);
-          entry.paint.add(child);
-          this.parents.set(child, entry);
-        }
-        entry.children = shown;
-        entry.childPaints = paints;
-        entry.changedAt = this.pass;
-      }
+      this.syncChildren(node, entry, below);
     }
     if (node.clipper) {
       node.clipper.heldBy(node);
@@ -352,6 +304,56 @@ export class WebCanvasAdapter {
     }
     entry.version = node.version;
     return entry.paint;
+  }
+  private syncChildren(node: SceneNode, entry: Entry, below?: Shade): void {
+    // Translating a whole figure also translates its native children. Visit them only for changes
+    // to their paints, membership or inherited shade.
+    const stableShade = !this.everything && entry.childShade === below, lastSync = entry.synced ?? -1;
+    if (stableShade && entry.children && node.childrenRevision === entry.childrenRevision &&
+        node.descendantsChanged < lastSync) return;
+    const revision = node.childrenRevision, shown = visibleChildren(node, entry), reordered = shown !== entry.children;
+    // Detach before syncing nested scenes. ThorVG cannot clear a parent while
+    // an attached child holds new, unprepared paints.
+    if (reordered) this.retainChildren(entry, shown, 0, shown.length);
+    let children: Paint[] | undefined;
+    for (let i = 0; i < shown.length; i++) {
+      const child = shown[i];
+      if (!reordered && stableShade && child.changed < lastSync) continue;
+      const paint = this.sync(child, child instanceof SceneNode ? shadeWithin(below, child.matrix) : below);
+      if (this.changed(this.entries.get(child))) entry.changedAt = this.pass;
+      if (paint !== entry.childPaints?.[i]) {
+        children ??= [...(entry.childPaints ?? [])];
+        children[i] = paint;
+      }
+    }
+    if (
+      (reordered || !entry.children || children) &&
+      entry.paint instanceof this.tvg.Scene
+    ) {
+      const paints = children ?? entry.childPaints ?? [];
+      const old = entry.childPaints ?? [];
+      let keep = 0;
+      while (keep < old.length && old[keep] === paints[keep] && this.parents.get(old[keep]) === entry) ++keep;
+      for (let i = keep; i < old.length; ++i) {
+        if (this.parents.get(old[i]) !== entry) continue;
+        entry.paint.remove(old[i]);
+        this.parents.delete(old[i]);
+      }
+      for (let i = keep; i < paints.length; ++i) {
+        const child = paints[i];
+        // Native detach happens immediately; the retained TS tree reconciles at
+        // frame end. Detach a reused figure from its previous native row first.
+        const previous = this.parents.get(child);
+        if (previous && previous !== entry) this.detachFrom(previous, child);
+        entry.paint.add(child);
+        this.parents.set(child, entry);
+      }
+      entry.children = shown;
+      entry.childPaints = paints;
+      entry.changedAt = this.pass;
+    }
+    entry.childrenRevision = revision;
+    entry.childShade = below;
   }
   private detachFrom(parent: Entry, child: Paint): void {
     (parent.paint as Scene).remove(child);
@@ -426,56 +428,32 @@ export class WebCanvasAdapter {
     }
     const syncChild = (child: PaintNode) =>
       this.sync(child, child instanceof SceneNode ? shadeWithin(below, child.matrix) : below);
-    let reordered = !entry.children,
-      visible = 0;
-    for (const child of node.children) {
-      child.heldBy(node);
-      if (child.alpha !== 0) {
-        if (child !== entry.children?.[visible]) reordered = true;
-        visible++;
-      }
-    }
-    if (visible !== entry.children?.length) reordered = true;
-    if (!reordered) {
+    const revision = node.childrenRevision, shown = visibleChildren(node, entry);
+    if (shown === entry.children) {
       // Only poses changed. A child whose native paint was replaced has left its band: lay the bands again.
       let replaced = false;
-      for (const child of entry.children!) {
+      for (const child of shown) {
         const paint = syncChild(child);
         if (!this.parents.has(paint)) replaced = true;
       }
-      if (!replaced) return;
+      if (!replaced) {
+        entry.childrenRevision = revision;
+        return;
+      }
     }
-    const shown: PaintNode[] = [],
-      bandOf: number[] = [];
+    const bandOf: number[] = [];
     let last = 0;
     for (let i = 0; i < node.children.length; i++) {
       const child = node.children[i];
       if (child.alpha === 0) continue;
       last = Math.min(count - 1, Math.max(last, of[i]));
-      shown.push(child);
       bandOf.push(last);
     }
+    if (entry.children && bands.length > 1) keepPainterBands(shown, bandOf, bands);
     // Detach before syncing children (see the trap noted in `sync`).
     const starts = new Array<number>(bands.length + 1).fill(shown.length);
     for (let i = shown.length - 1; i >= 0; i--) starts[bandOf[i]] = i;
     for (let b = bands.length - 1; b >= 0; b--) starts[b] = Math.min(starts[b], starts[b + 1]);
-    // The seam between two native scenes can move without changing painter order.
-    // Append arrivals to the preceding scene so the longest surviving run stays attached.
-    for (let b = 1; b < count; ++b) {
-      const old = bands[b].children!;
-      if (old.length < 2) continue;
-      const positions = old.length > 32 ? new Map(old.map((child, i) => [child, i])) : null;
-      let previous = -1, run = 0, longest = 0;
-      for (let i = starts[b]; i < starts[b + 1]; ++i) {
-        const index = positions ? positions.get(shown[i]) ?? -1 : old.indexOf(shown[i]);
-        run = index < 0 ? 0 : index > previous ? run + 1 : 1;
-        if (run > longest) {
-          longest = run;
-          starts[b] = i - run + 1;
-        }
-        previous = index;
-      }
-    }
     for (let b = 0; b < bands.length; ++b) this.retainChildren(bands[b], shown, starts[b], starts[b + 1]);
     const paints = shown.map(syncChild);
     for (let b = 0; b < bands.length; b++) {
@@ -496,6 +474,7 @@ export class WebCanvasAdapter {
       }
     }
     entry.children = shown;
+    entry.childrenRevision = revision;
   }
   /** Back to a plain list: the band scenes are emptied and taken away. */
   private unband(entry: Entry): void {
@@ -542,6 +521,9 @@ export class WebCanvasAdapter {
     }
     if (node instanceof SceneNode) node.children.forEach((child) => this.prepareHitTest(child));
   }
+  pictureCorners(node: PictureNode) {
+    return this.entries.get(node)?.paint.bounds({ oriented: true });
+  }
   renderedBounds(node: PaintNode): { x: number; y: number; w: number; h: number } | null {
     const paint = this.entries.get(node)?.paint;
     if (!paint) return null;
@@ -583,15 +565,22 @@ export class WebCanvasAdapter {
     };
     roots.forEach(visit);
     for (const [node, entry] of this.entries)
-      if (!live.has(node)) {
-        // A hidden scene can keep its old native children until it next becomes visible.
-        const parent = this.parents.get(entry.paint);
-        if (parent) this.detachFrom(parent, entry.paint);
-        this.release(entry);
-        this.entries.delete(node);
-      }
+      if (!live.has(node)) this.discard(node, entry);
     this.lastSweepSize = this.entries.size;
     this.made = 0;
+  }
+  /** Release a removed scene whose child paints belong exclusively to it. Shared scene graphs use collect(). */
+  discardOwned(node: PaintNode): void {
+    const entry = this.entries.get(node);
+    if (entry) this.discard(node, entry);
+    if (node instanceof SceneNode) for (const child of node.children) this.discardOwned(child);
+  }
+  private discard(node: PaintNode, entry: Entry): void {
+    // A hidden scene can keep its old native children until it next becomes visible.
+    const parent = this.parents.get(entry.paint);
+    if (parent) this.detachFrom(parent, entry.paint);
+    this.release(entry);
+    this.entries.delete(node);
   }
   dispose(): void {
     this.hitAccessor?.dispose();
@@ -840,4 +829,69 @@ export class WebCanvasAdapter {
       .fill(node.color[0], node.color[1], node.color[2]);
     if (node.stroke) paint.outline(node.stroke.width, ...node.stroke.color);
   }
+}
+
+/** Keep the submitted list while poses change. A hidden child still reports when it becomes visible. */
+function visibleChildren(node: SceneNode, entry: Entry): PaintNode[] {
+  const previous = entry.children;
+  if (previous && entry.childrenRevision === node.childrenRevision) return previous;
+  let shown: PaintNode[] | undefined = previous ? undefined : [], visible = 0;
+  for (const child of node.children) {
+    child.heldBy(node);
+    if (child.alpha === 0) continue;
+    if (!shown && child !== previous![visible]) shown = previous!.slice(0, visible);
+    shown?.push(child);
+    visible++;
+  }
+  return shown ?? (previous!.length === visible ? previous! : previous!.slice(0, visible));
+}
+
+/**
+ * Choose nearby seams in a native painter list that leave the most paints attached. Moving figures
+ * can pass a depth boundary together while keeping exactly the same order on screen.
+ * ThorVG can remove anywhere and append at the end of a scene. So in each band we can retain a
+ * consecutive run of the new order, ascending in the old order. Newcomers before that run can be
+ * appended to an earlier band. Depth gives their preferred band where there is room.
+ */
+function keepPainterBands(shown: PaintNode[], preferred: number[], bands: Entry[]): void {
+  const position = new Map<PaintNode, number>(), bandAt: number[] = [];
+  for (let b = 0; b < bands.length; ++b)
+    for (const child of bands[b].children!) {
+      position.set(child, bandAt.length);
+      bandAt.push(b);
+    }
+  const length = new Uint32Array(shown.length + 1), predecessor = new Uint32Array(shown.length + 1);
+  // Fenwick prefix maxima. For any band, find the longest retained sequence ending in an earlier
+  // band in logarithmic time. Store frame indices plus one, with zero the empty sequence.
+  const best = new Uint32Array(bands.length + 1);
+  let end = 0, previousPosition = -1;
+  for (let i = 0; i < shown.length; ++i) {
+    const old = position.get(shown[i]) ?? -1, band = bandAt[old];
+    // On a pan or a growing crowd, a distant retained tree can pin hundreds of newcomers in one
+    // band for the rest of the fight. Let that tree move once to open space for later reorders.
+    if (old >= 0 && Math.abs(band - preferred[i]) <= 16) {
+      let from = bandAt[previousPosition] === band && previousPosition < old && length[i] ? i : 0;
+      for (let k = band; k > 0; k -= k & -k)
+        if (length[best[k]] > length[from]) from = best[k];
+      // A retained paint in the first band must have room for everything drawn before it.
+      if (from || band > 0 || i === 0) {
+        const index = i + 1;
+        predecessor[index] = from;
+        length[index] = length[from] + 1;
+        if (length[index] > length[end]) end = index;
+        for (let k = band + 1; k < best.length; k += k & -k)
+          if (length[index] > length[best[k]]) best[k] = index;
+      }
+    }
+    previousPosition = old;
+  }
+  let lastBand = bands.length - 1;
+  for (let i = shown.length - 1; i >= 0; --i) {
+    if (end === i + 1) {
+      preferred[i] = bandAt[position.get(shown[i])!];
+      lastBand = preferred[i] - 1;
+      end = predecessor[end];
+    } else preferred[i] = Math.min(lastBand, preferred[i]);
+  }
+  for (let i = 1; i < shown.length; ++i) preferred[i] = Math.max(preferred[i - 1], preferred[i]);
 }

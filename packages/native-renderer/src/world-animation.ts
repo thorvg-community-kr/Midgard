@@ -75,6 +75,7 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
   weather(s, climate, seconds);
   // Muspell's step of the campaign: ash and embers, and a reddened overcast (`step-sky.ts`).
   ashfall(s, town, seconds);
+  s.overcast.opacity(s.overcast.color?.[3] ? 255 : 0);
   paintSplashes(s, { terrainAt: (p) => town.map().terrainAt(p), buildingAt: (p) => town.buildingAt(p) }, seconds);
   drift(s, climate, seconds);
   smokeHearths(s, town);

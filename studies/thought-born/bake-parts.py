@@ -10,9 +10,14 @@ in units of the creature's own height, about an anchor on its foot line.
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(here.parent / "asset-budget"))
+from closed_contours import compact_contour
+
 source = here / "06-brow-family-scale.svg"
 output = here.parents[1] / "packages/native-renderer/src/assets/thought-born.json"
 inks = {"#26283d": "void", "#d8ddd4": "rime", "#91b2d0": "rimeCrest"}
@@ -130,6 +135,10 @@ for x, y in thin(points, height * 0.003):
     u, v = (gx - x) / height, (y - gy) / height
     loop.append([round(u * math.cos(turn) - v * math.sin(turn), 4), round(u * math.sin(turn) + v * math.cos(turn), 4)])
 baked["warrior"]["blade"] = {"ink": ink, "loops": [loop]}
+
+for parts in baked.values():
+    for fill in parts.values():
+        fill["loops"] = [compact_contour(loop) for loop in fill["loops"]]
 
 output.write_text(json.dumps(baked, separators=(",", ":")) + "\n")
 print({name: {part: sum(len(l) for l in piece["loops"]) for part, piece in entry.items()} for name, entry in baked.items()})

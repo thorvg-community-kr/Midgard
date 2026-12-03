@@ -28,6 +28,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(here.parent / "asset-budget"))
+from closed_contours import compact_contour
+
 root = here.parents[1]
 output = root / "packages/native-renderer/src/assets/foe-families.json"
 palette = json.loads((root / "packages/content/assets/midgard-palette.json").read_text())
@@ -483,6 +487,15 @@ baked["modular"] = {
         "fireBow": fire_bow,
     },
 }
+
+# Wolves, frost soldiers and their equipment are closed polygons on rigid bones.
+# The giant and the bosses use their vertices as smoothing controls.
+polygon_parts = [baked["frost"]["wolf"]["parts"], baked["fire"]["wolf"]["parts"],
+                 baked["modular"]["frost"]["soldier"]["parts"], baked["modular"]["arms"]]
+for parts in polygon_parts:
+    for fills in parts.values():
+        for fill in fills:
+            fill["loops"] = [compact_contour(loop) for loop in fill["loops"]]
 
 output.write_text(json.dumps(baked, separators=(",", ":")) + "\n")
 

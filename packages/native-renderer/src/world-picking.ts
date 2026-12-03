@@ -3,6 +3,7 @@ import type { Town } from '../../engine/src/town';
 import { Terrain } from '../../engine/src/world-types';
 import { PictureNode, SceneNode, type PaintNode } from './paint';
 import { SceneryBatch } from './scenery-batches';
+import { SproutRigRoot } from './sprout-rig-pictures';
 import { SproutBatch } from './sprout-batches';
 import { shownCrowdPicture } from './sprout-crowd-picture';
 import type { WorldRendererState } from './world-renderer-state';
@@ -58,6 +59,28 @@ function combine(boxes: readonly PickBounds[]): PickBounds | null {
     bottom = Math.max(bottom, b.y + b.h);
   }
   return { x, y, w: right - x, h: bottom - y };
+}
+/** A card is already a rectangle. Its own size and the figure's transforms give its screen bounds. */
+function cardBounds(world: SceneNode, holder: PaintNode, body: PaintNode): PickBounds | null {
+  if (!(body instanceof SceneNode) || !(holder instanceof SceneNode) || !holder.children.includes(body)) return null;
+  let card: PictureNode | undefined;
+  for (const part of body.children) {
+    if (!part.alpha) continue;
+    if (card || !(part instanceof PictureNode)) return null;
+    card = part;
+  }
+  if (!card) return null;
+  let x = 0, y = 0, sx = 1, sy = 1;
+  for (const node of [world, holder, body, card]) {
+    const m = node.matrix;
+    if (m[1] || m[3] || m[6] || m[7] || m[8] !== 1 || node.clipper || node.masking) return null;
+    x += sx * m[2];
+    y += sy * m[5];
+    sx *= m[0];
+    sy *= m[4];
+  }
+  const dx = sx * (card.displayWidth ?? card.width), dy = sy * (card.displayHeight ?? card.height);
+  return { x: x + Math.min(0, dx), y: y + Math.min(0, dy), w: Math.abs(dx), h: Math.abs(dy) };
 }
 function pointSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x,
@@ -437,22 +460,22 @@ export class WorldPicker {
   private addPaint(town: Town, paint: PaintNode, source: PickSource, rank: number): void {
     if (!this.eligible(town, source, paint.alpha, true)) return;
     let body = source.body;
-    let bounds: PickBounds | null;
+    let bounds: PickBounds | null, screen: PickBounds | null = null;
     if (body.length === 1) {
       if (!(body[0].alpha > 0)) return;
-      bounds = this.drawnBounds(body[0], paint);
+      if (source.ref?.kind === 'monster') screen = cardBounds(this.state.world, paint, body[0]);
+      bounds = screen ? null : this.drawnBounds(body[0], paint);
     } else {
       body = body.filter((node) => node.alpha > 0);
       bounds = combine(body.map((node) => this.drawnBounds(node, paint)).filter((b): b is PickBounds => !!b));
     }
-    if (!bounds) return;
-    const screen = {
+    if (bounds) screen = {
       x: bounds.x / this.dpr,
       y: bounds.y / this.dpr,
       w: bounds.w / this.dpr,
       h: bounds.h / this.dpr,
     };
-    if (!overlap(screen, { x: 0, y: 0, w: this.width, h: this.height })) return;
+    if (!screen || !overlap(screen, { x: 0, y: 0, w: this.width, h: this.height })) return;
     this.candidates.push({ hit: null, bounds: screen, rank, body, source, alpha: paint.alpha });
   }
   /**
@@ -606,6 +629,7 @@ export class WorldPicker {
       return pictureCovers(candidate.picture, physical, this.state.adapter.renderedBounds(candidate.picture), !!candidate.mirrored);
     if (candidate.batch) return this.state.adapter.intersectsRendered(candidate.batch, physical);
     return candidate.body?.some((node) => {
+      if (node instanceof SproutRigRoot) return node.covers(physical, this.state.adapter) ?? this.state.adapter.intersectsRendered(node, physical);
       if (node instanceof PictureNode && candidate.source?.ref?.kind === 'building')
         return pictureCovers(node, physical, this.state.adapter.renderedBounds(node), false);
       return (node instanceof SceneNode ? cardCovers(node, physical, (picture) => this.state.adapter.renderedBounds(picture)) : undefined) ??

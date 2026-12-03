@@ -19,8 +19,9 @@ interface Card {
   picture: PictureNode;
   bytes: number;
 }
-/** By art, then tint, then the pose's matrices (the bank's own array for that pose). */
-const cards = new Map<string, Map<Shade | null, Map<readonly Matrix[], Card>>>();
+/** Keep the skin's existing signature as the key: its serialized outlines can be several thousand characters. */
+const cards = new Map<number, Map<string, Map<Shade | undefined, Map<readonly Matrix[], Card>>>>();
+const discardOldest = new Map<Card, () => void>();
 let keptBytes = 0;
 /** Pictures made and shown since the page began: for the studies and the budget test. */
 export const cardCounts = { made: 0, shown: 0 };
@@ -34,12 +35,8 @@ export function nextCardFrame(): void {
 
 /** Whether a card of this art in this pose (and tint) is kept, or can be made this frame. */
 function cardOf(art: string, density: number, shade: Shade | undefined, pose: readonly Matrix[], skin: SceneNode, prepare: () => void): Card | null {
-  const signature = `${density}@${art}`;
-  let byShade = cards.get(signature);
-  if (!byShade) cards.set(signature, (byShade = new Map()));
-  let byPose = byShade.get(shade ?? null);
-  if (!byPose) byShade.set(shade ?? null, (byPose = new Map()));
-  const kept = byPose.get(pose);
+  let byArt = cards.get(density), byShade = byArt?.get(art), byPose = byShade?.get(shade);
+  const kept = byPose?.get(pose);
   if (kept) return kept;
   if (madeIn !== frame) {
     madeIn = frame;
@@ -50,7 +47,7 @@ function cardOf(art: string, density: number, shade: Shade | undefined, pose: re
   let picture: PictureNode | null = null;
   try {
     prepare();
-    picture = raster(skin, shade, density);
+    picture = rasterUnitArt(skin, shade, density);
   } catch {
     // A page without a drawing canvas (a test, an old browser) draws the outlines.
     drawable = false;
@@ -58,14 +55,74 @@ function cardOf(art: string, density: number, shade: Shade | undefined, pose: re
   if (!picture) return null;
   const card = { picture, bytes: picture.data.length };
   ++cardCounts.made;
-  if (keptBytes + card.bytes > cardRules.mostBytes) {
-    cards.clear();
-    keptBytes = 0;
-    cards.set(signature, (byShade = new Map([[shade ?? null, (byPose = new Map())]])));
-  }
+  if (!byArt) cards.set(density, (byArt = new Map()));
+  if (!byShade) byArt.set(art, (byShade = new Map()));
+  if (!byPose) byShade.set(shade, (byPose = new Map()));
   byPose.set(pose, card);
+  discardOldest.set(card, () => {
+    byPose.delete(pose);
+    if (!byPose.size) byShade.delete(shade);
+    if (!byShade.size) byArt.delete(art);
+    if (!byArt.size) cards.delete(density);
+  });
   keptBytes += card.bytes;
+  while (keptBytes > cardRules.mostBytes) {
+    const [oldest, discard] = discardOldest.entries().next().value!;
+    discard();
+    discardOldest.delete(oldest);
+    keptBytes -= oldest.bytes;
+  }
   return card;
+}
+
+interface ContactShadow {
+  root: SceneNode;
+  vector: ShapeNode;
+  rx: number;
+  ry: number;
+  alpha: number;
+  density: number;
+  picture?: PictureNode;
+}
+const groundShadows = new WeakMap<SceneNode, ContactShadow>();
+const shadowImages = new Map<string, PictureNode>();
+/** A moving creature's contact oval is the same across every pose and every creature of its kind. */
+export function registerMonsterShadow(root: SceneNode, body: SceneNode, vector: PaintNode): void {
+  if (!(vector instanceof ShapeNode) || !vector.color || vector.color[0] || vector.color[1] || vector.color[2]) return;
+  const oval = vector.commands[0];
+  if (vector.commands.length !== 1 || oval[0] !== 'E' || oval[1] || oval[2]) return;
+  groundShadows.set(body, { root, vector, rx: oval[3], ry: oval[4], alpha: vector.color[3], density: 0 });
+}
+function groundShadowImage(shadow: ContactShadow, density: number): PictureNode | undefined {
+  const { rx, ry, alpha } = shadow, key = `${rx}:${ry}:${alpha}:${density}`;
+  let image = shadowImages.get(key);
+  if (image) return image;
+  const x = Math.ceil(rx * density) + 1, y = Math.ceil(ry * density) + 1;
+  const canvas = new OffscreenCanvas(x * 2, y * 2);
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return;
+  g.fillStyle = `rgba(0,0,0,${alpha / 255})`;
+  g.beginPath();
+  g.ellipse(x, y, rx * density, ry * density, 0, 0, Math.PI * 2);
+  g.fill();
+  // The oval is black, so its RGB bytes are already premultiplied.
+  const pixels = g.getImageData(0, 0, x * 2, y * 2).data;
+  image = new PictureNode(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength), x * 2, y * 2)
+    .size(x * 2 / density, y * 2 / density).translate(-x / density, -y / density);
+  shadowImages.set(key, image);
+  return image;
+}
+/** Swap only on a detail/density change; recoil and wind-up move the body independently above this oval. */
+function showGroundShadow(shadow: ContactShadow, density: number): void {
+  if (shadow.density !== density) {
+    const before = shadow.picture ?? shadow.vector;
+    const picture = density ? groundShadowImage(shadow, density)?.duplicate() : undefined;
+    shadow.root.children = shadow.root.children.map(child => child === before ? picture ?? shadow.vector : child);
+    shadow.picture = picture;
+    shadow.density = density;
+  }
+  // A flung monster leaves its contact shadow behind.
+  if (shadow.picture && shadow.picture.alpha !== shadow.vector.alpha) shadow.picture.opacity(shadow.vector.alpha);
 }
 
 interface Shown {
@@ -113,6 +170,8 @@ export const cardDensity = (pixels: number): number => cardRules.densities.find(
 export function showMonsterCard(body: SceneNode, skin: SceneNode, signature: string | null, pose: readonly Matrix[] | null, density: number, prepare: () => void): boolean {
   let state = shown.get(body);
   const card = density && signature && pose ? cardOf(signature, density, body.shade, pose, skin, prepare) : null;
+  const shadow = groundShadows.get(body);
+  if (shadow) showGroundShadow(shadow, card && !shadow.root.shade ? density : 0);
   if (!card) {
     prepare();
     if (state?.holder.alpha) state.holder.opacity(0);
@@ -252,10 +311,21 @@ let canvas: OffscreenCanvas | null = null;
 let drawable = true;
 let context: OffscreenCanvasRenderingContext2D | null = null;
 const css = (c: readonly number[]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
-function raster(skin: SceneNode, shade: Shade | undefined, d: number): PictureNode | null {
+/** Draw in local coordinates when the caller will continue to animate the mount's own transform. */
+export function rasterUnitArt(skin: SceneNode, shade: Shade | undefined, d: number, placement = skin.matrix): PictureNode | null {
+  if (!drawable) return null;
+  try {
+    return raster(skin, shade, d, placement);
+  } catch {
+    // A context without the offscreen drawing APIs can still show the vector art.
+    drawable = false;
+    return null;
+  }
+}
+function raster(skin: SceneNode, shade: Shade | undefined, d: number, placement: Matrix): PictureNode | null {
   const shapes: [ShapeNode, Affine][] = [],
     // The skin's own place under the body is part of the picture; the skin itself is switched off while it shows.
-    m = times(unit, skin.matrix);
+    m = times(unit, placement);
   for (const child of skin.children) if (!shapesOf(child, m, shapes)) return null;
   if (typeof OffscreenCanvas === 'undefined') drawable = false;
   if (!shapes.length || !drawable) return null;
@@ -316,15 +386,8 @@ function raster(skin: SceneNode, shade: Shade | undefined, d: number): PictureNo
       g.stroke(path);
     }
   }
-  const pixels = g.getImageData(0, 0, w, h).data,
-    rgba = new Uint8Array(pixels.length);
-  // ThorVG takes the colours already weighed by their cover.
-  for (let i = 0; i < pixels.length; i += 4) {
-    const a = pixels[i + 3];
-    rgba[i] = Math.round((pixels[i] * a) / 255);
-    rgba[i + 1] = Math.round((pixels[i + 1] * a) / 255);
-    rgba[i + 2] = Math.round((pixels[i + 2] * a) / 255);
-    rgba[i + 3] = a;
-  }
-  return new PictureNode(rgba, w, h, 'ABGR8888').size(w / d, h / d).translate(x0 / d, y0 / d);
+  const pixels = g.getImageData(0, 0, w, h).data;
+  // The canvas already returns straight RGBA. ThorVG accepts its bytes directly.
+  return new PictureNode(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength), w, h, 'ABGR8888S')
+    .size(w / d, h / d).translate(x0 / d, y0 / d);
 }

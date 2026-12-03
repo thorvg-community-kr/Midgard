@@ -15,7 +15,7 @@ import { RoadNetwork } from '../../packages/engine/src/road-network';
 import { Terrain } from '../../packages/engine/src/world-types';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { monsterFacing } from '../../packages/native-renderer/src/monster-facing';
-import { beforeTick, presentBetweenTicks } from '../../apps/web/src/native/presented-motion';
+import { beforeTick, forgetTicks, presentBetweenTicks, shownPosition } from '../../apps/web/src/native/presented-motion';
 import { makeSprout } from '../../packages/engine/src/sprouts';
 import type { Town } from '../../packages/engine/src/town';
 
@@ -180,6 +180,30 @@ describe('how a monster is drawn', () => {
 });
 
 describe('drawing between ticks', () => {
+  it('keeps a displayed point stable and drops old samples across an absence or a reset', () => {
+    const town = newOdinTown(5), monster = new Monster(101, -1, point(10, 10));
+    town.beasts.push(monster);
+    beforeTick(town);
+    monster.position = point(10.5, 10);
+    presentBetweenTicks(town, .5)();
+    const displayed = shownPosition(town, monster);
+    expect(displayed).toEqual(point(10.25, 10));
+    presentBetweenTicks(town, .75)();
+    expect(displayed).toEqual(point(10.25, 10));
+    expect(shownPosition(town, monster)).toEqual(point(10.375, 10));
+
+    town.beasts.pop();
+    beforeTick(town);
+    town.beasts.push(monster);
+    presentBetweenTicks(town, .5)();
+    expect(shownPosition(town, monster)).toBe(monster.position);
+    beforeTick(town);
+    monster.position = point(11, 10);
+    forgetTicks(town);
+    presentBetweenTicks(town, .5)();
+    expect(shownPosition(town, monster)).toBe(monster.position);
+  });
+
   it('interpolates the feet of small units along with Odin and guardians', () => {
     const town = newOdinTown(5), odin = odinOf(town)!, at = { ...odin.position };
     const child = makeSprout(town, 0, { ...at });

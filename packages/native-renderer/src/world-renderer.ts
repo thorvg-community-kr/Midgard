@@ -154,9 +154,13 @@ export class WorldRenderer extends WorldRendererState {
     return this.picker.selectionGeometry(ref);
   }
   setGroundSelection(markers: readonly GroundSelectionMarker[]): void {
+    const previous = this.selection.children;
     const retired = this.groundSelection.set(this.picker.groundSelection(markers, this.pickedTown));
     this.adapter.sync(this.selection);
-    if (retired) this.collectPaints();
+    if (retired) {
+      const kept = new Set(this.selection.children);
+      for (const marker of previous) if (!kept.has(marker)) this.adapter.discardOwned(marker);
+    }
   }
   presented(dpr: number): void {
     if (Number.isFinite(dpr) && dpr > 0) this.pixelRatio = dpr;

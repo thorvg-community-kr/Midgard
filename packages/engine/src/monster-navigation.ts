@@ -1,7 +1,7 @@
 import type { TownState } from './town-state';
 import type { Monster, Person } from './person';
 import { MonsterRank } from './combat-events';
-import { contactReach, contactRing, meleeContact, withinWallReach } from './monster-engagement';
+import { contactRing, meleeContact, withinWallReach } from './monster-engagement';
 import type { Building } from './town-models';
 import { raidableBuilding } from './gate-progression';
 import { add, distance, lerp, point, rotated, scale, sub, type Point } from './geometry';
@@ -479,8 +479,6 @@ export function losePrey(beast: Monster): void {
 const largestRadius = 0.62;
 /** Tiles two bodies may overlap before they are pushed apart: less than a pixel on screen, and no shiver. */
 const bodySlack = 0.02;
-/** How much a body at work gives way to one that walks into it, against 1 for a walker. */
-const workingGive = 0;
 /** The share of an overlap a body gives way each tick: less than all of it, so that bodies ease apart. */
 const pushShare = 0.5;
 /**
@@ -512,18 +510,18 @@ export function bodyRadius(rank: MonsterRank): number {
 const passLookAhead = 1.4;
 
 /** Bend the next few steps around the body in our lane without giving up our march waypoint. */
-function passResident(town: TownState, beast: Monster, people: readonly Person[], first: number, dt: number): Point {
-  const at = beast.position, ahead = beast.path[0], radius = bodyRadius(beast.rank) * monsterSize(town, beast) + 0.3;
+function passResident(town: TownState, beast: Monster, radius: number, people: readonly Person[], first: number, dt: number): Point {
+  const at = beast.position, ahead = beast.path[0];
   const dx = ahead.x - at.x, dy = ahead.y - at.y, len = Math.hypot(dx, dy);
   if (len < 0.01) return at;
   const ux = dx / len, uy = dy / len;
   let nearest = Infinity, shift = 0;
   for (let i = first; i < people.length && people[i].position.x < at.x + passLookAhead; ++i) {
     const p = people[i].position, x = at.x - p.x, y = at.y - p.y;
-    const side = -x * uy + y * ux, forward = -x * ux - y * uy;
-    if (Math.abs(side) >= radius || forward < -radius || forward > Math.min(passLookAhead, len + radius)) continue;
     const gap = x * x + y * y;
     if (gap >= nearest || gap > passLookAhead * passLookAhead) continue;
+    const side = -x * uy + y * ux, forward = -x * ux - y * uy;
+    if (Math.abs(side) >= radius || forward < -radius || forward > Math.min(passLookAhead, len + radius)) continue;
     nearest = gap;
     const sign = Math.abs(side) < 0.015 ? ((beast.id + people[i].id) % 2 ? 1 : -1) : Math.sign(side);
     shift = sign * Math.min(radius - Math.abs(side), dt * 1.9);
@@ -533,8 +531,7 @@ function passResident(town: TownState, beast: Monster, people: readonly Person[]
   return town.grid.clear(at, next, Infinity, true) ? next : at;
 }
 
-/** A simultaneous, bounded displacement keeps neighbouring bodies apart. A fighter with its feet
- * planted yields to another planted fighter only; passing monsters go around the front. */
+/** Resolve neighbouring bodies together. Monsters planted in melee or at a wall hold their place. */
 export function separateMonsters(town: TownState, dt: number): void {
   navigationProbe.separating?.();
   separateBodies(town, dt);
@@ -553,49 +550,121 @@ export function monsterAim(town: TownState, beast: Monster): Point | null {
 }
 /** A measuring study may listen for the monsters' separation; nothing in the game does. */
 export const navigationProbe: { separating: (() => void) | null; separated: (() => void) | null } = { separating: null, separated: null };
+/** Re-sort the previous sweep while the same living bodies are present. Most move only a small step. */
+class BodyOrder<T extends { health: number; position: Point; id: number }> {
+  private members: T[] = [];
+  private ordered: T[] = [];
+  sort(roster: readonly T[], live?: (body: T) => boolean): T[] {
+    let changed = false, count = 0;
+    for (const body of roster) {
+      if (!(body.health > 0) || (live && !live(body))) continue;
+      if (body !== this.members[count]) {
+        this.members[count] = body;
+        changed = true;
+      }
+      ++count;
+    }
+    if (changed || this.members.length !== count) {
+      this.members.length = count;
+      this.ordered = this.members.slice();
+    }
+    // Equal keys retain their roster order even when re-sorting a previous tick's sweep.
+    return this.ordered.sort((a, b) => a.position.x - b.position.x || a.id - b.id || roster.indexOf(a) - roster.indexOf(b));
+  }
+}
+class BodySweep {
+  beasts = new BodyOrder<Monster>();
+  people = new BodyOrder<Person>();
+  xs: number[] = [];
+  ys: number[] = [];
+  radii: number[] = [];
+  movable: boolean[] = [];
+  shiftX: number[] = [];
+  shiftY: number[] = [];
+  touching: number[] = [];
+  rows: number[] = [];
+  offsets: number[] = [];
+  strips: number[][] = [];
+}
+const sweeps = new WeakMap<TownState, BodySweep>();
+const afieldPerson = (p: Person): boolean => !p.inside && p.downedAt < 0;
 function separateBodies(town: TownState, dt: number): void {
-  const beasts = town.beasts.filter(beast => beast.health > 0)
-    .sort((a, b) => a.position.x - b.position.x || a.id - b.id);
-  if (!beasts.length || dt <= 0) return;
-  const contacts = beasts.map(meleeContact), radii = beasts.map(b => bodyRadius(b.rank) * monsterSize(town, b));
-  const fixed = beasts.map(b => b.rank === MonsterRank.Den || b.windupUntil >= 0);
-  // At work: striking a foe from its place, or a wall it has reached. Such a body gives way only a little.
-  const walls = beasts.map(b => b.raider && !b.path.length && b.prey >= 0 ? town.building(b.prey)?.footprint() ?? null : null);
-  const working = beasts.map((b, i) => !!contacts[i] || (!!walls[i] && withinWallReach(walls[i]!, b.position)));
-  const give = beasts.map((_, i) => fixed[i] ? 0 : working[i] ? workingGive : 1);
-  const shiftX = new Float64Array(beasts.length), shiftY = new Float64Array(beasts.length), touching = new Uint16Array(beasts.length);
-  const maxStep = Math.min(dt * 0.95, 0.18);
-  for (let i = 0; i < beasts.length; ++i)
-    for (let j = i + 1; j < beasts.length && beasts[j].position.x - beasts[i].position.x < radii[i] + largestRadius; ++j) {
-      const spacing = radii[i] + radii[j], dx = beasts[i].position.x - beasts[j].position.x;
-      const dy = beasts[i].position.y - beasts[j].position.y, reach = spacing - bodySlack;
+  let sweep = sweeps.get(town);
+  if (!sweep) {
+    if (!town.beasts.some(body => body.health > 0)) return;
+    sweeps.set(town, sweep = new BodySweep());
+  }
+  const beasts = sweep.beasts.sort(town.beasts);
+  if (!beasts.length) {
+    sweeps.delete(town);
+    return;
+  }
+  if (dt <= 0) return;
+  const { xs, ys, radii, movable, shiftX, shiftY, touching, rows, offsets, strips } = sweep;
+  let maxRadius = 0, low = Infinity, high = -Infinity;
+  for (let i = 0; i < beasts.length; ++i) {
+    const b = beasts[i], r = bodyRadius(b.rank) * monsterSize(town, b);
+    radii[i] = r;
+    maxRadius = Math.max(maxRadius, r);
+    xs[i] = b.position.x;
+    ys[i] = b.position.y;
+    low = Math.min(low, ys[i]);
+    high = Math.max(high, ys[i]);
+    shiftX[i] = shiftY[i] = touching[i] = 0;
+    let moves = b.rank !== MonsterRank.Den && !(b.windupUntil >= 0) && !meleeContact(b);
+    if (moves && b.raider && !b.path.length && b.prey >= 0) {
+      const wall = town.building(b.prey)?.footprint();
+      moves = !wall || !withinWallReach(wall, b.position);
+    }
+    movable[i] = moves;
+  }
+  // A pair can touch only within one strip or across its nearest boundary. Each strip receives the bodies
+  // in both neighbours too, in the original x order, so every push adds up in the same floating-point order.
+  const height = Math.max(2 * maxRadius, (high - low) / beasts.length, 0.01);
+  const lastBand = Math.floor((high - low) / height) || 0;
+  const bands = 3 + lastBand;
+  for (let band = 0; band < bands; ++band) (strips[band] ??= []).length = 0;
+  for (let i = 0; i < beasts.length; ++i) {
+    const row = lastBand ? 1 + Math.floor((ys[i] - low) / height) : 1;
+    rows[i] = row;
+    offsets[i] = strips[row].length;
+    strips[row - 1].push(i);
+    strips[row].push(i);
+    strips[row + 1].push(i);
+  }
+  const maxStep = Math.min(dt * 0.95, 0.18), neighbourRadius = Math.min(largestRadius, maxRadius);
+  for (let i = 0; i < beasts.length; ++i) {
+    const leftX = xs[i], leftY = ys[i], radius = radii[i], cutoff = radius + neighbourRadius;
+    const neighbours = strips[rows[i]];
+    for (let k = offsets[i] + 1; k < neighbours.length; ++k) {
+      const j = neighbours[k];
+      if (xs[j] - leftX >= cutoff) break;
+      // Planted pairs never move, however close their places around the same foe.
+      if (!movable[i] && !movable[j]) continue;
+      const spacing = radius + radii[j], dx = leftX - xs[j], dy = leftY - ys[j], reach = spacing - bodySlack;
       // Clearly apart: `Math.hypot` (slow) differs from the square root of the squares only in its last bits.
       if (dx * dx + dy * dy > reach * reach * 1.000001 + 1e-12) continue;
       const gap = Math.hypot(dx, dy);
-      if (gap >= reach) continue;
-      // Two bodies at work stand shoulder in shoulder: the places round one foe are closer than two bodies are
-      // wide, and pushed apart they would slide round the ring and back for ever.
-      if (working[i] && working[j]) continue;
-      const total = give[i] + give[j];
-      if (!total) continue;
+      if (!(gap < reach)) continue;
       const overlap = spacing - gap;
       // A coincident spawn also has a reproducible escape direction.
       const angle = gap < 0.001 ? variation(beasts[i].id, beasts[j].id) * Math.PI * 2 : 0;
       const x = gap < 0.001 ? Math.cos(angle) : dx / gap, y = gap < 0.001 ? Math.sin(angle) : dy / gap;
-      const shareI = overlap * give[i] / total, shareJ = overlap * give[j] / total;
-      if (shareI) { shiftX[i] += x * shareI; shiftY[i] += y * shareI; ++touching[i]; }
-      if (shareJ) { shiftX[j] -= x * shareJ; shiftY[j] -= y * shareJ; ++touching[j]; }
+      const share = movable[i] && movable[j] ? overlap * 0.5 : overlap;
+      if (movable[i]) { shiftX[i] += x * share; shiftY[i] += y * share; ++touching[i]; }
+      if (movable[j]) { shiftX[j] -= x * share; shiftY[j] -= y * share; ++touching[j]; }
     }
-  const people = town.folk.filter(p => !p.inside && p.health > 0 && p.downedAt < 0)
-    .sort((a, b) => a.position.x - b.position.x || a.id - b.id);
+  }
+  const people = sweep.people.sort(town.folk, afieldPerson);
   let first = 0;
   for (let i = 0; i < beasts.length; ++i) {
     const beast = beasts[i];
     // A body winding up, or at work, stands.
-    if (!give[i]) continue;
+    if (!movable[i]) continue;
     while (first < people.length && people[first].position.x <= beast.position.x - passLookAhead) ++first;
-    if (beast.raider && beast.prey >= 0 && beast.path.length && first < people.length)
-      beast.position = passResident(town, beast, people, first, dt);
+    if (beast.raider && beast.prey >= 0 && beast.path.length && first < people.length &&
+        people[first].position.x < beast.position.x + passLookAhead)
+      beast.position = passResident(town, beast, radii[i] + 0.3, people, first, dt);
     // Pushes from several sides are averaged, not summed, and a body gives way half of an overlap a tick: summed and
     // whole, a body in a crowd is pushed past where it fits and back again on the next tick, the shiver of a horde at
     // a line. Nothing is carried from tick to tick: where bodies stand is all a load needs.
@@ -613,13 +682,8 @@ function separateBodies(town: TownState, dt: number): void {
       const back = w > 1e-4 ? -((at.x - beast.position.x) * wx + (at.y - beast.position.y) * wy) / w : 0;
       if (back > 0) held.set(beast, { back, at: town.time });
     }
-    const contact = contacts[i];
-    const target = walls[i];
-    const stays = !(contact && distance(at, contact.position) > contactReach) &&
-      !(target && withinWallReach(target, beast.position) && !withinWallReach(target, at)) &&
-      // At a narrow mouth a small sideways shove can put the next step behind a wall and send one
-      // raider around an entirely different side of the ridge. Leave its foot in the pass instead.
-      !(beast.raider && beast.prey >= 0 && beast.path.length && !town.grid.clear(at, beast.path[0], Infinity, true)) &&
+    // At a narrow mouth a sideways shove can put the next step behind a wall.
+    const stays = !(beast.raider && beast.prey >= 0 && beast.path.length && !town.grid.clear(at, beast.path[0], Infinity, true)) &&
       town.grid.clear(beast.position, at, Infinity, true);
     if (stays) {
       // Shouldered aside on a march, it keeps to its new lane: its next waypoint short of the goal moves over with it,

@@ -3,6 +3,9 @@ import { Footprint, point } from '../../packages/engine/src/geometry';
 import { Activity, Calling, Person, Race, Role } from '../../packages/engine/src/person';
 import { TownState } from '../../packages/engine/src/town-state';
 import { WorldMap } from '../../packages/engine/src/world-map';
+import { RoadNetwork } from '../../packages/engine/src/road-network';
+import { WalkGrid } from '../../packages/engine/src/walk-paths';
+import { makeTile, Terrain } from '../../packages/engine/src/world-types';
 import { separatePeople } from '../../packages/engine/src/person-navigation';
 import {
   footBounds,
@@ -48,4 +51,19 @@ it('checks rotated walls and the entire sweep, including endpoints and reverse t
   }
   expect(footBlockedBy(point(6.5, 6.5), wall)).toBe(false);
   expect(footSegmentBlockedBy(point(3, 7), point(7, 7), wall)).toBe(false);
+});
+
+it('indexes the foot-width sliver beyond the corner of a rotated wall', () => {
+  const map = new WorldMap(), grid = new WalkGrid(), roads = new RoadNetwork();
+  map.rows = map.columns = 12;
+  map.tiles = Array.from({ length: 144 }, () => ({ ...makeTile(), terrain: Terrain.Grass }));
+  const wall = new Footprint(point(5.98, 5.98), 0.72, Math.PI / 4);
+  const tip = point(7.01, 5.98), from = point(7.01, 5.12), to = point(7.01, 6.55);
+  grid.rebuild(map, roads, [wall]);
+  expect(grid.blockedBy(tip)).toBe(true);
+  expect(grid.blockedBy(from, tip)).toBe(true);
+  expect(grid.blockedBy(from, to)).toBe(true);
+  grid.rebuild(map, roads);
+  expect(grid.blockedBy(tip)).toBe(false);
+  expect(grid.blockedBy(from, to)).toBe(false);
 });

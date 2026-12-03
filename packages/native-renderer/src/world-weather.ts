@@ -1,6 +1,7 @@
-// Native WorldRenderer weather, cloud drift and lightning, without replacement masks or artwork.
+// Precipitation, cloud shadows and lightning in world space.
 import { WorldRendererState } from './world-renderer-state';
-import { SceneNode, ShapeNode } from './paint';
+import { PictureNode, SceneNode, ShapeNode } from './paint';
+import { Rings } from './outline-rings';
 import { viewRect } from './world-depth';
 import { SUN_PASSES, appendStrip, ellipse, fill, glow, opaque } from './vector-paint';
 import { CloudMottle } from './cloud-mottle';
@@ -16,6 +17,7 @@ interface PrecipitationMotion {
   rainFall: number;
   snowX: number;
   snowFall: number;
+  flakes?: Rings;
 }
 const precipitationMotion = new WeakMap<WorldRendererState, PrecipitationMotion>();
 /** Falling snow: world pixels a cell of its lattice, its layers of depth, flakes a cell at full fall (as many to the
@@ -51,7 +53,7 @@ function advancePrecipitation(s: WorldRendererState, wind: number, seconds: numb
   return motion;
 }
 export function paintStorm(s: WorldRendererState, seconds: number, night: number): void {
-  s.storm.remove();
+  if (s.storm.children.length) s.storm.remove();
   const strike = s.strike;
   if (!strike) return;
   const t = f(seconds - strike.at);
@@ -156,15 +158,22 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
     s.fallingIntensity = climate.intensity;
   }
   s.shownWet = f(s.shownWet + f(f((climate.precipitating() ? 1 : 0) - s.shownWet) * step));
-  s.overcast.fill(24, 28, 38, byte(s.shownGrey));
-  s.precipitation.reset();
+  const greyByte = byte(s.shownGrey);
+  if (s.overcast.color?.[0] !== 24 || s.overcast.color[3] !== greyByte) s.overcast.fill(24, 28, 38, greyByte);
+  const shape = s.precipitation;
   const snow = s.falling === Weather.Snow,
     storm = s.falling === Weather.Storm,
     fade = snow
       ? clamp(f(f(s.view.zoom - f(0.15)) / f(0.25)), 0, 1)
       : clamp(f(f(s.view.zoom - f(0.35)) / f(0.3)), 0, 1);
-  s.precipitation.opacity(byte(f(255 * fade)));
-  if (s.shownWet < f(0.02) || s.viewWidth <= 0 || fade <= 0) return;
+  if (s.shownWet < f(0.02) || s.viewWidth <= 0 || fade <= 0) {
+    shape.opacity(0);
+    return;
+  }
+  shape.opacity(byte(f(255 * fade)));
+  if (shape.commands.length) shape.reset();
+  const halfW = f(f(s.viewWidth / 2) / s.view.zoom), halfH = f(f(s.viewHeight / 2) / s.view.zoom),
+    left = s.view.x - halfW, right = s.view.x + halfW, top = s.view.y - halfH, bottom = s.view.y + halfH;
   if (snow) {
     // Each flake has its place in the world: a lattice of cells for each of a few layers of depth, the layer moved by
     // the wind and the fall, so a zoom shows more or fewer of the same flakes and none jumps (the user, 2026-12-02:
@@ -174,7 +183,9 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
       { cell, layers, most, fall } = snowRules,
       slots = Math.ceil(snowRules.perCell),
       show = f(f(clamp(s.fallingIntensity, 0, 1) * s.shownWet) * f(snowRules.perCell / slots)),
-      view = viewRect(s);
+      view = viewRect(s),
+      flakes = (motion.flakes ??= new Rings()).clear(),
+      physicalScale = s.view.zoom * s.pixelRatio;
     let drawn = 0;
     for (let layer = 0; layer < layers.length && drawn < most; ++layer) {
       const depth = layers[layer],
@@ -194,23 +205,34 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
               y = f(f(f(cy + hash01(9, i, salt, 2)) * cell) + oy),
               r = f(f(f(f(0.9) + f(hash01(9, i, salt, 5) * f(1.3))) * depth) * pixel);
             if (x < view.x - 8 || x > view.x + view.w + 8 || y < view.y - 8 || y > view.y + view.h + 8) continue;
-            s.precipitation.appendCircle(x, y, r, r);
             ++drawn;
+            if (x + r + pixel < left || x - r - pixel > right || y + r + pixel < top || y - r - pixel > bottom) continue;
+            // Match the old round flake's area. Only flakes a few device pixels across can show a rounded edge.
+            if (r * physicalScale <= 1.5) {
+              const h = r * 0.88623;
+              flakes.corner(x - h, y - h).corner(x + h, y - h).corner(x + h, y + h).corner(x - h, y + h).close();
+            } else {
+              const a = r * 0.97368, b = r * 0.40331;
+              flakes.corner(x - b, y - a).corner(x + b, y - a).corner(x + a, y - b).corner(x + a, y + b)
+                .corner(x + b, y + a).corner(x - b, y + a).corner(x - a, y + b).corner(x - a, y - b).close();
+            }
           }
     }
-    s.precipitation
-      .fill(238, 244, 252, 225)
-      .strokeWidth(f(f(0.55) * pixel))
-      .strokeFill(75, 95, 130, 80);
+    shape.outline(flakes);
+    // On a dense display the blue rim reaches a physical pixel and keeps snow legible against ice.
+    // Below that size a single cool fill carries the body and its subpixel edge.
+    const rim = s.pixelRatio * 0.55 >= 0.9 ? f(f(0.55) * pixel) : 0;
+    if (rim) {
+      if (shape.color?.[0] !== 238) shape.fill(238, 244, 252, 225).strokeFill(75, 95, 130, 80);
+    } else if (shape.color?.[0] !== 228) shape.fill(228, 235, 246, 220);
+    if (shape.width !== rim) shape.strokeWidth(rim);
     return;
   }
   const tile = 320,
     wanted = Math.trunc(
       f(f((storm ? 420 : 260) * f(f(0.15) + f(f(0.85) * s.fallingIntensity))) * s.shownWet),
     ),
-    k = f(1 / Math.max(s.view.zoom, f(0.6))),
-    halfW = f(f(s.viewWidth / 2) / s.view.zoom),
-    halfH = f(f(s.viewHeight / 2) / s.view.zoom);
+    k = f(1 / Math.max(s.view.zoom, f(0.6)));
   const x0 = Math.floor(f(f(s.view.x - halfW) / tile)) - 1,
     x1 = Math.floor(f(f(s.view.x + halfW) / tile)) + 1,
     y0 = Math.floor(f(f(s.view.y - halfH) / tile)) - 1,
@@ -219,8 +241,14 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
     each = clamp(Math.trunc(wanted / Math.max(1, tiles)), 0, 40);
   const wind = f(50 + f(230 * climate.wind)),
     streak = f(9 + f(9 * s.fallingIntensity));
-  for (let ty = y0; ty <= y1; ++ty)
-    for (let tx = x0; tx <= x1; ++tx)
+  // Keep the old density of each cell. Only cells within a streak's reach can contribute to the screen.
+  const reach = 20 * k;
+  if (shape.rings) {
+    shape.rings = undefined;
+    shape.reset();
+  }
+  for (let ty = Math.floor((top - reach) / tile); ty <= Math.floor((bottom + reach) / tile); ++ty)
+    for (let tx = Math.floor((left - reach) / tile); tx <= Math.floor((right + reach) / tile); ++tx)
       for (let i = 0; i < each; ++i) {
         const fallSpeed = f(620 + f(hash01(9, i, tx, 3) * 260)),
           speed = f(fallSpeed * k),
@@ -234,10 +262,10 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
         // its individual falling speed, rather than an unrelated fixed x offset.
         s.precipitation.moveTo(x, y).lineTo(f(x - f(f(wind * k) * trailTime)), f(y - f(streak * k)));
       }
-  s.precipitation
-    .fill(0, 0, 0, 0)
-    .strokeWidth(k)
-    .strokeFill(150, 170, 200, byte(f(90 + f(50 * s.fallingIntensity))));
+  const ink = byte(f(90 + f(50 * s.fallingIntensity)));
+  if (shape.color?.[3] !== 0) shape.fill(0, 0, 0, 0);
+  if (shape.width !== k) shape.strokeWidth(k);
+  if (shape.strokeColor?.[3] !== ink) shape.strokeFill(150, 170, 200, ink);
 }
 const cloudTile = 1150,
   cloudCols = 6,
@@ -248,7 +276,7 @@ const cloudWind = { x: 17, y: 6 };
 const cloudWander = { x: 34, y: 16, across: 61, down: 83 };
 /** A puff at rest in its cloud, and the slow turns that keep the cloud's outline from ever standing still. */
 interface Puff {
-  shape: ShapeNode;
+  shape: PictureNode;
   x: number;
   y: number;
   radius: number;
@@ -261,8 +289,26 @@ interface Puff {
 }
 const puffsOf = new WeakMap<SceneNode, Puff[]>(),
   turn = 6.2831853;
+/** Every cloud lobe has the same soft rim. Share its pixels across sizes, poses and clouds. */
+let cloudStamp: PictureNode | undefined;
+function puffStamp(): PictureNode {
+  if (!cloudStamp) {
+    const size = 128, pixels = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const radius = Math.hypot(2 * (x + 0.5) / size - 1, 2 * (y + 0.5) / size - 1),
+          opacity = clamp((1 - radius) / 0.4, 0, 1), pos = (y * size + x) * 4;
+        pixels[pos] = Math.round(8 * opacity);
+        pixels[pos + 1] = Math.round(14 * opacity);
+        pixels[pos + 2] = Math.round(24 * opacity);
+        pixels[pos + 3] = Math.round(255 * opacity);
+      }
+    cloudStamp = new PictureNode(pixels, size, size).size(2, 2);
+  }
+  return cloudStamp.duplicate();
+}
 /** The holder flattens the cloud by half. Test each moving puff in its local space before submitting it. */
-function billow(cloud: SceneNode, seconds: number, x: number, y: number, view: Rect): void {
+function billow(cloud: SceneNode, seconds: number, x: number, y: number, view: Rect): boolean {
   const left = view.x - x, right = left + view.w,
     top = (view.y - y) * 2, bottom = top + view.h * 2;
   let shown = false;
@@ -275,96 +321,88 @@ function billow(cloud: SceneNode, seconds: number, x: number, y: number, view: R
     const visible = px + rx >= left && px - rx <= right && py + ry >= top && py - ry <= bottom;
     if (visible !== (p.shape.alpha > 0)) p.shape.opacity(visible ? 255 : 0);
     if (!visible) continue;
-    p.shape.transform([stretch, 0, px, 0, swell, py, 0, 0, 1]);
+    p.shape.transform([rx, 0, px - rx, 0, ry, py - ry, 0, 0, 1]);
     shown = true;
   }
-  if (shown) cloud.opacity(255).transform([1, 0, x, 0, 0.5, y, 0, 0, 1]);
+  if (shown) cloud.transform([1, 0, x, 0, 0.5, y, 0, 0, 1]);
+  return shown;
+}
+function populateCloud(holder: SceneNode, seed: number): void {
+  const shadow = new SceneNode(),
+    puffs: Puff[] = [];
+  const puff = (x: number, y: number, r: number, stretch: number) => {
+    const shape = puffStamp().opacity(0);
+    shadow.add(shape);
+    // One turn takes a quarter to half a minute, and no two puffs keep step.
+    const roll = (salt: number) => hash01(43, seed, puffs.length, salt),
+      pace = (salt: number) => turn / (16 + 18 * roll(salt));
+    puffs.push({
+      shape,
+      x,
+      y,
+      radius: r,
+      stretch,
+      sway: r * (0.1 + 0.08 * roll(1)),
+      rate: [pace(2), pace(3), pace(4)],
+      phase: [roll(5) * turn, roll(6) * turn, roll(7) * turn],
+    });
+  };
+  // Each body grows off a random earlier one, so the mass branches into an
+  // uneven clump; a chain of large overlapping puffs read as one plain ellipse.
+  const bodies: { x: number; y: number; r: number; stretch: number }[] = [],
+    tau = f(6.2831853);
+  for (let blob = 0; blob < 10; ++blob) {
+    const roll = (salt: number) => hash01(31, seed, blob, salt),
+      r = f(75 + f(roll(1) * 90)),
+      stretch = f(f(1.2) + f(roll(4) * f(0.5)));
+    let x = 0,
+      y = 0;
+    if (bodies.length) {
+      const from = bodies[Math.min(bodies.length - 1, Math.trunc(f(roll(5) * bodies.length)))],
+        angle = f(roll(2) * tau),
+        reach = f(f(0.56) + f(roll(3) * f(0.41)));
+      x = f(from.x + f(f(Math.cos(angle) * f(f(from.r * from.stretch) + f(r * stretch))) * reach));
+      y = f(from.y + f(f(Math.sin(angle) * f(from.r + r)) * reach));
+    }
+    bodies.push({ x, y, r, stretch });
+    puff(x, y, r, stretch);
+    // A small lobe on the rim breaks the body's outline.
+    const rim = f(roll(6) * tau),
+      lobe = f(r * f(f(0.35) + f(roll(7) * f(0.3))));
+    puff(
+      f(x + f(f(Math.cos(rim) * f(r * stretch)) * f(0.85))),
+      f(y + f(f(Math.sin(rim) * r) * f(0.85))),
+      lobe,
+      f(1.25),
+    );
+  }
+  shadow.opacity(105);
+  holder.add(shadow);
+  puffsOf.set(holder, puffs);
 }
 export function drift(s: WorldRendererState, climate: Climate, seconds: number): void {
   const sun = f(s.shownSun * f(1 - climate.night));
   for (let i = 0; i < s.sunPasses.length; ++i) {
     const spec = SUN_PASSES[i];
-    s.sunPasses[i].fill(spec.color[0], spec.color[1], spec.color[2], byte(f(spec.color[3] * sun)));
+    const alpha = byte(f(spec.color[3] * sun));
+    if (s.sunPasses[i].color?.[3] !== alpha) s.sunPasses[i].fill(spec.color[0], spec.color[1], spec.color[2], alpha);
   }
   s.sunlight.opacity(sun > f(0.01) ? 255 : 0);
-  if (!s.cloudShapes.length) {
-    const cluster = (seed: number) => {
-      const shadow = new SceneNode(),
-        puffs: Puff[] = [];
-      const puff = (x: number, y: number, r: number, stretch: number) => {
-        const shape = new ShapeNode()
-          .appendCircle(0, 0, r, r)
-          .fillGradient({
-            type: 'radial',
-            coordinates: [0, 0, r, 0, 0, 0],
-            stops: [
-              { offset: 0, color: [8, 14, 24, 255] },
-              { offset: f(0.6), color: [8, 14, 24, 255] },
-              { offset: 1, color: [8, 14, 24, 0] },
-            ],
-          })
-          .transform([stretch, 0, x, 0, 1, y, 0, 0, 1]);
-        shadow.add(shape);
-        // One turn takes a quarter to half a minute, and no two puffs keep step.
-        const roll = (salt: number) => hash01(43, seed, puffs.length, salt),
-          pace = (salt: number) => turn / (16 + 18 * roll(salt));
-        puffs.push({
-          shape,
-          x,
-          y,
-          radius: r,
-          stretch,
-          sway: r * (0.1 + 0.08 * roll(1)),
-          rate: [pace(2), pace(3), pace(4)],
-          phase: [roll(5) * turn, roll(6) * turn, roll(7) * turn],
-        });
-      };
-      // Each body grows off a random earlier one, so the mass branches into an
-      // uneven clump; a chain of large overlapping puffs read as one plain ellipse.
-      const bodies: { x: number; y: number; r: number; stretch: number }[] = [],
-        tau = f(6.2831853);
-      for (let blob = 0; blob < 10; ++blob) {
-        const roll = (salt: number) => hash01(31, seed, blob, salt),
-          r = f(75 + f(roll(1) * 90)),
-          stretch = f(f(1.2) + f(roll(4) * f(0.5)));
-        let x = 0,
-          y = 0;
-        if (bodies.length) {
-          const from = bodies[Math.min(bodies.length - 1, Math.trunc(f(roll(5) * bodies.length)))],
-            angle = f(roll(2) * tau),
-            reach = f(f(0.56) + f(roll(3) * f(0.41)));
-          x = f(from.x + f(f(Math.cos(angle) * f(f(from.r * from.stretch) + f(r * stretch))) * reach));
-          y = f(from.y + f(f(Math.sin(angle) * f(from.r + r)) * reach));
-        }
-        bodies.push({ x, y, r, stretch });
-        puff(x, y, r, stretch);
-        // A small lobe on the rim breaks the body's outline.
-        const rim = f(roll(6) * tau),
-          lobe = f(r * f(f(0.35) + f(roll(7) * f(0.3))));
-        puff(
-          f(x + f(f(Math.cos(rim) * f(r * stretch)) * f(0.85))),
-          f(y + f(f(Math.sin(rim) * r) * f(0.85))),
-          lobe,
-          f(1.25),
-        );
-      }
-      shadow.opacity(105);
-      const holder = new SceneNode().add(shadow);
-      puffsOf.set(holder, puffs);
-      s.clouds.add(holder);
-      return holder;
-    };
-    for (let i = 0; i < cloudCols * cloudRows; ++i) s.cloudShapes.push(cluster(i));
-    s.mottle = new CloudMottle();
-    s.clouds.add(s.mottle.layer());
-  }
   const shade = f(s.shownShade * f(1 - f(f(0.65) * climate.night)));
   s.clouds.opacity(byte(f(255 * shade)));
-  const shown = shade > 0 && s.viewWidth > 0;
+  const shown = s.clouds.alpha > 0 && s.viewWidth > 0;
   const windX = f(f(seconds) * cloudWind.x),
     windY = f(f(seconds) * cloudWind.y);
-  for (const shape of s.cloudShapes) shape.opacity(0);
+  let visible = 0;
   if (shown) {
+    if (!s.cloudShapes.length) {
+      // Reserve painter order before the first cloud or mottle tile enters view.
+      for (let i = 0; i < cloudCols * cloudRows; ++i) {
+        const holder = new SceneNode().opacity(0);
+        s.cloudShapes.push(holder);
+        s.clouds.add(holder);
+      }
+    }
     const view = viewRect(s),
       halfW = f(f(f(s.viewWidth / 2) / s.view.zoom) + cloudTile),
       halfH = f(f(f(s.viewHeight / 2) / s.view.zoom) + cloudTile),
@@ -375,21 +413,25 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
     for (let ty = y0; ty <= y1; ++ty)
       for (let tx = x0; tx <= x1; ++tx) {
         if (hash01(37, tx, ty, 21) >= f(0.7)) continue;
-        const cloud =
-          s.cloudShapes[
-            (((tx % cloudCols) + cloudCols) % cloudCols) +
-              (((ty % cloudRows) + cloudRows) % cloudRows) * cloudCols
-          ];
+        const seed = (((tx % cloudCols) + cloudCols) % cloudCols) +
+          (((ty % cloudRows) + cloudRows) % cloudRows) * cloudCols;
+        const cloud = s.cloudShapes[seed];
+        if (!puffsOf.has(cloud)) populateCloud(cloud, seed);
         // Each cloud wanders a little about the wind's line, so the sky is not one sheet sliding by.
         const strayX = cloudWander.x * Math.sin((seconds / cloudWander.across + hash01(37, tx, ty, 31)) * turn),
           strayY = cloudWander.y * Math.sin((seconds / cloudWander.down + hash01(37, tx, ty, 32)) * turn),
           x = f(f(f(f(tx + hash01(37, tx, ty)) * cloudTile) + windX) + strayX),
           y = f(f(f(f(ty + hash01(37, tx, ty, 9)) * cloudTile) + windY) + strayY);
-        billow(cloud, seconds, x, y, view);
+        if (billow(cloud, seconds, x, y, view)) visible |= 1 << seed;
       }
   }
+  for (let i = 0; i < s.cloudShapes.length; ++i) s.cloudShapes[i].opacity(visible & (1 << i) ? 255 : 0);
   const mottleShown = shown ? f(s.shownCloudy * clamp(f(f(s.view.zoom - f(0.2)) / f(0.1)), 0, 1)) : 0;
-  s.mottle!.update(
+  if (!s.mottle && mottleShown > 0) {
+    s.mottle = new CloudMottle();
+    s.clouds.add(s.mottle.layer());
+  }
+  s.mottle?.update(
     mottleShown,
     f(s.view.x - f(f(s.viewWidth / 2) / s.view.zoom)),
     f(s.view.y - f(f(s.viewHeight / 2) / s.view.zoom)),

@@ -63,6 +63,8 @@ export abstract class PaintNode {
   private revision = 0;
   /** The pass in which it, or anything under it, last changed; a node sent after that pass is drawn as it is. */
   changed = 0;
+  /** Latest change below this node, separate from its own transform, opacity or style. */
+  descendantsChanged = 0;
   /** What holds it as it was last sent (its scenes, the node it clips or masks): a change reaches them too. */
   holders?: PaintNode[];
   /** Every change to what is drawn bumps the version, which marks the node and everything holding it. */
@@ -74,11 +76,12 @@ export abstract class PaintNode {
     this.touch();
   }
   /** Marks it and its holders changed. A holder already marked in this pass has had its own holders marked. */
-  touch(): void {
+  touch(fromBelow = false): void {
+    if (fromBelow) this.descendantsChanged = pass;
     if (this.changed === pass) return;
     this.changed = pass;
     const holders = this.holders;
-    if (holders) for (let i = 0; i < holders.length; i++) holders[i].touch();
+    if (holders) for (let i = 0; i < holders.length; i++) holders[i].touch(true);
   }
   /** Records that `holder` draws this node, so that a change here reaches it. */
   heldBy(holder: PaintNode): void {
@@ -91,7 +94,18 @@ export abstract class PaintNode {
       );
   }
   matrix: Matrix = identity;
-  alpha = 255;
+  private opacityValue = 255;
+  get alpha(): number {
+    return this.opacityValue;
+  }
+  set alpha(value: number) {
+    const previous = this.opacityValue;
+    if (previous === value) return;
+    this.opacityValue = value;
+    if ((previous === 0) !== (value === 0) && this.holders)
+      for (const holder of this.holders) if (holder instanceof SceneNode) holder.childrenRevision++;
+    this.version++;
+  }
   blending: Blend = 'normal';
   clipper?: PaintNode;
   masking?: { paint: PaintNode; method: 'alpha' | 'inverseAlpha' };
@@ -123,10 +137,7 @@ export abstract class PaintNode {
     return this.transform([m[0], m[1], f(x), m[3], m[4], f(y), m[6], m[7], m[8]]);
   }
   opacity(value: number): this {
-    const alpha = Math.trunc(value) & 255;
-    if (alpha === this.alpha) return this;
-    this.alpha = alpha;
-    this.version++;
+    this.alpha = Math.trunc(value) & 255;
     return this;
   }
   blend(value: Blend): this {
@@ -273,12 +284,15 @@ export class ShapeNode extends PaintNode {
 export class SceneNode extends PaintNode {
   readonly type = 'scene' as const;
   private list: PaintNode[] = [];
+  /** Changes in child order or visibility, separate from poses and other paint changes. */
+  childrenRevision = 0;
   /** Its children in paint order. Setting a new list marks it changed; change it in place only through `add`. */
   get children(): PaintNode[] {
     return this.list;
   }
   set children(list: PaintNode[]) {
     this.list = list;
+    this.childrenRevision++;
     this.touch();
   }
   shade?: Shade;
@@ -297,6 +311,7 @@ export class SceneNode extends PaintNode {
   }
   add(paint: PaintNode): this {
     this.children.push(paint);
+    this.childrenRevision++;
     this.bands = undefined;
     this.version++;
     return this;

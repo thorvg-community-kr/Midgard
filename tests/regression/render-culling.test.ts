@@ -189,6 +189,33 @@ describe('the native tree holds only what shows', () => {
       adapter.dispose();
     }
   });
+  it('moves a group in one native transform and keeps simultaneous changes in its children', () => {
+    const adapter = new WebCanvasAdapter(tvg),
+      coat = new ShapeNode().appendRect(0, 0, 4, 4).fill(120, 90, 60),
+      hand = new ShapeNode().appendRect(4, 1, 1, 1).fill(90, 80, 70),
+      body = new SceneNode().add(coat).add(hand),
+      root = new SceneNode().add(body);
+    adapter.sync(root);
+    const sync = vi.spyOn(adapter, 'sync'), fill = vi.spyOn(tvg.Shape.prototype, 'fill');
+    try {
+      body.translate(6, 2);
+      adapter.sync(root);
+      expect(sync.mock.calls.map(([node]) => node)).toEqual([root, body]);
+      sync.mockClear();
+      body.translate(7, 2);
+      hand.fill(30, 20, 10);
+      adapter.sync(root);
+      expect(sync.mock.calls.map(([node]) => node)).toEqual([root, body, hand]);
+      expect(fill.mock.calls).toEqual([[30, 20, 10, 255]]);
+      root.shaded({ tone: [0, 0, 0], strength: 255 });
+      adapter.sync(root);
+      expect(fill.mock.calls.slice(-2)).toEqual([[0, 0, 0, 255], [0, 0, 0, 255]]);
+    } finally {
+      fill.mockRestore();
+      sync.mockRestore();
+      adapter.dispose();
+    }
+  });
   it('reuses static shapes across frames and applies their new parent shade when moved', () => {
     const adapter = new WebCanvasAdapter(tvg),
       fixed = new ShapeNode().appendRect(0, 0, 4, 4).fill(200, 100, 50),
@@ -437,18 +464,22 @@ it('prepares cloud puffs within reach of the camera and restores their pose when
   const state = new WorldRendererState(tvg), climate = new Climate();
   state.viewWidth = 390;
   state.viewHeight = 844;
+  state.shownShade = 0;
+  drift(state, climate, 0);
+  expect(state.cloudShapes).toHaveLength(0);
   state.shownShade = 1;
+  const sources = new Set<PictureNode>();
   function visiblePuffs(x: number, y: number, zoom: number, time: number) {
     state.view = new Camera(x, y, zoom);
     drift(state, climate, time);
     const view = viewRect(state), bounds: Rect[] = [];
     for (const cloud of state.cloudShapes.filter(node => node.alpha)) {
-      for (const puff of (cloud.children[0] as SceneNode).children as ShapeNode[]) {
+      for (const puff of (cloud.children[0] as SceneNode).children as PictureNode[]) {
         if (!puff.alpha) continue;
-        const radius = puff.gradient!.coordinates[2],
-          cx = cloud.matrix[2] + puff.matrix[2], cy = cloud.matrix[5] + cloud.matrix[4] * puff.matrix[5],
-          rx = radius * puff.matrix[0], ry = radius * cloud.matrix[4] * puff.matrix[4],
-          box = new Rect(cx - rx, cy - ry, 2 * rx, 2 * ry), overlap = box.intersect(view);
+        sources.add(puff.source!);
+        const box = new Rect(cloud.matrix[2] + puff.matrix[2], cloud.matrix[5] + cloud.matrix[4] * puff.matrix[5],
+          puff.displayWidth! * puff.matrix[0], puff.displayHeight! * cloud.matrix[4] * puff.matrix[4]),
+          overlap = box.intersect(view);
         expect(overlap.w).toBeGreaterThan(0);
         expect(overlap.h).toBeGreaterThan(0);
         bounds.push(box);
@@ -467,6 +498,7 @@ it('prepares cloud puffs within reach of the camera and restores their pose when
     visiblePuffs(-1050, -240, 1.8, 19);
     visiblePuffs(1700, 3000, 0.45, 37);
     expect(visiblePuffs(0, 0, 1.4, 17)).toEqual(first);
+    expect([...sources]).toEqual([expect.any(PictureNode)]);
   } finally {
     state.dispose();
   }

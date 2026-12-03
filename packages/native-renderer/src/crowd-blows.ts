@@ -16,25 +16,31 @@ import { burstAt } from './particles/particle-emitters';
 import { flewIn, looseLate, shotOf } from './shots-in-flight';
 import { staffLaunch } from './staff-head';
 import { sheetScale, type RecipeName } from './particles/particle-recipes';
-import type { ShapeName } from './particles/particle-shapes';
+import { sharedRecipeChange } from './particles/particle-motion';
 import { toneOf } from './particles/particle-tones';
 import type { WorldRendererState } from './world-renderer-state';
 
 const wood = toneOf(inkOf('glass.shade')),
   sand = toneOf(inkOf('thatch')),
   rime = toneOf(inkOf('rime'));
+const chips = {
+  crushed: sharedRecipeChange({ shapes: ['earthChipA', 'earthChipB'], spread: 2.9, speed: 7, life: 0.23 }),
+  bark: sharedRecipeChange({ shapes: ['barkChipA', 'barkChipB'], spread: 1.6 }),
+  cold: sharedRecipeChange({ shapes: ['coldChipA', 'coldChipB'], spread: 1.6 }),
+  wood: sharedRecipeChange({ shapes: ['woodChipA', 'woodChipB'], spread: 1.6 }),
+  child: sharedRecipeChange({ shapes: ['barkChipA', 'woodChipB'], spread: 1.7, size: sheetScale * 0.8 }),
+};
 /** The two chips a weapon knocks loose, by its shape. */
-function chipsOf(visual: string | null | undefined, crush: boolean): [ShapeName, ShapeName] {
-  if (crush) return ['earthChipA', 'earthChipB'];
+function chipsOf(visual: string | null | undefined) {
   switch (visual) {
     case 'sword':
     case 'spear':
-      return ['barkChipA', 'barkChipB'];
+      return chips.bark;
     case 'bow':
     case 'staff':
-      return ['coldChipA', 'coldChipB'];
+      return chips.cold;
     default:
-      return ['woodChipA', 'woodChipB'];
+      return chips.wood;
   }
 }
 /** What a chain's leap is drawn as, by the shot that made it. */
@@ -187,14 +193,13 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     // Struck: two warm chips fly off the tree child, back along the blow.
     burstAt(s, town, 'crowd-chip', {
       foot: hit.to, lift: height, angle: way, seed, at: hit.at + late, tones: [sand, wood],
-      change: { shapes: ['barkChipA', 'woodChipB'], spread: 1.7, size: sheetScale * 0.8 },
+      change: chips.child,
     });
     return;
   }
   const striker = town.person(hit.attacker ?? hit.person),
     item = striker ? combatItem(striker) : null,
     crush = hit.strike === StrikeKind.Crush,
-    shapes = chipsOf(item?.visual, crush),
     // A watchtower's volley has no shooter of flesh: its arrow is loosed from the top of the tower.
     tower = hit.ranged && !striker && hit.person < 0 && hit.attacker === undefined,
     shot = hit.ranged ? (tower ? 'arrow' : shotOf(town, striker)) : null,
@@ -212,12 +217,12 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     burstAt(s, town, 'land-dust', { foot: hit.to, seed, at: hit.at + 0.05 });
     burstAt(s, town, 'clod', { foot: hit.to, lift: 2, seed, at: hit.at + 0.033, angle: way - Math.PI / 2 });
     burstAt(s, town, 'crowd-chip', {
-      foot: hit.to, lift: 2, angle: way, seed, at: hit.at, change: { shapes, spread: 2.9, speed: 7, life: 0.23 },
+      foot: hit.to, lift: 2, angle: way, seed, at: hit.at, change: chips.crushed,
     });
     return;
   }
   burstAt(s, town, 'crowd-chip', {
-    foot: hit.to, lift: height, angle: way, seed, at: struck.at + (hit.ranged ? 0.05 : 0), change: { shapes, spread: 1.6 },
+    foot: hit.to, lift: height, angle: way, seed, at: struck.at + (hit.ranged ? 0.05 : 0), change: chipsOf(item?.visual),
   });
   // The cold chips of an arrow are the brow's own; any other weapon also shears two off the rime.
   if (!hit.ranged) burstAt(s, town, 'crowd-rime', { foot: hit.to, lift: height + 2, angle: way, seed, at: hit.at });

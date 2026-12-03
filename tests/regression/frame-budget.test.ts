@@ -42,6 +42,20 @@ describe('frame budget', () => {
     expect(peopleNear(town, at, 4, prey, true).map((p) => p.id)).toEqual([0, 1]);
     expect(offered).toEqual([0, 1]);
   });
+  it('finds live prey in roster order across 32-person boundaries', () => {
+    const folk = Array.from({ length: 100 }, (_, id) => ({
+      id, health: 1, position: point(id % 2 ? 20 : -20, id % 3 ? -20 : 20),
+    }) as Person);
+    for (const id of [0, 31, 32, 63, 64, 95, 96, 99]) folk[id].position = point(id % 2 ? -1 : 1, 0);
+    folk[98].position = point(4, 0);
+    const town = { folk, beasts: [], animals: [] } as unknown as TownState;
+    const nearby = () => peopleNear(town, point(0, 0), 4, p => p.health > 0, true).map(p => p.id);
+    expect(nearby()).toEqual([0, 31, 32, 63, 64, 95, 96, 99]);
+    folk[32].health = 0;
+    folk[98].position = point(3.5, 0);
+    expect(nearby()).toEqual([0, 31, 63, 64, 95, 96, 98, 99]);
+    expect(peopleNear(town, point(50, 0), 1, undefined, true)).toEqual([]);
+  });
   it('preserves roster order and excludes unindexed people until the next spatial update', () => {
     const folk = [8, 1, NaN, 5].map((x, id) => ({ id, position: point(x, 1) } as Person));
     const town = { folk, beasts: [], animals: [] } as unknown as TownState;

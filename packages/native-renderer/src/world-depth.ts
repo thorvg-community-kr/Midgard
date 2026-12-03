@@ -3,6 +3,7 @@ import { f32, clamp } from '../../engine/src/numeric';
 import { Giant, Volcano } from '../../engine/src/world-types';
 import { WorldMap } from '../../engine/src/world-map';
 import { Town } from '../../engine/src/town';
+import type { Building } from '../../engine/src/town-models';
 import { structureSpec } from '../../engine/src/building-catalog';
 import { SceneNode, type PaintNode, type Rgb, type Shade } from './paint';
 import type { WorldRendererState } from './world-renderer-state';
@@ -486,13 +487,19 @@ export function sortWorldObjects(s: WorldRendererState): void {
   }
 }
 /**
- * The band of each object in painter's order, by the depth of its foot and never less than the one before it, so
- * the bands laid end to end are the order itself. A fight reorders only the bands it stands in.
+ * Preferred seams in painter order. The adapter can slide a seam to preserve existing native paints
+ * as its neighbours move or the camera reveals more ground.
  */
 function depthBands(s: WorldRendererState, order: readonly PaintNode[]): { count: number; of: number[] } {
-  // In a crowded fight, two world pixels keep a unit's change of order local to its nearest neighbours.
-  // Anchor the bands so a small camera move can keep their native scenes.
-  const depth = s.sprouts.size + s.beasts.size > 120 ? 2 : 32;
+  const figures = s.sprouts.size + s.beasts.size;
+  if (figures > 120) {
+    // Give each visible paint a seam in a melee, within a limit set by the size of the crowd.
+    // Keeping the next paint in its own scene lets a crossing figure leave without detaching it.
+    const count = Math.max(1, Math.min(order.length, figures * 2));
+    return { count, of: order.map((_, i) => Math.floor(i * count / order.length)) };
+  }
+  // Anchor sparse scenery bands to world depth while the camera moves.
+  const depth = 32;
   const last = Math.ceil(((s.rows.length + 2) * 16) / depth);
   const of = new Array<number>(order.length);
   let first: number | undefined, band = 0;
@@ -543,6 +550,59 @@ export function drawRow(map: WorldMap, footprint: Footprint, rows: number): numb
   if (volcano) before(volcanoFootprint(volcano), Volcano.size);
   return row;
 }
+
+interface StandingFootprint {
+  center: Point;
+  reach: number;
+  row: number;
+  corners: readonly Point[];
+}
+interface StandingColumns {
+  map: WorldMap;
+  buildings: readonly Building[];
+  count: number;
+  revision: bigint;
+  rows: number;
+  giant: Giant | null;
+  volcano: Volcano | null;
+  columns: Map<number, StandingFootprint[]>;
+}
+const standingColumns = new WeakMap<Town, StandingColumns>();
+const columnWidth = 8;
+const emptyColumn: readonly StandingFootprint[] = [];
+
+/** Footprints only affect a figure in their projected columns. Prepare their corners and rows once per layout. */
+function standingFootprints(town: Town, rows: number, column: number): readonly StandingFootprint[] {
+  const map = town.map(), buildings = town.buildings(), giant = map.giant(), volcano = map.volcano();
+  if (!buildings.length && !giant && !volcano) {
+    standingColumns.delete(town);
+    return emptyColumn;
+  }
+  const revision = town.objectRevision(), cached = standingColumns.get(town);
+  if (cached && cached.map === map && cached.buildings === buildings && cached.count === buildings.length &&
+      cached.revision === revision && cached.rows === rows && cached.giant === giant && cached.volcano === volcano)
+    return cached.columns.get(column) ?? emptyColumn;
+
+  const columns = new Map<number, StandingFootprint[]>();
+  const add = (footprint: Footprint, size: number) => {
+    const corners = footprint.corners().map((p) => ({ x: f32(p.x - p.y), y: f32(p.x + p.y) }));
+    const first = Math.floor(Math.min(...corners.map((p) => p.x)) / columnWidth),
+      last = Math.floor(Math.max(...corners.map((p) => p.x)) / columnWidth);
+    if (!Number.isFinite(first + last)) return;
+    const entry = { center: footprint.center, reach: f32(size + f32(1.5)), row: drawRow(map, footprint, rows), corners };
+    for (let i = first; i <= last; i++) {
+      let list = columns.get(i);
+      if (!list) columns.set(i, (list = []));
+      list.push(entry);
+    }
+  };
+  for (const building of buildings) add(building.footprint(), structureSpec(building.kind).size);
+  if (giant) add(giantFootprint(giant), Giant.size);
+  if (volcano) add(volcanoFootprint(volcano), Volcano.size);
+  standingColumns.set(town, { map, buildings, count: buildings.length, revision, rows, giant, volcano, columns });
+  return columns.get(column) ?? emptyColumn;
+}
+
 export function standingRow(town: Town, p: Point, rows: number): number {
   let row = rowOf(p, rows),
     atLeast = -1,
@@ -551,25 +611,24 @@ export function standingRow(town: Town, p: Point, rows: number): number {
     nearestBehind = 1e9;
   const u = f32(p.x - p.y),
     s = f32(p.x + p.y);
-  const weigh = (footprint: Footprint, size: number) => {
-    const gap = distance(footprint.center, p);
-    if (gap > f32(size + f32(1.5))) return;
-    const corners = footprint.corners();
+  for (const item of standingFootprints(town, rows, Math.floor(u / columnWidth))) {
+    const gap = distance(item.center, p);
+    if (gap > item.reach) continue;
+    const { corners, row: own } = item;
     let front = -1e9,
       back = 1e9;
     for (let i = 0; i < corners.length; i++) {
       const a = corners[i],
-        b = corners[f32(i + 1) % corners.length],
-        ua = f32(a.x - a.y),
-        ub = f32(b.x - b.y);
+        b = corners[(i + 1) % corners.length],
+        ua = a.x,
+        ub = b.x;
       if (u < Math.min(ua, ub) || u > Math.max(ua, ub) || ua === ub) continue;
       const t = f32(f32(u - ua) / f32(ub - ua)),
-        edge = f32(f32(a.x + a.y) + f32(f32(f32(b.x + b.y) - f32(a.x + a.y)) * t));
+        edge = f32(a.y + f32(f32(b.y - a.y) * t));
       front = Math.max(front, edge);
       back = Math.min(back, edge);
     }
-    if (front < back) return;
-    const own = drawRow(town.map(), footprint, rows);
+    if (front < back) continue;
     if (s >= f32(front - f32(0.02))) {
       atLeast = Math.max(atLeast, own);
       nearestFront = Math.min(nearestFront, gap);
@@ -577,17 +636,7 @@ export function standingRow(town: Town, p: Point, rows: number): number {
       atMost = Math.min(atMost, f32(own - 1));
       nearestBehind = Math.min(nearestBehind, gap);
     }
-  };
-  for (const building of town.buildings()) {
-    const size = structureSpec(building.kind).size;
-    // Its footprint is made only for a building near enough to be weighed (the test `weigh` begins with).
-    if (distance(building.center, p) > f32(size + f32(1.5))) continue;
-    weigh(building.footprint(), size);
   }
-  const giant = town.map().giant(),
-    volcano = town.map().volcano();
-  if (giant) weigh(giantFootprint(giant), Giant.size);
-  if (volcano) weigh(volcanoFootprint(volcano), Volcano.size);
   if (atLeast <= atMost) row = clamp(row, Math.max(atLeast, 0), Math.min(atMost, f32(rows - 1)));
   else row = nearestFront <= nearestBehind ? atLeast : atMost;
   return clamp(row, 0, f32(rows - 1));

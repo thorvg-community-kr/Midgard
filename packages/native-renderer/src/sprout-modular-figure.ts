@@ -1,3 +1,4 @@
+import { RigidSproutMount, SproutRigRoot } from './sprout-rig-pictures';
 import { Rings } from './outline-rings';
 import { SceneNode, ShapeNode, type Matrix, type Rgb } from './paint';
 import { crowdLayers } from './sprout-batches';
@@ -83,7 +84,7 @@ function worldMatrix(part: SproutModule, motion: ModularSproutMotion): Matrix {
 
 /** Hand-drawn modules in painter order. Only the wide crowd cut folds them into colour layers. */
 export class ModularSproutFigure {
-  readonly root = new SceneNode();
+  readonly root = new SproutRigRoot();
   private readonly motion: ModularSproutMotion;
   rise = 0;
   private size: SproutDetail;
@@ -171,7 +172,12 @@ export class ModularSproutFigure {
       this.mounts = undefined;
     }
     if (crowd) this.drawCrowd(p, card ? `${this.lookKey}|${this.item}/${this.make}/${this.load}/${+this.cape}|${key}` : '');
-    else this.drawRig(p);
+    else {
+      this.drawRig(p);
+      const landmark = crowded && !p.previous && (p.phase === 0 || p.phase === 1 || p.phase === cuePhase(p.clip));
+      this.root.showDrawing(this.mounts!.nodes, landmark
+        ? `${this.lookKey}|${this.item}/${this.make}/${this.load}/${+this.cape}|${key}` : undefined);
+    }
   }
 
   private drawRig(p: SproutPose): void {
@@ -180,7 +186,9 @@ export class ModularSproutFigure {
       const drapes: DrapeMount[] = [];
       for (const part of this.modules!) {
         let mount = list.at(-1);
-        if (!mount || mount.part.binding !== part.binding || mount.part.visibility !== part.visibility) {
+        // The hem can deform independently of the rigid artwork on the same bone.
+        if (!mount || mount.part.binding !== part.binding || mount.part.visibility !== part.visibility ||
+            !!mount.part.drape !== !!part.drape) {
           mount = { part, node: new SceneNode() };
           list.push(mount);
         }
@@ -188,9 +196,17 @@ export class ModularSproutFigure {
         mount.node.add(shape);
         if (part.drape) drapes.push({ part, shape, path: part.path });
       }
+      const rigid: RigidSproutMount[] = [];
+      for (const mount of list) {
+        const shapes = mount.node.children as ShapeNode[];
+        if (shapes.length < 3 || mount.part.drape) continue;
+        const fixed = new RigidSproutMount(shapes);
+        rigid.push(fixed);
+        mount.node = fixed;
+      }
+      this.root.setMounts(rigid);
       this.mounts = { list, drapes, nodes: list.map(mount => mount.node) };
     }
-    if (this.root.children !== this.mounts.nodes) this.root.children = this.mounts.nodes;
     this.motion.sample(p, this.item, !!this.look.shield);
     for (const { part, node } of this.mounts.list) {
       const alpha = showSproutModule(part, this.motion) ? 255 : 0;

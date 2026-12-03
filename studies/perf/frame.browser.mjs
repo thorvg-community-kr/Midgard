@@ -12,7 +12,7 @@
 //   walk      160 tree children all following Odin, who walks right
 //   fight240  160 against 240 raiders fighting a few strides from Odin, at the nearest place's mouth
 //   melee240  160 children and 240 living raiders at the camp, with replacements joining the same fight
-//   melee100c60  the same formation with 60 children and 100 raiders, the current gameplay caps
+//   melee200c100  the same formation with 100 children and 200 raiders, the current gameplay caps
 //   fight360  the same with 360
 //   horde     240 raiders marching from the nearest place toward Odin, who stands 16 tiles down their way
 //   rain      the settlement at night in heavy rain, ten campfires and six torches
@@ -106,7 +106,7 @@ async function install(seed) {
     const r = r0 + (r1 - r0) * Math.sqrt((i + 0.5) / n);
     return town().grid.nearestWalkable({ x: c.x + Math.cos(i * 2.39996) * r, y: c.y + Math.sin(i * 2.39996) * r });
   };
-  const kinds = ['warrior', 'warrior', 'archer', 'breaker', 'mage', 'warrior', 'archer', 'worker'];
+  const kinds = ['warrior', 'warrior', 'archer', 'warrior', 'mage', 'warrior', 'archer', 'worker'];
   const p = (window.perf = {
     phases,
     keep: [],
@@ -116,7 +116,7 @@ async function install(seed) {
     sets() {
       const t = town();
       for (const id of ['homes', 'stores', 'defence', 'workshops']) if (!t.told.includes(`perk:set:${id}`)) t.told.push(`perk:set:${id}`);
-      for (const type of ['warrior', 'archer', 'mage', 'breaker']) t.told.push(`perk:type:${type}`);
+      for (const type of ['warrior', 'archer', 'mage']) t.told.push(`perk:type:${type}`);
       // Every level beyond the first is one choice taken: no cards wait.
       odin().level = 1 + t.told.filter((k) => k.startsWith('perk:')).length;
       odin().experience = 0;
@@ -254,7 +254,7 @@ async function install(seed) {
         // until N stand afield, then Odin among them. Raiders can be felled; the top-up sends more as they fall.
         const { campAt } = p.settlement();
         const mix = [R.Swarmer, R.Grunt, R.Swarmer, R.Brute, R.Swarmer, R.Grunt, R.Spitter, R.Swarmer];
-        const kindsOf = ['warrior', 'warrior', 'archer', 'worker', 'breaker', 'mage', 'worker', 'archer'];
+        const kindsOf = ['warrior', 'warrior', 'archer', 'worker', 'warrior', 'mage', 'worker', 'archer'];
         const many = +(/c(\d+)$/.exec(name)?.[1] ?? 160);
         for (let i = 0; i < many; ++i) {
           const spread = 2 + 0.45 * Math.sqrt(i);

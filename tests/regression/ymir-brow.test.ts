@@ -30,12 +30,19 @@ describe("Ymir's brow", () => {
       setBrow(map, brow);
       return brow;
     });
-    for (const [x, y] of [[0, 0], [8.5, 18], [8.51, 18.21], [8.6, 18.49], [8.5, 18], [-0.5, 1], [32, 24], [33, 25]]) {
+    const prepared = maps.map((brow) => [8.5, 18, browReach(brow, 8.5, 18)]);
+    for (const [x, y] of [[0, 0], [8.5, 18], [8.51, 18.21], [8.6, 18.49], [8.5, 18],
+      [8.75, 18.25], [8.7501, 18.2501], [8.7502, 18.2502], [8.75, 18.25], [-0.5, 1], [32, 24], [33, 25]]) {
       for (const brow of maps) {
         const expected = 1.06 - 0.32 / 9 - 0.02 * browInside(brow, x, y).inside;
         expect(browReach(brow, x, y)).toBe(expected);
         expect(browReach(brow, x, y)).toBe(expected);
       }
+    }
+    for (const [index, brow] of maps.entries()) {
+      const { width, values } = brow.samples!, slot = (36 * width + 17) * 3;
+      browReach(brow, 8.77, 18.27);
+      expect([...values.subarray(slot, slot + 3)]).toEqual(prepared[index]);
     }
   });
   it('brings the horde over the saddle at the top, out of country no view of the play area shows', () => {

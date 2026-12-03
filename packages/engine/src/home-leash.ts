@@ -115,6 +115,11 @@ function breakOff(town: Town, p: Person): void {
  */
 export function stepHomeLeash(town: Town, p: Person): boolean {
   let back = returning.get(town);
+  // Joining the band or holding a position ends the return even out on the shore's edge.
+  if (town.band.has(p.id) || p.holding) {
+    back?.delete(p.id);
+    return false;
+  }
   // In the green, and not on its way back: nothing to do (the rings only ever add to the green).
   if (!back?.has(p.id) && greenAt(town, p.position) >= homeLeashRules.edge) return false;
   const ground = groundFor(town, p);

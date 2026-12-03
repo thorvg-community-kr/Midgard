@@ -148,6 +148,24 @@ function fixture(dpr = 1, liveSight = false) {
 function rectangle(x: number, y: number, w: number, h: number) {
   return new ShapeNode().appendRect(x, y, w, h).fill(90, 130, 80);
 }
+it('uses the prepared bounds of a mirrored monster card at device scale', () => {
+  const dpr = 1.75, v = fixture(dpr);
+  try {
+    v.s.view = new Camera(156, 113, 1.25);
+    const card = new PictureNode(new Uint8Array(8 * 12 * 4).fill(255), 8, 12).size(4, 6).translate(-2.5, -6.5);
+    const body = new SceneNode().add(rectangle(-8, -12, 16, 12).opacity(0)).add(card).translate(1.5, -1.25);
+    const ref = { kind: 'monster', id: 7 } as const;
+    v.add(body, ref).transform([-1.2, 0, 132, 0, 0.95, 105, 0, 0, 1]);
+    const nativeBounds = vi.spyOn(v.s.adapter, 'renderedBounds');
+    v.draw();
+    expect(nativeBounds).not.toHaveBeenCalledWith(body);
+    const actual = v.picker.selectionGeometry(ref)!.bounds, expected = v.s.adapter.renderedBounds(body)!;
+    for (const key of ['x', 'y', 'w', 'h'] as const) expect(actual[key]).toBeCloseTo(expected[key] / dpr, 3);
+    expect(v.picker.pick(point(actual.x + actual.w / 2, actual.y + actual.h / 2))?.key).toBe('monster:7');
+  } finally {
+    v.dispose();
+  }
+});
 it.each([0.5, 1, 1.75])('keeps distant trees individually pickable inside a shared paint at DPR %s', (dpr) => {
   const v = fixture(dpr);
   try {
