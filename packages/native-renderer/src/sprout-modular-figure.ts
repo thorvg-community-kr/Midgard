@@ -164,7 +164,14 @@ export class ModularSproutFigure {
     } else if (stroke) p = { ...p, phase: crowdStrokePhase(p.phase, cue, strokeDrawings) };
     else if (card && p.clip === 'sit') p = { ...p, phase: Math.round(p.phase * sproutFrameRate) / sproutFrameRate };
     const key = (stroke ? 'stroke:' : '') + poseKey(p) + (p.previous ? `|${poseKey(p.previous)}/${p.blend}` : '');
-    if (key === this.last && this.modules) return;
+    const cycle = this.root.canShareCycle && (isSproutTravel(p.clip) || p.clip === 'idle' || p.clip === 'breathe');
+    const shareDrawing = !crowd && crowded && !p.previous && this.root.canShareDrawing &&
+      (cycle || p.phase === 0 || p.phase === 1 || p.phase === cuePhase(p.clip));
+    const drawingKey = shareDrawing ? `${this.lookKey}|${this.item}/${this.make}/${this.load}/${+this.cape}|${key}` : undefined;
+    if (key === this.last && this.modules) {
+      if (!crowd && this.mounts) this.root.showDrawing(this.mounts.nodes, drawingKey);
+      return;
+    }
     this.last = key;
     if (!this.modules) {
       this.modules = sproutModules(this.look, this.item, this.make, this.load, this.cape, this.primary);
@@ -174,9 +181,7 @@ export class ModularSproutFigure {
     if (crowd) this.drawCrowd(p, card ? `${this.lookKey}|${this.item}/${this.make}/${this.load}/${+this.cape}|${key}` : '');
     else {
       this.drawRig(p);
-      const landmark = crowded && !p.previous && (p.phase === 0 || p.phase === 1 || p.phase === cuePhase(p.clip));
-      this.root.showDrawing(this.mounts!.nodes, landmark
-        ? `${this.lookKey}|${this.item}/${this.make}/${this.load}/${+this.cape}|${key}` : undefined);
+      this.root.showDrawing(this.mounts!.nodes, drawingKey);
     }
   }
 

@@ -57,6 +57,9 @@ import { contactSample, smallUnitFps, unitAnimationFps, unitAnimationFrame } fro
 
 /** How far a tree child's drawing can reach round its foot: a weapon raised overhead, the hop, a spear held out. */
 const sproutReach: Reach = { half: 18, above: sproutHeight * 2 + 4, below: 6 };
+const sproutPickBox = {
+  x: -sproutReach.half, y: -sproutReach.above, w: 2 * sproutReach.half, h: sproutReach.above + sproutReach.below,
+};
 /** The making, from the instant the tree gives way: the little people come down to the ground, stand up, and hop. */
 export const makingTiming = { down: 0.42, stand: 0.2, hop: hopSeconds };
 /** The share of the hop at which its feet are back on the ground (the hop clip's rise, `sprout-modular-motion.ts`). */
@@ -370,6 +373,7 @@ export function moveSprout(
       pick: {
         ref: { kind: 'person', id: person.id },
         body: [figure.root],
+        bodyBox: sproutPickBox,
         foot: { ...foot },
         ellipse: { rx: 3.4, ry: 1.5 },
         stand: { above: sproutHeight + 2, below: 1.5, half: 4.5 },
@@ -437,6 +441,7 @@ export function moveSprout(
   const pixels = s.view.zoom * s.pixelRatio * scale;
   sprite.figure.root.showPictures(!s.sceneView && detail !== 'crowd' && s.sprouts.size > crowdSize &&
     pixels * sproutHeight <= 150, pixels <= 6 ? 6 : pixels <= 12 ? 12 : 0);
+  const shareCycle = sprite.figure.root.canShareCycle;
   const entering = !sprite.shown || sprite.row < 0,
     fps = s.editorView ? unitAnimationFps : smallUnitFps(s.view.zoom),
     distant = fps < unitAnimationFps,
@@ -593,9 +598,9 @@ export function moveSprout(
     sprite.figure.tuck(0);
     if (walking) {
       clip = travelClip;
-      // At a distance, or in a large formation, pick a whole drawing from the authored walk cycle.
+      // Sample the same authored travel drawing on either side of a cache miss.
       const frames = sproutTravelFrames[travelClip],
-        drawn = distant || (s.sprouts.size > 120 && detail !== 'crowd' && detail !== 'coarse')
+        drawn = distant || shareCycle || (s.sprouts.size > 120 && detail !== 'crowd' && detail !== 'coarse')
           ? Math.floor(sprite.stride * frames + 1e-6) / frames
           : sprite.stride;
       sampleTravel(pose, travelClip, drawn);
@@ -633,10 +638,12 @@ export function moveSprout(
       lookingBack = beat.back;
       if (s.reducedMotion) {
         const breath = (seconds / (2.6 + seed) + seed) % 1;
-        sampleClip(pose, 'breathe', detail === 'crowd' ? 0 : onCadence(breath, 2.6 + seed));
+        sampleClip(pose, 'breathe', detail === 'crowd' ? 0 : onCadence(breath, shareCycle ? 1 : 2.6 + seed));
       } else if (detail === 'crowd')
         // In a crowd a breath is too small to see and would rewrite every standing figure: only a gesture is drawn.
         sampleClip(pose, beat.crowd > 0 ? played : 'idle', beat.crowd > 0 ? (beat.crowd - 1) / idleRules.crowdDrawings : 0);
+      else if (shareCycle && played === 'idle')
+        sampleClip(pose, played, onCadence(phase, 1));
       else
         sampleClip(pose, played, detail === 'coarse'
           ? Math.floor(phase * length * idleRules.coarseRate) / (length * idleRules.coarseRate)
@@ -691,7 +698,7 @@ export function moveSprout(
     dy: 0.4,
     now,
   }, s.sprouts.size + s.beasts.size);
-  // Share whole drawings of the wind-up and recovery between distant units. The impact keeps its own drawing.
+  // Unblended travel and breathing can share a drawing. The swing still samples its engine contact.
   sprite.figure.pose(pose, s.sprouts.size > crowdSize, distant ? fps : undefined);
   placeSprout(sprite, screen, facing);
 }

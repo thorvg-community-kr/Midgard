@@ -81,11 +81,16 @@ function covered(picture: PictureNode, u: number, v: number): boolean {
   return top * (1 - dy) + bottom * dy >= 128;
 }
 
-/** The guard, contact and end of a stroke recur exactly. One picture keeps all of their original coloured pieces. */
+/** A sampled rig drawing keeps its original coloured pieces in their painted order. */
 function posedDrawing(key: string, density: number, nodes: readonly SceneNode[]): PictureNode | undefined {
   const id = density + '|' + key;
   const saved = poses.get(id);
-  if (saved || !remainingPoses) return saved;
+  if (saved) {
+    poses.delete(id);
+    poses.set(id, saved);
+    return saved;
+  }
+  if (!remainingPoses) return;
   remainingPoses--;
   const drawing = new SceneNode();
   for (const node of nodes)
@@ -113,9 +118,18 @@ export class SproutRigRoot extends SceneNode {
   private drawing?: PictureNode;
   private readonly copies = new WeakMap<PictureNode, PictureNode>();
 
+  get canShareDrawing(): boolean {
+    return this.allowed && !this.shade && this.density > 0;
+  }
+
+  /** Full cycles stay in the smaller texture tier. Larger drawings only cache their held keys. */
+  get canShareCycle(): boolean {
+    return this.canShareDrawing && this.density <= 6;
+  }
+
   /** Keep the bones together when the whole drawing is displayed: only their holder changes in the native scene. */
   showDrawing(nodes: SceneNode[], key?: string): void {
-    if (!this.allowed || this.shade || !this.density) {
+    if (!this.canShareDrawing) {
       this.drawing = undefined;
       if (this.children !== nodes) this.children = nodes;
       return;

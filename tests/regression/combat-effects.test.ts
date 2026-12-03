@@ -34,6 +34,7 @@ import { updateCombatPresentation } from '../../packages/native-renderer/src/com
 import { monsterParts as rigOf } from '../../packages/native-renderer/src/world-sprites';
 import { afterContact, hitReaction, recoilSeconds } from '../../packages/native-renderer/src/hit-response';
 import { drawParticles, particleCensus, particleLayerNodes, particleNodes, particleRowNode } from '../../packages/native-renderer/src/particles/particle-draw';
+import { Curves } from '../../packages/native-renderer/src/outline-curves';
 import { liveParticles, particlesOf } from '../../packages/native-renderer/src/particles/particle-system';
 import { toneOf } from '../../packages/native-renderer/src/particles/particle-tones';
 import { ParticleTier } from '../../packages/native-renderer/src/particles/particle-recipe';
@@ -234,6 +235,29 @@ describe('combat text', () => {
 });
 
 describe('contact effects', () => {
+  it('assembles a held particle batch only after its drawing changes', () => {
+    const { s, town } = world(), sys = particlesOf(s, town);
+    for (const x of [5, 6]) sys.burst('dust-light', { foot: point(x, 5), seed: 51,
+      change: { tier: ParticleTier.Ground, fade: 'none', sizeCurve: 'steady', delay: 0, life: 2 } });
+    const append = vi.spyOn(Curves.prototype, 'appendTransformed');
+    try {
+      advance(town, .1);
+      drawParticles(s, town);
+      expect(append).toHaveBeenCalledTimes(2);
+      const shape = particleLayerNodes(s)[0].children.find(node => node.alpha) as ShapeNode;
+      const version = shape.pathVersion;
+      append.mockClear();
+      drawParticles(s, town);
+      expect(append).not.toHaveBeenCalled();
+      expect(shape.pathVersion).toBe(version);
+      advance(town, .1);
+      drawParticles(s, town);
+      expect(append).toHaveBeenCalledTimes(2);
+      expect(shape.pathVersion).toBeGreaterThan(version);
+    } finally {
+      append.mockRestore();
+    }
+  });
   it('keeps a subpixel fleck alive as zoom and pixel density reveal its original outline', () => {
     const { s, town } = world(), sys = particlesOf(s, town);
     sys.burst('remains-shard', { foot: point(5, 5), seed: 7,

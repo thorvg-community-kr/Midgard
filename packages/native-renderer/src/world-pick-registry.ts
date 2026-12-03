@@ -1,11 +1,13 @@
 import type { Point } from '../../engine/src/geometry';
 import type { PaintNode } from './paint';
-import type { WorldObjectRef } from './world-picking-types';
+import type { PickBounds, WorldObjectRef } from './world-picking-types';
 
 export interface PickSource {
   /** A non-selectable solid silhouette can still occlude an object behind it. */
   ref: WorldObjectRef | null;
   body: readonly PaintNode[];
+  /** A conservative envelope around the drawn body in the registered paint's local space. */
+  bodyBox?: PickBounds;
   foot: Point;
   groundOutline?: readonly Point[];
   ellipse?: { rx: number; ry: number };

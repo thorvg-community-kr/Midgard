@@ -148,6 +148,47 @@ function fixture(dpr = 1, liveSight = false) {
 function rectangle(x: number, y: number, w: number, h: number) {
   return new ShapeNode().appendRect(x, y, w, h).fill(90, 130, 80);
 }
+it('asks for exact bounds only after a figure passes the screen envelope', () => {
+  const v = fixture(2);
+  const nativeBounds = vi.spyOn(v.s.adapter, 'renderedBounds');
+  try {
+    const body = new SceneNode().add(rectangle(-12, -16, 4, 16));
+    const ref = { kind: 'person', id: 1 } as const;
+    const root = v.add(body, ref).transform([-1, 0, 70, 0, 1, 60, 0, 0, 1]);
+    registerPick(root, { ref, body: [body], foot: unproject(70, 60),
+      bodyBox: { x: -18, y: -22, w: 36, h: 28 }, stand: { above: 10, below: 4, half: 4 } });
+    v.draw();
+    expect(nativeBounds).not.toHaveBeenCalledWith(body);
+    expect(v.picker.pick(point(96, 50))).toBeNull();
+    expect(nativeBounds).not.toHaveBeenCalledWith(body);
+    expect(v.picker.pick(point(70, 50))).toBeNull();
+    expect(nativeBounds).toHaveBeenCalledWith(body);
+    expect(v.picker.pick(point(80, 50))?.geometry.bounds).toEqual({ x: 78, y: 44, w: 4, h: 16 });
+    expect(v.picker.querySelection({ x: 79, y: 49, w: 2, h: 2 }).map(hit => hit.id)).toEqual([1]);
+    expect(nativeBounds.mock.calls.filter(([node]) => node === body)).toHaveLength(1);
+    root.translate(66, 60);
+    v.draw();
+    expect(v.picker.pick(point(80, 50))).toBeNull();
+    expect(v.picker.pick(point(76, 50))?.id).toBe(1);
+    v.draw();
+    nativeBounds.mockClear();
+    v.picker.beginFrame();
+    root.translate(116, 60);
+    v.s.scene();
+    expect(v.picker.selectionGeometry(ref)).toBeNull();
+    expect(nativeBounds).not.toHaveBeenCalledWith(body);
+    v.draw();
+    const prepared = v.picker.selectionGeometry(ref);
+    expect(prepared?.bounds.x).toBe(124);
+    v.picker.beginFrame();
+    root.translate(160, 60);
+    v.s.scene();
+    expect(v.picker.selectionGeometry(ref)).toBe(prepared);
+  } finally {
+    nativeBounds.mockRestore();
+    v.dispose();
+  }
+});
 it('uses the prepared bounds of a mirrored monster card at device scale', () => {
   const dpr = 1.75, v = fixture(dpr);
   try {

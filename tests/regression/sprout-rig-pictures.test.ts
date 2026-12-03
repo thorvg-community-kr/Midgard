@@ -1,12 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PictureNode, SceneNode, ShapeNode } from '../../packages/native-renderer/src/paint';
 import { beginRigPictures, RigidSproutMount, SproutRigRoot } from '../../packages/native-renderer/src/sprout-rig-pictures';
+import { ModularSproutFigure } from '../../packages/native-renderer/src/sprout-modular-figure';
+import { newPose, sampleClip, sampleTravel } from '../../packages/native-renderer/src/sprout-skeleton';
 import type { WebCanvasAdapter } from '../../packages/native-renderer/src/webcanvas-adapter';
 
 afterEach(() => vi.unstubAllGlobals());
 
 it('shares rigid artwork across bones, keeping each transform and restoring the outlines for fog and enlargement', () => {
-  vi.stubGlobal('Path2D', class { rect() {} });
+  vi.stubGlobal('Path2D', class {
+    rect() {}
+    moveTo() {}
+    lineTo() {}
+    bezierCurveTo() {}
+    closePath() {}
+  });
   const read = vi.fn((_x: number, _y: number, w: number, h: number) => {
     const data = new Uint8ClampedArray(w * h * 4);
     data[(w + 1) * 4 + 3] = 255;
@@ -71,4 +79,30 @@ it('shares rigid artwork across bones, keeping each transform and restoring the 
   root.showDrawing(bones, 'guard');
   root.showPictures(false);
   expect(root.children).toBe(bones);
+
+  const figure = new ModularSproutFigure({ person: 3, type: 'warrior', shield: 'wood' }, 'fine', true);
+  const peer = new ModularSproutFigure(figure.look, 'fine', true);
+  beginRigPictures();
+  const walking = sampleTravel(newPose(), 'walk', 9 / 23);
+  for (const child of [figure, peer]) {
+    child.root.showPictures(true, 6);
+    child.pose(walking, true);
+  }
+  const walk = figure.root.children[1] as PictureNode;
+  expect(walk).toBeInstanceOf(PictureNode);
+  expect((peer.root.children[1] as PictureNode).source).toBe(walk.source);
+  figure.root.showPictures(true, 12);
+  figure.pose(walking, true);
+  expect(figure.root.children).toHaveLength(1);
+  expect(figure.root.children[0].alpha).toBe(255);
+  figure.root.showPictures(true, 6);
+  figure.pose(walking, true);
+  expect(figure.root.children[1]).toBe(walk);
+  beginRigPictures();
+  figure.pose(sampleClip(newPose(), 'idle', 3 / 24), true);
+  expect(figure.root.children[1]).toBeInstanceOf(PictureNode);
+  expect(figure.root.children[1]).not.toBe(walk);
+  figure.pose(sampleClip(newPose(), 'cut', .37), true);
+  expect(figure.root.children).toHaveLength(1);
+  expect(figure.root.children[0].alpha).toBe(255);
 });

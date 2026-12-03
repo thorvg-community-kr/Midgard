@@ -1,5 +1,5 @@
 // Particles drawn in batches but sorted with the world: one shape a tone a layer, in one group a tier (and, for
-// what stands, one group a row of ground), its outline rebuilt each frame from every particle in it. A thousand
+// what stands, one group a row of ground), keeping the outline while the drawings in it hold. A thousand
 // particles are a few tens of nodes, and a particle born over a row of ground draws in front of every figure of
 // that row and behind the rows in front of it.
 import { project, tileHalfHeight } from '../../../engine/src/geometry';
@@ -33,7 +33,10 @@ interface Bucket {
   shape: ShapeNode;
   single?: Curves;
   mixed: boolean;
+  held: boolean;
   frame: Affine;
+  first?: Layer;
+  last?: Layer;
   /** The outlines the shape shows, and the ones being drawn this frame: they change places only when they differ. */
   rings?: Curves;
   next?: Curves;
@@ -150,7 +153,7 @@ function rowGroup(s: WorldRendererState, d: Drawing, row: number, x: number, y: 
 function bucketOf(g: Group, key: number): Bucket {
   let b = g.buckets.get(key);
   if (!b) {
-    b = { shape: new ShapeNode(), mixed: false, frame: { ...unitFrame }, sum: 0, sent: -1, key, used: false, shown: false, pale: -1 };
+    b = { shape: new ShapeNode(), mixed: false, held: false, frame: { ...unitFrame }, sum: 0, sent: -1, key, used: false, shown: false, pale: -1 };
     b.shape.opacity(0);
     g.buckets.set(key, b);
     // Kept back to front by depth, then tone, so dark masses lie under their lighter companions.
@@ -160,9 +163,9 @@ function bucketOf(g: Group, key: number): Bucket {
   }
   if (!b.used) {
     b.used = true;
-    b.next?.clear();
     b.single = undefined;
     b.mixed = false;
+    b.first = b.last = undefined;
     b.sum = 0;
   }
   return b;
@@ -184,30 +187,55 @@ function reachOf(shape: ParticleShape): number {
 /** A shape's cubic loops, posed by the particle's frame, into a batch's curves (an affine frame keeps them cubics). */
 type Affine = Pick<Pose, 'x' | 'y' | 'a' | 'b' | 'c' | 'd'>;
 const unitFrame: Affine = { x: 0, y: 0, a: 1, b: 0, c: 0, d: 1 };
+interface Layer extends Affine {
+  path: Curves;
+  next?: Layer;
+}
+const layers: Layer[] = [];
+let layersUsed = 0;
+function copyFrame(to: Affine, from: Affine): void {
+  to.x = from.x; to.y = from.y; to.a = from.a; to.b = from.b; to.c = from.c; to.d = from.d;
+}
 /** An isolated particle moves one outline. Multiple particles of a tone still share one world-space path. */
-function addLayer(bucket: Bucket, path: Curves, p: Pose): void {
+function addLayer(bucket: Bucket, path: Curves, p: Pose, held: boolean): void {
   if (!bucket.single && !bucket.mixed) {
     bucket.single = path;
-    const f = bucket.frame;
-    f.x = p.x; f.y = p.y; f.a = p.a; f.b = p.b; f.c = p.c; f.d = p.d;
-  } else batchCurves(bucket).appendTransformed(path.codes, path.points, p);
+    bucket.held = held;
+    copyFrame(bucket.frame, p);
+  } else if (bucket.mixed || !bucket.held || !held) {
+    batchCurves(bucket).appendTransformed(path.codes, path.points, p);
+  } else {
+    // A bucket of held drawings can use the last outline once its fingerprint is known.
+    const layer = (layers[layersUsed] ??= { path, ...unitFrame });
+    layersUsed++;
+    layer.path = path;
+    layer.next = undefined;
+    copyFrame(layer, p);
+    if (bucket.last) bucket.last.next = layer;
+    else bucket.first = layer;
+    bucket.last = layer;
+  }
 }
 function batchCurves(bucket: Bucket): Curves {
   const curves = bucket.next ??= new Curves();
+  if (!bucket.mixed) curves.clear();
   if (bucket.single) {
     curves.appendTransformed(bucket.single.codes, bucket.single.points, bucket.frame);
     bucket.single = undefined;
   }
+  for (let layer = bucket.first; layer; layer = layer.next)
+    curves.appendTransformed(layer.path.codes, layer.path.points, layer);
+  bucket.first = bucket.last = undefined;
   bucket.mixed = true;
   return curves;
 }
 function showBucket(b: Bucket): void {
-  if (b.single) {
+  if (b.single && !b.first) {
     if (b.shape.curves !== b.single) b.shape.curved(b.single);
     const f = b.frame;
     b.shape.transform([f.a, f.c, f.x, f.b, f.d, f.y, 0, 0, 1]);
   } else {
-    const drawn = b.next!;
+    const drawn = batchCurves(b);
     b.next = b.rings;
     b.rings = drawn;
     b.shape.curved(drawn).transform(identity);
@@ -309,6 +337,7 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
     pale = Math.round(nightPale(town) * 32) / 32;
   const odin = town.titleShowcase ? undefined : odinOf(town);
   sys.focus = odin ? odin.position : null;
+  layersUsed = 0;
   for (const g of [d.ground, d.air, ...d.rows.values()]) {
     for (const b of g.buckets.values()) b.used = false;
     for (const pool of g.pooled.values()) pool.used = 0;
@@ -427,7 +456,7 @@ export function drawParticles(s: WorldRendererState, town: Town): void {
         rectangle = fleck.path;
       }
       const b = bucketOf(g, ((depth + layer) * 2 + paleBit) * 1024 + tone);
-      addLayer(b, rectangle ?? particleOutline(loops, detail), scratch);
+      addLayer(b, rectangle ?? particleOutline(loops, detail), scratch, !!(r.still || r.held));
       b.sum = (b.sum + mark + layer + (rectangle ? 1 : detail) * 0x6f31) | 0;
     }
     if (r.trail) drawParticleTrail(g, r, p, i, now, dx, dy, depth, paleBit, scratch.t);
