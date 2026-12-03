@@ -60,8 +60,9 @@ export function footingAt(s: WorldRendererState, town: Town, at: Point): Footing
   if (!map.inside(x, y)) return Footing.None;
   const terrain = map.at(x, y).terrain;
   if (isWater(terrain) || terrain === Terrain.Lava || terrain === Terrain.Ice) return Footing.None;
-  if (s.shownWet >= footfallRules.wet) return Footing.Splash;
+  // Lying snow before the wet: a snowfall wets the ground's look too, and it hid every print while it snowed.
   if (terrain === Terrain.Frost || town.climate().snow > 0.3) return Footing.Snow;
+  if (s.shownWet >= footfallRules.wet) return Footing.Splash;
   if (terrain === Terrain.Ash) return Footing.Ash;
   return town.grid.speedAt(at) >= walkSpeed.road ? Footing.Road : Footing.Dust;
 }
