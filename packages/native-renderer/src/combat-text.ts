@@ -27,6 +27,12 @@ import { monsterHeight } from './monster-rank-look';
 import type { WorldRendererState } from './world-renderer-state';
 import { odinOf } from '../../engine/src/odin-identity';
 import { treeBornGame } from '../../engine/src/sprouts';
+import { TreeWorkKind } from '../../engine/src/person';
+import { rankWord, sproutTier } from '../../engine/src/sprout-merge';
+import { unitTypeOf } from '../../engine/src/unit-types';
+import { kindColour } from '../../engine/src/kind-colours';
+import { lit } from '../../content/src/midgard-palette';
+import { birthName } from './birth-name';
 
 export enum TextKind {
   Dealt,
@@ -34,6 +40,8 @@ export enum TextKind {
   Taken,
   Block,
   Level,
+  /** The name a tree child is born as, over it as it stands up from its tree ("Sword Warrior"). */
+  Birth,
 }
 interface Style {
   color: Rgb;
@@ -50,7 +58,13 @@ export const textStyles: Record<TextKind, Style> = {
   [TextKind.Taken]: { color: tone.rust, size: 7, life: 0.5, pop: false },
   [TextKind.Block]: { color: tone.sand, size: 6, life: 0.5, pop: false },
   [TextKind.Level]: { color: sageText, size: 10, life: 1.3, pop: true },
+  [TextKind.Birth]: { color: tone.pale, size: 9, life: 1.5, pop: true },
 };
+/** Births' names: when they stand after the tree's wake (the fold and the stand-up of `makingTiming`), the stagger
+ * between children of one tree, the step each stands above the last, and how many are shown at once. */
+export const birthNameRules = { after: 0.62, stagger: 0.14, stack: 1.45, lift: 13, gap: 8, most: 5, gilt: lit('gilt'), screen: 14 };
+/** A birth's name keeps about `screen` pixels tall however close the view, never larger than at its own size. */
+const birthScale = (s: WorldRendererState) => Math.min(1, birthNameRules.screen / (textStyles[TextKind.Birth].size * s.view.zoom));
 /** The Korean face for words in Hangul; Cinzel's capitals stand taller, so Hangul is set a little smaller. */
 export const hangulFace = `${koreanFont}-Bold`;
 const hangulScale = 0.9;
@@ -76,11 +90,14 @@ export interface Floater {
   side: number;
   front: TextNode;
   back: TextNode;
+  /** Its own colour, over its kind's. */
+  color?: Rgb;
 }
 interface TextState {
   town: Town;
   nextHit: bigint;
   nextCue: bigint;
+  nextTree: bigint;
   floaters: Floater[];
   /** Clock time of the last pose, for easing the push. */
   posed: number;
@@ -97,7 +114,9 @@ const labelOf = (kind: TextKind, value: number, words: string) =>
     ? `-${value}`
     : kind === TextKind.Dealt || kind === TextKind.Crit
       ? `${value / 10}` // Creature hits are recorded in tenths of a health point, including in old saves.
-      : translate(words);
+      : kind === TextKind.Birth && value > 1
+        ? `${translate(words)} · ${translate(`Rank ${rankWord(value)}`)}`
+        : translate(words);
 
 function centre(s: WorldRendererState, state: TextState, text: string, size: number, font: string) {
   const id = `${font}|${size}|${text}`;
@@ -124,7 +143,7 @@ function restyle(s: WorldRendererState, item: Floater): void {
     node.text = item.text;
     node.version++;
   }
-  item.front.color = [...style.color, 255];
+  item.front.color = [...(item.color ?? style.color), 255];
   item.back.color = [...tone.ink, 255];
   item.back.outline(Math.max(1.6, style.size * 0.2), ...tone.ink);
 }
@@ -138,6 +157,7 @@ function spawn(
   at: number,
   anchor: Point,
   lift: number,
+  color?: Rgb,
 ): Floater {
   // Older words on the same target make room above the new one instead of stacking under it.
   const now = state.town.clock(),
@@ -163,6 +183,7 @@ function spawn(
     side: (Number(state.nextHit + state.nextCue) + stacked) % 2 ? 1 : -1,
     front: new TextNode(),
     back: new TextNode(),
+    color,
   };
   restyle(s, item);
   const layer = combatLayers(s).text;
@@ -226,6 +247,7 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
       town,
       nextHit: 0n,
       nextCue: 0n,
+      nextTree: 0n,
       floaters: [],
       posed: town.clock(),
       bounds: new Map(),
@@ -317,6 +339,7 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
       }
     }
   }
+  births(s, state, town, now);
   const byId = new Map(monsters.map((m) => [m.id, m])),
     step = unit((now - state.posed) * 16);
   state.posed = now;
@@ -324,6 +347,11 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
     const style = textStyles[item.kind],
       age = now - item.at,
       t = age / style.life;
+    // A birth's name waits hidden for its child to stand up.
+    if (age < 0 && item.kind === TextKind.Birth) {
+      for (const node of [item.back, item.front]) node.opacity(0);
+      return true;
+    }
     if (age < 0 || t >= 1) {
       retire(s, item);
       return false;
@@ -338,9 +366,17 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
             : undefined;
     if (follow) item.anchor = { ...follow };
     const foot = anchorOf(item.anchor),
-      k = style.pop ? popScale(unit(age / 0.38)) : 0.85 + 0.15 * ease.out(unit(age / 0.07)),
-      x = foot.x + item.side * (2 + 7 * ease.in(t)),
-      y = foot.y - item.lift - (item.pushed += (item.push - item.pushed) * step) - 16 * ease.out(t),
+      // A birth's name with reduced motion simply appears and fades where it stands.
+      still = item.kind === TextKind.Birth && s.reducedMotion,
+      birth = item.kind === TextKind.Birth ? birthScale(s) : 1,
+      k = birth * (still ? 1 : style.pop ? popScale(unit(age / 0.38)) : 0.85 + 0.15 * ease.out(unit(age / 0.07))),
+      x = foot.x + (item.kind === TextKind.Birth ? 0 : item.side * (2 + 7 * ease.in(t))),
+      // A birth's stack (its `push`) is in lines of its own shown size.
+      y =
+        foot.y -
+        item.lift -
+        (item.pushed += (item.push * birth - item.pushed) * step) -
+        (still ? 0 : 16 * birth * ease.out(t)),
       c = centre(s, state, item.text, item.front.size, item.front.font),
       alpha = Math.round(255 * (t < 0.6 ? 1 : 1 - ease.in((t - 0.6) / 0.4)));
     for (const node of [item.back, item.front]) {
@@ -349,4 +385,39 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
     }
     return true;
   });
+}
+
+/**
+ * A tree given life: over each child that stands up from it, the name it was born as rises and fades (the user,
+ * 2026-12-03: "when tree children are born, a text effect: Sword Warrior, Fire Mage"), with its rank in gilt when it was
+ * born above the first. Children of one tree come a beat apart in one column over them, the first on top, so their names never lie
+ * on each other; no more than a few are shown at once.
+ */
+function births(s: WorldRendererState, state: TextState, town: Town, now: number): void {
+  const seed = town.map().seed();
+  let shown = state.floaters.filter((f) => f.kind === TextKind.Birth).length;
+  for (const event of town.treeEvents()) {
+    if (event.serial < state.nextTree) continue;
+    state.nextTree = event.serial + 1n;
+    if (event.kind !== TreeWorkKind.Wake || !event.born || now - event.at > 1) continue;
+    // The names of one tree stand in one column over its children, not each over its own, so they never cross.
+    const kids = event.born.map((id) => town.person(id)).filter((p) => !!p),
+      over = kids.length
+        ? { x: kids.reduce((sum, p) => sum + p!.position.x, 0) / kids.length, y: kids.reduce((sum, p) => sum + p!.position.y, 0) / kids.length }
+        : null;
+    if (!over || !onView(s, over)) continue;
+    const tallest = Math.max(...kids.map((p) => sproutTier(p!)));
+    kids.forEach((p, i) => {
+      if (!p || shown >= birthNameRules.most) return;
+      const tier = sproutTier(p),
+        color = tier > 1 ? birthNameRules.gilt : mix(tone.pale, kindColour(unitTypeOf(p)).lit, 0.22),
+        item = spawn(s, state, `b${p.id}`, TextKind.Birth, tier, birthName(seed, p),
+          event.at + birthNameRules.after + i * birthNameRules.stagger, over,
+          birthNameRules.lift * (1 + (tallest - 1) * 0.25) + birthNameRules.gap / s.view.zoom, color);
+      item.side = 0;
+      item.push = (kids.length - 1 - i) * birthNameRules.stack * textStyles[TextKind.Birth].size;
+      item.pushed = item.push * birthScale(s);
+      shown++;
+    });
+  }
 }

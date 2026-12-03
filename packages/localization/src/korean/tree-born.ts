@@ -23,6 +23,13 @@ export const treeBornPhrases: Phrases = {
   // A merge (`sprout-merge.ts`): the notice and the title over the one that stood up.
   'Merged: {0} rank {1}': '합체: {0} {1}단계',
   'Rank {0}': '{0}단계',
+  // The name a tree child is born as, over it as it stands up (`birth-name.ts`).
+  'Sword Warrior': '검 전사',
+  'Axe Warrior': '도끼 전사',
+  'Spear Warrior': '창 전사',
+  'Maul Warrior': '철퇴 전사',
+  'Fire Mage': '불 마법사',
+  'Ice Mage': '얼음 마법사',
   // Act.
   'No room: build homes': '자리 없음: 집을 지으세요',
   // Odin.

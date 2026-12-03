@@ -299,15 +299,16 @@ export function advanceGiveLife(town: Town): void {
   town.giving = null;
   if (!spendGiveLife(town)) return;
   const species = treeSpecies(town.world, x, y, giving.index),
-    units = Math.min(sproutsPerTree(town), sproutRoomLeft(town));
+    units = Math.min(sproutsPerTree(town), sproutRoomLeft(town)),
+    born: number[] = [];
   --tile.trees;
   sourceGone(town, y * town.world.width() + x);
   for (let i = 0; i < units; ++i) {
     // Round the foot of the tree, the first where it stood.
     const turn = (i / Math.max(1, units)) * Math.PI * 2 + 0.6,
       spread = i ? 0.42 : 0;
-    makeSprout(town, species, town.grid.nearestWalkable(point(foot.x + Math.cos(turn) * spread, foot.y + Math.sin(turn) * spread)),
-      experiment('randomBirth') ? bornType(town) : toggledType(town));
+    born.push(makeSprout(town, species, town.grid.nearestWalkable(point(foot.x + Math.cos(turn) * spread, foot.y + Math.sin(turn) * spread)),
+      experiment('randomBirth') ? bornType(town) : toggledType(town)).id);
   }
   town.timberEvents.push({
     serial: town.nextTreeEvent++,
@@ -319,6 +320,7 @@ export function advanceGiveLife(town: Town): void {
     at: town.time,
     units,
     species,
+    born,
   });
   if (!town.told.includes(firstSproutDeed)) town.told.push(firstSproutDeed);
   town.sceneryChanged(giving.cell);
