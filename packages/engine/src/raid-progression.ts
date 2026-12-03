@@ -80,6 +80,9 @@ export const siegeRaids = {
   /** Before rank adjustments. Three times the health and half again the bite of the horde of 200 (2026-12-03), so a
    * plain raider takes three to six blows of a tree child and a held line loses some of its children each day. */
   health: 10,
+  /** The horde's own raiders (not a boss) take this many times `health` (the user, 2026-12-04: "the common monsters
+   * with 1.2 times the health"). */
+  minionHealth: 1.2,
   /** Tougher and harder biting again on 2026-12-03 (the user: "harder from day 1, stronger enemies"; they were 7.5 and
    * 0.094). */
   strength: 0.11,

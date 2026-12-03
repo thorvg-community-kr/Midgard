@@ -7,7 +7,7 @@
 // share of its health) cuts the cry short. One heartening never stacks on another; cries of the brutes keep a gap
 // between them wherever they are. Deterministic (`hash01` of the seed and the giant's id); kept in memory only, so a
 // load forgets who is heartened and when each giant cries next.
-import { CombatCue, MonsterRank } from './combat-events';
+import { CombatCue } from './combat-events';
 import { distance } from './geometry';
 import { hash01 } from './numeric';
 import { odinOf } from './odin-identity';
@@ -15,7 +15,7 @@ import type { Monster } from './person';
 import { StrikeKind } from './strike-kind';
 import { isBoss } from './boss-raids';
 import { BossKind, bossKind } from './boss-patterns';
-import { Family, familyOf, FoeBody, foeLook, stepsOn } from './campaign-steps';
+import { Family, familyOf, stepsOn } from './campaign-steps';
 import { creaturesNear } from './nearby-units';
 import { experiment } from './experiments';
 import type { TownState } from './town-state';
@@ -69,7 +69,7 @@ function stateOf(town: TownState): CryState {
 }
 const between = ([a, b]: readonly [number, number], u: number): number => a + (b - a) * u;
 
-/** True for a giant that cries: a brute of the horde, a giant of the campaign's families, or a giant boss. */
+/** True for a giant that cries: a giant boss (the frost giant lord, the fire giant captain); the horde's giants never do. */
 export function isGiant(town: TownState, beast: Monster): boolean {
   if (!experiment('giantCry') || !beast.raider || beast.health <= 0) return false;
   // Ymir's thought does not cry (the user, 2026-12-03): only the giants of the frost and the fire.
@@ -78,7 +78,8 @@ export function isGiant(town: TownState, beast: Monster): boolean {
     const kind = bossKind(town, beast);
     return kind === BossKind.Lord || kind === BossKind.Captain;
   }
-  return beast.rank === MonsterRank.Brute || (beast.rank === MonsterRank.Spitter && foeLook(town, beast).body === FoeBody.Giant);
+  // Only the giant bosses cry (the user, 2026-12-04: "the cry is for the boss class only").
+  return false;
 }
 /** True while a cry heartens `beast`. */
 export function heartenedByCry(town: TownState, beast: Monster): boolean {

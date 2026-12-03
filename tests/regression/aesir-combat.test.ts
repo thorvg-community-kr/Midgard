@@ -83,7 +83,9 @@ describe('Heimdall', () => {
   it('breaks one actual war cry with Answering call', () => {
     setExperiments({ ...off, steps: true, giantCry: true });
     const { town, combat, step } = field('heimdall', 'heimdall-echo');
-    const giant = raider(town, point(19, 16), MonsterRank.Brute);
+    // Only a giant boss cries: the frost giant lord, boss number 2.
+    const giant = raider(town, point(19, 16), MonsterRank.Guardian);
+    giant.level = 12;
     const otherWindup = raider(town, point(17.5, 16), MonsterRank.Brute);
     otherWindup.windupUntil = town.time + 1;
     forceCry(town, giant);

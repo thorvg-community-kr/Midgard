@@ -207,7 +207,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     beast.raider = true;
     beast.home = { ...at };
     beast.prey = -1;
-    beast.health = siegeRaids.health;
+    beast.health = siegeRaids.health * (rank === MonsterRank.Guardian ? 1 : siegeRaids.minionHealth);
     beast.strength = siegeRaids.strength * (rank === MonsterRank.Swarmer ? raidMuster.swarmBite : 1) * bite;
     // It climbs out of the ground of the land beyond: where a wider screen than the widest views shows its mouth
     // (`playAreaRules.sight`), it is seen rising there in the family's look, never popping into view.

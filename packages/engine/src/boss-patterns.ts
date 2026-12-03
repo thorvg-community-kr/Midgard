@@ -428,7 +428,7 @@ function raiseDead(town: PatternTown, beast: Monster, graves: readonly Point[]):
     m.raider = true;
     m.home = { ...at };
     m.prey = -1;
-    m.health = siegeRaids.health;
+    m.health = siegeRaids.health * siegeRaids.minionHealth;
     m.strength = siegeRaids.strength;
     m.bornAt = town.time;
     rankMonster(m, rank);
