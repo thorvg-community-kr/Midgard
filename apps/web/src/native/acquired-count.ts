@@ -2,7 +2,9 @@
 // Inventory button"), else over Odin while the menu is hidden, as resources come into the pool through him: "+1" with the resource's icon, and
 // several of one kind that land together merged ("+3"). It shows as each flight lands (`resource-magnet.ts`); with
 // reduced motion there is no flight and the count shows at once.
-import { Align, Rect, tag } from '../../../../packages/native-ui/src';
+import { Align, Rect } from '../../../../packages/native-ui/src';
+import { palette } from '../../../../packages/content/src/midgard-palette';
+import { floatingWords, inkOf } from './floating-words';
 import type { Product } from '../../../../packages/engine/src/building-catalog';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -61,10 +63,9 @@ export function acquiredCount(app: GameCommandApp, town: Town, over: Rect | null
       icon = 16,
       w = c.textWidth(text, 13, true) + icon + 18,
       r = new Rect(Math.round(at.x - w / 2), Math.round(head - (app.renderer.reducedMotion ? 0 : age * countRules.rise) - i * 24), w, 22);
-    // It goes at once at the end, as a paper tag does: no fading glow.
+    // It goes at once at the end: no fading glow.
     if (age > 1 - countRules.thins / 2 || c.overlapsControl(r)) return;
-    tag(c, r);
     drawResourceIcon(c, count.product, r.x + 6 + icon / 2, r.y + r.h / 2, icon);
-    c.text(new Rect(r.x + icon + 9, r.y, r.w - icon - 12, r.h), text, app.theme.ink, 13, true, Align.Start);
+    floatingWords(c, new Rect(r.x + icon + 9, r.y, r.w - icon - 12, r.h), text, inkOf(palette.limewash.lit), 13, Align.Start);
   });
 }
