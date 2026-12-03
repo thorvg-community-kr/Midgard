@@ -21,19 +21,30 @@ export function topBarLayout(width: number, touch: boolean): { clock: Rect; sett
   return {
     clock,
     settings: new Rect(clock.x - topBarGap - size, topBarInset, size, size),
-    speed: new Rect(clock.x + clockW + topBarGap, topBarInset, size, size),
+    // On a desktop the speed button carries the speed beside its hourglass, so it is wider than Settings.
+    speed: new Rect(clock.x + clockW + topBarGap, topBarInset, touch ? size : speedToggleWidth, size),
   };
 }
+/** The desktop speed button's width: the hourglass and "×1.75". */
+export const speedToggleWidth = 70;
 export const speedColumns = (width: number): number => width < 300 ? 3 : 6;
 /** One button of the speeds' panel and the gap after it, on a desktop: wide enough for "×1.75". */
-export const speedStep = 44;
-/** The speeds' panel, whole: beside the speed button where it fits, else under it. */
+export const speedStep = 50;
+/**
+ * The speeds' panel, whole. On a desktop it drops under the speed button as a card of the top's own boards, its left
+ * edge under the button's (the user, 2026-12-03: the speed control "alone has a different style from the UI at the
+ * top"); on touch beside the button where it fits, else under it.
+ */
 export function speedPanelBounds(width: number, touch: boolean): { panel: Rect; below: boolean } {
   const { speed } = topBarLayout(width, touch),
     columns = touch ? speedColumns(width) : 6,
-    w = touch ? columns * 46 + 8 : 6 * speedStep + 8,
-    h = touch ? (6 / columns) * 46 + 6 : 36,
+    w = touch ? columns * 46 + 8 : 6 * speedStep + 12,
+    h = touch ? (6 / columns) * 46 + 6 : 44,
     beside = speed.x + speed.w + topBarGap;
+  if (!touch) {
+    const x = Math.max(topBarInset, Math.min(width - topBarInset - w, speed.x));
+    return { panel: new Rect(x, topBarInset + topBarSize(touch) + 8, w, h), below: true };
+  }
   if (beside + w <= width - topBarInset) return { panel: new Rect(beside, topBarInset, w, h), below: false };
   const x = Math.max(topBarInset, Math.min(width - topBarInset - w, speed.x + speed.w - w));
   return { panel: new Rect(x, topBarInset + topBarSize(touch) + 6, w, h), below: true };

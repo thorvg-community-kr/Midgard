@@ -287,8 +287,9 @@ export function timeControls(this: GameHudApp, width: number): void {
         limit = this.speedLimit(), speed = this.gameSpeed();
       for (let i = 0; i < speeds.length; i++) {
         const label = i ? '×' + speeds[i] : '||',
-          bounds = new Rect(full.x + 4 + i % columns * step, full.y + 4 + Math.floor(i / columns) * step,
-          this.touchMode ? 44 : step - 4, this.touchMode ? 44 : 28);
+          inset = this.touchMode ? 4 : 6,
+          bounds = new Rect(full.x + inset + i % columns * step, full.y + inset + Math.floor(i / columns) * step,
+          this.touchMode ? 44 : step - 4, this.touchMode ? 44 : 32);
         button(
           c,
           i ? 'speed-' + speeds[i] + 'x' : 'speed-||',
@@ -302,7 +303,7 @@ export function timeControls(this: GameHudApp, width: number): void {
           this.timeExpanded && speeds[i] <= limit,
           Icon.None,
           false,
-          { fontSize: this.touchMode ? 14 : 11 },
+          { fontSize: this.touchMode ? 14 : 13 },
         );
       }
     });
@@ -323,7 +324,7 @@ export function timeControls(this: GameHudApp, width: number): void {
   // A solid hourglass: two caps and the two bulbs of sand between them.
   c.paint(JSON.stringify(['time-hourglass', bounds, ink, lift]), () => {
     const shape = new c.tvg.Shape(),
-      x = bounds.x + bounds.w / 2 - 6,
+      x = this.touchMode ? bounds.x + bounds.w / 2 - 6 : bounds.x + 11,
       y = bounds.y + bounds.h / 2 - 10 + lift;
     shape
       .appendRect(x - 1, y, 14, 3)
@@ -338,6 +339,11 @@ export function timeControls(this: GameHudApp, width: number): void {
       .fill(ink.r, ink.g, ink.b, ink.a);
     return shape;
   });
+  // On a desktop the button tells the speed beside its hourglass, as the clock tells the time.
+  if (!this.touchMode) {
+    const speed = this.gameSpeed();
+    c.text(new Rect(bounds.x + 26, bounds.y + lift, bounds.w - 30, bounds.h), speed ? '×' + speed : '||', ink, 13, true, Align.Center);
+  }
   if (toggle.hovered && !this.timeExpanded && !this.touchMode) {
     const hint = new Rect(this.timeToggleBounds.x + this.timeToggleBounds.w / 2 - 47, 56, 94, 26);
     tag(c, hint);
