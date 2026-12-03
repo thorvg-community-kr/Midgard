@@ -12,4 +12,7 @@ export const firstStepsPhrases: Phrases = {
   'Builds whatever you stake.': '표시해 둔 건물을 짓습니다.',
   'Fights the horde when day comes.': '날이 밝으면 무리와 싸웁니다.',
   'Draw a formation to say where it stands.': '진형을 그려 설 자리를 정해 주세요.',
+  Merged: '합체',
+  'Three alike, at peace together, become one.': '같은 셋이 한데 모여 쉬면 하나가 됩니다.',
+  'It is stronger and takes one place of room.': '더 강해지고, 자리는 하나만 차지합니다.',
 };

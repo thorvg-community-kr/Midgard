@@ -7,6 +7,11 @@
 // once in `town.told`, so a load never plays it again; it never pauses the game or holds Odin. With reduced motion
 // nothing zooms, shakes or bursts: the card simply appears. While the life hint stands a gilt ring breathes on the
 // ground at the foot of the tree a press would give life (`first-hints.ts` points at it from above).
+// The first merge of a game is played the same way (the user, 2026-12-04: "When the first merge event happens, do the
+// same as the first unit creation ... And from then on, no."): the view goes to the one that stood up and punches in, it
+// stands while a card beside it says what merging is, and the view eases back; kept once in `town.told`. It waits for
+// the first giving's moment to be over and does not run its clock while a level's cards stand. Later merges never move
+// the view.
 import { Align, EventType, Rect, tag } from '../../../../packages/native-ui/src';
 import { SceneNode, ShapeNode } from '../../../../packages/native-renderer/src/paint';
 import { appendTaperArc, tone } from '../../../../packages/native-renderer/src/combat-paint';
@@ -17,8 +22,9 @@ import { clamp } from '../../../../packages/engine/src/numeric';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
 import { sproutRules } from '../../../../packages/engine/src/sprout-rules';
-import { holdNewborns, releaseNewborns } from '../../../../packages/engine/src/newborn-pose';
-import { unitType, unitTypeOf } from '../../../../packages/engine/src/unit-types';
+import { holdNewborns, holdOne, releaseNewborns } from '../../../../packages/engine/src/newborn-pose';
+import { unitType, unitTypeOf, type UnitType } from '../../../../packages/engine/src/unit-types';
+import { rankWord, recentMerges } from '../../../../packages/engine/src/sprout-merge';
 import { workerVarietyNames, workerVarietyOf } from '../../../../packages/engine/src/kind-varieties';
 import type { Person } from '../../../../packages/engine/src/person';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -29,9 +35,12 @@ import { shownPosition } from './presented-motion';
 import { topBand } from './game-windows';
 import { drawerTop } from './odin-drawer';
 import { wrapText } from './game-progress-hud';
+import { perkCardsOpen } from './odin-perk-hud';
 
 /** Kept in `town.told` once the first children have stood. */
 export const firstLifeTold = 'hint:first-life';
+/** Kept in `town.told` once the first merge's moment has begun. */
+export const firstMergeTold = 'hint:first-merge';
 export const firstLifeRules = {
   /** The zoom the presses reach by the last one, and the punch as the children stand, as shares of the zoom at the first. */
   reach: 1.45,
@@ -78,8 +87,12 @@ interface Moment {
   over: boolean;
   /** Since the moment last saw a giving end without children. */
   lapsedAt: number;
+  /** The first merge's: what stood up. */
+  merged?: { kind: UnitType; tier: number };
 }
 const moments = new WeakMap<Town, Moment>();
+const mergeMoments = new WeakMap<Town, Moment>();
+const live = (town: Town): Moment[] => [moments.get(town), mergeMoments.get(town)].filter((m): m is Moment => !!m && !m.over);
 const presses = (town: Town): number => {
   const g = town.giving;
   return g ? (g.since < 0 ? g.pending : Math.round(g.done * sproutRules.giveSteps)) : 0;
@@ -100,6 +113,10 @@ function treeFoot(town: Town, cell: number): Point {
 }
 /** Once a frame, before the zoom eases and the view follows: the moment's zoom, kicks and bursts. */
 export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
+  lifeFrame(app, elapsed);
+  firstMergeFrame(app, elapsed);
+}
+function lifeFrame(app: GameCommandApp, elapsed: number): void {
   const town = app.town;
   groundRing(app);
   let m = moments.get(town);
@@ -164,6 +181,38 @@ export function firstLifeFrame(app: GameCommandApp, elapsed: number): void {
   steerZoom(app, m);
   if (m.away >= 0 && m.now - m.away > r.back) m.over = true;
 }
+/** The first merge: armed as the first one with three drawn in completes, while nothing else of the kind plays. */
+function firstMergeFrame(app: GameCommandApp, elapsed: number): void {
+  const town = app.town,
+    r = firstLifeRules,
+    cards = perkCardsOpen(app);
+  let m = mergeMoments.get(town);
+  if (!m) {
+    if (town.told.includes(firstMergeTold) || cards || moments.get(town)?.over === false) return;
+    const merge = [...recentMerges(town)].reverse().find((x) => x.kind && x.absorbed.length > 0 && town.time - x.at < 1),
+      keeper = merge && town.person(merge.keeper);
+    if (!merge?.kind || !keeper || keeper.health <= 0) return;
+    town.told.push(firstMergeTold);
+    holdOne(town, keeper.id, r.stand);
+    m = {
+      now: 0, base: app.zoomGoal > 0 ? app.zoomGoal : app.camera.zoom, presses: 0, pressedAt: 0, cell: -1, tree: keeper.position,
+      kickAt: -9, kick: 0, kickSeconds: 0, born: { id: keeper.id, at: 0 }, away: -1, asked: -1, free: false, over: false,
+      lapsedAt: -1, merged: { kind: merge.kind, tier: merge.tier },
+    };
+    kick(m, r.punchKick, r.punchSeconds);
+    mergeMoments.set(town, m);
+  }
+  if (m.over) return;
+  // Under a level's cards the moment waits, its card and its view kept.
+  if (!cards) m.now += Math.max(0, elapsed);
+  if (m.away < 0) {
+    const shownFor = m.now - m.born!.at - r.hold;
+    if (shownFor > r.card || (shownFor > r.least && (town.odinDirection || town.giving)) || !town.person(m.born!.id)) m.away = m.now;
+  }
+  if (m.away >= 0) releaseNewborns(town);
+  steerZoom(app, m);
+  if (m.away >= 0 && m.now - m.away > r.back) m.over = true;
+}
 function kick(m: Moment, pixels: number, seconds: number): void {
   m.kickAt = m.now;
   m.kick = pixels;
@@ -195,20 +244,32 @@ function steerZoom(app: GameCommandApp, m: Moment): void {
 }
 /** The view's kick now, in world pixels to add to the camera for the world's drawing; none with reduced motion. */
 export function firstLifeShake(app: Pick<GameAppState, 'town' | 'camera' | 'theme'>): Point {
-  const m = moments.get(app.town);
-  if (!m || m.over || app.theme.reducedMotion) return { x: 0, y: 0 };
+  if (app.theme.reducedMotion) return { x: 0, y: 0 };
+  return live(app.town).reduce((sum, m) => {
+    const k = kickOf(m, app.camera.zoom);
+    return { x: sum.x + k.x, y: sum.y + k.y };
+  }, { x: 0, y: 0 });
+}
+function kickOf(m: Moment, zoom: number): Point {
   const age = m.now - m.kickAt;
   if (age < 0 || age > m.kickSeconds) return { x: 0, y: 0 };
-  const k = (m.kick * (1 - age / m.kickSeconds) ** 2) / Math.max(0.5, app.camera.zoom),
+  const k = (m.kick * (1 - age / m.kickSeconds) ** 2) / Math.max(0.5, zoom),
     t = m.kickAt * 7 + age;
   return { x: Math.sin(t * 90) * k, y: Math.cos(t * 71 + 1) * k * 0.7 };
 }
 /** Where the follow leans: toward the tree while it is given life, then toward the newborn, in world pixels from Odin. */
 export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>): Point {
-  const m = moments.get(app.town), odin = odinOf(app.town);
-  if (!m || m.over || !odin || app.theme.reducedMotion) return { x: 0, y: 0 };
+  if (app.theme.reducedMotion) return { x: 0, y: 0 };
+  return live(app.town).reduce((sum, m) => {
+    const k = leanOf(app.town, m);
+    return { x: sum.x + k.x, y: sum.y + k.y };
+  }, { x: 0, y: 0 });
+}
+function leanOf(town: Town, m: Moment): Point {
+  const odin = odinOf(town);
+  if (!odin) return { x: 0, y: 0 };
   const r = firstLifeRules,
-    child = m.born ? app.town.person(m.born.id) : null,
+    child = m.born ? town.person(m.born.id) : null,
     to = child ? child.position : m.tree,
     k = m.away >= 0 ? 1 - ease((m.now - m.away) / r.back) : m.born || m.presses ? ease(m.now / 0.4) : 0,
     a = project(odin.position.x, odin.position.y),
@@ -219,13 +280,15 @@ export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>): Point 
     dy = child ? 24 - r.childMiddle : 0;
   return { x: (b.x - a.x) * share * k, y: (b.y - a.y + dy) * share * k };
 }
-/** Whether the first child's card stands or the view is still on it: the hints wait meanwhile. */
-export const firstLifeShowing = (town: Town): boolean => {
-  const m = moments.get(town);
-  return !!m && !m.over && !!m.born;
-};
+/** Whether the first child's or the first merge's card stands or the view is still on it: the hints wait meanwhile. */
+export const firstLifeShowing = (town: Town): boolean => live(town).some((m) => !!m.born);
 /** What the card says of the first child: its kind, its name and two lines of what it does. */
-function cardWords(p: Person): { kind: string; name: string; lines: string[] } {
+function cardWords(p: Person, m: Moment): { kind: string; name: string; lines: string[] } {
+  if (m.merged)
+    return {
+      kind: 'Merged', name: `${unitType(m.merged.kind).name} · Rank ${rankWord(m.merged.tier)}`,
+      lines: ['Three alike, at peace together, become one.', 'It is stronger and takes one place of room.'],
+    };
   const variety = workerVarietyOf(p);
   if (variety === 'miner') return { kind: 'Worker', name: workerVarietyNames.miner, lines: ['Breaks rocks for stone by itself.', 'Builds whatever you stake.'] };
   if (variety === 'woodcutter') return { kind: 'Worker', name: workerVarietyNames.woodcutter, lines: ['Fells trees for wood by itself.', 'Builds whatever you stake.'] };
@@ -234,8 +297,12 @@ function cardWords(p: Person): { kind: string; name: string; lines: string[] } {
 const wrapped = new Map<string, string[]>();
 /** The card beside the newborn, drawn with the HUD. */
 export function firstLifeCard(app: GameCommandApp): void {
-  const town = app.town, m = moments.get(town);
-  if (!m || m.over || !m.born) return;
+  if (perkCardsOpen(app)) return;
+  for (const m of live(app.town)) if (m.born) momentCard(app, m);
+}
+function momentCard(app: GameCommandApp, m: Moment): void {
+  const town = app.town;
+  if (!m.born) return;
   const r = firstLifeRules,
     since = m.now - m.born.at - r.hold,
     child = town.person(m.born.id);
@@ -250,7 +317,7 @@ export function firstLifeCard(app: GameCommandApp): void {
     shown = app.theme.reducedMotion ? (out > 0 ? 0 : 1) : Math.min(ease(since / 0.18), 1 - out);
   c.requestAnimationFrame();
   if (shown <= 0) return;
-  const words = cardWords(child),
+  const words = cardWords(child, m),
     w = Math.min(app.viewWidth - 24, touch ? 260 : 280),
     inner = w - 28,
     key = `${words.name}|${inner}|${localeRevision()}`;
@@ -268,7 +335,7 @@ export function firstLifeCard(app: GameCommandApp): void {
     y = clamp(at.y - (beside ? 40 : 22 * app.camera.zoom + 14) - h, top + 4, Math.max(top + 4, floor - h)) + rise,
     card = new Rect(Math.round(x), Math.round(y), w, h);
   c.layer(card, () => {
-    c.control('first-life-card', card, (event) => {
+    c.control(m.merged ? 'first-merge-card' : 'first-life-card', card, (event) => {
       if (event.type === EventType.Activate && m.away < 0) m.away = m.now;
     }, true, false);
     tag(c, card, { cut: 5, lip: 3 });

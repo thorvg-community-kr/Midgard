@@ -53,7 +53,6 @@ import { setBuildPage } from './game-hud';
 import { viewLean } from './view-lean';
 import { bossFallLean } from './boss-fall-moment';
 import { bossArrivalLean } from './boss-arrival-moment';
-import { mergeLean } from './merge-lean';
 import { firstLifeFrame, firstLifeLean } from './first-life-moment';
 import { bounded, playArea } from '../../../../packages/engine/src/play-area';
 
@@ -618,14 +617,13 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     // no lean toward the land beyond and no lift over the menu; the middle of his figure is the middle of the screen.
     centred = true,
     shift = centred ? point(0, 0) : viewShift(app, lean.y),
-    // A boss's fall or arrival draws the view toward it for a moment (`boss-fall-moment.ts`, `boss-arrival-moment.ts`),
-    // and so does a merge (`merge-lean.ts`).
+    // A boss's fall or arrival draws the view toward it for a moment (`boss-fall-moment.ts`, `boss-arrival-moment.ts`);
+    // a merge moves it only the first time (`first-life-moment.ts`; the user, 2026-12-04).
     fell = bossFallLean(app),
     came = bossArrivalLean(app),
     bossLean = { x: fell.x + came.x, y: fell.y + came.y },
-    merged = bossLean.x || bossLean.y ? { x: 0, y: 0 } : mergeLean(app),
     first = firstLifeLean(app),
-    fallLean = { x: bossLean.x + merged.x + first.x, y: bossLean.y + merged.y + first.y },
+    fallLean = { x: bossLean.x + first.x, y: bossLean.y + first.y },
     tx = p.x + fallLean.x + (centred ? 0 : shift.x / app.camera.zoom + lean.x),
     ty = p.y - 24 + fallLean.y + (centred ? 0 : shift.y / app.camera.zoom + lean.y);
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
