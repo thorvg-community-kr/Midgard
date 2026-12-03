@@ -366,26 +366,25 @@ const faceOf = (card: Rect, look: CardsLayout): Rect => {
 /** The round swap button under a card. */
 const swapOf = (card: Rect, look: CardsLayout): Rect =>
   new Rect(Math.round(card.x + card.w / 2 - look.sb / 2), card.y + card.h + cardRules.swapGap, look.sb, look.sb);
-/** A card's own board: dusk, gilt for a rare card, woad for a mastery, with its thickness and hard shadow. */
+/** A card's own board: dusk with its thickness and hard shadow; a thin gilt trim on a rare card or under the pointer,
+ * a pale one on a mastery. */
 function cardBoard(app: GameHudApp, r: Rect, row: PerkSpec | null, hovered = false): void {
   const rare = !!row?.rare, mastery = !!row?.mastery;
-  board(app.context, r, rare ? { fill: tone(palette.gilt.shade), trim: tone(palette.gilt.lit), trimWidth: 2, cut: 8 } :
-    mastery ? { fill: tone(palette.woad.lit), trim: tone(palette.limewash.shade), trimWidth: 2, cut: 8 } :
-    hovered ? { trim: tone(palette.gilt.lit), trimWidth: 2, cut: 8 } : { cut: 8 });
+  board(app.context, r, rare || hovered ? { trim: tone(palette.gilt.lit), trimWidth: 1.5, cut: 8 } :
+    mastery ? { trim: tone(palette.limewash.shade), trimWidth: 1.5, cut: 8 } : { cut: 8 });
 }
 /** A whole card at rest or lifted: its board, its face, and the shadow it leaves where it lay. */
 function cardBody(app: GameHudApp, row: PerkSpec, card: Rect, look: CardsLayout, lift: number, hovered: boolean): void {
   if (lift > 0) app.context.rect(new Rect(card.x + 2, card.y + 6, card.w - 4, card.h), app.theme.shadow, 8);
   const at = new Rect(card.x, card.y - lift, card.w, card.h);
   cardBoard(app, at, row, hovered);
-  cardFace(app, row, faceOf(at, look), hovered);
+  cardFace(app, row, faceOf(at, look));
 }
 /** The picture above the words; a phone's small card sets them smaller, never under 11 pixels. */
-function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, hovered: boolean): void {
+function cardFace(app: GameHudApp, row: PerkSpec, face: Rect): void {
   const c = app.context, t = app.theme, rare = !!row.rare, mastery = !!row.mastery;
-  // A rare card's board is gilt and it counts twice; a mastery's is woad (`cardBoard`).
+  // A rare card is trimmed in gilt and counts twice; a mastery's trim is pale (`cardBoard`).
   tag(c, face, { cut: 5 });
-  if (hovered) c.rect(new Rect(face.x + 4, face.y + face.h - 4, face.w - 8, 2), t.inkAccent, 1);
   const small = face.w < 140,
     compact = small || face.h < 190 || face.w < 180,
     edge = small ? 4 : 6,
@@ -418,8 +417,8 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, hovered: boolean):
   }
   if (rare || mastery) {
     const word = rare ? 'Counts twice' : 'Mastery', ribbon = new Rect(art.x, art.y, Math.min(art.w, c.textWidth(word, 11, true) + 14), 18);
-    c.rect(ribbon, tone(rare ? palette.gilt.lit : palette.woad.lit), 3);
-    c.text(ribbon, word, rare ? t.ink : tone(palette.limewash.lit), 11, true, Align.Center);
+    c.rect(ribbon, tone(palette.hudPaper.lit), 3);
+    c.text(ribbon, word, tone(rare ? palette.gilt.shade : palette.woad.lit), 11, true, Align.Center);
   }
   title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
@@ -432,18 +431,17 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect, hovered: boolean):
     // The level this card would bring (the user, 2026-11-30: "none of that 'chosen 1 of 4'; just show Lv1, Lv2, Lv3").
     c.text(new Rect(textX, face.y + face.h - 20, textW, 16), rare ? `Rare · Lv ${taken + 2}` : `Lv ${taken + 1}`, rare ? tone(palette.gilt.shade) : t.inkMuted, 11, true, align);
 }
-/** The back of a card: a dusk board, Odin's knot in a gilt roundel and a band of lozenges round it (`card-back.ts`).
+/** The back of a card: a dusk board, one inset gilt rule and Odin's knot in the middle (`card-back.ts`).
  * Its outlines are built once for the card's size and squeezed across as it turns. */
 function cardBack(app: GameHudApp, card: Rect, share: number): void {
   const c = app.context,
     w = Math.round(card.w),
     h = Math.round(card.h),
     narrowed = new Rect(card.x + (card.w * (1 - share)) / 2, card.y, card.w * share, card.h);
-  board(c, narrowed, { cut: 8, trim: { r: 0, g: 0, b: 0, a: 0 } });
+  board(c, narrowed, { cut: 8, fill: tone(palette.hudBoard.shade), trim: { r: 0, g: 0, b: 0, a: 0 } });
   if (narrowed.w < 6) return;
   const ink: Record<CardBackTone, readonly [number, number, number]> = {
     field: palette.hudBoard.shade,
-    well: palette.hudWell.lit,
     gilt: palette.gilt.lit,
     giltShade: palette.gilt.shade,
   };
@@ -492,7 +490,7 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
     if (turn < 1) {
       const narrowed = new Rect(at.x + (at.w * (1 - width)) / 2, at.y, at.w * width, at.h);
       cardBoard(app, narrowed, row);
-      c.clip(narrowed, () => cardFace(app, row, face, false));
+      c.clip(narrowed, () => cardFace(app, row, face));
       return;
     }
     // A card of the Æsir the stores cannot pay for cannot be taken.
@@ -528,13 +526,12 @@ function swapButton(app: GameHudApp, id: string, r: Rect, enabled: boolean, run:
       c.paint(JSON.stringify(['swap-disc', x, y, rr, ink]), () => new c.tvg.Shape().appendCircle(x, y, rr, rr).fill(ink.r, ink.g, ink.b, ink.a));
     },
     cx = face.x + radius, cy = face.y + radius;
-  // A round tile: its hard shadow and thickness under it while it can be pressed, a gilt rim under the pointer.
+  // A round tile: its hard shadow and thickness under it while it can be pressed; under the pointer its arrows turn gilt.
   if (enabled) {
     disc(cx, r.y + radius + 4, radius, app.theme.shadow);
     disc(cx, r.y + radius + 3, radius, tone(palette.hudBoard.shade));
   }
-  disc(cx, cy, radius, hot ? tone(palette.gilt.lit) : tone(palette.hudBoard.shade));
-  disc(cx, cy, radius - 2, tone(enabled ? palette.hudBoard.lit : palette.hudWell.lit));
+  disc(cx, cy, radius, tone(enabled ? palette.hudBoard.lit : palette.hudWell.lit));
   hudGlyph(c, 'swap', face.x + face.w / 2, face.y + face.h / 2, enabled ? tone(hot ? palette.gilt.lit : palette.limewash.lit) : app.theme.muted, (r.w * 0.62) / 24);
   // Its word under it while the pointer is on it.
   if (!app.touchMode && hot) {
