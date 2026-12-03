@@ -66,7 +66,9 @@ export const effectDuration = (cue: Cue): number =>
         ? f32(0.22)
         : cue === Cue.TreeFall
           ? f32(0.85)
-          : f32(1.6);
+          : cue === Cue.Heartbeat
+            ? f32(0.62)
+            : f32(1.6);
 export const clipEnd = (cue: Cue, clip: Clip, rate: number): number =>
   Math.min(f32(f32(clip.duration()) / rate), cue === Cue.Chop ? effectDuration(cue) : f32(1e9));
 const woodFilter = 1 - Math.exp((-2 * Math.PI * 1800) / 44100);
@@ -285,6 +287,22 @@ export function ambient(this: SynthesisState, out: Stereo): void {
 }
 /** How loud a tone voice sits against the clips before its own gain. */
 export const toneLevel = 0.55;
+/** The two knocks of a heartbeat and their pitch: a low falling thump with an octave over it, so a phone's small
+ * speaker still carries it. The dub comes `dub` seconds after the lub, sooner on a quicker heart. */
+export const heartRules = { dub: 0.3, lub: { from: 68, to: 44, decay: 0.085, level: 0.5 }, dubKnock: { from: 80, to: 52, decay: 0.06, level: 0.36 } };
+function knock(t: number, k: { from: number; to: number; decay: number; level: number }): number {
+  if (t < 0) return 0;
+  // The pitch falls over the first tenth of a second; the phase is its integral, so it never clicks.
+  const fall = Math.min(t, 0.1),
+    phase = k.from * fall - ((k.from - k.to) / 0.2) * fall * fall + k.to * Math.max(0, t - 0.1),
+    body = Math.sin(tau * phase) + 0.5 * Math.sin(2 * tau * phase);
+  return body * Math.min(1, t / 0.004) * decay(t, k.decay) * k.level;
+}
+function heartbeat(a: number, pitch: number): number {
+  const quick = Number.isFinite(pitch) && pitch > 0 ? pitch : 1,
+    end = effectDuration(Cue.Heartbeat);
+  return f32((knock(a, heartRules.lub) + knock(a - heartRules.dub / quick, heartRules.dubKnock)) * clamp((end - a) / 0.05, 0, 1));
+}
 /** A tree child's voice is small: its level against a full tone voice. */
 export const sproutLevel = 0.7;
 export function voice(this: SynthesisState, v: Voice): number {
@@ -381,6 +399,8 @@ export function voice(this: SynthesisState, v: Voice): number {
           f32(f32(Math.sin(f32(f32(tau * f32(1900 - f32(900 * a))) * a))) * decay(a, f32(0.1))) * f32(0.08),
         ) + f32(f32(this.noise() * decay(a, f32(0.05))) * f32(0.06)),
       );
+    case Cue.Heartbeat:
+      return heartbeat(a, v.sound.pitch);
     case Cue.Chop:
       return f32(
         woodImpact(

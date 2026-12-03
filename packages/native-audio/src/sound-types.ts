@@ -82,6 +82,9 @@ export enum Cue {
   /** A frost or fire giant's war cry: a long, eerie bellow in a cave's tail; `variant` 0 is the frost's, 1 the fire's.
    * The blows give way a few dB under it for a moment. */
   GiantCry,
+  /** Odin's heart while his health is low: one low lub-dub, synthesised; `pitch` above 1 draws the dub nearer (a
+   * quicker heart). Sent once a beat from `odin-danger.ts`. */
+  Heartbeat,
   Count,
 }
 /** One blow. */

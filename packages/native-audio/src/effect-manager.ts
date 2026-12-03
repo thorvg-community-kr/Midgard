@@ -53,6 +53,8 @@ function priority(cue: Cue): number {
     case Cue.Open:
     case Cue.StockOpen:
     case Cue.StockClose:
+    // Odin's heart in danger is never lost under a melee.
+    case Cue.Heartbeat:
       return 8;
     case Cue.StockArrive:
     case Cue.DuskHorn:
@@ -83,6 +85,8 @@ function interval(cue: Cue): number {
   switch (cue) {
     case Cue.RallyCall:
       return 0.5;
+    case Cue.Heartbeat:
+      return 0.3;
     case Cue.GearClack:
       return 0.12;
     case Cue.StockOpen:
