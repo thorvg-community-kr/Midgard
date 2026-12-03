@@ -30,6 +30,7 @@ function fakeApp() {
       monsters: () => [],
       wildlife: () => [],
       map: () => ({ seed: () => 5, width: () => 64 }),
+      world: { seed: () => 5 },
       clock: () => 0,
       isTitleAutoplay: () => false,
       fallen: [],
