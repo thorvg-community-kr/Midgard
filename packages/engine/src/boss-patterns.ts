@@ -14,6 +14,7 @@
 // is then a plain raider.
 import { CombatCue, MonsterRank } from './combat-events';
 import { pushAway } from './combat-shove';
+import { spendHornGuard } from './aesir-guard';
 import { insideShape, noteMark, round, shapeMiddle, shapeReach, type MarkShape } from './danger-marks';
 import { closestOnSegment, distance, point, type Point } from './geometry';
 import { belongsToFaction } from './faction';
@@ -264,7 +265,8 @@ function land(town: PatternTown, beast: Monster, strike: Strike): void {
     const middle = shapeMiddle(shape), odin = odinOf(town);
     for (const p of town.folk) {
       if (!hittable(p) || !insideShape(shape, p.position)) continue;
-      const share = p === odin ? odinShare(beast, hit.power) : (bossRules.childShare * hit.power) / Math.max(1, p.vitalityMultiplier());
+      const ward = spendHornGuard(p, town.time);
+      const share = ward * (p === odin ? odinShare(beast, hit.power) : (bossRules.childShare * hit.power) / Math.max(1, p.vitalityMultiplier()));
       town.engage(p);
       p.health = f(p.health - share);
       strikeWithFamily(town, beast, p, share);
@@ -279,12 +281,12 @@ function land(town: PatternTown, beast: Monster, strike: Strike): void {
       }
       const from = shape.kind === 'band' && hit.from === 'across' ? closestOnSegment(p.position, shape.from, shape.to)
         : shape.kind === 'sector' && hit.from === 'start' ? shape.at : middle;
-      if (hit.push > 0) pushAway(town, p, from, hit.push);
+      if (hit.push > 0) pushAway(town, p, from, hit.push * ward);
     }
     if (hit.ground) {
       const state = stateOf(town, beast);
       state.burning.push({ shape, from: town.time, until: town.time + hit.ground, next: town.time + groundRules.tick });
-      noteMark(town, shape, town.time + hit.ground);
+      noteMark(town, shape, town.time + hit.ground, true);
     }
   }
   if (strike.building && town.placed.includes(strike.building) && hit)

@@ -28,20 +28,22 @@ export function thorThunder(town: Town, visible: (at: Point) => boolean, spatial
 }
 
 const castsHeard = new WeakMap<Town, number>();
-/** The Æsir's skills in view (`aesir-heroes.ts`), by existing cues: Thor's throw and Týr's sweep are a swing, Loki's
- * fire a splash, Freyja's mending and a god joining the growth cue, a Valkyrie's spear landing a crush, a god falling a
- * slam; Thor's lightning is heard as his bolts are, above. */
+/** The Æsir's skills use spatial cues. Thor's lightning is heard through his bolts. */
 export function aesirSounds(town: Town, visible: (at: Point) => boolean, spatial: (cue: Cue, at: Point) => Sound): Sound[] {
   const casts = aesirCasts(town as unknown as CombatTown), out: Sound[] = [];
   let seen = castsHeard.get(town) ?? -1;
-  const cues: Partial<Record<AesirCast['kind'], Cue>> = { hammer: Cue.Swing, sweep: Cue.Swing, fire: Cue.Splash, mend: Cue.Growth, join: Cue.Growth, spear: Cue.Crush, fall: Cue.Slam };
+  const cues: Partial<Record<AesirCast['kind'], Cue>> = {
+    hammer: Cue.Swing, sweep: Cue.Swing, fire: Cue.Splash, mend: Cue.Growth, join: Cue.Growth, spear: Cue.Crush, fall: Cue.Slam,
+    horn: Cue.Alarm, arrow: Cue.Arrow, boar: Cue.Slam,
+  };
   for (const cast of casts) {
     if (cast.serial <= seen) continue;
     seen = cast.serial;
     const cue = cues[cast.kind];
-    if (cue === undefined || town.clock() - cast.at > 0.5 || !visible(cast.to)) continue;
-    const sound = spatial(cue, cast.to);
-    sound.gain = f(Math.max(f(0.35), sound.gain) * f(0.8));
+    const at = cast.kind === 'horn' || cast.kind === 'arrow' || cast.kind === 'boar' ? cast.from : cast.to;
+    if (cue === undefined || town.clock() - cast.at > 0.5 || !visible(at)) continue;
+    const sound = spatial(cue, at);
+    sound.gain = f(Math.max(f(0.35), sound.gain) * f(cast.kind === 'horn' ? 0.6 : 0.8));
     if (cast.kind === 'spear') sound.delay = cast.span;
     out.push(sound);
   }

@@ -50,6 +50,7 @@ import type { Town } from './town';
 import { beginSwing, swingInterval } from './swing';
 import { sproutCombatRules, sproutStats } from './sprout-rules';
 import { pushAway } from './combat-shove';
+import { spendHornGuard } from './aesir-guard';
 import { foeAreaRules, foeAreaVictims, foeBlowArea, throwsBack } from './foe-blow-area';
 import { wallRules } from './wall-breach';
 export interface CombatTown extends TownState {
@@ -284,16 +285,16 @@ export function monsterBite(
   // The blow takes everyone of Odin's its weapon and body reach, each whole (`foe-blow-area.ts`).
   const area = slam ? null : foeBlowArea(town, beast, prey, ranged),
     others = area ? foeAreaVictims(town, beast, area, prey) : [];
-  biteOne(town, beast, prey, breed, power, slam, ranged, area?.kind ?? StrikeKind.Single, true);
+  const ward = biteOne(town, beast, prey, breed, power, slam, ranged, area?.kind ?? StrikeKind.Single, true);
   for (const other of others) {
-    biteOne(town, beast, other, breed, power, slam, ranged, area!.kind, false);
-    if (throwsBack(area!) && other.health > 0 && !other.swing) pushAway(town, other, prey.position, foeAreaRules.brute.push);
+    const cover = biteOne(town, beast, other, breed, power, slam, ranged, area!.kind, false);
+    if (throwsBack(area!) && other.health > 0 && !other.swing) pushAway(town, other, prey.position, foeAreaRules.brute.push * cover);
   }
-  if (area && throwsBack(area) && prey.health > 0 && !prey.swing) pushAway(town, prey, beast.position, foeAreaRules.brute.push);
+  if (area && throwsBack(area) && prey.health > 0 && !prey.swing) pushAway(town, prey, beast.position, foeAreaRules.brute.push * ward);
 }
 /** One of Odin's people takes `beast`'s blow: turned by a shield or hurt. */
 function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, power: number, slam: boolean, ranged: boolean,
-  strike: StrikeKind, primary: boolean): void {
+  strike: StrikeKind, primary: boolean): number {
   town.engage(prey);
   noteStruck(town as unknown as TownState, prey, beast);
   const shield = raisedShield(prey);
@@ -313,10 +314,11 @@ function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, pow
       primary,
     });
     town.emit(CombatCue.Block, prey.position, { person: prey.id, creature: beast.id });
-    return;
+    return 1;
   }
-  const soak = damageTakenMultiplier(prey, slam ? 0.5 : 1, shield),
-    bite = f(breed.bite * beast.strength * power * soak);
+  const ward = spendHornGuard(prey, town.time),
+    soak = damageTakenMultiplier(prey, slam ? 0.5 : 1, shield),
+    bite = f(breed.bite * beast.strength * power * soak * ward);
   prey.health = f(prey.health - f(bite / prey.vitalityMultiplier()));
   // A frost blow chills and a fire blow burns (`campaign-steps.ts`).
   strikeWithFamily(town, beast, prey, bite);
@@ -339,6 +341,7 @@ function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, pow
     const cause = beast.rank === MonsterRank.Guardian ? 'Killed by the guardian' : 'Killed by monsters';
     town.strikeDown(prey, cause, prey.name + ' was ' + cause.toLowerCase());
   }
+  return ward;
 }
 export function rewardExperience(this: TownState, p: Person, points: number, includeDowned = false): void {
   if (boon(this, Boon.Lore)) points = Math.round(points * boonRules.loreExperience);

@@ -19,6 +19,8 @@ import { RavenFigure } from '../../../../packages/native-renderer/src/raven-figu
 import { wolfPicture } from '../../../../packages/native-renderer/src/odin-wolf-figures';
 import { runes } from '../../../../packages/engine/src/odin-runes';
 import type { AesirId } from '../../../../packages/engine/src/aesir';
+import { gjallarhorn } from '../../../../packages/native-renderer/src/aesir-attire';
+import { goldenBoar } from '../../../../packages/native-renderer/src/aesir-boar-figure';
 import { aesirFlyingHammer, aesirParts, AesirPose, poseAesir } from '../../../../packages/native-renderer/src/aesir-figures';
 import { shoreFir } from '../../../../packages/native-renderer/src/shore-cutouts';
 import { fill, opaque } from '../../../../packages/native-renderer/src/vector-paint';
@@ -90,7 +92,8 @@ function fir(c: Context, halfWidth: number, height: number, flip: boolean): Pain
 /** A god of the Æsir (`aesir-figures.ts`) standing, striking or calling his skill, facing the card's middle. */
 function god(c: Context, id: AesirId, pose: AesirPose): Paint {
   const parts = aesirParts(id);
-  poseAesir(parts, pose, pose === AesirPose.Strike ? 0.32 : pose === AesirPose.Call ? 0.5 : 0, 0, 1);
+  const t = pose === AesirPose.Strike ? (id === 'skadi' ? 0.21 : 0.32) : pose === AesirPose.Call ? 0.5 : 0;
+  poseAesir(parts, pose, t, 0, 1);
   return hudPaint(c, parts.skin.node);
 }
 /** A card of the Æsir: the god, and beside him the sign of what he brings. */
@@ -98,7 +101,8 @@ function aesirPicture(c: Context, scene: Scene, row: PerkSpec): void {
   const up = row.id.startsWith('aesir-up:'), key = row.id.slice(row.id.indexOf(':') + 1), id = (up ? key.split('-')[0] : key) as AesirId,
     gilt = [palette.gilt.lit, palette.gilt.shade] as const, bolt = [palette.gilt.lit, palette.limewash.lit] as const,
     flame = [palette.fire.lit, palette.fire.shade] as const, stone = [palette.stone.lit, palette.stone.shade, palette.void.lit] as const;
-  fit(c, scene, god(c, id, up ? (key === 'thor-girdle' || key === 'tyr-shield' ? AesirPose.Strike : AesirPose.Call) : AesirPose.Idle), new Rect(2, 3, 70, 88));
+  const strike = key === 'thor-girdle' || key === 'tyr-shield' || id === 'skadi';
+  fit(c, scene, god(c, id, up ? (strike ? AesirPose.Strike : AesirPose.Call) : AesirPose.Idle), new Rect(2, 3, 70, 88));
   const sign = (name: ShapeName, tones: readonly (readonly [number, number, number])[], box: Rect, angle = 0) => fit(c, scene, flatShape(c, name, tones, angle), box);
   switch (up ? key : id) {
     case 'thor': sign('bolt', bolt, new Rect(74, 6, 36, 54), 0.2); break;
@@ -129,6 +133,32 @@ function aesirPicture(c: Context, scene: Scene, row: PerkSpec): void {
     case 'tyr': case 'tyr-oath': sign('runeTiwaz', stone, new Rect(78, 30, 30, 54)); break;
     case 'tyr-gleipnir': sign('wisp', [palette.limewash.lit, palette.rime.shade], new Rect(74, 24, 38, 40)); break;
     case 'tyr-shield': sign('runeTiwaz', stone, new Rect(84, 40, 24, 44)); break;
+    case 'heimdall': case 'heimdall-ward': case 'heimdall-echo': {
+      fit(c, scene, hudPaint(c, gjallarhorn()), new Rect(73, 15, 42, 55));
+      if (key === 'heimdall-ward') {
+        for (let i = 0; i < 3; i++) sign('diamond', gilt, new Rect(77 + 13 * i, 62, 9, 15), Math.PI / 2);
+      }
+      if (key === 'heimdall-echo') sign('bolt', gilt, new Rect(88, 60, 20, 20), -0.7);
+      break;
+    }
+    case 'skadi': case 'skadi-reach':
+      sign('arrow', [palette.rime.lit, palette.iron.shade], new Rect(73, 17, 43, 54), -0.64);
+      break;
+    case 'skadi-trail': {
+      const mark = [palette.rime.shade, palette.iron.shade] as const;
+      sign('diamond', mark, new Rect(74, 49, 14, 25), Math.PI / 2);
+      sign('diamond', mark, new Rect(98, 23, 15, 28), Math.PI / 2);
+      break;
+    }
+    case 'freyr': case 'freyr-breach': case 'freyr-reach': {
+      fit(c, scene, hudPaint(c, goldenBoar().node), new Rect(72, 22, 44, 48));
+      if (key === 'freyr-reach') sign('arrow', gilt, new Rect(73, 60, 44, 20));
+      if (key === 'freyr-breach') {
+        sign('arrow', gilt, new Rect(74, 60, 19, 19), 2.5);
+        sign('arrow', gilt, new Rect(96, 60, 19, 19), 0.64);
+      }
+      break;
+    }
   }
 }
 function picture(c: Context, row: PerkSpec): Scene {

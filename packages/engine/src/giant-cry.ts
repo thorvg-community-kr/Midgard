@@ -118,6 +118,18 @@ export function forceCry(town: TownState, beast: Monster): void {
   s.last = -Infinity;
   beast.swingAt = town.time;
 }
+function breakCry(town: TownState, beast: Monster, crier: Crier): void {
+  crier.rearing = -1;
+  crier.next = town.time + cryRules.broken;
+  beast.windupUntil = -1;
+}
+/** The horn can interrupt an actual war cry. Other prepared attacks keep their own timing. */
+export function interruptCry(town: TownState, beast: Monster): boolean {
+  const crier = states.get(town)?.criers.get(beast);
+  if (!crier || crier.rearing < 0 || !isGiant(town, beast)) return false;
+  breakCry(town, beast, crier);
+  return true;
+}
 /** One tick of `beast`'s cry. True while it rears, so it neither walks nor strikes (nor, a boss, takes up a pattern). */
 export function stepCry(town: TownState, beast: Monster): boolean {
   if (!isGiant(town, beast)) return false;
@@ -132,9 +144,7 @@ export function stepCry(town: TownState, beast: Monster): boolean {
   }
   if (c.rearing >= 0) {
     if (struckHard(town, beast, c.rearing, boss) || beast.health <= 0) {
-      c.rearing = -1;
-      beast.windupUntil = -1;
-      c.next = town.time + cryRules.broken;
+      breakCry(town, beast, c);
       return false;
     }
     if (town.time < c.rearing + cryRules.windup) return true;

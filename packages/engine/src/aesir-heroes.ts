@@ -1,14 +1,19 @@
 // The Æsir in the fight (`aesir.ts` tells who has joined): each a figure beside Odin that fights by itself, as Geri and
 // Freki do (`odin-skills.ts`), with its own blow and one skill on a cooldown. Thor's hammer and his lightning; Loki's
 // knife and the fire he sets under the enemies; Freyja's bolts from afar and her mending of the tree children round her;
-// Týr's sword, his wide sweep and the tree children near him striking harder (`aesir-aura.ts`). They keep near Odin and
+// Týr's sweep and aura, Heimdall's guard, Skaði's hunt and Freyr's boar. They keep near Odin and
 // within the play area; struck down, a god is back at his side a while later, whole. Their hits are Odin's, as his
 // wolves' are, so what they fell teaches him. Deterministic, never saved: who has joined comes from `town.told`, and a
 // load sets them at his side again.
 import { aesirJoined, aesirUp, type AesirId } from './aesir';
 import { setAura } from './aesir-aura';
+import { giveHornGuard, hornGuarded } from './aesir-guard';
+import { planBoarCharge, stepBoarCharge, type BoarCharge } from './aesir-boar';
 import { BoltKind } from './thor-visit';
 import { distance, type Point } from './geometry';
+import { insideShape, liveMarks } from './danger-marks';
+import { MonsterRank } from './combat-events';
+import { interruptCry } from './giant-cry';
 import { creaturesNear, peopleNear } from './nearby-units';
 import { bounded, inPlay } from './play-area';
 import { siegeRaids } from './raid-progression';
@@ -19,6 +24,8 @@ import { holdFast } from './odin-skill-rows';
 import type { Monster, Person } from './person';
 import { isTreeBorn } from './sprout-rules';
 import { StrikeKind } from './strike-kind';
+
+export const aesirActionSeconds = { strike: 0.55, call: 0.8 };
 
 /** Every number of the gods. Powers are shares of Odin's own blow; health is a tree child's whole health times this. */
 export const aesirRules = {
@@ -42,6 +49,12 @@ export const aesirRules = {
   tyr: { reach: 1, every: 1, arc: (2 * Math.PI) / 3, most: 3, power: 1.2,
     sweep: { every: 6, shield: 3.5, round: 1.5, most: 8, power: 1.5, least: 3, bind: 2 },
     aura: { reach: 3.5, boost: 1.25, oathReach: 5.5, oathBoost: 1.5 }, shieldHealth: 2 },
+  heimdall: { reach: 1.05, every: 1.05, power: 0.85,
+    horn: { every: 7, reach: 3.8, warning: 1.25, lasts: 2.1, most: 3, more: 5, echoReach: 5 } },
+  skadi: { reach: 5.8, farther: 2, every: 1.12, power: 0.83, draw: 0.25, speed: 22,
+    mark: { every: 7, lasts: 4.5, power: 1.45 } },
+  freyr: { reach: 1.45, every: 1.05, power: 0.88,
+    boar: { every: 7.5, reach: 5.5, farther: 2, half: 0.65, speed: 7.5, most: 4, more: 3, shove: 1.02, power: 0.75 } },
 };
 /** One god on the field, for the picture. */
 export interface Hero {
@@ -63,11 +76,12 @@ export interface Hero {
 export interface AesirCast {
   serial: number;
   god: AesirId;
-  kind: 'thunder' | 'hammer' | 'fire' | 'bolt' | 'mend' | 'spear' | 'sweep' | 'strike' | 'fall' | 'join';
+  kind: 'thunder' | 'hammer' | 'fire' | 'bolt' | 'mend' | 'spear' | 'sweep' | 'horn' | 'arrow' | 'boar' | 'strike' | 'fall' | 'join';
   at: number;
   from: Point;
   to: Point;
   radius: number;
+  creature?: number;
   /** Seconds it flies or lasts. */
   span: number;
 }
@@ -85,6 +99,8 @@ interface State {
   fires: Fire[];
   /** Shots and throws in flight: their hits land when they arrive. */
   flying: { god: AesirId; at: number; act: () => void }[];
+  hunt?: { target: Monster; until: number };
+  boar?: { charge: BoarCharge; damage: number };
 }
 const states = new WeakMap<CombatTown, State>();
 const stateOf = (town: CombatTown): State => {
@@ -95,6 +111,10 @@ const stateOf = (town: CombatTown): State => {
 export const heroesOf = (town: CombatTown): readonly Hero[] => states.get(town)?.heroes ?? [];
 export const aesirCasts = (town: CombatTown): readonly AesirCast[] => states.get(town)?.casts ?? [];
 const foe = (m: Monster): boolean => m.health > 0 && m.animal === null && (m.raider || m.angry);
+export function aesirQuarry(town: CombatTown): Monster | null {
+  const hunt = states.get(town)?.hunt;
+  return hunt && hunt.until > town.time && foe(hunt.target) ? hunt.target : null;
+}
 function record(town: CombatTown, s: State, cast: Omit<AesirCast, 'serial' | 'at'>): void {
   s.casts.push({ ...cast, serial: s.next++, at: town.time });
   while (s.casts.length && town.time - s.casts[0].at > 4) s.casts.shift();
@@ -157,6 +177,58 @@ function walk(town: CombatTown, h: Hero, goal: Point, stop: number, dt: number):
   const dx = goal.x - goal.y - (h.position.x - h.position.y);
   if (Math.abs(dx) > 0.05) h.facing = dx > 0 ? 1 : -1;
   return gap;
+}
+
+function horn(town: CombatTown, s: State, h: Hero): boolean {
+  const r = aesirRules.heimdall.horn, now = town.time;
+  const marks = liveMarks(town, now).filter((mark) => !mark.lingering && mark.until - now <= r.warning);
+  const covered = marks.length ? peopleNear(town, h.position, r.reach, (p) =>
+    p.faction === town.controlFaction && p.health > 0 && p.downedAt < 0 && !p.inside && !hornGuarded(p, now) &&
+    distance(p.position, h.position) <= r.reach && marks.some((mark) => insideShape(mark.shape, p.position)))
+    .sort((a, b) => distance(a.position, h.position) - distance(b.position, h.position) || a.id - b.id)
+    .slice(0, aesirUp(town, 'heimdall-ward') ? r.more : r.most) : [];
+  const silenced = aesirUp(town, 'heimdall-echo') ? within(town, h.position, r.echoReach, Infinity)
+    .find((m) => interruptCry(town, m)) : undefined;
+  if (!covered.length && !silenced) return false;
+  const from = { ...h.position };
+  record(town, s, { god: h.id, kind: 'horn', from, to: { ...(silenced?.position ?? from) }, radius: 0, span: 0 });
+  for (const p of covered) giveHornGuard(p, now + r.lasts);
+  h.skillReady = now + r.every;
+  h.castAt = now;
+  return true;
+}
+
+const reachOf = (town: CombatTown, h: Hero): number =>
+  aesirRules[h.id].reach + (h.id === 'skadi' && aesirUp(town, 'skadi-reach') ? aesirRules.skadi.farther : 0);
+
+function quarry(town: CombatTown, s: State, odin: Person, h: Hero, reach: number, notice: number): Monster | null {
+  const now = town.time, r = aesirRules.skadi.mark, previous = s.hunt;
+  if (previous && previous.until > now && foe(previous.target) && distance(previous.target.position, odin.position) <= notice + 1)
+    return previous.target;
+  s.hunt = undefined;
+  const passing = previous && previous.until > now && !foe(previous.target) && aesirUp(town, 'skadi-trail');
+  if (!passing && now < h.skillReady) return null;
+  const targets = creaturesNear(town, h.position, reach, true).filter((m) => foe(m) &&
+    distance(m.position, h.position) <= reach && distance(m.position, odin.position) <= notice + 1);
+  targets.sort((a, b) => distance(a.position, h.position) - distance(b.position, h.position) || a.id - b.id);
+  const archer = targets.find((m) => m.rank === MonsterRank.Spitter);
+  const target = archer ?? (passing ? undefined : targets.find((m) => m.rank === MonsterRank.Guardian) ?? targets[0]);
+  if (!target) return null;
+  s.hunt = { target, until: passing ? previous.until : now + r.lasts };
+  if (!passing) h.skillReady = now + r.every;
+  return target;
+}
+
+function drawBow(town: CombatTown, s: State, odin: Person, h: Hero, target: Monster, blow: number, reach: number): void {
+  const r = aesirRules.skadi, damage = f(blow * r.power * (aesirQuarry(town) === target ? r.mark.power : 1));
+  h.struckAt = town.time;
+  h.ready = town.time + r.every;
+  s.flying.push({ god: h.id, at: town.time + r.draw, act: () => {
+    if (h.down >= 0 || !foe(target) || distance(h.position, target.position) > reach + 0.35) return;
+    const from = { ...h.position }, to = { ...target.position }, span = Math.max(0.09, distance(from, to) / r.speed);
+    record(town, s, { god: h.id, kind: 'arrow', from, to, radius: 0, span, creature: target.id });
+    s.flying.push({ god: h.id, at: town.time + span, act: () => hit(town, odin, target, damage, StrikeKind.Pierce, from) });
+  } });
 }
 /** Each god's own blow and skill. `target` is his foe, within his notice; `gap` how far it stands. */
 function act(town: CombatTown, s: State, odin: Person, h: Hero, target: Monster | null, gap: number): void {
@@ -282,6 +354,47 @@ function act(town: CombatTown, s: State, odin: Person, h: Hero, target: Monster 
       }
       return;
     }
+    case 'heimdall': {
+      if (now >= h.skillReady) {
+        if (horn(town, s, h)) return;
+        h.skillReady = now + 0.08;
+      }
+      const sword = r.heimdall;
+      if (target && gap <= sword.reach && now >= h.ready) {
+        hit(town, odin, target, f(blow * sword.power), StrikeKind.Cleave, h.position);
+        [h.ready, h.struckAt] = [now + sword.every, now];
+      }
+      return;
+    }
+    case 'skadi': {
+      const reach = reachOf(town, h);
+      if (target && gap <= reach && now >= h.ready) drawBow(town, s, odin, h, target, blow, reach);
+      return;
+    }
+    case 'freyr': {
+      const { boar } = r.freyr;
+      if (now >= h.skillReady && !s.boar) {
+        const reach = boar.reach + (aesirUp(town, 'freyr-reach') ? boar.farther : 0),
+          most = boar.most + (aesirUp(town, 'freyr-breach') ? boar.more : 0),
+          at = knot(town, h.position, reach, boar.half * 2),
+          charge = at && planBoarCharge(town, h.position, at, { ...boar, reach, most });
+        if (charge) {
+          s.boar = { charge, damage: f(blow * boar.power) };
+          h.castAt = now;
+          h.skillReady = now + boar.every;
+          const lean = charge.to.x - charge.to.y - (charge.from.x - charge.from.y);
+          if (Math.abs(lean) > 0.05) h.facing = lean > 0 ? 1 : -1;
+          record(town, s, { god: h.id, kind: 'boar', from: charge.from, to: charge.to, radius: boar.half, span: charge.span });
+          return;
+        }
+        h.skillReady = now + 0.2;
+      }
+      if (target && gap <= r.freyr.reach && now >= h.ready) {
+        hit(town, odin, target, f(blow * r.freyr.power), StrikeKind.Pierce, h.position);
+        [h.ready, h.struckAt] = [now + r.freyr.every, now];
+      }
+      return;
+    }
   }
 }
 /** Each tick: the gods who have joined fight beside Odin. */
@@ -326,20 +439,31 @@ export function castAesir(town: CombatTown): void {
       fire.bewilder = false;
     }
   }
+  if (s.boar) {
+    const { charge, damage } = s.boar;
+    striking = 'freyr';
+    if (stepBoarCharge(town, charge, (m) => hit(town, odin, m, damage, StrikeKind.Crush, charge.from))) s.boar = undefined;
+  }
   let aura: Parameters<typeof setAura>[1] = null;
   s.heroes.forEach((h, i) => {
     if (h.down >= 0) {
       if (now < h.down) return;
       Object.assign(h, { down: -1, health: 1, foe: -1, position: town.grid.nearestWalkable(sideOf(odin, i)) });
     }
-    let target = h.foe >= 0 ? town.beasts.find((m) => m.id === h.foe) : undefined;
-    if (!target || !foe(target) || distance(target.position, odin.position) > r.notice + 1) {
-      target = creaturesNear(town, odin.position, r.notice, true).find((m) => foe(m) && distance(m.position, odin.position) <= r.notice);
-      h.foe = target?.id ?? -1;
+    const reach = reachOf(town, h), notice = Math.max(r.notice, reach);
+    const marked = h.id === 'skadi' ? quarry(town, s, odin, h, reach, notice) : null;
+    let target = marked ?? (h.foe >= 0 ? town.beasts.find((m) => m.id === h.foe) : undefined);
+    if (!target || !foe(target) || distance(target.position, odin.position) > notice + 1) {
+      target = creaturesNear(town, odin.position, notice, true).find((m) => foe(m) && distance(m.position, odin.position) <= notice);
     }
-    const reach = h.id === 'freyja' ? r.freyja.reach * 0.8 : h.id === 'thor' ? r.thor.reach * 0.8 : h.id === 'loki' ? r.loki.reach * 0.8 : r.tyr.reach * 0.8;
-    walk(town, h, target ? target.position : sideOf(odin, i), target ? reach : 0.2, dt);
-    act(town, s, odin, h, target ?? null, target ? distance(h.position, target.position) : Infinity);
+    h.foe = target?.id ?? -1;
+    const completeAction = h.id === 'heimdall' || h.id === 'skadi' || h.id === 'freyr';
+    const recovering = completeAction && ((h.castAt >= 0 && now - h.castAt < aesirActionSeconds.call) ||
+      (h.struckAt >= 0 && now - h.struckAt < aesirActionSeconds.strike));
+    if (!recovering) {
+      walk(town, h, target ? target.position : sideOf(odin, i), target ? reach * 0.8 : 0.2, dt);
+      act(town, s, odin, h, target ?? null, target ? distance(h.position, target.position) : Infinity);
+    }
     if (h.id === 'tyr') {
       const oath = aesirUp(town, 'tyr-oath'), a = r.tyr.aura;
       aura = { at: { ...h.position }, reach: oath ? a.oathReach : a.reach, boost: oath ? a.oathBoost : a.boost };
@@ -355,6 +479,7 @@ export function castAesir(town: CombatTown): void {
     if (h.health <= 0) {
       h.down = now + r.back;
       h.foe = -1;
+      if (h.id === 'skadi') s.hunt = undefined;
       record(town, s, { god: h.id, kind: 'fall', from: { ...h.position }, to: { ...h.position }, radius: 0, span: 0 });
     }
   });

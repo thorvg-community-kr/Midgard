@@ -7,12 +7,18 @@ import { capsules, discs, fills, type RigSkin } from './rig-skin';
 // and the hem and its border share the pivot under the belt. Weapons are drawn around the centre of the grip.
 const ink = (material: MaterialName, shadow = false) => new ShapeNode().fill(...(shadow ? shade(material) : lit(material)));
 const eye = (x: number, y: number, height: number) => ink('ink').appendRect(x, y, 0.94, height, 0.47, 0.47);
+const tunics = {
+  thor: 'bone', loki: 'linen', tyr: 'woad', heimdall: 'folkSlate', skadi: 'woad', freyr: 'ochre',
+} as const satisfies Record<Exclude<AesirId, 'freyja'>, MaterialName>;
 
 export const aesirAttire = {
   thor: { sleeve: 'bone', cuff: 'leather', legs: 'folkSlate', skin: 'skinFair', sleeveWidth: 1.94, legWidth: 1.66 },
   loki: { sleeve: 'linen', cuff: 'ochre', legs: 'hairDark', skin: 'skinFair', sleeveWidth: 1.47, legWidth: 1.33 },
   freyja: { sleeve: 'limewash', cuff: 'heather', legs: 'leather', skin: 'skinFair', sleeveWidth: 1.62, legWidth: 1.23 },
   tyr: { sleeve: 'folkSlate', cuff: 'iron', legs: 'woad', skin: 'skin', sleeveWidth: 1.76, legWidth: 1.55 },
+  heimdall: { sleeve: 'bone', cuff: 'bronze', legs: 'folkSlate', skin: 'skin', sleeveWidth: 1.78, legWidth: 1.51 },
+  skadi: { sleeve: 'rime', cuff: 'leather', legs: 'folkSlate', skin: 'skinFair', sleeveWidth: 1.6, legWidth: 1.33 },
+  freyr: { sleeve: 'linen', cuff: 'bronze', legs: 'hairBrown', skin: 'skinFair', sleeveWidth: 1.65, legWidth: 1.45 },
 } as const satisfies Record<AesirId, {
   sleeve: MaterialName; cuff: MaterialName; legs: MaterialName; skin: MaterialName;
   sleeveWidth: number; legWidth: number;
@@ -44,6 +50,24 @@ export function aesirCape(skin: RigSkin, id: AesirId): void {
         .cubicTo(0.3, -9.6, -2.2, -7.3, -6.7, -6.8)
         .cubicTo(-5.9, -10.4, -6.8, -15.9, -4.4, -18).close());
       break;
+    case 'heimdall':
+      skin.piece('cape', ink('linen', true).moveTo(-4.75, -18.2)
+        .cubicTo(-0.5, -20.2, 1.83, -17.46, 0.57, -12.04)
+        .cubicTo(-0.67, -7.26, -4.71, -4.4, -8.64, -4.85)
+        .cubicTo(-7.18, -9.99, -6.46, -15.76, -4.75, -18.2).close());
+      break;
+    case 'skadi':
+      skin.piece('cape', ink('woad', true).moveTo(-4.45, -18.29)
+        .cubicTo(-0.97, -19.83, 0.94, -18.35, 0.51, -14.28)
+        .cubicTo(0.03, -10.46, -4.46, -7.18, -8.36, -7.55)
+        .cubicTo(-7.14, -11.73, -6.92, -16.92, -4.45, -18.29).close());
+      break;
+    case 'freyr':
+      skin.piece('cape', ink('bannerGreen', true).moveTo(-4.73, -18.42)
+        .cubicTo(0.69, -19.64, 1.35, -15.53, 0.53, -12.42)
+        .cubicTo(-0.44, -8.57, -3.34, -5.67, -7.86, -5.12)
+        .cubicTo(-6.56, -9.53, -6.81, -16.62, -4.73, -18.42).close());
+      break;
   }
 }
 
@@ -66,7 +90,7 @@ export function aesirClothes(skin: RigSkin, id: AesirId): void {
       .cubicTo(4.4, -15.9, 3.2, -12.8, 3.9, -10.1).lineTo(-3.8, -10)
       .cubicTo(-3.1, -12.5, -4.5, -16.8, -2.6, -18.4).close());
   } else {
-    const cloth = id === 'tyr' ? 'woad' : id === 'thor' ? 'bone' : 'linen';
+    const cloth = tunics[id];
     const side = id === 'thor' ? 5.5 : id === 'tyr' ? 4.8 : 4.3;
     const bottom = id === 'tyr' ? -4.6 : -3.8;
     // The skirt of the tunic splits below its belt. It ends above the longer gown.
@@ -132,6 +156,31 @@ export function aesirMantle(skin: RigSkin, id: AesirId): void {
         .cubicTo(3, -15.3, 1.2, -16.2, -0.4, -16.2)
         .cubicTo(-2.2, -15.9, -4.4, -14.7, -5.4, -16.7).close(),
       discs(lit('bronze'), [3.8, -16.6, 0.77]));
+      break;
+    case 'heimdall':
+      skin.piece('chest', ink('limewash').moveTo(-5.62, -16.35)
+        .cubicTo(-5.15, -18.19, -3.48, -19.49, -2.01, -19.14)
+        .cubicTo(-0.39, -17.68, 2.05, -17.89, 3.78, -18.79)
+        .cubicTo(5.57, -17.98, 6.05, -16.89, 5.77, -15.26)
+        .cubicTo(2.9, -15.31, 0.91, -13.12, -1.94, -12.47)
+        .cubicTo(-3.44, -13.57, -4.56, -14.45, -5.62, -16.35).close(),
+      discs(lit('bronze'), [3.67, -16.67, 0.85]));
+      break;
+    case 'skadi':
+      skin.piece('chest', ink('rime', true).moveTo(-5.47, -16.04)
+        .cubicTo(-5.13, -18.6, -3.61, -19.24, -1.9, -19.45)
+        .cubicTo(-0.64, -17.59, 1.87, -17.99, 3.73, -19.27)
+        .cubicTo(4.99, -18.81, 5.67, -16.78, 5.21, -15.98)
+        .cubicTo(2.74, -14.82, -1.8, -14.93, -5.47, -16.04).close(),
+      discs(lit('iron'), [3.05, -16.67, 0.72]));
+      break;
+    case 'freyr':
+      skin.piece('chest', ink('bannerGreen').moveTo(-5.4, -16.61)
+        .cubicTo(-4.79, -18.53, -3.68, -19.58, -1.64, -19.22)
+        .cubicTo(0.21, -17.67, 2.21, -18, 3.74, -18.88)
+        .cubicTo(5.2, -18.36, 5.8, -17.04, 5.13, -15.61)
+        .cubicTo(1.92, -15.21, -1.25, -12.2, -5.06, -12.86).close(),
+      fills(lit('gilt'), [[2.46, -17.57], [3.54, -16.52], [2.53, -15.52], [1.58, -16.55]]));
       break;
   }
 }
@@ -224,8 +273,75 @@ export function aesirHead(skin: RigSkin, id: AesirId): void {
           .lineTo(5.44, -25.81).cubicTo(2.11, -26.03, -2.14, -25.57, -5.41, -25.29).close(),
         eye(3.54, -24.91, 1.91));
       break;
+    case 'heimdall':
+      skin.piece('head', face,
+        ink('bone').moveTo(-4.84, -23.01)
+          .cubicTo(-6.18, -25.13, -4.77, -28.4, -2.42, -29.53)
+          .cubicTo(0.09, -30.62, 3.07, -29.67, 5.12, -28.02)
+          .cubicTo(4.79, -26.68, 3.47, -26.13, 1.92, -26.84)
+          .cubicTo(0.97, -25.03, -0.44, -24.52, -1.77, -24.18)
+          .cubicTo(-1.7, -21.44, -3.72, -20.01, -5.61, -20.46)
+          .cubicTo(-4.85, -21.28, -4.7, -22.23, -4.84, -23.01).close(),
+        ink('bronze').moveTo(-4.86, -26.5).cubicTo(-2.53, -27.32, 0.94, -28.12, 4.86, -27.58)
+          .lineTo(4.54, -26.92).cubicTo(1.27, -27.12, -2.25, -26.57, -4.96, -25.9).close(),
+        ear(), eye(3.54, -24.69, 1.98));
+      break;
+    case 'skadi':
+      skin.piece('head',
+        ink('hairDark', true).moveTo(-3.78, -25.69)
+          .cubicTo(-6.82, -25.2, -4.81, -21.88, -5.77, -20.38)
+          .cubicTo(-6.41, -18.83, -7.95, -17.67, -7.14, -15.75)
+          .cubicTo(-4.16, -16.26, -3.61, -18.45, -3.73, -20.46)
+          .cubicTo(-3.13, -22.19, -2.85, -23.78, -3.78, -25.69).close(),
+        face,
+        ink('woad').moveTo(-5.54, -22.28)
+          .cubicTo(-6.12, -26.22, -3.84, -29.48, -0.53, -30.08)
+          .cubicTo(2.05, -30.18, 4.29, -28.48, 5.21, -26.19)
+          .cubicTo(2.66, -26.93, 1.05, -25.31, -0.65, -24.57)
+          .cubicTo(-1.97, -22.68, -3.51, -21.73, -5.54, -22.28).close(),
+        ink('hairDark').moveTo(-4.92, -24.07)
+          .cubicTo(-1.96, -25.25, 0.81, -27.15, 4.66, -26.38)
+          .cubicTo(2.45, -25.77, 1.35, -25.33, 0.07, -24.15)
+          .cubicTo(-0.92, -23.48, -2.36, -22.69, -4.27, -22.81).close(),
+        ear(), eye(3.61, -24.55, 1.92));
+      break;
+    case 'freyr':
+      skin.piece('head', face,
+        ink('hairFair', true).moveTo(-5.15, -24.71)
+          .cubicTo(-5.14, -27.61, -2.46, -29.69, 0.17, -29.74)
+          .cubicTo(2.36, -29.9, 3.79, -29.35, 5.36, -28.36)
+          .cubicTo(4.41, -26.83, 2.41, -26.82, 1.13, -27.11)
+          .cubicTo(0.68, -25.41, -0.73, -24.8, -1.8, -24.08)
+          .cubicTo(-2.18, -22.08, -3.5, -21.58, -4.65, -22.18).close(),
+        ear(),
+        ink('hairFair', true).moveTo(-1.43, -22.21)
+          .cubicTo(0.89, -20.65, 3.15, -21.03, 4.96, -22.24)
+          .cubicTo(5.31, -20.15, 4.06, -18.99, 2.31, -18.42)
+          .cubicTo(0.04, -18.79, -1.85, -20.19, -1.43, -22.21).close(),
+        eye(3.59, -24.63, 1.93));
+      break;
   }
 }
+
+export const hornMouthpiece = { x: -3.46, y: 0.52 };
+export const heimdallMouth = { x: 4.97, y: -22.22 };
+
+/** The mouthpiece is just left of the grip. The bell points forward when Heimdall raises it. */
+export function gjallarhorn(): SceneNode {
+  return new SceneNode()
+    .add(ink('bronze', true).moveTo(-3.48, 0.15)
+      .cubicTo(-1.03, 0.25, 1.75, -0.61, 3.95, -2.94)
+      .cubicTo(4.6, -3.31, 5.38, -2.18, 5.05, -1.47)
+      .cubicTo(2.77, 1.01, -0.49, 1.77, -3.52, 0.93).close())
+    .add(ink('gilt').moveTo(-3.39, 0.17)
+      .cubicTo(-0.91, 0.26, 1.75, -0.63, 3.94, -2.89)
+      .cubicTo(4.19, -2.62, 4.22, -2.43, 4.13, -2.32)
+      .cubicTo(1.8, -0.15, -0.18, 0.76, -3.39, 0.54).close())
+    .add(discs(shade('bronze'), [4.63, -2.25, 0.62, 0.94]));
+}
+
+export const skadiBowTipX = -1.86;
+export const skadiBowTipY = 7.15;
 
 export function aesirWeapon(id: AesirId): SceneNode {
   const node = new SceneNode();
@@ -257,6 +373,22 @@ export function aesirWeapon(id: AesirId): SceneNode {
         .add(fills(lit('iron'), [[-1.34, -1.85], [-0.98, -10.47], [0, -12.2], [0.98, -10.47], [1.34, -1.85]]))
         .add(fills(shade('iron'), [[0.18, -1.85], [0, -12.2], [0.98, -10.47], [1.34, -1.85]]))
         .add(capsules(0.84, lit('bronze'), [-1.55, -1.73, 1.55, -1.73], [-0.67, 1.85, 0.67, 1.85]));
+    case 'heimdall':
+      return node.add(capsules(1.05, shade('leather'), [0, -1.52, 0, 1.86]))
+        .add(fills(lit('iron'), [[-1.07, -1.64], [-1, -7.05], [-0.26, -8.55], [0.93, -7.04], [1.08, -1.64]]))
+        .add(capsules(0.77, lit('bronze'), [-1.44, -1.64, 1.45, -1.64], [-0.58, 1.82, 0.58, 1.82]));
+    case 'skadi':
+      return node.add(ink('wood', true).moveTo(skadiBowTipX, -skadiBowTipY)
+        .cubicTo(0.79, -6.72, 2.09, -3.35, 1.55, 0)
+        .cubicTo(2.09, 3.34, 0.79, 6.72, skadiBowTipX, skadiBowTipY)
+        .cubicTo(-0.46, 5.71, 1.02, 2.2, 0.03, 0)
+        .cubicTo(1.02, -2.2, -0.46, -5.71, skadiBowTipX, -skadiBowTipY).close())
+        .add(capsules(1.28, lit('bronze'), [0.69, -1.06, 0.69, 1.06]));
+    case 'freyr':
+      return node.add(capsules(1.13, shade('wood'), [0, -10.1, 0, 7.2]))
+        .add(ink('iron').moveTo(-0.51, -9.72).cubicTo(-2.28, -11.15, -1.9, -12.41, 0.29, -14.25)
+          .cubicTo(2.16, -12.35, 2.12, -10.71, 0.52, -9.72).close())
+        .add(capsules(1.24, lit('bronze'), [0, -9.91, 0, -9.18]));
   }
 }
 

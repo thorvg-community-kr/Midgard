@@ -16,7 +16,7 @@ import { fromPool } from './odin-pouch';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 
-export type AesirId = 'thor' | 'loki' | 'freyja' | 'tyr';
+export type AesirId = 'thor' | 'loki' | 'freyja' | 'tyr' | 'heimdall' | 'skadi' | 'freyr';
 export interface AesirCost {
   wood: number;
   stone: number;
@@ -71,6 +71,30 @@ export const aesirGods: readonly God[] = [
       { id: 'tyr-oath', name: "Týr: Warrior's oath", line: 'Tree children farther round him strike harder still.', cost: { wood: 80, stone: 40 } },
       { id: 'tyr-gleipnir', name: 'Týr: Gleipnir', line: 'What his sweep strikes is bound fast for a moment.', cost: { wood: 70, stone: 50 } },
       { id: 'tyr-shield', name: 'Týr: Shield of the brave', line: 'Týr can take far more blows and sweeps more often.', cost: { wood: 60, stone: 60 } },
+    ],
+  },
+  {
+    id: 'heimdall', name: 'Heimdall', line: 'Sounds his horn before a heavy strike. Nearby allies in danger take 45% less damage and knockback on their next hit.',
+    cost: { wood: 40, stone: 25 },
+    ups: [
+      { id: 'heimdall-ward', name: 'Heimdall: Hold the line', line: 'Gjallarhorn shields up to five allies caught in danger.', cost: { wood: 70, stone: 45 } },
+      { id: 'heimdall-echo', name: 'Heimdall: Answering call', line: 'Gjallarhorn can break a nearby giant’s war cry as it rears.', cost: { wood: 55, stone: 65 } },
+    ],
+  },
+  {
+    id: 'skadi', name: 'Skaði', line: 'Marks enemy shooters for a stronger shot, and hunts the boss when it stands alone.',
+    cost: { wood: 35, stone: 30 },
+    ups: [
+      { id: 'skadi-trail', name: 'Skaði: Follow the trail', line: 'When her quarry falls, its mark passes to another enemy shooter in reach.', cost: { wood: 80, stone: 35 } },
+      { id: 'skadi-reach', name: 'Skaði: Long draw', line: 'She can mark and shoot enemies two tiles farther away.', cost: { wood: 55, stone: 55 } },
+    ],
+  },
+  {
+    id: 'freyr', name: 'Freyr', line: 'Fights with a spear and sends his golden boar through the enemy line.',
+    cost: { wood: 50, stone: 20 },
+    ups: [
+      { id: 'freyr-reach', name: 'Freyr: Far charge', line: 'Gullinbursti charges two tiles farther on clear ground.', cost: { wood: 90, stone: 30 } },
+      { id: 'freyr-breach', name: 'Freyr: Open the way', line: 'Gullinbursti’s charge can push aside three more enemies.', cost: { wood: 60, stone: 55 } },
     ],
   },
 ];

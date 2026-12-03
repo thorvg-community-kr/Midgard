@@ -97,6 +97,8 @@ export interface DangerMark {
   until: number;
   /** Its number among the town's marks, for each unit's reaction to it. */
   n: number;
+  /** The strike has landed and left a hazard on the ground. */
+  lingering?: boolean;
 }
 /** How a tree child minds a mark (the user, 2026-12-03: "add units dodging out of the warning ranges"). It steps `clear`
  * tiles past the edge, at the run's pace (`runHurry`), breaking off a swing or a stroke; it sees the mark only after a
@@ -107,11 +109,11 @@ export interface DangerMark {
 export const markRules = { clear: 0.45, step: true, wary: 0.6, holdFor: 1.2, react: 0.15, reactMore: 0.4, cut: true, run: true };
 const marks = new WeakMap<object, DangerMark[]>(), counts = new WeakMap<object, number>();
 /** A telegraph of `shape` was laid: kept until `until`. */
-export function noteMark(town: object, shape: MarkShape, until: number): void {
+export function noteMark(town: object, shape: MarkShape, until: number, lingering = false): void {
   if (shape.kind === 'round' && shape.radius <= 0) return;
   const list = marks.get(town) ?? [], n = (counts.get(town) ?? 0) + 1;
   counts.set(town, n);
-  list.push({ shape, at: (town as { time?: number }).time ?? 0, until, n });
+  list.push({ shape, at: (town as { time?: number }).time ?? 0, until, n, ...(lingering ? { lingering } : {}) });
   marks.set(town, list);
 }
 /** The marks still filling at `now`, the struck ones let go. */

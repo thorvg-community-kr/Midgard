@@ -15,6 +15,7 @@
 // each raider's id and rank, a boss's from its number: nothing new is saved. Chill and burn on the struck are kept in
 // memory only, as the weather is.
 import { noteBossDay } from './aesir';
+import { spendHornGuard } from './aesir-guard';
 import { CombatCue, MonsterRank } from './combat-events';
 import { experiment } from './experiments';
 import { bossNumber, isBoss } from './boss-raids';
@@ -373,7 +374,8 @@ export function surtrLine(town: LineTown, beast: Monster): void {
       for (const p of town.folk) {
         if (p.inside || p.health <= 0 || p.downedAt >= 0 || p.faction !== town.controlFaction) continue;
         if (Math.hypot(p.position.x - mark.x, p.position.y - mark.y) > rules.radius) continue;
-        const share = p === odinOf(town) ? rules.odinShare : rules.childShare / Math.max(1, p.vitalityMultiplier());
+        const ward = spendHornGuard(p, town.time),
+          share = ward * (p === odinOf(town) ? rules.odinShare : rules.childShare / Math.max(1, p.vitalityMultiplier()));
         town.engage(p);
         p.health = f(p.health - share);
         strikeWithFamily(town, beast, p, share);
