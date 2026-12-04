@@ -24,7 +24,7 @@ import { hash01, f32 as f, clamp } from './numeric';
 import { odinOf } from './odin-identity';
 import { Weather } from './climate';
 import { invasionDials } from './raid-progression';
-import { roundReached } from './battle-state';
+import { dayPhase, roundReached } from './battle-state';
 import { sagaWon } from './gate-seals';
 import type { Monster, Person } from './person';
 import type { TownState } from './town-state';
@@ -305,9 +305,11 @@ export const stepWeatherOn = (town: TownState): boolean =>
   // Not once the war is over (`town.peace`): the ending clears the sky its own way.
   stepsOn() && !town.titleShowcase && !town.combatField && !town.peace && !!odinOf(town);
 /** Poses the step's weather on the sky; call each tick after the sky has advanced. */
+/** The step whose sky stands: in the night the day to come's, so the frost's snow lies before its first battle. */
+const skyStep = (town: TownState): number => stepOfDay(roundReached(town) + (dayPhase(town) === 'night' ? 1 : 0));
 export function poseStepWeather(town: TownState): void {
   if (!stepWeatherOn(town)) return;
-  const step = stepOfDay(roundReached(town)),
+  const step = skyStep(town),
     spell = Math.floor(town.time / stepRules.spell),
     roll = hash01(town.world.seed(), spell, step, 0x3ea7),
     swell = hash01(town.world.seed(), spell, 0x3ea8),
@@ -323,7 +325,7 @@ export function poseStepWeather(town: TownState): void {
   sky.settle(lying.snow);
 }
 /** The step whose sky is shown, for the picture: the ash of Muspell dims and reddens it. -1 outside the campaign. */
-export const shownStep = (town: TownState): number => (stepWeatherOn(town) ? stepOfDay(roundReached(town)) : -1);
+export const shownStep = (town: TownState): number => (stepWeatherOn(town) ? skyStep(town) : -1);
 /** How the tally names the step: plain words. */
 export const stepNames = ["Ymir's remnant", 'Frost', 'Fire'] as const;
 /** Each body's size among tree children, as the first family's kinds have theirs (`thoughtSize`): a wolf as the rime
