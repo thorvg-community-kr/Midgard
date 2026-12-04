@@ -7,13 +7,13 @@ import { distance, project, type Point } from '../../engine/src/geometry';
 import { combatItem } from '../../engine/src/equipment';
 import { MonsterRank } from '../../engine/src/combat-events';
 import { rankRules } from '../../engine/src/monster-ranks';
-import { Race, type Hit, type Person } from '../../engine/src/person';
+import { Race, type Hit, type Monster, type Person } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { shotsInFlight } from '../../engine/src/swing';
 import { healFlights } from '../../engine/src/sprout-healing';
 import { isOdin } from '../../engine/src/odin-identity';
 import { spitMarkOf } from '../../engine/src/town-encounters';
-import { shootsArrows } from '../../engine/src/campaign-steps';
+import { Family, familyOf, shootsArrows } from '../../engine/src/campaign-steps';
 import { varietyBySeed, varietyRules } from '../../engine/src/kind-varieties';
 import { hash01 } from '../../engine/src/numeric';
 import { monsterHeight } from './monster-rank-look';
@@ -22,6 +22,8 @@ import type { RecipeName } from './particles/particle-recipes';
 import type { Recipe } from './particles/particle-recipe';
 import type { WorldRendererState } from './world-renderer-state';
 import { staffLaunch } from './staff-head';
+import { inkOf } from './fight-shapes';
+import { toneOf } from './particles/particle-tones';
 
 /** Where a shot leaves its shooter: pixels above its foot, or a shift from its foot (a staff's head, `staff-head.ts`). */
 export type Rise = number | { x: number; y: number };
@@ -144,7 +146,7 @@ function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point,
     pace = shotRules.pace[kind] ?? 1,
     flight = start !== undefined && exact ? Math.max(1e-3, arrive - start)
       : Math.min(shotRules.longest / pace, Math.max(shotRules.shortest / pace, way / (shotRules.arrowSpeed * pace))),
-    arc = way * (kind === 'arrow' || kind === 'note-shot' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : kind === 'fireball' ? shotRules.fireArc : kind === 'icicle' || kind === 'volt-head' || kind === 'runner-fire' || kind === 'runner-ice' ? 0 : shotRules.boltArc),
+    arc = way * (kind === 'arrow' || kind === 'note-shot' || kind === 'bone-arrow' || kind === 'fire-arrow' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : kind === 'fireball' ? shotRules.fireArc : kind === 'icicle' || kind === 'volt-head' || kind === 'runner-fire' || kind === 'runner-ice' ? 0 : shotRules.boltArc),
     shot = { foot: to, dx: sx - b.x, dy: sy - b.y, angle: Math.atan2(ey - sy, ex - sx), seed, at: start ?? arrive - flight, arc };
   if (start !== undefined && !exact) arrive = start + flight;
   if (kind === 'volt-head') crackle(s, town, to, sx, sy, ex, ey, shot.at, arrive, seed);
@@ -155,7 +157,11 @@ function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point,
   // Spit is a liquid: three droplets one after another, the first the largest.
   else
     for (let k = 0; k < 3; k++)
-      burstAt(s, town, 'spit', { ...shot, seed: seed + k, at: shot.at + k * 0.035, change: { speed: way, life: flight, size: [1.8, 1.2, 0.8][k] } });
+      burstAt(s, town, 'spit', {
+        ...shot, seed: seed + k, at: shot.at + k * 0.035,
+        // The first, largest glob draws a short pale streak behind it.
+        change: { speed: way, life: flight, size: [2.4, 1.5, 1][k], ...(k === 0 ? { trail: { name: 'iceStreak', spine: 'flight', tone: 'rime', span: [0.3, 0.05] } } : {}) },
+      });
   return flight;
 }
 /** A spell's shot thrown from `from` (lifted `rise`) at `to` (lifted `drop`), loosed at `start` and arriving at `arrive`
@@ -211,13 +217,20 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
     f.loosed.set(key, arrive);
     f.arrives.set(-mark.id - 1, arrive);
     // An archer of the campaign's new families looses an arrow where the rime spitter spits (`campaign-steps.ts`).
-    loose(s, town, shootsArrows(town, beast) ? 'arrow' : 'spit', beast.position, monsterHeight(town, beast, s) * 0.6, mark.position, mark.race === Race.TreeBorn ? 9 : 14, arrive, beast.id * 977 + Math.round(arrive * 60));
+    const rise = monsterHeight(town, beast, s) * 0.6,
+      flight = loose(s, town, foeShot(town, beast), beast.position, rise, mark.position, mark.race === Race.TreeBorn ? 9 : 14, arrive, beast.id * 977 + Math.round(arrive * 60));
+    // A glint at the loose, so a volley is seen being loosed.
+    burstAt(s, town, 'foe-loose', { foot: beast.position, lift: rise, seed: beast.id, at: arrive - flight, tones: [foeLooseTone[familyOf(town, beast)]] });
   }
   if (f.loosed.size > 600) {
     for (const [key, at] of f.loosed) if (at < now - 2) f.loosed.delete(key);
     for (const [key, at] of f.arrives) if (at < now - 2) f.arrives.delete(key);
   }
 }
+/** What an enemy shooter looses: the thought's rime spit, the frost's bone arrow, the fire's burning arrow. */
+export const foeShot = (town: Town, beast: Monster): RecipeName =>
+  !shootsArrows(town, beast) ? 'spit' : familyOf(town, beast) === Family.Fire ? 'fire-arrow' : 'bone-arrow';
+const foeLooseTone = { [Family.Thought]: toneOf(inkOf('rime')), [Family.Frost]: toneOf(inkOf('limewash')), [Family.Fire]: toneOf(inkOf('lava')) };
 /**
  * Whether the shot behind a ranged hit was seen in flight: by its shooter's id for a shot at a creature, by the
  * struck person for spit.

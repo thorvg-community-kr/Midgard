@@ -444,8 +444,8 @@ export const recipes = {
   },
   /** A spitter's shot of rime: three droplets one after another, the first the largest, with a pale core. */
   spit: {
-    shape: 'dot', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'upright',
-    size: 1.8, least: 4, sizeCurve: 'steady', tones: ['rime.shade'], layer: 2, tier: Standing, lofted: true,
+    shape: 'facet', count: 1, life: 0.4, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 2.2, least: 5, sizeCurve: 'steady', tones: ['rime.shade'], toneB: 'rime', layer: 2, tier: Standing, lofted: true,
     priority: Priority.Blow, cap: 240, fade: 'none',
   },
   // ---- Swing smears by weapon: drawn behind the striker, held on twos, broken as they end ----
@@ -488,6 +488,59 @@ export const recipes = {
     direction: -Math.PI / 2, gravity: 300, ground: 'bounce', settle: 'mark', spin: [-5, 5], align: 'spin',
     size: [1.3, 1.8], sizeCurve: 'steady', tones: ['soil'], toneB: 'soil.shade', held: 2, layer: 1, tier: Standing,
     priority: Priority.Crowd, cap: 60, fade: 'shrink',
+  },
+  // ---- A raider's blow on Odin's side (`foeBlow` in `crowd-blows.ts`); the caller gives the family's tones ----
+  /** A claw or bite raking across the struck: a thin crescent drawn just in front of it. */
+  'foe-claw': {
+    shape: 'none', count: 1, life: 0.2, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    sizeCurve: 'steady', tones: ['rime'], layer: 2, tier: Standing, priority: Priority.Crowd, cap: 120,
+    fade: 'none', trail: { name: 'clawArc', spine: 'arc', tone: 'rime' },
+  },
+  /** The hit on the struck: a flat star in the attacker's tone, larger than the chips. */
+  'foe-hit-burst': {
+    shape: 'burst', count: 1, life: 0.1, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2],
+    size: 4.2, least: 10, sizeCurve: 'pop', end: 0.55, tones: ['rime'], held: 2, layer: 1, tier: Standing,
+    priority: Priority.Crowd, cap: 120, fade: 'none',
+  },
+  /** Wedges flung on through the struck along the blow. */
+  'foe-hit-wedge': {
+    shape: 'shard', count: 4, lean: 2, life: 0.24, motion: 'ease', travel: 'out', speed: [7, 12], spread: 0.9,
+    squash: 0.8, gravity: 3, align: 'velocity', size: [2, 3], least: 3, sizeCurve: 'pop', end: 0.3, tones: ['rime'],
+    delay: 0.02, held: 2, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'shrink',
+  },
+  /** A brute's or a giant's smash: a short crack in the ground under the figures. */
+  'foe-crack': {
+    shape: 'crack', count: 1, lean: 1, life: [0.55, 0.7], motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 9,
+    sizeCurve: 'emerge', tones: ['soil.shade'], toneB: 'bone', still: true, held: 2, layer: 1, tier: Ground,
+    priority: Priority.Crowd, cap: 40, fade: 'shrink',
+  },
+  /** A shooter's loose: a small glint where the shot leaves it, so a volley is seen being loosed. */
+  'foe-loose': {
+    shape: 'burst', count: 1, life: 0.08, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2],
+    size: 2.2, least: 6, sizeCurve: 'pop', end: 0.5, tones: ['limewash'], held: 2, layer: 2, tier: Standing,
+    priority: Priority.Crowd, cap: 80, fade: 'none',
+  },
+  /** A spitter's glob breaking on the struck: faceted shards of rime thrown on and down. */
+  'spit-splat': {
+    shape: 'facet', count: 4, lean: 2, life: [0.24, 0.34], motion: 'ballistic', speed: [35, 60], spread: 2,
+    direction: -Math.PI / 2, gravity: 240, spin: [-6, 6], angle: [0, 3.1], align: 'spin', size: [1, 1.5], least: 2.6,
+    sizeCurve: 'shrink', tones: ['rime'], toneB: 'rime.shade', held: 2, layer: 2, tier: Standing,
+    priority: Priority.Crowd, cap: 160, fade: 'shrink',
+  },
+  /** A skeleton archer's arrow: bone with a thick pale streak. */
+  'bone-arrow': {
+    shape: 'arrow', count: 1, life: 0.5, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.2, least: 12, sizeCurve: 'steady', tones: ['bone'], toneB: 'void', layer: 2, tier: Standing,
+    lofted: true, priority: Priority.Blow, cap: 160, fade: 'none',
+    trail: { name: 'boneStreak', spine: 'flight', tone: 'rime', span: [0.16, 0.03] },
+    then: [{ recipe: 'shot-break', at: 1, inherit: 'flight' }],
+  },
+  /** A fire archer's arrow: a burning shaft with a short flame tail. */
+  'fire-arrow': {
+    shape: 'arrow', count: 1, life: 0.5, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
+    size: 1.2, least: 12, sizeCurve: 'steady', tones: ['ash.shade'], toneB: 'lava', layer: 2, tier: Standing,
+    lofted: true, priority: Priority.Blow, cap: 160, fade: 'none',
+    trail: { name: 'runnerStreak', spine: 'flight', tone: 'fire.shade', light: 'lava', span: [0.3, 0.02] },
   },
   // ---- A hit seen in a crowd: a pale flash (rationed), a burst, a few wedges, then gone in a quarter second ----
   'hit-flash': {

@@ -2,7 +2,8 @@
 // a quarter of a second, by the shape of the weapon, and never a number. The chips are particles (`particles/`):
 // the crowd's recipes have their own caps, so they can never starve Odin's marks, and they are sorted with the
 // world by the row of ground they fly off.
-import { dayFamily, Family } from '../../engine/src/campaign-steps';
+import { dayFamily, Family, familyOf } from '../../engine/src/campaign-steps';
+import type { Recipe } from './particles/particle-recipe';
 import { project, type Point } from '../../engine/src/geometry';
 import { combatItem } from '../../engine/src/equipment';
 import type { Hit, Monster, Person } from '../../engine/src/person';
@@ -12,8 +13,11 @@ import { onView } from './combat-paint';
 import { inkOf } from './fight-shapes';
 import { monsterHeight } from './monster-rank-look';
 import { heavyBlow } from './kill-fling';
-import { burstAt } from './particles/particle-emitters';
-import { flewIn, looseLate, shotOf } from './shots-in-flight';
+import { burstAt, burstOn } from './particles/particle-emitters';
+import { flewIn, foeShot, looseLate, shotOf } from './shots-in-flight';
+import { isBoss } from '../../engine/src/boss-raids';
+import { isOdin } from '../../engine/src/odin-identity';
+import { familyRules } from '../../engine/src/campaign-steps';
 import { staffLaunch } from './staff-head';
 import { sheetScale, type RecipeName } from './particles/particle-recipes';
 import { sharedRecipeChange } from './particles/particle-motion';
@@ -184,19 +188,7 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
     from = project(hit.from.x, hit.from.y),
     way = Math.atan2(at.y - from.y, at.x - from.x || 1e-6),
     height = hit.onPerson ? 9 : foe ? monsterHeight(town, foe, s) * 0.62 : 8;
-  if (hit.onPerson) {
-    // In the campaign's new families the one that shoots looses arrows (`campaign-steps.ts`).
-    const shot = dayFamily(town) === Family.Thought ? 'spit' : 'arrow',
-      late = hit.ranged && !flewIn(s, town, hit) ? looseLate(s, town, hit, shot, 8, height) : 0;
-    if (hit.ranged) burstAt(s, town, 'hit-burst', { foot: hit.to, lift: height, seed, at: hit.at + late, tones: [rime] });
-    else if (hit.primary !== false) foeSmear(s, town, hit, seed);
-    // Struck: two warm chips fly off the tree child, back along the blow.
-    burstAt(s, town, 'crowd-chip', {
-      foot: hit.to, lift: height, angle: way, seed, at: hit.at + late, tones: [sand, wood],
-      change: chips.child,
-    });
-    return;
-  }
+  if (hit.onPerson) return foeBlow(s, town, hit, monsters, seed, way, height);
   const striker = town.person(hit.attacker ?? hit.person),
     item = striker ? combatItem(striker) : null,
     crush = hit.strike === StrikeKind.Crush,
@@ -226,6 +218,80 @@ export function crowdBlow(s: WorldRendererState, town: Town, hit: Hit, monsters:
   });
   // The cold chips of an arrow are the brow's own; any other weapon also shears two off the rime.
   if (!hit.ranged) burstAt(s, town, 'crowd-rime', { foot: hit.to, lift: height + 2, angle: way, seed, at: hit.at });
+}
+/** A raider's blow on Odin's side, by family: the impact's star, its wedges and its claw's crescent. */
+const foeInk = {
+  [Family.Thought]: { burst: sharedRecipeChange({ tones: ['rime'] }), odin: sharedRecipeChange({ tones: ['rime'], size: 6.4, least: 15 }), wedge: sharedRecipeChange({ tones: ['void', 'rime'] }), claw: sharedRecipeChange({ trail: { name: 'clawArc', spine: 'arc', tone: 'void', light: 'rime' } }) },
+  [Family.Frost]: { burst: sharedRecipeChange({ tones: ['limewash'] }), odin: sharedRecipeChange({ tones: ['limewash'], size: 6.4, least: 15 }), wedge: sharedRecipeChange({ tones: ['rimeCrest', 'rime'] }), claw: sharedRecipeChange({ trail: { name: 'clawArc', spine: 'arc', tone: 'rimeCrest.shade', light: 'limewash' } }) },
+  [Family.Fire]: { burst: sharedRecipeChange({ tones: ['fire'] }), odin: sharedRecipeChange({ tones: ['fire'], size: 6.4, least: 15 }), wedge: sharedRecipeChange({ tones: ['lava', 'fire'] }), claw: sharedRecipeChange({ trail: { name: 'clawArc', spine: 'arc', tone: 'fire.shade', light: 'lava' } }) },
+};
+const splat = {
+  [Family.Thought]: 'spit-splat',
+  [Family.Frost]: 'death-fleck',
+  [Family.Fire]: 'fire-pop',
+} as const satisfies Record<Family, RecipeName>;
+/** The raider whose blow `hit` is: the one standing where it was struck from. */
+function strikerOf(hit: Hit, monsters: readonly Monster[]): Monster | undefined {
+  let best: Monster | undefined, near = 0.36;
+  for (const m of monsters) {
+    const d = Math.abs(m.position.x - hit.from.x) + Math.abs(m.position.y - hit.from.y);
+    if (d < near) (near = d), (best = m);
+  }
+  return best;
+}
+/**
+ * A raider's blow on a tree child or Odin: its swing (a claw's crescent raked across the struck, a weapon's smear or a
+ * smash's ring and crack), then the hit in its family's tone, a star and wedges flung on along the blow, two warm chips
+ * off the struck, and while a frost blow chills or a fire blow burns, rime crackling or flame licking on the struck.
+ * A shot breaks where it lands: the thought's rime into shards, the frost's arrow into bone flecks, the fire's into
+ * tongues. Odin's hits are drawn larger and always flash. A boss's own patterns are its own (`boss-strikes.ts`).
+ */
+function foeBlow(s: WorldRendererState, town: Town, hit: Hit, monsters: readonly Monster[], seed: number, way: number, height: number): void {
+  const beast = strikerOf(hit, monsters);
+  if (beast && isBoss(beast)) return;
+  const family = beast ? familyOf(town, beast) : dayFamily(town), ink = foeInk[family],
+    odin = isOdin(town.person(hit.person)), lift = odin ? 24 : height,
+    late = hit.ranged && !flewIn(s, town, hit) ? looseLate(s, town, hit, beast ? foeShot(town, beast) : family === Family.Thought ? 'spit' : family === Family.Fire ? 'fire-arrow' : 'bone-arrow', 8, lift) : 0,
+    at = hit.at + late, burst = { foot: hit.to, lift, seed, at }, primary = hit.primary !== false;
+  if (hit.ranged) burstAt(s, town, splat[family], { ...burst, angle: way });
+  else if (primary) {
+    if ((hit.strike ?? StrikeKind.Single) === StrikeKind.Single) claw(s, town, hit, ink.claw, seed, lift);
+    else foeSmear(s, town, hit, seed);
+    if (hit.strike === StrikeKind.Crush) {
+      burstAt(s, town, 'foe-crack', { foot: hit.to, seed, at: hit.at, angle: way });
+      burstAt(s, town, 'land-dust', { foot: hit.to, seed, at: hit.at + 0.03 });
+      burstAt(s, town, 'clod', { foot: hit.to, lift: 2, seed, at: hit.at + 0.03, angle: way - Math.PI / 2 });
+    }
+  }
+  if ((mayFlash(town, hit) || odin) && !s.reducedMotion) burstAt(s, town, 'hit-flash', odin ? { ...burst, change: sparkRules.flash } : burst);
+  burstAt(s, town, 'foe-hit-burst', { ...burst, change: odin ? ink.odin : ink.burst });
+  burstAt(s, town, 'foe-hit-wedge', { ...burst, angle: way, change: ink.wedge });
+  burstAt(s, town, 'crowd-chip', { ...burst, angle: way, tones: [sand, wood], change: chips.child });
+  // The engine's chill or burn on the struck lasts this long (`familyRules`); a few marks ride on it meanwhile.
+  const rule = familyRules[family], lasts = family === Family.Frost ? rule.chillSeconds : family === Family.Fire ? rule.burnSeconds : 0;
+  if (!lasts || !primary || hit.person < 0) return;
+  for (let t = 0; t < lasts; t += 0.4) {
+    const mark = { foot: hit.to, lift: lift * 0.7, seed: seed + Math.round(t * 10), at: at + t };
+    if (family === Family.Frost) burstOn(s, town, 'chill-fleck', hit.person, mark);
+    else burstOn(s, town, t % 0.8 < 0.4 ? 'burn-tongue' : 'burn-char', hit.person, mark);
+  }
+}
+/** Swing smears and claws in a crowd view are one in `smearRules.crowdShare`. */
+const rationed = (s: WorldRendererState, seed: number) => s.view.zoom < smearRules.crowdZoom && seed % smearRules.crowdShare !== 0;
+/** A claw or bite: two thin crescents raked down across the struck, just in front of it, in the family's tones. */
+function claw(s: WorldRendererState, town: Town, hit: Hit, change: Readonly<Partial<Recipe>>, seed: number, lift: number): void {
+  if (rationed(s, seed)) return;
+  const to = project(hit.to.x, hit.to.y), from = project(hit.from.x, hit.from.y),
+    side = to.x >= from.x ? 1 : -1, front = { x: hit.to.x + 0.25, y: hit.to.y + 0.25 }, base = project(front.x, front.y),
+    big = lift > 12 ? 1.6 : 1;
+  for (let k = 0; k < 2; k++) {
+    const cx = to.x - side * 1.5 * big + k * 3 * side * big, cy = to.y - lift * 0.55 + k * 1.5;
+    burstAt(s, town, 'foe-claw', {
+      foot: front, dx: cx - base.x, dy: cy - base.y, seed: seed + k, at: hit.at - 2 / 60 + k / 60,
+      angle: side > 0 ? -2.4 : -0.74, change,
+      flight: { x: cx, y: cy, vx: 6 * big, vy: side * 1.9, arc: 5 * big },
+    });
+  }
 }
 /** Pixels above its foot a watchtower looses its arrows from: the platform under its roof. */
 export const towerLoose = 34;

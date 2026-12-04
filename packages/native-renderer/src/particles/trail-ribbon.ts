@@ -420,6 +420,10 @@ export const trailRecipes = {
   /** A maul's: a short heavy downward sweep, held two drawings, then the ground takes over (crack, dust). */
   maulArc: { reach: 2, peak: 4, breakAt: 10, life: 16, held: 2, taper: { width: 4.4, tail: 0.55, head: 0.35, tailPower: 1.1, bias: 0.5, bulge: 0.25 }, stations: 9, thinStart: 0.5, pieces: 2, gaps: 0.2, thinning: 0.65, drift: 0.8 },
   /** A shot's last stretch after it lands: the streak or the comet left in the air breaks into pieces and is gone. */
+  /** A raider's claw or bite raking across what it strikes: a thin hooked crescent, quick and broken. */
+  clawArc: { reach: 2, peak: 3, breakAt: 6, life: 11, held: 2, taper: { width: 2.6, tail: 0.75, head: 0.15, tailPower: 1.5, bias: 0.55 }, stations: 7, thinStart: 0.3, pieces: 2, gaps: 0.18, thinning: 0.65, drift: 0.6 },
+  /** An enemy archer's arrow: a pale streak thicker than ours, so a volley reads as a threat. */
+  boneStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.8, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   shotBreak: { reach: 0, peak: 0, breakAt: 0, life: 14, held: 2, taper: { width: 1.1, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 2, gaps: 0.25, thinning: 0.7, drift: 0.5 },
   cometBreak: { reach: 0, peak: 0, breakAt: 0, life: 18, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.2, thinning: 0.72, drift: 0.7, companion: { width: 0.45, offset: 1.6, length: 0.6 } },
   /** A fireball's tail: thicker and swelling, its dark flame under a lit companion, broken into licks as it lands. */

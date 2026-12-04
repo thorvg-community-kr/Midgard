@@ -55,7 +55,8 @@ export function hitReaction(now: number, hit?: Hit): HitReaction {
   const push = Math.sin(Math.PI * 0.5 * Math.min(1, age / 0.036)) *
     (1 - Math.max(0, (age - 0.052) / (recoilSeconds - 0.052))) ** 2;
   const away = project(hit.to.x - hit.from.x, hit.to.y - hit.from.y);
-  const reach = (heavy(hit) ? 6.4 : 3.4) * push / (Math.hypot(away.x, away.y) || 1);
+  // A raider's blow throws its mark back a little farther, so being struck reads.
+  const reach = (heavy(hit) ? 6.4 : hit.onPerson ? 4.6 : 3.4) * push / (Math.hypot(away.x, away.y) || 1);
   return {
     dx: away.x * reach,
     dy: away.y * reach * 0.65,
