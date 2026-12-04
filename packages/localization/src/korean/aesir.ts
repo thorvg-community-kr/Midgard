@@ -11,6 +11,8 @@ export const aesirPhrases: Phrases = {
   Later: '나중에',
   'Costs {0}': '비용: {0}',
   'Needs {0} more': '{0} 더 필요',
+  'The stores cannot pay yet. Choose Later.': '아직 창고의 자원이 부족합니다. 나중에를 고르세요.',
+  '{0} wood, {1} stone': '나무 {0}, 돌 {1}',
   '{0} joins the defence.': '{0}이(가) 방어에 합류했습니다.',
   '{0}: {1} grows stronger.': '{0}: {1}이(가) 더 강해졌습니다.',
   // The gods.

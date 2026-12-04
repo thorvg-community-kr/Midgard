@@ -6,7 +6,7 @@ import { Product } from '../../../../packages/engine/src/building-catalog';
 import { drawResourceIcon } from './resource-icon-hud';
 import { favourWords } from '../../../../packages/engine/src/hero-favour';
 import type { Shape } from '@thorvg/webcanvas';
-import { Align, EventType, Rect, board, button, tag, well, type Color } from '../../../../packages/native-ui/src';
+import { Align, ButtonStyle, EventType, Rect, board, button, tag, well, type Color } from '../../../../packages/native-ui/src';
 import { palette } from '../../../../packages/content/src/midgard-palette';
 import { Cue, Sound } from '../../../../packages/native-audio/src/sound-types';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -304,6 +304,12 @@ function take(app: GameAppState, card: number): void {
   view.more = pendingPerks(app.town) > 0;
   view.taken.push(row);
 }
+/** An offer of the Æsir is put by until the next day's battle is over. */
+function putBy(app: GameHudApp, view: CardsView): void {
+  deferAesir(app.town);
+  app.cues.push(new Sound(Cue.Click, 0.8));
+  finish(app, view);
+}
 function swap(app: GameAppState, card: number): void {
   const view = viewOf(app);
   if (view.phase !== 'in' || !swapPerk(app.town, card)) return;
@@ -315,6 +321,11 @@ function swap(app: GameAppState, card: number): void {
 export function perkCardsKey(app: GameAppState, text: string): boolean {
   const view = views.get(app);
   if (!view || view.phase === 'closed') return false;
+  // Escape puts an offer of the Æsir by, so one the stores cannot pay never holds the game.
+  if (text === 'escape' && view.kind === 'aesir' && view.phase === 'in') {
+    putBy(app as GameHudApp, view);
+    return true;
+  }
   const card = ['1', '2', '3'].indexOf(text);
   if (card >= 0 && view.phase === 'in' && dealtShare(app as GameHudApp, view, card) >= levelMomentRules.faceUp) take(app, card);
   return card >= 0;
@@ -428,7 +439,7 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect): void {
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
   if (row.cost) {
     const words = (c: { wood: number; stone: number }) => [c.wood ? `${c.wood} wood` : '', c.stone ? `${c.stone} stone` : ''].filter(Boolean).join(', ');
-    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), lacks ? `Needs ${words(lacks)} more` : `Costs ${words(row.cost)}`,
+    c.text(new Rect(textX, face.y + face.h - 20, textW, 16), small ? words(lacks ?? row.cost) : lacks ? `Needs ${words(lacks)} more` : `Costs ${words(row.cost)}`,
       lacks ? t.inkDanger : t.inkAccent, 11, true, align);
   }
   if (counted)
@@ -484,6 +495,7 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
     at = new Rect(cr.x, cr.y + (1 - slide) * 90, cr.w, cr.h),
     turn = clamp01((u - 0.4) / ((levelMomentRules.faceUp - 0.4) * 2)),
     width = Math.abs(Math.cos(Math.PI * easeInOut(turn))),
+    payable = !row.cost || !aesirLacks(app.town as unknown as Town, row.cost),
     alpha = Math.round(255 * clamp01(u * 4));
   c.layer(screen, () => {
     if (turn < 0.5) {
@@ -498,8 +510,7 @@ function dealtCard(app: GameHudApp, screen: Rect, row: PerkSpec, i: number, cr: 
       return;
     }
     // A card of the Æsir the stores cannot pay for cannot be taken.
-    const payable = !row.cost || !aesirLacks(app.town as unknown as Town, row.cost),
-      s = c.control(id, at, (e) => {
+    const s = c.control(id, at, (e) => {
         if (e.type === EventType.Activate) take(app, i);
       }, payable),
       // The whole card lifts under the pointer; a finger presses it down instead.
@@ -723,26 +734,25 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
     const title = view.kind === 'opening' ? 'Odin wakes on the shore' : view.kind === 'aesir' ? 'The Æsir answer' :
       view.from >= 0 && odin.level - view.from > 1 ? `From level ${view.from} to ${odin.level}` : `Odin reached level ${odin.level}`;
     // An offer of the Æsir may be put by until the next day's battle is over.
-    const later = view.kind === 'aesir' && view.phase === 'in', lw = later ? 96 : 0,
-      words = new Rect(head.x + lw, head.y, head.w - lw * 2, head.h);
+    const later = view.kind === 'aesir' && view.phase === 'in', words = head,
+      // With nothing the stores can pay, Later is the one way on, so it is the gilt button.
+      poor = later && view.cards.every((row) => row.cost && aesirLacks(town as unknown as Town, row.cost));
     floatingWords(c, new Rect(words.x, words.y, words.w, 26), title, tt.accent, 20);
     if (view.phase === 'in')
       floatingWords(
         c,
         new Rect(words.x, words.y + 26, words.w, 18),
         view.kind === 'opening' ? 'Choose how you begin. Each level brings another choice.' :
-          view.kind === 'aesir' ? 'One god joins the defence, paid from the stores.' :
+          view.kind === 'aesir' ? (poor ? 'The stores cannot pay yet. Choose Later.' : 'One god joins the defence, paid from the stores.') :
           offer?.fixed ? 'Choose how your settlement grows.' :
           waiting > 1 ? `Choose one. ${waiting} choices wait.` : 'Choose one. You may swap one card once.',
         tt.text,
         12,
       );
-    if (later)
-      button(c, 'perk-cards/later', new Rect(head.x + head.w - lw, head.y + 2, lw, app.touchMode ? 44 : 32), 'Later', () => {
-        deferAesir(town);
-        app.cues.push(new Sound(Cue.Click, 0.8));
-        finish(app, view);
-      });
+    if (later) {
+      const foot = Math.max(...look.cards.map((r) => r.y + r.h)), lw = 180, lh = app.touchMode ? 48 : 36;
+      button(c, 'perk-cards/later', new Rect(width / 2 - lw / 2, foot + 18, lw, lh), 'Later', () => putBy(app, view), poor ? ButtonStyle.Primary : ButtonStyle.Default);
+    }
   }, Math.round(255 * Math.min(dim, rise)));
   if (view.phase === 'in') {
     view.cards.forEach((row, i) =>
