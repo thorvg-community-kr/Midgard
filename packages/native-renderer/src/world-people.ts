@@ -1,4 +1,5 @@
 import { MonsterRank } from '../../engine/src/combat-events';
+import { beginSproutShadows, endSproutShadows } from './sprout-ground-shadow';
 import { rushing } from '../../engine/src/raider-rush';
 import { Family, familyOf, foeLook } from '../../engine/src/campaign-steps';
 import { isOdin } from '../../engine/src/odin-identity';
@@ -39,7 +40,7 @@ import { standingRow, registerDepth, cullAround, standsInView, viewRect, reaches
 import { agentSprite, monsterParts } from './world-sprites';
 import { animalBody, animalSprite, poseAnimal } from './wildlife-sprites';
 import { fallSeconds, monsterCard, monsterSteps, poseFallenMonster, poseMonster } from './monster-figures';
-import { cardDensity, nextCardFrame } from './monster-cards';
+import { cardDensity, liftMonsterShadow, nextCardFrame } from './monster-cards';
 import { footfall } from './footfall-dust';
 import { CombatCue } from '../../engine/src/combat-events';
 import { updateBuildingDamage } from './building-damage';
@@ -218,6 +219,7 @@ export function moveAgents(
   const view = viewRect(s);
   for (const figure of s.figures.values()) figure.seen = false;
   beginSprouts(s);
+  beginSproutShadows(s);
   // Besides the tree children only Odin stands in the world.
   for (const person of town.people()) {
     if (isSprout(person))
@@ -225,6 +227,7 @@ export function moveAgents(
     else if (isOdin(person)) moveOdin(s, town, person, seconds, view, count, strikes.get(person.id), wounds.get(person.id));
   }
   endSprouts(s, town);
+  endSproutShadows(s);
   for (const [id, figure] of s.figures) {
     if (figure.seen) continue;
     // Struck down for good, he lies where he fell for a breath and fades from the field.
@@ -415,6 +418,8 @@ export function moveAgents(
         1,
       ]);
       sprite.paint.opacity(visible ? 255 : 0);
+      // A leaping or lifted body leaves its oval on the ground, smaller and fainter with the height.
+      if (rig) liftMonsterShadow(rig.body, (rank.air ?? 0) + lifted, lying * rank.sy, height);
       // Kept and refreshed in place: a horde made a dozen small objects a monster every frame.
       const kind = beast.animal == null ? 'monster' : 'animal',
         pick = (sprite.pick ??= { ref: { kind, id: beast.id }, body: [], foot: { x: 0, y: 0 }, ellipse: { rx: 0, ry: 0 }, stand: { above: 0, below: 0, half: 0 } });

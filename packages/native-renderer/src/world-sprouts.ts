@@ -1,6 +1,7 @@
 // The tree children in the world: one pooled figure each, dressed from its own seed and its equipment, posed from
 // skeletal keys by what the engine says it does (timed to the engine's contact moments), hidden and unposed
 // off screen, and a little puff where one was struck down.
+import { hideSproutShadow, keepSproutShadow, placeSproutShadow } from './sprout-ground-shadow';
 import { Product } from '../../engine/src/building-catalog';
 import { CombatCue, type CombatEvent } from '../../engine/src/combat-events';
 import { Activity, TreeWorkKind, type Hit, type Person, type TreeWorkEvent } from '../../engine/src/person';
@@ -23,7 +24,7 @@ import { activeWorkStroke, workStrokePhase } from '../../engine/src/work-stroke'
 import { sitsIdle } from '../../engine/src/unit-leisure';
 import { runHurry } from '../../engine/src/sprout-run';
 import type { Rect } from '../../native-ui/src/types';
-import { sproutGone } from './crowd-blows';
+import { valhallaRise } from './valhalla-rise';
 import { swingPhase, swingShown, swingTarget, targetPoint } from './swing-shown';
 import type { SceneNode } from './paint';
 import { beginRigPictures } from './sprout-rig-pictures';
@@ -296,18 +297,23 @@ export function beginSprouts(s: WorldRendererState): void {
   for (const sprite of s.sprouts.values()) sprite.seen = false;
 }
 /** Keep the foot on its interpolated world position between drawings. */
-function placeSprout(sprite: SproutSprite, screen: Point, facing: number): void {
-  let { x, y } = screen, size = 1;
+function placeSprout(sprite: SproutSprite, screen: Point, facing: number, s?: WorldRendererState): void {
+  let { x, y } = screen, size = 1, arc = 0;
   if (Number.isFinite(sprite.wakeAge)) {
     const down = Math.min(1, sprite.wakeAge / makingTiming.down),
       eased = 1 - (1 - down) * (1 - down);
     x = sprite.wakeFrom.x + (x - sprite.wakeFrom.x) * eased;
-    y = sprite.wakeFrom.y + (y - sprite.wakeFrom.y) * eased - Math.sin(down * Math.PI) * 5;
+    y = sprite.wakeFrom.y + (y - sprite.wakeFrom.y) * eased;
+    arc = Math.sin(down * Math.PI) * 5;
     size = 0.45 + 0.55 * eased;
   }
-  y += sprite.figure.rise + (sprite.kickY ?? 0);
+  const ground = y + (sprite.kickY ?? 0);
+  y += sprite.figure.rise - arc;
+  y += sprite.kickY ?? 0;
   x += sprite.kickX ?? 0;
   size *= tierLook.scale[sprite.wears.tier ?? 1] ?? 1;
+  // Its shadow stays where its feet would stand: the lift of the making and of a hop or a leap is the body's alone.
+  if (s) placeSproutShadow(s, sprite, x, ground, size, arc + sprite.figure.air * size);
   const m = sprite.paint.matrix;
   if (m[0] !== Math.fround(facing * size) || m[2] !== Math.fround(x) || m[5] !== Math.fround(y))
     sprite.paint.transform([facing * size, 0, x, 0, size, y, 0, 0, 1]);
@@ -394,6 +400,7 @@ export function moveSprout(
     s.sprouts.set(person.id, sprite);
   }
   sprite.seen = true;
+  keepSproutShadow(s, sprite);
   // Raised by a merge this moment: it stands up and hops where it stands, gold leaves rising about it.
   const merged = mergeOf(town, person.id);
   if (merged && sprite.wakeAt < merged.at - makingTiming.down - makingTiming.stand) {
@@ -429,6 +436,7 @@ export function moveSprout(
       sprite.paint.opacity(0);
       sprite.shown = false;
     }
+    hideSproutShadow(s, sprite);
     sprite.resting = '';
     sprite.sampledAt = undefined;
     sprite.at.x = sprite.pick.foot.x = foot.x;
@@ -552,7 +560,7 @@ export function moveSprout(
     if (Math.floor(sprite.stride * 2) !== half) sprite.steps++;
   }
   if (!draw) {
-    placeSprout(sprite, screen, walking && !waking ? sprite.facing.side : Math.sign(sprite.paint.matrix[0]));
+    placeSprout(sprite, screen, walking && !waking ? sprite.facing.side : Math.sign(sprite.paint.matrix[0]), s);
     return;
   }
   sprite.animationFrame = frame;
@@ -600,7 +608,7 @@ export function moveSprout(
       : quiet && guarding ? 'guard' : quiet && fire && (detail === 'crowd' || s.reducedMotion) ? 'sit' : '';
   if (!changed && rest && rest === sprite.resting) {
     const side = walkerFacing(sprite.facing, waitingWay, aimX, false);
-    placeSprout(sprite, screen, crowdIdle && beat.back && !aim && !waitingWay ? -side : side);
+    placeSprout(sprite, screen, crowdIdle && beat.back && !aim && !waitingWay ? -side : side, s);
     return;
   }
   if (waking) {
@@ -725,7 +733,7 @@ export function moveSprout(
   }, s.sprouts.size + s.beasts.size);
   // Unblended travel and breathing can share a drawing. The swing still samples its engine contact.
   sprite.figure.pose(pose, s.sprouts.size > crowdSize, distant ? fps : undefined);
-  placeSprout(sprite, screen, facing);
+  placeSprout(sprite, screen, facing, s);
 }
 /** The ending's cheer: a hop every `period` seconds on a child's own beat, `hop` of it in the air, and the share of
  * hops that shed gilt leaves. */
@@ -766,7 +774,7 @@ export function endSprouts(s: WorldRendererState, town: Town): void {
       sprite.row >= 0 &&
       !s.reducedMotion &&
       recentLoss(town.combatEvents(), id, now);
-    if (lost) sproutGone(s, town, lost.position, id, lost.at);
+    if (lost) valhallaRise(s, town, lost.position, id, lost.at, sprite.wears.tier ?? 1);
     release(s, state, id, sprite);
   }
 

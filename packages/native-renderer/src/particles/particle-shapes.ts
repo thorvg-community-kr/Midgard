@@ -161,6 +161,14 @@ const feather = () => one(
   [smoothLoop([4.2, 0, 1.5, -1.1, -2.4, -0.8, -3.6, 0, -2.4, 0.7, 1.5, 0.9], [0, 3], 0.8)],
   [smoothLoop([4, 0, 0, -0.18, -4.6, 0, 0, 0.18], [0, 2], 0.6)],
 );
+/**
+ * A fallen tree child's soul rising to Valhalla: a round head over narrow shoulders, the body tapering to a point
+ * below; +x is up, its lit side (layer 1) toward -y, which the upward turn lays on screen-left. About 11 px long.
+ */
+const soul = () => one(
+  [smoothLoop([5.4, 0, 4.3, 1.7, 2.7, 1, 1.9, 2.3, -1.6, 1.6, -7.2, 0.7, -2.2, -1.5, 1.9, -2.3, 2.7, -1, 4.3, -1.7], [5], 0.85)],
+  [smoothLoop([5.1, -0.3, 4.1, 1, 2.7, 0.4, 1.8, 1.2, -1.6, 0.8, -6.4, 0.5, -2.1, -1.2, 1.7, -1.9, 2.6, -0.9, 4.1, -1.5], [5], 0.85)],
+);
 /** A rune stone (2026-12-02: "Runes → rune stones"): a small upright stone, its shaded side and its sign cut in it, in
  * pixels, foot on y = 0. A sign is a few strokes of the Elder Futhark, each a filled bar, never a line. */
 const runeSigns: Record<string, readonly (readonly number[])[]> = {
@@ -464,6 +472,7 @@ export const particleShapes = {
   boltCrisp: varied(chainBolt, 6),
   bolt: bolt(),
   feather: feather(),
+  soul: soul(),
   icicle: varied(icicle, 4),
   fireball: varied(fireball, 4),
   note: note(),

@@ -83,6 +83,11 @@ interface ContactShadow {
   alpha: number;
   density: number;
   picture?: PictureNode;
+  /** Its picture's own matrix before a lift, and the lift now: down by `dy` in the sprite's units, scaled by `k`. */
+  base?: number[];
+  dy?: number;
+  k?: number;
+  alphaK?: number;
 }
 const groundShadows = new WeakMap<SceneNode, ContactShadow>();
 const shadowImages = new Map<string, PictureNode>();
@@ -120,9 +125,33 @@ function showGroundShadow(shadow: ContactShadow, density: number): void {
     shadow.root.children = shadow.root.children.map(child => child === before ? picture ?? shadow.vector : child);
     shadow.picture = picture;
     shadow.density = density;
+    shadow.base = undefined;
   }
   // A flung monster leaves its contact shadow behind.
   if (shadow.picture && shadow.picture.alpha !== shadow.vector.alpha) shadow.picture.opacity(shadow.vector.alpha);
+  placeLift(shadow);
+}
+/** Keeps a leaping monster's oval on the ground: `air` screen px up, `scaleY` the sprite's vertical scale. */
+export function liftMonsterShadow(body: SceneNode, air: number, scaleY: number, height: number): void {
+  const shadow = groundShadows.get(body);
+  if (!shadow) return;
+  const h = Math.min(1, Math.max(0, air) / Math.max(1, height * 0.6));
+  shadow.dy = air > 0 ? air / (scaleY || 1) : 0;
+  shadow.k = 1 - 0.4 * h;
+  shadow.alphaK = h < 0.25 ? 1 : h < 0.6 ? 0.8 : 0.62;
+  placeLift(shadow);
+}
+function placeLift(shadow: ContactShadow): void {
+  const dy = shadow.dy ?? 0, k = shadow.k ?? 1, v = shadow.vector;
+  v.transform([k, 0, 0, 0, k, dy, 0, 0, 1]);
+  // A flung body hid its oval (0): leave that alone.
+  if (v.alpha) v.opacity(Math.round(255 * (shadow.alphaK ?? 1)));
+  const p = shadow.picture;
+  if (p) {
+    const b = (shadow.base ??= [...p.matrix]);
+    p.transform([k * b[0], 0, k * b[2], 0, k * b[4], k * b[5] + dy, 0, 0, 1]);
+    if (p.alpha) p.opacity(v.alpha);
+  }
 }
 
 interface Shown {

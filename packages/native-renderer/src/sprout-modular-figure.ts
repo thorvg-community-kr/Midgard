@@ -17,7 +17,7 @@ import {
   type SproutCargo,
   type SproutModule,
 } from './sprout-modular-art';
-import { gameSproutHand, ModularSproutMotion, type SproutHand } from './sprout-modular-motion';
+import { gameSproutHand, ModularSproutMotion, sproutFeetLift, type SproutHand } from './sprout-modular-motion';
 import { sproutPortraits } from './sprout-modular-portrait';
 import { cuePhase, isSproutTravel, newPose, sampleTravel, sproutFrameRate, sproutTravelFrames, type Exposure, type SproutPose } from './sprout-skeleton';
 
@@ -87,6 +87,8 @@ export class ModularSproutFigure {
   readonly root = new SproutRigRoot();
   private readonly motion: ModularSproutMotion;
   rise = 0;
+  /** Both feet's height off the ground in world pixels (before the tier's scale). */
+  air = 0;
   private size: SproutDetail;
   private facing = 1;
   private item: string | null = null;
@@ -153,6 +155,8 @@ export class ModularSproutFigure {
   }
   pose(p: SproutPose, crowded = false, strokeDrawings = 48): void {
     this.rise = this.tucked * sproutHeight * .52;
+    this.air = isSproutTravel(p.clip) || p.clip.startsWith('idle') || p.clip === 'sit' || p.clip === 'breathe' ? 0
+      : sproutFeetLift(p, this.item, this.primary === 'left', !!this.look.shield) * unit;
     const crowd = this.size === 'crowd';
     const cue = crowd && crowded && !p.previous && !isSproutTravel(p.clip) ? cuePhase(p.clip) : -1;
     const stroke = cue > 0 && cue < 1;

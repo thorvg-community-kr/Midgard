@@ -81,6 +81,8 @@ export interface RankPose {
   /** Screen offset of the whole sprite (recoil). */
   dx: number;
   dy: number;
+  /** Screen height of a leap above the ground, already in `dy`; the ground shadow stays below it. */
+  air?: number;
 }
 const still: RankPose = { sx: 1, sy: 1, dx: 0, dy: 0 };
 
@@ -149,5 +151,6 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
   }
   // A skeleton lies in its bones until it stands again; a leaping raider is drawn up in the air (`foe-skills.ts`).
   const fallen = foeFallen(town as unknown as TownState, beast), lift = reducedMotion ? 0 : foeLift(town as unknown as TownState, beast);
-  return { sx: sx * (1 + 0.35 * fallen), sy: sy * (1 - 0.8 * fallen), dx: recoil.dx, dy: recoil.dy - lift * foeSkillRules.leap * monsterHeight(town, beast) };
+  const air = lift * foeSkillRules.leap * monsterHeight(town, beast);
+  return { sx: sx * (1 + 0.35 * fallen), sy: sy * (1 - 0.8 * fallen), dx: recoil.dx, dy: recoil.dy - air, air };
 }

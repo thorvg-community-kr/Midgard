@@ -893,6 +893,46 @@ export const recipes = {
     squash: 0.7, rise: -3, align: 'upright', size: 0.8, sizeCurve: 'shrink', tones: ['linen'], layer: 2,
     held: 2, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'none',
   },
+  // ---- A tree child taken up to Valhalla (`valhalla-rise.ts`; the user, 2026-12-05) ----
+  /** Its soul: a pale flat figure lifting off where it fell, rising straight up, thinning in steps and narrowing away. */
+  'valhalla-soul': {
+    shape: 'soul', count: 1, life: [1.2, 1.25], motion: 'ease', travel: 'linear', speed: 40, spread: 0,
+    direction: -Math.PI / 2, angle: -Math.PI / 2, align: 'fixed', size: 1.15, least: 10, sizeCurve: 'shrink',
+    tones: ['limewash.shade'], toneB: 'limewash', layer: 2, held: 2, tier: Standing, priority: Priority.Moment, cap: 40,
+    fade: 'alpha',
+  },
+  /** A short pale streak under the soul at lift-off. */
+  'valhalla-streak': {
+    shape: 'lens', count: 1, life: 0.22, motion: 'ease', travel: 'out', speed: 8, spread: 0, direction: -Math.PI / 2,
+    angle: -Math.PI / 2, align: 'fixed', size: 10, aspect: 0.2, least: 6, sizeCurve: 'shrink', tones: ['limewash'],
+    layer: 1, held: 2, tier: Standing, priority: Priority.Moment, cap: 30, fade: 'none',
+  },
+  /** Gilt motes spiralling up beside the soul. */
+  'valhalla-mote': {
+    shape: 'lens', count: 3, lean: 2, life: [1, 1.25], motion: 'ease', travel: 'out', speed: [34, 46], spread: 0.35,
+    direction: -Math.PI / 2, scatter: [6, 1], sway: [5, 11], align: 'fixed', angle: [-0.8, 0.8], spin: [-3, 3],
+    size: 3.4, aspect: 0.62, sizeCurve: 'pop', end: 0.4, tones: ['gilt', 'gilt.shade'], stagger: 0.08, held: 3,
+    layer: 2, tier: Standing, priority: Priority.Moment, cap: 48, fade: 'shrink',
+  },
+  /** The body giving way: its pale figure tipping over and shrinking into the ground in a few drawings. */
+  'valhalla-slump': {
+    shape: 'soul', count: 1, life: 0.3, motion: 'ease', travel: 'out', speed: 4, spread: 0, direction: Math.PI / 2,
+    angle: -Math.PI / 2, align: 'fixed', spin: [3.6, 4], size: 1.05, least: 9, sizeCurve: 'shrink',
+    tones: ['linen.shade'], toneB: 'linen', layer: 1, held: 2, tier: Standing, priority: Priority.Crowd, cap: 40,
+    fade: 'none',
+  },
+  /** The body gives way into leaves, green and gilt, curling down where it stood: it was a tree's child. */
+  'valhalla-leaf': {
+    shape: 'fallenLeaf', count: 4, lean: 2, life: [0.9, 1.2], motion: 'flutter', speed: [14, 28], spread: 0,
+    scatter: [7, 5], align: 'spin', size: [0.7, 0.95], sizeCurve: 'blink', tones: ['folkGreen', 'gilt'],
+    toneB: 'folkGreen.shade', layer: 1, held: 3, tier: Standing, priority: Priority.Crowd, cap: 80, fade: 'none',
+  },
+  /** A valkyrie's feather drifting down where the soul rose, lying a moment and sinking away. */
+  'valhalla-feather': {
+    shape: 'feather', count: 1, life: [2, 2.2], motion: 'flutter', speed: [26, 30], spread: 0, align: 'spin',
+    size: 1.25, least: 6, sizeCurve: 'blink', tones: ['limewash'], toneB: 'bone.shade', layer: 1, held: 3,
+    tier: Standing, priority: Priority.Moment, cap: 12, fade: 'none',
+  },
   // ---- Merged tree children's skills (`kind-skill-fx.ts`, `kind-skills.ts`; the experiment `kindUpgrades`) ----
   /** A charge's or a glide's lance: one thick flat sliver along the whole way it went, broken as it ends. */
   'skill-lance': {

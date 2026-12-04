@@ -518,6 +518,13 @@ function capeTurn(p: Exposure): number {
   return 0;
 }
 
+/** How far both feet are off the ground in art units (a hop, a leap), for the ground shadow (`sprout-ground-shadow.ts`). */
+export function sproutFeetLift(p: SproutPose, item: string | null, left: boolean, shield: boolean): number {
+  let k = sample(p, item, left, shield, false);
+  if (p.previous && p.blend < 1) k = blend(sample(p.previous, item, left, shield, false), k, p.blend);
+  return Math.max(0, toe - Math.max(k.feet[1], k.feet[3]));
+}
+
 function sample(p: Exposure, item: string | null, left: boolean, shield: boolean, giantClub: boolean): Key {
   const gait = p.clip === 'walk' || p.clip === 'run' || p.clip === 'carry';
   const clip = p.clip === 'carry' ? 'walk' : p.clip;
