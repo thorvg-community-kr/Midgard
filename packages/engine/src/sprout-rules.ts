@@ -48,6 +48,8 @@ export const sproutCombatRules = {
   swordHits: 1.5,
   meleeHits: 3,
   swordSpeed: 1.5,
+  /** A club's or a maul's blows come slower: its knock-back made it too strong (the user, 2026-12-05). */
+  maceSpeed: 0.8,
   axeCritChance: 0.25,
   axeCritDamage: 1.5,
   spearReach: 1.5,

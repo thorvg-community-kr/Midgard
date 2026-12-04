@@ -100,7 +100,7 @@ export function swingShape(p: Person): { length: number; contact: number } {
 const varietyQuick = (town: TownState | undefined, p: Person): number =>
   town && isTreeBorn(p) && combatItem(p)?.visual === 'staff' && varietyOf(town, p) === 'lightning' ? varietyRules.lightning.quick : 1;
 const swingSpeed = (p: Person, town?: TownState): number =>
-  varietyQuick(town, p) * heartQuick(p) * (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
+  varietyQuick(town, p) * heartQuick(p) * (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'mace' ? sproutCombatRules.maceSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
 /** A blow's share against one of the old one-second rhythm, so that quicker blows strike no harder a second. */
 export const blowTempo = (): number => swingRules.interval;
 export const swingInterval = (p: Person, town?: TownState): number => swingRules.interval / swingSpeed(p, town);
