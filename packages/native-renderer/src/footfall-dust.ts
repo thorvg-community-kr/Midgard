@@ -17,6 +17,7 @@ import { pressPrint } from './snow-trails';
 import { particleBudget } from './particles/particle-budget';
 import { namedTone } from './particles/particle-tones';
 import { sharedRecipeChange } from './particles/particle-motion';
+import { runDust, type RunGround } from './run-dust';
 import type { WorldRendererState } from './world-renderer-state';
 
 const kickDust = sharedRecipeChange({ count: 2, scatter: [1.6, 0.5] });
@@ -74,6 +75,8 @@ export interface Tread {
   x: number;
   y: number;
   heading: number;
+  /** Whether it was running last frame, so the end of a run skids. */
+  sprint?: boolean;
 }
 const treads = new WeakMap<object, Tread>();
 export const treadOf = (key: object): Tread => {
@@ -90,6 +93,10 @@ export interface Footfall {
   steps: number;
   walking: boolean;
   running: boolean;
+  /** Running in earnest (a tree child to a fight, a raider rushing in): a run's cloud and wisps (`run-dust.ts`). */
+  sprint?: boolean;
+  /** The material of a sprint's wisps (a raider's family); the ground's otherwise. */
+  wisp?: string;
   /** Its size against a tree child's, and where the planted foot is, in pixels from `foot`. */
   size: number;
   dx?: number;
@@ -111,15 +118,26 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
     started = f.walking && !tread.walking,
     stopped = !f.walking && tread.walking && f.now - tread.since >= footfallRules.stopAfter,
     turn = f.walking && tread.walking && heading === heading && tread.heading === tread.heading ? Math.abs(Math.atan2(Math.sin(heading - tread.heading), Math.cos(heading - tread.heading))) : 0,
-    turned = turn >= footfallRules.turn;
+    turned = turn >= footfallRules.turn,
+    sprint = !!f.sprint && f.walking,
+    skid = !sprint && !!tread.sprint;
+  tread.sprint = sprint;
   if (started) tread.since = f.now;
   tread.steps = f.steps;
   tread.walking = f.walking;
   tread.x = at.x;
   tread.y = at.y;
   if (heading === heading) tread.heading = heading;
-  if (s.reducedMotion || !(stepped || started || stopped || turned)) return;
+  if (s.reducedMotion || !(stepped || started || stopped || turned || skid)) return;
   if (stepped) snowPrint(s, town, f, tread.heading);
+  if (sprint || skid) {
+    const ground = runGround(footingAt(s, town, f.foot));
+    if (!ground) return;
+    // A skid throws forward, as a stop does.
+    const back = (tread.heading === tread.heading ? tread.heading : 0) + (skid ? 0 : Math.PI);
+    runDust(s, town, { id: f.id, foot: f.foot, dx: f.dx ?? 0, dy: f.dy ?? 0, back, size: f.wisp ? Math.max(1.2, f.size) : f.size, ground, kick: started || skid || turned, wisp: skid ? undefined : f.wisp, steps: f.steps }, walkers);
+    return;
+  }
   const kick = started || stopped || turned,
     share = (f.odin ? 1 : f.running ? footfallRules.run : footfallRules.walk) * keepOf(s, walkers),
     seed = (hash01(town.map().seed(), f.id, f.steps, kick ? 0x4b1c : 0x57e9) * 4294967295) >>> 0;
@@ -160,6 +178,8 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
     }
   }
 }
+const runGround = (footing: Footing): RunGround | null =>
+  footing === Footing.None ? null : footing === Footing.Snow ? 'snow' : footing === Footing.Ash ? 'ash' : footing === Footing.Splash ? 'water' : footing === Footing.Road ? 'sand' : 'bone';
 /** A print of the planted foot in snow, every footfall's, pointing the way it goes, to the side of the way by the foot. */
 function snowPrint(s: WorldRendererState, town: Town, f: Footfall, heading: number): void {
   if (heading !== heading || footingAt(s, town, f.foot) !== Footing.Snow) return;

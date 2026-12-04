@@ -1,6 +1,6 @@
 import { MonsterRank } from '../../engine/src/combat-events';
 import { rushing } from '../../engine/src/raider-rush';
-import { foeLook } from '../../engine/src/campaign-steps';
+import { Family, familyOf, foeLook } from '../../engine/src/campaign-steps';
 import { isOdin } from '../../engine/src/odin-identity';
 import { isSprout } from '../../engine/src/sprouts';
 import { beginSprouts, endSprouts, moveSprout } from './world-sprouts';
@@ -198,6 +198,8 @@ function moveOdin(
  * `least` tiles a frame of stride (`settling`, per figure: when it last walked, how fast, and its footfalls then). */
 const settleRules = { most: 0.25, least: 0.012 };
 const settling = new WeakMap<object, { at: number; rate: number; steps: number }>();
+/** A rushing raider's speed wisps take its family's tone, so a horde's rush reads as one wave. */
+const familyWisp: Record<Family, string> = { [Family.Thought]: 'rime', [Family.Frost]: 'limewash', [Family.Fire]: 'ash' };
 export function moveAgents(
   s: WorldRendererState,
   town: Town,
@@ -376,6 +378,7 @@ export function moveAgents(
           size = Math.max(0.8, Math.min(beast.rank === MonsterRank.Guardian ? 5 : 3, height / 14));
         footfall(s, town, rig, {
           id: beast.id + 0x40000, foot: beast.position, steps, walking: legs && blow < 0, running: beast.rank === MonsterRank.Swarmer,
+          sprint: rushing(beast), wisp: beast.raider ? familyWisp[familyOf(town, beast)] : undefined,
           size, dx: (steps % 2 ? 2.2 : -2.2) * size * facing, dy: 0.5, now: town.clock(),
         }, s.sprouts.size + s.beasts.size);
       }

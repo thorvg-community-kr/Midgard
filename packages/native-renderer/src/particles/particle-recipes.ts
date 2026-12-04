@@ -1010,6 +1010,26 @@ export const recipes = {
     shape: 'ashMark', count: 1, life: 3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 2.2, aspect: 1.6,
     sizeCurve: 'steady', tones: ['ash.shade'], layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 8, fade: 'shrink',
   },
+  // ---- A run (`run-dust.ts`): the ground's dust kicked back in a low cloud, and flat wisps along the ground ----
+  /** A runner's footfall: a low uneven puff of the ground's dust thrown back, billowing and thinning on threes. */
+  'run-cloud': {
+    shape: 'puff', count: 2, lean: 1, life: [0.42, 0.55], motion: 'ease', travel: 'out', speed: [6, 10], spread: 0.5,
+    squash: 0.45, scatter: [1.5, 0.6], rise: -3, drift: 2, wind: 3, align: 'upright', size: [2.3, 3], aspect: 1.2,
+    uneven: true, sizeCurve: 'swell', start: 0.45, end: 1.4, tones: ['bone'], stagger: 0.05, layer: 1, held: 3, tier: Ground,
+    priority: Priority.Crowd, cap: 260, fade: 'alpha',
+  },
+  'run-cloud-under': {
+    shape: 'puff', count: 2, lean: 1, life: [0.46, 0.6], motion: 'ease', travel: 'out', speed: [5, 9], spread: 0.5,
+    squash: 0.45, scatter: [1.5, 0.6], rise: -2, drift: 2, wind: 3, align: 'upright', size: [2.6, 3.3], aspect: 1.2,
+    uneven: true, sizeCurve: 'swell', start: 0.48, end: 1.42, tones: ['bone.shade'], stagger: 0.05, layer: 0, held: 3, tier: Ground,
+    priority: Priority.Crowd, cap: 260, fade: 'alpha',
+  },
+  /** Speed wisps lying along the ground behind a runner: thin tapered slivers drawn back along its way. */
+  'run-wisp': {
+    shape: 'lens', count: 2, lean: 1, life: [0.22, 0.3], motion: 'ease', travel: 'out', speed: [8, 13], spread: 0.1,
+    squash: 0.5, scatter: [0.6, 2.4], align: 'velocity', size: [11, 15], aspect: 0.32, thin: 0.2, sizeCurve: 'shrink',
+    tones: ['bone'], toneB: 'bone.shade', layer: 1, held: 2, tier: Ground, priority: Priority.Crowd, cap: 160, fade: 'none',
+  },
 } satisfies Record<string, Recipe>;
 export type RecipeName = keyof typeof recipes;
 export const recipeNames = Object.keys(recipes) as RecipeName[];
