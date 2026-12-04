@@ -5,7 +5,7 @@ import type { Town } from '../../engine/src/town';
 import { treePosition } from '../../engine/src/world-map';
 import { cutWorkStrokeOf, workStrokePhase, type WorkStroke } from '../../engine/src/work-stroke';
 import { cutEase, cutPhase, cutShown, swingPhase, swingShown } from './swing-shown';
-import { odinIdle, odinLevel, odinRest, odinSeat, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
+import { odinIdle, odinLevel, odinRaise, odinRest, odinSeat, odinSpear, odinStoop, odinStride, odinThrust, type OdinDoll, type OdinPose } from './odin-figure';
 import type { Figure } from './world-renderer-state';
 import { contactSample } from './unit-animation';
 
@@ -64,6 +64,8 @@ export interface OdinMoment {
   lying: number;
   sitting: number;
   work: WorkStroke | null;
+  /** Gungnir raised in the ending's cheer, 0 to 1. */
+  raise?: number;
 }
 /** Poses the doll for this frame; returns the way he must face for it, or 0 to keep his facing. */
 export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinDoll, m: OdinMoment): number {
@@ -100,7 +102,8 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
     if (!m.sitting) held = 'tending';
   } else {
     odinIdle(p, m.seconds + person.id);
-    if (m.sitting === 0 || m.sitting === 1) held = `idle/${p.bob}/${m.sitting > 0 && !m.fighting}`;
+    if (m.raise) odinRaise(p, m.raise);
+    else if (m.sitting === 0 || m.sitting === 1) held = `idle/${p.bob}/${m.sitting > 0 && !m.fighting}`;
   }
   if (m.sitting > 0 && !reach && !m.fighting && !m.work)
     odinSeat(p, m.sitting);

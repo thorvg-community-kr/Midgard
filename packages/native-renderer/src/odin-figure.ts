@@ -184,6 +184,18 @@ function foldCloth(commands: Command[], angle: number, lift: number): Command[] 
   });
 }
 
+/** Gungnir raised high over the hat in victory (the ending's cheer, `world-odin.ts`): the hand up, the shaft slid
+ * up through the grip and tipped a little forward, his head lifted. */
+export function odinRaise(p: OdinPose, amount: number): OdinPose {
+  const a = smooth(amount);
+  p.handX += (24 - p.handX) * a;
+  p.handY += (-250 - p.handY) * a;
+  p.spear += (-.12 - p.spear) * a;
+  p.slide += (110 - p.slide) * a;
+  p.nod += (-.08 - p.nod) * a;
+  p.lean += (-.03 - p.lean) * a;
+  return p;
+}
 /** Lower Odin to the ground and let Gungnir slide in his grip as its butt stays beside him. */
 export function odinSeat(p: OdinPose, amount: number): OdinPose {
   const a = smooth(amount);

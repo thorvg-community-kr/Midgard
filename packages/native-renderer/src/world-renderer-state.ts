@@ -320,6 +320,9 @@ export class WorldRendererState {
   growingTrees: GrowingTree[] = [];
   treeCounts = new Uint8Array();
   renderedAt = 0;
+  /** Seconds into the ending's cheer on the frame clock, -1 while there is none (`epilogue.ts` in the app): the tree
+   * children standing hop with what they hold raised, and Odin raises Gungnir. */
+  cheer = -1;
   seenTreeEvent = 0n;
   /** Keeps water and other ambient motion still; the app may set it from its own preference. */
   reducedMotion = false;

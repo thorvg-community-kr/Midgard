@@ -7,7 +7,7 @@
 // comes to life band by band, the view draws back toward the bay and the World Tree while every tree child walks down
 // to the shore and stands in a row beside Odin, and plain words come: "The age of humans has begun", then the run's sheet.
 // Everything is timed on the interface clock; Esc or a press goes straight to the sheet, and reduced motion cuts to it.
-import { Align, EventType, Rect, tag } from '../../../../packages/native-ui/src';
+import { Align, EventType, Rect } from '../../../../packages/native-ui/src';
 import { Moment } from '../../../../packages/native-audio/src/music-director';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { distance, point, project, type Point } from '../../../../packages/engine/src/geometry';
@@ -26,6 +26,11 @@ import type { GameAppState } from './game-app-state';
 import { widestZoom } from './game-app-state';
 import { felled, heldSeconds, shownRounds } from './run-tally';
 import { runEndSheet, runLines } from './saga-banner';
+import { floatingWords, inkOf } from './floating-words';
+import { dawnCheer } from './sprout-sound';
+import { palette } from '../../../../packages/content/src/midgard-palette';
+import { endingLeaves } from '../../../../packages/native-renderer/src/ending-leaves';
+import { burstAt } from '../../../../packages/native-renderer/src/particles/particle-emitters';
 
 /** The ending's moments, in seconds of the frame clock from the boss's fall: about seventeen in all. */
 export const endingRules = {
@@ -48,8 +53,16 @@ export const endingRules = {
   land: [6, 11],
   landSteps: 3,
   beyond: [7, 12],
-  /** The words, and the sheet after them. */
-  words: [11, 12.4],
+  /** Gilt leaves of the World Tree drift down across the view, thinning in as the sea turns. */
+  leaves: [3, 6],
+  /** Everyone at the shore cheers from here: the tree children hop with what they hold raised, Odin raises Gungnir,
+   * gilt leaves burst round him and a small chorus of glad lines is heard. */
+  cheer: 8.6,
+  /** The words rise in large edged lettering over a gilt rule that opens from the middle, and go before the sheet. */
+  words: [10.2, 11.1],
+  wordsOut: [13.7, 14.4],
+  /** Pixels the words rise by as they come. */
+  wordsRise: 26,
   sheet: 14.6,
   /** Spacing of the row on the shore, in tiles, and how many stand in a rank. */
   spacing: 0.75,
@@ -76,6 +89,7 @@ export interface Ending {
   sentAt: number;
   crumbleCount: number;
   sounded: boolean;
+  cheered: boolean;
 }
 type EndingApp = GameAppState & { playMoment(moment: Moment, seconds: number): void };
 const ease = (v: number): number => {
@@ -97,7 +111,7 @@ export function playEpilogue(app: GameAppState, held = heldSeconds(app.town)): v
   // `held` is the time held when the boss fell (the campaign's few seconds of settling after it do not count).
   const round = (app.endingRound ??= shownRounds(app.town)?.round ?? 0),
     beaten = keepRun(held, felled(app.town), round);
-  app.ending = { beaten, held, startedAt: -1, at: 0, skipped: false, shift: -1, teleported: false, from: null, places: new Map(), sentAt: -1, crumbleCount: 0, sounded: false };
+  app.ending = { beaten, held, startedAt: -1, at: 0, skipped: false, shift: -1, teleported: false, from: null, places: new Map(), sentAt: -1, crumbleCount: 0, sounded: false, cheered: false };
 }
 /** The pace of the world's clock under the ending: slowed for a moment as the boss falls. */
 export function endingPace(app: GameAppState): number {
@@ -210,6 +224,16 @@ export function endingFrame(app: EndingApp, now: number): void {
     beyond: done ? 4 : Math.floor(span(at, endingRules.beyond) * 4 + 1e-6),
   };
   view(app, ending, done ? 1 : ease(span(at, endingRules.camera)));
+  // The cheer and the leaves are only pictures and voices: with reduced motion nobody hops and nothing falls.
+  const still = app.theme.reducedMotion;
+  app.renderer.cheer = still || at < endingRules.cheer ? -1 : at - endingRules.cheer;
+  endingLeaves(app.renderer as never, town, still ? 0 : span(at, endingRules.leaves));
+  if (!ending.cheered && at >= endingRules.cheer) {
+    ending.cheered = true;
+    dawnCheer(app as never, true);
+    const odin = odinOf(town);
+    if (odin && !still) burstAt(app.renderer as never, town, 'level-leaf', { foot: odin.position, seed: 0x71c7, at: town.clock(), lift: 30 });
+  }
   app.renderer.invalidatePresentation();
 }
 /** The view draws back to its widest and leans toward the bay, the row in its lower part. */
@@ -244,25 +268,47 @@ export function endingHud(app: GameAppState, width: number, height: number): voi
     // Esc or a press anywhere goes straight to the sheet.
     c.modal('ending', () => skipEnding(app));
     c.control('ending/skip', screen, (e) => { if (e.type === EventType.Activate) skipEnding(app); }, true, false);
-    const shown = ease(span(at, endingRules.words));
-    if (shown > 0) {
-      // On a strip of the interface's paper, as its notices are, so it reads over sea, sky or branch.
-      const size = Math.min(26, Math.max(17, width / 22)),
-        w = Math.min(width - 32, c.textWidth('The age of humans has begun', size, true) + 56),
-        strip = new Rect(Math.round((width - w) / 2), Math.round(height * 0.14), Math.round(w), Math.round(size * 2.1));
-      c.layer(screen, () => {
-        tag(c, strip, { cut: 6, lip: 3 });
-        c.text(strip, 'The age of humans has begun', app.theme.ink, size, true, Align.Center);
-      }, Math.round(255 * shown));
-    }
+    ageWords(app, at, width, height);
     c.requestAnimationFrame();
     return;
   }
-  // The same lines as the run's own sheet: the day with the rounds on, the time held, the enemies felled, the best.
-  const lines = runLines(ending.held, felled(app.town), app.endingRound ?? 0, ending.beaten);
+  // The same lines as the run's own sheet, counted up: the day with the rounds on, the time held, the enemies felled,
+  // the best.
   runEndSheet(c, width, height, app.touchMode, app.theme.reducedMotion ? 1e9 : at - endingRules.sheet + 0.6,
-    'The age of humans has begun', app.theme.accent, lines, () => { app.runRequest = 'again'; }, () => { app.runRequest = 'title'; },
+    'Victory', app.theme.accent, (share) => runLines(ending.held, felled(app.town), app.endingRound ?? 0, ending.beaten, share), () => { app.runRequest = 'again'; }, () => { app.runRequest = 'title'; },
     width > height && height < 500);
+}
+
+/** The words that end the war, in large lettering edged in dusk as the day's card is (`day-moments.ts`): they rise a
+ * little as they come, a gilt rule opens out from the middle under them, and they go before the sheet. */
+function ageWords(app: GameAppState, at: number, width: number, height: number): void {
+  const r = endingRules,
+    still = !!app.theme.reducedMotion,
+    come = ease(span(at, r.words)),
+    shown = come * (1 - ease(span(at, r.wordsOut)));
+  if (shown <= 0) return;
+  const c = app.context,
+    words = 'The age of humans has begun',
+    // As large as fits the screen's width, between 20 and 52 pixels.
+    size = Math.round(Math.max(20, Math.min(52, ((width - 40) * 10) / Math.max(1, c.textWidth(words, 10, true))))),
+    top = Math.round(Math.max(120, height * 0.2) + (still ? 0 : (1 - come) * r.wordsRise)),
+    dusk = inkOf(palette.void.shade),
+    rule = Math.round(Math.min(width - 48, c.textWidth(words, size, true) * 0.8) * (still ? 1 : ease(span(at, [r.words[0] + 0.3, r.words[1] + 0.5])))),
+    face = new Rect(0, top, width, size + 10);
+  c.layer(new Rect(0, 0, width, height), () => {
+    // A thicker edge than the small floating words: two pixels of dusk all round.
+    for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [2, 2], [-2, 2], [2, -2], [-2, -2]])
+      c.text(new Rect(face.x + dx, face.y + dy, face.w, face.h), words, dusk, size, true, Align.Center);
+    floatingWords(c, face, words, inkOf(palette.limewash.lit), size);
+    if (rule > 2) {
+      const y = top + size + 18;
+      c.rect(new Rect(Math.round(width / 2 - rule / 2) + 2, y + 2, rule, 4), dusk);
+      c.rect(new Rect(Math.round(width / 2 - rule / 2), y, rule, 4), inkOf(palette.gilt.lit));
+      // A gilt lozenge at the rule's middle.
+      const m = Math.round(width / 2);
+      c.rect(new Rect(m - 5, y - 3, 10, 10), inkOf(palette.gilt.lit));
+    }
+  }, Math.round(255 * shown));
 }
 
 /**

@@ -42,6 +42,8 @@ export interface WorldRenderer {
   reducedMotion: boolean;
   /** The ending's tones of the ground (`epilogue.ts`): sea turned blue, land come to life, steps beyond lifted. */
   ending: { sea: number; land: number; beyond: number };
+  /** Seconds into the ending's cheer, -1 while none (`epilogue.ts`). */
+  cheer: number;
   setSceneView(value: boolean): void;
   lightning(strike: Strike): void;
   dispose(): void;

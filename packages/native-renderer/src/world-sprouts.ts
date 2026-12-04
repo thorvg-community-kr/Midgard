@@ -515,6 +515,10 @@ export function moveSprout(
         person.activity === Activity.Tending ||
         person.activity === Activity.GatheringEggs ||
         person.activity === Activity.Milking);
+  // The ending's cheer: every child standing hops on a beat of its own with what it holds raised, now and then a few
+  // gilt leaves from its feet. -1 while it is not hopping.
+  const cheerHop = s.cheer >= 0 && town.peace && !s.reducedMotion && !walking && !swing && !work && !person.inside
+    ? cheerPhase(s.cheer, town.map().seed(), person.id) : -1;
   const sinceWake = now - sprite.wakeAt,
     risen = makingTiming.down + makingTiming.stand,
     waking = !s.sceneView && sinceWake < risen + makingTiming.hop,
@@ -548,7 +552,7 @@ export function moveSprout(
   const beat = beatOf(town.map().seed(), person.id, seconds, s.reducedMotion);
   if (!changed && sprite.resting && sprite.restingBeat === beat.crowd && !moved && resting && !fire && !kneeling && !fighting &&
       (!strike || now - strike.at >= .25) && (!wound || now - wound.at >= momentSeconds.struck) &&
-      (person.gearedAt < 0 || now - person.gearedAt >= momentSeconds.take) && !waking) return;
+      (person.gearedAt < 0 || now - person.gearedAt >= momentSeconds.take) && !waking && cheerHop < 0) return;
   let aim: Point | null = work?.aim ?? fire ?? null;
   if (!work && (fighting || (strike && now - strike.at < 0.25))) {
     const foe = person.foe >= 0 ? town.creatureTarget(person.foe) : null;
@@ -577,7 +581,7 @@ export function moveSprout(
   // These poses hold one drawing until the unit starts a new action, gesture or transition.
   const aimX = aim ? project(aim.x, aim.y).x - screen.x : 0,
     waitingWay = !work && !walking && !swing && person.moving() ? wayAlong(foot, person.path) : null;
-  const quiet = !waking && !walking && !work && !swing && !kneeling && taken >= momentSeconds.take &&
+  const quiet = cheerHop < 0 && !waking && !walking && !work && !swing && !kneeling && taken >= momentSeconds.take &&
     (!wound || now - wound.at >= momentSeconds.struck) && (!strike || now - strike.at >= .25),
     crowdIdle = quiet && !fire && !guarding && detail === 'crowd',
     rest = crowdIdle ? `idle/${beat.crowd}`
@@ -592,6 +596,15 @@ export function moveSprout(
     sprite.figure.tuck(1 - up);
     clip = 'hop';
     sampleClip(pose, 'hop', Math.max(0, sinceWake - risen) / makingTiming.hop, false);
+  } else if (cheerHop >= 0) {
+    sprite.figure.tuck(0);
+    clip = 'hop';
+    sampleClip(pose, 'hop', Math.min(1, cheerHop), false);
+    const jump = Math.floor(s.cheer / cheerRules.period + hash01(town.map().seed(), person.id, 0xc4ee));
+    if (cheerHop < 0.5 && cheered.get(sprite) !== jump && hash01(town.map().seed(), person.id, jump, 0x1eaf) < cheerRules.leaves) {
+      cheered.set(sprite, jump);
+      burstAt(s, town, 'birth-leaf', { foot, lift: 3, seed: (person.id * 2654435761 + jump) >>> 0, at: now });
+    }
   } else {
     sprite.figure.tuck(0);
     if (walking) {
@@ -699,6 +712,15 @@ export function moveSprout(
   // Unblended travel and breathing can share a drawing. The swing still samples its engine contact.
   sprite.figure.pose(pose, s.sprouts.size > crowdSize, distant ? fps : undefined);
   placeSprout(sprite, screen, facing);
+}
+/** The ending's cheer: a hop every `period` seconds on a child's own beat, `hop` of it in the air, and the share of
+ * hops that shed gilt leaves. */
+export const cheerRules = { period: 1.15, hop: 0.55, leaves: 0.3 };
+const cheered = new WeakMap<object, number>();
+/** Where a child is in its hop (0 to 1), past 1 between hops (it stands in the landing). */
+function cheerPhase(cheer: number, seed: number, id: number): number {
+  const beat = cheer / cheerRules.period + hash01(seed, id, 0xc4ee);
+  return ((beat % 1) * cheerRules.period) / cheerRules.hop;
 }
 function release(s: WorldRendererState, state: SproutState, id: number, sprite: SproutSprite): void {
   if (sprite.row >= 0) s.rows[sprite.row]?.remove(sprite.paint);

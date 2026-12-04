@@ -184,6 +184,8 @@ function moveOdin(
     lying: lying * lying,
     sitting: figure.sitting,
     work,
+    // The ending's cheer: Gungnir goes up, pumped once more a little after (`odinRaise`).
+    raise: s.cheer < 0 || s.reducedMotion || !town.peace ? 0 : Math.min(1, s.cheer / 0.35) * (1 - 0.25 * Math.max(0, Math.sin(Math.max(0, s.cheer - 0.6) * 4.2))),
   });
   if (turn && turn !== figure.facing) {
     figure.facing = odinFacing(figure, null, turn * tileHalfWidth, false);

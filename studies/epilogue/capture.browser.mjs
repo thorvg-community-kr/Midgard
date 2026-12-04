@@ -15,13 +15,13 @@ import { chromium } from '@playwright/test';
 import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const output = resolve(root, 'artifacts/refactor/opus-epilogue/ending');
+const output = process.argv.find((a) => a.startsWith('--out='))?.slice(6) ?? resolve(root, 'artifacts/refactor/opus-epilogue/ending');
 await mkdir(`${output}/shots`, { recursive: true });
 const quick = process.argv.includes('--quick'),
   frame = process.argv.includes('--frame');
-const moments = quick ? [0.6, 3, 6, 11.5, 18] : [0.4, 1.2, 2.4, 4, 5.5, 7, 8.5, 10, 11.8, 13.5, 15.2, 18];
+const moments = quick ? [3, 6, 9.3, 9.6, 11.2, 12.8, 15.2, 15.8, 18] : [0.4, 1.2, 2.4, 4, 5.5, 7, 8.5, 10, 11.8, 13.5, 15.2, 18];
 const sizes = quick
-  ? [['desktop', 1440, 900, 1, false]]
+  ? [['desktop', 1440, 900, 1, false], ['phone', 390, 844, 3, true]]
   : [
       ['desktop', 1440, 900, 1, false],
       ['phone', 390, 844, 3, true],
@@ -103,7 +103,7 @@ try {
       for (const locale of quick ? ['EN'] : ['EN', 'KR'])
         for (const still of quick ? [false] : [false, true]) {
           if (still && (locale === 'KR' || name !== 'desktop')) continue;
-          const { context, page, errors } = await open({ width, height }, density, touch, still, locale, '2712,3410,10');
+          const { context, page, errors } = await open({ width, height }, density, touch, still, locale, '2712,3410,9');
           for (const t of still ? [0.4, 3, 18] : moments) {
             await goTo(page, t);
             await page.screenshot({ path: `${output}/shots/${name}-${locale}${still ? '-still' : ''}-${t.toFixed(1).padStart(4, '0')}.png` });
@@ -112,7 +112,7 @@ try {
           await context.close();
         }
     if (!quick) {
-      const { context, page } = await open({ width: 720, height: 450 }, 1, false, false, 'EN', '2712,3410,10');
+      const { context, page } = await open({ width: 720, height: 450 }, 1, false, false, 'EN', '2712,3410,9');
       await mkdir(`${output}/run`, { recursive: true });
       for (let n = 0, t = 0; t <= 18.2; n++, t += 0.3) {
         await goTo(page, t);

@@ -76,8 +76,8 @@ class SproutSoundState {
   nextWork = -1;
   /** The tree Odin holds his spear to, once its rising wood has been started; -1 with none. */
   rising = -1;
-  /** A day has begun and its cheer is still to be heard (`dawnCheer`). */
-  cheer = false;
+  /** A day has begun and its cheer is still to be heard (`dawnCheer`): the formation's, or everyone's at the ending. */
+  cheer: false | 'formation' | 'all' = false;
   /** The merge calls whose rise, and the merges whose fold, have been heard. */
   risen = new WeakSet<MergeCall>();
   folded = new WeakSet<Merge>();
@@ -151,19 +151,21 @@ function answer(app: SproutSoundApp, state: SproutSoundState, seconds: number): 
  * The day begins: the tree children of the formation cheer as they run to their places (the user, 2026-12-02: "the horn
  * sounds and they go 'wa-wa-wa-wa' into the formation"), a short chorus of the answer's lines, rationed as the answer is.
  */
-export function dawnCheer(app: SproutSoundApp): void {
-  stateOf(app).cheer = true;
+export function dawnCheer(app: SproutSoundApp, all = false): void {
+  stateOf(app).cheer = all ? 'all' : 'formation';
 }
 function cheerNow(app: SproutSoundApp, state: SproutSoundState, seconds: number): void {
+  // The ending's cheer is everyone's and glad (the made line's little rise); a dawn's is the formation's answer.
+  const all = state.cheer === 'all';
   state.cheer = false;
   const rules = sproutSoundRules, odin = odinOf(app.town);
   if (!odin) return;
   app.town.people()
-    .filter((p) => standing(p) && slotOf(app.town, p.id))
+    .filter((p) => standing(p) && (all || slotOf(app.town, p.id)))
     .sort((a, b) => distance(a.position, odin.position) - distance(b.position, odin.position) || a.id - b.id)
     .slice(0, rules.answerVoices)
     .forEach((p, i) => {
-      const sound = line(app, VoiceLine.SproutAnswer, seedOf(p), odin.position, rules.answerLevel);
+      const sound = line(app, all ? VoiceLine.SproutMade : VoiceLine.SproutAnswer, seedOf(p), odin.position, rules.answerLevel);
       if (sound) state.waiting.push({ at: seconds + 0.4 + i * rules.answerSpread, sound, voice: true });
     });
 }

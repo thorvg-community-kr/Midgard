@@ -12,7 +12,7 @@ import type { GameHudApp } from './game-hud-contract';
  * The end's moment on the interface clock: the player first sees Odin go down, then the world dims a little (never so
  * much that he cannot be seen lying there) and the sheet rises. With reduced motion it simply appears.
  */
-export const fallRules = { wait: 1.1, dim: 0.6, shade: 0.42, rise: 0.4, lift: 14 };
+export const fallRules = { wait: 1.1, dim: 0.6, shade: 0.42, rise: 0.4, lift: 14, count: 1.1, stamp: 0.3 };
 const easeOut = (v: number) => 1 - (1 - Math.min(1, Math.max(0, v))) ** 3;
 
 /**
@@ -33,13 +33,16 @@ export function sagaBanner(this: GameHudApp, width: number, height: number): voi
     this.fallenAt = now;
     this.runBeaten = keepRun(heldSeconds(this.town), felled(this.town), shownRounds(this.town)?.round ?? 0);
   }
-  const since = t.reducedMotion ? 1e9 : now - this.fallenAt,
-    lines = runLines(heldSeconds(this.town), felled(this.town), shownRounds(this.town)?.round ?? 0, this.runBeaten);
+  const since = t.reducedMotion ? 1e9 : now - this.fallenAt;
   // Odin left alone in a battle (the user, 2026-12-01: "'The failure of human prosperity'"): the counterpart of the
   // win's "The age of humans has begun". He is seen standing alone among the horde before the sheet rises.
   const alone = saga === Saga.Alone;
-  if (alone) lines.unshift([aloneLine, 'note']);
-  runEndSheet(c, width, height, this.touchMode, since, alone ? aloneHeading : 'Odin has fallen', t.danger, lines, () => { this.runRequest = 'again'; }, () => { this.runRequest = 'title'; });
+  runEndSheet(c, width, height, this.touchMode, since, alone ? aloneHeading : 'Odin has fallen', t.danger,
+    (share) => {
+      const shown = runLines(heldSeconds(this.town), felled(this.town), shownRounds(this.town)?.round ?? 0, this.runBeaten, share);
+      if (alone) shown.unshift([aloneLine, 'note']);
+      return shown;
+    }, () => { this.runRequest = 'again'; }, () => { this.runRequest = 'title'; });
 }
 
 /** The heading and the line under it when Odin stands alone in a battle. */
@@ -49,13 +52,15 @@ export const aloneLine = 'The age of humans did not come';
  * The lines of a sheet that ends a run: the time held (with the rounds on, the day reached is the headline), the
  * enemies felled, and "New best" in gilt when this run beat the best kept in this browser, else that best.
  */
-export function runLines(held: number, slain: number, round: number, beaten: RunBeaten | null): SheetLine[] {
+export function runLines(held: number, slain: number, round: number, beaten: RunBeaten | null, share = 1): SheetLine[] {
+  // `share` counts the numbers up as the sheet rises (`runEndSheet`); "New best" waits for them.
   const best = bestRun(),
+    shownHeld = Math.round(held * share),
     lines: SheetLine[] = [
-      [round ? `${dayWords(round)} · Held ${heldWords(held)}` : `Held ${heldWords(held)}`, 'held'],
-      [`${slain} felled`, 'count'],
+      [round ? `${dayWords(round)} · Held ${heldWords(shownHeld)}` : `Held ${heldWords(shownHeld)}`, 'held'],
+      [`${Math.round(slain * share)} felled`, 'count'],
     ];
-  if (beaten && (beaten.held || beaten.felled || beaten.round)) lines.push(['New best', 'best']);
+  if (beaten && (beaten.held || beaten.felled || beaten.round)) lines.push([share < 1 ? '' : 'New best', 'best']);
   // In the campaign the best is the day reached of its nine.
   else if (best && round && best.round) lines.push([stepsOn() ? `Best day ${best.round} of ${stepRules.lastDay} · ${heldWords(best.held)}` : `Best day ${best.round} · ${heldWords(best.held)}`, 'note']);
   else if (best) lines.push([`Best ${heldWords(best.held)} · ${best.felled} felled`, 'note']);
@@ -76,7 +81,7 @@ export function runEndSheet(
   since: number,
   heading: string,
   trim: Color,
-  lines: readonly SheetLine[],
+  linesOf: (count: number) => readonly SheetLine[],
   again: () => void,
   title: () => void,
   beside = false,
@@ -84,6 +89,10 @@ export function runEndSheet(
   const t = c.theme(),
     dim = easeOut((since - fallRules.wait) / fallRules.dim),
     rise = easeOut((since - fallRules.wait - fallRules.dim * 0.5) / fallRules.rise),
+    // The numbers count up from the sheet's rise, and "New best" stamps in once they stand.
+    counted = since - fallRules.wait - fallRules.dim * 0.5 - fallRules.rise * 0.6,
+    lines = linesOf(t.reducedMotion ? 1 : easeOut(counted / fallRules.count)),
+    stamp = t.reducedMotion ? 1 : easeOut((counted - fallRules.count) / fallRules.stamp),
     w = Math.min(420, f32(width - 32)),
     // A fourth line (the alone end's words under the heading) makes the sheet a row taller.
     extra = lines.length > 3 ? 24 : 0,
@@ -95,7 +104,7 @@ export function runEndSheet(
     screen = new Rect(0, 0, width, height);
   // Nothing behind the sheet can be pressed, and nothing puts it away: the run is over.
   windowBackdrop(c, screen, bounds, 'saga-banner', 'saga-again', () => {}, dim * fallRules.shade);
-  if (since < fallRules.wait + fallRules.dim + fallRules.rise) c.requestAnimationFrame();
+  if (since < fallRules.wait + fallRules.dim + fallRules.rise + fallRules.count + fallRules.stamp + 0.2) c.requestAnimationFrame();
   if (rise <= 0) return;
   c.layer(screen, () => {
     board(c, bounds, { trim, trimWidth: 2 });
@@ -104,7 +113,12 @@ export function runEndSheet(
     lines.slice(0, rows.length).forEach(([text, kind], i) => {
       const row = new Rect(bounds.x, f32(bounds.y + rows[i]), w, kind === 'held' ? 22 : 18);
       if (kind === 'held') c.text(row, text, t.text, 17, true, Align.Center);
-      else if (kind === 'best') c.text(row, text, t.accent, 15, true, Align.Center);
+      else if (kind === 'best') {
+        // Stamped in: large and faint, settling to its size.
+        const size = Math.round(15 * (1 + 0.7 * (1 - stamp))),
+          big = new Rect(row.x, f32(row.y + 9 - size * 0.6), row.w, f32(size * 1.2));
+        if (text && stamp > 0) c.layer(bounds, () => c.text(big, text, t.accent, size, true, Align.Center), Math.round(255 * Math.min(1, stamp * 1.5)));
+      }
       else c.text(row, text, t.muted, kind === 'note' ? 13 : 14, false, Align.Center);
     });
     // Begin again is the way on; the title is the way out, since Settings stands hidden behind the sheet.
