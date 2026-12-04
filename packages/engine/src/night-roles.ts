@@ -25,7 +25,7 @@ import { workersFight } from './worker-self-defence';
 import { distance, add, scale, sub, type Point } from './geometry';
 import { creaturesNear } from './nearby-units';
 import { ownHome, refuge } from './own-home';
-import { Activity, type Person } from './person';
+import { Activity, type Monster, type Person } from './person';
 import { battleNow } from './raid-rounds';
 import { isSprout } from './sprouts';
 import type { Town } from './town';
@@ -41,6 +41,11 @@ export const nightRules = {
   there: 0.6,
   /** Tiles from its place a placed unit goes after a foe in the battle before it breaks off and comes back. */
   guard: 5,
+  /** Tiles from its place within which a placed unit the guard called back takes up foes again: short of `guard`, so
+   * that it does not take up the foe it left on the next tick and break off again, back and forth in place. */
+  rejoin: 3.5,
+  /** Tiles the raider must stand nearer a runner's goal than the runner before it turns elsewhere. */
+  keepRunning: 1,
 };
 /**
  * The formation (the user, 2026-12-01: "let the placement be kept for each round ... make the placement be restored to
@@ -56,6 +61,8 @@ export interface Slot {
   unit: number;
   /** Clock time the player last placed it: one placed in the night goes to its place then, not at dawn. */
   placed?: number;
+  /** Called back by its guard (`leashPlaced`) and not yet within `rejoin` of its place. */
+  back?: boolean;
 }
 interface Formation {
   slots: Slot[];
@@ -130,6 +137,14 @@ export function wayTo(town: TownState, p: Person): Point | null {
   const slot = roundsOn(town) && battleNow(town) ? slotOf(town, p.id) : undefined;
   return slot && distance(p.position, slot.at) > nightRules.there ? slot.at : null;
 }
+/** True while a placed unit the guard called back is still coming back to its place: it takes up no foe meanwhile. */
+export function comingBack(town: TownState, p: Person): boolean {
+  const slot = slotOf(town, p.id);
+  if (!slot?.back) return false;
+  if (battleNow(town) && distance(p.position, slot.at) > nightRules.rejoin) return true;
+  slot.back = false;
+  return false;
+}
 /** True for a foe at `at` within 60 degrees of the way from `from` to `to`. */
 export function ahead(from: Point, to: Point, at: Point): boolean {
   const wx = to.x - from.x, wy = to.y - from.y, fx = at.x - from.x, fy = at.y - from.y,
@@ -148,7 +163,7 @@ export function tidyPlaces(town: Town): void {
   for (const slot of f.slots) {
     const p = slot.unit >= 0 ? town.person(slot.unit) : undefined;
     if (!p || p.health <= 0) slot.unit = -1;
-    else if (battle) leashPlaced(town, p, slot.at);
+    else if (battle) leashPlaced(town, p, slot);
   }
 }
 /**
@@ -213,9 +228,11 @@ function holdPlace(town: Town, p: Person, slot: Slot): boolean {
   return false;
 }
 /** True while a placed unit's fight is within its guard of its place; else the fight is broken off. */
-function leashPlaced(town: Town, p: Person, spot: Point): void {
+function leashPlaced(town: Town, p: Person, slot: Slot): void {
+  const spot = slot.at;
   if (p.activity !== Activity.Fighting && p.task !== Activity.Fighting) return;
   if (distance(p.position, spot) <= nightRules.guard || swinging(p, town.time)) return;
+  slot.back = true;
   p.foe = -1;
   p.ordered = p.aggressive = false;
   p.task = Activity.Idle;
@@ -231,14 +248,28 @@ function leashPlaced(town: Town, p: Person, spot: Point): void {
  */
 function flee(town: Town, p: Person): boolean | null {
   if (strikerOf(town, p) < 0) return null;
-  const near = creaturesNear(town, p.position, nightRules.flee).find((m) => m.raider && m.health > 0);
+  let near: Monster | undefined;
+  for (const m of creaturesNear(town, p.position, nightRules.flee))
+    if (m.raider && m.health > 0 && (!near || distance(m.position, p.position) < distance(near.position, p.position))) near = m;
   if (!near) return null;
   const shelter = refuge(town, p.position),
     away = sub(p.position, near.position),
     gap = Math.max(0.01, Math.hypot(away.x, away.y)),
     shelterAway = shelter && distance(shelter.center, near.position) > distance(p.position, near.position),
     to = town.grid.nearestWalkable(shelterAway ? shelter!.door() : add(p.position, scale(away, 4 / gap)));
-  if (p.moving() && p.activity === Activity.Moving && p.task === Activity.Idle && distance(p.goal, to) < 1) return false;
+  // Come to the shelter it stands there: sent to its door again and again, a crowd of runners shoves itself about there.
+  if (shelterAway && distance(p.position, to) <= nightRules.there) {
+    if (p.activity === Activity.Moving && p.task === Activity.Idle) {
+      p.path = [];
+      p.activity = Activity.Idle;
+    }
+    return true;
+  }
+  // One already running keeps to where it runs unless that leads clearly toward the raider: else, as both move, the
+  // choice between the shelter and the open flips each time it is looked at and the runner turns back and forth.
+  if (p.moving() && p.activity === Activity.Moving && p.task === Activity.Idle &&
+    (distance(p.goal, to) < 1 || distance(p.goal, near.position) > distance(p.position, near.position) - nightRules.keepRunning))
+    return false;
   free(town, p);
   if (!town.walkTo(p, to)) return null;
   p.goal = { ...to };

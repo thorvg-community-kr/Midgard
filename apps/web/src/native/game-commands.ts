@@ -8,6 +8,7 @@ import * as mining from '../../../../packages/engine/src/mining';
 import { cachedWorldHit } from './world-targets';
 import { roadShovel } from '../../../../packages/engine/src/equipment';
 import { newbornHeld } from '../../../../packages/engine/src/newborn-pose';
+import { callOf } from '../../../../packages/engine/src/merge-calls';
 import { canControl, isPlayerBuilding, belongsToFaction } from '../../../../packages/engine/src/faction';
 import {
   automaticConstructionAllowed,
@@ -95,6 +96,8 @@ export function dispatchWork(this: GameCommandApp, force = false): void {
         }
         if (p.ordered) continue;
         if (newbornHeld(this.town, p)) continue;
+        // Answering a call to merge: taken for a site, it would be called back the next tick, and back and forth.
+        if (callOf(this.town, p.id)) continue;
         if (!clicked && waitingForAutoWork(p, this.town.time)) continue;
         if (
           (work.activity === Activity.Building || work.activity === Activity.Roadwork) &&

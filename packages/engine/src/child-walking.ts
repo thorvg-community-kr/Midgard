@@ -77,6 +77,21 @@ export function walkChild(grid: WalkGrid, p: Person, pace: number, dt: number, n
   while (gap < .0005 && p.path.length > 1) {
     p.path.shift(); next = p.path[0]; gap = distance(p.position, next);
   }
+  const room = takeRoom(p, now, dt);
+  // Shoved on its last inch, it is there: two sent to one point, or one sent beside a planted worker, would
+  // otherwise circle each other round it for good, turning left and right at every half turn. Only at work: a fighter's
+  // place round its foe and a follower's in the band are kept by their own rules. A builder sent to its place
+  // by an order is at work.
+  if (room && p.path.length === 1 && gap <= shovedArrival && (shovedWork.has(p.activity) || (p.activity === Activity.Moving && shovedWork.has(p.task)))) {
+    p.path.shift();
+    endStride(p);
+    return;
+  }
+  // Likewise a corner of the way two walkers both make for: shoved off it and pulled back to it, they would shake there
+  // in place for good. Shoved on its last inch, the corner is passed.
+  if (room && p.path.length > 1 && gap <= shovedArrival) {
+    p.path.shift(); next = p.path[0]; gap = distance(p.position, next);
+  }
   const dx = next.x - p.position.x, dy = next.y - p.position.y;
   const ux = dx / (gap || 1), uy = dy / (gap || 1);
   let speed = approachPace(gap, pace, dt);
@@ -84,15 +99,6 @@ export function walkChild(grid: WalkGrid, p: Person, pace: number, dt: number, n
     const after = p.path[1], ahead = distance(after, next) || 1;
     const along = (ux * (after.x - next.x) + uy * (after.y - next.y)) / ahead;
     speed += (pace - speed) * Math.max(0, along);
-  }
-  const room = takeRoom(p, now, dt);
-  // Shoved on its last inch, it is there: two sent to one point, or one sent beside a planted worker, would
-  // otherwise circle each other round it for good, turning left and right at every half turn. Only at work: a fighter's
-  // place round its foe and a follower's in the band are kept by their own rules.
-  if (room && p.path.length === 1 && gap <= shovedArrival && shovedWork.has(p.activity)) {
-    p.path.shift();
-    endStride(p);
-    return;
   }
   let vx = ux * speed + (room?.x ?? 0), vy = uy * speed + (room?.y ?? 0);
   const wanted = Math.hypot(vx, vy);

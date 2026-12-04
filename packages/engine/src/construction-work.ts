@@ -583,7 +583,10 @@ export function collectConstructionSurplus(this: Town, p: Person, work: Activity
   if (!materials || p.carrying) return false;
   for (const product of constructionProducts)
     if (materials.surplus(product) > 0) {
-      if (!this.walkTo(p, this.constructionPoint(work, id))) return false;
+      // Already on its way there: the way is not searched again every half second, which could turn it back and forth
+      // between two routes of the same cost.
+      const already = p.activity === Activity.FetchingMaterials && p.moving() && p.target === (work === Activity.Roadwork ? -id - 2 : id);
+      if (!already && !this.walkTo(p, this.constructionPoint(work, id))) return false;
       p.supplyTarget = id;
       p.supplyRoad = work === Activity.Roadwork;
       p.carriedProduct = product;

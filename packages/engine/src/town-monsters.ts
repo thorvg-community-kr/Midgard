@@ -2,7 +2,7 @@ import { auraBlow } from './aesir-aura';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
 import { defendsItself, selfDefenceBlow, workerFightRules } from './worker-self-defence';
-import { ahead, guards, shunsFights, wayTo } from './night-roles';
+import { ahead, comingBack, guards, shunsFights, wayTo } from './night-roles';
 import { reachFor } from './home-leash';
 import { sameFaction } from './faction';
 import { runOver, sealProgress } from './gate-seals';
@@ -700,10 +700,12 @@ export function fight(this: CombatTown, p: Person, dt: number): void {
   const striker = self ? strikerOf(this as unknown as TownState, p) : shunsFights(this as unknown as TownState, p) ? -2 : baseWorker(this as unknown as TownState, p) && !guards(this as unknown as TownState, p) ? strikerOf(this as unknown as TownState, p) : null;
   const close = (_m: Monster, gap: number, engaged = false): boolean =>
     self && gap <= workerFightRules.close + (engaged ? workerFightRules.keep : 0);
-  // A placed unit still on its way to its place takes up only what lies ahead of it (`wayTo`).
-  const way = isSprout(p) ? wayTo(this as unknown as TownState, p) : null;
+  // A placed unit still on its way to its place takes up only what lies ahead of it (`wayTo`), and none while its guard
+  // has called it back (`comingBack`).
+  const way = isSprout(p) ? wayTo(this as unknown as TownState, p) : null,
+    back = isSprout(p) && comingBack(this as unknown as TownState, p);
   const threatens = (m: Monster, gap: number, engaged = false): boolean =>
-    (striker === null || m.id === striker || close(m, gap, engaged)) &&
+    !back && (striker === null || m.id === striker || close(m, gap, engaged)) &&
     (!way || engaged || gap <= reachOf(p) + noticeRules.margin || ahead(p.position, way, m.position)) &&
     gap <= personNotice(p, m, engaged) && (m.raider || m.angry || gap < 2.5) && this.world.revealed(m.position) &&
     (!roam || roam(m.position) || gap <= reachOf(p) + noticeRules.margin || strikingAt(m) === p);
