@@ -6,6 +6,7 @@ import { Town } from '../../engine/src/town';
 import type { Building } from '../../engine/src/town-models';
 import { structureSpec } from '../../engine/src/building-catalog';
 import { SceneNode, type PaintNode, type Rgb, type Shade } from './paint';
+import { struckShade } from './hit-response';
 import type { WorldRendererState } from './world-renderer-state';
 import { mistRules, mistTones, type MistField } from './mist-bands';
 import { beyondShade, beyondStep } from './land-beyond';
@@ -350,7 +351,7 @@ function standBeyond(s: WorldRendererState, item: DepthItem): void {
       item.beyond = Math.min(...feet.map((foot) => beyondStep(s.beyondMap!, s.beyondCamp!, foot)));
     }
   }
-  const shade = beyondShade(item.beyond ?? 0);
+  const shade = struckShade.get(paint) ?? beyondShade(item.beyond ?? 0);
   if (paint.shade !== shade) paint.shaded(shade);
 }
 function shadeItem(item: DepthItem, veil: number, bank: number, sunk = 0): void {

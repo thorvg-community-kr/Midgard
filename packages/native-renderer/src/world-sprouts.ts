@@ -4,6 +4,7 @@
 import { Product } from '../../engine/src/building-catalog';
 import { CombatCue, type CombatEvent } from '../../engine/src/combat-events';
 import { Activity, TreeWorkKind, type Hit, type Person, type TreeWorkEvent } from '../../engine/src/person';
+import { hitReaction, struckShade } from './hit-response';
 import { point, project, tileHalfWidth, tileHalfHeight, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { combatItem, equippedItem, isShield, workItem, type ItemSpec } from '../../engine/src/equipment';
@@ -82,6 +83,9 @@ export interface SproutSprite {
   pace: number;
   paceAt: number;
   running: boolean;
+  /** Its knock-back from the last blow on it (`hitReaction`), in screen pixels. */
+  kickX?: number;
+  kickY?: number;
   pose: SproutPose;
   /** The clip it was in, and the pose it left, for an easing into the next. */
   clip: string;
@@ -301,7 +305,8 @@ function placeSprout(sprite: SproutSprite, screen: Point, facing: number): void 
     y = sprite.wakeFrom.y + (y - sprite.wakeFrom.y) * eased - Math.sin(down * Math.PI) * 5;
     size = 0.45 + 0.55 * eased;
   }
-  y += sprite.figure.rise;
+  y += sprite.figure.rise + (sprite.kickY ?? 0);
+  x += sprite.kickX ?? 0;
   size *= tierLook.scale[sprite.wears.tier ?? 1] ?? 1;
   const m = sprite.paint.matrix;
   if (m[0] !== Math.fround(facing * size) || m[2] !== Math.fround(x) || m[5] !== Math.fround(y))
@@ -430,6 +435,13 @@ export function moveSprout(
     sprite.at.y = sprite.pick.foot.y = foot.y;
     return;
   }
+  // Struck, it flashes pale whole and is knocked back, on the frame of the hit whatever its drawing's cadence.
+  const recoil = hitReaction(now, wound);
+  if (recoil.tint) struckShade.set(sprite.paint, recoil.tint);
+  else struckShade.delete(sprite.paint);
+  const kicked = recoil.dx !== (sprite.kickX ?? 0) || recoil.dy !== (sprite.kickY ?? 0);
+  sprite.kickX = recoil.dx;
+  sprite.kickY = recoil.dy;
   // The art is 177 units tall. Keep the original curves when the screen would magnify its texels.
   const scale = tierLook.scale[sprite.wears.tier ?? 1] ?? 1;
   const pixels = s.view.zoom * s.pixelRatio * scale;
@@ -445,7 +457,7 @@ export function moveSprout(
     frozen = seconds === sprite.presentedAt,
     moved = foot.x !== sprite.at.x || foot.y !== sprite.at.y;
   sprite.presentedAt = seconds;
-  if (!due && !frozen && !moved) return;
+  if (!due && !frozen && !moved && !kicked) return;
   const loaded = sproutLoaded(person);
   let changed = viewChanged;
   if (due || frozen) {
@@ -457,7 +469,7 @@ export function moveSprout(
     sprite.hand = hand;
   }
   const draw = due || changed;
-  if (!draw && !moved) return;
+  if (!draw && !moved && !kicked) return;
   const step = moved && !entering ? Math.hypot(foot.x - sprite.at.x, foot.y - sprite.at.y) : 0,
     went = step > 0 ? point(foot.x - sprite.at.x, foot.y - sprite.at.y) : null,
     screen = project(foot.x, foot.y);

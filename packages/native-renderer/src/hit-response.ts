@@ -17,6 +17,8 @@ const paleFading: Shade = { tone: lit('limewash'), strength: 128 }, personFlash 
 export const impactRules = { crowd: false, crowdShare: 3, frame: 2 / 60 };
 /** A figure catches the light at most once in this many seconds: in a crowd it is struck several times a second. */
 export const tintGap = 0.33;
+/** A struck figure's flash, laid by the depth pass in place of the land beyond's dim while it lasts. */
+export const struckShade = new WeakMap<object, Shade>();
 /** The time of the last blow that tinted each target. */
 const tinted = new Map<number, number>();
 /** Whether `hit` may tint its target: the first blow after a pause does, the blows soon after it do not. */
