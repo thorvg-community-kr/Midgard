@@ -11,6 +11,8 @@ const heavy = (hit: Hit) => hit.crit || hit.strike === StrikeKind.Crush;
 const paleBody: Shade = { tone: lit('limewash'), strength: 255 };
 const paleThought: Shade = { tone: lit('rime'), strength: 255 };
 const linen: Shade = { tone: lit('linen'), strength: 64 };
+/** One of Odin's struck stays pale long enough to be seen (the user, 2026-12-05), then half as pale a moment. */
+const paleFading: Shade = { tone: lit('limewash'), strength: 128 }, personFlash = 0.09, personFade = 0.17;
 /** In a crowd view only one blow in `crowdShare` gets its impact frame (set by the renderer each frame). */
 export const impactRules = { crowd: false, crowdShare: 3, frame: 2 / 60 };
 /** A figure catches the light at most once in this many seconds: in a crowd it is struck several times a second. */
@@ -23,7 +25,7 @@ function mayTint(hit: Hit): boolean {
     last = tinted.get(key);
   if (last === hit.at) return true;
   if (last !== undefined && hit.at > last && hit.at - last < tintGap) return false;
-  if (impactRules.crowd && Number(hit.serial % BigInt(impactRules.crowdShare))) return false;
+  if (impactRules.crowd && !hit.onPerson && Number(hit.serial % BigInt(impactRules.crowdShare))) return false;
   tinted.set(key, hit.at);
   if (tinted.size > 1024) for (const [k, at] of tinted) if (hit.at - at > tintGap) tinted.delete(k);
   return true;
@@ -61,6 +63,6 @@ export function hitReaction(now: number, hit?: Hit): HitReaction {
     dx: away.x * reach,
     dy: away.y * reach * 0.65,
     squash: push,
-    tint: !mayTint(hit) ? undefined : age < impactRules.frame ? (hit.onPerson ? paleBody : paleThought) : age < (heavy(hit) ? 0.11 : 0.083) ? linen : undefined,
+    tint: !mayTint(hit) ? undefined : hit.onPerson ? (age < personFlash ? paleBody : age < personFade ? paleFading : undefined) : age < impactRules.frame ? (hit.onPerson ? paleBody : paleThought) : age < (heavy(hit) ? 0.11 : 0.083) ? linen : undefined,
   };
 }
