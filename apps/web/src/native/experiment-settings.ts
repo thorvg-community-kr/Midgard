@@ -6,6 +6,8 @@ const storageKey = 'midgard.experiments';
 // one is stored under its own name.
 const mergeKey = 'merge.called';
 
+/** A two-way row's words in place of On and Off (the first is the switch on). */
+export const experimentWords: Readonly<Record<string, readonly [string, string]>> = { sideMap: ['Map 2', 'Map 1'] };
 /** The experiments the Settings window lists, each with its plain name. */
 export const experimentNames: readonly (readonly [string, string])[] = [
   ['merge', 'Merge fours'],
@@ -16,6 +18,7 @@ export const experimentNames: readonly (readonly [string, string])[] = [
   ['kindUpgrades', 'Merged gear and skills'],
   ['steps', 'Nine-day campaign'],
   ['arena', "Ymir's brow"],
+  ['sideMap', 'Map'],
   ['giantCry', "Giants' war cry"],
   ['flights', 'Flights to Odin'],
 ];
@@ -34,6 +37,9 @@ function stored(): Experiments {
   }
 }
 let changed = stored();
+// `?map=2` (or `?map=1`) chooses the map for this session's new games, for captures; it is not stored.
+const mapQuery = (() => { try { return new URLSearchParams(globalThis.location?.search ?? '').get('map'); } catch { return null; } })();
+if (mapQuery === '1' || mapQuery === '2') changed = { ...changed, sideMap: mapQuery === '2' };
 setExperiments(changed);
 
 export const experimentOn = (key: string): boolean => changed[key] ?? experimentDefaults()[key] ?? false;

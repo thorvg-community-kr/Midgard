@@ -8,7 +8,7 @@
 // the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
 import { f32, hash01 } from './numeric';
 import {
-  browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, rightAt, setBrow, type Brow,
+  browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, type Brow,
 } from './brow-shape';
 import { Layer, Terrain } from './world-types';
 import { fractalNoise, wildTrees, type WorldMap } from './world-map';
@@ -30,12 +30,14 @@ interface Extra {
   lake: { u: number; v: number };
   stoneRight: number;
   stoneLeft: number;
+  stoneLeftV: number;
 }
 /** The country beyond the saddle: how much a point lies in it, and how far up from the saddle. */
-function countryAt(brow: Brow, u: number, v: number, base = crestAt(brow, brow.saddle)): { country: number; core: number; wall: number; up: number } {
-  const r = browRules.country, up = base - v;
+function countryAt(brow: Brow, u: number, v: number, base = brow.side ? passOf(brow).u : crestAt(brow, brow.saddle)): { country: number; core: number; wall: number; up: number } {
+  // On Map 2 the glen runs out to the left of the pass, level with it.
+  const r = browRules.country, up = base - (brow.side ? u : v);
   if (up < -1 || up > r.far + 3) return { country: 0, core: 0, wall: 0, up };
-  const lateral = Math.abs(u - brow.saddle), breadth = Math.min(r.most, r.from + Math.max(0, up) * r.grow),
+  const lateral = Math.abs((brow.side ? v : u) - brow.saddle), breadth = Math.min(r.most, r.from + Math.max(0, up) * r.grow),
     country = (1 - smooth((lateral - breadth - r.wall - 1) / 2)) * (1 - smooth((up - r.far) / 3)),
     // The glen's walls: a ridge either side of its floor, from just past the crest to near its far end.
     wall = (1 - smooth((Math.abs(lateral - breadth - r.wall / 2) - r.wall / 2) / 0.8)) * smooth((up + 1) / 1.5) * (1 - smooth((up - r.far * 0.8) / 4));
@@ -66,8 +68,11 @@ export function lakeAt(brow: Brow, x: number, y: number, at = lakeMiddle(brow)):
   return { water, near: 1 - smooth((reach - 1.1) / 0.7) };
 }
 /** The lake's middle, in the screen's measure: where the left spur's foothills meet the meadow. */
-export const lakeMiddle = (brow: Brow): { u: number; v: number } =>
-  ({ u: leftAt(brow, browRules.lake.v) + browRules.lake.off, v: browRules.lake.v });
+export const lakeMiddle = (brow: Brow): { u: number; v: number } => {
+  // On Map 2 it lies at the upper left, off the horde's lane from the pass.
+  const at = brow.side ? browRules.side.lake : browRules.lake;
+  return { u: leftAt(brow, at.v) + at.off, v: at.v };
+};
 /**
  * How wet the ground is on the valley floor, which decides where trees stand (`wildTrees` grows forest above 0.54): woods
  * on the lower slopes under the ridges and along the lake, their edge broken by the generator's noise;
@@ -94,7 +99,7 @@ function stoneAt(seed: number, extra: Extra, place: { u: number; v: number; insi
     patch = Math.max(
       1 - smooth((Math.hypot(place.u - lake.u - r.lake.du, place.v - lake.v - r.lake.dv) - r.lake.r) / 1),
       1 - smooth((Math.hypot(place.u - extra.stoneRight + r.right.in, place.v - rightV) - r.right.r) / 1),
-      1 - smooth((Math.hypot(place.u - extra.stoneLeft - r.left.in, place.v - r.left.v) - r.left.r) / 1)) *
+      1 - smooth((Math.hypot(place.u - extra.stoneLeft - r.left.in, place.v - extra.stoneLeftV) - r.left.r) / 1)) *
       smooth((place.inside - r.rim) / r.rimSoft);
   if (patch <= 0) return 0;
   const grain = fractalNoise((seed + 9215) >>> 0, x * r.grain, y * r.grain, r.octaves);
@@ -120,7 +125,9 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   // The left range: carried down the valley's left as a real range, peaks stepping down toward the south, and broken
   // into peaks of its own heights by the noise; with `hills`, a lower line of hills in front of it, the range behind.
   const hills = r.left.range === 'hills', leftLine = place.leftLine - (hills ? r.left.behind : 0),
-    leftDies = 1 - smooth((v - r.left.dies) / 6), down = 1 - 0.55 * clamp01((v - crest) / (r.left.dies - crest)),
+    // On Map 2 the range stays whole to the southern sea, so the pass is its one way through.
+    leftDies = 1 - smooth((v - r.left.dies - (brow.side ? r.side.longer : 0)) / 6),
+    down = brow.side ? 1 : 1 - 0.55 * clamp01((v - crest) / (r.left.dies - crest)),
     leftSpur = v > crest - 2 ? across(leftLine - u, r.foot, r.slope + 0.5) * leftDies : 0,
     leftHeight = (0.06 + 0.2 * (0.35 + 0.65 * n(9503, 0.09))) * leftDies * down,
     hillLine = place.leftLine, hillRun = hills ? (1 - smooth((v - r.left.dies + 2) / 4)) * smooth((v - crest - 4) / 3) : 0,
@@ -129,8 +136,9 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     rightLine = place.rightLine, rightDies = 1 - smooth((v - r.spurEnd + 3) / 4),
     rightSpur = v > crest - 2 ? across(u - rightLine, r.foot, r.slope - 1.5) * rightDies : 0,
     rightHeight = 0.05 + 0.14 * n(9504, 0.07) * rightDies;
-  const saddle = gap(u, brow.saddle, r.saddle.half) * main;
-  const { country, core, wall, up } = countryAt(brow, u, v, extra.saddle.v);
+  // The way through the range: the saddle in the main ridge, or on Map 2 the pass in the left range (the top closed).
+  const saddle = brow.side ? gap(v, brow.saddle, r.side.pass.half) * leftSpur : gap(u, brow.saddle, r.saddle.half) * main;
+  const { country, core, wall, up } = countryAt(brow, u, v, brow.side ? extra.saddle.u : extra.saddle.v);
   const lake = lakeAt(brow, x, y, extra.lake);
   // The sea on the right below the spur's end: the coast where the right side runs, the headland and bay its own.
   const eastSea = seaward ? smooth((u - rightLine - 0.4) / 1.2) : 0, eastShore = seaward ? smooth((u - rightLine + 1.6) / 1) * (1 - eastSea) : 0;
@@ -162,7 +170,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     ridge = mix(ridge, Math.min(ridge, -0.25), floor);
     // No stone in the lane down from the saddle: it is open meadow the horde comes down.
     const under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
-      lane = 1 - smooth((laneGap(extra.saddle, u, v) - r.saddle.half - 1) / 1.5),
+      lane = 1 - smooth((laneGap(extra.saddle, u, v) - (brow.side ? r.side.pass.half : r.saddle.half) - 1) / 1.5),
       scree = (1 - smooth((under - 0.6) / 2.4)) * (1 - lane);
     elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
     const underWoods = Math.min(place.top * r.woods.under, place.left, place.right + (seaward ? 99 : 0));
@@ -193,6 +201,15 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     land = Math.max(land, 0.2 * profile * (1 - sea));
     touched = Math.max(touched, profile);
   }
+  // Map 2: the pass and the lane from it to the start are open dry ground, so no pond of the old land pinches them.
+  if (brow.side) {
+    const open = 1 - smooth((laneGap(extra.saddle, u, v) - r.side.pass.half) / 1.5);
+    if (open > 0) {
+      elevation = mix(elevation, Math.max(elevation, 0.44 + 0.04 * n(9217, 0.2)), open);
+      ridge = mix(ridge, Math.min(ridge, -0.2), open * (1 - wall));
+      touched = Math.max(touched, open);
+    }
+  }
   // The open shore toward the sea: a beach where the sea closes the play area.
   if (shore > 0) {
     land = mix(land, Math.min(land, 0.04), shore);
@@ -220,7 +237,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   // The sea, and the World Tree's deep cove at the lower right.
   const tree = Math.hypot(place.u - r.tree.u, place.v - r.tree.v);
   if (sea > 0 || tree < r.tree.cove + 2) {
-    const deep = tree < r.tree.cove ? -0.45 + 0.15 * (tree / r.tree.cove) : -0.3 + 0.6 * clamp01((tree - r.tree.cove) / 2);
+    const deep = tree < r.tree.cove ? (brow.side ? r.side.deepest : -0.45) + 0.15 * (tree / r.tree.cove) : -0.3 + 0.6 * clamp01((tree - r.tree.cove) / 2);
     land = Math.min(land, mix(land, -0.3, sea), deep);
     touched = Math.max(touched, Math.max(sea, tree < r.tree.cove + 2 ? 1 : 0));
   }
@@ -229,8 +246,8 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
 const order = [Layer.Land, Layer.Elevation, Layer.Moisture, Layer.Ridge, Layer.Heat, Layer.Beach] as const;
 /** The box of tiles it may change. */
 function box(map: WorldMap, brow: Brow): { left: number; top: number; right: number; bottom: number } {
-  const r = browRules, far = r.top - r.country.far - 8,
-    corners = [browPoint(brow, -44, far), browPoint(brow, 44, far), browPoint(brow, -44, 16), browPoint(brow, 44, 16)];
+  const r = browRules, far = r.top - r.country.far - 8, west = brow.side ? -70 : -44,
+    corners = [browPoint(brow, west, far), browPoint(brow, 44, far), browPoint(brow, west, 16), browPoint(brow, 44, 16)];
   return {
     left: Math.max(0, Math.floor(Math.min(...corners.map((c) => c.x)))), right: Math.min(map.width() - 1, Math.ceil(Math.max(...corners.map((c) => c.x)))),
     top: Math.max(0, Math.floor(Math.min(...corners.map((c) => c.y)))), bottom: Math.min(map.height() - 1, Math.ceil(Math.max(...corners.map((c) => c.y)))),
@@ -240,15 +257,16 @@ function box(map: WorldMap, brow: Brow): { left: number; top: number; right: num
 function laidAlready(map: WorldMap, brow: Brow): boolean {
   const stride = map.width() * 2 + 1, foot = browFoot(brow), i = Math.round(foot.x * 2), j = Math.round(foot.y * 2),
     { u, v } = browUV(brow, i / 2, j / 2), tree = Math.hypot(u - browRules.tree.u, v - browRules.tree.v);
-  return map.layers[Layer.Land][j * stride + i] === f32(-0.45 + 0.15 * (tree / browRules.tree.cove));
+  return map.layers[Layer.Land][j * stride + i] === f32((brow.side ? browRules.side.deepest : -0.45) + 0.15 * (tree / browRules.tree.cove));
 }
 /** The saddle for this map. */
-export const browGaps = (map: WorldMap): Brow => browGapsOf(map.camp(), map.seed());
+export const browGaps = (map: WorldMap, side = false): Brow => browGapsOf(map.camp(), map.seed(), side);
 /** True where the river's course may not run: over the valley, the range over it and the country beyond the saddle. */
 function riverless(brow: Brow, p: Point): boolean {
   const { wu: u, wv: v } = browInside(brow, p.x, p.y);
   if (Math.abs(u) < 40 && v > crestAt(brow, u) - 10 && v < 14) return true;
-  return countryAt(brow, u, v).country > 0.05 || countryAt(brow, u + 6, v).country > 0.05 || countryAt(brow, u - 6, v).country > 0.05;
+  const du = brow.side ? 0 : 6, dv = brow.side ? 6 : 0;
+  return countryAt(brow, u, v).country > 0.05 || countryAt(brow, u + du, v + dv).country > 0.05 || countryAt(brow, u - du, v - dv).country > 0.05;
 }
 /**
  * The river's lower course where it crosses the country beyond the range is gone: the path is cut where it first comes
@@ -266,24 +284,26 @@ function riverEnd(map: WorldMap, brow: Brow): Point | null {
   const river = map.river();
   if (!river.path.length) return null;
   const a = river.path[0], b = river.path[river.path.length - 1], gapTo = (p: Point) => {
-    const { u, v } = browUV(brow, p.x, p.y);
-    return Math.hypot(u - brow.saddle, v - crestAt(brow, brow.saddle));
+    const { u, v } = browUV(brow, p.x, p.y), pass = passOf(brow);
+    return Math.hypot(u - pass.u, v - pass.v);
   };
   const end = gapTo(a) < gapTo(b) ? a : b;
   return gapTo(end) < 60 ? end : null;
 }
 /** Lays the brow round the map's starting point and marks the map for everyone who reads its shape. */
-export function layBrow(map: WorldMap): void {
-  const brow = browGaps(map);
+export function layBrow(map: WorldMap, side = false): void {
+  // A map laid already keeps the brow it was laid with, whichever is asked for now: a loaded Map 2 stays Map 2.
+  const other = browGaps(map, !side), laid = laidAlready(map, other), brow = laid ? other : browGaps(map, side);
   setBrow(map, brow);
-  if (laidAlready(map, brow)) return;
+  if (laid || laidAlready(map, brow)) return;
   cutRiver(map, brow);
   const extra: Extra = {
     riverEnd: riverEnd(map, brow),
-    saddle: { u: brow.saddle, v: crestAt(brow, brow.saddle) },
+    saddle: passOf(brow),
     lake: lakeMiddle(brow),
     stoneRight: rightAt(brow, browRules.stone.right.v),
-    stoneLeft: leftAt(brow, browRules.stone.left.v),
+    stoneLeft: leftAt(brow, brow.side ? browRules.side.stoneLeft : browRules.stone.left.v),
+    stoneLeftV: brow.side ? browRules.side.stoneLeft : browRules.stone.left.v,
   };
   const { left, top, right, bottom } = box(map, brow), stride = map.width() * 2 + 1,
     touched = new Float32Array(map.width() * map.height());

@@ -24,7 +24,7 @@ import { gameTheme, reducedMotionPreferred } from './game-theme';
 import { motionPreference, motionPreferences, setMotionPreference } from './motion-preference';
 import { debugMode, setDebugMode } from './debug-mode';
 import { changeInvasion, invasionSteps, resetInvasion, stepped } from './invasion-settings';
-import { changeExperiment, experimentNames, experimentOn } from './experiment-settings';
+import { changeExperiment, experimentNames, experimentOn, experimentWords } from './experiment-settings';
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { setVibration, vibrationOn } from './haptics';
@@ -1354,7 +1354,7 @@ export class SceneApplication implements Application {
   private experimentRows(theme: Theme): ((row: Rect) => void)[] {
     return experimentNames.map(([key, name]) => (row: Rect) => {
       this.settingWords(new Rect(row.x, row.y, this.settingLabel(row) - 6, row.h), name, theme.text);
-      this.settingPair(row, `experiments/${key}/`, ['On', 'Off'], (index) => (index === 0) === experimentOn(key),
+      this.settingPair(row, `experiments/${key}/`, experimentWords[key] ?? ['On', 'Off'], (index) => (index === 0) === experimentOn(key),
         (index) => changeExperiment(key, index === 0));
     });
   }

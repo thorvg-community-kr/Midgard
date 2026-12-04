@@ -156,14 +156,18 @@ function closeWays(town: ShoreTown, area: PlayArea, shaping: Shaping): void {
  * from the map alone and done again on every start and load, where it finds the work done and changes nothing. The
  * play area is found again after; the caller rebuilds the ground (`keepToPlayArea`).
  */
-export function shapeShore(town: ShoreTown, design: 'strand' | 'brow' | 'bottom' = experiment('arena') ? shoreDesign.mode : 'strand'): void {
+/** The shore a new game lays now, by the experiments: Map 2 (`side`), Ymir's brow, the way below or the strand. */
+export const designNow = (): ShoreDesign =>
+  experiment('arena') ? (experiment('sideMap') && shoreDesign.mode === 'brow' ? 'side' : shoreDesign.mode) : 'strand';
+export type ShoreDesign = 'strand' | 'brow' | 'bottom' | 'side';
+export function shapeShore(town: ShoreTown, design: ShoreDesign = designNow()): void {
   // Ymir's brow (experiment): the shore within a ring of mountains, the horde coming down through its saddle at the top.
   // No strand and no ways closed: the land itself guides them. The title's still scene is laid the same way.
   // Or, the user's proposal: the generated shore, its lowest way open and the others closed by mountain (`bottom-way.ts`).
   // Only on a generated founding shore (a map read from a file without Ymir's body keeps the strand).
   if (design !== 'strand' && town.world.giant()) {
     if (design === 'bottom') layBottomWay(town.world);
-    else layBrow(town.world);
+    else layBrow(town.world, design === 'side');
     forgetPlayArea(town.world);
     return;
   }

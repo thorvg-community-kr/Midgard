@@ -67,6 +67,9 @@ export const browRules = {
     lake: { du: 0.5, dv: -5, r: 4.6 }, right: { v: -9, in: 3, r: 4.6 }, left: { v: 2, in: 3, r: 3.6 },
     grain: 0.4, octaves: 2, cut: 0.1, soft: 0.3, rim: 0.2, rimSoft: 0.6,
   },
+  /** Map 2 (`Brow.side`): the one way in is a pass through the left range level with the start (`at` in `v`, half
+   * breadth), the top ridge closed; the lake lies at the upper left and the left heap of stone below the lane. */
+  side: { pass: { at: 0, half: 4.5 }, lake: { v: -11, off: 7.5 }, stoneLeft: 9, deepest: -0.46, longer: 5 },
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,
   /** How far the generator's noise moves the ground under the lines, in tiles. */
@@ -76,8 +79,10 @@ export const browRules = {
 export interface Brow {
   camp: Point;
   seed: number;
-  /** Where the saddle lies along the main ridge (`u`), for this map. */
+  /** Where the way in lies: the saddle along the main ridge (`u`), or with `side` the pass along the left range (`v`). */
   saddle: number;
+  /** Map 2: the way in is a pass through the left range, level with the start; the top ridge is closed. */
+  side?: boolean;
   /** Exact samples on the half-tile grid, prepared with the terrain and restored with a prepared map. */
   samples?: ShoreSamples;
 }
@@ -98,7 +103,7 @@ export function setBrow(map: { width(): number; height(): number }, brow: Brow):
     was = brows.get(map);
   // Laid again on the same map (a load, `ensureOdin`), the same brow keeps the samples already read.
   if (was?.samples && was.samples.width === width && was.samples.height === height &&
-      was.seed === brow.seed && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
+      was.seed === brow.seed && !!was.side === !!brow.side && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
     brow.samples = was.samples;
     brows.set(map, brow);
     return;
@@ -190,10 +195,14 @@ export function browReach(brow: Brow, x: number, y: number): number {
 /** The World Tree's foot, in tile coordinates. */
 export const browFoot = (brow: Brow): Point => browPoint(brow, browRules.tree.u, browRules.tree.v);
 /** The saddle for a map: straight above the start, moved a little along the ridge by the seed. */
-export function browGapsOf(camp: Point, seed: number): Brow {
+export function browGapsOf(camp: Point, seed: number, side = false): Brow {
   const probe = { camp, seed, saddle: 0 };
+  if (side) return { ...probe, side, saddle: browRules.side.pass.at + 0.6 * wave(probe, 9443, 1.3) };
   return { ...probe, saddle: browRules.saddle.at + wave(probe, 9441, 1.3) };
 }
+/** The way in's middle in the screen's measure: the saddle on the main ridge, or Map 2's pass in the left range. */
+export const passOf = (brow: Brow): { u: number; v: number } =>
+  brow.side ? { u: leftAt(brow, brow.saddle), v: brow.saddle } : { u: brow.saddle, v: crestAt(brow, brow.saddle) };
 
 /** Maps whose shore keeps its generated shape with every way but the lowest on the screen closed by mountain (the
  * user's proposal, `bottom-way.ts`). */
@@ -202,4 +211,6 @@ export const bottomWayOf = (map: object | undefined): boolean => !!map && bottom
 export const setBottomWay = (map: object): void => void bottomWays.add(map);
 /** Which shore the `arena` experiment lays: Ymir's brow round a silted valley, or the generated shore with its way below. */
 export const shoreDesign = { mode: 'brow' as 'brow' | 'bottom' };
+/** The brow's shore a design lays: Map 1 (the saddle above) or Map 2 (the pass on the left). */
+export type BrowDesign = 'brow' | 'side';
 

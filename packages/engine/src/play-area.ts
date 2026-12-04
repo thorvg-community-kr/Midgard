@@ -289,7 +289,7 @@ function derive(map: WorldMap): PlayArea {
   // Within Ymir's brow the horde comes down through its saddle, the highest way on the screen; with the way below
   // (`bottomWayOf`), up the lowest; else by the way farthest right. Neither has a field cleared of trees.
   const brow = browOf(map), below = bottomWayOf(map),
-    one = brow ? topmost(entries) : below ? lowest(entries) : rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
+    one = brow ? (brow.side ? leftmost(entries, camp) : topmost(entries)) : below ? lowest(entries) : rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
   if (brow || below) {
     // The land itself decides where trees stand.
   } else if (one >= 0) {
@@ -339,6 +339,17 @@ function topmost(entries: readonly PlayEntry[]): number {
   return pick;
 }
 
+/** Map 2's way: the one whose gate lies farthest toward the screen's left of the starting point and most nearly level
+ * with it (`project`; a screen pixel off its row counts twice one along it). */
+function leftmost(entries: readonly PlayEntry[], camp: Point): number {
+  const from = project(camp.x, camp.y);
+  let pick = -1, least = Infinity;
+  entries.forEach((entry, k) => {
+    const at = project(entry.gate.x, entry.gate.y), score = at.x - from.x + 2 * Math.abs(at.y - from.y);
+    if (score < least) { least = score; pick = k; }
+  });
+  return pick;
+}
 /**
  * The one way in: the user wrote on 2026-12-01, "on the left side, trees; on the right side, the one place the enemies
  * swarm in from. Limit the place the enemies come from to one place." Of the ways in, the one whose gate lies farthest

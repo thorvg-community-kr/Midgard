@@ -12,6 +12,9 @@ const defaults: Experiments = {
   kindUpgrades: true,
   steps: true,
   arena: true,
+  // Map 2 (the user, 2026-12-05: "let me choose Map 1 / Map 2 in the settings, and have the enemies come out from the
+  // left or the right"): Ymir's brow with its one way in through the left range, level with the start (`brow-shape.ts`).
+  sideMap: false,
   // Giants rear and cry, heartening the horde about them (the user, 2026-12-03; `giant-cry.ts`).
   giantCry: true,
   // Resources and remains go to Odin at once from any distance; their flights to him are pictures only, kept behind

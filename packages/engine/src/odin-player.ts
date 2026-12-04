@@ -1,11 +1,11 @@
 import { refuge } from './own-home';
 import { bounded, inBounds } from './play-area';
 import { clearField, keepToPlayArea } from './play-area-settling';
-import { bringRaidersToTheWay, shapeShore } from './shore-shaping';
+import { bringRaidersToTheWay, designNow, shapeShore } from './shore-shaping';
 import { gatherOldStores } from './odin-pouch';
 import { Town } from './town';
 import { WorldMap } from './world-map';
-import { restoreShoreSamples, takeLaidWorld } from './laid-worlds';
+import { foundingShore, restoreShoreSamples, takeLaidWorld } from './laid-worlds';
 import { odinOf, odinPast } from './odin-identity';
 import { Person, Role, Calling, Race, Activity } from './person';
 import { Headwear, Whiskers } from './person-appearance';
@@ -22,10 +22,12 @@ import { rememberShoreResources, restoredShoreShape } from './saved-shore';
 export { odinOf } from './odin-identity';
 
 /** Start on the ordinary generated settlement map, with the same shore, dungeons and resources. */
-export function newOdinTown(seed: number): Town {
-  // A map laid on another thread (`laid-worlds.ts`) comes shaped and cleared; both find their work done.
-  const town = new Town(takeLaidWorld(seed) ?? WorldMap.generate(seed, 176, 176, true), 176, false, true);
-  shapeShore(town);
+export function newOdinTown(seed: number, firstMap = false): Town {
+  // A map laid on another thread (`laid-worlds.ts`) comes shaped and cleared; both find their work done. The title's
+  // scene (`firstMap`) is always Map 1.
+  const design = designNow(), plain = firstMap && design === 'side';
+  const town = new Town(takeLaidWorld(foundingShore(seed, plain ? false : undefined)) ?? WorldMap.generate(seed, 176, 176, true), 176, false, true);
+  shapeShore(town, plain ? 'brow' : design);
   restoreShoreSamples(town.world);
   clearField(town);
   rememberShoreResources(town.world);
