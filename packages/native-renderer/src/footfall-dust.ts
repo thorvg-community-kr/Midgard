@@ -35,6 +35,8 @@ export const footfallRules = {
   turn: 1.6,
   /** Seconds a unit must have been moving for its stop to kick. */
   stopAfter: 0.3,
+  /** Seconds a run must have lasted before it raises a run's dust. */
+  runAfter: 0.3,
   /** Pixels behind the planted foot (times the walker's size) the dust is kicked up. */
   behind: 2.4,
   /** Wet ground from this share of the rain on splashes instead of raising dust. */
@@ -119,7 +121,9 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
     stopped = !f.walking && tread.walking && f.now - tread.since >= footfallRules.stopAfter,
     turn = f.walking && tread.walking && heading === heading && tread.heading === tread.heading ? Math.abs(Math.atan2(Math.sin(heading - tread.heading), Math.cos(heading - tread.heading))) : 0,
     turned = turn >= footfallRules.turn,
-    sprint = !!f.sprint && f.walking,
+    // A run is one kept up a moment: a fighter shuffling at its foe or shoved by a blow raises no run's dust.
+    sprint = !!f.sprint && f.walking && !started && f.now - tread.since >= footfallRules.runAfter,
+    began = sprint && !tread.sprint,
     skid = !sprint && !!tread.sprint;
   tread.sprint = sprint;
   if (started) tread.since = f.now;
@@ -128,14 +132,14 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
   tread.x = at.x;
   tread.y = at.y;
   if (heading === heading) tread.heading = heading;
-  if (s.reducedMotion || !(stepped || started || stopped || turned || skid)) return;
+  if (s.reducedMotion || !(stepped || started || stopped || turned || skid || began)) return;
   if (stepped) snowPrint(s, town, f, tread.heading);
   if (sprint || skid) {
     const ground = runGround(footingAt(s, town, f.foot));
     if (!ground) return;
     // A skid throws forward, as a stop does.
     const back = (tread.heading === tread.heading ? tread.heading : 0) + (skid ? 0 : Math.PI);
-    runDust(s, town, { id: f.id, foot: f.foot, dx: f.dx ?? 0, dy: f.dy ?? 0, back, size: f.wisp ? Math.max(1.2, f.size) : f.size, ground, kick: started || skid || turned, wisp: skid ? undefined : f.wisp, steps: f.steps }, walkers);
+    runDust(s, town, { id: f.id, foot: f.foot, dx: f.dx ?? 0, dy: f.dy ?? 0, back, size: f.wisp ? Math.max(1.2, f.size) : f.size, ground, kick: began || skid || turned, wisp: skid ? undefined : f.wisp, steps: f.steps }, walkers);
     return;
   }
   const kick = started || stopped || turned,
