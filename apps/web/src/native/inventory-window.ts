@@ -7,7 +7,7 @@ import { productItem } from '../../../../packages/engine/src/equipment';
 import { pooledStores } from '../../../../packages/engine/src/odin-pouch';
 import type { Town } from '../../../../packages/engine/src/town';
 import type { GameAppState } from './game-app-state';
-import { tooltip } from './game-combat-hud';
+import { tooltip, wrapText } from './game-combat-hud';
 import { drawResourceIcon } from './resource-icon-hud';
 import { closeOtherWindows, windowHeader, windowShell } from './game-windows';
 
@@ -101,7 +101,11 @@ export function drawInventory(app: GameAppState, r: Rect): void {
     mark = touch ? 50 : 34;
   windowShell(c, app, 'inventory', r, () => void closeInventory(app));
   c.text(new Rect(x, r.y, inner * 0.45, header), 'Inventory', t.text, 15, true);
-  c.text(new Rect(x + inner * 0.35, r.y, inner * 0.65 - mark, header), c.elideText('Odin and the stores share these supplies', inner * 0.65 - mark, 11), t.muted, 11, false, Align.End);
+  // The line beside the title breaks onto a second line in a narrow window rather than being cut.
+  const from = x + Math.max(inner * 0.35, c.textWidth('Inventory', 15, true) + 12), room = x + inner - mark - from,
+    rows = wrapText(c, 'Odin and the stores share these supplies', room, 11, 2);
+  rows.forEach((row, i) =>
+    c.text(new Rect(from, r.y + (header - rows.length * 13) / 2 + i * 13, room, 13), row, t.muted, 11, false, Align.End));
   inventoryGrid(c, t, app.town, new Rect(x, r.y + header + 4, inner, 0), touch, 'inventory');
 }
 /** The same stores beside a hovered store, on a board of their own: a title, the grid and the room for tree children. */

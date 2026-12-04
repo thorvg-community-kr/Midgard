@@ -48,7 +48,10 @@ function tallyCard(app: GameHudApp, width: number, words = ''): Rect {
     base = Math.min(app.touchMode ? tallyRules.touch : tallyRules.width, width - 16),
     w = Math.min(width - 16, Math.max(base, words ? Math.ceil(app.context.textWidth(words, momentSize, true)) + 2 * tallyRules.pad : 0)),
     h = cardHeight(app.town);
-  return new Rect(Math.round(clock.x + clock.w / 2 - w / 2), clock.y + clock.h + tallyRules.top, w, h);
+  // On a phone the speeds unfold under the top bar: the card steps down below them rather than covering them.
+  const speeds = app.touchMode && app.timeReveal > 0 && app.timePanelBounds.y > clock.y ? app.timePanelBounds : null,
+    top = speeds ? Math.max(clock.y + clock.h, speeds.y + speeds.h) : clock.y + clock.h;
+  return new Rect(Math.round(clock.x + clock.w / 2 - w / 2), top + tallyRules.top, w, h);
 }
 const cardHeight = (town: GameHudApp['town']): number =>
   2 * tallyRules.inset + tallyRules.head + 4 + tallyRules.bar + 4 + tallyRules.foot + (experiment('bosses') && bossAfield(town) ? tallyRules.boss : 0);

@@ -350,7 +350,7 @@ interface CardsLayout {
   sb: number;
 }
 /** Each card is a board of its own, and nothing stands behind them: always a row of upright cards, small on a phone. */
-const cardRules = { pad: 8, narrowPad: 5, gap: 20, narrowGap: 8, margin: 24, narrowMargin: 10, titleH: 54, lift: 6, swapGap: 10, tall: 1.18, narrowTall: 1.62 };
+const cardRules = { pad: 8, narrowPad: 5, gap: 20, narrowGap: 8, margin: 24, narrowMargin: 10, titleH: 54, lift: 6, swapGap: 10, tall: 1.18, narrowTall: 1.9, narrowLeast: 240 };
 function layout(app: GameHudApp, width: number, height: number, count: number, swappable: boolean): CardsLayout {
   const r = cardRules,
     narrow = count > 1 && width < 640 && height > width,
@@ -362,7 +362,7 @@ function layout(app: GameHudApp, width: number, height: number, count: number, s
     room = height - band - 16,
     most = room - r.titleH - below - (narrow ? 8 : 24),
     wide = Math.min(count === 1 ? 304 : 260, (width - (narrow ? r.narrowMargin : r.margin) * 2 - gap * (count - 1)) / count),
-    cardH = Math.floor(Math.min(narrow ? wide * r.narrowTall : 310, most)),
+    cardH = Math.floor(Math.min(narrow ? Math.max(wide * r.narrowTall, r.narrowLeast) : 310, most)),
     // A card stays upright however short the window: never wider than it is tall.
     cardW = Math.floor(narrow ? wide : Math.min(wide, cardH / r.tall)),
     innerW = cardW * count + gap * (count - 1),
@@ -395,6 +395,7 @@ function cardBody(app: GameHudApp, row: PerkSpec, card: Rect, look: CardsLayout,
   cardBoard(app, at, row, hovered);
   cardFace(app, row, faceOf(at, look));
 }
+const costWords = (cost: { wood: number; stone: number }): string[] => [cost.wood ? `${cost.wood} wood` : '', cost.stone ? `${cost.stone} stone` : ''];
 /** The picture above the words; a phone's small card sets them smaller, never under 11 pixels. */
 function cardFace(app: GameHudApp, row: PerkSpec, face: Rect): void {
   const c = app.context, t = app.theme, rare = !!row.rare, mastery = !!row.mastery;
@@ -415,7 +416,10 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect): void {
     counted = row.most > 1 && (taken > 0 || rare),
     // A card of the Æsir: what it costs, or what the stores still lack, on its foot.
     lacks = row.cost ? aesirLacks(app.town as unknown as Town, row.cost) : null,
-    available = face.y + face.h - (counted || row.cost ? 22 : 6) - top,
+    // The narrowest card sets its cost on two lines, one a good.
+    costRows = row.cost && small ? costWords(lacks ?? row.cost).filter((word) => word) : [],
+    split = costRows.length > 1 && c.textWidth(costRows.join(', '), 11, true) > textW,
+    available = face.y + face.h - (split ? 36 : counted || row.cost ? 22 : 6) - top,
     lines = wrapText(c, row.line, textW, bodySize, Math.max(1, Math.floor((available - title.length * titleH - 3) / lineH))),
     y = top;
   c.rect(art, tone(palette.hudPaper.shade), 4);
@@ -425,10 +429,12 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect): void {
     // A god's card of the Æsir says which fighters it makes more likely (`hero-favour.ts`).
     favour = row.id.startsWith('aesir:') ? favourWords(row.id.slice('aesir:'.length)) : null;
   if (unit || favour) {
-    const word = favour ?? unitType(unit!).name + 's', w = Math.min(art.w, c.textWidth(word, 11, true) + 14),
-      label = new Rect(art.x + art.w - w, art.y + art.h - 18, w, 18);
+    // A narrow card's label breaks onto more lines rather than being cut at both sides.
+    const word = favour ?? unitType(unit!).name + 's', rows = wrapText(c, word, art.w - 10, 11, 4, true),
+      w = Math.min(art.w, Math.max(...rows.map((row) => c.textWidth(row, 11, true))) + 14), h = rows.length * 13 + 5,
+      label = new Rect(art.x + art.w - w, art.y + art.h - h, w, h);
     c.rect(label, tone(palette.hudPaper.lit), 3);
-    c.text(label, word, t.ink, 11, true, Align.Center);
+    rows.forEach((row, i) => c.text(new Rect(label.x, label.y + 2 + i * 13, w, 14), row, t.ink, 11, true, Align.Center));
   }
   if (rare || mastery) {
     const word = rare ? 'Counts twice' : 'Mastery', ribbon = new Rect(art.x, art.y, Math.min(art.w, c.textWidth(word, 11, true) + 14), 18);
@@ -437,8 +443,10 @@ function cardFace(app: GameHudApp, row: PerkSpec, face: Rect): void {
   }
   title.forEach((word, i) => c.text(new Rect(textX, y + i * titleH, textW, titleH), word, t.ink, titleSize, true, align));
   lines.forEach((line, i) => c.text(new Rect(textX, y + title.length * titleH + 3 + i * lineH, textW, lineH), line, t.ink, bodySize, false, align));
-  if (row.cost) {
-    const words = (c: { wood: number; stone: number }) => [c.wood ? `${c.wood} wood` : '', c.stone ? `${c.stone} stone` : ''].filter(Boolean).join(', ');
+  if (split)
+    costRows.forEach((word, i) => c.text(new Rect(textX, face.y + face.h - 34 + i * 14, textW, 16), word, lacks ? t.inkDanger : t.inkAccent, 11, true, align));
+  else if (row.cost) {
+    const words = (cost: { wood: number; stone: number }) => costWords(cost).filter(Boolean).join(', ');
     c.text(new Rect(textX, face.y + face.h - 20, textW, 16), small ? words(lacks ?? row.cost) : lacks ? `Needs ${words(lacks)} more` : `Costs ${words(row.cost)}`,
       lacks ? t.inkDanger : t.inkAccent, 11, true, align);
   }

@@ -24,6 +24,7 @@ import { birthShort } from '../../../../packages/engine/src/fighter-births';
 import { homeUpgradeRules } from '../../../../packages/engine/src/home-upgrade';
 import { topBand } from './game-windows';
 import { firstLifeCard, firstLifeShowing } from './first-life-moment';
+import { wrapText } from './game-combat-hud';
 
 /** What each hint keeps in `town.told` once done. */
 export const hintTold = { life: 'hint:give-life', tent: 'hint:tent', formation: 'hint:formation', kind: 'hint:switch-kind' } as const;
@@ -134,13 +135,16 @@ function strip(app: GameCommandApp, words: string, middle: number, bottom: numbe
     t = app.theme,
     // Under 14 pixels the bold face stays the reading face, not the capitals of the titles.
     size = 13,
-    h = app.touchMode ? 34 : noticeStrip,
-    w = Math.min(app.viewWidth - 16, Math.ceil(c.textWidth(words, size, true)) + 50),
+    // On a narrow phone the line breaks onto a second line rather than being cut.
+    rows = wrapText(c, words, app.viewWidth - 16 - 44, size, 2, true),
+    h = Math.max(app.touchMode ? 34 : noticeStrip, rows.length * 16 + 12),
+    w = Math.min(app.viewWidth - 16, Math.ceil(Math.max(...rows.map((row) => c.textWidth(row, size, true)))) + 50),
     x = Math.round(Math.max(8, Math.min(app.viewWidth - 8 - w, middle - w / 2))),
     r = new Rect(x, Math.round(bottom - h), w, h);
   board(c, r, { cut: 5 });
   hintStud(c, r.x + 18, r.y + r.h / 2);
-  c.text(new Rect(r.x + 32, r.y, r.w - 42, r.h), c.elideText(words, w - 44, size, true), t.text, size, true, Align.Start);
+  rows.forEach((row, i) =>
+    c.text(new Rect(r.x + 32, r.y + (h - rows.length * 16) / 2 + i * 16, r.w - 42, 16), row, t.text, size, true, Align.Start));
   return r;
 }
 /** The hint's mark: a small gilt diamond, two flat tones. */

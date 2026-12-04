@@ -646,6 +646,12 @@ export class Context {
     const logicalSize = size > 0 ? size : this.tokens.fontSize,
       font = this.fittedFont(value, bold, logicalSize, bounds.w, fontContext),
       points = Math.fround(logicalSize * 0.75 * this.faceScale(font));
+    // A capture may ask which texts are cut off: zero cost unless it set the list.
+    const clips = (globalThis as { textClips?: { value: string; need: number; room: number }[] }).textClips;
+    if (clips) {
+      const need = this.measure(value, font, logicalSize);
+      if (need > bounds.w + 0.5 || value.includes('…')) clips.push({ value, need: Math.round(need), room: Math.round(bounds.w) });
+    }
     this.paint(JSON.stringify(['T', bounds, color, points, align, horizontalOffset, font, value]), () => {
       const label = new this.tvg.Text()
         .font(font)

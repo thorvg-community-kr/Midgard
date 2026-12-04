@@ -2,7 +2,8 @@
 import { heldWords, tallyRoom } from './run-tally';
 import { bestRun } from './best-run';
 import type { Scene, ThorVGNamespace } from '@thorvg/webcanvas';
-import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
+import { Align, ButtonStyle, Context, EventType, Key, Rect, Theme, board, button, loadKoreanFont, scrollArea, slab, tag, tone, well, type Color, type NativeFontMetrics, type ScrollState } from '../../../../packages/native-ui/src/index';
+import { wrapText } from './game-combat-hud';
 import { locale, locales, setLocale, storeLocale, type Locale } from '../../../../packages/localization/src/index';
 import {
   emptyEvent,
@@ -1288,18 +1289,28 @@ export class SceneApplication implements Application {
   private settingLabel(row: Rect): number {
     return Math.round(row.w * (this.touchInput ? 0.4 : 0.44));
   }
+  /** Words of a settings row: on two smaller lines where one does not fit a narrow window, never cut. */
+  private settingWords(r: Rect, words: string, ink: Color, align = Align.Start): void {
+    const c = this.overlay;
+    if (c.textWidth(words, 13) <= r.w || r.h < 30) {
+      c.text(r, c.elideText(words, r.w, 13), ink, 13, false, align);
+      return;
+    }
+    const rows = wrapText(c, words, r.w, 12, 2);
+    rows.forEach((row, i) => c.text(new Rect(r.x, r.y + (r.h - rows.length * 14) / 2 + i * 14, r.w, 14), row, ink, 12, false, align));
+  }
   /** A label, and a value in a well between a minus and a plus that walk `steps`. */
   private settingStepper<T extends number | undefined>(theme: Theme, id: string, label: string, steps: readonly T[], value: T,
     shown: string, set: (value: T) => void): (row: Rect) => void {
     return (row) => {
       const labelW = this.settingLabel(row), knob = this.touchInput ? touchTarget : 36, x = row.x + labelW,
         valueW = row.w - labelW - 2 * knob - 8, at = steps.indexOf(value);
-      this.overlay.text(new Rect(row.x, row.y, labelW - 6, row.h), this.overlay.elideText(label, labelW - 6, 13), theme.text, 13);
+      this.settingWords(new Rect(row.x, row.y, labelW - 6, row.h), label, theme.text);
       button(this.overlay, `settings/${id}/less`, new Rect(x, row.y, knob, row.h), '\u2212',
         () => set(stepped(steps, value, -1)), ButtonStyle.Default, at !== 0);
       const face = new Rect(f(x + knob + 4), row.y, valueW, row.h);
       well(this.overlay, face, undefined, { cut: 3 });
-      this.overlay.text(face, this.overlay.elideText(shown, valueW - 8, 13), theme.text, 13, false, Align.Center);
+      this.settingWords(new Rect(face.x + 4, face.y, face.w - 8, face.h), shown, theme.text, Align.Center);
       button(this.overlay, `settings/${id}/more`, new Rect(f(x + knob + 8 + valueW), row.y, knob, row.h), '+',
         () => set(stepped(steps, value, 1)), ButtonStyle.Default, at !== steps.length - 1);
     };
@@ -1342,7 +1353,7 @@ export class SceneApplication implements Application {
   /** The experiments: one On/Off row each (`experiment-settings.ts`), applied at once. */
   private experimentRows(theme: Theme): ((row: Rect) => void)[] {
     return experimentNames.map(([key, name]) => (row: Rect) => {
-      this.overlay.text(new Rect(row.x, row.y, this.settingLabel(row), row.h), name, theme.text, 13);
+      this.settingWords(new Rect(row.x, row.y, this.settingLabel(row) - 6, row.h), name, theme.text);
       this.settingPair(row, `experiments/${key}/`, ['On', 'Off'], (index) => (index === 0) === experimentOn(key),
         (index) => changeExperiment(key, index === 0));
     });
@@ -1381,7 +1392,7 @@ export class SceneApplication implements Application {
         pair(row, 'elites/', ['On', 'Off'], (index) => (index === 0) === dials.elites, (index) => changed({ elites: index === 0 }));
       },
       (row) => {
-        this.overlay.text(new Rect(row.x, row.y, labelOf(row), row.h), 'Grows with your strength', theme.text, 13);
+        this.settingWords(new Rect(row.x, row.y, labelOf(row) - 6, row.h), 'Grows with your strength', theme.text);
         pair(row, 'might/', ['On', 'Off'], (index) => (index === 0) === dials.might, (index) => changed({ might: index === 0 }));
       },
       (row) => {
