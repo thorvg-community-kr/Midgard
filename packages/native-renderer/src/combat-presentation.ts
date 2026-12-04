@@ -1,5 +1,6 @@
 // One frame of combat presentation, in drawing order: ground marks, bars, contact effects (their
 // particles and the crowd's chips are drawn with every other particle, `particles/particle-draw.ts`), text.
+import { updateFoeSkillFx } from './foe-skill-fx';
 import type { Town } from '../../engine/src/town';
 import { updateCombatEffects } from './combat-effects';
 import { combatLayers } from './combat-paint';
@@ -33,5 +34,6 @@ export function updateCombatPresentation(
   updateOdinSkillFx(s, town);
   updateAesir(s, town);
   updateKindSkillFx(s, town);
+  updateFoeSkillFx(s, town);
   updateCombatText(s, town);
 }

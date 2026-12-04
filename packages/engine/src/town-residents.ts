@@ -1,3 +1,4 @@
+import { foeSlowPace } from './foe-skills';
 import { odinPace, steadyOdinSpeed } from './odin-pace';
 import { chilledPace } from './campaign-steps';
 import { frozenPace } from './boss-patterns';
@@ -138,7 +139,7 @@ export function walkingSpeed(this: ResidentTown, p: Person): number {
   if (isOdin(p)) speed = f(steadyOdinSpeed(this.odinGait, this.time, f(walkSpeed.open * odinPace * (p.boost?.pace ?? 1)), speed));
   // A frost blow of the campaign chills for a moment (`campaign-steps.ts`).
   // The frost breath all but freezes the struck for a moment (`boss-patterns.ts`).
-  return f(speed * chilledPace(this, p) * frozenPace(this, p));
+  return f(speed * chilledPace(this, p) * frozenPace(this, p) * foeSlowPace(this, p));
 }
 export function walk(this: ResidentTown, p: Person, dt: number): void {
   const speed = this.walkingSpeed(p),

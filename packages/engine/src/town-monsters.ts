@@ -1,3 +1,4 @@
+import { foeBlowTaken } from './foe-skills';
 import { auraBlow } from './aesir-aura';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
@@ -371,6 +372,8 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (foe.health <= 0) return false;
   if (by && foe.animal === null) this.engage(by);
   if (foe.rank === MonsterRank.Den) this.combatState.struckAt.set(foe.id, this.time);
+  damage = foeBlowTaken(this, foe, damage);
+  if (damage < 0) return false;
   foe.health = f(foe.health - damage);
   if (foe.health > 0) return false;
   if (!by) return true;

@@ -1,3 +1,4 @@
+import { stepFoeSkill } from './foe-skills';
 import { advanceSieges, guardianSlam } from './dungeon-siege';
 import { nativeRandomRadial } from './native-random-order';
 // Translated from Town::stir in src/game/town_monsters.cpp.
@@ -189,6 +190,7 @@ export function stir(this: EncounterTown, dt: number): void {
     // The guardian can strike the ground from behind its own front rank.
     if (beast.rank === MonsterRank.Guardian &&
       (isBoss(beast) ? bossStep(this as unknown as Parameters<typeof bossStep>[0], beast) : guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined))) continue;
+    if (stepFoeSkill(this, beast, candidates, breed, raiderBite * cryBite(this, beast))) continue;
     const run = rushPace(beast, this.time, candidates), stepToFight = f(f(breed.speed * f(0.8) * pace * run) * f(dt));
     if (beast.rank === MonsterRank.Spitter) {
       front.release(beast);

@@ -372,6 +372,11 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         // A giant rears for its war cry in silence; the cry itself is its own bellow, its family's, never two within a
         // second (`giant-cry.ts`).
         if (e.text === 'cry:rear') break;
+        // A common raider's skill winds up in a low, short swing, never more than four times a second (`foe-skills.ts`).
+        if (e.text.startsWith('foe:')) {
+          if (seen && !quiet(state, 'foe-windup', 0.25, now)) sound(app, Cue.Swing, e.position, 0.35, 1.25);
+          break;
+        }
         if (e.text === 'cry' || e.text === 'cry:boss') {
           if (!quiet(state, 'giant-cry', combatSoundRules.cryGap, now) && app.renderer.visible(e.position)) {
             const fire = app.town.creature(e.creature);

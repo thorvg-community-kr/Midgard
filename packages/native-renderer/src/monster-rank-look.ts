@@ -1,4 +1,6 @@
 // How a monster's rank shows in the world: its size, a guardian's crown, recoil from blows and a rearing wind-up.
+import { foeFallen, foeLift, foeSkillRules } from '../../engine/src/foe-skills';
+import type { TownState } from '../../engine/src/town-state';
 import { CombatCue, MonsterRank } from '../../engine/src/combat-events';
 import { rankRules } from '../../engine/src/monster-ranks';
 import { monsterSize } from '../../engine/src/monster-size';
@@ -145,5 +147,7 @@ export function poseRank(town: Town, beast: Monster, root: SceneNode, body: Scen
     }
     if (rear !== null || recoil.squash > 0) body.transform(multiply(body.matrix, pose));
   }
-  return { sx, sy, dx: recoil.dx, dy: recoil.dy };
+  // A skeleton lies in its bones until it stands again; a leaping raider is drawn up in the air (`foe-skills.ts`).
+  const fallen = foeFallen(town as unknown as TownState, beast), lift = reducedMotion ? 0 : foeLift(town as unknown as TownState, beast);
+  return { sx: sx * (1 + 0.35 * fallen), sy: sy * (1 - 0.8 * fallen), dx: recoil.dx, dy: recoil.dy - lift * foeSkillRules.leap * monsterHeight(town, beast) };
 }
