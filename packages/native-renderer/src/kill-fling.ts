@@ -32,7 +32,7 @@ export const flingRules = {
 /** Whether a blow on an enemy is heavy: a crush, a crit, Odin's own, a merged tree child's. */
 export function heavyBlow(town: Town, hit: Hit): boolean {
   if (hit.onPerson || hit.blocked) return false;
-  if (hit.crit || hit.strike === StrikeKind.Crush) return true;
+  if (hit.crit || hit.heavy || hit.strike === StrikeKind.Crush) return true;
   const by = town.person(hit.attacker ?? hit.person);
   return !!by && (isOdin(by) || (isSprout(by) && sproutTier(by) >= 2));
 }

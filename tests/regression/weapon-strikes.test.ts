@@ -17,7 +17,7 @@ import type { UnitType } from '../../packages/engine/src/unit-types';
 import { varietyOf, type Variety } from '../../packages/engine/src/kind-varieties';
 import { chillPace } from '../../packages/engine/src/masteries';
 import { burningUntil, tickMageSpells } from '../../packages/engine/src/mage-spells';
-import { swingInterval } from '../../packages/engine/src/swing';
+import { blowTempo, swingInterval } from '../../packages/engine/src/swing';
 import { landBlow } from './fixtures/land-blow';
 
 function fixture() {
@@ -91,7 +91,8 @@ describe('tree-born weapon profiles and training', () => {
     ['archer', 'short-bow', 3], ['mage', 'wooden-staff', 3], ['warrior', 'wooden-sword', 2],
   ] as const)('drops an opening scout with a %s using %s in %i hits', (type, weapon, hits) => {
     const town = fixture(), p = child(town, type, weapon), scout = foe(town, point(20.4, 20));
-    scout.health = scout.vigor = 5;
+    // Blows come oftener and each is as much lighter (`blowTempo`).
+    scout.health = scout.vigor = 5 * blowTempo();
     for (let i = 1; i <= hits; ++i) {
       town.strike(p, scout);
       expect(scout.health > 0, `Hit ${i} with ${weapon}`).toBe(i < hits);
@@ -118,11 +119,11 @@ describe('tree-born weapon profiles and training', () => {
   it('gives an axe a deterministic one-and-a-half damage crit', () => {
     const town = fixture(), p = child(town, 'warrior', 'wooden-axe'), target = foe(town, point(20.4, 20));
     town.strike(p, target);
-    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p), 4);
+    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p) * blowTempo(), 4);
     target.health = target.vigor;
     town.roll = () => 0;
     town.strike(p, target);
-    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p) * 1.5, 4);
+    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p) * 1.5 * blowTempo(), 4);
     expect(town.hits().at(-1)?.crit).toBe(true);
   });
 
@@ -328,7 +329,7 @@ describe('the weapon in hand shapes the blow', () => {
       target = foe(town, point(20.8, 20)),
       behind = foe(town, point(21, 20));
     town.strike(p, target);
-    expect(100 - target.health).toBeCloseTo(town.blowStrength(p), 4);
+    expect(100 - target.health).toBeCloseTo(town.blowStrength(p) * blowTempo(), 4);
     expect([beside.health, behind.health]).toEqual([100, 100]);
     expect(town.hits().filter(hit => hit.attacker === p.id)).toHaveLength(1);
     expect(p.swingAt).toBe(town.clock());
@@ -353,7 +354,7 @@ describe('the weapon in hand shapes the blow', () => {
     town.strike(p, target);
     expect(around.every((m) => m.health < 100)).toBe(true);
     expect(beyond.health).toBe(100);
-    for (const m of around) expect(100 - m.health).toBeCloseTo(town.blowStrength(p) * strikeOf('staff').share, 4);
+    for (const m of around) expect(100 - m.health).toBeCloseTo(town.blowStrength(p) * strikeOf('staff').share * blowTempo(), 4);
   });
   it('lets bare hands and tools strike one target', () => {
     const town = fixture(),

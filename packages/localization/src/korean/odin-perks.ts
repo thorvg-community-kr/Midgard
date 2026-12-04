@@ -101,6 +101,8 @@ export const odinPerkPhrases: Phrases = {
   'Warriors raise shields that halve damage from hits that get through.':
     '전사가 방패를 장착합니다. 방패로 막지 못한 공격도 피해가 절반으로 줄어듭니다.',
   'Wider sweeps': '더 넓은 휩쓸기',
+  'Leaping strike': '도약 강타',
+  'Warriors open a fight by leaping onto a far enemy and smashing down.': '전사가 멀리 있는 적에게 뛰어올라 내려찍으며 싸움을 엽니다.',
   'Swords, axes and clubs catch more of the enemies round the blow.':
     '검, 도끼, 몽둥이가 한 번에 주위의 적을 더 많이 맞힙니다.',
   'Longer thrusts': '더 긴 찌르기',

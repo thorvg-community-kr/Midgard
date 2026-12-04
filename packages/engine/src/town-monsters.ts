@@ -1,4 +1,5 @@
 import { foeBlowTaken } from './foe-skills';
+import type { OpenerBlow } from './leap-opener';
 import { auraBlow } from './aesir-aura';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
@@ -70,7 +71,7 @@ export interface CombatTown extends TownState {
   store(gain: Resources, village: number): void;
   rewardExperience(p: Person, points: number): void;
   creatureTarget(id: number): Monster | null;
-  strike(p: Person, foe: Monster, from?: Point): void;
+  strike(p: Person, foe: Monster, from?: Point, opener?: OpenerBlow): void;
   hurtGuest(p: Person, killed: boolean): void;
   raiding(): boolean;
   resumeOrder(p: Person): boolean;
@@ -509,18 +510,21 @@ function chainTargets(town: CombatTown, first: Monster, splashReach: number, lea
  * tree child's blow is an area (`blow-area.ts`): `foe` and every other enemy inside take it whole. Anyone else's
  * keeps its weapon's old strike.
  */
-export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = p.position): void {
+export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = p.position, opener?: OpenerBlow): void {
   if (foe.health <= 0) return;
   const stats = sproutStats(p), visual = combatItem(p)?.visual;
   const critChance = stats ? (visual === 'axe' ? sproutCombatRules.axeCritChance : 0)
     : combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0);
   const crit = critChance > 0 && this.roll() < critChance;
   // A mage's or an archer's variety sets how hard it strikes (`kind-varieties.ts`).
-  const whole = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p)),
+  // A leaping strike's smash (`leap-opener.ts`) strikes harder, and at its height crushes round where it lands.
+  const whole = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p) * (opener?.power ?? 1)),
     power = f(whole * blowTempo());
   const variety = varietyOf(this, p);
   const blow = this.blowAgainst(foe, power);
-  const area = areaBlows(p) ? blowArea(this, p) : null;
+  const area = !areaBlows(p) ? null : opener?.round
+    ? { shape: 'round' as const, kind: StrikeKind.Crush, reach: opener.round, half: 0, most: opener.most, spread: 1 }
+    : blowArea(this, p);
   const base = area ? null : strikeOf(visual);
   // Every other enemy struck, with the share of the blow it takes and where its stroke comes from.
   const others: { beast: Monster; share: number; kind: StrikeKind }[] = [];
@@ -532,7 +536,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (leaps > 0)
     for (const m of chainTargets(this, foe, area?.reach ?? base!.reach, leaps)) others.push({ beast: m, share: leapShare, kind: StrikeKind.Chain });
   const kind = area?.kind ?? base!.kind,
-    stagger = area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger;
+    stagger = Math.max(opener?.reel ?? 0, area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger);
   const ranged = visual === 'bow' || visual === 'staff';
   // An ice mage's bolt chills what it strikes; with Frost bolts deeper, and the other mages' bolts lightly (`masteries.ts`).
   // An ice mage's icicle chills deeper by its tier and deeper again on one already chilled.
@@ -602,6 +606,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     strike: kind,
     primary: true,
     ...(crit ? { crit: true } : {}),
+    ...(opener ? { heavy: true } : {}),
     ...(area && area.spread !== 1 ? { spread: area.spread } : {}),
   });
   if (crit) this.emit(CombatCue.Crit, impact, { person: p.id, creature: foe.id, amount: lround(f(blow * 10)) });

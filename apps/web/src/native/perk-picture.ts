@@ -239,6 +239,9 @@ function picture(c: Context, row: PerkSpec): Scene {
   } else if (id === 'stone' || id === 'iron') {
     fit(c, scene, child(c, 'warrior', id), new Rect(1, 3, 96, 87));
     fit(c, scene, resourcePicture(c, id === 'stone' ? Product.Stone : Product.IronIngot), new Rect(89, 56, 29, 28));
+  } else if (id === 'leap') {
+    // Leaping strike: a warrior in the air, its weapon overhead.
+    fit(c, scene, child(c, 'warrior', 'wood', 'axe', false, ['leap', 0.55]), margin);
   } else if (id === 'thrust') {
     // A spear driven home: the line it runs through.
     fit(c, scene, child(c, 'warrior', 'wood', 'spear', false, ['thrust', 0.5]), margin);

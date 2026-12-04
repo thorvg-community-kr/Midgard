@@ -12,6 +12,7 @@ import { burningPatches, burningUntil } from '../../engine/src/mage-spells';
 import { chillPace } from '../../engine/src/masteries';
 import { monsterHeight } from './monster-rank-look';
 import { leapSnap, throwShot } from './shots-in-flight';
+import { smallCloud } from './footfall-dust';
 import { kindCasts, kindSkillRules, type KindCast } from '../../engine/src/kind-skills';
 import { varietyBySeed } from '../../engine/src/kind-varieties';
 import type { CombatTown } from '../../engine/src/town-monsters';
@@ -51,6 +52,15 @@ function landing(s: WorldRendererState, town: Town, cast: KindCast, heavy: boole
     burstOver(s, town, 'erupt', cast.to, cast.radius * 0.7, 3, { seed: seed + 3, at, dx: -0.5, dy: -0.6, change: { size: [2.4, 4] } });
     burstOver(s, town, 'clod', cast.to, cast.radius * 0.5, 3, { seed: seed + 4, at });
   }
+}
+/** A leaping strike (`leap-opener.ts`): dust as it springs, a small cloud and a puff of dust where it lands; at the
+ * card's height the heavy landing's arcs and clods round it. */
+function opener(s: WorldRendererState, town: Town, cast: KindCast): void {
+  const seed = cast.serial * 19;
+  burstAt(s, town, 'land-dust', { foot: cast.from, seed, at: cast.start + 0.08, change: { count: 2 } });
+  smallCloud(s, town, cast.to, seed + 1, cast.contact, 3, 1.15);
+  if ((cast.level ?? 1) >= 3) landing(s, town, cast, true);
+  else burstAt(s, town, 'land-dust', { foot: cast.to, seed: seed + 2, at: cast.contact });
 }
 function pinShot(s: WorldRendererState, town: Town, cast: KindCast): void {
   const end = cast.touched.at(-1) ?? cast.to, a = px(cast.from), b = px(end),
@@ -244,6 +254,7 @@ function begun(s: WorldRendererState, town: Town, cast: KindCast): void {
     case 'glide': return lance(s, town, cast, kindSkillRules.glide.go);
     case 'leap': return landing(s, town, cast, false);
     case 'slam': return landing(s, town, cast, true);
+    case 'opener': return opener(s, town, cast);
     case 'storm': return storm(s, town, cast);
     case 'runner': return runner(s, town, cast);
     case 'hammer': return hammer(s, town, cast);

@@ -13,6 +13,7 @@ import { landOnDungeon, targetedDungeon } from './dungeon-siege';
 import { castOdinSkills } from './odin-skills';
 import { castAesir } from './aesir-heroes';
 import { castKindSkills, landKindSkill } from './kind-skills';
+import { stepLeapOpeners } from './leap-opener';
 import { tickMageSpells } from './mage-spells';
 import type { CombatTown } from './town-monsters';
 import { markToFlee, stepOutOfMark } from './danger-marks';
@@ -162,6 +163,8 @@ export function tick(this: TickTown, dt: number): void {
   castAesir(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
   castKindSkills(this as unknown as CombatTown);
+  // Leaping strikes of the warriors (`leap-opener.ts`), a level card.
+  stepLeapOpeners(this as unknown as CombatTown);
   // What a mage's spells leave burning on the enemies and the ground (`mage-spells.ts`).
   tickMageSpells(this as unknown as CombatTown);
   landHealFlights(this);

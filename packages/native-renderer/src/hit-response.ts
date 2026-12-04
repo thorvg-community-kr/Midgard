@@ -6,7 +6,7 @@ import { lit } from '../../content/src/midgard-palette';
 
 /** Where in a blow's cycle it lands: every blow is timed so the simulation's contact falls here. */
 export const strikePhase = 0.52 / 0.7;
-const heavy = (hit: Hit) => hit.crit || hit.strike === StrikeKind.Crush;
+const heavy = (hit: Hit) => hit.crit || hit.heavy || hit.strike === StrikeKind.Crush;
 /** The impact frame: for one drawing the struck body is its pale tone whole (rime for the thought, limewash for people). */
 const paleBody: Shade = { tone: lit('limewash'), strength: 255 };
 const paleThought: Shade = { tone: lit('rime'), strength: 255 };

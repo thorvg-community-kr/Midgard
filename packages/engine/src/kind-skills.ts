@@ -30,10 +30,11 @@ import { giveRuneWard, runeWarded } from './aesir-guard';
 import { lightPatch, setBurning } from './mage-spells';
 import type { TownState } from './town-state';
 import { activeWorkStroke } from './work-stroke';
+import { landOpener } from './leap-opener';
 import { setRhythm } from './work-rhythm';
 
 export type KindSkillId = 'timber' | 'builder' | 'charge' | 'glide' | 'riposte' | 'leap' | 'slam' | 'lift' | 'pin' | 'storm'
-  | 'runner' | 'hammer' | 'orb' | 'fan' | 'fireball' | 'missiles' | 'ward';
+  | 'runner' | 'hammer' | 'orb' | 'fan' | 'fireball' | 'missiles' | 'ward' | 'opener';
 /** A pair is [second tier, third tier]. Times in seconds, ways in tiles, `power` against the unit's own blow. */
 export const kindSkillRules = {
   /** Timber rhythm: for `lasts` its felling and mining count `factor` times; a third tier's builds and roads too, and
@@ -89,7 +90,7 @@ export const kindSkillRules = {
   kept: 4,
 };
 const ranged: ReadonlySet<KindSkillId> = new Set(['pin', 'storm', 'runner', 'hammer', 'orb', 'fan', 'fireball', 'missiles', 'ward']);
-const moving: ReadonlySet<KindSkillId> = new Set(['charge', 'glide', 'leap', 'slam']);
+const moving: ReadonlySet<KindSkillId> = new Set(['charge', 'glide', 'leap', 'slam', 'opener']);
 
 /** The skills a tree child has by its kind, the weapon it was born with and its tier, the first first. */
 export function kindSkillsOf(town: TownState, p: Person): KindSkillId[] {
@@ -144,6 +145,9 @@ export interface KindCast {
   foe?: number;
   /** Arcane missiles and rune ward: who each of `falls` flies to (a creature's id, or the warded ally's). */
   marks?: number[];
+  /** A leaping strike (`leap-opener.ts`): seconds of its flight before the contact, its card's level and foe. */
+  go?: number;
+  level?: number;
 }
 interface Pending {
   at: number;
@@ -286,7 +290,7 @@ function thickest(town: CombatTown, p: Person, reach: number): Monster | null {
   return best;
 }
 /** The farthest walkable point from `from` toward `to` on the unit's own ground, in tenths of a tile. */
-function reachable(town: CombatTown, from: Point, to: Point): Point {
+export function reachable(town: CombatTown, from: Point, to: Point): Point {
   const gap = distance(from, to), steps = Math.max(1, Math.ceil(gap / 0.1));
   let last = { ...from };
   for (let i = 1; i <= steps; ++i) {
@@ -312,6 +316,15 @@ function wardFor(town: CombatTown, p: Person): Person | null {
     if (!best || q.health < best.health || (q.health === best.health && q.id < best.id)) best = q;
   }
   return best;
+}
+/** Begins a leaping strike (`leap-opener.ts`) as `p`'s swing, flying `go` seconds of its `wind` from where it stands to `to`. */
+export function recordOpener(town: CombatTown, p: Person, wind: number, go: number, after: number, to: Point, radius: number, level: number, foe: number): KindCast {
+  const cast = record(town, stateOf(town), p, 'opener', wind, after, p.position, to, radius);
+  cast.go = go;
+  cast.level = level;
+  cast.foe = foe;
+  --kindSkillTally.casts;
+  return cast;
 }
 function record(town: CombatTown, state: SkillState, p: Person, skill: KindSkillId, wind: number, after: number, from: Point, to: Point,
   radius = 0, falls: KindCast['falls'] = []): KindCast {
@@ -456,6 +469,9 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
     }
     case 'glide':
       strikeAll(alongLine(town, cast.from, cast.to, r.glide.width, pair(r.glide.most, tier)).map((e) => e.m), r.glide.power, StrikeKind.Pierce, cast.from);
+      break;
+    case 'opener':
+      landOpener(town, p, cast);
       break;
     case 'leap':
       strikeAll(within(town, cast.to, cast.radius, pair(r.leap.most, tier)), r.leap.power, StrikeKind.Cleave, cast.to);
@@ -637,7 +653,7 @@ function travel(town: CombatTown, state: SkillState): boolean {
       state.playing.delete(id);
       continue;
     }
-    const rules = kindSkillRules[cast.skill as 'charge'], go = rules.go,
+    const go = cast.go ?? kindSkillRules[cast.skill as 'charge'].go,
       t = Math.max(0, Math.min(1, (town.time - (cast.contact - go)) / go)),
       eased = cast.skill === 'glide' ? 1 - (1 - t) * (1 - t) * (1 - t) : t * t * (3 - 2 * t);
     const at = { x: f(cast.from.x + (cast.to.x - cast.from.x) * eased), y: f(cast.from.y + (cast.to.y - cast.from.y) * eased) };
@@ -700,7 +716,10 @@ export function castKindSkills(town: CombatTown): void {
   if (!experiment('kindUpgrades')) {
     if (state) {
       for (const p of state.rhythm) setRhythm(p, 1, false);
-      states.delete(town);
+      state.rhythm.clear();
+      // A leaping strike (`leap-opener.ts`) is no merged skill: it still flies.
+      while (state.casts.length && town.time - state.casts[0].start > kindSkillRules.kept) state.casts.shift();
+      if (travel(town, state)) unitsMoved(town);
     }
     return;
   }

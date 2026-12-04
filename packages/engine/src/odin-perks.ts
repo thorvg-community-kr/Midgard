@@ -84,6 +84,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', endless, ['type:mage']),
   { ...perk('units:shields', 'Shield training', 'Warriors raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
   { ...perk('units:sweeps', 'Wider sweeps', "Swords, axes and clubs catch more of the enemies round the blow.", 3), requiresAny: meleeTraining },
+  // The user, 2026-12-05: "first attack = jump then strike" (`leap-opener.ts`).
+  { ...perk('units:leap', 'Leaping strike', 'Warriors open a fight by leaping onto a far enemy and smashing down.', 3), requiresAny: meleeTraining },
   perk('units:thrust', 'Longer thrusts', 'A spear runs through more of the enemies behind its first.', 2, ['type:warrior']),
   perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
   perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
@@ -160,7 +162,7 @@ export function perkUnit(row: PerkSpec): UnitType | null {
   if (unitTypes.some(type => type.id === tail)) return tail;
   switch (id) {
     case 'work': case 'workers-fight': return 'worker';
-    case 'shields': case 'sweeps': case 'thrust': case 'master-breaker': return 'warrior';
+    case 'shields': case 'sweeps': case 'thrust': case 'leap': case 'master-breaker': return 'warrior';
     case 'arrows': case 'reach': return 'archer';
     case 'burst': case 'chain': case 'healing': return 'mage';
     default: return null;

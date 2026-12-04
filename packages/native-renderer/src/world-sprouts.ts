@@ -230,7 +230,7 @@ const clipOf: Record<SproutUse, string> = {
 const skillClip: Record<KindSkillId, string> = {
   timber: 'axe', builder: 'hammer', charge: 'lance', glide: 'thrust', riposte: 'parry', leap: 'leap', slam: 'slam',
   lift: 'uppercut', pin: 'bow-kneel', storm: 'bow-sky', runner: 'hurl', hammer: 'call-down',
-  orb: 'hurl', fan: 'hurl', fireball: 'hurl', missiles: 'hurl', ward: 'hurl',
+  orb: 'hurl', fan: 'hurl', fireball: 'hurl', missiles: 'hurl', ward: 'hurl', opener: 'leap',
 };
 /** A skill's clip phase now, its contact key on the cast's contact; a glide holds its thrust through the glide. */
 function skillPhase(cast: KindCast, clip: string, now: number): number {
@@ -631,7 +631,8 @@ export function moveSprout(
       // The swing's authored keys, its contact key on the engine's contact; on guard, the first key of the blow held.
       const sample = swing ? contactSample(now, previousSample, swing.contact) : now,
         { phase, contact } = swing ? swingPhase(swing, sample, strike) : { phase: 0, contact: 0.5 };
-      clip = cast ? skillClip[cast.skill] : shield && !item ? 'brace' : use ? clipOf[use] : 'cut';
+      // A leaping strike (`leap-opener.ts`) leaps with a blade or a haft and slams down with a maul.
+      clip = cast ? (cast.skill === 'opener' && held?.visual === 'mace' ? 'slam' : skillClip[cast.skill]) : shield && !item ? 'brace' : use ? clipOf[use] : 'cut';
       sampleClip(pose, clip, cast ? skillPhase(cast, clip, sample) : cueTo(clip, phase, contact));
       untilContact = swing ? Math.max(0, swing.contact - now) : Infinity;
       // A stroke keeps the side it began on: a foe that steps across mid-swing turns it on the next one.
