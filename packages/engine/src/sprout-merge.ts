@@ -19,7 +19,7 @@ import { hash01 } from './numeric';
 import { putDown, releaseClaim } from './ground-loads';
 import { settleUnitStats } from './odin-perks';
 import { Activity, type Person } from './person';
-import { isTreeBorn, sproutTier, tierRules } from './sprout-rules';
+import { isTreeBorn, sproutTier, tierRules, tierWork } from './sprout-rules';
 import { swinging } from './swing';
 import type { Town } from './town';
 import type { TownState } from './town-state';
@@ -43,7 +43,7 @@ export const mergeRules = {
    * and 10). */
   health: [1, 1, 2.7, 7.5],
   blow: [1, 1, 2.7, 7.5],
-  work: [1, 1, 3, 9],
+  work: tierWork,
   carries: [1, 1, 3, 9],
   /** Only a unit at least this whole merges. */
   whole: 0.5,

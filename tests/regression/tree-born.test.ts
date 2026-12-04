@@ -99,8 +99,9 @@ describe('a tree child', () => {
       expect(heldGear(p).map((item) => item.id)).toEqual(['wooden-axe', 'wooden-pick', 'wooden-mallet', 'wooden-shovel']);
       expect(+p.vitalityMultiplier().toFixed(2)).toBe(0.4);
       expect([+attackDamage(p).toFixed(6), attackReach(p), armorProtection(p)]).toEqual([0.45, 0.45, 0]);
-      expect(+workEfficiency(p, 'woodcutting').toFixed(6)).toBe(0.45);
-      expect(+workEfficiency(p, 'mining').toFixed(6)).toBe(0.45);
+      // Felling and mining go at three quarters of that (`gatherRules.pace`).
+      expect(+workEfficiency(p, 'woodcutting').toFixed(6)).toBe(0.3375);
+      expect(+workEfficiency(p, 'mining').toFixed(6)).toBe(0.3375);
       // What it holds does not count against what it gathers.
       expect(carryLimit(p)).toBe(19);
     }

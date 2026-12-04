@@ -24,8 +24,8 @@ describe('a tree child', () => {
       p = child(town);
     expect(held(p)).toEqual(['wooden-axe', 'wooden-mallet', 'wooden-pick', 'wooden-shovel']);
     expect(odinOf(town)!.inventory).toHaveLength(backpackSize);
-    // A born worker's quicker hands (0.3) take half again of the 0.1 a wooden tool adds, at each of its works.
-    expect(['woodcutting', 'mining', 'construction', 'digging'].map((work) => +workEfficiency(p, work as 'mining').toFixed(6))).toEqual([0.45, 0.45, 0.45, 0.45]);
+    // A born worker's quicker hands (0.3) take half again of the 0.1 a wooden tool adds, at each of its works; it fells and mines at three quarters of that.
+    expect(['woodcutting', 'mining', 'construction', 'digging'].map((work) => +workEfficiency(p, work as 'mining').toFixed(6))).toEqual([0.3375, 0.3375, 0.45, 0.45]);
     p.activity = Activity.Roadwork;
     expect(+workEfficiency(p, 'construction').toFixed(6)).toBe(0.45);
   });

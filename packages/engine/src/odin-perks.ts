@@ -17,7 +17,7 @@ import { aesirDue, aesirOffer, takeAesir, type AesirCost } from './aesir';
 import type { Town } from './town';
 import { odinOf } from './odin-identity';
 import type { Person } from './person';
-import { isTreeBorn, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
+import { isTreeBorn, rangeRules, sproutRules, type OdinBoost, type SproutStats } from './sprout-rules';
 import { treeBornGame, treeGivesNotice } from './sprouts';
 import type { TownState } from './town-state';
 import { raiseGear, restoreBirthGear } from './sprout-gear';
@@ -87,6 +87,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:thrust', 'Longer thrusts', 'A spear runs through more of the enemies behind its first.', 2, ['type:warrior']),
   perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
   perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
+  // The user, 2026-12-05: "our ranged units, through a range upgrade card, after upgrading to level 3, equal to the enemy".
+  { ...perk('units:reach', 'Longer reach', 'Archers and mages shoot from farther away.', rangeRules.levels), requiresAny: ['type:archer', 'type:mage'] },
   perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
   // A common spell of every mage (`kind-skills.ts`): the user, 2026-12-03, "I'd like there to be common spells too."
   perk('units:ward', 'Rune ward', 'Mages throw a rune to a hurt ally in a fight; it takes the worst of the next blow.', 3, ['type:mage']),
@@ -159,7 +161,7 @@ export function perkUnit(row: PerkSpec): UnitType | null {
   switch (id) {
     case 'work': case 'workers-fight': return 'worker';
     case 'shields': case 'sweeps': case 'thrust': case 'master-breaker': return 'warrior';
-    case 'arrows': return 'archer';
+    case 'arrows': case 'reach': return 'archer';
     case 'burst': case 'chain': case 'healing': return 'mage';
     default: return null;
   }
@@ -170,7 +172,9 @@ export const perkRules = {
   unitBlow: 0.2,
   /** A level's choice is rarer since 2026-12-03 (a level every 45 to 75 s of battle, the user: "each choice precious,
    * but never starved"), so each card counts about twice what it did. */
-  workerWork: 0.5,
+  /** Busy workers: work rises toward this much more, each level closing `close` of what is left (it was half again a
+   * level, without end). */
+  workerWork: 0.6,
   typeHealth: 0.4,
   typeBlow: 0.4,
   odinPace: 0.12,
@@ -494,7 +498,7 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
     health = 1 + perkRules.unitHealth * perkCount(town, 'units:health') + perkRules.typeHealth * own,
     blow = 1 + perkRules.unitBlow * perkCount(town, 'units:blow') + perkRules.typeBlow * own,
     workTraining = type === 'worker' ? perkCount(town, 'units:work') : 0,
-    work = 1 + perkRules.workerWork * workTraining,
+    work = 1 + perkRules.workerWork * (1 - (1 - perkRules.close) ** workTraining),
     tough = perkCount(town, 'units:tough-' + type), fleet = perkCount(town, 'units:pace-' + type),
     quickened = type === 'worker' ? 0 : perkCount(town, 'units:quick-' + type),
     toward = (most: number, n: number) => 1 + most * (1 - (1 - perkRules.close) ** n);
@@ -502,6 +506,8 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
     sweep = melee && hasPerk(town, 'units:sweeps'),
     chain = type === 'mage' && hasPerk(town, 'units:chain'),
     heal = type === 'mage' && hasPerk(town, 'units:healing'),
+    ranged = type === 'archer' || type === 'mage',
+    reach = ranged ? 1 + (rangeRules.enemyOver - 1) * Math.min(rangeRules.levels, perkCount(town, 'units:reach')) / rangeRules.levels : 1,
     trained = own > 0 || workTraining > 0 || tough > 0 || fleet > 0 || quickened > 0 || sweep || chain || heal || (melee && hasPerk(town, 'units:shields'));
   const merged = {
     health: mergeRules.health[tier] ?? 1, blow: mergeRules.blow[tier] ?? 1, work: mergeRules.work[tier] ?? 1,
@@ -512,7 +518,7 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
       (1 + perkRules.unitPaceMost * (1 - (1 - perkRules.unitPaceClose) ** perkCount(town, 'units:pace'))),
     ...(quickened ? { quick: toward(perkRules.quickMost, quickened) } : {}), blow: stats.blow * blow * merged.blow, gear: stats.gear * blow * merged.blow,
     work: stats.work * work * merged.work, tools: stats.tools * work * merged.work,
-    sweep, chain, heal, trained,
+    sweep, chain, heal, trained, ...(reach !== 1 ? { reach } : {}),
     ...(tier > 1 ? { pack: mergeRules.carries[tier] ?? 1 } : {}),
   };
 }

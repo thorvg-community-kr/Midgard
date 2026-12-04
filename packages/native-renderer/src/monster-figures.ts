@@ -119,6 +119,8 @@ function showPose(state: Posed, clip: RigClip, frame: number, step: number): voi
 }
 export interface MonsterMoment {
   walking: boolean;
+  /** A raider running in (`rushing` in the engine): its run clip, if it has one. */
+  running?: boolean;
   /** Tiles moved since the last frame. */
   moved: number;
   /** Projected ground travel in the figure's drawing units, for a distance-driven gait. */
@@ -147,6 +149,7 @@ export function poseMonster(body: SceneNode, moment: MonsterMoment, seconds = mo
     hold = moment.hold ?? 1,
     emerged = moment.emerged ?? -1,
     emerging = emerged >= 0 && emerged < emergeSeconds;
+  if (moment.walking) state.gait = moment.running && kind.run ? kind.run : state.rank === MonsterRank.Swarmer ? (kind.run ?? kind.walk) : kind.walk;
   if (!emerging && !moment.boss && moment.windup == null && moment.blow < 0 && moment.walking) {
     const walking = state.gait === kind.walk, travel = walking ? kind.stepTravel?.walk : kind.stepTravel?.run;
     state.stride += travel && moment.groundAdvance !== undefined

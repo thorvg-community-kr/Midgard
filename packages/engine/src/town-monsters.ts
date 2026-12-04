@@ -49,7 +49,8 @@ import { crowdedBy, standToFight } from './fighter-ring';
 import { disengage } from './ranged-disengage';
 import { chainFromBlow } from './odin-skills';
 import type { Town } from './town';
-import { beginSwing, swingInterval } from './swing';
+import { beginSwing, blowTempo, swingInterval } from './swing';
+import { setOutRunning } from './raider-rush';
 import { sproutCombatRules, sproutStats, sproutTier } from './sprout-rules';
 import { pushAway } from './combat-shove';
 import { spendHornGuard } from './aesir-guard';
@@ -212,6 +213,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     // It climbs out of the ground of the land beyond: where a wider screen than the widest views shows its mouth
     // (`playAreaRules.sight`), it is seen rising there in the family's look, never popping into view.
     if (bounded(town)) beast.bornAt = town.time;
+    setOutRunning(beast, town.time);
     rankMonster(beast, rank);
     if (hard !== 1) {
       setOutHardness.set(beast, hard);
@@ -274,8 +276,11 @@ export function monsterBite(
   slam = false,
   ranged = false,
 ): void {
+  // A raider bites more often and as much lighter (`siegeRaids.biteTempo`); a boss and a slam keep their own.
+  const tempo = beast.raider && beast.rank !== MonsterRank.Guardian && !slam ? siegeRaids.biteTempo : 1;
+  power *= tempo;
   // A chilled enemy's bites come slower too, by the root of its chill (`masteries.ts`).
-  beast.ready = town.time + (breed.pause * rankPause(beast)) / Math.sqrt(chillPace(town as unknown as TownState, beast));
+  beast.ready = town.time + (breed.pause * rankPause(beast) * tempo) / Math.sqrt(chillPace(town as unknown as TownState, beast));
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
   // A merged sword ready for it parries and answers at once (`kind-skills.ts`).
@@ -508,7 +513,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     : combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0);
   const crit = critChance > 0 && this.roll() < critChance;
   // A mage's or an archer's variety sets how hard it strikes (`kind-varieties.ts`).
-  const power = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p));
+  const whole = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p)),
+    power = f(whole * blowTempo());
   const variety = varietyOf(this, p);
   const blow = this.blowAgainst(foe, power);
   const area = areaBlows(p) ? blowArea(this, p) : null;
@@ -535,7 +541,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     frost = chillBy !== null,
     chillIt = (m: Monster) => chill(this, m, chillBy!.chill, chillBy!.chillSeconds, 'deepen' in chillBy! ? chillBy.deepen : 0, 'floor' in chillBy! ? chillBy.floor : chillBy!.chill),
     // A fire mage's fireball sets what it takes burning (`mage-spells.ts`).
-    burnRate = visual === 'staff' && variety === 'fire' ? f(power * varietyRules.fire.burn) : 0;
+    burnRate = visual === 'staff' && variety === 'fire' ? f(whole * varietyRules.fire.burn) : 0;
   const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);

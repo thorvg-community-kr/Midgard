@@ -18,6 +18,7 @@ import { stepRounds } from './raid-rounds';
 import { heldFast } from './odin-skill-rows';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
 import { CombatCue, MonsterRank, combatRules } from './combat-events';
+import { rushPace } from './raider-rush';
 import { beyond, gateActive, gateOrder, raidableBuilding, updateGateOpenings } from './gate-progression';
 import { belongsToFaction } from './faction';
 import { boundForOdin, buildingBound, losePrey, planRaiderApproach, pursueResident, queuedStep, raidPackPaces, separateMonsters } from './monster-navigation';
@@ -188,7 +189,7 @@ export function stir(this: EncounterTown, dt: number): void {
     // The guardian can strike the ground from behind its own front rank.
     if (beast.rank === MonsterRank.Guardian &&
       (isBoss(beast) ? bossStep(this as unknown as Parameters<typeof bossStep>[0], beast) : guardianSlam(this, beast, choosePrey(beast, candidates) ?? undefined))) continue;
-    const stepToFight = f(f(breed.speed * f(0.8) * pace) * f(dt));
+    const run = rushPace(beast, this.time, candidates), stepToFight = f(f(breed.speed * f(0.8) * pace * run) * f(dt));
     if (beast.rank === MonsterRank.Spitter) {
       front.release(beast);
       if (spit(this, beast, candidates, breed, stepToFight, (beast.raider ? raiderBite : 1) * cryBite(this, beast))) continue;
@@ -227,7 +228,7 @@ export function stir(this: EncounterTown, dt: number): void {
       beast.path = this.grid.clear(beast.position, at, Infinity, true) ? [at] : this.grid.path(beast.position, at, true).slice(1);
     }
     this.wreck(beast, dt);
-    let step = queuedStep(this, beast, f((beast.raider ? f(breed.speed * f(0.8) * pace * (packPaces?.get(beast) ?? 1)) : f(0.5)) * f(dt)));
+    let step = queuedStep(this, beast, f((beast.raider ? f(breed.speed * f(0.8) * pace * run * (packPaces?.get(beast) ?? 1)) : f(0.5)) * f(dt)));
     while (step > 0 && beast.path.length) {
       const gap = distance(beast.position, beast.path[0]),
         next =

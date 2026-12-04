@@ -2,7 +2,7 @@ import { Product, Resources, Structure, resourceKeys } from './building-catalog'
 import { isOdin } from './odin-identity';
 import { rhythmOf } from './work-rhythm';
 import { Activity, Calling, type Person } from './person';
-import { isTreeBorn, sproutCombatRules, sproutRules, sproutStats } from './sprout-rules';
+import { gatherRules, isTreeBorn, sproutCombatRules, sproutRules, sproutStats, sproutTier, tierWork } from './sprout-rules';
 import { naturalAttributes, scalingBonus, weaponGrades, type AttackAttribute, type Attributes, type Scaling, type WeaponShape } from './weapon-scaling';
 
 export const backpackSize = 15;
@@ -114,6 +114,8 @@ const tierOf: Record<ItemMaterial, number> = { wood: 1, bone: 1, stone: 2, iron:
 const twoHandedVisuals: readonly (EquipmentVisual | null)[] = ['axe', 'pickaxe', 'hoe', 'shovel', 'spear', 'bow', 'staff'];
 // Centre-to-centre reach in ground tiles. Across the isometric view one tile spans 45 pixels.
 export const bareReach = 0.32;
+/** The first bow's reach: the enemy's shots are measured from it (`rankRules.spitReach`). */
+export const shortBowReach = 2.6;
 const toolReach = 0.45, maceReach = 0.52, swordReach = 0.62, spearReach = 0.74;
 const entry = (id: string, name: string, data: Partial<ItemSpec>): ItemSpec => {
   const item: ItemSpec = {
@@ -381,7 +383,7 @@ export const itemCatalog: readonly ItemSpec[] = [
   },
   weapon('wooden-sword', 'Wooden sword', 'sword', 'wood', 1, swordReach, new Resources(0, 4)),
   weapon('wooden-club', 'Wooden club', 'mace', 'wood', 1, maceReach, new Resources(0, 4)),
-  weapon('short-bow', 'Short bow', 'bow', 'wood', 1, 2.6, new Resources(0, 5)),
+  weapon('short-bow', 'Short bow', 'bow', 'wood', 1, shortBowReach, new Resources(0, 5)),
   weapon('wooden-spear', 'Wooden spear', 'spear', 'wood', 1, spearReach, new Resources(0, 4)),
   weapon('wooden-staff', 'Wooden staff', 'staff', 'wood', 1, 1.6, new Resources(0, 4)),
   entry('pack-basket', 'Pack basket', {
@@ -593,7 +595,8 @@ export const odinReachScale = 1.2;
 export function attackReach(person: Person): number {
   const item = combatItem(person), sprout = sproutStats(person);
   if (!item) return bareReach;
-  const reach = sprout && item.visual === 'spear' ? swordReach * sproutCombatRules.spearReach : item.reach;
+  const reach = sprout && item.visual === 'spear' ? swordReach * sproutCombatRules.spearReach
+    : sprout?.reach && (item.visual === 'bow' || item.visual === 'staff') ? item.reach * sprout.reach : item.reach;
   return isOdin(person) ? reach * odinReachScale + (person.boost?.spear ?? 0) : reach;
 }
 export const armorProtection = (person: Person): number =>
@@ -616,8 +619,14 @@ export const workEfficiency = (person: Person, kind: WorkKind): number => {
   const rate =
     sproutRate(person, workItem(person, kind)) ??
     workItem(person, kind)?.rate ?? (kind === 'construction' && person.activity === Activity.Roadwork ? 0 : bareHandsRate);
-  return isOdin(person) && kind !== 'crafting' ? Math.max(rate, odinWorkRate) * (person.boost?.work ?? 1) : rate * rhythmOf(person, kind);
+  return isOdin(person) && kind !== 'crafting' ? Math.max(rate, odinWorkRate) * (person.boost?.work ?? 1) : rate * rhythmOf(person, kind) * gathering(person, kind);
 };
+/** A tree child's felling and mining against its building (`gatherRules`): `stats.work` carries the merged tier's work. */
+function gathering(person: Person, kind: WorkKind): number {
+  if (!isTreeBorn(person) || (kind !== 'woodcutting' && kind !== 'mining')) return 1;
+  const tier = sproutTier(person);
+  return gatherRules.pace * (gatherRules.tier[tier] ?? 1) / (tierWork[tier] ?? 1);
+}
 /** Seconds to fell a tree or break a load of stone at `rate`; matches `harvestDuration`. */
 export const harvestSeconds = (rate: number): number => 6 / rate;
 /** Items of one kind in different makes share a line: a wooden, a flint and an iron sword. */

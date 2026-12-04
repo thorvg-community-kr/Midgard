@@ -109,10 +109,22 @@ export const siegeRaids = {
   bruteLateFrom: 20,
   bruteLate: 0.005,
   bruteLateMost: 0.35,
-  /** From minute `rangedFrom` a spitter's share, which fights from range, grows by `rangedGrowth` a minute up to `rangedMost`. */
-  rangedFrom: 7,
-  rangedGrowth: 0.01,
-  rangedMost: 0.15,
+  /** The battle's tempo (the user, 2026-12-05: "The battle still seems to lack a sense of speed."): a raider but a boss
+   * bites every `biteTempo` of its pause, each bite that much lighter, so what it takes a second is unchanged (as
+   * `swingRules.interval` for Odin's side). It runs in ("when they first come out, they come running"): `rush` times its
+   * pace from setting out until one of Odin's is within `rushNear` tiles, it is struck, or `rushMost` seconds pass
+   * (`raider-rush.ts`). */
+  biteTempo: 0.75,
+  rush: 1.6,
+  rushNear: 4,
+  rushMost: 20,
+  /** Share of a group that shoots from range (a spitter; an archer in the frost and the fire): `rangedFirst` on day 1
+   * rising evenly to `rangedLast` by the flow's minute `rangedFull` (day 9's, at three minutes a day), taken from the
+   * swarm (the user, 2026-12-05: "I'd like the enemies to have many ranged ones too."; it was none before minute 7 and
+   * 15% at most). */
+  rangedFirst: 0.25,
+  rangedLast: 0.4,
+  rangedFull: 24,
   /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200, then 80), the days' own
    * numbers under it (`dayFill`). */
   mostRaiders: 100,
@@ -272,7 +284,7 @@ export function flowRank(minutes: number, roll: number, press = 0): MonsterRank 
   const share = (from: number, growth: number, most: number) => Math.min(most, Math.max(0, (minutes - from) * growth)),
     late = Math.max(0, minutes - siegeRaids.bruteLateFrom) * siegeRaids.bruteLate,
     brutes = dials.brutes ? Math.min(siegeRaids.brutesAll, Math.min(siegeRaids.bruteLateMost, share(siegeRaids.brutesFrom, siegeRaids.bruteGrowth, siegeRaids.bruteMost) + late) + press) : 0,
-    ranged = dials.ranged ? share(siegeRaids.rangedFrom, siegeRaids.rangedGrowth, siegeRaids.rangedMost) : 0;
+    ranged = dials.ranged ? siegeRaids.rangedFirst + (siegeRaids.rangedLast - siegeRaids.rangedFirst) * Math.min(1, Math.max(0, minutes) / siegeRaids.rangedFull) : 0;
   if (roll < brutes) return MonsterRank.Brute;
   if (roll < brutes + ranged) return MonsterRank.Spitter;
   return roll < brutes + ranged + siegeRaids.plain ? MonsterRank.Grunt : MonsterRank.Swarmer;

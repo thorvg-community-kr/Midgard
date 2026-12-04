@@ -2,8 +2,9 @@ import { MonsterRank } from './combat-events';
 import type { Monster, Person } from './person';
 import { distance } from './geometry';
 import { f32 as f } from './numeric';
-import { armorProtection, combatItem } from './equipment';
+import { armorProtection, combatItem, shortBowReach } from './equipment';
 import { siegeRaids } from './raid-progression';
+import { rangeRules } from './sprout-rules';
 const shotWeapon = (p: Person): boolean => combatItem(p)?.visual === 'bow' || combatItem(p)?.visual === 'staff';
 
 export const rankRules = {
@@ -18,12 +19,15 @@ export const rankRules = {
   swarmerPace: 1.3,
   swarmerPause: 0.6,
   spitterHealth: 0.3,
-  spitterStrength: 0.7,
+  /** A spitter bites a little less a second than a grunt (1.4 over its 1.8 pause), since it strikes from afar; it was
+   * 0.7, about two fifths. */
+  spitterStrength: 1.4,
   spitterPace: 0.9,
   spitterPause: 1.8,
-  /** Tiles a spitter spits from, and how close it lets a resident come before backing off. */
-  spitReach: 4.5,
-  spitShy: 2.4,
+  /** Tiles a spitter spits from, `rangedOver` times the first bow's reach (the user, 2026-12-05: "The enemies' range
+   * should by default be longer"; it was 4.5), and how close it lets anyone come before backing off. */
+  spitReach: shortBowReach * rangeRules.enemyOver,
+  spitShy: 2,
   /** Farthest a spitter backs off from its home. */
   spitRoam: 4,
   /** Hide absorbs this much of a blow. A strong, well-matched weapon cuts through it more readily.

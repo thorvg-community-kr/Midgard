@@ -38,7 +38,7 @@ export type KindSkillId = 'timber' | 'builder' | 'charge' | 'glide' | 'riposte' 
 export const kindSkillRules = {
   /** Timber rhythm: for `lasts` its felling and mining count `factor` times; a third tier's builds and roads too, and
    * every tree child building beside it (within `crew`) works `crewFactor` times as fast meanwhile. */
-  timber: { every: 8, lasts: 1.6, factor: 3 },
+  timber: { every: 8, lasts: 1.6, factor: 2 },
   builder: { crew: 2.2, crewFactor: 1.5 },
   /** Piercing charge (spear): lowers the spear and drives through a line. */
   charge: { every: 5, start: 3.8, wind: 0.22, go: 0.26, after: 0.3, travel: [2.4, 3.2], width: 0.5, most: [4, 6], power: 1.5, push: [0.25, 0.55] },

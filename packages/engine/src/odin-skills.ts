@@ -11,6 +11,7 @@
 // beside him (`runWolves`). An older save's entries for the skills that went (Gungnir thrown, Grasping roots, War cry,
 // Mending pulse, the first spear, the Valkyrie) are counted as choices made and do nothing.
 // Deterministic (no roll at all) and transient: nothing of them is saved.
+import { blowTempo } from './swing';
 import { experiment } from './experiments';
 import { distance, type Point } from './geometry';
 import { creaturesNear } from './nearby-units';
@@ -114,7 +115,7 @@ export function chainAt(level: number): { leaps: number; shares: number[] } {
 export function chainFromBlow(town: CombatTown, odin: Person, first: Monster, struck: readonly Monster[]): void {
   const level = skillLevel(town, 'chain');
   if (!level) return;
-  const { leaps, shares } = chainAt(level), hop = skillRules.chain.hop, blow = town.blowStrength(odin),
+  const { leaps, shares } = chainAt(level), hop = skillRules.chain.hop, blow = town.blowStrength(odin) * blowTempo(),
     taken = new Set(struck.map((m) => m.id)), path: Point[] = [{ ...first.position }];
   taken.add(first.id);
   let from = first.position;

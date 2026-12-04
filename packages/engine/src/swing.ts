@@ -52,8 +52,10 @@ interface Tally {
   cut: number;
 }
 export const swingRules = {
-  /** Seconds between the starts of two blows, as between two blows before; a swing never lasts longer. */
-  interval: 1,
+  /** Seconds between the starts of two blows; a swing never lasts longer. It was 1 until the user wrote, on 2026-12-05,
+   * "The battle still seems to lack a sense of speed.": each blow is as much lighter (`blowTempo`), so a second's harm
+   * is unchanged. */
+  interval: 0.75,
   /** Tiles beyond its reach at which a target still takes the blow at its contact: the fight's own margin
    * (`noticeRules.margin` in `fight-reach.ts`, which this module does not import: it sits low in the engine's imports). */
   margin: 0.25,
@@ -84,9 +86,9 @@ export const swingRules = {
     hoe: { length: 0.5, contact: 0.56 },
   } as Record<string, { length: number; contact: number }>,
   /** A shot flies this many pixels a second over the drawn ground, and never shorter or longer than these. */
-  shotSpeed: 340,
-  shotShortest: 0.22,
-  shotLongest: 0.7,
+  shotSpeed: 425,
+  shotShortest: 0.18,
+  shotLongest: 0.56,
 };
 /** How long `p`'s swing lasts and where in it the blow lands, by what it holds. */
 export function swingShape(p: Person): { length: number; contact: number } {
@@ -99,6 +101,8 @@ const varietyQuick = (town: TownState | undefined, p: Person): number =>
   town && isTreeBorn(p) && combatItem(p)?.visual === 'staff' && varietyOf(town, p) === 'lightning' ? varietyRules.lightning.quick : 1;
 const swingSpeed = (p: Person, town?: TownState): number =>
   varietyQuick(town, p) * heartQuick(p) * (p.boost?.quick ?? 1) * (p.unitStats?.quick ?? 1) * (isTreeBorn(p) && combatItem(p)?.visual === 'sword' ? sproutCombatRules.swordSpeed : 1) * (1 + tierRules.speed * (sproutTier(p) - 1));
+/** A blow's share against one of the old one-second rhythm, so that quicker blows strike no harder a second. */
+export const blowTempo = (): number => swingRules.interval;
 export const swingInterval = (p: Person, town?: TownState): number => swingRules.interval / swingSpeed(p, town);
 /** Round an authored action offset to the next simulation frame. */
 export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;

@@ -1,4 +1,5 @@
 import { MonsterRank } from '../../engine/src/combat-events';
+import { rushing } from '../../engine/src/raider-rush';
 import { foeLook } from '../../engine/src/campaign-steps';
 import { isOdin } from '../../engine/src/odin-identity';
 import { isSprout } from '../../engine/src/sprouts';
@@ -352,6 +353,7 @@ export function moveAgents(
         legs = walking || settles;
         poseMonster(rig.body, {
           walking: legs,
+          running: walking && rushing(beast),
           moved: settles ? Math.max(settle!.rate, settleRules.least) : stride,
           groundAdvance: settles ? undefined : groundAdvance,
           blow,

@@ -107,6 +107,8 @@ export const odinPerkPhrases: Phrases = {
   'A spear runs through more of the enemies behind its first.': '창이 첫 적 뒤에 선 적들까지 더 많이 꿰뚫습니다.',
   'Wider bursts': '더 넓은 폭발',
   "Mages' bolts burst over more of the enemies round them.": '마법사의 마법탄이 주위의 적을 더 넓게 휩쓸며 터집니다.',
+  'Longer reach': '더 긴 사거리',
+  'Archers and mages shoot from farther away.': '궁수와 마법사가 더 먼 곳에서 공격합니다.',
   'Scattering arrows': '흩어지는 화살',
   "Archers' arrows catch more of the enemies where they land.": '궁수의 화살이 떨어진 자리의 적을 더 많이 맞힙니다.',
   'Forked bolts': '연쇄 마법',

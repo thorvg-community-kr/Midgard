@@ -1,3 +1,4 @@
+import { blowTempo } from '../../packages/engine/src/swing';
 import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
@@ -139,7 +140,7 @@ describe('blows', () => {
     const blow = town.blowStrength(p);
     town.roll = () => 0;
     town.strike(p, foe);
-    expect(foe.health).toBeCloseTo(100 - blow * combatRules.critDamage, 4);
+    expect(foe.health).toBeCloseTo(100 - blow * combatRules.critDamage * blowTempo(), 4);
     expect(town.hits().at(-1)).toMatchObject({ crit: true, attacker: p.id });
     expect(cues(town, CombatCue.Crit)[0]).toMatchObject({ person: p.id, creature: foe.id });
     town.roll = () => 0.15;

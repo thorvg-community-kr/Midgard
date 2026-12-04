@@ -47,7 +47,8 @@ function step(town: Town, seconds: number) {
 function enemy(town: Town, p: Person, offset = point(.5, 0)) {
     const foe = new Monster(town.nextMonster++, 0, add(p.position, offset));
     foe.home = { ...foe.position };
-    foe.health = 1;
+    // One blow's worth: a blow is three quarters of the old one-second blow (`blowTempo`).
+    foe.health = .75;
     foe.raider = true;
     foe.ready = town.time + 100;
     town.beasts.push(foe);

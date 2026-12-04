@@ -24,6 +24,8 @@ export interface SproutStats {
   pack?: number;
   /** Whether Odin has chosen an upgrade for this kind of unit. */
   trained?: boolean;
+  /** A bow's or a staff's reach is this many times its own (`units:reach`, "Longer reach"); absent is one. */
+  reach?: number;
   /** Its blows come this many times as often (its kind's "Quick" card); absent is one. */
   quick?: number;
 }
@@ -56,6 +58,17 @@ export const sproutCombatRules = {
    * Mending light gives `trained` times as much and one more. */
   heal: { share: 0.14, below: 0.8, reach: 3.4, interval: 4, most: 2, odin: 0.25, trained: 1.4 },
 };
+/** Gathering only, not building or roads (the user, 2026-12-05: "the workers seem to gather resources far too fast
+ * (especially the ones fully levelled up)"): a tree child fells and mines at `pace` of its work, and a merged one's work
+ * at felling and mining is `tier` times a first tier's in place of `mergeRules.work`: a little under the three or nine
+ * it was made of, since it carries that many in one trip. */
+/** The enemy's shots reach `enemyOver` times the first bow (`rankRules.spitReach`); "Longer reach" closes that gap for
+ * Odin's bows and staffs in `levels` even steps, so at its last they reach as far, a staff by the same factor (the user,
+ * 2026-12-05: "through a range upgrade card, after upgrading to level 3, equal to the enemy"). */
+export const rangeRules = { enemyOver: 1.5, levels: 3 };
+/** A merged tree child's work, by tier, at building and roads (`mergeRules.work`). */
+export const tierWork = [1, 1, 3, 9];
+export const gatherRules = { pace: 0.75, tier: [1, 1, 2.5, 6] };
 export const sproutRules = {
   /** A tree gives one unit, and one more for every "One more from each tree" Odin has chosen, up to this (it was 5:
    * with armies of thirty a tree of five filled a day's losses in one press). */
