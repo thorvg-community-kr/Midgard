@@ -68,8 +68,9 @@ function advanceSettlement(app: GameRenderApp, elapsed: number, afterTick?: () =
   const frequency = 60;
   const speed = app.gameSpeed(),
     ticks = app.pendingSimulationTicks + (speed > 0 ? elapsed * frequency * speed : 0);
-  const steps = Math.floor(ticks + 1e-8);
-  app.pendingSimulationTicks = Math.max(0, ticks - steps);
+  // A slow frame at a raised speed never owes more ticks than a slow frame at ×1, or each frame makes the next slower.
+  const steps = Math.min(Math.floor(ticks + 1e-8), 16);
+  app.pendingSimulationTicks = Math.min(1, Math.max(0, ticks - steps));
   if (!steps) app.dispatchWork();
   for (let i = 0; i < steps; i++) {
     if (i === steps - 1) beforeTick(app.town);

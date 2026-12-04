@@ -3,6 +3,7 @@ import { settleFoundingLevels } from '../../../../packages/engine/src/level-up';
 import { stageEpilogue } from './epilogue';
 import { ensureOdin } from '../../../../packages/engine/src/odin-player';
 import { perkOffer } from '../../../../packages/engine/src/odin-perks';
+import { Key } from '../../../../packages/native-ui/src/index';
 import { clearOdinInput, heldKeyEvent, odinEvent, playingOdin, resumeOdinControls } from './odin-controls';
 import { holdOpening, perkCardsOpen, startOpeningWait } from './odin-perk-hud';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
@@ -350,7 +351,7 @@ export class GameApplication implements Application {
     if (this.game.town && !this.game.town.titleShowcase && !this.options?.combatScenario && perkOffer(this.game.town)?.kind === 'opening' && !perkCardsOpen(this.game)) {
       clearOdinInput(this.game.town);
       const control = e.type.startsWith('Pointer') && e.finger !== 'stick' && this.game.context.controlAt(e.x, e.y);
-      if (!control) return;
+      if (!control && !(e.type === 'KeyDown' && e.key === Key.Escape)) return;
     }
     // A finger held as Odin's joystick is Odin's alone, never the interface's.
     if (e.finger === 'stick') {
@@ -604,7 +605,8 @@ export class GameApplication implements Application {
         this.dirty = true;
         this.lastTime = -1;
         return true;
-      } catch {
+      } catch (error) {
+        console.error('The saved game could not be read', error);
         return false;
       }
     }

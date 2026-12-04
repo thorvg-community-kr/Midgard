@@ -10,6 +10,8 @@ export interface CheckpointEntities {
   creatures: Row[];
 }
 
+const nonFinite = new Set(['Infinity', '-Infinity', 'NaN']);
+
 export class CheckpointArchive extends SaveArchive {
   private indices = { buildings: 0, units: 0, creatures: 0 };
   private active = new WeakMap<object, Row>();
@@ -45,6 +47,10 @@ export class CheckpointArchive extends SaveArchive {
         if (typeof Reflect.get(target, name) === 'bigint') {
           if (typeof value !== 'string' || !/^\d{1,20}$/.test(value)) throw new Error('Invalid checkpoint counter');
           value = BigInt(value);
+        } else if (typeof Reflect.get(target, name) === 'number') {
+          // Checkpoints written before non-finite numbers were named hold null for an idle hold's Infinity.
+          if (value === null) value = Infinity;
+          else if (nonFinite.has(value as string)) value = Number(value);
         }
         codec.write(values, value);
       }
@@ -54,7 +60,8 @@ export class CheckpointArchive extends SaveArchive {
     } else {
       for (const name of Object.keys(schema)) {
         const value = Reflect.get(target, name);
-        row[name] = typeof value === 'bigint' ? value.toString() : value;
+        // JSON has no Infinity or NaN (an idle hold waits until Infinity), so they are written as their names.
+        row[name] = typeof value === 'bigint' || (typeof value === 'number' && !Number.isFinite(value)) ? String(value) : value;
       }
     }
   }

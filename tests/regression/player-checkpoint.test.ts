@@ -39,4 +39,17 @@ describe('player slot checkpoints', () => {
     data.units.pop();
     expect(() => decodeTown(JSON.stringify(data), factory)).toThrow();
   });
+
+  it('loads a unit that waits until Infinity, as Odin idle does', () => {
+    const town = newOdinTown(5);
+    town.folk[0].until = Infinity;
+    const text = checkpointText(playerCheckpoint(town));
+    expect(decodeTown(text, factory).folk[0].until).toBe(Infinity);
+    // Checkpoints written before the fix held null there and must still load.
+    const data = JSON.parse(text);
+    delete data.checksum;
+    data.units[0].until = null;
+    const old = checkpointText({ ...data, state: Uint8Array.from(atob(data.state), (c) => c.charCodeAt(0)) });
+    expect(decodeTown(old, factory).folk[0].until).toBe(Infinity);
+  });
 });
