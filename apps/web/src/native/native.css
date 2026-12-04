@@ -20,6 +20,16 @@ body {
   -webkit-touch-callout: none;
   outline: none;
 }
+#picture-lost {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  border: 0;
+  padding: 24px;
+  background: rgba(31, 27, 46, 0.86);
+  color: #ded2be;
+  font: 18px sans-serif;
+}
 #startup-error {
   position: fixed;
   inset: 24px;

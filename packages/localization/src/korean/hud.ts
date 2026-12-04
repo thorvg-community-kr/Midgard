@@ -81,6 +81,7 @@ export const hudPhrases: Phrases = {
   'Game saved.': '게임을 저장했습니다.',
   'Could not save the game.': '게임을 저장하지 못했습니다.',
   'Could not load the saved game.': '저장된 게임을 불러오지 못했습니다.',
+  'The picture was lost. Tap to reload and continue.': '화면 표시가 끊겼습니다. 탭하면 다시 불러와 이어합니다.',
   'That run is over.': '이미 끝난 판입니다.',
   'Could not preview the save. Showing a new world.':
     '저장 파일을 미리 볼 수 없습니다. 새 세계를 표시합니다.',

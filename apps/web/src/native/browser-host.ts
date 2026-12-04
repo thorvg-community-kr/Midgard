@@ -1,6 +1,7 @@
 import type { Canvas, ThorVGNamespace } from '@thorvg/webcanvas';
 import { keepPortrait } from './turn-upright';
 import { Key } from '../../../../packages/native-ui/src';
+import { translate } from '../../../../packages/localization/src';
 import { emptyEvent, type Application, type AppEvent } from './application-contracts';
 import { applicationCursor } from './browser-cursor';
 import { BrowserTouch } from './browser-touch';
@@ -277,7 +278,8 @@ export class BrowserHost {
   private ownsFocus(): boolean {
     return (
       document.hasFocus() &&
-      (document.activeElement === this.element || document.activeElement === this.textInput)
+      // With nothing else focused (a page just loaded, focus dropped by the browser) the keys are still the game's.
+      (document.activeElement === this.element || document.activeElement === this.textInput || document.activeElement === document.body || !document.activeElement)
     );
   }
   private syncTextInput(event?: AppEvent): void {
@@ -317,6 +319,8 @@ export class BrowserHost {
   private get canvas(): Canvas {
     return this.world.canvas!;
   }
+  private reloadTimer?: number;
+  private reloadOffer?: HTMLButtonElement;
   private get surfaceLost(): boolean {
     return this.world.lost || !!this.hud?.lost;
   }
@@ -334,11 +338,13 @@ export class BrowserHost {
       }
       surface.lost = true;
       surface.releaseCanvas();
+      this.offerReload();
     }, { signal });
     surface.element.addEventListener('webglcontextrestored', () => {
       if (this.closed || !surface.lost) return;
       surface.lost = false;
       if (this.surfaceLost) return;
+      this.withdrawReload();
       invalidateWebCanvasRasterResources();
       const resume = this.resumeAfterRestore;
       this.resumeAfterRestore = false;
@@ -346,6 +352,25 @@ export class BrowserHost {
       this.render(this.renderedAt);
       if (resume) this.start();
     }, { signal });
+  }
+  /** A browser that does not give the picture back (a phone short of memory) would leave the game standing for good. */
+  private offerReload(): void {
+    if (this.reloadTimer !== undefined || this.reloadOffer) return;
+    this.reloadTimer = window.setTimeout(() => {
+      this.reloadTimer = undefined;
+      if (this.closed || !this.surfaceLost) return;
+      const offer = (this.reloadOffer = document.createElement('button'));
+      offer.id = 'picture-lost';
+      offer.textContent = translate('The picture was lost. Tap to reload and continue.');
+      offer.addEventListener('click', () => location.reload());
+      document.body.append(offer);
+    }, 4000);
+  }
+  private withdrawReload(): void {
+    if (this.reloadTimer !== undefined) clearTimeout(this.reloadTimer);
+    this.reloadTimer = undefined;
+    this.reloadOffer?.remove();
+    this.reloadOffer = undefined;
   }
   private alignHud(element = this.hud?.element): void {
     if (!element) return;
