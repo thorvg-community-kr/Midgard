@@ -346,6 +346,7 @@ export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = '
       touched[y * map.width() + x] = Math.max(touched[y * map.width() + x], laid.touched);
     }
   // The tiles read again as the generator reads them; the old anchorage rock, now under the valley's meadow, is ground.
+  if (brow.scale) fillStoneHoles(map, { left, top, right, bottom });
   const giant = map.giant();
   for (let y = top; y <= bottom; ++y)
     for (let x = left; x <= right; ++x) {
@@ -365,6 +366,27 @@ export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = '
       if (tile.trees && hash01(map.seed(), x, y, 0x7417) < (brow.scale ? browRules.small.thin : browRules.thin)) tile.trees = tile.wild = 0;
     }
   if (brow.scale) unhideTrees(map, touched, { left, top, right, bottom });
+}
+/**
+ * Map 2: a sample of the ground sunk below the rock while three or four of its neighbours stand above it is raised to
+ * their height. The veins' noise sinks single half-tile samples, and the ground traced round each of them a little
+ * square of grass in the stone (the user, 2026-12-05).
+ */
+function fillStoneHoles(map: WorldMap, box: { left: number; top: number; right: number; bottom: number }): void {
+  const stride = map.width() * 2 + 1, rows = map.height() * 2 + 1, high = browRules.small.veins.rock, layer = map.layers[Layer.Elevation];
+  for (let pass = 0; pass < 3; ++pass) {
+    const raise: [number, number][] = [];
+    for (let j = Math.max(1, box.top * 2); j <= box.bottom * 2 + 2 && j < rows - 1; ++j)
+      for (let i = Math.max(1, box.left * 2); i <= box.right * 2 + 2 && i < stride - 1; ++i) {
+        const k = j * stride + i;
+        if (layer[k] > high) continue;
+        let n = 0, sum = 0;
+        for (const d of [1, -1, stride, -stride, stride + 1, stride - 1, 1 - stride, -1 - stride]) if (layer[k + d] > high) { ++n; sum += layer[k + d]; }
+        if (n >= 5) raise.push([k, sum / n]);
+      }
+    if (!raise.length) return;
+    for (const [k, to] of raise) layer[k] = to;
+  }
 }
 /**
  * Map 2: about half the trees that stand mostly hidden behind a bigger one are left out (the user, 2026-12-05: "there

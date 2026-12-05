@@ -76,13 +76,14 @@ export const browRules = {
     scale: 0.7, thin: 0.15, woods: 0.2, deepest: -0.48,
     /** Its stone (`veinAt`): the noise's grain across the wall and down from it, the vein's cut and how much it rises
      * farther out, how far down the veins run (and by how much the noise varies it), the apron's depth and the open
-     * ground about the start, in the land's own tiles. */
+     * ground about the start, in the land's own tiles; and the rock's height, under which a sample hemmed in by rock is
+     * raised (`fillStoneHoles`). */
     /** The wall over the valley: how much deeper the main range runs back, and a higher range `back` tiles behind its
      * crest, moved by the noise up to `backVary`. */
     wall: { depth: 6, back: 7, backVary: 2.5 },
     /** Trees hidden behind a bigger one (`unhideTrees`): how much bigger the one in front, and the share left out. */
     hidden: { bigger: 1.2, share: 0.5 },
-    veins: { across: 0.45, down: 0.15, vein: 0.35, thin: 0.2, reach: 7, reachVary: 3, apron: 1.5, home: 4 },
+    veins: { across: 0.45, down: 0.15, vein: 0.35, thin: 0.2, reach: 7, reachVary: 3, apron: 1.5, home: 4, rock: 0.7 },
   },
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,
