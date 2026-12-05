@@ -84,14 +84,14 @@ const maxFloaters = 64;
  * first; a solid hit shows one time in `solidShare`'s, a glancing one not in a crowd view (more than `crowd` numbers alive).
  */
 export const damageNumberRules = {
-  base: 5,
+  base: 4.3,
   tier: [1, 1.12, 1.25],
   odin: 1.3,
   land: { glancing: 0.8, solid: 1, clean: 1.2 } as Record<HitLand, number>,
   crit: 1.45,
   kill: 1.15,
-  least: 3.8,
-  most: 11,
+  least: 3.3,
+  most: 9.5,
   life: { glancing: 0.45, solid: 0.6, clean: 0.8 } as Record<HitLand, number>,
   critLife: 1,
   cap: 50,
