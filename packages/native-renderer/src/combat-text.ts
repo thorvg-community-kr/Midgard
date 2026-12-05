@@ -130,8 +130,8 @@ const edgeAsked = (): boolean => {
 export const numberScheme: { scheme: NumberScheme; edge: boolean } = { scheme: chosenScheme(), edge: edgeAsked() };
 const white = lit('limewash'), paleGilt = mix(lit('gilt'), white, 0.45);
 const schemeInk = {
-  a: { glancing: mix(white, lit('plaster'), 0.5), solid: white, clean: white, crit: lit('gilt'), kill: white },
-  b: { glancing: mix(lit('bone'), lit('stone'), 0.35), solid: white, clean: paleGilt, crit: lit('fire'), kill: lit('gilt') },
+  a: { glancing: mix(white, lit('plaster'), 0.5), solid: white, clean: white, crit: lit('gilt'), kill: lit('bannerRed') },
+  b: { glancing: mix(lit('bone'), lit('stone'), 0.35), solid: white, clean: paleGilt, crit: lit('gilt'), kill: lit('bannerRed') },
 } as const;
 /** The striker's own colour, lightened, for scheme C. */
 function sourceInk(town: Town, p: Person | undefined): Rgb {
@@ -146,7 +146,8 @@ function numberInk(town: Town, striker: Person | undefined, land: HitLand, crit:
   const scheme = numberScheme.scheme;
   if (scheme === 'c') return sourceInk(town, striker);
   const inks = schemeInk[scheme];
-  return crit ? inks.crit : killed ? inks.kill : inks[land];
+  // A kill is red whatever felled it; a crit is gilt with a flick under it (the user, 2026-12-05).
+  return killed ? inks.kill : crit ? inks.crit : inks[land];
 }
 
 export interface Floater {
@@ -175,7 +176,7 @@ export interface Floater {
   land?: HitLand;
   odin?: boolean;
   lean?: number;
-  /** A kill's gilt flick under its number. */
+  /** A crit's gilt flick under its number. */
   mark?: ShapeNode;
   /** Where the pose wants it this frame and its shown size, for the separation pass (world units). */
   pose?: { x: number; y: number; k: number; cx: number; cy: number; w: number; h: number; alpha: number };
@@ -395,8 +396,8 @@ function addHit(s: WorldRendererState, state: TextState, hit: Hit, monsters: rea
   // Beside its own body, past it from the striker, a little scattered.
   item.lean = item.side * (tall * r.beside + hash01(seed, serial, 3, 17) * r.scatter.x);
   item.lift += hash01(seed, serial, 5, 19) * r.scatter.y;
-  if (killed) {
-    // A kill's flick: a short tapered gilt stroke under the number, in the number's own frame.
+  if (hit.crit) {
+    // A crit's flick: a short tapered gilt stroke under the number, in the number's own frame.
     const c = centre(s, state, item.text, item.front.size, item.front.font), x0 = c.cx - c.w * 0.5, x1 = c.cx + c.w * 0.55,
       y0 = c.cy + c.h * 0.7, lip = Math.max(1.4, size * 0.16), mark = new ShapeNode();
     mark.moveTo(x0, y0 + lip * 0.5).lineTo(x1, y0 - lip * 0.9).lineTo(x1 - lip * 0.6, y0 + lip * 0.6).close().fill(...lit('gilt'));

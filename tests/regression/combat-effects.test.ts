@@ -181,7 +181,7 @@ describe('combat text', () => {
     frame(s, town);
     const byKind = new Map(combatTextOf(s).map((f) => [f.kind, f]));
     const expected: [TextKind, readonly number[], string][] = [
-      [TextKind.Crit, lit('fire'), '3'],
+      [TextKind.Crit, lit('gilt'), '3'],
       [TextKind.Taken, tone.rust, '-7'],
       [TextKind.Level, textStyles[TextKind.Level].color, 'Level 5'],
       [TextKind.Block, tone.sand, 'Block'],
@@ -568,7 +568,7 @@ describe('monster rank', () => {
     moveAgents(s, town, new Traffic(), 0, []);
     frame(s, town);
     expect(() => s.adapter.sync(s.root)).not.toThrow();
-    expect(combatLayers(s).text.children.every((n) => n instanceof TextNode)).toBe(true);
+    expect(combatLayers(s).text.children.every((n) => n instanceof TextNode || n instanceof ShapeNode)).toBe(true);
     s.adapter.dispose();
   });
 });
