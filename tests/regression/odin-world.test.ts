@@ -1,4 +1,3 @@
-import { choosePerk } from '../../packages/engine/src/odin-perks';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { resetInvasionDials, setInvasionDials } from '../../packages/engine/src/raid-progression';
 import { newOdinTown, odinOf, steerOdin } from '../../packages/engine/src/odin-player';
@@ -118,7 +117,7 @@ describe('Odin in the settlement world', () => {
     expect(town.stock().stone - stone + loadsOnGround(town).stone).toBeGreaterThan(0);
     expect(heldAmount(p, Product.Stone)).toBe(0);
   });
-  it('builds his first tent alone and receives his shovel from Roads', () => {
+  it('holds the road shovel from the start and builds his first tent and road alone', () => {
     // The horde is not this test's subject: alone against it he would fight and not build.
     setInvasionDials({ stream: false });
     onTestFinished(resetInvasionDials);
@@ -132,9 +131,7 @@ describe('Odin in the settlement world', () => {
     const from = camp.door(),
       to = point(from.x + 4, from.y);
     const road = town.network.road(town.network.add([sharpAnchor(from), sharpAnchor(to)]))!;
-    expect(roadShovel(p)).toBeNull();
-    expect(town.orderRoadwork([p.id], road.id)).toBe(false);
-    choosePerk(town, 'set:roads');
+    // Roads are given (`givenPerks`): no card is chosen for them.
     expect(roadShovel(p)?.id).toBe('camp-shovel');
     expect(town.orderRoadwork([p.id], road.id)).toBe(true);
     workUntil(town, () => road.built >= 1);

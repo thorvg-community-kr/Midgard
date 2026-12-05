@@ -10,7 +10,7 @@ import { odinOf, odinPast } from './odin-identity';
 import { Person, Role, Calling, Race, Activity } from './person';
 import { Headwear, Whiskers } from './person-appearance';
 import { appearanceOf } from './person-look';
-import { addInventory } from './equipment';
+import { addInventory, giveRoadShovel } from './equipment';
 import { distance, normalized, point, type Point } from './geometry';
 import { canControl } from './faction';
 import { screenPace } from './screen-pace';
@@ -60,6 +60,8 @@ function placeOdin(town: Town, near: Point): Person {
   p.autoMode = false;
   addInventory(p, 'wooden-spear');
   p.equipment.weapon = p.inventory.findIndex((stack) => stack?.item === 'wooden-spear') + 1;
+  // Roads are given (`givenPerks`), so he holds the road shovel from the start.
+  giveRoadShovel(p);
   town.folk.push(p);
   town.reveal(at.x, at.y, 8);
   return town.folk[town.folk.length - 1];
@@ -71,6 +73,7 @@ function placeOdin(town: Town, near: Point): Person {
 export function ensureOdin(town: Town): Person | null {
   if (town.controlFaction !== 0) return odinOf(town);
   const odin = odinOf(town) ?? placeOdin(town, refuge(town, town.world.camp())?.threshold() ?? town.world.camp());
+  giveRoadShovel(odin);
   gatherOldStores(town);
   becomeTreeBorn(town);
   // The shore is shaped on every load as at the start (`shore-shaping.ts`): done already, it changes nothing.

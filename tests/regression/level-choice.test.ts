@@ -182,16 +182,17 @@ describe('a level that brings a choice', () => {
     expect(ui.has('perk-cards/card-0')).toBe(false);
     ui.dispose();
   });
-  it('puts the road in hand as soon as its card is chosen', () => {
+  it('opens the build menu on Materials as soon as Resource yards is chosen (Roads being given)', () => {
     const town = begun(), ui = fixture(town);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
     ui.draw();
-    expect(perkOffer(town)!.cards.map(card => card.id)[0]).toBe('set:roads');
+    expect(perkOffer(town)!.cards.map(card => card.id)[0]).toBe('set:yards');
     ui.click('perk-cards/card-0');
     ui.draw();
     ui.draw();
-    expect(ui.app.selectTool).toHaveBeenLastCalledWith(Tool.Road);
+    // Materials, the third group.
+    expect(ui.app.globalCard).toBe(3);
     expect(ui.app.paused).toBe(false);
     ui.dispose();
   });

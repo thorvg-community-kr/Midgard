@@ -304,16 +304,15 @@ describe('the founding chain of a tree-born game', () => {
       if (goal.building !== Structure.Count) expect(structureOpen(town, goal.building), goal.title).toBe(true);
       return [goal.title];
     });
-  it('offers only the tent at the start and gates each building on the preceding lesson', () => {
+  it('offers only the tent and the given road at the start and gates each building on the preceding lesson', () => {
     const town = newOdinTown(5), at = town.map().camp();
-    expect(menu(town)).toEqual(['Tent']);
+    expect(menu(town)).toEqual(['Tent', 'Road']);
     expect(town.canPlace(Structure.Camp, at, 0).ok).toBe(false);
     expect(quests(town)[0]).toBe('Build a tent');
     const tent = stand(town, Structure.Tent);
-    // The campfire is given, never built (`first-fire.ts`): Roads comes next.
-    expect(quest(town)).toBe('Choose Roads');
-    choosePerk(town, 'set:roads');
+    // The campfire and Roads are given (`first-fire.ts`, `givenPerks`): a road is laid next, and Roads is no card.
     expect(quest(town)).toBe('Lay a road');
+    expect(choosePerk(town, 'set:roads')).toBe(false);
     town.roads().add([sharpAnchor(at), sharpAnchor(point(at.x+3, at.y))], 1);
     expect(quest(town)).toBe('Choose Resource yards');
     expect(buildingUnlock(town, Structure.Lumberyard).reason).toBe('Choose Resource yards at a new level');

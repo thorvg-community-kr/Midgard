@@ -29,7 +29,7 @@ export const dayLevels = 5;
 const endless = ['units:health', 'units:warrior', 'units:archer', 'units:mage', 'units:warrior', 'rune:might'];
 const choices = [
   // Every fighting kind is open from the start since 2026-12-03; the kinds' strength rows stand where their opening was.
-  'units:warrior', 'set:roads', 'set:yards',
+  'units:warrior', 'set:yards',
   'set:stores', 'units:archer', 'units:warrior',
   'set:homes', 'life:more', 'units:mage',
   'units:stone', 'rune:might', 'units:archer',

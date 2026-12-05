@@ -248,7 +248,9 @@ export function perksOf(town: TownState): string[] {
 /** Rows every game holds from the start. Never offered: they are taken as often as they can be. Since 2026-12-03 every
  * fighting kind is open from the start (the user: remove the cards that open kinds; a fighter is drawn among all
  * three, `fighter-births.ts`). An older save's `perk:type:*` entries count as choices made and do nothing more. */
-export const givenPerks: readonly string[] = ['type:warrior', 'type:archer', 'type:mage'];
+// Roads are given too since 2026-12-06 (the user: "road building: just make it default"): no Roads card; the opening
+// choice and the founding chain begin at Resource yards.
+export const givenPerks: readonly string[] = ['type:warrior', 'type:archer', 'type:mage', 'set:roads'];
 const given = (town: TownState, id: string): boolean => givenPerks.includes(id);
 export function perkCount(town: TownState, id: string): number {
   let count = given(town, id) ? 1 : 0;
@@ -335,7 +337,7 @@ const openingDue = (town: TownState): boolean =>
 function openingCards(town: TownState): PerkSpec[] {
   // Every kind is open, so the unit's card is one kind's strength, which also tilts the fighters' births toward it.
   const kinds = ['warrior', 'archer', 'mage'], kind = kinds[Math.floor(hash01(town.world.seed(), 0, 0, 0x0be1) * kinds.length)];
-  return ['set:roads', 'units:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
+  return ['set:yards', 'units:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
 }
 const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
 /** The kinds with a living tree child: their rows are drawn more often. */

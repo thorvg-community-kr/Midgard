@@ -117,20 +117,20 @@ describe('a level gained', () => {
   it('keeps the founding offers in order when combat earns them before the first tent', () => {
     const town = newOdinTown(5), odin = odinOf(town)!;
     town.rewardExperience(odin, 2000);
-    // The campfire is given, not chosen (`first-fire.ts`): Roads comes first.
-    expect(first(town)).toBe('set:roads');
+    // The campfire and Roads are given (`first-fire.ts`, `givenPerks`): Resource yards comes first.
+    expect(first(town)).toBe('set:yards');
     expect(takeOffered(town, 0)).toBe(true);
     const loaded = loadSavedTown(encodeTown(town));
-    expect(first(loaded)).toBe('set:yards');
+    expect(first(loaded)).toBe('set:stores');
     takeOffered(loaded, 2);
-    expect(first(loaded)).toBe('set:yards');
+    expect(first(loaded)).toBe('set:stores');
     expect(swapPerk(loaded, 1)).toBe(true);
-    expect(first(loaded)).toBe('set:yards');
+    expect(first(loaded)).toBe('set:stores');
     takeOffered(loaded, 1);
     expect(ids(loaded)).toHaveLength(3);
-    expect(first(loaded)).toBe('set:yards');
-    takeOffered(loaded, 0);
     expect(first(loaded)).toBe('set:stores');
+    takeOffered(loaded, 0);
+    expect(first(loaded)).not.toBe('set:stores');
   });
   it('gives one level for each first completion and deals the fifth offer by seed', () => {
     let town = newOdinTown(5);
@@ -144,15 +144,15 @@ describe('a level gained', () => {
     };
     town.rewardExperience(odinOf(town)!, 3);
     build(Structure.Tent, 0);
-    expect([odinOf(town)!.level, odinOf(town)!.experience, first(town)]).toEqual([2, 0, 'set:roads']);
+    expect([odinOf(town)!.level, odinOf(town)!.experience, first(town)]).toEqual([2, 0, 'set:yards']);
     takeOffered(town, 0);
+    // The first road still pays a level, though Roads is given.
     const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
     const road = town.roads().add(path, 0.4);
     town.completeConstruction();
-    expect(first(town)).toBe('set:yards');
+    expect([odinOf(town)!.level, first(town)]).toEqual([3, 'set:stores']);
     takeOffered(town, 0);
     build(Structure.Quarry, 5);
-    expect(first(town)).toBe('set:stores');
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
     expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['units:work', 'set:training', 'rune:healing']]);
@@ -175,7 +175,7 @@ describe('a level gained', () => {
     takeOffered(town, 0);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
-    expect([odin.level, first(town)]).toEqual([3, 'set:yards']);
+    expect([odin.level, first(town)]).toEqual([3, 'set:stores']);
   });
   it('loads old camp and ringfort stock into the same pouch and keeps it through clearing and reloading', () => {
     const old = new Town(5), at = old.map().camp();

@@ -130,15 +130,15 @@ describe('build menu unlocks', () => {
     ui.app.globalCard = buildGroups(ui.app.town).findIndex((g) => g.name === name) + 1;
     ui.draw(() => commandCard.call(ui.app, buildMenuBounds.call(ui.app, 1024, 768), 1));
   };
-  it('opens on the buildings at once while a single group has something to build', () => {
-    // Nothing is founded yet: the camp is all there is to place.
+  it('offers Housing and Roads from the start, the road asking for no choice', () => {
+    // Nothing is founded yet: the tent and the given road are all there is to place.
     const town = new Town(5, 32),
       ui = fixture(town);
     try {
-      expect(openGroups(town).map(({ group }) => group.name)).toEqual(['Housing']);
+      expect(openGroups(town).map(({ group }) => group.name)).toEqual(['Housing', 'Roads']);
       page(ui, '');
-      expect(ui.control('global/card-pick-Tent')).toBeDefined();
-      expect(ui.control('global/card-group-Housing')).toBeUndefined();
+      expect(ui.control('global/card-group-Housing')).toBeDefined();
+      expect(ui.control('global/card-group-Roads')).toBeDefined();
     } finally {
       ui.dispose();
     }
@@ -155,17 +155,17 @@ describe('build menu unlocks', () => {
       trackUnlocks(ui.app);
       expect(waiting()).toEqual([]);
       camp.progress = 1;
-      town.told.push('perk:set:roads');
+      // The road is given: it was there from the first frame, so nothing is written for it.
       trackUnlocks(ui.app);
-      expect(waiting()).toEqual(['Unlocked: Road']);
+      expect(waiting()).toEqual([]);
       town.told.push('road', 'perk:set:yards');
       trackUnlocks(ui.app);
-      expect(waiting()).toEqual(['Unlocked: Road', 'Opened: Resource yards: Lumberyard, Quarry']);
+      expect(waiting()).toEqual(['Opened: Resource yards: Lumberyard, Quarry']);
       expect(ui.app.guide.card).toBeNull();
       expect(ui.app.guide.queue).toEqual([]);
       expect(town.notices).toEqual([]);
       trackUnlocks(ui.app);
-      expect(waiting()).toHaveLength(2);
+      expect(waiting()).toHaveLength(1);
       const housing = buildGroups(town).find((g) => g.tools.includes(Tool.Quarry))!;
       expect(freshGroup(ui.app, housing.tools)).toBe(true);
       page(ui, housing.name);
@@ -184,10 +184,10 @@ describe('build menu unlocks', () => {
       ui.app.town = other;
       trackUnlocks(ui.app);
       other.placed[0].progress = 1;
-      other.told.push('perk:set:roads');
+      other.told.push('perk:set:yards');
       trackUnlocks(ui.app);
       expect(other.notices).toHaveLength(1);
-      expect(other.notices[0]).toBe('Unlocked: Road');
+      expect(other.notices[0]).toBe('Opened: Resource yards: Lumberyard, Quarry');
       // A loaded game is read silently.
       const loaded = settlement();
       ui.app.town = loaded;

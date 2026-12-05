@@ -219,7 +219,7 @@ export function toolNeeds(town: Town, tool: Tool): UnlockRequirement[] {
     done: completedFacility(town, kind),
     facility: kind,
   });
-  if (tool === Tool.Road) return [{ text: 'Choose Roads at a new level', done: setOpen(town, roads), set: roads.id }];
+  // Roads are given (`givenPerks`): the road asks for nothing.
   if (tool === Tool.Wall) return [{ text: 'Choose Defences at a new level', done: experiment('walls') && structureOpen(town, Structure.Wall), set: 'defence' }];
   // Paving is laid in stone, so it waits for a quarry.
   if (tool === Tool.Pave) return [facility(Structure.Quarry)];
