@@ -43,10 +43,11 @@ export const kindSkillRules = {
    * every tree child building beside it (within `crew`) works `crewFactor` times as fast meanwhile. */
   timber: { every: 8, lasts: 1.6, factor: 2 },
   builder: { crew: 2.2, crewFactor: 1.5 },
-  /** Piercing charge (spear): lowers the spear and drives through a line. */
-  charge: { every: 5, start: 3.8, wind: 0.22, go: 0.26, after: 0.3, travel: [2.4, 3.2], width: 0.5, most: [4, 6], power: 1.5, push: [0.25, 0.55] },
+  /** Piercing charge (spear): lowers the spear and drives through a line. The rushes travel half as far since
+   * 2026-12-06 (the user: "the melee ones' rush is too long; halve it"): they were 2.4 to 3.2 and 3.2 to 3.8 tiles. */
+  charge: { every: 5, start: 2.2, wind: 0.22, go: 0.26, after: 0.3, travel: [1.2, 1.6], width: 0.5, most: [4, 6], power: 1.5, push: [0.25, 0.55] },
   /** Passing thrust (sword): a gliding thrust through the line, farther than the charge, ending past it. */
-  glide: { every: 4.5, start: 4, wind: 0.16, go: 0.3, after: 0.3, travel: [3.2, 3.8], beyond: 1, width: 0.45, most: [4, 6], power: 1.5 },
+  glide: { every: 4.5, start: 2.4, wind: 0.16, go: 0.3, after: 0.3, travel: [1.6, 1.9], beyond: 0.5, width: 0.45, most: [4, 6], power: 1.5 },
   /** Guard riposte (sword, third tier): a bite it is ready for is parried at once and answered along a short line a
    * moment later, as the guard comes down into the thrust. */
   riposte: { every: 4, wind: 0.14, length: 0.36, reach: 1.7, width: 0.45, most: 3, power: 2 },
