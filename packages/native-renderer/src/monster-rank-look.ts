@@ -117,11 +117,14 @@ export function recoilOf(town: Town, beast: Monster) {
 export function windupOf(town: Town, beast: Monster): number | null {
   const now = town.clock();
   if (!(beast.windupUntil > now)) return null;
-  let total = rankRules.slamWindup;
+  let total = rankRules.slamWindup, roaring = false;
   for (const event of cuesOf(town))
-    if (event.cue === CombatCue.Telegraph && event.creature === beast.id && event.duration > 0)
-      total = event.duration;
-  return unit(1 - (beast.windupUntil - now) / total);
+    if (event.cue === CombatCue.Telegraph && event.creature === beast.id) {
+      // A giant holds its roar at full height after its cry (`giant-cry.ts`).
+      if (event.text === 'cry:boss' || event.text === 'cry') roaring = true;
+      else if (event.duration > 0) (total = event.duration), (roaring = false);
+    }
+  return roaring ? 1 : unit(1 - (beast.windupUntil - now) / total);
 }
 
 /** Poses rank, recoil and wind-up over whatever the body already holds; returns the sprite's own scale (rank and size) and shift. */

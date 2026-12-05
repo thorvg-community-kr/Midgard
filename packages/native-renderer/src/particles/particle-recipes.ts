@@ -1050,6 +1050,20 @@ export const recipes = {
     shape: 'ashMark', count: 1, life: 3, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 2.2, aspect: 1.6,
     sizeCurve: 'steady', tones: ['ash.shade'], layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 8, fade: 'shrink',
   },
+  // ---- A giant's cry (`giant-cry-look.ts`): its wave running out over the ground and the wind it drives ----
+  /** A broken arc of the cry's wave: slivers laid across their way, running out at the wave's pace, thinning on twos. */
+  'cry-wave': {
+    shape: 'none', count: 4, lean: 4, life: 0.43, motion: 'ease', travel: 'linear', speed: 0, spread: 0, even: true,
+    align: 'spin', size: 270, sizeCurve: 'steady', tones: ['limewash'], layer: 1, held: 2, tier: Ground,
+    priority: Priority.Moment, cap: 40, fade: 'none', trail: { name: 'cryArc', spine: 'ring', tone: 'rimeCrest.shade', light: 'limewash' },
+  },
+  /** The wind of the cry: thin tapered streaks flying out along the ground ahead of the wave's arcs. */
+  'cry-wisp': {
+    shape: 'lens', count: 11, lean: 5, life: [0.36, 0.46], motion: 'ease', travel: 'linear', speed: [270, 330], spread: 0.3,
+    even: true, ring: 30, squash: 0.5, align: 'velocity', size: [13, 19], aspect: 0.16, thin: 0.3, sizeCurve: 'shrink',
+    tones: ['limewash@200'], toneB: 'rimeCrest.shade@190', layer: 1, held: 2, tier: Ground, priority: Priority.Moment,
+    cap: 90, fade: 'none',
+  },
   // ---- A run (`run-dust.ts`): the ground's dust kicked back in a low cloud, and flat wisps along the ground ----
   /** A runner's footfall: a low uneven puff of the ground's dust thrown back, billowing and thinning on threes. */
   'run-cloud': {

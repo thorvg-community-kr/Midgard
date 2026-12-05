@@ -11,7 +11,10 @@ import { CombatCue } from './combat-events';
 import { distance } from './geometry';
 import { hash01 } from './numeric';
 import { odinOf } from './odin-identity';
-import type { Monster } from './person';
+import type { Monster, Person } from './person';
+import { pushAway } from './combat-shove';
+import { cutSwing } from './swing';
+import { belongsToFaction } from './faction';
 import { StrikeKind } from './strike-kind';
 import { isBoss } from './boss-raids';
 import { BossKind, bossKind } from './boss-patterns';
@@ -38,6 +41,12 @@ export const cryRules = {
   seconds: 5,
   /** A giant boss's: over the whole field, longer, on its own clock. */
   boss: { reach: 60, seconds: 7, first: [6, 10] as const, pause: [20, 24] as const, near: 9 },
+  /** Seconds it holds the roar after the rear (the cry lasts the rear and this), standing still. */
+  hold: 0.45,
+  /** The cry's wave (the user, 2026-12-06: "a wave ... and the cry knocks allies back"): it runs out over the ground at
+   * `speed` tiles a second to `radius`, throwing everyone of Odin's it reaches `push[0]` tiles at the centre down to
+   * `push[1]` at the rim, away from the giant. No damage. */
+  wave: { speed: 14, radius: 6, push: [1.2, 0.4] as const },
   /** While heartened: blows come this many times as often, it walks this much faster and bites this much harder. */
   quick: 1.3,
   pace: 1.2,
@@ -52,6 +61,9 @@ interface Crier {
   next: number;
   /** When its rear began, or -1. */
   rearing: number;
+  /** When its last cry was let out, while its wave still runs, and who that wave has thrown. */
+  cried?: number;
+  thrown?: Set<Person>;
 }
 interface CryState {
   criers: WeakMap<Monster, Crier>;
@@ -121,6 +133,7 @@ export function forceCry(town: TownState, beast: Monster): void {
 }
 function breakCry(town: TownState, beast: Monster, crier: Crier): void {
   crier.rearing = -1;
+  crier.cried = crier.thrown = undefined;
   crier.next = town.time + cryRules.broken;
   beast.windupUntil = -1;
 }
@@ -143,6 +156,12 @@ export function stepCry(town: TownState, beast: Monster): boolean {
     s.criers.set(beast, (c = { next: town.time + between(boss ? cryRules.boss.first : cryRules.first, hash01(seed, beast.id, 0, 0xc71)), rearing: -1 }));
     return false;
   }
+  if (c.cried !== undefined) {
+    const held = town.time < c.cried + cryRules.hold;
+    if (!runWave(town, beast, c) && !held) c.cried = c.thrown = undefined;
+    if (held && beast.health > 0) return true;
+    if (beast.windupUntil >= 0 && beast.windupUntil <= town.time + 1e-9 && c.rearing < 0) beast.windupUntil = -1;
+  }
   if (c.rearing >= 0) {
     if (struckHard(town, beast, c.rearing, boss) || beast.health <= 0) {
       breakCry(town, beast, c);
@@ -150,8 +169,11 @@ export function stepCry(town: TownState, beast: Monster): boolean {
     }
     if (town.time < c.rearing + cryRules.windup) return true;
     c.rearing = -1;
-    beast.windupUntil = -1;
+    beast.windupUntil = town.time + cryRules.hold;
+    c.cried = town.time;
+    c.thrown = new Set();
     cry(town, s, beast, boss);
+    runWave(town, beast, c);
     c.next = town.time + between(boss ? cryRules.boss.pause : cryRules.pause, hash01(seed, beast.id, s.cries, 0xc72));
     return false;
   }
@@ -164,6 +186,19 @@ export function stepCry(town: TownState, beast: Monster): boolean {
   beast.path = [];
   town.emit(CombatCue.Telegraph, beast.position, { creature: beast.id, radius: 0, duration: cryRules.windup, text: 'cry:rear' });
   return true;
+}
+/** The wave of `crier`'s cry throws whoever of Odin's its front has reached; false once it has run its course. */
+function runWave(town: TownState, beast: Monster, c: Crier): boolean {
+  const { speed, radius, push } = cryRules.wave, front = Math.min(radius, (town.time - c.cried!) * speed);
+  for (const p of town.folk) {
+    if (c.thrown!.has(p) || p.inside || p.health <= 0 || p.downedAt >= 0 || !belongsToFaction(p)) continue;
+    const d = distance(p.position, beast.position);
+    if (d > front) continue;
+    c.thrown!.add(p);
+    cutSwing(town, p);
+    pushAway(town, p, beast.position, push[0] + (push[1] - push[0]) * Math.min(1, d / radius));
+  }
+  return front < radius;
 }
 function cry(town: TownState, s: CryState, beast: Monster, boss: boolean): void {
   const reach = boss ? cryRules.boss.reach : cryRules.reach,

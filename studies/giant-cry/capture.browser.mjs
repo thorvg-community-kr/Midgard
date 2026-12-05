@@ -1,8 +1,10 @@
-// A giant's war cry (`giant-cry.ts`) drawn by the real renderer: a brute of each family and a giant boss set down by
-// Odin's line among a few raiders, made to rear and cry (`forceCry`), shot as a strip across the rear, the cry and the
-// heartened horde; and a strip where a heavy blow cuts the rear short. Writes shots/ and strips.json into --out.
-//   node studies/giant-cry/capture.browser.mjs [--root DIR] [--out DIR]
-import { mkdir, writeFile } from 'node:fs/promises';
+// A giant boss's war cry (`giant-cry.ts`, `giant-cry-look.ts`, `cry-gust.ts`) drawn by the real renderer: the frost giant
+// lord and the fire giant captain staged in a grove near the start with a line of tree children before them; the cry is
+// forced (`forceCry`), its wave runs out, the trees bend away and the line is thrown back. Frames go to `--out` (24 a
+// second), a GIF and a frame strip for each.
+//   node studies/giant-cry/capture.browser.mjs [--root DIR] [--out DIR] [lord|captain]
+import { mkdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -11,27 +13,26 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 const args = process.argv.slice(2),
   opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args[i + 1]; },
   root = resolve(opt('root', '.')),
-  out = resolve(opt('out', 'artifacts/refactor/giant-cry'));
-await mkdir(resolve(out, 'shots'), { recursive: true });
-/** [name, day, a boss slot or -1 for a brute, cut short by a heavy blow] */
+  out = resolve(opt('out', '/tmp/claude-1000/giant-cry/shots')),
+  only = args.filter((a, i) => !a.startsWith('--') && !['--root', '--out'].includes(args[i - 1]));
+await mkdir(out, { recursive: true });
+/** [name, boss slot] */
 const scenes = [
-  ['frost-giant', 5, -1, false], ['fire-giant', 8, -1, false],
-  ['frost-lord', 5, 2, false], ['frost-giant-cut', 5, -1, true],
-];
-const offsets = [0.05, 0.4, 0.75, 0.85, 1.0, 1.3, 2.0, 4.0];
+  ['lord', 2],
+  ['captain', 4],
+].filter(([name]) => !only.length || only.includes(name));
 const server = await createServer({
-  root, configFile: resolve(root, 'vite.config.ts'), cacheDir: resolve(out, '.vite'), logLevel: 'error',
+  root, configFile: resolve(root, 'vite.config.ts'), cacheDir: '/tmp/claude-1000/giant-cry/.vite', logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } },
 });
 let browser;
-const strips = [];
 try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const port = server.httpServer.address().port;
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }), page = await context.newPage(), errors = [];
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })).newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ steps: true, bosses: true, odinSkills: false, merge: false, kindUpgrades: false, giantCry: true })));
+  await page.addInitScript(() => localStorage.setItem('midgard.experiments', JSON.stringify({ steps: true, bosses: true, odinSkills: false, merge: false, kindUpgrades: false })));
   await page.goto(`http://127.0.0.1:${port}/?test&renderer=gl&seed=5`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy, undefined, { timeout: 100000 });
   await page.evaluate(() => { goldfantasy.host.stop(); window.shotClock = 0; });
@@ -50,109 +51,111 @@ try {
     (await import('/packages/engine/src/raid-progression.ts')).setInvasionDials({ stream: false });
     t.beasts = [];
     window.mod = {
-      sprouts: await import('/packages/engine/src/sprouts.ts'),
-      boss: await import('/packages/engine/src/boss-raids.ts'),
-      cry: await import('/packages/engine/src/giant-cry.ts'),
-      geo: await import('/packages/engine/src/geometry.ts'),
-      person: await import('/packages/engine/src/person.ts'),
-      ranks: await import('/packages/engine/src/monster-ranks.ts'),
-      events: await import('/packages/engine/src/combat-events.ts'),
       steps: await import('/packages/engine/src/campaign-steps.ts'),
+      boss: await import('/packages/engine/src/boss-raids.ts'),
+      pat: await import('/packages/engine/src/boss-patterns.ts'),
+      geo: await import('/packages/engine/src/geometry.ts'),
+      map: await import('/packages/engine/src/world-map.ts'),
+      mining: await import('/packages/engine/src/mining.ts'),
       odin: (await import('/packages/engine/src/odin-identity.ts')).odinOf(t),
       gate: await import('/packages/engine/src/gate-progression.ts'),
-      strike: await import('/packages/engine/src/strike-kind.ts'),
+      wreck: await import('/packages/engine/src/boss-wreck.ts'),
+      cry: await import('/packages/engine/src/giant-cry.ts'),
+      sprouts: await import('/packages/engine/src/sprouts.ts'),
     };
-    window.usualZoom = g.camera.zoom;
     window.home = { ...mod.odin.position };
-    window.at = (base, dx, dy) => t.grid.nearestWalkable({ x: base.x + dx / 2 + dy, y: base.y - dx / 2 + dy });
-    window.child = (base, dx, dy, kind) => { const p = mod.sprouts.makeSprout(t, 0, at(base, dx, dy), kind); p.path = []; p.health = 1e3; return p; };
-    window.raider = (pos, rank) => {
-      const m = new mod.person.Monster(t.nextMonster++, 0, pos);
-      m.raider = true; m.home = { ...pos }; m.prey = -1; m.health = 10; m.strength = 0.1; m.bornAt = -1;
-      mod.ranks.rankMonster(m, rank);
-      m.health = m.vigor = 1e4;
-      t.beasts.push(m);
-      return m;
-    };
     window.step = (seconds) => {
       const { host, app } = goldfantasy, until = t.time + seconds;
       g.paused = false;
-      let k = 0;
       while (t.time < until - 1e-6) {
-        const was = t.time;
         mod.odin.health = Math.max(mod.odin.health, 0.95);
         mod.odin.path = [];
-        for (const p of t.folk) if (p !== mod.odin && p.health > 0) p.health = Math.max(p.health, 1e3);
         t.advance(1 / 60);
-        if (++k % 2 === 0) app.render(host.width, host.height, (window.shotClock += 1 / 30));
-        if (t.time === was) break;
       }
+      app.render(host.width, host.height, (window.shotClock += seconds));
       g.paused = true;
     };
-    window.shoot = (p, zoom, w, h, up = 0.6) => {
+    window.shoot = (p, zoom, w, h) => {
       const c = g.camera, q = mod.geo.project(p.x, p.y);
       for (let i = 0; i < 3; ++i) { c.zoom = zoom; g.zoomGoal = zoom; c.x = q.x; c.y = q.y; goldfantasy.host.render((window.shotClock += 1 / 600)); }
       const sx = (q.x - c.x) * c.zoom + goldfantasy.host.width / 2, sy = (q.y - c.y) * c.zoom + goldfantasy.host.height / 2;
-      return { x: Math.max(0, Math.min(goldfantasy.host.width - w, Math.round(sx - w / 2))), y: Math.max(0, Math.min(goldfantasy.host.height - h, Math.round(sy - h * up))), width: w, height: h };
+      return { x: Math.max(0, Math.min(goldfantasy.host.width - w, Math.round(sx - w / 2))), y: Math.max(0, Math.min(goldfantasy.host.height - h, Math.round(sy - h * 0.6))), width: w, height: h };
+    };
+    /** The densest stand of trees (with rocks counted too) between four and twelve tiles of the start. */
+    window.grove = (rocks) => {
+      const m = t.world, things = (x, y) => m.at(x, y).trees + (rocks && mod.mining.deposit(m, x, y) ? 1.5 : 0);
+      let best = null, most = -1;
+      for (let y = Math.floor(home.y - 12); y <= home.y + 12; ++y) for (let x = Math.floor(home.x - 12); x <= home.x + 12; ++x) {
+        const d = Math.hypot(x - home.x, y - home.y);
+        if (d < 4 || d > 12 || !m.inside(x, y)) continue;
+        let n = 0;
+        for (let dy = -2; dy <= 2; ++dy) for (let dx = -2; dx <= 2; ++dx) if (m.inside(x + dx, y + dy)) n += things(x + dx, y + dy);
+        if (n > most) { most = n; best = { x: x + 0.5, y: y + 0.5 }; }
+      }
+      return best;
     };
   });
-  for (const [name, day, slot, cut] of scenes) {
-    const staged = await page.evaluate(({ day, slot, cut }) => {
-      const t = goldfantasy.app.gameSession.game.town, R = mod.events.MonsterRank;
+  for (const [name, slot] of scenes) {
+    const staged = await page.evaluate(({ slot }) => {
+      const t = goldfantasy.app.gameSession.game.town, G = grove(false);
       t.beasts = []; t.folk = t.folk.filter((p) => p === mod.odin);
-      mod.odin.position = { ...home }; mod.odin.path = [];
-      t.told = t.told.filter((e) => !/^round:/.test(e) && e !== mod.cry.cryTold);
-      // The Æsir's offer is put by, so no cards stand over the field.
-      t.told.push('round:' + day, 'aesir-later:99', 'perk-opening', 'perk:study');
+      const { daysPerStep, firstBossDay, secondBossDay } = mod.steps.stepRules;
+      t.told = t.told.filter((e) => !/^round:/.test(e));
+      t.told.push('round:' + (Math.floor(slot / 2) * daysPerStep + (slot % 2 ? secondBossDay : firstBossDay)), 'aesir-later:99', 'perk-opening', 'perk:study');
       t.editHour(12);
-      const kinds = ['warrior', 'archer', 'breaker', 'mage'];
-      for (let i = 0; i < 8; ++i) child(home, -1.2 + (i % 4) * 0.8, (i < 4 ? -0.6 : 0.6), kinds[i % 4]);
-      let giant;
-      if (slot >= 0) {
-        mod.boss.sendBoss(t, mod.gate.beyond, slot);
-        giant = t.beasts.find(mod.boss.isBoss);
-        giant.health = giant.vigor = 1e5;
-      } else giant = raider(at(home, -4.2, 0.2), R.Brute);
-      giant.position = at(home, -4.2, 0.2); giant.path = []; giant.bornAt = -1;
-      const crowd = [R.Grunt, R.Swarmer, R.Swarmer, R.Grunt, R.Swarmer, R.Grunt, R.Swarmer, R.Swarmer];
-      for (const [i, r] of crowd.entries()) raider(at(home, -3.2 - (i % 4) * 0.9, -1.6 + Math.floor(i / 4) * 3.2), r);
-      step(0.05);
-      mod.cry.forceCry(t, giant);
-      const from = t.combatEvents().at(-1)?.serial ?? -1n;
-      let begun = null;
-      for (let i = 0; i < 120 && !begun; ++i) {
-        step(1 / 60);
-        begun = t.combatEvents().find((e) => e.serial > from && e.text === 'cry:rear' && e.creature === giant.id);
+      const v = { x: home.x - G.x, y: home.y - G.y }, n = Math.hypot(v.x, v.y);
+      v.x /= n; v.y /= n;
+      mod.odin.position = t.grid.nearestWalkable({ x: G.x + v.x * 4, y: G.y + v.y * 4 }); mod.odin.path = [];
+      window.bosses ??= {};
+      let b = bosses[slot];
+      if (b) { b.health = b.vigor; b.windupUntil = -1; t.beasts.push(b); }
+      else { mod.boss.sendBoss(t, mod.gate.beyond, slot); b = bosses[slot] = t.beasts.find(mod.boss.isBoss); }
+      b.position = t.grid.nearestWalkable({ x: G.x, y: G.y }); b.path = []; b.bornAt = -1;
+      // A line of tree children across the way between the giant and Odin.
+      window.kids = [];
+      for (let i = -3; i <= 3; ++i) {
+        const at = t.grid.nearestWalkable({ x: G.x + v.x * 1.8 - v.y * i * 0.7, y: G.y + v.y * 1.8 + v.x * i * 0.7 });
+        kids.push(mod.sprouts.makeSprout(t, 0, at, 'warrior'));
       }
+      step(0.05);
+      mod.cry.forceCry(t, b);
+      const from = t.combatEvents().at(-1)?.serial ?? -1n;
+      let rear = null;
+      for (let i = 0; i < 300 && !rear; ++i) { step(1 / 60); rear = t.combatEvents().find((e) => e.serial > from && e.text === 'cry:rear'); }
       window.t0 = t.time;
-      window.giant = giant;
-      window.cutAt = cut ? t.time + 0.35 : Infinity;
-      window.focus = { x: giant.position.x + 1.4 - 1, y: giant.position.y + 0.4 - 1 };
-      return { begun: !!begun, family: mod.steps.familyOf(t, giant), boss: slot >= 0 ? mod.boss.bossName(t, giant) : 'brute' };
-    }, { day, slot, cut });
+      window.before = kids.map((k) => ({ ...k.position }));
+      window.focus = { x: b.position.x + v.x * 1.5, y: b.position.y + v.y * 1.5 };
+      window.theBoss = b;
+      return { boss: mod.boss.bossName(t, b), rear: !!rear };
+    }, { slot });
     console.log(name, staged);
-    const frames = [];
-    for (const [i, offset] of offsets.entries()) {
-      const counted = await page.evaluate((offset) => {
-        const t = goldfantasy.app.gameSession.game.town;
-        // The heavy blow: a crushing blow of Odin's lands on the giant as it rears.
-        if (t.time < window.cutAt && window.t0 + offset >= window.cutAt) {
-          step(Math.max(0, window.cutAt - t.time));
-          t.blows.push({ serial: t.nextBlow++, from: { ...mod.odin.position }, to: { ...giant.position }, damage: 1, onPerson: false, ranged: false,
-            at: t.time, person: mod.odin.id, attacker: mod.odin.id, creature: giant.id, strike: mod.strike.StrikeKind.Crush, primary: true });
-        }
-        step(Math.max(0, window.t0 + offset - t.time));
-        return { heartened: t.beasts.filter((m) => mod.cry.heartenedByCry(t, m)).length, cries: mod.cry.criesLetOut(t), rearing: giant.windupUntil >= 0 };
-      }, offset);
-      const clip = await page.evaluate(() => shoot({ x: giant.position.x + 0.6, y: giant.position.y + 0.6 }, 3.2, 900, 560, 0.55));
-      const file = `shots/${name}-${i}.png`;
-      await page.screenshot({ path: resolve(out, file), clip });
-      frames.push({ file, offset, ...counted });
+    const fps = 24, seconds = 2.8;
+    for (let i = 0; i <= Math.ceil(seconds * fps); ++i) {
+      await page.evaluate((offset) => { const t = goldfantasy.app.gameSession.game.town; step(Math.max(0, window.t0 + offset - t.time)); }, i / fps);
+      const clip = await page.evaluate(() => shoot(window.focus, 2.46, 1200, 760));
+      await page.screenshot({ path: resolve(out, `${name}-${String(i).padStart(3, '0')}.png`), clip });
+      if (i === 19) await page.evaluate(() => { window.before = kids.map((k) => ({ ...k.position })); });
+      if (i === 23) await page.evaluate(() => { window.mid = kids.map((k) => ({ ...k.position })); });
+      if (i === 24) {
+        // One phone still mid-wave: the page laid out upright, then back.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => { goldfantasy.host.resize?.(390, 844); });
+        await page.evaluate(() => shoot(window.focus, 2.46, 390, 844));
+        await page.screenshot({ path: resolve(out, `${name}-phone.png`) });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.evaluate(() => { goldfantasy.host.resize?.(1440, 900); shoot(window.focus, 2.46, 10, 10); });
+      }
     }
-    strips.push({ name, ...staged, frames });
+    console.log(name, 'thrown', await page.evaluate(() => kids.map((k, i) => {
+      const d0 = Math.hypot(before[i].x - theBoss.position.x, before[i].y - theBoss.position.y), d1 = Math.hypot(mid[i].x - theBoss.position.x, mid[i].y - theBoss.position.y);
+      return +(d1 - d0).toFixed(2);
+    })));
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', resolve(out, `${name}-%03d.png`),
+      '-vf', 'scale=900:-1,split[a][b];[a]palettegen[p];[b][p]paletteuse', resolve(out, `${name}.gif`)]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', resolve(out, `${name}-%03d.png`),
+      '-vf', "select='between(n\\,18\\,36)*not(mod(n\\,3))',scale=400:-1,tile=3x2", '-frames:v', '1', resolve(out, `${name}-strip.png`)]);
   }
   if (errors.length) console.log(errors.slice(0, 8));
-  await writeFile(resolve(out, 'strips.json'), JSON.stringify(strips, null, 1));
 } finally {
   await browser?.close();
   await server.close();

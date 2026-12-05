@@ -279,7 +279,8 @@ function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, no
       break;
     default: {
       // A quarter of a ground ring: it widens fast and slows, thins as it widens, its gaps opening.
-      const radius = p.size[i] * (0.25 + 0.75 * outExpo(t));
+      // A `linear` one keeps an even pace (a giant cry's wave, timed with the engine's).
+      const radius = p.size[i] * (0.25 + 0.75 * (r.travel === 'linear' ? t : outExpo(t)));
       spine = arcSpine.set(x0, y0, radius, radius * 0.5, p.angle[i], Math.PI / 2 - 0.25 - 0.6 * t);
       width = 1 - 0.75 * t;
     }

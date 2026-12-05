@@ -437,6 +437,8 @@ export const trailRecipes = {
   runnerStreak: { reach: 2, peak: 2, breakAt: 99, life: 99, held: 2, taper: { width: 2.4, tail: 0.9, head: 0.1, tailPower: 1.5 }, stations: 7, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.4, offset: 1, length: 0.6 }, keep: 0.3 },
   /** A ground shockwave's arc: a quarter of a ring that thins as it widens (the caller grows its radius). */
   shockArc: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.4, head: 0.4, tailPower: 1.2 }, stations: 7, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  /** A giant cry's wave: a broad broken arc with a pale edge riding on it. */
+  cryArc: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 7, tail: 0.35, head: 0.35, tailPower: 1.2, bulge: 0.2 }, stations: 11, thinStart: 1, pieces: 2, gaps: 0.18, thinning: 1, drift: 0, companion: { width: 0.4, offset: 1.2, length: 0.8 } },
   /** A spear's thrust: one straight sliver along the thrust, longer than the spear, gone fast. */
   spearThrust: { reach: 2, peak: 2, breakAt: 6, life: 12, held: 2, taper: { width: 2.2, tail: 0.85, head: 0.08, tailPower: 1.8 }, stations: 7, thinStart: 0.6, pieces: 2, gaps: 0.25, thinning: 0.6, drift: 0.4 },
   // Odin's side's own swings (the user, 2026-12-05: "Our side's basic attacks seem far too thin compared to the enemies'."):
