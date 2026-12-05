@@ -86,7 +86,7 @@ export const sproutRules = {
   // No cap any more (the user, 2026-12-05: "remove the ally unit cap"): homes alone set the room.
   mostRoom: Infinity,
   /** Places of room a tree child takes by its tier (index 1 to 3). */
-  tierPlaces: [1, 1, 3, 9],
+  tierPlaces: [1, 1, 1, 1],
   /** The shares of the tree-born the player can have follow Odin. */
   shares: [0, 0.25, 0.5, 0.75, 1],
   /** How near Odin must stand to a tree to give it life, and how long he holds his spear to it. */

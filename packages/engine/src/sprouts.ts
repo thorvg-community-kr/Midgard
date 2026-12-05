@@ -53,8 +53,8 @@ export function sproutCount(town: TownState): number {
   for (const p of town.folk) if (p.race === Race.TreeBorn && p.health > 0 && p.faction === town.controlFaction) ++count;
   return count;
 }
-/** The places of room the living tree children take: a merged one keeps the room of those it was made of, 3 at the
- * second tier and 9 at the third (the user, 2026-12-05). */
+/** The places of room the living tree children take: a merged one takes one place whatever its tier (the
+ * user, 2026-12-05: "treat a merged one as population 1"). */
 export function sproutPlaces(town: TownState): number {
   let places = 0;
   for (const p of town.folk) if (p.race === Race.TreeBorn && p.health > 0 && p.faction === town.controlFaction) places += sproutRules.tierPlaces[sproutTier(p)] ?? 1;

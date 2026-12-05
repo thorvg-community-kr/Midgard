@@ -419,8 +419,12 @@ function stickEvent(app: GameCommandApp, event: AppEvent): boolean {
       // Mashing on touch: a short tap on or about Odin, or on the thing he stands by, is a press.
       else if (act && near && mashes(act.kind)) commit(app, act);
       else if (act?.kind === 'wake' && near) pressLife(app, act);
-      // Else a short tap on one of the player's buildings opens its window.
-      else pressBuilding(app, app.renderer.pick(stick.base));
+      // Else a short tap on one of the player's buildings opens its window, and a tap anywhere else is a press of
+      // Give life on the nearest tree round Odin (the user, 2026-12-05).
+      else if (!pressBuilding(app, app.renderer.pick(stick.base))) {
+        const life = lifeChoice(town);
+        if (life) pressLife(app, life);
+      }
     }
     return true;
   }
