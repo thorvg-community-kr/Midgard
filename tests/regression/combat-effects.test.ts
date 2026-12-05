@@ -1,3 +1,4 @@
+import { lit } from '../../packages/content/src/midgard-palette';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ThorVG, { type ThorVGNamespace } from '@thorvg/webcanvas';
@@ -160,8 +161,7 @@ describe('combat text', () => {
     frame(s, town);
     const [first, second] = combatTextOf(s);
     expect(second).toMatchObject({ value: 5, kind: TextKind.Dealt });
-    // The older number on the target is pushed up to make room instead of stacking.
-    expect(first.push).toBeGreaterThan(textStyles[TextKind.Dealt].size);
+    // The older number on the target rises clear of the new one instead of stacking.
     advance(town, 0.1);
     frame(s, town);
     expect(first.front.matrix[5]).toBeLessThan(
@@ -181,7 +181,7 @@ describe('combat text', () => {
     frame(s, town);
     const byKind = new Map(combatTextOf(s).map((f) => [f.kind, f]));
     const expected: [TextKind, readonly number[], string][] = [
-      [TextKind.Crit, tone.ochre, '3'],
+      [TextKind.Crit, lit('fire'), '3'],
       [TextKind.Taken, tone.rust, '-7'],
       [TextKind.Level, textStyles[TextKind.Level].color, 'Level 5'],
       [TextKind.Block, tone.sand, 'Block'],
@@ -193,7 +193,7 @@ describe('combat text', () => {
       expect(item.text).toBe(text);
       expect(item.front.color.slice(0, 3)).toEqual([...color]);
       // A blow's number is sized by `damageNumberRules`: a crit 1.45 times a plain one.
-      expect(item.front.size).toBeCloseTo(kind === TextKind.Crit ? 11.6 : textStyles[kind].size, 5);
+      expect(item.front.size).toBeCloseTo(kind === TextKind.Crit ? 9.28 : textStyles[kind].size, 5);
       expect(item.back.stroke?.color).toEqual([...tone.ink]);
       expect(item.back.stroke!.width).toBeGreaterThan(1);
     }

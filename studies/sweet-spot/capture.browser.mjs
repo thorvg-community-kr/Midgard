@@ -24,7 +24,7 @@ try {
   for (const [viewName, options] of Object.entries(views).slice(0, 1)) {
     const page = await browser.newPage(options);
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&combat-simulator=first-one`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&combat-simulator=first-one&numbers=${process.env.NUMBERS ?? 'b'}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.goldfantasy && (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession)?.game?.town, undefined, { timeout: 180000 });
     await page.evaluate(async () => {
       goldfantasy.host.stop();
@@ -37,6 +37,7 @@ try {
         exp: await import('/packages/engine/src/experiments.ts'),
         gear: await import('/packages/engine/src/sprout-gear.ts'),
         kinds: await import('/packages/engine/src/kind-varieties.ts'),
+        text: await import('/packages/native-renderer/src/combat-text.ts'),
       };
       const g = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game, t = g.town;
       g.paused = true;
@@ -78,7 +79,8 @@ try {
       if (base === 'tier3') for (const p of crew) p.level = 3;
       window.roll0 ??= t.roll;
       t.roll = base === 'crit' ? () => 0 : window.roll0;
-      window.killing = base === 'kill';
+      window.killing = false;
+      window.killMode = base === 'kill';
       const ranged = ['bow', 'fire', 'lightning', 'ice'].includes(who);
       crew.forEach((p, i) => {
         const far = who === 'mixed' ? (i % 8 >= 4 ? -1.8 : -0.3) : ranged ? -1.7 : -0.3;
@@ -116,7 +118,13 @@ try {
       for (const c of [goldfantasy.app.combatControls, goldfantasy.app.app?.combatControls]) if (c) { c.results = false; c.open = false; }
       goldfantasy.host.render((window.clock += ticks / 60));
       const fresh = t.hits().filter((h) => t.time - h.at < ticks / 60 + 1e-6);
-      return { ours: fresh.filter((h) => !h.onPerson).length, theirs: fresh.filter((h) => h.onPerson && h.person >= 0).length };
+      const z = game.camera.zoom, boxes = m.text.shownBoxes.map((b) => ({ ...b }));
+      let overlaps = 0;
+      for (let i = 0; i < boxes.length; ++i) for (let j = i + 1; j < boxes.length; ++j) {
+        const a = boxes[i], b = boxes[j], w = (Math.min(a.r, b.r) - Math.max(a.l, b.l)) * z, h = (Math.min(a.b, b.b) - Math.max(a.t, b.t)) * z;
+        if (w > 2 && h > 2) overlaps++;
+      }
+      return { ours: fresh.filter((h) => !h.onPerson).length, theirs: fresh.filter((h) => h.onPerson && h.person >= 0).length, numbers: boxes.length, overlaps };
     }, ticks);
     const singles = viewName === 'desk' ? (process.env.ONLY?.split(',') ?? ['sword', 'axe', 'spear', 'maul', 'tier3', 'odin', 'crit', 'kill']) : [];
     for (const who of singles) {
@@ -131,9 +139,10 @@ try {
       for (let k = 0; k < 120 && !shoots && (await swinging()); ++k) await step();
       for (let k = 0; k < 120 && !shoots && !(await swinging()); ++k) await step();
       const files = [];
+      await page.evaluate(() => { window.killing = window.killMode; });
       for (let i = 0; i < (shoots ? 120 : 56); ++i) {
         const hits = await step();
-        const file = `strip-${who}-${String(i).padStart(2, '0')}.png`;
+        const file = `${process.env.NUMBERS ?? 'b'}-strip-${who}-${String(i).padStart(2, '0')}.png`;
         await page.screenshot({ path: resolve(out, file), clip: { x: 400, y: 250, width: 640, height: 360 } });
         files.push({ file, ...hits });
       }
@@ -147,17 +156,43 @@ try {
     const frames = viewName === 'desk' ? 40 : 1;
     for (let i = 0; i < frames; ++i) {
       const hits = await step(viewName === 'desk' ? 2 : 7);
-      const file = `${viewName}-mixed-${String(i).padStart(2, '0')}.png`;
+      const file = `${process.env.NUMBERS ?? 'b'}-${viewName}-mixed-${String(i).padStart(2, '0')}.png`;
       await page.screenshot({ path: resolve(out, file) });
       files.push({ file, ...hits });
     }
     shots.push({ view: viewName, who: 'mixed', made, files });
+    if (process.env.TIME) {
+      // host.render's cost with numbers rationed (the game), unrationed (more than fifty alive) and switched off.
+      const timing = (mode) => page.evaluate(async (mode) => {
+        const pref = await import('/packages/native-renderer/src/damage-number-preference.ts'),
+          game = (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession).game, t = game.town;
+        pref.setDamageNumbers(mode !== 'off');
+        t.combatField = mode === 'all';
+        const times = [], alive = [];
+        for (let i = 0; i < 240; ++i) {
+          for (const { q, at } of line) { q.position = { ...at }; q.health = 1; q.path = []; }
+          for (const { f, at } of foeAt) { f.position = { ...at }; f.path = []; f.health = Math.max(f.health, 1e3); }
+          t.advance(1 / 60);
+          game.unitSeconds += 1 / 60;
+          const t0 = performance.now();
+          goldfantasy.host.render((window.clock += 1 / 60));
+          times.push(performance.now() - t0);
+          alive.push(m.text.shownBoxes.length);
+        }
+        const q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
+        return { mode, median: q(times, 0.5), p95: q(times, 0.95), numbersMedian: q(alive, 0.5), numbersMax: Math.max(...alive) };
+      }, mode);
+      const results = [];
+      for (const round of [1, 2]) for (const mode of ['game', 'all', 'off']) results.push({ round, ...(await timing(mode)) });
+      shots.push({ view: viewName, who: 'timing', results, files: [] });
+      console.log(JSON.stringify(results));
+    }
     await page.close();
   }
 } finally {
   await browser?.close();
   await server.close();
 }
-await writeFile(resolve(out, 'shots.json'), JSON.stringify({ shots, errors }, null, 1));
+await writeFile(resolve(out, `shots-${process.env.NUMBERS ?? 'b'}.json`), JSON.stringify({ shots, errors }, null, 1));
 console.log(`${shots.length} sets, ${errors.length} errors → ${out}`);
 if (errors.length) console.log(errors.slice(0, 5).join('\n'));
