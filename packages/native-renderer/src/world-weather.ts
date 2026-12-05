@@ -5,7 +5,7 @@ import { Rings } from './outline-rings';
 import { viewRect } from './world-depth';
 import { SUN_PASSES, appendStrip, ellipse, fill, glow, opaque } from './vector-paint';
 import { CloudMottle } from './cloud-mottle';
-import { CloudField, bankLobes, cloudRules, cumulusLobes, lobeTransform, type Lobe } from './cloud-shapes';
+import { CloudField, bankLobes, bankRules, cloudRules, cumulusLobes, lobeTransform, type Lobe } from './cloud-shapes';
 import { Climate, Weather } from '../../engine/src/climate';
 import { Reach } from '../../engine/src/thunderstorm';
 import { point, add, lerp, distance, type Point } from '../../engine/src/geometry';
@@ -275,6 +275,7 @@ const cloudTile = 1150,
 const cloudWind = { x: 17, y: 6 };
 /** How far a whole cloud strays from the wind's line, and the seconds of one such turn across and down. */
 const cloudWander = { x: 34, y: 16, across: 61, down: 83 };
+const cloudShown = new Uint8Array(32);
 const puffsOf = new WeakMap<SceneNode, Lobe[]>(),
   turn = 6.2831853;
 /** Every cloud lobe has the same soft rim. Share its pixels across sizes, poses and clouds. */
@@ -316,8 +317,9 @@ function populateCloud(holder: SceneNode, seed: number): void {
   const shadow = new SceneNode(),
     puffs: Lobe[] = [];
   if (cloudRules.shape === 'a' || cloudRules.shape === 'b') {
-    puffs.push(...(cloudRules.shape === 'a' ? bankLobes(shadow, seed) : cumulusLobes(shadow, seed)));
-    shadow.opacity(cloudRules.shape === 'a' ? 126 : 116);
+    const shape = cloudRules.shape;
+    puffs.push(...(shape === 'a' ? bankLobes(shadow, seed) : cumulusLobes(shadow, seed)));
+    shadow.opacity(shape === 'a' ? bankRules.opacity : 116);
     holder.add(shadow);
     puffsOf.set(holder, puffs);
     return;
@@ -386,40 +388,54 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
   const shown = s.clouds.alpha > 0 && s.viewWidth > 0;
   const windX = f(f(seconds) * cloudWind.x),
     windY = f(f(seconds) * cloudWind.y);
-  let visible = 0;
-  const objects = cloudRules.shape !== 'c' && cloudRules.shape !== 'none';
+  const banks = cloudRules.shape === 'a',
+    objects = cloudRules.shape !== 'veil' && cloudRules.shape !== 'c' && cloudRules.shape !== 'none' && cloudRules.layers !== 'mottle',
+    tileW = banks ? bankRules.tile.w : cloudTile,
+    tileH = banks ? bankRules.tile.h : cloudTile,
+    cols = banks ? bankRules.cols : cloudCols,
+    rows = banks ? bankRules.rows : cloudRows,
+    shownAt = cloudShown.fill(0);
   if (shown && objects) {
     if (!s.cloudShapes.length) {
       // Reserve painter order before the first cloud or mottle tile enters view.
-      for (let i = 0; i < cloudCols * cloudRows; ++i) {
+      for (let i = 0; i < cols * rows; ++i) {
         const holder = new SceneNode().opacity(0);
         s.cloudShapes.push(holder);
         s.clouds.add(holder);
       }
     }
     const view = viewRect(s),
-      halfW = f(f(f(s.viewWidth / 2) / s.view.zoom) + cloudTile),
-      halfH = f(f(f(s.viewHeight / 2) / s.view.zoom) + cloudTile),
-      x0 = Math.floor(f(f(f(s.view.x - halfW) - windX) / cloudTile)),
-      y0 = Math.floor(f(f(f(s.view.y - halfH) - windY) / cloudTile));
-    const x1 = Math.min(Math.floor(f(f(f(s.view.x + halfW) - windX) / cloudTile)), x0 + cloudCols - 1),
-      y1 = Math.min(Math.floor(f(f(f(s.view.y + halfH) - windY) / cloudTile)), y0 + cloudRows - 1);
-    for (let ty = y0; ty <= y1; ++ty)
+      halfW = f(f(f(s.viewWidth / 2) / s.view.zoom) + tileW),
+      halfH = f(f(f(s.viewHeight / 2) / s.view.zoom) + tileH),
+      y0 = Math.floor(f(f(f(s.view.y - halfH) - windY) / tileH)),
+      y1 = Math.min(Math.floor(f(f(f(s.view.y + halfH) - windY) / tileH)), y0 + rows - 1),
+      // A bank is in a share of the cells, more as the sky clouds over; each eases in and out rather than popping.
+      share = f(bankRules.clear + f(f(bankRules.cloudy - bankRules.clear) * s.shownCloudy));
+    for (let ty = y0; ty <= y1; ++ty) {
+      // Banks' rows are shifted against each other, so they do not stand in columns.
+      const shift = banks ? f(hash01(38, ty, 0) * tileW) : 0,
+        x0 = Math.floor(f(f(f(f(s.view.x - halfW) - windX) - shift) / tileW)),
+        x1 = Math.min(Math.floor(f(f(f(f(s.view.x + halfW) - windX) - shift) / tileW)), x0 + cols - 1);
       for (let tx = x0; tx <= x1; ++tx) {
-        if (hash01(37, tx, ty, 21) >= f(0.7)) continue;
-        const seed = (((tx % cloudCols) + cloudCols) % cloudCols) +
-          (((ty % cloudRows) + cloudRows) % cloudRows) * cloudCols;
+        const presence = banks ? clamp(f(f(share - hash01(37, tx, ty, 21)) / f(0.08)), 0, 1) : hash01(37, tx, ty, 21) < f(0.7) ? 1 : 0;
+        if (presence <= 0) continue;
+        const seed = (((tx % cols) + cols) % cols) + (((ty % rows) + rows) % rows) * cols;
         const cloud = s.cloudShapes[seed];
         if (!puffsOf.has(cloud)) populateCloud(cloud, seed);
-        // Each cloud wanders a little about the wind's line, so the sky is not one sheet sliding by.
-        const strayX = cloudWander.x * Math.sin((seconds / cloudWander.across + hash01(37, tx, ty, 31)) * turn),
-          strayY = cloudWander.y * Math.sin((seconds / cloudWander.down + hash01(37, tx, ty, 32)) * turn),
-          x = f(f(f(f(tx + hash01(37, tx, ty)) * cloudTile) + windX) + strayX),
-          y = f(f(f(f(ty + hash01(37, tx, ty, 9)) * cloudTile) + windY) + strayY);
-        if (billow(cloud, seconds, x, y, view)) visible |= 1 << seed;
+        // Each cloud wanders a little about the wind's line, so the sky is not one sheet sliding by. A bank keeps to its
+        // cell: its jitter and wander leave a gap to the next cell's bank, so no two banks ever overlap.
+        const wander = banks ? bankRules.wander : cloudWander,
+          strayX = wander.x * Math.sin((seconds / cloudWander.across + hash01(37, tx, ty, 31)) * turn),
+          strayY = wander.y * Math.sin((seconds / cloudWander.down + hash01(37, tx, ty, 32)) * turn),
+          jitterX = banks ? f(0.2 * hash01(37, tx, ty)) : hash01(37, tx, ty),
+          jitterY = banks ? f(0.1 * hash01(37, tx, ty, 9)) : hash01(37, tx, ty, 9),
+          x = f(f(f(f(f(tx + jitterX) * tileW) + windX) + shift) + strayX),
+          y = f(f(f(f(ty + jitterY) * tileH) + windY) + strayY);
+        if (billow(cloud, seconds, x, y, view)) shownAt[seed] = Math.max(1, Math.round(255 * presence));
       }
+    }
   }
-  for (let i = 0; i < s.cloudShapes.length; ++i) s.cloudShapes[i].opacity(visible & (1 << i) ? 255 : 0);
+  for (let i = 0; i < s.cloudShapes.length; ++i) if (s.cloudShapes[i].alpha !== shownAt[i]) s.cloudShapes[i].opacity(shownAt[i]);
   if (cloudRules.shape === 'c') {
     if (shown && !s.cloudField) {
       s.cloudField = new CloudField();
@@ -437,7 +453,8 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
     );
     return;
   }
-  if (cloudRules.shape === 'none') return;
+  // A's banks carry the whole darkness of a cloudy sky: no second, finer layer under them.
+  if (cloudRules.shape === 'none' || cloudRules.shape === 'a' || cloudRules.layers === 'objects') return;
   const mottleShown = shown ? f(s.shownCloudy * clamp(f(f(s.view.zoom - f(0.2)) / f(0.1)), 0, 1)) : 0;
   if (!s.mottle && mottleShown > 0) {
     s.mottle = new CloudMottle();
@@ -451,5 +468,7 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
     windY,
     f(s.viewWidth / s.view.zoom),
     f(s.viewHeight / s.view.zoom),
+    // Alone, the wide layer carries the overcast's darkness the clouds and it laid together.
+    cloudRules.shape === 'veil' ? 146 : 120,
   );
 }

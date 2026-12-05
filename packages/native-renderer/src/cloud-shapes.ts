@@ -4,17 +4,20 @@ import { PictureNode, SceneNode, type Matrix } from './paint';
 import { WrappedNoise } from './cloud-mottle';
 import { clamp, hash01 } from '../../engine/src/numeric';
 
-export type CloudShape = 'puffs' | 'a' | 'b' | 'c' | 'none';
-const shapes: readonly CloudShape[] = ['puffs', 'a', 'b', 'c', 'none'];
-const query = (() => {
+export type CloudShape = 'veil' | 'puffs' | 'a' | 'b' | 'c' | 'none';
+const shapes: readonly CloudShape[] = ['veil', 'puffs', 'a', 'b', 'c', 'none'];
+const param = (name: string): string | null => {
   try {
-    return new URLSearchParams(globalThis.location?.search ?? '').get('clouds');
+    return new URLSearchParams(globalThis.location?.search ?? '').get(name);
   } catch {
     return null;
   }
-})();
-export const cloudRules: { shape: CloudShape } = {
-  shape: shapes.includes(query as CloudShape) ? (query as CloudShape) : 'a',
+};
+const query = param('clouds'), layers = param('cloudLayers');
+/** `layers` is for the study only: 'objects' hides the Cloudy mottle, 'mottle' hides the cloud objects. */
+export const cloudRules: { shape: CloudShape; layers: 'all' | 'objects' | 'mottle' } = {
+  shape: shapes.includes(query as CloudShape) ? (query as CloudShape) : 'veil',
+  layers: layers === 'objects' || layers === 'mottle' ? layers : 'all',
 };
 
 const turn = 6.2831853;
@@ -83,37 +86,60 @@ function lobeOf(shape: PictureNode, seed: number, n: number, x: number, y: numbe
   return { shape, x, y, rx, ry, angle, sway, rate: [pace(2), pace(3), pace(4)], phase: [roll(5) * turn, roll(6) * turn, roll(7) * turn] };
 }
 
-/** A: long banks combed by the wind, two or three streets of stretched lobes tapering to ragged ends. */
-export function bankLobes(shadow: SceneNode, seed: number): Lobe[] {
-  const lobes: Lobe[] = [], c = Math.cos(windAngle), s = Math.sin(windAngle),
-    streets = 2 + Math.trunc(hash01(51, seed, 0) * 2);
-  for (let k = 0; k < streets; ++k) {
-    const roll = (i: number, salt: number) => hash01(51, seed, k * 16 + i, salt),
-      across = (k - (streets - 1) / 2) * (110 + 60 * roll(0, 1)) + 40 * (roll(0, 2) - 0.5),
-      along0 = 260 * (roll(0, 3) - 0.5),
-      count = 5 + Math.trunc(roll(0, 4) * 3),
-      width = 38 + 26 * roll(0, 5),
-      tilt = windAngle + 0.12 * (roll(0, 6) - 0.5);
-    let along = along0 - count * 0.5 * 120;
-    for (let i = 0; i < count; ++i) {
-      // Thick in the middle of the street and thinning to its ends.
-      const t = (i + 0.5) / count, body = Math.sin(t * Math.PI) ** 0.7,
-        length = (80 + 90 * roll(i, 7)) * (0.45 + 0.55 * body),
-        half = width * (0.35 + 0.65 * body) * (0.8 + 0.4 * roll(i, 8)),
-        side = (roll(i, 9) - 0.5) * width * 0.9;
-      along += length * (0.75 + 0.3 * roll(i, 10));
-      const x = c * along - s * (across + side), y = s * along + c * (across + side);
-      const shape = wispStamp().opacity(0);
-      shadow.add(shape);
-      lobes.push(lobeOf(shape, seed, lobes.length, x, y, length, half, tilt + 0.1 * (roll(i, 11) - 0.5), half * 0.25));
-      // A small lump on the lee side breaks the street's edge.
-      if (roll(i, 12) < 0.55) {
-        const lump = half * (0.45 + 0.3 * roll(i, 13)), off = half * 0.9, slide = (roll(i, 14) - 0.5) * length;
-        const lx = x + c * slide - s * off, ly = y + s * slide + c * off, bump = wispStamp().opacity(0);
-        shadow.add(bump);
-        lobes.push(lobeOf(bump, seed, lobes.length, lx, ly, lump * 1.6, lump, tilt, lump * 0.3));
-      }
+/** A's banks: each one baked picture on a grid of its own, spaced so that no two banks ever touch. */
+export const bankRules = {
+  /** World size of a bank's cell; a bank stays inside its cell however it wanders. */
+  tile: { w: 760, h: 300 },
+  cols: 5,
+  rows: 6,
+  /** The bank's half length and half thickness in the holder's space (y doubled), at most. */
+  length: 280,
+  thick: 95,
+  /** How far a bank strays from the wind's line on screen. */
+  wander: { x: 18, y: 8 },
+  /** Its shade, one flat darkness inside the soft edge. */
+  opacity: 150,
+  /** Share of the cells a bank stands in when clear and when cloudy. */
+  clear: 0.35,
+  cloudy: 0.92,
+};
+
+/** A long bank baked once: one silhouette along x, tapering to ragged ends, lumpy on its lee side, a few bites. */
+function bankPixels(seed: number, phase: number, w: number, h: number, length: number): Uint8Array {
+  const pixels = new Uint8Array(w * h * 4), lean = 0.25 * (hash01(52, seed, 1) - 0.5);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = 2 * (x + 0.5) / w - 1, v = 2 * (y + 0.5) / h - 1, n = (salt: number, fx: number, fy: number) =>
+        valueNoise(seed * 13 + phase + salt, (u + 1) * fx, (v + 1) * fy);
+      // The spine wanders a little and the body thins to both ends, each end at its own length.
+      const end = u < 0 ? 0.82 + 0.16 * hash01(52, seed, 2) : 0.8 + 0.18 * hash01(52, seed, 3),
+        along = Math.min(1, Math.abs(u) / end), spine = lean * u + 0.18 * (n(1, 2.2, 1) - 0.5),
+        body = Math.pow(Math.max(0, 1 - along * along), 0.55) * (0.62 + 0.5 * n(2, 3.5 * length / 280, 1.5)),
+        side = v - spine, lee = side > 0 ? 0.25 * n(3, 6, 2) : 0,
+        bite = smoothstep(0.66, 0.82, n(4, 7, 3)) * 0.35,
+        field = body + lee - Math.abs(side) - bite + 0.12 * (n(5, 11, 4) - 0.5),
+        a = smoothstep(0, 0.22, field), pos = (y * w + x) * 4;
+      pixels[pos] = Math.round(8 * a);
+      pixels[pos + 1] = Math.round(14 * a);
+      pixels[pos + 2] = Math.round(24 * a);
+      pixels[pos + 3] = Math.round(255 * a);
     }
+  return pixels;
+}
+
+/** A: one long bank combed by the wind: a baked silhouette over a second phase of itself that fades in and out. */
+export function bankLobes(shadow: SceneNode, seed: number): Lobe[] {
+  const lobes: Lobe[] = [], roll = (salt: number) => hash01(51, seed, salt),
+    length = bankRules.length * (0.62 + 0.38 * roll(1)), thick = bankRules.thick * (0.7 + 0.3 * roll(2));
+  for (let k = 0; k < 2; ++k) {
+    const shape = new PictureNode(bankPixels(seed, k * 97, 192, 48, length), 192, 48).size(2, 2).opacity(0);
+    shadow.add(shape);
+    const lobe = lobeOf(shape, seed, k, 0, 0, length, thick, windAngle, 0);
+    lobe.rate[2] = 0;
+    lobe.phase[2] = 0;
+    // Inside both phases are whole, so the fading one changes only the edge and the darkness stays flat.
+    if (k) lobe.fade = [turn / (40 + 20 * roll(3)), roll(4) * turn];
+    lobes.push(lobe);
   }
   return lobes;
 }

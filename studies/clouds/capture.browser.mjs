@@ -11,7 +11,10 @@ import { listenLocal } from '../../scripts/readme-media/listen-local.mjs';
 const arg = (name, fallback) => { const at = process.argv.indexOf(`--${name}`); return at >= 0 ? process.argv[at + 1] : fallback; };
 const out = resolve(arg('out', '/tmp/claude-1000/s/555682106192/scratchpad/clouds')),
   shapes = arg('shapes', 'none,puffs,a,b,c').split(','),
-  lapse = Number(arg('lapse', 40));
+  lapse = Number(arg('lapse', 40)),
+  extra = arg('query', ''),
+  views = arg('views', 'desk,phone').split(','),
+  suffix = arg('tag', '');
 await mkdir(out, { recursive: true });
 const server = await createServer({ logLevel: 'error', cacheDir: resolve('.vite-clouds'), server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 let browser;
@@ -19,15 +22,15 @@ const errors = [], stats = {};
 try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
-  const views = {
+  const sizes = {
     desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
     phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   };
   for (const shape of shapes)
-    for (const viewName of ['desk', 'phone']) {
-      const page = await (await browser.newContext(views[viewName])).newPage(), tag = `${shape}-${viewName}`;
+    for (const viewName of views) {
+      const page = await (await browser.newContext(sizes[viewName])).newPage(), tag = `${shape}${suffix}-${viewName}`;
       page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
-      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=5&day=2&clouds=${shape}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=5&day=2&clouds=${shape}${extra}`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => window.goldfantasy || document.querySelector('#startup-error'), undefined, { timeout: 180000 });
       await page.evaluate(() => { goldfantasy.host.stop(); window.clock = 0; });
       const frames = (n) => page.evaluate((n) => { for (let i = 0; i < n; i++) goldfantasy.host.render((window.clock += 1 / 60)); }, n);

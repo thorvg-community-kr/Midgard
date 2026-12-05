@@ -102,8 +102,9 @@ export class CloudMottle {
     driftY: number,
     width = Infinity,
     height = Infinity,
+    most = 120,
   ): void {
-    this.scene.opacity(Math.trunc(f32(120 * clamp(strength, 0, 1))));
+    this.scene.opacity(Math.trunc(f32(most * clamp(strength, 0, 1))));
     if (strength <= 0) return;
     const x0 = f32(f32(Math.floor(f32(f32(left - driftX) / 2048)) * 2048) + driftX),
       y0 = f32(f32(Math.floor(f32(f32(top - driftY) / 1024)) * 1024) + driftY);
