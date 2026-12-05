@@ -87,8 +87,7 @@ export enum Cue {
   Heartbeat,
   /** A skald's song: a plucked lyre rising over four notes, synthesised; `pitch` sets its key. */
   Lyre,
-  /** A skald's shot: one deep war-drum hit, synthesised; `pitch` varies it, `variant` 1 is deeper and longer, 2 tighter
-   * (the takes compared). */
+  /** A skald's shot: one stroke of a deep war drum, in five takes (`scripts/audio/skald_audio.py`). */
   SkaldDrum,
   Count,
 }

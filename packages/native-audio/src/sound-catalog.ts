@@ -45,6 +45,8 @@ export const cueClips: Partial<Record<Cue, string[]>> = {
   [Cue.StockClose]: ['sfx/stock/stock_close_'],
   [Cue.StockArrive]: ['sfx/stock/stock_arrive_'],
   [Cue.DuskHorn]: ['sfx/combat/dusk_horn_'],
+  // The skald (`scripts/audio/skald_audio.py`): a war drum's stroke for every shot.
+  [Cue.SkaldDrum]: ['sfx/skald/drum_'],
   // The horde's blows and the bosses (`scripts/audio/horde_audio.py`): a bite has one group of takes for each family,
   // picked by `Sound.variant` (`Family`: Ymir's thought, the frost, the fire); a boss's second group is Surtr's.
   [Cue.Bite]: ['sfx/horde/bite_', 'sfx/horde/frost_bite_', 'sfx/horde/fire_bite_'],

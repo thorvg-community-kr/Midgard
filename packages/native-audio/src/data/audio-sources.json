@@ -458,6 +458,26 @@
       "sha256": "b6fa0271c1108009ac6d0dc59f3e0279f7fbb3b77802cf8e8fa06d46dbbde482"
     },
     {
+      "path": "sfx/skald/drum_01.ogg",
+      "sha256": "2dbcd923e2f88378810c5cd6e4f643e0f26a70d91ee232b22f491a8c9639ea25"
+    },
+    {
+      "path": "sfx/skald/drum_02.ogg",
+      "sha256": "5e06d78a264b584ddb2b9e54d9574b60dcc1b5bc4a3b64c2531ce0e7b2b6b646"
+    },
+    {
+      "path": "sfx/skald/drum_03.ogg",
+      "sha256": "fdee44e0e2a4ec91ed1353d7501116c9f5220dd55acbea7c343b3728838951ba"
+    },
+    {
+      "path": "sfx/skald/drum_04.ogg",
+      "sha256": "04c08712ecf4d1d77cb8ecafaa831cf0a96f73a2e0aeaee8f9bf809f09c3ee74"
+    },
+    {
+      "path": "sfx/skald/drum_05.ogg",
+      "sha256": "9e725bc394215ab8f8b1e499b0c4da5acdc525a5d8c88a50ebadf34b03ca1e47"
+    },
+    {
       "path": "sfx/sprout/life_fold_01.ogg",
       "sha256": "ce5174037dced509d43adc4bad3721a661d7f356e7ba88254eb2aa117f52eef8"
     },
@@ -654,7 +674,7 @@
       "sha256": "65ab89ce2b9ff0f4e1e4c35697b5552b861dc843fd047e9214b3d755d137a62a"
     }
   ],
-  "endingsSha256": "6289b6bdf8483233f15b69371867f41eb3591ac351b09f4d654645f03286f8f5",
+  "endingsSha256": "b4b4861fa2e3dcdcee773f6084b2a33d5c8eea2119d6e8b4ca332373fac2297a",
   "offeringProvenance": {
     "repository": "GoldFantasy loach worktree",
     "revision": "f1046aec01fdaebfa74edfec6ab3bc1e342ab921",

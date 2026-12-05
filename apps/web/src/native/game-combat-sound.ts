@@ -104,7 +104,8 @@ export const combatSoundRules = {
 };
 /** A skald's instruments (the user, 2026-12-05: "I'd like the drum to be a grander, deeper bass. And the drum would be
  * better as a one-tick sound effect. Let's make the drum simply the attack, delete the attack sound... Lyre for
- * heal/buff, drum → attack."): every shot it looses is one deep drum hit, its song the plucked lyre. */
+ * heal/buff, drum → attack."): every shot it looses is one stroke of a deep war drum made with Loach (five takes,
+ * `scripts/audio/skald_audio.py`), its song the plucked lyre synthesised in the mixer. */
 export const skaldSoundRules = {
   drumLevel: 0.6,
   lyreLevel: 0.6,

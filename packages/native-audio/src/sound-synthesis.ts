@@ -68,9 +68,7 @@ export const effectDuration = (cue: Cue): number =>
           ? f32(0.85)
           : cue === Cue.Heartbeat
             ? f32(0.62)
-            : cue === Cue.SkaldDrum
-              ? f32(1.1)
-              : f32(1.6);
+            : f32(1.6);
 export const clipEnd = (cue: Cue, clip: Clip, rate: number): number =>
   Math.min(f32(f32(clip.duration()) / rate), cue === Cue.Chop ? effectDuration(cue) : f32(1e9));
 const woodFilter = 1 - Math.exp((-2 * Math.PI * 1800) / 44100);
@@ -315,42 +313,6 @@ function lyre(a: number, pitch: number): number {
   }
   return f32(sum * 0.11 * clamp((effectDuration(Cue.Lyre) - a) / 0.05, 0, 1));
 }
-/** The skald's war drum: its body, the pitch it is struck at, how long it booms and how hard it is driven; the
- * default take and two compared, deeper and longer, and tighter. */
-export const skaldDrumTakes = [
-  { body: 62, strike: 124, boom: 0.16, drive: 1.8 },
-  { body: 55, strike: 115, boom: 0.22, drive: 1.6 },
-  { body: 70, strike: 130, boom: 0.1, drive: 2 },
-] as const;
-/** A smooth deterministic noise: random values `rate` times a second, joined in straight lines, so its top is soft. */
-function softNoise(t: number, rate: number, salt: number): number {
-  const x = t * rate,
-    i = Math.floor(x),
-    at = (k: number) => {
-      let h = Math.imul(k ^ salt, 0x2c1b3c6d) ^ 0x297a2d39;
-      h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-      return (((h ^ (h >>> 13)) >>> 0) / 4294967295) * 2 - 1;
-    };
-  return at(i) + (at(i + 1) - at(i)) * (x - i);
-}
-/** One deep "doong": the skin struck high falls fast to its body, a fifth-and-octave mode over it, a low thud of skin,
- * a long boom, and a soft clip for weight; a partial an octave up carries it on a phone. */
-function skaldDrum(a: number, pitch: number, variant: number): number {
-  if (a < 0) return 0;
-  const take = skaldDrumTakes[variant >= 0 && variant < skaldDrumTakes.length ? variant : 0],
-    key = Number.isFinite(pitch) && pitch > 0 ? pitch : 1,
-    f = take.body * key,
-    sweep = (take.strike - take.body) * key,
-    // The phase of a pitch falling from the strike to the body over about 30 ms.
-    phase = f * a + sweep * 0.03 * (1 - Math.exp(-a / 0.03)),
-    body =
-      Math.sin(tau * phase) * decay(a, take.boom) +
-      0.35 * Math.sin(tau * 1.5 * phase) * decay(a, take.boom * 0.45) +
-      0.3 * Math.sin(tau * 2 * phase) * decay(a, take.boom * 0.6),
-    thud = softNoise(a, 700, 0x5d) * decay(a, 0.018) * 0.4,
-    x = (body + thud) * Math.min(1, a / 0.003) * take.drive;
-  return f32((Math.tanh(x) / Math.tanh(take.drive)) * 0.32 * clamp((effectDuration(Cue.SkaldDrum) - a) / 0.05, 0, 1));
-}
 function heartbeat(a: number, pitch: number): number {
   const quick = Number.isFinite(pitch) && pitch > 0 ? pitch : 1,
     end = effectDuration(Cue.Heartbeat);
@@ -456,8 +418,6 @@ export function voice(this: SynthesisState, v: Voice): number {
       return heartbeat(a, v.sound.pitch);
     case Cue.Lyre:
       return lyre(a, v.sound.pitch);
-    case Cue.SkaldDrum:
-      return skaldDrum(a, v.sound.pitch, v.sound.variant);
     case Cue.Chop:
       return f32(
         woodImpact(

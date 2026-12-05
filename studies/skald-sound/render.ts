@@ -156,6 +156,7 @@ function measure(name: string, st: Float32Array) {
   return {
     name,
     seconds: +(last / rate).toFixed(3),
+    onsetMs: +((1000 * x.findIndex((v) => Math.abs(v) > peak * 0.1)) / rate).toFixed(1),
     peakDb: +db(peak).toFixed(1),
     rmsDb: +db(Math.sqrt(sum / Math.max(1, active))).toFixed(1),
     centroidHz: Math.round(weighted / total),
@@ -185,12 +186,30 @@ const single = (name: string, cue: Cue, opts: Partial<Sound> = {}, seconds = 2.2
   table.push(measure(name, st))
   return st
 }
-single('heal-lyre', Cue.Lyre, { pitch: 1 })
-single('attack-drum', Cue.SkaldDrum, { variant: 0 })
-single('attack-drum-deeper', Cue.SkaldDrum, { variant: 1 })
-single('attack-drum-tighter', Cue.SkaldDrum, { variant: 2 })
+/** A shipped clip decoded at the mixer's rate, as stereo. */
+function clip(path: string): Float32Array {
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', path.startsWith('../../../../') ? path.slice(12) + '.ogg' : join(root, 'public/assets/audio', path + '.ogg'), '-f', 'f32le', '-ac', '1', '-ar', String(rate), '-'], { maxBuffer: 1 << 26 }),
+    x = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength >> 2),
+    st = new Float32Array(x.length * 2)
+  for (let i = 0; i < x.length; ++i) st[2 * i] = st[2 * i + 1] = x[i]
+  return st
+}
+const shipped = (name: string, path: string) => {
+  const st = clip(path)
+  writeWav(join(out, `${name}.wav`), st)
+  table.push(measure(name, st))
+}
+for (let v = 1; v <= 5; ++v) shipped(`loach-drum-${v}`, `sfx/skald/drum_0${v}`)
+// The Loach lyre is a trial built beside the shipped clips (`skald_audio.py --trial <dir>`).
+if (process.env.LYRE_TRIAL)
+  for (let v = 1; v <= 3; ++v) {
+    const st = clip(`../../../../${process.env.LYRE_TRIAL}/sfx/skald/lyre_0${v}`)
+    writeWav(join(out, `loach-lyre-${v}.wav`), st)
+    table.push(measure(`loach-lyre-${v}`, st))
+  }
+single('synth-lyre', Cue.Lyre, { pitch: 1 })
+for (const name of (process.env.SYNTH_DRUMS ?? '').split(',').filter(Boolean)) table.push(measure(name.replace(/.*\//, '').replace('.wav', ''), readWav(name)))
 single('boss-slam', Cue.BossSlam, { variant: 0 }, 2.5)
-if (process.env.OLD_DRUM) table.push(measure('old pattern drum A', readWav(process.env.OLD_DRUM)))
 single('clash', Cue.Clash, { variant: -1 }, 0.8)
 
 /** A fight of the Combat Simulator with three skalds among the archers. */

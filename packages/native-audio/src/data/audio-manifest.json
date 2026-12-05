@@ -684,6 +684,36 @@
     "channels": 1
   },
   {
+    "name": "sfx/skald/drum_01",
+    "frames": 14274,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/skald/drum_02",
+    "frames": 14353,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/skald/drum_03",
+    "frames": 14333,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/skald/drum_04",
+    "frames": 14255,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/skald/drum_05",
+    "frames": 14233,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
     "name": "sfx/sprout/life_fold_01",
     "frames": 4852,
     "rate": 22050,
