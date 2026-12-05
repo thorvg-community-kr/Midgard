@@ -22,43 +22,27 @@ export const experimentPhrases: Phrases = {
     '오딘이 이따금 함성을 지르면 곁의 나무 아이들이 한동안 더 빨리 공격합니다.',
   'Chain lightning': '연쇄 번개',
   'Geri and Freki': '게리와 프레키',
-  "Odin's two wolves fight beside him and come back after a while when they fall. Each level they bite harder, last longer and come back sooner.":
-    '오딘의 늑대 두 마리가 곁에서 싸우고, 쓰러지면 잠시 뒤 돌아옵니다. 레벨마다 더 세게 물고, 더 오래 버티며, 더 빨리 돌아옵니다.',
   'The Valkyrie': '발키리',
   'A Valkyrie catches a fallen tree child and sets it down alive again, once for each. Each level she catches more a day and sooner.':
     '발키리가 쓰러진 나무 아이를 붙잡아 다시 살려 내려놓습니다. 아이마다 한 번뿐입니다. 레벨마다 하루에 더 많이, 더 빨리 붙잡습니다.',
   'Rune of Healing': '체력의 룬',
   'Rune of Health': '체력의 룬',
   'Rune of Mana': '마나의 룬',
-  'Odin holds more mana, and more comes back to him.': '오딘이 더 많은 마나를 담고, 더 많은 마나가 돌아옵니다.',
   'Rune of Might': '힘의 룬',
-  "Odin's spear strikes harder and reaches a little farther.": '오딘의 창이 더 세게 치고 조금 더 멀리 닿습니다.',
   'Rune of Attack Speed': '공격 속도의 룬',
-  "Odin's blows come quicker.": '오딘의 공격이 더 빨라집니다.',
   'Rune of Movement Speed': '이동 속도의 룬',
   'Rune of Gathering': '수확의 룬',
-  'Odin works faster, finds work farther off and draws in resources from farther away.':
-    '오딘이 더 빨리 일하고, 더 멀리서 일감을 찾으며, 더 먼 곳의 자원을 끌어당깁니다.',
   'Training ground': '훈련장',
-  'A training yard, where the tree children are made stronger with wood and stone.': '나무와 돌로 나무 아이들을 더 강하게 만드는 훈련장입니다.',
   Train: '훈련',
   'Nothing more to train now.': '지금은 더 훈련할 것이 없습니다.',
   'Lv {0} · {1} wood, {2} stone': 'Lv {0} · 나무 {1}, 돌 {2}',
   // The cost is a list ("Train: 30 wood, 15 stone"), which the phrase book splits before patterns: each piece is translated.
   'Train: {0}': '훈련: {0}',
   "Workers' drill": '일꾼 훈련',
-  "Merged workers' skills come more often and work harder.": '합쳐진 일꾼의 기술이 더 자주, 더 힘차게 나옵니다.',
   "Warriors' drill": '전사 훈련',
-  "Merged warriors' skills come more often and strike harder.": '합쳐진 전사의 기술이 더 자주, 더 세게 나옵니다.',
   "Archers' drill": '궁수 훈련',
-  "Merged archers' skills come more often and strike harder.": '합쳐진 궁수의 기술이 더 자주, 더 세게 나옵니다.',
   "Mages' drill": '마법사 훈련',
-  "Merged mages' skills come more often and strike harder.": '합쳐진 마법사의 기술이 더 자주, 더 세게 나옵니다.',
-  "Odin's spear calls lightning that leaps from the enemy he strikes to more enemies.":
-    '오딘의 창이 번개를 불러, 그가 친 적에게서 더 많은 적에게로 튀어 갑니다.',
   Ravens: '까마귀',
-  'Two ravens fight beside Odin, flinging their feathers at the enemies. Each level they throw faster or throw more feathers.':
-    '까마귀 두 마리가 오딘 곁에서 싸우며 적에게 깃털을 날립니다. 레벨마다 더 빨리 날리거나 더 많은 깃털을 날립니다.',
   'The first spear': '첫 번째 창',
   'When the day begins, Odin hurls his spear high over the field into the thick of the first enemies. Each level it strikes wider and harder.':
     '하루가 시작되면 오딘이 창을 들판 위로 높이 던져 처음 몰려오는 적들 한가운데에 꽂습니다. 레벨마다 더 넓게, 더 세게 칩니다.',

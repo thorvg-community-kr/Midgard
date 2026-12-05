@@ -10,16 +10,16 @@ export type FighterVariety = WarriorVariety | Variety;
 const warriors: readonly FighterVariety[] = ['sword', 'axe', 'spear', 'maul'];
 export const favourRules = {
   patronFavour: 2,
-  /** By the ids of `aesirGods` (`aesir.ts`): the varieties each god favours, and the words its card says. */
+  /** By the ids of `aesirGods` (`aesir.ts`): the varieties each god favours. */
   gods: {
-    thor: { favours: [...warriors, 'lightning'], words: 'More warriors and lightning mages' },
-    loki: { favours: ['fire', 'ice', 'healer'], words: 'More fire mages, ice mages and healers' },
-    freyja: { favours: ['archer', 'skald', 'healer'], words: 'More archers, skalds and healers' },
-    tyr: { favours: ['sword', 'spear', 'archer'], words: 'More swords, spears and archers' },
-    heimdall: { favours: ['skald', ...warriors], words: 'More warriors and skalds' },
-    skadi: { favours: ['archer', 'ice'], words: 'More archers and ice mages' },
-    freyr: { favours: ['sword', 'healer'], words: 'More swords and healers' },
-  } as Record<string, { favours: readonly FighterVariety[]; words: string }>,
+    thor: { favours: [...warriors, 'lightning'] },
+    loki: { favours: ['fire', 'ice', 'healer'] },
+    freyja: { favours: ['archer', 'skald', 'healer'] },
+    tyr: { favours: ['sword', 'spear', 'archer'] },
+    heimdall: { favours: ['skald', ...warriors] },
+    skadi: { favours: ['archer', 'ice'] },
+    freyr: { favours: ['sword', 'healer'] },
+  } as Record<string, { favours: readonly FighterVariety[] }>,
 };
 /** How much more likely the gods joined make a variety: `patronFavour` for each god that favours it. */
 export function favourOf(town: TownState, variety: FighterVariety | null): number {
@@ -28,5 +28,3 @@ export function favourOf(town: TownState, variety: FighterVariety | null): numbe
   for (const id of aesirJoined(town)) if (favourRules.gods[id]?.favours.includes(variety)) k *= favourRules.patronFavour;
   return k;
 }
-/** The words a god's card says of what it favours, or null. */
-export const favourWords = (id: string): string | null => favourRules.gods[id]?.words ?? null;

@@ -70,72 +70,72 @@ const breakerOf = (id: string): string | undefined => Object.keys(breakerRows).f
 const endless = Infinity;
 /** The rows that do not come from the building sets. */
 export const perkCatalog: readonly PerkSpec[] = [
-  perk('type:warrior', 'Warriors', 'Tree children can be born as warriors with a sword, an axe, a spear or a maul.'),
-  perk('type:archer', 'Archers', 'Tree children can be born as archers with a bow. They shoot from behind the others.'),
-  perk('type:mage', 'Mages', 'Tree children can be born as mages with a staff. Its bolts burst among the foes.'),
-  perk('life:more', 'One more from each tree', 'Every tree Odin gives life gives one more tree child.', sproutRules.mostPerTree - 1),
+  perk('type:warrior', 'Warriors', 'Unlock warriors'),
+  perk('type:archer', 'Archers', 'Unlock archers'),
+  perk('type:mage', 'Mages', 'Unlock mages'),
+  perk('life:more', 'More per tree', 'Units per tree +1', sproutRules.mostPerTree - 1),
   // Bought only at the training ground (`training-ground.ts`), never on a card.
-  perk('units:health', 'Health', 'Every tree child can take more blows.', endless),
-  perk('units:blow', 'Attack', 'Every tree child strikes harder.', endless),
-  perk('units:pace', 'Speed', 'Every tree child walks and runs faster.', endless),
-  perk('units:work', 'Busy workers', 'Workers fell, mine, build and lay roads faster.', endless),
-  perk('units:warrior', 'Stronger warriors', 'Warriors take more blows and strike harder.', endless, ['type:warrior']),
-  perk('units:archer', 'Stronger archers', 'Archers take more blows and shoot harder.', endless, ['type:archer']),
-  perk('units:mage', 'Stronger mages', 'Mages take more blows and their bolts strike harder.', endless, ['type:mage']),
-  { ...perk('units:shields', 'Shield training', 'Warriors raise shields that halve damage from hits that get through.'), requiresAny: meleeTraining },
-  { ...perk('units:sweeps', 'Wider sweeps', "Swords, axes and clubs catch more of the enemies round the blow.", 3), requiresAny: meleeTraining },
+  perk('units:health', 'Health', 'Health up', endless),
+  perk('units:blow', 'Attack', 'Attack up', endless),
+  perk('units:pace', 'Speed', 'Speed up', endless),
+  perk('units:work', 'Busy workers', 'Work up', endless),
+  perk('units:warrior', 'Stronger warriors', 'Attack, health up', endless, ['type:warrior']),
+  perk('units:archer', 'Stronger archers', 'Attack, health up', endless, ['type:archer']),
+  perk('units:mage', 'Stronger mages', 'Attack, health up', endless, ['type:mage']),
+  { ...perk('units:shields', 'Shield training', 'Shields halve damage'), requiresAny: meleeTraining },
+  { ...perk('units:sweeps', 'Wider sweeps', 'Wider, +1 target', 3), requiresAny: meleeTraining },
   // The user, 2026-12-05: "first attack = jump then strike" (`leap-opener.ts`).
-  { ...perk('units:leap', 'Leaping strike', 'Warriors open a fight by leaping onto a far enemy and smashing down.', 3), requiresAny: meleeTraining },
-  perk('units:thrust', 'Longer thrusts', 'A spear runs through more of the enemies behind its first.', 2, ['type:warrior']),
-  perk('units:burst', 'Wider bursts', "Mages' bolts burst over more of the enemies round them.", 2, ['type:mage']),
-  perk('units:arrows', 'Scattering arrows', "Archers' arrows catch more of the enemies where they land.", 2, ['type:archer']),
+  { ...perk('units:leap', 'Leaping strike', 'Leap attack', 3), requiresAny: meleeTraining },
+  perk('units:thrust', 'Longer thrusts', 'Longer, +1 target', 2, ['type:warrior']),
+  perk('units:burst', 'Wider bursts', 'Wider, +1 target', 2, ['type:mage']),
+  perk('units:arrows', 'Scattering arrows', 'Wider, +1 target', 2, ['type:archer']),
   // The user, 2026-12-05: "our ranged units, through a range upgrade card, after upgrading to level 3, equal to the enemy".
-  { ...perk('units:reach', 'Longer reach', 'Archers and mages shoot from farther away.', rangeRules.levels), requiresAny: ['type:archer', 'type:mage'] },
-  perk('units:chain', 'Forked bolts', 'Mages can send a bolt jumping to two enemies outside the blast.', 1, ['type:mage']),
+  { ...perk('units:reach', 'Longer reach', 'Range up', rangeRules.levels), requiresAny: ['type:archer', 'type:mage'] },
+  perk('units:chain', 'Forked bolts', 'Bolts jump ×2', 1, ['type:mage']),
   // A common spell of every mage (`kind-skills.ts`): the user, 2026-12-03, "I'd like there to be common spells too."
-  perk('units:ward', 'Rune ward', 'Mages throw a rune to a hurt ally in a fight; it takes the worst of the next blow.', 3, ['type:mage']),
-  perk('units:healing', 'Mending light', 'Healers mend more, and one more of the wounded at a time.', 1, ['type:mage']),
+  perk('units:ward', 'Rune ward', 'Ward hurt allies', 3, ['type:mage']),
+  perk('units:healing', 'Mending light', 'More healing', 1, ['type:mage']),
   // Born tiers (`bornTier` in `sprouts.ts`): the user, 2026-12-02, "+10% chance a unit is born at size step 2 ... +5%
   // chance a unit is born at size step 3".
-  perk('units:born-2', 'Stout births', 'Now and then a tree child is born already merged once.', 5),
-  perk('units:born-3', 'Mighty births', 'Now and then a tree child is born already merged twice.', 3),
+  perk('units:born-2', 'Stout births', 'Born merged', 5),
+  perk('units:born-3', 'Mighty births', 'Born merged twice', 3),
   // Disengage (`ranged-disengage.ts`): the user, 2026-12-02, "Ranged units: when they are attacked in melee, have them
   // open distance, by running. Make this a skill, and make it appear on the cards".
   // The user, 2026-12-02: "Level-up → strengthen 10% of the current units → size up." (`riseUp` in `sprout-merge.ts`)
-  perk('units:rise', 'Rise up', 'A tenth of your tree children grow a size.', endless),
-  perk('units:disengage-archer', 'Disengage', 'Archers struck up close run back a way and shoot again.', 5, ['type:archer']),
-  perk('units:disengage-mage', 'Disengage', 'Mages struck up close run back a way and cast again.', 5, ['type:mage']),
+  perk('units:rise', 'Rise up', '10% grow a size', endless),
+  perk('units:disengage-archer', 'Disengage', 'Run back, shoot', 5, ['type:archer']),
+  perk('units:disengage-mage', 'Disengage', 'Run back, cast', 5, ['type:mage']),
   // Self-defence for workers (`worker-self-defence.ts`): the user, 2026-12-04.
-  perk('units:workers-fight', 'Workers fight back', 'Workers strike foes that come near them, lightly, and go back to work.'),
-  perk('units:stone', 'Stone gear', 'Tree children are born with stone weapons and tools, and those living now get them too.'),
-  perk('units:iron', 'Iron gear', 'Tree children are born with iron weapons and tools, and those living now get them too.', 1, ['units:stone']),
+  perk('units:workers-fight', 'Workers fight back', 'Workers strike back'),
+  perk('units:stone', 'Stone gear', 'All gear: stone'),
+  perk('units:iron', 'Iron gear', 'All gear: iron', 1, ['units:stone']),
   // Drills of the merged tree children's skills (`kind-skills.ts`): cards while merging and the kind skills are on.
-  perk('units:skill-worker', "Workers' drill", "Merged workers' skills come more often and work harder.", 5),
-  perk('units:skill-warrior', "Warriors' drill", "Merged warriors' skills come more often and strike harder.", 5, ['type:warrior']),
-  perk('units:skill-archer', "Archers' drill", "Merged archers' skills come more often and strike harder.", 5, ['type:archer']),
-  perk('units:skill-mage', "Mages' drill", "Merged mages' skills come more often and strike harder.", 5, ['type:mage']),
+  perk('units:skill-worker', "Workers' drill", 'Skills more often', 5),
+  perk('units:skill-warrior', "Warriors' drill", 'Skills more often', 5, ['type:warrior']),
+  perk('units:skill-archer', "Archers' drill", 'Skills more often', 5, ['type:archer']),
+  perk('units:skill-mage', "Mages' drill", 'Skills more often', 5, ['type:mage']),
   // Odin's own upgrades are runes (the user, 2026-12-02; `odin-runes.ts`): the plain `odin:` and `mana:` rows of before
   // are their members, still counted from older saves.
   ...runes.map((rune) => perk(rune.id, rune.name, rune.line, rune.most)),
   // The rows the runes took over: never offered any more, kept so a choice of them (an older save's) still reads.
-  perk('odin:pace', 'Swift Odin', 'Odin walks faster.', 3),
-  perk('odin:blow', "Odin's might", "Odin's spear strikes harder.", endless),
-  perk('odin:health', "Odin's endurance", 'Odin can take more blows.', endless),
-  perk('odin:work', "Odin's hands", 'Odin fells, mines and builds faster.', 2),
-  perk('odin:reach', "Odin's eye", "Odin's Act finds work and foes farther off.", 2),
-  perk('odin:spear', "Gungnir's reach", "Odin's spear reaches farther and runs through more enemies.", 2),
-  perk('odin:pull', "Odin's pull", 'Odin draws in resources from farther away.', 6),
-  perk('mana:most', 'Deeper well', 'Odin can hold more mana.', endless),
-  perk('mana:kill', 'Mana from the fallen', 'Every enemy that falls near Odin gives back more mana.', endless),
-  perk('mana:flow', 'Welling mana', 'One more mana comes back to Odin every second.', 3),
+  perk('odin:pace', 'Swift Odin', 'Speed up', 3),
+  perk('odin:blow', "Odin's might", 'Attack up', endless),
+  perk('odin:health', "Odin's endurance", 'Health up', endless),
+  perk('odin:work', "Odin's hands", 'Work up', 2),
+  perk('odin:reach', "Odin's eye", 'Act reach up', 2),
+  perk('odin:spear', "Gungnir's reach", 'Spear reach up', 2),
+  perk('odin:pull', "Odin's pull", 'Pull reach up', 6),
+  perk('mana:most', 'Deeper well', 'Mana up', endless),
+  perk('mana:kill', 'Mana from the fallen', 'Mana per kill up', endless),
+  perk('mana:flow', 'Welling mana', 'Mana regen +1', 3),
   // The user, 2026-11-30: "Add to the upgrade items → resource generation speed increase." (`shoreRenewal`)
-  perk('land:renew', 'Quickening land', 'Trees and rocks grow back faster.', endless),
+  perk('land:renew', 'Quickening land', 'Faster regrowth', endless),
   // Masteries (`masteries.ts`): each changes how a kind fights, once its strength has been chosen a few times.
-  { ...perk('units:master-warrior', 'Shield wall', "A warrior's shield turns the first blow of every fight.", 1, ['type:warrior', 'units:shields']), mastery: 'units:warrior' },
-  { ...perk('units:master-archer', 'Twin arrows', 'Archers loose two arrows at a time, at two marks.', 1, ['type:archer']), mastery: 'units:archer' },
-  { ...perk('units:master-mage', 'Frost bolts', "What a mage's bolt strikes is chilled: an ice mage's deeply, the others' lightly.", 1, ['type:mage']), mastery: 'units:mage' },
+  { ...perk('units:master-warrior', 'Shield wall', 'Blocks first hit', 1, ['type:warrior', 'units:shields']), mastery: 'units:warrior' },
+  { ...perk('units:master-archer', 'Twin arrows', 'Second arrow', 1, ['type:archer']), mastery: 'units:archer' },
+  { ...perk('units:master-mage', 'Frost bolts', 'Bolts slow', 1, ['type:mage']), mastery: 'units:mage' },
   // The maul warrior's mastery keeps the breaker's id, so an older save's choice of it still counts (`masteries.ts`).
-  { ...perk('units:master-breaker', 'Crushing blows', "A maul warrior's blow knocks enemies farther back and keeps them reeling longer.", 1, ['type:warrior']), mastery: 'units:warrior' },
+  { ...perk('units:master-breaker', 'Crushing blows', 'Knockback ×2', 1, ['type:warrior']), mastery: 'units:warrior' },
   // Odin's own skills, an experiment behind `odinSkills` (`odin-skills.ts`): each casts by itself.
   ...odinSkillRows.map(([id, name, line, most]) => perk(id, name, line, most)),
   // Endless rows of each kind, so a late offer has many to draw from (the user, 2026-12-02: "Let's increase the number
@@ -143,14 +143,14 @@ export const perkCatalog: readonly PerkSpec[] = [
   ...unitTypes.flatMap(({ id, name }) => {
     const needs = id === 'worker' ? undefined : ['type:' + id];
     return [
-      perk('units:tough-' + id, `Tough ${name.toLowerCase()}s`, `${name}s can take more blows.`, endless, needs),
-      perk('units:pace-' + id, `Fleet ${name.toLowerCase()}s`, `${name}s walk and run faster.`, endless, needs),
-      ...(id === 'worker' ? [] : [perk('units:quick-' + id, `Quick ${name.toLowerCase()}s`, `${name}s strike more often.`, endless, needs)]),
+      perk('units:tough-' + id, `Tough ${name.toLowerCase()}s`, 'Health up', endless, needs),
+      perk('units:pace-' + id, `Fleet ${name.toLowerCase()}s`, 'Speed up', endless, needs),
+      ...(id === 'worker' ? [] : [perk('units:quick-' + id, `Quick ${name.toLowerCase()}s`, 'Attack speed up', endless, needs)]),
     ];
   }),
   // The breaker's rows, kept only so an older save's choices of them read: never offered or taken, and each counts as
   // a level of the warrior's row it became (`breakerRows`).
-  ...Object.keys(breakerRows).map((id) => perk(id, 'Breakers', 'Breakers are maul warriors now.', endless)),
+  ...Object.keys(breakerRows).map((id) => perk(id, 'Breakers', 'Now maul warriors', endless)),
 ];
 /** Rows bought only at the training ground (the user, 2026-12-02: "Training ground → just make it separate
  * attack/health upgrades, simply."; 2026-12-03, "add upgrading the units' movement speed"). */
@@ -223,7 +223,7 @@ export function perkRows(): readonly PerkSpec[] {
     perk(
       'set:' + set.id,
       set.name,
-      set.line ?? ('Can now be built: ' + setMembers(set).join(', ') + '.'),
+      setMembers(set).length === 1 ? setMembers(set)[0] + ' added' : `Buildings +${setMembers(set).length}`,
       1,
       set.requires?.map((id) => 'set:' + id),
     ),

@@ -7,9 +7,9 @@ import type { Monster } from './person';
  * "Just runes / ravens / wolves, that is enough.", then "Having chain lightning seems good." */
 export const odinSkillRows: readonly (readonly [string, string, string, number])[] = [
   // The user, 2026-12-02: chain lightning "chains to 2, 4, 8 enemies"; then, of the cut, "Having chain lightning seems good."
-  ['odinskill:chain', 'Chain lightning', "Odin's spear calls lightning that leaps from the enemy he strikes to more enemies.", 3],
-  ['odinskill:wolves', 'Geri and Freki', "Odin's two wolves fight beside him and come back after a while when they fall. Each level they bite harder, last longer and come back sooner.", 5],
-  ['odinskill:ravens', 'Ravens', 'Two ravens fight beside Odin, flinging their feathers at the enemies. Each level they throw faster or throw more feathers.', 5],
+  ['odinskill:chain', 'Chain lightning', 'Lightning leaps', 3],
+  ['odinskill:wolves', 'Geri and Freki', 'Two wolves', 5],
+  ['odinskill:ravens', 'Ravens', 'Two ravens', 5],
 ];
 /** Enemies held still (a merged maul warrior's rising blow and the like, `kind-skills.ts`), until when. */
 const held = new WeakMap<Monster, number>();

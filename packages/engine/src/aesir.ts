@@ -32,69 +32,68 @@ export interface AesirCard {
 interface God {
   id: AesirId;
   name: string;
-  line: string;
   cost: AesirCost;
   ups: readonly { id: string; name: string; line: string; cost: AesirCost }[];
 }
 export const aesirGods: readonly God[] = [
   {
-    id: 'thor', name: 'Thor', line: 'Fights beside Odin with his hammer and calls lightning down on the thickest of the enemies.',
+    id: 'thor', name: 'Thor',
     cost: { wood: 50, stone: 0 },
     ups: [
-      { id: 'thor-storm', name: 'Thor: Thunderstorm', line: 'Lightning comes down three times when Thor calls it.', cost: { wood: 90, stone: 30 } },
-      { id: 'thor-mjolnir', name: 'Thor: Mjölnir thrown', line: 'Thor throws his hammer through a line of enemies, and it flies back to his hand.', cost: { wood: 80, stone: 40 } },
-      { id: 'thor-girdle', name: 'Thor: Megingjörð', line: 'The belt of strength: Thor strikes harder and can take far more blows.', cost: { wood: 60, stone: 60 } },
+      { id: 'thor-storm', name: 'Thor: Thunderstorm', line: 'Lightning ×3', cost: { wood: 90, stone: 30 } },
+      { id: 'thor-mjolnir', name: 'Thor: Mjölnir thrown', line: 'Hammer throw', cost: { wood: 80, stone: 40 } },
+      { id: 'thor-girdle', name: 'Thor: Megingjörð', line: 'Attack, health up', cost: { wood: 60, stone: 60 } },
     ],
   },
   {
-    id: 'loki', name: 'Loki', line: 'Fights beside Odin with a knife and sets the ground burning under the enemies.',
+    id: 'loki', name: 'Loki',
     cost: { wood: 30, stone: 25 },
     ups: [
-      { id: 'loki-bewilder', name: 'Loki: Bewilder', line: 'Enemies caught in his fire stand bewildered for a moment.', cost: { wood: 70, stone: 50 } },
-      { id: 'loki-twin', name: 'Loki: Twin fires', line: 'Loki sets two fires at once.', cost: { wood: 90, stone: 30 } },
-      { id: 'loki-logi', name: 'Loki: Wildfire', line: 'His fire burns wider and longer.', cost: { wood: 60, stone: 60 } },
+      { id: 'loki-bewilder', name: 'Loki: Bewilder', line: 'Fire stuns', cost: { wood: 70, stone: 50 } },
+      { id: 'loki-twin', name: 'Loki: Twin fires', line: 'Fires ×2', cost: { wood: 90, stone: 30 } },
+      { id: 'loki-logi', name: 'Loki: Wildfire', line: 'Fire wider, longer', cost: { wood: 60, stone: 60 } },
     ],
   },
   {
-    id: 'freyja', name: 'Freyja', line: 'Strikes the enemies from afar and mends the tree children round her.',
+    id: 'freyja', name: 'Freyja',
     cost: { wood: 20, stone: 40 },
     ups: [
-      { id: 'freyja-valkyries', name: 'Freyja: Valkyries', line: 'Valkyries cast their spears down on the enemies.', cost: { wood: 90, stone: 40 } },
-      { id: 'freyja-necklace', name: 'Freyja: Brísingamen', line: 'Her mending reaches farther and mends more.', cost: { wood: 50, stone: 70 } },
-      { id: 'freyja-falcon', name: 'Freyja: Falcon cloak', line: 'Freyja strikes twice as often.', cost: { wood: 70, stone: 50 } },
+      { id: 'freyja-valkyries', name: 'Freyja: Valkyries', line: 'Spears from above', cost: { wood: 90, stone: 40 } },
+      { id: 'freyja-necklace', name: 'Freyja: Brísingamen', line: 'Healing up', cost: { wood: 50, stone: 70 } },
+      { id: 'freyja-falcon', name: 'Freyja: Falcon cloak', line: 'Attack speed ×2', cost: { wood: 70, stone: 50 } },
     ],
   },
   {
-    id: 'tyr', name: 'Týr', line: 'Fights beside Odin with his sword; tree children near him strike harder.',
+    id: 'tyr', name: 'Týr',
     cost: { wood: 40, stone: 20 },
     ups: [
-      { id: 'tyr-oath', name: "Týr: Warrior's oath", line: 'Tree children farther round him strike harder still.', cost: { wood: 80, stone: 40 } },
-      { id: 'tyr-gleipnir', name: 'Týr: Gleipnir', line: 'What his sweep strikes is bound fast for a moment.', cost: { wood: 70, stone: 50 } },
-      { id: 'tyr-shield', name: 'Týr: Shield of the brave', line: 'Týr can take far more blows and sweeps more often.', cost: { wood: 60, stone: 60 } },
+      { id: 'tyr-oath', name: "Týr: Warrior's oath", line: 'Wider aura', cost: { wood: 80, stone: 40 } },
+      { id: 'tyr-gleipnir', name: 'Týr: Gleipnir', line: 'Sweep binds', cost: { wood: 70, stone: 50 } },
+      { id: 'tyr-shield', name: 'Týr: Shield of the brave', line: 'Health, sweeps up', cost: { wood: 60, stone: 60 } },
     ],
   },
   {
-    id: 'heimdall', name: 'Heimdall', line: 'Sounds his horn before a heavy strike. Nearby allies in danger take 45% less damage and knockback on their next hit.',
+    id: 'heimdall', name: 'Heimdall',
     cost: { wood: 40, stone: 25 },
     ups: [
-      { id: 'heimdall-ward', name: 'Heimdall: Hold the line', line: 'Gjallarhorn shields up to five allies caught in danger.', cost: { wood: 70, stone: 45 } },
-      { id: 'heimdall-echo', name: 'Heimdall: Answering call', line: 'Gjallarhorn can break a nearby giant’s war cry as it rears.', cost: { wood: 55, stone: 65 } },
+      { id: 'heimdall-ward', name: 'Heimdall: Hold the line', line: 'Shields 5 allies', cost: { wood: 70, stone: 45 } },
+      { id: 'heimdall-echo', name: 'Heimdall: Answering call', line: 'Breaks war cries', cost: { wood: 55, stone: 65 } },
     ],
   },
   {
-    id: 'skadi', name: 'Skaði', line: 'Marks enemy shooters for a stronger shot, and hunts the boss when it stands alone.',
+    id: 'skadi', name: 'Skaði',
     cost: { wood: 35, stone: 30 },
     ups: [
-      { id: 'skadi-trail', name: 'Skaði: Follow the trail', line: 'When her quarry falls, its mark passes to another enemy shooter in reach.', cost: { wood: 80, stone: 35 } },
-      { id: 'skadi-reach', name: 'Skaði: Long draw', line: 'She can mark and shoot enemies two tiles farther away.', cost: { wood: 55, stone: 55 } },
+      { id: 'skadi-trail', name: 'Skaði: Follow the trail', line: 'Mark passes on', cost: { wood: 80, stone: 35 } },
+      { id: 'skadi-reach', name: 'Skaði: Long draw', line: 'Range +2', cost: { wood: 55, stone: 55 } },
     ],
   },
   {
-    id: 'freyr', name: 'Freyr', line: 'Fights with a spear and sends his golden boar through the enemy line.',
+    id: 'freyr', name: 'Freyr',
     cost: { wood: 50, stone: 20 },
     ups: [
-      { id: 'freyr-reach', name: 'Freyr: Far charge', line: 'Gullinbursti charges two tiles farther on clear ground.', cost: { wood: 90, stone: 30 } },
-      { id: 'freyr-breach', name: 'Freyr: Open the way', line: 'Gullinbursti’s charge can push aside three more enemies.', cost: { wood: 60, stone: 55 } },
+      { id: 'freyr-reach', name: 'Freyr: Far charge', line: 'Charge +2', cost: { wood: 90, stone: 30 } },
+      { id: 'freyr-breach', name: 'Freyr: Open the way', line: 'Pushes 3 more', cost: { wood: 60, stone: 55 } },
     ],
   },
 ];
@@ -126,7 +125,7 @@ function putBy(town: TownState): boolean {
 export const aesirDue = (town: TownState): boolean => made(town) < brought(town) && !putBy(town);
 const card = (god: God, cost: AesirCost, up?: God['ups'][number]): AesirCard =>
   up ? { id: upMark + up.id, god: god.id, name: up.name, line: up.line, cost: up.cost }
-    : { id: joinMark + god.id, god: god.id, name: god.name, line: god.line, cost };
+    : { id: joinMark + god.id, god: god.id, name: god.name, line: `Summon ${god.name}`, cost };
 /** The three cards of the offer waiting: three gods while none has joined, else two strengthenings of those who have and
  * one more god, its price doubled for each god already come. Drawn from the world's seed and the choices made. */
 export function aesirOffer(town: TownState): AesirCard[] | null {

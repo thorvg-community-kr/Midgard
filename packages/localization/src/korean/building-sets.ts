@@ -30,7 +30,6 @@ export const buildingSetPhrases: Phrases = {
   // The founding choices.
   'Resource yards': '자원 작업장',
   'Your tree children can lay roads from the camp.': '나무아이들이 캠프에서 길을 낼 수 있습니다.',
-  'Build a lumberyard for wood and a quarry for stone along a finished road.': '완성된 길가에 벌목장과 채석장을 지어 나무와 돌을 모으세요.',
   'Choose Roads': '길 선택하기',
   'Choose how to grow': '성장 방향 고르기',
   'Finish the camp and choose Roads at the new level.': '캠프를 완성하고 새 레벨에서 길을 고르세요.',
@@ -47,6 +46,9 @@ export const buildingSetPhrases: Phrases = {
   Stores: '저장고',
   Defences: '방어 시설',
   Workshops: '공방',
+  // A set's card: the one building it adds, or how many.
+  '{0} added': '{0} 추가',
+  'Buildings +{0}': '건물 +{0}',
   'Choose {0} at a new level': '새 레벨에서 {0}을(를) 고르세요',
   'Opened: {0}: {1}': '열림: {0}: {1}',
   // The founding chain.

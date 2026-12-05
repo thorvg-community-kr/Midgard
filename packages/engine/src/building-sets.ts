@@ -14,7 +14,6 @@ export interface BuildingSet {
   structures: readonly Structure[];
   /** A construction tool with no building kind. */
   tool?: Tool;
-  line?: string;
   /** Sets that must have been chosen before this one is offered. */
   requires?: readonly string[];
 }
@@ -22,11 +21,10 @@ export const startingStructures: readonly Structure[] = [Structure.Tent];
 /** Kept in `town.told` by a game begun with Odin's fire standing (`first-fire.ts`). */
 export const fireGiven = 'fire-given';
 export const roads: BuildingSet = {
-  id: 'roads', name: 'Roads', structures: [], tool: Tool.Road, line: 'Lay a road from a building or extend a finished road.',
+  id: 'roads', name: 'Roads', structures: [], tool: Tool.Road,
 };
 export const yards: BuildingSet = {
   id: 'yards', name: 'Resource yards', structures: [Structure.Lumberyard, Structure.Quarry],
-  line: 'Build a lumberyard for wood and a quarry for stone along a finished road.',
 };
 const stores: BuildingSet = { id: 'stores', name: 'Stores', structures: [Structure.Storehouse, Structure.WoodStore, Structure.StoneStore] };
 const towers: readonly Structure[] = [Structure.Watchtower, Structure.Torch], walled: readonly Structure[] = [...towers, Structure.Wall];
@@ -47,7 +45,7 @@ export const buildingSets: readonly BuildingSet[] = [
   // No Workshops: nothing is built of planks or cut stone any more (the user, 2026-12-02); an older save's
   // 'perk:set:workshops' counts as a choice made and its sawmill or stoneworks stands.
   // The user, 2026-12-02: "Let units get stronger through buildings: a training ground." (`training-ground.ts`)
-  { id: 'training', name: 'Training ground', structures: [Structure.TrainingYard], line: 'A training yard, where the tree children are made stronger with wood and stone.' },
+  { id: 'training', name: 'Training ground', structures: [Structure.TrainingYard] },
 ];
 /** The set a building belongs to, or undefined for a starting building and one no set holds. */
 export const setOf = (kind: Structure): BuildingSet | undefined =>

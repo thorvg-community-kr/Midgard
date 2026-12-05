@@ -19,14 +19,14 @@ export interface Rune {
   most: number;
 }
 export const runes: readonly Rune[] = [
-  { id: 'rune:healing', name: 'Rune of Health', line: 'Odin can take more blows.', sign: 'uruz', members: ['odin:health'], most: Infinity },
-  { id: 'rune:mana', name: 'Rune of Mana', line: 'Odin holds more mana, and more comes back to him.', sign: 'ansuz',
+  { id: 'rune:healing', name: 'Rune of Health', line: 'Health up', sign: 'uruz', members: ['odin:health'], most: Infinity },
+  { id: 'rune:mana', name: 'Rune of Mana', line: 'Mana up', sign: 'ansuz',
     members: ['mana:most', 'mana:kill', 'mana:flow'], most: Infinity },
-  { id: 'rune:might', name: 'Rune of Might', line: "Odin's spear strikes harder and reaches a little farther.", sign: 'tiwaz',
+  { id: 'rune:might', name: 'Rune of Might', line: 'Attack up', sign: 'tiwaz',
     members: ['odin:blow', 'odin:spear'], most: Infinity },
-  { id: 'rune:quick', name: 'Rune of Attack Speed', line: "Odin's blows come quicker.", sign: 'sowilo', members: [], most: 5 },
-  { id: 'rune:swift', name: 'Rune of Movement Speed', line: 'Odin walks faster.', sign: 'raidho', members: ['odin:pace'], most: 3 },
-  { id: 'rune:gather', name: 'Rune of Gathering', line: 'Odin works faster, finds work farther off and draws in resources from farther away.',
+  { id: 'rune:quick', name: 'Rune of Attack Speed', line: 'Attack speed up', sign: 'sowilo', members: [], most: 5 },
+  { id: 'rune:swift', name: 'Rune of Movement Speed', line: 'Speed up', sign: 'raidho', members: ['odin:pace'], most: 3 },
+  { id: 'rune:gather', name: 'Rune of Gathering', line: 'Gathering up',
     sign: 'fehu', members: ['odin:work', 'odin:reach', 'odin:pull'], most: 6 },
 ];
 export const runeRules = {
