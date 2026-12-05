@@ -1,3 +1,4 @@
+import { browOf } from './brow-shape';
 import { contactReach } from './monster-engagement';
 import { noteStruck } from './worker-strikes';
 import { placeOn } from './place-order';
@@ -50,6 +51,11 @@ export function animalAsleep(this: TownState, animal: Monster): boolean {
   return nocturnal ? night < f(0.15) && hash01(this.world.seed(), animal.id, this.days, 196) < f(0.7) : night > f(0.6);
 }
 export function populateWildlife(this: WildlifeTown): void {
+  // The side map (Map 2) has no animals (the user, 2026-12-05): none is stocked and any there is taken away.
+  if (browOf(this.world)?.side) {
+    if (this.animals.length) this.animals.splice(0);
+    return;
+  }
   if (this.wildlifeDay === this.days) return;
   // Only the first stocking fills the map; afterwards each species returns one a day.
   const births = this.wildlifeDay < 0 ? Infinity : 1,
