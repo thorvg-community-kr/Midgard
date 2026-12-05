@@ -17,7 +17,7 @@ import { browOf } from '../../engine/src/brow-shape';
 export const browTreeGrand = 1.35, browTreeNarrow = 0.5;
 import { SceneNode, ShapeNode, type PaintNode } from './paint';
 import { bakedShapes, stirBough, type BoughLeaf } from './world-tree-bough';
-import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, throughKnots, type SpineSample } from './branch-shape';
+import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, throughKnots, type SpineSample, type Twig } from './branch-shape';
 import { sprayDrop, sprayKept, sprayPaths, spraySize, stalksOf, type LeafPart } from './world-tree-bough';
 import kit from './assets/world-wreath.json';
 import type { Town } from '../../engine/src/town';
@@ -39,6 +39,8 @@ export const veilRules = {
   opacity: 64,
   /** Seconds to change. */
   ease: 0.33,
+  /** Map 2: how much of its main limb, from the water, can stand in front of Odin. */
+  rising: 0.3,
 };
 interface Limb {
   chain: Point[];
@@ -59,14 +61,27 @@ const P = point;
  * deep with nothing round it. The user had the ring of foam that lay round it removed on 2026-11-29: "There's something
  * like a circular band around Yggdrasil; remove it."
  */
-const surface = { rx: 219, ry: 73.5 };
+const surface = { rx: 219, ry: 73.5 },
+  /** Map 2's: narrower, so the water's curve round the slimmer limb reads as a curve, never a sawn edge. */
+  leftSurface = { rx: 175, ry: 52 };
 /** The ground the foot is taken to cover, with room to spare (`branchCovers`). */
 const footRoom = { rx: 240, ry: 84 };
 /**
  * The branch's layout for a lift: 1 is its full climb; less draws the stretch over the bay flatter (only the first
  * 600 px above the water are pressed down), for a shore whose far side lies close, so it never lies over that land.
  */
-function layoutFor(lift: number, narrow = 1, upright = false, left = false) {
+/** A spray's socket: where its stalk is set, mirrored or not, its turn, and on Map 2 the way its stalk runs. */
+interface Spray {
+  at: Point;
+  mirror?: boolean;
+  turn: number;
+  dir?: Point;
+}
+/** How far off its limb's growth a Map 2 spray is turned, in radians. */
+const twigLean = 0.6;
+function layoutFor(lift: number, narrow = 1, upright = false, left = false): {
+  main: Limb; fork: Limb; low: Limb; sprays: Spray[]; pendantAt: Point; pendant?: Spray; upright: boolean; left: boolean;
+} {
   if (left) return leftLayout();
   if (upright) return uprightLayout();
   // Narrowed, the arc runs out less far over the water before it climbs: it surges up nearer its foot.
@@ -99,7 +114,7 @@ function layoutFor(lift: number, narrow = 1, upright = false, left = false) {
    * second half of the game.
    */
   const pendantAt = P(150, -30);
-  const sprays: { at: Point; mirror?: boolean; turn: number }[] = [
+  const sprays: Spray[] = [
     { at: P(200, -40), turn: 0.5 },
     { at: P(-110, -40), turn: 0.5 },
     { at: P(120, -150), turn: -0.45 },
@@ -135,7 +150,7 @@ function uprightLayout() {
     fork: Limb = { ...earlier.fork, chain: [P(270, -360), P(400, -440), P(560, -470), P(700, -460), P(840, -440), P(960, -400), P(1090, -440)] },
     low: Limb = earlier.low;
   // Along the low limb, the arching limb and the leader, never to the left of the foot, where the shore lies.
-  const sprays: { at: Point; mirror?: boolean; turn: number }[] = [
+  const sprays: Spray[] = [
     { at: P(230, -50), turn: 0.5 },
     { at: P(150, -260), turn: -0.45 },
     { at: P(330, -45), turn: 0.5 },
@@ -167,32 +182,32 @@ function leftLayout() {
     earlier = layoutFor(1),
     main: Limb = {
       ...earlier.main,
-      // A little slimmer than the kit where it rises, to keep to the strip of sea beside the shore.
-      width: (u) => earlier.main.width(u) * (0.82 + 0.18 * Math.min(1, u / 0.3)),
-      // Knots the limb passes through (`throughKnots`), not a chain of cubics' control points.
-      chain: throughKnots([P(40, 110), P(50, -60), P(40, -190), P(12, -300), P(-40, -400), P(-140, -490), P(-310, -570), P(-510, -640), P(-710, -760), P(-870, -1000), P(-990, -1500), P(-1100, -2800)]),
+      // Slimmer than the kit where it rises, so it is no wider at the water than the limb above it.
+      width: (u) => earlier.main.width(u) * (0.62 + 0.38 * Math.min(1, u / 0.3)),
+      // Knots the limb passes through (`throughKnots`), not a chain of cubics' control points. It leans left all the way
+      // from the water, never straight up or to the right, so its shaded side (`under`, the side facing down the screen)
+      // never swaps edges on the way: a swap was the seam that cut the foot from the stem.
+      chain: throughKnots([P(62, 110), P(48, -60), P(28, -190), P(2, -300), P(-45, -400), P(-140, -490), P(-310, -570), P(-510, -640), P(-710, -760), P(-870, -1000), P(-990, -1500), P(-1100, -2800)]),
     },
-    fork: Limb = { ...earlier.fork, chain: throughKnots([P(-230, -535), P(-280, -690), P(-315, -880), P(-310, -1150), P(-360, -1800), P(-340, -2800)]) },
-    low: Limb = { ...earlier.low, chain: throughKnots([P(10, -50), P(-30, -46), P(-65, -54), P(-92, -74)]), width: (u) => (60 - 42 * u) * (1 + 0.08 * Math.sin(u * 17)) };
-  const sprays: { at: Point; mirror?: boolean; turn: number }[] = [
-    { at: P(-40, -60), turn: 0.5 },
-    { at: P(40, -200), turn: -0.45 },
-    { at: P(-65, -135), turn: 0.5 },
-    { at: P(10, -330), turn: -0.4 },
-    { at: P(60, -120), turn: 0.4 },
-    { at: P(-30, -420), turn: -0.4 },
-    { at: P(-20, -40), turn: 0.3 },
-    { at: P(70, -280), turn: 0.45 },
-    { at: P(-200, -530), mirror: true, turn: 0.4 },
-    { at: P(-390, -600), mirror: true, turn: 0.45 },
-    { at: P(-570, -665), mirror: true, turn: 0.4 },
-    { at: P(-720, -770), mirror: true, turn: -0.4 },
-    { at: P(-300, -760), mirror: true, turn: -0.3 },
-    { at: P(-330, -980), mirror: true, turn: -0.4 },
-    { at: P(-830, -900), mirror: true, turn: 0.4 },
-    { at: P(-940, -1250), mirror: true, turn: -0.5 },
+    fork: Limb = { ...earlier.fork, chain: throughKnots([P(-230, -535), P(-270, -690), P(-305, -880), P(-335, -1150), P(-380, -1800), P(-430, -2800)]) },
+    low: Limb = { ...earlier.low, chain: throughKnots([P(10, -50), P(-30, -46), P(-65, -54), P(-92, -74)]), width: (u) => (60 - 52 * u) * (1 + 0.08 * Math.sin(u * 17)) };
+  // Each spray leaves its limb forward (the user, 2026-12-05: "The branches I mean are the SMALL TWIGS" growing the
+  // reverse way): turned `twigLean` off the limb's growth at its socket, to the side `side` (1 up and outward on the
+  // rise and the sweep, -1 down), and the kit laid mirrored or not so its side stalks fan to the upper side.
+  const along = (limb: Limb, near: Point, side: number): Spray => {
+    const s = sampleSpine(limb.chain, 14).reduce((a, b) => (Math.hypot(b.at.x - near.x, b.at.y - near.y) < Math.hypot(a.at.x - near.x, a.at.y - near.y) ? b : a)),
+      k = side * twigLean, d = P(s.dir.x * Math.cos(k) - s.dir.y * Math.sin(k), s.dir.x * Math.sin(k) + s.dir.y * Math.cos(k));
+    return d.x >= 0 ? { at: s.at, turn: Math.atan2(d.y, d.x), dir: d } : { at: s.at, mirror: true, turn: -Math.atan2(-d.y, -d.x), dir: d };
+  };
+  const sprays: Spray[] = [
+    along(main, P(40, -150), 1), along(main, P(25, -250), 1), along(main, P(45, -90), 1), along(main, P(-10, -340), 1),
+    along(main, P(40, -200), 1), along(main, P(-60, -420), 1), along(main, P(35, -120), 1), along(main, P(0, -300), 1),
+    along(main, P(-200, -530), 1), along(main, P(-400, -600), -1), along(main, P(-560, -660), 1), along(main, P(-720, -770), -1),
+    along(fork, P(-290, -720), -1), along(fork, P(-315, -950), 1), along(main, P(-860, -990), 1), along(main, P(-960, -1300), -1),
   ];
-  return { main, fork, low, sprays, pendantAt: P(60, -30), upright: true, left: true };
+  // The first leaf hangs forward off the low limb's tip end.
+  const pendant = along(low, P(-25, -48), -1);
+  return { main, fork, low, sprays, pendantAt: pendant.at, pendant, upright: true, left: true };
 }
 /** How a map has the branch drawn: how far its stretch over the bay climbs, and which sprays are turned up. */
 export interface BranchPlan {
@@ -223,7 +238,7 @@ function layout(plan: BranchPlan): Layout {
     const made = layoutFor(plan.lift, plan.narrow ?? 1, plan.upright, plan.left),
       sprays = made.sprays.map((spray, i) =>
         // A flipped spray hangs where it stood or stands where it hung.
-        plan.raised & (1 << i)
+        plan.raised & (1 << i) && !spray.dir
           ? spray.turn < 0
             ? { ...spray, at: P(spray.at.x, spray.at.y + 40), turn: 0.5 }
             : { ...spray, at: P(spray.at.x, spray.at.y - 70), turn: -0.55 }
@@ -237,6 +252,17 @@ function layout(plan: BranchPlan): Layout {
   return found;
 }
 const fullPlan: BranchPlan = { lift: 1, raised: 0 };
+/** The limbs (samples about the foot) and sprays a plan draws, and the stalks of each spray: for the studies. */
+export function branchTwigs(plan: BranchPlan): { limbs: SpineSample[][]; sprays: { slot: number; at: Point; stalks: Twig[] }[] } {
+  const shape = layout(plan);
+  return {
+    limbs: shape.about.map((a) => a.samples),
+    sprays: shape.sprays.map((spray, slot) => {
+      const size = leafSize * spraySize(slot), set = { wide: size * (spray.mirror ? -1 : 1), high: size, turn: spray.mirror ? -spray.turn : spray.turn };
+      return { slot, at: spray.at, stalks: stalksOf('spray-gold', spray.at, set, sprayDrop(slot)) };
+    }),
+  };
+}
 /** How big the kit's sprays and hanging leaf are drawn against the branch. */
 const leafSize = 0.45;
 const half = boughSprays / 2;
@@ -338,10 +364,9 @@ const placed = (base: Point, limb: Limb): SpineSample[] =>
  * by the water's own curve and seems to come up out of the deep. Toward the limb's left edge the water line bends up
  * to meet that edge along it (`rising` is the limb's lit edge from the foot up), so no point of wood is left there.
  */
-function aboveSea(base: Point, rising: readonly Point[]): ShapeNode {
+function aboveSea(base: Point, rising: readonly Point[], { rx, ry } = surface): ShapeNode {
   const cx = base.x,
     cy = base.y,
-    { rx, ry } = surface,
     k = 0.5523,
     shape = new ShapeNode().fill(255, 255, 255, 255),
     kept = (p: Point) => p.y < cy || ((p.x - cx) / rx) ** 2 + ((p.y - cy) / ry) ** 2 < 1,
@@ -372,13 +397,18 @@ const waterRound = 28;
  * The limbs, back to front: the fork and the low limb under the rising sweep, whose outline is filled out where they
  * leave it so the three are one grown form. With `tone`, flat.
  */
-function limbs(into: SceneNode, base: Point, { main, fork, low }: Layout, tone?: readonly number[]): void {
-  const draw = (target: SceneNode, limb: Limb, seed: number, water = false) => {
+function limbs(into: SceneNode, base: Point, { main, fork, low, left }: Layout, tone?: readonly number[]): void {
+  const draw = (target: SceneNode, limb: Limb, seed: number, water = false, rises = false) => {
     const samples = placed(base, limb),
       // A limb that runs out low just over the sea has its shadow and a lip of foam on the water under it.
       lowest = samples.reduce((a, b) => (b.at.y > a.at.y ? b : a)),
-      on: [number, number][] = water ? [[Math.max(0, lowest.u - 0.25), Math.min(1, lowest.u + 0.25)]] : [];
-    const shapes = paintLimb(samples, limb.width, { material: 'bark', fissures: limb.fissures, seed, tone, water: water && !tone ? { on, dips: [] } : undefined });
+      on: [number, number][] = water ? [[Math.max(0, lowest.u - 0.25), Math.min(1, lowest.u + 0.25)]] : [],
+      // Map 2's limb surging up from the water has the water's shadow and foam round it where it breaks the surface.
+      surface = rises ? samples.find((x) => x.at.y <= base.y + leftSurface.ry * 0.75)?.u : undefined;
+    const shapes = paintLimb(samples, limb.width, {
+      material: 'bark', fissures: limb.fissures, seed, tone,
+      water: (water || surface !== undefined) && !tone ? { on, dips: surface !== undefined ? [surface] : [] } : undefined,
+    });
     for (const shape of shapes) target.add(shape);
     return { samples, shapes };
   };
@@ -386,18 +416,25 @@ function limbs(into: SceneNode, base: Point, { main, fork, low }: Layout, tone?:
   const forked = draw(into, fork, 3),
     lowered = draw(into, low, 5, true),
     rising = new SceneNode(),
-    { samples, shapes } = draw(rising, main, 7),
+    { samples, shapes } = draw(rising, main, 7, false, left),
+    // Map 2: the water's shadow and foam round the rising limb lie on the sea under it, not clipped with the wood.
+    wet = left && !tone ? shapes.splice(0, 2) : [],
     [lit, shade] = tone ? [shapes[0], shapes[0]] : shapes;
+  if (wet.length) {
+    rising.children = rising.children.filter((c) => !wet.includes(c as ShapeNode));
+    for (const w of wet) into.add(w);
+  }
   // The fork leaves the arc's lit upper edge with its own lit side, the low limb its shaded underside with its own.
   crotch(lit, samples, main.width, forked.samples, fork.width, -1, fork.width(0) * 0.4);
   crotch(shade, samples, main.width, lowered.samples, low.width, 1, low.width(0) * 0.4);
   const litEdge = samples.filter((x) => x.u < 0.2).map((x) => {
     const w = main.width(x.u) / 2,
       n = P(-x.dir.y, x.dir.x),
-      down = n.y > 0.05 || (Math.abs(n.y) <= 0.05 && n.x > 0) ? 1 : -1;
+      // The water line meets the limb's left edge: on Map 2's left-leaning limb that is its shaded one.
+      down = left ? (n.x > 0 ? 1 : -1) : n.y > 0.05 || (Math.abs(n.y) <= 0.05 && n.x > 0) ? 1 : -1;
     return P(x.at.x - n.x * down * w, x.at.y - n.y * down * w);
   });
-  into.add(rising.clip(aboveSea(base, litEdge)));
+  into.add(rising.clip(aboveSea(base, litEdge, left ? leftSurface : surface)));
 }
 /**
  * One of the kit's sprays or the hanging leaf, its stalk set on `at`, turned and mirrored: the stalks as small limbs
@@ -453,8 +490,9 @@ export function* paintWorldTreeSteps(objects: SceneNode, base: Point, growth: Bo
   // The first tree child's leaf hangs on its own stalk from the low bend, against open water.
   if (growth.leaf) {
     const p = at(pendantAt);
-    open(0, leafAt(upper, 'first-leaf', p, false, 0.2), p, 2.2, false);
-    leafAt(veil, 'first-leaf', p, false, 0.2, palette.bark.lit);
+    const hang = shape.pendant ?? { mirror: false, turn: 0.2 };
+    open(0, leafAt(upper, 'first-leaf', p, !!hang.mirror, hang.turn), p, 2.2, !!hang.mirror);
+    leafAt(veil, 'first-leaf', p, !!hang.mirror, hang.turn, palette.bark.lit);
   }
   veil.opacity(0);
   // A few golden leaves come down past the branch now and then (`driftGoldLeaves`).
@@ -482,7 +520,7 @@ export function paintBranchSilhouette(outer: SceneNode, base: Point, growth: Bou
     const socket = shape.sprays[slot];
     leafAt(into, 'spray-gold', at(socket.at), !!socket.mirror, socket.turn, tone, slot);
   }
-  if (growth.leaf) leafAt(into, 'first-leaf', at(shape.pendantAt), false, 0.2, tone);
+  if (growth.leaf) leafAt(into, 'first-leaf', at(shape.pendantAt), !!shape.pendant?.mirror, shape.pendant?.turn ?? 0.2, tone);
   outer.add(into);
 }
 /** A node drawn `plan.grand` times its size about the branch's foot. */
@@ -499,6 +537,12 @@ const about = (base: Point, p: Point, plan: BranchPlan): Point => P((p.x - base.
 export function behindWorldTree(base: Point, at: Point, plan = fullPlan): boolean {
   if (at.y >= base.y) return false;
   const body = [about(base, P(at.x, at.y - 8), plan), about(base, P(at.x, at.y - 36), plan)];
+  // Map 2: the sweep and the fork arch behind the valley as its backdrop, so only the wood rising from the water beside
+  // the shore can stand in front of him, and only once it covers his body.
+  if (plan.left) {
+    const { main } = layout(plan), rising = layout(plan).about.find((a) => a.limb === main)!.samples.filter((x) => x.u < veilRules.rising);
+    return body.every((p) => inLimb(rising, main.width, p, 0));
+  }
   return layout(plan).about.some(({ limb, samples }) => body.some((p) => inLimb(samples, limb.width, p, veilRules.margin)));
 }
 /**
@@ -566,7 +610,14 @@ export function driftGoldLeaves(s: WorldRendererState, town: Town, tree: WorldTr
 }
 
 /** The box a spray set on `at` can sweep: hanging ones reach down, standing ones up. */
-function leafBox(at: Point, mirror: boolean | undefined, turn: number, margin: number) {
+function leafBox(at: Point, mirror: boolean | undefined, turn: number, margin: number, dir?: Point, first = false) {
+  if (dir) {
+    // Along the stalk it runs out the kit's length (the first leaf's own, shorter), and its leaves stand off either side.
+    const reachOut = first ? 120 * leafSize * 1.16 : 390 * leafSize * 1.16, side = first ? 40 : 70, ends = [at, P(at.x + dir.x * reachOut, at.y + dir.y * reachOut)],
+      pts = ends.flatMap((e) => [P(e.x - dir.y * side, e.y + dir.x * side), P(e.x + dir.y * side, e.y - dir.x * side)]);
+    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+    return { x0: Math.min(...xs) - margin, x1: Math.max(...xs) + margin, y0: Math.min(...ys) - margin, y1: Math.max(...ys) + margin };
+  }
   const reachOut = 390 * leafSize * 1.16,
     x0 = mirror ? at.x - reachOut : at.x;
   return { x0: x0 - margin, x1: x0 + reachOut + margin, y0: at.y - (turn < 0 ? 130 : 30) - margin, y1: at.y + (turn < 0 ? 40 : 100) + margin };
@@ -582,7 +633,7 @@ function woodCovers(shape: Layout, q: Point, margin: number): boolean {
   // Risen upright, nothing lies round its foot but the limb itself (no water is drawn there), so less is kept clear.
   const room = shape.upright ? footRoom.rx * 0.6 : footRoom.rx;
   if ((q.x / (room + margin)) ** 2 + (q.y / (footRoom.ry + margin)) ** 2 < 1) return true;
-  return inBox(q, leafBox(shape.pendantAt, false, 0.2, margin));
+  return inBox(q, leafBox(shape.pendantAt, false, 0.2, margin, shape.pendant?.dir, true));
 }
 /**
  * Whether the branch, rising at `base`, covers the screen point `p`: its limbs, the water broken round its foot, and
@@ -591,7 +642,7 @@ function woodCovers(shape: Layout, q: Point, margin: number): boolean {
 export function branchCovers(base: Point, p: Point, margin = 0, plan = fullPlan): boolean {
   const shape = layout(plan),
     q = about(base, p, plan);
-  return woodCovers(shape, q, margin) || shape.sprays.some((spray) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, margin)));
+  return woodCovers(shape, q, margin) || shape.sprays.some((spray) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, margin, spray.dir)));
 }
 /**
  * How the branch is drawn on this map: the highest lift at which none of its wood lies over the land of the founding
@@ -612,7 +663,7 @@ export function branchPlan(map: WorldMap): BranchPlan {
     const shape = layout({ lift: 1, raised: 0, upright: true, left: true });
     let raised = 0;
     shape.sprays.forEach((spray, i) => {
-      if (walked.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0)))) raised |= 1 << i;
+      if (walked.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0, spray.dir)))) raised |= 1 << i;
     });
     return { lift: 1, raised, grand, upright: true, left: true };
   }
@@ -631,7 +682,7 @@ export function branchPlan(map: WorldMap): BranchPlan {
     shape = layout({ lift, raised: 0, narrow, upright });
   let raised = 0;
   shape.sprays.forEach((spray, i) => {
-    if (land.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0)))) raised |= 1 << i;
+    if (land.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0, spray.dir)))) raised |= 1 << i;
   });
   if (land.some((q) => inBox(q, leafBox(shape.pendantAt, false, 0.2, 0)))) raised |= 1 << 16;
   return grand === 1 ? { lift, raised } : upright ? { lift, raised, grand, upright } : { lift, raised, grand, narrow };
