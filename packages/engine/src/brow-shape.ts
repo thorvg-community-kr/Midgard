@@ -79,12 +79,31 @@ export const browRules = {
     left: -51, right: 34, top: -6, bottom: 6, wander: { top: 3.4, bottom: 3, left: 1.8, right: 2.2 },
     warp: { u: 3.5, v: 1.4 }, pass: { half: 4.6 }, wall: 6.5, behind: 4.5, woods: 2.8,
     stoneEvery: 13, stoneR: 2.6, tree: { u: 36, v: -6.5, cove: 5 }, deepest: -0.47,
-  },
+  } as LongRules,
+  /** Map 4 (`Brow.stage`), the stage: Map 3's long shore narrowed to a straight lane that, at the desktop's widest view,
+   * fills about half the screen's height, the wall always seen above it and the sea below. Beside Map 3's numbers: the
+   * woods standing behind the rim at the wall's foot (`skirt` tiles deep, outside play), the worn track along the lane's
+   * middle (`track`: its half breadth and how much it wanders), and the rib beds kept off the lane. */
+  stage: {
+    left: -23, right: 44, top: -3.3, bottom: 3.7, wander: { top: 0.9, bottom: 0.8, left: 1.4, right: 1.6 },
+    warp: { u: 3.5, v: 0.45 }, pass: { half: 4.2 }, wall: 6.5, behind: 4, woods: 1.5,
+    stoneEvery: 6, stoneR: 1.9, tree: { u: 47.5, v: 0, cove: 4 }, deepest: -0.48,
+    skirt: 1.8, spurEvery: 7, track: { half: 0.55, wander: 0.8 },
+  } as LongRules,
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,
   /** How far the generator's noise moves the ground under the lines, in tiles. */
   warp: 5,
 };
+/** The numbers of a long band (`browRules.long`, `browRules.stage`). */
+export interface LongRules {
+  left: number; right: number; top: number; bottom: number; wander: { top: number; bottom: number; left: number; right: number };
+  warp: { u: number; v: number }; pass: { half: number }; wall: number; behind: number; woods: number;
+  stoneEvery: number; stoneR: number; tree: { u: number; v: number; cove: number }; deepest: number;
+  skirt?: number; spurEvery?: number; track?: { half: number; wander: number };
+}
+/** The band's numbers for a long brow: Map 4's stage or Map 3's long shore. */
+export const longRulesOf = (brow: Brow): LongRules => (brow.stage ? browRules.stage : browRules.long);
 /** The land laid on a map, with what the seed made of its lines. */
 export interface Brow {
   camp: Point;
@@ -95,6 +114,8 @@ export interface Brow {
   side?: boolean;
   /** Map 3: the long shore, a band across the screen with its way in at the left end (`browRules.long`). */
   long?: boolean;
+  /** Map 4: the stage, a narrower long shore (`browRules.stage`); `long` is set with it. */
+  stage?: boolean;
   /** Exact samples on the half-tile grid, prepared with the terrain and restored with a prepared map. */
   samples?: ShoreSamples;
 }
@@ -115,7 +136,7 @@ export function setBrow(map: { width(): number; height(): number }, brow: Brow):
     was = brows.get(map);
   // Laid again on the same map (a load, `ensureOdin`), the same brow keeps the samples already read.
   if (was?.samples && was.samples.width === width && was.samples.height === height &&
-      was.seed === brow.seed && !!was.side === !!brow.side && !!was.long === !!brow.long && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
+      was.seed === brow.seed && !!was.side === !!brow.side && !!was.long === !!brow.long && !!was.stage === !!brow.stage && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
     brow.samples = was.samples;
     brows.set(map, brow);
     return;
@@ -178,13 +199,13 @@ export function browInside(brow: Brow, x: number, y: number): {
 }
 /** Map 3's lines: the wall's foot above (`crest`), the beach below (`southLine`), the pass's range at the left end and
  * the right end's shore, each moved by the noise at three scales so the band's depth wanders and its ends bend. */
-export const longTop = (brow: Brow, u: number): number => browRules.long.top + rough(brow, 9481, u, browRules.long.wander.top);
-export const longBottom = (brow: Brow, u: number): number => browRules.long.bottom + rough(brow, 9483, u, browRules.long.wander.bottom);
-export const longLeft = (brow: Brow, v: number): number => browRules.long.left + rough(brow, 9485, v, browRules.long.wander.left);
-export const longRight = (brow: Brow, v: number): number => browRules.long.right + rough(brow, 9487, v, browRules.long.wander.right);
+export const longTop = (brow: Brow, u: number): number => longRulesOf(brow).top + rough(brow, 9481, u, longRulesOf(brow).wander.top);
+export const longBottom = (brow: Brow, u: number): number => longRulesOf(brow).bottom + rough(brow, 9483, u, longRulesOf(brow).wander.bottom);
+export const longLeft = (brow: Brow, v: number): number => longRulesOf(brow).left + rough(brow, 9485, v, longRulesOf(brow).wander.left);
+export const longRight = (brow: Brow, v: number): number => longRulesOf(brow).right + rough(brow, 9487, v, longRulesOf(brow).wander.right);
 function longInside(brow: Brow, x: number, y: number): ReturnType<typeof browInside> {
   // A shallow band: the ground is warped far less up and down than along, so its depth stays a band's.
-  const at = browUV(brow, x, y), r = browRules, l = r.long, w = (salt: number, grain: number) => (fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
+  const at = browUV(brow, x, y), r = browRules, l = longRulesOf(brow), w = (salt: number, grain: number) => (fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
     u = at.u + l.warp.u * (w(9461, 0.045) + 0.4 * w(9463, 0.14)), v = at.v + l.warp.v * (w(9471, 0.045) + 0.4 * w(9473, 0.14)),
     crest = longTop(brow, u), leftLine = longLeft(brow, v), rightLine = longRight(brow, v), southLine = longBottom(brow, u),
     top = v - crest - r.foot * 0.45, left = u - leftLine - r.foot * 0.45, right = rightLine - u, bottom = southLine + 0.6 - v,
@@ -222,10 +243,11 @@ export function browReach(brow: Brow, x: number, y: number): number {
 }
 /** The World Tree's foot, in tile coordinates. */
 export const browFoot = (brow: Brow): Point => brow.long
-  ? browPoint(brow, browRules.long.tree.u, browRules.long.tree.v) : browPoint(brow, browRules.tree.u, browRules.tree.v);
+  ? browPoint(brow, longRulesOf(brow).tree.u, longRulesOf(brow).tree.v) : browPoint(brow, browRules.tree.u, browRules.tree.v);
 /** The saddle for a map: straight above the start, moved a little along the ridge by the seed. */
-export function browGapsOf(camp: Point, seed: number, side = false, long = false): Brow {
+export function browGapsOf(camp: Point, seed: number, side = false, long = false, stage = false): Brow {
   const probe = { camp, seed, saddle: 0 };
+  if (stage) return { ...probe, long: true, stage, saddle: 0.5 * wave(probe, 9447, 1.3) };
   if (long) return { ...probe, long, saddle: 0.8 * wave(probe, 9445, 1.3) };
   if (side) return { ...probe, side, saddle: browRules.side.pass.at + 0.6 * wave(probe, 9443, 1.3) };
   return { ...probe, saddle: browRules.saddle.at + wave(probe, 9441, 1.3) };

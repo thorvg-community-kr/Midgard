@@ -18,6 +18,9 @@ const defaults: Experiments = {
   // Map 3, the long shore (the user, 2026-12-05: "like Dungeon & Fighter, play flows left–right, but you can move up and
   // down"): a band across the screen with its way in at the left end (`long-shore-shaping.ts`); over Map 2 when both are on.
   longMap: false,
+  // Map 4, the stage (the user, 2026-12-05, of Map 3: "Map 3 and Map 2 have practically no difference?", then "Leave Map
+  // 3 as it is for now, and do it anew as Map 4"): the long shore narrowed to a framed lane (`browRules.stage`); over Map 3.
+  stageMap: false,
   // Giants rear and cry, heartening the horde about them (the user, 2026-12-03; `giant-cry.ts`).
   giantCry: true,
   // Resources and remains go to Odin at once from any distance; their flights to him are pictures only, kept behind
@@ -26,8 +29,8 @@ const defaults: Experiments = {
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;
-/** The map a new game lays now: 1 (Ymir's brow), 2 (the pass on the left) or 3 (the long shore). */
-export const mapChoice = (): 1 | 2 | 3 => (current.longMap ? 3 : current.sideMap ? 2 : 1);
+/** The map a new game lays now: 1 (Ymir's brow), 2 (the pass on the left), 3 (the long shore) or 4 (the stage). */
+export const mapChoice = (): 1 | 2 | 3 | 4 => (current.stageMap ? 4 : current.longMap ? 3 : current.sideMap ? 2 : 1);
 export const currentExperiments = (): Experiments => ({ ...current });
 export const experimentDefaults = (): Experiments => ({ ...defaults });
 export function setExperiments(next: Experiments): void {

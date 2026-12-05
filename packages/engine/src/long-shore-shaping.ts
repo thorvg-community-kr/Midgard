@@ -5,13 +5,13 @@
 // pass through a range at the left end with a glen beyond it that no view shows, and the World Tree rising from the sea
 // past the right end. Laid in the generator's own fields with its noise, as the brow is (`brow-shaping.ts`).
 import { across, clamp01, countryAt, gap, mix, smooth, type Fields } from './brow-shaping';
-import { browInside, browRules, longTop, type Brow } from './brow-shape';
+import { browInside, browRules, longRulesOf, longTop, type Brow } from './brow-shape';
 import { fractalNoise } from './world-map';
 import type { Point } from './geometry';
 
 /** How wooded the band's floor is: deep woods under the wall, copses thinning out toward the front, open about the start. */
 function woodsAt(brow: Brow, x: number, y: number, fromWall: number, u: number, v: number): number {
-  const l = browRules.long, n = (salt: number, grain: number) => fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain),
+  const l = longRulesOf(brow), n = (salt: number, grain: number) => fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain),
     back = 1 - smooth((fromWall - l.woods + 1.2 * (n(9221, 0.11) - 0.5) * 2) / 1.4),
     front = smooth((fromWall - l.woods - 1.5) / 2),
     copse = smooth((n(9209, 0.13) - 0.62) / 0.1),
@@ -21,7 +21,7 @@ function woodsAt(brow: Brow, x: number, y: number, fromWall: number, u: number, 
 }
 /** Heaps of stone along the wall's foot, one every `stoneEvery` tiles moved a little by the seed, outcrops lifted by noise. */
 function stoneAt(brow: Brow, x: number, y: number, u: number, fromWall: number, inside: number): number {
-  const l = browRules.long, k = Math.round((u - l.left - 6) / l.stoneEvery), at = l.left + 6 + k * l.stoneEvery +
+  const l = longRulesOf(brow), k = Math.round((u - l.left - 6) / l.stoneEvery), at = l.left + 6 + k * l.stoneEvery +
       3 * (fractalNoise((brow.seed + 9223 + k) >>> 0, k * 0.7, 1.3) - 0.5) * 2,
     // None by the start, whose ground is kept open for the first tents.
     patch = Math.abs(at) < 7 ? 0 : (1 - smooth((Math.hypot(u - at, fromWall - 1.6) - l.stoneR) / 1)) * smooth((inside - 0.2) / 0.6);
@@ -31,16 +31,18 @@ function stoneAt(brow: Brow, x: number, y: number, u: number, fromWall: number, 
 }
 /** The fields of the long shore at a point, from what the generator laid there, and how much was changed. */
 export function longShape(brow: Brow, riverEnd: Point | null, x: number, y: number, was: Fields): { fields: Fields; touched: number } {
-  const r = browRules, l = r.long, seed = brow.seed, place = browInside(brow, x, y), u = place.wu, v = place.wv,
+  const r = browRules, l = longRulesOf(brow), seed = brow.seed, place = browInside(brow, x, y), u = place.wu, v = place.wv,
     n = (salt: number, grain: number) => fractalNoise((seed + salt) >>> 0, x * grain, y * grain);
   let { land, elevation, moisture, ridge, heat, beach } = was, touched = 0;
   // The wall behind the band, the whole way from the glen to the sea past the World Tree, and a taller range behind it.
-  const crest = place.crest, runs = (1 - smooth((place.leftLine - u - 30) / 6)) * (1 - smooth((u - place.rightLine - 7) / 3)),
+  // On Map 4 the wall stands `skirt` tiles back from the rim, the woods at its foot between them as the stage's backdrop.
+  const skirt = l.skirt ?? 0, crest = place.crest - skirt, runs = (1 - smooth((place.leftLine - u - 30) / 6)) * (1 - smooth((u - place.rightLine - 7) / 3)),
     wallBreadth = l.wall + 2 * (n(9501, 0.05) * 2 - 1),
-    wall = across(crest - v, r.foot, wallBreadth) * runs,
+    wall0 = across(crest - v, r.foot, wallBreadth) * runs,
     wallHeight = 0.09 + 0.2 * (0.4 + 0.6 * n(9502, 0.06)),
-    backLine = longTop(brow, u) - l.behind, rangeBack = across(backLine - v, 2.5, 6) * runs * smooth((crest - v - 1) / 2),
+    backLine = longTop(brow, u) - skirt - l.behind, rangeBack = across(backLine - v, 2.5, 6) * runs * smooth((crest - v - 1) / 2),
     backHeight = 0.16 + 0.18 * n(9508, 0.05);
+  let wall = wall0;
   // The range closing the band's left end, from the wall down into the sea, worn through at the pass.
   const leftLine = place.leftLine, southLine = place.southLine,
     leftRun = smooth((v - crest + 2) / 2) * (1 - smooth((v - Math.max(southLine + 2, brow.saddle + 10.5) - 1) / 2)),
@@ -55,7 +57,13 @@ export function longShape(brow: Brow, riverEnd: Point | null, x: number, y: numb
     eastSea = smooth((u - rightLine - 0.4) / 1.2) * smooth((v - crest - 1.5) / 1.5),
     sea = Math.max(southSea, eastSea) * (1 - wall * smooth((crest + 1 - v) / 1)),
     shore = Math.max(smooth((v - southLine + 1.6) / 1) * (1 - southSea) * westOf, smooth((u - rightLine + 1.6) / 1) * (1 - eastSea) * smooth((v - crest - 1.5) / 1.5));
-  const fill = Math.max(smooth((place.inside + 3) / 2), wall, rangeBack, leftRange, country) * (1 - sea);
+  // Map 4's backdrop woods: the strip between the rim and the wall, along the band's whole length (outside play).
+  // Spurs of the wall cut it into short stretches, so it is never a way in (`wideLand`).
+  const along = Math.min(u - leftLine, rightLine - u), behindRim = skirt ? smooth((place.top + skirt + 0.4) / 0.8) * (1 - smooth(place.top / 0.6)) : 0,
+    spur = skirt ? behindRim * (1 - smooth((Math.abs(u - l.spurEvery! * Math.round(u / l.spurEvery!)) - 0.6) / 0.5)) : 0,
+    backWoods = behindRim * smooth((along + 1) / 1.5) * (1 - wall) * (1 - spur);
+  wall = Math.max(wall, spur);
+  const fill = Math.max(smooth((place.inside + 3) / 2), wall, rangeBack, leftRange, country, backWoods) * (1 - sea);
   if (fill > 0) {
     land = mix(land, Math.max(land, 0.2 + 0.14 * n(9201, 0.09)), fill);
     // Dry ground: no pond of the old bay is left in the band or the glen to pinch the horde's way.
@@ -78,6 +86,18 @@ export function longShape(brow: Brow, riverEnd: Point | null, x: number, y: numb
     elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.62 + 0.2 * n(9204, 0.25), scree), floor);
     moisture = mix(moisture, woodsAt(brow, x, y, fromWall, place.u, place.v), floor);
     touched = Math.max(touched, floor);
+  }
+  if (backWoods > 0) {
+    ridge = mix(ridge, Math.min(ridge, -0.25), backWoods);
+    elevation = mix(elevation, 0.44 + 0.06 * n(9231, 0.1), backWoods);
+    moisture = mix(moisture, Math.max(moisture, 0.7 + 0.1 * n(9232, 0.2)), backWoods);
+    touched = Math.max(touched, backWoods);
+  }
+  // Map 4's worn track along the lane's middle, from the pass to the right end: open dry meadow, no tree on it.
+  if (l.track && floor > 0) {
+    const mid = (place.crest + southLine) / 2 + l.track.wander * (fractalNoise((seed + 9233) >>> 0, u * 0.06, 2.1) - 0.5) * 2,
+      track = (1 - smooth((Math.abs(place.wv - mid) - l.track.half) / 0.5)) * floor;
+    if (track > 0) moisture = mix(moisture, Math.min(moisture, 0.3), track);
   }
   const heap = stoneAt(brow, x, y, u, fromWall, place.inside);
   if (heap > 0) {

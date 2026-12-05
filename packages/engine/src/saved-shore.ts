@@ -24,7 +24,7 @@ const startingResources = new WeakMap<WorldMap, StartingShore>();
 const restoredShapes = new WeakSet<WorldMap>();
 /** An archive already regenerated this shore using its saved layout. */
 export const restoredShoreShape = (map: WorldMap): boolean => restoredShapes.has(map);
-const layoutOf = (map: WorldMap) => browOf(map) ? (browOf(map)!.long ? ShoreLayout.Long : browOf(map)!.side ? ShoreLayout.Side : ShoreLayout.Brow) : bottomWayOf(map) ? ShoreLayout.Bottom :
+const layoutOf = (map: WorldMap) => browOf(map) ? (browOf(map)!.stage ? ShoreLayout.Stage : browOf(map)!.long ? ShoreLayout.Long : browOf(map)!.side ? ShoreLayout.Side : ShoreLayout.Brow) : bottomWayOf(map) ? ShoreLayout.Bottom :
   shapingOf(map) ? ShoreLayout.Strand : ShoreLayout.Raw;
 const resourceBits = (tile: Tile): number =>
   tile.trees | (tile.wild << 8) | (Number(tile.quarried) << 16) | ((tile.miningStage ?? 0) << 17);
@@ -77,7 +77,7 @@ export function freshShore(recipe: ShoreRecipe): WorldMap {
   const world = takeLaidWorld(recipe) ?? WorldMap.generate(seed, width, height, layout !== ShoreLayout.Raw);
   settlePlaces(world);
   if (layout !== ShoreLayout.Raw) {
-    const design = layout === ShoreLayout.Long ? 'long' : layout === ShoreLayout.Side ? 'side' : layout === ShoreLayout.Brow ? 'brow' : layout === ShoreLayout.Bottom ? 'bottom' : 'strand';
+    const design = layout === ShoreLayout.Stage ? 'stage' : layout === ShoreLayout.Long ? 'long' : layout === ShoreLayout.Side ? 'side' : layout === ShoreLayout.Brow ? 'brow' : layout === ShoreLayout.Bottom ? 'bottom' : 'strand';
     shapeShore({ world, placed: [], network: new RoadNetwork() }, design);
     restoreShoreSamples(world);
     clearField({ world });

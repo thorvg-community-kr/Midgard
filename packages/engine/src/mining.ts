@@ -5,6 +5,7 @@ import { DungeonKind, Terrain, isWater, unsafeGround } from './world-types';
 import type { WorldMap } from './world-map';
 import { boneRelief, foundingBasinRadius, landShift } from './first-land';
 import { placeOn } from './place-order';
+import { browInside, browOf } from './brow-shape';
 export const collectSeconds = 0.65,
   stonePerRock = 3;
 export const position = (x: number, y: number): Point => point(f(x + f(0.5)), f(y + f(0.55)));
@@ -42,6 +43,9 @@ export function boneBed(map: WorldMap, x: number, y: number): boolean {
   if (slot !== (y % spacing) * spacing + x % spacing) return false;
   const p = position(x, y);
   if (giant.covers(p) || map.volcano()?.covers(p)) return false;
+  // Map 4's lane is kept clear of rib beds: they lie only out past its rim.
+  const brow = browOf(map);
+  if (brow?.stage && browInside(brow, p.x, p.y).inside > -1.5) return false;
   if (outskirts) return true;
   const u = p.x / map.width(), v = p.y / map.height();
   return boneRelief(u - v, u + v - 1, landShift(map.seed())) > .12;

@@ -3,19 +3,22 @@
 import { setExperiments, experimentDefaults } from '../../packages/engine/src/experiments';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
 import { startAtDay } from '../../packages/engine/src/day-start';
-import { browOf, browPoint } from '../../packages/engine/src/brow-shape';
+import { browOf, browPoint, longRulesOf } from '../../packages/engine/src/brow-shape';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { distance } from '../../packages/engine/src/geometry';
 import { rebuildGround } from '../../packages/engine/src/play-area';
 import { walkingObstacles } from '../../packages/engine/src/town-models';
 
-setExperiments({ ...experimentDefaults(), longMap: true });
-for (const seed of process.argv.slice(2).map(Number)) {
+// `--map=4` measures Map 4, the stage; Map 3 otherwise.
+const stage = process.argv.includes('--map=4');
+setExperiments({ ...experimentDefaults(), longMap: !stage, stageMap: stage });
+for (const seed of process.argv.slice(2).filter((a) => !a.startsWith('--')).map(Number)) {
   const town = newOdinTown(seed), brow = browOf(town.world)!;
   startAtDay(town, 2);
   let tents = 0;
-  for (let v = -9; v <= 9; v += 1) {
-    const { spot, check } = town.buildingSite(Structure.Tent, browPoint(brow, -30, v), 0);
+  const l = longRulesOf(brow);
+  for (let v = l.top - 3; v <= l.bottom + 3; v += 1) {
+    const { spot, check } = town.buildingSite(Structure.Tent, browPoint(brow, l.left * 30 / 51, v), 0);
     if (!check.ok || !town.place(Structure.Tent, spot.center, spot.angle)) continue;
     const b = town.placed.at(-1)!;
     b.progress = 1;
