@@ -20,6 +20,8 @@ import { CombatCue, MonsterRank } from './combat-events';
 import { experiment } from './experiments';
 import { bossNumber, isBoss } from './boss-raids';
 import { beginBossMotion } from './boss-motion';
+import { wreckIn, wreckRules } from './boss-wreck';
+import { round } from './danger-marks';
 import { hash01, f32 as f, clamp } from './numeric';
 import { odinOf } from './odin-identity';
 import { Weather } from './climate';
@@ -393,6 +395,9 @@ export function surtrLine(town: LineTown, beast: Monster): void {
       }
       town.emit(CombatCue.Slam, mark, { creature: -1, radius: rules.radius });
     }
+    // The line burns through what stands on it (`boss-wreck.ts`): the nearest to him first.
+    let wrecked = 0;
+    for (const mark of line.marks) wrecked += wreckIn(town, round(mark, rules.radius), beast.position, wreckRules.line - wrecked, true);
     line.lands = -1;
     line.marks = [];
     line.at = town.time + rules.every;

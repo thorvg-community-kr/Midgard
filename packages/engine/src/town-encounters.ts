@@ -16,6 +16,7 @@ import { chillPace } from './masteries';
 import { cryBite, cryPace, cryQuick, stepCry } from './giant-cry';
 import { familyPace, stepBurns } from './campaign-steps';
 import { bossStep, isBoss } from './boss-raids';
+import { settleBurningTrees } from './boss-wreck';
 import { stepRounds } from './raid-rounds';
 import { heldFast } from './odin-skill-rows';
 import { besieged, gameMinutes, groupGap, invasionDials, siegeRaids } from './raid-progression';
@@ -164,6 +165,7 @@ export function stir(this: EncounterTown, dt: number): void {
   const siege = besieged(this);
   if (siege) sendStream(this);
   stepBurns(this, dt);
+  settleBurningTrees(this as never);
   landFoeShots(this as never);
   const raidOn = this.raiding();
   this.defendSettlement(dt);

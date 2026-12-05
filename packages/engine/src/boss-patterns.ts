@@ -29,6 +29,7 @@ import { Calling, Monster, type Person } from './person';
 import { hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { StrikeKind } from './strike-kind';
 import { beginBossMotion } from './boss-motion';
+import { wreckIn, wreckRules } from './boss-wreck';
 import { treePosition } from './world-map';
 import { Terrain } from './world-types';
 import { bossNumber, bossRules, isRimeGiant } from './boss-raids';
@@ -289,6 +290,9 @@ function land(town: PatternTown, beast: Monster, strike: Strike): void {
       noteMark(town, shape, town.time + hit.ground, true);
     }
   }
+  // A heavy strike tears out the trees and breaks the rocks it lands on (`boss-wreck.ts`).
+  if (hit && wreckRules.patterns.includes(strike.pattern))
+    wreckIn(town, shape, shape.kind === 'sector' ? shape.at : shape.kind === 'band' && hit.from === 'across' ? shape.from : beast.position, wreckRules.strike, bossKind(town, beast) === BossKind.Surtr);
   if (strike.building && town.placed.includes(strike.building) && hit)
     for (let i = 0; i < patternRules.wallBlows; ++i) strikeBuilding(town as never, beast, strike.building);
   // The slam keeps its own cue (a round about the boss's own creature), the rest name their pattern and shape.
@@ -794,6 +798,8 @@ export function stepPatterns(town: PatternTown, beast: Monster): boolean {
     const { from, to, start, end } = state.dash, u = Math.min(1, (time - start) / Math.max(1e-6, end - start));
     beast.position = town.grid.nearestWalkable(point(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u));
     beast.path = [];
+    // It crashes through what stands in its way: a swath of its body's width about where it is now.
+    wreckIn(town, round(beast.position, patternRules.charge.half), from, wreckRules.dash);
     if (u >= 1) {
       state.dash = null;
       if (!busy(state, time)) state.next = time + pauseOf(beast);

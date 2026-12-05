@@ -1,3 +1,4 @@
+import { burningTrees } from './boss-wreck';
 import { Structure } from './building-catalog';
 import { distance, point, type Point } from './geometry';
 import { sealable, sealProgress } from './gate-seals';
@@ -190,7 +191,8 @@ export function givingLife(town: TownState): GivingLife | null {
 }
 /** Whether Act on this cell's tree would give it life now: a tree stands there, there is room and Odin has the mana. */
 export function canGiveLife(town: TownState, cell: number): boolean {
-  return treeBornGame(town) && treeKind(town.world, cell) !== null && sproutRoomLeft(town) > 0 && enoughMana(town) && preparing(town);
+  // A tree Surtr set alight burns down; it gives no life.
+  return treeBornGame(town) && treeKind(town.world, cell) !== null && !burningTrees(town).some((b) => b.cell === cell) && sproutRoomLeft(town) > 0 && enoughMana(town) && preparing(town);
 }
 /** Odin walks up to the tree and holds his spear to it. False when there is no tree, no room or no way. */
 export function beginGiveLife(town: Town, cell: number): boolean {

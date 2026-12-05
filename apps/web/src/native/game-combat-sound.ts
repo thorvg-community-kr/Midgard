@@ -18,10 +18,12 @@ import { varietyOf } from '../../../../packages/engine/src/kind-varieties';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { f32 } from '../../../../packages/engine/src/numeric';
 import type { Town } from '../../../../packages/engine/src/town';
+import { companionSounds } from './companion-sound';
 import { skillCasts, type SkillCast } from '../../../../packages/engine/src/odin-skills';
 import { shotsInFlight, type Shot } from '../../../../packages/engine/src/swing';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { isBoss } from '../../../../packages/engine/src/boss-raids';
+import { wrecksOf } from '../../../../packages/engine/src/boss-wreck';
 import { Family, dayFamily, familyOf } from '../../../../packages/engine/src/campaign-steps';
 import { Cue, Sound } from '../../../../packages/native-audio/src';
 import { hash01 } from '../../../../packages/engine/src/numeric';
@@ -470,6 +472,8 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
   blowSounds(app, now, felled);
   skaldShots(app);
   skillSounds(app);
+  companionSounds(app);
+  wreckSounds(app, now);
 }
 /** What of a boss's pattern was last heard, so marks and strikes laid together sound once. */
 const patternHeard = new WeakMap<object, { telegraph: number }>();
@@ -506,4 +510,20 @@ function skillSounds(app: CombatSoundApp): void {
     if (app.renderer.visible(cast.from)) sound(app, cue, cast.from, gain, pitch);
   }
   if (casts.length) heardCast.set(app.town, casts.at(-1)!.serial);
+}
+/** What a boss tears out of the land (`boss-wreck.ts`): a tree falls, a rock breaks, once a pattern step. */
+const wreckHeard = new WeakMap<object, number>();
+function wreckSounds(app: CombatSoundApp, now: number): void {
+  const list = wrecksOf(app.town), last = list.at(-1)?.serial ?? 0;
+  if (!wreckHeard.has(app.town)) wreckHeard.set(app.town, last);
+  const heard = wreckHeard.get(app.town)!;
+  wreckHeard.set(app.town, last);
+  const state = app.combatHud.sound;
+  for (const wreck of list) {
+    if (wreck.serial <= heard || app.town.clock() - wreck.at > 0.3 || !app.renderer.visible(wreck.foot)) continue;
+    if (quiet(state, 'boss-wreck', 0.35, now)) break;
+    if (wreck.item === 'tree') bossSound(app, Cue.TreeFall, wreck.foot, 0.8, 0.9);
+    else bossSound(app, Cue.Mine, wreck.foot, 0.8, 0.75);
+    break;
+  }
 }

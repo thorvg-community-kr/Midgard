@@ -51,7 +51,7 @@ export const heldRules = {
   /** More enemies afield than this ration the showy pieces. */
   crowd: 80,
 };
-interface Piece {
+export interface Piece {
   slot: DepthSlot;
   key: string;
   shapes: ShapeNode[];
@@ -72,7 +72,7 @@ interface HeldState {
 const states = new WeakMap<WorldRendererState, HeldState>();
 
 /** The picture of a held or thrown thing, built once: the map's own tree at its cell, or a rock of two flat tones. */
-function picture(s: WorldRendererState, town: Town, key: string, item: Held['item'], cell: number, index: number): Piece {
+export function picture(s: WorldRendererState, town: Town, key: string, item: Held['item'], cell: number, index: number): Piece {
   const node = new SceneNode(), map = town.map();
   let shapes: ShapeNode[], foot: Point;
   if (item === 'tree' && cell >= 0) {
@@ -103,7 +103,7 @@ function boulder(node: ShapeNode, r: number, seed: number, dx: number, dy: numbe
   return appendSmooth(node, pts, [], 1);
 }
 /** Sets `piece` with its own foot at `hand`, turned `angle` (screen radians) and mirrored by `facing`. */
-function pose(piece: Piece, hand: Point, angle: number, facing: number, k: number): void {
+export function pose(piece: Piece, hand: Point, angle: number, facing: number, k: number): void {
   const c = Math.cos(angle) * k, sn = Math.sin(angle) * k,
     a = facing * c, b = -facing * sn, cc = sn, d = c;
   piece.slot.node.transform([a, b, hand.x - a * piece.foot.x - b * piece.foot.y, cc, d, hand.y - cc * piece.foot.x - d * piece.foot.y, 0, 0, 1]);

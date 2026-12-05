@@ -14,6 +14,7 @@
 // ones given now. `--dials=roundHarden:0.1,...` sets any of the invasion's dials; `--families=1.35,1.1` the frost's and
 // the fire's toughness; `--boss-health=3` the step bosses' share.
 import { criesLetOut } from '../../packages/engine/src/giant-cry';
+import { wreckTotals } from '../../packages/engine/src/boss-wreck';
 import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
 import { isPlayerBuilding } from '../../packages/engine/src/faction';
@@ -416,6 +417,12 @@ function playSeed(seed: number) {
   if (oneDay) oneDay += `; blows/kill ` + Object.entries(killBlows).map(([r, xs]) => `${['grunt', 'brute', 'stalker', 'guardian', 'swarm', 'spitter', 'den'][Number(r)]} ${med(xs)} (n${xs.length})`).join(' ') +
     `; child lives ${med(lifeStruck).toFixed(1)} s after first struck (n${lifeStruck.length})`;
   if (oneDay) console.log(`  s${seed} ${oneDay}`);
+  {
+    const w = wreckTotals(town), area0 = playArea(town.world);
+    let trees = 0;
+    for (let y = 0; y < town.world.height(); ++y) for (let x = 0; x < town.world.width(); ++x) if (area0.inside[y * town.world.width() + x]) trees += town.world.at(x, y).trees;
+    console.log(`  bosses wrecked ${w.trees} trees and ${w.rocks} rocks; ${trees} trees in play at the end`);
+  }
   return { firstBuilt, caught, merged, bosses: [...bosses.values()], days, end, dodged, felled: town.chronicle.monstersSlain, lost: killed, cries: criesLetOut(town), level: odin.level, kids: town.folk.filter((p) => isSprout(p) && p.health > 0).length };
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
