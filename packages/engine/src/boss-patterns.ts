@@ -30,7 +30,7 @@ import { hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { StrikeKind } from './strike-kind';
 import { beginBossMotion } from './boss-motion';
 import { wreckIn, wreckRules } from './boss-wreck';
-import { stormBeat, stormBolts, stormRules, stormSpot } from './boss-storm';
+import { stormBeat, stormBolts, stormRules, stormSpot, stormTimes } from './boss-storm';
 import { treePosition } from './world-map';
 import { Terrain } from './world-types';
 import { bossNumber, bossRules, isRimeGiant } from './boss-raids';
@@ -718,22 +718,23 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
       }];
   }
 }
-/** Storm call (`boss-storm.ts`): arms raised, bolts fall on an even beat, each on a mark laid `marks` beats before it
+/** Storm call (`boss-storm.ts`): arms raised, bolts fall on a beat with now and then a held off-beat, each on a mark laid `marks` beats before it
  * where Odin (or the thickest knot of his people) stands then, so the chain chases him. */
 function stormSteps(town: PatternTown, beast: Monster): Step[] {
   const s = stormRules, two = phaseTwo(beast), rime = bossKind(town, beast) === BossKind.RimeGiant,
     n = stormBolts(rime, two), beat = stormBeat(two), fill = beat * s.marks,
+    turn = stateOf(town, beast).turn, times = stormTimes(town.world.seed(), beast.id * 64 + turn, n, beat),
     hit: Hit = { power: n > 1 ? s.chainPower : s.power, push: 0, from: 'middle', stagger: s.stagger };
   return [{
-    gap: 0, root: s.raise + beat * (n - 1),
+    gap: 0, root: s.raise + times[n - 1]!,
     lay: (town, beast) => {
-      const state = stateOf(town, beast), turn = state.turn, first = town.time + s.raise;
+      const state = stateOf(town, beast), first = town.time + s.raise;
       // Each mark is laid by a quiet strike a mark's length before its bolt, aimed then.
       const cue = (i: number): Strike => ({
-        pattern: 'storm', shape: round(beast.position, 0), lands: first + i * beat - fill, hit: null, safe: true, quiet: true,
+        pattern: 'storm', shape: round(beast.position, 0), lands: first + times[i]! - fill, hit: null, safe: true, quiet: true,
         then: (town, beast) => {
           const at = stormSpot(town, beast, turn, i, aimFor(town, beast, 'storm')?.position),
-            bolt: Strike = { pattern: 'storm', shape: round(at, s.radius), lands: first + i * beat, hit };
+            bolt: Strike = { pattern: 'storm', shape: round(at, s.radius), lands: first + times[i]!, hit };
           lay(town, beast, bolt, state);
           state.strikes.push(bolt);
           if (i + 1 < n) state.strikes.push(cue(i + 1));

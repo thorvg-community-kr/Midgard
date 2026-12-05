@@ -15,12 +15,17 @@ export const stormRules = {
   reach: 9,
   /** Bolts a cast: the Fragment's one, the Rime giant's chain, and its chain in its second phase. */
   bolts: { fragment: 1, rime: 5, rimeTwo: 6 },
-  /** Seconds from the raise to the first bolt; the chain's even beat (quicker in the Rime giant's second phase); each
+  /** Seconds from the raise to the first bolt; the chain's beat (quicker in the Rime giant's second phase); each
    * mark shows `marks` beats before its bolt, its edge closing on its middle at an even pace (a rhythm game's
-   * approach). Odin walks 1.87 tiles a second on open ground, so a mark's radius takes him 0.53 s: within its 0.8 s. */
+   * approach). Odin walks 1.87 tiles a second on open ground, so a mark's radius takes him 0.53 s: within its 1.1 s.
+   * Slower since the user's "the 5 and 6 chains are too fast; a little slower, and now and then an off-beat": a gap
+   * is now and then (`offChance`, never twice running, `offMost` a chain) held `offHold` of a beat longer. */
   raise: 1.0,
-  every: 0.4,
-  everyTwo: 0.33,
+  every: 0.55,
+  everyTwo: 0.45,
+  offChance: 0.4,
+  offMost: 2,
+  offHold: 0.5,
   marks: 2,
   radius: 1.0,
   /** A mark's offset off its aim, in tiles (from `least` to `least + spread`). */
@@ -35,6 +40,18 @@ export const stormRules = {
 };
 /** The beat of `beast`'s chain. */
 export const stormBeat = (two: boolean): number => (two ? stormRules.everyTwo : stormRules.every);
+/** When each of a chain's `n` bolts falls, in seconds after the first: the beat, with now and then a held off-beat. */
+export function stormTimes(seed: number, key: number, n: number, beat: number): number[] {
+  const times = [0];
+  let held = 0, last = false;
+  for (let i = 1; i < n; ++i) {
+    const off: boolean = !last && held < stormRules.offMost && i > 1 && hash01(seed, key, i, 0x570c) < stormRules.offChance;
+    if (off) ++held;
+    last = off;
+    times.push(times[i - 1]! + beat * (off ? 1 + stormRules.offHold : 1));
+  }
+  return times;
+}
 /** How many bolts `beast` calls down. */
 export const stormBolts = (rime: boolean, two: boolean): number =>
   rime ? (two ? stormRules.bolts.rimeTwo : stormRules.bolts.rime) : stormRules.bolts.fragment;
