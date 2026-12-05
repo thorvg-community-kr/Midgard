@@ -15,6 +15,7 @@ import { monsterHeight } from './monster-rank-look';
 import { crowded } from './boss-held';
 import { breakGround, fireOver, lineFire, thrownBack } from './boss-strikes';
 import { burstAt } from './particles/particle-emitters';
+import { surtrStrike } from './surtr-fx';
 import { namedTone } from './particles/particle-tones';
 import type { WorldRendererState } from './world-renderer-state';
 
@@ -45,6 +46,7 @@ const wood = ['wood', 'wood.shade'].map(namedTone),
 
 /** A pattern's strike seen landing: its own debris by what it is (`event.text`, `boss:<pattern>`) and its shape. */
 export function showPatternStrike(s: WorldRendererState, town: Town, event: CombatEvent, seed: number): void {
+  if (surtrStrike(s, town, event, seed)) return;
   const shape = event.mark ?? round(event.position, event.radius), at = event.at, family = familyOfEvent(town),
     middle = shapeMiddle(shape), name = event.text.slice(5);
   switch (name) {

@@ -15,6 +15,7 @@ import type { WorldRendererState } from './world-renderer-state';
 import type { MarkShape } from '../../engine/src/danger-marks';
 import { anchorOf, appendShapeCracks, appendShapeOutline } from './boss-mark-shapes';
 import { showPatternStrike } from './boss-pattern-fx';
+import { updateSurtrFx } from './surtr-fx';
 
 export enum MarkKind {
   /** A monster's telegraphed blow: the one reserved danger colour. */
@@ -262,4 +263,5 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
     m.cracks.opacity(q > 0 ? 255 : 0);
     return true;
   });
+  updateSurtrFx(s, town, state.marks);
 }

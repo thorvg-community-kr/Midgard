@@ -18,6 +18,7 @@ import { Footing, footingAt, groundThump } from './footfall-dust';
 import { burstAt, streamAt } from './particles/particle-emitters';
 import { namedTone } from './particles/particle-tones';
 import type { WorldRendererState } from './world-renderer-state';
+import { surtrStrike } from './surtr-fx';
 
 /** The tones of what a family's blow breaks: the ground's stain and its lip, the chunks, and the pale impact frame. */
 interface StrikeTones {
@@ -143,7 +144,7 @@ export function breakGround(
 export function showStrike(s: WorldRendererState, town: Town, event: CombatEvent, radius: number, seed: number): void {
   const { kind, family } = strikeOf(town, event);
   if (kind === StrikeKind.Summon) return showSummons(s, town, event, radius, seed, family);
-  if (kind === StrikeKind.Line) return lineFire(s, town, event.position, radius, event.at, seed);
+  if (kind === StrikeKind.Line) return void (surtrStrike(s, town, event, seed) || lineFire(s, town, event.position, radius, event.at, seed));
   breakGround(s, town, event.position, radius, event.at, seed, family);
   if (family === Family.Fire) fireOver(s, town, event.position, radius, event.at, seed, 4);
   if (event.creature >= 0) thrownBack(s, town, event, radius, seed);
