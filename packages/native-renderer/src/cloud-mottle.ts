@@ -6,7 +6,7 @@ const totalAmplitude = amplitudes.reduce((sum, value) => sum + value, 0);
 const smooth = (t: number): number => f32(f32(t * t) * f32(3 - f32(2 * t)));
 const blend = (a: number, b: number, t: number): number => f32(a + f32(f32(b - a) * t));
 
-class WrappedNoise {
+export class WrappedNoise {
   private readonly values: Float32Array;
   private top: Float32Array;
   private bottom: Float32Array;

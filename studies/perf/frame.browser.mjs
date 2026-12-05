@@ -574,7 +574,7 @@ async function open(context, port, view, skills = null) {
         localStorage.setItem('midgard.experiments', JSON.stringify({ odinSkills: on, merge: false }));
       } catch {}
     }, Number(skills) > 0);
-  await page.goto(`http://127.0.0.1:${port}/?test&renderer=gl&seed=${seed}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${port}/?test&renderer=gl&seed=${seed}${process.env.PERF_QUERY ?? ""}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy || document.querySelector('#startup-error'), undefined, { timeout: 180000 });
   await page.evaluate(() => {
     if (!window.goldfantasy) throw Error(document.querySelector('#startup-error').textContent);

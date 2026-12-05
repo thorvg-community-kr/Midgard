@@ -23,6 +23,7 @@ import type { WorldTree } from './world-tree';
 import type { WreathArt } from './world-wreath';
 import type { VolcanoLight } from './volcano-painter';
 import type { CloudMottle } from './cloud-mottle';
+import type { CloudField } from './cloud-shapes';
 import type { MistField } from './mist-bands';
 import { shadowState } from './cast-shadows';
 export const isoLayer = (): SceneNode => new SceneNode().transform(isoMatrix() as unknown as Matrix);
@@ -269,6 +270,7 @@ export class WorldRendererState {
   /** Landmarks seen so far, by their depth key: the bank keeps off their whole ground from then on. */
   cloudShapes: SceneNode[] = [];
   mottle: CloudMottle | null = null;
+  cloudField: CloudField | null = null;
   ornamentLook = -1n;
   /** A terrain edit waits this long for the stroke to move on before trees and props are rebuilt. */
   terrainEditedAt = -1;

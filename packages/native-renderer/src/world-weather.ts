@@ -5,6 +5,7 @@ import { Rings } from './outline-rings';
 import { viewRect } from './world-depth';
 import { SUN_PASSES, appendStrip, ellipse, fill, glow, opaque } from './vector-paint';
 import { CloudMottle } from './cloud-mottle';
+import { CloudField, bankLobes, cloudRules, cumulusLobes, lobeTransform, type Lobe } from './cloud-shapes';
 import { Climate, Weather } from '../../engine/src/climate';
 import { Reach } from '../../engine/src/thunderstorm';
 import { point, add, lerp, distance, type Point } from '../../engine/src/geometry';
@@ -274,20 +275,7 @@ const cloudTile = 1150,
 const cloudWind = { x: 17, y: 6 };
 /** How far a whole cloud strays from the wind's line, and the seconds of one such turn across and down. */
 const cloudWander = { x: 34, y: 16, across: 61, down: 83 };
-/** A puff at rest in its cloud, and the slow turns that keep the cloud's outline from ever standing still. */
-interface Puff {
-  shape: PictureNode;
-  x: number;
-  y: number;
-  radius: number;
-  stretch: number;
-  /** How far the puff strays from its place. */
-  sway: number;
-  /** Turns a second across, down and of its swelling, and where each begins. */
-  rate: [number, number, number];
-  phase: [number, number, number];
-}
-const puffsOf = new WeakMap<SceneNode, Puff[]>(),
+const puffsOf = new WeakMap<SceneNode, Lobe[]>(),
   turn = 6.2831853;
 /** Every cloud lobe has the same soft rim. Share its pixels across sizes, poses and clouds. */
 let cloudStamp: PictureNode | undefined;
@@ -307,21 +295,18 @@ function puffStamp(): PictureNode {
   }
   return cloudStamp.duplicate();
 }
-/** The holder flattens the cloud by half. Test each moving puff in its local space before submitting it. */
+/** The holder flattens the cloud by half. Test each moving lobe in its local space before submitting it. */
 function billow(cloud: SceneNode, seconds: number, x: number, y: number, view: Rect): boolean {
   const left = view.x - x, right = left + view.w,
     top = (view.y - y) * 2, bottom = top + view.h * 2;
   let shown = false;
   for (const p of puffsOf.get(cloud) ?? []) {
-    const swell = 1 + 0.07 * Math.sin(seconds * p.rate[2] + p.phase[2]),
-      stretch = p.stretch * swell,
-      px = p.x + p.sway * Math.sin(seconds * p.rate[0] + p.phase[0]),
-      py = p.y + p.sway * Math.sin(seconds * p.rate[1] + p.phase[1]),
-      rx = p.radius * stretch, ry = p.radius * swell;
-    const visible = px + rx >= left && px - rx <= right && py + ry >= top && py - ry <= bottom;
-    if (visible !== (p.shape.alpha > 0)) p.shape.opacity(visible ? 255 : 0);
+    const at = lobeTransform(p, seconds), r = at.reach;
+    const visible = at.x + r >= left && at.x - r <= right && at.y + r >= top && at.y - r <= bottom;
+    const alpha = !visible ? 0 : p.fade ? Math.max(1, Math.round(255 * (0.5 + 0.5 * Math.sin(seconds * p.fade[0] + p.fade[1])))) : 255;
+    if (alpha !== p.shape.alpha) p.shape.opacity(alpha);
     if (!visible) continue;
-    p.shape.transform([rx, 0, px - rx, 0, ry, py - ry, 0, 0, 1]);
+    p.shape.transform(at.m);
     shown = true;
   }
   if (shown) cloud.transform([1, 0, x, 0, 0.5, y, 0, 0, 1]);
@@ -329,7 +314,14 @@ function billow(cloud: SceneNode, seconds: number, x: number, y: number, view: R
 }
 function populateCloud(holder: SceneNode, seed: number): void {
   const shadow = new SceneNode(),
-    puffs: Puff[] = [];
+    puffs: Lobe[] = [];
+  if (cloudRules.shape === 'a' || cloudRules.shape === 'b') {
+    puffs.push(...(cloudRules.shape === 'a' ? bankLobes(shadow, seed) : cumulusLobes(shadow, seed)));
+    shadow.opacity(cloudRules.shape === 'a' ? 126 : 116);
+    holder.add(shadow);
+    puffsOf.set(holder, puffs);
+    return;
+  }
   const puff = (x: number, y: number, r: number, stretch: number) => {
     const shape = puffStamp().opacity(0);
     shadow.add(shape);
@@ -340,8 +332,9 @@ function populateCloud(holder: SceneNode, seed: number): void {
       shape,
       x,
       y,
-      radius: r,
-      stretch,
+      rx: r * stretch,
+      ry: r,
+      angle: 0,
       sway: r * (0.1 + 0.08 * roll(1)),
       rate: [pace(2), pace(3), pace(4)],
       phase: [roll(5) * turn, roll(6) * turn, roll(7) * turn],
@@ -394,7 +387,8 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
   const windX = f(f(seconds) * cloudWind.x),
     windY = f(f(seconds) * cloudWind.y);
   let visible = 0;
-  if (shown) {
+  const objects = cloudRules.shape !== 'c' && cloudRules.shape !== 'none';
+  if (shown && objects) {
     if (!s.cloudShapes.length) {
       // Reserve painter order before the first cloud or mottle tile enters view.
       for (let i = 0; i < cloudCols * cloudRows; ++i) {
@@ -426,6 +420,24 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
       }
   }
   for (let i = 0; i < s.cloudShapes.length; ++i) s.cloudShapes[i].opacity(visible & (1 << i) ? 255 : 0);
+  if (cloudRules.shape === 'c') {
+    if (shown && !s.cloudField) {
+      s.cloudField = new CloudField();
+      s.clouds.add(s.cloudField.layer());
+    }
+    s.cloudField?.update(
+      shown ? 1 : 0,
+      s.shownCloudy,
+      f(s.view.x - f(f(s.viewWidth / 2) / s.view.zoom)),
+      f(s.view.y - f(f(s.viewHeight / 2) / s.view.zoom)),
+      f(s.viewWidth / s.view.zoom),
+      f(s.viewHeight / s.view.zoom),
+      windX,
+      windY,
+    );
+    return;
+  }
+  if (cloudRules.shape === 'none') return;
   const mottleShown = shown ? f(s.shownCloudy * clamp(f(f(s.view.zoom - f(0.2)) / f(0.1)), 0, 1)) : 0;
   if (!s.mottle && mottleShown > 0) {
     s.mottle = new CloudMottle();
