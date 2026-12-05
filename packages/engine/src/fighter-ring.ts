@@ -374,3 +374,15 @@ export function wallPlace(town: TownState, p: Person, gate: number, wall: Footpr
 export function atWallPlace(town: TownState, p: Person, gate: number): boolean {
   return wallSeats.get(town)?.get(gate)?.get(p.id)?.settled ?? false;
 }
+/** A blade's place round `m` in its first ring on the side of `from`: where a leaping strike lands (`leap-opener.ts`). */
+export function firstRingSpot(m: Monster, reach: number, from: Point): Point {
+  const r = ringRadius({ reach, ranged: false }, m, 0), a = Math.atan2(from.y - m.position.y, from.x - m.position.x);
+  return { x: m.position.x + Math.cos(a) * r, y: m.position.y + Math.sin(a) * r };
+}
+/** Seats `p` round `m` where it stands, in the first ring, settled: a leaper keeps the place it landed on. */
+export function seatWhereLanded(p: Person, m: Monster, reach: number, now: number): void {
+  const angle = Math.atan2(p.position.y - m.position.y, p.position.x - m.position.x);
+  seated(m).set(p.id, { person: p, arm: { reach, ranged: false }, angle, ring: 0, settled: true, lookAt: now + fighterRingRules.retry, biteAt: 0, moved: false });
+  p.foe = m.id;
+  p.path = [];
+}

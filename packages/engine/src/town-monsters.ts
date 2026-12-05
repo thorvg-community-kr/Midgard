@@ -1,5 +1,5 @@
 import { foeBlowTaken } from './foe-skills';
-import type { OpenerBlow } from './leap-opener';
+import { leapBrace, type OpenerBlow } from './leap-opener';
 import { auraBlow } from './aesir-aura';
 import { attackDungeon, dungeonLevelsPerTier, targetedDungeon } from './dungeon-siege';
 import { baseWorker, noteStruck, strikerOf } from './worker-strikes';
@@ -338,7 +338,8 @@ function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, pow
   }
   const ward = spendHornGuard(prey, town.time),
     soak = damageTakenMultiplier(prey, slam ? 0.5 : 1, shield),
-    bite = f(breed.bite * beast.strength * power * soak * ward);
+    // A leaper just landed braces (`leap-opener.ts`).
+    bite = f(breed.bite * beast.strength * power * soak * ward * leapBrace(prey, town.time));
   prey.health = f(prey.health - f(bite / prey.vitalityMultiplier()));
   // A frost blow chills and a fire blow burns (`campaign-steps.ts`).
   strikeWithFamily(town, beast, prey, bite);
@@ -527,8 +528,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     : combatRules.critChance * (p.calling === Calling.Ranger ? 2 : 1) + (boon(this, Boon.Ember) ? boonRules.emberCrit : 0);
   const crit = critChance > 0 && this.roll() < critChance;
   // A mage's or an archer's variety sets how hard it strikes (`kind-varieties.ts`).
-  // A leaping strike's smash (`leap-opener.ts`) strikes harder, and at its height crushes round where it lands.
-  const whole = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p) * (opener?.power ?? 1)),
+  const whole = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p)),
     power = f(whole * blowTempo());
   const variety = varietyOf(this, p);
   const area = !areaBlows(p) ? null : opener?.round
@@ -537,7 +537,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   const base = area ? null : strikeOf(visual);
   // Every other enemy struck, with the share of the blow it takes and where its stroke comes from.
   const others: { beast: Monster; share: number; kind: StrikeKind }[] = [];
-  if (area) for (const m of areaTargets(this, area, from, foe)) others.push({ beast: m, share: 1, kind: area.kind });
+  // A leaping strike's smash (`leap-opener.ts`) crushes round where it lands: those beside its mark take its splash.
+  if (area) for (const m of areaTargets(this, area, from, foe)) others.push({ beast: m, share: opener?.splash ?? 1, kind: area.kind });
   else if (base!.most > 1) for (const m of nearbyStrikeTargets(this, from, foe, base!)) others.push({ beast: m, share: base!.share, kind: base!.kind });
   // Forked bolts leap on from the burst to enemies outside it, and a lightning mage's strike leaps on beside them.
   const leaps = visual !== 'staff' ? 0 : (stats?.chain ? chainStrike.most - 1 : 0) + (variety === 'lightning' ? byTier(varietyRules.lightning.leaps, sproutTier(p)) : 0),
@@ -545,7 +546,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (leaps > 0)
     for (const m of chainTargets(this, foe, area?.reach ?? base!.reach, leaps)) others.push({ beast: m, share: leapShare, kind: StrikeKind.Chain });
   const kind = area?.kind ?? base!.kind,
-    stagger = Math.max(opener?.reel ?? 0, area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger);
+    stagger = opener ? opener.reel : area ? (area.shape === 'round' ? strikeOf('mace').stagger : 0) : base!.stagger;
   const ranged = visual === 'bow' || visual === 'staff';
   // An ice mage's bolt chills what it strikes; with Frost bolts deeper, and the other mages' bolts lightly (`masteries.ts`).
   // An ice mage's icicle chills deeper by its tier and deeper again on one already chilled.
@@ -565,8 +566,9 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     spot = spotKind ? sweetSpotRules[spotKind] : null,
     point = spot ? hitPoint(spot, area!, from, foe.position) : null,
     landed = (m: Monster) => (spot ? landing(spot, point!, m) : -1),
-    firstQ = landed(foe),
-    blow = this.blowAgainst(foe, spot ? f(power * tallyLanding(spotKind!, firstQ)) : power);
+    // A leap's mark is struck clean at the landing, then by the smash's own factor.
+    firstQ = opener ? 1 : landed(foe),
+    blow = this.blowAgainst(foe, f((spot ? f(power * tallyLanding(spotKind!, firstQ)) : power) * (opener?.power ?? 1)));
   const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);
@@ -579,7 +581,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
       share = this.blowAgainst(other, f(power * part * (q >= 0 ? tallyLanding(spotKind!, q) : 1)));
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
-    if (stats && stagger > 0) reel(this, other, from, stagger, p);
+    if (stats && stagger > 0) reel(this, other, from, stagger, p, !opener);
     if (frost) chillIt(other);
     if (burnRate > 0) setBurning(this, other, f(burnRate * part), varietyRules.fire.burnSeconds, p);
     this.blows.push({
@@ -609,7 +611,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (foe.animal !== null && !foe.angry) foe.ready = this.time + 0.15;
   if (!foe.raider) foe.angry = true;
   if (foe.animal !== null) foe.provokedBy = p.id;
-  if (stats && stagger > 0) reel(this, foe, from, stagger, p);
+  if (stats && stagger > 0) reel(this, foe, from, stagger, p, !opener);
   if (frost) chillIt(foe);
   if (burnRate > 0) setBurning(this, foe, burnRate, varietyRules.fire.burnSeconds, p);
   this.blows.push({
@@ -635,12 +637,13 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   if (isOdin(p)) chainFromBlow(this, p, foe, others.map((o) => o.beast));
 }
 /** A tree child's club: what it strikes and survives reels, its next bite put off, and is knocked back. */
-function reel(town: CombatTown, m: Monster, from: Point, stagger: number, by: Person): void {
+function reel(town: CombatTown, m: Monster, from: Point, stagger: number, by: Person, knock = true): void {
   if (m.health <= 0) return;
   // A mastered maul warrior's blow keeps it reeling longer and knocks it farther (`masteries.ts`).
   const crush = mastered(town, by, 'maul');
   m.ready = Math.max(m.ready, town.time + stagger * (crush ? masteryRules.stun : 1));
-  if (m.rank === MonsterRank.Den) return;
+  // A leaping strike's smash only stuns: a knock-back would carry its foes out of the others' reach.
+  if (m.rank === MonsterRank.Den || !knock) return;
   const heavy = m.rank === MonsterRank.Guardian || m.rank === MonsterRank.Brute;
   pushAway(town, m, from, sproutCombatRules.clubPush * (heavy ? 0.5 : 1) * (crush ? masteryRules.push : 1));
 }

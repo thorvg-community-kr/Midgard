@@ -106,7 +106,7 @@ try {
     });
     const single = [['sword', ['wooden-sword']], ['axe', ['axe']], ['spear', ['wooden-spear']], ['maul', ['wooden-club']]];
     const cases = [
-      ...single.map(([name, w]) => [name, w, 3, 4.4, viewName === 'desk' ? 5 : 4.5, 64]),
+      ...single.filter(([name]) => name === 'sword').map(([, w]) => ['clump', w, 3, 3.2, viewName === 'desk' ? 5 : 4.5, 64]),
       ['line', ['wooden-sword', 'axe', 'wooden-spear', 'wooden-club', 'wooden-sword', 'axe', 'wooden-spear', 'wooden-club', 'wooden-sword', 'axe'], 14, 4.6, viewName === 'desk' ? 2.46 : 2.2, 72],
     ];
     for (const [name, weapons, foes, gap, zoom, count] of cases) {
@@ -163,9 +163,12 @@ try {
       perks.takeOffered(game.town, 0);
       if (three) break;
     }
-    const keep = ['units:leap', 'units:sweeps', 'units:shields'];
-    perks.perkCatalog.splice(0, perks.perkCatalog.length, ...perks.perkCatalog.filter((row) => keep.includes(row.id) || row.id.startsWith('type:')));
-    up();
+    // Levels and choices out of sight until an offer deals the card.
+    for (let i = 0; i < 80; ++i) {
+      up();
+      if (perks.perkOffer(game.town)?.cards.some((c) => c.id === 'units:leap')) break;
+      perks.takeOffered(game.town, 0);
+    }
   });
   for (let i = 0; i < 200 && !(await bounds('perk-cards/card-2')); ++i) await frames(1, 0.05);
   await frames(60);

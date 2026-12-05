@@ -7,10 +7,11 @@
 import { catchable, nearestCatchable } from './blow-area';
 import { combatItem, attackReach } from './equipment';
 import { distance, type Point } from './geometry';
-import { recordOpener, reachable, type KindCast } from './kind-skills';
+import { castOf, recordOpener, reachable, type KindCast } from './kind-skills';
 import { guards, nightRules, slotOf } from './night-roles';
 import { perkCount } from './odin-perks';
-import type { Person } from './person';
+import { firstRingSpot, seatWhereLanded } from './fighter-ring';
+import type { Monster, Person } from './person';
 import { inBounds } from './play-area';
 import { isTreeBorn } from './sprout-rules';
 import { swinging, swingRules } from './swing';
@@ -24,23 +25,29 @@ export const leapOpenerRules = {
   quiet: 3,
   fresh: 1.5,
   /** It leaps once its foe is within `leapFrom` and still past `leapLeast`. */
-  leapFrom: 2.1,
+  leapFrom: 1.6,
   leapLeast: 1,
-  /** Tiles short of the foe's middle it lands. */
-  stand: 0.55,
-  /** Seconds of the crouch, the flight (the contact on touchdown) and the follow-through. */
-  wind: 0.12,
+  /** Seconds of the crouch and the flight (the contact on touchdown); the follow-through is cut at the contact, so its
+   * next blow is ready at once (`after` is only the picture's settling, never kept as the swing). */
+  /** Tiles short of the foe's middle it lands; 0 for its first-ring place. */
+  stand: 0,
+  wind: 0.06,
   go: 0.35,
-  after: 0.3,
+  after: 0.2,
   /** Least seconds between two leaps of one unit. */
   gap: 4,
-  /** The smash against its plain blow, by the card's level. */
-  power: [1.5, 2, 2.5],
-  /** From level 2 what it strikes reels this long and is knocked back as a club's blow knocks. */
+  /** By the card's level: the mark takes `power` of a clean blow, the others in the round about the landing (`round`
+   * tiles, `most` in all) `splash` of the blow; from level 2 what it strikes reels `reel` s and is knocked back. */
+  power: [1.5, 1.75, 2],
+  splash: [0.4, 0.5, 0.6],
+  round: [0.9, 0.9, 1.1],
+  most: [5, 5, 6],
   reel: 0.45,
-  /** At level 3 the smash is a round about the landing whatever the weapon. */
-  round: 0.9,
-  roundMost: 5,
+  /** For `brace` s after touchdown the leaper takes `braced` of what strikes it. */
+  brace: 1.5,
+  /** Whether the landing is kept as its place at the foe. */
+  seat: 1,
+  braced: 0.5,
 };
 const melee = new Set(['sword', 'axe', 'spear', 'mace']);
 interface Memory {
@@ -54,6 +61,7 @@ export const leapOpenerTally = { leaps: 0, landed: 0, missed: 0 };
 /** The blow a landing makes: its power against the plain blow, its round's radius (0 for the weapon's own area), its reel. */
 export interface OpenerBlow {
   power: number;
+  splash: number;
   round: number;
   most: number;
   reel: number;
@@ -80,28 +88,40 @@ export function stepLeapOpeners(town: CombatTown): void {
       memory.foe = p.foe;
       memory.armed = gap >= r.far && gap < Infinity && now - p.swingAt >= r.fresh;
     } else if (!memory.armed && gap >= r.far && gap < Infinity && now - p.swingAt >= r.quiet) memory.armed = true;
+    // In the air it follows its mark, so it lands beside it, not where it stood.
+    const cast = p.swing?.skill === 'opener' ? castOf(town, p) : undefined;
+    if (cast && now < cast.contact && cast.foe !== undefined) {
+      const mark = town.creatureTarget(cast.foe);
+      if (mark && catchable(mark)) {
+        const to = reachable(town, cast.from, landingSpot(p, mark, cast.from));
+        if (inBounds(town, to)) cast.to = to;
+      }
+    }
     if (swinging(p, now)) {
       // A blow of its own, or a merged skill, opened the fight: no leap for this one.
       if (p.swing?.skill !== 'opener') memory.armed = false;
       continue;
     }
     if (!memory.armed || !foe || now < p.ready || now - memory.last < r.gap || gap > r.leapFrom || gap < r.leapLeast) continue;
-    const to = reachable(town, p.position, toward(p.position, foe.position, gap - r.stand));
-    if (distance(p.position, to) < r.leapLeast - r.stand || !inBounds(town, to)) continue;
+    const to = reachable(town, p.position, landingSpot(p, foe));
+    if (distance(p.position, to) < 0.4 || !inBounds(town, to)) continue;
     // A placed unit leaps only within its guard of its place.
     const slot = guards(town, p) ? slotOf(town, p.id) : undefined;
     if (slot && distance(to, slot.at) > nightRules.guard) continue;
     memory.armed = false;
     memory.last = now;
     ++leapOpenerTally.leaps;
-    recordOpener(town, p, r.wind + r.go, r.go, r.after, to, level >= 3 ? r.round : 0, level, foe.id);
+    recordOpener(town, p, r.wind + r.go, r.go, r.after, to, r.round[level - 1], level, foe.id);
   }
 }
-const toward = (from: Point, to: Point, length: number): Point => {
-  const gap = distance(from, to) || 1;
-  return { x: from.x + ((to.x - from.x) / gap) * length, y: from.y + ((to.y - from.y) / gap) * length };
-};
 
+/** Where a leap at `m` lands: `stand` tiles short of it, or, with `stand` 0, its first-ring place. */
+function landingSpot(p: Person, m: Monster, from: Point = p.position): Point {
+  const r = leapOpenerRules;
+  if (!r.stand) return firstRingSpot(m, attackReach(p), from);
+  const gap = distance(from, m.position) || 1, k = Math.max(0, gap - r.stand) / gap;
+  return { x: from.x + (m.position.x - from.x) * k, y: from.y + (m.position.y - from.y) * k };
+}
 /** A leap's touchdown: the smash lands on its foe if still within reach, else on the nearest within reach; else nothing. */
 export function landOpener(town: CombatTown, p: Person, cast: KindCast): void {
   const r = leapOpenerRules, level = cast.level ?? 1, reach = attackReach(p) + swingRules.margin + 0.4,
@@ -113,7 +133,16 @@ export function landOpener(town: CombatTown, p: Person, cast: KindCast): void {
   }
   ++leapOpenerTally.landed;
   cast.touched.push({ ...foe.position });
+  braced.set(p, town.time + r.brace);
+  // Its landing is its place at the foe, and its next blow is ready at once: the follow-through is cut here.
+  if (leapOpenerRules.seat) seatWhereLanded(p, foe, attackReach(p), town.time);
+  if (p.swing) p.swing.end = town.time;
+  cast.end = town.time + r.after;
+  p.ready = town.time;
   town.strike(p, foe, p.position, {
-    power: r.power[level - 1], round: level >= 3 ? r.round : 0, most: r.roundMost, reel: level >= 2 ? r.reel : 0,
+    power: r.power[level - 1], splash: r.splash[level - 1], round: r.round[level - 1], most: r.most[level - 1], reel: level >= 2 ? r.reel : 0,
   });
 }
+const braced = new WeakMap<Person, number>();
+/** What a blow on `p` comes through at: a leaper just landed braces (`leapOpenerRules.braced`), else 1. */
+export const leapBrace = (p: Person, now: number): number => ((braced.get(p) ?? -1) > now ? leapOpenerRules.braced : 1);
