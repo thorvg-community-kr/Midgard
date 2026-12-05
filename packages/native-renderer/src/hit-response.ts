@@ -12,7 +12,7 @@ const paleBody: Shade = { tone: lit('limewash'), strength: 255 };
 const paleThought: Shade = { tone: lit('rime'), strength: 255 };
 const linen: Shade = { tone: lit('linen'), strength: 64 };
 /** One of Odin's struck stays pale long enough to be seen (the user, 2026-12-05), then half as pale a moment. */
-const paleFading: Shade = { tone: lit('limewash'), strength: 128 }, personFlash = 0.09, personFade = 0.17;
+const paleFading: Shade = { tone: lit('limewash'), strength: 128 }, personFlash = 0.07, personFade = 0.13, personGap = 0.55;
 /** In a crowd view only one blow in `crowdShare` gets its impact frame (set by the renderer each frame). */
 export const impactRules = { crowd: false, crowdShare: 3, frame: 2 / 60 };
 /** A figure catches the light at most once in this many seconds: in a crowd it is struck several times a second. */
@@ -26,7 +26,8 @@ function mayTint(hit: Hit): boolean {
   const key = hit.onPerson ? -hit.person - 1 : (hit.creature ?? hit.person),
     last = tinted.get(key);
   if (last === hit.at) return true;
-  if (last !== undefined && hit.at > last && hit.at - last < tintGap) return false;
+  // One of Odin's bitten by several at once would stand pale half the time: its flashes come farther apart.
+  if (last !== undefined && hit.at > last && hit.at - last < (hit.onPerson ? personGap : tintGap)) return false;
   if (impactRules.crowd && !hit.onPerson && Number(hit.serial % BigInt(impactRules.crowdShare))) return false;
   tinted.set(key, hit.at);
   if (tinted.size > 1024) for (const [k, at] of tinted) if (hit.at - at > tintGap) tinted.delete(k);
