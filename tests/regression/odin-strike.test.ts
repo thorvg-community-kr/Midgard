@@ -34,7 +34,7 @@ describe("Odin's blow", () => {
     while (town.world.dungeons()[wayLair(town)].kind !== DungeonKind.Crypt) town.time += 60;
     const group = sendRanks(town, gates[0], ranks);
     expect(group.map(m => [m.level, +m.health.toFixed(3), +m.strength.toFixed(4)])).toEqual([
-      [1, 15.6, 0.0696], [1, 28.08, 0.1045], [1, 7.02, 0.0448], [1, 4.68, 0.0975],
+      [1, 15.6, 0.1114], [1, 28.08, 0.1671], [1, 7.02, 0.0718], [1, 4.68, 0.156],
     ]);
   });
 

@@ -85,8 +85,8 @@ export const siegeRaids = {
   minionHealth: 1.2,
   /** Tougher and harder biting again on 2026-12-03 (the user: "harder from day 1, stronger enemies"; they were 7.5 and
    * 0.094). */
-  // Halved on 2026-12-05 (the user: "reduce the enemies' attack by about 50%: too strong?"; it was 0.11).
-  strength: 0.055,
+  // 0.8 of 0.11 since 2026-12-05 (the user had it halved, found that too easy, then: "make the enemies' attack 0.8 times").
+  strength: 0.088,
   /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more, while the dial
    * `might` is on (off by default: with the rounds a day is the flow over its span, so a settlement that grew strong
    * brought ever larger days, levels and might again, and a day sixteen of a hundred thousand raiders that lasted half an
