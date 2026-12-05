@@ -20,6 +20,9 @@ import type { Pool, WorldRendererState } from './world-renderer-state';
 import type { Rect } from '../../native-ui/src/types';
 
 export const fireLightRules = {
+  /** Off since 2026-12-06 (the user: a fire's shadows lay on the wrong faces of the drawn forms; "rather remove
+   * them"): a fire only lights; nothing casts a shadow away from it. */
+  shadows: false,
   /** How high the flame stands over the ground, in world pixels: a campfire low, a torch on its pole. */
   height: { fire: 12, flame: 22 },
   /** How much of a tree's canopy half width stands on the ground and blocks the light. */
@@ -195,7 +198,7 @@ export function occludeFires(s: WorldRendererState, town: Town): number {
   const state = stateOf(s);
   let cut = 0;
   for (const pool of fires(s)) {
-    const occluders = occludersNear(s, town, pool.center, pool.rx),
+    const occluders = fireLightRules.shadows ? occludersNear(s, town, pool.center, pool.rx) : [],
       key = occluders.map((o) => `${Math.round(o.middle.x)},${Math.round(o.middle.y)},${o.outline.length},${Math.round(o.height)}`).join(';');
     if (state.cut.get(pool)?.key === key) continue;
     const flame = pool.flicker === Flicker.Fire ? fireLightRules.height.fire : fireLightRules.height.flame;
