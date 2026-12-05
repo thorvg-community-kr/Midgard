@@ -71,13 +71,9 @@ export const browRules = {
    * breadth), the top ridge closed; the lake lies at the upper left and the left heap of stone below the lane. */
   side: { pass: { at: 0, half: 4.5 }, lake: { v: -11, off: 7.5 }, stoneLeft: 9, deepest: -0.46, longer: 5 },
   /** Map 2 since 2026-12-05 ("if now is 1, 0.7 would be right"): the same land drawn at `scale` round the start, its
-   * pass as broad as before, its woods thicker, its stone grown out of the ranges (`veinAt`), its tree's deepest water marked apart. */
+   * pass as broad as before, its woods thicker, its stone grown out of the ranges (`stoneMass`), its tree's deepest water marked apart. */
   small: {
     scale: 0.7, thin: 0.15, woods: 0.2, deepest: -0.48,
-    /** Its stone (`veinAt`): the noise's grain across the wall and down from it, the vein's cut and how much it rises
-     * farther out, how far down the veins run (and by how much the noise varies it), the apron's depth and the open
-     * ground about the start, in the land's own tiles; and the rock's height, under which a sample hemmed in by rock is
-     * raised (`fillStoneHoles`). */
     /** The wall over the valley: how much deeper the main range runs back, and a higher range `back` tiles behind its
      * crest, moved by the noise up to `backVary`. */
     wall: { depth: 6, back: 7, backVary: 2.5 },
@@ -86,7 +82,12 @@ export const browRules = {
     /** The southern sea: its far shore this far past the coast, moved by the noise up to `vary`, and how far down the
      * laying reaches (`box`), in the land's own tiles. */
     south: { far: 14, vary: 5, box: 44 },
-    veins: { across: 0.45, down: 0.15, vein: 0.35, thin: 0.2, reach: 7, reachVary: 3, apron: 1.5, home: 4, rock: 0.7 },
+    /** Its stone (`stoneMass`, `settleStone`): masses as far out from the ranges as `reach`, swayed by one broad noise
+     * (its `grain`, moved by a warp of `warp` tiles at `warpGrain`, by up to `sway`), none within `home` of the start;
+     * then pieces of fewer than `least` half-tile samples that touch no range and pockets of fewer than `hole` are gone,
+     * the mask is smoothed `smooth` times and blurred over `blur` samples into a ramp through the rock's height `rock`, and
+     * the floor's height is eased `ease` times. */
+    stone: { reach: 14, grain: 0.16, warp: 3, warpGrain: 0.05, sway: 1.2, home: 4, rock: 0.7, least: 30, hole: 160, smooth: 3, blur: 2, ease: 3 },
   },
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,

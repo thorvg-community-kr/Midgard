@@ -106,27 +106,26 @@ function stoneAt(seed: number, extra: Extra, place: { u: number; v: number; insi
   return patch * smooth((grain - r.cut) / r.soft) * (1 - water);
 }
 /**
- * Map 2's stone grows out of the ranges (the user, 2026-12-05: "make the stones come out attached to the mountains ...
- * a bit like a pattern"): a broken apron along the ranges' feet and veins running down from the wall a few tiles into the
- * floor, thinner farther out; the noise is stretched across the wall so the veins follow its line. None in the lane or
- * about the start.
+ * Map 2's stone grows out of the ranges (the user, 2026-12-05: "make the stones come out attached to the mountains",
+ * then "Isn't there something like a single-blob noise ... so it continues a bit naturally?"): how far a point lies in
+ * a mass of stone, falling off with the distance from the wall and swayed by one broad, warped noise, so the masses are
+ * a few blobs reaching out of the ranges. Positive inside; `settleStone` cleans and ramps it. None in the lane or about
+ * the start.
  */
-function veinAt(brow: Brow, extra: Extra, place: ReturnType<typeof browInside>, x: number, y: number, water: number, seaward: boolean): number {
-  const r = browRules.small.veins, seed = brow.seed, n = (salt: number, grain: number) => fractalNoise((seed + salt) >>> 0, x * grain, y * grain, 2),
-    under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)), along = place.top < place.left ? place.u : place.v,
-    banded = fractalNoise((seed + 9221) >>> 0, along * r.across, under * r.down, 2), vein = 1 - Math.abs(2 * banded - 1),
-    reach = r.reach + r.reachVary * n(9222, 0.07), out = clamp01(under / reach),
-    veins = (1 - smooth((under - reach) / 1.5)) * smooth((vein - r.vein - r.thin * out) / 0.08),
-    apron = (1 - smooth((under - r.apron) / 0.8)) * smooth((n(9223, 0.3) - 0.45) / 0.1),
+function stoneMass(brow: Brow, extra: Extra, place: ReturnType<typeof browInside>, x: number, y: number, seaward: boolean): number {
+  const r = browRules.small.stone, seed = brow.seed, n = (salt: number, grain: number, px: number, py: number) => fractalNoise((seed + salt) >>> 0, px * grain, py * grain, 2),
+    under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
+    wx = x + r.warp * (2 * n(9224, r.warpGrain, x, y) - 1), wy = y + r.warp * (2 * n(9225, r.warpGrain, x, y) - 1),
+    blob = 1 - under / r.reach + r.sway * (2 * n(9226, r.grain, wx, wy) - 1),
     lane = 1 - smooth((laneGap(extra.saddle, place.wu, place.wv) - passHalf(brow) - 1) / 1.5),
     home = smooth((Math.hypot(place.u, place.v) - r.home) / 2);
-  return Math.max(veins, apron) * (1 - lane) * home * smooth((place.inside + 0.4) / 0.6) * (1 - water);
+  return blob - 0.5 - 2 * lane - 2 * (1 - home) - 2 * (1 - smooth((place.inside + 0.4) / 0.6));
 }
 /**
  * The fields at a point, from what the generator laid there (`was`). Returns how much was changed (0 for nothing), so
  * the tiles there are read again.
  */
-function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { fields: Fields; touched: number } {
+function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { fields: Fields; touched: number; stone: number } {
   // The lines are read in the ground as the noise has moved it (`wu`, `wv`); the tarn and the tree stay where they are.
   const r = browRules, seed = brow.seed, place = browInside(brow, x, y), u = place.wu, v = place.wv,
     n = (salt: number, grain: number) => fractalNoise((seed + salt) >>> 0, x * grain, y * grain);
@@ -198,13 +197,15 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     const under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
       lane = 1 - smooth((laneGap(extra.saddle, u, v) - (brow.side ? passHalf(brow) : r.saddle.half) - 1) / 1.5),
       scree = (1 - smooth((under - 0.6) / 2.4)) * (1 - lane);
-    elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
+    // Map 2 small: the scree stays under the rock's height; its stone is laid as masses after (`settleStone`).
+    elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), brow.scale ? 0.56 + 0.08 * n(9204, 0.1) : 0.6 + 0.2 * n(9204, 0.25), scree), floor);
     const underWoods = Math.min(place.top * r.woods.under, place.left, place.right + (seaward ? 99 : 0));
     moisture = mix(moisture, woodsAt(brow, x, y, underWoods, lake.near, laneGap(extra.saddle, place.u, place.v), Math.hypot(place.u, place.v)), floor);
     touched = Math.max(touched, floor);
   }
   // Heaps of stone above the lake and at the right flank's foot: clusters of outcrops the noise lifts out of the patch.
-  const heap = brow.scale ? veinAt(brow, extra, place, x, y, lake.water, seaward) : stoneAt(seed, extra, place, x, y, lake.water);
+  const stone = brow.scale && floor > 0 ? stoneMass(brow, extra, place, x, y, seaward) : -1,
+    heap = brow.scale ? 0 : stoneAt(seed, extra, place, x, y, lake.water);
   if (heap > 0) {
     elevation = mix(elevation, Math.max(elevation, 0.76 + 0.06 * n(9216, 0.3)), heap);
     touched = Math.max(touched, heap);
@@ -267,7 +268,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     land = Math.min(land, mix(land, -0.3, sea), deep);
     touched = Math.max(touched, Math.max(sea, tree < r.tree.cove + 2 ? 1 : 0));
   }
-  return { fields: { land, elevation, moisture, ridge, heat, beach }, touched };
+  return { fields: { land, elevation, moisture, ridge, heat, beach }, touched, stone: stone * floor * (1 - sea) - (1 - floor * (1 - sea)) };
 }
 const order = [Layer.Land, Layer.Elevation, Layer.Moisture, Layer.Ridge, Layer.Heat, Layer.Beach] as const;
 /** The box of tiles it may change. */
@@ -335,7 +336,7 @@ export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = '
     stoneLeftV: brow.side ? browRules.side.stoneLeft : browRules.stone.left.v,
   };
   const { left, top, right, bottom } = box(map, brow), stride = map.width() * 2 + 1,
-    touched = new Float32Array(map.width() * map.height());
+    touched = new Float32Array(map.width() * map.height()), stones = brow.scale ? new Float32Array(stride * (map.height() * 2 + 1)).fill(-1) : undefined;
   for (let j = top * 2; j <= bottom * 2 + 2 && j <= map.height() * 2; ++j)
     for (let i = left * 2; i <= right * 2 + 2 && i < stride; ++i) {
       const k = j * stride + i, was = {
@@ -343,6 +344,7 @@ export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = '
         ridge: map.layers[Layer.Ridge][k], heat: map.layers[Layer.Heat][k], beach: map.layers[Layer.Beach][k],
       };
       const laid = shape(brow, extra, i / 2, j / 2, was);
+      if (stones) stones[k] = laid.stone;
       if (!laid.touched) continue;
       const values = [laid.fields.land, laid.fields.elevation, laid.fields.moisture, laid.fields.ridge, laid.fields.heat, laid.fields.beach];
       order.forEach((layer, n) => void (map.layers[layer][k] = values[n]));
@@ -350,7 +352,7 @@ export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = '
       touched[y * map.width() + x] = Math.max(touched[y * map.width() + x], laid.touched);
     }
   // The tiles read again as the generator reads them; the old anchorage rock, now under the valley's meadow, is ground.
-  if (brow.scale) fillStoneHoles(map, { left, top, right, bottom });
+  if (stones) settleStone(map, stones, touched, { left, top, right, bottom });
   const giant = map.giant();
   for (let y = top; y <= bottom; ++y)
     for (let x = left; x <= right; ++x) {
@@ -368,28 +370,103 @@ export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = '
       }
       // About three in ten of the tiles that grew trees stand open (the user, 2026-12-02: "reduce the trees by about 30%").
       if (tile.trees && hash01(map.seed(), x, y, 0x7417) < (brow.scale ? browRules.small.thin : browRules.thin)) tile.trees = tile.wild = 0;
+      // Map 2: no tree stands on the stone, not even at its edge.
+      if (tile.trees && stones && onStone(map, x, y)) tile.trees = tile.wild = 0;
     }
   if (brow.scale) unhideTrees(map, touched, { left, top, right, bottom });
 }
+/** True when any half-tile sample of the tile is stone of the floor (above the rock's height off the ranges). */
+function onStone(map: WorldMap, x: number, y: number): boolean {
+  const stride = map.width() * 2 + 1, elevation = map.layers[Layer.Elevation], ridge = map.layers[Layer.Ridge];
+  for (let j = 2 * y; j <= 2 * y + 2; ++j)
+    for (let i = 2 * x; i <= 2 * x + 2; ++i) if (elevation[j * stride + i] > browRules.small.stone.rock && ridge[j * stride + i] <= 0) return true;
+  return false;
+}
 /**
- * Map 2: a sample of the ground sunk below the rock while three or four of its neighbours stand above it is raised to
- * their height. The veins' noise sinks single half-tile samples, and the ground traced round each of them a little
- * square of grass in the stone (the user, 2026-12-05).
+ * Map 2: the stone masses (`stoneMass`) cleaned and laid. Over the half-tile samples the mask loses specks that touch no
+ * range and its small pockets of grass, is smoothed by majority, then blurred into a ramp written as the elevation, so
+ * the rock's contour runs as a smooth curve through the samples instead of a staircase of single samples.
  */
-function fillStoneHoles(map: WorldMap, box: { left: number; top: number; right: number; bottom: number }): void {
-  const stride = map.width() * 2 + 1, rows = map.height() * 2 + 1, high = browRules.small.veins.rock, layer = map.layers[Layer.Elevation];
-  for (let pass = 0; pass < 3; ++pass) {
-    const raise: [number, number][] = [];
-    for (let j = Math.max(1, box.top * 2); j <= box.bottom * 2 + 2 && j < rows - 1; ++j)
-      for (let i = Math.max(1, box.left * 2); i <= box.right * 2 + 2 && i < stride - 1; ++i) {
+function settleStone(map: WorldMap, stones: Float32Array, touched: Float32Array, box: { left: number; top: number; right: number; bottom: number }): void {
+  const r = browRules.small.stone, stride = map.width() * 2 + 1, rows = map.height() * 2 + 1,
+    i0 = Math.max(1, box.left * 2), i1 = Math.min(stride - 2, box.right * 2 + 2), j0 = Math.max(1, box.top * 2), j1 = Math.min(rows - 2, box.bottom * 2 + 2),
+    elevation = map.layers[Layer.Elevation], ridge = map.layers[Layer.Ridge], land = map.layers[Layer.Land],
+    range = (k: number) => ridge[k] > 0 && land[k] > 0.1,
+    open = (k: number) => stones[k] > -1 && !range(k),
+    mask = new Uint8Array(stride * rows);
+  for (let j = j0; j <= j1; ++j) for (let i = i0; i <= i1; ++i) { const k = j * stride + i; mask[k] = range(k) || (open(k) && stones[k] > 0) ? 1 : 0; }
+  const sides = [1, -1, stride, -stride], inBox = (k: number) => { const i = k % stride, j = (k - i) / stride; return i >= i0 && i <= i1 && j >= j0 && j <= j1; };
+  // Pieces: stone that touches no range and is small goes; grass hemmed in and small is filled.
+  const seen = new Uint8Array(stride * rows);
+  for (let j = j0; j <= j1; ++j)
+    for (let i = i0; i <= i1; ++i) {
+      const start = j * stride + i;
+      if (seen[start] || !open(start)) continue;
+      const value = mask[start], piece = [start];
+      let anchored = false, edge = false;
+      seen[start] = 1;
+      for (let q = 0; q < piece.length; ++q)
+        for (const d of sides) {
+          const k = piece[q] + d;
+          if (!inBox(k)) { edge = true; continue; }
+          if (!open(k)) { if (range(k)) anchored = true; else if (!value) edge = true; continue; }
+          if (seen[k] || mask[k] !== value) continue;
+          seen[k] = 1; piece.push(k);
+        }
+      if (value && !anchored && piece.length < r.least) for (const k of piece) mask[k] = 0;
+      if (!value && !edge && !anchored && piece.length < r.hole) for (const k of piece) mask[k] = 1;
+      if (!value && !edge && anchored && piece.length < r.hole) for (const k of piece) mask[k] = 1;
+    }
+  // Majority over the eight round each open sample, so no notch or tooth of one or two samples is left.
+  const round = [1, -1, stride, -stride, stride + 1, stride - 1, 1 - stride, -1 - stride];
+  for (let pass = 0; pass < r.smooth; ++pass) {
+    const next = mask.slice();
+    for (let j = j0; j <= j1; ++j)
+      for (let i = i0; i <= i1; ++i) {
         const k = j * stride + i;
-        if (layer[k] > high) continue;
-        let n = 0, sum = 0;
-        for (const d of [1, -1, stride, -stride, stride + 1, stride - 1, 1 - stride, -1 - stride]) if (layer[k + d] > high) { ++n; sum += layer[k + d]; }
-        if (n >= 5) raise.push([k, sum / n]);
+        if (!open(k)) continue;
+        let n = 0;
+        for (const d of round) n += mask[k + d];
+        if (n >= 5) next[k] = 1; else if (n <= 3) next[k] = 0;
       }
-    if (!raise.length) return;
-    for (const [k, to] of raise) layer[k] = to;
+    mask.set(next);
+  }
+  // A blurred mask is the ramp: the rock's height crosses where the blur is a half, smoothly from sample to sample.
+  let soft = Float32Array.from(mask, (m) => m);
+  for (let pass = 0; pass < 2; ++pass)
+    for (const step of [1, stride]) {
+      const next = soft.slice();
+      for (let j = j0; j <= j1; ++j)
+        for (let i = i0; i <= i1; ++i) {
+          const k = j * stride + i;
+          let sum = 0;
+          for (let o = -r.blur; o <= r.blur; ++o) sum += soft[k + o * step] ?? 0;
+          next[k] = sum / (2 * r.blur + 1);
+        }
+      soft = next;
+    }
+  for (let j = j0; j <= j1; ++j)
+    for (let i = i0; i <= i1; ++i) {
+      const k = j * stride + i;
+      if (!open(k) || soft[k] <= 0) continue;
+      const ramp = r.rock + 0.4 * (soft[k] - 0.5);
+      elevation[k] = soft[k] >= 0.5 ? Math.min(0.82, ramp) : Math.min(elevation[k], ramp);
+      const x = Math.min(map.width() - 1, i >> 1), y = Math.min(map.height() - 1, j >> 1);
+      touched[y * map.width() + x] = Math.max(touched[y * map.width() + x], 1);
+    }
+  // The floor's height eased over its neighbours, so the ground's light and shade on the slopes (`facing` in the
+  // painter) follow smooth curves instead of the steps between single samples.
+  for (let pass = 0; pass < r.ease; ++pass) {
+    const next = elevation.slice(j0 * stride, (j1 + 1) * stride);
+    for (let j = j0; j <= j1; ++j)
+      for (let i = i0; i <= i1; ++i) {
+        const k = j * stride + i;
+        if (stones[k] <= -1 || land[k] <= 0.1) continue;
+        let sum = 0;
+        for (const d of round) sum += elevation[k + d];
+        next[k - j0 * stride] = (elevation[k] * 2 + sum) / 10;
+      }
+    elevation.set(next, j0 * stride);
   }
 }
 /**
