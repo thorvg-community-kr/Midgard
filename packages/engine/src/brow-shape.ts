@@ -70,16 +70,6 @@ export const browRules = {
   /** Map 2 (`Brow.side`): the one way in is a pass through the left range level with the start (`at` in `v`, half
    * breadth), the top ridge closed; the lake lies at the upper left and the left heap of stone below the lane. */
   side: { pass: { at: 0, half: 4.5 }, lake: { v: -11, off: 7.5 }, stoneLeft: 9, deepest: -0.46, longer: 5 },
-  /** Map 3 (`Brow.long`), the long shore: a band running across the screen from the pass at its left end (`left`, in
-   * `u`) to the World Tree's shore at its right (`right`), between the mountain wall's foot above (`top`, in `v`) and
-   * the beach below (`bottom`); how much the noise moves each line (`wander`), the warp of the ground under them, the
-   * pass's half breadth, the wall's breadth and the taller range behind it (`behind` tiles back), the woods' depth
-   * under the wall, the heaps of stone along its foot (one every `stoneEvery` tiles), and the tree's foot in the sea past the right end with its deepest water (the mark a save is known by). */
-  long: {
-    left: -51, right: 34, top: -6, bottom: 6, wander: { top: 3.4, bottom: 3, left: 1.8, right: 2.2 },
-    warp: { u: 3.5, v: 1.4 }, pass: { half: 4.6 }, wall: 6.5, behind: 4.5, woods: 2.8,
-    stoneEvery: 13, stoneR: 2.6, tree: { u: 36, v: -6.5, cove: 5 }, deepest: -0.47,
-  },
   /** How softly the play area's sides meet, in tiles. */
   soft: 1.6,
   /** How far the generator's noise moves the ground under the lines, in tiles. */
@@ -93,8 +83,6 @@ export interface Brow {
   saddle: number;
   /** Map 2: the way in is a pass through the left range, level with the start; the top ridge is closed. */
   side?: boolean;
-  /** Map 3: the long shore, a band across the screen with its way in at the left end (`browRules.long`). */
-  long?: boolean;
   /** Exact samples on the half-tile grid, prepared with the terrain and restored with a prepared map. */
   samples?: ShoreSamples;
 }
@@ -115,7 +103,7 @@ export function setBrow(map: { width(): number; height(): number }, brow: Brow):
     was = brows.get(map);
   // Laid again on the same map (a load, `ensureOdin`), the same brow keeps the samples already read.
   if (was?.samples && was.samples.width === width && was.samples.height === height &&
-      was.seed === brow.seed && !!was.side === !!brow.side && !!was.long === !!brow.long && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
+      was.seed === brow.seed && !!was.side === !!brow.side && was.saddle === brow.saddle && was.camp.x === brow.camp.x && was.camp.y === brow.camp.y) {
     brow.samples = was.samples;
     brows.set(map, brow);
     return;
@@ -164,7 +152,6 @@ export function browInside(brow: Brow, x: number, y: number): {
   inside: number; top: number; left: number; right: number; bottom: number; u: number; v: number; wu: number; wv: number;
   crest: number; leftLine: number; rightLine: number; southLine: number;
 } {
-  if (brow.long) return longInside(brow, x, y);
   // The lines are read through the generator's noise warping the ground under them, at two scales, so the outline
   // swells into lobes and bights like a coast and a range do, and no edge runs straight.
   const at = browUV(brow, x, y), r = browRules, w = (salt: number, grain: number) => (fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
@@ -173,21 +160,6 @@ export function browInside(brow: Brow, x: number, y: number): {
     crest = crestAt(brow, u), leftLine = leftAt(brow, v), rightLine = rightAt(brow, v), southLine = bottomAt(brow, u),
     top = v - crest - r.foot * 0.45, left = u - leftLine - r.foot * 0.45,
     right = rightLine - u + (v < r.spurEnd ? -r.foot * 0.45 : 0), bottom = southLine + 0.6 - v,
-    k = r.soft, sum = Math.exp(-top / k) + Math.exp(-left / k) + Math.exp(-right / k) + Math.exp(-bottom / k);
-  return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v, crest, leftLine, rightLine, southLine };
-}
-/** Map 3's lines: the wall's foot above (`crest`), the beach below (`southLine`), the pass's range at the left end and
- * the right end's shore, each moved by the noise at three scales so the band's depth wanders and its ends bend. */
-export const longTop = (brow: Brow, u: number): number => browRules.long.top + rough(brow, 9481, u, browRules.long.wander.top);
-export const longBottom = (brow: Brow, u: number): number => browRules.long.bottom + rough(brow, 9483, u, browRules.long.wander.bottom);
-export const longLeft = (brow: Brow, v: number): number => browRules.long.left + rough(brow, 9485, v, browRules.long.wander.left);
-export const longRight = (brow: Brow, v: number): number => browRules.long.right + rough(brow, 9487, v, browRules.long.wander.right);
-function longInside(brow: Brow, x: number, y: number): ReturnType<typeof browInside> {
-  // A shallow band: the ground is warped far less up and down than along, so its depth stays a band's.
-  const at = browUV(brow, x, y), r = browRules, l = r.long, w = (salt: number, grain: number) => (fractalNoise((brow.seed + salt) >>> 0, x * grain, y * grain) - 0.5) * 2,
-    u = at.u + l.warp.u * (w(9461, 0.045) + 0.4 * w(9463, 0.14)), v = at.v + l.warp.v * (w(9471, 0.045) + 0.4 * w(9473, 0.14)),
-    crest = longTop(brow, u), leftLine = longLeft(brow, v), rightLine = longRight(brow, v), southLine = longBottom(brow, u),
-    top = v - crest - r.foot * 0.45, left = u - leftLine - r.foot * 0.45, right = rightLine - u, bottom = southLine + 0.6 - v,
     k = r.soft, sum = Math.exp(-top / k) + Math.exp(-left / k) + Math.exp(-right / k) + Math.exp(-bottom / k);
   return { inside: -k * Math.log(sum), top, left, right, bottom, u: at.u, v: at.v, wu: u, wv: v, crest, leftLine, rightLine, southLine };
 }
@@ -221,18 +193,16 @@ export function browReach(brow: Brow, x: number, y: number): number {
   return reach;
 }
 /** The World Tree's foot, in tile coordinates. */
-export const browFoot = (brow: Brow): Point => brow.long
-  ? browPoint(brow, browRules.long.tree.u, browRules.long.tree.v) : browPoint(brow, browRules.tree.u, browRules.tree.v);
+export const browFoot = (brow: Brow): Point => browPoint(brow, browRules.tree.u, browRules.tree.v);
 /** The saddle for a map: straight above the start, moved a little along the ridge by the seed. */
-export function browGapsOf(camp: Point, seed: number, side = false, long = false): Brow {
+export function browGapsOf(camp: Point, seed: number, side = false): Brow {
   const probe = { camp, seed, saddle: 0 };
-  if (long) return { ...probe, long, saddle: 0.8 * wave(probe, 9445, 1.3) };
   if (side) return { ...probe, side, saddle: browRules.side.pass.at + 0.6 * wave(probe, 9443, 1.3) };
   return { ...probe, saddle: browRules.saddle.at + wave(probe, 9441, 1.3) };
 }
 /** The way in's middle in the screen's measure: the saddle on the main ridge, or Map 2's pass in the left range. */
 export const passOf = (brow: Brow): { u: number; v: number } =>
-  brow.long ? { u: longLeft(brow, brow.saddle), v: brow.saddle } : brow.side ? { u: leftAt(brow, brow.saddle), v: brow.saddle } : { u: brow.saddle, v: crestAt(brow, brow.saddle) };
+  brow.side ? { u: leftAt(brow, brow.saddle), v: brow.saddle } : { u: brow.saddle, v: crestAt(brow, brow.saddle) };
 
 /** Maps whose shore keeps its generated shape with every way but the lowest on the screen closed by mountain (the
  * user's proposal, `bottom-way.ts`). */

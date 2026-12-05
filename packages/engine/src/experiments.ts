@@ -15,9 +15,6 @@ const defaults: Experiments = {
   // Map 2 (the user, 2026-12-05: "let me choose Map 1 / Map 2 in the settings, and have the enemies come out from the
   // left or the right"): Ymir's brow with its one way in through the left range, level with the start (`brow-shape.ts`).
   sideMap: false,
-  // Map 3, the long shore (the user, 2026-12-05: "like Dungeon & Fighter, play flows left–right, but you can move up and
-  // down"): a band across the screen with its way in at the left end (`long-shore-shaping.ts`); over Map 2 when both are on.
-  longMap: false,
   // Giants rear and cry, heartening the horde about them (the user, 2026-12-03; `giant-cry.ts`).
   giantCry: true,
   // Resources and remains go to Odin at once from any distance; their flights to him are pictures only, kept behind
@@ -26,8 +23,6 @@ const defaults: Experiments = {
 };
 let current: Experiments = { ...defaults };
 export const experiment = (key: string): boolean => current[key] ?? false;
-/** The map a new game lays now: 1 (Ymir's brow), 2 (the pass on the left) or 3 (the long shore). */
-export const mapChoice = (): 1 | 2 | 3 => (current.longMap ? 3 : current.sideMap ? 2 : 1);
 export const currentExperiments = (): Experiments => ({ ...current });
 export const experimentDefaults = (): Experiments => ({ ...defaults });
 export function setExperiments(next: Experiments): void {

@@ -91,8 +91,6 @@ export interface PlayArea {
   lift?: number;
   /** How far from that shore, in tiles, the view still leans toward the tree: within the brow, from the settlement. */
   treeReach?: number;
-  /** Map 3's band on the screen: the highest and lowest of its ground, in world pixels (`project`), so the view keeps it framed. */
-  frame?: { top: number; bottom: number };
   /** Tiles of the play area that can be walked from the starting point. */
   land: number;
 }
@@ -291,7 +289,7 @@ function derive(map: WorldMap): PlayArea {
   // Within Ymir's brow the horde comes down through its saddle, the highest way on the screen; with the way below
   // (`bottomWayOf`), up the lowest; else by the way farthest right. Neither has a field cleared of trees.
   const brow = browOf(map), below = bottomWayOf(map),
-    one = brow ? (brow.side || brow.long ? leftmost(entries, camp) : topmost(entries)) : below ? lowest(entries) : rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
+    one = brow ? (brow.side ? leftmost(entries, camp) : topmost(entries)) : below ? lowest(entries) : rightmost(entries, camp), lairs = wayLairs(map, entries, one), field = new Uint8Array(cells);
   if (brow || below) {
     // The land itself decides where trees stand.
   } else if (one >= 0) {
@@ -318,17 +316,7 @@ function derive(map: WorldMap): PlayArea {
     const from = project(shore.x, shore.y), to = project(foot.x, foot.y), dx = to.x + 100 - from.x, dy = to.y - 140 - from.y, size = Math.hypot(dx, dy);
     if (size) lean = point(dx / size, dy / size);
   }
-  const area: PlayArea = { width, height, inside, near, box, entries, way: one, lairs, field, shore, lean, lift: brow ? browLift : 0, treeReach: brow ? 14 : undefined, land };
-  if (brow?.long) {
-    let top = Infinity, bottom = -Infinity;
-    for (const cell of queue) {
-      const y = project((cell % width) + 0.5, Math.floor(cell / width) + 0.5).y;
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-    }
-    area.frame = { top, bottom };
-  }
-  return area;
+  return { width, height, inside, near, box, entries, way: one, lairs, field, shore, lean, lift: brow ? browLift : 0, treeReach: brow ? 14 : undefined, land };
 }
 /** Within the brow the view leans up the valley this share of half the view, so less of the sea below shows. */
 const browLift = 0.25;

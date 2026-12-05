@@ -67,7 +67,6 @@ export const settingsPhrases: Phrases = {
   Map: '지도',
   'Map 1': '지도 1',
   'Map 2': '지도 2',
-  'Map 3': '지도 3',
   "Giants' war cry": '거인의 함성',
   Night: '밤',
   '{0} s': '{0}초',

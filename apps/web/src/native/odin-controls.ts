@@ -565,15 +565,6 @@ export function odinEvent(app: GameCommandApp, event: AppEvent): boolean {
   return pointerEvent(app, event);
 }
 /** Once a frame: the view stays on Odin, a held pointer leads him, and an act that waited for his arrival is done. */
-/** On Map 3 the view keeps the band framed up and down (`PlayArea.frame`): the wall's foot and the beach stay in view, so
- * it scrolls only along the band while Odin moves freely up and down in it. */
-const bandRoom = { above: 96, below: 28 };
-function bandFramed(app: GameCommandApp, town: Town, y: number): number {
-  const frame = bounded(town) ? playArea(town.world).frame : undefined;
-  if (!frame) return y;
-  const half = app.viewHeight / 2 / app.camera.zoom, top = frame.top - bandRoom.above + half, bottom = frame.bottom + bandRoom.below - half;
-  return top >= bottom ? (top + bottom) / 2 : Math.max(top, Math.min(bottom, y));
-}
 export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
   if (!playingOdin(app)) return;
   const town = app.town,
@@ -634,7 +625,7 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     first = firstLifeLean(app),
     fallLean = { x: bossLean.x + first.x, y: bossLean.y + first.y },
     tx = p.x + fallLean.x + (centred ? 0 : shift.x / app.camera.zoom + lean.x),
-    ty = bandFramed(app, town, p.y - 24 + fallLean.y + (centred ? 0 : shift.y / app.camera.zoom + lean.y));
+    ty = p.y - 24 + fallLean.y + (centred ? 0 : shift.y / app.camera.zoom + lean.y);
   // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
   // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
   // camp, cut.

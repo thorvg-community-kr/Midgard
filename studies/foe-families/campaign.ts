@@ -112,7 +112,7 @@ function playSeed(seed: number) {
   // `--arena` plays on Ymir's brow (`brow-shaping.ts`).
   // The user's set: the campaign, merging, random births, Odin's skills, the kinds' upgrades, on Ymir's brow (`--old-map`
   // plays the old shore).
-  setExperiments({ ...(args.includes('--user') ? { ...off, steps: true, odinSkills: true, merge: true, randomBirth: true, kindUpgrades: true } : { ...off, steps: true }), giantCry: !args.includes('--no-cry'), arena: !args.includes('--old-map'), sideMap: args.includes('--map=2'), longMap: args.includes('--map=3') });
+  setExperiments({ ...(args.includes('--user') ? { ...off, steps: true, odinSkills: true, merge: true, randomBirth: true, kindUpgrades: true } : { ...off, steps: true }), giantCry: !args.includes('--no-cry'), arena: !args.includes('--old-map'), sideMap: args.includes('--map=2') });
   const town: Town = loadFrom ? loadSaved(readFileSync(loadFrom, 'utf8')) : newOdinTown(seed),
     app = commands(town),
     odin = odinOf(town)!,

@@ -70,7 +70,7 @@ export function paintBeyond(layer: SceneNode, map: TerrainMap, camp: Point, area
   for (const { reach, dim } of beyondRules.steps) {
     const alpha = Math.round(255 * (1 - (1 - dim) / (1 - before)));
     before = dim;
-    const shape = contour(`beyond:${browOf(map)?.long ? 'long:' : browOf(map)?.side ? 'side:' : browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${reach}`, (i, j) =>
+    const shape = contour(`beyond:${browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${reach}`, (i, j) =>
       Math.min(map.sample(Layer.Land, i, j), shoreReachOf(map.camp ? map : { camp: () => camp }, i / RESOLUTION, j / RESOLUTION) - reach));
     if (!shape.commands.length) continue;
     layer.add(shape.fill(duskInk[0], duskInk[1], duskInk[2], alpha));

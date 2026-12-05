@@ -6,15 +6,14 @@ const storageKey = 'midgard.experiments';
 // one is stored under its own name.
 const mergeKey = 'merge.called';
 
-/** A row of choices in place of On and Off: the Map row chooses Map 1, 2 or 3 (kept as the `sideMap` and `longMap` switches). */
-export const experimentWords: Readonly<Record<string, readonly string[]>> = { sideMap: ['Map 1', 'Map 2', 'Map 3'] };
+/** A row of choices in place of On and Off: the Map row chooses Map 1 or 2 (the `sideMap` switch). */
+export const experimentWords: Readonly<Record<string, readonly string[]>> = { sideMap: ['Map 1', 'Map 2'] };
 /** Which of a choice row's words is chosen now. */
 export const experimentChoice = (key: string): number =>
-  key === 'sideMap' ? (experimentOn('longMap') ? 2 : experimentOn('sideMap') ? 1 : 0) : experimentOn(key) ? 0 : 1;
+  key === 'sideMap' ? (experimentOn('sideMap') ? 1 : 0) : experimentOn(key) ? 0 : 1;
 /** Chooses one of a choice row's words. */
 export function chooseExperiment(key: string, index: number): void {
   if (key !== 'sideMap') return changeExperiment(key, index === 0);
-  changeExperiment('longMap', index === 2);
   changeExperiment('sideMap', index === 1);
 }
 /** The experiments the Settings window lists, each with its plain name. */
@@ -46,9 +45,9 @@ function stored(): Experiments {
   }
 }
 let changed = stored();
-// `?map=1`, `2` or `3` chooses the map for this session's new games, for captures; it is not stored.
+// `?map=1` or `2` chooses the map for this session's new games, for captures; it is not stored.
 const mapQuery = (() => { try { return new URLSearchParams(globalThis.location?.search ?? '').get('map'); } catch { return null; } })();
-if (mapQuery === '1' || mapQuery === '2' || mapQuery === '3') changed = { ...changed, sideMap: mapQuery === '2', longMap: mapQuery === '3' };
+if (mapQuery === '1' || mapQuery === '2') changed = { ...changed, sideMap: mapQuery === '2' };
 setExperiments(changed);
 
 export const experimentOn = (key: string): boolean => changed[key] ?? experimentDefaults()[key] ?? false;

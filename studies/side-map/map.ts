@@ -1,6 +1,6 @@
-// Maps 1, 2 and 3 (`sideMap`, `longMap`): what the play area holds, where its way and mouth lie against the widest views,
+// Map 1 against Map 2 (`sideMap`): what the play area holds, where its way and mouth lie against the widest views,
 // and how long a raider takes from setting out to the rim. Writes a grid of each map for `draw.py`.
-// node studies/side-map/run.mjs map <1|2|3> <seeds...> [--out=DIR]
+// node studies/side-map/run.mjs map <1|2> <seeds...> [--out=DIR]
 import { writeFileSync } from 'node:fs';
 import { setExperiments, experimentDefaults } from '../../packages/engine/src/experiments';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
@@ -14,7 +14,7 @@ import type { Monster } from '../../packages/engine/src/person';
 
 const args = process.argv.slice(2), which = args[0], seeds = args.slice(1).filter((a) => !a.startsWith('--')).map(Number),
   out = args.find((a) => a.startsWith('--out='))?.slice(6);
-setExperiments({ ...experimentDefaults(), sideMap: which === '2', longMap: which === '3' });
+setExperiments({ ...experimentDefaults(), sideMap: which === '2' });
 const minZoom = Math.fround(12 / Math.pow(1.12, 14));
 const views = [{ name: 'desktop', w: 1440, h: 900, zoom: minZoom }, { name: 'phone', w: 390, h: 844, zoom: Math.fround(minZoom * (390 / 900)) }];
 function shown(area: PlayArea, at: Point): string[] {
@@ -59,7 +59,7 @@ for (const seed of seeds) {
   // A plain raider's time from setting out to the rim, on the day-2 dawn of the day jump.
   const run = newOdinTown(seed);
   startAtDay(run, 2);
-  const born = new Map<Monster, number>(), rims: number[] = [], starts: number[] = [], setOut = new Map<Monster, number>(), campAt = run.world.camp();
+  const born = new Map<Monster, number>(), rims: number[] = [];
   let first = -1;
   for (let k = 0; k < 3600 && rims.length < 60; ++k) {
     const odin = odinOf(run)!;
@@ -67,14 +67,11 @@ for (const seed of seeds) {
     run.advance(0.1);
     for (const m of run.beasts) {
       if (!m.raider || m.health <= 0) continue;
-      if (!setOut.has(m)) setOut.set(m, run.time);
-      else if (setOut.get(m)! >= 0 && distance(m.position, campAt) < 4) { starts.push(run.time - setOut.get(m)!); setOut.set(m, -1); }
       if (!born.has(m)) born.set(m, run.time);
       else if (born.get(m)! >= 0 && inPlay(run.world, m.position)) { rims.push(run.time - born.get(m)!); born.set(m, -1); if (first < 0) first = run.time; }
     }
   }
   rims.sort((a, b) => a - b);
   const q = (f: number) => rims.length ? rims[Math.min(rims.length - 1, Math.floor(f * rims.length))].toFixed(1) : '-';
-  starts.sort((a, b) => a - b);
-  console.log(`   to the rim: median ${q(0.5)} s, slowest of the first 60 ${q(0.99)} s (${rims.length} reached); to the start: first ${starts[0]?.toFixed(1) ?? '-'} s, median ${starts.length ? starts[Math.floor(starts.length / 2)].toFixed(1) : '-'} s (${starts.length})`);
+  console.log(`   to the rim: median ${q(0.5)} s, slowest of the first 60 ${q(0.99)} s (${rims.length} reached)`);
 }

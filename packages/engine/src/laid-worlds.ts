@@ -1,9 +1,9 @@
 // A prepared map is immutable between requests. Its reader always returns a fresh, independently editable world.
 import { browOf, browReach, shoreDesign } from './brow-shape';
-import { experiment, mapChoice } from './experiments';
+import { experiment } from './experiments';
 import type { WorldMap } from './world-map';
 
-export enum ShoreLayout { Raw, Strand, Brow, Bottom, Side, Long }
+export enum ShoreLayout { Raw, Strand, Brow, Bottom, Side }
 export interface ShoreRecipe {
   seed: number;
   width: number;
@@ -13,11 +13,11 @@ export interface ShoreRecipe {
 export function validShoreRecipe({ seed, width, height, layout }: ShoreRecipe): boolean {
   return Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff &&
     Number.isInteger(width) && width >= 32 && width <= 256 && Number.isInteger(height) && height >= 32 && height <= 256 &&
-    Number.isInteger(layout) && layout >= ShoreLayout.Raw && layout <= ShoreLayout.Long;
+    Number.isInteger(layout) && layout >= ShoreLayout.Raw && layout <= ShoreLayout.Side;
 }
-export function foundingShore(seed: number, map = mapChoice()): ShoreRecipe {
+export function foundingShore(seed: number, side = experiment('sideMap')): ShoreRecipe {
   const layout = experiment('arena')
-    ? (shoreDesign.mode === 'bottom' ? ShoreLayout.Bottom : map === 3 ? ShoreLayout.Long : map === 2 ? ShoreLayout.Side : ShoreLayout.Brow) : ShoreLayout.Strand;
+    ? (shoreDesign.mode === 'bottom' ? ShoreLayout.Bottom : side ? ShoreLayout.Side : ShoreLayout.Brow) : ShoreLayout.Strand;
   return { seed: seed >>> 0, width: 176, height: 176, layout };
 }
 const key = (source: number | ShoreRecipe): string => {
