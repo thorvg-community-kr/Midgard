@@ -15,7 +15,7 @@ interface Slot {
 const slot = (): Slot => ({ token: 0n, cue: Cue.Place, priority: 0, boss: false });
 /** A boss's blows and patterns (the user, 2026-12-02: "when the giants attack / use skills, make sound effects play"):
  * above the melee and the horde's arrival, two voices of a cue at once, keyed apart from the same cue of the crowd. */
-export const bossVoice = { priority: 7, most: 2, interval: 0.12, keyOffset: 128 } as const;
+export const bossVoice = { priority: 7, most: 2, thunder: 6, interval: 0.12, keyOffset: 128 } as const;
 /** A giant's war cry: an event above the melee and the bosses' blows, two at most, one a second, never in the crowd. */
 export const giantCry = { priority: 9, most: 2, interval: 1 } as const;
 const statistics = (): EffectStatistics => ({
@@ -238,8 +238,9 @@ export class EffectManager {
         if (!q || s.priority < q.priority || (s.priority === q.priority && s.token < q.token)) quietest = i;
       }
     }
+    // A boss's storm call cracks on every beat of its chain, each crack's tail still ringing (`boss-storm.ts`).
     const limit = boss
-      ? bossVoice.most
+      ? thunder(sound.cue) ? bossVoice.thunder : bossVoice.most
       : interaction(sound.cue) ||
       sound.cue === Cue.Alarm ||
       sound.cue === Cue.TreeFall ||

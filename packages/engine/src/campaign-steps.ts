@@ -25,6 +25,7 @@ import { round } from './danger-marks';
 import { hash01, f32 as f, clamp } from './numeric';
 import { odinOf } from './odin-identity';
 import { Weather } from './climate';
+import { dayWeather } from './day-weather';
 import { invasionDials } from './raid-progression';
 import { dayPhase, roundReached } from './battle-state';
 import { sagaWon } from './gate-seals';
@@ -317,7 +318,8 @@ export function poseStepWeather(town: TownState): void {
     spell = Math.floor(town.time / stepRules.spell),
     roll = hash01(town.world.seed(), spell, step, 0x3ea7),
     swell = hash01(town.world.seed(), spell, 0x3ea8),
-    now = spellsOf[step](roll, swell),
+    // While the first step's boss calls the storm (`boss-storm.ts`) the sky is a thunderstorm; no rule reads it.
+    now = step === 0 && dayPhase(town) !== 'night' && town.beasts.some((m) => m.health > 0 && isBoss(m)) ? { weather: Weather.Storm, intensity: 0.8, wind: 0.6 } : (dayWeather(town, swell) ?? spellsOf[step](roll, swell)),
     sky = town.weather();
   sky.pose(now.weather, now.intensity, now.wind);
   // Snow lies over the step of the frost and goes again after it.

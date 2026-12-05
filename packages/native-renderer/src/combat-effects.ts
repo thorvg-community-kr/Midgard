@@ -680,7 +680,7 @@ export const traumaRules = {
   /** A boss's patterns by name (`boss:<name>`); one not named here does not shake. */
   patterns: {
     eruption: 1, shockwave: 0.75, hammer: 0.75, pillars: 0.7, boulder: 0.7, throw: 0.65, charge: 0.6, lunge: 0.4, treebreak: 0.6,
-    treethrow: 0.55, sweep: 0.55, axe: 0.5, rain: 0.5, treeswing: 0.45,
+    treethrow: 0.55, sweep: 0.55, axe: 0.5, rain: 0.5, treeswing: 0.45, storm: 0.45,
   } as Readonly<Record<string, number>>,
   /** Full within `near` tiles of Odin, thinning to `far` of it at `farthest` tiles and beyond. */
   near: 3,

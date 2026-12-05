@@ -70,6 +70,9 @@ export const combatSoundRules = {
   /** A pattern's strikes landing within this many seconds of each other are one sound (a rolling shockwave, a rain of
    * fire, a volley of boulders). */
   patternGap: 0.7,
+  /** A boss's storm bolt (`boss-storm.ts`), one crack a bolt. */
+  stormLevel: 0.6,
+  stormTick: 0.35,
   /** A boss's wind-up or throw: the air of a swing, low. */
   windupLevel: 1,
   windupPitch: 0.55,
@@ -430,6 +433,11 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
           bossSound(app, Cue.BossArrive, e.position, combatSoundRules.bossArriveLevel, combatSoundRules.roarPitch, fiery(app, e.creature) ? 1 : 0);
           break;
         }
+        // A storm call's mark: a quiet tick as it appears, a beat ahead of its bolt.
+        if (e.text === 'boss:storm') {
+          bossSound(app, Cue.Click, e.position, combatSoundRules.stormTick, 0.7);
+          break;
+        }
         // A wind-up or a throw: its marks laid together (a pattern's, Surtr's line) are one swing.
         const heard = heardPattern(app.town);
         if (heard.telegraph === e.at) {break;}
@@ -442,6 +450,11 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
       case CombatCue.Slam: {
         const fire = fiery(app, e.creature) ? 1 : 0,
           pattern = e.text.startsWith('boss:') ? e.text.slice(5) : e.creature >= 0 ? 'slam' : 'line';
+        // A storm call's bolts fall on a beat: each is heard, a crack a little off in pitch by its place.
+        if (pattern === 'storm') {
+          bossSound(app, Cue.ThunderCrack, e.position, combatSoundRules.stormLevel, 0.94 + 0.12 * hash01(Number(e.serial % 100000n), 0, 0x57c));
+          break;
+        }
         if (quiet(state, `boss:${pattern}`, combatSoundRules.patternGap, now)) {break;}
         // Its strike covers the bites it lands with.
         state.quietUntil.set('boss-bite', now + combatSoundRules.bossBiteGap);

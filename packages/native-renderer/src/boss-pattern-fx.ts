@@ -189,6 +189,9 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       }
       break;
     }
+    // The storm call's bolts are drawn by `storm-call-fx.ts`.
+    case 'storm':
+      break;
     case 'eruption': {
       const radius = shape.kind === 'round' ? shape.radius : 3, few = crowded(town);
       breakGround(s, town, middle, radius, at, seed, Family.Fire, { cracks: 9, chunks: 8 });

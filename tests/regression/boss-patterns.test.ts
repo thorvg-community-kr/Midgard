@@ -137,7 +137,8 @@ describe('boss patterns', () => {
     boss.health = boss.vigor * 0.45;
     seen.length = 0;
     run(20);
-    expect(seen[0]).toBe('boss:roar');
+    // A storm call under way when the health fell lays its last marks first.
+    expect(seen.filter((t) => t !== 'boss:storm')[0]).toBe('boss:roar');
     expect(seen.includes('boss:shockwave')).toBe(true);
   });
   it("raises the skeleton king's dead as enemies that hunt Odin and crumble when he falls", () => {

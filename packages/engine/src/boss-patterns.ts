@@ -30,6 +30,7 @@ import { hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { StrikeKind } from './strike-kind';
 import { beginBossMotion } from './boss-motion';
 import { wreckIn, wreckRules } from './boss-wreck';
+import { stormBeat, stormBolts, stormRules, stormSpot } from './boss-storm';
 import { treePosition } from './world-map';
 import { Terrain } from './world-types';
 import { bossNumber, bossRules, isRimeGiant } from './boss-raids';
@@ -66,12 +67,12 @@ export type PatternId =
   | 'breath' | 'shards'
   | 'graves' | 'charge' | 'axe' | 'lunge'
   | 'firebreath' | 'boulder'
-  | 'sweep' | 'rain' | 'pillars' | 'eruption' | 'roar';
+  | 'sweep' | 'rain' | 'pillars' | 'eruption' | 'roar' | 'storm';
 /** Each boss's patterns, in the order they come round. Surtr's line of fire keeps its own clock (`surtrLine`) and his
  * eruption comes once, below a third of his health. */
 export const kindPatterns: Readonly<Record<BossKind, readonly PatternId[]>> = {
-  [BossKind.Fragment]: ['slam', 'hammer', 'shockwave'],
-  [BossKind.RimeGiant]: ['throw', 'uproot', 'slam'],
+  [BossKind.Fragment]: ['slam', 'hammer', 'storm', 'shockwave'],
+  [BossKind.RimeGiant]: ['throw', 'storm', 'uproot', 'slam'],
   [BossKind.Lord]: ['breath', 'lunge', 'shards', 'slam'],
   [BossKind.King]: ['charge', 'graves', 'axe'],
   [BossKind.Captain]: ['charge', 'firebreath', 'boulder'],
@@ -102,6 +103,8 @@ interface Hit {
   freeze?: boolean;
   /** The ground stays alight this many seconds (`groundRules`). */
   ground?: number;
+  /** Storm call: the struck stagger this many seconds (`stormRules`). */
+  stagger?: number;
 }
 /** The numbers of every pattern (tiles and seconds). `reach` is how far Odin may stand for it to begin, `near` how near
  * he may not. */
@@ -236,7 +239,9 @@ export function forcePattern(town: TownState, beast: Monster, id: PatternId, now
 const hittable = (p: Person): boolean => !p.inside && p.health > 0 && p.downedAt < 0 && belongsToFaction(p);
 const frozen = new WeakMap<Person, number>();
 /** The share of their pace someone of Odin's walks at: all but frozen a moment after the frost breath. */
-export const frozenPace = (town: TownState, p: Person): number => ((frozen.get(p) ?? -1) > town.time ? freezeRules.pace : 1);
+export const frozenPace = (town: TownState, p: Person): number =>
+  ((frozen.get(p) ?? -1) > town.time ? freezeRules.pace : (staggered.get(p) ?? -1) > town.time ? stormRules.staggerPace : 1);
+const staggered = new WeakMap<Person, number>();
 /** True while `p` is held by the frost breath, for the picture. */
 export const frozenNow = (town: TownState, p: Person): boolean => (frozen.get(p) ?? -1) > town.time;
 /** Odin's share of a strike of `power`: the slam's, growing with the boss's number. */
@@ -272,6 +277,7 @@ function land(town: PatternTown, beast: Monster, strike: Strike): void {
       p.health = f(p.health - share);
       strikeWithFamily(town, beast, p, share);
       if (hit.freeze) frozen.set(p, town.time + freezeRules.seconds);
+      if (hit.stagger) staggered.set(p, town.time + hit.stagger);
       town.blows.push({
         serial: town.nextBlow++, from: { ...beast.position }, to: { ...p.position }, damage: Math.max(1, Math.round(share * 100)),
         onPerson: true, ranged: false, at: town.time, person: p.id, strike: StrikeKind.Single, primary: true,
@@ -291,6 +297,8 @@ function land(town: PatternTown, beast: Monster, strike: Strike): void {
     }
   }
   // A heavy strike tears out the trees and breaks the rocks it lands on (`boss-wreck.ts`).
+  // A bolt splits and chars the trees it strikes: they stand burning a moment and fall to ash.
+  if (hit && strike.pattern === 'storm') wreckIn(town, shape, shapeMiddle(shape), wreckRules.strike, true);
   if (hit && wreckRules.patterns.includes(strike.pattern))
     wreckIn(town, shape, shape.kind === 'sector' ? shape.at : shape.kind === 'band' && hit.from === 'across' ? shape.from : beast.position, wreckRules.strike, bossKind(town, beast) === BossKind.Surtr);
   if (strike.building && town.placed.includes(strike.building) && hit)
@@ -375,6 +383,7 @@ const aimRules: Partial<Record<PatternId, { reach: number; near?: number; knot: 
   sweep: { reach: patternRules.sweep.reach, knot: 1.8 },
   rain: { reach: patternRules.rain.reach, knot: 2, ground: true },
   pillars: { reach: patternRules.pillars.reach, knot: patternRules.pillars.distance, ground: true },
+  storm: { reach: stormRules.reach, knot: 1.6 },
 };
 /** Who weighs how much in a boss's aim: Odin a little more (so he is the target when he stands alone or among as many),
  * archers and mages at the back, the front line's blades. */
@@ -694,6 +703,8 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
         },
       }];
     }
+    case 'storm':
+      return gap <= stormRules.reach ? stormSteps(town, beast) : null;
     case 'roar':
       // The turn to its second phase: it stands and roars, its family's breath bursting off it; nothing is struck.
       return [{
@@ -706,6 +717,31 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
         lay: (town, beast) => [now(town, 'eruption', round(beast.position, r.eruption.radius), r.eruption.root, r.eruption.hit)],
       }];
   }
+}
+/** Storm call (`boss-storm.ts`): arms raised, bolts fall on an even beat, each on a mark laid `marks` beats before it
+ * where Odin (or the thickest knot of his people) stands then, so the chain chases him. */
+function stormSteps(town: PatternTown, beast: Monster): Step[] {
+  const s = stormRules, two = phaseTwo(beast), rime = bossKind(town, beast) === BossKind.RimeGiant,
+    n = stormBolts(rime, two), beat = stormBeat(two), fill = beat * s.marks,
+    hit: Hit = { power: n > 1 ? s.chainPower : s.power, push: 0, from: 'middle', stagger: s.stagger };
+  return [{
+    gap: 0, root: s.raise + beat * (n - 1),
+    lay: (town, beast) => {
+      const state = stateOf(town, beast), turn = state.turn, first = town.time + s.raise;
+      // Each mark is laid by a quiet strike a mark's length before its bolt, aimed then.
+      const cue = (i: number): Strike => ({
+        pattern: 'storm', shape: round(beast.position, 0), lands: first + i * beat - fill, hit: null, safe: true, quiet: true,
+        then: (town, beast) => {
+          const at = stormSpot(town, beast, turn, i, aimFor(town, beast, 'storm')?.position),
+            bolt: Strike = { pattern: 'storm', shape: round(at, s.radius), lands: first + i * beat, hit };
+          lay(town, beast, bolt, state);
+          state.strikes.push(bolt);
+          if (i + 1 < n) state.strikes.push(cue(i + 1));
+        },
+      });
+      return [cue(0)];
+    },
+  }];
 }
 /** The pattern `beast` takes up now, in turn: the first of its own from where the turn stands that suits the moment. */
 function choose(town: PatternTown, beast: Monster, state: PatternState): { id: PatternId; steps: Step[] } | null {

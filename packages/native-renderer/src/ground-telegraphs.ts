@@ -16,6 +16,7 @@ import type { MarkShape } from '../../engine/src/danger-marks';
 import { anchorOf, appendShapeCracks, appendShapeOutline } from './boss-mark-shapes';
 import { showPatternStrike } from './boss-pattern-fx';
 import { updateSurtrFx } from './surtr-fx';
+import { updateStormCallFx } from './storm-call-fx';
 
 export enum MarkKind {
   /** A monster's telegraphed blow: the one reserved danger colour. */
@@ -264,4 +265,5 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
     return true;
   });
   updateSurtrFx(s, town, state.marks);
+  updateStormCallFx(s, town, state.marks);
 }
