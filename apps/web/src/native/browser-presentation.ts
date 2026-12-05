@@ -38,6 +38,46 @@ export class WorldFrameBudget {
   }
 }
 
+/**
+ * The time a frame is drawn for. Frame stamps can be coarse (Firefox rounds them to whole milliseconds, so a 75 Hz
+ * display reads 13, 13, 14, 13, 14 ms) while the display presents evenly: drawn at the raw stamps, the world steps 7%
+ * short and long frame by frame. Each frame is taken as the last drawn time plus the mean recent interval, pulled
+ * toward its stamp: gently (0.08, over eight intervals) while the refresh holds steady within the stamps' rounding,
+ * firmly (0.3, over four) while it changes, so a variable refresh is followed within a few frames. A stamp further
+ * off than `slack` (a dropped frame, a hitch) is taken as it is. Nothing here sets or limits the frame rate.
+ */
+export class FrameClock {
+  private shown = NaN;
+  private raw = NaN;
+  private readonly intervals: number[] = [];
+  static readonly slack = 2;
+  reset(): void {
+    this.shown = this.raw = NaN;
+    this.intervals.length = 0;
+  }
+  next(now: number): number {
+    const dt = now - this.raw;
+    this.raw = now;
+    if (!(dt > 0 && dt < 100)) {
+      this.intervals.length = 0;
+      return this.shown = now;
+    }
+    const all = this.intervals;
+    all.push(dt);
+    if (all.length > 8) all.shift();
+    const mean = (from: number, to: number) => {
+      let sum = 0;
+      for (let i = from; i < to; i++) sum += all[i];
+      return sum / (to - from);
+    };
+    const steady = all.length === 8 && Math.max(...all) - Math.min(...all) <= 1.5 && Math.abs(mean(0, 4) - mean(4, 8)) < 0.3,
+      predicted = this.shown + (steady ? mean(0, 8) : mean(Math.max(0, all.length - 4), all.length)),
+      error = now - predicted;
+    this.shown = Math.abs(error) < FrameClock.slack ? predicted + error * (steady ? 0.08 : 0.3) : now;
+    return this.shown;
+  }
+}
+
 /** Presents on a display refresh. Long idle intervals sleep, and input can bring a frame forward. */
 export class BrowserFrameLoop {
   private frame = 0;
@@ -46,6 +86,7 @@ export class BrowserFrameLoop {
   private due = 0;
   private cadence = 0;
   private drawMs = 0;
+  private readonly clock = new FrameClock();
   private readonly started = performance.now();
   private hiddenAt = document.hidden ? this.started : undefined;
   private hiddenTime = 0;
@@ -92,6 +133,7 @@ export class BrowserFrameLoop {
     if (this.timer) clearTimeout(this.timer);
     this.frame = this.timer = this.due = 0;
     this.last = -Infinity;
+    this.clock.reset();
   }
   private schedule(): void {
     if (!this.running || this.hiddenAt !== undefined || this.frame || this.timer) return;
@@ -114,7 +156,7 @@ export class BrowserFrameLoop {
       try {
         // The frame's own time, not the moment this callback runs: frames are shown evenly, and a clock read a
         // few milliseconds late here and there moved the world unevenly from frame to frame.
-        this.draw(this.seconds(now));
+        this.draw(this.seconds(this.clock.next(now)));
       } finally {
         if (this.onPresentation) this.drawMs = performance.now() - start;
         // A frame that throws still asks for the next: else the game stands still until the player's next input.
