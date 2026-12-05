@@ -26,7 +26,6 @@ export const experimentNames: readonly (readonly [string, string])[] = [
   ['kindUpgrades', 'Merged gear and skills'],
   ['steps', 'Nine-day campaign'],
   ['arena', "Ymir's brow"],
-  ['sideMap', 'Map'],
   ['giantCry', "Giants' war cry"],
   ['flights', 'Flights to Odin'],
 ];
@@ -45,9 +44,10 @@ function stored(): Experiments {
   }
 }
 let changed = stored();
-// `?map=1` or `2` chooses the map for this session's new games, for captures; it is not stored.
+// The side map (once "Map 2") is the game's one map since 2026-12-05 (the user: "make Map 2 the default, remove Map 1"),
+// whatever was stored; `?map=1` still lays the old brow for a session, for captures and comparisons.
 const mapQuery = (() => { try { return new URLSearchParams(globalThis.location?.search ?? '').get('map'); } catch { return null; } })();
-if (mapQuery === '1' || mapQuery === '2') changed = { ...changed, sideMap: mapQuery === '2' };
+changed = { ...changed, sideMap: mapQuery !== '1' };
 setExperiments(changed);
 
 export const experimentOn = (key: string): boolean => changed[key] ?? experimentDefaults()[key] ?? false;
