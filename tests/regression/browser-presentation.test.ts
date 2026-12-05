@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { BrowserFrameLoop, renderPixelRatio } from '../../apps/web/src/native/browser-presentation';
+import { BrowserFrameLoop, renderPixelRatio, scenePixelRatio, WorldFrameBudget } from '../../apps/web/src/native/browser-presentation';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -27,15 +27,33 @@ function display(delay: () => number) {
   return { loop, draw, refresh, doc, callbacks };
 }
 
-it('bounds the pixel cost of phones and tablets while respecting logical size and lower display densities', () => {
-  expect(renderPixelRatio(390, 844, 3, true)).toBe(1.75);
-  expect(renderPixelRatio(844, 390, 3, true)).toBe(1.75);
-  const tablet = renderPixelRatio(820, 1180, 2, true);
-  expect(tablet).toBeGreaterThan(1);
-  expect(820 * 1180 * tablet ** 2).toBeCloseTo(1_200_000);
-  expect(renderPixelRatio(1280, 1024, 3, true)).toBe(1);
+it('limits supersampling and keeps the splash and world at or above CSS resolution', () => {
+  expect(renderPixelRatio(820, 1180, 2, true)).toBe(1);
+  expect(renderPixelRatio(1440, 900, 2, false)).toBe(1);
+  expect(renderPixelRatio(1440, 900, 1, false)).toBe(1);
+  expect(scenePixelRatio(1440, 900, 2)).toBe(1);
+  expect(renderPixelRatio(390, 844, 3, true)).toBeCloseTo(1.458);
+  expect(renderPixelRatio(320, 568, 3, true)).toBe(1.75);
   expect(renderPixelRatio(390, 844, 1, true)).toBe(1);
-  expect(renderPixelRatio(1280, 800, 3, false)).toBe(2.5);
+  expect(renderPixelRatio(800, 500, 1, false)).toBe(1);
+  expect(renderPixelRatio(800, 500, 0.75, false)).toBe(1);
+});
+
+it('lowers world resolution on sustained presentation stalls and leaves intentional pacing and CPU hitches alone', () => {
+  const budget = new WorldFrameBudget();
+  for (let i = 0; i < 12; i++) budget.record(33, 1000 / 30, 3);
+  for (let i = 0; i < 12; i++) budget.record(24, 0, 22);
+  for (let i = 0; i < 12; i++) budget.record(i === 4 ? 33 : 16.7, 0, 3);
+  expect(budget.pixels).toBe(700_000);
+
+  for (let i = 0; i < 12; i++) budget.record(24, 0, 3);
+  expect(budget.pixels).toBe(490_000);
+  const ratio = renderPixelRatio(390, 844, 2, true, budget.pixels);
+  expect(390 * 844 * ratio ** 2).toBeCloseTo(490_000);
+
+  for (let i = 0; i < 48; i++) budget.record(33, 0, 3);
+  expect(budget.pixels).toBe(280_000);
+  expect(renderPixelRatio(390, 844, 2, true, budget.pixels)).toBe(1);
 });
 
 it.each([[1 / 30, 30], [0, 60]])('paces a 120 Hz screen with a frame delay of %f seconds', (delay, count) => {

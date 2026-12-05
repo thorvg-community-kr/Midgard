@@ -31,18 +31,16 @@ export function resize(s: WorldRendererState, width: number, height: number): vo
   s.viewHeight = height;
   s.background.reset().appendRect(0, 0, width, height).fill(...openSea);
   s.overcast.reset().appendRect(0, 0, width, height);
-  s.vignette.remove();
-  const reach = f32(f32(Math.hypot(width, height)) / 2),
-    frame = new ShapeNode().appendRect(0, 0, width, height).fillGradient({
-      type: 'radial',
-      coordinates: [f32(width / 2), f32(height / 2), reach, f32(width / 2), f32(height / 2), 0],
-      stops: [
-        { offset: 0, color: [5, 6, 10, 0] },
-        { offset: f32(0.62), color: [5, 6, 10, 0] },
-        { offset: 1, color: [5, 6, 10, 110] },
-      ],
-    });
-  s.vignette.add(frame);
+  const reach = f32(f32(Math.hypot(width, height)) / 2);
+  s.vignette.reset().appendRect(0, 0, width, height).fillGradient({
+    type: 'radial',
+    coordinates: [f32(width / 2), f32(height / 2), reach, f32(width / 2), f32(height / 2), 0],
+    stops: [
+      { offset: 0, color: [5, 6, 10, 0] },
+      { offset: f32(0.62), color: [5, 6, 10, 0] },
+      { offset: 1, color: [5, 6, 10, 110] },
+    ],
+  });
 }
 export function fitToView(s: WorldRendererState, force = false): void {
   if (s.viewWidth <= 0) return;

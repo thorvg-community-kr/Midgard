@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { WorldMap } from '../../packages/engine/src/world-map';
 import { Layer } from '../../packages/engine/src/world-types';
 import { contourCell, region } from '../../packages/native-renderer/src/contours';
-import { groundContours } from '../../packages/native-renderer/src/ground-contours';
+import { contourJobs, groundContours, groundContourSnapshot, useGroundContourSnapshot } from '../../packages/native-renderer/src/ground-contours';
 import { lavaPatches, paintLava } from '../../packages/native-renderer/src/lava-motion';
 import { SceneNode } from '../../packages/native-renderer/src/paint';
 
@@ -57,4 +57,20 @@ it('reuses a whole map’s lava geometry while each scene owns its motion and an
   next.layer(Layer.Heat).fill(-1);
   expect(draw(next)).toHaveLength(0);
   expect(reads).toBeGreaterThan(0);
+});
+
+it('uses outlines transferred from a worker only while the scalar layers match', () => {
+  const world = WorldMap.generate(3, 32, 32), copy = WorldMap.generate(3, 32, 32);
+  const outline = (map: WorldMap, sample = (i: number, j: number) => map.sample(Layer.Land, i, j)) =>
+    groundContours(map)('land-test', sample);
+  const jobs = contourJobs(() => { outline(world); });
+  expect(jobs).toHaveLength(1);
+  jobs[0]();
+  useGroundContourSnapshot(structuredClone(groundContourSnapshot()!));
+  const drawn = outline(world);
+  expect(drawn.commands.length).toBeGreaterThan(0);
+  expect(contourJobs(() => { outline(copy); })).toHaveLength(0);
+  expect(outline(copy, () => { throw new Error('The worker already traced this contour.'); }).commands).toEqual(drawn.commands);
+  copy.layer(Layer.Land).fill(-1);
+  expect(outline(copy).commands).toHaveLength(0);
 });

@@ -27,7 +27,7 @@ export function createNativeServices(
   tvg: ThorVGNamespace,
   fonts: NativeFontMetrics,
   files: BrowserFiles,
-  frame?: () => Pick<BrowserHost, 'capture' | 'present'> | undefined,
+  frame?: () => Pick<BrowserHost, 'capture' | 'present' | 'pixelRatio'> | undefined,
 ): SceneServices {
   const buildings = new BuildingFiles(files);
   const gameServices = {
@@ -35,7 +35,11 @@ export function createNativeServices(
     files,
     sounds,
     createContext: () => new Context(tvg, fonts),
-    createRenderer: () => new WorldRenderer(tvg),
+    createRenderer: () => {
+      const renderer = new WorldRenderer(tvg);
+      renderer.pixelRatio = frame?.()?.pixelRatio ?? renderer.pixelRatio;
+      return renderer;
+    },
   };
   const randomDevice = () => crypto.getRandomValues(new Uint32Array(1))[0];
   let titleTown: { seed: number; town: Town } | null = null;

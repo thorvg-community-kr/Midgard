@@ -16,6 +16,14 @@ it('preserves the seeded cloud pattern across wrapped lattice rows and loading s
   expect(digest(first.data)).toBe('d0d76bc9867b1c8a86993b10ce7fcc80f9ede173aa968ef3a6f9d0acccf4f361');
 });
 
+it('applies the cloud and sky opacity together to visible tiles', () => {
+  const cloud = new CloudMottle();
+  cloud.update(1, 0, 0, 0, 0, 1280, 900, 146, 128);
+  expect(cloud.layer().alpha).toBe(255);
+  expect(cloud.layer().children[0].alpha).toBe(73);
+  expect(cloud.layer().children[1].alpha).toBe(0);
+});
+
 function fixture(kind: Weather, intensity = 1, wind = 0.5, zoom = 1) {
   const climate = Object.assign(new Climate(), { weather: kind, intensity, wind });
   const state = {

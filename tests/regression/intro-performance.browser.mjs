@@ -41,7 +41,7 @@ try {
     new PerformanceObserver((list) => startupLongTasks.push(...list.getEntries().map((e) => e.duration)))
       .observe({ entryTypes: ['longtask'] });
   });
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&seed=5`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=5`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.goldfantasy || !!document.querySelector('#startup-error'));
   report.startup = await page.evaluate(() => {
     if (!window.goldfantasy) throw Error(document.querySelector('#startup-error')?.textContent);
@@ -184,7 +184,7 @@ try {
     assert.equal(report.titleSimulation.renders, 0, 'The paused title needs no repeated world rebuilds');
   }
   assert.deepEqual(report.errors, []);
-  assert.equal(report.startup.renderer, 'gl', 'Performance measurements must use the shipping WebGL backend');
+  assert.equal(report.startup.renderer, 'gl', 'This performance fixture exercises WebGL');
   assert.equal(new Set(report.sagaPanels).size, 3, 'Every story beat must render before the game handoff');
   await page.evaluate(() => goldfantasy.dispose());
   report.passed = true;

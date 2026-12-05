@@ -52,7 +52,7 @@ import { palette } from '../../../../packages/content/src/midgard-palette';
  */
 export const arrivalRules = { zoom: GameAppState.maxZoom, play: 4, dissolve: 1.4, wait: 0.8, settle: 2.4 };
 /** Milliseconds a saga frame gives to building the new game's first drawing. */
-const prebuildBudget = 8;
+const prebuildBudget = 4;
 import { matchingPreset, presetSetup, type CombatSetup } from './combat-simulator';
 import { SimulatorControls } from './combat-simulator-hud';
 const f = Math.fround;
@@ -217,7 +217,7 @@ export class SceneApplication implements Application {
     this.editorSession?.invalidatePresentation?.();
   }
   nextFrameDelay(): number {
-    if (this.requested || this.intro !== 'None') return 0;
+    if (this.requested || this.intro !== 'None' || this.arrival) return 0;
     if (this.settingsOpen) {
       // Controls request their animation frames. A quiet menu only checks for asynchronous changes.
       const delay = this.overlay.frameRequest().delay(this.overlay.time());

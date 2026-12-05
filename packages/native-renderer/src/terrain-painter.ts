@@ -223,7 +223,7 @@ export function groundColor(terrain: Terrain, shade: number, climate: Climate, l
   if (terrain === Terrain.Lava) return base;
   return mix(base, mix(wildIce, rime.lit, life), f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
 }
-export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion): Tinted[] {
+export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion, contoursOnly = false): Tinted[] {
   const tints: Tinted[] = [];
   const bounded = groundContours(map, area);
   const camp = map.camp?.();
@@ -237,7 +237,7 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
         shoreLifeOf(map, i / RESOLUTION, j / RESOLUTION) - strength), 2, shift, zone)
       : new ShapeNode();
   paintSea(iso, map, tints, bounded);
-  paintCliffs(iso, map, area);
+  if (!contoursOnly) paintCliffs(iso, map, area);
   const land = layer(map, Layer.Land),
     elevation = layer(map, Layer.Elevation),
     moisture = layer(map, Layer.Moisture),

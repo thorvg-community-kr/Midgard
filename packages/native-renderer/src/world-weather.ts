@@ -383,9 +383,10 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
     if (s.sunPasses[i].color?.[3] !== alpha) s.sunPasses[i].fill(spec.color[0], spec.color[1], spec.color[2], alpha);
   }
   s.sunlight.opacity(sun > f(0.01) ? 255 : 0);
-  const shade = f(s.shownShade * f(1 - f(f(0.65) * climate.night)));
-  s.clouds.opacity(byte(f(255 * shade)));
-  const shown = s.clouds.alpha > 0 && s.viewWidth > 0;
+  const shade = byte(f(255 * f(s.shownShade * f(1 - f(f(0.65) * climate.night))))),
+    veil = cloudRules.shape === 'veil';
+  s.clouds.opacity(veil && shade > 0 ? 255 : shade);
+  const shown = shade > 0 && s.viewWidth > 0;
   const windX = f(f(seconds) * cloudWind.x),
     windY = f(f(seconds) * cloudWind.y);
   const banks = cloudRules.shape === 'a',
@@ -469,6 +470,7 @@ export function drift(s: WorldRendererState, climate: Climate, seconds: number):
     f(s.viewWidth / s.view.zoom),
     f(s.viewHeight / s.view.zoom),
     // Alone, the wide layer carries the overcast's darkness the clouds and it laid together.
-    cloudRules.shape === 'veil' ? 146 : 120,
+    veil ? 146 : 120,
+    veil ? shade : 255,
   );
 }

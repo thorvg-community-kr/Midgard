@@ -103,16 +103,19 @@ export class CloudMottle {
     width = Infinity,
     height = Infinity,
     most = 120,
+    skyOpacity = 255,
   ): void {
-    this.scene.opacity(Math.trunc(f32(most * clamp(strength, 0, 1))));
-    if (strength <= 0) return;
+    // The tiles abut, so their shared opacity can be applied without a composited scene.
+    const opacity = Math.round((Math.trunc(f32(most * clamp(strength, 0, 1))) * skyOpacity) / 255);
+    this.scene.opacity(opacity > 0 ? 255 : 0);
+    if (!opacity) return;
     const x0 = f32(f32(Math.floor(f32(f32(left - driftX) / 2048)) * 2048) + driftX),
       y0 = f32(f32(Math.floor(f32(f32(top - driftY) / 1024)) * 1024) + driftY);
     for (let row = 0; row < 9; row++)
       for (let col = 0; col < 5; col++) {
         const tile = this.tiles[f32(f32(row * 5) + col)],
           reaches = f32(x0 + f32(col * 2048)) < left + width && f32(y0 + f32(row * 1024)) < top + height;
-        if ((tile.alpha !== 0) !== reaches) tile.opacity(reaches ? 255 : 0);
+        tile.opacity(reaches ? opacity : 0);
         if (!reaches) continue;
         tile.transform([
           1,

@@ -88,16 +88,19 @@ it('reuses each ground outline across tiles and rebuilds it after the contour ch
   const view = { left: 8, top: 8, right: 24, bottom: 24 };
   const exact = { left: -1024, top: -1024, right: 1024, bottom: 1024 };
 
-  bake.update(view, 1, exact);
+  bake.update(view, 1, exact, 0);
   expect(read.mock.calls.length).toBeGreaterThan(1);
   expect(rect).toHaveBeenCalledTimes(8);
 
   bands[0].fill(65, 95, 70);
-  bake.update(view, 1, exact);
+  bake.update(view, 1, exact, 1 / 60);
   expect(rect).toHaveBeenCalledTimes(8);
 
   bands[0].reset().appendRect(-450, -450, 900, 900);
-  bake.update(view, 2, exact);
+  bake.update(view, 1.5, exact, 0.1);
+  bake.update(view, 2, exact, 0.2);
+  expect(rect).toHaveBeenCalledTimes(8);
+  bake.update(view, 2, exact, 0.35);
   expect(rect).toHaveBeenCalledTimes(9);
   expect(rect).toHaveBeenLastCalledWith(-450, -450, 900, 900);
 });

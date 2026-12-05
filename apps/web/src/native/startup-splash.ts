@@ -1,7 +1,9 @@
 import type { ThorVGNamespace } from '@thorvg/webcanvas';
 import { startupPhrases } from '../../../../packages/localization/src/korean/startup';
 import { storedLocale } from '../../../../packages/localization/src/locale';
+import { scenePixelRatio } from './browser-presentation';
 import { reducedMotionPreferred } from './motion-preference';
+import { SplashPlayback } from './splash-playback';
 
 /** A separate worker keeps the supplied animation moving during world generation. */
 export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVGNamespace>) {
@@ -16,10 +18,11 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
   let disposeFallback: (() => void) | undefined;
   let resizeFallback: ((width: number, height: number) => void) | undefined;
   const dimensions = () => {
-    const ratio = devicePixelRatio || 1;
+    const width = Math.max(1, target.clientWidth), height = Math.max(1, target.clientHeight);
+    const ratio = scenePixelRatio(width, height, devicePixelRatio || 1);
     return {
-      width: Math.max(1, Math.round(target.clientWidth * ratio)),
-      height: Math.max(1, Math.round(target.clientHeight * ratio)),
+      width: Math.max(1, Math.round(width * ratio)),
+      height: Math.max(1, Math.round(height * ratio)),
     };
   };
   let size = dimensions();
@@ -63,6 +66,11 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
   };
   element.addEventListener('click', skip, { signal: input.signal });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab') {
+      // Let the browser focus Skip even after the hidden game's keyboard listener is active.
+      event.stopPropagation();
+      return;
+    }
     if (event.altKey || event.ctrlKey || event.metaKey || !['Enter', ' ', 'Escape'].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -93,33 +101,24 @@ export function showStartupSplash(element: HTMLElement, tvgReady: Promise<ThorVG
     };
     canvas.add(picture);
     resizeFallback(size.width, size.height);
-    const info = animation.info()!,
-      lastFrame = Math.max(0, Math.ceil(info.totalFrames) - 1),
-      interval = 1000 / info.fps;
-    let frame = 0,
-      nextFrame = reducedMotion ? lastFrame : 0,
-      nextFrameAt = performance.now(),
-      finalFrameDrawn = false;
+    const animationPlayback = new SplashPlayback(animation.info()!, reducedMotion);
+    let frame = 0;
     const draw = (now = performance.now()) => {
       if (closed) return;
       try {
-        if (now >= nextFrameAt) {
-          if (finalFrameDrawn) {
+        if (now >= animationPlayback.nextAt) {
+          if (animationPlayback.finished) {
             releasePlayback();
             return;
           }
-          animation.frame(nextFrame);
-          canvas.update().render();
-          finalFrameDrawn = nextFrame === lastFrame;
+          animationPlayback.draw((nextFrame) => {
+            animation.frame(nextFrame);
+            canvas.update().render();
+          });
           if (reducedMotion) {
             releasePlayback();
             return;
           }
-          ++nextFrame;
-          // World generation can block this fallback's main thread. Resume at
-          // the next frame instead of skipping the middle of the animation.
-          if (now - nextFrameAt > interval * 2) nextFrameAt = now;
-          nextFrameAt += interval;
         }
       } catch (error) {
         console.warn('Splash animation is unavailable:', error);

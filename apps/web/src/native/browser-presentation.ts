@@ -1,8 +1,41 @@
-/** Limits the area shaded by the world's full-screen passes. HUD lettering uses the display density. */
-export function renderPixelRatio(width: number, height: number, deviceRatio: number, touch: boolean): number {
-  const density = 1 + ((deviceRatio || 1) - 1) * 0.75;
-  if (!touch) return density;
-  return Math.min(density, 1.75, Math.max(1, Math.sqrt(1_200_000 / (width * height))));
+// Full-screen ThorVG passes and canvas compositing both scale with backing pixels.
+// Bound supersampling on high-density displays while keeping every CSS pixel.
+const scenePixelBudget = 700_000;
+const frameMs = 1000 / 60;
+
+export function scenePixelRatio(width: number, height: number, density: number, pixels = scenePixelBudget): number {
+  return Math.max(1, Math.min(density, Math.sqrt(pixels / (width * height))));
+}
+
+/** Keeps world rendering within its pixel budget. HUD lettering uses the display density. */
+export function renderPixelRatio(width: number, height: number, deviceRatio: number, touch: boolean, pixels = scenePixelBudget): number {
+  const display = deviceRatio || 1;
+  const density = Math.min(display, 1 + (display - 1) * 0.75);
+  return scenePixelRatio(width, height, touch ? Math.min(density, 1.75) : density, pixels);
+}
+
+const worldPixelBudgets = [scenePixelBudget, 490_000, 390_000, 280_000] as const;
+
+/** Reduces world raster work after sustained missed refreshes. Holding the chosen budget avoids rebaking terrain on jitters. */
+export class WorldFrameBudget {
+  private tier = 0;
+  private sampled = 0;
+  private late = 0;
+
+  get pixels(): number {
+    return worldPixelBudgets[this.tier];
+  }
+
+  record(elapsed: number, cadence: number, drawMs: number): void {
+    if (cadence > frameMs || elapsed > 100) {
+      this.sampled = this.late = 0;
+      return;
+    }
+    if (elapsed > 18 && drawMs < frameMs) this.late++;
+    if (++this.sampled < 12) return;
+    if (this.late >= 3 && this.tier < worldPixelBudgets.length - 1) this.tier++;
+    this.sampled = this.late = 0;
+  }
 }
 
 /** Presents on a display refresh. Long idle intervals sleep, and input can bring a frame forward. */
@@ -11,6 +44,8 @@ export class BrowserFrameLoop {
   private timer = 0;
   private last = -Infinity;
   private due = 0;
+  private cadence = 0;
+  private drawMs = 0;
   private readonly started = performance.now();
   private hiddenAt = document.hidden ? this.started : undefined;
   private hiddenTime = 0;
@@ -20,6 +55,7 @@ export class BrowserFrameLoop {
     private readonly draw: (seconds: number) => void,
     private readonly delay: () => number,
     private readonly minimumMs: number,
+    private readonly onPresentation?: (elapsed: number, cadence: number, drawMs: number) => void,
   ) {}
 
   seconds(at = performance.now()): number {
@@ -72,15 +108,19 @@ export class BrowserFrameLoop {
     if (!this.running || this.hiddenAt !== undefined) return;
     if (now + 1 >= this.due) {
       const due = this.due;
+      this.onPresentation?.(now - this.last, this.cadence, this.drawMs);
       this.last = now;
+      const start = this.onPresentation ? performance.now() : 0;
       try {
         // The frame's own time, not the moment this callback runs: frames are shown evenly, and a clock read a
         // few milliseconds late here and there moved the world unevenly from frame to frame.
         this.draw(this.seconds(now));
       } finally {
+        if (this.onPresentation) this.drawMs = performance.now() - start;
         // A frame that throws still asks for the next: else the game stands still until the player's next input.
         if (this.running && this.hiddenAt === undefined) {
           const interval = Math.max(this.minimumMs, this.delay() * 1000);
+          this.cadence = interval;
           // Keep the phase on 60/90/120 Hz screens. A late frame never causes catch-up draws.
           this.due = (due > 0 && now - due < interval ? due : now) + interval;
           this.schedule();

@@ -8,7 +8,7 @@ import type { Strike } from '../../engine/src/thunderstorm';
 import { Rect } from '../../native-ui/src/types';
 import { PaintNode, ShapeNode, SceneNode, TextNode, AnimationNode, identity, type Matrix, type Rgb, PictureNode } from './paint';
 import type { PickSource } from './world-pick-registry';
-import { SUN_PASSES, blendLayer } from './vector-paint';
+import { SUN_PASSES } from './vector-paint';
 import { WebCanvasAdapter } from './webcanvas-adapter';
 import { BuildingPictures } from './building-pictures';
 import { Flicker } from './light-flicker';
@@ -179,7 +179,7 @@ export class WorldRendererState {
   overlay = new SceneNode();
   selection = new SceneNode();
   background = new ShapeNode();
-  vignette = new SceneNode();
+  vignette = new ShapeNode();
   darkness = new SceneNode();
   warmth = new SceneNode();
   cloudMistPicture = new PictureNode(new Uint8Array(4), 1, 1);
@@ -366,7 +366,10 @@ export class WorldRendererState {
       const pass = new ShapeNode()
         .appendRect(0, 0, 1, 1)
         .fill(spec.color[0], spec.color[1], spec.color[2], spec.color[3]);
-      const layer = blendLayer(pass, spec.method);
+      // ThorVG applies SoftLight differently to a translucent shape than to a scene.
+      const layer = spec.method === 'softLight'
+        ? new SceneNode().add(pass).blend(spec.method)
+        : new SceneNode().add(pass.blend(spec.method));
       this.sunlight.add(layer);
       this.sunPasses.push(pass);
       this.sunLayers.push(layer);

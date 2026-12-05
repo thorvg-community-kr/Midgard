@@ -18,6 +18,8 @@ export const groundBakeRules = {
   most: 48,
   /** Tiles past the view on each side made ahead, so a walk does not uncover outlines. */
   ahead: 1,
+  /** Seconds of steady density before baking at a new zoom or render resolution. */
+  settle: 0.12,
 };
 
 interface Box {
@@ -73,6 +75,8 @@ export class GroundBake {
   private readonly bands: Band[] = [];
   private readonly made = new Map<string, Tile>();
   private shown = false;
+  private density = 0;
+  private changedAt = -Infinity;
 
   /** `moving` are the bands that drift (water, lava): matrix or not (reduced motion parks them), never baked. */
   constructor(private readonly ground: SceneNode, moving: ReadonlySet<object> = new Set()) {
@@ -125,9 +129,14 @@ export class GroundBake {
    * Shows the tiles in place of the bands when every tile over `view` (world pixels) is ready for `pixels` texels a
    * world pixel; makes what is missing within the budget. `exact` is the area the culling keeps the bands whole in.
    */
-  update(view: Box, pixels: number, exact: Box | undefined): void {
+  update(view: Box, pixels: number, exact: Box | undefined, seconds: number): void {
     if (!this.bands.length) return;
     if (!exact || !drawable) return this.show(false);
+    if (this.density !== pixels) {
+      if (this.density) this.changedAt = seconds;
+      this.density = pixels;
+    }
+    const settled = seconds < this.changedAt || seconds - this.changedAt >= groundBakeRules.settle;
     const look = this.look(),
       density = pixels,
       size = groundBakeRules.tile,
@@ -167,7 +176,7 @@ export class GroundBake {
             tile = undefined;
           }
           if (!tile) {
-            if (madeOne && performance.now() - from >= groundBakeRules.budget) {
+            if (!settled || (madeOne && performance.now() - from >= groundBakeRules.budget)) {
               if (need) ready = false;
               continue;
             }

@@ -1,4 +1,4 @@
-import { initializeWebCanvas } from './startup-canvas';
+import { initializeGameCanvas } from './startup-canvas';
 import { showStartupSplash } from './startup-splash';
 import { captureStartupAudio } from './startup-audio';
 import type { NativeRuntime } from './bootstrap';
@@ -9,9 +9,10 @@ const element = document.querySelector('#world');
 if (!(element instanceof HTMLCanvasElement)) throw new Error('Midgard canvas is missing.');
 const query = new URLSearchParams(location.search),
   renderer = query.get('renderer');
-const backend = renderer === 'wg' || renderer === 'wgpu' ? 'wg' : 'gl';
+const requested = renderer === 'wg' || renderer === 'wgpu' ? 'wg' : renderer === 'gl' ? 'gl' : undefined;
 const audio = captureStartupAudio(document.querySelector<HTMLElement>('#startup-audio-hint')!);
-const canvasReady = initializeWebCanvas(backend);
+const graphicsReady = initializeGameCanvas(requested);
+const canvasReady = graphicsReady.then(({ tvg }) => tvg);
 // The splash can finish loading after a failed graphics request; handle that
 // rejection now while keeping the actual startup error for the main flow.
 void canvasReady.catch(() => {});
@@ -43,10 +44,10 @@ const audioReady = import('../../../../packages/native-audio/src/browser-audio')
     audio.handoff();
   })
   .catch((error) => console.warn('Audio preparation is unavailable:', error));
-const gameReady = Promise.all([import('./bootstrap'), import('./launch-options'), canvasReady]);
+const gameReady = Promise.all([import('./bootstrap'), import('./launch-options'), graphicsReady]);
 void gameReady.catch(() => {});
 void (async () => {
-  const [{ startNativeGame }, { parseLaunchQuery }, tvg] = await gameReady;
+  const [{ startNativeGame }, { parseLaunchQuery }, { backend, tvg }] = await gameReady;
   if (abandoned) {
     tvg.term();
     return;

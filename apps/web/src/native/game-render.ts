@@ -243,7 +243,7 @@ export function takeCues(this: GameRenderApp): Sound[] {
 export function nextFrameDelay(this: GameRenderApp): number {
   if (this.animatingUi()) return 1 / 60;
   if (this.buildings) return this.buildings.animating() ? 1 / 60 : 0.1;
-  if (this.touchGesture) return 1 / 60;
+  if (this.touchGesture || this.gameSpeed() > 0) return 1 / 60;
   if (this.renderer.animating() || this.town.people().some(
     p => p.activity === Activity.Fighting || (p.moving() && p.id === this.scenePick),
   )) return 1 / 60;

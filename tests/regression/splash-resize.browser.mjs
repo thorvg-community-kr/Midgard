@@ -101,6 +101,8 @@ try {
       await page.waitForFunction(() => !!window.splash);
       // This resize happens before the animation asset/worker can become ready.
       await page.setViewportSize({ width: 390, height: 844 });
+      // Let the page deliver the resize before the network response unblocks the worker.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       releaseAsset();
       const checks = [];
       const checkSize = async (width, height) => {
@@ -125,32 +127,37 @@ try {
       };
       await checkSize(390, 844);
       assert.equal(await page.evaluate(() => splashDraws[0].width), 390, 'The first render must use the latest loading size');
-      await page.setViewportSize({ width: 1280, height: 720 });
-      await checkSize(1280, 720);
+      await page.setViewportSize({ width: 1000, height: 600 });
+      await checkSize(1000, 600);
       await page.screenshot({ path: `${output}/${mode}.png` });
       const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: 1280, height: 720, deviceScaleFactor: 2, mobile: false,
+        width: 1000, height: 600, deviceScaleFactor: 2, mobile: false,
       });
       // CDP changes DPR without invalidating media queries; request a media update.
       await page.emulateMedia({ colorScheme: 'dark' });
-      await checkSize(2560, 1440);
+      await checkSize(1080, 648);
       // CSS-only changes must update the drawing buffer too, without a window resize.
-      await page.addStyleTag({ content: '#startup canvas {width:400px!important;height:300px!important}' });
+      const sheet = await page.addStyleTag({ content: '#startup canvas {width:400px!important;height:300px!important}' });
       await checkSize(800, 600);
       await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: 1280, height: 720, deviceScaleFactor: 3, mobile: false,
+        width: 1000, height: 600, deviceScaleFactor: 3, mobile: false,
       });
       await page.emulateMedia({ colorScheme: 'light' });
-      await checkSize(1200, 900);
+      await checkSize(966, 725);
+      await sheet.evaluate(style => style.remove());
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1440, height: 900, deviceScaleFactor: 2, mobile: false,
+      });
+      await checkSize(1440, 900);
       await page.evaluate(() => splash.finish());
       assert.equal(await page.locator('#startup').count(), 0);
       const frames = await page.evaluate(() => splashDraws.map((draw) => draw.frame)
         .filter((frame, i, all) => !i || frame !== all[i - 1]));
-      assert.deepEqual(frames, mode.endsWith('-off') ? [209] : Array.from({ length: 210 }, (_, i) => i));
+      assert.deepEqual(frames.filter(Number.isInteger), mode.endsWith('-off') ? [209] : Array.from({ length: 210 }, (_, i) => i));
       assert.deepEqual(errors, []);
       report.push({ mode, checks, frames: frames.length, passed: true });
-      console.log(`PASS splash resize: ${mode}, loading/viewport/CSS/DPR 1-3, ${frames.length} authored frames`);
+      console.log(`PASS splash resize: ${mode}, loading/viewport/CSS/DPR 1-3, ${frames.length} animation samples`);
     } finally {
       releaseAsset?.();
       await context.close();

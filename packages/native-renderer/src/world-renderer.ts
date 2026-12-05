@@ -368,7 +368,7 @@ export class WorldRenderer extends WorldRendererState {
     const map = town.map(),
       camp = bounded(town) ? map.camp() : null;
     for (const job of contourJobs(() => {
-      paintGround(new SceneNode(), map);
+      paintGround(new SceneNode(), map, undefined, true);
       if (camp) paintBeyond(new SceneNode(), map, camp);
     })) {
       job();
@@ -640,6 +640,7 @@ export class WorldRenderer extends WorldRendererState {
         { left: view.x, top: view.y, right: view.x + view.w, bottom: view.y + view.h },
         camera.zoom * (this.pixelRatio || 1),
         this.ground.alpha && !this.sceneView ? this.groundViewport?.whole : undefined,
+        seconds,
       );
     }
     this.beyondViewport?.update(viewRect(this), undefined, camera.zoom);

@@ -4,11 +4,23 @@ import { region, type Sample } from './contours';
 import { ShapeNode } from './paint';
 import type { TerrainMap, TileRegion } from './render-types';
 
-// The title and the game have separate maps and paints. Reuse the pure contour geometry of the
-// last whole map only while every scalar layer still matches, including edits and raised realms.
-let previous:
-  | { width: number; height: number; layers: Float32Array[]; paths: Map<string, Float32Array> }
-  | undefined;
+export interface GroundContourSnapshot {
+  width: number;
+  height: number;
+  layers: Float32Array<ArrayBuffer>[];
+  paths: Map<string, Float32Array<ArrayBuffer>>;
+}
+
+// Reuse pure contour geometry across the worker and game, or separate maps with the same scalar layers.
+let previous: GroundContourSnapshot | undefined;
+
+export function groundContourSnapshot(): GroundContourSnapshot | undefined {
+  return previous;
+}
+
+export function useGroundContourSnapshot(snapshot: GroundContourSnapshot): void {
+  previous = snapshot;
+}
 
 function sameLayer(a: Float32Array, b: Float32Array): boolean {
   if (a.length !== b.length) return false;
@@ -17,7 +29,7 @@ function sameLayer(a: Float32Array, b: Float32Array): boolean {
 }
 
 /** Every region consists of closed straight-sided rings. A NaN pair separates successive rings. */
-function pack(shape: ShapeNode): Float32Array {
+function pack(shape: ShapeNode): Float32Array<ArrayBuffer> {
   const points = new Float32Array(shape.commands.length * 2);
   let i = 0;
   for (const cmd of shape.commands) {
@@ -61,7 +73,7 @@ export function contourJobs(paint: () => void): (() => void)[] {
 }
 
 export function groundContours(map: TerrainMap, area?: TileRegion) {
-  let paths: Map<string, Float32Array> | undefined;
+  let paths: GroundContourSnapshot['paths'] | undefined;
   if (!area && map.layer) {
     const layers: Float32Array[] = [],
       snapshot = previous;
@@ -80,13 +92,14 @@ export function groundContours(map: TerrainMap, area?: TileRegion) {
   }
   const contour = (name: string, sample: Sample, margin = 0, shift?: Point, zone = area): ShapeNode => {
     const key = zone ? `${name}@${zone.left},${zone.top},${zone.right},${zone.bottom}` : name;
-    const saved = paths?.get(key);
-    if (saved) return unpack(saved);
     if (planned && paths) {
       const kept = paths;
-      if (!planned.has(key)) planned.set(key, () => void (kept.has(key) || kept.set(key, pack(region(map, margin, sample, shift, zone)))));
+      if (!kept.has(key) && !planned.has(key))
+        planned.set(key, () => void (kept.has(key) || kept.set(key, pack(region(map, margin, sample, shift, zone)))));
       return new ShapeNode();
     }
+    const saved = paths?.get(key);
+    if (saved) return unpack(saved);
     const shape = region(map, margin, sample, shift, zone);
     paths?.set(key, pack(shape));
     return shape;

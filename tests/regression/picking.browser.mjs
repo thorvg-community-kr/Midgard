@@ -524,10 +524,14 @@ try {
         dpr: picking.runtime.host.pixelRatio,
         width: document.querySelector('#world').width,
         logicalWidth: document.querySelector('#world').clientWidth,
+        logicalHeight: document.querySelector('#world').clientHeight,
       }));
       assert.equal(row.surface.renderer, backend);
-      assert.equal(row.surface.dpr, Math.min(dpr, 1.75));
-      assert.equal(row.surface.width, row.surface.logicalWidth * row.surface.dpr);
+      assert.equal(row.surface.dpr, Math.max(1, Math.min(
+        1 + (dpr - 1) * 0.75,
+        Math.sqrt(700_000 / (row.surface.logicalWidth * row.surface.logicalHeight)),
+      )));
+      assert.equal(row.surface.width, Math.round(row.surface.logicalWidth * row.surface.dpr));
 
       const frontPoint = await find(
         { kind: 'person', id: persons.front },

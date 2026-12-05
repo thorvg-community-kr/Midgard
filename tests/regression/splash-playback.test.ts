@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const playback = vi.hoisted(() => ({
   frames: [] as number[], now: 0,
+  drawMs: 120,
   loading: undefined as Promise<void> | undefined,
   surfaces: [] as { width: number; height: number }[],
   picture: { width: 200, height: 100, x: 0, y: 0 },
@@ -31,7 +32,7 @@ vi.mock('@thorvg/webcanvas', () => {
       return this;
     }
     update() { return this; }
-    render() { playback.now += 120; return this; }
+    render() { playback.now += playback.drawMs; return this; }
   }
   return { default: { init: async () => { await playback.loading; return { Animation, Canvas }; } } };
 });
@@ -39,6 +40,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   playback.frames = [];
   playback.now = 0;
+  playback.drawMs = 120;
   playback.loading = undefined;
   playback.surfaces = [];
   playback.picture = { width: 200, height: 100, x: 0, y: 0 };
@@ -59,6 +61,18 @@ it.each([false, true])('keeps slow splash frames unless animation is explicitly 
   await scope.onmessage!({ data: { kind: 'start', width: 800, height: 500, canvas: {}, reducedMotion: off } });
   await vi.runAllTimersAsync();
   expect(playback.frames).toEqual(off ? [3] : [0, 1, 2, 3]);
+  expect(scope.postMessage).toHaveBeenCalledWith({ kind: 'finished' });
+});
+
+it('draws an intermediate sample between each authored frame when time allows', async () => {
+  playback.drawMs = 0;
+  const scope = { onmessage: undefined as undefined | ((event: unknown) => Promise<void>), postMessage: vi.fn() };
+  vi.stubGlobal('self', scope);
+  vi.stubGlobal('fetch', async () => ({ ok: true, text: async () => '{}' }));
+  await import('../../apps/web/src/native/splash-worker');
+  await scope.onmessage!({ data: { kind: 'start', width: 800, height: 500, canvas: {}, reducedMotion: false } });
+  await vi.runAllTimersAsync();
+  expect(playback.frames).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3]);
   expect(scope.postMessage).toHaveBeenCalledWith({ kind: 'finished' });
 });
 

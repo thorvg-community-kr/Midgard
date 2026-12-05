@@ -5,7 +5,7 @@ import { translate } from '../../../../packages/localization/src';
 import { emptyEvent, type Application, type AppEvent } from './application-contracts';
 import { applicationCursor } from './browser-cursor';
 import { BrowserTouch } from './browser-touch';
-import { BrowserFrameLoop, renderPixelRatio } from './browser-presentation';
+import { BrowserFrameLoop, renderPixelRatio, WorldFrameBudget } from './browser-presentation';
 import { BrowserSurface } from './browser-surface';
 import { isLetterCode, keyText } from './key-text';
 import { WheelNotches } from './wheel-notches';
@@ -36,6 +36,7 @@ export class BrowserHost {
   private hudNeedsDraw = true;
   private hudUnavailable = false;
   private readonly loop: BrowserFrameLoop;
+  private readonly worldBudget = new WorldFrameBudget();
   private readonly touchDisplay: boolean;
   private readonly devicePixelRatio: boolean;
   private readonly wheelNotches = new WheelNotches();
@@ -64,6 +65,7 @@ export class BrowserHost {
       seconds => this.render(seconds),
       () => app.nextFrameDelay?.() ?? 0,
       this.touchDisplay ? 1000 / 60 : 0,
+      (elapsed, cadence, drawMs) => this.worldBudget.record(elapsed, cadence, drawMs),
     );
     this.world = new BrowserSurface(element, tvg);
     this.world.viewport.add(app.scene());
@@ -174,7 +176,8 @@ export class BrowserHost {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!this.ownsFocus()) return;
+        // A key held through the splash or a focus change may repeat before the game has seen a press.
+        if (!this.ownsFocus() || (e.repeat && e.code && !this.heldText.has(e.code))) return;
         const typing = document.activeElement === this.textInput,
           composed = this.composing || e.isComposing || e.keyCode === 229;
         // Composition belongs to a text field. Outside one, a letter pressed under an input method
@@ -391,7 +394,7 @@ export class BrowserHost {
     try {
       hud.resize(width, height, density);
     } catch {
-      // A browser with no spare WebGL context can still draw the complete scene at display density.
+      // Without a spare context the world surface draws both the scene and the HUD.
       hud.detach();
       hud.dispose();
       element.remove();
@@ -407,14 +410,11 @@ export class BrowserHost {
     if (this.closed || this.surfaceLost) return false;
     const width = Math.max(1, this.element.clientWidth), height = Math.max(1, this.element.clientHeight);
     const density = this.devicePixelRatio ? window.devicePixelRatio || 1 : 1;
-    const worldRatio = renderPixelRatio(width, height, density, this.touchDisplay);
+    const worldRatio = renderPixelRatio(width, height, density, this.touchDisplay, this.worldBudget.pixels);
     const split = !this.hud && !this.hudUnavailable && density > worldRatio &&
       !!this.app.separateHud && this.element.parentElement !== null;
-    const worldChanged = this.world.resize(width, height, this.hud || split ? worldRatio : density);
-    if (split) {
-      this.createHud(width, height, density);
-      if (!this.hud) this.world.resize(width, height, density);
-    }
+    const worldChanged = this.world.resize(width, height, worldRatio);
+    if (split) this.createHud(width, height, density);
     const hudChanged = this.hud?.resize(width, height, density);
     if (!worldChanged && !hudChanged && !split) return false;
     this.hudNeedsDraw = true;
