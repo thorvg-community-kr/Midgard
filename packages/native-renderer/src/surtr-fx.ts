@@ -27,7 +27,7 @@ import type { WorldRendererState } from './world-renderer-state';
 
 export type SurtrFxLook = 'now' | 'a' | 'b';
 export const surtrFxRules = {
-  look: 'now' as SurtrFxLook,
+  look: 'a' as SurtrFxLook,
   /** A: the pale-hot front's width (share of the way out) and the dark rim's pad past the true edge (tiles). */
   front: 0.16,
   rim: 0.12,
