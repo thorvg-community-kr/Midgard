@@ -78,7 +78,7 @@ export function runDust(s: WorldRendererState, town: Town, r: RunStep, walkers: 
     const wisp = r.ground;
     burstAt(s, town, 'run-wisp', {
       foot: r.foot, seed: (seed ^ 0x9e37) >>> 0, angle: r.back, scale: r.size,
-      dx: r.dx + Math.cos(r.back) * r.size, dy: r.dy - 1 + Math.sin(r.back) * r.size * 0.5,
+      dx: r.dx + Math.cos(r.back) * rules.behind * r.size, dy: r.dy - 1 + Math.sin(r.back) * rules.behind * r.size * 0.5,
       tones: [tone(wisp)], toneB: tone(`${wisp}.shade`),
     });
   }
