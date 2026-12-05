@@ -1,6 +1,7 @@
 // The shadows of what is built or stands as a landmark: buildings, the places of the thought, the skull hill, the
 // volcano, the wreath's pieces on the water and the great branch over it. Rebuilt with the objects; rows here are
 // only for culling (shadows lie under everything that stands, so they keep no depth order).
+import { litClimate } from './evening-light';
 import { Footprint, project, type Point } from '../../engine/src/geometry';
 import { Structure } from '../../engine/src/building-catalog';
 import { DungeonKind, isWater } from '../../engine/src/world-types';
@@ -136,7 +137,7 @@ export const branchShadow = (s: WorldRendererState): { node: SceneNode; holder: 
 export function lightShadows(s: WorldRendererState, town: Town): number {
   const sky = town.titleSky ?? { year: town.yearFraction(), day: town.dayFraction() },
     clear = (0.2 + 0.8 * s.shownSun) * (1 - 0.25 * s.shownCloudy),
-    light = sunlight(sky.day, sky.year, town.climate().night, clear, s.view.zoom >= shadowRules.smoothZoom),
+    light = sunlight(sky.day, sky.year, litClimate(town).night, clear, s.view.zoom >= shadowRules.smoothZoom),
     // The editor's far view: a tree is a few pixels there.
     shown = !(s.editorView && s.view.zoom < 0.33),
     was = s.castShadows.light?.key,

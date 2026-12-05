@@ -1,4 +1,5 @@
 import { add, project, unproject } from '../../engine/src/geometry';
+import { litClimate } from './evening-light';
 import { ashfall } from './step-sky';
 import { f32 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
@@ -65,7 +66,7 @@ export function animate(s: WorldRendererState, town: Town, seconds: number): voi
     showStanding(item, b.built() && !removed && frame >= item.layout.frames,
       inView && pixels > 0 ? s.buildingPictures : undefined, pixels);
   }
-  const climate = town.climate(),
+  const climate = litClimate(town),
     dark = climate.night > f32(0.002);
   s.darkness.opacity(dark ? 255 : 0);
   s.warmth.opacity(dark ? 255 : 0);

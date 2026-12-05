@@ -108,7 +108,7 @@ function pointer(app: GameCommandApp, x: number, y: number, label: string, bob: 
  * Points at a place in the world (screen `at`): over it when it is in view (`floor` the lowest it may stand), else from
  * the edge of the screen toward it.
  */
-function pointAtWorld(app: GameCommandApp, at: { x: number; y: number }, label: string, bob: number, floor: number): void {
+export function pointAtWorld(app: GameCommandApp, at: { x: number; y: number }, label: string, bob: number, floor: number): void {
   const top = topBand(app) + 8;
   // A crown that rises past the top while its foot stands in view is pointed at from just under the top.
   if (at.x > 12 && at.x < app.viewWidth - 12 && at.y > top - hintRules.crown && at.y < floor) {

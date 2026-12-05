@@ -1,4 +1,5 @@
 // Retained WebCanvas world rendering with ground-baseline object ordering and cached geometry.
+import { litClimate } from './evening-light';
 import { Camera, point, project, tileHalfHeight, type Point } from '../../engine/src/geometry';
 import { f32 as f } from '../../engine/src/numeric';
 import { Preview } from '../../engine/src/game-tools';
@@ -474,7 +475,7 @@ export class WorldRenderer extends WorldRendererState {
       0,
       1,
     ]);
-    const climate = town.climate();
+    const climate = litClimate(town);
     this.vignette.opacity(this.editorView ? 255 : Math.round(255 + (nightVignetteOpacity - 255) * climate.night));
     paintStorm(this, seconds, climate.night);
     const key = lookKey(climate);
@@ -630,7 +631,7 @@ export class WorldRenderer extends WorldRendererState {
     }
     worldPhases.mark?.('animation');
     lightShadows(this, town);
-    lightFires(this, town.climate().night);
+    lightFires(this, litClimate(town).night);
     worldPhases.mark?.('shadows');
     this.groundViewport?.update(viewRect(this),
       this.mist.alpha === 255 && this.mistPicture ? this.mistField?.clearGround : undefined, camera.zoom);

@@ -9,6 +9,10 @@ import { project, type Point } from '../../../../packages/engine/src/geometry';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import type { GameAppState } from './game-app-state';
 import { bossFallHolds } from './boss-fall-moment';
+import { pointAtWorld } from './first-hints';
+import { footWindowTop } from './panel-places';
+import { topBand } from './game-windows';
+import { monsterHeight } from '../../../../packages/native-renderer/src/monster-rank-look';
 
 /** The moment's times, in seconds of the frame clock from the boss first seen. */
 export const bossArrivalRules = {
@@ -27,6 +31,10 @@ export const bossArrivalRules = {
   banner: [0.2, 0.5] as const,
   bannerOut: 0.45,
   end: 2.6,
+  /** Screen pixels its body must stand inside the screen's edges, the top band and what stands at the foot. */
+  inset: 24,
+  /** Seconds after a boss first stands afield, unseen, before a chevron at the screen's edge points toward it. */
+  cueAfter: 3,
 };
 interface Arrival {
   id: number;
@@ -40,6 +48,9 @@ interface Arrival {
 interface Watch {
   town: object | null;
   seen: Set<number>;
+  /** When each boss not yet seen was first afield, by the world's clock. */
+  afield: Map<number, number>;
+  now: number;
   arrival: Arrival | null;
 }
 const watches = new WeakMap<object, Watch>();
@@ -55,9 +66,10 @@ const running = (app: object): Arrival | null => {
 /** Once a frame after the world's ticks: a boss not seen before that is now in view begins the moment. */
 export function bossArrivalFrame(app: GameAppState, now: number): void {
   let w = watches.get(app);
-  if (!w) watches.set(app, (w = { town: null, seen: new Set(), arrival: null }));
+  if (!w) watches.set(app, (w = { town: null, seen: new Set(), afield: new Map(), now: 0, arrival: null }));
   const town = app.town;
-  if (w.town !== town) Object.assign(w, { town, seen: new Set(), arrival: null });
+  if (w.town !== town) Object.assign(w, { town, seen: new Set(), afield: new Map(), now: 0, arrival: null });
+  w.now = now;
   const odin = odinOf(town);
   if (!odin || town.combatField || town.titleShowcase) return;
   if (w.arrival) {
@@ -68,10 +80,43 @@ export function bossArrivalFrame(app: GameAppState, now: number): void {
   }
   if (w.arrival || app.ending || bossFallHolds(app)) return;
   for (const m of town.beasts) {
-    if (m.health <= 0 || !isBoss(m) || w.seen.has(m.id) || !app.renderer.visible(m.position)) continue;
+    if (m.health <= 0 || !isBoss(m) || w.seen.has(m.id)) continue;
+    if (!w.afield.has(m.id)) w.afield.set(m.id, town.time);
+    // The map is all in sight (no fog of war), so "in view" is its body on the screen, clear of the bands.
+    if (!onScreen(app, m)) continue;
     w.seen.add(m.id);
+    w.afield.delete(m.id);
     w.arrival = { id: m.id, at: now, now, name: bossName(town, m), where: { ...m.position }, still: !!app.theme.reducedMotion };
     break;
+  }
+}
+/** Its whole body stands on the screen, inside the top band, the foot's menu or window and an inset. */
+function onScreen(app: GameAppState, m: Parameters<typeof monsterHeight>[1]): boolean {
+  const z = app.camera.zoom,
+    feet = app.camera.toScreen(project(m.position.x, m.position.y), app.viewWidth, app.viewHeight),
+    tall = monsterHeight(app.town, m) * z,
+    inset = bossArrivalRules.inset,
+    top = topBand(app as never) + inset,
+    bottom = (footWindowTop(app as never, app.viewHeight) ?? app.viewHeight) - inset;
+  return feet.x > inset + tall * 0.4 && feet.x < app.viewWidth - inset - tall * 0.4 && feet.y < bottom && feet.y - tall > top;
+}
+/** A boss afield a while and not yet seen: a chevron at the screen's edge points toward it, under its name. */
+function bossCue(app: GameAppState): void {
+  const w = watches.get(app);
+  if (!w || w.arrival || app.ending) return;
+  const now = w.now;
+  for (const [id, since] of w.afield) {
+    const m = app.town.creature(id);
+    if (!m || m.health <= 0) {
+      w.afield.delete(id);
+      continue;
+    }
+    if (app.town.time - since < bossArrivalRules.cueAfter) continue;
+    const at = app.camera.toScreen(project(m.position.x, m.position.y), app.viewWidth, app.viewHeight),
+      bob = app.theme.reducedMotion ? 0 : Math.abs(Math.sin(Math.PI * now / 0.6)) * 5;
+    pointAtWorld(app as never, at, bossName(app.town, m), bob, (footWindowTop(app as never, app.viewHeight) ?? app.viewHeight) - 6);
+    app.context.requestAnimationFrame();
+    return;
   }
 }
 /** The pace of the world's clock under the moment: eased down for half a second, then back. */
@@ -106,6 +151,7 @@ export function bossArrivalLean(app: GameAppState): Point {
 /** The boss's name on a strip of paper under the run's card; it takes no press. */
 export function bossArrivalHud(app: GameAppState, width: number, height: number): void {
   const a = running(app);
+  if (!a) bossCue(app);
   if (!a || app.ending) return;
   const c = app.context,
     r = bossArrivalRules,
