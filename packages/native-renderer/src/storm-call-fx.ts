@@ -172,7 +172,9 @@ function drawMark(m: Mark, held: number): void {
   if (m.built === drawing) return;
   m.built = drawing;
   const p = unit(held / m.duration), open = unit(held / 0.1), r = stormCallRules, seed = m.seed + drawing * 7;
-  paint(appendRing(m.disc.reset(), m.radius, open, 0.08, m.seed), mix(shade('void'), lit('heather'), 0.12), 150 + Math.round(70 * p));
+  // No dark disc (the user, 2026-12-06: "the black indicator is not needed; the pattern is good, and the black trace
+  // after it too"): the mark is its rime rim, the closing edge and the sparks; the scorch comes with the bolt.
+  m.disc.reset();
   // The true edge: a thin band of faint rime round the whole disc, so the player sees what to leave.
   const rim = m.rim.reset().fillRule('evenOdd');
   appendRing(rim, m.radius, open, 0.05, m.seed);
