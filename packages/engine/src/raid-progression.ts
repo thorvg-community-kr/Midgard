@@ -304,8 +304,11 @@ export const roundHardenFrom = 5;
  * length and the dawn stands, so nothing hardens by waiting), else by the minutes held. */
 export const hardnessNow = (town: TownState): number => {
   const day = roundReached(town);
-  return earlyWeakness(day) * (1 + dials.roundHarden) ** Math.max(0, day - roundHardenFrom);
+  return earlyWeakness(day) * (dayPress[day - 1] ?? 1) * (1 + dials.roundHarden) ** Math.max(0, day - roundHardenFrom);
 };
+/** Each campaign day's own share of health and bite on top of the curve, day 1 first: a step's opening day has no boss
+ * to carry it, so its raiders press harder (the user, 2026-12-05: "once rounds 1-2-3 are cleared it gets easy"). */
+export const dayPress: readonly number[] = [1, 0.5, 0.65, 1.3, 1, 1.2, 3.4, 1.25, 1.1];
 /** The first days' raiders may be weaker: day 1 at `first` of their health and bite, rising evenly to whole by day
  * `whole`. Whole from day 1 since 2026-12-03 (the user: "harder from day 1, stronger enemies"; it was 0.6, so that
  * Odin's thrust felled a first raider in one blow: now it takes two). */

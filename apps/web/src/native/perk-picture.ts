@@ -269,7 +269,7 @@ function picture(c: Context, row: PerkSpec): Scene {
   } else if (id === 'healing') {
     pair(c, scene, child(c, 'mage'), child(c, 'worker'));
   } else {
-    const type = id === 'shields' || id === 'sweeps' ? 'warrior' : id === 'chain' || id === 'burst' || id === 'ward' ? 'mage' : id === 'arrows' || id === 'reach' ? 'archer' : id as UnitType;
+    const type = id === 'shields' || id === 'sweeps' ? 'warrior' : id === 'chain' || id === 'burst' || id === 'ward' ? 'mage' : id === 'arrows' || id === 'reach' || id === 'aim' ? 'archer' : id as UnitType;
     fit(c, scene, child(c, type, 'wood', undefined, id === 'shields'), margin);
   }
   return scene;

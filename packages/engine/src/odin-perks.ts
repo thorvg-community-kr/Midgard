@@ -23,6 +23,7 @@ import type { TownState } from './town-state';
 import { raiseGear, restoreBirthGear } from './sprout-gear';
 import { mergeRules, riseUp, sproutTier } from './sprout-merge';
 import { meleeUnitTypes, typeStats, unitType, unitTypeOf, unitTypes, type UnitType } from './unit-types';
+import { evasionRules } from './shot-evasion';
 
 export type PerkKind = 'type' | 'life' | 'units' | 'odin' | 'mana' | 'land' | 'set' | 'odinskill' | 'rune' | 'aesir';
 export interface PerkSpec {
@@ -91,6 +92,8 @@ export const perkCatalog: readonly PerkSpec[] = [
   perk('units:arrows', 'Scattering arrows', 'Wider, +1 target', 2, ['type:archer']),
   // The user, 2026-12-05: "our ranged units, through a range upgrade card, after upgrading to level 3, equal to the enemy".
   { ...perk('units:reach', 'Longer reach', 'Range up', rangeRules.levels), requiresAny: ['type:archer', 'type:mage'] },
+  // The user, 2026-12-06: "Options like evasion / accuracy / critical rate." Quick raiders dodge shots (`shot-evasion.ts`).
+  { ...perk('units:aim', 'Keen eye', 'Fewer dodged shots', evasionRules.aimLevels), requiresAny: ['type:archer', 'type:mage'] },
   perk('units:chain', 'Forked bolts', 'Bolts jump ×2', 1, ['type:mage']),
   // A common spell of every mage (`kind-skills.ts`): the user, 2026-12-03, "I'd like there to be common spells too."
   perk('units:ward', 'Rune ward', 'Ward hurt allies', 3, ['type:mage']),
@@ -163,7 +166,7 @@ export function perkUnit(row: PerkSpec): UnitType | null {
   switch (id) {
     case 'work': case 'workers-fight': return 'worker';
     case 'shields': case 'sweeps': case 'thrust': case 'leap': case 'master-breaker': return 'warrior';
-    case 'arrows': case 'reach': return 'archer';
+    case 'arrows': case 'reach': case 'aim': return 'archer';
     case 'burst': case 'chain': case 'healing': return 'mage';
     default: return null;
   }
@@ -510,6 +513,7 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
     heal = type === 'mage' && hasPerk(town, 'units:healing'),
     ranged = type === 'archer' || type === 'mage',
     reach = ranged ? 1 + (rangeRules.enemyOver - 1) * Math.min(rangeRules.levels, perkCount(town, 'units:reach')) / rangeRules.levels : 1,
+    aim = ranged ? Math.min(evasionRules.aimLevels, perkCount(town, 'units:aim')) / evasionRules.aimLevels : 0,
     trained = own > 0 || workTraining > 0 || tough > 0 || fleet > 0 || quickened > 0 || sweep || chain || heal || (melee && hasPerk(town, 'units:shields'));
   const merged = {
     health: mergeRules.health[tier] ?? 1, blow: mergeRules.blow[tier] ?? 1, work: mergeRules.work[tier] ?? 1,
@@ -520,7 +524,7 @@ export function unitStatsFor(town: TownState, type: UnitType, tier = 1): SproutS
       (1 + perkRules.unitPaceMost * (1 - (1 - perkRules.unitPaceClose) ** perkCount(town, 'units:pace'))),
     ...(quickened ? { quick: toward(perkRules.quickMost, quickened) } : {}), blow: stats.blow * blow * merged.blow, gear: stats.gear * blow * merged.blow,
     work: stats.work * work * merged.work, tools: stats.tools * work * merged.work,
-    sweep, chain, heal, trained, ...(reach !== 1 ? { reach } : {}),
+    sweep, chain, heal, trained, ...(reach !== 1 ? { reach } : {}), ...(aim ? { aim } : {}),
     ...(tier > 1 ? { pack: mergeRules.carries[tier] ?? 1 } : {}),
   };
 }

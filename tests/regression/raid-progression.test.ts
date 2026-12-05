@@ -92,12 +92,12 @@ describe('the hardening', () => {
     setInvasionDials({ harden: 0.2, roundHarden: 0.1, hardenFrom: 5 });
     setExperiments({ rounds: false });
     expect([hardness(4), +hardness(7).toFixed(4)]).toEqual([1, 1.44]);
-    // With the rounds the days harden, from day 5, whatever the clock (`hardnessNow`).
+    // With the rounds the days harden, from day 5, whatever the clock, times the day's own press (`hardnessNow`).
     setExperiments({ rounds: true });
     const town = newOdinTown(5);
     town.told.push('round:9');
     town.time += 3600;
-    expect(+hardnessNow(town).toFixed(4)).toBe(1.4641);
+    expect(+hardnessNow(town).toFixed(4)).toBe(1.6105);
   });
   it('grows the flow with the might of the settlement only while that dial is on', () => {
     // At minute 0, by day, outside winter: 110 raiders a minute, and a quarter more for each point of might past 20.

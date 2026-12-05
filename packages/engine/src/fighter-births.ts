@@ -15,8 +15,9 @@ import type { TownState } from './town-state';
 import { birthChoice, fighterTypes, type BirthChoice, type UnitType } from './unit-types';
 
 export const fighterRules = {
-  /** What one fighter costs from the stores; a worker costs nothing. */
-  cost: { wood: 3, stone: 1 },
+  /** What one fighter costs from the stores; a worker costs nothing. Wood only since 2026-12-06: the play area's few
+   * rocks left the stores short of stone by day 5 with wood piling up, so no fighter could be made (it was 3 wood, 1 stone). */
+  cost: { wood: 3, stone: 0 },
   /** A tree that gives several at once costs this much more for each further child (the user, 2026-12-05). */
   more: 1.5,
   /** Each open fighting kind's weight, and what each pick of its own rows adds. */

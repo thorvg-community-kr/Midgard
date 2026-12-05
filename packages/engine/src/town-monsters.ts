@@ -27,6 +27,7 @@ import { byTier, varietyOf, varietyPower, varietyRules } from './kind-varieties'
 import { heartBlow } from './heartening';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
+import { bandPress } from './band-press';
 import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, pressBrutes, pressOn, pressToughness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster, musterRules } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
@@ -201,7 +202,8 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
     entrance = behind && town.grid.walkable(behind) && town.grid.clear(mouth, behind, Infinity, true) ? behind : mouth,
     bite = muster.lair === gate ? 1 : kindBite(town.world, muster.lair),
     // Later is harder: health and bite by the minutes held (`hardness`), never more raiders.
-    hard = town.combatField ? 1 : hardnessNow(town) * (forOdin ? 1 : pressToughness(town));
+    hard = town.combatField ? 1 : hardnessNow(town) * (forOdin ? 1 : pressToughness(town)),
+    press = bandPress(town);
   const group = ranks.map((rank, i) => {
     const out = rotated(point(musterRules.gather * Math.sqrt(i), 0), i * 2.39996),
       fits = (q: Point) => town.grid.walkable(q) && town.grid.clear(entrance, q, Infinity, true),
@@ -223,6 +225,14 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
       beast.health = f(beast.health * hard);
       beast.vigor = f(beast.vigor * hard);
       beast.strength = f(beast.strength * hard);
+    }
+    // The campaign's day follows the band's strength (`band-press.ts`): tougher, never biting harder, since Odin's own
+    // health does not grow with his band; it teaches as the day's hardening alone.
+    if (!forOdin && press !== 1) {
+      beast.health = f(beast.health * press);
+      beast.vigor = f(beast.vigor * press);
+      // A band that lost its fighters is bitten gentler too, or Odin stands alone against the day's full bite.
+      if (press < 1) beast.strength = f(beast.strength * press);
     }
     // In the campaign (`campaign-steps.ts`) the day's family is tougher by its own measure and its step's.
     dressForStep(town, beast);

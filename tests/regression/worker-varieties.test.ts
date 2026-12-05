@@ -8,15 +8,15 @@ import { Activity } from '../../packages/engine/src/person';
 import { makeSprout, TreeSpecies } from '../../packages/engine/src/sprouts';
 
 // The user, 2026-12-04: workers split into woodcutters and miners so wood and stone are gathered evenly, then "wood 60,
-// stone 40"; building is common to both.
+// stone 40" (70/30 since 2026-12-06, a fighter costing wood alone); building is common to both.
 describe('woodcutters and miners', () => {
-  it('are born six woodcutters to four miners, each gathers only its own, and both build', () => {
+  it('are born seven woodcutters to three miners, each gathers only its own, and both build', () => {
     const town = newOdinTown(5);
     town.peace = true;
     const at = odinOf(town)!.position,
       workers = Array.from({ length: 10 }, (_, i) =>
         makeSprout(town, TreeSpecies.GreenFir, town.grid.nearestWalkable(point(at.x + (i % 4) - 2, at.y + Math.floor(i / 4) + 1)), 'worker'));
-    expect(workers.filter((p) => workerVarietyOf(p) === 'miner')).toHaveLength(4);
+    expect(workers.filter((p) => workerVarietyOf(p) === 'miner')).toHaveLength(3);
     const own = new Map<number, Set<Activity>>(workers.map((p) => [p.id, new Set()]));
     for (let i = 0; i < 1200; ++i) {
       town.advance(0.1);

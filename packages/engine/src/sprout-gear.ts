@@ -81,8 +81,9 @@ function holdTool(p: Person, index: number): void {
   p.equipment.tool1 = slot + 1;
   ++p.lookRevision;
 }
-/** The share of the workers born miners; the rest are woodcutters (the user, 2026-12-04: "wood 60, stone 40"). */
-export const minerShare = 0.4;
+/** The share of the workers born miners; the rest are woodcutters (the user, 2026-12-04: "wood 60, stone 40"; 0.3 since
+ * 2026-12-06, when a fighter came to cost wood alone). */
+export const minerShare = 0.3;
 /**
  * The variety a worker is born as: a miner while that keeps the miners within `minerShare` of the living workers, else a
  * woodcutter, so the split holds however few there are and the first born are woodcutters, since the first tent wants wood.

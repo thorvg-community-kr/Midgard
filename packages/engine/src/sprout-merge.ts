@@ -40,9 +40,10 @@ export const mergeRules = {
   /** A tier's factors on its unit's own health and blow, work and the units it carries, by tier. A merged fighter is
    * worth a little more than the three (or nine) it was made from, never free power: one body stands fewer bites at
    * once than three, so its health and blow are under three times (`studies/merge/fight.ts`; with fours they were 3.5
-   * and 10). */
-  health: [1, 1, 2.7, 7.5],
-  blow: [1, 1, 2.7, 7.5],
+   * and 10). Since 2026-12-06 well under: a merged unit takes one place of room, so 2.7 and 7.5 let a band of merged
+   * units run away from the days. */
+  health: [1, 1, 2.4, 5.5],
+  blow: [1, 1, 2.4, 5.5],
   work: tierWork,
   carries: [1, 1, 3, 9],
   /** Only a unit at least this whole merges. */

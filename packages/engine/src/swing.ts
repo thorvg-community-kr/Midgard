@@ -10,6 +10,7 @@ import { distance, project, type Point } from './geometry';
 import { heartQuick } from './heartening';
 import { isOdin } from './odin-identity';
 import { shotPace, varietyOf, varietyRules } from './kind-varieties';
+import { dodges } from './shot-evasion';
 import type { Monster, Person } from './person';
 import { isTreeBorn, sproutCombatRules, sproutTier, tierRules } from './sprout-rules';
 import type { TownState } from './town-state';
@@ -251,7 +252,9 @@ export function landShots(town: SwingTown, catchAt: (shot: Shot) => Monster | nu
   list.length = kept;
   for (const shot of due) {
     const foe = shotStrikeSwitch.homing ? town.creatureTarget(shot.foe) : null,
-      mark = foe && foe.health > 0 ? foe : catchAt(shot);
+      caught = foe && foe.health > 0 ? foe : catchAt(shot),
+      // A quick raider may dodge a tree child's shot that arrived (`shot-evasion.ts`).
+      mark = caught && isTreeBorn(shot.shooter) && dodges(town, shot.shooter, caught, shot.loosed) ? null : caught;
     ++swingTally(town)[mark ? 'shotHits' : 'shotMisses'];
     if (mark) town.strike(shot.shooter, mark, shot.from);
     else {

@@ -14,6 +14,7 @@ import { boundForOdin, huntOdin, planRaiderApproach } from './monster-navigation
 import { rankMonster } from './monster-ranks';
 import { f32 as f, hash01 } from './numeric';
 import { Monster, type Person } from './person';
+import { bossPress } from './band-press';
 import { gameMinutes, hardnessNow, outsideCap, siegeRaids } from './raid-progression';
 import { sendRanks, type CombatTown } from './town-monsters';
 import type { TownState } from './town-state';
@@ -96,7 +97,7 @@ export function sendBoss(town: CombatTown, gate: number, daySlot?: number): bool
   // Later is harder for a boss as for every raider that sets out (`hardness`), besides its own growth.
   const grown = Math.pow(bossRules.grow, slot) * (town.combatField ? 1 : hardnessNow(town));
   // The campaign's later bosses are tougher by their step (`campaign-steps.ts`).
-  boss.health = boss.vigor = f(bossRules.health * grown * stepBossHealth(slot));
+  boss.health = boss.vigor = f(bossRules.health * grown * stepBossHealth(slot) * (town.combatField ? 1 : bossPress(town)));
   boss.strength = f(siegeRaids.strength * bossRules.bite * grown);
   planRaiderApproach(town, boss);
   sent.set(town, slot);

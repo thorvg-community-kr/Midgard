@@ -26,6 +26,8 @@ export interface SproutStats {
   trained?: boolean;
   /** A bow's or a staff's reach is this many times its own (`units:reach`, "Longer reach"); absent is one. */
   reach?: number;
+  /** The share of a quick raider's dodging its shots overcome (`units:aim`, "Keen eye", `shot-evasion.ts`). */
+  aim?: number;
   /** Its blows come this many times as often (its kind's "Quick" card); absent is one. */
   quick?: number;
 }
