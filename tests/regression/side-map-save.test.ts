@@ -53,7 +53,7 @@ it('spreads the World Tree to the left of its foot on Map 2, off the ground anyo
   for (const seed of [5, 11, 42]) {
     const map = newOdinTown(seed).world, foot = worldTreeFoot(map)!, base = project(foot.x, foot.y), plan = branchPlan(map),
       area = playArea(map), W = area.width;
-    expect(branchCovers(base, { x: base.x - 900, y: base.y - 900 }, 0, plan)).toBe(true);
+    expect(branchCovers(base, { x: base.x - 400, y: base.y - 696 }, 0, plan)).toBe(true);
     expect(branchCovers(base, { x: base.x + 900, y: base.y - 600 }, 0, plan)).toBe(false);
     for (let cell = 0; cell < area.inside.length; ++cell) {
       const terrain = map.tiles[cell].terrain;

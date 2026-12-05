@@ -15,6 +15,10 @@ import { boughSprays, worldTreeFoot, type BoughGrowth } from '../../engine/src/w
 import { browOf } from '../../engine/src/brow-shape';
 /** How much larger the branch is drawn where it rises beyond Ymir's brow. */
 export const browTreeGrand = 1.35, browTreeNarrow = 0.5;
+/** Map 2's branch (the user, 2026-12-05: "Yes, make it smaller."), so the whole of it reads as a backdrop from the right end. */
+export const sideTreeGrand = 0.8;
+/** How much larger than the wood Map 2's leaves are drawn, so they stay legible on the smaller branch. */
+const sideLeaves = 1.5;
 import { SceneNode, ShapeNode, type PaintNode } from './paint';
 import { bakedShapes, stirBough, type BoughLeaf } from './world-tree-bough';
 import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, throughKnots, type SpineSample, type Twig } from './branch-shape';
@@ -187,9 +191,9 @@ function leftLayout() {
       // Knots the limb passes through (`throughKnots`), not a chain of cubics' control points. It leans left all the way
       // from the water, never straight up or to the right, so its shaded side (`under`, the side facing down the screen)
       // never swaps edges on the way: a swap was the seam that cut the foot from the stem.
-      chain: throughKnots([P(62, 110), P(48, -60), P(28, -190), P(2, -300), P(-45, -400), P(-140, -490), P(-310, -570), P(-510, -640), P(-710, -760), P(-870, -1000), P(-990, -1500), P(-1100, -2800)]),
+      chain: throughKnots([P(62, 110), P(48, -60), P(25, -200), P(-5, -340), P(-45, -480), P(-110, -620), P(-200, -730), P(-330, -810), P(-500, -870), P(-690, -970), P(-860, -1180), P(-990, -1600), P(-1100, -2800)]),
     },
-    fork: Limb = { ...earlier.fork, chain: throughKnots([P(-230, -535), P(-270, -690), P(-305, -880), P(-335, -1150), P(-380, -1800), P(-430, -2800)]) },
+    fork: Limb = { ...earlier.fork, chain: throughKnots([P(-330, -810), P(-355, -950), P(-380, -1150), P(-410, -1400), P(-450, -1900), P(-490, -2800)]) },
     low: Limb = { ...earlier.low, chain: throughKnots([P(10, -50), P(-30, -46), P(-65, -54), P(-92, -74)]), width: (u) => (60 - 52 * u) * (1 + 0.08 * Math.sin(u * 17)) };
   // Each spray leaves its limb forward (the user, 2026-12-05: "The branches I mean are the SMALL TWIGS" growing the
   // reverse way): turned `twigLean` off the limb's growth at its socket, to the side `side` (1 up and outward on the
@@ -200,10 +204,10 @@ function leftLayout() {
     return d.x >= 0 ? { at: s.at, turn: Math.atan2(d.y, d.x), dir: d } : { at: s.at, mirror: true, turn: -Math.atan2(-d.y, -d.x), dir: d };
   };
   const sprays: Spray[] = [
-    along(main, P(40, -150), 1), along(main, P(25, -250), 1), along(main, P(45, -90), 1), along(main, P(-10, -340), 1),
-    along(main, P(40, -200), 1), along(main, P(-60, -420), 1), along(main, P(35, -120), 1), along(main, P(0, -300), 1),
-    along(main, P(-200, -530), 1), along(main, P(-400, -600), -1), along(main, P(-560, -660), 1), along(main, P(-720, -770), -1),
-    along(fork, P(-290, -720), -1), along(fork, P(-315, -950), 1), along(main, P(-860, -990), 1), along(main, P(-960, -1300), -1),
+    along(main, P(40, -150), 1), along(main, P(25, -260), 1), along(main, P(45, -90), 1), along(main, P(-10, -380), 1),
+    along(main, P(30, -200), 1), along(main, P(-60, -520), 1), along(main, P(35, -120), 1), along(main, P(-30, -450), 1),
+    along(main, P(-260, -780), 1), along(main, P(-450, -860), -1), along(main, P(-600, -910), 1), along(main, P(-760, -1030), -1),
+    along(fork, P(-360, -1050), -1), along(fork, P(-390, -1300), 1), along(main, P(-900, -1250), 1), along(main, P(-990, -1600), -1),
   ];
   // The first leaf hangs forward off the low limb's tip end.
   const pendant = along(low, P(-25, -48), -1);
@@ -258,7 +262,7 @@ export function branchTwigs(plan: BranchPlan): { limbs: SpineSample[][]; sprays:
   return {
     limbs: shape.about.map((a) => a.samples),
     sprays: shape.sprays.map((spray, slot) => {
-      const size = leafSize * spraySize(slot), set = { wide: size * (spray.mirror ? -1 : 1), high: size, turn: spray.mirror ? -spray.turn : spray.turn };
+      const size = leafSize * spraySize(slot) * (plan.left ? sideLeaves : 1), set = { wide: size * (spray.mirror ? -1 : 1), high: size, turn: spray.mirror ? -spray.turn : spray.turn };
       return { slot, at: spray.at, stalks: stalksOf('spray-gold', spray.at, set, sprayDrop(slot)) };
     }),
   };
@@ -440,9 +444,9 @@ function limbs(into: SceneNode, base: Point, { main, fork, low, left }: Layout, 
  * One of the kit's sprays or the hanging leaf, its stalk set on `at`, turned and mirrored: the stalks as small limbs
  * (`stalksOf`), then the kit's leaves.
  */
-function leafAt(into: SceneNode, part: LeafPart, at: Point, mirror: boolean, turn: number, tone?: readonly number[], slot = -1): SceneNode {
+function leafAt(into: SceneNode, part: LeafPart, at: Point, mirror: boolean, turn: number, tone?: readonly number[], slot = -1, boost = 1): SceneNode {
   const node = new SceneNode(),
-    size = slot < 0 ? leafSize : leafSize * spraySize(slot),
+    size = (slot < 0 ? leafSize : leafSize * spraySize(slot)) * boost,
     drop = slot < 0 || part === 'first-leaf' ? [] : sprayDrop(slot),
     set = { wide: size * (mirror ? -1 : 1), high: size, turn: mirror ? -turn : turn },
     paths = part === 'first-leaf' ? kit[part].leaves : sprayPaths(part, kit[part].leaves, drop);
@@ -473,7 +477,8 @@ export function* paintWorldTreeSteps(objects: SceneNode, base: Point, growth: Bo
   objects.add(body);
   body.add(veil).add(upper);
   const shape = layout(plan),
-    { sprays, pendantAt } = shape;
+    { sprays, pendantAt } = shape,
+    boost = shape.left ? sideLeaves : 1;
   limbs(upper, base, shape);
   yield;
   limbs(veil, base, shape, palette.bark.lit);
@@ -483,16 +488,16 @@ export function* paintWorldTreeSteps(objects: SceneNode, base: Point, growth: Bo
   for (const { slot, leaf } of wornSprays(growth)) {
     const socket = sprays[slot],
       p = at(socket.at);
-    open(leaf, leafAt(upper, 'spray-gold', p, !!socket.mirror, socket.turn, undefined, slot), p, 1, !!socket.mirror);
-    leafAt(veil, 'spray-gold', p, !!socket.mirror, socket.turn, palette.bark.lit, slot);
+    open(leaf, leafAt(upper, 'spray-gold', p, !!socket.mirror, socket.turn, undefined, slot, boost), p, 1, !!socket.mirror);
+    leafAt(veil, 'spray-gold', p, !!socket.mirror, socket.turn, palette.bark.lit, slot, boost);
     yield;
   }
   // The first tree child's leaf hangs on its own stalk from the low bend, against open water.
   if (growth.leaf) {
     const p = at(pendantAt);
     const hang = shape.pendant ?? { mirror: false, turn: 0.2 };
-    open(0, leafAt(upper, 'first-leaf', p, !!hang.mirror, hang.turn), p, 2.2, !!hang.mirror);
-    leafAt(veil, 'first-leaf', p, !!hang.mirror, hang.turn, palette.bark.lit);
+    open(0, leafAt(upper, 'first-leaf', p, !!hang.mirror, hang.turn, undefined, -1, boost), p, 2.2, !!hang.mirror);
+    leafAt(veil, 'first-leaf', p, !!hang.mirror, hang.turn, palette.bark.lit, -1, boost);
   }
   veil.opacity(0);
   // A few golden leaves come down past the branch now and then (`driftGoldLeaves`).
@@ -518,9 +523,9 @@ export function paintBranchSilhouette(outer: SceneNode, base: Point, growth: Bou
   limbs(into, base, shape, tone);
   for (const { slot } of wornSprays(growth)) {
     const socket = shape.sprays[slot];
-    leafAt(into, 'spray-gold', at(socket.at), !!socket.mirror, socket.turn, tone, slot);
+    leafAt(into, 'spray-gold', at(socket.at), !!socket.mirror, socket.turn, tone, slot, shape.left ? sideLeaves : 1);
   }
-  if (growth.leaf) leafAt(into, 'first-leaf', at(shape.pendantAt), !!shape.pendant?.mirror, shape.pendant?.turn ?? 0.2, tone);
+  if (growth.leaf) leafAt(into, 'first-leaf', at(shape.pendantAt), !!shape.pendant?.mirror, shape.pendant?.turn ?? 0.2, tone, -1, shape.left ? sideLeaves : 1);
   outer.add(into);
 }
 /** A node drawn `plan.grand` times its size about the branch's foot. */
@@ -613,7 +618,7 @@ export function driftGoldLeaves(s: WorldRendererState, town: Town, tree: WorldTr
 function leafBox(at: Point, mirror: boolean | undefined, turn: number, margin: number, dir?: Point, first = false) {
   if (dir) {
     // Along the stalk it runs out the kit's length (the first leaf's own, shorter), and its leaves stand off either side.
-    const reachOut = first ? 120 * leafSize * 1.16 : 390 * leafSize * 1.16, side = first ? 40 : 70, ends = [at, P(at.x + dir.x * reachOut, at.y + dir.y * reachOut)],
+    const reachOut = (first ? 120 : 390) * leafSize * 1.16 * sideLeaves, side = (first ? 40 : 70) * sideLeaves, ends = [at, P(at.x + dir.x * reachOut, at.y + dir.y * reachOut)],
       pts = ends.flatMap((e) => [P(e.x - dir.y * side, e.y + dir.x * side), P(e.x + dir.y * side, e.y - dir.x * side)]);
     const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
     return { x0: Math.min(...xs) - margin, x1: Math.max(...xs) + margin, y0: Math.min(...ys) - margin, y1: Math.max(...ys) + margin };
@@ -653,7 +658,7 @@ export function branchPlan(map: WorldMap): BranchPlan {
   if (!foot) return fullPlan;
   // Map 2: its crown spreads left over the range and the land beyond, kept off only the ground walked in play.
   if (browOf(map)?.scale) {
-    const grand = browTreeGrand, base = project(foot.x, foot.y), area = playArea(map), walked: Point[] = [];
+    const grand = sideTreeGrand, base = project(foot.x, foot.y), area = playArea(map), walked: Point[] = [];
     for (let cell = 0; cell < area.inside.length; ++cell) {
       const x = cell % area.width, y = Math.floor(cell / area.width);
       if (!area.inside[cell] || isWater(map.at(x, y).terrain)) continue;
