@@ -9,6 +9,9 @@ import { RoadNetwork } from '../../packages/engine/src/road-network';
 import { captureShore, restoreShore } from '../../packages/engine/src/saved-shore';
 import { packWorld, unpackWorld } from '../../packages/engine/src/save-game';
 import { shapeShore } from '../../packages/engine/src/shore-shaping';
+import { worldTreeFoot } from '../../packages/engine/src/world-tree-bough';
+import { isWater, unsafeGround } from '../../packages/engine/src/world-types';
+import { branchCovers, branchPlan } from '../../packages/native-renderer/src/world-tree';
 import type { WorldMap } from '../../packages/engine/src/world-map';
 
 afterEach(() => setExperiments(experimentDefaults()));
@@ -22,7 +25,7 @@ const gateFromStart = (map: WorldMap) => {
 it('a Map 2 game loads as Map 2 whatever the setting says now', () => {
   setExperiments({ ...experimentDefaults(), sideMap: true });
   const map = newOdinTown(5).world, saved = captureShore(map);
-  expect(saved.layout).toBe(ShoreLayout.Side);
+  expect(saved.layout).toBe(ShoreLayout.SideSmall);
   setExperiments({ ...experimentDefaults(), sideMap: false });
   // A slot's checkpoint regenerates the shore from its recipe.
   const restored = restoreShore(saved);
@@ -36,4 +39,26 @@ it('a Map 2 game loads as Map 2 whatever the setting says now', () => {
   forgetPlayArea(whole);
   expect(browOf(whole)?.side).toBe(true);
   expect(gateFromStart(whole).x).toBeLessThan(-300);
+});
+
+it('a Map 2 game saved before the smaller valley keeps its wider one', () => {
+  setExperiments({ ...experimentDefaults(), sideMap: true });
+  const small = playArea(newOdinTown(5).world).land, wide = restoreShore({ ...captureShore(newOdinTown(5).world), layout: ShoreLayout.Side, absolute: true, resources: [] });
+  expect(browOf(wide)?.scale).toBeUndefined();
+  expect(playArea(wide).land).toBeGreaterThan(small * 1.4);
+});
+
+it('spreads the World Tree to the left of its foot on Map 2, off the ground anyone walks', () => {
+  setExperiments({ ...experimentDefaults(), sideMap: true });
+  for (const seed of [5, 11, 42]) {
+    const map = newOdinTown(seed).world, foot = worldTreeFoot(map)!, base = project(foot.x, foot.y), plan = branchPlan(map),
+      area = playArea(map), W = area.width;
+    expect(branchCovers(base, { x: base.x - 900, y: base.y - 900 }, 0, plan)).toBe(true);
+    expect(branchCovers(base, { x: base.x + 900, y: base.y - 600 }, 0, plan)).toBe(false);
+    for (let cell = 0; cell < area.inside.length; ++cell) {
+      const terrain = map.tiles[cell].terrain;
+      if (!area.inside[cell] || isWater(terrain) || unsafeGround(terrain)) continue;
+      expect(branchCovers(base, project((cell % W) + 0.5, Math.floor(cell / W) + 0.5), 0, plan), `seed ${seed} cell ${cell}`).toBe(false);
+    }
+  }
 });

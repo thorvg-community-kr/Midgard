@@ -3,7 +3,9 @@ import { browOf, browReach, shoreDesign } from './brow-shape';
 import { experiment } from './experiments';
 import type { WorldMap } from './world-map';
 
-export enum ShoreLayout { Raw, Strand, Brow, Bottom, Side }
+/** `Side` is Map 2 as laid before 2026-12-05 (its saves keep it); `SideSmall` the smaller Map 2 laid since (5 was the
+ * removed Map 3's). */
+export enum ShoreLayout { Raw, Strand, Brow, Bottom, Side, SideSmall = 6 }
 export interface ShoreRecipe {
   seed: number;
   width: number;
@@ -13,11 +15,11 @@ export interface ShoreRecipe {
 export function validShoreRecipe({ seed, width, height, layout }: ShoreRecipe): boolean {
   return Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff &&
     Number.isInteger(width) && width >= 32 && width <= 256 && Number.isInteger(height) && height >= 32 && height <= 256 &&
-    Number.isInteger(layout) && layout >= ShoreLayout.Raw && layout <= ShoreLayout.Side;
+    Number.isInteger(layout) && (layout >= ShoreLayout.Raw && layout <= ShoreLayout.Side || layout === ShoreLayout.SideSmall);
 }
 export function foundingShore(seed: number, side = experiment('sideMap')): ShoreRecipe {
   const layout = experiment('arena')
-    ? (shoreDesign.mode === 'bottom' ? ShoreLayout.Bottom : side ? ShoreLayout.Side : ShoreLayout.Brow) : ShoreLayout.Strand;
+    ? (shoreDesign.mode === 'bottom' ? ShoreLayout.Bottom : side ? ShoreLayout.SideSmall : ShoreLayout.Brow) : ShoreLayout.Strand;
   return { seed: seed >>> 0, width: 176, height: 176, layout };
 }
 const key = (source: number | ShoreRecipe): string => {

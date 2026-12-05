@@ -159,7 +159,8 @@ function closeWays(town: ShoreTown, area: PlayArea, shaping: Shaping): void {
 /** The shore a new game lays now, by the experiments: Map 2 (`side`), Ymir's brow, the way below or the strand. */
 export const designNow = (): ShoreDesign =>
   experiment('arena') ? (experiment('sideMap') && shoreDesign.mode === 'brow' ? 'side' : shoreDesign.mode) : 'strand';
-export type ShoreDesign = 'strand' | 'brow' | 'bottom' | 'side';
+/** `side-wide` is Map 2 as laid before 2026-12-05, kept for its saves. */
+export type ShoreDesign = 'strand' | 'brow' | 'bottom' | 'side' | 'side-wide';
 export function shapeShore(town: ShoreTown, design: ShoreDesign = designNow()): void {
   // Ymir's brow (experiment): the shore within a ring of mountains, the horde coming down through its saddle at the top.
   // No strand and no ways closed: the land itself guides them. The title's still scene is laid the same way.
@@ -167,7 +168,7 @@ export function shapeShore(town: ShoreTown, design: ShoreDesign = designNow()): 
   // Only on a generated founding shore (a map read from a file without Ymir's body keeps the strand).
   if (design !== 'strand' && town.world.giant()) {
     if (design === 'bottom') layBottomWay(town.world);
-    else layBrow(town.world, design === 'side');
+    else layBrow(town.world, design);
     forgetPlayArea(town.world);
     return;
   }

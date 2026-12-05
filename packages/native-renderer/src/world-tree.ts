@@ -7,7 +7,8 @@
 // are traced from that kit by studies/world-tree/bake-wreath.py. No bare twig is drawn.
 import { palette } from '../../content/src/midgard-palette';
 import { point, project, type Point } from '../../engine/src/geometry';
-import { Terrain } from '../../engine/src/world-types';
+import { isWater, Terrain } from '../../engine/src/world-types';
+import { playArea } from '../../engine/src/play-area';
 import type { WorldMap } from '../../engine/src/world-map';
 import { f32, hash01 } from '../../engine/src/numeric';
 import { boughSprays, worldTreeFoot, type BoughGrowth } from '../../engine/src/world-tree-bough';
@@ -65,7 +66,8 @@ const footRoom = { rx: 240, ry: 84 };
  * The branch's layout for a lift: 1 is its full climb; less draws the stretch over the bay flatter (only the first
  * 600 px above the water are pressed down), for a shore whose far side lies close, so it never lies over that land.
  */
-function layoutFor(lift: number, narrow = 1, upright = false) {
+function layoutFor(lift: number, narrow = 1, upright = false, left = false) {
+  if (left) return leftLayout();
   if (upright) return uprightLayout();
   // Narrowed, the arc runs out less far over the water before it climbs: it surges up nearer its foot.
   const P = (x: number, y: number) => point(x > 0 ? x * narrow : x, y >= 0 ? y : y > -600 ? y * lift : y + 600 * (1 - lift));
@@ -116,7 +118,7 @@ function layoutFor(lift: number, narrow = 1, upright = false) {
     { at: P(880, -380), turn: -0.3 },
     { at: P(1180, -1000), turn: -0.5 },
   ];
-  return { main, fork, low, sprays, pendantAt, upright: false };
+  return { main, fork, low, sprays, pendantAt, upright: false, left: false };
 }
 /**
  * The same branch where it rises alone in the open sea beyond Ymir's brow: in the same wood, widths and sprays, it
@@ -151,7 +153,45 @@ function uprightLayout() {
     { at: P(1020, -420), turn: 0.4 },
     { at: P(500, -1250), turn: -0.5 },
   ];
-  return { main, fork, low, sprays, pendantAt: P(150, -30), upright: true };
+  return { main, fork, low, sprays, pendantAt: P(150, -30), upright: true, left: false };
+}
+/**
+ * Map 2's branch (the user, 2026-12-05: "this time they stretch to the LEFT, so that it shows as a background"): it
+ * climbs from the cove up the strip of sea beside the shore, leaning toward it, and over the range above the valley's
+ * right end it sweeps left; the fork climbs out of view from that sweep and the low limb reaches left toward the beach.
+ * Only the wood is laid the other way: its lit side and shade are worked out from the curve, so the light still comes
+ * from the left. The sprays over the strip of sea hang to the right, those on the sweep to the left.
+ */
+function leftLayout() {
+  const P = point,
+    earlier = layoutFor(1),
+    main: Limb = {
+      ...earlier.main,
+      // A little slimmer than the kit where it rises, to keep to the strip of sea beside the shore.
+      width: (u) => earlier.main.width(u) * (0.82 + 0.18 * Math.min(1, u / 0.3)),
+      chain: [P(70, 110), P(68, -60), P(48, -190), P(18, -300), P(-35, -400), P(-140, -500), P(-310, -575), P(-510, -640), P(-710, -760), P(-870, -1000), P(-990, -1500), P(-1100, -2800)],
+    },
+    fork: Limb = { ...earlier.fork, chain: [P(-240, -545), P(-290, -690), P(-320, -880), P(-300, -1150), P(-370, -1800), P(-340, -2800)] },
+    low: Limb = { ...earlier.low, chain: [P(0, -45), P(-30, -52), P(-52, -66), P(-64, -92), P(-66, -130)], width: (u) => (60 - 42 * u) * (1 + 0.08 * Math.sin(u * 17)) };
+  const sprays: { at: Point; mirror?: boolean; turn: number }[] = [
+    { at: P(-40, -60), turn: 0.5 },
+    { at: P(40, -200), turn: -0.45 },
+    { at: P(-65, -135), turn: 0.5 },
+    { at: P(10, -330), turn: -0.4 },
+    { at: P(60, -120), turn: 0.4 },
+    { at: P(-30, -420), turn: -0.4 },
+    { at: P(-20, -40), turn: 0.3 },
+    { at: P(70, -280), turn: 0.45 },
+    { at: P(-200, -530), mirror: true, turn: 0.4 },
+    { at: P(-390, -600), mirror: true, turn: 0.45 },
+    { at: P(-570, -665), mirror: true, turn: 0.4 },
+    { at: P(-720, -770), mirror: true, turn: -0.4 },
+    { at: P(-300, -760), mirror: true, turn: -0.3 },
+    { at: P(-330, -980), mirror: true, turn: -0.4 },
+    { at: P(-830, -900), mirror: true, turn: 0.4 },
+    { at: P(-940, -1250), mirror: true, turn: -0.5 },
+  ];
+  return { main, fork, low, sprays, pendantAt: P(60, -30), upright: true, left: true };
 }
 /** How a map has the branch drawn: how far its stretch over the bay climbs, and which sprays are turned up. */
 export interface BranchPlan {
@@ -169,15 +209,17 @@ export interface BranchPlan {
   narrow?: number;
   /** Risen straight up from the water at once (`uprightLayout`), beyond Ymir's brow. */
   upright?: boolean;
+  /** Map 2: its crown spreads to the left over the range above the valley's right end (`leftLayout`). */
+  left?: boolean;
 }
 type Layout = ReturnType<typeof layoutFor> & { about: { limb: Limb; samples: SpineSample[] }[] };
 const layouts = new Map<string, Layout>();
 /** The layout for a plan, with every limb's samples about (0, 0) for telling what lies behind or under it. */
 function layout(plan: BranchPlan): Layout {
-  const key = `${plan.lift}:${plan.raised}:${plan.narrow ?? 1}:${!!plan.upright}`;
+  const key = `${plan.lift}:${plan.raised}:${plan.narrow ?? 1}:${!!plan.upright}${plan.left ? ':left' : ''}`;
   let found = layouts.get(key);
   if (!found) {
-    const made = layoutFor(plan.lift, plan.narrow ?? 1, plan.upright),
+    const made = layoutFor(plan.lift, plan.narrow ?? 1, plan.upright, plan.left),
       sprays = made.sprays.map((spray, i) =>
         // A flipped spray hangs where it stood or stands where it hung.
         plan.raised & (1 << i)
@@ -364,7 +406,7 @@ function leafAt(into: SceneNode, part: LeafPart, at: Point, mirror: boolean, tur
   const node = new SceneNode(),
     size = slot < 0 ? leafSize : leafSize * spraySize(slot),
     drop = slot < 0 || part === 'first-leaf' ? [] : sprayDrop(slot),
-    set = { wide: size * (mirror ? -1 : 1), high: size, turn },
+    set = { wide: size * (mirror ? -1 : 1), high: size, turn: mirror ? -turn : turn },
     paths = part === 'first-leaf' ? kit[part].leaves : sprayPaths(part, kit[part].leaves, drop);
   for (const shape of paintTwigs(stalksOf(part, at, set, drop), 'bark', tone)) node.add(shape);
   bakedShapes(node, paths, f32(at.x), f32(at.y), set, tone);
@@ -418,7 +460,7 @@ export function* paintWorldTreeSteps(objects: SceneNode, base: Point, growth: Bo
   const count = growth.leaf ? 2 + Math.ceil(wornSprays(growth).length / 3) : 0;
   for (let i = 0; i < count; i++)
     drifts.push({
-      x: (hash01(i, 11, 3) - 0.35) * 900,
+      x: (hash01(i, 11, 3) - 0.35) * 900 * (plan.left ? -1 : 1),
       from: 120 + hash01(i, 5, 7) * 260,
       fall: 16 + hash01(i, 2, 9) * 8,
       every: 38 + hash01(i, 8, 1) * 44,
@@ -474,9 +516,10 @@ export function stirWorldTree(
 ): void {
   const halfWide = width / 2 / view.zoom,
     halfHigh = height / 2 / view.zoom,
+    [toLeft, toRight] = tree.plan.left ? [reach.right, reach.left] : [reach.left, reach.right],
     seen =
-      view.x + halfWide > tree.base.x - reach.left * (tree.plan.grand ?? 1) &&
-      view.x - halfWide < tree.base.x + reach.right * (tree.plan.grand ?? 1) &&
+      view.x + halfWide > tree.base.x - toLeft * (tree.plan.grand ?? 1) &&
+      view.x - halfWide < tree.base.x + toRight * (tree.plan.grand ?? 1) &&
       view.y + halfHigh > tree.base.y - worldTreeHeight * (tree.plan.grand ?? 1) &&
       view.y - halfHigh < tree.base.y + reach.below * (tree.plan.grand ?? 1);
   if ((tree.body.alpha !== 0) !== seen) tree.body.opacity(seen ? 255 : 0);
@@ -556,6 +599,22 @@ export function branchCovers(base: Point, p: Point, margin = 0, plan = fullPlan)
 export function branchPlan(map: WorldMap): BranchPlan {
   const foot = worldTreeFoot(map);
   if (!foot) return fullPlan;
+  // Map 2: its crown spreads left over the range and the land beyond, kept off only the ground walked in play.
+  if (browOf(map)?.scale) {
+    const grand = browTreeGrand, base = project(foot.x, foot.y), area = playArea(map), walked: Point[] = [];
+    for (let cell = 0; cell < area.inside.length; ++cell) {
+      const x = cell % area.width, y = Math.floor(cell / area.width);
+      if (!area.inside[cell] || isWater(map.at(x, y).terrain)) continue;
+      const at = project(x + 0.5, y + 0.5);
+      walked.push(P((at.x - base.x) / grand, (at.y - base.y) / grand));
+    }
+    const shape = layout({ lift: 1, raised: 0, upright: true, left: true });
+    let raised = 0;
+    shape.sprays.forEach((spray, i) => {
+      if (walked.some((q) => inBox(q, leafBox(spray.at, spray.mirror, spray.turn, 0)))) raised |= 1 << i;
+    });
+    return { lift: 1, raised, grand, upright: true, left: true };
+  }
   // Beyond Ymir's brow it rises alone in the open sea, drawn larger (`grand`); its land is measured at that size.
   const grand = browOf(map) ? browTreeGrand : 1,
     base = project(foot.x, foot.y),

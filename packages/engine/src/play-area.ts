@@ -313,7 +313,9 @@ function derive(map: WorldMap): PlayArea {
   // Within the brow the view leans from that shore toward the branch rising on the right, over its first climb.
   let lean = point(0, -1);
   if (brow && foot && shore) {
-    const from = project(shore.x, shore.y), to = project(foot.x, foot.y), dx = to.x + 100 - from.x, dy = to.y - 140 - from.y, size = Math.hypot(dx, dy);
+    // On Map 2 since 2026-12-05 the crown spreads left over the range: the view leans up toward it instead.
+    const from = project(shore.x, shore.y), to = project(foot.x, foot.y), [ox, oy] = brow.scale ? [-60, -420] : [100, -140],
+      dx = to.x + ox - from.x, dy = to.y + oy - from.y, size = Math.hypot(dx, dy);
     if (size) lean = point(dx / size, dy / size);
   }
   return { width, height, inside, near, box, entries, way: one, lairs, field, shore, lean, lift: brow ? browLift : 0, treeReach: brow ? 14 : undefined, land };

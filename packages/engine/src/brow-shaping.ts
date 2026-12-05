@@ -8,7 +8,7 @@
 // the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
 import { f32, hash01 } from './numeric';
 import {
-  browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, type Brow,
+  browFoot, browGapsOf, browInside, deepestOf, passHalf, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, type Brow,
 } from './brow-shape';
 import { Layer, Terrain } from './world-types';
 import { fractalNoise, wildTrees, type WorldMap } from './world-map';
@@ -85,7 +85,7 @@ function woodsAt(brow: Brow, x: number, y: number, under: number, wet: number, l
     copse = smooth((n(9209, 0.13) - 0.5) / 0.14), glade = smooth((0.4 - n(9213, 0.08)) / 0.12),
     lane = 1 - smooth((laneDistance - r.lane) / 2.5),
     home = 1 - smooth((homeDistance - r.home) / 2),
-    woods = r.base + 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
+    woods = r.base + (brow.scale ? browRules.small.woods : 0) + 0.75 * slope + 0.7 * wet + 0.55 * copse - 0.45 * glade - 0.7 * lane - 0.9 * home + 0.25 * (n(9212, 0.4) - 0.5) * 2;
   return clamp01(0.47 + 0.09 * woods);
 }
 /**
@@ -106,6 +106,23 @@ function stoneAt(seed: number, extra: Extra, place: { u: number; v: number; insi
   return patch * smooth((grain - r.cut) / r.soft) * (1 - water);
 }
 /**
+ * Map 2's stone grows out of the ranges (the user, 2026-12-05: "make the stones come out attached to the mountains ...
+ * a bit like a pattern"): a broken apron along the ranges' feet and veins running down from the wall a few tiles into the
+ * floor, thinner farther out; the noise is stretched across the wall so the veins follow its line. None in the lane or
+ * about the start.
+ */
+function veinAt(brow: Brow, extra: Extra, place: ReturnType<typeof browInside>, x: number, y: number, water: number, seaward: boolean): number {
+  const r = browRules.small.veins, seed = brow.seed, n = (salt: number, grain: number) => fractalNoise((seed + salt) >>> 0, x * grain, y * grain, 2),
+    under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)), along = place.top < place.left ? place.u : place.v,
+    banded = fractalNoise((seed + 9221) >>> 0, along * r.across, under * r.down, 2), vein = 1 - Math.abs(2 * banded - 1),
+    reach = r.reach + r.reachVary * n(9222, 0.07), out = clamp01(under / reach),
+    veins = (1 - smooth((under - reach) / 1.5)) * smooth((vein - r.vein - r.thin * out) / 0.08),
+    apron = (1 - smooth((under - r.apron) / 0.8)) * smooth((n(9223, 0.3) - 0.45) / 0.1),
+    lane = 1 - smooth((laneGap(extra.saddle, place.wu, place.wv) - passHalf(brow) - 1) / 1.5),
+    home = smooth((Math.hypot(place.u, place.v) - r.home) / 2);
+  return Math.max(veins, apron) * (1 - lane) * home * smooth((place.inside + 0.4) / 0.6) * (1 - water);
+}
+/**
  * The fields at a point, from what the generator laid there (`was`). Returns how much was changed (0 for nothing), so
  * the tiles there are read again.
  */
@@ -119,7 +136,11 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   // Toward the sea it ends: no range stands on the sea side, it dives into the water past the right spur.
   const crest = place.crest, runs = (1 - smooth((-u - 34) / 8)) * (1 - smooth((u - rightAt(brow, crest) - 1) / 3)),
     mainBreadth = r.slope + 2.5 * (n(9501, 0.05) * 2 - 1),
-    main = across(crest - v, r.foot, mainBreadth) * runs,
+    // Map 2 since 2026-12-05: a deep range, with a higher range behind it, so no sea shows behind the crest.
+    deep = brow.scale ? r.small.wall : undefined,
+    main = across(crest - v, r.foot, mainBreadth + (deep ? deep.depth : 0)) * runs,
+    back = deep ? across(crest - deep.back + deep.backVary * (n(9512, 0.06) * 2 - 1) - v, r.foot * 2, r.slope + 2) * runs : 0,
+    backHeight = deep ? 0.12 + 0.2 * n(9511, 0.08) : 0,
     mainHeight = 0.07 + 0.2 * (0.4 + 0.6 * n(9502, 0.06)) * (1 - 0.35 * smooth((Math.abs(u) - 18) / 12));
   // The left spur, coming down into foothills; the right spur, short, diving into the sea at `spurEnd`.
   // The left range: carried down the valley's left as a real range, peaks stepping down toward the south, and broken
@@ -137,9 +158,10 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     rightSpur = v > crest - 2 ? across(u - rightLine, r.foot, r.slope - 1.5) * rightDies : 0,
     rightHeight = 0.05 + 0.14 * n(9504, 0.07) * rightDies;
   // The way through the range: the saddle in the main ridge, or on Map 2 the pass in the left range (the top closed).
-  const saddle = brow.side ? gap(v, brow.saddle, r.side.pass.half) * leftSpur : gap(u, brow.saddle, r.saddle.half) * main;
+  const saddle = brow.side ? gap(v, brow.saddle, passHalf(brow)) * leftSpur : gap(u, brow.saddle, r.saddle.half) * main;
   const { country, core, wall, up } = countryAt(brow, u, v, brow.side ? extra.saddle.u : extra.saddle.v);
-  const lake = lakeAt(brow, x, y, extra.lake);
+  // Map 2's smaller valley has no room for its lake under the wall: none is laid.
+  const lake = brow.scale ? { water: 0, near: 0 } : lakeAt(brow, x, y, extra.lake);
   // The sea on the right below the spur's end: the coast where the right side runs, the headland and bay its own.
   const eastSea = seaward ? smooth((u - rightLine - 0.4) / 1.2) : 0, eastShore = seaward ? smooth((u - rightLine + 1.6) / 1) * (1 - eastSea) : 0;
   // The sea along the south: the land runs down to a beach and the water's edge below the settlement, the left range
@@ -149,7 +171,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     sea = Math.max(eastSea, southSea),
     shore = Math.max(eastShore, smooth((v - southLine + 1.6) / 1) * (1 - southSea) * westOf * (1 - smooth((v - southLine - 1) / 1)));
   // Land: the valley and the slopes over the old bay, the country beyond the saddle; never where the sea comes in.
-  const fill = Math.max(smooth((place.inside + 3) / 2), main, leftSpur, rightSpur, country) * (1 - sea);
+  const fill = Math.max(smooth((place.inside + 3) / 2), main, back, leftSpur, rightSpur, country) * (1 - sea);
   if (fill > 0) {
     land = mix(land, Math.max(land, 0.2 + 0.14 * n(9201, 0.09)), fill);
     const cold = clamp01((up - 6) / 30) * country;
@@ -170,7 +192,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     ridge = mix(ridge, Math.min(ridge, -0.25), floor);
     // No stone in the lane down from the saddle: it is open meadow the horde comes down.
     const under = Math.min(place.top, place.left, place.right + (seaward ? 99 : 0)),
-      lane = 1 - smooth((laneGap(extra.saddle, u, v) - (brow.side ? r.side.pass.half : r.saddle.half) - 1) / 1.5),
+      lane = 1 - smooth((laneGap(extra.saddle, u, v) - (brow.side ? passHalf(brow) : r.saddle.half) - 1) / 1.5),
       scree = (1 - smooth((under - 0.6) / 2.4)) * (1 - lane);
     elevation = mix(elevation, mix(0.42 + 0.08 * n(9203, 0.08), 0.6 + 0.2 * n(9204, 0.25), scree), floor);
     const underWoods = Math.min(place.top * r.woods.under, place.left, place.right + (seaward ? 99 : 0));
@@ -178,7 +200,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
     touched = Math.max(touched, floor);
   }
   // Heaps of stone above the lake and at the right flank's foot: clusters of outcrops the noise lifts out of the patch.
-  const heap = stoneAt(seed, extra, place, x, y, lake.water);
+  const heap = brow.scale ? veinAt(brow, extra, place, x, y, lake.water, seaward) : stoneAt(seed, extra, place, x, y, lake.water);
   if (heap > 0) {
     elevation = mix(elevation, Math.max(elevation, 0.76 + 0.06 * n(9216, 0.3)), heap);
     touched = Math.max(touched, heap);
@@ -191,9 +213,9 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   }
   // The range itself, worn through at the saddle; and the glen's walls.
   const glenWall = wall * (0.06 + 0.12 * n(9507, 0.1)),
-    highest = Math.max(main * mainHeight, leftSpur * leftHeight, rightSpur * rightHeight, hill * hillHeight, glenWall);
+    highest = Math.max(main * mainHeight, back * backHeight, leftSpur * leftHeight, rightSpur * rightHeight, hill * hillHeight, glenWall);
   if (highest > 0) {
-    const profile = Math.max(main, leftSpur, rightSpur, hill, wall);
+    const profile = Math.max(main, back, leftSpur, rightSpur, hill, wall);
     let target = Math.max(ridge, -0.15 + 0.15 * profile + highest);
     target = mix(target, Math.min(target, -0.3), saddle * (1 - wall));
     ridge = mix(ridge, target, profile);
@@ -203,7 +225,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   }
   // Map 2: the pass and the lane from it to the start are open dry ground, so no pond of the old land pinches them.
   if (brow.side) {
-    const open = 1 - smooth((laneGap(extra.saddle, u, v) - r.side.pass.half) / 1.5);
+    const open = 1 - smooth((laneGap(extra.saddle, u, v) - passHalf(brow)) / 1.5);
     if (open > 0) {
       elevation = mix(elevation, Math.max(elevation, 0.44 + 0.04 * n(9217, 0.2)), open);
       ridge = mix(ridge, Math.min(ridge, -0.2), open * (1 - wall));
@@ -237,7 +259,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   // The sea, and the World Tree's deep cove at the lower right.
   const tree = Math.hypot(place.u - r.tree.u, place.v - r.tree.v);
   if (sea > 0 || tree < r.tree.cove + 2) {
-    const deep = tree < r.tree.cove ? (brow.side ? r.side.deepest : -0.45) + 0.15 * (tree / r.tree.cove) : -0.3 + 0.6 * clamp01((tree - r.tree.cove) / 2);
+    const deep = tree < r.tree.cove ? deepestOf(brow) + 0.15 * (tree / r.tree.cove) : -0.3 + 0.6 * clamp01((tree - r.tree.cove) / 2);
     land = Math.min(land, mix(land, -0.3, sea), deep);
     touched = Math.max(touched, Math.max(sea, tree < r.tree.cove + 2 ? 1 : 0));
   }
@@ -257,10 +279,10 @@ function box(map: WorldMap, brow: Brow): { left: number; top: number; right: num
 function laidAlready(map: WorldMap, brow: Brow): boolean {
   const stride = map.width() * 2 + 1, foot = browFoot(brow), i = Math.round(foot.x * 2), j = Math.round(foot.y * 2),
     { u, v } = browUV(brow, i / 2, j / 2), tree = Math.hypot(u - browRules.tree.u, v - browRules.tree.v);
-  return map.layers[Layer.Land][j * stride + i] === f32((brow.side ? browRules.side.deepest : -0.45) + 0.15 * (tree / browRules.tree.cove));
+  return map.layers[Layer.Land][j * stride + i] === f32(deepestOf(brow) + 0.15 * (tree / browRules.tree.cove));
 }
 /** The saddle for this map. */
-export const browGaps = (map: WorldMap, side = false): Brow => browGapsOf(map.camp(), map.seed(), side);
+export const browGaps = (map: WorldMap, side = false, small = false): Brow => browGapsOf(map.camp(), map.seed(), side, small);
 /** True where the river's course may not run: over the valley, the range over it and the country beyond the saddle. */
 function riverless(brow: Brow, p: Point): boolean {
   const { wu: u, wv: v } = browInside(brow, p.x, p.y);
@@ -291,11 +313,14 @@ function riverEnd(map: WorldMap, brow: Brow): Point | null {
   return gapTo(end) < 60 ? end : null;
 }
 /** Lays the brow round the map's starting point and marks the map for everyone who reads its shape. */
-export function layBrow(map: WorldMap, side = false): void {
-  // A map laid already keeps the brow it was laid with, whichever is asked for now: a loaded Map 2 stays Map 2.
-  const other = browGaps(map, !side), laid = laidAlready(map, other), brow = laid ? other : browGaps(map, side);
+export function layBrow(map: WorldMap, design: 'brow' | 'side' | 'side-wide' = 'brow'): void {
+  // A map laid already keeps the brow it was laid with, whichever is asked for now: a loaded Map 2 stays Map 2, and a
+  // Map 2 laid before 2026-12-05 keeps its wider valley.
+  const asked = browGaps(map, design !== 'brow', design === 'side'),
+    others = [browGaps(map), browGaps(map, true), browGaps(map, true, true)],
+    laid = others.find((brow) => laidAlready(map, brow)), brow = laid ?? asked;
   setBrow(map, brow);
-  if (laid || laidAlready(map, brow)) return;
+  if (laid) return;
   cutRiver(map, brow);
   const extra: Extra = {
     riverEnd: riverEnd(map, brow),
@@ -337,6 +362,31 @@ export function layBrow(map: WorldMap, side = false): void {
         if (hash01(map.seed(), x, y, 0xb17e) < chance) tile.trees = tile.wild = 1;
       }
       // About three in ten of the tiles that grew trees stand open (the user, 2026-12-02: "reduce the trees by about 30%").
-      if (tile.trees && hash01(map.seed(), x, y, 0x7417) < browRules.thin) tile.trees = tile.wild = 0;
+      if (tile.trees && hash01(map.seed(), x, y, 0x7417) < (brow.scale ? browRules.small.thin : browRules.thin)) tile.trees = tile.wild = 0;
+    }
+  if (brow.scale) unhideTrees(map, touched, { left, top, right, bottom });
+}
+/**
+ * Map 2: about half the trees that stand mostly hidden behind a bigger one are left out (the user, 2026-12-05: "there
+ * are many cases of a small tree behind a big tree; reduce such overlapping cases a little"). A tree's size is the
+ * renderer's (`treeAt`: from `hash01` of the seed, the tile and 50 plus its index); in front on the screen are the tiles
+ * one and two rows down within a tile's width, and a second tree of a tile stands behind its first.
+ */
+function unhideTrees(map: WorldMap, touched: Float32Array, box: { left: number; top: number; right: number; bottom: number }): void {
+  const seed = map.seed(), r = browRules.small.hidden,
+    size = (x: number, y: number) => 0.5 + Math.pow(hash01(seed, x, y, 50), 1.3) * 1.05,
+    // Tiles in front: screen offsets (0, 32), (0, 64), (32, 48) and (-32, 48) world pixels.
+    front = [[1, 1], [2, 2], [2, 1], [1, 2]] as const;
+  for (let y = box.top; y <= box.bottom; ++y)
+    for (let x = box.left; x <= box.right; ++x) {
+      const tile = map.at(x, y);
+      if (!touched[y * map.width() + x] || !tile.trees) continue;
+      if (tile.trees > 1 && hash01(seed, x, y, 0x41d3) < r.share) tile.trees = tile.wild = tile.trees - 1;
+      const mine = size(x, y);
+      const hidden = front.some(([dx, dy]) => {
+        const fx = x + dx, fy = y + dy;
+        return map.inside(fx, fy) && map.at(fx, fy).trees > 0 && size(fx, fy) > mine * r.bigger;
+      });
+      if (hidden && hash01(seed, x, y, 0x41d1) < r.share) tile.trees = tile.wild = 0;
     }
 }
