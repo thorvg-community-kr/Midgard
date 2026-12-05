@@ -2,7 +2,7 @@
 // skalds fighting (only their instruments, and the whole fight), and how often each instrument is sent per minute.
 //   node studies/horde-sound/run.mjs ../skald-sound/render <out dir>
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Camera, project, type Point } from '../../packages/engine/src/geometry'
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments'
@@ -13,7 +13,6 @@ import { Calling } from '../../packages/engine/src/person'
 import type { Town } from '../../packages/engine/src/town'
 import { SoundBoard } from '../../packages/native-audio/src/sound-board'
 import { SoundLibrary } from '../../packages/native-audio/src/sound-library'
-import { skaldBeat } from '../../packages/native-audio/src/sound-synthesis'
 import { Cue, Sound } from '../../packages/native-audio/src/sound-types'
 import { combatSounds, CombatSoundState } from '../../apps/web/src/native/game-combat-sound'
 import { sproutSounds } from '../../apps/web/src/native/sprout-sound'
@@ -138,12 +137,14 @@ function measure(name: string, st: Float32Array) {
   let total = 0,
     weighted = 0,
     above5k = 0,
-    below200 = 0
+    below200 = 0,
+    below100 = 0
   for (let i = 0; i < p.length; ++i) {
     total += p[i]
     weighted += p[i] * i * hz
     if (i * hz > 5000) above5k += p[i]
     if (i * hz < 200) below200 += p[i]
+    if (i * hz < 100) below100 += p[i]
   }
   // The strongest three peaks, at least 30 Hz apart.
   const peaks: number[] = []
@@ -159,36 +160,24 @@ function measure(name: string, st: Float32Array) {
     rmsDb: +db(Math.sqrt(sum / Math.max(1, active))).toFixed(1),
     centroidHz: Math.round(weighted / total),
     above5kPct: +((100 * above5k) / total).toFixed(2),
-    below200Pct: +((100 * below200) / total).toFixed(1),
+    under100Pct: +((100 * below100) / total).toFixed(1),
+    from100to200Pct: +((100 * (below200 - below100)) / total).toFixed(1),
+    over200Pct: +((100 * (total - below200)) / total).toFixed(1),
     partialsHz: peaks.map(Math.round)
   }
 }
-/** Onsets: where a 5 ms envelope first rises past a third of its local peak after being quiet; in sixteenths of the beat. */
-function onsets(st: Float32Array): number[] {
-  const x = mono(st),
-    win = Math.round(rate * 0.005),
-    env: number[] = []
-  for (let i = 0; i < x.length; i += win) {
-    let m = 0
-    for (let k = i; k < Math.min(x.length, i + win); ++k) m = Math.max(m, Math.abs(x[k]))
-    env.push(m)
-  }
-  const top = Math.max(...env),
-    found: number[] = []
-  for (let i = 1; i < env.length; ++i)
-    if (
-      env[i] > top * 0.15 &&
-      env[i] > env[i - 1] * 1.8 &&
-      (found.length === 0 || (i * win) / rate - found[found.length - 1] > 0.08)
-    )
-      found.push((i * win) / rate)
-  return found.map((t) => +(t / (skaldBeat / 4)).toFixed(2))
+/** A 16-bit stereo WAV written by `writeWav`, read back. */
+function readWav(path: string): Float32Array {
+  const b = readFileSync(path),
+    n = (b.length - 44) >> 1,
+    x = new Float32Array(n)
+  for (let i = 0; i < n; ++i) x[i] = b.readInt16LE(44 + 2 * i) / 32767
+  return x
 }
 
 const lib = library()
 mkdirSync(out, { recursive: true })
-const table: ReturnType<typeof measure>[] = [],
-  rhythm: Record<string, number[]> = {}
+const table: ReturnType<typeof measure>[] = []
 const single = (name: string, cue: Cue, opts: Partial<Sound> = {}, seconds = 2.2) => {
   const s = Object.assign(new Sound(cue, 1), opts),
     st = alone(lib, s, seconds)
@@ -197,16 +186,11 @@ const single = (name: string, cue: Cue, opts: Partial<Sound> = {}, seconds = 2.2
   return st
 }
 single('heal-lyre', Cue.Lyre, { pitch: 1 })
-single('heal-lyre-a', Cue.Lyre, { pitch: 0.749 })
-for (const [v, label] of [
-  [0, 'A'],
-  [1, 'B'],
-  [2, 'C'],
-  [3, 'pulse']
-] as const)
-  rhythm[`drum-${label}`] = onsets(single(`buff-drum-${label}`, Cue.SkaldDrum, { variant: v }))
-single('attack-horn', Cue.SkaldHorn, { pitch: 1 }, 0.8)
-single('attack-horn-a', Cue.SkaldHorn, { pitch: 0.749 }, 0.8)
+single('attack-drum', Cue.SkaldDrum, { variant: 0 })
+single('attack-drum-deeper', Cue.SkaldDrum, { variant: 1 })
+single('attack-drum-tighter', Cue.SkaldDrum, { variant: 2 })
+single('boss-slam', Cue.BossSlam, { variant: 0 }, 2.5)
+if (process.env.OLD_DRUM) table.push(measure('old pattern drum A', readWav(process.env.OLD_DRUM)))
 single('clash', Cue.Clash, { variant: -1 }, 0.8)
 
 /** A fight of the Combat Simulator with three skalds among the archers. */
@@ -252,6 +236,7 @@ function trio(seconds: number, keepOnly: ((c: Cue) => boolean) | null, skalds = 
     starts: Record<string, number[]> = {}
   let heard = 0n,
     most = 0
+  const voiced = new Map<string, number>()
   for (const e of town.combatEvents()) if (e.serial >= heard) heard = e.serial + 1n
   const people = town.people().filter(isSprout)
   const mid = people.reduce(
@@ -291,11 +276,13 @@ function trio(seconds: number, keepOnly: ((c: Cue) => boolean) | null, skalds = 
     )
     for (const s of app.cues) {
       const name = Cue[s.cue]
-      if (s.cue === Cue.Lyre || s.cue === Cue.SkaldDrum || s.cue === Cue.SkaldHorn) {
+      if (s.cue === Cue.Lyre || s.cue === Cue.SkaldDrum) {
         sent.set(name, (sent.get(name) ?? 0) + 1)
-        ;(starts[name] ??= []).push(+((t + s.delay) / (skaldBeat / 2)).toFixed(3))
+        ;(starts[name] ??= []).push(+t.toFixed(3))
       }
+      const before = board.effectStatistics().accepted
       if (!keepOnly || keepOnly(s.cue)) board.play(s)
+      if (board.effectStatistics().accepted > before) voiced.set(Cue[s.cue], (voiced.get(Cue[s.cue]) ?? 0) + 1)
     }
     board.render(chunk, frame)
     mix.set(chunk, f * frame * 2)
@@ -309,12 +296,13 @@ function trio(seconds: number, keepOnly: ((c: Cue) => boolean) | null, skalds = 
     sent: Object.fromEntries(sent),
     perMinute: Object.fromEntries([...sent].map(([k, v]) => [k, +((v * 60) / seconds).toFixed(1)])),
     starts,
+    voiced: Object.fromEntries([...voiced].filter(([k]) => k === 'Lyre' || k === 'SkaldDrum')),
     most,
     skalds: kept,
     alive
   }
 }
-const skaldOnly = (c: Cue) => c === Cue.Lyre || c === Cue.SkaldDrum || c === Cue.SkaldHorn
+const skaldOnly = (c: Cue) => c === Cue.Lyre || c === Cue.SkaldDrum
 const a = trio(12, skaldOnly),
   b = trio(12, null),
   c = trio(60, skaldOnly),
@@ -322,15 +310,13 @@ const a = trio(12, skaldOnly),
 writeWav(join(out, 'trio-instruments.wav'), a.mix)
 writeWav(join(out, 'trio-fight.wav'), b.mix)
 table.push(measure('trio-instruments (12 s)', a.mix), measure('trio-fight (12 s)', b.mix))
-// Every start should sit on the eighth-note grid (a whole number in eighths).
-const offGrid = Object.values(a.starts)
-  .flat()
-  .filter((x) => Math.abs(x - Math.round(x)) > 0.02).length
+// The least time between two drum hits voiced, and how many were sent.
+const drums = a.starts.SkaldDrum ?? [],
+  leastGap = Math.min(...drums.slice(1).map((t, i) => t - drums[i]))
 const report = {
   table,
-  rhythmInSixteenths: rhythm,
-  trio12: { sent: a.sent, startsInEighths: a.starts, offGrid, skalds: a.skalds },
-  minute: { sent: c.sent, perMinute: c.perMinute, skalds: c.skalds, aliveAtEnd: c.alive },
+  trio12: { sent: a.sent, skalds: a.skalds, leastGapSent: leastGap, voices: a.voiced },
+  minute: { sent: c.sent, voiced: c.voiced, perMinute: c.perMinute, skalds: c.skalds, aliveAtEnd: c.alive },
   noSkalds: { sent: none.sent, skalds: none.skalds }
 }
 writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1))

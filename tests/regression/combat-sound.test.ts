@@ -25,6 +25,7 @@ function fakeApp() {
     folk: Person[] = [],
     wildlife: Monster[] = [],
     town = {
+      told: [] as string[],
       hits: () => hits,
       map: () => ({ seed: () => 5 }),
       monsters: () => monsters,

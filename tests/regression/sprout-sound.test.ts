@@ -21,6 +21,7 @@ function fakeApp() {
     events: TreeWorkEvent[] = [],
     band = { members: [] as number[] },
     town = {
+      told: [] as string[],
       people: () => folk,
       person: (id: number) => folk.find((p) => p.id === id) ?? null,
       folk,

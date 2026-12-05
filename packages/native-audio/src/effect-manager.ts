@@ -89,11 +89,9 @@ function interval(cue: Cue): number {
       return 0.3;
     case Cue.Lyre:
       return 0.5;
-    // A pattern lasts a bar and a half; the song's pulses come every two beats.
+    // Several skalds shooting are a steady beat, never a roll: a hit that comes sooner is dropped.
     case Cue.SkaldDrum:
-      return 0.4;
-    case Cue.SkaldHorn:
-      return 1.5;
+      return 0.22;
     case Cue.GearClack:
       return 0.12;
     case Cue.StockOpen:
@@ -181,8 +179,6 @@ export const crowdCue = (cue: Cue): boolean =>
 /** The horde's share of the melee: its bites and spit never hold more than `maxHorde` of the crowd's slots, so the
  * blows of Odin and his tree children always have room. */
 export const hordeCue = (cue: Cue): boolean => cue === Cue.Bite || cue === Cue.WallHit || cue === Cue.Spit;
-/** A skald's instruments: lyre, drum and horn together hold at most `EffectManager.maxSkald` voices. */
-export const skaldCue = (cue: Cue): boolean => cue === Cue.Lyre || cue === Cue.SkaldDrum || cue === Cue.SkaldHorn;
 export class EffectManager {
   static readonly maxEffects = 8;
   static readonly maxCrowd = 6;
@@ -191,8 +187,6 @@ export class EffectManager {
   static readonly maxPerHit = 3;
   /** Tree-child voices at once, and pops at once: a hundred units are a handful of voices. */
   static readonly maxSprout = 4;
-  /** Skald instrument voices at once, whatever the number of skalds: one pattern and its answer. */
-  static readonly maxSkald = 2;
   /** Enemies breaking at once, and the least time between two: thirty deaths a second are busy, not loud. They sit
    * beside the crowd's slots, never taking a blow's. */
   static readonly maxDeaths = 2;
@@ -224,7 +218,6 @@ export class EffectManager {
       oldest = -1,
       crowd = 0,
       horde = 0,
-      skald = 0,
       quietest = -1;
     for (let i = 0; i < EffectManager.maxEffects; ++i) {
       const s = this.slots[i];
@@ -234,7 +227,6 @@ export class EffectManager {
         if (oldest < 0 || s.token < this.slots[oldest].token) oldest = i;
       }
       if (s.token && !s.boss && hordeCue(s.cue)) ++horde;
-      if (s.token && skaldCue(s.cue)) ++skald;
       if (s.token && !s.boss && crowdCue(s.cue)) {
         ++crowd;
         const q = quietest >= 0 ? this.slots[quietest] : null;
@@ -274,7 +266,6 @@ export class EffectManager {
       chosen = oldest;
     }
     if (!boss && hordeCue(sound.cue) && horde >= EffectManager.maxHorde) return reject();
-    if (skaldCue(sound.cue) && skald >= EffectManager.maxSkald) return reject();
     // A full crowd yields only to a more important crowd sound, never to one of its own rank.
     if (!boss && crowdCue(sound.cue) && crowd >= EffectManager.maxCrowd) {
       if (priority(sound.cue) <= this.slots[quietest].priority) return reject();
