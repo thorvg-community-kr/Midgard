@@ -8,18 +8,25 @@ import type { Point } from '../../engine/src/geometry';
 import type { Town } from '../../engine/src/town';
 import { cloudTonesAt } from './footfall-dust';
 import { burstAt } from './particles/particle-emitters';
+import { hash01 } from '../../engine/src/numeric';
 import type { RecipeName } from './particles/particle-recipes';
 import type { WorldRendererState } from './world-renderer-state';
 
 export const dashWakeRules = {
   /** Width in pixels at zoom 1, as a share of the dasher's height, and its least and most. */
-  width: 0.42,
+  width: 0.55,
   least: 4,
-  most: 34,
+  most: 46,
   /** Under this many tiles a dash leaves no wake (only its bursts). */
   shortest: 0.6,
   /** Dashes kept for the footfall and the lane, seconds past their end. */
   linger: 0.4,
+  /** A boss's scuffs: how many gouges, their length as shares of the lane, the lane's half width in tiles at a
+   * dasher 80 pixels tall, and a gouge's width as a share of the wake's. */
+  scuffs: [3, 4] as const,
+  scuffLength: [0.14, 0.3] as const,
+  scuffHalf: 0.45,
+  scuffWidth: 0.19,
   /** Tiles off a dash's line within which a wrecked thing's small cloud is folded into the wake. */
   lane: 1.2,
 };
@@ -32,7 +39,7 @@ const keep = (s: WorldRendererState, now: number) => {
 };
 
 /** A dash of creature `id` (−1 none) from `from` to `to` over `start`..`end` by a dasher `tall` pixels high. */
-export function dashWake(s: WorldRendererState, town: Town, d: Dash & { tall: number; seed: number }): void {
+export function dashWake(s: WorldRendererState, town: Town, d: Dash & { tall: number; seed: number; scuff?: boolean }): void {
   keep(s, town.clock()).push({ id: d.id, from: d.from, to: d.to, start: d.start, end: d.end });
   if (s.reducedMotion || Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y) < dashWakeRules.shortest) return;
   const a = project(d.from.x, d.from.y), b = project(d.to.x, d.to.y),
@@ -44,6 +51,31 @@ export function dashWake(s: WorldRendererState, town: Town, d: Dash & { tall: nu
     flight: { x: a.x, y: a.y, vx: b.x - a.x, vy: b.y - a.y, arc: Math.max(0.05, d.end - d.start) },
     change: { size: width, life: d.end - d.start + 0.8 },
   });
+  if (d.scuff) scuffs(s, town, d, ground);
+}
+/** A few patches of bare earth scraped along a boss's lane, staggered along it and across it, each laid once the body has
+ * passed its far end, lying a few seconds. */
+function scuffs(s: WorldRendererState, town: Town, d: Dash & { tall: number; seed: number }, ground: string): void {
+  const r = dashWakeRules, vx = d.to.x - d.from.x, vy = d.to.y - d.from.y, length = Math.hypot(vx, vy),
+    ux = vx / length, uy = vy / length, scale = Math.max(0.6, Math.min(1.6, d.tall / 80)),
+    n = r.scuffs[0] + Math.floor(hash01(d.seed, 0, 0x5c0f) * (r.scuffs[1] - r.scuffs[0] + 1)),
+    wide = Math.max(r.least, Math.min(r.most, d.tall * r.width)) * r.scuffWidth;
+  for (let i = 0; i < n; i++) {
+    const h = (k: number) => hash01(d.seed, i, k, 0x5c0f),
+      share = r.scuffLength[0] + (r.scuffLength[1] - r.scuffLength[0]) * h(1),
+      begin = Math.min(1 - share, (i + 0.15 + 0.7 * h(2)) / n * (1 - share) * 1.15),
+      lane = (i % 2 ? 1 : -1) * (0.25 + 0.75 * h(3)),
+      side = lane * r.scuffHalf * scale,
+      p0 = { x: d.from.x + vx * begin - uy * side, y: d.from.y + vy * begin + ux * side },
+      p1 = { x: p0.x + vx * share, y: p0.y + vy * share },
+      a = project(p0.x, p0.y), b = project(p1.x, p1.y), long = Math.hypot(b.x - a.x, b.y - a.y),
+      width = wide * (0.8 + 0.4 * h(4));
+    burstAt(s, town, `dash-scuff-${ground}` as RecipeName, {
+      foot: { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 }, seed: d.seed + i * 13,
+      at: d.start + (d.end - d.start) * Math.min(1, begin + share + 0.08), angle: Math.atan2(b.y - a.y, b.x - a.x),
+      change: { size: long, aspect: Math.min(0.6, width / Math.max(1, long)) },
+    });
+  }
 }
 /** True while creature `id` dashes (its footfall dust is the wake's). */
 export function dashing(s: WorldRendererState, id: number, now: number): boolean {

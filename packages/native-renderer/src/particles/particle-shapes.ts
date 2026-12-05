@@ -322,6 +322,28 @@ const ashMark = (v: number): ParticleShape => {
   return one([patch(1, 0, 0, 140)], [patch(0.42, 0.25 * (bake(v + 141, 3) - 0.5), -0.06, 142)]);
 };
 /**
+ * Earth scraped bare by a boss's dash: a flat patch lying in the ground along +x, one unit long from -0.5 to 0.5 and
+ * a unit across at its widest (the caller's aspect makes it narrow), its edges swelling unevenly in a few long waves
+ * and its ends rounded; its second tone a shallow rut along its far side.
+ */
+const gouge = (v: number): ParticleShape => {
+  const edge = (n: number, salt: number, fat: number) => {
+    const top: number[] = [], bottom: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const x = -0.5 + i / n, body = Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * (i / n))), 0.3),
+        wave = (k: number) => 1 + 0.2 * Math.sin(7 * x + bake(v + salt, k) * 6.3) + 0.14 * Math.sin(15 * x + bake(v + salt, k + 2) * 6.3);
+      top.push(x, -0.5 * fat * body * wave(1));
+      bottom.push(x, 0.5 * fat * body * wave(2));
+    }
+    const pts: number[] = [];
+    for (let i = 0; i <= n; i++) pts.push(top[2 * i], top[2 * i + 1]);
+    for (let i = n - 1; i >= 1; i--) pts.push(bottom[2 * i], bottom[2 * i + 1]);
+    return pts;
+  };
+  const rut = edge(6, 230, 0.3).map((c, i) => (i % 2 ? c - 0.14 : c * (0.6 + 0.15 * bake(v + 231, 1)) - 0.05));
+  return one([smoothLoop(edge(8, 220, 1))], [smoothLoop(rut)]);
+};
+/**
  * A stain on the ground where a boss's blow struck: one uneven patch a unit across, pressed to the ground's slant (half
  * as tall as wide), and its second tone a smaller patch lying on it toward the light on the screen's left.
  */
@@ -485,6 +507,7 @@ export const particleShapes = {
   burst: varied(burst, 4),
   kick: varied(kick, 4),
   ashMark: varied(ashMark, 4),
+  gouge: varied(gouge, 4),
   stain: varied(stain, 4),
   crack: varied(crack, 4),
   tongue: varied(tongue, 4),

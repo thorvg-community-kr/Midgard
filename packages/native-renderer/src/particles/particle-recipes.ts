@@ -105,10 +105,11 @@ export const recipes = {
     align: 'spin', size: [1.7, 2.6], least: 3, sizeCurve: 'steady', tones: ['soil'], toneB: 'soil.shade', layer: 1,
     held: 2, tier: Standing, priority: Priority.Moment, cap: 120, pales: true, fade: 'shrink', stagger: 0.012,
   },
-  /** A low wave of the ground's dust running out from the rim, in two tones, under the figures. */
+  /** The ground's dust thrown out from the rim: a few big uneven swells of clearly different sizes at uneven angles (never
+   * an even necklace of small puffs: the user, 2026-12-06), in two tones, under the figures. */
   'slam-wave': {
-    shape: 'kick', count: 9, lean: 4, life: [0.4, 0.52], motion: 'ease', travel: 'out', speed: [7, 11], spread: 0.25,
-    even: true, ring: 60, squash: 0.5, rise: -2, align: 'upright', size: [3, 4], uneven: true, sizeCurve: 'swell', start: 0.6,
+    shape: 'kick', count: 4, lean: 2, life: [0.5, 0.62], motion: 'ease', travel: 'out', speed: [9, 17], spread: Math.PI * 2,
+    ring: 60, squash: 0.5, rise: -2, align: 'upright', size: [3.5, 8.5], uneven: true, sizeCurve: 'swell', start: 0.6,
     end: 1.5, tones: ['bone.shade@190'], toneB: 'bone@215', layer: 0, held: 3, tier: Ground, priority: Priority.Moment,
     cap: 120, pales: true, fade: 'alpha',
   },
@@ -1083,6 +1084,28 @@ export const recipes = {
     shape: 'lens', count: 2, lean: 1, life: [0.22, 0.3], motion: 'ease', travel: 'out', speed: [8, 13], spread: 0.1,
     squash: 0.5, scatter: [0.6, 2.4], align: 'velocity', size: [11, 15], aspect: 0.32, thin: 0.2, sizeCurve: 'shrink',
     tones: ['bone'], toneB: 'bone.shade', layer: 1, held: 2, tier: Ground, priority: Priority.Crowd, cap: 160, fade: 'none',
+  },
+  /** A boss's dash scraping bare earth through the ground, one a ground: a flat ragged patch of bare earth along its
+   * lane with a shallow rut on its far side (`dash-wake.ts`); the caller sets its line and width. */
+  'dash-scuff-bone': {
+    shape: 'gouge', count: 1, life: 2.8, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1, sizeCurve: 'steady',
+    tones: ['wild'], toneB: 'wild.shade', still: true, layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 48, fade: 'alpha',
+    skipWithReducedMotion: true,
+  },
+  'dash-scuff-sand': {
+    shape: 'gouge', count: 1, life: 2.8, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1, sizeCurve: 'steady',
+    tones: ['soil'], toneB: 'soil.shade', still: true, layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 48, fade: 'alpha',
+    skipWithReducedMotion: true,
+  },
+  'dash-scuff-snow': {
+    shape: 'gouge', count: 1, life: 2.8, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1, sizeCurve: 'steady',
+    tones: ['snow.shade'], toneB: 'slate', still: true, layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 48, fade: 'alpha',
+    skipWithReducedMotion: true,
+  },
+  'dash-scuff-ash': {
+    shape: 'gouge', count: 1, life: 2.8, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1, sizeCurve: 'steady',
+    tones: ['ashDrift.shade'], toneB: 'ash', still: true, layer: 0, held: 4, tier: Ground, priority: Priority.Moment, cap: 48, fade: 'alpha',
+    skipWithReducedMotion: true,
   },
   /** A dash's wake of the ground's dust (`dash-wake.ts`), one a ground: bone, sand on a road, snow, ash. */
   'dash-wake-bone': {
