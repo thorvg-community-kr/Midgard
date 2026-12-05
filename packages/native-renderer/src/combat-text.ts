@@ -84,14 +84,14 @@ const maxFloaters = 64;
  * first; a solid hit shows one time in `solidShare`'s, a glancing one not in a crowd view (more than `crowd` numbers alive).
  */
 export const damageNumberRules = {
-  base: 6.4,
+  base: 5,
   tier: [1, 1.12, 1.25],
   odin: 1.3,
   land: { glancing: 0.8, solid: 1, clean: 1.2 } as Record<HitLand, number>,
   crit: 1.45,
   kill: 1.15,
-  least: 4.6,
-  most: 14.4,
+  least: 3.8,
+  most: 11,
   life: { glancing: 0.45, solid: 0.6, clean: 0.8 } as Record<HitLand, number>,
   critLife: 1,
   cap: 50,
@@ -119,7 +119,15 @@ const chosenScheme = (): NumberScheme => {
     return 'b';
   }
 };
-export const numberScheme: { scheme: NumberScheme } = { scheme: chosenScheme() };
+const edgeAsked = (): boolean => {
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? '').get('numberEdge') !== 'off';
+  } catch {
+    return true;
+  }
+};
+/** `edge` off drops the dark edge of blows' numbers, for the user to compare (`?numberEdge=off`). */
+export const numberScheme: { scheme: NumberScheme; edge: boolean } = { scheme: chosenScheme(), edge: edgeAsked() };
 const white = lit('limewash'), paleGilt = mix(lit('gilt'), white, 0.45);
 const schemeInk = {
   a: { glancing: mix(white, lit('plaster'), 0.5), solid: white, clean: white, crit: lit('gilt'), kill: white },
@@ -230,9 +238,9 @@ function restyle(s: WorldRendererState, item: Floater): void {
   item.front.color = [...(item.color ?? style.color), 255];
   // A blow's number has a thin edge growing with its size (a glancing one's thinnest); in scheme C a crit's is gilt.
   const edge = item.size === undefined ? tone.ink : item.kind === TextKind.Crit && numberScheme.scheme === 'c' ? lit('gilt') : tone.ink;
-  item.back.color = [...edge, 255];
+  item.back.color = [...edge, item.size !== undefined && !numberScheme.edge ? 0 : 255];
   item.back.outline(item.size === undefined ? Math.max(1.6, style.size * 0.2)
-    : Math.max(0.8, size * (item.land === 'glancing' ? 0.1 : item.land === 'clean' || item.kind === TextKind.Crit ? 0.16 : 0.13)), ...edge);
+    : !numberScheme.edge ? 0 : Math.max(0.8, size * (item.land === 'glancing' ? 0.1 : item.land === 'clean' || item.kind === TextKind.Crit ? 0.16 : 0.13)), ...edge);
 }
 function spawn(
   s: WorldRendererState,

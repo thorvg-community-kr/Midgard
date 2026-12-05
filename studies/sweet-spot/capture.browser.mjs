@@ -24,7 +24,7 @@ try {
   for (const [viewName, options] of Object.entries(views).slice(0, 1)) {
     const page = await browser.newPage(options);
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&combat-simulator=first-one&numbers=${process.env.NUMBERS ?? 'b'}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&combat-simulator=first-one&numbers=${process.env.NUMBERS ?? 'b'}${process.env.EDGE === 'off' ? '&numberEdge=off' : ''}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.goldfantasy && (goldfantasy.app.editorSession ?? goldfantasy.app.gameSession)?.game?.town, undefined, { timeout: 180000 });
     await page.evaluate(async () => {
       goldfantasy.host.stop();
