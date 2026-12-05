@@ -78,7 +78,8 @@ export function poseOdin(town: Town, person: Person, figure: Figure, doll: OdinD
   const foot = person.position,
     p = Object.assign(pose, odinRest());
   let facing = 0, held: string | undefined;
-  const reach = m.work ? null : odinReach(town, person),
+  // Walking, he faces his walk only: a giving kept after a press, or its spear easing back, never turns him to the tree.
+  const reach = m.work || m.striding ? null : odinReach(town, person),
     still = !m.striding && !person.inside;
   const swing = swingShown(person, now);
   if (m.work) {
