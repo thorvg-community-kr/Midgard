@@ -267,6 +267,9 @@ function holdLife(app: GameCommandApp, act: OdinAct, by: LifeHold['by']): void {
 /** One press of Give life on the tree: the giving begun if it was not, one step, and never held to run on by itself. */
 function pressLife(app: GameCommandApp, act: OdinAct): void {
   if (!pressGiveLife(app.town, act.id)) {
+    // While the player walks him by the keys a press never pulls him off them toward a tree out of reach (the user,
+    // 2026-12-06: walking away from the target tree he swayed left and right): it gives life only in reach.
+    if ([...inputOf(app.town).keys].some((key) => movement.has(key))) return;
     commit(app, act);
     pressGiveLife(app.town, act.id);
   }
