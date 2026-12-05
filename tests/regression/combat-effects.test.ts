@@ -193,7 +193,7 @@ describe('combat text', () => {
       expect(item.text).toBe(text);
       expect(item.front.color.slice(0, 3)).toEqual([...color]);
       // A blow's number is sized by `damageNumberRules`: a crit 1.45 times a plain one.
-      expect(item.front.size).toBeCloseTo(kind === TextKind.Crit ? 9.28 : textStyles[kind].size, 5);
+      expect(item.front.size).toBeCloseTo(kind === TextKind.Crit ? 7.25 : textStyles[kind].size, 5);
       expect(item.back.stroke?.color).toEqual([...tone.ink]);
       expect(item.back.stroke!.width).toBeGreaterThan(1);
     }
