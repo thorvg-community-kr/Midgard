@@ -112,10 +112,10 @@ describe('the day in rounds', () => {
     expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'night' });
     town.dayFraction();
     expect(daylight(town)).toBe(false);
-    run(town, 86);
+    run(town, 130);
     expect(roundOutlook(town)).toMatchObject({ round: 0, phase: 'night' });
     expect(raiders(town).length).toBe(0);
-    // Ninety seconds in, day 1 begins by itself.
+    // 135 seconds in (`firstNightLength`), day 1 begins by itself.
     run(town, 6);
     expect(roundOutlook(town)).toMatchObject({ round: 1, phase: 'round' });
     expect(town.told).toContain('round:1');

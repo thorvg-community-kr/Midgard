@@ -73,7 +73,7 @@ export const roundRules = {
   bossAt: 0.5,
 };
 /** Seconds of a new game's first night: long enough for the first tent to rise before day 1 begins by itself. */
-export const firstNightLength = 90;
+export const firstNightLength = 135;
 export type RoundPhase = DayPhase;
 /** Set on the tick a battle starts or its field clears. */
 export type RoundBoundary = { round: number; phase: 'round' } | { round: number; phase: 'night'; nightLeft: number };
