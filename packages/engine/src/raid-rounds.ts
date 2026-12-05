@@ -48,6 +48,9 @@ export const roundRules = {
    * (`pressOn`), bulkier and tougher rather than more. Few and tough since 2026-12-03 (the user: "the enemies die far
    * too easily while ours barely die, or we don't really need so many units"): 36 on day 1 to 92 on day 9 (30 to 78 until a harder day 1 was asked for), each
    * raider several blows; it was 100 to 200, most of them felled in one. */
+  /** The share of a night before a boss's day (the user, 2026-12-06: the waits before days 1, 4 and 7 are good, the
+   * others a little shorter; a boss's day comes sooner). */
+  bossEve: 0.7,
   fillFirst: 36,
   fillPerDay: 8,
   /** The day's flow against the stream's (it was 1.5 while 100 to 200 stood afield): with few afield most of the flow is
@@ -126,7 +129,7 @@ function stateOf(town: TownState): RoundState {
     // A new game opens in its first night, a timed preparation by starlight (`firstNightLength`); a load fights out at a
     // dusk the raiders it holds, else stands in a night.
     state = { round, phase: fighting ? 'dusk' : 'night', since: town.time,
-      until: town.time + (fighting || round > 0 ? nightLength() : firstNightLength), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9, hadChildren: livingChildren(town) > 0 };
+      until: town.time + (fighting || round > 0 ? nightLength(round + 1) : firstNightLength), nextGroup: town.time, sent: 0, groups: 0, bossSent: 0, mainBoss: -1, duskAt: -1, bossAt: { x: 0, y: 0 }, bossFell: -1, restUntil: town.time, felled: town.chronicle.monstersSlain, felledAt: town.time, heldAt: -1e9, hadChildren: livingChildren(town) > 0 };
     states.set(town, state);
     // Experience an older save banked through a day is paid at once.
     payBanked(town);
@@ -185,7 +188,7 @@ export function stepRounds(town: CombatTown, gate: number): void {
   const fightingOn = state.phase === 'dusk' || (state.phase === 'round' && state.duskAt >= 0),
     sky = state.phase === 'rest' ? Math.min(1, (town.time - state.since) / dayLength)
       : fightingOn ? 1
-      : state.phase === 'night' ? Math.min(1, 1 - Math.max(0, state.until - town.time) / nightLength()) : progress;
+      : state.phase === 'night' ? Math.min(1, 1 - Math.max(0, state.until - town.time) / nightLength(state.round + 1)) : progress;
   // A new game's first night is its first preparation (the user, 2026-12-01: "It would be good to start from night. That
   // way: build buildings, refine the units and place them → the first starting cycle."), timed like every night since
   // the user's 2026-12-02 word (see `dawn`), posed before the first frame (`poseFirstNight`).
@@ -223,7 +226,7 @@ export function stepRounds(town: CombatTown, gate: number): void {
       // the enemies keep coming out without end"), and the night's end is still counted from the dusk.
       if (progress >= 1 && state.duskAt < 0) {
         state.duskAt = town.time;
-        state.until = town.time + nightLength();
+        state.until = town.time + nightLength(state.round + 1);
       }
       if (progress >= 1 && !bossLives(town, state)) {
         enter(town, state, 'dusk');
@@ -263,7 +266,7 @@ export function stepRounds(town: CombatTown, gate: number): void {
       } else if (alive === 0 && town.time >= state.restUntil) {
         // The rest day over and its field clear: its night, then a dawn with a round.
         enter(town, state, 'night');
-        state.until = town.time + nightLength();
+        state.until = town.time + nightLength(state.round + 1);
       }
       return;
     }
@@ -316,14 +319,14 @@ function bossFallWave(town: CombatTown, state: RoundState): boolean {
     if (state.phase === 'round') {
       enter(town, state, 'dusk');
       state.felledAt = town.time;
-      if (state.duskAt < 0) state.until = town.time + nightLength();
+      if (state.duskAt < 0) state.until = town.time + nightLength(state.round + 1);
     }
     return true;
   }
   state.mainBoss = -1;
   if (state.phase === 'round') {
     enter(town, state, 'dusk');
-    if (state.duskAt < 0) state.until = town.time + nightLength();
+    if (state.duskAt < 0) state.until = town.time + nightLength(state.round + 1);
   }
   return false;
 }
@@ -333,8 +336,9 @@ function bossLives(town: TownState, state: RoundState): boolean {
   if (state.mainBoss < 0) return state.bossSent === 0;
   return town.beasts.some((m) => m.id === state.mainBoss && m.health > 0);
 }
-/** Seconds from dusk to the next dawn (`roundBreather`): the night's battle, then its rest. */
-const nightLength = (): number => Math.max(1, invasionDials().roundBreather);
+/** Seconds from dusk to the dawn of day `next` (`roundBreather`): the night's battle, then its rest; shorter before a
+ * boss's day (`bossEve`), so only the night before a step's first day is a long one. */
+const nightLength = (next: number): number => Math.max(1, invasionDials().roundBreather * (bossRound(next) ? roundRules.bossEve : 1));
 /**
  * The dawn comes by itself and the day begins at once (the user, 2026-12-02: "Remove the start button we press. Just:
  * round end → spending the night, with a time limit, and during it formations can be drawn. (Moving into the
