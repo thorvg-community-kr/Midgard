@@ -126,9 +126,9 @@ export const siegeRaids = {
   rangedFirst: 0.22,
   rangedLast: 0.45,
   rangedFull: 24,
-  /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200, then 80), the days' own
-   * numbers under it (`dayFill`). */
-  mostRaiders: 100,
+  /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200, then 80, then
+   * 100), the days' own numbers under it (`dayFill`), a strong band's more (`bandFill`). */
+  mostRaiders: 130,
   /** Past the cap the horde grows in bulk and toughness, not count: every raider the flow would send while the cap
    * holds it back is pressure, a sum that fades over `pressSeconds` (`pressure`). Each point of it raises a brute's
    * share of the next groups by `pressBrutes`, up to `pressBrutesMost` more (a brute's share never past `brutesAll`),
@@ -308,7 +308,7 @@ export const hardnessNow = (town: TownState): number => {
 };
 /** Each campaign day's own share of health and bite on top of the curve, day 1 first: a step's opening day has no boss
  * to carry it, so its raiders press harder (the user, 2026-12-05: "once rounds 1-2-3 are cleared it gets easy"). */
-export const dayPress: readonly number[] = [1, 0.5, 0.65, 1.3, 1, 1.2, 3.4, 1.25, 1.1];
+export const dayPress: readonly number[] = [1.1, 0.5, 0.65, 0.95, 0.8, 0.8, 1.1, 0.8, 1.1];
 /** The first days' raiders may be weaker: day 1 at `first` of their health and bite, rising evenly to whole by day
  * `whole`. Whole from day 1 since 2026-12-03 (the user: "harder from day 1, stronger enemies"; it was 0.6, so that
  * Odin's thrust felled a first raider in one blow: now it takes two). */

@@ -16,6 +16,7 @@
 //          the next comes at the following dawn. The days counted are the rounds fought, never the sunrises.
 // The day reached is one `round:<n>` entry of `town.told` (`roundReached`); the rest is transient: a load begins at
 // dawn, or at dusk to fight out the raiders a save still holds.
+import { bandFill } from './band-press';
 import { MonsterRank } from './combat-events';
 import { distance, type Point } from './geometry';
 import { eliteSlot, sendElite } from './elite-groups';
@@ -156,11 +157,14 @@ export function dayFlow(town: CombatTown, day: number, progress: number): number
 /** Raiders the day keeps afield through its battle (`fillFirst`), never past the cap: its floor and its own cap. */
 export const dayFill = (day: number): number =>
   Math.min(siegeRaids.mostRaiders, roundRules.fillFirst + roundRules.fillPerDay * (Math.max(1, day) - 1));
+/** The day's floor afield for this band: a band stronger than the day expects meets more of them at once (`bandFill`),
+ * since toughness alone only made each die a little later at a line that holds (2026-12-06: day 7). */
+const fillFor = (town: TownState, day: number): number => Math.min(siegeRaids.mostRaiders, dayFill(day) * bandFill(town));
 /** One group of the day sets out from `gate`, of `size` at most and as much as the cap leaves room for. */
 function sendRoundGroup(town: CombatTown, gate: number, size: number, minutes: number): number {
   const seed = town.world.seed(),
     count = town.raidCount,
-    room = Math.min(size, raidRoom(town) - (siegeRaids.mostRaiders - dayFill(roundReached(town))));
+    room = Math.min(size, raidRoom(town) - (siegeRaids.mostRaiders - fillFor(town, roundReached(town))));
   // What the cap holds back presses on: the next groups come bulkier and tougher (`pressure`).
   pressOn(town, size - room);
   if (room < 1) return 0;
@@ -218,7 +222,7 @@ export function stepRounds(town: CombatTown, gate: number): void {
           due = (dayFlow(town, state.round, Math.min(1, progress)) * overtime * gap) / 60,
           flowed = Math.floor(due) + Number(hash01(seed, state.round, n, 0x40e) < due - Math.floor(due)),
           // Below the day's floor afield (`dayFill`) the group makes up what is missing.
-          size = Math.max(flowed, Math.ceil(dayFill(state.round) - (siegeRaids.mostRaiders - raidRoom(town))));
+          size = Math.max(flowed, Math.ceil(fillFor(town, state.round) - (siegeRaids.mostRaiders - raidRoom(town))));
         if (size > 0) state.sent += sendRoundGroup(town, gate, Math.min(roundRules.groupMost, siegeRaids.groupMost, size), dayMinutes(state.round, Math.min(1, progress)));
         state.nextGroup = town.time + gap;
       }

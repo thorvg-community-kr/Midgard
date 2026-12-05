@@ -226,8 +226,7 @@ function musterRanks(town: CombatTown, gate: number, ranks: readonly MonsterRank
       beast.vigor = f(beast.vigor * hard);
       beast.strength = f(beast.strength * hard);
     }
-    // The campaign's day follows the band's strength (`band-press.ts`): tougher, never biting harder, since Odin's own
-    // health does not grow with his band; it teaches as the day's hardening alone.
+    // The campaign's day follows the band's strength (`band-press.ts`); it teaches as the day's hardening alone.
     if (!forOdin && press !== 1) {
       beast.health = f(beast.health * press);
       beast.vigor = f(beast.vigor * press);

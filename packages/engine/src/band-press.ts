@@ -14,14 +14,17 @@ import type { TownState } from './town-state';
 
 export const bandPressRules = {
   /** The expected band power at each day's dawn, day 1 first (`bandPower`: the geometric mean of the scripted player's dawns on seed 455 over four runs, Odin included). */
-  expected: [13, 15, 18, 44, 60, 85, 213, 340, 380] as number[],
-  /** Raiders' health (never their bite: Odin's health does not grow with his band) goes as (power / expected) to this
-   * power, under one so that growing stronger is still felt. */
+  expected: [13, 15, 18, 44, 60, 85, 160, 240, 270] as number[],
+  /** Raiders' health goes as (power / expected) to this power, under one so that growing stronger is still felt; never their
+   * bite past their own (`musterRanks`). */
   k: 0.8,
   /** A boss's health goes as the raiders' factor to this power. */
   boss: 0.5,
   /** A band that lost its fighters is eased, never below this. */
   least: 0.75,
+  /** A band above the day's expectation meets more raiders at once: the day's floor afield goes as the root of the
+   * press (never below the day's own), up to the cap (`siegeRaids.mostRaiders`). */
+  fill: 0.5,
   most: 2.5,
 };
 /** The fighting tree children's and Odin's strength: the root of their blows a second times their health, so it grows as their count. */
@@ -58,3 +61,5 @@ export function bandPress(town: TownState): number {
 }
 /** A boss's share of the day's factor. */
 export const bossPress = (town: TownState): number => bandPress(town) ** bandPressRules.boss;
+/** The share of the day's floor afield this band meets (`fillFor` in `raid-rounds.ts`). */
+export const bandFill = (town: TownState): number => Math.max(1, bandPress(town)) ** bandPressRules.fill;

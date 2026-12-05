@@ -87,7 +87,7 @@ export const stepRules = {
    * without it Surtr fell in sixteen seconds to a settlement that had held twenty days. */
   bossHealth: 5.5,
   /** Each boss's own share on top, by slot, so every one lives to show all its patterns: the captain and Surtr fell too soon. */
-  bossOwn: [1, 1, 1, 1, 2, 1.3] as readonly number[],
+  bossOwn: [1, 1, 1, 1, 1.2, 1.3] as readonly number[],
   /** Every boss of the campaign, the first step's too, stands this much longer than the stream's boss of its slot: a
    * line that merged and stood together felled the fragment of Ymir in twelve to seventeen seconds, before its first
    * slam, and Surtr in under twenty (the user, 2026-12-01: "I like it hard."). `bossHealth` is on top for the frost and

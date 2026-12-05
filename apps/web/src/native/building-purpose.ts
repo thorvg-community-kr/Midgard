@@ -6,7 +6,8 @@ import { servesResidentsOnly, unsourcedMaterial } from '../../../../packages/eng
 import { Product } from '../../../../packages/engine/src/building-catalog';
 import { isPlayerBuilding } from '../../../../packages/engine/src/faction';
 import { ownHomes } from '../../../../packages/engine/src/own-home';
-import { roomOfHome } from '../../../../packages/engine/src/sprouts';
+import { roomOfHome, sproutRoom } from '../../../../packages/engine/src/sprouts';
+import { sproutRules } from '../../../../packages/engine/src/sprout-rules';
 import { distance, point } from '../../../../packages/engine/src/geometry';
 import type { Building } from '../../../../packages/engine/src/town-models';
 import type { Town } from '../../../../packages/engine/src/town';
@@ -66,6 +67,8 @@ export function buildingPurpose(town: Town, b: Building): Line[] {
     return [
       { text: 'Tree children who live here rest and mend in it.', tone: 'text' },
       { text: `Room for ${room} tree children`, tone: 'text' },
+      // Past the cap a home adds nothing: say so rather than let it be built for nothing.
+      ...(sproutRoom(town) >= sproutRules.mostRoom ? [{ text: `Cap: ${sproutRules.mostRoom}`, tone: 'muted' as const }] : []),
       ...(b.built() ? [{ text: living ? `Home of ${living} tree children` : 'Nobody lives here yet', tone: 'muted' as const }] : []),
     ];
   }

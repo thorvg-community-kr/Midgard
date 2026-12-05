@@ -15,6 +15,7 @@ import { f32 as f, lround, hash01 } from './numeric';
 import { updateGateOpenings } from './gate-progression';
 import { Saga, sagaState } from './gate-seals';
 import { poseStepWeather } from './campaign-steps';
+import { settleStepCover } from './step-cover';
 import { coverDeposits } from './mining';
 import { waitingForAutoWork } from './automatic-work';
 import { advanceGiveLife } from './sprouts';
@@ -140,6 +141,7 @@ export function advance(this: EconomyTown, seconds: number, playSeconds = second
       this.sky.advance(dt, TownState.secondsPerDay, this.yearFraction(), this.dayFraction());
       // The campaign's steps tell the weather (`campaign-steps.ts`).
       poseStepWeather(this);
+      settleStepCover(this);
     }
     this.tick(dt);
     while (this.time >= (this.days + 1) * TownState.secondsPerDay) {

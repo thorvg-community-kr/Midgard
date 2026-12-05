@@ -53,6 +53,7 @@ export const treeBornPhrases: Phrases = {
   'A tree gives {0} tree children.': '나무 하나가 나무아이 {0}명을 줍니다.',
   'Tree children {0}': '나무아이 {0}',
   'Room for {0} tree children': '나무아이 {0}명의 자리',
+  'Cap: {0}': '{0}명 상한',
   'Needs {0} tree children': '나무아이 {0}명 필요',
   'Not for the tree children': '나무아이에게는 필요 없습니다',
   '{0} / {1} tree children': '나무아이 {0} / {1}',

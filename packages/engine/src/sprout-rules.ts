@@ -85,8 +85,8 @@ export const sproutRules = {
    * these numbers. */
   homeRoom: { tent: 3, cottage: 6, townhouse: 9, manor: 12 },
   /** Room never grows past this. */
-  // No cap any more (the user, 2026-12-05: "remove the ally unit cap"): homes alone set the room.
-  mostRoom: Infinity,
+  // 50 since 2026-12-06 (the user: "put in a population cap, at 50"); there was none from 2026-12-05.
+  mostRoom: 50,
   /** Places of room a tree child takes by its tier (index 1 to 3). */
   tierPlaces: [1, 1, 1, 1],
   /** The shares of the tree-born the player can have follow Odin. */
