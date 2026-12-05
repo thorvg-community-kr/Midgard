@@ -71,6 +71,8 @@ class SproutBank {
     private readonly scale: number,
     private readonly giant: boolean,
     private readonly bowPins?: BowPins,
+    /** The nocked arrow's length against the tree child's, for a bow drawn larger. */
+    private readonly arrowLength = 1,
   ) {
     this.motion = new ModularSproutMotion('right', 'male', giant);
   }
@@ -92,7 +94,7 @@ class SproutBank {
       out.push(scaled(sproutModuleMatrix('bow-upper', motion, this.bowPins), scale),
         scaled(sproutModuleMatrix('bow-lower', motion, this.bowPins), scale));
       // The arrow is seen only while it is drawn.
-      out.push(motion.bowDrawn ? scaled(sproutModuleMatrix('arrow', motion), scale) : hidden);
+      out.push(motion.bowDrawn ? scaled(longer(sproutModuleMatrix('arrow', motion), this.arrowLength), scale) : hidden);
     } else out.push(hidden, hidden, hidden);
     if (this.giant) for (const matrix of giantLegMatrices(motion.frame)) out.push(scaled(matrix, scale));
     matrices = out;
@@ -101,6 +103,8 @@ class SproutBank {
   }
 }
 const hidden: Matrix = [0, 0, 0, 0, 0, 0, 0, 0, 1];
+/** The arrow's axis stretched along its length from the grip. */
+const longer = (m: Matrix, k: number): Matrix => k === 1 ? m : [m[0], m[1] * k, m[2], m[3], m[4] * k, m[5], 0, 0, 1];
 const scaled = (m: Matrix, k: number): Matrix => [m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * k, m[5] * k, 0, 0, 1];
 
 /** Paper units the far limbs stand from the near ones in the tree child's rest pose. */
@@ -114,6 +118,11 @@ const frostGearInk: Readonly<Record<string, string>> = {
 /** A string and an arrow along a one-unit axis between two sockets (the tree child's own shapes). */
 const string = [[-0.9, 0], [0.9, 0], [0.9, 1], [-0.9, 1]] as const,
   arrow = [[-1.2, 0], [1.2, 0], [1.2, 0.8], [3.4, 0.8], [0, 1], [-3.4, 0.8], [-1.2, 0.8]] as const;
+/** A bow's string and nocked arrow made bolder (`wide` across, `long` along) so the draw reads at the usual zoom. */
+const bolder = (loop: readonly (readonly [number, number])[], wide: number, long = 1) =>
+  loop.map(([x, y]) => [x * wide, y * long] as const);
+/** How much larger a giant draws its bow than the traced one, about the grip: a giant's bow is a giant's. */
+export const giantBow = { frost: 1.45, fire: 1.2 };
 /** How tall each body stands, in world pixels, before its size among tree children: as the first family's. */
 const heights = { soldier: 17, giant: 41 };
 
@@ -136,7 +145,10 @@ export function modularKind(look: FoeLook): MonsterKind {
     held = item === 'bow' && giant ? 'fireBow' : item,
     armedGiant = giant && !!held,
     support = giant && item === 'bow',
-    bank = new SproutBank(item, shield, scale, giant, held === 'fireBow' ? sheets.modular.fireBowPins : undefined);
+    bowScale = held === 'fireBow' ? giantBow[frost ? 'frost' : 'fire'] : 1,
+    pins = sheets.modular.fireBowPins,
+    bank = new SproutBank(item, shield, scale, giant,
+      held === 'fireBow' ? { tip: pins.tip * bowScale, span: pins.span * bowScale } : undefined, bowScale);
   const originalGear = held ? sheets.modular.arms[held] : [];
   const gear = giant && frost ? originalGear.map(fill => ({ ...fill, ink: frostGearInk[fill.ink] ?? fill.ink })) : originalGear;
   return {
@@ -169,12 +181,13 @@ export function modularKind(look: FoeLook): MonsterKind {
       // The haft sits between the forearms and the fists, whose separate wrist joints keep the grip closed.
       if (armedGiant) nearArm();
       if (held === 'bow' || held === 'fireBow') {
-        const tone = palette.wood.shade;
-        const stave = () => skin.piece('tool', ...paints(gear, { merged: true }));
+        const tone = palette.wood.shade, wide = giant ? 1.9 : 1.4;
+        const stave = () => skin.piece('tool', ...paints(gear, { merged: true, scale: bowScale }));
         if (!armedGiant) stave();
-        skin.piece('bow-upper', fills(tone, string));
-        skin.piece('bow-lower', fills(tone, string));
-        skin.piece('arrow', fills(palette.wood.lit, arrow));
+        skin.piece('bow-upper', fills(tone, bolder(string, wide)));
+        skin.piece('bow-lower', fills(tone, bolder(string, wide)));
+        // The frost nocks the pale bone arrow it looses (`bone-arrow`).
+        skin.piece('arrow', fills(frost ? palette.bone.lit : palette.wood.lit, bolder(arrow, wide)));
         if (armedGiant) stave();
       } else if (held) skin.piece('tool', ...paints(gear, { merged: true, scale: lengths[held] }));
       if (!armedGiant) nearArm();

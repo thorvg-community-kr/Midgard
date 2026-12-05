@@ -16,6 +16,7 @@ import { giantFootDepth, sproutFootY, sproutSockets } from '../../packages/nativ
 import { surtrBlade } from '../../packages/native-renderer/src/surtr-arm';
 import { boughClubAngle } from '../../packages/native-renderer/src/thought-parts';
 import { rimeSurtrKind } from '../../studies/foe-families/rime-surtr';
+import { giantBow } from '../../packages/native-renderer/src/foe-modular';
 
 const foe = (family: Family, body: FoeBody, arms = FoeArms.None): FoeLook => ({ family, body, arms });
 const kindOf = (look: FoeLook, rank = MonsterRank.Grunt) => monsterKind(DungeonKind.Cave, rank, look);
@@ -150,7 +151,8 @@ describe('campaign enemy art', () => {
       expect(covers(children[farFist], sproutSockets.far)).toBe(true);
     }
     expect(covers(children[tool], [0, 0])).toBe(true);
-    const { tip, span } = sheets.modular.fireBowPins;
+    // A giant draws its bow larger about the grip (`giantBow`).
+    const k = giantBow[family === Family.Frost ? 'frost' : 'fire'], tip = sheets.modular.fireBowPins.tip * k, span = sheets.modular.fireBowPins.span * k;
     if (bow) {
       expect(covers(children[tool], [tip, -span])).toBe(true);
       expect(covers(children[tool], [tip, span])).toBe(true);
