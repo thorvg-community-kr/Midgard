@@ -1,6 +1,6 @@
 // Odin's companions are heard now and then (the user, 2026-12-06: "the ravens and the wolves: if they exist, make a wolf
 // sound + a raven sound play now and then"): Huginn and Muninn croak, Geri and Freki howl as a day's battle begins and
-// as a fallen wolf comes back, growl while they bite, and howl once far off in a night's rest. Presentation only:
+// as a fallen wolf comes back, howl now and then while they bite, and howl once far off in a night's rest. Presentation only:
 // read from the engine (`odin-skills.ts`, `battle-state.ts`), timed by `hash01` of the seed, never saved.
 import { Cue, type Sound } from '../../../../packages/native-audio/src'
 import type { Point } from '../../../../packages/engine/src/geometry'
@@ -21,8 +21,9 @@ export const companionSoundRules = {
   /** Seconds between two croaks while the ravens fight, and while they are at peace. */
   croakFight: [14, 30] as const,
   croakPeace: [40, 70] as const,
-  /** Seconds between two growls while a wolf bites; a bite this recent counts as biting. */
-  growlEvery: [12, 25] as const,
+  /** Seconds between two howls while a wolf bites (the user, 2026-12-06: the wolves' sound is the howl, not a
+   * growl; `Cue.CompanionGrowl` is sent by nothing now); a bite this recent counts as biting. */
+  growlEvery: [16, 30] as const,
   biting: 2,
   /** The howl comes this long after the dawn's horn. */
   dawnBeat: 1.2,
@@ -32,7 +33,6 @@ export const companionSoundRules = {
   gap: 4,
   /** Levels against a blow's place (a tree child's voice is 0.5 to 0.9 of its own); the night's howl is far off. */
   howlLevel: 0.5,
-  growlLevel: 0.45,
   croakLevel: 0.6,
   nightLevel: 0.25
 }
@@ -154,7 +154,7 @@ export function companionSounds(app: CompanionSoundApp): void {
   if (
     biter &&
     now >= h.growlAt &&
-    send(app, h, Cue.CompanionGrowl, biter.position, r.growlLevel, h.growls, seed)
+    send(app, h, Cue.CompanionHowl, biter.position, r.howlLevel, h.growls, seed)
   ) {
     h.growls++
     h.growlAt = now + between(r.growlEvery, seed, h.growls, 0xc403)
