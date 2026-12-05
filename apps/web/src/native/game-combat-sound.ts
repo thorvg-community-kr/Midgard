@@ -25,7 +25,8 @@ import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { isBoss } from '../../../../packages/engine/src/boss-raids';
 import { wrecksOf } from '../../../../packages/engine/src/boss-wreck';
 import { Family, dayFamily, familyOf } from '../../../../packages/engine/src/campaign-steps';
-import { Cue, Sound } from '../../../../packages/native-audio/src';
+import type { Sound } from '../../../../packages/native-audio/src';
+import { Cue } from '../../../../packages/native-audio/src';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { heavyBlow, killingBlow } from '../../../../packages/native-renderer/src/kill-fling';
 
@@ -150,7 +151,7 @@ export class CombatSoundState {
   skaldHeard = new WeakSet<Shot>();
   skaldShots = new Map<number, number>();
 }
-export interface CombatSoundApp {
+export type CombatSoundApp = {
   town: Town;
   cues: Sound[];
   camera: { zoom: number };
@@ -164,10 +165,10 @@ function skaldShots(app: CombatSoundApp): void {
   const state = app.combatHud.sound,
     rules = skaldSoundRules;
   for (const shot of shotsInFlight(app.town)) {
-    if (state.skaldHeard.has(shot)) continue;
+    if (state.skaldHeard.has(shot)) {continue;}
     state.skaldHeard.add(shot);
     const by = shot.shooter;
-    if (!isSprout(by) || varietyOf(app.town, by) !== 'skald' || !app.renderer.visible(shot.from)) continue;
+    if (!isSprout(by) || varietyOf(app.town, by) !== 'skald' || !app.renderer.visible(shot.from)) {continue;}
     const count = (state.skaldShots.get(by.id) ?? 0) + 1;
     state.skaldShots.set(by.id, count);
     const pitch = 1 + rules.drumSpread * (2 * hash01(by.id, count, 0xd0d0) - 1),
@@ -176,7 +177,7 @@ function skaldShots(app: CombatSoundApp): void {
   }
 }
 function push(app: CombatSoundApp, s: Sound): boolean {
-  if (!(s.gain > f32(0.03)) || app.cues.length >= 32) return false;
+  if (!(s.gain > f32(0.03)) || app.cues.length >= 32) {return false;}
   app.cues.push(s);
   return true;
 }
@@ -190,7 +191,7 @@ function sound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1
 }
 /** A boss's blow or pattern in view: never quieter than `bossFloor`, with its own room in the mixer. */
 function bossSound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch = 1, variant = -1): boolean {
-  if (!app.renderer.visible(at)) return false;
+  if (!app.renderer.visible(at)) {return false;}
   return sound(app, cue, at, gain, pitch, combatSoundRules.bossFloor, variant, true);
 }
 /** True when a blow on one of Odin's came from where a boss stands: its bite or its pattern's strike. */
@@ -204,13 +205,13 @@ const familyNow = (town: Town): Family => dayFamily(town);
  * creature), else the day's. */
 function fiery(app: CombatSoundApp, creature: number): boolean {
   const known = app.combatHud.sound.bossFire;
-  if (known.has(creature)) return known.get(creature)!;
+  if (known.has(creature)) {return known.get(creature)!;}
   const afield = app.town.monsters().find((m) => m.health > 0 && isBoss(m));
   return afield ? familyOf(app.town, afield) === Family.Fire : familyNow(app.town) === Family.Fire;
 }
 function quiet(state: CombatSoundState, key: string, seconds: number, now: number): boolean {
   const until = state.quietUntil.get(key) ?? -1;
-  if (now < until) return true;
+  if (now < until) {return true;}
   state.quietUntil.set(key, now + seconds);
   return false;
 }
@@ -233,12 +234,12 @@ const strikerOf = (town: Town, hit: Hit): Person | null =>
  * A mace crushes, a staff's bolt splashes, a lightning mage's strike thunders, a shot is an arrow and any other blow
  * clashes. */
 export function blowCue(town: Town, hit: Hit): Cue {
-  if (hit.onPerson && hit.person < 0) return Cue.WallHit;
-  if (hit.onPerson && hit.ranged) return familyNow(town) === Family.Thought ? Cue.Spit : Cue.Arrow;
-  if (hit.onPerson) return Cue.Bite;
+  if (hit.onPerson && hit.person < 0) {return Cue.WallHit;}
+  if (hit.onPerson && hit.ranged) {return familyNow(town) === Family.Thought ? Cue.Spit : Cue.Arrow;}
+  if (hit.onPerson) {return Cue.Bite;}
   // A lightning mage's strike and its leaps are thunder, as Odin's chain lightning is (`kind-varieties.ts`).
   const by = strikerOf(town, hit);
-  if (by && isSprout(by) && varietyOf(town, by) === 'lightning') return Cue.ThunderCrack;
+  if (by && isSprout(by) && varietyOf(town, by) === 'lightning') {return Cue.ThunderCrack;}
   return strikeCues[hit.strike ?? StrikeKind.Single] ?? (hit.ranged ? Cue.Arrow : Cue.Clash);
 }
 /** How a small blow sits beside a grown one: level and pitch, for a tree child striking and for one struck. */
@@ -247,9 +248,9 @@ function smallBlow(town: Town, state: CombatSoundState, hit: Hit): { level: numb
     by = strikerOf(town, hit);
   if (by && isSprout(by))
     // A two-handed maul in small hands is still the heaviest of their blows.
-    return !hit.ranged && combatItem(by)?.hands === 2
+    {return !hit.ranged && combatItem(by)?.hands === 2
       ? { level: rules.sproutBreakerLevel, pitch: rules.sproutBreakerPitch }
-      : { level: rules.sproutLevel, pitch: rules.sproutPitch };
+      : { level: rules.sproutLevel, pitch: rules.sproutPitch };}
   return hit.onPerson && smallOne(state, town, hit.person)
     ? { level: rules.sproutStruckLevel, pitch: rules.sproutPitch }
     : { level: 1, pitch: 1 };
@@ -261,7 +262,7 @@ function blowSounds(app: CombatSoundApp, now: number, felled: readonly CombatEve
     groups = new Map<Cue, Hit[]>();
   const fresh: Hit[] = [];
   for (const hit of app.town.hits()) {
-    if (hit.serial < state.heardBlow) continue;
+    if (hit.serial < state.heardBlow) {continue;}
     state.heardBlow = hit.serial + 1n;
     // A blow whose area caught several is heard once, at its first.
     if (hit.primary !== false && app.renderer.visible(hit.to)) {
@@ -273,18 +274,18 @@ function blowSounds(app: CombatSoundApp, now: number, felled: readonly CombatEve
   let heaviest: Hit | undefined;
   for (const e of felled) {
     const hit = killingBlow(app.town, e);
-    if (!hit) continue;
+    if (!hit) {continue;}
     fells.add(hit);
-    if (!heaviest && heavyBlow(app.town, hit)) heaviest = hit;
+    if (!heaviest && heavyBlow(app.town, hit)) {heaviest = hit;}
   }
   if (heaviest && !quiet(state, 'kill', rules.killGap, now))
-    sound(app, Cue.Crush, heaviest.to, rules.heavyKillLevel, rules.heavyKillPitch * spread(heaviest.serial, 7));
+    {sound(app, Cue.Crush, heaviest.to, rules.heavyKillLevel, rules.heavyKillPitch * spread(heaviest.serial, 7));}
   fresh.sort((a, b) => blowWeight(app, b) - blowWeight(app, a) + (fells.has(b) ? 50 : 0) - (fells.has(a) ? 50 : 0));
   for (const hit of fresh) {
     // A boss's bite is its own, heavy and low, outside the horde's share; a pattern's strike was heard as the pattern.
     if (fromBoss(state, hit)) {
       if (!quiet(state, 'boss-bite', rules.bossBiteGap, now))
-        bossSound(app, Cue.Bite, hit.to, rules.bossBiteLevel, rules.bossBitePitch, familyNow(app.town));
+        {bossSound(app, Cue.Bite, hit.to, rules.bossBiteLevel, rules.bossBitePitch, familyNow(app.town));}
       continue;
     }
     const cue = blowCue(app.town, hit);
@@ -328,7 +329,7 @@ function monsterDeath(app: CombatSoundApp, e: CombatEvent, now: number): void {
   const state = app.combatHud.sound,
     rules = combatSoundRules,
     rank = state.ranks.get(e.creature) ?? state.lastRanks.get(e.creature);
-  if (rank === undefined || !app.renderer.visible(e.position)) return;
+  if (rank === undefined || !app.renderer.visible(e.position)) {return;}
   if (rank === MonsterRank.Guardian) {
     const fire = state.bossFire.get(e.creature) ?? familyNow(app.town) === Family.Fire;
     sound(app, Cue.BossSlam, e.position, rules.slamLevel, 0.8, 0, fire ? 1 : 0);
@@ -353,10 +354,10 @@ function remember(app: CombatSoundApp): void {
   state.bossAt = [];
   state.lastSmall = state.small;
   state.small = new Set();
-  for (const p of town.people()) if (isSprout(p)) state.small.add(p.id);
+  for (const p of town.people()) {if (isSprout(p)) state.small.add(p.id);}
   for (const m of town.monsters()) {
     ranks.set(m.id, m.rank);
-    if (!isBoss(m) || m.health <= 0) continue;
+    if (!isBoss(m) || m.health <= 0) {continue;}
     state.bossAt.push(m.position);
     const fire = familyOf(town, m) === Family.Fire;
     state.bossFire.set(m.id, fire);
@@ -376,7 +377,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
   if (state.town !== town) {
     state.town = town;
     state.heardBlow = 0n;
-    for (const hit of town.hits()) if (hit.serial >= state.heardBlow) state.heardBlow = hit.serial + 1n;
+    for (const hit of town.hits()) {if (hit.serial >= state.heardBlow) state.heardBlow = hit.serial + 1n;}
     state.quietUntil.clear();
     state.voicedAt.clear();
     state.folded.clear();
@@ -410,10 +411,10 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
       case CombatCue.Telegraph: {
         // A giant rears for its war cry in silence; the cry itself is its own bellow, its family's, never two within a
         // second (`giant-cry.ts`).
-        if (e.text === 'cry:rear') break;
+        if (e.text === 'cry:rear') {break;}
         // A common raider's skill winds up in a low, short swing, never more than four times a second (`foe-skills.ts`).
         if (e.text.startsWith('foe:')) {
-          if (seen && !quiet(state, 'foe-windup', 0.25, now)) sound(app, Cue.Swing, e.position, 0.35, 1.25);
+          if (seen && !quiet(state, 'foe-windup', 0.25, now)) {sound(app, Cue.Swing, e.position, 0.35, 1.25);}
           break;
         }
         if (e.text === 'cry' || e.text === 'cry:boss') {
@@ -431,7 +432,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         }
         // A wind-up or a throw: its marks laid together (a pattern's, Surtr's line) are one swing.
         const heard = heardPattern(app.town);
-        if (heard.telegraph === e.at) break;
+        if (heard.telegraph === e.at) {break;}
         heard.telegraph = e.at;
         bossSound(app, Cue.Swing, e.position, combatSoundRules.windupLevel, combatSoundRules.windupPitch);
         break;
@@ -441,27 +442,27 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
       case CombatCue.Slam: {
         const fire = fiery(app, e.creature) ? 1 : 0,
           pattern = e.text.startsWith('boss:') ? e.text.slice(5) : e.creature >= 0 ? 'slam' : 'line';
-        if (quiet(state, `boss:${pattern}`, combatSoundRules.patternGap, now)) break;
+        if (quiet(state, `boss:${pattern}`, combatSoundRules.patternGap, now)) {break;}
         // Its strike covers the bites it lands with.
         state.quietUntil.set('boss-bite', now + combatSoundRules.bossBiteGap);
         const [cue, gain, pitch] = patternCue[pattern] ?? [Cue.BossSlam, 1, 1];
-        if (cue === Cue.BossSlam) bossSound(app, cue, e.position, combatSoundRules.slamLevel * gain, pitch, fire);
-        else bossSound(app, cue, e.position, gain, pitch);
+        if (cue === Cue.BossSlam) {bossSound(app, cue, e.position, combatSoundRules.slamLevel * gain, pitch, fire);}
+        else {bossSound(app, cue, e.position, gain, pitch);}
         break;
       }
       // A level gained says nothing aloud: its notice and the growth cue tell it.
       case CombatCue.Kill:
         monsterDeath(app, e, now);
-        if (seen) felled.push(e);
+        if (seen) {felled.push(e);}
         break;
       // A healer's mend is a soft rise of living wood, at most twice a second; a skald's song its plucked lyre, in one
       // of three keys by the skald.
       case CombatCue.SproutHeal:
-        if (seen && !quiet(state, 'mend', 0.5, now)) sound(app, Cue.LifeRise, e.position, 0.3, 1.5);
+        if (seen && !quiet(state, 'mend', 0.5, now)) {sound(app, Cue.LifeRise, e.position, 0.3, 1.5);}
         break;
       case CombatCue.SkaldSong:
         if (seen && !quiet(state, 'song', 0.5, now))
-          sound(app, Cue.Lyre, e.position, skaldSoundRules.lyreLevel, skaldSoundRules.keys[Math.abs(e.person ?? 0) % 3]);
+          {sound(app, Cue.Lyre, e.position, skaldSoundRules.lyreLevel, skaldSoundRules.keys[Math.abs(e.person ?? 0) % 3]);}
         break;
       case CombatCue.DenDestroyed:
         sound(app, Cue.DenFall, e.position, 1, 1, seen ? 0.4 : 0);
@@ -479,7 +480,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
 const patternHeard = new WeakMap<object, { telegraph: number }>();
 const heardPattern = (town: object) => {
   let heard = patternHeard.get(town);
-  if (!heard) patternHeard.set(town, (heard = { telegraph: -1 }));
+  if (!heard) {patternHeard.set(town, (heard = { telegraph: -1 }));}
   return heard;
 };
 /** The sound of each pattern's strike, from the bosses' own (`boss-patterns.ts`): the heavy blows slam, what is thrown
@@ -505,25 +506,25 @@ const skillCue: Record<SkillCast['skill'], [Cue, number, number]> = {
 function skillSounds(app: CombatSoundApp): void {
   const casts = skillCasts(app.town as unknown as CombatTown), last = heardCast.get(app.town) ?? -1;
   for (const cast of casts) {
-    if (cast.serial <= last) continue;
+    if (cast.serial <= last) {continue;}
     const [cue, gain, pitch] = skillCue[cast.skill];
-    if (app.renderer.visible(cast.from)) sound(app, cue, cast.from, gain, pitch);
+    if (app.renderer.visible(cast.from)) {sound(app, cue, cast.from, gain, pitch);}
   }
-  if (casts.length) heardCast.set(app.town, casts.at(-1)!.serial);
+  if (casts.length) {heardCast.set(app.town, casts.at(-1)!.serial);}
 }
 /** What a boss tears out of the land (`boss-wreck.ts`): a tree falls, a rock breaks, once a pattern step. */
 const wreckHeard = new WeakMap<object, number>();
 function wreckSounds(app: CombatSoundApp, now: number): void {
   const list = wrecksOf(app.town), last = list.at(-1)?.serial ?? 0;
-  if (!wreckHeard.has(app.town)) wreckHeard.set(app.town, last);
+  if (!wreckHeard.has(app.town)) {wreckHeard.set(app.town, last);}
   const heard = wreckHeard.get(app.town)!;
   wreckHeard.set(app.town, last);
   const state = app.combatHud.sound;
   for (const wreck of list) {
-    if (wreck.serial <= heard || app.town.clock() - wreck.at > 0.3 || !app.renderer.visible(wreck.foot)) continue;
-    if (quiet(state, 'boss-wreck', 0.35, now)) break;
-    if (wreck.item === 'tree') bossSound(app, Cue.TreeFall, wreck.foot, 0.8, 0.9);
-    else bossSound(app, Cue.Mine, wreck.foot, 0.8, 0.75);
+    if (wreck.serial <= heard || app.town.clock() - wreck.at > 0.3 || !app.renderer.visible(wreck.foot)) {continue;}
+    if (quiet(state, 'boss-wreck', 0.35, now)) {break;}
+    if (wreck.item === 'tree') {bossSound(app, Cue.TreeFall, wreck.foot, 0.8, 0.9);}
+    else {bossSound(app, Cue.Mine, wreck.foot, 0.8, 0.75);}
     break;
   }
 }
