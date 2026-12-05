@@ -13,7 +13,7 @@ import { bossAfield } from '../../engine/src/boss-raids';
 import { familyOf, type Family } from '../../engine/src/campaign-steps';
 import type { WorldRendererState } from './world-renderer-state';
 import type { MarkShape } from '../../engine/src/danger-marks';
-import { anchorOf, appendShapeCracks, appendShapeOutline } from './boss-mark-shapes';
+import { anchorOf, appendShapeOutline } from './boss-mark-shapes';
 import { showPatternStrike } from './boss-pattern-fx';
 import { updateSurtrFx } from './surtr-fx';
 import { updateStormCallFx } from './storm-call-fx';
@@ -96,24 +96,6 @@ function stainLoop(shape: ShapeNode, rx: number, ry: number, seed: number, salt:
   }
   return appendSmooth(shape, pts, [], 1);
 }
-/** Cracks as filled wedges from the middle out: each narrows with a bend to a sharp end. */
-function appendCracks(shape: ShapeNode, rx: number, ry: number, seed: number, count: number): ShapeNode {
-  for (let i = 0; i < count; i++) {
-    const a = ((i + jitter(seed, 60 + i) * 0.7) / count) * Math.PI * 2,
-      reach = 0.7 + 0.3 * jitter(seed, 80 + i),
-      ex = Math.cos(a) * rx * reach,
-      ey = Math.sin(a) * ry * reach,
-      len = Math.hypot(ex, ey),
-      nx = -ey / len,
-      ny = ex / len,
-      w = Math.max(1.6, len * 0.06),
-      bend = (jitter(seed, 100 + i) - 0.5) * len * 0.18,
-      mx = ex * 0.5 + nx * bend,
-      my = ey * 0.5 + ny * bend;
-    appendSmooth(shape, [nx * w, ny * w, mx + nx * w * 0.6, my + ny * w * 0.6, ex, ey, mx - nx * w * 0.6, my - ny * w * 0.6, -nx * w, -ny * w], [2], 0.8);
-  }
-  return shape;
-}
 /** A mark that holds no danger (a grave about to open, a tree about to be pulled up) is a stain of the earth. */
 const earthy = (event: CombatEvent) => event.text === 'boss:graves' || event.text === 'boss:pull';
 /** The danger colour a step paler at night (as the combat look's particles), so the mark still reads in the dark. */
@@ -135,7 +117,7 @@ function mark(town: Town, kind: MarkKind, event: CombatEvent, duration: number):
     feather = stainLoop(new ShapeNode(), rx * reach, ry * reach, seed, 3, markRules.wobble * 1.6, rx * 0.02, ry * 0.03).fill(...deep, markRules.feather),
     stain = stainLoop(new ShapeNode(), rx, ry, seed, 1, markRules.wobble).fill(...deep, markRules.stain),
     fill = stainLoop(new ShapeNode(), rx, ry, seed, 1, markRules.wobble).fill(...bright, markRules.fill),
-    cracks = appendCracks(new ShapeNode(), rx * markRules.crackReach, ry * markRules.crackReach, seed, event.radius > 1.2 ? 6 : 3).fill(...tone.ink, markRules.cracks);
+    cracks = new ShapeNode();
   node.add(feather).add(stain).add(fill).add(cracks);
   return {
     kind,
@@ -158,7 +140,7 @@ function shapedMark(town: Town, kind: MarkKind, event: CombatEvent, shape: MarkS
     feather = appendShapeOutline(new ShapeNode(), shape, 0.16, 1, markRules.wobble * 1.6, seed + 3).fill(...deep, markRules.feather),
     stain = appendShapeOutline(new ShapeNode(), shape, 0, 1, markRules.wobble, seed).fill(...deep, markRules.stain),
     fill = new ShapeNode().fill(...danger(town, 'lit'), markRules.fill),
-    cracks = new ShapeNode().fill(...tone.ink, markRules.cracks);
+    cracks = new ShapeNode();
   node.add(feather).add(stain).add(fill).add(cracks);
   return { kind, at: event.at, duration, center: { ...anchorOf(shape) }, radius: event.radius, creature: event.creature, node, fill, cracks, shape, tag: shape.tag, seed };
 }
@@ -244,8 +226,7 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
       held = onTwos(age),
       opening = markRules.opens + (1 - markRules.opens) * ease.out(unit(held / markRules.open)),
       size = m.leaving === undefined ? opening : 1 - ease.in(unit(onTwos(now - m.leaving) / markRules.leave)),
-      p = markRules.fillFrom + (1 - markRules.fillFrom) * ease.smooth(unit(held / m.duration)),
-      q = unit((held / m.duration - markRules.cracksFrom) / (1 - markRules.cracksFrom));
+      p = markRules.fillFrom + (1 - markRules.fillFrom) * ease.smooth(unit(held / m.duration));
     m.node.transform([size, 0, at.x, 0, size, at.y, 0, 0, 1]);
     m.node.opacity(s.currentVisibility.sample(m.center) >= 119 ? 255 : 128);
     if (m.shape) {
@@ -254,14 +235,13 @@ export function updateGroundTelegraphs(s: WorldRendererState, town: Town): void 
       if (m.built !== drawing) {
         m.built = drawing;
         appendShapeOutline(m.fill.reset(), m.shape, 0, p, markRules.wobble, m.seed ?? 0);
-        appendShapeCracks(m.cracks.reset(), m.shape, q, m.seed ?? 0);
       }
-      m.cracks.opacity(q > 0 ? 255 : 0);
+      m.cracks.opacity(0);
       return true;
     }
     m.fill.transform([p, 0, 0, 0, p, 0, 0, 0, 1]);
-    m.cracks.transform([q, 0, 0, 0, q, 0, 0, 0, 1]);
-    m.cracks.opacity(q > 0 ? 255 : 0);
+    // No cracks grow from a warning mark (the user, 2026-12-06): it is its field, rim and filling band only.
+    m.cracks.opacity(0);
     return true;
   });
   updateSurtrFx(s, town, state.marks);

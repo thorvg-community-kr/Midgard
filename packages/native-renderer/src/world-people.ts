@@ -40,6 +40,7 @@ import type { Sprite, WorldRendererState } from './world-renderer-state';
 import { standingRow, registerDepth, cullAround, standsInView, viewRect, reachesView, type Reach } from './world-depth';
 import { agentSprite, monsterParts } from './world-sprites';
 import { animalBody, animalSprite, poseAnimal } from './wildlife-sprites';
+import { dashing } from './dash-wake';
 import { fallSeconds, monsterCard, monsterSteps, poseFallenMonster, poseMonster } from './monster-figures';
 import { cardDensity, liftMonsterShadow, nextCardFrame } from './monster-cards';
 import { footfall } from './footfall-dust';
@@ -390,7 +391,8 @@ export function moveAgents(
         facing = rig.facing;
       }
       if (unseen) continue;
-      if (rig && beast.rank !== MonsterRank.Den) {
+      // A dash's footfall dust is its wake's (`dash-wake.ts`).
+      if (rig && beast.rank !== MonsterRank.Den && !dashing(s, beast.id, town.clock())) {
         const steps = monsterSteps(rig.body),
           size = Math.max(0.8, Math.min(beast.rank === MonsterRank.Guardian ? 5 : 3, height / 14));
         footfall(s, town, rig, {

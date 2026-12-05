@@ -1084,6 +1084,27 @@ export const recipes = {
     squash: 0.5, scatter: [0.6, 2.4], align: 'velocity', size: [11, 15], aspect: 0.32, thin: 0.2, sizeCurve: 'shrink',
     tones: ['bone'], toneB: 'bone.shade', layer: 1, held: 2, tier: Ground, priority: Priority.Crowd, cap: 160, fade: 'none',
   },
+  /** A dash's wake of the ground's dust (`dash-wake.ts`), one a ground: bone, sand on a road, snow, ash. */
+  'dash-wake-bone': {
+    shape: 'none', count: 1, life: 1.4, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1, sizeCurve: 'steady',
+    tones: ['bone.shade'], layer: 0, tier: Ground, priority: Priority.Crowd, cap: 40, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'dashWake', spine: 'line', tone: 'bone.shade', light: 'bone', paced: true },
+  },
+  'dash-wake-sand': {
+    shape: 'none', count: 1, life: 1.4, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1, sizeCurve: 'steady',
+    tones: ['sand.shade'], layer: 0, tier: Ground, priority: Priority.Crowd, cap: 40, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'dashWake', spine: 'line', tone: 'sand.shade', light: 'sand', paced: true },
+  },
+  'dash-wake-snow': {
+    shape: 'none', count: 1, life: 1.4, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1, sizeCurve: 'steady',
+    tones: ['snow.shade'], layer: 0, tier: Ground, priority: Priority.Crowd, cap: 40, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'dashWake', spine: 'line', tone: 'snow.shade', light: 'snow', paced: true },
+  },
+  'dash-wake-ash': {
+    shape: 'none', count: 1, life: 1.4, motion: 'ease', speed: 0, spread: 0, align: 'upright', size: 1, sizeCurve: 'steady',
+    tones: ['ash.shade'], layer: 0, tier: Ground, priority: Priority.Crowd, cap: 40, fade: 'none', skipWithReducedMotion: true,
+    trail: { name: 'dashWake', spine: 'line', tone: 'ash.shade', light: 'ash', paced: true },
+  },
 } satisfies Record<string, Recipe>;
 export type RecipeName = keyof typeof recipes;
 export const recipeNames = Object.keys(recipes) as RecipeName[];

@@ -13,6 +13,7 @@ import { chillPace } from '../../engine/src/masteries';
 import { monsterHeight } from './monster-rank-look';
 import { leapSnap, throwShot } from './shots-in-flight';
 import { smallCloud } from './footfall-dust';
+import { dashWake } from './dash-wake';
 import { kindCasts, kindSkillRules, type KindCast } from '../../engine/src/kind-skills';
 import { varietyBySeed } from '../../engine/src/kind-varieties';
 import type { CombatTown } from '../../engine/src/town-monsters';
@@ -40,6 +41,8 @@ function lance(s: WorldRendererState, town: Town, cast: KindCast, go: number): v
       flight: { x: a.x - Math.cos(way) * 6, y: a.y - hands, vx: Math.cos(way) * length, vy: Math.sin(way) * length, arc: 0 },
     });
   burstAt(s, town, 'land-dust', { foot: cast.from, seed: cast.serial * 7 + 1, at: cast.contact - go });
+  // One thin wake of dust along the way it drove, sized by its tier (a child is 16 pixels tall at its first).
+  dashWake(s, town, { id: -1, from: cast.from, to: cast.to, start: cast.contact - go, end: cast.contact, tall: 16 * (1 + 0.25 * (cast.tier - 1)), seed: cast.serial * 7 + 3 });
   burstAt(s, town, 'land-dust', { foot: cast.to, seed: cast.serial * 7 + 2, at: cast.contact, change: { count: 2 } });
 }
 function landing(s: WorldRendererState, town: Town, cast: KindCast, heavy: boolean): void {

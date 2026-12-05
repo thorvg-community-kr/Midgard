@@ -10,6 +10,8 @@ import type { Town } from '../../engine/src/town';
 import type { TownState } from '../../engine/src/town-state';
 import { burstAt, burstAlong, burstOver, streamAt } from './particles/particle-emitters';
 import type { WorldRendererState } from './world-renderer-state';
+import { dashWake } from './dash-wake';
+import { monsterHeight } from './monster-rank-look';
 
 /** Casts farther than this from Odin are not drawn; at most `most` patches burn in the picture. */
 export const foeSkillLook = { reach: 16, most: 10, flight: 0.22, hands: 8 };
@@ -24,8 +26,11 @@ function begun(s: WorldRendererState, town: Town, c: FoeCast): void {
     case FoeSkill.Dive: {
       const off = c.contact;
       burstAt(s, town, 'land-dust', { foot: c.from, seed, at: c.start + (c.skill === FoeSkill.Dive ? foeSkillRules.dive.windup : foeSkillRules.charge.windup), change: { count: 2 } });
-      // A ground rush kicks dust all along its way; a flitter sheds rime as it swoops.
-      if (!crowd && c.skill === FoeSkill.Charge) burstAlong(s, town, 'land-dust', c.from, c.to, 0.9, { seed: seed + 1, at: off - 0.1, change: { count: 1 } });
+      // A ground rush leaves one wake of dust along its way; a flitter sheds rime as it swoops.
+      if (c.skill === FoeSkill.Charge) {
+        const beast = town.creature?.(c.creature), go = c.start + foeSkillRules.charge.windup;
+        dashWake(s, town, { id: c.creature, from: c.from, to: c.to, start: go, end: Math.max(go + 0.05, off), tall: beast ? monsterHeight(town, beast, s) : 20, seed: seed + 1 });
+      }
       if (!crowd && c.skill === FoeSkill.Dive) burstAlong(s, town, 'chill-fleck', c.from, c.to, 0.6, { seed: seed + 2, at: off - 0.15, lift: 12 });
       return;
     }

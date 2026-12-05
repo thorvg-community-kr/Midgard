@@ -15,6 +15,7 @@ import { SceneNode, ShapeNode } from './paint';
 import { charPaint } from './world-trees';
 import { crowded, picture, pose, type Piece } from './boss-held';
 import { smallCloud } from './footfall-dust';
+import { onDashLane } from './dash-wake';
 import { burstAt, streamAt } from './particles/particle-emitters';
 import { odinOf } from '../../engine/src/odin-identity';
 import { namedTone } from './particles/particle-tones';
@@ -96,7 +97,7 @@ function begin(s: WorldRendererState, town: Town, state: WreckFxState, wreck: Wr
       foot: wreck.foot, seed, at: wreck.at, tones: stone, toneB: namedTone('stone.shade'),
       change: { count: few ? 3 : 6, speed: [60, 110], size: [2, 3] },
     });
-    smallCloud(s, town, wreck.foot, seed + 1, wreck.at, few ? 2 : 3, 1.3);
+    if (!onDashLane(s, wreck.foot, wreck.at)) smallCloud(s, town, wreck.foot, seed + 1, wreck.at, few ? 2 : 3, 1.3);
     return;
   }
   // Clods and leaves where it tore out of the ground.

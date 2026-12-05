@@ -1,7 +1,7 @@
 // What each of a boss's own patterns (`boss-patterns.ts`) leaves where it strikes, all of it particles (the `slam-` and
 // `boss-` rows of `particles/particle-recipes.ts`) in the flat two tones of the family that struck: the hammer's wedge
 // of broken ground, the shockwave's breaks rolling out, a tree's leaves and splinters, a rock's stone chunks, the frost
-// breath's swells and rime, the shards breaking at their ends, graves breaking open, the charge's dust along its way,
+// breath's swells and rime, the shards breaking at their ends, graves breaking open, the charge's one wake of dust along its way,
 // the sweep's broken arc, falling fire and the eruption. No ring, no stroke, no glow: stains, cracks as filled wedges,
 // chunks that hop and lie, tongues of flame and round embers (the user, 2026-12-01: "Is a stroke outline really needed
 // on an effect?"). Every time is the engine's; this only reads its cues.
@@ -16,6 +16,8 @@ import { crowded } from './boss-held';
 import { breakGround, fireOver, lineFire, thrownBack } from './boss-strikes';
 import { burstAt } from './particles/particle-emitters';
 import { surtrStrike } from './surtr-fx';
+import { dashWake } from './dash-wake';
+import { patternRules } from '../../engine/src/boss-patterns';
 import { namedTone } from './particles/particle-tones';
 import type { WorldRendererState } from './world-renderer-state';
 
@@ -133,14 +135,11 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       if (shape.kind === 'band') breakGround(s, town, shape.to, 0.45, at, seed, Family.Frost, { cracks: 3, chunks: 1, wave: false, flash: false });
       break;
     case 'charge': {
-      // Dust kicked up along the way it crashed through, and the ground broken where it stopped.
+      // One streamlined wake of the ground's dust along the way it crashed through, and the ground broken where it stopped.
       if (shape.kind !== 'band') break;
-      const length = distance(shape.from, shape.to);
-      for (let i = 1; i <= Math.ceil(length / 1.4); ++i) {
-        const u = Math.min(1, (i * 1.4) / length), p = { x: shape.from.x + (shape.to.x - shape.from.x) * u, y: shape.from.y + (shape.to.y - shape.from.y) * u };
-        breakGround(s, town, p, 0.5, at + u * 0.4, seed + i * 31, family, { cracks: 2, chunks: 1, flash: false });
-      }
-      breakGround(s, town, shape.to, 1, at + 0.4, seed + 900, family, { cracks: 5, chunks: 3 });
+      const length = distance(shape.from, shape.to), boss = bossAfield(town);
+      dashWake(s, town, { id: event.creature, from: shape.from, to: shape.to, start: at, end: at + patternRules.charge.dash, tall: boss ? monsterHeight(town, boss, s) : 80, seed });
+      breakGround(s, town, shape.to, 1, at + patternRules.charge.dash, seed + 900, family, { cracks: 5, chunks: 3 });
       thrownBack(s, town, { ...event, position: middle }, length / 2, seed);
       break;
     }
@@ -150,10 +149,9 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       if (shape.kind !== 'band') break;
       const length = distance(shape.from, shape.to), few = crowded(town),
         snow = [namedTone('rimeCrest'), namedTone('snow')], edge = namedTone('bannerBlue.shade');
-      for (let i = 1, n = Math.max(2, Math.ceil(length / 0.8)); i <= n; ++i) {
-        const u = i / n, p = { x: shape.from.x + (shape.to.x - shape.from.x) * u, y: shape.from.y + (shape.to.y - shape.from.y) * u };
-        burstAt(s, town, 'slam-chunk', { foot: p, seed: seed + i * 17, at: at + u * 0.25, tones: snow, toneB: edge, change: { count: few ? 2 : 3, speed: [35, 70], size: [2.2, 3.2] } });
-      }
+      // One wake of the ground's dust along the way it slid, in place of clods all along it.
+      const boss = bossAfield(town);
+      dashWake(s, town, { id: event.creature, from: shape.from, to: shape.to, start: at, end: at + patternRules.lunge.dash, tall: boss ? monsterHeight(town, boss, s) : 80, seed: seed + 11 });
       burstAt(s, town, 'slam-chunk', { foot: shape.to, seed: seed + 700, at: at + 0.25, tones: snow, toneB: edge, change: { count: few ? 6 : 12, speed: [60, 120], size: [2.4, 3.6] } });
       // A low cloud of snow thrown up where it stops.
       burstAt(s, town, 'boss-breath', { foot: shape.to, lift: 6, seed: seed + 703, at: at + 0.25, change: { spread: Math.PI, speed: [30, 70], count: few ? 6 : 10 } });

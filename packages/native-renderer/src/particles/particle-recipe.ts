@@ -160,6 +160,8 @@ export interface Recipe {
     tone: string;
     light?: string;
     span?: readonly [number, number];
+    /** A `line` trail whose reach grows over the burst's `arc` seconds (a dash's length) instead of the recipe's frames. */
+    paced?: boolean;
   };
   /** Sub-emitters: at this share of its life (1 its end) it starts a burst of `recipe` where it is (`pose`) or along the flight it flew (`flight`). */
   then?: readonly { recipe: string; at: number; inherit?: 'pose' | 'flight'; count?: number }[];

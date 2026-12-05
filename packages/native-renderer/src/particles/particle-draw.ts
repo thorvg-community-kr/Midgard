@@ -249,7 +249,9 @@ const outExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, now: number, dx: number, dy: number, depth: number, paleBit: number, t: number): void {
   const trail = r.trail!,
     recipe = trailRecipes[trail.name],
-    age = now - p.born[i],
+    lived = now - p.born[i],
+    // A paced trail reaches its head as the dash it follows arrives (`arc` holds the dash's seconds), then runs on.
+    age = trail.paced && p.arc[i] > 0 ? (lived < p.arc[i] ? (lived / p.arc[i]) * (recipe.reach / 60) : recipe.reach / 60 + lived - p.arc[i]) : lived,
     movingEnd = r.attachment === 'flightEnd',
     x0 = p.x[i] + (movingEnd ? 0 : dx),
     y0 = p.y[i] + (movingEnd ? 0 : dy),

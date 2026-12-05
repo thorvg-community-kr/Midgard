@@ -451,5 +451,8 @@ export const trailRecipes = {
   shaftStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 2.2, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A merged unit's charge or glide: a thick sliver the length of the way it went (`kind-skill-fx.ts`). */
   skillLance: { reach: 3, peak: 3, breakAt: 9, life: 16, held: 2, taper: { width: 5, tail: 0.85, head: 0.1, tailPower: 1.6 }, stations: 9, thinStart: 0.6, pieces: 3, gaps: 0.25, thinning: 0.6, drift: 0.6 },
+  /** A dash's wake on the ground (`dash-wake.ts`): one long sliver thin where the dash began and swelling toward where it
+   * is, its reach paced by the dash; after it arrives it parts in two and thins away in flat steps on threes. */
+  dashWake: { reach: 12, peak: 12, breakAt: 15, life: 45, held: 3, taper: { width: 1, tail: 0.92, head: 0.14, tailPower: 1.25, headPower: 0.6 }, stations: 11, thinStart: 0.35, pieces: 2, gaps: 0.12, thinning: 0.8, drift: 0.5, companion: { width: 0.5, offset: 0.12, length: 0.7 } },
 } satisfies Record<string, TrailRecipe>;
 export type TrailName = keyof typeof trailRecipes;
