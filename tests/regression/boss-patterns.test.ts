@@ -98,7 +98,8 @@ describe('boss patterns', () => {
     const kinds = [BossKind.Fragment, BossKind.RimeGiant, BossKind.Lord, BossKind.King, BossKind.Captain, BossKind.Surtr];
     for (const [slot, kind] of kinds.entries()) {
       for (const id of [...kindPatterns[kind], ...(kind === BossKind.Surtr ? ['eruption' as const] : [])]) {
-        if (id === 'graves') continue;
+        // A charge's or a lunge's lane is struck by its body as it runs after the landing, not at it.
+        if (id === 'graves' || id === 'charge' || id === 'lunge') continue;
         const { town, boss } = staged(slot);
         expect(bossKind(town, boss)).toBe(kind);
         const { pairs, landed } = play(town, boss, id);

@@ -52,7 +52,8 @@ export const foeSkillRules = {
   earlySlow: 2,
   /** At most this many casts begin across the horde in one second. */
   perSecond: 8,
-  charge: { from: 2, to: 4, windup: 0.3, speed: 7, power: 1.6, push: 0.35, short: 0.55 },
+  /** `contact`: how far past where it stops short its blow still meets the mark's body. */
+  charge: { from: 2, to: 4, windup: 0.3, speed: 7, power: 1.6, push: 0.35, short: 0.55, contact: 0.25 },
   dive: { from: 1.2, to: 3.2, windup: 0.2, speed: 6, power: 1.4, past: 0.6 },
   slam: { windup: 0.9, radius: 1.1, power: 1.5, push: 0.4 },
   stomp: { windup: 1.0, radius: 1.3, power: 1.2, push: 0.25 },
@@ -69,6 +70,8 @@ export const foeSkillRules = {
   leap: 0.55,
   mostPatches: 16,
 };
+/** For the studies: how far each charge's or pounce's mark stood from its body when struck. */
+export const foeContacts: number[] = [];
 /** For the studies: false turns every common raider's skill off. */
 export const foeSkillSwitch = { on: true };
 
@@ -305,13 +308,16 @@ function act(town: BiteTown, beast: Monster, o: Own, breed: Breed, power: number
       const span = Math.max(1e-3, cast.contact - windupEnd), t = Math.min(1, (town.time - windupEnd) / span),
         at = add(cast.from, scale(sub(cast.to, cast.from), t));
       if (town.grid.walkable(at)) beast.position = at;
-      // A dive strikes as it passes its mark; a charge as it arrives.
-      const passing = cast.skill === FoeSkill.Dive && mark && distance(at, mark.position) < 0.6;
+      // A dive strikes as it passes its mark; a charge as its body meets the mark, on the way or as it arrives; a pounce
+      // as it lands. Nobody is struck ahead of the body.
+      const reach = foeSkillRules.charge.short + foeSkillRules.charge.contact,
+        passing = mark && (cast.skill === FoeSkill.Dive ? distance(at, mark.position) < 0.6 : cast.skill === FoeSkill.Charge && distance(beast.position, mark.position) <= reach);
       if (t >= 1 || passing) {
         o.acting!.done = true;
         cast.contact = town.time;
         cast.end = town.time + (cast.skill === FoeSkill.Dive ? Math.max(0.05, (1 - t) * span) : 0.25);
-        if (mark && mark.health > 0 && distance(mark.position, beast.position) <= 1.2) {
+        if (mark && mark.health > 0 && distance(mark.position, beast.position) <= (cast.skill === FoeSkill.Dive ? 1.2 : reach)) {
+          foeContacts.push(distance(mark.position, beast.position));
           const r = cast.skill === FoeSkill.Dive ? foeSkillRules.dive : foeSkillRules.charge;
           monsterBite(town, beast, mark, breed, power * r.power);
           if (cast.skill !== FoeSkill.Dive && mark.health > 0 && !mark.swing) pushAway(town, mark, beast.position, foeSkillRules.charge.push);
@@ -319,6 +325,7 @@ function act(town: BiteTown, beast: Monster, o: Own, breed: Breed, power: number
         // A fire wolf's leap leaves the ground burning along its way.
         if (cast.skill === FoeSkill.Pounce && cast.family === Family.Fire)
           for (const k of [0.3, 0.65, 1]) burnAt(town, add(cast.from, scale(sub(beast.position, cast.from), k)), beast, breed, power);
+        if (cast.skill === FoeSkill.Charge && t < 1) cast.to = { ...beast.position };
         if (cast.skill === FoeSkill.Dive && t < 1) {
           // It keeps its swoop on to the end of its line.
           o.acting!.done = false;

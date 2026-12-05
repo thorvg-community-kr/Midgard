@@ -151,6 +151,8 @@ export interface KindCast {
   /** A leaping strike (`leap-opener.ts`): seconds of its flight before the contact, its card's level and foe. */
   go?: number;
   level?: number;
+  /** A charge or a glide: the enemies its body has already met on the way. */
+  passed?: Set<number>;
 }
 interface Pending {
   at: number;
@@ -456,13 +458,10 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       hit(town, p, m, power, kind, from, i === 0);
     });
   switch (cast.skill) {
-    case 'charge': {
-      const list = alongLine(town, cast.from, cast.to, r.charge.width, pair(r.charge.most, tier)).map((e) => e.m);
-      strikeAll(list, r.charge.power, StrikeKind.Pierce, cast.from);
-      const push = pair(r.charge.push, tier);
-      for (const m of list) if (m.health > 0 && m.rank !== MonsterRank.Guardian) pushAway(town, m, aside(cast.from, cast.to, m.position), push);
+    case 'charge':
+    case 'glide':
+      passBy(town, p, cast);
       break;
-    }
     case 'riposte': {
       const r2 = r.riposte, beast = cast.foe !== undefined ? town.creatureTarget(cast.foe) : null,
         list = alongLine(town, cast.from, cast.to, r2.width, r2.most).map((e) => e.m);
@@ -470,9 +469,6 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       strikeAll(list.slice(0, r2.most), r2.power, StrikeKind.Pierce, cast.from);
       break;
     }
-    case 'glide':
-      strikeAll(alongLine(town, cast.from, cast.to, r.glide.width, pair(r.glide.most, tier)).map((e) => e.m), r.glide.power, StrikeKind.Pierce, cast.from);
-      break;
     case 'opener':
       landOpener(town, p, cast);
       break;
@@ -644,6 +640,26 @@ function landPending(town: CombatTown, state: SkillState): void {
   state.pending.length = kept;
 }
 
+/** A charge's or a glide's body meets whoever stands within its lane's width of where it is now: each is struck once,
+ * as it is reached, up to the skill's most (never all at once at the end of the run). */
+function passBy(town: CombatTown, p: Person, cast: KindCast): void {
+  if (cast.skill !== 'charge' && cast.skill !== 'glide') return;
+  const rules = kindSkillRules[cast.skill], passed = (cast.passed ??= new Set()), most = pair(rules.most, cast.tier);
+  if (passed.size >= most) return;
+  for (const m of within(town, p.position, rules.width + passReach, most - passed.size)) {
+    if (passed.has(m.id)) continue;
+    passed.add(m.id);
+    cast.touched.push({ ...m.position });
+    kindPasses.push(distance(m.position, p.position));
+    hit(town, p, m, rules.power, StrikeKind.Pierce, cast.from, passed.size === 1);
+    if (cast.skill === 'charge' && m.health > 0 && m.rank !== MonsterRank.Guardian)
+      pushAway(town, m, aside(cast.from, cast.to, m.position), pair(kindSkillRules.charge.push, cast.tier));
+  }
+}
+/** The body's own front past the lane's width. */
+const passReach = 0.2;
+/** For the studies: how far each enemy a charge or glide met stood from the body as it was struck. */
+export const kindPasses: number[] = [];
 /** Moves the units in the travel of a charge, a glide or a leap, along their way. */
 function travel(town: CombatTown, state: SkillState): boolean {
   let moved = false;
@@ -667,6 +683,7 @@ function travel(town: CombatTown, state: SkillState): boolean {
       p.path = [];
       moved = true;
     }
+    if (t > 0 && t < 1) passBy(town, p, cast);
   }
   return moved;
 }

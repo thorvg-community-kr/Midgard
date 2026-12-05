@@ -155,6 +155,9 @@ interface Strike {
   quiet?: boolean;
   /** A building of Odin's it was laid on: struck as a raider's blow on a wall is, `wallBlows` times. */
   building?: Building;
+  /** When a dash's lane was laid, and whether it has been let go early (`releaseEmpty`). */
+  laid?: number;
+  released?: boolean;
   /** What else happens as it lands: the charge's dash, the skeletons climbing out, the tree let go. */
   then?: (town: PatternTown, beast: Monster) => void;
 }
@@ -188,6 +191,18 @@ export interface Burning {
   next: number;
   from: number;
 }
+/** A charge or a lunge under way: the body runs from `from` to `to`, and whoever of Odin's its body reaches on the way
+ * (within `half` of where it is now) is struck by `hit` once, as it is reached. */
+interface Dash {
+  from: Point;
+  to: Point;
+  start: number;
+  end: number;
+  hit?: Hit;
+  half?: number;
+  pattern?: PatternId;
+  struck?: Set<Person>;
+}
 interface PatternState {
   /** When the next pattern may begin, and how many have begun. */
   next: number;
@@ -196,7 +211,7 @@ interface PatternState {
   stepAt: number;
   strikes: Strike[];
   rootUntil: number;
-  dash: { from: Point; to: Point; start: number; end: number } | null;
+  dash: Dash | null;
   held: Held | null;
   flights: Flight[];
   burning: Burning[];
@@ -267,10 +282,29 @@ function clearRun(town: TownState, from: Point, facing: number, length: number):
 /** The strike lands: everyone of Odin's inside its mark is hurt and thrown, and its own `then` follows. */
 function land(town: PatternTown, beast: Monster, strike: Strike): void {
   const { shape, hit } = strike;
-  if (hit) {
-    const middle = shapeMiddle(shape), odin = odinOf(town);
+  // A dash's lane is struck by its body as it runs (`dashOn`), never all at once.
+  if (hit && !isDash(strike.pattern)) {
+    const middle = shapeMiddle(shape);
     for (const p of town.folk) {
       if (!hittable(p) || !insideShape(shape, p.position)) continue;
+      const from = shape.kind === 'band' && hit.from === 'across' ? closestOnSegment(p.position, shape.from, shape.to)
+        : shape.kind === 'sector' && hit.from === 'start' ? shape.at : middle;
+      strikeOne(town, beast, strike.fx ?? strike.pattern, hit, p, from);
+    }
+  }
+  if (hit?.ground) {
+    const state = stateOf(town, beast);
+    state.burning.push({ shape, from: town.time, until: town.time + hit.ground, next: town.time + groundRules.tick });
+    noteMark(town, shape, town.time + hit.ground, true);
+  }
+  landRest(town, beast, strike);
+}
+const isDash = (pattern: PatternId): boolean => pattern === 'charge' || pattern === 'lunge';
+/** One of Odin's struck by a pattern's `hit`, thrown away from `from`. */
+function strikeOne(town: PatternTown, beast: Monster, name: string, hit: Hit, p: Person, from: Point): void {
+  const odin = odinOf(town);
+  {
+    {
       const ward = spendHornGuard(p, town.time);
       const share = ward * (p === odin ? odinShare(beast, hit.power) : (bossRules.childShare * hit.power) / Math.max(1, p.vitalityMultiplier()));
       town.engage(p);
@@ -283,23 +317,19 @@ function land(town: PatternTown, beast: Monster, strike: Strike): void {
         onPerson: true, ranged: false, at: town.time, person: p.id, strike: StrikeKind.Single, primary: true,
       });
       if (p.health <= 0) {
-        town.strikeDown(p, `Killed by the guardian's ${strike.fx ?? strike.pattern}`, p.name + ' was killed by the guardian');
-        continue;
+        town.strikeDown(p, `Killed by the guardian's ${name}`, p.name + ' was killed by the guardian');
+        return;
       }
-      const from = shape.kind === 'band' && hit.from === 'across' ? closestOnSegment(p.position, shape.from, shape.to)
-        : shape.kind === 'sector' && hit.from === 'start' ? shape.at : middle;
       if (hit.push > 0) pushAway(town, p, from, hit.push * ward);
     }
-    if (hit.ground) {
-      const state = stateOf(town, beast);
-      state.burning.push({ shape, from: town.time, until: town.time + hit.ground, next: town.time + groundRules.tick });
-      noteMark(town, shape, town.time + hit.ground, true);
-    }
   }
+}
+function landRest(town: PatternTown, beast: Monster, strike: Strike): void {
+  const { shape, hit } = strike;
   // A heavy strike tears out the trees and breaks the rocks it lands on (`boss-wreck.ts`).
   // A bolt splits and chars the trees it strikes: they stand burning a moment and fall to ash.
   if (hit && strike.pattern === 'storm') wreckIn(town, shape, shapeMiddle(shape), wreckRules.strike, true);
-  if (hit && wreckRules.patterns.includes(strike.pattern))
+  if (hit && wreckRules.patterns.includes(strike.pattern) && !isDash(strike.pattern))
     wreckIn(town, shape, shape.kind === 'sector' ? shape.at : shape.kind === 'band' && hit.from === 'across' ? shape.from : beast.position, wreckRules.strike, bossKind(town, beast) === BossKind.Surtr);
   if (strike.building && town.placed.includes(strike.building) && hit)
     for (let i = 0; i < patternRules.wallBlows; ++i) strikeBuilding(town as never, beast, strike.building);
@@ -324,6 +354,65 @@ function lay(town: PatternTown, beast: Monster, strike: Strike, state: PatternSt
   });
 }
 
+/** A charge or a lunge: its lane filled for `windup`, then the body runs it in `dash` seconds over its full length (less
+ * for a shorter lane), striking whoever its body reaches. */
+function dashStrike(town: TownState, pattern: 'charge' | 'lunge', from: Point, end: Point,
+  rules: { half: number; windup: number; dash: number; hit: Hit }): Strike {
+  const full = Math.max(1e-6, distance(from, end)), strike = now(town, pattern, band(from, end, rules.half), rules.windup, rules.hit);
+  strike.laid = town.time;
+  strike.then = (town, beast) => {
+    if (!strike.released) ++releaseTally.full;
+    const lane = strike.shape as Extract<MarkShape, { kind: 'band' }>, share = distance(lane.from, lane.to) / full;
+    stateOf(town, beast).dash = { from: { ...lane.from }, to: { ...lane.to }, start: town.time, end: town.time + rules.dash * share,
+      hit: rules.hit, half: rules.half, pattern, struck: new Set() };
+  };
+  return strike;
+}
+/** Dash release (the user, 2026-12-06: "if there is no unit in the area, use it right away, by as much as has been
+ * charged"): a dash's lane left empty of Odin's people while it fills is let go at once, its length the share charged
+ * (at least `least`), aimed again at its mark, its shortened lane shown `beat` seconds first. */
+/** `reaim` is off: aimed again at its mark, the shortened dash caught whoever had just stepped out (14 hits on a line
+ * that dodged where the full dash made none), so a dodge was worth nothing; it keeps the way it charged. */
+export const releaseRules = { on: true, least: 0.35, beat: 0.2, reaim: false };
+export const releaseTally = { released: 0, full: 0 };
+function releaseEmpty(town: PatternTown, beast: Monster, state: PatternState): void {
+  for (const strike of state.strikes) {
+    if (!releaseRules.on || !isDash(strike.pattern) || strike.released || strike.laid === undefined || strike.shape.kind !== 'band') continue;
+    if (strike.lands - town.time <= releaseRules.beat + 1e-6) continue;
+    const lane = strike.shape;
+    if (town.folk.some((p) => hittable(p) && insideShape(lane, p.position))) continue;
+    const charged = Math.max(releaseRules.least, (town.time - strike.laid) / Math.max(1e-6, strike.lands - strike.laid)),
+      full = distance(lane.from, lane.to), aim = releaseRules.reaim ? aimFor(town, beast, strike.pattern)?.position ?? lane.to : lane.to,
+      to = clearRun(town, lane.from, facingTo(lane.from, aim), full * charged);
+    strike.released = true;
+    ++releaseTally.released;
+    if (distance(to, lane.from) < 0.5) continue;
+    const tag = lane.tag;
+    strike.shape = { ...band(lane.from, to, lane.half), tag };
+    strike.lands = town.time + releaseRules.beat;
+    state.rootUntil = strike.lands;
+    beast.windupUntil = strike.lands;
+    beginBossMotion(beast, true, strike.laid, strike.lands, to);
+    noteMark(town, strike.shape, strike.lands);
+    town.emit(CombatCue.Telegraph, shapeMiddle(strike.shape), {
+      creature: -1, radius: shapeReach(strike.shape), duration: releaseRules.beat, text: 'boss:' + strike.pattern, mark: strike.shape,
+    });
+  }
+}
+/** One tick of a dash: the body moves on and strikes whoever it reaches. */
+function dashOn(town: PatternTown, beast: Monster, dash: Dash): void {
+  if (!dash.hit || !dash.struck) return;
+  const reach = dash.half ?? 0, lane = band(dash.from, dash.to, reach);
+  for (const p of town.folk) {
+    // Only who is still in its lane as its body reaches them: one who stepped out of the mark is passed by.
+    if (dash.struck.has(p) || !hittable(p) || distance(p.position, beast.position) > reach || !insideShape(lane, p.position)) continue;
+    dash.struck.add(p);
+    dashContacts.push(distance(p.position, beast.position) <= reach + 1e-6);
+    strikeOne(town, beast, dash.pattern ?? 'charge', dash.hit, p, closestOnSegment(p.position, dash.from, dash.to));
+  }
+}
+/** For the studies: whether each dash hit came while the body was within its contact reach. */
+export const dashContacts: boolean[] = [];
 /** One strike laid at once, landing after `fill`. */
 const now = (town: TownState, pattern: PatternId, shape: MarkShape, fill: number, hit: Hit | null, then?: Strike['then']): Strike =>
   ({ pattern, shape, lands: town.time + fill, hit, then });
@@ -578,9 +667,7 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
             end = clearRun(town, beast.position, facing, gap + r.charge.past);
           if (distance(end, beast.position) < r.charge.near) return null;
           const from = { ...beast.position };
-          return [now(town, 'charge', band(from, end, r.charge.half), r.charge.windup, r.charge.hit, (town, beast) => {
-            stateOf(town, beast).dash = { from, to: end, start: town.time, end: town.time + r.charge.dash };
-          })];
+          return [dashStrike(town, 'charge', from, end, r.charge)];
         },
       }];
     }
@@ -596,9 +683,7 @@ function plan(town: PatternTown, beast: Monster, id: PatternId): Step[] | null {
             end = clearRun(town, beast.position, facing, Math.min(r.lunge.length, distance(beast.position, aim.position) + 0.8));
           if (distance(end, beast.position) < r.lunge.least) return null;
           const from = { ...beast.position };
-          return [now(town, 'lunge', band(from, end, r.lunge.half), r.lunge.windup, r.lunge.hit, (town, beast) => {
-            stateOf(town, beast).dash = { from, to: end, start: town.time, end: town.time + r.lunge.dash };
-          })];
+          return [dashStrike(town, 'lunge', from, end, r.lunge)];
         },
       }];
     }
@@ -814,6 +899,7 @@ const busy = (state: PatternState, time: number): boolean =>
 export function stepPatterns(town: PatternTown, beast: Monster): boolean {
   const state = stateOf(town, beast), time = town.time, odin = odinOf(town), was = busy(state, time);
   // What has come due lands, in the order it was laid.
+  if (state.strikes.length) releaseEmpty(town, beast, state);
   if (state.strikes.length) {
     const due = state.strikes.filter((s) => s.lands <= time + 1e-6);
     if (due.length) {
@@ -835,6 +921,7 @@ export function stepPatterns(town: PatternTown, beast: Monster): boolean {
     const { from, to, start, end } = state.dash, u = Math.min(1, (time - start) / Math.max(1e-6, end - start));
     beast.position = town.grid.nearestWalkable(point(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u));
     beast.path = [];
+    dashOn(town, beast, state.dash);
     // It crashes through what stands in its way: a swath of its body's width about where it is now.
     wreckIn(town, round(beast.position, patternRules.charge.half), from, wreckRules.dash);
     if (u >= 1) {
