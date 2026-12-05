@@ -7,6 +7,7 @@
 // every footfall of everyone also leaves a print (`snow-trails.ts`), whatever else meets the ground (a load put down,
 // a boss's landing) kicks the same ground's dust (`groundThump`), and a birth or a merge puffs a small cloud of it
 // (`smallCloud`).
+import { coverClimate, isAsh } from './ash-lies';
 import { project, tileHalfHeight, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { Town } from '../../engine/src/town';
@@ -72,7 +73,9 @@ export function footingAt(s: WorldRendererState, town: Town, at: Point): Footing
   const terrain = map.at(x, y).terrain;
   if (isWater(terrain) || terrain === Terrain.Lava || terrain === Terrain.Ice) return Footing.None;
   // Lying snow before the wet: a snowfall wets the ground's look too, and it hid every print while it snowed.
-  if (terrain === Terrain.Frost || town.climate().snow > 0.3) return Footing.Snow;
+  const cover = coverClimate(town);
+  if (cover.snow > 0.3 && isAsh(cover)) return Footing.Ash;
+  if (terrain === Terrain.Frost || cover.snow > 0.3) return Footing.Snow;
   if (s.shownWet >= footfallRules.wet) return Footing.Splash;
   if (terrain === Terrain.Ash) return Footing.Ash;
   return town.grid.speedAt(at) >= walkSpeed.road ? Footing.Road : Footing.Dust;
@@ -213,9 +216,14 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
 }
 const runGround = (footing: Footing): RunGround | null =>
   footing === Footing.None ? null : footing === Footing.Snow ? 'snow' : footing === Footing.Ash ? 'ash' : footing === Footing.Splash ? 'water' : footing === Footing.Road ? 'sand' : 'bone';
+/** Prints are left in lying snow and in Muspell's lying ash. */
+const printsAt = (s: WorldRendererState, town: Town, at: Point): boolean => {
+  const footing = footingAt(s, town, at);
+  return footing === Footing.Snow || (footing === Footing.Ash && isAsh(coverClimate(town)));
+};
 /** A print of the planted foot in snow, every footfall's, pointing the way it goes, to the side of the way by the foot. */
 function snowPrint(s: WorldRendererState, town: Town, f: Footfall, heading: number): void {
-  if (heading !== heading || footingAt(s, town, f.foot) !== Footing.Snow) return;
+  if (heading !== heading || !printsAt(s, town, f.foot)) return;
   const foot = f.steps % 2 ? 1 : -1,
     side = foot * footfallRules.stride * f.size;
   pressPrint(s, town, f.foot, (f.dx ?? 0) - Math.sin(heading) * side, (f.dy ?? 0) + Math.cos(heading) * side * 0.5, heading, foot, f.size, f.id, f.steps);

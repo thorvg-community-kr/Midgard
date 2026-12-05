@@ -14,6 +14,7 @@ import { palette } from '../../content/src/midgard-palette';
 import { project, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import type { Town } from '../../engine/src/town';
+import { coverClimate, isAsh } from './ash-lies';
 import { Curves } from './outline-curves';
 import { SceneNode, ShapeNode } from './paint';
 import { inSight } from './particles/particle-emitters';
@@ -49,6 +50,7 @@ interface Batch {
   wanted: number;
   dirty: boolean;
   shown: number;
+  ash: boolean;
 }
 interface Trails {
   town: Town;
@@ -71,7 +73,7 @@ function trailsOf(s: WorldRendererState, town: Town): Trails {
   if (!s.combatGround.children.includes(t.layer)) s.combatGround.children = [t.layer, ...s.combatGround.children];
   return t;
 }
-function open(t: Trails, now: number): Batch {
+function open(t: Trails, now: number, ash = false): Batch {
   const last = t.batches.at(-1);
   t.share = last && now - last.start < 2 * snowTrailRules.span ? Math.min(1, perBatch() / Math.max(1, last.wanted)) : 1;
   const dents = new Curves(),
@@ -79,8 +81,10 @@ function open(t: Trails, now: number): Batch {
     b: Batch = {
       start: now,
       node: new SceneNode(),
-      dent: new ShapeNode().fill(...palette.rime.shade),
-      lip: new ShapeNode().fill(...palette.snow.lit),
+      // In Muspell's lying ash (`ash-lies.ts`) the dent is char and the lip pale ash.
+      dent: new ShapeNode().fill(...(ash ? palette.ash.lit : palette.rime.shade)),
+      lip: new ShapeNode().fill(...(ash ? palette.ashDrift.lit : palette.snow.lit)),
+      ash,
       dents,
       lips,
       count: 0,
@@ -115,7 +119,8 @@ export function pressPrint(s: WorldRendererState, town: Town, foot: Point, dx: n
   const t = trailsOf(s, town),
     now = town.clock();
   let b = t.batches.at(-1);
-  if (!b || now - b.start >= snowTrailRules.span || now < b.start) b = open(t, now);
+  const ash = isAsh(coverClimate(town));
+  if (!b || now - b.start >= snowTrailRules.span || now < b.start || b.ash !== ash) b = open(t, now, ash);
   ++b.wanted;
   if (b.count >= perBatch() || (t.share < 1 && hash01(town.map().seed(), id, step, 0x5e1f) >= t.share)) return;
   ++b.count;

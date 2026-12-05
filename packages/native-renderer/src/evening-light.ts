@@ -7,6 +7,7 @@
 import { roundOutlook } from '../../engine/src/raid-rounds';
 import { roundsOn } from '../../engine/src/battle-state';
 import { Climate } from '../../engine/src/climate';
+import { coverClimate } from './ash-lies';
 import type { Town } from '../../engine/src/town';
 
 export const eveningRules = {
@@ -40,7 +41,7 @@ export function eveningNight(town: Town): number {
 
 /** The climate the world is lit by: the sky's, its night no lighter than the evening's. */
 export function litClimate(town: Town): Readonly<Climate> {
-  const climate = town.climate(),
+  const climate = coverClimate(town),
     evening = eveningNight(town);
   return evening > climate.night ? Object.assign(Object.create(Climate.prototype) as Climate, climate, { night: evening }) : climate;
 }

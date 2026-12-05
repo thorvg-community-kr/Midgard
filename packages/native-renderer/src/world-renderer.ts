@@ -1,5 +1,6 @@
 // Retained WebCanvas world rendering with ground-baseline object ordering and cached geometry.
 import { litClimate } from './evening-light';
+import { ashEnding, coverClimate, isAsh } from './ash-lies';
 import { Camera, point, project, tileHalfHeight, type Point } from '../../engine/src/geometry';
 import { f32 as f } from '../../engine/src/numeric';
 import { Preview } from '../../engine/src/game-tools';
@@ -96,7 +97,8 @@ const lookKey = (climate: Readonly<Climate>): number =>
   Math.trunc(f(climate.summer * 8)) |
   (Math.trunc(f(climate.autumn * 8)) << 4) |
   (Math.trunc(f(climate.snow * 10)) << 8) |
-  (Math.trunc(f(climate.frost * 4)) << 12);
+  (Math.trunc(f(climate.frost * 4)) << 12) |
+  (Number(isAsh(climate)) << 15);
 export class WorldRenderer extends WorldRendererState {
   private purifiedCount = 0;
   private groundViewport?: GroundViewport;
@@ -376,7 +378,7 @@ export class WorldRenderer extends WorldRendererState {
       yield;
     }
     yield* warmCloudField();
-    const climate = town.climate();
+    const climate = coverClimate(town);
     this.appearanceGeneration = buildingCatalogGeneration();
     this.revision = town.objectRevision();
     this.boughGrowth = boughLeaves(boughGrowth(town));
@@ -475,6 +477,7 @@ export class WorldRenderer extends WorldRendererState {
       0,
       1,
     ]);
+    ashEnding.land = this.ending.land;
     const climate = litClimate(town);
     this.vignette.opacity(this.editorView ? 255 : Math.round(255 + (nightVignetteOpacity - 255) * climate.night));
     paintStorm(this, seconds, climate.night);

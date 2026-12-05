@@ -1,4 +1,5 @@
 import { regionRenewal } from '../../engine/src/purified-land';
+import { isAsh } from './ash-lies';
 import { palette } from '../../content/src/midgard-palette';
 import { Season } from '../../engine/src/town-models';
 import { fieldRows, cropStage, CropStage } from '../../engine/src/field-rows';
@@ -221,8 +222,12 @@ export function groundColor(terrain: Terrain, shade: number, climate: Climate, l
     base = mix(base, soilTone.shade, f(f(0.32) * climate.autumn));
   }
   if (terrain === Terrain.Lava) return base;
-  return mix(base, mix(wildIce, rime.lit, life), f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
+  // Muspell's lying ash (`ash-lies.ts`) covers as snow does, in its own warm greys; the rock shows darker through it.
+  const cover = isAsh(climate) ? (isStone(terrain) ? ashCoverRock : ashCover) : mix(wildIce, rime.lit, life);
+  return mix(base, cover, f(climate.snow * (isStone(terrain) ? f(0.55) : f(0.8))));
 }
+const ashCover: Rgb = mix(palette.ashDrift.lit, palette.ashDrift.shade, 0.25),
+  ashCoverRock: Rgb = mix(palette.ashDrift.shade, ash.lit, 0.3);
 export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion, contoursOnly = false): Tinted[] {
   const tints: Tinted[] = [];
   const bounded = groundContours(map, area);
@@ -304,9 +309,9 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion, 
   addTint(bounded('mountain', onLand((i, j) => Math.min(ridge(i, j), f(land(i, j) - f(0.1))))), tone(Terrain.Mountain));
   const limestone = (i: number, j: number) => Math.min(land(i, j) - .1, heat(i, j) - .25, .62 - heat(i, j), ridge(i, j));
   addTint(bounded('limestone', (i, j) => Math.min(limestone(i, j), ridge(i, j) - .11)),
-    (k) => opaque(mix(palette.bone.shade, rime.shade, k.snow * .5)));
+    (k) => opaque(mix(palette.bone.shade, isAsh(k) ? palette.ashDrift.shade : rime.shade, k.snow * .5)));
   addTint(bounded('limestone-crest', (i, j) => Math.min(limestone(i, j), ridge(i, j) - .185)),
-    (k) => opaque(mix(palette.bone.lit, rime.lit, k.snow)));
+    (k) => opaque(mix(palette.bone.lit, isAsh(k) ? palette.ashDrift.lit : rime.lit, k.snow)));
   addTint(bounded('basalt-bank', onLand((i, j) => Math.min(heat(i, j) - .70, land(i, j) - .045))),
     (k) => opaque(mix(ash.lit, rime.shade, k.snow * .16)));
   const lava = (inset: number): Sample =>

@@ -1,4 +1,5 @@
 import { palette } from '../../content/src/midgard-palette';
+import { coverClimate } from './ash-lies';
 import { point, project, type Point } from '../../engine/src/geometry';
 import { f32, clamp, hash01 } from '../../engine/src/numeric';
 import { WorldMap } from '../../engine/src/world-map';
@@ -16,6 +17,7 @@ import { depositPaint } from './mining-stone';
 import { TreeBatch, TreeKind, treeAt, treeCrown, type Tree } from './tree-painter';
 import { mix } from './vector-paint';
 import { leafColors, registerLeafCrown } from './wind-leaves';
+import { gustMost, gustOn, gustsActive } from './cry-gust';
 import { toneOf } from './particles/particle-tones';
 import { burstAt } from './particles/particle-emitters';
 import { formationAt, insideSkullBed, limestone, outcropShapes, skullSite } from './first-land-scenery';
@@ -30,6 +32,8 @@ import { registerResourceHit, setResourceWind } from './resource-hit';
 import { castRow, moundShadow, peakShadow, shadowRules, treeShadow, type Caster } from './cast-shadows';
 import { Curves } from './outline-curves';
 const canopyBases = new WeakMap<SceneNode, number>();
+/** Each canopy's foot in tiles, for the gust of a giant's cry (`cry-gust.ts`). */
+const canopyFeet = new WeakMap<SceneNode, { x: number; y: number }>();
 export const sprouting = (s: WorldRendererState, cell: number, index: number): boolean =>
   s.growingTrees.some((tree) => tree.cell === cell && tree.index === index);
 export function shapesBounds(shapes: readonly ShapeNode[], padding = 10): Rect {
@@ -111,6 +115,7 @@ export function buildTreeRow(
     if (tree) {
       s.rowCanopies[row].push(scene);
       canopyBases.set(scene, project(at.x, at.y).y);
+      canopyFeet.set(scene, { x: at.x, y: at.y });
       if (tree.kind === TreeKind.Fir) registerLeafCrown(scene, at, body, tree.shoreLife);
     }
   };
@@ -193,7 +198,9 @@ export function cullTrees(s: WorldRendererState): void {
   }
 }
 export function swayTrees(s: WorldRendererState, wind: number, seconds: number): void {
-  const active = wind > f32(0.2) && s.view.zoom >= f32(0.45);
+  const blowing = wind > f32(0.2) && s.view.zoom >= f32(0.45), gusting = gustsActive(s);
+  if (!blowing) wind = 0;
+  const active = blowing || gusting;
   if (!active) {
     if (s.swaying)
       for (const canopies of s.rowCanopies)
@@ -201,7 +208,8 @@ export function swayTrees(s: WorldRendererState, wind: number, seconds: number):
     s.swaying = false;
     return;
   }
-  if (s.swaying && seconds >= s.swayAt && seconds - s.swayAt < 1 / 24) return;
+  if (s.swaying && !gusting && seconds >= s.swayAt && seconds - s.swayAt < 1 / 24) return;
+  let bent = 0;
   s.swayAt = seconds;
   s.swaying = true;
   const distant = !s.editorView && s.fogged && !s.mistLifted && s.view.zoom <= distantSceneryZoom,
@@ -243,7 +251,13 @@ export function swayTrees(s: WorldRendererState, wind: number, seconds: number):
       const box = sceneryBox(canopy);
       if (box && (box.x > right || box.x + box.w < left || box.y > bottom || box.y + box.h < top)) continue;
       const base = canopyBases.get(canopy)!;
-      setResourceWind(canopy, [1, -k, f32(k * base), 0, 1, 0, 0, 0, 1]);
+      const gust = gusting && bent < gustMost ? gustOn(s, canopyFeet.get(canopy)!) : null;
+      if (gust) {
+        ++bent;
+        const g = f32((blowing ? k : 0) + gust[0]), sy = f32(1 - gust[1]);
+        setResourceWind(canopy, [1, -g, f32(g * base), 0, sy, f32(base * (1 - sy)), 0, 0, 1]);
+      } else if (blowing) setResourceWind(canopy, [1, -k, f32(k * base), 0, 1, 0, 0, 0, 1]);
+      else if (canopy.matrix[1] !== 0 || canopy.matrix[4] !== 1) setResourceWind(canopy, identity);
     }
   }
 }
@@ -322,7 +336,7 @@ export function updateGrowth(s: WorldRendererState, town: Town, seconds: number)
     return false;
   });
   for (const row of [...new Set(settled)].sort((a, b) => f32(a - b)))
-    buildTreeRow(s, map, town.climate(), row);
+    buildTreeRow(s, map, coverClimate(town), row);
   const back = (u: number) => {
     u = f32(clamp(u, 0, 1) - 1);
     return f32(f32(1 + f32(f32(f32(f32(2.7) * u) * u) * u)) + f32(f32(f32(1.7) * u) * u));
@@ -410,7 +424,7 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   if (s.currentVisibility.sample(tree.foot) < 119 || !viewRect(s).contains(pivot.x, pivot.y)) return;
   const paint = new SceneNode(),
     body = new SceneNode(),
-    batch = new TreeBatch(town.climate(), tree.shoreLife);
+    batch = new TreeBatch(coverClimate(town), tree.shoreLife);
   batch.add(tree);
   const shapes = batch.finish(pivot.y);
   // A tree mashed white folds into its children white.
@@ -432,7 +446,7 @@ function beginMaking(s: WorldRendererState, town: Town, event: TreeWorkEvent): v
   making.trees.push({ paint, body, shadow, pivot, row, at: event.at });
   // A few of its leaves come down from where its crown was.
   const crown = treeCrown(tree),
-    climate = town.climate(),
+    climate = coverClimate(town),
     seed = Number(BigInt.asUintN(32, event.serial));
   if (tree.kind !== TreeKind.Snag)
     for (let i = 0; i < 4; i++) {
@@ -511,7 +525,7 @@ function updateMaking(s: WorldRendererState, town: Town): void {
 function whitePaint(town: Town, x: number, y: number, index: number, step: number): SceneNode {
   const tree = treeAt(town.map(), x, y, index),
     pivot = project(tree.foot.x, tree.foot.y),
-    batch = new TreeBatch(town.climate(), tree.shoreLife);
+    batch = new TreeBatch(coverClimate(town), tree.shoreLife);
   batch.add(tree);
   const shapes = batch.finish(pivot.y),
     paint = new SceneNode();
@@ -616,7 +630,7 @@ export function updateFelling(s: WorldRendererState, town: Town): void {
       continue;
     const paint = new SceneNode(),
       body = new SceneNode(),
-      batch = new TreeBatch(town.climate(), tree.shoreLife);
+      batch = new TreeBatch(coverClimate(town), tree.shoreLife);
     batch.add(tree);
     const shapes = batch.finish(pivot.y),
       standing = shapesBounds(shapes),

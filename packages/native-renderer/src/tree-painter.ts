@@ -1,4 +1,5 @@
 import { palette } from '../../content/src/midgard-palette';
+import { isAsh } from './ash-lies';
 import { landRenewal } from '../../engine/src/purified-land';
 import { TreeSpecies, livingLand, treeSpecies } from '../../engine/src/sprouts';
 import { groveLife } from '../../engine/src/shore-life';
@@ -109,8 +110,10 @@ export class TreeBatch {
     fill(this.parts[Stems], opaque(stem));
     verticalShade(this.parts[Lit], canopy(mix(witheredLit, canopyLit, this.life)), f(base - f(50 * tall)), base, f(1.35), f(0.8));
     verticalShade(this.parts[Shade], canopy(mix(witheredShade, canopyShade, this.life)), f(base - f(50 * tall)), base, f(1.3), f(0.75));
-    fill(this.parts[SnowShade], opaque(mix(mix(snowShade, palette.wild.shade, 0.5), snowShade, this.life)));
-    fill(this.parts[SnowLit], opaque(mix(mix(snowLit, palette.wild.lit, 0.45), snowLit, this.life)));
+    // Muspell's lying ash (`ash-lies.ts`) rests where snow would.
+    const ash = isAsh(this.climate), coverShade = ash ? palette.ashDrift.shade : snowShade, coverLit = ash ? palette.ashDrift.lit : snowLit;
+    fill(this.parts[SnowShade], opaque(mix(mix(coverShade, palette.wild.shade, 0.5), coverShade, this.life)));
+    fill(this.parts[SnowLit], opaque(mix(mix(coverLit, palette.wild.lit, 0.45), coverLit, this.life)));
     const drawn = this.parts.filter((part) => part.commands.length > 0);
     this.parts = [];
     return drawn;

@@ -4,6 +4,7 @@
 // shadow running on the ground under it; molten rock the same in lava and ash; the frost lord's ice shards and Surtr's
 // fire seen in flight as their marks fill; burning ground licking with flame until it goes out; the frozen breathing
 // rime. A held tree follows the rig's hand, and a thrown prop keeps that release point for its flight.
+import { coverClimate } from './ash-lies';
 import { bossAfield } from '../../engine/src/boss-raids';
 import { bossProps, frozenNow, phaseTwo, type Flight, type Held } from '../../engine/src/boss-patterns';
 import { Family, familyOf } from '../../engine/src/campaign-steps';
@@ -77,7 +78,7 @@ export function picture(s: WorldRendererState, town: Town, key: string, item: He
   let shapes: ShapeNode[], foot: Point;
   if (item === 'tree' && cell >= 0) {
     const tree = treeAt(map, cell % map.width(), Math.floor(cell / map.width()), index),
-      batch = new TreeBatch(town.climate(), tree.shoreLife);
+      batch = new TreeBatch(coverClimate(town), tree.shoreLife);
     batch.add(tree);
     foot = project(tree.foot.x, tree.foot.y);
     shapes = batch.finish(foot.y).filter((shape) => shape.commands.length);

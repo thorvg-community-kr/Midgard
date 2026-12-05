@@ -1,4 +1,5 @@
 import { campfireScale, hearthStones, makeHearth } from './hearth-fire';
+import { isAsh } from './ash-lies';
 import { point, project, add, rotated, tileHalfWidth, type Point } from '../../engine/src/geometry';
 import { f32, hash01 } from '../../engine/src/numeric';
 import { Town } from '../../engine/src/town';
@@ -184,6 +185,7 @@ function treeLook(climate: Readonly<Climate>): bigint {
   return (
     (BigInt(Math.trunc(f32(climate.autumn * 8))) << 1n) |
     (BigInt(Math.trunc(f32(climate.snow * 8))) << 5n) |
+    (BigInt(isAsh(climate)) << 9n) |
     BigInt(climate.snow > f32(0.3))
   );
 }

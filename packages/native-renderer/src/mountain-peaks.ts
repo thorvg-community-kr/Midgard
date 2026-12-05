@@ -1,4 +1,5 @@
 import { palette, mixTone } from '../../content/src/midgard-palette';
+import { isAsh } from './ash-lies';
 import { lerp, project, unproject, type Point } from '../../engine/src/geometry';
 import { hash01 } from '../../engine/src/numeric';
 import { Layer, Terrain } from '../../engine/src/world-types';
@@ -345,10 +346,12 @@ export class PeakBatch {
   // Rock in shade, lit rock over it, snow in shade, lit snow over it; basalt in shade and lit.
   private parts = Array.from({ length: 6 }, () => new ShapeNode());
   private snowy: boolean;
+  private ash: boolean;
   // The shading span grows with the peak, so a summit and a foot keep their colours.
   private span = 130;
   constructor(climate: Climate) {
     this.snowy = climate.snow > f(0.3);
+    this.ash = this.snowy && isAsh(climate);
   }
   /** Height above which rock carries snow; lower in a snowy climate. */
   private get snowLine(): number {
@@ -482,8 +485,10 @@ export class PeakBatch {
       span = this.span;
     verticalShade(shade, rockShade, f(base - span), f(base + 10), f(1.3), f(0.7));
     verticalShade(lit, rockLit, f(base - span), f(base + 10), f(1.3), f(0.7));
-    fill(snowShade, opaque(palette.rime.shade));
-    fill(snowLit, opaque(palette.rime.lit));
+    // Muspell's lying ash (`ash-lies.ts`) caps the peaks in place of snow.
+    const ash = this.ash;
+    fill(snowShade, opaque(ash ? palette.ashDrift.shade : palette.rime.shade));
+    fill(snowLit, opaque(ash ? palette.ashDrift.lit : palette.rime.lit));
     verticalShade(basaltShade, palette.ash.shade, f(base - span), f(base + 10), f(1.25), f(0.75));
     verticalShade(basaltLit, palette.ash.lit, f(base - span), f(base + 10), f(1.25), f(0.75));
     const drawn = this.parts.filter((part) => part.commands.length > 0);

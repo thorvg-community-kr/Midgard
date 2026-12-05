@@ -2,6 +2,8 @@
 // where they tell something in a crowd: crits and blows on the few big monsters, never every swarmer's scratch.
 // Where the people are tree children every blow of Odin's side on an enemy has its number, and of the blows taken
 // only Odin's.
+import { coverClimate, isAsh } from './ash-lies';
+import { litClimate } from './evening-light';
 import { distance, type Point } from '../../engine/src/geometry';
 import { CombatCue, MonsterRank } from '../../engine/src/combat-events';
 import type { Hit, Monster } from '../../engine/src/person';
@@ -116,11 +118,13 @@ export const damageNumberRules = {
 const brightInk = { glancing: lit('bone'), solid: lit('limewash'), clean: lit('glass'), crit: lit('lava'), kill: lit('bannerRed') } as const;
 const deepInk = { glancing: shade('stone'), solid: lit('ink'), clean: lit('woad'), crit: shade('lava'), kill: shade('bannerRed') } as const;
 /** Over pale ground (snow, a road, the beach's sand) while the night has not come the numbers are inked deep. */
-export const numberInkRules = { night: 0.5 };
+export const numberInkRules = { night: 0.5, ashDim: 0.3 };
 function inksAt(s: WorldRendererState, town: Town, at: Point) {
   if ((town.climate().night ?? 0) >= numberInkRules.night) return brightInk;
   const footing = footingAt(s, town, at), map = town.map(), x = Math.floor(at.x), y = Math.floor(at.y);
   const sand = footing === Footing.Dust && map.inside(x, y) && map.at(x, y).terrain === Terrain.Sand;
+  // Muspell's lying ash is a mid grey: deep inks while it is lit, bright ones once the evening has dimmed it.
+  if (footing === Footing.Ash && isAsh(coverClimate(town))) return (litClimate(town).night ?? 0) >= numberInkRules.ashDim ? brightInk : deepInk;
   return footing === Footing.Snow || footing === Footing.Road || sand ? deepInk : brightInk;
 }
 function numberInk(inks: typeof brightInk | typeof deepInk, land: HitLand, crit: boolean, killed: boolean): Rgb {
