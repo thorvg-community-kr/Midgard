@@ -276,19 +276,25 @@ export function moundShadow(foot: Point, half: number, depth: number, height: nu
     },
   };
 }
-/** A building: its walls' foot and its roof, a little narrower, laid along the light; its corners stay sharp. */
+/**
+ * A building of `height` over the middle of its foot: its walls' foot, their eaves at about half its height and its
+ * roof's top laid along the light, as one hull; its corners stay sharp. The walls stand a little inside the footprint.
+ */
 export function blockShadow(corners: readonly Point[], height: number): Caster {
-  const ground = corners.map((p) => project(p.x, p.y)),
-    middle = { x: ground.reduce((sum, p) => sum + p.x, 0) / ground.length, y: ground.reduce((sum, p) => sum + p.y, 0) / ground.length },
+  const footing = corners.map((p) => project(p.x, p.y)),
+    middle = { x: footing.reduce((sum, p) => sum + p.x, 0) / footing.length, y: footing.reduce((sum, p) => sum + p.y, 0) / footing.length },
+    ground = footing.map((p) => ({ x: middle.x + (p.x - middle.x) * 0.85, y: middle.y + (p.y - middle.y) * 0.85 })),
     half = Math.max(...ground.map((p) => Math.abs(p.x - middle.x)));
   return {
     box: reachBox(middle, half, height),
     cast(curves, light) {
       const ring: Ring = [],
-        k = light.reach * height;
+        eaves = light.reach * height * 0.55,
+        top = light.reach * height;
       for (const p of ground) ring.push(p.x, p.y);
+      for (const p of ground) ring.push(p.x + light.dx * eaves, p.y + light.dy * eaves);
       for (const p of ground)
-        ring.push(middle.x + (p.x - middle.x) * 0.7 + light.dx * k, middle.y + (p.y - middle.y) * 0.7 + light.dy * k);
+        ring.push(middle.x + (p.x - middle.x) * 0.35 + light.dx * top, middle.y + (p.y - middle.y) * 0.35 + light.dy * top);
       castHull(curves, ring, true);
     },
   };

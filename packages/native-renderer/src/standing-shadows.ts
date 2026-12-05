@@ -39,11 +39,12 @@ export function castStanding(s: WorldRendererState, town: Town): void {
   for (const b of town.buildings()) {
     const visual = s.visuals.get(b.id);
     if (!visual || !b.built() || castless.has(b.kind) || !builds(s, Math.floor(b.center.x), Math.floor(b.center.y))) continue;
+    // Its height over the middle of its foot, up to the top of its picture.
     const corners = b.footprint().corners(),
-      back = Math.min(...corners.map((p) => project(p.x, p.y).y)),
+      foot = project(b.center.x, b.center.y).y,
       anchor = project(b.corner().x, b.corner().y),
       top = anchor.y - visual.layout.originY;
-    put(b.center, blockShadow(corners, Math.max(8, (back - top) * 0.9)));
+    put(b.center, blockShadow(corners, Math.max(8, (foot - top) * 0.85)));
   }
   for (const site of map.dungeons()) {
     if (site.kind === DungeonKind.Return || site.retired || !(site.discovered || s.mistLifted) || !builds(s, site.origin.x, site.origin.y)) continue;
