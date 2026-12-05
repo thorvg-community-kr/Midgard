@@ -24,7 +24,7 @@ import { gameTheme, reducedMotionPreferred } from './game-theme';
 import { motionPreference, motionPreferences, setMotionPreference } from './motion-preference';
 import { debugMode, setDebugMode } from './debug-mode';
 import { changeInvasion, invasionSteps, resetInvasion, stepped } from './invasion-settings';
-import { changeExperiment, experimentNames, experimentOn, experimentWords } from './experiment-settings';
+import { changeExperiment, chooseExperiment, experimentChoice, experimentNames, experimentOn, experimentWords } from './experiment-settings';
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { setVibration, vibrationOn } from './haptics';
@@ -1279,9 +1279,9 @@ export class SceneApplication implements Application {
    * reaches the running game at once (`setInvasionDials`).
    */
   /** A label and two choices across a row of the settings' difficulty sections. */
-  private settingPair(row: Rect, id: string, names: readonly [string, string], active: (index: number) => boolean,
+  private settingPair(row: Rect, id: string, names: readonly string[], active: (index: number) => boolean,
     choose: (index: number) => void): void {
-    const labelW = this.settingLabel(row), half = (row.w - labelW - 8) / 2;
+    const labelW = this.settingLabel(row), half = (row.w - labelW - 8 * (names.length - 1)) / names.length;
     names.forEach((name, index) =>
       button(this.overlay, `settings/${id}${index}`, new Rect(row.x + labelW + (half + 8) * index, row.y, half, row.h),
         name, () => choose(index), ButtonStyle.Default, true, undefined, active(index)));
@@ -1354,8 +1354,10 @@ export class SceneApplication implements Application {
   private experimentRows(theme: Theme): ((row: Rect) => void)[] {
     return experimentNames.map(([key, name]) => (row: Rect) => {
       this.settingWords(new Rect(row.x, row.y, this.settingLabel(row) - 6, row.h), name, theme.text);
-      this.settingPair(row, `experiments/${key}/`, experimentWords[key] ?? ['On', 'Off'], (index) => (index === 0) === experimentOn(key),
-        (index) => changeExperiment(key, index === 0));
+      const words = experimentWords[key];
+      this.settingPair(row, `experiments/${key}/`, words ?? ['On', 'Off'],
+        (index) => words ? experimentChoice(key) === index : (index === 0) === experimentOn(key),
+        (index) => words ? chooseExperiment(key, index) : changeExperiment(key, index === 0));
     });
   }
   private invasionRows(theme: Theme, game: boolean): ((row: Rect) => void)[] {

@@ -37,3 +37,23 @@ it('a Map 2 game loads as Map 2 whatever the setting says now', () => {
   expect(browOf(whole)?.side).toBe(true);
   expect(gateFromStart(whole).x).toBeLessThan(-300);
 });
+
+it('a Map 3 game loads as Map 3 whatever the setting says now', () => {
+  setExperiments({ ...experimentDefaults(), longMap: true });
+  const map = newOdinTown(5).world, saved = captureShore(map);
+  expect(saved.layout).toBe(ShoreLayout.Long);
+  setExperiments({ ...experimentDefaults(), sideMap: false, longMap: false });
+  const restored = restoreShore(saved);
+  expect(browOf(restored)?.long).toBe(true);
+  expect(gateFromStart(restored).x).toBeLessThan(-1500);
+  const whole = unpackWorld(packWorld(map));
+  shapeShore({ world: whole, placed: [], network: new RoadNetwork() });
+  forgetPlayArea(whole);
+  expect(browOf(whole)?.long).toBe(true);
+  expect(gateFromStart(whole).x).toBeLessThan(-1500);
+  // Chosen as Map 2 now, it still comes back as Map 3.
+  setExperiments({ ...experimentDefaults(), sideMap: true });
+  const again = unpackWorld(packWorld(map));
+  shapeShore({ world: again, placed: [], network: new RoadNetwork() });
+  expect(browOf(again)?.long).toBe(true);
+});

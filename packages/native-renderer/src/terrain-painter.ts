@@ -227,13 +227,14 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
   const tints: Tinted[] = [];
   const bounded = groundContours(map, area);
   const camp = map.camp?.();
-  const zone = camp && {
-    left: Math.max(Math.floor(camp.x - 24), area?.left ?? -2), right: Math.min(Math.ceil(camp.x + 24), area?.right ?? map.width() + 2),
-    top: Math.max(Math.floor(camp.y - 24), area?.top ?? -2), bottom: Math.min(Math.ceil(camp.y + 24), area?.bottom ?? map.height() + 2),
+  // Map 3's band runs far along the screen from the start, so its living ground is painted farther out.
+  const reach = browOf(map)?.long ? 50 : 24, zone = camp && {
+    left: Math.max(Math.floor(camp.x - reach), area?.left ?? -2), right: Math.min(Math.ceil(camp.x + reach), area?.right ?? map.width() + 2),
+    top: Math.max(Math.floor(camp.y - reach), area?.top ?? -2), bottom: Math.min(Math.ceil(camp.y + reach), area?.bottom ?? map.height() + 2),
   };
   const shore: ShoreContour = (name, field, strength, shift) =>
     camp && zone && zone.left < zone.right && zone.top < zone.bottom
-      ? bounded(`${name}:${browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
+      ? bounded(`${name}:${browOf(map)?.long ? 'long:' : browOf(map)?.side ? 'side:' : browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
         shoreLifeOf(map, i / RESOLUTION, j / RESOLUTION) - strength), 2, shift, zone)
       : new ShapeNode();
   paintSea(iso, map, tints, bounded);

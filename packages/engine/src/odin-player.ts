@@ -25,8 +25,8 @@ export { odinOf } from './odin-identity';
 export function newOdinTown(seed: number, firstMap = false): Town {
   // A map laid on another thread (`laid-worlds.ts`) comes shaped and cleared; both find their work done. The title's
   // scene (`firstMap`) is always Map 1.
-  const design = designNow(), plain = firstMap && design === 'side';
-  const town = new Town(takeLaidWorld(foundingShore(seed, plain ? false : undefined)) ?? WorldMap.generate(seed, 176, 176, true), 176, false, true);
+  const design = designNow(), plain = firstMap && (design === 'side' || design === 'long');
+  const town = new Town(takeLaidWorld(foundingShore(seed, plain ? 1 : undefined)) ?? WorldMap.generate(seed, 176, 176, true), 176, false, true);
   shapeShore(town, plain ? 'brow' : design);
   restoreShoreSamples(town.world);
   clearField(town);
