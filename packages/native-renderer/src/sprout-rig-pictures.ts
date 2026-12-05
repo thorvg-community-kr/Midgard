@@ -10,6 +10,16 @@ const poses = new Map<string, PictureNode>();
 const poseBytesLimit = 16 * 1024 * 1024;
 let serial = 0, bytes = 0, remaining = 0, poseBytes = 0, remainingPoses = 0;
 const mostBytes = 4 * 1024 * 1024;
+/** A flat recolour (a struck child's flash) is baked into its own pictures; a mist's rise or a whole-scene tint is not. */
+const pictured = (shade?: Shade): boolean => !shade || (!shade.rise && !shade.whole);
+const shadeIds = new WeakMap<Shade, number>();
+let shadeSerial = 0;
+function shadeKey(shade?: Shade): string {
+  if (!shade) return '';
+  let id = shadeIds.get(shade);
+  if (id === undefined) shadeIds.set(shade, (id = ++shadeSerial));
+  return `#${id}`;
+}
 export function beginRigPictures(): void {
   remaining = 4;
   remainingPoses = 3;
@@ -25,8 +35,8 @@ function keyOf(shapes: readonly ShapeNode[]): string {
 /** A mount is rigid for its whole lifetime. Its bone keeps animating the same way with either drawing. */
 export class RigidSproutMount extends SceneNode {
   private key?: string;
-  private picture?: PictureNode | null;
-  private pictured?: PictureNode[];
+  /** Its picture under each shade it was shown with (none: unshaded). */
+  private pictures = new Map<Shade | undefined, PictureNode[] | null>();
   constructor(private readonly shapes: ShapeNode[]) {
     super();
     this.children = shapes;
@@ -37,21 +47,27 @@ export class RigidSproutMount extends SceneNode {
     node.children = this.shapes;
     return node;
   }
-  showPicture(enabled: boolean): boolean {
+  showPicture(enabled: boolean, shade?: Shade): boolean {
     if (!enabled) {
       if (this.children !== this.shapes) this.children = this.shapes;
       return true;
     }
-    if (this.picture === undefined) {
+    let shown = this.pictures.get(shade);
+    if (shown === undefined) {
       this.key ??= keyOf(this.shapes);
-      let source = images.get(this.key);
+      const id = this.key + shadeKey(shade);
+      let source = images.get(id);
       if (!source) {
-        if (!remaining) return false;
+        if (!remaining) {
+          // The outlines show (recoloured by the shade) until a picture can be made.
+          if (this.children !== this.shapes) this.children = this.shapes;
+          return false;
+        }
         remaining--;
         // The bone's transform belongs to the instance, including when this is first made mid-stride.
-        source = rasterUnitArt(this, undefined, 1, identity) ?? undefined;
+        source = rasterUnitArt(this, shade, 1, identity) ?? undefined;
         if (source) {
-          images.set(this.key, source);
+          images.set(id, source);
           bytes += source.data.byteLength;
           while (bytes > mostBytes) {
             const [first, image] = images.entries().next().value!;
@@ -60,10 +76,11 @@ export class RigidSproutMount extends SceneNode {
           }
         }
       }
-      this.picture = source?.duplicate() ?? null;
-      if (this.picture) this.pictured = [this.picture];
+      const picture = source?.duplicate() ?? null;
+      this.pictures.set(shade, (shown = picture ? [picture] : null));
     }
-    if (this.pictured && this.children !== this.pictured) this.children = this.pictured;
+    if (shown && this.children !== shown) this.children = shown;
+    else if (!shown && this.children !== this.shapes) this.children = this.shapes;
     return true;
   }
 }
@@ -82,8 +99,8 @@ function covered(picture: PictureNode, u: number, v: number): boolean {
 }
 
 /** A sampled rig drawing keeps its original coloured pieces in their painted order. */
-function posedDrawing(key: string, density: number, nodes: readonly SceneNode[]): PictureNode | undefined {
-  const id = density + '|' + key;
+function posedDrawing(key: string, density: number, nodes: readonly SceneNode[], shade?: Shade): PictureNode | undefined {
+  const id = density + '|' + key + shadeKey(shade);
   const saved = poses.get(id);
   if (saved) {
     poses.delete(id);
@@ -95,7 +112,7 @@ function posedDrawing(key: string, density: number, nodes: readonly SceneNode[])
   const drawing = new SceneNode();
   for (const node of nodes)
     if (node.alpha) drawing.add(node instanceof RigidSproutMount ? node.vectorDrawing() : node);
-  const image = rasterUnitArt(drawing, undefined, density);
+  const image = rasterUnitArt(drawing, shade, density);
   if (!image) return;
   poses.set(id, image);
   poseBytes += image.data.byteLength;
@@ -119,7 +136,7 @@ export class SproutRigRoot extends SceneNode {
   private readonly copies = new WeakMap<PictureNode, PictureNode>();
 
   get canShareDrawing(): boolean {
-    return this.allowed && !this.shade && this.density > 0;
+    return this.allowed && pictured(this.shade) && this.density > 0;
   }
 
   /** Full cycles stay in the smaller texture tier. Larger drawings only cache their held keys. */
@@ -136,7 +153,7 @@ export class SproutRigRoot extends SceneNode {
     }
     if (!this.rig) this.rigOnly = [this.rig = new SceneNode()];
     if (this.rig.children !== nodes) this.rig.children = nodes;
-    const image = key ? posedDrawing(key, this.density, nodes) : undefined;
+    const image = key ? posedDrawing(key, this.density, nodes, this.shade) : undefined;
     if (!image) {
       this.drawing = undefined;
       this.rig.opacity(255);
@@ -157,7 +174,7 @@ export class SproutRigRoot extends SceneNode {
   }
   showPictures(allowed: boolean, density = this.density): void {
     if (this.allowed === allowed && !this.pending && this.density === density) return;
-    if (this.rig && this.children[0] === this.rig && (!allowed || this.shade || density !== this.density)) {
+    if (this.rig && this.children[0] === this.rig && (!allowed || !pictured(this.shade) || density !== this.density)) {
       this.rig.opacity(255);
       this.children = this.rig.children;
       this.drawing = undefined;
@@ -166,18 +183,24 @@ export class SproutRigRoot extends SceneNode {
     this.allowed = allowed;
     this.pending = false;
     for (const mount of this.mounts)
-      if (!mount.showPicture(allowed && !this.shade)) this.pending = true;
+      if (!mount.showPicture(allowed && pictured(this.shade), this.shade)) this.pending = true;
   }
   override shaded(shade?: Shade): this {
     if (this.shade === shade) return this;
     super.shaded(shade);
+    // A whole drawing of the old shade gives way to the bones until one of the new shade is shown.
+    if (this.rig && this.children[0] === this.rig) {
+      this.rig.opacity(255);
+      this.children = this.rig.children;
+      this.drawing = undefined;
+    }
     this.pending = true;
     this.showPictures(this.allowed);
     return this;
   }
   /** ThorVG can hit a bitmap's transparent corners. Test the pictured bones by their actual rotated texels. */
   covers(region: PickBounds, adapter: WebCanvasAdapter): boolean | undefined {
-    if (!this.allowed || this.shade || (!this.drawing && !this.mounts.length)) return;
+    if (!this.allowed || !pictured(this.shade) || (!this.drawing && !this.mounts.length)) return;
     const visible = this.rig && this.children[0] === this.rig && !this.drawing ? this.rig.children : this.children;
     return visible.some(mount => {
       if (!mount.alpha) return false;
