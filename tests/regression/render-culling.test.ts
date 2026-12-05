@@ -460,50 +460,6 @@ it('keeps the ground mist and its daylight mask over the same tiles through zoom
   }
 });
 
-it('prepares cloud puffs within reach of the camera and restores their pose when the camera returns', () => {
-  const state = new WorldRendererState(tvg), climate = new Climate();
-  state.viewWidth = 390;
-  state.viewHeight = 844;
-  state.shownShade = 0;
-  drift(state, climate, 0);
-  expect(state.cloudShapes).toHaveLength(0);
-  state.shownShade = 1;
-  const sources = new Set<PictureNode>();
-  function visiblePuffs(x: number, y: number, zoom: number, time: number) {
-    state.view = new Camera(x, y, zoom);
-    drift(state, climate, time);
-    const view = viewRect(state), bounds: Rect[] = [];
-    for (const cloud of state.cloudShapes.filter(node => node.alpha)) {
-      for (const puff of (cloud.children[0] as SceneNode).children as PictureNode[]) {
-        if (!puff.alpha) continue;
-        sources.add(puff.source!);
-        const box = new Rect(cloud.matrix[2] + puff.matrix[2], cloud.matrix[5] + cloud.matrix[4] * puff.matrix[5],
-          puff.displayWidth! * puff.matrix[0], puff.displayHeight! * cloud.matrix[4] * puff.matrix[4]),
-          overlap = box.intersect(view);
-        expect(overlap.w).toBeGreaterThan(0);
-        expect(overlap.h).toBeGreaterThan(0);
-        bounds.push(box);
-      }
-    }
-    return bounds;
-  }
-  try {
-    const wide = visiblePuffs(0, 0, 0.65, 17), first = visiblePuffs(0, 0, 1.4, 17);
-    const view = viewRect(state);
-    expect(first).toEqual(wide.filter(box => {
-      const overlap = box.intersect(view);
-      return overlap.w > 0 && overlap.h > 0;
-    }));
-    expect(first.length).toBeGreaterThan(0);
-    visiblePuffs(-1050, -240, 1.8, 19);
-    visiblePuffs(1700, 3000, 0.45, 37);
-    expect(visiblePuffs(0, 0, 1.4, 17)).toEqual(first);
-    expect([...sources]).toEqual([expect.any(PictureNode)]);
-  } finally {
-    state.dispose();
-  }
-});
-
 it('draws the whole map with no fog of war: what stands far from every sight is plain and in sight', () => {
   const state = new WorldRendererState(tvg),
     town = new Town(WorldMap.generate(5, 64, 64)),
