@@ -39,8 +39,8 @@ export interface RunStep {
   ground: RunGround;
   /** A push-off or a skid: a fuller burst. */
   kick: boolean;
-  /** The material its wisps take (a raider's family), else the ground's. */
-  wisp?: string;
+  /** Whether flat speed wisps lie behind it: a running tree child's only (the user had the raiders' taken out). */
+  trail: boolean;
   steps: number;
 }
 const toneCache = new Map<string, number>();
@@ -73,8 +73,8 @@ export function runDust(s: WorldRendererState, town: Town, r: RunStep, walkers: 
       burstAt(s, town, 'run-cloud', { ...burst, tones: [tone(r.ground)], change });
     }
   }
-  if (r.ground !== 'water' && hash01(seed, r.id, 0x12) < (crowd ? rules.crowdWisp : rules.wisp)) {
-    const wisp = r.wisp ?? r.ground;
+  if (r.trail && r.ground !== 'water' && hash01(seed, r.id, 0x12) < (crowd ? rules.crowdWisp : rules.wisp)) {
+    const wisp = r.ground;
     burstAt(s, town, 'run-wisp', {
       foot: r.foot, seed: (seed ^ 0x9e37) >>> 0, angle: r.back, scale: r.size,
       dx: r.dx + Math.cos(r.back) * r.size, dy: r.dy - 1 + Math.sin(r.back) * r.size * 0.5,

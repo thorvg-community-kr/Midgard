@@ -35,6 +35,14 @@ export const footfallRules = {
   turn: 1.6,
   /** Seconds a unit must have been moving for its stop to kick. */
   stopAfter: 0.3,
+  /** Seconds over which a walker's way is smoothed, the pace (pixels a second) under which it has none, the pace of an
+   * ordinary run a unit of size, and how far a cloud shrinks or grows by its pace; a walking step's cloud beside a run's. */
+  settle: 0.12,
+  moving: 6,
+  pace: 46,
+  paceLeast: 0.7,
+  paceMost: 1.45,
+  walkCloud: 0.55,
   /** Seconds a run must have lasted before it raises a run's dust. */
   runAfter: 0.3,
   /** Pixels behind the planted foot (times the walker's size) the dust is kicked up. */
@@ -77,6 +85,10 @@ export interface Tread {
   x: number;
   y: number;
   heading: number;
+  /** Its way over the screen of late (pixels a second, smoothed) and when it was last seen: dust goes by these. */
+  vx?: number;
+  vy?: number;
+  at?: number;
   /** Whether it was running last frame, so the end of a run skids. */
   sprint?: boolean;
 }
@@ -114,8 +126,16 @@ const keepOf = (s: WorldRendererState, walkers: number): number =>
 export function footfall(s: WorldRendererState, town: Town, key: object, f: Footfall, walkers: number): void {
   const tread = treadOf(key),
     at = project(f.foot.x, f.foot.y),
-    moved = tread.x === tread.x ? Math.hypot(at.x - tread.x, at.y - tread.y) : 0,
-    heading = moved > 0.4 ? Math.atan2(at.y - tread.y, at.x - tread.x) : tread.heading,
+    // One frame's step is noisy (a shove, a step round a neighbour): the way it goes is its smoothed velocity's.
+    dt = tread.at === undefined ? 0 : f.now - tread.at,
+    fresh = dt > 0 && dt < 0.25 && tread.x === tread.x,
+    blend = fresh ? Math.min(1, dt / footfallRules.settle) : 1,
+    vx = fresh ? (tread.vx ?? 0) + ((at.x - tread.x) / dt - (tread.vx ?? 0)) * blend : 0,
+    vy = fresh ? (tread.vy ?? 0) + ((at.y - tread.y) / dt - (tread.vy ?? 0)) * blend : 0,
+    pace = Math.hypot(vx, vy),
+    heading = pace > footfallRules.moving ? Math.atan2(vy, vx) : tread.heading,
+    // Faster feet raise more: a cloud's size by its pace against an ordinary run's.
+    quick = Math.max(footfallRules.paceLeast, Math.min(footfallRules.paceMost, pace / (footfallRules.pace * Math.max(1, f.size)))),
     stepped = f.steps !== tread.steps && f.walking,
     started = f.walking && !tread.walking,
     stopped = !f.walking && tread.walking && f.now - tread.since >= footfallRules.stopAfter,
@@ -131,6 +151,9 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
   tread.walking = f.walking;
   tread.x = at.x;
   tread.y = at.y;
+  tread.vx = vx;
+  tread.vy = vy;
+  tread.at = f.now;
   if (heading === heading) tread.heading = heading;
   if (s.reducedMotion || !(stepped || started || stopped || turned || skid || began)) return;
   if (stepped) snowPrint(s, town, f, tread.heading);
@@ -139,7 +162,7 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
     if (!ground) return;
     // A skid throws forward, as a stop does.
     const back = (tread.heading === tread.heading ? tread.heading : 0) + (skid ? 0 : Math.PI);
-    runDust(s, town, { id: f.id, foot: f.foot, dx: f.dx ?? 0, dy: f.dy ?? 0, back, size: f.wisp ? Math.max(1.2, f.size) : f.size, ground, kick: began || skid || turned, wisp: skid ? undefined : f.wisp, steps: f.steps }, walkers);
+    runDust(s, town, { id: f.id, foot: f.foot, dx: f.dx ?? 0, dy: f.dy ?? 0, back, size: (f.wisp ? Math.max(1.2, f.size) : f.size) * quick, ground, kick: began || skid || turned, trail: !skid && !f.wisp, steps: f.steps }, walkers);
     return;
   }
   const kick = started || stopped || turned,
@@ -149,6 +172,12 @@ export function footfall(s: WorldRendererState, town: Town, key: object, f: Foot
   if (kick && !f.odin && hash01(seed, f.id, 0xf01) >= Math.min(1, share * 2)) return;
   const footing = footingAt(s, town, f.foot);
   if (footing === Footing.None) return;
+  // An ordinary walking step raises the run's cloud too, smaller (the user, 2026-12-05).
+  const ground = runGround(footing);
+  if (!kick && ground && ground !== 'water') {
+    runDust(s, town, { id: f.id, foot: f.foot, dx: f.dx ?? 0, dy: f.dy ?? 0, back: (tread.heading === tread.heading ? tread.heading : 0) + Math.PI, size: f.size * footfallRules.walkCloud * quick, ground, kick: false, trail: false, steps: f.steps }, walkers);
+    return;
+  }
   // Kicked back from the way it goes; a stop throws forward.
   const back = (tread.heading === tread.heading ? tread.heading : 0) + (stopped ? 0 : Math.PI),
     size = f.size * (kick ? 1.4 : f.running ? 1.35 : 1),
