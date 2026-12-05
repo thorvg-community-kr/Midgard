@@ -1,4 +1,5 @@
 import { stepFoeSkill } from './foe-skills';
+import { beginFoeBlow, landFoeShots, looseFoeShot, stepFoeBlow } from './foe-strikes';
 import { advanceSieges, guardianSlam } from './dungeon-siege';
 import { nativeRandomRadial } from './native-random-order';
 // Translated from Town::stir in src/game/town_monsters.cpp.
@@ -9,7 +10,7 @@ import type { Building } from './town-models';
 import type { CampEconomy } from './camp-economy';
 import { point, add, sub, scale, distance, rotated, type Point } from './geometry';
 import { f32 as f, hash01, lround } from './numeric';
-import { lairBreed, monsterBite, placeFlow, strikeBuilding, type Breed, type CombatTown } from './town-monsters';
+import { lairBreed, placeFlow, strikeBuilding, type Breed, type CombatTown } from './town-monsters';
 import { noteBreach, wallBetween, wallInWay } from './wall-breach';
 import { chillPace } from './masteries';
 import { cryBite, cryPace, cryQuick, stepCry } from './giant-cry';
@@ -139,7 +140,7 @@ function spit(town: EncounterTown, beast: Monster, candidates: readonly Person[]
     if (!pursueResident(town, beast, mark, inSight ? add(mark.position, scale(away, rankRules.spitReach * 0.75)) : mark.position, step)) return false;
   } else if (beast.path.length) beast.path = [];
   if (inSight && gap <= rankRules.spitReach && town.time >= beast.ready && town.grid.clear(beast.position, mark.position, Infinity)) {
-    monsterBite(town, beast, mark, breed, power, false, true);
+    looseFoeShot(town, beast, mark, breed, power);
   }
   return true;
 }
@@ -163,6 +164,7 @@ export function stir(this: EncounterTown, dt: number): void {
   const siege = besieged(this);
   if (siege) sendStream(this);
   stepBurns(this, dt);
+  landFoeShots(this as never);
   const raidOn = this.raiding();
   this.defendSettlement(dt);
   const raiderBite = siege ? siegeRaids.raiderBite : 1;
@@ -175,6 +177,8 @@ export function stir(this: EncounterTown, dt: number): void {
     if (heldFast(beast, this.time)) continue;
     // A giant rearing for its war cry stands (`giant-cry.ts`).
     if (stepCry(this, beast)) continue;
+    // A melee blow winding up: it stands to its contact.
+    if (stepFoeBlow(this as never, beast)) continue;
     const breed = lairBreed(this.world, beast), pace = rankPace(beast) * chillPace(this, beast) * familyPace(this, beast) * cryPace(this, beast);
     // A monster notices whom it can reach (`fight-reach.ts`); a raider of the stream takes up any of Odin's people
     // within the common range, and keeps the one it is on a little farther.
@@ -204,7 +208,7 @@ export function stir(this: EncounterTown, dt: number): void {
         beast.prey = -1;
         if (beast.path.length) beast.path = [];
         if (this.time >= beast.ready) {
-          monsterBite(this, beast, claim.person, breed, (beast.raider ? raiderBite : 1) * cryBite(this, beast));
+          beginFoeBlow(this, beast, claim.person, breed, (beast.raider ? raiderBite : 1) * cryBite(this, beast));
           // Heartened by a cry, its next blow comes sooner.
           const quick = cryQuick(this, beast);
           if (quick > 1) beast.ready = this.time + (beast.ready - this.time) / quick;

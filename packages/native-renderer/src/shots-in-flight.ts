@@ -1,18 +1,17 @@
 // Arrows, bolts and spit seen from the loose to the hit. A tree child's bow or staff looses its shot on its swing's
 // contact and the engine lands it a flight later (`shotsInFlight` in `swing.ts`): the picture looses it then and it
-// arrives as it lands. A spitter's spit lands at once, at the moment it is ready again (`Monster.ready`): the picture
-// reads that moment ahead and looses the spit so that it arrives then. Nothing is saved; a shot whose mark moves or
-// falls meanwhile lands where it was aimed.
-import { distance, project, type Point } from '../../engine/src/geometry';
+// arrives as it lands. A raider's shot is the engine's too (`foeShotsInFlight` in `foe-strikes.ts`): it flies to where
+// its mark stood at the loose and, if nobody is there as it lands, splats on the ground. Every shot casts a shadow on
+// its ground line (`shot-shadows.ts`). Nothing is saved.
+import { project, type Point } from '../../engine/src/geometry';
 import { combatItem } from '../../engine/src/equipment';
-import { MonsterRank } from '../../engine/src/combat-events';
-import { rankRules } from '../../engine/src/monster-ranks';
 import { Race, type Hit, type Monster, type Person } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
 import { shotsInFlight } from '../../engine/src/swing';
 import { healFlights } from '../../engine/src/sprout-healing';
 import { isOdin } from '../../engine/src/odin-identity';
-import { spitMarkOf } from '../../engine/src/town-encounters';
+import { foeShotsInFlight, foeShotsMissed, type FoeShot } from '../../engine/src/foe-strikes';
+import { castShotShadow, drawShotShadows } from './shot-shadows';
 import { Family, familyOf, shootsArrows } from '../../engine/src/campaign-steps';
 import { varietyBySeed, varietyRules } from '../../engine/src/kind-varieties';
 import { hash01 } from '../../engine/src/numeric';
@@ -59,14 +58,16 @@ interface Flights {
   shots: WeakSet<object>;
   /** The moment each shooter's next shot is loosed for, so it is loosed once. */
   loosed: Map<number, number>;
-  /** When each shot arrives, by its shooter (a spitter as minus its id less one), for the impact to know it flew. */
+  /** When each shot arrives, by its shooter, for the impact to know it flew. */
   arrives: Map<number, number>;
+  /** When each raider's shot lands. */
+  foeLands: number[];
 }
 const flights = new WeakMap<WorldRendererState, Flights>();
 function flightsOf(s: WorldRendererState, town: Town): Flights {
   let f = flights.get(s);
   if (!f || f.town !== town) {
-    f = { town, shots: new WeakSet(), loosed: new Map(), arrives: new Map() };
+    f = { town, shots: new WeakSet(), loosed: new Map(), arrives: new Map(), foeLands: [] };
     flights.set(s, f);
   }
   return f;
@@ -149,6 +150,7 @@ function loose(s: WorldRendererState, town: Town, kind: RecipeName, from: Point,
     arc = way * (kind === 'arrow' || kind === 'note-shot' || kind === 'bone-arrow' || kind === 'fire-arrow' ? shotRules.arrowArc : kind === 'spit' ? shotRules.spitArc : kind === 'fireball' ? shotRules.fireArc : kind === 'icicle' || kind === 'volt-head' || kind === 'runner-fire' || kind === 'runner-ice' ? 0 : shotRules.boltArc),
     shot = { foot: to, dx: sx - b.x, dy: sy - b.y, angle: Math.atan2(ey - sy, ex - sx), seed, at: start ?? arrive - flight, arc };
   if (start !== undefined && !exact) arrive = start + flight;
+  castShotShadow(s, kind, from, typeof rise === 'number' ? rise : -rise.y, to, drop, arc, shot.at, arrive);
   if (kind === 'volt-head') crackle(s, town, to, sx, sy, ex, ey, shot.at, arrive, seed);
   else if (kind !== 'spit') {
     burstAt(s, town, kind, { ...shot, change: { ...extra, speed: way, life: flight } });
@@ -209,22 +211,26 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
     const tall = isOdin(mend.ally) ? 24 : 8;
     loose(s, town, 'heal-mote', mend.from, staffLaunch(town.person(mend.healer), mend.from, mend.ally.position), mend.ally.position, tall, mend.lands, mend.healer * 173 + mend.ally.id * 7 + Math.round(mend.lands * 60), mend.loosed, true);
   }
-  for (const beast of town.monsters()) {
-    if (beast.rank !== MonsterRank.Spitter || beast.health <= 0) continue;
-    const mark = spitMarkOf(beast),
-      arrive = beast.ready,
-      ahead = arrive - now,
-      key = -beast.id - 1;
-    if (!mark || mark.health <= 0 || ahead <= 0 || ahead > shotRules.longest || f.loosed.get(key) === arrive) continue;
-    if (distance(beast.position, mark.position) > rankRules.spitReach) continue;
-    f.loosed.set(key, arrive);
-    f.arrives.set(-mark.id - 1, arrive);
-    // An archer of the campaign's new families looses an arrow where the rime spitter spits (`campaign-steps.ts`).
-    const rise = monsterHeight(town, beast, s) * 0.6,
-      flight = loose(s, town, foeShot(town, beast), beast.position, rise, mark.position, mark.race === Race.TreeBorn ? 9 : 14, arrive, beast.id * 977 + Math.round(arrive * 60));
+  // A raider's shot flies from its loose to where its mark stood (`foe-strikes.ts`).
+  for (const shot of foeShotsInFlight(town)) {
+    if (f.shots.has(shot) || shot.lands <= now) continue;
+    f.shots.add(shot);
+    f.foeLands.push(shot.lands);
+    const mark = shot.mark >= 0 ? town.person(shot.mark) : undefined,
+      rise = monsterHeight(town, shot.shooter, s) * 0.6;
+    loose(s, town, foeShotKind(town, shot), shot.from, rise, shot.to, mark && !isOdin(mark) ? 9 : mark ? 14 : 0, shot.lands,
+      shot.shooter.id * 977 + Math.round(shot.lands * 60), shot.loosed, true, shot.kind === 'fire' ? { size: 1.5 } : shot.kind === 'ice' ? { size: 5 } : undefined);
     // A glint at the loose, so a volley is seen being loosed.
-    burstAt(s, town, 'foe-loose', { foot: beast.position, lift: rise, seed: beast.id, at: arrive - flight, tones: [foeLooseTone[familyOf(town, beast)]] });
+    burstAt(s, town, 'foe-loose', { foot: shot.from, lift: rise, seed: shot.shooter.id, at: shot.loosed, tones: [foeLooseTone[shot.family]] });
   }
+  // A shot that found nobody where it landed breaks on the ground.
+  for (const { shot, at } of foeShotsMissed(town)) {
+    if (f.shots.has(miss(shot))) continue;
+    f.shots.add(miss(shot));
+    burstAt(s, town, shot.kind === 'ice' ? 'icicle-shatter' : groundSplat[shot.family], { foot: shot.to, lift: 1, seed: shot.shooter.id * 13 + 3, at });
+  }
+  if (f.foeLands.length > 200) f.foeLands = f.foeLands.filter((at) => at > now - 2);
+  drawShotShadows(s, now);
   if (f.loosed.size > 600) {
     for (const [key, at] of f.loosed) if (at < now - 2) f.loosed.delete(key);
     for (const [key, at] of f.arrives) if (at < now - 2) f.arrives.delete(key);
@@ -236,6 +242,16 @@ export const foeShot = (town: Town, beast: Monster): RecipeName =>
 const looseTone: Partial<Record<RecipeName, number>> = {
   arrow: toneOf(inkOf('limewash')), bolt: toneOf(inkOf('crystal')), fireball: toneOf(inkOf('lava')), icicle: toneOf(inkOf('rime')), 'volt-head': toneOf(inkOf('gilt')),
 };
+/** The recipe a raider's shot flies as: a fire or ice arrow by its skill, else its family's (`foeShot`). */
+const foeShotKind = (town: Town, shot: FoeShot): RecipeName =>
+  shot.kind === 'fire' ? 'fire-arrow' : shot.kind === 'ice' ? 'icicle' : foeShot(town, shot.shooter);
+const missKeys = new WeakMap<FoeShot, object>();
+const miss = (shot: FoeShot): object => {
+  let k = missKeys.get(shot);
+  if (!k) missKeys.set(shot, (k = {}));
+  return k;
+};
+const groundSplat = { [Family.Thought]: 'spit-splat', [Family.Frost]: 'death-fleck', [Family.Fire]: 'fire-pop' } as const satisfies Record<Family, RecipeName>;
 const foeLooseTone = { [Family.Thought]: toneOf(inkOf('rime')), [Family.Frost]: toneOf(inkOf('limewash')), [Family.Fire]: toneOf(inkOf('lava')) };
 /**
  * Whether the shot behind a ranged hit was seen in flight: by its shooter's id for a shot at a creature, by the
@@ -244,6 +260,7 @@ const foeLooseTone = { [Family.Thought]: toneOf(inkOf('rime')), [Family.Frost]: 
 export function flewIn(s: WorldRendererState, town: Town, hit: { at: number; onPerson: boolean; person: number; attacker?: number }): boolean {
   const f = flights.get(s);
   if (!f || f.town !== town) return false;
-  const at = hit.onPerson ? f.arrives.get(-hit.person - 1) : hit.attacker !== undefined ? f.arrives.get(hit.attacker) : undefined;
+  if (hit.onPerson) return f.foeLands.some((at) => Math.abs(at - hit.at) < 0.02);
+  const at = hit.attacker !== undefined ? f.arrives.get(hit.attacker) : undefined;
   return at !== undefined && Math.abs(at - hit.at) < 0.05;
 }

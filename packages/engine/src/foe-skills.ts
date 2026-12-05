@@ -20,6 +20,8 @@ import { raidRoom } from './raid-progression';
 import { roundReached } from './battle-state';
 import { pushAway } from './combat-shove';
 import { peopleNear } from './nearby-units';
+import { aimFoeShot, looseFoeShot } from './foe-strikes';
+import { biteBegins } from './town-monsters';
 
 export enum FoeSkill {
   None,
@@ -267,7 +269,10 @@ export function stepFoeSkill(town: BiteTown, beast: Monster, candidates: readonl
       for (let i = marks.length; i < 3; i++)
         marks.push(add(beast.position, rotated(sub(mark.position, beast.position), (i === 1 ? 1 : -1) * foeSkillRules.spit.fan * 0.6)));
       begin(town, beast, o, skill, mark, 0, 0, mark.position, 0, marks);
-      for (const p of struck) monsterBite(town, beast, p, breed, power * foeSkillRules.spit.power, false, true);
+      // Three globs fly to where their marks stand now; each hurts only who is there as it lands.
+      const share = power * foeSkillRules.spit.power * biteBegins(town, beast, mark, breed);
+      struck.forEach((p, i) => aimFoeShot(town, beast, p, marks[i], breed, share, 'spit'));
+      for (let i = struck.length; i < 3; i++) aimFoeShot(town, beast, null, marks[i], breed, share, 'spit');
       o.acting!.done = true;
       return true;
     }
@@ -339,10 +344,9 @@ function act(town: BiteTown, beast: Monster, o: Own, breed: Breed, power: number
       const r = foeSkillRules.arrow;
       if (mark && mark.health > 0 && distance(mark.position, beast.position) <= rankRules.spitReach * 1.15) {
         cast.marks = [{ ...mark.position }];
-        monsterBite(town, beast, mark, breed, power * r.power, false, true);
-        if (cast.skill === FoeSkill.IceArrow) slow(town, mark);
-      }
-      if (cast.skill === FoeSkill.FireArrow) burnAt(town, cast.marks[0], beast, breed, power);
+        // It flies; what it strikes and the fire it leaves are where it lands (`foe-strikes.ts`).
+        looseFoeShot(town, beast, mark, breed, power * r.power, cast.skill === FoeSkill.IceArrow ? 'ice' : 'fire', power);
+      } else if (cast.skill === FoeSkill.FireArrow) burnAt(town, cast.marks[0], beast, breed, power);
       o.acting!.done = true;
       return true;
     }
@@ -467,3 +471,5 @@ export const foeActingWay = (beast: Monster): Point | undefined => {
   const c = owns.get(beast)?.acting?.cast;
   return c && distance(c.to, c.from) > 0.01 ? normalized(sub(c.to, c.from)) : undefined;
 };
+/** For a shot that lands later (`foe-strikes.ts`): an ice arrow's slow and a fire arrow's burning ground. */
+export { slow as slowStruck, burnAt as burnGround };

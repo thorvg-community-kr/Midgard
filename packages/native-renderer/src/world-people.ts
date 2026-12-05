@@ -1,5 +1,6 @@
 import { MonsterRank } from '../../engine/src/combat-events';
 import { beginSproutShadows, endSproutShadows } from './sprout-ground-shadow';
+import { foeWindup } from '../../engine/src/foe-strikes';
 import { rushing } from '../../engine/src/raider-rush';
 import { Family, familyOf, foeLook } from '../../engine/src/campaign-steps';
 import { isOdin } from '../../engine/src/odin-identity';
@@ -326,7 +327,12 @@ export function moveAgents(
         const period = beast.swingAt >= 0 ? Math.max(0.2, beast.ready - beast.swingAt)
           : lairBreed(town.map(), beast).pause;
         // The engine stamps each blow or spit; the cycle runs from that contact to the next.
-        if (!action && !s.sceneView && beast.swingAt >= 0 && town.clock() - beast.swingAt < period) {
+        const winding = action || s.sceneView ? undefined : foeWindup(town as never, beast);
+        // A melee blow winding up draws back to its contact (`foe-strikes.ts`); the dart is stamped there.
+        if (winding) {
+          const was = beast.swingAt >= 0 && winding.start - beast.swingAt < 1.4;
+          blow = was ? 1 : 0.72 + 0.28 * Math.min(1, (town.clock() - winding.start) / Math.max(1e-3, winding.contact - winding.start));
+        } else if (!action && !s.sceneView && beast.swingAt >= 0 && town.clock() - beast.swingAt < period) {
           blow = (town.clock() - beast.swingAt) / period;
         } else if (!action && !walking && !s.sceneView) {
           const hitAt = beast.ready - period;

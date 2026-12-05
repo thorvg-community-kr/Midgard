@@ -9,7 +9,6 @@ import { FoeSkill, foeCasts, foePatches, foeSkillRules, type FoeCast } from '../
 import type { Town } from '../../engine/src/town';
 import type { TownState } from '../../engine/src/town-state';
 import { burstAt, burstAlong, burstOver, streamAt } from './particles/particle-emitters';
-import { throwShot } from './shots-in-flight';
 import type { WorldRendererState } from './world-renderer-state';
 
 /** Casts farther than this from Odin are not drawn; at most `most` patches burn in the picture. */
@@ -30,15 +29,7 @@ function begun(s: WorldRendererState, town: Town, c: FoeCast): void {
       if (!crowd && c.skill === FoeSkill.Dive) burstAlong(s, town, 'chill-fleck', c.from, c.to, 0.6, { seed: seed + 2, at: off - 0.15, lift: 12 });
       return;
     }
-    case FoeSkill.TripleSpit:
-      c.marks.forEach((to, i) =>
-        throwShot(s, town, 'spit', c.from, foeSkillLook.hands, to, 4, c.start + i * 0.05, c.start + foeSkillLook.flight + i * 0.05, seed + i * 7));
-      return;
-    case FoeSkill.FireArrow:
-    case FoeSkill.IceArrow:
-      throwShot(s, town, c.skill === FoeSkill.FireArrow ? 'fire-arrow' : 'icicle', c.from, foeSkillLook.hands + 4, c.to, 5,
-        c.contact - foeSkillLook.flight, c.contact, seed, { size: c.skill === FoeSkill.FireArrow ? 1.5 : 5 });
-      return;
+    // Globs and arrows are the engine's shots, drawn as they fly (`shots-in-flight.ts`).
     case FoeSkill.Revive:
       // Falls into its bones: pale pieces and a puff where it fell.
       burstAt(s, town, 'death-piece', { foot: c.from, lift: 8, seed, at: c.start, change: { tones: ['bone'], toneB: 'rime.shade' } });

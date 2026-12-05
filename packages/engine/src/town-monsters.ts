@@ -269,7 +269,8 @@ function blowHeading(beast: Monster, prey: Person): Point {
   const along = (toward.x + toward.y) / 2, keep = (side * Math.max(Math.abs(lean), 0.14)) / 2;
   return point(along + keep, along - keep);
 }
-/** One monster blow against a resident, shared by the overworld and the worlds beyond. */
+/** One monster blow against a resident, shared by the overworld and the worlds beyond: begun and landed at once (a slam,
+ * a skill's strike). A raider's ordinary blow winds up first and a shot flies (`foe-strikes.ts`). */
 export function monsterBite(
   town: BiteTown,
   beast: Monster,
@@ -279,13 +280,21 @@ export function monsterBite(
   slam = false,
   ranged = false,
 ): void {
-  // A raider bites more often and as much lighter (`siegeRaids.biteTempo`); a boss and a slam keep their own.
+  power *= biteBegins(town, beast, prey, breed, slam);
+  biteLands(town, beast, prey, breed, power, slam, ranged);
+}
+/** A blow begins: its rhythm is set from now and the figure turns to its mark. Returns the share of its power it strikes
+ * with (a raider bites more often and as much lighter, `siegeRaids.biteTempo`; a boss and a slam keep their own). */
+export function biteBegins(town: BiteTown, beast: Monster, prey: Person, breed: Breed, slam = false): number {
   const tempo = beast.raider && beast.rank !== MonsterRank.Guardian && !slam ? siegeRaids.biteTempo : 1;
-  power *= tempo;
   // A chilled enemy's bites come slower too, by the root of its chill (`masteries.ts`).
   beast.ready = town.time + (breed.pause * rankPause(beast) * tempo) / Math.sqrt(chillPace(town as unknown as TownState, beast));
   beast.swingAt = town.time;
   beast.swingHeading = blowHeading(beast, prey);
+  return tempo;
+}
+/** A blow lands on `prey`, who is there to take it; `from` is where a shot was loosed from. */
+export function biteLands(town: BiteTown, beast: Monster, prey: Person, breed: Breed, power: number, slam = false, ranged = false, from?: Point): void {
   // A merged sword ready for it parries and answers at once (`kind-skills.ts`).
   if (!slam && riposte(town as unknown as CombatTown, prey, beast)) {
     town.engage(prey);
@@ -296,16 +305,16 @@ export function monsterBite(
   // The blow takes everyone of Odin's its weapon and body reach, each whole (`foe-blow-area.ts`).
   const area = slam ? null : foeBlowArea(town, beast, prey, ranged),
     others = area ? foeAreaVictims(town, beast, area, prey) : [];
-  const ward = biteOne(town, beast, prey, breed, power, slam, ranged, area?.kind ?? StrikeKind.Single, true);
+  const ward = biteOne(town, beast, prey, breed, power, slam, ranged, area?.kind ?? StrikeKind.Single, true, from);
   for (const other of others) {
-    const cover = biteOne(town, beast, other, breed, power, slam, ranged, area!.kind, false);
+    const cover = biteOne(town, beast, other, breed, power, slam, ranged, area!.kind, false, from);
     if (throwsBack(area!) && other.health > 0 && !other.swing) pushAway(town, other, prey.position, foeAreaRules.brute.push * cover);
   }
   if (area && throwsBack(area) && prey.health > 0 && !prey.swing) pushAway(town, prey, beast.position, foeAreaRules.brute.push * ward);
 }
 /** One of Odin's people takes `beast`'s blow: turned by a shield or hurt. */
 function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, power: number, slam: boolean, ranged: boolean,
-  strike: StrikeKind, primary: boolean): number {
+  strike: StrikeKind, primary: boolean, origin?: Point): number {
   town.engage(prey);
   noteStruck(town as unknown as TownState, prey, beast);
   const shield = raisedShield(prey);
@@ -313,7 +322,7 @@ function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, pow
   if (!slam && shield && (turnsFirstBlow(town, prey) || town.roll() < shield.block)) {
     town.blows.push({
       serial: town.nextBlow++,
-      from: { ...beast.position },
+      from: { ...(origin ?? beast.position) },
       to: { ...prey.position },
       damage: 0,
       onPerson: true,
@@ -335,7 +344,7 @@ function biteOne(town: BiteTown, beast: Monster, prey: Person, breed: Breed, pow
   strikeWithFamily(town, beast, prey, bite);
   town.blows.push({
     serial: town.nextBlow++,
-    from: { ...beast.position },
+    from: { ...(origin ?? beast.position) },
     to: { ...prey.position },
     damage: Math.max(1, lround(f(bite * 100))),
     onPerson: true,
