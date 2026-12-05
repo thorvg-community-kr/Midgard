@@ -168,7 +168,7 @@ describe('combat text', () => {
       second.front.matrix[5] - textStyles[TextKind.Dealt].size * 0.8,
     );
   });
-  it('styles every kind from the palette with a dark outline behind the fill', () => {
+  it('styles every kind from the palette, words with a dark outline and blows\' numbers plain', () => {
     const { town, s } = world(),
       hero = resident(town, point(10, 10)),
       foe = monster(town, point(10.6, 10));
@@ -181,7 +181,7 @@ describe('combat text', () => {
     frame(s, town);
     const byKind = new Map(combatTextOf(s).map((f) => [f.kind, f]));
     const expected: [TextKind, readonly number[], string][] = [
-      [TextKind.Crit, lit('gilt'), '3'],
+      [TextKind.Crit, lit('lava'), '3'],
       [TextKind.Taken, tone.rust, '-7'],
       [TextKind.Level, textStyles[TextKind.Level].color, 'Level 5'],
       [TextKind.Block, tone.sand, 'Block'],
@@ -194,8 +194,12 @@ describe('combat text', () => {
       expect(item.front.color.slice(0, 3)).toEqual([...color]);
       // A blow's number is sized by `damageNumberRules`: a crit 1.45 times a plain one.
       expect(item.front.size).toBeCloseTo(kind === TextKind.Crit ? 6.235 : textStyles[kind].size, 5);
-      expect(item.back.stroke?.color).toEqual([...tone.ink]);
-      expect(item.back.stroke!.width).toBeGreaterThan(0.9);
+      if (kind === TextKind.Crit) {
+        expect(item.back).toBeUndefined();
+        continue;
+      }
+      expect(item.back!.stroke?.color).toEqual([...tone.ink]);
+      expect(item.back!.stroke!.width).toBeGreaterThan(0.9);
     }
     expect(textStyles[TextKind.Crit].size).toBeGreaterThan(textStyles[TextKind.Dealt].size * 1.3);
     expect(textStyles[TextKind.Block].size).toBeLessThan(textStyles[TextKind.Dealt].size);

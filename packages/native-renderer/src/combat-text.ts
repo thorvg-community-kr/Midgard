@@ -31,9 +31,10 @@ import { TreeWorkKind } from '../../engine/src/person';
 import { rankWord, sproutTier } from '../../engine/src/sprout-merge';
 import { unitTypeOf } from '../../engine/src/unit-types';
 import { kindColour } from '../../engine/src/kind-colours';
-import { lit } from '../../content/src/midgard-palette';
+import { lit, shade } from '../../content/src/midgard-palette';
+import { Footing, footingAt } from './footfall-dust';
+import { Terrain } from '../../engine/src/world-types';
 import { birthName } from './birth-name';
-import { varietyOf } from '../../engine/src/kind-varieties';
 import type { Person } from '../../engine/src/person';
 import { hash01 } from '../../engine/src/numeric';
 import type { HitLand } from '../../engine/src/sweet-spot';
@@ -94,9 +95,9 @@ export const damageNumberRules = {
   most: 9.5,
   life: { glancing: 0.45, solid: 0.6, clean: 0.8 } as Record<HitLand, number>,
   critLife: 1,
-  cap: 50,
+  cap: 25,
   solidShare: 0.5,
-  crowd: 20,
+  crowd: 10,
   /** World units a number drifts along its blow and how far neighbours are scattered from one another. */
   drift: 3,
   rise: 6,
@@ -107,46 +108,22 @@ export const damageNumberRules = {
   gap: 1,
 };
 /**
- * The numbers' inks, three schemes for the user to choose among (study switch `?numbers=a|b|c`): A "quiet", all white
- * and only a crit gilt; B "by weight", muted to pale gilt with a crit in fire; C "by source", the striker's own colour.
+ * The numbers' inks. They carry no edge (an outlined text is a second piece ThorVG tessellates again whenever it moves:
+ * the user, 2026-12-05, "remove the outline and pick more visible colours"), so each blow's number takes one of two
+ * sets, chosen at its birth by the ground under it: bright inks over the meadow, rock, ash and at night, deep inks
+ * over snow, roads and sand by day. Within a set glancing < solid < clean, a crit and a kill stand apart.
  */
-export type NumberScheme = 'a' | 'b' | 'c';
-const chosenScheme = (): NumberScheme => {
-  try {
-    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('numbers');
-    return asked === 'a' || asked === 'c' ? asked : 'b';
-  } catch {
-    return 'b';
-  }
-};
-const edgeAsked = (): boolean => {
-  try {
-    return new URLSearchParams(globalThis.location?.search ?? '').get('numberEdge') !== 'off';
-  } catch {
-    return true;
-  }
-};
-/** `edge` off drops the dark edge of blows' numbers, for the user to compare (`?numberEdge=off`). */
-export const numberScheme: { scheme: NumberScheme; edge: boolean } = { scheme: chosenScheme(), edge: edgeAsked() };
-const white = lit('limewash'), paleGilt = mix(lit('gilt'), white, 0.45);
-const schemeInk = {
-  a: { glancing: mix(white, lit('plaster'), 0.5), solid: white, clean: white, crit: lit('gilt'), kill: lit('bannerRed') },
-  b: { glancing: mix(lit('bone'), lit('stone'), 0.35), solid: white, clean: paleGilt, crit: lit('gilt'), kill: lit('bannerRed') },
-} as const;
-/** The striker's own colour, lightened, for scheme C. */
-function sourceInk(town: Town, p: Person | undefined): Rgb {
-  if (!p) return white;
-  if (odinOf(town)?.id === p.id) return mix(lit('woad'), white, 0.55);
-  const element = varietyOf(town, p),
-    base = element === 'fire' ? lit('fire') : element === 'ice' ? lit('rime') : element === 'lightning' ? lit('gilt') : element === 'healer' ? lit('moss')
-      : kindColour(unitTypeOf(p)).lit;
-  return mix(base, white, 0.45);
+const brightInk = { glancing: lit('bone'), solid: lit('limewash'), clean: lit('glass'), crit: lit('lava'), kill: lit('bannerRed') } as const;
+const deepInk = { glancing: shade('stone'), solid: lit('ink'), clean: lit('woad'), crit: shade('lava'), kill: shade('bannerRed') } as const;
+/** Over pale ground (snow, a road, the beach's sand) while the night has not come the numbers are inked deep. */
+export const numberInkRules = { night: 0.5 };
+function inksAt(s: WorldRendererState, town: Town, at: Point) {
+  if ((town.climate().night ?? 0) >= numberInkRules.night) return brightInk;
+  const footing = footingAt(s, town, at), map = town.map(), x = Math.floor(at.x), y = Math.floor(at.y);
+  const sand = footing === Footing.Dust && map.inside(x, y) && map.at(x, y).terrain === Terrain.Sand;
+  return footing === Footing.Snow || footing === Footing.Road || sand ? deepInk : brightInk;
 }
-function numberInk(town: Town, striker: Person | undefined, land: HitLand, crit: boolean, killed: boolean): Rgb {
-  const scheme = numberScheme.scheme;
-  if (scheme === 'c') return sourceInk(town, striker);
-  const inks = schemeInk[scheme];
-  // A kill is red whatever felled it; a crit is gilt with a flick under it (the user, 2026-12-05).
+function numberInk(inks: typeof brightInk | typeof deepInk, land: HitLand, crit: boolean, killed: boolean): Rgb {
   return killed ? inks.kill : crit ? inks.crit : inks[land];
 }
 
@@ -167,7 +144,10 @@ export interface Floater {
   pushed: number;
   side: number;
   front: TextNode;
-  back: TextNode;
+  /** A word's dark edge; a blow's number has none. */
+  back?: TextNode;
+  /** The ink set a blow's number was born with. */
+  inks?: typeof brightInk | typeof deepInk;
   /** Its own colour, over its kind's. */
   color?: Rgb;
   /** A blow's number: its own size and life, how it landed, whose it is, and where it was scattered to. */
@@ -230,18 +210,17 @@ function restyle(s: WorldRendererState, item: Floater): void {
   const style = textStyles[item.kind],
     font = hasHangul(item.text) ? hangulFace : combatFace(s.tvg),
     size = sizeOf(item);
-  for (const node of [item.back, item.front]) {
+  for (const node of item.back ? [item.back, item.front] : [item.front]) {
     node.font = font;
     node.size = size;
     node.text = item.text;
     node.version++;
   }
   item.front.color = [...(item.color ?? style.color), 255];
-  // A blow's number has a thin edge growing with its size (a glancing one's thinnest); in scheme C a crit's is gilt.
-  const edge = item.size === undefined ? tone.ink : item.kind === TextKind.Crit && numberScheme.scheme === 'c' ? lit('gilt') : tone.ink;
-  item.back.color = [...edge, item.size !== undefined && !numberScheme.edge ? 0 : 255];
-  item.back.outline(item.size === undefined ? Math.max(1.6, style.size * 0.2)
-    : !numberScheme.edge ? 0 : Math.max(0.8, size * (item.land === 'glancing' ? 0.1 : item.land === 'clean' || item.kind === TextKind.Crit ? 0.16 : 0.13)), ...edge);
+  // Words keep their dark edge; a blow's number is one plain fill.
+  if (!item.back) return;
+  item.back.color = [...tone.ink, 255];
+  item.back.outline(Math.max(1.6, style.size * 0.2), ...tone.ink);
 }
 function spawn(
   s: WorldRendererState,
@@ -279,20 +258,21 @@ function spawn(
     pushed: 0,
     side: (Number(state.nextHit + state.nextCue) + stacked) % 2 ? 1 : -1,
     front: new TextNode(),
-    back: new TextNode(),
+    back: extra?.size === undefined ? new TextNode() : undefined,
     color,
     ...extra,
   };
   restyle(s, item);
   const layer = combatLayers(s).text;
-  layer.add(item.back).add(item.front);
+  if (item.back) layer.add(item.back);
+  layer.add(item.front);
   state.floaters.push(item);
   if (state.floaters.length > maxFloaters) retire(s, state.floaters.shift()!);
   return item;
 }
 function retire(s: WorldRendererState, item: Floater): void {
   const layer = combatLayers(s).text;
-  layer.remove(item.back);
+  if (item.back) layer.remove(item.back);
   layer.remove(item.front);
   if (item.mark) layer.remove(item.mark);
 }
@@ -350,13 +330,13 @@ function addHit(s: WorldRendererState, state: TextState, hit: Hit, monsters: rea
       if (hit.land && merge.land && order.indexOf(hit.land) > order.indexOf(merge.land)) {
         merge.size = Math.min(damageNumberRules.most, (merge.size ?? damageNumberRules.base) * damageNumberRules.land[hit.land] / damageNumberRules.land[merge.land]);
         merge.land = hit.land;
-        if (merge.kind !== TextKind.Crit && numberScheme.scheme !== 'c') merge.color = numberInk(state.town, undefined, hit.land, false, false);
+        if (merge.kind !== TextKind.Crit) merge.color = numberInk(merge.inks ?? brightInk, hit.land, false, false);
         merge.life = damageNumberRules.life[hit.land];
       }
       if (kind === TextKind.Crit && merge.kind !== TextKind.Crit) {
         merge.kind = TextKind.Crit;
         merge.at = hit.at;
-        if (numberScheme.scheme !== 'c') merge.color = numberInk(state.town, undefined, 'solid', true, false);
+        merge.color = numberInk(merge.inks ?? brightInk, 'solid', true, false);
         merge.size = Math.min(damageNumberRules.most, (merge.size ?? damageNumberRules.base) * damageNumberRules.crit);
         merge.life = damageNumberRules.critLife;
       }
@@ -386,8 +366,9 @@ function addHit(s: WorldRendererState, state: TextState, hit: Hit, monsters: rea
       state.floaters.splice(state.floaters.indexOf(worst), 1);
     }
   }
-  const item = spawn(s, state, key, kind, hit.damage, '', hit.at, hit.to, lift, numberInk(state.town, striker ?? undefined, land, !!hit.crit, killed), {
-    size, life: hit.crit ? r.critLife : r.life[land], land, odin: byOdin,
+  const inks = inksAt(s, state.town, hit.to);
+  const item = spawn(s, state, key, kind, hit.damage, '', hit.at, hit.to, lift, numberInk(inks, land, !!hit.crit, killed), {
+    size, inks, life: hit.crit ? r.critLife : r.life[land], land, odin: byOdin,
   });
   // It drifts away from its striker along the blow, scattered so neighbours' numbers never share a line.
   const from = s.view.toScreen(anchorOf(hit.from), 1, 1), to = s.view.toScreen(anchorOf(hit.to), 1, 1),
@@ -519,7 +500,7 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
       number = item.size !== undefined;
     // A birth's name waits hidden for its child to stand up.
     if (age < 0 && item.kind === TextKind.Birth) {
-      for (const node of [item.back, item.front]) node.opacity(0);
+      for (const node of item.back ? [item.back, item.front] : [item.front]) node.opacity(0);
       return true;
     }
     if (age < 0 || t >= 1) {
@@ -555,7 +536,7 @@ export function updateCombatText(s: WorldRendererState, town: Town): void {
       alpha = Math.round(255 * (number ? Math.ceil(fade * 4) / 4 : fade));
     if (number) item.pose = { x, y, k, cx: c.cx, cy: c.cy, w: c.w * k, h: c.h * k, alpha };
     else
-      for (const node of [item.back, item.front]) {
+      for (const node of item.back ? [item.back, item.front] : [item.front]) {
         node.transform([k, 0, x - k * c.cx, 0, k, y - k * c.cy, 0, 0, 1]);
         node.opacity(alpha);
       }
@@ -587,7 +568,8 @@ function separate(floaters: readonly Floater[]): void {
     item.box = { l: p.x - p.w / 2, r: p.x + p.w / 2, t: y - p.h / 2, b: y + p.h / 2 };
     placed.push(item.box);
     const matrix: [number, number, number, number, number, number, number, number, number] = [p.k, 0, p.x - p.k * p.cx, 0, p.k, y - p.k * p.cy, 0, 0, 1];
-    for (const node of item.mark ? [item.back, item.front, item.mark] : [item.back, item.front]) {
+    for (const node of [item.back, item.front, item.mark]) {
+      if (!node) continue;
       node.transform(matrix);
       node.opacity(p.alpha);
     }
