@@ -87,6 +87,8 @@ interface Moment {
   over: boolean;
   /** Since the moment last saw a giving end without children. */
   lapsedAt: number;
+  /** Once Odin walks or the giving lapses, the lean held as an offset from him (world px) and when it began to ease out. */
+  frozen?: { x: number; y: number; at: number };
   /** The first merge's: what stood up. */
   merged?: { kind: UnitType; tier: number };
 }
@@ -268,10 +270,24 @@ export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>): Point 
 function leanOf(town: Town, m: Moment): Point {
   const odin = odinOf(town);
   if (!odin) return { x: 0, y: 0 };
+  const r = firstLifeRules;
+  // He walks (or the giving lapsed): the lean no longer holds a point of the world against him, it is an offset from him
+  // that eases out once, so the view moves with him and never surges after him.
+  if (!m.frozen && (town.odinDirection || m.away >= 0 || (m.lapsedAt >= 0 && !m.born && !m.presses))) {
+    const held = leanAt(town, m, odin);
+    m.frozen = { ...held, at: m.now };
+  }
+  if (m.frozen) {
+    const k = 1 - ease((m.now - m.frozen.at) / r.back);
+    return { x: m.frozen.x * k, y: m.frozen.y * k };
+  }
+  return leanAt(town, m, odin);
+}
+function leanAt(town: Town, m: Moment, odin: Person): Point {
   const r = firstLifeRules,
     child = m.born ? town.person(m.born.id) : null,
     to = child ? child.position : m.tree,
-    k = m.away >= 0 ? 1 - ease((m.now - m.away) / r.back) : m.born || m.presses ? ease(m.now / 0.4) : 0,
+    k = m.born || m.presses ? ease(m.now / 0.4) : 0,
     a = project(odin.position.x, odin.position.y),
     b = project(to.x, to.y - (child ? 0 : 0.3)),
     // Once it stands the newborn is the middle of the view (the user, 2026-12-04): the follow aims at Odin's middle, 24
