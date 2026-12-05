@@ -83,6 +83,9 @@ export const browRules = {
     wall: { depth: 6, back: 7, backVary: 2.5 },
     /** Trees hidden behind a bigger one (`unhideTrees`): how much bigger the one in front, and the share left out. */
     hidden: { bigger: 1.2, share: 0.5 },
+    /** The southern sea: its far shore this far past the coast, moved by the noise up to `vary`, and how far down the
+     * laying reaches (`box`), in the land's own tiles. */
+    south: { far: 14, vary: 5, box: 44 },
     veins: { across: 0.45, down: 0.15, vein: 0.35, thin: 0.2, reach: 7, reachVary: 3, apron: 1.5, home: 4, rock: 0.7 },
   },
   /** How softly the play area's sides meet, in tiles. */
@@ -140,7 +143,7 @@ export function browPoint(brow: Brow, u: number, v: number): Point {
   return point(brow.camp.x + (u + v) * k, brow.camp.y + (v - u) * k);
 }
 /** The generator's noise along a line, from -1 to 1. */
-function wave(brow: Brow, salt: number, at: number): number {
+export function wave(brow: Brow, salt: number, at: number): number {
   const seed = (brow.seed + salt) >>> 0, lines = brow.samples?.lines;
   if (!lines) return (fractalNoise(seed, at, 3.7) - 0.5) * 2;
   let line = lines.get(seed);

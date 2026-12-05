@@ -8,7 +8,7 @@
 // the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
 import { f32, hash01 } from './numeric';
 import {
-  browFoot, browGapsOf, browInside, deepestOf, passHalf, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, type Brow,
+  browFoot, browGapsOf, browInside, deepestOf, passHalf, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, wave, type Brow,
 } from './brow-shape';
 import { Layer, Terrain } from './world-types';
 import { fractalNoise, wildTrees, type WorldMap } from './world-map';
@@ -167,11 +167,15 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
   // The sea along the south: the land runs down to a beach and the water's edge below the settlement, the left range
   // diving into it, and the land beyond comes up again only past the water.
   const southLine = place.southLine, westOf = smooth((u - place.leftLine + 2) / 2),
-    southSea = smooth((v - southLine - 0.4) / 1.2) * (1 - smooth((v - southLine - r.southSea) / 2)) * westOf,
+    // Map 2 small: the far shore of the southern sea is one long warped line well out past the box's old edge, so the
+    // sea is one body and the land beyond rises as one mass, not a strip cut straight where the laying stopped.
+    farShore = brow.scale ? southLine + r.small.south.far + r.small.south.vary * (wave(brow, 9441, u * 0.035) + 0.4 * wave(brow, 9447, u * 0.1)) : southLine + r.southSea,
+    southSea = smooth((v - southLine - 0.4) / 1.2) * (1 - smooth((v - farShore) / 2)) * westOf,
+    southLand = brow.scale ? smooth((v - farShore - 1) / 2) * westOf : 0,
     sea = Math.max(eastSea, southSea),
     shore = Math.max(eastShore, smooth((v - southLine + 1.6) / 1) * (1 - southSea) * westOf * (1 - smooth((v - southLine - 1) / 1)));
   // Land: the valley and the slopes over the old bay, the country beyond the saddle; never where the sea comes in.
-  const fill = Math.max(smooth((place.inside + 3) / 2), main, back, leftSpur, rightSpur, country) * (1 - sea);
+  const fill = Math.max(smooth((place.inside + 3) / 2), main, back, leftSpur, rightSpur, country, southLand) * (1 - sea);
   if (fill > 0) {
     land = mix(land, Math.max(land, 0.2 + 0.14 * n(9201, 0.09)), fill);
     const cold = clamp01((up - 6) / 30) * country;
@@ -269,7 +273,7 @@ const order = [Layer.Land, Layer.Elevation, Layer.Moisture, Layer.Ridge, Layer.H
 /** The box of tiles it may change. */
 function box(map: WorldMap, brow: Brow): { left: number; top: number; right: number; bottom: number } {
   const r = browRules, far = r.top - r.country.far - 8, west = brow.side ? -70 : -44,
-    corners = [browPoint(brow, west, far), browPoint(brow, 44, far), browPoint(brow, west, 16), browPoint(brow, 44, 16)];
+    corners = [browPoint(brow, west, far), browPoint(brow, 44, far), browPoint(brow, west, brow.scale ? r.small.south.box : 16), browPoint(brow, 44, brow.scale ? r.small.south.box : 16)];
   return {
     left: Math.max(0, Math.floor(Math.min(...corners.map((c) => c.x)))), right: Math.min(map.width() - 1, Math.ceil(Math.max(...corners.map((c) => c.x)))),
     top: Math.max(0, Math.floor(Math.min(...corners.map((c) => c.y)))), bottom: Math.min(map.height() - 1, Math.ceil(Math.max(...corners.map((c) => c.y)))),
