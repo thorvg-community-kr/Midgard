@@ -102,9 +102,9 @@ export const damageNumberRules = {
   drift: 3,
   rise: 6,
   scatter: { x: 2, y: 2 },
-  /** A number stands at this share of its target's height, this share of it out to the side, and keeps this far apart (world units). */
-  chest: 0.8,
-  beside: 0.35,
+  /** A number stands just over its target (this share of its height: clear of the pale body, where plain inks would be lost), this share out to the side, and keeps this far apart (world units). */
+  chest: 1.12,
+  beside: 0.2,
   gap: 1,
 };
 /**
