@@ -1,3 +1,4 @@
+import { foeSkillSwitch } from '../../packages/engine/src/foe-skills';
 // The user, 2026-12-01: "And right now the workers aren't working...." In the day's battle raiders hunt workers, and a
 // worker ran from every raider within reach, so it never worked. It works on until it is struck.
 import { afterEach, expect, it } from 'vitest';
@@ -27,6 +28,8 @@ it('in the battle a worker with a raider at its side keeps building until it is 
       if (check.ok) placed = town.place(Structure.Tent, spot.center, spot.angle);
     }
   expect(placed).toBe(true);
+  // This raider only shadows: it uses no trait either (`foe-skills.ts`).
+  foeSkillSwitch.on = false;
   setInvasionDials({ size: 0.0001 });
   stepRounds(town, beyond);
   callRound(town);
@@ -45,6 +48,7 @@ it('in the battle a worker with a raider at its side keeps building until it is 
     if (worker.task === Activity.Building) ++built;
   }
   expect(built).toBeGreaterThan(100);
-  // Most of a tent's work done in that minute (a tent asks more since 2026-12-03).
-  expect(site.progress).toBeGreaterThan(0.6);
+  // Half of a tent's work done in that minute (a tent asks more since 2026-12-03; clearing its trees is slower since 12-05).
+  expect(site.progress).toBeGreaterThan(0.5);
+  foeSkillSwitch.on = true;
 });
