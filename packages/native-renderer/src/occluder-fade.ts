@@ -1,7 +1,8 @@
 // Trees and rocks thin where the fight stands behind them (the `arena` experiment). The user wrote on 2026-12-01,
 // "the objects that hide the bosses and so on → adjust them with alpha so that they show (adjust the mountains with
 // alpha, naturally)". Like the World Tree's branch over Odin (`veilRules`), each tree, peak, rib or bed of rock standing in
-// front of Odin, a boss, a knot of the horde or a tree child holding its ground eases to a see-through state and back; nothing
+// front of Odin, a boss, a knot of the horde, a tree child holding its ground, a newborn or a merge of the last two
+// seconds, or (with the camera close) any tree child in view, eases to a see-through state and back; nothing
 // is drawn over it, it only thins, its shadow stays, and a click passes through it while it is thin.
 import { project } from '../../engine/src/geometry';
 import { experiment } from '../../engine/src/experiments';
@@ -15,6 +16,9 @@ import type { WorldRendererState } from './world-renderer-state';
 import { viewRect } from './world-depth';
 import { Rect } from '../../native-ui/src/types';
 import { pickSource } from './world-pick-registry';
+import { newbornHeld } from '../../engine/src/newborn-pose';
+import { recentMerges } from '../../engine/src/sprout-merge';
+import { isSprout } from '../../engine/src/sprouts';
 
 export const fadeRules = {
   /** The opacity of a thinned peak or tree, of 255. */
@@ -37,7 +41,19 @@ export const fadeRules = {
    * Whatever stands in front of Odin or a boss always thins, however much of it there is.
    */
   most: 12,
+  /** The camera this close (zoom) or closer counts every tree child in view as a subject (the user, 2026-12-05: "When
+   * zoomed in the alpha adjustment is still needed"); it stops below `farther`, so nothing flickers at the line. */
+  close: 4,
+  farther: 3.6,
+  /** At most this many tree children, nearest Odin, are subjects while close. */
+  closeChildren: 32,
+  /** While close, the cap on what thins for knots and children. Few trees are in view that close. */
+  closeMost: 24,
+  /** Seconds a newborn or a merge (the three drawn in, the one risen) is a subject of its own at any zoom, uncapped. */
+  fresh: 2,
 };
+/** Per renderer: whether the camera counts as close, the highest tree child id seen and when each newer one was seen. */
+const near = new WeakMap<WorldRendererState, { town: Town; close: boolean; seen: number; born: Map<number, number> }>();
 /** A peak or tree that can stand in front of the fight. */
 export interface Occluder {
   scene: SceneNode;
@@ -84,7 +100,7 @@ export function clearOccluders(s: WorldRendererState, row: number): Map<string, 
 interface Subject { left: number; right: number; top: number; foot: number; rank: number }
 /** What the fight shows: Odin, bosses, the horde by its knots and tree children holding their ground; ranked by what
  * matters first: Odin, a boss, then the nearest to Odin. */
-function subjects(town: Town, view: Rect): Subject[] {
+function subjects(s: WorldRendererState, town: Town, view: Rect): Subject[] {
   const out: Subject[] = [], inView = (x: number, y: number) => x > view.x - 80 && x < view.x + view.w + 80 && y > view.y - 40 && y < view.y + view.h + 200;
   const odin = odinOf(town), at0 = odin ? project(odin.position.x, odin.position.y) : null;
   if (at0) out.push({ left: at0.x - 16, right: at0.x + 16, top: at0.y - 56, foot: at0.y, rank: 0 });
@@ -105,10 +121,47 @@ function subjects(town: Town, view: Rect): Subject[] {
     } else knots.set(key, { left: at.x - 10, right: at.x + 10, top: at.y - 26, foot: at.y, rank: 2 });
   }
   const rest: Subject[] = [...knots.values()];
+  // A town loaded or begun anew starts over: whoever it holds at its first sight is no newborn.
+  let mem = near.get(s);
+  if (!mem || mem.town !== town) near.set(s, (mem = { town, close: false, seen: Infinity, born: new Map() }));
+  const zoom = s.view.zoom;
+  mem.close = mem.close ? zoom >= fadeRules.farther : zoom >= fadeRules.close;
+  // The tree Odin gives life to: its children come out at its foot.
+  if (town.giving && town.giving.since >= 0) {
+    const w = town.map().width(), at = project((town.giving.cell % w) + 0.5, Math.floor(town.giving.cell / w) + 0.5);
+    if (inView(at.x, at.y)) out.push({ left: at.x - 14, right: at.x + 14, top: at.y - 24, foot: at.y, rank: 1 });
+  }
+  // The fresh: tree children first seen in the last seconds (a birth) and the merges' risen ones and those drawn in.
+  const fresh = new Set<number>();
+  for (const m of recentMerges(town))
+    if (town.time - m.at <= fadeRules.fresh) {
+      fresh.add(m.keeper);
+      for (const a of m.absorbed) {
+        const at = project(a.from.x, a.from.y);
+        if (inView(at.x, at.y)) out.push({ left: at.x - 8, right: at.x + 8, top: at.y - 20, foot: at.y, rank: 1 });
+      }
+    }
+  for (const [id, t] of mem.born) if (town.time - t > fadeRules.fresh || t > town.time) mem.born.delete(id);
+  let top = mem.seen;
+  const children: Subject[] = [];
   for (const p of town.folk) {
-    if (!p.holding || p.health <= 0) continue;
+    if (p.health <= 0 || !isSprout(p)) continue;
+    if (p.id > mem.seen && mem.seen !== Infinity) mem.born.set(p.id, town.time);
+    top = mem.seen === Infinity ? Math.max(top === Infinity ? -1 : top, p.id) : Math.max(top, p.id);
+    const moment = mem.born.has(p.id) || fresh.has(p.id) || newbornHeld(town, p);
+    if (!moment && !p.holding && !mem.close) continue;
     const at = project(p.position.x, p.position.y);
-    if (inView(at.x, at.y)) rest.push({ left: at.x - 8, right: at.x + 8, top: at.y - 20, foot: at.y, rank: 2 });
+    if (!inView(at.x, at.y)) continue;
+    const w = { left: at.x - 8, right: at.x + 8, top: at.y - 20, foot: at.y, rank: 2 };
+    if (moment) out.push({ ...w, rank: 1 });
+    else if (p.holding) rest.push(w);
+    else children.push(w);
+  }
+  mem.seen = top === Infinity ? -1 : top;
+  if (children.length) {
+    const d = (w: Subject) => (at0 ? Math.hypot((w.left + w.right) / 2 - at0.x, w.foot - at0.y) : 0);
+    children.sort((a, b) => d(a) - d(b));
+    rest.push(...children.slice(0, fadeRules.closeChildren));
   }
   // The nearer to Odin on the screen, the sooner it is thinned for.
   for (const w of rest) w.rank = 2 + (at0 ? Math.hypot((w.left + w.right) / 2 - at0.x, w.foot - at0.y) / 4096 : 0);
@@ -134,7 +187,7 @@ export function fadeOccluders(s: WorldRendererState, town: Town, elapsed: number
     }
     return;
   }
-  const view = viewRect(s), who = subjects(town, view), step = Math.max(0, elapsed) / fadeRules.ease,
+  const view = viewRect(s), who = subjects(s, town, view), step = Math.max(0, elapsed) / fadeRules.ease,
     floor = fadeRules.floor / 255, inView = (b: Rect) => !(b.x > view.x + view.w || b.x + b.w < view.x || b.y > view.y + view.h || b.y + b.h < view.y);
   const covering: { o: Occluder; order: number; over: Subject[] }[] = [];
   if (who.length)
@@ -159,7 +212,7 @@ export function fadeOccluders(s: WorldRendererState, town: Town, elapsed: number
   // All that covers Odin or a boss, then the nearest knots and children up to the cap.
   covering.sort((a, b) => a.order - b.order);
   let rest = 0;
-  const kept = covering.filter((c) => c.order < 4 || ++rest <= fadeRules.most);
+  const kept = covering.filter((c) => c.order < 4 || ++rest <= (near.get(s)?.close ? fadeRules.closeMost : fadeRules.most));
   // Layers thinned one over another must not add up to a wall again: over a subject covered by n of them each lets
   // through the n-th root of what one alone lets through, so together they show it as one does.
   const layers = new Map<Subject, number>();
