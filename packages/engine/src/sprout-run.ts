@@ -5,6 +5,7 @@
 // back to its work or home for a few seconds after a fight, goes at `runRules.pace` of its walk. Work, hauling and
 // leisure stay a walk. Nothing is saved: a load forgets the fights just ended.
 import { fleeingMark } from './danger-marks';
+import { endingPlace } from './ending-row';
 import { distance } from './geometry';
 import { callOf } from './merge-calls';
 import { slotOf, wayTo } from './night-roles';
@@ -32,6 +33,8 @@ export function noteFight(town: TownState, p: Person): void {
 /** How much faster than its walk a tree child goes now: `runRules.pace` while it runs, else 1. */
 export function runHurry(town: TownState, p: Person): number {
   if (!isSprout(p) || p.inside || !p.moving()) return 1;
+  // To its place in the ending's row it runs (`ending-row.ts`).
+  if (endingPlace(town, p)) return runRules.pace;
   // Out of a danger mark it runs (`danger-marks.ts`).
   if (fleeingMark(p)) return runRules.pace;
   // Called to merge, it runs to the meeting (`sprout-merge.ts`).

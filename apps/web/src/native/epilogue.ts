@@ -11,9 +11,10 @@ import { Align, EventType, Rect } from '../../../../packages/native-ui/src';
 import { Moment } from '../../../../packages/native-audio/src/music-director';
 import { Weather } from '../../../../packages/engine/src/climate';
 import { distance, point, project, type Point } from '../../../../packages/engine/src/geometry';
+import { setEndingRow } from '../../../../packages/engine/src/ending-row';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import { setShare } from '../../../../packages/engine/src/odin-band';
-import { playArea } from '../../../../packages/engine/src/play-area';
+import { inPlay, playArea } from '../../../../packages/engine/src/play-area';
 import { isTreeBorn } from '../../../../packages/engine/src/sprout-rules';
 import { makeSprout, treeSpecies } from '../../../../packages/engine/src/sprouts';
 import { sendRanks } from '../../../../packages/engine/src/town-monsters';
@@ -125,7 +126,7 @@ export function skipEnding(app: GameAppState): void {
   if (!ending || ending.at >= endingRules.sheet) return;
   ending.skipped = true;
 }
-/** Where the row stands: along the shore nearest the World Tree, Odin in its middle, ranks stepping inland. */
+/** Where the row stands: at the shore nearest the World Tree, Odin in its middle, the others in loose ranks round him. */
 function shoreRow(app: GameAppState, count: number): { odin: Point; places: Point[]; sea: Point } {
   const map = app.town.world,
     odin = odinOf(app.town)!,
@@ -133,17 +134,25 @@ function shoreRow(app: GameAppState, count: number): { odin: Point; places: Poin
     foot = worldTreeFoot(map) ?? point(shore.x + 1, shore.y + 1),
     reach = Math.max(1e-6, distance(foot, shore)),
     u = point((foot.x - shore.x) / reach, (foot.y - shore.y) / reach),
-    along = point(-u.y, u.x),
-    middle = point(shore.x - u.x * 0.8, shore.y - u.y * 0.8),
-    places: Point[] = [];
-  for (let i = 0; i < count; i++) {
-    const rank = Math.floor(i / endingRules.rank),
-      k = i % endingRules.rank,
-      side = k % 2 ? 1 : -1,
-      out = (Math.floor(k / 2) + 1) * endingRules.spacing,
-      inland = rank * endingRules.spacing * 1.1 + (rank % 2) * 0.1;
-    places.push(point(middle.x + along.x * side * out - u.x * inland, middle.y + along.y * side * out - u.y * inland));
+    middle = app.town.grid.nearestWalkable(point(shore.x - u.x * 0.8, shore.y - u.y * 0.8)),
+    places: Point[] = [],
+    step = endingRules.spacing,
+    grid = app.town.grid;
+  // Places on a lattice round Odin's spot by the water, on walkable ground of the play area, nearest first, so the
+  // crowd stands in loose ranks along the shore and nobody stands on another or in the woods behind.
+  const candidates: Point[] = [];
+  for (let reach = 1; candidates.length < count && reach < 40; reach++) {
+    candidates.length = 0;
+    for (let i = -reach; i <= reach; i++)
+      for (let j = -reach; j <= reach; j++) {
+        const at = point(middle.x + (i + (j % 2 ? 0.5 : 0)) * step, middle.y + j * step * 0.9);
+        if (distance(at, middle) < step * 0.9 || !grid.walkable(at) || !inPlay(map, at) || app.town.world.cell(at)?.trees) continue;
+        candidates.push(at);
+      }
   }
+  candidates.sort((a, b) => distance(a, middle) - distance(b, middle) || a.x - b.x || a.y - b.y);
+  places.push(...candidates.slice(0, count));
+  while (places.length < count) places.push(middle);
   return { odin: middle, places, sea: foot };
 }
 /** Sends whoever is not yet at the shore there, and holds whoever is. */
@@ -161,6 +170,8 @@ function gather(app: GameAppState, ending: Ending, at: number, teleport: boolean
       ground = (at: Point) => (town.grid.walkable(at) ? at : town.grid.nearestWalkable(at));
     ending.places.set(odin.id, ground(row.odin));
     walkers.forEach((p, i) => ending.places.set(p.id, ground(row.places[i])));
+    // From here the engine holds every tree child to its place: it runs there and nothing else takes it up.
+    setEndingRow(town, new Map([...ending.places].filter(([id]) => id !== odin.id)));
   }
   if (!teleport && at - ending.sentAt < endingRules.resend) return;
   ending.sentAt = at;
@@ -171,7 +182,9 @@ function gather(app: GameAppState, ending: Ending, at: number, teleport: boolean
     if (teleport) {
       p.position = point(spot.x, spot.y);
       p.path = [];
+      p.inside = false;
     }
+    if (p.id !== odin.id) continue;
     if (distance(p.position, spot) <= 0.6) {
       if (!p.holding) town.orderHold([p.id]);
     } else if (!p.ordered || !p.moving() || p.holding) town.orderMove([p.id], spot);

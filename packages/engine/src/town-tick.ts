@@ -34,6 +34,7 @@ import { activeWorkStroke, cutWorkStroke, beginConstructionStroke, beginHarvestS
 import { animalSpec } from './wildlife';
 import { unitsMoved } from './nearby-units';
 import { stepDefence } from './settlement-defence';
+import { endingHolds, endingPlace, stepEndingRow } from './ending-row';
 import { stayInside, tidyLeisure } from './unit-leisure';
 import { standForMoment } from './newborn-pose';
 import { noteFight, tidyRuns } from './sprout-run';
@@ -164,7 +165,7 @@ export function tick(this: TickTown, dt: number): void {
   // The Æsir who have joined fight beside him (`aesir-heroes.ts`).
   castAesir(this as unknown as CombatTown);
   // Merged tree children's skills (`kind-skills.ts`), an experiment behind `kindUpgrades`.
-  castKindSkills(this as unknown as CombatTown);
+  if (!endingHolds(this)) castKindSkills(this as unknown as CombatTown);
   // Leaping strikes of the warriors (`leap-opener.ts`), a level card.
   stepLeapOpeners(this as unknown as CombatTown);
   // What a mage's spells leave burning on the enemies and the ground (`mage-spells.ts`).
@@ -185,7 +186,7 @@ export function tick(this: TickTown, dt: number): void {
   stepBand(this as Town);
   tidyPlaces(this as Town);
   // Fours of a kind called together to merge, at a calm moment (`sprout-merge.ts`).
-  stepMerges(this as Town);
+  if (!endingHolds(this)) stepMerges(this as Town);
   tickProbe.lap?.('band');
   // What a tree child could have to fight: gathered once, so that each of them asks only how near it is.
   const abroad: Point[] = [];
@@ -202,6 +203,12 @@ export function tick(this: TickTown, dt: number): void {
     p.campfireRest = -1;
     if (p.faction !== this.controlFaction) continue;
     const odin = isOdin(p);
+    // Once the ending holds the tree children, each only runs to its place in the row and stands there (`ending-row.ts`).
+    const rowPlace = !odin && p.health > 0 && p.downedAt < 0 ? endingPlace(this, p) : undefined;
+    if (rowPlace) {
+      stepEndingRow(this as Town, p, rowPlace, dt);
+      continue;
+    }
     // A swing or a work stroke plays to its end: nothing moves, turns or acts the unit meanwhile. Only the player's walk
     // cuts Odin's.
     if (odin && (p.swing || p.workStroke) && playerWalks(this, p)) {
