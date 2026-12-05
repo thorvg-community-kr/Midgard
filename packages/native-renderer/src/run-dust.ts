@@ -14,6 +14,9 @@ import { sharedRecipeChange } from './particles/particle-motion';
 import type { WorldRendererState } from './world-renderer-state';
 
 export const runDustRules = {
+  /** Off since 2026-12-06 (the user: the ellipse-like things in a running tree child's dust; "remove them"): no flat
+   * speed wisps lie behind a runner, only its clouds. */
+  wisps: false,
   /** More drawn walkers than this is a crowd; its share of footfalls that raise a cloud, under the wide zoom and closer. */
   crowd: 40,
   crowdWide: 0.2,
@@ -74,7 +77,7 @@ export function runDust(s: WorldRendererState, town: Town, r: RunStep, walkers: 
       burstAt(s, town, 'run-cloud', { ...burst, tones: [tone(r.ground)], change });
     }
   }
-  if (r.trail && r.ground !== 'water' && hash01(seed, r.id, 0x12) < (crowd ? rules.crowdWisp : rules.wisp)) {
+  if (runDustRules.wisps && r.trail && r.ground !== 'water' && hash01(seed, r.id, 0x12) < (crowd ? rules.crowdWisp : rules.wisp)) {
     const wisp = r.ground;
     burstAt(s, town, 'run-wisp', {
       foot: r.foot, seed: (seed ^ 0x9e37) >>> 0, angle: r.back, scale: r.size,
