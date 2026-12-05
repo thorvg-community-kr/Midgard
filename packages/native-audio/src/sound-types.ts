@@ -87,6 +87,11 @@ export enum Cue {
   Heartbeat,
   /** A skald's song: a plucked lyre rising over four notes, synthesised; `pitch` sets its key. */
   Lyre,
+  /** A skald's song heartening: a hand-struck frame drum, low skin thumps and rim taps in a rousing pattern at
+   * `skaldBeat`; `variant` 0 to 2 picks the pattern, 3 is one soft pulse while the song lasts. */
+  SkaldDrum,
+  /** A skald's attack: a short goat-horn blast slurring up a fourth (A3 to D4 at `pitch` 1). */
+  SkaldHorn,
   Count,
 }
 /** One blow. */

@@ -68,7 +68,11 @@ export const effectDuration = (cue: Cue): number =>
           ? f32(0.85)
           : cue === Cue.Heartbeat
             ? f32(0.62)
-            : f32(1.6);
+            : cue === Cue.SkaldDrum
+              ? f32(1.7)
+              : cue === Cue.SkaldHorn
+                ? f32(0.42)
+                : f32(1.6);
 export const clipEnd = (cue: Cue, clip: Clip, rate: number): number =>
   Math.min(f32(f32(clip.duration()) / rate), cue === Cue.Chop ? effectDuration(cue) : f32(1e9));
 const woodFilter = 1 - Math.exp((-2 * Math.PI * 1800) / 44100);
@@ -313,6 +317,67 @@ function lyre(a: number, pitch: number): number {
   }
   return f32(sum * 0.11 * clamp((effectDuration(Cue.Lyre) - a) / 0.05, 0, 1));
 }
+/** The skalds' shared tempo: 126 beats a minute, every pattern counted in sixteenths of it. */
+export const skaldBeat = 60 / 126;
+const sixteenth = skaldBeat / 4;
+/** One stroke of a pattern: its sixteenth, and whether it is the low open thump (strong or light) or the rim's tap. */
+type DrumStroke = readonly [at: number, kind: 'DUM' | 'dum' | 'tak'];
+/** Three patterns over twelve sixteenths, chosen by the skald, so several skalds make a groove; the fourth is the pulse. */
+export const drumPatterns: readonly (readonly DrumStroke[])[] = [
+  [[0, 'DUM'], [3, 'dum'], [4, 'dum'], [6, 'tak'], [8, 'DUM'], [10, 'tak'], [11, 'dum']],
+  [[0, 'DUM'], [2, 'tak'], [3, 'dum'], [6, 'DUM'], [8, 'tak'], [9, 'dum'], [10, 'DUM']],
+  [[0, 'DUM'], [3, 'tak'], [4, 'DUM'], [7, 'dum'], [8, 'tak'], [10, 'dum'], [11, 'tak']],
+  [[0, 'dum']],
+];
+/** A smooth deterministic noise: random values `rate` times a second, joined in straight lines, so its top is soft. */
+function softNoise(t: number, rate: number, salt: number): number {
+  const x = t * rate,
+    i = Math.floor(x),
+    at = (k: number) => {
+      let h = Math.imul(k ^ salt, 0x2c1b3c6d) ^ 0x297a2d39;
+      h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+      return (((h ^ (h >>> 13)) >>> 0) / 4294967295) * 2 - 1;
+    };
+  return at(i) + (at(i + 1) - at(i)) * (x - i);
+}
+/** One hand stroke on the frame drum: the skin's pitch drops fast into a dry body, or the rim's short wooden tap. */
+function drumStroke(t: number, kind: DrumStroke[1], salt: number): number {
+  if (t < 0 || t > 0.4) return 0;
+  if (kind === 'tak') {
+    const body = Math.sin(tau * 390 * t) * 0.6 + Math.sin(tau * 640 * t) * 0.35;
+    return (body * decay(t, 0.028) + softNoise(t, 3200, salt) * decay(t, 0.01) * 0.5) * Math.min(1, t / 0.0015) * 0.55;
+  }
+  const strong = kind === 'DUM',
+    f0 = strong ? 88 : 104,
+    // The phase of a pitch falling from 1.7 times the body to it, over about 25 ms.
+    phase = f0 * t + f0 * 0.7 * 0.025 * (1 - Math.exp(-t / 0.025)),
+    body = Math.sin(tau * phase) + 0.35 * Math.sin(tau * 1.59 * phase) * decay(t, 0.05) + 0.15 * Math.sin(tau * 2.14 * phase) * decay(t, 0.03),
+    skin = softNoise(t, 2400, salt) * decay(t, 0.014) * 0.45;
+  return (body * decay(t, strong ? 0.085 : 0.06) + skin) * Math.min(1, t / 0.002) * (strong ? 1 : 0.7);
+}
+function skaldDrum(a: number, variant: number): number {
+  const pattern = drumPatterns[variant >= 0 && variant < drumPatterns.length ? variant : 0],
+    level = variant === 3 ? 0.18 : 0.3;
+  let sum = 0;
+  for (const [at, kind] of pattern) sum += drumStroke(a - at * sixteenth, kind, at * 7 + 1);
+  return f32(sum * level * clamp((effectDuration(Cue.SkaldDrum) - a) / 0.05, 0, 1));
+}
+/** The skald's goat horn: a reedy blast that slurs up a fourth, bright at its onset and dry at its end. */
+function skaldHorn(a: number, pitch: number): number {
+  const key = Number.isFinite(pitch) && pitch > 0 ? pitch : 1,
+    end = effectDuration(Cue.SkaldHorn),
+    low = 220 * key,
+    high = 293.66 * key,
+    // The lip slur from the low note to the fourth above, between 50 and 100 ms; the phase is its integral.
+    rise = (t: number) => (t <= 0.05 ? 0 : t >= 0.1 ? t - 0.075 : ((t - 0.05) * (t - 0.05)) / 0.1),
+    phase = low * a + (high - low) * rise(a),
+    swell = Math.min(1, a / 0.018) * clamp((end - a) / 0.07, 0, 1),
+    // Brighter for its first tenth of a second (the blat), then the reed settles.
+    bright = 0.55 + 0.45 * decay(a, 0.06);
+  let sum = 0;
+  for (let n = 1; n <= 9; ++n) sum += (Math.sin(tau * n * phase) * Math.pow(bright, n - 1)) / Math.pow(n, 0.8);
+  return f32(sum * swell * (1 - 0.25 * Math.min(1, a / end)) * 0.15);
+}
 function heartbeat(a: number, pitch: number): number {
   const quick = Number.isFinite(pitch) && pitch > 0 ? pitch : 1,
     end = effectDuration(Cue.Heartbeat);
@@ -418,6 +483,10 @@ export function voice(this: SynthesisState, v: Voice): number {
       return heartbeat(a, v.sound.pitch);
     case Cue.Lyre:
       return lyre(a, v.sound.pitch);
+    case Cue.SkaldDrum:
+      return skaldDrum(a, v.sound.variant);
+    case Cue.SkaldHorn:
+      return skaldHorn(a, v.sound.pitch);
     case Cue.Chop:
       return f32(
         woodImpact(

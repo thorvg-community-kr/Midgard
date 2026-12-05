@@ -23,6 +23,7 @@ import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { isBoss } from '../../../../packages/engine/src/boss-raids';
 import { Family, dayFamily, familyOf } from '../../../../packages/engine/src/campaign-steps';
 import { Cue, Sound } from '../../../../packages/native-audio/src';
+import { skaldBeat } from '../../../../packages/native-audio/src/sound-synthesis';
 import { hash01 } from '../../../../packages/engine/src/numeric';
 import { heavyBlow, killingBlow } from '../../../../packages/native-renderer/src/kill-fling';
 
@@ -101,6 +102,31 @@ export const combatSoundRules = {
     [MonsterRank.Swarmer]: 1.12,
   } as Partial<Record<MonsterRank, number>>,
 };
+/** A skald's instruments (the user, 2026-12-05: "Heal → lyre. Attack → ? Buff → drum sound. In general it mainly uses
+ * the drum and the lyre... The skald has to be rousing"): its song's heartening is a frame-drum pattern started on the
+ * next beat, the lyre answering it a bar and a half later, the drum's soft pulse every two beats while the song lasts;
+ * its attack is a goat-horn blast on the next eighth, at the first shot of an engagement and every fourth after. All in
+ * D at 126 beats a minute (`skaldBeat`), on the frame clock: sound only. */
+export const skaldSoundRules = {
+  drumLevel: 0.55,
+  pulseLevel: 0.5,
+  lyreLevel: 0.6,
+  hornLevel: 0.45,
+  /** The lyre answers after the pattern's twelve sixteenths. */
+  answer: 3 * skaldBeat,
+  /** Beats between the song's pulses. */
+  pulseEvery: 2,
+  /** A skald's shots, the first after this many quiet seconds and then every `hornEvery`, call the horn. */
+  engage: 4,
+  hornEvery: 4,
+  /** The horn of any skald at most once in this many seconds. */
+  hornGap: 2,
+  /** Keys by the skald, all in D: the lyre and horn in D, or a fifth under in A. */
+  keys: [1, 0.749] as const,
+};
+/** Seconds from `now` to the next multiple of `step` on the same clock. */
+const toGrid = (now: number, step: number): number => Math.max(0, Math.ceil(now / step - 1e-6) * step - now);
+const skaldKey = (id: number): number => skaldSoundRules.keys[Math.abs(id) % skaldSoundRules.keys.length];
 /** A pitch a little off 1 for a blow, from its serial. */
 const spread = (serial: bigint, salt: number): number =>
   1 + combatSoundRules.pitchSpread * (2 * hash01(Number(serial % 1000003n), salt, 0x5eed) - 1);
@@ -130,6 +156,14 @@ export class CombatSoundState {
   bossFire = new Map<number, boolean>();
   /** Where each living boss stands this frame, so its bites are told from the horde's. */
   bossAt: Point[] = [];
+  /** Skalds' shots since their engagement began, and when each last shot; songs sung by each. */
+  skaldShots = new Map<number, { count: number; at: number }>();
+  skaldSongs = new Map<number, number>();
+  /** Instruments due later on the frame clock (the lyre answering a pattern), and the song's pulse. */
+  skaldLater: { at: number; cue: Cue; position: Point; gain: number; pitch: number; variant: number }[] = [];
+  songUntil = -1;
+  nextPulse = -1;
+  songAt: Point = { x: 0, y: 0 };
 }
 export interface CombatSoundApp {
   town: Town;
@@ -140,6 +174,56 @@ export interface CombatSoundApp {
   spatial(cue: Cue, at: Point): Sound;
 }
 
+/** A skald's instrument, `delay` seconds from now. */
+function skaldSound(app: CombatSoundApp, cue: Cue, at: Point, gain: number, pitch: number, variant: number, delay: number): void {
+  const s = app.spatial(cue, at);
+  s.gain = f32(Math.min(1, s.gain * gain));
+  s.pitch = pitch;
+  s.variant = variant;
+  s.delay = delay;
+  push(app, s);
+}
+/** A skald sang in view: its drum pattern on the next beat, the lyre's answer queued, the pulse kept while it lasts. */
+function skaldSong(app: CombatSoundApp, e: CombatEvent, now: number): void {
+  const state = app.combatHud.sound,
+    rules = skaldSoundRules,
+    id = e.person ?? 0,
+    sung = state.skaldSongs.get(id) ?? 0,
+    delay = toGrid(now, skaldBeat),
+    start = now + delay;
+  state.skaldSongs.set(id, sung + 1);
+  skaldSound(app, Cue.SkaldDrum, e.position, rules.drumLevel, 1, Math.floor(hash01(id, sung, 0x5ca1d) * 3), delay);
+  state.skaldLater.push({ at: start + rules.answer, cue: Cue.Lyre, position: e.position, gain: rules.lyreLevel, pitch: skaldKey(id), variant: -1 });
+  state.songAt = e.position;
+  state.songUntil = Math.max(state.songUntil, start + (e.duration ?? 0));
+  state.nextPulse = Math.max(state.nextPulse, start + rules.answer + rules.pulseEvery * skaldBeat);
+}
+/** Sends what of the skalds' instruments has come due: the lyre's answers and the song's pulse. */
+function skaldFrame(app: CombatSoundApp, now: number): void {
+  const state = app.combatHud.sound,
+    rules = skaldSoundRules;
+  state.skaldLater = state.skaldLater.filter((l) => {
+    // Sent within a frame or two of its time, delayed onto it exactly.
+    if (l.at > now + 0.05) return true;
+    if (now - l.at < 0.25) skaldSound(app, l.cue, l.position, l.gain, l.pitch, l.variant, Math.max(0, l.at - now));
+    return false;
+  });
+  if (state.nextPulse > 0 && now >= state.nextPulse) {
+    if (state.nextPulse < state.songUntil && now - state.nextPulse < 0.25)
+      skaldSound(app, Cue.SkaldDrum, state.songAt, rules.pulseLevel, 1, 3, toGrid(now, skaldBeat));
+    state.nextPulse = state.nextPulse < state.songUntil ? state.nextPulse + rules.pulseEvery * skaldBeat : -1;
+  }
+}
+/** A skald's shot landed: the first of an engagement and every `hornEvery` after call its horn on the next eighth. */
+function skaldShot(app: CombatSoundApp, by: Person, hit: Hit, now: number): void {
+  const state = app.combatHud.sound,
+    rules = skaldSoundRules,
+    was = state.skaldShots.get(by.id),
+    count = was && now - was.at < rules.engage ? was.count + 1 : 0;
+  state.skaldShots.set(by.id, { count, at: now });
+  if (count % rules.hornEvery !== 0 || quiet(state, 'skald-horn', rules.hornGap, now)) return;
+  skaldSound(app, Cue.SkaldHorn, hit.from, rules.hornLevel, skaldKey(by.id), -1, toGrid(now, skaldBeat / 2));
+}
 function push(app: CombatSoundApp, s: Sound): boolean {
   if (!(s.gain > f32(0.03)) || app.cues.length >= 32) return false;
   app.cues.push(s);
@@ -229,7 +313,11 @@ function blowSounds(app: CombatSoundApp, now: number, felled: readonly CombatEve
     if (hit.serial < state.heardBlow) continue;
     state.heardBlow = hit.serial + 1n;
     // A blow whose area caught several is heard once, at its first.
-    if (hit.primary !== false && app.renderer.visible(hit.to)) fresh.push(hit);
+    if (hit.primary !== false && app.renderer.visible(hit.to)) {
+      fresh.push(hit);
+      const by = hit.ranged ? strikerOf(app.town, hit) : null;
+      if (by && isSprout(by) && varietyOf(app.town, by) === 'skald') skaldShot(app, by, hit, now);
+    }
   }
   // The blows that felled, and the heaviest of them, which lands with a crush under it.
   const fells = new Set<Hit>();
@@ -348,6 +436,10 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
     state.bossesHeard.clear();
     state.bossFire.clear();
     state.deathsWaiting = 0;
+    state.skaldShots.clear();
+    state.skaldSongs.clear();
+    state.skaldLater = [];
+    state.songUntil = state.nextPulse = -1;
   }
   remember(app);
   let heard = 0;
@@ -415,13 +507,12 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
         monsterDeath(app, e, now);
         if (seen) felled.push(e);
         break;
-      // A healer's mend is a soft rise of living wood, a skald's song its plucked lyre (the user, 2026-12-04: "the skald's
-      // instrument sounds when it uses its skill"), in one of three keys by the skald; each at most twice a second.
+      // A healer's mend is a soft rise of living wood, at most twice a second; a skald's song is its drum and lyre.
       case CombatCue.SproutHeal:
         if (seen && !quiet(state, 'mend', 0.5, now)) sound(app, Cue.LifeRise, e.position, 0.3, 1.5);
         break;
       case CombatCue.SkaldSong:
-        if (seen && !quiet(state, 'song', 0.5, now)) sound(app, Cue.Lyre, e.position, 0.6, [1, 1.122, 0.891][Math.abs(e.person ?? 0) % 3]);
+        if (seen && !quiet(state, 'song', 0.5, now)) skaldSong(app, e, now);
         break;
       case CombatCue.DenDestroyed:
         sound(app, Cue.DenFall, e.position, 1, 1, seen ? 0.4 : 0);
@@ -430,6 +521,7 @@ export function combatSounds(app: CombatSoundApp, events: readonly CombatEvent[]
   }
   // After the events, so a pattern's strike covers the bites it lands with.
   blowSounds(app, now, felled);
+  skaldFrame(app, now);
   skillSounds(app);
 }
 /** What of a boss's pattern was last heard, so marks and strikes laid together sound once. */
