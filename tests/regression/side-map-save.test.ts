@@ -57,18 +57,3 @@ it('a Map 3 game loads as Map 3 whatever the setting says now', () => {
   shapeShore({ world: again, placed: [], network: new RoadNetwork() });
   expect(browOf(again)?.long).toBe(true);
 });
-
-it('a Map 4 game loads as Map 4 whatever the setting says now', () => {
-  setExperiments({ ...experimentDefaults(), stageMap: true });
-  const map = newOdinTown(5).world, saved = captureShore(map);
-  expect(saved.layout).toBe(ShoreLayout.Stage);
-  for (const now of [{}, { sideMap: true }, { longMap: true }]) {
-    setExperiments({ ...experimentDefaults(), ...now });
-    expect(browOf(restoreShore(saved))?.stage).toBe(true);
-    const whole = unpackWorld(packWorld(map));
-    shapeShore({ world: whole, placed: [], network: new RoadNetwork() });
-    forgetPlayArea(whole);
-    expect(browOf(whole)?.stage).toBe(true);
-    expect(gateFromStart(whole).x).toBeLessThan(-800);
-  }
-});

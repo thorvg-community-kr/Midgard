@@ -33,7 +33,7 @@ import { Cue } from '../../../../packages/native-audio/src/sound-types';
 import type { GameCommandApp } from './game-commands';
 import type { AppEvent } from './application-contracts';
 import { cachedWorldHit, worldTarget, type WorldObjectRef } from './world-targets';
-import { stageFrame, stageRules, widestZoom, type GameAppState } from './game-app-state';
+import type { GameAppState } from './game-app-state';
 import { closeInventory, toggleInventory } from './inventory-window';
 import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
@@ -569,14 +569,6 @@ export function odinEvent(app: GameCommandApp, event: AppEvent): boolean {
  * it scrolls only along the band while Odin moves freely up and down in it. */
 const bandRoom = { above: 96, below: 28 };
 function bandFramed(app: GameCommandApp, town: Town, y: number): number {
-  // Map 4: held on the stage as the widest view frames it (the lane's middle `stageRules.at` down the screen); closer in,
-  // the view follows Odin up and down but never past that frame, so the wall and the sea stay its limits.
-  const stage = app.touchMode ? undefined : stageFrame(town);
-  if (stage) {
-    const tall = app.viewHeight / widestZoom(app), centre = stage.mid + (0.5 - stageRules.at) * tall,
-      room = (tall - app.viewHeight / app.camera.zoom) / 2;
-    return room <= 0 ? centre : Math.max(centre - room, Math.min(centre + room, y));
-  }
   const frame = bounded(town) ? playArea(town.world).frame : undefined;
   if (!frame) return y;
   const half = app.viewHeight / 2 / app.camera.zoom, top = frame.top - bandRoom.above + half, bottom = frame.bottom + bandRoom.below - half;

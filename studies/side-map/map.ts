@@ -1,6 +1,6 @@
 // Maps 1, 2 and 3 (`sideMap`, `longMap`): what the play area holds, where its way and mouth lie against the widest views,
 // and how long a raider takes from setting out to the rim. Writes a grid of each map for `draw.py`.
-// node studies/side-map/run.mjs map <1|2|3|4> <seeds...> [--out=DIR]
+// node studies/side-map/run.mjs map <1|2|3> <seeds...> [--out=DIR]
 import { writeFileSync } from 'node:fs';
 import { setExperiments, experimentDefaults } from '../../packages/engine/src/experiments';
 import { newOdinTown, odinOf } from '../../packages/engine/src/odin-player';
@@ -14,7 +14,7 @@ import type { Monster } from '../../packages/engine/src/person';
 
 const args = process.argv.slice(2), which = args[0], seeds = args.slice(1).filter((a) => !a.startsWith('--')).map(Number),
   out = args.find((a) => a.startsWith('--out='))?.slice(6);
-setExperiments({ ...experimentDefaults(), sideMap: which === '2', longMap: which === '3', stageMap: which === '4' });
+setExperiments({ ...experimentDefaults(), sideMap: which === '2', longMap: which === '3' });
 const minZoom = Math.fround(12 / Math.pow(1.12, 14));
 const views = [{ name: 'desktop', w: 1440, h: 900, zoom: minZoom }, { name: 'phone', w: 390, h: 844, zoom: Math.fround(minZoom * (390 / 900)) }];
 function shown(area: PlayArea, at: Point): string[] {

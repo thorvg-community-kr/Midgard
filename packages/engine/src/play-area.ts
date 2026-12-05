@@ -92,7 +92,7 @@ export interface PlayArea {
   /** How far from that shore, in tiles, the view still leans toward the tree: within the brow, from the settlement. */
   treeReach?: number;
   /** Map 3's band on the screen: the highest and lowest of its ground, in world pixels (`project`), so the view keeps it framed. */
-  frame?: { top: number; bottom: number; stage?: { mid: number; depth: number } };
+  frame?: { top: number; bottom: number };
   /** Tiles of the play area that can be walked from the starting point. */
   land: number;
 }
@@ -327,16 +327,6 @@ function derive(map: WorldMap): PlayArea {
       bottom = Math.max(bottom, y);
     }
     area.frame = { top, bottom };
-    if (brow.stage) {
-      // Map 4: the lane's middle and depth on the screen, averaged over its length in screen-tile columns.
-      const cols = new Map<number, [number, number]>();
-      for (const cell of queue) {
-        const at = project((cell % width) + 0.5, Math.floor(cell / width) + 0.5), k = Math.round(at.x / 64), was = cols.get(k) ?? [Infinity, -Infinity];
-        cols.set(k, [Math.min(was[0], at.y), Math.max(was[1], at.y)]);
-      }
-      const spans = [...cols.values()];
-      area.frame.stage = { mid: spans.reduce((s, [a, b]) => s + (a + b) / 2, 0) / spans.length, depth: spans.reduce((s, [a, b]) => s + b - a + 32, 0) / spans.length };
-    }
   }
   return area;
 }

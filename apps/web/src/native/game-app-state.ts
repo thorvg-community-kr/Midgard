@@ -2,7 +2,6 @@ import type { Paint, Scene } from '@thorvg/webcanvas';
 import type { Ending } from './epilogue';
 import type { RunBeaten } from './best-run';
 import { Town } from '../../../../packages/engine/src/town';
-import { bounded, playArea } from '../../../../packages/engine/src/play-area';
 import { Camera, point, type Outline, type Point } from '../../../../packages/engine/src/geometry';
 import { Resources } from '../../../../packages/engine/src/building-catalog';
 import { Activity } from '../../../../packages/engine/src/person';
@@ -59,18 +58,10 @@ export interface QueuedWork {
   target: number;
   serial: bigint;
 }
-/** Map 4's stage on a desktop: at the widest view the lane takes this share of the screen's height (`lane`), its middle
- * this far down it (`at`), so the wall shows above and the sea below; never drawn back past `widest`. */
-export const stageRules = { lane: 0.5, at: 0.56, widest: 1.7 };
-/** Map 4's lane on the screen, in a game the player is in. */
-export const stageFrame = (town: Town): { mid: number; depth: number } | undefined =>
-  bounded(town) ? playArea(town.world).frame?.stage : undefined;
 /** A desktop window's shorter side, in CSS pixels: the widest view on a touch screen takes in as much land across its own. */
 const touchSide = 900;
 /** The widest the player may draw the view back: a touch screen keeps the desktop's reach of land across its shorter side. */
-export function widestZoom(app: Pick<GameAppState, 'touchMode' | 'viewWidth' | 'viewHeight'> & { town?: Town }): number {
-  const stage = app.town && !app.touchMode ? stageFrame(app.town) : undefined;
-  if (stage) return Math.fround(Math.min(GameAppState.maxZoom, Math.max(stageRules.widest, app.viewHeight * stageRules.lane / stage.depth)));
+export function widestZoom(app: Pick<GameAppState, 'touchMode' | 'viewWidth' | 'viewHeight'>): number {
   if (!app.touchMode) return GameAppState.minZoom;
   return Math.fround(GameAppState.minZoom * Math.min(1, Math.min(app.viewWidth, app.viewHeight) / touchSide));
 }

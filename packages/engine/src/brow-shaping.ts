@@ -8,7 +8,7 @@
 // the river are what a save keeps. A load finds the work done (`laidAlready`) and changes nothing.
 import { f32, hash01 } from './numeric';
 import {
-  browFoot, browGapsOf, longRulesOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, type Brow,
+  browFoot, browGapsOf, browInside, browPoint, browRules, browUV, crestAt, leftAt, passOf, rightAt, setBrow, type Brow,
 } from './brow-shape';
 import { longShape } from './long-shore-shaping';
 import { Layer, Terrain } from './world-types';
@@ -247,7 +247,7 @@ function shape(brow: Brow, extra: Extra, x: number, y: number, was: Fields): { f
 const order = [Layer.Land, Layer.Elevation, Layer.Moisture, Layer.Ridge, Layer.Heat, Layer.Beach] as const;
 /** The box of tiles it may change. */
 function box(map: WorldMap, brow: Brow): { left: number; top: number; right: number; bottom: number } {
-  const r = browRules, l = longRulesOf(brow), far = brow.long ? l.top - l.wall - l.behind - 12 : r.top - r.country.far - 8,
+  const r = browRules, l = r.long, far = brow.long ? l.top - l.wall - l.behind - 12 : r.top - r.country.far - 8,
     west = brow.long ? l.left - r.country.far - 8 : brow.side ? -70 : -44, east = brow.long ? l.tree.u + 14 : 44, south = brow.long ? l.bottom + 14 : 16,
     corners = [browPoint(brow, west, far), browPoint(brow, east, far), browPoint(brow, west, south), browPoint(brow, east, south)];
   return {
@@ -260,22 +260,22 @@ function laidAlready(map: WorldMap, brow: Brow): boolean {
   const stride = map.width() * 2 + 1, foot = browFoot(brow), i = Math.round(foot.x * 2), j = Math.round(foot.y * 2),
     { u, v } = browUV(brow, i / 2, j / 2);
   if (brow.long) {
-    const t = longRulesOf(brow).tree, tree = Math.hypot(u - t.u, v - t.v);
-    return map.layers[Layer.Land][j * stride + i] === f32(longRulesOf(brow).deepest + 0.15 * (tree / t.cove));
+    const t = browRules.long.tree, tree = Math.hypot(u - t.u, v - t.v);
+    return map.layers[Layer.Land][j * stride + i] === f32(browRules.long.deepest + 0.15 * (tree / t.cove));
   }
   const tree = Math.hypot(u - browRules.tree.u, v - browRules.tree.v);
   return map.layers[Layer.Land][j * stride + i] === f32((brow.side ? browRules.side.deepest : -0.45) + 0.15 * (tree / browRules.tree.cove));
 }
 /** The saddle for this map. */
-export const browGaps = (map: WorldMap, side = false, long = false, stage = false): Brow => browGapsOf(map.camp(), map.seed(), side, long, stage);
-/** Which brow a map is laid with: Map 1 (`brow`), Map 2 (`side`), Map 3 (`long`) or Map 4 (`stage`). */
-export type BrowKind = 'brow' | 'side' | 'long' | 'stage';
-const browOfKind = (map: WorldMap, kind: BrowKind): Brow => browGaps(map, kind === 'side', kind === 'long', kind === 'stage');
+export const browGaps = (map: WorldMap, side = false, long = false): Brow => browGapsOf(map.camp(), map.seed(), side, long);
+/** Which brow a map is laid with: Map 1 (`brow`), Map 2 (`side`) or Map 3 (`long`). */
+export type BrowKind = 'brow' | 'side' | 'long';
+const browOfKind = (map: WorldMap, kind: BrowKind): Brow => browGaps(map, kind === 'side', kind === 'long');
 /** True where the river's course may not run: over the valley, the range over it and the country beyond the saddle. */
 function riverless(brow: Brow, p: Point): boolean {
   const { wu: u, wv: v } = browInside(brow, p.x, p.y);
   if (brow.long) {
-    const l = longRulesOf(brow);
+    const l = browRules.long;
     // The band, the range behind it and the glen beyond the pass, with room about them.
     return u > l.left - browRules.country.far - 10 && u < l.tree.u + 12 && v > l.top - l.wall - l.behind - 10 && v < l.bottom + 12;
   }
@@ -308,7 +308,7 @@ function riverEnd(map: WorldMap, brow: Brow): Point | null {
 /** Lays the brow round the map's starting point and marks the map for everyone who reads its shape. */
 export function layBrow(map: WorldMap, kind: BrowKind = 'brow'): void {
   // A map laid already keeps the brow it was laid with, whichever is asked for now: a loaded Map 2 or 3 stays so.
-  const others = (['brow', 'side', 'long', 'stage'] as const).filter((k) => k !== kind).map((k) => browOfKind(map, k)),
+  const others = (['brow', 'side', 'long'] as const).filter((k) => k !== kind).map((k) => browOfKind(map, k)),
     other = others.find((b) => laidAlready(map, b)), brow = other ?? browOfKind(map, kind);
   setBrow(map, brow);
   if (other || laidAlready(map, brow)) return;

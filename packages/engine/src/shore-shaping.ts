@@ -158,8 +158,8 @@ function closeWays(town: ShoreTown, area: PlayArea, shaping: Shaping): void {
  */
 /** The shore a new game lays now, by the experiments: Map 2 (`side`), Ymir's brow, the way below or the strand. */
 export const designNow = (): ShoreDesign =>
-  experiment('arena') ? (shoreDesign.mode === 'brow' ? (['brow', 'side', 'long', 'stage'] as const)[mapChoice() - 1] : shoreDesign.mode) : 'strand';
-export type ShoreDesign = 'strand' | 'brow' | 'bottom' | 'side' | 'long' | 'stage';
+  experiment('arena') ? (shoreDesign.mode === 'brow' ? (['brow', 'side', 'long'] as const)[mapChoice() - 1] : shoreDesign.mode) : 'strand';
+export type ShoreDesign = 'strand' | 'brow' | 'bottom' | 'side' | 'long';
 export function shapeShore(town: ShoreTown, design: ShoreDesign = designNow()): void {
   // Ymir's brow (experiment): the shore within a ring of mountains, the horde coming down through its saddle at the top.
   // No strand and no ways closed: the land itself guides them. The title's still scene is laid the same way.

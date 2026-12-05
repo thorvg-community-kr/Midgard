@@ -234,7 +234,7 @@ export function paintGround(iso: SceneNode, map: TerrainMap, area?: TileRegion):
   };
   const shore: ShoreContour = (name, field, strength, shift) =>
     camp && zone && zone.left < zone.right && zone.top < zone.bottom
-      ? bounded(`${name}:${browOf(map)?.stage ? 'stage:' : browOf(map)?.long ? 'long:' : browOf(map)?.side ? 'side:' : browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
+      ? bounded(`${name}:${browOf(map)?.long ? 'long:' : browOf(map)?.side ? 'side:' : browOf(map) ? 'brow:' : ''}${camp.x},${camp.y}:${strength}`, (i, j) => Math.min(field(i, j),
         shoreLifeOf(map, i / RESOLUTION, j / RESOLUTION) - strength), 2, shift, zone)
       : new ShapeNode();
   paintSea(iso, map, tints, bounded);

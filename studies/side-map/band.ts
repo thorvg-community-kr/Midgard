@@ -7,10 +7,8 @@ import { browOf, browUV } from '../../packages/engine/src/brow-shape';
 import { Structure } from '../../packages/engine/src/building-catalog';
 import { odinOf } from '../../packages/engine/src/odin-player';
 
-// `--map=4` measures Map 4, the stage; Map 3 otherwise.
-const stage = process.argv.includes('--map=4');
-setExperiments({ ...experimentDefaults(), longMap: !stage, stageMap: stage });
-for (const seed of process.argv.slice(2).filter((a) => !a.startsWith('--')).map(Number)) {
+setExperiments({ ...experimentDefaults(), longMap: true });
+for (const seed of process.argv.slice(2).map(Number)) {
   const town = newOdinTown(seed), map = town.world, area = playArea(map), brow = browOf(map)!;
   const cols = new Map<number, [number, number]>();
   for (let cell = 0; cell < area.inside.length; ++cell) {
