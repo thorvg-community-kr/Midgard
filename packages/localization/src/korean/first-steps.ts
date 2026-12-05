@@ -14,5 +14,5 @@ export const firstStepsPhrases: Phrases = {
   'Draw a formation to say where it stands.': '진형을 그려 설 자리를 정해 주세요.',
   Merged: '합체',
   'Three alike, at peace together, become one.': '같은 셋이 한데 모여 쉬면 하나가 됩니다.',
-  'It is stronger and takes one place of room.': '더 강해지고, 자리는 하나만 차지합니다.',
+  'It is stronger and keeps the room of the three.': '더 강해지고, 자리는 셋의 몫을 그대로 차지합니다.',
 };

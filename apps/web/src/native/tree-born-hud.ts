@@ -5,7 +5,7 @@ import { manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
 import { chipLevel } from './odin-perk-hud';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import {
-  sproutCount,
+  sproutPlaces,
   sproutRoom,
   sproutsByDuty,
   sproutsPerTree,
@@ -17,7 +17,7 @@ import type { GameCommandApp } from './game-commands';
 import { lastArc } from './odin-arc';
 
 /** "14 / 20": the tree children and the room for them. */
-export const sproutTally = (town: Town): string => `${sproutCount(town)} / ${sproutRoom(town)}`;
+export const sproutTally = (town: Town): string => `${sproutPlaces(town)} / ${sproutRoom(town)}`;
 /** How many follow Odin and how many work, for a tooltip or the village window. */
 export function sproutDutyLines(town: Town): string[] {
   const { follow, work } = sproutsByDuty(town);
@@ -85,14 +85,14 @@ export function treeBornChip(app: GameCommandApp, r: Rect): void {
   if (!odin) return;
   const c = app.context,
     t = app.theme,
-    full = sproutCount(town) >= sproutRoom(town),
+    full = sproutPlaces(town) >= sproutRoom(town),
     roomInk = full ? t.danger : t.text,
     state = c.control('tree-born-chip', r, undefined, true, false),
     level = chipLevel(app, odin.level),
     share = toNextLevel(town);
   if (app.touchMode) {
     levelLine(app, r, level);
-    c.text(new Rect(r.x, r.y + 15, r.w, 13), `${sproutCount(town)}/${sproutRoom(town)}`, full ? t.danger : t.muted, 10, true, Align.Start);
+    c.text(new Rect(r.x, r.y + 15, r.w, 13), `${sproutPlaces(town)}/${sproutRoom(town)}`, full ? t.danger : t.muted, 10, true, Align.Start);
     meter(c, new Rect(r.x, r.y + r.h - 5, r.w, 4), share, t.accent);
   } else {
     c.text(new Rect(r.x, r.y, r.w, 13), 'Odin', t.muted, 11, true, Align.Start);

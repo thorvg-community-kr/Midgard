@@ -4,7 +4,7 @@ import { Product, structureSpec } from '../../../../packages/engine/src/building
 import { drawResourceIcon } from './resource-icon-hud';
 import { storesBoard, storesBoardHeight } from './inventory-window';
 import type { Town } from '../../../../packages/engine/src/town';
-import { sproutCount, sproutRoom } from '../../../../packages/engine/src/sprouts';
+import { sproutPlaces, sproutRoom } from '../../../../packages/engine/src/sprouts';
 import type { Point } from '../../../../packages/engine/src/geometry';
 import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
 import { resourceIcons, nativeFixed } from './hud-assets';
@@ -263,6 +263,6 @@ export class CampResourceHud {
     x = clamp(x, viewport.x, f(f(viewport.x + viewport.w) - w));
     const y = clamp(f(anchor.roof.y - 28), viewport.y, f(f(viewport.y + viewport.h) - h));
     // The same stores as the inventory, drawn the same: Odin's pouch is these.
-    storesBoard(context, theme, town, hovered, new Rect(x, y, w, h), structureSpec(store.kind).name, `Tree children ${sproutCount(town)}/${sproutRoom(town)}`);
+    storesBoard(context, theme, town, hovered, new Rect(x, y, w, h), structureSpec(store.kind).name, `Tree children ${sproutPlaces(town)}/${sproutRoom(town)}`);
   }
 }

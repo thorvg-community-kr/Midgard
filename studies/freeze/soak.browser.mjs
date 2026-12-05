@@ -15,10 +15,10 @@ try {
   await listenLocal(server);
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const phone = args.includes('--phone'), shots = opt('shots', '');
-  const page = await (await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 } : { viewport: { width: 1440, height: 900 } })).newPage(), errors = [];
+  const page = await (await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 } : { viewport: { width: Number(opt('width', 1440)), height: Number(opt('height', 900)) } })).newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=${seed}${day > 1 ? `&day=${day}` : ''}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?test&renderer=gl&seed=${seed}${day > 1 ? `&day=${day}` : ''}${opt('map', '') ? `&map=${opt('map', '')}` : ''}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.goldfantasy || document.querySelector('#startup-error'), undefined, { timeout: 100000 });
   await page.evaluate(() => { goldfantasy.host.stop(); window.clock = 0; });
   const frames = (n) => page.evaluate((n) => {
@@ -97,7 +97,7 @@ try {
     if (still === 3) report.push(`STALL at ${played}s: ${JSON.stringify(s)}`);
     cardsFor = s.cards ? cardsFor + 0.5 : 0;
     if (cardsFor === 5) report.push(`CARDS STUCK at ${played}s: ${JSON.stringify(s)}`);
-    if (shots && (still === 3 || cardsFor === 5 || chunk === 20)) await page.screenshot({ path: `${shots}/${phone ? 'phone' : 'desk'}-day${day}-${played}.png` });
+    if (shots && (still === 3 || cardsFor === 5 || chunk === 20 || chunk % 120 === 60)) await page.screenshot({ path: `${shots}/${phone ? 'phone' : 'desk'}${opt('map', '') ? '-map' + opt('map', '') : ''}-day${day}-${played}.png` });
     if (chunk % 40 === 0) console.log(played, JSON.stringify(s));
     last = s;
     if (errors.length > 20) break;

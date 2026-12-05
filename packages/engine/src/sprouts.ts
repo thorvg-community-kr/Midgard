@@ -12,7 +12,7 @@ import { perkCount, perkRules, refreshPerks, settleUnitStats, treeGives } from '
 import { giveBirthGear } from './sprout-gear';
 import { birthShort, fighterKind, payBirth } from './fighter-births';
 import { birthChoice, typeCalling, unitType, type BirthChoice, type UnitType } from './unit-types';
-import { isTreeBorn, sproutRules, tierRules } from './sprout-rules';
+import { isTreeBorn, sproutRules, sproutTier, tierRules } from './sprout-rules';
 import type { Town } from './town';
 import type { TownState } from './town-state';
 import { treePosition, type WorldMap } from './world-map';
@@ -53,6 +53,13 @@ export function sproutCount(town: TownState): number {
   for (const p of town.folk) if (p.race === Race.TreeBorn && p.health > 0 && p.faction === town.controlFaction) ++count;
   return count;
 }
+/** The places of room the living tree children take: a merged one keeps the room of those it was made of, 3 at the
+ * second tier and 9 at the third (the user, 2026-12-05). */
+export function sproutPlaces(town: TownState): number {
+  let places = 0;
+  for (const p of town.folk) if (p.race === Race.TreeBorn && p.health > 0 && p.faction === town.controlFaction) places += sproutRules.tierPlaces[sproutTier(p)] ?? 1;
+  return places;
+}
 /** How many of the living tree children follow Odin, and how many work. */
 export function sproutsByDuty(town: TownState): { follow: number; work: number } {
   let follow = 0,
@@ -83,7 +90,7 @@ export function sproutRoom(town: TownState): number {
   return Math.min(sproutRules.mostRoom, room);
 }
 /** How many more tree-born there is room for. */
-export const sproutRoomLeft = (town: TownState): number => Math.max(0, sproutRoom(town) - sproutCount(town));
+export const sproutRoomLeft = (town: TownState): number => Math.max(0, sproutRoom(town) - sproutPlaces(town));
 /** What a tree child is, apart from its place: no needs, no level, its type's calling. Also mends a loaded one. */
 export function settleSprout(town: TownState, p: Person): void {
   if (!isTreeBorn(p)) return;

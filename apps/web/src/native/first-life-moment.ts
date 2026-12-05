@@ -287,7 +287,7 @@ function cardWords(p: Person, m: Moment): { kind: string; name: string; lines: s
   if (m.merged)
     return {
       kind: 'Merged', name: `${unitType(m.merged.kind).name} · Rank ${rankWord(m.merged.tier)}`,
-      lines: ['Three alike, at peace together, become one.', 'It is stronger and takes one place of room.'],
+      lines: ['Three alike, at peace together, become one.', 'It is stronger and keeps the room of the three.'],
     };
   const variety = workerVarietyOf(p);
   if (variety === 'miner') return { kind: 'Worker', name: workerVarietyNames.miner, lines: ['Breaks rocks for stone by itself.', 'Builds whatever you stake.'] };
