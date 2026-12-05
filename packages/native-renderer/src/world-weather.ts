@@ -121,6 +121,9 @@ export function paintStorm(s: WorldRendererState, seconds: number, night: number
 }
 export function weather(s: WorldRendererState, climate: Climate, seconds: number): void {
   const motion = advancePrecipitation(s, climate.wind, seconds);
+  // Light rain or snow keeps a bright sky, the sun's shadows still showing (the user, 2026-12-06, of the campaign's
+  // days 2 and 5: "light, weak rain ... clear, not dark"); from about half strength it is the full grey.
+  const light = clamp(f(f(f(0.45) - climate.intensity) / f(0.25)), 0, 1);
   let grey = 0,
     sun = 1,
     shade = 1,
@@ -131,14 +134,14 @@ export function weather(s: WorldRendererState, climate: Climate, seconds: number
       cloudy = 1;
       break;
     case Weather.Rain:
-      grey = f(12 + f(34 * climate.intensity));
-      sun = f(0.4);
-      shade = 0;
+      grey = f(f(12 + f(34 * climate.intensity)) * f(1 - f(0.7 * light)));
+      sun = f(f(0.4) + f(f(0.5) * light));
+      shade = light;
       break;
     case Weather.Snow:
-      grey = 34;
-      sun = f(0.35);
-      shade = 0;
+      grey = f(34 * f(1 - f(0.7 * light)));
+      sun = f(f(0.35) + f(f(0.55) * light));
+      shade = light;
       break;
     case Weather.Storm:
       grey = 60;

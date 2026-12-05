@@ -77,7 +77,7 @@ try {
     const t = goldfantasy.app.gameSession.game.town, a = await import('/packages/native-renderer/src/ash-lies.ts'),
       r = await import('/packages/engine/src/raid-rounds.ts');
     const cs = await import('/packages/engine/src/campaign-steps.ts'), ex = await import('/packages/engine/src/experiments.ts');
-    return { time: t.time, paused: goldfantasy.app.gameSession.game.paused, step: cs.shownStep(t), steps: ex.experiments?.().steps, told: t.told.filter((x) => x.startsWith('round')), ...a.pictured(t), engineSnow: t.climate().snow, outlook: r.roundOutlook(t), worst: window.worst };
+    return { weather: t.climate().weather, intensity: t.climate().intensity, cover: (await import('/packages/native-renderer/src/ash-lies.ts')).coverClimate(t).snow, time: t.time, paused: goldfantasy.app.gameSession.game.paused, step: cs.shownStep(t), steps: ex.experiments?.().steps, told: t.told.filter((x) => x.startsWith('round')), ...a.pictured(t), engineSnow: t.climate().snow, outlook: r.roundOutlook(t), worst: window.worst };
   });
   const lapse = async (day, steps, every) => {
     const { context, page } = await open(day, { width: 1440, height: 900 });
@@ -94,6 +94,29 @@ try {
     }
     return { context, page };
   };
+  // A battle frame and a night frame of every day, and day 3's storm with a lightning flash.
+  if (only.includes('days'))
+    for (let day = 1; day <= 9; ++day) {
+      const { context, page } = await open(day, { width: 1440, height: 900 });
+      await frames(page, 30);
+      const phase = async () => (await state(page)).outlook?.phase;
+      for (let k = 0; k < 600 && (await phase()) !== 'round'; ++k) await frames(page, 30, 1 / 15);
+      for (let k = 0; k < 10; ++k) await frames(page, 60, 1 / 15);
+      let st = await state(page);
+      console.log(`day${day} battle`, JSON.stringify({ w: st.weather, i: st.intensity, cover: st.cover, ash: st.ash, phase: st.outlook?.phase }));
+      await shot(page, `days-${day}-battle`, `Day ${day} battle: weather ${st.weather}, cover ${st.cover}`);
+      if (day === 3)
+        for (let k = 0, n = 0; k < 400 && n < 6; ++k) {
+          await frames(page, 2);
+          if (await page.evaluate(() => !!goldfantasy.app.gameSession.game.renderer.strike)) await shot(page, `storm-${n++}`, 'Day 3 storm: a flash');
+        }
+      for (let k = 0; k < 2000 && !['night', 'rest'].includes(await phase()); ++k) await frames(page, 15, 1 / 30);
+      await frames(page, 600);
+      st = await state(page);
+      console.log(`day${day} night`, JSON.stringify({ w: st.weather, i: st.intensity, cover: st.cover, ash: st.ash, phase: st.outlook?.phase }));
+      await shot(page, `days-${day}-night`, `Day ${day} night: weather ${st.weather}, cover ${st.cover}`);
+      await context.close();
+    }
   if (only.includes('day7')) await (await lapse(7, 8, 20)).context.close();
   if (only.includes('day8')) await (await lapse(8, 6, 15)).context.close();
   if (only.includes('day9')) {
