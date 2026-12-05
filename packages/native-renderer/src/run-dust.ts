@@ -19,12 +19,12 @@ export const runDustRules = {
   crowdWide: 0.2,
   crowdNear: 0.4,
   /** A crowd's clouds are this much larger, so fewer read as one mass. */
-  crowdSize: 1.15,
+  crowdSize: 1.35,
   /** The share of footfalls that lay wisps: alone and in a crowd. */
   wisp: 0.6,
   crowdWisp: 0.12,
   /** Pixels behind the foot (times the runner's size) the cloud is born: clear of the body, on the ground it has
-   * left (the user, 2026-12-06: "it should come where they have walked, not in place; and smaller, thinner"). */
+   * left (the user, 2026-12-06: "it should come where they have walked, not in place"; the smaller, flatter look tried with it was taken back). */
   behind: 8,
 };
 /** The two tones of what a ground raises, or null where nothing is raised: bone, sand, snow, ash, water. */
@@ -60,7 +60,7 @@ export function runDust(s: WorldRendererState, town: Town, r: RunStep, walkers: 
     seed = (hash01(town.map().seed(), r.id, r.steps, 0x52a7) * 4294967295) >>> 0,
     keep = r.kick ? 1 : crowd ? (s.view.zoom < particleBudget.wide ? rules.crowdWide : rules.crowdNear) : 1;
   if (hash01(seed, r.id, 0x11) < keep) {
-    const size = r.size * (crowd ? rules.crowdSize : 1) * (r.kick ? 1.1 : 1),
+    const size = r.size * (crowd ? rules.crowdSize : 1) * (r.kick ? 1.25 : 1),
       behind = rules.behind * r.size,
       burst = {
         foot: r.foot, seed, angle: r.back, scale: size,
@@ -70,7 +70,7 @@ export function runDust(s: WorldRendererState, town: Town, r: RunStep, walkers: 
       burstAt(s, town, 'step-fleck', { ...burst, scale: size * 1.5, angle: -Math.PI / 2, tones: [tone('water'), tone('water.shade')], change: splash });
     } else {
       const change = r.kick ? burstCloud : crowd ? crowdCloud : undefined;
-      burstAt(s, town, 'run-cloud-under', { ...burst, dx: burst.dx + 0.5 * size, dy: burst.dy + 0.5 * size, tones: [tone(`${r.ground}.shade`)], change });
+      burstAt(s, town, 'run-cloud-under', { ...burst, dx: burst.dx + 0.8 * size, dy: burst.dy + 0.8 * size, tones: [tone(`${r.ground}.shade`)], change });
       burstAt(s, town, 'run-cloud', { ...burst, tones: [tone(r.ground)], change });
     }
   }

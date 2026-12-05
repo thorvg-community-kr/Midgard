@@ -41,7 +41,7 @@ export const footfallRules = {
   settle: 0.12,
   moving: 6,
   pace: 46,
-  paceLeast: 0.7,
+  paceLeast: 0.3,
   paceMost: 1.45,
   walkCloud: 0.55,
   /** Seconds a run must have lasted before it raises a run's dust. */
