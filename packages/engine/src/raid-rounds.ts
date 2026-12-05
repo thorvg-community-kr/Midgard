@@ -49,7 +49,7 @@ export const roundRules = {
    * too easily while ours barely die, or we don't really need so many units"): 36 on day 1 to 92 on day 9 (30 to 78 until a harder day 1 was asked for), each
    * raider several blows; it was 100 to 200, most of them felled in one. */
   fillFirst: 36,
-  fillPerDay: 7,
+  fillPerDay: 8,
   /** The day's flow against the stream's (it was 1.5 while 100 to 200 stood afield): with few afield most of the flow is
    * the cap's pressure, so a thin flow keeps the first days from hardening at once and the late ones pressing hard. */
   thick: 0.2,

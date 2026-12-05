@@ -123,8 +123,8 @@ export const siegeRaids = {
    * rising evenly to `rangedLast` by the flow's minute `rangedFull` (day 9's, at three minutes a day), taken from the
    * swarm (the user, 2026-12-05: "I'd like the enemies to have many ranged ones too."; it was none before minute 7 and
    * 15% at most). */
-  rangedFirst: 0.25,
-  rangedLast: 0.4,
+  rangedFirst: 0.22,
+  rangedLast: 0.45,
   rangedFull: 24,
   /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200, then 80), the days' own
    * numbers under it (`dayFill`). */
@@ -237,7 +237,7 @@ export const invasionDefaults: Readonly<InvasionDials> = Object.freeze({
   roundBreather: 150,
   dayScale: 1,
   roundGrowth: 0.05,
-  roundHarden: 0.1,
+  roundHarden: 0.15,
   stepHarden: 0.5,
 });
 let dials: Readonly<InvasionDials> = invasionDefaults;
@@ -309,7 +309,7 @@ export const hardnessNow = (town: TownState): number => {
 /** The first days' raiders may be weaker: day 1 at `first` of their health and bite, rising evenly to whole by day
  * `whole`. Whole from day 1 since 2026-12-03 (the user: "harder from day 1, stronger enemies"; it was 0.6, so that
  * Odin's thrust felled a first raider in one blow: now it takes two). */
-export const earlyRaiders = { first: 1, whole: 3 };
+export const earlyRaiders = { first: 0.8, whole: 3 };
 const earlyWeakness = (day: number): number =>
   day < 1 ? 1 : Math.min(1, earlyRaiders.first + ((1 - earlyRaiders.first) * (day - 1)) / (earlyRaiders.whole - 1));
 /** What a boss calls (its swarm, its raised dead) stands outside the cap with the boss; kept in memory only, so after a

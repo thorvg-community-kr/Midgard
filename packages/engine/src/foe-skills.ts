@@ -56,7 +56,7 @@ export const foeSkillRules = {
   dive: { from: 1.2, to: 3.2, windup: 0.2, speed: 6, power: 1.4, past: 0.6 },
   slam: { windup: 0.9, radius: 1.1, power: 1.5, push: 0.4 },
   stomp: { windup: 1.0, radius: 1.3, power: 1.2, push: 0.25 },
-  spit: { power: 0.7, fan: 0.5 },
+  spit: { power: 0.64, fan: 0.5 },
   arrow: { windup: 0.5, power: 1.2, patch: 0.6, patchSeconds: 2, burnEvery: 0.5 },
   /** A frost stomp or an ice arrow slows the struck to this share of its pace for these seconds. */
   slow: { pace: 0.45, seconds: 2 },

@@ -82,19 +82,21 @@ export const stepRules = {
   snowLies: 50,
   /** A boss of the frost or the fire stands this much longer than the slot's own health, before its step's hardening;
    * without it Surtr fell in sixteen seconds to a settlement that had held twenty days. */
-  bossHealth: 4,
+  bossHealth: 5.5,
+  /** Each boss's own share on top, by slot, so every one lives to show all its patterns: the captain and Surtr fell too soon. */
+  bossOwn: [1, 1, 1, 1, 2, 1.3] as readonly number[],
   /** Every boss of the campaign, the first step's too, stands this much longer than the stream's boss of its slot: a
    * line that merged and stood together felled the fragment of Ymir in twelve to seventeen seconds, before its first
    * slam, and Surtr in under twenty (the user, 2026-12-01: "I like it hard."). `bossHealth` is on top for the frost and
    * the fire. */
-  bossFirst: 4,
+  bossFirst: 3.75,
 };
 /** What sets each family apart, on top of the days that grow harder: the frost is slow and tough and its blows chill
  * (the struck walks at `chill` of its pace for `chillSeconds`); the fire is quick and its blows burn (the struck loses
  * `burn` of the blow again over `burnSeconds`). */
 export const familyRules = {
   [Family.Thought]: { health: 1, pace: 1, chill: 1, chillSeconds: 0, burn: 0, burnSeconds: 0 },
-  [Family.Frost]: { health: 1.35, pace: 0.85, chill: 0.55, chillSeconds: 1.2, burn: 0, burnSeconds: 0 },
+  [Family.Frost]: { health: 1.7, pace: 0.85, chill: 0.55, chillSeconds: 1.2, burn: 0, burnSeconds: 0 },
   [Family.Fire]: { health: 1.1, pace: 1.2, chill: 1, chillSeconds: 0, burn: 0.5, burnSeconds: 2 },
 };
 export const stepsOn = (): boolean => experiment('steps');
@@ -236,7 +238,7 @@ export function stepBossHealth(slot: number): number {
   if (!stepsOn()) return 1;
   if (slot < 2) return stepRules.bossFirst;
   const family = Math.min(stepRules.steps - 1, Math.floor(slot / 2)) as Family;
-  return stepRules.bossHealth * familyRules[family].health * (1 + invasionDials().stepHarden) ** family;
+  return stepRules.bossHealth * familyRules[family].health * (1 + invasionDials().stepHarden) ** family * (stepRules.bossOwn[slot] ?? 1);
 }
 /** The words of boss number `n` in the campaign: [name, comes, falls], or undefined for the first step's own. */
 export const stepBossWords = (n: number): readonly [string, string, string] | undefined =>
