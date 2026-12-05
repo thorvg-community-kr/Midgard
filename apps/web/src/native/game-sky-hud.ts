@@ -9,11 +9,9 @@ import {
   slab,
   tag,
 } from '../../../../packages/native-ui/src';
-import { seasonName } from '../../../../packages/engine/src/town-models';
-import { weatherName } from '../../../../packages/engine/src/climate';
 import { dayCycle } from '../../../../packages/engine/src/day-cycle';
 import type { Paint, Picture, Scene, Shape, ThorVGNamespace } from '@thorvg/webcanvas';
-import { f32 as f, clamp, lround } from '../../../../packages/engine/src/numeric';
+import { f32 as f, clamp } from '../../../../packages/engine/src/numeric';
 import type { GameHudApp } from './game-hud-contract';
 import { skyMural as mural } from './hud-assets';
 import { tooltip } from './game-combat-hud';
@@ -194,7 +192,7 @@ export function skyMural(this: GameHudApp, width: number): void {
   });
   parts.sunX = sunAt.x;
   parts.sunY = sunAt.y;
-  const face = slab(c, this.skyBounds, t.raised, { lit: state.hovered ? t.accent : undefined });
+  const face = slab(c, this.skyBounds, t.raised);
   // The ornaments give way first. The orbit and its caption keep their scale on a crowded toolbar.
   const scale = Math.min(0.64, Math.max(0, face.w - 6) / 174);
   parts.wolves.opacity(face.w >= 284 ? 255 : 0);
@@ -214,56 +212,9 @@ export function skyMural(this: GameHudApp, width: number): void {
   c.text(new Rect(face.x, face.y + face.h - 17, face.w, 16), timeOfDay(this.town.dayFraction()), t.text, 14, true, Align.Center);
   if (Math.abs(f(this.timeReveal - target)) > f(0.001)) c.requestAnimationFrame();
 }
-export function calendarDetails(this: GameHudApp, width: number): void {
-  if (!this.skyHovered || this.touchMode) return;
-  const c = this.context,
-    t = this.theme,
-    date = this.town.calendar(),
-    sky = this.town.climate(),
-    rule = { ...t.inkMuted, a: 90 },
-    w = Math.min(288, width - 24),
-    panel = new Rect(
-      f(f(width - w) / 2),
-      f(f(this.skyBounds.y + this.skyBounds.h) + 10),
-      w,
-      154,
-    );
-  // An almanac leaf: paper, like every note that only informs.
-  tag(c, panel, { cut: 5, lip: 3 });
-  const labels = ['Day', 'Month', 'Year'],
-    values = [date.day, date.month, date.year];
-  for (let i = 0; i < 3; i++) {
-    const x = f(f(panel.x + 16) + f(f(i * f(w - 32)) / 3));
-    c.text(new Rect(x, panel.y + 8, f(f(w - 32) / 3), 14), labels[i], t.inkMuted, 10);
-    c.text(new Rect(x, panel.y + 23, f(f(w - 32) / 3), 20), String(values[i]), t.ink, 15, true);
-  }
-  c.line(panel.x + 16, panel.y + 49, f(f(panel.x + w) - 16), panel.y + 49, rule);
-  const clock = timeOfDay(this.town.dayFraction());
-  c.text(new Rect(panel.x + 16, panel.y + 56, f(f(w / 2) - 24), 14), 'Season', t.inkMuted, 10);
-  c.text(
-    new Rect(panel.x + 16, panel.y + 72, f(f(w / 2) - 24), 18),
-    seasonName(date.season),
-    t.ink,
-    12,
-    true,
-  );
-  c.text(new Rect(f(f(panel.x + f(w / 2)) + 8), panel.y + 56, f(f(w / 2) - 24), 14), 'Time', t.inkMuted, 10);
-  c.text(new Rect(f(f(panel.x + f(w / 2)) + 8), panel.y + 72, f(f(w / 2) - 24), 18), clock, t.ink, 12, true);
-  const weather = weatherName(sky.weather) + '  ·  ' + lround(sky.temperature) + '°C';
-  c.text(new Rect(panel.x + 16, panel.y + 101, w - 32, 16), weather, t.inkMuted, 11, false, Align.Center);
-  c.line(panel.x + 16, panel.y + 124, f(f(panel.x + w) - 16), panel.y + 124, rule);
-  const cycle = dayCycle(this.town.yearFraction(), this.town.dayFraction());
-  c.text(new Rect(panel.x + 16, panel.y + 132, 48, 14), 'Sunrise', t.inkMuted, 10);
-  c.text(new Rect(panel.x + 66, panel.y + 132, 48, 14), timeOfDay(cycle.sunrise), t.ink, 11, true);
-  c.text(new Rect(f(f(panel.x + f(w / 2)) + 8), panel.y + 132, 48, 14), 'Sunset', t.inkMuted, 10);
-  c.text(
-    new Rect(f(f(panel.x + f(w / 2)) + 58), panel.y + 132, 48, 14),
-    timeOfDay(cycle.sunset),
-    t.ink,
-    11,
-    true,
-  );
-}
+/** The almanac that opened over the clock on hover is gone (the user, 2026-12-06: other windows covered it and its
+ * date, season and sunrise no longer fit the game); the clock shows the time and nothing opens from it. */
+export function calendarDetails(this: GameHudApp, _width: number): void {}
 /** The clock in the middle of the top row on touch: only the time. Its lettering stays in logical pixels. */
 function touchClock(app: GameHudApp): void {
   const c = app.context, t = app.theme, r = app.skyBounds;

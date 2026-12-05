@@ -1,7 +1,6 @@
 // What a tree-born game always shows: Odin's level, and how many tree children there are of the room they have.
 import { Align, Rect, meter } from '../../../../packages/native-ui/src';
 import { hudGlyph } from './hud-glyphs';
-import { manaMost, odinMana } from '../../../../packages/engine/src/odin-mana';
 import { chipLevel } from './odin-perk-hud';
 import { odinOf } from '../../../../packages/engine/src/odin-identity';
 import {
@@ -108,7 +107,6 @@ export function treeBornChip(app: GameCommandApp, r: Rect): void {
     tooltip(c, 'tree-born-chip', state.hovered, [
       `Odin is level ${odin.level}`,
       'The gold bar fills toward his next level.',
-      `Mana ${odinMana(town)} / ${manaMost(town)}`,
       sproutsPerTree(town) > 1 ? `A tree gives ${sproutsPerTree(town)} tree children.` : 'A tree gives one tree child.',
       `Tree children ${sproutTally(town)}`,
       ...sproutDutyLines(town),
