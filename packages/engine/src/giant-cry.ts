@@ -8,7 +8,7 @@
 // between them wherever they are. Deterministic (`hash01` of the seed and the giant's id); kept in memory only, so a
 // load forgets who is heartened and when each giant cries next.
 import { CombatCue } from './combat-events';
-import { distance } from './geometry';
+import { distance, type Point } from './geometry';
 import { hash01 } from './numeric';
 import { odinOf } from './odin-identity';
 import type { Monster, Person } from './person';
@@ -187,6 +187,9 @@ export function stepCry(town: TownState, beast: Monster): boolean {
   town.emit(CombatCue.Telegraph, beast.position, { creature: beast.id, radius: 0, duration: cryRules.windup, text: 'cry:rear' });
   return true;
 }
+/** Who of Odin's each cry's wave threw, and when and from where, for the picture's flinch; kept in memory only. */
+const flinches = new WeakMap<object, Map<number, { at: number; from: Point; to: Point }>>();
+export const cryFlinches = (town: object): ReadonlyMap<number, { at: number; from: Point; to: Point }> => flinches.get(town) ?? new Map();
 /** The wave of `crier`'s cry throws whoever of Odin's its front has reached; false once it has run its course. */
 function runWave(town: TownState, beast: Monster, c: Crier): boolean {
   const { speed, radius, push } = cryRules.wave, front = Math.min(radius, (town.time - c.cried!) * speed);
@@ -195,6 +198,10 @@ function runWave(town: TownState, beast: Monster, c: Crier): boolean {
     const d = distance(p.position, beast.position);
     if (d > front) continue;
     c.thrown!.add(p);
+    let flinch = flinches.get(town);
+    if (!flinch) flinches.set(town, (flinch = new Map()));
+    for (const [id, f] of flinch) if (town.time - f.at > 1) flinch.delete(id);
+    flinch.set(p.id, { at: town.time, from: { ...beast.position }, to: { ...p.position } });
     cutSwing(town, p);
     pushAway(town, p, beast.position, push[0] + (push[1] - push[0]) * Math.min(1, d / radius));
   }

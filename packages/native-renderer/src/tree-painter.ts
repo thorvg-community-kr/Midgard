@@ -89,6 +89,8 @@ const Dead = 0,
 export class TreeBatch {
   private parts = Array.from({ length: 6 }, () => new ShapeNode());
   private readonly snowy: boolean;
+  /** The wood of the last batch finished (deadwood and stems), apart from its crowns: charred first when it burns. */
+  readonly wood = new Set<ShapeNode>();
   constructor(private climate: Climate, private life = 1) {
     this.snowy = climate.snow > f(0.3);
   }
@@ -115,6 +117,8 @@ export class TreeBatch {
     fill(this.parts[SnowShade], opaque(mix(mix(coverShade, palette.wild.shade, 0.5), coverShade, this.life)));
     fill(this.parts[SnowLit], opaque(mix(mix(coverLit, palette.wild.lit, 0.45), coverLit, this.life)));
     const drawn = this.parts.filter((part) => part.commands.length > 0);
+    this.wood.clear();
+    this.wood.add(this.parts[Dead]).add(this.parts[Stems]);
     this.parts = [];
     return drawn;
   }

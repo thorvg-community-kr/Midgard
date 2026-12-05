@@ -534,6 +534,33 @@ function whitePaint(town: Town, x: number, y: number, index: number, step: numbe
   registerDepth(paint, { x: tree.foot.x + 0.02, y: tree.foot.y + 0.02 }, 'making:white', shapesBounds(shapes));
   return paint;
 }
+/** A tree burning (`boss-wreck.ts`) charred toward ash in flat steps: its wood by `wood`, its crown by `crown`. */
+export function charPaint(town: Town, cell: number, index: number, wood: number, crown: number): SceneNode | undefined {
+  const map = town.map(), x = cell % map.width(), y = Math.trunc(cell / map.width());
+  if (!map.inside(x, y) || index >= map.at(x, y).trees) return undefined;
+  const tree = treeAt(map, x, y, index),
+    pivot = project(tree.foot.x, tree.foot.y),
+    batch = new TreeBatch(coverClimate(town), tree.shoreLife);
+  batch.add(tree);
+  const shapes = batch.finish(pivot.y), paint = new SceneNode();
+  for (const shape of shapes) {
+    darkShapes([shape], batch.wood.has(shape) ? wood : crown);
+    paint.add(shape);
+  }
+  registerDepth(paint, { x: tree.foot.x + 0.02, y: tree.foot.y + 0.02 }, 'burning:char', shapesBounds(shapes));
+  return paint;
+}
+const charTones = [palette.ash.lit, palette.ash.shade] as const;
+function darkShapes(shapes: readonly ShapeNode[], by: number): void {
+  const dark = (c: readonly number[]): [number, number, number, number] => {
+    const light = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
+    return [...mix([c[0], c[1], c[2]], light > 0.42 ? charTones[0] : charTones[1], by), c[3] ?? 255];
+  };
+  for (const shape of shapes) {
+    if (shape.gradient) shape.fillGradient({ ...shape.gradient, stops: shape.gradient.stops.map((stop) => ({ ...stop, color: dark(stop.color) })) });
+    else if (shape.color) shape.fill(...dark(shape.color));
+  }
+}
 /** The engine's record of a tree being given life (`town.giving`), as much of it as the picture reads. */
 interface GivingShown { cell: number; index: number; since: number; done?: number }
 function paleGiving(s: WorldRendererState, town: Town, state: Making,

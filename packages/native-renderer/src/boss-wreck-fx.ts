@@ -11,7 +11,8 @@ import { shade } from '../../content/src/midgard-palette';
 import { Rect } from '../../native-ui/src/types';
 import { ease, unit } from './combat-paint';
 import { inFront } from './combat-depth';
-import { ShapeNode } from './paint';
+import { SceneNode, ShapeNode } from './paint';
+import { charPaint } from './world-trees';
 import { crowded, picture, pose, type Piece } from './boss-held';
 import { smallCloud } from './footfall-dust';
 import { burstAt, streamAt } from './particles/particle-emitters';
@@ -30,7 +31,12 @@ export const wreckFxRules = {
   /** Surtr's burning trees drawn alight at once (the nearest Odin), and the heights (world pixels) flames lick up at. */
   burning: 12,
   flames: [4, 22, 40, 56] as const,
+  /** A burning tree chars in flat steps: [seconds alight or share of its burn, wood charred, crown charred]. The wood
+   * goes black within its first second, the crown in three steps, so its last second is a black snag in flames. */
+  char: [[0.35, 0.55, 0], [0.8, 0.85, 0.2], [0.4, 0.9, 0.45], [0.62, 0.92, 0.7], [0.82, 0.95, 0.9]] as const,
 };
+/** A charred copy of a burning tree, laid in its row over the tree itself. */
+interface Charred { step: number; paint: SceneNode; row: number }
 interface Flying {
   wreck: Wreck;
   piece: Piece;
@@ -44,6 +50,7 @@ interface WreckFxState {
   town: Town;
   next: number;
   flying: Flying[];
+  charred: Map<string, Charred>;
 }
 const states = new WeakMap<WorldRendererState, WreckFxState>();
 const wood = ['wood', 'wood.shade'].map(namedTone), stone = ['stone', 'stone.shade'].map(namedTone);
@@ -53,9 +60,12 @@ export function updateBossWrecks(s: WorldRendererState, town: Town): void {
   const list = wrecksOf(town);
   let state = states.get(s);
   if (!state || state.town !== town) {
-    if (state) for (const f of state.flying) drop(s, f);
+    if (state) {
+      for (const f of state.flying) drop(s, f);
+      for (const c of state.charred.values()) s.rows[c.row]?.remove(c.paint);
+    }
     // A town come anew starts from what it has: nothing wrecked before is thrown again.
-    state = { town, next: (list.at(-1)?.serial ?? 0) + 1, flying: [] };
+    state = { town, next: (list.at(-1)?.serial ?? 0) + 1, flying: [], charred: new Map() };
     states.set(s, state);
   }
   const now = town.clock();
@@ -67,6 +77,7 @@ export function updateBossWrecks(s: WorldRendererState, town: Town): void {
     else begin(s, town, state, wreck);
   }
   if (!s.reducedMotion) alight(s, town, now);
+  char(s, town, state, now);
   state.flying = state.flying.filter((f) => {
     if (now < f.lands) {
       fly(s, f, now);
@@ -147,6 +158,33 @@ function alight(s: WorldRendererState, town: Town, now: number): void {
     streamAt(s, town, `${key}-ember`, 'slam-ember', few ? 2 : 4, { foot: tree.foot, lift: 40, seed: tree.cell * 37 });
     streamAt(s, town, `${key}-char`, 'burn-char', few ? 2 : 4, { foot: tree.foot, lift: 30, seed: tree.cell * 41 });
     if (!few) streamAt(s, town, `${key}-smoke`, 'ruin-smoke', 0.8, { foot: tree.foot, lift: 50, seed: tree.cell * 43 });
+  }
+}
+/** Each burning tree (the nearest Odin, at most `burning`) drawn over itself a flat step blacker as it burns. */
+function char(s: WorldRendererState, town: Town, state: WreckFxState, now: number): void {
+  const odin = odinOf(town), trees = [...burningTrees(town)], seen = new Set<string>(), map = town.map();
+  if (odin) trees.sort((a, b) => Math.hypot(a.foot.x - odin.position.x, a.foot.y - odin.position.y) - Math.hypot(b.foot.x - odin.position.x, b.foot.y - odin.position.y));
+  for (const tree of trees.slice(0, wreckFxRules.burning)) {
+    const key = `${tree.cell}:${tree.index}:${tree.at}`, age = now - tree.at, share = age / Math.max(1e-6, tree.until - tree.at);
+    let step = -1;
+    for (const [i, [from]] of wreckFxRules.char.entries()) if (i < 2 ? age >= from : share >= from) step = i;
+    if (step < 0) continue;
+    seen.add(key);
+    const had = state.charred.get(key);
+    if (had?.step === step) continue;
+    const [, wood, crown] = wreckFxRules.char[step], paint = charPaint(town, tree.cell, tree.index, wood, crown);
+    if (had) s.rows[had.row]?.remove(had.paint);
+    if (!paint) {
+      state.charred.delete(key);
+      continue;
+    }
+    const row = Math.max(0, Math.min(s.rows.length - 1, (tree.cell % map.width()) + Math.trunc(tree.cell / map.width())));
+    s.rows[row]?.add(paint);
+    state.charred.set(key, { step, paint, row });
+  }
+  for (const [key, c] of state.charred) if (!seen.has(key)) {
+    s.rows[c.row]?.remove(c.paint);
+    state.charred.delete(key);
   }
 }
 /** A burnt tree falls to ash where it stood: char and embers, and a puff of the ground's dust. */

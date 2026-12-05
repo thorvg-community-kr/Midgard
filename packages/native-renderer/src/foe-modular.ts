@@ -123,6 +123,8 @@ const bolder = (loop: readonly (readonly [number, number])[], wide: number, long
   loop.map(([x, y]) => [x * wide, y * long] as const);
 /** How much larger a giant draws its bow than the traced one, about the grip: a giant's bow is a giant's. */
 export const giantBow = { frost: 1.45, fire: 1.2 };
+/** A skeleton archer's bow drawn larger about its grip, so it reads as an archer beside a soldier at the usual zoom. */
+export const skeletonBow = 1.45;
 /** How tall each body stands, in world pixels, before its size among tree children: as the first family's. */
 const heights = { soldier: 17, giant: 41 };
 
@@ -145,10 +147,11 @@ export function modularKind(look: FoeLook): MonsterKind {
     held = item === 'bow' && giant ? 'fireBow' : item,
     armedGiant = giant && !!held,
     support = giant && item === 'bow',
-    bowScale = held === 'fireBow' ? giantBow[frost ? 'frost' : 'fire'] : 1,
-    pins = sheets.modular.fireBowPins,
+    bowScale = held === 'fireBow' ? giantBow[frost ? 'frost' : 'fire'] : held === 'bow' ? skeletonBow : 1,
+    // The traced bow's own pins (`sproutModuleMatrix`'s default) scaled with it.
+    pins = held === 'fireBow' ? sheets.modular.fireBowPins : { tip: -27, span: 48 },
     bank = new SproutBank(item, shield, scale, giant,
-      held === 'fireBow' ? { tip: pins.tip * bowScale, span: pins.span * bowScale } : undefined, bowScale);
+      held ? { tip: pins.tip * bowScale, span: pins.span * bowScale } : undefined, bowScale);
   const originalGear = held ? sheets.modular.arms[held] : [];
   const gear = giant && frost ? originalGear.map(fill => ({ ...fill, ink: frostGearInk[fill.ink] ?? fill.ink })) : originalGear;
   return {
@@ -181,7 +184,7 @@ export function modularKind(look: FoeLook): MonsterKind {
       // The haft sits between the forearms and the fists, whose separate wrist joints keep the grip closed.
       if (armedGiant) nearArm();
       if (held === 'bow' || held === 'fireBow') {
-        const tone = palette.wood.shade, wide = giant ? 1.9 : 1.4;
+        const tone = palette.wood.shade, wide = 1.9;
         const stave = () => skin.piece('tool', ...paints(gear, { merged: true, scale: bowScale }));
         if (!armedGiant) stave();
         skin.piece('bow-upper', fills(tone, bolder(string, wide)));

@@ -1,4 +1,4 @@
-import { project } from '../../engine/src/geometry';
+import { project, type Point } from '../../engine/src/geometry';
 import type { Hit } from '../../engine/src/person';
 import { StrikeKind } from '../../engine/src/strike-kind';
 import type { Shade } from './paint';
@@ -45,6 +45,13 @@ export function afterContact(age: number, period: number, hit?: Hit): number {
 }
 
 export const recoilSeconds = 0.22;
+/** Stand-in hits for a cry's throw: they recoil and play the struck pose but never flash. */
+const flinched = new WeakSet<Hit>();
+export function flinchHit(id: number, at: number, from: Point, to: Point): Hit {
+  const hit: Hit = { serial: 0n, from, to, damage: 1, onPerson: true, ranged: false, at, person: id, heavy: true };
+  flinched.add(hit);
+  return hit;
+}
 interface HitReaction {
   dx: number;
   dy: number;
@@ -55,17 +62,19 @@ const resting: HitReaction = { dx: 0, dy: 0, squash: 0, tint: undefined };
 /** Only the actor that took damage catches the light and springs back along the line of the hit. */
 export function hitReaction(now: number, hit?: Hit): HitReaction {
   if (!hit || hit.blocked || hit.damage <= 0) return resting;
+  // Thrown by a giant's cry (`giant-cry.ts`): the kick and the recoil, never the pale flash, since nothing was hurt.
+  const flinch = flinched.has(hit);
   const age = now - hit.at;
   if (age < 0 || age >= recoilSeconds) return resting;
   const push = Math.sin(Math.PI * 0.5 * Math.min(1, age / 0.036)) *
     (1 - Math.max(0, (age - 0.052) / (recoilSeconds - 0.052))) ** 2;
   const away = project(hit.to.x - hit.from.x, hit.to.y - hit.from.y);
   // A raider's blow throws its mark back a little farther, so being struck reads.
-  const reach = (heavy(hit) ? 6.4 : hit.onPerson ? 4.6 : 3.4) * push / (Math.hypot(away.x, away.y) || 1);
+  const reach = (flinch ? 9 : heavy(hit) ? 6.4 : hit.onPerson ? 4.6 : 3.4) * push / (Math.hypot(away.x, away.y) || 1);
   return {
     dx: away.x * reach,
     dy: away.y * reach * 0.65,
     squash: push,
-    tint: !mayTint(hit) ? undefined : hit.onPerson ? (age < personFlash ? paleBody : age < personFade ? paleFading : undefined) : age < impactRules.frame ? (hit.onPerson ? paleBody : paleThought) : age < (heavy(hit) ? 0.11 : 0.083) ? linen : undefined,
+    tint: flinch || !mayTint(hit) ? undefined : hit.onPerson ? (age < personFlash ? paleBody : age < personFade ? paleFading : undefined) : age < impactRules.frame ? (hit.onPerson ? paleBody : paleThought) : age < (heavy(hit) ? 0.11 : 0.083) ? linen : undefined,
   };
 }

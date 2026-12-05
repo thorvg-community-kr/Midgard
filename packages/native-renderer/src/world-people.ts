@@ -49,7 +49,9 @@ import { fallenRank, releaseBeast } from './combat-effects';
 import { flingRules, flungAt, killFling, type Fling } from './kill-fling';
 import { lunge, monsterHeight, monsterScale, poseRank, windupOf } from './monster-rank-look';
 import { gateOrder } from '../../engine/src/gate-progression';
-import { hitReaction, recoilSeconds } from './hit-response';
+import { flinchHit, hitReaction, recoilSeconds } from './hit-response';
+import { cryFlinches } from '../../engine/src/giant-cry';
+import { momentSeconds } from './sprout-skeleton';
 import { worldPhases } from './world-phases';
 /** Pixels a lifted monster rises at its top: a tree child and a half. */
 const liftHeight = 17;
@@ -216,6 +218,12 @@ export function moveAgents(
     if (hit.onPerson && hit.person >= 0 && !hit.blocked && town.clock() - hit.at < recoilSeconds) wounds.set(hit.person, hit);
     const attacker = hit.attacker ?? (!hit.onPerson ? hit.person : -1);
     if (attacker >= 0) strikes.set(attacker, hit);
+  }
+  // Thrown by a giant's cry: a flinch (the struck pose and the kick, no flash), unless a real blow is newer.
+  if (!s.reducedMotion) for (const [id, f] of cryFlinches(town)) {
+    const age = town.clock() - f.at;
+    if (age < 0 || age >= momentSeconds.struck || (wounds.get(id)?.at ?? -1) >= f.at) continue;
+    wounds.set(id, flinchHit(id, f.at, f.from, f.to));
   }
   const view = viewRect(s);
   for (const figure of s.figures.values()) figure.seen = false;
