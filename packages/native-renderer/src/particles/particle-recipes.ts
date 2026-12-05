@@ -256,7 +256,7 @@ export const recipes = {
     shape: 'arrow', count: 1, life: 0.5, motion: 'ease', travel: 'linear', speed: 0, spread: 0, align: 'velocity',
     size: 1, least: 10, sizeCurve: 'steady', tones: ['beam'], toneB: 'iron.shade', layer: 2, tier: Standing,
     lofted: true, priority: Priority.Blow, cap: 160, fade: 'none',
-    trail: { name: 'arrowStreak', spine: 'flight', tone: 'bone', span: [0.12, 0.03] },
+    trail: { name: 'shaftStreak', spine: 'flight', tone: 'bone', span: [0.14, 0.03] },
     then: [{ recipe: 'shot-break', at: 1, inherit: 'flight' }],
   },
   /** What is left of a shot's streak in the air as it lands: two pieces that thin and part. */
@@ -450,24 +450,24 @@ export const recipes = {
   },
   // ---- Swing smears by weapon: drawn behind the striker, held on twos, broken as they end ----
   'smear-sword': {
-    shape: 'none', count: 1, life: 0.267, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    shape: 'none', count: 1, life: 0.34, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
     sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none', trail: { name: 'swordArc', spine: 'arc', tone: 'iron.shade', light: 'iron' },
+    fade: 'none', trail: { name: 'bladeArc', spine: 'arc', tone: 'iron.shade', light: 'limewash' },
   },
   'smear-axe': {
-    shape: 'none', count: 1, life: 0.234, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    shape: 'none', count: 1, life: 0.3, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
     sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none', trail: { name: 'axeArc', spine: 'arc', tone: 'iron.shade' },
+    fade: 'none', trail: { name: 'cleaveArc', spine: 'arc', tone: 'iron.shade', light: 'iron' },
   },
   'smear-maul': {
-    shape: 'none', count: 1, life: 0.267, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    shape: 'none', count: 1, life: 0.34, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
     sizeCurve: 'steady', tones: ['wood.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none', trail: { name: 'maulArc', spine: 'arc', tone: 'wood.shade' },
+    fade: 'none', trail: { name: 'crushArc', spine: 'arc', tone: 'wood.shade', light: 'bone' },
   },
   'smear-thrust': {
-    shape: 'none', count: 1, life: 0.2, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
+    shape: 'none', count: 1, life: 0.27, motion: 'ease', speed: 0, spread: 0, align: 'spin', size: 1,
     sizeCurve: 'steady', tones: ['iron.shade'], layer: 0, tier: Standing, priority: Priority.Crowd, cap: 120,
-    fade: 'none', trail: { name: 'spearThrust', spine: 'line', tone: 'iron' },
+    fade: 'none', trail: { name: 'thrustLine', spine: 'line', tone: 'iron.shade', light: 'limewash' },
   },
   /** A heavy landing: a ground ring in four arcs that widens, thins and opens. */
   'shock-arc': {
@@ -549,14 +549,14 @@ export const recipes = {
     priority: Priority.Crowd, cap: 60, fade: 'none',
   },
   'hit-burst': {
-    shape: 'burst', count: 1, life: 0.067, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2],
-    size: 3, least: 7, sizeCurve: 'pop', end: 0.6, tones: ['ochre'], delay: 0.033, held: 2, layer: 1, tier: Standing,
+    shape: 'burst', count: 1, life: 0.1, motion: 'ease', speed: 0, spread: 0, align: 'fixed', angle: [0, 1.2],
+    size: 4.6, least: 11, sizeCurve: 'pop', end: 0.55, tones: ['limewash'], delay: 0.017, held: 2, layer: 1, tier: Standing,
     priority: Priority.Crowd, cap: 120, fade: 'none',
   },
   'hit-wedge': {
-    shape: 'shard', count: 3, lean: 0, life: 0.2, motion: 'ease', travel: 'out', speed: [4, 7], spread: 1.2,
-    squash: 0.8, gravity: 2, align: 'spin', size: [1.6, 2.4], sizeCurve: 'pop', end: 0.3, tones: ['fire', 'ochre'],
-    delay: 0.066, held: 2, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'shrink',
+    shape: 'shard', count: 4, lean: 2, life: 0.24, motion: 'ease', travel: 'out', speed: [7, 12], spread: 0.9,
+    squash: 0.8, gravity: 3, align: 'velocity', size: [2.2, 3.2], least: 3, sizeCurve: 'pop', end: 0.3, tones: ['gilt', 'fire'],
+    delay: 0.033, held: 2, layer: 2, tier: Standing, priority: Priority.Crowd, cap: 240, fade: 'shrink',
   },
   // ---- A monster of the thought ends (`thoughtDeath` in `swarm-effects.ts`) ----
   /** Faceted pieces of its void body with rime on their tops, flying off (a guardian's end; its remains are `thought-remains.ts`). */

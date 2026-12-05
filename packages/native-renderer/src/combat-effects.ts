@@ -441,7 +441,10 @@ function onSwing(s: WorldRendererState, state: EffectState, swing: Hit[], monste
     // Among tree children only Odin's own blows are drawn large; the crowd's are chips, and the spear has its own picture.
     if (!own) return swing.forEach((hit) => crowdBlow(s, town, hit, monsters));
     // The other enemies Odin's thrust ran through read as the crowd's hits; the first is his own picture.
-    if (!first.onPerson) for (const hit of rest) crowdBlow(s, town, hit, monsters);
+    // His thrust's own smear and hit are the crowd's, drawn larger (`smear` in `crowd-blows.ts`).
+    const strike = first.strike ?? StrikeKind.Single,
+      thrust = !first.ranged && (strike === StrikeKind.Single || strike === StrikeKind.Pierce);
+    if (!first.onPerson) for (const hit of thrust ? swing : rest) crowdBlow(s, town, hit, monsters);
     if (!first.onPerson && first.strike === StrikeKind.Pierce) return;
   }
   if (first.blocked) {

@@ -198,6 +198,9 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
       // A tree child's staff throws from its head as the cast's contact holds it.
       rise = small && combatItem(shot.shooter)?.visual === 'staff' ? staffLaunch(shot.shooter, shot.from, foe.position) : small ? 9 : 14;
     loose(s, town, kind, shot.from, rise, foe.position, monsterHeight(town, foe, s) * 0.62, shot.lands, shot.shooter.id * 131 + Math.round(shot.lands * 60), shot.loosed, true);
+    // A glint at the loose in the shot's own tone, as a raider's shooter has.
+    const a = lifted(project(shot.from.x, shot.from.y), rise), b = project(shot.from.x, shot.from.y);
+    burstAt(s, town, 'foe-loose', { foot: shot.from, dx: a.x - b.x, dy: a.y - b.y, seed: shot.shooter.id, at: shot.loosed, tones: [looseTone[kind] ?? looseTone.arrow!] });
   }
   // A healer's mend flies to the one it mends (`sprout-healing.ts`).
   for (const mend of healFlights(town)) {
@@ -230,6 +233,9 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
 /** What an enemy shooter looses: the thought's rime spit, the frost's bone arrow, the fire's burning arrow. */
 export const foeShot = (town: Town, beast: Monster): RecipeName =>
   !shootsArrows(town, beast) ? 'spit' : familyOf(town, beast) === Family.Fire ? 'fire-arrow' : 'bone-arrow';
+const looseTone: Partial<Record<RecipeName, number>> = {
+  arrow: toneOf(inkOf('limewash')), bolt: toneOf(inkOf('crystal')), fireball: toneOf(inkOf('lava')), icicle: toneOf(inkOf('rime')), 'volt-head': toneOf(inkOf('gilt')),
+};
 const foeLooseTone = { [Family.Thought]: toneOf(inkOf('rime')), [Family.Frost]: toneOf(inkOf('limewash')), [Family.Fire]: toneOf(inkOf('lava')) };
 /**
  * Whether the shot behind a ranged hit was seen in flight: by its shooter's id for a shot at a creature, by the

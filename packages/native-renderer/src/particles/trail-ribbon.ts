@@ -406,7 +406,7 @@ export class TrailHistory {
  */
 export const trailRecipes = {
   /** An arrow's pale speed sliver behind the head; the caller gives the stretch of the arc it covers (about a shaft's length). */
-  arrowStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.1, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  arrowStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.8, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A staff's bolt: a comet tail of the last third of its flight that breaks into motes behind it. */
   boltComet: { reach: 4, peak: 4, breakAt: 99, life: 99, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.45, offset: 1.6, length: 0.6 }, keep: 0.32 },
   /** A meteor's thick flame tail of the way it fell (`boss-meteor`), dark fire under a lit companion. */
@@ -424,13 +424,13 @@ export const trailRecipes = {
   clawArc: { reach: 2, peak: 3, breakAt: 6, life: 11, held: 2, taper: { width: 2.6, tail: 0.75, head: 0.15, tailPower: 1.5, bias: 0.55 }, stations: 7, thinStart: 0.3, pieces: 2, gaps: 0.18, thinning: 0.65, drift: 0.6 },
   /** An enemy archer's arrow: a pale streak thicker than ours, so a volley reads as a threat. */
   boneStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.8, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
-  shotBreak: { reach: 0, peak: 0, breakAt: 0, life: 14, held: 2, taper: { width: 1.1, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 2, gaps: 0.25, thinning: 0.7, drift: 0.5 },
+  shotBreak: { reach: 0, peak: 0, breakAt: 0, life: 14, held: 2, taper: { width: 2, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 2, gaps: 0.25, thinning: 0.7, drift: 0.5 },
   cometBreak: { reach: 0, peak: 0, breakAt: 0, life: 18, held: 2, taper: { width: 3.2, tail: 0.85, head: 0.1, tailPower: 1.5, bulge: 0.15 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.2, thinning: 0.72, drift: 0.7, companion: { width: 0.45, offset: 1.6, length: 0.6 } },
   /** A fireball's tail: thicker and swelling, its dark flame under a lit companion, broken into licks as it lands. */
   fireTail: { reach: 3, peak: 3, breakAt: 99, life: 99, held: 2, taper: { width: 4.6, tail: 0.8, head: 0.3, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.5, offset: 1.4, length: 0.65 }, keep: 0.42 },
   fireBreak: { reach: 0, peak: 0, breakAt: 0, life: 16, held: 2, taper: { width: 4.6, tail: 0.8, head: 0.3, tailPower: 1.3, bulge: 0.3 }, stations: 9, thinStart: 1, pieces: 3, gaps: 0.24, thinning: 0.7, drift: 1, companion: { width: 0.5, offset: 1.4, length: 0.65 } },
   /** An icicle's streak: a thin straight pale sliver, crisp, kept short. */
-  iceStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 1.5, tail: 0.9, head: 0.1, tailPower: 1.6 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
+  iceStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 2.4, tail: 0.9, head: 0.1, tailPower: 1.6 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A runner's long tail along the ground behind its low head (`runner-fire`): flame under a lit companion. */
   runnerTail: { reach: 3, peak: 3, breakAt: 99, life: 99, held: 2, taper: { width: 3.8, tail: 0.85, head: 0.25, tailPower: 1.4, bulge: 0.25 }, stations: 9, thinStart: 0.5, pieces: 1, gaps: 0, thinning: 1, drift: 0, companion: { width: 0.45, offset: 1.3, length: 0.7 }, keep: 0.3 },
   /** A frost runner's streak: a pale sliver behind its shard, crisp, longer than an icicle's. */
@@ -439,6 +439,14 @@ export const trailRecipes = {
   shockArc: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 2, taper: { width: 2.6, tail: 0.4, head: 0.4, tailPower: 1.2 }, stations: 7, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A spear's thrust: one straight sliver along the thrust, longer than the spear, gone fast. */
   spearThrust: { reach: 2, peak: 2, breakAt: 6, life: 12, held: 2, taper: { width: 2.2, tail: 0.85, head: 0.08, tailPower: 1.8 }, stations: 7, thinStart: 0.6, pieces: 2, gaps: 0.25, thinning: 0.6, drift: 0.4 },
+  // Odin's side's own swings (the user, 2026-12-05: "Our side's basic attacks seem far too thin compared to the enemies'."):
+  // a dark body with a pale edge riding on it, wider, longer and held longer than a raider's claw.
+  bladeArc: { reach: 3, peak: 4, breakAt: 10, life: 20, held: 2, taper: { width: 5.6, tail: 0.6, head: 0.22, tailPower: 1.3, bias: 0.5, bulge: 0.15 }, stations: 13, thinStart: 0.45, pieces: 2, gaps: 0.12, thinning: 0.72, drift: 0.8, companion: { width: 0.5, offset: 1.1, length: 0.8 } },
+  cleaveArc: { reach: 3, peak: 4, breakAt: 10, life: 18, held: 2, taper: { width: 6.6, tail: 0.55, head: 0.3, tailPower: 1.2, bias: 0.6, bulge: 0.25 }, stations: 11, thinStart: 0.5, pieces: 2, gaps: 0.15, thinning: 0.7, drift: 1, companion: { width: 0.45, offset: 1.3, length: 0.75 } },
+  crushArc: { reach: 2, peak: 4, breakAt: 12, life: 20, held: 2, taper: { width: 7, tail: 0.5, head: 0.35, tailPower: 1.1, bias: 0.5, bulge: 0.3 }, stations: 11, thinStart: 0.55, pieces: 2, gaps: 0.2, thinning: 0.68, drift: 0.8, companion: { width: 0.42, offset: 1.4, length: 0.75 } },
+  thrustLine: { reach: 2, peak: 2, breakAt: 8, life: 16, held: 2, taper: { width: 4, tail: 0.85, head: 0.1, tailPower: 1.6 }, stations: 9, thinStart: 0.6, pieces: 2, gaps: 0.22, thinning: 0.65, drift: 0.4, companion: { width: 0.45, offset: 0.7, length: 0.85 } },
+  /** A tree child's arrow: as thick as a raider's bone arrow, its streak breaking as it lands. */
+  shaftStreak: { reach: 0, peak: 0, breakAt: 99, life: 99, held: 1, taper: { width: 2.2, tail: 0.9, head: 0.12, tailPower: 1.3 }, stations: 5, thinStart: 1, pieces: 1, gaps: 0, thinning: 1, drift: 0 },
   /** A merged unit's charge or glide: a thick sliver the length of the way it went (`kind-skill-fx.ts`). */
   skillLance: { reach: 3, peak: 3, breakAt: 9, life: 16, held: 2, taper: { width: 5, tail: 0.85, head: 0.1, tailPower: 1.6 }, stations: 9, thinStart: 0.6, pieces: 3, gaps: 0.25, thinning: 0.6, drift: 0.6 },
 } satisfies Record<string, TrailRecipe>;

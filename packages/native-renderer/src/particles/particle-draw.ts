@@ -268,11 +268,14 @@ function drawParticleTrail(g: Group, r: Compiled, p: ParticlePool, i: number, no
     case 'landed':
       spine = flightSpine.set(x0, y0, x0 + p.vx[i], y0 + p.vy[i], p.arc[i], 1 - span[0], 1 - span[1]);
       break;
+    // A swing's width grows with the burst's scale (a merged striker's, Odin's).
     case 'arc':
       spine = arcSpine.set(x0, y0, p.vx[i], p.arc[i], p.angle[i], p.vy[i]);
+      width = p.size[i];
       break;
     case 'line':
       spine = lineSpine.set(x0, y0, x0 + p.vx[i], y0 + p.vy[i]);
+      width = p.size[i];
       break;
     default: {
       // A quarter of a ground ring: it widens fast and slows, thins as it widens, its gaps opening.

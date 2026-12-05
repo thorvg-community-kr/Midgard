@@ -17,6 +17,7 @@ import { burstAt, burstOn } from './particles/particle-emitters';
 import { flewIn, foeShot, looseLate, shotOf } from './shots-in-flight';
 import { isBoss } from '../../engine/src/boss-raids';
 import { isOdin } from '../../engine/src/odin-identity';
+import { sproutTier } from '../../engine/src/sprout-rules';
 import { familyRules } from '../../engine/src/campaign-steps';
 import { staffLaunch } from './staff-head';
 import { sheetScale, type RecipeName } from './particles/particle-recipes';
@@ -67,17 +68,21 @@ function mayFlash(town: Town, hit: Hit): boolean {
 /** The hit itself, seen at any zoom: a pale flash (rationed), a warm burst and a few wedges along the blow. */
 function spark(s: WorldRendererState, town: Town, hit: Hit, lift: number, way: number, seed: number): void {
   const burst = { foot: hit.to, lift, seed, at: hit.at },
-    // A heavy blow (`kill-fling.ts`) lands with a larger burst and more wedges, and always flashes.
-    heavy = heavyBlow(town, hit) ? sparkRules : undefined;
+    // A heavy blow (`kill-fling.ts`) lands with a larger burst and more wedges, and always flashes; the others an area
+    // blow caught get a smaller one, so three or four struck at once do not pile into noise.
+    heavy = heavyBlow(town, hit) ? sparkRules : undefined,
+    rule = heavy ?? (hit.primary === false ? sparkRules.caught : undefined);
   if ((mayFlash(town, hit) || heavy) && !s.reducedMotion) burstAt(s, town, 'hit-flash', heavy ? { ...burst, change: heavy.flash } : burst);
-  burstAt(s, town, 'hit-burst', heavy ? { ...burst, change: heavy.burst } : burst);
-  burstAt(s, town, 'hit-wedge', { ...burst, angle: way, ...(heavy ? { change: heavy.wedge } : {}) });
+  burstAt(s, town, 'hit-burst', rule ? { ...burst, change: rule.burst } : burst);
+  burstAt(s, town, 'hit-wedge', { ...burst, angle: way, ...(rule ? { change: rule.wedge } : {}) });
 }
 /** What a heavy blow's spark is beside an ordinary one's. */
 export const sparkRules = {
   flash: { size: 5.6, least: 12 },
-  burst: { size: 4.8, least: 11 },
-  wedge: { count: 5, speed: [7, 12] as [number, number], size: [2.2, 3.2] as [number, number] },
+  burst: sharedRecipeChange({ size: 6.2, least: 14 }),
+  wedge: sharedRecipeChange({ count: 6, speed: [8, 14], size: [2.8, 4] }),
+  /** The others one blow's area caught. */
+  caught: { burst: sharedRecipeChange({ size: 3, least: 7 }), wedge: sharedRecipeChange({ count: 2, size: [1.6, 2.4] }) },
 };
 /** A monster's blow on a building: two chips of its wall and a curl of dust. */
 export function wallHit(s: WorldRendererState, town: Town, hit: Hit): void {
@@ -89,8 +94,10 @@ export function wallHit(s: WorldRendererState, town: Town, hit: Hit): void {
   burstAt(s, town, 'wall-chip', burst);
   burstAt(s, town, 'wall-dust', burst);
 }
-/** Swing smears: one in this many blows in a crowd view (zoom under `crowdZoom`), every blow closer in. */
-export const smearRules = { crowdZoom: 4, crowdShare: 3 };
+/** Swing smears: one in this many blows in a crowd view (zoom under `crowdZoom`), every blow closer in; one in
+ * `allyShare` of Odin's side's, so its blows read in a crowd as the raiders' do. Odin's and a merged striker's swing
+ * grows with them (`grow`). */
+export const smearRules = { crowdZoom: 4, crowdShare: 3, allyShare: 2, grow: { odin: 1.6, tier: [1, 1, 1.25, 1.5] } };
 const smearOf: Record<string, { recipe: RecipeName; rx: number; ry: number; sweep: number } | undefined> = {
   sword: { recipe: 'smear-sword', rx: 10, ry: 6.5, sweep: 2.98 },
   axe: { recipe: 'smear-axe', rx: 8.5, ry: 5.5, sweep: 2.5 },
@@ -103,21 +110,27 @@ const smearOf: Record<string, { recipe: RecipeName; rx: number; ry: number; swee
  * sliver.
  */
 function smear(s: WorldRendererState, town: Town, hit: Hit, striker: Person, visual: string | null | undefined, seed: number): void {
-  if (s.view.zoom < smearRules.crowdZoom && seed % smearRules.crowdShare) return;
-  const from = project(striker.position.x, striker.position.y),
+  if (s.view.zoom < smearRules.crowdZoom && seed % smearRules.allyShare) return;
+  const odin = isOdin(striker),
+    scale = odin ? smearRules.grow.odin : smearRules.grow.tier[sproutTier(striker)] ?? 1,
+    from = project(striker.position.x, striker.position.y),
     to = project(hit.to.x, hit.to.y),
     way = Math.atan2(to.y - from.y, to.x - from.x || 1e-6),
     side = Math.cos(way) >= 0 ? 1 : -1,
-    shoulder = { x: from.x, y: from.y - 7 },
+    shoulder = { x: from.x, y: from.y - (odin ? 18 : 7 * scale) },
     behind = { x: striker.position.x - 0.5, y: striker.position.y - 0.5 },
     base = project(behind.x, behind.y),
     at = hit.at - 3 / 60,
-    size = hit.spread ?? 1;
-  if (visual === 'spear') {
-    const reach = (Math.hypot(to.x - from.x, to.y - from.y) + 8) * size;
+    size = (hit.spread ?? 1) * scale;
+  if (visual === 'spear' || (odin && !visual)) {
+    // From the shoulder through the struck body and a little past it, longer with the thrust's area.
+    const aim = { x: to.x - shoulder.x, y: to.y - 7 - shoulder.y },
+      along = Math.hypot(aim.x, aim.y) || 1,
+      reach = along + 8 * (hit.spread ?? 1) + 6,
+      cx = aim.x / along, cy = aim.y / along;
     burstAt(s, town, 'smear-thrust', {
-      foot: behind, seed, at, angle: way,
-      flight: { x: shoulder.x - Math.cos(way) * 6, y: shoulder.y - Math.sin(way) * 6, vx: Math.cos(way) * (reach + 6), vy: Math.sin(way) * (reach + 6), arc: 0 },
+      foot: behind, seed, at, angle: Math.atan2(cy, cx), scale,
+      flight: { x: shoulder.x - cx * 6, y: shoulder.y - cy * 6, vx: cx * reach, vy: cy * reach, arc: 0 },
     });
     return;
   }
@@ -125,7 +138,7 @@ function smear(s: WorldRendererState, town: Town, hit: Hit, striker: Person, vis
   if (!kind) return;
   // The arc turns toward the mark and ends a little past it.
   burstAt(s, town, kind.recipe, {
-    foot: behind, dx: shoulder.x - base.x, dy: shoulder.y - base.y, seed, at, angle: way - side * kind.sweep * 0.78,
+    foot: behind, dx: shoulder.x - base.x, dy: shoulder.y - base.y, seed, at, angle: way - side * kind.sweep * 0.78, scale,
     flight: { x: shoulder.x, y: shoulder.y, vx: kind.rx * size, vy: side * kind.sweep, arc: kind.ry * size },
   });
 }
