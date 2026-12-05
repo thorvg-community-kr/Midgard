@@ -9,6 +9,7 @@ import type { StrikeKind } from './strike-kind';
 import type { Swing } from './swing';
 import type { WorkStroke } from './work-stroke';
 import { sproutStats, type OdinBoost, type SproutStats } from './sprout-rules';
+import type { HitLand } from './sweet-spot';
 export enum Role { Resident, Guest }
 export enum Calling { Settler, Traveller, Warrior, Ranger, Mage, Cleric, Bard }
 export enum Race { Human, God, Giant, /** A small unit Odin made from a tree. */ TreeBorn }
@@ -37,7 +38,7 @@ export class Monster {
   pen = -1;
   constructor(public id: number, public lair: number, public position: Point, public path: Point[] = []) {}
 }
-export interface Hit { serial: bigint; from: Point; to: Point; damage: number; onPerson: boolean; ranged: boolean; at: number; person: number; attacker?: number; /** The creature struck, or -1 for a structure; absent on old hits. */ creature?: number; /** A blow for extra damage. */ crit?: boolean; /** A heavy blow for the picture and the ear (a leaping strike's smash); transient. */ heavy?: boolean; /** Turned aside by a shield; `damage` is 0. */ blocked?: boolean; /** How the blow landed; absent means `StrikeKind.Single`. */ strike?: StrikeKind; /** False for the other enemies one blow's area caught; absent means true. */ primary?: boolean; /** On the first: its area's size against the weapon's own, for the smear; absent means 1. */ spread?: number; }
+export interface Hit { serial: bigint; from: Point; to: Point; damage: number; onPerson: boolean; ranged: boolean; at: number; person: number; attacker?: number; /** The creature struck, or -1 for a structure; absent on old hits. */ creature?: number; /** A blow for extra damage. */ crit?: boolean; /** A heavy blow for the picture and the ear (a leaping strike's smash); transient. */ heavy?: boolean; /** Turned aside by a shield; `damage` is 0. */ blocked?: boolean; /** How the blow landed; absent means `StrikeKind.Single`. */ strike?: StrikeKind; /** False for the other enemies one blow's area caught; absent means true. */ primary?: boolean; /** On the first: its area's size against the weapon's own, for the smear; absent means 1. */ spread?: number; /** How near a melee blow's hit point it landed (`sweet-spot.ts`); absent on a shot; transient. */ land?: HitLand; }
 export interface Expedition { dungeon: number; members: number[]; /** Floor of the world beyond the gate the party will enter. */ floor: number; }
 export class Person {
   static readonly maximumLevel = 100;

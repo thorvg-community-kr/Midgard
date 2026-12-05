@@ -11,6 +11,7 @@ export const settingsPhrases: Phrases = {
   'Debug mode': '디버그 모드',
   'Start at day': '이 날부터 시작',
   'Guide cards': '안내 카드',
+  'Damage numbers': '피해 숫자',
   Vibration: '진동',
   // The plain settings column (2026-12-02).
   Game: '게임',

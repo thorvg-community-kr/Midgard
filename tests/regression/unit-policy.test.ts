@@ -349,7 +349,7 @@ describe('resident automatic policy', () => {
     expect(resident.autoMode).toBe(true);
   });
   it('returns to Auto after the explicit attack target dies', () => {
-    const town=fixture(),p=town.people()[0],animal=new Monster(88,-1,add(p.position,point(.5,0)));animal.animal=AnimalKind.Chicken;animal.health=1;animal.home={...animal.position};town.animals.push(animal);
+    const town=fixture(),p=town.people()[0],animal=new Monster(88,-1,add(p.position,point(.5,0)));animal.animal=AnimalKind.Chicken;animal.health=0.75;animal.home={...animal.position};town.animals.push(animal);
     town.setAuto(p.id,false);expect(town.orderAttack([p.id],animal.id)).toBe(true);
     for(let i=0;i<200&&!p.autoMode;++i)town.advance(.1);
     expect(animal.health).toBeLessThanOrEqual(0);expect(p.autoMode).toBe(true);expect(p.ordered).toBe(false);

@@ -28,6 +28,7 @@ import { changeExperiment, chooseExperiment, experimentChoice, experimentNames, 
 import { changeOdin, odinSteps, resetOdin } from './odin-settings';
 import { guidePreferences, setGuidePreference } from './guide-preferences';
 import { setVibration, vibrationOn } from './haptics';
+import { damageNumbersOn, setDamageNumbers } from '../../../../packages/native-renderer/src/damage-number-preference';
 import { setVolume, volume, volumeSteps, type VolumePart } from '../../../../packages/native-audio/src/audio-volume';
 import { odinDials } from '../../../../packages/engine/src/odin-dials';
 import { worldSeed } from './game-application';
@@ -1147,6 +1148,10 @@ export class SceneApplication implements Application {
       setGuidePreference('cards', value === 'On');
       this.invalidatePresentation();
     });
+    choices('damage-numbers', 'Damage numbers', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === damageNumbersOn(), (value) => {
+      setDamageNumbers(value === 'On');
+      this.invalidatePresentation();
+    });
     choices('motion', 'Animations', motionPreferences, (value) => value, (value) => motionPreference() === value, (value) => {
       setMotionPreference(value);
       this.invalidatePresentation();
@@ -1227,6 +1232,10 @@ export class SceneApplication implements Application {
       setVibration(value === 'On');
       this.invalidatePresentation();
     });
+    rows.push(choices('damage-numbers', 'Damage numbers', ['On', 'Off'] as const, (value) => value, (value) => (value === 'On') === damageNumbersOn(), (value) => {
+      setDamageNumbers(value === 'On');
+      this.invalidatePresentation();
+    }));
     if (!game) {
       // On the title, first what was moved off it: loading a save and the Combat Simulator, side by side.
       // The Combat Simulator is for developers only (the user, 2026-12-02: "the Combat Simulator setting too, only in

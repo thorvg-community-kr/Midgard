@@ -68,9 +68,10 @@ describe('owned equipment, personal inventory and crafting', () => {
     expect(person.level).toBe(Person.maximumLevel);
     expect(person.vitalityMultiplier()).toBeGreaterThan(1);
     town.strike(person, foe);
-    expect(first).toBe(1);
+    // A bare blow, at the tempo's lighter weight (`blowTempo`).
+    expect(first).toBe(0.75);
     expect(100 - first - foe.health).toBe(first);
-    expect(town.power(person)).toBe(first);
+    expect(town.power(person)).toBe(1);
   });
   it('trains veterans in late raids while each scout still teaches a new recruit only a little', () => {
     const { town, person: veteran } = fixture();

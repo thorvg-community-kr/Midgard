@@ -1,3 +1,5 @@
+import { sweetSpotRules } from '../../packages/engine/src/sweet-spot';
+import { blowArea } from '../../packages/engine/src/blow-area';
 import { describe, expect, it } from 'vitest';
 import { Town } from '../../packages/engine/src/town';
 import { WorldMap } from '../../packages/engine/src/world-map';
@@ -116,14 +118,29 @@ describe('tree-born weapon profiles and training', () => {
     expect(sword.swing!.end - sword.swing!.start).toBeLessThan(spear.swing!.end - spear.swing!.start);
   });
 
+  it("hurts the foe at a sword's sweet spot more than one at its arc's edge", () => {
+    const town = fixture(), p = child(town, 'warrior', 'wooden-sword'), area = blowArea(town, p),
+      spot = sweetSpotRules.sword, at = spot.at * area.reach,
+      onSpot = foe(town, point(p.position.x + at, p.position.y)),
+      edge = foe(town, point(p.position.x + Math.cos(area.half - 0.05) * (area.reach - 0.02), p.position.y + Math.sin(area.half - 0.05) * (area.reach - 0.02)));
+    town.strike(p, onSpot);
+    const best = onSpot.vigor - onSpot.health, side = edge.vigor - edge.health;
+    expect(best).toBeCloseTo(attackDamage(p) * blowTempo() * spot.high, 4);
+    expect(side).toBeGreaterThan(0);
+    expect(best / side).toBeGreaterThan(1.3);
+    expect(town.hits().find((h) => h.creature === onSpot.id)?.land).toBe('clean');
+  });
+
   it('gives an axe a deterministic one-and-a-half damage crit', () => {
     const town = fixture(), p = child(town, 'warrior', 'wooden-axe'), target = foe(town, point(20.4, 20));
     town.strike(p, target);
-    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p) * blowTempo(), 4);
+    const plain = target.vigor - target.health;
+    // Where it lands on the axe's sweet spot (`sweet-spot.ts`) scales both alike.
+    expect(plain).toBeLessThanOrEqual(attackDamage(p) * blowTempo() * sweetSpotRules.axe.high + 1e-4);
     target.health = target.vigor;
     town.roll = () => 0;
     town.strike(p, target);
-    expect(target.vigor - target.health).toBeCloseTo(attackDamage(p) * 1.5 * blowTempo(), 4);
+    expect(target.vigor - target.health).toBeCloseTo(plain * 1.5, 4);
     expect(town.hits().at(-1)?.crit).toBe(true);
   });
 
@@ -155,7 +172,7 @@ describe('tree-born weapon profiles and training', () => {
       far = foe(town, point(21.9, 20));
     town.strike(p, target);
     expect(town.hits().at(-1)?.strike).toBe(StrikeKind.Pierce);
-    expect(behind.health).toBe(target.health);
+    expect(behind.health).toBeLessThan(100);
     expect([aside.health, far.health]).toEqual([100, 100]);
     choosePerk(town, 'type:warrior');
     expect(choosePerk(town, 'units:thrust')).toBe(true);

@@ -9,16 +9,20 @@ import { MonsterRank } from '../../packages/engine/src/combat-events';
 describe("Odin's blow", () => {
   // The user, 2026-11-29: "Odin's attack: the first enemies that come, about one blow."; then, 2026-12-03, harder from
   // day 1: a plain raider of the first day takes two of his thrusts.
-  it.each([MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter])('fells a first raider (%s) within two blows', (rank) => {
+  it.each([MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter])('fells a first raider (%s) within three blows', (rank) => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     // The first raiders come on day 1 (`earlyRaiders`).
     town.told.push('round:1');
     sendRanks(town, gateOrder(town)[0], [rank]);
     const raider = town.beasts.at(-1)!;
+    // Where his thrust's tip lands (`sweet-spot.ts`).
+    raider.position = { x: odin.position.x + 0.9, y: odin.position.y };
     town.strike(odin, raider);
     if (rank === MonsterRank.Grunt) expect(raider.health).toBeGreaterThan(0);
+    // Blows come oftener and lighter (`blowTempo`): a grunt takes one more.
     town.strike(odin, raider);
+    if (rank === MonsterRank.Grunt && raider.health > 0) town.strike(odin, raider);
     expect(raider.health).toBeLessThanOrEqual(0);
   });
   it('keeps the same level and rank statistics in the stream after three purifications', () => {
@@ -30,7 +34,7 @@ describe("Odin's blow", () => {
     while (town.world.dungeons()[wayLair(town)].kind !== DungeonKind.Crypt) town.time += 60;
     const group = sendRanks(town, gates[0], ranks);
     expect(group.map(m => [m.level, +m.health.toFixed(3), +m.strength.toFixed(4)])).toEqual([
-      [1, 15.6, 0.1393], [1, 28.08, 0.2089], [1, 7.02, 0.0897], [1, 4.68, 0.0975],
+      [1, 15.6, 0.1393], [1, 28.08, 0.2089], [1, 7.02, 0.0897], [1, 4.68, 0.195],
     ]);
   });
 

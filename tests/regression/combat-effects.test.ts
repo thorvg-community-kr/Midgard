@@ -192,7 +192,8 @@ describe('combat text', () => {
       expect(item, TextKind[kind]).toBeDefined();
       expect(item.text).toBe(text);
       expect(item.front.color.slice(0, 3)).toEqual([...color]);
-      expect(item.front.size).toBe(textStyles[kind].size);
+      // A blow's number is sized by `damageNumberRules`: a crit 1.45 times a plain one.
+      expect(item.front.size).toBeCloseTo(kind === TextKind.Crit ? 11.6 : textStyles[kind].size, 5);
       expect(item.back.stroke?.color).toEqual([...tone.ink]);
       expect(item.back.stroke!.width).toBeGreaterThan(1);
     }
@@ -926,7 +927,7 @@ describe('a fight between crowds', () => {
   }
   it("shows damage dealt by a tree child and only chips for damage it takes", () => {
     const { town, s, child, foe } = crowd();
-    blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
+    blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id, land: 'clean' });
     frame(s, town);
     expect(combatTextOf(s).map((item) => item.text)).toEqual(['1.2']);
     expect(combatEffectsOf(s)).toHaveLength(0);
@@ -970,7 +971,7 @@ describe('a fight between crowds', () => {
   });
   it("adds Odin's blow to the target's damage number and keeps its effect when the crowd hits", () => {
     const { town, s, odin, child, foe } = crowd();
-    for (let i = 0; i < 200; i++) blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id });
+    for (let i = 0; i < 200; i++) blow(town, child.position, foe.position, 12, { person: child.id, attacker: child.id, creature: foe.id, land: 'clean' });
     blow(town, odin.position, foe.position, 40, { person: odin.id, attacker: odin.id, creature: foe.id });
     frame(s, town);
     // The crowd's chips stop at their recipe's cap. The total still includes all 200 hits and Odin's blow.

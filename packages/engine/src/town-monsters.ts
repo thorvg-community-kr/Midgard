@@ -40,6 +40,7 @@ import { bossFelled, dressForStep, stepToughness, strikeWithFamily } from './cam
 import { championFallsNotice, isChampion, raidRewardHealth, rankMonster, rankPause, rankRules, rankWorth } from './monster-ranks';
 import { StrikeKind, chainStrike, strikeOf, type StrikeSpec } from './strike-kind';
 import { aimAt, areaBlows, areaTargets, blowArea } from './blow-area';
+import { hitPoint, landing, landOf, tallyLanding, sweetSpotRules, type SpotKind } from './sweet-spot';
 import { isOdin, odinOf } from './odin-identity';
 import { odinLearnsFrom, treeBornGame } from './sprouts';
 import { gainExperience } from './level-up';
@@ -521,7 +522,6 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   const whole = f(this.blowStrength(p) * (crit ? (stats ? sproutCombatRules.axeCritDamage : combatRules.critDamage) : 1) * varietyPower(this, p) * (opener?.power ?? 1)),
     power = f(whole * blowTempo());
   const variety = varietyOf(this, p);
-  const blow = this.blowAgainst(foe, power);
   const area = !areaBlows(p) ? null : opener?.round
     ? { shape: 'round' as const, kind: StrikeKind.Crush, reach: opener.round, half: 0, most: opener.most, spread: 1 }
     : blowArea(this, p);
@@ -549,6 +549,15 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     chillIt = (m: Monster) => chill(this, m, chillBy!.chill, chillBy!.chillSeconds, 'deepen' in chillBy! ? chillBy.deepen : 0, 'floor' in chillBy! ? chillBy.floor : chillBy!.chill),
     // A fire mage's fireball sets what it takes burning (`mage-spells.ts`).
     burnRate = visual === 'staff' && variety === 'fire' ? f(whole * varietyRules.fire.burn) : 0;
+  // A melee blow hurts by how near each body is to its hit point (`sweet-spot.ts`).
+  const spotKind: SpotKind | null = !area ? null : opener?.round ? 'leap' : isOdin(p) ? 'odin'
+      : area.shape === 'arc' ? (visual === 'sword' || visual === 'axe' ? visual : 'short')
+      : area.shape === 'line' ? 'spear' : area.shape === 'round' ? 'mace' : null,
+    spot = spotKind ? sweetSpotRules[spotKind] : null,
+    point = spot ? hitPoint(spot, area!, from, foe.position) : null,
+    landed = (m: Monster) => (spot ? landing(spot, point!, m) : -1),
+    firstQ = landed(foe),
+    blow = this.blowAgainst(foe, spot ? f(power * tallyLanding(spotKind!, firstQ)) : power);
   const impact = { ...foe.position };
   p.swingAt = this.time;
   this.hurtCreature(foe, blow, p);
@@ -557,7 +566,8 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
   for (const { beast: other, share: part, kind: how } of others) {
     const chained = how === StrikeKind.Chain,
       at = { ...other.position },
-      share = this.blowAgainst(other, f(power * part));
+      q = chained ? -1 : landed(other),
+      share = this.blowAgainst(other, f(power * part * (q >= 0 ? tallyLanding(spotKind!, q) : 1)));
     this.hurtCreature(other, share, p);
     if (!other.raider) other.angry = true;
     if (stats && stagger > 0) reel(this, other, from, stagger, p);
@@ -576,6 +586,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
       attacker: p.id,
       strike: how,
       primary: false,
+      ...(q >= 0 ? { land: landOf(q) } : {}),
     });
     if (chained) hopFrom = at;
   }
@@ -607,6 +618,7 @@ export function strike(this: CombatTown, p: Person, foe: Monster, from: Point = 
     primary: true,
     ...(crit ? { crit: true } : {}),
     ...(opener ? { heavy: true } : {}),
+    ...(firstQ >= 0 ? { land: landOf(firstQ) } : {}),
     ...(area && area.spread !== 1 ? { spread: area.spread } : {}),
   });
   if (crit) this.emit(CombatCue.Crit, impact, { person: p.id, creature: foe.id, amount: lround(f(blow * 10)) });
