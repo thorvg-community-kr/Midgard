@@ -38,7 +38,7 @@ import { closeInventory, toggleInventory } from './inventory-window';
 import { hasWindow, openBuildingWindow } from './building-window';
 import { acquiredCount } from './acquired-count';
 import { arcWords, cornerKey, discFace, noteArc, odinBody, odinFeet, pillTile } from './odin-arc';
-import { drawerArc, drawerBoard, drawerLayout, drawerOpen, drawerRules, toolInHand, viewShift } from './odin-drawer';
+import { drawerArc, drawerBoard, drawerLayout, drawerOpen, drawerRules, toolInHand } from './odin-drawer';
 import { noteWindow, sheetOf } from './panel-places';
 import { keysShown, withKey } from './key-words';
 import { treeBornChip } from './tree-born-hud';
@@ -50,11 +50,9 @@ import { siteNeedsTags } from './site-needs-tag';
 import { mergeTitles } from './merge-title';
 import { shownPosition } from './presented-motion';
 import { setBuildPage } from './game-hud';
-import { viewLean } from './view-lean';
 import { bossFallLean } from './boss-fall-moment';
 import { bossArrivalLean } from './boss-arrival-moment';
 import { firstLifeFrame, firstLifeLean } from './first-life-moment';
-import { bounded, playArea } from '../../../../packages/engine/src/play-area';
 
 export const odinRules = {
   /** A pointer held this long, or dragged, leads Odin instead of sending him to one spot. */
@@ -91,9 +89,8 @@ interface OdinInput {
   rallyAt: number;
   postAt: number;
   answer: { text: string; until: number } | null;
-  followed: boolean;
-  /** Where the view aimed last frame; the frame's catching up runs along the way from there. */
-  aim: Point | null;
+  /** The foot that was actually drawn, and where the camera was asked to look on that frame. */
+  follow: { foot: Point; aim: Point; steeredAt: number | null } | null;
   /** On touch: a thumb set down on open ground is a joystick; held still on a tree it gives the tree life. */
   stick: { base: Point; at: Point; engaged: boolean; since: number; tree: OdinAct | null; unit?: boolean } | null;
 }
@@ -117,8 +114,7 @@ function inputOf(town: Town): OdinInput {
       rallyAt: -1,
       postAt: -1,
       answer: null,
-      followed: false,
-      aim: null,
+      follow: null,
       stick: null,
     };
     inputs.set(town, input);
@@ -266,10 +262,10 @@ function holdLife(app: GameCommandApp, act: OdinAct, by: LifeHold['by']): void {
 }
 /** One press of Give life on the tree: the giving begun if it was not, one step, and never held to run on by itself. */
 function pressLife(app: GameCommandApp, act: OdinAct): void {
+  // While the player walks him by the keys a press neither pulls him toward a tree nor stops him (the user, 2026-12-06:
+  // walking away from the target tree he swayed and stuttered): it waits until he stands.
+  if ([...inputOf(app.town).keys].some((key) => movement.has(key))) return;
   if (!pressGiveLife(app.town, act.id)) {
-    // While the player walks him by the keys a press never pulls him off them toward a tree out of reach (the user,
-    // 2026-12-06: walking away from the target tree he swayed left and right): it gives life only in reach.
-    if ([...inputOf(app.town).keys].some((key) => movement.has(key))) return;
     commit(app, act);
     pressGiveLife(app.town, act.id);
   }
@@ -358,6 +354,15 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
   const first = down && !event.repeat;
   // Act is Shift, either one (the user, 2026-12-02: "not E, make it Shift").
   if (key === 'shiftleft' || key === 'shiftright') {
+    // While the keys walk him a press neither stops nor slows him, not for a tick: Act waits until he stands.
+    if ([...input.keys].some((held) => movement.has(held))) {
+      if (!down) {
+        letGoLife(app, 'key');
+        input.holding = false;
+        input.held = null;
+      }
+      return true;
+    }
     // Mashing (`odin-mash.ts`): every press lands at once on its key going down; a held key's repeats are no presses.
     const mash = first && experiment('mashing') ? choice(app) : null;
     const chosen = first ? (mash ?? choice(app)) : null;
@@ -614,55 +619,44 @@ export function odinFrame(app: GameCommandApp, elapsed = 1 / 60): void {
     return;
   }
   if (app.touchPlacement && app.tool !== Tool.Select) return;
-  // On touch the view lifts him over the open drawer where it would hide him (`viewShift`).
-  const p = project(odin.position.x, odin.position.y),
-    // Near the rim the view leans toward the land beyond it, above all over the World Tree.
-    lean = bounded(town)
-      ? viewLean(playArea(town.world), odin.position, { w: app.viewWidth / 2 / app.camera.zoom, h: app.viewHeight / 2 / app.camera.zoom })
-      : point(0, 0),
-    // Odin stands in the very middle of the view (the user, 2026-12-02: "I want the camera to have Odin dead centre"):
-    // no lean toward the land beyond and no lift over the menu; the middle of his figure is the middle of the screen.
-    centred = true,
-    shift = centred ? point(0, 0) : viewShift(app, lean.y),
-    // A boss's fall or arrival draws the view toward it for a moment (`boss-fall-moment.ts`, `boss-arrival-moment.ts`);
-    // a merge moves it only the first time (`first-life-moment.ts`; the user, 2026-12-04).
-    fell = bossFallLean(app),
-    came = bossArrivalLean(app),
-    bossLean = { x: fell.x + came.x, y: fell.y + came.y },
-    first = firstLifeLean(app),
-    fallLean = { x: bossLean.x + first.x, y: bossLean.y + first.y },
-    tx = p.x + fallLean.x + (centred ? 0 : shift.x / app.camera.zoom + lean.x),
-    ty = p.y - 24 + fallLean.y + (centred ? 0 : shift.y / app.camera.zoom + lean.y);
-  // Soft: a share of the way each sixtieth of a second of the frame's own time, toward where he was at each of them,
-  // so that a late or a missed frame does not jolt him on screen. The first frame, and a leap such as a return to the
-  // camp, cut.
-  const far = Math.hypot(tx - app.camera.x, ty - app.camera.y) * app.camera.zoom > Math.max(app.viewWidth, app.viewHeight),
-    cut = !input.followed || (far && !freedView.has(town)) || app.theme.reducedMotion,
-    from = input.aim ?? point(tx, ty);
-  input.followed = true;
-  input.aim = point(tx, ty);
-  if (Math.abs(tx - app.camera.x) + Math.abs(ty - app.camera.y) < 0.02) return;
-  if (Math.abs(tx - app.camera.x) + Math.abs(ty - app.camera.y) < 8) freedView.delete(town);
-  if (cut) {
-    app.camera.x = tx;
-    app.camera.y = ty;
-  } else {
-    const sixtieths = Math.max(0, elapsed) * 60,
-      steps = Math.max(1, Math.min(8, Math.ceil(sixtieths - 1e-6))),
-      share = 1 - Math.pow(1 - odinRules.follow, sixtieths / steps);
-    for (let k = 1; k <= steps; ++k) {
-      app.camera.x += (from.x + ((tx - from.x) * k) / steps - app.camera.x) * share;
-      app.camera.y += (from.y + ((ty - from.y) * k) / steps - app.camera.y) * share;
-    }
-  }
+  const previous = input.follow, foot = project(odin.position.x, odin.position.y);
+  // After keyup a steered tick can still have several interpolated frames left to draw.
+  const steered = !!town.odinDirection || previous?.steeredAt === town.time;
+  // Carry the view by the same interpolated footstep the player sees, including the last one on release.
+  // A slide or a blocked step then stops the view along exactly the same axis as Odin.
+  const carry = previous && (steered || previous.steeredAt !== null) && !freedView.has(town);
+  const x = app.camera.x + (carry ? foot.x - previous.foot.x : 0);
+  const y = app.camera.y + (carry ? foot.y - previous.foot.y : 0);
+  const fell = bossFallLean(app), came = bossArrivalLean(app);
+  const middleX = foot.x + fell.x + came.x, middleY = foot.y - 24 + fell.y + came.y;
+  const first = firstLifeLean(app, { x: x - middleX, y: y - middleY });
+  const aim = { x: middleX + first.x, y: middleY + first.y };
+  const gap = Math.hypot(aim.x - x, aim.y - y);
+  const cut = !previous || app.theme.reducedMotion || gap < 0.02 ||
+    (gap * app.camera.zoom > Math.max(app.viewWidth, app.viewHeight) && !freedView.has(town));
+  if (gap < 8) freedView.delete(town);
+  input.follow = { foot, aim, steeredAt: steered ? town.time : null };
+  const from = carry ? aim : previous?.aim ?? aim;
+  const nextX = cut ? aim.x : followed(x, from.x, aim.x, elapsed);
+  const nextY = cut ? aim.y : followed(y, from.y, aim.y, elapsed);
+  if (nextX === app.camera.x && nextY === app.camera.y) return;
+  app.camera.x = nextX;
+  app.camera.y = nextY;
   app.renderer.invalidatePresentation();
   app.hoveredWorldTarget = null;
+}
+/** Extend the 60 Hz follow across any frame length, keeping its steady trailing distance for a moving target. */
+function followed(at: number, from: number, to: number, seconds: number): number {
+  if (seconds <= 0) return at;
+  const frames = seconds * 60, retained = 1 - odinRules.follow;
+  const lag = (to - from) / frames * retained / odinRules.follow;
+  const close = -Math.expm1(frames * Math.log(retained));
+  return at + (to - from) + (from - at - lag) * close;
 }
 export function resumeOdinControls(app: GameCommandApp): void {
   if (!playingOdin(app)) return;
   clearOdinInput(app.town);
-  inputOf(app.town).followed = false;
-  inputOf(app.town).aim = null;
+  inputOf(app.town).follow = null;
   closeInspection(app);
 }
 /** Whether a thumb set down at `at` is within `reach` of Odin's figure. */

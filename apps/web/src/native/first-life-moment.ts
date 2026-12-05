@@ -87,6 +87,8 @@ interface Moment {
   over: boolean;
   /** Since the moment last saw a giving end without children. */
   lapsedAt: number;
+  /** The framing at which the player's first steered step interrupted the giving's camera. */
+  walked?: { at: number; zoom: number };
   /** Once Odin walks or the giving lapses, the lean held as an offset from him (world px) and when it began to ease out. */
   frozen?: { x: number; y: number; at: number };
   /** The first merge's: what stood up. */
@@ -132,6 +134,22 @@ function lifeFrame(app: GameCommandApp, elapsed: number): void {
     moments.set(town, m);
   }
   if (m.over) return;
+  if (town.odinDirection && !m.walked) {
+    // The kick is normally applied only for drawing. Start the follow at the position the player last saw.
+    if (!app.theme.reducedMotion) {
+      const last = kickOf(m, app.camera.zoom);
+      app.camera.x += last.x;
+      app.camera.y += last.y;
+    }
+    m.walked = { at: m.now, zoom: app.camera.zoom };
+    m.frozen = undefined;
+  } else if (!town.odinDirection && m.walked && !m.born && town.giving && m.lapsedAt >= 0) {
+    // A fresh attempt at the first giving can play its own presses.
+    m.walked = undefined;
+    m.frozen = undefined;
+    m.kick = 0;
+    m.presses = 0;
+  }
   m.now += Math.max(0, elapsed);
   const r = firstLifeRules, still = app.theme.reducedMotion;
   if (!m.born) {
@@ -223,6 +241,7 @@ function kick(m: Moment, pixels: number, seconds: number): void {
 /** The zoom the moment wants now, as a share of where it began. */
 function zoomShare(m: Moment): number {
   const r = firstLifeRules;
+  if (m.walked) return 1 + (m.walked.zoom / m.base - 1) * (1 - ease((m.now - m.walked.at) / r.back));
   if (m.born) {
     if (m.away >= 0) return 1 + (r.punch - 1) * (1 - ease((m.now - m.away) / r.back));
     return r.punch;
@@ -254,26 +273,29 @@ export function firstLifeShake(app: Pick<GameAppState, 'town' | 'camera' | 'them
 }
 function kickOf(m: Moment, zoom: number): Point {
   const age = m.now - m.kickAt;
-  if (age < 0 || age > m.kickSeconds) return { x: 0, y: 0 };
+  if (m.walked || age < 0 || age > m.kickSeconds) return { x: 0, y: 0 };
   const k = (m.kick * (1 - age / m.kickSeconds) ** 2) / Math.max(0.5, zoom),
     t = m.kickAt * 7 + age;
   return { x: Math.sin(t * 90) * k, y: Math.cos(t * 71 + 1) * k * 0.7 };
 }
 /** Where the follow leans: toward the tree while it is given life, then toward the newborn, in world pixels from Odin. */
-export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>): Point {
+export function firstLifeLean(app: Pick<GameAppState, 'town' | 'theme'>, shown: Point): Point {
   if (app.theme.reducedMotion) return { x: 0, y: 0 };
   return live(app.town).reduce((sum, m) => {
-    const k = leanOf(app.town, m);
+    const k = leanOf(app.town, m, shown);
     return { x: sum.x + k.x, y: sum.y + k.y };
   }, { x: 0, y: 0 });
 }
-function leanOf(town: Town, m: Moment): Point {
+function leanOf(town: Town, m: Moment, shown: Point): Point {
   const odin = odinOf(town);
   if (!odin) return { x: 0, y: 0 };
   const r = firstLifeRules;
   // He walks (or the giving lapsed): the lean no longer holds a point of the world against him, it is an offset from him
   // that eases out once, so the view moves with him and never surges after him.
-  if (!m.frozen && (town.odinDirection || m.away >= 0 || (m.lapsedAt >= 0 && !m.born && !m.presses))) {
+  if (!m.frozen && m.walked) {
+    // The punch may only be partway to the newborn. Return from the framing already on screen.
+    m.frozen = { ...shown, at: m.walked.at };
+  } else if (!m.frozen && (town.odinDirection || m.away >= 0 || (m.lapsedAt >= 0 && !m.born && !m.presses))) {
     const held = leanAt(town, m, odin);
     m.frozen = { ...held, at: m.now };
   }
