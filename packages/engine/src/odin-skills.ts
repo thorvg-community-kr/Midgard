@@ -14,6 +14,8 @@
 import { blowTempo } from './swing';
 import { experiment } from './experiments';
 import { distance, type Point } from './geometry';
+import { ledPosition, shotStrikeSwitch } from './swing';
+import { nearestCatchable } from './blow-area';
 import { creaturesNear } from './nearby-units';
 import { bounded, inPlay } from './play-area';
 import { siegeRaids } from './raid-progression';
@@ -25,6 +27,8 @@ import type { Monster, Person } from './person';
 import { StrikeKind } from './strike-kind';
 import type { CombatTown } from './town-monsters';
 
+/** Tiles about a feather's landing within which a body takes it. */
+const featherCatch = 0.45;
 export const skillRules = {
   /** Chain lightning: enemies it leaps to at each level, the longest leap in tiles, the share of his blow the first leap
    * deals and what each further leap keeps of the one before. */
@@ -67,7 +71,7 @@ interface SkillState {
   next: number;
   /** When each raven may next fling a feather, and the feathers in flight (a hit as each lands). */
   ravens: number[];
-  feathers: { at: number; creature: number; damage: number }[];
+  feathers: { at: number; creature: number; damage: number; to?: Point }[];
   wolves: Wolf[];
 }
 /** One of Odin's wolves: where it is, its health (1 is whole), when it is back if fallen, its next bite, its foe. */
@@ -149,7 +153,8 @@ function flingFeathers(town: CombatTown, odin: Person, state: SkillState): void 
     if (due.length) {
       state.feathers = state.feathers.filter((p) => p.at > town.time);
       for (const p of due) {
-        const m = town.beasts.find((b) => b.id === p.creature);
+        // A feather takes whoever is where it lands (`ledPosition`), else falls on the ground.
+        const m = p.to ? nearestCatchable(town, p.to, featherCatch) : town.beasts.find((b) => b.id === p.creature);
         if (m && foe(m)) hit(town, odin, m, p.damage, StrikeKind.Single);
       }
     }
@@ -172,9 +177,9 @@ function flingFeathers(town: CombatTown, odin: Person, state: SkillState): void 
         const k = aimed(m);
         if (k < least) [target, least] = [m, k];
       }
-      const flight = distance(from, target.position) / r.pace;
-      state.feathers.push({ at: town.time + flight, creature: target.id, damage: f(town.blowStrength(odin) * r.power) });
-      record(town, state, { skill: 'ravens', from, level, radius: r.reach, touched: [], to: { ...target.position }, release: town.time, flight, raven: i });
+      const flight = distance(from, target.position) / r.pace, to = shotStrikeSwitch.homing ? undefined : ledPosition(target, flight);
+      state.feathers.push({ at: town.time + flight, creature: target.id, damage: f(town.blowStrength(odin) * r.power), to });
+      record(town, state, { skill: 'ravens', from, level, radius: r.reach, touched: [], to: { ...(to ?? target.position) }, release: town.time, flight, raven: i });
     }
     state.ravens[i] = town.time + every;
   }

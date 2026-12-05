@@ -53,6 +53,7 @@ try {
     window.at = at;
     window.scene = scene;
     window.subject = null;
+    window.target = null;
     window.moved = false;
     odin.health = 1;
     odin.path = [];
@@ -70,6 +71,18 @@ try {
       subject = m.sprouts.makeSprout(t, 0, mid, 'worker');
       subject.position = at(0, 0);
       foes([R.Spitter], () => at(0, -3.2));
+    } else if (scene === 'archers-rush') {
+      for (let i = 0; i < 8; ++i) m.sprouts.makeSprout(t, i % 3, mid, i % 4 === 3 ? 'mage' : 'archer').position = at((i - 3.5) * 0.6, -2);
+      const list = m.monsters.sendRanks(t, 0, Array(18).fill(0).map((_, i) => (i % 3 ? R.Swarmer : R.Grunt)));
+      list.forEach((f, i) => { f.position = at((i % 6 - 2.5) * 0.8, 1.2 + Math.floor(i / 6) * 0.6); f.path = []; });
+    } else if (scene === 'miss-close') {
+      subject = null;
+      window.archer = m.sprouts.makeSprout(t, 0, mid, 'archer');
+      archer.position = at(-1, -1);
+      window.target = foes([R.Grunt], () => at(1, 0.3))[0];
+      window.sceneStart = t.time;
+      window.again = false;
+      target.ready = t.time + 100;
     } else if (scene === 'bite-stand' || scene === 'bite-dodge') {
       subject = m.sprouts.makeSprout(t, 0, mid, 'worker');
       subject.position = at(0, 0);
@@ -96,8 +109,13 @@ try {
       odin.position = at(off, 0);
     } else if (subject && subject !== odin && !moved) { subject.position = { ...fixed.find((f) => f.q === subject).at }; subject.path = []; }
     const beast = t.beasts[0], w = beast && m.strikes.foeWindup(t, beast);
+    // A raider set aside the moment an arrow is loosed at it.
+    // An arrow loosed straight at it, then the raider set aside (as a fling would).
+    if (scene === 'miss-close' && !moved && t.time > window.sceneStart + 0.2) { m.swing.looseShot(t, archer, target); target.position = at(1, 2.3); target.path = []; moved = true; }
+    if (scene === 'miss-close' && moved && !window.again && t.time > window.sceneStart + 0.6) { window.again = true; m.swing.looseShot(t, archer, target); }
+    if (scene === 'miss-close') { target.path = []; target.ready = t.time + 100; }
     if (scene === 'bite-dodge' && w && !moved && t.time - w.start > 0.05) { subject.position = at(0, 1.4); subject.path = []; moved = true; }
-    if (moved) { subject.path = []; }
+    if (moved && subject) { subject.path = []; }
     odin.path = [];
     const was = subject?.health;
     t.advance(1 / 60);
@@ -110,13 +128,16 @@ try {
       time: +t.time.toFixed(3), health: subject ? +subject.health.toFixed(4) : null, hurt: subject ? subject.health < was : false,
       windup: w ? +(w.contact - t.time).toFixed(3) : null, shots: m.strikes.foeShotsInFlight(t).length + m.swing.shotsInFlight(t).length,
       missed: m.strikes.foeShotsMissed(t).filter((x) => x.at === t.time).length, ms,
+      ours: m.swing.shotsMissed(t).filter((x) => x.at === t.time).length, oursHit: m.swing.swingTally(t).shotHits, foeHealth: window.target ? +target.health.toFixed(3) : null,
     };
   });
   const cases = [
     ['odin-walk', 3.2, 90, [0, -1.5]], ['child-stand', 5, 60, [0, -1.5]], ['bite-stand', 7, 50, [0, 0]], ['bite-dodge', 7, 50, [0, 0.5]],
     ['volley', 4.5, 60, [0, 0.5]], ['volley', 2.46, 60, [0, 0.5]],
+    ['archers-rush', 3.4, 150, [0, 0.8]], ['miss-close', 7, 60, [0, 0.4]],
   ];
-  for (const [name, zoom, count, [along, across]] of cases) {
+  const only = process.env.ONLY?.split(',');
+  for (const [name, zoom, count, [along, across]] of cases.filter(([n]) => !only || only.includes(n))) {
     await stage(name);
     await view(zoom, along, across);
     for (let i = 0; i < 8; ++i) await step();
@@ -143,7 +164,7 @@ try {
   await server.close();
 }
 await writeFile(resolve(out, 'frames.json'), JSON.stringify({ sets, errors, costs }, null, 1));
-for (const s of sets) console.log(`${s.name} z${s.zoom}: hurt frames ${s.notes.map((n, i) => (n.hurt ? i : null)).filter((i) => i !== null).join(',')}; misses ${s.notes.reduce((a, n) => a + n.missed, 0)}; shots most ${Math.max(...s.notes.map((n) => n.shots))}`);
+for (const s of sets) console.log(`${s.name} z${s.zoom}: our misses ${s.notes.reduce((a, n) => a + (n.ours ?? 0), 0)}, our hits to ${s.notes.at(-1).oursHit}; hurt frames ${s.notes.map((n, i) => (n.hurt ? i : null)).filter((i) => i !== null).join(',')}; misses ${s.notes.reduce((a, n) => a + n.missed, 0)}; shots most ${Math.max(...s.notes.map((n) => n.shots))}`);
 console.log(JSON.stringify(costs));
 console.log(`${errors.length} errors → ${out}`);
 if (errors.length) console.log(errors.slice(0, 5).join('\n'));

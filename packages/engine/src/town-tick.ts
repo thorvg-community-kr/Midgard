@@ -17,7 +17,7 @@ import { stepLeapOpeners } from './leap-opener';
 import { tickMageSpells } from './mage-spells';
 import type { CombatTown } from './town-monsters';
 import { markToFlee, stepOutOfMark } from './danger-marks';
-import { cutSwing, landShots, looseShot, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
+import { cutSwing, landShots, leadRules, looseShot, noteMotion, stepSwing, swingRules, withinBlow, type Shot, type Swing } from './swing';
 import { playerWalks } from './odin-band-state';
 import { aimAt, areaBlows, areaRules, blowArea, nearestCatchable } from './blow-area';
 import { mastered } from './masteries';
@@ -138,9 +138,9 @@ export function landSwing(town: Town, p: Person, swing: Swing): boolean {
   } else town.strike(p, foe);
   return true;
 }
-/** A shot whose mark fell in flight lands where it was going, on the enemy nearest that spot within its catch. */
+/** A shot lands where it was aimed (`ledShot`): on the enemy nearest that spot within its landing area, else nobody. */
 export const landWhereGoing = (town: Town) => (shot: Shot) =>
-  areaBlows(shot.shooter) ? nearestCatchable(town, shot.to, blowArea(town, shot.shooter).reach + areaRules.catch) : null;
+  nearestCatchable(town, shot.to, (areaBlows(shot.shooter) ? blowArea(town, shot.shooter).reach : 0.45) + leadRules.body);
 const landing = (town: TickTown) => (p: Person, swing: Swing) => landSwing(town as unknown as Town, p, swing);
 export function tick(this: TickTown, dt: number): void {
   tickProbe.lap?.('start');
@@ -157,6 +157,8 @@ export function tick(this: TickTown, dt: number): void {
   } finally {
     this.afield = false;
   }
+  // Each creature's pace, for shots to lead it (`ledShot`).
+  noteMotion(this);
   // Odin's automatic skills (`odin-skills.ts`), an experiment behind `odinSkills`.
   castOdinSkills(this as unknown as CombatTown);
   // The Æsir who have joined fight beside him (`aesir-heroes.ts`).

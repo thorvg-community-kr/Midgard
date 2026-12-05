@@ -45,3 +45,34 @@ describe("a raider's", () => {
     expect(child.health).toBe(1);
   });
 });
+
+describe("our side's arrow", () => {
+  it('takes nobody where its raider was moved aside, and still hits a raider walking steadily', async () => {
+    const { looseShot, landShots, noteMotion } = await import('../../packages/engine/src/swing');
+    const { landWhereGoing } = await import('../../packages/engine/src/town-tick');
+    for (const walks of [false, true]) {
+      const town = newOdinTown(5),
+        odin = odinOf(town)!,
+        at = town.grid.nearestWalkable(point(odin.position.x + 4, odin.position.y)),
+        archer = makeSprout(town, 0, at, 'archer'),
+        beast = sendRanks(town, beyond, [MonsterRank.Grunt])[0];
+      beast.position = point(at.x + 3, at.y);
+      beast.health = 100;
+      // Walking at one tile a second across the shot's way, measured as the engine measures it.
+      for (let i = 0; i < 30; ++i) {
+        if (walks) beast.position = point(beast.position.x, beast.position.y + 1 / 60);
+        town.time += 1 / 60;
+        noteMotion(town);
+      }
+      looseShot(town, archer, beast);
+      for (let i = 0; i < 60; ++i) {
+        beast.position = walks ? point(beast.position.x, beast.position.y + 1 / 60) : i === 0 ? point(at.x + 3, at.y + 2) : beast.position;
+        town.time += 1 / 60;
+        unitsMoved(town);
+        landShots(town, landWhereGoing(town));
+      }
+      if (walks) expect(beast.health).toBeLessThan(100);
+      else expect(beast.health).toBe(100);
+    }
+  });
+});

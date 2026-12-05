@@ -139,6 +139,11 @@ describe('watchtower', () => {
     for (const beast of town.beasts) beast.position = point(tower.center.x + 3, tower.center.y + 1);
     return { town, tower };
   }
+  /** A tower's arrow flies before it lands (`town-defences.ts`). */
+  const landed = (town: ReturnType<typeof raid>['town']) => {
+    town.time += 0.6;
+    town.defendSettlement(0.1);
+  };
   it('shoots raiders as soon as the tower is complete, with no worker', () => {
     const { town, tower } = raid(),
       before = town.beasts.map((b) => b.health);
@@ -147,6 +152,7 @@ describe('watchtower', () => {
     expect(town.beasts.map(b => b.health)).toEqual(before);
     tower.progress = 1;
     town.defendSettlement(0.1);
+    landed(town);
     const lost = before.reduce((sum, h, i) => sum + h - town.beasts[i].health, 0),
       might = boon(town, Boon.Bulwark) ? 1.5 : 1;
     expect(lost).toBeCloseTo(towerVolley.damage * might, 4);
@@ -155,8 +161,9 @@ describe('watchtower', () => {
     // One arrow per pause.
     town.defendSettlement(0.1);
     expect(before.reduce((sum, h, i) => sum + h - town.beasts[i].health, 0)).toBeCloseTo(lost, 4);
-    town.time += towerVolley.pause;
+    town.time += towerVolley.pause - 0.59;
     town.defendSettlement(0.1);
+    landed(town);
     expect(before.reduce((sum, h, i) => sum + h - town.beasts[i].health, 0)).toBeCloseTo(lost * 2, 4);
   });
   it('reaches about nine tiles and ignores peaceful wildlife', () => {
@@ -167,6 +174,7 @@ describe('watchtower', () => {
     expect(town.beasts.map((b) => b.health)).toEqual(before);
     for (const beast of town.beasts) beast.position = point(tower.center.x + towerVolley.reach - 0.5, tower.center.y);
     town.defendSettlement(0.1);
+    landed(town);
     expect(town.beasts.some((b, i) => b.health < before[i])).toBe(true);
   });
 });

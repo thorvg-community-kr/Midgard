@@ -7,7 +7,8 @@ import { project, type Point } from '../../engine/src/geometry';
 import { combatItem } from '../../engine/src/equipment';
 import { Race, type Hit, type Monster, type Person } from '../../engine/src/person';
 import type { Town } from '../../engine/src/town';
-import { shotsInFlight } from '../../engine/src/swing';
+import { shotsInFlight, shotsMissed } from '../../engine/src/swing';
+import { towerShotsInFlight, towerShotsMissed } from '../../engine/src/town-defences';
 import { healFlights } from '../../engine/src/sprout-healing';
 import { isOdin } from '../../engine/src/odin-identity';
 import { foeShotsInFlight, foeShotsMissed, type FoeShot } from '../../engine/src/foe-strikes';
@@ -49,6 +50,8 @@ export const shotRules = {
   crackles: 6,
   /** Embers a fireball sheds behind it on its way, at most. */
   embers: 3,
+  /** Pixels above its foot a watchtower looses from (`towerLoose` in `crowd-blows.ts`). */
+  towerRise: 34,
   /** Tiles a shooter can reach: a mark farther off is not shot at. */
   reach: 9,
 };
@@ -60,14 +63,15 @@ interface Flights {
   loosed: Map<number, number>;
   /** When each shot arrives, by its shooter, for the impact to know it flew. */
   arrives: Map<number, number>;
-  /** When each raider's shot lands. */
+  /** When each raider's shot lands, and each watchtower's arrow. */
   foeLands: number[];
+  towerLands: number[];
 }
 const flights = new WeakMap<WorldRendererState, Flights>();
 function flightsOf(s: WorldRendererState, town: Town): Flights {
   let f = flights.get(s);
   if (!f || f.town !== town) {
-    f = { town, shots: new WeakSet(), loosed: new Map(), arrives: new Map(), foeLands: [] };
+    f = { town, shots: new WeakSet(), loosed: new Map(), arrives: new Map(), foeLands: [], towerLands: [] };
     flights.set(s, f);
   }
   return f;
@@ -193,17 +197,40 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
     if (f.shots.has(shot) || shot.lands <= now) continue;
     f.shots.add(shot);
     const kind = kindOf(town, shot.shooter),
-      foe = kind ? town.creature(shot.foe) : undefined;
-    if (!kind || !foe) continue;
+      foe = town.creature(shot.foe);
+    if (!kind) continue;
     f.arrives.set(shot.shooter.id, shot.lands);
     const small = shot.shooter.race === Race.TreeBorn,
       // A tree child's staff throws from its head as the cast's contact holds it.
-      rise = small && combatItem(shot.shooter)?.visual === 'staff' ? staffLaunch(shot.shooter, shot.from, foe.position) : small ? 9 : 14;
-    loose(s, town, kind, shot.from, rise, foe.position, monsterHeight(town, foe, s) * 0.62, shot.lands, shot.shooter.id * 131 + Math.round(shot.lands * 60), shot.loosed, true);
+      rise = small && combatItem(shot.shooter)?.visual === 'staff' ? staffLaunch(shot.shooter, shot.from, shot.to) : small ? 9 : 14;
+    // It flies to where the engine lands it (`ledShot`), at its mark's body height.
+    loose(s, town, kind, shot.from, rise, shot.to, foe ? monsterHeight(town, foe, s) * 0.62 : 6, shot.lands, shot.shooter.id * 131 + Math.round(shot.lands * 60), shot.loosed, true);
     // A glint at the loose in the shot's own tone, as a raider's shooter has.
     const a = lifted(project(shot.from.x, shot.from.y), rise), b = project(shot.from.x, shot.from.y);
     burstAt(s, town, 'foe-loose', { foot: shot.from, dx: a.x - b.x, dy: a.y - b.y, seed: shot.shooter.id, at: shot.loosed, tones: [looseTone[kind] ?? looseTone.arrow!] });
   }
+  // Our shot that found nobody where it landed: an arrow sticks in the ground, a bolt bursts on it.
+  for (const { shot, at } of shotsMissed(town)) {
+    if (f.shots.has(missOf(shot))) continue;
+    f.shots.add(missOf(shot));
+    const kind = kindOf(town, shot.shooter);
+    if (kind === 'arrow' || kind === 'note-shot') burstAt(s, town, 'skill-stuck', { foot: shot.to, seed: shot.shooter.id * 17 + 5, at, angle: Math.PI / 2 });
+    else burstAt(s, town, 'land-dust', { foot: shot.to, seed: shot.shooter.id * 17 + 5, at, change: { count: 1 } });
+  }
+  // A watchtower's arrows fly from its top to where it lands them (`town-defences.ts`).
+  for (const shot of towerShotsInFlight(town)) {
+    if (f.shots.has(shot) || shot.lands <= now) continue;
+    f.shots.add(shot);
+    f.towerLands.push(shot.lands);
+    const foe = town.creature(shot.mark);
+    loose(s, town, 'arrow', shot.from, shotRules.towerRise, shot.to, foe ? monsterHeight(town, foe, s) * 0.62 : 6, shot.lands, shot.mark * 31 + Math.round(shot.lands * 60), shot.loosed, true);
+  }
+  for (const { shot, at } of towerShotsMissed(town)) {
+    if (f.shots.has(missOf(shot))) continue;
+    f.shots.add(missOf(shot));
+    burstAt(s, town, 'skill-stuck', { foot: shot.to, seed: shot.mark * 17 + 7, at, angle: Math.PI / 2 });
+  }
+  if (f.towerLands.length > 100) f.towerLands = f.towerLands.filter((t) => t > now - 2);
   // A healer's mend flies to the one it mends (`sprout-healing.ts`).
   for (const mend of healFlights(town)) {
     if (f.shots.has(mend) || mend.lands <= now) continue;
@@ -225,8 +252,8 @@ export function updateShotsInFlight(s: WorldRendererState, town: Town): void {
   }
   // A shot that found nobody where it landed breaks on the ground.
   for (const { shot, at } of foeShotsMissed(town)) {
-    if (f.shots.has(miss(shot))) continue;
-    f.shots.add(miss(shot));
+    if (f.shots.has(missOf(shot))) continue;
+    f.shots.add(missOf(shot));
     burstAt(s, town, shot.kind === 'ice' ? 'icicle-shatter' : groundSplat[shot.family], { foot: shot.to, lift: 1, seed: shot.shooter.id * 13 + 3, at });
   }
   if (f.foeLands.length > 200) f.foeLands = f.foeLands.filter((at) => at > now - 2);
@@ -245,8 +272,8 @@ const looseTone: Partial<Record<RecipeName, number>> = {
 /** The recipe a raider's shot flies as: a fire or ice arrow by its skill, else its family's (`foeShot`). */
 const foeShotKind = (town: Town, shot: FoeShot): RecipeName =>
   shot.kind === 'fire' ? 'fire-arrow' : shot.kind === 'ice' ? 'icicle' : foeShot(town, shot.shooter);
-const missKeys = new WeakMap<FoeShot, object>();
-const miss = (shot: FoeShot): object => {
+const missKeys = new WeakMap<object, object>();
+const missOf = (shot: object): object => {
   let k = missKeys.get(shot);
   if (!k) missKeys.set(shot, (k = {}));
   return k;
@@ -261,6 +288,7 @@ export function flewIn(s: WorldRendererState, town: Town, hit: { at: number; onP
   const f = flights.get(s);
   if (!f || f.town !== town) return false;
   if (hit.onPerson) return f.foeLands.some((at) => Math.abs(at - hit.at) < 0.02);
+  if (hit.attacker === undefined && hit.person < 0) return f.towerLands.some((at) => Math.abs(at - hit.at) < 0.02);
   const at = hit.attacker !== undefined ? f.arrives.get(hit.attacker) : undefined;
   return at !== undefined && Math.abs(at - hit.at) < 0.05;
 }

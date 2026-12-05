@@ -41,7 +41,7 @@ export interface Shot {
   shooter: Person;
   foe: number;
   from: Point;
-  /** Where its mark stood when it was loosed: where it lands if the mark falls meanwhile. */
+  /** Where it lands: where its mark will stand by then if it keeps going as it goes (`ledPoint`). */
   to: Point;
   loosed: number;
   lands: number;
@@ -50,6 +50,9 @@ interface Tally {
   hits: number;
   whiffs: number;
   cut: number;
+  /** Shots that took someone where they landed, and shots that hit the ground. */
+  shotHits: number;
+  shotMisses: number;
 }
 export const swingRules = {
   /** Seconds between the starts of two blows; a swing never lasts longer. It was 1 until the user wrote, on 2026-12-05,
@@ -107,13 +110,65 @@ export const swingInterval = (p: Person, town?: TownState): number => swingRules
 /** Round an authored action offset to the next simulation frame. */
 export const actionTick = (seconds: number): number => Math.ceil(seconds * swingRules.tick - 1e-6) / swingRules.tick;
 const shots = new WeakMap<TownState, Shot[]>();
+const missed = new WeakMap<TownState, { shot: Shot; at: number }[]>();
+/** For the studies: true lands every shot on its mark wherever it stands, as before 2026-12-05. */
+export const shotStrikeSwitch = { homing: false };
+export const leadRules = {
+  /** Tiles a shot is led at most, and how quickly a creature's measured pace follows its steps (a share a tick). */
+  most: 1.2,
+  ease: 0.35,
+  /** Below this pace (tiles a second) a creature counts as standing and is not led. */
+  still: 0.15,
+  /** Tiles of a creature's body past a shot's landing area that still take it. */
+  body: 0.2,
+};
+interface Motion { x: number; y: number; vx: number; vy: number; time: number }
+const motions = new WeakMap<Monster, Motion>();
+/** Once a tick after the creatures step: each one's pace is measured from where it stood the tick before. */
+export function noteMotion(town: TownState): void {
+  for (const m of town.beasts) {
+    const was = motions.get(m);
+    if (!was) {
+      motions.set(m, { x: m.position.x, y: m.position.y, vx: 0, vy: 0, time: town.time });
+      continue;
+    }
+    const dt = town.time - was.time;
+    if (dt <= 0) continue;
+    let vx = (m.position.x - was.x) / dt, vy = (m.position.y - was.y) / dt;
+    // A leap of more than a tile in a tick (a fling, a charge's arrival) is no pace.
+    if (Math.hypot(vx, vy) * dt > 1) vx = vy = 0;
+    was.vx += (vx - was.vx) * leadRules.ease;
+    was.vy += (vy - was.vy) * leadRules.ease;
+    was.x = m.position.x;
+    was.y = m.position.y;
+    was.time = town.time;
+  }
+}
+/** Where `foe` will stand after `seconds` if it keeps its measured pace; a standing one where it stands. */
+export function ledPosition(foe: Monster, seconds: number): Point {
+  const v = motions.get(foe);
+  if (!v || Math.hypot(v.vx, v.vy) < leadRules.still) return { ...foe.position };
+  let dx = v.vx * seconds, dy = v.vy * seconds;
+  const len = Math.hypot(dx, dy);
+  if (len > leadRules.most) (dx *= leadRules.most / len), (dy *= leadRules.most / len);
+  return { x: foe.position.x + dx, y: foe.position.y + dy };
+}
+/** Where a shot from `from` at `pace` meets `foe`, and its flight there. */
+export function ledShot(from: Point, foe: Monster, pace = 1): { to: Point; flight: number } {
+  let flight = shotFlight(from, foe.position, pace), to = ledPosition(foe, flight);
+  flight = shotFlight(from, to, pace);
+  to = ledPosition(foe, flight);
+  return { to, flight: shotFlight(from, to, pace) };
+}
+/** Our shots that lately landed with nobody there, for the picture. */
+export const shotsMissed = (town: TownState): readonly { shot: Shot; at: number }[] => missed.get(town) ?? [];
 const tallies = new WeakMap<TownState, Tally>();
 /** The shots in flight, for the picture. */
 export const shotsInFlight = (town: TownState): readonly Shot[] => shots.get(town) ?? [];
 /** How many swings landed, missed and were cut since the town was made; for the studies. */
 export function swingTally(town: TownState): Tally {
   let tally = tallies.get(town);
-  if (!tally) tallies.set(town, (tally = { hits: 0, whiffs: 0, cut: 0 }));
+  if (!tally) tallies.set(town, (tally = { hits: 0, whiffs: 0, cut: 0, shotHits: 0, shotMisses: 0 }));
   return tally;
 }
 /** `p` is in the middle of a swing. */
@@ -174,27 +229,36 @@ export function withinBlow(p: Person, foe: Monster | null, reach: number): foe i
 export function looseShot(town: TownState, p: Person, foe: Monster): void {
   let list = shots.get(town);
   if (!list) shots.set(town, (list = []));
-  const flight = shotFlight(p.position, foe.position, shotPace(town, p));
-  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, to: { ...foe.position }, loosed: town.time, lands: town.time + actionTick(flight) });
+  const { to, flight } = shotStrikeSwitch.homing ? { to: { ...foe.position }, flight: shotFlight(p.position, foe.position, shotPace(town, p)) }
+    : ledShot(p.position, foe, shotPace(town, p));
+  list.push({ shooter: p, foe: foe.id, from: { ...p.position }, to, loosed: town.time, lands: town.time + actionTick(flight) });
 }
 /**
- * Lands the shots whose flight is over: on their mark wherever it now stands, while it lives and is out; else on
- * what `instead` finds where it was going, if anything.
+ * Lands the shots whose flight is over: on whom `catchAt` finds about where each lands (the blow's own landing area),
+ * else on the ground. Homing (the studies' old rule) lands on the mark wherever it stands.
  */
-export function landShots(town: SwingTown, instead?: (shot: Shot) => Monster | null): void {
+export function landShots(town: SwingTown, catchAt: (shot: Shot) => Monster | null): void {
+  let gone = missed.get(town);
+  if (gone?.length) missed.set(town, (gone = gone.filter((m) => town.time - m.at < 1)));
   const list = shots.get(town);
   if (!list?.length) return;
   let kept = 0;
+  const due: Shot[] = [];
   for (const shot of list) {
-    if (town.time < shot.lands - 1e-6) {
-      list[kept++] = shot;
-      continue;
-    }
-    const foe = town.creatureTarget(shot.foe),
-      mark = foe && foe.health > 0 ? foe : (instead?.(shot) ?? null);
-    if (mark) town.strike(shot.shooter, mark, shot.from);
+    if (town.time < shot.lands - 1e-6) list[kept++] = shot;
+    else due.push(shot);
   }
   list.length = kept;
+  for (const shot of due) {
+    const foe = shotStrikeSwitch.homing ? town.creatureTarget(shot.foe) : null,
+      mark = foe && foe.health > 0 ? foe : catchAt(shot);
+    ++swingTally(town)[mark ? 'shotHits' : 'shotMisses'];
+    if (mark) town.strike(shot.shooter, mark, shot.from);
+    else {
+      if (!gone) missed.set(town, (gone = []));
+      gone.push({ shot, at: town.time });
+    }
+  }
 }
 /**
  * The player's input cuts Odin's swing at once (the user, 2026-11-30: "an animation plays to its end before moving, but

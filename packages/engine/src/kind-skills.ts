@@ -22,7 +22,7 @@ import { perkCount } from './odin-perks';
 import { Activity, Calling, type Monster, type Person } from './person';
 import { isTreeBorn, sproutTier } from './sprout-rules';
 import { StrikeKind } from './strike-kind';
-import { actionTick, swinging } from './swing';
+import { actionTick, ledPosition, shotStrikeSwitch, swinging } from './swing';
 import type { CombatTown } from './town-monsters';
 import { unitTypeOf } from './unit-types';
 import { varietyOf, varietyPower } from './kind-varieties';
@@ -33,6 +33,8 @@ import { activeWorkStroke } from './work-stroke';
 import { landOpener } from './leap-opener';
 import { setRhythm } from './work-rhythm';
 
+/** Tiles about an arcane mote's landing within which a body takes it. */
+const moteCatch = 0.4;
 export type KindSkillId = 'timber' | 'builder' | 'charge' | 'glide' | 'riposte' | 'leap' | 'slam' | 'lift' | 'pin' | 'storm'
   | 'runner' | 'hammer' | 'orb' | 'fan' | 'fireball' | 'missiles' | 'ward' | 'opener';
 /** A pair is [second tier, third tier]. Times in seconds, ways in tiles, `power` against the unit's own blow. */
@@ -570,10 +572,12 @@ export function landKindSkill(town: CombatTown, p: Person): boolean {
       const rules = r.missiles, near = within(town, cast.from, rules.start, kindSkillRules.weigh), power = rules.power * varietyPower(town, p);
       cast.marks = [];
       for (let i = 0; i < rules.count && near.length; ++i) {
-        const m = near[i % near.length], flight = distance(cast.from, m.position) / rules.speed;
+        const m = near[i % near.length], flight = distance(cast.from, m.position) / rules.speed,
+          // A mote flies to where its mark will be and takes whoever is there (`ledPosition`).
+          to = shotStrikeSwitch.homing ? { ...m.position } : ledPosition(m, flight);
         cast.marks.push(m.id);
-        cast.falls.push({ at: town.time + flight, x: m.position.x, y: m.position.y });
-        state.pending.push({ at: town.time + actionTick(flight), person: p, foe: m, spot: { ...m.position }, radius: 0, most: 1, power, push: 0, from: cast.from, pin: 0, slow: false, kind: StrikeKind.Single });
+        cast.falls.push({ at: town.time + flight, x: to.x, y: to.y });
+        state.pending.push({ at: town.time + actionTick(flight), person: p, foe: shotStrikeSwitch.homing ? m : null, spot: to, radius: moteCatch, most: 1, power, push: 0, from: cast.from, pin: 0, slow: false, kind: StrikeKind.Single });
       }
       break;
     }
