@@ -16,7 +16,9 @@ import { birthChoice, fighterTypes, type BirthChoice, type UnitType } from './un
 
 export const fighterRules = {
   /** What one fighter costs from the stores; a worker costs nothing. */
-  cost: { wood: 6, stone: 2 },
+  cost: { wood: 3, stone: 1 },
+  /** A tree that gives several at once costs this much more for each further child (the user, 2026-12-05). */
+  more: 1.5,
   /** Each open fighting kind's weight, and what each pick of its own rows adds. */
   weight: 1,
   perPick: 0.25,
@@ -55,8 +57,10 @@ export function fighterKind(town: TownState, id: number): UnitType {
   return weights[weights.length - 1].kind;
 }
 /** What `units` fighters cost. */
-export const fightersCost = (units: number): { wood: number; stone: number } =>
-  ({ wood: fighterRules.cost.wood * units, stone: fighterRules.cost.stone * units });
+export function fightersCost(units: number): { wood: number; stone: number } {
+  const times = units <= 0 ? 0 : fighterRules.more ** (units - 1);
+  return { wood: Math.ceil(fighterRules.cost.wood * times), stone: Math.ceil(fighterRules.cost.stone * times) };
+}
 /** What the stores lack for `units` children of the toggled choice: 'wood', 'stone', or null when nothing is lacking. */
 export function birthShort(town: TownState, units: number, choice: BirthChoice = birthChoice(town)): 'wood' | 'stone' | null {
   if (choice !== 'fighter' || units <= 0) return null;

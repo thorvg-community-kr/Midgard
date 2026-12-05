@@ -1,7 +1,7 @@
 // Odin's choices on screen: the row of unit types to give life as, the three cards of a level gained, and the bar of
 // his mana beside him. The engine's rules are `odin-perks.ts`, `unit-types.ts` and `odin-mana.ts`.
-import { isSprout, nextBirths } from '../../../../packages/engine/src/sprouts';
-import { birthShort, fighterRules, fighterWeights } from '../../../../packages/engine/src/fighter-births';
+import { isSprout, nextBirths, sproutsPerTree } from '../../../../packages/engine/src/sprouts';
+import { birthShort, fightersCost, fighterWeights } from '../../../../packages/engine/src/fighter-births';
 import { Product } from '../../../../packages/engine/src/building-catalog';
 import { drawResourceIcon } from './resource-icon-hud';
 import { favourWords } from '../../../../packages/engine/src/hero-favour';
@@ -69,11 +69,11 @@ function chooseType(app: Pick<GameAppState, 'town' | 'cues'>, id: BirthChoice): 
   kindSwitched(app.town);
   app.cues.push(new Sound(Cue.Click, 0.7));
 }
-/** The fighter tile's cost a child, on a small recess straddling the tile's top edge; in the danger ink while the
+/** The fighter tile's cost for the next tree's children, on a small recess straddling the tile's top edge; in the danger ink while the
  * stores lack it for the next tree. */
 function fighterCost(app: GameCommandApp, r: Rect, short: boolean): void {
   const c = app.context,
-    cost = fighterRules.cost,
+    cost = fightersCost(sproutsPerTree(app.town)),
     px = 10,
     words = [String(cost.wood), String(cost.stone)],
     w = Math.ceil(c.textWidth(words[0], 9, true) + c.textWidth(words[1], 9, true)) + 2 * px + 12,

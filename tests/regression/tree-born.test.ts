@@ -271,7 +271,7 @@ describe('Give life', () => {
 describe('room', () => {
   // The user, 2026-12-02: "limit each tent to 5, the starting headcount 10, +5 when a tent is set up ... upgrade
   // button → resources consumed → headcount +3".
-  it('is 8 with nothing, 3 more a tent and 3 more each step a home grows, and never above 40', () => {
+  it('is 8 with nothing, 3 more a tent and 3 more each step a home grows, with no cap', () => {
     const town = newOdinTown(5),
       at = town.world.camp();
     expect(sproutRoom(town)).toBe(8);
@@ -287,7 +287,8 @@ describe('room', () => {
     stand(town, Structure.Tent, point(at.x + 3, at.y + 4)).progress = 0.5;
     expect(sproutRoom(town)).toBe(38);
     for (let i = 0; i < 12; ++i) stand(town, Structure.Manor, point(at.x + i, at.y + 8));
-    expect(sproutRoom(town)).toBe(40);
+    // No cap any more: twelve manors more are 144 more.
+    expect(sproutRoom(town)).toBe(182);
   });
 });
 

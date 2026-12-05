@@ -62,7 +62,7 @@ describe('merging fours', () => {
 
 describe('worker and fighter births', () => {
   // The user, 2026-12-03: "Fighter → costs resources / worker → no resource cost."
-  it('gives a worker free, and a fighter only when the stores pay 6 wood and 2 stone, the tree kept when they cannot', () => {
+  it('gives a worker free, and a fighter only when the stores pay 3 wood and 1 stone, the tree kept when they cannot', () => {
     setExperiments({ arena: false, merge: false, mashing: false });
     const town = newOdinTown(5);
     let cell = byTree(town);
@@ -77,8 +77,8 @@ describe('worker and fighter births', () => {
     advance(town, 1.5);
     expect(sproutCount(town)).toBe(1);
     expect(town.world.at(cell % town.world.width(), Math.floor(cell / town.world.width())).trees).toBeGreaterThan(0);
-    intoPool(town, Product.Wood, 7);
-    intoPool(town, Product.Stone, 2);
+    intoPool(town, Product.Wood, 4);
+    intoPool(town, Product.Stone, 1);
     performAct(town, actOn(town, 'tree', cell)!);
     advance(town, 1.5);
     expect(sproutCount(town)).toBe(2);

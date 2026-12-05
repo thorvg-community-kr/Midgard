@@ -83,7 +83,8 @@ export const sproutRules = {
    * these numbers. */
   homeRoom: { tent: 3, cottage: 6, townhouse: 9, manor: 12 },
   /** Room never grows past this. */
-  mostRoom: 40,
+  // No cap any more (the user, 2026-12-05: "remove the ally unit cap"): homes alone set the room.
+  mostRoom: Infinity,
   /** The shares of the tree-born the player can have follow Odin. */
   shares: [0, 0.25, 0.5, 0.75, 1],
   /** How near Odin must stand to a tree to give it life, and how long he holds his spear to it. */
