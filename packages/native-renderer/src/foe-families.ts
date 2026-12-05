@@ -252,14 +252,14 @@ function dressArmedBoss(skin: RigSkin, body: ArmedBoss, parts: Parts): void {
     skin.piece(bossHand('r'), bossFist(skin.skeleton, body, 'r'));
     skin.piece('spine', ...captainChest());
     dressGiantWrap(skin, 'captain');
+    // The head and beard lie under the near arm that holds the weapon.
+    skin.piece('spine', ...paints(parts.head, { soften: true }));
     dressCaptainArm(skin, 'l');
   }
-  const head = paints(parts.head, { soften: true });
-  if (body === 'king') skin.piece('spine', ...head);
+  if (body === 'king') skin.piece('spine', ...paints(parts.head, { soften: true }));
   skin.piece(bossWeapon, ...bossWeaponPaint(body, parts.weapon ? paints(parts.weapon, { soften: true }) : []));
   skin.piece(bossHand('l'), bossFist(skin.skeleton, body, 'l'));
   if (body === 'king') skin.piece(bossHand('r'), bossFist(skin.skeleton, body, 'r'));
-  else skin.piece('spine', ...head);
 }
 
 function bossKind(family: Family, body: BossBody): MonsterKind {

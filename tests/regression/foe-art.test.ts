@@ -500,7 +500,7 @@ describe('campaign enemy art', () => {
     }
   });
 
-  it('draws the fire captain’s beard above his left arm, gripping hand and weapon', () => {
+  it('draws the fire captain’s left arm, gripping hand and weapon above his beard', () => {
     const kind = kindOf(foe(Family.Fire, FoeBody.Captain), MonsterRank.Guardian);
     const { skin, attack } = kind.dress(0, MonsterRank.Guardian), { skeleton } = skin;
     const { children } = skin.node;
@@ -518,7 +518,8 @@ describe('campaign enemy art', () => {
     expect(arm).toBeGreaterThanOrEqual(0);
     expect(weapon).toBeGreaterThan(arm);
     expect(grip).toBeGreaterThan(weapon);
-    expect(head).toBeGreaterThan(grip);
+    expect(head).toBeGreaterThanOrEqual(0);
+    expect(arm).toBeGreaterThan(head);
   });
 
   it('draws the frost lord’s leading leg behind his nearer leg', () => {
