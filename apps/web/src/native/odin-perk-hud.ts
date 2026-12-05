@@ -739,7 +739,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       tt = app.theme,
       head = look.title;
     // Several levels at once say whence they came: "From level 14 to 18".
-    const title = view.kind === 'opening' ? 'Odin wakes on the shore' : view.kind === 'aesir' ? 'The Æsir answer' :
+    const title = view.kind === 'opening' ? 'You are Odin' : view.kind === 'aesir' ? 'The Æsir answer' :
       view.from >= 0 && odin.level - view.from > 1 ? `From level ${view.from} to ${odin.level}` : `Odin reached level ${odin.level}`;
     // An offer of the Æsir may be put by until the next day's battle is over.
     const later = view.kind === 'aesir' && view.phase === 'in', words = head,
@@ -750,7 +750,7 @@ export function perkCards(app: GameHudApp, width: number, height: number): void 
       floatingWords(
         c,
         new Rect(words.x, words.y + 26, words.w, 18),
-        view.kind === 'opening' ? 'Choose how you begin. Each level brings another choice.' :
+        view.kind === 'opening' ? 'Breathe life into the trees and make Midgard, the world of humans.' :
           view.kind === 'aesir' ? (poor ? 'The stores cannot pay yet. Choose Later.' : 'One god joins the defence, paid from the stores.') :
           offer?.fixed ? 'Choose how your settlement grows.' :
           waiting > 1 ? `Choose one. ${waiting} choices wait.` : 'Choose one. You may swap one card once.',

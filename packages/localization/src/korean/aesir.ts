@@ -3,8 +3,8 @@ import type { Phrases } from '../phrases';
 /** The opening choice and the Æsir who answer a boss's fall (`aesir.ts`). */
 export const aesirPhrases: Phrases = {
   // The opening choice.
-  'Odin wakes on the shore': '오딘이 해안에서 깨어납니다',
-  'Choose how you begin. Each level brings another choice.': '어떻게 시작할지 고르세요. 레벨이 오를 때마다 또 고를 수 있습니다.',
+  'You are Odin': '당신은 오딘입니다',
+  'Breathe life into the trees and make Midgard, the world of humans.': '나무에 숨을 불어 인간의 세계 미드가르드를 만드세요',
   // The offer.
   'The Æsir answer': '아스 신들이 응답합니다',
   'One god joins the defence, paid from the stores.': '신 하나가 방어에 합류합니다. 비용은 창고에서 냅니다.',
