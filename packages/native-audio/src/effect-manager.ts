@@ -92,6 +92,11 @@ function interval(cue: Cue): number {
     // Several skalds shooting are a steady beat, never a roll: a hit that comes sooner is dropped.
     case Cue.SkaldDrum:
       return 0.22;
+    // Odin's companions are heard now and then, never two at once (the page spaces them further).
+    case Cue.CompanionHowl:
+    case Cue.CompanionGrowl:
+    case Cue.CompanionCroak:
+      return 1.5;
     case Cue.GearClack:
       return 0.12;
     case Cue.StockOpen:
@@ -239,6 +244,9 @@ export class EffectManager {
       sound.cue === Cue.Alarm ||
       sound.cue === Cue.TreeFall ||
       sound.cue === Cue.Raven ||
+      sound.cue === Cue.CompanionHowl ||
+      sound.cue === Cue.CompanionGrowl ||
+      sound.cue === Cue.CompanionCroak ||
       sound.cue === Cue.Pig ||
       sound.cue === Cue.Chicken ||
       sound.cue === Cue.Dog ||

@@ -458,6 +458,34 @@
       "sha256": "b6fa0271c1108009ac6d0dc59f3e0279f7fbb3b77802cf8e8fa06d46dbbde482"
     },
     {
+      "path": "sfx/odin/croak_01.ogg",
+      "sha256": "ebc388c5cfb91cbce146891881f400de0991e89c221838951abfe0e14ecdb5d0"
+    },
+    {
+      "path": "sfx/odin/croak_02.ogg",
+      "sha256": "7eb4ad1cadcf5dfe655018cc0d9cdfec7642d35fe946854a2d95766efa56ccce"
+    },
+    {
+      "path": "sfx/odin/croak_03.ogg",
+      "sha256": "9b99babf3aae293d3bf3ba7726b3cd152f4173c618df2ae2de8d0b8f205906c9"
+    },
+    {
+      "path": "sfx/odin/growl_01.ogg",
+      "sha256": "1e629d8896844d085dc64457b378160563c77266c0b55aea180c733c2e438c56"
+    },
+    {
+      "path": "sfx/odin/growl_02.ogg",
+      "sha256": "d15734b89e7c31ce74a7b14f45cc2a84588d25048c7d00ae7733d41c07a5e77f"
+    },
+    {
+      "path": "sfx/odin/howl_01.ogg",
+      "sha256": "9ed4c2be3bf93b2ddc285e4d4f21367f00ae69be79f3a3c60f1793ef74a7b281"
+    },
+    {
+      "path": "sfx/odin/howl_02.ogg",
+      "sha256": "a87928e2845e9f6e1b57406905f9eceea88796f8eb6a5cbd324740229c541e5f"
+    },
+    {
       "path": "sfx/skald/drum_01.ogg",
       "sha256": "2dbcd923e2f88378810c5cd6e4f643e0f26a70d91ee232b22f491a8c9639ea25"
     },
@@ -674,7 +702,7 @@
       "sha256": "65ab89ce2b9ff0f4e1e4c35697b5552b861dc843fd047e9214b3d755d137a62a"
     }
   ],
-  "endingsSha256": "b4b4861fa2e3dcdcee773f6084b2a33d5c8eea2119d6e8b4ca332373fac2297a",
+  "endingsSha256": "85e2a7ffaf68202f75f5f43de98ad86ea64ab6f2bf762c23c2774753a59d3048",
   "offeringProvenance": {
     "repository": "GoldFantasy loach worktree",
     "revision": "f1046aec01fdaebfa74edfec6ab3bc1e342ab921",

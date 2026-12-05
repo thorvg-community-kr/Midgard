@@ -89,6 +89,12 @@ export enum Cue {
   Lyre,
   /** A skald's shot: one stroke of a deep war drum, in five takes (`scripts/audio/skald_audio.py`). */
   SkaldDrum,
+  /** Odin's wolves: a short howl, in two takes cut from the wolves' old howl (`scripts/audio/companion_audio.py`). */
+  CompanionHowl,
+  /** Odin's wolves: a low growl while one bites, in two takes. */
+  CompanionGrowl,
+  /** Odin's ravens: one croak, in three takes. */
+  CompanionCroak,
   Count,
 }
 /** One blow. */

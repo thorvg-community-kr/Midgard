@@ -684,6 +684,48 @@
     "channels": 1
   },
   {
+    "name": "sfx/odin/croak_01",
+    "frames": 7500,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/odin/croak_02",
+    "frames": 11820,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/odin/croak_03",
+    "frames": 15621,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/odin/growl_01",
+    "frames": 19007,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/odin/growl_02",
+    "frames": 19007,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/odin/howl_01",
+    "frames": 57007,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
+    "name": "sfx/odin/howl_02",
+    "frames": 61383,
+    "rate": 22050,
+    "channels": 1
+  },
+  {
     "name": "sfx/skald/drum_01",
     "frames": 14274,
     "rate": 22050,
