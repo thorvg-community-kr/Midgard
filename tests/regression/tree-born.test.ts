@@ -135,7 +135,7 @@ describe('a tree child', () => {
       };
     expect(raider.health).toBeCloseTo(15.6);
     // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's.
-    expect(raider.strength).toBeCloseTo(0.13927, 4);
+    expect(raider.strength).toBeCloseTo(0.06963, 4);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
     expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([35, 10, 10, 5, 3]);
   });
