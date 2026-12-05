@@ -17,7 +17,7 @@ import { browOf } from '../../engine/src/brow-shape';
 export const browTreeGrand = 1.35, browTreeNarrow = 0.5;
 import { SceneNode, ShapeNode, type PaintNode } from './paint';
 import { bakedShapes, stirBough, type BoughLeaf } from './world-tree-bough';
-import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, type SpineSample } from './branch-shape';
+import { crotch, inLimb, paintLimb, paintTwigs, sampleSpine, throughKnots, type SpineSample } from './branch-shape';
 import { sprayDrop, sprayKept, sprayPaths, spraySize, stalksOf, type LeafPart } from './world-tree-bough';
 import kit from './assets/world-wreath.json';
 import type { Town } from '../../engine/src/town';
@@ -169,10 +169,11 @@ function leftLayout() {
       ...earlier.main,
       // A little slimmer than the kit where it rises, to keep to the strip of sea beside the shore.
       width: (u) => earlier.main.width(u) * (0.82 + 0.18 * Math.min(1, u / 0.3)),
-      chain: [P(70, 110), P(68, -60), P(48, -190), P(18, -300), P(-35, -400), P(-140, -500), P(-310, -575), P(-510, -640), P(-710, -760), P(-870, -1000), P(-990, -1500), P(-1100, -2800)],
+      // Knots the limb passes through (`throughKnots`), not a chain of cubics' control points.
+      chain: throughKnots([P(40, 110), P(50, -60), P(40, -190), P(12, -300), P(-40, -400), P(-140, -490), P(-310, -570), P(-510, -640), P(-710, -760), P(-870, -1000), P(-990, -1500), P(-1100, -2800)]),
     },
-    fork: Limb = { ...earlier.fork, chain: [P(-240, -545), P(-290, -690), P(-320, -880), P(-300, -1150), P(-370, -1800), P(-340, -2800)] },
-    low: Limb = { ...earlier.low, chain: [P(0, -45), P(-30, -52), P(-52, -66), P(-64, -92), P(-66, -130)], width: (u) => (60 - 42 * u) * (1 + 0.08 * Math.sin(u * 17)) };
+    fork: Limb = { ...earlier.fork, chain: throughKnots([P(-230, -535), P(-280, -690), P(-315, -880), P(-310, -1150), P(-360, -1800), P(-340, -2800)]) },
+    low: Limb = { ...earlier.low, chain: throughKnots([P(10, -50), P(-30, -46), P(-65, -54), P(-92, -74)]), width: (u) => (60 - 42 * u) * (1 + 0.08 * Math.sin(u * 17)) };
   const sprays: { at: Point; mirror?: boolean; turn: number }[] = [
     { at: P(-40, -60), turn: 0.5 },
     { at: P(40, -200), turn: -0.45 },
