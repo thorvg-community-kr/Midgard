@@ -1128,6 +1128,46 @@ export const recipes = {
     tones: ['ash.shade'], layer: 0, tier: Ground, priority: Priority.Crowd, cap: 40, fade: 'none', skipWithReducedMotion: true,
     trail: { name: 'dashWake', spine: 'line', tone: 'ash.shade', light: 'ash', paced: true },
   },
+  /** Study looks of a dash's dust (`dashDustRules.look` in `dash-wake.ts`), in the run cloud's language; the caller hands
+   * the ground's tones and sets size, life and spread. A: a comet of cloud, its head at the body's heels. */
+  'dash-cloud': {
+    shape: 'puff', count: 2, life: [0.55, 0.7], motion: 'ease', travel: 'out', speed: [4, 8], spread: 0.6,
+    squash: 0.45, scatter: [1.2, 0.5], rise: -4, drift: 3, wind: 3, align: 'upright', size: [1.8, 2.3], aspect: 1.35,
+    uneven: true, sizeCurve: 'swell', start: 0.5, end: 1.35, tones: ['bone'], stagger: 0.04, layer: 1, held: 3, tier: Ground,
+    priority: Priority.Crowd, cap: 160, fade: 'alpha', skipWithReducedMotion: true,
+  },
+  'dash-cloud-under': {
+    shape: 'puff', count: 2, life: [0.6, 0.75], motion: 'ease', travel: 'out', speed: [3, 7], spread: 0.6,
+    squash: 0.45, scatter: [1.2, 0.5], rise: -2, drift: 3, wind: 3, align: 'upright', size: [2, 2.5], aspect: 1.3,
+    uneven: true, sizeCurve: 'swell', start: 0.52, end: 1.38, tones: ['bone.shade'], stagger: 0.04, layer: 0, held: 3, tier: Ground,
+    priority: Priority.Crowd, cap: 160, fade: 'alpha', skipWithReducedMotion: true,
+  },
+  /** B: a low bank, its puffs wide and packed so their lit tops read as one billowing edge. */
+  'dash-bank': {
+    shape: 'puff', count: 1, life: [0.7, 0.8], motion: 'ease', travel: 'out', speed: [1, 3], spread: 0.4,
+    squash: 0.45, scatter: [0.6, 0.2], rise: -3, drift: 2, wind: 3, align: 'upright', size: [2.6, 3], aspect: 0.9,
+    uneven: true, sizeCurve: 'swell', start: 0.6, end: 1.3, tones: ['bone'], layer: 1, held: 3, tier: Ground,
+    priority: Priority.Crowd, cap: 200, fade: 'alpha', skipWithReducedMotion: true,
+  },
+  'dash-bank-under': {
+    shape: 'puff', count: 1, life: [0.75, 0.85], motion: 'ease', travel: 'out', speed: [1, 2], spread: 0.4,
+    squash: 0.45, scatter: [0.6, 0.2], rise: 0, drift: 2, wind: 3, align: 'upright', size: [2.9, 3.3], aspect: 0.7,
+    uneven: true, sizeCurve: 'swell', start: 0.62, end: 1.3, tones: ['bone.shade'], layer: 0, held: 3, tier: Ground,
+    priority: Priority.Crowd, cap: 200, fade: 'alpha', skipWithReducedMotion: true,
+  },
+  /** C: a plume thrown up and back off the ground, a rally car's roost: tall puffs flung along the caller's angle. */
+  'dash-plume': {
+    shape: 'puff', count: 4, life: [0.5, 0.7], motion: 'ease', travel: 'out', speed: [3, 8], spread: 0.3,
+    squash: 1, scatter: [0.8, 0.4], rise: -4, drift: 3, wind: 3, align: 'upright', size: [2, 3], aspect: 1.25,
+    uneven: true, sizeCurve: 'swell', start: 0.45, end: 1.45, tones: ['bone'], stagger: 0.035, layer: 1, held: 2, tier: Ground,
+    priority: Priority.Crowd, cap: 160, fade: 'alpha', skipWithReducedMotion: true,
+  },
+  'dash-plume-under': {
+    shape: 'puff', count: 4, life: [0.55, 0.75], motion: 'ease', travel: 'out', speed: [2.5, 7], spread: 0.3,
+    squash: 1, scatter: [0.8, 0.4], rise: -2, drift: 3, wind: 3, align: 'upright', size: [2.3, 3.3], aspect: 1.2,
+    uneven: true, sizeCurve: 'swell', start: 0.48, end: 1.45, tones: ['bone.shade'], stagger: 0.035, layer: 0, held: 2, tier: Ground,
+    priority: Priority.Crowd, cap: 160, fade: 'alpha', skipWithReducedMotion: true,
+  },
 } satisfies Record<string, Recipe>;
 export type RecipeName = keyof typeof recipes;
 export const recipeNames = Object.keys(recipes) as RecipeName[];
