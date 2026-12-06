@@ -18,7 +18,7 @@ import type { Recipe } from './particles/particle-recipe';
  * `now` the ribbon; A a comet of cloud, a big head at the body's heels over a few smaller, lower puffs behind; B one
  * low rolling bank along the lane, its top a row of large swells; C a few separate plumes thrown up and back. */
 export const dashDustRules = {
-  look: 'now' as 'now' | 'a' | 'b' | 'c',
+  look: 'b' as 'now' | 'a' | 'b' | 'c',
   /** Pixels of cloud size a unit of a puff's scale; the dasher's wake width over this is its scale. */
   unit: 3.4,
   /** The least scale, so a small dasher's cloud still reads about its body. */
