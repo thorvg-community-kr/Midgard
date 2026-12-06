@@ -11,6 +11,7 @@ import { odinOf } from './odin-identity';
 import { noteOdinInput } from './odin-on-his-own';
 import { type Person } from './person';
 import { beginGiveLife, canGiveLife, nextBirths } from './sprouts';
+import { sproutRules } from './sprout-rules';
 import { birthShort, shortNote } from './fighter-births';
 import { birthChoice } from './unit-types';
 import { mashAct, mashes } from './odin-mash';
@@ -145,13 +146,17 @@ function candidates(town: Town, odin: Person, kind: ActKind, around = odin.posit
         .map((m) => ({ kind, id: m.id, at: m.position, word: 'Hunt' }));
   }
 }
+/** While steering, a tap must reach the tree from the player's path. Other targets use Odin's eye. */
+function playerReach(town: Town, odin: Person, kind: ActKind): number {
+  return kind === 'wake' && town.odinDirection ? sproutRules.giveReach : actReach[kind] + (odin.boost?.reach ?? 0);
+}
 /** What Act would do now: the nearest thing of the first kind that has something in Odin's reach. */
 export function actInReach(town: Town): OdinAct | null {
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0 || odin.inside) return null;
   for (const kind of actOrder) {
     let best: OdinAct | null = null,
-      gap = actReach[kind] + eye(odin);
+      gap = playerReach(town, odin, kind);
     for (const act of candidates(town, odin, kind, odin.position, gap)) {
       const d = distance(act.at, odin.position);
       if (d <= gap) [best, gap] = [act, d];
@@ -160,17 +165,16 @@ export function actInReach(town: Town): OdinAct | null {
   }
   return null;
 }
-/** How much farther Act reaches with "Odin's eye" (`odin:reach`): what the player can turn him to, never his own acts. */
-const eye = (odin: Person): number => odin.boost?.reach ?? 0;
 /** Everything Act could be turned to from where Odin stands: every thing of every kind within its reach. */
 export function actsInReach(town: Town): OdinAct[] {
   const odin = odinOf(town);
   if (!odin || odin.downedAt >= 0 || odin.inside) return [];
-  return actOrder.flatMap((kind) =>
-    candidates(town, odin, kind, odin.position, actReach[kind] + eye(odin))
-      .filter((act) => distance(act.at, odin.position) <= actReach[kind] + eye(odin))
-      .map((act) => targetOf(town, act)),
-  );
+  return actOrder.flatMap((kind) => {
+    const reach = playerReach(town, odin, kind);
+    return candidates(town, odin, kind, odin.position, reach)
+      .filter((act) => distance(act.at, odin.position) <= reach)
+      .map((act) => targetOf(town, act));
+  });
 }
 /** Buildings are measured by their nearest wall; the act itself points at the door. */
 function targetOf(town: Town, act: OdinAct): OdinAct {

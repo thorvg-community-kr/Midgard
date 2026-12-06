@@ -8,8 +8,7 @@ import { nearestLifeTree, panByKeys, panView, placing } from './placement-mode';
 import { closeFormation, formationBar, formationKey, formationOpen, formationPointer, paintingNow, toggleFormation } from './formation-tool';
 import type { CombatTown } from '../../../../packages/engine/src/town-monsters';
 import { closeBuildMenu, openBuildMenu, toggleBuildMenu } from './build-window';
-import { holdGiveLife, pressGiveLife } from '../../../../packages/engine/src/sprouts';
-import { experiment } from '../../../../packages/engine/src/experiments';
+import { beginGiveLife, holdGiveLife, pressGiveLife } from '../../../../packages/engine/src/sprouts';
 import { mashes } from '../../../../packages/engine/src/odin-mash';
 import { pickTypeByKey, unitTypeTiles } from './odin-perk-hud';
 import { project, point, unproject, distance, type Point } from '../../../../packages/engine/src/geometry';
@@ -182,18 +181,16 @@ const actTargets: Partial<Record<WorldObjectRef['kind'], ActTarget>> = {
   dungeon: 'dungeon',
   road: 'road',
 };
-/**
- * The tree Shift or a right press gives life, never by the pointer (the user, 2026-12-03: "just mashing should give
- * life to the nearest tree around"): the tree being given life until its children come, else the nearest within
- * `lifeChain`, which he walks to if it is out of reach.
- */
+/** Keep the tree being given life until its children come, otherwise find the nearest tree. */
 function lifeChoice(town: Town): OdinAct | null {
-  const locked = town.giving ? actOn(town, 'tree', town.giving.cell) : null;
+  const locked = town.giving && actOn(town, 'tree', town.giving.cell);
   return locked?.kind === 'wake' ? locked : nearestLifeTree(town);
 }
-/** What a press of Act would do now: Give life to the nearest tree, else the nearest thing in reach by Act's order. */
+/** Shift can approach a tree at rest. While steering, it continues a giving or acts on a target in reach. */
 function choice(app: GameCommandApp): OdinAct | null {
-  return (app.touchMode ? null : lifeChoice(app.town)) ?? actInReach(app.town);
+  const town = app.town;
+  const tree = !app.touchMode && (!town.odinDirection || town.giving) ? lifeChoice(town) : null;
+  return tree ?? actInReach(town);
 }
 /** The verb and its recipient the prompt shows now: the locked pair while Act is held, else what a press would do. */
 export function shownAct(app: GameCommandApp): OdinAct | null {
@@ -251,10 +248,9 @@ function commit(app: GameCommandApp, locked: OdinAct | null): void {
 /**
  * Give life by mashing, the only way now (the user, 2026-12-02: "change it so tap-tap-tap mashing creates units, on PC
  * and mobile. Not as an experimental feature but by default (not the old holding down; mashing)."): each press on the
- * tree (E going down, a left or right click on it, a tap on it, Act) adds one of the four paling steps, the fourth
- * bringing the children; a press held adds nothing more. After the last press the giving keeps what it has a moment
- * (`keepSeconds`) and then eases back. A tree farther off he walks to first, and the presses made meanwhile count when
- * he gets there. `by` is what pressed, so letting it go is known.
+ * tree (Shift going down, a click, a tap or Act) adds one step, the last bringing the children. A held key adds
+ * nothing more. At rest he walks up to a distant tree and the presses made on the way count when he arrives.
+ * While steered he can give life as he passes a tree in reach.
  */
 function holdLife(app: GameCommandApp, act: OdinAct, by: LifeHold['by']): void {
   pressLife(app, act);
@@ -262,14 +258,15 @@ function holdLife(app: GameCommandApp, act: OdinAct, by: LifeHold['by']): void {
 }
 /** One press of Give life on the tree: the giving begun if it was not, one step, and never held to run on by itself. */
 function pressLife(app: GameCommandApp, act: OdinAct): void {
-  // While the player walks him by the keys a press neither pulls him toward a tree nor stops him (the user, 2026-12-06:
-  // walking away from the target tree he swayed and stuttered): it waits until he stands.
-  if ([...inputOf(app.town).keys].some((key) => movement.has(key))) return;
-  if (!pressGiveLife(app.town, act.id)) {
-    commit(app, act);
-    pressGiveLife(app.town, act.id);
+  const town = app.town;
+  if (town.giving?.cell !== act.id) {
+    inputOf(town).intent = null;
+    noteOdinInput(town);
+    if (!beginGiveLife(town, act.id, false)) return;
+    app.cue(Cue.Order);
   }
-  holdGiveLife(app.town, false);
+  pressGiveLife(town, act.id);
+  holdGiveLife(town, false);
   // The phone feels each press (`haptics.ts`).
   buzz(hapticRules.press, true);
 }
@@ -353,20 +350,10 @@ function keyEvent(app: GameCommandApp, event: AppEvent): boolean {
   }
   const first = down && !event.repeat;
   // Act is Shift, either one (the user, 2026-12-02: "not E, make it Shift").
-  if (key === 'shiftleft' || key === 'shiftright') {
-    // While the keys walk him a press neither stops nor slows him, not for a tick: Act waits until he stands.
-    if ([...input.keys].some((held) => movement.has(held))) {
-      if (!down) {
-        letGoLife(app, 'key');
-        input.holding = false;
-        input.held = null;
-      }
-      return true;
-    }
+  if (key === 'shiftleft' || key === 'shiftright' || key === 'shift') {
     // Mashing (`odin-mash.ts`): every press lands at once on its key going down; a held key's repeats are no presses.
-    const mash = first && experiment('mashing') ? choice(app) : null;
-    const chosen = first ? (mash ?? choice(app)) : null;
-    if (mash && mashes(mash.kind)) commit(app, mash);
+    const chosen = first ? choice(app) : null;
+    if (chosen && mashes(chosen.kind)) commit(app, chosen);
     else if (chosen?.kind === 'wake') holdLife(app, chosen, 'key');
     else if (!down && letGoLife(app, 'key')) return true;
     else if (first) {
@@ -519,8 +506,7 @@ function pointerEvent(app: GameCommandApp, event: AppEvent): boolean {
     // A right click closes the formation tool first, and the view goes back to Odin.
     else if (event.button === secondaryButton && closeFormation(town)) return true;
     else if (event.button === secondaryButton) {
-      // With nothing to put down or close, a right press is one press of Give life on the tree Shift would give
-      // (`lifeChoice`, wherever the pointer is); with no such tree near it shows or hides the menu as before.
+      // Right click gives life to the nearest tree, wherever the pointer is. With no tree nearby it toggles the menu.
       const life = lifeChoice(town);
       if (life) holdLife(app, life, 'pointer');
       else toggleArc(app);

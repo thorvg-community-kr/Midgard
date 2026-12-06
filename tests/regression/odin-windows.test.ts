@@ -7,7 +7,10 @@ import { nearestLifeTree } from '../../apps/web/src/native/placement-mode';
 import { odinOf } from '../../packages/engine/src/odin-identity';
 import { letGoPanel, panelHeader, placedPanel } from '../../apps/web/src/native/panel-places';
 import { panelAtFoot } from '../../apps/web/src/native/game-windows';
-import { Camera } from '../../packages/engine/src/geometry';
+import { Camera, point, project } from '../../packages/engine/src/geometry';
+import { sproutCount } from '../../packages/engine/src/sprouts';
+import { sproutRules } from '../../packages/engine/src/sprout-rules';
+import { Monster } from '../../packages/engine/src/person';
 import type { GameCommandApp } from '../../apps/web/src/native/game-commands';
 import type { AppEvent } from '../../packages/native-ui/src';
 
@@ -43,6 +46,14 @@ function bare(app: ReturnType<typeof playing>) {
 }
 const rightClick = (app: object) =>
   odinEvent(app as unknown as GameCommandApp, { type: 'PointerDown', x: 400, y: 300, button: 3 } as AppEvent);
+const keyEvent = (app: object, type: 'KeyDown' | 'KeyUp', code: string, repeat = false) =>
+  odinEvent(app as GameCommandApp, { type, code, text: code === 'KeyD' ? 'd' : 'shift', repeat } as AppEvent);
+function onlyTree(app: ReturnType<typeof playing>) {
+  const { town } = app, tree = nearestLifeTree(town)!, count = town.world.tiles[tree.id].trees;
+  bare(app);
+  town.world.tiles[tree.id].trees = count;
+  return tree;
+}
 
 it('a right click with nothing in hand and no tree near shows and hides the arc as Q does', () => {
   const app = bare(playing());
@@ -61,6 +72,60 @@ it('a right click with a tree near gives the nearest tree life wherever the poin
   expect([app.town.giving?.cell, app.arcOpen]).toEqual([tree.id, false]);
   rightClick(app);
   expect(app.town.giving?.cell).toBe(tree.id);
+});
+
+it('counts both Shift keys beside a tree while D is held and keeps walking in the same direction', () => {
+  const app = playing(), { town } = app, odin = odinOf(town)!;
+  const tree = onlyTree(app);
+  odin.position = point(tree.at.x - 0.8, tree.at.y + 0.8);
+  const start = project(odin.position.x, odin.position.y).x;
+  keyEvent(app, 'KeyDown', 'KeyD');
+  const direction = town.odinDirection;
+  for (let i = 0; i < sproutRules.giveSteps; ++i) {
+    const key = i % 2 ? 'ShiftRight' : 'ShiftLeft';
+    keyEvent(app, 'KeyDown', key);
+    keyEvent(app, 'KeyDown', key, true);
+    keyEvent(app, 'KeyUp', key);
+    expect(town.giving?.cell).toBe(tree.id);
+    expect(town.odinDirection).toEqual(direction);
+    town.advance(8 / 60);
+    if (i < sproutRules.giveSteps - 1) expect(town.giving?.done).toBe((i + 1) / sproutRules.giveSteps);
+  }
+  expect(sproutCount(town)).toBe(1);
+  expect(project(odin.position.x, odin.position.y).x).toBeGreaterThan(start);
+  expect(town.odinDirection).toEqual(direction);
+  keyEvent(app, 'KeyUp', 'KeyD');
+  expect(town.odinDirection).toBeUndefined();
+});
+
+it('approaches a distant tree on Shift after the direction key is released', () => {
+  const app = playing(), { town } = app, odin = odinOf(town)!, tree = onlyTree(app);
+  odin.position = point(tree.at.x + 1.35, tree.at.y - 1.35);
+  keyEvent(app, 'KeyDown', 'KeyD');
+  const direction = town.odinDirection;
+  keyEvent(app, 'KeyDown', 'ShiftRight');
+  keyEvent(app, 'KeyUp', 'ShiftRight');
+  expect(town.giving).toBeNull();
+  expect(town.odinDirection).toEqual(direction);
+  keyEvent(app, 'KeyUp', 'KeyD');
+  keyEvent(app, 'KeyDown', 'ShiftRight');
+  keyEvent(app, 'KeyUp', 'ShiftRight');
+  expect(town.giving).toMatchObject({ cell: tree.id, pending: 1 });
+  expect(odin.moving()).toBe(true);
+});
+
+it('acts on a nearby enemy with Shift while walking past a tree outside giving reach', () => {
+  const app = playing(), { town } = app, odin = odinOf(town)!, tree = onlyTree(app);
+  odin.position = point(tree.at.x + 1.35, tree.at.y - 1.35);
+  const foe = new Monster(town.nextMonster++, 0, point(odin.position.x + 2, odin.position.y));
+  town.reveal(foe.position.x, foe.position.y, 3);
+  town.beasts.push(foe);
+  keyEvent(app, 'KeyDown', 'KeyD');
+  // Some keyboard events supply only the key name.
+  keyEvent(app, 'KeyDown', '');
+  keyEvent(app, 'KeyUp', '');
+  expect(odin.foe).toBe(foe.id);
+  expect(town.giving).toBeNull();
 });
 
 it('a right click puts down the tool in hand or closes a window before it touches the arc', () => {

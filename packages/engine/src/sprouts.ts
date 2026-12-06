@@ -194,30 +194,31 @@ export function canGiveLife(town: TownState, cell: number): boolean {
   // A tree Surtr set alight burns down; it gives no life.
   return treeBornGame(town) && treeKind(town.world, cell) !== null && !burningTrees(town).some((b) => b.cell === cell) && sproutRoomLeft(town) > 0 && enoughMana(town) && preparing(town);
 }
-/** Odin walks up to the tree and holds his spear to it. False when there is no tree, no room or no way. */
-export function beginGiveLife(town: Town, cell: number): boolean {
+/** A held act walks up to the tree. A tap while steering reaches only a tree beside Odin and keeps his heading. */
+export function beginGiveLife(town: Town, cell: number, held = true): boolean {
   const odin = odinOf(town);
   if (!odin || odin.health <= 0 || odin.downedAt >= 0 || !canGiveLife(town, cell) || birthShort(town, nextBirths(town))) return false;
   const { x, y } = cellAt(town.world, cell),
     index = town.world.at(x, y).trees - 1,
-    foot = treePosition(town.world, x, y, index);
-  town.odinDirection = undefined;
-  if (distance(odin.position, foot) > sproutRules.giveReach) {
+    foot = treePosition(town.world, x, y, index),
+    gap = distance(odin.position, foot);
+  if (held) town.odinDirection = undefined;
+  if (gap > sproutRules.giveReach) {
+    if (town.odinDirection) return false;
     // A spot on his side of the tree, a little inside the reach.
-    const gap = distance(odin.position, foot),
-      near = sproutRules.giveReach * 0.6,
+    const near = sproutRules.giveReach * 0.6,
       spot = town.grid.nearestWalkable(
         point(foot.x + ((odin.position.x - foot.x) / gap) * near, foot.y + ((odin.position.y - foot.y) / gap) * near),
       );
     if (distance(spot, foot) > sproutRules.giveReach || !town.moveOrder([odin.id], spot, false)) return false;
   } else if (odin.ordered || odin.moving()) town.orderStop([odin.id]);
-  town.giving = { cell, index, since: -1, done: 0, held: true, touched: town.time, pending: 0, at: town.time };
+  town.giving = { cell, index, since: -1, done: 0, held, touched: town.time, pending: 0, at: town.time };
   return true;
 }
 /**
  * Mashing Give life (the user, 2026-12-01: "In the experiments, the one where mashing builds buildings or gives life →
- * make it the default."): a press on the tree he is giving life adds one of the four paling steps at once, the fourth
- * bringing the children; while he still walks up it is counted when he gets there. Presses closer than `mashGap` count
+ * make it the default."): a press on the tree he is giving life adds one paling step, the last bringing the children.
+ * While he still walks up it is counted when he gets there. Presses closer than `mashGap` count
  * once. True when the press was on the giving.
  */
 export function pressGiveLife(town: TownState, cell: number): boolean {
@@ -245,7 +246,7 @@ export function advanceGiveLife(town: Town): void {
   const { x, y } = cellAt(town.world, giving.cell),
     tile = town.world.at(x, y);
   // Walking away, another order, a fall, or the tree or the room gone: nothing is given.
-  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || town.odinDirection || tile.trees - 1 !== giving.index || !canGiveLife(town, giving.cell)) {
+  if (!odin || odin.health <= 0 || odin.downedAt >= 0 || (giving.held && town.odinDirection) || tile.trees - 1 !== giving.index || !canGiveLife(town, giving.cell)) {
     town.giving = null;
     return;
   }
@@ -264,7 +265,7 @@ export function advanceGiveLife(town: Town): void {
       return;
     }
     if (odin.ordered || odin.moving()) town.orderStop([odin.id]);
-    odin.activity = Activity.Idle;
+    if (!town.odinDirection) odin.activity = Activity.Idle;
     giving.since = town.time;
     giving.done = Math.min(1, giving.pending / sproutRules.giveSteps);
     return;
