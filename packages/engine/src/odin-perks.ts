@@ -5,8 +5,7 @@
 // Every choice is one `perk:<id>` in `town.told`, in the order chosen (twice taken, twice there); a swap of the
 // offer waiting is one `perk-swap:<card>` until the choice is made, and a rare card taken one `perk-twice:<id>` beside
 // its `perk:<id>`. Nothing more is saved.
-import { buildingSets, earlierSettlement, fireGiven, foundingSets, setMembers, setOpen } from './building-sets';
-import { giveRoadShovel } from './equipment';
+import { buildingSets, fireGiven, setMembers } from './building-sets';
 import { hash01 } from './numeric';
 import { masteryRules } from './masteries';
 import { runeLevel, runeRules, runes } from './odin-runes';
@@ -208,10 +207,6 @@ export const perkRules = {
    * closing `unitPaceClose` of what is left (8% at the first level, about 25% at the fourth, never past half again). */
   unitPaceMost: 0.5,
   unitPaceClose: 0.16,
-  /** Once Homes is taken, the second card is a building set only every `setEvery` choices and one of anything else, so
-   * a set the player passes over does not hold a card of every offer (it did: Workshops stood in nearly every offer
-   * from the fourth minute on). */
-  setEvery: 3,
   /** Chance a level that a tree child is born at the second tier (`units:born-2`) and at the third (`units:born-3`). */
   bornStout: 0.15,
   bornMighty: 0.08,
@@ -248,9 +243,11 @@ export function perksOf(town: TownState): string[] {
 /** Rows every game holds from the start. Never offered: they are taken as often as they can be. Since 2026-12-03 every
  * fighting kind is open from the start (the user: remove the cards that open kinds; a fighter is drawn among all
  * three, `fighter-births.ts`). An older save's `perk:type:*` entries count as choices made and do nothing more. */
-// Roads are given too since 2026-12-06 (the user: "road building: just make it default"): no Roads card; the opening
-// choice and the founding chain begin at Resource yards.
-export const givenPerks: readonly string[] = ['type:warrior', 'type:archer', 'type:mage', 'set:roads'];
+// Every building set is given too since 2026-12-06 (the user: "building selection → remove all of it. Just include
+// everything, from the start."): no set card is drawn or can be chosen; an older save's `perk:set:*` counts as a choice.
+export const givenPerks: readonly string[] = ['type:warrior', 'type:archer', 'type:mage', 
+  // Literal ids: `building-sets.ts` imports this module, so `buildingSets` is not yet defined here.
+  'set:roads', 'set:yards', 'set:stores', 'set:defence', 'set:training'];
 const given = (town: TownState, id: string): boolean => givenPerks.includes(id);
 export function perkCount(town: TownState, id: string): number {
   let count = given(town, id) ? 1 : 0;
@@ -288,7 +285,7 @@ export function canTake(town: TownState, row: PerkSpec): boolean {
   if (row.id === 'units:rise' && !town.folk.some((p) => isTreeBorn(p) && p.health > 0 && sproutTier(p) < mergeRules.most)) return false;
   // Odin's own rows are runes now (`odin-runes.ts`).
   if (row.kind === 'odin' || row.kind === 'mana') return false;
-  if (row.kind === 'set' && setOpen(town, buildingSets.find(set => 'set:' + set.id === row.id)!)) return false;
+  if (row.kind === 'set') return false;
   return rowOpen(town, row);
 }
 /** A row whose level can still rise: not yet as often as it can, what it waits for taken, a mastery within reach. */
@@ -337,7 +334,8 @@ const openingDue = (town: TownState): boolean =>
 function openingCards(town: TownState): PerkSpec[] {
   // Every kind is open, so the unit's card is one kind's strength, which also tilts the fighters' births toward it.
   const kinds = ['warrior', 'archer', 'mage'], kind = kinds[Math.floor(hash01(town.world.seed(), 0, 0, 0x0be1) * kinds.length)];
-  return ['set:yards', 'units:' + kind, 'units:work'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
+  // No building set is chosen any more, so the third card is Workers fight back.
+  return ['units:' + kind, 'units:work', 'units:workers-fight'].map(perkSpec).filter((row): row is PerkSpec => !!row && canTake(town, row));
 }
 const unitKinds: readonly PerkKind[] = ['type', 'life', 'units'];
 /** The kinds with a living tree child: their rows are drawn more often. */
@@ -377,8 +375,7 @@ function draw(town: TownState, pool: PerkSpec[], roll: number): PerkSpec | null 
 }
 /**
  * The three cards of the choice waiting, drawn from the world's seed and the number of choices made: one for the
- * units (a new kind of unit while none is open), Homes until taken and then a building set every `setEvery` choices
- * while any can be opened (else one of anything), one of anything. The same
+ * units (a new kind of unit while none is open) and two of anything. The same
  * seed and the same choices give the same cards.
  */
 function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
@@ -393,12 +390,7 @@ function rolled(town: TownState, pool: PerkSpec[]): PerkSpec[] {
   const onlyWorkers = openTypes(town).length === 1,
     units = left().filter((row) => (onlyWorkers ? row.kind === 'type' : unitKinds.includes(row.kind)));
   pick(units.length ? units : left(), 0);
-  // Homes first: with none, room stays at twelve, which Odin fills within a minute.
-  const sets = left().filter((row) => row.kind === 'set'),
-    // The training ground is where the tree children grow stronger, so it stands in every offer after Homes until taken.
-    homes = sets.find((row) => row.id === 'set:training');
-  if (homes) cards.push(homes);
-  else pick(sets.length && n % perkRules.setEvery === 0 ? sets : left(), 1);
+  pick(left(), 1);
   pick(left(), 2);
   return cards;
 }
@@ -412,14 +404,7 @@ export interface PerkOffer {
   fixed: boolean;
   canSwap: boolean;
 }
-/** The founding chain's card waiting (Campfire, Roads, Resource yards, Stores in turn), or null once it is over. */
-function foundingCard(town: TownState): PerkSpec | null {
-  if (earlierSettlement(town)) return null;
-  const next = foundingSets.find(set => !setOpen(town, set)), row = next ? perkSpec('set:' + next.id) : null;
-  return row && canTake(town, row) ? row : null;
-}
-/** The choice waiting, or null. Always three cards (the user, 2026-12-02: "And the level-up choices always 3."): while
- * the founding chain runs its card comes first and two drawn cards stand beside it, so it is never forced. */
+/** The choice waiting, or null. Always three cards (the user, 2026-12-02: "And the level-up choices always 3."). */
 export function perkOffer(town: TownState): PerkOffer | null {
   if (!odinOf(town) || !treeBornGame(town)) return null;
   if (openingDue(town)) return { cards: openingCards(town), swapped: -1, fixed: true, canSwap: false, kind: 'opening' };
@@ -430,10 +415,8 @@ export function perkOffer(town: TownState): PerkOffer | null {
       swapped: -1, fixed: true, canSwap: false, kind: 'aesir',
     } : null;
   }
-  const lesson = foundingCard(town),
-    // While the chain runs its later sets wait for their turn.
-    pool = takeable(town).filter(row => !lesson || !(row.kind === 'set' && foundingSets.some(set => 'set:' + set.id === row.id))),
-    cards = lesson ? [lesson, ...rolled(town, pool).slice(0, 2)] : rolled(town, pool),
+  const pool = takeable(town),
+    cards = rolled(town, pool),
     swap = town.told.find((entry) => entry.startsWith(swapMark)),
     swapped = swap ? Number(swap.slice(swapMark.length)) : -1;
   // Fewer rows to draw from than three: the rows chosen without end fill the offer.
@@ -475,8 +458,6 @@ export function choosePerk(town: TownState, id: string, twice = false): boolean 
   town.told.push(mark + id);
   if (twice && row.most === endless) town.told.push(twiceMark + id);
   if (!town.told.includes(firstPerkDeed)) town.told.push(firstPerkDeed);
-  const odin = odinOf(town);
-  if (id === 'set:roads' && odin) giveRoadShovel(odin);
   if (row.kind === 'life') town.notify(treeGivesNotice(treeGives(town)));
   else if (row.kind === 'type') town.notify(`${row.name} can now be born.`);
   if (id === 'units:stone' || id === 'units:iron')

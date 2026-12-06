@@ -42,10 +42,8 @@ describe('walls', () => {
     expect(tiles(wallTiles([point(0.5, 0.5), point(3.5, 2.5)]))).toEqual(['0,0', '1,0', '1,1', '2,1', '2,2', '3,2']);
   });
 
-  it('opens with the Defences set, and not at all with the switch off', () => {
+  it('is open from the start with its switch on, and not at all with the switch off', () => {
     const town = newOdinTown(5);
-    expect(toolAvailable(town, Tool.Wall)).toBe(false);
-    town.told.push('perk:set:defence');
     expect(toolAvailable(town, Tool.Wall)).toBe(true);
     only();
     expect(toolAvailable(town, Tool.Wall)).toBe(false);

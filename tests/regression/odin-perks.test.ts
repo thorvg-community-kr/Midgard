@@ -114,26 +114,9 @@ describe('a level gained', () => {
   const ids = (town: Town) => perkOffer(town)?.cards.map(card => card.id);
   // The user, 2026-12-02: "And the level-up choices always 3." The founding card comes first beside two drawn ones.
   const first = (town: Town) => ids(town)?.[0];
-  it('keeps the founding offers in order when combat earns them before the first tent', () => {
-    const town = newOdinTown(5), odin = odinOf(town)!;
-    town.rewardExperience(odin, 2000);
-    // The campfire and Roads are given (`first-fire.ts`, `givenPerks`): Resource yards comes first.
-    expect(first(town)).toBe('set:yards');
-    expect(takeOffered(town, 0)).toBe(true);
-    const loaded = loadSavedTown(encodeTown(town));
-    expect(first(loaded)).toBe('set:stores');
-    takeOffered(loaded, 2);
-    expect(first(loaded)).toBe('set:stores');
-    expect(swapPerk(loaded, 1)).toBe(true);
-    expect(first(loaded)).toBe('set:stores');
-    takeOffered(loaded, 1);
-    expect(ids(loaded)).toHaveLength(3);
-    expect(first(loaded)).toBe('set:stores');
-    takeOffered(loaded, 0);
-    expect(first(loaded)).not.toBe('set:stores');
-  });
-  it('gives one level for each first completion and deals the fifth offer by seed', () => {
-    let town = newOdinTown(5);
+  const noSet = (town: Town) => expect(ids(town)!.some((id) => id.startsWith('set:'))).toBe(false);
+  it('gives one level for each first completion and never offers a building set', () => {
+    const town = newOdinTown(5);
     takeOffered(town, 2);
     const at = town.map().camp();
     const build = (kind: Structure, dx: number) => {
@@ -144,38 +127,30 @@ describe('a level gained', () => {
     };
     town.rewardExperience(odinOf(town)!, 3);
     build(Structure.Tent, 0);
-    expect([odinOf(town)!.level, odinOf(town)!.experience, first(town)]).toEqual([2, 0, 'set:yards']);
+    expect([odinOf(town)!.level, odinOf(town)!.experience]).toEqual([2, 0]);
+    noSet(town);
     takeOffered(town, 0);
-    // The first road still pays a level, though Roads is given.
-    const path = [sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))];
-    const road = town.roads().add(path, 0.4);
+    town.roads().add([sharpAnchor(point(at.x, at.y+2)), sharpAnchor(point(at.x+3, at.y+2))], 0.4);
     town.completeConstruction();
-    expect([odinOf(town)!.level, first(town)]).toEqual([3, 'set:stores']);
+    expect(odinOf(town)!.level).toBe(3);
     takeOffered(town, 0);
     build(Structure.Quarry, 5);
+    expect(odinOf(town)!.level).toBe(4);
     takeOffered(town, 0);
     build(Structure.WoodStore, 8);
-    expect([odinOf(town)!.level, ids(town)]).toEqual([5, ['units:work', 'set:training', 'rune:healing']]);
-    expect(swapPerk(town, 2)).toBe(true);
-    town = loadSavedTown(encodeTown(town));
-    expect(swapPerk(town, 1)).toBe(false);
-    takeOffered(town, 0);
-    town.roads().remove(road);
-    town.roads().add(path, 0.5);
-    build(Structure.Tent, 11);
-    build(Structure.Lumberyard, 15);
-    build(Structure.Storehouse, 18);
-    expect([odinOf(town)!.level, pendingPerks(town)]).toEqual([5, 0]);
-    town.rewardExperience(odinOf(town)!, odinOf(town)!.experienceToNextLevel());
-    expect(ids(town)![1]).toBe('set:training');
+    expect(odinOf(town)!.level).toBe(5);
+    expect(ids(town)).toHaveLength(3);
+    noSet(town);
+    expect(choosePerk(town, 'set:training')).toBe(false);
   });
-  it('still gives a construction level after Odin chose its card in combat', () => {
+  it('still gives a construction level after Odin chose a card in combat', () => {
     const town = newOdinTown(11), odin = odinOf(town)!;
     town.rewardExperience(odin, odin.experienceToNextLevel());
     takeOffered(town, 0);
     expect(town.place(Structure.Tent, town.map().camp(), 0)).toBe(true);
     town.completeConstruction();
-    expect([odin.level, first(town)]).toEqual([3, 'set:stores']);
+    expect(odin.level).toBe(3);
+    noSet(town);
   });
   it('loads old camp and ringfort stock into the same pouch and keeps it through clearing and reloading', () => {
     const old = new Town(5), at = old.map().camp();
@@ -207,9 +182,9 @@ describe('a level gained', () => {
         town.roads().add([sharpAnchor(at), sharpAnchor(point(at.x + 4, at.y))], 0.25);
       } else town.told.push('perk:mana:flow');
       const loaded = loadSavedTown(encodeTown(town));
-      expect(buildingSets.filter(set => setOpen(loaded, set)).map(set => set.id)).toEqual(['roads', 'yards']);
+      expect(buildingSets.every(set => setOpen(loaded, set))).toBe(true);
       expect(perkOffer(loaded)?.fixed).toBe(false);
-      expect(ids(loaded)![1]).toBe('set:training');
+      noSet(loaded);
     }
   });
 });
@@ -236,18 +211,6 @@ describe('the offers after the founding', () => {
     odinOf(town)!.level = 1 + 7 + levels;
     return town;
   }
-  it('does not hold a building set the player passes over in every offer', () => {
-    const town = pastHomes(12), offered: boolean[] = [];
-    // Defences, the one set left once Workshops went (2026-12-02), not yet chosen.
-    town.told.splice(town.told.indexOf('perk:set:defence'), 1);
-    for (let i = 0; i < 12; ++i) {
-      const cards = perkOffer(town)!.cards.map((card) => card.id);
-      offered.push(cards.includes('set:defence'));
-      expect(takeOffered(town, cards.indexOf('set:defence') === 0 ? 1 : 0)).toBe(true);
-    }
-    // Six of twelve since each kind's rows came back to the cards (2026-12-02): not every offer.
-    expect(offered.filter(Boolean).length).toBe(6);
-  });
   it('counts a rare card twice and takes only one choice for it', () => {
     const town = pastHomes(2);
     expect(choosePerk(town, 'units:blow', true)).toBe(true);

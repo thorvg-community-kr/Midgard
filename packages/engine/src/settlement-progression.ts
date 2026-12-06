@@ -188,7 +188,6 @@ export function unlockRequirements(town: Town, kind: Structure): UnlockRequireme
   if (kind === Structure.Tent) return out;
   const set = setOf(kind);
   if (residentsOnly.has(kind) || (!set && !structureOpen(town, kind))) return [{ text: 'Not for the tree children', done: false }];
-  if (set && !structureOpen(town, kind)) out.push({ text: `Choose ${set.name} at a new level`, done: false, set: set.id });
   const facility = (stage: Structure): void => {
     const text = 'Complete ' + structureSpec(stage).name;
     if (!out.some((r) => r.text === text)) out.push({ text, done: completedFacility(town, stage), facility: stage });
@@ -220,7 +219,8 @@ export function toolNeeds(town: Town, tool: Tool): UnlockRequirement[] {
     facility: kind,
   });
   // Roads are given (`givenPerks`): the road asks for nothing.
-  if (tool === Tool.Wall) return [{ text: 'Choose Defences at a new level', done: experiment('walls') && structureOpen(town, Structure.Wall), set: 'defence' }];
+  // Every set is given (`givenPerks`); the wall stays behind its switch.
+  if (tool === Tool.Wall) return experiment('walls') ? [] : [{ text: 'Not for the tree children', done: false }];
   // Paving is laid in stone, so it waits for a quarry.
   if (tool === Tool.Pave) return [facility(Structure.Quarry)];
   return [];

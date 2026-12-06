@@ -130,103 +130,34 @@ describe('build menu unlocks', () => {
     ui.app.globalCard = buildGroups(ui.app.town).findIndex((g) => g.name === name) + 1;
     ui.draw(() => commandCard.call(ui.app, buildMenuBounds.call(ui.app, 1024, 768), 1));
   };
-  it('offers Housing and Roads from the start, the road asking for no choice', () => {
-    // Nothing is founded yet: the tent and the given road are all there is to place.
+  it('offers every group from the start, nothing asking for a choice', () => {
+    // Every building set is given (`givenPerks`): all the tree children build is there from the first frame.
     const town = new Town(5, 32),
       ui = fixture(town);
     try {
-      expect(openGroups(town).map(({ group }) => group.name)).toEqual(['Housing', 'Roads']);
+      expect(openGroups(town).map(({ group }) => group.name)).toEqual(['Housing', 'Roads', 'Materials', 'Storage', 'Arms & defence']);
       page(ui, '');
-      expect(ui.control('global/card-group-Housing')).toBeDefined();
-      expect(ui.control('global/card-group-Roads')).toBeDefined();
+      expect(ui.control('global/card-group-Materials')).toBeDefined();
     } finally {
       ui.dispose();
     }
   });
-  it('writes each new building to the Log, marks it new until seen, and stays silent on load', () => {
-    setGuidePreference('cards', true);
-    const town = settlement(),
-      camp = town.placed[0],
-      ui = fixture(town),
-      waiting = () => ui.app.guide.notices.map((notice) => notice.text);
-    try {
-      town.network.list.length = 0;
-      camp.progress = 0.5;
-      trackUnlocks(ui.app);
-      expect(waiting()).toEqual([]);
-      camp.progress = 1;
-      // The road is given: it was there from the first frame, so nothing is written for it.
-      trackUnlocks(ui.app);
-      expect(waiting()).toEqual([]);
-      town.told.push('road', 'perk:set:yards');
-      trackUnlocks(ui.app);
-      expect(waiting()).toEqual(['Opened: Resource yards: Lumberyard, Quarry']);
-      expect(ui.app.guide.card).toBeNull();
-      expect(ui.app.guide.queue).toEqual([]);
-      expect(town.notices).toEqual([]);
-      trackUnlocks(ui.app);
-      expect(waiting()).toHaveLength(1);
-      const housing = buildGroups(town).find((g) => g.tools.includes(Tool.Quarry))!;
-      expect(freshGroup(ui.app, housing.tools)).toBe(true);
-      page(ui, housing.name);
-      expect(ui.words()).toContain('New');
-      // Seen once and left: the mark is gone.
-      ui.app.globalCard = -1;
-      trackUnlocks(ui.app);
-      expect(freshGroup(ui.app, housing.tools)).toBe(false);
-      page(ui, housing.name);
-      expect(ui.words()).not.toContain('New');
-      // With cards switched off, a notice names what opened instead.
-      setGuidePreference('cards', false);
-      const other = settlement();
-      other.network.list.length = 0;
-      other.placed[0].progress = 0.5;
-      ui.app.town = other;
-      trackUnlocks(ui.app);
-      other.placed[0].progress = 1;
-      other.told.push('perk:set:yards');
-      trackUnlocks(ui.app);
-      expect(other.notices).toHaveLength(1);
-      expect(other.notices[0]).toBe('Opened: Resource yards: Lumberyard, Quarry');
-      // A loaded game is read silently.
-      const loaded = settlement();
-      ui.app.town = loaded;
-      trackUnlocks(ui.app);
-      expect(loaded.notices).toEqual([]);
-      expect(ui.app.unlockFresh.size).toBe(0);
-    } finally {
-      setGuidePreference('cards', true);
-      ui.dispose();
-    }
-  });
-});
-
-describe('new mark clearing', () => {
-  const unlocked = () => {
+  it('writes nothing for the given buildings, and marks paving new once a quarry stands', () => {
+    setGuidePreference('cards', false);
     const town = settlement(),
       ui = fixture(town);
-    town.placed[0].progress = 0.5;
-    trackUnlocks(ui.app);
-    town.placed[0].progress = 1;
-    town.told.push('perk:set:yards');
-    trackUnlocks(ui.app);
-    return { town, ui };
-  };
-  it('keeps a truly new kind marked', () => {
-    const { ui } = unlocked();
     try {
-      expect(ui.app.unlockFresh.has(Tool.Quarry)).toBe(true);
-    } finally {
-      ui.dispose();
-    }
-  });
-  it('clears the mark once a building of that kind exists, however it got there', () => {
-    const { town, ui } = unlocked();
-    try {
+      town.placed[0].progress = 0.5;
+      trackUnlocks(ui.app);
+      town.placed[0].progress = 1;
+      trackUnlocks(ui.app);
+      expect(town.notices).toEqual([]);
+      expect(ui.app.unlockFresh.size).toBe(0);
       facility(town, Structure.Quarry);
       trackUnlocks(ui.app);
-      expect(ui.app.unlockFresh.has(Tool.Quarry)).toBe(false);
+      expect(ui.app.unlockFresh.has(Tool.Pave)).toBe(true);
     } finally {
+      setGuidePreference('cards', true);
       ui.dispose();
     }
   });

@@ -35,8 +35,6 @@ export const defences: BuildingSet = {
 };
 // The campfire is no set: Odin's fire is given, not built (`first-fire.ts`; the user, 2026-12-02: "Remove the campfire
 // construction feature."). Older saves' 'perk:set:campfire' still counts as a choice made.
-// Roads are given since 2026-12-06 (`givenPerks`), so the chain begins at Resource yards.
-export const foundingSets: readonly BuildingSet[] = [yards, stores];
 /** The workbench, the smithy and the foundry serve no tree child and are in no set. */
 export const buildingSets: readonly BuildingSet[] = [
   roads, yards,

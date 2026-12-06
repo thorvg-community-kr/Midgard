@@ -14,6 +14,7 @@
 // ones given now. `--dials=roundHarden:0.1,...` sets any of the invasion's dials; `--families=1.35,1.1` the frost's and
 // the fire's toughness; `--boss-health=3` the step bosses' share.
 import { criesLetOut } from '../../packages/engine/src/giant-cry';
+import { patternStateOf } from '../../packages/engine/src/boss-patterns';
 import { wreckTotals } from '../../packages/engine/src/boss-wreck';
 import { Structure, structureSpec } from '../../packages/engine/src/building-catalog';
 import { experimentDefaults, setExperiments } from '../../packages/engine/src/experiments';
@@ -227,7 +228,7 @@ function playSeed(seed: number) {
   let rocksBroken = 0, seenWork = -1n;
   let saved = false, lastCount = -1, lastGrowth = 0, merged = 0;
   const sproutCount = () => town.folk.filter((p) => isSprout(p) && p.health > 0).length;
-  const bosses = new Map<number, { name: string; day: number; from: number; health: number; fell: number; slams: number; lines: number; ref: { health: number } }>();
+  const bosses = new Map<number, { name: string; day: number; from: number; health: number; fell: number; slams: number; lines: number; casts: number; cries: number; steps?: unknown; seen?: number; ref: { health: number } }>();
   let lastWood = town.stock().wood, lastStone = town.stock().stone;
   const firstBuilt = new Map<Structure, number>();
   let placedFor = -1, phase = '', cur: Day | null = null, lost0 = 0, end = 'time', seen = -1n, dodged = 0;
@@ -293,9 +294,15 @@ function playSeed(seed: number) {
     if (boss && !bosses.has(boss.id)) {
       // The way it came by: the entry whose mouth is nearest where it set out.
       const way = area.entries.reduce((k, e, i) => (distance(e.mouth, boss.position) < distance(area.entries[k].mouth, boss.position) ? i : k), 0);
-      bosses.set(boss.id, { name: `${bossName(town, boss)}${way === area.way ? '' : ' (by another way)'}`, day: o?.round ?? 0, from: now, health: boss.vigor, fell: -1, slams: 0, lines: 0, ref: boss });
+      bosses.set(boss.id, { name: `${bossName(town, boss)}${way === area.way ? '' : ' (by another way)'}`, day: o?.round ?? 0, from: now, health: boss.vigor, fell: -1, slams: 0, lines: 0, casts: 0, cries: 0, ref: boss });
     }
     for (const b of bosses.values()) if (b.fell < 0 && b.ref.health <= 0) b.fell = now;
+    // Patterns begun (a new list of steps whose first step has begun) and the last moment each boss was seen alive.
+    if (boss) {
+      const b = bosses.get(boss.id)!, ps = patternStateOf(boss);
+      b.seen = now;
+      if (ps && ps.stepsBegun >= 1 && ps.steps !== b.steps) { b.steps = ps.steps; ++b.casts; }
+    }
     // A boss come more than eight tiles past the line: the line is drawn again round it every five seconds, and back at
     // its foot once it falls (`--no-chase` leaves it).
     if (!args.includes('--no-chase') && placedFor >= 0 && t % 50 === 0) {
@@ -325,6 +332,7 @@ function playSeed(seed: number) {
       if (event.cue === CombatCue.LevelUp && (o?.phase === 'round' || o?.phase === 'dusk')) levelAt.push(town.time);
       const b = boss && bosses.get(boss.id);
       if (b && event.cue === CombatCue.Slam && event.creature === boss.id) ++b.slams;
+      if (b && event.cue === CombatCue.Telegraph && event.creature === boss.id && event.text === 'cry:boss') ++b.cries;
       // Surtr's line is six marks laid at once, each its own telegraph with no creature.
       if (b && event.cue === CombatCue.Telegraph && event.creature === -1) ++b.lines;
       if (!dodge || event.cue !== CombatCue.Telegraph || distance(odin.position, event.position) > event.radius + 0.3) continue;
@@ -431,7 +439,7 @@ for (const seed of seeds.length ? seeds : [5, 11]) {
   console.log(`seed ${seed} from day ${from}: day ${last} (${stepNames[stepOfDay(last)]}) reached, ${r.end}, ${r.felled} felled, ${r.lost} tree children lost, Odin level ${r.level}, ${r.kids} tree children standing, ${r.merged} merges, ${r.dodged} dodges, ${r.cries} cries (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   if (r.caught.marks) console.log(`  marks over tree children: ${r.caught.marks}, ${r.caught.first} inside as they were laid, ${r.caught.last} still inside as they struck`);
   for (const b of r.bosses)
-    console.log(`  ${b.name} (day ${b.day}) came at ${mmss(b.from)} with ${Math.round(b.health)} health: ${b.fell >= 0 ? `lived ${Math.round(b.fell - b.from)} s` : 'still afield'}, ${b.slams} slams, ${Math.round(b.lines / 6)} lines`);
+    console.log(`  ${b.name} (day ${b.day}) came at ${mmss(b.from)} with ${Math.round(b.health)} health: ${b.fell >= 0 ? `lived ${Math.round(b.fell - b.from)} s` : 'still afield'}, ${b.slams} slams, ${Math.round(b.lines / 6)} lines, ${b.casts} patterns (${(b.casts * 60 / Math.max(1, (b.fell >= 0 ? b.fell : b.seen ?? b.from) - b.from)).toFixed(1)}/min), ${b.cries} cries`);
   console.log('  first built: ' + [...r.firstBuilt].sort((a, b) => a[1] - b[1]).map(([k, at]) => `${structureSpec(k).name} ${mmss(at)}`).join(', '));
   console.log('  wood in/out, stone in/out a day: ' + r.days.map((x) => `${x.n}: ${Math.round(x.woodIn)}/${Math.round(x.woodOut)} ${Math.round(x.stoneIn)}/${Math.round(x.stoneOut)}`).join(' | '));
   console.log('  day@start size took lost OdinLow: ' + r.days.map((x) => `${x.n}@${mmss(x.at)} ${x.size} ${x.took < 0 ? 'open' : x.took.toFixed(0) + 's'} -${x.lost} ${Math.round(x.odinLow * 100)}% L${x.level}`).join(' | '));
