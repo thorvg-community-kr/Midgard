@@ -2,7 +2,7 @@ import { Product, Resources, Structure, resourceKeys } from './building-catalog'
 import { isOdin } from './odin-identity';
 import { rhythmOf } from './work-rhythm';
 import { Activity, Calling, type Person } from './person';
-import { gatherRules, isTreeBorn, sproutCombatRules, sproutRules, sproutStats, sproutTier, tierWork } from './sprout-rules';
+import { gatherRules, isTreeBorn, sproutCombatRules, sproutRules, weaponHits, sproutStats, sproutTier, tierWork } from './sprout-rules';
 import { naturalAttributes, scalingBonus, weaponGrades, type AttackAttribute, type Attributes, type Scaling, type WeaponShape } from './weapon-scaling';
 
 export const backpackSize = 15;
@@ -567,12 +567,9 @@ export function attackDamage(person: Person, item: ItemSpec | null = combatItem(
   const sprout = sproutStats(person);
   if (sprout) {
     const blow = sprout.blow + (item?.attackBonus ?? 0) * sprout.gear;
-    const { scoutHealth, swordHits, rangedHits, meleeHits } = sproutCombatRules;
-    const visual = item?.visual;
+    const { scoutHealth } = sproutCombatRules;
     // Set the wooden weapon's hit count against a scout. Better makes and unit perks still scale its damage.
-    const hits = visual === 'sword' ? swordHits
-      : visual === 'bow' || visual === 'staff' ? rangedHits
-      : visual === 'spear' || visual === 'mace' || (visual === 'axe' && person.calling === Calling.Warrior) ? meleeHits : 0;
+    const hits = weaponHits(item?.visual, person.calling === Calling.Warrior);
     if (!hits) return blow;
     // Round up to 0.01 damage so single-precision health reaches zero on the last planned hit.
     const reference = Math.ceil(scoutHealth / hits * 100) / 100;

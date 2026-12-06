@@ -8,7 +8,7 @@ import { itemSpec } from './equipment';
 import { hasPerk, birthMake, unitStatsFor } from './odin-perks';
 import type { Person } from './person';
 import { atMake, sproutGearRules } from './sprout-gear';
-import { sproutCombatRules, sproutRules, sproutTier } from './sprout-rules';
+import { sproutCombatRules, sproutRules, sproutTier, weaponHits } from './sprout-rules';
 import { isSprout } from './sprouts';
 import type { TownState } from './town-state';
 import { isFighterType } from './unit-types';
@@ -36,12 +36,12 @@ export const defendsItself = (town: TownState, p: Person): boolean => worker(p) 
  */
 export function warriorBlow(town: TownState, tier: number): number {
   const stats = unitStatsFor(town, 'warrior', tier),
-    { scoutHealth, swordHits, meleeHits } = sproutCombatRules,
+    { scoutHealth } = sproutCombatRules,
     wood = sproutRules.unit.blow + sproutRules.unit.gear;
   let sum = 0, shares = 0;
   for (const [id, share] of sproutGearRules.arms.warrior) {
     const item = itemSpec(atMake(id, birthMake(town))),
-      reference = Math.ceil((scoutHealth / (item?.visual === 'sword' ? swordHits : meleeHits)) * 100) / 100;
+      reference = Math.ceil((scoutHealth / weaponHits(item?.visual, true)) * 100) / 100;
     sum += share * (((stats.blow + (item?.attackBonus ?? 0) * stats.gear) * reference) / wood);
     shares += share;
   }

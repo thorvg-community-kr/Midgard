@@ -20,7 +20,7 @@ interface Spot {
 export const sweetSpotRules: Record<'sword' | 'axe' | 'spear' | 'odin' | 'mace' | 'short' | 'leap', Spot> & { clean: number; glancing: number } = {
   sword: { at: 0.75, falloff: 0.25, low: 0.55, high: 1.07 },
   axe: { at: 1, falloff: 0.3, low: 0.59, high: 1.15 },
-  spear: { at: 0.8, falloff: 0.6, low: 0.65, high: 1.26 },
+  spear: { at: 0.5, falloff: 0.6, low: 0.65, high: 1.26 },
   odin: { at: 0.8, falloff: 0.9, low: 0.66, high: 1.28 },
   mace: { at: -1, falloff: 0.25, low: 0.58, high: 1.11 },
   short: { at: 0.85, falloff: 0.5, low: 0.6, high: 1.15 },

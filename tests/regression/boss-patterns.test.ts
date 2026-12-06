@@ -151,7 +151,7 @@ describe('boss patterns', () => {
       bossStep(town as never, boss);
     }
     const raised = town.beasts.filter((m) => summonerOf(m) === boss.id);
-    expect(raised.length).toBe(8);
+    expect(raised.length).toBe(2);
     expect(raised.every((m) => m.raider && m.health > 0 && !isBoss(m))).toBe(true);
     const felled = town.chronicle.monstersSlain;
     boss.health = 0;
@@ -159,6 +159,6 @@ describe('boss patterns', () => {
     town.advance(1 / 60);
     town.advance(1 / 60);
     expect(raised.every((m) => m.health <= 0)).toBe(true);
-    expect(town.chronicle.monstersSlain - felled).toBe(8 + 1);
+    expect(town.chronicle.monstersSlain - felled).toBe(2 + 1);
   });
 });

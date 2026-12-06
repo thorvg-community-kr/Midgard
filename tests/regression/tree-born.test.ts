@@ -107,7 +107,7 @@ describe('a tree child', () => {
     }
     // An iron sword upgrades the wooden sword's damage with its item tier. A tree child uses no levels or attributes.
     dealGear([fighter], { sword: 1, 'iron-shield': 1, 'mail-armor': 1 });
-    const ironBlow = 3.34 * (0.25 + 3 * 0.2) / (0.25 + 0.2);
+    const ironBlow = 2.39 * (0.25 + 3 * 0.2) / (0.25 + 0.2);
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect([attackReach(fighter), armorProtection(fighter), raisedShield(fighter)?.block]).toEqual([0.62, 0.2, 0.32]);
     // No level: nothing is learned, and a level would change nothing.
@@ -116,7 +116,7 @@ describe('a tree child', () => {
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('musters a group of the flow, and a plain one in it takes eight blows of a wooden sword', () => {
+  it('musters a group of the flow, and a plain one in it takes ten blows of a wooden sword', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
@@ -137,7 +137,7 @@ describe('a tree child', () => {
     // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's; worth about one tree child.
     expect(raider.strength).toBeCloseTo(0.785, 2);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
-    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([52, 15, 15, 8, 4]);
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([52, 15, 15, 10, 6]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);

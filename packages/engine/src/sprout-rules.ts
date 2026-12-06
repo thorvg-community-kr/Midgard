@@ -47,7 +47,12 @@ export const sproutCombatRules = {
   /** The five-health scout against which the weapons were set. Stream health is in siegeRaids. */
   scoutHealth: 5,
   rangedHits: 3,
-  swordHits: 1.5,
+  /** Blows of a wooden weapon that fell the scout, by weapon (`weaponHits`): set so that a lone tier-1 warrior fells a
+   * plain grunt in about the same time whatever it holds (2026-12-06); a sword's quicker blows hit lighter. */
+  swordHits: 2.1,
+  axeHits: 1.55,
+  spearHits: 1.85,
+  maceHits: 1.3,
   meleeHits: 3,
   swordSpeed: 1.5,
   /** A club's or a maul's blows come slower: its knock-back made it too strong (the user, 2026-12-05). */
@@ -62,6 +67,12 @@ export const sproutCombatRules = {
    * Mending light gives `trained` times as much and one more. */
   heal: { share: 0.14, below: 0.8, reach: 3.4, interval: 4, most: 2, odin: 0.25, trained: 1.4 },
 };
+/** Blows of a wooden weapon of `visual` that fell the scout (`sproutCombatRules`); 0 for one not set against it. */
+export function weaponHits(visual: string | null | undefined, warrior: boolean): number {
+  const r = sproutCombatRules;
+  return visual === 'sword' ? r.swordHits : visual === 'bow' || visual === 'staff' ? r.rangedHits
+    : visual === 'spear' ? r.spearHits : visual === 'mace' ? r.maceHits : visual === 'axe' && warrior ? r.axeHits : 0;
+}
 /** Gathering only, not building or roads (the user, 2026-12-05: "the workers seem to gather resources far too fast
  * (especially the ones fully levelled up)"): a tree child fells and mines at `pace` of its work, and a merged one's work
  * at felling and mining is `tier` times a first tier's in place of `mergeRules.work`: a little under the three or nine

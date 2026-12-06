@@ -121,7 +121,10 @@ export const patternRules = {
   throw: { reach: 9.5, near: 3.4, rock: 3.2, lift: 0.9, flight: 1.0, radius: 1.35, hit: { power: 0.9, push: 1.1, from: 'middle' } as Hit },
   breath: { reach: 4.4, radius: 4.3, inner: 0.3, half: 0.5, windup: 1.3, hit: { power: 0.5, push: 0.4, from: 'start', freeze: true } as Hit },
   shards: { reach: 8, near: 1.5, count: 5, spread: 0.5, length: 7.2, half: 0.32, windup: 1.1, hit: { power: 0.5, push: 0.7, from: 'across' } as Hit },
-  graves: { reach: 12, count: 8, most: 4, archers: 4, ring: [1.7, 2.8] as const, windup: 1.4, radius: 0.42 },
+  /** Two a cast, a soldier and an archer, raised only when none of its dead stands: each raider has been worth about one
+   * tree child since 2026-12-06 (a raised soldier 6 times the old one in health by bite), so a cast is about what eight
+   * were (it was 8, with 4 standing and every fourth an archer). */
+  graves: { reach: 12, count: 2, most: 1, archers: 2, ring: [1.7, 2.8] as const, windup: 1.4, radius: 0.42 },
   charge: { reach: 9, near: 2.8, past: 2.2, half: 0.75, windup: 1.2, dash: 0.4, hit: { power: 0.8, push: 1.7, from: 'across' } as Hit },
   /** The frost giant lord's short lunge (the user, 2026-12-03: "a sideways dash too (just a slight dash)"): a dash of at
    * most `length` tiles through a knot of Odin's people, turned `side` radians off the straight way, either side. */
